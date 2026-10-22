@@ -15,7 +15,7 @@ func (b bancoFalso) Ping(context.Context) error { return b.err }
 func pedir(t *testing.T, h http.Handler, rota string) *httptest.ResponseRecorder {
 	t.Helper()
 	resp := httptest.NewRecorder()
-	h.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, rota, nil))
+	h.ServeHTTP(resp, httptest.NewRequestWithContext(t.Context(), http.MethodGet, rota, nil))
 	return resp
 }
 

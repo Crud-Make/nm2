@@ -5,7 +5,7 @@ set -uo pipefail
 
 in="$(cat)"
 arquivo="$(jq -r '.tool_input.file_path // ""' <<<"$in")"
-[[ "$arquivo" == */api/migrations/* ]] || exit 0
+[[ "$arquivo" == */api/migrations/*.sql ]] || exit 0
 
 raiz="$(git -C "$(dirname "$arquivo")" rev-parse --show-toplevel 2>/dev/null)" || exit 0
 relativo="${arquivo#"$raiz"/}"

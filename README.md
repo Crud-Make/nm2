@@ -63,7 +63,8 @@ Peça nova (fila, cache, WebSocket, dependência, padrão) só entra com decisã
 | Trava da main | `git push` para a `main` |
 | Trava de segredo | Token, chave ou certificado gravado em arquivo (hook + gitleaks no CI) |
 | Trava de migration | Editar, apagar ou renomear migration que já está na `main` |
-| Formatação | Go fora do `gofmt` |
+| Lint e vulnerabilidade | Go fora do padrão (golangci-lint) ou dependência vulnerável (govulncheck) |
+| Inventário e Security Gate | Rota fora do contrato, inventário incompleto, falha de segurança básica |
 
 ## Rodar localmente
 
