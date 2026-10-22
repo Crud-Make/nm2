@@ -10,6 +10,6 @@ padroes='EAA[A-Za-z0-9]{40,}|sk-ant-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,
 achado="$(grep -oE "$padroes" <<<"$conteudo" | head -1 | cut -c1-12)"
 [ -n "$achado" ] || exit 0
 
-jq -n --arg m "Parece segredo (${achado}…): use variável de ambiente e deixe só o nome no .env.example (AGENTS.md, regra 10)." \
+jq -n --arg m "Parece segredo (${achado}…): use variável de ambiente e deixe só o nome no .env.example (AGENTS.md, regra 12)." \
   '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$m}}'
 exit 0

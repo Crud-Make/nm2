@@ -52,9 +52,10 @@ duas features é a rota. Import de fora pela `index.ts` da feature, nunca pelo i
 
 1. Todo dado da API usa o tipo gerado do contrato. Tipo redeclarado à mão é reprovado: contrato mudou e o front não, o build quebra.
 2. Componente não chama `fetch`: usa o hook da `api/` da própria feature.
-3. Sem `any`, `as unknown as`, `@ts-ignore` (AGENTS.md, regra 5).
+3. Sem `any`, `as unknown as`, `@ts-ignore` (AGENTS.md, regra 7).
 4. Toda tela trata os quatro estados: carregando, vazio, erro e com dados.
 5. Erro de rota cai num error boundary da rota, nunca em tela branca.
+6. Tamanho e estilo iguais ao Go (AGENTS.md, regras 2 a 4): Oxlint com `max-lines-per-function` 40 (teste 80), `max-lines` 250 (teste 400) e os plugins `typescript`, `react` e `react-hooks`; comentário só o porquê, em uma linha.
 
 ## Suplentes
 

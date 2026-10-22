@@ -1,5 +1,4 @@
-// Package testebanco dá aos testes um Postgres de verdade, com as migrations aplicadas uma vez por processo.
-// Cada teste cria os próprios dados (tenant, canal) e confere só o que criou, então os testes não se pisam.
+// Package testebanco dá aos testes um Postgres migrado; cada teste cria e confere só os próprios dados.
 package testebanco
 
 import (
@@ -18,7 +17,7 @@ var (
 	errMigrar    error
 )
 
-// URL devolve o banco de teste. No CI ele é obrigatório; fora dele, o teste é pulado.
+// URL é obrigatória no CI; fora dele, o teste de banco é pulado.
 func URL(t *testing.T) string {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
@@ -31,7 +30,6 @@ func URL(t *testing.T) string {
 	return url
 }
 
-// Pool devolve um pool já migrado, fechado no fim do teste.
 func Pool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	url := URL(t)

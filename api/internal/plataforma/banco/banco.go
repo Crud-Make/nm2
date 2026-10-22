@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Abrir conecta e confere o banco na subida: se o Postgres não responde, o processo não sobe.
+// Abrir falha se o Postgres não responde: sem banco, o processo não sobe.
 func Abrir(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	pool, err := pgxpool.New(ctx, url)
 	if err != nil {

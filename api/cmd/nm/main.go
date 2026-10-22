@@ -1,4 +1,4 @@
-// Comando nm: o binário único do NM 2.0. Subcomandos: `servidor` (HTTP) e `migrar` (passo antes do deploy).
+// Comando nm é o binário único do NM 2.0: nm servidor | nm migrar.
 package main
 
 import (
@@ -22,7 +22,7 @@ import (
 	"github.com/Crud-Make/nm2/api/migrations"
 )
 
-// versao é preenchida no build: go build -ldflags "-X main.versao=<commit>".
+// versao vem do build: -ldflags "-X main.versao=<commit>".
 var versao = "dev"
 
 const uso = "uso: nm servidor | nm migrar"
@@ -56,7 +56,7 @@ func executar(args []string) error {
 	}
 }
 
-// servir sobe o HTTP e, no SIGTERM, para de aceitar requisições e espera as que estão em andamento.
+// servir espera as requisições em andamento no SIGTERM: deploy sem queda.
 func servir(ctx context.Context, cfg config.Config) error {
 	pool, err := banco.Abrir(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -64,7 +64,7 @@ func servir(ctx context.Context, cfg config.Config) error {
 	}
 	defer pool.Close()
 
-	// Cliente só de inserção: os workers entram com o processamento (spec 001, fatia B).
+	// Só inserção: os workers entram na fatia B.
 	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
 	if err != nil {
 		return fmt.Errorf("criar cliente da fila: %w", err)

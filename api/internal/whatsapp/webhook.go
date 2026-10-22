@@ -14,8 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/whatsapp/internal/db"
 )
 
-// verificar responde ao GET com que a Meta confirma a URL de callback.
-// O hub.mode é conferido antes de tocar no banco.
+// verificar é o GET com que a Meta confirma a URL; o hub.mode é conferido antes do banco.
 func (m *Modulo) verificar(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if q.Get("hub.mode") != "subscribe" {
@@ -28,8 +27,7 @@ func (m *Modulo) verificar(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "erro interno", http.StatusInternalServerError)
 		return
 	}
-	// O challenge da Meta é um inteiro: devolver o número convertido, e não o texto recebido, impede refletir
-	// conteúdo arbitrário de volta (XSS).
+	// Devolver o número convertido, e não o texto recebido, impede XSS.
 	challenge, errChallenge := strconv.ParseUint(q.Get("hub.challenge"), 10, 64)
 	if err != nil || errChallenge != nil || !mesmoToken(canal.VerifyTokenHash, q.Get("hub.verify_token")) {
 		http.Error(w, "verificação inválida", http.StatusForbidden)
@@ -40,8 +38,7 @@ func (m *Modulo) verificar(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, strconv.FormatUint(challenge, 10)) // falha aqui só significa que a Meta já desligou
 }
 
-// receber confere a assinatura, grava o corpo cru e enfileira o processamento na mesma transação.
-// Nada do corpo é interpretado aqui: se o processamento falhar depois, o corpo já está salvo.
+// receber não interpreta o corpo: grava e enfileira, para nada se perder se o processamento falhar.
 func (m *Modulo) receber(w http.ResponseWriter, r *http.Request) {
 	corpo, err := io.ReadAll(http.MaxBytesReader(w, r.Body, corpoMax))
 	if err != nil {
@@ -63,7 +60,7 @@ func (m *Modulo) receber(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, pgx.ErrNoRows):
 		http.Error(w, "canal não encontrado", http.StatusNotFound)
 	case err != nil:
-		// 5xx faz a Meta reenviar; o corpo não foi gravado, então nada se perde.
+		// 5xx: a Meta reenvia e nada se perde.
 		slog.ErrorContext(r.Context(), "webhook whatsapp: gravar", "erro", err)
 		http.Error(w, "erro interno", http.StatusInternalServerError)
 	default:
