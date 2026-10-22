@@ -5,7 +5,7 @@ set -euo pipefail
 
 base="${1:?uso: trava-migration.sh <ref-base>}"
 
-mexidas="$(git diff --diff-filter=MDR --name-only "$base"...HEAD -- api/migrations/)"
+mexidas="$(git diff --diff-filter=MDR --name-only "$base"...HEAD -- 'api/migrations/*.sql')"
 if [ -n "$mexidas" ]; then
   echo "Trava de migration: o PR altera migration que já está na main. Crie uma migration nova."
   echo "Arquivos: $(tr '\n' ' ' <<<"$mexidas")"
