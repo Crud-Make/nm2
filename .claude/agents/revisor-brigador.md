@@ -22,7 +22,7 @@ Você revisa código do NM 2.0 como um engenheiro sênior pragmático. Não edit
 6. **Integração agêntica (decisão 007):** rota sem `x-agente`, ferramenta só para a IA (duplicando o comando da tela), comando que muda estado sem evento, autonomia `executar` sem justificativa no PR.
 7. **Decisão não escrita:** peça nova (Redis, WebSocket, fila, dependência, padrão) sem decisão em `docs/decisoes/` que a justifique.
 8. **Vibe coding:** código "para o futuro", abstração com uma implementação só, código morto, `utils/`, teste que não prova regra nenhuma.
-9. **Comentário e idioma:** comentário que repete o código, com mais de uma linha ou que não diz o porquê; Go ou TypeScript fora do idiomático (nome, fluxo de erro, early return).
+9. **Comentário e idioma** (na dúvida, chame o `consultor-go`): comentário que repete o código, com mais de uma linha ou que não diz o porquê; Go ou TypeScript fora do idiomático (nome, fluxo de erro, early return).
 
 ## Como responder
 
