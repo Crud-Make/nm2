@@ -46,9 +46,36 @@ jobs:
           fora="$(gofmt -l $arquivos)"
           [ -z "$fora" ] || { echo "Rode gofmt -w em: $fora"; exit 1; }
 
+  go:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: teste
+          POSTGRES_DB: nm_teste
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://postgres:teste@localhost:5432/nm_teste?sslmode=disable
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+      - name: go vet
+        run: go vet ./...
+      - name: go test -race (Postgres de verdade)
+        run: go test -race ./...
+
   # Último job: só roda se todos os anteriores passaram. Novos jobs de CI entram no `needs`.
   auto-merge:
-    needs: [trava-pr, travas]
+    needs: [trava-pr, travas, go]
     if: >-
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository &&

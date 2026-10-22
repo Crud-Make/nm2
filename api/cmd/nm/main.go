@@ -1,0 +1,87 @@
+// Comando nm: o binário único do NM 2.0. Subcomandos: `servidor` (HTTP) e `migrar` (passo antes do deploy).
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
+	"github.com/Crud-Make/nm2/api/migrations"
+)
+
+// versao é preenchida no build: go build -ldflags "-X main.versao=<commit>".
+var versao = "dev"
+
+const uso = "uso: nm servidor | nm migrar"
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	if err := executar(os.Args[1:]); err != nil {
+		slog.Error("nm parou com erro", "erro", err)
+		os.Exit(1)
+	}
+}
+
+func executar(args []string) error {
+	if len(args) != 1 {
+		return errors.New(uso)
+	}
+	ctx, parar := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer parar()
+
+	cfg, err := config.Carregar(os.Getenv)
+	if err != nil {
+		return err
+	}
+	switch args[0] {
+	case "servidor":
+		return servir(ctx, cfg)
+	case "migrar":
+		return migrations.Aplicar(ctx, cfg.DatabaseURL)
+	default:
+		return fmt.Errorf("comando desconhecido %q: %s", args[0], uso)
+	}
+}
+
+// servir sobe o HTTP e, no SIGTERM, para de aceitar requisições e espera as que estão em andamento.
+func servir(ctx context.Context, cfg config.Config) error {
+	pool, err := banco.Abrir(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	srv := &http.Server{
+		Addr:              cfg.Endereco,
+		Handler:           servidor.Novo(pool, versao),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	falhou := make(chan error, 1)
+	go func() { falhou <- srv.ListenAndServe() }()
+	slog.Info("servidor no ar", "endereco", cfg.Endereco, "versao", versao)
+
+	select {
+	case err := <-falhou:
+		return fmt.Errorf("servidor http: %w", err)
+	case <-ctx.Done():
+	}
+
+	ctxDesligar, cancelar := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancelar()
+	if err := srv.Shutdown(ctxDesligar); err != nil {
+		return fmt.Errorf("desligar servidor: %w", err)
+	}
+	slog.Info("servidor desligado")
+	return nil
+}

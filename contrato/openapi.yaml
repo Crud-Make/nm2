@@ -1,0 +1,52 @@
+openapi: 3.1.0
+info:
+  title: NM 2.0
+  version: 0.1.0
+  description: |
+    Contrato da API do NM 2.0 e Endpoint Inventory (AGENTS.md): toda operação declara
+    x-auth, x-papel, x-tenant, x-limites, x-externos e x-agente.
+paths:
+  /healthz:
+    get:
+      operationId: saude
+      summary: O processo está vivo
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: nenhum
+      x-limites: { rate-limit: nenhum, corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: rota de infraestrutura, usada pelo orquestrador do deploy
+      responses:
+        "200": { description: Vivo }
+  /readyz:
+    get:
+      operationId: prontidao
+      summary: O processo está pronto para receber tráfego (banco respondendo)
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: nenhum
+      x-limites: { rate-limit: nenhum, corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: rota de infraestrutura, usada pelo blue-green
+      responses:
+        "200": { description: Pronto }
+        "503": { description: Banco indisponível }
+  /version:
+    get:
+      operationId: versao
+      summary: Commit que está no ar
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: nenhum
+      x-limites: { rate-limit: nenhum, corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: rota de infraestrutura
+      responses:
+        "200":
+          description: Commit em texto puro
+          content:
+            text/plain:
+              schema: { type: string }
