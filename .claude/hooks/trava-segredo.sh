@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# PreToolUse/Write|Edit: nega gravar arquivo com cara de segredo. Segredo só em env, fora do repositório.
+# Rede de segurança no CI: gitleaks.
+set -uo pipefail
+
+in="$(cat)"
+conteudo="$(jq -r '[.tool_input.content, .tool_input.new_string, (.tool_input.edits // [] | .[].new_string)] | map(select(. != null)) | join("\n")' <<<"$in")"
+
+padroes='EAA[A-Za-z0-9]{40,}|sk-ant-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+achado="$(grep -oE "$padroes" <<<"$conteudo" | head -1 | cut -c1-12)"
+[ -n "$achado" ] || exit 0
+
+jq -n --arg m "Parece segredo (${achado}…): use variável de ambiente e deixe só o nome no .env.example (AGENTS.md, regra 10)." \
+  '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$m}}'
+exit 0

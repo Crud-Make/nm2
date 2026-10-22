@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# PreToolUse/Write|Edit: nega mexer em migration que já está na main (AGENTS.md, regra 7).
+# A mesma regra roda no CI em scripts/trava-migration.sh.
+set -uo pipefail
+
+in="$(cat)"
+arquivo="$(jq -r '.tool_input.file_path // ""' <<<"$in")"
+[[ "$arquivo" == */api/migrations/* ]] || exit 0
+
+raiz="$(git -C "$(dirname "$arquivo")" rev-parse --show-toplevel 2>/dev/null)" || exit 0
+relativo="${arquivo#"$raiz"/}"
+git -C "$raiz" cat-file -e "origin/main:$relativo" 2>/dev/null || exit 0
+
+jq -n --arg m "Migration aplicada não se edita ($relativo): crie uma migration nova (AGENTS.md, regra 7)." \
+  '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$m}}'
+exit 0

@@ -12,18 +12,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  api-gate:
+  trava-pr:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: API Quality Gate
-        run: jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" | bash scripts/api-gate.sh "origin/${{ github.base_ref }}"
+      - name: Riscos e impactos + API Quality Gate
+        run: jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" | bash scripts/trava-pr.sh "origin/${{ github.base_ref }}"
+
+  travas:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS: "8.30.1"
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Migration aplicada não muda
+        run: bash scripts/trava-migration.sh "origin/${{ github.base_ref }}"
+      - name: Segredos (gitleaks, só os commits do PR)
+        run: |
+          arq="gitleaks_${GITLEAKS}_linux_x64.tar.gz"
+          curl -sSfL -o "$arq" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS}/${arq}"
+          echo "${GITLEAKS_SHA256}  ${arq}" | sha256sum -c -
+          tar -xzf "$arq" gitleaks
+          ./gitleaks git --redact --no-banner --log-opts="origin/${{ github.base_ref }}..HEAD" .
+      - name: Formatação Go (gofmt)
+        run: |
+          arquivos="$(git ls-files '*.go')"
+          [ -n "$arquivos" ] || exit 0
+          fora="$(gofmt -l $arquivos)"
+          [ -z "$fora" ] || { echo "Rode gofmt -w em: $fora"; exit 1; }
 
   # Último job: só roda se todos os anteriores passaram. Novos jobs de CI entram no `needs`.
   auto-merge:
-    needs: [api-gate]
+    needs: [trava-pr, travas]
     if: >-
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository &&
