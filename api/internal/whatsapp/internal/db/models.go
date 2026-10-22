@@ -18,6 +18,43 @@ type CanaisWhatsapp struct {
 	CriadoEm        pgtype.Timestamptz
 }
 
+type Contato struct {
+	ID        pgtype.UUID
+	TenantID  pgtype.UUID
+	Canal     string
+	IDExterno string
+	Nome      string
+	CriadoEm  pgtype.Timestamptz
+}
+
+type Conversa struct {
+	ID               pgtype.UUID
+	TenantID         pgtype.UUID
+	ContatoID        pgtype.UUID
+	Canal            string
+	Status           string
+	UltimaMensagemEm pgtype.Timestamptz
+	Previa           string
+	NaoLidas         int32
+	JanelaAbertaAte  pgtype.Timestamptz
+	CriadaEm         pgtype.Timestamptz
+}
+
+type Mensagen struct {
+	ID         pgtype.UUID
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	Canal      string
+	IDExterno  string
+	Direcao    string
+	Tipo       string
+	Conteudo   []byte
+	Status     string
+	ErroCodigo pgtype.Int4
+	EnviadaEm  pgtype.Timestamptz
+	CriadaEm   pgtype.Timestamptz
+}
+
 type Tenant struct {
 	ID       pgtype.UUID
 	Nome     string
@@ -30,4 +67,5 @@ type WebhooksWhatsapp struct {
 	CanalID    pgtype.UUID
 	Corpo      []byte
 	RecebidoEm pgtype.Timestamptz
+	Quarentena pgtype.Text
 }
