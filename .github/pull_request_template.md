@@ -7,7 +7,7 @@
 <!-- Obrigatório quando o PR mexe em api/ ou contrato/. Cada nível: [x] + onde está a prova. -->
 
 - [ ] **Contrato**: entradas, saídas, erros e compatibilidade documentados (contrato/openapi.yaml; quebra de compatibilidade = nova versão)
-- [ ] **Segurança**: autenticação, autorização e isolamento entre tenants testados (nome do teste)
+- [ ] **Segurança**: endpoint no inventário (contrato/openapi.yaml com x-auth, x-papel, x-tenant) e API Security Gate verde (401/403/404 entre tenants/413/429)
 - [ ] **Confiabilidade**: timeouts, duplicações (idempotência) e falhas tratados (arquivo:linha + teste)
 - [ ] **Operação**: testes automatizados, logs, métricas e limites configurados (quais)
 

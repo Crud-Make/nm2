@@ -49,9 +49,45 @@ A regra mora em `scripts/api-gate.sh` e é cobrada em dois lugares:
 - **Claude Code:** `.claude/hooks/api-gate.sh` nega `gh pr create` que não passa.
 - **CI:** `.github/workflows/api-gate.yml` reprova o PR, para gente e agente.
 
+## Superfície de ataque da API
+
+Dois controles. Os dois nascem junto com o primeiro endpoint (etapa 1), porque dependem do router.
+
+### Endpoint Inventory
+
+O inventário é o próprio `contrato/openapi.yaml`, para não existir uma segunda lista que fica desatualizada.
+Toda operação declara:
+
+| Campo | Valores |
+|---|---|
+| `x-auth` | `sessao` · `assinatura-meta` · `publico` |
+| `x-papel` | papel mínimo: `atendente` · `admin` · `nenhum` |
+| `x-tenant` | de onde vem o tenant: `sessao` · `token-url` · `nenhum` |
+| `x-limites` | rate limit e tamanho máximo do corpo |
+| `x-externos` | serviços chamados: `meta`, `llm`, ... (ou vazio) |
+
+Rota registrada no router e ausente do inventário, ou o contrário, **reprova o build**
+(`TestInventarioBateComRouter`). Endpoint novo sem os campos acima não entra.
+
+### API Security Gate
+
+Testes gerados a partir do inventário: rodam sozinhos para **todo** endpoint, inclusive os que ainda vão ser criados.
+Qualquer falha reprova o PR.
+
+| Ataque | Esperado |
+|---|---|
+| Sem credencial | `401` (exceto `x-auth: publico`) |
+| Papel abaixo de `x-papel` | `403` |
+| Tenant A pedindo recurso do tenant B | `404`, nunca `403`, para não revelar que o recurso existe |
+| Webhook sem assinatura ou com assinatura errada | `401` |
+| Corpo acima de `x-limites` | `413`; JSON inválido: `400` |
+| Rajada acima do rate limit | `429` |
+| Qualquer erro | resposta sem stack trace, SQL ou caminho interno |
+
 ## Antes de entregar
 
 - [ ] Eu explicaria cada linha numa revisão ao vivo?
 - [ ] Erros tratados, timeouts colocados, tenant filtrado?
 - [ ] Teste junto, rodando contra o Postgres de verdade?
 - [ ] Mexeu na API? Os 4 níveis do gate estão no PR com evidência?
+- [ ] Endpoint novo está no inventário com `x-auth`, `x-papel`, `x-tenant`, `x-limites`, `x-externos`?
