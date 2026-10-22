@@ -27,6 +27,7 @@ O porquê de cada escolha, e o que foi descartado, está nas decisões.
 | [`AGENTS.md`](AGENTS.md) | As regras para quem escreve código aqui, gente ou agente. **Leia primeiro** |
 | [`docs/decisoes/`](docs/decisoes/) | Os registros de decisão, um por assunto |
 | [`docs/specs/`](docs/specs/) | Specs das features; o modelo é [`_modelo.md`](docs/specs/_modelo.md) |
+| [`docs/referencia/`](docs/referencia/) | Documentação oficial copiada para consulta: Meta (WhatsApp, Instagram) e Go |
 | [`docs/pesquisa/`](docs/pesquisa/) | Pesquisas de mercado e da Meta que embasam as decisões |
 | `scripts/` | As travas que o hook e o CI rodam |
 | `.claude/` | Hooks e o agente `revisor-brigador` do Claude Code |

@@ -1,0 +1,6 @@
+# <url> <arquivo de destino>
+https://go.dev/doc/effective_go effective-go.md
+https://raw.githubusercontent.com/golang/wiki/master/CodeReviewComments.md code-review-comments.md
+https://raw.githubusercontent.com/google/styleguide/gh-pages/go/guide.md google-guia.md
+https://raw.githubusercontent.com/google/styleguide/gh-pages/go/decisions.md google-decisoes.md
+https://raw.githubusercontent.com/google/styleguide/gh-pages/go/best-practices.md google-boas-praticas.md
