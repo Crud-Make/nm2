@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# PreToolUse/Bash: nega `gh pr create` quando o PR mexe na API e não passa no API Quality Gate.
-# A regra mora em scripts/api-gate.sh, a mesma que o CI roda.
+# PreToolUse/Bash: nega `gh pr create` sem riscos e impactos, ou que mexe na API e não passa no API Quality Gate.
+# A regra mora em scripts/trava-pr.sh, a mesma que o CI roda.
 set -uo pipefail
 
 in="$(cat)"
@@ -25,7 +25,7 @@ fi
 base="origin/main"
 git -C "$dir" rev-parse --verify -q "$base" >/dev/null || base="main"
 
-if ! saida="$(cd "$dir" && bash scripts/api-gate.sh "$base" <<<"$corpo" 2>&1)"; then
+if ! saida="$(cd "$dir" && bash scripts/trava-pr.sh "$base" <<<"$corpo" 2>&1)"; then
   jq -n --arg m "$saida" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$m}}'
 fi
 exit 0

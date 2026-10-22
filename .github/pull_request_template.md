@@ -2,6 +2,10 @@
 
 <!-- Um assunto por PR, até ~400 linhas. -->
 
+## Riscos e impactos
+
+<!-- Obrigatório. O que pode quebrar, quem é afetado, como volta atrás. -->
+
 ## API Quality Gate
 
 <!-- Obrigatório quando o PR mexe em api/ ou contrato/. Cada nível: [x] + onde está a prova. -->

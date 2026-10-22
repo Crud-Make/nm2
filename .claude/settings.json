@@ -6,9 +6,32 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/api-gate.sh\"",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/trava-pr.sh\"",
             "timeout": 15,
-            "statusMessage": "API Quality Gate"
+            "statusMessage": "Trava do PR"
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/trava-git.sh\"",
+            "timeout": 10,
+            "statusMessage": "Trava da main"
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/trava-segredo.sh\"",
+            "timeout": 10,
+            "statusMessage": "Trava de segredo"
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/trava-migration.sh\"",
+            "timeout": 10,
+            "statusMessage": "Trava de migration"
           }
         ]
       }

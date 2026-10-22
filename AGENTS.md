@@ -15,7 +15,9 @@ Pastas: `api/` (Go, pacote por domínio: `whatsapp/`, `conversa/`, `contato/`, `
 
 ## Antes de implementar
 
-Analise o que já existe e escreva no PR os **riscos e impactos** da mudança. Sem isso, não comece.
+1. Leia as decisões em `docs/decisoes/`. Peça nova (fila, cache, WebSocket, dependência, padrão) exige decisão nova escrita.
+2. Feature nova começa pela spec (`docs/specs/_modelo.md`); cada cenário dela vira um teste.
+3. Analise o que já existe e escreva no PR os **riscos e impactos** da mudança. Sem isso, não comece.
 
 ## Regras inegociáveis
 
@@ -30,6 +32,9 @@ Analise o que já existe e escreva no PR os **riscos e impactos** da mudança. S
 9. IA com limites: timeout, teto de tokens, ferramentas tipadas, log de cada decisão, passagem para humano explícita.
 10. Segredo só em env; log sem dado pessoal (telefone e nome mascarados).
 11. Regra de negócio nasce com teste; bug corrigido nasce com o teste que o reproduz. Integração contra Postgres de verdade.
+12. **Consistência (decisão 003):** idempotência por `UNIQUE` + `ON CONFLICT`, nunca "consulta e depois insere";
+    update condicional, nunca ler-decidir-gravar; job nasce na transação do dado e aguenta rodar duas vezes;
+    nenhuma chamada externa com transação aberta; cada tabela tem um módulo dono; sem query dentro de `for`.
 
 ## API Quality Gate (trava)
 
@@ -45,8 +50,8 @@ Nenhuma API é aprovada nem versão publicada sem os quatro níveis:
 PR que mexe em `api/` ou `contrato/` (fora de teste) leva a seção `## API Quality Gate` do modelo
 `.github/pull_request_template.md`, com cada nível marcado `[x]` e a evidência (teste, `arquivo:linha`, métrica).
 
-A regra mora em `scripts/api-gate.sh` e é cobrada em dois lugares:
-- **Claude Code:** `.claude/hooks/api-gate.sh` nega `gh pr create` que não passa.
+A regra mora em `scripts/api-gate.sh` (chamado por `scripts/trava-pr.sh`) e é cobrada em dois lugares:
+- **Claude Code:** `.claude/hooks/trava-pr.sh` nega `gh pr create` que não passa.
 - **CI:** `.github/workflows/ci.yml` reprova o PR, para gente e agente.
 
 ## Superfície de ataque da API
@@ -84,10 +89,25 @@ Qualquer falha reprova o PR.
 | Rajada acima do rate limit | `429` |
 | Qualquer erro | resposta sem stack trace, SQL ou caminho interno |
 
+## Fluxo e travas
+
+Tudo chega na `main` por PR: branch → PR → CI verde → auto-merge (decisão 002). Testes rodam no CI, não na máquina local.
+Antes de abrir PR de código, rode o agente `revisor-brigador` (`.claude/agents/`) e trate o que ele apontar.
+
+| Trava | Onde | Barra |
+|---|---|---|
+| Trava do PR | hook + CI (`scripts/trava-pr.sh`) | PR sem "Riscos e impactos"; PR na API sem os 4 níveis do gate |
+| Trava da main | hook (`trava-git.sh`) | `git push` para a `main` |
+| Trava de segredo | hook (`trava-segredo.sh`) + gitleaks no CI | Token, chave ou certificado gravado em arquivo |
+| Trava de migration | hook + CI (`scripts/trava-migration.sh`) | Editar, apagar ou renomear migration que já está na `main` |
+| Formatação | CI | Go fora do `gofmt` |
+| Ok humano | CI (`scripts/pode-mesclar.sh`) | Mescla sozinho PR que mexe em migration, contrato, segurança ou nas regras |
+
 ## Antes de entregar
 
 - [ ] Eu explicaria cada linha numa revisão ao vivo?
 - [ ] Erros tratados, timeouts colocados, tenant filtrado?
+- [ ] Repetir a operação ou rodá-la duas vezes ao mesmo tempo dá o mesmo resultado?
 - [ ] Teste junto, rodando contra o Postgres de verdade?
 - [ ] Mexeu na API? Os 4 níveis do gate estão no PR com evidência?
 - [ ] Endpoint novo está no inventário com `x-auth`, `x-papel`, `x-tenant`, `x-limites`, `x-externos`?
