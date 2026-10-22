@@ -12,7 +12,8 @@ api/
 ├── internal/
 │   ├── plataforma/         config, pool e transação, telemetria, middlewares, cliente da fila, hub do SSE
 │   ├── tenant/
-│   ├── whatsapp/           webhook de entrada + cliente da Meta
+│   ├── whatsapp/           webhook de entrada + cliente da Meta (WhatsApp)
+│   ├── instagram/          webhook de entrada + cliente da Meta (Direct)
 │   ├── contato/
 │   ├── conversa/
 │   ├── funil/

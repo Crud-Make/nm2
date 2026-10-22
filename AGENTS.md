@@ -11,7 +11,7 @@ um núcleo igual para todos, uma camada fina por nicho, integração com os sist
 - **Redis:** só o efêmero (cache, rate limit, debounce, pub/sub). Nunca dado que não pode sumir.
 - **Infra:** Docker, GitHub Actions; Kubernetes só quando justificado. `/healthz`, `/readyz`, SIGTERM gracioso, config por env.
 
-Pastas: `api/internal/<módulo>/` (Go: `plataforma`, `tenant`, `whatsapp`, `contato`, `conversa`, `funil`, `agente`; queries do sqlc em `<módulo>/internal/db/`, só o dono importa), `web/src/features/<feature>/` (React, uma feature não importa outra), `contrato/` (OpenAPI), `nicho/<nome>/` por nicho.
+Pastas: `api/internal/<módulo>/` (Go: `plataforma`, `tenant`, `whatsapp`, `instagram`, `contato`, `conversa`, `funil`, `agente`; queries do sqlc em `<módulo>/internal/db/`, só o dono importa), `web/src/features/<feature>/` (React, uma feature não importa outra), `contrato/` (OpenAPI), `nicho/<nome>/` por nicho.
 
 Nomes: domínio em pt-BR sem acento, tabela no plural em `snake_case`, JSON em `camelCase`, evento `entidade.fato.vN`, um arquivo por caso de uso ([004](docs/decisoes/004-padroes-de-escrita.md)).
 
@@ -31,7 +31,7 @@ Nomes: domínio em pt-BR sem acento, tabela no plural em `snake_case`, JSON em `
 5. Proibido `utils/`, `helpers/`, `common/`. TS: sem `any`, `as unknown as`, `@ts-ignore`.
 6. **Toda tabela de cliente tem `tenant_id` e toda query filtra por ele.** Existe teste provando que o tenant A nunca lê o B.
 7. Migration só para frente; nunca editar migration aplicada.
-8. **Webhook da Meta:** valida `X-Hub-Signature-256`, grava, enfileira e devolve 200 em milissegundos. Tenant vem do token na URL, nunca do corpo. `UNIQUE(tenant_id, wamid)`.
+8. **Webhook da Meta:** valida `X-Hub-Signature-256` sobre os bytes crus, grava, enfileira e devolve 200 em milissegundos. Nada do corpo é lido antes da assinatura. Tenant: no WhatsApp vem do token na URL; no Instagram (que não aceita URL por conta) vem do `entry.id` do corpo assinado, buscando o canal cadastrado. `UNIQUE(tenant_id, canal, id_externo)`.
 9. IA com limites: timeout, teto de tokens, ferramentas tipadas, log de cada decisão, passagem para humano explícita.
 10. Segredo só em env; log sem dado pessoal (telefone e nome mascarados).
 11. Regra de negócio nasce com teste; bug corrigido nasce com o teste que o reproduz. Integração contra Postgres de verdade.
@@ -70,7 +70,7 @@ Toda operação declara:
 |---|---|
 | `x-auth` | `sessao` · `assinatura-meta` · `publico` |
 | `x-papel` | papel mínimo: `atendente` · `admin` · `nenhum` |
-| `x-tenant` | de onde vem o tenant: `sessao` · `token-url` · `nenhum` |
+| `x-tenant` | de onde vem o tenant: `sessao` · `token-url` · `corpo-assinado` (só depois da assinatura conferida) · `nenhum` |
 | `x-limites` | rate limit e tamanho máximo do corpo |
 | `x-externos` | serviços chamados: `meta`, `llm`, ... (ou vazio) |
 | `x-agente` | `ferramenta`, `autonomia` (`sugerir` · `com-aprovacao` · `executar`), `descricao`, `evento`; ou `nao` + motivo ([007](docs/decisoes/007-integracao-agentica.md)) |

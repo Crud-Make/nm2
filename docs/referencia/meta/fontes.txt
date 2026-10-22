@@ -15,3 +15,6 @@ instagram-platform/webhooks/examples instagram/webhooks-exemplos.md
 business-messaging/instagram-messaging/webhooks instagram/messaging-webhooks.md
 instagram-platform/instagram-api-with-instagram-login/messaging-api instagram/messaging-api-enviar.md
 business-messaging/whatsapp/webhooks/override whatsapp/webhooks-override.md
+# Messenger Platform (regras que valem para o Direct do Instagram)
+business-messaging/messenger-platform/webhooks instagram/messenger-webhooks-entrega.md
+business-messaging/messenger-platform/policy instagram/politica-mensagens.md

@@ -32,3 +32,5 @@ Quem consulta e confere se a Meta mudou alguma coisa é o agente `consultor-meta
 | [webhooks-exemplos.md](instagram/webhooks-exemplos.md) | Exemplos de payload |
 | [messaging-webhooks.md](instagram/messaging-webhooks.md) | Webhooks do Direct: `messages`, `is_echo`, reações, lido |
 | [messaging-api-enviar.md](instagram/messaging-api-enviar.md) | Enviar mensagens pelo Direct |
+| [messenger-webhooks-entrega.md](instagram/messenger-webhooks-entrega.md) | Assinatura sobre unicode escapado; 1 hora falhando desliga a assinatura; ordem pelo `timestamp` |
+| [politica-mensagens.md](instagram/politica-mensagens.md) | Janela de atendimento (24 h; até 7 dias vindo de anúncio), tags, atendente humano |
