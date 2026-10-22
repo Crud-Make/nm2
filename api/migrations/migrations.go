@@ -1,4 +1,4 @@
-// Package migrations guarda as migrations do banco (goose, só para frente) e as aplica.
+// Package migrations guarda as migrations do banco (goose, só para frente) e as aplica, junto com as da fila (River).
 // Roda como passo único antes do deploy, nunca na subida de cada instância (decisão 003).
 package migrations
 
@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivermigrate"
 )
 
 //go:embed *.sql
@@ -44,6 +46,14 @@ func Aplicar(ctx context.Context, url string) (err error) {
 	}
 	if _, err := provedor.Up(ctx); err != nil {
 		return fmt.Errorf("aplicar migrations: %w", err)
+	}
+
+	fila, err := rivermigrate.New(riverpgxv5.New(pool), nil)
+	if err != nil {
+		return fmt.Errorf("preparar migrations da fila: %w", err)
+	}
+	if _, err := fila.Migrate(ctx, rivermigrate.DirectionUp, nil); err != nil {
+		return fmt.Errorf("aplicar migrations da fila: %w", err)
 	}
 	return nil
 }

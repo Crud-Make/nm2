@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -104,10 +105,15 @@ func TestVerificar(t *testing.T) {
 		{"verify_token errado", c.token, "subscribe", "errado", http.StatusForbidden},
 		{"token da URL desconhecido", "desconhecido", "subscribe", c.verifyToken, http.StatusForbidden},
 		{"hub.mode diferente de subscribe", c.token, "outro", c.verifyToken, http.StatusForbidden},
+		{"challenge que não é número", c.token, "subscribe", c.verifyToken, http.StatusForbidden},
 	}
 	for _, caso := range casos {
 		t.Run(caso.nome, func(t *testing.T) {
-			q := url.Values{"hub.mode": {caso.modo}, "hub.challenge": {"1158201444"}, "hub.verify_token": {caso.verify}}
+			challenge := "1158201444"
+			if caso.nome == "challenge que não é número" {
+				challenge = "<script>alert(1)</script>"
+			}
+			q := url.Values{"hub.mode": {caso.modo}, "hub.challenge": {challenge}, "hub.verify_token": {caso.verify}}
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/webhooks/whatsapp/"+caso.token+"?"+q.Encode(), nil)
 			resp := httptest.NewRecorder()
 			c.handler.ServeHTTP(resp, req)
@@ -117,7 +123,7 @@ func TestVerificar(t *testing.T) {
 			if caso.status == http.StatusOK && resp.Body.String() != "1158201444" {
 				t.Fatalf("esperava o challenge no corpo, veio %q", resp.Body.String())
 			}
-			if caso.status != http.StatusOK && resp.Body.String() == "1158201444" {
+			if caso.status != http.StatusOK && strings.Contains(resp.Body.String(), challenge) {
 				t.Fatal("devolveu o challenge sem validar")
 			}
 		})
@@ -143,7 +149,7 @@ func TestReceber_AssinaturaInvalidaNaoGravaNada(t *testing.T) {
 		corpo      []byte
 		assinatura string
 	}{
-		"sem assinatura":   {corpo, ""},
+		"sem assinatura":    {corpo, ""},
 		"assinatura errada": {corpo, "sha256=" + hex.EncodeToString(make([]byte, 32))},
 		"sem o prefixo":     {corpo, assinar(corpo)[len("sha256="):]},
 		"corpo alterado":    {alterado, assinar(corpo)},

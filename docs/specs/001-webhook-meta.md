@@ -133,7 +133,7 @@ a assinatura.
 |---|---|---|
 | `canais_whatsapp` | `whatsapp` | `tenant_id`, `waba_id`, `phone_number_id` (`UNIQUE`), hash do token da URL (`UNIQUE`), `verify_token` |
 | `canais_instagram` | `instagram` | `tenant_id`, `ig_conta_id` (`UNIQUE`), token de acesso cifrado |
-| `webhooks_recebidos` | `whatsapp` / `instagram` (uma por módulo) | corpo cru, `tenant_id`, recebido em; 30 dias para reprocessar e para replay anonimizado |
+| `webhooks_whatsapp` / `webhooks_instagram` | `whatsapp` / `instagram` | corpo cru, `tenant_id`, recebido em; 30 dias para reprocessar e para replay anonimizado |
 | `contatos` | `contato` | `UNIQUE(tenant_id, canal, id_externo)` (`wa_id` ou IGSID) |
 | `conversas` | `conversa` | `tenant_id`, `contato_id`, `canal`, `status`, `ultima_mensagem_em`, prévia, não lidas, `janela_aberta_ate`; `idx_conversas_tenant_id_ultima_mensagem_em` |
 | `mensagens` | `conversa` | `UNIQUE(tenant_id, canal, id_externo)` (`wamid` ou `mid`), `direcao`, `tipo`, conteúdo (`jsonb`), `status`, `enviada_em` (timestamp da Meta) |

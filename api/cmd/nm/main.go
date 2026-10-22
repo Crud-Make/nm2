@@ -12,9 +12,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+
 	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
+	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 	"github.com/Crud-Make/nm2/api/migrations"
 )
 
@@ -60,9 +64,16 @@ func servir(ctx context.Context, cfg config.Config) error {
 	}
 	defer pool.Close()
 
+	// Cliente só de inserção: os workers entram com o processamento (spec 001, fatia B).
+	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
+	if err != nil {
+		return fmt.Errorf("criar cliente da fila: %w", err)
+	}
+	wa := whatsapp.New(pool, fila, []byte(cfg.MetaAppSecret))
+
 	srv := &http.Server{
 		Addr:              cfg.Endereco,
-		Handler:           servidor.Novo(pool, versao),
+		Handler:           servidor.Novo(pool, versao, wa.Rotas()...),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		IdleTimeout:       60 * time.Second,

@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
+	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 )
 
 // operacao é uma operação do contrato com os campos do Endpoint Inventory (AGENTS.md).
@@ -65,7 +68,14 @@ func lerContrato(t *testing.T) []operacao {
 	return ops
 }
 
-func rotasRegistradas() []Rota { return rotas(bancoFalso{}, "dev") }
+// rotasDosModulos são as rotas de todos os módulos, montados sem banco: só a lista é lida aqui.
+func rotasDosModulos() []rota.Rota {
+	return whatsapp.New(nil, nil, []byte("segredo-do-gate")).Rotas()
+}
+
+func rotasRegistradas() []rota.Rota {
+	return append(rotas(bancoFalso{}, "dev"), rotasDosModulos()...)
+}
 
 func TestInventarioBateComRouter(t *testing.T) {
 	noContrato := map[string]bool{}
