@@ -72,6 +72,7 @@ Toda operação declara:
 | `x-tenant` | de onde vem o tenant: `sessao` · `token-url` · `nenhum` |
 | `x-limites` | rate limit e tamanho máximo do corpo |
 | `x-externos` | serviços chamados: `meta`, `llm`, ... (ou vazio) |
+| `x-agente` | `ferramenta`, `autonomia` (`sugerir` · `com-aprovacao` · `executar`), `descricao`, `evento`; ou `nao` + motivo ([007](docs/decisoes/007-integracao-agentica.md)) |
 
 Rota registrada no router e ausente do inventário, ou o contrário, **reprova o build**
 (`TestInventarioBateComRouter`). Endpoint novo sem os campos acima não entra.
@@ -98,7 +99,7 @@ Antes de abrir PR de código, rode o agente `revisor-brigador` (`.claude/agents/
 
 | Trava | Onde | Barra |
 |---|---|---|
-| Trava do PR | hook + CI (`scripts/trava-pr.sh`) | PR sem "Riscos e impactos"; PR na API sem os 4 níveis do gate |
+| Trava do PR | hook + CI (`scripts/trava-pr.sh`) | PR sem "Riscos e impactos"; PR na API sem "Integração agêntica" ou sem os 4 níveis do gate |
 | Trava da main | hook (`trava-git.sh`) | `git push` para a `main` |
 | Trava de segredo | hook (`trava-segredo.sh`) + gitleaks no CI | Token, chave ou certificado gravado em arquivo |
 | Trava de migration | hook + CI (`scripts/trava-migration.sh`) | Editar, apagar ou renomear migration que já está na `main` |
@@ -112,4 +113,4 @@ Antes de abrir PR de código, rode o agente `revisor-brigador` (`.claude/agents/
 - [ ] Repetir a operação ou rodá-la duas vezes ao mesmo tempo dá o mesmo resultado?
 - [ ] Teste junto, rodando contra o Postgres de verdade?
 - [ ] Mexeu na API? Os 4 níveis do gate estão no PR com evidência?
-- [ ] Endpoint novo está no inventário com `x-auth`, `x-papel`, `x-tenant`, `x-limites`, `x-externos`?
+- [ ] Endpoint novo está no inventário com `x-auth`, `x-papel`, `x-tenant`, `x-limites`, `x-externos`, `x-agente`?

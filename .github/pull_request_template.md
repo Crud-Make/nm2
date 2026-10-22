@@ -6,6 +6,10 @@
 
 <!-- Obrigatório. O que pode quebrar, quem é afetado, como volta atrás. -->
 
+## Integração agêntica
+
+<!-- Obrigatório quando o PR mexe em api/ ou contrato/. Por rota nova: ferramenta, autonomia e evento (x-agente), ou por que o agente não deve usá-la. -->
+
 ## API Quality Gate
 
 <!-- Obrigatório quando o PR mexe em api/ ou contrato/. Cada nível: [x] + onde está a prova. -->
