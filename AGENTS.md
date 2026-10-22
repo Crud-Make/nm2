@@ -1,0 +1,57 @@
+# NM 2.0 — regras para quem escreve código aqui (gente ou agente)
+
+CRM agêntico de atendimento pelo WhatsApp (API oficial da Meta), multi-tenant e multi-nicho:
+um núcleo igual para todos, uma camada fina por nicho, integração com os sistemas que o cliente já usa.
+
+## Stack
+
+- **Backend:** Go, biblioteca padrão primeiro. `pgx` + `sqlc` (sem ORM), `goose` para migrations, `slog` + OpenTelemetry.
+- **Front:** React + TypeScript (`strict`), Vite, TanStack Query, zod na borda.
+- **Banco:** PostgreSQL (fonte da verdade) + pgvector quando houver busca semântica. Sem Supabase/BaaS.
+- **Redis:** só o efêmero (cache, rate limit, debounce, pub/sub). Nunca dado que não pode sumir.
+- **Infra:** Docker, GitHub Actions; Kubernetes só quando justificado. `/healthz`, `/readyz`, SIGTERM gracioso, config por env.
+
+Pastas: `api/` (Go, pacote por domínio: `whatsapp/`, `conversa/`, `contato/`, `funil/`, `agente/`, `tenant/`), `web/` (React), `contrato/` (OpenAPI), `nicho/<nome>/` por nicho.
+
+## Antes de implementar
+
+Analise o que já existe e escreva no PR os **riscos e impactos** da mudança. Sem isso, não comece.
+
+## Regras inegociáveis
+
+1. Cada linha se justifica: sem código "para o futuro", sem abstração com uma implementação só, sem código morto ou comentado.
+2. Função cabe na tela (~40 linhas); arquivo acima de ~400 linhas se divide; PR até ~400 linhas, um assunto.
+3. Dependência nova exige justificativa no PR (o que resolve, por que a stdlib não serve).
+4. Go: erro sempre tratado e embrulhado (`fmt.Errorf("...: %w", err)`); `context.Context` primeiro parâmetro em todo I/O; timeout em toda chamada externa; goroutine sempre com dono.
+5. Proibido `utils/`, `helpers/`, `common/`. TS: sem `any`, `as unknown as`, `@ts-ignore`.
+6. **Toda tabela de cliente tem `tenant_id` e toda query filtra por ele.** Existe teste provando que o tenant A nunca lê o B.
+7. Migration só para frente; nunca editar migration aplicada.
+8. **Webhook da Meta:** valida `X-Hub-Signature-256`, grava, enfileira e devolve 200 em milissegundos. Tenant vem do token na URL, nunca do corpo. `UNIQUE(tenant_id, wamid)`.
+9. IA com limites: timeout, teto de tokens, ferramentas tipadas, log de cada decisão, passagem para humano explícita.
+10. Segredo só em env; log sem dado pessoal (telefone e nome mascarados).
+11. Regra de negócio nasce com teste; bug corrigido nasce com o teste que o reproduz. Integração contra Postgres de verdade.
+
+## API Quality Gate (trava)
+
+Nenhuma API é aprovada nem versão publicada sem os quatro níveis:
+
+| Nível | Critério para aprovação |
+|---|---|
+| **Contrato** | Entradas, saídas, erros e compatibilidade documentados em `contrato/openapi.yaml`. Quebrou compatibilidade, é versão nova |
+| **Segurança** | Autenticação, autorização e isolamento entre tenants **testados** |
+| **Confiabilidade** | Timeouts, duplicações (idempotência) e falhas tratados |
+| **Operação** | Testes automatizados, logs, métricas e limites (rate limit, tamanho de payload) configurados |
+
+PR que mexe em `api/` ou `contrato/` (fora de teste) leva a seção `## API Quality Gate` do modelo
+`.github/pull_request_template.md`, com cada nível marcado `[x]` e a evidência (teste, `arquivo:linha`, métrica).
+
+A regra mora em `scripts/api-gate.sh` e é cobrada em dois lugares:
+- **Claude Code:** `.claude/hooks/api-gate.sh` nega `gh pr create` que não passa.
+- **CI:** `.github/workflows/api-gate.yml` reprova o PR, para gente e agente.
+
+## Antes de entregar
+
+- [ ] Eu explicaria cada linha numa revisão ao vivo?
+- [ ] Erros tratados, timeouts colocados, tenant filtrado?
+- [ ] Teste junto, rodando contra o Postgres de verdade?
+- [ ] Mexeu na API? Os 4 níveis do gate estão no PR com evidência?
