@@ -40,7 +40,27 @@ jobs:
           tar -xzf "$arq" gitleaks
           ./gitleaks git --redact --no-banner --log-opts="origin/${{ github.base_ref }}..HEAD" .
 
-  go:
+  # Lint e testes do Go em jobs paralelos: o tempo do PR é o do mais lento, não a soma.
+  go-lint:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+      - name: golangci-lint (inclui gofmt)
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.14.0
+          working-directory: api
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+
+  go-test:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -62,19 +82,12 @@ jobs:
         with:
           go-version-file: api/go.mod
           cache-dependency-path: api/go.sum
-      - name: golangci-lint (inclui gofmt)
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.14.0
-          working-directory: api
-      - name: govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
       - name: go test -race (Postgres de verdade)
         run: go test -race ./...
 
   # Último job: só roda se todos os anteriores passaram. Novos jobs de CI entram no `needs`.
   auto-merge:
-    needs: [trava-pr, travas, go]
+    needs: [trava-pr, travas, go-lint, go-test]
     if: >-
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository &&

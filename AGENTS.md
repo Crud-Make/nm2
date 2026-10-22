@@ -104,7 +104,7 @@ Antes de abrir PR de código, rode o agente `revisor-brigador` (`.claude/agents/
 | Trava da main | hook (`trava-git.sh`) | `git push` para a `main` |
 | Trava de segredo | hook (`trava-segredo.sh`) + gitleaks no CI | Token, chave ou certificado gravado em arquivo |
 | Trava de migration | hook + CI (`scripts/trava-migration.sh`) | Editar, apagar ou renomear migration que já está na `main` |
-| Lint e vulnerabilidade | CI (job `go`, `api/.golangci.yml`) | Go fora do `gofmt`, erro ignorado, I/O sem contexto, `fmt.Print`, complexidade acima de 15, achado do gosec; dependência com vulnerabilidade conhecida (govulncheck) |
+| Lint e vulnerabilidade | CI (job `go-lint`, `api/.golangci.yml`) | Go fora do `gofmt`, erro ignorado, I/O sem contexto, `fmt.Print`, complexidade acima de 15, achado do gosec; dependência com vulnerabilidade conhecida (govulncheck) |
 | Inventário e Security Gate | CI (`go test`) | Rota fora do contrato ou o contrário; campo do inventário faltando; `x-agente` ausente; 401, 413 ou vazamento de detalhe interno |
 | Ok humano | CI (`scripts/pode-mesclar.sh`) | Mescla sozinho PR que mexe em migration, contrato, segurança ou nas regras |
 
