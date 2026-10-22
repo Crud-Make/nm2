@@ -30,7 +30,9 @@ O porquê de cada escolha, e o que foi descartado, está nas decisões.
 | [`docs/pesquisa/`](docs/pesquisa/) | Pesquisas de mercado e da Meta que embasam as decisões |
 | `scripts/` | As travas que o hook e o CI rodam |
 | `.claude/` | Hooks e o agente `revisor-brigador` do Claude Code |
-| `api/`, `web/`, `contrato/` | O código, a partir da etapa 1 |
+| `api/` | Backend Go: `cmd/nm` (binário), `internal/<módulo>`, `migrations/` |
+| `contrato/` | OpenAPI: o contrato da API e o Endpoint Inventory |
+| `web/` | Frontend, quando entrar |
 
 ## Decisões
 
@@ -65,4 +67,12 @@ Peça nova (fila, cache, WebSocket, dependência, padrão) só entra com decisã
 
 ## Rodar localmente
 
-Ainda não há o que rodar. Quando a etapa 1 entrar, esta seção traz o `docker compose up` e as variáveis de ambiente do `.env.example`.
+```
+cp .env.example .env
+docker compose up -d postgres
+cd api && set -a && . ../.env && set +a
+go run ./cmd/nm migrar
+go run ./cmd/nm servidor        # http://localhost:8080/healthz
+```
+
+Os testes rodam no CI (decisão 002). Localmente, `go test ./...` pula os testes que precisam de banco.
