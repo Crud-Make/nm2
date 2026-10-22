@@ -19,6 +19,7 @@ Nomes: domínio em pt-BR sem acento, tabela no plural em `snake_case`, JSON em `
 
 1. Leia as decisões em `docs/decisoes/`. Peça nova (fila, cache, WebSocket, dependência, padrão) exige decisão nova escrita.
 2. Feature nova começa pela spec (`docs/specs/_modelo.md`); cada cenário dela vira um teste.
+   Integração com a Meta (WhatsApp, Instagram): a fonte é `docs/referencia/meta/`, consultada pelo agente `consultor-meta`. Nada de responder de memória.
 3. Analise o que já existe e escreva no PR os **riscos e impactos** da mudança. Sem isso, não comece.
 
 ## Regras inegociáveis
