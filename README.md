@@ -24,6 +24,7 @@ O porquê de cada escolha, e o que foi descartado, está nas decisões.
 
 | Caminho | O que é |
 |---|---|
+| [`docs/produto/features.md`](docs/produto/features.md) | **O que o sistema faz:** as features do MVP, a ordem e o estado de cada uma |
 | [`AGENTS.md`](AGENTS.md) | As regras para quem escreve código aqui, gente ou agente. **Leia primeiro** |
 | [`docs/decisoes/`](docs/decisoes/) | Os registros de decisão, um por assunto |
 | [`docs/specs/`](docs/specs/) | Specs das features; o modelo é [`_modelo.md`](docs/specs/_modelo.md) |
