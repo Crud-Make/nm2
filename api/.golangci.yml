@@ -8,21 +8,63 @@ linters:
     - cyclop     # complexidade por função
     - errorlint  # erro comparado com errors.Is/As, nunca ==
     - forbidigo  # proibidos listados abaixo
+    - funlen     # função de código até 40 linhas
     - gosec      # segurança
     - noctx      # I/O de rede sempre com context
     - nolintlint # //nolint só com o linter e o motivo
+    - revive     # Go idiomático; função de teste até 80 linhas
   settings:
+    funlen:
+      lines: 40
+      statements: -1
+      ignore-comments: true
+    revive:
+      rules:
+        - name: function-length
+          arguments: [0, 80]
+        # Go idiomático (Effective Go e Go Code Review Comments)
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: early-return
+        - name: error-naming
+        - name: error-return
+        - name: error-strings
+        - name: errorf
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: package-comments
+        - name: range
+        - name: receiver-naming
+        - name: redefines-builtin-id
+        - name: superfluous-else
+        - name: time-naming
+        - name: unexported-return
+        - name: unnecessary-stmt
+        - name: unreachable-code
+        - name: unused-parameter
+        - name: use-any
+        - name: useless-break
+        - name: var-declaration
     cyclop:
       max-complexity: 15
     forbidigo:
       forbid:
         - pattern: ^fmt\.Print(f|ln)?$
-          msg: "use slog: log estruturado e sem dado pessoal (AGENTS.md, regra 10)"
+          msg: "use slog: log estruturado e sem dado pessoal (AGENTS.md, regra 12)"
         - pattern: ^print(ln)?$
           msg: "use slog"
     nolintlint:
       require-explanation: true
       require-specific: true
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [funlen]
+      - path-except: _test\.go
+        linters: [revive]
+        text: function-length
 
 formatters:
   enable:

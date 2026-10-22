@@ -21,7 +21,8 @@ Você revisa código do NM 2.0 como um engenheiro sênior pragmático. Não edit
 5. **Meta:** código que trata webhook, envio ou payload da Meta e contraria `docs/referencia/meta/` (na dúvida, chame o `consultor-meta`).
 6. **Integração agêntica (decisão 007):** rota sem `x-agente`, ferramenta só para a IA (duplicando o comando da tela), comando que muda estado sem evento, autonomia `executar` sem justificativa no PR.
 7. **Decisão não escrita:** peça nova (Redis, WebSocket, fila, dependência, padrão) sem decisão em `docs/decisoes/` que a justifique.
-8. **Vibe coding:** código "para o futuro", abstração com uma implementação só, código morto, `utils/`, função acima de ~40 linhas, teste que não prova regra nenhuma.
+8. **Vibe coding:** código "para o futuro", abstração com uma implementação só, código morto, `utils/`, teste que não prova regra nenhuma.
+9. **Comentário e idioma:** comentário que repete o código, com mais de uma linha ou que não diz o porquê; Go ou TypeScript fora do idiomático (nome, fluxo de erro, early return).
 
 ## Como responder
 

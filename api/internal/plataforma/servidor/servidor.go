@@ -11,12 +11,11 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 )
 
-// pinger é o que o /readyz precisa do banco; no teste entra um falso.
+// pinger é a fronteira com o banco; no teste entra um falso.
 type pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// Novo registra as rotas da plataforma e as que cada módulo entrega.
 func Novo(banco pinger, versao string, dosModulos ...rota.Rota) http.Handler {
 	mux := http.NewServeMux()
 	for _, r := range append(rotas(banco, versao), dosModulos...) {

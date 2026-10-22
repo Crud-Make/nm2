@@ -3,16 +3,20 @@ name: ci
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+  # Na main, só os jobs de Go rodam: deixam o cache pronto, porque PR só reaproveita cache salvo na main.
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   trava-pr:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +26,7 @@ jobs:
         run: jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" | bash scripts/trava-pr.sh "origin/${{ github.base_ref }}"
 
   travas:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     env:
       GITLEAKS: "8.30.1"
@@ -30,6 +35,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Tamanho de arquivo (Go e TypeScript)
+        run: bash scripts/limite-linhas.sh
       - name: Migration aplicada não muda
         run: bash scripts/trava-migration.sh "origin/${{ github.base_ref }}"
       - name: Segredos (gitleaks, só os commits do PR)
@@ -89,6 +96,7 @@ jobs:
   auto-merge:
     needs: [trava-pr, travas, go-lint, go-test]
     if: >-
+      github.event_name == 'pull_request' &&
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       !contains(github.event.pull_request.labels.*.name, 'segurar')

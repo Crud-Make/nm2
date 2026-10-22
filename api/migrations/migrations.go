@@ -1,5 +1,4 @@
-// Package migrations guarda as migrations do banco (goose, só para frente) e as aplica, junto com as da fila (River).
-// Roda como passo único antes do deploy, nunca na subida de cada instância (decisão 003).
+// Package migrations aplica as migrations (goose, só para frente) e as da fila, antes do deploy.
 package migrations
 
 import (
@@ -19,8 +18,7 @@ import (
 //go:embed *.sql
 var arquivos embed.FS
 
-// Aplicar roda as migrations pendentes. O lock de sessão impede duas execuções ao mesmo tempo, e o
-// lock_timeout curto faz a migration desistir em vez de travar a tabela que o sistema está usando.
+// O lock impede duas execuções juntas; o lock_timeout desiste em vez de travar tabela em uso.
 func Aplicar(ctx context.Context, url string) (err error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {

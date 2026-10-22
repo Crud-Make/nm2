@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// assinaturaValida confere o X-Hub-Signature-256: HMAC-SHA256 dos bytes crus do corpo com o app secret.
+// A Meta assina os bytes crus: nunca recalcular a partir de JSON decodificado.
 func assinaturaValida(segredo, corpo []byte, cabecalho string) bool {
 	hexa, ok := strings.CutPrefix(cabecalho, "sha256=")
 	if !ok {
@@ -23,7 +23,7 @@ func assinaturaValida(segredo, corpo []byte, cabecalho string) bool {
 	return hmac.Equal(recebida, mac.Sum(nil))
 }
 
-// hashToken é como tokens ficam guardados: o sha256, nunca o valor em claro.
+// Tokens ficam guardados só como sha256.
 func hashToken(token string) []byte {
 	soma := sha256.Sum256([]byte(token))
 	return soma[:]

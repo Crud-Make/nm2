@@ -37,7 +37,7 @@ Rota que o agente não deve usar declara `x-agente: nao` e o motivo em `x-agente
 
 - O agente passa pelas mesmas travas do atendente: sessão, tenant, papel, rate limit e idempotência. Sem porta dos fundos.
 - A autonomia fica no contrato, versionada e revisada no PR: a autonomia progressiva vira um campo, não um `if` escondido.
-- Toda chamada de ferramenta gera log de decisão (AGENTS.md, regra 9).
+- Toda chamada de ferramenta gera log de decisão (AGENTS.md, regra 11).
 
 ## Quando cada parte nasce
 

@@ -25,17 +25,19 @@ Nomes: domínio em pt-BR sem acento, tabela no plural em `snake_case`, JSON em `
 ## Regras inegociáveis
 
 1. Cada linha se justifica: sem código "para o futuro", sem abstração com uma implementação só, sem código morto ou comentado.
-2. Função cabe na tela (~40 linhas); arquivo acima de ~400 linhas se divide; PR até ~400 linhas, um assunto.
-3. Dependência nova exige justificativa no PR (o que resolve, por que a stdlib não serve).
-4. Go: erro sempre tratado e embrulhado (`fmt.Errorf("...: %w", err)`); `context.Context` primeiro parâmetro em todo I/O; timeout em toda chamada externa; goroutine sempre com dono.
-5. Proibido `utils/`, `helpers/`, `common/`. TS: sem `any`, `as unknown as`, `@ts-ignore`.
-6. **Toda tabela de cliente tem `tenant_id` e toda query filtra por ele.** Existe teste provando que o tenant A nunca lê o B.
-7. Migration só para frente; nunca editar migration aplicada.
-8. **Webhook da Meta:** valida `X-Hub-Signature-256` sobre os bytes crus, grava, enfileira e devolve 200 em milissegundos. Nada do corpo é lido antes da assinatura. Tenant: no WhatsApp vem do token na URL; no Instagram (que não aceita URL por conta) vem do `entry.id` do corpo assinado, buscando o canal cadastrado. `UNIQUE(tenant_id, canal, id_externo)`.
-9. IA com limites: timeout, teto de tokens, ferramentas tipadas, log de cada decisão, passagem para humano explícita.
-10. Segredo só em env; log sem dado pessoal (telefone e nome mascarados).
-11. Regra de negócio nasce com teste; bug corrigido nasce com o teste que o reproduz. Integração contra Postgres de verdade.
-12. **Consistência (decisão 003):** idempotência por `UNIQUE` + `ON CONFLICT`, nunca "consulta e depois insere";
+2. **Tamanho, cobrado no CI (Go e TypeScript/React):** função até **40 linhas** (teste até 80); arquivo até **250 linhas** (teste até 400), sem contar linha em branco nem código gerado. Estourou: divida em função ou arquivo com nome próprio. PR até ~400 linhas, um assunto.
+3. **Comentário só o porquê, em uma linha:** nada de repetir o que o código diz, de bloco explicativo nem de código comentado. Doc de pacote: uma linha.
+4. **Código idiomático:** Go segue *Effective Go* e *Go Code Review Comments* (cobrado pelo `revive`); TypeScript/React segue as regras `typescript`, `react` e `react-hooks` do Oxlint.
+5. Dependência nova exige justificativa no PR (o que resolve, por que a stdlib não serve).
+6. Go: erro sempre tratado e embrulhado (`fmt.Errorf("...: %w", err)`); `context.Context` primeiro parâmetro em todo I/O; timeout em toda chamada externa; goroutine sempre com dono.
+7. Proibido `utils/`, `helpers/`, `common/`. TS: sem `any`, `as unknown as`, `@ts-ignore`.
+8. **Toda tabela de cliente tem `tenant_id` e toda query filtra por ele.** Existe teste provando que o tenant A nunca lê o B.
+9. Migration só para frente; nunca editar migration aplicada.
+10. **Webhook da Meta:** valida `X-Hub-Signature-256` sobre os bytes crus, grava, enfileira e devolve 200 em milissegundos. Nada do corpo é lido antes da assinatura. Tenant: no WhatsApp vem do token na URL; no Instagram (que não aceita URL por conta) vem do `entry.id` do corpo assinado, buscando o canal cadastrado. `UNIQUE(tenant_id, canal, id_externo)`.
+11. IA com limites: timeout, teto de tokens, ferramentas tipadas, log de cada decisão, passagem para humano explícita.
+12. Segredo só em env; log sem dado pessoal (telefone e nome mascarados).
+13. Regra de negócio nasce com teste; bug corrigido nasce com o teste que o reproduz. Integração contra Postgres de verdade.
+14. **Consistência (decisão 003):** idempotência por `UNIQUE` + `ON CONFLICT`, nunca "consulta e depois insere";
     update condicional, nunca ler-decidir-gravar; job nasce na transação do dado e aguenta rodar duas vezes;
     nenhuma chamada externa com transação aberta; cada tabela tem um módulo dono; sem query dentro de `for`.
 
@@ -104,7 +106,8 @@ Antes de abrir PR de código, rode o agente `revisor-brigador` (`.claude/agents/
 | Trava da main | hook (`trava-git.sh`) | `git push` para a `main` |
 | Trava de segredo | hook (`trava-segredo.sh`) + gitleaks no CI | Token, chave ou certificado gravado em arquivo |
 | Trava de migration | hook + CI (`scripts/trava-migration.sh`) | Editar, apagar ou renomear migration que já está na `main` |
-| Lint e vulnerabilidade | CI (job `go-lint`, `api/.golangci.yml`) | Go fora do `gofmt`, erro ignorado, I/O sem contexto, `fmt.Print`, complexidade acima de 15, achado do gosec; dependência com vulnerabilidade conhecida (govulncheck) |
+| Tamanho de arquivo | CI (`scripts/limite-linhas.sh`) | Arquivo acima de 250 linhas (teste: 400), em Go e TypeScript |
+| Lint e vulnerabilidade | CI (job `go-lint`, `api/.golangci.yml`) | Go fora do `gofmt`, erro ignorado, I/O sem contexto, `fmt.Print`, função acima de 40 linhas (teste: 80), Go fora do idiomático, complexidade acima de 15, achado do gosec; dependência com vulnerabilidade conhecida (govulncheck) |
 | Inventário e Security Gate | CI (`go test`) | Rota fora do contrato ou o contrário; campo do inventário faltando; `x-agente` ausente; 401, 413 ou vazamento de detalhe interno |
 | Ok humano | CI (`scripts/pode-mesclar.sh`) | Mescla sozinho PR que mexe em migration, contrato, segurança ou nas regras |
 

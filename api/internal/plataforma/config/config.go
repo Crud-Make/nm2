@@ -1,4 +1,4 @@
-// Package config lê a configuração do ambiente na subida. Faltou variável obrigatória, o processo não sobe.
+// Package config lê o ambiente na subida; faltou variável obrigatória, o processo não sobe.
 package config
 
 import (
@@ -12,7 +12,7 @@ type Config struct {
 	MetaAppSecret string // chave do X-Hub-Signature-256 dos webhooks da Meta
 }
 
-// Carregar recebe a função de leitura do ambiente (os.Getenv em produção) para o teste não depender do processo.
+// getenv é injetado para o teste não depender do ambiente do processo.
 func Carregar(getenv func(string) string) (Config, error) {
 	c := Config{
 		DatabaseURL:   getenv("DATABASE_URL"),
