@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  api-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: API Quality Gate
+        run: jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" | bash scripts/api-gate.sh "origin/${{ github.base_ref }}"
+
+  # Último job: só roda se todos os anteriores passaram. Novos jobs de CI entram no `needs`.
+  auto-merge:
+    needs: [api-gate]
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !contains(github.event.pull_request.labels.*.name, 'segurar')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Mesclar ou pedir ok
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if motivo="$(bash scripts/pode-mesclar.sh "origin/${{ github.base_ref }}")"; then
+            gh pr merge "$PR" --merge --delete-branch
+          else
+            echo "$motivo" | tee -a "$GITHUB_STEP_SUMMARY"
+            gh pr edit "$PR" --add-label precisa-ok
+          fi
