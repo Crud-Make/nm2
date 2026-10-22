@@ -5,13 +5,15 @@ um núcleo igual para todos, uma camada fina por nicho, integração com os sist
 
 ## Stack
 
-- **Backend:** Go, biblioteca padrão primeiro. `pgx` + `sqlc` (sem ORM), `goose` para migrations, `slog` + OpenTelemetry.
-- **Front:** React + TypeScript (`strict`), Vite, TanStack Query, zod na borda.
+- **Backend:** Go, biblioteca padrão primeiro. `net/http` + oapi-codegen (strict server), `pgx` + `sqlc` (sem ORM), River, `goose`, `slog` + OpenTelemetry. Detalhes em [006](docs/decisoes/006-backend.md).
+- **Front:** SPA React + TypeScript (`strict`) + Vite, TanStack Router e Query, openapi-fetch, zod na borda, shadcn/ui. Detalhes em [005](docs/decisoes/005-frontend.md).
 - **Banco:** PostgreSQL (fonte da verdade) + pgvector quando houver busca semântica. Sem Supabase/BaaS.
 - **Redis:** só o efêmero (cache, rate limit, debounce, pub/sub). Nunca dado que não pode sumir.
 - **Infra:** Docker, GitHub Actions; Kubernetes só quando justificado. `/healthz`, `/readyz`, SIGTERM gracioso, config por env.
 
-Pastas: `api/` (Go, pacote por domínio: `whatsapp/`, `conversa/`, `contato/`, `funil/`, `agente/`, `tenant/`), `web/` (React), `contrato/` (OpenAPI), `nicho/<nome>/` por nicho.
+Pastas: `api/internal/<módulo>/` (Go: `plataforma`, `tenant`, `whatsapp`, `contato`, `conversa`, `funil`, `agente`; queries do sqlc em `<módulo>/internal/db/`, só o dono importa), `web/src/features/<feature>/` (React, uma feature não importa outra), `contrato/` (OpenAPI), `nicho/<nome>/` por nicho.
+
+Nomes: domínio em pt-BR sem acento, tabela no plural em `snake_case`, JSON em `camelCase`, evento `entidade.fato.vN`, um arquivo por caso de uso ([004](docs/decisoes/004-padroes-de-escrita.md)).
 
 ## Antes de implementar
 
