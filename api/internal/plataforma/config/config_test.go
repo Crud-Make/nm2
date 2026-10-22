@@ -11,13 +11,15 @@ func ambiente(valores map[string]string) func(string) string {
 
 func TestCarregar_FaltaVariavelObrigatoria(t *testing.T) {
 	_, err := Carregar(ambiente(nil))
-	if err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
-		t.Fatalf("esperava erro citando DATABASE_URL, veio %v", err)
+	for _, nome := range []string{"DATABASE_URL", "META_APP_SECRET"} {
+		if err == nil || !strings.Contains(err.Error(), nome) {
+			t.Fatalf("esperava erro citando %s, veio %v", nome, err)
+		}
 	}
 }
 
 func TestCarregar_EnderecoPadrao(t *testing.T) {
-	c, err := Carregar(ambiente(map[string]string{"DATABASE_URL": "postgres://x"}))
+	c, err := Carregar(ambiente(map[string]string{"DATABASE_URL": "postgres://x", "META_APP_SECRET": "s"}))
 	if err != nil {
 		t.Fatal(err)
 	}

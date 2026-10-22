@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 )
 
 // pinger é o que o /readyz precisa do banco; no teste entra um falso.
@@ -14,28 +16,21 @@ type pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// Rota é uma entrada do router. A lista de rotas é o que o teste do inventário compara com o contrato
-// (contrato/openapi.yaml): rota registrada aqui e ausente lá, ou o contrário, reprova o build.
-type Rota struct {
-	Metodo  string
-	Caminho string
-	Handler http.HandlerFunc
-}
-
-func Novo(banco pinger, versao string) http.Handler {
+// Novo registra as rotas da plataforma e as que cada módulo entrega.
+func Novo(banco pinger, versao string, dosModulos ...rota.Rota) http.Handler {
 	mux := http.NewServeMux()
-	for _, r := range rotas(banco, versao) {
+	for _, r := range append(rotas(banco, versao), dosModulos...) {
 		mux.HandleFunc(r.Metodo+" "+r.Caminho, r.Handler)
 	}
 	return mux
 }
 
-func rotas(banco pinger, versao string) []Rota {
-	return []Rota{
-		{http.MethodGet, "/healthz", func(w http.ResponseWriter, _ *http.Request) {
+func rotas(banco pinger, versao string) []rota.Rota {
+	return []rota.Rota{
+		{Metodo: http.MethodGet, Caminho: "/healthz", Handler: func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusOK)
 		}},
-		{http.MethodGet, "/readyz", func(w http.ResponseWriter, r *http.Request) {
+		{Metodo: http.MethodGet, Caminho: "/readyz", Handler: func(w http.ResponseWriter, r *http.Request) {
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 			defer cancel()
 			if err := banco.Ping(ctx); err != nil {
@@ -45,7 +40,7 @@ func rotas(banco pinger, versao string) []Rota {
 			}
 			w.WriteHeader(http.StatusOK)
 		}},
-		{http.MethodGet, "/version", func(w http.ResponseWriter, _ *http.Request) {
+		{Metodo: http.MethodGet, Caminho: "/version", Handler: func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			_, _ = io.WriteString(w, versao) // falha de escrita aqui só significa que o cliente já foi embora
 		}},

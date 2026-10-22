@@ -1,0 +1,12 @@
+# Gera as queries de cada módulo em <módulo>/internal/db: só o dono importa (decisão 006).
+# Rodar em api/: sqlc generate
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: internal/whatsapp/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/whatsapp/internal/db
+        sql_package: pgx/v5
