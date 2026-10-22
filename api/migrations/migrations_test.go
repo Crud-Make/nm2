@@ -34,7 +34,7 @@ func TestAplicar_DuasVezesSemErro(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }() // fechar no fim do teste é só limpeza
 
 	tx, err := conn.Begin(ctx)
 	if err != nil {

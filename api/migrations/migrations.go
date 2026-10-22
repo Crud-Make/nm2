@@ -5,6 +5,7 @@ package migrations
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,7 +19,7 @@ var arquivos embed.FS
 
 // Aplicar roda as migrations pendentes. O lock de sessão impede duas execuções ao mesmo tempo, e o
 // lock_timeout curto faz a migration desistir em vez de travar a tabela que o sistema está usando.
-func Aplicar(ctx context.Context, url string) error {
+func Aplicar(ctx context.Context, url string) (err error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return fmt.Errorf("ler DATABASE_URL: %w", err)
@@ -31,7 +32,7 @@ func Aplicar(ctx context.Context, url string) error {
 	defer pool.Close()
 
 	db := stdlib.OpenDBFromPool(pool)
-	defer db.Close()
+	defer func() { err = errors.Join(err, db.Close()) }()
 
 	trava, err := lock.NewPostgresSessionLocker()
 	if err != nil {

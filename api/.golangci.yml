@@ -1,0 +1,29 @@
+# golangci-lint v2. Roda no CI (job go). Decisão 006, seção Lint.
+version: "2"
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose  # corpo de resposta HTTP sempre fechado
+    - cyclop     # complexidade por função
+    - errorlint  # erro comparado com errors.Is/As, nunca ==
+    - forbidigo  # proibidos listados abaixo
+    - gosec      # segurança
+    - noctx      # I/O de rede sempre com context
+    - nolintlint # //nolint só com o linter e o motivo
+  settings:
+    cyclop:
+      max-complexity: 15
+    forbidigo:
+      forbid:
+        - pattern: ^fmt\.Print(f|ln)?$
+          msg: "use slog: log estruturado e sem dado pessoal (AGENTS.md, regra 10)"
+        - pattern: ^print(ln)?$
+          msg: "use slog"
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+formatters:
+  enable:
+    - gofmt

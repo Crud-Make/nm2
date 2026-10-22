@@ -39,12 +39,6 @@ jobs:
           echo "${GITLEAKS_SHA256}  ${arq}" | sha256sum -c -
           tar -xzf "$arq" gitleaks
           ./gitleaks git --redact --no-banner --log-opts="origin/${{ github.base_ref }}..HEAD" .
-      - name: Formatação Go (gofmt)
-        run: |
-          arquivos="$(git ls-files '*.go')"
-          [ -n "$arquivos" ] || exit 0
-          fora="$(gofmt -l $arquivos)"
-          [ -z "$fora" ] || { echo "Rode gofmt -w em: $fora"; exit 1; }
 
   go:
     runs-on: ubuntu-latest
@@ -68,8 +62,13 @@ jobs:
         with:
           go-version-file: api/go.mod
           cache-dependency-path: api/go.sum
-      - name: go vet
-        run: go vet ./...
+      - name: golangci-lint (inclui gofmt)
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.14.0
+          working-directory: api
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
       - name: go test -race (Postgres de verdade)
         run: go test -race ./...
 
