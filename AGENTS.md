@@ -47,7 +47,7 @@ PR que mexe em `api/` ou `contrato/` (fora de teste) leva a seção `## API Qual
 
 A regra mora em `scripts/api-gate.sh` e é cobrada em dois lugares:
 - **Claude Code:** `.claude/hooks/api-gate.sh` nega `gh pr create` que não passa.
-- **CI:** `.github/workflows/api-gate.yml` reprova o PR, para gente e agente.
+- **CI:** `.github/workflows/ci.yml` reprova o PR, para gente e agente.
 
 ## Superfície de ataque da API
 
