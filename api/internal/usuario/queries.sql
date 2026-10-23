@@ -1,0 +1,47 @@
+-- name: CriarTenant :one
+INSERT INTO tenants (nome) VALUES (sqlc.arg(nome)) RETURNING id;
+
+-- name: CriarUsuario :one
+-- E-mail já usado não insere: sem linha de volta (pgx.ErrNoRows) vira 409.
+INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(email), sqlc.arg(nome), sqlc.arg(papel), sqlc.arg(senha_hash))
+ON CONFLICT (email) DO NOTHING
+RETURNING id;
+
+-- name: BuscarUsuarioPorEmail :one
+-- Sem tenant de propósito: o login descobre o tenant pelo e-mail, único no sistema (spec 002).
+SELECT id, tenant_id, nome, papel, senha_hash, ativo FROM usuarios WHERE email = sqlc.arg(email);
+
+-- name: CriarSessao :one
+INSERT INTO sessoes (tenant_id, usuario_id, token_hash, expira_em, expira_absoluta_em, ip)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(usuario_id), sqlc.arg(token_hash),
+        now() + interval '12 hours', now() + interval '30 days', sqlc.arg(ip))
+RETURNING id, expira_em, expira_absoluta_em;
+
+-- name: ValidarSessao :one
+-- Sem tenant de propósito: o token_hash é o que diz de qual tenant é a sessão.
+SELECT s.id, s.tenant_id, s.usuario_id, u.papel
+FROM sessoes s
+JOIN usuarios u ON u.tenant_id = s.tenant_id AND u.id = s.usuario_id AND u.ativo
+WHERE s.token_hash = sqlc.arg(token_hash)
+  AND s.revogada_em IS NULL
+  AND s.expira_em > now()
+  AND s.expira_absoluta_em > now();
+
+-- name: TocarSessao :execrows
+UPDATE sessoes
+SET ultimo_uso_em = now(), expira_em = least(now() + interval '12 hours', expira_absoluta_em)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND ultimo_uso_em < now() - interval '1 minute';
+
+-- name: RevogarSessao :execrows
+UPDATE sessoes SET revogada_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND revogada_em IS NULL;
+
+-- name: BuscarUsuario :one
+SELECT u.id, u.nome, u.email, u.papel, t.id AS tenant_id, t.nome AS tenant_nome
+FROM usuarios u
+JOIN tenants t ON t.id = u.tenant_id
+WHERE u.tenant_id = sqlc.arg(tenant_id) AND u.id = sqlc.arg(id);
+
+-- name: NomesDeUsuarios :many
+SELECT id, nome FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND id = ANY(sqlc.arg(ids)::uuid[]);
