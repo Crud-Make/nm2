@@ -10,4 +10,6 @@ dado inválido ou incompleto; falha parcial e recuperação.
 
 - Não inventar cenário só para cumprir a lista; registrar a ambiguidade que muda o comportamento.
 - O Thiago define a lógica (quem usa, por quê, a ideia, o que vê); detalhe técnico vira padrão proposto.
-- Marcar `aprovada pelo Thiago` e conferir que esse commit está na `main` **antes** de lançar os agentes.
+- Enquanto o Thiago lê a spec, a orquestradora já deixa prontos contrato, tabelas, decisão nova e worktrees (sem código).
+- No "aprovado": marcar `aprovada pelo Thiago`, enviar o branch com o PR da spec aberto e lançar os agentes na hora
+  (`gate-spec.sh <spec> <branch>`); o PR da spec mescla em paralelo.
