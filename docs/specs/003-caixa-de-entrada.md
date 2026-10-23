@@ -178,6 +178,19 @@ hub (plataforma): 1 conexão dedicada; LISTEN no canal do tenant na 1ª tela del
 
 Volta atrás: só leitura e índices novos. Desligar a rota de eventos deixa a caixa funcionando por REST (recarregar).
 
+## Valor e medição
+
+Padrão proposto pela orquestradora (skill `engenharia-de-engajamento`); o Thiago muda se quiser.
+
+- **Trabalho manual que elimina:** ninguém precisa varrer conversa por conversa para achar quem precisa de humano; a aba "Precisa de você" já traz só essas.
+- **Loop de valor:** IA passa a conversa → aparece em "Precisa de você" com o motivo → atendente assume em um clique → resolve e devolve à IA → a conversa sai da aba.
+- **Hipótese:** se a aba "Precisa de você" mostrar só as passagens da IA, com o motivo, o cliente que pediu humano espera menos, porque a equipe não procura no meio de todas.
+- **Métrica principal:** mediana do tempo de `aguardando_desde` até assumir (pelo banco, sem evento de tela).
+- **Métricas de proteção:** % de passagens assumidas em até 1 hora; p95 da lista abaixo de 150 ms.
+- **Eventos:** nenhum evento de tela novo; as marcas de tempo do banco (`aguardando_desde`, assumir, devolver) bastam e não carregam dado pessoal.
+- **Linha de base:** primeira medição, quando a parte C (IA passando ao humano) estiver no ar.
+- **Comparar em:** 7 dias de uso com a parte C → manter, ajustar ou remover.
+
 ## Como medir
 
 - p95 de `GET /v1/conversas` abaixo de 150 ms e de `GET /v1/conversas/{id}/mensagens` abaixo de 100 ms, no
