@@ -1,0 +1,295 @@
+# Índice de go
+
+Gerado por `scripts/gera-indice-referencia.py`; não editar à mão. Procure o tema aqui (`grep -i`) e leia só a linha apontada.
+
+
+## code-review-comments.md
+
+  - Gofmt — `go/code-review-comments.md:19`
+  - Comment Sentences — `go/code-review-comments.md:25`
+  - Contexts — `go/code-review-comments.md:39`
+  - Copying — `go/code-review-comments.md:73`
+  - Crypto Rand — `go/code-review-comments.md:83`
+  - Declaring Empty Slices — `go/code-review-comments.md:105`
+  - Doc Comments — `go/code-review-comments.md:127`
+  - Don't Panic — `go/code-review-comments.md:131`
+  - Error Strings — `go/code-review-comments.md:135`
+  - Examples — `go/code-review-comments.md:139`
+  - Goroutine Lifetimes — `go/code-review-comments.md:146`
+  - Handle Errors — `go/code-review-comments.md:162`
+  - Imports — `go/code-review-comments.md:166`
+  - Import Blank — `go/code-review-comments.md:190`
+  - Import Dot — `go/code-review-comments.md:196`
+  - In-Band Errors — `go/code-review-comments.md:211`
+  - Indent Error Flow — `go/code-review-comments.md:263`
+  - Initialisms — `go/code-review-comments.md:307`
+  - Interfaces — `go/code-review-comments.md:315`
+  - Line Length — `go/code-review-comments.md:371`
+  - Mixed Caps — `go/code-review-comments.md:391`
+  - Named Result Parameters — `go/code-review-comments.md:397`
+  - Naked Returns — `go/code-review-comments.md:439`
+  - Package Comments — `go/code-review-comments.md:453`
+  - Package Names — `go/code-review-comments.md:524`
+  - Pass Values — `go/code-review-comments.md:533`
+  - Receiver Names — `go/code-review-comments.md:537`
+  - Receiver Type — `go/code-review-comments.md:541`
+  - Synchronous Functions — `go/code-review-comments.md:555`
+  - Useful Test Failures — `go/code-review-comments.md:563`
+  - Variable Names — `go/code-review-comments.md:586`
+
+## effective-go.md
+
+- Effective Go   Note: This document was written for Go's release in 2009 and is not actively updated. While it remains a good guide for using the core language, it does not cover significant changes to the language (generics), ecosystem (modules), or libraries added since. See issue 28782 for context. For a complete list of changes, see the release notes. — `go/effective-go.md:73`
+  - Introduction — `go/effective-go.md:75`
+    - Examples — `go/effective-go.md:81`
+  - Formatting — `go/effective-go.md:85`
+  - Commentary — `go/effective-go.md:126`
+  - Names — `go/effective-go.md:132`
+    - Package names — `go/effective-go.md:136`
+    - Getters — `go/effective-go.md:155`
+    - Interface names — `go/effective-go.md:169`
+    - MixedCaps — `go/effective-go.md:175`
+  - Semicolons — `go/effective-go.md:179`
+  - Control structures — `go/effective-go.md:228`
+    - If — `go/effective-go.md:232`
+    - Redeclaration and reassignment — `go/effective-go.md:290`
+    - For — `go/effective-go.md:321`
+    - Switch — `go/effective-go.md:424`
+    - Type switch — `go/effective-go.md:520`
+  - Functions — `go/effective-go.md:544`
+    - Multiple return values — `go/effective-go.md:546`
+    - Named result parameters — `go/effective-go.md:590`
+    - Defer — `go/effective-go.md:620`
+  - Data — `go/effective-go.md:729`
+    - Allocation with new — `go/effective-go.md:731`
+    - Constructors and composite literals — `go/effective-go.md:761`
+    - Allocation with make — `go/effective-go.md:828`
+    - Arrays — `go/effective-go.md:860`
+    - Slices — `go/effective-go.md:888`
+    - Two-dimensional slices — `go/effective-go.md:953`
+    - Maps — `go/effective-go.md:1008`
+    - Printing — `go/effective-go.md:1097`
+    - Append — `go/effective-go.md:1296`
+  - Initialization — `go/effective-go.md:1336`
+    - Constants — `go/effective-go.md:1340`
+    - Variables — `go/effective-go.md:1396`
+    - The init function — `go/effective-go.md:1411`
+  - Methods — `go/effective-go.md:1436`
+    - Pointers vs. Values — `go/effective-go.md:1438`
+  - Interfaces and other types — `go/effective-go.md:1498`
+    - Interfaces — `go/effective-go.md:1500`
+    - Conversions — `go/effective-go.md:1543`
+    - Interface conversions and type assertions — `go/effective-go.md:1578`
+    - Generality — `go/effective-go.md:1648`
+    - Interfaces and methods — `go/effective-go.md:1686`
+  - The blank identifier — `go/effective-go.md:1819`
+    - The blank identifier in multiple assignment — `go/effective-go.md:1823`
+    - Unused imports and variables — `go/effective-go.md:1851`
+    - Import for side effect — `go/effective-go.md:1907`
+    - Interface checks — `go/effective-go.md:1920`
+  - Embedding — `go/effective-go.md:1957`
+  - Concurrency — `go/effective-go.md:2088`
+    - Share by communicating — `go/effective-go.md:2090`
+    - Goroutines — `go/effective-go.md:2100`
+    - Channels — `go/effective-go.md:2133`
+    - Channels of channels — `go/effective-go.md:2229`
+    - Parallelization — `go/effective-go.md:2281`
+    - A leaky buffer — `go/effective-go.md:2343`
+  - Errors — `go/effective-go.md:2394`
+    - Panic — `go/effective-go.md:2462`
+    - Recover — `go/effective-go.md:2502`
+  - A web server — `go/effective-go.md:2583`
+
+## google-boas-praticas.md
+
+- Go Style Best Practices — `go/google-boas-praticas.md:5`
+  - About — `go/google-boas-praticas.md:25`
+  - Naming — `go/google-boas-praticas.md:37`
+    - Function and method names — `go/google-boas-praticas.md:41`
+      - Avoid repetition — `go/google-boas-praticas.md:45`
+      - Naming conventions — `go/google-boas-praticas.md:121`
+    - Test double and helper packages — `go/google-boas-praticas.md:170`
+      - Creating test helper packages — `go/google-boas-praticas.md:214`
+      - Simple case — `go/google-boas-praticas.md:233`
+      - Multiple test double behaviors — `go/google-boas-praticas.md:283`
+      - Multiple doubles for multiple types — `go/google-boas-praticas.md:307`
+      - Local variables in tests — `go/google-boas-praticas.md:349`
+    - Shadowing — `go/google-boas-praticas.md:439`
+    - Util packages — `go/google-boas-praticas.md:544`
+  - Package size — `go/google-boas-praticas.md:582`
+  - Imports — `go/google-boas-praticas.md:689`
+    - Protocol Buffer Messages and Stubs — `go/google-boas-praticas.md:693`
+    - Import ordering — `go/google-boas-praticas.md:731`
+  - Error handling — `go/google-boas-praticas.md:737`
+    - Error structure — `go/google-boas-praticas.md:782`
+    - Adding information to errors — `go/google-boas-praticas.md:884`
+    - Placement of %w in errors — `go/google-boas-praticas.md:1033`
+      - Sentinel error placement — `go/google-boas-praticas.md:1103`
+    - Logging errors — `go/google-boas-praticas.md:1172`
+      - Custom verbosity levels — `go/google-boas-praticas.md:1213`
+    - Program initialization — `go/google-boas-praticas.md:1249`
+    - Program checks and panics — `go/google-boas-praticas.md:1259`
+    - When to panic — `go/google-boas-praticas.md:1293`
+  - Documentation — `go/google-boas-praticas.md:1388`
+    - Conventions — `go/google-boas-praticas.md:1392`
+      - Parameters and configuration — `go/google-boas-praticas.md:1405`
+      - Contexts — `go/google-boas-praticas.md:1461`
+      - Concurrency — `go/google-boas-praticas.md:1536`
+      - Cleanup — `go/google-boas-praticas.md:1622`
+      - Errors — `go/google-boas-praticas.md:1666`
+    - Preview — `go/google-boas-praticas.md:1738`
+    - Godoc formatting — `go/google-boas-praticas.md:1750`
+    - Signal boosting — `go/google-boas-praticas.md:1829`
+  - Variable declarations — `go/google-boas-praticas.md:1862`
+    - Initialization — `go/google-boas-praticas.md:1866`
+    - Declaring variables with zero values — `go/google-boas-praticas.md:1883`
+    - Composite literals — `go/google-boas-praticas.md:1988`
+    - Size hints — `go/google-boas-praticas.md:2024`
+    - Channel direction — `go/google-boas-praticas.md:2060`
+  - Function argument lists — `go/google-boas-praticas.md:2099`
+    - Option structure — `go/google-boas-praticas.md:2131`
+    - Variadic options — `go/google-boas-praticas.md:2210`
+  - Complex command-line interfaces — `go/google-boas-praticas.md:2366`
+  - Tests — `go/google-boas-praticas.md:2409`
+    - Leave testing to the `Test` function — `go/google-boas-praticas.md:2413`
+    - Designing extensible validation APIs — `go/google-boas-praticas.md:2537`
+      - Acceptance testing — `go/google-boas-praticas.md:2545`
+      - Writing an acceptance test — `go/google-boas-praticas.md:2579`
+    - Use real transports — `go/google-boas-praticas.md:2704`
+    - `t.Error` vs. `t.Fatal` — `go/google-boas-praticas.md:2732`
+    - Error handling in test helpers — `go/google-boas-praticas.md:2758`
+    - Don't call `t.Fatal` from separate goroutines — `go/google-boas-praticas.md:2897`
+    - Use field names in struct literals — `go/google-boas-praticas.md:2953`
+    - Keep setup code scoped to specific tests — `go/google-boas-praticas.md:2991`
+      - When to use a custom `TestMain` entrypoint — `go/google-boas-praticas.md:3083`
+      - Amortizing common test setup — `go/google-boas-praticas.md:3154`
+  - String concatenation — `go/google-boas-praticas.md:3219`
+    - Prefer "+" for simple cases — `go/google-boas-praticas.md:3234`
+    - Prefer `fmt.Sprintf` when formatting — `go/google-boas-praticas.md:3246`
+    - Prefer `strings.Builder` for constructing a string piecemeal — `go/google-boas-praticas.md:3273`
+    - Constant strings — `go/google-boas-praticas.md:3293`
+  - Global state — `go/google-boas-praticas.md:3321`
+    - Major forms of package state APIs — `go/google-boas-praticas.md:3497`
+    - Litmus tests — `go/google-boas-praticas.md:3563`
+    - Providing a default instance — `go/google-boas-praticas.md:3622`
+  - Interfaces — `go/google-boas-praticas.md:3674`
+    - Avoid unnecessary interfaces — `go/google-boas-praticas.md:3685`
+    - Interface ownership and visibility — `go/google-boas-praticas.md:3735`
+    - Designing effective interfaces — `go/google-boas-praticas.md:3784`
+
+## google-decisoes.md
+
+- Go Style Decisions — `go/google-decisoes.md:5`
+  - About — `go/google-decisoes.md:25`
+  - Naming — `go/google-decisoes.md:52`
+    - Underscores — `go/google-decisoes.md:60`
+    - Package names — `go/google-decisoes.md:81`
+    - Receiver names — `go/google-decisoes.md:140`
+    - Constant names — `go/google-decisoes.md:162`
+    - Initialisms — `go/google-decisoes.md:211`
+    - Getters — `go/google-decisoes.md:253`
+    - Variable names — `go/google-decisoes.md:270`
+      - Single-letter variable names — `go/google-decisoes.md:337`
+    - Repetition — `go/google-decisoes.md:360`
+      - Package vs. exported symbol name — `go/google-decisoes.md:377`
+      - Variable name vs. type — `go/google-decisoes.md:396`
+      - External context vs. local names — `go/google-decisoes.md:426`
+  - Commentary — `go/google-decisoes.md:509`
+    - Comment line length — `go/google-decisoes.md:533`
+    - Doc comments — `go/google-decisoes.md:577`
+    - Comment sentences — `go/google-decisoes.md:628`
+    - Examples — `go/google-decisoes.md:666`
+    - Named result parameters — `go/google-decisoes.md:684`
+    - Package comments — `go/google-decisoes.md:759`
+  - Imports — `go/google-decisoes.md:833`
+    - Import renaming — `go/google-decisoes.md:839`
+    - Import grouping — `go/google-decisoes.md:889`
+    - Import "blank" (`import _`) — `go/google-decisoes.md:924`
+    - Import "dot" (`import .`) — `go/google-decisoes.md:958`
+  - Errors — `go/google-decisoes.md:995`
+    - Returning errors — `go/google-decisoes.md:999`
+    - Error strings — `go/google-decisoes.md:1046`
+    - Handle errors — `go/google-decisoes.md:1078`
+    - In-band errors — `go/google-decisoes.md:1112`
+    - Indent error flow — `go/google-decisoes.md:1172`
+  - Language — `go/google-decisoes.md:1237`
+    - Literal formatting — `go/google-decisoes.md:1241`
+      - Field names — `go/google-decisoes.md:1254`
+      - Matching braces — `go/google-decisoes.md:1307`
+      - Cuddled braces — `go/google-decisoes.md:1349`
+      - Repeated type names — `go/google-decisoes.md:1407`
+      - Zero-value fields — `go/google-decisoes.md:1452`
+    - Nil slices — `go/google-decisoes.md:1558`
+    - Indentation confusion — `go/google-decisoes.md:1654`
+    - Function formatting — `go/google-decisoes.md:1677`
+    - Conditionals and loops — `go/google-decisoes.md:1781`
+    - Copying — `go/google-decisoes.md:1943`
+    - Don't panic — `go/google-decisoes.md:2004`
+    - Must functions — `go/google-decisoes.md:2029`
+    - Goroutine lifetimes — `go/google-decisoes.md:2117`
+    - Interfaces — `go/google-decisoes.md:2218`
+    - Generics — `go/google-decisoes.md:2266`
+    - Pass values — `go/google-decisoes.md:2313`
+    - Receiver type — `go/google-decisoes.md:2332`
+    - `switch` and `break` — `go/google-decisoes.md:2471`
+    - Synchronous functions — `go/google-decisoes.md:2532`
+    - Type aliases — `go/google-decisoes.md:2556`
+    - Use %q — `go/google-decisoes.md:2569`
+    - Use any — `go/google-decisoes.md:2596`
+  - Common libraries — `go/google-decisoes.md:2605`
+    - Flags — `go/google-decisoes.md:2609`
+    - Logging — `go/google-decisoes.md:2664`
+    - Contexts — `go/google-decisoes.md:2695`
+      - Custom contexts — `go/google-decisoes.md:2795`
+    - crypto/rand — `go/google-decisoes.md:2814`
+  - Useful test failures — `go/google-decisoes.md:2849`
+    - Assertion libraries — `go/google-decisoes.md:2865`
+    - Identify the function — `go/google-decisoes.md:2969`
+    - Identify the input — `go/google-decisoes.md:2978`
+    - Got before want — `go/google-decisoes.md:2988`
+    - Full structure comparisons — `go/google-decisoes.md:3005`
+    - Compare stable results — `go/google-decisoes.md:3050`
+    - Keep going — `go/google-decisoes.md:3068`
+    - Equality comparison and diffs — `go/google-decisoes.md:3123`
+    - Level of detail — `go/google-decisoes.md:3205`
+    - Print diffs — `go/google-decisoes.md:3238`
+    - Test error semantics — `go/google-decisoes.md:3287`
+  - Test structure — `go/google-decisoes.md:3337`
+    - Subtests — `go/google-decisoes.md:3341`
+      - Subtest names — `go/google-decisoes.md:3358`
+    - Table-driven tests — `go/google-decisoes.md:3437`
+      - Data-driven test cases — `go/google-decisoes.md:3564`
+      - Identifying the row — `go/google-decisoes.md:3669`
+    - Test helpers — `go/google-decisoes.md:3703`
+    - Test package — `go/google-decisoes.md:3749`
+      - Tests in the same package — `go/google-decisoes.md:3755`
+      - Tests in a different package — `go/google-decisoes.md:3796`
+    - Use package `testing` — `go/google-decisoes.md:3826`
+  - Non-decisions — `go/google-decisoes.md:3853`
+
+## google-guia.md
+
+- Go Style Guide — `go/google-guia.md:5`
+  - Style principles — `go/google-guia.md:25`
+    - Clarity — `go/google-guia.md:47`
+      - What is the code actually doing? — `go/google-guia.md:63`
+      - Why is the code doing what it does? — `go/google-guia.md:81`
+    - Simplicity — `go/google-guia.md:131`
+      - Least mechanism — `go/google-guia.md:186`
+    - Concision — `go/google-guia.md:214`
+    - Maintainability — `go/google-guia.md:268`
+    - Consistency — `go/google-guia.md:361`
+  - Core guidelines — `go/google-guia.md:378`
+    - Formatting — `go/google-guia.md:392`
+    - MixedCaps — `go/google-guia.md:404`
+    - Line length — `go/google-guia.md:422`
+    - Naming — `go/google-guia.md:436`
+    - Local consistency — `go/google-guia.md:451`
+
+## gopls-mcp.md
+
+- The gopls MCP server — `go/gopls-mcp.md:3`
+  - Detecting a Go workspace — `go/gopls-mcp.md:7`
+  - Go programming workflows — `go/gopls-mcp.md:11`
+    - Read workflow — `go/gopls-mcp.md:17`
+    - Editing workflow — `go/gopls-mcp.md:32`
