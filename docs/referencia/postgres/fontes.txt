@@ -1,0 +1,42 @@
+# Uma linha por página: <url> <arquivo>. postgresql.org (HTML, só o conteúdo) ou Markdown cru do GitHub.
+# PostgreSQL 18 — boas práticas
+https://wiki.postgresql.org/wiki/Don%27t_Do_This boas-praticas-dont-do-this.md
+https://www.postgresql.org/docs/18/sql-insert.html sql-insert.md
+https://www.postgresql.org/docs/18/sql-update.html sql-update.md
+https://www.postgresql.org/docs/18/sql-delete.html sql-delete.md
+https://www.postgresql.org/docs/18/sql-select.html sql-select.md
+https://www.postgresql.org/docs/18/sql-createindex.html sql-createindex.md
+https://www.postgresql.org/docs/18/sql-altertable.html sql-altertable.md
+https://www.postgresql.org/docs/18/sql-notify.html sql-notify.md
+https://www.postgresql.org/docs/18/sql-listen.html sql-listen.md
+https://www.postgresql.org/docs/18/ddl-constraints.html ddl-constraints.md
+https://www.postgresql.org/docs/18/ddl-rowsecurity.html ddl-rowsecurity.md
+https://www.postgresql.org/docs/18/ddl-partitioning.html ddl-partitioning.md
+https://www.postgresql.org/docs/18/indexes-intro.html indexes-intro.md
+https://www.postgresql.org/docs/18/indexes-types.html indexes-types.md
+https://www.postgresql.org/docs/18/indexes-multicolumn.html indexes-multicolumn.md
+https://www.postgresql.org/docs/18/indexes-unique.html indexes-unique.md
+https://www.postgresql.org/docs/18/indexes-expressional.html indexes-expressional.md
+https://www.postgresql.org/docs/18/indexes-partial.html indexes-partial.md
+https://www.postgresql.org/docs/18/indexes-index-only-scans.html indexes-index-only-scans.md
+https://www.postgresql.org/docs/18/transaction-iso.html transaction-iso.md
+https://www.postgresql.org/docs/18/explicit-locking.html explicit-locking.md
+https://www.postgresql.org/docs/18/mvcc-intro.html mvcc-intro.md
+https://www.postgresql.org/docs/18/applevel-consistency.html applevel-consistency.md
+https://www.postgresql.org/docs/18/datatype-json.html datatype-json.md
+https://www.postgresql.org/docs/18/functions-json.html functions-json.md
+https://www.postgresql.org/docs/18/datatype-datetime.html datatype-datetime.md
+https://www.postgresql.org/docs/18/datatype-uuid.html datatype-uuid.md
+https://www.postgresql.org/docs/18/functions-uuid.html functions-uuid.md
+https://www.postgresql.org/docs/18/datatype-numeric.html datatype-numeric.md
+https://www.postgresql.org/docs/18/datatype-character.html datatype-character.md
+https://www.postgresql.org/docs/18/datatype-enum.html datatype-enum.md
+https://www.postgresql.org/docs/18/using-explain.html using-explain.md
+https://www.postgresql.org/docs/18/performance-tips.html performance-tips.md
+https://www.postgresql.org/docs/18/populate.html populate.md
+https://www.postgresql.org/docs/18/textsearch-intro.html textsearch-intro.md
+https://www.postgresql.org/docs/18/textsearch-controls.html textsearch-controls.md
+https://www.postgresql.org/docs/18/queries-with.html queries-with.md
+https://www.postgresql.org/docs/18/plpgsql-trigger.html plpgsql-trigger.md
+# pgvector (busca semântica, quando entrar)
+https://raw.githubusercontent.com/pgvector/pgvector/master/README.md pgvector.md

@@ -21,6 +21,7 @@ Nomes: domínio em pt-BR sem acento, tabela no plural em `snake_case`, JSON em `
 2. **Nada de dedução.** Feature, tela ou fluxo novo começa pela definição do Thiago (skill `definir-feature`): quem usa, por quê, a ideia e o que a pessoa vê, gravados na spec (`docs/specs/_modelo.md`). Código de feature só com a spec marcada `aprovada pelo Thiago`; a trava do PR cobra. O que ele não definiu fica `A DEFINIR`, nunca suposto.
    Integração com a Meta (WhatsApp, Instagram): a fonte é `docs/referencia/meta/`, consultada pelo agente `consultor-meta`. Nada de responder de memória.
    Front (React, TypeScript, TanStack, shadcn, Tailwind, Vitest): a fonte é `docs/referencia/front/`, pelo agente `consultor-front`. Nada de internet para doc que já está salva.
+   Banco (PostgreSQL 18, pgvector): a fonte é `docs/referencia/postgres/`, pelo agente `consultor-banco`.
 3. **Antes de escrever Go, consulte as boas práticas:** a API de qualquer pacote vem do MCP do gopls (`go_package_api`) ou de `go doc`, nunca de memória; o padrão vem de `docs/referencia/go/` (Effective Go, Go Code Review Comments, guia do Google), pelo agente `consultor-go` quando houver dúvida. Depois de editar, `go_diagnostics` sem erro antes do commit.
 4. Analise o que já existe e escreva no PR os **riscos e impactos** da mudança. Sem isso, não comece.
 
@@ -105,7 +106,7 @@ próprio worktree (`isolation: worktree`):
 
 | Agente | Faz | Consulta antes de escrever |
 |---|---|---|
-| `agente-banco` | migration (goose), queries do sqlc, `sqlc generate`, teste de isolamento de tenant | decisão 003; regras 8, 9 e 14 |
+| `agente-banco` | migration (goose), queries do sqlc, `sqlc generate`, teste de isolamento de tenant | `consultor-banco` (`docs/referencia/postgres/`); decisão 003; regras 8, 9 e 14 |
 | `agente-back` | casos de uso, handlers do contrato, jobs, logs; incorpora o branch do banco quando ele termina | MCP do gopls (`go_package_api`, `go_diagnostics`) e `consultor-go`; decisão 006 |
 | `agente-front` | tela com dados reais pelo cliente gerado do contrato; carregando, vazio, erro e sucesso | `consultor-front` (`docs/referencia/front/` e tipos em `node_modules`), `pnpm tipos` e `pnpm lint`; decisão 005 |
 
