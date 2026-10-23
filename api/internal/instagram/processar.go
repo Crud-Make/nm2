@@ -18,15 +18,18 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/instagram/internal/db"
 )
 
+// Processador é o worker do job instagram.processar.
 type Processador struct {
 	river.WorkerDefaults[ProcessarArgs]
 	pool *pgxpool.Pool
 }
 
-func NovoProcessador(pool *pgxpool.Pool) *Processador {
+// NewProcessador recebe o pool porque cada item abre a própria transação.
+func NewProcessador(pool *pgxpool.Pool) *Processador {
 	return &Processador{pool: pool}
 }
 
+// Work atende a interface do River; o trabalho de verdade fica em processar, testável sem a fila.
 func (p *Processador) Work(ctx context.Context, job *river.Job[ProcessarArgs]) error {
 	return processar(ctx, p.pool, job.Args.WebhookID)
 }
@@ -96,7 +99,7 @@ func registrarMensagem(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, e e
 	if m.IsEcho {
 		cliente = e.Recipient.ID
 	}
-	contatoID, err := contato.Garantir(ctx, tx, contato.Novo{TenantID: tenantID, Canal: canal, IDExterno: cliente})
+	contatoID, err := contato.Garantir(ctx, tx, contato.Dados{TenantID: tenantID, Canal: canal, IDExterno: cliente})
 	if err != nil {
 		return err
 	}

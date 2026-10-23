@@ -94,13 +94,14 @@ func (c cenario) processarCorpo(t *testing.T, corpo string) string {
 type estado struct {
 	contatos, conversas, mensagens, naoLidas int
 	previa                                   string
-	ultima                                   pgtype.Timestamptz
+	ultima                                   int64 // unix: time.Time não se compara com ==
 }
 
 // estadoDe resume o que existe no escritório deste canal para um cliente (wa_id).
 func (c cenario) estadoDe(t *testing.T, waID string) estado {
 	t.Helper()
 	var e estado
+	var ultima pgtype.Timestamptz
 	err := c.pool.QueryRow(t.Context(), `
 		SELECT count(DISTINCT ct.id), count(DISTINCT cv.id), count(m.id),
 		       coalesce(max(cv.nao_lidas), 0), coalesce(max(cv.previa), ''), max(cv.ultima_mensagem_em)
@@ -109,9 +110,12 @@ func (c cenario) estadoDe(t *testing.T, waID string) estado {
 		LEFT JOIN conversas cv ON cv.contato_id = ct.id
 		LEFT JOIN mensagens m ON m.conversa_id = cv.id
 		WHERE ca.phone_number_id = $1`, c.numero, waID).
-		Scan(&e.contatos, &e.conversas, &e.mensagens, &e.naoLidas, &e.previa, &e.ultima)
+		Scan(&e.contatos, &e.conversas, &e.mensagens, &e.naoLidas, &e.previa, &ultima)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if ultima.Valid {
+		e.ultima = ultima.Time.Unix()
 	}
 	return e
 }

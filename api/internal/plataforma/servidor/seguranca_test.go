@@ -26,12 +26,12 @@ func atacar(t *testing.T, h http.Handler, op operacao, corpo []byte) *httptest.R
 }
 
 func TestSecurityGate(t *testing.T) {
-	h := Novo(bancoFalso{}, "dev", rotasDosModulos()...)
+	h := New(bancoFalso{}, "dev", rotasDosModulos()...)
 	for _, op := range lerContrato(t) {
 		t.Run(op.Metodo+" "+op.Caminho, func(t *testing.T) {
 			resp := atacar(t, h, op, nil)
 			if op.Auth != "publico" && resp.Code != http.StatusUnauthorized {
-				t.Errorf("sem credencial: esperava 401, veio %d", resp.Code)
+				t.Errorf("sem credencial = %d, quero 401", resp.Code)
 			}
 			for _, sinal := range vazamentos {
 				if strings.Contains(resp.Body.String(), sinal) {
@@ -41,7 +41,7 @@ func TestSecurityGate(t *testing.T) {
 			if op.Limites != nil && op.Limites.CorpoMax != nil && *op.Limites.CorpoMax > 0 {
 				grande := atacar(t, h, op, bytes.Repeat([]byte("a"), *op.Limites.CorpoMax+1))
 				if grande.Code != http.StatusRequestEntityTooLarge {
-					t.Errorf("corpo acima de x-limites: esperava 413, veio %d", grande.Code)
+					t.Errorf("corpo acima de x-limites = %d, quero 413", grande.Code)
 				}
 			}
 			if op.Papel != "nenhum" {

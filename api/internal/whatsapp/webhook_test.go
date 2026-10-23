@@ -100,33 +100,29 @@ func (c cenario) gravados(t *testing.T, corpo []byte) (webhooks, jobs int) {
 func TestVerificar(t *testing.T) {
 	c := novoCenario(t)
 	casos := []struct {
-		nome, token, modo, verify string
-		status                    int
+		nome, token, modo, verify, challenge string
+		status                               int
 	}{
-		{"token certo devolve o challenge", c.token, "subscribe", c.verifyToken, http.StatusOK},
-		{"verify_token errado", c.token, "subscribe", "errado", http.StatusForbidden},
-		{"token da URL desconhecido", "desconhecido", "subscribe", c.verifyToken, http.StatusForbidden},
-		{"hub.mode diferente de subscribe", c.token, "outro", c.verifyToken, http.StatusForbidden},
-		{"challenge que não é número", c.token, "subscribe", c.verifyToken, http.StatusForbidden},
+		{"token certo devolve o challenge", c.token, "subscribe", c.verifyToken, "1158201444", http.StatusOK},
+		{"verify_token errado", c.token, "subscribe", "errado", "1158201444", http.StatusForbidden},
+		{"token da URL desconhecido", "desconhecido", "subscribe", c.verifyToken, "1158201444", http.StatusForbidden},
+		{"hub.mode diferente de subscribe", c.token, "outro", c.verifyToken, "1158201444", http.StatusForbidden},
+		{"challenge que não é número", c.token, "subscribe", c.verifyToken, "<script>alert(1)</script>", http.StatusForbidden},
 	}
 	for _, caso := range casos {
 		t.Run(caso.nome, func(t *testing.T) {
-			challenge := "1158201444"
-			if caso.nome == "challenge que não é número" {
-				challenge = "<script>alert(1)</script>"
-			}
-			q := url.Values{"hub.mode": {caso.modo}, "hub.challenge": {challenge}, "hub.verify_token": {caso.verify}}
+			q := url.Values{"hub.mode": {caso.modo}, "hub.challenge": {caso.challenge}, "hub.verify_token": {caso.verify}}
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/webhooks/whatsapp/"+caso.token+"?"+q.Encode(), nil)
 			resp := httptest.NewRecorder()
 			c.handler.ServeHTTP(resp, req)
 			if resp.Code != caso.status {
-				t.Fatalf("esperava %d, veio %d", caso.status, resp.Code)
+				t.Fatalf("GET verificar = %d, quero %d", resp.Code, caso.status)
 			}
-			if caso.status == http.StatusOK && resp.Body.String() != "1158201444" {
-				t.Fatalf("esperava o challenge no corpo, veio %q", resp.Body.String())
+			if caso.status == http.StatusOK && resp.Body.String() != caso.challenge {
+				t.Errorf("corpo = %q, quero %q", resp.Body.String(), caso.challenge)
 			}
-			if caso.status != http.StatusOK && strings.Contains(resp.Body.String(), challenge) {
-				t.Fatal("devolveu o challenge sem validar")
+			if caso.status != http.StatusOK && strings.Contains(resp.Body.String(), caso.challenge) {
+				t.Error("devolveu o challenge sem validar")
 			}
 		})
 	}
@@ -136,10 +132,10 @@ func TestReceber_Valido(t *testing.T) {
 	c := novoCenario(t)
 	corpo := []byte(`{"object":"whatsapp_business_account","teste":"` + aleatorio(t) + `"}`)
 	if resp := c.postar(t, c.token, corpo, assinar(corpo)); resp.Code != http.StatusOK {
-		t.Fatalf("esperava 200, veio %d", resp.Code)
+		t.Fatalf("POST webhook = %d, quero 200", resp.Code)
 	}
 	if webhooks, jobs := c.gravados(t, corpo); webhooks != 1 || jobs != 1 {
-		t.Fatalf("esperava 1 webhook gravado e 1 job na fila, veio %d e %d", webhooks, jobs)
+		t.Errorf("webhooks, jobs = %d, %d; quero 1, 1", webhooks, jobs)
 	}
 }
 
@@ -159,7 +155,7 @@ func TestReceber_AssinaturaInvalidaNaoGravaNada(t *testing.T) {
 	for nome, caso := range casos {
 		t.Run(nome, func(t *testing.T) {
 			if resp := c.postar(t, c.token, caso.corpo, caso.assinatura); resp.Code != http.StatusUnauthorized {
-				t.Fatalf("esperava 401, veio %d", resp.Code)
+				t.Fatalf("POST webhook = %d, quero 401", resp.Code)
 			}
 			if webhooks, _ := c.gravados(t, caso.corpo); webhooks != 0 {
 				t.Fatalf("gravou %d webhook(s) sem assinatura válida", webhooks)
@@ -173,7 +169,7 @@ func TestReceber_UnicodeEscapadoGuardaBytesCrus(t *testing.T) {
 	c := novoCenario(t)
 	corpo := []byte(`{"texto":"olá, tudo bem? 😀","teste":"` + aleatorio(t) + `"}`)
 	if resp := c.postar(t, c.token, corpo, assinar(corpo)); resp.Code != http.StatusOK {
-		t.Fatalf("esperava 200, veio %d", resp.Code)
+		t.Fatalf("POST webhook = %d, quero 200", resp.Code)
 	}
 	if webhooks, _ := c.gravados(t, corpo); webhooks != 1 {
 		t.Fatal("o corpo gravado não é byte a byte o que a Meta assinou")
@@ -184,7 +180,7 @@ func TestReceber_TokenDesconhecido(t *testing.T) {
 	c := novoCenario(t)
 	corpo := []byte(`{"teste":"` + aleatorio(t) + `"}`)
 	if resp := c.postar(t, "desconhecido", corpo, assinar(corpo)); resp.Code != http.StatusNotFound {
-		t.Fatalf("esperava 404, veio %d", resp.Code)
+		t.Fatalf("POST webhook = %d, quero 404", resp.Code)
 	}
 	if webhooks, _ := c.gravados(t, corpo); webhooks != 0 {
 		t.Fatal("gravou webhook de token desconhecido")
@@ -195,6 +191,6 @@ func TestReceber_CorpoAcimaDoLimite(t *testing.T) {
 	c := novoCenario(t)
 	corpo := bytes.Repeat([]byte("a"), meta.CorpoMax+1)
 	if resp := c.postar(t, c.token, corpo, assinar(corpo)); resp.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("esperava 413, veio %d", resp.Code)
+		t.Errorf("POST webhook = %d, quero 413", resp.Code)
 	}
 }

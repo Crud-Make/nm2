@@ -48,7 +48,7 @@ impede outro módulo de importar essas queries ([003](003-dados-e-consistencia.m
 
 ## Transação
 
-- Quem inicia o caso de uso abre a transação: `banco.EmTx(ctx, func(tx pgx.Tx) error)`.
+- Quem inicia o caso de uso abre a transação: `pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error)`.
 - Dentro dela: `db.New(tx)` nas queries e `river.InsertTx(ctx, tx, ...)` no job. Dado e evento nascem juntos.
 - Caso de uso que precisa de outro módulo na mesma transação passa o `tx` para a porta pública dele.
 - Chamada externa fica fora da transação, sempre.

@@ -22,26 +22,23 @@ func TestStatus(t *testing.T) {
 	casos := []struct {
 		nome      string
 		sequencia []string
+		erro      int // código de erro que a Meta manda junto do failed
 		final     string
 	}{
-		{"avança até lida", []string{"delivered", "read"}, "lida"},
-		{"entregue atrasado não volta", []string{"read", "delivered"}, "lida"},
-		{"lida sem entregue", []string{"read"}, "lida"},
-		{"falha é final", []string{"failed", "delivered", "read"}, "falhou"},
+		{"avança até lida", []string{"delivered", "read"}, 0, "lida"},
+		{"entregue atrasado não volta", []string{"read", "delivered"}, 0, "lida"},
+		{"lida sem entregue", []string{"read"}, 0, "lida"},
+		{"falha é final", []string{"failed", "delivered", "read"}, 131026, "falhou"},
 	}
 	for _, caso := range casos {
 		t.Run(caso.nome, func(t *testing.T) {
 			c := novoCenario(t)
 			c.comSaida(t, "wamid.saida")
 			for i, s := range caso.sequencia {
-				erro := 0
-				if s == "failed" {
-					erro = 131026
-				}
-				c.processarCorpo(t, corpoMeta(t, valorStatus(c.numero, st{wamid: "wamid.saida", status: s, ts: int64(2000 + i), erro: erro})))
+				c.processarCorpo(t, corpoMeta(t, valorStatus(c.numero, st{wamid: "wamid.saida", status: s, ts: int64(2000 + i), erro: caso.erro})))
 			}
 			if _, status := c.mensagem(t, "wamid.saida"); status != caso.final {
-				t.Fatalf("esperava %s, veio %s", caso.final, status)
+				t.Errorf("status = %s, quero %s", status, caso.final)
 			}
 		})
 	}

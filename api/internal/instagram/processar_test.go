@@ -21,7 +21,7 @@ func TestProcessar_MensagemNormalERepetida(t *testing.T) {
 	c.processarCorpo(t, corpo)
 	c.processarCorpo(t, corpo)
 	if l := c.mensagem(t, "mid.1"); l.tipo != "text" || l.direcao != "entrada" {
-		t.Fatalf("esperava texto de entrada, veio %+v", l)
+		t.Errorf("mensagem = %+v, quero texto de entrada", l)
 	}
 	if n := c.contar(t, "SELECT count(*) FROM mensagens WHERE canal = 'instagram' AND id_externo = 'mid.1' AND tenant_id = (SELECT tenant_id FROM canais_instagram WHERE ig_conta_id = $1)", c.conta); n != 1 {
 		t.Fatalf("a reentrega duplicou: %d", n)
@@ -69,11 +69,11 @@ func TestProcessar_EcoLidoApagadaReacaoETipos(t *testing.T) {
 	))
 	eco := c.mensagem(t, "mid.eco")
 	if eco.direcao != "saida" || eco.status != "lida" || eco.reacao == nil || *eco.reacao != "❤️" {
-		t.Fatalf("eco devia ser saída, lida e com reação; veio %+v", eco)
+		t.Errorf("eco = %+v, quero saída, lida e com reação", eco)
 	}
 	for mid, tipo := range map[string]string{"mid.temp": "midia_temporaria", "mid.nao": "nao_suportada", "mid.cliente": "apagada"} {
 		if l := c.mensagem(t, mid); l.tipo != tipo {
-			t.Fatalf("%s: esperava %s, veio %s", mid, tipo, l.tipo)
+			t.Errorf("tipo de %s = %s, quero %s", mid, l.tipo, tipo)
 		}
 	}
 }
@@ -86,6 +86,6 @@ func TestProcessar_RemoverReacao(t *testing.T) {
 		ev("igsid-1", c.conta, 3000, map[string]any{"reaction": map[string]any{"mid": "mid.1", "action": "unreact"}}),
 	))
 	if l := c.mensagem(t, "mid.1"); l.reacao != nil {
-		t.Fatalf("a reação devia ter sido removida, veio %q", *l.reacao)
+		t.Errorf("reação = %q, quero nenhuma", *l.reacao)
 	}
 }

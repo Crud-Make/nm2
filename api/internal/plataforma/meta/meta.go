@@ -51,6 +51,7 @@ func HashToken(token string) []byte {
 	return soma[:]
 }
 
+// MesmoToken compara em tempo constante para o tempo de resposta não vazar o token.
 func MesmoToken(hashGuardado []byte, recebido string) bool {
 	return subtle.ConstantTimeCompare(hashGuardado, HashToken(recebido)) == 1
 }

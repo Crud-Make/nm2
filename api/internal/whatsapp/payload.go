@@ -2,6 +2,7 @@ package whatsapp
 
 import (
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -76,7 +77,7 @@ func (m mensagemMeta) previa() string {
 func (m mensagemMeta) enviadaEm() (time.Time, error) {
 	segundos, err := strconv.ParseInt(m.Timestamp, 10, 64)
 	if err != nil {
-		return time.Time{}, err
+		return time.Time{}, fmt.Errorf("timestamp %q: %w", m.Timestamp, err)
 	}
 	return time.Unix(segundos, 0).UTC(), nil
 }

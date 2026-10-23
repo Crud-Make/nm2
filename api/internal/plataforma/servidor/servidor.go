@@ -16,7 +16,8 @@ type pinger interface {
 	Ping(ctx context.Context) error
 }
 
-func Novo(banco pinger, versao string, dosModulos ...rota.Rota) http.Handler {
+// New junta as rotas da plataforma e as dos módulos num mux só, para tudo passar pelo mesmo servidor.
+func New(banco pinger, versao string, dosModulos ...rota.Rota) http.Handler {
 	mux := http.NewServeMux()
 	for _, r := range append(rotas(banco, versao), dosModulos...) {
 		mux.HandleFunc(r.Metodo+" "+r.Caminho, r.Handler)

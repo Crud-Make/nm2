@@ -46,9 +46,9 @@ func RegistrarRecebida(ctx context.Context, tx pgx.Tx, m Mensagem) error {
 }
 
 // inserir garante a conversa e grava a mensagem; nova é false quando o id externo já existia.
-func inserir(ctx context.Context, q *db.Queries, m Mensagem, direcao, status string) (pgtype.UUID, bool, error) {
+func inserir(ctx context.Context, q *db.Queries, m Mensagem, direcao, status string) (conversaID pgtype.UUID, nova bool, err error) {
 	em := pgtype.Timestamptz{Time: m.EnviadaEm, Valid: true}
-	conversaID, err := q.GarantirConversa(ctx, db.GarantirConversaParams{
+	conversaID, err = q.GarantirConversa(ctx, db.GarantirConversaParams{
 		TenantID: m.TenantID, ContatoID: m.ContatoID, Canal: m.Canal, UltimaMensagemEm: em,
 	})
 	if err != nil {

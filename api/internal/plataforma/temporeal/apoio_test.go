@@ -25,7 +25,7 @@ type cenario struct {
 func novoCenario(t *testing.T) cenario {
 	t.Helper()
 	pool := testebanco.Pool(t)
-	hub, err := Novo(testebanco.URL(t))
+	hub, err := New(testebanco.URL(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func nadaChega(t *testing.T, avisos <-chan Aviso) {
 	t.Helper()
 	select {
 	case a := <-avisos:
-		t.Fatalf("não devia chegar aviso; veio %+v", a)
+		t.Fatalf("aviso = %+v, quero nenhum", a)
 	case <-time.After(300 * time.Millisecond):
 	}
 }

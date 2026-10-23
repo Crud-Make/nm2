@@ -13,9 +13,9 @@ import (
 func TestProcessar_MensagemNormal(t *testing.T) {
 	c := novoCenario(t)
 	c.processarCorpo(t, corpoMeta(t, valorMensagem(c.numero, msg{waID: "5511999990001", nome: "Ana", wamid: "wamid.1", ts: 1000, texto: "Olá"})))
-	e := c.estadoDe(t, "5511999990001")
-	if e.contatos != 1 || e.conversas != 1 || e.mensagens != 1 || e.naoLidas != 1 || e.previa != "Olá" {
-		t.Fatalf("esperava 1 contato, 1 conversa, 1 mensagem não lida com prévia Olá; veio %+v", e)
+	quero := estado{contatos: 1, conversas: 1, mensagens: 1, naoLidas: 1, previa: "Olá", ultima: 1000}
+	if obtido := c.estadoDe(t, "5511999990001"); obtido != quero {
+		t.Errorf("estado = %+v, quero %+v", obtido, quero)
 	}
 }
 
@@ -24,8 +24,9 @@ func TestProcessar_RepetidaNaoDuplica(t *testing.T) {
 	corpo := corpoMeta(t, valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "Olá"}))
 	c.processarCorpo(t, corpo)
 	c.processarCorpo(t, corpo)
-	if e := c.estadoDe(t, "5511999990001"); e.mensagens != 1 || e.naoLidas != 1 {
-		t.Fatalf("a reentrega duplicou: %+v", e)
+	quero := estado{contatos: 1, conversas: 1, mensagens: 1, naoLidas: 1, previa: "Olá", ultima: 1000}
+	if obtido := c.estadoDe(t, "5511999990001"); obtido != quero {
+		t.Errorf("estado após reentrega = %+v, quero %+v", obtido, quero)
 	}
 }
 
@@ -42,8 +43,9 @@ func TestProcessar_CorridaNaoDuplica(t *testing.T) {
 	if err := errors.Join(erros...); err != nil {
 		t.Fatal(err)
 	}
-	if e := c.estadoDe(t, "5511999990001"); e.mensagens != 1 || e.naoLidas != 1 || e.contatos != 1 {
-		t.Fatalf("duas entregas simultâneas duplicaram: %+v", e)
+	quero := estado{contatos: 1, conversas: 1, mensagens: 1, naoLidas: 1, previa: "Olá", ultima: 1000}
+	if obtido := c.estadoDe(t, "5511999990001"); obtido != quero {
+		t.Errorf("estado após corrida = %+v, quero %+v", obtido, quero)
 	}
 }
 
@@ -51,9 +53,14 @@ func TestProcessar_IsolamentoEntreEscritorios(t *testing.T) {
 	a, b := novoCenario(t), novoCenario(t)
 	a.processarCorpo(t, corpoMeta(t, valorMensagem(a.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "para A"})))
 	b.processarCorpo(t, corpoMeta(t, valorMensagem(b.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "para B"})))
-	ea, eb := a.estadoDe(t, "5511999990001"), b.estadoDe(t, "5511999990001")
-	if ea.mensagens != 1 || eb.mensagens != 1 || ea.previa != "para A" || eb.previa != "para B" {
-		t.Fatalf("um escritório enxergou o outro: A=%+v B=%+v", ea, eb)
+	queroA := estado{contatos: 1, conversas: 1, mensagens: 1, naoLidas: 1, previa: "para A", ultima: 1000}
+	queroB := queroA
+	queroB.previa = "para B"
+	if obtido := a.estadoDe(t, "5511999990001"); obtido != queroA {
+		t.Errorf("estado de A = %+v, quero %+v", obtido, queroA)
+	}
+	if obtido := b.estadoDe(t, "5511999990001"); obtido != queroB {
+		t.Errorf("estado de B = %+v, quero %+v", obtido, queroB)
 	}
 }
 
@@ -64,8 +71,13 @@ func TestProcessar_LoteComVariosContatos(t *testing.T) {
 		valorStatus(c.numero, st{wamid: "wamid.desconhecido", status: "delivered", ts: 1001}),
 		valorMensagem(c.numero, msg{waID: "5511999990002", wamid: "wamid.2", ts: 1002, texto: "dois"}),
 	))
-	if e1, e2 := c.estadoDe(t, "5511999990001"), c.estadoDe(t, "5511999990002"); e1.mensagens != 1 || e2.mensagens != 1 {
-		t.Fatalf("o lote não processou todos os itens: %+v %+v", e1, e2)
+	for waID, quero := range map[string]estado{
+		"5511999990001": {contatos: 1, conversas: 1, mensagens: 1, naoLidas: 1, previa: "um", ultima: 1000},
+		"5511999990002": {contatos: 1, conversas: 1, mensagens: 1, naoLidas: 1, previa: "dois", ultima: 1002},
+	} {
+		if obtido := c.estadoDe(t, waID); obtido != quero {
+			t.Errorf("estado de %s = %+v, quero %+v", waID, obtido, quero)
+		}
 	}
 }
 
@@ -73,9 +85,9 @@ func TestProcessar_ForaDeOrdemVaiPeloTimestamp(t *testing.T) {
 	c := novoCenario(t)
 	c.processarCorpo(t, corpoMeta(t, valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.2", ts: 2000, texto: "segunda"})))
 	c.processarCorpo(t, corpoMeta(t, valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "primeira"})))
-	e := c.estadoDe(t, "5511999990001")
-	if e.previa != "segunda" || e.ultima.Time.Unix() != 2000 {
-		t.Fatalf("a prévia e a última mensagem deviam ser as de timestamp maior; veio %+v", e)
+	quero := estado{contatos: 1, conversas: 1, mensagens: 2, naoLidas: 2, previa: "segunda", ultima: 2000}
+	if obtido := c.estadoDe(t, "5511999990001"); obtido != quero {
+		t.Errorf("estado = %+v, quero %+v", obtido, quero)
 	}
 }
 
@@ -88,11 +100,11 @@ func TestProcessar_TipoDesconhecidoNaoTrava(t *testing.T) {
 	))
 	for _, wamid := range []string{"wamid.1", "wamid.2"} {
 		if tipo, _ := c.mensagem(t, wamid); tipo != "nao_suportada" {
-			t.Fatalf("%s: esperava tipo nao_suportada, veio %q", wamid, tipo)
+			t.Errorf("tipo de %s = %q, quero %q", wamid, tipo, "nao_suportada")
 		}
 	}
 	if tipo, _ := c.mensagem(t, "wamid.3"); tipo != "text" {
-		t.Fatalf("a mensagem seguinte não entrou normal: %q", tipo)
+		t.Errorf("tipo de wamid.3 = %q, quero %q", tipo, "text")
 	}
 }
 
@@ -101,7 +113,7 @@ func TestProcessar_CorpoIlegivelCancelaOJob(t *testing.T) {
 	err := processar(t.Context(), c.pool, c.gravarWebhook(t, "{não é json"))
 	var cancelado *rivertype.JobCancelError
 	if !errors.As(err, &cancelado) {
-		t.Fatalf("corpo ilegível devia cancelar o job (vai para a DLQ sem retentar); veio %v", err)
+		t.Errorf("processar corpo ilegível = %v, quero JobCancelError (DLQ sem retentar)", err)
 	}
 }
 

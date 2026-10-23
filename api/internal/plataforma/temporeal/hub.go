@@ -35,7 +35,8 @@ type Hub struct {
 	assinantes map[pgtype.UUID]map[chan Aviso]struct{}
 }
 
-func Novo(databaseURL string) (*Hub, error) {
+// New só prepara a configuração; a conexão nasce em Rodar, para a subida não depender do banco.
+func New(databaseURL string) (*Hub, error) {
 	config, err := pgx.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("configurar conexão do tempo real: %w", err)

@@ -30,6 +30,7 @@ func URL(t *testing.T) string {
 	return url
 }
 
+// Pool migra uma vez por processo e fecha o pool no fim do teste, para nenhum teste vazar conexão.
 func Pool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	url := URL(t)

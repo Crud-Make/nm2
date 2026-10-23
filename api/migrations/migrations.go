@@ -18,7 +18,7 @@ import (
 //go:embed *.sql
 var arquivos embed.FS
 
-// O lock impede duas execuções juntas; o lock_timeout desiste em vez de travar tabela em uso.
+// Aplicar usa lock para impedir duas execuções juntas; o lock_timeout desiste em vez de travar tabela em uso.
 func Aplicar(ctx context.Context, url string) (err error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
