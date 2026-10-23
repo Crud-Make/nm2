@@ -95,9 +95,8 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 }
 
 func montarServidor(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx]) *http.Server {
-	segredo := []byte(cfg.MetaAppSecret)
-	wa := whatsapp.New(pool, fila, segredo)
-	ig := instagram.New(pool, fila, segredo, meta.HashToken(cfg.InstagramVerifyToken))
+	wa := whatsapp.New(pool, fila, []byte(cfg.MetaAppSecret))
+	ig := instagram.New(pool, fila, []byte(cfg.InstagramAppSecret), meta.HashToken(cfg.InstagramVerifyToken))
 	return &http.Server{
 		Addr:              cfg.Endereco,
 		Handler:           servidor.New(pool, versao, append(wa.Rotas(), ig.Rotas()...)...),

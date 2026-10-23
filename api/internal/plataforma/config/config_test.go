@@ -14,7 +14,7 @@ func TestCarregar_FaltaVariavelObrigatoria(t *testing.T) {
 	if err == nil {
 		t.Fatal("Carregar sem ambiente = nil, quero erro")
 	}
-	for _, nome := range []string{"DATABASE_URL", "META_APP_SECRET", "INSTAGRAM_VERIFY_TOKEN"} {
+	for _, nome := range []string{"DATABASE_URL", "META_APP_SECRET", "INSTAGRAM_VERIFY_TOKEN", "INSTAGRAM_APP_SECRET"} {
 		if !strings.Contains(err.Error(), nome) {
 			t.Errorf("Carregar sem ambiente = %v, quero erro citando %s", err, nome)
 		}
@@ -22,7 +22,7 @@ func TestCarregar_FaltaVariavelObrigatoria(t *testing.T) {
 }
 
 func TestCarregar_EnderecoPadrao(t *testing.T) {
-	c, err := Carregar(ambiente(map[string]string{"DATABASE_URL": "postgres://x", "META_APP_SECRET": "s", "INSTAGRAM_VERIFY_TOKEN": "v"}))
+	c, err := Carregar(ambiente(map[string]string{"DATABASE_URL": "postgres://x", "META_APP_SECRET": "s", "INSTAGRAM_VERIFY_TOKEN": "v", "INSTAGRAM_APP_SECRET": "i"}))
 	if err != nil {
 		t.Fatal(err)
 	}
