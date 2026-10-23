@@ -1,5 +1,7 @@
 import type { ConversaResumo } from "@/api/tipos";
 
+import { janelaAberta } from "./limites";
+
 export type AcaoDeAtendimento =
   | { tipo: "assumir" }
   | { tipo: "devolver" }
@@ -21,4 +23,14 @@ export function quemCuida(conversa: ConversaResumo, euId: string): string | unde
   if (conversa.atendimento === "aguardando_humano") return "Precisa de você";
   if (conversa.atendimento === "ia" || conversa.assumidaPor === undefined) return undefined;
   return conversa.assumidaPor.id === euId ? "Você" : conversa.assumidaPor.nome;
+}
+
+// a caixa de mensagem só aparece para quem assumiu e com a janela de 24 h aberta (spec 005, cenários 1 e 15)
+export function situacaoDaCaixa(
+  conversa: ConversaResumo,
+  euId: string,
+  agora = Date.now(),
+): "escrever" | "janela-fechada" | "sem-assumir" {
+  if (acaoDeAtendimento(conversa, euId).tipo !== "devolver") return "sem-assumir";
+  return janelaAberta(conversa.janelaAbertaAte, agora) ? "escrever" : "janela-fechada";
 }

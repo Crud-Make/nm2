@@ -37,7 +37,7 @@ func TestProcessar_CorridaNaoDuplica(t *testing.T) {
 	var wg sync.WaitGroup
 	erros := make([]error, len(ids))
 	for i, id := range ids {
-		wg.Go(func() { erros[i] = processar(t.Context(), c.pool, id) })
+		wg.Go(func() { erros[i] = processar(t.Context(), c.pool, c.fila, id) })
 	}
 	wg.Wait()
 	if err := errors.Join(erros...); err != nil {
@@ -110,7 +110,7 @@ func TestProcessar_TipoDesconhecidoNaoTrava(t *testing.T) {
 
 func TestProcessar_CorpoIlegivelCancelaOJob(t *testing.T) {
 	c := novoCenario(t)
-	err := processar(t.Context(), c.pool, c.gravarWebhook(t, "{não é json"))
+	err := processar(t.Context(), c.pool, c.fila, c.gravarWebhook(t, "{não é json"))
 	var cancelado *rivertype.JobCancelError
 	if !errors.As(err, &cancelado) {
 		t.Errorf("processar corpo ilegível = %v, quero JobCancelError (DLQ sem retentar)", err)

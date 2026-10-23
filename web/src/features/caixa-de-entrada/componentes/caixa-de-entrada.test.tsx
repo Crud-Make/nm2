@@ -18,7 +18,7 @@ function montar(filtros: FiltrosDaCaixa) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <CaixaDeEntrada filtros={filtros} euId={eu.id} aoMudar={() => {}} />
+      <CaixaDeEntrada filtros={filtros} euId={eu.id} euNome={eu.nome} aoMudar={() => {}} />
     </QueryClientProvider>,
   );
 }
@@ -31,14 +31,16 @@ describe("CaixaDeEntrada", () => {
     expect(screen.queryByText("João Pereira")).toBeNull();
   });
 
-  it("assumir troca o botão por Devolver ao automático", async () => {
+  it("assumir troca o botão por Devolver ao automático e abre a caixa de mensagem", async () => {
     montar({ aba: "precisa", conversa: "c-maria" });
-    const cabecalho = within(
+    const conversa = within(
       await screen.findByRole("region", { name: "Conversa com Maria Souza" }),
     );
-    fireEvent.click(await cabecalho.findByRole("button", { name: "Assumir" }));
-    expect(await cabecalho.findByRole("button", { name: "Devolver ao automático" })).toBeTruthy();
-    expect(screen.getByText("Você assumiu esta conversa")).toBeTruthy();
+    // o Assumir aparece no cabeçalho e no rodapé (spec 005, cenário 1)
+    const [assumir] = await conversa.findAllByRole("button", { name: "Assumir" });
+    fireEvent.click(assumir ?? document.body);
+    expect(await conversa.findByRole("button", { name: "Devolver ao automático" })).toBeTruthy();
+    expect(await conversa.findByRole("textbox", { name: "Mensagem" })).toBeTruthy();
   });
 
   it("conversa de outro atendente mostra quem assumiu, sem botão", async () => {

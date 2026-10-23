@@ -9,10 +9,11 @@ import (
 )
 
 type CanaisInstagram struct {
-	ID        pgtype.UUID
-	TenantID  pgtype.UUID
-	IgContaID string
-	CriadoEm  pgtype.Timestamptz
+	ID           pgtype.UUID
+	TenantID     pgtype.UUID
+	IgContaID    string
+	CriadoEm     pgtype.Timestamptz
+	TokenCifrado []byte
 }
 
 type CanaisWhatsapp struct {
@@ -23,6 +24,7 @@ type CanaisWhatsapp struct {
 	TokenHash       []byte
 	VerifyTokenHash []byte
 	CriadoEm        pgtype.Timestamptz
+	TokenCifrado    []byte
 }
 
 type ContasEmail struct {
@@ -63,21 +65,39 @@ type Conversa struct {
 }
 
 type Mensagen struct {
-	ID         pgtype.UUID
-	TenantID   pgtype.UUID
-	ConversaID pgtype.UUID
-	Canal      string
-	IDExterno  string
-	Direcao    string
-	Tipo       string
-	Conteudo   []byte
-	Status     string
-	ErroCodigo pgtype.Int4
-	EnviadaEm  pgtype.Timestamptz
-	CriadaEm   pgtype.Timestamptz
-	Reacao     pgtype.Text
-	Autor      pgtype.Text
-	EnviadaPor pgtype.UUID
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	ConversaID        pgtype.UUID
+	Canal             string
+	IDExterno         pgtype.Text
+	Direcao           string
+	Tipo              string
+	Conteudo          []byte
+	Status            string
+	ErroCodigo        pgtype.Int4
+	EnviadaEm         pgtype.Timestamptz
+	CriadaEm          pgtype.Timestamptz
+	Reacao            pgtype.Text
+	Autor             pgtype.Text
+	EnviadaPor        pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	ErroMotivo        pgtype.Text
+}
+
+type Midia struct {
+	ID          pgtype.UUID
+	TenantID    pgtype.UUID
+	MensagemID  pgtype.UUID
+	Mime        string
+	Tamanho     pgtype.Int8
+	NomeArquivo pgtype.Text
+	Legenda     string
+	Voz         bool
+	Sha256      pgtype.Text
+	IDMeta      pgtype.Text
+	Estado      string
+	Tentativas  int32
+	CriadaEm    pgtype.Timestamptz
 }
 
 type Movimentaco struct {

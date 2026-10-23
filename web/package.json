@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "gerar:api": "openapi-typescript ../contrato/openapi.yaml -o src/api/esquema.d.ts",
+    "gerar:api": "node scripts/gerar-api.mjs",
     "dev": "vite",
     "dev:mock": "vite --mode mock",
     "build": "vite build",

@@ -19,6 +19,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
@@ -31,7 +32,8 @@ import (
 // versao vem do build: -ldflags "-X main.versao=<commit>".
 var versao = "dev"
 
-const uso = "uso: nm servidor | nm migrar | nm conectar-outlook <tenant-id> | nm criar-admin -email E -nome N -escritorio X"
+const uso = "uso: nm servidor | nm migrar | nm conectar-outlook <tenant-id> | nm criar-admin -email E -nome N -escritorio X | " +
+	"nm gravar-token -canal whatsapp|instagram -tenant T -conta ID < arquivo-do-token"
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
@@ -61,6 +63,8 @@ func executar(args []string) error {
 		return conectarOutlook(ctx, cfg, args[1])
 	case args[0] == "criar-admin":
 		return criarAdmin(ctx, cfg, args[1:])
+	case args[0] == "gravar-token":
+		return gravarToken(ctx, cfg, args[1:])
 	default:
 		return fmt.Errorf("comando desconhecido %q: %s", args[0], uso)
 	}
@@ -74,7 +78,11 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	}
 	defer pool.Close()
 
-	fila, err := montarFila(cfg, pool)
+	e, err := montarEnvio(cfg, pool)
+	if err != nil {
+		return err
+	}
+	fila, err := montarFila(cfg, pool, e)
 	if err != nil {
 		return err
 	}
@@ -82,7 +90,7 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	if err := fila.Start(context.WithoutCancel(ctx)); err != nil {
 		return fmt.Errorf("iniciar fila: %w", err)
 	}
-	srv := montarServidor(cfg, pool, fila)
+	srv := montarServidor(cfg, pool, fila, e)
 	// O defer cobre também a falha do ListenAndServe: a fila já está rodando e precisa parar.
 	defer func() { err = errors.Join(err, desligar(srv, fila)) }()
 
@@ -98,18 +106,21 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	}
 }
 
-func montarServidor(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx]) *http.Server {
+func montarServidor(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], e envio) *http.Server {
 	wa := whatsapp.New(pool, fila, []byte(cfg.MetaAppSecret))
 	ig := instagram.New(pool, fila, []byte(cfg.InstagramAppSecret), meta.HashToken(cfg.InstagramVerifyToken))
 	usuarios := usuario.New(pool)
 	rotas := append(append(wa.Rotas(), ig.Rotas()...), usuarios.Rotas()...)
-	rotas = append(rotas, conversa.New(pool).RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
+	conversas := conversa.New(pool, e.midias)
+	rotas = append(rotas, conversas.RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
+	rotas = append(rotas, e.rotas(conversas, usuarios.Validador())...)
 	return &http.Server{
 		Addr:              cfg.Endereco,
-		Handler:           servidor.New(pool, versao, rotas...),
+		Handler:           servidor.New(prontidao{pool: pool, midias: e.midias}, versao, rotas...),
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		// O upload de mídia vai até 100 MB (spec 005); o cabeçalho lento continua barrado em 5 s.
+		ReadTimeout: 2 * time.Minute,
+		IdleTimeout: 60 * time.Second,
 	}
 }
 
@@ -129,8 +140,9 @@ func desligar(srv *http.Server, fila *river.Client[pgx.Tx]) error {
 	return errors.Join(errs...)
 }
 
-func montarFila(cfg config.Config, pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
+func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio) (*river.Client[pgx.Tx], error) {
 	workers := river.NewWorkers()
+	river.AddWorker(workers, midia.NewBaixador(e.midias, e.wa.Token))
 	river.AddWorker(workers, whatsapp.NewProcessador(pool))
 	river.AddWorker(workers, instagram.NewProcessador(pool))
 	periodicos, err := ligarLeituraEmail(cfg, pool, workers)

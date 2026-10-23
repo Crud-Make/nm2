@@ -1,6 +1,7 @@
 package servidor
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
@@ -93,16 +95,25 @@ func lerContrato(t *testing.T) []operacao {
 }
 
 // rotasDosModulos são as rotas de todos os módulos; sem banco (nil), só a lista e os ataques sem consulta valem.
-func rotasDosModulos(pool *pgxpool.Pool) []rota.Rota {
+// Sem enviadores: nenhum ataque do gate chega a chamar a Meta.
+func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
+	t.Helper()
 	segredo := []byte("segredo-do-gate")
 	todas := append(whatsapp.New(pool, nil, segredo).Rotas(), instagram.New(pool, nil, segredo, nil).Rotas()...)
 	usuarios := usuario.New(pool)
 	todas = append(todas, usuarios.Rotas()...)
-	return append(todas, conversa.New(pool).RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
+	midias, err := midia.New(pool, midia.Config{Dir: t.TempDir(), ChaveURL: bytes.Repeat([]byte("k"), 32), URLPublica: "https://gate.invalid"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conversas := conversa.New(pool, midias)
+	todas = append(todas, conversas.RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
+	todas = append(todas, conversas.RotasEnvio(usuarios.Validador(), nil)...)
+	return append(todas, midias.Rotas(usuarios.Validador())...)
 }
 
-func rotasRegistradas() []rota.Rota {
-	return append(rotas(bancoFalso{}, "dev"), rotasDosModulos(nil)...)
+func rotasRegistradas(t *testing.T) []rota.Rota {
+	return append(rotas(bancoFalso{}, "dev"), rotasDosModulos(t, nil)...)
 }
 
 func TestInventarioBateComRouter(t *testing.T) {
@@ -111,7 +122,7 @@ func TestInventarioBateComRouter(t *testing.T) {
 		noContrato[op.Metodo+" "+op.Caminho] = true
 	}
 	noRouter := map[string]bool{}
-	for _, r := range rotasRegistradas() {
+	for _, r := range rotasRegistradas(t) {
 		chave := r.Metodo + " " + r.Caminho
 		noRouter[chave] = true
 		if !noContrato[chave] {

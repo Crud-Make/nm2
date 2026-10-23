@@ -65,10 +65,11 @@ func moduloProcesso(cfg config.Config, pool *pgxpool.Pool, ms processo.Microsoft
 	return processo.New(pool, c, ms), nil
 }
 
-// ligarLeituraEmail registra a leitura do e-mail; sem nenhuma variável do Outlook, o servidor sobe sem ela.
+// ligarLeituraEmail registra a leitura do e-mail; sem o app da Microsoft, o servidor sobe sem ela
+// (a CHAVE_CIFRA sozinha não liga nada: o envio pela Meta também a exige).
 func ligarLeituraEmail(cfg config.Config, pool *pgxpool.Pool, workers *river.Workers) ([]*river.PeriodicJob, error) {
-	if cfg.ChaveCifra == "" && cfg.MicrosoftClientID == "" {
-		slog.Info("leitura de e-mail desligada: CHAVE_CIFRA e MICROSOFT_CLIENT_ID ausentes")
+	if cfg.MicrosoftClientID == "" {
+		slog.Info("leitura de e-mail desligada: MICROSOFT_CLIENT_ID ausente")
 		return nil, nil
 	}
 	modulo, err := moduloProcesso(cfg, pool, microsoft.New(cfg.MicrosoftClientID))

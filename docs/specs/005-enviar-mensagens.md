@@ -85,6 +85,8 @@ Dono: módulo `conversa` (`mensagens`). Padrão proposto:
 
 - `mensagens`: `enviada_por uuid` (FK `usuarios`, mesmo tenant; nulo para cliente e IA), `chave_idempotencia uuid`,
   índice único `(tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL`.
+- `canais_whatsapp` e `canais_instagram`: `token_cifrado bytea` (token de acesso da Meta, `plataforma/cifra` com o tenant
+  como dado associado), gravado por subcomando admin; sem token, o envio fica "falhou: canal sem credencial da Meta".
 - `midias` (nova): `id`, `tenant_id`, `mensagem_id`, `mime`, `tamanho`, `nome_arquivo`, `sha256`, `caminho`, `criada_em`;
   índice `(tenant_id, mensagem_id)`.
 - Onde o arquivo fica: **decisão 008 a escrever** (padrão proposto: volume de disco do servidor, pasta por tenant,

@@ -5,6 +5,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/midia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
 )
 
 // conversaJSON é o schema ConversaResumo do contrato.
@@ -19,6 +22,7 @@ type conversaJSON struct {
 	Motivo           string      `json:"motivo,omitempty"`
 	AguardandoDesde  *time.Time  `json:"aguardandoDesde,omitempty"`
 	AssumidaPor      *pessoaJSON `json:"assumidaPor,omitempty"`
+	JanelaAbertaAte  *time.Time  `json:"janelaAbertaAte,omitempty"`
 }
 
 type contatoJSON struct {
@@ -34,15 +38,27 @@ type pessoaJSON struct {
 
 // mensagemJSON é o schema Mensagem do contrato.
 type mensagemJSON struct {
-	ID        string    `json:"id"`
-	Direcao   string    `json:"direcao"`
-	Autor     string    `json:"autor,omitempty"`
-	AutorNome string    `json:"autorNome,omitempty"`
-	Tipo      string    `json:"tipo"`
-	Texto     string    `json:"texto,omitempty"`
-	Reacao    string    `json:"reacao,omitempty"`
-	Status    string    `json:"status"`
-	EnviadaEm time.Time `json:"enviadaEm"`
+	ID        string     `json:"id"`
+	Direcao   string     `json:"direcao"`
+	Autor     string     `json:"autor,omitempty"`
+	AutorNome string     `json:"autorNome,omitempty"`
+	Tipo      string     `json:"tipo"`
+	Texto     string     `json:"texto,omitempty"`
+	Reacao    string     `json:"reacao,omitempty"`
+	Status    string     `json:"status"`
+	Erro      string     `json:"erro,omitempty"`
+	Midia     *midiaJSON `json:"midia,omitempty"`
+	EnviadaEm time.Time  `json:"enviadaEm"`
+}
+
+// midiaJSON é o schema Midia do contrato.
+type midiaJSON struct {
+	Disponivel  bool   `json:"disponivel"`
+	Mime        string `json:"mime"`
+	Tamanho     int64  `json:"tamanho"`
+	NomeArquivo string `json:"nomeArquivo,omitempty"`
+	Legenda     string `json:"legenda,omitempty"`
+	Voz         bool   `json:"voz,omitempty"`
 }
 
 var nomeSemContato = map[string]string{"whatsapp": "Cliente do WhatsApp", "instagram": "Cliente do Instagram"}
@@ -66,6 +82,9 @@ func (c Resumo) paraJSON(nomes map[pgtype.UUID]string) conversaJSON {
 	if c.AssumidaPor.Valid {
 		j.AssumidaPor = &pessoaJSON{ID: c.AssumidaPor.String(), Nome: nomes[c.AssumidaPor]}
 	}
+	if !c.JanelaAbertaAte.IsZero() {
+		j.JanelaAbertaAte = &c.JanelaAbertaAte
+	}
 	return j
 }
 
@@ -78,14 +97,14 @@ var tiposDoContrato = map[string]string{
 
 var direcoesDoContrato = map[string]string{"entrada": "recebida", "saida": "enviada"}
 
-// statusDoContrato: na fila e enviando ainda não têm nome no contrato; a tela os vê como enviada.
+// statusDoContrato: na fila não tem nome no contrato; a tela a vê como enviando.
 var statusDoContrato = map[string]string{
-	"recebida": "recebida", "na_fila": "enviada", "enviando": "enviada", "enviada": "enviada",
-	"entregue": "entregue", "lida": "lida", "falhou": "falhou",
+	"recebida": "recebida", "na_fila": "enviando", "enviando": "enviando", "enviada": "enviada",
+	"entregue": "entregue", "lida": "lida", "tocada": "tocada", "falhou": "falhou",
 }
 
-// paraJSON monta a mensagem; nomes traz quem enviou, lido antes numa consulta só.
-func (m Item) paraJSON(nomes map[pgtype.UUID]string) mensagemJSON {
+// paraJSON monta a mensagem; nomes e midias vêm lidos antes, numa consulta só por página.
+func (m Item) paraJSON(nomes map[pgtype.UUID]string, midias map[pgtype.UUID]midia.Info) mensagemJSON {
 	j := mensagemJSON{
 		ID: m.ID.String(), Direcao: direcoesDoContrato[m.Direcao], Autor: m.Autor, Reacao: m.Reacao,
 		Tipo: tiposDoContrato[m.Tipo], Status: statusDoContrato[m.Status], EnviadaEm: m.EnviadaEm,
@@ -99,7 +118,22 @@ func (m Item) paraJSON(nomes map[pgtype.UUID]string) mensagemJSON {
 	if m.EnviadaPor.Valid {
 		j.AutorNome = nomes[m.EnviadaPor]
 	}
+	if j.Status == string(Falhou) {
+		j.Erro = m.motivo()
+	}
+	if i, ok := midias[m.ID]; ok {
+		j.Midia = &midiaJSON{Disponivel: i.Disponivel, Mime: i.Mime, Tamanho: i.Tamanho,
+			NomeArquivo: i.NomeArquivo, Legenda: i.Legenda, Voz: i.Voz}
+	}
 	return j
+}
+
+// motivo: o nosso envio grava a frase; o failed do webhook só traz o código.
+func (m Item) motivo() string {
+	if m.ErroMotivo != "" {
+		return m.ErroMotivo
+	}
+	return meta.Motivo(m.ErroCodigo)
 }
 
 // textoDe acha o texto no corpo cru da Meta: "text.body" no WhatsApp, "text" no Instagram.

@@ -85,7 +85,7 @@ func (c cenario) gravarWebhook(t *testing.T, corpo string) string {
 func (c cenario) processarCorpo(t *testing.T, corpo string) string {
 	t.Helper()
 	id := c.gravarWebhook(t, corpo)
-	if err := processar(t.Context(), c.pool, id); err != nil {
+	if err := processar(t.Context(), c.pool, c.fila, id); err != nil {
 		t.Fatalf("processar: %v", err)
 	}
 	return id
