@@ -5,6 +5,7 @@
   "scripts": {
     "gerar:api": "openapi-typescript ../contrato/openapi.yaml -o src/api/esquema.d.ts",
     "dev": "vite",
+    "dev:mock": "vite --mode mock",
     "build": "vite build",
     "lint": "oxlint --deny-warnings && oxfmt --check",
     "formatar": "oxfmt",
