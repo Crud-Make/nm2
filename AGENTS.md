@@ -103,6 +103,11 @@ principal divide em partes que não mexem nos mesmos arquivos, lança um agente 
 worktree e branch (`isolation: worktree`), e cuida de integrar, revisar e abrir os PRs. Um agente só quando a
 tarefa não se divide. Ninguém fica esperando o CI: o PR mescla sozinho quando fica verde.
 
+**Velocidade é regra.** Parte de agente cabe em ~10 minutos; maior que isso, divide em mais agentes. A sessão
+principal nunca fica parada esperando: enquanto os agentes rodam, ela integra, revisa e lança a próxima parte.
+Verificação local só a rápida (lint e testes do pacote mexido); a suíte completa é do CI. Nada de pesquisa,
+checagem ou relatório que não muda a decisão. Cada entrega termina com algo que dá para ver funcionando.
+
 Tudo chega na `main` por PR: branch → PR → CI verde → auto-merge (decisão 002). Testes rodam no CI, não na máquina local.
 Antes de abrir PR de código, rode o agente `revisor-brigador` (`.claude/agents/`) e trate o que ele apontar.
 
