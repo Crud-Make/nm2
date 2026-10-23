@@ -25,6 +25,16 @@ type CanaisWhatsapp struct {
 	CriadoEm        pgtype.Timestamptz
 }
 
+type ContasEmail struct {
+	ID           pgtype.UUID
+	TenantID     pgtype.UUID
+	Provedor     string
+	Endereco     string
+	TokenCifrado []byte
+	CursorDelta  pgtype.Text
+	LidoEm       pgtype.Timestamptz
+}
+
 type Contato struct {
 	ID        pgtype.UUID
 	TenantID  pgtype.UUID
@@ -61,6 +71,26 @@ type Mensagen struct {
 	EnviadaEm  pgtype.Timestamptz
 	CriadaEm   pgtype.Timestamptz
 	Reacao     pgtype.Text
+}
+
+type Movimentaco struct {
+	ID             pgtype.UUID
+	TenantID       pgtype.UUID
+	ProcessoID     pgtype.UUID
+	EmailIDExterno string
+	Remetente      string
+	Assunto        string
+	RecebidoEm     pgtype.Timestamptz
+	Texto          string
+	CriadoEm       pgtype.Timestamptz
+}
+
+type Processo struct {
+	ID        pgtype.UUID
+	TenantID  pgtype.UUID
+	NumeroCnj string
+	ContatoID pgtype.UUID
+	CriadoEm  pgtype.Timestamptz
 }
 
 type Tenant struct {

@@ -1,0 +1,37 @@
+-- name: SalvarContaEmail :exec
+-- Reconectar a mesma caixa só troca o token; outra caixa recomeça a leitura do zero.
+INSERT INTO contas_email (tenant_id, provedor, endereco, token_cifrado)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id, provedor) DO UPDATE SET
+    endereco      = EXCLUDED.endereco,
+    token_cifrado = EXCLUDED.token_cifrado,
+    cursor_delta  = CASE WHEN contas_email.endereco = EXCLUDED.endereco THEN contas_email.cursor_delta END;
+
+-- name: LerContaEmail :one
+SELECT endereco, token_cifrado, cursor_delta FROM contas_email WHERE tenant_id = $1 AND provedor = $2;
+
+-- name: ListarContasEmail :many
+-- Única leitura entre escritórios: o job periódico só descobre quem ler, sem token.
+SELECT tenant_id, provedor FROM contas_email ORDER BY lido_em NULLS FIRST;
+
+-- name: AvancarCursor :execrows
+-- Só avança de onde esta leitura partiu: 0 linhas = outra leitura chegou antes.
+UPDATE contas_email SET cursor_delta = sqlc.arg(novo)::text, lido_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND provedor = sqlc.arg(provedor)
+  AND cursor_delta IS NOT DISTINCT FROM sqlc.narg(anterior);
+
+-- name: GarantirProcesso :one
+-- DO UPDATE em vez de DO NOTHING: com leituras simultâneas, o id volta sempre (transaction-iso.md:58).
+INSERT INTO processos (tenant_id, numero_cnj) VALUES ($1, $2)
+ON CONFLICT (tenant_id, numero_cnj) DO UPDATE SET numero_cnj = EXCLUDED.numero_cnj
+RETURNING id, contato_id;
+
+-- name: GravarMovimentacao :execrows
+INSERT INTO movimentacoes (tenant_id, processo_id, email_id_externo, remetente, assunto, recebido_em, texto)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (tenant_id, email_id_externo) DO NOTHING;
+
+-- name: ListarMovimentacoes :many
+SELECT id, email_id_externo, remetente, assunto, recebido_em, texto FROM movimentacoes
+WHERE tenant_id = $1 AND processo_id = $2
+ORDER BY recebido_em DESC;

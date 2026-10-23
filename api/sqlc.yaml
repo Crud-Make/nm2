@@ -34,3 +34,11 @@ sql:
         package: db
         out: internal/instagram/internal/db
         sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/processo/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/processo/internal/db
+        sql_package: pgx/v5
