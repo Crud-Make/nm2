@@ -1,0 +1,18 @@
+# Referência do front
+
+Documentação oficial das bibliotecas do `web/`, copiada para consulta com `grep`, sem sair do repositório.
+Cada arquivo traz a fonte e a data. **Em dúvida, vale a original; a assinatura exata vem dos tipos em
+`web/node_modules`.** Para atualizar: `python3 -I scripts/atualiza-referencia-front.py` (lista em [`fontes.txt`](fontes.txt)).
+
+| Pasta | O que é | Para quê |
+|---|---|---|
+| `react/` | react.dev: hooks, regras e guias de efeito e estado | `ref-*` é a API; `learn-*` é o porquê; `rules-*` são as regras dos hooks |
+| `typescript/` | Handbook v2 e Utility Types | Tipos, narrowing, genéricos, tipos condicionais e mapeados |
+| `tanstack-query/` | Guias do TanStack Query (React) | Query keys, mutations, invalidação, otimista, testes |
+| `tanstack-router/` | Guias do TanStack Router | Rotas por arquivo, type-safety, loaders, search params, rota autenticada |
+| `openapi-fetch/` | Cliente gerado do contrato | Chamadas, middleware de auth, testes |
+| `shadcn/` | shadcn/ui | Tema, Tailwind v4, React 19, `components.json`, CLI, formulário |
+| `tailwind/` | Tailwind CSS v4 | Classes, estados, responsivo, tema, dark mode, diretivas |
+| `vitest/` e `testing-library/` | Testes do front | Mock, contexto de teste, consultas e boas práticas |
+
+Quem consulta é o agente `consultor-front` (`.claude/agents/`).
