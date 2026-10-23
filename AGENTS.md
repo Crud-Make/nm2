@@ -98,6 +98,11 @@ Qualquer falha reprova o PR.
 
 ## Fluxo e travas
 
+**Trabalho em paralelo, por orquestração.** Tarefa com partes independentes nunca fica com um agente só: a sessão
+principal divide em partes que não mexem nos mesmos arquivos, lança um agente por parte, cada um no próprio
+worktree e branch (`isolation: worktree`), e cuida de integrar, revisar e abrir os PRs. Um agente só quando a
+tarefa não se divide. Ninguém fica esperando o CI: o PR mescla sozinho quando fica verde.
+
 Tudo chega na `main` por PR: branch → PR → CI verde → auto-merge (decisão 002). Testes rodam no CI, não na máquina local.
 Antes de abrir PR de código, rode o agente `revisor-brigador` (`.claude/agents/`) e trate o que ele apontar.
 
