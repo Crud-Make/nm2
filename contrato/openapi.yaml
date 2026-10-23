@@ -5,7 +5,322 @@ info:
   description: |
     Contrato da API do NM 2.0 e Endpoint Inventory (AGENTS.md): toda operação declara
     x-auth, x-papel, x-tenant, x-limites, x-externos e x-agente.
+components:
+  securitySchemes:
+    sessao: { type: apiKey, in: cookie, name: __Host-nm_sessao }
+  schemas:
+    Problema:
+      type: object
+      description: Problem Details (RFC 9457), sem detalhe interno
+      required: [status, title]
+      properties:
+        status: { type: integer }
+        title: { type: string }
+    Eu:
+      type: object
+      required: [id, nome, email, papel, escritorio]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        email: { type: string, format: email }
+        papel: { type: string, enum: [admin, atendente] }
+        escritorio:
+          type: object
+          required: [id, nome]
+          properties:
+            id: { type: string, format: uuid }
+            nome: { type: string }
+    ConversaResumo:
+      type: object
+      required: [id, canal, contato, previa, ultimaMensagemEm, naoLidas, atendimento]
+      properties:
+        id: { type: string, format: uuid }
+        canal: { type: string, enum: [whatsapp, instagram] }
+        contato:
+          type: object
+          required: [id, nome]
+          properties:
+            id: { type: string, format: uuid }
+            nome: { type: string, description: "sem nome: Cliente do WhatsApp/Instagram" }
+            telefone: { type: string, description: só no WhatsApp }
+            usuario: { type: string, description: "@ do Instagram, quando conhecido" }
+        previa: { type: string }
+        ultimaMensagemEm: { type: string, format: date-time }
+        naoLidas: { type: integer }
+        atendimento: { type: string, enum: [ia, aguardando_humano, humano] }
+        motivo: { type: string, description: por que a IA passou ao humano }
+        aguardandoDesde: { type: string, format: date-time }
+        assumidaPor: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } } }
+    Mensagem:
+      type: object
+      required: [id, direcao, tipo, enviadaEm, status]
+      properties:
+        id: { type: string, format: uuid }
+        direcao: { type: string, enum: [recebida, enviada] }
+        autor: { type: string, enum: [cliente, ia, humano], description: "enviada: ia ou humano" }
+        autorNome: { type: string }
+        tipo: { type: string, description: "texto, imagem, audio, video, documento, figurinha, localizacao, story_resposta, story_mencao, nao_suportada, apagada; desconhecido vira nao_suportada na tela" }
+        texto: { type: string }
+        reacao: { type: string }
+        status: { type: string, enum: [recebida, enviada, entregue, lida, falhou] }
+        enviadaEm: { type: string, format: date-time }
+  responses:
+    Problema:
+      description: Erro
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problema" }
+    MuitasTentativas:
+      description: Limite de tentativas; esperar Retry-After segundos
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problema" }
 paths:
+  /v1/sessao:
+    post:
+      operationId: entrar
+      summary: Login com e-mail e senha; o token vai só no cookie __Host-nm_sessao (HttpOnly, Secure, SameSite=Lax)
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: nenhum
+      x-limites: { rate-limit: "5 falhas/15min por email; 30/15min por ip", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: credencial humana; o agente terá credencial própria (decisão 007), nunca faz login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, senha]
+              properties:
+                email: { type: string, description: "sem diferença de caixa; espaços nas pontas são ignorados" }
+                senha: { type: string }
+            example: { email: gate@exemplo.invalid, senha: senha-errada-do-gate }
+      responses:
+        "200":
+          description: Sessão nova aberta; o cookie antigo, se veio, é ignorado
+          headers:
+            Set-Cookie: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Eu" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401":
+          description: credenciais invalidas (senha errada, e-mail inexistente ou usuário desativado; mesma resposta e mesmo custo)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: sair
+      summary: Logout; revoga a sessão e apaga o cookie
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: encerrar sessão humana não é tarefa de agente; o agente usará credencial própria
+      responses:
+        "204": { description: Sessão revogada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/eu:
+    get:
+      operationId: eu
+      summary: Quem está logado, o papel e o escritório
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente recebe a identidade do orquestrador, com credencial própria
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Eu" }
+          description: Usuário da sessão
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas:
+    get:
+      operationId: listarConversas
+      summary: Caixa de entrada; aba precisa = conversas que a IA passou ao humano, a mais antiga primeiro (spec 003)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: listar_conversas, autonomia: executar, descricao: "Lista as conversas do escritório, com filtros de aba, canal e não lidas", evento: nenhum }
+      parameters:
+        - { name: aba, in: query, schema: { type: string, enum: [todas, precisa], default: todas } }
+        - { name: canal, in: query, schema: { type: string, enum: [whatsapp, instagram] } }
+        - { name: naoLidas, in: query, schema: { type: boolean } }
+        - { name: cursor, in: query, description: opaco, devolvido em proximoCursor, schema: { type: string } }
+        - { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+      responses:
+        "200":
+          description: Página de conversas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/ConversaResumo" } }
+                  proximoCursor: { type: string, description: ausente quando não há próxima página }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verConversa
+      summary: Cabeçalho da conversa
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "240/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ver_conversa, autonomia: executar, descricao: "Lê o cabeçalho de uma conversa: contato, canal e quem cuida", evento: nenhum }
+      responses:
+        "200":
+          description: Conversa
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversaResumo" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/mensagens:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarMensagens
+      summary: Histórico, das mais recentes para trás; antes = cursor para rolar para cima
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "240/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_mensagens, autonomia: executar, descricao: "Lê o histórico de mensagens de uma conversa", evento: nenhum }
+      parameters:
+        - { name: antes, in: query, schema: { type: string } }
+        - { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200":
+          description: Página de mensagens, da mais recente para a mais antiga
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/Mensagem" } }
+                  proximoCursor: { type: string }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/lida:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: marcarLida
+      summary: Zera as não lidas até vistaAte (só interno; não manda confirmação de leitura ao cliente)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "240/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: não lida é o sinal para o humano; o agente marcar esconderia a mensagem da equipe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vistaAte]
+              properties:
+                vistaAte: { type: string, format: date-time }
+      responses:
+        "200":
+          description: Não lidas atuais (0 se zerou)
+          content:
+            application/json:
+              schema: { type: object, required: [naoLidas], properties: { naoLidas: { type: integer } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/assumir:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: assumirConversa
+      summary: O humano assume a conversa; a IA para de responder nela
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: assumir é o humano tirando a conversa do agente
+      responses:
+        "200":
+          description: Assumida (repetir pelo mesmo usuário dá o mesmo resultado)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversaResumo" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Outro atendente já assumiu; title traz o nome dele
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/devolver:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: devolverConversa
+      summary: Quem assumiu devolve a conversa à IA
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: devolver é decisão humana; o agente passa ao humano pela parte C
+      responses:
+        "200":
+          description: Devolvida à IA
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversaResumo" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /healthz:
     get:
       operationId: saude
