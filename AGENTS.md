@@ -18,7 +18,7 @@ Nomes: domínio em pt-BR sem acento, tabela no plural em `snake_case`, JSON em `
 ## Antes de implementar
 
 1. Leia as decisões em `docs/decisoes/`. Peça nova (fila, cache, WebSocket, dependência, padrão) exige decisão nova escrita.
-2. Feature nova começa pela spec (`docs/specs/_modelo.md`); cada cenário dela vira um teste.
+2. **Nada de dedução.** Feature, tela ou fluxo novo começa pela definição do Thiago (skill `definir-feature`): quem usa, por quê, a ideia e o que a pessoa vê, gravados na spec (`docs/specs/_modelo.md`). Código de feature só com a spec marcada `aprovada pelo Thiago`; a trava do PR cobra. O que ele não definiu fica `A DEFINIR`, nunca suposto.
    Integração com a Meta (WhatsApp, Instagram): a fonte é `docs/referencia/meta/`, consultada pelo agente `consultor-meta`. Nada de responder de memória.
 3. **Antes de escrever Go, consulte as boas práticas:** a API de qualquer pacote vem do MCP do gopls (`go_package_api`) ou de `go doc`, nunca de memória; o padrão vem de `docs/referencia/go/` (Effective Go, Go Code Review Comments, guia do Google), pelo agente `consultor-go` quando houver dúvida. Depois de editar, `go_diagnostics` sem erro antes do commit.
 4. Analise o que já existe e escreva no PR os **riscos e impactos** da mudança. Sem isso, não comece.
@@ -113,7 +113,7 @@ Antes de abrir PR de código, rode o agente `revisor-brigador` (`.claude/agents/
 
 | Trava | Onde | Barra |
 |---|---|---|
-| Trava do PR | hook + CI (`scripts/trava-pr.sh`) | PR sem "Riscos e impactos"; PR na API sem "Integração agêntica" ou sem os 4 níveis do gate |
+| Trava do PR | hook + CI (`scripts/trava-pr.sh`) | PR sem "Riscos e impactos"; código de feature sem spec aprovada pelo Thiago; PR na API sem "Integração agêntica" ou sem os 4 níveis do gate |
 | Trava da main | hook (`trava-git.sh`) | `git push` para a `main` |
 | Trava de segredo | hook (`trava-segredo.sh`) + gitleaks no CI | Token, chave ou certificado gravado em arquivo |
 | Trava de migration | hook + CI (`scripts/trava-migration.sh`) | Editar, apagar ou renomear migration que já está na `main` |

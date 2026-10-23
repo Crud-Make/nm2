@@ -1,5 +1,7 @@
 # 001 — Webhook da Meta (WhatsApp e Instagram)
 
+- **Status:** aprovada pelo Thiago em 21/10/2026 (PR #12)
+
 Etapa 1 do NM 2.0: a mensagem do cliente entra pelo WhatsApp ou pelo Direct do Instagram e vira contato,
 conversa e mensagem, sem perder nada, sem duplicar e sem vazar entre escritórios.
 Fonte dos fatos da Meta: [`docs/referencia/meta/`](../referencia/meta/), consultada pelo agente `consultor-meta`.
