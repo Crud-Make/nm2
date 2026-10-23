@@ -3,17 +3,25 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useConversa } from "../../api/conversas";
 import { nomeDoContato } from "../../formatacao";
+import type { ConversaResumo } from "@/api/tipos";
+
+import { PreviaDeMidia } from "../caixa-de-mensagem/previa-de-midia";
+import { useArquivoEscolhido } from "../caixa-de-mensagem/use-arquivo-escolhido";
+import { ZonaDeSoltar } from "../caixa-de-mensagem/zona-de-soltar";
+import { situacaoDaCaixa } from "../../regras/atendimento";
 import { CabecalhoDaConversa } from "./cabecalho-da-conversa";
 import { Historico } from "./historico";
 import { RodapeDaConversa } from "./rodape-da-conversa";
+import { useEnvioDaConversa } from "./use-envio-da-conversa";
 
 interface Props {
   conversaId: string;
   euId: string;
+  euNome: string;
   aoVoltar: () => void;
 }
 
-export function PainelDaConversa({ conversaId, euId, aoVoltar }: Props) {
+export function PainelDaConversa({ conversaId, euId, euNome, aoVoltar }: Props) {
   const consulta = useConversa(conversaId);
   if (consulta.isPending) {
     return (
@@ -37,17 +45,46 @@ export function PainelDaConversa({ conversaId, euId, aoVoltar }: Props) {
       />
     );
   }
-  const conversa = consulta.data;
+  return (
+    <ConversaAberta conversa={consulta.data} euId={euId} euNome={euNome} aoVoltar={aoVoltar} />
+  );
+}
+
+function ConversaAberta({
+  conversa,
+  euId,
+  euNome,
+  aoVoltar,
+}: Omit<Props, "conversaId"> & { conversa: ConversaResumo }) {
+  const envio = useEnvioDaConversa(conversa.id, euNome);
+  const arquivo = useArquivoEscolhido(conversa.canal, envio.enviar);
   return (
     <section
       aria-label={`Conversa com ${nomeDoContato(conversa)}`}
-      className="flex h-full min-h-0 flex-col"
+      className="relative flex h-full min-h-0 flex-col"
     >
       <CabecalhoDaConversa conversa={conversa} euId={euId} aoVoltar={aoVoltar} />
-      <div className="min-h-0 flex-1 bg-[var(--canal-fundo-chat)]">
-        <Historico key={conversa.id} conversaId={conversa.id} temNaoLidas={conversa.naoLidas > 0} />
-      </div>
-      <RodapeDaConversa conversa={conversa} euId={euId} />
+      <ZonaDeSoltar
+        ativa={situacaoDaCaixa(conversa, euId) === "escrever"}
+        aoSoltar={arquivo.escolher}
+      >
+        <div className="min-h-0 flex-1 bg-[var(--canal-fundo-chat)]">
+          <Historico
+            key={conversa.id}
+            conversaId={conversa.id}
+            temNaoLidas={conversa.naoLidas > 0}
+            envio={envio}
+          />
+        </div>
+        <RodapeDaConversa conversa={conversa} euId={euId} enviar={envio.enviar} arquivo={arquivo} />
+      </ZonaDeSoltar>
+      {arquivo.previa !== null && (
+        <PreviaDeMidia
+          canal={conversa.canal}
+          previa={arquivo.previa}
+          aoFechar={arquivo.fecharPrevia}
+        />
+      )}
     </section>
   );
 }
