@@ -549,6 +549,7 @@ paths:
         content:
           application/json:
             schema: { type: object, required: [contatoId], properties: { contatoId: { type: string, format: uuid } } }
+            example: { contatoId: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10" }
       responses:
         "200":
           description: Ligado
