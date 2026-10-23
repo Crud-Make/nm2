@@ -120,6 +120,8 @@ da camada e roda o QA de novo; só com o QA aprovado declara pronto. Teste propo
 nenhum botão sem função, dado fictício, stub ou TODO fingindo estar pronto. Bloqueio externo (credencial,
 App Review, dependência) é escrito com impacto e ação necessária, nunca escondido. A entrega diz, em poucas
 linhas: o que funciona, o que foi testado (com o comando), o que depende de fora e o que ficou pendente.
+**Feature pronta:** no merge, a orquestradora avisa o Thiago na hora (notificação e mensagem), começando por
+`✅ Feature pronta: <nome>`, com o tempo do ciclo (spec aprovada → merge) e o número de voltas de retrabalho.
 
 ## Fluxo e travas
 
