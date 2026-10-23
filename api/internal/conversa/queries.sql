@@ -54,3 +54,42 @@ SELECT pg_notify('conversas', json_build_object(
            'tenantId', tenant_id, 'conversaId', conversa_id, 'tipo', sqlc.arg(tipo)::text)::text)
 FROM mensagens
 WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo);
+
+-- name: ListarConversas :many
+-- Sem cursor, a tela manda ('infinity', uuid máximo): a comparação de tupla segue usando o índice.
+SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE c.tenant_id = sqlc.arg(tenant_id)
+  AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
+  AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0)
+  AND (c.ultima_mensagem_em, c.id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
+ORDER BY c.ultima_mensagem_em DESC, c.id DESC
+LIMIT sqlc.arg(limite);
+
+-- name: ListarMensagens :many
+SELECT id, id_externo, direcao, tipo, conteudo, status, reacao, enviada_em
+FROM mensagens
+WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id)
+  AND (enviada_em, id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
+ORDER BY enviada_em DESC, id DESC
+LIMIT sqlc.arg(limite);
+
+-- name: MarcarLida :one
+-- O SELECT vê a foto de antes do UPDATE: por isso as não lidas saem do CASE.
+WITH lida AS (
+    UPDATE conversas u SET nao_lidas = 0
+    WHERE u.tenant_id = sqlc.arg(tenant_id) AND u.id = sqlc.arg(id)
+      AND u.ultima_mensagem_em <= sqlc.arg(vista_ate)::timestamptz AND u.nao_lidas > 0
+    RETURNING u.id
+)
+SELECT (CASE WHEN lida.id IS NULL THEN c.nao_lidas ELSE 0 END)::int AS nao_lidas,
+       (lida.id IS NOT NULL)::bool AS zerou
+FROM conversas c
+LEFT JOIN lida ON lida.id = c.id
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id);
+
+-- name: AvisarConversa :exec
+SELECT pg_notify('conversas', json_build_object(
+           'tenantId', sqlc.arg(tenant_id)::uuid, 'conversaId', sqlc.arg(conversa_id)::uuid, 'tipo', sqlc.arg(tipo)::text)::text);
