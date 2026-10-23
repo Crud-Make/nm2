@@ -34,6 +34,8 @@ type Pedido struct {
 	Template   *PedidoTemplate // não nil: envia o template aprovado; o Texto já vem preenchido para o histórico
 	// ConfirmarBloqueado: a pessoa confirmou o envio a quem pediu para parar (spec 008).
 	ConfirmarBloqueado bool
+	// DoSistema: primeira mensagem de um lead, sem atendente; só vale com Template (ver EnviarTemplateDoSistema).
+	DoSistema bool
 }
 
 // Enviar grava "enviando", chama a Meta fora da transação e grava o resultado; a mesma chave não envia duas vezes.
@@ -96,10 +98,7 @@ func retomar(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, e db.Mens
 func (m *Modulo) inserirEnviando(ctx context.Context, tx pgx.Tx, c Resumo, p Pedido) (pgtype.UUID, error) {
 	q := db.New(tx)
 	tipo := tipoGravado(p)
-	nova, err := q.InserirEnviando(ctx, db.InserirEnviandoParams{
-		Tipo: tipo, Conteudo: conteudoDe(c.Canal, p), EnviadaPor: p.UsuarioID,
-		ChaveIdempotencia: p.Chave, TenantID: p.TenantID, ConversaID: c.ID, IgnoraJanela: p.Template != nil,
-	})
+	nova, err := m.inserirLinha(ctx, q, c, p, tipo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pgtype.UUID{}, motivoDaRecusa(c, p)
 	}
@@ -159,4 +158,24 @@ func logEnvio(ctx context.Context, c Resumo, p Pedido, inicio time.Time, codigo 
 		return
 	}
 	slog.WarnContext(ctx, "envio: falhou", append(attrs, "codigo", codigo, "erro", err)...)
+}
+
+type linhaEnviando struct {
+	ID        pgtype.UUID
+	EnviadaEm pgtype.Timestamptz
+}
+
+// inserirLinha grava a linha "enviando": a do atendente que assumiu, ou a do sistema (primeira mensagem do lead).
+func (m *Modulo) inserirLinha(ctx context.Context, q *db.Queries, c Resumo, p Pedido, tipo string) (linhaEnviando, error) {
+	if p.DoSistema {
+		n, err := q.InserirEnviandoDoSistema(ctx, db.InserirEnviandoDoSistemaParams{
+			Tipo: tipo, Conteudo: conteudoDe(c.Canal, p), ChaveIdempotencia: p.Chave, TenantID: p.TenantID, ConversaID: c.ID,
+		})
+		return linhaEnviando{n.ID, n.EnviadaEm}, err
+	}
+	n, err := q.InserirEnviando(ctx, db.InserirEnviandoParams{
+		Tipo: tipo, Conteudo: conteudoDe(c.Canal, p), EnviadaPor: p.UsuarioID,
+		ChaveIdempotencia: p.Chave, TenantID: p.TenantID, ConversaID: c.ID, IgnoraJanela: p.Template != nil,
+	})
+	return linhaEnviando{n.ID, n.EnviadaEm}, err
 }

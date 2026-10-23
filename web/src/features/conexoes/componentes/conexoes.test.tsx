@@ -16,6 +16,7 @@ function montar(admin: boolean, aberto?: "outlook") {
   return render(
     <QueryClientProvider client={queryClient}>
       <TelaDeConexoes
+        leads={<p>fontes</p>}
         admin={admin}
         aberto={aberto}
         aoAbrir={() => undefined}
@@ -33,7 +34,7 @@ describe("TelaDeConexoes", () => {
     expect(await screen.findByRole("region", { name: "WhatsApp" })).toBeTruthy();
     expect(screen.getByText("Vence logo")).toBeTruthy();
     expect(screen.getByText("Caiu")).toBeTruthy();
-    expect(screen.getAllByRole("region")).toHaveLength(4);
+    expect(screen.getAllByRole("region")).toHaveLength(5);
   });
 
   it("quem não é admin não vê os botões", async () => {

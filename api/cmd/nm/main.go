@@ -18,6 +18,7 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
+	"github.com/Crud-Make/nm2/api/internal/captacao"
 	"github.com/Crud-Make/nm2/api/internal/conexao"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
@@ -86,13 +87,9 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	if err != nil {
 		return err
 	}
-	fila, err := montarFila(cfg, pool, e)
+	fila, err := iniciarFila(ctx, cfg, pool, e)
 	if err != nil {
 		return err
-	}
-	// Start com contexto que o SIGTERM não cancela: cancelar abortaria os jobs; quem para é o Stop.
-	if err := fila.Start(context.WithoutCancel(ctx)); err != nil {
-		return fmt.Errorf("iniciar fila: %w", err)
 	}
 	ag, err := montarAgenda(cfg, pool)
 	if err != nil {
@@ -103,7 +100,11 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	if err != nil {
 		return err
 	}
-	srv := montarServidor(cfg, pool, fila, e, conversas, ag, cx)
+	lead, err := montarCaptacao(cfg, pool, conversas)
+	if err != nil {
+		return err
+	}
+	srv := montarServidor(cfg, pool, fila, e, conversas, ag, cx, lead)
 	// O defer cobre também a falha do ListenAndServe: a fila já está rodando e precisa parar.
 	defer func() { err = errors.Join(err, desligar(srv, fila)) }()
 
@@ -119,7 +120,20 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	}
 }
 
-func montarServidor(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], e envio, conversas *conversa.Modulo, ag *agenda.Modulo, cx *conexao.Modulo) *http.Server {
+// iniciarFila monta e liga a fila; o Start usa um contexto que o SIGTERM não cancela, porque cancelar abortaria
+// os jobs e quem para é o Stop.
+func iniciarFila(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, e envio) (*river.Client[pgx.Tx], error) {
+	fila, err := montarFila(cfg, pool, e)
+	if err != nil {
+		return nil, err
+	}
+	if err := fila.Start(context.WithoutCancel(ctx)); err != nil {
+		return nil, fmt.Errorf("iniciar fila: %w", err)
+	}
+	return fila, nil
+}
+
+func montarServidor(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], e envio, conversas *conversa.Modulo, ag *agenda.Modulo, cx *conexao.Modulo, lead *captacao.Modulo) *http.Server {
 	wa := whatsapp.New(pool, fila, []byte(cfg.MetaAppSecret))
 	ig := instagram.New(pool, fila, []byte(cfg.InstagramAppSecret), meta.HashToken(cfg.InstagramVerifyToken))
 	usuarios := usuario.New(pool)
@@ -130,6 +144,7 @@ func montarServidor(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pg
 	rotas = append(rotas, contato.Rotas(usuarios.Validador(), pool)...)
 	rotas = append(rotas, ag.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, cx.Rotas(usuarios.Validador())...)
+	rotas = append(rotas, lead.Rotas(usuarios.Validador())...)
 	return &http.Server{
 		Addr:              cfg.Endereco,
 		Handler:           servidor.New(prontidao{pool: pool, midias: e.midias}, versao, rotas...),

@@ -53,6 +53,19 @@ type CanaisWhatsapp struct {
 	NumeroExibido   pgtype.Text
 }
 
+type ChegadasDeLead struct {
+	ID         pgtype.UUID
+	TenantID   pgtype.UUID
+	FonteID    pgtype.UUID
+	Resultado  string
+	Motivo     pgtype.Text
+	IDExterno  pgtype.Text
+	Telefone   pgtype.Text
+	ContatoID  pgtype.UUID
+	Campos     []byte
+	RecebidaEm pgtype.Timestamptz
+}
+
 type ContasEmail struct {
 	ID           pgtype.UUID
 	TenantID     pgtype.UUID
@@ -90,6 +103,20 @@ type Conversa struct {
 	Motivo           pgtype.Text
 	AguardandoDesde  pgtype.Timestamptz
 	AssumidaPor      pgtype.UUID
+	Origem           pgtype.Text
+}
+
+type FontesDeLead struct {
+	ID               pgtype.UUID
+	TenantID         pgtype.UUID
+	Nome             string
+	Token            string
+	SegredoCifrado   []byte
+	TemplateID       pgtype.UUID
+	IaChama          bool
+	RedirecionarPara pgtype.Text
+	Ativa            bool
+	CriadaEm         pgtype.Timestamptz
 }
 
 type Mensagen struct {
@@ -147,6 +174,7 @@ type NotasConversa struct {
 	AutorID    pgtype.UUID
 	Texto      string
 	CriadaEm   pgtype.Timestamptz
+	Origem     pgtype.Text
 }
 
 type Processo struct {
