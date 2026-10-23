@@ -50,3 +50,11 @@ sql:
         package: db
         out: internal/usuario/internal/db
         sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/agenda/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/agenda/internal/db
+        sql_package: pgx/v5

@@ -8,6 +8,16 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AgendasGoogle struct {
+	TenantID       pgtype.UUID
+	CalendarioID   string
+	CalendarioNome string
+	TokenCifrado   []byte
+	Status         string
+	ConectadaPor   pgtype.UUID
+	ConectadaEm    pgtype.Timestamptz
+}
+
 type CanaisInstagram struct {
 	ID        pgtype.UUID
 	TenantID  pgtype.UUID
@@ -98,6 +108,21 @@ type Processo struct {
 	NumeroCnj string
 	ContatoID pgtype.UUID
 	CriadoEm  pgtype.Timestamptz
+}
+
+type Reunio struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	ConversaID        pgtype.UUID
+	EventoGoogleID    string
+	Link              string
+	Inicio            pgtype.Timestamptz
+	Fim               pgtype.Timestamptz
+	Status            string
+	MarcadaPor        string
+	ChaveIdempotencia pgtype.UUID
+	CriadaEm          pgtype.Timestamptz
+	DesmarcadaEm      pgtype.Timestamptz
 }
 
 type Sesso struct {
