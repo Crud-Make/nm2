@@ -127,6 +127,15 @@ type Movimentaco struct {
 	CriadoEm       pgtype.Timestamptz
 }
 
+type NotasConversa struct {
+	ID         pgtype.UUID
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	AutorID    pgtype.UUID
+	Texto      string
+	CriadaEm   pgtype.Timestamptz
+}
+
 type Processo struct {
 	ID        pgtype.UUID
 	TenantID  pgtype.UUID

@@ -72,7 +72,12 @@ function ColunaDaLista({
       )}
     >
       <header className="flex h-12 items-end border-b px-4">
-        <Abas ativa={filtros.aba} aoMudar={(aba) => aoMudar({ aba })} idDoPainel={ID_DA_LISTA} />
+        <Abas
+          ativa={filtros.aba}
+          filtros={filtros}
+          aoMudar={(aba) => aoMudar({ aba })}
+          idDoPainel={ID_DA_LISTA}
+        />
       </header>
       <div className="px-4 py-3">
         <Filtros filtros={filtros} aoMudar={aoMudar} />

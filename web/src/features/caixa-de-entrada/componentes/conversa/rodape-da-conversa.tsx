@@ -2,10 +2,12 @@ import { cn } from "cn";
 
 import type { ConversaResumo } from "@/api/tipos";
 
+import { motivoDoEnvioBloqueado } from "../../regras/janela";
 import { acaoDeAtendimento, situacaoDaCaixa } from "../../regras/atendimento";
 import { CaixaDeMensagem } from "../caixa-de-mensagem/caixa-de-mensagem";
 import type { ArquivoEscolhido } from "../caixa-de-mensagem/use-arquivo-escolhido";
 import { BotaoDeAtendimento } from "./botao-de-atendimento";
+import { RelogioDaJanela } from "./relogio-da-janela";
 import type { Enviar } from "./use-envio-da-conversa";
 
 interface Props {
@@ -38,7 +40,7 @@ export function RodapeDaConversa({ conversa, euId, enviar, arquivo }: Props) {
         role="status"
         className="shrink-0 border-t bg-muted px-5 py-3 text-center text-sm text-texto-2"
       >
-        Janela de 24 h fechada: o cliente precisa escrever, ou use um template.
+        {motivoDoEnvioBloqueado(conversa.janelaAbertaAte)}
       </footer>
     );
   }
@@ -54,6 +56,9 @@ export function RodapeDaConversa({ conversa, euId, enviar, arquivo }: Props) {
             Fechar
           </button>
         </p>
+      )}
+      {conversa.canal === "whatsapp" && (
+        <RelogioDaJanela janelaAbertaAte={conversa.janelaAbertaAte} />
       )}
       <div className="flex items-end">
         <CaixaDeMensagem

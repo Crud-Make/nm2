@@ -47,7 +47,7 @@ func (m *Modulo) listar(w http.ResponseWriter, r *http.Request) {
 
 // filtroDaURL valida a query; canal, aba, naoLidas ou limite fora do contrato dão 400.
 func filtroDaURL(q url.Values) (Filtro, error) {
-	f := Filtro{Aba: q.Get("aba"), Canal: q.Get("canal"), Cursor: Cursor(q.Get("cursor"))}
+	f := Filtro{Aba: q.Get("aba"), Canal: q.Get("canal"), Cursor: Cursor(q.Get("cursor")), Busca: q.Get("busca")}
 	if f.Aba == "todas" {
 		f.Aba = ""
 	}

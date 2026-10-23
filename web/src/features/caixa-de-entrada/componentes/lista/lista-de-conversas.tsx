@@ -6,7 +6,7 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useConversas } from "../../api/conversas";
-import type { FiltrosDaCaixa } from "../../busca";
+import { type FiltrosDaCaixa, haFiltro } from "../../busca";
 import { ItemDaConversa } from "./item-da-conversa";
 
 interface Props {
@@ -16,6 +16,7 @@ interface Props {
 }
 
 const FOLGA_PARA_CARREGAR = 200;
+const SEM_FILTROS = { canal: undefined, naoLidas: undefined, busca: undefined };
 
 export function ListaDeConversas({ filtros, euId, aoMudar }: Props) {
   const consulta = useConversas(filtros);
@@ -25,12 +26,13 @@ export function ListaDeConversas({ filtros, euId, aoMudar }: Props) {
       <ErroDaLista
         erro={consulta.error}
         aoTentar={() => void consulta.refetch()}
-        aoLimpar={() => aoMudar({ canal: undefined, naoLidas: undefined })}
+        aoLimpar={() => aoMudar(SEM_FILTROS)}
       />
     );
   }
   const conversas = consulta.data.pages.flatMap((pagina) => pagina.itens);
-  if (conversas.length === 0) return <ListaVazia filtros={filtros} />;
+  if (conversas.length === 0)
+    return <ListaVazia filtros={filtros} aoLimpar={() => aoMudar(SEM_FILTROS)} />;
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = consulta;
   return (
     <ItensDaLista
@@ -138,13 +140,15 @@ function ErroDaLista({ erro, aoTentar, aoLimpar }: ErroProps) {
   return <EstadoErro mensagem="Não foi possível carregar as conversas." aoTentar={aoTentar} />;
 }
 
-function ListaVazia({ filtros }: { filtros: FiltrosDaCaixa }) {
-  const filtrada = filtros.canal !== undefined || filtros.naoLidas === 1;
-  if (filtrada) {
+function ListaVazia({ filtros, aoLimpar }: { filtros: FiltrosDaCaixa; aoLimpar: () => void }) {
+  if (haFiltro(filtros)) {
     return (
-      <EstadoVazio titulo="Nada com esse filtro">
-        Tire o filtro para ver mais conversas.
-      </EstadoVazio>
+      <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
+        <p className="text-sm font-medium">Nenhuma conversa com esses filtros</p>
+        <Button variante="contorno" className="h-8" onClick={aoLimpar}>
+          Limpar filtros
+        </Button>
+      </div>
     );
   }
   if (filtros.aba === "precisa") {

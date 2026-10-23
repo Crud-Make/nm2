@@ -4,8 +4,10 @@ import type { FiltrosDaCaixa } from "../busca";
 export const chaves = {
   raiz: ["conversas"] as const,
   listas: ["conversas", "lista"] as const,
-  lista: ({ aba, canal, naoLidas }: FiltrosDaCaixa) =>
-    ["conversas", "lista", { aba, canal, naoLidas }] as const,
+  lista: ({ aba, canal, naoLidas, busca }: FiltrosDaCaixa) =>
+    ["conversas", "lista", { aba, canal, naoLidas, busca }] as const,
+  contagem: ({ canal, naoLidas, busca }: FiltrosDaCaixa) =>
+    ["conversas", "contagem", { canal, naoLidas, busca }] as const,
   conversa: (id: string) => ["conversas", "item", id] as const,
   mensagens: (id: string) => ["conversas", "item", id, "mensagens"] as const,
 };

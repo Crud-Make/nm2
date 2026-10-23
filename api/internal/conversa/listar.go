@@ -25,6 +25,7 @@ type Filtro struct {
 	Aba        string // "" (todas) ou AbaPrecisa
 	Canal      string // "", "whatsapp" ou "instagram"
 	SoNaoLidas bool
+	Busca      string // nome do contato, telefone (4 dígitos ou mais) ou prévia; vazio não busca
 	Cursor     Cursor
 	Limite     int
 }
@@ -57,8 +58,12 @@ func ListarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 	if f.Canal != "" && f.Canal != "whatsapp" && f.Canal != "instagram" || f.Aba != "" && f.Aba != AbaPrecisa {
 		return PaginaConversas{}, ErrFiltroInvalido
 	}
+	texto, digitos, err := termosDaBusca(f.Busca)
+	if err != nil {
+		return PaginaConversas{}, err
+	}
 	limite := limiteValido(f.Limite, 30)
-	linhas, err := buscarConversas(ctx, db.New(b), tenantID, f, limite+1) // a sobra diz se há próxima
+	linhas, err := buscarConversas(ctx, db.New(b), tenantID, f, termos{texto, digitos}, limite+1) // a sobra diz se há próxima
 	if err != nil {
 		return PaginaConversas{}, err
 	}
@@ -73,9 +78,12 @@ func ListarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 	return p, nil
 }
 
-func buscarConversas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filtro, n int32) ([]db.ListarConversasRow, error) {
+// termos são os dois textos da busca já escapados.
+type termos struct{ texto, digitos pgtype.Text }
+
+func buscarConversas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filtro, t termos, n int32) ([]db.ListarConversasRow, error) {
 	if f.Aba == AbaPrecisa {
-		return buscarPrecisaDeVoce(ctx, q, tenantID, f, n)
+		return buscarPrecisaDeVoce(ctx, q, tenantID, f, t, n)
 	}
 	em, id, err := f.Cursor.posicao()
 	if err != nil {
@@ -83,7 +91,7 @@ func buscarConversas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f
 	}
 	linhas, err := q.ListarConversas(ctx, db.ListarConversasParams{
 		TenantID: tenantID, Canal: pgtype.Text{String: f.Canal, Valid: f.Canal != ""},
-		SoNaoLidas: f.SoNaoLidas, CursorEm: em, CursorID: id, Limite: n,
+		SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos, CursorEm: em, CursorID: id, Limite: n,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listar conversas: %w", err)
@@ -91,14 +99,14 @@ func buscarConversas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f
 	return linhas, nil
 }
 
-func buscarPrecisaDeVoce(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filtro, n int32) ([]db.ListarConversasRow, error) {
+func buscarPrecisaDeVoce(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filtro, t termos, n int32) ([]db.ListarConversasRow, error) {
 	em, id, err := f.Cursor.posicaoCrescente()
 	if err != nil {
 		return nil, err
 	}
 	linhas, err := q.ListarPrecisaDeVoce(ctx, db.ListarPrecisaDeVoceParams{
 		TenantID: tenantID, Canal: pgtype.Text{String: f.Canal, Valid: f.Canal != ""},
-		SoNaoLidas: f.SoNaoLidas, CursorEm: em, CursorID: id, Limite: n,
+		SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos, CursorEm: em, CursorID: id, Limite: n,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listar precisa de você: %w", err)

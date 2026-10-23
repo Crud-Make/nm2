@@ -2,9 +2,11 @@ import { delay, http, HttpResponse } from "msw";
 
 import type { ConversaResumo } from "@/api/tipos";
 
+import { combinaComBusca, handlerDeContagem } from "./busca";
 import { criarConversas, criarMensagens } from "./dados";
 import { handlersDeEnvio } from "./envio";
 import { handlersDeMidia } from "./midias";
+import { handlersDeNotas } from "./notas";
 
 interface Opcoes {
   eu: { id: string; nome: string };
@@ -30,7 +32,8 @@ function filtrar(conversas: ConversaResumo[], busca: URLSearchParams): ConversaR
   const filtradas = conversas
     .filter((c) => canal === null || c.canal === canal)
     .filter((c) => busca.get("naoLidas") !== "true" || c.naoLidas > 0)
-    .filter((c) => !precisa || c.atendimento === "aguardando_humano");
+    .filter((c) => !precisa || c.atendimento === "aguardando_humano")
+    .filter((c) => combinaComBusca(c, busca.get("busca")));
   if (precisa)
     return filtradas.toSorted((a, b) =>
       (a.aguardandoDesde ?? "").localeCompare(b.aguardandoDesde ?? ""),
@@ -50,6 +53,8 @@ function handlersDeLeitura(conversas: Conversas, mensagens: Mensagens, latencia:
       const busca = new URL(request.url).searchParams;
       return HttpResponse.json(paginar(filtrar(conversas, busca), busca.get("cursor"), 30));
     }),
+    // antes de :id, senão "contagem" casa como id
+    handlerDeContagem(conversas, latencia),
     http.get("*/v1/conversas/:id", async ({ params }) => {
       await delay(latencia);
       const alvo = conversas.find((c) => c.id === params.id);
@@ -132,5 +137,6 @@ export function criarHandlersDaCaixa({ eu, latencia = 0 }: Opcoes) {
     ...handlersDeLeitura(conversas, mensagens, latencia),
     ...handlersDeEscrita(conversas, eu),
     ...handlersDeMidia(),
+    ...handlersDeNotas({ eu, latencia }),
   ];
 }

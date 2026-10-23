@@ -1,8 +1,8 @@
 import { cn } from "cn";
 import type { KeyboardEvent } from "react";
 
-import { useConversas } from "../../api/conversas";
-import type { Aba } from "../../busca";
+import { useContagem } from "../../api/conversas";
+import type { Aba, FiltrosDaCaixa } from "../../busca";
 
 const abas: { valor: Aba; rotulo: string }[] = [
   { valor: "precisa", rotulo: "Precisa de você" },
@@ -11,11 +11,12 @@ const abas: { valor: Aba; rotulo: string }[] = [
 
 interface Props {
   ativa: Aba;
+  filtros: FiltrosDaCaixa;
   aoMudar: (aba: Aba) => void;
   idDoPainel: string;
 }
 
-export function Abas({ ativa, aoMudar, idDoPainel }: Props) {
+export function Abas({ ativa, filtros, aoMudar, idDoPainel }: Props) {
   // setas trocam de aba, como no padrão de abas do WAI-ARIA
   function aoTeclar(evento: KeyboardEvent<HTMLDivElement>) {
     if (evento.key !== "ArrowLeft" && evento.key !== "ArrowRight") return;
@@ -45,22 +46,28 @@ export function Abas({ ativa, aoMudar, idDoPainel }: Props) {
           )}
         >
           {rotulo}
-          {valor === "precisa" && <ContadorDaFila />}
+          <Contador aba={valor} filtros={filtros} />
         </button>
       ))}
     </div>
   );
 }
 
-// conta a primeira página da fila sem filtros; com mais páginas, mostra "N+"
-function ContadorDaFila() {
-  const fila = useConversas({ aba: "precisa" });
-  const total = fila.data?.pages[0]?.itens.length ?? 0;
-  if (total === 0) return null;
+function Contador({ aba, filtros }: { aba: Aba; filtros: FiltrosDaCaixa }) {
+  const contagem = useContagem(filtros);
+  if (contagem.data === undefined) return null;
+  const total = contagem.data[aba];
+  const chama = aba === "precisa" && total > 0;
   return (
-    <span className="grid h-5 min-w-5 place-items-center rounded-full bg-atencao-fundo px-1.5 text-xs font-semibold text-atencao tabular-nums">
+    <span
+      className={cn(
+        "text-xs tabular-nums",
+        chama
+          ? "grid h-5 min-w-5 place-items-center rounded-full bg-atencao-fundo px-1.5 font-semibold text-atencao"
+          : "text-muted-foreground",
+      )}
+    >
       {total}
-      {fila.hasNextPage && "+"}
       <span className="sr-only"> conversas</span>
     </span>
   );

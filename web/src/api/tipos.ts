@@ -4,4 +4,5 @@ import type { components } from "./esquema";
 export type Eu = components["schemas"]["Eu"];
 export type ConversaResumo = components["schemas"]["ConversaResumo"];
 export type Mensagem = components["schemas"]["Mensagem"];
+export type Nota = components["schemas"]["Nota"];
 export type Canal = ConversaResumo["canal"];
