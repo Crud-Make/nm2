@@ -95,7 +95,7 @@ func (q *Queries) GravarMovimentacao(ctx context.Context, arg GravarMovimentacao
 }
 
 const lerContaEmail = `-- name: LerContaEmail :one
-SELECT endereco, token_cifrado, cursor_delta FROM contas_email WHERE tenant_id = $1 AND provedor = $2
+SELECT endereco, token_cifrado, cursor_delta, ler_desde FROM contas_email WHERE tenant_id = $1 AND provedor = $2
 `
 
 type LerContaEmailParams struct {
@@ -107,12 +107,18 @@ type LerContaEmailRow struct {
 	Endereco     string
 	TokenCifrado []byte
 	CursorDelta  pgtype.Text
+	LerDesde     pgtype.Timestamptz
 }
 
 func (q *Queries) LerContaEmail(ctx context.Context, arg LerContaEmailParams) (LerContaEmailRow, error) {
 	row := q.db.QueryRow(ctx, lerContaEmail, arg.TenantID, arg.Provedor)
 	var i LerContaEmailRow
-	err := row.Scan(&i.Endereco, &i.TokenCifrado, &i.CursorDelta)
+	err := row.Scan(
+		&i.Endereco,
+		&i.TokenCifrado,
+		&i.CursorDelta,
+		&i.LerDesde,
+	)
 	return i, err
 }
 
@@ -193,13 +199,35 @@ func (q *Queries) ListarMovimentacoes(ctx context.Context, arg ListarMovimentaco
 	return items, nil
 }
 
+const recomecarLeitura = `-- name: RecomecarLeitura :execrows
+UPDATE contas_email SET cursor_delta = NULL, ler_desde = now()
+WHERE tenant_id = $1 AND provedor = $2
+  AND cursor_delta IS NOT DISTINCT FROM $3
+`
+
+type RecomecarLeituraParams struct {
+	TenantID pgtype.UUID
+	Provedor string
+	Anterior pgtype.Text
+}
+
+// Cursor vencido no Graph: recomeça a partir de agora, sem reprocessar a caixa; 0 linhas = outra leitura chegou antes.
+func (q *Queries) RecomecarLeitura(ctx context.Context, arg RecomecarLeituraParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recomecarLeitura, arg.TenantID, arg.Provedor, arg.Anterior)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const salvarContaEmail = `-- name: SalvarContaEmail :exec
 INSERT INTO contas_email (tenant_id, provedor, endereco, token_cifrado)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (tenant_id, provedor) DO UPDATE SET
     endereco      = EXCLUDED.endereco,
     token_cifrado = EXCLUDED.token_cifrado,
-    cursor_delta  = CASE WHEN contas_email.endereco = EXCLUDED.endereco THEN contas_email.cursor_delta END
+    cursor_delta  = CASE WHEN contas_email.endereco = EXCLUDED.endereco THEN contas_email.cursor_delta END,
+    ler_desde     = CASE WHEN contas_email.endereco = EXCLUDED.endereco THEN contas_email.ler_desde ELSE now() END
 `
 
 type SalvarContaEmailParams struct {
@@ -209,7 +237,7 @@ type SalvarContaEmailParams struct {
 	TokenCifrado []byte
 }
 
-// Reconectar a mesma caixa só troca o token; outra caixa recomeça a leitura do zero.
+// Reconectar a mesma caixa só troca o token; outra caixa recomeça a leitura a partir de agora.
 func (q *Queries) SalvarContaEmail(ctx context.Context, arg SalvarContaEmailParams) error {
 	_, err := q.db.Exec(ctx, salvarContaEmail,
 		arg.TenantID,

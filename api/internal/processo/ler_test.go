@@ -21,8 +21,10 @@ import (
 type msFalso struct {
 	mu           sync.Mutex
 	paginas      map[string]microsoft.Pagina
+	erros        map[string]error
 	renovacoes   int
 	ultimoAcesso string
+	ultimoDesde  time.Time
 }
 
 func (f *msFalso) Renovar(_ context.Context, renovacao string) (microsoft.Token, error) {
@@ -32,10 +34,13 @@ func (f *msFalso) Renovar(_ context.Context, renovacao string) (microsoft.Token,
 	return microsoft.Token{Acesso: "acesso-novo", Renovacao: renovacao + "-girado", ExpiraEm: time.Now().Add(time.Hour)}, nil
 }
 
-func (f *msFalso) LerPagina(_ context.Context, acesso, cursor string) (microsoft.Pagina, error) {
+func (f *msFalso) LerPagina(_ context.Context, acesso, cursor string, desde time.Time) (microsoft.Pagina, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.ultimoAcesso = acesso
+	f.ultimoAcesso, f.ultimoDesde = acesso, desde
+	if err := f.erros[cursor]; err != nil {
+		return microsoft.Pagina{}, err
+	}
 	p, ok := f.paginas[cursor]
 	if !ok {
 		return microsoft.Pagina{}, errors.New("graph fora do ar")
@@ -57,7 +62,7 @@ func novoCenario(t *testing.T, tok microsoft.Token) *cenario {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ce := &cenario{pool: pool, tenant: novoTenant(t, pool), ms: &msFalso{paginas: map[string]microsoft.Pagina{}}}
+	ce := &cenario{pool: pool, tenant: novoTenant(t, pool), ms: &msFalso{paginas: map[string]microsoft.Pagina{}, erros: map[string]error{}}}
 	ce.m = New(pool, c, ce.ms)
 	if err := ce.m.Conectar(t.Context(), ce.tenant, "escritorio@outlook.com", tok); err != nil {
 		t.Fatal(err)
@@ -96,11 +101,17 @@ func (c *cenario) movimentacoes(t *testing.T) map[string]string {
 
 func (c *cenario) cursor(t *testing.T) string {
 	t.Helper()
-	var cursor string
-	if err := c.pool.QueryRow(t.Context(), `SELECT coalesce(cursor_delta, '') FROM contas_email WHERE tenant_id = $1`, c.tenant).Scan(&cursor); err != nil {
+	cursor, _ := c.conta(t)
+	return cursor
+}
+
+func (c *cenario) conta(t *testing.T) (cursor string, lerDesde time.Time) {
+	t.Helper()
+	err := c.pool.QueryRow(t.Context(), `SELECT coalesce(cursor_delta, ''), ler_desde FROM contas_email WHERE tenant_id = $1`, c.tenant).Scan(&cursor, &lerDesde)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return cursor
+	return cursor, lerDesde
 }
 
 // processoComCliente cria um processo já ligado a um contato do tenant.

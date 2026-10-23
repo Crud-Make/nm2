@@ -2,11 +2,13 @@ package microsoft
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func clienteFalso(t *testing.T, rotas *http.ServeMux) *Cliente {
@@ -83,7 +85,8 @@ func TestLerPagina_SegueAteODeltaLink(t *testing.T) {
 	rotas := http.NewServeMux()
 	var base string
 	rotas.HandleFunc("GET /graph/me/mailFolders/inbox/messages/delta", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer a" || r.URL.Query().Get("changeType") != "created" {
+		if r.Header.Get("Authorization") != "Bearer a" || r.URL.Query().Get("changeType") != "created" ||
+			(r.URL.Query().Get("$skiptoken") == "" && r.URL.Query().Get("$filter") != "receivedDateTime ge 2026-10-22T13:00:00Z") {
 			t.Errorf("pedido ao graph: %v %v", r.Header, r.URL)
 		}
 		if r.URL.Query().Get("$skiptoken") == "" {
@@ -96,14 +99,14 @@ func TestLerPagina_SegueAteODeltaLink(t *testing.T) {
 	})
 	c := clienteFalso(t, rotas)
 	base = strings.TrimSuffix(c.graph, "/graph")
-	p1, err := c.LerPagina(t.Context(), "a", "")
+	p1, err := c.LerPagina(t.Context(), "a", "", time.Date(2026, 10, 22, 10, 0, 0, 0, time.FixedZone("BRT", -3*3600)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p1.Fim || len(p1.Emails) != 1 || p1.Emails[0].Remetente != "tj@jus.br" || p1.Emails[0].Texto != "texto" {
 		t.Fatalf("página 1 = %+v", p1)
 	}
-	p2, err := c.LerPagina(t.Context(), "a", p1.Proxima)
+	p2, err := c.LerPagina(t.Context(), "a", p1.Proxima, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +117,35 @@ func TestLerPagina_SegueAteODeltaLink(t *testing.T) {
 
 func TestLerPagina_CursorDeOutroHostNaoLevaOToken(t *testing.T) {
 	c := clienteFalso(t, http.NewServeMux())
-	if _, err := c.LerPagina(t.Context(), "a", "https://atacante.exemplo/roubar"); err == nil {
+	if _, err := c.LerPagina(t.Context(), "a", "https://atacante.exemplo/roubar", time.Time{}); err == nil {
 		t.Error("LerPagina com cursor de outro host = nil, quero erro")
+	}
+}
+
+func TestLerPagina_CursorVencido(t *testing.T) {
+	for nome, resposta := range map[string]func(http.ResponseWriter){
+		"410": func(w http.ResponseWriter) { w.WriteHeader(http.StatusGone) },
+		"syncStateNotFound": func(w http.ResponseWriter) {
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"error":{"code":"SyncStateNotFound"}}`)
+		},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			rotas := http.NewServeMux()
+			rotas.HandleFunc("GET /graph/", func(w http.ResponseWriter, _ *http.Request) { resposta(w) })
+			c := clienteFalso(t, rotas)
+			if _, err := c.LerPagina(t.Context(), "a", c.graph+"/me/delta?$deltatoken=velho", time.Time{}); !errors.Is(err, ErrCursorVencido) {
+				t.Errorf("LerPagina = %v, quero ErrCursorVencido", err)
+			}
+		})
+	}
+}
+
+func TestLerPagina_OutroErroNaoZeraCursor(t *testing.T) {
+	rotas := http.NewServeMux()
+	rotas.HandleFunc("GET /graph/", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) })
+	c := clienteFalso(t, rotas)
+	if _, err := c.LerPagina(t.Context(), "a", "", time.Time{}); err == nil || errors.Is(err, ErrCursorVencido) {
+		t.Errorf("LerPagina com 503 = %v, quero erro comum", err)
 	}
 }

@@ -7,9 +7,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
+
+// ErrCursorVencido: o Graph perdeu o estado do delta e a sincronização tem de recomeçar.
+var ErrCursorVencido = errors.New("cursor delta vencido no microsoft graph")
 
 // Email é o que a leitura usa de uma mensagem da caixa de entrada.
 type Email struct {
@@ -45,11 +49,11 @@ type mensagem struct {
 // Só os criados: marcar como lido não é movimentação nova.
 const deltaInicial = "/me/mailFolders/inbox/messages/delta?changeType=created&$select=id,subject,from,receivedDateTime,body,bodyPreview"
 
-// LerPagina lê uma página da consulta delta; cursor vazio começa a sincronização.
-func (c *Cliente) LerPagina(ctx context.Context, acesso, cursor string) (Pagina, error) {
+// LerPagina lê uma página da consulta delta; cursor vazio começa a sincronização pelos recebidos a partir de desde.
+func (c *Cliente) LerPagina(ctx context.Context, acesso, cursor string, desde time.Time) (Pagina, error) {
 	endereco := cursor
 	if endereco == "" {
-		endereco = c.graph + deltaInicial
+		endereco = c.graph + deltaInicial + "&$filter=" + url.QueryEscape("receivedDateTime ge "+desde.UTC().Format(time.RFC3339))
 	}
 	// O cursor vem do banco: o token só vai para o Graph, nunca para outro host.
 	if !strings.HasPrefix(endereco, c.graph+"/") {
@@ -67,7 +71,7 @@ func (c *Cliente) LerPagina(ctx context.Context, acesso, cursor string) (Pagina,
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return Pagina{}, fmt.Errorf("ler caixa de entrada no graph: status %d", resp.StatusCode)
+		return Pagina{}, erroDoGraph(resp)
 	}
 	return paginaDe(io.LimitReader(resp.Body, 32<<20))
 }
@@ -98,4 +102,22 @@ func paginaDe(corpo io.Reader) (Pagina, error) {
 		})
 	}
 	return p, nil
+}
+
+// erroDoGraph reconhece o cursor vencido: 410 ou os códigos de estado de sincronização perdido.
+func erroDoGraph(resp *http.Response) error {
+	var r struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&r) // corpo de erro é opcional
+	switch strings.ToLower(r.Error.Code) {
+	case "syncstatenotfound", "syncstateinvalid", "resyncrequired":
+		return ErrCursorVencido
+	}
+	if resp.StatusCode == http.StatusGone {
+		return ErrCursorVencido
+	}
+	return fmt.Errorf("ler caixa de entrada no graph: status %d, código %q", resp.StatusCode, r.Error.Code)
 }

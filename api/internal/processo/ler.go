@@ -42,13 +42,16 @@ func (m *Modulo) lerConta(ctx context.Context, tenantID pgtype.UUID) error {
 	if err != nil {
 		return err
 	}
-	cursor := conta.CursorDelta
+	cursor, desde := conta.CursorDelta, conta.LerDesde.Time
 	for {
-		pagina, err := m.ms.LerPagina(ctx, tok.Acesso, cursor.String)
+		pagina, err := m.ms.LerPagina(ctx, tok.Acesso, cursor.String, desde)
+		if errors.Is(err, microsoft.ErrCursorVencido) {
+			return m.recomecar(ctx, tenantID, cursor)
+		}
 		if err != nil {
 			return err
 		}
-		err = m.gravarPagina(ctx, tenantID, cursor, pagina)
+		err = m.gravarPagina(ctx, tenantID, cursor, desde, pagina)
 		if errors.Is(err, errOutraLeitura) {
 			return nil
 		}
@@ -57,6 +60,16 @@ func (m *Modulo) lerConta(ctx context.Context, tenantID pgtype.UUID) error {
 		}
 		cursor = pgtype.Text{String: pagina.Proxima, Valid: true}
 	}
+}
+
+// recomecar zera o cursor vencido: a próxima rodada lê a partir de agora, sem reprocessar a caixa.
+func (m *Modulo) recomecar(ctx context.Context, tenantID pgtype.UUID, cursor pgtype.Text) error {
+	_, err := db.New(m.pool).RecomecarLeitura(ctx, db.RecomecarLeituraParams{TenantID: tenantID, Provedor: provedor, Anterior: cursor})
+	if err != nil {
+		return fmt.Errorf("recomeçar leitura: %w", err)
+	}
+	slog.WarnContext(ctx, "cursor do e-mail vencido no graph; leitura recomeça a partir de agora", "tenant_id", tenantID.String())
+	return nil
 }
 
 // tokenValido renova com folga de 5 min e grava o par novo, porque a Microsoft pode girar o refresh token.
@@ -76,11 +89,14 @@ func (m *Modulo) tokenValido(ctx context.Context, tenantID pgtype.UUID, endereco
 }
 
 // gravarPagina grava as movimentações e avança o cursor na mesma transação: ou os dois, ou nenhum.
-func (m *Modulo) gravarPagina(ctx context.Context, tenantID pgtype.UUID, anterior pgtype.Text, p microsoft.Pagina) error {
+func (m *Modulo) gravarPagina(ctx context.Context, tenantID pgtype.UUID, anterior pgtype.Text, desde time.Time, p microsoft.Pagina) error {
 	var gravadas int64
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		for _, e := range p.Emails {
+			if e.RecebidoEm.Before(desde) {
+				continue // anterior à conexão: a caixa antiga não vira movimentação
+			}
 			n, err := gravarEmail(ctx, q, tenantID, e)
 			if err != nil {
 				return err

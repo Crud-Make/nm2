@@ -3,6 +3,7 @@ package processo
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -16,7 +17,7 @@ const provedor = "outlook"
 // Microsoft é o que a leitura usa do login e do Graph; o teste passa um falso.
 type Microsoft interface {
 	Renovar(ctx context.Context, renovacao string) (microsoft.Token, error)
-	LerPagina(ctx context.Context, acesso, cursor string) (microsoft.Pagina, error)
+	LerPagina(ctx context.Context, acesso, cursor string, desde time.Time) (microsoft.Pagina, error)
 }
 
 // Modulo é a porta pública do processo.

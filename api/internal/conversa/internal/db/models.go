@@ -32,6 +32,7 @@ type ContasEmail struct {
 	Endereco     string
 	TokenCifrado []byte
 	CursorDelta  pgtype.Text
+	LerDesde     pgtype.Timestamptz
 	LidoEm       pgtype.Timestamptz
 }
 

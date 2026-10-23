@@ -9,6 +9,7 @@ CREATE TABLE contas_email (
     endereco      text        NOT NULL,
     token_cifrado bytea       NOT NULL,
     cursor_delta  text,
+    ler_desde     timestamptz NOT NULL DEFAULT now(), -- e-mail anterior não vira movimentação: a conexão ou o último recomeço
     lido_em       timestamptz,
     UNIQUE (tenant_id, provedor)
 );
