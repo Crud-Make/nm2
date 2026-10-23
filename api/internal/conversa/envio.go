@@ -11,6 +11,8 @@ type Envio struct {
 	Para    string // wa_id ou IGSID como a Meta mandou: nunca reformatado (spec 005, cenário 14)
 	Texto   string
 	Arquivo *Arquivo
+	// Template não nil: o canal manda o template aprovado em vez de texto (spec 009).
+	Template *EnvioTemplate
 }
 
 // Arquivo é a mídia já validada e convertida para o canal.

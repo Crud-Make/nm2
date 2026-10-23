@@ -185,6 +185,21 @@ type Sesso struct {
 	Ip               string
 }
 
+type TemplatesWhatsapp struct {
+	ID             pgtype.UUID
+	TenantID       pgtype.UUID
+	WabaID         string
+	MetaID         string
+	Nome           string
+	Idioma         string
+	Categoria      string
+	Situacao       string
+	MotivoRecusa   pgtype.Text
+	Componentes    []byte
+	ContratoHash   string
+	SincronizadoEm pgtype.Timestamptz
+}
+
 type Tenant struct {
 	ID       pgtype.UUID
 	Nome     string

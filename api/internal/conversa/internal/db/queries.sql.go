@@ -403,7 +403,7 @@ SELECT c.tenant_id, c.id, c.canal, 'saida', $1, $2, 'enviando', now(), 'humano',
 FROM conversas c
 WHERE c.tenant_id = $5 AND c.id = $6
   AND c.atendimento = 'humano' AND c.assumida_por = $3::uuid
-  AND c.janela_aberta_ate > now()
+  AND ($7::boolean OR c.janela_aberta_ate > now())
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id, canal, enviada_em
 `
@@ -415,6 +415,7 @@ type InserirEnviandoParams struct {
 	ChaveIdempotencia pgtype.UUID
 	TenantID          pgtype.UUID
 	ConversaID        pgtype.UUID
+	IgnoraJanela      bool
 }
 
 type InserirEnviandoRow struct {
@@ -423,7 +424,7 @@ type InserirEnviandoRow struct {
 	EnviadaEm pgtype.Timestamptz
 }
 
-// Só quem assumiu e com a janela aberta: sem linha de volta, ou a chave já existia (MensagemPorChave) ou a
+// Só quem assumiu e com a janela aberta (template ignora a janela: é o que sai quando ela fechou): sem linha de volta, ou a chave já existia (MensagemPorChave) ou a
 // conversa não deixa enviar (VerConversa diz por quê). O canal vem da conversa, que também prova o tenant.
 func (q *Queries) InserirEnviando(ctx context.Context, arg InserirEnviandoParams) (InserirEnviandoRow, error) {
 	row := q.db.QueryRow(ctx, inserirEnviando,
@@ -433,6 +434,7 @@ func (q *Queries) InserirEnviando(ctx context.Context, arg InserirEnviandoParams
 		arg.ChaveIdempotencia,
 		arg.TenantID,
 		arg.ConversaID,
+		arg.IgnoraJanela,
 	)
 	var i InserirEnviandoRow
 	err := row.Scan(&i.ID, &i.Canal, &i.EnviadaEm)

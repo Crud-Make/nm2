@@ -27,6 +27,7 @@ type Modulo struct {
 	midias     *midia.Modulo
 	nomes      NomesDeUsuarios
 	enviadores map[string]Enviador // por canal
+	modelos    Modelos             // templates da Meta (spec 009)
 }
 
 // New recebe o pool e a mídia de fora porque o main é o dono do ciclo de vida deles.

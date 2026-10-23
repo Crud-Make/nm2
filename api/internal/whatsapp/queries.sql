@@ -46,3 +46,55 @@ LIMIT 1;
 -- Só a primeira queda conta: o erro 190 repete a cada envio até o token ser trocado.
 UPDATE canais_whatsapp SET caiu_em = now()
 WHERE tenant_id = $1 AND caiu_em IS NULL;
+
+-- name: CanalDeTemplates :one
+-- A conta (waba) e o token do escritório; com mais de um número, vale o mais antigo com token.
+SELECT waba_id, token_cifrado
+FROM canais_whatsapp
+WHERE tenant_id = $1
+ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
+LIMIT 1;
+
+-- name: CanaisComToken :many
+-- Uma conta (waba) por escritório com token, para o job de 30 min.
+SELECT DISTINCT ON (tenant_id) tenant_id, waba_id
+FROM canais_whatsapp
+WHERE token_cifrado IS NOT NULL AND caiu_em IS NULL
+ORDER BY tenant_id, criado_em, id;
+
+-- name: GravarTemplate :one
+-- Espelha uma variante: a chave é (tenant, waba, nome, idioma); o que a Meta devolveu sobrescreve.
+INSERT INTO templates_whatsapp (tenant_id, waba_id, meta_id, nome, idioma, categoria, situacao, motivo_recusa,
+                                componentes, contrato_hash, sincronizado_em)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(waba_id), sqlc.arg(meta_id), sqlc.arg(nome), sqlc.arg(idioma), sqlc.arg(categoria),
+        sqlc.arg(situacao), sqlc.narg(motivo_recusa), sqlc.arg(componentes), sqlc.arg(contrato_hash), sqlc.arg(rodada))
+ON CONFLICT (tenant_id, waba_id, nome, idioma) DO UPDATE
+SET meta_id = EXCLUDED.meta_id, categoria = EXCLUDED.categoria, situacao = EXCLUDED.situacao,
+    motivo_recusa = EXCLUDED.motivo_recusa, componentes = EXCLUDED.componentes,
+    contrato_hash = EXCLUDED.contrato_hash, sincronizado_em = EXCLUDED.sincronizado_em
+RETURNING id, waba_id, meta_id, nome, idioma, categoria, situacao, motivo_recusa, componentes, sincronizado_em;
+
+-- name: DesativarSumidos :execrows
+-- Só depois de ler a lista inteira: o que não foi tocado desde o início da rodada sumiu da Meta. Nunca apaga.
+UPDATE templates_whatsapp SET situacao = 'desativado', sincronizado_em = sqlc.arg(rodada_desde)
+WHERE tenant_id = sqlc.arg(tenant_id) AND waba_id = sqlc.arg(waba_id)
+  AND sincronizado_em < sqlc.arg(rodada_desde) AND situacao <> 'desativado';
+
+-- name: ListarTemplates :many
+SELECT id, waba_id, meta_id, nome, idioma, categoria, situacao, motivo_recusa, componentes, sincronizado_em
+FROM templates_whatsapp
+WHERE tenant_id = $1
+ORDER BY nome, idioma;
+
+-- name: TemplatePorID :one
+SELECT id, waba_id, meta_id, nome, idioma, categoria, situacao, motivo_recusa, componentes, sincronizado_em
+FROM templates_whatsapp
+WHERE tenant_id = $1 AND id = $2;
+
+-- name: ApagarTemplate :execrows
+DELETE FROM templates_whatsapp WHERE tenant_id = $1 AND id = $2;
+
+-- name: UltimaSincronizacao :one
+SELECT COALESCE(max(sincronizado_em), 'epoch'::timestamptz)::timestamptz AS em
+FROM templates_whatsapp
+WHERE tenant_id = $1;

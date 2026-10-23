@@ -131,8 +131,12 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	}
 	todas = append(todas, ag.Rotas(usuarios.Validador())...)
 	// Sem Meta nem Microsoft: o gate não chega a conferir token nem a abrir login.
+	wa := whatsapp.NovoEnvio(pool, c, http.DefaultClient, "https://gate.invalid")
+	templates := whatsapp.NovoTemplates(pool, wa)
+	todas = append(todas, templates.Rotas(usuarios.Validador())...)
+	todas = append(todas, conversas.RotasEnvioTemplate(usuarios.Validador(), templates)...)
 	cx := conexao.New(conexao.Dependencias{
-		WhatsApp:  whatsapp.NovoEnvio(pool, c, http.DefaultClient, "https://gate.invalid"),
+		WhatsApp:  wa,
 		Instagram: instagram.NovoEnvio(pool, c, http.DefaultClient, "https://gate.invalid"),
 		Conversas: conversas, Email: processo.New(pool, c, nil), Agenda: ag,
 	})

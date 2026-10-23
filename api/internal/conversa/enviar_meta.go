@@ -35,7 +35,7 @@ func validarTexto(canal, texto string) error {
 var tiposGravados = map[string]string{"imagem": "image", "video": "video", "audio": "audio", "documento": "document"}
 
 func tipoGravado(p Pedido) string {
-	if p.Midia == nil {
+	if p.Midia == nil { // template também: o histórico mostra o texto preenchido, como texto
 		return "text"
 	}
 	return tiposGravados[p.Midia.Tipo]
@@ -46,6 +46,9 @@ func conteudoDe(canal string, p Pedido) []byte {
 	var corpo any = map[string]any{}
 	switch {
 	case p.Midia != nil:
+	case p.Template != nil:
+		corpo = map[string]any{"text": map[string]string{"body": p.Texto},
+			"template": map[string]string{"name": p.Template.Modelo.Nome, "language": p.Template.Modelo.Idioma}}
 	case canal == "whatsapp":
 		corpo = map[string]any{"text": map[string]string{"body": p.Texto}}
 	default:
@@ -70,6 +73,9 @@ func (m *Modulo) chamarMeta(ctx context.Context, c Resumo, p Pedido, mensagemID 
 		if c.Canal == "instagram" { // Login do Instagram só aceita payload.url (messaging-api-enviar.md:290)
 			envio.Arquivo.URL = m.midias.URLPublica(p.TenantID, mensagemID)
 		}
+	}
+	if p.Template != nil {
+		envio.Template = p.Template.paraEnvio()
 	}
 	inicio := time.Now()
 	id, err := enviador.Enviar(ctx, p.TenantID, envio)

@@ -11,6 +11,56 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const apagarTemplate = `-- name: ApagarTemplate :execrows
+DELETE FROM templates_whatsapp WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarTemplateParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ApagarTemplate(ctx context.Context, arg ApagarTemplateParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarTemplate, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const canaisComToken = `-- name: CanaisComToken :many
+SELECT DISTINCT ON (tenant_id) tenant_id, waba_id
+FROM canais_whatsapp
+WHERE token_cifrado IS NOT NULL AND caiu_em IS NULL
+ORDER BY tenant_id, criado_em, id
+`
+
+type CanaisComTokenRow struct {
+	TenantID pgtype.UUID
+	WabaID   string
+}
+
+// Uma conta (waba) por escritório com token, para o job de 30 min.
+func (q *Queries) CanaisComToken(ctx context.Context) ([]CanaisComTokenRow, error) {
+	rows, err := q.db.Query(ctx, canaisComToken)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CanaisComTokenRow
+	for rows.Next() {
+		var i CanaisComTokenRow
+		if err := rows.Scan(&i.TenantID, &i.WabaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const canalDeEnvio = `-- name: CanalDeEnvio :one
 SELECT phone_number_id, token_cifrado
 FROM canais_whatsapp
@@ -29,6 +79,27 @@ func (q *Queries) CanalDeEnvio(ctx context.Context, tenantID pgtype.UUID) (Canal
 	row := q.db.QueryRow(ctx, canalDeEnvio, tenantID)
 	var i CanalDeEnvioRow
 	err := row.Scan(&i.PhoneNumberID, &i.TokenCifrado)
+	return i, err
+}
+
+const canalDeTemplates = `-- name: CanalDeTemplates :one
+SELECT waba_id, token_cifrado
+FROM canais_whatsapp
+WHERE tenant_id = $1
+ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
+LIMIT 1
+`
+
+type CanalDeTemplatesRow struct {
+	WabaID       string
+	TokenCifrado []byte
+}
+
+// A conta (waba) e o token do escritório; com mais de um número, vale o mais antigo com token.
+func (q *Queries) CanalDeTemplates(ctx context.Context, tenantID pgtype.UUID) (CanalDeTemplatesRow, error) {
+	row := q.db.QueryRow(ctx, canalDeTemplates, tenantID)
+	var i CanalDeTemplatesRow
+	err := row.Scan(&i.WabaID, &i.TokenCifrado)
 	return i, err
 }
 
@@ -51,6 +122,27 @@ func (q *Queries) CanalPorToken(ctx context.Context, tokenHash []byte) (CanalPor
 	return i, err
 }
 
+const desativarSumidos = `-- name: DesativarSumidos :execrows
+UPDATE templates_whatsapp SET situacao = 'desativado', sincronizado_em = $1
+WHERE tenant_id = $2 AND waba_id = $3
+  AND sincronizado_em < $1 AND situacao <> 'desativado'
+`
+
+type DesativarSumidosParams struct {
+	RodadaDesde pgtype.Timestamptz
+	TenantID    pgtype.UUID
+	WabaID      string
+}
+
+// Só depois de ler a lista inteira: o que não foi tocado desde o início da rodada sumiu da Meta. Nunca apaga.
+func (q *Queries) DesativarSumidos(ctx context.Context, arg DesativarSumidosParams) (int64, error) {
+	result, err := q.db.Exec(ctx, desativarSumidos, arg.RodadaDesde, arg.TenantID, arg.WabaID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const gravarNumeroExibido = `-- name: GravarNumeroExibido :exec
 UPDATE canais_whatsapp SET numero_exibido = $1
 WHERE tenant_id = $2 AND phone_number_id = $3
@@ -65,6 +157,76 @@ type GravarNumeroExibidoParams struct {
 func (q *Queries) GravarNumeroExibido(ctx context.Context, arg GravarNumeroExibidoParams) error {
 	_, err := q.db.Exec(ctx, gravarNumeroExibido, arg.NumeroExibido, arg.TenantID, arg.PhoneNumberID)
 	return err
+}
+
+const gravarTemplate = `-- name: GravarTemplate :one
+INSERT INTO templates_whatsapp (tenant_id, waba_id, meta_id, nome, idioma, categoria, situacao, motivo_recusa,
+                                componentes, contrato_hash, sincronizado_em)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7, $8, $9, $10, $11)
+ON CONFLICT (tenant_id, waba_id, nome, idioma) DO UPDATE
+SET meta_id = EXCLUDED.meta_id, categoria = EXCLUDED.categoria, situacao = EXCLUDED.situacao,
+    motivo_recusa = EXCLUDED.motivo_recusa, componentes = EXCLUDED.componentes,
+    contrato_hash = EXCLUDED.contrato_hash, sincronizado_em = EXCLUDED.sincronizado_em
+RETURNING id, waba_id, meta_id, nome, idioma, categoria, situacao, motivo_recusa, componentes, sincronizado_em
+`
+
+type GravarTemplateParams struct {
+	TenantID     pgtype.UUID
+	WabaID       string
+	MetaID       string
+	Nome         string
+	Idioma       string
+	Categoria    string
+	Situacao     string
+	MotivoRecusa pgtype.Text
+	Componentes  []byte
+	ContratoHash string
+	Rodada       pgtype.Timestamptz
+}
+
+type GravarTemplateRow struct {
+	ID             pgtype.UUID
+	WabaID         string
+	MetaID         string
+	Nome           string
+	Idioma         string
+	Categoria      string
+	Situacao       string
+	MotivoRecusa   pgtype.Text
+	Componentes    []byte
+	SincronizadoEm pgtype.Timestamptz
+}
+
+// Espelha uma variante: a chave é (tenant, waba, nome, idioma); o que a Meta devolveu sobrescreve.
+func (q *Queries) GravarTemplate(ctx context.Context, arg GravarTemplateParams) (GravarTemplateRow, error) {
+	row := q.db.QueryRow(ctx, gravarTemplate,
+		arg.TenantID,
+		arg.WabaID,
+		arg.MetaID,
+		arg.Nome,
+		arg.Idioma,
+		arg.Categoria,
+		arg.Situacao,
+		arg.MotivoRecusa,
+		arg.Componentes,
+		arg.ContratoHash,
+		arg.Rodada,
+	)
+	var i GravarTemplateRow
+	err := row.Scan(
+		&i.ID,
+		&i.WabaID,
+		&i.MetaID,
+		&i.Nome,
+		&i.Idioma,
+		&i.Categoria,
+		&i.Situacao,
+		&i.MotivoRecusa,
+		&i.Componentes,
+		&i.SincronizadoEm,
+	)
+	return i, err
 }
 
 const gravarToken = `-- name: GravarToken :execrows
@@ -104,6 +266,57 @@ func (q *Queries) GravarWebhook(ctx context.Context, arg GravarWebhookParams) (p
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const listarTemplates = `-- name: ListarTemplates :many
+SELECT id, waba_id, meta_id, nome, idioma, categoria, situacao, motivo_recusa, componentes, sincronizado_em
+FROM templates_whatsapp
+WHERE tenant_id = $1
+ORDER BY nome, idioma
+`
+
+type ListarTemplatesRow struct {
+	ID             pgtype.UUID
+	WabaID         string
+	MetaID         string
+	Nome           string
+	Idioma         string
+	Categoria      string
+	Situacao       string
+	MotivoRecusa   pgtype.Text
+	Componentes    []byte
+	SincronizadoEm pgtype.Timestamptz
+}
+
+func (q *Queries) ListarTemplates(ctx context.Context, tenantID pgtype.UUID) ([]ListarTemplatesRow, error) {
+	rows, err := q.db.Query(ctx, listarTemplates, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarTemplatesRow
+	for rows.Next() {
+		var i ListarTemplatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WabaID,
+			&i.MetaID,
+			&i.Nome,
+			&i.Idioma,
+			&i.Categoria,
+			&i.Situacao,
+			&i.MotivoRecusa,
+			&i.Componentes,
+			&i.SincronizadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const marcarCaiu = `-- name: MarcarCaiu :execrows
@@ -162,6 +375,61 @@ func (q *Queries) SituacaoCanal(ctx context.Context, tenantID pgtype.UUID) (Situ
 		&i.CaiuEm,
 	)
 	return i, err
+}
+
+const templatePorID = `-- name: TemplatePorID :one
+SELECT id, waba_id, meta_id, nome, idioma, categoria, situacao, motivo_recusa, componentes, sincronizado_em
+FROM templates_whatsapp
+WHERE tenant_id = $1 AND id = $2
+`
+
+type TemplatePorIDParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type TemplatePorIDRow struct {
+	ID             pgtype.UUID
+	WabaID         string
+	MetaID         string
+	Nome           string
+	Idioma         string
+	Categoria      string
+	Situacao       string
+	MotivoRecusa   pgtype.Text
+	Componentes    []byte
+	SincronizadoEm pgtype.Timestamptz
+}
+
+func (q *Queries) TemplatePorID(ctx context.Context, arg TemplatePorIDParams) (TemplatePorIDRow, error) {
+	row := q.db.QueryRow(ctx, templatePorID, arg.TenantID, arg.ID)
+	var i TemplatePorIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.WabaID,
+		&i.MetaID,
+		&i.Nome,
+		&i.Idioma,
+		&i.Categoria,
+		&i.Situacao,
+		&i.MotivoRecusa,
+		&i.Componentes,
+		&i.SincronizadoEm,
+	)
+	return i, err
+}
+
+const ultimaSincronizacao = `-- name: UltimaSincronizacao :one
+SELECT COALESCE(max(sincronizado_em), 'epoch'::timestamptz)::timestamptz AS em
+FROM templates_whatsapp
+WHERE tenant_id = $1
+`
+
+func (q *Queries) UltimaSincronizacao(ctx context.Context, tenantID pgtype.UUID) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, ultimaSincronizacao, tenantID)
+	var em pgtype.Timestamptz
+	err := row.Scan(&em)
+	return em, err
 }
 
 const webhookParaProcessar = `-- name: WebhookParaProcessar :one
