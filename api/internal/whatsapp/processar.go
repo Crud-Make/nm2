@@ -99,11 +99,15 @@ func registrarMensagem(ctx context.Context, pool *pgxpool.Pool, fila *river.Clie
 		if err != nil {
 			return err
 		}
-		mensagemID, nova, err := conversa.RegistrarRecebida(ctx, tx, conversa.Mensagem{
+		recebida := conversa.Mensagem{
 			TenantID: tenantID, ContatoID: contatoID, Canal: canal, IDExterno: m.ID,
 			Tipo: m.tipo(), Previa: m.previa(), Conteudo: bruta, EnviadaEm: enviadaEm,
-		})
+		}
+		mensagemID, nova, err := conversa.RegistrarRecebida(ctx, tx, recebida)
 		if err != nil || !nova {
+			return err
+		}
+		if err := conversa.TratarOptOut(ctx, tx, recebida, mensagemID, m.Text.Body); err != nil {
 			return err
 		}
 		if r, ok := midiaRecebida(tenantID, mensagemID, bruta); ok {

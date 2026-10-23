@@ -28,7 +28,6 @@ type Modulo struct {
 	nomes      NomesDeUsuarios
 	enviadores map[string]Enviador // por canal
 	modelos    Modelos             // templates da Meta (spec 009)
-	bloqueio   ConferirBloqueio
 }
 
 // New recebe o pool e a mídia de fora porque o main é o dono do ciclo de vida deles.

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/midia"
 )
@@ -31,6 +32,8 @@ type Pedido struct {
 	Legenda    string
 	Voz        bool
 	Template   *PedidoTemplate // não nil: envia o template aprovado; o Texto já vem preenchido para o histórico
+	// ConfirmarBloqueado: a pessoa confirmou o envio a quem pediu para parar (spec 008).
+	ConfirmarBloqueado bool
 }
 
 // Enviar grava "enviando", chama a Meta fora da transação e grava o resultado; a mesma chave não envia duas vezes.
@@ -41,6 +44,9 @@ func (m *Modulo) Enviar(ctx context.Context, p Pedido) (Item, error) {
 	}
 	if err := validarTexto(c.Canal, p.Texto); err != nil {
 		return Item{}, err
+	}
+	if err := contato.ConferirBloqueio(ctx, m.pool, p.TenantID, c.ContatoID, p.UsuarioID, p.ConfirmarBloqueado); err != nil {
+		return Item{}, fmt.Errorf("conferir bloqueio: %w", err)
 	}
 	id, enviar, err := m.gravarEnviando(ctx, c, p)
 	if err != nil || !enviar {

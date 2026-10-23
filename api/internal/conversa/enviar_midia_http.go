@@ -51,6 +51,7 @@ func (m *Modulo) lerArquivo(w http.ResponseWriter, r *http.Request, canal string
 	}
 	defer arquivo.Close() //nolint:errcheck // só leitura
 	p.Legenda, p.Voz = r.FormValue("legenda"), r.FormValue("voz") == "true"
+	p.ConfirmarBloqueado = r.FormValue("confirmarBloqueado") == "true"
 	pronta, err := m.midias.Preparar(r.Context(), canal, arquivo, cab.Filename, p.Voz)
 	if recusa, ok := errors.AsType[*midia.RecusadaError](err); ok {
 		recusar(w, "Arquivo não aceito", recusa.Motivo)

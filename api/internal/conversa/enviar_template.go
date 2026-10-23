@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
@@ -23,8 +24,8 @@ var marcador = regexp.MustCompile(`\{\{(\w+)\}\}`)
 func trim(s string) string { return strings.TrimSpace(s) }
 
 // RotasEnvioTemplate devolve a rota de enviar template (spec 009); depois de RotasEnvio, que traz os enviadores.
-func (m *Modulo) RotasEnvioTemplate(v sessao.Validador, modelos Modelos, bloqueio ConferirBloqueio) []rota.Rota {
-	m.modelos, m.bloqueio = modelos, bloqueio
+func (m *Modulo) RotasEnvioTemplate(v sessao.Validador, modelos Modelos) []rota.Rota {
+	m.modelos = modelos
 	h := sessao.Proteger(v, sessao.Atendente, limite.Novo(30, time.Minute), m.enviarTemplate)
 	return []rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/conversas/{id}/mensagens/template", Handler: limitarCorpo(corpoMaxTemplate, h)}}
 }
@@ -63,6 +64,7 @@ func (m *Modulo) enviarTemplate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	p.ConfirmarBloqueado = corpo.ConfirmarBloqueado
 	p.Template = &PedidoTemplate{Modelo: modelo, Valores: corpo.Variaveis}
 	p.Texto = preencher(modelo.Texto, corpo.Variaveis)
 	m.responderEnvio(w, r, p)
@@ -89,13 +91,8 @@ func (m *Modulo) conferirTemplate(w http.ResponseWriter, r *http.Request, p Pedi
 		conflito(w, "Assuma a conversa para responder")
 		return Modelo{}, false
 	}
-	err = m.bloqueio(r.Context(), p.TenantID, c.ContatoID, p.UsuarioID, corpo.ConfirmarBloqueado)
-	if errors.Is(err, ErrClienteBloqueado) {
-		conflito(w, "Cliente pediu para não receber mensagens")
-		return Modelo{}, false
-	}
-	if err != nil {
-		falhar(w, r, "conferir bloqueio", err)
+	// Confirmado, quem registra o envio a quem pediu para parar é o Enviar, uma vez só.
+	if !corpo.ConfirmarBloqueado && !m.clienteLivre(w, r, p, c) {
 		return Modelo{}, false
 	}
 	return m.conferirModelo(w, r, p, corpo)
@@ -131,4 +128,18 @@ func conflito(w http.ResponseWriter, titulo string) {
 // preencher troca cada {{x}} pelo valor: o texto que o histórico e a prévia da conversa mostram.
 func preencher(texto string, valores map[string]string) string {
 	return marcador.ReplaceAllStringFunc(texto, func(mc string) string { return valores[mc[2:len(mc)-2]] })
+}
+
+// clienteLivre responde 409 quando o cliente pediu para não receber mensagens (spec 008).
+func (m *Modulo) clienteLivre(w http.ResponseWriter, r *http.Request, p Pedido, c Resumo) bool {
+	err := contato.ConferirBloqueio(r.Context(), m.pool, p.TenantID, c.ContatoID, p.UsuarioID, false)
+	if errors.Is(err, contato.ErrBloqueado) {
+		conflito(w, "Cliente pediu para não receber mensagens")
+		return false
+	}
+	if err != nil {
+		falhar(w, r, "conferir bloqueio", err)
+		return false
+	}
+	return true
 }

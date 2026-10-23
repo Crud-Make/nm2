@@ -22,7 +22,7 @@ const corpoMaxCriarTemplate = 8192
 func (t *Templates) Rotas(v sessao.Validador) []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/templates", Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(60, time.Minute), t.listarHTTP)},
-		{Metodo: http.MethodPost, Caminho: "/v1/templates", Handler: sessao.Proteger(v, sessao.Admin, limite.Novo(10, time.Minute), t.criarHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/templates", Handler: limitarCorpo(corpoMaxCriarTemplate, sessao.Proteger(v, sessao.Admin, limite.Novo(10, time.Minute), t.criarHTTP))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/templates/{id}", Handler: sessao.Proteger(v, sessao.Admin, limite.Novo(10, time.Minute), t.apagarHTTP)},
 	}
 }
@@ -116,5 +116,16 @@ func escrever(w http.ResponseWriter, status int, tipo string, corpo any) {
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(corpo); err != nil {
 		slog.Warn("templates: escrever resposta", "erro", err) // cliente que já foi embora
+	}
+}
+
+// limitarCorpo recusa com 413, antes da sessão, o corpo declarado acima do x-limites.
+func limitarCorpo(maximo int64, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > maximo {
+			sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
+			return
+		}
+		h(w, r)
 	}
 }

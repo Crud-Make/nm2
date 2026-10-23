@@ -11,9 +11,6 @@ import (
 // ErrModeloNaoEncontrado vira 404; o template de outro escritório também.
 var ErrModeloNaoEncontrado = errors.New("template não encontrado")
 
-// ErrClienteBloqueado vira 409: o cliente pediu para não receber mensagens e o atendente não confirmou (spec 008).
-var ErrClienteBloqueado = errors.New("cliente pediu para não receber mensagens")
-
 // Modelo é o template espelhado da Meta, como o envio precisa dele (dono: whatsapp).
 type Modelo struct {
 	ID        pgtype.UUID
@@ -30,9 +27,6 @@ type Modelo struct {
 type Modelos interface {
 	Modelo(ctx context.Context, tenantID, id pgtype.UUID) (Modelo, error)
 }
-
-// ConferirBloqueio é a conferência única de envio a uma pessoa (spec 008); bloqueado sem confirmar devolve ErrClienteBloqueado.
-type ConferirBloqueio func(ctx context.Context, tenantID, contatoID, usuarioID pgtype.UUID, confirmar bool) error
 
 // PedidoTemplate é o template escolhido e os valores das variáveis, já conferidos.
 type PedidoTemplate struct {

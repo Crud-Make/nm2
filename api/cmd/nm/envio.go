@@ -8,10 +8,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/midia"
@@ -64,19 +62,8 @@ func montarEnvio(cfg config.Config, pool *pgxpool.Pool) (envio, error) {
 func (e envio) rotas(conversas *conversa.Modulo, v sessao.Validador) []rota.Rota {
 	enviadores := map[string]conversa.Enviador{"whatsapp": e.wa, "instagram": e.ig}
 	rotas := append(conversas.RotasEnvio(v, enviadores), e.midias.Rotas(v)...)
-	rotas = append(rotas, conversas.RotasEnvioTemplate(v, e.templates, bloqueioDeEnvio(e.pool))...)
+	rotas = append(rotas, conversas.RotasEnvioTemplate(v, e.templates)...)
 	return append(rotas, e.templates.Rotas(v)...)
-}
-
-// bloqueioDeEnvio liga a conferência de opt-out do contato (spec 008) ao envio de template.
-func bloqueioDeEnvio(pool *pgxpool.Pool) conversa.ConferirBloqueio {
-	return func(ctx context.Context, tenantID, contatoID, usuarioID pgtype.UUID, confirmar bool) error {
-		err := contato.ConferirBloqueio(ctx, pool, tenantID, contatoID, usuarioID, confirmar)
-		if errors.Is(err, contato.ErrBloqueado) {
-			return conversa.ErrClienteBloqueado
-		}
-		return err
-	}
 }
 
 // prontidao é o /readyz: banco de pé e diretório de mídia gravável.

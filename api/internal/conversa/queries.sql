@@ -67,7 +67,8 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo
 -- ListarConversas, ListarPrecisaDeVoce e VerConversa devolvem as mesmas colunas: as Row convertem entre si.
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
-       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id)
@@ -84,7 +85,8 @@ LIMIT sqlc.arg(limite);
 -- Quem espera há mais tempo primeiro. Sem cursor, a tela manda ('-infinity', uuid zero).
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
-       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id)
@@ -101,7 +103,8 @@ LIMIT sqlc.arg(limite);
 -- name: VerConversa :one
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
-       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id);
@@ -240,3 +243,10 @@ FROM (SELECT p.tenant_id, p.id FROM mensagens p
       FOR UPDATE SKIP LOCKED) alvo
 WHERE m.tenant_id = alvo.tenant_id AND m.id = alvo.id AND m.status = 'enviando'
 RETURNING m.tenant_id, m.conversa_id;
+
+-- name: PassarAoHumano :exec
+-- Só tira da IA: conversa já aguardando ou com atendente fica como está.
+UPDATE conversas
+SET atendimento = 'aguardando_humano', motivo = sqlc.arg(motivo), aguardando_desde = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND contato_id = sqlc.arg(contato_id) AND canal = sqlc.arg(canal)
+  AND atendimento = 'ia';

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.yaml.in/yaml/v3"
 
@@ -134,9 +133,8 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	// Sem Meta nem Microsoft: o gate não chega a conferir token nem a abrir login.
 	wa := whatsapp.NovoEnvio(pool, c, http.DefaultClient, "https://gate.invalid")
 	templates := whatsapp.NovoTemplates(pool, wa)
-	semBloqueio := func(context.Context, pgtype.UUID, pgtype.UUID, pgtype.UUID, bool) error { return nil }
 	todas = append(todas, templates.Rotas(usuarios.Validador())...)
-	todas = append(todas, conversas.RotasEnvioTemplate(usuarios.Validador(), templates, semBloqueio)...)
+	todas = append(todas, conversas.RotasEnvioTemplate(usuarios.Validador(), templates)...)
 	cx := conexao.New(conexao.Dependencias{
 		WhatsApp:  wa,
 		Instagram: instagram.NovoEnvio(pool, c, http.DefaultClient, "https://gate.invalid"),

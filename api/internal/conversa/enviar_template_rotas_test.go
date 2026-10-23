@@ -36,7 +36,7 @@ func (e escritorio) novoModelo(t *testing.T, modelos modelosFalsos, situacao str
 	return id
 }
 
-func novoTemplateDeTeste(t *testing.T, e escritorio, modelos modelosFalsos, bloqueio ConferirBloqueio) envioDeTeste {
+func novoTemplateDeTeste(t *testing.T, e escritorio, modelos modelosFalsos) envioDeTeste {
 	t.Helper()
 	midias, err := midia.New(e.pool, midia.Config{Dir: t.TempDir(), ChaveURL: []byte("chave-de-teste-com-32-bytes-ok!!"), URLPublica: "https://teste.invalid"})
 	if err != nil {
@@ -46,7 +46,7 @@ func novoTemplateDeTeste(t *testing.T, e escritorio, modelos modelosFalsos, bloq
 	nomes := func(context.Context, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]string, error) { return nil, nil }
 	m := New(e.pool, midias)
 	rotas := append(m.RotasCaixa(s, nomes), m.RotasEnvio(s, map[string]Enviador{"whatsapp": f})...)
-	rotas = append(rotas, m.RotasEnvioTemplate(s, modelos, bloqueio)...)
+	rotas = append(rotas, m.RotasEnvioTemplate(s, modelos)...)
 	return envioDeTeste{caixaDeTeste: caixaDeTeste{h: servidor.New(e.pool, "teste", rotas...), sessao: s}, meta: f}
 }
 
@@ -56,8 +56,6 @@ func (c envioDeTeste) template(t *testing.T, token string, conversa pgtype.UUID,
 	return c.postar(t, token, "/v1/conversas/"+conversa.String()+"/mensagens/template", "application/json", bruto)
 }
 
-func livre(context.Context, pgtype.UUID, pgtype.UUID, pgtype.UUID, bool) error { return nil }
-
 func TestEnviarTemplate_OrdemDasConferenciasEMensagemGravada(t *testing.T) {
 	e := novoEscritorio(t, testebanco.Pool(t))
 	conversa, ana := e.assumidaAgora(t, "5511988887777")
@@ -65,7 +63,7 @@ func TestEnviarTemplate_OrdemDasConferenciasEMensagemGravada(t *testing.T) {
 	modelos := modelosFalsos{}
 	aprovado := e.novoModelo(t, modelos, "aprovado")
 	emAnalise := e.novoModelo(t, modelos, "em_analise")
-	c := novoTemplateDeTeste(t, e, modelos, livre)
+	c := novoTemplateDeTeste(t, e, modelos)
 	c.logar("ana", e, ana)
 	c.logar("bia", e, e.atendente(t, "Bia"))
 	pedido := func(id pgtype.UUID, vars map[string]string) map[string]any {
@@ -91,7 +89,19 @@ func TestEnviarTemplate_OrdemDasConferenciasEMensagemGravada(t *testing.T) {
 	if c.meta.quantos() != 0 {
 		t.Fatalf("a Meta foi chamada %d vezes em pedido recusado", c.meta.quantos())
 	}
-	st, corpo := c.template(t, "ana", conversa, pedido(aprovado, cheias))
+}
+
+func TestEnviarTemplate_ComJanelaFechadaGravaOTextoPreenchido(t *testing.T) {
+	e := novoEscritorio(t, testebanco.Pool(t))
+	conversa, ana := e.assumidaAgora(t, "5511988887777")
+	e.fecharJanela(t, conversa)
+	modelos := modelosFalsos{}
+	aprovado := e.novoModelo(t, modelos, "aprovado")
+	c := novoTemplateDeTeste(t, e, modelos)
+	c.logar("ana", e, ana)
+	cheias := map[string]string{"1": "Maria", "2": "123"}
+	pedido := map[string]any{"templateId": aprovado.String(), "variaveis": cheias, "chaveIdempotencia": novaChave(t, e).String()}
+	st, corpo := c.template(t, "ana", conversa, pedido)
 	if st != http.StatusCreated || corpo["status"] != "enviada" || corpo["texto"] != "Olá Maria, sobre o processo 123." {
 		t.Fatalf("enviar com a janela fechada = %d %v, quero 201 enviada com o texto preenchido", st, corpo)
 	}
@@ -106,7 +116,7 @@ func TestEnviarTemplate_MesmaChaveEnviaUmaVezEOutroEscritorioNaoEnxerga(t *testi
 	conversa, ana := e.assumidaAgora(t, "5511988887777")
 	modelos := modelosFalsos{}
 	aprovado := e.novoModelo(t, modelos, "aprovado")
-	c := novoTemplateDeTeste(t, e, modelos, livre)
+	c := novoTemplateDeTeste(t, e, modelos)
 	c.logar("ana", e, ana)
 	corpo := map[string]any{"templateId": aprovado.String(), "variaveis": map[string]string{"1": "M", "2": "1"}, "chaveIdempotencia": novaChave(t, e).String()}
 	var ids []any
@@ -132,13 +142,7 @@ func TestEnviarTemplate_BloqueioEErrosDaMeta(t *testing.T) {
 	conversa, ana := e.assumidaAgora(t, "5511988887777")
 	modelos := modelosFalsos{}
 	aprovado := e.novoModelo(t, modelos, "aprovado")
-	bloqueado := true
-	c := novoTemplateDeTeste(t, e, modelos, func(_ context.Context, _, _, _ pgtype.UUID, confirmar bool) error {
-		if bloqueado && !confirmar {
-			return ErrClienteBloqueado
-		}
-		return nil
-	})
+	c := novoTemplateDeTeste(t, e, modelos)
 	c.logar("ana", e, ana)
 	pedido := func(extra map[string]any) map[string]any {
 		p := map[string]any{"templateId": aprovado.String(), "variaveis": map[string]string{"1": "M", "2": "1"}, "chaveIdempotencia": novaChave(t, e).String()}
@@ -146,6 +150,9 @@ func TestEnviarTemplate_BloqueioEErrosDaMeta(t *testing.T) {
 			p[k] = v
 		}
 		return p
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE contatos SET bloqueado_em = now(), bloqueio_motivo = 'pediu_para_parar' WHERE tenant_id = $1`, e.tenant); err != nil {
+		t.Fatal(err)
 	}
 	if st, corpo := c.template(t, "ana", conversa, pedido(nil)); st != http.StatusConflict || !strings.Contains(corpo["title"].(string), "não receber") {
 		t.Fatalf("cliente bloqueado = %d %v, quero 409", st, corpo)
