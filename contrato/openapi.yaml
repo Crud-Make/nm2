@@ -136,6 +136,19 @@ components:
         motivoRecusa: { type: string }
         texto: { type: string, description: "corpo com {{1}} ou {{nome}}" }
         variaveis: { type: array, items: { type: object, required: [nome], properties: { nome: { type: string }, exemplo: { type: string } } }, description: "derivadas do próprio template, nunca digitadas" }
+    FonteDeLead:
+      type: object
+      required: [id, nome, url, ativa, temSegredo, iaChama]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        url: { type: string, description: "URL secreta para o formulário do site ou o outro sistema" }
+        ativa: { type: boolean }
+        temSegredo: { type: boolean, description: "o segredo só aparece uma vez, na geração" }
+        templateId: { type: string, format: uuid, description: "template aprovado da primeira mensagem" }
+        iaChama: { type: boolean, description: "a IA manda a primeira mensagem sozinha (exige consentimento no lead)" }
+        redirecionarPara: { type: string, description: "página de obrigado do site depois do envio do formulário" }
+        ultimaChegadaEm: { type: string, format: date-time }
   responses:
     Problema:
       description: Erro
@@ -944,6 +957,223 @@ paths:
                     items: { type: object, required: [id, nome, canal], properties: { id: { type: string, format: uuid }, nome: { type: string }, canal: { type: string, enum: [whatsapp, instagram] } } }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/fontes-de-lead:
+    get:
+      operationId: listarFontesDeLead
+      summary: Fontes de lead do escritório (formulário do site, outro sistema) (spec 011)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração da captação é do admin
+      responses:
+        "200":
+          description: Fontes
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/FonteDeLead" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarFonteDeLead
+      summary: Cria uma fonte e devolve a URL secreta
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração da captação é do admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 80 }
+                ativa: { type: boolean }
+                templateId: { type: string, format: uuid }
+                iaChama: { type: boolean }
+                redirecionarPara: { type: string, maxLength: 500 }
+            example: { nome: "Site do escritório", iaChama: true }
+      responses:
+        "201":
+          description: Criada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FonteDeLead" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Template não aprovado
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/fontes-de-lead/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: alterarFonteDeLead
+      summary: Muda nome, pausa ou liga, troca o template ou a página de obrigado
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração da captação é do admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 80 }
+                ativa: { type: boolean }
+                templateId: { type: string, format: uuid }
+                iaChama: { type: boolean }
+                redirecionarPara: { type: string, maxLength: 500 }
+            example: { nome: "Site do escritório", iaChama: true }
+      responses:
+        "200":
+          description: Fonte
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FonteDeLead" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/fontes-de-lead/{id}/segredo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: gerarSegredoDaFonte
+      summary: Gera (ou troca) o segredo da assinatura; o texto aparece só nesta resposta
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração da captação é do admin
+      responses:
+        "200":
+          description: Segredo novo (as integrações com o antigo param)
+          content:
+            application/json:
+              schema: { type: object, required: [segredo], properties: { segredo: { type: string } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: removerSegredoDaFonte
+      summary: Tira a assinatura obrigatória da fonte
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração da captação é do admin
+      responses:
+        "204": { description: Removido }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/fontes-de-lead/{id}/chegadas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarChegadasDeLead
+      summary: Histórico de cada envio para a fonte, com o resultado e o motivo da recusa
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração da captação é do admin
+      responses:
+        "200":
+          description: Chegadas, a mais recente primeiro
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items: { type: object, required: [id, recebidaEm, resultado], properties: { id: { type: string, format: uuid }, recebidaEm: { type: string, format: date-time }, resultado: { type: string, enum: [criado, repetido, recusado] }, motivo: { type: string }, contato: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } } } } }
+                  proximoCursor: { type: string }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /entrada/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string, minLength: 32 } }
+    post:
+      operationId: receberLead
+      summary: URL pública da fonte; formulário do site (form) ou outro sistema (JSON); vira contato e conversa (spec 011)
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: token-url
+      x-limites: { rate-limit: "60/min por fonte", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: porta de entrada pública; o agente age sobre a conversa que ela cria
+      parameters:
+        - { name: X-Assinatura, in: header, description: "HMAC-SHA256 do corpo cru em hex, obrigatório se a fonte tem segredo", schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome: { type: string }
+                telefone: { type: string }
+                email: { type: string }
+                mensagem: { type: string }
+                consentimento: { type: boolean, description: "aceitou receber mensagem no WhatsApp" }
+                idExterno: { type: string, description: "id do lead no outro sistema (não duplica)" }
+              additionalProperties: { type: string }
+            example: { nome: "Maria Souza", telefone: "(11) 98765-4321", email: "maria@exemplo.com", mensagem: "Fui demitida e não recebi a rescisão", consentimento: true }
+          application/x-www-form-urlencoded:
+            schema: { type: object, additionalProperties: { type: string } }
+      responses:
+        "200":
+          description: Recebido (repetido devolve o mesmo id)
+          content:
+            application/json:
+              schema: { type: object, required: [id, repetido], properties: { id: { type: string, format: uuid }, repetido: { type: boolean } } }
+        "303": { description: "Formulário do site: vai para a página de obrigado" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conexoes:
     get:
