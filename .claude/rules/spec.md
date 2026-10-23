@@ -8,6 +8,8 @@ Cenários de falha, quando se aplicam (padrão proposto numa linha cada, o Thiag
 primeira execução; serviço fora do ar ou timeout; credencial expirada ou inválida; repetição e idempotência;
 dado inválido ou incompleto; falha parcial e recuperação.
 
+- **Antes de escrever, o `consultor-nm-connect`:** se o nm-connect já tinha a feature, as regras, os casos de borda e as
+  pegadinhas dele entram na spec como padrão proposto, com `arquivo:linha` (Thiago, 23/10: "não criar do zero").
 - Não inventar cenário só para cumprir a lista; registrar a ambiguidade que muda o comportamento.
 - O Thiago define a lógica (quem usa, por quê, a ideia, o que vê); detalhe técnico vira padrão proposto.
 - Enquanto o Thiago lê a spec, a orquestradora já deixa prontos contrato, tabelas, decisão nova e worktrees (sem código).

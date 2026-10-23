@@ -16,7 +16,8 @@ dela) e as **tabelas** (seção "Dados" da spec), e lança na mesma mensagem, ca
 - Contrato compartilhado antes de um agente depender do outro; falso (mock) só na fronteira, sem mudar o contrato.
 - Dois agentes nunca no mesmo arquivo; `contrato/openapi.yaml`, `cmd/nm/main.go`, `sqlc.yaml` e o CI ficam com um só.
 - Parte que passa de ~10 min vira duas, por fronteira (medido em 22/10: o back levou 13 min).
-- Feature que não toca uma camada não lança o agente dela. Meta em qualquer camada: `consultor-meta`.
+- Feature que não toca uma camada não lança o agente dela. Meta em qualquer camada: `consultor-meta`. O que o nm-connect já
+  resolvia: `consultor-nm-connect` (regra, não código).
 - **Agentes se falam direto** (Thiago, 23/10: "nada de agente enfileirado"): logo depois de lançar, a orquestradora manda
   a cada um o id dos colegas (o nome não resolve no SendMessage) e quem avisa quem (banco → back com as queries; back → front com as rotas).
 - A orquestradora integra e roda o `agente-qa`; reprovado volta para a camada.
