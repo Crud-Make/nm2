@@ -1,0 +1,80 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/microsoft"
+	"github.com/Crud-Make/nm2/api/internal/processo"
+)
+
+// conectarOutlook faz o login da Microsoft por código e grava a caixa do escritório com o token cifrado.
+func conectarOutlook(ctx context.Context, cfg config.Config, tenant string) error {
+	var tenantID pgtype.UUID
+	if err := tenantID.Scan(tenant); err != nil {
+		return fmt.Errorf("tenant-id inválido: %w", err)
+	}
+	pool, err := banco.Abrir(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	ms := microsoft.New(cfg.MicrosoftClientID)
+	modulo, err := moduloProcesso(cfg, pool, ms)
+	if err != nil {
+		return err
+	}
+	codigo, err := ms.IniciarLogin(ctx)
+	if err != nil {
+		return err
+	}
+	// Mensagem para a pessoa no terminal, fora do log JSON.
+	fmt.Fprintln(os.Stderr, codigo.Mensagem)
+	// O código da Microsoft vence em 15 min; esperar mais não adianta.
+	ctxLogin, cancelar := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancelar()
+	tok, endereco, err := ms.EsperarLogin(ctxLogin, codigo)
+	if err != nil {
+		return err
+	}
+	if err := modulo.Conectar(ctx, tenantID, endereco, tok); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "outlook conectado", "tenant_id", tenant)
+	return nil
+}
+
+func moduloProcesso(cfg config.Config, pool *pgxpool.Pool, ms processo.Microsoft) (*processo.Modulo, error) {
+	if err := cfg.ExigirOutlook(); err != nil {
+		return nil, err
+	}
+	c, err := cifra.New(cfg.ChaveCifra)
+	if err != nil {
+		return nil, err
+	}
+	return processo.New(pool, c, ms), nil
+}
+
+// ligarLeituraEmail registra a leitura do e-mail; sem nenhuma variável do Outlook, o servidor sobe sem ela.
+func ligarLeituraEmail(cfg config.Config, pool *pgxpool.Pool, workers *river.Workers) ([]*river.PeriodicJob, error) {
+	if cfg.ChaveCifra == "" && cfg.MicrosoftClientID == "" {
+		slog.Info("leitura de e-mail desligada: CHAVE_CIFRA e MICROSOFT_CLIENT_ID ausentes")
+		return nil, nil
+	}
+	modulo, err := moduloProcesso(cfg, pool, microsoft.New(cfg.MicrosoftClientID))
+	if err != nil {
+		return nil, err
+	}
+	river.AddWorker(workers, processo.NewLeitorEmails(modulo))
+	return []*river.PeriodicJob{processo.LeituraPeriodica()}, nil
+}

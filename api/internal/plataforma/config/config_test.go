@@ -30,3 +30,12 @@ func TestCarregar_EnderecoPadrao(t *testing.T) {
 		t.Errorf("Endereco = %q, quero %q", c.Endereco, ":8080")
 	}
 }
+
+func TestExigirOutlook(t *testing.T) {
+	if err := (Config{ChaveCifra: "c"}).ExigirOutlook(); err == nil || !strings.Contains(err.Error(), "MICROSOFT_CLIENT_ID") {
+		t.Errorf("ExigirOutlook sem client id = %v, quero erro citando MICROSOFT_CLIENT_ID", err)
+	}
+	if err := (Config{ChaveCifra: "c", MicrosoftClientID: "m"}).ExigirOutlook(); err != nil {
+		t.Errorf("ExigirOutlook completo = %v, quero nil", err)
+	}
+}

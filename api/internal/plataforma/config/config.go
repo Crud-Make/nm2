@@ -12,6 +12,8 @@ type Config struct {
 	Endereco             string // endereço do HTTP, por exemplo ":8080"
 	MetaAppSecret        string // chave do X-Hub-Signature-256 dos webhooks da Meta
 	InstagramVerifyToken string // o Instagram tem uma URL de webhook só por app
+	ChaveCifra           string // base64 de 32 bytes; cifra o token da Microsoft
+	MicrosoftClientID    string // app público registrado no Entra
 }
 
 // Carregar recebe getenv injetado para o teste não depender do ambiente do processo.
@@ -21,6 +23,8 @@ func Carregar(getenv func(string) string) (Config, error) {
 		Endereco:             getenv("ENDERECO"),
 		MetaAppSecret:        getenv("META_APP_SECRET"),
 		InstagramVerifyToken: getenv("INSTAGRAM_VERIFY_TOKEN"),
+		ChaveCifra:           getenv("CHAVE_CIFRA"),
+		MicrosoftClientID:    getenv("MICROSOFT_CLIENT_ID"),
 	}
 	if c.Endereco == "" {
 		c.Endereco = ":8080"
@@ -40,4 +44,19 @@ func Carregar(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("variáveis de ambiente faltando: %s", strings.Join(faltando, ", "))
 	}
 	return c, nil
+}
+
+// ExigirOutlook só é chamado por quem conecta ou lê o e-mail: o resto do sistema sobe sem essas variáveis.
+func (c Config) ExigirOutlook() error {
+	var faltando []string
+	if c.ChaveCifra == "" {
+		faltando = append(faltando, "CHAVE_CIFRA")
+	}
+	if c.MicrosoftClientID == "" {
+		faltando = append(faltando, "MICROSOFT_CLIENT_ID")
+	}
+	if len(faltando) > 0 {
+		return fmt.Errorf("variáveis de ambiente do Outlook faltando: %s", strings.Join(faltando, ", "))
+	}
+	return nil
 }
