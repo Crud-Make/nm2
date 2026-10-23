@@ -1,6 +1,17 @@
 # NNN — <nome da feature>
 
-Copie este arquivo para `docs/specs/NNN-<nome>.md` antes de escrever código. A spec vai no mesmo PR do teste.
+Copie este arquivo para `docs/specs/NNN-<nome>.md` antes de escrever código (skill `definir-feature`).
+
+- **Status:** rascunho
+
+## Definição do dono
+
+Respostas do Thiago, com as palavras dele. O que ele não definiu fica `A DEFINIR`.
+
+- **Quem usa:**
+- **Por quê:**
+- **A ideia:**
+- **O que a pessoa vê:**
 
 ## Problema
 

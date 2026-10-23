@@ -19,6 +19,24 @@ if [ -z "$(secao 'Riscos e impactos')" ]; then
   exit 1
 fi
 
+# Nada de dedução: código de feature só com spec aprovada pelo Thiago (AGENTS.md, "Antes de implementar").
+feature="$(git diff --name-only "$base"...HEAD | grep -E '^(api/internal/|web/src/features/)' \
+  | grep -vE '_test\.go$|\.test\.tsx?$|/internal/db/' || true)"
+if [ -n "$feature" ] && [ -z "$(secao 'Sem feature nova')" ]; then
+  specs="$(grep -oE 'docs/specs/[0-9]{3}-[a-z0-9-]+\.md' <<<"$corpo" | sort -u || true)"
+  if [ -z "$specs" ]; then
+    echo "Trava do PR: código de feature sem spec citada (docs/specs/NNN-<nome>.md)."
+    echo "Defina com o Thiago antes (skill definir-feature), ou use \"## Sem feature nova\" com o motivo (refatoração, correção)."
+    exit 1
+  fi
+  for spec in $specs; do
+    if ! grep -qE '^- \*\*Status:\*\* aprovada pelo Thiago' "$spec" 2>/dev/null; then
+      echo "Trava do PR: $spec não está aprovada pelo Thiago. Nada de dedução: use a skill definir-feature."
+      exit 1
+    fi
+  done
+fi
+
 api="$(git diff --name-only "$base"...HEAD | grep -E '^(api/|contrato/)' | grep -vE '_test\.go$|/testdata/' || true)"
 if [ -n "$api" ] && [ -z "$(secao 'Integração agêntica')" ]; then
   echo "Trava do PR: o PR mexe na API e falta a seção \"## Integração agêntica\" (decisão 007)."

@@ -1,5 +1,7 @@
 # 003 — Caixa de entrada
 
+- **Status:** rascunho (falta a definição do dono: quem usa, por quê, a primeira tela)
+
 Feature 2 do MVP. O atendente vê as conversas do escritório, abre uma, lê o histórico e enxerga a mensagem nova
 chegar sem recarregar a tela. Depende da 001 (mensagens entrando) e da 002 (sessão e tenant).
 

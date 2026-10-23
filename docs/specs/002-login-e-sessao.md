@@ -1,5 +1,7 @@
 # 002 — Login e sessão
 
+- **Status:** rascunho (decisões a confirmar com o Thiago)
+
 Feature 11 do MVP. Cada pessoa do escritório entra com e-mail e senha, vê só o escritório dela
 e só faz o que o papel permite. É a porta de todas as outras rotas `x-auth: sessao`.
 
