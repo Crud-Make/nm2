@@ -12,7 +12,6 @@ interface Props {
   aoFecharGaveta: () => void;
   aoFecharComEsc: () => void;
   aoAlternar: () => void;
-  admin: boolean;
 }
 
 const CLASSE_DO_ITEM =
@@ -28,7 +27,6 @@ export function MenuLateral({
   aoFecharGaveta,
   aoFecharComEsc,
   aoAlternar,
-  admin,
 }: Props) {
   const refDoMenu = useRef<HTMLElement>(null);
   useFecharComEsc(gavetaAberta, aoFecharComEsc);
@@ -56,7 +54,7 @@ export function MenuLateral({
       >
         <BotaoRecolher recolhido={recolhido} aoAlternar={aoAlternar} />
         <ItemDoMenu recolhido={recolhido} aoEscolher={aoFecharGaveta} />
-        {admin && <ItemDeConexoes recolhido={recolhido} aoEscolher={aoFecharGaveta} />}
+        <ItemDeConexoes recolhido={recolhido} aoEscolher={aoFecharGaveta} />
       </nav>
     </>
   );
@@ -78,7 +76,7 @@ function ItemDoMenu({ recolhido, aoEscolher }: { recolhido: boolean; aoEscolher:
   );
 }
 
-// ligar canais, e-mail e agenda é coisa do admin (spec 007)
+// todos veem as conexões; ligar, trocar e desligar é só do admin, nos cartões (spec 007)
 function ItemDeConexoes({ recolhido, aoEscolher }: { recolhido: boolean; aoEscolher: () => void }) {
   return (
     <Link
