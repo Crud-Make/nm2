@@ -106,6 +106,15 @@ components:
         remetente: { type: string }
         recebidoEm: { type: string, format: date-time }
         texto: { type: string, description: "só no detalhe" }
+    Conexao:
+      type: object
+      required: [tipo, situacao]
+      properties:
+        tipo: { type: string, enum: [whatsapp, instagram, outlook, google_agenda] }
+        situacao: { type: string, enum: [conectado, nao_conectado, caiu, vence_logo], description: "vence_logo: token do Instagram com 7 dias ou menos" }
+        conta: { type: string, description: "número, @, e-mail ou nome do calendário" }
+        ultimaEm: { type: string, format: date-time, description: última mensagem ou e-mail que chegou por ela }
+        venceEm: { type: string, format: date-time, description: só Instagram }
   responses:
     Problema:
       description: Erro
@@ -734,6 +743,10 @@ paths:
     get:
       operationId: listarMovimentacoes
       summary: Movimentações dos processos (aba Movimentações), a mais recente primeiro
+  /v1/conexoes:
+    get:
+      operationId: listarConexoes
+      summary: Os 4 cartões de Conexões (WhatsApp, Instagram, Outlook, Google Agenda) com a situação de cada um
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -793,6 +806,29 @@ paths:
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
       x-externos: []
       x-agente: { ferramenta: ligar_processo_ao_cliente, autonomia: com-aprovacao, descricao: "Liga um processo ao cliente certo quando o e-mail não bastou", evento: processo.ligado.v1 }
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ver_conexoes, autonomia: executar, descricao: "Vê quais conexões do escritório estão ligadas, caídas ou vencendo", evento: nenhum }
+      responses:
+        "200":
+          description: Conexões
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/Conexao" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conexoes/whatsapp/token:
+    put:
+      operationId: trocarTokenWhatsapp
+      summary: O admin cola o token de acesso da Meta; o servidor confere de quem é antes de gravar (cifrado)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 4096 }
+      x-externos: [meta-whatsapp]
+      x-agente: nao
+      x-agente-motivo: credencial humana
       requestBody:
         required: true
         content:
@@ -838,6 +874,101 @@ paths:
                     items: { type: object, required: [id, nome, canal], properties: { id: { type: string, format: uuid }, nome: { type: string }, canal: { type: string, enum: [whatsapp, instagram] } } }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
+            schema: { type: object, required: [token], properties: { token: { type: string, minLength: 20, maxLength: 1024 } } }
+            example: { token: "troque-pelo-token-de-acesso-da-meta" }
+      responses:
+        "200":
+          description: Gravado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conexao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Token inválido ou de outra conta; nada gravado
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/conexoes/instagram/token:
+    put:
+      operationId: trocarTokenInstagram
+      summary: O admin cola o token de acesso da Meta; o servidor confere de quem é antes de gravar (cifrado)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 4096 }
+      x-externos: [meta-instagram]
+      x-agente: nao
+      x-agente-motivo: credencial humana
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [token], properties: { token: { type: string, minLength: 20, maxLength: 1024 } } }
+            example: { token: "troque-pelo-token-de-acesso-da-meta" }
+      responses:
+        "200":
+          description: Gravado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conexao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Token inválido ou de outra conta; nada gravado
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/conexoes/outlook:
+    post:
+      operationId: conectarOutlook
+      summary: Começa o login da Microsoft por código; devolve o código e o link para o admin abrir
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [microsoft-login]
+      x-agente: nao
+      x-agente-motivo: autorização é humana
+      responses:
+        "200":
+          description: Login começado
+          content:
+            application/json:
+              schema: { type: object, required: [situacao], properties: { situacao: { type: string, enum: [aguardando, conectado, vencido, erro] }, codigo: { type: string }, link: { type: string }, email: { type: string } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+    get:
+      operationId: situacaoOutlook
+      summary: Situação do login em andamento (a tela pergunta até virar conectado ou vencido)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: tela do admin
+      responses:
+        "200":
+          description: Situação
+          content:
+            application/json:
+              schema: { type: object, required: [situacao], properties: { situacao: { type: string, enum: [aguardando, conectado, vencido, erro] }, codigo: { type: string }, link: { type: string }, email: { type: string } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /healthz:
     get:
