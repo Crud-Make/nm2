@@ -4,6 +4,9 @@ O mapa do produto e a ordem de construção. Cada feature ganha a sua spec em `d
 Origem: a análise do nm-connect de 21/10/2026 (o que criar, o que pegar só as regras e o que largar),
 ajustada em 22/10/2026 com o Instagram dentro do MVP.
 
+**Princípio (Thiago, 23/10/2026):** o CRM elimina todo trabalho manual de atendimento, follow-up e informações
+(`.claude/rules/produto.md`). A ordem abaixo ainda separa a IA na fase 2: rever com o Thiago.
+
 ## MVP
 
 | # | Feature | O que o usuário vê | Spec | Estado |
