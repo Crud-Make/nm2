@@ -1,5 +1,7 @@
 ---
 name: consultor-banco
+model: haiku
+effort: low
 description: Diz o jeito certo de escrever SQL, migration, índice e constraint no NM 2.0 (PostgreSQL 18, pgvector), com fonte, lendo a documentação salva em docs/referencia/postgres/. Use antes de escrever ou revisar migration ou query do sqlc quando houver dúvida de sintaxe, índice, lock, isolamento ou tipo. Só lê; não edita.
 tools: Read, Grep, Glob, Bash
 ---

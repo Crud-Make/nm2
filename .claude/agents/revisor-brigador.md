@@ -1,5 +1,7 @@
 ---
 name: revisor-brigador
+model: sonnet
+effort: medium
 description: Revisa o diff do branch contra o AGENTS.md e as decisões em docs/decisoes antes do PR. Use antes de abrir PR de código, ou quando pedirem "revisa no padrão brigador". Só lê; não edita.
 tools: Read, Grep, Glob, Bash
 ---
