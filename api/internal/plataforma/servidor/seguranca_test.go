@@ -10,6 +10,7 @@ import (
 )
 
 // API Security Gate: ataques gerados a partir do inventário, para toda rota do contrato.
+// Aqui, os ataques que não precisam de banco; 403, 429 e sessão vencida estão em seguranca_sessao_test.go.
 // O que o gate ainda não sabe testar reprova a rota, em vez de deixá-la passar sem prova.
 
 var parametroDeCaminho = regexp.MustCompile(`\{[^}]+\}`)
@@ -26,7 +27,7 @@ func atacar(t *testing.T, h http.Handler, op operacao, corpo []byte) *httptest.R
 }
 
 func TestSecurityGate(t *testing.T) {
-	h := New(bancoFalso{}, "dev", rotasDosModulos()...)
+	h := New(bancoFalso{}, "dev", rotasDosModulos(nil)...)
 	for _, op := range lerContrato(t) {
 		t.Run(op.Metodo+" "+op.Caminho, func(t *testing.T) {
 			resp := atacar(t, h, op, nil)
@@ -44,14 +45,8 @@ func TestSecurityGate(t *testing.T) {
 					t.Errorf("corpo acima de x-limites = %d, quero 413", grande.Code)
 				}
 			}
-			if op.Papel != "nenhum" {
-				t.Error("o gate ainda não testa x-papel (403): escreva esse teste antes desta rota")
-			}
-			if op.Tenant == "sessao" {
-				t.Error("o gate ainda não testa tenant A pedindo recurso do B (404): escreva antes desta rota")
-			}
-			if op.Limites != nil && op.Limites.RateLimit != "nenhum" {
-				t.Error("o gate ainda não testa rate limit (429): escreva esse teste antes desta rota")
+			if op.Tenant == "sessao" && parametroDeCaminho.MatchString(op.Caminho) {
+				t.Error("o gate ainda não testa tenant A pedindo recurso do B (404): registre a fábrica do recurso antes desta rota")
 			}
 		})
 	}

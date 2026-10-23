@@ -1,15 +1,18 @@
 package servidor
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 )
 
@@ -24,6 +27,25 @@ type operacao struct {
 	Externos     *[]string `yaml:"x-externos"`
 	Agente       yaml.Node `yaml:"x-agente"`
 	AgenteMotivo string    `yaml:"x-agente-motivo"`
+	Corpo        struct {
+		Content map[string]struct {
+			Example any `yaml:"example"`
+		} `yaml:"content"`
+	} `yaml:"requestBody"`
+}
+
+// exemplo é o corpo JSON de exemplo do contrato, que o gate usa na rajada.
+func (op operacao) exemplo(t *testing.T) []byte {
+	t.Helper()
+	ex := op.Corpo.Content["application/json"].Example
+	if ex == nil {
+		return nil
+	}
+	corpo, err := json.Marshal(ex)
+	if err != nil {
+		t.Fatalf("%s %s: exemplo do corpo: %v", op.Metodo, op.Caminho, err)
+	}
+	return corpo
 }
 
 type limites struct {
@@ -69,14 +91,15 @@ func lerContrato(t *testing.T) []operacao {
 	return ops
 }
 
-// rotasDosModulos são as rotas de todos os módulos, montados sem banco: só a lista é lida aqui.
-func rotasDosModulos() []rota.Rota {
+// rotasDosModulos são as rotas de todos os módulos; sem banco (nil), só a lista e os ataques sem consulta valem.
+func rotasDosModulos(pool *pgxpool.Pool) []rota.Rota {
 	segredo := []byte("segredo-do-gate")
-	return append(whatsapp.New(nil, nil, segredo).Rotas(), instagram.New(nil, nil, segredo, nil).Rotas()...)
+	todas := append(whatsapp.New(pool, nil, segredo).Rotas(), instagram.New(pool, nil, segredo, nil).Rotas()...)
+	return append(todas, usuario.New(pool).Rotas()...)
 }
 
 func rotasRegistradas() []rota.Rota {
-	return append(rotas(bancoFalso{}, "dev"), rotasDosModulos()...)
+	return append(rotas(bancoFalso{}, "dev"), rotasDosModulos(nil)...)
 }
 
 func TestInventarioBateComRouter(t *testing.T) {
