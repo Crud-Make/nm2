@@ -47,8 +47,34 @@ jobs:
           tar -xzf "$arq" gitleaks
           ./gitleaks git --redact --no-banner --log-opts="origin/${{ github.base_ref }}..HEAD" .
 
+  # Execução incremental: PR só roda o que as próprias mudanças afetam; na main roda tudo (deixa o cache pronto).
+  mudou:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.diff.outputs.go }}
+      web: ${{ steps.diff.outputs.web }}
+      deps: ${{ steps.diff.outputs.deps }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            printf 'go=true\nweb=true\ndeps=true\n' >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          arquivos="$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD)"
+          tem() { grep -qE "$1" <<<"$arquivos" && echo true || echo false; }
+          {
+            echo "go=$(tem '^(api/|contrato/|\.github/workflows/)')"
+            echo "web=$(tem '^(web/|contrato/|\.github/workflows/)')"
+            echo "deps=$(tem '^(api/go\.(mod|sum)|\.github/workflows/)')"
+          } >> "$GITHUB_OUTPUT"
+
   # Lint e testes do Go em jobs paralelos: o tempo do PR é o do mais lento, não a soma.
   go-lint:
+    needs: mudou
+    if: needs.mudou.outputs.go == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -64,10 +90,27 @@ jobs:
         with:
           version: v2.14.0
           working-directory: api
+
+  # Estágio próprio: vulnerabilidade vem das dependências, então no PR só roda quando go.mod/go.sum muda.
+  go-vuln:
+    needs: mudou
+    if: needs.mudou.outputs.deps == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
   go-test:
+    needs: mudou
+    if: needs.mudou.outputs.go == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -93,6 +136,8 @@ jobs:
         run: go test -race ./...
 
   web:
+    needs: mudou
+    if: needs.mudou.outputs.web == 'true'
     runs-on: ubuntu-latest
     env:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
@@ -126,10 +171,14 @@ jobs:
       - name: Build
         run: pnpm build
 
-  # Último job: só roda se todos os anteriores passaram. Novos jobs de CI entram no `needs`.
+  # Último job: só roda se nenhum anterior falhou (pulado por não ser afetado conta como ok).
+  # Novos jobs de CI entram no `needs`.
   auto-merge:
-    needs: [trava-pr, travas, go-lint, go-test, web]
+    needs: [mudou, trava-pr, travas, go-lint, go-vuln, go-test, web]
     if: >-
+      always() &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled') &&
       github.event_name == 'pull_request' &&
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository &&
