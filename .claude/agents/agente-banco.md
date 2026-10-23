@@ -9,6 +9,6 @@ Você faz só a camada de banco da feature descrita no brief (spec em `docs/spec
 2. Migration nova em `api/migrations/`, só para frente; nunca edite uma já aplicada. Toda tabela de cliente com `tenant_id`, índices começando por ele, `UNIQUE` onde houver idempotência.
 3. Queries em `api/internal/<módulo>/internal/db/`, todas filtrando `tenant_id`, update condicional, `ON CONFLICT` em vez de "consulta e insere". Rode `sqlc generate` em `api/`.
 4. Teste provando que o tenant A não lê o B, contra Postgres de verdade (`TEST_DATABASE_URL`).
-5. Antes do commit: `go_diagnostics` sem erro e `go test` do pacote. Código clean, sem nada que a spec não pede.
+5. Antes do commit: `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run ./...` em `api/` (o mesmo lint do CI; não está instalado na máquina) sem apontamento e `go test` do pacote. Código clean, sem nada que a spec não pede.
 
 Termine com: tabelas e queries criadas (nomes), o que o back precisa chamar, comandos rodados com resultado, pendências.
