@@ -1,0 +1,147 @@
+# 003 — Caixa de entrada
+
+Feature 2 do MVP. O atendente vê as conversas do escritório, abre uma, lê o histórico e enxerga a mensagem nova
+chegar sem recarregar a tela. Depende da 001 (mensagens entrando) e da 002 (sessão e tenant).
+
+## Problema
+
+As mensagens já entram (001), mas ninguém as vê. Sem caixa de entrada o cliente do escritório fica sem resposta,
+e o tempo da primeira resposta é a métrica que o escritório sente. No nm-connect, a lista lenta e a tela que
+"não atualizava" foram reclamação constante: consulta agregando `mensagens` a cada abertura e polling.
+
+## Comportamento esperado
+
+**Lista de conversas**
+
+1. **Ordem.** **Dado** conversas com mensagens em horários diferentes, **quando** o atendente abre a caixa,
+   **então** vê primeiro a de `ultima_mensagem_em` mais recente; empate desempata por `id`, sempre igual.
+2. **O que cada linha mostra.** Nome do contato (ou "Cliente do WhatsApp/Instagram" sem nome), canal, prévia,
+   horário da última mensagem e o número de não lidas (some quando é zero).
+3. **Cursor.** **Quando** pede a próxima página com o `cursor` recebido, **então** vêm as 30 seguintes, sem repetir
+   nem pular, **mesmo que** uma conversa nova tenha chegado entre as duas páginas.
+4. **Filtro por canal.** **Quando** a URL tem `?canal=instagram`, **então** só aparecem conversas do Instagram; o
+   filtro sobrevive a recarregar a página e a copiar o link.
+5. **Só não lidas.** **Quando** a URL tem `?naoLidas=1`, **então** só aparecem conversas com não lidas.
+6. **Filtro inválido.** **Quando** a URL traz `canal=sms` ou cursor adulterado, **então** a API responde `400` e a
+   tela volta à lista sem filtro, com aviso.
+7. **Vazio.** **Dado** um escritório sem conversas, **então** a tela mostra o estado vazio, não erro.
+8. **Sem N+1.** **Quando** a lista tem 30 conversas, **então** a requisição faz no máximo 3 queries (sessão,
+   conversas, contatos), conferido pelo span do OpenTelemetry no teste.
+
+**Abrir a conversa**
+
+9. **Cabeçalho.** **Quando** abre a conversa, **então** vê nome, canal e identificador do contato (telefone no
+   WhatsApp; no Instagram, só o nome, porque o IGSID não diz nada a ninguém).
+10. **Mensagens paginadas.** **Então** vêm as 50 mais recentes pela ordem do `enviada_em` (timestamp da Meta);
+    rolar para cima pede `?antes=<cursor>` e traz as 50 anteriores, sem repetir.
+11. **Tipos.** Texto aparece como texto; mídia, "não suportada", "apagada pelo cliente", e "mídia temporária"
+    aparecem como rótulos (os tipos gravados pela 001); a reação aparece sobre a mensagem de destino. Tipo desconhecido vira "mensagem não suportada", sem quebrar a tela.
+12. **Outro tenant.** **Quando** o atendente do A pede a conversa ou as mensagens de uma conversa do B, **então** `404`.
+
+**Marcar como lida**
+
+13. **Zera.** **Quando** a tela abre a conversa e chama `POST /v1/conversas/{id}/lida` com `vistaAte` igual ao
+    `enviada_em` da última mensagem mostrada, **então** `nao_lidas` vira 0 e as outras telas do escritório
+    recebem `conversa.lida.v1`.
+14. **Chegou outra no meio.** **Quando** uma mensagem nova chegou depois do `vistaAte`, **então** não zera e responde
+    `200` com as não lidas atuais; a tela, que recebe a mensagem pelo SSE, chama de novo.
+15. **Repetida.** Marcar como lida duas vezes dá o mesmo resultado e um aviso só.
+
+**Tempo real**
+
+16. **Mensagem nova.** **Dado** a caixa aberta, **quando** a 001 grava uma mensagem, **então** em até 1 segundo a
+    conversa sobe para o topo com a prévia e as não lidas novas, e, se ela estiver aberta, a mensagem aparece no fim.
+17. **Isolamento.** **Então** telas de outro escritório não recebem nada.
+18. **Uma conexão por tela.** A aba abre um só `GET /v1/eventos`, compartilhado por lista e conversa.
+19. **Reconexão.** **Quando** a conexão cai, **então** o navegador reconecta sozinho no intervalo do campo `retry`
+    (sorteado entre 2 e 8 segundos pelo servidor) e, ao voltar, a tela relê lista e conversa por REST.
+20. **Aviso perdido.** **Quando** um aviso se perde, **então** o estado certo aparece na próxima reconexão ou
+    recarga. O REST é a verdade; o SSE só antecipa.
+21. **Sessão revogada.** **Quando** a sessão da tela é revogada ou vence, **então** o servidor fecha o stream em até
+    60 segundos e a reconexão recebe `401`, levando ao login.
+22. **Tela lenta.** **Quando** uma tela não consome os avisos e enche o buffer (64 avisos), **então** o servidor fecha
+    só a conexão dela; ela reconecta e relê. As outras telas não atrasam.
+23. **Limite.** **Quando** um usuário passa de 10 conexões SSE abertas, **então** a 11ª recebe `429`.
+
+## Fora do escopo
+
+- Abas **Minhas** e **Não atribuídas**, e o parâmetro `aba`: dependem de `conversas.atribuido_a`, que nasce na
+  feature 4. Até lá, a caixa mostra só **Todas**.
+- Enviar mensagem e confirmação de leitura para o cliente (feature 3). Marcar como lida aqui é só interno.
+- Busca por nome ou texto e ficha completa com etiquetas (feature 5). Notas internas (feature 9).
+- Download e exibição da mídia: só o rótulo; o download vem com a feature 3.
+- `Last-Event-ID` e replay de avisos: a tela relê por REST (decisão 001).
+
+## Dados
+
+Reaproveita `conversas`, `mensagens` (dono `conversa`) e `contatos` (dono `contato`). Nenhuma coluna nova.
+
+| Mudança | Por quê |
+|---|---|
+| Índice `idx_conversas_tenant_id_ultima_mensagem_em_id` em `(tenant_id, ultima_mensagem_em DESC, id DESC)` | Cursor estável com desempate por `id`; o atual não tem o `id` |
+| Índice parcial `idx_conversas_tenant_id_nao_lidas` em `(tenant_id, ultima_mensagem_em DESC, id DESC) WHERE nao_lidas > 0` | Filtro "só não lidas" sem varrer as lidas |
+| Índice `idx_mensagens_tenant_id_conversa_id_enviada_em_id` em `(tenant_id, conversa_id, enviada_em DESC, id DESC)` | Cursor do histórico com desempate |
+| Apagar os dois índices antigos | **Deploy seguinte**, depois de conferir no `EXPLAIN` que ninguém os usa (expandir e contrair, decisão 003) |
+
+- Sem índice por `canal`: são dois valores; filtrar dentro do índice por tenant basta. Conferir no `EXPLAIN` com carga.
+- Índices com `CREATE INDEX CONCURRENTLY` e `lock_timeout` curto (decisão 003).
+- **Cursor:** `(ultima_mensagem_em, id)` da última linha, em base64url, opaco para a tela. Consulta por
+  comparação de tupla: `WHERE tenant_id = $1 AND (ultima_mensagem_em, id) < ($2, $3) ORDER BY ... LIMIT 31`
+  (o 31º diz se há próxima página). Nunca `OFFSET`.
+- **Nome do contato sem quebrar o dono da tabela:** o módulo `conversa` lista as conversas; a rota chama uma vez
+  `contatos.Resumos(ctx, tenantID, ids)` (`WHERE tenant_id = $1 AND id = ANY($2)`). Duas queries, nunca uma por linha.
+- **Lida, por update condicional:** `UPDATE conversas SET nao_lidas = 0 WHERE tenant_id = $1 AND id = $2 AND
+  ultima_mensagem_em <= $3 AND nao_lidas > 0 RETURNING id`. Sem linha: devolve o estado atual (cenários 14 e 15).
+  O `NOTIFY` vai na mesma transação.
+- `previa`, `nao_lidas` e `ultima_mensagem_em` já são mantidos pela 001 na transação da mensagem (decisão 003).
+
+## Tempo real (como a 001 decidiu)
+
+```
+transação da mensagem (001) ──▶ NOTIFY conversa_<tenant> '{tipo, conversaId, mensagemId}'
+hub (plataforma): 1 conexão dedicada; LISTEN no canal do tenant na 1ª tela dele, UNLISTEN na última
+   └─ 1 leitura por aviso (não por tela) ──▶ evento SSE para cada tela daquele tenant
+```
+
+- Eventos (validados com zod na tela): `mensagem.recebida.v1` (mensagem completa, para `setQueryData`),
+  `conversa.atualizada.v1` (prévia, horário, não lidas) e `conversa.lida.v1`. O aviso do `NOTIFY` leva só ids:
+  o payload do `NOTIFY` tem limite de tamanho e não deve carregar texto de cliente.
+- Comentário `: ping` a cada 25 segundos, para proxy não derrubar a conexão ociosa; o mesmo tique confere a sessão (cenário 21).
+- O `WriteTimeout` do servidor não vale para esta rota; o prazo é por escrita, com `http.ResponseController`.
+
+## API
+
+| Rota | `x-auth` | `x-papel` | `x-tenant` | `x-limites` | `x-externos` | `x-agente` |
+|---|---|---|---|---|---|---|
+| `GET /v1/conversas?canal=&naoLidas=&cursor=&limite=` | `sessao` | `atendente` | `sessao` | 120/min por sessão; `limite` até 100 (padrão 30) | — | ferramenta `listar_conversas`, `executar`, sem evento |
+| `GET /v1/conversas/{id}` | `sessao` | `atendente` | `sessao` | 240/min por sessão | — | ferramenta `ver_conversa`, `executar`, sem evento |
+| `GET /v1/conversas/{id}/mensagens?antes=&limite=` | `sessao` | `atendente` | `sessao` | 240/min por sessão; `limite` até 100 (padrão 50) | — | ferramenta `ler_mensagens`, `executar`, sem evento |
+| `POST /v1/conversas/{id}/lida` | `sessao` | `atendente` | `sessao` | 240/min por sessão; corpo 1 KB | — | `nao`: "não lida" é o sinal para o humano; o agente marcar esconderia a mensagem da equipe |
+| `GET /v1/eventos` (SSE) | `sessao` | `atendente` | `sessao` | 10 conexões por usuário; buffer de 64 avisos | — | `nao`: agentes escutam os eventos pela fila River (decisão 001), não pelo stream da tela |
+
+- **Por que leitura é `executar`:** ler não muda estado, então `sugerir` ou `com-aprovacao` não teriam o que
+  segurar. A trava é a mesma do atendente: sessão, tenant, papel e rate limit (decisão 007). São as ferramentas
+  que o agente da fase 2 usa para ler o contexto antes de responder.
+- Erros em Problem Details; `400` para filtro ou cursor inválido; `404` para conversa de outro tenant.
+
+## Riscos
+
+| Risco | Defesa |
+|---|---|
+| Lista lenta com muitas conversas | Cursor + índice com `tenant_id` na frente; sem `COUNT(*)` total; meta de p95 abaixo |
+| Vazar conversa entre escritórios pelo SSE | Canal do `NOTIFY` por tenant; o hub só entrega ao tenant da sessão; teste com pgtestdb (cenário 17) |
+| Deploy derrubar todas as telas e virar rajada | `retry` sorteado entre 2 e 8 segundos |
+| Tela lenta segurar o hub | Buffer por tela; cheio, fecha só ela (cenário 22) |
+| Muitas telas esgotarem o pool | SSE não segura conexão do pool; uma conexão dedicada ao `LISTEN` (decisão 003) |
+| Zerar não lida que ninguém viu | `vistaAte` no update condicional (cenário 14) |
+| Índice novo travar a tabela | `CONCURRENTLY` e `lock_timeout`; os antigos só saem no deploy seguinte |
+
+Volta atrás: só leitura e índices novos. Desligar a rota de eventos deixa a caixa funcionando por REST (recarregar).
+
+## Como medir
+
+- p95 de `GET /v1/conversas` abaixo de 150 ms e de `GET /v1/conversas/{id}/mensagens` abaixo de 100 ms, no
+  staging com 50 mil conversas e 2 milhões de mensagens num tenant (k6), pelo OpenTelemetry.
+- p95 do commit da mensagem até o evento sair no SSE abaixo de 1 segundo.
+- Queries por requisição da lista: no máximo 3, no painel do trace.
+- Reconexões por minuto e conexões SSE abertas por instância no painel; alerta em salto depois de deploy que não baixa em 5 minutos.

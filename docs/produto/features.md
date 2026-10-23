@@ -9,7 +9,7 @@ ajustada em 22/10/2026 com o Instagram dentro do MVP.
 | # | Feature | O que o usuário vê | Spec | Estado |
 |---|---|---|---|---|
 | 1 | Receber mensagens (WhatsApp e Instagram) | A mensagem do cliente chega ao sistema, sem perda, duplicata ou vazamento | [001](../specs/001-webhook-meta.md) | WhatsApp e Instagram prontos; falta o tempo real |
-| 2 | Caixa de entrada | Lista de conversas, chat e ficha do cliente, em tempo real | — | — |
+| 2 | Caixa de entrada | Lista de conversas, chat e ficha do cliente, em tempo real | [003](../specs/003-caixa-de-entrada.md) | — |
 | 3 | Enviar mensagens | Texto, áudio, imagem e PDF; tiquinhos; bloqueio com a janela de 24 h fechada | — | — |
 | 4 | Atribuição | Assumir e transferir; abas Minhas, Não atribuídas e Todas | — | — |
 | 5 | Contatos | Lista, busca e ficha com etiquetas e histórico | — | — |
@@ -18,7 +18,7 @@ ajustada em 22/10/2026 com o Instagram dentro do MVP.
 | 8 | Respostas rápidas | `/documentos` vira o texto pronto | — | — |
 | 9 | Notas internas | Comentário no chat que o cliente não vê | — | — |
 | 10 | Opt-out | "Pare de me mandar" respeitado, pela intenção e não pela palavra | — | — |
-| 11 | Usuários e permissões | Admin e atendente; cada escritório só vê o seu | — | — |
+| 11 | Usuários e permissões | Admin e atendente; cada escritório só vê o seu | [002](../specs/002-login-e-sessao.md) | — |
 | 12 | Relatório básico | Tempo da primeira resposta, conversas por atendente, leads por etapa | — | — |
 
 **Pegar as regras do nm-connect** (não o código): receber (1), enviar (3) e opt-out (10). É onde está o conhecimento
