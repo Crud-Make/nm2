@@ -46,10 +46,33 @@ func Aplicar(ctx context.Context, url string) (err error) {
 		return fmt.Errorf("aplicar migrations: %w", err)
 	}
 
+	return aplicarFila(ctx, pool)
+}
+
+// travaFila é a chave do advisory lock das migrations do River, que não trazem lock próprio.
+const travaFila = 7_284_510_031
+
+// aplicarFila segura o lock numa conexão própria enquanto o River migra, cada versão na sua transação
+// (uma versão só não cabe numa transação: ela acrescenta valor ao enum e já o usa).
+func aplicarFila(ctx context.Context, pool *pgxpool.Pool) (err error) {
 	fila, err := rivermigrate.New(riverpgxv5.New(pool), nil)
 	if err != nil {
 		return fmt.Errorf("preparar migrations da fila: %w", err)
 	}
+	conexao, err := pool.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("separar conexão do lock da fila: %w", err)
+	}
+	defer conexao.Release()
+
+	if _, err := conexao.Exec(ctx, "SELECT pg_advisory_lock($1)", travaFila); err != nil {
+		return fmt.Errorf("travar migrations da fila: %w", err)
+	}
+	defer func() {
+		_, errSoltar := conexao.Exec(context.WithoutCancel(ctx), "SELECT pg_advisory_unlock($1)", travaFila)
+		err = errors.Join(err, errSoltar)
+	}()
+
 	if _, err := fila.Migrate(ctx, rivermigrate.DirectionUp, nil); err != nil {
 		return fmt.Errorf("aplicar migrations da fila: %w", err)
 	}
