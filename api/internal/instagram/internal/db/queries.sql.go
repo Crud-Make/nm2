@@ -26,6 +26,46 @@ func (q *Queries) AnotarQuarentena(ctx context.Context, arg AnotarQuarentenaPara
 	return err
 }
 
+const canalDeEnvio = `-- name: CanalDeEnvio :one
+SELECT ig_conta_id, token_cifrado
+FROM canais_instagram
+WHERE tenant_id = $1
+ORDER BY criado_em, id
+LIMIT 1
+`
+
+type CanalDeEnvioRow struct {
+	IgContaID    string
+	TokenCifrado []byte
+}
+
+// Hoje a conversa não diz a conta: com mais de uma no escritório, vale a mais antiga.
+func (q *Queries) CanalDeEnvio(ctx context.Context, tenantID pgtype.UUID) (CanalDeEnvioRow, error) {
+	row := q.db.QueryRow(ctx, canalDeEnvio, tenantID)
+	var i CanalDeEnvioRow
+	err := row.Scan(&i.IgContaID, &i.TokenCifrado)
+	return i, err
+}
+
+const gravarToken = `-- name: GravarToken :execrows
+UPDATE canais_instagram SET token_cifrado = $1
+WHERE tenant_id = $2 AND ig_conta_id = $3
+`
+
+type GravarTokenParams struct {
+	TokenCifrado []byte
+	TenantID     pgtype.UUID
+	IgContaID    string
+}
+
+func (q *Queries) GravarToken(ctx context.Context, arg GravarTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, gravarToken, arg.TokenCifrado, arg.TenantID, arg.IgContaID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const gravarWebhook = `-- name: GravarWebhook :one
 INSERT INTO webhooks_instagram (corpo) VALUES ($1) RETURNING id
 `

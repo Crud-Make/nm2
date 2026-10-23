@@ -3,6 +3,7 @@ package conversa
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 	"unicode/utf8"
@@ -54,14 +55,17 @@ func inserir(ctx context.Context, q *db.Queries, m Mensagem, direcao, status str
 	if err != nil {
 		return pgtype.UUID{}, false, fmt.Errorf("garantir conversa: %w", err)
 	}
-	inseridas, err := q.InserirMensagem(ctx, db.InserirMensagemParams{
+	_, err = q.InserirMensagem(ctx, db.InserirMensagemParams{
 		TenantID: m.TenantID, ConversaID: conversaID, Canal: m.Canal, IDExterno: m.IDExterno,
 		Direcao: direcao, Tipo: m.Tipo, Conteudo: m.Conteudo, Status: status, EnviadaEm: em,
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return conversaID, false, nil
+	}
 	if err != nil {
 		return pgtype.UUID{}, false, fmt.Errorf("inserir mensagem: %w", err)
 	}
-	return conversaID, inseridas > 0, nil
+	return conversaID, true, nil
 }
 
 func (m Mensagem) ref() Ref {

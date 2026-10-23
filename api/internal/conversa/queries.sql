@@ -4,15 +4,17 @@ VALUES ($1, $2, $3, $4)
 ON CONFLICT (tenant_id, contato_id, canal) DO UPDATE SET canal = EXCLUDED.canal
 RETURNING id;
 
--- name: InserirMensagem :execrows
+-- name: InserirMensagem :one
 -- Recebida é sempre do cliente; enviada leva o autor que o chamador souber (nulo: enviada fora do sistema).
+-- Sem linha de volta (pgx.ErrNoRows): o id externo já existia.
 INSERT INTO mensagens (tenant_id, conversa_id, canal, id_externo, direcao, tipo, conteudo, status, enviada_em,
                        autor, enviada_por)
-VALUES (sqlc.arg(tenant_id), sqlc.arg(conversa_id), sqlc.arg(canal), sqlc.arg(id_externo), sqlc.arg(direcao),
+VALUES (sqlc.arg(tenant_id), sqlc.arg(conversa_id), sqlc.arg(canal), sqlc.arg(id_externo)::text, sqlc.arg(direcao),
         sqlc.arg(tipo), sqlc.arg(conteudo), sqlc.arg(status), sqlc.arg(enviada_em),
         CASE WHEN sqlc.arg(direcao)::text = 'entrada' THEN 'cliente' ELSE sqlc.narg(autor)::text END,
         sqlc.narg(enviada_por))
-ON CONFLICT (tenant_id, canal, id_externo) DO NOTHING;
+ON CONFLICT (tenant_id, canal, id_externo) DO NOTHING
+RETURNING id;
 
 -- name: AtualizarPorRecebida :exec
 UPDATE conversas
@@ -25,12 +27,12 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 -- name: AvancarStatus :execrows
 UPDATE mensagens
 SET status = sqlc.arg(status), erro_codigo = sqlc.narg(erro_codigo)
-WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo)
+WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo)::text
   AND direcao = 'saida'
   AND status <> 'falhou'
   AND (sqlc.arg(status)::text = 'falhou'
-       OR array_position(ARRAY['na_fila', 'enviando', 'enviada', 'entregue', 'lida'], status)
-        < array_position(ARRAY['na_fila', 'enviando', 'enviada', 'entregue', 'lida'], sqlc.arg(status)::text));
+       OR array_position(ARRAY['na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada'], status)
+        < array_position(ARRAY['na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada'], sqlc.arg(status)::text));
 
 -- name: AtualizarPorEnviada :exec
 UPDATE conversas
@@ -41,31 +43,31 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 -- name: MarcarLidasAte :execrows
 UPDATE mensagens m SET status = 'lida'
 FROM mensagens alvo
-WHERE alvo.tenant_id = sqlc.arg(tenant_id) AND alvo.canal = sqlc.arg(canal) AND alvo.id_externo = sqlc.arg(id_externo)
+WHERE alvo.tenant_id = sqlc.arg(tenant_id) AND alvo.canal = sqlc.arg(canal) AND alvo.id_externo = sqlc.arg(id_externo)::text
   AND m.tenant_id = alvo.tenant_id AND m.conversa_id = alvo.conversa_id
   AND m.direcao = 'saida' AND m.enviada_em <= alvo.enviada_em
   AND m.status IN ('na_fila', 'enviando', 'enviada', 'entregue');
 
 -- name: ApagarConteudo :execrows
 UPDATE mensagens SET tipo = 'apagada', conteudo = '{}'::jsonb
-WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo);
+WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo)::text;
 
 -- name: Reagir :execrows
 UPDATE mensagens SET reacao = sqlc.narg(reacao)
-WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo);
+WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo)::text;
 
 -- name: Avisar :exec
 SELECT pg_notify('conversas', json_build_object(
            'tenantId', tenant_id, 'conversaId', conversa_id, 'tipo', sqlc.arg(tipo)::text)::text)
 FROM mensagens
-WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo);
+WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo)::text;
 
 -- name: ListarConversas :many
 -- Sem cursor, a tela manda ('infinity', uuid máximo): a comparação de tupla segue usando o índice.
 -- ListarConversas, ListarPrecisaDeVoce e VerConversa devolvem as mesmas colunas: as Row convertem entre si.
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
-       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id)
@@ -79,7 +81,7 @@ LIMIT sqlc.arg(limite);
 -- Quem espera há mais tempo primeiro. Sem cursor, a tela manda ('-infinity', uuid zero).
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
-       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id)
@@ -93,7 +95,7 @@ LIMIT sqlc.arg(limite);
 -- name: VerConversa :one
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
-       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id);
@@ -115,7 +117,9 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
 RETURNING id;
 
 -- name: ListarMensagens :many
-SELECT id, id_externo, direcao, tipo, conteudo, status, reacao, enviada_em, autor, enviada_por
+-- A mídia vem do módulo midia (MidiasDasMensagens), numa consulta só para a página.
+SELECT id, id_externo, direcao, tipo, conteudo, status, reacao, enviada_em, autor, enviada_por,
+       erro_codigo, erro_motivo
 FROM mensagens
 WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id)
   AND (enviada_em, id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
@@ -139,3 +143,48 @@ WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id);
 -- name: AvisarConversa :exec
 SELECT pg_notify('conversas', json_build_object(
            'tenantId', sqlc.arg(tenant_id)::uuid, 'conversaId', sqlc.arg(conversa_id)::uuid, 'tipo', sqlc.arg(tipo)::text)::text);
+
+-- name: InserirEnviando :one
+-- Só quem assumiu e com a janela aberta: sem linha de volta, ou a chave já existia (MensagemPorChave) ou a
+-- conversa não deixa enviar (VerConversa diz por quê). O canal vem da conversa, que também prova o tenant.
+INSERT INTO mensagens (tenant_id, conversa_id, canal, direcao, tipo, conteudo, status, enviada_em, autor,
+                       enviada_por, chave_idempotencia)
+SELECT c.tenant_id, c.id, c.canal, 'saida', sqlc.arg(tipo), sqlc.arg(conteudo), 'enviando', now(), 'humano',
+       sqlc.arg(enviada_por)::uuid, sqlc.arg(chave_idempotencia)::uuid
+FROM conversas c
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(conversa_id)
+  AND c.atendimento = 'humano' AND c.assumida_por = sqlc.arg(enviada_por)::uuid
+  AND c.janela_aberta_ate > now()
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING id, canal, enviada_em;
+
+-- name: MensagemPorChave :one
+SELECT id, conversa_id, id_externo, direcao, tipo, conteudo, status, reacao, enviada_em, autor, enviada_por,
+       erro_codigo, erro_motivo
+FROM mensagens
+WHERE tenant_id = sqlc.arg(tenant_id) AND chave_idempotencia = sqlc.arg(chave_idempotencia)::uuid;
+
+-- name: RetomarFalhou :execrows
+-- A mesma chave depois de falhar tenta de novo; 0 linhas = outro pedido já retomou ou não falhou.
+UPDATE mensagens SET status = 'enviando', erro_codigo = NULL, erro_motivo = NULL
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND status = 'falhou';
+
+-- name: MarcarEnviada :execrows
+UPDATE mensagens SET status = 'enviada', id_externo = sqlc.arg(id_externo)::text
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND status = 'enviando';
+
+-- name: MarcarFalhou :execrows
+UPDATE mensagens SET status = 'falhou', erro_codigo = sqlc.narg(erro_codigo), erro_motivo = sqlc.arg(erro_motivo)::text
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND status = 'enviando';
+
+-- name: FecharJanela :exec
+-- Erro 131047 da Meta: a janela de 24 h já fechou, mesmo que o banco ainda a ache aberta.
+UPDATE conversas SET janela_aberta_ate = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND janela_aberta_ate > now();
+
+-- name: ApagarEco :execrows
+-- O eco do Instagram da nossa enviada pode chegar antes do MarcarEnviada e virar outra linha (sem chave): sai, e
+-- fica a nossa, com autor e enviada_por. Chamar na mesma transação, logo antes do MarcarEnviada.
+DELETE FROM mensagens
+WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo)::text
+  AND direcao = 'saida' AND chave_idempotencia IS NULL;
