@@ -56,6 +56,10 @@ type Conversa struct {
 	NaoLidas         int32
 	JanelaAbertaAte  pgtype.Timestamptz
 	CriadaEm         pgtype.Timestamptz
+	Atendimento      string
+	Motivo           pgtype.Text
+	AguardandoDesde  pgtype.Timestamptz
+	AssumidaPor      pgtype.UUID
 }
 
 type Mensagen struct {
@@ -72,6 +76,8 @@ type Mensagen struct {
 	EnviadaEm  pgtype.Timestamptz
 	CriadaEm   pgtype.Timestamptz
 	Reacao     pgtype.Text
+	Autor      pgtype.Text
+	EnviadaPor pgtype.UUID
 }
 
 type Movimentaco struct {
@@ -94,10 +100,34 @@ type Processo struct {
 	CriadoEm  pgtype.Timestamptz
 }
 
+type Sesso struct {
+	ID               pgtype.UUID
+	TenantID         pgtype.UUID
+	UsuarioID        pgtype.UUID
+	TokenHash        []byte
+	CriadaEm         pgtype.Timestamptz
+	UltimoUsoEm      pgtype.Timestamptz
+	ExpiraEm         pgtype.Timestamptz
+	ExpiraAbsolutaEm pgtype.Timestamptz
+	RevogadaEm       pgtype.Timestamptz
+	Ip               string
+}
+
 type Tenant struct {
 	ID       pgtype.UUID
 	Nome     string
 	CriadoEm pgtype.Timestamptz
+}
+
+type Usuario struct {
+	ID        pgtype.UUID
+	TenantID  pgtype.UUID
+	Email     string
+	Nome      string
+	Papel     string
+	SenhaHash string
+	Ativo     bool
+	CriadoEm  pgtype.Timestamptz
 }
 
 type WebhooksInstagram struct {
