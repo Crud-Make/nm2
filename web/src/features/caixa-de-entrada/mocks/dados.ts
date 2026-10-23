@@ -132,11 +132,25 @@ const humano = (minutos: number, texto: string, nome: string): Rascunho => ({
   status: "entregue",
 });
 
+type Midia = NonNullable<Mensagem["midia"]>;
+
+// os arquivos destes exemplos saem de mocks/midias.ts, pelo mime
+const midia = (mime: string, tamanho: number, extra: Partial<Midia> = {}): Midia => ({
+  disponivel: true,
+  mime,
+  tamanho,
+  ...extra,
+});
+const PDF = "application/pdf";
+
 const historicos: Record<string, Rascunho[]> = {
   "c-maria": [
     cliente(30, "Boa tarde! Fui demitida e não recebi a rescisão."),
     ia(29, "Boa tarde, Maria! Sinto muito. Você tem a carteira de trabalho e o termo de rescisão?"),
-    cliente(20, "Tenho sim, segue a foto", "imagem"),
+    {
+      ...cliente(20, "Tenho sim, segue a foto", "imagem"),
+      midia: midia("image/svg+xml", 48_213, { legenda: "Tenho sim, segue a foto" }),
+    },
     ia(19, "Recebi, obrigado. Pelo que você contou, cabe uma ação trabalhista."),
     cliente(4, "Quanto fica a ação? Preciso saber hoje"),
   ],
@@ -148,13 +162,41 @@ const historicos: Record<string, Rascunho[]> = {
   "c-joao": [
     cliente(40, "Vocês atendem despejo?"),
     ia(39, "Atendemos, sim. Pode me mandar o contrato de aluguel?"),
-    { ...cliente(30, "contrato.pdf", "documento"), reacao: "👍" },
+    {
+      ...cliente(30, undefined, "documento"),
+      midia: midia(PDF, 245_760, { nomeArquivo: "contrato.pdf" }),
+      reacao: "👍",
+    },
+    { ...cliente(29, undefined, "audio"), midia: midia("audio/wav", 32_044, { voz: true }) },
+    {
+      ...cliente(28, undefined, "video"),
+      midia: midia("video/mp4", 4_200_000, { disponivel: false }),
+    },
     ia(26, "Recebido! Um advogado analisa e retorna até amanhã."),
     cliente(25, "Perfeito, envio o contrato ainda hoje."),
   ],
   "c-beatriz": [
     cliente(200, "A audiência foi remarcada?"),
     humano(120, "Foi para quinta às 14h. Leve RG e carteira de trabalho.", "Ana Lima"),
+    {
+      ...humano(119, "", "Ana Lima"),
+      tipo: "documento",
+      texto: undefined,
+      status: "lida",
+      midia: midia(PDF, 1_572_864, { nomeArquivo: "intimacao-audiencia.pdf" }),
+    },
+    {
+      ...humano(118, "", "Ana Lima"),
+      tipo: "audio",
+      texto: undefined,
+      status: "tocada",
+      midia: midia("audio/wav", 32_044, { voz: true }),
+    },
+    {
+      ...humano(117, "Segue o endereço do fórum: Av. Brasil, 1000", "Ana Lima"),
+      status: "falhou",
+      erro: "a Meta não respondeu a tempo",
+    },
     cliente(90, "Obrigada, doutora!"),
   ],
   "c-carlos": [
