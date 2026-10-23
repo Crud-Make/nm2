@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// ErrCursorVencido: o Graph perdeu o estado do delta e a sincronização tem de recomeçar.
+// ErrCursorVencido avisa que o Graph perdeu o estado do delta e a sincronização tem de recomeçar.
 var ErrCursorVencido = errors.New("cursor delta vencido no microsoft graph")
 
 // Email é o que a leitura usa de uma mensagem da caixa de entrada.
@@ -64,12 +64,13 @@ func (c *Cliente) LerPagina(ctx context.Context, acesso, cursor string, desde ti
 		return Pagina{}, fmt.Errorf("montar leitura do graph: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+acesso)
-	req.Header.Set("Prefer", `outlook.body-content-type="text", odata.maxpagesize=50`)
+	// ImmutableId: o id do e-mail, chave da movimentação, não muda quando ele troca de pasta.
+	req.Header.Set("Prefer", `outlook.body-content-type="text", odata.maxpagesize=50, IdType="ImmutableId"`)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return Pagina{}, fmt.Errorf("ler caixa de entrada no graph: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }() // só leitura: erro ao fechar não muda o resultado
 	if resp.StatusCode != http.StatusOK {
 		return Pagina{}, erroDoGraph(resp)
 	}

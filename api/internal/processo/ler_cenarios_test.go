@@ -110,7 +110,7 @@ func TestLer_TokenVencidoRenovaEGravaCifrado(t *testing.T) {
 	if strings.Contains(string(cifrado), "renova-girado") {
 		t.Fatal("token gravado em claro")
 	}
-	tok, err := c.m.lerToken(cifrado)
+	tok, err := c.m.lerToken(c.tenant, cifrado)
 	if err != nil || tok.Renovacao != "renova-girado" {
 		t.Fatalf("token gravado = %+v, %v; quero o refresh token girado", tok, err)
 	}

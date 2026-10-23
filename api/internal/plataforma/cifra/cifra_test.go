@@ -13,14 +13,14 @@ func TestCifrarEDecifrar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cifrado, err := c.Cifrar([]byte("token secreto"))
+	cifrado, err := c.Cifrar([]byte("token secreto"), []byte("tenant-a"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if bytes.Contains(cifrado, []byte("token secreto")) {
 		t.Fatal("o texto aparece em claro no cifrado")
 	}
-	texto, err := c.Decifrar(cifrado)
+	texto, err := c.Decifrar(cifrado, []byte("tenant-a"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,15 +34,18 @@ func TestDecifrar_AlteradoFalha(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cifrado, err := c.Cifrar([]byte("token"))
+	cifrado, err := c.Cifrar([]byte("token"), []byte("tenant-a"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := c.Decifrar(cifrado, []byte("tenant-b")); err == nil {
+		t.Error("Decifrar com o tenant de outro = nil, quero erro")
+	}
 	cifrado[len(cifrado)-1] ^= 1
-	if _, err := c.Decifrar(cifrado); err == nil {
+	if _, err := c.Decifrar(cifrado, []byte("tenant-a")); err == nil {
 		t.Error("Decifrar de dado alterado = nil, quero erro")
 	}
-	if _, err := c.Decifrar([]byte{1, 2}); err == nil {
+	if _, err := c.Decifrar([]byte{1, 2}, nil); err == nil {
 		t.Error("Decifrar de dado curto = nil, quero erro")
 	}
 }

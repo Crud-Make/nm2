@@ -22,10 +22,15 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND provedor = sqlc.arg(provedor)
   AND cursor_delta IS NOT DISTINCT FROM sqlc.narg(anterior);
 
 -- name: RecomecarLeitura :execrows
--- Cursor vencido no Graph: recomeça a partir de agora, sem reprocessar a caixa; 0 linhas = outra leitura chegou antes.
-UPDATE contas_email SET cursor_delta = NULL, ler_desde = now()
+-- Cursor vencido no Graph: recomeça da última leitura boa, sem reprocessar a caixa (a UNIQUE do e-mail evita duplicar).
+UPDATE contas_email SET cursor_delta = NULL, ler_desde = COALESCE(lido_em, ler_desde)
 WHERE tenant_id = sqlc.arg(tenant_id) AND provedor = sqlc.arg(provedor)
   AND cursor_delta IS NOT DISTINCT FROM sqlc.narg(anterior);
+
+-- name: RenovarToken :execrows
+-- Só o token, e só da mesma caixa: reconectar outra caixa no meio da leitura não é desfeito; 0 linhas = reconectada.
+UPDATE contas_email SET token_cifrado = sqlc.arg(token_cifrado)
+WHERE tenant_id = sqlc.arg(tenant_id) AND provedor = sqlc.arg(provedor) AND endereco = sqlc.arg(endereco);
 
 -- name: GarantirProcesso :one
 -- DO UPDATE em vez de DO NOTHING: com leituras simultâneas, o id volta sempre (transaction-iso.md:58).

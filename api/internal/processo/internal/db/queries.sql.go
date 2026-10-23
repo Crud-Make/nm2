@@ -200,7 +200,7 @@ func (q *Queries) ListarMovimentacoes(ctx context.Context, arg ListarMovimentaco
 }
 
 const recomecarLeitura = `-- name: RecomecarLeitura :execrows
-UPDATE contas_email SET cursor_delta = NULL, ler_desde = now()
+UPDATE contas_email SET cursor_delta = NULL, ler_desde = COALESCE(lido_em, ler_desde)
 WHERE tenant_id = $1 AND provedor = $2
   AND cursor_delta IS NOT DISTINCT FROM $3
 `
@@ -211,9 +211,35 @@ type RecomecarLeituraParams struct {
 	Anterior pgtype.Text
 }
 
-// Cursor vencido no Graph: recomeça a partir de agora, sem reprocessar a caixa; 0 linhas = outra leitura chegou antes.
+// Cursor vencido no Graph: recomeça da última leitura boa, sem reprocessar a caixa (a UNIQUE do e-mail evita duplicar).
 func (q *Queries) RecomecarLeitura(ctx context.Context, arg RecomecarLeituraParams) (int64, error) {
 	result, err := q.db.Exec(ctx, recomecarLeitura, arg.TenantID, arg.Provedor, arg.Anterior)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const renovarToken = `-- name: RenovarToken :execrows
+UPDATE contas_email SET token_cifrado = $1
+WHERE tenant_id = $2 AND provedor = $3 AND endereco = $4
+`
+
+type RenovarTokenParams struct {
+	TokenCifrado []byte
+	TenantID     pgtype.UUID
+	Provedor     string
+	Endereco     string
+}
+
+// Só o token, e só da mesma caixa: reconectar outra caixa no meio da leitura não é desfeito; 0 linhas = reconectada.
+func (q *Queries) RenovarToken(ctx context.Context, arg RenovarTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renovarToken,
+		arg.TokenCifrado,
+		arg.TenantID,
+		arg.Provedor,
+		arg.Endereco,
+	)
 	if err != nil {
 		return 0, err
 	}

@@ -25,12 +25,16 @@ type msFalso struct {
 	renovacoes   int
 	ultimoAcesso string
 	ultimoDesde  time.Time
+	aoRenovar    func() // simula algo acontecendo enquanto a Microsoft responde
 }
 
 func (f *msFalso) Renovar(_ context.Context, renovacao string) (microsoft.Token, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.renovacoes++
+	if f.aoRenovar != nil {
+		f.aoRenovar()
+	}
 	return microsoft.Token{Acesso: "acesso-novo", Renovacao: renovacao + "-girado", ExpiraEm: time.Now().Add(time.Hour)}, nil
 }
 

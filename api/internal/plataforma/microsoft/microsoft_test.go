@@ -26,18 +26,18 @@ func TestLoginPorCodigo(t *testing.T) {
 		if r.FormValue("client_id") != "app-teste" || !strings.Contains(r.FormValue("scope"), "Mail.Read") {
 			t.Errorf("devicecode com form %v", r.Form)
 		}
-		fmt.Fprint(w, `{"device_code":"dc","message":"Acesse e digite ABC","interval":0}`)
+		_, _ = fmt.Fprint(w, `{"device_code":"dc","message":"Acesse e digite ABC","interval":0}`)
 	})
 	pedidos := 0
 	carga := base64.RawURLEncoding.EncodeToString([]byte(`{"preferred_username":"escritorio@exemplo.com"}`))
-	rotas.HandleFunc("POST /login/token", func(w http.ResponseWriter, r *http.Request) {
+	rotas.HandleFunc("POST /login/token", func(w http.ResponseWriter, _ *http.Request) {
 		pedidos++
 		if pedidos == 1 {
 			w.WriteHeader(http.StatusBadRequest)
-			fmt.Fprint(w, `{"error":"authorization_pending"}`)
+			_, _ = fmt.Fprint(w, `{"error":"authorization_pending"}`)
 			return
 		}
-		fmt.Fprintf(w, `{"access_token":"a","refresh_token":"r","expires_in":3600,"id_token":"x.%s.y"}`, carga)
+		_, _ = fmt.Fprintf(w, `{"access_token":"a","refresh_token":"r","expires_in":3600,"id_token":"x.%s.y"}`, carga)
 	})
 	c := clienteFalso(t, rotas)
 	codigo, err := c.IniciarLogin(t.Context())
@@ -57,7 +57,7 @@ func TestLoginRecusado(t *testing.T) {
 	rotas := http.NewServeMux()
 	rotas.HandleFunc("POST /login/token", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
-		fmt.Fprint(w, `{"error":"authorization_declined"}`)
+		_, _ = fmt.Fprint(w, `{"error":"authorization_declined"}`)
 	})
 	if _, _, err := clienteFalso(t, rotas).EsperarLogin(t.Context(), Codigo{}); err == nil {
 		t.Error("EsperarLogin recusado = nil, quero erro")
@@ -70,7 +70,7 @@ func TestRenovar(t *testing.T) {
 		if r.FormValue("grant_type") != "refresh_token" || r.FormValue("refresh_token") != "r1" {
 			t.Errorf("renovar com form %v", r.Form)
 		}
-		fmt.Fprint(w, `{"access_token":"a2","refresh_token":"r2","expires_in":3600}`)
+		_, _ = fmt.Fprint(w, `{"access_token":"a2","refresh_token":"r2","expires_in":3600}`)
 	})
 	tok, err := clienteFalso(t, rotas).Renovar(t.Context(), "r1")
 	if err != nil {
@@ -90,12 +90,12 @@ func TestLerPagina_SegueAteODeltaLink(t *testing.T) {
 			t.Errorf("pedido ao graph: %v %v", r.Header, r.URL)
 		}
 		if r.URL.Query().Get("$skiptoken") == "" {
-			fmt.Fprintf(w, `{"value":[{"id":"m1","subject":"Intimação","receivedDateTime":"2026-10-22T10:00:00Z",
+			_, _ = fmt.Fprintf(w, `{"value":[{"id":"m1","subject":"Intimação","receivedDateTime":"2026-10-22T10:00:00Z",
 				"body":{"content":"texto"},"from":{"emailAddress":{"address":"tj@jus.br"}}}],
 				"@odata.nextLink":"%s/graph/me/mailFolders/inbox/messages/delta?changeType=created&$skiptoken=p2"}`, base)
 			return
 		}
-		fmt.Fprintf(w, `{"value":[],"@odata.deltaLink":"%s/graph/me/mailFolders/inbox/messages/delta?$deltatoken=d"}`, base)
+		_, _ = fmt.Fprintf(w, `{"value":[],"@odata.deltaLink":"%s/graph/me/mailFolders/inbox/messages/delta?$deltatoken=d"}`, base)
 	})
 	c := clienteFalso(t, rotas)
 	base = strings.TrimSuffix(c.graph, "/graph")
@@ -127,7 +127,7 @@ func TestLerPagina_CursorVencido(t *testing.T) {
 		"410": func(w http.ResponseWriter) { w.WriteHeader(http.StatusGone) },
 		"syncStateNotFound": func(w http.ResponseWriter) {
 			w.WriteHeader(http.StatusBadRequest)
-			fmt.Fprint(w, `{"error":{"code":"SyncStateNotFound"}}`)
+			_, _ = fmt.Fprint(w, `{"error":{"code":"SyncStateNotFound"}}`)
 		},
 	} {
 		t.Run(nome, func(t *testing.T) {

@@ -35,22 +35,22 @@ func New(chaveBase64 string) (*Cifra, error) {
 	return &Cifra{aead: aead}, nil
 }
 
-// Cifrar devolve nonce seguido do texto cifrado: o nonce aleatório vai junto para decifrar.
-func (c *Cifra) Cifrar(texto []byte) ([]byte, error) {
+// Cifrar devolve nonce seguido do texto cifrado; associado (o tenant) prende o cifrado ao dono.
+func (c *Cifra) Cifrar(texto, associado []byte) ([]byte, error) {
 	nonce := make([]byte, c.aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, fmt.Errorf("gerar nonce: %w", err)
 	}
-	return c.aead.Seal(nonce, nonce, texto, nil), nil
+	return c.aead.Seal(nonce, nonce, texto, associado), nil
 }
 
-// Decifrar falha se o dado foi alterado ou cifrado com outra chave.
-func (c *Cifra) Decifrar(dado []byte) ([]byte, error) {
+// Decifrar falha se o dado foi alterado, cifrado com outra chave ou com outro dado associado.
+func (c *Cifra) Decifrar(dado, associado []byte) ([]byte, error) {
 	n := c.aead.NonceSize()
 	if len(dado) < n {
 		return nil, errors.New("dado cifrado curto demais")
 	}
-	texto, err := c.aead.Open(nil, dado[:n], dado[n:], nil)
+	texto, err := c.aead.Open(nil, dado[:n], dado[n:], associado)
 	if err != nil {
 		return nil, fmt.Errorf("decifrar: %w", err)
 	}

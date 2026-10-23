@@ -44,7 +44,7 @@ func (c *Cliente) postar(ctx context.Context, endereco string, form url.Values, 
 	if err != nil {
 		return fmt.Errorf("chamar login da microsoft: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }() // só leitura: erro ao fechar não muda o resultado
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(destino); err != nil {
 		return fmt.Errorf("ler resposta do login da microsoft (status %d): %w", resp.StatusCode, err)
 	}

@@ -62,19 +62,19 @@ func (m *Modulo) lerConta(ctx context.Context, tenantID pgtype.UUID) error {
 	}
 }
 
-// recomecar zera o cursor vencido: a próxima rodada lê a partir de agora, sem reprocessar a caixa.
+// recomecar zera o cursor vencido: a próxima rodada lê desde a última leitura boa, sem reprocessar a caixa.
 func (m *Modulo) recomecar(ctx context.Context, tenantID pgtype.UUID, cursor pgtype.Text) error {
 	_, err := db.New(m.pool).RecomecarLeitura(ctx, db.RecomecarLeituraParams{TenantID: tenantID, Provedor: provedor, Anterior: cursor})
 	if err != nil {
 		return fmt.Errorf("recomeçar leitura: %w", err)
 	}
-	slog.WarnContext(ctx, "cursor do e-mail vencido no graph; leitura recomeça a partir de agora", "tenant_id", tenantID.String())
+	slog.WarnContext(ctx, "cursor do e-mail vencido no graph; leitura recomeça da última leitura boa", "tenant_id", tenantID.String())
 	return nil
 }
 
 // tokenValido renova com folga de 5 min e grava o par novo, porque a Microsoft pode girar o refresh token.
 func (m *Modulo) tokenValido(ctx context.Context, tenantID pgtype.UUID, endereco string, cifrado []byte) (microsoft.Token, error) {
-	tok, err := m.lerToken(cifrado)
+	tok, err := m.lerToken(tenantID, cifrado)
 	if err != nil {
 		return microsoft.Token{}, err
 	}
@@ -85,7 +85,20 @@ func (m *Modulo) tokenValido(ctx context.Context, tenantID pgtype.UUID, endereco
 	if err != nil {
 		return microsoft.Token{}, err
 	}
-	return tok, m.salvarToken(ctx, tenantID, endereco, tok)
+	novo, err := m.cifrarToken(tenantID, tok)
+	if err != nil {
+		return microsoft.Token{}, err
+	}
+	n, err := db.New(m.pool).RenovarToken(ctx, db.RenovarTokenParams{
+		TokenCifrado: novo, TenantID: tenantID, Provedor: provedor, Endereco: endereco,
+	})
+	if err != nil {
+		return microsoft.Token{}, fmt.Errorf("gravar token renovado: %w", err)
+	}
+	if n == 0 {
+		return microsoft.Token{}, errors.New("caixa reconectada durante a leitura; a próxima rodada usa a nova")
+	}
+	return tok, nil
 }
 
 // gravarPagina grava as movimentações e avança o cursor na mesma transação: ou os dois, ou nenhum.
