@@ -26,7 +26,7 @@ func novoCursor(em time.Time, id pgtype.UUID) Cursor {
 	return Cursor(base64.RawURLEncoding.EncodeToString(b))
 }
 
-// posicao devolve o ponto de corte; cursor vazio começa do topo com ('infinity', uuid máximo).
+// posicao é o corte da ordem decrescente; cursor vazio começa do topo com ('infinity', uuid máximo).
 func (c Cursor) posicao() (pgtype.Timestamptz, pgtype.UUID, error) {
 	if c == "" {
 		topo := pgtype.UUID{Valid: true}
@@ -35,6 +35,18 @@ func (c Cursor) posicao() (pgtype.Timestamptz, pgtype.UUID, error) {
 		}
 		return pgtype.Timestamptz{InfinityModifier: pgtype.Infinity, Valid: true}, topo, nil
 	}
+	return c.decodificar()
+}
+
+// posicaoCrescente é o corte da ordem crescente; cursor vazio começa com ('-infinity', uuid zero).
+func (c Cursor) posicaoCrescente() (pgtype.Timestamptz, pgtype.UUID, error) {
+	if c == "" {
+		return pgtype.Timestamptz{InfinityModifier: pgtype.NegativeInfinity, Valid: true}, pgtype.UUID{Valid: true}, nil
+	}
+	return c.decodificar()
+}
+
+func (c Cursor) decodificar() (pgtype.Timestamptz, pgtype.UUID, error) {
 	b, err := base64.RawURLEncoding.DecodeString(string(c))
 	if err != nil || len(b) != tamanhoCursor {
 		return pgtype.Timestamptz{}, pgtype.UUID{}, ErrCursorInvalido

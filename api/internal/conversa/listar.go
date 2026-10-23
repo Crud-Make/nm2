@@ -14,11 +14,15 @@ import (
 // Banco é o que as consultas precisam: pool ou transação.
 type Banco = db.DBTX
 
-// ErrFiltroInvalido vira 400 na rota: canal fora dos conhecidos.
+// ErrFiltroInvalido vira 400 na rota: canal ou aba fora dos conhecidos.
 var ErrFiltroInvalido = errors.New("filtro inválido")
+
+// AbaPrecisa é a aba "Precisa de você": só o que a IA passou ao humano, quem espera há mais tempo primeiro.
+const AbaPrecisa = "precisa"
 
 // Filtro da lista de conversas; zero vale "todas, do topo, 30 por página".
 type Filtro struct {
+	Aba        string // "" (todas) ou AbaPrecisa
 	Canal      string // "", "whatsapp" ou "instagram"
 	SoNaoLidas bool
 	Cursor     Cursor
@@ -35,6 +39,10 @@ type Resumo struct {
 	ContatoID        pgtype.UUID
 	ContatoNome      string
 	ContatoIDExterno string
+	Atendimento      string // ia, aguardando_humano ou humano
+	Motivo           string
+	AguardandoDesde  time.Time // zero fora de aguardando_humano
+	AssumidaPor      pgtype.UUID
 }
 
 // PaginaConversas traz a página e o cursor da próxima, vazio quando acabou.
@@ -43,35 +51,78 @@ type PaginaConversas struct {
 	Proximo   Cursor
 }
 
-// ListarConversas ordena por última mensagem e id, numa query só e com o nome do contato junto.
+// ListarConversas pagina por cursor numa query só, já com o contato; a aba escolhe a ordem.
 func ListarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtro) (PaginaConversas, error) {
-	if f.Canal != "" && f.Canal != "whatsapp" && f.Canal != "instagram" {
+	if f.Canal != "" && f.Canal != "whatsapp" && f.Canal != "instagram" || f.Aba != "" && f.Aba != AbaPrecisa {
 		return PaginaConversas{}, ErrFiltroInvalido
 	}
-	em, id, err := f.Cursor.posicao()
+	limite := limiteValido(f.Limite, 30)
+	linhas, err := buscarConversas(ctx, db.New(b), tenantID, f, limite+1) // a sobra diz se há próxima
 	if err != nil {
 		return PaginaConversas{}, err
-	}
-	limite := limiteValido(f.Limite, 30)
-	linhas, err := db.New(b).ListarConversas(ctx, db.ListarConversasParams{
-		TenantID: tenantID, Canal: pgtype.Text{String: f.Canal, Valid: f.Canal != ""},
-		SoNaoLidas: f.SoNaoLidas, CursorEm: em, CursorID: id, Limite: limite + 1, // a sobra diz se há próxima
-	})
-	if err != nil {
-		return PaginaConversas{}, fmt.Errorf("listar conversas: %w", err)
 	}
 	var p PaginaConversas
 	for i, l := range linhas {
 		if i == int(limite) {
-			ultima := p.Conversas[i-1]
-			p.Proximo = novoCursor(ultima.UltimaMensagemEm, ultima.ID)
+			p.Proximo = cursorDaAba(f.Aba, p.Conversas[i-1])
 			break
 		}
-		p.Conversas = append(p.Conversas, Resumo{
-			ID: l.ID, Canal: l.Canal, Previa: l.Previa, NaoLidas: l.NaoLidas,
-			UltimaMensagemEm: l.UltimaMensagemEm.Time, ContatoID: l.ContatoID,
-			ContatoNome: l.ContatoNome, ContatoIDExterno: l.ContatoIDExterno,
-		})
+		p.Conversas = append(p.Conversas, resumoDe(l))
 	}
 	return p, nil
+}
+
+func buscarConversas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filtro, n int32) ([]db.ListarConversasRow, error) {
+	if f.Aba == AbaPrecisa {
+		return buscarPrecisaDeVoce(ctx, q, tenantID, f, n)
+	}
+	em, id, err := f.Cursor.posicao()
+	if err != nil {
+		return nil, err
+	}
+	linhas, err := q.ListarConversas(ctx, db.ListarConversasParams{
+		TenantID: tenantID, Canal: pgtype.Text{String: f.Canal, Valid: f.Canal != ""},
+		SoNaoLidas: f.SoNaoLidas, CursorEm: em, CursorID: id, Limite: n,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("listar conversas: %w", err)
+	}
+	return linhas, nil
+}
+
+func buscarPrecisaDeVoce(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filtro, n int32) ([]db.ListarConversasRow, error) {
+	em, id, err := f.Cursor.posicaoCrescente()
+	if err != nil {
+		return nil, err
+	}
+	linhas, err := q.ListarPrecisaDeVoce(ctx, db.ListarPrecisaDeVoceParams{
+		TenantID: tenantID, Canal: pgtype.Text{String: f.Canal, Valid: f.Canal != ""},
+		SoNaoLidas: f.SoNaoLidas, CursorEm: em, CursorID: id, Limite: n,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("listar precisa de você: %w", err)
+	}
+	convertidas := make([]db.ListarConversasRow, len(linhas))
+	for i, l := range linhas {
+		convertidas[i] = db.ListarConversasRow(l) // as duas queries devolvem as mesmas colunas
+	}
+	return convertidas, nil
+}
+
+// cursorDaAba marca a posição pela coluna que ordena a aba.
+func cursorDaAba(aba string, ultima Resumo) Cursor {
+	if aba == AbaPrecisa {
+		return novoCursor(ultima.AguardandoDesde, ultima.ID)
+	}
+	return novoCursor(ultima.UltimaMensagemEm, ultima.ID)
+}
+
+func resumoDe(l db.ListarConversasRow) Resumo {
+	return Resumo{
+		ID: l.ID, Canal: l.Canal, Previa: l.Previa, NaoLidas: l.NaoLidas,
+		UltimaMensagemEm: l.UltimaMensagemEm.Time, ContatoID: l.ContatoID,
+		ContatoNome: l.ContatoNome, ContatoIDExterno: l.ContatoIDExterno,
+		Atendimento: l.Atendimento, Motivo: l.Motivo.String,
+		AguardandoDesde: l.AguardandoDesde.Time, AssumidaPor: l.AssumidaPor,
+	}
 }
