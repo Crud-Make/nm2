@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -23,11 +24,42 @@ func (e *Envio) Situacao(ctx context.Context, tenantID pgtype.UUID) (meta.Situac
 	if err != nil {
 		return meta.Situacao{}, fmt.Errorf("situação do canal whatsapp: %w", err)
 	}
+	numero := c.NumeroExibido.String
+	if numero == "" && c.TemToken {
+		numero = e.preencherNumero(ctx, tenantID)
+	}
+	if numero == "" {
+		numero = c.PhoneNumberID
+	}
 	return meta.Situacao{
-		Existe: true, Conta: c.PhoneNumberID, TemToken: c.TemToken,
+		Existe: true, Conta: numero, TemToken: c.TemToken,
 		GravadoEm: c.TokenGravadoEm.Time, CaiuEm: c.CaiuEm.Time,
 	}, nil
 }
+
+// preencherNumero pergunta à Meta o número como a pessoa lê, uma vez, e guarda; falhar só deixa o id no cartão.
+func (e *Envio) preencherNumero(ctx context.Context, tenantID pgtype.UUID) string {
+	ctx, cancelar := context.WithTimeout(ctx, prazoDoNome)
+	defer cancelar()
+	c, err := e.canal(ctx, tenantID)
+	if err != nil {
+		return ""
+	}
+	numero, err := meta.IDDaConta(ctx, e.http, e.base+"/"+c.phoneNumberID+"?fields=display_phone_number", c.token, "display_phone_number")
+	if err == nil {
+		err = db.New(e.pool).GravarNumeroExibido(ctx, db.GravarNumeroExibidoParams{
+			NumeroExibido: pgtype.Text{String: numero, Valid: true}, TenantID: tenantID, PhoneNumberID: c.phoneNumberID,
+		})
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "número do whatsapp não lido na Meta", "erro", err)
+		return ""
+	}
+	return numero
+}
+
+// prazoDoNome é curto: o cartão de Conexões não espera a Meta.
+const prazoDoNome = 3 * time.Second
 
 // TrocarToken confere na Meta que o token é do número do escritório e só então grava (cifrado).
 // Canal inexistente: ErrCanalDesconhecido. Token recusado, de outra conta ou Meta fora: erros de meta, nada gravado.

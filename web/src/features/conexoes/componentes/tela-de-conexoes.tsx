@@ -19,7 +19,7 @@ interface Props {
 export function TelaDeConexoes({ admin, aberto, aoAbrir, movimentacoes, agenda }: Props) {
   const consulta = useConexoes();
   return (
-    <main className="mx-auto max-w-5xl space-y-4 p-4 md:p-8">
+    <main className="max-w-5xl space-y-6 p-4 md:px-10 md:py-8">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-lg font-semibold">Conexões</h1>
         {consulta.data !== undefined && <Resumo conexoes={consulta.data} />}
@@ -34,7 +34,7 @@ export function TelaDeConexoes({ admin, aberto, aoAbrir, movimentacoes, agenda }
           aoTentar={() => void consulta.refetch()}
         />
       ) : (
-        <div className="divide-y rounded-xl border bg-card">
+        <div className="divide-y border-y">
           <CabecalhoDaTabela />
           {consulta.data.map((conexao) => (
             <Cartao
@@ -56,13 +56,13 @@ function CabecalhoDaTabela() {
   return (
     <div
       aria-hidden
-      className={`${COLUNAS} hidden px-5 py-2 text-xs font-medium text-muted-foreground md:grid`}
+      className={`${COLUNAS} hidden py-2 text-xs font-medium text-muted-foreground md:grid`}
     >
       <span>Conexão</span>
       <span>Conta</span>
       <span>Situação</span>
       <span>Última atividade</span>
-      <span className="justify-self-end">Ação</span>
+      <span />
     </div>
   );
 }

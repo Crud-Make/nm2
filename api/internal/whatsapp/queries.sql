@@ -30,9 +30,13 @@ LIMIT 1;
 UPDATE canais_whatsapp SET token_cifrado = sqlc.arg(token_cifrado), token_gravado_em = now(), caiu_em = NULL
 WHERE tenant_id = sqlc.arg(tenant_id) AND phone_number_id = sqlc.arg(phone_number_id);
 
+-- name: GravarNumeroExibido :exec
+UPDATE canais_whatsapp SET numero_exibido = sqlc.arg(numero_exibido)
+WHERE tenant_id = sqlc.arg(tenant_id) AND phone_number_id = sqlc.arg(phone_number_id);
+
 -- name: SituacaoCanal :one
 -- Hoje a conversa não diz a conta: com mais de uma no escritório, vale a mais antiga.
-SELECT phone_number_id, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
+SELECT phone_number_id, numero_exibido, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
 FROM canais_whatsapp
 WHERE tenant_id = $1
 ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id

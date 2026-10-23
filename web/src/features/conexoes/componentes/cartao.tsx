@@ -26,7 +26,7 @@ export function Cartao({ conexao, admin, aberto, aoAlternar, conteudo }: Props) 
   const [painel, setPainel] = useState<Painel>();
   const nome = NOMES[tipo];
   return (
-    <section aria-label={nome} className="px-5 py-4">
+    <section aria-label={nome} className="py-4">
       <div className={COLUNAS}>
         <h2 className="font-semibold">{nome}</h2>
         <p className="truncate text-sm text-muted-foreground tabular-nums">
@@ -34,7 +34,7 @@ export function Cartao({ conexao, admin, aberto, aoAlternar, conteudo }: Props) 
         </p>
         <Selo situacao={situacao} />
         <p className="text-sm text-muted-foreground tabular-nums">
-          {ultimaEm === undefined ? "Nada recebido ainda" : dataEHora(ultimaEm)}
+          {ultimaEm === undefined ? "—" : dataEHora(ultimaEm)}
         </p>
         <div className="mt-2 md:mt-0 md:justify-self-end">
           <Acao
@@ -103,12 +103,16 @@ function Acao({ conexao, admin, aberto, painel, aoPainel, aoAlternar }: PropsDaA
     );
   }
   if (tipo === "outlook" && admin && situacao !== "conectado" && painel !== "outlook") {
-    return <Button onClick={() => aoPainel("outlook")}>Conectar Outlook</Button>;
+    return (
+      <Button variante="contorno" onClick={() => aoPainel("outlook")}>
+        Conectar Outlook
+      </Button>
+    );
   }
   if (tipo === "outlook" || (tipo === "google_agenda" && admin)) {
     const rotulo = tipo === "outlook" ? "Ver movimentações" : "Abrir agenda";
     return (
-      <Button variante="fantasma" aria-expanded={aberto} onClick={() => aoAlternar(!aberto)}>
+      <Button variante="contorno" aria-expanded={aberto} onClick={() => aoAlternar(!aberto)}>
         {aberto ? "Fechar" : rotulo}
       </Button>
     );
