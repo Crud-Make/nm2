@@ -16,6 +16,7 @@ ajustada em 22/10/2026 com o Instagram dentro do MVP.
 | 3 | Enviar mensagens | Texto, áudio, imagem e PDF; tiquinhos; bloqueio com a janela de 24 h fechada | — | — |
 | 4 | Atribuição | Assumir e transferir; abas Minhas, Não atribuídas e Todas | — | — |
 | 5 | Contatos | Lista, busca e ficha com etiquetas e histórico | — | — |
+| 13 | **Captação de leads** (o foco do produto, Thiago 23/10) | Lead do site, do anúncio da Meta ou de outro sistema aparece na caixa, entra no funil e a IA chama no WhatsApp | [011](../specs/011-captacao-de-leads.md) | — |
 | 6 | Funil kanban | Novo → Qualificado → Reunião → Fechado ou Perdido (motivo obrigatório) | — | — |
 | 7 | Templates da Meta | Criar, acompanhar a aprovação e enviar fora da janela | — | — |
 | 8 | Respostas rápidas | `/documentos` vira o texto pronto | — | — |
@@ -42,6 +43,6 @@ Tarefas, agenda (Google), automações, LGPD (exportar e apagar), marca própria
 | Feature | Por quê |
 |---|---|
 | Campanha em massa | Cara na Meta, arrisca o número, e a OAB restringe |
-| Prospecção ativa | A OAB proíbe a captação ativa |
+| Prospecção ativa (abordagem fria, lista comprada) | A OAB proíbe a captação **ativa**; o lead que chega sozinho (site, anúncio, indicação) é captação passiva e é o foco do produto (feature 13) |
 | Propostas comerciais, cobrança e financeiro | O escritório já tem ERP |
 | Telefonia, QR code (WAHA), tradução, extensões | Fora do produto; só a API oficial e só português |
