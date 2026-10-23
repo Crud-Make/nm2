@@ -1,0 +1,76 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import type { FiltrosDaCaixa } from "../../busca";
+import { handlerDeContagem } from "../../mocks/busca";
+import { criarConversas } from "../../mocks/dados";
+import { CaixaDeEntrada } from "../caixa-de-entrada";
+
+const servidor = setupServer();
+beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  servidor.resetHandlers();
+  vi.useRealTimers();
+});
+afterAll(() => servidor.close());
+
+const vazio = () => HttpResponse.json({ itens: [] });
+
+function montar(filtros: FiltrosDaCaixa, aoMudar = vi.fn()) {
+  servidor.use(http.get("*/v1/conversas", vazio), handlerDeContagem(criarConversas(), 0));
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <CaixaDeEntrada filtros={filtros} euId="eu" euNome="Ana" aoMudar={aoMudar} />
+    </QueryClientProvider>,
+  );
+  return aoMudar;
+}
+
+describe("busca e contadores", () => {
+  it("só envia o termo à URL após 300 ms e com 2+ letras", () => {
+    vi.useFakeTimers();
+    const aoMudar = montar({ aba: "todas" });
+    const campo = screen.getByPlaceholderText("Buscar por nome, telefone ou mensagem");
+    fireEvent.change(campo, { target: { value: "m" } });
+    act(() => void vi.advanceTimersByTime(400));
+    expect(aoMudar).not.toHaveBeenCalled();
+    fireEvent.change(campo, { target: { value: "mar" } });
+    act(() => void vi.advanceTimersByTime(299));
+    expect(aoMudar).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(2));
+    expect(aoMudar).toHaveBeenCalledWith({ busca: "mar", conversa: undefined });
+  });
+
+  it("o termo da URL volta no campo ao recarregar", () => {
+    montar({ aba: "todas", busca: "maria" });
+    const campo = screen.getByPlaceholderText("Buscar por nome, telefone ou mensagem");
+    expect((campo as HTMLInputElement).value).toBe("maria");
+  });
+
+  it("abas mostram a contagem da API", async () => {
+    montar({ aba: "todas" });
+    expect(await screen.findByRole("tab", { name: /Precisa de você\s*\d+/ })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: /Todas\s*\d+/ })).toBeTruthy();
+  });
+
+  it("sem resultado com filtro mostra Limpar filtros, nunca a caixa vazia", async () => {
+    const aoMudar = montar({ aba: "todas", busca: "zzz" });
+    expect(await screen.findByText("Nenhuma conversa com esses filtros")).toBeTruthy();
+    expect(screen.queryByText("Nenhuma conversa ainda")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(aoMudar).toHaveBeenCalledWith({
+      canal: undefined,
+      naoLidas: undefined,
+      busca: undefined,
+    });
+  });
+
+  it("sem filtro e sem conversa mantém a mensagem de caixa vazia", async () => {
+    montar({ aba: "todas" });
+    expect(await screen.findByText("Nenhuma conversa ainda")).toBeTruthy();
+  });
+});

@@ -1,8 +1,11 @@
 import { cn } from "cn";
+import { useEffect, useState } from "react";
 
 import type { Canal } from "@/api/tipos";
 
-import type { FiltrosDaCaixa } from "../../busca";
+import { Input } from "@/ui/input";
+
+import { type FiltrosDaCaixa, termoDeBusca } from "../../busca";
 
 const canais: { valor: Canal | undefined; rotulo: string }[] = [
   { valor: undefined, rotulo: "Todos" },
@@ -24,31 +27,66 @@ interface Props {
   aoMudar: (mudanca: Partial<FiltrosDaCaixa>) => void;
 }
 
+export const ESPERA_DA_BUSCA = 300;
+
+// o texto digitado é local; só o termo com 2+ letras, depois de 300 ms parado, vai para a URL
+function CampoDeBusca({ filtros, aoMudar }: Props) {
+  const [texto, setTexto] = useState(filtros.busca ?? "");
+  const termo = termoDeBusca(texto);
+  useEffect(() => {
+    if (termo === filtros.busca) return;
+    const espera = setTimeout(
+      () => aoMudar({ busca: termo, conversa: undefined }),
+      ESPERA_DA_BUSCA,
+    );
+    return () => clearTimeout(espera);
+  }, [termo, filtros.busca, aoMudar]);
+  // "Limpar filtros" apaga o termo da URL; o campo acompanha (ajuste durante a renderização)
+  const [vistaNaUrl, setVistaNaUrl] = useState(filtros.busca);
+  if (vistaNaUrl !== filtros.busca) {
+    setVistaNaUrl(filtros.busca);
+    if (filtros.busca === undefined && termo !== undefined) setTexto("");
+  }
+  return (
+    <Input
+      type="search"
+      aria-label="Buscar conversas"
+      placeholder="Buscar por nome, telefone ou mensagem"
+      maxLength={80}
+      value={texto}
+      onChange={(e) => setTexto(e.target.value)}
+    />
+  );
+}
+
 export function Filtros({ filtros, aoMudar }: Props) {
   const soNaoLidas = filtros.naoLidas === 1;
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <div role="group" aria-label="Canal" className="flex gap-1.5">
-        {canais.map(({ valor, rotulo }) => (
-          <button
-            key={rotulo}
-            type="button"
-            aria-pressed={filtros.canal === valor}
-            className={estiloDoChip(filtros.canal === valor)}
-            onClick={() => aoMudar({ canal: valor, conversa: undefined })}
-          >
-            {rotulo}
-          </button>
-        ))}
+    <div className="space-y-2.5">
+      <CampoDeBusca filtros={filtros} aoMudar={aoMudar} />
+      <div className="flex flex-wrap items-center gap-1.5">
+        <div role="group" aria-label="Canal" className="flex gap-1.5">
+          {canais.map(({ valor, rotulo }) => (
+            <button
+              key={rotulo}
+              type="button"
+              aria-pressed={filtros.canal === valor}
+              className={estiloDoChip(filtros.canal === valor)}
+              onClick={() => aoMudar({ canal: valor, conversa: undefined })}
+            >
+              {rotulo}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          aria-pressed={soNaoLidas}
+          className={cn(estiloDoChip(soNaoLidas), "ml-auto")}
+          onClick={() => aoMudar({ naoLidas: soNaoLidas ? undefined : 1 })}
+        >
+          Só não lidas
+        </button>
       </div>
-      <button
-        type="button"
-        aria-pressed={soNaoLidas}
-        className={cn(estiloDoChip(soNaoLidas), "ml-auto")}
-        onClick={() => aoMudar({ naoLidas: soNaoLidas ? undefined : 1 })}
-      >
-        Só não lidas
-      </button>
     </div>
   );
 }
