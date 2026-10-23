@@ -200,7 +200,7 @@ func (q *Queries) ListarMovimentacoes(ctx context.Context, arg ListarMovimentaco
 }
 
 const recomecarLeitura = `-- name: RecomecarLeitura :execrows
-UPDATE contas_email SET cursor_delta = NULL, ler_desde = COALESCE(lido_em, ler_desde)
+UPDATE contas_email SET cursor_delta = NULL, ler_desde = COALESCE(lido_em - interval '5 minutes', ler_desde)
 WHERE tenant_id = $1 AND provedor = $2
   AND cursor_delta IS NOT DISTINCT FROM $3
 `

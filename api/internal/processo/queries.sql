@@ -23,7 +23,7 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND provedor = sqlc.arg(provedor)
 
 -- name: RecomecarLeitura :execrows
 -- Cursor vencido no Graph: recomeça da última leitura boa, sem reprocessar a caixa (a UNIQUE do e-mail evita duplicar).
-UPDATE contas_email SET cursor_delta = NULL, ler_desde = COALESCE(lido_em, ler_desde)
+UPDATE contas_email SET cursor_delta = NULL, ler_desde = COALESCE(lido_em - interval '5 minutes', ler_desde)
 WHERE tenant_id = sqlc.arg(tenant_id) AND provedor = sqlc.arg(provedor)
   AND cursor_delta IS NOT DISTINCT FROM sqlc.narg(anterior);
 

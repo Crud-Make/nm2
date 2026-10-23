@@ -44,19 +44,20 @@ func TestLer_CursorVencidoRecomecaDaUltimaLeitura(t *testing.T) {
 		t.Fatalf("cursor vencido devia recomeçar sem erro: %v", err)
 	}
 	cursor, lerDesde := c.conta(t)
-	if cursor != "" || !lerDesde.Equal(lidoEm) {
-		t.Fatalf("após cursor vencido: cursor %q, ler_desde %v; quero vazio e a última leitura %v", cursor, lerDesde, lidoEm)
+	recomeco := lidoEm.Add(-5 * time.Minute) // folga para relógio e e-mail chegado durante a última leitura
+	if cursor != "" || !lerDesde.Equal(recomeco) {
+		t.Fatalf("após cursor vencido: cursor %q, ler_desde %v; quero vazio e %v", cursor, lerDesde, recomeco)
 	}
 
 	antes := email("antes", "Intimação "+cnjCliente, "")
-	antes.RecebidoEm = lidoEm.Add(-time.Second)
+	antes.RecebidoEm = recomeco.Add(-time.Second)
 	c.ms.paginas[""] = microsoft.Pagina{Proxima: "delta2", Fim: true, Emails: []microsoft.Email{antes, email("durante", "Processo "+cnjNovo, "")}}
 	if err := c.m.lerConta(t.Context(), c.tenant); err != nil {
 		t.Fatal(err)
 	}
 	quero := map[string]string{"durante": cnjNovo + " sem-cliente"}
 	if obtido := c.movimentacoes(t); !maps.Equal(obtido, quero) {
-		t.Errorf("movimentações = %v, quero só o e-mail chegado depois da última leitura %v", obtido, quero)
+		t.Errorf("movimentações = %v, quero só o e-mail chegado depois do recomeço %v", obtido, quero)
 	}
 	if cursor := c.cursor(t); cursor != "delta2" {
 		t.Errorf("cursor = %q, quero delta2", cursor)
