@@ -12,6 +12,7 @@ type Config struct {
 	Endereco             string // endereço do HTTP, por exemplo ":8080"
 	MetaAppSecret        string // chave do X-Hub-Signature-256 dos webhooks da Meta
 	InstagramVerifyToken string // o Instagram tem uma URL de webhook só por app
+	InstagramAppSecret   string // no login do Instagram, a Meta assina o webhook com a chave do app do Instagram
 	ChaveCifra           string // base64 de 32 bytes; cifra o token da Microsoft
 	MicrosoftClientID    string // app público registrado no Entra
 }
@@ -23,6 +24,7 @@ func Carregar(getenv func(string) string) (Config, error) {
 		Endereco:             getenv("ENDERECO"),
 		MetaAppSecret:        getenv("META_APP_SECRET"),
 		InstagramVerifyToken: getenv("INSTAGRAM_VERIFY_TOKEN"),
+		InstagramAppSecret:   getenv("INSTAGRAM_APP_SECRET"),
 		ChaveCifra:           getenv("CHAVE_CIFRA"),
 		MicrosoftClientID:    getenv("MICROSOFT_CLIENT_ID"),
 	}
@@ -39,6 +41,9 @@ func Carregar(getenv func(string) string) (Config, error) {
 	}
 	if c.InstagramVerifyToken == "" {
 		faltando = append(faltando, "INSTAGRAM_VERIFY_TOKEN")
+	}
+	if c.InstagramAppSecret == "" {
+		faltando = append(faltando, "INSTAGRAM_APP_SECRET")
 	}
 	if len(faltando) > 0 {
 		return Config{}, fmt.Errorf("variáveis de ambiente faltando: %s", strings.Join(faltando, ", "))
