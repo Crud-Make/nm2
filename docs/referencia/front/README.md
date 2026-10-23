@@ -7,7 +7,7 @@ Cada arquivo traz a fonte e a data. **Em dúvida, vale a original; a assinatura 
 | Pasta | O que é | Para quê |
 |---|---|---|
 | `react/` | react.dev: hooks, regras e guias de efeito e estado | `ref-*` é a API; `learn-*` é o porquê; `rules-*` são as regras dos hooks |
-| `typescript/` | Handbook v2 e Utility Types | Tipos, narrowing, genéricos, tipos condicionais e mapeados |
+| `typescript/` | Handbook v2, Utility Types, *Do's and Don'ts*, opções do `tsconfig` que usamos, novidades 5.5–5.9 | Tipos, narrowing, genéricos; `boas-praticas-*` é o guia oficial de estilo; `tsconfig-*` explica o `strict` e cia. |
 | `tanstack-query/` | Guias do TanStack Query (React) | Query keys, mutations, invalidação, otimista, testes |
 | `tanstack-router/` | Guias do TanStack Router | Rotas por arquivo, type-safety, loaders, search params, rota autenticada |
 | `openapi-fetch/` | Cliente gerado do contrato | Chamadas, middleware de auth, testes |
