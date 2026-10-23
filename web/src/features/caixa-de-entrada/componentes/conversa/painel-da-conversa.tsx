@@ -41,6 +41,7 @@ export function PainelDaConversa({ conversaId, euId, aoVoltar }: Props) {
   return (
     <section
       aria-label={`Conversa com ${nomeDoContato(conversa)}`}
+      data-canal={conversa.canal}
       className="flex h-full min-h-0 flex-col"
     >
       <CabecalhoDaConversa conversa={conversa} euId={euId} aoVoltar={aoVoltar} />

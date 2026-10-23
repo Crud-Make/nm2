@@ -17,7 +17,6 @@
   --color-painel: var(--painel);
   --color-fundo-conversa: var(--fundo-conversa);
   --color-balao-entrada: var(--balao-entrada);
-  --color-balao-saida: var(--balao-saida);
   --color-lido: var(--lido);
   --color-atencao: var(--atencao);
   --color-atencao-fundo: var(--atencao-fundo);
@@ -52,6 +51,11 @@
   --input: oklch(0.88 0.008 250);
   --ring: oklch(0.52 0.11 165);
   --radius: 0.625rem;
+  --balao-saida-texto: var(--foreground);
+  --balao-saida-meta: var(--muted-foreground);
+  --balao-saida-autor: var(--primary);
+  --balao-saida-lido: var(--lido);
+  --canal-acento: var(--destaque);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -78,6 +82,57 @@
     --input: oklch(0.34 0.014 255);
     --ring: oklch(0.68 0.12 165);
   }
+}
+
+/* cores de cada canal: o container com data-canal redefine os tokens da conversa (contraste AA) */
+[data-canal="whatsapp"] {
+  --fundo-conversa: #efeae2;
+  --balao-entrada: #ffffff;
+  --balao-saida: #d9fdd3;
+  --balao-saida-texto: #111b21;
+  --balao-saida-meta: #54656f;
+  --balao-saida-lido: #027eb5;
+  --canal-acento: #128c7e;
+}
+
+/* o azul do Direct (#3797f0) com texto branco dá 3:1; o início do degradê é escurecido para AA */
+[data-canal="instagram"] {
+  --fundo-conversa: #ffffff;
+  --balao-entrada: #efefef;
+  --balao-saida: linear-gradient(135deg, #1f6fd9, #6e3df5 55%, #a033ff);
+  --balao-saida-texto: #ffffff;
+  --balao-saida-meta: #ffffff;
+  --balao-saida-autor: #ffffff;
+  --balao-saida-lido: #ffffff;
+  --canal-acento: linear-gradient(180deg, #f58529, #dd2a7b, #8134af, #515bd4);
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-canal="whatsapp"] {
+    --fundo-conversa: #0b141a;
+    --balao-entrada: #202c33;
+    --balao-saida: #005c4b;
+    --balao-saida-texto: #e9edef;
+    --balao-saida-meta: #c0d4d0;
+    --balao-saida-lido: #53bdeb;
+    --canal-acento: #25d366;
+  }
+  [data-canal="instagram"] {
+    --fundo-conversa: #000000;
+    --balao-entrada: #262626;
+  }
+}
+
+@utility balao-saida {
+  background: var(--balao-saida);
+  color: var(--balao-saida-texto);
+  --muted-foreground: var(--balao-saida-meta);
+  --primary: var(--balao-saida-autor);
+  --lido: var(--balao-saida-lido);
+}
+
+@utility fundo-acento-do-canal {
+  background: var(--canal-acento);
 }
 
 @layer base {

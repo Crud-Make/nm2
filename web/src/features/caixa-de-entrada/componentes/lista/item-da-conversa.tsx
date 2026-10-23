@@ -22,9 +22,11 @@ export function ItemDaConversa({ conversa, euId, aberta, modoPrecisa, aoAbrir }:
       type="button"
       onClick={aoAbrir}
       aria-current={aberta ? "true" : undefined}
+      data-canal={conversa.canal}
       className={cn(
-        "flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/70 focus-visible:bg-muted focus-visible:outline-none",
-        aberta && "bg-muted",
+        "relative flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/70 focus-visible:bg-muted focus-visible:outline-none",
+        aberta &&
+          "bg-muted before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-r-full before:fundo-acento-do-canal",
       )}
     >
       <Avatar nome={nome} canal={conversa.canal} />

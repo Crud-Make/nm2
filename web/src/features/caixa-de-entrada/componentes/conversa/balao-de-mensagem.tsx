@@ -44,7 +44,7 @@ export function BalaoDeMensagem({ mensagem }: { mensagem: Mensagem }) {
       <div
         className={cn(
           "relative max-w-[min(32rem,85%)] rounded-xl px-3 pt-1.5 pb-1 text-sm shadow-xs",
-          enviada ? "rounded-tr-sm bg-balao-saida" : "rounded-tl-sm bg-balao-entrada",
+          enviada ? "rounded-tr-sm balao-saida" : "rounded-tl-sm bg-balao-entrada",
         )}
       >
         {enviada && (
