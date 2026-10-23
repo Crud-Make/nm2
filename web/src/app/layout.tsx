@@ -38,6 +38,7 @@ export function Layout({ usuario, canal, children }: Props) {
           gavetaAberta={menu.gavetaAberta}
           aoFecharGaveta={menu.fecharGaveta}
           aoFecharComEsc={fecharComEsc}
+          aoAlternar={menu.alternar}
         />
         <div className="min-w-0 flex-1">{children}</div>
       </div>

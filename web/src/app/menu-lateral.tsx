@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { useEffect, useRef } from "react";
 
-import { IconeCaixa } from "./icones";
+import { IconeCaixa, IconePainel } from "./icones";
 
 export const ID_DO_MENU = "menu-lateral";
 
@@ -11,10 +11,20 @@ interface Props {
   gavetaAberta: boolean;
   aoFecharGaveta: () => void;
   aoFecharComEsc: () => void;
+  aoAlternar: () => void;
 }
 
-// celular: gaveta por cima da tela; desktop (md): barra de 232px ou trilho de 64px só com ícones
-export function MenuLateral({ recolhido, gavetaAberta, aoFecharGaveta, aoFecharComEsc }: Props) {
+const CLASSE_DO_ITEM =
+  "flex h-10 pressionar items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-texto-2 hover:bg-pairar hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
+
+// celular: gaveta por cima da tela; desktop (md): cartão de 232px ou trilho de 64px só com ícones
+export function MenuLateral({
+  recolhido,
+  gavetaAberta,
+  aoFecharGaveta,
+  aoFecharComEsc,
+  aoAlternar,
+}: Props) {
   const refDoMenu = useRef<HTMLElement>(null);
   useFecharComEsc(gavetaAberta, aoFecharComEsc);
   useEffect(() => {
@@ -34,12 +44,13 @@ export function MenuLateral({ recolhido, gavetaAberta, aoFecharGaveta, aoFecharC
         id={ID_DO_MENU}
         aria-label="Menu principal"
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-58 flex-col gap-0.5 bg-card p-3 shadow-flutuante transition-transform duration-200 ease-saida md:static md:z-auto md:translate-x-0 md:border-r md:bg-background md:shadow-none md:transition-none",
+          "fixed inset-y-0 left-0 z-40 flex w-58 flex-col gap-0.5 rounded-r-2xl bg-card p-3 shadow-flutuante transition-transform duration-200 ease-saida md:static md:z-auto md:my-2 md:ml-2 md:translate-x-0 md:rounded-2xl md:transition-none",
           gavetaAberta ? "translate-x-0" : "-translate-x-full max-md:invisible",
           recolhido ? "md:w-16" : "md:w-58",
         )}
       >
         <ItemDoMenu recolhido={recolhido} aoEscolher={aoFecharGaveta} />
+        <BotaoRecolher recolhido={recolhido} aoAlternar={aoAlternar} />
       </nav>
     </>
   );
@@ -54,13 +65,33 @@ function ItemDoMenu({ recolhido, aoEscolher }: { recolhido: boolean; aoEscolher:
       title={recolhido ? "Caixa de entrada" : undefined}
       onClick={aoEscolher}
       className={cn(
-        "flex h-10 pressionar items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-texto-2 hover:bg-pairar hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[status=active]:bg-canal-acento-suave data-[status=active]:font-semibold data-[status=active]:text-canal-acento-texto",
+        CLASSE_DO_ITEM,
+        "data-[status=active]:bg-canal-acento-suave data-[status=active]:font-semibold data-[status=active]:text-canal-acento-texto",
         recolhido && "md:justify-center md:px-0",
       )}
     >
       <IconeCaixa />
       <span className={cn("truncate", recolhido && "md:sr-only")}>Caixa de entrada</span>
     </Link>
+  );
+}
+
+// só no desktop: no celular quem abre a gaveta é o botão do cabeçalho
+function BotaoRecolher({ recolhido, aoAlternar }: { recolhido: boolean; aoAlternar: () => void }) {
+  const rotulo = recolhido ? "Abrir menu" : "Recolher menu";
+  return (
+    <button
+      type="button"
+      title={recolhido ? rotulo : undefined}
+      aria-label={recolhido ? rotulo : undefined}
+      aria-expanded={!recolhido}
+      aria-controls={ID_DO_MENU}
+      onClick={aoAlternar}
+      className={cn(CLASSE_DO_ITEM, "hidden md:flex", recolhido && "md:justify-center md:px-0")}
+    >
+      <IconePainel aberto={!recolhido} />
+      {!recolhido && <span className="truncate">{rotulo}</span>}
+    </button>
   );
 }
 
