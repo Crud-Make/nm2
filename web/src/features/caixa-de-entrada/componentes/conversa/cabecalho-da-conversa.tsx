@@ -1,0 +1,38 @@
+import type { ConversaResumo } from "@/api/tipos";
+
+import { identificadorDoContato, nomeDoCanal, nomeDoContato } from "../../formatacao";
+import { Avatar } from "../avatar";
+import { IconeVoltar } from "../icones";
+import { BotaoDeAtendimento } from "./botao-de-atendimento";
+
+interface Props {
+  conversa: ConversaResumo;
+  euId: string;
+  aoVoltar: () => void;
+}
+
+export function CabecalhoDaConversa({ conversa, euId, aoVoltar }: Props) {
+  const nome = nomeDoContato(conversa);
+  const identificador = identificadorDoContato(conversa);
+  return (
+    <header className="flex items-center gap-3 border-b bg-painel px-3 py-2.5 md:px-5">
+      <button
+        type="button"
+        onClick={aoVoltar}
+        aria-label="Voltar para a lista"
+        className="grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:hidden"
+      >
+        <IconeVoltar />
+      </button>
+      <Avatar nome={nome} canal={conversa.canal} pequeno />
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate text-sm font-semibold">{nome}</h2>
+        <p className="truncate text-xs text-muted-foreground">
+          {nomeDoCanal[conversa.canal]}
+          {identificador !== undefined && ` · ${identificador}`}
+        </p>
+      </div>
+      <BotaoDeAtendimento conversa={conversa} euId={euId} />
+    </header>
+  );
+}

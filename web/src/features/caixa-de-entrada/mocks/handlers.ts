@@ -1,0 +1,121 @@
+import { delay, http, HttpResponse } from "msw";
+
+import type { ConversaResumo } from "@/api/tipos";
+
+import { criarConversas, criarMensagens } from "./dados";
+
+interface Opcoes {
+  eu: { id: string; nome: string };
+  latencia?: number;
+}
+
+const naoAchou = () =>
+  HttpResponse.json({ status: 404, title: "conversa nao encontrada" }, { status: 404 });
+
+// cursor do mock é só a posição; o da API é opaco, a tela nunca o interpreta
+function paginar<T>(itens: T[], cursor: string | null, limite: number) {
+  const inicio = cursor === null ? 0 : Number(cursor);
+  const fim = inicio + limite;
+  return {
+    itens: itens.slice(inicio, fim),
+    proximoCursor: fim < itens.length ? String(fim) : undefined,
+  };
+}
+
+function filtrar(conversas: ConversaResumo[], busca: URLSearchParams): ConversaResumo[] {
+  const canal = busca.get("canal");
+  const precisa = busca.get("aba") === "precisa";
+  const filtradas = conversas
+    .filter((c) => canal === null || c.canal === canal)
+    .filter((c) => busca.get("naoLidas") !== "true" || c.naoLidas > 0)
+    .filter((c) => !precisa || c.atendimento === "aguardando_humano");
+  if (precisa)
+    return filtradas.toSorted((a, b) =>
+      (a.aguardandoDesde ?? "").localeCompare(b.aguardandoDesde ?? ""),
+    );
+  return filtradas.toSorted(
+    (a, b) => b.ultimaMensagemEm.localeCompare(a.ultimaMensagemEm) || b.id.localeCompare(a.id),
+  );
+}
+
+type Conversas = ConversaResumo[];
+type Mensagens = ReturnType<typeof criarMensagens>;
+
+function handlersDeLeitura(conversas: Conversas, mensagens: Mensagens, latencia: number) {
+  return [
+    http.get("*/v1/conversas", async ({ request }) => {
+      await delay(latencia);
+      const busca = new URL(request.url).searchParams;
+      return HttpResponse.json(paginar(filtrar(conversas, busca), busca.get("cursor"), 30));
+    }),
+    http.get("*/v1/conversas/:id", async ({ params }) => {
+      await delay(latencia);
+      const alvo = conversas.find((c) => c.id === params.id);
+      return alvo === undefined ? naoAchou() : HttpResponse.json(alvo);
+    }),
+    http.get("*/v1/conversas/:id/mensagens", async ({ params, request }) => {
+      await delay(latencia);
+      const lista = mensagens.get(String(params.id)) ?? [];
+      return HttpResponse.json(paginar(lista, new URL(request.url).searchParams.get("antes"), 50));
+    }),
+  ];
+}
+
+function assumidaPorOutro(nome: string) {
+  return HttpResponse.json(
+    { status: 409, title: `${nome} já assumiu esta conversa` },
+    { status: 409 },
+  );
+}
+
+function mudarAtendimento(
+  alvo: ConversaResumo,
+  atendimento: ConversaResumo["atendimento"],
+  assumidaPor: ConversaResumo["assumidaPor"],
+) {
+  return Object.assign(alvo, {
+    atendimento,
+    assumidaPor,
+    motivo: undefined,
+    aguardandoDesde: undefined,
+  });
+}
+
+function vistaAteDo(corpo: unknown): string {
+  return typeof corpo === "object" && corpo !== null && "vistaAte" in corpo
+    ? String(corpo.vistaAte)
+    : "";
+}
+
+function handlersDeEscrita(conversas: Conversas, eu: Opcoes["eu"]) {
+  const achar = (id: unknown) => conversas.find((c) => c.id === id);
+  return [
+    http.post("*/v1/conversas/:id/lida", async ({ params, request }) => {
+      const alvo = achar(params.id);
+      if (alvo === undefined) return naoAchou();
+      if (alvo.ultimaMensagemEm <= vistaAteDo(await request.json())) alvo.naoLidas = 0;
+      return HttpResponse.json({ naoLidas: alvo.naoLidas });
+    }),
+    http.post("*/v1/conversas/:id/assumir", ({ params }) => {
+      const alvo = achar(params.id);
+      if (alvo === undefined) return naoAchou();
+      const dono = alvo.atendimento === "humano" ? alvo.assumidaPor : undefined;
+      if (dono !== undefined && dono.id !== eu.id) return assumidaPorOutro(dono.nome);
+      return HttpResponse.json(mudarAtendimento(alvo, "humano", eu));
+    }),
+    http.post("*/v1/conversas/:id/devolver", ({ params }) => {
+      const alvo = achar(params.id);
+      if (alvo === undefined) return naoAchou();
+      return HttpResponse.json(mudarAtendimento(alvo, "ia", undefined));
+    }),
+  ];
+}
+
+// cada chamada cria o próprio estado: testes não vazam um para o outro
+export function criarHandlersDaCaixa({ eu, latencia = 0 }: Opcoes) {
+  const conversas = criarConversas();
+  return [
+    ...handlersDeLeitura(conversas, criarMensagens(), latencia),
+    ...handlersDeEscrita(conversas, eu),
+  ];
+}

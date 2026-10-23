@@ -1,43 +1,101 @@
+import type { QueryClient } from "@tanstack/react-query";
 import {
-  createRootRoute,
+  createRootRouteWithContext,
   createRoute,
   createRouter,
   Outlet,
+  redirect,
+  useNavigate,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 
-import { VersaoDoSistema } from "@/features/sistema";
+import { CaixaDeEntrada, validarBusca, type FiltrosDaCaixa } from "@/features/caixa-de-entrada";
+import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
-function Layout() {
-  return (
-    <main className="flex min-h-svh items-center justify-center p-6">
-      <Outlet />
-    </main>
-  );
-}
+import { Cabecalho } from "./cabecalho";
 
 function ErroDaRota({ reset }: ErrorComponentProps) {
   return (
-    <div role="alert" className="space-y-2 text-center">
-      <p>Algo deu errado nesta tela.</p>
-      <button type="button" className="underline" onClick={reset}>
-        Tentar de novo
-      </button>
+    <div role="alert" className="grid min-h-svh place-items-center p-6 text-center">
+      <div className="space-y-2">
+        <p>Algo deu errado nesta tela.</p>
+        <button type="button" className="underline" onClick={reset}>
+          Tentar de novo
+        </button>
+      </div>
     </div>
   );
 }
 
-const raiz = createRootRoute({ component: Layout });
+const raiz = createRootRouteWithContext<{ queryClient: QueryClient }>()({ component: Outlet });
 
-const inicio = createRoute({ getParentRoute: () => raiz, path: "/", component: VersaoDoSistema });
-
-export const router = createRouter({
-  routeTree: raiz.addChildren([inicio]),
-  defaultErrorComponent: ErroDaRota,
+const login = createRoute({
+  getParentRoute: () => raiz,
+  path: "/login",
+  beforeLoad: async ({ context }) => {
+    if ((await context.queryClient.ensureQueryData(opcoesSessao)) !== null) {
+      throw redirect({ to: "/caixa", search: { aba: "precisa" } });
+    }
+  },
+  component: function RotaLogin() {
+    const navegar = useNavigate();
+    return (
+      <TelaDeLogin aoEntrar={() => void navegar({ to: "/caixa", search: { aba: "precisa" } })} />
+    );
+  },
 });
+
+const autenticada = createRoute({
+  getParentRoute: () => raiz,
+  id: "autenticada",
+  beforeLoad: async ({ context }) => {
+    const usuario = await context.queryClient.ensureQueryData(opcoesSessao);
+    if (usuario === null) {
+      throw redirect({ to: "/login" });
+    }
+    return { usuario };
+  },
+});
+
+const inicio = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/",
+  beforeLoad: () => {
+    throw redirect({ to: "/caixa", search: { aba: "precisa" } });
+  },
+});
+
+const caixa = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/caixa",
+  validateSearch: validarBusca,
+  component: function RotaCaixa() {
+    const filtros = caixa.useSearch();
+    const { usuario } = caixa.useRouteContext();
+    const navegar = caixa.useNavigate();
+    const aoMudar = (mudanca: Partial<FiltrosDaCaixa>) =>
+      void navegar({ search: (atual) => ({ ...atual, ...mudanca }) });
+    return (
+      <CaixaDeEntrada
+        filtros={filtros}
+        euId={usuario.id}
+        aoMudar={aoMudar}
+        cabecalho={<Cabecalho usuario={usuario} />}
+      />
+    );
+  },
+});
+
+export function criarRouter(queryClient: QueryClient) {
+  return createRouter({
+    routeTree: raiz.addChildren([login, autenticada.addChildren([inicio, caixa])]),
+    context: { queryClient },
+    defaultErrorComponent: ErroDaRota,
+  });
+}
 
 declare module "@tanstack/react-router" {
   interface Register {
-    router: typeof router;
+    router: ReturnType<typeof criarRouter>;
   }
 }

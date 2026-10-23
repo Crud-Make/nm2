@@ -5,7 +5,7 @@
     "correctness": "error",
     "suspicious": "error"
   },
-  "ignorePatterns": ["dist", "src/api/esquema.d.ts"],
+  "ignorePatterns": ["dist", "mock/publico/mockServiceWorker.js", "src/api/esquema.d.ts"],
   "rules": {
     "max-lines-per-function": [
       "error",
