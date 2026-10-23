@@ -5,6 +5,7 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { criarConversas } from "../../mocks/dados";
+import { criarHandlersDaAgenda } from "@/features/agenda/mocks";
 import { criarHandlersDaCaixa } from "../../mocks/handlers";
 import { PainelDaConversa } from "../conversa/painel-da-conversa";
 
@@ -21,6 +22,7 @@ afterAll(() => servidor.close());
 
 function montar(conversa = "c-beatriz", ...extras: Parameters<typeof servidor.use>) {
   servidor.use(...criarHandlersDaCaixa({ eu }));
+  servidor.use(...criarHandlersDaAgenda());
   servidor.use(...extras);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(

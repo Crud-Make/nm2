@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { useEffect, useRef } from "react";
 
-import { IconeCaixa, IconePainel } from "./icones";
+import { IconeAgenda, IconeCaixa, IconePainel } from "./icones";
 
 export const ID_DO_MENU = "menu-lateral";
 
@@ -12,10 +12,14 @@ interface Props {
   aoFecharGaveta: () => void;
   aoFecharComEsc: () => void;
   aoAlternar: () => void;
+  admin: boolean;
 }
 
 const CLASSE_DO_ITEM =
   "flex h-10 pressionar items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-texto-2 hover:bg-pairar hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
+
+const CLASSE_DO_ATIVO =
+  "data-[status=active]:bg-canal-acento-suave data-[status=active]:font-semibold data-[status=active]:text-canal-acento-texto";
 
 // celular: gaveta por cima da tela; desktop (md): cartão de 232px ou trilho de 64px só com ícones
 export function MenuLateral({
@@ -24,6 +28,7 @@ export function MenuLateral({
   aoFecharGaveta,
   aoFecharComEsc,
   aoAlternar,
+  admin,
 }: Props) {
   const refDoMenu = useRef<HTMLElement>(null);
   useFecharComEsc(gavetaAberta, aoFecharComEsc);
@@ -50,6 +55,7 @@ export function MenuLateral({
         )}
       >
         <ItemDoMenu recolhido={recolhido} aoEscolher={aoFecharGaveta} />
+        {admin && <ItemDaAgenda recolhido={recolhido} aoEscolher={aoFecharGaveta} />}
         <BotaoRecolher recolhido={recolhido} aoAlternar={aoAlternar} />
       </nav>
     </>
@@ -64,14 +70,25 @@ function ItemDoMenu({ recolhido, aoEscolher }: { recolhido: boolean; aoEscolher:
       activeOptions={{ includeSearch: false }}
       title={recolhido ? "Caixa de entrada" : undefined}
       onClick={aoEscolher}
-      className={cn(
-        CLASSE_DO_ITEM,
-        "data-[status=active]:bg-canal-acento-suave data-[status=active]:font-semibold data-[status=active]:text-canal-acento-texto",
-        recolhido && "md:justify-center md:px-0",
-      )}
+      className={cn(CLASSE_DO_ITEM, CLASSE_DO_ATIVO, recolhido && "md:justify-center md:px-0")}
     >
       <IconeCaixa />
       <span className={cn("truncate", recolhido && "md:sr-only")}>Caixa de entrada</span>
+    </Link>
+  );
+}
+
+// ligar a agenda é coisa do admin, uma vez (spec 006)
+function ItemDaAgenda({ recolhido, aoEscolher }: { recolhido: boolean; aoEscolher: () => void }) {
+  return (
+    <Link
+      to="/agenda"
+      title={recolhido ? "Agenda" : undefined}
+      onClick={aoEscolher}
+      className={cn(CLASSE_DO_ITEM, CLASSE_DO_ATIVO, recolhido && "md:justify-center md:px-0")}
+    >
+      <IconeAgenda />
+      <span className={cn("truncate", recolhido && "md:sr-only")}>Agenda</span>
     </Link>
   );
 }
