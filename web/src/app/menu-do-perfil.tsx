@@ -168,7 +168,7 @@ export function MenuDoPerfil({ usuario, ...resto }: Props) {
         className={`grid size-10 pressionar place-items-center rounded-full ${FOCO}`}
         onClick={alternar}
       >
-        <span className="grid size-8 place-items-center rounded-full bg-avatar text-[12px] font-semibold text-foreground ring-1 ring-white/40">
+        <span className="grid size-8 place-items-center rounded-full bg-current/15 text-[12px] font-semibold ring-1 ring-current/30">
           {iniciais(usuario.nome)}
         </span>
       </button>
