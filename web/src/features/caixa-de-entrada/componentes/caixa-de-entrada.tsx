@@ -1,5 +1,4 @@
 import { cn } from "cn";
-import type { ReactNode } from "react";
 
 import { EstadoVazio } from "@/ui/estado";
 
@@ -9,51 +8,44 @@ import { Abas } from "./lista/abas";
 import { Filtros } from "./lista/filtros";
 import { ListaDeConversas } from "./lista/lista-de-conversas";
 
-interface PropsDaLista {
+interface Props {
   filtros: FiltrosDaCaixa;
   euId: string;
   aoMudar: (mudanca: Partial<FiltrosDaCaixa>) => void;
 }
 
-interface Props extends PropsDaLista {
-  cabecalho: ReactNode;
-}
-
 const ID_DA_LISTA = "lista-de-conversas";
 
 // abaixo de md, lista e conversa viram telas separadas; a conversa aberta mora na URL
-export function CaixaDeEntrada({ filtros, euId, aoMudar, cabecalho }: Props) {
+export function CaixaDeEntrada({ filtros, euId, aoMudar }: Props) {
   const aberta = filtros.conversa;
   return (
-    <div className="flex h-svh flex-col">
-      {cabecalho}
-      <div className="flex min-h-0 flex-1">
-        <ColunaDaLista
-          filtros={filtros}
-          euId={euId}
-          aoMudar={aoMudar}
-          escondidaNoCelular={aberta !== undefined}
-        />
-        <main
-          className={cn(
-            "min-w-0 flex-1 bg-fundo-conversa md:block",
-            aberta === undefined ? "hidden" : "block",
-          )}
-        >
-          {aberta === undefined ? (
-            <EstadoVazio titulo="Escolha uma conversa">
-              Acompanhe o que a IA respondeu e assuma quando ela pedir.
-            </EstadoVazio>
-          ) : (
-            <PainelDaConversa
-              key={aberta}
-              conversaId={aberta}
-              euId={euId}
-              aoVoltar={() => aoMudar({ conversa: undefined })}
-            />
-          )}
-        </main>
-      </div>
+    <div className="flex h-full">
+      <ColunaDaLista
+        filtros={filtros}
+        euId={euId}
+        aoMudar={aoMudar}
+        escondidaNoCelular={aberta !== undefined}
+      />
+      <main
+        className={cn(
+          "min-w-0 flex-1 bg-fundo-conversa md:block",
+          aberta === undefined ? "hidden" : "block",
+        )}
+      >
+        {aberta === undefined ? (
+          <EstadoVazio titulo="Escolha uma conversa">
+            Acompanhe o que a IA respondeu e assuma quando ela pedir.
+          </EstadoVazio>
+        ) : (
+          <PainelDaConversa
+            key={aberta}
+            conversaId={aberta}
+            euId={euId}
+            aoVoltar={() => aoMudar({ conversa: undefined })}
+          />
+        )}
+      </main>
     </div>
   );
 }
@@ -63,7 +55,7 @@ function ColunaDaLista({
   euId,
   aoMudar,
   escondidaNoCelular,
-}: PropsDaLista & { escondidaNoCelular: boolean }) {
+}: Props & { escondidaNoCelular: boolean }) {
   return (
     <section
       aria-label="Conversas"

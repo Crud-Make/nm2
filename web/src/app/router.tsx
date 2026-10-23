@@ -12,7 +12,7 @@ import {
 import { CaixaDeEntrada, validarBusca, type FiltrosDaCaixa } from "@/features/caixa-de-entrada";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
-import { Cabecalho } from "./cabecalho";
+import { Layout } from "./layout";
 
 function ErroDaRota({ reset }: ErrorComponentProps) {
   return (
@@ -55,6 +55,14 @@ const autenticada = createRoute({
     }
     return { usuario };
   },
+  component: function RotaAutenticada() {
+    const { usuario } = autenticada.useRouteContext();
+    return (
+      <Layout usuario={usuario}>
+        <Outlet />
+      </Layout>
+    );
+  },
 });
 
 const inicio = createRoute({
@@ -75,14 +83,7 @@ const caixa = createRoute({
     const navegar = caixa.useNavigate();
     const aoMudar = (mudanca: Partial<FiltrosDaCaixa>) =>
       void navegar({ search: (atual) => ({ ...atual, ...mudanca }) });
-    return (
-      <CaixaDeEntrada
-        filtros={filtros}
-        euId={usuario.id}
-        aoMudar={aoMudar}
-        cabecalho={<Cabecalho usuario={usuario} />}
-      />
-    );
+    return <CaixaDeEntrada filtros={filtros} euId={usuario.id} aoMudar={aoMudar} />;
   },
 });
 

@@ -18,7 +18,7 @@ function montar(filtros: FiltrosDaCaixa) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <CaixaDeEntrada filtros={filtros} euId={eu.id} aoMudar={() => {}} cabecalho={null} />
+      <CaixaDeEntrada filtros={filtros} euId={eu.id} aoMudar={() => {}} />
     </QueryClientProvider>,
   );
 }
