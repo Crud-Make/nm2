@@ -35,7 +35,7 @@ export function Filtros({ filtros, aoMudar }: Props) {
             type="button"
             aria-pressed={filtros.canal === valor}
             className={estiloDoChip(filtros.canal === valor)}
-            onClick={() => aoMudar({ canal: valor })}
+            onClick={() => aoMudar({ canal: valor, conversa: undefined })}
           >
             {rotulo}
           </button>

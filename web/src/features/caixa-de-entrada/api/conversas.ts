@@ -45,12 +45,12 @@ export function useConversa(id: string) {
   return useQuery(opcoesDaConversa(id));
 }
 
-// a tela inteira usa as cores do canal da conversa aberta; sem conversa, as do filtro de canal (spec 003)
+// a tela inteira usa as cores do filtro de canal escolhido; com "Todos", as da conversa aberta (spec 003)
 export function useCanalDaTela({ conversa, canal }: { conversa?: string; canal?: Canal }) {
   const aberta = useQuery({
     ...opcoesDaConversa(conversa ?? ""),
     enabled: conversa !== undefined,
     select: (dados) => dados.canal,
   });
-  return aberta.data ?? canal;
+  return canal ?? aberta.data;
 }
