@@ -139,6 +139,22 @@ func (q *Queries) Avisar(ctx context.Context, arg AvisarParams) error {
 	return err
 }
 
+const avisarConversa = `-- name: AvisarConversa :exec
+SELECT pg_notify('conversas', json_build_object(
+           'tenantId', $1::uuid, 'conversaId', $2::uuid, 'tipo', $3::text)::text)
+`
+
+type AvisarConversaParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	Tipo       string
+}
+
+func (q *Queries) AvisarConversa(ctx context.Context, arg AvisarConversaParams) error {
+	_, err := q.db.Exec(ctx, avisarConversa, arg.TenantID, arg.ConversaID, arg.Tipo)
+	return err
+}
+
 const garantirConversa = `-- name: GarantirConversa :one
 INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em)
 VALUES ($1, $2, $3, $4)
@@ -199,6 +215,172 @@ func (q *Queries) InserirMensagem(ctx context.Context, arg InserirMensagemParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const listarConversas = `-- name: ListarConversas :many
+SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE c.tenant_id = $1
+  AND ($2::text IS NULL OR c.canal = $2::text)
+  AND (NOT $3::bool OR c.nao_lidas > 0)
+  AND (c.ultima_mensagem_em, c.id) < ($4::timestamptz, $5::uuid)
+ORDER BY c.ultima_mensagem_em DESC, c.id DESC
+LIMIT $6
+`
+
+type ListarConversasParams struct {
+	TenantID   pgtype.UUID
+	Canal      pgtype.Text
+	SoNaoLidas bool
+	CursorEm   pgtype.Timestamptz
+	CursorID   pgtype.UUID
+	Limite     int32
+}
+
+type ListarConversasRow struct {
+	ID               pgtype.UUID
+	Canal            string
+	Previa           string
+	NaoLidas         int32
+	UltimaMensagemEm pgtype.Timestamptz
+	ContatoID        pgtype.UUID
+	ContatoNome      string
+	ContatoIDExterno string
+}
+
+// Sem cursor, a tela manda ('infinity', uuid máximo): a comparação de tupla segue usando o índice.
+func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams) ([]ListarConversasRow, error) {
+	rows, err := q.db.Query(ctx, listarConversas,
+		arg.TenantID,
+		arg.Canal,
+		arg.SoNaoLidas,
+		arg.CursorEm,
+		arg.CursorID,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarConversasRow
+	for rows.Next() {
+		var i ListarConversasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Canal,
+			&i.Previa,
+			&i.NaoLidas,
+			&i.UltimaMensagemEm,
+			&i.ContatoID,
+			&i.ContatoNome,
+			&i.ContatoIDExterno,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarMensagens = `-- name: ListarMensagens :many
+SELECT id, id_externo, direcao, tipo, conteudo, status, reacao, enviada_em
+FROM mensagens
+WHERE tenant_id = $1 AND conversa_id = $2
+  AND (enviada_em, id) < ($3::timestamptz, $4::uuid)
+ORDER BY enviada_em DESC, id DESC
+LIMIT $5
+`
+
+type ListarMensagensParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	CursorEm   pgtype.Timestamptz
+	CursorID   pgtype.UUID
+	Limite     int32
+}
+
+type ListarMensagensRow struct {
+	ID        pgtype.UUID
+	IDExterno string
+	Direcao   string
+	Tipo      string
+	Conteudo  []byte
+	Status    string
+	Reacao    pgtype.Text
+	EnviadaEm pgtype.Timestamptz
+}
+
+func (q *Queries) ListarMensagens(ctx context.Context, arg ListarMensagensParams) ([]ListarMensagensRow, error) {
+	rows, err := q.db.Query(ctx, listarMensagens,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.CursorEm,
+		arg.CursorID,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarMensagensRow
+	for rows.Next() {
+		var i ListarMensagensRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IDExterno,
+			&i.Direcao,
+			&i.Tipo,
+			&i.Conteudo,
+			&i.Status,
+			&i.Reacao,
+			&i.EnviadaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const marcarLida = `-- name: MarcarLida :one
+WITH lida AS (
+    UPDATE conversas u SET nao_lidas = 0
+    WHERE u.tenant_id = $1 AND u.id = $2
+      AND u.ultima_mensagem_em <= $3::timestamptz AND u.nao_lidas > 0
+    RETURNING u.id
+)
+SELECT (CASE WHEN lida.id IS NULL THEN c.nao_lidas ELSE 0 END)::int AS nao_lidas,
+       (lida.id IS NOT NULL)::bool AS zerou
+FROM conversas c
+LEFT JOIN lida ON lida.id = c.id
+WHERE c.tenant_id = $1 AND c.id = $2
+`
+
+type MarcarLidaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	VistaAte pgtype.Timestamptz
+}
+
+type MarcarLidaRow struct {
+	NaoLidas int32
+	Zerou    bool
+}
+
+// O SELECT vê a foto de antes do UPDATE: por isso as não lidas saem do CASE.
+func (q *Queries) MarcarLida(ctx context.Context, arg MarcarLidaParams) (MarcarLidaRow, error) {
+	row := q.db.QueryRow(ctx, marcarLida, arg.TenantID, arg.ID, arg.VistaAte)
+	var i MarcarLidaRow
+	err := row.Scan(&i.NaoLidas, &i.Zerou)
+	return i, err
 }
 
 const marcarLidasAte = `-- name: MarcarLidasAte :execrows
