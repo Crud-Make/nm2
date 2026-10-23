@@ -160,6 +160,8 @@ jobs:
           key: pnpm-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
+      - name: Cara de IA (regra telas.md; reprova os achados altos, os médios só avisam)
+        run: python3 -I ../scripts/unslop-scan.py src --max 3
       - name: Tipos gerados do contrato (rota ou JSON mudou e o front não, o tsc quebra)
         run: pnpm gerar:api
       - name: Oxlint + oxfmt

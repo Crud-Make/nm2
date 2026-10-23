@@ -37,13 +37,22 @@ A tela tem que parecer feita por quem conhece o escritório de advocacia, não p
   real), erro (o que aconteceu e o que fazer).
 - Copy curta, no tom do escritório: sem exclamação, sem "incrível", sem "ops".
 
+## Trava automática (scanner `unslop-ui`)
+
+- `python3 -I scripts/unslop-scan.py web/src` roda no CI (job `web`): achado **alto** reprova o build (roxo de IA,
+  texto em degradê, degradê roxo-azul, cartão padrão do shadcn, creme com serif); **médio** só avisa (cantos muito
+  redondos, emoji como ícone, fonte padrão, animação de enfeite) e se resolve olhando a tela.
+- Rode antes do PR que mexe em tela. Escolha deliberada que o scanner acusa leva `unslop-ignore: <motivo>` na mesma
+  linha (ex.: a lista do seletor de emoji). Sem motivo escrito, não vale.
+- O scanner não vê layout, espaçamento nem texto estourando: isso é o "olhou no navegador" abaixo.
+
 ## Antes de dar por pronto
 
 - [ ] Reusou tokens e componentes?
 - [ ] Termos do escritório?
 - [ ] Datas, horas e valores no formato brasileiro, alinhados?
 - [ ] No máximo uma cor de destaque?
-- [ ] Nenhum degradê, sparkle, emoji decorativo ou "IA" escrito?
+- [ ] Nenhum degradê, sparkle, emoji decorativo ou "IA" escrito? `scripts/unslop-scan.py web/src` sem achado alto?
 - [ ] Vazio, carregando e erro com texto específico?
 - [ ] Funciona na largura do aparelho de quem usa (celular para a caixa de entrada)?
 - [ ] **Olhou a tela no navegador** (claro e escuro) antes do PR? Teste verde não prova cara de ferramenta.
