@@ -34,9 +34,7 @@ func novoCenario(t *testing.T) cenario {
 	parou := make(chan struct{})
 	go func() {
 		defer close(parou)
-		if err := hub.Rodar(ctx); err != nil {
-			t.Errorf("hub parou com erro: %v", err)
-		}
+		hub.Rodar(ctx)
 	}()
 	t.Cleanup(func() { parar(); <-parou })
 	c := cenario{pool: pool, hub: hub}

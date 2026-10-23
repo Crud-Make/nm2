@@ -48,3 +48,9 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo
 -- name: Reagir :execrows
 UPDATE mensagens SET reacao = sqlc.narg(reacao)
 WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo);
+
+-- name: Avisar :exec
+SELECT pg_notify('conversas', json_build_object(
+           'tenantId', tenant_id, 'conversaId', conversa_id, 'tipo', sqlc.arg(tipo)::text)::text)
+FROM mensagens
+WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo);
