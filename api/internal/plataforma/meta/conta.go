@@ -22,7 +22,7 @@ type Situacao struct {
 var (
 	ErrTokenRecusado   = errors.New("a Meta recusou o token")
 	ErrTokenOutraConta = errors.New("o token é de outra conta")
-	ErrMetaFora        = errors.New("Meta fora do ar")
+	ErrMetaFora        = errors.New("graph api da Meta fora do ar")
 )
 
 // IDDaConta pergunta à Meta de quem é o token (GET url, Bearer) e devolve o campo pedido da resposta.

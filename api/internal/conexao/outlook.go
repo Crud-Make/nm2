@@ -31,7 +31,7 @@ const (
 var ErroSemMicrosoft = errors.New("login da Microsoft não configurado")
 
 // ErroMicrosoftFora é o login da Microsoft que não respondeu ao pedir o código (503).
-var ErroMicrosoftFora = errors.New("Microsoft fora do ar")
+var ErroMicrosoftFora = errors.New("login da Microsoft fora do ar")
 
 // Login é o que a tela mostra do login por código.
 type Login struct {
