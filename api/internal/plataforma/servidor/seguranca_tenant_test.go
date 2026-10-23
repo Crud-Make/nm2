@@ -29,6 +29,9 @@ var fabricas = map[string]fabrica{
 	// Enviar de conversa do B dá 404 antes de ler o corpo ou chamar a Meta.
 	"/v1/conversas/{id}/mensagens/midia": conversaDoB,
 	"/v1/mensagens/{id}/midia":           mensagemDoB,
+	// Ligar processo do B dá 404 antes de ler o corpo.
+	"/v1/processos/{id}/contato": processoDoB,
+	"/v1/movimentacoes/{id}":     movimentacaoDoB,
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {
@@ -96,4 +99,35 @@ func recebidaDoB(t *testing.T, pool *pgxpool.Pool) (string, string) {
 		t.Fatal(err)
 	}
 	return strings.TrimSpace(id.String()), mensagemID.String()
+}
+
+// processoDoB grava num escritório novo um processo com uma movimentação e devolve os ids deles.
+func processoDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	processo, _ := movimentacaoDoBCom(t, pool)
+	return processo
+}
+
+func movimentacaoDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	_, movimentacao := movimentacaoDoBCom(t, pool)
+	return movimentacao
+}
+
+func movimentacaoDoBCom(t *testing.T, pool *pgxpool.Pool) (string, string) {
+	t.Helper()
+	var tenantID, processoID, movimentacaoID pgtype.UUID
+	if err := pool.QueryRow(t.Context(), "INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id").Scan(&tenantID); err != nil {
+		t.Fatal(err)
+	}
+	err := pool.QueryRow(t.Context(), "INSERT INTO processos (tenant_id, numero_cnj) VALUES ($1, '00000000000000000001') RETURNING id", tenantID).Scan(&processoID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = pool.QueryRow(t.Context(), `INSERT INTO movimentacoes (tenant_id, processo_id, email_id_externo, remetente, assunto, recebido_em, texto)
+		VALUES ($1, $2, 'gate-b', 'x@y', 'a', now(), 't') RETURNING id`, tenantID, processoID).Scan(&movimentacaoID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return processoID.String(), movimentacaoID.String()
 }
