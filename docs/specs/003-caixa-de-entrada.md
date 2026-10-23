@@ -1,6 +1,38 @@
 # 003 — Caixa de entrada
 
-- **Status:** rascunho (falta a definição do dono: quem usa, por quê, a primeira tela)
+- **Status:** aprovada pelo Thiago em 23/10/2026 ("vamos iniciar a tela", sobre a proposta da caixa como tela de acompanhar a IA)
+
+## Definição do dono
+
+Respostas do Thiago, com as palavras dele (23/10/2026). O que ele não definiu segue o padrão proposto.
+
+- **Quem usa:** a equipe do escritório (atendente e dono veem a mesma tela). Padrão proposto.
+- **Por quê:** "o CRM elimina todo trabalho manual de atendimento, follow-up e informações" (`.claude/rules/produto.md`).
+  A tela não é para responder na mão: é para **acompanhar o que a IA faz e entrar só quando ela pedir**.
+- **A ideia:** "a primeira tela, a caixa de entrada, aonde veremos as conversas, usando a tela pra Zap e Insta, o template normal de conversas".
+- **O que a pessoa vê:** lista única de WhatsApp e Instagram à esquerda (ícone do canal, quem cuida: **IA** ou
+  **humano**), conversa aberta à direita no formato normal de chat, com as respostas da IA marcadas e o botão
+  **Assumir**. Aba **"Precisa de você"** primeiro: só as conversas que a IA passou ao humano, com o motivo numa linha.
+
+## Entregas (em partes)
+
+- **Parte A (esta):** login (spec 002, padrão proposto), lista com abas "Precisa de você" e "Todas", filtro por canal,
+  conversa aberta, marcar como lida, assumir e devolver à IA. Atualiza ao reabrir ou pelo intervalo de 15 s.
+- **Parte B:** tempo real pelo SSE (cenários 16 a 23).
+- **Parte C (spec própria):** a IA respondendo, passando ao humano (padrão proposto: quando o cliente pede, quando
+  não sabe responder, negociação de valor), follow-up antes da janela fechar e ficha preenchida pela conversa.
+
+## IA ou humano (parte A)
+
+24. **Quem cuida.** Toda conversa nova nasce com `atendimento = ia`. A linha e o cabeçalho mostram "IA" ou o nome
+    de quem assumiu.
+25. **Precisa de você.** **Quando** a aba é `?aba=precisa`, **então** só aparecem conversas com `atendimento = aguardando_humano`,
+    com o `motivo` em uma linha, a mais antiga primeiro (quem espera há mais tempo).
+26. **Assumir.** **Quando** o atendente clica em Assumir, **então** `atendimento = humano` e `assumida_por` = ele;
+    se outro já assumiu, `409` com o nome de quem assumiu, e a tela mostra.
+27. **Devolver à IA.** **Quando** quem assumiu clica em Devolver, **então** `atendimento = ia`, `assumida_por` e `motivo` vazios.
+28. **Mensagem da IA marcada.** Mensagem enviada pelo agente aparece com o selo "IA"; a do humano, com o nome dele.
+    (Na parte A, só leitura: o envio é da feature 3 e da parte C.)
 
 Feature 2 do MVP. O atendente vê as conversas do escritório, abre uma, lê o histórico e enxerga a mensagem nova
 chegar sem recarregar a tela. Depende da 001 (mensagens entrando) e da 002 (sessão e tenant).
@@ -67,8 +99,7 @@ e o tempo da primeira resposta é a métrica que o escritório sente. No nm-conn
 
 ## Fora do escopo
 
-- Abas **Minhas** e **Não atribuídas**, e o parâmetro `aba`: dependem de `conversas.atribuido_a`, que nasce na
-  feature 4. Até lá, a caixa mostra só **Todas**.
+- Abas **Minhas** e **Não atribuídas** e a transferência entre atendentes (feature 4). Aqui só "Precisa de você" e "Todas".
 - Enviar mensagem e confirmação de leitura para o cliente (feature 3). Marcar como lida aqui é só interno.
 - Busca por nome ou texto e ficha completa com etiquetas (feature 5). Notas internas (feature 9).
 - Download e exibição da mídia: só o rótulo; o download vem com a feature 3.
@@ -76,7 +107,12 @@ e o tempo da primeira resposta é a métrica que o escritório sente. No nm-conn
 
 ## Dados
 
-Reaproveita `conversas`, `mensagens` (dono `conversa`) e `contatos` (dono `contato`). Nenhuma coluna nova.
+Reaproveita `conversas`, `mensagens` (dono `conversa`) e `contatos` (dono `contato`).
+
+Colunas novas em `conversas` (parte A): `atendimento text not null default 'ia'` (check `ia | aguardando_humano | humano`),
+`motivo text` (por que a IA passou), `aguardando_desde timestamptz`, `assumida_por uuid` (FK de `usuarios`, mesmo tenant).
+Índice parcial `(tenant_id, aguardando_desde, id) WHERE atendimento = 'aguardando_humano'` para a aba "Precisa de você".
+Assumir é update condicional (`WHERE atendimento <> 'humano' OR assumida_por = $usuario`), sem corrida entre dois atendentes.
 
 | Mudança | Por quê |
 |---|---|
@@ -115,10 +151,12 @@ hub (plataforma): 1 conexão dedicada; LISTEN no canal do tenant na 1ª tela del
 
 | Rota | `x-auth` | `x-papel` | `x-tenant` | `x-limites` | `x-externos` | `x-agente` |
 |---|---|---|---|---|---|---|
-| `GET /v1/conversas?canal=&naoLidas=&cursor=&limite=` | `sessao` | `atendente` | `sessao` | 120/min por sessão; `limite` até 100 (padrão 30) | — | ferramenta `listar_conversas`, `executar`, sem evento |
+| `GET /v1/conversas?aba=&canal=&naoLidas=&cursor=&limite=` | `sessao` | `atendente` | `sessao` | 120/min por sessão; `limite` até 100 (padrão 30) | — | ferramenta `listar_conversas`, `executar`, sem evento |
 | `GET /v1/conversas/{id}` | `sessao` | `atendente` | `sessao` | 240/min por sessão | — | ferramenta `ver_conversa`, `executar`, sem evento |
 | `GET /v1/conversas/{id}/mensagens?antes=&limite=` | `sessao` | `atendente` | `sessao` | 240/min por sessão; `limite` até 100 (padrão 50) | — | ferramenta `ler_mensagens`, `executar`, sem evento |
 | `POST /v1/conversas/{id}/lida` | `sessao` | `atendente` | `sessao` | 240/min por sessão; corpo 1 KB | — | `nao`: "não lida" é o sinal para o humano; o agente marcar esconderia a mensagem da equipe |
+| `POST /v1/conversas/{id}/assumir` | `sessao` | `atendente` | `sessao` | 60/min por sessão; corpo 0 | — | `nao`: assumir é o humano tirando a conversa do agente |
+| `POST /v1/conversas/{id}/devolver` | `sessao` | `atendente` | `sessao` | 60/min por sessão; corpo 0 | — | `nao`: devolver é decisão humana; o agente passa ao humano pela parte C |
 | `GET /v1/eventos` (SSE) | `sessao` | `atendente` | `sessao` | 10 conexões por usuário; buffer de 64 avisos | — | `nao`: agentes escutam os eventos pela fila River (decisão 001), não pelo stream da tela |
 
 - **Por que leitura é `executar`:** ler não muda estado, então `sugerir` ou `com-aprovacao` não teriam o que
