@@ -10,7 +10,8 @@ Respostas do Thiago, com as palavras dele (22/10/2026). O que ele não definiu f
 - **Por quê:** "pra quando ele manda no zap nós já saber o que temos, o que foi feito".
   Foco (22/10): **follow-up** — "não deixar o lead lá esquecido, e sim nosso agente manda mensagem". A cada movimentação, o agente escreve ao cliente pelo WhatsApp.
 - **A ideia:** "a cada novo e-mail a IA vai pegar, vai atualizar na base cadastral, na ficha". Um e-mail só, o do escritório (Outlook). O e-mail é ligado ao cliente **pelo número do processo**. Um **agente específico** cuida disso.
-- **O que a pessoa vê:** "aparece na caixa de entrada toda movimentação do escritório que sai lá". Como aparece (conversa própria, item na ficha do contato, outro): A DEFINIR.
+- **O que a pessoa vê:** "aparece na caixa de entrada toda movimentação do escritório que sai lá". Como aparece (23/10): **"Aba própria 'Movimentações'"** na caixa de entrada.
+- **Escopo (23/10):** "Ligar o Outlook de verdade", "Parte B: ver na tela" e "Parte C: follow-up no WhatsApp".
 
 ## A lógica (Thiago, 22/10)
 
@@ -40,6 +41,19 @@ sozinho; fora da janela de 24 h usa template aprovado pela Meta.
 - **Dado** o mesmo e-mail lido duas vezes, ou duas leituras ao mesmo tempo, **então** existe uma movimentação só.
 - **Dado** o escritório A, **então** nunca lê processo, movimentação ou conta de e-mail do B.
 - O token da Microsoft é gravado cifrado e renovado sozinho; falha da Microsoft não perde e-mail (a próxima leitura continua de onde parou).
+
+## Comportamento esperado (parte B)
+
+Padrão proposto (o Thiago definiu a aba própria; o resto ele muda se quiser).
+
+- **Aba.** A caixa de entrada ganha a aba **"Movimentações"**, ao lado de "Precisa de você" e "Todas": a mais recente
+  primeiro (`recebido_em`, desempate por `id`), 30 por página com cursor; cada linha mostra número do processo
+  formatado (NNNNNNN-DD.AAAA.J.TR.OOOO), cliente (ou o selo "sem cliente"), assunto e horário.
+- **Sem cliente.** Filtro "Só sem cliente" (`?semCliente=1`), que sobrevive a recarregar e copiar o link.
+- **Abrir.** Clicar abre à direita o texto da movimentação, remetente, assunto e data; e o cliente ligado.
+- **Ligar ao cliente.** Movimentação "sem cliente" mostra **"Ligar a um cliente"**: busca o contato pelo nome e liga o
+  processo inteiro a ele; as movimentações daquele processo deixam de ser "sem cliente". Ligar de novo troca o cliente.
+- **Outro tenant.** Ler movimentação ou ligar processo de outro escritório responde `404`.
 
 ## Problema
 

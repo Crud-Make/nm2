@@ -11,6 +11,45 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const buscarPorNome = `-- name: BuscarPorNome :many
+SELECT id, nome, canal FROM contatos
+WHERE tenant_id = $1 AND nome ILIKE '%' || $2::text || '%'
+ORDER BY nome, id
+LIMIT 10
+`
+
+type BuscarPorNomeParams struct {
+	TenantID pgtype.UUID
+	Busca    string
+}
+
+type BuscarPorNomeRow struct {
+	ID    pgtype.UUID
+	Nome  string
+	Canal string
+}
+
+// O texto chega com % e _ já escapados pelo chamador.
+func (q *Queries) BuscarPorNome(ctx context.Context, arg BuscarPorNomeParams) ([]BuscarPorNomeRow, error) {
+	rows, err := q.db.Query(ctx, buscarPorNome, arg.TenantID, arg.Busca)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BuscarPorNomeRow
+	for rows.Next() {
+		var i BuscarPorNomeRow
+		if err := rows.Scan(&i.ID, &i.Nome, &i.Canal); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const garantir = `-- name: Garantir :one
 INSERT INTO contatos (tenant_id, canal, id_externo, nome)
 VALUES ($1, $2, $3, $4)
@@ -36,4 +75,38 @@ func (q *Queries) Garantir(ctx context.Context, arg GarantirParams) (pgtype.UUID
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const nomesPorIds = `-- name: NomesPorIds :many
+SELECT id, nome FROM contatos WHERE tenant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type NomesPorIdsParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+type NomesPorIdsRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+func (q *Queries) NomesPorIds(ctx context.Context, arg NomesPorIdsParams) ([]NomesPorIdsRow, error) {
+	rows, err := q.db.Query(ctx, nomesPorIds, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NomesPorIdsRow
+	for rows.Next() {
+		var i NomesPorIdsRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

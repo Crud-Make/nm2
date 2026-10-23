@@ -47,3 +47,33 @@ ON CONFLICT (tenant_id, email_id_externo) DO NOTHING;
 SELECT id, email_id_externo, remetente, assunto, recebido_em, texto FROM movimentacoes
 WHERE tenant_id = $1 AND processo_id = $2
 ORDER BY recebido_em DESC;
+
+-- name: ListarCaixaMovimentacoes :many
+-- Sem cursor, a tela manda ('infinity', uuid máximo). O nome do cliente é do módulo contato: vem só o contato_id.
+SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, m.assunto, m.remetente, m.recebido_em
+FROM movimentacoes m
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+WHERE m.tenant_id = sqlc.arg(tenant_id)
+  AND (NOT sqlc.arg(so_sem_cliente)::bool OR p.contato_id IS NULL)
+  AND (m.recebido_em, m.id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
+ORDER BY m.recebido_em DESC, m.id DESC
+LIMIT sqlc.arg(limite);
+
+-- name: VerMovimentacao :one
+SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, m.assunto, m.remetente, m.recebido_em, m.texto
+FROM movimentacoes m
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(id);
+
+-- name: LigarProcesso :one
+-- Condicional ao tenant; ligar de novo troca o cliente. Quem chama já provou que o contato é do mesmo tenant.
+UPDATE processos SET contato_id = sqlc.arg(contato_id)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+RETURNING id, numero_cnj;
+
+-- name: AvisarProcessoLigado :exec
+SELECT pg_notify('conversas', json_build_object(
+           'tenantId', sqlc.arg(tenant_id)::uuid, 'processoId', sqlc.arg(processo_id)::uuid, 'tipo', 'processo.ligado.v1')::text);
+
+-- name: ProcessoExiste :one
+SELECT EXISTS (SELECT 1 FROM processos WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id));
