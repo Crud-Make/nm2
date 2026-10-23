@@ -17,6 +17,8 @@ dela) e as **tabelas** (seção "Dados" da spec), e lança na mesma mensagem, ca
 - Dois agentes nunca no mesmo arquivo; `contrato/openapi.yaml`, `cmd/nm/main.go`, `sqlc.yaml` e o CI ficam com um só.
 - Parte que passa de ~10 min vira duas, por fronteira (medido em 22/10: o back levou 13 min).
 - Feature que não toca uma camada não lança o agente dela. Meta em qualquer camada: `consultor-meta`.
-- A orquestradora avisa o back quando o banco termina, integra, roda o `agente-qa`; reprovado volta para a camada.
+- **Agentes se falam direto** (Thiago, 23/10: "nada de agente enfileirado"): logo depois de lançar, a orquestradora manda
+  a cada um o id dos colegas (o nome não resolve no SendMessage) e quem avisa quem (banco → back com as queries; back → front com as rotas).
+- A orquestradora integra e roda o `agente-qa`; reprovado volta para a camada.
 - **Velocidade:** a orquestradora nunca fica parada; enquanto os agentes rodam, integra, revisa e lança a próxima parte.
   Verificação local só a do que mudou; a suíte completa é do CI. Nada de pesquisa que não muda a decisão.
