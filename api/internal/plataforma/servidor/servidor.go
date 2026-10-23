@@ -22,7 +22,9 @@ func New(banco pinger, versao string, dosModulos ...rota.Rota) http.Handler {
 	for _, r := range append(rotas(banco, versao), dosModulos...) {
 		mux.HandleFunc(r.Metodo+" "+r.Caminho, r.Handler)
 	}
-	return mux
+	// CSRF (spec 002, cenário 23): método que grava vindo de outra origem leva 403 antes de tocar no banco.
+	// Pedido sem Origin e sem Sec-Fetch-Site (a Meta, um curl) passa: não carrega cookie de navegador.
+	return http.NewCrossOriginProtection().Handler(mux)
 }
 
 func rotas(banco pinger, versao string) []rota.Rota {
