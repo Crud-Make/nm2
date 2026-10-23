@@ -52,6 +52,7 @@ components:
         aguardandoDesde: { type: string, format: date-time }
         assumidaPor: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } } }
         janelaAbertaAte: { type: string, format: date-time, description: "no passado ou ausente: janela de 24 h fechada, envio bloqueado" }
+        origem: { type: string, description: "de onde o lead veio, quando entrou por uma fonte de lead (ex.: Site do escritório)" }
         clienteBloqueado: { type: boolean, description: "o cliente pediu para não receber mensagens (spec 008); envio humano pede confirmarBloqueado" }
     Mensagem:
       type: object
@@ -118,11 +119,12 @@ components:
         venceEm: { type: string, format: date-time, description: só Instagram }
     Nota:
       type: object
-      required: [id, texto, autor, criadaEm]
+      required: [id, texto, criadaEm]
       properties:
         id: { type: string, format: uuid }
         texto: { type: string }
-        autor: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } } }
+        autor: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } }, description: "ausente na nota que a captação escreve" }
+        origem: { type: string, description: "nota escrita pelo sistema (ex.: Captação: Site do escritório)" }
         criadaEm: { type: string, format: date-time }
     Template:
       type: object
@@ -1114,6 +1116,8 @@ paths:
       x-externos: []
       x-agente: nao
       x-agente-motivo: configuração da captação é do admin
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
       responses:
         "200":
           description: Chegadas, a mais recente primeiro
