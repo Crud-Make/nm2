@@ -13,8 +13,9 @@ CREATE TABLE agendas_google (
     FOREIGN KEY (tenant_id, conectada_por) REFERENCES usuarios (tenant_id, id)
 );
 
--- Cenário 10: a chave de idempotência dá o id do evento no Google; cenário 11: uma reunião marcada por conversa,
--- garantida pelo índice único parcial (sem corrida entre duas marcações).
+-- Cenário 10: a chave de idempotência dá o id do evento no Google. Cenário 11: uma reunião futura por conversa; reunião
+-- passada continua 'marcada' e não bloqueia, então a regra é do caso de uso (confere a data sob trava da conversa),
+-- não de índice único.
 CREATE TABLE reunioes (
     id                 uuid        PRIMARY KEY DEFAULT uuidv7(),
     tenant_id          uuid        NOT NULL REFERENCES tenants (id),
@@ -32,5 +33,5 @@ CREATE TABLE reunioes (
     CHECK ((status = 'desmarcada') = (desmarcada_em IS NOT NULL))
 );
 CREATE UNIQUE INDEX uq_reunioes_tenant_id_chave_idempotencia ON reunioes (tenant_id, chave_idempotencia);
-CREATE UNIQUE INDEX uq_reunioes_tenant_id_conversa_id_marcada ON reunioes (tenant_id, conversa_id) WHERE status = 'marcada';
+CREATE INDEX idx_reunioes_tenant_id_conversa_id_marcada ON reunioes (tenant_id, conversa_id) WHERE status = 'marcada';
 CREATE INDEX idx_reunioes_tenant_id_conversa_id_inicio ON reunioes (tenant_id, conversa_id, inicio DESC);

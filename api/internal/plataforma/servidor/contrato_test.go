@@ -2,6 +2,8 @@ package servidor
 
 import (
 	"bytes"
+	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -11,9 +13,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/Crud-Make/nm2/api/internal/agenda"
+	"github.com/Crud-Make/nm2/api/internal/agenda/google"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/midia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
@@ -109,7 +114,16 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	conversas := conversa.New(pool, midias)
 	todas = append(todas, conversas.RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
 	todas = append(todas, conversas.RotasEnvio(usuarios.Validador(), nil)...)
-	return append(todas, midias.Rotas(usuarios.Validador())...)
+	todas = append(todas, midias.Rotas(usuarios.Validador())...)
+	c, err := cifra.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ag, err := agenda.New(pool, c, googleDoGate{}, []byte("chave-do-gate"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(todas, ag.Rotas(usuarios.Validador())...)
 }
 
 func rotasRegistradas(t *testing.T) []rota.Rota {
@@ -183,4 +197,17 @@ func conferirAgente(t *testing.T, nome string, op operacao) {
 	default:
 		t.Errorf("%s: x-agente ausente (decisão 007)", nome)
 	}
+}
+
+// googleDoGate é o Google fora do ar: nenhum ataque do gate chega ao Google de verdade.
+type googleDoGate struct{}
+
+func (googleDoGate) URLAutorizacao(string) string { return "https://google.invalid/auth" }
+
+func (googleDoGate) Trocar(context.Context, string) ([]byte, error) {
+	return nil, google.ErrIndisponivel
+}
+
+func (googleDoGate) Agenda(context.Context, []byte) (agenda.Calendario, error) {
+	return nil, google.ErrIndisponivel
 }

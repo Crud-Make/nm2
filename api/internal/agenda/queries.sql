@@ -59,3 +59,10 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND status = 'marcad
 -- Mesmo aviso do módulo conversa: a tela da conversa relê o card da reunião.
 SELECT pg_notify('conversas', json_build_object(
            'tenantId', sqlc.arg(tenant_id)::uuid, 'conversaId', sqlc.arg(conversa_id)::uuid, 'tipo', sqlc.arg(tipo)::text)::text);
+
+-- name: ConversaExiste :one
+SELECT EXISTS (SELECT 1 FROM conversas WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id));
+
+-- name: TravarConversa :exec
+-- Serializa duas marcações da mesma conversa até o fim da transação (a regra "uma reunião futura" é do caso de uso).
+SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(conversa_id)::text, 0));
