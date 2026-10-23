@@ -14,6 +14,9 @@ Respostas do Thiago, com as palavras dele (23/10/2026). O que ele não definiu s
   **humano**), conversa aberta à direita no formato normal de chat, com as respostas da IA marcadas e o botão
   **Assumir**. Aba **"Precisa de você"** primeiro: só as conversas que a IA passou ao humano, com o motivo numa linha.
 
+- **Menu (23/10/2026):** "vamos criar um menu hambúrguer com sigla Caixa de entrada". Por ora só esse item; as próximas telas entram nele.
+- **Dados (23/10/2026):** só dados reais da API oficial da Meta ("já pegue os dados da API oficial configurada"); nada de conversa inventada.
+
 ## Entregas (em partes)
 
 - **Parte A (esta):** login (spec 002, padrão proposto), lista com abas "Precisa de você" e "Todas", filtro por canal,
