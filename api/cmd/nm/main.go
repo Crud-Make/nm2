@@ -17,6 +17,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
+	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/midia"
@@ -24,6 +25,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
+	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 	"github.com/Crud-Make/nm2/api/migrations"
@@ -114,6 +116,8 @@ func montarServidor(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pg
 	conversas := conversa.New(pool, e.midias)
 	rotas = append(rotas, conversas.RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
 	rotas = append(rotas, e.rotas(conversas, usuarios.Validador())...)
+	rotas = append(rotas, processo.Rotas(usuarios.Validador(), pool)...)
+	rotas = append(rotas, contato.Rotas(usuarios.Validador(), pool)...)
 	return &http.Server{
 		Addr:              cfg.Endereco,
 		Handler:           servidor.New(prontidao{pool: pool, midias: e.midias}, versao, rotas...),
