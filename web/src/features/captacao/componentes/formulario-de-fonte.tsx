@@ -15,10 +15,7 @@ export function FormularioDeFonte({ aoFechar }: { aoFechar: () => void }) {
 
   function enviar(e: FormEvent) {
     e.preventDefault();
-    const corpo: NovaFonte = { nome: nome.trim(), iaChama };
-    if (templateId !== "") corpo.templateId = templateId;
-    if (obrigado.trim() !== "") corpo.redirecionarPara = obrigado.trim();
-    criar.mutate(corpo, { onSuccess: aoFechar });
+    criar.mutate(montarCorpo(nome, templateId, iaChama, obrigado), { onSuccess: aoFechar });
   }
 
   return (
@@ -128,4 +125,11 @@ function Rodape(p: { erro: boolean; invalido: boolean; aoFechar: () => void }) {
       </div>
     </div>
   );
+}
+
+function montarCorpo(nome: string, templateId: string, iaChama: boolean, obrigado: string) {
+  const corpo: NovaFonte = { nome: nome.trim(), iaChama };
+  if (templateId !== "") corpo.templateId = templateId;
+  if (obrigado.trim() !== "") corpo.redirecionarPara = obrigado.trim();
+  return corpo;
 }
