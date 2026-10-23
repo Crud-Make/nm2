@@ -1,22 +1,49 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { ehStatus } from "@/api/erro";
+
+import "@fontsource-variable/geist";
 import "./estilos.css";
-import { router } from "./router";
+import { criarRouter } from "./router";
+import { iniciarTema } from "./use-tema";
 
-const queryClient = new QueryClient();
-
-const elemento = document.getElementById("raiz");
-if (elemento === null) {
-  throw new Error("index.html sem o elemento #raiz");
+// 401 em qualquer rota é sessão perdida: limpa a sessão e volta ao login (spec 002)
+function aoPerderSessao(erro: unknown) {
+  if (!ehStatus(erro, 401)) return;
+  queryClient.setQueryData(["sessao"], null);
+  void router.navigate({ to: "/login" });
 }
 
-createRoot(elemento).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
-  </StrictMode>,
-);
+const queryClient: QueryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: aoPerderSessao }),
+  mutationCache: new MutationCache({
+    onError: (erro, _variaveis, _contexto, mutacao) => {
+      if (mutacao.meta?.ignorar401 !== true) aoPerderSessao(erro);
+    },
+  }),
+});
+const router = criarRouter(queryClient);
+
+async function iniciar() {
+  iniciarTema();
+  if (import.meta.env.VITE_MOCK === "1") {
+    const { iniciarMocks } = await import("./mocks");
+    await iniciarMocks();
+  }
+  const elemento = document.getElementById("raiz");
+  if (elemento === null) {
+    throw new Error("index.html sem o elemento #raiz");
+  }
+  createRoot(elemento).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+}
+
+void iniciar();

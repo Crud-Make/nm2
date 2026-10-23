@@ -14,6 +14,14 @@ Respostas do Thiago, com as palavras dele (23/10/2026). O que ele não definiu s
   **humano**), conversa aberta à direita no formato normal de chat, com as respostas da IA marcadas e o botão
   **Assumir**. Aba **"Precisa de você"** primeiro: só as conversas que a IA passou ao humano, com o motivo numa linha.
 
+- **Menu (23/10/2026):** "vamos criar um menu hambúrguer com sigla Caixa de entrada". Por ora só esse item; as próximas telas entram nele.
+- **Dados (23/10/2026):** só dados reais da API oficial da Meta ("já pegue os dados da API oficial configurada"); nada de conversa inventada.
+
+- **Cores (23/10/2026):** "quando tiver no Zap tenha as cores do Zap, quando tiver no Insta as cores do Insta".
+  Desenho aprovado em 23/10 ("pode aplicar na tela"): a tela inteira, em fundo claro, assume as cores do canal da conversa aberta; textos "Atendimento automático" no lugar de "IA".
+
+- **Perfil e tema (23/10/2026):** "ali na parte Escritório Demo já vamos botar a bolinha de perfil e acrescentar o dark mode geral". Padrão proposto: bolinha com as iniciais abre um menu com nome, escritório, tema (Claro, Escuro, Sistema) e Sair.
+
 ## Entregas (em partes)
 
 - **Parte A (esta):** login (spec 002, padrão proposto), lista com abas "Precisa de você" e "Todas", filtro por canal,
@@ -31,8 +39,8 @@ Respostas do Thiago, com as palavras dele (23/10/2026). O que ele não definiu s
 26. **Assumir.** **Quando** o atendente clica em Assumir, **então** `atendimento = humano` e `assumida_por` = ele;
     se outro já assumiu, `409` com o nome de quem assumiu, e a tela mostra.
 27. **Devolver à IA.** **Quando** quem assumiu clica em Devolver, **então** `atendimento = ia`, `assumida_por` e `motivo` vazios.
-28. **Mensagem da IA marcada.** Mensagem enviada pelo agente aparece com o selo "IA"; a do humano, com o nome dele.
-    (Na parte A, só leitura: o envio é da feature 3 e da parte C.)
+28. **Sem selo de IA.** Nenhum selo ou rótulo "IA" na lista nem no balão (Thiago, 23/10: "o selo da IA não pode
+    aparecer"). Mensagem do humano mostra o nome de quem enviou; a linha só tem selo quando alguém da equipe assumiu.
 
 Feature 2 do MVP. O atendente vê as conversas do escritório, abre uma, lê o histórico e enxerga a mensagem nova
 chegar sem recarregar a tela. Depende da 001 (mensagens entrando) e da 002 (sessão e tenant).
@@ -177,6 +185,19 @@ hub (plataforma): 1 conexão dedicada; LISTEN no canal do tenant na 1ª tela del
 | Índice novo travar a tabela | `CONCURRENTLY` e `lock_timeout`; os antigos só saem no deploy seguinte |
 
 Volta atrás: só leitura e índices novos. Desligar a rota de eventos deixa a caixa funcionando por REST (recarregar).
+
+## Valor e medição
+
+Padrão proposto pela orquestradora (skill `engenharia-de-engajamento`); o Thiago muda se quiser.
+
+- **Trabalho manual que elimina:** ninguém precisa varrer conversa por conversa para achar quem precisa de humano; a aba "Precisa de você" já traz só essas.
+- **Loop de valor:** IA passa a conversa → aparece em "Precisa de você" com o motivo → atendente assume em um clique → resolve e devolve à IA → a conversa sai da aba.
+- **Hipótese:** se a aba "Precisa de você" mostrar só as passagens da IA, com o motivo, o cliente que pediu humano espera menos, porque a equipe não procura no meio de todas.
+- **Métrica principal:** mediana do tempo de `aguardando_desde` até assumir (pelo banco, sem evento de tela).
+- **Métricas de proteção:** % de passagens assumidas em até 1 hora; p95 da lista abaixo de 150 ms.
+- **Eventos:** nenhum evento de tela novo; as marcas de tempo do banco (`aguardando_desde`, assumir, devolver) bastam e não carregam dado pessoal.
+- **Linha de base:** primeira medição, quando a parte C (IA passando ao humano) estiver no ar.
+- **Comparar em:** 7 dias de uso com a parte C → manter, ajustar ou remover.
 
 ## Como medir
 

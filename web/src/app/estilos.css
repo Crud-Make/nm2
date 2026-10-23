@@ -1,30 +1,224 @@
 @import "tailwindcss";
 
 @theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --ease-saida: cubic-bezier(0.23, 1, 0.32, 1);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-muted: var(--muted);
+  --color-texto-2: var(--texto-2);
   --color-muted-foreground: var(--muted-foreground);
+  --color-texto-4: var(--texto-4);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-pairar: var(--pairar);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-canal-acento: var(--canal-acento);
+  --color-canal-acento-texto: var(--canal-acento-texto);
+  --color-canal-acento-suave: var(--canal-acento-suave);
+  --color-avatar: var(--avatar);
+  --color-lido: var(--lido);
+  --color-atencao: var(--atencao);
+  --color-atencao-fundo: var(--atencao-fundo);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
+  --color-input: var(--input);
   --color-ring: var(--ring);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
+  --shadow-flutuante: var(--sombra-flutuante);
+  --shadow-bolha: var(--sombra-bolha);
 }
 
+/*
+ * Base neutra e clara; a cor do canal é só acento (~10%): menu ativo, aba, chip, Assumir,
+ * bolha enviada, contador e anel do avatar. Sem canal (login, caixa sem conversa nem filtro): acento tinta.
+ */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --background: #f6f7f9;
+  --card: #ffffff;
+  --foreground: #0f172a;
+  --texto-2: #334155;
+  /* o #64748b pedido dá 4,4:1 no canvas; este tom passa AA no canvas, na linha aberta e na bolha verde */
+  --muted-foreground: #5e6a7e;
+  --texto-4: #94a3b8;
+  --muted: #eef0f3;
+  --pairar: rgb(15 23 42 / 0.05);
+  --border: rgb(15 23 42 / 0.08);
+  --input: rgb(15 23 42 / 0.14);
+  --avatar: #eef0f3;
+  --canal-acento: #0f172a;
+  --canal-acento-texto: #0f172a;
+  --canal-acento-suave: #eef0f3;
+  --canal-bolha-enviada: #eef0f3;
+  --canal-bolha-texto: #0f172a;
+  --canal-bolha-meta: var(--muted-foreground);
+  --canal-bolha-recebida: #ffffff;
+  --canal-raio-bolha: 18px;
+  --canal-cabecalho: #ffffff;
+  --canal-cabecalho-texto: #0f172a;
+  --canal-cabecalho-suave: #5e6a7e;
+  --canal-cabecalho-pairar: rgb(15 23 42 / 0.05);
+  --canal-fundo-chat: #f6f7f9;
+  --primary-foreground: #ffffff;
+  --lido: #0284c7;
+  --atencao: #b45309;
+  --atencao-fundo: #fef3c7;
+  --destructive: #c62828;
   --radius: 0.625rem;
+  --sombra-flutuante:
+    0 0 0 1px rgb(15 23 42 / 0.06), 0 4px 8px -2px rgb(15 23 42 / 0.08),
+    0 12px 24px -6px rgb(15 23 42 / 0.12);
+  --sombra-bolha: 0 0 0 1px rgb(15 23 42 / 0.05), 0 1px 2px rgb(15 23 42 / 0.04);
+  color-scheme: light;
+}
+
+/* var() resolve onde é declarada: os derivados do acento são redeclarados em cada canal */
+:root,
+[data-canal] {
+  --primary: var(--canal-acento-texto);
+  --ring: var(--canal-acento);
+}
+
+/* o #00a884 fica nos traços; texto e fundo de botão usam o verde escuro, que passa AA */
+/* com conversa do Zap aberta, a tela inteira veste as cores do WhatsApp Web */
+[data-canal="whatsapp"] {
+  --background: #f0f2f5;
+  --canal-cabecalho: #008069;
+  --canal-cabecalho-texto: #ffffff;
+  --canal-cabecalho-suave: rgb(255 255 255 / 0.85);
+  --canal-cabecalho-pairar: rgb(255 255 255 / 0.14);
+  --canal-fundo-chat: #efeae2;
+  --canal-bolha-recebida: #ffffff;
+  --canal-raio-bolha: 10px;
+  --canal-acento: #00a884;
+  --canal-acento-texto: #007a63;
+  --canal-acento-suave: #e7f8f2;
+  --canal-bolha-enviada: #d9fdd3;
+  --canal-bolha-texto: #0b141a;
+}
+
+/* o degradê fica só na bolha enviada e no anel do avatar */
+/* com conversa do Insta aberta, a tela inteira veste as cores do Direct */
+[data-canal="instagram"] {
+  --background: #ffffff;
+  --canal-cabecalho: linear-gradient(90deg, #f58529, #dd2a7b 45%, #8134af 75%, #515bd4);
+  --canal-cabecalho-texto: #ffffff;
+  --canal-cabecalho-suave: rgb(255 255 255 / 0.9);
+  --canal-cabecalho-pairar: rgb(255 255 255 / 0.18);
+  --canal-fundo-chat: #ffffff;
+  --canal-bolha-recebida: #efefef;
+  --canal-raio-bolha: 20px;
+  --canal-acento: #d62976;
+  --canal-acento-texto: #c2246a;
+  --canal-acento-suave: #fceaf3;
+  --canal-bolha-enviada: linear-gradient(135deg, #4f5bd5, #962fbf 55%, #d62976);
+  --canal-bolha-texto: #ffffff;
+  --canal-bolha-meta: #ffffff;
+  --lido: #ffffff;
+}
+
+/*
+ * Modo escuro (data-tema no <html>, use-tema.ts): mesma regra, a tela veste o canal.
+ * Sombra vira só anel; contraste AA conferido nos pares texto/fundo de cada canal.
+ */
+[data-tema="escuro"] {
+  --background: #0b0f14;
+  --card: #11161d;
+  --foreground: #e6eaf0;
+  --texto-2: #c2c9d3;
+  --muted-foreground: #8a94a3;
+  --texto-4: #5b6573;
+  --muted: #1a212b;
+  --pairar: rgb(255 255 255 / 0.05);
+  --border: rgb(255 255 255 / 0.08);
+  --input: rgb(255 255 255 / 0.14);
+  --avatar: #1a212b;
+  --canal-acento: #e6eaf0;
+  --canal-acento-texto: #e6eaf0;
+  --canal-acento-suave: #1a212b;
+  --canal-bolha-enviada: #1a212b;
+  --canal-bolha-texto: #e6eaf0;
+  --canal-bolha-recebida: #11161d;
+  --canal-cabecalho: #11161d;
+  --canal-cabecalho-texto: #e6eaf0;
+  --canal-cabecalho-suave: #8a94a3;
+  --canal-cabecalho-pairar: rgb(255 255 255 / 0.05);
+  --canal-fundo-chat: #0b0f14;
+  --primary-foreground: #0b0f14;
+  --lido: #53bdeb;
+  --atencao: #fbbf24;
+  --atencao-fundo: rgb(251 191 36 / 0.12);
+  --destructive: #f87171;
+  --sombra-flutuante: 0 0 0 1px rgb(255 255 255 / 0.06);
+  --sombra-bolha: 0 0 0 1px rgb(255 255 255 / 0.06);
+  color-scheme: dark;
+}
+
+/* cores do WhatsApp Web escuro; botão do acento leva texto escuro, como lá */
+[data-tema="escuro"] [data-canal="whatsapp"] {
+  --background: #111b21;
+  --foreground: #e9edef;
+  --canal-cabecalho: #202c33;
+  --canal-cabecalho-texto: #e9edef;
+  --canal-cabecalho-suave: #aebac1;
+  --canal-cabecalho-pairar: rgb(255 255 255 / 0.06);
+  --canal-fundo-chat: #0b141a;
+  --canal-bolha-recebida: #202c33;
+  --canal-bolha-enviada: #005c4b;
+  --canal-bolha-texto: #e9edef;
+  --canal-bolha-meta: rgb(233 237 239 / 0.85);
+  --canal-acento: #00a884;
+  --canal-acento-texto: #00a884;
+  --canal-acento-suave: rgb(0 168 132 / 0.15);
+  --primary-foreground: #111b21;
+}
+
+/* Direct escuro: degradês da marca mantidos; branco sobre o rosa não passa AA, então texto preto */
+[data-tema="escuro"] [data-canal="instagram"] {
+  --background: #000000;
+  --card: #0a0a0a;
+  --foreground: #f5f5f5;
+  --canal-fundo-chat: #000000;
+  --canal-bolha-recebida: #262626;
+  --canal-acento: #e1306c;
+  --canal-acento-texto: #e1306c;
+  --canal-acento-suave: rgb(225 48 108 / 0.15);
+  --primary-foreground: #000000;
+}
+
+@utility anel-instagram {
+  background: linear-gradient(45deg, #f58529, #dd2a7b, #8134af);
+}
+
+/* dentro da bolha enviada, metadados e autor seguem o texto da bolha */
+@utility bolha-enviada {
+  background: var(--canal-bolha-enviada);
+  color: var(--canal-bolha-texto);
+  --muted-foreground: var(--canal-bolha-meta);
+  --primary: var(--canal-bolha-texto);
+}
+
+/* cabeçalho na cor do canal: texto, hover e foco seguem o fundo */
+@utility cabecalho-canal {
+  background: var(--canal-cabecalho);
+  color: var(--canal-cabecalho-texto);
+  --foreground: var(--canal-cabecalho-texto);
+  --texto-2: var(--canal-cabecalho-texto);
+  --muted-foreground: var(--canal-cabecalho-suave);
+  --pairar: var(--canal-cabecalho-pairar);
+}
+
+@utility bolha-recebida {
+  background: var(--canal-bolha-recebida);
+}
+
+@utility pressionar {
+  transition: transform 160ms var(--ease-saida);
+  &:active:not(:disabled) {
+    transform: scale(0.98);
+  }
 }
 
 @layer base {
@@ -32,6 +226,21 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
   }
 }

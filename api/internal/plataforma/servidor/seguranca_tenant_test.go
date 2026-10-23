@@ -1,0 +1,82 @@
+package servidor
+
+import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+)
+
+// fabrica cria, num escritório novo (o B), o recurso que a rota pede pelo {id} e devolve o id.
+type fabrica func(t *testing.T, pool *pgxpool.Pool) string
+
+// fabricas cobre toda rota com {id} e x-tenant: sessao; rota nova sem fábrica reprova o gate.
+var fabricas = map[string]fabrica{
+	"/v1/conversas/{id}":           conversaDoB,
+	"/v1/conversas/{id}/mensagens": conversaDoB,
+	"/v1/conversas/{id}/lida":      conversaDoB,
+	"/v1/conversas/{id}/assumir":   conversaDoB,
+	"/v1/conversas/{id}/devolver":  conversaDoB,
+}
+
+func TestSecurityGateEntreTenants(t *testing.T) {
+	pool := testebanco.Pool(t)
+	for _, op := range lerContrato(t) {
+		criar, ok := fabricas[op.Caminho]
+		if op.Tenant != "sessao" || !ok {
+			continue
+		}
+		t.Run(op.Metodo+" "+op.Caminho, func(t *testing.T) {
+			h := New(pool, "dev", rotasDosModulos(pool)...)
+			doA := criarLogado(t, pool, h, sessao.Admin)
+			caminho := parametroDeCaminho.ReplaceAllString(op.Caminho, criar(t, pool))
+			req := httptest.NewRequestWithContext(t.Context(), op.Metodo, caminho, bytes.NewReader(op.exemplo(t)))
+			req.AddCookie(doA.cookie)
+			resp := httptest.NewRecorder()
+			h.ServeHTTP(resp, req)
+			if resp.Code != http.StatusNotFound {
+				t.Errorf("tenant A pedindo recurso do B = %d, quero 404 (nunca 403)", resp.Code)
+			}
+		})
+	}
+}
+
+func conversaDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(t.Context()) //nolint:errcheck // depois do commit não faz nada
+	var tenantID, contatoID pgtype.UUID
+	if err := tx.QueryRow(t.Context(), "INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id").Scan(&tenantID); err != nil {
+		t.Fatal(err)
+	}
+	err = tx.QueryRow(t.Context(), `INSERT INTO contatos (tenant_id, canal, id_externo, nome)
+		VALUES ($1, 'whatsapp', '5500000000000', 'B') RETURNING id`, tenantID).Scan(&contatoID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := conversa.Mensagem{TenantID: tenantID, ContatoID: contatoID, Canal: "whatsapp", IDExterno: "gate-b",
+		Tipo: "text", Previa: "oi", Conteudo: []byte(`{}`), EnviadaEm: time.Now()}
+	if err := conversa.RegistrarRecebida(t.Context(), tx, m); err != nil {
+		t.Fatal(err)
+	}
+	var id pgtype.UUID
+	if err := tx.QueryRow(t.Context(), "SELECT id FROM conversas WHERE tenant_id = $1", tenantID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(id.String())
+}

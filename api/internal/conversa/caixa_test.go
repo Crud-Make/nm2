@@ -114,9 +114,8 @@ func TestCaixa_TenantBNaoVeOA(t *testing.T) {
 	if l := b.todas(t, Filtro{}); len(l) != 0 {
 		t.Errorf("B viu %d conversas do A", len(l))
 	}
-	p, err := ListarMensagens(t.Context(), pool, b.tenant, conversaA, "", 0)
-	if err != nil || len(p.Mensagens) != 0 {
-		t.Errorf("B leu mensagens do A: %d, %v", len(p.Mensagens), err)
+	if _, err := ListarMensagens(t.Context(), pool, b.tenant, conversaA, "", 0); !errors.Is(err, ErrNaoEncontrada) {
+		t.Errorf("B ler mensagens do A = %v, quero ErrNaoEncontrada", err)
 	}
 	tx, err := pool.Begin(t.Context())
 	if err != nil {
@@ -140,17 +139,15 @@ func TestListarMensagens_CursorParaTras(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		pagina := make([]string, 0, len(p.Mensagens))
-		for _, m := range p.Mensagens {
-			pagina = append(pagina, m.IDExterno)
+		for _, m := range p.Mensagens { // da mais recente para trás, como o contrato
+			ordem = append(ordem, m.IDExterno)
 		}
-		ordem = append(pagina, ordem...)
 		if cursor = p.Anterior; cursor == "" {
 			break
 		}
 	}
-	if fmt.Sprint(ordem) != "[w0 w1 w2 w3 w4]" {
-		t.Errorf("histórico = %v, quero [w0 w1 w2 w3 w4]", ordem)
+	if fmt.Sprint(ordem) != "[w4 w3 w2 w1 w0]" {
+		t.Errorf("histórico = %v, quero [w4 w3 w2 w1 w0]", ordem)
 	}
 }
 

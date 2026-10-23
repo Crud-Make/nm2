@@ -46,3 +46,22 @@ func TestVersao(t *testing.T) {
 		t.Errorf("GET /version = %q, quero %q", resp.Body.String(), "abc123")
 	}
 }
+
+func TestOutraOrigemNaoGrava(t *testing.T) {
+	h := New(bancoFalso{}, "dev")
+	casos := map[string]map[string]string{
+		"Origin de outro site":   {"Origin": "https://malicioso.example"},
+		"Sec-Fetch-Site de fora": {"Sec-Fetch-Site": "cross-site"},
+	}
+	for nome, cabecalhos := range casos {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/sessao", nil)
+		for k, v := range cabecalhos {
+			req.Header.Set(k, v)
+		}
+		resp := httptest.NewRecorder()
+		h.ServeHTTP(resp, req)
+		if resp.Code != http.StatusForbidden {
+			t.Errorf("%s = %d, quero 403", nome, resp.Code)
+		}
+	}
+}
