@@ -1,25 +1,34 @@
+import { useEffect, useRef } from "react";
+
 import { Button } from "@/ui/button";
 
 import { useConectarOutlook, useSituacaoDoOutlook } from "../api/conexoes";
 
+// aberto pelo botão "Conectar Outlook" da linha: pede o código uma vez ao montar
 export function ConectarOutlook() {
   const conectar = useConectarOutlook();
   const situacao = useSituacaoDoOutlook(conectar.isSuccess);
   const dados = situacao.data ?? conectar.data;
+  const { mutate } = conectar;
+  const pediu = useRef(false);
+  useEffect(() => {
+    if (pediu.current) return;
+    pediu.current = true;
+    mutate();
+  }, [mutate]);
 
   if (dados === undefined) {
-    return (
-      <div className="space-y-2">
-        <Button onClick={() => conectar.mutate()} disabled={conectar.isPending}>
-          {conectar.isPending ? "Gerando código…" : "Conectar Outlook"}
-        </Button>
-        {conectar.isError && (
+    if (conectar.isError) {
+      return (
+        <div className="space-y-2">
           <p role="alert" className="text-sm text-atencao">
-            Não foi possível começar. Tente de novo.
+            Não foi possível pedir o código à Microsoft.
           </p>
-        )}
-      </div>
-    );
+          <Button onClick={() => mutate()}>Pedir código de novo</Button>
+        </div>
+      );
+    }
+    return <p className="text-sm text-muted-foreground">Pedindo o código à Microsoft…</p>;
   }
   return <PorSituacao dados={dados} aoGerar={() => conectar.mutate()} />;
 }
