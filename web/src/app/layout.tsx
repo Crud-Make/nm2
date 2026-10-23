@@ -1,8 +1,9 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import type { Canal, Eu } from "@/api/tipos";
 
 import { Cabecalho } from "./cabecalho";
+import type { Tema } from "./menu-do-perfil";
 import { MenuLateral } from "./menu-lateral";
 import { useMenu } from "./use-menu";
 
@@ -16,6 +17,7 @@ interface Props {
 export function Layout({ usuario, canal, children }: Props) {
   const menu = useMenu();
   const refDoBotao = useRef<HTMLButtonElement>(null);
+  const [tema, setTema] = useState<Tema>("sistema"); // trocado por useTema na integração
   const fecharComEsc = () => {
     menu.fecharGaveta();
     refDoBotao.current?.focus();
@@ -27,6 +29,8 @@ export function Layout({ usuario, canal, children }: Props) {
         refDoBotao={refDoBotao}
         menuExpandido={menu.expandido}
         aoAlternarMenu={menu.alternar}
+        tema={tema}
+        aoMudarTema={setTema}
       />
       <div className="flex min-h-0 flex-1">
         <MenuLateral
