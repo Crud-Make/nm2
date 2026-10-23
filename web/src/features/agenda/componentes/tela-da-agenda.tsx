@@ -10,8 +10,7 @@ const BOTAO_CONECTAR =
 
 export function TelaDaAgenda({ conexao }: { conexao: ResultadoDaConexao | undefined }) {
   return (
-    <main className="mx-auto max-w-xl space-y-4 p-4 md:p-8">
-      <h1 className="text-lg font-semibold">Agenda</h1>
+    <div className="max-w-xl space-y-4">
       {conexao === "ok" && (
         <p role="status" className="rounded-lg bg-canal-acento-suave p-3 text-sm">
           Google Agenda conectada.
@@ -22,10 +21,8 @@ export function TelaDaAgenda({ conexao }: { conexao: ResultadoDaConexao | undefi
           Não foi possível conectar a Google Agenda. Tente de novo.
         </p>
       )}
-      <section className="space-y-4 rounded-2xl bg-card p-5 shadow-flutuante">
-        <Conteudo />
-      </section>
-    </main>
+      <Conteudo />
+    </div>
   );
 }
 

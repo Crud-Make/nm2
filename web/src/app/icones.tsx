@@ -36,7 +36,7 @@ export function IconeCaixa() {
   );
 }
 
-export function IconeAgenda() {
+export function IconeConexoes() {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -48,8 +48,7 @@ export function IconeAgenda() {
       strokeLinejoin="round"
       aria-hidden
     >
-      <rect x="3.5" y="5" width="17" height="15" rx="3" />
-      <path d="M3.5 10h17M8 3v4M16 3v4" />
+      <path d="M9 7V3M15 7V3M6 7h12v4a6 6 0 0 1-12 0V7zM12 17v4" />
     </svg>
   );
 }
