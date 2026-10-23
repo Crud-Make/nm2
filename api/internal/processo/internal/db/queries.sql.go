@@ -38,6 +38,21 @@ func (q *Queries) AvancarCursor(ctx context.Context, arg AvancarCursorParams) (i
 	return result.RowsAffected(), nil
 }
 
+const avisarProcessoLigado = `-- name: AvisarProcessoLigado :exec
+SELECT pg_notify('conversas', json_build_object(
+           'tenantId', $1::uuid, 'processoId', $2::uuid, 'tipo', 'processo.ligado.v1')::text)
+`
+
+type AvisarProcessoLigadoParams struct {
+	TenantID   pgtype.UUID
+	ProcessoID pgtype.UUID
+}
+
+func (q *Queries) AvisarProcessoLigado(ctx context.Context, arg AvisarProcessoLigadoParams) error {
+	_, err := q.db.Exec(ctx, avisarProcessoLigado, arg.TenantID, arg.ProcessoID)
+	return err
+}
+
 const garantirProcesso = `-- name: GarantirProcesso :one
 INSERT INTO processos (tenant_id, numero_cnj) VALUES ($1, $2)
 ON CONFLICT (tenant_id, numero_cnj) DO UPDATE SET numero_cnj = EXCLUDED.numero_cnj
@@ -122,6 +137,95 @@ func (q *Queries) LerContaEmail(ctx context.Context, arg LerContaEmailParams) (L
 	return i, err
 }
 
+const ligarProcesso = `-- name: LigarProcesso :one
+UPDATE processos SET contato_id = $1
+WHERE tenant_id = $2 AND id = $3
+RETURNING id, numero_cnj
+`
+
+type LigarProcessoParams struct {
+	ContatoID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+type LigarProcessoRow struct {
+	ID        pgtype.UUID
+	NumeroCnj string
+}
+
+// Condicional ao tenant; ligar de novo troca o cliente. Quem chama já provou que o contato é do mesmo tenant.
+func (q *Queries) LigarProcesso(ctx context.Context, arg LigarProcessoParams) (LigarProcessoRow, error) {
+	row := q.db.QueryRow(ctx, ligarProcesso, arg.ContatoID, arg.TenantID, arg.ID)
+	var i LigarProcessoRow
+	err := row.Scan(&i.ID, &i.NumeroCnj)
+	return i, err
+}
+
+const listarCaixaMovimentacoes = `-- name: ListarCaixaMovimentacoes :many
+SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, m.assunto, m.remetente, m.recebido_em
+FROM movimentacoes m
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+WHERE m.tenant_id = $1
+  AND (NOT $2::bool OR p.contato_id IS NULL)
+  AND (m.recebido_em, m.id) < ($3::timestamptz, $4::uuid)
+ORDER BY m.recebido_em DESC, m.id DESC
+LIMIT $5
+`
+
+type ListarCaixaMovimentacoesParams struct {
+	TenantID     pgtype.UUID
+	SoSemCliente bool
+	CursorEm     pgtype.Timestamptz
+	CursorID     pgtype.UUID
+	Limite       int32
+}
+
+type ListarCaixaMovimentacoesRow struct {
+	ID         pgtype.UUID
+	ProcessoID pgtype.UUID
+	NumeroCnj  string
+	ContatoID  pgtype.UUID
+	Assunto    string
+	Remetente  string
+	RecebidoEm pgtype.Timestamptz
+}
+
+// Sem cursor, a tela manda ('infinity', uuid máximo). O nome do cliente é do módulo contato: vem só o contato_id.
+func (q *Queries) ListarCaixaMovimentacoes(ctx context.Context, arg ListarCaixaMovimentacoesParams) ([]ListarCaixaMovimentacoesRow, error) {
+	rows, err := q.db.Query(ctx, listarCaixaMovimentacoes,
+		arg.TenantID,
+		arg.SoSemCliente,
+		arg.CursorEm,
+		arg.CursorID,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarCaixaMovimentacoesRow
+	for rows.Next() {
+		var i ListarCaixaMovimentacoesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProcessoID,
+			&i.NumeroCnj,
+			&i.ContatoID,
+			&i.Assunto,
+			&i.Remetente,
+			&i.RecebidoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarContasEmail = `-- name: ListarContasEmail :many
 SELECT tenant_id, provedor FROM contas_email ORDER BY lido_em NULLS FIRST
 `
@@ -199,6 +303,22 @@ func (q *Queries) ListarMovimentacoes(ctx context.Context, arg ListarMovimentaco
 	return items, nil
 }
 
+const processoExiste = `-- name: ProcessoExiste :one
+SELECT EXISTS (SELECT 1 FROM processos WHERE tenant_id = $1 AND id = $2)
+`
+
+type ProcessoExisteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ProcessoExiste(ctx context.Context, arg ProcessoExisteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, processoExiste, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const recomecarLeitura = `-- name: RecomecarLeitura :execrows
 UPDATE contas_email SET cursor_delta = NULL, ler_desde = COALESCE(lido_em - interval '5 minutes', ler_desde)
 WHERE tenant_id = $1 AND provedor = $2
@@ -272,4 +392,43 @@ func (q *Queries) SalvarContaEmail(ctx context.Context, arg SalvarContaEmailPara
 		arg.TokenCifrado,
 	)
 	return err
+}
+
+const verMovimentacao = `-- name: VerMovimentacao :one
+SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, m.assunto, m.remetente, m.recebido_em, m.texto
+FROM movimentacoes m
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+WHERE m.tenant_id = $1 AND m.id = $2
+`
+
+type VerMovimentacaoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type VerMovimentacaoRow struct {
+	ID         pgtype.UUID
+	ProcessoID pgtype.UUID
+	NumeroCnj  string
+	ContatoID  pgtype.UUID
+	Assunto    string
+	Remetente  string
+	RecebidoEm pgtype.Timestamptz
+	Texto      string
+}
+
+func (q *Queries) VerMovimentacao(ctx context.Context, arg VerMovimentacaoParams) (VerMovimentacaoRow, error) {
+	row := q.db.QueryRow(ctx, verMovimentacao, arg.TenantID, arg.ID)
+	var i VerMovimentacaoRow
+	err := row.Scan(
+		&i.ID,
+		&i.ProcessoID,
+		&i.NumeroCnj,
+		&i.ContatoID,
+		&i.Assunto,
+		&i.Remetente,
+		&i.RecebidoEm,
+		&i.Texto,
+	)
+	return i, err
 }

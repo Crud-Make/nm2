@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { EstadoVazio } from "@/ui/estado";
 
@@ -15,13 +15,16 @@ interface Props {
   euId: string;
   euNome: string;
   aoMudar: (mudanca: Partial<FiltrosDaCaixa>) => void;
+  // aba Movimentações: a rota monta a feature própria e a caixa só dá o lugar (uma feature não importa a outra)
+  movimentacoes?: { lista: ReactNode; detalhe: ReactNode };
 }
 
 const ID_DA_LISTA = "lista-de-conversas";
 
 // abaixo de md, lista e conversa viram telas separadas; a conversa aberta mora na URL
-export function CaixaDeEntrada({ filtros, euId, euNome, aoMudar }: Props) {
-  const aberta = filtros.conversa;
+export function CaixaDeEntrada({ filtros, euId, euNome, aoMudar, movimentacoes }: Props) {
+  const nasMovimentacoes = filtros.aba === "movimentacoes" && movimentacoes !== undefined;
+  const aberta = nasMovimentacoes ? filtros.movimentacao : filtros.conversa;
   const lista = useLarguraDaLista();
   return (
     <div
@@ -33,6 +36,7 @@ export function CaixaDeEntrada({ filtros, euId, euNome, aoMudar }: Props) {
         euId={euId}
         aoMudar={aoMudar}
         escondidaNoCelular={aberta !== undefined}
+        lista={nasMovimentacoes ? movimentacoes.lista : undefined}
       />
       <Divisoria largura={lista.largura} aoMudar={lista.mudar} />
       <main
@@ -41,7 +45,9 @@ export function CaixaDeEntrada({ filtros, euId, euNome, aoMudar }: Props) {
           aberta === undefined ? "hidden" : "block",
         )}
       >
-        {aberta === undefined ? (
+        {nasMovimentacoes ? (
+          movimentacoes.detalhe
+        ) : aberta === undefined ? (
           <EstadoVazio titulo="Escolha uma conversa" />
         ) : (
           <PainelDaConversa
@@ -62,7 +68,8 @@ function ColunaDaLista({
   euId,
   aoMudar,
   escondidaNoCelular,
-}: Omit<Props, "euNome"> & { escondidaNoCelular: boolean }) {
+  lista,
+}: Omit<Props, "euNome" | "movimentacoes"> & { escondidaNoCelular: boolean; lista?: ReactNode }) {
   return (
     <section
       aria-label="Conversas"
@@ -74,11 +81,13 @@ function ColunaDaLista({
       <header className="flex h-12 items-end border-b px-4">
         <Abas ativa={filtros.aba} aoMudar={(aba) => aoMudar({ aba })} idDoPainel={ID_DA_LISTA} />
       </header>
-      <div className="px-4 py-3">
-        <Filtros filtros={filtros} aoMudar={aoMudar} />
-      </div>
+      {lista === undefined && (
+        <div className="px-4 py-3">
+          <Filtros filtros={filtros} aoMudar={aoMudar} />
+        </div>
+      )}
       <div id={ID_DA_LISTA} role="tabpanel" className="min-h-0 flex-1">
-        <ListaDeConversas filtros={filtros} euId={euId} aoMudar={aoMudar} />
+        {lista ?? <ListaDeConversas filtros={filtros} euId={euId} aoMudar={aoMudar} />}
       </div>
     </section>
   );

@@ -15,11 +15,13 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
 	"github.com/Crud-Make/nm2/api/internal/agenda/google"
+	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
+	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 )
@@ -114,6 +116,9 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	conversas := conversa.New(pool, midias)
 	todas = append(todas, conversas.RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
 	todas = append(todas, conversas.RotasEnvio(usuarios.Validador(), nil)...)
+	todas = append(todas, processo.Rotas(usuarios.Validador(), pool)...)
+	todas = append(todas, contato.Rotas(usuarios.Validador(), pool)...)
+
 	todas = append(todas, midias.Rotas(usuarios.Validador())...)
 	c, err := cifra.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32)))
 	if err != nil {

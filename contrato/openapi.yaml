@@ -94,6 +94,18 @@ components:
         nomeArquivo: { type: string, description: só documento }
         legenda: { type: string }
         voz: { type: boolean, description: áudio gravado como nota de voz }
+    Movimentacao:
+      type: object
+      required: [id, processoId, numeroCnj, assunto, remetente, recebidoEm]
+      properties:
+        id: { type: string, format: uuid }
+        processoId: { type: string, format: uuid }
+        numeroCnj: { type: string, description: "20 dígitos; a tela formata NNNNNNN-DD.AAAA.J.TR.OOOO" }
+        cliente: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } }, description: "ausente = sem cliente" }
+        assunto: { type: string }
+        remetente: { type: string }
+        recebidoEm: { type: string, format: date-time }
+        texto: { type: string, description: "só no detalhe" }
   responses:
     Problema:
       description: Erro
@@ -718,6 +730,115 @@ paths:
         "409": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
+  /v1/movimentacoes:
+    get:
+      operationId: listarMovimentacoes
+      summary: Movimentações dos processos (aba Movimentações), a mais recente primeiro
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "240/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_movimentacoes, autonomia: executar, descricao: "Lê as movimentações dos processos do escritório, com filtro sem cliente", evento: nenhum }
+      parameters:
+        - { name: semCliente, in: query, schema: { type: boolean } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Página de movimentações
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/Movimentacao" } }
+                  proximoCursor: { type: string }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/movimentacoes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verMovimentacao
+      summary: Uma movimentação com o texto do e-mail
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "240/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_movimentacao, autonomia: executar, descricao: "Lê o texto de uma movimentação de processo", evento: nenhum }
+      responses:
+        "200":
+          description: Movimentação
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Movimentacao" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/processos/{id}/contato:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: ligarProcessoAoCliente
+      summary: Liga o processo a um contato (as movimentações dele deixam de ser sem cliente); ligar de novo troca
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: { ferramenta: ligar_processo_ao_cliente, autonomia: com-aprovacao, descricao: "Liga um processo ao cliente certo quando o e-mail não bastou", evento: processo.ligado.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [contatoId], properties: { contatoId: { type: string, format: uuid } } }
+            example: { contatoId: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10" }
+      responses:
+        "200":
+          description: Ligado
+          content:
+            application/json:
+              schema: { type: object, required: [id, numeroCnj, cliente], properties: { id: { type: string, format: uuid }, numeroCnj: { type: string }, cliente: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos:
+    get:
+      operationId: buscarContatos
+      summary: Até 10 contatos pelo nome (para ligar processo a cliente)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "240/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: buscar_contato, autonomia: executar, descricao: "Busca contatos do escritório pelo nome", evento: nenhum }
+      parameters:
+        - { name: busca, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 80 } }
+      responses:
+        "200":
+          description: Contatos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    maxItems: 10
+                    items: { type: object, required: [id, nome, canal], properties: { id: { type: string, format: uuid }, nome: { type: string }, canal: { type: string, enum: [whatsapp, instagram] } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /healthz:
     get:
       operationId: saude

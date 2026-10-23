@@ -7,6 +7,7 @@ import type { Aba } from "../../busca";
 const abas: { valor: Aba; rotulo: string }[] = [
   { valor: "precisa", rotulo: "Precisa de você" },
   { valor: "todas", rotulo: "Todas" },
+  { valor: "movimentacoes", rotulo: "Movimentações" },
 ];
 
 interface Props {
@@ -19,7 +20,9 @@ export function Abas({ ativa, aoMudar, idDoPainel }: Props) {
   // setas trocam de aba, como no padrão de abas do WAI-ARIA
   function aoTeclar(evento: KeyboardEvent<HTMLDivElement>) {
     if (evento.key !== "ArrowLeft" && evento.key !== "ArrowRight") return;
-    const proxima = ativa === "precisa" ? "todas" : "precisa";
+    const i = abas.findIndex((a) => a.valor === ativa);
+    const passo = evento.key === "ArrowRight" ? 1 : -1;
+    const proxima = abas[(i + passo + abas.length) % abas.length]?.valor ?? ativa;
     aoMudar(proxima);
     evento.currentTarget.querySelector<HTMLButtonElement>(`[data-aba="${proxima}"]`)?.focus();
   }

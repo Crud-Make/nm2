@@ -9,7 +9,7 @@ import { chaves, INTERVALO_DE_ATUALIZACAO } from "./chaves";
 
 async function buscarPagina({ aba, canal, naoLidas }: FiltrosDaCaixa, cursor: string) {
   const query = {
-    aba,
+    aba: aba === "movimentacoes" ? undefined : aba,
     canal,
     naoLidas: naoLidas === 1 ? true : undefined,
     cursor: cursor === "" ? undefined : cursor,
