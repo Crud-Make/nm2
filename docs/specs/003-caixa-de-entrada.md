@@ -17,6 +17,8 @@ Respostas do Thiago, com as palavras dele (23/10/2026). O que ele não definiu s
 - **Menu (23/10/2026):** "vamos criar um menu hambúrguer com sigla Caixa de entrada". Por ora só esse item; as próximas telas entram nele.
 - **Dados (23/10/2026):** só dados reais da API oficial da Meta ("já pegue os dados da API oficial configurada"); nada de conversa inventada.
 
+- **Cores (23/10/2026):** "quando tiver no Zap tenha as cores do Zap, quando tiver no Insta as cores do Insta".
+
 ## Entregas (em partes)
 
 - **Parte A (esta):** login (spec 002, padrão proposto), lista com abas "Precisa de você" e "Todas", filtro por canal,
