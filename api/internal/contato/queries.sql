@@ -14,3 +14,26 @@ LIMIT 10;
 
 -- name: NomesPorIds :many
 SELECT id, nome FROM contatos WHERE tenant_id = sqlc.arg(tenant_id) AND id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: BloquearContato :exec
+-- Quem já estava bloqueado mantém a data e o motivo do primeiro pedido; cada pedido novo vai para a auditoria.
+UPDATE contatos
+SET bloqueado_em    = COALESCE(bloqueado_em, now()),
+    bloqueio_motivo = COALESCE(bloqueio_motivo, sqlc.arg(motivo)::text)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: RegistrarBloqueio :exec
+INSERT INTO bloqueios_contato (tenant_id, contato_id, motivo, mensagem_id, usuario_id)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(contato_id), sqlc.arg(motivo), sqlc.narg(mensagem_id), sqlc.narg(usuario_id));
+
+-- name: ContatoBloqueado :one
+SELECT (bloqueado_em IS NOT NULL)::bool AS bloqueado FROM contatos WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: DesbloquearContato :one
+-- Sem linha de volta: o contato não é do tenant. estava_bloqueado vem do valor de antes do update.
+UPDATE contatos c
+SET bloqueado_em = NULL, bloqueio_motivo = NULL
+FROM contatos antes
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id)
+  AND antes.tenant_id = c.tenant_id AND antes.id = c.id
+RETURNING (antes.bloqueado_em IS NOT NULL)::bool AS estava_bloqueado;

@@ -19,7 +19,13 @@ function montar(conversa: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <PainelDaConversa conversaId={conversa} euId={eu.id} euNome={eu.nome} aoVoltar={() => {}} />
+      <PainelDaConversa
+        conversaId={conversa}
+        euId={eu.id}
+        euNome={eu.nome}
+        admin={false}
+        aoVoltar={() => {}}
+      />
     </QueryClientProvider>,
   );
 }

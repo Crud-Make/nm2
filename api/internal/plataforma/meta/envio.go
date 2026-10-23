@@ -23,8 +23,9 @@ var ErrSemCredencial = errors.New("canal sem credencial da Meta")
 
 // ErroEnvio é a recusa da Graph API; Codigo é o error.code e nunca vem com o token.
 type ErroEnvio struct {
-	Codigo int32
-	Status int
+	Codigo  int32
+	Status  int
+	Detalhe string // error_user_msg ou message da Meta; fora de Error() e do log, só a tela do admin o mostra
 }
 
 func (e *ErroEnvio) Error() string {
@@ -60,6 +61,8 @@ var motivos = map[int32]string{
 	131048:               "Número com restrição de envio por qualidade",
 	131051:               "Tipo de mensagem não aceito",
 	131056:               "Muitas mensagens seguidas para este cliente; aguarde um pouco",
+	132000:               "A quantidade de variáveis não bate com o template na Meta; atualize a lista de templates e tente de novo",
+	132012:               "O formato de uma variável não bate com o template na Meta; atualize a lista de templates e tente de novo",
 	133010:               "Este número não está registrado na API do WhatsApp",
 }
 
@@ -85,11 +88,17 @@ func Chamar(cliente *http.Client, req *http.Request, saida any) error {
 	if resp.StatusCode >= http.StatusBadRequest {
 		var e struct {
 			Error struct {
-				Code int32 `json:"code"`
+				Code        int32  `json:"code"`
+				Message     string `json:"message"`
+				UserMessage string `json:"error_user_msg"`
 			} `json:"error"`
 		}
 		_ = json.Unmarshal(corpo, &e) // sem corpo de erro, o código fica 0 e o motivo é o genérico
-		return &ErroEnvio{Codigo: e.Error.Code, Status: resp.StatusCode}
+		detalhe := e.Error.UserMessage
+		if detalhe == "" {
+			detalhe = e.Error.Message
+		}
+		return &ErroEnvio{Codigo: e.Error.Code, Status: resp.StatusCode, Detalhe: detalhe}
 	}
 	if err := json.Unmarshal(corpo, saida); err != nil {
 		return fmt.Errorf("resposta da graph api ilegível: %w", err)

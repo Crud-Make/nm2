@@ -115,6 +115,9 @@ func registrarMensagem(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx
 	if err != nil || !nova {
 		return err
 	}
+	if err := conversa.TratarOptOut(ctx, tx, dados, mensagemID, m.Text); err != nil {
+		return err
+	}
 	if r, ok := midiaRecebida(tenantID, mensagemID, e.Message); ok {
 		return midia.Receber(ctx, tx, fila, r)
 	}

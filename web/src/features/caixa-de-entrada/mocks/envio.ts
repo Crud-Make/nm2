@@ -3,6 +3,7 @@ import { delay, http, HttpResponse } from "msw";
 import type { ConversaResumo, Mensagem } from "@/api/tipos";
 
 import { motivoDeRecusa, sobraDoTexto } from "../regras/limites";
+import { exigeConfirmacao } from "./optout";
 
 interface Contexto {
   conversas: ConversaResumo[];
@@ -15,7 +16,7 @@ const problema = (status: number, title: string) =>
   HttpResponse.json({ status, title }, { status });
 
 // o mock aplica as mesmas recusas do servidor (spec 005, cenários 1, 3, 5 e 15)
-function recusa(ctx: Contexto, id: unknown): Response | ConversaResumo {
+export function recusa(ctx: Contexto, id: unknown): Response | ConversaResumo {
   const alvo = ctx.conversas.find((c) => c.id === id);
   if (alvo === undefined) return problema(404, "conversa nao encontrada");
   if (alvo.atendimento !== "humano" || alvo.assumidaPor?.id !== ctx.eu.id) {
@@ -53,10 +54,13 @@ function enviada(
 }
 
 function lerCorpo(corpo: unknown) {
-  if (typeof corpo !== "object" || corpo === null) return { conteudo: "", chave: "" };
+  if (typeof corpo !== "object" || corpo === null) {
+    return { conteudo: "", chave: "", confirmou: false };
+  }
   return {
     conteudo: "texto" in corpo ? String(corpo.texto) : "",
     chave: "chaveIdempotencia" in corpo ? String(corpo.chaveIdempotencia) : "",
+    confirmou: "confirmarBloqueado" in corpo && corpo.confirmarBloqueado === true,
   };
 }
 
@@ -65,8 +69,10 @@ function texto(ctx: Contexto) {
     await delay(ctx.latencia);
     const alvo = recusa(ctx, params.id);
     if (alvo instanceof Response) return alvo;
-    const { conteudo, chave } = lerCorpo(await request.json());
+    const { conteudo, chave, confirmou } = lerCorpo(await request.json());
     if (conteudo === "" || chave === "") return problema(400, "texto obrigatorio");
+    const bloqueado = exigeConfirmacao(alvo, confirmou);
+    if (bloqueado !== undefined) return bloqueado;
     if (sobraDoTexto(alvo.canal, conteudo) < 0) return problema(422, "Texto acima do limite");
     return gravar(ctx, alvo, chave, enviada(ctx, chave, { tipo: "texto", texto: conteudo }));
   });
@@ -87,6 +93,8 @@ function midia(ctx: Contexto, arquivos: Map<string, File>) {
     const arquivo = dados.get("arquivo");
     const chave = String(dados.get("chaveIdempotencia") ?? "");
     if (!(arquivo instanceof File) || chave === "") return problema(400, "arquivo obrigatorio");
+    const bloqueado = exigeConfirmacao(alvo, dados.get("confirmarBloqueado") === "true");
+    if (bloqueado !== undefined) return bloqueado;
     const voz = dados.get("voz") === "true";
     const motivo = voz ? undefined : motivoDeRecusa(alvo.canal, arquivo);
     if (motivo !== undefined) return problema(422, motivo);

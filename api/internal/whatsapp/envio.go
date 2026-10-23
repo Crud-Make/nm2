@@ -36,11 +36,17 @@ func (e *Envio) enviar(ctx context.Context, tenantID pgtype.UUID, envio conversa
 		return "", err
 	}
 	corpo := map[string]any{"messaging_product": "whatsapp", "recipient_type": "individual", "to": envio.Para}
-	if envio.Arquivo == nil {
+	switch {
+	case envio.Template != nil:
+		corpo["type"] = "template"
+		corpo["template"] = payloadTemplate(envio.Template)
+	case envio.Arquivo == nil:
 		corpo["type"] = "text"
 		corpo["text"] = map[string]any{"body": envio.Texto, "preview_url": false}
-	} else if err := e.anexar(ctx, canal, envio.Arquivo, corpo); err != nil {
-		return "", err
+	default:
+		if err := e.anexar(ctx, canal, envio.Arquivo, corpo); err != nil {
+			return "", err
+		}
 	}
 	var resp struct {
 		Messages []struct {

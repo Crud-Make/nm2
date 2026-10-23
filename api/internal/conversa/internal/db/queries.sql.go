@@ -403,7 +403,7 @@ SELECT c.tenant_id, c.id, c.canal, 'saida', $1, $2, 'enviando', now(), 'humano',
 FROM conversas c
 WHERE c.tenant_id = $5 AND c.id = $6
   AND c.atendimento = 'humano' AND c.assumida_por = $3::uuid
-  AND c.janela_aberta_ate > now()
+  AND ($7::boolean OR c.janela_aberta_ate > now())
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id, canal, enviada_em
 `
@@ -415,6 +415,7 @@ type InserirEnviandoParams struct {
 	ChaveIdempotencia pgtype.UUID
 	TenantID          pgtype.UUID
 	ConversaID        pgtype.UUID
+	IgnoraJanela      bool
 }
 
 type InserirEnviandoRow struct {
@@ -423,7 +424,7 @@ type InserirEnviandoRow struct {
 	EnviadaEm pgtype.Timestamptz
 }
 
-// Só quem assumiu e com a janela aberta: sem linha de volta, ou a chave já existia (MensagemPorChave) ou a
+// Só quem assumiu e com a janela aberta (template ignora a janela: é o que sai quando ela fechou): sem linha de volta, ou a chave já existia (MensagemPorChave) ou a
 // conversa não deixa enviar (VerConversa diz por quê). O canal vem da conversa, que também prova o tenant.
 func (q *Queries) InserirEnviando(ctx context.Context, arg InserirEnviandoParams) (InserirEnviandoRow, error) {
 	row := q.db.QueryRow(ctx, inserirEnviando,
@@ -433,6 +434,7 @@ func (q *Queries) InserirEnviando(ctx context.Context, arg InserirEnviandoParams
 		arg.ChaveIdempotencia,
 		arg.TenantID,
 		arg.ConversaID,
+		arg.IgnoraJanela,
 	)
 	var i InserirEnviandoRow
 	err := row.Scan(&i.ID, &i.Canal, &i.EnviadaEm)
@@ -488,7 +490,8 @@ func (q *Queries) InserirMensagem(ctx context.Context, arg InserirMensagemParams
 const listarConversas = `-- name: ListarConversas :many
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
-       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = $1
@@ -527,6 +530,7 @@ type ListarConversasRow struct {
 	AguardandoDesde  pgtype.Timestamptz
 	AssumidaPor      pgtype.UUID
 	JanelaAbertaAte  pgtype.Timestamptz
+	ClienteBloqueado bool
 }
 
 // Sem cursor, a tela manda ('infinity', uuid máximo): a comparação de tupla segue usando o índice.
@@ -563,6 +567,7 @@ func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams
 			&i.AguardandoDesde,
 			&i.AssumidaPor,
 			&i.JanelaAbertaAte,
+			&i.ClienteBloqueado,
 		); err != nil {
 			return nil, err
 		}
@@ -693,7 +698,8 @@ func (q *Queries) ListarNotas(ctx context.Context, arg ListarNotasParams) ([]Lis
 const listarPrecisaDeVoce = `-- name: ListarPrecisaDeVoce :many
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
-       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = $1
@@ -733,6 +739,7 @@ type ListarPrecisaDeVoceRow struct {
 	AguardandoDesde  pgtype.Timestamptz
 	AssumidaPor      pgtype.UUID
 	JanelaAbertaAte  pgtype.Timestamptz
+	ClienteBloqueado bool
 }
 
 // Quem espera há mais tempo primeiro. Sem cursor, a tela manda ('-infinity', uuid zero).
@@ -768,6 +775,7 @@ func (q *Queries) ListarPrecisaDeVoce(ctx context.Context, arg ListarPrecisaDeVo
 			&i.AguardandoDesde,
 			&i.AssumidaPor,
 			&i.JanelaAbertaAte,
+			&i.ClienteBloqueado,
 		); err != nil {
 			return nil, err
 		}
@@ -928,6 +936,31 @@ func (q *Queries) MensagemPorChave(ctx context.Context, arg MensagemPorChavePara
 	return i, err
 }
 
+const passarAoHumano = `-- name: PassarAoHumano :exec
+UPDATE conversas
+SET atendimento = 'aguardando_humano', motivo = $1, aguardando_desde = now()
+WHERE tenant_id = $2 AND contato_id = $3 AND canal = $4
+  AND atendimento = 'ia'
+`
+
+type PassarAoHumanoParams struct {
+	Motivo    pgtype.Text
+	TenantID  pgtype.UUID
+	ContatoID pgtype.UUID
+	Canal     string
+}
+
+// Só tira da IA: conversa já aguardando ou com atendente fica como está.
+func (q *Queries) PassarAoHumano(ctx context.Context, arg PassarAoHumanoParams) error {
+	_, err := q.db.Exec(ctx, passarAoHumano,
+		arg.Motivo,
+		arg.TenantID,
+		arg.ContatoID,
+		arg.Canal,
+	)
+	return err
+}
+
 const reagir = `-- name: Reagir :execrows
 UPDATE mensagens SET reacao = $1
 WHERE tenant_id = $2 AND canal = $3 AND id_externo = $4::text
@@ -994,7 +1027,8 @@ func (q *Queries) UltimaEntrada(ctx context.Context, arg UltimaEntradaParams) (p
 const verConversa = `-- name: VerConversa :one
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
-       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = $1 AND c.id = $2
@@ -1019,6 +1053,7 @@ type VerConversaRow struct {
 	AguardandoDesde  pgtype.Timestamptz
 	AssumidaPor      pgtype.UUID
 	JanelaAbertaAte  pgtype.Timestamptz
+	ClienteBloqueado bool
 }
 
 func (q *Queries) VerConversa(ctx context.Context, arg VerConversaParams) (VerConversaRow, error) {
@@ -1038,6 +1073,7 @@ func (q *Queries) VerConversa(ctx context.Context, arg VerConversaParams) (VerCo
 		&i.AguardandoDesde,
 		&i.AssumidaPor,
 		&i.JanelaAbertaAte,
+		&i.ClienteBloqueado,
 	)
 	return i, err
 }

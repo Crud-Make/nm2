@@ -18,6 +18,16 @@ type AgendasGoogle struct {
 	ConectadaEm    pgtype.Timestamptz
 }
 
+type BloqueiosContato struct {
+	ID         pgtype.UUID
+	TenantID   pgtype.UUID
+	ContatoID  pgtype.UUID
+	Motivo     string
+	MensagemID pgtype.UUID
+	UsuarioID  pgtype.UUID
+	CriadoEm   pgtype.Timestamptz
+}
+
 type CanaisInstagram struct {
 	ID             pgtype.UUID
 	TenantID       pgtype.UUID
@@ -55,12 +65,14 @@ type ContasEmail struct {
 }
 
 type Contato struct {
-	ID        pgtype.UUID
-	TenantID  pgtype.UUID
-	Canal     string
-	IDExterno string
-	Nome      string
-	CriadoEm  pgtype.Timestamptz
+	ID             pgtype.UUID
+	TenantID       pgtype.UUID
+	Canal          string
+	IDExterno      string
+	Nome           string
+	CriadoEm       pgtype.Timestamptz
+	BloqueadoEm    pgtype.Timestamptz
+	BloqueioMotivo pgtype.Text
 }
 
 type Conversa struct {
@@ -171,6 +183,21 @@ type Sesso struct {
 	ExpiraAbsolutaEm pgtype.Timestamptz
 	RevogadaEm       pgtype.Timestamptz
 	Ip               string
+}
+
+type TemplatesWhatsapp struct {
+	ID             pgtype.UUID
+	TenantID       pgtype.UUID
+	WabaID         string
+	MetaID         string
+	Nome           string
+	Idioma         string
+	Categoria      string
+	Situacao       string
+	MotivoRecusa   pgtype.Text
+	Componentes    []byte
+	ContratoHash   string
+	SincronizadoEm pgtype.Timestamptz
 }
 
 type Tenant struct {

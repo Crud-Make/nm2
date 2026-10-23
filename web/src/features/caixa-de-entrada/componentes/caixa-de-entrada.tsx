@@ -14,13 +14,14 @@ interface Props {
   filtros: FiltrosDaCaixa;
   euId: string;
   euNome: string;
+  admin: boolean;
   aoMudar: (mudanca: Partial<FiltrosDaCaixa>) => void;
 }
 
 const ID_DA_LISTA = "lista-de-conversas";
 
 // abaixo de md, lista e conversa viram telas separadas; a conversa aberta mora na URL
-export function CaixaDeEntrada({ filtros, euId, euNome, aoMudar }: Props) {
+export function CaixaDeEntrada({ filtros, euId, euNome, admin, aoMudar }: Props) {
   const aberta = filtros.conversa;
   const lista = useLarguraDaLista();
   return (
@@ -49,6 +50,7 @@ export function CaixaDeEntrada({ filtros, euId, euNome, aoMudar }: Props) {
             conversaId={aberta}
             euId={euId}
             euNome={euNome}
+            admin={admin}
             aoVoltar={() => aoMudar({ conversa: undefined })}
           />
         )}
@@ -62,7 +64,7 @@ function ColunaDaLista({
   euId,
   aoMudar,
   escondidaNoCelular,
-}: Omit<Props, "euNome"> & { escondidaNoCelular: boolean }) {
+}: Omit<Props, "euNome" | "admin"> & { escondidaNoCelular: boolean }) {
   return (
     <section
       aria-label="Conversas"

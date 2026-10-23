@@ -25,6 +25,9 @@ type envio struct {
 	midias *midia.Modulo
 	wa     *whatsapp.Envio
 	ig     *instagram.Envio
+	// templates é o espelho dos templates da Meta, o criar e o apagar (spec 009).
+	templates *whatsapp.Templates
+	pool      *pgxpool.Pool
 }
 
 func montarEnvio(cfg config.Config, pool *pgxpool.Pool) (envio, error) {
@@ -45,17 +48,22 @@ func montarEnvio(cfg config.Config, pool *pgxpool.Pool) (envio, error) {
 	}
 	// O teto de cada chamada é o contexto (meta.PrazoEnvio, meta.PrazoUpload); este é a rede de segurança.
 	cliente := &http.Client{Timeout: 2 * time.Minute}
+	wa := whatsapp.NovoEnvio(pool, c, cliente, whatsapp.GraphURL)
 	return envio{
-		midias: midias,
-		wa:     whatsapp.NovoEnvio(pool, c, cliente, whatsapp.GraphURL),
-		ig:     instagram.NovoEnvio(pool, c, cliente, instagram.GraphURL),
+		midias:    midias,
+		wa:        wa,
+		ig:        instagram.NovoEnvio(pool, c, cliente, instagram.GraphURL),
+		templates: whatsapp.NovoTemplates(pool, wa),
+		pool:      pool,
 	}, nil
 }
 
 // rotas são as do envio e as da mídia.
 func (e envio) rotas(conversas *conversa.Modulo, v sessao.Validador) []rota.Rota {
 	enviadores := map[string]conversa.Enviador{"whatsapp": e.wa, "instagram": e.ig}
-	return append(conversas.RotasEnvio(v, enviadores), e.midias.Rotas(v)...)
+	rotas := append(conversas.RotasEnvio(v, enviadores), e.midias.Rotas(v)...)
+	rotas = append(rotas, conversas.RotasEnvioTemplate(v, e.templates)...)
+	return append(rotas, e.templates.Rotas(v)...)
 }
 
 // prontidao é o /readyz: banco de pé e diretório de mídia gravável.

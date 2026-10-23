@@ -97,11 +97,15 @@ function Acao({ conexao, admin, aberto, painel, aoPainel, aoAlternar }: PropsDaA
   if ((tipo === "whatsapp" || tipo === "instagram") && admin) {
     if (painel === "token") return null;
     return (
-      <Button variante="contorno" onClick={() => aoPainel("token")}>
-        Trocar token
-      </Button>
+      <div className="flex items-center gap-3">
+        {tipo === "whatsapp" && <LinkDosTemplates />}
+        <Button variante="contorno" onClick={() => aoPainel("token")}>
+          Trocar token
+        </Button>
+      </div>
     );
   }
+  if (tipo === "whatsapp") return <LinkDosTemplates />;
   if (tipo === "outlook" && admin && situacao !== "conectado" && painel !== "outlook") {
     return (
       <Button variante="contorno" onClick={() => aoPainel("outlook")}>
@@ -118,4 +122,12 @@ function Acao({ conexao, admin, aberto, painel, aoPainel, aoAlternar }: PropsDaA
     );
   }
   return null;
+}
+
+function LinkDosTemplates() {
+  return (
+    <a href="/templates" className="text-sm font-medium text-canal-acento hover:underline">
+      Templates
+    </a>
+  );
 }

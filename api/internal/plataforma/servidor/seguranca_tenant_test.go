@@ -37,6 +37,11 @@ var fabricas = map[string]fabrica{
 	// Ler, marcar e desmarcar reunião do B dá 404 antes de ler o corpo ou chamar o Google.
 	"/v1/conversas/{id}/reunioes": conversaDoB,
 	"/v1/reunioes/{id}":           reuniaoDoB,
+	// Desbloquear contato do B dá 404 sem tocar no contato.
+	"/v1/contatos/{id}/desbloquear": contatoDoB,
+	// Template do B: apagar dá 404 antes de chamar a Meta; enviar template em conversa do B dá 404 antes do corpo.
+	"/v1/templates/{id}":                    templateDoB,
+	"/v1/conversas/{id}/mensagens/template": conversaDoB,
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {
@@ -144,6 +149,32 @@ func reuniaoDoB(t *testing.T, pool *pgxpool.Pool) string {
 	err := pool.QueryRow(t.Context(), `INSERT INTO reunioes (tenant_id, conversa_id, evento_google_id, inicio, fim, marcada_por, chave_idempotencia)
 		SELECT tenant_id, id, 'gate-b', now() + interval '2 days', now() + interval '2 days 1 hour', 'ia', uuidv7()
 		FROM conversas WHERE id = $1::uuid RETURNING id`, conversaDoB(t, pool)).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id.String()
+}
+
+// contatoDoB grava num escritório novo um contato bloqueado e devolve o id.
+func contatoDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	var id pgtype.UUID
+	err := pool.QueryRow(t.Context(), `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id)
+		INSERT INTO contatos (tenant_id, canal, id_externo, bloqueado_em, bloqueio_motivo)
+		SELECT id, 'whatsapp', '5500000000001', now(), 'pediu_para_parar' FROM t RETURNING id`).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id.String()
+}
+
+// templateDoB grava num escritório novo um template espelhado e devolve o id.
+func templateDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	var id pgtype.UUID
+	err := pool.QueryRow(t.Context(), `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id)
+		INSERT INTO templates_whatsapp (tenant_id, waba_id, meta_id, nome, idioma, categoria, situacao, componentes, contrato_hash)
+		SELECT id, 'waba-b', '1', 'aviso', 'pt_BR', 'utilidade', 'aprovado', '{"components":[]}', 'h' FROM t RETURNING id`).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
