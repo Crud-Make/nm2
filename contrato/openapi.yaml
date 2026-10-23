@@ -67,6 +67,23 @@ components:
         erro: { type: string, description: "falhou: motivo em português, sem detalhe interno" }
         midia: { $ref: "#/components/schemas/Midia" }
         enviadaEm: { type: string, format: date-time }
+    Reuniao:
+      type: object
+      required: [id, conversaId, inicio, fim, status, marcadaPor]
+      properties:
+        id: { type: string, format: uuid }
+        conversaId: { type: string, format: uuid }
+        inicio: { type: string, format: date-time }
+        fim: { type: string, format: date-time }
+        status: { type: string, enum: [marcada, desmarcada] }
+        marcadaPor: { type: string, enum: [ia, usuario] }
+        link: { type: string, description: abrir o evento no Google Agenda }
+    Horario:
+      type: object
+      required: [inicio, fim]
+      properties:
+        inicio: { type: string, format: date-time }
+        fim: { type: string, format: date-time }
     Midia:
       type: object
       required: [disponivel, mime, tamanho]
@@ -469,6 +486,238 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "409": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agenda:
+    get:
+      operationId: verAgenda
+      summary: Estado da agenda do escritório (conectada ou não, calendário escolhido)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: tela do admin; o agente sabe pela resposta 409 das ferramentas
+      responses:
+        "200":
+          description: Estado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [nao_conectada, conectada, desconectada] }
+                  calendarioId: { type: string }
+                  calendarioNome: { type: string }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agenda/google/conectar:
+    get:
+      operationId: conectarGoogle
+      summary: Redireciona o admin para autorizar no Google (OAuth com state ligado à sessão)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [google-oauth]
+      x-agente: nao
+      x-agente-motivo: autorização é humana
+      responses:
+        "302": { description: Para a tela de consentimento do Google }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agenda/google/retorno:
+    get:
+      operationId: retornoGoogle
+      summary: Volta do Google; troca o code pelo token (gravado cifrado) e leva o admin à escolha do calendário
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [google-oauth]
+      x-agente: nao
+      x-agente-motivo: autorização é humana
+      parameters:
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, required: true, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        "302": { description: "Para o front: /agenda?conexao=ok ou ?conexao=erro" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agenda/calendarios:
+    get:
+      operationId: listarCalendarios
+      summary: Calendários da conta conectada, para o admin escolher o do escritório
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: [google-calendar]
+      x-agente: nao
+      x-agente-motivo: configuração do admin
+      responses:
+        "200":
+          description: Calendários
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items: { type: object, required: [id, nome, principal], properties: { id: { type: string }, nome: { type: string }, principal: { type: boolean } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/agenda/calendario:
+    put:
+      operationId: escolherCalendario
+      summary: O admin escolhe qual calendário é o do escritório
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração do admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [calendarioId], properties: { calendarioId: { type: string } } }
+      responses:
+        "204": { description: Escolhido }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agenda/horarios-livres:
+    get:
+      operationId: lerHorariosLivres
+      summary: Até 3 horários livres no horário de atendimento (seg–sex 9h–18h, 60 min, America/Sao_Paulo), dias diferentes quando der
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0, intervalo-max: "14 dias" }
+      x-externos: [google-calendar]
+      x-agente: { ferramenta: ler_horarios_livres, autonomia: executar, descricao: "Lê até 3 horários livres na agenda do escritório para oferecer ao cliente", evento: nenhum }
+      parameters:
+        - { name: de, in: query, schema: { type: string, format: date-time }, description: "padrão: agora + 2 h" }
+        - { name: ate, in: query, schema: { type: string, format: date-time }, description: "padrão e máximo: 14 dias" }
+      responses:
+        "200":
+          description: Horários livres
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/Horario" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Agenda do escritório não conectada ou desconectada
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/conversas/{id}/reunioes:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarReunioes
+      summary: Reuniões da conversa (o card), relendo o evento no Google para mostrar a hora certa
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "240/min por sessao", corpo-max: 0 }
+      x-externos: [google-calendar]
+      x-agente: { ferramenta: listar_reunioes, autonomia: executar, descricao: "Lê as reuniões marcadas ou desmarcadas de uma conversa", evento: nenhum }
+      responses:
+        "200":
+          description: Reuniões, a mais recente primeiro
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/Reuniao" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: marcarReuniao
+      summary: Marca a reunião no horário que o cliente escolheu; relê o freeBusy antes de criar
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: [google-calendar]
+      x-agente: { ferramenta: marcar_reuniao, autonomia: executar, descricao: "Marca na agenda do escritório o horário que o cliente escolheu", evento: reuniao.marcada.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inicio, chaveIdempotencia]
+              properties:
+                inicio: { type: string, format: date-time }
+                chaveIdempotencia: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Marcada (repetir a chave devolve a mesma)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reuniao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Horário ocupado, agenda não conectada ou a conversa já tem reunião futura (title diz qual)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/reunioes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: desmarcarReuniao
+      summary: Desmarca a reunião (apaga o evento no Google; já apagado lá conta como desmarcada)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: [google-calendar]
+      x-agente: { ferramenta: desmarcar_reuniao, autonomia: executar, descricao: "Desmarca a reunião quando o cliente pede", evento: reuniao.desmarcada.v1 }
+      responses:
+        "200":
+          description: Desmarcada (repetir dá o mesmo resultado)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reuniao" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
   /healthz:
     get:
       operationId: saude
