@@ -33,36 +33,36 @@
 
 /*
  * Base neutra e clara; a cor do canal é só acento (~10%): menu ativo, aba, chip, Assumir,
- * bolha enviada, contador e anel do avatar. Sem canal (login, caixa sem conversa nem filtro): acento tinta.
+ * bolha enviada, contador e anel do avatar. Sem canal (login, caixa sem conversa, filtro "Todos"): o azul do NM ONE.
  */
 :root {
-  --background: #f6f7f9;
+  --background: #f8fafc;
   --card: #ffffff;
   --foreground: #0f172a;
   --texto-2: #334155;
   /* o #64748b pedido dá 4,4:1 no canvas; este tom passa AA no canvas, na linha aberta e na bolha verde */
   --muted-foreground: #5e6a7e;
   --texto-4: #94a3b8;
-  --muted: #eef0f3;
+  --muted: #eef2f6;
   --pairar: rgb(15 23 42 / 0.05);
   --border: rgb(15 23 42 / 0.08);
   --input: rgb(15 23 42 / 0.14);
-  --avatar: #eef0f3;
-  --canal-acento: #0f172a;
-  --canal-acento-texto: #0f172a;
-  --canal-acento-suave: #eef0f3;
-  --canal-bolha-enviada: #eef0f3;
-  --canal-bolha-texto: #0f172a;
-  --canal-bolha-meta: var(--muted-foreground);
+  --avatar: #e6f1fe;
+  --canal-acento: #0a5adb;
+  --canal-acento-texto: #0a5adb;
+  --canal-acento-suave: #e6f1fe;
+  --canal-bolha-enviada: #0a5adb;
+  --canal-bolha-texto: #ffffff;
+  --canal-bolha-meta: rgb(255 255 255 / 0.85);
   --canal-bolha-recebida: #ffffff;
   --canal-raio-bolha: 18px;
   --canal-cabecalho: #ffffff;
   --canal-cabecalho-texto: #0f172a;
   --canal-cabecalho-suave: #5e6a7e;
   --canal-cabecalho-pairar: rgb(15 23 42 / 0.05);
-  --canal-fundo-chat: #f6f7f9;
+  --canal-fundo-chat: #f8fafc;
   --primary-foreground: #ffffff;
-  --lido: #0284c7;
+  --lido: #cfe6ff;
   --atencao: #b45309;
   --atencao-fundo: #fef3c7;
   --destructive: #c62828;
@@ -124,30 +124,30 @@
  * Sombra vira só anel; contraste AA conferido nos pares texto/fundo de cada canal.
  */
 [data-tema="escuro"] {
-  --background: #0b0f14;
-  --card: #11161d;
-  --foreground: #e6eaf0;
+  --background: #00041a;
+  --card: #081526;
+  --foreground: #e7f0f9;
   --texto-2: #c2c9d3;
-  --muted-foreground: #8a94a3;
+  --muted-foreground: #85a1c1;
   --texto-4: #5b6573;
-  --muted: #1a212b;
+  --muted: #122136;
   --pairar: rgb(255 255 255 / 0.05);
-  --border: rgb(255 255 255 / 0.08);
+  --border: rgb(51 156 255 / 0.12);
   --input: rgb(255 255 255 / 0.14);
-  --avatar: #1a212b;
-  --canal-acento: #e6eaf0;
-  --canal-acento-texto: #e6eaf0;
-  --canal-acento-suave: #1a212b;
-  --canal-bolha-enviada: #1a212b;
-  --canal-bolha-texto: #e6eaf0;
-  --canal-bolha-recebida: #11161d;
-  --canal-cabecalho: #11161d;
-  --canal-cabecalho-texto: #e6eaf0;
-  --canal-cabecalho-suave: #8a94a3;
+  --avatar: #122136;
+  --canal-acento: #339cff;
+  --canal-acento-texto: #339cff;
+  --canal-acento-suave: rgb(51 156 255 / 0.15);
+  --canal-bolha-enviada: #0a5adb;
+  --canal-bolha-texto: #ffffff;
+  --canal-bolha-recebida: #122136;
+  --canal-cabecalho: #081526;
+  --canal-cabecalho-texto: #e7f0f9;
+  --canal-cabecalho-suave: #85a1c1;
   --canal-cabecalho-pairar: rgb(255 255 255 / 0.05);
-  --canal-fundo-chat: #0b0f14;
-  --primary-foreground: #0b0f14;
-  --lido: #53bdeb;
+  --canal-fundo-chat: #00041a;
+  --primary-foreground: #00041a;
+  --lido: #cfe6ff;
   --atencao: #fbbf24;
   --atencao-fundo: rgb(251 191 36 / 0.12);
   --destructive: #f87171;
