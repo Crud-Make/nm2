@@ -1,6 +1,6 @@
 # 004 — Movimentações dos processos pelo e-mail
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 22/10/2026
 
 ## Definição do dono
 
@@ -24,6 +24,23 @@ Padrão proposto para o que ele não detalhou (ele muda se quiser): a IA lê tod
 movimentação; e-mail sem processo conhecido fica numa lista "sem cliente" na caixa de entrada; o agente manda
 sozinho; fora da janela de 24 h usa template aprovado pela Meta.
 
+## Entregas (em partes)
+
+| Parte | O que entrega | Depende de |
+|---|---|---|
+| **A — agora** | Conectar o Outlook do escritório (`nm conectar-outlook <tenant>`, login da Microsoft por código), ler os e-mails novos a cada minuto, achar o número do processo (padrão CNJ), ligar ao processo e ao cliente e gravar a movimentação; sem processo conhecido, fica "sem cliente" | App registrado no Microsoft Entra (Thiago) |
+| B | Movimentações na ficha do cliente e a lista "sem cliente" na caixa de entrada; ligar processo a cliente pela tela | Login (002) e caixa de entrada (003) |
+| C | Agente de follow-up: resumo em português simples e mensagem ao cliente no WhatsApp (template fora das 24 h) | Enviar mensagens (feature 3) e o LLM |
+
+## Comportamento esperado (parte A)
+
+- **Dado** um e-mail novo com um número de processo já ligado a um cliente, **quando** a leitura roda, **então** grava a movimentação nesse processo, uma vez só.
+- **Dado** um e-mail com número de processo novo, **quando** a leitura roda, **então** cria o processo sem cliente e a movimentação fica "sem cliente".
+- **Dado** um e-mail sem número de processo, **quando** a leitura roda, **então** é ignorado (não é movimentação).
+- **Dado** o mesmo e-mail lido duas vezes, ou duas leituras ao mesmo tempo, **então** existe uma movimentação só.
+- **Dado** o escritório A, **então** nunca lê processo, movimentação ou conta de e-mail do B.
+- O token da Microsoft é gravado cifrado e renovado sozinho; falha da Microsoft não perde e-mail (a próxima leitura continua de onde parou).
+
 ## Problema
 
 A DEFINIR (exemplo real de e-mail de movimentação e quantos chegam por dia).
@@ -38,11 +55,21 @@ A DEFINIR.
 
 ## Dados
 
-A DEFINIR (provável: processos por tenant, movimentações com `UNIQUE(tenant_id, id do e-mail)`).
+Módulo dono: `processo` (novo). Toda tabela com `tenant_id` e índice começando por ele.
+
+| Tabela | Colunas principais | Índices e unicidade |
+|---|---|---|
+| `contas_email` | `tenant_id`, `provedor` (`outlook`), `endereco`, `token_cifrado` (bytea), `cursor_delta`, `lido_em` | `UNIQUE(tenant_id, provedor)` |
+| `processos` | `tenant_id`, `numero_cnj` (20 dígitos, sem máscara), `contato_id` (nulo = sem cliente), `criado_em` | `UNIQUE(tenant_id, numero_cnj)`; `idx_processos_tenant_id_contato_id` |
+| `movimentacoes` | `tenant_id`, `processo_id`, `email_id_externo`, `remetente`, `assunto`, `recebido_em`, `texto`, `criado_em` | `UNIQUE(tenant_id, email_id_externo)`; `idx_movimentacoes_tenant_id_processo_id_recebido_em` |
+
+Idempotência: `ON CONFLICT DO NOTHING` em processo e movimentação; o cursor só avança depois de gravar o lote.
 
 ## API
 
-A DEFINIR. Integração externa: Microsoft Graph (`Mail.Read`, assinatura de webhook), um app registrado no Entra.
+Parte A não abre rota HTTP: conexão pelo subcomando `nm conectar-outlook` e leitura por job periódico da fila
+(Microsoft Graph, consulta delta da caixa de entrada, `Mail.Read` + `offline_access`, timeout em toda chamada).
+Rotas da parte B entram no contrato com `x-agente` quando a tela vier.
 
 ## Riscos
 
