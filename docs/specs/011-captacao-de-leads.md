@@ -1,6 +1,6 @@
 # 011 — Captação de leads
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 23/10/2026 ("aprovo a spec 011, pode lançar")
 
 ## Definição do dono
 
