@@ -30,7 +30,8 @@ type Avanco struct {
 
 // AvancarStatus só avança, e falhou é final: devolve false quando nada mudou.
 func AvancarStatus(ctx context.Context, tx pgx.Tx, a Avanco) (bool, error) {
-	mudadas, err := db.New(tx).AvancarStatus(ctx, db.AvancarStatusParams{
+	q := db.New(tx)
+	mudadas, err := q.AvancarStatus(ctx, db.AvancarStatusParams{
 		Status:     string(a.Status),
 		ErroCodigo: pgtype.Int4{Int32: a.ErroCodigo, Valid: a.ErroCodigo != 0},
 		TenantID:   a.TenantID,
@@ -39,6 +40,10 @@ func AvancarStatus(ctx context.Context, tx pgx.Tx, a Avanco) (bool, error) {
 	})
 	if err != nil {
 		return false, fmt.Errorf("avançar status: %w", err)
+	}
+	ref := Ref{TenantID: a.TenantID, Canal: a.Canal, IDExterno: a.IDExterno}
+	if err := avisarSeMudou(ctx, q, ref, mudadas); err != nil {
+		return false, err
 	}
 	return mudadas > 0, nil
 }

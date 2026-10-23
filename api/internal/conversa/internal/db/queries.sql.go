@@ -115,6 +115,30 @@ func (q *Queries) AvancarStatus(ctx context.Context, arg AvancarStatusParams) (i
 	return result.RowsAffected(), nil
 }
 
+const avisar = `-- name: Avisar :exec
+SELECT pg_notify('conversas', json_build_object(
+           'tenantId', tenant_id, 'conversaId', conversa_id, 'tipo', $1::text)::text)
+FROM mensagens
+WHERE tenant_id = $2 AND canal = $3 AND id_externo = $4
+`
+
+type AvisarParams struct {
+	Tipo      string
+	TenantID  pgtype.UUID
+	Canal     string
+	IDExterno string
+}
+
+func (q *Queries) Avisar(ctx context.Context, arg AvisarParams) error {
+	_, err := q.db.Exec(ctx, avisar,
+		arg.Tipo,
+		arg.TenantID,
+		arg.Canal,
+		arg.IDExterno,
+	)
+	return err
+}
+
 const garantirConversa = `-- name: GarantirConversa :one
 INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em)
 VALUES ($1, $2, $3, $4)

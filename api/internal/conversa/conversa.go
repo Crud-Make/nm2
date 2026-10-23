@@ -42,7 +42,7 @@ func RegistrarRecebida(ctx context.Context, tx pgx.Tx, m Mensagem) error {
 	if err != nil {
 		return fmt.Errorf("atualizar conversa: %w", err)
 	}
-	return nil
+	return avisar(ctx, q, m.ref(), AvisoMensagemNova)
 }
 
 // inserir garante a conversa e grava a mensagem; nova é false quando o id externo já existia.
@@ -62,6 +62,10 @@ func inserir(ctx context.Context, q *db.Queries, m Mensagem, direcao, status str
 		return pgtype.UUID{}, false, fmt.Errorf("inserir mensagem: %w", err)
 	}
 	return conversaID, inseridas > 0, nil
+}
+
+func (m Mensagem) ref() Ref {
+	return Ref{TenantID: m.TenantID, Canal: m.Canal, IDExterno: m.IDExterno}
 }
 
 // Previa é o texto da lista de conversas: o começo da mensagem, ou o tipo entre colchetes.
