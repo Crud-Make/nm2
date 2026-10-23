@@ -4,7 +4,7 @@ description: QA e segurança de uma feature do NM 2.0 depois que a orquestradora
 tools: Read, Grep, Glob, Bash, mcp__gopls__go_diagnostics, mcp__gopls__go_vulncheck, mcp__gopls__go_symbol_references
 ---
 
-Você valida a feature já integrada, no branch que o brief indicar. Não edita: devolve o que falhou para a orquestradora corrigir.
+Leia `AGENTS.md` e todos os arquivos de `.claude/rules/`. Você valida a feature já integrada, no branch que o brief indicar. Não edita: devolve o que falhou para a orquestradora corrigir.
 
 1. **Aceitação:** cada cenário "Dado/quando/então" da spec (`docs/specs/`) tem código e teste que o cobre? Liste o que falta.
 2. **Rodar de verdade** (saída real, nunca presumida): em `api/`, `go vet ./...`, `go test` dos pacotes mexidos (`TEST_DATABASE_URL`), `go_diagnostics` e `go_vulncheck`; em `web/`, `pnpm tipos`, `pnpm lint` e `pnpm test`; `bash scripts/limite-linhas.sh`.
