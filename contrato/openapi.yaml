@@ -51,6 +51,7 @@ components:
         motivo: { type: string, description: por que a IA passou ao humano }
         aguardandoDesde: { type: string, format: date-time }
         assumidaPor: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } } }
+        janelaAbertaAte: { type: string, format: date-time, description: "no passado ou ausente: janela de 24 h fechada, envio bloqueado" }
     Mensagem:
       type: object
       required: [id, direcao, tipo, enviadaEm, status]
@@ -62,8 +63,20 @@ components:
         tipo: { type: string, description: "texto, imagem, audio, video, documento, figurinha, localizacao, story_resposta, story_mencao, nao_suportada, apagada; desconhecido vira nao_suportada na tela" }
         texto: { type: string }
         reacao: { type: string }
-        status: { type: string, enum: [recebida, enviada, entregue, lida, falhou] }
+        status: { type: string, enum: [enviando, recebida, enviada, entregue, lida, tocada, falhou], description: "tocada: áudio de voz ouvido (só WhatsApp); Instagram não tem entregue" }
+        erro: { type: string, description: "falhou: motivo em português, sem detalhe interno" }
+        midia: { $ref: "#/components/schemas/Midia" }
         enviadaEm: { type: string, format: date-time }
+    Midia:
+      type: object
+      required: [disponivel, mime, tamanho]
+      properties:
+        disponivel: { type: boolean, description: "false: ainda baixando da Meta ou mídia indisponível" }
+        mime: { type: string }
+        tamanho: { type: integer, description: bytes }
+        nomeArquivo: { type: string, description: só documento }
+        legenda: { type: string }
+        voz: { type: boolean, description: áudio gravado como nota de voz }
   responses:
     Problema:
       description: Erro
@@ -234,6 +247,119 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: enviarTexto
+      summary: Envia texto (com emoji) ao cliente; só quem assumiu e com a janela aberta (spec 005)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 16384, texto-max: "whatsapp 4096 caracteres; instagram 1000 bytes" }
+      x-externos: [meta-whatsapp, meta-instagram]
+      x-agente: { ferramenta: responder_cliente, autonomia: executar, descricao: "Envia uma mensagem de texto ao cliente na conversa", evento: mensagem.enviada.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [texto, chaveIdempotencia]
+              properties:
+                texto: { type: string, minLength: 1 }
+                chaveIdempotencia: { type: string, format: uuid }
+            example: { texto: "Bom dia! 😊", chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10" }
+      responses:
+        "201":
+          description: Gravada e enviada à Meta (ou "falhou" com o motivo); repetir a chave devolve a mesma mensagem
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mensagem" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Não assumiu a conversa, ou a janela de 24 h está fechada (title diz qual)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/mensagens/midia:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: enviarMidia
+      summary: Envia documento, foto, vídeo ou áudio de voz; o servidor converte o áudio (decisão 008)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 104857600, por-canal: "whatsapp: documento 100 MB, imagem 5 MB, video 16 MB, audio 16 MB; instagram: pdf 25 MB, imagem 8 MB, video e audio 25 MB" }
+      x-externos: [meta-whatsapp, meta-instagram]
+      x-agente: { ferramenta: enviar_arquivo, autonomia: executar, descricao: "Envia um documento, imagem, vídeo ou áudio ao cliente na conversa", evento: mensagem.enviada.v1 }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo, chaveIdempotencia]
+              properties:
+                arquivo: { type: string, format: binary }
+                chaveIdempotencia: { type: string, format: uuid }
+                legenda: { type: string, description: imagem, vídeo e documento }
+                voz: { type: boolean, default: false, description: "gravado no navegador; converte para nota de voz" }
+      responses:
+        "201":
+          description: Gravada e enviada à Meta (ou "falhou" com o motivo); repetir a chave devolve a mesma mensagem
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mensagem" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Não assumiu a conversa, ou a janela de 24 h está fechada (title diz qual)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Tipo ou tamanho não aceito pelo canal; detail diz o limite
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/mensagens/{id}/midia:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: baixarMidia
+      summary: O arquivo da mensagem (enviada ou recebida), só do tenant da sessão
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "240/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_arquivo, autonomia: executar, descricao: "Lê o arquivo de uma mensagem (documento, imagem, áudio)", evento: nenhum }
+      parameters:
+        - { name: baixar, in: query, schema: { type: boolean, default: false }, description: "true: Content-Disposition attachment" }
+      responses:
+        "200":
+          description: O arquivo, com o Content-Type gravado e X-Content-Type-Options nosniff
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Ainda baixando da Meta ou indisponível
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conversas/{id}/lida:
     parameters:
