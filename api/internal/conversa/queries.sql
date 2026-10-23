@@ -250,3 +250,10 @@ UPDATE conversas
 SET atendimento = 'aguardando_humano', motivo = sqlc.arg(motivo), aguardando_desde = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND contato_id = sqlc.arg(contato_id) AND canal = sqlc.arg(canal)
   AND atendimento = 'ia';
+
+-- name: IniciarConversaDeLead :one
+-- Lead novo: a conversa nasce já com a prévia; se o contato já tinha conversa, ela fica como está.
+INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em, previa)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(contato_id), sqlc.arg(canal), now(), sqlc.arg(previa)::text)
+ON CONFLICT (tenant_id, contato_id, canal) DO UPDATE SET canal = EXCLUDED.canal
+RETURNING id;

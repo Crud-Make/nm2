@@ -395,6 +395,33 @@ func (q *Queries) GarantirConversa(ctx context.Context, arg GarantirConversaPara
 	return id, err
 }
 
+const iniciarConversaDeLead = `-- name: IniciarConversaDeLead :one
+INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em, previa)
+VALUES ($1, $2, $3, now(), $4::text)
+ON CONFLICT (tenant_id, contato_id, canal) DO UPDATE SET canal = EXCLUDED.canal
+RETURNING id
+`
+
+type IniciarConversaDeLeadParams struct {
+	TenantID  pgtype.UUID
+	ContatoID pgtype.UUID
+	Canal     string
+	Previa    string
+}
+
+// Lead novo: a conversa nasce já com a prévia; se o contato já tinha conversa, ela fica como está.
+func (q *Queries) IniciarConversaDeLead(ctx context.Context, arg IniciarConversaDeLeadParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, iniciarConversaDeLead,
+		arg.TenantID,
+		arg.ContatoID,
+		arg.Canal,
+		arg.Previa,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const inserirEnviando = `-- name: InserirEnviando :one
 INSERT INTO mensagens (tenant_id, conversa_id, canal, direcao, tipo, conteudo, status, enviada_em, autor,
                        enviada_por, chave_idempotencia)

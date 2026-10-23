@@ -39,6 +39,10 @@ var fabricas = map[string]fabrica{
 	"/v1/reunioes/{id}":           reuniaoDoB,
 	// Desbloquear contato do B dá 404 sem tocar no contato.
 	"/v1/contatos/{id}/desbloquear": contatoDoB,
+	// Fonte de lead do B: todas as rotas de admin dão 404 sem tocar nela.
+	"/v1/fontes-de-lead/{id}":          fonteDoB,
+	"/v1/fontes-de-lead/{id}/segredo":  fonteDoB,
+	"/v1/fontes-de-lead/{id}/chegadas": fonteDoB,
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {
@@ -159,6 +163,18 @@ func contatoDoB(t *testing.T, pool *pgxpool.Pool) string {
 	err := pool.QueryRow(t.Context(), `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id)
 		INSERT INTO contatos (tenant_id, canal, id_externo, bloqueado_em, bloqueio_motivo)
 		SELECT id, 'whatsapp', '5500000000001', now(), 'pediu_para_parar' FROM t RETURNING id`).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id.String()
+}
+
+// fonteDoB grava, num escritório novo, uma fonte de lead.
+func fonteDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	var id pgtype.UUID
+	err := pool.QueryRow(t.Context(), `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id)
+		INSERT INTO fontes_de_lead (tenant_id, nome, token) SELECT id, 'fonte B', 'gate-b-' || id FROM t RETURNING id`).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}

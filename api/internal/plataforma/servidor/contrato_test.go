@@ -15,6 +15,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
 	"github.com/Crud-Make/nm2/api/internal/agenda/google"
+	"github.com/Crud-Make/nm2/api/internal/captacao"
 	"github.com/Crud-Make/nm2/api/internal/conexao"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
@@ -136,7 +137,8 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 		Instagram: instagram.NovoEnvio(pool, c, http.DefaultClient, "https://gate.invalid"),
 		Conversas: conversas, Email: processo.New(pool, c, nil), Agenda: ag,
 	})
-	return append(todas, cx.Rotas(usuarios.Validador())...)
+	todas = append(todas, cx.Rotas(usuarios.Validador())...)
+	return append(todas, captacao.New(pool, c, "https://gate.invalid", nil).Rotas(usuarios.Validador())...)
 }
 
 func rotasRegistradas(t *testing.T) []rota.Rota {
