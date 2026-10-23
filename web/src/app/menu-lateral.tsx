@@ -47,7 +47,7 @@ export function MenuLateral({
         id={ID_DO_MENU}
         aria-label="Menu principal"
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-58 flex-col gap-0.5 rounded-r-2xl bg-card p-3 shadow-flutuante transition-transform duration-200 ease-saida md:static md:z-auto md:my-2 md:ml-2 md:translate-x-0 md:rounded-2xl md:transition-none",
+          "fixed inset-y-0 left-0 z-40 flex w-58 flex-col gap-0.5 rounded-r-2xl bg-card p-3 shadow-flutuante transition-transform duration-200 ease-saida md:static md:z-auto md:my-2 md:ml-2 md:translate-x-0 md:rounded-xl md:border md:shadow-none md:transition-none",
           gavetaAberta ? "translate-x-0" : "-translate-x-full max-md:invisible",
           recolhido ? "md:w-16" : "md:w-58",
         )}

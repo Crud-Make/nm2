@@ -73,12 +73,28 @@ func (m Mensagem) ref() Ref {
 	return Ref{TenantID: m.TenantID, Canal: m.Canal, IDExterno: m.IDExterno}
 }
 
-// Previa é o texto da lista de conversas: o começo da mensagem, ou o tipo entre colchetes.
+// rotulos nomeia na lista de conversas o que não é texto, com a palavra que o escritório usa.
+var rotulos = map[string]string{
+	"image": "Foto", "video": "Vídeo", "audio": "Áudio", "document": "Documento", "file": "Documento",
+	"sticker": "Figurinha", "location": "Localização", "contacts": "Contato",
+}
+
+// Previa é o texto da lista de conversas: o começo da mensagem, ou o nome do tipo (com a legenda, se houver).
 func Previa(tipo, texto string) string {
 	if tipo != "text" {
-		return "[" + tipo + "]"
+		rotulo, ok := rotulos[tipo]
+		if !ok {
+			rotulo = "Mensagem"
+		}
+		if texto == "" {
+			return rotulo
+		}
+		return rotulo + ": " + recortar(texto, 80)
 	}
-	const tamanho = 100
+	return recortar(texto, 100)
+}
+
+func recortar(texto string, tamanho int) string {
 	if utf8.RuneCountInString(texto) <= tamanho {
 		return texto
 	}

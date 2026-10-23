@@ -67,6 +67,22 @@ func (q *Queries) GravarToken(ctx context.Context, arg GravarTokenParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const gravarUsuario = `-- name: GravarUsuario :exec
+UPDATE canais_instagram SET usuario = $1
+WHERE tenant_id = $2 AND ig_conta_id = $3
+`
+
+type GravarUsuarioParams struct {
+	Usuario   pgtype.Text
+	TenantID  pgtype.UUID
+	IgContaID string
+}
+
+func (q *Queries) GravarUsuario(ctx context.Context, arg GravarUsuarioParams) error {
+	_, err := q.db.Exec(ctx, gravarUsuario, arg.Usuario, arg.TenantID, arg.IgContaID)
+	return err
+}
+
 const gravarWebhook = `-- name: GravarWebhook :one
 INSERT INTO webhooks_instagram (corpo) VALUES ($1) RETURNING id
 `
@@ -93,7 +109,7 @@ func (q *Queries) MarcarCaiu(ctx context.Context, tenantID pgtype.UUID) (int64, 
 }
 
 const situacaoCanal = `-- name: SituacaoCanal :one
-SELECT ig_conta_id, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
+SELECT ig_conta_id, usuario, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
 FROM canais_instagram
 WHERE tenant_id = $1
 ORDER BY criado_em, id
@@ -102,6 +118,7 @@ LIMIT 1
 
 type SituacaoCanalRow struct {
 	IgContaID      string
+	Usuario        pgtype.Text
 	TemToken       bool
 	TokenGravadoEm pgtype.Timestamptz
 	CaiuEm         pgtype.Timestamptz
@@ -113,6 +130,7 @@ func (q *Queries) SituacaoCanal(ctx context.Context, tenantID pgtype.UUID) (Situ
 	var i SituacaoCanalRow
 	err := row.Scan(
 		&i.IgContaID,
+		&i.Usuario,
 		&i.TemToken,
 		&i.TokenGravadoEm,
 		&i.CaiuEm,

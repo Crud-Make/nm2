@@ -85,10 +85,10 @@
 /* com conversa do Zap aberta, a tela inteira veste as cores do WhatsApp Web */
 [data-canal="whatsapp"] {
   --background: #f0f2f5;
-  --canal-cabecalho: #008069;
-  --canal-cabecalho-texto: #ffffff;
-  --canal-cabecalho-suave: rgb(255 255 255 / 0.85);
-  --canal-cabecalho-pairar: rgb(255 255 255 / 0.14);
+  --canal-cabecalho: #ffffff;
+  --canal-cabecalho-texto: #0b141a;
+  --canal-cabecalho-suave: #54656f;
+  --canal-cabecalho-pairar: rgb(11 20 26 / 0.05);
   --canal-fundo-chat: #efeae2;
   --canal-bolha-recebida: #ffffff;
   --canal-raio-bolha: 10px;
@@ -97,26 +97,28 @@
   --canal-acento-suave: #e7f8f2;
   --canal-bolha-enviada: #d9fdd3;
   --canal-bolha-texto: #0b141a;
+  --canal-linha: #00a884;
 }
 
 /* o degradê fica só na bolha enviada e no anel do avatar */
 /* com conversa do Insta aberta, a tela inteira veste as cores do Direct */
 [data-canal="instagram"] {
   --background: #ffffff;
-  --canal-cabecalho: linear-gradient(90deg, #f58529, #dd2a7b 45%, #8134af 75%, #515bd4);
-  --canal-cabecalho-texto: #ffffff;
-  --canal-cabecalho-suave: rgb(255 255 255 / 0.9);
-  --canal-cabecalho-pairar: rgb(255 255 255 / 0.18);
+  --canal-cabecalho: #ffffff;
+  --canal-cabecalho-texto: #0f172a;
+  --canal-cabecalho-suave: #5e6a7e;
+  --canal-cabecalho-pairar: rgb(15 23 42 / 0.05);
   --canal-fundo-chat: #ffffff;
-  --canal-bolha-recebida: #efefef;
+  --canal-bolha-recebida: #f1f1f3;
   --canal-raio-bolha: 20px;
   --canal-acento: #d62976;
-  --canal-acento-texto: #c2246a;
+  --canal-acento-texto: #b0185a;
   --canal-acento-suave: #fceaf3;
-  --canal-bolha-enviada: linear-gradient(135deg, #4f5bd5, #962fbf 55%, #d62976);
+  --canal-bolha-enviada: #6d3fd6;
   --canal-bolha-texto: #ffffff;
   --canal-bolha-meta: #ffffff;
   --lido: #ffffff;
+  --canal-linha: #d62976;
 }
 
 /*
@@ -183,13 +185,18 @@
   --canal-fundo-chat: #000000;
   --canal-bolha-recebida: #262626;
   --canal-acento: #e1306c;
-  --canal-acento-texto: #e1306c;
+  --canal-acento-texto: #f472a6;
   --canal-acento-suave: rgb(225 48 108 / 0.15);
   --primary-foreground: #000000;
+  --canal-cabecalho: #0a0a0a;
+  --canal-cabecalho-texto: #f5f5f5;
+  --canal-cabecalho-suave: #a3a3a3;
+  --canal-cabecalho-pairar: rgb(255 255 255 / 0.06);
+  --canal-bolha-enviada: #5b3fd1;
 }
 
 @utility anel-instagram {
-  background: linear-gradient(45deg, #f58529, #dd2a7b, #8134af);
+  background: #d62976;
 }
 
 /* dentro da bolha enviada, metadados e autor seguem o texto da bolha */
@@ -203,6 +210,7 @@
 /* cabeçalho na cor do canal: texto, hover e foco seguem o fundo */
 @utility cabecalho-canal {
   background: var(--canal-cabecalho);
+  box-shadow: inset 0 3px 0 var(--canal-linha, transparent); /* o canal aparece numa linha, não na barra inteira */
   color: var(--canal-cabecalho-texto);
   --foreground: var(--canal-cabecalho-texto);
   --texto-2: var(--canal-cabecalho-texto);

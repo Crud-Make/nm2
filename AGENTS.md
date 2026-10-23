@@ -35,6 +35,7 @@ um arquivo por caso de uso ([004](docs/decisoes/004-padroes-de-escrita.md)).
 
 | Arquivo | Assunto | Carrega |
 |---|---|---|
+| [`.claude/rules/produto.md`](.claude/rules/produto.md) | Zero trabalho manual: a IA atende, a tela supervisiona | sempre |
 | [`.claude/rules/documentacao-e-mcps.md`](.claude/rules/documentacao-e-mcps.md) | Documentação, referência local e MCPs: consultar antes, nunca de memória | sempre |
 | [`.claude/rules/spec.md`](.claude/rules/spec.md) | Spec, critérios de aceitação e cenários de falha | sempre |
 | [`.claude/rules/orquestracao.md`](.claude/rules/orquestracao.md) | Agentes em paralelo, papéis, coordenação, velocidade | sempre |
@@ -45,5 +46,6 @@ um arquivo por caso de uso ([004](docs/decisoes/004-padroes-de-escrita.md)).
 | [`.claude/rules/banco.md`](.claude/rules/banco.md) | Tenant, migration, consistência | `api/migrations/**`, `api/**/queries.sql` |
 | [`.claude/rules/api.md`](.claude/rules/api.md) | API Quality Gate, inventário, Security Gate, webhook | `api/**`, `contrato/**` |
 | [`.claude/rules/front.md`](.claude/rules/front.md) | React e TypeScript | `web/**` |
+| [`.claude/rules/telas.md`](.claude/rules/telas.md) | Tela sem cara de IA: vocabulário, cores, densidade, estados, checklist | `web/**` |
 
 Agente que não abre a sessão dentro do repo (worktree irmão, subagente) lê os arquivos que o seu papel usa.

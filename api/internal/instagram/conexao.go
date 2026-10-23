@@ -23,7 +23,7 @@ func (e *Envio) Situacao(ctx context.Context, tenantID pgtype.UUID) (meta.Situac
 		return meta.Situacao{}, fmt.Errorf("situação do canal instagram: %w", err)
 	}
 	return meta.Situacao{
-		Existe: true, Conta: c.IgContaID, TemToken: c.TemToken,
+		Existe: true, Conta: conta(c.IgContaID, c.Usuario.String), TemToken: c.TemToken,
 		GravadoEm: c.TokenGravadoEm.Time, CaiuEm: c.CaiuEm.Time,
 	}, nil
 }
@@ -42,7 +42,30 @@ func (e *Envio) TrocarToken(ctx context.Context, tenantID pgtype.UUID, token str
 	if err := meta.ConferirConta(ctx, e.http, endereco, token, "user_id", c.IgContaID); err != nil {
 		return fmt.Errorf("conferir token do instagram: %w", err)
 	}
-	return e.GravarToken(ctx, tenantID, c.IgContaID, token)
+	if err := e.GravarToken(ctx, tenantID, c.IgContaID, token); err != nil {
+		return err
+	}
+	e.gravarUsuario(ctx, tenantID, c.IgContaID, token)
+	return nil
+}
+
+// gravarUsuario guarda o @ da conta para o cartão; falhar aqui não desfaz o token já gravado.
+func (e *Envio) gravarUsuario(ctx context.Context, tenantID pgtype.UUID, igContaID, token string) {
+	usuario, err := meta.IDDaConta(ctx, e.http, e.base+"/me?fields=username", token, "username")
+	if err == nil {
+		err = db.New(e.pool).GravarUsuario(ctx, db.GravarUsuarioParams{Usuario: pgtype.Text{String: usuario, Valid: true}, TenantID: tenantID, IgContaID: igContaID})
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "@ do instagram não gravado", "erro", err)
+	}
+}
+
+// conta é o que o cartão mostra: o @ quando já se sabe, senão o id da conta.
+func conta(igContaID, usuario string) string {
+	if usuario == "" {
+		return igContaID
+	}
+	return "@" + usuario
 }
 
 // anotarQueda grava caiu_em quando a Meta recusou o envio por token vencido (erro 190).

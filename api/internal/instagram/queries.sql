@@ -24,9 +24,13 @@ LIMIT 1;
 UPDATE canais_instagram SET token_cifrado = sqlc.arg(token_cifrado), token_gravado_em = now(), caiu_em = NULL
 WHERE tenant_id = sqlc.arg(tenant_id) AND ig_conta_id = sqlc.arg(ig_conta_id);
 
+-- name: GravarUsuario :exec
+UPDATE canais_instagram SET usuario = sqlc.arg(usuario)
+WHERE tenant_id = sqlc.arg(tenant_id) AND ig_conta_id = sqlc.arg(ig_conta_id);
+
 -- name: SituacaoCanal :one
 -- Hoje a conversa não diz a conta: com mais de uma no escritório, vale a mais antiga.
-SELECT ig_conta_id, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
+SELECT ig_conta_id, usuario, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
 FROM canais_instagram
 WHERE tenant_id = $1
 ORDER BY criado_em, id

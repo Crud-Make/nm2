@@ -37,7 +37,7 @@ export function CaixaDeEntrada({ filtros, euId, euNome, aoMudar }: Props) {
       <Divisoria largura={lista.largura} aoMudar={lista.mudar} />
       <main
         className={cn(
-          "min-w-0 flex-1 overflow-hidden bg-card md:block md:rounded-2xl md:shadow-flutuante",
+          "min-w-0 flex-1 overflow-hidden bg-card md:block md:rounded-xl md:border",
           aberta === undefined ? "hidden" : "block",
         )}
       >
@@ -67,7 +67,7 @@ function ColunaDaLista({
     <section
       aria-label="Conversas"
       className={cn(
-        "min-h-0 w-full shrink-0 flex-col overflow-hidden bg-card md:flex md:w-[var(--largura-da-lista)] md:rounded-2xl md:shadow-flutuante",
+        "min-h-0 w-full shrink-0 flex-col overflow-hidden bg-card md:flex md:w-[var(--largura-da-lista)] md:rounded-xl md:border",
         escondidaNoCelular ? "hidden" : "flex",
       )}
     >

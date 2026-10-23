@@ -18,7 +18,7 @@ export function Cartao({ conexao, admin, aberto, aoAlternar, conteudo }: Props) 
   const expansivel = tipo === "outlook" || (tipo === "google_agenda" && admin);
   const nome = NOMES[tipo];
   return (
-    <section aria-label={nome} className="space-y-3 rounded-2xl bg-card p-5 shadow-flutuante">
+    <section aria-label={nome} className="space-y-3 p-5">
       <header className="flex flex-wrap items-center gap-3">
         <h2 className="font-semibold">{nome}</h2>
         <Selo situacao={situacao} />
