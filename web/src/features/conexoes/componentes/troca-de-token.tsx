@@ -10,21 +10,11 @@ import { useTrocarToken, type CanalDoToken } from "../api/conexoes";
 interface Props {
   canal: CanalDoToken;
   nome: string;
+  aoFechar: () => void;
 }
 
-export function TrocaDeToken({ canal, nome }: Props) {
-  const [aberto, setAberto] = useState(false);
-  if (!aberto) {
-    return (
-      <Button variante="contorno" onClick={() => setAberto(true)}>
-        Trocar token
-      </Button>
-    );
-  }
-  return <Formulario canal={canal} nome={nome} aoFechar={() => setAberto(false)} />;
-}
-
-function Formulario({ canal, nome, aoFechar }: Props & { aoFechar: () => void }) {
+// o botão "Trocar token" fica na linha da conexão; aqui só o campo
+export function TrocaDeToken({ canal, nome, aoFechar }: Props) {
   const [token, setToken] = useState("");
   const troca = useTrocarToken(canal);
   function salvar(evento: FormEvent) {

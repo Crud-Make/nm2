@@ -2,17 +2,25 @@ import { cn } from "cn";
 
 import { SITUACOES, type Conexao } from "../formatacao";
 
-const CORES: Record<Conexao["situacao"], string> = {
-  conectado: "bg-canal-acento-suave text-canal-acento-texto",
-  nao_conectado: "bg-muted text-muted-foreground",
-  caiu: "bg-atencao-fundo text-atencao",
-  vence_logo: "bg-atencao-fundo text-atencao",
+const PONTO: Record<Conexao["situacao"], string> = {
+  conectado: "bg-canal-acento",
+  nao_conectado: "bg-muted-foreground/50",
+  caiu: "bg-atencao",
+  vence_logo: "bg-atencao",
 };
 
-// cor e texto juntos: a situação nunca depende só da cor
+const TEXTO: Record<Conexao["situacao"], string> = {
+  conectado: "text-foreground",
+  nao_conectado: "text-muted-foreground",
+  caiu: "font-medium text-atencao",
+  vence_logo: "font-medium text-atencao",
+};
+
+// ponto e texto juntos: a situação nunca depende só da cor
 export function Selo({ situacao }: { situacao: Conexao["situacao"] }) {
   return (
-    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", CORES[situacao])}>
+    <span className={cn("inline-flex items-center gap-2 text-sm", TEXTO[situacao])}>
+      <span aria-hidden className={cn("size-2 shrink-0 rounded-full", PONTO[situacao])} />
       {SITUACOES[situacao]}
     </span>
   );
