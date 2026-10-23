@@ -40,6 +40,7 @@ type CanaisWhatsapp struct {
 	TokenCifrado    []byte
 	TokenGravadoEm  pgtype.Timestamptz
 	CaiuEm          pgtype.Timestamptz
+	NumeroExibido   pgtype.Text
 }
 
 type ContasEmail struct {

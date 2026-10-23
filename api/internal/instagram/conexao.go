@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -22,10 +23,30 @@ func (e *Envio) Situacao(ctx context.Context, tenantID pgtype.UUID) (meta.Situac
 	if err != nil {
 		return meta.Situacao{}, fmt.Errorf("situação do canal instagram: %w", err)
 	}
+	usuario := c.Usuario.String
+	if usuario == "" && c.TemToken {
+		usuario = e.preencherUsuario(ctx, tenantID)
+	}
 	return meta.Situacao{
-		Existe: true, Conta: conta(c.IgContaID, c.Usuario.String), TemToken: c.TemToken,
+		Existe: true, Conta: conta(c.IgContaID, usuario), TemToken: c.TemToken,
 		GravadoEm: c.TokenGravadoEm.Time, CaiuEm: c.CaiuEm.Time,
 	}, nil
+}
+
+// preencherUsuario busca o @ uma vez (token gravado antes da coluna existir); falhar só deixa o id no cartão.
+func (e *Envio) preencherUsuario(ctx context.Context, tenantID pgtype.UUID) string {
+	ctx, cancelar := context.WithTimeout(ctx, 3*time.Second)
+	defer cancelar()
+	c, err := e.canal(ctx, tenantID)
+	if err != nil {
+		return ""
+	}
+	e.gravarUsuario(ctx, tenantID, c.igContaID, c.token)
+	lido, err := db.New(e.pool).SituacaoCanal(ctx, tenantID)
+	if err != nil {
+		return ""
+	}
+	return lido.Usuario.String
 }
 
 // TrocarToken confere na Meta que o token é da conta do escritório e só então grava (cifrado).
