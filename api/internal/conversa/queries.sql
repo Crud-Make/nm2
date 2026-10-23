@@ -73,6 +73,9 @@ JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
   AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0)
+  AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
+       OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
+       OR (sqlc.narg(digitos)::text IS NOT NULL AND ct.id_externo LIKE '%' || sqlc.narg(digitos)::text || '%'))
   AND (c.ultima_mensagem_em, c.id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
 ORDER BY c.ultima_mensagem_em DESC, c.id DESC
 LIMIT sqlc.arg(limite);
@@ -88,6 +91,9 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND c.atendimento = 'aguardando_humano'
   AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
   AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0)
+  AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
+       OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
+       OR (sqlc.narg(digitos)::text IS NOT NULL AND ct.id_externo LIKE '%' || sqlc.narg(digitos)::text || '%'))
   AND (c.aguardando_desde, c.id) > (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
 ORDER BY c.aguardando_desde, c.id
 LIMIT sqlc.arg(limite);
@@ -194,3 +200,43 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo
 SELECT max(enviada_em)::timestamptz AS em
 FROM mensagens
 WHERE tenant_id = $1 AND canal = $2 AND direcao = 'entrada';
+
+-- name: ContarConversas :one
+-- Os mesmos filtros da lista: o número da aba bate com as linhas dela.
+SELECT count(*) FILTER (WHERE c.atendimento = 'aguardando_humano') AS precisa, count(*) AS todas
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE c.tenant_id = sqlc.arg(tenant_id)
+  AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
+  AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0)
+  AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
+       OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
+       OR (sqlc.narg(digitos)::text IS NOT NULL AND ct.id_externo LIKE '%' || sqlc.narg(digitos)::text || '%'));
+
+-- name: ListarNotas :many
+SELECT id, autor_id, texto, criada_em FROM notas_conversa
+WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id)
+ORDER BY criada_em, id;
+
+-- name: CriarNota :one
+-- Sem linha de volta: a conversa não é do tenant (ou o autor não é; a FK recusa).
+INSERT INTO notas_conversa (tenant_id, conversa_id, autor_id, texto)
+SELECT c.tenant_id, c.id, sqlc.arg(autor_id), sqlc.arg(texto)::text
+FROM conversas c
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(conversa_id)
+RETURNING id, criada_em;
+
+-- name: ConversaExiste :one
+SELECT EXISTS (SELECT 1 FROM conversas WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id));
+
+-- name: FalharPresas :many
+-- Lote de saídas paradas em enviando; o UPDATE reconfere o status e casa tenant e id. Nunca reenvia.
+UPDATE mensagens m
+SET status = 'falhou', erro_motivo = sqlc.arg(motivo)::text
+FROM (SELECT p.tenant_id, p.id FROM mensagens p
+      WHERE p.direcao = 'saida' AND p.status = 'enviando' AND p.criada_em < sqlc.arg(antes)::timestamptz
+      ORDER BY p.criada_em
+      LIMIT sqlc.arg(lote)
+      FOR UPDATE SKIP LOCKED) alvo
+WHERE m.tenant_id = alvo.tenant_id AND m.id = alvo.id AND m.status = 'enviando'
+RETURNING m.tenant_id, m.conversa_id;
