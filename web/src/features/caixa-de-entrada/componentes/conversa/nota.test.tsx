@@ -41,7 +41,7 @@ describe("nota interna", () => {
     const lista = within(await screen.findByRole("list", { name: "Mensagens" }));
     expect(await lista.findByText("Retornar amanhã cedo")).toBeTruthy();
     expect(lista.getByText("Nota interna: o cliente não vê")).toBeTruthy();
-    expect(lista.getByText(/Ana Lima ·/)).toBeTruthy();
+    expect(lista.getByText(/Ana Lima,/)).toBeTruthy();
   });
 
   it("Salvar fica desativado acima de 4096 caracteres", async () => {
