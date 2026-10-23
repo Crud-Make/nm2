@@ -16,6 +16,7 @@ import {
   validarBusca,
   type FiltrosDaCaixa,
 } from "@/features/caixa-de-entrada";
+import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
 import { TelaDaAgenda, type ResultadoDaConexao } from "@/features/agenda";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
@@ -91,8 +92,29 @@ const caixa = createRoute({
     const navegar = caixa.useNavigate();
     const aoMudar = (mudanca: Partial<FiltrosDaCaixa>) =>
       void navegar({ search: (atual) => ({ ...atual, ...mudanca }) });
+    const movimentacoes = {
+      lista: (
+        <ListaDeMovimentacoes
+          semCliente={filtros.semCliente === 1}
+          aberta={filtros.movimentacao}
+          aoMudar={({ semCliente, aberta }) =>
+            aoMudar({
+              ...(semCliente === undefined ? {} : { semCliente: semCliente ? 1 : undefined }),
+              ...(aberta === undefined ? {} : { movimentacao: aberta }),
+            })
+          }
+        />
+      ),
+      detalhe: <DetalheDaMovimentacao id={filtros.movimentacao} />,
+    };
     return (
-      <CaixaDeEntrada filtros={filtros} euId={usuario.id} euNome={usuario.nome} aoMudar={aoMudar} />
+      <CaixaDeEntrada
+        filtros={filtros}
+        euId={usuario.id}
+        euNome={usuario.nome}
+        aoMudar={aoMudar}
+        movimentacoes={movimentacoes}
+      />
     );
   },
 });
