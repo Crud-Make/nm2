@@ -56,8 +56,8 @@ Peça nova (fila, cache, WebSocket, dependência, padrão) só entra com decisã
 1. Feature nova começa pela spec em `docs/specs/`; cada cenário vira um teste.
 2. Branch `tipo/assunto` (`feat/`, `fix/`, `docs/`, `ci/`, `chore/`). Push direto na `main` é barrado.
 3. PR pelo modelo: riscos e impactos sempre; integração agêntica e API Quality Gate quando mexe na API.
-4. Os testes rodam no CI, não na máquina local. CI verde mescla sozinho, exceto PR que mexe em migration,
-   contrato, segurança ou nas regras do projeto: esses ganham a etiqueta `precisa-ok` e esperam aprovação.
+4. Os testes rodam no CI. CI verde mescla sozinho, exceto PR que mexe nas regras do projeto (CI, hooks,
+   scripts, `AGENTS.md`): esse ganha a etiqueta `precisa-ok` e espera aprovação.
 
 | Trava | Barra |
 |---|---|

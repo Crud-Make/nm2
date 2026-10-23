@@ -19,8 +19,9 @@
 ## Auto-merge
 
 - O job `auto-merge` é o último do `ci.yml` e só roda depois de todos os outros passarem.
-- `scripts/pode-mesclar.sh` decide: PR que mexe em migration, contrato, `plataforma`/`tenant`, CI, hooks,
-  scripts ou `AGENTS.md` ganha a etiqueta `precisa-ok` e espera aprovação. O resto mescla sozinho.
+- `scripts/pode-mesclar.sh` decide: só PR que mexe nas regras do projeto (CI, hooks, scripts, `AGENTS.md`)
+  ganha a etiqueta `precisa-ok` e espera aprovação. Código, migration e contrato mesclam com o CI verde
+  (mudado em 22/10/2026: o ok a cada PR virou o gargalo).
 - Etiqueta `segurar`: desliga o auto-merge daquele PR.
 - O agente implementador autônomo (futuro) nunca mescla sozinho.
 - Feito no próprio CI porque o plano free não tem proteção de branch em repo privado
