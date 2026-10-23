@@ -361,6 +361,27 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/midias-publicas/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string }, description: "HMAC do id da mídia + expiração (~10 min); gerado só para enviar pelo Instagram" }
+    get:
+      operationId: baixarMidiaPublica
+      summary: O arquivo enviado, para a Meta buscar no envio pelo Instagram (Login do Instagram só aceita payload.url)
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: token-url
+      x-limites: { rate-limit: "120/min por ip", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: link efêmero que só a Meta busca; o agente lê arquivos por ler_arquivo
+      responses:
+        "200":
+          description: O arquivo, com o Content-Type gravado e X-Content-Type-Options nosniff
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conversas/{id}/lida:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
