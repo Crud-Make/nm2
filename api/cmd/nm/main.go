@@ -162,11 +162,12 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio) (*river.Client[p
 	river.AddWorker(workers, whatsapp.NewProcessador(pool))
 	river.AddWorker(workers, instagram.NewProcessador(pool))
 	river.AddWorker(workers, conversa.NewFalhadorDePresas(pool))
+	river.AddWorker(workers, whatsapp.NewSincronizador(e.templates))
 	periodicos, err := ligarLeituraEmail(cfg, pool, workers)
 	if err != nil {
 		return nil, err
 	}
-	periodicos = append(periodicos, conversa.PresasPeriodico())
+	periodicos = append(periodicos, conversa.PresasPeriodico(), whatsapp.SincronizarPeriodico())
 	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
 		Workers:      workers,

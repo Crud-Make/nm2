@@ -31,6 +31,7 @@ type Pedido struct {
 	Midia      *midia.Pronta // nil = texto
 	Legenda    string
 	Voz        bool
+	Template   *PedidoTemplate // não nil: envia o template aprovado; o Texto já vem preenchido para o histórico
 	// ConfirmarBloqueado: a pessoa confirmou o envio a quem pediu para parar (spec 008).
 	ConfirmarBloqueado bool
 }
@@ -97,10 +98,10 @@ func (m *Modulo) inserirEnviando(ctx context.Context, tx pgx.Tx, c Resumo, p Ped
 	tipo := tipoGravado(p)
 	nova, err := q.InserirEnviando(ctx, db.InserirEnviandoParams{
 		Tipo: tipo, Conteudo: conteudoDe(c.Canal, p), EnviadaPor: p.UsuarioID,
-		ChaveIdempotencia: p.Chave, TenantID: p.TenantID, ConversaID: c.ID,
+		ChaveIdempotencia: p.Chave, TenantID: p.TenantID, ConversaID: c.ID, IgnoraJanela: p.Template != nil,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return pgtype.UUID{}, motivoDaRecusa(c, p.UsuarioID)
+		return pgtype.UUID{}, motivoDaRecusa(c, p)
 	}
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("inserir enviando: %w", err)
@@ -120,8 +121,8 @@ func (m *Modulo) inserirEnviando(ctx context.Context, tx pgx.Tx, c Resumo, p Ped
 }
 
 // motivoDaRecusa explica o insert que não passou: ou não assumiu, ou a janela fechou (a query confere os dois).
-func motivoDaRecusa(c Resumo, usuarioID pgtype.UUID) error {
-	if c.Atendimento != "humano" || c.AssumidaPor != usuarioID {
+func motivoDaRecusa(c Resumo, p Pedido) error {
+	if c.Atendimento != "humano" || c.AssumidaPor != p.UsuarioID || p.Template != nil {
 		return ErrNaoAssumiu
 	}
 	return ErrJanelaFechada

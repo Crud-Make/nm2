@@ -154,7 +154,7 @@ SELECT pg_notify('conversas', json_build_object(
            'tenantId', sqlc.arg(tenant_id)::uuid, 'conversaId', sqlc.arg(conversa_id)::uuid, 'tipo', sqlc.arg(tipo)::text)::text);
 
 -- name: InserirEnviando :one
--- Só quem assumiu e com a janela aberta: sem linha de volta, ou a chave já existia (MensagemPorChave) ou a
+-- Só quem assumiu e com a janela aberta (template ignora a janela: é o que sai quando ela fechou): sem linha de volta, ou a chave já existia (MensagemPorChave) ou a
 -- conversa não deixa enviar (VerConversa diz por quê). O canal vem da conversa, que também prova o tenant.
 INSERT INTO mensagens (tenant_id, conversa_id, canal, direcao, tipo, conteudo, status, enviada_em, autor,
                        enviada_por, chave_idempotencia)
@@ -163,7 +163,7 @@ SELECT c.tenant_id, c.id, c.canal, 'saida', sqlc.arg(tipo), sqlc.arg(conteudo), 
 FROM conversas c
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(conversa_id)
   AND c.atendimento = 'humano' AND c.assumida_por = sqlc.arg(enviada_por)::uuid
-  AND c.janela_aberta_ate > now()
+  AND (sqlc.arg(ignora_janela)::boolean OR c.janela_aberta_ate > now())
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id, canal, enviada_em;
 
