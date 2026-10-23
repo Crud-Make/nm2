@@ -98,7 +98,7 @@ Qualquer falha reprova o PR.
 | Rajada acima do rate limit | `429` |
 | Qualquer erro | resposta sem stack trace, SQL ou caminho interno |
 
-## Da spec aprovada à entrega (orquestração full-stack)
+## Da spec aprovada à entrega (orquestração multiagente)
 
 Spec aprovada pelo Thiago, a sessão principal vira orquestradora: analisa o que existe, fixa o **contrato**
 (`contrato/openapi.yaml`, dela) e as **tabelas** (seção "Dados" da spec), e lança na mesma mensagem, cada um no
@@ -111,8 +111,9 @@ próprio worktree (`isolation: worktree`):
 | `agente-front` | tela com dados reais pelo cliente gerado do contrato; carregando, vazio, erro e sucesso | `consultor-front` (`docs/referencia/front/` e tipos em `node_modules`), `pnpm tipos` e `pnpm lint`; decisão 005 |
 
 Meta (WhatsApp, Instagram) em qualquer camada: `consultor-meta`. Feature que não toca uma camada não lança o agente dela.
-A orquestradora avisa o back (SendMessage) quando o banco termina, integra os três, roda a feature de ponta a
-ponta e só então declara pronto. Teste proporcional à feature (ver "Velocidade"), nunca enfraquecido para passar.
+A orquestradora avisa o back (SendMessage) quando o banco termina, integra os três e lança o `agente-qa`
+(testes, lint, análise estática, segurança, regressão e aceitação da spec). Reprovado, devolve a falha ao agente
+da camada e roda o QA de novo; só com o QA aprovado declara pronto. Teste proporcional à feature (ver "Velocidade"), nunca enfraquecido para passar.
 
 **Pronto é:** front, back e banco ligados de verdade; lint, tipos e testes do que mudou rodados com saída real;
 nenhum botão sem função, dado fictício, stub ou TODO fingindo estar pronto. Bloqueio externo (credencial,
