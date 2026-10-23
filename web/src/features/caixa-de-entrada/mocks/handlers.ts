@@ -5,6 +5,7 @@ import type { ConversaResumo } from "@/api/tipos";
 import { criarConversas, criarMensagens } from "./dados";
 import { handlersDeEnvio } from "./envio";
 import { handlersDeMidia } from "./midias";
+import { handlersDeNotas } from "./notas";
 
 interface Opcoes {
   eu: { id: string; nome: string };
@@ -132,5 +133,6 @@ export function criarHandlersDaCaixa({ eu, latencia = 0 }: Opcoes) {
     ...handlersDeLeitura(conversas, mensagens, latencia),
     ...handlersDeEscrita(conversas, eu),
     ...handlersDeMidia(),
+    ...handlersDeNotas({ eu, latencia }),
   ];
 }

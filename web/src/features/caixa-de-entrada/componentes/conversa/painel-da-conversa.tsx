@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+
 import { ehStatus } from "@/api/erro";
 import { CardDaReuniao } from "@/features/agenda";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
@@ -10,6 +12,7 @@ import { PreviaDeMidia } from "../caixa-de-mensagem/previa-de-midia";
 import { useArquivoEscolhido } from "../caixa-de-mensagem/use-arquivo-escolhido";
 import { ZonaDeSoltar } from "../caixa-de-mensagem/zona-de-soltar";
 import { situacaoDaCaixa } from "../../regras/atendimento";
+import { CampoDeNota } from "./campo-de-nota";
 import { CabecalhoDaConversa } from "./cabecalho-da-conversa";
 import { Historico } from "./historico";
 import { RodapeDaConversa } from "./rodape-da-conversa";
@@ -71,13 +74,9 @@ function ConversaAberta({
         aoSoltar={arquivo.escolher}
       >
         <div className="min-h-0 flex-1 bg-[var(--canal-fundo-chat)]">
-          <Historico
-            key={conversa.id}
-            conversaId={conversa.id}
-            temNaoLidas={conversa.naoLidas > 0}
-            envio={envio}
-          />
+          <HistoricoDaConversa conversa={conversa} euId={euId} envio={envio} />
         </div>
+        <CampoDeNota conversaId={conversa.id} />
         <RodapeDaConversa conversa={conversa} euId={euId} enviar={envio.enviar} arquivo={arquivo} />
       </ZonaDeSoltar>
       {arquivo.previa !== null && (
@@ -88,5 +87,21 @@ function ConversaAberta({
         />
       )}
     </section>
+  );
+}
+
+function HistoricoDaConversa({
+  conversa,
+  euId,
+  envio,
+}: Pick<ComponentProps<typeof Historico>, "conversa" | "euId" | "envio">) {
+  return (
+    <Historico
+      key={conversa.id}
+      conversa={conversa}
+      euId={euId}
+      temNaoLidas={conversa.naoLidas > 0}
+      envio={envio}
+    />
   );
 }
