@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -38,8 +39,9 @@ func (m *Modulo) enviarTexto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var corpo struct {
-		Texto             string      `json:"texto"`
-		ChaveIdempotencia pgtype.UUID `json:"chaveIdempotencia"`
+		Texto              string      `json:"texto"`
+		ChaveIdempotencia  pgtype.UUID `json:"chaveIdempotencia"`
+		ConfirmarBloqueado bool        `json:"confirmarBloqueado"`
 	}
 	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, corpoMaxTexto)).Decode(&corpo)
 	if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
@@ -51,7 +53,8 @@ func (m *Modulo) enviarTexto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
-	p := Pedido{TenantID: quem.TenantID, ConversaID: id, UsuarioID: quem.UsuarioID, Chave: corpo.ChaveIdempotencia, Texto: corpo.Texto}
+	p := Pedido{TenantID: quem.TenantID, ConversaID: id, UsuarioID: quem.UsuarioID, Chave: corpo.ChaveIdempotencia, Texto: corpo.Texto,
+		ConfirmarBloqueado: corpo.ConfirmarBloqueado}
 	m.responderEnvio(w, r, p)
 }
 
@@ -68,6 +71,9 @@ func (m *Modulo) responderEnvio(w http.ResponseWriter, r *http.Request, p Pedido
 	case errors.Is(err, ErrNaoAssumiu):
 		escrever(w, http.StatusConflict, "application/problem+json",
 			map[string]any{"status": http.StatusConflict, "title": "Assuma a conversa para responder"})
+	case errors.Is(err, contato.ErrBloqueado):
+		escrever(w, http.StatusConflict, "application/problem+json",
+			map[string]any{"status": http.StatusConflict, "title": "Cliente pediu para não receber mensagens"})
 	case errors.Is(err, ErrJanelaFechada):
 		escrever(w, http.StatusConflict, "application/problem+json", map[string]any{"status": http.StatusConflict,
 			"title": "Janela de 24 h fechada: o cliente precisa escrever, ou use um template"})

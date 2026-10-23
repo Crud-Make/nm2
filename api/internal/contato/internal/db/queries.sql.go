@@ -11,6 +11,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const bloquearContato = `-- name: BloquearContato :exec
+UPDATE contatos
+SET bloqueado_em    = COALESCE(bloqueado_em, now()),
+    bloqueio_motivo = COALESCE(bloqueio_motivo, $1::text)
+WHERE tenant_id = $2 AND id = $3
+`
+
+type BloquearContatoParams struct {
+	Motivo   string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Quem já estava bloqueado mantém a data e o motivo do primeiro pedido; cada pedido novo vai para a auditoria.
+func (q *Queries) BloquearContato(ctx context.Context, arg BloquearContatoParams) error {
+	_, err := q.db.Exec(ctx, bloquearContato, arg.Motivo, arg.TenantID, arg.ID)
+	return err
+}
+
 const buscarPorNome = `-- name: BuscarPorNome :many
 SELECT id, nome, canal FROM contatos
 WHERE tenant_id = $1 AND nome ILIKE '%' || $2::text || '%'
@@ -48,6 +67,44 @@ func (q *Queries) BuscarPorNome(ctx context.Context, arg BuscarPorNomeParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const contatoBloqueado = `-- name: ContatoBloqueado :one
+SELECT (bloqueado_em IS NOT NULL)::bool AS bloqueado FROM contatos WHERE tenant_id = $1 AND id = $2
+`
+
+type ContatoBloqueadoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ContatoBloqueado(ctx context.Context, arg ContatoBloqueadoParams) (bool, error) {
+	row := q.db.QueryRow(ctx, contatoBloqueado, arg.TenantID, arg.ID)
+	var bloqueado bool
+	err := row.Scan(&bloqueado)
+	return bloqueado, err
+}
+
+const desbloquearContato = `-- name: DesbloquearContato :one
+UPDATE contatos c
+SET bloqueado_em = NULL, bloqueio_motivo = NULL
+FROM contatos antes
+WHERE c.tenant_id = $1 AND c.id = $2
+  AND antes.tenant_id = c.tenant_id AND antes.id = c.id
+RETURNING (antes.bloqueado_em IS NOT NULL)::bool AS estava_bloqueado
+`
+
+type DesbloquearContatoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Sem linha de volta: o contato não é do tenant. estava_bloqueado vem do valor de antes do update.
+func (q *Queries) DesbloquearContato(ctx context.Context, arg DesbloquearContatoParams) (bool, error) {
+	row := q.db.QueryRow(ctx, desbloquearContato, arg.TenantID, arg.ID)
+	var estava_bloqueado bool
+	err := row.Scan(&estava_bloqueado)
+	return estava_bloqueado, err
 }
 
 const garantir = `-- name: Garantir :one
@@ -109,4 +166,28 @@ func (q *Queries) NomesPorIds(ctx context.Context, arg NomesPorIdsParams) ([]Nom
 		return nil, err
 	}
 	return items, nil
+}
+
+const registrarBloqueio = `-- name: RegistrarBloqueio :exec
+INSERT INTO bloqueios_contato (tenant_id, contato_id, motivo, mensagem_id, usuario_id)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type RegistrarBloqueioParams struct {
+	TenantID   pgtype.UUID
+	ContatoID  pgtype.UUID
+	Motivo     string
+	MensagemID pgtype.UUID
+	UsuarioID  pgtype.UUID
+}
+
+func (q *Queries) RegistrarBloqueio(ctx context.Context, arg RegistrarBloqueioParams) error {
+	_, err := q.db.Exec(ctx, registrarBloqueio,
+		arg.TenantID,
+		arg.ContatoID,
+		arg.Motivo,
+		arg.MensagemID,
+		arg.UsuarioID,
+	)
+	return err
 }

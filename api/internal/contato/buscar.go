@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/contato/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
@@ -53,12 +54,12 @@ type achadoJSON struct {
 	Canal string `json:"canal"`
 }
 
-// Rotas entrega o GET /v1/contatos, protegido por sessão, papel e limite por sessão.
-func Rotas(v sessao.Validador, pool Banco) []rota.Rota {
+// Rotas entrega o GET /v1/contatos e o POST de desbloquear, protegidos por sessão, papel e limite por sessão.
+func Rotas(v sessao.Validador, pool *pgxpool.Pool) []rota.Rota {
 	h := sessao.Proteger(v, sessao.Atendente, limite.Novo(240, time.Minute), func(w http.ResponseWriter, r *http.Request) {
 		buscarHTTP(w, r, pool)
 	})
-	return []rota.Rota{{Metodo: http.MethodGet, Caminho: "/v1/contatos", Handler: h}}
+	return []rota.Rota{{Metodo: http.MethodGet, Caminho: "/v1/contatos", Handler: h}, rotaDesbloquear(v, pool)}
 }
 
 func buscarHTTP(w http.ResponseWriter, r *http.Request, pool Banco) {
