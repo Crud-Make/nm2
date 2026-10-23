@@ -10,7 +10,22 @@ describe("conteudoDaMensagem", () => {
     });
   });
 
-  it("mostra mídia como rótulo, com a legenda quando houver", () => {
+  it("mídia com o arquivo descrito vira mídia, com a legenda", () => {
+    const midia = { disponivel: true, mime: "image/jpeg", tamanho: 100, legenda: "Segue a foto" };
+    expect(conteudoDaMensagem({ tipo: "imagem", midia })).toEqual({
+      tipo: "midia",
+      tipoDeMidia: "imagem",
+      midia,
+      legenda: "Segue a foto",
+    });
+    const semLegenda = { disponivel: true, mime: "application/pdf", tamanho: 100 };
+    expect(conteudoDaMensagem({ tipo: "documento", texto: "", midia: semLegenda })).toMatchObject({
+      tipo: "midia",
+      legenda: undefined,
+    });
+  });
+
+  it("sem a mídia descrita, continua rótulo com a legenda quando houver", () => {
     expect(conteudoDaMensagem({ tipo: "imagem" })).toEqual({
       tipo: "rotulo",
       rotulo: "Imagem",

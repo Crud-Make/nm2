@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -27,6 +28,7 @@ const (
 
 type cenario struct {
 	pool    *pgxpool.Pool
+	fila    *river.Client[pgx.Tx]
 	handler http.Handler
 	conta   string // ig_conta_id do canal
 }
@@ -48,7 +50,7 @@ func novoCenario(t *testing.T) cenario {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := cenario{pool: pool, conta: aleatorio(t)}
+	c := cenario{pool: pool, fila: fila, conta: aleatorio(t)}
 	_, err = pool.Exec(t.Context(), `
 		WITH t AS (INSERT INTO tenants (nome) VALUES ('Escritório de teste') RETURNING id)
 		INSERT INTO canais_instagram (tenant_id, ig_conta_id) SELECT id, $1 FROM t`, c.conta)
@@ -96,7 +98,7 @@ func (c cenario) processarCorpo(t *testing.T, corpo []byte) string {
 	if err := c.pool.QueryRow(t.Context(), "INSERT INTO webhooks_instagram (corpo) VALUES ($1) RETURNING id::text", corpo).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	if err := processar(t.Context(), c.pool, id); err != nil {
+	if err := processar(t.Context(), c.pool, c.fila, id); err != nil {
 		t.Fatalf("processar: %v", err)
 	}
 	return id

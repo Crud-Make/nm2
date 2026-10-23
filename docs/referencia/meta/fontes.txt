@@ -3,6 +3,9 @@ business-messaging/whatsapp/webhooks/overview whatsapp/webhooks-visao-geral.md
 business-messaging/whatsapp/webhooks/create-webhook-endpoint whatsapp/webhooks-endpoint.md
 business-messaging/whatsapp/webhooks/reference/messages whatsapp/webhook-messages.md
 business-messaging/whatsapp/webhooks/reference/messages/status whatsapp/webhook-status.md
+business-messaging/whatsapp/business-phone-numbers/media whatsapp/media.md
+business-messaging/whatsapp/reference/media/media-download-api whatsapp/media-download-api.md
+business-messaging/whatsapp/messages/audio-messages whatsapp/envio-audio.md
 business-messaging/whatsapp/webhooks/reference/messages/text whatsapp/webhook-texto.md
 business-messaging/whatsapp/webhooks/reference/messages/unsupported whatsapp/webhook-nao-suportado.md
 business-messaging/whatsapp/webhooks/reference/messages/errors whatsapp/webhook-erros.md

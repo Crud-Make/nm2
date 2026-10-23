@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -26,6 +27,7 @@ const segredoDeTeste = "segredo-de-teste"
 
 type cenario struct {
 	pool        *pgxpool.Pool
+	fila        *river.Client[pgx.Tx]
 	handler     http.Handler
 	token       string
 	verifyToken string
@@ -49,7 +51,7 @@ func novoCenario(t *testing.T) cenario {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := cenario{pool: pool, token: aleatorio(t), verifyToken: aleatorio(t), numero: aleatorio(t)}
+	c := cenario{pool: pool, fila: fila, token: aleatorio(t), verifyToken: aleatorio(t), numero: aleatorio(t)}
 	_, err = pool.Exec(t.Context(), `
 		WITH t AS (INSERT INTO tenants (nome) VALUES ('Escritório de teste') RETURNING id)
 		INSERT INTO canais_whatsapp (tenant_id, waba_id, phone_number_id, token_hash, verify_token_hash)

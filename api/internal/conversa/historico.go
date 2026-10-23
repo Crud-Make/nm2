@@ -13,7 +13,7 @@ import (
 // Item é uma mensagem do histórico, como a 001 gravou.
 type Item struct {
 	ID         pgtype.UUID
-	IDExterno  string
+	IDExterno  string // vazio enquanto a enviada não tem o id da Meta
 	Direcao    string
 	Tipo       string
 	Conteudo   []byte
@@ -22,6 +22,8 @@ type Item struct {
 	EnviadaEm  time.Time
 	Autor      string      // cliente, ia ou humano; vazio na enviada fora do sistema
 	EnviadaPor pgtype.UUID // o humano que enviou
+	ErroCodigo int32       // falhou: o código da Meta, 0 sem código
+	ErroMotivo string      // falhou pelo nosso envio: o motivo já em português
 }
 
 // PaginaMensagens vem da mais recente para a mais antiga; Anterior pede as mais antigas, vazio quando acabou.
@@ -54,11 +56,15 @@ func ListarMensagens(ctx context.Context, b Banco, tenantID, conversaID pgtype.U
 			p.Anterior = novoCursor(p.Mensagens[i-1].EnviadaEm, p.Mensagens[i-1].ID)
 			break
 		}
-		p.Mensagens = append(p.Mensagens, Item{
-			ID: l.ID, IDExterno: l.IDExterno, Direcao: l.Direcao, Tipo: l.Tipo, Conteudo: l.Conteudo,
-			Status: l.Status, Reacao: l.Reacao.String, EnviadaEm: l.EnviadaEm.Time,
-			Autor: l.Autor.String, EnviadaPor: l.EnviadaPor,
-		})
+		p.Mensagens = append(p.Mensagens, itemDe(l))
 	}
 	return p, nil
+}
+
+func itemDe(l db.ListarMensagensRow) Item {
+	return Item{
+		ID: l.ID, IDExterno: l.IDExterno.String, Direcao: l.Direcao, Tipo: l.Tipo, Conteudo: l.Conteudo,
+		Status: l.Status, Reacao: l.Reacao.String, EnviadaEm: l.EnviadaEm.Time,
+		Autor: l.Autor.String, EnviadaPor: l.EnviadaPor, ErroCodigo: l.ErroCodigo.Int32, ErroMotivo: l.ErroMotivo.String,
+	}
 }

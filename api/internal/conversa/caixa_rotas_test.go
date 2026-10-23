@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
@@ -40,7 +41,11 @@ func novaCaixaDeTeste(t *testing.T, e escritorio, nomes map[pgtype.UUID]string) 
 	buscar := func(_ context.Context, _ pgtype.UUID, _ []pgtype.UUID) (map[pgtype.UUID]string, error) {
 		return nomes, nil
 	}
-	return caixaDeTeste{h: servidor.New(e.pool, "teste", New(e.pool).RotasCaixa(s, buscar)...), sessao: s}
+	midias, err := midia.New(e.pool, midia.Config{Dir: t.TempDir(), ChaveURL: []byte("chave-de-teste-com-32-bytes-ok!!"), URLPublica: "https://teste.invalid"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return caixaDeTeste{h: servidor.New(e.pool, "teste", New(e.pool, midias).RotasCaixa(s, buscar)...), sessao: s}
 }
 
 // pedir faz a requisição como o usuário do tenant; token vazio vai sem cookie.
@@ -140,11 +145,11 @@ func TestParaJSON_NomePadraoETipoDesconhecido(t *testing.T) {
 	if c.Contato.Nome != "Cliente do Instagram" || c.Contato.Telefone != "" {
 		t.Errorf("contato do Instagram sem nome = %+v", c.Contato)
 	}
-	m := Item{Tipo: "hologram", Direcao: "entrada", Status: "recebida"}.paraJSON(nil)
+	m := Item{Tipo: "hologram", Direcao: "entrada", Status: "recebida"}.paraJSON(nil, nil)
 	if m.Tipo != "nao_suportada" || m.Direcao != "recebida" {
 		t.Errorf("mensagem de tipo desconhecido = %+v", m)
 	}
-	if texto := (Item{Tipo: "text", Conteudo: []byte(`{"text":{"body":"oi"}}`)}).paraJSON(nil).Texto; texto != "oi" {
+	if texto := (Item{Tipo: "text", Conteudo: []byte(`{"text":{"body":"oi"}}`)}).paraJSON(nil, nil).Texto; texto != "oi" {
 		t.Errorf("texto do WhatsApp = %q, quero oi", texto)
 	}
 }

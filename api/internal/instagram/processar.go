@@ -16,6 +16,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/midia"
 )
 
 // Processador é o worker do job instagram.processar.
@@ -31,11 +32,11 @@ func NewProcessador(pool *pgxpool.Pool) *Processador {
 
 // Work atende a interface do River; o trabalho de verdade fica em processar, testável sem a fila.
 func (p *Processador) Work(ctx context.Context, job *river.Job[ProcessarArgs]) error {
-	return processar(ctx, p.pool, job.Args.WebhookID)
+	return processar(ctx, p.pool, river.ClientFromContext[pgx.Tx](ctx), job.Args.WebhookID)
 }
 
 // O corpo traz contas de escritórios diferentes: o tenant sai de cada entry, depois da assinatura já conferida.
-func processar(ctx context.Context, pool *pgxpool.Pool, webhookID string) error {
+func processar(ctx context.Context, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], webhookID string) error {
 	var id pgtype.UUID
 	if err := id.Scan(webhookID); err != nil {
 		return river.JobCancel(fmt.Errorf("id do webhook inválido: %w", err))
@@ -62,7 +63,7 @@ func processar(ctx context.Context, pool *pgxpool.Pool, webhookID string) error 
 			return fmt.Errorf("buscar canal: %w", err)
 		}
 		for _, e := range entrada.Messaging {
-			if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return aplicar(ctx, tx, tenantID, e) }); err != nil {
+			if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return aplicar(ctx, tx, fila, tenantID, e) }); err != nil {
 				return err
 			}
 		}
@@ -70,7 +71,7 @@ func processar(ctx context.Context, pool *pgxpool.Pool, webhookID string) error 
 	return nil
 }
 
-func aplicar(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, e evento) error {
+func aplicar(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], tenantID pgtype.UUID, e evento) error {
 	switch {
 	case e.Reaction != nil:
 		emoji := e.Reaction.Emoji
@@ -81,12 +82,12 @@ func aplicar(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, e evento) err
 	case e.Read != nil:
 		return conversa.MarcarLidasAte(ctx, tx, conversa.Ref{TenantID: tenantID, Canal: canal, IDExterno: e.Read.Mid})
 	case e.Message != nil:
-		return registrarMensagem(ctx, tx, tenantID, e)
+		return registrarMensagem(ctx, tx, fila, tenantID, e)
 	}
 	return nil
 }
 
-func registrarMensagem(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, e evento) error {
+func registrarMensagem(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], tenantID pgtype.UUID, e evento) error {
 	var m mensagemMeta
 	if err := json.Unmarshal(e.Message, &m); err != nil || m.Mid == "" {
 		slog.WarnContext(ctx, "mensagem do instagram ignorada: campos obrigatórios ausentes; o corpo cru continua guardado")
@@ -110,5 +111,12 @@ func registrarMensagem(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, e e
 	if m.IsEcho {
 		return conversa.RegistrarSaida(ctx, tx, dados)
 	}
-	return conversa.RegistrarRecebida(ctx, tx, dados)
+	mensagemID, nova, err := conversa.RegistrarRecebida(ctx, tx, dados)
+	if err != nil || !nova {
+		return err
+	}
+	if r, ok := midiaRecebida(tenantID, mensagemID, e.Message); ok {
+		return midia.Receber(ctx, tx, fila, r)
+	}
+	return nil
 }

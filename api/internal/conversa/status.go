@@ -15,9 +15,11 @@ type Status string
 
 // Os valores são os mesmos gravados na coluna status de mensagens.
 const (
+	Enviando Status = "enviando"
 	Enviada  Status = "enviada"
 	Entregue Status = "entregue"
 	Lida     Status = "lida"
+	Tocada   Status = "tocada" // nota de voz ouvida (played, só WhatsApp)
 	Falhou   Status = "falhou"
 )
 

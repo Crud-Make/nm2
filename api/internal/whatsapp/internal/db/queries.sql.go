@@ -11,6 +11,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const canalDeEnvio = `-- name: CanalDeEnvio :one
+SELECT phone_number_id, token_cifrado
+FROM canais_whatsapp
+WHERE tenant_id = $1
+ORDER BY criado_em, id
+LIMIT 1
+`
+
+type CanalDeEnvioRow struct {
+	PhoneNumberID string
+	TokenCifrado  []byte
+}
+
+// Hoje a conversa não diz o número: com mais de um no escritório, vale o mais antigo.
+func (q *Queries) CanalDeEnvio(ctx context.Context, tenantID pgtype.UUID) (CanalDeEnvioRow, error) {
+	row := q.db.QueryRow(ctx, canalDeEnvio, tenantID)
+	var i CanalDeEnvioRow
+	err := row.Scan(&i.PhoneNumberID, &i.TokenCifrado)
+	return i, err
+}
+
 const canalPorToken = `-- name: CanalPorToken :one
 SELECT id, tenant_id, verify_token_hash
 FROM canais_whatsapp
@@ -28,6 +49,25 @@ func (q *Queries) CanalPorToken(ctx context.Context, tokenHash []byte) (CanalPor
 	var i CanalPorTokenRow
 	err := row.Scan(&i.ID, &i.TenantID, &i.VerifyTokenHash)
 	return i, err
+}
+
+const gravarToken = `-- name: GravarToken :execrows
+UPDATE canais_whatsapp SET token_cifrado = $1
+WHERE tenant_id = $2 AND phone_number_id = $3
+`
+
+type GravarTokenParams struct {
+	TokenCifrado  []byte
+	TenantID      pgtype.UUID
+	PhoneNumberID string
+}
+
+func (q *Queries) GravarToken(ctx context.Context, arg GravarTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, gravarToken, arg.TokenCifrado, arg.TenantID, arg.PhoneNumberID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const gravarWebhook = `-- name: GravarWebhook :one
