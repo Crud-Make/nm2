@@ -115,7 +115,7 @@ jobs:
           key: pnpm-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
-      - name: Tipos gerados do contrato (contrato mudou e o front não, o tsc quebra)
+      - name: Tipos gerados do contrato (rota ou JSON mudou e o front não, o tsc quebra)
         run: pnpm gerar:api
       - name: Oxlint + oxfmt
         run: pnpm lint
