@@ -52,7 +52,7 @@ func (q *Queries) CanalPorToken(ctx context.Context, tokenHash []byte) (CanalPor
 }
 
 const gravarToken = `-- name: GravarToken :execrows
-UPDATE canais_whatsapp SET token_cifrado = $1
+UPDATE canais_whatsapp SET token_cifrado = $1, token_gravado_em = now(), caiu_em = NULL
 WHERE tenant_id = $2 AND phone_number_id = $3
 `
 
@@ -62,6 +62,7 @@ type GravarTokenParams struct {
 	PhoneNumberID string
 }
 
+// Token novo vale a partir de agora e desfaz a queda.
 func (q *Queries) GravarToken(ctx context.Context, arg GravarTokenParams) (int64, error) {
 	result, err := q.db.Exec(ctx, gravarToken, arg.TokenCifrado, arg.TenantID, arg.PhoneNumberID)
 	if err != nil {
@@ -89,6 +90,20 @@ func (q *Queries) GravarWebhook(ctx context.Context, arg GravarWebhookParams) (p
 	return id, err
 }
 
+const marcarCaiu = `-- name: MarcarCaiu :execrows
+UPDATE canais_whatsapp SET caiu_em = now()
+WHERE tenant_id = $1 AND caiu_em IS NULL
+`
+
+// Só a primeira queda conta: o erro 190 repete a cada envio até o token ser trocado.
+func (q *Queries) MarcarCaiu(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, marcarCaiu, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const porEmQuarentena = `-- name: PorEmQuarentena :exec
 UPDATE webhooks_whatsapp SET quarentena = $2 WHERE id = $1
 `
@@ -101,6 +116,34 @@ type PorEmQuarentenaParams struct {
 func (q *Queries) PorEmQuarentena(ctx context.Context, arg PorEmQuarentenaParams) error {
 	_, err := q.db.Exec(ctx, porEmQuarentena, arg.ID, arg.Quarentena)
 	return err
+}
+
+const situacaoCanal = `-- name: SituacaoCanal :one
+SELECT phone_number_id, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
+FROM canais_whatsapp
+WHERE tenant_id = $1
+ORDER BY criado_em, id
+LIMIT 1
+`
+
+type SituacaoCanalRow struct {
+	PhoneNumberID  string
+	TemToken       bool
+	TokenGravadoEm pgtype.Timestamptz
+	CaiuEm         pgtype.Timestamptz
+}
+
+// Hoje a conversa não diz a conta: com mais de uma no escritório, vale a mais antiga.
+func (q *Queries) SituacaoCanal(ctx context.Context, tenantID pgtype.UUID) (SituacaoCanalRow, error) {
+	row := q.db.QueryRow(ctx, situacaoCanal, tenantID)
+	var i SituacaoCanalRow
+	err := row.Scan(
+		&i.PhoneNumberID,
+		&i.TemToken,
+		&i.TokenGravadoEm,
+		&i.CaiuEm,
+	)
+	return i, err
 }
 
 const webhookParaProcessar = `-- name: WebhookParaProcessar :one

@@ -19,11 +19,13 @@ type AgendasGoogle struct {
 }
 
 type CanaisInstagram struct {
-	ID           pgtype.UUID
-	TenantID     pgtype.UUID
-	IgContaID    string
-	CriadoEm     pgtype.Timestamptz
-	TokenCifrado []byte
+	ID             pgtype.UUID
+	TenantID       pgtype.UUID
+	IgContaID      string
+	CriadoEm       pgtype.Timestamptz
+	TokenCifrado   []byte
+	TokenGravadoEm pgtype.Timestamptz
+	CaiuEm         pgtype.Timestamptz
 }
 
 type CanaisWhatsapp struct {
@@ -35,6 +37,8 @@ type CanaisWhatsapp struct {
 	VerifyTokenHash []byte
 	CriadoEm        pgtype.Timestamptz
 	TokenCifrado    []byte
+	TokenGravadoEm  pgtype.Timestamptz
+	CaiuEm          pgtype.Timestamptz
 }
 
 type ContasEmail struct {

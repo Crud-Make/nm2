@@ -77,3 +77,10 @@ SELECT pg_notify('conversas', json_build_object(
 
 -- name: ProcessoExiste :one
 SELECT EXISTS (SELECT 1 FROM processos WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id));
+
+-- name: SituacaoEmail :one
+-- A caixa ligada e quando chegou o último e-mail que virou movimentação (nulo se nenhum).
+SELECT c.endereco,
+       (SELECT max(m.recebido_em) FROM movimentacoes m WHERE m.tenant_id = c.tenant_id)::timestamptz AS ultima_em
+FROM contas_email c
+WHERE c.tenant_id = $1 AND c.provedor = $2;

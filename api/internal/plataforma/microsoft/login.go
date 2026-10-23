@@ -15,6 +15,8 @@ import (
 type Codigo struct {
 	codigoAparelho string
 	Mensagem       string // pronta para mostrar: traz a URL e o código
+	CodigoUsuario  string // o que a pessoa digita (user_code)
+	Link           string // onde digita (verification_uri)
 	intervalo      time.Duration
 }
 
@@ -42,6 +44,8 @@ func (c *Cliente) IniciarLogin(ctx context.Context) (Codigo, error) {
 	var r struct {
 		DeviceCode string `json:"device_code"`
 		Message    string `json:"message"`
+		UserCode   string `json:"user_code"`
+		VerifyURI  string `json:"verification_uri"`
 		Interval   int    `json:"interval"`
 		Erro       string `json:"error"`
 	}
@@ -52,7 +56,7 @@ func (c *Cliente) IniciarLogin(ctx context.Context) (Codigo, error) {
 	if r.Erro != "" || r.DeviceCode == "" {
 		return Codigo{}, fmt.Errorf("pedir código de login: %q", r.Erro)
 	}
-	return Codigo{codigoAparelho: r.DeviceCode, Mensagem: r.Message, intervalo: time.Duration(r.Interval) * time.Second}, nil
+	return Codigo{codigoAparelho: r.DeviceCode, Mensagem: r.Message, CodigoUsuario: r.UserCode, Link: r.VerifyURI, intervalo: time.Duration(r.Interval) * time.Second}, nil
 }
 
 // EsperarLogin consulta no intervalo pedido pela Microsoft até a pessoa entrar, recusar ou o código vencer.

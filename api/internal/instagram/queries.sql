@@ -20,5 +20,19 @@ ORDER BY criado_em, id
 LIMIT 1;
 
 -- name: GravarToken :execrows
-UPDATE canais_instagram SET token_cifrado = sqlc.arg(token_cifrado)
+-- Token novo vale a partir de agora e desfaz a queda.
+UPDATE canais_instagram SET token_cifrado = sqlc.arg(token_cifrado), token_gravado_em = now(), caiu_em = NULL
 WHERE tenant_id = sqlc.arg(tenant_id) AND ig_conta_id = sqlc.arg(ig_conta_id);
+
+-- name: SituacaoCanal :one
+-- Hoje a conversa não diz a conta: com mais de uma no escritório, vale a mais antiga.
+SELECT ig_conta_id, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
+FROM canais_instagram
+WHERE tenant_id = $1
+ORDER BY criado_em, id
+LIMIT 1;
+
+-- name: MarcarCaiu :execrows
+-- Só a primeira queda conta: o erro 190 repete a cada envio até o token ser trocado.
+UPDATE canais_instagram SET caiu_em = now()
+WHERE tenant_id = $1 AND caiu_em IS NULL;

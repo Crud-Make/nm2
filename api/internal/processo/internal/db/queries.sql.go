@@ -394,6 +394,31 @@ func (q *Queries) SalvarContaEmail(ctx context.Context, arg SalvarContaEmailPara
 	return err
 }
 
+const situacaoEmail = `-- name: SituacaoEmail :one
+SELECT c.endereco,
+       (SELECT max(m.recebido_em) FROM movimentacoes m WHERE m.tenant_id = c.tenant_id)::timestamptz AS ultima_em
+FROM contas_email c
+WHERE c.tenant_id = $1 AND c.provedor = $2
+`
+
+type SituacaoEmailParams struct {
+	TenantID pgtype.UUID
+	Provedor string
+}
+
+type SituacaoEmailRow struct {
+	Endereco string
+	UltimaEm pgtype.Timestamptz
+}
+
+// A caixa ligada e quando chegou o último e-mail que virou movimentação (nulo se nenhum).
+func (q *Queries) SituacaoEmail(ctx context.Context, arg SituacaoEmailParams) (SituacaoEmailRow, error) {
+	row := q.db.QueryRow(ctx, situacaoEmail, arg.TenantID, arg.Provedor)
+	var i SituacaoEmailRow
+	err := row.Scan(&i.Endereco, &i.UltimaEm)
+	return i, err
+}
+
 const verMovimentacao = `-- name: VerMovimentacao :one
 SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, m.assunto, m.remetente, m.recebido_em, m.texto
 FROM movimentacoes m
