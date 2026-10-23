@@ -1,34 +1,33 @@
 import { Fragment, useEffect } from "react";
 
-import type { Mensagem } from "@/api/tipos";
+import type { ConversaResumo, Mensagem, Nota } from "@/api/tipos";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useMarcarLida, useMensagens } from "../../api/mensagens";
+import { useNotas } from "../../api/notas";
 import { rotuloDoDia } from "../../formatacao";
 import { organizarHistorico } from "../../regras/agrupamento";
+import { intercalarNotas } from "../../regras/intercalar";
+import { ultimaFalaDoCliente } from "../../regras/passagem";
 import { BalaoDeMensagem } from "./balao-de-mensagem";
+import { CartaoDaPassagem } from "./cartao-da-passagem";
+import { NotaNoHistorico } from "./nota-no-historico";
 import type { EnvioDaConversa } from "./use-envio-da-conversa";
 import { useRolagemDoHistorico } from "./use-rolagem-do-historico";
 
 interface Props {
-  conversaId: string;
+  conversa: ConversaResumo;
+  euId: string;
   temNaoLidas: boolean;
   envio: Pick<EnvioDaConversa, "otimistas" | "tentarDeNovo">;
 }
 
-export function Historico({ conversaId, temNaoLidas, envio }: Props) {
-  const consulta = useMensagens(conversaId);
+export function Historico({ conversa, euId, temNaoLidas, envio }: Props) {
+  const consulta = useMensagens(conversa.id);
+  const notas = useNotas(conversa.id).data ?? [];
   if (consulta.isPending) {
-    return (
-      <Carregando rotulo="Carregando mensagens">
-        <div className="mx-auto max-w-190 space-y-2 p-6">
-          <Esqueleto className="h-10 w-2/5 rounded-[18px]" />
-          <Esqueleto className="ml-auto h-14 w-1/2 rounded-[18px]" />
-          <Esqueleto className="h-8 w-1/3 rounded-[18px]" />
-        </div>
-      </Carregando>
-    );
+    return <EsqueletoDoHistorico />;
   }
   if (consulta.isError) {
     return (
@@ -41,11 +40,14 @@ export function Historico({ conversaId, temNaoLidas, envio }: Props) {
   // as páginas chegam da mais recente para trás; o chat mostra da mais antiga para a mais recente
   const recebidas = consulta.data.pages.flatMap((pagina) => pagina.itens).toReversed();
   const mensagens = [...recebidas, ...envio.otimistas];
-  if (mensagens.length === 0) return <EstadoVazio titulo="Sem mensagens nesta conversa" />;
+  if (mensagens.length === 0 && notas.length === 0 && conversa.atendimento !== "aguardando_humano")
+    return <EstadoVazio titulo="Sem mensagens nesta conversa" />;
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = consulta;
   return (
     <ListaDeMensagens
-      conversaId={conversaId}
+      conversa={conversa}
+      euId={euId}
+      notas={notas}
       temNaoLidas={temNaoLidas}
       envio={envio}
       mensagens={mensagens}
@@ -56,7 +58,20 @@ export function Historico({ conversaId, temNaoLidas, envio }: Props) {
   );
 }
 
+function EsqueletoDoHistorico() {
+  return (
+    <Carregando rotulo="Carregando mensagens">
+      <div className="mx-auto max-w-190 space-y-2 p-6">
+        <Esqueleto className="h-10 w-2/5 rounded-[18px]" />
+        <Esqueleto className="ml-auto h-14 w-1/2 rounded-[18px]" />
+        <Esqueleto className="h-8 w-1/3 rounded-[18px]" />
+      </div>
+    </Carregando>
+  );
+}
+
 interface ListaProps extends Props {
+  notas: Nota[];
   mensagens: Mensagem[];
   haAnteriores: boolean;
   carregando: boolean;
@@ -64,7 +79,7 @@ interface ListaProps extends Props {
 }
 
 function ListaDeMensagens(props: ListaProps) {
-  const { conversaId, temNaoLidas, envio, mensagens, haAnteriores, carregando } = props;
+  const { conversa, euId, notas, temNaoLidas, envio, mensagens, haAnteriores, carregando } = props;
   const ultima = mensagens.at(-1);
   const { caixa, aoRolar, pedirAnteriores } = useRolagemDoHistorico({
     primeiraId: mensagens[0]?.id,
@@ -72,18 +87,30 @@ function ListaDeMensagens(props: ListaProps) {
     podeCarregar: haAnteriores && !carregando,
     carregarAnteriores: props.carregarAnteriores,
   });
-  useMarcarComoLidaAoVer(conversaId, temNaoLidas, ultima?.enviadaEm);
+  useMarcarComoLidaAoVer(conversa.id, temNaoLidas, ultima?.enviadaEm);
 
   return (
     <div ref={caixa} onScroll={aoRolar} className="h-full overflow-y-auto px-3 pt-2 pb-6 md:px-6">
       {haAnteriores && <BotaoAnteriores carregando={carregando} aoPedir={pedirAnteriores} />}
+      <CartaoDaPassagem
+        conversa={conversa}
+        euId={euId}
+        ultimaFala={ultimaFalaDoCliente(mensagens)}
+      />
       <ol aria-label="Mensagens" className="mx-auto flex max-w-190 flex-col">
-        {organizarHistorico(mensagens).map((linha) => (
-          <Fragment key={linha.mensagem.id}>
-            {linha.abreODia && <SeparadorDoDia iso={linha.mensagem.enviadaEm} />}
-            <BalaoDeMensagem linha={linha} aoTentarDeNovo={envio.tentarDeNovo(linha.mensagem)} />
-          </Fragment>
-        ))}
+        {intercalarNotas(organizarHistorico(mensagens), notas).map((item) =>
+          item.tipo === "nota" ? (
+            <NotaNoHistorico key={item.nota.id} nota={item.nota} />
+          ) : (
+            <Fragment key={item.linha.mensagem.id}>
+              {item.linha.abreODia && <SeparadorDoDia iso={item.linha.mensagem.enviadaEm} />}
+              <BalaoDeMensagem
+                linha={item.linha}
+                aoTentarDeNovo={envio.tentarDeNovo(item.linha.mensagem)}
+              />
+            </Fragment>
+          ),
+        )}
       </ol>
     </div>
   );
