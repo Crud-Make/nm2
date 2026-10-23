@@ -11,6 +11,8 @@ const estilos: Record<ConversaResumo["atendimento"], string> = {
 };
 
 export function SeloDeAtendimento({ conversa, euId }: { conversa: ConversaResumo; euId: string }) {
+  const quem = quemCuida(conversa, euId);
+  if (quem === undefined) return null;
   return (
     <span
       className={cn(
@@ -19,7 +21,7 @@ export function SeloDeAtendimento({ conversa, euId }: { conversa: ConversaResumo
       )}
     >
       <span className="sr-only">Quem cuida: </span>
-      {quemCuida(conversa, euId)}
+      {quem}
     </span>
   );
 }

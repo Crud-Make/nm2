@@ -23,13 +23,6 @@ function Conteudo({ mensagem }: { mensagem: Mensagem }) {
 }
 
 function Autor({ mensagem }: { mensagem: Mensagem }) {
-  if (mensagem.autor === "ia") {
-    return (
-      <span className="rounded bg-foreground/8 px-1 text-[10px] font-semibold tracking-wide text-muted-foreground">
-        IA
-      </span>
-    );
-  }
   if (mensagem.autor === "humano") {
     return (
       <span className="text-[11px] font-medium text-primary">{mensagem.autorNome ?? "Equipe"}</span>

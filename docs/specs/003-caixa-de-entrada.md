@@ -31,8 +31,8 @@ Respostas do Thiago, com as palavras dele (23/10/2026). O que ele não definiu s
 26. **Assumir.** **Quando** o atendente clica em Assumir, **então** `atendimento = humano` e `assumida_por` = ele;
     se outro já assumiu, `409` com o nome de quem assumiu, e a tela mostra.
 27. **Devolver à IA.** **Quando** quem assumiu clica em Devolver, **então** `atendimento = ia`, `assumida_por` e `motivo` vazios.
-28. **Mensagem da IA marcada.** Mensagem enviada pelo agente aparece com o selo "IA"; a do humano, com o nome dele.
-    (Na parte A, só leitura: o envio é da feature 3 e da parte C.)
+28. **Sem selo de IA.** Nenhum selo ou rótulo "IA" na lista nem no balão (Thiago, 23/10: "o selo da IA não pode
+    aparecer"). Mensagem do humano mostra o nome de quem enviou; a linha só tem selo quando alguém da equipe assumiu.
 
 Feature 2 do MVP. O atendente vê as conversas do escritório, abre uma, lê o histórico e enxerga a mensagem nova
 chegar sem recarregar a tela. Depende da 001 (mensagens entrando) e da 002 (sessão e tenant).

@@ -42,7 +42,7 @@ describe("acaoDeAtendimento", () => {
   });
 
   it("selo de quem cuida", () => {
-    expect(quemCuida(base, EU)).toBe("IA");
+    expect(quemCuida(base, EU)).toBeUndefined();
     expect(quemCuida({ ...base, atendimento: "aguardando_humano" }, EU)).toBe("Precisa de você");
   });
 });

@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 
 import { ehStatus } from "@/api/erro";
 
+import "@fontsource-variable/inter";
 import "./estilos.css";
 import { criarRouter } from "./router";
 
