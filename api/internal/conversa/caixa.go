@@ -41,7 +41,7 @@ func (m *Modulo) RotasCaixa(v sessao.Validador, nomes NomesDeUsuarios) []rota.Ro
 		{Metodo: http.MethodGet, Caminho: "/v1/conversas", Handler: proteger(120, m.listar)},
 		{Metodo: http.MethodGet, Caminho: "/v1/conversas/{id}", Handler: proteger(240, m.ver)},
 		{Metodo: http.MethodGet, Caminho: "/v1/conversas/{id}/mensagens", Handler: proteger(240, m.mensagens)},
-		{Metodo: http.MethodPost, Caminho: "/v1/conversas/{id}/lida", Handler: proteger(240, m.lida)},
+		{Metodo: http.MethodPost, Caminho: "/v1/conversas/{id}/lida", Handler: limitarCorpo(corpoMaxLida, proteger(240, m.lida))},
 		{Metodo: http.MethodPost, Caminho: "/v1/conversas/{id}/assumir", Handler: proteger(60, m.assumir)},
 		{Metodo: http.MethodPost, Caminho: "/v1/conversas/{id}/devolver", Handler: proteger(60, m.devolver)},
 	}

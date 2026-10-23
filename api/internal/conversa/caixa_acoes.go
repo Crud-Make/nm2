@@ -16,6 +16,17 @@ import (
 // corpoMaxLida é o x-limites corpo-max do POST /lida.
 const corpoMaxLida = 1024
 
+// limitarCorpo recusa com 413 o corpo grande antes da sessão: ninguém gasta consulta de sessão com corpo que não serve.
+func limitarCorpo(maximo int64, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > maximo {
+			sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
+			return
+		}
+		h(w, r)
+	}
+}
+
 // lida é o POST /v1/conversas/{id}/lida: zera as não lidas até vistaAte e avisa as outras telas.
 func (m *Modulo) lida(w http.ResponseWriter, r *http.Request) {
 	id, ok := conversaDaRota(w, r)

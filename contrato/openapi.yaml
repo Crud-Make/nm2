@@ -258,6 +258,7 @@ paths:
               required: [vistaAte]
               properties:
                 vistaAte: { type: string, format: date-time }
+            example: { vistaAte: "2026-10-23T12:00:00Z" }
       responses:
         "200":
           description: Não lidas atuais (0 se zerou)

@@ -17,6 +17,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
+	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
@@ -102,6 +103,7 @@ func montarServidor(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pg
 	ig := instagram.New(pool, fila, []byte(cfg.InstagramAppSecret), meta.HashToken(cfg.InstagramVerifyToken))
 	usuarios := usuario.New(pool)
 	rotas := append(append(wa.Rotas(), ig.Rotas()...), usuarios.Rotas()...)
+	rotas = append(rotas, conversa.New(pool).RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
 	return &http.Server{
 		Addr:              cfg.Endereco,
 		Handler:           servidor.New(pool, versao, rotas...),

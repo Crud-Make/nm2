@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
@@ -95,7 +96,9 @@ func lerContrato(t *testing.T) []operacao {
 func rotasDosModulos(pool *pgxpool.Pool) []rota.Rota {
 	segredo := []byte("segredo-do-gate")
 	todas := append(whatsapp.New(pool, nil, segredo).Rotas(), instagram.New(pool, nil, segredo, nil).Rotas()...)
-	return append(todas, usuario.New(pool).Rotas()...)
+	usuarios := usuario.New(pool)
+	todas = append(todas, usuarios.Rotas()...)
+	return append(todas, conversa.New(pool).RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
 }
 
 func rotasRegistradas() []rota.Rota {
