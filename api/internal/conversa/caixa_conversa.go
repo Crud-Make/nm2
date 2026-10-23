@@ -54,11 +54,24 @@ func (m *Modulo) mensagens(w http.ResponseWriter, r *http.Request) {
 		falhar(w, r, "nomes de quem enviou", err)
 		return
 	}
+	midias, err := m.midias.DasMensagens(r.Context(), tenant, idsDe(p.Mensagens))
+	if err != nil {
+		falhar(w, r, "mídias das mensagens", err)
+		return
+	}
 	corpo := paginaMensagensJSON{Itens: make([]mensagemJSON, 0, len(p.Mensagens)), ProximoCursor: p.Anterior}
 	for _, msg := range p.Mensagens {
-		corpo.Itens = append(corpo.Itens, msg.paraJSON(nomes))
+		corpo.Itens = append(corpo.Itens, msg.paraJSON(nomes, midias))
 	}
 	responder(w, http.StatusOK, corpo)
+}
+
+func idsDe(ms []Item) []pgtype.UUID {
+	ids := make([]pgtype.UUID, 0, len(ms))
+	for _, msg := range ms {
+		ids = append(ids, msg.ID)
+	}
+	return ids
 }
 
 func quemEnviou(ms []Item) []pgtype.UUID {

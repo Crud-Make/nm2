@@ -13,8 +13,8 @@ import (
 // RegistrarSaida grava a mensagem enviada pela conta, inclusive fora do sistema; não conta como não lida.
 func RegistrarSaida(ctx context.Context, tx pgx.Tx, m Mensagem) error {
 	q := db.New(tx)
-	conversaID, nova, err := inserir(ctx, q, m, "saida", string(Enviada))
-	if err != nil || !nova {
+	conversaID, mensagemID, err := inserir(ctx, q, m, "saida", string(Enviada))
+	if err != nil || !mensagemID.Valid {
 		return err
 	}
 	err = q.AtualizarPorEnviada(ctx, db.AtualizarPorEnviadaParams{

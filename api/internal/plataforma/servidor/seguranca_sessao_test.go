@@ -34,7 +34,7 @@ func TestSecurityGateComSessao(t *testing.T) {
 	for _, op := range lerContrato(t) {
 		t.Run(op.Metodo+" "+op.Caminho, func(t *testing.T) {
 			// Servidor novo por rota: os contadores de rate limit começam zerados.
-			h := New(pool, "dev", rotasDosModulos(pool)...)
+			h := New(pool, "dev", rotasDosModulos(t, pool)...)
 			if op.Auth == "sessao" {
 				atendente := criarLogado(t, pool, h, sessao.Atendente)
 				conferirSessaoMorta(t, pool, h, op, atendente)

@@ -28,6 +28,8 @@ func TestStatus(t *testing.T) {
 		{"avança até lida", []string{"delivered", "read"}, 0, "lida"},
 		{"entregue atrasado não volta", []string{"read", "delivered"}, 0, "lida"},
 		{"lida sem entregue", []string{"read"}, 0, "lida"},
+		{"tocada depois de lida", []string{"delivered", "read", "played"}, 0, "tocada"},
+		{"lida atrasada não volta de tocada", []string{"played", "read"}, 0, "tocada"},
 		{"falha é final", []string{"failed", "delivered", "read"}, 131026, "falhou"},
 	}
 	for _, caso := range casos {

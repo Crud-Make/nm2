@@ -110,5 +110,6 @@ func registrarMensagem(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, e e
 	if m.IsEcho {
 		return conversa.RegistrarSaida(ctx, tx, dados)
 	}
-	return conversa.RegistrarRecebida(ctx, tx, dados)
+	_, _, err = conversa.RegistrarRecebida(ctx, tx, dados)
+	return err
 }
