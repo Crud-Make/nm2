@@ -19,6 +19,7 @@ import {
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
 import { TelaDaAgenda, type ResultadoDaConexao } from "@/features/agenda";
 import { TelaDeConexoes, type CartaoAberto } from "@/features/conexoes";
+import { TelaDeTemplates } from "@/features/templates";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
 import { Layout } from "./layout";
@@ -94,7 +95,13 @@ const caixa = createRoute({
     const aoMudar = (mudanca: Partial<FiltrosDaCaixa>) =>
       void navegar({ search: (atual) => ({ ...atual, ...mudanca }) });
     return (
-      <CaixaDeEntrada filtros={filtros} euId={usuario.id} euNome={usuario.nome} aoMudar={aoMudar} />
+      <CaixaDeEntrada
+        filtros={filtros}
+        euId={usuario.id}
+        euNome={usuario.nome}
+        admin={usuario.papel === "admin"}
+        aoMudar={aoMudar}
+      />
     );
   },
 });
@@ -156,6 +163,15 @@ const conexoes = createRoute({
   },
 });
 
+const templates = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/templates",
+  component: function RotaTemplates() {
+    const { usuario } = templates.useRouteContext();
+    return <TelaDeTemplates admin={usuario.papel === "admin"} />;
+  },
+});
+
 const agenda = createRoute({
   getParentRoute: () => autenticada,
   path: "/agenda",
@@ -170,7 +186,7 @@ export function criarRouter(queryClient: QueryClient) {
   return createRouter({
     routeTree: raiz.addChildren([
       login,
-      autenticada.addChildren([inicio, caixa, conexoes, agenda]),
+      autenticada.addChildren([inicio, caixa, conexoes, templates, agenda]),
     ]),
     context: { queryClient },
     defaultErrorComponent: ErroDaRota,

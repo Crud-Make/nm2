@@ -6,3 +6,4 @@ export type ConversaResumo = components["schemas"]["ConversaResumo"];
 export type Mensagem = components["schemas"]["Mensagem"];
 export type Nota = components["schemas"]["Nota"];
 export type Canal = ConversaResumo["canal"];
+export type Template = components["schemas"]["Template"];

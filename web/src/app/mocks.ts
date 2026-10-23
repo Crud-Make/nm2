@@ -3,6 +3,7 @@ import { setupWorker } from "msw/browser";
 import { criarHandlersDaAgenda } from "@/features/agenda/mocks";
 import { criarHandlersDaCaixa } from "@/features/caixa-de-entrada/mocks";
 import { criarHandlersDeConexoes } from "@/features/conexoes/mocks";
+import { criarHandlersDeTemplates } from "@/features/templates/mocks";
 import { criarHandlersDeMovimentacoes } from "@/features/movimentacoes/mocks";
 import { criarHandlersDeSessao, usuarioDeExemplo } from "@/features/login/mocks";
 
@@ -14,6 +15,7 @@ export async function iniciarMocks() {
     ...criarHandlersDaCaixa({ eu, latencia: 300 }),
     ...criarHandlersDeConexoes({ latencia: 300 }),
     ...criarHandlersDeMovimentacoes({ latencia: 300 }),
+    ...criarHandlersDeTemplates({ latencia: 300 }),
     ...criarHandlersDaAgenda({}),
   );
   await worker.start({ onUnhandledRequest: "bypass" });

@@ -59,6 +59,17 @@ const principais: Base[] = [
     minutos: 90,
   },
   {
+    id: "c-helena",
+    canal: "whatsapp",
+    contato: contato("helena", "Helena Duarte", { telefone: "+55 11 95555-2020" }),
+    previa: "Por favor, não me mande mais mensagens.",
+    naoLidas: 0,
+    atendimento: "humano",
+    assumidaPor: { id: "0199a1f0-0000-7000-8000-000000000001", nome: "Ana Lima" },
+    clienteBloqueado: true,
+    minutos: 2000,
+  },
+  {
     id: "c-carlos",
     canal: "whatsapp",
     contato: contato("carlos", "", { telefone: "+55 21 99876-1234" }),

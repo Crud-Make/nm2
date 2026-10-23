@@ -2,18 +2,19 @@ import { cn } from "cn";
 
 import type { ConversaResumo } from "@/api/tipos";
 
-import { motivoDoEnvioBloqueado } from "../../regras/janela";
 import { acaoDeAtendimento, situacaoDaCaixa } from "../../regras/atendimento";
 import { CaixaDeMensagem } from "../caixa-de-mensagem/caixa-de-mensagem";
 import type { ArquivoEscolhido } from "../caixa-de-mensagem/use-arquivo-escolhido";
 import { BotaoDeAtendimento } from "./botao-de-atendimento";
 import { RelogioDaJanela } from "./relogio-da-janela";
-import type { Enviar } from "./use-envio-da-conversa";
+import { AvisoDeBloqueio } from "./aviso-de-bloqueio";
+import { RodapeDeJanelaFechada } from "./rodape-de-janela-fechada";
+import type { EnvioDaConversa } from "./use-envio-da-conversa";
 
 interface Props {
   conversa: ConversaResumo;
   euId: string;
-  enviar: Enviar;
+  envio: EnvioDaConversa;
   arquivo: ArquivoEscolhido;
 }
 
@@ -31,18 +32,11 @@ function textoDoRodape(conversa: ConversaResumo, euId: string): string {
 }
 
 // quem não assumiu vê quem cuida e o Assumir; quem assumiu escreve, se a janela de 24 h estiver aberta
-export function RodapeDaConversa({ conversa, euId, enviar, arquivo }: Props) {
+export function RodapeDaConversa({ conversa, euId, envio, arquivo }: Props) {
   const situacao = situacaoDaCaixa(conversa, euId);
   if (situacao === "sem-assumir") return <RodapeSemAssumir conversa={conversa} euId={euId} />;
   if (situacao === "janela-fechada") {
-    return (
-      <footer
-        role="status"
-        className="shrink-0 border-t bg-muted px-5 py-3 text-center text-sm text-texto-2"
-      >
-        {motivoDoEnvioBloqueado(conversa.janelaAbertaAte)}
-      </footer>
-    );
+    return <RodapeDeJanelaFechada conversa={conversa} envio={envio} />;
   }
   return (
     <footer className="shrink-0 border-t bg-muted px-2 py-1.5">
@@ -57,13 +51,14 @@ export function RodapeDaConversa({ conversa, euId, enviar, arquivo }: Props) {
           </button>
         </p>
       )}
+      {conversa.clienteBloqueado === true && <AvisoDeBloqueio bloqueio={envio.bloqueio} />}
       {conversa.canal === "whatsapp" && (
         <RelogioDaJanela janelaAbertaAte={conversa.janelaAbertaAte} />
       )}
       <div className="flex items-end">
         <CaixaDeMensagem
           canal={conversa.canal}
-          enviar={enviar}
+          enviar={envio.enviar}
           escolherArquivo={arquivo.escolher}
         />
       </div>

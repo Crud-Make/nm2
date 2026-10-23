@@ -19,11 +19,20 @@ interface Base {
   // uma por envio; o reenvio repete a mesma para a Meta não receber duas vezes (spec 005, cenário 12)
   chave: string;
   autorNome: string;
+  // só depois de a pessoa confirmar "Enviar mesmo assim" (spec 008, cenário 6)
+  confirmarBloqueado?: boolean;
 }
 
 export type Envio =
   | (Base & { tipo: "texto"; texto: string })
-  | (Base & { tipo: "midia"; arquivo: File; legenda?: string; voz: boolean });
+  | (Base & { tipo: "midia"; arquivo: File; legenda?: string; voz: boolean })
+  // texto é a prévia já preenchida: serve só para o balão otimista (spec 009, comportamento 7)
+  | (Base & {
+      tipo: "template";
+      templateId: string;
+      variaveis: Record<string, string>;
+      texto: string;
+    });
 
 type Pagina =
   paths["/v1/conversas/{id}/mensagens"]["get"]["responses"][200]["content"]["application/json"];
@@ -31,19 +40,39 @@ type MutacaoDeEnvio = Mutation<Mensagem, Error, Envio, unknown>;
 
 const chaveDoEnvio = (conversaId: string) => ["envio", conversaId] as const;
 
+type EnvioDeTemplate = Extract<Envio, { tipo: "template" }>;
+
+async function enviarTemplate(envio: EnvioDeTemplate, params: { path: { id: string } }) {
+  const body = {
+    templateId: envio.templateId,
+    variaveis: envio.variaveis,
+    chaveIdempotencia: envio.chave,
+    confirmarBloqueado: envio.confirmarBloqueado,
+  };
+  return exigir(
+    await cliente.POST("/v1/conversas/{id}/mensagens/template", { params, body }),
+    "enviar template",
+  );
+}
+
 async function enviar(envio: Envio): Promise<Mensagem> {
   const params = { path: { id: envio.conversaId } };
   if (envio.tipo === "texto") {
-    const body = { texto: envio.texto, chaveIdempotencia: envio.chave };
+    const body = {
+      texto: envio.texto,
+      chaveIdempotencia: envio.chave,
+      confirmarBloqueado: envio.confirmarBloqueado,
+    };
     return exigir(
       await cliente.POST("/v1/conversas/{id}/mensagens", { params, body }),
       "enviar texto",
     );
   }
-  const { arquivo, chave, legenda, voz } = envio;
+  if (envio.tipo === "template") return enviarTemplate(envio, params);
+  const { arquivo, chave, legenda, voz, confirmarBloqueado } = envio;
   const resultado = await cliente.POST("/v1/conversas/{id}/mensagens/midia", {
     params,
-    body: { arquivo, chaveIdempotencia: chave, legenda, voz },
+    body: { arquivo, chaveIdempotencia: chave, legenda, voz, confirmarBloqueado },
     bodySerializer: (corpo) => {
       const dados = new FormData();
       dados.append("arquivo", corpo.arquivo);
@@ -51,6 +80,7 @@ async function enviar(envio: Envio): Promise<Mensagem> {
       if (corpo.legenda !== undefined && corpo.legenda !== "")
         dados.append("legenda", corpo.legenda);
       dados.append("voz", String(corpo.voz ?? false));
+      if (corpo.confirmarBloqueado === true) dados.append("confirmarBloqueado", "true");
       return dados;
     },
   });

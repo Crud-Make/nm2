@@ -3,15 +3,17 @@ import type { ConversaResumo } from "@/api/tipos";
 import { identificadorDoContato, nomeDoCanal, nomeDoContato } from "../../formatacao";
 import { Avatar } from "../avatar";
 import { IconeVoltar } from "../icones";
+import { Desbloquear } from "./desbloquear";
 import { BotaoDeAtendimento } from "./botao-de-atendimento";
 
 interface Props {
   conversa: ConversaResumo;
   euId: string;
+  admin: boolean;
   aoVoltar: () => void;
 }
 
-export function CabecalhoDaConversa({ conversa, euId, aoVoltar }: Props) {
+export function CabecalhoDaConversa({ conversa, euId, admin, aoVoltar }: Props) {
   const nome = nomeDoContato(conversa);
   const identificador = identificadorDoContato(conversa);
   return (
@@ -32,6 +34,7 @@ export function CabecalhoDaConversa({ conversa, euId, aoVoltar }: Props) {
           {identificador !== undefined && ` · ${identificador}`}
         </p>
       </div>
+      {admin && conversa.clienteBloqueado === true && <Desbloquear conversa={conversa} />}
       <BotaoDeAtendimento conversa={conversa} euId={euId} />
     </header>
   );
