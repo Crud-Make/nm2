@@ -78,7 +78,7 @@ export function Divisoria({ largura, aoMudar }: Props) {
       onPointerDown={comecar}
       onKeyDown={teclar}
       onDoubleClick={() => aoMudar(PADRAO)}
-      className="group relative z-10 -mx-1 hidden w-2 shrink-0 cursor-col-resize focus-visible:outline-none md:block"
+      className="group relative z-10 hidden w-2 shrink-0 cursor-col-resize focus-visible:outline-none md:block"
     >
       <span className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-border transition-colors group-hover:w-0.5 group-hover:bg-[var(--canal-acento)] group-focus-visible:w-0.5 group-focus-visible:bg-[var(--canal-acento)]" />
     </div>

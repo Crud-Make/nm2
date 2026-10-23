@@ -24,7 +24,7 @@ export function CaixaDeEntrada({ filtros, euId, aoMudar }: Props) {
   const lista = useLarguraDaLista();
   return (
     <div
-      className="flex h-full"
+      className="flex h-full md:p-2"
       style={{ "--largura-da-lista": `${lista.largura}px` } as CSSProperties}
     >
       <ColunaDaLista
@@ -36,7 +36,7 @@ export function CaixaDeEntrada({ filtros, euId, aoMudar }: Props) {
       <Divisoria largura={lista.largura} aoMudar={lista.mudar} />
       <main
         className={cn(
-          "min-w-0 flex-1 bg-background md:block",
+          "min-w-0 flex-1 overflow-hidden bg-card md:block md:rounded-2xl md:shadow-flutuante",
           aberta === undefined ? "hidden" : "block",
         )}
       >
@@ -65,7 +65,7 @@ function ColunaDaLista({
     <section
       aria-label="Conversas"
       className={cn(
-        "min-h-0 w-full shrink-0 flex-col bg-card md:flex md:w-[var(--largura-da-lista)]",
+        "min-h-0 w-full shrink-0 flex-col overflow-hidden bg-card md:flex md:w-[var(--largura-da-lista)] md:rounded-2xl md:shadow-flutuante",
         escondidaNoCelular ? "hidden" : "flex",
       )}
     >
