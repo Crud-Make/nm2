@@ -1,0 +1,44 @@
+package conversa
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/conversa/internal/db"
+)
+
+// Status de uma mensagem enviada; a ordem de avanço está na query AvancarStatus.
+type Status string
+
+const (
+	Enviada  Status = "enviada"
+	Entregue Status = "entregue"
+	Lida     Status = "lida"
+	Falhou   Status = "falhou"
+)
+
+type Avanco struct {
+	TenantID   pgtype.UUID
+	Canal      string
+	IDExterno  string
+	Status     Status
+	ErroCodigo int32 // 0 quando não houve erro
+}
+
+// AvancarStatus só avança, e falhou é final: devolve false quando nada mudou.
+func AvancarStatus(ctx context.Context, tx pgx.Tx, a Avanco) (bool, error) {
+	mudadas, err := db.New(tx).AvancarStatus(ctx, db.AvancarStatusParams{
+		Status:     string(a.Status),
+		ErroCodigo: pgtype.Int4{Int32: a.ErroCodigo, Valid: a.ErroCodigo != 0},
+		TenantID:   a.TenantID,
+		Canal:      a.Canal,
+		IDExterno:  a.IDExterno,
+	})
+	if err != nil {
+		return false, fmt.Errorf("avançar status: %w", err)
+	}
+	return mudadas > 0, nil
+}

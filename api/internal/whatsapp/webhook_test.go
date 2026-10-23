@@ -28,6 +28,7 @@ type cenario struct {
 	handler     http.Handler
 	token       string
 	verifyToken string
+	numero      string // phone_number_id do canal
 }
 
 func aleatorio(t *testing.T) string {
@@ -47,12 +48,12 @@ func novoCenario(t *testing.T) cenario {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := cenario{pool: pool, token: aleatorio(t), verifyToken: aleatorio(t)}
+	c := cenario{pool: pool, token: aleatorio(t), verifyToken: aleatorio(t), numero: aleatorio(t)}
 	_, err = pool.Exec(t.Context(), `
 		WITH t AS (INSERT INTO tenants (nome) VALUES ('Escritório de teste') RETURNING id)
 		INSERT INTO canais_whatsapp (tenant_id, waba_id, phone_number_id, token_hash, verify_token_hash)
 		SELECT id, 'waba', $1, $2, $3 FROM t`,
-		aleatorio(t), hashToken(c.token), hashToken(c.verifyToken))
+		c.numero, hashToken(c.token), hashToken(c.verifyToken))
 	if err != nil {
 		t.Fatalf("criar canal: %v", err)
 	}

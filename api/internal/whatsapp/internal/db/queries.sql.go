@@ -48,3 +48,37 @@ func (q *Queries) GravarWebhook(ctx context.Context, arg GravarWebhookParams) (p
 	err := row.Scan(&id)
 	return id, err
 }
+
+const porEmQuarentena = `-- name: PorEmQuarentena :exec
+UPDATE webhooks_whatsapp SET quarentena = $2 WHERE id = $1
+`
+
+type PorEmQuarentenaParams struct {
+	ID         pgtype.UUID
+	Quarentena pgtype.Text
+}
+
+func (q *Queries) PorEmQuarentena(ctx context.Context, arg PorEmQuarentenaParams) error {
+	_, err := q.db.Exec(ctx, porEmQuarentena, arg.ID, arg.Quarentena)
+	return err
+}
+
+const webhookParaProcessar = `-- name: WebhookParaProcessar :one
+SELECT w.tenant_id, w.corpo, c.phone_number_id
+FROM webhooks_whatsapp w
+JOIN canais_whatsapp c ON c.id = w.canal_id
+WHERE w.id = $1
+`
+
+type WebhookParaProcessarRow struct {
+	TenantID      pgtype.UUID
+	Corpo         []byte
+	PhoneNumberID string
+}
+
+func (q *Queries) WebhookParaProcessar(ctx context.Context, id pgtype.UUID) (WebhookParaProcessarRow, error) {
+	row := q.db.QueryRow(ctx, webhookParaProcessar, id)
+	var i WebhookParaProcessarRow
+	err := row.Scan(&i.TenantID, &i.Corpo, &i.PhoneNumberID)
+	return i, err
+}

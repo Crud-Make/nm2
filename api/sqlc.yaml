@@ -10,3 +10,19 @@ sql:
         package: db
         out: internal/whatsapp/internal/db
         sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/contato/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/contato/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/conversa/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/conversa/internal/db
+        sql_package: pgx/v5

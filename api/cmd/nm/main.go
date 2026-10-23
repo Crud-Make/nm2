@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
@@ -64,10 +66,13 @@ func servir(ctx context.Context, cfg config.Config) error {
 	}
 	defer pool.Close()
 
-	// Só inserção: os workers entram na fatia B.
-	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
+	fila, err := montarFila(pool)
 	if err != nil {
-		return fmt.Errorf("criar cliente da fila: %w", err)
+		return err
+	}
+	// Start com contexto que o SIGTERM não cancela: cancelar abortaria os jobs; quem para é o Stop.
+	if err := fila.Start(context.WithoutCancel(ctx)); err != nil {
+		return fmt.Errorf("iniciar fila: %w", err)
 	}
 	wa := whatsapp.New(pool, fila, []byte(cfg.MetaAppSecret))
 
@@ -88,11 +93,32 @@ func servir(ctx context.Context, cfg config.Config) error {
 	case <-ctx.Done():
 	}
 
-	ctxDesligar, cancelar := context.WithTimeout(context.Background(), 20*time.Second)
+	return desligar(srv, fila)
+}
+
+// desligar para de aceitar requisições e espera as em andamento e os jobs já pegos, até 20 s.
+func desligar(srv *http.Server, fila *river.Client[pgx.Tx]) error {
+	ctx, cancelar := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancelar()
-	if err := srv.Shutdown(ctxDesligar); err != nil {
+	if err := srv.Shutdown(ctx); err != nil {
 		return fmt.Errorf("desligar servidor: %w", err)
+	}
+	if err := fila.Stop(ctx); err != nil {
+		return fmt.Errorf("parar fila: %w", err)
 	}
 	slog.Info("servidor desligado")
 	return nil
+}
+
+func montarFila(pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
+	workers := river.NewWorkers()
+	river.AddWorker(workers, whatsapp.NovoProcessador(pool))
+	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
+		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
+		Workers: workers,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("criar fila: %w", err)
+	}
+	return fila, nil
 }
