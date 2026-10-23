@@ -119,6 +119,75 @@
   --lido: #ffffff;
 }
 
+/*
+ * Modo escuro (data-tema no <html>, use-tema.ts): mesma regra, a tela veste o canal.
+ * Sombra vira só anel; contraste AA conferido nos pares texto/fundo de cada canal.
+ */
+[data-tema="escuro"] {
+  --background: #0b0f14;
+  --card: #11161d;
+  --foreground: #e6eaf0;
+  --texto-2: #c2c9d3;
+  --muted-foreground: #8a94a3;
+  --texto-4: #5b6573;
+  --muted: #1a212b;
+  --pairar: rgb(255 255 255 / 0.05);
+  --border: rgb(255 255 255 / 0.08);
+  --input: rgb(255 255 255 / 0.14);
+  --avatar: #1a212b;
+  --canal-acento: #e6eaf0;
+  --canal-acento-texto: #e6eaf0;
+  --canal-acento-suave: #1a212b;
+  --canal-bolha-enviada: #1a212b;
+  --canal-bolha-texto: #e6eaf0;
+  --canal-bolha-recebida: #11161d;
+  --canal-cabecalho: #11161d;
+  --canal-cabecalho-texto: #e6eaf0;
+  --canal-cabecalho-suave: #8a94a3;
+  --canal-cabecalho-pairar: rgb(255 255 255 / 0.05);
+  --canal-fundo-chat: #0b0f14;
+  --primary-foreground: #0b0f14;
+  --lido: #53bdeb;
+  --atencao: #fbbf24;
+  --atencao-fundo: rgb(251 191 36 / 0.12);
+  --destructive: #f87171;
+  --sombra-flutuante: 0 0 0 1px rgb(255 255 255 / 0.06);
+  --sombra-bolha: 0 0 0 1px rgb(255 255 255 / 0.06);
+  color-scheme: dark;
+}
+
+/* cores do WhatsApp Web escuro; botão do acento leva texto escuro, como lá */
+[data-tema="escuro"] [data-canal="whatsapp"] {
+  --background: #111b21;
+  --foreground: #e9edef;
+  --canal-cabecalho: #202c33;
+  --canal-cabecalho-texto: #e9edef;
+  --canal-cabecalho-suave: #aebac1;
+  --canal-cabecalho-pairar: rgb(255 255 255 / 0.06);
+  --canal-fundo-chat: #0b141a;
+  --canal-bolha-recebida: #202c33;
+  --canal-bolha-enviada: #005c4b;
+  --canal-bolha-texto: #e9edef;
+  --canal-bolha-meta: rgb(233 237 239 / 0.85);
+  --canal-acento: #00a884;
+  --canal-acento-texto: #00a884;
+  --canal-acento-suave: rgb(0 168 132 / 0.15);
+  --primary-foreground: #111b21;
+}
+
+/* Direct escuro: degradês da marca mantidos; branco sobre o rosa não passa AA, então texto preto */
+[data-tema="escuro"] [data-canal="instagram"] {
+  --background: #000000;
+  --card: #0a0a0a;
+  --foreground: #f5f5f5;
+  --canal-fundo-chat: #000000;
+  --canal-bolha-recebida: #262626;
+  --canal-acento: #e1306c;
+  --canal-acento-texto: #e1306c;
+  --canal-acento-suave: rgb(225 48 108 / 0.15);
+  --primary-foreground: #000000;
+}
+
 @utility anel-instagram {
   background: linear-gradient(45deg, #f58529, #dd2a7b, #8134af);
 }
