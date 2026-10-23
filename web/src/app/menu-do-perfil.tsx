@@ -3,7 +3,9 @@ import { createPortal } from "react-dom";
 
 import type { Eu } from "@/api/tipos";
 
-export type Tema = "claro" | "escuro" | "sistema";
+import type { Tema } from "./use-tema";
+
+export type { Tema };
 
 const TEMAS: { valor: Tema; rotulo: string }[] = [
   { valor: "claro", rotulo: "Claro" },
