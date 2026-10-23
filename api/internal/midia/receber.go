@@ -25,8 +25,7 @@ type BaixarArgs struct {
 func (BaixarArgs) Kind() string { return "midia.baixar" }
 
 // Receber grava a mídia como baixando e enfileira o download na mesma transação (spec 005, cenário 17).
-// Roda dentro do worker que processa o webhook: é de lá que vem o cliente da fila.
-func Receber(ctx context.Context, tx pgx.Tx, r Recebida) error {
+func Receber(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], r Recebida) error {
 	mime := r.Mime
 	if mime == "" {
 		mime = "application/octet-stream" // o Instagram não diz; o download grava o real
@@ -42,10 +41,6 @@ func Receber(ctx context.Context, tx pgx.Tx, r Recebida) error {
 	}
 	if err != nil {
 		return fmt.Errorf("registrar mídia recebida: %w", err)
-	}
-	fila, err := river.ClientFromContextSafely[pgx.Tx](ctx)
-	if err != nil {
-		return fmt.Errorf("fila fora do worker: %w", err)
 	}
 	args := BaixarArgs{TenantID: r.TenantID.String(), MensagemID: r.MensagemID.String(), Canal: r.Canal, RecebidaEm: time.Now()}
 	if _, err := fila.InsertTx(ctx, tx, args, nil); err != nil {
