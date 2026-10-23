@@ -21,7 +21,7 @@ type st struct {
 	erro          int
 }
 
-func notificacao(t *testing.T, valores ...map[string]any) string {
+func corpoMeta(t *testing.T, valores ...map[string]any) string {
 	t.Helper()
 	var changes []map[string]any
 	for _, v := range valores {

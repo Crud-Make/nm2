@@ -7,7 +7,7 @@ import "testing"
 // comSaida cria uma conversa e uma mensagem enviada por nós, com o status inicial dado.
 func (c cenario) comSaida(t *testing.T, wamid string) {
 	t.Helper()
-	c.processarCorpo(t, notificacao(t, valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.entrada", ts: 1000, texto: "oi"})))
+	c.processarCorpo(t, corpoMeta(t, valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.entrada", ts: 1000, texto: "oi"})))
 	_, err := c.pool.Exec(t.Context(), `
 		INSERT INTO mensagens (tenant_id, conversa_id, canal, id_externo, direcao, tipo, conteudo, status, enviada_em)
 		SELECT cv.tenant_id, cv.id, 'whatsapp', $2, 'saida', 'text', '{}', 'enviada', now()
@@ -38,7 +38,7 @@ func TestStatus(t *testing.T) {
 				if s == "failed" {
 					erro = 131026
 				}
-				c.processarCorpo(t, notificacao(t, valorStatus(c.numero, st{wamid: "wamid.saida", status: s, ts: int64(2000 + i), erro: erro})))
+				c.processarCorpo(t, corpoMeta(t, valorStatus(c.numero, st{wamid: "wamid.saida", status: s, ts: int64(2000 + i), erro: erro})))
 			}
 			if _, status := c.mensagem(t, "wamid.saida"); status != caso.final {
 				t.Fatalf("esperava %s, veio %s", caso.final, status)
@@ -49,5 +49,5 @@ func TestStatus(t *testing.T) {
 
 func TestStatus_MensagemDesconhecidaNaoQuebra(t *testing.T) {
 	c := novoCenario(t)
-	c.processarCorpo(t, notificacao(t, valorStatus(c.numero, st{wamid: "wamid.que.nao.existe", status: "read", ts: 1000})))
+	c.processarCorpo(t, corpoMeta(t, valorStatus(c.numero, st{wamid: "wamid.que.nao.existe", status: "read", ts: 1000})))
 }

@@ -12,7 +12,7 @@ import (
 
 func TestProcessar_MensagemNormal(t *testing.T) {
 	c := novoCenario(t)
-	c.processarCorpo(t, notificacao(t, valorMensagem(c.numero, msg{waID: "5511999990001", nome: "Ana", wamid: "wamid.1", ts: 1000, texto: "Olá"})))
+	c.processarCorpo(t, corpoMeta(t, valorMensagem(c.numero, msg{waID: "5511999990001", nome: "Ana", wamid: "wamid.1", ts: 1000, texto: "Olá"})))
 	e := c.estadoDe(t, "5511999990001")
 	if e.contatos != 1 || e.conversas != 1 || e.mensagens != 1 || e.naoLidas != 1 || e.previa != "Olá" {
 		t.Fatalf("esperava 1 contato, 1 conversa, 1 mensagem não lida com prévia Olá; veio %+v", e)
@@ -21,7 +21,7 @@ func TestProcessar_MensagemNormal(t *testing.T) {
 
 func TestProcessar_RepetidaNaoDuplica(t *testing.T) {
 	c := novoCenario(t)
-	corpo := notificacao(t, valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "Olá"}))
+	corpo := corpoMeta(t, valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "Olá"}))
 	c.processarCorpo(t, corpo)
 	c.processarCorpo(t, corpo)
 	if e := c.estadoDe(t, "5511999990001"); e.mensagens != 1 || e.naoLidas != 1 {
@@ -31,7 +31,7 @@ func TestProcessar_RepetidaNaoDuplica(t *testing.T) {
 
 func TestProcessar_CorridaNaoDuplica(t *testing.T) {
 	c := novoCenario(t)
-	corpo := notificacao(t, valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "Olá"}))
+	corpo := corpoMeta(t, valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "Olá"}))
 	ids := []string{c.gravarWebhook(t, corpo), c.gravarWebhook(t, corpo)}
 	var wg sync.WaitGroup
 	erros := make([]error, len(ids))
@@ -49,8 +49,8 @@ func TestProcessar_CorridaNaoDuplica(t *testing.T) {
 
 func TestProcessar_IsolamentoEntreEscritorios(t *testing.T) {
 	a, b := novoCenario(t), novoCenario(t)
-	a.processarCorpo(t, notificacao(t, valorMensagem(a.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "para A"})))
-	b.processarCorpo(t, notificacao(t, valorMensagem(b.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "para B"})))
+	a.processarCorpo(t, corpoMeta(t, valorMensagem(a.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "para A"})))
+	b.processarCorpo(t, corpoMeta(t, valorMensagem(b.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "para B"})))
 	ea, eb := a.estadoDe(t, "5511999990001"), b.estadoDe(t, "5511999990001")
 	if ea.mensagens != 1 || eb.mensagens != 1 || ea.previa != "para A" || eb.previa != "para B" {
 		t.Fatalf("um escritório enxergou o outro: A=%+v B=%+v", ea, eb)
@@ -59,7 +59,7 @@ func TestProcessar_IsolamentoEntreEscritorios(t *testing.T) {
 
 func TestProcessar_LoteComVariosContatos(t *testing.T) {
 	c := novoCenario(t)
-	c.processarCorpo(t, notificacao(t,
+	c.processarCorpo(t, corpoMeta(t,
 		valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "um"}),
 		valorStatus(c.numero, st{wamid: "wamid.desconhecido", status: "delivered", ts: 1001}),
 		valorMensagem(c.numero, msg{waID: "5511999990002", wamid: "wamid.2", ts: 1002, texto: "dois"}),
@@ -71,8 +71,8 @@ func TestProcessar_LoteComVariosContatos(t *testing.T) {
 
 func TestProcessar_ForaDeOrdemVaiPeloTimestamp(t *testing.T) {
 	c := novoCenario(t)
-	c.processarCorpo(t, notificacao(t, valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.2", ts: 2000, texto: "segunda"})))
-	c.processarCorpo(t, notificacao(t, valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "primeira"})))
+	c.processarCorpo(t, corpoMeta(t, valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.2", ts: 2000, texto: "segunda"})))
+	c.processarCorpo(t, corpoMeta(t, valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "primeira"})))
 	e := c.estadoDe(t, "5511999990001")
 	if e.previa != "segunda" || e.ultima.Time.Unix() != 2000 {
 		t.Fatalf("a prévia e a última mensagem deviam ser as de timestamp maior; veio %+v", e)
@@ -81,7 +81,7 @@ func TestProcessar_ForaDeOrdemVaiPeloTimestamp(t *testing.T) {
 
 func TestProcessar_TipoDesconhecidoNaoTrava(t *testing.T) {
 	c := novoCenario(t)
-	c.processarCorpo(t, notificacao(t,
+	c.processarCorpo(t, corpoMeta(t,
 		valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, tipo: "unsupported"}),
 		valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.2", ts: 1001, tipo: "tipo_novo_da_meta"}),
 		valorMensagem(c.numero, msg{waID: "5511999990001", wamid: "wamid.3", ts: 1002, texto: "depois"}),
@@ -107,7 +107,7 @@ func TestProcessar_CorpoIlegivelCancelaOJob(t *testing.T) {
 
 func TestProcessar_NumeroDeOutroEscritorioVaiParaQuarentena(t *testing.T) {
 	c := novoCenario(t)
-	id := c.processarCorpo(t, notificacao(t, valorMensagem("numero-de-outro", msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "x"})))
+	id := c.processarCorpo(t, corpoMeta(t, valorMensagem("numero-de-outro", msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "x"})))
 	if e := c.estadoDe(t, "5511999990001"); e.mensagens != 0 {
 		t.Fatalf("mensagem de outro número entrou na caixa de entrada: %+v", e)
 	}
