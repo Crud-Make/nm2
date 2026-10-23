@@ -15,7 +15,7 @@ const canalDeEnvio = `-- name: CanalDeEnvio :one
 SELECT phone_number_id, token_cifrado
 FROM canais_whatsapp
 WHERE tenant_id = $1
-ORDER BY criado_em, id
+ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
 LIMIT 1
 `
 
@@ -122,7 +122,7 @@ const situacaoCanal = `-- name: SituacaoCanal :one
 SELECT phone_number_id, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
 FROM canais_whatsapp
 WHERE tenant_id = $1
-ORDER BY criado_em, id
+ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
 LIMIT 1
 `
 

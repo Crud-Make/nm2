@@ -22,7 +22,7 @@ UPDATE webhooks_whatsapp SET quarentena = $2 WHERE id = $1;
 SELECT phone_number_id, token_cifrado
 FROM canais_whatsapp
 WHERE tenant_id = $1
-ORDER BY criado_em, id
+ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
 LIMIT 1;
 
 -- name: GravarToken :execrows
@@ -35,7 +35,7 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND phone_number_id = sqlc.arg(phone_numbe
 SELECT phone_number_id, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
 FROM canais_whatsapp
 WHERE tenant_id = $1
-ORDER BY criado_em, id
+ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
 LIMIT 1;
 
 -- name: MarcarCaiu :execrows
