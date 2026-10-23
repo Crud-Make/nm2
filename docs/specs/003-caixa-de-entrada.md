@@ -18,6 +18,7 @@ Respostas do Thiago, com as palavras dele (23/10/2026). O que ele não definiu s
 - **Dados (23/10/2026):** só dados reais da API oficial da Meta ("já pegue os dados da API oficial configurada"); nada de conversa inventada.
 
 - **Cores (23/10/2026):** "quando tiver no Zap tenha as cores do Zap, quando tiver no Insta as cores do Insta".
+  Desenho aprovado em 23/10 ("pode aplicar na tela"): a tela inteira, em fundo claro, assume as cores do canal da conversa aberta; textos "Atendimento automático" no lugar de "IA".
 
 ## Entregas (em partes)
 
