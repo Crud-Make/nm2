@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { useEffect, useRef } from "react";
 
-import { IconeAgenda, IconeCaixa, IconePainel } from "./icones";
+import { IconeCaixa, IconeConexoes, IconePainel } from "./icones";
 
 export const ID_DO_MENU = "menu-lateral";
 
@@ -12,7 +12,6 @@ interface Props {
   aoFecharGaveta: () => void;
   aoFecharComEsc: () => void;
   aoAlternar: () => void;
-  admin: boolean;
 }
 
 const CLASSE_DO_ITEM =
@@ -28,7 +27,6 @@ export function MenuLateral({
   aoFecharGaveta,
   aoFecharComEsc,
   aoAlternar,
-  admin,
 }: Props) {
   const refDoMenu = useRef<HTMLElement>(null);
   useFecharComEsc(gavetaAberta, aoFecharComEsc);
@@ -56,7 +54,7 @@ export function MenuLateral({
       >
         <BotaoRecolher recolhido={recolhido} aoAlternar={aoAlternar} />
         <ItemDoMenu recolhido={recolhido} aoEscolher={aoFecharGaveta} />
-        {admin && <ItemDaAgenda recolhido={recolhido} aoEscolher={aoFecharGaveta} />}
+        <ItemDeConexoes recolhido={recolhido} aoEscolher={aoFecharGaveta} />
       </nav>
     </>
   );
@@ -78,17 +76,17 @@ function ItemDoMenu({ recolhido, aoEscolher }: { recolhido: boolean; aoEscolher:
   );
 }
 
-// ligar a agenda é coisa do admin, uma vez (spec 006)
-function ItemDaAgenda({ recolhido, aoEscolher }: { recolhido: boolean; aoEscolher: () => void }) {
+// todos veem as conexões; ligar, trocar e desligar é só do admin, nos cartões (spec 007)
+function ItemDeConexoes({ recolhido, aoEscolher }: { recolhido: boolean; aoEscolher: () => void }) {
   return (
     <Link
-      to="/agenda"
-      title={recolhido ? "Agenda" : undefined}
+      to="/conexoes"
+      title={recolhido ? "Conexões" : undefined}
       onClick={aoEscolher}
       className={cn(CLASSE_DO_ITEM, CLASSE_DO_ATIVO, recolhido && "md:justify-center md:px-0")}
     >
-      <IconeAgenda />
-      <span className={cn("truncate", recolhido && "md:sr-only")}>Agenda</span>
+      <IconeConexoes />
+      <span className={cn("truncate", recolhido && "md:sr-only")}>Conexões</span>
     </Link>
   );
 }

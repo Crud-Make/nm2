@@ -7,7 +7,6 @@ import type { Aba } from "../../busca";
 const abas: { valor: Aba; rotulo: string }[] = [
   { valor: "precisa", rotulo: "Precisa de você" },
   { valor: "todas", rotulo: "Todas" },
-  { valor: "movimentacoes", rotulo: "Movimentações" },
 ];
 
 interface Props {

@@ -783,6 +783,25 @@ func (q *Queries) RetomarFalhou(ctx context.Context, arg RetomarFalhouParams) (i
 	return result.RowsAffected(), nil
 }
 
+const ultimaEntrada = `-- name: UltimaEntrada :one
+SELECT max(enviada_em)::timestamptz AS em
+FROM mensagens
+WHERE tenant_id = $1 AND canal = $2 AND direcao = 'entrada'
+`
+
+type UltimaEntradaParams struct {
+	TenantID pgtype.UUID
+	Canal    string
+}
+
+// Quando chegou a última mensagem do cliente por um canal; nulo se nunca chegou.
+func (q *Queries) UltimaEntrada(ctx context.Context, arg UltimaEntradaParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, ultimaEntrada, arg.TenantID, arg.Canal)
+	var em pgtype.Timestamptz
+	err := row.Scan(&em)
+	return em, err
+}
+
 const verConversa = `-- name: VerConversa :one
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
