@@ -15,8 +15,9 @@ gate de novo. Nunca contorne um gate (pular, enfraquecer teste, `--admin`, merge
    volte à `definir-feature` ou mescle a spec. Anote o número do PR da spec (início do ciclo).
 2. **Preparar** (`.claude/rules/orquestracao.md`): completar na spec os cenários de falha (`rules/spec.md`), fixar
    contrato e tabelas, e dividir em partes de até ~10 min que não mexem nos mesmos arquivos.
-3. **Lançar os agentes** numa mensagem só, cada um no próprio worktree (`git worktree add ../nm2-<feature>-<camada>
-   -b feat/<feature>-<camada> origin/main`), com brief que cita as regras do papel e o critério de conclusão.
+3. **Lançar os agentes** numa mensagem só: `bash scripts/prepara-feature.sh <feature> <parte>...` (rode enquanto o Thiago
+   lê a spec) cria o branch, um worktree por parte e imprime o cabeçalho do brief; cole-o antes do escopo de cada agente.
+   Logo depois de lançar, mande a cada agente o id dos colegas.
 4. **Integrar:** avisar o back quando o banco terminar; juntar os branches num só (`feat/<feature>`), com a `main` mesclada.
 5. **Gate do lint:** `bash scripts/gate-lint.sh <worktree integrado>`. Falhou: devolve ao agente da camada.
 6. **QA:** `agente-qa` no branch integrado, conferindo também os eventos e as proibições da `engenharia-de-engajamento`. Reprovado: devolve a falha ao agente da camada e volta ao passo 5.
