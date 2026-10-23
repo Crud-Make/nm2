@@ -8,6 +8,7 @@ import { ehStatus } from "@/api/erro";
 import "@fontsource-variable/geist";
 import "./estilos.css";
 import { criarRouter } from "./router";
+import { iniciarTema } from "./use-tema";
 
 // 401 em qualquer rota é sessão perdida: limpa a sessão e volta ao login (spec 002)
 function aoPerderSessao(erro: unknown) {
@@ -27,6 +28,7 @@ const queryClient: QueryClient = new QueryClient({
 const router = criarRouter(queryClient);
 
 async function iniciar() {
+  iniciarTema();
   if (import.meta.env.VITE_MOCK === "1") {
     const { iniciarMocks } = await import("./mocks");
     await iniciarMocks();
