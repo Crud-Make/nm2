@@ -1,4 +1,4 @@
-// Comando nm é o binário único do NM 2.0: nm servidor | nm migrar | nm conectar-outlook <tenant-id>.
+// Comando nm é o binário único do NM 2.0: nm servidor | nm migrar | nm conectar-outlook | nm criar-admin.
 package main
 
 import (
@@ -22,6 +22,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 	"github.com/Crud-Make/nm2/api/migrations"
 )
@@ -29,7 +30,7 @@ import (
 // versao vem do build: -ldflags "-X main.versao=<commit>".
 var versao = "dev"
 
-const uso = "uso: nm servidor | nm migrar | nm conectar-outlook <tenant-id>"
+const uso = "uso: nm servidor | nm migrar | nm conectar-outlook <tenant-id> | nm criar-admin -email E -nome N -escritorio X"
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
@@ -57,6 +58,8 @@ func executar(args []string) error {
 		return migrations.Aplicar(ctx, cfg.DatabaseURL)
 	case len(args) == 2 && args[0] == "conectar-outlook":
 		return conectarOutlook(ctx, cfg, args[1])
+	case args[0] == "criar-admin":
+		return criarAdmin(ctx, cfg, args[1:])
 	default:
 		return fmt.Errorf("comando desconhecido %q: %s", args[0], uso)
 	}
@@ -97,9 +100,11 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 func montarServidor(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx]) *http.Server {
 	wa := whatsapp.New(pool, fila, []byte(cfg.MetaAppSecret))
 	ig := instagram.New(pool, fila, []byte(cfg.InstagramAppSecret), meta.HashToken(cfg.InstagramVerifyToken))
+	usuarios := usuario.New(pool)
+	rotas := append(append(wa.Rotas(), ig.Rotas()...), usuarios.Rotas()...)
 	return &http.Server{
 		Addr:              cfg.Endereco,
-		Handler:           servidor.New(pool, versao, append(wa.Rotas(), ig.Rotas()...)...),
+		Handler:           servidor.New(pool, versao, rotas...),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		IdleTimeout:       60 * time.Second,
