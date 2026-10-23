@@ -1,0 +1,32 @@
+---
+name: entregar-feature
+description: Use para entregar uma feature do NM 2.0 depois da spec aprovada — do lançamento dos agentes ao merge, ao relatório e ao sistema aberto para o Thiago testar. Segue sempre os mesmos passos, e cada gate é um script que para o fluxo quando falha. Acione com "entregar feature", "/entregar-feature", "pode começar a feature", "spec aprovada, vai".
+---
+
+# Entregar feature
+
+A skill orienta; **os scripts, os hooks e o CI impõem**. Gate que falhou **para o fluxo**: corrija a causa e rode o
+gate de novo. Nunca contorne um gate (pular, enfraquecer teste, `--admin`, merge na mão) para terminar.
+
+## Passos (sempre nesta ordem)
+
+1. **Gate da spec:** `bash scripts/gate-spec.sh docs/specs/NNN-nome.md`. Falhou: a spec não está aprovada na `main`;
+   volte à `definir-feature` ou mescle a spec. Anote o número do PR da spec (início do ciclo).
+2. **Preparar** (`.claude/rules/orquestracao.md`): completar na spec os cenários de falha (`rules/spec.md`), fixar
+   contrato e tabelas, e dividir em partes de até ~10 min que não mexem nos mesmos arquivos.
+3. **Lançar os agentes** numa mensagem só, cada um no próprio worktree (`git worktree add ../nm2-<feature>-<camada>
+   -b feat/<feature>-<camada> origin/main`), com brief que cita as regras do papel e o critério de conclusão.
+4. **Integrar:** avisar o back quando o banco terminar; juntar os branches num só (`feat/<feature>`), com a `main` mesclada.
+5. **Gate do lint:** `bash scripts/gate-lint.sh <worktree integrado>`. Falhou: devolve ao agente da camada.
+6. **QA:** `agente-qa` no branch integrado. Reprovado: devolve a falha ao agente da camada e volta ao passo 5.
+   Cada volta conta como retrabalho no relatório.
+7. **PR** com a spec citada, "Riscos e impactos", "Integração agêntica" e o API Quality Gate quando mexe na API.
+8. **Gate do merge:** `bash scripts/gate-merge.sh <PR>`. É o único jeito de mesclar (o hook `trava-merge` nega
+   `gh pr merge`). Falhou: leia o check vermelho, corrija no branch, rode o gate de novo.
+9. **Relatório:** `bash scripts/relatorio-feature.sh <PR> <PR da spec>` dá o ciclo e as pastas; mande ao Thiago
+   `✅ Feature pronta: <nome>` com o que faz, as pastas, a conformidade item a item com prova
+   (`rules/qualidade.md`), o ciclo, as voltas de retrabalho e o que depende de fora.
+10. **Abrir para teste:** `git -C <repo> pull` na `main` e `bash scripts/sobe-local.sh`. Só mande o link depois do
+    `pronto:` do script, com um roteiro de 3 a 5 passos. Falhou: o problema é da feature; corrija antes de fechar.
+11. **Medir:** anote início, fim, voltas e tempo por agente e compare com o ciclo anterior (linha de base: parte A do
+    e-mail, 24 min e 3 voltas). Ganho só se diz depois da comparação.

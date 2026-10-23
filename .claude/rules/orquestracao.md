@@ -1,5 +1,7 @@
 # Orquestração multiagente
 
+O roteiro da entrega é a skill `entregar-feature`; os gates são scripts (`scripts/gate-*.sh`) e param o fluxo quando falham.
+
 Spec aprovada, a sessão principal vira **orquestradora**: analisa o que existe, fixa o **contrato** (`contrato/openapi.yaml`,
 dela) e as **tabelas** (seção "Dados" da spec), e lança na mesma mensagem, cada agente no próprio worktree e branch:
 
