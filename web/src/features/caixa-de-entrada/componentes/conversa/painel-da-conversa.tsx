@@ -1,4 +1,5 @@
 import { ehStatus } from "@/api/erro";
+import { CardDaReuniao } from "@/features/agenda";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useConversa } from "../../api/conversas";
@@ -64,6 +65,7 @@ function ConversaAberta({
       className="relative flex h-full min-h-0 flex-col"
     >
       <CabecalhoDaConversa conversa={conversa} euId={euId} aoVoltar={aoVoltar} />
+      <CardDaReuniao conversaId={conversa.id} />
       <ZonaDeSoltar
         ativa={situacaoDaCaixa(conversa, euId) === "escrever"}
         aoSoltar={arquivo.escolher}

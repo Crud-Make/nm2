@@ -17,6 +17,7 @@ import {
   type FiltrosDaCaixa,
 } from "@/features/caixa-de-entrada";
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
+import { TelaDaAgenda, type ResultadoDaConexao } from "@/features/agenda";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
 import { Layout } from "./layout";
@@ -118,9 +119,28 @@ const caixa = createRoute({
   },
 });
 
+// a volta do Google cai em /agenda?conexao=ok ou ?conexao=erro (contrato, retornoGoogle)
+function validarConexao(busca: Record<string, unknown>): { conexao?: ResultadoDaConexao } {
+  return busca.conexao === "ok" || busca.conexao === "erro" ? { conexao: busca.conexao } : {};
+}
+
+const agenda = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/agenda",
+  validateSearch: validarConexao,
+  beforeLoad: ({ context }) => {
+    if (context.usuario.papel !== "admin") {
+      throw redirect({ to: "/caixa", search: { aba: "precisa" } });
+    }
+  },
+  component: function RotaAgenda() {
+    return <TelaDaAgenda conexao={agenda.useSearch().conexao} />;
+  },
+});
+
 export function criarRouter(queryClient: QueryClient) {
   return createRouter({
-    routeTree: raiz.addChildren([login, autenticada.addChildren([inicio, caixa])]),
+    routeTree: raiz.addChildren([login, autenticada.addChildren([inicio, caixa, agenda])]),
     context: { queryClient },
     defaultErrorComponent: ErroDaRota,
   });
