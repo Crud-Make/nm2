@@ -18,7 +18,7 @@ interface Props {
 export function Cabecalho({ usuario, refDoBotao, menuExpandido, aoAlternarMenu }: Props) {
   const navegar = useNavigate();
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b bg-card px-3 md:px-4">
+    <header className="flex h-14 shrink-0 items-center gap-3 border-b px-3 cabecalho-canal md:px-4">
       <button
         ref={refDoBotao}
         type="button"

@@ -44,7 +44,7 @@ export function PainelDaConversa({ conversaId, euId, aoVoltar }: Props) {
       className="flex h-full min-h-0 flex-col"
     >
       <CabecalhoDaConversa conversa={conversa} euId={euId} aoVoltar={aoVoltar} />
-      <div className="min-h-0 flex-1 bg-background">
+      <div className="min-h-0 flex-1 bg-[var(--canal-fundo-chat)]">
         <Historico key={conversa.id} conversaId={conversa.id} temNaoLidas={conversa.naoLidas > 0} />
       </div>
       <RodapeDaConversa conversa={conversa} euId={euId} />

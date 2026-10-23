@@ -54,6 +54,13 @@
   --canal-bolha-enviada: #eef0f3;
   --canal-bolha-texto: #0f172a;
   --canal-bolha-meta: var(--muted-foreground);
+  --canal-bolha-recebida: #ffffff;
+  --canal-raio-bolha: 18px;
+  --canal-cabecalho: #ffffff;
+  --canal-cabecalho-texto: #0f172a;
+  --canal-cabecalho-suave: #5e6a7e;
+  --canal-cabecalho-pairar: rgb(15 23 42 / 0.05);
+  --canal-fundo-chat: #f6f7f9;
   --primary-foreground: #ffffff;
   --lido: #0284c7;
   --atencao: #b45309;
@@ -75,7 +82,16 @@
 }
 
 /* o #00a884 fica nos traços; texto e fundo de botão usam o verde escuro, que passa AA */
+/* com conversa do Zap aberta, a tela inteira veste as cores do WhatsApp Web */
 [data-canal="whatsapp"] {
+  --background: #f0f2f5;
+  --canal-cabecalho: #008069;
+  --canal-cabecalho-texto: #ffffff;
+  --canal-cabecalho-suave: rgb(255 255 255 / 0.85);
+  --canal-cabecalho-pairar: rgb(255 255 255 / 0.14);
+  --canal-fundo-chat: #efeae2;
+  --canal-bolha-recebida: #ffffff;
+  --canal-raio-bolha: 10px;
   --canal-acento: #00a884;
   --canal-acento-texto: #007a63;
   --canal-acento-suave: #e7f8f2;
@@ -84,7 +100,16 @@
 }
 
 /* o degradê fica só na bolha enviada e no anel do avatar */
+/* com conversa do Insta aberta, a tela inteira veste as cores do Direct */
 [data-canal="instagram"] {
+  --background: #ffffff;
+  --canal-cabecalho: linear-gradient(90deg, #f58529, #dd2a7b 45%, #8134af 75%, #515bd4);
+  --canal-cabecalho-texto: #ffffff;
+  --canal-cabecalho-suave: rgb(255 255 255 / 0.9);
+  --canal-cabecalho-pairar: rgb(255 255 255 / 0.18);
+  --canal-fundo-chat: #ffffff;
+  --canal-bolha-recebida: #efefef;
+  --canal-raio-bolha: 20px;
   --canal-acento: #d62976;
   --canal-acento-texto: #c2246a;
   --canal-acento-suave: #fceaf3;
@@ -104,6 +129,20 @@
   color: var(--canal-bolha-texto);
   --muted-foreground: var(--canal-bolha-meta);
   --primary: var(--canal-bolha-texto);
+}
+
+/* cabeçalho na cor do canal: texto, hover e foco seguem o fundo */
+@utility cabecalho-canal {
+  background: var(--canal-cabecalho);
+  color: var(--canal-cabecalho-texto);
+  --foreground: var(--canal-cabecalho-texto);
+  --texto-2: var(--canal-cabecalho-texto);
+  --muted-foreground: var(--canal-cabecalho-suave);
+  --pairar: var(--canal-cabecalho-pairar);
+}
+
+@utility bolha-recebida {
+  background: var(--canal-bolha-recebida);
 }
 
 @utility pressionar {

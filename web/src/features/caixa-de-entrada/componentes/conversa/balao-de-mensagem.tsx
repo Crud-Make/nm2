@@ -25,8 +25,9 @@ function Conteudo({ mensagem }: { mensagem: Mensagem }) {
 
 // raio 18px; do lado de quem mandou, o canto fica em 6px onde a bolha encosta na vizinha do grupo
 function cantos(enviada: boolean, inicioDoGrupo: boolean): string {
-  if (enviada) return cn("rounded-[18px] rounded-br-md", !inicioDoGrupo && "rounded-tr-md");
-  return cn("rounded-[18px] rounded-bl-md", !inicioDoGrupo && "rounded-tl-md");
+  if (enviada)
+    return cn("rounded-[var(--canal-raio-bolha)] rounded-br-md", !inicioDoGrupo && "rounded-tr-md");
+  return cn("rounded-[var(--canal-raio-bolha)] rounded-bl-md", !inicioDoGrupo && "rounded-tl-md");
 }
 
 export function BalaoDeMensagem({ linha }: { linha: MensagemNoHistorico }) {
@@ -46,7 +47,7 @@ export function BalaoDeMensagem({ linha }: { linha: MensagemNoHistorico }) {
         className={cn(
           "relative max-w-[min(68ch,75%)] px-3 py-2 text-sm leading-normal",
           cantos(enviada, inicioDoGrupo),
-          enviada ? "bolha-enviada" : "bg-card shadow-bolha",
+          enviada ? "bolha-enviada" : "shadow-bolha bolha-recebida",
         )}
       >
         {enviada && mensagem.autor === "humano" && inicioDoGrupo && (

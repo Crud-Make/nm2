@@ -1,9 +1,11 @@
 import { cn } from "cn";
+import type { CSSProperties } from "react";
 
 import { EstadoVazio } from "@/ui/estado";
 
 import type { FiltrosDaCaixa } from "../busca";
 import { PainelDaConversa } from "./conversa/painel-da-conversa";
+import { Divisoria, useLarguraDaLista } from "./divisoria";
 import { Abas } from "./lista/abas";
 import { Filtros } from "./lista/filtros";
 import { ListaDeConversas } from "./lista/lista-de-conversas";
@@ -19,14 +21,19 @@ const ID_DA_LISTA = "lista-de-conversas";
 // abaixo de md, lista e conversa viram telas separadas; a conversa aberta mora na URL
 export function CaixaDeEntrada({ filtros, euId, aoMudar }: Props) {
   const aberta = filtros.conversa;
+  const lista = useLarguraDaLista();
   return (
-    <div className="flex h-full">
+    <div
+      className="flex h-full"
+      style={{ "--largura-da-lista": `${lista.largura}px` } as CSSProperties}
+    >
       <ColunaDaLista
         filtros={filtros}
         euId={euId}
         aoMudar={aoMudar}
         escondidaNoCelular={aberta !== undefined}
       />
+      <Divisoria largura={lista.largura} aoMudar={lista.mudar} />
       <main
         className={cn(
           "min-w-0 flex-1 bg-background md:block",
@@ -58,7 +65,7 @@ function ColunaDaLista({
     <section
       aria-label="Conversas"
       className={cn(
-        "min-h-0 w-full shrink-0 flex-col border-r bg-card md:flex md:w-85",
+        "min-h-0 w-full shrink-0 flex-col bg-card md:flex md:w-[var(--largura-da-lista)]",
         escondidaNoCelular ? "hidden" : "flex",
       )}
     >
