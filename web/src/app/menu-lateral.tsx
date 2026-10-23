@@ -54,9 +54,9 @@ export function MenuLateral({
           recolhido ? "md:w-16" : "md:w-58",
         )}
       >
+        <BotaoRecolher recolhido={recolhido} aoAlternar={aoAlternar} />
         <ItemDoMenu recolhido={recolhido} aoEscolher={aoFecharGaveta} />
         {admin && <ItemDaAgenda recolhido={recolhido} aoEscolher={aoFecharGaveta} />}
-        <BotaoRecolher recolhido={recolhido} aoAlternar={aoAlternar} />
       </nav>
     </>
   );
