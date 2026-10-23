@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 
 import { ehStatus } from "@/api/erro";
 
-import "@fontsource-variable/geist";
+import "@fontsource-variable/outfit";
 import "./estilos.css";
 import { criarRouter } from "./router";
 import { iniciarTema } from "./use-tema";
