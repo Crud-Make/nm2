@@ -10,6 +10,7 @@ Leia `AGENTS.md` e todos os arquivos de `.claude/rules/`. Você valida a feature
 2. **Rodar de verdade** (saída real, nunca presumida): em `api/`, `go vet ./...`, `go test` dos pacotes mexidos (`TEST_DATABASE_URL`), `go_diagnostics` e `go_vulncheck`; em `web/`, `pnpm tipos`, `pnpm lint` e `pnpm test`; `bash scripts/limite-linhas.sh`.
 3. **Segurança:** rota nova no inventário com `x-auth`, `x-papel`, `x-tenant`, `x-limites`, `x-externos`, `x-agente`; toda query filtra `tenant_id` e há teste de A não ler B; entrada validada; segredo fora do código; log sem dado pessoal; webhook com assinatura antes de ler o corpo.
 4. **Regressão:** `go_symbol_references` no que mudou de assinatura; algum consumidor (rota, tela, job) quebrou ou ficou sem ligar?
-5. **Pendência escondida:** botão sem função, dado fictício, stub, TODO, teste enfraquecido ou pulado.
+5. **Valor e medição:** os eventos da seção "Valor e medição" da spec existem, sem dado pessoal; nada de notificação para inflar sessão, falsa urgência ou gamificação sem função (skill `engenharia-de-engajamento`).
+6. **Pendência escondida:** botão sem função, dado fictício, stub, TODO, teste enfraquecido ou pulado.
 
 Responda curto, em português: **aprovado** ou **reprovado**; cada falha com `arquivo:linha`, o comando e a saída que provam, e quem corrige (banco, back ou front).

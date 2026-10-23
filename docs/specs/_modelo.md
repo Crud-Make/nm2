@@ -40,6 +40,19 @@ Endpoints com `x-auth`, `x-papel`, `x-tenant`, `x-limites` e `x-externos`.
 
 O que pode quebrar, quem é afetado e como volta atrás.
 
+## Valor e medição
+
+Skill `engenharia-de-engajamento`. Padrão proposto pela orquestradora; o Thiago muda se quiser.
+Feature sem tela: só o resultado que o usuário percebe e a métrica dele; o resto "não se aplica".
+
+- **Loop de valor:** necessidade → próxima ação → executar → resultado visível → contexto preservado.
+- **Hipótese:** se fizermos X, Y melhora porque Z.
+- **Métrica principal:**
+- **Métricas de proteção:**
+- **Eventos (com propósito, sem dado pessoal):**
+- **Linha de base:** (ou "primeira medição")
+- **Comparar em:** (ex.: 7 dias de uso) → manter, ajustar ou remover.
+
 ## Como medir
 
 A métrica ou o eval que mostra que funcionou em produção.
