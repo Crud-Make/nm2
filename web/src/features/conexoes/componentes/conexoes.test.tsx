@@ -1,0 +1,75 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { setupServer } from "msw/node";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import { criarHandlersDeConexoes } from "../mocks/handlers";
+import { TelaDeConexoes } from "./tela-de-conexoes";
+
+const servidor = setupServer();
+beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
+afterEach(() => servidor.resetHandlers());
+afterAll(() => servidor.close());
+
+function montar(admin: boolean, aberto?: "outlook") {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <TelaDeConexoes
+        admin={admin}
+        aberto={aberto}
+        aoAbrir={() => undefined}
+        movimentacoes={<p>lista de movimentações</p>}
+        agenda={<p>tela da agenda</p>}
+      />
+    </QueryClientProvider>,
+  );
+}
+
+describe("TelaDeConexoes", () => {
+  it("mostra os 4 cartões com o selo de situação", async () => {
+    servidor.use(...criarHandlersDeConexoes());
+    montar(true);
+    expect(await screen.findByRole("region", { name: "WhatsApp" })).toBeTruthy();
+    expect(screen.getByText("Vence logo")).toBeTruthy();
+    expect(screen.getByText("Caiu")).toBeTruthy();
+    expect(screen.getAllByRole("region")).toHaveLength(4);
+  });
+
+  it("quem não é admin não vê os botões", async () => {
+    servidor.use(...criarHandlersDeConexoes());
+    montar(false);
+    await screen.findByRole("region", { name: "WhatsApp" });
+    expect(screen.queryByRole("button", { name: "Trocar token" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Conectar Outlook" })).toBeNull();
+  });
+
+  it("token recusado mostra o aviso e token bom fecha o campo", async () => {
+    servidor.use(...criarHandlersDeConexoes());
+    montar(true);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Trocar token" }))[0]!);
+    const campo = screen.getByLabelText(/Novo token/);
+    expect(campo.getAttribute("type")).toBe("password");
+    fireEvent.change(campo, { target: { value: "ruim-123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Token inválido ou de outra conta.")).toBeTruthy();
+    fireEvent.change(campo, { target: { value: "bom-123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(screen.queryByLabelText(/Novo token/)).toBeNull());
+  });
+
+  it("Conectar Outlook mostra o código e o link da Microsoft", async () => {
+    servidor.use(...criarHandlersDeConexoes());
+    montar(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Conectar Outlook" }));
+    expect(await screen.findByText("ABCD-1234")).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Abrir página da Microsoft" });
+    expect(link.getAttribute("target")).toBe("_blank");
+  });
+
+  it("abrir o cartão do Outlook mostra as movimentações", async () => {
+    servidor.use(...criarHandlersDeConexoes());
+    montar(true, "outlook");
+    expect(await screen.findByText("lista de movimentações")).toBeTruthy();
+  });
+});

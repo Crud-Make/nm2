@@ -1,0 +1,67 @@
+import { delay, http, HttpResponse } from "msw";
+
+import type { components } from "@/api/esquema";
+
+type Conexao = components["schemas"]["Conexao"];
+type Login = {
+  situacao: "aguardando" | "conectado" | "vencido" | "erro";
+  codigo?: string;
+  link?: string;
+  email?: string;
+};
+
+export const conexoesDeExemplo: Conexao[] = [
+  {
+    tipo: "whatsapp",
+    situacao: "conectado",
+    conta: "+55 11 99999-0000",
+    ultimaEm: "2026-10-23T15:00:00Z",
+  },
+  {
+    tipo: "instagram",
+    situacao: "vence_logo",
+    conta: "@escritorio",
+    venceEm: "2026-10-28T12:00:00Z",
+  },
+  { tipo: "outlook", situacao: "nao_conectado" },
+  { tipo: "google_agenda", situacao: "caiu", conta: "Novaes Machado" },
+];
+
+interface Opcoes {
+  conexoes?: Conexao[];
+  latencia?: number;
+  login?: Login[];
+}
+
+function trocar(tipo: "whatsapp" | "instagram", conexoes: Conexao[], latencia: number) {
+  return async ({ request }: { request: Request }) => {
+    await delay(latencia);
+    const { token } = (await request.json()) as { token: string };
+    if (token.startsWith("ruim")) {
+      return HttpResponse.json({ status: 422, title: "token invalido" }, { status: 422 });
+    }
+    const atual = conexoes.find((c) => c.tipo === tipo) ?? conexoesDeExemplo[0];
+    return HttpResponse.json({ ...atual, situacao: "conectado" });
+  };
+}
+
+const LINK = "https://microsoft.com/devicelogin";
+
+export function criarHandlersDeConexoes({
+  conexoes = conexoesDeExemplo,
+  latencia = 0,
+  login = [],
+}: Opcoes = {}) {
+  const passos = [...login];
+  const aguardando = { situacao: "aguardando", codigo: "ABCD-1234", link: LINK };
+  return [
+    http.get("*/v1/conexoes", async () => {
+      await delay(latencia);
+      return HttpResponse.json({ itens: conexoes });
+    }),
+    http.put("*/v1/conexoes/whatsapp/token", trocar("whatsapp", conexoes, latencia)),
+    http.put("*/v1/conexoes/instagram/token", trocar("instagram", conexoes, latencia)),
+    http.post("*/v1/conexoes/outlook", () => HttpResponse.json(aguardando)),
+    http.get("*/v1/conexoes/outlook", () => HttpResponse.json(passos.shift() ?? aguardando)),
+  ];
+}

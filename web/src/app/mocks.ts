@@ -1,6 +1,7 @@
 import { setupWorker } from "msw/browser";
 
 import { criarHandlersDaCaixa } from "@/features/caixa-de-entrada/mocks";
+import { criarHandlersDeConexoes } from "@/features/conexoes/mocks";
 import { criarHandlersDeMovimentacoes } from "@/features/movimentacoes/mocks";
 import { criarHandlersDeSessao, usuarioDeExemplo } from "@/features/login/mocks";
 
@@ -10,6 +11,7 @@ export async function iniciarMocks() {
   const worker = setupWorker(
     ...criarHandlersDeSessao(),
     ...criarHandlersDaCaixa({ eu, latencia: 300 }),
+    ...criarHandlersDeConexoes({ latencia: 300 }),
     ...criarHandlersDeMovimentacoes({ latencia: 300 }),
   );
   await worker.start({ onUnhandledRequest: "bypass" });

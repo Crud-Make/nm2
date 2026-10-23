@@ -18,6 +18,7 @@ import {
 } from "@/features/caixa-de-entrada";
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
 import { TelaDaAgenda, type ResultadoDaConexao } from "@/features/agenda";
+import { TelaDeConexoes, type CartaoAberto } from "@/features/conexoes";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
 import { Layout } from "./layout";
@@ -92,55 +93,85 @@ const caixa = createRoute({
     const navegar = caixa.useNavigate();
     const aoMudar = (mudanca: Partial<FiltrosDaCaixa>) =>
       void navegar({ search: (atual) => ({ ...atual, ...mudanca }) });
-    const movimentacoes = {
-      lista: (
+    return (
+      <CaixaDeEntrada filtros={filtros} euId={usuario.id} euNome={usuario.nome} aoMudar={aoMudar} />
+    );
+  },
+});
+
+// a volta do Google cai em /conexoes?conexao=ok ou ?conexao=erro (contrato, retornoGoogle)
+interface BuscaDeConexoes {
+  conexao?: ResultadoDaConexao;
+  aberto?: CartaoAberto;
+  semCliente?: 1;
+  movimentacao?: string;
+}
+
+function validarConexoes(busca: Record<string, unknown>): BuscaDeConexoes {
+  const { conexao, aberto, semCliente, movimentacao } = busca;
+  return {
+    conexao: conexao === "ok" || conexao === "erro" ? conexao : undefined,
+    aberto: aberto === "outlook" || aberto === "google_agenda" ? aberto : undefined,
+    semCliente: semCliente === 1 || semCliente === "1" ? 1 : undefined,
+    movimentacao:
+      typeof movimentacao === "string" && movimentacao !== "" ? movimentacao : undefined,
+  };
+}
+
+const conexoes = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/conexoes",
+  validateSearch: validarConexoes,
+  component: function RotaConexoes() {
+    const busca = conexoes.useSearch();
+    const { usuario } = conexoes.useRouteContext();
+    const navegar = conexoes.useNavigate();
+    const admin = usuario.papel === "admin";
+    const mudar = (mudanca: Partial<BuscaDeConexoes>) =>
+      void navegar({ search: (atual) => ({ ...atual, ...mudanca }) });
+    const movimentacoes = (
+      <div className="grid h-[32rem] overflow-hidden rounded-xl border md:grid-cols-[22rem_1fr]">
         <ListaDeMovimentacoes
-          semCliente={filtros.semCliente === 1}
-          aberta={filtros.movimentacao}
+          semCliente={busca.semCliente === 1}
+          aberta={busca.movimentacao}
           aoMudar={({ semCliente, aberta }) =>
-            aoMudar({
+            mudar({
               ...(semCliente === undefined ? {} : { semCliente: semCliente ? 1 : undefined }),
               ...(aberta === undefined ? {} : { movimentacao: aberta }),
             })
           }
         />
-      ),
-      detalhe: <DetalheDaMovimentacao id={filtros.movimentacao} />,
-    };
+        <DetalheDaMovimentacao id={busca.movimentacao} />
+      </div>
+    );
     return (
-      <CaixaDeEntrada
-        filtros={filtros}
-        euId={usuario.id}
-        euNome={usuario.nome}
-        aoMudar={aoMudar}
+      <TelaDeConexoes
+        admin={admin}
+        aberto={busca.conexao === undefined ? busca.aberto : "google_agenda"}
+        aoAbrir={(aberto) => mudar({ aberto })}
         movimentacoes={movimentacoes}
+        agenda={<TelaDaAgenda conexao={busca.conexao} />}
       />
     );
   },
 });
 
-// a volta do Google cai em /agenda?conexao=ok ou ?conexao=erro (contrato, retornoGoogle)
-function validarConexao(busca: Record<string, unknown>): { conexao?: ResultadoDaConexao } {
-  return busca.conexao === "ok" || busca.conexao === "erro" ? { conexao: busca.conexao } : {};
-}
-
 const agenda = createRoute({
   getParentRoute: () => autenticada,
   path: "/agenda",
-  validateSearch: validarConexao,
-  beforeLoad: ({ context }) => {
-    if (context.usuario.papel !== "admin") {
-      throw redirect({ to: "/caixa", search: { aba: "precisa" } });
-    }
-  },
-  component: function RotaAgenda() {
-    return <TelaDaAgenda conexao={agenda.useSearch().conexao} />;
+  validateSearch: validarConexoes,
+  // a volta do Google pode ainda cair aqui: leva o resultado junto
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: "/conexoes", search: { conexao: search.conexao } });
   },
 });
 
 export function criarRouter(queryClient: QueryClient) {
   return createRouter({
-    routeTree: raiz.addChildren([login, autenticada.addChildren([inicio, caixa, agenda])]),
+    routeTree: raiz.addChildren([
+      login,
+      autenticada.addChildren([inicio, caixa, conexoes, agenda]),
+    ]),
     context: { queryClient },
     defaultErrorComponent: ErroDaRota,
   });
