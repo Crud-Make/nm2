@@ -26,6 +26,9 @@ var fabricas = map[string]fabrica{
 	"/v1/conversas/{id}/lida":      conversaDoB,
 	"/v1/conversas/{id}/assumir":   conversaDoB,
 	"/v1/conversas/{id}/devolver":  conversaDoB,
+	// Enviar de conversa do B dá 404 antes de ler o corpo ou chamar a Meta.
+	"/v1/conversas/{id}/mensagens/midia": conversaDoB,
+	"/v1/mensagens/{id}/midia":           mensagemDoB,
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {
@@ -36,7 +39,7 @@ func TestSecurityGateEntreTenants(t *testing.T) {
 			continue
 		}
 		t.Run(op.Metodo+" "+op.Caminho, func(t *testing.T) {
-			h := New(pool, "dev", rotasDosModulos(pool)...)
+			h := New(pool, "dev", rotasDosModulos(t, pool)...)
 			doA := criarLogado(t, pool, h, sessao.Admin)
 			caminho := parametroDeCaminho.ReplaceAllString(op.Caminho, criar(t, pool))
 			req := httptest.NewRequestWithContext(t.Context(), op.Metodo, caminho, bytes.NewReader(op.exemplo(t)))
@@ -51,6 +54,19 @@ func TestSecurityGateEntreTenants(t *testing.T) {
 }
 
 func conversaDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	conversa, _ := recebidaDoB(t, pool)
+	return conversa
+}
+
+func mensagemDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	_, mensagem := recebidaDoB(t, pool)
+	return mensagem
+}
+
+// recebidaDoB grava num escritório novo uma mensagem recebida e devolve a conversa e a mensagem.
+func recebidaDoB(t *testing.T, pool *pgxpool.Pool) (string, string) {
 	t.Helper()
 	tx, err := pool.Begin(t.Context())
 	if err != nil {
@@ -68,7 +84,8 @@ func conversaDoB(t *testing.T, pool *pgxpool.Pool) string {
 	}
 	m := conversa.Mensagem{TenantID: tenantID, ContatoID: contatoID, Canal: "whatsapp", IDExterno: "gate-b",
 		Tipo: "text", Previa: "oi", Conteudo: []byte(`{}`), EnviadaEm: time.Now()}
-	if err := conversa.RegistrarRecebida(t.Context(), tx, m); err != nil {
+	mensagemID, _, err := conversa.RegistrarRecebida(t.Context(), tx, m)
+	if err != nil {
 		t.Fatal(err)
 	}
 	var id pgtype.UUID
@@ -78,5 +95,5 @@ func conversaDoB(t *testing.T, pool *pgxpool.Pool) string {
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	return strings.TrimSpace(id.String())
+	return strings.TrimSpace(id.String()), mensagemID.String()
 }

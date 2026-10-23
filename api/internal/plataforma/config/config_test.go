@@ -39,3 +39,22 @@ func TestExigirOutlook(t *testing.T) {
 		t.Errorf("ExigirOutlook completo = %v, quero nil", err)
 	}
 }
+
+func TestExigirServidor(t *testing.T) {
+	err := (Config{ChaveCifra: "c"}).ExigirServidor()
+	if err == nil || !strings.Contains(err.Error(), "API_URL_PUBLICA, MIDIA_CHAVE_URL, MIDIA_DIR") {
+		t.Errorf("ExigirServidor incompleto = %v, quero erro citando as três", err)
+	}
+	completo := Config{ChaveCifra: "c", MidiaDir: "/m", MidiaChaveURL: "k", APIURLPublica: "https://x"}
+	if err := completo.ExigirServidor(); err != nil {
+		t.Errorf("ExigirServidor completo = %v, quero nil", err)
+	}
+}
+
+func TestCarregar_URLPublicaSemBarra(t *testing.T) {
+	c, err := Carregar(ambiente(map[string]string{"DATABASE_URL": "postgres://x", "META_APP_SECRET": "s",
+		"INSTAGRAM_VERIFY_TOKEN": "v", "INSTAGRAM_APP_SECRET": "i", "API_URL_PUBLICA": "https://api.exemplo.com/"}))
+	if err != nil || c.APIURLPublica != "https://api.exemplo.com" {
+		t.Errorf("APIURLPublica = %q (%v), quero sem a barra", c.APIURLPublica, err)
+	}
+}

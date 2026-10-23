@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -47,6 +48,21 @@ func Proteger(v Validador, minimo Papel, lim *limite.Contador, h http.HandlerFun
 			return
 		}
 		h(w, r.WithContext(ComIdentidade(r.Context(), id)))
+	}
+}
+
+// LimitarPorIP aplica o limite pelo IP de quem chama, para rota sem sessão (x-limites "por ip").
+func LimitarPorIP(lim *limite.Contador, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ip, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			ip = r.RemoteAddr
+		}
+		if esgotado, espera := lim.Tentar(ip); esgotado {
+			Recusar(w, espera)
+			return
+		}
+		h(w, r)
 	}
 }
 

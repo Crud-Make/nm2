@@ -48,7 +48,7 @@ func (e escritorio) receber(t *testing.T, canal, contato, idExterno string, em t
 	}
 	m := Mensagem{TenantID: e.tenant, ContatoID: contatoID, Canal: canal, IDExterno: idExterno,
 		Tipo: "text", Previa: idExterno, Conteudo: []byte(`{}`), EnviadaEm: em}
-	if err := RegistrarRecebida(t.Context(), tx, m); err != nil {
+	if _, _, err := RegistrarRecebida(t.Context(), tx, m); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {

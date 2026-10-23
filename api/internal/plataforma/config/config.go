@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -13,8 +14,11 @@ type Config struct {
 	MetaAppSecret        string // chave do X-Hub-Signature-256 dos webhooks da Meta
 	InstagramVerifyToken string // o Instagram tem uma URL de webhook só por app
 	InstagramAppSecret   string // no login do Instagram, a Meta assina o webhook com a chave do app do Instagram
-	ChaveCifra           string // base64 de 32 bytes; cifra o token da Microsoft
+	ChaveCifra           string // base64 de 32 bytes; cifra os tokens da Microsoft e da Meta
 	MicrosoftClientID    string // app público registrado no Entra
+	MidiaDir             string // volume onde a mídia fica (decisão 008)
+	MidiaChaveURL        string // base64 de 32 bytes; assina a URL pública da mídia do Instagram
+	APIURLPublica        string // como a Meta alcança a API, sem barra no fim
 }
 
 // Carregar recebe getenv injetado para o teste não depender do ambiente do processo.
@@ -27,6 +31,9 @@ func Carregar(getenv func(string) string) (Config, error) {
 		InstagramAppSecret:   getenv("INSTAGRAM_APP_SECRET"),
 		ChaveCifra:           getenv("CHAVE_CIFRA"),
 		MicrosoftClientID:    getenv("MICROSOFT_CLIENT_ID"),
+		MidiaDir:             getenv("MIDIA_DIR"),
+		MidiaChaveURL:        getenv("MIDIA_CHAVE_URL"),
+		APIURLPublica:        strings.TrimSuffix(getenv("API_URL_PUBLICA"), "/"),
 	}
 	if c.Endereco == "" {
 		c.Endereco = ":8080"
@@ -62,6 +69,23 @@ func (c Config) ExigirOutlook() error {
 	}
 	if len(faltando) > 0 {
 		return fmt.Errorf("variáveis de ambiente do Outlook faltando: %s", strings.Join(faltando, ", "))
+	}
+	return nil
+}
+
+// ExigirServidor cobre o que só o servidor usa: o envio pela Meta e a mídia (spec 005, decisão 008).
+func (c Config) ExigirServidor() error {
+	var faltando []string
+	for nome, valor := range map[string]string{
+		"CHAVE_CIFRA": c.ChaveCifra, "MIDIA_DIR": c.MidiaDir, "MIDIA_CHAVE_URL": c.MidiaChaveURL, "API_URL_PUBLICA": c.APIURLPublica,
+	} {
+		if valor == "" {
+			faltando = append(faltando, nome)
+		}
+	}
+	if len(faltando) > 0 {
+		slices.Sort(faltando)
+		return fmt.Errorf("variáveis de ambiente do servidor faltando: %s", strings.Join(faltando, ", "))
 	}
 	return nil
 }
