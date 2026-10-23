@@ -13,7 +13,7 @@ import (
 // Item é uma mensagem do histórico, como a 001 gravou.
 type Item struct {
 	ID         pgtype.UUID
-	IDExterno  string
+	IDExterno  string // vazio enquanto a enviada não tem o id da Meta
 	Direcao    string
 	Tipo       string
 	Conteudo   []byte
@@ -55,7 +55,7 @@ func ListarMensagens(ctx context.Context, b Banco, tenantID, conversaID pgtype.U
 			break
 		}
 		p.Mensagens = append(p.Mensagens, Item{
-			ID: l.ID, IDExterno: l.IDExterno, Direcao: l.Direcao, Tipo: l.Tipo, Conteudo: l.Conteudo,
+			ID: l.ID, IDExterno: l.IDExterno.String, Direcao: l.Direcao, Tipo: l.Tipo, Conteudo: l.Conteudo,
 			Status: l.Status, Reacao: l.Reacao.String, EnviadaEm: l.EnviadaEm.Time,
 			Autor: l.Autor.String, EnviadaPor: l.EnviadaPor,
 		})
