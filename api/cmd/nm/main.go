@@ -1,4 +1,4 @@
-// Comando nm é o binário único do NM 2.0: nm servidor | nm migrar.
+// Comando nm é o binário único do NM 2.0: nm servidor | nm migrar | nm conectar-outlook <tenant-id>.
 package main
 
 import (
@@ -29,7 +29,7 @@ import (
 // versao vem do build: -ldflags "-X main.versao=<commit>".
 var versao = "dev"
 
-const uso = "uso: nm servidor | nm migrar"
+const uso = "uso: nm servidor | nm migrar | nm conectar-outlook <tenant-id>"
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
@@ -40,7 +40,7 @@ func main() {
 }
 
 func executar(args []string) error {
-	if len(args) != 1 {
+	if len(args) == 0 {
 		return errors.New(uso)
 	}
 	ctx, parar := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
@@ -50,11 +50,13 @@ func executar(args []string) error {
 	if err != nil {
 		return err
 	}
-	switch args[0] {
-	case "servidor":
+	switch {
+	case len(args) == 1 && args[0] == "servidor":
 		return servir(ctx, cfg)
-	case "migrar":
+	case len(args) == 1 && args[0] == "migrar":
 		return migrations.Aplicar(ctx, cfg.DatabaseURL)
+	case len(args) == 2 && args[0] == "conectar-outlook":
+		return conectarOutlook(ctx, cfg, args[1])
 	default:
 		return fmt.Errorf("comando desconhecido %q: %s", args[0], uso)
 	}
@@ -68,7 +70,7 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	}
 	defer pool.Close()
 
-	fila, err := montarFila(pool)
+	fila, err := montarFila(cfg, pool)
 	if err != nil {
 		return err
 	}
@@ -121,13 +123,18 @@ func desligar(srv *http.Server, fila *river.Client[pgx.Tx]) error {
 	return errors.Join(errs...)
 }
 
-func montarFila(pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
+func montarFila(cfg config.Config, pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, whatsapp.NewProcessador(pool))
 	river.AddWorker(workers, instagram.NewProcessador(pool))
+	periodicos, err := ligarLeituraEmail(cfg, pool, workers)
+	if err != nil {
+		return nil, err
+	}
 	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
-		Workers: workers,
+		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
+		Workers:      workers,
+		PeriodicJobs: periodicos,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("criar fila: %w", err)
