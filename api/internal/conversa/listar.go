@@ -43,6 +43,7 @@ type Resumo struct {
 	Motivo           string
 	AguardandoDesde  time.Time // zero fora de aguardando_humano
 	AssumidaPor      pgtype.UUID
+	JanelaAbertaAte  time.Time // zero: nunca abriu; no passado: fechada
 }
 
 // PaginaConversas traz a página e o cursor da próxima, vazio quando acabou.
@@ -123,6 +124,6 @@ func resumoDe(l db.ListarConversasRow) Resumo {
 		UltimaMensagemEm: l.UltimaMensagemEm.Time, ContatoID: l.ContatoID,
 		ContatoNome: l.ContatoNome, ContatoIDExterno: l.ContatoIDExterno,
 		Atendimento: l.Atendimento, Motivo: l.Motivo.String,
-		AguardandoDesde: l.AguardandoDesde.Time, AssumidaPor: l.AssumidaPor,
+		AguardandoDesde: l.AguardandoDesde.Time, AssumidaPor: l.AssumidaPor, JanelaAbertaAte: l.JanelaAbertaAte.Time,
 	}
 }

@@ -74,10 +74,11 @@ func (c cenario) confirmar(t *testing.T, fn func(pgx.Tx) error) {
 func (c cenario) recebida(t *testing.T, tenant, contato pgtype.UUID, idExterno string) {
 	t.Helper()
 	c.confirmar(t, func(tx pgx.Tx) error {
-		return conversa.RegistrarRecebida(t.Context(), tx, conversa.Mensagem{
+		_, _, err := conversa.RegistrarRecebida(t.Context(), tx, conversa.Mensagem{
 			TenantID: tenant, ContatoID: contato, Canal: "whatsapp", IDExterno: idExterno,
 			Tipo: "text", Previa: "Olá", Conteudo: []byte(`{}`), EnviadaEm: time.Now(),
 		})
+		return err
 	})
 }
 

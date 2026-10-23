@@ -27,7 +27,7 @@ func atacar(t *testing.T, h http.Handler, op operacao, corpo []byte) *httptest.R
 }
 
 func TestSecurityGate(t *testing.T) {
-	h := New(bancoFalso{}, "dev", rotasDosModulos(nil)...)
+	h := New(bancoFalso{}, "dev", rotasDosModulos(t, nil)...)
 	for _, op := range lerContrato(t) {
 		t.Run(op.Metodo+" "+op.Caminho, func(t *testing.T) {
 			resp := atacar(t, h, op, nil)

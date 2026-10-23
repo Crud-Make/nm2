@@ -59,7 +59,8 @@ var tiposConhecidos = map[string]bool{
 }
 
 var statusDaMeta = map[string]conversa.Status{
-	"sent": conversa.Enviada, "delivered": conversa.Entregue, "read": conversa.Lida, "failed": conversa.Falhou,
+	"sent": conversa.Enviada, "delivered": conversa.Entregue, "read": conversa.Lida, "played": conversa.Tocada,
+	"failed": conversa.Falhou,
 }
 
 // tipo desconhecido vira "nao_suportada": a mensagem entra e não trava as próximas.

@@ -1,0 +1,30 @@
+package conversa
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+// Envio é o que a conversa pede ao canal para mandar ao cliente.
+type Envio struct {
+	Para    string // wa_id ou IGSID como a Meta mandou: nunca reformatado (spec 005, cenário 14)
+	Texto   string
+	Arquivo *Arquivo
+}
+
+// Arquivo é a mídia já validada e convertida para o canal.
+type Arquivo struct {
+	Dados       []byte
+	Mime        string
+	Tipo        string // imagem, video, audio ou documento
+	NomeArquivo string
+	Legenda     string
+	Voz         bool
+	URL         string // Instagram: o arquivo vai por URL pública de curta validade
+}
+
+// Enviador é a fronteira com a Meta, um por canal; devolve o id que a Meta deu à mensagem.
+type Enviador interface {
+	Enviar(ctx context.Context, tenantID pgtype.UUID, e Envio) (string, error)
+}

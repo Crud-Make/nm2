@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -22,13 +23,15 @@ type NomesDeUsuarios func(ctx context.Context, tenantID pgtype.UUID, ids []pgtyp
 
 // Modulo é o ponto de entrada da caixa de entrada: o main o monta e registra as rotas dele.
 type Modulo struct {
-	pool  *pgxpool.Pool
-	nomes NomesDeUsuarios
+	pool       *pgxpool.Pool
+	midias     *midia.Modulo
+	nomes      NomesDeUsuarios
+	enviadores map[string]Enviador // por canal
 }
 
-// New recebe o pool de fora porque o main é o dono do ciclo de vida dele.
-func New(pool *pgxpool.Pool) *Modulo {
-	return &Modulo{pool: pool}
+// New recebe o pool e a mídia de fora porque o main é o dono do ciclo de vida deles.
+func New(pool *pgxpool.Pool, midias *midia.Modulo) *Modulo {
+	return &Modulo{pool: pool, midias: midias}
 }
 
 // RotasCaixa devolve as rotas da caixa (spec 003, parte A), já protegidas por sessão, papel e limite por sessão.

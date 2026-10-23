@@ -1,0 +1,155 @@
+package conversa
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/conversa/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/midia"
+)
+
+// AvisoMensagemEnviada é o evento do envio aceito pela Meta (x-agente de enviarTexto e enviarMidia).
+const AvisoMensagemEnviada = "mensagem.enviada.v1"
+
+// ErrJanelaFechada vira 409: passou 24 h da última mensagem do cliente (spec 005, cenário 15).
+var ErrJanelaFechada = errors.New("janela de 24 h fechada")
+
+// Pedido é um envio de quem assumiu a conversa: texto ou um arquivo já preparado.
+type Pedido struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	UsuarioID  pgtype.UUID
+	Chave      pgtype.UUID // chaveIdempotencia da tela
+	Texto      string
+	Midia      *midia.Pronta // nil = texto
+	Legenda    string
+	Voz        bool
+}
+
+// Enviar grava "enviando", chama a Meta fora da transação e grava o resultado; a mesma chave não envia duas vezes.
+func (m *Modulo) Enviar(ctx context.Context, p Pedido) (Item, error) {
+	c, err := VerConversa(ctx, m.pool, p.TenantID, p.ConversaID)
+	if err != nil {
+		return Item{}, err
+	}
+	if err := validarTexto(c.Canal, p.Texto); err != nil {
+		return Item{}, err
+	}
+	id, enviar, err := m.gravarEnviando(ctx, c, p)
+	if err != nil || !enviar {
+		return m.porChave(ctx, p, err)
+	}
+	// Depois de gravar "enviando", o pedido vai até o fim mesmo se a tela desistir: senão o status mente.
+	ctx = context.WithoutCancel(ctx)
+	idExterno, errMeta := m.chamarMeta(ctx, c, p, id)
+	if err := m.concluir(ctx, c, p, id, idExterno, errMeta); err != nil {
+		return Item{}, err
+	}
+	return m.porChave(ctx, p, nil)
+}
+
+// gravarEnviando devolve o id da mensagem e enviar=false quando a chave já existia e não está em "falhou".
+func (m *Modulo) gravarEnviando(ctx context.Context, c Resumo, p Pedido) (id pgtype.UUID, enviar bool, err error) {
+	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		existente, err := q.MensagemPorChave(ctx, db.MensagemPorChaveParams{TenantID: p.TenantID, ChaveIdempotencia: p.Chave})
+		if err == nil {
+			id = existente.ID
+			enviar, err = retomar(ctx, q, p.TenantID, existente)
+			return err
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("mensagem por chave: %w", err)
+		}
+		enviar = true
+		id, err = m.inserirEnviando(ctx, tx, c, p)
+		return err
+	})
+	return id, enviar, err
+}
+
+// retomar: a mesma chave em "falhou" tenta de novo; o update condicional faz dois cliques enviarem uma vez só.
+func retomar(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, e db.MensagemPorChaveRow) (bool, error) {
+	if e.Status != string(Falhou) {
+		return false, nil
+	}
+	n, err := q.RetomarFalhou(ctx, db.RetomarFalhouParams{TenantID: tenantID, ID: e.ID})
+	if err != nil {
+		return false, fmt.Errorf("retomar falhou: %w", err)
+	}
+	return n > 0, nil
+}
+
+func (m *Modulo) inserirEnviando(ctx context.Context, tx pgx.Tx, c Resumo, p Pedido) (pgtype.UUID, error) {
+	q := db.New(tx)
+	tipo := tipoGravado(p)
+	nova, err := q.InserirEnviando(ctx, db.InserirEnviandoParams{
+		Tipo: tipo, Conteudo: conteudoDe(c.Canal, p), EnviadaPor: p.UsuarioID,
+		ChaveIdempotencia: p.Chave, TenantID: p.TenantID, ConversaID: c.ID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pgtype.UUID{}, motivoDaRecusa(c, p.UsuarioID)
+	}
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("inserir enviando: %w", err)
+	}
+	err = q.AtualizarPorEnviada(ctx, db.AtualizarPorEnviadaParams{
+		EnviadaEm: nova.EnviadaEm, Previa: Previa(tipo, p.Texto), TenantID: p.TenantID, ID: c.ID,
+	})
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("atualizar conversa: %w", err)
+	}
+	if p.Midia != nil {
+		if _, err := m.midias.Guardar(ctx, tx, p.TenantID, nova.ID, *p.Midia, p.Legenda, p.Voz); err != nil {
+			return pgtype.UUID{}, fmt.Errorf("guardar mídia: %w", err)
+		}
+	}
+	return nova.ID, avisarConversa(ctx, q, p.TenantID, c.ID, AvisoMensagemNova)
+}
+
+// motivoDaRecusa explica o insert que não passou: ou não assumiu, ou a janela fechou (a query confere os dois).
+func motivoDaRecusa(c Resumo, usuarioID pgtype.UUID) error {
+	if c.Atendimento != "humano" || c.AssumidaPor != usuarioID {
+		return ErrNaoAssumiu
+	}
+	return ErrJanelaFechada
+}
+
+// porChave relê a mensagem para a resposta; err de antes passa adiante sem consulta.
+func (m *Modulo) porChave(ctx context.Context, p Pedido, err error) (Item, error) {
+	if err != nil {
+		return Item{}, err
+	}
+	l, err := db.New(m.pool).MensagemPorChave(ctx, db.MensagemPorChaveParams{TenantID: p.TenantID, ChaveIdempotencia: p.Chave})
+	if err != nil {
+		return Item{}, fmt.Errorf("reler mensagem enviada: %w", err)
+	}
+	return itemDe(db.ListarMensagensRow{
+		ID: l.ID, IDExterno: l.IDExterno, Direcao: l.Direcao, Tipo: l.Tipo, Conteudo: l.Conteudo, Status: l.Status,
+		Reacao: l.Reacao, EnviadaEm: l.EnviadaEm, Autor: l.Autor, EnviadaPor: l.EnviadaPor,
+		ErroCodigo: l.ErroCodigo, ErroMotivo: l.ErroMotivo,
+	}), nil
+}
+
+func avisarConversa(ctx context.Context, q *db.Queries, tenantID, conversaID pgtype.UUID, tipo string) error {
+	if err := q.AvisarConversa(ctx, db.AvisarConversaParams{TenantID: tenantID, ConversaID: conversaID, Tipo: tipo}); err != nil {
+		return fmt.Errorf("avisar %s: %w", tipo, err)
+	}
+	return nil
+}
+
+// logEnvio registra o resultado sem dado pessoal: nem texto, nem número, nem token.
+func logEnvio(ctx context.Context, c Resumo, p Pedido, inicio time.Time, codigo int32, err error) {
+	attrs := []any{"tenant_id", p.TenantID.String(), "canal", c.Canal, "tipo", tipoGravado(p), "ms", time.Since(inicio).Milliseconds()}
+	if err == nil {
+		slog.InfoContext(ctx, "envio: aceito pela meta", attrs...)
+		return
+	}
+	slog.WarnContext(ctx, "envio: falhou", append(attrs, "codigo", codigo, "erro", err)...)
+}
