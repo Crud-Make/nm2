@@ -22,7 +22,10 @@ Código de feature só começa com a spec marcada **aprovada pelo Thiago** (a tr
 4. **Mostrar o resumo** (5 linhas no máximo) e perguntar se está certo.
 5. **Status:** só com o "aprovado" explícito dele a linha vira
    `- **Status:** aprovada pelo Thiago em DD/MM/AAAA`. Antes disso fica `- **Status:** rascunho`.
-6. **Aprovada, já começa:** a sessão principal fixa contrato e tabelas e lança `agente-banco`, `agente-back` e
+6. **Antes de lançar os agentes**, a orquestradora completa na spec os casos de falha óbvios da integração
+   (primeira execução, serviço externo fora do ar, credencial ou cursor vencido, repetição), como padrão proposto
+   numa linha cada: caso que só aparece no QA custa uma volta inteira de agente.
+7. **Aprovada, já começa:** a sessão principal fixa contrato e tabelas e lança `agente-banco`, `agente-back` e
    `agente-front` em paralelo, como manda a seção "Da spec aprovada à entrega" do `AGENTS.md`.
 
 ## Proibido

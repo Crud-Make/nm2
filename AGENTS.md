@@ -111,6 +111,7 @@ próprio worktree (`isolation: worktree`):
 | `agente-front` | tela com dados reais pelo cliente gerado do contrato; carregando, vazio, erro e sucesso | `consultor-front` (`docs/referencia/front/` e tipos em `node_modules`), `pnpm tipos` e `pnpm lint`; decisão 005 |
 
 Meta (WhatsApp, Instagram) em qualquer camada: `consultor-meta`. Feature que não toca uma camada não lança o agente dela.
+Parte de agente que passa de ~10 min (medido em 22/10: o back levou 13) vira duas, por fronteira (ex.: cliente externo e caso de uso).
 A orquestradora avisa o back (SendMessage) quando o banco termina, integra os três e lança o `agente-qa`
 (testes, lint, análise estática, segurança, regressão e aceitação da spec). Reprovado, devolve a falha ao agente
 da camada e roda o QA de novo; só com o QA aprovado declara pronto. Teste proporcional à feature (ver "Velocidade"), nunca enfraquecido para passar.
