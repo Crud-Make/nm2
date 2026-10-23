@@ -22,10 +22,11 @@ interface Props {
   conversaId: string;
   euId: string;
   euNome: string;
+  admin: boolean;
   aoVoltar: () => void;
 }
 
-export function PainelDaConversa({ conversaId, euId, euNome, aoVoltar }: Props) {
+export function PainelDaConversa({ conversaId, euId, euNome, admin, aoVoltar }: Props) {
   const consulta = useConversa(conversaId);
   if (consulta.isPending) {
     return (
@@ -50,7 +51,13 @@ export function PainelDaConversa({ conversaId, euId, euNome, aoVoltar }: Props) 
     );
   }
   return (
-    <ConversaAberta conversa={consulta.data} euId={euId} euNome={euNome} aoVoltar={aoVoltar} />
+    <ConversaAberta
+      conversa={consulta.data}
+      euId={euId}
+      euNome={euNome}
+      admin={admin}
+      aoVoltar={aoVoltar}
+    />
   );
 }
 
@@ -58,16 +65,17 @@ function ConversaAberta({
   conversa,
   euId,
   euNome,
+  admin,
   aoVoltar,
 }: Omit<Props, "conversaId"> & { conversa: ConversaResumo }) {
-  const envio = useEnvioDaConversa(conversa.id, euNome);
+  const envio = useEnvioDaConversa(conversa.id, euNome, conversa.clienteBloqueado === true);
   const arquivo = useArquivoEscolhido(conversa.canal, envio.enviar);
   return (
     <section
       aria-label={`Conversa com ${nomeDoContato(conversa)}`}
       className="relative flex h-full min-h-0 flex-col"
     >
-      <CabecalhoDaConversa conversa={conversa} euId={euId} aoVoltar={aoVoltar} />
+      <CabecalhoDaConversa conversa={conversa} euId={euId} admin={admin} aoVoltar={aoVoltar} />
       <CardDaReuniao conversaId={conversa.id} />
       <ZonaDeSoltar
         ativa={situacaoDaCaixa(conversa, euId) === "escrever"}
@@ -77,7 +85,7 @@ function ConversaAberta({
           <HistoricoDaConversa conversa={conversa} euId={euId} envio={envio} />
         </div>
         <CampoDeNota conversaId={conversa.id} />
-        <RodapeDaConversa conversa={conversa} euId={euId} enviar={envio.enviar} arquivo={arquivo} />
+        <RodapeDaConversa conversa={conversa} euId={euId} envio={envio} arquivo={arquivo} />
       </ZonaDeSoltar>
       {arquivo.previa !== null && (
         <PreviaDeMidia

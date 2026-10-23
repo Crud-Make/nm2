@@ -16,7 +16,9 @@ function motivo(erro: Error | null): string | undefined {
 }
 
 function conteudo(envio: Envio): Pick<Mensagem, "tipo" | "texto" | "midia"> {
-  if (envio.tipo === "texto") return { tipo: "texto", texto: envio.texto };
+  if (envio.tipo === "texto" || envio.tipo === "template") {
+    return { tipo: "texto", texto: envio.texto };
+  }
   const { arquivo, legenda, voz } = envio;
   const documento = tipoDoArquivo(arquivo, voz) === "documento";
   return {

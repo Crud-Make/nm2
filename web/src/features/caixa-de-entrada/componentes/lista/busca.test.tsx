@@ -24,7 +24,7 @@ function montar(filtros: FiltrosDaCaixa, aoMudar = vi.fn()) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <CaixaDeEntrada filtros={filtros} euId="eu" euNome="Ana" aoMudar={aoMudar} />
+      <CaixaDeEntrada filtros={filtros} euId="eu" euNome="Ana" admin={false} aoMudar={aoMudar} />
     </QueryClientProvider>,
   );
   return aoMudar;

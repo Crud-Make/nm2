@@ -7,6 +7,8 @@ import { criarConversas, criarMensagens } from "./dados";
 import { handlersDeEnvio } from "./envio";
 import { handlersDeMidia } from "./midias";
 import { handlersDeNotas } from "./notas";
+import { handlersDeOptOut } from "./optout";
+import { handlersDeTemplate } from "./templates";
 
 interface Opcoes {
   eu: { id: string; nome: string };
@@ -134,6 +136,8 @@ export function criarHandlersDaCaixa({ eu, latencia = 0 }: Opcoes) {
   const mensagens = criarMensagens();
   return [
     ...handlersDeEnvio({ conversas, mensagens, eu, latencia }),
+    handlersDeTemplate({ conversas, mensagens, eu, latencia }),
+    ...handlersDeOptOut(conversas),
     ...handlersDeLeitura(conversas, mensagens, latencia),
     ...handlersDeEscrita(conversas, eu),
     ...handlersDeMidia(),
