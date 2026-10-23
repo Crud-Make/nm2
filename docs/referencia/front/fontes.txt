@@ -140,3 +140,27 @@ microsoft/TypeScript-Website@v2:packages/tsconfig-reference/copy/en/options/verb
 microsoft/TypeScript-Website@v2:packages/tsconfig-reference/copy/en/options/exactOptionalPropertyTypes.md typescript/tsconfig-exactOptionalPropertyTypes.md
 microsoft/TypeScript-Website@v2:packages/tsconfig-reference/copy/en/options/noImplicitAny.md typescript/tsconfig-noImplicitAny.md
 microsoft/TypeScript-Website@v2:packages/tsconfig-reference/copy/en/options/strictNullChecks.md typescript/tsconfig-strictNullChecks.md
+# React: boas práticas (regras oficiais e guias de estado, efeito, ref e contexto)
+reactjs/react.dev@main:src/content/reference/rules/index.md react/rules-index.md
+reactjs/react.dev@main:src/content/reference/rules/react-calls-components-and-hooks.md react/rules-react-calls-components-and-hooks.md
+reactjs/react.dev@main:src/content/learn/managing-state.md react/learn-managing-state.md
+reactjs/react.dev@main:src/content/learn/state-as-a-snapshot.md react/learn-state-as-a-snapshot.md
+reactjs/react.dev@main:src/content/learn/queueing-a-series-of-state-updates.md react/learn-queueing-a-series-of-state-updates.md
+reactjs/react.dev@main:src/content/learn/updating-objects-in-state.md react/learn-updating-objects-in-state.md
+reactjs/react.dev@main:src/content/learn/updating-arrays-in-state.md react/learn-updating-arrays-in-state.md
+reactjs/react.dev@main:src/content/learn/reacting-to-input-with-state.md react/learn-reacting-to-input-with-state.md
+reactjs/react.dev@main:src/content/learn/extracting-state-logic-into-a-reducer.md react/learn-extracting-state-logic-into-a-reducer.md
+reactjs/react.dev@main:src/content/learn/passing-data-deeply-with-context.md react/learn-passing-data-deeply-with-context.md
+reactjs/react.dev@main:src/content/learn/scaling-up-with-reducer-and-context.md react/learn-scaling-up-with-reducer-and-context.md
+reactjs/react.dev@main:src/content/learn/referencing-values-with-refs.md react/learn-referencing-values-with-refs.md
+reactjs/react.dev@main:src/content/learn/manipulating-the-dom-with-refs.md react/learn-manipulating-the-dom-with-refs.md
+reactjs/react.dev@main:src/content/learn/responding-to-events.md react/learn-responding-to-events.md
+reactjs/react.dev@main:src/content/learn/conditional-rendering.md react/learn-conditional-rendering.md
+reactjs/react.dev@main:src/content/learn/render-and-commit.md react/learn-render-and-commit.md
+reactjs/react.dev@main:src/content/learn/understanding-your-ui-as-a-tree.md react/learn-understanding-your-ui-as-a-tree.md
+reactjs/react.dev@main:src/content/learn/passing-props-to-a-component.md react/learn-passing-props-to-a-component.md
+reactjs/react.dev@main:src/content/learn/escape-hatches.md react/learn-escape-hatches.md
+reactjs/react.dev@main:src/content/learn/react-compiler/introduction.md react/compiler-introduction.md
+reactjs/react.dev@main:src/content/learn/react-compiler/installation.md react/compiler-installation.md
+reactjs/react.dev@main:src/content/learn/react-compiler/incremental-adoption.md react/compiler-incremental-adoption.md
+reactjs/react.dev@main:src/content/learn/react-compiler/debugging.md react/compiler-debugging.md
