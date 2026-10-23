@@ -12,11 +12,10 @@ export function FormularioDeFonte({ aoFechar }: { aoFechar: () => void }) {
   const [templateId, setTemplateId] = useState("");
   const [iaChama, setIaChama] = useState(true);
   const [obrigado, setObrigado] = useState("");
-
-  function enviar(e: FormEvent) {
+  const enviar = (e: FormEvent) => {
     e.preventDefault();
     criar.mutate(montarCorpo(nome, templateId, iaChama, obrigado), { onSuccess: aoFechar });
-  }
+  };
 
   return (
     <form onSubmit={enviar} className="max-w-md space-y-4 border-y py-4" aria-label="Nova fonte">
@@ -29,10 +28,7 @@ export function FormularioDeFonte({ aoFechar }: { aoFechar: () => void }) {
         aoMudar={setNome}
       />
       <SeletorDeTemplate valor={templateId} aoMudar={setTemplateId} />
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={iaChama} onChange={(e) => setIaChama(e.target.checked)} />A
-        IA chama no WhatsApp
-      </label>
+      <CaixaDaIa valor={iaChama} aoMudar={setIaChama} />
       <Campo
         id="fonte-obrigado"
         rotulo="Página de obrigado (opcional)"
@@ -132,4 +128,13 @@ function montarCorpo(nome: string, templateId: string, iaChama: boolean, obrigad
   if (templateId !== "") corpo.templateId = templateId;
   if (obrigado.trim() !== "") corpo.redirecionarPara = obrigado.trim();
   return corpo;
+}
+
+function CaixaDaIa({ valor, aoMudar }: { valor: boolean; aoMudar: (v: boolean) => void }) {
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <input type="checkbox" checked={valor} onChange={(e) => aoMudar(e.target.checked)} />A IA
+      chama no WhatsApp
+    </label>
+  );
 }
