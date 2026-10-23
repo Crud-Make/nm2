@@ -5,8 +5,13 @@ ON CONFLICT (tenant_id, contato_id, canal) DO UPDATE SET canal = EXCLUDED.canal
 RETURNING id;
 
 -- name: InserirMensagem :execrows
-INSERT INTO mensagens (tenant_id, conversa_id, canal, id_externo, direcao, tipo, conteudo, status, enviada_em)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+-- Recebida é sempre do cliente; enviada leva o autor que o chamador souber (nulo: enviada fora do sistema).
+INSERT INTO mensagens (tenant_id, conversa_id, canal, id_externo, direcao, tipo, conteudo, status, enviada_em,
+                       autor, enviada_por)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(conversa_id), sqlc.arg(canal), sqlc.arg(id_externo), sqlc.arg(direcao),
+        sqlc.arg(tipo), sqlc.arg(conteudo), sqlc.arg(status), sqlc.arg(enviada_em),
+        CASE WHEN sqlc.arg(direcao)::text = 'entrada' THEN 'cliente' ELSE sqlc.narg(autor)::text END,
+        sqlc.narg(enviada_por))
 ON CONFLICT (tenant_id, canal, id_externo) DO NOTHING;
 
 -- name: AtualizarPorRecebida :exec
@@ -57,8 +62,10 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo
 
 -- name: ListarConversas :many
 -- Sem cursor, a tela manda ('infinity', uuid máximo): a comparação de tupla segue usando o índice.
+-- ListarConversas, ListarPrecisaDeVoce e VerConversa devolvem as mesmas colunas: as Row convertem entre si.
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
-       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id)
@@ -68,8 +75,47 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
 ORDER BY c.ultima_mensagem_em DESC, c.id DESC
 LIMIT sqlc.arg(limite);
 
+-- name: ListarPrecisaDeVoce :many
+-- Quem espera há mais tempo primeiro. Sem cursor, a tela manda ('-infinity', uuid zero).
+SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE c.tenant_id = sqlc.arg(tenant_id)
+  AND c.atendimento = 'aguardando_humano'
+  AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
+  AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0)
+  AND (c.aguardando_desde, c.id) > (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
+ORDER BY c.aguardando_desde, c.id
+LIMIT sqlc.arg(limite);
+
+-- name: VerConversa :one
+SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id);
+
+-- name: AssumirConversa :one
+-- Sem linha de volta: outro atendente assumiu antes (ou a conversa não existe; VerConversa diz qual).
+UPDATE conversas
+SET atendimento = 'humano', assumida_por = sqlc.arg(usuario_id)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+  AND (atendimento <> 'humano' OR assumida_por = sqlc.arg(usuario_id))
+RETURNING id;
+
+-- name: DevolverConversa :one
+-- Só quem assumiu devolve; sem linha de volta, VerConversa diz o estado atual.
+UPDATE conversas
+SET atendimento = 'ia', assumida_por = NULL, motivo = NULL, aguardando_desde = NULL
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+  AND atendimento = 'humano' AND assumida_por = sqlc.arg(usuario_id)
+RETURNING id;
+
 -- name: ListarMensagens :many
-SELECT id, id_externo, direcao, tipo, conteudo, status, reacao, enviada_em
+SELECT id, id_externo, direcao, tipo, conteudo, status, reacao, enviada_em, autor, enviada_por
 FROM mensagens
 WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id)
   AND (enviada_em, id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)

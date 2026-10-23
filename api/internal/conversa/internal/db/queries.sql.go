@@ -30,6 +30,28 @@ func (q *Queries) ApagarConteudo(ctx context.Context, arg ApagarConteudoParams) 
 	return result.RowsAffected(), nil
 }
 
+const assumirConversa = `-- name: AssumirConversa :one
+UPDATE conversas
+SET atendimento = 'humano', assumida_por = $1
+WHERE tenant_id = $2 AND id = $3
+  AND (atendimento <> 'humano' OR assumida_por = $1)
+RETURNING id
+`
+
+type AssumirConversaParams struct {
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+// Sem linha de volta: outro atendente assumiu antes (ou a conversa não existe; VerConversa diz qual).
+func (q *Queries) AssumirConversa(ctx context.Context, arg AssumirConversaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, assumirConversa, arg.UsuarioID, arg.TenantID, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const atualizarPorEnviada = `-- name: AtualizarPorEnviada :exec
 UPDATE conversas
 SET previa             = CASE WHEN $1 >= ultima_mensagem_em THEN $2 ELSE previa END,
@@ -155,6 +177,28 @@ func (q *Queries) AvisarConversa(ctx context.Context, arg AvisarConversaParams) 
 	return err
 }
 
+const devolverConversa = `-- name: DevolverConversa :one
+UPDATE conversas
+SET atendimento = 'ia', assumida_por = NULL, motivo = NULL, aguardando_desde = NULL
+WHERE tenant_id = $1 AND id = $2
+  AND atendimento = 'humano' AND assumida_por = $3
+RETURNING id
+`
+
+type DevolverConversaParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Só quem assumiu devolve; sem linha de volta, VerConversa diz o estado atual.
+func (q *Queries) DevolverConversa(ctx context.Context, arg DevolverConversaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, devolverConversa, arg.TenantID, arg.ID, arg.UsuarioID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const garantirConversa = `-- name: GarantirConversa :one
 INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em)
 VALUES ($1, $2, $3, $4)
@@ -182,8 +226,12 @@ func (q *Queries) GarantirConversa(ctx context.Context, arg GarantirConversaPara
 }
 
 const inserirMensagem = `-- name: InserirMensagem :execrows
-INSERT INTO mensagens (tenant_id, conversa_id, canal, id_externo, direcao, tipo, conteudo, status, enviada_em)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO mensagens (tenant_id, conversa_id, canal, id_externo, direcao, tipo, conteudo, status, enviada_em,
+                       autor, enviada_por)
+VALUES ($1, $2, $3, $4, $5,
+        $6, $7, $8, $9,
+        CASE WHEN $5::text = 'entrada' THEN 'cliente' ELSE $10::text END,
+        $11)
 ON CONFLICT (tenant_id, canal, id_externo) DO NOTHING
 `
 
@@ -197,8 +245,11 @@ type InserirMensagemParams struct {
 	Conteudo   []byte
 	Status     string
 	EnviadaEm  pgtype.Timestamptz
+	Autor      pgtype.Text
+	EnviadaPor pgtype.UUID
 }
 
+// Recebida é sempre do cliente; enviada leva o autor que o chamador souber (nulo: enviada fora do sistema).
 func (q *Queries) InserirMensagem(ctx context.Context, arg InserirMensagemParams) (int64, error) {
 	result, err := q.db.Exec(ctx, inserirMensagem,
 		arg.TenantID,
@@ -210,6 +261,8 @@ func (q *Queries) InserirMensagem(ctx context.Context, arg InserirMensagemParams
 		arg.Conteudo,
 		arg.Status,
 		arg.EnviadaEm,
+		arg.Autor,
+		arg.EnviadaPor,
 	)
 	if err != nil {
 		return 0, err
@@ -219,7 +272,8 @@ func (q *Queries) InserirMensagem(ctx context.Context, arg InserirMensagemParams
 
 const listarConversas = `-- name: ListarConversas :many
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
-       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = $1
@@ -248,9 +302,14 @@ type ListarConversasRow struct {
 	ContatoID        pgtype.UUID
 	ContatoNome      string
 	ContatoIDExterno string
+	Atendimento      string
+	Motivo           pgtype.Text
+	AguardandoDesde  pgtype.Timestamptz
+	AssumidaPor      pgtype.UUID
 }
 
 // Sem cursor, a tela manda ('infinity', uuid máximo): a comparação de tupla segue usando o índice.
+// ListarConversas, ListarPrecisaDeVoce e VerConversa devolvem as mesmas colunas: as Row convertem entre si.
 func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams) ([]ListarConversasRow, error) {
 	rows, err := q.db.Query(ctx, listarConversas,
 		arg.TenantID,
@@ -276,6 +335,10 @@ func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams
 			&i.ContatoID,
 			&i.ContatoNome,
 			&i.ContatoIDExterno,
+			&i.Atendimento,
+			&i.Motivo,
+			&i.AguardandoDesde,
+			&i.AssumidaPor,
 		); err != nil {
 			return nil, err
 		}
@@ -288,7 +351,7 @@ func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams
 }
 
 const listarMensagens = `-- name: ListarMensagens :many
-SELECT id, id_externo, direcao, tipo, conteudo, status, reacao, enviada_em
+SELECT id, id_externo, direcao, tipo, conteudo, status, reacao, enviada_em, autor, enviada_por
 FROM mensagens
 WHERE tenant_id = $1 AND conversa_id = $2
   AND (enviada_em, id) < ($3::timestamptz, $4::uuid)
@@ -305,14 +368,16 @@ type ListarMensagensParams struct {
 }
 
 type ListarMensagensRow struct {
-	ID        pgtype.UUID
-	IDExterno string
-	Direcao   string
-	Tipo      string
-	Conteudo  []byte
-	Status    string
-	Reacao    pgtype.Text
-	EnviadaEm pgtype.Timestamptz
+	ID         pgtype.UUID
+	IDExterno  string
+	Direcao    string
+	Tipo       string
+	Conteudo   []byte
+	Status     string
+	Reacao     pgtype.Text
+	EnviadaEm  pgtype.Timestamptz
+	Autor      pgtype.Text
+	EnviadaPor pgtype.UUID
 }
 
 func (q *Queries) ListarMensagens(ctx context.Context, arg ListarMensagensParams) ([]ListarMensagensRow, error) {
@@ -339,6 +404,88 @@ func (q *Queries) ListarMensagens(ctx context.Context, arg ListarMensagensParams
 			&i.Status,
 			&i.Reacao,
 			&i.EnviadaEm,
+			&i.Autor,
+			&i.EnviadaPor,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarPrecisaDeVoce = `-- name: ListarPrecisaDeVoce :many
+SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE c.tenant_id = $1
+  AND c.atendimento = 'aguardando_humano'
+  AND ($2::text IS NULL OR c.canal = $2::text)
+  AND (NOT $3::bool OR c.nao_lidas > 0)
+  AND (c.aguardando_desde, c.id) > ($4::timestamptz, $5::uuid)
+ORDER BY c.aguardando_desde, c.id
+LIMIT $6
+`
+
+type ListarPrecisaDeVoceParams struct {
+	TenantID   pgtype.UUID
+	Canal      pgtype.Text
+	SoNaoLidas bool
+	CursorEm   pgtype.Timestamptz
+	CursorID   pgtype.UUID
+	Limite     int32
+}
+
+type ListarPrecisaDeVoceRow struct {
+	ID               pgtype.UUID
+	Canal            string
+	Previa           string
+	NaoLidas         int32
+	UltimaMensagemEm pgtype.Timestamptz
+	ContatoID        pgtype.UUID
+	ContatoNome      string
+	ContatoIDExterno string
+	Atendimento      string
+	Motivo           pgtype.Text
+	AguardandoDesde  pgtype.Timestamptz
+	AssumidaPor      pgtype.UUID
+}
+
+// Quem espera há mais tempo primeiro. Sem cursor, a tela manda ('-infinity', uuid zero).
+func (q *Queries) ListarPrecisaDeVoce(ctx context.Context, arg ListarPrecisaDeVoceParams) ([]ListarPrecisaDeVoceRow, error) {
+	rows, err := q.db.Query(ctx, listarPrecisaDeVoce,
+		arg.TenantID,
+		arg.Canal,
+		arg.SoNaoLidas,
+		arg.CursorEm,
+		arg.CursorID,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarPrecisaDeVoceRow
+	for rows.Next() {
+		var i ListarPrecisaDeVoceRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Canal,
+			&i.Previa,
+			&i.NaoLidas,
+			&i.UltimaMensagemEm,
+			&i.ContatoID,
+			&i.ContatoNome,
+			&i.ContatoIDExterno,
+			&i.Atendimento,
+			&i.Motivo,
+			&i.AguardandoDesde,
+			&i.AssumidaPor,
 		); err != nil {
 			return nil, err
 		}
@@ -429,4 +576,53 @@ func (q *Queries) Reagir(ctx context.Context, arg ReagirParams) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const verConversa = `-- name: VerConversa :one
+SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE c.tenant_id = $1 AND c.id = $2
+`
+
+type VerConversaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type VerConversaRow struct {
+	ID               pgtype.UUID
+	Canal            string
+	Previa           string
+	NaoLidas         int32
+	UltimaMensagemEm pgtype.Timestamptz
+	ContatoID        pgtype.UUID
+	ContatoNome      string
+	ContatoIDExterno string
+	Atendimento      string
+	Motivo           pgtype.Text
+	AguardandoDesde  pgtype.Timestamptz
+	AssumidaPor      pgtype.UUID
+}
+
+func (q *Queries) VerConversa(ctx context.Context, arg VerConversaParams) (VerConversaRow, error) {
+	row := q.db.QueryRow(ctx, verConversa, arg.TenantID, arg.ID)
+	var i VerConversaRow
+	err := row.Scan(
+		&i.ID,
+		&i.Canal,
+		&i.Previa,
+		&i.NaoLidas,
+		&i.UltimaMensagemEm,
+		&i.ContatoID,
+		&i.ContatoNome,
+		&i.ContatoIDExterno,
+		&i.Atendimento,
+		&i.Motivo,
+		&i.AguardandoDesde,
+		&i.AssumidaPor,
+	)
+	return i, err
 }
