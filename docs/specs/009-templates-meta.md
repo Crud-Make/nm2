@@ -1,6 +1,6 @@
 # 009 — Templates da Meta
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 23/10/2026 ("aprovo as specs 008 e 009")
 
 ## Definição do dono
 
