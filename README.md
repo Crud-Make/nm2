@@ -79,3 +79,19 @@ go run ./cmd/nm servidor        # http://localhost:8080/healthz
 ```
 
 Os testes rodam no CI (decisão 002). Localmente, `go test ./...` pula os testes que precisam de banco.
+
+### Front (`web/`)
+
+Node pela versão do `.node-version` (fnm), pnpm pelo corepack (versão fixada no `packageManager`).
+Com a API no ar em `:8080`, o Vite repassa `/version` para ela.
+
+```
+corepack enable
+cd web
+pnpm install
+pnpm gerar:api                  # src/api/esquema.d.ts a partir de ../contrato/openapi.yaml
+pnpm dev                        # http://localhost:5173
+```
+
+Contrato mudou: rode `pnpm gerar:api` de novo. Checagens do CI: `pnpm lint`, `pnpm tipos`, `pnpm test`, `pnpm build`.
+O pnpm só instala versão publicada há 14 dias ou mais (`minimumReleaseAge` em `web/pnpm-workspace.yaml`).
