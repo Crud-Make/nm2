@@ -26,6 +26,9 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-marca: var(--marca);
+  --color-marca-texto: var(--marca-texto);
+  --color-marca-suave: var(--marca-suave);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
   --shadow-flutuante: var(--sombra-flutuante);
@@ -38,6 +41,10 @@
  */
 :root {
   --background: #f8fafc;
+  /* painel da marca (login): o marinho da barra lateral do NM ONE */
+  --marca: #111a2c;
+  --marca-texto: #e7f0f9;
+  --marca-suave: #94a8c4;
   --card: #ffffff;
   --foreground: #0f172a;
   --texto-2: #334155;
@@ -128,6 +135,7 @@
  */
 [data-tema="escuro"] {
   --background: #00041a;
+  --marca: #030b1e;
   --card: #081526;
   --foreground: #e7f0f9;
   --texto-2: #c2c9d3;
