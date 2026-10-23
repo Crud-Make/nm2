@@ -1,0 +1,60 @@
+// Package usuario cuida de quem entra no sistema: usuários do escritório, login e sessão (spec 002).
+package usuario
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+// Os números batem com x-limites do contrato; o Security Gate confere a rajada.
+const (
+	janelaLogin       = 15 * time.Minute
+	prazoSessao       = 12 * time.Hour
+	verificacoesJunto = 4 // argon2 usa 19 MiB por verificação: rajada não pode esgotar a memória
+)
+
+// Modulo é o ponto de entrada do usuario: o main o monta e registra as rotas dele.
+type Modulo struct {
+	pool      *pgxpool.Pool
+	validador *Validador
+	falhas    *limite.Contador // por e-mail
+	porIP     *limite.Contador
+	limiteEu  *limite.Contador // por sessão
+	limiteSai *limite.Contador // por sessão
+	argon     chan struct{}
+	conferir  func(hash, senha string) (bool, error) // trocado no teste para contar as verificações
+}
+
+// New recebe o pool de fora porque o main é o dono do ciclo de vida dele.
+func New(pool *pgxpool.Pool) *Modulo {
+	return &Modulo{
+		pool:      pool,
+		validador: &Validador{pool: pool},
+		falhas:    limite.Novo(5, janelaLogin),
+		porIP:     limite.Novo(30, janelaLogin),
+		limiteEu:  limite.Novo(120, time.Minute),
+		limiteSai: limite.Novo(30, time.Minute),
+		argon:     make(chan struct{}, verificacoesJunto),
+		conferir:  conferir,
+	}
+}
+
+// Validador devolve o validador de sessão que os outros módulos passam ao sessao.Proteger.
+func (m *Modulo) Validador() *Validador {
+	return m.validador
+}
+
+// Rotas devolve login, logout e quem sou eu para o servidor montar num mux só.
+func (m *Modulo) Rotas() []rota.Rota {
+	return []rota.Rota{
+		{Metodo: http.MethodPost, Caminho: "/v1/sessao", Handler: m.entrar},
+		{Metodo: http.MethodDelete, Caminho: "/v1/sessao", Handler: sessao.Proteger(m.validador, sessao.Atendente, m.limiteSai, m.sair)},
+		{Metodo: http.MethodGet, Caminho: "/v1/eu", Handler: sessao.Proteger(m.validador, sessao.Atendente, m.limiteEu, m.eu)},
+	}
+}
