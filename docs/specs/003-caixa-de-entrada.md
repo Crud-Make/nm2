@@ -20,6 +20,8 @@ Respostas do Thiago, com as palavras dele (23/10/2026). O que ele não definiu s
 - **Cores (23/10/2026):** "quando tiver no Zap tenha as cores do Zap, quando tiver no Insta as cores do Insta".
   Desenho aprovado em 23/10 ("pode aplicar na tela"): a tela inteira, em fundo claro, assume as cores do canal da conversa aberta; textos "Atendimento automático" no lugar de "IA".
 
+- **Perfil e tema (23/10/2026):** "ali na parte Escritório Demo já vamos botar a bolinha de perfil e acrescentar o dark mode geral". Padrão proposto: bolinha com as iniciais abre um menu com nome, escritório, tema (Claro, Escuro, Sistema) e Sair.
+
 ## Entregas (em partes)
 
 - **Parte A (esta):** login (spec 002, padrão proposto), lista com abas "Precisa de você" e "Todas", filtro por canal,
