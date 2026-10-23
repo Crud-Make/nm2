@@ -7,10 +7,11 @@ import type { Canal } from "@/api/tipos";
 import type { FiltrosDaCaixa } from "../busca";
 import { chaves, INTERVALO_DE_ATUALIZACAO } from "./chaves";
 
-async function buscarPagina({ aba, canal, naoLidas }: FiltrosDaCaixa, cursor: string) {
+async function buscarPagina({ aba, canal, naoLidas, busca }: FiltrosDaCaixa, cursor: string) {
   const query = {
     aba,
     canal,
+    busca,
     naoLidas: naoLidas === 1 ? true : undefined,
     cursor: cursor === "" ? undefined : cursor,
   };
@@ -23,6 +24,24 @@ export function useConversas(filtros: FiltrosDaCaixa) {
     queryFn: ({ pageParam }) => buscarPagina(filtros, pageParam),
     initialPageParam: "",
     getNextPageParam: (pagina) => pagina.proximoCursor,
+    placeholderData: keepPreviousData,
+    refetchInterval: INTERVALO_DE_ATUALIZACAO,
+  });
+}
+
+// o número de cada aba usa os mesmos filtros da lista (spec 010, cenário 8)
+async function contar({ canal, naoLidas, busca }: FiltrosDaCaixa) {
+  const query = { canal, busca, naoLidas: naoLidas === 1 ? true : undefined };
+  return exigir(
+    await cliente.GET("/v1/conversas/contagem", { params: { query } }),
+    "contar conversas",
+  );
+}
+
+export function useContagem(filtros: FiltrosDaCaixa) {
+  return useQuery({
+    queryKey: chaves.contagem(filtros),
+    queryFn: () => contar(filtros),
     placeholderData: keepPreviousData,
     refetchInterval: INTERVALO_DE_ATUALIZACAO,
   });
