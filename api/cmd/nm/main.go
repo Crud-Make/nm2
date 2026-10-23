@@ -61,7 +61,7 @@ func executar(args []string) error {
 }
 
 // servir espera as requisições em andamento no SIGTERM: deploy sem queda.
-func servir(ctx context.Context, cfg config.Config) error {
+func servir(ctx context.Context, cfg config.Config) (err error) {
 	pool, err := banco.Abrir(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
@@ -76,48 +76,55 @@ func servir(ctx context.Context, cfg config.Config) error {
 	if err := fila.Start(context.WithoutCancel(ctx)); err != nil {
 		return fmt.Errorf("iniciar fila: %w", err)
 	}
-	segredo := []byte(cfg.MetaAppSecret)
-	wa := whatsapp.New(pool, fila, segredo)
-	ig := instagram.New(pool, fila, segredo, meta.HashToken(cfg.InstagramVerifyToken))
+	srv := montarServidor(cfg, pool, fila)
+	// O defer cobre também a falha do ListenAndServe: a fila já está rodando e precisa parar.
+	defer func() { err = errors.Join(err, desligar(srv, fila)) }()
 
-	srv := &http.Server{
-		Addr:              cfg.Endereco,
-		Handler:           servidor.Novo(pool, versao, append(wa.Rotas(), ig.Rotas()...)...),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
 	falhou := make(chan error, 1)
 	go func() { falhou <- srv.ListenAndServe() }()
-	slog.Info("servidor no ar", "endereco", cfg.Endereco, "versao", versao)
+	slog.InfoContext(ctx, "servidor no ar", "endereco", cfg.Endereco, "versao", versao)
 
 	select {
 	case err := <-falhou:
 		return fmt.Errorf("servidor http: %w", err)
 	case <-ctx.Done():
+		return nil
 	}
+}
 
-	return desligar(srv, fila)
+func montarServidor(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx]) *http.Server {
+	segredo := []byte(cfg.MetaAppSecret)
+	wa := whatsapp.New(pool, fila, segredo)
+	ig := instagram.New(pool, fila, segredo, meta.HashToken(cfg.InstagramVerifyToken))
+	return &http.Server{
+		Addr:              cfg.Endereco,
+		Handler:           servidor.New(pool, versao, append(wa.Rotas(), ig.Rotas()...)...),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 }
 
 // desligar para de aceitar requisições e espera as em andamento e os jobs já pegos, até 20 s.
 func desligar(srv *http.Server, fila *river.Client[pgx.Tx]) error {
 	ctx, cancelar := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancelar()
+	var errs []error
 	if err := srv.Shutdown(ctx); err != nil {
-		return fmt.Errorf("desligar servidor: %w", err)
+		errs = append(errs, fmt.Errorf("desligar servidor: %w", err))
 	}
+	// A fila para mesmo se o servidor falhou ao desligar, para nenhum job ficar sem dono.
 	if err := fila.Stop(ctx); err != nil {
-		return fmt.Errorf("parar fila: %w", err)
+		errs = append(errs, fmt.Errorf("parar fila: %w", err))
 	}
-	slog.Info("servidor desligado")
-	return nil
+	slog.InfoContext(ctx, "servidor desligado")
+	return errors.Join(errs...)
 }
 
 func montarFila(pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
 	workers := river.NewWorkers()
-	river.AddWorker(workers, whatsapp.NovoProcessador(pool))
-	river.AddWorker(workers, instagram.NovoProcessador(pool))
+	river.AddWorker(workers, whatsapp.NewProcessador(pool))
+	river.AddWorker(workers, instagram.NewProcessador(pool))
 	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
 		Workers: workers,

@@ -29,6 +29,7 @@ linters:
         - name: dot-imports
         - name: early-return
         - name: error-naming
+        - name: exported # doc de uma linha começando pelo nome (regra 3 do AGENTS.md)
         - name: error-return
         - name: error-strings
         - name: errorf

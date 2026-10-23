@@ -132,16 +132,24 @@ func (c cenario) contar(t *testing.T, sql string, args ...any) int {
 
 func TestVerificar(t *testing.T) {
 	c := novoCenario(t)
-	for nome, caso := range map[string]struct {
-		verify string
-		status int
-	}{"token certo": {verifyDeTeste, http.StatusOK}, "token errado": {"errado", http.StatusForbidden}} {
-		t.Run(nome, func(t *testing.T) {
+	casos := []struct {
+		nome, verify string
+		status       int
+		corpo        string
+	}{
+		{"token certo", verifyDeTeste, http.StatusOK, "777"},
+		{"token errado", "errado", http.StatusForbidden, ""},
+	}
+	for _, caso := range casos {
+		t.Run(caso.nome, func(t *testing.T) {
 			q := url.Values{"hub.mode": {"subscribe"}, "hub.challenge": {"777"}, "hub.verify_token": {caso.verify}}
 			resp := httptest.NewRecorder()
 			c.handler.ServeHTTP(resp, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/webhooks/instagram?"+q.Encode(), nil))
-			if resp.Code != caso.status || (caso.status == http.StatusOK && resp.Body.String() != "777") {
-				t.Fatalf("esperava %d, veio %d %q", caso.status, resp.Code, resp.Body.String())
+			if resp.Code != caso.status {
+				t.Errorf("GET verificar = %d, quero %d", resp.Code, caso.status)
+			}
+			if caso.status == http.StatusOK && resp.Body.String() != caso.corpo {
+				t.Errorf("corpo = %q, quero %q", resp.Body.String(), caso.corpo)
 			}
 		})
 	}
@@ -149,20 +157,29 @@ func TestVerificar(t *testing.T) {
 
 func TestReceber(t *testing.T) {
 	c := novoCenario(t)
-	corpo := corpoIG(t, c.conta, ev("cliente", c.conta, 1000, map[string]any{"message": map[string]any{"mid": aleatorio(t), "text": "oi"}}))
-	for nome, caso := range map[string]struct {
-		assinatura string
-		status     int
-		gravados   int
-	}{"assinado": {assinar(corpo), http.StatusOK, 1}, "sem assinatura": {"", http.StatusUnauthorized, 0}} {
-		t.Run(nome, func(t *testing.T) {
+	casos := []struct {
+		nome     string
+		assinado bool
+		status   int
+		gravados int
+	}{
+		{"assinado", true, http.StatusOK, 1},
+		{"sem assinatura", false, http.StatusUnauthorized, 0},
+	}
+	for _, caso := range casos {
+		t.Run(caso.nome, func(t *testing.T) {
+			corpo := corpoIG(t, c.conta, ev("cliente", c.conta, 1000, map[string]any{"message": map[string]any{"mid": aleatorio(t), "text": "oi"}}))
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/instagram", bytes.NewReader(corpo))
-			req.Header.Set("X-Hub-Signature-256", caso.assinatura)
+			if caso.assinado {
+				req.Header.Set("X-Hub-Signature-256", assinar(corpo))
+			}
 			resp := httptest.NewRecorder()
 			c.handler.ServeHTTP(resp, req)
-			antes := c.contar(t, "SELECT count(*) FROM webhooks_instagram WHERE corpo = $1", corpo)
-			if resp.Code != caso.status || antes < caso.gravados || (caso.gravados == 0 && antes > 1) {
-				t.Fatalf("esperava %d e %d gravado(s); veio %d e %d", caso.status, caso.gravados, resp.Code, antes)
+			if resp.Code != caso.status {
+				t.Errorf("POST webhook = %d, quero %d", resp.Code, caso.status)
+			}
+			if obtido := c.contar(t, "SELECT count(*) FROM webhooks_instagram WHERE corpo = $1", corpo); obtido != caso.gravados {
+				t.Errorf("webhooks gravados = %d, quero %d", obtido, caso.gravados)
 			}
 		})
 	}

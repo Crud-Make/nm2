@@ -24,10 +24,12 @@ type Processador struct {
 	pool *pgxpool.Pool
 }
 
-func NovoProcessador(pool *pgxpool.Pool) *Processador {
+// NewProcessador recebe o pool porque cada item abre a própria transação.
+func NewProcessador(pool *pgxpool.Pool) *Processador {
 	return &Processador{pool: pool}
 }
 
+// Work atende a interface do River; o trabalho de verdade fica em processar, testável sem a fila.
 func (p *Processador) Work(ctx context.Context, job *river.Job[ProcessarArgs]) error {
 	return processar(ctx, p.pool, job.Args.WebhookID)
 }
@@ -80,14 +82,17 @@ func processarValor(ctx context.Context, pool *pgxpool.Pool, w db.WebhookParaPro
 
 func registrarMensagem(ctx context.Context, pool *pgxpool.Pool, tenantID pgtype.UUID, contatos []contatoMeta, bruta json.RawMessage) error {
 	var m mensagemMeta
-	errFormato := json.Unmarshal(bruta, &m)
-	enviadaEm, errData := m.enviadaEm()
-	if errFormato != nil || errData != nil || m.ID == "" || m.From == "" {
+	if err := json.Unmarshal(bruta, &m); err != nil || m.ID == "" || m.From == "" {
 		slog.WarnContext(ctx, "mensagem ignorada: campos obrigatórios ausentes; o corpo cru continua guardado")
 		return nil
 	}
+	enviadaEm, err := m.enviadaEm()
+	if err != nil {
+		slog.WarnContext(ctx, "mensagem ignorada: timestamp ilegível; o corpo cru continua guardado", "erro", err)
+		return nil
+	}
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		contatoID, err := contato.Garantir(ctx, tx, contato.Novo{
+		contatoID, err := contato.Garantir(ctx, tx, contato.Dados{
 			TenantID: tenantID, Canal: canal, IDExterno: m.From, Nome: nomeDe(contatos, m.From),
 		})
 		if err != nil {

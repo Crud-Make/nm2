@@ -11,7 +11,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/contato/internal/db"
 )
 
-type Novo struct {
+// Dados identificam o contato no canal; o nome é só o que o canal informou.
+type Dados struct {
 	TenantID  pgtype.UUID
 	Canal     string
 	IDExterno string
@@ -19,7 +20,7 @@ type Novo struct {
 }
 
 // Garantir é idempotente: o mesmo cliente no mesmo canal devolve sempre o mesmo contato.
-func Garantir(ctx context.Context, tx pgx.Tx, c Novo) (pgtype.UUID, error) {
+func Garantir(ctx context.Context, tx pgx.Tx, c Dados) (pgtype.UUID, error) {
 	id, err := db.New(tx).Garantir(ctx, db.GarantirParams{
 		TenantID:  c.TenantID,
 		Canal:     c.Canal,

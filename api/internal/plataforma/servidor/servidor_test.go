@@ -32,17 +32,17 @@ func TestSaude(t *testing.T) {
 	}
 	for _, c := range casos {
 		t.Run(c.nome, func(t *testing.T) {
-			resp := pedir(t, Novo(bancoFalso{c.banco}, "dev"), c.rota)
+			resp := pedir(t, New(bancoFalso{c.banco}, "dev"), c.rota)
 			if resp.Code != c.status {
-				t.Fatalf("%s: esperava %d, veio %d", c.rota, c.status, resp.Code)
+				t.Errorf("GET %s = %d, quero %d", c.rota, resp.Code, c.status)
 			}
 		})
 	}
 }
 
 func TestVersao(t *testing.T) {
-	resp := pedir(t, Novo(bancoFalso{}, "abc123"), "/version")
+	resp := pedir(t, New(bancoFalso{}, "abc123"), "/version")
 	if resp.Body.String() != "abc123" {
-		t.Fatalf("esperava a versão abc123, veio %q", resp.Body.String())
+		t.Errorf("GET /version = %q, quero %q", resp.Body.String(), "abc123")
 	}
 }

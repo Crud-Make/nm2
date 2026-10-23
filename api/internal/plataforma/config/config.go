@@ -6,6 +6,7 @@ import (
 	"strings"
 )
 
+// Config é o ambiente já validado, para nenhum pacote ler os.Getenv direto.
 type Config struct {
 	DatabaseURL          string
 	Endereco             string // endereço do HTTP, por exemplo ":8080"
@@ -13,7 +14,7 @@ type Config struct {
 	InstagramVerifyToken string // o Instagram tem uma URL de webhook só por app
 }
 
-// getenv é injetado para o teste não depender do ambiente do processo.
+// Carregar recebe getenv injetado para o teste não depender do ambiente do processo.
 func Carregar(getenv func(string) string) (Config, error) {
 	c := Config{
 		DatabaseURL:          getenv("DATABASE_URL"),

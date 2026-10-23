@@ -13,6 +13,7 @@ import (
 // Status de uma mensagem enviada; a ordem de avanço está na query AvancarStatus.
 type Status string
 
+// Os valores são os mesmos gravados na coluna status de mensagens.
 const (
 	Enviada  Status = "enviada"
 	Entregue Status = "entregue"
@@ -20,6 +21,7 @@ const (
 	Falhou   Status = "falhou"
 )
 
+// Avanco agrupa o que identifica a mensagem e o status novo, para a query decidir se avança.
 type Avanco struct {
 	TenantID   pgtype.UUID
 	Canal      string

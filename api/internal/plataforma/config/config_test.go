@@ -11,9 +11,12 @@ func ambiente(valores map[string]string) func(string) string {
 
 func TestCarregar_FaltaVariavelObrigatoria(t *testing.T) {
 	_, err := Carregar(ambiente(nil))
+	if err == nil {
+		t.Fatal("Carregar sem ambiente = nil, quero erro")
+	}
 	for _, nome := range []string{"DATABASE_URL", "META_APP_SECRET", "INSTAGRAM_VERIFY_TOKEN"} {
-		if err == nil || !strings.Contains(err.Error(), nome) {
-			t.Fatalf("esperava erro citando %s, veio %v", nome, err)
+		if !strings.Contains(err.Error(), nome) {
+			t.Errorf("Carregar sem ambiente = %v, quero erro citando %s", err, nome)
 		}
 	}
 }
@@ -24,6 +27,6 @@ func TestCarregar_EnderecoPadrao(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.Endereco != ":8080" {
-		t.Fatalf("endereço padrão: esperava :8080, veio %q", c.Endereco)
+		t.Errorf("Endereco = %q, quero %q", c.Endereco, ":8080")
 	}
 }

@@ -25,7 +25,7 @@ func (h *Hub) Rodar(ctx context.Context) {
 		if conectou {
 			espera = h.esperaInicial
 		}
-		slog.Warn("tempo real: LISTEN caiu, reconectando", "erro", err, "espera", espera)
+		slog.WarnContext(ctx, "tempo real: LISTEN caiu, reconectando", "erro", err, "espera", espera)
 		select {
 		case <-ctx.Done():
 			return
@@ -36,7 +36,7 @@ func (h *Hub) Rodar(ctx context.Context) {
 }
 
 // escutar devolve conectou=true quando o LISTEN chegou a ficar de pé, para zerar a espera.
-func (h *Hub) escutar(ctx context.Context) (bool, error) {
+func (h *Hub) escutar(ctx context.Context) (conectou bool, err error) {
 	ctxConexao, cancelar := context.WithTimeout(ctx, prazoDeConexao)
 	defer cancelar()
 	conn, err := pgx.ConnectConfig(ctxConexao, h.config)
@@ -47,7 +47,7 @@ func (h *Hub) escutar(ctx context.Context) (bool, error) {
 	if _, err := conn.Exec(ctxConexao, "LISTEN "+Canal); err != nil {
 		return false, fmt.Errorf("listen: %w", err)
 	}
-	slog.Info("tempo real: escutando", "canal", Canal)
+	slog.InfoContext(ctx, "tempo real: escutando", "canal", Canal)
 	for {
 		n, err := conn.WaitForNotification(ctx)
 		if err != nil {
@@ -61,6 +61,6 @@ func fechar(ctx context.Context, conn *pgx.Conn) {
 	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancelar()
 	if err := conn.Close(ctx); err != nil {
-		slog.Debug("tempo real: fechar conexão", "erro", err)
+		slog.DebugContext(ctx, "tempo real: fechar conexão", "erro", err)
 	}
 }

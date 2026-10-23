@@ -15,22 +15,26 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/whatsapp/internal/db"
 )
 
-// verificar é o GET com que a Meta confirma a URL; o hub.mode é conferido antes do banco.
+// verificar é o GET com que a Meta confirma a URL; hub.mode e challenge são conferidos antes do banco.
 func (m *Modulo) verificar(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	if q.Get("hub.mode") != "subscribe" {
+	// Devolver o número convertido, e não o texto recebido, impede XSS.
+	challenge, err := strconv.ParseUint(q.Get("hub.challenge"), 10, 64)
+	if q.Get("hub.mode") != "subscribe" || err != nil {
 		http.Error(w, "verificação inválida", http.StatusForbidden)
 		return
 	}
 	canal, err := db.New(m.pool).CanalPorToken(r.Context(), meta.HashToken(r.PathValue("token")))
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.Error(w, "verificação inválida", http.StatusForbidden)
+		return
+	}
+	if err != nil {
 		slog.ErrorContext(r.Context(), "webhook whatsapp: buscar canal", "erro", err)
 		http.Error(w, "erro interno", http.StatusInternalServerError)
 		return
 	}
-	// Devolver o número convertido, e não o texto recebido, impede XSS.
-	challenge, errChallenge := strconv.ParseUint(q.Get("hub.challenge"), 10, 64)
-	if err != nil || errChallenge != nil || !meta.MesmoToken(canal.VerifyTokenHash, q.Get("hub.verify_token")) {
+	if !meta.MesmoToken(canal.VerifyTokenHash, q.Get("hub.verify_token")) {
 		http.Error(w, "verificação inválida", http.StatusForbidden)
 		return
 	}

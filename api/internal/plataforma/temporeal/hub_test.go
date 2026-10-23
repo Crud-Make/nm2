@@ -61,7 +61,7 @@ func TestAviso_StatusSoAvisaQuandoMuda(t *testing.T) {
 	}
 	c.confirmar(t, avancar)
 	if a := receber(t, avisos); a.Tipo != conversa.AvisoMensagemAtualizada || a.ConversaID != nova.ConversaID {
-		t.Fatalf("esperava o aviso de status da mesma conversa; veio %+v", a)
+		t.Fatalf("aviso = %+v, quero o de status da mesma conversa", a)
 	}
 	c.confirmar(t, avancar)
 	nadaChega(t, avisos)
