@@ -26,6 +26,7 @@ type CanaisInstagram struct {
 	TokenCifrado   []byte
 	TokenGravadoEm pgtype.Timestamptz
 	CaiuEm         pgtype.Timestamptz
+	Usuario        pgtype.Text
 }
 
 type CanaisWhatsapp struct {

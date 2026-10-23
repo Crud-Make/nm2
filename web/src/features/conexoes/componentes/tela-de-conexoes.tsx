@@ -31,7 +31,7 @@ export function TelaDeConexoes({ admin, aberto, aoAbrir, movimentacoes, agenda }
           aoTentar={() => void consulta.refetch()}
         />
       ) : (
-        <div className="space-y-4">
+        <div className="divide-y rounded-xl border bg-card">
           {consulta.data.map((conexao) => (
             <Cartao
               key={conexao.tipo}
