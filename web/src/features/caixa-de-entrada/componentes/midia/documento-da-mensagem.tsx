@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import { enderecoDaMidia } from "../../api/midia";
 import { extensaoDoDocumento, type Midia, tamanhoLegivel } from "../../regras/midia";
 import { IconeBaixar } from "./icones-de-midia";
@@ -23,7 +21,9 @@ export function DocumentoDaMensagem({ midia, mensagemId, aviso }: Props) {
         {extensao.slice(0, 4)}
       </span>
       <div className="min-w-0 flex-1">
-        <Nome nome={nome} mensagemId={mensagemId} />
+        <p title={nome} className="truncate text-sm font-medium">
+          {nome}
+        </p>
         <p className="text-[11px] text-muted-foreground tabular-nums">
           {aviso ?? `${extensao} · ${tamanhoLegivel(midia.tamanho)}`}
         </p>
@@ -38,21 +38,5 @@ export function DocumentoDaMensagem({ midia, mensagemId, aviso }: Props) {
         </a>
       )}
     </div>
-  );
-}
-
-function Nome({ nome, mensagemId }: { nome: string; mensagemId?: string }): ReactNode {
-  const classe = "block truncate text-sm font-medium";
-  if (mensagemId === undefined) return <p className={classe}>{nome}</p>;
-  return (
-    <a
-      href={enderecoDaMidia(mensagemId)}
-      target="_blank"
-      rel="noopener noreferrer"
-      title={nome}
-      className={`${classe} hover:underline`}
-    >
-      {nome}
-    </a>
   );
 }
