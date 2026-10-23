@@ -13,6 +13,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp/internal/db"
 )
 
@@ -31,11 +32,11 @@ func NewProcessador(pool *pgxpool.Pool) *Processador {
 
 // Work atende a interface do River; o trabalho de verdade fica em processar, testável sem a fila.
 func (p *Processador) Work(ctx context.Context, job *river.Job[ProcessarArgs]) error {
-	return processar(ctx, p.pool, job.Args.WebhookID)
+	return processar(ctx, p.pool, river.ClientFromContext[pgx.Tx](ctx), job.Args.WebhookID)
 }
 
 // Cada item roda na própria transação e é idempotente: se um falhar, o job tenta de novo sem duplicar os outros.
-func processar(ctx context.Context, pool *pgxpool.Pool, webhookID string) error {
+func processar(ctx context.Context, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], webhookID string) error {
 	var id pgtype.UUID
 	if err := id.Scan(webhookID); err != nil {
 		return river.JobCancel(fmt.Errorf("id do webhook inválido: %w", err))
@@ -50,7 +51,7 @@ func processar(ctx context.Context, pool *pgxpool.Pool, webhookID string) error 
 	}
 	for _, entrada := range n.Entry {
 		for _, mudanca := range entrada.Changes {
-			if err := processarValor(ctx, pool, w, id, mudanca.Value); err != nil {
+			if err := processarValor(ctx, pool, fila, w, id, mudanca.Value); err != nil {
 				return err
 			}
 		}
@@ -58,7 +59,7 @@ func processar(ctx context.Context, pool *pgxpool.Pool, webhookID string) error 
 	return nil
 }
 
-func processarValor(ctx context.Context, pool *pgxpool.Pool, w db.WebhookParaProcessarRow, id pgtype.UUID, v valor) error {
+func processarValor(ctx context.Context, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], w db.WebhookParaProcessarRow, id pgtype.UUID, v valor) error {
 	if v.Metadata.PhoneNumberID != w.PhoneNumberID {
 		slog.ErrorContext(ctx, "webhook whatsapp em quarentena: número de outro canal", "webhook_id", id.String())
 		motivo := pgtype.Text{String: "phone_number_id não pertence ao canal do token", Valid: true}
@@ -68,7 +69,7 @@ func processarValor(ctx context.Context, pool *pgxpool.Pool, w db.WebhookParaPro
 		return nil
 	}
 	for _, bruta := range v.Messages {
-		if err := registrarMensagem(ctx, pool, w.TenantID, v.Contacts, bruta); err != nil {
+		if err := registrarMensagem(ctx, pool, fila, w.TenantID, v.Contacts, bruta); err != nil {
 			return err
 		}
 	}
@@ -80,7 +81,7 @@ func processarValor(ctx context.Context, pool *pgxpool.Pool, w db.WebhookParaPro
 	return nil
 }
 
-func registrarMensagem(ctx context.Context, pool *pgxpool.Pool, tenantID pgtype.UUID, contatos []contatoMeta, bruta json.RawMessage) error {
+func registrarMensagem(ctx context.Context, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], tenantID pgtype.UUID, contatos []contatoMeta, bruta json.RawMessage) error {
 	var m mensagemMeta
 	if err := json.Unmarshal(bruta, &m); err != nil || m.ID == "" || m.From == "" {
 		slog.WarnContext(ctx, "mensagem ignorada: campos obrigatórios ausentes; o corpo cru continua guardado")
@@ -98,11 +99,17 @@ func registrarMensagem(ctx context.Context, pool *pgxpool.Pool, tenantID pgtype.
 		if err != nil {
 			return err
 		}
-		_, _, err = conversa.RegistrarRecebida(ctx, tx, conversa.Mensagem{
+		mensagemID, nova, err := conversa.RegistrarRecebida(ctx, tx, conversa.Mensagem{
 			TenantID: tenantID, ContatoID: contatoID, Canal: canal, IDExterno: m.ID,
 			Tipo: m.tipo(), Previa: m.previa(), Conteudo: bruta, EnviadaEm: enviadaEm,
 		})
-		return err
+		if err != nil || !nova {
+			return err
+		}
+		if r, ok := midiaRecebida(tenantID, mensagemID, bruta); ok {
+			return midia.Receber(ctx, tx, fila, r)
+		}
+		return nil
 	})
 }
 
