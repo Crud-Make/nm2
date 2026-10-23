@@ -1,0 +1,150 @@
+package conversa
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+)
+
+// Cenários da spec 003 cobertos aqui pela rota: 2, 6, 9, 11, 12, 26 e 27, e o 401 sem sessão.
+
+// sessoesFalsas: o token é a chave; o login de verdade é de outro módulo.
+type sessoesFalsas map[string]sessao.Identidade
+
+func (s sessoesFalsas) Validar(_ context.Context, hash []byte) (sessao.Identidade, error) {
+	for token, id := range s {
+		if string(sessao.HashToken(token)) == string(hash) {
+			return id, nil
+		}
+	}
+	return sessao.Identidade{}, sessao.ErrSemSessao
+}
+
+type caixaDeTeste struct {
+	h      http.Handler
+	sessao sessoesFalsas
+}
+
+func novaCaixaDeTeste(t *testing.T, e escritorio, nomes map[pgtype.UUID]string) caixaDeTeste {
+	t.Helper()
+	s := sessoesFalsas{}
+	buscar := func(_ context.Context, _ pgtype.UUID, _ []pgtype.UUID) (map[pgtype.UUID]string, error) {
+		return nomes, nil
+	}
+	return caixaDeTeste{h: servidor.New(e.pool, "teste", New(e.pool).RotasCaixa(s, buscar)...), sessao: s}
+}
+
+// pedir faz a requisição como o usuário do tenant; token vazio vai sem cookie.
+func (c caixaDeTeste) pedir(t *testing.T, token, metodo, caminho string) (int, map[string]any) {
+	t.Helper()
+	r := httptest.NewRequestWithContext(t.Context(), metodo, caminho, strings.NewReader(""))
+	if token != "" {
+		r.Header.Set("Cookie", sessao.NomeCookie+"="+token)
+	}
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, r)
+	var corpo map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &corpo) // corpo vazio fica nil
+	return w.Code, corpo
+}
+
+func (c caixaDeTeste) logar(token string, e escritorio, usuario pgtype.UUID) {
+	c.sessao[token] = sessao.Identidade{TenantID: e.tenant, UsuarioID: usuario, Papel: sessao.Atendente}
+}
+
+func TestRotasCaixa_AssumirEDevolver(t *testing.T) {
+	e := novoEscritorio(t, testebanco.Pool(t))
+	e.receber(t, "whatsapp", "551190", "w1", base)
+	conversa := e.todas(t, Filtro{})[0].ID
+	e.passarAoHumano(t, conversa)
+	ana, bia := e.atendente(t, "Ana"), e.atendente(t, "Bia")
+	c := novaCaixaDeTeste(t, e, map[pgtype.UUID]string{ana: "Ana", bia: "Bia"})
+	c.logar("ana", e, ana)
+	c.logar("bia", e, bia)
+	url := "/v1/conversas/" + conversa.String()
+
+	if st, _ := c.pedir(t, "", http.MethodPost, url+"/assumir"); st != http.StatusUnauthorized {
+		t.Errorf("sem sessão = %d, quero 401", st)
+	}
+	for range 2 { // repetir pelo mesmo atendente dá o mesmo resultado
+		st, corpo := c.pedir(t, "ana", http.MethodPost, url+"/assumir")
+		if st != http.StatusOK || corpo["atendimento"] != "humano" || corpo["assumidaPor"].(map[string]any)["nome"] != "Ana" {
+			t.Fatalf("Ana assumir = %d %v, quero 200 humano com Ana", st, corpo)
+		}
+	}
+	if st, corpo := c.pedir(t, "bia", http.MethodPost, url+"/assumir"); st != http.StatusConflict || !strings.Contains(corpo["title"].(string), "Ana") {
+		t.Errorf("Bia assumir = %d %v, quero 409 com o nome da Ana", st, corpo)
+	}
+	if st, _ := c.pedir(t, "bia", http.MethodPost, url+"/devolver"); st != http.StatusConflict {
+		t.Errorf("Bia devolver = %d, quero 409", st)
+	}
+	st, corpo := c.pedir(t, "ana", http.MethodPost, url+"/devolver")
+	if st != http.StatusOK || corpo["atendimento"] != "ia" || corpo["assumidaPor"] != nil || corpo["motivo"] != nil {
+		t.Errorf("Ana devolver = %d %v, quero 200 ia sem quem assumiu nem motivo", st, corpo)
+	}
+}
+
+func TestRotasCaixa_OutroTenant404(t *testing.T) {
+	pool := testebanco.Pool(t)
+	a, b := novoEscritorio(t, pool), novoEscritorio(t, pool)
+	a.receber(t, "whatsapp", "551190", "w-a", base)
+	conversaA := a.todas(t, Filtro{})[0].ID
+	c := novaCaixaDeTeste(t, b, nil)
+	c.logar("b", b, b.atendente(t, "Bia"))
+	url := "/v1/conversas/" + conversaA.String()
+	for _, pedido := range [][2]string{
+		{http.MethodGet, url}, {http.MethodGet, url + "/mensagens"},
+		{http.MethodPost, url + "/assumir"}, {http.MethodPost, url + "/devolver"},
+	} {
+		if st, _ := c.pedir(t, "b", pedido[0], pedido[1]); st != http.StatusNotFound {
+			t.Errorf("%s %s do outro tenant = %d, quero 404", pedido[0], pedido[1], st)
+		}
+	}
+}
+
+func TestRotasCaixa_ListaComFiltros(t *testing.T) {
+	e := novoEscritorio(t, testebanco.Pool(t))
+	e.receber(t, "whatsapp", "551190", "w1", base)
+	e.receber(t, "instagram", "ig1", "i1", base)
+	c := novaCaixaDeTeste(t, e, nil)
+	c.logar("ana", e, e.atendente(t, "Ana"))
+	for _, ruim := range []string{"?canal=sms", "?aba=minhas", "?cursor=adulterado", "?limite=0", "?naoLidas=talvez"} {
+		if st, _ := c.pedir(t, "ana", http.MethodGet, "/v1/conversas"+ruim); st != http.StatusBadRequest {
+			t.Errorf("%s = %d, quero 400", ruim, st)
+		}
+	}
+	st, corpo := c.pedir(t, "ana", http.MethodGet, "/v1/conversas?canal=instagram&naoLidas=1")
+	itens, _ := corpo["itens"].([]any)
+	if st != http.StatusOK || len(itens) != 1 {
+		t.Fatalf("filtro instagram = %d %v, quero 1 conversa", st, corpo)
+	}
+	if contato := itens[0].(map[string]any)["contato"].(map[string]any); contato["telefone"] != nil {
+		t.Errorf("Instagram mostrou telefone: %v", contato)
+	}
+	if _, corpo := c.pedir(t, "ana", http.MethodGet, "/v1/conversas?aba=precisa"); len(corpo["itens"].([]any)) != 0 {
+		t.Errorf("aba precisa trouxe conversa que está com a IA: %v", corpo)
+	}
+}
+
+func TestParaJSON_NomePadraoETipoDesconhecido(t *testing.T) {
+	c := Resumo{Canal: "instagram", ContatoIDExterno: "igsid"}.paraJSON(nil)
+	if c.Contato.Nome != "Cliente do Instagram" || c.Contato.Telefone != "" {
+		t.Errorf("contato do Instagram sem nome = %+v", c.Contato)
+	}
+	m := Item{Tipo: "hologram", Direcao: "entrada", Status: "recebida"}.paraJSON(nil)
+	if m.Tipo != "nao_suportada" || m.Direcao != "recebida" {
+		t.Errorf("mensagem de tipo desconhecido = %+v", m)
+	}
+	if texto := (Item{Tipo: "text", Conteudo: []byte(`{"text":{"body":"oi"}}`)}).paraJSON(nil).Texto; texto != "oi" {
+		t.Errorf("texto do WhatsApp = %q, quero oi", texto)
+	}
+}
