@@ -1,0 +1,6 @@
+saveExact: true
+# 14 dias em minutos: versão recém-publicada espera antes de entrar (ataque de cadeia costuma cair nesse prazo)
+minimumReleaseAge: 20160
+allowBuilds:
+  # o postinstall do msw só copia o service worker do navegador; os testes usam o msw/node
+  msw: false

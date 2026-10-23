@@ -3,7 +3,7 @@ name: ci
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
-  # Na main, só os jobs de Go rodam: deixam o cache pronto, porque PR só reaproveita cache salvo na main.
+  # Na main, só os jobs de Go e do front rodam: deixam o cache pronto, porque PR só reaproveita cache salvo na main.
   push:
     branches: [main]
 
@@ -92,9 +92,43 @@ jobs:
       - name: go test -race (Postgres de verdade)
         run: go test -race ./...
 
+  web:
+    runs-on: ubuntu-latest
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: pnpm pelo corepack (versão do packageManager)
+        run: corepack enable
+      - name: Caminho do store do pnpm
+        id: pnpm
+        run: echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - name: Tipos gerados do contrato (rota ou JSON mudou e o front não, o tsc quebra)
+        run: pnpm gerar:api
+      - name: Oxlint + oxfmt
+        run: pnpm lint
+      - name: tsc --noEmit
+        run: pnpm tipos
+      - name: Vitest
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+
   # Último job: só roda se todos os anteriores passaram. Novos jobs de CI entram no `needs`.
   auto-merge:
-    needs: [trava-pr, travas, go-lint, go-test]
+    needs: [trava-pr, travas, go-lint, go-test, web]
     if: >-
       github.event_name == 'pull_request' &&
       !github.event.pull_request.draft &&
