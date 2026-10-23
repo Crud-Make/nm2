@@ -3,6 +3,8 @@ import { delay, http, HttpResponse } from "msw";
 import type { ConversaResumo } from "@/api/tipos";
 
 import { criarConversas, criarMensagens } from "./dados";
+import { handlersDeEnvio } from "./envio";
+import { handlersDeMidia } from "./midias";
 
 interface Opcoes {
   eu: { id: string; nome: string };
@@ -111,11 +113,24 @@ function handlersDeEscrita(conversas: Conversas, eu: Opcoes["eu"]) {
   ];
 }
 
+const DIA = 24 * 60 * 60 * 1000;
+
+// janela de 24 h contada da última mensagem: as conversas paradas há mais de um dia ficam fechadas
+function abrirJanelas(conversas: Conversas): Conversas {
+  return conversas.map((c) => ({
+    ...c,
+    janelaAbertaAte: new Date(Date.parse(c.ultimaMensagemEm) + DIA).toISOString(),
+  }));
+}
+
 // cada chamada cria o próprio estado: testes não vazam um para o outro
 export function criarHandlersDaCaixa({ eu, latencia = 0 }: Opcoes) {
-  const conversas = criarConversas();
+  const conversas = abrirJanelas(criarConversas());
+  const mensagens = criarMensagens();
   return [
-    ...handlersDeLeitura(conversas, criarMensagens(), latencia),
+    ...handlersDeEnvio({ conversas, mensagens, eu, latencia }),
+    ...handlersDeLeitura(conversas, mensagens, latencia),
     ...handlersDeEscrita(conversas, eu),
+    ...handlersDeMidia(),
   ];
 }

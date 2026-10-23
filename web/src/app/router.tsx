@@ -90,7 +90,9 @@ const caixa = createRoute({
     const navegar = caixa.useNavigate();
     const aoMudar = (mudanca: Partial<FiltrosDaCaixa>) =>
       void navegar({ search: (atual) => ({ ...atual, ...mudanca }) });
-    return <CaixaDeEntrada filtros={filtros} euId={usuario.id} aoMudar={aoMudar} />;
+    return (
+      <CaixaDeEntrada filtros={filtros} euId={usuario.id} euNome={usuario.nome} aoMudar={aoMudar} />
+    );
   },
 });
 

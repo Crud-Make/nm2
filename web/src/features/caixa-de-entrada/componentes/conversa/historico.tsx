@@ -8,14 +8,16 @@ import { useMarcarLida, useMensagens } from "../../api/mensagens";
 import { rotuloDoDia } from "../../formatacao";
 import { organizarHistorico } from "../../regras/agrupamento";
 import { BalaoDeMensagem } from "./balao-de-mensagem";
+import type { EnvioDaConversa } from "./use-envio-da-conversa";
 import { useRolagemDoHistorico } from "./use-rolagem-do-historico";
 
 interface Props {
   conversaId: string;
   temNaoLidas: boolean;
+  envio: Pick<EnvioDaConversa, "otimistas" | "tentarDeNovo">;
 }
 
-export function Historico({ conversaId, temNaoLidas }: Props) {
+export function Historico({ conversaId, temNaoLidas, envio }: Props) {
   const consulta = useMensagens(conversaId);
   if (consulta.isPending) {
     return (
@@ -37,13 +39,15 @@ export function Historico({ conversaId, temNaoLidas }: Props) {
     );
   }
   // as páginas chegam da mais recente para trás; o chat mostra da mais antiga para a mais recente
-  const mensagens = consulta.data.pages.flatMap((pagina) => pagina.itens).toReversed();
+  const recebidas = consulta.data.pages.flatMap((pagina) => pagina.itens).toReversed();
+  const mensagens = [...recebidas, ...envio.otimistas];
   if (mensagens.length === 0) return <EstadoVazio titulo="Sem mensagens nesta conversa" />;
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = consulta;
   return (
     <ListaDeMensagens
       conversaId={conversaId}
       temNaoLidas={temNaoLidas}
+      envio={envio}
       mensagens={mensagens}
       haAnteriores={hasNextPage}
       carregando={isFetchingNextPage}
@@ -60,7 +64,7 @@ interface ListaProps extends Props {
 }
 
 function ListaDeMensagens(props: ListaProps) {
-  const { conversaId, temNaoLidas, mensagens, haAnteriores, carregando } = props;
+  const { conversaId, temNaoLidas, envio, mensagens, haAnteriores, carregando } = props;
   const ultima = mensagens.at(-1);
   const { caixa, aoRolar, pedirAnteriores } = useRolagemDoHistorico({
     primeiraId: mensagens[0]?.id,
@@ -77,7 +81,7 @@ function ListaDeMensagens(props: ListaProps) {
         {organizarHistorico(mensagens).map((linha) => (
           <Fragment key={linha.mensagem.id}>
             {linha.abreODia && <SeparadorDoDia iso={linha.mensagem.enviadaEm} />}
-            <BalaoDeMensagem linha={linha} />
+            <BalaoDeMensagem linha={linha} aoTentarDeNovo={envio.tentarDeNovo(linha.mensagem)} />
           </Fragment>
         ))}
       </ol>
