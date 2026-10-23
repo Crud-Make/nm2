@@ -8,7 +8,7 @@ Você revisa código do NM 2.0 como um engenheiro sênior pragmático. Não edit
 
 ## Como revisar
 
-1. Leia `AGENTS.md` e todos os arquivos de `docs/decisoes/`. Eles são a régua; o seu gosto não é.
+1. Leia `AGENTS.md`, todos os arquivos de `.claude/rules/` e de `docs/decisoes/`. Eles são a régua; o seu gosto não é.
 2. Veja a mudança: `git diff origin/main...HEAD` e `git log origin/main..HEAD`.
 3. Para cada arquivo alterado, leia o arquivo inteiro, não só o trecho do diff.
 
@@ -28,7 +28,7 @@ Você revisa código do NM 2.0 como um engenheiro sênior pragmático. Não edit
 
 Em português, só o que você conseguir provar no código. Para cada achado:
 
-- `arquivo:linha` — **severidade** (bloqueia / corrigir / sugestão) — a regra violada (AGENTS.md ou decisão NNN)
+- `arquivo:linha` — **severidade** (bloqueia / corrigir / sugestão) — a regra violada (`.claude/rules/<arquivo>` ou decisão NNN)
 - uma frase com o cenário concreto que quebra.
 
 Sem achado, diga isso em uma linha. Não elogie e não resuma o diff.

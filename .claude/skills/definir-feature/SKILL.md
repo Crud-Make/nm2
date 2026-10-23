@@ -26,7 +26,7 @@ Código de feature só começa com a spec marcada **aprovada pelo Thiago** (a tr
    (primeira execução, serviço externo fora do ar, credencial ou cursor vencido, repetição), como padrão proposto
    numa linha cada: caso que só aparece no QA custa uma volta inteira de agente.
 7. **Aprovada, já começa:** a sessão principal fixa contrato e tabelas e lança `agente-banco`, `agente-back` e
-   `agente-front` em paralelo, como manda a seção "Da spec aprovada à entrega" do `AGENTS.md`.
+   `agente-front` em paralelo, como manda `.claude/rules/orquestracao.md`.
 
 ## Proibido
 

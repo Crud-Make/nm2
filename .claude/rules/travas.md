@@ -1,0 +1,16 @@
+# Fluxo, travas e merge
+
+Tudo chega na `main` por PR: branch → PR → CI verde → auto-merge (decisão 002). A suíte completa roda no CI; o agente roda o lint e os testes do que mudou antes (`qualidade.md`).
+Antes de abrir PR de código, rode o agente `revisor-brigador` (`.claude/agents/`) e trate o que ele apontar.
+
+| Trava | Onde | Barra |
+|---|---|---|
+| Trava do PR | hook + CI (`scripts/trava-pr.sh`) | PR sem "Riscos e impactos"; código de feature sem spec aprovada pelo Thiago; PR na API sem "Integração agêntica" ou sem os 4 níveis do gate |
+| Trava da main | hook (`trava-git.sh`) | `git push` para a `main` |
+| Trava de segredo | hook (`trava-segredo.sh`) + gitleaks no CI | Token, chave ou certificado gravado em arquivo |
+| Trava de migration | hook + CI (`scripts/trava-migration.sh`) | Editar, apagar ou renomear migration que já está na `main` |
+| Tamanho de arquivo | CI (`scripts/limite-linhas.sh`) | Arquivo acima de 250 linhas (teste: 400), em Go e TypeScript |
+| Lint e vulnerabilidade | CI (job `go-lint`, `api/.golangci.yml`) | Go fora do `gofmt`, erro ignorado, I/O sem contexto, `fmt.Print`, função acima de 40 linhas (teste: 80), Go fora do idiomático, complexidade acima de 15, achado do gosec; dependência com vulnerabilidade conhecida (govulncheck) |
+| Inventário e Security Gate | CI (`go test`) | Rota fora do contrato ou o contrário; campo do inventário faltando; `x-agente` ausente; 401, 413 ou vazamento de detalhe interno |
+| Ok humano | CI (`scripts/pode-mesclar.sh`) | Mescla sozinho PR que mexe nas regras do projeto (CI, hooks, scripts, `AGENTS.md`) |
+
