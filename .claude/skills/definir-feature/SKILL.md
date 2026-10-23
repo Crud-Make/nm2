@@ -22,6 +22,8 @@ Código de feature só começa com a spec marcada **aprovada pelo Thiago** (a tr
 4. **Mostrar o resumo** (5 linhas no máximo) e perguntar se está certo.
 5. **Status:** só com o "aprovado" explícito dele a linha vira
    `- **Status:** aprovada pelo Thiago em DD/MM/AAAA`. Antes disso fica `- **Status:** rascunho`.
+6. **Aprovada, já começa:** a sessão principal fixa contrato e tabelas e lança `agente-banco`, `agente-back` e
+   `agente-front` em paralelo, como manda a seção "Da spec aprovada à entrega" do `AGENTS.md`.
 
 ## Proibido
 
