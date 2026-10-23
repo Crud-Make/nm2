@@ -32,22 +32,28 @@ export function IconeCanal({ canal, className }: { canal: Canal; className?: str
 }
 
 const descricaoDoStatus: Record<Mensagem["status"], string> = {
+  enviando: "Enviando",
   recebida: "Recebida",
   enviada: "Enviada",
   entregue: "Entregue",
   lida: "Lida",
-  falhou: "Falhou ao enviar",
+  tocada: "Ouvida",
+  falhou: "Não enviada",
 };
 
 function corDoStatus(status: Mensagem["status"]): string {
-  if (status === "lida") return "text-lido";
+  if (status === "lida" || status === "tocada") return "text-lido";
   if (status === "falhou") return "text-destructive";
   return "text-muted-foreground";
 }
 
-function caminhoDoStatus(status: Mensagem["status"]): string {
-  if (status === "falhou") return "M12 3v6M12 13h.01";
-  if (status === "entregue" || status === "lida") return "M1 8.5l3.5 3.5L12 4M9 11l1 1 7.5-8";
+// relógio, um tique, dois tiques, dois azuis, ou o alerta vermelho (spec 005, cenário 10)
+function desenhoDoStatus(status: Mensagem["status"]): string {
+  if (status === "enviando") return "M12 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M12 5v3l2 1.5";
+  if (status === "falhou")
+    return "M12 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M12 5.5v3M12 11h.01";
+  if (status === "entregue" || status === "lida" || status === "tocada")
+    return "M1 8.5l3.5 3.5L12 4M9 11l1 1 7.5-8";
   return "M5 8.5l3.5 3.5L16 4";
 }
 
@@ -64,7 +70,7 @@ export function IconeStatus({ status }: { status: Mensagem["status"] }) {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path d={caminhoDoStatus(status)} />
+      <path d={desenhoDoStatus(status)} />
     </svg>
   );
 }
