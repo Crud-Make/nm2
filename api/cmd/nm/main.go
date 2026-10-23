@@ -17,8 +17,10 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
+	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 	"github.com/Crud-Make/nm2/api/migrations"
@@ -74,11 +76,13 @@ func servir(ctx context.Context, cfg config.Config) error {
 	if err := fila.Start(context.WithoutCancel(ctx)); err != nil {
 		return fmt.Errorf("iniciar fila: %w", err)
 	}
-	wa := whatsapp.New(pool, fila, []byte(cfg.MetaAppSecret))
+	segredo := []byte(cfg.MetaAppSecret)
+	wa := whatsapp.New(pool, fila, segredo)
+	ig := instagram.New(pool, fila, segredo, meta.HashToken(cfg.InstagramVerifyToken))
 
 	srv := &http.Server{
 		Addr:              cfg.Endereco,
-		Handler:           servidor.Novo(pool, versao, wa.Rotas()...),
+		Handler:           servidor.Novo(pool, versao, append(wa.Rotas(), ig.Rotas()...)...),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		IdleTimeout:       60 * time.Second,
@@ -113,6 +117,7 @@ func desligar(srv *http.Server, fila *river.Client[pgx.Tx]) error {
 func montarFila(pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, whatsapp.NovoProcessador(pool))
+	river.AddWorker(workers, instagram.NovoProcessador(pool))
 	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
 		Workers: workers,

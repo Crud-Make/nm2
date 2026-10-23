@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"strconv"
 	"time"
-	"unicode/utf8"
 
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 )
@@ -71,14 +70,7 @@ func (m mensagemMeta) tipo() string {
 }
 
 func (m mensagemMeta) previa() string {
-	if m.Type != "text" {
-		return "[" + m.tipo() + "]"
-	}
-	const tamanho = 100
-	if utf8.RuneCountInString(m.Text.Body) <= tamanho {
-		return m.Text.Body
-	}
-	return string([]rune(m.Text.Body)[:tamanho]) + "…"
+	return conversa.Previa(m.tipo(), m.Text.Body)
 }
 
 func (m mensagemMeta) enviadaEm() (time.Time, error) {

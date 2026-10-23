@@ -26,3 +26,25 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo
   AND (sqlc.arg(status)::text = 'falhou'
        OR array_position(ARRAY['na_fila', 'enviando', 'enviada', 'entregue', 'lida'], status)
         < array_position(ARRAY['na_fila', 'enviando', 'enviada', 'entregue', 'lida'], sqlc.arg(status)::text));
+
+-- name: AtualizarPorEnviada :exec
+UPDATE conversas
+SET previa             = CASE WHEN sqlc.arg(enviada_em) >= ultima_mensagem_em THEN sqlc.arg(previa) ELSE previa END,
+    ultima_mensagem_em = GREATEST(ultima_mensagem_em, sqlc.arg(enviada_em))
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: MarcarLidasAte :execrows
+UPDATE mensagens m SET status = 'lida'
+FROM mensagens alvo
+WHERE alvo.tenant_id = sqlc.arg(tenant_id) AND alvo.canal = sqlc.arg(canal) AND alvo.id_externo = sqlc.arg(id_externo)
+  AND m.tenant_id = alvo.tenant_id AND m.conversa_id = alvo.conversa_id
+  AND m.direcao = 'saida' AND m.enviada_em <= alvo.enviada_em
+  AND m.status IN ('na_fila', 'enviando', 'enviada', 'entregue');
+
+-- name: ApagarConteudo :execrows
+UPDATE mensagens SET tipo = 'apagada', conteudo = '{}'::jsonb
+WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo);
+
+-- name: Reagir :execrows
+UPDATE mensagens SET reacao = sqlc.narg(reacao)
+WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo);

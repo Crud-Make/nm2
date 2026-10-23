@@ -26,3 +26,11 @@ sql:
         package: db
         out: internal/conversa/internal/db
         sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/instagram/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/instagram/internal/db
+        sql_package: pgx/v5

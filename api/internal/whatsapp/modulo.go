@@ -11,9 +11,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 )
 
-// corpoMax é estimado: a Meta não documenta o tamanho de um lote; ajustar medindo.
-const corpoMax = 3 << 20
-
 type Modulo struct {
 	pool    *pgxpool.Pool
 	fila    *river.Client[pgx.Tx]

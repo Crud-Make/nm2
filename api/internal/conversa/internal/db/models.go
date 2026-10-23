@@ -8,6 +8,13 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type CanaisInstagram struct {
+	ID        pgtype.UUID
+	TenantID  pgtype.UUID
+	IgContaID string
+	CriadoEm  pgtype.Timestamptz
+}
+
 type CanaisWhatsapp struct {
 	ID              pgtype.UUID
 	TenantID        pgtype.UUID
@@ -53,12 +60,20 @@ type Mensagen struct {
 	ErroCodigo pgtype.Int4
 	EnviadaEm  pgtype.Timestamptz
 	CriadaEm   pgtype.Timestamptz
+	Reacao     pgtype.Text
 }
 
 type Tenant struct {
 	ID       pgtype.UUID
 	Nome     string
 	CriadoEm pgtype.Timestamptz
+}
+
+type WebhooksInstagram struct {
+	ID         pgtype.UUID
+	Corpo      []byte
+	Quarentena pgtype.Text
+	RecebidoEm pgtype.Timestamptz
 }
 
 type WebhooksWhatsapp struct {

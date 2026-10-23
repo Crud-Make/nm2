@@ -7,17 +7,19 @@ import (
 )
 
 type Config struct {
-	DatabaseURL   string
-	Endereco      string // endereço do HTTP, por exemplo ":8080"
-	MetaAppSecret string // chave do X-Hub-Signature-256 dos webhooks da Meta
+	DatabaseURL          string
+	Endereco             string // endereço do HTTP, por exemplo ":8080"
+	MetaAppSecret        string // chave do X-Hub-Signature-256 dos webhooks da Meta
+	InstagramVerifyToken string // o Instagram tem uma URL de webhook só por app
 }
 
 // getenv é injetado para o teste não depender do ambiente do processo.
 func Carregar(getenv func(string) string) (Config, error) {
 	c := Config{
-		DatabaseURL:   getenv("DATABASE_URL"),
-		Endereco:      getenv("ENDERECO"),
-		MetaAppSecret: getenv("META_APP_SECRET"),
+		DatabaseURL:          getenv("DATABASE_URL"),
+		Endereco:             getenv("ENDERECO"),
+		MetaAppSecret:        getenv("META_APP_SECRET"),
+		InstagramVerifyToken: getenv("INSTAGRAM_VERIFY_TOKEN"),
 	}
 	if c.Endereco == "" {
 		c.Endereco = ":8080"
@@ -29,6 +31,9 @@ func Carregar(getenv func(string) string) (Config, error) {
 	}
 	if c.MetaAppSecret == "" {
 		faltando = append(faltando, "META_APP_SECRET")
+	}
+	if c.InstagramVerifyToken == "" {
+		faltando = append(faltando, "INSTAGRAM_VERIFY_TOKEN")
 	}
 	if len(faltando) > 0 {
 		return Config{}, fmt.Errorf("variáveis de ambiente faltando: %s", strings.Join(faltando, ", "))

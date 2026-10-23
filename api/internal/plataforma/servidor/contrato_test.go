@@ -8,6 +8,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 )
@@ -70,7 +71,8 @@ func lerContrato(t *testing.T) []operacao {
 
 // rotasDosModulos são as rotas de todos os módulos, montados sem banco: só a lista é lida aqui.
 func rotasDosModulos() []rota.Rota {
-	return whatsapp.New(nil, nil, []byte("segredo-do-gate")).Rotas()
+	segredo := []byte("segredo-do-gate")
+	return append(whatsapp.New(nil, nil, segredo).Rotas(), instagram.New(nil, nil, segredo, nil).Rotas()...)
 }
 
 func rotasRegistradas() []rota.Rota {

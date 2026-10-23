@@ -1,0 +1,111 @@
+package instagram
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+
+	"github.com/Crud-Make/nm2/api/internal/contato"
+	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/Crud-Make/nm2/api/internal/instagram/internal/db"
+)
+
+type Processador struct {
+	river.WorkerDefaults[ProcessarArgs]
+	pool *pgxpool.Pool
+}
+
+func NovoProcessador(pool *pgxpool.Pool) *Processador {
+	return &Processador{pool: pool}
+}
+
+func (p *Processador) Work(ctx context.Context, job *river.Job[ProcessarArgs]) error {
+	return processar(ctx, p.pool, job.Args.WebhookID)
+}
+
+// O corpo traz contas de escritórios diferentes: o tenant sai de cada entry, depois da assinatura já conferida.
+func processar(ctx context.Context, pool *pgxpool.Pool, webhookID string) error {
+	var id pgtype.UUID
+	if err := id.Scan(webhookID); err != nil {
+		return river.JobCancel(fmt.Errorf("id do webhook inválido: %w", err))
+	}
+	q := db.New(pool)
+	corpo, err := q.WebhookParaProcessar(ctx, id)
+	if err != nil {
+		return fmt.Errorf("buscar webhook: %w", err)
+	}
+	var n notificacao
+	if err := json.Unmarshal(corpo, &n); err != nil {
+		return river.JobCancel(fmt.Errorf("corpo ilegível: %w", err))
+	}
+	for _, entrada := range n.Entry {
+		tenantID, err := q.TenantDaConta(ctx, entrada.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			slog.ErrorContext(ctx, "webhook instagram em quarentena: conta sem canal", "webhook_id", webhookID)
+			if err := q.AnotarQuarentena(ctx, db.AnotarQuarentenaParams{ID: id, Motivo: "conta " + entrada.ID + " sem canal"}); err != nil {
+				return fmt.Errorf("anotar quarentena: %w", err)
+			}
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("buscar canal: %w", err)
+		}
+		for _, e := range entrada.Messaging {
+			if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return aplicar(ctx, tx, tenantID, e) }); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func aplicar(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, e evento) error {
+	switch {
+	case e.Reaction != nil:
+		emoji := e.Reaction.Emoji
+		if e.Reaction.Action == "unreact" {
+			emoji = ""
+		}
+		return conversa.Reagir(ctx, tx, conversa.Ref{TenantID: tenantID, Canal: canal, IDExterno: e.Reaction.Mid}, emoji)
+	case e.Read != nil:
+		return conversa.MarcarLidasAte(ctx, tx, conversa.Ref{TenantID: tenantID, Canal: canal, IDExterno: e.Read.Mid})
+	case e.Message != nil:
+		return registrarMensagem(ctx, tx, tenantID, e)
+	}
+	return nil
+}
+
+func registrarMensagem(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, e evento) error {
+	var m mensagemMeta
+	if err := json.Unmarshal(e.Message, &m); err != nil || m.Mid == "" {
+		slog.WarnContext(ctx, "mensagem do instagram ignorada: campos obrigatórios ausentes; o corpo cru continua guardado")
+		return nil
+	}
+	if m.IsDeleted {
+		return conversa.ApagarConteudo(ctx, tx, conversa.Ref{TenantID: tenantID, Canal: canal, IDExterno: m.Mid})
+	}
+	cliente := e.Sender.ID
+	if m.IsEcho {
+		cliente = e.Recipient.ID
+	}
+	contatoID, err := contato.Garantir(ctx, tx, contato.Novo{TenantID: tenantID, Canal: canal, IDExterno: cliente})
+	if err != nil {
+		return err
+	}
+	dados := conversa.Mensagem{
+		TenantID: tenantID, ContatoID: contatoID, Canal: canal, IDExterno: m.Mid,
+		Tipo: m.tipo(), Previa: m.previa(), Conteudo: e.Message, EnviadaEm: time.UnixMilli(e.Timestamp).UTC(),
+	}
+	if m.IsEcho {
+		return conversa.RegistrarSaida(ctx, tx, dados)
+	}
+	return conversa.RegistrarRecebida(ctx, tx, dados)
+}

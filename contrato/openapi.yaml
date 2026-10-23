@@ -101,3 +101,47 @@ paths:
         "404": { description: Canal não encontrado }
         "413": { description: Corpo acima de 3 MB }
         "500": { description: Falha ao gravar; a Meta reenvia }
+  /webhooks/instagram:
+    get:
+      operationId: verificarWebhookInstagram
+      summary: Verificação da URL de callback pela Meta (uma por app)
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: nenhum
+      x-limites: { rate-limit: nenhum, corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: quem chama é a Meta
+      parameters:
+        - { name: hub.mode, in: query, required: true, schema: { type: string, enum: [subscribe] } }
+        - { name: hub.challenge, in: query, required: true, schema: { type: string } }
+        - { name: hub.verify_token, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Devolve o hub.challenge
+          content:
+            text/plain:
+              schema: { type: string }
+        "403": { description: Verificação inválida }
+    post:
+      operationId: receberWebhookInstagram
+      summary: Notificação do Direct; grava o corpo cru e enfileira o processamento
+      x-auth: assinatura-meta
+      x-papel: nenhum
+      x-tenant: corpo-assinado
+      x-limites: { rate-limit: nenhum, corpo-max: 3145728 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: quem chama é a Meta
+      parameters:
+        - { name: X-Hub-Signature-256, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200": { description: Recebido }
+        "401": { description: Assinatura ausente ou inválida }
+        "413": { description: Corpo acima de 3 MB }
+        "500": { description: Falha ao gravar; a Meta reenvia }

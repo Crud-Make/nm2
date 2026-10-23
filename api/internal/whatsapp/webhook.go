@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp/internal/db"
 )
 
@@ -21,7 +22,7 @@ func (m *Modulo) verificar(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "verificação inválida", http.StatusForbidden)
 		return
 	}
-	canal, err := db.New(m.pool).CanalPorToken(r.Context(), hashToken(r.PathValue("token")))
+	canal, err := db.New(m.pool).CanalPorToken(r.Context(), meta.HashToken(r.PathValue("token")))
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		slog.ErrorContext(r.Context(), "webhook whatsapp: buscar canal", "erro", err)
 		http.Error(w, "erro interno", http.StatusInternalServerError)
@@ -29,7 +30,7 @@ func (m *Modulo) verificar(w http.ResponseWriter, r *http.Request) {
 	}
 	// Devolver o número convertido, e não o texto recebido, impede XSS.
 	challenge, errChallenge := strconv.ParseUint(q.Get("hub.challenge"), 10, 64)
-	if err != nil || errChallenge != nil || !mesmoToken(canal.VerifyTokenHash, q.Get("hub.verify_token")) {
+	if err != nil || errChallenge != nil || !meta.MesmoToken(canal.VerifyTokenHash, q.Get("hub.verify_token")) {
 		http.Error(w, "verificação inválida", http.StatusForbidden)
 		return
 	}
@@ -40,22 +41,16 @@ func (m *Modulo) verificar(w http.ResponseWriter, r *http.Request) {
 
 // receber não interpreta o corpo: grava e enfileira, para nada se perder se o processamento falhar.
 func (m *Modulo) receber(w http.ResponseWriter, r *http.Request) {
-	corpo, err := io.ReadAll(http.MaxBytesReader(w, r.Body, corpoMax))
-	if err != nil {
-		var grande *http.MaxBytesError
-		if errors.As(err, &grande) {
-			http.Error(w, "corpo grande demais", http.StatusRequestEntityTooLarge)
-			return
-		}
-		http.Error(w, "corpo ilegível", http.StatusBadRequest)
+	corpo, ok := meta.LerCorpo(w, r)
+	if !ok {
 		return
 	}
-	if !assinaturaValida(m.segredo, corpo, r.Header.Get("X-Hub-Signature-256")) {
+	if !meta.AssinaturaValida(m.segredo, corpo, r.Header.Get("X-Hub-Signature-256")) {
 		http.Error(w, "assinatura inválida", http.StatusUnauthorized)
 		return
 	}
 
-	err = m.gravar(r.Context(), r.PathValue("token"), corpo)
+	err := m.gravar(r.Context(), r.PathValue("token"), corpo)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		http.Error(w, "canal não encontrado", http.StatusNotFound)
@@ -71,7 +66,7 @@ func (m *Modulo) receber(w http.ResponseWriter, r *http.Request) {
 func (m *Modulo) gravar(ctx context.Context, token string, corpo []byte) error {
 	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		canal, err := q.CanalPorToken(ctx, hashToken(token))
+		canal, err := q.CanalPorToken(ctx, meta.HashToken(token))
 		if err != nil {
 			return fmt.Errorf("buscar canal: %w", err)
 		}

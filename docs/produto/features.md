@@ -8,7 +8,7 @@ ajustada em 22/10/2026 com o Instagram dentro do MVP.
 
 | # | Feature | O que o usuário vê | Spec | Estado |
 |---|---|---|---|---|
-| 1 | Receber mensagens (WhatsApp e Instagram) | A mensagem do cliente chega ao sistema, sem perda, duplicata ou vazamento | [001](../specs/001-webhook-meta.md) | Em construção |
+| 1 | Receber mensagens (WhatsApp e Instagram) | A mensagem do cliente chega ao sistema, sem perda, duplicata ou vazamento | [001](../specs/001-webhook-meta.md) | WhatsApp e Instagram prontos; falta o tempo real |
 | 2 | Caixa de entrada | Lista de conversas, chat e ficha do cliente, em tempo real | — | — |
 | 3 | Enviar mensagens | Texto, áudio, imagem e PDF; tiquinhos; bloqueio com a janela de 24 h fechada | — | — |
 | 4 | Atribuição | Assumir e transferir; abas Minhas, Não atribuídas e Todas | — | — |
