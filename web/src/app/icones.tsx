@@ -1,7 +1,19 @@
-export function IconeMenu() {
+// painel lateral: aberto mostra a seta para recolher, fechado a seta para abrir
+export function IconePainel({ aberto }: { aberto: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" aria-hidden>
-      <path d="M4 6h16M4 12h16M4 18h16" strokeWidth="2" strokeLinecap="round" />
+    <svg
+      viewBox="0 0 24 24"
+      className="size-4.5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <path d="M9 4v16" />
+      <path d={aberto ? "M15.5 10 13.5 12l2 2" : "M13.5 10l2 2-2 2"} />
     </svg>
   );
 }
@@ -10,10 +22,10 @@ export function IconeCaixa() {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="size-5 shrink-0"
+      className="size-4.5 shrink-0"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden

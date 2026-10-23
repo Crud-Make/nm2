@@ -1,7 +1,8 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
+import type { Canal } from "@/api/tipos";
 
 import type { FiltrosDaCaixa } from "../busca";
 import { chaves, INTERVALO_DE_ATUALIZACAO } from "./chaves";
@@ -32,10 +33,24 @@ async function buscarConversa(id: string) {
   return exigir(resultado, "ver conversa");
 }
 
-export function useConversa(id: string) {
-  return useQuery({
+function opcoesDaConversa(id: string) {
+  return queryOptions({
     queryKey: chaves.conversa(id),
     queryFn: () => buscarConversa(id),
     refetchInterval: INTERVALO_DE_ATUALIZACAO,
   });
+}
+
+export function useConversa(id: string) {
+  return useQuery(opcoesDaConversa(id));
+}
+
+// a tela inteira usa as cores do canal da conversa aberta; sem conversa, as do filtro de canal (spec 003)
+export function useCanalDaTela({ conversa, canal }: { conversa?: string; canal?: Canal }) {
+  const aberta = useQuery({
+    ...opcoesDaConversa(conversa ?? ""),
+    enabled: conversa !== undefined,
+    select: (dados) => dados.canal,
+  });
+  return aberta.data ?? canal;
 }

@@ -24,21 +24,21 @@ function montar(filtros: FiltrosDaCaixa) {
 }
 
 describe("CaixaDeEntrada", () => {
-  it("aba Precisa de você mostra só quem a IA passou, com o motivo", async () => {
+  it("aba Precisa de você mostra só quem o automático passou, com o motivo", async () => {
     montar({ aba: "precisa" });
     expect(await screen.findByText("Cliente pediu para falar com uma pessoa")).toBeTruthy();
     expect(screen.getByText("Cliente quer negociar honorários")).toBeTruthy();
     expect(screen.queryByText("João Pereira")).toBeNull();
   });
 
-  it("assumir troca o botão por Devolver à IA", async () => {
+  it("assumir troca o botão por Devolver ao automático", async () => {
     montar({ aba: "precisa", conversa: "c-maria" });
     const cabecalho = within(
       await screen.findByRole("region", { name: "Conversa com Maria Souza" }),
     );
     fireEvent.click(await cabecalho.findByRole("button", { name: "Assumir" }));
-    expect(await cabecalho.findByRole("button", { name: "Devolver à IA" })).toBeTruthy();
-    expect(screen.getByText("Você assumiu esta conversa.")).toBeTruthy();
+    expect(await cabecalho.findByRole("button", { name: "Devolver ao automático" })).toBeTruthy();
+    expect(screen.getByText("Você assumiu esta conversa")).toBeTruthy();
   });
 
   it("conversa de outro atendente mostra quem assumiu, sem botão", async () => {

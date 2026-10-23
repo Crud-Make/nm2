@@ -3,6 +3,7 @@ import { cn } from "cn";
 import type { Mensagem } from "@/api/tipos";
 
 import { horarioDaMensagem } from "../../formatacao";
+import type { MensagemNoHistorico } from "../../regras/agrupamento";
 import { conteudoDaMensagem } from "../../regras/conteudo";
 import { IconeStatus } from "../icones";
 
@@ -22,42 +23,43 @@ function Conteudo({ mensagem }: { mensagem: Mensagem }) {
   );
 }
 
-function Autor({ mensagem }: { mensagem: Mensagem }) {
-  if (mensagem.autor === "humano") {
-    return (
-      <span className="text-[11px] font-medium text-primary">{mensagem.autorNome ?? "Equipe"}</span>
-    );
-  }
-  return null;
+// raio 18px; do lado de quem mandou, o canto fica em 6px onde a bolha encosta na vizinha do grupo
+function cantos(enviada: boolean, inicioDoGrupo: boolean): string {
+  if (enviada) return cn("rounded-[18px] rounded-br-md", !inicioDoGrupo && "rounded-tr-md");
+  return cn("rounded-[18px] rounded-bl-md", !inicioDoGrupo && "rounded-tl-md");
 }
 
-export function BalaoDeMensagem({ mensagem }: { mensagem: Mensagem }) {
+export function BalaoDeMensagem({ linha }: { linha: MensagemNoHistorico }) {
+  const { mensagem, inicioDoGrupo } = linha;
+  const { reacao } = mensagem;
   const enviada = mensagem.direcao === "enviada";
   return (
     <li
       className={cn(
         "flex",
         enviada ? "justify-end" : "justify-start",
-        mensagem.reacao !== undefined && "mb-3",
+        inicioDoGrupo ? "mt-3.5" : "mt-0.5",
+        reacao !== undefined && "mb-3",
       )}
     >
       <div
         className={cn(
-          "relative max-w-[min(32rem,85%)] rounded-xl px-3 pt-1.5 pb-1 text-sm shadow-xs",
-          enviada ? "rounded-tr-sm balao-saida" : "rounded-tl-sm bg-balao-entrada",
+          "relative max-w-[min(68ch,75%)] px-3 py-2 text-sm leading-normal",
+          cantos(enviada, inicioDoGrupo),
+          enviada ? "bolha-enviada" : "bg-card shadow-bolha",
         )}
       >
-        {enviada && (
-          <div className="mb-0.5">
-            <Autor mensagem={mensagem} />
-          </div>
+        {enviada && mensagem.autor === "humano" && inicioDoGrupo && (
+          <p className="mb-0.5 text-[11px] font-semibold text-primary">
+            {mensagem.autorNome ?? "Equipe"}
+          </p>
         )}
         <Conteudo mensagem={mensagem} />
-        <span className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-muted-foreground tabular-nums">
+        <span className="-mb-0.5 flex items-center justify-end gap-1 text-[11px] text-muted-foreground tabular-nums">
           <time dateTime={mensagem.enviadaEm}>{horarioDaMensagem(mensagem.enviadaEm)}</time>
           {enviada && <IconeStatus status={mensagem.status} />}
         </span>
-        {mensagem.reacao !== undefined && <Reacao reacao={mensagem.reacao} enviada={enviada} />}
+        {reacao !== undefined && <Reacao reacao={reacao} enviada={enviada} />}
       </div>
     </li>
   );
@@ -69,7 +71,7 @@ function Reacao({ reacao, enviada }: { reacao: string; enviada: boolean }) {
     <span
       aria-label={`Reação ${reacao}`}
       className={cn(
-        "absolute -bottom-3 rounded-full bg-card px-1.5 text-xs shadow-sm ring-1 ring-border",
+        "absolute -bottom-3 rounded-full bg-card px-1.5 text-xs shadow-flutuante",
         enviada ? "right-2" : "left-2",
       )}
     >

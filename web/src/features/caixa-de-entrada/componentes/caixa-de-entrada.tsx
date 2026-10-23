@@ -29,14 +29,12 @@ export function CaixaDeEntrada({ filtros, euId, aoMudar }: Props) {
       />
       <main
         className={cn(
-          "min-w-0 flex-1 bg-fundo-conversa md:block",
+          "min-w-0 flex-1 bg-background md:block",
           aberta === undefined ? "hidden" : "block",
         )}
       >
         {aberta === undefined ? (
-          <EstadoVazio titulo="Escolha uma conversa">
-            Acompanhe o que a IA respondeu e assuma quando ela pedir.
-          </EstadoVazio>
+          <EstadoVazio titulo="Escolha uma conversa" />
         ) : (
           <PainelDaConversa
             key={aberta}
@@ -60,14 +58,14 @@ function ColunaDaLista({
     <section
       aria-label="Conversas"
       className={cn(
-        "min-h-0 w-full shrink-0 flex-col border-r bg-painel md:flex md:w-88 lg:w-96",
+        "min-h-0 w-full shrink-0 flex-col border-r bg-card md:flex md:w-85",
         escondidaNoCelular ? "hidden" : "flex",
       )}
     >
-      <header className="border-b px-4 pt-3">
+      <header className="flex h-12 items-end border-b px-4">
         <Abas ativa={filtros.aba} aoMudar={(aba) => aoMudar({ aba })} idDoPainel={ID_DA_LISTA} />
       </header>
-      <div className="border-b px-4 py-2.5">
+      <div className="px-4 py-3">
         <Filtros filtros={filtros} aoMudar={aoMudar} />
       </div>
       <div id={ID_DA_LISTA} role="tabpanel" className="min-h-0 flex-1">

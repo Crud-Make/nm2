@@ -22,21 +22,19 @@ export function ItemDaConversa({ conversa, euId, aberta, modoPrecisa, aoAbrir }:
       type="button"
       onClick={aoAbrir}
       aria-current={aberta ? "true" : undefined}
-      data-canal={conversa.canal}
       className={cn(
-        "relative flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/70 focus-visible:bg-muted focus-visible:outline-none",
-        aberta &&
-          "bg-muted before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-r-full before:fundo-acento-do-canal",
+        "flex w-full gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
+        aberta && "bg-muted hover:bg-muted",
       )}
     >
       <Avatar nome={nome} canal={conversa.canal} />
-      <div className="min-w-0 flex-1 space-y-0.5">
+      <div className="min-w-0 flex-1">
         <LinhaDoNome conversa={conversa} euId={euId} nome={nome} mostrarSelo={!modoPrecisa} />
-        <div className="flex items-center gap-2">
+        <div className="mt-0.5 flex items-center gap-2">
           <p
             className={cn(
-              "truncate text-sm",
-              temNaoLidas ? "text-foreground" : "text-muted-foreground",
+              "truncate text-[13px]",
+              temNaoLidas ? "text-texto-2" : "text-muted-foreground",
             )}
           >
             {conversa.previa}
@@ -51,22 +49,26 @@ export function ItemDaConversa({ conversa, euId, aberta, modoPrecisa, aoAbrir }:
 
 function ContadorDeNaoLidas({ total }: { total: number }) {
   return (
-    <span className="ml-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-destaque px-1.5 text-[11px] font-semibold text-destaque-foreground tabular-nums">
+    <span className="ml-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground tabular-nums">
       {total}
       <span className="sr-only"> não lidas</span>
     </span>
   );
 }
 
+// o tempo de espera é o que decide a ordem do dia: vem em destaque âmbar
 function MotivoDaEspera({ conversa }: { conversa: ConversaResumo }) {
   return (
-    <p className="flex items-center gap-1.5 pt-0.5 text-xs text-atencao">
-      <span className="truncate font-medium">{conversa.motivo ?? "A IA pediu ajuda"}</span>
+    <p className="mt-1.5 flex items-center gap-2 text-xs">
       {conversa.aguardandoDesde !== undefined && (
-        <time dateTime={conversa.aguardandoDesde} className="shrink-0 opacity-80">
-          · espera {tempoDeEspera(conversa.aguardandoDesde)}
+        <time
+          dateTime={conversa.aguardandoDesde}
+          className="shrink-0 rounded-md bg-atencao-fundo px-1.5 py-0.5 font-semibold text-atencao tabular-nums"
+        >
+          espera {tempoDeEspera(conversa.aguardandoDesde)}
         </time>
       )}
+      <span className="truncate text-texto-2">{conversa.motivo ?? "Precisa de você"}</span>
     </p>
   );
 }
@@ -89,8 +91,8 @@ function LinhaDoNome({ conversa, euId, nome, mostrarSelo }: LinhaProps) {
       <time
         dateTime={conversa.ultimaMensagemEm}
         className={cn(
-          "ml-auto shrink-0 text-xs tabular-nums",
-          temNaoLidas ? "font-medium text-destaque" : "text-muted-foreground",
+          "ml-auto shrink-0 text-[11px] tabular-nums",
+          temNaoLidas ? "font-semibold text-primary" : "text-muted-foreground",
         )}
       >
         {horarioNaLista(conversa.ultimaMensagemEm)}

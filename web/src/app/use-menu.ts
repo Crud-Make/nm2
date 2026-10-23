@@ -29,7 +29,7 @@ function useEhDesktop(): boolean {
   return useSyncExternalStore(assinarTamanho, () => window.matchMedia(CONSULTA_DESKTOP).matches);
 }
 
-// no desktop o hambúrguer recolhe a barra; no celular abre e fecha a gaveta
+// no desktop o botão do painel recolhe a barra; no celular abre e fecha a gaveta
 export function useMenu() {
   const ehDesktop = useEhDesktop();
   const [recolhido, setRecolhido] = useState(lerRecolhido);

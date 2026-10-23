@@ -1,10 +1,12 @@
-import { useEffect } from "react";
+import { Fragment, useEffect } from "react";
 
 import type { Mensagem } from "@/api/tipos";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useMarcarLida, useMensagens } from "../../api/mensagens";
+import { rotuloDoDia } from "../../formatacao";
+import { organizarHistorico } from "../../regras/agrupamento";
 import { BalaoDeMensagem } from "./balao-de-mensagem";
 import { useRolagemDoHistorico } from "./use-rolagem-do-historico";
 
@@ -18,10 +20,10 @@ export function Historico({ conversaId, temNaoLidas }: Props) {
   if (consulta.isPending) {
     return (
       <Carregando rotulo="Carregando mensagens">
-        <div className="space-y-3 p-6">
-          <Esqueleto className="h-10 w-2/5" />
-          <Esqueleto className="ml-auto h-14 w-1/2" />
-          <Esqueleto className="h-8 w-1/3" />
+        <div className="mx-auto max-w-190 space-y-2 p-6">
+          <Esqueleto className="h-10 w-2/5 rounded-[18px]" />
+          <Esqueleto className="ml-auto h-14 w-1/2 rounded-[18px]" />
+          <Esqueleto className="h-8 w-1/3 rounded-[18px]" />
         </div>
       </Carregando>
     );
@@ -69,14 +71,27 @@ function ListaDeMensagens(props: ListaProps) {
   useMarcarComoLidaAoVer(conversaId, temNaoLidas, ultima?.enviadaEm);
 
   return (
-    <div ref={caixa} onScroll={aoRolar} className="h-full overflow-y-auto px-3 py-4 md:px-8">
+    <div ref={caixa} onScroll={aoRolar} className="h-full overflow-y-auto px-3 pt-2 pb-6 md:px-6">
       {haAnteriores && <BotaoAnteriores carregando={carregando} aoPedir={pedirAnteriores} />}
-      <ol aria-label="Mensagens" className="mx-auto flex max-w-3xl flex-col gap-1.5">
-        {mensagens.map((mensagem) => (
-          <BalaoDeMensagem key={mensagem.id} mensagem={mensagem} />
+      <ol aria-label="Mensagens" className="mx-auto flex max-w-190 flex-col">
+        {organizarHistorico(mensagens).map((linha) => (
+          <Fragment key={linha.mensagem.id}>
+            {linha.abreODia && <SeparadorDoDia iso={linha.mensagem.enviadaEm} />}
+            <BalaoDeMensagem linha={linha} />
+          </Fragment>
         ))}
       </ol>
     </div>
+  );
+}
+
+function SeparadorDoDia({ iso }: { iso: string }) {
+  return (
+    <li className="sticky top-2 z-10 mt-4 flex justify-center first:mt-2">
+      <span className="rounded-full bg-card px-3 py-1 text-xs font-medium text-texto-2 shadow-bolha first-letter:uppercase">
+        {rotuloDoDia(iso)}
+      </span>
+    </li>
   );
 }
 

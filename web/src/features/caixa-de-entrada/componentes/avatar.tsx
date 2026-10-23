@@ -5,6 +5,7 @@ import type { Canal } from "@/api/tipos";
 import { iniciais } from "../formatacao";
 import { IconeCanal } from "./icones";
 
+// na lista, o contato do Instagram ganha o anel degradê do Instagram
 export function Avatar({
   nome,
   canal,
@@ -14,24 +15,26 @@ export function Avatar({
   canal: Canal;
   pequeno?: boolean;
 }) {
+  const comAnel = !pequeno && canal === "instagram";
   return (
-    <span className={cn("relative shrink-0", pequeno ? "size-9" : "size-11")}>
+    <span
+      className={cn(
+        "relative shrink-0 rounded-full",
+        pequeno ? "size-9" : "size-10",
+        comAnel && "p-0.5 anel-instagram",
+      )}
+    >
       <span
         aria-hidden
         className={cn(
-          "grid size-full place-items-center rounded-full bg-primary/10 font-semibold text-primary",
-          pequeno ? "text-xs" : "text-sm",
+          "grid size-full place-items-center rounded-full bg-avatar text-[13px] font-semibold text-texto-2",
+          comAnel && "border-2 border-card",
         )}
       >
         {iniciais(nome)}
       </span>
-      <span
-        className={cn(
-          "absolute -right-1 -bottom-1 grid place-items-center rounded-full bg-card ring-2 ring-card",
-          pequeno ? "size-4" : "size-5",
-        )}
-      >
-        <IconeCanal canal={canal} className={pequeno ? "size-3" : "size-3.5"} />
+      <span className="absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded-full bg-card ring-2 ring-card">
+        <IconeCanal canal={canal} className="size-3" />
       </span>
     </span>
   );

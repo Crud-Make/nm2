@@ -18,7 +18,7 @@ export function PainelDaConversa({ conversaId, euId, aoVoltar }: Props) {
   if (consulta.isPending) {
     return (
       <Carregando rotulo="Abrindo a conversa">
-        <div className="flex items-center gap-3 border-b bg-painel px-5 py-3">
+        <div className="flex h-16 items-center gap-3 border-b bg-card px-5">
           <Esqueleto className="size-9 rounded-full" />
           <Esqueleto className="h-4 w-40" />
         </div>
@@ -41,11 +41,10 @@ export function PainelDaConversa({ conversaId, euId, aoVoltar }: Props) {
   return (
     <section
       aria-label={`Conversa com ${nomeDoContato(conversa)}`}
-      data-canal={conversa.canal}
       className="flex h-full min-h-0 flex-col"
     >
       <CabecalhoDaConversa conversa={conversa} euId={euId} aoVoltar={aoVoltar} />
-      <div className="min-h-0 flex-1 bg-fundo-conversa">
+      <div className="min-h-0 flex-1 bg-background">
         <Historico key={conversa.id} conversaId={conversa.id} temNaoLidas={conversa.naoLidas > 0} />
       </div>
       <RodapeDaConversa conversa={conversa} euId={euId} />

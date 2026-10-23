@@ -1,12 +1,19 @@
 import { useRef, type ReactNode } from "react";
 
-import type { Eu } from "@/api/tipos";
+import type { Canal, Eu } from "@/api/tipos";
 
 import { Cabecalho } from "./cabecalho";
 import { MenuLateral } from "./menu-lateral";
 import { useMenu } from "./use-menu";
 
-export function Layout({ usuario, children }: { usuario: Eu; children: ReactNode }) {
+interface Props {
+  usuario: Eu;
+  canal: Canal | undefined;
+  children: ReactNode;
+}
+
+// data-canal redefine os tokens de cor (estilos.css) para a área logada inteira
+export function Layout({ usuario, canal, children }: Props) {
   const menu = useMenu();
   const refDoBotao = useRef<HTMLButtonElement>(null);
   const fecharComEsc = () => {
@@ -14,7 +21,7 @@ export function Layout({ usuario, children }: { usuario: Eu; children: ReactNode
     refDoBotao.current?.focus();
   };
   return (
-    <div className="flex h-svh flex-col">
+    <div data-canal={canal} className="flex h-svh flex-col bg-background text-foreground">
       <Cabecalho
         usuario={usuario}
         refDoBotao={refDoBotao}

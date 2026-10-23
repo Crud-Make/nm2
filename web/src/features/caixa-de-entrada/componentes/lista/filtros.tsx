@@ -12,10 +12,10 @@ const canais: { valor: Canal | undefined; rotulo: string }[] = [
 
 function estiloDoChip(ativo: boolean): string {
   return cn(
-    "h-7 rounded-full px-3 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+    "h-7 pressionar rounded-full px-3 text-[13px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
     ativo
-      ? "bg-primary text-primary-foreground"
-      : "bg-muted text-muted-foreground hover:text-foreground",
+      ? "bg-canal-acento-suave font-semibold text-canal-acento-texto"
+      : "font-medium text-muted-foreground ring-1 ring-border ring-inset hover:bg-pairar hover:text-foreground",
   );
 }
 

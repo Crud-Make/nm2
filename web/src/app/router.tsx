@@ -6,10 +6,16 @@ import {
   Outlet,
   redirect,
   useNavigate,
+  useSearch,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 
-import { CaixaDeEntrada, validarBusca, type FiltrosDaCaixa } from "@/features/caixa-de-entrada";
+import {
+  CaixaDeEntrada,
+  useCanalDaTela,
+  validarBusca,
+  type FiltrosDaCaixa,
+} from "@/features/caixa-de-entrada";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
 import { Layout } from "./layout";
@@ -57,8 +63,9 @@ const autenticada = createRoute({
   },
   component: function RotaAutenticada() {
     const { usuario } = autenticada.useRouteContext();
+    const canal = useCanalDaTela(useSearch({ strict: false }));
     return (
-      <Layout usuario={usuario}>
+      <Layout usuario={usuario} canal={canal}>
         <Outlet />
       </Layout>
     );

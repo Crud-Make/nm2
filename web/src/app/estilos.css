@@ -1,22 +1,23 @@
 @import "tailwindcss";
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
-
 @theme inline {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --ease-saida: cubic-bezier(0.23, 1, 0.32, 1);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-muted: var(--muted);
+  --color-texto-2: var(--texto-2);
   --color-muted-foreground: var(--muted-foreground);
+  --color-texto-4: var(--texto-4);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-pairar: var(--pairar);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-destaque: var(--destaque);
-  --color-destaque-foreground: var(--destaque-foreground);
-  --color-painel: var(--painel);
-  --color-fundo-conversa: var(--fundo-conversa);
-  --color-balao-entrada: var(--balao-entrada);
+  --color-canal-acento: var(--canal-acento);
+  --color-canal-acento-texto: var(--canal-acento-texto);
+  --color-canal-acento-suave: var(--canal-acento-suave);
+  --color-avatar: var(--avatar);
   --color-lido: var(--lido);
   --color-atencao: var(--atencao);
   --color-atencao-fundo: var(--atencao-fundo);
@@ -26,123 +27,112 @@
   --color-ring: var(--ring);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
+  --shadow-flutuante: var(--sombra-flutuante);
+  --shadow-bolha: var(--sombra-bolha);
 }
 
+/*
+ * Base neutra e clara; a cor do canal é só acento (~10%): menu ativo, aba, chip, Assumir,
+ * bolha enviada, contador e anel do avatar. Sem canal (login, caixa sem conversa nem filtro): acento tinta.
+ */
 :root {
-  --background: oklch(0.985 0.002 250);
-  --foreground: oklch(0.2 0.015 255);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.015 255);
-  --muted: oklch(0.955 0.004 250);
-  --muted-foreground: oklch(0.52 0.015 255);
-  --primary: oklch(0.32 0.05 255);
-  --primary-foreground: oklch(0.98 0.003 250);
-  --destaque: oklch(0.52 0.11 165);
-  --destaque-foreground: oklch(0.99 0 0);
-  --painel: oklch(1 0 0);
-  --fundo-conversa: oklch(0.965 0.006 85);
-  --balao-entrada: oklch(1 0 0);
-  --balao-saida: oklch(0.93 0.04 165);
-  --lido: oklch(0.55 0.13 240);
-  --atencao: oklch(0.5 0.12 65);
-  --atencao-fundo: oklch(0.96 0.04 85);
-  --destructive: oklch(0.56 0.2 27);
-  --border: oklch(0.91 0.006 250);
-  --input: oklch(0.88 0.008 250);
-  --ring: oklch(0.52 0.11 165);
+  --background: #f6f7f9;
+  --card: #ffffff;
+  --foreground: #0f172a;
+  --texto-2: #334155;
+  /* o #64748b pedido dá 4,4:1 no canvas; este tom passa AA no canvas, na linha aberta e na bolha verde */
+  --muted-foreground: #5e6a7e;
+  --texto-4: #94a3b8;
+  --muted: #eef0f3;
+  --pairar: rgb(15 23 42 / 0.05);
+  --border: rgb(15 23 42 / 0.08);
+  --input: rgb(15 23 42 / 0.14);
+  --avatar: #eef0f3;
+  --canal-acento: #0f172a;
+  --canal-acento-texto: #0f172a;
+  --canal-acento-suave: #eef0f3;
+  --canal-bolha-enviada: #eef0f3;
+  --canal-bolha-texto: #0f172a;
+  --canal-bolha-meta: var(--muted-foreground);
+  --primary-foreground: #ffffff;
+  --lido: #0284c7;
+  --atencao: #b45309;
+  --atencao-fundo: #fef3c7;
+  --destructive: #c62828;
   --radius: 0.625rem;
-  --balao-saida-texto: var(--foreground);
-  --balao-saida-meta: var(--muted-foreground);
-  --balao-saida-autor: var(--primary);
-  --balao-saida-lido: var(--lido);
-  --canal-acento: var(--destaque);
+  --sombra-flutuante:
+    0 0 0 1px rgb(15 23 42 / 0.06), 0 4px 8px -2px rgb(15 23 42 / 0.08),
+    0 12px 24px -6px rgb(15 23 42 / 0.12);
+  --sombra-bolha: 0 0 0 1px rgb(15 23 42 / 0.05), 0 1px 2px rgb(15 23 42 / 0.04);
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: oklch(0.17 0.012 255);
-    --foreground: oklch(0.94 0.005 250);
-    --card: oklch(0.21 0.014 255);
-    --card-foreground: oklch(0.94 0.005 250);
-    --muted: oklch(0.25 0.014 255);
-    --muted-foreground: oklch(0.68 0.015 255);
-    --primary: oklch(0.88 0.02 250);
-    --primary-foreground: oklch(0.2 0.015 255);
-    --destaque: oklch(0.68 0.12 165);
-    --destaque-foreground: oklch(0.17 0.012 255);
-    --painel: oklch(0.2 0.013 255);
-    --fundo-conversa: oklch(0.16 0.01 255);
-    --balao-entrada: oklch(0.25 0.014 255);
-    --balao-saida: oklch(0.33 0.05 170);
-    --lido: oklch(0.72 0.12 235);
-    --atencao: oklch(0.8 0.12 75);
-    --atencao-fundo: oklch(0.27 0.04 70);
-    --destructive: oklch(0.68 0.18 25);
-    --border: oklch(0.29 0.014 255);
-    --input: oklch(0.34 0.014 255);
-    --ring: oklch(0.68 0.12 165);
-  }
+/* var() resolve onde é declarada: os derivados do acento são redeclarados em cada canal */
+:root,
+[data-canal] {
+  --primary: var(--canal-acento-texto);
+  --ring: var(--canal-acento);
 }
 
-/* cores de cada canal: o container com data-canal redefine os tokens da conversa (contraste AA) */
+/* o #00a884 fica nos traços; texto e fundo de botão usam o verde escuro, que passa AA */
 [data-canal="whatsapp"] {
-  --fundo-conversa: #efeae2;
-  --balao-entrada: #ffffff;
-  --balao-saida: #d9fdd3;
-  --balao-saida-texto: #111b21;
-  --balao-saida-meta: #54656f;
-  --balao-saida-lido: #027eb5;
-  --canal-acento: #128c7e;
+  --canal-acento: #00a884;
+  --canal-acento-texto: #007a63;
+  --canal-acento-suave: #e7f8f2;
+  --canal-bolha-enviada: #d9fdd3;
+  --canal-bolha-texto: #0b141a;
 }
 
-/* o azul do Direct (#3797f0) com texto branco dá 3:1; o início do degradê é escurecido para AA */
+/* o degradê fica só na bolha enviada e no anel do avatar */
 [data-canal="instagram"] {
-  --fundo-conversa: #ffffff;
-  --balao-entrada: #efefef;
-  --balao-saida: linear-gradient(135deg, #1f6fd9, #6e3df5 55%, #a033ff);
-  --balao-saida-texto: #ffffff;
-  --balao-saida-meta: #ffffff;
-  --balao-saida-autor: #ffffff;
-  --balao-saida-lido: #ffffff;
-  --canal-acento: linear-gradient(180deg, #f58529, #dd2a7b, #8134af, #515bd4);
+  --canal-acento: #d62976;
+  --canal-acento-texto: #c2246a;
+  --canal-acento-suave: #fceaf3;
+  --canal-bolha-enviada: linear-gradient(135deg, #4f5bd5, #962fbf 55%, #d62976);
+  --canal-bolha-texto: #ffffff;
+  --canal-bolha-meta: #ffffff;
+  --lido: #ffffff;
 }
 
-@media (prefers-color-scheme: dark) {
-  [data-canal="whatsapp"] {
-    --fundo-conversa: #0b141a;
-    --balao-entrada: #202c33;
-    --balao-saida: #005c4b;
-    --balao-saida-texto: #e9edef;
-    --balao-saida-meta: #c0d4d0;
-    --balao-saida-lido: #53bdeb;
-    --canal-acento: #25d366;
+@utility anel-instagram {
+  background: linear-gradient(45deg, #f58529, #dd2a7b, #8134af);
+}
+
+/* dentro da bolha enviada, metadados e autor seguem o texto da bolha */
+@utility bolha-enviada {
+  background: var(--canal-bolha-enviada);
+  color: var(--canal-bolha-texto);
+  --muted-foreground: var(--canal-bolha-meta);
+  --primary: var(--canal-bolha-texto);
+}
+
+@utility pressionar {
+  transition: transform 160ms var(--ease-saida);
+  &:active:not(:disabled) {
+    transform: scale(0.98);
   }
-  [data-canal="instagram"] {
-    --fundo-conversa: #000000;
-    --balao-entrada: #262626;
-  }
-}
-
-@utility balao-saida {
-  background: var(--balao-saida);
-  color: var(--balao-saida-texto);
-  --muted-foreground: var(--balao-saida-meta);
-  --primary: var(--balao-saida-autor);
-  --lido: var(--balao-saida-lido);
-}
-
-@utility fundo-acento-do-canal {
-  background: var(--canal-acento);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
-  html {
-    color-scheme: light dark;
-  }
   body {
     @apply bg-background text-foreground antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
   }
 }

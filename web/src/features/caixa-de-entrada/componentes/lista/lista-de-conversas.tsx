@@ -68,7 +68,7 @@ function ItensDaLista({
   }
   return (
     <div className="h-full overflow-y-auto" onScroll={aoRolar}>
-      <ul className="divide-y divide-border/60">
+      <ul className="space-y-px px-2 py-1">
         {conversas.map((conversa) => (
           <li key={conversa.id}>
             <ItemDaConversa
@@ -106,8 +106,8 @@ function ListaCarregando() {
   return (
     <Carregando rotulo="Carregando conversas">
       {Array.from({ length: 7 }, (_, i) => (
-        <div key={i} className="flex gap-3 px-4 py-3">
-          <Esqueleto className="size-11 rounded-full" />
+        <div key={i} className="flex gap-3 px-5 py-2.5">
+          <Esqueleto className="size-10 rounded-full" />
           <div className="flex-1 space-y-2 py-1">
             <Esqueleto className="h-3.5 w-2/5" />
             <Esqueleto className="h-3 w-4/5" />
@@ -148,11 +148,7 @@ function ListaVazia({ filtros }: { filtros: FiltrosDaCaixa }) {
     );
   }
   if (filtros.aba === "precisa") {
-    return (
-      <EstadoVazio titulo="Nenhuma conversa precisa de você agora">
-        A IA está dando conta. Quando ela pedir ajuda, a conversa aparece aqui.
-      </EstadoVazio>
-    );
+    return <EstadoVazio titulo="Nenhuma conversa precisa de você agora." />;
   }
   return (
     <EstadoVazio titulo="Nenhuma conversa ainda">

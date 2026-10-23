@@ -3,20 +3,36 @@ import type { Canal, ConversaResumo } from "@/api/tipos";
 const horaMinuto = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const diaDaSemana = new Intl.DateTimeFormat("pt-BR", { weekday: "short" });
 const dataCurta = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" });
+const diaPorExtenso = new Intl.DateTimeFormat("pt-BR", { weekday: "long" });
+const dataPorExtenso = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long" });
 const MINUTO = 60_000;
 const DIA = 24 * 60 * MINUTO;
 
-function inicioDoDia(data: Date): number {
+export function inicioDoDia(data: Date): number {
   return new Date(data.getFullYear(), data.getMonth(), data.getDate()).getTime();
+}
+
+function diasAtras(data: Date, agora: Date): number {
+  return Math.round((inicioDoDia(agora) - inicioDoDia(data)) / DIA);
 }
 
 export function horarioNaLista(iso: string, agora = new Date()): string {
   const data = new Date(iso);
-  const dias = Math.round((inicioDoDia(agora) - inicioDoDia(data)) / DIA);
+  const dias = diasAtras(data, agora);
   if (dias === 0) return horaMinuto.format(data);
   if (dias === 1) return "Ontem";
   if (dias < 7) return diaDaSemana.format(data);
   return dataCurta.format(data);
+}
+
+// separador de dia do histórico
+export function rotuloDoDia(iso: string, agora = new Date()): string {
+  const data = new Date(iso);
+  const dias = diasAtras(data, agora);
+  if (dias === 0) return "Hoje";
+  if (dias === 1) return "Ontem";
+  if (dias < 7) return diaPorExtenso.format(data);
+  return dataPorExtenso.format(data);
 }
 
 export function horarioDaMensagem(iso: string): string {

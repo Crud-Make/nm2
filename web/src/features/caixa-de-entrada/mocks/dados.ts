@@ -166,7 +166,7 @@ const historicos: Record<string, Rascunho[]> = {
   "c-ig": Array.from({ length: 70 }, (_, i) =>
     i % 2 === 0
       ? cliente(1570 - i, `Mensagem ${i + 1} do cliente`)
-      : ia(1570 - i, `Resposta ${i + 1} da IA`),
+      : ia(1570 - i, `Resposta automática ${i + 1}`),
   ),
 };
 

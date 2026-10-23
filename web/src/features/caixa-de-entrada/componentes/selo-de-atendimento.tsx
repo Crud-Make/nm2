@@ -5,9 +5,9 @@ import type { ConversaResumo } from "@/api/tipos";
 import { quemCuida } from "../regras/atendimento";
 
 const estilos: Record<ConversaResumo["atendimento"], string> = {
-  ia: "bg-muted text-muted-foreground",
+  ia: "bg-muted text-texto-2",
   aguardando_humano: "bg-atencao-fundo text-atencao",
-  humano: "bg-primary/10 text-primary",
+  humano: "bg-canal-acento-suave text-canal-acento-texto",
 };
 
 export function SeloDeAtendimento({ conversa, euId }: { conversa: ConversaResumo; euId: string }) {
@@ -16,7 +16,7 @@ export function SeloDeAtendimento({ conversa, euId }: { conversa: ConversaResumo
   return (
     <span
       className={cn(
-        "inline-block h-5 max-w-32 shrink-0 truncate rounded px-1.5 text-[11px] leading-5 font-medium",
+        "inline-block h-5 max-w-32 shrink-0 truncate rounded-md px-1.5 text-[11px] leading-5 font-medium",
         estilos[conversa.atendimento],
       )}
     >

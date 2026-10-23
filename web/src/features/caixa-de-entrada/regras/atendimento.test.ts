@@ -16,7 +16,7 @@ const base: ConversaResumo = {
 };
 
 describe("acaoDeAtendimento", () => {
-  it("IA cuidando ou pedindo ajuda: Assumir", () => {
+  it("automático cuidando ou pedindo ajuda: Assumir", () => {
     expect(acaoDeAtendimento(base, EU)).toEqual({ tipo: "assumir" });
     expect(
       acaoDeAtendimento({ ...base, atendimento: "aguardando_humano", motivo: "pediu humano" }, EU),
@@ -25,7 +25,7 @@ describe("acaoDeAtendimento", () => {
     });
   });
 
-  it("eu assumi: Devolver à IA", () => {
+  it("eu assumi: Devolver ao automático", () => {
     const minha = { ...base, atendimento: "humano" as const, assumidaPor: { id: EU, nome: "Ana" } };
     expect(acaoDeAtendimento(minha, EU)).toEqual({ tipo: "devolver" });
     expect(quemCuida(minha, EU)).toBe("Você");

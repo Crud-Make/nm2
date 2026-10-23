@@ -16,7 +16,7 @@ export function acaoDeAtendimento(conversa: ConversaResumo, euId: string): AcaoD
   return { tipo: "com-outro", nome: conversa.assumidaPor.nome };
 }
 
-// quemCuida dá o selo da linha; sem selo quando ninguém da equipe assumiu (a IA nunca aparece como selo).
+// quemCuida dá o selo da linha; sem selo quando ninguém da equipe assumiu (o atendimento automático nunca aparece como selo).
 export function quemCuida(conversa: ConversaResumo, euId: string): string | undefined {
   if (conversa.atendimento === "aguardando_humano") return "Precisa de você";
   if (conversa.atendimento === "ia" || conversa.assumidaPor === undefined) return undefined;

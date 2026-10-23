@@ -31,11 +31,11 @@ export function BotaoDeAtendimento({ conversa, euId }: Props) {
       ) : (
         <Button
           variante={acao.tipo === "assumir" ? "padrao" : "contorno"}
-          className="h-8 px-3"
+          className="h-8 px-3.5 font-semibold"
           disabled={mutacao.isPending}
           onClick={() => mutacao.mutate()}
         >
-          {acao.tipo === "assumir" ? "Assumir" : "Devolver à IA"}
+          {acao.tipo === "assumir" ? "Assumir" : "Devolver ao automático"}
         </Button>
       )}
       {erro !== null && (

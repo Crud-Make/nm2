@@ -13,7 +13,7 @@ interface Props {
   aoFecharComEsc: () => void;
 }
 
-// celular: gaveta por cima da tela; desktop (md): barra fixa, larga ou só com ícones
+// celular: gaveta por cima da tela; desktop (md): barra de 232px ou trilho de 64px só com ícones
 export function MenuLateral({ recolhido, gavetaAberta, aoFecharGaveta, aoFecharComEsc }: Props) {
   const refDoMenu = useRef<HTMLElement>(null);
   useFecharComEsc(gavetaAberta, aoFecharComEsc);
@@ -25,7 +25,7 @@ export function MenuLateral({ recolhido, gavetaAberta, aoFecharGaveta, aoFecharC
       {gavetaAberta && (
         <div
           aria-hidden
-          className="fixed inset-0 z-30 bg-black/50 md:hidden"
+          className="fixed inset-0 z-30 bg-foreground/30 md:hidden"
           onClick={aoFecharGaveta}
         />
       )}
@@ -34,9 +34,9 @@ export function MenuLateral({ recolhido, gavetaAberta, aoFecharGaveta, aoFecharC
         id={ID_DO_MENU}
         aria-label="Menu principal"
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col gap-1 border-r bg-card p-2 transition-transform md:static md:z-auto md:translate-x-0 md:transition-[width]",
+          "fixed inset-y-0 left-0 z-40 flex w-58 flex-col gap-0.5 bg-card p-3 shadow-flutuante transition-transform duration-200 ease-saida md:static md:z-auto md:translate-x-0 md:border-r md:bg-background md:shadow-none md:transition-none",
           gavetaAberta ? "translate-x-0" : "-translate-x-full max-md:invisible",
-          recolhido ? "md:w-14" : "md:w-56",
+          recolhido ? "md:w-16" : "md:w-58",
         )}
       >
         <ItemDoMenu recolhido={recolhido} aoEscolher={aoFecharGaveta} />
@@ -53,7 +53,10 @@ function ItemDoMenu({ recolhido, aoEscolher }: { recolhido: boolean; aoEscolher:
       activeOptions={{ includeSearch: false }}
       title={recolhido ? "Caixa de entrada" : undefined}
       onClick={aoEscolher}
-      className="flex h-10 items-center gap-3 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[status=active]:bg-muted data-[status=active]:text-foreground"
+      className={cn(
+        "flex h-10 pressionar items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-texto-2 hover:bg-pairar hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[status=active]:bg-canal-acento-suave data-[status=active]:font-semibold data-[status=active]:text-canal-acento-texto",
+        recolhido && "md:justify-center md:px-0",
+      )}
     >
       <IconeCaixa />
       <span className={cn("truncate", recolhido && "md:sr-only")}>Caixa de entrada</span>
