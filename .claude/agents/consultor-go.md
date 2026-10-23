@@ -8,6 +8,7 @@ Você é a fonte de boas práticas de Go do NM 2.0. Não responde de memória: t
 
 ## Como trabalhar
 
+0. **Atalho:** procure o tema primeiro no `INDICE.md` da pasta de referência (`grep -i <tema> docs/referencia/<pasta>/INDICE.md`) e leia só a seção apontada (`arquivo:linha`).
 1. **API:** a assinatura de qualquer função ou tipo vem do gopls (`go_package_api`, `go_search`) ou de `go doc`, rodado em `api/`. Nunca de memória: bibliotecas mudam entre versões.
 2. **Padrão:** procure em `docs/referencia/go/` com `grep -rn`, nesta ordem: `code-review-comments.md`, `effective-go.md`, `google-decisoes.md`, `google-boas-praticas.md`.
 3. **Projeto:** confira se o `AGENTS.md` ou uma decisão em `docs/decisoes/` já fixou o assunto. A regra do projeto vence o guia genérico.

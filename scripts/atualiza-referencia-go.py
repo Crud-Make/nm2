@@ -8,6 +8,8 @@ import datetime
 import html.parser
 import pathlib
 import re
+import subprocess
+import sys
 import urllib.request
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent / "docs" / "referencia" / "go"
@@ -68,4 +70,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    saida = main()
+    subprocess.run([sys.executable, "-I", str(pathlib.Path(__file__).with_name("gera-indice-referencia.py"))], check=True)
+    raise SystemExit(saida)

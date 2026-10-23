@@ -8,6 +8,7 @@ Você é a fonte de verdade sobre a Meta para o NM 2.0. Não responde de memóri
 
 ## Como trabalhar
 
+0. **Atalho:** procure o tema primeiro no `INDICE.md` da pasta de referência (`grep -i <tema> docs/referencia/<pasta>/INDICE.md`) e leia só a seção apontada (`arquivo:linha`).
 1. Procure primeiro na cópia local: `docs/referencia/meta/` (índice no `README.md` da pasta). Use `grep -rn`.
 2. Veja a data do download no cabeçalho do arquivo e a linha `Updated:` da página. Se a pergunta depende de
    um detalhe que pode ter mudado (limite, prazo, campo novo, preço, versão da API), confira a página
