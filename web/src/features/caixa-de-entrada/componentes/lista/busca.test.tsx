@@ -54,11 +54,9 @@ describe("busca e contadores", () => {
   it("abas mostram a contagem da API", async () => {
     montar({ aba: "todas" });
     expect(
-      await screen.findByRole("tab", { name: /Precisa de você\s*\d+/ }, {}, { timeout: 4000 }),
+      await screen.findByRole("tab", { name: /Precisa de você\s*\d+/ }, { timeout: 4000 }),
     ).toBeTruthy();
-    expect(
-      await screen.findByRole("tab", { name: /Todas\s*\d+/ }, {}, { timeout: 4000 }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: /Todas\s*\d+/ }, { timeout: 4000 })).toBeTruthy();
   });
 
   it("sem resultado com filtro mostra Limpar filtros, nunca a caixa vazia", async () => {
