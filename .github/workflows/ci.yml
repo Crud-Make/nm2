@@ -53,7 +53,6 @@ jobs:
     outputs:
       go: ${{ steps.diff.outputs.go }}
       web: ${{ steps.diff.outputs.web }}
-      deps: ${{ steps.diff.outputs.deps }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,14 +60,15 @@ jobs:
       - id: diff
         run: |
           if [ "${{ github.event_name }}" != pull_request ]; then
-            printf 'go=true\nweb=true\ndeps=true\n' >> "$GITHUB_OUTPUT"; exit 0
+            printf 'go=true\nweb=true\n' >> "$GITHUB_OUTPUT"; exit 0
           fi
           arquivos="$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD)"
-          tem() { grep -qE "$1" <<<"$arquivos" && echo true || echo false; }
+          # Na dúvida, roda: só pula quando TODO arquivo mudado está numa lista do que comprovadamente não afeta o job.
+          # Sem `grep -qv`: com -q e -v juntos o GNU grep devolve 1 mesmo havendo linha fora da lista.
+          roda() { [ -n "$(grep -vE "$1" <<<"$arquivos" || true)" ] && echo true || echo false; }
           {
-            echo "go=$(tem '^(api/|contrato/|\.github/workflows/)')"
-            echo "web=$(tem '^(web/|contrato/|\.github/workflows/)')"
-            echo "deps=$(tem '^(api/go\.(mod|sum)|\.github/workflows/)')"
+            echo "go=$(roda '^(docs/|\.claude/|web/|[^/]+\.md$)')"
+            echo "web=$(roda '^(docs/|\.claude/|api/|[^/]+\.md$)')"
           } >> "$GITHUB_OUTPUT"
 
   # Lint e testes do Go em jobs paralelos: o tempo do PR é o do mais lento, não a soma.
@@ -91,10 +91,10 @@ jobs:
           version: v2.14.0
           working-directory: api
 
-  # Estágio próprio: vulnerabilidade vem das dependências, então no PR só roda quando go.mod/go.sum muda.
+  # Estágio próprio e paralelo: o govulncheck olha se o código CHAMA a parte vulnerável, então roda a cada mudança no Go.
   go-vuln:
     needs: mudou
-    if: needs.mudou.outputs.deps == 'true'
+    if: needs.mudou.outputs.go == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
