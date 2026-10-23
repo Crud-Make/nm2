@@ -93,7 +93,7 @@ func registrarMensagem(ctx context.Context, pool *pgxpool.Pool, tenantID pgtype.
 		if err != nil {
 			return err
 		}
-		return conversa.RegistrarRecebida(ctx, tx, conversa.Recebida{
+		return conversa.RegistrarRecebida(ctx, tx, conversa.Mensagem{
 			TenantID: tenantID, ContatoID: contatoID, Canal: canal, IDExterno: m.ID,
 			Tipo: m.tipo(), Previa: m.previa(), Conteudo: bruta, EnviadaEm: enviadaEm,
 		})

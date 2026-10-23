@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -14,7 +15,8 @@ import (
 
 const janelaDeAtendimento = 24 * time.Hour
 
-type Recebida struct {
+// Mensagem é o que um canal entrega à conversa, de entrada ou de saída.
+type Mensagem struct {
 	TenantID  pgtype.UUID
 	ContatoID pgtype.UUID
 	Canal     string
@@ -26,25 +28,13 @@ type Recebida struct {
 }
 
 // RegistrarRecebida é idempotente pelo id externo: reentrega e corrida não duplicam nem contam duas vezes.
-func RegistrarRecebida(ctx context.Context, tx pgx.Tx, m Recebida) error {
+func RegistrarRecebida(ctx context.Context, tx pgx.Tx, m Mensagem) error {
 	q := db.New(tx)
+	conversaID, nova, err := inserir(ctx, q, m, "entrada", "recebida")
+	if err != nil || !nova {
+		return err
+	}
 	em := pgtype.Timestamptz{Time: m.EnviadaEm, Valid: true}
-	conversaID, err := q.GarantirConversa(ctx, db.GarantirConversaParams{
-		TenantID: m.TenantID, ContatoID: m.ContatoID, Canal: m.Canal, UltimaMensagemEm: em,
-	})
-	if err != nil {
-		return fmt.Errorf("garantir conversa: %w", err)
-	}
-	inseridas, err := q.InserirMensagem(ctx, db.InserirMensagemParams{
-		TenantID: m.TenantID, ConversaID: conversaID, Canal: m.Canal, IDExterno: m.IDExterno,
-		Direcao: "entrada", Tipo: m.Tipo, Conteudo: m.Conteudo, Status: "recebida", EnviadaEm: em,
-	})
-	if err != nil {
-		return fmt.Errorf("inserir mensagem: %w", err)
-	}
-	if inseridas == 0 {
-		return nil
-	}
 	err = q.AtualizarPorRecebida(ctx, db.AtualizarPorRecebidaParams{
 		EnviadaEm: em, Previa: m.Previa, TenantID: m.TenantID, ID: conversaID,
 		JanelaAbertaAte: pgtype.Timestamptz{Time: m.EnviadaEm.Add(janelaDeAtendimento), Valid: true},
@@ -53,4 +43,35 @@ func RegistrarRecebida(ctx context.Context, tx pgx.Tx, m Recebida) error {
 		return fmt.Errorf("atualizar conversa: %w", err)
 	}
 	return nil
+}
+
+// inserir garante a conversa e grava a mensagem; nova é false quando o id externo já existia.
+func inserir(ctx context.Context, q *db.Queries, m Mensagem, direcao, status string) (pgtype.UUID, bool, error) {
+	em := pgtype.Timestamptz{Time: m.EnviadaEm, Valid: true}
+	conversaID, err := q.GarantirConversa(ctx, db.GarantirConversaParams{
+		TenantID: m.TenantID, ContatoID: m.ContatoID, Canal: m.Canal, UltimaMensagemEm: em,
+	})
+	if err != nil {
+		return pgtype.UUID{}, false, fmt.Errorf("garantir conversa: %w", err)
+	}
+	inseridas, err := q.InserirMensagem(ctx, db.InserirMensagemParams{
+		TenantID: m.TenantID, ConversaID: conversaID, Canal: m.Canal, IDExterno: m.IDExterno,
+		Direcao: direcao, Tipo: m.Tipo, Conteudo: m.Conteudo, Status: status, EnviadaEm: em,
+	})
+	if err != nil {
+		return pgtype.UUID{}, false, fmt.Errorf("inserir mensagem: %w", err)
+	}
+	return conversaID, inseridas > 0, nil
+}
+
+// Previa é o texto da lista de conversas: o começo da mensagem, ou o tipo entre colchetes.
+func Previa(tipo, texto string) string {
+	if tipo != "text" {
+		return "[" + tipo + "]"
+	}
+	const tamanho = 100
+	if utf8.RuneCountInString(texto) <= tamanho {
+		return texto
+	}
+	return string([]rune(texto)[:tamanho]) + "…"
 }

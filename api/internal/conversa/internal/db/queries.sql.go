@@ -11,6 +11,49 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const apagarConteudo = `-- name: ApagarConteudo :execrows
+UPDATE mensagens SET tipo = 'apagada', conteudo = '{}'::jsonb
+WHERE tenant_id = $1 AND canal = $2 AND id_externo = $3
+`
+
+type ApagarConteudoParams struct {
+	TenantID  pgtype.UUID
+	Canal     string
+	IDExterno string
+}
+
+func (q *Queries) ApagarConteudo(ctx context.Context, arg ApagarConteudoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarConteudo, arg.TenantID, arg.Canal, arg.IDExterno)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const atualizarPorEnviada = `-- name: AtualizarPorEnviada :exec
+UPDATE conversas
+SET previa             = CASE WHEN $1 >= ultima_mensagem_em THEN $2 ELSE previa END,
+    ultima_mensagem_em = GREATEST(ultima_mensagem_em, $1)
+WHERE tenant_id = $3 AND id = $4
+`
+
+type AtualizarPorEnviadaParams struct {
+	EnviadaEm pgtype.Timestamptz
+	Previa    string
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+func (q *Queries) AtualizarPorEnviada(ctx context.Context, arg AtualizarPorEnviadaParams) error {
+	_, err := q.db.Exec(ctx, atualizarPorEnviada,
+		arg.EnviadaEm,
+		arg.Previa,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
 const atualizarPorRecebida = `-- name: AtualizarPorRecebida :exec
 UPDATE conversas
 SET previa             = CASE WHEN $1 >= ultima_mensagem_em THEN $2 ELSE previa END,
@@ -127,6 +170,54 @@ func (q *Queries) InserirMensagem(ctx context.Context, arg InserirMensagemParams
 		arg.Conteudo,
 		arg.Status,
 		arg.EnviadaEm,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const marcarLidasAte = `-- name: MarcarLidasAte :execrows
+UPDATE mensagens m SET status = 'lida'
+FROM mensagens alvo
+WHERE alvo.tenant_id = $1 AND alvo.canal = $2 AND alvo.id_externo = $3
+  AND m.tenant_id = alvo.tenant_id AND m.conversa_id = alvo.conversa_id
+  AND m.direcao = 'saida' AND m.enviada_em <= alvo.enviada_em
+  AND m.status IN ('na_fila', 'enviando', 'enviada', 'entregue')
+`
+
+type MarcarLidasAteParams struct {
+	TenantID  pgtype.UUID
+	Canal     string
+	IDExterno string
+}
+
+func (q *Queries) MarcarLidasAte(ctx context.Context, arg MarcarLidasAteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, marcarLidasAte, arg.TenantID, arg.Canal, arg.IDExterno)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reagir = `-- name: Reagir :execrows
+UPDATE mensagens SET reacao = $1
+WHERE tenant_id = $2 AND canal = $3 AND id_externo = $4
+`
+
+type ReagirParams struct {
+	Reacao    pgtype.Text
+	TenantID  pgtype.UUID
+	Canal     string
+	IDExterno string
+}
+
+func (q *Queries) Reagir(ctx context.Context, arg ReagirParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reagir,
+		arg.Reacao,
+		arg.TenantID,
+		arg.Canal,
+		arg.IDExterno,
 	)
 	if err != nil {
 		return 0, err

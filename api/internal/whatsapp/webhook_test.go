@@ -16,6 +16,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
@@ -53,7 +54,7 @@ func novoCenario(t *testing.T) cenario {
 		WITH t AS (INSERT INTO tenants (nome) VALUES ('Escritório de teste') RETURNING id)
 		INSERT INTO canais_whatsapp (tenant_id, waba_id, phone_number_id, token_hash, verify_token_hash)
 		SELECT id, 'waba', $1, $2, $3 FROM t`,
-		c.numero, hashToken(c.token), hashToken(c.verifyToken))
+		c.numero, meta.HashToken(c.token), meta.HashToken(c.verifyToken))
 	if err != nil {
 		t.Fatalf("criar canal: %v", err)
 	}
@@ -192,7 +193,7 @@ func TestReceber_TokenDesconhecido(t *testing.T) {
 
 func TestReceber_CorpoAcimaDoLimite(t *testing.T) {
 	c := novoCenario(t)
-	corpo := bytes.Repeat([]byte("a"), corpoMax+1)
+	corpo := bytes.Repeat([]byte("a"), meta.CorpoMax+1)
 	if resp := c.postar(t, c.token, corpo, assinar(corpo)); resp.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("esperava 413, veio %d", resp.Code)
 	}
