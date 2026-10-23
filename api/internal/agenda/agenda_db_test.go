@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -87,7 +86,7 @@ func TestAgenda_TenantNaoLeOutro(t *testing.T) {
 	}
 }
 
-func TestReuniao_MesmaChaveUmaSoEUmaMarcadaPorConversa(t *testing.T) {
+func TestReuniao_MesmaChaveUmaSo(t *testing.T) {
 	pool := testebanco.Pool(t)
 	q := db.New(pool)
 	e := novoEscritorio(t, pool)
@@ -97,9 +96,5 @@ func TestReuniao_MesmaChaveUmaSoEUmaMarcadaPorConversa(t *testing.T) {
 	}
 	if _, err := e.marcar(t, q, chave); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("mesma chave = %v, quero ErrNoRows", err)
-	}
-	var pgErr *pgconn.PgError
-	if _, err := e.marcar(t, q, novaChave(t, pool)); !errors.As(err, &pgErr) || pgErr.ConstraintName != "uq_reunioes_tenant_id_conversa_id_marcada" {
-		t.Errorf("segunda marcada na conversa = %v, quero violação do único parcial", err)
 	}
 }

@@ -183,6 +183,22 @@ func (q *Queries) ConectarAgenda(ctx context.Context, arg ConectarAgendaParams) 
 	return err
 }
 
+const conversaExiste = `-- name: ConversaExiste :one
+SELECT EXISTS (SELECT 1 FROM conversas WHERE tenant_id = $1 AND id = $2)
+`
+
+type ConversaExisteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ConversaExiste(ctx context.Context, arg ConversaExisteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, conversaExiste, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const desconectarAgenda = `-- name: DesconectarAgenda :execrows
 UPDATE agendas_google SET status = 'desconectada'
 WHERE tenant_id = $1 AND status = 'conectada'
@@ -340,4 +356,14 @@ func (q *Queries) ListarReunioesDaConversa(ctx context.Context, arg ListarReunio
 		return nil, err
 	}
 	return items, nil
+}
+
+const travarConversa = `-- name: TravarConversa :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+// Serializa duas marcações da mesma conversa até o fim da transação (a regra "uma reunião futura" é do caso de uso).
+func (q *Queries) TravarConversa(ctx context.Context, conversaID string) error {
+	_, err := q.db.Exec(ctx, travarConversa, conversaID)
+	return err
 }

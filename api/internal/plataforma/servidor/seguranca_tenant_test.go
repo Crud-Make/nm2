@@ -29,6 +29,9 @@ var fabricas = map[string]fabrica{
 	// Enviar de conversa do B dá 404 antes de ler o corpo ou chamar a Meta.
 	"/v1/conversas/{id}/mensagens/midia": conversaDoB,
 	"/v1/mensagens/{id}/midia":           mensagemDoB,
+	// Ler, marcar e desmarcar reunião do B dá 404 antes de ler o corpo ou chamar o Google.
+	"/v1/conversas/{id}/reunioes": conversaDoB,
+	"/v1/reunioes/{id}":           reuniaoDoB,
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {
@@ -96,4 +99,17 @@ func recebidaDoB(t *testing.T, pool *pgxpool.Pool) (string, string) {
 		t.Fatal(err)
 	}
 	return strings.TrimSpace(id.String()), mensagemID.String()
+}
+
+// reuniaoDoB grava, no escritório do B, uma reunião marcada numa conversa dele.
+func reuniaoDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	var id pgtype.UUID
+	err := pool.QueryRow(t.Context(), `INSERT INTO reunioes (tenant_id, conversa_id, evento_google_id, inicio, fim, marcada_por, chave_idempotencia)
+		SELECT tenant_id, id, 'gate-b', now() + interval '2 days', now() + interval '2 days 1 hour', 'ia', uuidv7()
+		FROM conversas WHERE id = $1::uuid RETURNING id`, conversaDoB(t, pool)).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id.String()
 }
