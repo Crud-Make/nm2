@@ -25,8 +25,13 @@ export function Avatar({
       >
         {iniciais(nome)}
       </span>
-      <span className="absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full bg-card ring-2 ring-card">
-        <IconeCanal canal={canal} className="size-3.5" />
+      <span
+        className={cn(
+          "absolute -right-1 -bottom-1 grid place-items-center rounded-full bg-card ring-2 ring-card",
+          pequeno ? "size-4" : "size-5",
+        )}
+      >
+        <IconeCanal canal={canal} className={pequeno ? "size-3" : "size-3.5"} />
       </span>
     </span>
   );

@@ -6,10 +6,10 @@ import { BotaoSair } from "@/features/login";
 export function Cabecalho({ usuario }: { usuario: Eu }) {
   const navegar = useNavigate();
   return (
-    <header className="flex h-12 shrink-0 items-center gap-3 border-b bg-primary px-4 text-primary-foreground">
+    <header className="flex h-12 shrink-0 items-center gap-3 border-b bg-card px-4 text-card-foreground">
       <span
         aria-hidden
-        className="grid size-7 place-items-center rounded-md bg-primary-foreground/15 text-xs font-semibold"
+        className="grid size-7 place-items-center rounded-md bg-muted text-xs font-semibold"
       >
         NM
       </span>
@@ -17,7 +17,9 @@ export function Cabecalho({ usuario }: { usuario: Eu }) {
       <span className="ml-auto hidden truncate text-sm opacity-80 sm:inline">
         {usuario.nome} · {usuario.escritorio.nome}
       </span>
-      <BotaoSair aoSair={() => void navegar({ to: "/login" })} />
+      <div className="ml-auto sm:ml-0">
+        <BotaoSair aoSair={() => void navegar({ to: "/login" })} />
+      </div>
     </header>
   );
 }
