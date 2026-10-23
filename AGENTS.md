@@ -96,6 +96,27 @@ Qualquer falha reprova o PR.
 | Rajada acima do rate limit | `429` |
 | Qualquer erro | resposta sem stack trace, SQL ou caminho interno |
 
+## Da spec aprovada à entrega (orquestração full-stack)
+
+Spec aprovada pelo Thiago, a sessão principal vira orquestradora: analisa o que existe, fixa o **contrato**
+(`contrato/openapi.yaml`, dela) e as **tabelas** (seção "Dados" da spec), e lança na mesma mensagem, cada um no
+próprio worktree (`isolation: worktree`):
+
+| Agente | Faz | Consulta antes de escrever |
+|---|---|---|
+| `agente-banco` | migration (goose), queries do sqlc, `sqlc generate`, teste de isolamento de tenant | decisão 003; regras 8, 9 e 14 |
+| `agente-back` | casos de uso, handlers do contrato, jobs, logs; incorpora o branch do banco quando ele termina | MCP do gopls (`go_package_api`, `go_diagnostics`) e `consultor-go`; decisão 006 |
+| `agente-front` | tela com dados reais pelo cliente gerado do contrato; carregando, vazio, erro e sucesso | LSP do TypeScript, `pnpm tipos` e `pnpm lint`; doc da lib pelo Firecrawl (`categories: ["developer"]`), nunca de memória; decisão 005 |
+
+Meta (WhatsApp, Instagram) em qualquer camada: `consultor-meta`. Feature que não toca uma camada não lança o agente dela.
+A orquestradora avisa o back (SendMessage) quando o banco termina, integra os três, roda a feature de ponta a
+ponta e só então declara pronto. Teste proporcional à feature (ver "Velocidade"), nunca enfraquecido para passar.
+
+**Pronto é:** front, back e banco ligados de verdade; lint, tipos e testes do que mudou rodados com saída real;
+nenhum botão sem função, dado fictício, stub ou TODO fingindo estar pronto. Bloqueio externo (credencial,
+App Review, dependência) é escrito com impacto e ação necessária, nunca escondido. A entrega diz, em poucas
+linhas: o que funciona, o que foi testado (com o comando), o que depende de fora e o que ficou pendente.
+
 ## Fluxo e travas
 
 **Trabalho em paralelo, por orquestração.** Tarefa com partes independentes nunca fica com um agente só: a sessão
@@ -128,5 +149,6 @@ Antes de abrir PR de código, rode o agente `revisor-brigador` (`.claude/agents/
 - [ ] Erros tratados, timeouts colocados, tenant filtrado?
 - [ ] Repetir a operação ou rodá-la duas vezes ao mesmo tempo dá o mesmo resultado?
 - [ ] Teste junto, rodando contra o Postgres de verdade?
+- [ ] Front, back e banco ligados de verdade, sem mock, botão morto nem pendência escondida?
 - [ ] Mexeu na API? Os 4 níveis do gate estão no PR com evidência?
 - [ ] Endpoint novo está no inventário com `x-auth`, `x-papel`, `x-tenant`, `x-limites`, `x-externos`, `x-agente`?
