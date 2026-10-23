@@ -25,7 +25,8 @@ var ErrNotaInvalida = errors.New("nota inválida")
 // Nota é um recado interno da equipe na conversa; nunca vai a nenhum canal.
 type Nota struct {
 	ID       pgtype.UUID
-	AutorID  pgtype.UUID
+	AutorID  pgtype.UUID // inválido na nota do sistema
+	Origem   string      // preenchida só na nota do sistema
 	Texto    string
 	CriadaEm time.Time
 }
@@ -42,7 +43,7 @@ func ListarNotas(ctx context.Context, b Banco, tenantID, conversaID pgtype.UUID)
 	}
 	notas := make([]Nota, len(linhas))
 	for i, l := range linhas {
-		notas[i] = Nota{ID: l.ID, AutorID: l.AutorID, Texto: l.Texto, CriadaEm: l.CriadaEm.Time}
+		notas[i] = Nota{ID: l.ID, AutorID: l.AutorID, Origem: l.Origem.String, Texto: l.Texto, CriadaEm: l.CriadaEm.Time}
 	}
 	return notas, nil
 }
@@ -77,4 +78,20 @@ func CriarNota(ctx context.Context, tx pgx.Tx, tenantID, conversaID, autorID pgt
 		return Nota{}, fmt.Errorf("avisar %s: %w", AvisoNotaCriada, err)
 	}
 	return Nota{ID: r.ID, AutorID: autorID, Texto: texto, CriadaEm: r.CriadaEm.Time}, nil
+}
+
+// CriarNotaDoSistema grava a nota que o próprio sistema escreve (ex.: os campos do formulário do lead), sem autor.
+func CriarNotaDoSistema(ctx context.Context, tx pgx.Tx, tenantID, conversaID pgtype.UUID, origem, texto string) error {
+	if n := utf8.RuneCountInString(texto); n == 0 || n > notaMaxima {
+		return ErrNotaInvalida
+	}
+	q := db.New(tx)
+	_, err := q.CriarNotaDoSistema(ctx, db.CriarNotaDoSistemaParams{TenantID: tenantID, ConversaID: conversaID, Origem: origem, Texto: texto})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNaoEncontrada
+	}
+	if err != nil {
+		return fmt.Errorf("criar nota do sistema: %w", err)
+	}
+	return nil
 }

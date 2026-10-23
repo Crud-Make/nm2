@@ -18,7 +18,7 @@ var ErrNaoEncontrada = errors.New("fonte não encontrada")
 
 // Enviador manda a primeira mensagem da IA ao lead pelo template da fonte (spec 009); é a fronteira com o envio.
 type Enviador interface {
-	EnviarPrimeiraMensagem(ctx context.Context, tenantID, conversaID, templateID pgtype.UUID, variaveis map[string]string) error
+	EnviarPrimeiraMensagem(ctx context.Context, tenantID, conversaID, templateID, chave pgtype.UUID, variaveis map[string]string) error
 }
 
 // Modulo é o ponto de entrada da captação: o main o monta e registra as rotas dele.

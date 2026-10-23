@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -38,10 +39,14 @@ func (s sessoesFalsas) Validar(_ context.Context, hash []byte) (sessao.Identidad
 type enviadorFalso struct {
 	chamadas []map[string]string
 	falha    bool
+	motivo   string // não vazio: recusa como o envio real faz, com motivo em português
 }
 
-func (e *enviadorFalso) EnviarPrimeiraMensagem(_ context.Context, _, _, _ pgtype.UUID, v map[string]string) error {
+func (e *enviadorFalso) EnviarPrimeiraMensagem(_ context.Context, _, _, _, _ pgtype.UUID, v map[string]string) error {
 	e.chamadas = append(e.chamadas, v)
+	if e.motivo != "" {
+		return &conversa.ErrPrimeiraMensagem{Motivo: e.motivo}
+	}
 	if e.falha {
 		return errors.New("meta fora")
 	}
@@ -163,7 +168,7 @@ func TestEntradaAssinatura(t *testing.T) {
 	var s struct{ Segredo string }
 	_ = json.Unmarshal(resp.Body.Bytes(), &s)
 	corpo := []byte(`{"nome":"Maria","telefone":"(11) 98765-4321"}`)
-	for _, sig := range []string{"", "00" + assinar(s.Segredo, corpo)[2:]} {
+	for _, sig := range []string{"", "zz" + assinar(s.Segredo, corpo)[2:]} {
 		r := a.chamar(t, http.MethodPost, "/entrada/"+token, "", "application/json", corpo, "X-Assinatura", sig)
 		if r.Code != 401 {
 			t.Errorf("assinatura %q = %d, quero 401", sig, r.Code)
@@ -174,7 +179,7 @@ func TestEntradaAssinatura(t *testing.T) {
 		t.Fatalf("assinatura certa = %d %s", r.Code, r.Body)
 	}
 	hist := a.chamar(t, http.MethodGet, "/v1/fontes-de-lead/"+id+"/chegadas", "admin-a", "", nil).Body.String()
-	if !strings.Contains(hist, `"recusado"`) || !strings.Contains(hist, "assinatura ausente") || !strings.Contains(hist, `"criado"`) {
+	if !strings.Contains(hist, `"recusado"`) || !strings.Contains(hist, "Assinatura ausente") || !strings.Contains(hist, `"criado"`) {
 		t.Errorf("histórico sem recusa e criado: %s", hist)
 	}
 }
@@ -284,5 +289,40 @@ func TestNormalizarTelefone(t *testing.T) {
 		if got := normalizarTelefone(in); got != quer {
 			t.Errorf("normalizarTelefone(%q) = %q, quero %q", in, got, quer)
 		}
+	}
+}
+
+func TestEntradaNotaOrigemRecusasEPaginacao(t *testing.T) {
+	a := novoAmbiente(t)
+	id, token := a.criarFonte(t, `{"nome":"Site do escritório","iaChama":true,"templateId":"0197d6f0-0000-7000-8000-000000000001"}`)
+	a.enviado.motivo = "Cliente pediu para não receber mensagens"
+	corpo := []byte(`{"nome":"Rui","telefone":"21988880000","consentimento":true,"cidade":"Niterói"}`)
+	a.chamar(t, http.MethodPost, "/entrada/"+token, "", "application/json", corpo)
+	var origem, texto, motivo string
+	err := a.pool.QueryRow(t.Context(), `SELECT c.origem, n.texto, c.motivo FROM conversas c
+		JOIN notas_conversa n ON n.conversa_id = c.id AND n.tenant_id = c.tenant_id
+		WHERE c.tenant_id = $1 AND n.autor_id IS NULL AND n.origem = 'Captação: Site do escritório'`, a.tenantA).Scan(&origem, &texto, &motivo)
+	if err != nil || origem != "Site do escritório" || motivo != "Cliente pediu para não receber mensagens" {
+		t.Fatalf("origem %q motivo %q: %v", origem, motivo, err)
+	}
+	for _, trecho := range []string{"Nome: Rui", "Telefone: 5521988880000", "cidade: Niterói"} {
+		if !strings.Contains(texto, trecho) {
+			t.Errorf("nota sem %q: %s", trecho, texto)
+		}
+	}
+	a.chamar(t, http.MethodPost, "/entrada/"+token, "", "application/json", bytes.Repeat([]byte("a"), corpoMaxEntrada+1))
+	a.chamar(t, http.MethodPatch, "/v1/fontes-de-lead/"+id, "admin-a", "application/json", []byte(`{"ativa":false}`))
+	a.chamar(t, http.MethodPost, "/entrada/"+token, "", "application/json", corpo)
+	hist := a.chamar(t, http.MethodGet, "/v1/fontes-de-lead/"+id+"/chegadas", "admin-a", "", nil).Body.String()
+	for _, m := range []string{"Corpo grande demais", "Fonte pausada"} {
+		if !strings.Contains(hist, m) {
+			t.Errorf("histórico sem %q: %s", m, hist)
+		}
+	}
+	var pagina struct{ Itens []struct{ ID string } }
+	_ = json.Unmarshal([]byte(hist), &pagina)
+	depois := a.chamar(t, http.MethodGet, "/v1/fontes-de-lead/"+id+"/chegadas?cursor="+pagina.Itens[0].ID, "admin-a", "", nil).Body.String()
+	if strings.Contains(depois, pagina.Itens[0].ID) || !strings.Contains(depois, pagina.Itens[1].ID) {
+		t.Errorf("cursor não pulou o primeiro: %s", depois)
 	}
 }

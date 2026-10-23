@@ -18,10 +18,11 @@ import (
 const corpoMaxNota = 8192
 
 type notaJSON struct {
-	ID       string    `json:"id"`
-	Texto    string    `json:"texto"`
-	Autor    autorJSON `json:"autor"`
-	CriadaEm time.Time `json:"criadaEm"`
+	ID       string     `json:"id"`
+	Texto    string     `json:"texto"`
+	Autor    *autorJSON `json:"autor,omitempty"`
+	Origem   string     `json:"origem,omitempty"`
+	CriadaEm time.Time  `json:"criadaEm"`
 }
 
 type autorJSON struct {
@@ -30,8 +31,11 @@ type autorJSON struct {
 }
 
 func (n Nota) paraJSON(nomes map[pgtype.UUID]string) notaJSON {
-	return notaJSON{ID: n.ID.String(), Texto: n.Texto, CriadaEm: n.CriadaEm,
-		Autor: autorJSON{ID: n.AutorID.String(), Nome: nomes[n.AutorID]}}
+	j := notaJSON{ID: n.ID.String(), Texto: n.Texto, CriadaEm: n.CriadaEm, Origem: n.Origem}
+	if n.AutorID.Valid {
+		j.Autor = &autorJSON{ID: n.AutorID.String(), Nome: nomes[n.AutorID]}
+	}
+	return j
 }
 
 // listarNotas é o GET /v1/conversas/{id}/notas.
@@ -50,9 +54,11 @@ func (m *Modulo) listarNotas(w http.ResponseWriter, r *http.Request) {
 		falhar(w, r, "listar notas", err)
 		return
 	}
-	autores := make([]pgtype.UUID, len(notas))
-	for i, n := range notas {
-		autores[i] = n.AutorID
+	autores := make([]pgtype.UUID, 0, len(notas))
+	for _, n := range notas {
+		if n.AutorID.Valid {
+			autores = append(autores, n.AutorID)
+		}
 	}
 	nomes, err := m.nomesDe(r.Context(), tenant, autores...)
 	if err != nil {

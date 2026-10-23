@@ -103,6 +103,7 @@ type Conversa struct {
 	Motivo           pgtype.Text
 	AguardandoDesde  pgtype.Timestamptz
 	AssumidaPor      pgtype.UUID
+	Origem           pgtype.Text
 }
 
 type FontesDeLead struct {
@@ -173,6 +174,7 @@ type NotasConversa struct {
 	AutorID    pgtype.UUID
 	Texto      string
 	CriadaEm   pgtype.Timestamptz
+	Origem     pgtype.Text
 }
 
 type Processo struct {

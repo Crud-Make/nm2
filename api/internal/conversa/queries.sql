@@ -68,7 +68,7 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
-       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id)
@@ -86,7 +86,7 @@ LIMIT sqlc.arg(limite);
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
-       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id)
@@ -104,7 +104,7 @@ LIMIT sqlc.arg(limite);
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
-       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id);
@@ -217,7 +217,7 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
        OR (sqlc.narg(digitos)::text IS NOT NULL AND ct.id_externo LIKE '%' || sqlc.narg(digitos)::text || '%'));
 
 -- name: ListarNotas :many
-SELECT id, autor_id, texto, criada_em FROM notas_conversa
+SELECT id, autor_id, origem, texto, criada_em FROM notas_conversa
 WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id)
 ORDER BY criada_em, id;
 
@@ -253,7 +253,26 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND contato_id = sqlc.arg(contato_id) AND 
 
 -- name: IniciarConversaDeLead :one
 -- Lead novo: a conversa nasce já com a prévia; se o contato já tinha conversa, ela fica como está.
-INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em, previa)
-VALUES (sqlc.arg(tenant_id), sqlc.arg(contato_id), sqlc.arg(canal), now(), sqlc.arg(previa)::text)
+INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em, previa, origem)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(contato_id), sqlc.arg(canal), now(), sqlc.arg(previa)::text, sqlc.narg(origem)::text)
 ON CONFLICT (tenant_id, contato_id, canal) DO UPDATE SET canal = EXCLUDED.canal
 RETURNING id;
+
+-- name: CriarNotaDoSistema :one
+-- Nota sem autor, com a origem no lugar. Sem linha de volta: a conversa não é do tenant.
+INSERT INTO notas_conversa (tenant_id, conversa_id, origem, texto)
+SELECT c.tenant_id, c.id, sqlc.arg(origem)::text, sqlc.arg(texto)::text
+FROM conversas c
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(conversa_id)
+RETURNING id, criada_em;
+
+-- name: InserirEnviandoDoSistema :one
+-- Primeira mensagem de um lead: o sistema manda (autor ia), sem atendente e fora da janela, como o template permite.
+-- Sem linha de volta: a chave já existia ou a conversa não é do tenant.
+INSERT INTO mensagens (tenant_id, conversa_id, canal, direcao, tipo, conteudo, status, enviada_em, autor, chave_idempotencia)
+SELECT c.tenant_id, c.id, c.canal, 'saida', sqlc.arg(tipo), sqlc.arg(conteudo), 'enviando', now(), 'ia',
+       sqlc.arg(chave_idempotencia)::uuid
+FROM conversas c
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(conversa_id)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING id, canal, enviada_em;

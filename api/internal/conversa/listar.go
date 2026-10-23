@@ -46,6 +46,7 @@ type Resumo struct {
 	AssumidaPor      pgtype.UUID
 	JanelaAbertaAte  time.Time // zero: nunca abriu; no passado: fechada
 	ClienteBloqueado bool      // pediu para não receber mensagens (spec 008)
+	Origem           string    // nome da fonte de lead, vazio fora da captação
 }
 
 // PaginaConversas traz a página e o cursor da próxima, vazio quando acabou.
@@ -134,6 +135,6 @@ func resumoDe(l db.ListarConversasRow) Resumo {
 		ContatoNome: l.ContatoNome, ContatoIDExterno: l.ContatoIDExterno,
 		Atendimento: l.Atendimento, Motivo: l.Motivo.String,
 		AguardandoDesde: l.AguardandoDesde.Time, AssumidaPor: l.AssumidaPor, JanelaAbertaAte: l.JanelaAbertaAte.Time,
-		ClienteBloqueado: l.ClienteBloqueado,
+		ClienteBloqueado: l.ClienteBloqueado, Origem: l.Origem.String,
 	}
 }

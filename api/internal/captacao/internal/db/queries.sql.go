@@ -136,8 +136,8 @@ func (q *Queries) FonteExiste(ctx context.Context, arg FonteExisteParams) (bool,
 }
 
 const fontePorToken = `-- name: FontePorToken :one
-SELECT id, tenant_id, nome, segredo_cifrado, template_id, ia_chama, redirecionar_para
-FROM fontes_de_lead WHERE token = $1 AND ativa
+SELECT id, tenant_id, nome, segredo_cifrado, template_id, ia_chama, redirecionar_para, ativa
+FROM fontes_de_lead WHERE token = $1
 `
 
 type FontePorTokenRow struct {
@@ -148,8 +148,10 @@ type FontePorTokenRow struct {
 	TemplateID       pgtype.UUID
 	IaChama          bool
 	RedirecionarPara pgtype.Text
+	Ativa            bool
 }
 
+// Devolve também a pausada: quem chama responde 404 e registra o motivo no histórico.
 func (q *Queries) FontePorToken(ctx context.Context, token string) (FontePorTokenRow, error) {
 	row := q.db.QueryRow(ctx, fontePorToken, token)
 	var i FontePorTokenRow
@@ -161,6 +163,7 @@ func (q *Queries) FontePorToken(ctx context.Context, token string) (FontePorToke
 		&i.TemplateID,
 		&i.IaChama,
 		&i.RedirecionarPara,
+		&i.Ativa,
 	)
 	return i, err
 }

@@ -60,7 +60,7 @@ func (m *Modulo) Receber(ctx context.Context, f db.FontePorTokenRow, l Lead) (Re
 		return res, err
 	}
 	if r.fone != "" && l.Consentimento && f.IaChama && f.TemplateID.Valid {
-		m.chamar(ctx, r, conversaID)
+		m.chamar(ctx, r, conversaID, res.ID)
 	}
 	return res, nil
 }
@@ -157,7 +157,11 @@ func (m *Modulo) abrirConversa(ctx context.Context, tx pgx.Tx, r recebido) (cont
 		return pgtype.UUID{}, pgtype.UUID{}, err
 	}
 	previa := primeiroPreenchido(r.lead.Mensagem, "Lead de "+r.fonte.Nome)
-	conversaID, err = conversa.IniciarLead(ctx, tx, r.fonte.TenantID, contatoID, canal, previa, motivo)
+	conversaID, err = conversa.IniciarLead(ctx, tx, r.fonte.TenantID, contatoID, canal, previa, motivo, r.fonte.Nome)
+	if err != nil {
+		return pgtype.UUID{}, pgtype.UUID{}, err
+	}
+	err = conversa.CriarNotaDoSistema(ctx, tx, r.fonte.TenantID, conversaID, "Captação: "+r.fonte.Nome, notaDoLead(r.lead, r.fone))
 	return contatoID, conversaID, err
 }
 
@@ -173,21 +177,26 @@ func idDoLeadSemTelefone(l Lead) (string, error) {
 }
 
 // chamar manda a primeira mensagem fora da transação; se falhar, o lead fica com um humano e o motivo diz por quê.
-func (m *Modulo) chamar(ctx context.Context, r recebido, conversaID pgtype.UUID) {
+func (m *Modulo) chamar(ctx context.Context, r recebido, conversaID, chegadaID pgtype.UUID) {
 	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoEnvio)
 	defer cancelar()
-	vars := map[string]string{"nome": r.lead.Nome, "telefone": r.fone, "email": r.lead.Email, "mensagem": r.lead.Mensagem}
-	err := m.enviador.EnviarPrimeiraMensagem(ctx, r.fonte.TenantID, conversaID, r.fonte.TemplateID, vars)
+	vars := map[string]string{"1": r.lead.Nome, "nome": r.lead.Nome, "telefone": r.fone, "email": r.lead.Email, "mensagem": r.lead.Mensagem}
+	// A chegada é a chave de idempotência: o mesmo lead nunca recebe o template duas vezes.
+	err := m.enviador.EnviarPrimeiraMensagem(ctx, r.fonte.TenantID, conversaID, r.fonte.TemplateID, chegadaID, vars)
 	if err == nil {
 		return
 	}
 	slog.ErrorContext(ctx, "captacao.primeira_mensagem.falhou.v1", "tenant_id", r.fonte.TenantID.String(), "conversa_id", conversaID.String(), "erro", err)
-	if err := m.passarAoHumano(ctx, r); err != nil {
+	motivo := MotivoFalhaNoEnvio
+	if e, ok := errors.AsType[*conversa.ErrPrimeiraMensagem](err); ok {
+		motivo = e.Motivo
+	}
+	if err := m.passarAoHumano(ctx, r, motivo); err != nil {
 		slog.ErrorContext(ctx, "captacao: passar ao humano", "erro", err)
 	}
 }
 
-func (m *Modulo) passarAoHumano(ctx context.Context, r recebido) error {
+func (m *Modulo) passarAoHumano(ctx context.Context, r recebido, motivo string) error {
 	tx, err := m.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("abrir transação: %w", err)
@@ -197,7 +206,7 @@ func (m *Modulo) passarAoHumano(ctx context.Context, r recebido) error {
 	if err != nil {
 		return err
 	}
-	if _, err := conversa.IniciarLead(ctx, tx, r.fonte.TenantID, id, "whatsapp", "", MotivoFalhaNoEnvio); err != nil {
+	if _, err := conversa.IniciarLead(ctx, tx, r.fonte.TenantID, id, "whatsapp", "", motivo, r.fonte.Nome); err != nil {
 		return err
 	}
 	return commitar(ctx, tx, nil)

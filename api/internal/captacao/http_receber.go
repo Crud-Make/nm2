@@ -33,7 +33,11 @@ func (m *Modulo) receberHTTP(w http.ResponseWriter, r *http.Request) {
 		falhar(w, r, "achar fonte", err)
 		return
 	}
-	corpo, ok := lerCorpo(w, r)
+	if !f.Ativa {
+		m.recusar(w, r, f, http.StatusNotFound, "Fonte pausada")
+		return
+	}
+	corpo, ok := m.lerCorpo(w, r, f)
 	if !ok {
 		return
 	}
@@ -43,7 +47,7 @@ func (m *Modulo) receberHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	lead, err := lerLead(r.Header.Get("Content-Type"), corpo)
 	if err != nil {
-		m.recusar(w, r, f, http.StatusBadRequest, "corpo invalido")
+		m.recusar(w, r, f, http.StatusBadRequest, "Corpo inválido")
 		return
 	}
 	res, err := m.Receber(r.Context(), f, lead)
@@ -58,15 +62,15 @@ func (m *Modulo) receberHTTP(w http.ResponseWriter, r *http.Request) {
 	responder(w, http.StatusOK, map[string]any{"id": res.ID.String(), "repetido": res.Repetido})
 }
 
-func lerCorpo(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+func (m *Modulo) lerCorpo(w http.ResponseWriter, r *http.Request, f db.FontePorTokenRow) ([]byte, bool) {
 	if r.ContentLength > corpoMaxEntrada {
-		sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
+		m.recusar(w, r, f, http.StatusRequestEntityTooLarge, "Corpo grande demais")
 		return nil, false
 	}
 	corpo, err := io.ReadAll(http.MaxBytesReader(w, r.Body, corpoMaxEntrada))
 	if err != nil {
 		if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
-			sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
+			m.recusar(w, r, f, http.StatusRequestEntityTooLarge, "Corpo grande demais")
 		} else {
 			sessao.Problema(w, http.StatusBadRequest, "corpo ilegivel")
 		}
@@ -81,18 +85,18 @@ func (m *Modulo) conferirAssinatura(f db.FontePorTokenRow, corpo []byte, assinat
 		return ""
 	}
 	if assinatura == "" {
-		return "assinatura ausente"
+		return "Assinatura ausente"
 	}
 	segredo, err := m.cifra.Decifrar(f.SegredoCifrado, f.TenantID.Bytes[:])
 	if err != nil {
 		slog.Error("captacao: decifrar segredo", "fonte_id", f.ID.String(), "erro", err)
-		return "assinatura invalida"
+		return "Assinatura inválida"
 	}
 	mac := hmac.New(sha256.New, segredo)
 	mac.Write(corpo)
 	esperada := hex.EncodeToString(mac.Sum(nil))
 	if !hmac.Equal([]byte(esperada), []byte(strings.ToLower(assinatura))) {
-		return "assinatura invalida"
+		return "Assinatura inválida"
 	}
 	return ""
 }
@@ -101,23 +105,29 @@ func (m *Modulo) recusar(w http.ResponseWriter, r *http.Request, f db.FontePorTo
 	if err := m.registrarRecusa(r.Context(), f, motivo); err != nil {
 		slog.ErrorContext(r.Context(), "captacao: registrar recusa", "erro", err)
 	}
-	sessao.Problema(w, status, motivo)
+	sessao.Problema(w, status, titulosDaRecusa[status])
 }
 
 // tokenPlausivel barra sem consultar o banco o corpo grande (413), o excesso por token (429) e o token curto demais (404).
 func (m *Modulo) tokenPlausivel(w http.ResponseWriter, r *http.Request) bool {
-	if r.ContentLength > corpoMaxEntrada {
-		sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
-		return false
-	}
 	// O token e a fonte são 1:1: contar por token limita a fonte sem consultar o banco.
 	if esgotado, espera := m.entradas.Tentar(r.PathValue("token")); esgotado {
 		sessao.Recusar(w, espera)
 		return false
 	}
 	if len(r.PathValue("token")) < 32 {
+		if r.ContentLength > corpoMaxEntrada {
+			sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
+			return false
+		}
 		sessao.Problema(w, http.StatusNotFound, "nao encontrado")
 		return false
 	}
 	return true
+}
+
+// titulosDaRecusa são os títulos da resposta pública: nunca dizem o motivo por dentro (a fonte pausada é 404 igual).
+var titulosDaRecusa = map[int]string{
+	http.StatusNotFound: "nao encontrado", http.StatusUnauthorized: "assinatura invalida",
+	http.StatusBadRequest: "corpo invalido", http.StatusRequestEntityTooLarge: "corpo grande demais",
 }

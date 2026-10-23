@@ -100,7 +100,7 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	if err != nil {
 		return err
 	}
-	lead, err := montarCaptacao(cfg, pool)
+	lead, err := montarCaptacao(cfg, pool, conversas)
 	if err != nil {
 		return err
 	}

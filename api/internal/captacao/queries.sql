@@ -1,6 +1,7 @@
 -- name: FontePorToken :one
-SELECT id, tenant_id, nome, segredo_cifrado, template_id, ia_chama, redirecionar_para
-FROM fontes_de_lead WHERE token = sqlc.arg(token) AND ativa;
+-- Devolve também a pausada: quem chama responde 404 e registra o motivo no histórico.
+SELECT id, tenant_id, nome, segredo_cifrado, template_id, ia_chama, redirecionar_para, ativa
+FROM fontes_de_lead WHERE token = sqlc.arg(token);
 
 -- name: ListarFontes :many
 SELECT f.id, f.nome, f.token, f.ativa, (f.segredo_cifrado IS NOT NULL)::bool AS tem_segredo, f.template_id, f.ia_chama,

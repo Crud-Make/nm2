@@ -103,6 +103,7 @@ type Conversa struct {
 	Motivo           pgtype.Text
 	AguardandoDesde  pgtype.Timestamptz
 	AssumidaPor      pgtype.UUID
+	Origem           pgtype.Text
 }
 
 type FontesDeLead struct {
@@ -173,6 +174,7 @@ type NotasConversa struct {
 	AutorID    pgtype.UUID
 	Texto      string
 	CriadaEm   pgtype.Timestamptz
+	Origem     pgtype.Text
 }
 
 type Processo struct {
@@ -209,6 +211,21 @@ type Sesso struct {
 	ExpiraAbsolutaEm pgtype.Timestamptz
 	RevogadaEm       pgtype.Timestamptz
 	Ip               string
+}
+
+type TemplatesWhatsapp struct {
+	ID             pgtype.UUID
+	TenantID       pgtype.UUID
+	WabaID         string
+	MetaID         string
+	Nome           string
+	Idioma         string
+	Categoria      string
+	Situacao       string
+	MotivoRecusa   pgtype.Text
+	Componentes    []byte
+	ContratoHash   string
+	SincronizadoEm pgtype.Timestamptz
 }
 
 type Tenant struct {

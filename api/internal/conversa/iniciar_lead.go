@@ -11,10 +11,10 @@ import (
 )
 
 // IniciarLead abre a conversa de um lead que chegou por formulário. Com motivo, ela já nasce em "Precisa de você".
-func IniciarLead(ctx context.Context, tx pgx.Tx, tenantID, contatoID pgtype.UUID, canal, previa, motivo string) (pgtype.UUID, error) {
+func IniciarLead(ctx context.Context, tx pgx.Tx, tenantID, contatoID pgtype.UUID, canal, previa, motivo, origem string) (pgtype.UUID, error) {
 	q := db.New(tx)
 	id, err := q.IniciarConversaDeLead(ctx, db.IniciarConversaDeLeadParams{
-		TenantID: tenantID, ContatoID: contatoID, Canal: canal, Previa: recortar(previa, 100),
+		TenantID: tenantID, ContatoID: contatoID, Canal: canal, Previa: recortar(previa, 100), Origem: pgtype.Text{String: origem, Valid: origem != ""},
 	})
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("iniciar conversa do lead: %w", err)
