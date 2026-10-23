@@ -51,6 +51,22 @@ func (q *Queries) CanalPorToken(ctx context.Context, tokenHash []byte) (CanalPor
 	return i, err
 }
 
+const gravarNumeroExibido = `-- name: GravarNumeroExibido :exec
+UPDATE canais_whatsapp SET numero_exibido = $1
+WHERE tenant_id = $2 AND phone_number_id = $3
+`
+
+type GravarNumeroExibidoParams struct {
+	NumeroExibido pgtype.Text
+	TenantID      pgtype.UUID
+	PhoneNumberID string
+}
+
+func (q *Queries) GravarNumeroExibido(ctx context.Context, arg GravarNumeroExibidoParams) error {
+	_, err := q.db.Exec(ctx, gravarNumeroExibido, arg.NumeroExibido, arg.TenantID, arg.PhoneNumberID)
+	return err
+}
+
 const gravarToken = `-- name: GravarToken :execrows
 UPDATE canais_whatsapp SET token_cifrado = $1, token_gravado_em = now(), caiu_em = NULL
 WHERE tenant_id = $2 AND phone_number_id = $3
@@ -119,7 +135,7 @@ func (q *Queries) PorEmQuarentena(ctx context.Context, arg PorEmQuarentenaParams
 }
 
 const situacaoCanal = `-- name: SituacaoCanal :one
-SELECT phone_number_id, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
+SELECT phone_number_id, numero_exibido, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
 FROM canais_whatsapp
 WHERE tenant_id = $1
 ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
@@ -128,6 +144,7 @@ LIMIT 1
 
 type SituacaoCanalRow struct {
 	PhoneNumberID  string
+	NumeroExibido  pgtype.Text
 	TemToken       bool
 	TokenGravadoEm pgtype.Timestamptz
 	CaiuEm         pgtype.Timestamptz
@@ -139,6 +156,7 @@ func (q *Queries) SituacaoCanal(ctx context.Context, tenantID pgtype.UUID) (Situ
 	var i SituacaoCanalRow
 	err := row.Scan(
 		&i.PhoneNumberID,
+		&i.NumeroExibido,
 		&i.TemToken,
 		&i.TokenGravadoEm,
 		&i.CaiuEm,
