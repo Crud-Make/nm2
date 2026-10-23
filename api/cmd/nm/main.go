@@ -18,6 +18,7 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
+	"github.com/Crud-Make/nm2/api/internal/conexao"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
@@ -97,7 +98,12 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	if err != nil {
 		return err
 	}
-	srv := montarServidor(cfg, pool, fila, e, ag)
+	conversas := conversa.New(pool, e.midias)
+	cx, err := montarConexoes(cfg, pool, e, conversas, ag)
+	if err != nil {
+		return err
+	}
+	srv := montarServidor(cfg, pool, fila, e, conversas, ag, cx)
 	// O defer cobre também a falha do ListenAndServe: a fila já está rodando e precisa parar.
 	defer func() { err = errors.Join(err, desligar(srv, fila)) }()
 
@@ -113,17 +119,17 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	}
 }
 
-func montarServidor(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], e envio, ag *agenda.Modulo) *http.Server {
+func montarServidor(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], e envio, conversas *conversa.Modulo, ag *agenda.Modulo, cx *conexao.Modulo) *http.Server {
 	wa := whatsapp.New(pool, fila, []byte(cfg.MetaAppSecret))
 	ig := instagram.New(pool, fila, []byte(cfg.InstagramAppSecret), meta.HashToken(cfg.InstagramVerifyToken))
 	usuarios := usuario.New(pool)
 	rotas := append(append(wa.Rotas(), ig.Rotas()...), usuarios.Rotas()...)
-	conversas := conversa.New(pool, e.midias)
 	rotas = append(rotas, conversas.RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
 	rotas = append(rotas, e.rotas(conversas, usuarios.Validador())...)
 	rotas = append(rotas, processo.Rotas(usuarios.Validador(), pool)...)
 	rotas = append(rotas, contato.Rotas(usuarios.Validador(), pool)...)
 	rotas = append(rotas, ag.Rotas(usuarios.Validador())...)
+	rotas = append(rotas, cx.Rotas(usuarios.Validador())...)
 	return &http.Server{
 		Addr:              cfg.Endereco,
 		Handler:           servidor.New(prontidao{pool: pool, midias: e.midias}, versao, rotas...),

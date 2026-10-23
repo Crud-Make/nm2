@@ -188,3 +188,9 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND janela_aberta_at
 DELETE FROM mensagens
 WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo)::text
   AND direcao = 'saida' AND chave_idempotencia IS NULL;
+
+-- name: UltimaEntrada :one
+-- Quando chegou a última mensagem do cliente por um canal; nulo se nunca chegou.
+SELECT max(enviada_em)::timestamptz AS em
+FROM mensagens
+WHERE tenant_id = $1 AND canal = $2 AND direcao = 'entrada';

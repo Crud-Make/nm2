@@ -22,8 +22,15 @@ const GraphURL = "https://graph.facebook.com/v26.0"
 // tiposDaMeta traduz o tipo da mídia para o type do envio (send-messages).
 var tiposDaMeta = map[string]string{"imagem": "image", "video": "video", "audio": "audio", "documento": "document"}
 
-// Enviar manda texto ou mídia ao wa_id pelo número do escritório (POST /{phone-number-id}/messages).
+// Enviar manda a mensagem; o erro 190 da Meta marca o canal como caído (spec 007).
 func (e *Envio) Enviar(ctx context.Context, tenantID pgtype.UUID, envio conversa.Envio) (string, error) {
+	id, err := e.enviar(ctx, tenantID, envio)
+	e.anotarQueda(ctx, tenantID, err)
+	return id, err
+}
+
+// enviar manda texto ou mídia ao wa_id pelo número do escritório (POST /{phone-number-id}/messages).
+func (e *Envio) enviar(ctx context.Context, tenantID pgtype.UUID, envio conversa.Envio) (string, error) {
 	canal, err := e.canal(ctx, tenantID)
 	if err != nil {
 		return "", err

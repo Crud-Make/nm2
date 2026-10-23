@@ -15,6 +15,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
 	"github.com/Crud-Make/nm2/api/internal/agenda/google"
+	"github.com/Crud-Make/nm2/api/internal/conexao"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
@@ -128,7 +129,14 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return append(todas, ag.Rotas(usuarios.Validador())...)
+	todas = append(todas, ag.Rotas(usuarios.Validador())...)
+	// Sem Meta nem Microsoft: o gate não chega a conferir token nem a abrir login.
+	cx := conexao.New(conexao.Dependencias{
+		WhatsApp:  whatsapp.NovoEnvio(pool, c, http.DefaultClient, "https://gate.invalid"),
+		Instagram: instagram.NovoEnvio(pool, c, http.DefaultClient, "https://gate.invalid"),
+		Conversas: conversas, Email: processo.New(pool, c, nil), Agenda: ag,
+	})
+	return append(todas, cx.Rotas(usuarios.Validador())...)
 }
 
 func rotasRegistradas(t *testing.T) []rota.Rota {

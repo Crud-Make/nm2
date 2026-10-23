@@ -23,8 +23,15 @@ var tiposDaMeta = map[string]string{"imagem": "image", "video": "video", "audio"
 // ErrSemURL é o anexo sem a URL pública que a Meta busca.
 var ErrSemURL = errors.New("instagram: anexo sem url pública")
 
-// Enviar manda texto ou anexo ao IGSID pela conta do escritório (POST /{ig-id}/messages).
+// Enviar manda a mensagem; o erro 190 da Meta marca o canal como caído (spec 007).
 func (e *Envio) Enviar(ctx context.Context, tenantID pgtype.UUID, envio conversa.Envio) (string, error) {
+	id, err := e.enviar(ctx, tenantID, envio)
+	e.anotarQueda(ctx, tenantID, err)
+	return id, err
+}
+
+// enviar manda texto ou anexo ao IGSID pela conta do escritório (POST /{ig-id}/messages).
+func (e *Envio) enviar(ctx context.Context, tenantID pgtype.UUID, envio conversa.Envio) (string, error) {
 	mensagem, err := corpoDaMensagem(envio)
 	if err != nil {
 		return "", err
