@@ -15,6 +15,12 @@
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/trava-git.sh\"",
             "timeout": 10,
             "statusMessage": "Trava da main"
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/trava-merge.sh\"",
+            "timeout": 10,
+            "statusMessage": "Trava do merge"
           }
         ]
       },

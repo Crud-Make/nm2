@@ -13,7 +13,7 @@
 
 Critérios de aceitação conferidos; lint e testes verdes; contratos preservados; front, back e banco ligados de verdade;
 nenhum botão sem função, dado fictício, stub ou TODO fingindo estar pronto; bloqueio externo escrito com impacto e ação.
-O merge depende do CI verde (`auto-merge`, ou a orquestradora só com tudo `pass`, nunca `fail` nem `pending`).
+O merge depende do CI verde: o `auto-merge` do CI ou `bash scripts/gate-merge.sh <PR>` (o hook nega `gh pr merge` direto).
 
 ## Relatório de feature pronta (no merge, para o Thiago)
 
@@ -29,8 +29,8 @@ Notificação e mensagem começando por `✅ Feature pronta: <nome>`, curtas, co
 
 Depois do merge, a orquestradora sobe o sistema na máquina com a `main` atualizada e entrega o link e o roteiro:
 
-1. `docker compose up -d` (Postgres), `go run ./cmd/nm migrar` e `go run ./cmd/nm servidor` em `api/` (em background, com log em arquivo).
-2. `pnpm dev` em `web/`, e confere que a página abre (`curl` no endereço) antes de mandar o link.
+1. `bash scripts/sobe-local.sh` (Postgres, migrations, API e front, cada um conferido; para com o log se um falhar).
+2. Só manda o link depois do `pronto:` do script.
 3. Feature que depende da internet (webhook da Meta): túnel `cloudflared` e o link público.
 4. Manda o link (ex.: `http://localhost:5173/...`) e um roteiro de 3 a 5 passos: o que fazer e o que deve aparecer.
    Feature sem tela: o roteiro é a ação (ex.: mandar um e-mail com número de processo) e onde ver o resultado.
