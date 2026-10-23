@@ -1,3 +1,3 @@
 export { opcoesSessao } from "./api/sessao";
-export { BotaoSair } from "./componentes/botao-sair";
+export { useSair } from "./api/sessao";
 export { TelaDeLogin } from "./componentes/tela-de-login";

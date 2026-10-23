@@ -3,20 +3,25 @@ import { useNavigate } from "@tanstack/react-router";
 import type { RefObject } from "react";
 
 import type { Eu } from "@/api/tipos";
-import { BotaoSair } from "@/features/login";
+import { useSair } from "@/features/login";
 
 import { IconePainel } from "./icones";
 import { ID_DO_MENU } from "./menu-lateral";
+import { MenuDoPerfil, type Tema } from "./menu-do-perfil";
 
 interface Props {
   usuario: Eu;
   refDoBotao: RefObject<HTMLButtonElement | null>;
   menuExpandido: boolean;
   aoAlternarMenu: () => void;
+  tema: Tema;
+  aoMudarTema: (tema: Tema) => void;
 }
 
-export function Cabecalho({ usuario, refDoBotao, menuExpandido, aoAlternarMenu }: Props) {
+export function Cabecalho({ usuario, refDoBotao, menuExpandido, aoAlternarMenu, ...tema }: Props) {
   const navegar = useNavigate();
+  const saida = useSair();
+  const sair = () => saida.mutate(undefined, { onSuccess: () => void navegar({ to: "/login" }) });
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b px-3 cabecalho-canal md:px-4">
       <button
@@ -33,11 +38,8 @@ export function Cabecalho({ usuario, refDoBotao, menuExpandido, aoAlternarMenu }
       <span aria-hidden className="text-[15px] font-semibold tracking-tight">
         NM
       </span>
-      <span className="ml-auto hidden truncate text-[13px] text-muted-foreground sm:inline">
-        <span className="font-medium text-texto-2">{usuario.nome}</span> · {usuario.escritorio.nome}
-      </span>
-      <div className="ml-auto sm:ml-0">
-        <BotaoSair aoSair={() => void navegar({ to: "/login" })} />
+      <div className="ml-auto">
+        <MenuDoPerfil usuario={usuario} aoSair={sair} saindo={saida.isPending} {...tema} />
       </div>
     </header>
   );
