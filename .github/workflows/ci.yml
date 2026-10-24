@@ -39,6 +39,13 @@ jobs:
         run: bash scripts/limite-linhas.sh
       - name: Migration aplicada não muda
         run: bash scripts/trava-migration.sh "origin/${{ github.base_ref }}"
+      - name: Hooks das travas (casos de nega e passa)
+        run: bash scripts/testa-travas.sh
+      # Os hooks rodam no Mac do Thiago, que tem bash 3.2: o que quebra só nele tem que quebrar aqui também.
+      - name: Hooks das travas no bash 3.2
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w bash:3.2 bash -c \
+            'apk add -q --no-cache git jq && git config --global --add safe.directory "*" && bash scripts/testa-travas.sh'
       - name: Segredos (gitleaks, só os commits do PR)
         run: |
           arq="gitleaks_${GITLEAKS}_linux_x64.tar.gz"
