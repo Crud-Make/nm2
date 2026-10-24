@@ -82,6 +82,7 @@ Front: rode pnpm install --frozen-lockfile --prefer-offline em web/ se faltar no
 Pedido do Thiago: "${A.pedido}". Sua parte: ${p.brief}
 Seus arquivos (só estes): ${p.arquivos.join(', ')}.
 Interface fixada com as outras partes: ${plano.interface}
+As partes rodam ao mesmo tempo e não se falam: não espere aviso de outro agente; a interface acima é o combinado.
 Pronto quando: ${p.pronto}. Valide só o que mudou, com o lint do CI: ${VALIDAR}
 ${REGRAS}`,
   { phase: 'Construir', label: `construir:${p.nome}`, schema: ENTREGA, agentType: `agente-${p.papel}` },
@@ -130,6 +131,7 @@ Valide o que mudou, commit e push. ${REGRAS.replace('Sem push, sem PR.', 'Push s
   falhas = vereditos.flatMap((v) => v.falhas)
 }
 
+log('Depois: PR, gate-merge, relatório "✅ Feature pronta" e sobe-local para o Thiago testar (skill entregar-feature, passos 7 a 10).')
 return {
   partes: partes.map((p) => p.nome),
   partesSemVerde: falharam,

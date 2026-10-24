@@ -21,23 +21,42 @@ confere() { # <esperado nega|passa> <descrição> <hook> <json de entrada>
   if [ "$obtido" = "$1" ]; then echo "ok    $2"; else echo "FALHA $2 (esperado $1, veio $obtido: $saida)"; falhas=$((falhas + 1)); fi
 }
 
-push() { # <esperado> <branch atual> <comando>
+push() { # <esperado> <branch atual> <comando> [cwd]
   git -C "$repo" switch -q -C "$2"
-  confere "$1" "[$2] $3" trava-git.sh "$(jq -nc --arg c "$3" --arg d "$repo" '{tool_input:{command:$c},cwd:$d}')"
+  confere "$1" "[$2] $3" trava-git.sh "$(jq -nc --arg c "$3" --arg d "${4:-$repo}" '{tool_input:{command:$c},cwd:$d}')"
 }
 push nega main "git push"
 push nega main "git push origin"
 push nega main "git push -u origin HEAD"
+push nega main "git push origin @"
 push nega main "git push --force-with-lease"
+push nega main "git push -o ci.skip origin"
+push nega main "git -c a=b push"
 push nega feat/x "git push origin main"
 push nega feat/x "git push origin HEAD:main"
 push nega feat/x "git push origin +HEAD:refs/heads/main"
+push nega feat/x "git push origin \"main\""
+push nega feat/x "git push origin 'HEAD:main'"
+push nega feat/x "git push origin	main"
+push nega feat/x "git  push origin main"
+push nega feat/x "git -c push.default=current push origin main"
+push nega feat/x "git --no-pager push origin main"
+push nega feat/x "cd /tmp && git push origin main"
 push nega feat/x "git push --all origin"
 push passa feat/x "git push"
 push passa feat/x "git push -u origin HEAD"
 push passa feat/x "git push origin feat/x"
+push passa feat/x "git push origin main:feat/x"
 push passa main "git push origin feat/x"
-push passa feat/x "git commit -m 'trava: \`git push\` na main é barrado'"
+push passa feat/x "git commit -m \"evitar git push origin main\" && git push"
+
+# git -C vale mais que o cwd: worktree num branch de feature ao lado do checkout na main.
+wt="$repo-wt"
+git -C "$repo" switch -q main
+git -C "$repo" worktree add -q -b feat/w "$wt"
+trap 'rm -rf "$repo" "$wt"' EXIT
+push passa main "git -C $wt push -u origin HEAD"
+push nega main "git -C $repo push" "$wt"
 
 bash_cmd() { # <esperado> <comando>
   confere "$1" "$2" trava-merge.sh "$(jq -nc --arg c "$2" '{tool_input:{command:$c}}')"
@@ -56,12 +75,15 @@ grava nega "segredo OAuth do Google" "GOCSPX-$(repete a 28)"
 grava nega "chave privada" "-----BEGIN RSA PRIV""ATE KEY-----"
 grava nega "senha em URL de banco remoto" "postgres://nm:$(repete s 12)@db.exemplo.com:5432/nm"
 grava passa "senha de desenvolvimento em localhost" "postgres://nm:nm-local@localhost:5432/nm"
+grava nega "senha em URL do Redis sem usuário" "redis://:$(repete r 10)@cache.prod:6379"
+grava passa "senha de desenvolvimento entre aspas" "DATABASE_URL='postgres://nm:nm-local@localhost:5432/nm'"
+grava passa "senha vinda de variável" 'postgres://nm:${SENHA}@db:5432/nm'
 grava passa "URL sem senha" "https://graph.facebook.com/v23.0/me"
 
+# Sem o caso que nega, uma trava-migration quebrada sairia verde: falta de origin/main é falha, não pulo.
 migracao="$(git -C "$raiz" ls-tree --name-only origin/main api/migrations/ 2>/dev/null | grep '\.sql$' | head -1 || true)"
-if [ -n "$migracao" ]; then
-  confere nega "editar $migracao (já na main)" trava-migration.sh "$(jq -nc --arg f "$raiz/$migracao" '{tool_input:{file_path:$f}}')"
-fi
+[ -n "$migracao" ] || { echo "FALHA sem origin/main com migration: rode git fetch origin main (no CI, fetch-depth: 0)"; exit 1; }
+confere nega "editar $migracao (já na main)" trava-migration.sh "$(jq -nc --arg f "$raiz/$migracao" '{tool_input:{file_path:$f}}')"
 confere passa "criar migration nova" trava-migration.sh "$(jq -nc --arg f "$raiz/api/migrations/99999999999999_nova.sql" '{tool_input:{file_path:$f}}')"
 
 [ "$falhas" = 0 ] || { echo "$falhas caso(s) falharam"; exit 1; }
