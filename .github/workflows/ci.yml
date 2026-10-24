@@ -149,7 +149,8 @@ jobs:
       - name: go test -race (Postgres de verdade)
         run: go test -race ${{ github.event_name == 'push' && '-count=1' || '' }} ./...
       - name: MEDIÇÃO TEMPORÁRIA (sai antes do merge) — testes mais lentos do servidor
-        run: go test -race -count=1 -v ./internal/plataforma/servidor/ | grep -E '^ *--- (PASS|FAIL)' | sed -E 's/.*--- (PASS|FAIL): //' | sort -t'(' -k2 -g -r | head -25
+        run: |
+          go test -race -count=1 -v ./internal/plataforma/servidor/ | grep -E '^ *--- (PASS|FAIL)' | sed -E 's/.*--- (PASS|FAIL): //' | sort -t'(' -k2 -g -r | head -25
 
   web:
     needs: mudou
