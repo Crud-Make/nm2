@@ -33,6 +33,8 @@ func TestSecurityGateComSessao(t *testing.T) {
 	pool := testebanco.Pool(t)
 	for _, op := range lerContrato(t) {
 		t.Run(op.Metodo+" "+op.Caminho, func(t *testing.T) {
+			// Em paralelo: cada rota tem servidor, escritório e usuário próprios, e o argon2 de cada login pesa.
+			t.Parallel()
 			// Servidor novo por rota: os contadores de rate limit começam zerados.
 			h := New(pool, "dev", rotasDosModulos(t, pool)...)
 			if op.Auth == "sessao" {

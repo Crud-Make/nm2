@@ -74,8 +74,9 @@ jobs:
           # Sem `grep -qv`: com -q e -v juntos o GNU grep devolve 1 mesmo havendo linha fora da lista.
           roda() { [ -n "$(grep -vE "$1" <<<"$arquivos" || true)" ] && echo true || echo false; }
           {
-            echo "go=$(roda '^(docs/|\.claude/|web/|[^/]+\.md$)')"
-            echo "web=$(roda '^(docs/|\.claude/|api/|[^/]+\.md$)')"
+            # scripts/: nenhum job de Go usa; o web usa só o unslop-scan.py, então pula os .sh.
+            echo "go=$(roda '^(docs/|\.claude/|web/|scripts/|[^/]+\.md$)')"
+            echo "web=$(roda '^(docs/|\.claude/|api/|scripts/[^/]+\.sh$|[^/]+\.md$)')"
           } >> "$GITHUB_OUTPUT"
 
   # Lint e testes do Go em jobs paralelos: o tempo do PR é o do mais lento, não a soma.
@@ -138,9 +139,22 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: api/go.mod
-          cache-dependency-path: api/go.sum
+          cache: false
+      # Cache próprio: o do setup-go tem a chave só do go.sum, divide-a com go-lint e go-vuln e nunca mais salva depois
+      # do primeiro acerto, então o -race recompilava tudo (~80 s). A chave por commit salva a cada rodada; a restauração
+      # pega a mais recente do mesmo go.sum.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-test-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-test-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-
+            go-test-${{ runner.os }}-
+      # No PR, pacote sem mudança reaproveita o resultado do go test; na main roda tudo de novo (-count=1).
       - name: go test -race (Postgres de verdade)
-        run: go test -race ./...
+        run: go test -race ${{ github.event_name == 'push' && '-count=1' || '' }} ./...
 
   web:
     needs: mudou
