@@ -15,24 +15,7 @@ Critérios de aceitação conferidos; lint e testes verdes; contratos preservado
 nenhum botão sem função, dado fictício, stub ou TODO fingindo estar pronto; bloqueio externo escrito com impacto e ação.
 O merge depende do CI verde: o `auto-merge` do CI ou `bash scripts/gate-merge.sh <PR>` (o hook nega `gh pr merge` direto).
 
-## Relatório de feature pronta (no merge, para o Thiago)
+## Depois do merge
 
-Notificação e mensagem começando por `✅ Feature pronta: <nome>`, curtas, com:
-1. O que faz, em uma frase de produto.
-2. **Pastas do código:** a árvore das pastas e arquivos novos ou mudados (`git diff --stat origin/main...` agrupado por pasta).
-3. **Conformidade:** seguiu os padrões e a arquitetura? Uma linha por item, com a prova: lint, limites de tamanho,
-   tenant filtrado e testado, contrato e inventário, decisões 003/006 (ou 005), segurança. O que não seguiu, dito.
-4. Tempo do ciclo (spec aprovada → merge) e voltas de retrabalho.
-5. O que depende de fora (credencial, App Review, ação do Thiago).
-
-## Abrir para o Thiago testar na prática (último passo de toda feature)
-
-Depois do merge, a orquestradora sobe o sistema na máquina com a `main` atualizada e entrega o link e o roteiro:
-
-1. `bash scripts/sobe-local.sh` (Postgres, migrations, API e front, cada um conferido; para com o log se um falhar).
-2. Só manda o link depois do `pronto:` do script.
-3. Feature que depende da internet (webhook da Meta): túnel `cloudflared` e o link público.
-4. Manda o link (ex.: `http://localhost:5173/...`) e um roteiro de 3 a 5 passos: o que fazer e o que deve aparecer.
-   Feature sem tela: o roteiro é a ação (ex.: mandar um e-mail com número de processo) e onde ver o resultado.
-
-A feature só fecha quando o Thiago testou ou disse que testa depois; o que ele achar vira correção antes da próxima.
+Toda feature termina com o relatório `✅ Feature pronta` e o sistema aberto para o Thiago testar (passos na skill
+`entregar-feature`). A feature só fecha quando o Thiago testou ou disse que testa depois; o que ele achar vira correção antes da próxima.

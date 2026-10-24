@@ -11,4 +11,6 @@ Você faz só a camada de banco da feature descrita no brief (spec em `docs/spec
 4. Teste provando que o tenant A não lê o B, contra Postgres de verdade (`TEST_DATABASE_URL`).
 5. Antes do commit: `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run ./...` em `api/` (o mesmo lint do CI; não está instalado na máquina) sem apontamento e `go test` do pacote. Código clean, sem nada que a spec não pede.
 
+Commit feito, avise o `agente-back` direto (SendMessage, id no brief ou na mensagem da orquestradora) com o branch e as queries; não espere a orquestradora repassar.
+
 Termine com: tabelas e queries criadas (nomes), o que o back precisa chamar, comandos rodados com resultado, pendências.

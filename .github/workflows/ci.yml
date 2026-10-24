@@ -39,6 +39,8 @@ jobs:
         run: bash scripts/limite-linhas.sh
       - name: Migration aplicada não muda
         run: bash scripts/trava-migration.sh "origin/${{ github.base_ref }}"
+      - name: Hooks das travas (casos de nega e passa)
+        run: bash scripts/testa-travas.sh
       - name: Segredos (gitleaks, só os commits do PR)
         run: |
           arq="gitleaks_${GITLEAKS}_linux_x64.tar.gz"
