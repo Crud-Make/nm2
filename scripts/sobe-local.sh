@@ -9,10 +9,34 @@ logs="$raiz/.local"
 mkdir -p "$logs"
 
 parar() {
+  # O laço do túnel sai antes do ssh dele; senão o laço abre outro ssh.
+  [ -f "$logs/tunel.pid" ] && { pkill -P "$(cat "$logs/tunel.pid")" 2>/dev/null; kill "$(cat "$logs/tunel.pid")" 2>/dev/null; } || true
+  rm -f "$logs/tunel.pid"
   for nome in api web; do
     [ -f "$logs/$nome.pid" ] && kill "$(cat "$logs/$nome.pid")" 2>/dev/null || true
     rm -f "$logs/$nome.pid"
   done
+}
+
+# Docker em outra máquina (contexto ssh://, o Xavi): o Postgres publica só no loopback de lá, então a API daqui
+# chega por túnel. O laço refaz o túnel quando a rede oscila; o ServerAlive derruba o ssh morto em ~45 s.
+tunel() {
+  local host
+  host="$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)"
+  [[ "$host" = ssh://* ]] || return 0
+  host="${host#ssh://}"
+  nohup bash -c 'while true; do
+    ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+      -L 127.0.0.1:5432:127.0.0.1:5432 "$1"
+    sleep 3
+  done' _ "$host" > "$logs/tunel.log" 2>&1 & echo $! > "$logs/tunel.pid"
+  for _ in $(seq 20); do
+    nc -z 127.0.0.1 5432 2>/dev/null && { echo "ok túnel do banco até $host"; return 0; }
+    sleep 1
+  done
+  echo "falhou: túnel até $host não abriu a porta 5432. Fim do log ($logs/tunel.log):" >&2
+  tail -20 "$logs/tunel.log" >&2
+  exit 1
 }
 
 esperar() { # nome url segundos log
@@ -25,7 +49,7 @@ esperar() { # nome url segundos log
   exit 1
 }
 
-[ "${1:-}" = --parar ] && { parar; echo "ok API e front parados (o Postgres continua no compose)"; exit 0; }
+[ "${1:-}" = --parar ] && { parar; echo "ok API, front e túnel parados (o Postgres continua no compose)"; exit 0; }
 [ -f "$raiz/.env" ] || { echo "falta o .env na raiz: copie o .env.example e preencha." >&2; exit 1; }
 set -a; . "$raiz/.env"; set +a
 parar
@@ -34,6 +58,7 @@ docker compose -f "$raiz/compose.yaml" up -d --wait postgres
 for _ in $(seq 30); do docker compose -f "$raiz/compose.yaml" exec -T postgres pg_isready -q && break; sleep 1; done
 docker compose -f "$raiz/compose.yaml" exec -T postgres pg_isready -q || { echo "falhou: Postgres não ficou pronto" >&2; exit 1; }
 echo "ok Postgres"
+tunel
 (cd "$raiz/api" && go run ./cmd/nm migrar) > "$logs/migrar.log" 2>&1 || { echo "falhou: migrations" >&2; tail -20 "$logs/migrar.log" >&2; exit 1; }
 echo "ok migrations"
 
