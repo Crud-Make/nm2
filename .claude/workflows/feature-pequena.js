@@ -4,20 +4,21 @@ export const meta = {
   whenToUse: 'Ajuste ou feature pequena de tela/back do NM 2.0 já registrada na spec com as palavras do Thiago',
   phases: [
     { title: 'Dividir', detail: 'partes com arquivos separados e interface fixada' },
-    { title: 'Construir', detail: 'um agente por parte, cada um no próprio worktree' },
+    { title: 'Construir', detail: 'agente-banco, agente-back ou agente-front por parte, cada um no próprio worktree' },
     { title: 'Juntar', detail: 'merge no branch da feature, lint, tipos, testes, build' },
-    { title: 'Conferir', detail: 'QA de código e QA visual no Chrome em paralelo' },
+    { title: 'Conferir', detail: 'agente-qa e QA visual no Chrome em paralelo' },
     { title: 'Corrigir', detail: 'uma volta de correção quando o QA reprova' },
   ],
 }
 
 // args: { pedido, spec, repo, integrado, base }
 //   pedido: as palavras do Thiago; spec: caminho da spec (já com o pedido registrado)
-//   repo: checkout principal (ex.: /home/thygas/Projetos/trabalho/nm2)
+//   repo: checkout principal (ex.: ~/Documents/nm2/nm2)
 //   integrado: worktree do branch da feature, servido em http://localhost:5173
 //   base: branch da feature (ex.: feat/caixa)
 const A = args
 const REGRAS = `Regras que valem sempre (leia no worktree): AGENTS.md, .claude/rules/ (produto, front, go, api, banco), .interface-design/system.md para tela. Proibido: texto ou selo "IA" visível; dado inventado no banco; mexer em arquivo fora da sua parte. Código clean, nomes em português como o repo. Commits terminam com "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>". Sem push, sem PR.`
+const VALIDAR = `api/: go build, go vet, go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run ./... e go test dos pacotes afetados; web/: pnpm -s lint, tipos, test, build e python3 -I ../scripts/unslop-scan.py src (sem achado alto); bash scripts/limite-linhas.sh.`
 
 const PARTES = {
   type: 'object',
@@ -76,15 +77,15 @@ log(`${partes.length} parte(s): ${partes.map((p) => p.nome).join(', ')}`)
 
 phase('Construir')
 const entregas = await parallel(partes.map((p) => () => agent(
-  `Você é o agente-${p.papel} do NM 2.0 (leia .claude/agents/agente-${p.papel}.md).
-Crie seu worktree: git -C ${A.repo} worktree add ../nm2-wf-${p.nome} -b wf/${p.nome} ${A.base} (se existir, reuse). Trabalhe SÓ nele.
+  `Crie seu worktree: git -C ${A.repo} worktree add ../nm2-wf-${p.nome} -b wf/${p.nome} ${A.base} (se existir, reuse). Trabalhe SÓ nele.
 Front: rode pnpm install --frozen-lockfile --prefer-offline em web/ se faltar node_modules; NÃO rode pnpm dev (a porta 5173 é do Thiago).
 Pedido do Thiago: "${A.pedido}". Sua parte: ${p.brief}
 Seus arquivos (só estes): ${p.arquivos.join(', ')}.
 Interface fixada com as outras partes: ${plano.interface}
-Pronto quando: ${p.pronto}. Valide só o que mudou (front: pnpm -s lint, tipos, test, build; Go: go build, go vet, go test do pacote).
+As partes rodam ao mesmo tempo e não se falam: não espere aviso de outro agente; a interface acima é o combinado.
+Pronto quando: ${p.pronto}. Valide só o que mudou, com o lint do CI: ${VALIDAR}
 ${REGRAS}`,
-  { phase: 'Construir', label: `construir:${p.nome}`, schema: ENTREGA },
+  { phase: 'Construir', label: `construir:${p.nome}`, schema: ENTREGA, agentType: `agente-${p.papel}` },
 )))
 const prontas = entregas.filter(Boolean)
 const falharam = partes.filter((_, i) => !entregas[i] || !entregas[i].verde).map((p) => p.nome)
@@ -94,7 +95,7 @@ phase('Juntar')
 const juntou = await agent(
   `No worktree ${A.integrado} (branch ${A.base}), faça git merge --no-edit de: ${prontas.map((e) => e.branch).join(', ')}.
 Conflito: resolva respeitando a interface fixada (${plano.interface}); se não der, pare e explique.
-Ligue o que ficou provisório entre as partes. Rode o que mudou: web/ pnpm -s lint, tipos, test, build; api/ go build, go vet, go test dos pacotes afetados
+Ligue o que ficou provisório entre as partes. Rode o que mudou: ${VALIDAR}
 (banco de teste: TEST_DATABASE_URL=postgres://nm:nm-local@localhost:5432/nm_teste_wf?sslmode=disable, crie com docker exec nm2-postgres-1 psql -U nm -d nm -c "CREATE DATABASE nm_teste_wf" se faltar).
 Commit da integração e git push. Depois remova os worktrees ../nm2-wf-*. ${REGRAS.replace('Sem push, sem PR.', 'Push só do branch da feature; sem PR.')}`,
   { phase: 'Juntar', schema: ENTREGA },
@@ -102,9 +103,9 @@ Commit da integração e git push. Depois remova os worktrees ../nm2-wf-*. ${REG
 
 const conferir = () => parallel([
   () => agent(
-    `QA de código do NM 2.0 no worktree ${A.integrado}: confira o diff dos últimos commits contra o pedido "${A.pedido}", a spec ${A.spec}
-e as regras (.claude/rules, .interface-design/system.md). Procure: texto "IA" visível, dado inventado, isolamento de tenant, contraste, estados (carregando, vazio, erro), código morto. Só leia e rode testes; não edite.`,
-    { phase: 'Conferir', label: 'qa:codigo', schema: VEREDITO },
+    `No worktree ${A.integrado} (branch ${A.base}), valide o diff dos últimos commits contra o pedido "${A.pedido}" e a spec ${A.spec}.
+Além do seu roteiro: texto "IA" visível, dado inventado, contraste e .interface-design/system.md na tela.`,
+    { phase: 'Conferir', label: 'qa:codigo', schema: VEREDITO, agentType: 'agente-qa' },
   ),
   () => agent(
     `QA visual do NM 2.0: use o Claude in Chrome (mcp__claude-in-chrome__*; abra uma aba nova) em http://localhost:5173 (já logado; se cair no login, pare e relate).
@@ -130,6 +131,7 @@ Valide o que mudou, commit e push. ${REGRAS.replace('Sem push, sem PR.', 'Push s
   falhas = vereditos.flatMap((v) => v.falhas)
 }
 
+log('Depois: PR, gate-merge, relatório "✅ Feature pronta" e sobe-local para o Thiago testar (skill entregar-feature, passos 7 a 10).')
 return {
   partes: partes.map((p) => p.nome),
   partesSemVerde: falharam,

@@ -27,8 +27,30 @@ gate de novo. Nunca contorne um gate (pular, enfraquecer teste, `--admin`, merge
    `gh pr merge`). Falhou: leia o check vermelho, corrija no branch, rode o gate de novo.
 9. **Relatório:** `bash scripts/relatorio-feature.sh <PR> <PR da spec>` dá o ciclo e as pastas; mande ao Thiago
    `✅ Feature pronta: <nome>` com o que faz, as pastas, a conformidade item a item com prova
-   (`rules/qualidade.md`), o ciclo, as voltas de retrabalho, a métrica de valor a acompanhar (e quando comparar) e o que depende de fora.
+   (seção "Relatório" abaixo), o ciclo, as voltas de retrabalho, a métrica de valor a acompanhar (e quando comparar) e o que depende de fora.
 10. **Abrir para teste:** `git -C <repo> pull` na `main` e `bash scripts/sobe-local.sh`. Só mande o link depois do
     `pronto:` do script, com um roteiro de 3 a 5 passos. Falhou: o problema é da feature; corrija antes de fechar.
 11. **Medir:** anote início, fim, voltas e tempo por agente e compare com o ciclo anterior (linha de base: parte A do
     e-mail, 24 min e 3 voltas). Ganho só se diz depois da comparação.
+
+## Relatório de feature pronta (no merge, para o Thiago)
+
+Notificação e mensagem começando por `✅ Feature pronta: <nome>`, curtas, com:
+1. O que faz, em uma frase de produto.
+2. **Pastas do código:** a árvore das pastas e arquivos novos ou mudados (`git diff --stat origin/main...` agrupado por pasta).
+3. **Conformidade:** seguiu os padrões e a arquitetura? Uma linha por item, com a prova: lint, limites de tamanho,
+   tenant filtrado e testado, contrato e inventário, decisões 003/006 (ou 005), segurança. O que não seguiu, dito.
+4. Tempo do ciclo (spec aprovada → merge) e voltas de retrabalho.
+5. O que depende de fora (credencial, App Review, ação do Thiago).
+
+## Abrir para o Thiago testar na prática (último passo de toda feature)
+
+Depois do merge, a orquestradora sobe o sistema na máquina com a `main` atualizada e entrega o link e o roteiro:
+
+1. `bash scripts/sobe-local.sh` (Postgres, migrations, API e front, cada um conferido; para com o log se um falhar).
+2. Só manda o link depois do `pronto:` do script.
+3. Feature que depende da internet (webhook da Meta): túnel `cloudflared` e o link público.
+4. Manda o link (ex.: `http://localhost:5173/...`) e um roteiro de 3 a 5 passos: o que fazer e o que deve aparecer.
+   Feature sem tela: o roteiro é a ação (ex.: mandar um e-mail com número de processo) e onde ver o resultado.
+
+A feature só fecha quando o Thiago testou ou disse que testa depois; o que ele achar vira correção antes da próxima.

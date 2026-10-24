@@ -15,5 +15,6 @@ Antes de abrir PR de código, rode o agente `revisor-brigador` (`.claude/agents/
 | Tamanho de arquivo | CI (`scripts/limite-linhas.sh`) | Arquivo acima de 250 linhas (teste: 400), em Go e TypeScript |
 | Lint e vulnerabilidade | CI (job `go-lint`, `api/.golangci.yml`) | Go fora do `gofmt`, erro ignorado, I/O sem contexto, `fmt.Print`, função acima de 40 linhas (teste: 80), Go fora do idiomático, complexidade acima de 15, achado do gosec; dependência com vulnerabilidade conhecida (govulncheck) |
 | Inventário e Security Gate | CI (`go test`) | Rota fora do contrato ou o contrário; campo do inventário faltando; `x-agente` ausente; 401, 413 ou vazamento de detalhe interno |
+| Teste dos hooks | CI (`scripts/testa-travas.sh`, job `travas`) | Hook que deixa de negar o que deve negar, ou passa a negar o permitido |
 | Ok humano | CI (`scripts/pode-mesclar.sh`) | Mescla sozinho PR que mexe nas regras do projeto (CI, hooks, scripts, `AGENTS.md`) |
 

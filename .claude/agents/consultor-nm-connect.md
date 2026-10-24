@@ -13,7 +13,7 @@ O NM 2.0 é outra stack (Go + React, sem Supabase, decisões em `docs/decisoes/`
 
 1. Use a cópia em `$NMCONNECT` se existir; senão `/tmp/nm-connect` (fora do repo do nm2). Se não houver, clone só para
    leitura: `git clone -q --depth 1 https://github.com/Crud-Make/nm-connect.git /tmp/nm-connect`. Já clonado:
-   `git -C /tmp/nm-connect pull -q --ff-only`. Nunca dentro do `~/Projetos/trabalho/nm2*`.
+   `git -C /tmp/nm-connect pull -q --ff-only`. Nunca dentro do checkout do nm2 nem de um worktree dele.
 2. Comece pelo que explica: `VISION.md`, `ARCHITECTURE.md`, `docs/`, `.specs/`, `RELATORIO-*.md`. Depois `lib/`, `app/`
    (rotas), `workers/` (agente e jobs), `supabase/migrations/` (modelo de dados) e `tests/` (o que está provado).
 3. `grep -rn` pelo tema; leia só os trechos que respondem.
