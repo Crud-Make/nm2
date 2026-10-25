@@ -1,0 +1,9 @@
+# Um passo de atualização do NM 2.0 no Xavi (decisão 009); log em journalctl --user -u nm-atualiza.
+[Unit]
+Description=NM 2.0: atualiza para a origin/main
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Projetos/trabalho/nm2-main
+Environment=PATH=/usr/local/bin:/usr/bin
+ExecStart=%h/Projetos/trabalho/nm2-main/scripts/atualiza-xavi.sh

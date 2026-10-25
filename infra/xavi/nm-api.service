@@ -1,0 +1,14 @@
+# API do NM 2.0 no Xavi (decisão 009). Binário trocado pelo scripts/atualiza-xavi.sh.
+[Unit]
+Description=NM 2.0 API
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/Projetos/trabalho/nm2-main
+EnvironmentFile=%h/Projetos/trabalho/nm2-main/.env
+ExecStart=%h/Projetos/trabalho/nm2-main/.local/nm servidor
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
