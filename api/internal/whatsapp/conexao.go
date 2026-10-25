@@ -78,12 +78,20 @@ func (e *Envio) TrocarToken(ctx context.Context, tenantID pgtype.UUID, token str
 	return e.GravarToken(ctx, tenantID, c.PhoneNumberID, token)
 }
 
-// anotarQueda grava caiu_em quando a Meta recusou o envio por token vencido (erro 190).
+// anotarQueda grava caiu_em quando a Meta recusou o envio por token vencido (erro 190) e abre o aviso na Central.
 func (e *Envio) anotarQueda(ctx context.Context, tenantID pgtype.UUID, errEnvio error) {
 	if !meta.AcessoVencido(errEnvio) {
 		return
 	}
-	n, err := db.New(e.pool).MarcarCaiu(ctx, tenantID)
+	var n int
+	err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+		ids, err := db.New(tx).MarcarCaiu(ctx, tenantID)
+		if err != nil {
+			return fmt.Errorf("marcar queda: %w", err)
+		}
+		n = len(ids)
+		return abrirQueda(ctx, tx, tenantID, ids)
+	})
 	if err != nil {
 		slog.ErrorContext(ctx, "whatsapp: marcar queda", "erro", err)
 		return

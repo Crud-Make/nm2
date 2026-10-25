@@ -18,6 +18,21 @@ type AgendasGoogle struct {
 	ConectadaEm    pgtype.Timestamptz
 }
 
+type Aviso struct {
+	ID           pgtype.UUID
+	TenantID     pgtype.UUID
+	Tipo         string
+	Gravidade    string
+	Titulo       string
+	Corpo        string
+	RefTipo      pgtype.Text
+	RefID        pgtype.UUID
+	Status       string
+	CriadoEm     pgtype.Timestamptz
+	ResolvidoEm  pgtype.Timestamptz
+	ResolvidoPor pgtype.UUID
+}
+
 type BloqueiosContato struct {
 	ID         pgtype.UUID
 	TenantID   pgtype.UUID

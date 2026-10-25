@@ -44,7 +44,7 @@ func (m *Modulo) abrir(ctx context.Context, tenant pgtype.UUID) (conexao, error)
 func (m *Modulo) tratar(ctx context.Context, tenant pgtype.UUID, err error) error {
 	switch {
 	case errors.Is(err, google.ErrRevogado):
-		if _, e := db.New(m.pool).DesconectarAgenda(ctx, tenant); e != nil {
+		if e := m.desconectar(ctx, tenant); e != nil {
 			slog.ErrorContext(ctx, "agenda: desconectar", "erro", e)
 		}
 		return ErrNaoConectada

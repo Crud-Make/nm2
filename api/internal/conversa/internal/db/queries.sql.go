@@ -1043,11 +1043,12 @@ func (q *Queries) MensagemPorChave(ctx context.Context, arg MensagemPorChavePara
 	return i, err
 }
 
-const passarAoHumano = `-- name: PassarAoHumano :exec
+const passarAoHumano = `-- name: PassarAoHumano :many
 UPDATE conversas
 SET atendimento = 'aguardando_humano', motivo = $1, aguardando_desde = now()
 WHERE tenant_id = $2 AND contato_id = $3 AND canal = $4
   AND atendimento = 'ia'
+RETURNING id
 `
 
 type PassarAoHumanoParams struct {
@@ -1058,14 +1059,29 @@ type PassarAoHumanoParams struct {
 }
 
 // Só tira da IA: conversa já aguardando ou com atendente fica como está.
-func (q *Queries) PassarAoHumano(ctx context.Context, arg PassarAoHumanoParams) error {
-	_, err := q.db.Exec(ctx, passarAoHumano,
+func (q *Queries) PassarAoHumano(ctx context.Context, arg PassarAoHumanoParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, passarAoHumano,
 		arg.Motivo,
 		arg.TenantID,
 		arg.ContatoID,
 		arg.Canal,
 	)
-	return err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const reagir = `-- name: Reagir :execrows

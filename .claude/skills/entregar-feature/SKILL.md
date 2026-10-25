@@ -12,7 +12,7 @@ gate de novo. Nunca contorne um gate (pular, enfraquecer teste, `--admin`, merge
 
 1. **Gate da spec:** `bash scripts/gate-spec.sh docs/specs/NNN-nome.md [branch-da-spec]` (aprovada na `main`, ou no branch
    com o PR aberto, que mescla em paralelo aos agentes). Falhou: a spec não está aprovada;
-   volte à `definir-feature` ou mescle a spec. Anote o número do PR da spec (início do ciclo).
+   peça o "aprovado" do Thiago ou mescle a spec. Anote o número do PR da spec (início do ciclo).
 2. **Preparar** (`.claude/rules/orquestracao.md`): completar na spec os cenários de falha (`rules/spec.md`), fixar
    contrato e tabelas, e dividir em partes de até ~10 min que não mexem nos mesmos arquivos.
 3. **Lançar os agentes** numa mensagem só: `bash scripts/prepara-feature.sh <feature> <parte>...` (rode enquanto o Thiago
