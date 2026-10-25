@@ -86,14 +86,14 @@ RETURNING id, nome, url, eventos, ativo, pausado_motivo, ultima_entrega_em;
 DELETE FROM destinos_webhook WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 
 -- name: PausarDestinoWebhook :execrows
--- Pausa pelo admin (motivo nulo) e para o que estava na fila.
+-- Pausa pelo admin (motivo nulo) e para o que estava na fila; falhou continua falhou.
 WITH d AS (
     UPDATE destinos_webhook dw SET ativo = false, pausado_motivo = sqlc.narg(motivo)
     WHERE dw.tenant_id = sqlc.arg(tenant_id) AND dw.id = sqlc.arg(id) AND dw.ativo
     RETURNING dw.tenant_id, dw.id
 )
 UPDATE entregas_webhook e SET status = 'parada'
-FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status IN ('pendente', 'falhou');
+FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status = 'pendente';
 
 -- name: PausarDestinoSoComFalha :one
 -- Pausa automática (item 13): só se ativo e falhando há 24 h; devolve linha uma vez, para abrir um aviso só.
@@ -104,7 +104,7 @@ WITH d AS (
     RETURNING dw.tenant_id, dw.id, dw.nome
 ), e AS (
     UPDATE entregas_webhook e SET status = 'parada'
-    FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status IN ('pendente', 'falhou')
+    FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status = 'pendente'
 )
 SELECT id, nome FROM d;
 
@@ -116,7 +116,7 @@ WITH d AS (
     RETURNING dw.tenant_id, dw.id
 )
 UPDATE entregas_webhook e SET status = 'pendente'
-FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status IN ('pendente', 'parada')
+FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status = 'parada'
 RETURNING e.id;
 
 -- name: TrocarSegredoDestinoWebhook :execrows

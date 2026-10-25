@@ -17,7 +17,8 @@ import (
 // avisoDadosOriginais vai no ultimoErro da resposta quando o registro do evento sumiu.
 const avisoDadosOriginais = "reenviada com os dados originais: o registro do evento não existe mais"
 
-// Reenviar devolve a entrega à fila com o mesmo idEntrega e evento e os dados atuais (item 15).
+// Reenviar devolve a entrega à fila com o mesmo idEntrega e evento e os dados atuais (item 15);
+// a ainda pendente reaproveita o job que já existe.
 func (m *Modulo) Reenviar(ctx context.Context, tenantID, id pgtype.UUID) (Entrega, error) {
 	e, err := db.New(m.pool).EntregaWebhook(ctx, db.EntregaWebhookParams{TenantID: tenantID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -37,6 +38,9 @@ func (m *Modulo) Reenviar(ctx context.Context, tenantID, id pgtype.UUID) (Entreg
 		}
 		if n == 0 {
 			return ErrNaoEncontrado // destino apagado no meio
+		}
+		if e.Status == "pendente" {
+			return nil // o job dela ainda está na fila e manda o corpo novo
 		}
 		return enfileirar(ctx, tx, tenantID, []pgtype.UUID{id})
 	})
