@@ -1,6 +1,6 @@
 # 009 — Xavi atualiza sozinho a cada merge na main
 
-- **Status:** proposta (aguarda o "aprovado" do Thiago)
+- **Status:** aprovada pelo Thiago em 25/10/2026 ("aprovado pode montar no xavi")
 - **Contexto:** hoje o `scripts/sobe-local.sh` roda API e front no Mac e só o Postgres no Xavi (Docker remoto, contexto
   `xavi`). O merge na `main` não muda nada em máquina nenhuma: o CI (`.github/workflows/ci.yml`) não tem deploy. O
   Thiago (24/10/2026): "eu atualizar e ja ver aqui no mac mesmo ele tando la maquina xavi".
@@ -9,7 +9,7 @@
 
 | Assunto | Decisão | Descartado |
 |---|---|---|
-| Onde roda | O sistema inteiro no Xavi: Postgres (compose de hoje), API e front, em `~/Projetos/trabalho/nm2` | Mac rodando API/front (é o que existe; some quando o Mac dorme) |
+| Onde roda | O sistema inteiro no Xavi: Postgres (compose de hoje), API e front, em `~/Projetos/trabalho/nm2-main` (worktree que já tinha o `.env` e as mídias; substitui a instância aberta à mão) | Mac rodando API/front (é o que existe; some quando o Mac dorme) |
 | Como atualiza | Timer do systemd do usuário `thygas` a cada 2 min: `git fetch`; se a `origin/main` mudou, `git pull --ff-only`, migrations (`nm migrar`), build da API e do front, reinício dos serviços | Runner do GitHub Actions no Xavi (instala agente de terceiro na máquina, precisa do escopo `workflow`, CI ganha caminho para dentro da rede); webhook do GitHub (porta aberta para a internet) |
 | Serviços | Dois serviços `systemd --user`: `nm-api` (binário `nm servidor`) e `nm-web` (`vite preview` do build, não o `dev`) | Docker para API e front agora (não há Dockerfile no repo; seria peça a mais para o mesmo resultado) |
 | Acesso pelo Mac | `http://xavi.local:5173` na rede de casa; `http://100.102.255.64:5173` pela Tailscale fora dela | Porta aberta para a internet ou túnel público |
