@@ -45,10 +45,12 @@ JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.id = a.versao_publicada
 WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.papel = sqlc.arg(papel);
 
 -- name: AbrirTurno :one
--- Sem linha de volta (pgx.ErrNoRows): a mensagem gatilho já tem turno, ou seja, já foi respondida.
+-- Turno ainda aberto do mesmo gatilho volta com o mesmo id: a nova tentativa do job retoma (cenário 12).
+-- Sem linha de volta (pgx.ErrNoRows): o gatilho já tem turno fechado, ou seja, já foi respondido.
 INSERT INTO turnos_agente (tenant_id, conversa_id, mensagem_gatilho_id)
 VALUES (sqlc.arg(tenant_id), sqlc.arg(conversa_id), sqlc.arg(mensagem_gatilho_id))
-ON CONFLICT (tenant_id, mensagem_gatilho_id) DO NOTHING
+ON CONFLICT (tenant_id, mensagem_gatilho_id) DO UPDATE SET iniciado_em = turnos_agente.iniciado_em
+    WHERE turnos_agente.terminado_em IS NULL
 RETURNING id;
 
 -- name: FecharTurno :execrows

@@ -135,7 +135,7 @@ func TestMudarLigadoDizSeMudou(t *testing.T) {
 	}
 }
 
-func TestTurnoUmPorGatilhoEFechaUmaVez(t *testing.T) {
+func TestTurnoUmPorGatilhoRetomaEFechaUmaVez(t *testing.T) {
 	tx, q, a, _ := preparar(t)
 	conversa, mensagem := gatilho(t, tx, a)
 	p := db.AbrirTurnoParams{TenantID: a, ConversaID: conversa, MensagemGatilhoID: mensagem}
@@ -143,11 +143,14 @@ func TestTurnoUmPorGatilhoEFechaUmaVez(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.AbrirTurno(t.Context(), p); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("a mesma mensagem não abre outro turno: %v", err)
+	if retomado, err := q.AbrirTurno(t.Context(), p); err != nil || retomado != turno {
+		t.Fatalf("turno aberto do mesmo gatilho é retomado: %v %v", retomado, err)
 	}
 	if fechar(t, q, a, turno) != 1 || fechar(t, q, a, turno) != 0 {
 		t.Fatal("o turno fecha uma vez só")
+	}
+	if _, err := q.AbrirTurno(t.Context(), p); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("gatilho com turno fechado não abre outro: %v", err)
 	}
 }
 
