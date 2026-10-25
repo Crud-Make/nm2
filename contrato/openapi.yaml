@@ -32,7 +32,7 @@ components:
             nome: { type: string }
     ConversaResumo:
       type: object
-      required: [id, canal, contato, previa, ultimaMensagemEm, naoLidas, atendimento]
+      required: [id, canal, contato, previa, ultimaMensagemEm, naoLidas, atendimento, etiquetas]
       properties:
         id: { type: string, format: uuid }
         canal: { type: string, enum: [whatsapp, instagram] }
@@ -54,6 +54,7 @@ components:
         janelaAbertaAte: { type: string, format: date-time, description: "no passado ou ausente: janela de 24 h fechada, envio bloqueado" }
         origem: { type: string, description: "de onde o lead veio, quando entrou por uma fonte de lead (ex.: Site do escritório)" }
         clienteBloqueado: { type: boolean, description: "o cliente pediu para não receber mensagens (spec 008); envio humano pede confirmarBloqueado" }
+        etiquetas: { type: array, items: { type: string }, description: "etiquetas da conversa (spec 012); vazia = []" }
     Mensagem:
       type: object
       required: [id, direcao, tipo, enviadaEm, status]
@@ -261,19 +262,22 @@ paths:
   /v1/conversas:
     get:
       operationId: listarConversas
-      summary: Caixa de entrada; aba precisa = conversas que a IA passou ao humano, a mais antiga primeiro (spec 003)
+      summary: "Caixa de entrada (spec 012): fila = conversas que a IA passou ao humano, a que espera há mais tempo primeiro; minhas = assumidas por quem está logado; automatico = atendidas pela IA; todas = sem filtro de atendimento"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: listar_conversas, autonomia: executar, descricao: "Lista as conversas do escritório, com filtros de aba, canal e não lidas", evento: nenhum }
+      x-agente: { ferramenta: listar_conversas, autonomia: executar, descricao: "Lista as conversas do escritório, com filtros de aba (fila, minhas, automatico, todas), canal, não lidas, número de WhatsApp e etiquetas", evento: nenhum }
       parameters:
-        - { name: aba, in: query, schema: { type: string, enum: [todas, precisa], default: todas } }
+        - { name: aba, in: query, description: "aba, numero, etiquetas ou modoEtiquetas inválido = 400", schema: { type: string, enum: [fila, minhas, automatico, todas], default: todas } }
         - { name: canal, in: query, schema: { type: string, enum: [whatsapp, instagram] } }
         - { name: naoLidas, in: query, schema: { type: boolean } }
         - { name: busca, in: query, description: "nome do contato, telefone (4+ dígitos) ou texto da prévia; menos de 2 letras = 400", schema: { type: string, minLength: 2, maxLength: 80 } }
+        - { name: numero, in: query, description: "id do número de WhatsApp (GET /v1/whatsapp/numeros); ligado, o Instagram some", schema: { type: string, format: uuid } }
+        - { name: etiquetas, in: query, style: form, explode: true, description: "etiquetas=a&etiquetas=b", schema: { type: array, maxItems: 20, items: { type: string, minLength: 1, maxLength: 40 } } }
+        - { name: modoEtiquetas, in: query, description: "e = tem todas as etiquetas; ou = tem pelo menos uma", schema: { type: string, enum: [e, ou], default: e } }
         - { name: cursor, in: query, description: opaco, devolvido em proximoCursor, schema: { type: string } }
         - { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
       responses:
@@ -293,25 +297,117 @@ paths:
   /v1/conversas/contagem:
     get:
       operationId: contarConversas
-      summary: Quantas conversas cada aba tem, com os mesmos filtros da lista (o número da aba bate com a lista)
+      summary: Quantas conversas cada aba tem, com os mesmos filtros auxiliares da lista menos a busca (spec 012, item 7)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: contar_conversas, autonomia: executar, descricao: "Conta as conversas que precisam de humano e o total, com os filtros", evento: nenhum }
+      x-agente: { ferramenta: contar_conversas, autonomia: executar, descricao: "Conta as conversas da fila, minhas, no automático e o total, com os filtros", evento: nenhum }
       parameters:
         - { name: canal, in: query, schema: { type: string, enum: [whatsapp, instagram] } }
         - { name: naoLidas, in: query, schema: { type: boolean } }
-        - { name: busca, in: query, schema: { type: string, minLength: 2, maxLength: 80 } }
+        - { name: numero, in: query, description: "id do número de WhatsApp (GET /v1/whatsapp/numeros); ligado, o Instagram some", schema: { type: string, format: uuid } }
+        - { name: etiquetas, in: query, style: form, explode: true, description: "etiquetas=a&etiquetas=b", schema: { type: array, maxItems: 20, items: { type: string, minLength: 1, maxLength: 40 } } }
+        - { name: modoEtiquetas, in: query, description: "e = tem todas as etiquetas; ou = tem pelo menos uma", schema: { type: string, enum: [e, ou], default: e } }
       responses:
         "200":
           description: Contagem por aba
           content:
             application/json:
-              schema: { type: object, required: [precisa, todas], properties: { precisa: { type: integer }, todas: { type: integer } } }
+              schema:
+                type: object
+                required: [fila, minhas, automatico, todas]
+                properties:
+                  fila: { type: integer }
+                  minhas: { type: integer }
+                  automatico: { type: integer }
+                  todas: { type: integer }
         "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/etiquetas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: definirEtiquetas
+      summary: "Troca as etiquetas da conversa pela lista enviada (spec 012): pontas aparadas, 1 a 40 caracteres, até 20, repetida ignorando maiúsculas entra uma vez com a primeira grafia"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: { ferramenta: definir_etiquetas, autonomia: executar, descricao: "Põe e tira as etiquetas da conversa, mandando a lista inteira", evento: conversa.etiquetas_definidas.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [etiquetas]
+              properties:
+                etiquetas: { type: array, maxItems: 20, items: { type: string, minLength: 1, maxLength: 40 } }
+            example: { etiquetas: [Trabalhista, Urgente] }
+      responses:
+        "200":
+          description: Etiquetas já normalizadas; repetir dá o mesmo resultado
+          content:
+            application/json:
+              schema: { type: object, required: [etiquetas], properties: { etiquetas: { type: array, items: { type: string } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/etiquetas:
+    get:
+      operationId: listarEtiquetasEmUso
+      summary: Etiquetas em uso nas conversas do escritório, em ordem alfabética
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: listar_etiquetas, autonomia: executar, descricao: "Lista as etiquetas em uso nas conversas do escritório", evento: nenhum }
+      responses:
+        "200":
+          description: Etiquetas em uso
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { type: string } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/whatsapp/numeros:
+    get:
+      operationId: listarNumerosWhatsapp
+      summary: Números de WhatsApp conectados do escritório, do mais antigo ao mais novo
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: listar_numeros_whatsapp, autonomia: executar, descricao: "Lista os números de WhatsApp conectados do escritório", evento: nenhum }
+      responses:
+        "200":
+          description: Números conectados
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, numeroExibido]
+                      properties:
+                        id: { type: string, format: uuid }
+                        numeroExibido: { type: string, description: "o número como a pessoa lê" }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/eventos:

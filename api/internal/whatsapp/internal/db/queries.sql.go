@@ -64,19 +64,24 @@ func (q *Queries) CanaisComToken(ctx context.Context) ([]CanaisComTokenRow, erro
 const canalDeEnvio = `-- name: CanalDeEnvio :one
 SELECT phone_number_id, token_cifrado
 FROM canais_whatsapp
-WHERE tenant_id = $1
+WHERE tenant_id = $1 AND ($2::uuid IS NULL OR id = $2)
 ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
 LIMIT 1
 `
+
+type CanalDeEnvioParams struct {
+	TenantID pgtype.UUID
+	CanalID  pgtype.UUID
+}
 
 type CanalDeEnvioRow struct {
 	PhoneNumberID string
 	TokenCifrado  []byte
 }
 
-// Hoje a conversa não diz o número: com mais de um no escritório, vale o mais antigo.
-func (q *Queries) CanalDeEnvio(ctx context.Context, tenantID pgtype.UUID) (CanalDeEnvioRow, error) {
-	row := q.db.QueryRow(ctx, canalDeEnvio, tenantID)
+// Com canal_id, o número da conversa (só dentro do tenant); nulo, o padrão: o mais antigo com token.
+func (q *Queries) CanalDeEnvio(ctx context.Context, arg CanalDeEnvioParams) (CanalDeEnvioRow, error) {
+	row := q.db.QueryRow(ctx, canalDeEnvio, arg.TenantID, arg.CanalID)
 	var i CanalDeEnvioRow
 	err := row.Scan(&i.PhoneNumberID, &i.TokenCifrado)
 	return i, err
@@ -294,6 +299,39 @@ func (q *Queries) GravarWebhook(ctx context.Context, arg GravarWebhookParams) (p
 	return id, err
 }
 
+const listarNumerosWhatsapp = `-- name: ListarNumerosWhatsapp :many
+SELECT id, numero_exibido::text AS numero_exibido
+FROM canais_whatsapp
+WHERE tenant_id = $1 AND token_cifrado IS NOT NULL AND numero_exibido IS NOT NULL
+ORDER BY criado_em, id
+`
+
+type ListarNumerosWhatsappRow struct {
+	ID            pgtype.UUID
+	NumeroExibido string
+}
+
+// Os números conectados do escritório, para o filtro "Número" da caixa (spec 012, item 14).
+func (q *Queries) ListarNumerosWhatsapp(ctx context.Context, tenantID pgtype.UUID) ([]ListarNumerosWhatsappRow, error) {
+	rows, err := q.db.Query(ctx, listarNumerosWhatsapp, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarNumerosWhatsappRow
+	for rows.Next() {
+		var i ListarNumerosWhatsappRow
+		if err := rows.Scan(&i.ID, &i.NumeroExibido); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarTemplates = `-- name: ListarTemplates :many
 SELECT id, waba_id, meta_id, nome, idioma, categoria, situacao, motivo_recusa, componentes, sincronizado_em
 FROM templates_whatsapp
@@ -472,7 +510,7 @@ func (q *Queries) UltimaSincronizacao(ctx context.Context, tenantID pgtype.UUID)
 }
 
 const webhookParaProcessar = `-- name: WebhookParaProcessar :one
-SELECT w.tenant_id, w.corpo, c.phone_number_id
+SELECT w.tenant_id, w.corpo, c.phone_number_id, c.id AS canal_id
 FROM webhooks_whatsapp w
 JOIN canais_whatsapp c ON c.id = w.canal_id
 WHERE w.id = $1
@@ -482,11 +520,17 @@ type WebhookParaProcessarRow struct {
 	TenantID      pgtype.UUID
 	Corpo         []byte
 	PhoneNumberID string
+	CanalID       pgtype.UUID
 }
 
 func (q *Queries) WebhookParaProcessar(ctx context.Context, id pgtype.UUID) (WebhookParaProcessarRow, error) {
 	row := q.db.QueryRow(ctx, webhookParaProcessar, id)
 	var i WebhookParaProcessarRow
-	err := row.Scan(&i.TenantID, &i.Corpo, &i.PhoneNumberID)
+	err := row.Scan(
+		&i.TenantID,
+		&i.Corpo,
+		&i.PhoneNumberID,
+		&i.CanalID,
+	)
 	return i, err
 }

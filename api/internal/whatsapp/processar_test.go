@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/riverqueue/river/rivertype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
 )
 
 // Cenários da spec 001 cobertos aqui (fatia B): 3, 6, 7, 8, 9, 10, 11, 12 e 14.
@@ -129,5 +131,49 @@ func TestProcessar_NumeroDeOutroEscritorioVaiParaQuarentena(t *testing.T) {
 	}
 	if motivo == nil {
 		t.Fatal("o webhook devia estar em quarentena")
+	}
+}
+
+// outroNumero cadastra mais um número no escritório do cenário, com o próprio token de webhook.
+func (c cenario) outroNumero(t *testing.T) cenario {
+	t.Helper()
+	outro := c
+	outro.numero, outro.token = aleatorio(t), aleatorio(t)
+	_, err := c.pool.Exec(t.Context(), `INSERT INTO canais_whatsapp (tenant_id, waba_id, phone_number_id, token_hash, verify_token_hash)
+		SELECT tenant_id, 'waba', $2, $3, $3 FROM canais_whatsapp WHERE phone_number_id = $1`,
+		c.numero, outro.numero, meta.HashToken(outro.token))
+	if err != nil {
+		t.Fatalf("criar outro número: %v", err)
+	}
+	return outro
+}
+
+// conversaNoNumero conta as mensagens do cliente na conversa daquele número.
+func (c cenario) conversaNoNumero(t *testing.T, waID string) (mensagens int) {
+	t.Helper()
+	err := c.pool.QueryRow(t.Context(), `SELECT count(m.id) FROM canais_whatsapp ca
+		JOIN conversas cv ON cv.tenant_id = ca.tenant_id AND cv.canal_whatsapp_id = ca.id
+		JOIN contatos ct ON ct.id = cv.contato_id AND ct.id_externo = $2
+		JOIN mensagens m ON m.conversa_id = cv.id
+		WHERE ca.phone_number_id = $1`, c.numero, waID).Scan(&mensagens)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return mensagens
+}
+
+// Spec 012, item 13: o mesmo cliente escrevendo para dois números do escritório são duas conversas.
+func TestProcessar_DoisNumerosSaoDuasConversas(t *testing.T) {
+	um := novoCenario(t)
+	dois := um.outroNumero(t)
+	corpoUm := corpoMeta(t, valorMensagem(um.numero, msg{waID: "5511999990001", wamid: "wamid.1", ts: 1000, texto: "no um"}))
+	um.processarCorpo(t, corpoUm)
+	dois.processarCorpo(t, corpoMeta(t, valorMensagem(dois.numero, msg{waID: "5511999990001", wamid: "wamid.2", ts: 1001, texto: "no dois"})))
+	um.processarCorpo(t, corpoUm) // reentrega
+	if e := um.estadoDe(t, "5511999990001"); e.contatos != 1 || e.conversas != 2 || e.mensagens != 2 {
+		t.Errorf("estado = %+v, quero 1 contato, 2 conversas e 2 mensagens", e)
+	}
+	if n1, n2 := um.conversaNoNumero(t, "5511999990001"), dois.conversaNoNumero(t, "5511999990001"); n1 != 1 || n2 != 1 {
+		t.Errorf("mensagens por número = %d e %d, quero 1 e 1", n1, n2)
 	}
 }

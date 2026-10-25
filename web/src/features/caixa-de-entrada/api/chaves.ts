@@ -4,13 +4,20 @@ import type { FiltrosDaCaixa } from "../busca";
 export const chaves = {
   raiz: ["conversas"] as const,
   listas: ["conversas", "lista"] as const,
-  lista: ({ aba, canal, naoLidas, busca }: FiltrosDaCaixa) =>
-    ["conversas", "lista", { aba, canal, naoLidas, busca }] as const,
+  lista: ({ aba, canal, naoLidas, busca, numero, etiquetas, modoEtiquetas }: FiltrosDaCaixa) =>
+    [
+      "conversas",
+      "lista",
+      { aba, canal, naoLidas, busca, numero, etiquetas, modoEtiquetas },
+    ] as const,
   contagens: ["conversas", "contagem"] as const,
-  contagem: ({ canal, naoLidas, busca }: FiltrosDaCaixa) =>
-    ["conversas", "contagem", { canal, naoLidas, busca }] as const,
+  // a contagem não usa a busca (spec 012, item 7)
+  contagem: ({ canal, naoLidas, numero, etiquetas, modoEtiquetas }: FiltrosDaCaixa) =>
+    ["conversas", "contagem", { canal, naoLidas, numero, etiquetas, modoEtiquetas }] as const,
   conversa: (id: string) => ["conversas", "item", id] as const,
   mensagens: (id: string) => ["conversas", "item", id, "mensagens"] as const,
+  etiquetasEmUso: ["etiquetas"] as const,
+  numeros: ["whatsapp", "numeros"] as const,
 };
 
 // reserva do tempo real: o SSE antecipa, e se um aviso se perder a releitura a cada 15 s acerta (spec 003, cenário 20)

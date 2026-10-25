@@ -53,7 +53,7 @@ describe("CentralDeAvisos", () => {
     expect(screen.getByText("sem permissão")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Abrir Conexões" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Abrir a conversa" }));
-    expect(aoAbrir).toHaveBeenCalledWith("/caixa?aba=precisa");
+    expect(aoAbrir).toHaveBeenCalledWith("/caixa?aba=fila");
   });
 
   it("vazio e erro têm texto próprio", async () => {

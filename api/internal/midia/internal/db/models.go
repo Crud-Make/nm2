@@ -119,6 +119,8 @@ type Conversa struct {
 	AguardandoDesde  pgtype.Timestamptz
 	AssumidaPor      pgtype.UUID
 	Origem           pgtype.Text
+	Etiquetas        []string
+	CanalWhatsappID  pgtype.UUID
 }
 
 type FontesDeLead struct {

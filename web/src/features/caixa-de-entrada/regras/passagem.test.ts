@@ -12,6 +12,7 @@ const base: ConversaResumo = {
   ultimaMensagemEm: "2026-10-23T12:00:00Z",
   naoLidas: 0,
   atendimento: "aguardando_humano",
+  etiquetas: [],
   motivo: "Cliente quer negociar",
 };
 

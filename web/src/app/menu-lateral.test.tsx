@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { MenuLateral } from "./menu-lateral";
 
-function montar({ recolhido = false, rota = "/caixa?aba=precisa" } = {}) {
+function montar({ recolhido = false, rota = "/caixa?aba=fila" } = {}) {
   const raiz = createRootRoute({
     component: () => (
       <>

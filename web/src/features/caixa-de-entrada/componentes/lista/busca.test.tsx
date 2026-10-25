@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import type { FiltrosDaCaixa } from "../../busca";
 import { handlerDeContagem } from "../../mocks/busca";
+import { handlersDeEtiquetas } from "../../mocks/etiquetas";
 import { criarConversas } from "../../mocks/dados";
 import { CaixaDeEntrada } from "../caixa-de-entrada";
 
@@ -20,7 +21,12 @@ afterAll(() => servidor.close());
 const vazio = () => HttpResponse.json({ itens: [] });
 
 function montar(filtros: FiltrosDaCaixa, aoMudar = vi.fn()) {
-  servidor.use(http.get("*/v1/conversas", vazio), handlerDeContagem(criarConversas(), 0));
+  const conversas = criarConversas();
+  servidor.use(
+    http.get("*/v1/conversas", vazio),
+    handlerDeContagem(conversas, 0),
+    ...handlersDeEtiquetas({ conversas, latencia: 0 }),
+  );
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
@@ -53,9 +59,7 @@ describe("busca e contadores", () => {
 
   it("abas mostram a contagem da API", async () => {
     montar({ aba: "todas" });
-    expect(
-      await screen.findByRole("tab", { name: /Precisa de você\s*\d+/ }, { timeout: 4000 }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: /Fila\s*\d+/ }, { timeout: 4000 })).toBeTruthy();
     expect(await screen.findByRole("tab", { name: /Todas\s*\d+/ }, { timeout: 4000 })).toBeTruthy();
   });
 
@@ -63,11 +67,16 @@ describe("busca e contadores", () => {
     const aoMudar = montar({ aba: "todas", busca: "zzz" });
     expect(await screen.findByText("Nenhuma conversa com esses filtros")).toBeTruthy();
     expect(screen.queryByText("Nenhuma conversa ainda")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    const [daBarra, doVazio] = screen.getAllByRole("button", { name: "Limpar filtros" });
+    fireEvent.click(doVazio ?? document.body);
+    expect(daBarra).toBeTruthy();
     expect(aoMudar).toHaveBeenCalledWith({
       canal: undefined,
       naoLidas: undefined,
       busca: undefined,
+      numero: undefined,
+      etiquetas: undefined,
+      modoEtiquetas: undefined,
     });
   });
 

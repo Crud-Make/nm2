@@ -58,12 +58,13 @@ func montarEnvio(cfg config.Config, pool *pgxpool.Pool) (envio, error) {
 	}, nil
 }
 
-// rotas são as do envio e as da mídia.
+// rotas são as do envio, as da mídia e os números do WhatsApp.
 func (e envio) rotas(conversas *conversa.Modulo, v sessao.Validador) []rota.Rota {
 	enviadores := map[string]conversa.Enviador{"whatsapp": e.wa, "instagram": e.ig}
 	rotas := append(conversas.RotasEnvio(v, enviadores), e.midias.Rotas(v)...)
 	rotas = append(rotas, conversas.RotasEnvioTemplate(v, e.templates)...)
-	return append(rotas, e.templates.Rotas(v)...)
+	rotas = append(rotas, e.templates.Rotas(v)...)
+	return append(rotas, e.wa.Rotas(v)...)
 }
 
 // prontidao é o /readyz: banco de pé e diretório de mídia gravável.

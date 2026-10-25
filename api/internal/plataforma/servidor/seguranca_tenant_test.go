@@ -26,6 +26,8 @@ var fabricas = map[string]fabrica{
 	"/v1/conversas/{id}/lida":      conversaDoB,
 	"/v1/conversas/{id}/assumir":   conversaDoB,
 	"/v1/conversas/{id}/devolver":  conversaDoB,
+	// Etiquetas em conversa do B dão 404 sem tocar nela.
+	"/v1/conversas/{id}/etiquetas": conversaDoB,
 	// Nota em conversa do B dá 404 antes de ler o corpo.
 	"/v1/conversas/{id}/notas": conversaDoB,
 	// Enviar de conversa do B dá 404 antes de ler o corpo ou chamar a Meta.

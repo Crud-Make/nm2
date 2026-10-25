@@ -51,10 +51,9 @@ func TestRotasNotas(t *testing.T) {
 	if st, _ := c.pedir(t, "", http.MethodGet, "/v1/conversas/contagem"); st != http.StatusUnauthorized {
 		t.Errorf("contagem sem sessão = %d, quero 401", st)
 	}
-	for _, u := range []string{"/v1/conversas/contagem?busca=a", "/v1/conversas?busca=a"} {
-		if st, _ := c.pedir(t, "ana", http.MethodGet, u); st != http.StatusBadRequest {
-			t.Errorf("GET %s = %d, quero 400 (busca curta)", u, st)
-		}
+	// A contagem não leva a busca (spec 012, item 7); só a lista recusa a busca curta.
+	if st, _ := c.pedir(t, "ana", http.MethodGet, "/v1/conversas?busca=a"); st != http.StatusBadRequest {
+		t.Errorf("GET /v1/conversas?busca=a = %d, quero 400 (busca curta)", st)
 	}
 
 	notaDaAna(t, c, url)

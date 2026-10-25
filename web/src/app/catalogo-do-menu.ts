@@ -5,10 +5,10 @@ import { IconeAgenda, IconeCaixa, IconeConexoes, IconeTemplates } from "./icones
 
 export type IdDoGrupo = "atendimento" | "crm" | "agentes" | "canais";
 
-// a caixa abre na aba "precisa" e fica marcada em qualquer aba (includeSearch: false)
+// a caixa abre na aba "fila" e fica marcada em qualquer aba (includeSearch: false)
 const LINK_DA_CAIXA = linkOptions({
   to: "/caixa",
-  search: { aba: "precisa" },
+  search: { aba: "fila" },
   activeOptions: { includeSearch: false },
 });
 const LINK_DAS_CONEXOES = linkOptions({ to: "/conexoes" });

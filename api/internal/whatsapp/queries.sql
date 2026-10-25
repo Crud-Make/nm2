@@ -9,7 +9,7 @@ VALUES ($1, $2, $3)
 RETURNING id;
 
 -- name: WebhookParaProcessar :one
-SELECT w.tenant_id, w.corpo, c.phone_number_id
+SELECT w.tenant_id, w.corpo, c.phone_number_id, c.id AS canal_id
 FROM webhooks_whatsapp w
 JOIN canais_whatsapp c ON c.id = w.canal_id
 WHERE w.id = $1;
@@ -18,12 +18,19 @@ WHERE w.id = $1;
 UPDATE webhooks_whatsapp SET quarentena = $2 WHERE id = $1;
 
 -- name: CanalDeEnvio :one
--- Hoje a conversa não diz o número: com mais de um no escritório, vale o mais antigo.
+-- Com canal_id, o número da conversa (só dentro do tenant); nulo, o padrão: o mais antigo com token.
 SELECT phone_number_id, token_cifrado
 FROM canais_whatsapp
-WHERE tenant_id = $1
+WHERE tenant_id = sqlc.arg(tenant_id) AND (sqlc.narg(canal_id)::uuid IS NULL OR id = sqlc.narg(canal_id))
 ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
 LIMIT 1;
+
+-- name: ListarNumerosWhatsapp :many
+-- Os números conectados do escritório, para o filtro "Número" da caixa (spec 012, item 14).
+SELECT id, numero_exibido::text AS numero_exibido
+FROM canais_whatsapp
+WHERE tenant_id = $1 AND token_cifrado IS NOT NULL AND numero_exibido IS NOT NULL
+ORDER BY criado_em, id;
 
 -- name: GravarToken :many
 -- Token novo vale a partir de agora e desfaz a queda.

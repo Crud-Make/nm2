@@ -27,7 +27,7 @@ export const avisosDeExemplo: Aviso[] = [
     titulo: "Conversa aguardando atendente",
     status: "aberto",
     criadoEm: new Date(agora - 12 * 60_000).toISOString(),
-    destino: { rota: "/caixa?aba=precisa", rotulo: "Abrir a conversa", semPermissao: false },
+    destino: { rota: "/caixa?aba=fila", rotulo: "Abrir a conversa", semPermissao: false },
   },
 ];
 

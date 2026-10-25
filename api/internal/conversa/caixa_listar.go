@@ -18,7 +18,7 @@ type paginaConversasJSON struct {
 
 // listar é o GET /v1/conversas: conversas, contatos e nomes de quem assumiu, sem uma consulta por linha.
 func (m *Modulo) listar(w http.ResponseWriter, r *http.Request) {
-	f, err := filtroDaURL(r.URL.Query())
+	f, err := filtroDaURL(r)
 	if err != nil {
 		sessao.Problema(w, http.StatusBadRequest, "filtro invalido")
 		return
@@ -45,11 +45,14 @@ func (m *Modulo) listar(w http.ResponseWriter, r *http.Request) {
 	responder(w, http.StatusOK, corpo)
 }
 
-// filtroDaURL valida a query; canal, aba, naoLidas ou limite fora do contrato dão 400.
-func filtroDaURL(q url.Values) (Filtro, error) {
-	f := Filtro{Aba: q.Get("aba"), Canal: q.Get("canal"), Cursor: Cursor(q.Get("cursor")), Busca: q.Get("busca")}
-	if f.Aba == "todas" {
-		f.Aba = ""
+// filtroDaURL valida a query; aba, canal, naoLidas, numero, modoEtiquetas ou limite fora do contrato dão 400.
+// Quem está logado vem da sessão: é o dono da aba Minhas.
+func filtroDaURL(r *http.Request) (Filtro, error) {
+	q := r.URL.Query()
+	f := Filtro{Aba: q.Get("aba"), Canal: q.Get("canal"), Cursor: Cursor(q.Get("cursor")), Busca: q.Get("busca"),
+		Etiquetas: q["etiquetas"]}
+	if id, ok := sessao.Ler(r.Context()); ok {
+		f.UsuarioID = id.UsuarioID
 	}
 	if v := q.Get("naoLidas"); v != "" {
 		so, err := strconv.ParseBool(v)
@@ -58,9 +61,29 @@ func filtroDaURL(q url.Values) (Filtro, error) {
 		}
 		f.SoNaoLidas = so
 	}
+	if err := numeroEModoDaURL(q, &f); err != nil {
+		return Filtro{}, err
+	}
 	limite, err := limiteDaURL(q.Get("limite"))
 	f.Limite = limite
 	return f, err
+}
+
+// numeroEModoDaURL lê o número WhatsApp (uuid) e o modo das etiquetas (e, o padrão, ou ou).
+func numeroEModoDaURL(q url.Values, f *Filtro) error {
+	if v := q.Get("numero"); v != "" {
+		if err := f.Numero.Scan(v); err != nil {
+			return ErrFiltroInvalido
+		}
+	}
+	switch q.Get("modoEtiquetas") {
+	case "", "e":
+	case "ou":
+		f.ModoOu = true
+	default:
+		return ErrFiltroInvalido
+	}
+	return nil
 }
 
 // limiteDaURL aceita vazio (padrão do caso de uso) ou inteiro de 1 a 100.
