@@ -27,7 +27,7 @@ function montar(admin: boolean) {
 const interruptor = (nome: string) => screen.findByRole("switch", { name: nome });
 
 describe("TelaDoAgente", () => {
-  it("mostra os dois papéis na ordem, sem escrever IA", async () => {
+  it("mostra os dois papéis na ordem da API, sem escrever IA", async () => {
     servidor.use(...criarHandlersDoAgente());
     montar(true);
     expect(await interruptor("Atendimento automático")).toBeTruthy();
@@ -62,6 +62,23 @@ describe("TelaDoAgente", () => {
     fireEvent.click(await interruptor("Organização da ficha"));
     expect((await screen.findByRole("alert")).textContent).toContain("Não foi possível salvar");
     expect((await interruptor("Organização da ficha")).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("409 mostra o motivo do servidor e o interruptor volta", async () => {
+    const titulo = "A chave da IA não está configurada";
+    servidor.use(
+      http.put("*/v1/agentes/:papel/ligado", async () => {
+        await delay(10);
+        return HttpResponse.json({ status: 409, title: titulo }, { status: 409 });
+      }),
+      ...criarHandlersDoAgente(),
+    );
+    montar(true);
+    fireEvent.click(await interruptor("Atendimento automático"));
+    expect((await screen.findByRole("alert")).textContent).toBe(titulo);
+    expect((await interruptor("Atendimento automático")).getAttribute("aria-checked")).toBe(
+      "false",
+    );
   });
 
   it("atendente só vê o estado, sem interruptor", async () => {

@@ -1,7 +1,6 @@
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useAgentes } from "../api/agentes";
-import { PAPEIS } from "../formatacao";
 import { LinhaDoPapel } from "./linha-do-papel";
 
 export function TelaDoAgente({ admin }: { admin: boolean }) {
@@ -31,11 +30,9 @@ export function TelaDoAgente({ admin }: { admin: boolean }) {
         <EstadoVazio titulo="Nenhum papel criado neste escritório" />
       ) : (
         <ul className="divide-y border-y">
-          {consulta.data
-            .toSorted((a, b) => PAPEIS[a.papel].ordem - PAPEIS[b.papel].ordem)
-            .map((agente) => (
-              <LinhaDoPapel key={agente.papel} agente={agente} admin={admin} />
-            ))}
+          {consulta.data.map((agente) => (
+            <LinhaDoPapel key={agente.papel} agente={agente} admin={admin} />
+          ))}
         </ul>
       )}
     </main>
