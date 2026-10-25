@@ -40,7 +40,8 @@ Funções do plano Individual I trazidas como padrão proposto (o Thiago corta o
    `[CONFERIR: tema]` para o advogado pesquisar (JurisprudênciaIA da jAI é gratuita).
 7. **Anonimização antes da IA** (MinutaIA: "tarja-1"). **Dado** o contexto, **quando** sai para o provedor de IA
    (decisão 010), **então** nome, CPF, RG, endereço, telefone e e-mail viram `[NOME_0001]` etc. no servidor do NM 2.0,
-   e voltam ao texto real na resposta. Processo em segredo de justiça: `A DEFINIR`.
+   e voltam ao texto real na resposta. Parte (a): a ficha não guarda endereço, então só o CEP é tarjado, e telefone e
+   id do canal não vão à IA. Processo em segredo de justiça: `A DEFINIR`.
 8. **Editor** (MinutaIA: "novo editor"). A minuta abre num editor com timbrado do escritório, histórico de versões e
    exportação para `.docx` e PDF.
 9. **Geração em lote em etapas** (MinutaIA: "Geração em Lote"). **Dado** vários clientes com o mesmo pedido,
