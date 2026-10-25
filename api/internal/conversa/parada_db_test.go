@@ -10,7 +10,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
-// Critérios da spec 015 cobertos aqui: 1, 2, 3, 6, 7, 8, 9, 10, 11 e 12; a rota fica no caixa_rotas_test.
+// Critérios da spec 015 cobertos aqui: 1, 2, 3, 6, 7, 8, 9, 10, 11 e 12, e o risco do processo de outro tenant;
+// a rota fica no caixa_rotas_test.
 
 // conversaVazia cria contato e conversa sem mensagem; devolve a conversa e o contato.
 func (e escritorio) conversaVazia(t *testing.T, contato string) (conversa, contatoID pgtype.UUID) {
@@ -101,6 +102,31 @@ func TestParada_LeadOuClientePeloProcesso(t *testing.T) {
 	}
 	if _, err := ListarConversas(t.Context(), e.pool, e.tenant, Filtro{Tipo: "socio"}); !errors.Is(err, ErrFiltroInvalido) {
 		t.Errorf("tipo inválido: %v, quero ErrFiltroInvalido", err)
+	}
+}
+
+func TestParada_ProcessoDeOutroTenantNaoVira(t *testing.T) {
+	pool := testebanco.Pool(t)
+	e, outro := novoEscritorio(t, pool), novoEscritorio(t, pool)
+	_, contato := e.conversaVazia(t, "meu")
+	e.parada(t, "meu-parado", "entrada", 30*time.Hour)
+	outro.processo(t, contato, "00000000000000000002")
+	outro.parada(t, "dele", "entrada", 30*time.Hour)
+	if got := porContato(e.todas(t, Filtro{}))["meu"].TipoContato; got != TipoLead {
+		t.Errorf("processo do outro tenant deixou o contato como %q, quero lead", got)
+	}
+	for _, f := range []Filtro{{Tipo: TipoCliente}, {Tipo: TipoLead}, {Parada: true}} {
+		for _, r := range e.todas(t, f) {
+			if r.ContatoIDExterno == "dele" {
+				t.Errorf("filtro %+v trouxe conversa do outro tenant", f)
+			}
+		}
+	}
+	if n := len(e.todas(t, Filtro{Tipo: TipoCliente})); n != 0 {
+		t.Errorf("filtro cliente = %d, quero 0", n)
+	}
+	if l := outro.todas(t, Filtro{Parada: true}); len(l) != 1 || l[0].ContatoIDExterno != "dele" {
+		t.Errorf("outro tenant nas paradas = %+v, quero só a dele", l)
 	}
 }
 
