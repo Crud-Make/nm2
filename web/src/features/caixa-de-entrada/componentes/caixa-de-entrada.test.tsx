@@ -106,4 +106,15 @@ describe("CaixaDeEntrada", () => {
     expect(await conversa.findByText("Dr. Paulo assumiu")).toBeTruthy();
     expect(conversa.queryByRole("button", { name: "Assumir" })).toBeNull();
   });
+
+  // spec 012, item 6: aba desconhecida na URL abre a Fila com aviso
+  it("aba inválida mostra o aviso; aba válida não", async () => {
+    const { unmount } = montar({ aba: "fila", abaInvalida: 1 });
+    const aviso = await screen.findByText("A aba do link não existe; abrimos a Fila.");
+    expect(aviso.getAttribute("role")).toBe("status");
+    unmount();
+    montar({ aba: "fila" });
+    await screen.findAllByRole("tab");
+    expect(screen.queryByText(/A aba do link não existe/)).toBeNull();
+  });
 });

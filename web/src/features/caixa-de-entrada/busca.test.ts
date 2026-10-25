@@ -25,6 +25,15 @@ describe("busca na URL", () => {
     }
   });
 
+  // spec 012, item 6 e Riscos: só a aba desconhecida avisa; "precisa" de link salvo fica calado
+  it("aba desconhecida marca o aviso; sem aba, precisa ou aba válida não", () => {
+    expect(validarBusca({ aba: "fechadas" }).abaInvalida).toBe(1);
+    expect(validarBusca({ aba: 3 }).abaInvalida).toBe(1);
+    expect(validarBusca({}).abaInvalida).toBeUndefined();
+    expect(validarBusca({ aba: "precisa" }).abaInvalida).toBeUndefined();
+    expect(validarBusca({ aba: "minhas" }).abaInvalida).toBeUndefined();
+  });
+
   // spec 012, itens 11 e 17: etiquetas e modo voltam da URL ao recarregar
   it("etiquetas da URL: só textos válidos, sem repetidas, até 20", () => {
     const muitas = Array.from({ length: 25 }, (_, i) => `e${i}`);

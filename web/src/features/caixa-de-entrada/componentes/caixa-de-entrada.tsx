@@ -81,6 +81,11 @@ function ColunaDaLista({
           idDoPainel={ID_DA_LISTA}
         />
       </header>
+      {filtros.abaInvalida === 1 && (
+        <p role="status" className="border-b bg-muted px-4 py-2 text-sm text-muted-foreground">
+          A aba do link não existe; abrimos a Fila.
+        </p>
+      )}
       <div className="px-4 py-3">
         <Filtros filtros={filtros} aoMudar={aoMudar} />
       </div>

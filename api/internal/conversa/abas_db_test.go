@@ -86,6 +86,18 @@ func TestAbas_OrdemDeCada(t *testing.T) {
 	}
 }
 
+// Critério 2: o cliente que insiste não desce na fila. f2 escreve de novo, até pedindo para parar, e segue
+// à frente de f1 porque aguardando_desde não muda.
+func TestAbas_ClienteQueInsisteNaoDesceNaFila(t *testing.T) {
+	e, ana := caixaDasAbas(t)
+	e.receberTexto(t, "551191", "f2-de-novo", "alguém aí?")
+	e.receberTexto(t, "551191", "f2-mais-uma", "me deixa em paz")
+	fila := e.todas(t, Filtro{Aba: AbaFila, UsuarioID: ana})
+	if got := previas(fila); got != "me deixa em paz f1" {
+		t.Errorf("fila depois da insistência = %q, quero %q", got, "me deixa em paz f1")
+	}
+}
+
 func TestAbas_FiltroForaDoContrato(t *testing.T) {
 	e, ana := caixaDasAbas(t)
 	vinteUma := make([]string, 21)

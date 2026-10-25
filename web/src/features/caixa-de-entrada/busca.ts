@@ -13,6 +13,8 @@ export interface FiltrosDaCaixa {
   etiquetas?: string[];
   modoEtiquetas?: "ou";
   conversa?: string;
+  // só existe na leitura da URL: aba desconhecida caiu na Fila e a tela avisa (spec 012, item 6)
+  abaInvalida?: 1;
 }
 
 export const MINIMO_DA_BUSCA = 2;
@@ -68,11 +70,17 @@ function etiquetasDaUrl(valor: unknown): string[] | undefined {
   return validas.length > 0 ? validas : undefined;
 }
 
+// aba desconhecida avisa; sem aba ou o "precisa" de link salvo cai na Fila calado (spec 012, Riscos)
+function abaInvalida(valor: unknown): 1 | undefined {
+  return valor === undefined || valor === "precisa" || ehAba(valor) ? undefined : 1;
+}
+
 // filtro inválido na URL vira "sem filtro" (spec 003, cenário 6); sem aba, "precisa" ou aba inválida = Fila (spec 012, item 6)
 export function validarBusca(busca: Record<string, unknown>): FiltrosDaCaixa {
   const { aba, canal, naoLidas, numero, etiquetas, modoEtiquetas, conversa } = busca;
   return {
     aba: ehAba(aba) ? aba : "fila",
+    abaInvalida: abaInvalida(aba),
     canal: ehCanal(canal) ? canal : undefined,
     naoLidas: naoLidas === 1 || naoLidas === "1" ? 1 : undefined,
     busca: termoDeBusca(busca.busca),

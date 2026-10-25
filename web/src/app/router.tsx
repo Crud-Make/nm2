@@ -92,7 +92,7 @@ const caixa = createRoute({
     const { usuario } = caixa.useRouteContext();
     const navegar = caixa.useNavigate();
     const aoMudar = (mudanca: Partial<FiltrosDaCaixa>) =>
-      void navegar({ search: (atual) => ({ ...atual, ...mudanca }) });
+      void navegar({ search: (atual) => ({ ...atual, ...mudanca, abaInvalida: undefined }) });
     return (
       <CaixaDeEntrada
         filtros={filtros}
