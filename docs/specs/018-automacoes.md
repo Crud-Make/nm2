@@ -1,6 +1,6 @@
 # 018 — Automações (quando acontecer X, fazer Y)
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 25/10/2026 ("aprovado a spec 018")
 
 ## Definição do dono
 
