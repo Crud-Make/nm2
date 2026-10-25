@@ -638,7 +638,7 @@ func (q *Queries) ListarMinutasContato(ctx context.Context, arg ListarMinutasCon
 }
 
 const listarModelos = `-- name: ListarModelos :many
-SELECT m.id, m.nome, m.arquivo_id, m.criado_em, a.estado, a.nome_arquivo, a.motivo
+SELECT m.id, m.nome, m.arquivo_id, m.criado_em, a.estado, a.nome_arquivo, a.motivo, a.mime, a.tamanho, a.paginas
 FROM modelos_peca m
 JOIN arquivos_minuta a ON a.tenant_id = m.tenant_id AND a.id = m.arquivo_id
 WHERE m.tenant_id = $1 AND m.ativo
@@ -653,6 +653,9 @@ type ListarModelosRow struct {
 	Estado      string
 	NomeArquivo string
 	Motivo      string
+	Mime        string
+	Tamanho     int64
+	Paginas     int32
 }
 
 func (q *Queries) ListarModelos(ctx context.Context, tenantID pgtype.UUID) ([]ListarModelosRow, error) {
@@ -672,6 +675,9 @@ func (q *Queries) ListarModelos(ctx context.Context, tenantID pgtype.UUID) ([]Li
 			&i.Estado,
 			&i.NomeArquivo,
 			&i.Motivo,
+			&i.Mime,
+			&i.Tamanho,
+			&i.Paginas,
 		); err != nil {
 			return nil, err
 		}
