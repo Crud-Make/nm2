@@ -38,6 +38,13 @@ export function CabecalhoDaConversa({ conversa, euId, admin, aoVoltar }: Props) 
           </p>
         </div>
         {admin && conversa.clienteBloqueado === true && <Desbloquear conversa={conversa} />}
+        {/* minutas do cliente (spec 019): a "aba" da ficha enquanto não há ficha própria */}
+        <a
+          href={`/minutonm?contato=${conversa.contato.id}`}
+          className="hidden h-9 items-center rounded-lg border px-3 text-sm font-medium hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:inline-flex"
+        >
+          MinutoNM
+        </a>
         <BotaoDeAtendimento conversa={conversa} euId={euId} />
       </div>
       <EtiquetasDaConversa conversa={conversa} />
