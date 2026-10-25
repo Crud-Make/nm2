@@ -85,7 +85,7 @@ func TestAssinar_CancelarParaDeReceber(t *testing.T) {
 	}
 }
 
-func TestHub_AssinanteLentoNaoTravaOsOutros(t *testing.T) {
+func TestHub_AssinanteLentoPerdeAConexaoSemTravarOsOutros(t *testing.T) {
 	c := novoCenario(t)
 	tenant := c.novoTenant(t)
 	lento, cancelarLento := c.hub.Assinar(tenant)
@@ -93,12 +93,31 @@ func TestHub_AssinanteLentoNaoTravaOsOutros(t *testing.T) {
 	rapido, cancelarRapido := c.hub.Assinar(tenant)
 	defer cancelarRapido()
 
-	for range tamanhoDoBuffer + 5 {
+	for range tamanhoDoBuffer + 1 {
 		c.avisarCru(t, Aviso{TenantID: tenant, ConversaID: c.novoTenant(t), Tipo: conversa.AvisoMensagemNova})
 		receber(t, rapido)
 	}
-	if len(lento) != tamanhoDoBuffer {
-		t.Fatalf("o lento devia ficar com o buffer cheio (%d) e o resto descartado; ficou com %d", tamanhoDoBuffer, len(lento))
+	if recebidos := esvaziarAteFechar(t, lento); recebidos != tamanhoDoBuffer {
+		t.Fatalf("o lento devia receber o buffer cheio (%d) e ter o canal fechado; recebeu %d", tamanhoDoBuffer, recebidos)
+	}
+	c.avisarCru(t, Aviso{TenantID: tenant, ConversaID: tenant, Tipo: conversa.AvisoMensagemNova})
+	receber(t, rapido)
+}
+
+// esvaziarAteFechar conta o que ficou no canal e falha se o hub não o fechar no prazo.
+func esvaziarAteFechar(t *testing.T, avisos <-chan Aviso) int {
+	t.Helper()
+	var recebidos int
+	for {
+		select {
+		case _, aberto := <-avisos:
+			if !aberto {
+				return recebidos
+			}
+			recebidos++
+		case <-time.After(prazo):
+			t.Fatalf("o hub devia fechar o canal do assinante lento; ficou aberto com %d recebidos", recebidos)
+		}
 	}
 }
 
