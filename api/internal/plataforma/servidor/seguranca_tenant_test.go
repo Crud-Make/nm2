@@ -80,6 +80,12 @@ var fabricas = map[string]fabrica{
 var semRecursoDeOutroTenant = map[string]string{
 	"/v1/agentes/{papel}/ligado": "{papel} é atendimento ou operador; agente.TestLigarEDesligar prova que A não liga o de B",
 	"/v1/agentes/{papel}/testar": "{papel} é atendimento; o teste roda só com o agente do escritório da sessão",
+	// Rascunho, publicar, histórico e reverter: agente.TestVersoesSegurancaETenant prova que B não vê nem mexe nas
+	// versões de A, e que reverter para um número que só A tem dá 404 a B.
+	"/v1/agentes/{papel}/rascunho":                  "{papel} é atendimento ou operador; agente.TestVersoesSegurancaETenant",
+	"/v1/agentes/{papel}/publicar":                  "{papel} é atendimento ou operador; agente.TestVersoesSegurancaETenant",
+	"/v1/agentes/{papel}/versoes":                   "{papel} é atendimento ou operador; agente.TestVersoesSegurancaETenant",
+	"/v1/agentes/{papel}/versoes/{numero}/reverter": "{numero} conta por escritório; agente.TestVersoesSegurancaETenant",
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {
