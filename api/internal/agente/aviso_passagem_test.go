@@ -12,8 +12,11 @@ func TestAvisoDaPassagemNaoRepeteOUltimo(t *testing.T) {
 		avisos []string
 	}{
 		{MotivoPediuPessoa, avisosPessoa},
-		{"Caso novo com prazo", avisosGeral},
-		{"", avisosGeral},
+		{MotivoAssuntoAdvogado, avisosAssunto},
+		{"Caso novo com prazo", avisosAssunto},
+		{"", avisosAssunto},
+		{motivoFalhou, avisosFalha},
+		{motivoChaveRecusou, avisosFalha},
 	}
 	for _, c := range casos {
 		t.Run(c.motivo, func(t *testing.T) {
@@ -42,7 +45,7 @@ func TestAvisoDaPassagemNaoRepeteOUltimo(t *testing.T) {
 
 func TestAvisoDaPassagemNaoPrometePrazo(t *testing.T) {
 	prazo := regexp.MustCompile(`(?i)\d|minuto|hora|hoje|amanh|logo|breve|instante|rapidinho|já já`)
-	for _, aviso := range append(append([]string{}, avisosPessoa...), avisosGeral...) {
+	for _, aviso := range slices.Concat(avisosPessoa, avisosAssunto, avisosFalha) {
 		if prazo.MatchString(aviso) {
 			t.Errorf("aviso promete prazo: %q", aviso)
 		}

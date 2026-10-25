@@ -18,9 +18,13 @@ const (
 	repeticoesToleradas     = 2
 )
 
+// email sai do texto antes do snake_case: maria_souza@exemplo.com não é termo interno.
+var email = regexp.MustCompile(`\S+@\S+`)
+
 // termoInterno devolve o primeiro termo interno achado no texto, ou "".
 func termoInterno(texto string) string {
-	if id := identificadorInterno.FindString(strings.ToLower(texto)); id != "" {
+	semEmail := email.ReplaceAllString(strings.ToLower(texto), " ")
+	if id := identificadorInterno.FindString(semEmail); id != "" {
 		return id
 	}
 	alvo := " " + strings.Join(palavras(texto), " ") + " "

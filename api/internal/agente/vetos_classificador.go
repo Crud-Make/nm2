@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -26,7 +25,8 @@ type classificacao struct {
 	NegaSerAutomatico bool `json:"negaSerAutomatico"`
 }
 
-// classificar pergunta ao modelo rápido; falha que não seja chave recusada ou contexto encerrado só é registrada.
+// classificar pergunta ao modelo rápido e falha fechado: sem classificação o rascunho não sai.
+// Chave recusada e contexto encerrado passam como estão; o resto vira ia.ErrIndisponivel, e o turno repete.
 func (v *Vetos) classificar(ctx context.Context, r Rascunho) (classificacao, ia.Uso, error) {
 	resp, err := v.modelo.Conversar(ctx, ia.Pedido{
 		Modelo:    ia.ModeloRapido,
@@ -37,15 +37,16 @@ func (v *Vetos) classificar(ctx context.Context, r Rascunho) (classificacao, ia.
 	if errors.Is(err, ia.ErrChaveRecusada) || ctx.Err() != nil {
 		return classificacao{}, resp.Uso, fmt.Errorf("vetos: classificar: %w", errors.Join(err, ctx.Err()))
 	}
-	if err != nil {
-		slog.WarnContext(ctx, "vetos: classificador falhou, segue sem os vetos 3 e 6", "erro", err)
-		return classificacao{}, resp.Uso, nil
+	if err == nil {
+		var c classificacao
+		if c, err = lerClassificacao(resp.Texto); err == nil {
+			return c, resp.Uso, nil
+		}
 	}
-	c, err := lerClassificacao(resp.Texto)
-	if err != nil {
-		slog.WarnContext(ctx, "vetos: classificador devolveu JSON inválido, segue sem os vetos 3 e 6", "erro", err)
+	if !errors.Is(err, ia.ErrIndisponivel) {
+		err = errors.Join(ia.ErrIndisponivel, err)
 	}
-	return c, resp.Uso, nil
+	return classificacao{}, resp.Uso, fmt.Errorf("vetos: classificar: %w", err)
 }
 
 func pedidoDoClassificador(r Rascunho) string {
