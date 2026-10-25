@@ -53,24 +53,41 @@ ON CONFLICT (tenant_id, mensagem_gatilho_id) DO UPDATE SET iniciado_em = turnos_
     WHERE turnos_agente.terminado_em IS NULL
 RETURNING id;
 
--- name: FecharTurno :execrows
--- Fecha uma vez só: 0 linhas = já fechado ou não é do tenant.
+-- name: SomarUsoDoTurno :execrows
+-- Cada tentativa soma o que gastou no turno aberto, inclusive a que falhou; 0 linhas = fechado ou não é do tenant.
 UPDATE turnos_agente
-SET resultado      = sqlc.arg(resultado)::text,
-    motivo         = sqlc.arg(motivo),
-    vetos          = sqlc.arg(vetos),
-    ferramentas    = sqlc.arg(ferramentas),
-    modelo         = sqlc.arg(modelo),
-    tokens_entrada = sqlc.arg(tokens_entrada),
-    tokens_saida   = sqlc.arg(tokens_saida),
-    custo_centavos = sqlc.arg(custo_centavos)::float8,
-    terminado_em   = now()
+SET modelo         = sqlc.arg(modelo),
+    tokens_entrada = tokens_entrada + sqlc.arg(tokens_entrada)::int,
+    tokens_saida   = tokens_saida + sqlc.arg(tokens_saida)::int,
+    custo_centavos = custo_centavos + sqlc.arg(custo_centavos)::float8
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND terminado_em IS NULL;
+
+-- name: FecharTurno :execrows
+-- Fecha uma vez só: 0 linhas = já fechado ou não é do tenant. O gasto já entrou pelo SomarUsoDoTurno.
+UPDATE turnos_agente
+SET resultado    = sqlc.arg(resultado)::text,
+    motivo       = sqlc.arg(motivo),
+    vetos        = sqlc.arg(vetos),
+    ferramentas  = sqlc.arg(ferramentas),
+    terminado_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND terminado_em IS NULL;
 
 -- name: TravarConversa :one
--- Um turno por conversa (cenário 4). Trava de sessão, não de transação: o turno chama o modelo sem transação aberta.
--- Quem travou destrava na mesma conexão (DestravarConversa). O id da conversa é único entre tenants.
-SELECT pg_try_advisory_lock(hashtextextended('agente.turno:' || sqlc.arg(conversa_id)::uuid::text, 0))::bool AS travou;
+-- Um turno por conversa (cenário 4), sem prender conexão: a trava é uma linha com prazo. Livre ou vencida, quem
+-- chama pega (true); ainda no prazo de outro, false.
+WITH pegou AS (
+    INSERT INTO travas_turno (tenant_id, conversa_id, ate)
+    VALUES (sqlc.arg(tenant_id), sqlc.arg(conversa_id), sqlc.arg(ate))
+    ON CONFLICT (tenant_id, conversa_id) DO UPDATE SET ate = EXCLUDED.ate
+        WHERE travas_turno.ate < now()
+    RETURNING 1
+)
+SELECT EXISTS (SELECT 1 FROM pegou)::bool AS travou;
 
 -- name: DestravarConversa :exec
-SELECT pg_advisory_unlock(hashtextextended('agente.turno:' || sqlc.arg(conversa_id)::uuid::text, 0));
+DELETE FROM travas_turno WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id);
+
+-- name: AtendimentoLigado :one
+-- Para pedir o turno na transação da mensagem nova: o papel de atendimento existe e está ligado.
+SELECT EXISTS (
+    SELECT 1 FROM agentes WHERE tenant_id = sqlc.arg(tenant_id) AND papel = 'atendimento' AND ligado)::bool AS ligado;

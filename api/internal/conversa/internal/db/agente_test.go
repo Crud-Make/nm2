@@ -84,6 +84,12 @@ func TestAgenteNaConversaIsolamentoDeTenant(t *testing.T) {
 	if ss, err := q.UltimasSaidas(t.Context(), db.UltimasSaidasParams{TenantID: b, ConversaID: conversa}); err != nil || len(ss) != 0 {
 		t.Fatalf("tenant B não lê as saídas do A: %v %v", ss, err)
 	}
+	if _, err := q.AtendimentoDaConversa(t.Context(), db.AtendimentoDaConversaParams{TenantID: b, ID: conversa}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("tenant B não lê o atendimento do A: %v", err)
+	}
+	if at, err := q.AtendimentoDaConversa(t.Context(), db.AtendimentoDaConversaParams{TenantID: a, ID: conversa}); err != nil || at != "ia" {
+		t.Fatalf("atendimento do A: %q %v", at, err)
+	}
 }
 
 func TestContextoEResumoDoAgente(t *testing.T) {

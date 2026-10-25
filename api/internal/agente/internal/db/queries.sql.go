@@ -34,53 +34,59 @@ func (q *Queries) AbrirTurno(ctx context.Context, arg AbrirTurnoParams) (pgtype.
 	return id, err
 }
 
-const destravarConversa = `-- name: DestravarConversa :exec
-SELECT pg_advisory_unlock(hashtextextended('agente.turno:' || $1::uuid::text, 0))
+const atendimentoLigado = `-- name: AtendimentoLigado :one
+SELECT EXISTS (
+    SELECT 1 FROM agentes WHERE tenant_id = $1 AND papel = 'atendimento' AND ligado)::bool AS ligado
 `
 
-func (q *Queries) DestravarConversa(ctx context.Context, conversaID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, destravarConversa, conversaID)
+// Para pedir o turno na transação da mensagem nova: o papel de atendimento existe e está ligado.
+func (q *Queries) AtendimentoLigado(ctx context.Context, tenantID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, atendimentoLigado, tenantID)
+	var ligado bool
+	err := row.Scan(&ligado)
+	return ligado, err
+}
+
+const destravarConversa = `-- name: DestravarConversa :exec
+DELETE FROM travas_turno WHERE tenant_id = $1 AND conversa_id = $2
+`
+
+type DestravarConversaParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+func (q *Queries) DestravarConversa(ctx context.Context, arg DestravarConversaParams) error {
+	_, err := q.db.Exec(ctx, destravarConversa, arg.TenantID, arg.ConversaID)
 	return err
 }
 
 const fecharTurno = `-- name: FecharTurno :execrows
 UPDATE turnos_agente
-SET resultado      = $1::text,
-    motivo         = $2,
-    vetos          = $3,
-    ferramentas    = $4,
-    modelo         = $5,
-    tokens_entrada = $6,
-    tokens_saida   = $7,
-    custo_centavos = $8::float8,
-    terminado_em   = now()
-WHERE tenant_id = $9 AND id = $10 AND terminado_em IS NULL
+SET resultado    = $1::text,
+    motivo       = $2,
+    vetos        = $3,
+    ferramentas  = $4,
+    terminado_em = now()
+WHERE tenant_id = $5 AND id = $6 AND terminado_em IS NULL
 `
 
 type FecharTurnoParams struct {
-	Resultado     string
-	Motivo        string
-	Vetos         []byte
-	Ferramentas   []byte
-	Modelo        string
-	TokensEntrada int32
-	TokensSaida   int32
-	CustoCentavos float64
-	TenantID      pgtype.UUID
-	ID            pgtype.UUID
+	Resultado   string
+	Motivo      string
+	Vetos       []byte
+	Ferramentas []byte
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
 }
 
-// Fecha uma vez só: 0 linhas = já fechado ou não é do tenant.
+// Fecha uma vez só: 0 linhas = já fechado ou não é do tenant. O gasto já entrou pelo SomarUsoDoTurno.
 func (q *Queries) FecharTurno(ctx context.Context, arg FecharTurnoParams) (int64, error) {
 	result, err := q.db.Exec(ctx, fecharTurno,
 		arg.Resultado,
 		arg.Motivo,
 		arg.Vetos,
 		arg.Ferramentas,
-		arg.Modelo,
-		arg.TokensEntrada,
-		arg.TokensSaida,
-		arg.CustoCentavos,
 		arg.TenantID,
 		arg.ID,
 	)
@@ -223,14 +229,61 @@ func (q *Queries) MudarLigado(ctx context.Context, arg MudarLigadoParams) (Mudar
 	return i, err
 }
 
-const travarConversa = `-- name: TravarConversa :one
-SELECT pg_try_advisory_lock(hashtextextended('agente.turno:' || $1::uuid::text, 0))::bool AS travou
+const somarUsoDoTurno = `-- name: SomarUsoDoTurno :execrows
+UPDATE turnos_agente
+SET modelo         = $1,
+    tokens_entrada = tokens_entrada + $2::int,
+    tokens_saida   = tokens_saida + $3::int,
+    custo_centavos = custo_centavos + $4::float8
+WHERE tenant_id = $5 AND id = $6 AND terminado_em IS NULL
 `
 
-// Um turno por conversa (cenário 4). Trava de sessão, não de transação: o turno chama o modelo sem transação aberta.
-// Quem travou destrava na mesma conexão (DestravarConversa). O id da conversa é único entre tenants.
-func (q *Queries) TravarConversa(ctx context.Context, conversaID pgtype.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, travarConversa, conversaID)
+type SomarUsoDoTurnoParams struct {
+	Modelo        string
+	TokensEntrada int32
+	TokensSaida   int32
+	CustoCentavos float64
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+}
+
+// Cada tentativa soma o que gastou no turno aberto, inclusive a que falhou; 0 linhas = fechado ou não é do tenant.
+func (q *Queries) SomarUsoDoTurno(ctx context.Context, arg SomarUsoDoTurnoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, somarUsoDoTurno,
+		arg.Modelo,
+		arg.TokensEntrada,
+		arg.TokensSaida,
+		arg.CustoCentavos,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const travarConversa = `-- name: TravarConversa :one
+WITH pegou AS (
+    INSERT INTO travas_turno (tenant_id, conversa_id, ate)
+    VALUES ($1, $2, $3)
+    ON CONFLICT (tenant_id, conversa_id) DO UPDATE SET ate = EXCLUDED.ate
+        WHERE travas_turno.ate < now()
+    RETURNING 1
+)
+SELECT EXISTS (SELECT 1 FROM pegou)::bool AS travou
+`
+
+type TravarConversaParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	Ate        pgtype.Timestamptz
+}
+
+// Um turno por conversa (cenário 4), sem prender conexão: a trava é uma linha com prazo. Livre ou vencida, quem
+// chama pega (true); ainda no prazo de outro, false.
+func (q *Queries) TravarConversa(ctx context.Context, arg TravarConversaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, travarConversa, arg.TenantID, arg.ConversaID, arg.Ate)
 	var travou bool
 	err := row.Scan(&travou)
 	return travou, err

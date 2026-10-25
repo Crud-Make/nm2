@@ -3,6 +3,7 @@ package db_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -116,8 +117,7 @@ func TestAgentesIsolamentoDeTenant(t *testing.T) {
 func fechar(t *testing.T, q *db.Queries, tenant, turno pgtype.UUID) int64 {
 	t.Helper()
 	n, err := q.FecharTurno(t.Context(), db.FecharTurnoParams{TenantID: tenant, ID: turno, Resultado: "respondeu",
-		Vetos: []byte(`[]`), Ferramentas: []byte(`["responder_cliente"]`), Modelo: "m", TokensEntrada: 10, TokensSaida: 5,
-		CustoCentavos: 0.42})
+		Vetos: []byte(`[]`), Ferramentas: []byte(`["responder_cliente"]`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,36 +154,103 @@ func TestTurnoUmPorGatilhoRetomaEFechaUmaVez(t *testing.T) {
 	}
 }
 
+func somarUso(t *testing.T, q *db.Queries, tenant, turno pgtype.UUID) int64 {
+	t.Helper()
+	n, err := q.SomarUsoDoTurno(t.Context(), db.SomarUsoDoTurnoParams{TenantID: tenant, ID: turno, Modelo: "m",
+		TokensEntrada: 10, TokensSaida: 5, CustoCentavos: 0.25})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Cada tentativa soma o gasto, inclusive a que falhou; turno fechado ou de outro tenant não soma.
+func TestSomarUsoDoTurno(t *testing.T) {
+	tx, q, a, b := preparar(t)
+	conversa, mensagem := gatilho(t, tx, a)
+	turno, err := q.AbrirTurno(t.Context(), db.AbrirTurnoParams{TenantID: a, ConversaID: conversa, MensagemGatilhoID: mensagem})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if somarUso(t, q, a, turno) != 1 || somarUso(t, q, a, turno) != 1 {
+		t.Fatal("duas tentativas somam no turno aberto")
+	}
+	if somarUso(t, q, b, turno) != 0 {
+		t.Fatal("tenant B não soma no turno do A")
+	}
+	fechar(t, q, a, turno)
+	if somarUso(t, q, a, turno) != 0 {
+		t.Fatal("turno fechado não soma")
+	}
+	var entrada, saida int
+	var custo float64
+	err = tx.QueryRow(t.Context(), `SELECT tokens_entrada, tokens_saida, custo_centavos::float8 FROM turnos_agente WHERE id = $1`,
+		turno).Scan(&entrada, &saida, &custo)
+	if err != nil || entrada != 20 || saida != 10 || custo != 0.5 {
+		t.Fatalf("soma das duas tentativas: %d %d %v %v", entrada, saida, custo, err)
+	}
+}
+
+func travar(t *testing.T, q *db.Queries, tenant, conversa pgtype.UUID, ate time.Time) bool {
+	t.Helper()
+	ok, err := q.TravarConversa(t.Context(), db.TravarConversaParams{TenantID: tenant, ConversaID: conversa,
+		Ate: pgtype.Timestamptz{Time: ate, Valid: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ok
+}
+
+func destravar(t *testing.T, q *db.Queries, tenant, conversa pgtype.UUID) {
+	t.Helper()
+	if err := q.DestravarConversa(t.Context(), db.DestravarConversaParams{TenantID: tenant, ConversaID: conversa}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Cenário 4: um turno por conversa; a trava vencida é retomada e o tenant B não solta a trava do A.
 func TestTravaDaConversa(t *testing.T) {
-	pool := testebanco.Pool(t)
-	c1, err := pool.Acquire(t.Context())
-	if err != nil {
+	tx, q, a, b := preparar(t)
+	conversa, _ := gatilho(t, tx, a)
+	daqui := time.Now().Add(15 * time.Minute)
+
+	if !travar(t, q, a, conversa, daqui) {
+		t.Fatal("conversa livre trava")
+	}
+	if travar(t, q, a, conversa, daqui) {
+		t.Fatal("trava no prazo fica ocupada")
+	}
+	destravar(t, q, b, conversa)
+	if travar(t, q, a, conversa, daqui) {
+		t.Fatal("tenant B não solta a trava do A")
+	}
+	destravar(t, q, a, conversa)
+	if !travar(t, q, a, conversa, time.Now().Add(-time.Second)) {
+		t.Fatal("depois de destravar, trava de novo")
+	}
+	if !travar(t, q, a, conversa, daqui) {
+		t.Fatal("trava vencida é retomada")
+	}
+}
+
+func TestAtendimentoLigado(t *testing.T) {
+	_, q, a, b := preparar(t)
+	ligado := func(tenant pgtype.UUID) bool {
+		t.Helper()
+		ok, err := q.AtendimentoLigado(t.Context(), tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	garantir(t, q, a)
+	if ligado(a) {
+		t.Fatal("papel nasce desligado")
+	}
+	if _, err := q.MudarLigado(t.Context(), db.MudarLigadoParams{TenantID: a, Papel: "atendimento", Ligado: true}); err != nil {
 		t.Fatal(err)
 	}
-	defer c1.Release()
-	c2, err := pool.Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c2.Release()
-	var conversa pgtype.UUID
-	if err := c1.QueryRow(t.Context(), `SELECT uuidv7()`).Scan(&conversa); err != nil {
-		t.Fatal(err)
-	}
-	q1, q2 := db.New(c1), db.New(c2)
-	if ok, err := q1.TravarConversa(t.Context(), conversa); err != nil || !ok {
-		t.Fatalf("primeiro trava: %v %v", ok, err)
-	}
-	if ok, err := q2.TravarConversa(t.Context(), conversa); err != nil || ok {
-		t.Fatalf("segundo não trava a mesma conversa: %v %v", ok, err)
-	}
-	if err := q1.DestravarConversa(t.Context(), conversa); err != nil {
-		t.Fatal(err)
-	}
-	if ok, err := q2.TravarConversa(t.Context(), conversa); err != nil || !ok {
-		t.Fatalf("depois de destravar, o outro trava: %v %v", ok, err)
-	}
-	if err := q2.DestravarConversa(t.Context(), conversa); err != nil {
-		t.Fatal(err)
+	if !ligado(a) || ligado(b) {
+		t.Fatal("ligado só no tenant A")
 	}
 }

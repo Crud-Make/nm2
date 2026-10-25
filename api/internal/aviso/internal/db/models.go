@@ -294,6 +294,12 @@ type Tenant struct {
 	CriadoEm pgtype.Timestamptz
 }
 
+type TravasTurno struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	Ate        pgtype.Timestamptz
+}
+
 type TurnosAgente struct {
 	ID                pgtype.UUID
 	TenantID          pgtype.UUID

@@ -585,3 +585,7 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 -- name: VerResumo :one
 SELECT resumo, compromissos, resumo_em FROM conversas
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: AtendimentoDaConversa :one
+-- ia, aguardando_humano ou humano. Sem linha de volta: a conversa não é do tenant.
+SELECT atendimento FROM conversas WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);

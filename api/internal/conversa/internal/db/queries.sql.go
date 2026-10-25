@@ -74,6 +74,23 @@ func (q *Queries) AssumirConversa(ctx context.Context, arg AssumirConversaParams
 	return id, err
 }
 
+const atendimentoDaConversa = `-- name: AtendimentoDaConversa :one
+SELECT atendimento FROM conversas WHERE tenant_id = $1 AND id = $2
+`
+
+type AtendimentoDaConversaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// ia, aguardando_humano ou humano. Sem linha de volta: a conversa não é do tenant.
+func (q *Queries) AtendimentoDaConversa(ctx context.Context, arg AtendimentoDaConversaParams) (string, error) {
+	row := q.db.QueryRow(ctx, atendimentoDaConversa, arg.TenantID, arg.ID)
+	var atendimento string
+	err := row.Scan(&atendimento)
+	return atendimento, err
+}
+
 const atualizarPorEnviada = `-- name: AtualizarPorEnviada :exec
 UPDATE conversas
 SET previa             = CASE WHEN $1 >= ultima_mensagem_em THEN $2 ELSE previa END,

@@ -60,6 +60,14 @@ CREATE TABLE turnos_agente (
 );
 CREATE INDEX idx_turnos_agente_tenant_id_conversa_id_iniciado_em ON turnos_agente (tenant_id, conversa_id, iniciado_em);
 
+-- Um turno por conversa (cenário 4): a trava é uma linha com prazo, para não prender conexão enquanto o modelo pensa.
+CREATE TABLE travas_turno (
+    tenant_id   uuid        NOT NULL REFERENCES tenants (id),
+    conversa_id uuid        NOT NULL REFERENCES conversas (id),
+    ate         timestamptz NOT NULL,
+    PRIMARY KEY (tenant_id, conversa_id)
+);
+
 -- Colunas novas com padrão constante: o ALTER não reescreve a tabela.
 ALTER TABLE conversas
     ADD COLUMN resumo       text        NOT NULL DEFAULT '',
@@ -68,6 +76,7 @@ ALTER TABLE conversas
 
 -- +goose Down
 ALTER TABLE conversas DROP COLUMN resumo_em, DROP COLUMN compromissos, DROP COLUMN resumo;
+DROP TABLE travas_turno;
 DROP TABLE turnos_agente;
 ALTER TABLE agentes DROP COLUMN versao_publicada_id;
 DROP TABLE versoes_agente;
