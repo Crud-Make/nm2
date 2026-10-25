@@ -306,6 +306,22 @@ func (q *Queries) ContarConversas(ctx context.Context, arg ContarConversasParams
 	return i, err
 }
 
+const conteudoDaMensagem = `-- name: ConteudoDaMensagem :one
+SELECT conteudo FROM mensagens WHERE tenant_id = $1 AND id = $2
+`
+
+type ConteudoDaMensagemParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ConteudoDaMensagem(ctx context.Context, arg ConteudoDaMensagemParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, conteudoDaMensagem, arg.TenantID, arg.ID)
+	var conteudo []byte
+	err := row.Scan(&conteudo)
+	return conteudo, err
+}
+
 const contextoDoAgente = `-- name: ContextoDoAgente :one
 SELECT c.atendimento, c.canal, c.canal_whatsapp_id, c.contato_id, ct.nome AS contato_nome,
        ct.id_externo AS contato_id_externo, (ct.bloqueado_em IS NOT NULL)::bool AS bloqueado, c.janela_aberta_ate,
@@ -390,6 +406,85 @@ func (q *Queries) ConversaExiste(ctx context.Context, arg ConversaExisteParams) 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const conversasSemResposta = `-- name: ConversasSemResposta :many
+SELECT c.id, c.contato_id, c.canal, c.origem, c.etiquetas, c.ultima_mensagem_em, ur.enviada_em AS ancora
+FROM conversas c
+JOIN LATERAL (
+    SELECT m.enviada_em, m.direcao FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+      AND m.direcao IN ('entrada', 'saida')
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+      AND NOT m.da_automacao
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ur ON true
+WHERE c.tenant_id = $1
+  AND c.ultima_mensagem_em <= $2::timestamptz
+  AND (c.ultima_mensagem_em, c.id) > ($3::timestamptz, $4::uuid)
+  AND ur.enviada_em <= $2::timestamptz
+  AND ($5::text = 'qualquer'
+       OR ($5::text = 'do_cliente' AND ur.direcao = 'saida')
+       OR ($5::text = 'da_equipe' AND ur.direcao = 'entrada'))
+ORDER BY c.ultima_mensagem_em, c.id
+LIMIT 100
+`
+
+type ConversasSemRespostaParams struct {
+	TenantID pgtype.UUID
+	Limite   pgtype.Timestamptz
+	CursorEm pgtype.Timestamptz
+	CursorID pgtype.UUID
+	Direcao  string
+}
+
+type ConversasSemRespostaRow struct {
+	ID               pgtype.UUID
+	ContatoID        pgtype.UUID
+	Canal            string
+	Origem           pgtype.Text
+	Etiquetas        []string
+	UltimaMensagemEm pgtype.Timestamptz
+	Ancora           pgtype.Timestamptz
+}
+
+// Automações (spec 018, item 5): conversas cuja última mensagem real (mesmo predicado da 0048 e do VerConversa) é de
+// quem a direção pede e tem mais de N horas. A mensagem da própria automação não conta (item 13: senão a regra cobra
+// para sempre). ultima_mensagem_em é o pré-filtro pelo índice; página de 100 por cursor.
+func (q *Queries) ConversasSemResposta(ctx context.Context, arg ConversasSemRespostaParams) ([]ConversasSemRespostaRow, error) {
+	rows, err := q.db.Query(ctx, conversasSemResposta,
+		arg.TenantID,
+		arg.Limite,
+		arg.CursorEm,
+		arg.CursorID,
+		arg.Direcao,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ConversasSemRespostaRow
+	for rows.Next() {
+		var i ConversasSemRespostaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ContatoID,
+			&i.Canal,
+			&i.Origem,
+			&i.Etiquetas,
+			&i.UltimaMensagemEm,
+			&i.Ancora,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const criarNota = `-- name: CriarNota :one
@@ -773,11 +868,12 @@ func (q *Queries) InserirEnviandoDaIA(ctx context.Context, arg InserirEnviandoDa
 }
 
 const inserirEnviandoDoSistema = `-- name: InserirEnviandoDoSistema :one
-INSERT INTO mensagens (tenant_id, conversa_id, canal, direcao, tipo, conteudo, status, enviada_em, autor, chave_idempotencia)
+INSERT INTO mensagens (tenant_id, conversa_id, canal, direcao, tipo, conteudo, status, enviada_em, autor, chave_idempotencia,
+                       da_automacao)
 SELECT c.tenant_id, c.id, c.canal, 'saida', $1, $2, 'enviando', now(), 'ia',
-       $3::uuid
+       $3::uuid, $4
 FROM conversas c
-WHERE c.tenant_id = $4 AND c.id = $5
+WHERE c.tenant_id = $5 AND c.id = $6
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id, canal, enviada_em
 `
@@ -786,6 +882,7 @@ type InserirEnviandoDoSistemaParams struct {
 	Tipo              string
 	Conteudo          []byte
 	ChaveIdempotencia pgtype.UUID
+	DaAutomacao       bool
 	TenantID          pgtype.UUID
 	ConversaID        pgtype.UUID
 }
@@ -797,12 +894,14 @@ type InserirEnviandoDoSistemaRow struct {
 }
 
 // Primeira mensagem de um lead: o sistema manda (autor ia), sem atendente e fora da janela, como o template permite.
-// Sem linha de volta: a chave já existia ou a conversa não é do tenant.
+// Também a mensagem de automação (spec 018), marcada em da_automacao. Sem linha de volta: a chave já existia ou a
+// conversa não é do tenant.
 func (q *Queries) InserirEnviandoDoSistema(ctx context.Context, arg InserirEnviandoDoSistemaParams) (InserirEnviandoDoSistemaRow, error) {
 	row := q.db.QueryRow(ctx, inserirEnviandoDoSistema,
 		arg.Tipo,
 		arg.Conteudo,
 		arg.ChaveIdempotencia,
+		arg.DaAutomacao,
 		arg.TenantID,
 		arg.ConversaID,
 	)

@@ -51,3 +51,12 @@ ON CONFLICT (tenant_id, tipo, ref_id) WHERE status = 'aberto' DO NOTHING;
 -- Resolução automática em lote pelo produtor: sem usuário.
 UPDATE avisos SET status = 'resolvido', resolvido_em = now()
 WHERE tenant_id = @tenant_id AND tipo = @tipo AND ref_id = ANY(@ref_ids::uuid[]) AND status = 'aberto';
+
+-- name: AbrirAvisoEspacado :execrows
+-- Como AbrirAviso, mas só se nenhum igual (aberto ou resolvido) nasceu dentro do intervalo.
+INSERT INTO avisos (tenant_id, tipo, gravidade, titulo, corpo, ref_tipo, ref_id)
+SELECT @tenant_id, @tipo, @gravidade, @titulo, @corpo, sqlc.narg(ref_tipo), sqlc.narg(ref_id)
+WHERE NOT EXISTS (SELECT 1 FROM avisos a
+                  WHERE a.tenant_id = @tenant_id AND a.tipo = @tipo AND a.ref_id IS NOT DISTINCT FROM sqlc.narg(ref_id)
+                    AND a.criado_em > now() - @intervalo::interval)
+ON CONFLICT (tenant_id, tipo, ref_id) WHERE status = 'aberto' DO NOTHING;

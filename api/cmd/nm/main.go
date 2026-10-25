@@ -19,6 +19,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
 	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/automacao"
 	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/captacao"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
@@ -103,8 +104,8 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	}
 	// O hub vive até o SIGTERM; o mesmo ctx encerra os streams abertos para o Shutdown não esperar por eles.
 	go m.hub.Rodar(ctx)
+	// A fila liga depois das rotas: o turno do agente e as automações enviam pelos enviadores que as rotas registram.
 	srv := montarServidor(ctx, cfg, pool, fila, e, m)
-	// A fila liga depois das rotas: o turno do agente envia pelos enviadores que as rotas de envio registram.
 	// O Start usa um contexto que o SIGTERM não cancela, porque cancelar abortaria os jobs e quem para é o Stop.
 	if err := fila.Start(context.WithoutCancel(ctx)); err != nil {
 		return fmt.Errorf("iniciar fila: %w", err)
@@ -130,6 +131,7 @@ type modulos struct {
 	agenda    *agenda.Modulo
 	conexoes  *conexao.Modulo
 	captacao  *captacao.Modulo
+	automacao *automacao.Modulo
 	hub       *temporeal.Hub
 	agentes   *agente.Modulo
 	modelo    ia.Modelo
@@ -153,6 +155,9 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 	if m.captacao, err = montarCaptacao(cfg, pool, m.conversas); err != nil {
 		return modulos{}, err
 	}
+	if m.automacao, err = montarAutomacao(pool, m.conversas); err != nil {
+		return modulos{}, err
+	}
 	if m.hub, err = temporeal.New(cfg.DatabaseURL); err != nil {
 		return modulos{}, fmt.Errorf("montar tempo real: %w", err)
 	}
@@ -174,6 +179,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, m.captacao.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.hub.Rotas(ctx, usuarios.Validador())...)
 	rotas = append(rotas, aviso.Rotas(usuarios.Validador(), pool)...)
+	rotas = append(rotas, m.automacao.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.agentes.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.minutas.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.arquivos.Rotas(usuarios.Validador(), fila)...)
@@ -220,6 +226,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 		return nil, err
 	}
 	periodicos = append(periodicos, conversa.PresasPeriodico(), whatsapp.SincronizarPeriodico(), webhook.LimpezaPeriodica())
+	periodicos = append(periodicos, ligarAutomacao(workers, pool, m.automacao)...)
 	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}, webhook.Fila: {MaxWorkers: 5}},
 		Workers:      workers,

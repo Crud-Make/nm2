@@ -507,14 +507,45 @@ RETURNING id, criada_em;
 
 -- name: InserirEnviandoDoSistema :one
 -- Primeira mensagem de um lead: o sistema manda (autor ia), sem atendente e fora da janela, como o template permite.
--- Sem linha de volta: a chave já existia ou a conversa não é do tenant.
-INSERT INTO mensagens (tenant_id, conversa_id, canal, direcao, tipo, conteudo, status, enviada_em, autor, chave_idempotencia)
+-- Também a mensagem de automação (spec 018), marcada em da_automacao. Sem linha de volta: a chave já existia ou a
+-- conversa não é do tenant.
+INSERT INTO mensagens (tenant_id, conversa_id, canal, direcao, tipo, conteudo, status, enviada_em, autor, chave_idempotencia,
+                       da_automacao)
 SELECT c.tenant_id, c.id, c.canal, 'saida', sqlc.arg(tipo), sqlc.arg(conteudo), 'enviando', now(), 'ia',
-       sqlc.arg(chave_idempotencia)::uuid
+       sqlc.arg(chave_idempotencia)::uuid, sqlc.arg(da_automacao)
 FROM conversas c
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(conversa_id)
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id, canal, enviada_em;
+
+-- name: ConversasSemResposta :many
+-- Automações (spec 018, item 5): conversas cuja última mensagem real (mesmo predicado da 0048 e do VerConversa) é de
+-- quem a direção pede e tem mais de N horas. A mensagem da própria automação não conta (item 13: senão a regra cobra
+-- para sempre). ultima_mensagem_em é o pré-filtro pelo índice; página de 100 por cursor.
+SELECT c.id, c.contato_id, c.canal, c.origem, c.etiquetas, c.ultima_mensagem_em, ur.enviada_em AS ancora
+FROM conversas c
+JOIN LATERAL (
+    SELECT m.enviada_em, m.direcao FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+      AND m.direcao IN ('entrada', 'saida')
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+      AND NOT m.da_automacao
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ur ON true
+WHERE c.tenant_id = sqlc.arg(tenant_id)
+  AND c.ultima_mensagem_em <= sqlc.arg(limite)::timestamptz
+  AND (c.ultima_mensagem_em, c.id) > (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
+  AND ur.enviada_em <= sqlc.arg(limite)::timestamptz
+  AND (sqlc.arg(direcao)::text = 'qualquer'
+       OR (sqlc.arg(direcao)::text = 'do_cliente' AND ur.direcao = 'saida')
+       OR (sqlc.arg(direcao)::text = 'da_equipe' AND ur.direcao = 'entrada'))
+ORDER BY c.ultima_mensagem_em, c.id
+LIMIT 100;
+
+-- name: ConteudoDaMensagem :one
+SELECT conteudo FROM mensagens WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 
 -- name: ContextoDoAgente :one
 -- O que o turno do agente lê da conversa (spec 018). Sem entrada ainda: os campos da última entrada vêm nulos.

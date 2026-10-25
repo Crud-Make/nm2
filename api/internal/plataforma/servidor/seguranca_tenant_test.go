@@ -68,6 +68,11 @@ var fabricas = map[string]fabrica{
 	"/v1/minutas/{id}/docx":               minutaDoB,
 	"/v1/modelos-peca/{id}":               modeloPecaDoB,
 	"/v1/contatos/{id}/documentos-minuta": contatoDoB,
+	// Regra de automação do B: alterar, apagar, ligar, pausar e duplicar dão 404 sem tocar nela.
+	"/v1/automacoes/{id}":          automacaoDoB,
+	"/v1/automacoes/{id}/ligar":    automacaoDoB,
+	"/v1/automacoes/{id}/pausar":   automacaoDoB,
+	"/v1/automacoes/{id}/duplicar": automacaoDoB,
 }
 
 // semRecursoDeOutroTenant são as rotas cujo parâmetro não aponta recurso de um escritório: o valor é um nome fixo e a
@@ -254,6 +259,14 @@ func entregaWebhookDoB(t *testing.T, pool *pgxpool.Pool) string {
 			SELECT id, 'destino B', 'https://b.example.com', '{lead.recebido}', '\x00' FROM t RETURNING tenant_id, id)
 		INSERT INTO entregas_webhook (tenant_id, destino_id, id_entrega, evento, corpo)
 		SELECT tenant_id, id, gen_random_uuid(), 'lead.recebido', '{}' FROM d RETURNING id`)
+}
+
+// automacaoDoB cria num escritório novo uma regra de automação e devolve o id.
+func automacaoDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	return idDoB(t, pool, `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id)
+		INSERT INTO regras_automacao (tenant_id, nome, gatilho, acoes)
+		SELECT id, 'regra B', 'mensagem.recebida', '[{"tipo":"deixar_nota","nota":"x"}]' FROM t RETURNING id`)
 }
 
 func idDoB(t *testing.T, pool *pgxpool.Pool, sql string) string {

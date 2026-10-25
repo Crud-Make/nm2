@@ -36,6 +36,8 @@ type Pedido struct {
 	ConfirmarBloqueado bool
 	// DoSistema: primeira mensagem de um lead, sem atendente; só vale com Template (ver EnviarTemplateDoSistema).
 	DoSistema bool
+	// DaAutomacao marca a mensagem de regra de automação (spec 018): não vira âncora do "sem resposta".
+	DaAutomacao bool
 	// DaIA: resposta do agente de atendimento, sem usuário; só sai com a conversa na IA (ver EnviarDoAgente).
 	DaIA bool
 }
@@ -182,7 +184,7 @@ func (m *Modulo) inserirLinha(ctx context.Context, q *db.Queries, c Resumo, p Pe
 	}
 	if p.DoSistema {
 		n, err := q.InserirEnviandoDoSistema(ctx, db.InserirEnviandoDoSistemaParams{
-			Tipo: tipo, Conteudo: conteudoDe(c.Canal, p), ChaveIdempotencia: p.Chave, TenantID: p.TenantID, ConversaID: c.ID,
+			Tipo: tipo, Conteudo: conteudoDe(c.Canal, p), ChaveIdempotencia: p.Chave, TenantID: p.TenantID, ConversaID: c.ID, DaAutomacao: p.DaAutomacao,
 		})
 		return linhaEnviando{n.ID, n.EnviadaEm}, err
 	}

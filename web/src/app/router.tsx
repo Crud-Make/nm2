@@ -21,6 +21,7 @@ import { TelaDaAgenda, type ResultadoDaConexao } from "@/features/agenda";
 import { TelaDeConexoes, type CartaoAberto } from "@/features/conexoes";
 import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeDestinos } from "@/features/webhook-de-saida";
+import { TelaDeAutomacoes } from "@/features/automacoes";
 import { TelaDeTemplates } from "@/features/templates";
 import { TelaDoAgente } from "@/features/agente";
 import { CentralDeAvisos } from "@/features/avisos";
@@ -126,7 +127,8 @@ function validarConexoes(busca: Record<string, unknown>): BuscaDeConexoes {
       aberto === "outlook" ||
       aberto === "google_agenda" ||
       aberto === "leads" ||
-      aberto === "avisar"
+      aberto === "avisar" ||
+      aberto === "automacoes"
         ? aberto
         : undefined,
     semCliente: semCliente === 1 || semCliente === "1" ? 1 : undefined,
@@ -170,6 +172,7 @@ const conexoes = createRoute({
         agenda={<TelaDaAgenda conexao={busca.conexao} />}
         leads={<TelaDeFontes admin={admin} />}
         avisar={<TelaDeDestinos />}
+        automacoes={<TelaDeAutomacoes />}
       />
     );
   },

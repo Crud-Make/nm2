@@ -21,14 +21,15 @@ const (
 	AgendaDesconectada Tipo = "agenda_desconectada"
 	TemplateReprovado  Tipo = "template_reprovado"
 	// AgenteFalhou: o atendimento automático parou na conversa (chave da IA recusada ou falha repetida, spec 018).
-	AgenteFalhou   Tipo = "agente_falhou"
-	WebhookPausado Tipo = "webhook_pausado"
+	AgenteFalhou      Tipo = "agente_falhou"
+	WebhookPausado    Tipo = "webhook_pausado"
+	AutomacaoFalhando Tipo = "automacao_falhando"
 	// MinutaFalhou: a geração da minuta parou (provedor de IA fora, sem chave ou recusou; spec 019).
 	MinutaFalhou Tipo = "minuta_falhou"
 )
 
 var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, AgenteFalhou,
-	WebhookPausado, MinutaFalhou}
+	WebhookPausado, AutomacaoFalhando, MinutaFalhou}
 
 func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
 

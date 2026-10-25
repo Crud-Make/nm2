@@ -68,14 +68,52 @@ Cenários de falha (padrão proposto):
 
 ## Dados
 
-`A DEFINIR` com o `agente-banco` depois do aprovado. Padrão proposto, módulo `minutas`: `modelos_de_peca`,
-`habilidades`, `minutas` (com versões) e `pedidos_de_minuta` (idempotência, estado, custo), todas com `tenant_id`
-primeiro no índice; arquivos pela decisão 008.
+Parte (a), módulo `minutas` (dono das tabelas e das queries). Todas com `tenant_id` primeiro no índice e
+`UNIQUE (tenant_id, id)` para as FKs compostas (decisão 003). Arquivos no disco pela decisão 008:
+`<MIDIA_DIR>/<tenant_id>/minutas/<arquivo_id>`; o banco guarda só metadados e o texto extraído.
+
+- `arquivos_minuta`: `id`, `tenant_id`, `contato_id` (nulo para modelo e timbrado), `tipo`
+  (`modelo` | `processo` | `timbrado`), `nome_arquivo`, `mime`, `tamanho`, `sha256`, `paginas`, `texto`,
+  `estado` (`extraindo` | `pronto` | `ilegivel` | `grande_demais`), `motivo`, `criado_por` (usuário), `criado_em`.
+  Um timbrado por tenant (índice único parcial `WHERE tipo = 'timbrado'`). Mesmo `sha256` no mesmo contato e tipo
+  devolve o arquivo que já existe (idempotência do upload).
+- `modelos_peca`: `id`, `tenant_id`, `nome` (1–120), `arquivo_id` (FK composta para `arquivos_minuta`), `ativo`,
+  `criado_em`.
+- `minutas`: `id`, `tenant_id`, `contato_id` (FK composta), `modelo_id` (nulo), `titulo` (1–160), `instrucao`
+  (até 4.000), `documento_ids uuid[]`, `estado` (`gerando` | `pronta` | `falhou` | `descartada`), `motivo_falha`,
+  `chave_idempotencia uuid` (`UNIQUE (tenant_id, chave_idempotencia)`), `versao_atual`, `tokens_entrada`,
+  `tokens_saida`, `custo_centavos numeric(12,4)`, `criada_por` (usuário, nulo quando foi o agente), `criada_em`,
+  `atualizada_em`. Índice `(tenant_id, contato_id, criada_em DESC)` e `(tenant_id, criada_em DESC)`.
+- `versoes_minuta`: `id`, `tenant_id`, `minuta_id` (FK composta, cascade), `numero`, `conteudo jsonb` (documento do
+  TipTap), `criada_por`, `criada_em`; `UNIQUE (minuta_id, numero)`.
+
+Corrida: salvar manda `versaoBase`; a gravação é `UPDATE minutas SET versao_atual = versao_atual + 1 WHERE ... AND
+versao_atual = $versaoBase` na mesma transação da versão nova; 0 linhas → 409. A geração roda num job do River
+(`minutas.gerar`) com o id da minuta; o job que acha a minuta fora de `gerando` não faz nada.
 
 ## API
 
-`A DEFINIR` no contrato depois do aprovado (gerar, listar, versões, exportar, modelos, habilidades, lote), com
-`x-agente` em gerar.
+Todas `x-auth: sessao`, `x-tenant: sessao`, `x-papel: atendente` (exceto timbrado: `admin`), id de outro tenant → 404.
+
+| Rota | O que faz | `x-agente` | `x-externos` |
+|---|---|---|---|
+| `GET /v1/modelos-peca` | lista os modelos ativos | `ler_modelos_peca`, executar | — |
+| `POST /v1/modelos-peca` (multipart: `arquivo` .docx/.pdf até 20 MB, `nome`) | sobe modelo e extrai o texto | não (o advogado escolhe o modelo) | — |
+| `DELETE /v1/modelos-peca/{id}` | desativa | não | — |
+| `GET /v1/contatos/{id}/documentos-minuta` | PDFs do processo do contato, com estado | `ler_documentos_minuta`, executar | — |
+| `POST /v1/contatos/{id}/documentos-minuta` (multipart: `arquivo` PDF até 100 MB) | sobe e extrai em segundo plano (`pdftotext`, depois `tesseract`) | não | — |
+| `GET /v1/minutas?contatoId=&cursor=` | lista (do contato ou do escritório) | `listar_minutas`, executar | — |
+| `POST /v1/minutas` (`contatoId`, `modeloId?`, `titulo`, `instrucao`, `documentoIds[]`, `chaveIdempotencia`) | 202, estado `gerando`; repetir a chave devolve a mesma | `gerar_minuta`, executar, evento `minuta.pedida.v1` | `anthropic` |
+| `GET /v1/minutas/{id}` | minuta com o conteúdo da versão atual | `ler_minuta`, executar | — |
+| `PUT /v1/minutas/{id}/conteudo` (`conteudo`, `versaoBase`) | nova versão; 409 se `versaoBase` velha | não (só o advogado edita) | — |
+| `GET /v1/minutas/{id}/versoes` e `GET /v1/minutas/{id}/versoes/{numero}` | histórico | não | — |
+| `POST /v1/minutas/{id}/tentar-de-novo` | só de `falhou`; volta a `gerando` | não | `anthropic` |
+| `POST /v1/minutas/{id}/descartar` | estado `descartada`, evento `minuta.descartada.v1` | não | — |
+| `GET /v1/minutas/{id}/docx` | baixa o `.docx` com o timbrado; evento `minuta.exportada.v1` | não | — |
+| `GET /v1/timbrado`, `PUT /v1/timbrado` (multipart: PNG/JPEG até 2 MB) | imagem do cabeçalho | não | — |
+
+Limites: 30/min por sessão nas escritas, 10/min em `POST /v1/minutas`, 120/min nas leituras.
+Eventos sem dado pessoal: ids, estado, tokens e custo. `minuta.gerada.v1` sai do job.
 
 ## Riscos
 
