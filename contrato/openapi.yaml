@@ -1402,6 +1402,7 @@ paths:
                 url: { type: string, minLength: 8, maxLength: 2000 }
                 eventos: { type: array, minItems: 1, items: { $ref: "#/components/schemas/EventoWebhook" } }
                 ativo: { type: boolean }
+            example: { ativo: false }
       responses:
         "200":
           description: Destino
