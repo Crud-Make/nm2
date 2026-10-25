@@ -10,6 +10,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agenda/google"
 	"github.com/Crud-Make/nm2/api/internal/agenda/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 )
 
 // Desmarcar apaga o evento no Google e marca a reunião como desmarcada. Repetir devolve o mesmo resultado;
@@ -62,6 +63,9 @@ func (m *Modulo) registrarDesmarcada(ctx context.Context, tenant, id pgtype.UUID
 	}
 	if err := q.AvisarConversa(ctx, db.AvisarConversaParams{TenantID: tenant, ConversaID: r.ConversaID, Tipo: EventoDesmarcada}); err != nil {
 		return db.Reunio{}, fmt.Errorf("avisar conversa: %w", err)
+	}
+	if err := emitirReuniao(ctx, tx, webhook.ReuniaoDesmarcada, r); err != nil {
+		return db.Reunio{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return db.Reunio{}, fmt.Errorf("gravar desmarcação: %w", err)

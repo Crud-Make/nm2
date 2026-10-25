@@ -176,12 +176,43 @@ components:
         iaChama: { type: boolean, description: "a IA manda a primeira mensagem sozinha (exige consentimento no lead)" }
         redirecionarPara: { type: string, description: "página de obrigado do site depois do envio do formulário" }
         ultimaChegadaEm: { type: string, format: date-time }
+    EventoWebhook:
+      type: string
+      enum: [lead.recebido, mensagem.recebida, mensagem.enviada, reuniao.marcada, reuniao.desmarcada, conversa.passada_humano]
+    DestinoWebhook:
+      type: object
+      required: [id, nome, url, eventos, ativo]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        url: { type: string, description: "https; endereço interno é recusado" }
+        eventos: { type: array, items: { $ref: "#/components/schemas/EventoWebhook" } }
+        ativo: { type: boolean }
+        pausadoMotivo: { type: string, description: "preenchido quando o sistema pausou sozinho depois de 24 h só com falha" }
+        ultimaEntregaEm: { type: string, format: date-time }
+    DestinoWebhookComSegredo:
+      allOf:
+        - { $ref: "#/components/schemas/DestinoWebhook" }
+        - { type: object, required: [segredo], properties: { segredo: { type: string, description: "aparece só nesta resposta" } } }
+    EntregaWebhook:
+      type: object
+      required: [id, idEntrega, evento, criadaEm, status, tentativas]
+      properties:
+        id: { type: string, format: uuid }
+        idEntrega: { type: string, format: uuid }
+        evento: { type: string, description: "EventoWebhook ou teste.v1" }
+        criadaEm: { type: string, format: date-time }
+        entregueEm: { type: string, format: date-time }
+        status: { type: string, enum: [pendente, entregue, falhou, parada] }
+        tentativas: { type: integer }
+        ultimoStatusHttp: { type: integer }
+        ultimoErro: { type: string }
     Aviso:
       type: object
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou] }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, webhook_pausado] }
         gravidade: { type: string, enum: [informacao, atencao, critico] }
         titulo: { type: string }
         corpo: { type: string }
@@ -1412,6 +1443,221 @@ paths:
                     type: array
                     items: { type: object, required: [id, recebidaEm, resultado], properties: { id: { type: string, format: uuid }, recebidaEm: { type: string, format: date-time }, resultado: { type: string, enum: [criado, repetido, recusado] }, motivo: { type: string }, contato: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } } } } }
                   proximoCursor: { type: string }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/destinos-webhook:
+    get:
+      operationId: listarDestinosWebhook
+      summary: Sistemas avisados pelo NM (spec 017)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração de integração é do admin
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      responses:
+        "200":
+          description: Destinos
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/DestinoWebhook" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarDestinoWebhook
+      summary: Cadastra um destino; o segredo aparece só nesta resposta
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração de integração é do admin
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, url, eventos]
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 80 }
+                url: { type: string, minLength: 8, maxLength: 2000 }
+                eventos: { type: array, minItems: 1, items: { $ref: "#/components/schemas/EventoWebhook" } }
+                ativo: { type: boolean }
+            example: { nome: "Planilha do escritório", url: "https://hooks.exemplo.com/nm", eventos: [lead.recebido] }
+      responses:
+        "201":
+          description: Criado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DestinoWebhookComSegredo" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: URL recusada (http, endereço interno ou que resolve para um)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/destinos-webhook/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: alterarDestinoWebhook
+      summary: Muda nome, URL, eventos; pausa ou reativa (reativar devolve as pendentes à fila)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração de integração é do admin
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 80 }
+                url: { type: string, minLength: 8, maxLength: 2000 }
+                eventos: { type: array, minItems: 1, items: { $ref: "#/components/schemas/EventoWebhook" } }
+                ativo: { type: boolean }
+            example: { ativo: false }
+      responses:
+        "200":
+          description: Destino
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DestinoWebhook" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarDestinoWebhook
+      summary: Apaga o destino e o histórico dele
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração de integração é do admin
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      responses:
+        "204": { description: Apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/destinos-webhook/{id}/testar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: testarDestinoWebhook
+      summary: Envia o evento teste.v1 assinado e devolve a resposta do destino
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [destino-webhook]
+      x-agente: nao
+      x-agente-motivo: configuração de integração é do admin
+      responses:
+        "200":
+          description: Resultado do envio (sucesso ou falha do destino)
+          content:
+            application/json:
+              schema: { type: object, required: [ok, duracaoMs], properties: { ok: { type: boolean }, statusHttp: { type: integer }, duracaoMs: { type: integer }, erro: { type: string } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/destinos-webhook/{id}/segredo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: trocarSegredoDestinoWebhook
+      summary: Gera segredo novo; por 24 h o envio leva as duas assinaturas
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração de integração é do admin
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      responses:
+        "200":
+          description: Segredo novo
+          content:
+            application/json:
+              schema: { type: object, required: [segredo], properties: { segredo: { type: string } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/destinos-webhook/{id}/entregas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarEntregasWebhook
+      summary: Entregas dos últimos 30 dias, a mais recente primeiro
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração de integração é do admin
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Entregas
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/EntregaWebhook" } }, proximoCursor: { type: string } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/entregas-webhook/{id}/reenviar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: reenviarEntregaWebhook
+      summary: Põe a entrega de novo na fila, com o mesmo idEntrega e os dados atuais
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: [destino-webhook]
+      x-agente: nao
+      x-agente-motivo: configuração de integração é do admin
+      responses:
+        "202":
+          description: Na fila
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EntregaWebhook" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }

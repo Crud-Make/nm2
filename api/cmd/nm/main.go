@@ -21,6 +21,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/captacao"
+	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 	"github.com/Crud-Make/nm2/api/internal/conexao"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
@@ -200,14 +201,16 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	river.AddWorker(workers, instagram.NewProcessador(pool))
 	river.AddWorker(workers, conversa.NewFalhadorDePresas(pool))
 	river.AddWorker(workers, whatsapp.NewSincronizador(e.templates))
+	river.AddWorker(workers, webhook.NewEntregador(e.webhooks))
+	river.AddWorker(workers, webhook.NewLimpador(pool))
 	ligarAgentes(workers, pool, m)
 	periodicos, err := ligarLeituraEmail(cfg, pool, workers)
 	if err != nil {
 		return nil, err
 	}
-	periodicos = append(periodicos, conversa.PresasPeriodico(), whatsapp.SincronizarPeriodico())
+	periodicos = append(periodicos, conversa.PresasPeriodico(), whatsapp.SincronizarPeriodico(), webhook.LimpezaPeriodica())
 	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
+		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}, webhook.Fila: {MaxWorkers: 5}},
 		Workers:      workers,
 		PeriodicJobs: periodicos,
 	})

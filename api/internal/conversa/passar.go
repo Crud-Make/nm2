@@ -43,7 +43,7 @@ func Passar(ctx context.Context, b Transacional, tenant, conversa pgtype.UUID, m
 		if len(passadas) == 0 {
 			return ErrNaoEstaComIA
 		}
-		if err := abrirAguardando(ctx, tx, tenant, []pgtype.UUID{conversa}); err != nil {
+		if err := abrirAguardando(ctx, tx, tenant, motivo, []pgtype.UUID{conversa}); err != nil {
 			return err
 		}
 		return avisarConversa(ctx, q, tenant, conversa, AvisoConversaPassada)

@@ -25,6 +25,7 @@ var alvos = map[Tipo]alvo{
 	AgendaDesconectada: {"/agenda", "Abrir agenda", sessao.Admin},
 	TemplateReprovado:  {"/templates", "Abrir Templates", sessao.Admin},
 	AgenteFalhou:       {"/caixa", "Abrir conversa", sessao.Atendente},
+	WebhookPausado:     {"/conexoes?aberto=avisar", "Abrir Conexões", sessao.Admin},
 }
 
 // destino monta o botão pelo (tipo, ref) e corta a rota de quem não alcança a tela.

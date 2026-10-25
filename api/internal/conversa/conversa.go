@@ -52,6 +52,9 @@ func RegistrarRecebida(ctx context.Context, tx pgx.Tx, m Mensagem) (Recebida, er
 	if err != nil {
 		return Recebida{}, fmt.Errorf("atualizar conversa: %w", err)
 	}
+	if err := emitirRecebida(ctx, tx, m, conversaID, mensagemID); err != nil {
+		return Recebida{}, err
+	}
 	r := Recebida{ConversaID: conversaID, MensagemID: mensagemID, Nova: true}
 	return r, avisar(ctx, q, m.ref(), AvisoMensagemNova)
 }
