@@ -1,4 +1,4 @@
-# 019 — Minutas: o NM 2.0 escreve a peça a partir do caso, no lugar do MinutaIA
+# 019 — MinutoNM: o NM 2.0 escreve a peça a partir do caso, no lugar do MinutaIA
 
 - **Status:** aprovada pelo Thiago em 25/10/2026 ("aporvado", com os padrões propostos nos `A DEFINIR`)
 
@@ -9,7 +9,8 @@
   tudas as funcoes". O escritório paga o MinutaIA (jAI, cobrança "MINUTAIAJAI", plano Individual I, R$ 140/mês,
   100 minutas) e quer cancelar.
 - **A ideia:** o que o plano entrega passa a existir no NM 2.0, ligado ao cliente que já conversa pelo WhatsApp.
-- **O que a pessoa vê:** aba "Minutas" na ficha do cliente e uma tela "Minutas" no menu (padrão proposto, aprovado).
+- **O que a pessoa vê:** item "MinutoNM" no menu lateral, num grupo novo **Jurídico** (spec 014; Thiago, 25/10/2026: "no grupo jurídico e a aba fica"), e aba "MinutoNM" na ficha do cliente com as minutas dele.
+- **Nome:** MinutoNM (Thiago, 25/10/2026: "troque o nome pra minutonm"); o documento gerado continua sendo "minuta".
 - **Que peças o escritório gera hoje:** não informado; o escritório sobe os próprios modelos (item 3), nenhum vem pronto.
 
 ## Problema
