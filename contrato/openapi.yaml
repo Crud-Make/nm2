@@ -186,7 +186,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         idEntrega: { type: string, format: uuid }
-        evento: { type: string, description: "EventoWebhook ou teste.v1" }
+        evento: { type: string, description: "EventoWebhook, teste.v1 ou automacao.acionada (ação Avisar outro sistema da spec 018)" }
         criadaEm: { type: string, format: date-time }
         entregueEm: { type: string, format: date-time }
         status: { type: string, enum: [pendente, entregue, falhou, parada] }
@@ -211,7 +211,7 @@ components:
         tipo: { type: string, enum: [mandar_mensagem, por_etiqueta, deixar_nota, passar_humano, avisar_sistema] }
         texto: { type: string, maxLength: 2000, description: "dentro da janela de 24 h; aceita {{nome}} e {{primeiro_nome}}" }
         templateId: { type: string, format: uuid, description: "template aprovado usado fora da janela" }
-        etiquetas: { type: array, minItems: 1, maxItems: 10, items: { type: string, minLength: 1, maxLength: 60 } }
+        etiquetas: { type: array, minItems: 1, maxItems: 10, items: { type: string, minLength: 1, maxLength: 40 } }
         nota: { type: string, maxLength: 2000 }
         motivo: { type: string, maxLength: 200 }
         destinoId: { type: string, format: uuid }
