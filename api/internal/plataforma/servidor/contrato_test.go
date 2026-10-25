@@ -163,7 +163,7 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 		t.Fatal(err)
 	}
 	todas = append(todas, automacoes.Rotas(usuarios.Validador())...)
-	todas = append(todas, agente.New(pool, agente.Nicho{}, true).Rotas(usuarios.Validador())...)
+	todas = append(todas, agente.New(agente.Montagem{Pool: pool, TemChaveIA: true}).Rotas(usuarios.Validador())...)
 	arquivos, err := minutas.NovoArquivos(pool, t.TempDir())
 	if err != nil {
 		t.Fatal(err)

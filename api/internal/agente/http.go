@@ -14,28 +14,42 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// corpoMaxLigado é o corpo-max do contrato no PUT .../ligado.
-const corpoMaxLigado = 256
+// corpo-max do contrato em cada rota com corpo.
+const (
+	corpoMaxLigado = 256
+	corpoMaxTestar = 8192
+)
+
+// Montagem é o que o Modulo recebe do main, dono de tudo isso.
+type Montagem struct {
+	Pool       *pgxpool.Pool
+	Nicho      Nicho
+	TemChaveIA bool   // há ANTHROPIC_API_KEY (decisão 010)
+	Turno      *Turno // a mesma instância registrada na fila; roda o teste da tela
+}
 
 // Modulo é a porta das rotas de configuração dos agentes; o main o monta.
 type Modulo struct {
 	pool       *pgxpool.Pool
 	nicho      Nicho
 	temChaveIA bool
+	turno      *Turno
 }
 
-// New recebe o pool, as instruções do nicho e se há ANTHROPIC_API_KEY; o main é o dono de tudo isso.
-func New(pool *pgxpool.Pool, n Nicho, temChaveIA bool) *Modulo {
-	return &Modulo{pool: pool, nicho: n, temChaveIA: temChaveIA}
+// New monta o módulo com o que o main liga.
+func New(mt Montagem) *Modulo {
+	return &Modulo{pool: mt.Pool, nicho: mt.Nicho, temChaveIA: mt.TemChaveIA, turno: mt.Turno}
 }
 
-// Rotas devolve GET /v1/agentes (atendente vê) e PUT /v1/agentes/{papel}/ligado (só admin).
+// Rotas devolve as rotas da tela Agente; o x-limites de cada uma está no contrato.
 func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/agentes",
 			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), m.listarHTTP)},
 		{Metodo: http.MethodPut, Caminho: "/v1/agentes/{papel}/ligado",
-			Handler: limitarCorpo(sessao.Proteger(v, sessao.Admin, limite.Novo(30, time.Minute), m.ligarHTTP))},
+			Handler: limitarCorpo(corpoMaxLigado, sessao.Proteger(v, sessao.Admin, limite.Novo(30, time.Minute), m.ligarHTTP))},
+		{Metodo: http.MethodPost, Caminho: "/v1/agentes/{papel}/testar",
+			Handler: limitarCorpo(corpoMaxTestar, sessao.Proteger(v, sessao.Admin, limite.Novo(10, time.Minute), m.testarHTTP))},
 	}
 }
 
@@ -109,9 +123,9 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 }
 
 // limitarCorpo dá 413 antes da sessão, como nos outros módulos.
-func limitarCorpo(h http.HandlerFunc) http.HandlerFunc {
+func limitarCorpo(maximo int64, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.ContentLength > corpoMaxLigado {
+		if r.ContentLength > maximo {
 			sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
 			return
 		}

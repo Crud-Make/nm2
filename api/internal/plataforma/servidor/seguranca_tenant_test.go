@@ -79,6 +79,7 @@ var fabricas = map[string]fabrica{
 // rota só alcança o escritório da sessão. O isolamento delas tem teste no módulo dono, citado no valor.
 var semRecursoDeOutroTenant = map[string]string{
 	"/v1/agentes/{papel}/ligado": "{papel} é atendimento ou operador; agente.TestLigarEDesligar prova que A não liga o de B",
+	"/v1/agentes/{papel}/testar": "{papel} é atendimento; o teste roda só com o agente do escritório da sessão",
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {

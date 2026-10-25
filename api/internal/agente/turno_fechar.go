@@ -20,6 +20,10 @@ import (
 // passar avisa o cliente e só depois passa a conversa ao humano (ordem obrigatória, cenários 13 e 16).
 // Janela fechada ou contato bloqueado não deixam avisar: a conversa passa mesmo assim.
 func (t *Turno) passar(ctx context.Context, e *execucao, m motivo) error {
+	if e.ensaio {
+		e.encerrar(resultadoPassou, m)
+		return nil
+	}
 	texto := AvisoDaPassagem(m.texto, primeira(e.saidas))
 	_, err := t.Conversas.EnviarDoAgente(ctx, conversa.PedidoDoAgente{
 		Tenant: e.tenant, Conversa: e.conv, Chave: chaveDoTurno(e.turno, "aviso"), Texto: texto,
