@@ -515,3 +515,63 @@ FROM conversas c
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(conversa_id)
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id, canal, enviada_em;
+
+-- name: ContextoDoAgente :one
+-- O que o turno do agente lê da conversa (spec 018). Sem entrada ainda: os campos da última entrada vêm nulos.
+SELECT c.atendimento, c.canal, c.canal_whatsapp_id, c.contato_id, ct.nome AS contato_nome,
+       ct.id_externo AS contato_id_externo, (ct.bloqueado_em IS NOT NULL)::bool AS bloqueado, c.janela_aberta_ate,
+       c.resumo, c.compromissos, ue.id AS ultima_entrada_id, ue.id_externo AS ultima_entrada_id_externo,
+       ue.enviada_em AS ultima_entrada_em
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+LEFT JOIN LATERAL (
+    SELECT m.id, m.id_externo, m.enviada_em FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id AND m.direcao = 'entrada'
+    ORDER BY m.enviada_em DESC, m.id DESC
+    LIMIT 1) ue ON true
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id);
+
+-- name: UltimasMensagens :many
+-- Mais nova primeiro; o chamador inverte para a ordem da conversa.
+SELECT direcao, autor, tipo, conteudo, enviada_em
+FROM mensagens
+WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id)
+ORDER BY enviada_em DESC, id DESC
+LIMIT sqlc.arg(limite);
+
+-- name: UltimasSaidas :many
+-- As 20 últimas saídas de texto, para o veto de repetição (spec 018, cenário 19).
+SELECT conteudo
+FROM mensagens
+WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id) AND direcao = 'saida' AND tipo = 'text'
+ORDER BY enviada_em DESC, id DESC
+LIMIT 20;
+
+-- name: ExisteEntradaDepois :one
+SELECT EXISTS (
+    SELECT 1 FROM mensagens
+    WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id) AND direcao = 'entrada'
+      AND enviada_em > sqlc.arg(instante)::timestamptz);
+
+-- name: InserirEnviandoDaIA :one
+-- Só com a conversa na IA e a janela aberta: sem linha de volta, ou a chave já existia (MensagemPorChave) ou a
+-- conversa não deixa enviar (ContextoDoAgente diz por quê). O canal vem da conversa, que também prova o tenant.
+INSERT INTO mensagens (tenant_id, conversa_id, canal, direcao, tipo, conteudo, status, enviada_em, autor,
+                       chave_idempotencia)
+SELECT c.tenant_id, c.id, c.canal, 'saida', sqlc.arg(tipo), sqlc.arg(conteudo), 'enviando', now(), 'ia',
+       sqlc.arg(chave_idempotencia)::uuid
+FROM conversas c
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(conversa_id)
+  AND c.atendimento = 'ia' AND c.janela_aberta_ate > now()
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING id, canal, enviada_em;
+
+-- name: GravarResumo :execrows
+-- compromissos: array JSON de textos. 0 linhas: a conversa não é do tenant.
+UPDATE conversas
+SET resumo = sqlc.arg(resumo), compromissos = sqlc.arg(compromissos), resumo_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: VerResumo :one
+SELECT resumo, compromissos, resumo_em FROM conversas
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
