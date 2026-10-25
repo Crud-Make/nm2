@@ -43,14 +43,14 @@ const ACOES: (Acao | null)[] = [
   {
     rotulo: "Título",
     texto: "T1",
-    ativo: (e) => e.isActive("heading", { level: 2 }),
-    fazer: (c) => c.toggleHeading({ level: 2 }),
+    ativo: (e) => e.isActive("heading", { level: 1 }),
+    fazer: (c) => c.toggleHeading({ level: 1 }),
   },
   {
     rotulo: "Subtítulo",
     texto: "T2",
-    ativo: (e) => e.isActive("heading", { level: 3 }),
-    fazer: (c) => c.toggleHeading({ level: 3 }),
+    ativo: (e) => e.isActive("heading", { level: 2 }),
+    fazer: (c) => c.toggleHeading({ level: 2 }),
   },
   {
     rotulo: "Parágrafo",
