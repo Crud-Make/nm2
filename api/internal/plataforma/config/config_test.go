@@ -58,3 +58,14 @@ func TestCarregar_URLPublicaSemBarra(t *testing.T) {
 		t.Errorf("APIURLPublica = %q (%v), quero sem a barra", c.APIURLPublica, err)
 	}
 }
+
+func TestCarregar_ChaveAnthropicOpcional(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://x", "META_APP_SECRET": "s", "INSTAGRAM_VERIFY_TOKEN": "v", "INSTAGRAM_APP_SECRET": "i"}
+	if c, err := Carregar(ambiente(base)); err != nil || c.AnthropicAPIKey != "" {
+		t.Errorf("Carregar sem ANTHROPIC_API_KEY = %q (%v), quero vazia e sem erro", c.AnthropicAPIKey, err)
+	}
+	base["ANTHROPIC_API_KEY"] = "k"
+	if c, err := Carregar(ambiente(base)); err != nil || c.AnthropicAPIKey != "k" {
+		t.Errorf("AnthropicAPIKey = %q (%v), quero %q", c.AnthropicAPIKey, err, "k")
+	}
+}
