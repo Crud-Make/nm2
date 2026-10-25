@@ -118,17 +118,17 @@ func TestAtendimento_TenantBNaoMexeNoA(t *testing.T) {
 		TenantID: a.tenant, ID: conversaA, UsuarioID: b.atendente(t, "Caio")}); err == nil {
 		t.Error("atendente do B assumiu conversa do A: a FK composta devia barrar")
 	}
-	if n := len(precisaDeVoce(t, q, a.tenant)); n != 1 {
-		t.Errorf("A tem %d na aba precisa, quero 1", n)
+	if n := len(fila(t, q, a.tenant)); n != 1 {
+		t.Errorf("A tem %d na Fila, quero 1", n)
 	}
-	if n := len(precisaDeVoce(t, q, b.tenant)); n != 0 {
-		t.Errorf("B viu %d do A na aba precisa", n)
+	if n := len(fila(t, q, b.tenant)); n != 0 {
+		t.Errorf("B viu %d do A na Fila", n)
 	}
 }
 
-func precisaDeVoce(t *testing.T, q *db.Queries, tenant pgtype.UUID) []db.ListarPrecisaDeVoceRow {
+func fila(t *testing.T, q *db.Queries, tenant pgtype.UUID) []db.ListarFilaRow {
 	t.Helper()
-	linhas, err := q.ListarPrecisaDeVoce(t.Context(), db.ListarPrecisaDeVoceParams{
+	linhas, err := q.ListarFila(t.Context(), db.ListarFilaParams{
 		TenantID: tenant, CursorEm: pgtype.Timestamptz{InfinityModifier: pgtype.NegativeInfinity, Valid: true},
 		CursorID: pgtype.UUID{Valid: true}, Limite: 10})
 	if err != nil {

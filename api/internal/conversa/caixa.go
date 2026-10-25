@@ -51,6 +51,8 @@ func (m *Modulo) RotasCaixa(v sessao.Validador, nomes NomesDeUsuarios) []rota.Ro
 		{Metodo: http.MethodPost, Caminho: "/v1/conversas/{id}/notas", Handler: limitarCorpo(corpoMaxNota, proteger(60, m.criarNota))},
 		{Metodo: http.MethodPost, Caminho: "/v1/conversas/{id}/assumir", Handler: proteger(60, m.assumir)},
 		{Metodo: http.MethodPost, Caminho: "/v1/conversas/{id}/devolver", Handler: proteger(60, m.devolver)},
+		{Metodo: http.MethodPut, Caminho: "/v1/conversas/{id}/etiquetas", Handler: limitarCorpo(corpoMaxEtiquetas, proteger(60, m.definirEtiquetas))},
+		{Metodo: http.MethodGet, Caminho: "/v1/etiquetas", Handler: proteger(120, m.etiquetasEmUso)},
 	}
 }
 
