@@ -1,4 +1,50 @@
 package acao
 
-// Frase traduz o motivo para a tela da Atividade.
-func Frase(motivo string) string { return motivo }
+// Motivos estáveis de ação pulada ou que falhou; a Atividade mostra a frase de cada um.
+const (
+	MotivoSemConversa          = "sem_conversa"
+	MotivoContatoBloqueado     = "contato_bloqueado"
+	MotivoSemNumero            = "sem_numero"
+	MotivoHumanoAtendendo      = "humano_atendendo"
+	MotivoReuniaoProxima       = "reuniao_proxima"
+	MotivoLimite24h            = "limite_24h"
+	MotivoSemTemplate          = "sem_template"
+	MotivoTemplateNaoAprovado  = "template_nao_aprovado"
+	MotivoTemplateIncompativel = "template_incompativel"
+	MotivoTextoLongo           = "texto_longo"
+	MotivoMetaRecusou          = "meta_recusou"
+	MotivoNumeroDesconectado   = "numero_desconectado"
+	MotivoJaComHumano          = "ja_com_humano"
+	MotivoEtiquetasDemais      = "etiquetas_demais"
+	MotivoDestinoApagado       = "destino_apagado"
+	MotivoDestinoPausado       = "destino_pausado"
+	MotivoTipoDesconhecido     = "tipo_desconhecido"
+)
+
+var frases = map[string]string{
+	MotivoSemConversa:          "A conversa não existe mais",
+	MotivoContatoBloqueado:     "O cliente pediu para não receber mensagens",
+	MotivoSemNumero:            "O contato não tem número ou perfil para receber a mensagem",
+	MotivoHumanoAtendendo:      "Um atendente está cuidando da conversa",
+	MotivoReuniaoProxima:       "O cliente tem reunião marcada nas próximas 24 horas",
+	MotivoLimite24h:            "O contato já recebeu uma mensagem de automação nas últimas 24 horas",
+	MotivoSemTemplate:          "Fora da janela de 24 horas só sai template, e a regra não tem um que sirva",
+	MotivoTemplateNaoAprovado:  "O template não está aprovado na Meta",
+	MotivoTemplateIncompativel: "O template pede dados que a automação não preenche",
+	MotivoTextoLongo:           "O texto passou do limite do canal",
+	MotivoMetaRecusou:          "A Meta recusou a mensagem",
+	MotivoNumeroDesconectado:   "O número perdeu a conexão com a Meta; avise o administrador",
+	MotivoJaComHumano:          "A conversa já estava com a equipe",
+	MotivoEtiquetasDemais:      "A conversa passaria de 20 etiquetas",
+	MotivoDestinoApagado:       "O sistema escolhido para avisar foi apagado",
+	MotivoDestinoPausado:       "O sistema escolhido para avisar está pausado",
+	MotivoTipoDesconhecido:     "Ação desconhecida",
+}
+
+// Frase traduz o motivo para a tela da Atividade; motivo sem frase volta como veio (o teste não deixa existir).
+func Frase(motivo string) string {
+	if f, ok := frases[motivo]; ok {
+		return f
+	}
+	return motivo
+}

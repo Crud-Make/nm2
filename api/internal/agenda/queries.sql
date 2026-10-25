@@ -66,3 +66,11 @@ SELECT EXISTS (SELECT 1 FROM conversas WHERE tenant_id = sqlc.arg(tenant_id) AND
 -- name: TravarConversa :exec
 -- Serializa duas marcações da mesma conversa até o fim da transação (a regra "uma reunião futura" é do caso de uso).
 SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(conversa_id)::text, 0));
+
+-- name: TemReuniaoAte :one
+-- Guarda da automação (spec 018, item 9): reunião marcada que começa até o limite e ainda não acabou.
+SELECT EXISTS (
+    SELECT 1 FROM reunioes
+    WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id) AND status = 'marcada'
+      AND fim > now() AND inicio <= sqlc.arg(ate)::timestamptz
+);
