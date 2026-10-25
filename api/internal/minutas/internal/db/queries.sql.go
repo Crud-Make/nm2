@@ -215,7 +215,9 @@ const criarArquivo = `-- name: CriarArquivo :one
 
 INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-ON CONFLICT (tenant_id, contato_id, tipo, sha256) DO UPDATE SET sha256 = EXCLUDED.sha256
+ON CONFLICT (tenant_id, contato_id, tipo, sha256) DO UPDATE SET
+    estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
+    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END
 RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em
 `
 
@@ -231,7 +233,8 @@ type CriarArquivoParams struct {
 }
 
 // Queries do módulo minutas (spec 019). Toda query filtra tenant_id.
-// Mesmo sha256 no mesmo contato e tipo devolve o arquivo que já existe (o SET sem efeito só faz o RETURNING achar a linha).
+// Mesmo sha256 no mesmo contato e tipo devolve o arquivo que já existe; o que ficou ilegível volta a extraindo
+// (reenviar é tentar ler de novo).
 func (q *Queries) CriarArquivo(ctx context.Context, arg CriarArquivoParams) (ArquivoMinuta, error) {
 	row := q.db.QueryRow(ctx, criarArquivo,
 		arg.TenantID,

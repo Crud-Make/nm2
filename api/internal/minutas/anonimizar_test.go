@@ -40,3 +40,23 @@ func TestDevolverMantemMarcadorInventado(t *testing.T) {
 		t.Errorf("devolver = %q", got)
 	}
 }
+
+func TestAnonimizarNomeComAcento(t *testing.T) {
+	for _, nome := range []string{"Maria José", "Érica Souza"} {
+		a := novoAnonimizador(nome)
+		texto := "Autora " + nome + ", e " + strings.ToUpper(nome) + "; " + nome + "."
+		got := a.tarjar(texto)
+		if strings.Contains(strings.ToLower(got), strings.ToLower(nome)) {
+			t.Errorf("%q passou: %s", nome, got)
+		}
+		if got != "Autora [NOME_0001], e [NOME_0001]; [NOME_0001]." {
+			t.Errorf("bordas = %q", got)
+		}
+		if a.devolver(got) != "Autora "+nome+", e "+nome+"; "+nome+"." {
+			t.Errorf("devolver = %q", a.devolver(got))
+		}
+	}
+	if got := novoAnonimizador("José").tarjar("Josélia veio"); got != "Josélia veio" {
+		t.Errorf("tarjou parte de outro nome: %q", got)
+	}
+}

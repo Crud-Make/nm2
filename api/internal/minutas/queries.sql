@@ -1,10 +1,13 @@
 -- Queries do módulo minutas (spec 019). Toda query filtra tenant_id.
 
 -- name: CriarArquivo :one
--- Mesmo sha256 no mesmo contato e tipo devolve o arquivo que já existe (o SET sem efeito só faz o RETURNING achar a linha).
+-- Mesmo sha256 no mesmo contato e tipo devolve o arquivo que já existe; o que ficou ilegível volta a extraindo
+-- (reenviar é tentar ler de novo).
 INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)
 VALUES (@tenant_id, sqlc.narg(contato_id), @tipo, @nome_arquivo, @mime, @tamanho, @sha256, @criado_por)
-ON CONFLICT (tenant_id, contato_id, tipo, sha256) DO UPDATE SET sha256 = EXCLUDED.sha256
+ON CONFLICT (tenant_id, contato_id, tipo, sha256) DO UPDATE SET
+    estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
+    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END
 RETURNING *;
 
 -- name: TrocarTimbrado :one

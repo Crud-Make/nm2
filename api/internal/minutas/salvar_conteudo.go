@@ -1,7 +1,6 @@
 package minutas
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -56,7 +55,7 @@ func (m *Modulo) salvarHTTP(w http.ResponseWriter, r *http.Request) {
 	if !lerJSON(w, r, &c) {
 		return
 	}
-	if c.VersaoBase < 1 || !objeto(c.Conteudo) {
+	if c.VersaoBase < 1 || !documentoValido(c.Conteudo) {
 		sessao.Problema(w, http.StatusBadRequest, "conteudo ou versaoBase invalido")
 		return
 	}
@@ -69,7 +68,8 @@ func (m *Modulo) salvarHTTP(w http.ResponseWriter, r *http.Request) {
 	responder(w, http.StatusOK, mi)
 }
 
-func objeto(b json.RawMessage) bool {
-	b = bytes.TrimSpace(b)
-	return len(b) > 0 && b[0] == '{' && json.Valid(b)
+// documentoValido decodifica no formato do TipTap que o .docx lê: o que passa aqui nunca quebra a exportação.
+func documentoValido(b json.RawMessage) bool {
+	var doc No
+	return json.Unmarshal(b, &doc) == nil && doc.Type == "doc"
 }

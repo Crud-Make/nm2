@@ -11,11 +11,9 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/contato/internal/db"
 )
 
-// Ficha é o que a minuta usa do contato; IDExterno é o telefone no WhatsApp.
+// Ficha é o que a minuta usa do contato: o nome, que a anonimização tira antes da IA.
 type Ficha struct {
-	Canal     string
-	IDExterno string
-	Nome      string
+	Nome string
 }
 
 // LerFicha lê a ficha do contato; de outro tenant dá ErrNaoEncontrado.
@@ -27,5 +25,5 @@ func LerFicha(ctx context.Context, b Banco, tenantID, contatoID pgtype.UUID) (Fi
 	if err != nil {
 		return Ficha{}, fmt.Errorf("ler ficha: %w", err)
 	}
-	return Ficha{Canal: f.Canal, IDExterno: f.IDExterno, Nome: f.Nome}, nil
+	return Ficha{Nome: f.Nome}, nil
 }

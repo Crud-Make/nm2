@@ -27,7 +27,7 @@ Regras:
 - Use só os fatos do contexto. Não invente fato, data, valor ou parte.
 - Cite lei, súmula ou julgado SOMENTE se o texto exato vier do contexto (pedido, modelo ou documentos). Qualquer outra
   fundamentação que a peça precisar vira a marcação [CONFERIR: tema] para o advogado pesquisar.
-- Marcadores como [NOME_0001], [CPF_0001] ou [ENDERECO_0001] substituem dados pessoais: copie-os exatamente como vieram,
+- Marcadores como [NOME_0001], [CPF_0001] ou [CEP_0001] substituem dados pessoais: copie-os exatamente como vieram,
   sem traduzir nem completar.
 - Com modelo de peça, siga a estrutura dele (seções, pedidos, fecho).
 - Responda só com a minuta, em Markdown simples: # para títulos, - ou 1. para listas, **negrito** e *itálico*.`
@@ -64,7 +64,7 @@ func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGera
 	anon := novoAnonimizador(ficha.Nome)
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Pedido\nTítulo: %s\nInstrução do advogado: %s\n", mi.Titulo, mi.Instrucao)
-	fmt.Fprintf(&b, "\n## Cliente\nNome: %s\nContato (%s): %s\n", ficha.Nome, ficha.Canal, ficha.IDExterno)
+	fmt.Fprintf(&b, "\n## Cliente\nNome: %s\n", ficha.Nome)
 	secao(&b, "Resumo das conversas com o cliente", strings.Join(resumos, "\n\n"))
 	secao(&b, "Modelo de peça do escritório", modelo)
 	for i, d := range docs {

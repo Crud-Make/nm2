@@ -34,12 +34,13 @@ type anonimizador struct {
 	nomes []*regexp.Regexp
 }
 
-// novoAnonimizador recebe os nomes e endereços da ficha, achados por correspondência exata (sem diferenciar caixa).
+// novoAnonimizador recebe os nomes da ficha, achados por correspondência exata (sem diferenciar caixa).
 func novoAnonimizador(fichas ...string) *anonimizador {
 	a := &anonimizador{ida: map[string]string{}, volta: map[string]string{}, conta: map[string]int{}}
 	for _, f := range fichas {
 		if f = strings.TrimSpace(f); len([]rune(f)) >= 3 {
-			a.nomes = append(a.nomes, regexp.MustCompile(`(?i)\b`+regexp.QuoteMeta(f)+`\b`))
+			// O \b do RE2 é só ASCII ("José" escaparia); a borda é qualquer coisa que não seja letra ou número.
+			a.nomes = append(a.nomes, regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}])(`+regexp.QuoteMeta(f)+`)([^\p{L}\p{N}]|$)`))
 		}
 	}
 	return a
@@ -48,7 +49,7 @@ func novoAnonimizador(fichas ...string) *anonimizador {
 // tarjar devolve o texto sem os dados pessoais que reconhece.
 func (a *anonimizador) tarjar(texto string) string {
 	for _, re := range a.nomes {
-		texto = re.ReplaceAllStringFunc(texto, func(s string) string { return a.marcador("NOME", s) })
+		texto = a.trocarNome(texto, re)
 	}
 	texto = rgRotulado.ReplaceAllStringFunc(texto, func(s string) string {
 		g := rgRotulado.FindStringSubmatchIndex(s)
@@ -58,6 +59,20 @@ func (a *anonimizador) tarjar(texto string) string {
 		texto = a.trocar(texto, p)
 	}
 	return texto
+}
+
+// trocarNome preserva as bordas; repete porque nomes colados ("Ana, Ana") dividem o mesmo separador.
+func (a *anonimizador) trocarNome(texto string, re *regexp.Regexp) string {
+	for {
+		novo := re.ReplaceAllStringFunc(texto, func(s string) string {
+			g := re.FindStringSubmatchIndex(s)
+			return s[:g[4]] + a.marcador("NOME", s[g[4]:g[5]]) + s[g[5]:]
+		})
+		if novo == texto {
+			return texto
+		}
+		texto = novo
+	}
 }
 
 // trocar só aceita o achado isolado: número colado em outro (como no CNJ) não é documento.

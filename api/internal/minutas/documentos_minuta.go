@@ -52,7 +52,7 @@ func (a *Arquivos) enviarDocumento(fila *river.Client[pgx.Tx]) http.HandlerFunc 
 		arq, err := a.guardarArquivo(r.Context(), fila, db.CriarArquivoParams{
 			TenantID: quem.TenantID, ContatoID: contatoID, Tipo: tipoProcesso, NomeArquivo: rec.nome, Mime: rec.mime,
 			Tamanho: rec.temp.tamanho, Sha256: rec.temp.soma, CriadoPor: quem.UsuarioID,
-		}, rec.temp)
+		}, rec.temp, nil)
 		if errors.Is(err, errContatoAlheio) {
 			sessao.Problema(w, http.StatusNotFound, "contato nao encontrado")
 			return

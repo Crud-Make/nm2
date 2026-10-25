@@ -2,6 +2,7 @@ package minutas
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 	"unicode/utf8"
@@ -54,17 +55,20 @@ func (a *Arquivos) criarModelo(fila *river.Client[pgx.Tx]) http.HandlerFunc {
 			recusarArquivo(w, "Nome inválido", "o nome do modelo tem de 1 a 120 caracteres")
 			return
 		}
+		var m db.ModelosPeca
+		// Arquivo e modelo na mesma transação: nunca sobra arquivo de modelo sem o modelo.
 		arq, err := a.guardarArquivo(r.Context(), fila, db.CriarArquivoParams{
 			TenantID: quem.TenantID, Tipo: tipoModelo, NomeArquivo: rec.nome, Mime: rec.mime,
 			Tamanho: rec.temp.tamanho, Sha256: rec.temp.soma, CriadoPor: quem.UsuarioID,
-		}, rec.temp)
+		}, rec.temp, func(q *db.Queries, arq db.ArquivoMinuta) error {
+			var err error
+			if m, err = q.CriarModelo(r.Context(), db.CriarModeloParams{TenantID: quem.TenantID, Nome: nome, ArquivoID: arq.ID}); err != nil {
+				return fmt.Errorf("criar modelo: %w", err)
+			}
+			return nil
+		})
 		if err != nil {
 			erroInternoArquivo(w, r, "guardar modelo", err)
-			return
-		}
-		m, err := db.New(a.pool).CriarModelo(r.Context(), db.CriarModeloParams{TenantID: quem.TenantID, Nome: nome, ArquivoID: arq.ID})
-		if err != nil {
-			erroInternoArquivo(w, r, "criar modelo", err)
 			return
 		}
 		escreverJSONArquivos(w, http.StatusCreated, modeloJSON{ID: m.ID.String(), Nome: m.Nome, Arquivo: paraJSON(arq), CriadoEm: m.CriadoEm.Time})

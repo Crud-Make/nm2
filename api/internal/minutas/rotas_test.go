@@ -79,6 +79,11 @@ func TestSalvarVersaoVelha409(t *testing.T) {
 	if resp := e.chamar(t, "PUT", "/v1/minutas/"+m.ID+"/conteudo", "sessao-a", corpo); resp.Code != http.StatusConflict {
 		t.Errorf("salvar com versaoBase velha = %d", resp.Code)
 	}
+	for _, ruim := range []string{`{"conteudo":{"type":"doc","content":"x"},"versaoBase":2}`, `{"conteudo":{"tipo":1},"versaoBase":2}`, `{"conteudo":[1],"versaoBase":2}`} {
+		if resp := e.chamar(t, "PUT", "/v1/minutas/"+m.ID+"/conteudo", "sessao-a", ruim); resp.Code != http.StatusBadRequest {
+			t.Errorf("conteudo fora do TipTap %s = %d", ruim, resp.Code)
+		}
+	}
 	var vs struct{ Itens []Versao }
 	_ = json.Unmarshal(e.chamar(t, "GET", "/v1/minutas/"+m.ID+"/versoes", "sessao-a", "").Body.Bytes(), &vs)
 	if len(vs.Itens) != 2 || vs.Itens[0].Numero != 2 || vs.Itens[0].CriadaPorAgente || !vs.Itens[1].CriadaPorAgente {
