@@ -45,22 +45,36 @@ func (m *Modulo) listar(w http.ResponseWriter, r *http.Request) {
 	responder(w, http.StatusOK, corpo)
 }
 
-// filtroDaURL valida a query; canal, aba, naoLidas ou limite fora do contrato dão 400.
+// filtroDaURL valida a query; canal, aba, tipo, naoLidas, parada ou limite fora do contrato dão 400.
 func filtroDaURL(q url.Values) (Filtro, error) {
-	f := Filtro{Aba: q.Get("aba"), Canal: q.Get("canal"), Cursor: Cursor(q.Get("cursor")), Busca: q.Get("busca")}
+	f := Filtro{Aba: q.Get("aba"), Canal: q.Get("canal"), Cursor: Cursor(q.Get("cursor")), Busca: q.Get("busca"), Tipo: q.Get("tipo")}
 	if f.Aba == "todas" {
 		f.Aba = ""
 	}
-	if v := q.Get("naoLidas"); v != "" {
-		so, err := strconv.ParseBool(v)
-		if err != nil {
-			return Filtro{}, ErrFiltroInvalido
-		}
-		f.SoNaoLidas = so
+	if !tipoValido(f.Tipo) {
+		return Filtro{}, ErrFiltroInvalido
 	}
-	limite, err := limiteDaURL(q.Get("limite"))
-	f.Limite = limite
+	var err error
+	if f.SoNaoLidas, err = boolDaURL(q.Get("naoLidas")); err != nil {
+		return Filtro{}, err
+	}
+	if f.Parada, err = boolDaURL(q.Get("parada")); err != nil {
+		return Filtro{}, err
+	}
+	f.Limite, err = limiteDaURL(q.Get("limite"))
 	return f, err
+}
+
+// boolDaURL aceita vazio (falso) ou um booleano do strconv.
+func boolDaURL(v string) (bool, error) {
+	if v == "" {
+		return false, nil
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, ErrFiltroInvalido
+	}
+	return b, nil
 }
 
 // limiteDaURL aceita vazio (padrão do caso de uso) ou inteiro de 1 a 100.

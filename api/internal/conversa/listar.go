@@ -26,6 +26,8 @@ type Filtro struct {
 	Canal      string // "", "whatsapp" ou "instagram"
 	SoNaoLidas bool
 	Busca      string // nome do contato, telefone (4 dígitos ou mais) ou prévia; vazio não busca
+	Tipo       string // "" (todos), TipoLead ou TipoCliente
+	Parada     bool   // só em risco ou críticas, na ordem da spec 015, item 10
 	Cursor     Cursor
 	Limite     int
 }
@@ -47,6 +49,8 @@ type Resumo struct {
 	JanelaAbertaAte  time.Time // zero: nunca abriu; no passado: fechada
 	ClienteBloqueado bool      // pediu para não receber mensagens (spec 008)
 	Origem           string    // nome da fonte de lead, vazio fora da captação
+	TipoContato      string    // TipoLead ou TipoCliente
+	Parada           *Parada   // nil: em dia
 }
 
 // PaginaConversas traz a página e o cursor da próxima, vazio quando acabou.
@@ -57,7 +61,7 @@ type PaginaConversas struct {
 
 // ListarConversas pagina por cursor numa query só, já com o contato; a aba escolhe a ordem.
 func ListarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtro) (PaginaConversas, error) {
-	if f.Canal != "" && f.Canal != "whatsapp" && f.Canal != "instagram" || f.Aba != "" && f.Aba != AbaPrecisa {
+	if !filtroValido(f) || f.Aba != "" && f.Aba != AbaPrecisa {
 		return PaginaConversas{}, ErrFiltroInvalido
 	}
 	texto, digitos, err := termosDaBusca(f.Busca)
@@ -72,7 +76,7 @@ func ListarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 	var p PaginaConversas
 	for i, l := range linhas {
 		if i == int(limite) {
-			p.Proximo = cursorDaAba(f.Aba, p.Conversas[i-1])
+			p.Proximo = cursorDaAba(f, p.Conversas[i-1])
 			break
 		}
 		p.Conversas = append(p.Conversas, resumoDe(l))
@@ -80,10 +84,18 @@ func ListarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 	return p, nil
 }
 
+// filtroValido confere os filtros que lista e contagem dividem: canal e tipo.
+func filtroValido(f Filtro) bool {
+	return (f.Canal == "" || f.Canal == "whatsapp" || f.Canal == "instagram") && tipoValido(f.Tipo)
+}
+
 // termos são os dois textos da busca já escapados.
 type termos struct{ texto, digitos pgtype.Text }
 
 func buscarConversas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filtro, t termos, n int32) ([]db.ListarConversasRow, error) {
+	if f.Parada {
+		return buscarParadas(ctx, q, tenantID, f, t, n)
+	}
 	if f.Aba == AbaPrecisa {
 		return buscarPrecisaDeVoce(ctx, q, tenantID, f, t, n)
 	}
@@ -92,8 +104,8 @@ func buscarConversas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f
 		return nil, err
 	}
 	linhas, err := q.ListarConversas(ctx, db.ListarConversasParams{
-		TenantID: tenantID, Canal: pgtype.Text{String: f.Canal, Valid: f.Canal != ""},
-		SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos, CursorEm: em, CursorID: id, Limite: n,
+		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
+		Tipo: textoOuNulo(f.Tipo), SoParadas: f.Parada, Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listar conversas: %w", err)
@@ -107,8 +119,8 @@ func buscarPrecisaDeVoce(ctx context.Context, q *db.Queries, tenantID pgtype.UUI
 		return nil, err
 	}
 	linhas, err := q.ListarPrecisaDeVoce(ctx, db.ListarPrecisaDeVoceParams{
-		TenantID: tenantID, Canal: pgtype.Text{String: f.Canal, Valid: f.Canal != ""},
-		SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos, CursorEm: em, CursorID: id, Limite: n,
+		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
+		Tipo: textoOuNulo(f.Tipo), SoParadas: f.Parada, Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listar precisa de você: %w", err)
@@ -120,9 +132,17 @@ func buscarPrecisaDeVoce(ctx context.Context, q *db.Queries, tenantID pgtype.UUI
 	return convertidas, nil
 }
 
+// textoOuNulo: vazio vira NULL, que a consulta lê como "sem filtro".
+func textoOuNulo(s string) pgtype.Text {
+	return pgtype.Text{String: s, Valid: s != ""}
+}
+
 // cursorDaAba marca a posição pela coluna que ordena a aba.
-func cursorDaAba(aba string, ultima Resumo) Cursor {
-	if aba == AbaPrecisa {
+func cursorDaAba(f Filtro, ultima Resumo) Cursor {
+	if f.Parada { // a lista das paradas só traz conversas com Parada
+		return novoCursorParada(ultima.Parada.Faixa == FaixaCritica, ultima.Parada.Desde, ultima.ID)
+	}
+	if f.Aba == AbaPrecisa {
 		return novoCursor(ultima.AguardandoDesde, ultima.ID)
 	}
 	return novoCursor(ultima.UltimaMensagemEm, ultima.ID)
@@ -135,6 +155,7 @@ func resumoDe(l db.ListarConversasRow) Resumo {
 		ContatoNome: l.ContatoNome, ContatoIDExterno: l.ContatoIDExterno,
 		Atendimento: l.Atendimento, Motivo: l.Motivo.String,
 		AguardandoDesde: l.AguardandoDesde.Time, AssumidaPor: l.AssumidaPor, JanelaAbertaAte: l.JanelaAbertaAte.Time,
-		ClienteBloqueado: l.ClienteBloqueado, Origem: l.Origem.String,
+		ClienteBloqueado: l.ClienteBloqueado, Origem: l.Origem.String, TipoContato: l.TipoContato,
+		Parada: paradaDe(l.ParadaFaixa, l.ParadaMotivo, l.UltimaRealDirecao, l.ParadaDesde),
 	}
 }
