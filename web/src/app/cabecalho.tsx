@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { RefObject } from "react";
 
 import type { Eu } from "@/api/tipos";
+import { Sino } from "@/features/avisos";
 import { useSair } from "@/features/login";
 
 import { IconePainel } from "./icones";
@@ -39,7 +40,8 @@ export function Cabecalho({ usuario, refDoBotao, menuExpandido, aoAlternarMenu, 
       <span aria-hidden className="text-[15px] font-semibold tracking-tight">
         NM
       </span>
-      <div className="ml-auto">
+      <div className="ml-auto flex items-center gap-1">
+        <Sino aoAbrir={() => void navegar({ to: "/avisos" })} />
         <MenuDoPerfil usuario={usuario} aoSair={sair} saindo={saida.isPending} {...tema} />
       </div>
     </header>

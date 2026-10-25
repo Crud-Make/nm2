@@ -1,0 +1,91 @@
+import { useState } from "react";
+
+import { Button } from "@/ui/button";
+import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+
+import { useAvisos, useResolverTodosOsAvisos, type StatusDoAviso } from "../api/avisos";
+import { LinhaDoAviso } from "./linha-do-aviso";
+
+const abas: { status: StatusDoAviso; rotulo: string }[] = [
+  { status: "aberto", rotulo: "Abertos" },
+  { status: "resolvido", rotulo: "Resolvidos" },
+];
+
+export function CentralDeAvisos({ aoAbrir }: { aoAbrir: (rota: string) => void }) {
+  const [status, setStatus] = useState<StatusDoAviso>("aberto");
+  const consulta = useAvisos(status);
+  const resolverTodos = useResolverTodosOsAvisos();
+  const comItens = consulta.isSuccess && consulta.data.length > 0;
+  return (
+    <main className="max-w-4xl space-y-4 p-4 md:px-10 md:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold">Central de avisos</h1>
+        {status === "aberto" && comItens && (
+          <Button
+            variante="contorno"
+            disabled={resolverTodos.isPending}
+            onClick={() => resolverTodos.mutate()}
+          >
+            Resolver todos
+          </Button>
+        )}
+      </div>
+      <Abas status={status} aoMudar={setStatus} />
+      {resolverTodos.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          Alguns avisos podem não ter sido resolvidos; confira a lista
+        </p>
+      )}
+      <Lista consulta={consulta} status={status} aoAbrir={aoAbrir} />
+    </main>
+  );
+}
+
+function Abas({
+  status: atual,
+  aoMudar,
+}: {
+  status: StatusDoAviso;
+  aoMudar: (s: StatusDoAviso) => void;
+}) {
+  return (
+    <div role="tablist" className="flex gap-1 border-b">
+      {abas.map((aba) => (
+        <button
+          key={aba.status}
+          type="button"
+          role="tab"
+          aria-selected={atual === aba.status}
+          onClick={() => aoMudar(aba.status)}
+          className="-mb-px border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-selected:border-foreground aria-selected:font-medium aria-selected:text-foreground"
+        >
+          {aba.rotulo}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+interface PropsDaLista {
+  consulta: ReturnType<typeof useAvisos>;
+  status: StatusDoAviso;
+  aoAbrir: (rota: string) => void;
+}
+
+function Lista({ consulta, status, aoAbrir }: PropsDaLista) {
+  return consulta.isPending ? (
+    <Carregando rotulo="Lendo os avisos">
+      <Esqueleto className="h-40 w-full" />
+    </Carregando>
+  ) : consulta.isError ? (
+    <EstadoErro mensagem="Não foi possível carregar" aoTentar={() => void consulta.refetch()} />
+  ) : consulta.data.length === 0 ? (
+    <EstadoVazio titulo={status === "aberto" ? "Nenhum aviso aberto" : "Nenhum aviso resolvido"} />
+  ) : (
+    <ul className="divide-y">
+      {consulta.data.map((aviso) => (
+        <LinhaDoAviso key={aviso.id} aviso={aviso} aoAbrir={aoAbrir} />
+      ))}
+    </ul>
+  );
+}

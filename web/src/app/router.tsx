@@ -21,6 +21,7 @@ import { TelaDaAgenda, type ResultadoDaConexao } from "@/features/agenda";
 import { TelaDeConexoes, type CartaoAberto } from "@/features/conexoes";
 import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeTemplates } from "@/features/templates";
+import { CentralDeAvisos } from "@/features/avisos";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
 import { Layout } from "./layout";
@@ -175,6 +176,16 @@ const templates = createRoute({
   },
 });
 
+const avisos = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/avisos",
+  component: function RotaAvisos() {
+    const navegar = useNavigate();
+    // o destino vem pronto do servidor (spec 013, critério 6); o front só navega
+    return <CentralDeAvisos aoAbrir={(rota) => void navegar({ href: rota })} />;
+  },
+});
+
 const agenda = createRoute({
   getParentRoute: () => autenticada,
   path: "/agenda",
@@ -189,7 +200,7 @@ export function criarRouter(queryClient: QueryClient) {
   return createRouter({
     routeTree: raiz.addChildren([
       login,
-      autenticada.addChildren([inicio, caixa, conexoes, templates, agenda]),
+      autenticada.addChildren([inicio, caixa, conexoes, templates, avisos, agenda]),
     ]),
     context: { queryClient },
     defaultErrorComponent: ErroDaRota,
