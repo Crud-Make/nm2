@@ -115,3 +115,17 @@ func TestEnviarTexto_BloqueadoPedeConfirmacao(t *testing.T) {
 		t.Errorf("confirmado: %d registros e %d envios, quero 1 e 1", n, c.meta.quantos())
 	}
 }
+
+// Spec 012, item 13: o pedido provável num número passa ao humano só a conversa daquele número.
+func TestEntrada_PedidoProvavelSoPassaAConversaDoNumero(t *testing.T) {
+	e := novoEscritorio(t, testebanco.Pool(t))
+	um, dois := e.numero(t), e.numero(t)
+	e.receberNoNumero(t, "5511900004", "w1", "oi", um)
+	e.receberNoNumero(t, "5511900004", "w2", "me deixa em paz", dois)
+	if _, atendimento, _ := e.conversaDoNumero(t, "5511900004", dois); atendimento != "aguardando_humano" {
+		t.Errorf("conversa do número dois = %s, quero aguardando_humano", atendimento)
+	}
+	if _, atendimento, _ := e.conversaDoNumero(t, "5511900004", um); atendimento != "ia" {
+		t.Errorf("conversa do número um = %s, quero ia (o pedido foi no outro número)", atendimento)
+	}
+}

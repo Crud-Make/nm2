@@ -10,7 +10,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/conversa/internal/db"
 )
 
-// IniciarLead abre a conversa de um lead que chegou por formulário. Com motivo, ela já nasce em "Precisa de você".
+// IniciarLead abre a conversa de um lead que chegou por formulário. Com motivo, ela já nasce na Fila.
 func IniciarLead(ctx context.Context, tx pgx.Tx, tenantID, contatoID pgtype.UUID, canal, previa, motivo, origem string) (pgtype.UUID, error) {
 	q := db.New(tx)
 	id, err := q.IniciarConversaDeLead(ctx, db.IniciarConversaDeLeadParams{
@@ -21,7 +21,7 @@ func IniciarLead(ctx context.Context, tx pgx.Tx, tenantID, contatoID pgtype.UUID
 	}
 	if motivo != "" {
 		err = q.PassarAoHumano(ctx, db.PassarAoHumanoParams{
-			Motivo: pgtype.Text{String: motivo, Valid: true}, TenantID: tenantID, ContatoID: contatoID, Canal: canal,
+			Motivo: pgtype.Text{String: motivo, Valid: true}, TenantID: tenantID, ID: id,
 		})
 		if err != nil {
 			return pgtype.UUID{}, fmt.Errorf("passar lead ao humano: %w", err)

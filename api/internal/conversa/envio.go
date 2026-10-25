@@ -13,6 +13,8 @@ type Envio struct {
 	Arquivo *Arquivo
 	// Template não nil: o canal manda o template aprovado em vez de texto (spec 009).
 	Template *EnvioTemplate
+	// CanalWhatsappID é o número da conversa; zero é o número padrão do escritório (spec 012, item 13).
+	CanalWhatsappID pgtype.UUID
 }
 
 // Arquivo é a mídia já validada e convertida para o canal.

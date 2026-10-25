@@ -29,9 +29,9 @@ func (e *Envio) Enviar(ctx context.Context, tenantID pgtype.UUID, envio conversa
 	return id, err
 }
 
-// enviar manda texto ou mídia ao wa_id pelo número do escritório (POST /{phone-number-id}/messages).
+// enviar manda texto, mídia ou template ao wa_id pelo número da conversa (POST /{phone-number-id}/messages).
 func (e *Envio) enviar(ctx context.Context, tenantID pgtype.UUID, envio conversa.Envio) (string, error) {
-	canal, err := e.canal(ctx, tenantID)
+	canal, err := e.canalDoNumero(ctx, tenantID, envio.CanalWhatsappID)
 	if err != nil {
 		return "", err
 	}

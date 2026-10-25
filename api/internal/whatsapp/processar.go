@@ -69,7 +69,7 @@ func processarValor(ctx context.Context, pool *pgxpool.Pool, fila *river.Client[
 		return nil
 	}
 	for _, bruta := range v.Messages {
-		if err := registrarMensagem(ctx, pool, fila, w.TenantID, v.Contacts, bruta); err != nil {
+		if err := registrarMensagem(ctx, pool, fila, w, v.Contacts, bruta); err != nil {
 			return err
 		}
 	}
@@ -81,7 +81,8 @@ func processarValor(ctx context.Context, pool *pgxpool.Pool, fila *river.Client[
 	return nil
 }
 
-func registrarMensagem(ctx context.Context, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], tenantID pgtype.UUID, contatos []contatoMeta, bruta json.RawMessage) error {
+// registrarMensagem grava na conversa do número que recebeu: o mesmo cliente em dois números são duas conversas.
+func registrarMensagem(ctx context.Context, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], w db.WebhookParaProcessarRow, contatos []contatoMeta, bruta json.RawMessage) error {
 	var m mensagemMeta
 	if err := json.Unmarshal(bruta, &m); err != nil || m.ID == "" || m.From == "" {
 		slog.WarnContext(ctx, "mensagem ignorada: campos obrigatórios ausentes; o corpo cru continua guardado")
@@ -94,13 +95,13 @@ func registrarMensagem(ctx context.Context, pool *pgxpool.Pool, fila *river.Clie
 	}
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		contatoID, err := contato.Garantir(ctx, tx, contato.Dados{
-			TenantID: tenantID, Canal: canal, IDExterno: m.From, Nome: nomeDe(contatos, m.From),
+			TenantID: w.TenantID, Canal: canal, IDExterno: m.From, Nome: nomeDe(contatos, m.From),
 		})
 		if err != nil {
 			return err
 		}
 		recebida := conversa.Mensagem{
-			TenantID: tenantID, ContatoID: contatoID, Canal: canal, IDExterno: m.ID,
+			TenantID: w.TenantID, ContatoID: contatoID, Canal: canal, IDExterno: m.ID, CanalWhatsappID: w.CanalID,
 			Tipo: m.tipo(), Previa: m.previa(), Conteudo: bruta, EnviadaEm: enviadaEm,
 		}
 		mensagemID, nova, err := conversa.RegistrarRecebida(ctx, tx, recebida)
@@ -110,7 +111,7 @@ func registrarMensagem(ctx context.Context, pool *pgxpool.Pool, fila *river.Clie
 		if err := conversa.TratarOptOut(ctx, tx, recebida, mensagemID, m.Text.Body); err != nil {
 			return err
 		}
-		if r, ok := midiaRecebida(tenantID, mensagemID, bruta); ok {
+		if r, ok := midiaRecebida(w.TenantID, mensagemID, bruta); ok {
 			return midia.Receber(ctx, tx, fila, r)
 		}
 		return nil
