@@ -2,6 +2,7 @@
 package webhook
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -50,17 +52,28 @@ func eventosValidos(es []string) bool {
 // ErrNaoEncontrado é destino ou entrega de outro escritório ou inexistente: vira 404.
 var ErrNaoEncontrado = errors.New("webhook: não encontrado")
 
+// ErrDadoSumiu é o registro do evento que não existe mais: o reenvio sai com os dados gravados.
+var ErrDadoSumiu = errors.New("webhook: registro do evento não existe mais")
+
+// Recarregador relê no módulo dono os dados atuais do evento a partir dos ids guardados nos dados (item 15).
+type Recarregador func(ctx context.Context, tenantID pgtype.UUID, dados map[string]any) (map[string]any, error)
+
 // Modulo cadastra os destinos, testa, lista e reenvia entregas.
 type Modulo struct {
-	pool     *pgxpool.Pool
-	cifra    *cifra.Cifra
-	cliente  *http.Client
-	resolver resolvedor
+	pool       *pgxpool.Pool
+	cifra      *cifra.Cifra
+	cliente    *http.Client
+	resolver   resolvedor
+	recarregar map[Evento]Recarregador
+	voo        *emVoo
 }
 
-// New recebe o pool e a cifra do main, dono do ciclo de vida deles.
-func New(pool *pgxpool.Pool, c *cifra.Cifra) *Modulo {
-	return &Modulo{pool: pool, cifra: c, cliente: novoCliente(), resolver: net.DefaultResolver}
+// New recebe do main o pool, a cifra e quem relê os dados de cada evento, porque os donos são outros módulos.
+func New(pool *pgxpool.Pool, c *cifra.Cifra, recarregar map[Evento]Recarregador) *Modulo {
+	return &Modulo{
+		pool: pool, cifra: c, cliente: novoCliente(), resolver: net.DefaultResolver,
+		recarregar: recarregar, voo: &emVoo{porDestino: map[pgtype.UUID]int{}},
+	}
 }
 
 // fila só insere jobs (sem pool, só InsertTx): quem emite o evento grava a entrega e o job na própria transação.

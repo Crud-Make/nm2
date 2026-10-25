@@ -153,7 +153,7 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	}
 	todas = append(todas, hub.Rotas(t.Context(), usuarios.Validador())...)
 	todas = append(todas, aviso.Rotas(usuarios.Validador(), pool)...)
-	todas = append(todas, webhook.New(pool, c).Rotas(usuarios.Validador())...)
+	todas = append(todas, webhook.New(pool, c, nil).Rotas(usuarios.Validador())...)
 	return append(todas, captacao.New(pool, c, "https://gate.invalid", nil).Rotas(usuarios.Validador())...)
 }
 

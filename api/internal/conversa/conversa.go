@@ -46,7 +46,7 @@ func RegistrarRecebida(ctx context.Context, tx pgx.Tx, m Mensagem) (mensagemID p
 	if err != nil {
 		return pgtype.UUID{}, false, fmt.Errorf("atualizar conversa: %w", err)
 	}
-	if err := emitirRecebida(ctx, tx, m, mensagemID); err != nil {
+	if err := emitirRecebida(ctx, tx, m, conversaID, mensagemID); err != nil {
 		return pgtype.UUID{}, false, err
 	}
 	return mensagemID, true, avisar(ctx, q, m.ref(), AvisoMensagemNova)

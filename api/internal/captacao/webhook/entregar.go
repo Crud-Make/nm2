@@ -79,6 +79,10 @@ func (w *Entregador) Work(ctx context.Context, job *river.Job[EntregarArgs]) err
 	if err != nil {
 		return w.m.pausar(ctx, tenantID, d.ID, d.Nome, "segredo ilegível; troque o segredo")
 	}
+	if !w.m.voo.pegar(d.ID) {
+		return river.JobSnooze(esperaVaga)
+	}
+	defer w.m.voo.soltar(d.ID)
 	r := w.m.postar(ctx, d.Url, e.IDEntrega.String(), int(e.Tentativas)+1, e.Corpo, segredos)
 	return w.m.registrar(ctx, tenantID, e, r, job.Attempt >= job.MaxAttempts)
 }

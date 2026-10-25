@@ -2,6 +2,7 @@ package conversa
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -12,9 +13,9 @@ import (
 
 // Dados públicos dos eventos de webhook (spec 017, item 8): sem tenant, usuário, nota interna nem mídia.
 
-func emitirRecebida(ctx context.Context, tx pgx.Tx, m Mensagem, mensagemID pgtype.UUID) error {
+func emitirRecebida(ctx context.Context, tx pgx.Tx, m Mensagem, conversaID, mensagemID pgtype.UUID) error {
 	return webhook.Emitir(ctx, tx, m.TenantID, webhook.MensagemRecebida, mensagemID.String(), map[string]any{
-		"mensagemId": mensagemID.String(), "contatoId": m.ContatoID.String(), "canal": m.Canal,
+		"mensagemId": mensagemID.String(), "conversaId": conversaID.String(), "contatoId": m.ContatoID.String(), "canal": m.Canal,
 		"tipo": m.Tipo, "texto": m.Previa, "recebidaEm": m.EnviadaEm,
 	})
 }
@@ -37,4 +38,27 @@ func emitirPassadas(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, motivo
 		}
 	}
 	return nil
+}
+
+// RecarregarParaWebhook põe nos dados guardados o nome e o contato atuais da conversa (reenviar, spec 017 item 15).
+func RecarregarParaWebhook(ctx context.Context, b Banco, tenantID pgtype.UUID, dados map[string]any) (map[string]any, error) {
+	var id pgtype.UUID
+	if s, _ := dados["conversaId"].(string); id.Scan(s) != nil {
+		return nil, webhook.ErrDadoSumiu
+	}
+	c, err := VerConversa(ctx, b, tenantID, id)
+	if errors.Is(err, ErrNaoEncontrada) {
+		return nil, webhook.ErrDadoSumiu
+	}
+	if err != nil {
+		return nil, err
+	}
+	dados["nome"] = c.ContatoNome
+	if _, ok := dados["telefone"]; ok && c.Canal == "whatsapp" {
+		dados["telefone"] = c.ContatoIDExterno
+	}
+	if _, ok := dados["contato"]; ok {
+		dados["contato"] = c.ContatoIDExterno
+	}
+	return dados, nil
 }

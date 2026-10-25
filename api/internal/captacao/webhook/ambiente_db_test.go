@@ -90,7 +90,7 @@ func novoAmbiente(t *testing.T) *ambiente {
 	}
 	a.srv = httptest.NewTLSServer(a.destino)
 	t.Cleanup(a.srv.Close)
-	a.m = New(pool, c)
+	a.m = New(pool, c, nil)
 	a.m.resolver = resolvedorFalso{"example.com": "93.184.215.14"}
 	tr := a.srv.Client().Transport.(*http.Transport).Clone()
 	tr.DialContext = func(ctx context.Context, rede, _ string) (net.Conn, error) {
