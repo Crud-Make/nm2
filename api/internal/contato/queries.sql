@@ -42,3 +42,7 @@ RETURNING (antes.bloqueado_em IS NOT NULL)::bool AS estava_bloqueado;
 -- O nome que o cliente disse na conversa (spec 018) só entra se o contato ainda não tem nome; 0 linhas: já tinha.
 UPDATE contatos SET nome = sqlc.arg(nome)
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND nome = '';
+
+-- name: Ficha :one
+-- Contexto da minuta (spec 019). Sem linha: contato de outro tenant ou inexistente.
+SELECT id, canal, id_externo, nome FROM contatos WHERE tenant_id = @tenant_id AND id = @id;
