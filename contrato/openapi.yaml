@@ -30,6 +30,20 @@ components:
           properties:
             id: { type: string, format: uuid }
             nome: { type: string }
+    ResumoConversa:
+      type: object
+      required: [resumo, compromissos]
+      properties:
+        resumo: { type: string, description: "Vazio enquanto nenhum turno fechou" }
+        compromissos: { type: array, items: { type: string } }
+        resumoEm: { type: string, format: date-time }
+    Agente:
+      type: object
+      required: [papel, ligado, versaoPublicada]
+      properties:
+        papel: { type: string, enum: [atendimento, operador] }
+        ligado: { type: boolean }
+        versaoPublicada: { type: integer, minimum: 1 }
     ConversaResumo:
       type: object
       required: [id, canal, contato, previa, ultimaMensagemEm, naoLidas, atendimento, etiquetas, tipoContato]
@@ -768,6 +782,123 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/passar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: passarConversa
+      summary: Passa a conversa da IA para "Precisa de você", com o motivo (spec 018, cenários 13 e 16)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 2048 }
+      x-externos: []
+      x-agente: { ferramenta: passar_ao_humano, autonomia: executar, descricao: "Passa a conversa para um advogado da equipe quando o assunto exige pessoa", evento: conversa.passada.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [motivo]
+              additionalProperties: false
+              properties:
+                motivo: { type: string, minLength: 1, maxLength: 300 }
+      responses:
+        "200":
+          description: Passada; espera em "Precisa de você"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversaResumo" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/resumo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verResumoConversa
+      summary: Resumo e compromissos que o Operador gravou pela conversa (spec 018, cenário 24)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente já recebe o resumo no contexto do turno
+      responses:
+        "200":
+          description: Resumo; vazio enquanto nenhum turno fechou
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResumoConversa" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agentes:
+    get:
+      operationId: listarAgentes
+      summary: Papéis prontos do escritório (Atendimento e Operador) e se estão ligados (spec 018, cenário 26)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente não se reconfigura
+      responses:
+        "200":
+          description: Os papéis, sempre os dois
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/Agente" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agentes/{papel}/ligado:
+    parameters:
+      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento, operador] } }
+    put:
+      operationId: ligarAgente
+      summary: Liga ou desliga um papel; vale no próximo turno (spec 018, cenário 33)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente não se reconfigura
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ligado]
+              additionalProperties: false
+              properties:
+                ligado: { type: boolean }
+      responses:
+        "200":
+          description: Papel com o estado novo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Agente" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/agenda:
     get:
