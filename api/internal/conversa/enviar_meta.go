@@ -89,7 +89,10 @@ func (m *Modulo) concluir(ctx context.Context, c Resumo, p Pedido, id pgtype.UUI
 	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		if errMeta == nil {
-			return marcarEnviada(ctx, q, p.TenantID, c.ID, id, idExterno, c.Canal)
+			if err := marcarEnviada(ctx, q, p.TenantID, c.ID, id, idExterno, c.Canal); err != nil {
+				return err
+			}
+			return emitirEnviada(ctx, tx, c, p, id)
 		}
 		codigo, motivo := falha(errMeta)
 		_, err := q.MarcarFalhou(ctx, db.MarcarFalhouParams{

@@ -91,7 +91,7 @@ func (m *Modulo) gravar(ctx context.Context, r recebido) (Resultado, pgtype.UUID
 	if err != nil {
 		return Resultado{}, pgtype.UUID{}, fmt.Errorf("gravar chegada: %w", err)
 	}
-	return Resultado{ID: id}, conversaID, commitar(ctx, tx, nil)
+	return Resultado{ID: id}, conversaID, commitar(ctx, tx, emitirLead(ctx, tx, r, id, contatoID, conversaID))
 }
 
 func commitar(ctx context.Context, tx pgx.Tx, err error) error {

@@ -15,8 +15,8 @@ type Transacional interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
-// abrirAguardando põe na Central a conversa passada ao humano (spec 013, item 13); sem dado do cliente no texto.
-func abrirAguardando(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, ids []pgtype.UUID) error {
+// abrirAguardando põe na Central a conversa passada ao humano (spec 013, item 13) e avisa os webhooks (spec 017).
+func abrirAguardando(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, motivo string, ids []pgtype.UUID) error {
 	novos := make([]aviso.Novo, len(ids))
 	for i, id := range ids {
 		novos[i] = aviso.Novo{
@@ -28,7 +28,7 @@ func abrirAguardando(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, ids [
 	if err := aviso.AbrirLote(ctx, tx, novos); err != nil {
 		return fmt.Errorf("aviso da conversa aguardando: %w", err)
 	}
-	return nil
+	return emitirPassadas(ctx, tx, tenantID, motivo, ids)
 }
 
 // abrirPresas põe na Central um aviso por escritório da rodada; o dedup do banco segura as rodadas seguintes.
