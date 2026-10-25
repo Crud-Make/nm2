@@ -8,8 +8,11 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/agenda"
+	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/midia"
@@ -28,6 +31,8 @@ type envio struct {
 	// templates é o espelho dos templates da Meta, o criar e o apagar (spec 009).
 	templates *whatsapp.Templates
 	pool      *pgxpool.Pool
+	// webhooks avisa os sistemas do escritório (spec 017).
+	webhooks *webhook.Modulo
 }
 
 func montarEnvio(cfg config.Config, pool *pgxpool.Pool) (envio, error) {
@@ -55,6 +60,7 @@ func montarEnvio(cfg config.Config, pool *pgxpool.Pool) (envio, error) {
 		ig:        instagram.NovoEnvio(pool, c, cliente, instagram.GraphURL),
 		templates: whatsapp.NovoTemplates(pool, wa),
 		pool:      pool,
+		webhooks:  webhook.New(pool, c, recarregadores(pool)),
 	}, nil
 }
 
@@ -64,6 +70,7 @@ func (e envio) rotas(conversas *conversa.Modulo, v sessao.Validador) []rota.Rota
 	rotas := append(conversas.RotasEnvio(v, enviadores), e.midias.Rotas(v)...)
 	rotas = append(rotas, conversas.RotasEnvioTemplate(v, e.templates)...)
 	rotas = append(rotas, e.templates.Rotas(v)...)
+	rotas = append(rotas, e.webhooks.Rotas(v)...)
 	return append(rotas, e.wa.Rotas(v)...)
 }
 
@@ -75,4 +82,18 @@ type prontidao struct {
 
 func (p prontidao) Ping(ctx context.Context) error {
 	return errors.Join(p.pool.Ping(ctx), p.midias.Pronto(ctx))
+}
+
+// recarregadores dizem ao reenvio do webhook onde reler os dados atuais de cada evento (spec 017, item 15).
+func recarregadores(pool *pgxpool.Pool) map[webhook.Evento]webhook.Recarregador {
+	conversaAtual := func(ctx context.Context, t pgtype.UUID, d map[string]any) (map[string]any, error) {
+		return conversa.RecarregarParaWebhook(ctx, pool, t, d)
+	}
+	reuniaoAtual := func(ctx context.Context, t pgtype.UUID, d map[string]any) (map[string]any, error) {
+		return agenda.RecarregarParaWebhook(ctx, pool, t, d)
+	}
+	return map[webhook.Evento]webhook.Recarregador{
+		webhook.LeadRecebido: conversaAtual, webhook.MensagemRecebida: conversaAtual, webhook.MensagemEnviada: conversaAtual,
+		webhook.ConversaPassadaHumano: conversaAtual, webhook.ReuniaoMarcada: reuniaoAtual, webhook.ReuniaoDesmarcada: reuniaoAtual,
+	}
 }

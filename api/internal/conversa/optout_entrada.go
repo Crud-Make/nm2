@@ -29,7 +29,7 @@ func TratarOptOut(ctx context.Context, tx pgx.Tx, m Mensagem, mensagemID pgtype.
 		if err != nil {
 			return fmt.Errorf("passar ao humano: %w", err)
 		}
-		return abrirAguardando(ctx, tx, m.TenantID, ids)
+		return abrirAguardando(ctx, tx, m.TenantID, MotivoPodePedirParaParar, ids)
 	case contato.NaoPede:
 	}
 	return nil

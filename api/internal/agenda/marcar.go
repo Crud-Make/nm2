@@ -12,6 +12,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agenda/google"
 	"github.com/Crud-Make/nm2/api/internal/agenda/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 )
 
 // PedidoMarcar é o que a marcação precisa; a chave de idempotência dá o id do evento no Google.
@@ -135,6 +136,9 @@ func (m *Modulo) gravar(ctx context.Context, p PedidoMarcar, ev google.Evento) (
 	}
 	if err := q.AvisarConversa(ctx, db.AvisarConversaParams{TenantID: p.TenantID, ConversaID: p.ConversaID, Tipo: EventoMarcada}); err != nil {
 		return db.Reunio{}, fmt.Errorf("avisar conversa: %w", err)
+	}
+	if err := emitirReuniao(ctx, tx, webhook.ReuniaoMarcada, r); err != nil {
+		return db.Reunio{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return db.Reunio{}, fmt.Errorf("gravar reunião: %w", err)

@@ -26,7 +26,7 @@ func IniciarLead(ctx context.Context, tx pgx.Tx, tenantID, contatoID pgtype.UUID
 		if err != nil {
 			return pgtype.UUID{}, fmt.Errorf("passar lead ao humano: %w", err)
 		}
-		if err := abrirAguardando(ctx, tx, tenantID, ids); err != nil {
+		if err := abrirAguardando(ctx, tx, tenantID, motivo, ids); err != nil {
 			return pgtype.UUID{}, err
 		}
 	}
