@@ -1,0 +1,163 @@
+package ia
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// Formato da Messages API (skill claude-api, curl/examples.md: tool use e cache_control no system).
+type corpoPedido struct {
+	Model     string          `json:"model"`
+	MaxTokens int             `json:"max_tokens"`
+	System    []blocoTexto    `json:"system,omitempty"`
+	Messages  []mensagemAPI   `json:"messages"`
+	Tools     []ferramentaAPI `json:"tools,omitempty"`
+}
+
+type blocoTexto struct {
+	Type         string        `json:"type"`
+	Text         string        `json:"text"`
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
+}
+
+type cacheControl struct {
+	Type string `json:"type"`
+}
+
+type mensagemAPI struct {
+	Role    string          `json:"role"`
+	Content json.RawMessage `json:"content"`
+}
+
+type ferramentaAPI struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	InputSchema json.RawMessage `json:"input_schema"`
+}
+
+type blocoAPI struct {
+	Type      string          `json:"type"`
+	Text      string          `json:"text,omitempty"`
+	ID        string          `json:"id,omitempty"`
+	Name      string          `json:"name,omitempty"`
+	Input     json.RawMessage `json:"input,omitempty"`
+	ToolUseID string          `json:"tool_use_id,omitempty"`
+	Content   string          `json:"content,omitempty"`
+	IsError   bool            `json:"is_error,omitempty"`
+}
+
+type corpoResposta struct {
+	Content    json.RawMessage `json:"content"`
+	StopReason string          `json:"stop_reason"`
+	Usage      struct {
+		Input       int `json:"input_tokens"`
+		Output      int `json:"output_tokens"`
+		CacheRead   int `json:"cache_read_input_tokens"`
+		CacheCreate int `json:"cache_creation_input_tokens"`
+	} `json:"usage"`
+}
+
+var errMensagemVazia = errors.New("ia: mensagem sem conteúdo")
+
+// montar traduz o Pedido; o ponto de cache fica no fim do Estavel, então ferramentas e instruções entram no cache.
+func montar(p Pedido) (corpoPedido, error) {
+	c := corpoPedido{Model: p.Modelo, MaxTokens: p.MaxTokens}
+	if p.Estavel != "" {
+		c.System = append(c.System, blocoTexto{Type: "text", Text: p.Estavel, CacheControl: &cacheControl{Type: "ephemeral"}})
+	}
+	if p.Volatil != "" {
+		c.System = append(c.System, blocoTexto{Type: "text", Text: p.Volatil})
+	}
+	for _, f := range p.Ferramentas {
+		c.Tools = append(c.Tools, ferramentaAPI{Name: f.Nome, Description: f.Descricao, InputSchema: f.Esquema})
+	}
+	for i, m := range p.Mensagens {
+		api, err := mensagem(m)
+		if err != nil {
+			return corpoPedido{}, fmt.Errorf("mensagem %d: %w", i, err)
+		}
+		c.Messages = append(c.Messages, api)
+	}
+	return c, nil
+}
+
+func mensagem(m Mensagem) (mensagemAPI, error) {
+	switch m.Papel {
+	case PapelAssistente:
+		if len(m.Bruto) > 0 {
+			return mensagemAPI{Role: "assistant", Content: m.Bruto}, nil
+		}
+		return conteudo("assistant", m.blocosAssistente())
+	case PapelUsuario:
+		return conteudo("user", m.blocosUsuario())
+	default:
+		return mensagemAPI{}, fmt.Errorf("ia: papel desconhecido %q", m.Papel)
+	}
+}
+
+func (m Mensagem) blocosAssistente() []blocoAPI {
+	var b []blocoAPI
+	if m.Texto != "" {
+		b = append(b, blocoAPI{Type: "text", Text: m.Texto})
+	}
+	for _, c := range m.Chamadas {
+		entrada := c.Entrada
+		if len(entrada) == 0 {
+			entrada = json.RawMessage(`{}`) // a API exige input mesmo sem argumento
+		}
+		b = append(b, blocoAPI{Type: "tool_use", ID: c.ID, Name: c.Nome, Input: entrada})
+	}
+	return b
+}
+
+// blocosUsuario põe os resultados antes do texto: a API exige tool_result no começo da mensagem.
+func (m Mensagem) blocosUsuario() []blocoAPI {
+	var b []blocoAPI
+	for _, r := range m.Resultados {
+		b = append(b, blocoAPI{Type: "tool_result", ToolUseID: r.ChamadaID, Content: r.Conteudo, IsError: r.Erro})
+	}
+	if m.Texto != "" {
+		b = append(b, blocoAPI{Type: "text", Text: m.Texto})
+	}
+	return b
+}
+
+func conteudo(papel string, blocos []blocoAPI) (mensagemAPI, error) {
+	if len(blocos) == 0 {
+		return mensagemAPI{}, errMensagemVazia
+	}
+	bruto, err := json.Marshal(blocos)
+	if err != nil {
+		return mensagemAPI{}, fmt.Errorf("codificar conteúdo: %w", err)
+	}
+	return mensagemAPI{Role: papel, Content: bruto}, nil
+}
+
+// ler extrai texto e chamadas; blocos de raciocínio ficam só no Bruto, que volta intacto na próxima chamada.
+func ler(modelo string, c corpoResposta) (Resposta, error) {
+	var blocos []blocoAPI
+	if err := json.Unmarshal(c.Content, &blocos); err != nil {
+		return Resposta{}, fmt.Errorf("ia: ler conteúdo: %w", err)
+	}
+	r := Resposta{Bruto: c.Content, Uso: Uso{
+		Modelo: modelo, Entrada: c.Usage.Input, Saida: c.Usage.Output,
+		CacheLida: c.Usage.CacheRead, CacheEscrita: c.Usage.CacheCreate,
+	}}
+	var textos []string
+	for _, b := range blocos {
+		switch b.Type {
+		case "text":
+			textos = append(textos, b.Text)
+		case "tool_use":
+			r.Chamadas = append(r.Chamadas, Chamada{ID: b.ID, Nome: b.Name, Entrada: b.Input})
+		}
+	}
+	r.Texto = strings.Join(textos, "\n")
+	r.Uso.CustoCentavos, _ = custoCentavos(r.Uso)
+	if c.StopReason == "refusal" {
+		return r, ErrRecusado
+	}
+	return r, nil
+}
