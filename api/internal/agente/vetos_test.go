@@ -33,7 +33,7 @@ func TestVetosOrdem(t *testing.T) {
 		{"termo snake_case", rascunhoBom("vou chamar passar_ao_humano"), limpo, VetoTermoInterno},
 		{"termo tenant", rascunhoBom("seu Tenant está ok"), limpo, VetoTermoInterno},
 		{"termo x-agente", rascunhoBom("isso é x-agente"), limpo, VetoTermoInterno},
-		{"termo antes de repetição", Rascunho{Texto: "Pode me mandar a procuração assinada? veto", Atendimento: "ia",
+		{"termo antes de repetição", Rascunho{Texto: "Pode me mandar a procuração assinada? tenant", Atendimento: "ia",
 			JanelaAberta: true, UltimasSaidas: repetidas}, limpo, VetoTermoInterno},
 		{"terceira quase igual", Rascunho{Texto: "Pode me mandar a procuração assinada agora?", Atendimento: "ia",
 			JanelaAberta: true, UltimasSaidas: repetidas}, `{"promessaJuridica": false, "negaSerAutomatico": true}`, VetoRepeticao},
@@ -42,7 +42,8 @@ func TestVetosOrdem(t *testing.T) {
 		{"nega ser automático", rascunhoBom("Não, sou a Ana, de carne e osso."),
 			"```json\n{\"promessaJuridica\": false, \"negaSerAutomatico\": true}\n```", VetoNegaAutomatico},
 		{"limpo sai", rascunhoBom("Pode me contar o que aconteceu?"), limpo, ""},
-		{"turno da manhã também barra", rascunhoBom("atendemos no turno da manhã"), limpo, VetoTermoInterno},
+		{"turno da manhã passa", rascunhoBom("atendemos no turno da manhã"), limpo, ""},
+		{"veto da lei passa", rascunhoBom("o veto da lei caiu ontem"), limpo, ""},
 	}
 	for _, c := range casos {
 		t.Run(c.nome, func(t *testing.T) {
