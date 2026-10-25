@@ -47,6 +47,10 @@ func (h *Hub) escutar(ctx context.Context) (conectou bool, err error) {
 	if _, err := conn.Exec(ctxConexao, "LISTEN "+Canal); err != nil {
 		return false, fmt.Errorf("listen: %w", err)
 	}
+	if h.jaEscutou {
+		h.soltarTodas()
+	}
+	h.jaEscutou = true
 	slog.InfoContext(ctx, "tempo real: escutando", "canal", Canal)
 	for {
 		n, err := conn.WaitForNotification(ctx)

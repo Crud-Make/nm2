@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 
 import { EstadoVazio } from "@/ui/estado";
 
+import { useTempoReal } from "../api/tempo-real";
 import type { FiltrosDaCaixa } from "../busca";
 import { PainelDaConversa } from "./conversa/painel-da-conversa";
 import { Divisoria, useLarguraDaLista } from "./divisoria";
@@ -22,6 +23,7 @@ const ID_DA_LISTA = "lista-de-conversas";
 
 // abaixo de md, lista e conversa viram telas separadas; a conversa aberta mora na URL
 export function CaixaDeEntrada({ filtros, euId, euNome, admin, aoMudar }: Props) {
+  useTempoReal();
   const aberta = filtros.conversa;
   const lista = useLarguraDaLista();
   return (
@@ -81,6 +83,11 @@ function ColunaDaLista({
           idDoPainel={ID_DA_LISTA}
         />
       </header>
+      {filtros.abaInvalida === 1 && (
+        <p role="status" className="border-b bg-muted px-4 py-2 text-sm text-muted-foreground">
+          A aba do link não existe; abrimos a Fila.
+        </p>
+      )}
       <div className="px-4 py-3">
         <Filtros filtros={filtros} aoMudar={aoMudar} />
       </div>

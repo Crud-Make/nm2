@@ -21,6 +21,7 @@ import { TelaDaAgenda, type ResultadoDaConexao } from "@/features/agenda";
 import { TelaDeConexoes, type CartaoAberto } from "@/features/conexoes";
 import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeTemplates } from "@/features/templates";
+import { CentralDeAvisos } from "@/features/avisos";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
 import { Layout } from "./layout";
@@ -45,14 +46,12 @@ const login = createRoute({
   path: "/login",
   beforeLoad: async ({ context }) => {
     if ((await context.queryClient.ensureQueryData(opcoesSessao)) !== null) {
-      throw redirect({ to: "/caixa", search: { aba: "precisa" } });
+      throw redirect({ to: "/caixa", search: { aba: "fila" } });
     }
   },
   component: function RotaLogin() {
     const navegar = useNavigate();
-    return (
-      <TelaDeLogin aoEntrar={() => void navegar({ to: "/caixa", search: { aba: "precisa" } })} />
-    );
+    return <TelaDeLogin aoEntrar={() => void navegar({ to: "/caixa", search: { aba: "fila" } })} />;
   },
 });
 
@@ -81,7 +80,7 @@ const inicio = createRoute({
   getParentRoute: () => autenticada,
   path: "/",
   beforeLoad: () => {
-    throw redirect({ to: "/caixa", search: { aba: "precisa" } });
+    throw redirect({ to: "/caixa", search: { aba: "fila" } });
   },
 });
 
@@ -94,7 +93,7 @@ const caixa = createRoute({
     const { usuario } = caixa.useRouteContext();
     const navegar = caixa.useNavigate();
     const aoMudar = (mudanca: Partial<FiltrosDaCaixa>) =>
-      void navegar({ search: (atual) => ({ ...atual, ...mudanca }) });
+      void navegar({ search: (atual) => ({ ...atual, ...mudanca, abaInvalida: undefined }) });
     return (
       <CaixaDeEntrada
         filtros={filtros}
@@ -175,6 +174,16 @@ const templates = createRoute({
   },
 });
 
+const avisos = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/avisos",
+  component: function RotaAvisos() {
+    const navegar = useNavigate();
+    // o destino vem pronto do servidor (spec 013, critério 6); o front só navega
+    return <CentralDeAvisos aoAbrir={(rota) => void navegar({ href: rota })} />;
+  },
+});
+
 const agenda = createRoute({
   getParentRoute: () => autenticada,
   path: "/agenda",
@@ -189,7 +198,7 @@ export function criarRouter(queryClient: QueryClient) {
   return createRouter({
     routeTree: raiz.addChildren([
       login,
-      autenticada.addChildren([inicio, caixa, conexoes, templates, agenda]),
+      autenticada.addChildren([inicio, caixa, conexoes, templates, avisos, agenda]),
     ]),
     context: { queryClient },
     defaultErrorComponent: ErroDaRota,

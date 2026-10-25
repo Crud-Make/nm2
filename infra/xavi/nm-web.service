@@ -1,0 +1,13 @@
+# Front do NM 2.0 no Xavi (decisão 009): vite preview do build, com o Node do .node-version pelo fnm.
+[Unit]
+Description=NM 2.0 front
+After=nm-api.service
+
+[Service]
+WorkingDirectory=%h/Projetos/trabalho/nm2-main/web
+ExecStart=/bin/bash -c 'exec /usr/bin/fnm exec --using="$(cat ../.node-version)" pnpm exec vite preview --host --port 5173 --strictPort'
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

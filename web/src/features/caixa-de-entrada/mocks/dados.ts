@@ -1,5 +1,7 @@
 import type { ConversaResumo, Mensagem } from "@/api/tipos";
 
+import { cliente, humano, ia, midia, PDF, type Rascunho } from "./rascunhos";
+
 const MINUTO = 60_000;
 const COLEGA = { id: "0199a1f0-0000-7000-8000-000000000002", nome: "Dr. Paulo" };
 
@@ -8,12 +10,15 @@ function haMinutos(minutos: number, agora: number): string {
 }
 
 // `ha`: minutos desde a última mensagem real (ou desde o fim da reunião)
-type Base = Omit<ConversaResumo, "ultimaMensagemEm" | "aguardandoDesde" | "parada"> & {
+type Base = Omit<
+  ConversaResumo,
+  "ultimaMensagemEm" | "aguardandoDesde" | "etiquetas" | "parada"
+> & {
   minutos: number;
   esperando?: number;
+  etiquetas?: string[];
   parada?: Omit<NonNullable<ConversaResumo["parada"]>, "desde"> & { ha: number };
 };
-
 function contato(id: string, nome: string, extra: { telefone?: string; usuario?: string } = {}) {
   return { id: `contato-${id}`, nome, ...extra };
 }
@@ -28,6 +33,7 @@ const principais: Base[] = [
     naoLidas: 2,
     atendimento: "aguardando_humano",
     motivo: "Cliente quer negociar honorários",
+    etiquetas: ["Trabalhista", "Urgente"],
     minutos: 3,
     esperando: 3,
   },
@@ -40,6 +46,7 @@ const principais: Base[] = [
     naoLidas: 1,
     atendimento: "aguardando_humano",
     motivo: "Cliente pediu para falar com uma pessoa",
+    etiquetas: ["Consulta"],
     minutos: 18,
     esperando: 40,
   },
@@ -51,6 +58,7 @@ const principais: Base[] = [
     previa: "Perfeito, envio o contrato ainda hoje.",
     naoLidas: 0,
     atendimento: "ia",
+    etiquetas: ["Despejo", "Urgente"],
     minutos: 25,
   },
   {
@@ -62,6 +70,7 @@ const principais: Base[] = [
     naoLidas: 0,
     atendimento: "humano",
     assumidaPor: { id: "0199a1f0-0000-7000-8000-000000000001", nome: "Ana Lima" },
+    etiquetas: ["Trabalhista"],
     minutos: 90,
   },
   {
@@ -124,54 +133,16 @@ const paradasAntigas: Partial<Record<number, Base["parada"]>> = {
 };
 
 export function criarConversas(agora = Date.now()): ConversaResumo[] {
-  return [...principais, ...antigas()].map(({ minutos, esperando, parada, ...resto }) => ({
-    ...resto,
-    ultimaMensagemEm: haMinutos(minutos, agora),
-    aguardandoDesde: esperando === undefined ? undefined : haMinutos(esperando, agora),
-    parada: parada && { ...parada, ha: undefined, desde: haMinutos(parada.ha, agora) },
-  }));
+  return [...principais, ...antigas()].map(
+    ({ minutos, esperando, etiquetas, parada, ...resto }) => ({
+      ...resto,
+      etiquetas: etiquetas ?? [],
+      ultimaMensagemEm: haMinutos(minutos, agora),
+      aguardandoDesde: esperando === undefined ? undefined : haMinutos(esperando, agora),
+      parada: parada && { ...parada, ha: undefined, desde: haMinutos(parada.ha, agora) },
+    }),
+  );
 }
-
-type Rascunho = Omit<Mensagem, "id" | "enviadaEm" | "status"> & {
-  minutos: number;
-  status?: Mensagem["status"];
-};
-
-const cliente = (minutos: number, texto: string | undefined, tipo = "texto"): Rascunho => ({
-  direcao: "recebida",
-  autor: "cliente",
-  tipo,
-  texto,
-  minutos,
-});
-const ia = (minutos: number, texto: string): Rascunho => ({
-  direcao: "enviada",
-  autor: "ia",
-  tipo: "texto",
-  texto,
-  minutos,
-  status: "lida",
-});
-const humano = (minutos: number, texto: string, nome: string): Rascunho => ({
-  direcao: "enviada",
-  autor: "humano",
-  autorNome: nome,
-  tipo: "texto",
-  texto,
-  minutos,
-  status: "entregue",
-});
-
-type Midia = NonNullable<Mensagem["midia"]>;
-
-// os arquivos destes exemplos saem de mocks/midias.ts, pelo mime
-const midia = (mime: string, tamanho: number, extra: Partial<Midia> = {}): Midia => ({
-  disponivel: true,
-  mime,
-  tamanho,
-  ...extra,
-});
-const PDF = "application/pdf";
 
 const historicos: Record<string, Rascunho[]> = {
   "c-maria": [

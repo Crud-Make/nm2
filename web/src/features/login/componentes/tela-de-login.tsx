@@ -37,8 +37,8 @@ function PainelDaMarca() {
           O atendimento do escritório, num lugar só.
         </p>
         <p className="mt-4 text-marca-suave">
-          WhatsApp, Instagram e os leads do site chegam aqui. A IA atende e chama você quando
-          precisa.
+          WhatsApp, Instagram e os leads do site chegam aqui. O atendimento automático responde e
+          chama você quando precisa.
         </p>
       </div>
       <p className="text-sm text-marca-suave">NM Atendimento</p>

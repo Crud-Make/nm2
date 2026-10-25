@@ -25,6 +25,7 @@ type conversaJSON struct {
 	JanelaAbertaAte  *time.Time  `json:"janelaAbertaAte,omitempty"`
 	ClienteBloqueado bool        `json:"clienteBloqueado"`
 	Origem           string      `json:"origem,omitempty"`
+	Etiquetas        []string    `json:"etiquetas"`
 	TipoContato      string      `json:"tipoContato"`
 	Parada           *paradaJSON `json:"parada,omitempty"`
 }
@@ -80,7 +81,8 @@ func (c Resumo) paraJSON(nomes map[pgtype.UUID]string) conversaJSON {
 	j := conversaJSON{
 		ID: c.ID.String(), Canal: c.Canal, Previa: c.Previa, UltimaMensagemEm: c.UltimaMensagemEm,
 		NaoLidas: c.NaoLidas, Atendimento: c.Atendimento, Motivo: c.Motivo, ClienteBloqueado: c.ClienteBloqueado, Origem: c.Origem,
-		Contato: contatoJSON{ID: c.ContatoID.String(), Nome: c.ContatoNome}, TipoContato: c.TipoContato,
+		Contato: contatoJSON{ID: c.ContatoID.String(), Nome: c.ContatoNome}, Etiquetas: semNil(c.Etiquetas),
+		TipoContato: c.TipoContato,
 	}
 	if c.Parada != nil {
 		j.Parada = &paradaJSON{Faixa: c.Parada.Faixa, Desde: c.Parada.Desde, Vez: c.Parada.Vez, Motivo: c.Parada.Motivo}

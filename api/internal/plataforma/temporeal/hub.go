@@ -16,7 +16,7 @@ const (
 	// Canal é o mesmo do pg_notify da query Avisar, em conversa/queries.sql.
 	Canal           = "conversas"
 	nomeDaConexao   = "nm-temporeal"
-	tamanhoDoBuffer = 16
+	tamanhoDoBuffer = 64 // cenário 22 da spec 003
 )
 
 // Aviso diz que algo mudou numa conversa; não carrega conteúdo nem dado pessoal.
@@ -30,6 +30,7 @@ type Aviso struct {
 type Hub struct {
 	config        *pgx.ConnConfig
 	esperaInicial time.Duration
+	jaEscutou     bool // só a goroutine de Rodar lê e escreve
 
 	mu         sync.Mutex
 	assinantes map[pgtype.UUID]map[chan Aviso]struct{}
@@ -58,15 +59,35 @@ func (h *Hub) Assinar(tenantID pgtype.UUID) (<-chan Aviso, func()) {
 	return avisos, func() { umaVez.Do(func() { h.remover(tenantID, avisos) }) }
 }
 
-// remover fecha o canal com o lock: assim distribuir nunca envia para canal fechado.
+// remover pega o lock e solta a assinatura; o hub pode já tê-la soltado por estar lenta.
 func (h *Hub) remover(tenantID pgtype.UUID, avisos chan Aviso) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.soltar(tenantID, avisos)
+}
+
+// soltar fecha o canal com o lock já tomado (assim distribuir nunca envia para canal fechado) e só uma vez.
+func (h *Hub) soltar(tenantID pgtype.UUID, avisos chan Aviso) {
+	if _, ok := h.assinantes[tenantID][avisos]; !ok {
+		return
+	}
 	delete(h.assinantes[tenantID], avisos)
 	if len(h.assinantes[tenantID]) == 0 {
 		delete(h.assinantes, tenantID)
 	}
 	close(avisos)
+}
+
+// soltarTodas fecha toda assinatura: o aviso da queda do LISTEN se perdeu e a tela relê ao reconectar (cenário 20).
+func (h *Hub) soltarTodas() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, canais := range h.assinantes {
+		for avisos := range canais {
+			close(avisos)
+		}
+	}
+	h.assinantes = map[pgtype.UUID]map[chan Aviso]struct{}{}
 }
 
 func (h *Hub) distribuir(payload string) {
@@ -80,7 +101,8 @@ func (h *Hub) distribuir(payload string) {
 	for avisos := range h.assinantes[a.TenantID] {
 		select {
 		case avisos <- a:
-		default: // assinante lento perde o aviso em vez de travar os outros; a tela relê ao reconectar
+		default: // cenário 22: tela lenta com o buffer cheio perde a conexão, reconecta e relê; as outras não esperam
+			h.soltar(a.TenantID, avisos)
 		}
 	}
 }

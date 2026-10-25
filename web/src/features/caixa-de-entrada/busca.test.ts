@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { haFiltro, termoDeBusca, validarBusca } from "./busca";
+import { haFiltro, SEM_FILTROS, termoDeBusca, validarBusca } from "./busca";
 
 describe("busca na URL", () => {
   it("menos de 2 letras não busca", () => {
@@ -13,6 +13,56 @@ describe("busca na URL", () => {
     expect(validarBusca({ aba: "todas", busca: "maria" }).busca).toBe("maria");
     expect(validarBusca({ busca: "x" }).busca).toBeUndefined();
     expect(validarBusca({ busca: 12 }).busca).toBeUndefined();
+  });
+
+  // spec 012, itens 1 e 6: sem ?aba, ?aba=precisa (link salvo) ou aba inválida cai na Fila
+  it("sem aba, precisa ou aba inválida abre a Fila", () => {
+    expect(validarBusca({}).aba).toBe("fila");
+    expect(validarBusca({ aba: "precisa" }).aba).toBe("fila");
+    expect(validarBusca({ aba: "fechadas" }).aba).toBe("fila");
+    for (const aba of ["fila", "minhas", "automatico", "todas"]) {
+      expect(validarBusca({ aba }).aba).toBe(aba);
+    }
+  });
+
+  // spec 012, item 6 e Riscos: só a aba desconhecida avisa; "precisa" de link salvo fica calado
+  it("aba desconhecida marca o aviso; sem aba, precisa ou aba válida não", () => {
+    expect(validarBusca({ aba: "fechadas" }).abaInvalida).toBe(1);
+    expect(validarBusca({ aba: 3 }).abaInvalida).toBe(1);
+    expect(validarBusca({}).abaInvalida).toBeUndefined();
+    expect(validarBusca({ aba: "precisa" }).abaInvalida).toBeUndefined();
+    expect(validarBusca({ aba: "minhas" }).abaInvalida).toBeUndefined();
+  });
+
+  // spec 012, itens 11 e 17: etiquetas e modo voltam da URL ao recarregar
+  it("etiquetas da URL: só textos válidos, sem repetidas, até 20", () => {
+    const muitas = Array.from({ length: 25 }, (_, i) => `e${i}`);
+    expect(
+      validarBusca({ etiquetas: ["Urgente", " urgente", 3, "", "Família"] }).etiquetas,
+    ).toEqual(["Urgente", "Família"]);
+    expect(validarBusca({ etiquetas: muitas }).etiquetas).toHaveLength(20);
+    expect(validarBusca({ etiquetas: "Urgente" }).etiquetas).toBeUndefined();
+    expect(validarBusca({ etiquetas: [] }).etiquetas).toBeUndefined();
+  });
+
+  it("modo OU só com 'ou'; o E é o padrão e fica fora da URL", () => {
+    expect(validarBusca({ modoEtiquetas: "ou" }).modoEtiquetas).toBe("ou");
+    expect(validarBusca({ modoEtiquetas: "e" }).modoEtiquetas).toBeUndefined();
+    expect(validarBusca({ modoEtiquetas: "x" }).modoEtiquetas).toBeUndefined();
+  });
+
+  it("número é texto; outro tipo vira sem filtro", () => {
+    expect(validarBusca({ numero: "n-1" }).numero).toBe("n-1");
+    expect(validarBusca({ numero: 12 }).numero).toBeUndefined();
+  });
+
+  // spec 012, item 16: auxiliar é tudo menos a aba
+  it("número e etiquetas contam como filtro; a aba não", () => {
+    expect(haFiltro({ aba: "minhas" })).toBe(false);
+    expect(haFiltro({ aba: "fila", numero: "n-1" })).toBe(true);
+    expect(haFiltro({ aba: "fila", etiquetas: ["Urgente"] })).toBe(true);
+    expect(haFiltro({ aba: "fila", ...SEM_FILTROS })).toBe(false);
+    expect(SEM_FILTROS).not.toHaveProperty("aba");
   });
 });
 

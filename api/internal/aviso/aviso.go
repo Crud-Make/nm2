@@ -1,0 +1,39 @@
+// Package aviso guarda a central de avisos do escritório: o que precisa de uma pessoa.
+package aviso
+
+import (
+	"slices"
+
+	"github.com/Crud-Make/nm2/api/internal/aviso/internal/db"
+)
+
+// DBTX aceita o pool ou a transação de quem chama, para o aviso nascer junto com o fato.
+type DBTX = db.DBTX
+
+// Tipo é a causa do aviso; lista fechada no código.
+type Tipo string
+
+// Tipos que o NM 2.0 gera hoje.
+const (
+	ConversaAguardando Tipo = "conversa_aguardando"
+	MensagemPresa      Tipo = "mensagem_presa"
+	ConexaoCaiu        Tipo = "conexao_caiu"
+	AgendaDesconectada Tipo = "agenda_desconectada"
+	TemplateReprovado  Tipo = "template_reprovado"
+)
+
+var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado}
+
+func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
+
+// Gravidade ordena a lista: crítico antes de atenção antes de informação.
+type Gravidade string
+
+// Gravidades na ordem em que a lista mostra.
+const (
+	Critico    Gravidade = "critico"
+	Atencao    Gravidade = "atencao"
+	Informacao Gravidade = "informacao"
+)
+
+var gravidades = []Gravidade{Critico, Atencao, Informacao}

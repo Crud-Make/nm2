@@ -65,11 +65,13 @@ func buscarParadas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f F
 	if err != nil {
 		return nil, err
 	}
-	linhas, err := q.ListarParadas(ctx, db.ListarParadasParams{
+	p := db.ListarParadasParams{
 		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
-		Tipo: textoOuNulo(f.Tipo), SoPrecisa: f.Aba == AbaPrecisa, Janela: janelaSQL(),
-		CursorCritica: critica, CursorEm: em, CursorID: id, Limite: n,
-	})
+		Tipo: textoOuNulo(f.Tipo), Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu,
+		Janela: janelaSQL(), CursorCritica: critica, CursorEm: em, CursorID: id, Limite: n,
+	}
+	p.Atendimento, p.AssumidaPor = corteDaAba(f)
+	linhas, err := q.ListarParadas(ctx, p)
 	if err != nil {
 		return nil, fmt.Errorf("listar paradas: %w", err)
 	}

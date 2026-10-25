@@ -1,0 +1,33 @@
+import type { Aviso } from "./api/avisos";
+
+export const nomeDoTipo: Record<Aviso["tipo"], string> = {
+  conversa_aguardando: "Conversa aguardando",
+  mensagem_presa: "Mensagem presa",
+  conexao_caiu: "Conexão caiu",
+  agenda_desconectada: "Agenda desconectada",
+  template_reprovado: "Template reprovado",
+};
+
+export const nomeDaGravidade: Record<Aviso["gravidade"], string> = {
+  critico: "Crítico",
+  atencao: "Atenção",
+  informacao: "Informação",
+};
+
+// acima de 99 o sino mostra "99+"; zero, nada
+export function numeroDoSino(abertos: number | undefined): string | undefined {
+  if (abertos === undefined || abertos <= 0) return undefined;
+  return abertos > 99 ? "99+" : String(abertos);
+}
+
+const MINUTO = 60_000;
+
+export function haQuanto(iso: string, agora = Date.now()): string {
+  const minutos = Math.max(0, Math.floor((agora - new Date(iso).getTime()) / MINUTO));
+  if (minutos < 1) return "agora";
+  if (minutos < 60) return `há ${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) return `há ${horas} h`;
+  const dias = Math.floor(horas / 24);
+  return dias === 1 ? "há 1 dia" : `há ${dias} dias`;
+}

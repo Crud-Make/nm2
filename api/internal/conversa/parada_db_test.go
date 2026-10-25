@@ -201,8 +201,8 @@ func TestParada_FiltroOrdenaPaginaEConta(t *testing.T) {
 	if c := e.contagem(t, f); c.Todas != 4 {
 		t.Errorf("contagem das paradas = %d, quero 4 como a lista", c.Todas)
 	}
-	if n := len(e.todas(t, Filtro{Parada: true, Aba: AbaPrecisa})); n != 0 || e.contagem(t, f).Precisa != 0 {
-		t.Errorf("paradas na aba precisa = %d, quero 0: nenhuma passou ao humano", n)
+	if n := len(e.todas(t, Filtro{Parada: true, Aba: AbaFila})); n != 0 || e.contagem(t, f).Fila != 0 {
+		t.Errorf("paradas na aba Fila = %d, quero 0: nenhuma passou ao humano", n)
 	}
 	if n := len(outro.todas(t, f)); n != 1 || outro.contagem(t, f).Todas != 1 {
 		t.Errorf("outro tenant viu %d paradas, quero só a dele", n)

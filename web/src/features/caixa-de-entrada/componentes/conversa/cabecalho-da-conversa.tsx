@@ -5,6 +5,7 @@ import { Avatar } from "../avatar";
 import { IconeVoltar } from "../icones";
 import { Desbloquear } from "./desbloquear";
 import { BotaoDeAtendimento } from "./botao-de-atendimento";
+import { EtiquetasDaConversa } from "./etiquetas-da-conversa";
 
 interface Props {
   conversa: ConversaResumo;
@@ -16,26 +17,30 @@ interface Props {
 export function CabecalhoDaConversa({ conversa, euId, admin, aoVoltar }: Props) {
   const nome = nomeDoContato(conversa);
   const identificador = identificadorDoContato(conversa);
+  // as etiquetas ficam numa faixa logo abaixo da linha do contato, dentro do cabeçalho (spec 012, Tela)
   return (
-    <header className="flex h-16 shrink-0 items-center gap-3 border-b bg-card px-3 md:px-5">
-      <button
-        type="button"
-        onClick={aoVoltar}
-        aria-label="Voltar para a lista"
-        className="grid size-10 pressionar place-items-center rounded-lg text-muted-foreground hover:bg-pairar hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:hidden"
-      >
-        <IconeVoltar />
-      </button>
-      <Avatar nome={nome} canal={conversa.canal} pequeno />
-      <div className="min-w-0 flex-1">
-        <h2 className="truncate text-[15px] font-semibold">{nome}</h2>
-        <p className="truncate text-xs text-muted-foreground">
-          {nomeDoCanal[conversa.canal]}
-          {identificador !== undefined && ` · ${identificador}`}
-        </p>
+    <header className="shrink-0 border-b bg-card">
+      <div className="flex h-16 items-center gap-3 px-3 md:px-5">
+        <button
+          type="button"
+          onClick={aoVoltar}
+          aria-label="Voltar para a lista"
+          className="grid size-10 pressionar place-items-center rounded-lg text-muted-foreground hover:bg-pairar hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:hidden"
+        >
+          <IconeVoltar />
+        </button>
+        <Avatar nome={nome} canal={conversa.canal} pequeno />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[15px] font-semibold">{nome}</h2>
+          <p className="truncate text-xs text-muted-foreground">
+            {nomeDoCanal[conversa.canal]}
+            {identificador !== undefined && ` · ${identificador}`}
+          </p>
+        </div>
+        {admin && conversa.clienteBloqueado === true && <Desbloquear conversa={conversa} />}
+        <BotaoDeAtendimento conversa={conversa} euId={euId} />
       </div>
-      {admin && conversa.clienteBloqueado === true && <Desbloquear conversa={conversa} />}
-      <BotaoDeAtendimento conversa={conversa} euId={euId} />
+      <EtiquetasDaConversa conversa={conversa} />
     </header>
   );
 }

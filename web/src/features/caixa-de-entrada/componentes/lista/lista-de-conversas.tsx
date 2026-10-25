@@ -6,7 +6,7 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useConversas } from "../../api/conversas";
-import { type FiltrosDaCaixa, haFiltro } from "../../busca";
+import { type Aba, type FiltrosDaCaixa, haFiltro, SEM_FILTROS } from "../../busca";
 import { ItemDaConversa } from "./item-da-conversa";
 
 interface Props {
@@ -16,7 +16,6 @@ interface Props {
 }
 
 const FOLGA_PARA_CARREGAR = 200;
-const SEM_FILTROS = { canal: undefined, naoLidas: undefined, busca: undefined };
 
 export function ListaDeConversas({ filtros, euId, aoMudar }: Props) {
   const consulta = useConversas(filtros);
@@ -77,7 +76,7 @@ function ItensDaLista({
               conversa={conversa}
               euId={euId}
               aberta={conversa.id === filtros.conversa}
-              modoPrecisa={filtros.aba === "precisa"}
+              modoPrecisa={filtros.aba === "fila"}
               aoAbrir={() => aoMudar({ conversa: conversa.id })}
             />
           </li>
@@ -140,6 +139,13 @@ function ErroDaLista({ erro, aoTentar, aoLimpar }: ErroProps) {
   return <EstadoErro mensagem="Não foi possível carregar as conversas." aoTentar={aoTentar} />;
 }
 
+// padrão proposto para o vazio de cada aba sem filtro; a Todas mantém o texto de caixa vazia
+const vazioDaAba: Partial<Record<Aba, string>> = {
+  fila: "Nenhuma conversa na fila agora.",
+  minhas: "Nenhuma conversa com você agora.",
+  automatico: "Nenhuma conversa no automático agora.",
+};
+
 function ListaVazia({ filtros, aoLimpar }: { filtros: FiltrosDaCaixa; aoLimpar: () => void }) {
   if (haFiltro(filtros)) {
     return (
@@ -151,9 +157,8 @@ function ListaVazia({ filtros, aoLimpar }: { filtros: FiltrosDaCaixa; aoLimpar: 
       </div>
     );
   }
-  if (filtros.aba === "precisa") {
-    return <EstadoVazio titulo="Nenhuma conversa precisa de você agora." />;
-  }
+  const titulo = vazioDaAba[filtros.aba];
+  if (titulo !== undefined) return <EstadoVazio titulo={titulo} />;
   return (
     <EstadoVazio titulo="Nenhuma conversa ainda">
       Quando um cliente mandar mensagem no WhatsApp ou no Instagram, ela aparece aqui.

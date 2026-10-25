@@ -26,6 +26,8 @@ type Mensagem struct {
 	Previa    string
 	Conteudo  []byte
 	EnviadaEm time.Time
+	// CanalWhatsappID é o número do escritório que recebeu; nulo no Instagram (spec 012, item 13).
+	CanalWhatsappID pgtype.UUID
 }
 
 // RegistrarRecebida é idempotente pelo id externo: reentrega e corrida não duplicam nem contam duas vezes.
@@ -52,6 +54,7 @@ func inserir(ctx context.Context, q *db.Queries, m Mensagem, direcao, status str
 	em := pgtype.Timestamptz{Time: m.EnviadaEm, Valid: true}
 	conversaID, err = q.GarantirConversa(ctx, db.GarantirConversaParams{
 		TenantID: m.TenantID, ContatoID: m.ContatoID, Canal: m.Canal, UltimaMensagemEm: em,
+		CanalWhatsappID: m.CanalWhatsappID,
 	})
 	if err != nil {
 		return pgtype.UUID{}, pgtype.UUID{}, fmt.Errorf("garantir conversa: %w", err)

@@ -57,19 +57,32 @@ func (t *Templates) Sincronizar(ctx context.Context, tenantID pgtype.UUID) error
 		return err
 	}
 	return pgx.BeginFunc(ctx, t.pool, func(tx pgx.Tx) error {
-		q := db.New(tx)
-		for _, m := range lidos {
-			if _, err := gravarModelo(ctx, q, tenantID, conta.wabaID, m, rodada); err != nil {
-				return err
-			}
-		}
-		n, err := q.DesativarSumidos(ctx, db.DesativarSumidosParams{TenantID: tenantID, WabaID: conta.wabaID, RodadaDesde: rodada})
-		if err != nil {
-			return fmt.Errorf("desativar templates que sumiram: %w", err)
-		}
-		slog.InfoContext(ctx, "templates sincronizados", "tenant_id", tenantID.String(), "lidos", len(lidos), "desativados", n)
-		return nil
+		return espelhar(ctx, tx, tenantID, conta.wabaID, lidos, rodada)
 	})
+}
+
+// espelhar grava a lista lida, desativa o que sumiu e, na mesma transação, abre o aviso dos recusados e fecha o
+// dos que deixaram de ser recusados ou sumiram da Meta.
+func espelhar(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, waba string, lidos []modeloMeta, rodada pgtype.Timestamptz) error {
+	q := db.New(tx)
+	linhas := make([]db.GravarTemplateRow, 0, len(lidos))
+	for _, m := range lidos {
+		l, err := gravarModelo(ctx, q, tenantID, waba, m, rodada)
+		if err != nil {
+			return err
+		}
+		linhas = append(linhas, l)
+	}
+	sumidos, err := q.DesativarSumidos(ctx, db.DesativarSumidosParams{TenantID: tenantID, WabaID: waba, RodadaDesde: rodada})
+	if err != nil {
+		return fmt.Errorf("desativar templates que sumiram: %w", err)
+	}
+	recusados, demais := separarRecusas(linhas)
+	if err := avisarRecusas(ctx, tx, tenantID, recusados, append(demais, sumidos...)); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "templates sincronizados", "tenant_id", tenantID.String(), "lidos", len(lidos), "desativados", len(sumidos))
+	return nil
 }
 
 // gravarModelo espelha uma variante; categoria desconhecida é ignorada (a Meta acrescenta sem avisar).

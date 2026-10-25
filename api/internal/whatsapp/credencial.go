@@ -33,9 +33,14 @@ type canalEnvio struct {
 	token         string
 }
 
-// canal lê o número e o token do escritório; sem token, meta.ErrSemCredencial.
+// canal lê o número padrão do escritório e o token dele; sem token, meta.ErrSemCredencial.
 func (e *Envio) canal(ctx context.Context, tenantID pgtype.UUID) (canalEnvio, error) {
-	c, err := db.New(e.pool).CanalDeEnvio(ctx, tenantID)
+	return e.canalDoNumero(ctx, tenantID, pgtype.UUID{})
+}
+
+// canalDoNumero lê o número da conversa, só dentro do tenant; numero zero é o padrão (spec 012, item 13).
+func (e *Envio) canalDoNumero(ctx context.Context, tenantID, numero pgtype.UUID) (canalEnvio, error) {
+	c, err := db.New(e.pool).CanalDeEnvio(ctx, db.CanalDeEnvioParams{TenantID: tenantID, CanalID: numero})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && len(c.TokenCifrado) == 0 {
 		return canalEnvio{}, meta.ErrSemCredencial
 	}
@@ -65,14 +70,16 @@ func (e *Envio) GravarToken(ctx context.Context, tenantID pgtype.UUID, phoneNumb
 	if err != nil {
 		return fmt.Errorf("cifrar token do whatsapp: %w", err)
 	}
-	n, err := db.New(e.pool).GravarToken(ctx, db.GravarTokenParams{
-		TokenCifrado: cifrado, TenantID: tenantID, PhoneNumberID: phoneNumberID,
+	return pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+		ids, err := db.New(tx).GravarToken(ctx, db.GravarTokenParams{
+			TokenCifrado: cifrado, TenantID: tenantID, PhoneNumberID: phoneNumberID,
+		})
+		if err != nil {
+			return fmt.Errorf("gravar token do whatsapp: %w", err)
+		}
+		if len(ids) == 0 {
+			return ErrCanalDesconhecido
+		}
+		return resolverQueda(ctx, tx, tenantID, ids)
 	})
-	if err != nil {
-		return fmt.Errorf("gravar token do whatsapp: %w", err)
-	}
-	if n == 0 {
-		return ErrCanalDesconhecido
-	}
-	return nil
 }

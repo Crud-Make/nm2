@@ -1,6 +1,6 @@
 # 014 — Menu lateral por grupo
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 25/10/2026 ("aprovado a 014")
 
 ## Definição do dono
 

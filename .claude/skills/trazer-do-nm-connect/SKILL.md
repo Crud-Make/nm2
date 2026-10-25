@@ -10,6 +10,9 @@ o "aprovado" dele continua obrigatório (trava do PR).
 
 ## Passos
 
+0. **Estudo pronto?** Se `docs/produto/estudos/<area>.md` existe (skill `estudar-nm-connect`), partir dele: as colunas
+   "Para o escritório" e "Melhor no NM 2.0" viram o padrão proposto e o passo 1 só completa o que falta. Área nunca
+   estudada e pedido vago ("traz o funil"): rodar a `estudar-nm-connect` primeiro.
 1. **Lançar na mesma mensagem**, em segundo plano:
    - `consultor-nm-connect` com o pedido do Thiago nas palavras dele: como a tela ou função funcionava (regras, ordem,
      casos de borda, pegadinhas, modelo de dados), com `arquivo:linha`, e o que **não** existia lá;

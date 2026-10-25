@@ -74,3 +74,11 @@ sql:
         package: db
         out: internal/captacao/internal/db
         sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/aviso/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/aviso/internal/db
+        sql_package: pgx/v5

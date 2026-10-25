@@ -10,6 +10,8 @@ export default defineConfig(({ mode }) => ({
   server: {
     proxy: { "/version": "http://localhost:8080", "/v1": "http://localhost:8080" },
   },
+  // o Xavi serve o build pelo vite preview (decisão 009): nome mDNS e o HTTPS do tailscale serve
+  preview: { allowedHosts: ["xavi.local", "posto-arch.tail3d1346.ts.net"] },
   test: {
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
