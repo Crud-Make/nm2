@@ -31,18 +31,20 @@ func Abrir(ctx context.Context, d DBTX, n Novo) error {
 	if !n.Tipo.valido() || !slices.Contains(gravidades, n.Gravidade) {
 		return ErrTipoInvalido
 	}
-	err := db.New(d).Abrir(ctx, db.AbrirParams{
+	criados, err := db.New(d).AbrirAviso(ctx, db.AbrirAvisoParams{
 		TenantID:  n.TenantID,
 		Tipo:      string(n.Tipo),
 		Gravidade: string(n.Gravidade),
 		Titulo:    n.Titulo,
 		Corpo:     n.Corpo,
-		RefTipo:   n.RefTipo,
+		RefTipo:   pgtype.Text{String: n.RefTipo, Valid: n.RefTipo != ""},
 		RefID:     n.RefID,
 	})
 	if err != nil {
 		return fmt.Errorf("abrir aviso: %w", err)
 	}
-	slog.InfoContext(ctx, "aviso.aberto.v1", "tipo", n.Tipo, "gravidade", n.Gravidade)
+	if criados > 0 {
+		slog.InfoContext(ctx, "aviso.aberto.v1", "tipo", n.Tipo, "gravidade", n.Gravidade)
+	}
 	return nil
 }

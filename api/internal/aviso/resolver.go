@@ -12,7 +12,7 @@ import (
 
 // Resolver fecha sozinho o aviso aberto de (tipo, refID) quando a causa some; sem aviso aberto, não faz nada.
 func Resolver(ctx context.Context, d DBTX, tenantID pgtype.UUID, tipo Tipo, refID pgtype.UUID) error {
-	n, err := db.New(d).ResolverPorRef(ctx, db.ResolverPorRefParams{TenantID: tenantID, Tipo: string(tipo), RefID: refID})
+	n, err := db.New(d).ResolverAvisoPorRef(ctx, db.ResolverAvisoPorRefParams{TenantID: tenantID, Tipo: string(tipo), RefID: refID})
 	if err != nil {
 		return fmt.Errorf("resolver aviso: %w", err)
 	}

@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
+	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/agenda/google"
 	"github.com/Crud-Make/nm2/api/internal/captacao"
 	"github.com/Crud-Make/nm2/api/internal/conexao"
@@ -142,6 +143,7 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 		Conversas: conversas, Email: processo.New(pool, c, nil), Agenda: ag,
 	})
 	todas = append(todas, cx.Rotas(usuarios.Validador())...)
+	todas = append(todas, aviso.Rotas(usuarios.Validador(), pool)...)
 	return append(todas, captacao.New(pool, c, "https://gate.invalid", nil).Rotas(usuarios.Validador())...)
 }
 
