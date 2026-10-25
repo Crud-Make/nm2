@@ -589,3 +589,9 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 -- name: AtendimentoDaConversa :one
 -- ia, aguardando_humano ou humano. Sem linha de volta: a conversa não é do tenant.
 SELECT atendimento FROM conversas WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: ResumosDoContato :many
+-- Contexto da minuta (spec 019): os resumos das conversas do contato, a mais recente primeiro.
+SELECT canal, resumo FROM conversas
+WHERE tenant_id = @tenant_id AND contato_id = @contato_id AND resumo <> ''
+ORDER BY ultima_mensagem_em DESC;

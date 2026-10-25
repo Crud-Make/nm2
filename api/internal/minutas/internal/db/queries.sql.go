@@ -638,7 +638,7 @@ func (q *Queries) ListarMinutasContato(ctx context.Context, arg ListarMinutasCon
 }
 
 const listarModelos = `-- name: ListarModelos :many
-SELECT m.id, m.nome, m.arquivo_id, m.criado_em, a.estado, a.nome_arquivo, a.motivo
+SELECT m.id, m.nome, m.arquivo_id, m.criado_em, a.estado, a.nome_arquivo, a.motivo, a.mime, a.tamanho, a.paginas
 FROM modelos_peca m
 JOIN arquivos_minuta a ON a.tenant_id = m.tenant_id AND a.id = m.arquivo_id
 WHERE m.tenant_id = $1 AND m.ativo
@@ -653,6 +653,9 @@ type ListarModelosRow struct {
 	Estado      string
 	NomeArquivo string
 	Motivo      string
+	Mime        string
+	Tamanho     int64
+	Paginas     int32
 }
 
 func (q *Queries) ListarModelos(ctx context.Context, tenantID pgtype.UUID) ([]ListarModelosRow, error) {
@@ -672,6 +675,9 @@ func (q *Queries) ListarModelos(ctx context.Context, tenantID pgtype.UUID) ([]Li
 			&i.Estado,
 			&i.NomeArquivo,
 			&i.Motivo,
+			&i.Mime,
+			&i.Tamanho,
+			&i.Paginas,
 		); err != nil {
 			return nil, err
 		}
@@ -806,6 +812,43 @@ func (q *Queries) MarcarExtracao(ctx context.Context, arg MarcarExtracaoParams) 
 		&i.Motivo,
 		&i.CriadoPor,
 		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const retomarMinuta = `-- name: RetomarMinuta :one
+UPDATE minutas SET estado = 'gerando', motivo_falha = '', atualizada_em = now()
+WHERE tenant_id = $1 AND id = $2 AND estado = 'falhou'
+RETURNING id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em
+`
+
+type RetomarMinutaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Tentar de novo: só de falhou volta a gerando. Sem linha: não achou ou não estava em falhou.
+func (q *Queries) RetomarMinuta(ctx context.Context, arg RetomarMinutaParams) (Minuta, error) {
+	row := q.db.QueryRow(ctx, retomarMinuta, arg.TenantID, arg.ID)
+	var i Minuta
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ContatoID,
+		&i.ModeloID,
+		&i.Titulo,
+		&i.Instrucao,
+		&i.DocumentoIds,
+		&i.Estado,
+		&i.MotivoFalha,
+		&i.ChaveIdempotencia,
+		&i.VersaoAtual,
+		&i.TokensEntrada,
+		&i.TokensSaida,
+		&i.CustoCentavos,
+		&i.CriadaPor,
+		&i.CriadaEm,
+		&i.AtualizadaEm,
 	)
 	return i, err
 }

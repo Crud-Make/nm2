@@ -45,7 +45,7 @@ INSERT INTO modelos_peca (tenant_id, nome, arquivo_id) VALUES (@tenant_id, @nome
 RETURNING *;
 
 -- name: ListarModelos :many
-SELECT m.id, m.nome, m.arquivo_id, m.criado_em, a.estado, a.nome_arquivo, a.motivo
+SELECT m.id, m.nome, m.arquivo_id, m.criado_em, a.estado, a.nome_arquivo, a.motivo, a.mime, a.tamanho, a.paginas
 FROM modelos_peca m
 JOIN arquivos_minuta a ON a.tenant_id = m.tenant_id AND a.id = m.arquivo_id
 WHERE m.tenant_id = @tenant_id AND m.ativo
@@ -97,6 +97,12 @@ RETURNING versao_atual;
 UPDATE minutas SET estado = 'falhou', motivo_falha = @motivo_falha, tokens_entrada = @tokens_entrada,
     tokens_saida = @tokens_saida, custo_centavos = @custo_centavos, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando';
+
+-- name: RetomarMinuta :one
+-- Tentar de novo: só de falhou volta a gerando. Sem linha: não achou ou não estava em falhou.
+UPDATE minutas SET estado = 'gerando', motivo_falha = '', atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'falhou'
+RETURNING *;
 
 -- name: DescartarMinuta :execrows
 UPDATE minutas SET estado = 'descartada', atualizada_em = now()
