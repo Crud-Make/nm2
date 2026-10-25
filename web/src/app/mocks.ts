@@ -7,6 +7,7 @@ import { criarHandlersDeCaptacao } from "@/features/captacao/mocks";
 import { criarHandlersDeConexoes } from "@/features/conexoes/mocks";
 import { criarHandlersDeTemplates } from "@/features/templates/mocks";
 import { criarHandlersDeMovimentacoes } from "@/features/movimentacoes/mocks";
+import { criarHandlersDeAutomacoes } from "@/features/automacoes/mocks";
 import { criarHandlersDeWebhookDeSaida } from "@/features/webhook-de-saida/mocks";
 import { criarHandlersDeSessao, usuarioDeExemplo } from "@/features/login/mocks";
 
@@ -23,6 +24,8 @@ export async function iniciarMocks() {
     ...criarHandlersDaAgenda({}),
     ...criarHandlersDeAvisos({ latencia: 300 }),
     ...criarHandlersDeWebhookDeSaida({ latencia: 300 }),
+    // por último: templates, destinos e etiquetas ficam com os handlers das features donas
+    ...criarHandlersDeAutomacoes({ latencia: 300 }),
   );
   await worker.start({ onUnhandledRequest: "bypass" });
 }
