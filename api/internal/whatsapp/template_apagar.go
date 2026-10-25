@@ -36,8 +36,10 @@ func (t *Templates) Apagar(ctx context.Context, tenantID, id pgtype.UUID) error 
 	if err := t.envio.graph(ctx, tenantID, conta, "DELETE", "/message_templates", consulta, nil, &resp); err != nil {
 		return traduzirRecusa(err)
 	}
-	if _, err := q.ApagarTemplate(ctx, db.ApagarTemplateParams{TenantID: tenantID, ID: id}); err != nil {
-		return fmt.Errorf("apagar template do espelho: %w", err)
-	}
-	return nil
+	return pgx.BeginFunc(ctx, t.pool, func(tx pgx.Tx) error {
+		if _, err := db.New(tx).ApagarTemplate(ctx, db.ApagarTemplateParams{TenantID: tenantID, ID: id}); err != nil {
+			return fmt.Errorf("apagar template do espelho: %w", err)
+		}
+		return avisarRecusa(ctx, tx, tenantID, id, false)
+	})
 }

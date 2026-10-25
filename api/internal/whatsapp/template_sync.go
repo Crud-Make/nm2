@@ -59,7 +59,7 @@ func (t *Templates) Sincronizar(ctx context.Context, tenantID pgtype.UUID) error
 	return pgx.BeginFunc(ctx, t.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		for _, m := range lidos {
-			if _, err := gravarModelo(ctx, q, tenantID, conta.wabaID, m, rodada); err != nil {
+			if _, err := gravarModelo(ctx, tx, tenantID, conta.wabaID, m, rodada); err != nil {
 				return err
 			}
 		}
@@ -73,7 +73,8 @@ func (t *Templates) Sincronizar(ctx context.Context, tenantID pgtype.UUID) error
 }
 
 // gravarModelo espelha uma variante; categoria desconhecida é ignorada (a Meta acrescenta sem avisar).
-func gravarModelo(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, waba string, m modeloMeta, rodada pgtype.Timestamptz) (db.GravarTemplateRow, error) {
+// Na mesma transação, o template recusado abre o aviso na Central e o que deixou de estar recusado o fecha.
+func gravarModelo(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, waba string, m modeloMeta, rodada pgtype.Timestamptz) (db.GravarTemplateRow, error) {
 	categoria, ok := categorias[m.Category]
 	if !ok {
 		return db.GravarTemplateRow{}, nil
@@ -86,7 +87,7 @@ func gravarModelo(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, waba
 		return db.GravarTemplateRow{}, fmt.Errorf("guardar componentes: %w", err)
 	}
 	motivo := pgtype.Text{String: m.RejectedReason, Valid: m.RejectedReason != "" && m.RejectedReason != "NONE"}
-	linha, err := q.GravarTemplate(ctx, db.GravarTemplateParams{
+	linha, err := db.New(tx).GravarTemplate(ctx, db.GravarTemplateParams{
 		TenantID: tenantID, WabaID: waba, MetaID: m.ID, Nome: m.Name, Idioma: m.Language, Categoria: categoria,
 		Situacao: situacaoDa(m.Status), MotivoRecusa: motivo, Componentes: componentes,
 		ContratoHash: hashDoContrato(componentes), Rodada: rodada,
@@ -94,7 +95,7 @@ func gravarModelo(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, waba
 	if err != nil {
 		return db.GravarTemplateRow{}, fmt.Errorf("gravar template: %w", err)
 	}
-	return linha, nil
+	return linha, avisarRecusa(ctx, tx, tenantID, linha.ID, linha.Situacao == "recusado")
 }
 
 func componentesOuVazio(bruto json.RawMessage) json.RawMessage {
