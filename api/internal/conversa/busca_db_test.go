@@ -45,42 +45,5 @@ func TestBusca_CurtaOuLongaEhFiltroInvalido(t *testing.T) {
 		if _, err := ListarConversas(t.Context(), e.pool, e.tenant, Filtro{Busca: busca}); !errors.Is(err, ErrFiltroInvalido) {
 			t.Errorf("lista com busca %q: %v, quero ErrFiltroInvalido", busca, err)
 		}
-		if _, err := ContarConversas(t.Context(), e.pool, e.tenant, Filtro{Busca: busca}); !errors.Is(err, ErrFiltroInvalido) {
-			t.Errorf("contagem com busca %q: %v, quero ErrFiltroInvalido", busca, err)
-		}
-	}
-}
-
-func TestContagem_BateComALista(t *testing.T) {
-	e := novoEscritorio(t, testebanco.Pool(t))
-	e.receber(t, "whatsapp", "551100", "a1", base)
-	e.receber(t, "whatsapp", "551101", "a2", base.Add(time.Minute))
-	e.receber(t, "instagram", "ig-1", "a3", base.Add(2*time.Minute))
-	e.receber(t, "whatsapp", "551102", "bola", base.Add(3*time.Minute))
-	lista := e.todas(t, Filtro{})
-	e.passarAoHumano(t, lista[0].ID)
-	e.passarAoHumano(t, lista[2].ID)
-	e.marcar(t, lista[1].ID, base.Add(time.Hour)) // lida: sai do filtro de não lidas
-
-	filtros := []Filtro{
-		{}, {Canal: "whatsapp"}, {Canal: "instagram"}, {SoNaoLidas: true}, {Busca: "bola"},
-		{Busca: "a1", Canal: "whatsapp"}, {Busca: "a1", SoNaoLidas: true}, {Busca: "551101"}, {Busca: "5511"},
-	}
-	for _, f := range filtros {
-		c, err := ContarConversas(t.Context(), e.pool, e.tenant, f)
-		if err != nil {
-			t.Fatalf("contar %+v: %v", f, err)
-		}
-		precisa := f
-		precisa.Aba = AbaPrecisa
-		if todas, esperadas := int64(len(e.todas(t, f))), c.Todas; todas != esperadas {
-			t.Errorf("filtro %+v: contagem todas = %d, lista = %d", f, esperadas, todas)
-		}
-		if na, esperadas := int64(len(e.todas(t, precisa))), c.Precisa; na != esperadas {
-			t.Errorf("filtro %+v: contagem precisa = %d, lista = %d", f, esperadas, na)
-		}
-	}
-	if c, _ := ContarConversas(t.Context(), e.pool, e.tenant, Filtro{}); c.Todas != 4 || c.Precisa != 2 {
-		t.Errorf("sem filtro: %+v, quero precisa 2 e todas 4", c)
 	}
 }

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -14,18 +16,27 @@ import (
 // Banco é o que as consultas precisam: pool ou transação.
 type Banco = db.DBTX
 
-// ErrFiltroInvalido vira 400 na rota: canal ou aba fora dos conhecidos.
+// ErrFiltroInvalido vira 400 na rota: canal, aba, número ou etiquetas fora do contrato.
 var ErrFiltroInvalido = errors.New("filtro inválido")
 
-// AbaPrecisa é a aba "Precisa de você": só o que a IA passou ao humano, quem espera há mais tempo primeiro.
-const AbaPrecisa = "precisa"
+// As quatro abas da caixa (spec 012, itens 1 a 5); "" vale AbaTodas.
+const (
+	AbaFila       = "fila"       // a IA passou ao humano; quem espera há mais tempo primeiro
+	AbaMinhas     = "minhas"     // assumidas por quem está logado
+	AbaAutomatico = "automatico" // com o agente de IA
+	AbaTodas      = "todas"      // sem filtro de atendimento
+)
 
 // Filtro da lista de conversas; zero vale "todas, do topo, 30 por página".
 type Filtro struct {
-	Aba        string // "" (todas) ou AbaPrecisa
+	Aba        string // "", AbaTodas, AbaFila, AbaMinhas ou AbaAutomatico
 	Canal      string // "", "whatsapp" ou "instagram"
 	SoNaoLidas bool
-	Busca      string // nome do contato, telefone (4 dígitos ou mais) ou prévia; vazio não busca
+	Numero     pgtype.UUID // número WhatsApp da conversa; zero não filtra
+	Etiquetas  []string    // vazio não filtra
+	ModoOu     bool        // true: pelo menos uma etiqueta; false: todas
+	UsuarioID  pgtype.UUID // quem está logado, para a aba Minhas e a contagem
+	Busca      string      // nome do contato, telefone (4 dígitos ou mais) ou prévia; vazio não busca
 	Cursor     Cursor
 	Limite     int
 }
@@ -44,9 +55,11 @@ type Resumo struct {
 	Motivo           string
 	AguardandoDesde  time.Time // zero fora de aguardando_humano
 	AssumidaPor      pgtype.UUID
-	JanelaAbertaAte  time.Time // zero: nunca abriu; no passado: fechada
-	ClienteBloqueado bool      // pediu para não receber mensagens (spec 008)
-	Origem           string    // nome da fonte de lead, vazio fora da captação
+	JanelaAbertaAte  time.Time   // zero: nunca abriu; no passado: fechada
+	ClienteBloqueado bool        // pediu para não receber mensagens (spec 008)
+	Origem           string      // nome da fonte de lead, vazio fora da captação
+	Etiquetas        []string    // nunca nil; vazio é []
+	CanalWhatsappID  pgtype.UUID // número WhatsApp da conversa; nulo no Instagram
 }
 
 // PaginaConversas traz a página e o cursor da próxima, vazio quando acabou.
@@ -57,8 +70,8 @@ type PaginaConversas struct {
 
 // ListarConversas pagina por cursor numa query só, já com o contato; a aba escolhe a ordem.
 func ListarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtro) (PaginaConversas, error) {
-	if f.Canal != "" && f.Canal != "whatsapp" && f.Canal != "instagram" || f.Aba != "" && f.Aba != AbaPrecisa {
-		return PaginaConversas{}, ErrFiltroInvalido
+	if err := f.validar(); err != nil {
+		return PaginaConversas{}, err
 	}
 	texto, digitos, err := termosDaBusca(f.Busca)
 	if err != nil {
@@ -80,38 +93,65 @@ func ListarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 	return p, nil
 }
 
+// validar confere canal, aba e etiquetas do filtro; a busca tem a validação dela.
+func (f Filtro) validar() error {
+	switch {
+	case !slices.Contains([]string{"", "whatsapp", "instagram"}, f.Canal):
+		return ErrFiltroInvalido
+	case !slices.Contains([]string{"", AbaTodas, AbaFila, AbaMinhas, AbaAutomatico}, f.Aba):
+		return ErrFiltroInvalido
+	case f.Aba == AbaMinhas && !f.UsuarioID.Valid: // sem quem está logado, "minhas" viraria "todas"
+		return ErrFiltroInvalido
+	case len(f.Etiquetas) > maxEtiquetas:
+		return ErrFiltroInvalido
+	}
+	for _, e := range f.Etiquetas {
+		if n := utf8.RuneCountInString(e); n < 1 || n > maxRunasEtiqueta {
+			return ErrFiltroInvalido
+		}
+	}
+	return nil
+}
+
 // termos são os dois textos da busca já escapados.
 type termos struct{ texto, digitos pgtype.Text }
 
 func buscarConversas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filtro, t termos, n int32) ([]db.ListarConversasRow, error) {
-	if f.Aba == AbaPrecisa {
-		return buscarPrecisaDeVoce(ctx, q, tenantID, f, t, n)
+	if f.Aba == AbaFila {
+		return buscarFila(ctx, q, tenantID, f, t, n)
 	}
 	em, id, err := f.Cursor.posicao()
 	if err != nil {
 		return nil, err
 	}
-	linhas, err := q.ListarConversas(ctx, db.ListarConversasParams{
-		TenantID: tenantID, Canal: pgtype.Text{String: f.Canal, Valid: f.Canal != ""},
-		SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos, CursorEm: em, CursorID: id, Limite: n,
-	})
+	p := db.ListarConversasParams{
+		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
+		Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu, CursorEm: em, CursorID: id, Limite: n,
+	}
+	switch f.Aba {
+	case AbaMinhas:
+		p.AssumidaPor = f.UsuarioID
+	case AbaAutomatico:
+		p.Atendimento = pgtype.Text{String: "ia", Valid: true}
+	}
+	linhas, err := q.ListarConversas(ctx, p)
 	if err != nil {
 		return nil, fmt.Errorf("listar conversas: %w", err)
 	}
 	return linhas, nil
 }
 
-func buscarPrecisaDeVoce(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filtro, t termos, n int32) ([]db.ListarConversasRow, error) {
+func buscarFila(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filtro, t termos, n int32) ([]db.ListarConversasRow, error) {
 	em, id, err := f.Cursor.posicaoCrescente()
 	if err != nil {
 		return nil, err
 	}
-	linhas, err := q.ListarPrecisaDeVoce(ctx, db.ListarPrecisaDeVoceParams{
-		TenantID: tenantID, Canal: pgtype.Text{String: f.Canal, Valid: f.Canal != ""},
-		SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos, CursorEm: em, CursorID: id, Limite: n,
+	linhas, err := q.ListarFila(ctx, db.ListarFilaParams{
+		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
+		Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu, CursorEm: em, CursorID: id, Limite: n,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("listar precisa de você: %w", err)
+		return nil, fmt.Errorf("listar fila: %w", err)
 	}
 	convertidas := make([]db.ListarConversasRow, len(linhas))
 	for i, l := range linhas {
@@ -120,9 +160,22 @@ func buscarPrecisaDeVoce(ctx context.Context, q *db.Queries, tenantID pgtype.UUI
 	return convertidas, nil
 }
 
+// textoOuNulo: texto vazio não filtra.
+func textoOuNulo(s string) pgtype.Text {
+	return pgtype.Text{String: s, Valid: s != ""}
+}
+
+// etiquetasOuNulo: sem etiqueta escolhida, o filtro vai nulo e não corta nada.
+func etiquetasOuNulo(es []string) []string {
+	if len(es) == 0 {
+		return nil
+	}
+	return es
+}
+
 // cursorDaAba marca a posição pela coluna que ordena a aba.
 func cursorDaAba(aba string, ultima Resumo) Cursor {
-	if aba == AbaPrecisa {
+	if aba == AbaFila {
 		return novoCursor(ultima.AguardandoDesde, ultima.ID)
 	}
 	return novoCursor(ultima.UltimaMensagemEm, ultima.ID)
@@ -136,5 +189,6 @@ func resumoDe(l db.ListarConversasRow) Resumo {
 		Atendimento: l.Atendimento, Motivo: l.Motivo.String,
 		AguardandoDesde: l.AguardandoDesde.Time, AssumidaPor: l.AssumidaPor, JanelaAbertaAte: l.JanelaAbertaAte.Time,
 		ClienteBloqueado: l.ClienteBloqueado, Origem: l.Origem.String,
+		Etiquetas: semNil(l.Etiquetas), CanalWhatsappID: l.CanalWhatsappID,
 	}
 }

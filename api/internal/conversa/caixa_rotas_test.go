@@ -3,10 +3,12 @@ package conversa
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -51,7 +53,13 @@ func novaCaixaDeTeste(t *testing.T, e escritorio, nomes map[pgtype.UUID]string) 
 // pedir faz a requisição como o usuário do tenant; token vazio vai sem cookie.
 func (c caixaDeTeste) pedir(t *testing.T, token, metodo, caminho string) (int, map[string]any) {
 	t.Helper()
-	r := httptest.NewRequestWithContext(t.Context(), metodo, caminho, strings.NewReader(""))
+	return c.pedirCom(t, token, metodo, caminho, "")
+}
+
+// pedirCom é o pedir com corpo.
+func (c caixaDeTeste) pedirCom(t *testing.T, token, metodo, caminho, corpoPedido string) (int, map[string]any) {
+	t.Helper()
+	r := httptest.NewRequestWithContext(t.Context(), metodo, caminho, strings.NewReader(corpoPedido))
 	if token != "" {
 		r.Header.Set("Cookie", sessao.NomeCookie+"="+token)
 	}
@@ -122,7 +130,7 @@ func TestRotasCaixa_ListaComFiltros(t *testing.T) {
 	e.receber(t, "instagram", "ig1", "i1", base)
 	c := novaCaixaDeTeste(t, e, nil)
 	c.logar("ana", e, e.atendente(t, "Ana"))
-	for _, ruim := range []string{"?canal=sms", "?aba=minhas", "?cursor=adulterado", "?limite=0", "?naoLidas=talvez"} {
+	for _, ruim := range []string{"?canal=sms", "?aba=precisa", "?cursor=adulterado", "?limite=0", "?naoLidas=talvez"} {
 		if st, _ := c.pedir(t, "ana", http.MethodGet, "/v1/conversas"+ruim); st != http.StatusBadRequest {
 			t.Errorf("%s = %d, quero 400", ruim, st)
 		}
@@ -135,8 +143,8 @@ func TestRotasCaixa_ListaComFiltros(t *testing.T) {
 	if contato := itens[0].(map[string]any)["contato"].(map[string]any); contato["telefone"] != nil {
 		t.Errorf("Instagram mostrou telefone: %v", contato)
 	}
-	if _, corpo := c.pedir(t, "ana", http.MethodGet, "/v1/conversas?aba=precisa"); len(corpo["itens"].([]any)) != 0 {
-		t.Errorf("aba precisa trouxe conversa que está com a IA: %v", corpo)
+	if _, corpo := c.pedir(t, "ana", http.MethodGet, "/v1/conversas?aba=fila"); len(corpo["itens"].([]any)) != 0 {
+		t.Errorf("Fila trouxe conversa que está com a IA: %v", corpo)
 	}
 }
 
@@ -151,5 +159,94 @@ func TestParaJSON_NomePadraoETipoDesconhecido(t *testing.T) {
 	}
 	if texto := (Item{Tipo: "text", Conteudo: []byte(`{"text":{"body":"oi"}}`)}).paraJSON(nil, nil).Texto; texto != "oi" {
 		t.Errorf("texto do WhatsApp = %q, quero oi", texto)
+	}
+}
+
+// Critérios da spec 012 pela rota: 3, 6, 8, 9, 11, 12, 16 e 17, o 401, o 413 e a aba Minhas pela sessão.
+
+func TestRotasEtiquetas_DefinirEListar(t *testing.T) {
+	pool := testebanco.Pool(t)
+	e, outro := novoEscritorio(t, pool), novoEscritorio(t, pool)
+	e.receber(t, "whatsapp", "551190", "w1", base)
+	outro.receber(t, "whatsapp", "551191", "w-outro", base)
+	conversa, doOutro := e.todas(t, Filtro{})[0].ID, outro.todas(t, Filtro{})[0].ID
+	c := novaCaixaDeTeste(t, e, nil)
+	c.logar("ana", e, e.atendente(t, "Ana"))
+	c.logar("bia", outro, outro.atendente(t, "Bia"))
+	url := "/v1/conversas/" + conversa.String() + "/etiquetas"
+
+	if st, _ := c.pedirCom(t, "", http.MethodPut, url, `{"etiquetas":["x"]}`); st != http.StatusUnauthorized {
+		t.Errorf("PUT sem sessão = %d, quero 401", st)
+	}
+	if st, _ := c.pedir(t, "", http.MethodGet, "/v1/etiquetas"); st != http.StatusUnauthorized {
+		t.Errorf("GET /v1/etiquetas sem sessão = %d, quero 401", st)
+	}
+	for range 2 { // repetir dá o mesmo resultado
+		st, corpo := c.pedirCom(t, "ana", http.MethodPut, url, `{"etiquetas":[" Urgente ","urgente","Cível"]}`)
+		if st != http.StatusOK || fmt.Sprint(corpo["etiquetas"]) != "[Urgente Cível]" {
+			t.Fatalf("PUT = %d %v, quero 200 [Urgente Cível]", st, corpo)
+		}
+	}
+	vinteUma := `{"etiquetas":["` + strings.Repeat(`e","`, 20) + `e"]}`
+	for _, ruim := range []string{`{"etiquetas":[""]}`, `{}`, `nao e json`, vinteUma, `{"etiquetas":["` + strings.Repeat("x", 41) + `"]}`} {
+		if st, _ := c.pedirCom(t, "ana", http.MethodPut, url, ruim); st != http.StatusBadRequest {
+			t.Errorf("PUT %.40s = %d, quero 400", ruim, st)
+		}
+	}
+	grande := `{"etiquetas":["` + strings.Repeat("x", corpoMaxEtiquetas) + `"]}`
+	if st, _ := c.pedirCom(t, "ana", http.MethodPut, url, grande); st != http.StatusRequestEntityTooLarge {
+		t.Errorf("PUT grande = %d, quero 413", st)
+	}
+	for _, alheia := range []string{"/v1/conversas/" + doOutro.String() + "/etiquetas", "/v1/conversas/nao-e-uuid/etiquetas"} {
+		if st, _ := c.pedirCom(t, "ana", http.MethodPut, alheia, `{"etiquetas":["invasao"]}`); st != http.StatusNotFound {
+			t.Errorf("PUT %s = %d, quero 404", alheia, st)
+		}
+	}
+	if _, corpo := c.pedir(t, "ana", http.MethodGet, "/v1/conversas"); fmt.Sprint(corpo["itens"].([]any)[0].(map[string]any)["etiquetas"]) != "[Urgente Cível]" {
+		t.Errorf("lista = %v, quero a conversa com as etiquetas", corpo)
+	}
+	if st, corpo := c.pedir(t, "ana", http.MethodGet, "/v1/etiquetas"); st != http.StatusOK || fmt.Sprint(corpo["itens"]) != "[Cível Urgente]" {
+		t.Errorf("em uso = %d %v, quero 200 [Cível Urgente]", st, corpo)
+	}
+	if _, corpo := c.pedir(t, "bia", http.MethodGet, "/v1/etiquetas"); fmt.Sprint(corpo["itens"]) != "[]" {
+		t.Errorf("outro escritório viu %v, quero []", corpo)
+	}
+}
+
+func TestRotasCaixa_AbasEFiltrosDaURL(t *testing.T) {
+	e := novoEscritorio(t, testebanco.Pool(t))
+	e.receber(t, "whatsapp", "551190", "w1", base)
+	e.receber(t, "whatsapp", "551191", "w2", base.Add(time.Minute))
+	ana, bia := e.atendente(t, "Ana"), e.atendente(t, "Bia")
+	e.assumidaPor(t, e.todas(t, Filtro{})[0].ID, ana)
+	c := novaCaixaDeTeste(t, e, map[pgtype.UUID]string{ana: "Ana"})
+	c.logar("ana", e, ana)
+	c.logar("bia", e, bia)
+	vinteUma := strings.Repeat("&etiquetas=e", 21)
+	for _, ruim := range []string{"?aba=precisa", "?modoEtiquetas=talvez", "?numero=ruim", "?" + vinteUma[1:]} {
+		for _, rota := range []string{"/v1/conversas", "/v1/conversas/contagem"} {
+			if ruim == "?aba=precisa" && rota == "/v1/conversas/contagem" {
+				continue // a contagem não tem aba
+			}
+			if st, _ := c.pedir(t, "ana", http.MethodGet, rota+ruim); st != http.StatusBadRequest {
+				t.Errorf("%s%s = %d, quero 400", rota, ruim, st)
+			}
+		}
+	}
+	// Critérios 16 e 17: os auxiliares vêm todos da URL e combinam com qualquer aba.
+	if _, corpo := c.pedir(t, "ana", http.MethodGet, "/v1/conversas?aba=minhas&canal=instagram&naoLidas=1"); len(corpo["itens"].([]any)) != 0 {
+		t.Errorf("Minhas no Instagram = %v, quero nenhuma", corpo)
+	}
+	for token, quero := range map[string]int{"ana": 1, "bia": 0} {
+		if _, corpo := c.pedir(t, token, http.MethodGet, "/v1/conversas?aba=minhas"); len(corpo["itens"].([]any)) != quero {
+			t.Errorf("Minhas de %s = %v, quero %d", token, corpo, quero)
+		}
+	}
+	st, corpo := c.pedir(t, "ana", http.MethodGet, "/v1/conversas/contagem?etiquetas=a&etiquetas=b&modoEtiquetas=ou")
+	if st != http.StatusOK || fmt.Sprint(corpo) != "map[automatico:0 fila:0 minhas:0 todas:0]" {
+		t.Errorf("contagem com etiquetas = %d %v, quero tudo zero", st, corpo)
+	}
+	if _, corpo := c.pedir(t, "ana", http.MethodGet, "/v1/conversas/contagem"); fmt.Sprint(corpo) != "map[automatico:1 fila:0 minhas:1 todas:2]" {
+		t.Errorf("contagem = %v, quero automático 1, minhas 1 e todas 2", corpo)
 	}
 }
