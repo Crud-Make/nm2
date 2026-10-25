@@ -256,6 +256,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         contatoId: { type: string, format: uuid }
+        contatoNome: { type: string, description: "nome do contato, para a lista do escritório" }
         modeloId: { type: string, format: uuid }
         titulo: { type: string, minLength: 1, maxLength: 160 }
         instrucao: { type: string, maxLength: 4000 }
