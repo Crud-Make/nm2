@@ -16,7 +16,7 @@ Detalhe por feature: agente `consultor-nm-connect`. Caminhos relativos ao reposi
 | Respostas rápidas | migration 0060, `lib/inbox/template-vars.ts:49` | pronto | `/atalho`, pessoal × compartilhada, variável sem valor mantém o literal e avisa |
 | Usuários e permissões | `lib/auth/require-role.ts`, `app/api/v1/team/*` | pronto | 4 papéis, nunca tirar o último admin, convite como registro |
 | Distribuição | `lib/routing/*` | pronto | rodízio e por carga, elegível = disponível + horário + capacidade, reenfileira com espera |
-| Agente de IA e passagem ao humano | `lib/agent-engine/*`, `lib/escalacao/*` | pronto, enorme | 4 gatilhos (pedido explícito antes do modelo, hostilidade < 0,3, incerteza, assunto crítico), aviso antes do silêncio, 3 travas para devolver, cadeia de vetos antes de enviar |
+| Agente de IA e passagem ao humano | `lib/agent-engine/*`, `lib/escalacao/*` | pronto, enorme (estudo: `estudos/agentes.md`) | gatilhos vivos: pedido explícito e opt-out antes do modelo, hostilidade < 0,3, ferramenta de passagem, teto de gasto (incerteza só no legado morto), aviso antes do silêncio, 3 travas para devolver, cadeia de vetos antes de enviar |
 | Follow-up | `lib/followup/*` | motor pronto | um por contato, intervalo mínimo antes de reinscrever (sem ele, 32 reinscrições em 9 h), dois horários, template na janela fechada |
 | Relatório básico | migration 0037, `lib/metrics/*` | parcial | janela semiaberta, 1ª resposta só humana, sem amostra = "—", moeda não soma |
 | Gmail | não existe | — | só o OAuth do Google da agenda (armadilhas: `offline`+`consent`, renovação não repete o refresh token) |
