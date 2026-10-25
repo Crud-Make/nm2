@@ -139,6 +139,15 @@ type DestinosWebhook struct {
 	CriadoEm               pgtype.Timestamptz
 }
 
+type DisparosTempo struct {
+	ID         pgtype.UUID
+	TenantID   pgtype.UUID
+	RegraID    pgtype.UUID
+	ConversaID pgtype.UUID
+	Ancora     pgtype.Timestamptz
+	CriadoEm   pgtype.Timestamptz
+}
+
 type EntregasWebhook struct {
 	ID               pgtype.UUID
 	TenantID         pgtype.UUID
@@ -152,6 +161,20 @@ type EntregasWebhook struct {
 	UltimoErro       pgtype.Text
 	CriadaEm         pgtype.Timestamptz
 	EntregueEm       pgtype.Timestamptz
+}
+
+type ExecucoesAutomacao struct {
+	ID           pgtype.UUID
+	TenantID     pgtype.UUID
+	RegraID      pgtype.UUID
+	ChaveEvento  string
+	ConversaID   pgtype.UUID
+	Resultado    string
+	Acoes        []byte
+	AguardarAte  pgtype.Timestamptz
+	Tentativas   int32
+	CriadaEm     pgtype.Timestamptz
+	AtualizadaEm pgtype.Timestamptz
 }
 
 type FontesDeLead struct {
@@ -233,6 +256,20 @@ type Processo struct {
 	CriadoEm  pgtype.Timestamptz
 }
 
+type RegrasAutomacao struct {
+	ID            pgtype.UUID
+	TenantID      pgtype.UUID
+	Nome          string
+	Gatilho       string
+	ConfigGatilho []byte
+	Condicoes     []byte
+	Acoes         []byte
+	Ativa         bool
+	AlteradaPor   pgtype.UUID
+	AlteradaEm    pgtype.Timestamptz
+	CriadaEm      pgtype.Timestamptz
+}
+
 type Reunio struct {
 	ID                pgtype.UUID
 	TenantID          pgtype.UUID
@@ -280,6 +317,12 @@ type Tenant struct {
 	ID       pgtype.UUID
 	Nome     string
 	CriadoEm pgtype.Timestamptz
+}
+
+type UltimoEnvioAutomacao struct {
+	TenantID  pgtype.UUID
+	ContatoID pgtype.UUID
+	EnviadoEm pgtype.Timestamptz
 }
 
 type Usuario struct {
