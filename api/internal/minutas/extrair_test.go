@@ -62,10 +62,10 @@ func pdfDigitalizado(t *testing.T, dir, texto string) []byte {
 	t.Helper()
 	origem := gravar(t, dir, "origem.pdf", pdfComTexto(texto))
 	prefixo := filepath.Join(dir, "pagina")
-	if out, err := exec.CommandContext(t.Context(), "pdftoppm", "-r", "150", "-gray", "-jpeg", "-singlefile", origem, prefixo).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), "pdftoppm", "-r", "150", "-gray", "-jpeg", "-singlefile", origem, prefixo).CombinedOutput(); err != nil { //nolint:gosec // caminhos do t.TempDir
 		t.Fatalf("pdftoppm: %v %s", err, out)
 	}
-	img, err := os.ReadFile(prefixo + ".jpg")
+	img, err := os.ReadFile(prefixo + ".jpg") //nolint:gosec // arquivo do t.TempDir
 	if err != nil {
 		t.Fatal(err)
 	}
