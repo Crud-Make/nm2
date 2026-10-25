@@ -134,13 +134,14 @@ type modulos struct {
 	automacao *automacao.Modulo
 	hub       *temporeal.Hub
 	agentes   *agente.Modulo
+	turno     *agente.Turno
 	modelo    ia.Modelo
 	minutas   *minutas.Modulo
 	arquivos  *minutas.Arquivos
 }
 
 func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
-	m := modulos{conversas: conversa.New(pool, e.midias), agentes: agente.New(pool, nichoAdvocacia(), cfg.AnthropicAPIKey != ""), modelo: montarModelo(cfg)}
+	m := modulos{conversas: conversa.New(pool, e.midias), modelo: montarModelo(cfg)}
 	var err error
 	if m.arquivos, err = minutas.NovoArquivos(pool, cfg.MidiaDir); err != nil {
 		return modulos{}, err
@@ -149,6 +150,7 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
 		return modulos{}, err
 	}
+	m.turno, m.agentes = montarAgentes(cfg, pool, m)
 	if m.conexoes, err = montarConexoes(cfg, pool, e, m.conversas, m.agenda); err != nil {
 		return modulos{}, err
 	}
