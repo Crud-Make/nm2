@@ -121,6 +121,9 @@ func marcarEnviada(ctx context.Context, q *db.Queries, tenant, conversaID, id pg
 	return avisarConversa(ctx, q, tenant, conversaID, AvisoMensagemEnviada)
 }
 
+// MotivoCanalSemAcesso é o motivo gravado quando o número perdeu a credencial: não adianta tentar de novo.
+const MotivoCanalSemAcesso = "Canal sem credencial da Meta; avise o administrador"
+
 // falha traduz o erro do envio no código da Meta (0 sem código) e no motivo em português da tela.
 func falha(err error) (int32, string) {
 	if recusa, ok := errors.AsType[*meta.ErroEnvio](err); ok {
@@ -130,7 +133,7 @@ func falha(err error) (int32, string) {
 	case err == nil:
 		return 0, ""
 	case errors.Is(err, meta.ErrSemCredencial):
-		return 0, "Canal sem credencial da Meta; avise o administrador"
+		return 0, MotivoCanalSemAcesso
 	case errors.Is(err, context.DeadlineExceeded):
 		return 0, "A Meta não respondeu a tempo; tente de novo"
 	default:
