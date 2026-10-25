@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
@@ -72,7 +73,11 @@ func (t *Templates) Criar(ctx context.Context, tenantID pgtype.UUID, n NovoTempl
 		ID: resp.ID, Name: n.Nome, Language: n.Idioma, Status: resp.Status, Category: categoriasMeta[n.Categoria],
 		ParameterFormat: formatoDe(n.Texto), Components: componentes,
 	}
-	linha, err := gravarModelo(ctx, db.New(t.pool), tenantID, conta.wabaID, m, pgtype.Timestamptz{Time: t.agora(), Valid: true})
+	var linha db.GravarTemplateRow
+	err = pgx.BeginFunc(ctx, t.pool, func(tx pgx.Tx) (e error) {
+		linha, e = gravarModelo(ctx, tx, tenantID, conta.wabaID, m, pgtype.Timestamptz{Time: t.agora(), Valid: true})
+		return e
+	})
 	if err != nil {
 		return TemplateJSON{}, err
 	}

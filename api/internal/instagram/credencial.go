@@ -59,14 +59,16 @@ func (e *Envio) GravarToken(ctx context.Context, tenantID pgtype.UUID, igContaID
 	if err != nil {
 		return fmt.Errorf("cifrar token do instagram: %w", err)
 	}
-	n, err := db.New(e.pool).GravarToken(ctx, db.GravarTokenParams{
-		TokenCifrado: cifrado, TenantID: tenantID, IgContaID: igContaID,
+	return pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+		ids, err := db.New(tx).GravarToken(ctx, db.GravarTokenParams{
+			TokenCifrado: cifrado, TenantID: tenantID, IgContaID: igContaID,
+		})
+		if err != nil {
+			return fmt.Errorf("gravar token do instagram: %w", err)
+		}
+		if len(ids) == 0 {
+			return ErrCanalDesconhecido
+		}
+		return resolverQueda(ctx, tx, tenantID, ids)
 	})
-	if err != nil {
-		return fmt.Errorf("gravar token do instagram: %w", err)
-	}
-	if n == 0 {
-		return ErrCanalDesconhecido
-	}
-	return nil
 }

@@ -20,11 +20,14 @@ func IniciarLead(ctx context.Context, tx pgx.Tx, tenantID, contatoID pgtype.UUID
 		return pgtype.UUID{}, fmt.Errorf("iniciar conversa do lead: %w", err)
 	}
 	if motivo != "" {
-		err = q.PassarAoHumano(ctx, db.PassarAoHumanoParams{
+		ids, err := q.PassarAoHumano(ctx, db.PassarAoHumanoParams{
 			Motivo: pgtype.Text{String: motivo, Valid: true}, TenantID: tenantID, ContatoID: contatoID, Canal: canal,
 		})
 		if err != nil {
 			return pgtype.UUID{}, fmt.Errorf("passar lead ao humano: %w", err)
+		}
+		if err := abrirAguardando(ctx, tx, tenantID, ids); err != nil {
+			return pgtype.UUID{}, err
 		}
 	}
 	err = q.AvisarConversa(ctx, db.AvisarConversaParams{TenantID: tenantID, ConversaID: id, Tipo: AvisoMensagemNova})

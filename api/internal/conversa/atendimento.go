@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/conversa/internal/db"
 )
 
@@ -35,32 +36,46 @@ func VerConversa(ctx context.Context, b Banco, tenantID, conversaID pgtype.UUID)
 }
 
 // Assumir passa a conversa ao humano por update condicional: de dois atendentes ao mesmo tempo, só um leva.
-// Repetir pelo mesmo atendente devolve o mesmo resultado.
-func Assumir(ctx context.Context, b Banco, tenantID, conversaID, usuarioID pgtype.UUID) (Resumo, error) {
-	_, err := db.New(b).AssumirConversa(ctx, db.AssumirConversaParams{
-		TenantID: tenantID, ID: conversaID, UsuarioID: usuarioID,
-	})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return Resumo{}, fmt.Errorf("assumir conversa: %w", err)
-	}
-	c, errVer := VerConversa(ctx, b, tenantID, conversaID)
-	if errVer != nil || err == nil {
-		return c, errVer
-	}
-	return Resumo{}, &JaAssumidaError{TenantID: tenantID, Por: c.AssumidaPor}
+// Repetir pelo mesmo atendente devolve o mesmo resultado. Assumir fecha o aviso da Central na mesma transação.
+func Assumir(ctx context.Context, b Transacional, tenantID, conversaID, usuarioID pgtype.UUID) (Resumo, error) {
+	return mudarAtendimento(ctx, b, tenantID, conversaID, func(q *db.Queries) error {
+		_, err := q.AssumirConversa(ctx, db.AssumirConversaParams{TenantID: tenantID, ID: conversaID, UsuarioID: usuarioID})
+		return err
+	}, func(c Resumo) error { return &JaAssumidaError{TenantID: tenantID, Por: c.AssumidaPor} })
 }
 
 // Devolver volta a conversa à IA e limpa quem assumiu e o motivo; só quem assumiu devolve.
-func Devolver(ctx context.Context, b Banco, tenantID, conversaID, usuarioID pgtype.UUID) (Resumo, error) {
-	_, err := db.New(b).DevolverConversa(ctx, db.DevolverConversaParams{
-		TenantID: tenantID, ID: conversaID, UsuarioID: usuarioID,
+func Devolver(ctx context.Context, b Transacional, tenantID, conversaID, usuarioID pgtype.UUID) (Resumo, error) {
+	return mudarAtendimento(ctx, b, tenantID, conversaID, func(q *db.Queries) error {
+		_, err := q.DevolverConversa(ctx, db.DevolverConversaParams{TenantID: tenantID, ID: conversaID, UsuarioID: usuarioID})
+		return err
+	}, func(Resumo) error { return ErrNaoAssumiu })
+}
+
+// mudarAtendimento roda o update; sem linha, recusado diz o porquê. Mudou: resolve o aviso e devolve o cabeçalho.
+func mudarAtendimento(ctx context.Context, b Transacional, tenantID, conversaID pgtype.UUID,
+	mudar func(*db.Queries) error, recusado func(Resumo) error,
+) (Resumo, error) {
+	var c Resumo
+	err := pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error {
+		errMudar := mudar(db.New(tx))
+		if errMudar != nil && !errors.Is(errMudar, pgx.ErrNoRows) {
+			return fmt.Errorf("mudar atendimento: %w", errMudar)
+		}
+		var err error
+		if c, err = VerConversa(ctx, tx, tenantID, conversaID); err != nil {
+			return err
+		}
+		if errMudar != nil {
+			return recusado(c)
+		}
+		if err := aviso.Resolver(ctx, tx, tenantID, aviso.ConversaAguardando, conversaID); err != nil {
+			return fmt.Errorf("resolver aviso da conversa: %w", err)
+		}
+		return nil
 	})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return Resumo{}, fmt.Errorf("devolver conversa: %w", err)
+	if err != nil {
+		return Resumo{}, err
 	}
-	c, errVer := VerConversa(ctx, b, tenantID, conversaID)
-	if errVer != nil || err == nil {
-		return c, errVer
-	}
-	return Resumo{}, ErrNaoAssumiu
+	return c, nil
 }

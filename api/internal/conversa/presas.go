@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
@@ -49,29 +50,45 @@ func PresasPeriodico() *river.PeriodicJob {
 	}, nil)
 }
 
-// FalharPresas marca falhou a saída em enviando criada há mais de 5 min e avisa a tela; nunca reenvia.
+// FalharPresas marca falhou a saída em enviando criada há mais de 5 min, avisa a tela e a Central; nunca reenvia.
 // O update só vale se a linha ainda está em enviando, então um MarcarEnviada que chegou antes vence.
 // Devolve quantas marcou.
-func FalharPresas(ctx context.Context, b Banco, agora time.Time) (int, error) {
-	q := db.New(b)
+func FalharPresas(ctx context.Context, b Transacional, agora time.Time) (int, error) {
 	total := 0
 	for range rodadasPresas {
+		n, err := falharLote(ctx, b, agora)
+		total += n
+		if err != nil || n < lotePresas {
+			return total, err
+		}
+	}
+	return total, nil
+}
+
+// falharLote marca um lote e abre, na mesma transação, um aviso por escritório que teve mensagem presa.
+func falharLote(ctx context.Context, b Transacional, agora time.Time) (int, error) {
+	n := 0
+	err := pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error {
+		q := db.New(tx)
 		marcadas, err := q.FalharPresas(ctx, db.FalharPresasParams{
 			Motivo: presaMotivo, Antes: pgtype.Timestamptz{Time: agora.Add(-presaApos), Valid: true}, Lote: lotePresas,
 		})
 		if err != nil {
-			return total, fmt.Errorf("falhar presas: %w", err)
+			return fmt.Errorf("falhar presas: %w", err)
 		}
+		tenants := map[pgtype.UUID]struct{}{}
 		for _, m := range marcadas {
 			err := q.AvisarConversa(ctx, db.AvisarConversaParams{TenantID: m.TenantID, ConversaID: m.ConversaID, Tipo: AvisoMensagemAtualizada})
 			if err != nil {
-				return total, fmt.Errorf("avisar %s: %w", AvisoMensagemAtualizada, err)
+				return fmt.Errorf("avisar %s: %w", AvisoMensagemAtualizada, err)
 			}
+			tenants[m.TenantID] = struct{}{}
 		}
-		total += len(marcadas)
-		if len(marcadas) < lotePresas {
-			break
-		}
+		n = len(marcadas)
+		return abrirPresas(ctx, tx, tenants)
+	})
+	if err != nil {
+		return 0, err
 	}
-	return total, nil
+	return n, nil
 }

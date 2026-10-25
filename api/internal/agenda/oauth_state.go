@@ -64,9 +64,8 @@ func (m *Modulo) ConcluirConexao(ctx context.Context, quem sessao.Identidade, st
 	if err != nil {
 		return fmt.Errorf("cifrar token: %w", err)
 	}
-	err = db.New(m.pool).ConectarAgenda(ctx, db.ConectarAgendaParams{TenantID: quem.TenantID, TokenCifrado: cifrado, ConectadaPor: quem.UsuarioID})
-	if err != nil {
-		return fmt.Errorf("gravar agenda: %w", err)
+	if err := m.gravarConexao(ctx, db.ConectarAgendaParams{TenantID: quem.TenantID, TokenCifrado: cifrado, ConectadaPor: quem.UsuarioID}); err != nil {
+		return err
 	}
 	slog.InfoContext(ctx, "agenda.conectada.v1", "tenant", quem.TenantID.String())
 	return nil
