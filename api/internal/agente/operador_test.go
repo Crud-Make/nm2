@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
@@ -40,13 +39,9 @@ func novaConversa(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, nome str
 	return c
 }
 
-func ligarOperador(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID) {
+func ligarOperador(t *testing.T, m *Modulo, tenant pgtype.UUID) {
 	t.Helper()
-	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
-		_, err := Ligar(t.Context(), tx, tenant, PapelOperador, true)
-		return err
-	})
-	if err != nil {
+	if _, err := m.Ligar(t.Context(), tenant, PapelOperador, true); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -84,7 +79,7 @@ func TestFechamentoComOperadorDesligado(t *testing.T) {
 // Cenários 21 e 22: sem ferramentas, modelo rápido, uma correção do JSON, resumo e nome gravados.
 func TestFechamentoGravaResumoENome(t *testing.T) {
 	a := novoAmbiente(t)
-	ligarOperador(t, a.pool, a.tenantA)
+	ligarOperador(t, a.m, a.tenantA)
 	c := novaConversa(t, a.pool, a.tenantA, "")
 	m := iateste.Novo(iateste.Texto("Claro! Segue o resumo."),
 		iateste.Texto("```json\n{\"resumo\":\"Maria foi demitida e quer orientação.\",\"compromissos\":[\"Enviar a carteira de trabalho até sexta\",\" \"],\"nomeDoContato\":\"Maria Souza\"}\n```"))
@@ -110,7 +105,7 @@ func TestFechamentoGravaResumoENome(t *testing.T) {
 // Cenários 22 e 23: nome já preenchido não muda; o resumo anterior entra no pedido para acumular.
 func TestFechamentoNaoTrocaNomeEAcumulaResumo(t *testing.T) {
 	a := novoAmbiente(t)
-	ligarOperador(t, a.pool, a.tenantA)
+	ligarOperador(t, a.m, a.tenantA)
 	c := novaConversa(t, a.pool, a.tenantA, "Maria (WhatsApp)")
 	f := NewFechador(a.pool, iateste.Novo(iateste.Texto(`{"resumo":"Primeiro.","compromissos":[],"nomeDoContato":"Maria Souza"}`)))
 	if err := fechar(t, f, c); err != nil {
@@ -130,7 +125,7 @@ func TestFechamentoNaoTrocaNomeEAcumulaResumo(t *testing.T) {
 
 func TestFechamentoFalhas(t *testing.T) {
 	a := novoAmbiente(t)
-	ligarOperador(t, a.pool, a.tenantA)
+	ligarOperador(t, a.m, a.tenantA)
 	c := novaConversa(t, a.pool, a.tenantA, "")
 	var cancelado *river.JobCancelError
 	err := fechar(t, NewFechador(a.pool, iateste.Novo(iateste.Texto("nada"), iateste.Texto("ainda nada"))), c)
@@ -154,8 +149,8 @@ func TestFechamentoFalhas(t *testing.T) {
 // Isolamento: o job com o tenant B e a conversa de A não lê nem grava nada.
 func TestFechamentoOutroTenant(t *testing.T) {
 	a := novoAmbiente(t)
-	ligarOperador(t, a.pool, a.tenantA)
-	ligarOperador(t, a.pool, a.tenantB)
+	ligarOperador(t, a.m, a.tenantA)
+	ligarOperador(t, a.m, a.tenantB)
 	c := novaConversa(t, a.pool, a.tenantA, "")
 	m := iateste.Novo(iateste.Texto(`{"resumo":"Vazou.","compromissos":[],"nomeDoContato":"X"}`))
 	err := fechar(t, NewFechador(a.pool, m), conversaDeTeste{tenant: a.tenantB, conversa: c.conversa})

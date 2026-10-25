@@ -135,7 +135,7 @@ type modulos struct {
 }
 
 func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
-	m := modulos{conversas: conversa.New(pool, e.midias), agentes: agente.New(pool), modelo: montarModelo(cfg)}
+	m := modulos{conversas: conversa.New(pool, e.midias), agentes: agente.New(pool, nichoAdvocacia(), cfg.AnthropicAPIKey != ""), modelo: montarModelo(cfg)}
 	var err error
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
 		return modulos{}, err

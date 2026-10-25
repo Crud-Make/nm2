@@ -2,12 +2,11 @@ package agente
 
 import (
 	"context"
-	_ "embed" // instruções prontas do nicho vêm no binário
+	_ "embed" // as regras da plataforma vêm no binário
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -27,23 +26,24 @@ const (
 	EventoDesligado = "agente.desligado.v1"
 )
 
-// ErrPapelInvalido é o papel fora de atendimento e operador.
-var ErrPapelInvalido = errors.New("papel inválido")
+var (
+	// ErrPapelInvalido é o papel fora de atendimento e operador.
+	ErrPapelInvalido = errors.New("papel inválido")
+	// ErrSemChaveIA é ligar um papel sem ANTHROPIC_API_KEY configurada (decisão 010): vira 409.
+	ErrSemChaveIA = errors.New("a chave da IA não está configurada")
+)
 
 // InstrucoesPlataforma são as regras comuns a todo escritório; o turno as põe antes das instruções do papel.
 //
 //go:embed instrucoes/plataforma.md
 var InstrucoesPlataforma string
 
-// O nicho mora aqui, e não em nicho/ na raiz, porque o go:embed não lê fora do módulo api/.
-var (
-	//go:embed instrucoes/advocacia_atendimento.md
-	instrucoesAtendimento string
-	//go:embed instrucoes/advocacia_operador.md
-	instrucoesOperador string
-	//go:embed instrucoes/advocacia_palavras.txt
-	palavrasAdvocacia string
-)
+// Nicho são as instruções prontas que o escritório recebe ao nascer (ex.: api/nicho/advocacia).
+type Nicho struct {
+	Atendimento string
+	Operador    string
+	Palavras    []string // passam a conversa ao advogado sem modelo; só no Atendimento
+}
 
 // Agente é o estado de um papel no escritório.
 type Agente struct {
@@ -53,15 +53,15 @@ type Agente struct {
 }
 
 // GarantirPapeis cria os dois papéis desligados com a versão 1 publicada; repetir não muda nada (cenário 26).
-func GarantirPapeis(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID) error {
+func GarantirPapeis(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, n Nicho) error {
 	type pronto struct {
 		Papel      string   `json:"papel"`
 		Instrucoes string   `json:"instrucoes"`
 		Palavras   []string `json:"palavras,omitempty"`
 	}
 	papeis, err := json.Marshal([]pronto{
-		{Papel: PapelAtendimento, Instrucoes: instrucoesAtendimento, Palavras: palavrasIniciais()},
-		{Papel: PapelOperador, Instrucoes: instrucoesOperador},
+		{Papel: PapelAtendimento, Instrucoes: n.Atendimento, Palavras: n.Palavras},
+		{Papel: PapelOperador, Instrucoes: n.Operador},
 	})
 	if err != nil {
 		return fmt.Errorf("montar papéis prontos: %w", err)
@@ -72,19 +72,19 @@ func GarantirPapeis(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID) error {
 	return nil
 }
 
-func palavrasIniciais() []string {
-	var ps []string
-	for l := range strings.Lines(palavrasAdvocacia) {
-		if l = strings.TrimSpace(l); l != "" {
-			ps = append(ps, l)
-		}
-	}
-	return ps
+// Listar devolve os dois papéis do escritório, criando-os se ainda não existem.
+func (m *Modulo) Listar(ctx context.Context, tenant pgtype.UUID) ([]Agente, error) {
+	var as []Agente
+	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		var err error
+		as, err = m.listar(ctx, tx, tenant)
+		return err
+	})
+	return as, err
 }
 
-// Listar devolve os dois papéis do escritório, criando-os se ainda não existem.
-func Listar(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID) ([]Agente, error) {
-	if err := GarantirPapeis(ctx, tx, tenant); err != nil {
+func (m *Modulo) listar(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID) ([]Agente, error) {
+	if err := GarantirPapeis(ctx, tx, tenant, m.nicho); err != nil {
 		return nil, err
 	}
 	linhas, err := db.New(tx).ListarPapeis(ctx, tenant)
@@ -98,12 +98,25 @@ func Listar(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID) ([]Agente, error
 	return as, nil
 }
 
-// Ligar liga ou desliga o papel; vale no próximo turno e não apaga versão (cenário 33).
-func Ligar(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, papel string, ligado bool) (Agente, error) {
+// Ligar liga ou desliga o papel; vale no próximo turno e não apaga versão (cenário 33). Sem chave da IA só desliga.
+func (m *Modulo) Ligar(ctx context.Context, tenant pgtype.UUID, papel string, ligado bool) (Agente, error) {
 	if papel != PapelAtendimento && papel != PapelOperador {
 		return Agente{}, ErrPapelInvalido
 	}
-	as, err := Listar(ctx, tx, tenant)
+	if ligado && !m.temChaveIA {
+		return Agente{}, ErrSemChaveIA
+	}
+	var a Agente
+	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		var err error
+		a, err = m.ligar(ctx, tx, tenant, papel, ligado)
+		return err
+	})
+	return a, err
+}
+
+func (m *Modulo) ligar(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, papel string, ligado bool) (Agente, error) {
+	as, err := m.listar(ctx, tx, tenant)
 	if err != nil {
 		return Agente{}, err
 	}

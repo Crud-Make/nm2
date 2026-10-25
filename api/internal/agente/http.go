@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
@@ -20,12 +19,14 @@ const corpoMaxLigado = 256
 
 // Modulo é a porta das rotas de configuração dos agentes; o main o monta.
 type Modulo struct {
-	pool *pgxpool.Pool
+	pool       *pgxpool.Pool
+	nicho      Nicho
+	temChaveIA bool
 }
 
-// New recebe o pool de fora porque o main é o dono do ciclo de vida dele.
-func New(pool *pgxpool.Pool) *Modulo {
-	return &Modulo{pool: pool}
+// New recebe o pool, as instruções do nicho e se há ANTHROPIC_API_KEY; o main é o dono de tudo isso.
+func New(pool *pgxpool.Pool, n Nicho, temChaveIA bool) *Modulo {
+	return &Modulo{pool: pool, nicho: n, temChaveIA: temChaveIA}
 }
 
 // Rotas devolve GET /v1/agentes (atendente vê) e PUT /v1/agentes/{papel}/ligado (só admin).
@@ -50,12 +51,7 @@ func paraJSON(a Agente) agenteJSON {
 
 func (m *Modulo) listarHTTP(w http.ResponseWriter, r *http.Request) {
 	tenant, _ := sessao.TenantID(r.Context())
-	var as []Agente
-	err := pgx.BeginFunc(r.Context(), m.pool, func(tx pgx.Tx) error {
-		var err error
-		as, err = Listar(r.Context(), tx, tenant)
-		return err
-	})
+	as, err := m.Listar(r.Context(), tenant)
 	if err != nil {
 		falhar(w, r, "listar", err)
 		return
@@ -83,12 +79,7 @@ func (m *Modulo) ligarHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tenant, _ := sessao.TenantID(r.Context())
-	var a Agente
-	err = pgx.BeginFunc(r.Context(), m.pool, func(tx pgx.Tx) error {
-		var err error
-		a, err = Ligar(r.Context(), tx, tenant, r.PathValue("papel"), *corpo.Ligado)
-		return err
-	})
+	a, err := m.Ligar(r.Context(), tenant, r.PathValue("papel"), *corpo.Ligado)
 	if err != nil {
 		falhar(w, r, "ligar", err)
 		return
@@ -105,8 +96,12 @@ func responder(w http.ResponseWriter, status int, corpo any) {
 }
 
 func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
-	if errors.Is(err, ErrPapelInvalido) {
+	switch {
+	case errors.Is(err, ErrPapelInvalido):
 		sessao.Problema(w, http.StatusBadRequest, "papel invalido")
+		return
+	case errors.Is(err, ErrSemChaveIA):
+		sessao.Problema(w, http.StatusConflict, "O atendimento automático ainda não foi configurado no servidor")
 		return
 	}
 	slog.ErrorContext(r.Context(), "agente: "+onde, "erro", err)
