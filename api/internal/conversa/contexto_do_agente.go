@@ -41,6 +41,7 @@ type Contexto struct {
 // MensagemDoContexto é uma mensagem já em texto: a mídia vira o nome dela entre colchetes ("[áudio]").
 type MensagemDoContexto struct {
 	Direcao   string // entrada ou saida
+	Tipo      string // o type da Meta: text, audio, image...
 	Autor     string // cliente, ia ou humano; vazio na enviada fora do sistema
 	Texto     string
 	EnviadaEm time.Time
@@ -94,7 +95,7 @@ func mensagensDoContexto(ctx context.Context, q *db.Queries, tenant, conversa pg
 	}
 	ms := make([]MensagemDoContexto, 0, len(linhas))
 	for _, l := range linhas {
-		ms = append(ms, MensagemDoContexto{Direcao: l.Direcao, Autor: l.Autor.String, Texto: textoDoContexto(l.Tipo, l.Conteudo), EnviadaEm: l.EnviadaEm.Time})
+		ms = append(ms, MensagemDoContexto{Direcao: l.Direcao, Tipo: l.Tipo, Autor: l.Autor.String, Texto: textoDoContexto(l.Tipo, l.Conteudo), EnviadaEm: l.EnviadaEm.Time})
 	}
 	slices.Reverse(ms) // a query traz a mais nova primeiro; o modelo lê na ordem da conversa
 	return ms, nil

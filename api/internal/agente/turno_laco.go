@@ -26,7 +26,7 @@ func (t *Turno) conduzir(ctx context.Context, e *execucao) error {
 	if PediuPessoa(e.rajada, e.papel.PalavrasPassagem) {
 		return t.passar(ctx, e, MotivoPediuPessoa)
 	}
-	if err := t.Conversas.MostrarDigitando(ctx, e.tenant, e.conv); err != nil {
+	if err := t.Conversas.MostrarDigitando(ctx, e.tenant, e.c); err != nil {
 		slog.WarnContext(ctx, "agente: digitando não saiu", "erro", err)
 	}
 	if err := t.laco(ctx, e); err != nil {

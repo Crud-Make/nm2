@@ -14,12 +14,8 @@ type Digitador interface {
 }
 
 // MostrarDigitando mostra "digitando" pela última mensagem do cliente enquanto o agente pensa (spec 018, cenário 10).
-// Canal sem "digitando" ou conversa sem entrada: nada a fazer.
-func (m *Modulo) MostrarDigitando(ctx context.Context, tenant, conversa pgtype.UUID) error {
-	c, err := ContextoDoAgente(ctx, m.pool, tenant, conversa)
-	if err != nil {
-		return err
-	}
+// Usa o contexto que o turno já leu, sem consultar o banco. Canal sem "digitando" ou conversa sem entrada: nada a fazer.
+func (m *Modulo) MostrarDigitando(ctx context.Context, tenant pgtype.UUID, c Contexto) error {
 	d, ok := m.enviadores[c.Canal].(Digitador)
 	if !ok || c.ultimaEntradaIDExterno == "" {
 		return nil
