@@ -162,6 +162,77 @@ components:
         iaChama: { type: boolean, description: "a IA manda a primeira mensagem sozinha (exige consentimento no lead)" }
         redirecionarPara: { type: string, description: "página de obrigado do site depois do envio do formulário" }
         ultimaChegadaEm: { type: string, format: date-time }
+    GatilhoAutomacao:
+      type: string
+      enum: [lead.recebido, mensagem.recebida, reuniao.marcada, reuniao.desmarcada, sem_resposta]
+    CondicaoAutomacao:
+      type: object
+      required: [campo, operador, valor]
+      properties:
+        campo: { type: string, enum: [canal, origem, etiquetas, texto_mensagem] }
+        operador: { type: string, enum: [e, nao_e, contem] }
+        valor: { type: string, minLength: 1, maxLength: 200 }
+    AcaoAutomacao:
+      type: object
+      required: [tipo]
+      description: "campos conforme o tipo: mandar_mensagem (texto + templateId de reserva), por_etiqueta (etiquetas), deixar_nota (nota), passar_humano (motivo), avisar_sistema (destinoId)"
+      properties:
+        tipo: { type: string, enum: [mandar_mensagem, por_etiqueta, deixar_nota, passar_humano, avisar_sistema] }
+        texto: { type: string, maxLength: 2000, description: "dentro da janela de 24 h; aceita {{nome}} e {{primeiro_nome}}" }
+        templateId: { type: string, format: uuid, description: "template aprovado usado fora da janela" }
+        etiquetas: { type: array, minItems: 1, maxItems: 10, items: { type: string, minLength: 1, maxLength: 60 } }
+        nota: { type: string, maxLength: 2000 }
+        motivo: { type: string, maxLength: 200 }
+        destinoId: { type: string, format: uuid }
+    ConfigGatilhoAutomacao:
+      type: object
+      properties:
+        fonteId: { type: string, format: uuid, description: "lead.recebido: só desta fonte (spec 011)" }
+        horas: { type: integer, minimum: 1, maximum: 8760, description: "sem_resposta: há quantas horas" }
+        direcao: { type: string, enum: [do_cliente, da_equipe, qualquer], description: "sem_resposta: quem não respondeu" }
+    Automacao:
+      type: object
+      required: [id, nome, gatilho, configGatilho, condicoes, acoes, ativa, alteradaEm]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        gatilho: { $ref: "#/components/schemas/GatilhoAutomacao" }
+        configGatilho: { $ref: "#/components/schemas/ConfigGatilhoAutomacao" }
+        condicoes: { type: array, items: { $ref: "#/components/schemas/CondicaoAutomacao" } }
+        acoes: { type: array, items: { $ref: "#/components/schemas/AcaoAutomacao" } }
+        ativa: { type: boolean }
+        alteradaPor: { type: string }
+        alteradaEm: { type: string, format: date-time }
+    EntradaAutomacao:
+      type: object
+      required: [nome, gatilho, condicoes, acoes]
+      properties:
+        nome: { type: string, minLength: 1, maxLength: 80 }
+        gatilho: { $ref: "#/components/schemas/GatilhoAutomacao" }
+        configGatilho: { $ref: "#/components/schemas/ConfigGatilhoAutomacao" }
+        condicoes: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/CondicaoAutomacao" } }
+        acoes: { type: array, minItems: 1, maxItems: 10, items: { $ref: "#/components/schemas/AcaoAutomacao" } }
+    ExecucaoAutomacao:
+      type: object
+      required: [id, regraId, regraNome, resultado, criadaEm, acoes]
+      properties:
+        id: { type: string, format: uuid }
+        regraId: { type: string, format: uuid }
+        regraNome: { type: string }
+        conversaId: { type: string, format: uuid }
+        resultado: { type: string, enum: [sucesso, parcial, falhou, aguardando_horario, pulada] }
+        criadaEm: { type: string, format: date-time }
+        aguardarAte: { type: string, format: date-time }
+        acoes:
+          type: array
+          items:
+            type: object
+            required: [tipo, status, frase]
+            properties:
+              tipo: { type: string }
+              status: { type: string, enum: [sucesso, falhou, pulada, aguardando] }
+              motivo: { type: string, description: "código estável do motivo" }
+              frase: { type: string, description: "o motivo em pt-BR para a tela" }
     Aviso:
       type: object
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
@@ -1281,6 +1352,204 @@ paths:
                     type: array
                     items: { type: object, required: [id, recebidaEm, resultado], properties: { id: { type: string, format: uuid }, recebidaEm: { type: string, format: date-time }, resultado: { type: string, enum: [criado, repetido, recusado] }, motivo: { type: string }, contato: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } } } } }
                   proximoCursor: { type: string }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/automacoes:
+    get:
+      operationId: listarAutomacoes
+      summary: Regras de automação do escritório (spec 018)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-externos: []
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-agente: { ferramenta: listar_automacoes, autonomia: executar, descricao: "Lê as regras de automação do escritório e se estão ligadas", evento: nenhum }
+      responses:
+        "200":
+          description: Regras
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/Automacao" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarAutomacao
+      summary: Cria uma regra; nasce pausada
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-externos: []
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 32768 }
+      x-agente: nao
+      x-agente-motivo: "regra é decisão do admin: escolhe quem recebe mensagem e para onde vão os dados (spec 018)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntradaAutomacao" }
+            example: { nome: "Cobrar quem sumiu", gatilho: sem_resposta, configGatilho: { horas: 48, direcao: do_cliente }, condicoes: [], acoes: [{ tipo: mandar_mensagem, texto: "Oi {{primeiro_nome}}, ainda posso ajudar?", templateId: "8f14e45f-ceea-467a-9575-6d4f2a1b0c11" }] }
+      responses:
+        "201":
+          description: Criada (pausada)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automacao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Regra inválida (condição incompleta, template não aprovado, destino inexistente)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/automacoes/execucoes:
+    get:
+      operationId: listarExecucoesAutomacao
+      summary: O que as regras fizeram, a mais recente primeiro
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-externos: []
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-agente: { ferramenta: ler_execucoes_automacao, autonomia: executar, descricao: "Lê o que as automações fizeram e por que pularam ou falharam", evento: nenhum }
+      parameters:
+        - { name: regraId, in: query, schema: { type: string, format: uuid } }
+        - { name: resultado, in: query, schema: { type: string, enum: [sucesso, parcial, falhou, aguardando_horario, pulada] } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Execuções
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/ExecucaoAutomacao" } }, proximoCursor: { type: string } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/automacoes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: alterarAutomacao
+      summary: Muda nome, gatilho, condições e ações; manter o gatilho preserva a configuração dele
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-externos: []
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 32768 }
+      x-agente: nao
+      x-agente-motivo: "regra é decisão do admin: escolhe quem recebe mensagem e para onde vão os dados (spec 018)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntradaAutomacao" }
+            example: { nome: "Cobrar quem sumiu", gatilho: sem_resposta, configGatilho: { horas: 48, direcao: do_cliente }, condicoes: [], acoes: [{ tipo: mandar_mensagem, texto: "Oi {{primeiro_nome}}, ainda posso ajudar?", templateId: "8f14e45f-ceea-467a-9575-6d4f2a1b0c11" }] }
+      responses:
+        "200":
+          description: Regra
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automacao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarAutomacao
+      summary: Apaga a regra; para de rodar na hora
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-externos: []
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-agente: nao
+      x-agente-motivo: "regra é decisão do admin: escolhe quem recebe mensagem e para onde vão os dados (spec 018)"
+      responses:
+        "204": { description: Apagada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/automacoes/{id}/ligar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: ligarAutomacao
+      summary: Liga uma regra de automação
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-externos: []
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-agente: { ferramenta: ligar_automacao, autonomia: com-aprovacao, descricao: "Liga uma regra de automação", evento: automacao.alterada.v1 }
+      responses:
+        "200":
+          description: Regra
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automacao" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/automacoes/{id}/pausar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: pausarAutomacao
+      summary: Pausa uma regra de automação
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-externos: []
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-agente: { ferramenta: pausar_automacao, autonomia: com-aprovacao, descricao: "Pausa uma regra de automação", evento: automacao.alterada.v1 }
+      responses:
+        "200":
+          description: Regra
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automacao" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/automacoes/{id}/duplicar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: duplicarAutomacao
+      summary: Cria uma cópia pausada da regra
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-externos: []
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-agente: nao
+      x-agente-motivo: "regra é decisão do admin: escolhe quem recebe mensagem e para onde vão os dados (spec 018)"
+      responses:
+        "201":
+          description: Cópia (pausada)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automacao" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
