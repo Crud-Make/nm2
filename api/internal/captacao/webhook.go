@@ -1,0 +1,19 @@
+package captacao
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
+)
+
+// emitirLead avisa os webhooks do lead novo (spec 017) só com o que o formulário trouxe; sem consentimento nem extras.
+func emitirLead(ctx context.Context, tx pgx.Tx, r recebido, chegadaID, contatoID, conversaID pgtype.UUID) error {
+	return webhook.Emitir(ctx, tx, r.fonte.TenantID, webhook.LeadRecebido, chegadaID.String(), map[string]any{
+		"nome": r.lead.Nome, "telefone": r.fone, "email": r.lead.Email, "mensagem": r.lead.Mensagem,
+		"origem": r.fonte.Nome, "contatoId": contatoID.String(), "conversaId": conversaID.String(), "recebidoEm": time.Now().UTC(),
+	})
+}

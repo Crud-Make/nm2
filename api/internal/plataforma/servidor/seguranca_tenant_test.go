@@ -50,6 +50,12 @@ var fabricas = map[string]fabrica{
 	"/v1/fontes-de-lead/{id}/chegadas": fonteDoB,
 	// Resolver ou reabrir aviso do B dá 404 sem tocar nele.
 	"/v1/avisos/{id}": avisoDoB,
+	// Destino e entrega de webhook do B: 404 antes de chamar a URL do cliente.
+	"/v1/destinos-webhook/{id}":          destinoWebhookDoB,
+	"/v1/destinos-webhook/{id}/testar":   destinoWebhookDoB,
+	"/v1/destinos-webhook/{id}/segredo":  destinoWebhookDoB,
+	"/v1/destinos-webhook/{id}/entregas": destinoWebhookDoB,
+	"/v1/entregas-webhook/{id}/reenviar": entregaWebhookDoB,
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {
@@ -209,6 +215,33 @@ func avisoDoB(t *testing.T, pool *pgxpool.Pool) string {
 		INSERT INTO avisos (tenant_id, tipo, gravidade, titulo, corpo)
 		SELECT id, 'conexao_caiu', 'critico', 'Conexão caiu', '' FROM t RETURNING id`).Scan(&id)
 	if err != nil {
+		t.Fatal(err)
+	}
+	return id.String()
+}
+
+// destinoWebhookDoB cria num escritório novo um destino de webhook e devolve o id.
+func destinoWebhookDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	return idDoB(t, pool, `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id)
+		INSERT INTO destinos_webhook (tenant_id, nome, url, eventos, segredo_cifrado)
+		SELECT id, 'destino B', 'https://b.example.com', '{lead.recebido}', '\x00' FROM t RETURNING id`)
+}
+
+// entregaWebhookDoB cria num escritório novo um destino com uma entrega e devolve o id da entrega.
+func entregaWebhookDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	return idDoB(t, pool, `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id),
+		d AS (INSERT INTO destinos_webhook (tenant_id, nome, url, eventos, segredo_cifrado)
+			SELECT id, 'destino B', 'https://b.example.com', '{lead.recebido}', '\x00' FROM t RETURNING tenant_id, id)
+		INSERT INTO entregas_webhook (tenant_id, destino_id, id_entrega, evento, corpo)
+		SELECT tenant_id, id, gen_random_uuid(), 'lead.recebido', '{}' FROM d RETURNING id`)
+}
+
+func idDoB(t *testing.T, pool *pgxpool.Pool, sql string) string {
+	t.Helper()
+	var id pgtype.UUID
+	if err := pool.QueryRow(t.Context(), sql).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id.String()

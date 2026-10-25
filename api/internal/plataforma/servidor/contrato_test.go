@@ -17,6 +17,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agenda/google"
 	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/captacao"
+	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 	"github.com/Crud-Make/nm2/api/internal/conexao"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
@@ -152,6 +153,7 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	}
 	todas = append(todas, hub.Rotas(t.Context(), usuarios.Validador())...)
 	todas = append(todas, aviso.Rotas(usuarios.Validador(), pool)...)
+	todas = append(todas, webhook.New(pool, c).Rotas(usuarios.Validador())...)
 	return append(todas, captacao.New(pool, c, "https://gate.invalid", nil).Rotas(usuarios.Validador())...)
 }
 
