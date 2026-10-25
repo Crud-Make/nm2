@@ -29,6 +29,7 @@ type execucao struct {
 	c                   conversa.Contexto
 	papel               db.LerPapelParaTurnoRow
 	rajada              []string // as entradas depois da última saída: o que o turno responde
+	midiaSemTexto       bool     // a rajada tem áudio ou outra mídia, que o modelo não lê
 	saidas              []string // as últimas saídas, a mais nova primeiro (veto de repetição e aviso)
 	inicio              time.Time
 	enviadas            int
@@ -36,10 +37,11 @@ type execucao struct {
 	contaVeto           map[string]int
 	ferramentas         []string
 	uso                 ia.Uso
-	resultado, motivo   string
+	resultado           string
+	motivo              motivo
 }
 
-func (e *execucao) encerrar(resultado, motivo string) { e.resultado, e.motivo = resultado, motivo }
+func (e *execucao) encerrar(resultado string, m motivo) { e.resultado, e.motivo = resultado, m }
 
 func (e *execucao) terminou() bool { return e.resultado != "" }
 
@@ -78,15 +80,15 @@ func (t *Turno) abrir(ctx context.Context, tenant, conv pgtype.UUID, inicio time
 	if err != nil {
 		return nil, fmt.Errorf("abrir turno: %w", err)
 	}
-	e := &execucao{tenant: tenant, conv: conv, turno: turno, c: c, papel: papel, inicio: inicio,
-		rajada: rajada(c.Mensagens), contaVeto: map[string]int{}}
+	e := &execucao{tenant: tenant, conv: conv, turno: turno, c: c, papel: papel, inicio: inicio, contaVeto: map[string]int{}}
+	e.rajada, e.midiaSemTexto = rajada(c.Mensagens)
 	return e, t.preparar(ctx, e)
 }
 
 // preparar aplica os filtros sem modelo (cenário 3) e lê as últimas saídas.
 func (t *Turno) preparar(ctx context.Context, e *execucao) error {
-	if resultado, motivo := filtro(e.c); resultado != "" {
-		e.encerrar(resultado, motivo)
+	if resultado, m := filtro(e.c); resultado != "" {
+		e.encerrar(resultado, m)
 		return nil
 	}
 	var err error
@@ -97,33 +99,35 @@ func (t *Turno) preparar(ctx context.Context, e *execucao) error {
 }
 
 // filtro devolve o resultado e o motivo de um turno que termina sem modelo; vazio é seguir.
-func filtro(c conversa.Contexto) (resultado, motivo string) {
+func filtro(c conversa.Contexto) (string, motivo) {
 	ms := c.Mensagens
 	switch {
 	case c.CanalCaiu:
-		return resultadoFiltrado, "canal desconectado"
+		return resultadoFiltrado, fimCanal
 	case c.Atendimento != "ia":
-		return resultadoFiltrado, "A conversa não está com o atendimento automático"
+		return resultadoFiltrado, fimForaDaIA
 	case c.Bloqueado:
-		return resultadoFiltrado, "Contato bloqueado"
+		return resultadoFiltrado, fimBloqueado
 	case len(ms) > 0 && ms[len(ms)-1].Direcao != "entrada" && ms[len(ms)-1].Autor == "ia":
 		// Só um turno retomado chega aqui com a resposta da IA por último: ela saiu antes da falha.
-		return resultadoRespondeu, "A resposta saiu antes da falha"
+		return resultadoRespondeu, fimRespondeuAntes
 	case len(ms) > 0 && ms[len(ms)-1].Direcao != "entrada":
-		return resultadoFiltrado, "Mensagem já respondida"
+		return resultadoFiltrado, fimJaRespondida
 	}
-	return "", ""
+	return "", motivo{}
 }
 
 // rajada são os textos das entradas depois da última saída: o pedido de pessoa olha todos (cenário 14).
-func rajada(ms []conversa.MensagemDoContexto) []string {
+// midia diz se alguma delas não é texto.
+func rajada(ms []conversa.MensagemDoContexto) (textos []string, midia bool) {
 	i := len(ms)
 	for i > 0 && ms[i-1].Direcao == "entrada" {
 		i--
 	}
-	textos := make([]string, 0, len(ms)-i)
+	textos = make([]string, 0, len(ms)-i)
 	for _, m := range ms[i:] {
 		textos = append(textos, m.Texto)
+		midia = midia || m.Tipo != "text"
 	}
-	return textos
+	return textos, midia
 }

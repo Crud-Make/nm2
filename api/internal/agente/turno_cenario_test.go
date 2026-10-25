@@ -113,8 +113,13 @@ func (c *cenario) exec(t *testing.T, sql string, args ...any) {
 // receber faz o que o processar do webhook faz: grava a entrada e pede o turno na mesma transação.
 func (c *cenario) receber(t *testing.T, cliente, texto string) pgtype.UUID {
 	t.Helper()
+	return c.receberTipo(t, cliente, "text", texto)
+}
+
+func (c *cenario) receberTipo(t *testing.T, cliente, tipo, texto string) pgtype.UUID {
+	t.Helper()
 	var conv pgtype.UUID
-	corpo, err := json.Marshal(map[string]any{"type": "text", "text": map[string]string{"body": texto}})
+	corpo, err := json.Marshal(map[string]any{"type": tipo, "text": map[string]string{"body": texto}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +130,7 @@ func (c *cenario) receber(t *testing.T, cliente, texto string) pgtype.UUID {
 		}
 		r, err := conversa.RegistrarRecebida(t.Context(), tx, conversa.Mensagem{
 			TenantID: c.tenant, ContatoID: contatoID, Canal: "whatsapp", IDExterno: "wamid." + aleatorio(t),
-			Tipo: "text", Previa: texto, Conteudo: corpo, EnviadaEm: time.Now(), CanalWhatsappID: c.numero,
+			Tipo: tipo, Previa: texto, Conteudo: corpo, EnviadaEm: time.Now(), CanalWhatsappID: c.numero,
 		})
 		if err != nil {
 			return err
@@ -139,11 +144,19 @@ func (c *cenario) receber(t *testing.T, cliente, texto string) pgtype.UUID {
 // rodar roda o turno da conversa como o worker rodaria na tentativa dada.
 func (c *cenario) rodar(t *testing.T, conv pgtype.UUID, tentativa int) error {
 	t.Helper()
+	return c.rodarNa(t.Context(), conv, tentativa)
+}
+
+func (c *cenario) rodarCom(ctx context.Context, conv pgtype.UUID) error {
+	return c.rodarNa(ctx, conv, 1)
+}
+
+func (c *cenario) rodarNa(ctx context.Context, conv pgtype.UUID, tentativa int) error {
 	job := &river.Job[TurnoArgs]{
 		JobRow: &rivertype.JobRow{Attempt: tentativa, MaxAttempts: tentativas},
 		Args:   TurnoArgs{TenantID: c.tenant.String(), ConversaID: conv.String()},
 	}
-	return c.turno.trabalhar(t.Context(), c.fila, job)
+	return c.turno.trabalhar(ctx, c.fila, job)
 }
 
 type registro struct{ resultado, motivo, vetos string }

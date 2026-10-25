@@ -14,15 +14,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
-// motivosDoVeto são os motivos da passagem quando o mesmo veto barra 3 vezes (cenário 20).
-var motivosDoVeto = map[string]string{
-	VetoJanela:         "A janela de 24 h do WhatsApp fechou",
-	VetoPromessa:       "O assunto pede promessa que só o advogado pode fazer",
-	VetoTermoInterno:   "A resposta automática foi barrada três vezes",
-	VetoRepeticao:      "O atendimento automático estava se repetindo",
-	VetoNegaAutomatico: "O cliente perguntou se fala com uma pessoa",
-}
-
 // responder passa o texto pelos vetos e envia com a chave <turno>:<n> (cenários 10, 11 e 19).
 func (t *Turno) responder(ctx context.Context, e *execucao, texto string) (ia.Resultado, error) {
 	if e.enviadas >= maxEnvios {
@@ -69,7 +60,7 @@ func (t *Turno) enviar(ctx context.Context, e *execucao, texto string) (ia.Resul
 	var longo *conversa.TextoLongoError
 	switch {
 	case errors.Is(err, conversa.ErrNaoEstaComIA) || errors.Is(err, contato.ErrBloqueado):
-		e.encerrar(resultadoFiltrado, "A conversa saiu do atendimento automático")
+		e.encerrar(resultadoFiltrado, fimForaDaIA)
 		return recusa("A conversa não está mais com você."), nil
 	case errors.Is(err, conversa.ErrJanelaFechada):
 		return t.vetar(ctx, e, &Veto{Codigo: VetoJanela, ParaOModelo: "A janela de 24 h fechou."})
@@ -91,15 +82,11 @@ func (t *Turno) vetar(ctx context.Context, e *execucao, v *Veto) (ia.Resultado, 
 	e.vetos = append(e.vetos, v.Codigo)
 	e.contaVeto[v.Codigo]++
 	if v.Codigo == VetoAtendimento {
-		e.encerrar(resultadoFiltrado, "A conversa saiu do atendimento automático")
+		e.encerrar(resultadoFiltrado, fimForaDaIA)
 		return recusa(v.ParaOModelo), nil
 	}
 	if e.contaVeto[v.Codigo] >= limiteDoMesmoVeto {
-		motivo, ok := motivosDoVeto[v.Codigo]
-		if !ok {
-			motivo = motivoFalhou
-		}
-		return recusa(v.ParaOModelo), t.passar(ctx, e, motivo)
+		return recusa(v.ParaOModelo), t.passar(ctx, e, motivoDoVeto(v.Codigo))
 	}
 	return recusa(v.ParaOModelo), nil
 }

@@ -49,12 +49,13 @@ func (t *Turno) executar(ctx context.Context, e *execucao, chamadas []ia.Chamada
 	for _, c := range chamadas {
 		r := ia.Resultado{Conteudo: "O turno já terminou.", Erro: true}
 		if !e.terminou() {
-			e.ferramentas = append(e.ferramentas, c.Nome)
+			nome := nomeConhecido(c.Nome)
+			e.ferramentas = append(e.ferramentas, nome)
 			var err error
 			if r, err = t.chamar(ctx, e, c); err != nil {
 				return nil, err
 			}
-			slog.InfoContext(ctx, "agente: ferramenta", "ferramenta", c.Nome, "erro", r.Erro)
+			slog.InfoContext(ctx, "agente: ferramenta", "ferramenta", nome, "erro", r.Erro)
 		}
 		r.ChamadaID = c.ID
 		resultados = append(resultados, r)
@@ -75,7 +76,7 @@ func (t *Turno) chamar(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resul
 		if err := json.Unmarshal(c.Entrada, &in); err != nil || in.Motivo == "" || len([]rune(in.Motivo)) > 300 {
 			return recusa("Informe o motivo da passagem, até 300 caracteres."), nil
 		}
-		return ok("Conversa passada à equipe."), t.passar(ctx, e, in.Motivo)
+		return ok("Conversa passada à equipe."), t.passar(ctx, e, motivo{"modelo_passou", in.Motivo})
 	case ferramentaHorarios:
 		return t.lerHorarios(ctx, e)
 	case ferramentaMarcar:
@@ -108,6 +109,16 @@ func (t *Turno) marcar(ctx context.Context, e *execucao, inicio time.Time) (ia.R
 		return recusa("Não deu para marcar esse horário; leia os horários livres de novo."), nil
 	}
 	return emJSON(map[string]time.Time{"inicio": r.Inicio.Time, "fim": r.Fim.Time})
+}
+
+// nomeConhecido: o nome vem do modelo; fora da lista, o registro e o log levam só "desconhecida".
+func nomeConhecido(nome string) string {
+	for _, f := range ferramentas {
+		if f.Nome == nome {
+			return nome
+		}
+	}
+	return "desconhecida"
 }
 
 func emJSON(v any) (ia.Resultado, error) {

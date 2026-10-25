@@ -12,9 +12,6 @@ import (
 // errRecomecar: o cliente escreveu de novo antes do 1º envio; o turno recomeça com a mensagem nova (cenário 6).
 var errRecomecar = errors.New("agente: cliente escreveu de novo")
 
-// motivoRecusou: o provedor recusou responder; quem decide é a equipe.
-const motivoRecusou = "O atendimento automático não soube responder"
-
 // correcaoMudo é a correção única do turno mudo (cenário 9).
 const correcaoMudo = "Sua resposta não chegou ao cliente: para falar com ele, use a ferramenta responder_cliente."
 
@@ -23,8 +20,12 @@ func (t *Turno) conduzir(ctx context.Context, e *execucao) error {
 	if e.terminou() {
 		return nil
 	}
-	if motivo := PediuPessoa(e.rajada, e.papel.PalavrasPassagem); motivo != "" {
-		return t.passar(ctx, e, motivo)
+	if texto := PediuPessoa(e.rajada, e.papel.PalavrasPassagem); texto != "" {
+		return t.passar(ctx, e, motivoDaPessoa(texto))
+	}
+	if e.midiaSemTexto {
+		// Áudio ainda não vira texto (spec 018, fora do escopo): o modelo não responderia ao que não leu.
+		return t.passar(ctx, e, fimMidia)
 	}
 	if err := t.Conversas.MostrarDigitando(ctx, e.tenant, e.c); err != nil {
 		slog.WarnContext(ctx, "agente: digitando não saiu", "erro", err)
@@ -37,9 +38,9 @@ func (t *Turno) conduzir(ctx context.Context, e *execucao) error {
 		return nil
 	case e.enviadas == 0:
 		// Nunca sem resposta: o modelo calou mesmo depois da correção.
-		return t.passar(ctx, e, motivoFalhou)
+		return t.passar(ctx, e, fimMudo)
 	}
-	e.encerrar(resultadoRespondeu, "")
+	e.encerrar(resultadoRespondeu, fimRespondeu)
 	return nil
 }
 
@@ -51,7 +52,7 @@ func (t *Turno) laco(ctx context.Context, e *execucao) error {
 		r, err := t.Modelo.Conversar(ctx, p)
 		e.somar(r.Uso)
 		if errors.Is(err, ia.ErrRecusado) {
-			return t.passar(ctx, e, motivoRecusou)
+			return t.passar(ctx, e, fimRecusou)
 		}
 		if err != nil {
 			return fmt.Errorf("conversar com o modelo: %w", err)

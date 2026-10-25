@@ -20,18 +20,16 @@ import (
 
 // Freios do turno (spec 018, cenários 2, 6, 8, 10, 12 e 20); padrão no servidor, sem tela.
 const (
-	agrupar            = 8 * time.Second
-	maxPassos          = 10
-	maxEnvios          = 3
-	tetoRespostaVelha  = 120 * time.Second
-	tentativas         = 5
-	limiteDoMesmoVeto  = 3
-	maxTokensResposta  = 1024
-	tetoDoTurno        = 15 * time.Minute
-	esperaTrava        = 5 * time.Second
-	prazoDestravar     = 5 * time.Second
-	motivoChaveRecusou = "A chave da IA foi recusada"
-	motivoFalhou       = "O atendimento automático falhou"
+	agrupar           = 8 * time.Second
+	maxPassos         = 10
+	maxEnvios         = 3
+	tetoRespostaVelha = 120 * time.Second
+	tentativas        = 5
+	limiteDoMesmoVeto = 3
+	maxTokensResposta = 1024
+	tetoDoTurno       = 15 * time.Minute
+	esperaTrava       = 5 * time.Second
+	prazoGravar       = 5 * time.Second
 )
 
 // TurnoArgs é o job agente.turno: uma conversa a responder; a mensagem gatilho é a última entrada quando roda.
@@ -67,7 +65,7 @@ func NewTurno(d Dependencias) *Turno {
 	return &Turno{Dependencias: d, vetos: NewVetos(d.Modelo), agora: time.Now}
 }
 
-// Timeout cobre 10 passos de até 120 s cada com folga; a conexão da trava nunca passa disso.
+// Timeout é o prazo da trava da conversa: o job nunca roda além dele.
 func (*Turno) Timeout(*river.Job[TurnoArgs]) time.Duration { return tetoDoTurno }
 
 // Work atende a interface do River; o trabalho fica em trabalhar, testável sem o worker rodando.
@@ -75,39 +73,31 @@ func (t *Turno) Work(ctx context.Context, job *river.Job[TurnoArgs]) error {
 	return t.trabalhar(ctx, river.ClientFromContext[pgx.Tx](ctx), job)
 }
 
-// trabalhar trava a conversa numa conexão dedicada (trava de sessão: nada de transação aberta durante a IA).
+// trabalhar trava a conversa e roda o turno; trava ocupada espera e tenta de novo (cenário 4).
 func (t *Turno) trabalhar(ctx context.Context, fila *river.Client[pgx.Tx], job *river.Job[TurnoArgs]) error {
 	var tenant, conv pgtype.UUID
 	if err := errors.Join(tenant.Scan(job.Args.TenantID), conv.Scan(job.Args.ConversaID)); err != nil {
 		return river.JobCancel(fmt.Errorf("ids do turno inválidos: %w", err))
 	}
-	conn, err := t.Pool.Acquire(ctx)
-	if err != nil {
-		return fmt.Errorf("conexão da trava do turno: %w", err)
-	}
-	defer conn.Release()
-	travou, err := db.New(conn).TravarConversa(ctx, conv)
+	// A trava é uma linha com prazo, não uma conexão segura: o pool é pequeno e a IA demora (prazo cobre queda).
+	q := db.New(t.Pool)
+	ate := pgtype.Timestamptz{Time: t.agora().Add(tetoDoTurno), Valid: true}
+	travou, err := q.TravarConversa(ctx, db.TravarConversaParams{TenantID: tenant, ConversaID: conv, Ate: ate})
 	if err != nil {
 		return fmt.Errorf("travar conversa: %w", err)
 	}
 	if !travou {
 		return river.JobSnooze(esperaTrava)
 	}
-	defer destravar(ctx, conn, conv)
+	defer t.destravar(ctx, tenant, conv)
 	return t.rodar(ctx, fila, job, tenant, conv)
 }
 
-// destravar solta a trava na mesma conexão; se falhar, fecha a conexão, e o Postgres solta a trava com ela.
-func destravar(ctx context.Context, conn *pgxpool.Conn, conv pgtype.UUID) {
-	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoDestravar)
+func (t *Turno) destravar(ctx context.Context, tenant, conv pgtype.UUID) {
+	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoGravar)
 	defer cancelar()
-	err := db.New(conn).DestravarConversa(ctx, conv)
-	if err == nil {
-		return
-	}
-	slog.ErrorContext(ctx, "agente: destravar conversa falhou; fechando a conexão", "erro", err)
-	if err := conn.Conn().Close(ctx); err != nil {
-		slog.ErrorContext(ctx, "agente: fechar conexão da trava", "erro", err)
+	if err := db.New(t.Pool).DestravarConversa(ctx, db.DestravarConversaParams{TenantID: tenant, ConversaID: conv}); err != nil {
+		slog.ErrorContext(ctx, "agente: destravar conversa falhou; a trava vence no prazo", "erro", err)
 	}
 }
 
@@ -120,8 +110,12 @@ func (t *Turno) rodar(ctx context.Context, fila *river.Client[pgx.Tx], job *rive
 			return err
 		}
 		err = t.conduzir(ctx, e)
+		// Toda tentativa grava o que gastou, inclusive a que falhou (cenário 25).
+		if errUso := t.gravarUso(ctx, e); errUso != nil {
+			return errors.Join(err, errUso)
+		}
 		if errors.Is(err, errRecomecar) {
-			e.encerrar(resultadoFiltrado, "O cliente escreveu de novo antes da resposta")
+			e.encerrar(resultadoFiltrado, fimClienteEscreveu)
 			if err := t.fechar(ctx, fila, e); err != nil {
 				return err
 			}
@@ -139,9 +133,9 @@ func (t *Turno) depoisDaFalha(ctx context.Context, fila *river.Client[pgx.Tx], j
 	slog.WarnContext(ctx, "agente: turno falhou", "tentativa", job.Attempt, "erro", err)
 	switch {
 	case errors.Is(err, ia.ErrChaveRecusada):
-		return river.JobCancel(errors.Join(err, t.falhar(ctx, fila, e, motivoChaveRecusou)))
+		return river.JobCancel(errors.Join(err, t.falhar(ctx, fila, e, fimChaveRecusou)))
 	case job.Attempt >= job.MaxAttempts:
-		return errors.Join(err, t.falhar(ctx, fila, e, motivoFalhou))
+		return errors.Join(err, t.falhar(ctx, fila, e, fimFalhou))
 	}
 	return err
 }

@@ -10,18 +10,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/conversa"
 )
 
-// PedirTurno agenda o turno da conversa na transação da mensagem nova (cenário 1). Com um turno da conversa ainda
-// esperando, a mensagem vai junto nele: a janela de 8 s conta do 1º job e não desliza (cenário 2). Um turno já
-// rodando não segura a mensagem nova: ela ganha o próprio job, que espera a trava da conversa.
+// PedirTurno agenda o turno da conversa na transação da mensagem nova (cenário 1), só com o Atendimento ligado e a
+// conversa com a IA. Com um turno da conversa ainda esperando, a mensagem vai junto nele: a janela de 8 s conta do
+// 1º job e não desliza (cenário 2). Um turno já rodando ou repetindo não segura a mensagem nova: ela ganha o
+// próprio job, que espera a trava da conversa.
 func PedirTurno(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], tenant, conv pgtype.UUID) error {
+	pode, err := podePedir(ctx, tx, tenant, conv)
+	if err != nil || !pode {
+		return err
+	}
 	marca, err := json.Marshal(map[string]string{"conversa": conv.String()})
 	if err != nil {
 		return fmt.Errorf("marca do turno: %w", err)
 	}
 	espera := river.NewJobListParams().First(1).Kinds(TurnoArgs{}.Kind()).Metadata(string(marca)).
-		States(rivertype.JobStateAvailable, rivertype.JobStateScheduled, rivertype.JobStateRetryable)
+		States(rivertype.JobStateAvailable, rivertype.JobStateScheduled)
 	esperando, err := fila.JobListTx(ctx, tx, espera)
 	if err != nil {
 		return fmt.Errorf("procurar turno esperando: %w", err)
@@ -35,4 +43,19 @@ func PedirTurno(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], tena
 		return fmt.Errorf("agendar turno: %w", err)
 	}
 	return nil
+}
+
+func podePedir(ctx context.Context, tx pgx.Tx, tenant, conv pgtype.UUID) (bool, error) {
+	ligado, err := db.New(tx).AtendimentoLigado(ctx, tenant)
+	if err != nil {
+		return false, fmt.Errorf("atendimento ligado: %w", err)
+	}
+	if !ligado {
+		return false, nil
+	}
+	atendimento, err := conversa.AtendimentoDe(ctx, tx, tenant, conv)
+	if err != nil {
+		return false, err
+	}
+	return atendimento == "ia", nil
 }

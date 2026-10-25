@@ -59,6 +59,18 @@ func RegistrarRecebida(ctx context.Context, tx pgx.Tx, m Mensagem) (Recebida, er
 	return r, avisar(ctx, q, m.ref(), AvisoMensagemNova)
 }
 
+// AtendimentoDe diz quem cuida da conversa (ia, aguardando_humano ou humano); de outro tenant dá ErrNaoEncontrada.
+func AtendimentoDe(ctx context.Context, b Banco, tenantID, conversaID pgtype.UUID) (string, error) {
+	atendimento, err := db.New(b).AtendimentoDaConversa(ctx, db.AtendimentoDaConversaParams{TenantID: tenantID, ID: conversaID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNaoEncontrada
+	}
+	if err != nil {
+		return "", fmt.Errorf("atendimento da conversa: %w", err)
+	}
+	return atendimento, nil
+}
+
 // inserir garante a conversa e grava a mensagem; o id da mensagem vem vazio quando o id externo já existia.
 func inserir(ctx context.Context, q *db.Queries, m Mensagem, direcao, status string) (conversaID, mensagemID pgtype.UUID, err error) {
 	em := pgtype.Timestamptz{Time: m.EnviadaEm, Valid: true}

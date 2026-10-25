@@ -1,0 +1,51 @@
+package agente
+
+// motivo é por que o turno terminou: o código vai ao log (nunca texto livre); o texto, ao registro e à Central.
+type motivo struct{ codigo, texto string }
+
+// Textos que o aviso ao cliente distingue (AvisoDaPassagem): falha técnica não é assunto para o advogado.
+const (
+	motivoChaveRecusou = "A chave da IA foi recusada"
+	motivoFalhou       = "O atendimento automático falhou"
+)
+
+// Motivos fixos do turno; o de passar_ao_humano vem do modelo e só o código dele vai ao log.
+var (
+	fimRespondeu       = motivo{"respondeu", ""}
+	fimCanal           = motivo{"canal_desconectado", "canal desconectado"}
+	fimForaDaIA        = motivo{"fora_da_ia", "A conversa não está com o atendimento automático"}
+	fimBloqueado       = motivo{"contato_bloqueado", "Contato bloqueado"}
+	fimJaRespondida    = motivo{"ja_respondida", "Mensagem já respondida"}
+	fimRespondeuAntes  = motivo{"resposta_antes_da_falha", "A resposta saiu antes da falha"}
+	fimClienteEscreveu = motivo{"cliente_escreveu_de_novo", "O cliente escreveu de novo antes da resposta"}
+	fimMidia           = motivo{"midia_sem_texto", "O cliente mandou áudio; ainda não transcrevemos"}
+	fimMudo            = motivo{"modelo_mudo", motivoFalhou}
+	fimRecusou         = motivo{"modelo_recusou", "O atendimento automático não soube responder"}
+	fimChaveRecusou    = motivo{"chave_recusada", motivoChaveRecusou}
+	fimFalhou          = motivo{"falhou", motivoFalhou}
+)
+
+// motivosDoVeto são os textos da passagem quando o mesmo veto barra 3 vezes (cenário 20).
+var motivosDoVeto = map[string]string{
+	VetoJanela:         "A janela de 24 h do WhatsApp fechou",
+	VetoPromessa:       "O assunto pede promessa que só o advogado pode fazer",
+	VetoTermoInterno:   "A resposta automática foi barrada três vezes",
+	VetoRepeticao:      "O atendimento automático estava se repetindo",
+	VetoNegaAutomatico: "O cliente perguntou se fala com uma pessoa",
+}
+
+func motivoDoVeto(codigo string) motivo {
+	texto, ok := motivosDoVeto[codigo]
+	if !ok {
+		texto = motivoFalhou
+	}
+	return motivo{"veto_" + codigo, texto}
+}
+
+// motivoDaPessoa dá o código do motivo que o detector sem modelo devolveu (cenários 13 e 32).
+func motivoDaPessoa(texto string) motivo {
+	if texto == MotivoPediuPessoa {
+		return motivo{"pediu_pessoa", texto}
+	}
+	return motivo{"assunto_advogado", texto}
+}

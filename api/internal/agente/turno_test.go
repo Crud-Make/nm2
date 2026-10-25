@@ -9,9 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 )
@@ -84,6 +86,14 @@ func TestTurno_FiltroSemModelo(t *testing.T) {
 		},
 		"conversa com humano": func(c *cenario) {
 			c.exec(t, `UPDATE conversas SET atendimento = 'aguardando_humano', aguardando_desde = now() WHERE tenant_id = $1`, c.tenant)
+		}, "contato bloqueado": func(c *cenario) {
+			c.emTx(t, func(tx pgx.Tx) error {
+				var contatoID pgtype.UUID
+				if err := tx.QueryRow(t.Context(), `SELECT contato_id FROM conversas WHERE tenant_id = $1`, c.tenant).Scan(&contatoID); err != nil {
+					return err
+				}
+				return contato.Bloquear(t.Context(), tx, c.tenant, contatoID, pgtype.UUID{})
+			})
 		},
 	}
 	for nome, preparar := range casos {
@@ -135,7 +145,7 @@ func TestTurno_MudoDuasVezesPassa(t *testing.T) {
 	if err := c.rodar(t, conv, 1); err != nil {
 		t.Fatal(err)
 	}
-	if at, motivo := c.atendimento(t, conv); at != "aguardando_humano" || motivo != motivoFalhou {
+	if at, motivo := c.atendimento(t, conv); at != "aguardando_humano" || motivo != fimMudo.texto {
 		t.Errorf("atendimento = %s (%s), quero passada", at, motivo)
 	}
 	if len(c.meta.enviados()) != 1 {
@@ -203,7 +213,7 @@ func TestTurno_ChaveRecusadaCancelaEPassa(t *testing.T) {
 	if !errors.As(err, &cancelado) {
 		t.Fatalf("erro = %v, quero o job cancelado", err)
 	}
-	if at, motivo := c.atendimento(t, conv); at != "aguardando_humano" || motivo != motivoChaveRecusou {
+	if at, motivo := c.atendimento(t, conv); at != "aguardando_humano" || motivo != fimChaveRecusou.texto {
 		t.Errorf("atendimento = %s (%s)", at, motivo)
 	}
 	var critico int
@@ -247,7 +257,7 @@ func TestTurno_QuintaFalhaPassa(t *testing.T) {
 	if err := c.rodar(t, conv, tentativas); !errors.Is(err, ia.ErrIndisponivel) {
 		t.Fatalf("5ª tentativa = %v", err)
 	}
-	if at, motivo := c.atendimento(t, conv); at != "aguardando_humano" || motivo != motivoFalhou {
+	if at, motivo := c.atendimento(t, conv); at != "aguardando_humano" || motivo != fimFalhou.texto {
 		t.Errorf("atendimento = %s (%s)", at, motivo)
 	}
 	if r := c.turnos(t, conv); len(r) != 1 || r[0].resultado != resultadoFalhou {
@@ -285,16 +295,17 @@ func TestTurno_RespostaVelhaRecomeca(t *testing.T) {
 func TestTurno_RespostaVelhaDepoisDe120sSai(t *testing.T) {
 	c := novoCenario(t, iateste.Chamadas(enviarTexto("1", "velha")), iateste.Texto(""))
 	conv := c.receber(t, "5511900000013", "oi")
-	c.turno.Modelo = &modeloComEfeito{Modelo: c.modelo, antes: func() { c.receber(t, "5511900000013", "alô?") }}
-	inicio := time.Now()
-	chamadas := 0
+	inicio, passou := time.Now(), false
 	c.turno.agora = func() time.Time {
-		chamadas++
-		if chamadas == 1 {
-			return inicio
+		if passou {
+			return inicio.Add(tetoRespostaVelha + time.Second)
 		}
-		return inicio.Add(tetoRespostaVelha + time.Second)
+		return inicio
 	}
+	c.turno.Modelo = &modeloComEfeito{Modelo: c.modelo, antes: func() {
+		c.receber(t, "5511900000013", "alô?")
+		passou = true
+	}}
 	if err := c.rodar(t, conv, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +328,58 @@ func TestTurno_RecusaDoModeloPassa(t *testing.T) {
 	if err := c.rodar(t, conv, 1); err != nil {
 		t.Fatal(err)
 	}
-	if at, motivo := c.atendimento(t, conv); at != "aguardando_humano" || motivo != motivoRecusou {
+	if at, motivo := c.atendimento(t, conv); at != "aguardando_humano" || motivo != fimRecusou.texto {
 		t.Errorf("atendimento = %s (%s)", at, motivo)
+	}
+}
+
+// Cenário 1: desligado ou conversa fora da IA não gera job; a rajada com a IA gera um só.
+func TestPedirTurno_SoComAtendimentoLigadoEConversaNaIA(t *testing.T) {
+	c := novoCenario(t)
+	c.exec(t, `UPDATE agentes SET ligado = false WHERE tenant_id = $1`, c.tenant)
+	desligado := c.receber(t, "5511900000016", "oi")
+	if n := c.jobs(t, "agente.turno", desligado); n != 0 {
+		t.Errorf("desligado gerou %d jobs", n)
+	}
+	c.exec(t, `UPDATE agentes SET ligado = true WHERE tenant_id = $1`, c.tenant)
+	c.exec(t, `UPDATE conversas SET atendimento = 'aguardando_humano', aguardando_desde = now() WHERE tenant_id = $1`, c.tenant)
+	if n := c.jobs(t, "agente.turno", c.receber(t, "5511900000016", "alô")); n != 0 {
+		t.Errorf("conversa com humano gerou %d jobs", n)
+	}
+}
+
+// Fora do escopo da spec 018: áudio ainda não vira texto; passa ao humano sem chamar o modelo.
+func TestTurno_AudioSemTextoPassa(t *testing.T) {
+	c := novoCenario(t)
+	conv := c.receber(t, "5511900000017", "oi")
+	c.receberTipo(t, "5511900000017", "audio", "")
+	if err := c.rodar(t, conv, 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.modelo.Pedidos()) != 0 {
+		t.Error("áudio foi ao modelo")
+	}
+	if at, motivo := c.atendimento(t, conv); at != "aguardando_humano" || motivo != fimMidia.texto {
+		t.Errorf("atendimento = %s (%s)", at, motivo)
+	}
+}
+
+// classificadorFora é o classificador dos vetos fora do ar.
+type classificadorFora struct{}
+
+func (classificadorFora) Conversar(context.Context, ia.Pedido) (ia.Resposta, error) {
+	return ia.Resposta{}, ia.ErrIndisponivel
+}
+
+// Veto de risco jurídico não falha aberto: sem classificador, nada sai e o job repete.
+func TestTurno_ClassificadorForaNaoEnvia(t *testing.T) {
+	c := novoCenario(t, iateste.Chamadas(enviarTexto("1", "Olá!")))
+	c.turno.vetos = NewVetos(classificadorFora{})
+	conv := c.receber(t, "5511900000018", "oi")
+	if err := c.rodar(t, conv, 1); !errors.Is(err, ia.ErrIndisponivel) {
+		t.Fatalf("erro = %v, quero repetir", err)
+	}
+	if len(c.meta.enviados()) != 0 {
+		t.Errorf("enviou sem o classificador: %q", c.meta.enviados())
 	}
 }

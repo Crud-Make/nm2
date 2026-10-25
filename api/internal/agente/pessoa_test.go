@@ -1,9 +1,13 @@
 package agente
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/Crud-Make/nm2/api/nicho/advocacia"
+)
 
 func TestPediuPessoa(t *testing.T) {
-	nicho := palavrasIniciais()
+	nicho := advocacia.Palavras()
 	casos := []struct {
 		nome     string
 		textos   []string
@@ -43,7 +47,7 @@ func TestPediuPessoa(t *testing.T) {
 
 // A lista do nicho não repete os pedidos de pessoa: cada frase cai em um motivo só.
 func TestPalavrasDoNichoNaoRepetemPedidoDePessoa(t *testing.T) {
-	for _, p := range palavrasIniciais() {
+	for _, p := range advocacia.Palavras() {
 		if PediuPessoa([]string{p}, nil) != "" {
 			t.Errorf("%q está no nicho e também em pedidosDePessoa", p)
 		}
