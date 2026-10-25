@@ -244,12 +244,13 @@ FROM (SELECT p.tenant_id, p.id FROM mensagens p
 WHERE m.tenant_id = alvo.tenant_id AND m.id = alvo.id AND m.status = 'enviando'
 RETURNING m.tenant_id, m.conversa_id;
 
--- name: PassarAoHumano :exec
+-- name: PassarAoHumano :many
 -- Só tira da IA: conversa já aguardando ou com atendente fica como está.
 UPDATE conversas
 SET atendimento = 'aguardando_humano', motivo = sqlc.arg(motivo), aguardando_desde = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND contato_id = sqlc.arg(contato_id) AND canal = sqlc.arg(canal)
-  AND atendimento = 'ia';
+  AND atendimento = 'ia'
+RETURNING id;
 
 -- name: IniciarConversaDeLead :one
 -- Lead novo: a conversa nasce já com a prévia; se o contato já tinha conversa, ela fica como está.

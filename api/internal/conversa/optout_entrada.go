@@ -21,13 +21,14 @@ func TratarOptOut(ctx context.Context, tx pgx.Tx, m Mensagem, mensagemID pgtype.
 	case contato.Inequivoco:
 		return contato.Bloquear(ctx, tx, m.TenantID, m.ContatoID, mensagemID)
 	case contato.Provavel:
-		err := db.New(tx).PassarAoHumano(ctx, db.PassarAoHumanoParams{
+		ids, err := db.New(tx).PassarAoHumano(ctx, db.PassarAoHumanoParams{
 			Motivo:   pgtype.Text{String: MotivoPodePedirParaParar, Valid: true},
 			TenantID: m.TenantID, ContatoID: m.ContatoID, Canal: m.Canal,
 		})
 		if err != nil {
 			return fmt.Errorf("passar ao humano: %w", err)
 		}
+		return abrirAguardando(ctx, tx, m.TenantID, ids)
 	case contato.NaoPede:
 	}
 	return nil

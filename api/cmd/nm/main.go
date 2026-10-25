@@ -18,6 +18,7 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
+	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/captacao"
 	"github.com/Crud-Make/nm2/api/internal/conexao"
 	"github.com/Crud-Make/nm2/api/internal/contato"
@@ -145,6 +146,7 @@ func montarServidor(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pg
 	rotas = append(rotas, ag.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, cx.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, lead.Rotas(usuarios.Validador())...)
+	rotas = append(rotas, aviso.Rotas(usuarios.Validador(), pool)...)
 	return &http.Server{
 		Addr:              cfg.Endereco,
 		Handler:           servidor.New(prontidao{pool: pool, midias: e.midias}, versao, rotas...),

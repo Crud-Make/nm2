@@ -122,10 +122,11 @@ func (q *Queries) CanalPorToken(ctx context.Context, tokenHash []byte) (CanalPor
 	return i, err
 }
 
-const desativarSumidos = `-- name: DesativarSumidos :execrows
+const desativarSumidos = `-- name: DesativarSumidos :many
 UPDATE templates_whatsapp SET situacao = 'desativado', sincronizado_em = $1
 WHERE tenant_id = $2 AND waba_id = $3
   AND sincronizado_em < $1 AND situacao <> 'desativado'
+RETURNING id
 `
 
 type DesativarSumidosParams struct {
@@ -135,12 +136,24 @@ type DesativarSumidosParams struct {
 }
 
 // Só depois de ler a lista inteira: o que não foi tocado desde o início da rodada sumiu da Meta. Nunca apaga.
-func (q *Queries) DesativarSumidos(ctx context.Context, arg DesativarSumidosParams) (int64, error) {
-	result, err := q.db.Exec(ctx, desativarSumidos, arg.RodadaDesde, arg.TenantID, arg.WabaID)
+func (q *Queries) DesativarSumidos(ctx context.Context, arg DesativarSumidosParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, desativarSumidos, arg.RodadaDesde, arg.TenantID, arg.WabaID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const gravarNumeroExibido = `-- name: GravarNumeroExibido :exec
@@ -229,9 +242,10 @@ func (q *Queries) GravarTemplate(ctx context.Context, arg GravarTemplateParams) 
 	return i, err
 }
 
-const gravarToken = `-- name: GravarToken :execrows
+const gravarToken = `-- name: GravarToken :many
 UPDATE canais_whatsapp SET token_cifrado = $1, token_gravado_em = now(), caiu_em = NULL
 WHERE tenant_id = $2 AND phone_number_id = $3
+RETURNING id
 `
 
 type GravarTokenParams struct {
@@ -241,12 +255,24 @@ type GravarTokenParams struct {
 }
 
 // Token novo vale a partir de agora e desfaz a queda.
-func (q *Queries) GravarToken(ctx context.Context, arg GravarTokenParams) (int64, error) {
-	result, err := q.db.Exec(ctx, gravarToken, arg.TokenCifrado, arg.TenantID, arg.PhoneNumberID)
+func (q *Queries) GravarToken(ctx context.Context, arg GravarTokenParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, gravarToken, arg.TokenCifrado, arg.TenantID, arg.PhoneNumberID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const gravarWebhook = `-- name: GravarWebhook :one
@@ -319,18 +345,31 @@ func (q *Queries) ListarTemplates(ctx context.Context, tenantID pgtype.UUID) ([]
 	return items, nil
 }
 
-const marcarCaiu = `-- name: MarcarCaiu :execrows
+const marcarCaiu = `-- name: MarcarCaiu :many
 UPDATE canais_whatsapp SET caiu_em = now()
 WHERE tenant_id = $1 AND caiu_em IS NULL
+RETURNING id
 `
 
 // Só a primeira queda conta: o erro 190 repete a cada envio até o token ser trocado.
-func (q *Queries) MarcarCaiu(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, marcarCaiu, tenantID)
+func (q *Queries) MarcarCaiu(ctx context.Context, tenantID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, marcarCaiu, tenantID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const porEmQuarentena = `-- name: PorEmQuarentena :exec
