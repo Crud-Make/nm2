@@ -135,11 +135,11 @@ func lerCorpo(w http.ResponseWriter, r *http.Request, maximo int64, corpo any) b
 
 func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 	if campo, ok := errors.AsType[*ErroCampo](err); ok {
-		problemaComDetalhe(w, http.StatusBadRequest, "dados invalidos", campo.Error())
+		sessao.Problema(w, http.StatusBadRequest, campo.Error())
 		return
 	}
 	if b, ok := errors.AsType[*ErroBloqueio](err); ok {
-		problemaComDetalhe(w, http.StatusConflict, "nao pode publicar", b.Motivo)
+		sessao.Problema(w, http.StatusConflict, b.Motivo)
 		return
 	}
 	switch {
@@ -155,14 +155,6 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 	}
 	slog.ErrorContext(r.Context(), "agente: "+onde, "erro", err)
 	sessao.Problema(w, http.StatusInternalServerError, "erro interno")
-}
-
-func problemaComDetalhe(w http.ResponseWriter, status int, titulo, detalhe string) {
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(map[string]any{"status": status, "title": titulo, "detail": detalhe}); err != nil {
-		slog.Warn("agente: escrever problema", "erro", err) // cliente que já foi embora
-	}
 }
 
 // limitarCorpo dá 413 antes da sessão, como nos outros módulos.

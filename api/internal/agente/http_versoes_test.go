@@ -33,15 +33,15 @@ func (a ambiente) agente(t *testing.T, metodo, caminho, cookie, corpo string, qu
 	return g
 }
 
-// detalhe chama a rota e devolve o detail do Problem Details, exigindo o status.
+// detalhe chama a rota e devolve o title do Problem Details (onde vai o motivo), exigindo o status.
 func (a ambiente) detalhe(t *testing.T, metodo, caminho, cookie, corpo string, quer int) string {
 	t.Helper()
 	resp := a.chamar(t, metodo, caminho, cookie, corpo)
-	var p struct{ Detail string }
+	var p struct{ Title string }
 	if resp.Code != quer || json.Unmarshal(resp.Body.Bytes(), &p) != nil {
 		t.Fatalf("%s %s = %d %s, quero %d", metodo, caminho, resp.Code, resp.Body, quer)
 	}
-	return p.Detail
+	return p.Title
 }
 
 func (a ambiente) versoes(t *testing.T, cookie, papel string) []versaoJSON {
@@ -144,7 +144,7 @@ func TestReverter(t *testing.T) {
 	}
 }
 
-// Cenários 27 e 32: a régua das instruções e das palavras, com o campo no detail.
+// Cenários 27 e 32: a régua das instruções e das palavras, com o campo no title.
 func TestReguaDoRascunho(t *testing.T) {
 	a := novoAmbiente(t)
 	vinteUma := make([]string, 21)
@@ -163,7 +163,7 @@ func TestReguaDoRascunho(t *testing.T) {
 	}
 	for _, c := range casos {
 		if d := a.detalhe(t, http.MethodPut, "/v1/agentes/"+c.papel+"/rascunho", "admin-a", c.corpo, 400); !strings.HasPrefix(d, c.campo+":") {
-			t.Errorf("%s: detail = %q, quero o campo %s", c.nome, d, c.campo)
+			t.Errorf("%s: title = %q, quero o campo %s", c.nome, d, c.campo)
 		}
 	}
 	a.agente(t, http.MethodPut, "/v1/agentes/atendimento/rascunho", "admin-a", rascunho(instrucoesNovas, vinteUma[:20]...), 200)

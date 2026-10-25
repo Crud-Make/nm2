@@ -3,6 +3,7 @@ package agente
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -115,7 +116,7 @@ func bloqueio(a Agente, canal bool) string {
 	switch {
 	case a.Rascunho == nil:
 		return MotivoSemRascunho
-	case a.Rascunho.Instrucoes == a.Publicada.Instrucoes && mesmoConjunto(a.Rascunho.Palavras, a.Publicada.Palavras):
+	case strings.TrimSpace(a.Rascunho.Instrucoes) == strings.TrimSpace(a.Publicada.Instrucoes) && mesmoConjunto(a.Rascunho.Palavras, a.Publicada.Palavras):
 		return MotivoIgual
 	case !canal:
 		return MotivoSemCanal

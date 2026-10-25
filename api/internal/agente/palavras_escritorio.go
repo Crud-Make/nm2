@@ -68,10 +68,9 @@ func mesmoConjunto(a, b []string) bool {
 	return true
 }
 
-// validarRascunho aplica a régua e devolve as instruções e as palavras aparadas.
+// validarRascunho aplica a régua e devolve as palavras aparadas; o texto dos erros é constante (vai no title).
 func (m *Modulo) validarRascunho(papel, instrucoes string, ps []string) (string, []string, error) {
-	instrucoes = strings.TrimSpace(instrucoes)
-	if n := utf8.RuneCountInString(instrucoes); n < minInstrucoes || n > maxInstrucoes {
+	if n := utf8.RuneCountInString(strings.TrimSpace(instrucoes)); n < minInstrucoes || n > maxInstrucoes {
 		return "", nil, &ErroCampo{"instrucoes", fmt.Sprintf("de %d a %d caracteres", minInstrucoes, maxInstrucoes)}
 	}
 	if papel == PapelOperador && len(ps) > 0 {
@@ -89,9 +88,9 @@ func (m *Modulo) validarRascunho(papel, instrucoes string, ps []string) (string,
 		case utf8.RuneCountInString(p) > maxTamanhoPalav || chave == "":
 			return "", nil, &ErroCampo{"palavras", fmt.Sprintf("cada uma de 1 a %d caracteres", maxTamanhoPalav)}
 		case vistas[chave]:
-			return "", nil, &ErroCampo{"palavras", "palavra repetida: " + p}
+			return "", nil, &ErroCampo{"palavras", "há palavra repetida"}
 		case doNicho[chave]:
-			return "", nil, &ErroCampo{"palavras", "já está na lista do nicho: " + p}
+			return "", nil, &ErroCampo{"palavras", "há palavra que já está na lista do nicho"}
 		}
 		vistas[chave] = true
 		saida = append(saida, p)
