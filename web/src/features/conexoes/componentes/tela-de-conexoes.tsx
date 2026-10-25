@@ -8,7 +8,7 @@ import { Button } from "@/ui/button";
 import { type Conexao } from "../formatacao";
 import { Cartao, COLUNAS } from "./cartao";
 
-export type CartaoAberto = "outlook" | "google_agenda" | "leads" | "avisar";
+export type CartaoAberto = "outlook" | "google_agenda" | "leads" | "avisar" | "automacoes";
 
 interface Props {
   admin: boolean;
@@ -21,17 +21,11 @@ interface Props {
   leads: ReactNode;
   // destinos de webhook de saída (feature webhook-de-saida), só admin
   avisar: ReactNode;
+  // regras de automação (feature automacoes), só admin
+  automacoes: ReactNode;
 }
 
-export function TelaDeConexoes({
-  admin,
-  aberto,
-  aoAbrir,
-  movimentacoes,
-  agenda,
-  leads,
-  avisar,
-}: Props) {
+export function TelaDeConexoes(props: Props) {
   const consulta = useConexoes();
   return (
     <main className="max-w-5xl space-y-6 p-4 md:px-10 md:py-8">
@@ -49,23 +43,14 @@ export function TelaDeConexoes({
           aoTentar={() => void consulta.refetch()}
         />
       ) : (
-        <Tabela
-          conexoes={consulta.data}
-          admin={admin}
-          aberto={aberto}
-          aoAbrir={aoAbrir}
-          movimentacoes={movimentacoes}
-          agenda={agenda}
-          leads={leads}
-          avisar={avisar}
-        />
+        <Tabela conexoes={consulta.data} {...props} />
       )}
     </main>
   );
 }
 
 function Tabela({ conexoes, ...p }: Props & { conexoes: Conexao[] }) {
-  const { admin, aberto, aoAbrir, movimentacoes, agenda, leads, avisar } = p;
+  const { admin, aberto, aoAbrir, movimentacoes, agenda, leads, avisar, automacoes } = p;
   return (
     <div className="divide-y border-y">
       <CabecalhoDaTabela />
@@ -85,6 +70,7 @@ function Tabela({ conexoes, ...p }: Props & { conexoes: Conexao[] }) {
         aoAbrir={aoAbrir}
         leads={leads}
         avisar={avisar}
+        automacoes={automacoes}
       />
     </div>
   );
@@ -148,9 +134,12 @@ function LinhaPropria(props: {
   );
 }
 
-type PropsDasLinhas = Pick<Props, "admin" | "aberto" | "aoAbrir" | "leads" | "avisar">;
+type PropsDasLinhas = Pick<
+  Props,
+  "admin" | "aberto" | "aoAbrir" | "leads" | "avisar" | "automacoes"
+>;
 
-function LinhasProprias({ admin, aberto, aoAbrir, leads, avisar }: PropsDasLinhas) {
+function LinhasProprias({ admin, aberto, aoAbrir, leads, avisar, automacoes }: PropsDasLinhas) {
   return (
     <>
       <LinhaPropria
@@ -169,6 +158,16 @@ function LinhasProprias({ admin, aberto, aoAbrir, leads, avisar }: PropsDasLinha
           aberto={aberto === "avisar"}
           aoAlternar={(abrir) => aoAbrir(abrir ? "avisar" : undefined)}
           conteudo={avisar}
+        />
+      )}
+      {admin && (
+        <LinhaPropria
+          titulo="Automações"
+          descricao="Regras que cobram, etiquetam e avisam sozinhas"
+          rotulo="Ver regras"
+          aberto={aberto === "automacoes"}
+          aoAlternar={(abrir) => aoAbrir(abrir ? "automacoes" : undefined)}
+          conteudo={automacoes}
         />
       )}
     </>

@@ -18,6 +18,7 @@ function montar(admin: boolean, aberto?: "outlook") {
       <TelaDeConexoes
         leads={<p>fontes</p>}
         avisar={<p>destinos</p>}
+        automacoes={<p>regras</p>}
         admin={admin}
         aberto={aberto}
         aoAbrir={() => undefined}
@@ -35,8 +36,8 @@ describe("TelaDeConexoes", () => {
     expect(await screen.findByRole("region", { name: "WhatsApp" })).toBeTruthy();
     expect(screen.getByText("Vence logo")).toBeTruthy();
     expect(screen.getByText("Caiu")).toBeTruthy();
-    // 4 cartões + Receber leads + Avisar outro sistema (só admin)
-    expect(screen.getAllByRole("region")).toHaveLength(6);
+    // 4 cartões + Receber leads + Avisar outro sistema e Automações (só admin)
+    expect(screen.getAllByRole("region")).toHaveLength(7);
     expect(screen.getByRole("region", { name: "Avisar outro sistema" })).toBeTruthy();
   });
 
