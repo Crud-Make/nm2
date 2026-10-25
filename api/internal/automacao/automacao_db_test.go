@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/automacao/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
@@ -60,10 +61,7 @@ func novoEscritorio(t *testing.T, pool *pgxpool.Pool) escritorio {
 	return e
 }
 
-func semResposta(e escritorio, tenant pgtype.UUID) db.ConversasSemRespostaParams {
-	return db.ConversasSemRespostaParams{TenantID: tenant, RegraID: e.regra, Direcao: "do_cliente",
-		Limite: pgtype.Timestamptz{Time: time.Now().Add(-48 * time.Hour), Valid: true}, CursorEm: pgtype.Timestamptz{Valid: true}, CursorID: pgtype.UUID{Valid: true}}
-}
+var semResposta = conversa.FiltroSemResposta{Direcao: "do_cliente", Limite: time.Now().Add(-48 * time.Hour), CursorEm: time.Unix(0, 0)}
 
 func TestAutomacao_TenantNaoLeOutroPeloID(t *testing.T) {
 	pool := testebanco.Pool(t)
@@ -110,7 +108,7 @@ func TestAutomacao_ListasDoTenantSoTemOProprio(t *testing.T) {
 	if l, err := q.ListarExecucoes(ctx, db.ListarExecucoesParams{TenantID: a.tenant, RegraID: b.regra}); err != nil || len(l) != 0 {
 		t.Fatalf("A filtrou pela regra do B: %v %v", l, err)
 	}
-	if l, err := q.ConversasSemResposta(ctx, semResposta(a, a.tenant)); err != nil || len(l) != 1 || l[0].ID != a.conversa {
+	if l, err := conversa.ConversasSemResposta(ctx, pool, a.tenant, semResposta); err != nil || len(l) != 1 || l[0].ID != a.conversa {
 		t.Fatalf("sem resposta do A: %v %v", l, err)
 	}
 }
@@ -159,18 +157,16 @@ func TestAutomacao_ExecucaoEDisparoNaoRepetem(t *testing.T) {
 		t.Fatalf("execução concluída mudou: %d %v", n, err)
 	}
 
-	l, err := q.ConversasSemResposta(ctx, semResposta(e, e.tenant))
+	l, err := conversa.ConversasSemResposta(ctx, pool, e.tenant, semResposta)
 	if err != nil || len(l) != 1 {
 		t.Fatalf("candidatas: %v %v", l, err)
 	}
-	disparo := db.RegistrarDisparoTempoParams{TenantID: e.tenant, RegraID: e.regra, ConversaID: e.conversa, Ancora: l[0].Ancora}
-	if _, err := q.RegistrarDisparoTempo(ctx, disparo); err != nil {
-		t.Fatal(err)
+	disparo := db.RegistrarDisparosTempoParams{TenantID: e.tenant, RegraID: e.regra, ConversaIds: []pgtype.UUID{e.conversa},
+		Ancoras: []pgtype.Timestamptz{{Time: l[0].Ancora, Valid: true}}}
+	if novas, err := q.RegistrarDisparosTempo(ctx, disparo); err != nil || len(novas) != 1 {
+		t.Fatalf("primeiro disparo: %v %v", novas, err)
 	}
-	if _, err := q.RegistrarDisparoTempo(ctx, disparo); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("disparo repetido deveria não devolver linha: %v", err)
-	}
-	if l, err := q.ConversasSemResposta(ctx, semResposta(e, e.tenant)); err != nil || len(l) != 0 {
-		t.Fatalf("âncora disparada voltou: %v %v", l, err)
+	if novas, err := q.RegistrarDisparosTempo(ctx, disparo); err != nil || len(novas) != 0 {
+		t.Fatalf("disparo repetido voltou: %v %v", novas, err)
 	}
 }

@@ -15,7 +15,7 @@ import (
 // Dados públicos dos eventos de webhook (spec 017, item 8): sem tenant, usuário, nota interna nem mídia.
 
 func emitirRecebida(ctx context.Context, tx pgx.Tx, m Mensagem, conversaID, mensagemID pgtype.UUID) error {
-	fato := gatilho.Fato{Chave: mensagemID.String(), ConversaID: conversaID, Texto: m.Previa}
+	fato := gatilho.Fato{Chave: mensagemID.String(), ConversaID: conversaID, MensagemID: mensagemID}
 	if err := gatilho.Emitir(ctx, tx, m.TenantID, gatilho.MensagemRecebida, fato); err != nil {
 		return err
 	}

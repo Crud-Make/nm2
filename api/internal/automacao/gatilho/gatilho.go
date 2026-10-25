@@ -34,12 +34,13 @@ var Todos = []Gatilho{LeadRecebido, MensagemRecebida, ReuniaoMarcada, ReuniaoDes
 func Valido(g string) bool { return slices.Contains(Todos, Gatilho(g)) }
 
 // Fato é uma ocorrência do evento. Chave é estável por evento (id da mensagem, da chegada, da reunião): repetir o
-// mesmo fato não executa a regra de novo. Canal, origem e etiquetas o motor lê da conversa na hora.
+// mesmo fato não executa a regra de novo. Só ids: canal, origem, etiquetas e o texto o motor lê na hora, para o job
+// não guardar dado do cliente.
 type Fato struct {
 	Chave      string      `json:"chave"`
 	ConversaID pgtype.UUID `json:"conversaId"`
-	FonteID    pgtype.UUID `json:"fonteId,omitzero"` // lead.recebido: a fonte da captação (spec 011)
-	Texto      string      `json:"texto,omitempty"`  // mensagem.recebida: o texto da mensagem
+	FonteID    pgtype.UUID `json:"fonteId,omitzero"`    // lead.recebido: a fonte da captação (spec 011)
+	MensagemID pgtype.UUID `json:"mensagemId,omitzero"` // mensagem.recebida: a mensagem do cliente
 }
 
 // DispararArgs é o job que confere as regras ligadas do gatilho contra o fato.

@@ -156,7 +156,7 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	todas = append(todas, hub.Rotas(t.Context(), usuarios.Validador())...)
 	todas = append(todas, aviso.Rotas(usuarios.Validador(), pool)...)
 	todas = append(todas, webhook.New(pool, c, nil).Rotas(usuarios.Validador())...)
-	automacoes, err := automacao.New(pool, acao.New(pool, conversas))
+	automacoes, err := automacao.New(pool, acao.New(pool, conversas), usuarios.Nomes)
 	if err != nil {
 		t.Fatal(err)
 	}

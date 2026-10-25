@@ -19,6 +19,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
 type sessoesFalsas map[string]sessao.Identidade
@@ -80,7 +81,7 @@ func novoMotor(t *testing.T) *motor {
 	pool := testebanco.Pool(t)
 	a := &motor{pool: pool, acoes: &acoesFalsas{}}
 	var err error
-	if a.m, err = novo(pool, a.acoes); err != nil {
+	if a.m, err = novo(pool, a.acoes, usuario.New(pool).Nomes); err != nil {
 		t.Fatal(err)
 	}
 	for _, alvo := range []*pgtype.UUID{&a.tenantA, &a.tenantB} {
@@ -173,4 +174,18 @@ func (a *motor) campo(t *testing.T, sql string, args ...any) string {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// recebida grava uma mensagem de texto do cliente e devolve o fato que o módulo conversa emitiria.
+func (a *motor) recebida(t *testing.T, texto string) gatilho.Fato {
+	t.Helper()
+	var id pgtype.UUID
+	err := a.pool.QueryRow(t.Context(), `INSERT INTO mensagens (tenant_id, conversa_id, canal, id_externo, direcao, tipo,
+			conteudo, status, enviada_em) VALUES ($1, $2, 'whatsapp', uuidv7()::text, 'entrada', 'text',
+			jsonb_build_object('text', jsonb_build_object('body', $3::text)), 'recebida', now()) RETURNING id`,
+		a.tenantA, a.conversaA, texto).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return gatilho.Fato{Chave: id.String(), ConversaID: a.conversaA, MensagemID: id}
 }

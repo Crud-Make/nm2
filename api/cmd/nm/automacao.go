@@ -9,11 +9,13 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/automacao"
 	"github.com/Crud-Make/nm2/api/internal/automacao/acao"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
-// montarAutomacao liga as regras (spec 018) à caixa, que manda as mensagens e guarda etiquetas e notas.
+// montarAutomacao liga as regras (spec 018) à caixa, que manda as mensagens e guarda etiquetas e notas, e ao módulo
+// usuario, que dá o nome de quem alterou a regra.
 func montarAutomacao(pool *pgxpool.Pool, conversas *conversa.Modulo) (*automacao.Modulo, error) {
-	m, err := automacao.New(pool, acao.New(pool, conversas))
+	m, err := automacao.New(pool, acao.New(pool, conversas), usuario.New(pool).Nomes)
 	if err != nil {
 		return nil, fmt.Errorf("montar automações: %w", err)
 	}

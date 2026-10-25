@@ -12,7 +12,7 @@ import (
 // Alterar troca nome, gatilho, condições e ações. Sem configGatilho e com o mesmo gatilho, a configuração gravada
 // fica (item 2; no nm-connect salvar apagava a do gatilho).
 func (m *Modulo) Alterar(ctx context.Context, tenantID, usuarioID, id pgtype.UUID, e Entrada) (Regra, error) {
-	atual, err := m.Ver(ctx, tenantID, id)
+	atual, err := ver(ctx, db.New(m.pool), tenantID, id)
 	if err != nil {
 		return Regra{}, err
 	}

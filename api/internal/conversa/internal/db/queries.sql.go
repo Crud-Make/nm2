@@ -289,6 +289,22 @@ func (q *Queries) ContarConversas(ctx context.Context, arg ContarConversasParams
 	return i, err
 }
 
+const conteudoDaMensagem = `-- name: ConteudoDaMensagem :one
+SELECT conteudo FROM mensagens WHERE tenant_id = $1 AND id = $2
+`
+
+type ConteudoDaMensagemParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ConteudoDaMensagem(ctx context.Context, arg ConteudoDaMensagemParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, conteudoDaMensagem, arg.TenantID, arg.ID)
+	var conteudo []byte
+	err := row.Scan(&conteudo)
+	return conteudo, err
+}
+
 const conversaExiste = `-- name: ConversaExiste :one
 SELECT EXISTS (SELECT 1 FROM conversas WHERE tenant_id = $1 AND id = $2)
 `
@@ -303,6 +319,83 @@ func (q *Queries) ConversaExiste(ctx context.Context, arg ConversaExisteParams) 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const conversasSemResposta = `-- name: ConversasSemResposta :many
+SELECT c.id, c.contato_id, c.canal, c.origem, c.etiquetas, c.ultima_mensagem_em, ur.enviada_em AS ancora
+FROM conversas c
+JOIN LATERAL (
+    SELECT m.enviada_em, m.direcao FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+      AND m.direcao IN ('entrada', 'saida')
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ur ON true
+WHERE c.tenant_id = $1
+  AND c.ultima_mensagem_em <= $2::timestamptz
+  AND (c.ultima_mensagem_em, c.id) > ($3::timestamptz, $4::uuid)
+  AND ur.enviada_em <= $2::timestamptz
+  AND ($5::text = 'qualquer'
+       OR ($5::text = 'do_cliente' AND ur.direcao = 'saida')
+       OR ($5::text = 'da_equipe' AND ur.direcao = 'entrada'))
+ORDER BY c.ultima_mensagem_em, c.id
+LIMIT 100
+`
+
+type ConversasSemRespostaParams struct {
+	TenantID pgtype.UUID
+	Limite   pgtype.Timestamptz
+	CursorEm pgtype.Timestamptz
+	CursorID pgtype.UUID
+	Direcao  string
+}
+
+type ConversasSemRespostaRow struct {
+	ID               pgtype.UUID
+	ContatoID        pgtype.UUID
+	Canal            string
+	Origem           pgtype.Text
+	Etiquetas        []string
+	UltimaMensagemEm pgtype.Timestamptz
+	Ancora           pgtype.Timestamptz
+}
+
+// Automações (spec 018, item 5): conversas cuja última mensagem real (mesmo predicado da 0048 e do VerConversa) é de
+// quem a direção pede e tem mais de N horas. ultima_mensagem_em é o pré-filtro pelo índice; página de 100 por cursor.
+func (q *Queries) ConversasSemResposta(ctx context.Context, arg ConversasSemRespostaParams) ([]ConversasSemRespostaRow, error) {
+	rows, err := q.db.Query(ctx, conversasSemResposta,
+		arg.TenantID,
+		arg.Limite,
+		arg.CursorEm,
+		arg.CursorID,
+		arg.Direcao,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ConversasSemRespostaRow
+	for rows.Next() {
+		var i ConversasSemRespostaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ContatoID,
+			&i.Canal,
+			&i.Origem,
+			&i.Etiquetas,
+			&i.UltimaMensagemEm,
+			&i.Ancora,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const criarNota = `-- name: CriarNota :one

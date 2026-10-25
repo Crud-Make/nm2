@@ -19,7 +19,7 @@ const recebidaJSON = `{"nome":"Etiquetar","gatilho":"mensagem.recebida",
 func TestMotorUmaVezPorEventoComResultadoVerdadeiro(t *testing.T) {
 	a := novoMotor(t)
 	regra := a.criar(t, recebidaJSON)
-	f := gatilho.Fato{Chave: "msg-1", ConversaID: a.conversaA, Texto: "quero um orçamento"}
+	f := a.recebida(t, "quero um orçamento")
 	a.emitir(t, gatilho.MensagemRecebida, f)
 	a.emitir(t, gatilho.MensagemRecebida, f) // o mesmo evento de novo
 	ids := a.execucoes(t, regra)
@@ -46,10 +46,10 @@ func TestMotorUmaVezPorEventoComResultadoVerdadeiro(t *testing.T) {
 func TestMotorCondicaoQueNaoCasaEAntiLaco(t *testing.T) {
 	a := novoMotor(t)
 	regra := a.criar(t, recebidaJSON)
-	a.emitir(t, gatilho.MensagemRecebida, gatilho.Fato{Chave: "m1", ConversaID: a.conversaA, Texto: "bom dia"})
-	porRegra := gatilho.PorRegra(t.Context())
+	a.emitir(t, gatilho.MensagemRecebida, a.recebida(t, "bom dia"))
+	porRegra, f := gatilho.PorRegra(t.Context()), a.recebida(t, "orçamento")
 	err := pgx.BeginFunc(porRegra, a.pool, func(tx pgx.Tx) error {
-		return gatilho.Emitir(porRegra, tx, a.tenantA, gatilho.MensagemRecebida, gatilho.Fato{Chave: "m2", ConversaID: a.conversaA, Texto: "orçamento"})
+		return gatilho.Emitir(porRegra, tx, a.tenantA, gatilho.MensagemRecebida, f)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +60,10 @@ func TestMotorCondicaoQueNaoCasaEAntiLaco(t *testing.T) {
 	jobs := a.campo(t, `SELECT count(*)::text FROM river_job WHERE kind = 'automacao.disparar' AND args->>'tenantId' = $1`, a.tenantA.String())
 	if jobs != "1" { // só o m1: o evento causado por regra não vira job
 		t.Errorf("jobs de disparo = %s, quero 1", jobs)
+	}
+	texto := a.campo(t, `SELECT count(*)::text FROM river_job WHERE kind = 'automacao.disparar' AND args::text LIKE '%bom dia%'`)
+	if texto != "0" {
+		t.Error("o texto do cliente foi parar nos args do job")
 	}
 }
 

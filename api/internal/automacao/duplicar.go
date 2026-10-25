@@ -15,7 +15,7 @@ const sufixoCopia = " (cópia)"
 
 // Duplicar cria "<nome> (cópia)" pausada, com o mesmo gatilho, condições e ações.
 func (m *Modulo) Duplicar(ctx context.Context, tenantID, usuarioID, id pgtype.UUID) (Regra, error) {
-	original, err := m.Ver(ctx, tenantID, id)
+	original, err := ver(ctx, db.New(m.pool), tenantID, id)
 	if err != nil {
 		return Regra{}, err
 	}

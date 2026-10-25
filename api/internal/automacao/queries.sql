@@ -1,17 +1,14 @@
 -- name: ListarRegras :many
-SELECT r.id, r.nome, r.gatilho, r.config_gatilho, r.condicoes, r.acoes, r.ativa, u.nome AS alterada_por_nome,
-       r.alterada_em
-FROM regras_automacao r
-LEFT JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.alterada_por
-WHERE r.tenant_id = sqlc.arg(tenant_id)
-ORDER BY r.criada_em, r.id;
+-- O nome de quem alterou vem do módulo usuario, em lote.
+SELECT id, nome, gatilho, config_gatilho, condicoes, acoes, ativa, alterada_por, alterada_em
+FROM regras_automacao
+WHERE tenant_id = sqlc.arg(tenant_id)
+ORDER BY criada_em, id;
 
 -- name: Regra :one
-SELECT r.id, r.nome, r.gatilho, r.config_gatilho, r.condicoes, r.acoes, r.ativa, u.nome AS alterada_por_nome,
-       r.alterada_em
-FROM regras_automacao r
-LEFT JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.alterada_por
-WHERE r.tenant_id = sqlc.arg(tenant_id) AND r.id = sqlc.arg(id);
+SELECT id, nome, gatilho, config_gatilho, condicoes, acoes, ativa, alterada_por, alterada_em
+FROM regras_automacao
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 
 -- name: CriarRegra :one
 -- Nasce pausada (item 1).
@@ -51,43 +48,24 @@ ORDER BY criada_em, id;
 
 -- name: RegrasSemRespostaAtivas :many
 -- Exceção ao filtro de tenant: lista do job da varredura, de todos os escritórios, por cursor (sem teto, item 5).
-SELECT id, tenant_id, config_gatilho
+SELECT id, tenant_id, config_gatilho, condicoes
 FROM regras_automacao
 WHERE gatilho = 'sem_resposta' AND ativa AND id > sqlc.arg(depois_de)::uuid
 ORDER BY id
 LIMIT 100;
 
--- name: ConversasSemResposta :many
--- Candidatas da regra: última mensagem real de quem a direção pede, há mais de N horas, com âncora ainda não
--- disparada. ultima_mensagem_em é o pré-filtro pelo índice; a âncora é a última mensagem real (mesmo predicado da 0048).
-SELECT c.id, c.contato_id, c.ultima_mensagem_em, ur.enviada_em AS ancora
-FROM conversas c
-JOIN LATERAL (
-    SELECT m.enviada_em, m.direcao FROM mensagens m
-    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
-      AND m.direcao IN ('entrada', 'saida')
-      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
-                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
-      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
-    ORDER BY m.enviada_em DESC
-    LIMIT 1) ur ON true
-WHERE c.tenant_id = sqlc.arg(tenant_id)
-  AND c.ultima_mensagem_em <= sqlc.arg(limite)::timestamptz
-  AND (c.ultima_mensagem_em, c.id) > (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
-  AND ur.enviada_em <= sqlc.arg(limite)::timestamptz
-  AND (sqlc.arg(direcao)::text = 'qualquer'
-       OR (sqlc.arg(direcao)::text = 'do_cliente' AND ur.direcao = 'saida')
-       OR (sqlc.arg(direcao)::text = 'da_equipe' AND ur.direcao = 'entrada'))
-  AND NOT EXISTS (SELECT 1 FROM disparos_tempo d
-                  WHERE d.regra_id = sqlc.arg(regra_id) AND d.conversa_id = c.id AND d.ancora = ur.enviada_em)
-ORDER BY c.ultima_mensagem_em, c.id
-LIMIT 100;
-
--- name: RegistrarDisparoTempo :one
--- Sem linha (pgx.ErrNoRows): a âncora já disparou.
+-- name: RegistrarDisparosTempo :many
+-- Uma página de candidatas de uma vez (os dois arrays têm o mesmo tamanho e andam juntos); volta só o que ainda não tinha disparado nesta âncora (item 5).
 INSERT INTO disparos_tempo (tenant_id, regra_id, conversa_id, ancora)
-VALUES (sqlc.arg(tenant_id), sqlc.arg(regra_id), sqlc.arg(conversa_id), sqlc.arg(ancora))
+SELECT sqlc.arg(tenant_id), sqlc.arg(regra_id), unnest(sqlc.arg(conversa_ids)::uuid[]), unnest(sqlc.arg(ancoras)::timestamptz[])
 ON CONFLICT (regra_id, conversa_id, ancora) DO NOTHING
+RETURNING conversa_id;
+
+-- name: InserirExecucoesDaRegra :many
+-- Várias execuções da mesma regra numa página; as já gravadas (mesma chave) não voltam (item 12).
+INSERT INTO execucoes_automacao (tenant_id, regra_id, chave_evento, conversa_id)
+SELECT sqlc.arg(tenant_id), sqlc.arg(regra_id), unnest(sqlc.arg(chaves)::text[]), unnest(sqlc.arg(conversa_ids)::uuid[])
+ON CONFLICT (regra_id, chave_evento) DO NOTHING
 RETURNING id;
 
 -- name: InserirExecucao :one

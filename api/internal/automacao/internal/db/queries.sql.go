@@ -109,81 +109,6 @@ func (q *Queries) AvisarAutomacaoAlterada(ctx context.Context, arg AvisarAutomac
 	return err
 }
 
-const conversasSemResposta = `-- name: ConversasSemResposta :many
-SELECT c.id, c.contato_id, c.ultima_mensagem_em, ur.enviada_em AS ancora
-FROM conversas c
-JOIN LATERAL (
-    SELECT m.enviada_em, m.direcao FROM mensagens m
-    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
-      AND m.direcao IN ('entrada', 'saida')
-      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
-                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
-      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
-    ORDER BY m.enviada_em DESC
-    LIMIT 1) ur ON true
-WHERE c.tenant_id = $1
-  AND c.ultima_mensagem_em <= $2::timestamptz
-  AND (c.ultima_mensagem_em, c.id) > ($3::timestamptz, $4::uuid)
-  AND ur.enviada_em <= $2::timestamptz
-  AND ($5::text = 'qualquer'
-       OR ($5::text = 'do_cliente' AND ur.direcao = 'saida')
-       OR ($5::text = 'da_equipe' AND ur.direcao = 'entrada'))
-  AND NOT EXISTS (SELECT 1 FROM disparos_tempo d
-                  WHERE d.regra_id = $6 AND d.conversa_id = c.id AND d.ancora = ur.enviada_em)
-ORDER BY c.ultima_mensagem_em, c.id
-LIMIT 100
-`
-
-type ConversasSemRespostaParams struct {
-	TenantID pgtype.UUID
-	Limite   pgtype.Timestamptz
-	CursorEm pgtype.Timestamptz
-	CursorID pgtype.UUID
-	Direcao  string
-	RegraID  pgtype.UUID
-}
-
-type ConversasSemRespostaRow struct {
-	ID               pgtype.UUID
-	ContatoID        pgtype.UUID
-	UltimaMensagemEm pgtype.Timestamptz
-	Ancora           pgtype.Timestamptz
-}
-
-// Candidatas da regra: última mensagem real de quem a direção pede, há mais de N horas, com âncora ainda não
-// disparada. ultima_mensagem_em é o pré-filtro pelo índice; a âncora é a última mensagem real (mesmo predicado da 0048).
-func (q *Queries) ConversasSemResposta(ctx context.Context, arg ConversasSemRespostaParams) ([]ConversasSemRespostaRow, error) {
-	rows, err := q.db.Query(ctx, conversasSemResposta,
-		arg.TenantID,
-		arg.Limite,
-		arg.CursorEm,
-		arg.CursorID,
-		arg.Direcao,
-		arg.RegraID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ConversasSemRespostaRow
-	for rows.Next() {
-		var i ConversasSemRespostaRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.ContatoID,
-			&i.UltimaMensagemEm,
-			&i.Ancora,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const criarRegra = `-- name: CriarRegra :one
 INSERT INTO regras_automacao (tenant_id, nome, gatilho, config_gatilho, condicoes, acoes, alterada_por)
 VALUES ($1, $2, $3, $4, $5,
@@ -362,6 +287,46 @@ func (q *Queries) InserirExecucao(ctx context.Context, arg InserirExecucaoParams
 	return id, err
 }
 
+const inserirExecucoesDaRegra = `-- name: InserirExecucoesDaRegra :many
+INSERT INTO execucoes_automacao (tenant_id, regra_id, chave_evento, conversa_id)
+SELECT $1, $2, unnest($3::text[]), unnest($4::uuid[])
+ON CONFLICT (regra_id, chave_evento) DO NOTHING
+RETURNING id
+`
+
+type InserirExecucoesDaRegraParams struct {
+	TenantID    pgtype.UUID
+	RegraID     pgtype.UUID
+	Chaves      []string
+	ConversaIds []pgtype.UUID
+}
+
+// Várias execuções da mesma regra numa página; as já gravadas (mesma chave) não voltam (item 12).
+func (q *Queries) InserirExecucoesDaRegra(ctx context.Context, arg InserirExecucoesDaRegraParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, inserirExecucoesDaRegra,
+		arg.TenantID,
+		arg.RegraID,
+		arg.Chaves,
+		arg.ConversaIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const limparExecucoesAntigas = `-- name: LimparExecucoesAntigas :execrows
 DELETE FROM execucoes_automacao
 WHERE id IN (SELECT x.id FROM execucoes_automacao x WHERE x.id < uuidv7(- interval '90 days') ORDER BY x.id LIMIT 1000)
@@ -446,26 +411,25 @@ func (q *Queries) ListarExecucoes(ctx context.Context, arg ListarExecucoesParams
 }
 
 const listarRegras = `-- name: ListarRegras :many
-SELECT r.id, r.nome, r.gatilho, r.config_gatilho, r.condicoes, r.acoes, r.ativa, u.nome AS alterada_por_nome,
-       r.alterada_em
-FROM regras_automacao r
-LEFT JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.alterada_por
-WHERE r.tenant_id = $1
-ORDER BY r.criada_em, r.id
+SELECT id, nome, gatilho, config_gatilho, condicoes, acoes, ativa, alterada_por, alterada_em
+FROM regras_automacao
+WHERE tenant_id = $1
+ORDER BY criada_em, id
 `
 
 type ListarRegrasRow struct {
-	ID              pgtype.UUID
-	Nome            string
-	Gatilho         string
-	ConfigGatilho   []byte
-	Condicoes       []byte
-	Acoes           []byte
-	Ativa           bool
-	AlteradaPorNome pgtype.Text
-	AlteradaEm      pgtype.Timestamptz
+	ID            pgtype.UUID
+	Nome          string
+	Gatilho       string
+	ConfigGatilho []byte
+	Condicoes     []byte
+	Acoes         []byte
+	Ativa         bool
+	AlteradaPor   pgtype.UUID
+	AlteradaEm    pgtype.Timestamptz
 }
 
+// O nome de quem alterou vem do módulo usuario, em lote.
 func (q *Queries) ListarRegras(ctx context.Context, tenantID pgtype.UUID) ([]ListarRegrasRow, error) {
 	rows, err := q.db.Query(ctx, listarRegras, tenantID)
 	if err != nil {
@@ -483,7 +447,7 @@ func (q *Queries) ListarRegras(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 			&i.Condicoes,
 			&i.Acoes,
 			&i.Ativa,
-			&i.AlteradaPorNome,
+			&i.AlteradaPor,
 			&i.AlteradaEm,
 		); err != nil {
 			return nil, err
@@ -523,39 +487,50 @@ func (q *Queries) MudarAtivaRegra(ctx context.Context, arg MudarAtivaRegraParams
 	return result.RowsAffected(), nil
 }
 
-const registrarDisparoTempo = `-- name: RegistrarDisparoTempo :one
+const registrarDisparosTempo = `-- name: RegistrarDisparosTempo :many
 INSERT INTO disparos_tempo (tenant_id, regra_id, conversa_id, ancora)
-VALUES ($1, $2, $3, $4)
+SELECT $1, $2, unnest($3::uuid[]), unnest($4::timestamptz[])
 ON CONFLICT (regra_id, conversa_id, ancora) DO NOTHING
-RETURNING id
+RETURNING conversa_id
 `
 
-type RegistrarDisparoTempoParams struct {
-	TenantID   pgtype.UUID
-	RegraID    pgtype.UUID
-	ConversaID pgtype.UUID
-	Ancora     pgtype.Timestamptz
+type RegistrarDisparosTempoParams struct {
+	TenantID    pgtype.UUID
+	RegraID     pgtype.UUID
+	ConversaIds []pgtype.UUID
+	Ancoras     []pgtype.Timestamptz
 }
 
-// Sem linha (pgx.ErrNoRows): a âncora já disparou.
-func (q *Queries) RegistrarDisparoTempo(ctx context.Context, arg RegistrarDisparoTempoParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, registrarDisparoTempo,
+// Uma página de candidatas de uma vez (os dois arrays têm o mesmo tamanho e andam juntos); volta só o que ainda não tinha disparado nesta âncora (item 5).
+func (q *Queries) RegistrarDisparosTempo(ctx context.Context, arg RegistrarDisparosTempoParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, registrarDisparosTempo,
 		arg.TenantID,
 		arg.RegraID,
-		arg.ConversaID,
-		arg.Ancora,
+		arg.ConversaIds,
+		arg.Ancoras,
 	)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var conversa_id pgtype.UUID
+		if err := rows.Scan(&conversa_id); err != nil {
+			return nil, err
+		}
+		items = append(items, conversa_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const regra = `-- name: Regra :one
-SELECT r.id, r.nome, r.gatilho, r.config_gatilho, r.condicoes, r.acoes, r.ativa, u.nome AS alterada_por_nome,
-       r.alterada_em
-FROM regras_automacao r
-LEFT JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.alterada_por
-WHERE r.tenant_id = $1 AND r.id = $2
+SELECT id, nome, gatilho, config_gatilho, condicoes, acoes, ativa, alterada_por, alterada_em
+FROM regras_automacao
+WHERE tenant_id = $1 AND id = $2
 `
 
 type RegraParams struct {
@@ -564,15 +539,15 @@ type RegraParams struct {
 }
 
 type RegraRow struct {
-	ID              pgtype.UUID
-	Nome            string
-	Gatilho         string
-	ConfigGatilho   []byte
-	Condicoes       []byte
-	Acoes           []byte
-	Ativa           bool
-	AlteradaPorNome pgtype.Text
-	AlteradaEm      pgtype.Timestamptz
+	ID            pgtype.UUID
+	Nome          string
+	Gatilho       string
+	ConfigGatilho []byte
+	Condicoes     []byte
+	Acoes         []byte
+	Ativa         bool
+	AlteradaPor   pgtype.UUID
+	AlteradaEm    pgtype.Timestamptz
 }
 
 func (q *Queries) Regra(ctx context.Context, arg RegraParams) (RegraRow, error) {
@@ -586,7 +561,7 @@ func (q *Queries) Regra(ctx context.Context, arg RegraParams) (RegraRow, error) 
 		&i.Condicoes,
 		&i.Acoes,
 		&i.Ativa,
-		&i.AlteradaPorNome,
+		&i.AlteradaPor,
 		&i.AlteradaEm,
 	)
 	return i, err
@@ -639,7 +614,7 @@ func (q *Queries) RegrasAtivasPorGatilho(ctx context.Context, arg RegrasAtivasPo
 }
 
 const regrasSemRespostaAtivas = `-- name: RegrasSemRespostaAtivas :many
-SELECT id, tenant_id, config_gatilho
+SELECT id, tenant_id, config_gatilho, condicoes
 FROM regras_automacao
 WHERE gatilho = 'sem_resposta' AND ativa AND id > $1::uuid
 ORDER BY id
@@ -650,6 +625,7 @@ type RegrasSemRespostaAtivasRow struct {
 	ID            pgtype.UUID
 	TenantID      pgtype.UUID
 	ConfigGatilho []byte
+	Condicoes     []byte
 }
 
 // Exceção ao filtro de tenant: lista do job da varredura, de todos os escritórios, por cursor (sem teto, item 5).
@@ -662,7 +638,12 @@ func (q *Queries) RegrasSemRespostaAtivas(ctx context.Context, depoisDe pgtype.U
 	var items []RegrasSemRespostaAtivasRow
 	for rows.Next() {
 		var i RegrasSemRespostaAtivasRow
-		if err := rows.Scan(&i.ID, &i.TenantID, &i.ConfigGatilho); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ConfigGatilho,
+			&i.Condicoes,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

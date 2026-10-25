@@ -28,6 +28,9 @@ type executor interface {
 	Executar(ctx context.Context, c acao.Contexto, a acao.Config) (acao.Resultado, error)
 }
 
+// NomesDeUsuarios devolve o nome de cada usuário do escritório pelo id (módulo usuario, dono da tabela).
+type NomesDeUsuarios func(ctx context.Context, tenantID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
+
 // nomeDoFuso é o fuso do escritório: tenants ainda não guarda fuso, e todos os escritórios de hoje são de Brasília.
 const nomeDoFuso = "America/Sao_Paulo"
 
@@ -36,17 +39,18 @@ type Modulo struct {
 	pool  *pgxpool.Pool
 	acoes executor
 	fuso  *time.Location
+	nomes NomesDeUsuarios
 }
 
-// New recebe do main o pool e o executor das ações.
-func New(pool *pgxpool.Pool, acoes *acao.Executor) (*Modulo, error) {
-	return novo(pool, acoes)
+// New recebe do main o pool, o executor das ações e quem dá o nome de quem alterou a regra.
+func New(pool *pgxpool.Pool, acoes *acao.Executor, nomes NomesDeUsuarios) (*Modulo, error) {
+	return novo(pool, acoes, nomes)
 }
 
-func novo(pool *pgxpool.Pool, acoes executor) (*Modulo, error) {
+func novo(pool *pgxpool.Pool, acoes executor, nomes NomesDeUsuarios) (*Modulo, error) {
 	fuso, err := time.LoadLocation(nomeDoFuso)
 	if err != nil {
 		return nil, fmt.Errorf("carregar fuso %s: %w", nomeDoFuso, err)
 	}
-	return &Modulo{pool: pool, acoes: acoes, fuso: fuso}, nil
+	return &Modulo{pool: pool, acoes: acoes, fuso: fuso, nomes: nomes}, nil
 }

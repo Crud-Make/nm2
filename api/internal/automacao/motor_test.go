@@ -12,7 +12,6 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/automacao/acao"
 	"github.com/Crud-Make/nm2/api/internal/automacao/gatilho"
-	"github.com/Crud-Make/nm2/api/internal/conversa"
 )
 
 func TestResultadoDe(t *testing.T) {
@@ -32,22 +31,21 @@ func TestResultadoDe(t *testing.T) {
 }
 
 func TestCondicoes(t *testing.T) {
-	conv := conversa.Resumo{Canal: "whatsapp", Origem: "Site", Etiquetas: []string{"VIP"}}
-	f := gatilho.Fato{Texto: "Quero um ORÇAMENTO"}
+	al := alvo{Canal: "whatsapp", Origem: "Site", Etiquetas: []string{"VIP"}, Texto: "Quero um ORÇAMENTO"}
 	casos := map[Condicao]bool{
 		{"canal", "e", "WhatsApp"}: true, {"canal", "nao_e", "instagram"}: true, {"origem", "contem", "sit"}: true,
 		{"texto_mensagem", "contem", "orçamento"}: true, {"etiquetas", "e", "VIP"}: true, {"etiquetas", "e", "vip"}: false,
 		{"etiquetas", "nao_e", "Novo"}: true, {"etiquetas", "contem", "vi"}: true,
 	}
 	for c, quero := range casos {
-		if got := casa(c, conv, f); got != quero {
+		if got := casa(c, al); got != quero {
 			t.Errorf("%+v = %v, quero %v", c, got, quero)
 		}
 	}
 }
 
 func TestHorarioDeEnvio(t *testing.T) {
-	m, err := novo(nil, nil)
+	m, err := novo(nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

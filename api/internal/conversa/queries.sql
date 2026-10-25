@@ -515,3 +515,30 @@ FROM conversas c
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(conversa_id)
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id, canal, enviada_em;
+
+-- name: ConversasSemResposta :many
+-- Automações (spec 018, item 5): conversas cuja última mensagem real (mesmo predicado da 0048 e do VerConversa) é de
+-- quem a direção pede e tem mais de N horas. ultima_mensagem_em é o pré-filtro pelo índice; página de 100 por cursor.
+SELECT c.id, c.contato_id, c.canal, c.origem, c.etiquetas, c.ultima_mensagem_em, ur.enviada_em AS ancora
+FROM conversas c
+JOIN LATERAL (
+    SELECT m.enviada_em, m.direcao FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+      AND m.direcao IN ('entrada', 'saida')
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ur ON true
+WHERE c.tenant_id = sqlc.arg(tenant_id)
+  AND c.ultima_mensagem_em <= sqlc.arg(limite)::timestamptz
+  AND (c.ultima_mensagem_em, c.id) > (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
+  AND ur.enviada_em <= sqlc.arg(limite)::timestamptz
+  AND (sqlc.arg(direcao)::text = 'qualquer'
+       OR (sqlc.arg(direcao)::text = 'do_cliente' AND ur.direcao = 'saida')
+       OR (sqlc.arg(direcao)::text = 'da_equipe' AND ur.direcao = 'entrada'))
+ORDER BY c.ultima_mensagem_em, c.id
+LIMIT 100;
+
+-- name: ConteudoDaMensagem :one
+SELECT conteudo FROM mensagens WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);

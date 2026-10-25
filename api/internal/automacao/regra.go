@@ -43,13 +43,14 @@ type Regra struct {
 	Condicoes     []Condicao
 	Acoes         []acao.Config
 	Ativa         bool
-	AlteradaPor   string
+	AlteradaPorID pgtype.UUID
+	AlteradaPor   string // nome, resolvido pelo módulo usuario
 	AlteradaEm    time.Time
 }
 
 // regraDe decodifica a linha; ListarRegrasRow e RegraRow têm as mesmas colunas.
 func regraDe(r db.RegraRow) (Regra, error) {
-	g := Regra{ID: r.ID, Nome: r.Nome, Gatilho: r.Gatilho, Ativa: r.Ativa, AlteradaPor: r.AlteradaPorNome.String, AlteradaEm: r.AlteradaEm.Time}
+	g := Regra{ID: r.ID, Nome: r.Nome, Gatilho: r.Gatilho, Ativa: r.Ativa, AlteradaPorID: r.AlteradaPor, AlteradaEm: r.AlteradaEm.Time}
 	if err := decodificar(r.ConfigGatilho, r.Condicoes, r.Acoes, &g.ConfigGatilho, &g.Condicoes, &g.Acoes); err != nil {
 		return Regra{}, fmt.Errorf("regra %s: %w", r.ID, err)
 	}

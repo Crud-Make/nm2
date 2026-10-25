@@ -4,35 +4,46 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Crud-Make/nm2/api/internal/automacao/gatilho"
-	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// passa diz se o fato entra na regra: o filtro de fonte do gatilho e todas as condições (item 6).
-func passa(cfg ConfigGatilho, condicoes []Condicao, conv conversa.Resumo, f gatilho.Fato) bool {
-	if cfg.FonteID.Valid && cfg.FonteID != f.FonteID {
+// alvo é o que as condições olham: a conversa na hora do evento, a fonte do lead e o texto da mensagem.
+type alvo struct {
+	Canal, Origem, Texto string
+	Etiquetas            []string
+	FonteID              pgtype.UUID
+}
+
+// passa diz se o alvo entra na regra: o filtro de fonte do gatilho e todas as condições (item 6).
+func passa(cfg ConfigGatilho, condicoes []Condicao, a alvo) bool {
+	if cfg.FonteID.Valid && cfg.FonteID != a.FonteID {
 		return false
 	}
 	for _, c := range condicoes {
-		if !casa(c, conv, f) {
+		if !casa(c, a) {
 			return false
 		}
 	}
 	return true
 }
 
+// olhaTexto diz se alguma condição precisa do texto da mensagem, que só é lido nesse caso.
+func olhaTexto(condicoes []Condicao) bool {
+	return slices.ContainsFunc(condicoes, func(c Condicao) bool { return c.Campo == "texto_mensagem" })
+}
+
 // casa compara sem diferenciar maiúscula; em etiquetas, "é" é ter a etiqueta exata (nm-connect conditions.ts:31-39).
-func casa(c Condicao, conv conversa.Resumo, f gatilho.Fato) bool {
+func casa(c Condicao, a alvo) bool {
 	var valor string
 	switch c.Campo {
 	case "etiquetas":
-		return casaEtiquetas(c, conv.Etiquetas)
+		return casaEtiquetas(c, a.Etiquetas)
 	case "canal":
-		valor = conv.Canal
+		valor = a.Canal
 	case "origem":
-		valor = conv.Origem
+		valor = a.Origem
 	case "texto_mensagem":
-		valor = f.Texto
+		valor = a.Texto
 	}
 	switch c.Operador {
 	case "e":

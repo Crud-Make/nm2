@@ -38,6 +38,8 @@ func (e *Executor) mandarMensagem(ctx context.Context, c Contexto, a Config) (Re
 	if err != nil {
 		return Resultado{}, fmt.Errorf("reservar envio: %w", err)
 	}
+	// Caso conhecido e aceito (revisão da 018): se a Meta aceitou e a gravação falhou, a nova tentativa acha a reserva
+	// de 24 h já feita e marca "pulada", embora a mensagem tenha saído. Não manda em dobro; só o status fica errado.
 	r, err := resultadoDoEnvio(e.conversas.EnviarDaAutomacao(ctx, envio))
 	if r.Status != Sucesso {
 		desfazer := db.DesfazerReservaEnvioParams{TenantID: c.TenantID, ContatoID: conv.ContatoID, EnviadoEm: reserva}

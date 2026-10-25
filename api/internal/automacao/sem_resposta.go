@@ -2,15 +2,15 @@ package automacao
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 
-	"github.com/Crud-Make/nm2/api/internal/automacao/gatilho"
+	"github.com/Crud-Make/nm2/api/internal/automacao/acao"
 	"github.com/Crud-Make/nm2/api/internal/automacao/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 )
@@ -48,77 +48,82 @@ func VarreduraPeriodica() *river.PeriodicJob {
 func (m *Modulo) varrer(ctx context.Context, agora time.Time) error {
 	depois := pgtype.UUID{Valid: true}
 	for {
-		regras, err := db.New(m.pool).RegrasSemRespostaAtivas(ctx, depois)
+		linhas, err := db.New(m.pool).RegrasSemRespostaAtivas(ctx, depois)
 		if err != nil {
 			return fmt.Errorf("regras sem resposta: %w", err)
 		}
-		for _, r := range regras {
-			if err := m.varrerRegra(ctx, r.TenantID, r.ID, agora); err != nil {
+		for _, l := range linhas {
+			r := regraSemResposta{id: l.ID, tenantID: l.TenantID}
+			if err := decodificar(l.ConfigGatilho, l.Condicoes, []byte("[]"), &r.cfg, &r.condicoes, new([]acao.Config)); err != nil {
+				return fmt.Errorf("regra %s: %w", l.ID, err)
+			}
+			if err := m.varrerRegra(ctx, r, agora); err != nil {
 				return err
 			}
 		}
-		if len(regras) < lote {
+		if len(linhas) < lote {
 			return nil
 		}
-		depois = regras[len(regras)-1].ID
+		depois = linhas[len(linhas)-1].ID
 	}
 }
 
-// varrerRegra dispara a regra uma vez por âncora (a última mensagem real): mensagem nova rearma.
-func (m *Modulo) varrerRegra(ctx context.Context, tenantID, regraID pgtype.UUID, agora time.Time) error {
-	q := db.New(m.pool)
-	regra, err := ver(ctx, q, tenantID, regraID)
-	if errors.Is(err, ErrNaoEncontrada) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	p := db.ConversasSemRespostaParams{
-		TenantID: tenantID, RegraID: regraID, Direcao: regra.ConfigGatilho.Direcao,
-		Limite:   pgtype.Timestamptz{Time: agora.Add(-time.Duration(regra.ConfigGatilho.Horas) * time.Hour), Valid: true},
-		CursorEm: pgtype.Timestamptz{Time: time.Unix(0, 0), Valid: true}, CursorID: pgtype.UUID{Valid: true},
+type regraSemResposta struct {
+	id, tenantID pgtype.UUID
+	cfg          ConfigGatilho
+	condicoes    []Condicao
+}
+
+// varrerRegra lê as conversas paradas da regra página a página, pelo módulo conversa (dono das tabelas).
+func (m *Modulo) varrerRegra(ctx context.Context, r regraSemResposta, agora time.Time) error {
+	f := conversa.FiltroSemResposta{
+		Limite: agora.Add(-time.Duration(r.cfg.Horas) * time.Hour), Direcao: r.cfg.Direcao, CursorEm: time.Unix(0, 0),
 	}
 	for {
-		conversas, err := q.ConversasSemResposta(ctx, p)
+		pagina, err := conversa.ConversasSemResposta(ctx, m.pool, r.tenantID, f)
 		if err != nil {
-			return fmt.Errorf("conversas sem resposta: %w", err)
+			return err
 		}
-		for _, c := range conversas {
-			if err := m.dispararTempo(ctx, tenantID, regra, c); err != nil {
+		if len(pagina) > 0 {
+			if err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error { return dispararPagina(ctx, tx, r, pagina) }); err != nil {
 				return err
 			}
 		}
-		if len(conversas) < lote {
+		if len(pagina) < conversa.TamanhoPaginaSemResposta {
 			return nil
 		}
-		p.CursorEm, p.CursorID = conversas[len(conversas)-1].UltimaMensagemEm, conversas[len(conversas)-1].ID
+		f.CursorEm, f.CursorID = pagina[len(pagina)-1].UltimaMensagemEm, pagina[len(pagina)-1].ID
 	}
 }
 
-// dispararTempo registra a âncora mesmo sem casar as condições, para não reavaliar a mesma conversa a cada 5 min.
-func (m *Modulo) dispararTempo(ctx context.Context, tenantID pgtype.UUID, regra Regra, c db.ConversasSemRespostaRow) error {
-	conv, err := conversa.VerConversa(ctx, m.pool, tenantID, c.ID)
-	if errors.Is(err, conversa.ErrNaoEncontrada) {
+// dispararPagina dispara a regra uma vez por âncora (a última mensagem real): mensagem nova rearma. A âncora fica
+// registrada mesmo sem casar as condições, para a mesma conversa não disparar depois com outra etiqueta.
+func dispararPagina(ctx context.Context, tx pgx.Tx, r regraSemResposta, pagina []conversa.SemResposta) error {
+	q := db.New(tx)
+	ids := make([]pgtype.UUID, len(pagina))
+	ancoras := make([]pgtype.Timestamptz, len(pagina))
+	for i, c := range pagina {
+		ids[i], ancoras[i] = c.ID, pgtype.Timestamptz{Time: c.Ancora, Valid: true}
+	}
+	novas, err := q.RegistrarDisparosTempo(ctx, db.RegistrarDisparosTempoParams{TenantID: r.tenantID, RegraID: r.id, ConversaIds: ids, Ancoras: ancoras})
+	if err != nil {
+		return fmt.Errorf("registrar disparos: %w", err)
+	}
+	var chaves []string
+	var conversas []pgtype.UUID
+	for _, c := range pagina {
+		al := alvo{Canal: c.Canal, Origem: c.Origem, Etiquetas: c.Etiquetas}
+		if slices.Contains(novas, c.ID) && passa(r.cfg, r.condicoes, al) {
+			chaves = append(chaves, c.ID.String()+"|"+c.Ancora.UTC().Format(time.RFC3339Nano))
+			conversas = append(conversas, c.ID)
+		}
+	}
+	if len(chaves) == 0 {
 		return nil
 	}
+	execucoes, err := q.InserirExecucoesDaRegra(ctx, db.InserirExecucoesDaRegraParams{TenantID: r.tenantID, RegraID: r.id, Chaves: chaves, ConversaIds: conversas})
 	if err != nil {
-		return fmt.Errorf("conversa sem resposta: %w", err)
+		return fmt.Errorf("gravar execuções: %w", err)
 	}
-	f := gatilho.Fato{Chave: c.ID.String() + "|" + c.Ancora.Time.UTC().Format(time.RFC3339Nano), ConversaID: c.ID}
-	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
-		_, err := db.New(tx).RegistrarDisparoTempo(ctx, db.RegistrarDisparoTempoParams{
-			TenantID: tenantID, RegraID: regra.ID, ConversaID: c.ID, Ancora: c.Ancora,
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("registrar disparo: %w", err)
-		}
-		if !passa(regra.ConfigGatilho, regra.Condicoes, conv, f) {
-			return nil
-		}
-		return criarExecucoes(ctx, tx, tenantID, f, []pgtype.UUID{regra.ID})
-	})
+	return enfileirar(ctx, tx, jobsDe(r.tenantID, execucoes))
 }

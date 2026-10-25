@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
@@ -34,41 +35,57 @@ func (m *Modulo) disparar(ctx context.Context, a gatilho.DispararArgs) error {
 	if !a.Fato.ConversaID.Valid {
 		return nil
 	}
-	regras, err := db.New(m.pool).RegrasAtivasPorGatilho(ctx, db.RegrasAtivasPorGatilhoParams{TenantID: a.TenantID, Gatilho: string(a.Gatilho)})
+	linhas, err := db.New(m.pool).RegrasAtivasPorGatilho(ctx, db.RegrasAtivasPorGatilhoParams{TenantID: a.TenantID, Gatilho: string(a.Gatilho)})
 	if err != nil {
 		return fmt.Errorf("regras do gatilho: %w", err)
 	}
-	if len(regras) == 0 {
-		return nil
-	}
-	conv, err := conversa.VerConversa(ctx, m.pool, a.TenantID, a.Fato.ConversaID)
-	if errors.Is(err, conversa.ErrNaoEncontrada) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("conversa do fato: %w", err)
-	}
-	ids, err := casaram(regras, conv, a.Fato)
-	if err != nil {
+	regras, err := decodificarAtivas(linhas)
+	if err != nil || len(regras) == 0 {
 		return err
+	}
+	al, ok, err := m.alvoDoFato(ctx, a.TenantID, a.Fato, regras)
+	if err != nil || !ok {
+		return err
+	}
+	var ids []pgtype.UUID
+	for _, r := range regras {
+		if passa(r.ConfigGatilho, r.Condicoes, al) {
+			ids = append(ids, r.ID)
+		}
 	}
 	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		return criarExecucoes(ctx, tx, a.TenantID, a.Fato, ids)
 	})
 }
 
-func casaram(regras []db.RegrasAtivasPorGatilhoRow, conv conversa.Resumo, f gatilho.Fato) ([]pgtype.UUID, error) {
-	var ids []pgtype.UUID
-	for _, r := range regras {
-		var g Regra
+func decodificarAtivas(linhas []db.RegrasAtivasPorGatilhoRow) ([]Regra, error) {
+	regras := make([]Regra, len(linhas))
+	for i, r := range linhas {
+		regras[i] = Regra{ID: r.ID, Nome: r.Nome}
+		g := &regras[i]
 		if err := decodificar(r.ConfigGatilho, r.Condicoes, r.Acoes, &g.ConfigGatilho, &g.Condicoes, &g.Acoes); err != nil {
 			return nil, fmt.Errorf("regra %s: %w", r.ID, err)
 		}
-		if passa(g.ConfigGatilho, g.Condicoes, conv, f) {
-			ids = append(ids, r.ID)
+	}
+	return regras, nil
+}
+
+// alvoDoFato lê a conversa na hora e o texto da mensagem só se alguma regra o compara; ok false: conversa apagada.
+func (m *Modulo) alvoDoFato(ctx context.Context, tenantID pgtype.UUID, f gatilho.Fato, regras []Regra) (alvo, bool, error) {
+	conv, err := conversa.VerConversa(ctx, m.pool, tenantID, f.ConversaID)
+	if errors.Is(err, conversa.ErrNaoEncontrada) {
+		return alvo{}, false, nil
+	}
+	if err != nil {
+		return alvo{}, false, fmt.Errorf("conversa do fato: %w", err)
+	}
+	al := alvo{Canal: conv.Canal, Origem: conv.Origem, Etiquetas: conv.Etiquetas, FonteID: f.FonteID}
+	if f.MensagemID.Valid && slices.ContainsFunc(regras, func(r Regra) bool { return olhaTexto(r.Condicoes) }) {
+		if al.Texto, err = conversa.TextoDaMensagem(ctx, m.pool, tenantID, f.MensagemID); err != nil {
+			return alvo{}, false, err
 		}
 	}
-	return ids, nil
+	return al, true, nil
 }
 
 // criarExecucoes grava uma execução por regra e o job dela na mesma transação; a chave do evento barra a repetição.
@@ -92,6 +109,14 @@ func criarExecucoes(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, f gati
 var fila = sync.OnceValues(func() (*river.Client[pgx.Tx], error) {
 	return river.NewClient(riverpgxv5.New(nil), &river.Config{})
 })
+
+func jobsDe(tenantID pgtype.UUID, execucoes []pgtype.UUID) []river.InsertManyParams {
+	jobs := make([]river.InsertManyParams, len(execucoes))
+	for i, id := range execucoes {
+		jobs[i] = river.InsertManyParams{Args: ExecutarArgs{TenantID: tenantID, ExecucaoID: id}}
+	}
+	return jobs
+}
 
 func enfileirar(ctx context.Context, tx pgx.Tx, jobs []river.InsertManyParams) error {
 	if len(jobs) == 0 {
