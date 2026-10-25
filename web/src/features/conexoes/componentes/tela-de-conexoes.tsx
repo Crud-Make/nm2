@@ -5,9 +5,10 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 import { useConexoes } from "../api/conexoes";
 import { Button } from "@/ui/button";
 
+import { type Conexao } from "../formatacao";
 import { Cartao, COLUNAS } from "./cartao";
 
-export type CartaoAberto = "outlook" | "google_agenda" | "leads";
+export type CartaoAberto = "outlook" | "google_agenda" | "leads" | "avisar";
 
 interface Props {
   admin: boolean;
@@ -18,9 +19,19 @@ interface Props {
   agenda: ReactNode;
   // fontes de leads (feature captacao), montada pela rota
   leads: ReactNode;
+  // destinos de webhook de saída (feature webhook-de-saida), só admin
+  avisar: ReactNode;
 }
 
-export function TelaDeConexoes({ admin, aberto, aoAbrir, movimentacoes, agenda, leads }: Props) {
+export function TelaDeConexoes({
+  admin,
+  aberto,
+  aoAbrir,
+  movimentacoes,
+  agenda,
+  leads,
+  avisar,
+}: Props) {
   const consulta = useConexoes();
   return (
     <main className="max-w-5xl space-y-6 p-4 md:px-10 md:py-8">
@@ -38,26 +49,44 @@ export function TelaDeConexoes({ admin, aberto, aoAbrir, movimentacoes, agenda, 
           aoTentar={() => void consulta.refetch()}
         />
       ) : (
-        <div className="divide-y border-y">
-          <CabecalhoDaTabela />
-          {consulta.data.map((conexao) => (
-            <Cartao
-              key={conexao.tipo}
-              conexao={conexao}
-              admin={admin}
-              aberto={aberto === conexao.tipo}
-              aoAlternar={(abrir) => aoAbrir(abrir ? (conexao.tipo as CartaoAberto) : undefined)}
-              conteudo={conexao.tipo === "outlook" ? movimentacoes : agenda}
-            />
-          ))}
-          <LinhaDeLeads
-            aberto={aberto === "leads"}
-            aoAlternar={(abrir) => aoAbrir(abrir ? "leads" : undefined)}
-            conteudo={leads}
-          />
-        </div>
+        <Tabela
+          conexoes={consulta.data}
+          admin={admin}
+          aberto={aberto}
+          aoAbrir={aoAbrir}
+          movimentacoes={movimentacoes}
+          agenda={agenda}
+          leads={leads}
+          avisar={avisar}
+        />
       )}
     </main>
+  );
+}
+
+function Tabela({ conexoes, ...p }: Props & { conexoes: Conexao[] }) {
+  const { admin, aberto, aoAbrir, movimentacoes, agenda, leads, avisar } = p;
+  return (
+    <div className="divide-y border-y">
+      <CabecalhoDaTabela />
+      {conexoes.map((conexao) => (
+        <Cartao
+          key={conexao.tipo}
+          conexao={conexao}
+          admin={admin}
+          aberto={aberto === conexao.tipo}
+          aoAlternar={(abrir) => aoAbrir(abrir ? (conexao.tipo as CartaoAberto) : undefined)}
+          conteudo={conexao.tipo === "outlook" ? movimentacoes : agenda}
+        />
+      ))}
+      <LinhasProprias
+        admin={admin}
+        aberto={aberto}
+        aoAbrir={aoAbrir}
+        leads={leads}
+        avisar={avisar}
+      />
+    </div>
   );
 }
 
@@ -90,30 +119,58 @@ function Resumo({ conexoes }: { conexoes: { situacao: string }[] }) {
   );
 }
 
-// não é uma conexão com terceiro: é a porta de entrada de leads, por isso fica em linha própria
-function LinhaDeLeads(props: {
+// entrada de leads e aviso a outro sistema não são conexões com terceiro: ficam em linha própria
+function LinhaPropria(props: {
+  titulo: string;
+  descricao: string;
+  rotulo: string;
   aberto: boolean;
   aoAlternar: (abrir: boolean) => void;
   conteudo: ReactNode;
 }) {
   return (
-    <section aria-label="Receber leads" className="py-4">
+    <section aria-label={props.titulo} className="py-4">
       <div className={COLUNAS}>
-        <h2 className="font-semibold">Receber leads</h2>
-        <p className="text-sm text-muted-foreground md:col-span-3">
-          Formulário do site e outros sistemas
-        </p>
+        <h2 className="font-semibold">{props.titulo}</h2>
+        <p className="text-sm text-muted-foreground md:col-span-3">{props.descricao}</p>
         <div className="mt-2 md:mt-0 md:justify-self-end">
           <Button
             variante="contorno"
             aria-expanded={props.aberto}
             onClick={() => props.aoAlternar(!props.aberto)}
           >
-            {props.aberto ? "Fechar" : "Ver fontes"}
+            {props.aberto ? "Fechar" : props.rotulo}
           </Button>
         </div>
       </div>
       {props.aberto && <div className="mt-4 border-t pt-4">{props.conteudo}</div>}
     </section>
+  );
+}
+
+type PropsDasLinhas = Pick<Props, "admin" | "aberto" | "aoAbrir" | "leads" | "avisar">;
+
+function LinhasProprias({ admin, aberto, aoAbrir, leads, avisar }: PropsDasLinhas) {
+  return (
+    <>
+      <LinhaPropria
+        titulo="Receber leads"
+        descricao="Formulário do site e outros sistemas"
+        rotulo="Ver fontes"
+        aberto={aberto === "leads"}
+        aoAlternar={(abrir) => aoAbrir(abrir ? "leads" : undefined)}
+        conteudo={leads}
+      />
+      {admin && (
+        <LinhaPropria
+          titulo="Avisar outro sistema"
+          descricao="Leva lead, mensagem e reunião para a planilha, o ERP ou o n8n"
+          rotulo="Ver destinos"
+          aberto={aberto === "avisar"}
+          aoAlternar={(abrir) => aoAbrir(abrir ? "avisar" : undefined)}
+          conteudo={avisar}
+        />
+      )}
+    </>
   );
 }

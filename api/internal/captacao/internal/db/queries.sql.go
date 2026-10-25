@@ -46,6 +46,54 @@ func (q *Queries) AcharChegadaRepetida(ctx context.Context, arg AcharChegadaRepe
 	return i, err
 }
 
+const alterarDestinoWebhook = `-- name: AlterarDestinoWebhook :one
+UPDATE destinos_webhook
+SET nome    = COALESCE($1, nome),
+    url     = COALESCE($2, url),
+    eventos = COALESCE($3::text[], eventos)
+WHERE tenant_id = $4 AND id = $5
+RETURNING id, nome, url, eventos, ativo, pausado_motivo, ultima_entrega_em
+`
+
+type AlterarDestinoWebhookParams struct {
+	Nome     pgtype.Text
+	Url      pgtype.Text
+	Eventos  []string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type AlterarDestinoWebhookRow struct {
+	ID              pgtype.UUID
+	Nome            string
+	Url             string
+	Eventos         []string
+	Ativo           bool
+	PausadoMotivo   pgtype.Text
+	UltimaEntregaEm pgtype.Timestamptz
+}
+
+func (q *Queries) AlterarDestinoWebhook(ctx context.Context, arg AlterarDestinoWebhookParams) (AlterarDestinoWebhookRow, error) {
+	row := q.db.QueryRow(ctx, alterarDestinoWebhook,
+		arg.Nome,
+		arg.Url,
+		arg.Eventos,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i AlterarDestinoWebhookRow
+	err := row.Scan(
+		&i.ID,
+		&i.Nome,
+		&i.Url,
+		&i.Eventos,
+		&i.Ativo,
+		&i.PausadoMotivo,
+		&i.UltimaEntregaEm,
+	)
+	return i, err
+}
+
 const alterarFonte = `-- name: AlterarFonte :one
 UPDATE fontes_de_lead
 SET nome              = COALESCE($1, nome),
@@ -82,6 +130,81 @@ func (q *Queries) AlterarFonte(ctx context.Context, arg AlterarFonteParams) (pgt
 	return id, err
 }
 
+const apagarDestinoWebhook = `-- name: ApagarDestinoWebhook :execrows
+DELETE FROM destinos_webhook WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarDestinoWebhookParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ApagarDestinoWebhook(ctx context.Context, arg ApagarDestinoWebhookParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarDestinoWebhook, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarEntregasWebhookAntigas = `-- name: ApagarEntregasWebhookAntigas :execrows
+DELETE FROM entregas_webhook WHERE criada_em < now() - interval '30 days'
+`
+
+// Exceção ao filtro de tenant: job de limpeza de todos os escritórios (30 dias); não devolve dado.
+func (q *Queries) ApagarEntregasWebhookAntigas(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarEntregasWebhookAntigas)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const criarDestinoWebhook = `-- name: CriarDestinoWebhook :one
+INSERT INTO destinos_webhook (tenant_id, nome, url, eventos, segredo_cifrado)
+VALUES ($1, $2, $3, $4::text[], $5)
+RETURNING id, nome, url, eventos, ativo, pausado_motivo, ultima_entrega_em
+`
+
+type CriarDestinoWebhookParams struct {
+	TenantID       pgtype.UUID
+	Nome           string
+	Url            string
+	Eventos        []string
+	SegredoCifrado []byte
+}
+
+type CriarDestinoWebhookRow struct {
+	ID              pgtype.UUID
+	Nome            string
+	Url             string
+	Eventos         []string
+	Ativo           bool
+	PausadoMotivo   pgtype.Text
+	UltimaEntregaEm pgtype.Timestamptz
+}
+
+func (q *Queries) CriarDestinoWebhook(ctx context.Context, arg CriarDestinoWebhookParams) (CriarDestinoWebhookRow, error) {
+	row := q.db.QueryRow(ctx, criarDestinoWebhook,
+		arg.TenantID,
+		arg.Nome,
+		arg.Url,
+		arg.Eventos,
+		arg.SegredoCifrado,
+	)
+	var i CriarDestinoWebhookRow
+	err := row.Scan(
+		&i.ID,
+		&i.Nome,
+		&i.Url,
+		&i.Eventos,
+		&i.Ativo,
+		&i.PausadoMotivo,
+		&i.UltimaEntregaEm,
+	)
+	return i, err
+}
+
 const criarFonte = `-- name: CriarFonte :one
 INSERT INTO fontes_de_lead (tenant_id, nome, token, template_id, ia_chama, redirecionar_para, ativa)
 VALUES ($1, $2, $3, $4, $5,
@@ -116,6 +239,126 @@ func (q *Queries) CriarFonte(ctx context.Context, arg CriarFonteParams) (CriarFo
 	)
 	var i CriarFonteRow
 	err := row.Scan(&i.ID, &i.Token)
+	return i, err
+}
+
+const destinoWebhook = `-- name: DestinoWebhook :one
+SELECT id, nome, url, eventos, ativo, pausado_motivo, ultima_entrega_em, segredo_cifrado,
+       CASE WHEN segredo_anterior_ate > now() THEN segredo_anterior_cifrado END::bytea AS segredo_anterior_cifrado
+FROM destinos_webhook WHERE tenant_id = $1 AND id = $2
+`
+
+type DestinoWebhookParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type DestinoWebhookRow struct {
+	ID                     pgtype.UUID
+	Nome                   string
+	Url                    string
+	Eventos                []string
+	Ativo                  bool
+	PausadoMotivo          pgtype.Text
+	UltimaEntregaEm        pgtype.Timestamptz
+	SegredoCifrado         []byte
+	SegredoAnteriorCifrado []byte
+}
+
+// Para o envio: traz os segredos cifrados; o anterior só enquanto vale.
+func (q *Queries) DestinoWebhook(ctx context.Context, arg DestinoWebhookParams) (DestinoWebhookRow, error) {
+	row := q.db.QueryRow(ctx, destinoWebhook, arg.TenantID, arg.ID)
+	var i DestinoWebhookRow
+	err := row.Scan(
+		&i.ID,
+		&i.Nome,
+		&i.Url,
+		&i.Eventos,
+		&i.Ativo,
+		&i.PausadoMotivo,
+		&i.UltimaEntregaEm,
+		&i.SegredoCifrado,
+		&i.SegredoAnteriorCifrado,
+	)
+	return i, err
+}
+
+const destinosWebhookPorEvento = `-- name: DestinosWebhookPorEvento :many
+SELECT id, ativo FROM destinos_webhook
+WHERE tenant_id = $1 AND $2::text = ANY(eventos)
+`
+
+type DestinosWebhookPorEventoParams struct {
+	TenantID pgtype.UUID
+	Evento   string
+}
+
+type DestinosWebhookPorEventoRow struct {
+	ID    pgtype.UUID
+	Ativo bool
+}
+
+// Inclui os pausados: a entrega deles nasce 'parada' e sai ao reativar.
+func (q *Queries) DestinosWebhookPorEvento(ctx context.Context, arg DestinosWebhookPorEventoParams) ([]DestinosWebhookPorEventoRow, error) {
+	rows, err := q.db.Query(ctx, destinosWebhookPorEvento, arg.TenantID, arg.Evento)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DestinosWebhookPorEventoRow
+	for rows.Next() {
+		var i DestinosWebhookPorEventoRow
+		if err := rows.Scan(&i.ID, &i.Ativo); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const entregaWebhook = `-- name: EntregaWebhook :one
+SELECT id, destino_id, id_entrega, evento, corpo, status, tentativas, ultimo_status_http, ultimo_erro, criada_em, entregue_em
+FROM entregas_webhook WHERE tenant_id = $1 AND id = $2
+`
+
+type EntregaWebhookParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type EntregaWebhookRow struct {
+	ID               pgtype.UUID
+	DestinoID        pgtype.UUID
+	IDEntrega        pgtype.UUID
+	Evento           string
+	Corpo            []byte
+	Status           string
+	Tentativas       int32
+	UltimoStatusHttp pgtype.Int4
+	UltimoErro       pgtype.Text
+	CriadaEm         pgtype.Timestamptz
+	EntregueEm       pgtype.Timestamptz
+}
+
+func (q *Queries) EntregaWebhook(ctx context.Context, arg EntregaWebhookParams) (EntregaWebhookRow, error) {
+	row := q.db.QueryRow(ctx, entregaWebhook, arg.TenantID, arg.ID)
+	var i EntregaWebhookRow
+	err := row.Scan(
+		&i.ID,
+		&i.DestinoID,
+		&i.IDEntrega,
+		&i.Evento,
+		&i.Corpo,
+		&i.Status,
+		&i.Tentativas,
+		&i.UltimoStatusHttp,
+		&i.UltimoErro,
+		&i.CriadaEm,
+		&i.EntregueEm,
+	)
 	return i, err
 }
 
@@ -223,6 +466,37 @@ func (q *Queries) InserirChegada(ctx context.Context, arg InserirChegadaParams) 
 	return id, err
 }
 
+const inserirEntregaWebhook = `-- name: InserirEntregaWebhook :one
+INSERT INTO entregas_webhook (tenant_id, destino_id, id_entrega, evento, corpo, status)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (destino_id, id_entrega) DO NOTHING
+RETURNING id
+`
+
+type InserirEntregaWebhookParams struct {
+	TenantID  pgtype.UUID
+	DestinoID pgtype.UUID
+	IDEntrega pgtype.UUID
+	Evento    string
+	Corpo     []byte
+	Status    string
+}
+
+// Idempotente por (destino_id, id_entrega): repetida não devolve linha (pgx.ErrNoRows).
+func (q *Queries) InserirEntregaWebhook(ctx context.Context, arg InserirEntregaWebhookParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, inserirEntregaWebhook,
+		arg.TenantID,
+		arg.DestinoID,
+		arg.IDEntrega,
+		arg.Evento,
+		arg.Corpo,
+		arg.Status,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listarChegadas = `-- name: ListarChegadas :many
 SELECT c.id, c.recebida_em, c.resultado, c.motivo, c.contato_id, ct.nome AS contato_nome
 FROM chegadas_de_lead c
@@ -264,6 +538,114 @@ func (q *Queries) ListarChegadas(ctx context.Context, arg ListarChegadasParams) 
 			&i.Motivo,
 			&i.ContatoID,
 			&i.ContatoNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarDestinosWebhook = `-- name: ListarDestinosWebhook :many
+SELECT id, nome, url, eventos, ativo, pausado_motivo, ultima_entrega_em
+FROM destinos_webhook WHERE tenant_id = $1 ORDER BY criado_em, id
+`
+
+type ListarDestinosWebhookRow struct {
+	ID              pgtype.UUID
+	Nome            string
+	Url             string
+	Eventos         []string
+	Ativo           bool
+	PausadoMotivo   pgtype.Text
+	UltimaEntregaEm pgtype.Timestamptz
+}
+
+func (q *Queries) ListarDestinosWebhook(ctx context.Context, tenantID pgtype.UUID) ([]ListarDestinosWebhookRow, error) {
+	rows, err := q.db.Query(ctx, listarDestinosWebhook, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarDestinosWebhookRow
+	for rows.Next() {
+		var i ListarDestinosWebhookRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Url,
+			&i.Eventos,
+			&i.Ativo,
+			&i.PausadoMotivo,
+			&i.UltimaEntregaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarEntregasWebhook = `-- name: ListarEntregasWebhook :many
+SELECT id, id_entrega, evento, status, tentativas, ultimo_status_http, ultimo_erro, criada_em, entregue_em
+FROM entregas_webhook
+WHERE tenant_id = $1 AND destino_id = $2
+  AND ($3::timestamptz IS NULL
+       OR (criada_em, id) < ($3::timestamptz, $4::uuid))
+ORDER BY criada_em DESC, id DESC
+LIMIT 51
+`
+
+type ListarEntregasWebhookParams struct {
+	TenantID  pgtype.UUID
+	DestinoID pgtype.UUID
+	AntesEm   pgtype.Timestamptz
+	AntesID   pgtype.UUID
+}
+
+type ListarEntregasWebhookRow struct {
+	ID               pgtype.UUID
+	IDEntrega        pgtype.UUID
+	Evento           string
+	Status           string
+	Tentativas       int32
+	UltimoStatusHttp pgtype.Int4
+	UltimoErro       pgtype.Text
+	CriadaEm         pgtype.Timestamptz
+	EntregueEm       pgtype.Timestamptz
+}
+
+// Cursor (criada_em, id) da última linha da página anterior; nulos = primeira página.
+func (q *Queries) ListarEntregasWebhook(ctx context.Context, arg ListarEntregasWebhookParams) ([]ListarEntregasWebhookRow, error) {
+	rows, err := q.db.Query(ctx, listarEntregasWebhook,
+		arg.TenantID,
+		arg.DestinoID,
+		arg.AntesEm,
+		arg.AntesID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarEntregasWebhookRow
+	for rows.Next() {
+		var i ListarEntregasWebhookRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IDEntrega,
+			&i.Evento,
+			&i.Status,
+			&i.Tentativas,
+			&i.UltimoStatusHttp,
+			&i.UltimoErro,
+			&i.CriadaEm,
+			&i.EntregueEm,
 		); err != nil {
 			return nil, err
 		}
@@ -322,4 +704,202 @@ func (q *Queries) ListarFontes(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 		return nil, err
 	}
 	return items, nil
+}
+
+const marcarEntregaEntregue = `-- name: MarcarEntregaEntregue :execrows
+WITH e AS (
+    UPDATE entregas_webhook ew
+    SET status = 'entregue', tentativas = ew.tentativas + 1, ultimo_status_http = $1,
+        ultimo_erro = NULL, entregue_em = now()
+    WHERE ew.tenant_id = $2 AND ew.id = $3 AND ew.status = 'pendente'
+    RETURNING ew.tenant_id, ew.destino_id
+)
+UPDATE destinos_webhook d SET ultima_entrega_em = now(), falhando_desde = NULL
+FROM e WHERE d.tenant_id = e.tenant_id AND d.id = e.destino_id
+`
+
+type MarcarEntregaEntregueParams struct {
+	StatusHttp pgtype.Int4
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Só sai de pendente: entrega parada ou já entregue não muda.
+func (q *Queries) MarcarEntregaEntregue(ctx context.Context, arg MarcarEntregaEntregueParams) (int64, error) {
+	result, err := q.db.Exec(ctx, marcarEntregaEntregue, arg.StatusHttp, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const marcarEntregaFalhou = `-- name: MarcarEntregaFalhou :execrows
+WITH e AS (
+    UPDATE entregas_webhook ew
+    SET status = CASE WHEN $1::bool THEN 'falhou' ELSE 'pendente' END,
+        tentativas = ew.tentativas + 1, ultimo_status_http = $2, ultimo_erro = $3
+    WHERE ew.tenant_id = $4 AND ew.id = $5 AND ew.status = 'pendente'
+    RETURNING ew.tenant_id, ew.destino_id
+)
+UPDATE destinos_webhook d SET falhando_desde = COALESCE(d.falhando_desde, now())
+FROM e WHERE d.tenant_id = e.tenant_id AND d.id = e.destino_id
+`
+
+type MarcarEntregaFalhouParams struct {
+	Final      bool
+	StatusHttp pgtype.Int4
+	Erro       pgtype.Text
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// final = false mantém pendente para a próxima tentativa; true fecha como falhou.
+func (q *Queries) MarcarEntregaFalhou(ctx context.Context, arg MarcarEntregaFalhouParams) (int64, error) {
+	result, err := q.db.Exec(ctx, marcarEntregaFalhou,
+		arg.Final,
+		arg.StatusHttp,
+		arg.Erro,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const pausarDestinoSoComFalha = `-- name: PausarDestinoSoComFalha :one
+WITH d AS (
+    UPDATE destinos_webhook dw SET ativo = false, pausado_motivo = $1
+    WHERE dw.tenant_id = $2 AND dw.id = $3 AND dw.ativo
+      AND dw.falhando_desde <= now() - interval '24 hours'
+    RETURNING dw.tenant_id, dw.id, dw.nome
+), e AS (
+    UPDATE entregas_webhook e SET status = 'parada'
+    FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status IN ('pendente', 'falhou')
+)
+SELECT id, nome FROM d
+`
+
+type PausarDestinoSoComFalhaParams struct {
+	Motivo   pgtype.Text
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type PausarDestinoSoComFalhaRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// Pausa automática (item 13): só se ativo e falhando há 24 h; devolve linha uma vez, para abrir um aviso só.
+func (q *Queries) PausarDestinoSoComFalha(ctx context.Context, arg PausarDestinoSoComFalhaParams) (PausarDestinoSoComFalhaRow, error) {
+	row := q.db.QueryRow(ctx, pausarDestinoSoComFalha, arg.Motivo, arg.TenantID, arg.ID)
+	var i PausarDestinoSoComFalhaRow
+	err := row.Scan(&i.ID, &i.Nome)
+	return i, err
+}
+
+const pausarDestinoWebhook = `-- name: PausarDestinoWebhook :execrows
+WITH d AS (
+    UPDATE destinos_webhook dw SET ativo = false, pausado_motivo = $1
+    WHERE dw.tenant_id = $2 AND dw.id = $3 AND dw.ativo
+    RETURNING dw.tenant_id, dw.id
+)
+UPDATE entregas_webhook e SET status = 'parada'
+FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status IN ('pendente', 'falhou')
+`
+
+type PausarDestinoWebhookParams struct {
+	Motivo   pgtype.Text
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Pausa pelo admin (motivo nulo) e para o que estava na fila.
+func (q *Queries) PausarDestinoWebhook(ctx context.Context, arg PausarDestinoWebhookParams) (int64, error) {
+	result, err := q.db.Exec(ctx, pausarDestinoWebhook, arg.Motivo, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reativarDestinoWebhook = `-- name: ReativarDestinoWebhook :many
+WITH d AS (
+    UPDATE destinos_webhook dw SET ativo = true, pausado_motivo = NULL, falhando_desde = NULL
+    WHERE dw.tenant_id = $1 AND dw.id = $2 AND NOT dw.ativo
+    RETURNING dw.tenant_id, dw.id
+)
+UPDATE entregas_webhook e SET status = 'pendente'
+FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status IN ('pendente', 'parada')
+RETURNING e.id
+`
+
+type ReativarDestinoWebhookParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Devolve as entregas que voltaram para a fila, para o back enfileirar os jobs.
+func (q *Queries) ReativarDestinoWebhook(ctx context.Context, arg ReativarDestinoWebhookParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, reativarDestinoWebhook, arg.TenantID, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reenfileirarEntregaWebhook = `-- name: ReenfileirarEntregaWebhook :execrows
+UPDATE entregas_webhook SET status = 'pendente', corpo = $1
+WHERE tenant_id = $2 AND id = $3
+`
+
+type ReenfileirarEntregaWebhookParams struct {
+	Corpo    []byte
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Reenviar (item 15): mesmo id_entrega, corpo com os dados atuais.
+func (q *Queries) ReenfileirarEntregaWebhook(ctx context.Context, arg ReenfileirarEntregaWebhookParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reenfileirarEntregaWebhook, arg.Corpo, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const trocarSegredoDestinoWebhook = `-- name: TrocarSegredoDestinoWebhook :execrows
+UPDATE destinos_webhook
+SET segredo_anterior_cifrado = segredo_cifrado,
+    segredo_anterior_ate     = now() + interval '24 hours',
+    segredo_cifrado          = $1
+WHERE tenant_id = $2 AND id = $3
+`
+
+type TrocarSegredoDestinoWebhookParams struct {
+	SegredoCifrado []byte
+	TenantID       pgtype.UUID
+	ID             pgtype.UUID
+}
+
+func (q *Queries) TrocarSegredoDestinoWebhook(ctx context.Context, arg TrocarSegredoDestinoWebhookParams) (int64, error) {
+	result, err := q.db.Exec(ctx, trocarSegredoDestinoWebhook, arg.SegredoCifrado, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
