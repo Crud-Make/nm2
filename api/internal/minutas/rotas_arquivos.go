@@ -23,11 +23,22 @@ func (a *Arquivos) Rotas(v sessao.Validador, fila *river.Client[pgx.Tx]) []rota.
 	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/modelos-peca", Handler: ler(a.listarModelos)},
-		{Metodo: http.MethodPost, Caminho: "/v1/modelos-peca", Handler: escrever(sessao.Atendente, a.criarModelo(fila))},
+		{Metodo: http.MethodPost, Caminho: "/v1/modelos-peca", Handler: cortarCorpo(envioModelo.maximo, escrever(sessao.Atendente, a.criarModelo(fila)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/modelos-peca/{id}", Handler: escrever(sessao.Atendente, a.desativarModelo)},
 		{Metodo: http.MethodGet, Caminho: "/v1/contatos/{id}/documentos-minuta", Handler: ler(a.listarDocumentos)},
-		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/documentos-minuta", Handler: escrever(sessao.Atendente, a.enviarDocumento(fila))},
+		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/documentos-minuta", Handler: cortarCorpo(envioProcesso.maximo, escrever(sessao.Atendente, a.enviarDocumento(fila)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/timbrado", Handler: ler(a.verTimbrado)},
-		{Metodo: http.MethodPut, Caminho: "/v1/timbrado", Handler: escrever(sessao.Admin, a.trocarTimbrado)},
+		{Metodo: http.MethodPut, Caminho: "/v1/timbrado", Handler: cortarCorpo(envioTimbrado.maximo, escrever(sessao.Admin, a.trocarTimbrado))},
+	}
+}
+
+// cortarCorpo recusa com 413 pelo Content-Length antes da sessão; o MaxBytesReader do upload cobre o corpo sem tamanho.
+func cortarCorpo(maximo int64, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > maximo {
+			sessao.Problema(w, http.StatusRequestEntityTooLarge, "arquivo grande demais")
+			return
+		}
+		h(w, r)
 	}
 }
