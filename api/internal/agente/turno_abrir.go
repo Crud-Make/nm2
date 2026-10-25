@@ -29,7 +29,7 @@ type execucao struct {
 	c                   conversa.Contexto
 	papel               db.LerPapelParaTurnoRow
 	rajada              []string // as entradas depois da última saída: o que o turno responde
-	midiaSemTexto       bool     // a rajada tem áudio ou outra mídia, que o modelo não lê
+	audio               bool     // a rajada tem áudio, que o modelo ainda não lê
 	saidas              []string // as últimas saídas, a mais nova primeiro (veto de repetição e aviso)
 	inicio              time.Time
 	enviadas            int
@@ -81,7 +81,7 @@ func (t *Turno) abrir(ctx context.Context, tenant, conv pgtype.UUID, inicio time
 		return nil, fmt.Errorf("abrir turno: %w", err)
 	}
 	e := &execucao{tenant: tenant, conv: conv, turno: turno, c: c, papel: papel, inicio: inicio, contaVeto: map[string]int{}}
-	e.rajada, e.midiaSemTexto = rajada(c.Mensagens)
+	e.rajada, e.audio = rajada(c.Mensagens)
 	return e, t.preparar(ctx, e)
 }
 
@@ -118,8 +118,8 @@ func filtro(c conversa.Contexto) (string, motivo) {
 }
 
 // rajada são os textos das entradas depois da última saída: o pedido de pessoa olha todos (cenário 14).
-// midia diz se alguma delas não é texto.
-func rajada(ms []conversa.MensagemDoContexto) (textos []string, midia bool) {
+// audio diz se alguma delas é áudio, que ainda não vira texto; reação, foto, botão e o resto vão ao modelo pelo nome.
+func rajada(ms []conversa.MensagemDoContexto) (textos []string, audio bool) {
 	i := len(ms)
 	for i > 0 && ms[i-1].Direcao == "entrada" {
 		i--
@@ -127,7 +127,7 @@ func rajada(ms []conversa.MensagemDoContexto) (textos []string, midia bool) {
 	textos = make([]string, 0, len(ms)-i)
 	for _, m := range ms[i:] {
 		textos = append(textos, m.Texto)
-		midia = midia || m.Tipo != "text"
+		audio = audio || m.Tipo == "audio"
 	}
-	return textos, midia
+	return textos, audio
 }

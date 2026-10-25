@@ -85,7 +85,9 @@ WITH pegou AS (
 SELECT EXISTS (SELECT 1 FROM pegou)::bool AS travou;
 
 -- name: DestravarConversa :exec
-DELETE FROM travas_turno WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id);
+-- Só a própria trava, pelo prazo que o turno gravou: o turno atrasado não solta a de quem retomou a trava vencida.
+DELETE FROM travas_turno
+WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id) AND ate = sqlc.arg(ate);
 
 -- name: AtendimentoLigado :one
 -- Para pedir o turno na transação da mensagem nova: o papel de atendimento existe e está ligado.

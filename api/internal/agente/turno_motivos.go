@@ -18,7 +18,7 @@ var (
 	fimJaRespondida    = motivo{"ja_respondida", "Mensagem já respondida"}
 	fimRespondeuAntes  = motivo{"resposta_antes_da_falha", "A resposta saiu antes da falha"}
 	fimClienteEscreveu = motivo{"cliente_escreveu_de_novo", "O cliente escreveu de novo antes da resposta"}
-	fimMidia           = motivo{"midia_sem_texto", "O cliente mandou áudio; ainda não transcrevemos"}
+	fimAudio           = motivo{"audio_sem_texto", "O cliente mandou áudio; ainda não transcrevemos"}
 	fimMudo            = motivo{"modelo_mudo", motivoFalhou}
 	fimRecusou         = motivo{"modelo_recusou", "O atendimento automático não soube responder"}
 	fimChaveRecusou    = motivo{"chave_recusada", motivoChaveRecusou}

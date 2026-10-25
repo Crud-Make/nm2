@@ -23,9 +23,9 @@ func (t *Turno) conduzir(ctx context.Context, e *execucao) error {
 	if texto := PediuPessoa(e.rajada, e.papel.PalavrasPassagem); texto != "" {
 		return t.passar(ctx, e, motivoDaPessoa(texto))
 	}
-	if e.midiaSemTexto {
+	if e.audio {
 		// Áudio ainda não vira texto (spec 018, fora do escopo): o modelo não responderia ao que não leu.
-		return t.passar(ctx, e, fimMidia)
+		return t.passar(ctx, e, fimAudio)
 	}
 	if err := t.Conversas.MostrarDigitando(ctx, e.tenant, e.c); err != nil {
 		slog.WarnContext(ctx, "agente: digitando não saiu", "erro", err)

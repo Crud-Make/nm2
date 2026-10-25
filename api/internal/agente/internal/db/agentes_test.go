@@ -203,9 +203,11 @@ func travar(t *testing.T, q *db.Queries, tenant, conversa pgtype.UUID, ate time.
 	return ok
 }
 
-func destravar(t *testing.T, q *db.Queries, tenant, conversa pgtype.UUID) {
+func destravar(t *testing.T, q *db.Queries, tenant, conversa pgtype.UUID, ate time.Time) {
 	t.Helper()
-	if err := q.DestravarConversa(t.Context(), db.DestravarConversaParams{TenantID: tenant, ConversaID: conversa}); err != nil {
+	err := q.DestravarConversa(t.Context(), db.DestravarConversaParams{TenantID: tenant, ConversaID: conversa,
+		Ate: pgtype.Timestamptz{Time: ate, Valid: true}})
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -222,11 +224,15 @@ func TestTravaDaConversa(t *testing.T) {
 	if travar(t, q, a, conversa, daqui) {
 		t.Fatal("trava no prazo fica ocupada")
 	}
-	destravar(t, q, b, conversa)
+	destravar(t, q, b, conversa, daqui)
 	if travar(t, q, a, conversa, daqui) {
 		t.Fatal("tenant B não solta a trava do A")
 	}
-	destravar(t, q, a, conversa)
+	destravar(t, q, a, conversa, daqui.Add(time.Minute))
+	if travar(t, q, a, conversa, daqui) {
+		t.Fatal("destravar com outro prazo soltou a trava de outro turno")
+	}
+	destravar(t, q, a, conversa, daqui)
 	if !travar(t, q, a, conversa, time.Now().Add(-time.Second)) {
 		t.Fatal("depois de destravar, trava de novo")
 	}

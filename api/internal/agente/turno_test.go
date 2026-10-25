@@ -359,7 +359,7 @@ func TestTurno_AudioSemTextoPassa(t *testing.T) {
 	if len(c.modelo.Pedidos()) != 0 {
 		t.Error("áudio foi ao modelo")
 	}
-	if at, motivo := c.atendimento(t, conv); at != "aguardando_humano" || motivo != fimMidia.texto {
+	if at, motivo := c.atendimento(t, conv); at != "aguardando_humano" || motivo != fimAudio.texto {
 		t.Errorf("atendimento = %s (%s)", at, motivo)
 	}
 }
@@ -381,5 +381,25 @@ func TestTurno_ClassificadorForaNaoEnvia(t *testing.T) {
 	}
 	if len(c.meta.enviados()) != 0 {
 		t.Errorf("enviou sem o classificador: %q", c.meta.enviados())
+	}
+}
+
+// Só áudio passa sem modelo: reação e resposta a botão de template seguem ao modelo pelo nome.
+func TestTurno_ReacaoEBotaoVaoAoModelo(t *testing.T) {
+	for _, tipo := range []string{"reaction", "button"} {
+		t.Run(tipo, func(t *testing.T) {
+			c := novoCenario(t, iateste.Chamadas(enviarTexto("1", "Que bom!")), iateste.Texto(""))
+			conv := c.receber(t, "5511900000019", "oi")
+			c.receberTipo(t, "5511900000019", tipo, "")
+			if err := c.rodar(t, conv, 1); err != nil {
+				t.Fatal(err)
+			}
+			if at, _ := c.atendimento(t, conv); at != "ia" {
+				t.Errorf("atendimento = %s, quero ia", at)
+			}
+			if got := c.meta.enviados(); !slices.Equal(got, []string{"Que bom!"}) {
+				t.Errorf("enviados = %q", got)
+			}
+		})
 	}
 }

@@ -81,7 +81,8 @@ func (t *Turno) trabalhar(ctx context.Context, fila *river.Client[pgx.Tx], job *
 	}
 	// A trava é uma linha com prazo, não uma conexão segura: o pool é pequeno e a IA demora (prazo cobre queda).
 	q := db.New(t.Pool)
-	ate := pgtype.Timestamptz{Time: t.agora().Add(tetoDoTurno), Valid: true}
+	// O Postgres guarda microssegundos; o prazo vai truncado para o destravar achar a mesma linha.
+	ate := pgtype.Timestamptz{Time: t.agora().Add(tetoDoTurno).Truncate(time.Microsecond), Valid: true}
 	travou, err := q.TravarConversa(ctx, db.TravarConversaParams{TenantID: tenant, ConversaID: conv, Ate: ate})
 	if err != nil {
 		return fmt.Errorf("travar conversa: %w", err)
@@ -89,14 +90,15 @@ func (t *Turno) trabalhar(ctx context.Context, fila *river.Client[pgx.Tx], job *
 	if !travou {
 		return river.JobSnooze(esperaTrava)
 	}
-	defer t.destravar(ctx, tenant, conv)
+	defer t.destravar(ctx, tenant, conv, ate)
 	return t.rodar(ctx, fila, job, tenant, conv)
 }
 
-func (t *Turno) destravar(ctx context.Context, tenant, conv pgtype.UUID) {
+// destravar solta só a própria trava, pelo prazo gravado; a de outro turno fica.
+func (t *Turno) destravar(ctx context.Context, tenant, conv pgtype.UUID, ate pgtype.Timestamptz) {
 	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoGravar)
 	defer cancelar()
-	if err := db.New(t.Pool).DestravarConversa(ctx, db.DestravarConversaParams{TenantID: tenant, ConversaID: conv}); err != nil {
+	if err := db.New(t.Pool).DestravarConversa(ctx, db.DestravarConversaParams{TenantID: tenant, ConversaID: conv, Ate: ate}); err != nil {
 		slog.ErrorContext(ctx, "agente: destravar conversa falhou; a trava vence no prazo", "erro", err)
 	}
 }

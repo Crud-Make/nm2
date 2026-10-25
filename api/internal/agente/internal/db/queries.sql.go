@@ -48,16 +48,19 @@ func (q *Queries) AtendimentoLigado(ctx context.Context, tenantID pgtype.UUID) (
 }
 
 const destravarConversa = `-- name: DestravarConversa :exec
-DELETE FROM travas_turno WHERE tenant_id = $1 AND conversa_id = $2
+DELETE FROM travas_turno
+WHERE tenant_id = $1 AND conversa_id = $2 AND ate = $3
 `
 
 type DestravarConversaParams struct {
 	TenantID   pgtype.UUID
 	ConversaID pgtype.UUID
+	Ate        pgtype.Timestamptz
 }
 
+// Só a própria trava, pelo prazo que o turno gravou: o turno atrasado não solta a de quem retomou a trava vencida.
 func (q *Queries) DestravarConversa(ctx context.Context, arg DestravarConversaParams) error {
-	_, err := q.db.Exec(ctx, destravarConversa, arg.TenantID, arg.ConversaID)
+	_, err := q.db.Exec(ctx, destravarConversa, arg.TenantID, arg.ConversaID, arg.Ate)
 	return err
 }
 

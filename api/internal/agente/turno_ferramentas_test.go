@@ -74,6 +74,13 @@ func TestTurno_ModeloPassaAoHumano(t *testing.T) {
 	if len(c.meta.enviados()) != 1 {
 		t.Errorf("enviados = %q, quero o aviso", c.meta.enviados())
 	}
+	var avisoAntes bool
+	err := c.pool.QueryRow(t.Context(), `SELECT (SELECT max(m.criada_em) FROM mensagens m WHERE m.tenant_id = $1
+		AND m.conversa_id = $2 AND m.direcao = 'saida' AND m.autor = 'ia') < cv.aguardando_desde
+		FROM conversas cv WHERE cv.tenant_id = $1 AND cv.id = $2`, c.tenant, conv).Scan(&avisoAntes)
+	if err != nil || !avisoAntes {
+		t.Errorf("aviso antes da passagem = %v, %v; a ordem é avisar e depois passar", avisoAntes, err)
+	}
 }
 
 // googleLivre é a agenda do Google no teste: tudo livre, e o evento criado volta com o horário pedido.
