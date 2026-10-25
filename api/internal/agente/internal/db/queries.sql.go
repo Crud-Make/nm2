@@ -14,7 +14,8 @@ import (
 const abrirTurno = `-- name: AbrirTurno :one
 INSERT INTO turnos_agente (tenant_id, conversa_id, mensagem_gatilho_id)
 VALUES ($1, $2, $3)
-ON CONFLICT (tenant_id, mensagem_gatilho_id) DO NOTHING
+ON CONFLICT (tenant_id, mensagem_gatilho_id) DO UPDATE SET iniciado_em = turnos_agente.iniciado_em
+    WHERE turnos_agente.terminado_em IS NULL
 RETURNING id
 `
 
@@ -24,7 +25,8 @@ type AbrirTurnoParams struct {
 	MensagemGatilhoID pgtype.UUID
 }
 
-// Sem linha de volta (pgx.ErrNoRows): a mensagem gatilho já tem turno, ou seja, já foi respondida.
+// Turno ainda aberto do mesmo gatilho volta com o mesmo id: a nova tentativa do job retoma (cenário 12).
+// Sem linha de volta (pgx.ErrNoRows): o gatilho já tem turno fechado, ou seja, já foi respondido.
 func (q *Queries) AbrirTurno(ctx context.Context, arg AbrirTurnoParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, abrirTurno, arg.TenantID, arg.ConversaID, arg.MensagemGatilhoID)
 	var id pgtype.UUID
