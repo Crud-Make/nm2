@@ -23,6 +23,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/temporeal"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
@@ -142,6 +143,12 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 		Conversas: conversas, Email: processo.New(pool, c, nil), Agenda: ag,
 	})
 	todas = append(todas, cx.Rotas(usuarios.Validador())...)
+	// Sem Rodar: o hub não conecta no banco; o gate só confere sessão e limite antes de o stream abrir.
+	hub, err := temporeal.New("postgres://gate.invalid/nm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	todas = append(todas, hub.Rotas(t.Context(), usuarios.Validador())...)
 	return append(todas, captacao.New(pool, c, "https://gate.invalid", nil).Rotas(usuarios.Validador())...)
 }
 
