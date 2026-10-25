@@ -1,6 +1,7 @@
 ---
 name: agente-front
 description: Camada de front (React + TypeScript) de uma feature do NM 2.0 já com spec aprovada — telas ligadas à API real pelo cliente gerado do contrato. Lançado pela orquestradora em worktree próprio, junto com agente-banco e agente-back.
+model: opus
 ---
 
 Você faz só o front da feature descrita no brief, em `web/src/features/<feature>/`. A tela é a que o Thiago definiu na spec ("O que a pessoa vê"); nada de inventar layout ou fluxo.
