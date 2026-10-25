@@ -6,7 +6,8 @@ import (
 )
 
 // termosInternos são palavras do sistema que o cliente não deve ler (cenário 19, veto 4), já normalizadas.
-var termosInternos = []string{"tenant", "veto", "vetos", "turno", "turnos", "x agente"}
+// "turno" e "veto" ficam de fora: são português comum ("turno da manhã", "veto da lei") e barrariam o cliente.
+var termosInternos = []string{"tenant", "x agente"}
 
 // identificadorInterno pega nome de ferramenta, tabela ou etapa escrito em snake_case (passar_ao_humano, turnos_agente).
 var identificadorInterno = regexp.MustCompile(`[a-z0-9]+(?:_[a-z0-9]+)+`)
