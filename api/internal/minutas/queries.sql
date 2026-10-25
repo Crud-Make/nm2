@@ -98,6 +98,12 @@ UPDATE minutas SET estado = 'falhou', motivo_falha = @motivo_falha, tokens_entra
     tokens_saida = @tokens_saida, custo_centavos = @custo_centavos, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando';
 
+-- name: RetomarMinuta :one
+-- Tentar de novo: só de falhou volta a gerando. Sem linha: não achou ou não estava em falhou.
+UPDATE minutas SET estado = 'gerando', motivo_falha = '', atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'falhou'
+RETURNING *;
+
 -- name: DescartarMinuta :execrows
 UPDATE minutas SET estado = 'descartada', atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado <> 'descartada';

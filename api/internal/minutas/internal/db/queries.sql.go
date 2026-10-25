@@ -810,6 +810,43 @@ func (q *Queries) MarcarExtracao(ctx context.Context, arg MarcarExtracaoParams) 
 	return i, err
 }
 
+const retomarMinuta = `-- name: RetomarMinuta :one
+UPDATE minutas SET estado = 'gerando', motivo_falha = '', atualizada_em = now()
+WHERE tenant_id = $1 AND id = $2 AND estado = 'falhou'
+RETURNING id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em
+`
+
+type RetomarMinutaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Tentar de novo: só de falhou volta a gerando. Sem linha: não achou ou não estava em falhou.
+func (q *Queries) RetomarMinuta(ctx context.Context, arg RetomarMinutaParams) (Minuta, error) {
+	row := q.db.QueryRow(ctx, retomarMinuta, arg.TenantID, arg.ID)
+	var i Minuta
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ContatoID,
+		&i.ModeloID,
+		&i.Titulo,
+		&i.Instrucao,
+		&i.DocumentoIds,
+		&i.Estado,
+		&i.MotivoFalha,
+		&i.ChaveIdempotencia,
+		&i.VersaoAtual,
+		&i.TokensEntrada,
+		&i.TokensSaida,
+		&i.CustoCentavos,
+		&i.CriadaPor,
+		&i.CriadaEm,
+		&i.AtualizadaEm,
+	)
+	return i, err
+}
+
 const trocarTimbrado = `-- name: TrocarTimbrado :one
 INSERT INTO arquivos_minuta (tenant_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)
 VALUES ($1, 'timbrado', $2, $3, $4, $5, $6)
