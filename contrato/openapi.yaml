@@ -32,7 +32,7 @@ components:
             nome: { type: string }
     ConversaResumo:
       type: object
-      required: [id, canal, contato, previa, ultimaMensagemEm, naoLidas, atendimento]
+      required: [id, canal, contato, previa, ultimaMensagemEm, naoLidas, atendimento, tipoContato]
       properties:
         id: { type: string, format: uuid }
         canal: { type: string, enum: [whatsapp, instagram] }
@@ -54,6 +54,16 @@ components:
         janelaAbertaAte: { type: string, format: date-time, description: "no passado ou ausente: janela de 24 h fechada, envio bloqueado" }
         origem: { type: string, description: "de onde o lead veio, quando entrou por uma fonte de lead (ex.: Site do escritório)" }
         clienteBloqueado: { type: boolean, description: "o cliente pediu para não receber mensagens (spec 008); envio humano pede confirmarBloqueado" }
+        tipoContato: { type: string, enum: [lead, cliente], description: "cliente: o contato tem processo vinculado (spec 015)" }
+        parada:
+          type: object
+          description: "ausente: conversa em dia (spec 015)"
+          required: [faixa, desde, vez, motivo]
+          properties:
+            faixa: { type: string, enum: [em_risco, critica] }
+            desde: { type: string, format: date-time, description: "última mensagem real; em reuniao_sem_retorno, o fim da reunião" }
+            vez: { type: string, enum: [escritorio, cliente], description: de quem é a vez de responder }
+            motivo: { type: string, enum: [silencio, reuniao_sem_retorno] }
     Mensagem:
       type: object
       required: [id, direcao, tipo, enviadaEm, status]
@@ -248,11 +258,13 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: listar_conversas, autonomia: executar, descricao: "Lista as conversas do escritório, com filtros de aba, canal e não lidas", evento: nenhum }
+      x-agente: { ferramenta: listar_conversas, autonomia: executar, descricao: "Lista as conversas do escritório, com filtros de aba, canal, não lidas, tipo (lead ou cliente) e parada (só as que esfriaram, crítica primeiro)", evento: nenhum }
       parameters:
         - { name: aba, in: query, schema: { type: string, enum: [todas, precisa], default: todas } }
         - { name: canal, in: query, schema: { type: string, enum: [whatsapp, instagram] } }
         - { name: naoLidas, in: query, schema: { type: boolean } }
+        - { name: tipo, in: query, description: "lead ou cliente (tem processo); ausente = todos", schema: { type: string, enum: [lead, cliente] } }
+        - { name: parada, in: query, description: "true: só em risco ou crítica, crítica primeiro e a mais fria primeiro", schema: { type: boolean } }
         - { name: busca, in: query, description: "nome do contato, telefone (4+ dígitos) ou texto da prévia; menos de 2 letras = 400", schema: { type: string, minLength: 2, maxLength: 80 } }
         - { name: cursor, in: query, description: opaco, devolvido em proximoCursor, schema: { type: string } }
         - { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
@@ -284,6 +296,8 @@ paths:
       parameters:
         - { name: canal, in: query, schema: { type: string, enum: [whatsapp, instagram] } }
         - { name: naoLidas, in: query, schema: { type: boolean } }
+        - { name: tipo, in: query, schema: { type: string, enum: [lead, cliente] } }
+        - { name: parada, in: query, schema: { type: boolean } }
         - { name: busca, in: query, schema: { type: string, minLength: 2, maxLength: 80 } }
       responses:
         "200":
