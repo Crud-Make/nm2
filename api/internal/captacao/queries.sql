@@ -58,3 +58,129 @@ VALUES (sqlc.arg(tenant_id), sqlc.arg(fonte_id), sqlc.arg(resultado), sqlc.narg(
         sqlc.narg(telefone), sqlc.narg(contato_id), sqlc.arg(campos))
 ON CONFLICT DO NOTHING
 RETURNING id;
+
+-- name: ListarDestinosWebhook :many
+SELECT id, nome, url, eventos, ativo, pausado_motivo, ultima_entrega_em
+FROM destinos_webhook WHERE tenant_id = sqlc.arg(tenant_id) ORDER BY criado_em, id;
+
+-- name: DestinoWebhook :one
+-- Para o envio: traz os segredos cifrados; o anterior só enquanto vale.
+SELECT id, nome, url, eventos, ativo, pausado_motivo, ultima_entrega_em, segredo_cifrado,
+       CASE WHEN segredo_anterior_ate > now() THEN segredo_anterior_cifrado END::bytea AS segredo_anterior_cifrado
+FROM destinos_webhook WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: CriarDestinoWebhook :one
+INSERT INTO destinos_webhook (tenant_id, nome, url, eventos, segredo_cifrado)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(nome), sqlc.arg(url), sqlc.arg(eventos)::text[], sqlc.arg(segredo_cifrado))
+RETURNING id, nome, url, eventos, ativo, pausado_motivo, ultima_entrega_em;
+
+-- name: AlterarDestinoWebhook :one
+UPDATE destinos_webhook
+SET nome    = COALESCE(sqlc.narg(nome), nome),
+    url     = COALESCE(sqlc.narg(url), url),
+    eventos = COALESCE(sqlc.narg(eventos)::text[], eventos)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+RETURNING id, nome, url, eventos, ativo, pausado_motivo, ultima_entrega_em;
+
+-- name: ApagarDestinoWebhook :execrows
+DELETE FROM destinos_webhook WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: PausarDestinoWebhook :execrows
+-- Pausa pelo admin (motivo nulo) e para o que estava na fila.
+WITH d AS (
+    UPDATE destinos_webhook dw SET ativo = false, pausado_motivo = sqlc.narg(motivo)
+    WHERE dw.tenant_id = sqlc.arg(tenant_id) AND dw.id = sqlc.arg(id) AND dw.ativo
+    RETURNING dw.tenant_id, dw.id
+)
+UPDATE entregas_webhook e SET status = 'parada'
+FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status IN ('pendente', 'falhou');
+
+-- name: PausarDestinoSoComFalha :one
+-- Pausa automática (item 13): só se ativo e falhando há 24 h; devolve linha uma vez, para abrir um aviso só.
+WITH d AS (
+    UPDATE destinos_webhook dw SET ativo = false, pausado_motivo = sqlc.arg(motivo)
+    WHERE dw.tenant_id = sqlc.arg(tenant_id) AND dw.id = sqlc.arg(id) AND dw.ativo
+      AND dw.falhando_desde <= now() - interval '24 hours'
+    RETURNING dw.tenant_id, dw.id, dw.nome
+), e AS (
+    UPDATE entregas_webhook e SET status = 'parada'
+    FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status IN ('pendente', 'falhou')
+)
+SELECT id, nome FROM d;
+
+-- name: ReativarDestinoWebhook :many
+-- Devolve as entregas que voltaram para a fila, para o back enfileirar os jobs.
+WITH d AS (
+    UPDATE destinos_webhook dw SET ativo = true, pausado_motivo = NULL, falhando_desde = NULL
+    WHERE dw.tenant_id = sqlc.arg(tenant_id) AND dw.id = sqlc.arg(id) AND NOT dw.ativo
+    RETURNING dw.tenant_id, dw.id
+)
+UPDATE entregas_webhook e SET status = 'pendente'
+FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status IN ('pendente', 'parada')
+RETURNING e.id;
+
+-- name: TrocarSegredoDestinoWebhook :execrows
+UPDATE destinos_webhook
+SET segredo_anterior_cifrado = segredo_cifrado,
+    segredo_anterior_ate     = now() + interval '24 hours',
+    segredo_cifrado          = sqlc.arg(segredo_cifrado)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: DestinosWebhookPorEvento :many
+-- Inclui os pausados: a entrega deles nasce 'parada' e sai ao reativar.
+SELECT id, ativo FROM destinos_webhook
+WHERE tenant_id = sqlc.arg(tenant_id) AND sqlc.arg(evento)::text = ANY(eventos);
+
+-- name: InserirEntregaWebhook :one
+-- Idempotente por (destino_id, id_entrega): repetida não devolve linha (pgx.ErrNoRows).
+INSERT INTO entregas_webhook (tenant_id, destino_id, id_entrega, evento, corpo, status)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(destino_id), sqlc.arg(id_entrega), sqlc.arg(evento), sqlc.arg(corpo), sqlc.arg(status))
+ON CONFLICT (destino_id, id_entrega) DO NOTHING
+RETURNING id;
+
+-- name: EntregaWebhook :one
+SELECT id, destino_id, id_entrega, evento, corpo, status, tentativas, ultimo_status_http, ultimo_erro, criada_em, entregue_em
+FROM entregas_webhook WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: ListarEntregasWebhook :many
+-- Cursor (criada_em, id) da última linha da página anterior; nulos = primeira página.
+SELECT id, id_entrega, evento, status, tentativas, ultimo_status_http, ultimo_erro, criada_em, entregue_em
+FROM entregas_webhook
+WHERE tenant_id = sqlc.arg(tenant_id) AND destino_id = sqlc.arg(destino_id)
+  AND (sqlc.narg(antes_em)::timestamptz IS NULL
+       OR (criada_em, id) < (sqlc.narg(antes_em)::timestamptz, sqlc.narg(antes_id)::uuid))
+ORDER BY criada_em DESC, id DESC
+LIMIT 51;
+
+-- name: MarcarEntregaEntregue :execrows
+-- Só sai de pendente: entrega parada ou já entregue não muda.
+WITH e AS (
+    UPDATE entregas_webhook ew
+    SET status = 'entregue', tentativas = ew.tentativas + 1, ultimo_status_http = sqlc.arg(status_http),
+        ultimo_erro = NULL, entregue_em = now()
+    WHERE ew.tenant_id = sqlc.arg(tenant_id) AND ew.id = sqlc.arg(id) AND ew.status = 'pendente'
+    RETURNING ew.tenant_id, ew.destino_id
+)
+UPDATE destinos_webhook d SET ultima_entrega_em = now(), falhando_desde = NULL
+FROM e WHERE d.tenant_id = e.tenant_id AND d.id = e.destino_id;
+
+-- name: MarcarEntregaFalhou :execrows
+-- final = false mantém pendente para a próxima tentativa; true fecha como falhou.
+WITH e AS (
+    UPDATE entregas_webhook ew
+    SET status = CASE WHEN sqlc.arg(final)::bool THEN 'falhou' ELSE 'pendente' END,
+        tentativas = ew.tentativas + 1, ultimo_status_http = sqlc.narg(status_http), ultimo_erro = sqlc.narg(erro)
+    WHERE ew.tenant_id = sqlc.arg(tenant_id) AND ew.id = sqlc.arg(id) AND ew.status = 'pendente'
+    RETURNING ew.tenant_id, ew.destino_id
+)
+UPDATE destinos_webhook d SET falhando_desde = COALESCE(d.falhando_desde, now())
+FROM e WHERE d.tenant_id = e.tenant_id AND d.id = e.destino_id;
+
+-- name: ReenfileirarEntregaWebhook :execrows
+-- Reenviar (item 15): mesmo id_entrega, corpo com os dados atuais.
+UPDATE entregas_webhook SET status = 'pendente', corpo = sqlc.arg(corpo)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: ApagarEntregasWebhookAntigas :execrows
+-- Exceção ao filtro de tenant: job de limpeza de todos os escritórios (30 dias); não devolve dado.
+DELETE FROM entregas_webhook WHERE criada_em < now() - interval '30 days';

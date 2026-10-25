@@ -123,6 +123,37 @@ type Conversa struct {
 	CanalWhatsappID  pgtype.UUID
 }
 
+type DestinosWebhook struct {
+	ID                     pgtype.UUID
+	TenantID               pgtype.UUID
+	Nome                   string
+	Url                    string
+	Eventos                []string
+	SegredoCifrado         []byte
+	SegredoAnteriorCifrado []byte
+	SegredoAnteriorAte     pgtype.Timestamptz
+	Ativo                  bool
+	PausadoMotivo          pgtype.Text
+	FalhandoDesde          pgtype.Timestamptz
+	UltimaEntregaEm        pgtype.Timestamptz
+	CriadoEm               pgtype.Timestamptz
+}
+
+type EntregasWebhook struct {
+	ID               pgtype.UUID
+	TenantID         pgtype.UUID
+	DestinoID        pgtype.UUID
+	IDEntrega        pgtype.UUID
+	Evento           string
+	Corpo            []byte
+	Status           string
+	Tentativas       int32
+	UltimoStatusHttp pgtype.Int4
+	UltimoErro       pgtype.Text
+	CriadaEm         pgtype.Timestamptz
+	EntregueEm       pgtype.Timestamptz
+}
+
 type FontesDeLead struct {
 	ID               pgtype.UUID
 	TenantID         pgtype.UUID
