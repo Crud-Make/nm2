@@ -2,7 +2,7 @@ import { delay, http, HttpResponse } from "msw";
 
 import type { ConversaResumo } from "@/api/tipos";
 
-import { combinaComBusca, handlerDeContagem } from "./busca";
+import { combinaComBusca } from "./busca";
 import { criarConversas, criarMensagens } from "./dados";
 import { handlersDeEnvio } from "./envio";
 import { handlersDeMidia } from "./midias";
@@ -28,14 +28,35 @@ function paginar<T>(itens: T[], cursor: string | null, limite: number) {
   };
 }
 
-function filtrar(conversas: ConversaResumo[], busca: URLSearchParams): ConversaResumo[] {
+// os filtros que valem em qualquer aba, iguais na lista e na contagem (spec 012, item 7)
+function casaComFiltros(c: ConversaResumo, busca: URLSearchParams): boolean {
   const canal = busca.get("canal");
+  const tipo = busca.get("tipo");
+  return (
+    (canal === null || c.canal === canal) &&
+    (busca.get("naoLidas") !== "true" || c.naoLidas > 0) &&
+    (tipo === null || c.tipoContato === tipo) &&
+    (busca.get("parada") !== "true" || c.parada !== undefined) &&
+    combinaComBusca(c, busca.get("busca"))
+  );
+}
+
+// paradas: crítica primeiro, depois a mais fria (spec 015)
+function ordemDeParada(a: ConversaResumo, b: ConversaResumo): number {
+  const critica = (c: ConversaResumo) => (c.parada?.faixa === "critica" ? 0 : 1);
+  return (
+    critica(a) - critica(b) ||
+    (a.parada?.desde ?? "").localeCompare(b.parada?.desde ?? "") ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+function filtrar(conversas: ConversaResumo[], busca: URLSearchParams): ConversaResumo[] {
   const precisa = busca.get("aba") === "precisa";
   const filtradas = conversas
-    .filter((c) => canal === null || c.canal === canal)
-    .filter((c) => busca.get("naoLidas") !== "true" || c.naoLidas > 0)
-    .filter((c) => !precisa || c.atendimento === "aguardando_humano")
-    .filter((c) => combinaComBusca(c, busca.get("busca")));
+    .filter((c) => casaComFiltros(c, busca))
+    .filter((c) => !precisa || c.atendimento === "aguardando_humano");
+  if (busca.get("parada") === "true") return filtradas.toSorted(ordemDeParada);
   if (precisa)
     return filtradas.toSorted((a, b) =>
       (a.aguardandoDesde ?? "").localeCompare(b.aguardandoDesde ?? ""),
@@ -56,7 +77,14 @@ function handlersDeLeitura(conversas: Conversas, mensagens: Mensagens, latencia:
       return HttpResponse.json(paginar(filtrar(conversas, busca), busca.get("cursor"), 30));
     }),
     // antes de :id, senão "contagem" casa como id
-    handlerDeContagem(conversas, latencia),
+    http.get("*/v1/conversas/contagem", async ({ request }) => {
+      await delay(latencia);
+      const casam = conversas.filter((c) => casaComFiltros(c, new URL(request.url).searchParams));
+      return HttpResponse.json({
+        precisa: casam.filter((c) => c.atendimento === "aguardando_humano").length,
+        todas: casam.length,
+      });
+    }),
     http.get("*/v1/conversas/:id", async ({ params }) => {
       await delay(latencia);
       const alvo = conversas.find((c) => c.id === params.id);
