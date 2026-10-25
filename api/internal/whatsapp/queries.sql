@@ -32,10 +32,11 @@ FROM canais_whatsapp
 WHERE tenant_id = $1 AND token_cifrado IS NOT NULL AND numero_exibido IS NOT NULL
 ORDER BY criado_em, id;
 
--- name: GravarToken :execrows
+-- name: GravarToken :many
 -- Token novo vale a partir de agora e desfaz a queda.
 UPDATE canais_whatsapp SET token_cifrado = sqlc.arg(token_cifrado), token_gravado_em = now(), caiu_em = NULL
-WHERE tenant_id = sqlc.arg(tenant_id) AND phone_number_id = sqlc.arg(phone_number_id);
+WHERE tenant_id = sqlc.arg(tenant_id) AND phone_number_id = sqlc.arg(phone_number_id)
+RETURNING id;
 
 -- name: GravarNumeroExibido :exec
 UPDATE canais_whatsapp SET numero_exibido = sqlc.arg(numero_exibido)
@@ -49,10 +50,11 @@ WHERE tenant_id = $1
 ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
 LIMIT 1;
 
--- name: MarcarCaiu :execrows
+-- name: MarcarCaiu :many
 -- Só a primeira queda conta: o erro 190 repete a cada envio até o token ser trocado.
 UPDATE canais_whatsapp SET caiu_em = now()
-WHERE tenant_id = $1 AND caiu_em IS NULL;
+WHERE tenant_id = $1 AND caiu_em IS NULL
+RETURNING id;
 
 -- name: CanalDeTemplates :one
 -- A conta (waba) e o token do escritório; com mais de um número, vale o mais antigo com token.
@@ -81,11 +83,12 @@ SET meta_id = EXCLUDED.meta_id, categoria = EXCLUDED.categoria, situacao = EXCLU
     contrato_hash = EXCLUDED.contrato_hash, sincronizado_em = EXCLUDED.sincronizado_em
 RETURNING id, waba_id, meta_id, nome, idioma, categoria, situacao, motivo_recusa, componentes, sincronizado_em;
 
--- name: DesativarSumidos :execrows
+-- name: DesativarSumidos :many
 -- Só depois de ler a lista inteira: o que não foi tocado desde o início da rodada sumiu da Meta. Nunca apaga.
 UPDATE templates_whatsapp SET situacao = 'desativado', sincronizado_em = sqlc.arg(rodada_desde)
 WHERE tenant_id = sqlc.arg(tenant_id) AND waba_id = sqlc.arg(waba_id)
-  AND sincronizado_em < sqlc.arg(rodada_desde) AND situacao <> 'desativado';
+  AND sincronizado_em < sqlc.arg(rodada_desde) AND situacao <> 'desativado'
+RETURNING id;
 
 -- name: ListarTemplates :many
 SELECT id, waba_id, meta_id, nome, idioma, categoria, situacao, motivo_recusa, componentes, sincronizado_em

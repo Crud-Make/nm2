@@ -30,11 +30,11 @@ func TestCanalDeEnvio_OutroTenantNaoLeNemGrava(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := db.New(pool)
-	if n, err := q.GravarToken(t.Context(), db.GravarTokenParams{TokenCifrado: []byte("b"), TenantID: b, PhoneNumberID: numero}); err != nil || n != 0 {
-		t.Errorf("B gravou o token no número de A: %d, %v", n, err)
+	if n, err := q.GravarToken(t.Context(), db.GravarTokenParams{TokenCifrado: []byte("b"), TenantID: b, PhoneNumberID: numero}); err != nil || len(n) != 0 {
+		t.Errorf("B gravou o token no número de A: %d, %v", len(n), err)
 	}
-	if n, err := q.GravarToken(t.Context(), db.GravarTokenParams{TokenCifrado: []byte("a"), TenantID: a, PhoneNumberID: numero}); err != nil || n != 1 {
-		t.Fatalf("A grava o próprio token: %d, %v", n, err)
+	if n, err := q.GravarToken(t.Context(), db.GravarTokenParams{TokenCifrado: []byte("a"), TenantID: a, PhoneNumberID: numero}); err != nil || len(n) != 1 {
+		t.Fatalf("A grava o próprio token: %d, %v", len(n), err)
 	}
 	if c, err := q.CanalDeEnvio(t.Context(), db.CanalDeEnvioParams{TenantID: a}); err != nil || c.PhoneNumberID != numero || !bytes.Equal(c.TokenCifrado, []byte("a")) {
 		t.Errorf("A lê o próprio canal: %+v, %v", c, err)

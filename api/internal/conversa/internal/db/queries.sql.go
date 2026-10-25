@@ -335,9 +335,15 @@ func (q *Queries) CriarNotaDoSistema(ctx context.Context, arg CriarNotaDoSistema
 }
 
 const definirEtiquetas = `-- name: DefinirEtiquetas :one
-UPDATE conversas SET etiquetas = $1::text[]
-WHERE tenant_id = $2 AND id = $3
-RETURNING etiquetas
+WITH antes AS (
+    SELECT x.tenant_id, x.id, x.etiquetas FROM conversas x
+    WHERE x.tenant_id = $2 AND x.id = $3
+    FOR UPDATE
+)
+UPDATE conversas c SET etiquetas = $1::text[]
+FROM antes a
+WHERE c.tenant_id = a.tenant_id AND c.id = a.id
+RETURNING c.etiquetas, (a.etiquetas IS DISTINCT FROM c.etiquetas)::boolean AS mudou
 `
 
 type DefinirEtiquetasParams struct {
@@ -346,12 +352,18 @@ type DefinirEtiquetasParams struct {
 	ID        pgtype.UUID
 }
 
+type DefinirEtiquetasRow struct {
+	Etiquetas []string
+	Mudou     bool
+}
+
 // A lista inteira, já normalizada pelo chamador. Sem linha de volta: a conversa não é do tenant.
-func (q *Queries) DefinirEtiquetas(ctx context.Context, arg DefinirEtiquetasParams) ([]string, error) {
+// antes trava a linha e lê a lista atual, para mudou dizer se algo trocou: a mesma lista não avisa de novo.
+func (q *Queries) DefinirEtiquetas(ctx context.Context, arg DefinirEtiquetasParams) (DefinirEtiquetasRow, error) {
 	row := q.db.QueryRow(ctx, definirEtiquetas, arg.Etiquetas, arg.TenantID, arg.ID)
-	var etiquetas []string
-	err := row.Scan(&etiquetas)
-	return etiquetas, err
+	var i DefinirEtiquetasRow
+	err := row.Scan(&i.Etiquetas, &i.Mudou)
+	return i, err
 }
 
 const devolverConversa = `-- name: DevolverConversa :one
@@ -1150,10 +1162,11 @@ func (q *Queries) MensagemPorChave(ctx context.Context, arg MensagemPorChavePara
 	return i, err
 }
 
-const passarAoHumano = `-- name: PassarAoHumano :exec
+const passarAoHumano = `-- name: PassarAoHumano :many
 UPDATE conversas
 SET atendimento = 'aguardando_humano', motivo = $1, aguardando_desde = now()
 WHERE tenant_id = $2 AND id = $3 AND atendimento = 'ia'
+RETURNING id
 `
 
 type PassarAoHumanoParams struct {
@@ -1163,17 +1176,33 @@ type PassarAoHumanoParams struct {
 }
 
 // Só tira da IA: conversa já aguardando ou com atendente fica como está.
-func (q *Queries) PassarAoHumano(ctx context.Context, arg PassarAoHumanoParams) error {
-	_, err := q.db.Exec(ctx, passarAoHumano, arg.Motivo, arg.TenantID, arg.ID)
-	return err
+func (q *Queries) PassarAoHumano(ctx context.Context, arg PassarAoHumanoParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, passarAoHumano, arg.Motivo, arg.TenantID, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const passarAoHumanoPelaMensagem = `-- name: PassarAoHumanoPelaMensagem :exec
+const passarAoHumanoPelaMensagem = `-- name: PassarAoHumanoPelaMensagem :many
 UPDATE conversas c
 SET atendimento = 'aguardando_humano', motivo = $1, aguardando_desde = now()
 FROM mensagens m
 WHERE m.tenant_id = $2 AND m.id = $3
   AND c.tenant_id = m.tenant_id AND c.id = m.conversa_id AND c.atendimento = 'ia'
+RETURNING c.id
 `
 
 type PassarAoHumanoPelaMensagemParams struct {
@@ -1182,10 +1211,25 @@ type PassarAoHumanoPelaMensagemParams struct {
 	MensagemID pgtype.UUID
 }
 
-// A mesma regra, achando a conversa pela mensagem que pediu o humano.
-func (q *Queries) PassarAoHumanoPelaMensagem(ctx context.Context, arg PassarAoHumanoPelaMensagemParams) error {
-	_, err := q.db.Exec(ctx, passarAoHumanoPelaMensagem, arg.Motivo, arg.TenantID, arg.MensagemID)
-	return err
+// A mesma regra, achando a conversa pela mensagem que pediu o humano: só a do número que recebeu.
+func (q *Queries) PassarAoHumanoPelaMensagem(ctx context.Context, arg PassarAoHumanoPelaMensagemParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, passarAoHumanoPelaMensagem, arg.Motivo, arg.TenantID, arg.MensagemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const reagir = `-- name: Reagir :execrows

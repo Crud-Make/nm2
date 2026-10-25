@@ -122,10 +122,19 @@ func TestEntrada_PedidoProvavelSoPassaAConversaDoNumero(t *testing.T) {
 	um, dois := e.numero(t), e.numero(t)
 	e.receberNoNumero(t, "5511900004", "w1", "oi", um)
 	e.receberNoNumero(t, "5511900004", "w2", "me deixa em paz", dois)
-	if _, atendimento, _ := e.conversaDoNumero(t, "5511900004", dois); atendimento != "aguardando_humano" {
+	conversaDois, atendimento, _ := e.conversaDoNumero(t, "5511900004", dois)
+	if atendimento != "aguardando_humano" {
 		t.Errorf("conversa do número dois = %s, quero aguardando_humano", atendimento)
 	}
-	if _, atendimento, _ := e.conversaDoNumero(t, "5511900004", um); atendimento != "ia" {
+	conversaUm, atendimento, _ := e.conversaDoNumero(t, "5511900004", um)
+	if atendimento != "ia" {
 		t.Errorf("conversa do número um = %s, quero ia (o pedido foi no outro número)", atendimento)
+	}
+	// A Central abre o aviso só da conversa que passou ao humano (spec 013, item 13).
+	if n := e.avisosAbertos(t, "conversa_aguardando", conversaDois); n != 1 {
+		t.Errorf("avisos da conversa do número dois = %d, quero 1", n)
+	}
+	if n := e.avisosAbertos(t, "conversa_aguardando", conversaUm); n != 0 {
+		t.Errorf("avisos da conversa do número um = %d, quero 0", n)
 	}
 }

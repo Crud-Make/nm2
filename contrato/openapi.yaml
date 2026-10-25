@@ -152,6 +152,26 @@ components:
         iaChama: { type: boolean, description: "a IA manda a primeira mensagem sozinha (exige consentimento no lead)" }
         redirecionarPara: { type: string, description: "página de obrigado do site depois do envio do formulário" }
         ultimaChegadaEm: { type: string, format: date-time }
+    Aviso:
+      type: object
+      required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado] }
+        gravidade: { type: string, enum: [informacao, atencao, critico] }
+        titulo: { type: string }
+        corpo: { type: string }
+        status: { type: string, enum: [aberto, resolvido] }
+        criadoEm: { type: string, format: date-time }
+        resolvidoEm: { type: string, format: date-time }
+        destino:
+          type: object
+          description: "montado pelo servidor; sem rota quando o papel não alcança"
+          required: [rotulo, semPermissao]
+          properties:
+            rota: { type: string, description: "caminho do front, ex.: /caixa?conversa=<id>" }
+            rotulo: { type: string }
+            semPermissao: { type: boolean }
   responses:
     Problema:
       description: Erro
@@ -319,7 +339,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
       x-externos: []
-      x-agente: { ferramenta: definir_etiquetas, autonomia: executar, descricao: "Põe e tira as etiquetas da conversa, mandando a lista inteira", evento: nenhum }
+      x-agente: { ferramenta: definir_etiquetas, autonomia: executar, descricao: "Põe e tira as etiquetas da conversa, mandando a lista inteira", evento: conversa.etiquetas_definidas.v1 }
       requestBody:
         required: true
         content:
@@ -388,6 +408,26 @@ paths:
                       properties:
                         id: { type: string, format: uuid }
                         numeroExibido: { type: string, description: "o número como a pessoa lê" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/eventos:
+    get:
+      operationId: assinarEventos
+      summary: "Stream SSE da caixa: avisos por tenant, no máximo 10 conexões por usuário (spec 003, parte B)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0, conexoes-max: "10 por usuario", buffer: "64 avisos" }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agentes escutam os eventos pela fila River (decisão 001), não pelo stream da tela
+      responses:
+        "200":
+          description: 'Stream aberto; começa com "retry: <ms>" e manda cada aviso como data: {"tipo","conversaId"}'
+          content:
+            text/event-stream:
+              schema: { type: string }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conversas/{id}/notas:
@@ -1559,6 +1599,100 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/avisos:
+    get:
+      operationId: listarAvisos
+      summary: Avisos do escritório; abertos por gravidade e depois recência, resolvidos por recência
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: listar_avisos, autonomia: executar, descricao: "Lista o que está esperando uma pessoa no escritório", evento: nenhum }
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [aberto, resolvido], default: aberto } }
+        - { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: Avisos
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/Aviso" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/avisos/contagem:
+    get:
+      operationId: contarAvisos
+      summary: Quantos avisos abertos o escritório tem (sem limite; o sino)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "240/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o número do sino é para a tela; o agente usa a lista
+      responses:
+        "200":
+          description: Abertos
+          content:
+            application/json:
+              schema: { type: object, required: [abertos], properties: { abertos: { type: integer } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/avisos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: mudarStatusAviso
+      summary: Resolve ou reabre um aviso (nada é apagado)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: { ferramenta: mudar_status_aviso, autonomia: executar, descricao: "Resolve um aviso cuja causa o agente resolveu", evento: aviso.resolvido.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [status], properties: { status: { type: string, enum: [aberto, resolvido] } } }
+            example: { status: resolvido }
+      responses:
+        "200":
+          description: Aviso atualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Aviso" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/avisos/resolver-todos:
+    post:
+      operationId: resolverTodosAvisos
+      summary: Resolve todos os abertos do escritório (não só os da tela)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: lote é gesto da pessoa que conferiu a lista; o agente resolve um a um pela causa
+      responses:
+        "200":
+          description: Quantos foram resolvidos
+          content:
+            application/json:
+              schema: { type: object, required: [resolvidos], properties: { resolvidos: { type: integer } } }
+        "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /healthz:
     get:

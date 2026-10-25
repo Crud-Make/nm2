@@ -234,9 +234,16 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
 
 -- name: DefinirEtiquetas :one
 -- A lista inteira, já normalizada pelo chamador. Sem linha de volta: a conversa não é do tenant.
-UPDATE conversas SET etiquetas = sqlc.arg(etiquetas)::text[]
-WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
-RETURNING etiquetas;
+-- antes trava a linha e lê a lista atual, para mudou dizer se algo trocou: a mesma lista não avisa de novo.
+WITH antes AS (
+    SELECT x.tenant_id, x.id, x.etiquetas FROM conversas x
+    WHERE x.tenant_id = sqlc.arg(tenant_id) AND x.id = sqlc.arg(id)
+    FOR UPDATE
+)
+UPDATE conversas c SET etiquetas = sqlc.arg(etiquetas)::text[]
+FROM antes a
+WHERE c.tenant_id = a.tenant_id AND c.id = a.id
+RETURNING c.etiquetas, (a.etiquetas IS DISTINCT FROM c.etiquetas)::boolean AS mudou;
 
 -- name: ListarEtiquetasEmUso :many
 SELECT DISTINCT e.etiqueta::text AS etiqueta
@@ -272,19 +279,21 @@ FROM (SELECT p.tenant_id, p.id FROM mensagens p
 WHERE m.tenant_id = alvo.tenant_id AND m.id = alvo.id AND m.status = 'enviando'
 RETURNING m.tenant_id, m.conversa_id;
 
--- name: PassarAoHumano :exec
+-- name: PassarAoHumano :many
 -- Só tira da IA: conversa já aguardando ou com atendente fica como está.
 UPDATE conversas
 SET atendimento = 'aguardando_humano', motivo = sqlc.arg(motivo), aguardando_desde = now()
-WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND atendimento = 'ia';
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND atendimento = 'ia'
+RETURNING id;
 
--- name: PassarAoHumanoPelaMensagem :exec
--- A mesma regra, achando a conversa pela mensagem que pediu o humano.
+-- name: PassarAoHumanoPelaMensagem :many
+-- A mesma regra, achando a conversa pela mensagem que pediu o humano: só a do número que recebeu.
 UPDATE conversas c
 SET atendimento = 'aguardando_humano', motivo = sqlc.arg(motivo), aguardando_desde = now()
 FROM mensagens m
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(mensagem_id)
-  AND c.tenant_id = m.tenant_id AND c.id = m.conversa_id AND c.atendimento = 'ia';
+  AND c.tenant_id = m.tenant_id AND c.id = m.conversa_id AND c.atendimento = 'ia'
+RETURNING c.id;
 
 -- name: IniciarConversaDeLead :one
 -- Lead novo: a conversa nasce já com a prévia; se o contato já tinha conversa, ela fica como está.

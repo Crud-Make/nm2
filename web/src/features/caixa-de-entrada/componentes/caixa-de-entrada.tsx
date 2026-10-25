@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 
 import { EstadoVazio } from "@/ui/estado";
 
+import { useTempoReal } from "../api/tempo-real";
 import type { FiltrosDaCaixa } from "../busca";
 import { PainelDaConversa } from "./conversa/painel-da-conversa";
 import { Divisoria, useLarguraDaLista } from "./divisoria";
@@ -22,6 +23,7 @@ const ID_DA_LISTA = "lista-de-conversas";
 
 // abaixo de md, lista e conversa viram telas separadas; a conversa aberta mora na URL
 export function CaixaDeEntrada({ filtros, euId, euNome, admin, aoMudar }: Props) {
+  useTempoReal();
   const aberta = filtros.conversa;
   const lista = useLarguraDaLista();
   return (

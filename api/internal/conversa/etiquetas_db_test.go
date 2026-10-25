@@ -1,12 +1,15 @@
 package conversa
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
@@ -99,5 +102,64 @@ func TestEtiquetas_OutroTenantNaoVeNemMexe(t *testing.T) {
 	vazio, err := ListarEtiquetasEmUso(t.Context(), pool, novoEscritorio(t, pool).tenant)
 	if err != nil || vazio == nil || len(vazio) != 0 {
 		t.Errorf("escritório sem etiqueta = %#v %v, quero []", vazio, err)
+	}
+}
+
+// TestDefinirEtiquetas_AvisaSoQuandoMuda: decisão 007, o evento declarado sai na transação; a mesma lista não avisa.
+func TestDefinirEtiquetas_AvisaSoQuandoMuda(t *testing.T) {
+	pool := testebanco.Pool(t)
+	e := novoEscritorio(t, pool)
+	e.receber(t, "whatsapp", "551190", "w1", base)
+	conversa := e.todas(t, Filtro{})[0].ID
+	escuta := escutarConversas(t, pool)
+	if _, err := DefinirEtiquetas(t.Context(), pool, e.tenant, conversa, []string{"Urgente"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := proximoAviso(t, escuta, conversa); got != AvisoEtiquetasDefinidas {
+		t.Fatalf("aviso = %q, quero %q", got, AvisoEtiquetasDefinidas)
+	}
+	if _, err := DefinirEtiquetas(t.Context(), pool, e.tenant, conversa, []string{" Urgente ", "urgente"}); err != nil {
+		t.Fatal(err) // depois de normalizada é a mesma lista: nada muda
+	}
+	if _, err := pool.Exec(t.Context(), `SELECT pg_notify('conversas', json_build_object(
+		'tenantId', $1::uuid, 'conversaId', $2::uuid, 'tipo', 'sentinela')::text)`, e.tenant, conversa); err != nil {
+		t.Fatal(err)
+	}
+	if got := proximoAviso(t, escuta, conversa); got != "sentinela" {
+		t.Errorf("repetir a lista avisou %q, quero nenhum aviso antes da sentinela", got)
+	}
+}
+
+// escutarConversas segura uma conexão em LISTEN no canal dos avisos de tempo real.
+func escutarConversas(t *testing.T, pool *pgxpool.Pool) *pgxpool.Conn {
+	t.Helper()
+	conn, err := pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(conn.Release)
+	if _, err := conn.Exec(t.Context(), "LISTEN conversas"); err != nil {
+		t.Fatal(err)
+	}
+	return conn
+}
+
+// proximoAviso devolve o tipo do próximo aviso da conversa, pulando os de outros testes.
+func proximoAviso(t *testing.T, conn *pgxpool.Conn, conversa pgtype.UUID) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for {
+		n, err := conn.Conn().WaitForNotification(ctx)
+		if err != nil {
+			t.Fatalf("esperar aviso: %v", err)
+		}
+		var a struct{ ConversaID, Tipo string }
+		if err := json.Unmarshal([]byte(n.Payload), &a); err != nil {
+			t.Fatalf("aviso fora do formato: %v", err)
+		}
+		if a.ConversaID == conversa.String() {
+			return a.Tipo
+		}
 	}
 }

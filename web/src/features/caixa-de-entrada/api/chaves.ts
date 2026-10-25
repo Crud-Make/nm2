@@ -20,5 +20,5 @@ export const chaves = {
   numeros: ["whatsapp", "numeros"] as const,
 };
 
-// sem SSE na parte A: lista e conversa aberta se releem a cada 15 s (spec 003)
+// reserva do tempo real: o SSE antecipa, e se um aviso se perder a releitura a cada 15 s acerta (spec 003, cenário 20)
 export const INTERVALO_DE_ATUALIZACAO = 15_000;

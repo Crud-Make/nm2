@@ -41,23 +41,36 @@ func normalizarEtiquetas(brutas []string) ([]string, error) {
 	return limpas, nil
 }
 
-// DefinirEtiquetas troca a lista inteira da conversa; repetir a mesma lista dá o mesmo resultado.
-// Conversa de outro tenant dá ErrNaoEncontrada.
-func DefinirEtiquetas(ctx context.Context, b Banco, tenantID, conversaID pgtype.UUID, brutas []string) ([]string, error) {
+// AvisoEtiquetasDefinidas avisa as outras telas do escritório que as etiquetas da conversa mudaram.
+const AvisoEtiquetasDefinidas = "conversa.etiquetas_definidas.v1"
+
+// DefinirEtiquetas troca a lista inteira da conversa e avisa na mesma transação, só quando a lista mudou:
+// repetir a mesma lista dá o mesmo resultado e não avisa de novo. Conversa de outro tenant dá ErrNaoEncontrada.
+func DefinirEtiquetas(ctx context.Context, b Transacional, tenantID, conversaID pgtype.UUID, brutas []string) ([]string, error) {
 	etiquetas, err := normalizarEtiquetas(brutas)
 	if err != nil {
 		return nil, err
 	}
-	gravadas, err := db.New(b).DefinirEtiquetas(ctx, db.DefinirEtiquetasParams{
-		Etiquetas: etiquetas, TenantID: tenantID, ID: conversaID,
+	var r db.DefinirEtiquetasRow
+	err = pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		var e error
+		r, e = q.DefinirEtiquetas(ctx, db.DefinirEtiquetasParams{Etiquetas: etiquetas, TenantID: tenantID, ID: conversaID})
+		if errors.Is(e, pgx.ErrNoRows) {
+			return ErrNaoEncontrada
+		}
+		if e != nil {
+			return fmt.Errorf("definir etiquetas: %w", e)
+		}
+		if !r.Mudou {
+			return nil
+		}
+		return avisarConversa(ctx, q, tenantID, conversaID, AvisoEtiquetasDefinidas)
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNaoEncontrada
-	}
 	if err != nil {
-		return nil, fmt.Errorf("definir etiquetas: %w", err)
+		return nil, err
 	}
-	return semNil(gravadas), nil
+	return semNil(r.Etiquetas), nil
 }
 
 // ListarEtiquetasEmUso traz as etiquetas distintas das conversas do tenant, em ordem alfabética.

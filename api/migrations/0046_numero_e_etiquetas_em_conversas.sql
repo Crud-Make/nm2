@@ -1,5 +1,5 @@
 -- Dono: módulo conversa (spec 012). Etiquetas da conversa e uma conversa por número de WhatsApp (nulo no Instagram).
--- Colunas novas com padrão constante: o ALTER não reescreve a tabela. Os índices das abas vêm na 0046 (CONCURRENTLY).
+-- Colunas novas com padrão constante: o ALTER não reescreve a tabela. Os índices das abas vêm na 0047 (CONCURRENTLY).
 
 -- +goose Up
 ALTER TABLE conversas

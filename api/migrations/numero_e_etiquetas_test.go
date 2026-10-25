@@ -137,7 +137,7 @@ func valor(s *string) string {
 	return *s
 }
 
-// semearBackfill monta, na versão 44, um escritório com 1 número (WhatsApp e Instagram) e outro com 2.
+// semearBackfill monta, na versão 45, um escritório com 1 número (WhatsApp e Instagram) e outro com 2.
 func semearBackfill(t *testing.T, conn *pgx.Conn) backfillEsperado {
 	t.Helper()
 	tA := inserir(t, conn, sqlTenant)
@@ -169,22 +169,22 @@ func TestNumeroEEtiquetas_Backfill(t *testing.T) {
 	conn := conectar(t, url)
 	ctx := t.Context()
 
-	if _, err := provedor.UpTo(ctx, 44); err != nil {
-		t.Fatalf("migrar até a 0044: %v", err)
+	if _, err := provedor.UpTo(ctx, 45); err != nil {
+		t.Fatalf("migrar até a 0045: %v", err)
 	}
 	esperado := semearBackfill(t, conn)
 
 	if _, err := provedor.Up(ctx); err != nil {
-		t.Fatalf("aplicar 0045 e 0046: %v", err)
+		t.Fatalf("aplicar 0046 e 0047: %v", err)
 	}
 	conferirNumeros(t, conn, esperado)
 
 	// Down e Up de novo: com uma conversa por contato e canal, o UNIQUE antigo volta e o backfill dá o mesmo.
-	if _, err := provedor.DownTo(ctx, 44); err != nil {
-		t.Fatalf("desfazer 0046 e 0045: %v", err)
+	if _, err := provedor.DownTo(ctx, 45); err != nil {
+		t.Fatalf("desfazer 0047 e 0046: %v", err)
 	}
 	if _, err := provedor.Up(ctx); err != nil {
-		t.Fatalf("reaplicar 0045 e 0046: %v", err)
+		t.Fatalf("reaplicar 0046 e 0047: %v", err)
 	}
 	conferirNumeros(t, conn, esperado)
 }
