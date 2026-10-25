@@ -38,6 +38,16 @@ function paginar<T>(itens: T[], cursor: string | null, limite: number) {
 const filtroInvalido = () =>
   HttpResponse.json({ status: 400, title: "filtro invalido" }, { status: 400 });
 
+// paradas: crítica primeiro, depois a mais fria (spec 015)
+function ordemDeParada(a: ConversaResumo, b: ConversaResumo): number {
+  const critica = (c: ConversaResumo) => (c.parada?.faixa === "critica" ? 0 : 1);
+  return (
+    critica(a) - critica(b) ||
+    (a.parada?.desde ?? "").localeCompare(b.parada?.desde ?? "") ||
+    a.id.localeCompare(b.id)
+  );
+}
+
 // a Fila vem por quem espera há mais tempo; as outras abas, pela última mensagem (spec 012, itens 2 a 5)
 function filtrar(conversas: ConversaResumo[], busca: URLSearchParams, euId: string) {
   const aba = ABAS_DO_MOCK.find((a) => a === (busca.get("aba") ?? "todas"));
@@ -45,6 +55,7 @@ function filtrar(conversas: ConversaResumo[], busca: URLSearchParams, euId: stri
   const filtradas = conversas
     .filter((c) => estaNaAba(c, aba, euId) && combinaComAuxiliares(c, busca))
     .filter((c) => combinaComBusca(c, busca.get("busca")));
+  if (busca.get("parada") === "true") return filtradas.toSorted(ordemDeParada);
   if (aba === "fila")
     return filtradas.toSorted((a, b) =>
       (a.aguardandoDesde ?? "").localeCompare(b.aguardandoDesde ?? ""),

@@ -45,28 +45,39 @@ func (m *Modulo) listar(w http.ResponseWriter, r *http.Request) {
 	responder(w, http.StatusOK, corpo)
 }
 
-// filtroDaURL valida a query; aba, canal, naoLidas, numero, modoEtiquetas ou limite fora do contrato dão 400.
-// Quem está logado vem da sessão: é o dono da aba Minhas.
+// filtroDaURL valida a query; aba, canal, tipo, naoLidas, parada, numero, modoEtiquetas ou limite fora do contrato
+// dão 400. Quem está logado vem da sessão: é o dono da aba Minhas.
 func filtroDaURL(r *http.Request) (Filtro, error) {
 	q := r.URL.Query()
 	f := Filtro{Aba: q.Get("aba"), Canal: q.Get("canal"), Cursor: Cursor(q.Get("cursor")), Busca: q.Get("busca"),
-		Etiquetas: q["etiquetas"]}
+		Etiquetas: q["etiquetas"], Tipo: q.Get("tipo")}
 	if id, ok := sessao.Ler(r.Context()); ok {
 		f.UsuarioID = id.UsuarioID
 	}
-	if v := q.Get("naoLidas"); v != "" {
-		so, err := strconv.ParseBool(v)
-		if err != nil {
-			return Filtro{}, ErrFiltroInvalido
-		}
-		f.SoNaoLidas = so
+	var err error
+	if f.SoNaoLidas, err = boolDaURL(q.Get("naoLidas")); err != nil {
+		return Filtro{}, err
+	}
+	if f.Parada, err = boolDaURL(q.Get("parada")); err != nil {
+		return Filtro{}, err
 	}
 	if err := numeroEModoDaURL(q, &f); err != nil {
 		return Filtro{}, err
 	}
-	limite, err := limiteDaURL(q.Get("limite"))
-	f.Limite = limite
+	f.Limite, err = limiteDaURL(q.Get("limite"))
 	return f, err
+}
+
+// boolDaURL aceita vazio (falso) ou um booleano do strconv.
+func boolDaURL(v string) (bool, error) {
+	if v == "" {
+		return false, nil
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, ErrFiltroInvalido
+	}
+	return b, nil
 }
 
 // numeroEModoDaURL lê o número WhatsApp (uuid) e o modo das etiquetas (e, o padrão, ou ou).

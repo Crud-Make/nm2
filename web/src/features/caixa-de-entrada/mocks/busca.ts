@@ -2,7 +2,7 @@ import { delay, http, HttpResponse } from "msw";
 
 import type { ConversaResumo } from "@/api/tipos";
 
-import { numeroDaConversa } from "./dados";
+import { numeroDaConversa } from "./numeros";
 
 const soDigitos = (texto: string) => texto.replace(/\D/g, "");
 
@@ -30,9 +30,12 @@ function combinaComEtiquetas(conversa: ConversaResumo, busca: URLSearchParams): 
 export function combinaComAuxiliares(conversa: ConversaResumo, busca: URLSearchParams): boolean {
   const canal = busca.get("canal");
   const numero = busca.get("numero");
+  const tipo = busca.get("tipo");
   return (
     (canal === null || conversa.canal === canal) &&
     (busca.get("naoLidas") !== "true" || conversa.naoLidas > 0) &&
+    (tipo === null || conversa.tipoContato === tipo) &&
+    (busca.get("parada") !== "true" || conversa.parada !== undefined) &&
     (numero === null || numeroDaConversa(conversa) === numero) &&
     combinaComEtiquetas(conversa, busca)
   );

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { FiltrosDaCaixa } from "../../busca";
-import { NUMEROS_WHATSAPP } from "../../mocks/dados";
+import { NUMEROS_WHATSAPP } from "../../mocks/numeros";
 import { criarHandlersDaCaixa } from "../../mocks/handlers";
 import { CaixaDeEntrada } from "../caixa-de-entrada";
 

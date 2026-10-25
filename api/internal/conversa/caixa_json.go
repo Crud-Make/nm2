@@ -26,6 +26,16 @@ type conversaJSON struct {
 	ClienteBloqueado bool        `json:"clienteBloqueado"`
 	Origem           string      `json:"origem,omitempty"`
 	Etiquetas        []string    `json:"etiquetas"`
+	TipoContato      string      `json:"tipoContato"`
+	Parada           *paradaJSON `json:"parada,omitempty"`
+}
+
+// paradaJSON é o campo parada do ConversaResumo; ausente quando a conversa está em dia.
+type paradaJSON struct {
+	Faixa  string    `json:"faixa"`
+	Desde  time.Time `json:"desde"`
+	Vez    string    `json:"vez"`
+	Motivo string    `json:"motivo"`
 }
 
 type contatoJSON struct {
@@ -72,6 +82,10 @@ func (c Resumo) paraJSON(nomes map[pgtype.UUID]string) conversaJSON {
 		ID: c.ID.String(), Canal: c.Canal, Previa: c.Previa, UltimaMensagemEm: c.UltimaMensagemEm,
 		NaoLidas: c.NaoLidas, Atendimento: c.Atendimento, Motivo: c.Motivo, ClienteBloqueado: c.ClienteBloqueado, Origem: c.Origem,
 		Contato: contatoJSON{ID: c.ContatoID.String(), Nome: c.ContatoNome}, Etiquetas: semNil(c.Etiquetas),
+		TipoContato: c.TipoContato,
+	}
+	if c.Parada != nil {
+		j.Parada = &paradaJSON{Faixa: c.Parada.Faixa, Desde: c.Parada.Desde, Vez: c.Parada.Vez, Motivo: c.Parada.Motivo}
 	}
 	if j.Contato.Nome == "" {
 		j.Contato.Nome = nomeSemContato[c.Canal]

@@ -205,20 +205,54 @@ SELECT count(*) FILTER (WHERE c.atendimento = 'aguardando_humano') AS fila,
        count(*) FILTER (WHERE c.atendimento = 'ia') AS automatico,
        count(*) AS todas
 FROM conversas c
-WHERE c.tenant_id = $2
-  AND ($3::text IS NULL OR c.canal = $3::text)
-  AND (NOT $4::bool OR c.nao_lidas > 0)
-  AND ($5::uuid IS NULL OR c.canal_whatsapp_id = $5::uuid)
-  AND ($6::text[] IS NULL
-       OR ($7::bool AND c.etiquetas && $6::text[])
-       OR (NOT $7::bool AND c.etiquetas @> $6::text[]))
+CROSS JOIN LATERAL (
+    SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
+                 THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
+LEFT JOIN LATERAL (
+    -- Última mensagem real (spec 015, item 6): lista positiva, para registro do sistema nunca zerar o relógio.
+    SELECT m.enviada_em, m.direcao FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+      AND m.direcao IN ('entrada', 'saida')
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ur ON true
+LEFT JOIN LATERAL (
+    SELECT max(r.fim)::timestamptz AS fim FROM reunioes r
+    WHERE r.tenant_id = c.tenant_id AND r.conversa_id = c.id AND r.status = 'marcada') re ON true
+CROSS JOIN LATERAL (
+    -- Faixas do item 7 e reunião do item 9 (fim há menos de uma janela protege); sem mensagem real nunca para (item 12).
+    SELECT f.faixa::text AS faixa,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN re.fim ELSE ur.enviada_em END)::timestamptz AS desde,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN 'reuniao_sem_retorno' ELSE 'silencio' END)::text AS motivo
+    FROM (SELECT CASE
+                     WHEN ur.enviada_em IS NULL OR re.fim > now() - $2::interval THEN NULL
+                     WHEN ur.enviada_em <= re.fim THEN 'critica'
+                     WHEN ur.enviada_em > now() - $2::interval THEN NULL
+                     WHEN ur.enviada_em >= now() - 3 * $2::interval THEN 'em_risco'
+                     ELSE 'critica'
+                 END AS faixa,
+                 COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
+WHERE c.tenant_id = $3
+  AND ($4::text IS NULL OR c.canal = $4::text)
+  AND (NOT $5::bool OR c.nao_lidas > 0)
+  AND ($6::text IS NULL OR tc.tipo_contato = $6::text)
+  AND (NOT $7::bool OR pa.faixa IS NOT NULL)
+  AND ($8::uuid IS NULL OR c.canal_whatsapp_id = $8::uuid)
+  AND ($9::text[] IS NULL
+       OR ($10::bool AND c.etiquetas && $9::text[])
+       OR (NOT $10::bool AND c.etiquetas @> $9::text[]))
 `
 
 type ContarConversasParams struct {
 	UsuarioID  pgtype.UUID
+	Janela     pgtype.Interval
 	TenantID   pgtype.UUID
 	Canal      pgtype.Text
 	SoNaoLidas bool
+	Tipo       pgtype.Text
+	SoParadas  bool
 	Numero     pgtype.UUID
 	Etiquetas  []string
 	ModoOu     bool
@@ -235,9 +269,12 @@ type ContarConversasRow struct {
 func (q *Queries) ContarConversas(ctx context.Context, arg ContarConversasParams) (ContarConversasRow, error) {
 	row := q.db.QueryRow(ctx, contarConversas,
 		arg.UsuarioID,
+		arg.Janela,
 		arg.TenantID,
 		arg.Canal,
 		arg.SoNaoLidas,
+		arg.Tipo,
+		arg.SoParadas,
 		arg.Numero,
 		arg.Etiquetas,
 		arg.ModoOu,
@@ -649,30 +686,64 @@ const listarConversas = `-- name: ListarConversas :many
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
-       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
+       tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
-WHERE c.tenant_id = $1
-  AND ($2::text IS NULL OR c.canal = $2::text)
-  AND (NOT $3::bool OR c.nao_lidas > 0)
-  AND ($4::text IS NULL OR c.previa ILIKE '%' || $4::text || '%'
-       OR ct.nome ILIKE '%' || $4::text || '%'
-       OR ($5::text IS NOT NULL AND ct.id_externo LIKE '%' || $5::text || '%'))
-  AND ($6::text IS NULL OR c.atendimento = $6::text)
-  AND ($7::uuid IS NULL OR c.assumida_por = $7::uuid)
-  AND ($8::uuid IS NULL OR c.canal_whatsapp_id = $8::uuid)
-  AND ($9::text[] IS NULL
-       OR ($10::bool AND c.etiquetas && $9::text[])
-       OR (NOT $10::bool AND c.etiquetas @> $9::text[]))
-  AND (c.ultima_mensagem_em, c.id) < ($11::timestamptz, $12::uuid)
+CROSS JOIN LATERAL (
+    SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
+                 THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
+LEFT JOIN LATERAL (
+    -- Última mensagem real (spec 015, item 6): lista positiva, para registro do sistema nunca zerar o relógio.
+    SELECT m.enviada_em, m.direcao FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+      AND m.direcao IN ('entrada', 'saida')
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ur ON true
+LEFT JOIN LATERAL (
+    SELECT max(r.fim)::timestamptz AS fim FROM reunioes r
+    WHERE r.tenant_id = c.tenant_id AND r.conversa_id = c.id AND r.status = 'marcada') re ON true
+CROSS JOIN LATERAL (
+    -- Faixas do item 7 e reunião do item 9 (fim há menos de uma janela protege); sem mensagem real nunca para (item 12).
+    SELECT f.faixa::text AS faixa,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN re.fim ELSE ur.enviada_em END)::timestamptz AS desde,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN 'reuniao_sem_retorno' ELSE 'silencio' END)::text AS motivo
+    FROM (SELECT CASE
+                     WHEN ur.enviada_em IS NULL OR re.fim > now() - $1::interval THEN NULL
+                     WHEN ur.enviada_em <= re.fim THEN 'critica'
+                     WHEN ur.enviada_em > now() - $1::interval THEN NULL
+                     WHEN ur.enviada_em >= now() - 3 * $1::interval THEN 'em_risco'
+                     ELSE 'critica'
+                 END AS faixa,
+                 COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
+WHERE c.tenant_id = $2
+  AND ($3::text IS NULL OR c.canal = $3::text)
+  AND (NOT $4::bool OR c.nao_lidas > 0)
+  AND ($5::text IS NULL OR tc.tipo_contato = $5::text)
+  AND ($6::text IS NULL OR c.previa ILIKE '%' || $6::text || '%'
+       OR ct.nome ILIKE '%' || $6::text || '%'
+       OR ($7::text IS NOT NULL AND ct.id_externo LIKE '%' || $7::text || '%'))
+  AND ($8::text IS NULL OR c.atendimento = $8::text)
+  AND ($9::uuid IS NULL OR c.assumida_por = $9::uuid)
+  AND ($10::uuid IS NULL OR c.canal_whatsapp_id = $10::uuid)
+  AND ($11::text[] IS NULL
+       OR ($12::bool AND c.etiquetas && $11::text[])
+       OR (NOT $12::bool AND c.etiquetas @> $11::text[]))
+  AND (c.ultima_mensagem_em, c.id) < ($13::timestamptz, $14::uuid)
 ORDER BY c.ultima_mensagem_em DESC, c.id DESC
-LIMIT $13
+LIMIT $15
 `
 
 type ListarConversasParams struct {
+	Janela      pgtype.Interval
 	TenantID    pgtype.UUID
 	Canal       pgtype.Text
 	SoNaoLidas  bool
+	Tipo        pgtype.Text
 	Busca       pgtype.Text
 	Digitos     pgtype.Text
 	Atendimento pgtype.Text
@@ -686,33 +757,44 @@ type ListarConversasParams struct {
 }
 
 type ListarConversasRow struct {
-	ID               pgtype.UUID
-	Canal            string
-	Previa           string
-	NaoLidas         int32
-	UltimaMensagemEm pgtype.Timestamptz
-	ContatoID        pgtype.UUID
-	ContatoNome      string
-	ContatoIDExterno string
-	Atendimento      string
-	Motivo           pgtype.Text
-	AguardandoDesde  pgtype.Timestamptz
-	AssumidaPor      pgtype.UUID
-	JanelaAbertaAte  pgtype.Timestamptz
-	ClienteBloqueado bool
-	Origem           pgtype.Text
-	Etiquetas        []string
-	CanalWhatsappID  pgtype.UUID
+	ID                pgtype.UUID
+	Canal             string
+	Previa            string
+	NaoLidas          int32
+	UltimaMensagemEm  pgtype.Timestamptz
+	ContatoID         pgtype.UUID
+	ContatoNome       string
+	ContatoIDExterno  string
+	Atendimento       string
+	Motivo            pgtype.Text
+	AguardandoDesde   pgtype.Timestamptz
+	AssumidaPor       pgtype.UUID
+	JanelaAbertaAte   pgtype.Timestamptz
+	ClienteBloqueado  bool
+	Origem            pgtype.Text
+	Etiquetas         []string
+	CanalWhatsappID   pgtype.UUID
+	TipoContato       string
+	UltimaRealEm      pgtype.Timestamptz
+	UltimaRealDirecao string
+	ReuniaoFim        pgtype.Timestamptz
+	ParadaFaixa       string
+	ParadaDesde       pgtype.Timestamptz
+	ParadaMotivo      string
 }
 
 // Abas Todas, Minhas (assumida_por) e Automático (atendimento 'ia'). Sem cursor, a tela manda ('infinity', uuid
 // máximo): a comparação de tupla segue usando o índice. Etiquetas nulas = sem filtro; modo_ou troca @> (todas) por &&.
-// ListarConversas, ListarFila e VerConversa devolvem as mesmas colunas: as Row convertem entre si.
+// ListarConversas, ListarParadas, ListarFila e VerConversa devolvem as mesmas colunas: as Row convertem entre si.
+// Spec 015: texto vazio em ultima_real_direcao, parada_faixa e parada_motivo = ausente (o sqlc não marca nulo o que vem
+// de LATERAL e o pgx não lê NULL em string).
 func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams) ([]ListarConversasRow, error) {
 	rows, err := q.db.Query(ctx, listarConversas,
+		arg.Janela,
 		arg.TenantID,
 		arg.Canal,
 		arg.SoNaoLidas,
+		arg.Tipo,
 		arg.Busca,
 		arg.Digitos,
 		arg.Atendimento,
@@ -749,6 +831,13 @@ func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams
 			&i.Origem,
 			&i.Etiquetas,
 			&i.CanalWhatsappID,
+			&i.TipoContato,
+			&i.UltimaRealEm,
+			&i.UltimaRealDirecao,
+			&i.ReuniaoFim,
+			&i.ParadaFaixa,
+			&i.ParadaDesde,
+			&i.ParadaMotivo,
 		); err != nil {
 			return nil, err
 		}
@@ -791,29 +880,63 @@ const listarFila = `-- name: ListarFila :many
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
-       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
+       tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
-WHERE c.tenant_id = $1
+CROSS JOIN LATERAL (
+    SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
+                 THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
+LEFT JOIN LATERAL (
+    -- Última mensagem real (spec 015, item 6): lista positiva, para registro do sistema nunca zerar o relógio.
+    SELECT m.enviada_em, m.direcao FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+      AND m.direcao IN ('entrada', 'saida')
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ur ON true
+LEFT JOIN LATERAL (
+    SELECT max(r.fim)::timestamptz AS fim FROM reunioes r
+    WHERE r.tenant_id = c.tenant_id AND r.conversa_id = c.id AND r.status = 'marcada') re ON true
+CROSS JOIN LATERAL (
+    -- Faixas do item 7 e reunião do item 9 (fim há menos de uma janela protege); sem mensagem real nunca para (item 12).
+    SELECT f.faixa::text AS faixa,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN re.fim ELSE ur.enviada_em END)::timestamptz AS desde,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN 'reuniao_sem_retorno' ELSE 'silencio' END)::text AS motivo
+    FROM (SELECT CASE
+                     WHEN ur.enviada_em IS NULL OR re.fim > now() - $1::interval THEN NULL
+                     WHEN ur.enviada_em <= re.fim THEN 'critica'
+                     WHEN ur.enviada_em > now() - $1::interval THEN NULL
+                     WHEN ur.enviada_em >= now() - 3 * $1::interval THEN 'em_risco'
+                     ELSE 'critica'
+                 END AS faixa,
+                 COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
+WHERE c.tenant_id = $2
   AND c.atendimento = 'aguardando_humano'
-  AND ($2::text IS NULL OR c.canal = $2::text)
-  AND (NOT $3::bool OR c.nao_lidas > 0)
-  AND ($4::text IS NULL OR c.previa ILIKE '%' || $4::text || '%'
-       OR ct.nome ILIKE '%' || $4::text || '%'
-       OR ($5::text IS NOT NULL AND ct.id_externo LIKE '%' || $5::text || '%'))
-  AND ($6::uuid IS NULL OR c.canal_whatsapp_id = $6::uuid)
-  AND ($7::text[] IS NULL
-       OR ($8::bool AND c.etiquetas && $7::text[])
-       OR (NOT $8::bool AND c.etiquetas @> $7::text[]))
-  AND (c.aguardando_desde, c.id) > ($9::timestamptz, $10::uuid)
+  AND ($3::text IS NULL OR c.canal = $3::text)
+  AND (NOT $4::bool OR c.nao_lidas > 0)
+  AND ($5::text IS NULL OR tc.tipo_contato = $5::text)
+  AND ($6::text IS NULL OR c.previa ILIKE '%' || $6::text || '%'
+       OR ct.nome ILIKE '%' || $6::text || '%'
+       OR ($7::text IS NOT NULL AND ct.id_externo LIKE '%' || $7::text || '%'))
+  AND ($8::uuid IS NULL OR c.canal_whatsapp_id = $8::uuid)
+  AND ($9::text[] IS NULL
+       OR ($10::bool AND c.etiquetas && $9::text[])
+       OR (NOT $10::bool AND c.etiquetas @> $9::text[]))
+  AND (c.aguardando_desde, c.id) > ($11::timestamptz, $12::uuid)
 ORDER BY c.aguardando_desde, c.id
-LIMIT $11
+LIMIT $13
 `
 
 type ListarFilaParams struct {
+	Janela     pgtype.Interval
 	TenantID   pgtype.UUID
 	Canal      pgtype.Text
 	SoNaoLidas bool
+	Tipo       pgtype.Text
 	Busca      pgtype.Text
 	Digitos    pgtype.Text
 	Numero     pgtype.UUID
@@ -825,31 +948,40 @@ type ListarFilaParams struct {
 }
 
 type ListarFilaRow struct {
-	ID               pgtype.UUID
-	Canal            string
-	Previa           string
-	NaoLidas         int32
-	UltimaMensagemEm pgtype.Timestamptz
-	ContatoID        pgtype.UUID
-	ContatoNome      string
-	ContatoIDExterno string
-	Atendimento      string
-	Motivo           pgtype.Text
-	AguardandoDesde  pgtype.Timestamptz
-	AssumidaPor      pgtype.UUID
-	JanelaAbertaAte  pgtype.Timestamptz
-	ClienteBloqueado bool
-	Origem           pgtype.Text
-	Etiquetas        []string
-	CanalWhatsappID  pgtype.UUID
+	ID                pgtype.UUID
+	Canal             string
+	Previa            string
+	NaoLidas          int32
+	UltimaMensagemEm  pgtype.Timestamptz
+	ContatoID         pgtype.UUID
+	ContatoNome       string
+	ContatoIDExterno  string
+	Atendimento       string
+	Motivo            pgtype.Text
+	AguardandoDesde   pgtype.Timestamptz
+	AssumidaPor       pgtype.UUID
+	JanelaAbertaAte   pgtype.Timestamptz
+	ClienteBloqueado  bool
+	Origem            pgtype.Text
+	Etiquetas         []string
+	CanalWhatsappID   pgtype.UUID
+	TipoContato       string
+	UltimaRealEm      pgtype.Timestamptz
+	UltimaRealDirecao string
+	ReuniaoFim        pgtype.Timestamptz
+	ParadaFaixa       string
+	ParadaDesde       pgtype.Timestamptz
+	ParadaMotivo      string
 }
 
 // Quem espera há mais tempo primeiro. Sem cursor, a tela manda ('-infinity', uuid zero).
 func (q *Queries) ListarFila(ctx context.Context, arg ListarFilaParams) ([]ListarFilaRow, error) {
 	rows, err := q.db.Query(ctx, listarFila,
+		arg.Janela,
 		arg.TenantID,
 		arg.Canal,
 		arg.SoNaoLidas,
+		arg.Tipo,
 		arg.Busca,
 		arg.Digitos,
 		arg.Numero,
@@ -884,6 +1016,13 @@ func (q *Queries) ListarFila(ctx context.Context, arg ListarFilaParams) ([]Lista
 			&i.Origem,
 			&i.Etiquetas,
 			&i.CanalWhatsappID,
+			&i.TipoContato,
+			&i.UltimaRealEm,
+			&i.UltimaRealDirecao,
+			&i.ReuniaoFim,
+			&i.ParadaFaixa,
+			&i.ParadaDesde,
+			&i.ParadaMotivo,
 		); err != nil {
 			return nil, err
 		}
@@ -1002,6 +1141,175 @@ func (q *Queries) ListarNotas(ctx context.Context, arg ListarNotasParams) ([]Lis
 			&i.Origem,
 			&i.Texto,
 			&i.CriadaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarParadas = `-- name: ListarParadas :many
+SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
+       tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+CROSS JOIN LATERAL (
+    SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
+                 THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
+LEFT JOIN LATERAL (
+    -- Última mensagem real (spec 015, item 6): lista positiva, para registro do sistema nunca zerar o relógio.
+    SELECT m.enviada_em, m.direcao FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+      AND m.direcao IN ('entrada', 'saida')
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ur ON true
+LEFT JOIN LATERAL (
+    SELECT max(r.fim)::timestamptz AS fim FROM reunioes r
+    WHERE r.tenant_id = c.tenant_id AND r.conversa_id = c.id AND r.status = 'marcada') re ON true
+CROSS JOIN LATERAL (
+    -- Faixas do item 7 e reunião do item 9 (fim há menos de uma janela protege); sem mensagem real nunca para (item 12).
+    SELECT f.faixa::text AS faixa,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN re.fim ELSE ur.enviada_em END)::timestamptz AS desde,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN 'reuniao_sem_retorno' ELSE 'silencio' END)::text AS motivo
+    FROM (SELECT CASE
+                     WHEN ur.enviada_em IS NULL OR re.fim > now() - $1::interval THEN NULL
+                     WHEN ur.enviada_em <= re.fim THEN 'critica'
+                     WHEN ur.enviada_em > now() - $1::interval THEN NULL
+                     WHEN ur.enviada_em >= now() - 3 * $1::interval THEN 'em_risco'
+                     ELSE 'critica'
+                 END AS faixa,
+                 COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
+WHERE c.tenant_id = $2
+  AND ($3::text IS NULL OR c.canal = $3::text)
+  AND (NOT $4::bool OR c.nao_lidas > 0)
+  AND ($5::text IS NULL OR tc.tipo_contato = $5::text)
+  AND pa.faixa IS NOT NULL
+  AND ($6::text IS NULL OR c.atendimento = $6::text)
+  AND ($7::uuid IS NULL OR c.assumida_por = $7::uuid)
+  AND ($8::uuid IS NULL OR c.canal_whatsapp_id = $8::uuid)
+  AND ($9::text[] IS NULL
+       OR ($10::bool AND c.etiquetas && $9::text[])
+       OR (NOT $10::bool AND c.etiquetas @> $9::text[]))
+  AND ($11::text IS NULL OR c.previa ILIKE '%' || $11::text || '%'
+       OR ct.nome ILIKE '%' || $11::text || '%'
+       OR ($12::text IS NOT NULL AND ct.id_externo LIKE '%' || $12::text || '%'))
+  AND ((pa.faixa = 'critica') < $13::bool
+       OR ((pa.faixa = 'critica') = $13::bool
+           AND (pa.desde, c.id) > ($14::timestamptz, $15::uuid)))
+ORDER BY (pa.faixa = 'critica') DESC, pa.desde, c.id
+LIMIT $16
+`
+
+type ListarParadasParams struct {
+	Janela        pgtype.Interval
+	TenantID      pgtype.UUID
+	Canal         pgtype.Text
+	SoNaoLidas    bool
+	Tipo          pgtype.Text
+	Atendimento   pgtype.Text
+	AssumidaPor   pgtype.UUID
+	Numero        pgtype.UUID
+	Etiquetas     []string
+	ModoOu        bool
+	Busca         pgtype.Text
+	Digitos       pgtype.Text
+	CursorCritica bool
+	CursorEm      pgtype.Timestamptz
+	CursorID      pgtype.UUID
+	Limite        int32
+}
+
+type ListarParadasRow struct {
+	ID                pgtype.UUID
+	Canal             string
+	Previa            string
+	NaoLidas          int32
+	UltimaMensagemEm  pgtype.Timestamptz
+	ContatoID         pgtype.UUID
+	ContatoNome       string
+	ContatoIDExterno  string
+	Atendimento       string
+	Motivo            pgtype.Text
+	AguardandoDesde   pgtype.Timestamptz
+	AssumidaPor       pgtype.UUID
+	JanelaAbertaAte   pgtype.Timestamptz
+	ClienteBloqueado  bool
+	Origem            pgtype.Text
+	Etiquetas         []string
+	CanalWhatsappID   pgtype.UUID
+	TipoContato       string
+	UltimaRealEm      pgtype.Timestamptz
+	UltimaRealDirecao string
+	ReuniaoFim        pgtype.Timestamptz
+	ParadaFaixa       string
+	ParadaDesde       pgtype.Timestamptz
+	ParadaMotivo      string
+}
+
+// Filtro "Paradas" (spec 015, item 10): crítica primeiro e, na faixa, a mais fria primeiro; mesmas colunas da
+// ListarConversas. Sem cursor, a tela manda (true, '-infinity', uuid zero).
+func (q *Queries) ListarParadas(ctx context.Context, arg ListarParadasParams) ([]ListarParadasRow, error) {
+	rows, err := q.db.Query(ctx, listarParadas,
+		arg.Janela,
+		arg.TenantID,
+		arg.Canal,
+		arg.SoNaoLidas,
+		arg.Tipo,
+		arg.Atendimento,
+		arg.AssumidaPor,
+		arg.Numero,
+		arg.Etiquetas,
+		arg.ModoOu,
+		arg.Busca,
+		arg.Digitos,
+		arg.CursorCritica,
+		arg.CursorEm,
+		arg.CursorID,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarParadasRow
+	for rows.Next() {
+		var i ListarParadasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Canal,
+			&i.Previa,
+			&i.NaoLidas,
+			&i.UltimaMensagemEm,
+			&i.ContatoID,
+			&i.ContatoNome,
+			&i.ContatoIDExterno,
+			&i.Atendimento,
+			&i.Motivo,
+			&i.AguardandoDesde,
+			&i.AssumidaPor,
+			&i.JanelaAbertaAte,
+			&i.ClienteBloqueado,
+			&i.Origem,
+			&i.Etiquetas,
+			&i.CanalWhatsappID,
+			&i.TipoContato,
+			&i.UltimaRealEm,
+			&i.UltimaRealDirecao,
+			&i.ReuniaoFim,
+			&i.ParadaFaixa,
+			&i.ParadaDesde,
+			&i.ParadaMotivo,
 		); err != nil {
 			return nil, err
 		}
@@ -1299,39 +1607,78 @@ const verConversa = `-- name: VerConversa :one
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
-       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
+       tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
-WHERE c.tenant_id = $1 AND c.id = $2
+CROSS JOIN LATERAL (
+    SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
+                 THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
+LEFT JOIN LATERAL (
+    -- Última mensagem real (spec 015, item 6): lista positiva, para registro do sistema nunca zerar o relógio.
+    SELECT m.enviada_em, m.direcao FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+      AND m.direcao IN ('entrada', 'saida')
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ur ON true
+LEFT JOIN LATERAL (
+    SELECT max(r.fim)::timestamptz AS fim FROM reunioes r
+    WHERE r.tenant_id = c.tenant_id AND r.conversa_id = c.id AND r.status = 'marcada') re ON true
+CROSS JOIN LATERAL (
+    -- Faixas do item 7 e reunião do item 9 (fim há menos de uma janela protege); sem mensagem real nunca para (item 12).
+    SELECT f.faixa::text AS faixa,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN re.fim ELSE ur.enviada_em END)::timestamptz AS desde,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN 'reuniao_sem_retorno' ELSE 'silencio' END)::text AS motivo
+    FROM (SELECT CASE
+                     WHEN ur.enviada_em IS NULL OR re.fim > now() - $1::interval THEN NULL
+                     WHEN ur.enviada_em <= re.fim THEN 'critica'
+                     WHEN ur.enviada_em > now() - $1::interval THEN NULL
+                     WHEN ur.enviada_em >= now() - 3 * $1::interval THEN 'em_risco'
+                     ELSE 'critica'
+                 END AS faixa,
+                 COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
+WHERE c.tenant_id = $2 AND c.id = $3
 `
 
 type VerConversaParams struct {
+	Janela   pgtype.Interval
 	TenantID pgtype.UUID
 	ID       pgtype.UUID
 }
 
 type VerConversaRow struct {
-	ID               pgtype.UUID
-	Canal            string
-	Previa           string
-	NaoLidas         int32
-	UltimaMensagemEm pgtype.Timestamptz
-	ContatoID        pgtype.UUID
-	ContatoNome      string
-	ContatoIDExterno string
-	Atendimento      string
-	Motivo           pgtype.Text
-	AguardandoDesde  pgtype.Timestamptz
-	AssumidaPor      pgtype.UUID
-	JanelaAbertaAte  pgtype.Timestamptz
-	ClienteBloqueado bool
-	Origem           pgtype.Text
-	Etiquetas        []string
-	CanalWhatsappID  pgtype.UUID
+	ID                pgtype.UUID
+	Canal             string
+	Previa            string
+	NaoLidas          int32
+	UltimaMensagemEm  pgtype.Timestamptz
+	ContatoID         pgtype.UUID
+	ContatoNome       string
+	ContatoIDExterno  string
+	Atendimento       string
+	Motivo            pgtype.Text
+	AguardandoDesde   pgtype.Timestamptz
+	AssumidaPor       pgtype.UUID
+	JanelaAbertaAte   pgtype.Timestamptz
+	ClienteBloqueado  bool
+	Origem            pgtype.Text
+	Etiquetas         []string
+	CanalWhatsappID   pgtype.UUID
+	TipoContato       string
+	UltimaRealEm      pgtype.Timestamptz
+	UltimaRealDirecao string
+	ReuniaoFim        pgtype.Timestamptz
+	ParadaFaixa       string
+	ParadaDesde       pgtype.Timestamptz
+	ParadaMotivo      string
 }
 
 func (q *Queries) VerConversa(ctx context.Context, arg VerConversaParams) (VerConversaRow, error) {
-	row := q.db.QueryRow(ctx, verConversa, arg.TenantID, arg.ID)
+	row := q.db.QueryRow(ctx, verConversa, arg.Janela, arg.TenantID, arg.ID)
 	var i VerConversaRow
 	err := row.Scan(
 		&i.ID,
@@ -1351,6 +1698,13 @@ func (q *Queries) VerConversa(ctx context.Context, arg VerConversaParams) (VerCo
 		&i.Origem,
 		&i.Etiquetas,
 		&i.CanalWhatsappID,
+		&i.TipoContato,
+		&i.UltimaRealEm,
+		&i.UltimaRealDirecao,
+		&i.ReuniaoFim,
+		&i.ParadaFaixa,
+		&i.ParadaDesde,
+		&i.ParadaMotivo,
 	)
 	return i, err
 }

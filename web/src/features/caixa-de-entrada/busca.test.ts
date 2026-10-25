@@ -65,3 +65,19 @@ describe("busca na URL", () => {
     expect(SEM_FILTROS).not.toHaveProperty("aba");
   });
 });
+
+describe("lead, cliente e paradas na URL", () => {
+  it("tipo e parada válidos entram no filtro", () => {
+    const filtros = validarBusca({ tipo: "cliente", parada: "1" });
+    expect(filtros.tipo).toBe("cliente");
+    expect(filtros.parada).toBe(1);
+    expect(haFiltro(filtros)).toBe(true);
+  });
+
+  it("tipo e parada inválidos viram ausentes", () => {
+    const filtros = validarBusca({ tipo: "todos", parada: "sim" });
+    expect(filtros.tipo).toBeUndefined();
+    expect(filtros.parada).toBeUndefined();
+    expect(haFiltro(filtros)).toBe(false);
+  });
+});

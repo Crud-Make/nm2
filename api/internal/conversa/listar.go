@@ -37,6 +37,8 @@ type Filtro struct {
 	ModoOu     bool        // true: pelo menos uma etiqueta; false: todas
 	UsuarioID  pgtype.UUID // quem está logado, para a aba Minhas e a contagem
 	Busca      string      // nome do contato, telefone (4 dígitos ou mais) ou prévia; vazio não busca
+	Tipo       string      // "" (todos), TipoLead ou TipoCliente
+	Parada     bool        // só em risco ou críticas, na ordem da spec 015, item 10
 	Cursor     Cursor
 	Limite     int
 }
@@ -60,6 +62,8 @@ type Resumo struct {
 	Origem           string      // nome da fonte de lead, vazio fora da captação
 	Etiquetas        []string    // nunca nil; vazio é []
 	CanalWhatsappID  pgtype.UUID // número WhatsApp da conversa; nulo no Instagram
+	TipoContato      string      // TipoLead ou TipoCliente
+	Parada           *Parada     // nil: em dia
 }
 
 // PaginaConversas traz a página e o cursor da próxima, vazio quando acabou.
@@ -85,7 +89,7 @@ func ListarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 	var p PaginaConversas
 	for i, l := range linhas {
 		if i == int(limite) {
-			p.Proximo = cursorDaAba(f.Aba, p.Conversas[i-1])
+			p.Proximo = cursorDaAba(f, p.Conversas[i-1])
 			break
 		}
 		p.Conversas = append(p.Conversas, resumoDe(l))
@@ -93,7 +97,7 @@ func ListarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 	return p, nil
 }
 
-// validar confere canal, aba e etiquetas do filtro; a busca tem a validação dela.
+// validar confere canal, aba, tipo e etiquetas do filtro; a busca tem a validação dela.
 func (f Filtro) validar() error {
 	switch {
 	case !slices.Contains([]string{"", "whatsapp", "instagram"}, f.Canal):
@@ -101,6 +105,8 @@ func (f Filtro) validar() error {
 	case !slices.Contains([]string{"", AbaTodas, AbaFila, AbaMinhas, AbaAutomatico}, f.Aba):
 		return ErrFiltroInvalido
 	case f.Aba == AbaMinhas && !f.UsuarioID.Valid: // sem quem está logado, "minhas" viraria "todas"
+		return ErrFiltroInvalido
+	case !tipoValido(f.Tipo):
 		return ErrFiltroInvalido
 	case len(f.Etiquetas) > maxEtiquetas:
 		return ErrFiltroInvalido
@@ -117,6 +123,9 @@ func (f Filtro) validar() error {
 type termos struct{ texto, digitos pgtype.Text }
 
 func buscarConversas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filtro, t termos, n int32) ([]db.ListarConversasRow, error) {
+	if f.Parada {
+		return buscarParadas(ctx, q, tenantID, f, t, n)
+	}
 	if f.Aba == AbaFila {
 		return buscarFila(ctx, q, tenantID, f, t, n)
 	}
@@ -126,19 +135,28 @@ func buscarConversas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f
 	}
 	p := db.ListarConversasParams{
 		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
-		Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu, CursorEm: em, CursorID: id, Limite: n,
+		Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu,
+		Tipo: textoOuNulo(f.Tipo), Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,
 	}
-	switch f.Aba {
-	case AbaMinhas:
-		p.AssumidaPor = f.UsuarioID
-	case AbaAutomatico:
-		p.Atendimento = pgtype.Text{String: "ia", Valid: true}
-	}
+	p.Atendimento, p.AssumidaPor = corteDaAba(f)
 	linhas, err := q.ListarConversas(ctx, p)
 	if err != nil {
 		return nil, fmt.Errorf("listar conversas: %w", err)
 	}
 	return linhas, nil
+}
+
+// corteDaAba diz o atendimento ou o dono que a aba exige (spec 012); Todas não corta nada.
+func corteDaAba(f Filtro) (atendimento pgtype.Text, assumidaPor pgtype.UUID) {
+	switch f.Aba {
+	case AbaFila:
+		atendimento = pgtype.Text{String: "aguardando_humano", Valid: true}
+	case AbaMinhas:
+		assumidaPor = f.UsuarioID
+	case AbaAutomatico:
+		atendimento = pgtype.Text{String: "ia", Valid: true}
+	}
+	return atendimento, assumidaPor
 }
 
 func buscarFila(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filtro, t termos, n int32) ([]db.ListarConversasRow, error) {
@@ -148,7 +166,8 @@ func buscarFila(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filt
 	}
 	linhas, err := q.ListarFila(ctx, db.ListarFilaParams{
 		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
-		Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu, CursorEm: em, CursorID: id, Limite: n,
+		Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu,
+		Tipo: textoOuNulo(f.Tipo), Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listar fila: %w", err)
@@ -174,8 +193,11 @@ func etiquetasOuNulo(es []string) []string {
 }
 
 // cursorDaAba marca a posição pela coluna que ordena a aba.
-func cursorDaAba(aba string, ultima Resumo) Cursor {
-	if aba == AbaFila {
+func cursorDaAba(f Filtro, ultima Resumo) Cursor {
+	if f.Parada { // a lista das paradas só traz conversas com Parada
+		return novoCursorParada(ultima.Parada.Faixa == FaixaCritica, ultima.Parada.Desde, ultima.ID)
+	}
+	if f.Aba == AbaFila {
 		return novoCursor(ultima.AguardandoDesde, ultima.ID)
 	}
 	return novoCursor(ultima.UltimaMensagemEm, ultima.ID)
@@ -190,5 +212,6 @@ func resumoDe(l db.ListarConversasRow) Resumo {
 		AguardandoDesde: l.AguardandoDesde.Time, AssumidaPor: l.AssumidaPor, JanelaAbertaAte: l.JanelaAbertaAte.Time,
 		ClienteBloqueado: l.ClienteBloqueado, Origem: l.Origem.String,
 		Etiquetas: semNil(l.Etiquetas), CanalWhatsappID: l.CanalWhatsappID,
+		TipoContato: l.TipoContato, Parada: paradaDe(l.ParadaFaixa, l.ParadaMotivo, l.UltimaRealDirecao, l.ParadaDesde),
 	}
 }

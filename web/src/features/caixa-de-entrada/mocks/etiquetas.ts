@@ -3,7 +3,7 @@ import { delay, http, HttpResponse } from "msw";
 import type { ConversaResumo } from "@/api/tipos";
 
 import { etiquetaValida, MAXIMO_DE_ETIQUETAS, normalizarEtiquetas } from "../regras/etiquetas";
-import { NUMEROS_WHATSAPP } from "./dados";
+import { NUMEROS_WHATSAPP } from "./numeros";
 
 const invalida = () =>
   HttpResponse.json({ status: 400, title: "etiquetas invalidas" }, { status: 400 });

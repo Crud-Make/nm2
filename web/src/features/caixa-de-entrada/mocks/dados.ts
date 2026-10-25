@@ -1,5 +1,7 @@
 import type { ConversaResumo, Mensagem } from "@/api/tipos";
 
+import { cliente, humano, ia, midia, PDF, type Rascunho } from "./rascunhos";
+
 const MINUTO = 60_000;
 const COLEGA = { id: "0199a1f0-0000-7000-8000-000000000002", nome: "Dr. Paulo" };
 
@@ -7,26 +9,16 @@ function haMinutos(minutos: number, agora: number): string {
   return new Date(agora - minutos * MINUTO).toISOString();
 }
 
-type Base = Omit<ConversaResumo, "ultimaMensagemEm" | "aguardandoDesde" | "etiquetas"> & {
+// `ha`: minutos desde a última mensagem real (ou desde o fim da reunião)
+type Base = Omit<
+  ConversaResumo,
+  "ultimaMensagemEm" | "aguardandoDesde" | "etiquetas" | "parada"
+> & {
   minutos: number;
   esperando?: number;
   etiquetas?: string[];
+  parada?: Omit<NonNullable<ConversaResumo["parada"]>, "desde"> & { ha: number };
 };
-
-// dois números de exemplo para o filtro "Número" aparecer no modo mock (spec 012, item 14)
-export const NUMEROS_WHATSAPP = [
-  { id: "0199a1f0-0000-7000-8000-0000000000a1", numeroExibido: "+55 11 4000-0001" },
-  { id: "0199a1f0-0000-7000-8000-0000000000a2", numeroExibido: "+55 11 4000-0002" },
-];
-const [NUMERO_1, NUMERO_2] = NUMEROS_WHATSAPP.map((n) => n.id);
-const noSegundoNumero = new Set(["c-beatriz", "c-helena", "c-carlos"]);
-
-// o número de cada conversa do WhatsApp (antiga de índice ímpar no segundo); a do Instagram não tem
-export function numeroDaConversa({ id, canal }: Pick<ConversaResumo, "id" | "canal">) {
-  if (canal !== "whatsapp") return undefined;
-  return noSegundoNumero.has(id) || /^c-antiga-\d*[13579]$/.test(id) ? NUMERO_2 : NUMERO_1;
-}
-
 function contato(id: string, nome: string, extra: { telefone?: string; usuario?: string } = {}) {
   return { id: `contato-${id}`, nome, ...extra };
 }
@@ -34,6 +26,7 @@ function contato(id: string, nome: string, extra: { telefone?: string; usuario?:
 const principais: Base[] = [
   {
     id: "c-maria",
+    tipoContato: "lead",
     canal: "whatsapp",
     contato: contato("maria", "Maria Souza", { telefone: "+55 11 98765-4321" }),
     previa: "Quanto fica a ação? Preciso saber hoje",
@@ -46,6 +39,7 @@ const principais: Base[] = [
   },
   {
     id: "c-rafael",
+    tipoContato: "lead",
     canal: "instagram",
     contato: contato("rafael", "Rafael Costa", { usuario: "rafa.costa" }),
     previa: "Quero falar com um advogado, por favor",
@@ -58,6 +52,7 @@ const principais: Base[] = [
   },
   {
     id: "c-joao",
+    tipoContato: "cliente",
     canal: "whatsapp",
     contato: contato("joao", "João Pereira", { telefone: "+55 11 91234-5678" }),
     previa: "Perfeito, envio o contrato ainda hoje.",
@@ -68,6 +63,7 @@ const principais: Base[] = [
   },
   {
     id: "c-beatriz",
+    tipoContato: "cliente",
     canal: "whatsapp",
     contato: contato("beatriz", "Ana Beatriz Rocha", { telefone: "+55 11 97777-1010" }),
     previa: "Obrigada, doutora!",
@@ -79,6 +75,7 @@ const principais: Base[] = [
   },
   {
     id: "c-helena",
+    tipoContato: "cliente",
     canal: "whatsapp",
     contato: contato("helena", "Helena Duarte", { telefone: "+55 11 95555-2020" }),
     previa: "Por favor, não me mande mais mensagens.",
@@ -87,9 +84,11 @@ const principais: Base[] = [
     assumidaPor: { id: "0199a1f0-0000-7000-8000-000000000001", nome: "Ana Lima" },
     clienteBloqueado: true,
     minutos: 2000,
+    parada: { faixa: "em_risco", vez: "escritorio", motivo: "silencio", ha: 2000 },
   },
   {
     id: "c-carlos",
+    tipoContato: "lead",
     canal: "whatsapp",
     contato: contato("carlos", "", { telefone: "+55 21 99876-1234" }),
     previa: "[Localização]",
@@ -100,6 +99,7 @@ const principais: Base[] = [
   },
   {
     id: "c-ig",
+    tipoContato: "lead",
     canal: "instagram",
     contato: contato("ig", ""),
     previa: "[Mencionou o escritório num story]",
@@ -117,62 +117,32 @@ function antigas(): Base[] {
     contato: contato(`antiga-${i}`, `Cliente ${i + 1}`, {
       telefone: `+55 11 90000-${String(1000 + i)}`,
     }),
+    tipoContato: i % 2 === 0 ? "cliente" : "lead",
     previa: "Combinado, obrigado!",
     naoLidas: 0,
     atendimento: "ia",
     minutos: 3000 + i * 600,
+    parada: paradasAntigas[i],
   }));
 }
 
-export function criarConversas(agora = Date.now()): ConversaResumo[] {
-  return [...principais, ...antigas()].map(({ minutos, esperando, etiquetas, ...resto }) => ({
-    ...resto,
-    etiquetas: etiquetas ?? [],
-    ultimaMensagemEm: haMinutos(minutos, agora),
-    aguardandoDesde: esperando === undefined ? undefined : haMinutos(esperando, agora),
-  }));
-}
-
-type Rascunho = Omit<Mensagem, "id" | "enviadaEm" | "status"> & {
-  minutos: number;
-  status?: Mensagem["status"];
+// uma crítica com a vez do cliente e uma reunião que passou sem retorno; as demais ficam em dia
+const paradasAntigas: Partial<Record<number, Base["parada"]>> = {
+  1: { faixa: "critica", vez: "escritorio", motivo: "reuniao_sem_retorno", ha: 2000 },
+  3: { faixa: "critica", vez: "cliente", motivo: "silencio", ha: 4800 },
 };
 
-const cliente = (minutos: number, texto: string | undefined, tipo = "texto"): Rascunho => ({
-  direcao: "recebida",
-  autor: "cliente",
-  tipo,
-  texto,
-  minutos,
-});
-const ia = (minutos: number, texto: string): Rascunho => ({
-  direcao: "enviada",
-  autor: "ia",
-  tipo: "texto",
-  texto,
-  minutos,
-  status: "lida",
-});
-const humano = (minutos: number, texto: string, nome: string): Rascunho => ({
-  direcao: "enviada",
-  autor: "humano",
-  autorNome: nome,
-  tipo: "texto",
-  texto,
-  minutos,
-  status: "entregue",
-});
-
-type Midia = NonNullable<Mensagem["midia"]>;
-
-// os arquivos destes exemplos saem de mocks/midias.ts, pelo mime
-const midia = (mime: string, tamanho: number, extra: Partial<Midia> = {}): Midia => ({
-  disponivel: true,
-  mime,
-  tamanho,
-  ...extra,
-});
-const PDF = "application/pdf";
+export function criarConversas(agora = Date.now()): ConversaResumo[] {
+  return [...principais, ...antigas()].map(
+    ({ minutos, esperando, etiquetas, parada, ...resto }) => ({
+      ...resto,
+      etiquetas: etiquetas ?? [],
+      ultimaMensagemEm: haMinutos(minutos, agora),
+      aguardandoDesde: esperando === undefined ? undefined : haMinutos(esperando, agora),
+      parada: parada && { ...parada, ha: undefined, desde: haMinutos(parada.ha, agora) },
+    }),
+  );
+}
 
 const historicos: Record<string, Rascunho[]> = {
   "c-maria": [

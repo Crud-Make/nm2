@@ -49,6 +49,7 @@ describe("quem escreve (cenários 1 e 15)", () => {
   const base: ConversaResumo = {
     id: "c1",
     canal: "whatsapp",
+    tipoContato: "lead",
     contato: { id: "k1", nome: "Maria" },
     atendimento: "humano",
     assumidaPor: { id: "eu", nome: "Ana" },

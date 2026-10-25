@@ -67,16 +67,50 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo
 -- name: ListarConversas :many
 -- Abas Todas, Minhas (assumida_por) e Automático (atendimento 'ia'). Sem cursor, a tela manda ('infinity', uuid
 -- máximo): a comparação de tupla segue usando o índice. Etiquetas nulas = sem filtro; modo_ou troca @> (todas) por &&.
--- ListarConversas, ListarFila e VerConversa devolvem as mesmas colunas: as Row convertem entre si.
+-- ListarConversas, ListarParadas, ListarFila e VerConversa devolvem as mesmas colunas: as Row convertem entre si.
+-- Spec 015: texto vazio em ultima_real_direcao, parada_faixa e parada_motivo = ausente (o sqlc não marca nulo o que vem
+-- de LATERAL e o pgx não lê NULL em string).
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
-       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
+       tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+CROSS JOIN LATERAL (
+    SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
+                 THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
+LEFT JOIN LATERAL (
+    -- Última mensagem real (spec 015, item 6): lista positiva, para registro do sistema nunca zerar o relógio.
+    SELECT m.enviada_em, m.direcao FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+      AND m.direcao IN ('entrada', 'saida')
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ur ON true
+LEFT JOIN LATERAL (
+    SELECT max(r.fim)::timestamptz AS fim FROM reunioes r
+    WHERE r.tenant_id = c.tenant_id AND r.conversa_id = c.id AND r.status = 'marcada') re ON true
+CROSS JOIN LATERAL (
+    -- Faixas do item 7 e reunião do item 9 (fim há menos de uma janela protege); sem mensagem real nunca para (item 12).
+    SELECT f.faixa::text AS faixa,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN re.fim ELSE ur.enviada_em END)::timestamptz AS desde,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN 'reuniao_sem_retorno' ELSE 'silencio' END)::text AS motivo
+    FROM (SELECT CASE
+                     WHEN ur.enviada_em IS NULL OR re.fim > now() - sqlc.arg(janela)::interval THEN NULL
+                     WHEN ur.enviada_em <= re.fim THEN 'critica'
+                     WHEN ur.enviada_em > now() - sqlc.arg(janela)::interval THEN NULL
+                     WHEN ur.enviada_em >= now() - 3 * sqlc.arg(janela)::interval THEN 'em_risco'
+                     ELSE 'critica'
+                 END AS faixa,
+                 COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
 WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
   AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0)
+  AND (sqlc.narg(tipo)::text IS NULL OR tc.tipo_contato = sqlc.narg(tipo)::text)
   AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
        OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
        OR (sqlc.narg(digitos)::text IS NOT NULL AND ct.id_externo LIKE '%' || sqlc.narg(digitos)::text || '%'))
@@ -90,18 +124,110 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
 ORDER BY c.ultima_mensagem_em DESC, c.id DESC
 LIMIT sqlc.arg(limite);
 
+-- name: ListarParadas :many
+-- Filtro "Paradas" (spec 015, item 10): crítica primeiro e, na faixa, a mais fria primeiro; mesmas colunas da
+-- ListarConversas. Sem cursor, a tela manda (true, '-infinity', uuid zero).
+SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
+       tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+CROSS JOIN LATERAL (
+    SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
+                 THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
+LEFT JOIN LATERAL (
+    -- Última mensagem real (spec 015, item 6): lista positiva, para registro do sistema nunca zerar o relógio.
+    SELECT m.enviada_em, m.direcao FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+      AND m.direcao IN ('entrada', 'saida')
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ur ON true
+LEFT JOIN LATERAL (
+    SELECT max(r.fim)::timestamptz AS fim FROM reunioes r
+    WHERE r.tenant_id = c.tenant_id AND r.conversa_id = c.id AND r.status = 'marcada') re ON true
+CROSS JOIN LATERAL (
+    -- Faixas do item 7 e reunião do item 9 (fim há menos de uma janela protege); sem mensagem real nunca para (item 12).
+    SELECT f.faixa::text AS faixa,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN re.fim ELSE ur.enviada_em END)::timestamptz AS desde,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN 'reuniao_sem_retorno' ELSE 'silencio' END)::text AS motivo
+    FROM (SELECT CASE
+                     WHEN ur.enviada_em IS NULL OR re.fim > now() - sqlc.arg(janela)::interval THEN NULL
+                     WHEN ur.enviada_em <= re.fim THEN 'critica'
+                     WHEN ur.enviada_em > now() - sqlc.arg(janela)::interval THEN NULL
+                     WHEN ur.enviada_em >= now() - 3 * sqlc.arg(janela)::interval THEN 'em_risco'
+                     ELSE 'critica'
+                 END AS faixa,
+                 COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
+WHERE c.tenant_id = sqlc.arg(tenant_id)
+  AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
+  AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0)
+  AND (sqlc.narg(tipo)::text IS NULL OR tc.tipo_contato = sqlc.narg(tipo)::text)
+  AND pa.faixa IS NOT NULL
+  AND (sqlc.narg(atendimento)::text IS NULL OR c.atendimento = sqlc.narg(atendimento)::text)
+  AND (sqlc.narg(assumida_por)::uuid IS NULL OR c.assumida_por = sqlc.narg(assumida_por)::uuid)
+  AND (sqlc.narg(numero)::uuid IS NULL OR c.canal_whatsapp_id = sqlc.narg(numero)::uuid)
+  AND (sqlc.narg(etiquetas)::text[] IS NULL
+       OR (sqlc.arg(modo_ou)::bool AND c.etiquetas && sqlc.narg(etiquetas)::text[])
+       OR (NOT sqlc.arg(modo_ou)::bool AND c.etiquetas @> sqlc.narg(etiquetas)::text[]))
+  AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
+       OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
+       OR (sqlc.narg(digitos)::text IS NOT NULL AND ct.id_externo LIKE '%' || sqlc.narg(digitos)::text || '%'))
+  AND ((pa.faixa = 'critica') < sqlc.arg(cursor_critica)::bool
+       OR ((pa.faixa = 'critica') = sqlc.arg(cursor_critica)::bool
+           AND (pa.desde, c.id) > (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)))
+ORDER BY (pa.faixa = 'critica') DESC, pa.desde, c.id
+LIMIT sqlc.arg(limite);
+
 -- name: ListarFila :many
 -- Quem espera há mais tempo primeiro. Sem cursor, a tela manda ('-infinity', uuid zero).
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
-       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
+       tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+CROSS JOIN LATERAL (
+    SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
+                 THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
+LEFT JOIN LATERAL (
+    -- Última mensagem real (spec 015, item 6): lista positiva, para registro do sistema nunca zerar o relógio.
+    SELECT m.enviada_em, m.direcao FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+      AND m.direcao IN ('entrada', 'saida')
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ur ON true
+LEFT JOIN LATERAL (
+    SELECT max(r.fim)::timestamptz AS fim FROM reunioes r
+    WHERE r.tenant_id = c.tenant_id AND r.conversa_id = c.id AND r.status = 'marcada') re ON true
+CROSS JOIN LATERAL (
+    -- Faixas do item 7 e reunião do item 9 (fim há menos de uma janela protege); sem mensagem real nunca para (item 12).
+    SELECT f.faixa::text AS faixa,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN re.fim ELSE ur.enviada_em END)::timestamptz AS desde,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN 'reuniao_sem_retorno' ELSE 'silencio' END)::text AS motivo
+    FROM (SELECT CASE
+                     WHEN ur.enviada_em IS NULL OR re.fim > now() - sqlc.arg(janela)::interval THEN NULL
+                     WHEN ur.enviada_em <= re.fim THEN 'critica'
+                     WHEN ur.enviada_em > now() - sqlc.arg(janela)::interval THEN NULL
+                     WHEN ur.enviada_em >= now() - 3 * sqlc.arg(janela)::interval THEN 'em_risco'
+                     ELSE 'critica'
+                 END AS faixa,
+                 COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
 WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND c.atendimento = 'aguardando_humano'
   AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
   AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0)
+  AND (sqlc.narg(tipo)::text IS NULL OR tc.tipo_contato = sqlc.narg(tipo)::text)
   AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
        OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
        OR (sqlc.narg(digitos)::text IS NOT NULL AND ct.id_externo LIKE '%' || sqlc.narg(digitos)::text || '%'))
@@ -117,9 +243,40 @@ LIMIT sqlc.arg(limite);
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
-       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
+       tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+CROSS JOIN LATERAL (
+    SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
+                 THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
+LEFT JOIN LATERAL (
+    -- Última mensagem real (spec 015, item 6): lista positiva, para registro do sistema nunca zerar o relógio.
+    SELECT m.enviada_em, m.direcao FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+      AND m.direcao IN ('entrada', 'saida')
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ur ON true
+LEFT JOIN LATERAL (
+    SELECT max(r.fim)::timestamptz AS fim FROM reunioes r
+    WHERE r.tenant_id = c.tenant_id AND r.conversa_id = c.id AND r.status = 'marcada') re ON true
+CROSS JOIN LATERAL (
+    -- Faixas do item 7 e reunião do item 9 (fim há menos de uma janela protege); sem mensagem real nunca para (item 12).
+    SELECT f.faixa::text AS faixa,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN re.fim ELSE ur.enviada_em END)::timestamptz AS desde,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN 'reuniao_sem_retorno' ELSE 'silencio' END)::text AS motivo
+    FROM (SELECT CASE
+                     WHEN ur.enviada_em IS NULL OR re.fim > now() - sqlc.arg(janela)::interval THEN NULL
+                     WHEN ur.enviada_em <= re.fim THEN 'critica'
+                     WHEN ur.enviada_em > now() - sqlc.arg(janela)::interval THEN NULL
+                     WHEN ur.enviada_em >= now() - 3 * sqlc.arg(janela)::interval THEN 'em_risco'
+                     ELSE 'critica'
+                 END AS faixa,
+                 COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id);
 
 -- name: AssumirConversa :one
@@ -224,9 +381,40 @@ SELECT count(*) FILTER (WHERE c.atendimento = 'aguardando_humano') AS fila,
        count(*) FILTER (WHERE c.atendimento = 'ia') AS automatico,
        count(*) AS todas
 FROM conversas c
+CROSS JOIN LATERAL (
+    SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
+                 THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
+LEFT JOIN LATERAL (
+    -- Última mensagem real (spec 015, item 6): lista positiva, para registro do sistema nunca zerar o relógio.
+    SELECT m.enviada_em, m.direcao FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+      AND m.direcao IN ('entrada', 'saida')
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ur ON true
+LEFT JOIN LATERAL (
+    SELECT max(r.fim)::timestamptz AS fim FROM reunioes r
+    WHERE r.tenant_id = c.tenant_id AND r.conversa_id = c.id AND r.status = 'marcada') re ON true
+CROSS JOIN LATERAL (
+    -- Faixas do item 7 e reunião do item 9 (fim há menos de uma janela protege); sem mensagem real nunca para (item 12).
+    SELECT f.faixa::text AS faixa,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN re.fim ELSE ur.enviada_em END)::timestamptz AS desde,
+           (CASE WHEN f.faixa IS NULL THEN NULL WHEN f.reuniao THEN 'reuniao_sem_retorno' ELSE 'silencio' END)::text AS motivo
+    FROM (SELECT CASE
+                     WHEN ur.enviada_em IS NULL OR re.fim > now() - sqlc.arg(janela)::interval THEN NULL
+                     WHEN ur.enviada_em <= re.fim THEN 'critica'
+                     WHEN ur.enviada_em > now() - sqlc.arg(janela)::interval THEN NULL
+                     WHEN ur.enviada_em >= now() - 3 * sqlc.arg(janela)::interval THEN 'em_risco'
+                     ELSE 'critica'
+                 END AS faixa,
+                 COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
 WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
   AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0)
+  AND (sqlc.narg(tipo)::text IS NULL OR tc.tipo_contato = sqlc.narg(tipo)::text)
+  AND (NOT sqlc.arg(so_paradas)::bool OR pa.faixa IS NOT NULL)
   AND (sqlc.narg(numero)::uuid IS NULL OR c.canal_whatsapp_id = sqlc.narg(numero)::uuid)
   AND (sqlc.narg(etiquetas)::text[] IS NULL
        OR (sqlc.arg(modo_ou)::bool AND c.etiquetas && sqlc.narg(etiquetas)::text[])

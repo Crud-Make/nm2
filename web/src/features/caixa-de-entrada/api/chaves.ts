@@ -4,16 +4,30 @@ import type { FiltrosDaCaixa } from "../busca";
 export const chaves = {
   raiz: ["conversas"] as const,
   listas: ["conversas", "lista"] as const,
-  lista: ({ aba, canal, naoLidas, busca, numero, etiquetas, modoEtiquetas }: FiltrosDaCaixa) =>
+  lista: ({
+    aba,
+    canal,
+    naoLidas,
+    tipo,
+    parada,
+    busca,
+    numero,
+    etiquetas,
+    modoEtiquetas,
+  }: FiltrosDaCaixa) =>
     [
       "conversas",
       "lista",
-      { aba, canal, naoLidas, busca, numero, etiquetas, modoEtiquetas },
+      { aba, canal, naoLidas, tipo, parada, busca, numero, etiquetas, modoEtiquetas },
     ] as const,
   contagens: ["conversas", "contagem"] as const,
   // a contagem não usa a busca (spec 012, item 7)
-  contagem: ({ canal, naoLidas, numero, etiquetas, modoEtiquetas }: FiltrosDaCaixa) =>
-    ["conversas", "contagem", { canal, naoLidas, numero, etiquetas, modoEtiquetas }] as const,
+  contagem: ({ canal, naoLidas, tipo, parada, numero, etiquetas, modoEtiquetas }: FiltrosDaCaixa) =>
+    [
+      "conversas",
+      "contagem",
+      { canal, naoLidas, tipo, parada, numero, etiquetas, modoEtiquetas },
+    ] as const,
   conversa: (id: string) => ["conversas", "item", id] as const,
   mensagens: (id: string) => ["conversas", "item", id, "mensagens"] as const,
   etiquetasEmUso: ["etiquetas"] as const,

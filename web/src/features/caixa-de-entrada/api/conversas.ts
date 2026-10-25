@@ -7,13 +7,24 @@ import type { Canal } from "@/api/tipos";
 import type { FiltrosDaCaixa } from "../busca";
 import { chaves, INTERVALO_DE_ATUALIZACAO } from "./chaves";
 
-// filtros auxiliares no formato do contrato; o modo vai "e" quando a URL não diz "ou"
-function filtrosDaApi({ canal, naoLidas, numero, etiquetas, modoEtiquetas }: FiltrosDaCaixa) {
+// filtros auxiliares no formato do contrato; marcador ligado vai como true, desligado não vai; o modo vai "e"
+// quando a URL não diz "ou"
+function filtrosDaApi({
+  canal,
+  naoLidas,
+  tipo,
+  parada,
+  numero,
+  etiquetas,
+  modoEtiquetas,
+}: FiltrosDaCaixa) {
   return {
     canal,
+    tipo,
     numero,
     etiquetas,
     naoLidas: naoLidas === 1 ? true : undefined,
+    parada: parada === 1 ? true : undefined,
     modoEtiquetas: modoEtiquetas ?? ("e" as const),
   };
 }

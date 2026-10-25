@@ -20,14 +20,16 @@ type Contagem struct {
 	Todas      int64 `json:"todas"`
 }
 
-// ContarConversas usa canal, não lidas, número, etiquetas e quem está logado; aba, busca, cursor e limite não contam.
+// ContarConversas usa canal, não lidas, tipo, parada, número, etiquetas e quem está logado; aba, busca, cursor e limite
+// não contam.
 func ContarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtro) (Contagem, error) {
 	f.Aba = "" // a contagem é de todas as abas de uma vez
 	if err := f.validar(); err != nil {
 		return Contagem{}, err
 	}
 	r, err := db.New(b).ContarConversas(ctx, db.ContarConversasParams{
-		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Numero: f.Numero,
+		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Tipo: textoOuNulo(f.Tipo),
+		SoParadas: f.Parada, Janela: janelaSQL(), Numero: f.Numero,
 		Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu, UsuarioID: f.UsuarioID,
 	})
 	if err != nil {

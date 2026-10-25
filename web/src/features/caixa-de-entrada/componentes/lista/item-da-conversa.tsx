@@ -5,6 +5,7 @@ import type { ConversaResumo } from "@/api/tipos";
 import { horarioNaLista, nomeDoContato, tempoDeEspera } from "../../formatacao";
 import { Avatar } from "../avatar";
 import { SeloDeAtendimento } from "../selo-de-atendimento";
+import { SeloDeCliente, SeloDeParada } from "./selo-de-parada";
 
 interface Props {
   conversa: ConversaResumo;
@@ -42,6 +43,11 @@ export function ItemDaConversa({ conversa, euId, aberta, modoPrecisa, aoAbrir }:
           {temNaoLidas && <ContadorDeNaoLidas total={conversa.naoLidas} />}
         </div>
         {modoPrecisa && <MotivoDaEspera conversa={conversa} />}
+        {conversa.parada && (
+          <p className="mt-1.5 flex text-xs">
+            <SeloDeParada parada={conversa.parada} />
+          </p>
+        )}
       </div>
     </button>
   );
@@ -87,6 +93,7 @@ function LinhaDoNome({ conversa, euId, nome, mostrarSelo }: LinhaProps) {
       <p className={cn("truncate text-sm", temNaoLidas ? "font-semibold" : "font-medium")}>
         {nome}
       </p>
+      {conversa.tipoContato === "cliente" && <SeloDeCliente />}
       {mostrarSelo && <SeloDeAtendimento conversa={conversa} euId={euId} />}
       <time
         dateTime={conversa.ultimaMensagemEm}

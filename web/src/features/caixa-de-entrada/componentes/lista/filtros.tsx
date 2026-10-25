@@ -5,7 +5,13 @@ import type { Canal } from "@/api/tipos";
 
 import { Input } from "@/ui/input";
 
-import { type FiltrosDaCaixa, haFiltro, SEM_FILTROS, termoDeBusca } from "../../busca";
+import {
+  type FiltrosDaCaixa,
+  haFiltro,
+  SEM_FILTROS,
+  termoDeBusca,
+  type TipoDeContato,
+} from "../../busca";
 import { FiltroDeEtiquetas } from "./filtro-de-etiquetas";
 import { FiltroDeNumero } from "./filtro-de-numero";
 
@@ -13,6 +19,12 @@ const canais: { valor: Canal | undefined; rotulo: string }[] = [
   { valor: undefined, rotulo: "Todos" },
   { valor: "whatsapp", rotulo: "WhatsApp" },
   { valor: "instagram", rotulo: "Instagram" },
+];
+
+const tipos: { valor: TipoDeContato | undefined; rotulo: string }[] = [
+  { valor: "lead", rotulo: "Leads" },
+  { valor: "cliente", rotulo: "Clientes" },
+  { valor: undefined, rotulo: "Todos" },
 ];
 
 function estiloDoChip(ativo: boolean): string {
@@ -61,6 +73,36 @@ function CampoDeBusca({ filtros, aoMudar }: Props) {
   );
 }
 
+// lead ou cliente e "Paradas" valem em qualquer aba e combinam entre si (spec 015, itens 4 e 10)
+function FiltrosDeContato({ filtros, aoMudar }: Props) {
+  const soParadas = filtros.parada === 1;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <div role="group" aria-label="Lead ou cliente" className="flex gap-1.5">
+        {tipos.map(({ valor, rotulo }) => (
+          <button
+            key={rotulo}
+            type="button"
+            aria-pressed={filtros.tipo === valor}
+            className={estiloDoChip(filtros.tipo === valor)}
+            onClick={() => aoMudar({ tipo: valor, conversa: undefined })}
+          >
+            {rotulo}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        aria-pressed={soParadas}
+        className={cn(estiloDoChip(soParadas), "ml-auto")}
+        onClick={() => aoMudar({ parada: soParadas ? undefined : 1, conversa: undefined })}
+      >
+        Paradas
+      </button>
+    </div>
+  );
+}
+
 function FiltroDeCanal({ filtros, aoMudar }: Props) {
   return (
     <div role="group" aria-label="Canal" className="flex gap-1.5">
@@ -90,6 +132,7 @@ export function Filtros({ filtros, aoMudar }: Props) {
     <div className="space-y-2.5">
       <CampoDeBusca key={limpezas} filtros={filtros} aoMudar={aoMudar} />
       <LinhaDeFiltros filtros={filtros} aoMudar={aoMudar} aoLimpar={limpar} />
+      <FiltrosDeContato filtros={filtros} aoMudar={aoMudar} />
     </div>
   );
 }
