@@ -56,6 +56,23 @@ describe("CentralDeAvisos", () => {
     expect(aoAbrir).toHaveBeenCalledWith("/caixa?aba=fila");
   });
 
+  it("falha do atendimento automático aparece como crítico e abre a conversa", async () => {
+    const rota = "/caixa?conversa=0199a1f0-0000-7000-8000-0000000000aa";
+    const falhou: Aviso = {
+      ...critico,
+      tipo: "agente_falhou",
+      titulo: "Chave do provedor recusada",
+      destino: { rota, rotulo: "Abrir a conversa", semPermissao: false },
+    };
+    servidor.use(...criarHandlersDeAvisos({ avisos: [falhou] }));
+    const aoAbrir = vi.fn();
+    montar(<CentralDeAvisos aoAbrir={aoAbrir} />);
+    expect(await screen.findByText("Atendimento automático falhou")).toBeTruthy();
+    expect(screen.getByText("Crítico")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir a conversa" }));
+    expect(aoAbrir).toHaveBeenCalledWith(rota);
+  });
+
   it("vazio e erro têm texto próprio", async () => {
     servidor.use(...criarHandlersDeAvisos({ avisos: [] }));
     montar(<CentralDeAvisos aoAbrir={() => undefined} />);

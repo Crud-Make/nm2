@@ -47,7 +47,8 @@ function ResumoPronto({ resumo }: { resumo: Resumo }) {
     <>
       <div className={FAIXA}>
         <p className="min-w-0 flex-1 truncate">
-          <span className="font-medium">Resumo:</span> {aberto ? "" : resumo.resumo}
+          <span className="font-medium">{aberto ? "Resumo" : "Resumo:"}</span>
+          {!aberto && ` ${resumo.resumo}`}
         </p>
         {!aberto && total > 0 && (
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">

@@ -88,7 +88,7 @@ function Chave({ ligado, idDoNome, salvando, aoTrocar }: PropsDaChave) {
       <span
         aria-hidden
         className={cn(
-          "absolute top-0.5 left-0.5 size-5 rounded-full bg-card transition-transform",
+          "absolute top-0.5 left-0.5 size-5 rounded-full bg-card transition-transform", // unslop-ignore: botão do interruptor é redondo por natureza
           ligado && "translate-x-5",
         )}
       />
