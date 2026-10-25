@@ -1,13 +1,14 @@
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
-import type { Condicao } from "../api/automacoes";
+import type { Condicao, Gatilho } from "../api/automacoes";
 import { useEtiquetas } from "../api/opcoes";
 import { MAXIMO, novaCondicao } from "../regra";
 import { CAMPOS, OPERADORES, opcoesDe } from "../rotulos";
 import { Escolha, ErroDoCampo } from "./campo";
 
 interface Props {
+  gatilho: Gatilho;
   condicoes: Condicao[];
   erros: Record<number, string>;
   erroGeral?: string;
@@ -23,7 +24,7 @@ const CANAIS = [
 const operadoresDe = (campo: Condicao["campo"]) =>
   campo === "etiquetas" ? ([["e", "tem a etiqueta"]] as const) : opcoesDe(OPERADORES);
 
-export function EditorDeCondicoes({ condicoes, erros, erroGeral, aoMudar }: Props) {
+export function EditorDeCondicoes({ gatilho, condicoes, erros, erroGeral, aoMudar }: Props) {
   const etiquetas = useEtiquetas();
   const trocar = (i: number, c: Condicao) => aoMudar(condicoes.map((x, j) => (j === i ? c : x)));
   return (
@@ -41,6 +42,7 @@ export function EditorDeCondicoes({ condicoes, erros, erroGeral, aoMudar }: Prop
         <Linha
           key={i}
           indice={i}
+          campos={camposDe(gatilho)}
           condicao={c}
           erro={erros[i]}
           aoMudar={(nova) => trocar(i, nova)}
@@ -57,7 +59,12 @@ export function EditorDeCondicoes({ condicoes, erros, erroGeral, aoMudar }: Prop
   );
 }
 
+// texto da mensagem só existe no gatilho de mensagem recebida (servidor recusa nos outros)
+const camposDe = (gatilho: Gatilho) =>
+  opcoesDe(CAMPOS).filter(([c]) => c !== "texto_mensagem" || gatilho === "mensagem.recebida");
+
 interface PropsDaLinha {
+  campos: ReturnType<typeof camposDe>;
   indice: number;
   condicao: Condicao;
   erro?: string;
@@ -65,7 +72,7 @@ interface PropsDaLinha {
   aoTirar: () => void;
 }
 
-function Linha({ indice, condicao: c, erro, aoMudar, aoTirar }: PropsDaLinha) {
+function Linha({ indice, campos, condicao: c, erro, aoMudar, aoTirar }: PropsDaLinha) {
   const n = indice + 1;
   const idDoErro = `regra-condicao-${n}-erro`;
   const mudarCampo = (campo: Condicao["campo"]) =>
@@ -77,7 +84,7 @@ function Linha({ indice, condicao: c, erro, aoMudar, aoTirar }: PropsDaLinha) {
           id={`regra-condicao-${n}-campo`}
           rotulo={`Campo da condição ${n}`}
           valor={c.campo}
-          opcoes={opcoesDe(CAMPOS)}
+          opcoes={campos}
           aoMudar={mudarCampo}
         />
         <Escolha
@@ -102,7 +109,7 @@ function Valor({
   condicao: c,
   erro,
   aoMudar,
-}: { n: number } & Omit<PropsDaLinha, "indice" | "aoTirar">) {
+}: { n: number } & Omit<PropsDaLinha, "indice" | "aoTirar" | "campos">) {
   const idDoErro = `regra-condicao-${n}-erro`;
   return c.campo === "canal" ? (
     <Escolha

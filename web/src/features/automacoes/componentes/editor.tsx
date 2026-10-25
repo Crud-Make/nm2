@@ -73,6 +73,7 @@ function Editor(p: Props) {
       <Nome valor={rascunho.nome} erro={erros.nome} aoMudar={(nome) => mudar({ nome })} />
       <EditorDoGatilho rascunho={rascunho} erro={erros.prazo} aoMudar={mudar} />
       <EditorDeCondicoes
+        gatilho={rascunho.gatilho}
         condicoes={rascunho.condicoes}
         erros={erros.condicoes}
         erroGeral={erros.condicao}

@@ -102,8 +102,11 @@ export function errosDoServidor(erro: Error | null, r: Rascunho): Erros {
     : /destino/i.test(titulo)
       ? acaoCom("avisar_sistema")
       : -1;
+  const condicao = /condi[çc][ãa]o (\d+)/i.exec(titulo)?.[1];
   if (alvo >= 0) erros.acoes[alvo] = titulo;
+  else if (condicao !== undefined) erros.condicoes[Number(condicao) - 1] = titulo;
   else if (/condi/i.test(titulo)) erros.condicao = titulo;
+  else if (/sem resposta|horas/i.test(titulo)) erros.prazo = titulo;
   else if (/nome/i.test(titulo)) erros.nome = titulo;
   else erros.geral = titulo;
   return erros;
