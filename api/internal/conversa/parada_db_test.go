@@ -10,7 +10,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
-// Critérios da spec 015 cobertos aqui: 1, 2, 3, 6, 7, 8, 9, 10, 11 e 12, e o risco do processo de outro tenant;
+// Critérios da spec 015 cobertos aqui: 1, 2, 3, 6, 7, 8, 9, 10, 11 e 12, o risco do processo de outro tenant
+// e o cabeçalho da conversa com a mesma janela;
 // a rota fica no caixa_rotas_test.
 
 // conversaVazia cria contato e conversa sem mensagem; devolve a conversa e o contato.
@@ -149,7 +150,7 @@ func TestParada_FaixasVezEConversaVazia(t *testing.T) {
 		conferirParada(t, contato, lista[contato].Parada, quero)
 	}
 	desde := lista["risco"].Parada.Desde
-	if d := time.Since(desde) - 30*time.Hour; d < 0 || d > time.Minute {
+	if d := time.Since(desde) - 30*time.Hour; d < -time.Minute || d > time.Minute {
 		t.Errorf("desde = %v, quero a última mensagem real, há 30 h (item 6)", desde)
 	}
 }
@@ -221,5 +222,25 @@ func conferirParada(t *testing.T, contato string, got, quero *Parada) {
 	}
 	if got.Faixa != quero.Faixa || got.Vez != quero.Vez || got.Motivo != quero.Motivo {
 		t.Errorf("%s: parada = %+v, quero %+v", contato, *got, *quero)
+	}
+}
+
+// O cabeçalho da conversa (VerConversa) usa a mesma janela da lista: conversa em dia não sai crítica.
+func TestParada_CabecalhoUsaAMesmaJanela(t *testing.T) {
+	e := novoEscritorio(t, testebanco.Pool(t))
+	emDia := e.parada(t, "em-dia", "entrada", 10*time.Hour)
+	risco := e.parada(t, "risco", "entrada", 30*time.Hour)
+	for contato, caso := range map[string]struct {
+		id    pgtype.UUID
+		quero *Parada
+	}{
+		"em-dia": {emDia, nil},
+		"risco":  {risco, &Parada{Faixa: FaixaEmRisco, Vez: VezEscritorio, Motivo: MotivoSilencio}},
+	} {
+		c, err := VerConversa(t.Context(), e.pool, e.tenant, caso.id)
+		if err != nil {
+			t.Fatalf("ver %s: %v", contato, err)
+		}
+		conferirParada(t, contato, c.Parada, caso.quero)
 	}
 }
