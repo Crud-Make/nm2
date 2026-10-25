@@ -1,0 +1,101 @@
+import { useState } from "react";
+
+import { ehStatus } from "@/api/erro";
+import { Button } from "@/ui/button";
+import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+
+import { useMinuta, type Minuta } from "../api/minuta";
+import "../editor.css";
+import { Exportar } from "./exportar";
+import { FolhaDaMinuta } from "./folha-da-minuta";
+import { HistoricoDeVersoes } from "./historico-de-versoes";
+
+function Cabecalho({
+  minuta,
+  historico,
+  aoAlternar,
+}: {
+  minuta: Minuta;
+  historico: boolean;
+  aoAlternar: () => void;
+}) {
+  return (
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 className="text-[15px] font-semibold">{minuta.titulo}</h1>
+        <p className="text-xs text-muted-foreground tabular-nums">
+          Rascunho para revisão · versão {minuta.versaoAtual}
+        </p>
+      </div>
+      <div className="flex items-start gap-2">
+        <Button variante="fantasma" className="h-8" aria-pressed={historico} onClick={aoAlternar}>
+          {historico ? "Fechar histórico" : "Ver histórico"}
+        </Button>
+        <Exportar minutaId={minuta.id} titulo={minuta.titulo} />
+      </div>
+    </header>
+  );
+}
+
+function MinutaPronta({ minuta }: { minuta: Minuta }) {
+  const [historico, setHistorico] = useState(false);
+  return (
+    <div className="mx-auto max-w-[1100px] space-y-3 p-4">
+      <Cabecalho
+        minuta={minuta}
+        historico={historico}
+        aoAlternar={() => setHistorico(!historico)}
+      />
+      <p className="border-l-2 border-atencao bg-atencao-fundo px-3 py-1.5 text-sm text-atencao">
+        Confira nomes de terceiros antes de usar. Trechos marcados com [CONFERIR] precisam de
+        pesquisa.
+      </p>
+      <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+        <FolhaDaMinuta minuta={minuta} />
+        {historico && (
+          <aside
+            aria-label="Histórico de versões"
+            className="rounded-xl border border-border bg-card p-3"
+          >
+            <HistoricoDeVersoes minutaId={minuta.id} />
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function EditorDaMinuta({ minutaId }: { minutaId: string }) {
+  const minuta = useMinuta(minutaId);
+  if (minuta.isPending) {
+    return (
+      <Carregando rotulo="Carregando minuta">
+        <div className="mx-auto max-w-[760px] space-y-3 p-4">
+          <Esqueleto className="h-6 w-1/2" />
+          <Esqueleto className="h-96 w-full" />
+        </div>
+      </Carregando>
+    );
+  }
+  if (minuta.isError) {
+    if (ehStatus(minuta.error, 404)) return <EstadoVazio titulo="Minuta não encontrada" />;
+    return (
+      <EstadoErro mensagem="Não deu para abrir a minuta." aoTentar={() => void minuta.refetch()} />
+    );
+  }
+  if (minuta.data.estado === "gerando") {
+    return (
+      <EstadoVazio titulo="A minuta está sendo gerada">
+        Ela abre aqui sozinha quando ficar pronta.
+      </EstadoVazio>
+    );
+  }
+  if (minuta.data.estado === "falhou") {
+    return (
+      <EstadoVazio titulo="A geração desta minuta falhou">
+        {minuta.data.motivoFalha ?? "Peça de novo pela lista de minutas do cliente."}
+      </EstadoVazio>
+    );
+  }
+  return <MinutaPronta minuta={minuta.data} />;
+}

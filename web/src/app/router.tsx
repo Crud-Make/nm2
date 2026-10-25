@@ -24,6 +24,7 @@ import { TelaDeDestinos } from "@/features/webhook-de-saida";
 import { TelaDeTemplates } from "@/features/templates";
 import { TelaDoAgente } from "@/features/agente";
 import { CentralDeAvisos } from "@/features/avisos";
+import { EditorDaMinuta } from "@/features/minutonm/editor";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
 import { Layout } from "./layout";
@@ -211,11 +212,29 @@ const agenda = createRoute({
   },
 });
 
+const editorDaMinuta = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/minutas/$minutaId",
+  component: function RotaEditorDaMinuta() {
+    const { minutaId } = editorDaMinuta.useParams();
+    return <EditorDaMinuta minutaId={minutaId} />;
+  },
+});
+
 export function criarRouter(queryClient: QueryClient) {
   return createRouter({
     routeTree: raiz.addChildren([
       login,
-      autenticada.addChildren([inicio, caixa, conexoes, templates, agente, avisos, agenda]),
+      autenticada.addChildren([
+        inicio,
+        caixa,
+        conexoes,
+        templates,
+        agente,
+        avisos,
+        agenda,
+        editorDaMinuta,
+      ]),
     ]),
     context: { queryClient },
     defaultErrorComponent: ErroDaRota,

@@ -2,11 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { ErroDaApi, exigir } from "@/api/erro";
-import type { paths } from "@/api/esquema";
+import type { components, paths } from "@/api/esquema";
 
-export type Minuta = paths["/v1/minutas/{id}"]["get"]["responses"]["200"]["content"]["application/json"];
+export type Minuta =
+  paths["/v1/minutas/{id}"]["get"]["responses"]["200"]["content"]["application/json"];
 export type Conteudo =
   paths["/v1/minutas/{id}/conteudo"]["put"]["requestBody"]["content"]["application/json"]["conteudo"];
+
+export type Versao = components["schemas"]["VersaoMinuta"];
 
 const chaves = {
   minuta: (id: string) => ["minutas", id] as const,
