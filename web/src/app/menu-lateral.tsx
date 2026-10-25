@@ -97,15 +97,14 @@ function BotaoRecolher({ recolhido, aoAlternar }: { recolhido: boolean; aoAltern
   return (
     <button
       type="button"
-      title={recolhido ? rotulo : undefined}
-      aria-label={recolhido ? rotulo : undefined}
+      title={rotulo}
+      aria-label={rotulo}
       aria-expanded={!recolhido}
       aria-controls={ID_DO_MENU}
       onClick={aoAlternar}
-      className={cn(CLASSE_DO_ITEM, "hidden md:flex", recolhido && "md:justify-center md:px-0")}
+      className={cn(CLASSE_DO_ITEM, "hidden w-10 justify-center px-0 md:flex")}
     >
       <IconePainel aberto={!recolhido} />
-      {!recolhido && <span className="truncate">{rotulo}</span>}
     </button>
   );
 }
