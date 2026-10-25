@@ -14,8 +14,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/usuario/internal/db"
 )
 
-// ErrSenhaFraca é a senha fora da regra da spec 002: de 12 a 128 caracteres e diferente do e-mail.
-var ErrSenhaFraca = errors.New("senha precisa ter de 12 a 128 caracteres e ser diferente do e-mail")
+// ErrSenhaFraca é a senha fora da regra da spec 002: de 8 a 128 caracteres e diferente do e-mail.
+var ErrSenhaFraca = errors.New("senha precisa ter de 8 a 128 caracteres e ser diferente do e-mail")
 
 // ErrEmailEmUso é o e-mail que já tem conta: o e-mail é único no sistema todo (spec 002).
 var ErrEmailEmUso = errors.New("e-mail já cadastrado")
@@ -50,7 +50,7 @@ func Criar(ctx context.Context, pool *pgxpool.Pool, tenantID pgtype.UUID, n Novo
 func criar(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, n Novo) error {
 	email := normalizarEmail(n.Email)
 	tamanho := utf8.RuneCountInString(n.Senha)
-	if tamanho < 12 || tamanho > 128 || normalizarEmail(n.Senha) == email {
+	if tamanho < 8 || tamanho > 128 || normalizarEmail(n.Senha) == email {
 		return ErrSenhaFraca
 	}
 	_, err := q.CriarUsuario(ctx, db.CriarUsuarioParams{
