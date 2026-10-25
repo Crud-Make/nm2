@@ -1,0 +1,155 @@
+package agente
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+)
+
+type sessoesFalsas map[string]sessao.Identidade
+
+func (s sessoesFalsas) Validar(_ context.Context, hash []byte) (sessao.Identidade, error) {
+	for token, id := range s {
+		if string(sessao.HashToken(token)) == string(hash) {
+			return id, nil
+		}
+	}
+	return sessao.Identidade{}, sessao.ErrSemSessao
+}
+
+type ambiente struct {
+	pool             *pgxpool.Pool
+	h                http.Handler
+	tenantA, tenantB pgtype.UUID
+}
+
+func novoTenant(t *testing.T, pool *pgxpool.Pool) pgtype.UUID {
+	t.Helper()
+	var id pgtype.UUID
+	if err := pool.QueryRow(t.Context(), "INSERT INTO tenants (nome) VALUES ('agente') RETURNING id").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func novoAmbiente(t *testing.T) ambiente {
+	t.Helper()
+	pool := testebanco.Pool(t)
+	a := ambiente{pool: pool, tenantA: novoTenant(t, pool), tenantB: novoTenant(t, pool)}
+	v := sessoesFalsas{
+		"admin-a": {TenantID: a.tenantA, Papel: sessao.Admin}, "atend-a": {TenantID: a.tenantA, Papel: sessao.Atendente},
+		"admin-b": {TenantID: a.tenantB, Papel: sessao.Admin},
+	}
+	a.h = servidor.New(nil, "dev", New(pool).Rotas(v)...)
+	return a
+}
+
+func (a ambiente) chamar(t *testing.T, metodo, caminho, cookie, corpo string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), metodo, caminho, strings.NewReader(corpo))
+	if cookie != "" {
+		req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: cookie, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	a.h.ServeHTTP(resp, req)
+	return resp
+}
+
+func (a ambiente) listar(t *testing.T, cookie string) map[string]agenteJSON {
+	t.Helper()
+	resp := a.chamar(t, http.MethodGet, "/v1/agentes", cookie, "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("listar = %d %s", resp.Code, resp.Body)
+	}
+	var corpo struct{ Itens []agenteJSON }
+	if err := json.Unmarshal(resp.Body.Bytes(), &corpo); err != nil {
+		t.Fatal(err)
+	}
+	por := map[string]agenteJSON{}
+	for _, i := range corpo.Itens {
+		por[i.Papel] = i
+	}
+	return por
+}
+
+// Cenário 26: escritório novo tem os dois papéis, desligados, com a versão 1 publicada.
+func TestPapeisProntos(t *testing.T) {
+	a := novoAmbiente(t)
+	for range 2 { // repetir não duplica
+		por := a.listar(t, "atend-a")
+		if len(por) != 2 {
+			t.Fatalf("papéis = %v, quero 2", por)
+		}
+		for _, p := range []string{PapelAtendimento, PapelOperador} {
+			if g := por[p]; g.Ligado || g.VersaoPublicada != 1 {
+				t.Errorf("%s = %+v, quero desligado na versão 1", p, g)
+			}
+		}
+	}
+	var palavras int
+	err := a.pool.QueryRow(t.Context(), `SELECT cardinality(v.palavras_passagem) FROM versoes_agente v
+		JOIN agentes ag ON ag.id = v.agente_id WHERE ag.tenant_id = $1 AND ag.papel = 'atendimento'`, a.tenantA).Scan(&palavras)
+	if err != nil || palavras == 0 {
+		t.Errorf("palavras do nicho = %d, %v", palavras, err)
+	}
+}
+
+// Cenário 33: ligar vale para o escritório que ligou e não toca no outro; desligar não apaga versão.
+func TestLigarEDesligar(t *testing.T) {
+	a := novoAmbiente(t)
+	resp := a.chamar(t, http.MethodPut, "/v1/agentes/operador/ligado", "admin-a", `{"ligado":true}`)
+	if resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"ligado":true`) {
+		t.Fatalf("ligar = %d %s", resp.Code, resp.Body)
+	}
+	if !a.listar(t, "admin-a")[PapelOperador].Ligado {
+		t.Error("operador de A não ficou ligado")
+	}
+	if a.listar(t, "admin-b")[PapelOperador].Ligado {
+		t.Error("ligar em A ligou o operador de B")
+	}
+	a.chamar(t, http.MethodPut, "/v1/agentes/operador/ligado", "admin-a", `{"ligado":false}`)
+	if g := a.listar(t, "admin-a")[PapelOperador]; g.Ligado || g.VersaoPublicada != 1 {
+		t.Errorf("depois de desligar = %+v", g)
+	}
+}
+
+func TestRotasSegurancaECorpo(t *testing.T) {
+	a := novoAmbiente(t)
+	casos := []struct {
+		nome, metodo, caminho, cookie, corpo string
+		quer                                 int
+	}{
+		{"listar sem sessão", http.MethodGet, "/v1/agentes", "", "", 401},
+		{"ligar sem sessão", http.MethodPut, "/v1/agentes/operador/ligado", "", `{"ligado":true}`, 401},
+		{"ligar como atendente", http.MethodPut, "/v1/agentes/operador/ligado", "atend-a", `{"ligado":true}`, 403},
+		{"corpo grande", http.MethodPut, "/v1/agentes/operador/ligado", "admin-a", `{"ligado":true,"x":"` + strings.Repeat("a", 300) + `"}`, 413},
+		{"sem ligado", http.MethodPut, "/v1/agentes/operador/ligado", "admin-a", `{}`, 400},
+		{"campo a mais", http.MethodPut, "/v1/agentes/operador/ligado", "admin-a", `{"ligado":true,"x":1}`, 400},
+		{"json ruim", http.MethodPut, "/v1/agentes/operador/ligado", "admin-a", `{`, 400},
+		{"papel fora", http.MethodPut, "/v1/agentes/vendas/ligado", "admin-a", `{"ligado":true}`, 400},
+	}
+	for _, c := range casos {
+		resp := a.chamar(t, c.metodo, c.caminho, c.cookie, c.corpo)
+		if resp.Code != c.quer {
+			t.Errorf("%s = %d, quero %d", c.nome, resp.Code, c.quer)
+		}
+		if bytes.Contains(resp.Body.Bytes(), []byte("agentes")) && resp.Code >= 400 {
+			t.Errorf("%s vazou detalhe interno: %s", c.nome, resp.Body)
+		}
+	}
+	if a.listar(t, "admin-a")[PapelOperador].Ligado {
+		t.Error("atendente conseguiu ligar o operador")
+	}
+}
