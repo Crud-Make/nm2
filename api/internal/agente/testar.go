@@ -20,7 +20,6 @@ import (
 
 // Régua do teste (contrato: POST /v1/agentes/{papel}/testar).
 const (
-	corpoMaxTestar   = 8192
 	mensagemMaxTeste = 2000
 	versaoRascunho   = "rascunho"
 	versaoPublicada  = "publicada"
@@ -45,7 +44,7 @@ func (m *Modulo) Testar(ctx context.Context, tenant pgtype.UUID, papel, versao, 
 	if papel != PapelAtendimento {
 		return Teste{}, ErrPapelInvalido
 	}
-	if !m.temChaveIA {
+	if !m.temChaveIA || m.turno == nil {
 		return Teste{}, ErrSemChaveIA
 	}
 	p, err := m.versaoDoTeste(ctx, tenant, versao)
@@ -107,7 +106,7 @@ func (m *Modulo) versaoDoTeste(ctx context.Context, tenant pgtype.UUID, versao s
 	if versao == versaoRascunho {
 		return db.LerPapelParaTurnoRow{}, ErrSemRascunho
 	}
-	return db.LerPapelParaTurnoRow{}, fmt.Errorf("atendimento sem versão publicada")
+	return db.LerPapelParaTurnoRow{}, errors.New("atendimento sem versão publicada")
 }
 
 func (m *Modulo) testarHTTP(w http.ResponseWriter, r *http.Request) {
