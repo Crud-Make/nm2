@@ -1,4 +1,4 @@
-# 014 — Caixa de entrada: lead ou cliente, e conversa parada
+# 015 — Caixa de entrada: lead ou cliente, e conversa parada
 
 - **Status:** aprovada pelo Thiago em 24/10/2026 ("aprovado pode criar")
 
@@ -35,8 +35,8 @@ Aqui o gatilho é o processo vinculado (Thiago, 24/10/2026, escolheu "Tem proces
    captação (spec 011) e para quem escreveu sozinho.
 3. **Vira cliente sozinho.** **Quando** um processo é vinculado ao contato, **então** a conversa passa a cliente na
    próxima leitura da lista. Ninguém mexe.
-4. **Filtro.** A caixa ganha um filtro "Leads / Clientes / Todos", junto do filtro de canal. As abas, os contadores
-   (spec 010, item 8) e a busca respeitam o filtro.
+4. **Filtro.** A caixa ganha o filtro auxiliar "Leads / Clientes / Todos", ao lado dos da spec 012. Os contadores das
+   abas respeitam o filtro, como manda a spec 012, item 7.
 5. A linha da conversa mostra "Cliente" quando é cliente. Lead fica sem selo, porque lead é o normal da caixa.
 
 ### Conversa parada
@@ -56,7 +56,7 @@ etapa, em `risk-radar.ts:15-44`.
    ainda não passou, **então** a conversa não esfria. **Quando** a reunião passou há mais de 24 h sem nenhuma
    mensagem depois, **então** a conversa fica crítica com o selo "Reunião sem retorno". Origem:
    `lib/agenda/protecao-followup.ts:26-114`.
-10. **Filtro "Paradas".** Mostra só as conversas em risco ou críticas: crítica primeiro e, dentro da faixa, a mais
+10. **Filtro "Paradas".** É um filtro auxiliar (spec 012) que vale em qualquer aba. Mostra só as conversas em risco ou críticas: crítica primeiro e, dentro da faixa, a mais
     fria primeiro (`risk-radar.ts:93-108`). Combina com o filtro lead/cliente.
 11. **Calculado na leitura.** A faixa sai da consulta da lista. Sem job e sem tabela de estado: o selo nunca fica
     desatualizado e não há relógio de servidor para divergir. O job do nm-connect (`risk-watcher`) existia para
