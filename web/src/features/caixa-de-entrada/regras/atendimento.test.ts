@@ -8,6 +8,7 @@ const EU = "eu";
 const base: ConversaResumo = {
   id: "c1",
   canal: "whatsapp",
+  tipoContato: "lead",
   contato: { id: "k1", nome: "Maria" },
   previa: "Oi",
   ultimaMensagemEm: "2026-10-23T12:00:00Z",

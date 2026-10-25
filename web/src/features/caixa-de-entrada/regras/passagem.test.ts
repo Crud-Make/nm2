@@ -7,6 +7,7 @@ import { gestoDaPassagem, ultimaFalaDoCliente } from "./passagem";
 const base: ConversaResumo = {
   id: "c1",
   canal: "whatsapp",
+  tipoContato: "lead",
   contato: { id: "k", nome: "Maria" },
   previa: "",
   ultimaMensagemEm: "2026-10-23T12:00:00Z",
