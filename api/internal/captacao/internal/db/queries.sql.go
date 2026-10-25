@@ -776,7 +776,7 @@ WITH d AS (
     RETURNING dw.tenant_id, dw.id, dw.nome
 ), e AS (
     UPDATE entregas_webhook e SET status = 'parada'
-    FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status IN ('pendente', 'falhou')
+    FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status = 'pendente'
 )
 SELECT id, nome FROM d
 `
@@ -807,7 +807,7 @@ WITH d AS (
     RETURNING dw.tenant_id, dw.id
 )
 UPDATE entregas_webhook e SET status = 'parada'
-FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status IN ('pendente', 'falhou')
+FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status = 'pendente'
 `
 
 type PausarDestinoWebhookParams struct {
@@ -816,7 +816,7 @@ type PausarDestinoWebhookParams struct {
 	ID       pgtype.UUID
 }
 
-// Pausa pelo admin (motivo nulo) e para o que estava na fila.
+// Pausa pelo admin (motivo nulo) e para o que estava na fila; falhou continua falhou.
 func (q *Queries) PausarDestinoWebhook(ctx context.Context, arg PausarDestinoWebhookParams) (int64, error) {
 	result, err := q.db.Exec(ctx, pausarDestinoWebhook, arg.Motivo, arg.TenantID, arg.ID)
 	if err != nil {
@@ -832,7 +832,7 @@ WITH d AS (
     RETURNING dw.tenant_id, dw.id
 )
 UPDATE entregas_webhook e SET status = 'pendente'
-FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status IN ('pendente', 'parada')
+FROM d WHERE e.tenant_id = d.tenant_id AND e.destino_id = d.id AND e.status = 'parada'
 RETURNING e.id
 `
 

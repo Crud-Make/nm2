@@ -21,13 +21,17 @@ func (e *URLRecusadaError) Error() string { return "url recusada: " + e.Motivo }
 // errIPProibido é o envio barrado no IP resolvido (DNS rebinding).
 var errIPProibido = errors.New("endereço aponta para a rede interna")
 
-// faixasProibidas completa o que o netip não classifica: CGNAT (inclui a tailnet), benchmark, NAT64 e 0.0.0.0/8.
+// faixasProibidas completa o que o netip não classifica: CGNAT (inclui a tailnet), benchmark, NAT64, 6to4, Teredo e 0.0.0.0/8;
+// os túneis IPv6 embutem um IPv4 qualquer, inclusive interno.
 var faixasProibidas = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"),
 	netip.MustParsePrefix("100.64.0.0/10"),
 	netip.MustParsePrefix("192.0.0.0/24"),
 	netip.MustParsePrefix("198.18.0.0/15"),
 	netip.MustParsePrefix("64:ff9b::/96"),
+	netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("2002::/16"),
+	netip.MustParsePrefix("2001::/32"),
 }
 
 // ipProibido recusa loopback, privado (inclui IPv6 ULA), link-local (inclui o metadado 169.254.169.254) e o que não é unicast global.

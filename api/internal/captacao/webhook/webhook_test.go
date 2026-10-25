@@ -38,6 +38,10 @@ func TestValidarURL(t *testing.T) {
 		"https://naoexiste.example.com/x":        false,
 		"https://user:senha@publico.example.com": false,
 		"ftp://publico.example.com":              false,
+		"https://[2002:a00:1::1]/x":              false,
+		"https://[2001:0:4136:e378::1]/x":        false,
+		"https://[64:ff9b:1::a00:1]/x":           false,
+		"https://[2606:4700::1111]/x":            true,
 	}
 	for url, aceita := range casos {
 		err := validarURL(t.Context(), r, url)
