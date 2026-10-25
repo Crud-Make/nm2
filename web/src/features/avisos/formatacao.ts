@@ -6,6 +6,7 @@ export const nomeDoTipo: Record<Aviso["tipo"], string> = {
   conexao_caiu: "Conexão caiu",
   agenda_desconectada: "Agenda desconectada",
   template_reprovado: "Template reprovado",
+  agente_falhou: "Atendimento automático falhou",
 };
 
 export const nomeDaGravidade: Record<Aviso["gravidade"], string> = {

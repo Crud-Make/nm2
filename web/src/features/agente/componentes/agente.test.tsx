@@ -1,0 +1,93 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { delay, http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import { criarHandlersDoAgente } from "../mocks/handlers";
+import { TelaDoAgente } from "./tela-do-agente";
+
+const servidor = setupServer();
+beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  cleanup();
+  servidor.resetHandlers();
+});
+afterAll(() => servidor.close());
+
+function montar(admin: boolean) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <TelaDoAgente admin={admin} />
+    </QueryClientProvider>,
+  );
+}
+
+const interruptor = (nome: string) => screen.findByRole("switch", { name: nome });
+
+describe("TelaDoAgente", () => {
+  it("mostra os dois papéis na ordem, sem escrever IA", async () => {
+    servidor.use(...criarHandlersDoAgente());
+    montar(true);
+    expect(await interruptor("Atendimento automático")).toBeTruthy();
+    const nomes = screen.getAllByRole("switch").map((s) => s.getAttribute("aria-labelledby"));
+    expect(nomes).toEqual(["papel-atendimento", "papel-operador"]);
+    expect(screen.getByText("Organização da ficha")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\bIA\b/);
+  });
+
+  it("admin liga: mostra Salvando e depois Ligado", async () => {
+    servidor.use(...criarHandlersDoAgente({ latencia: 20 }));
+    montar(true);
+    const atendimento = await interruptor("Atendimento automático");
+    expect(atendimento.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(atendimento);
+    expect(await screen.findByText("Salvando…")).toBeTruthy();
+    expect(atendimento.getAttribute("aria-checked")).toBe("true");
+    expect(await screen.findByText("Ligado")).toBeTruthy();
+    expect((await interruptor("Atendimento automático")).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("falha ao salvar volta ao estado do servidor e avisa perto do interruptor", async () => {
+    // o primeiro handler que casa responde: a falha vem antes da porta do mock
+    servidor.use(
+      http.put("*/v1/agentes/:papel/ligado", async () => {
+        await delay(10);
+        return new HttpResponse(null, { status: 503 });
+      }),
+      ...criarHandlersDoAgente(),
+    );
+    montar(true);
+    fireEvent.click(await interruptor("Organização da ficha"));
+    expect((await screen.findByRole("alert")).textContent).toContain("Não foi possível salvar");
+    expect((await interruptor("Organização da ficha")).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("atendente só vê o estado, sem interruptor", async () => {
+    servidor.use(
+      ...criarHandlersDoAgente({
+        agentes: [
+          { papel: "operador", ligado: false, versaoPublicada: 1 },
+          { papel: "atendimento", ligado: true, versaoPublicada: 2 },
+        ],
+      }),
+    );
+    montar(false);
+    expect(await screen.findByText("Ligado")).toBeTruthy();
+    expect(screen.getByText("Desligado")).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.getByText(/Só um admin liga ou desliga/)).toBeTruthy();
+  });
+
+  it("carregando, vazio e erro têm texto próprio", async () => {
+    servidor.use(...criarHandlersDoAgente({ agentes: [], latencia: 20 }));
+    montar(true);
+    expect(screen.getByRole("status", { name: "Lendo o agente" })).toBeTruthy();
+    expect(await screen.findByText("Nenhum papel criado neste escritório")).toBeTruthy();
+    cleanup();
+    servidor.use(http.get("*/v1/agentes", () => new HttpResponse(null, { status: 503 })));
+    montar(true);
+    expect((await screen.findByRole("alert")).textContent).toContain("Não foi possível ler");
+  });
+});
