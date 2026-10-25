@@ -26,12 +26,12 @@ if [ -n "$feature" ] && [ -z "$(secao 'Sem feature nova')" ]; then
   specs="$(grep -oE 'docs/specs/[0-9]{3}-[a-z0-9-]+\.md' <<<"$corpo" | sort -u || true)"
   if [ -z "$specs" ]; then
     echo "Trava do PR: código de feature sem spec citada (docs/specs/NNN-<nome>.md)."
-    echo "Defina com o Thiago antes (skill definir-feature), ou use \"## Sem feature nova\" com o motivo (refatoração, correção)."
+    echo "Escreva a spec com a ideia do Thiago antes, ou use \"## Sem feature nova\" com o motivo (refatoração, correção)."
     exit 1
   fi
   for spec in $specs; do
     if ! grep -qE '^- \*\*Status:\*\* aprovada pelo Thiago' "$spec" 2>/dev/null; then
-      echo "Trava do PR: $spec não está aprovada pelo Thiago. Nada de dedução: use a skill definir-feature."
+      echo "Trava do PR: $spec não está aprovada pelo Thiago. Nada de dedução: peça o "aprovado" dele na spec."
       exit 1
     fi
   done

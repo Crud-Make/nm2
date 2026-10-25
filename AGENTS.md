@@ -11,8 +11,8 @@ O CI valida o resultado integrado. **Nenhum agente declara sucesso só porque ge
 ## Princípios obrigatórios
 
 1. Respeitar a arquitetura (`docs/decisoes/`), as specs (`docs/specs/`) e os contratos (`contrato/openapi.yaml`).
-2. **Nada de dedução:** não inventar requisito, rota, tabela ou comportamento. Feature começa pela definição do
-   Thiago (skill `definir-feature`); código só com a spec `aprovada pelo Thiago` (a trava do PR cobra).
+2. **Nada de dedução:** não inventar requisito, rota, tabela ou comportamento. Feature começa pela ideia do
+   Thiago escrita na spec; código só com a spec `aprovada pelo Thiago` (a trava do PR cobra).
 3. Consultar a regra e a referência antes de escrever, nunca de memória (tabela abaixo).
 4. Solução simples, consistente, testável e segura; cada linha se justifica, nada "para o futuro".
 5. Não mexer fora do escopo da tarefa sem dizer por quê.

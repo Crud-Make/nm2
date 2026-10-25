@@ -1,6 +1,6 @@
 ---
 name: engenharia-de-engajamento
-description: Use ao definir, desenhar ou revisar feature com tela ou fluxo de uso do NM 2.0 (dashboard, caixa de entrada, funil, follow-up, onboarding, automação, notificação) para que ela gere valor medível — ativação, tempo até o valor, adoção, conclusão de tarefa, retenção, esforço e satisfação — sem truque de engajamento. É chamada pela definir-feature (seção "Valor e medição" da spec) e conferida pela entregar-feature. Acione com "engajamento", "retenção", "UX da feature", "métrica da feature", "/engenharia-de-engajamento".
+description: Use ao definir, desenhar ou revisar feature com tela ou fluxo de uso do NM 2.0 (dashboard, caixa de entrada, funil, follow-up, onboarding, automação, notificação) para que ela gere valor medível — ativação, tempo até o valor, adoção, conclusão de tarefa, retenção, esforço e satisfação — sem truque de engajamento. Preenche a seção "Valor e medição" da spec e conferida pela entregar-feature. Acione com "engajamento", "retenção", "UX da feature", "métrica da feature", "/engenharia-de-engajamento".
 ---
 
 # Engenharia de engajamento
@@ -10,7 +10,7 @@ facilidade. Sucesso é retenção saudável, mais tarefa concluída, menos esfor
 
 ## Quando entra
 
-- **Na `definir-feature`:** depois da lógica do Thiago, a orquestradora preenche a seção **"Valor e medição"** da spec
+- **Na spec:** depois da lógica do Thiago, a orquestradora preenche a seção **"Valor e medição"** da spec
   como *padrão proposto* (uma linha por item; ele muda se quiser, sem pergunta técnica para ele).
 - **Na `entregar-feature`:** o QA confere que os eventos da seção existem e que nenhuma regra abaixo foi quebrada;
   o relatório de feature pronta diz qual métrica acompanhar e quando comparar.

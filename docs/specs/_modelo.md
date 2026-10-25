@@ -1,6 +1,6 @@
 # NNN — <nome da feature>
 
-Copie este arquivo para `docs/specs/NNN-<nome>.md` antes de escrever código (skill `definir-feature`).
+Copie este arquivo para `docs/specs/NNN-<nome>.md` antes de escrever código.
 
 - **Status:** rascunho
 
