@@ -93,7 +93,7 @@ func (f *Fechador) Work(ctx context.Context, job *river.Job[FechamentoArgs]) err
 		return fmt.Errorf("contexto do fechamento: %w", err)
 	}
 	fe, uso, err := f.perguntar(ctx, pedidoDoFechamento(papel.Instrucoes, c))
-	if errors.Is(err, ia.ErrChaveRecusada) || errors.Is(err, errJSONInvalido) {
+	if errors.Is(err, ia.ErrChaveRecusada) || errors.Is(err, ia.ErrRecusado) || errors.Is(err, errJSONInvalido) {
 		return river.JobCancel(err)
 	}
 	if err != nil {
@@ -122,9 +122,7 @@ func (f *Fechador) perguntar(ctx context.Context, p ia.Pedido) (fechamento, ia.U
 			return fe, total, nil
 		}
 		slog.WarnContext(ctx, "agente.fechamento.json_invalido", "tentativa", tentativa+1)
-		p.Mensagens = append(p.Mensagens,
-			ia.Mensagem{Papel: ia.PapelAssistente, Texto: r.Texto},
-			ia.Mensagem{Papel: ia.PapelUsuario, Texto: pedidoDeCorrecao})
+		p.Mensagens = append(p.Mensagens, r.Mensagem(), ia.Mensagem{Papel: ia.PapelUsuario, Texto: pedidoDeCorrecao})
 	}
 	return fechamento{}, total, errJSONInvalido
 }
