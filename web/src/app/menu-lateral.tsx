@@ -64,7 +64,7 @@ function ItemDoMenu({ recolhido, aoEscolher }: { recolhido: boolean; aoEscolher:
   return (
     <Link
       to="/caixa"
-      search={{ aba: "precisa" }}
+      search={{ aba: "fila" }}
       activeOptions={{ includeSearch: false }}
       title={recolhido ? "Caixa de entrada" : undefined}
       onClick={aoEscolher}

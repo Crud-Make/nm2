@@ -7,10 +7,25 @@ function haMinutos(minutos: number, agora: number): string {
   return new Date(agora - minutos * MINUTO).toISOString();
 }
 
-type Base = Omit<ConversaResumo, "ultimaMensagemEm" | "aguardandoDesde"> & {
+type Base = Omit<ConversaResumo, "ultimaMensagemEm" | "aguardandoDesde" | "etiquetas"> & {
   minutos: number;
   esperando?: number;
+  etiquetas?: string[];
 };
+
+// dois números de exemplo para o filtro "Número" aparecer no modo mock (spec 012, item 14)
+export const NUMEROS_WHATSAPP = [
+  { id: "0199a1f0-0000-7000-8000-0000000000a1", numeroExibido: "+55 11 4000-0001" },
+  { id: "0199a1f0-0000-7000-8000-0000000000a2", numeroExibido: "+55 11 4000-0002" },
+];
+const [NUMERO_1, NUMERO_2] = NUMEROS_WHATSAPP.map((n) => n.id);
+const noSegundoNumero = new Set(["c-beatriz", "c-helena", "c-carlos"]);
+
+// o número de cada conversa do WhatsApp (antiga de índice ímpar no segundo); a do Instagram não tem
+export function numeroDaConversa({ id, canal }: Pick<ConversaResumo, "id" | "canal">) {
+  if (canal !== "whatsapp") return undefined;
+  return noSegundoNumero.has(id) || /^c-antiga-\d*[13579]$/.test(id) ? NUMERO_2 : NUMERO_1;
+}
 
 function contato(id: string, nome: string, extra: { telefone?: string; usuario?: string } = {}) {
   return { id: `contato-${id}`, nome, ...extra };
@@ -25,6 +40,7 @@ const principais: Base[] = [
     naoLidas: 2,
     atendimento: "aguardando_humano",
     motivo: "Cliente quer negociar honorários",
+    etiquetas: ["Trabalhista", "Urgente"],
     minutos: 3,
     esperando: 3,
   },
@@ -36,6 +52,7 @@ const principais: Base[] = [
     naoLidas: 1,
     atendimento: "aguardando_humano",
     motivo: "Cliente pediu para falar com uma pessoa",
+    etiquetas: ["Consulta"],
     minutos: 18,
     esperando: 40,
   },
@@ -46,6 +63,7 @@ const principais: Base[] = [
     previa: "Perfeito, envio o contrato ainda hoje.",
     naoLidas: 0,
     atendimento: "ia",
+    etiquetas: ["Despejo", "Urgente"],
     minutos: 25,
   },
   {
@@ -56,6 +74,7 @@ const principais: Base[] = [
     naoLidas: 0,
     atendimento: "humano",
     assumidaPor: { id: "0199a1f0-0000-7000-8000-000000000001", nome: "Ana Lima" },
+    etiquetas: ["Trabalhista"],
     minutos: 90,
   },
   {
@@ -106,8 +125,9 @@ function antigas(): Base[] {
 }
 
 export function criarConversas(agora = Date.now()): ConversaResumo[] {
-  return [...principais, ...antigas()].map(({ minutos, esperando, ...resto }) => ({
+  return [...principais, ...antigas()].map(({ minutos, esperando, etiquetas, ...resto }) => ({
     ...resto,
+    etiquetas: etiquetas ?? [],
     ultimaMensagemEm: haMinutos(minutos, agora),
     aguardandoDesde: esperando === undefined ? undefined : haMinutos(esperando, agora),
   }));

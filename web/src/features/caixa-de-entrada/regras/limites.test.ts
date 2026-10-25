@@ -56,6 +56,7 @@ describe("quem escreve (cenários 1 e 15)", () => {
     previa: "Bom dia",
     ultimaMensagemEm: "2026-10-23T11:00:00Z",
     janelaAbertaAte: "2026-10-24T11:00:00Z",
+    etiquetas: [],
   };
 
   it("só quem assumiu, com a janela aberta", () => {
