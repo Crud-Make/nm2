@@ -21,8 +21,9 @@
 - Arquivos novos: `scripts/atualiza-xavi.sh` (o passo de atualização, idempotente) e as units em `infra/xavi/`
   (`nm-api.service`, `nm-web.service`, `nm-atualiza.service`, `nm-atualiza.timer`), instaladas por um passo único
   com `systemctl --user enable --now` e `loginctl enable-linger thygas` para rodar sem sessão aberta.
-- Node vem do fnm (regra da máquina): as units declaram o `PATH` do fnm e do corepack explicitamente, porque o
-  serviço não carrega o `.bashrc`.
+- Node vem do fnm (regra da máquina; `/usr/bin/fnm`, versões em `~/.local/share/fnm/node-versions/`). O fnm entra no
+  PATH pelo `.bashrc`, que serviço do systemd não lê; por isso os comandos do front rodam com
+  `fnm exec --using="$(cat .node-version)" pnpm ...`, na versão fixada no projeto, e o `pnpm` vem do corepack desse Node.
 - Merge na `main` aparece no Xavi em até ~2 min + o tempo do build (medir na primeira vez).
 - Migration roda sozinha no Xavi: a trava de migration (não editar migration da `main`) passa a proteger também esse banco.
 - O `sobe-local.sh` continua valendo para testar um branch antes do merge.
