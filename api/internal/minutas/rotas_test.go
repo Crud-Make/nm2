@@ -146,7 +146,7 @@ func (e ambiente) timbrado(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pasta := filepath.Join(e.m.midiaDir, e.a.tenant.String(), "minutas")
+	pasta := filepath.Join(e.dir, e.a.tenant.String(), "minutas")
 	if err := os.MkdirAll(pasta, 0o750); err != nil {
 		t.Fatal(err)
 	}

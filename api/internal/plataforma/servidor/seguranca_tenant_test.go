@@ -58,6 +58,16 @@ var fabricas = map[string]fabrica{
 	"/v1/destinos-webhook/{id}/segredo":  destinoWebhookDoB,
 	"/v1/destinos-webhook/{id}/entregas": destinoWebhookDoB,
 	"/v1/entregas-webhook/{id}/reenviar": entregaWebhookDoB,
+	// Minuta, modelo e documentos do B: 404 antes de ler o corpo ou chamar a IA (spec 019).
+	"/v1/minutas/{id}":                    minutaDoB,
+	"/v1/minutas/{id}/conteudo":           minutaDoB,
+	"/v1/minutas/{id}/versoes":            minutaDoB,
+	"/v1/minutas/{id}/versoes/{numero}":   minutaDoB,
+	"/v1/minutas/{id}/tentar-de-novo":     minutaDoB,
+	"/v1/minutas/{id}/descartar":          minutaDoB,
+	"/v1/minutas/{id}/docx":               minutaDoB,
+	"/v1/modelos-peca/{id}":               modeloPecaDoB,
+	"/v1/contatos/{id}/documentos-minuta": contatoDoB,
 }
 
 // semRecursoDeOutroTenant são as rotas cujo parâmetro não aponta recurso de um escritório: o valor é um nome fixo e a

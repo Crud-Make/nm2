@@ -44,6 +44,7 @@ type ambiente struct {
 	pool  *pgxpool.Pool
 	m     *Modulo
 	falso *iateste.Falso
+	dir   string
 	h     http.Handler
 	a, b  escritorio
 }
@@ -56,7 +57,12 @@ func novoAmbiente(t *testing.T, roteiro ...iateste.Passo) ambiente {
 		t.Fatal(err)
 	}
 	f := iateste.Novo(roteiro...)
-	e := ambiente{pool: pool, falso: f, m: New(pool, f, t.TempDir()), a: novoEscritorio(t, pool), b: novoEscritorio(t, pool)}
+	e := ambiente{pool: pool, falso: f, dir: t.TempDir(), a: novoEscritorio(t, pool), b: novoEscritorio(t, pool)}
+	arq, err := NovoArquivos(pool, e.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.m = New(pool, f, arq)
 	e.m.LigarFila(fila)
 	v := sessoesFalsas{
 		"sessao-a": {TenantID: e.a.tenant, UsuarioID: e.a.usuario, Papel: sessao.Atendente},

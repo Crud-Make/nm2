@@ -2,7 +2,6 @@ package minutas
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
@@ -21,19 +20,6 @@ import (
 )
 
 // Rotas de arquivos da spec 019 contra Postgres de verdade: 401, 404 entre tenants, 413, tipo recusado, idempotência.
-
-type sessoesFalsas map[string]sessao.Identidade
-
-func (s sessoesFalsas) Validar(_ context.Context, hash []byte) (sessao.Identidade, error) {
-	for token, id := range s {
-		if string(sessao.HashToken(token)) == string(hash) {
-			return id, nil
-		}
-	}
-	return sessao.Identidade{}, sessao.ErrSemSessao
-}
-
-type escritorio struct{ tenant, usuario, contato pgtype.UUID }
 
 type bancada struct {
 	h    http.Handler
@@ -61,20 +47,6 @@ func novaBancada(t *testing.T) bancada {
 	}
 	bc.h = servidor.New(pool, "teste", arq.Rotas(s, fila)...)
 	return bc
-}
-
-func novoEscritorio(t *testing.T, pool *pgxpool.Pool) escritorio {
-	t.Helper()
-	var e escritorio
-	err := pool.QueryRow(t.Context(), `WITH tn AS (INSERT INTO tenants (nome) VALUES ('minutas') RETURNING id),
-		us AS (INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
-			SELECT id, uuidv7()::text || '@x.com', 'u', 'admin', 'h' FROM tn RETURNING tenant_id, id),
-		ct AS (INSERT INTO contatos (tenant_id, canal, id_externo) SELECT id, 'whatsapp', uuidv7()::text FROM tn RETURNING id)
-		SELECT us.tenant_id, us.id, ct.id FROM us, ct`).Scan(&e.tenant, &e.usuario, &e.contato)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return e
 }
 
 // form monta o multipart com o arquivo e os campos.

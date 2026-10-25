@@ -17,7 +17,7 @@ const tamanhoCursor = 8 + 16
 
 func novoCursor(em time.Time, id pgtype.UUID) string {
 	b := make([]byte, tamanhoCursor)
-	binary.BigEndian.PutUint64(b, uint64(em.UnixMicro())) //nolint:gosec // data depois de 1970
+	binary.BigEndian.PutUint64(b, uint64(em.UnixMicro()))
 	copy(b[8:], id.Bytes[:])
 	return base64.RawURLEncoding.EncodeToString(b)
 }

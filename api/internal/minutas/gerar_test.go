@@ -25,19 +25,7 @@ func TestGerarAnonimizaEDevolve(t *testing.T) {
 	}
 	e.gerar(t, m.ID)
 
-	pedidos := e.falso.Pedidos()
-	if len(pedidos) != 1 {
-		t.Fatalf("chamadas à IA = %d", len(pedidos))
-	}
-	enviado := pedidos[0].Estavel + pedidos[0].Mensagens[0].Texto
-	for _, real := range []string{nomeCliente, cpfCliente, emailCli, foneCliente, "98765-4321"} {
-		if strings.Contains(enviado, real) {
-			t.Errorf("%q chegou ao provedor de IA", real)
-		}
-	}
-	if !strings.Contains(enviado, "aluguel atrasado") || !strings.Contains(enviado, "Contrato assinado") {
-		t.Errorf("contexto sem resumo ou documento: %s", enviado)
-	}
+	conferirEnviado(t, e.falso)
 	pronta := e.ver(t, m.ID)
 	if pronta.Estado != EstadoPronta || pronta.VersaoAtual != 1 || pronta.TokensEntrada != 1200 || pronta.CustoCentavos != 0.54 {
 		t.Fatalf("pronta = %+v", pronta)
@@ -56,11 +44,30 @@ func TestGerarAnonimizaEDevolve(t *testing.T) {
 	}
 }
 
+// conferirEnviado é o falso conferindo que nenhum dado pessoal real chegou ao provedor, mas o contexto sim.
+func conferirEnviado(t *testing.T, f *iateste.Falso) {
+	t.Helper()
+	pedidos := f.Pedidos()
+	if len(pedidos) != 1 {
+		t.Fatalf("chamadas à IA = %d", len(pedidos))
+	}
+	enviado := pedidos[0].Estavel + pedidos[0].Mensagens[0].Texto
+	for _, real := range []string{nomeCliente, cpfCliente, emailCli, foneCliente, "98765-4321"} {
+		if strings.Contains(enviado, real) {
+			t.Errorf("%q chegou ao provedor de IA", real)
+		}
+	}
+	if !strings.Contains(enviado, "aluguel atrasado") || !strings.Contains(enviado, "Contrato assinado") {
+		t.Errorf("contexto sem resumo ou documento: %s", enviado)
+	}
+}
+
 func TestFalhasDaIA(t *testing.T) {
+	chaves := []string{"0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c11", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c12"}
 	for i, err := range []error{ia.ErrChaveRecusada, ia.ErrIndisponivel, ia.ErrRecusado} {
 		t.Run(err.Error(), func(t *testing.T) {
 			e := novoAmbiente(t, iateste.Falha(err))
-			m := e.pedir(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c1"+string(rune('0'+i)))
+			m := e.pedir(t, chaves[i])
 			e.gerar(t, m.ID)
 			f := e.ver(t, m.ID)
 			if f.Estado != EstadoFalhou || f.MotivoFalha == "" {

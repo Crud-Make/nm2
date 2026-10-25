@@ -1,4 +1,3 @@
-// Package minutas é o MinutoNM: gera a minuta da peça a partir do caso do cliente, edita e exporta (spec 019).
 package minutas
 
 import (

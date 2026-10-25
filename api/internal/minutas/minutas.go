@@ -37,13 +37,13 @@ var (
 type Modulo struct {
 	pool     *pgxpool.Pool
 	modelo   ia.Modelo
-	midiaDir string
+	arquivos *Arquivos
 	fila     *river.Client[pgx.Tx]
 }
 
-// New recebe o pool de fora porque o main é o dono do ciclo de vida dele.
-func New(pool *pgxpool.Pool, modelo ia.Modelo, midiaDir string) *Modulo {
-	return &Modulo{pool: pool, modelo: modelo, midiaDir: midiaDir}
+// New recebe o pool de fora porque o main é o dono do ciclo de vida dele; arquivos lê o timbrado do disco.
+func New(pool *pgxpool.Pool, modelo ia.Modelo, arquivos *Arquivos) *Modulo {
+	return &Modulo{pool: pool, modelo: modelo, arquivos: arquivos}
 }
 
 // LigarFila entrega a fila depois de criada: o worker da geração nasce antes do cliente do River.

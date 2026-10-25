@@ -5,10 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
-	"os"
-	"path"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -54,12 +53,12 @@ func (m *Modulo) timbrado(ctx context.Context, tenant pgtype.UUID) (*Timbrado, e
 	if err != nil {
 		return nil, fmt.Errorf("achar timbrado: %w", err)
 	}
-	raiz, err := os.OpenRoot(m.midiaDir)
+	f, err := m.arquivos.AbrirArquivo(tenant.String(), a.ID.String())
 	if err != nil {
-		return nil, fmt.Errorf("abrir pasta de mídia: %w", err)
+		return nil, fmt.Errorf("abrir timbrado: %w", err)
 	}
-	defer raiz.Close() //nolint:errcheck // só leitura
-	b, err := raiz.ReadFile(path.Join(tenant.String(), "minutas", a.ID.String()))
+	defer f.Close() //nolint:errcheck // só leitura
+	b, err := io.ReadAll(f)
 	if err != nil {
 		return nil, fmt.Errorf("ler timbrado: %w", err)
 	}
