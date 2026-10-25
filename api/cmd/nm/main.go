@@ -150,7 +150,7 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
 		return modulos{}, err
 	}
-	m.turno, m.agentes = montarAgentes(cfg, pool, m)
+	m.turno, m.agentes = montarAgentes(cfg, pool, e, m)
 	if m.conexoes, err = montarConexoes(cfg, pool, e, m.conversas, m.agenda); err != nil {
 		return modulos{}, err
 	}

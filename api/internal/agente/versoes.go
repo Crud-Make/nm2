@@ -1,0 +1,154 @@
+package agente
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
+)
+
+// Versao é uma versão das instruções de um papel (contrato, schema VersaoAgente).
+type Versao struct {
+	Numero       int32
+	Status       string
+	Instrucoes   string
+	Palavras     []string // só as do escritório
+	CriadaEm     time.Time
+	PublicadaEm  time.Time // zero no rascunho
+	CriadaPor    string    // nome; "" na versão que o sistema criou
+	PublicadaPor string
+	criadaPorID  pgtype.UUID
+	publicouID   pgtype.UUID
+}
+
+// Motivos que impedem publicar (cenário 29), na ordem em que a tela mostra o primeiro.
+const (
+	MotivoSemRascunho = "Não há rascunho para publicar"
+	MotivoIgual       = "O rascunho é igual à versão publicada"
+	MotivoSemCanal    = "Conecte um canal antes de publicar"
+)
+
+// ErroBloqueio é publicar ou reverter com um motivo do cenário 29: vira 409 com o motivo.
+type ErroBloqueio struct{ Motivo string }
+
+func (e *ErroBloqueio) Error() string { return "não pode publicar: " + e.Motivo }
+
+// Listar devolve os dois papéis com a publicada, o rascunho e o bloqueio de publicar; cria os papéis que faltam.
+func (m *Modulo) Listar(ctx context.Context, tenant pgtype.UUID) ([]Agente, error) {
+	canal, err := m.canalConectado(ctx, tenant)
+	if err != nil {
+		return nil, fmt.Errorf("canal conectado: %w", err)
+	}
+	var as []Agente
+	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		if err := GarantirPapeis(ctx, tx, tenant, m.nicho); err != nil {
+			return err
+		}
+		as, err = m.lerAtuais(ctx, db.New(tx), tenant, canal)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	vs := make([]*Versao, 0, 2*len(as))
+	for i := range as {
+		vs = append(vs, &as[i].Publicada)
+		if as[i].Rascunho != nil {
+			vs = append(vs, as[i].Rascunho)
+		}
+	}
+	return as, m.preencherNomes(ctx, tenant, vs)
+}
+
+// Ler devolve um papel como Listar o monta.
+func (m *Modulo) Ler(ctx context.Context, tenant pgtype.UUID, papel string) (Agente, error) {
+	as, err := m.Listar(ctx, tenant)
+	if err != nil {
+		return Agente{}, err
+	}
+	for _, a := range as {
+		if a.Papel == papel {
+			return a, nil
+		}
+	}
+	return Agente{}, fmt.Errorf("papel %s sumiu depois de garantido", papel)
+}
+
+// lerAtuais monta os papéis com o bloqueio de publicar; na transação de publicar, depois da trava, é a conferência do servidor.
+func (m *Modulo) lerAtuais(ctx context.Context, q *db.Queries, tenant pgtype.UUID, canal bool) ([]Agente, error) {
+	papeis, err := q.ListarPapeis(ctx, tenant)
+	if err != nil {
+		return nil, fmt.Errorf("listar agentes: %w", err)
+	}
+	linhas, err := q.LerVersoesAtuais(ctx, tenant)
+	if err != nil {
+		return nil, fmt.Errorf("ler versões atuais: %w", err)
+	}
+	as := make([]Agente, 0, len(papeis))
+	for _, p := range papeis {
+		a := Agente{Papel: p.Papel, Ligado: p.Ligado, PalavrasDoNicho: m.palavrasDoNicho(p.Papel)}
+		for _, l := range linhas {
+			if l.Papel != p.Papel {
+				continue
+			}
+			v := m.versao(db.ListarVersoesRow{Numero: l.Numero, Status: l.Status, Instrucoes: l.Instrucoes,
+				PalavrasPassagem: l.PalavrasPassagem, CriadaPor: l.CriadaPor, CriadaEm: l.CriadaEm,
+				PublicadaPor: l.PublicadaPor, PublicadaEm: l.PublicadaEm})
+			if v.Status == StatusRascunho {
+				a.Rascunho = &v
+			} else {
+				a.Publicada = v
+			}
+		}
+		a.BloqueioPublicar = bloqueio(a, canal)
+		as = append(as, a)
+	}
+	return as, nil
+}
+
+// bloqueio devolve o primeiro motivo que impede publicar, ou "" (cenário 29).
+func bloqueio(a Agente, canal bool) string {
+	switch {
+	case a.Rascunho == nil:
+		return MotivoSemRascunho
+	case a.Rascunho.Instrucoes == a.Publicada.Instrucoes && mesmoConjunto(a.Rascunho.Palavras, a.Publicada.Palavras):
+		return MotivoIgual
+	case !canal:
+		return MotivoSemCanal
+	}
+	return ""
+}
+
+func (m *Modulo) versao(l db.ListarVersoesRow) Versao {
+	return Versao{
+		Numero: l.Numero, Status: l.Status, Instrucoes: l.Instrucoes, Palavras: m.doEscritorio(l.PalavrasPassagem),
+		CriadaEm: l.CriadaEm.Time, PublicadaEm: l.PublicadaEm.Time, criadaPorID: l.CriadaPor, publicouID: l.PublicadaPor,
+	}
+}
+
+// preencherNomes resolve quem criou e quem publicou numa chamada só ao módulo usuario.
+func (m *Modulo) preencherNomes(ctx context.Context, tenant pgtype.UUID, vs []*Versao) error {
+	var ids []pgtype.UUID
+	for _, v := range vs {
+		for _, id := range []pgtype.UUID{v.criadaPorID, v.publicouID} {
+			if id.Valid {
+				ids = append(ids, id)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	nomes, err := m.nomes(ctx, tenant, ids)
+	if err != nil {
+		return fmt.Errorf("nomes das versões: %w", err)
+	}
+	for _, v := range vs {
+		v.CriadaPor, v.PublicadaPor = nomes[v.criadaPorID], nomes[v.publicouID]
+	}
+	return nil
+}
