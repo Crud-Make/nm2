@@ -30,13 +30,19 @@ type Mensagem struct {
 	CanalWhatsappID pgtype.UUID
 }
 
+// Recebida é o resultado de gravar uma entrada; Nova é false (e os ids vazios) quando o id externo já existia.
+type Recebida struct {
+	ConversaID pgtype.UUID
+	MensagemID pgtype.UUID
+	Nova       bool
+}
+
 // RegistrarRecebida é idempotente pelo id externo: reentrega e corrida não duplicam nem contam duas vezes.
-// Devolve o id da mensagem gravada; nova é false (e o id vazio) quando o id externo já existia.
-func RegistrarRecebida(ctx context.Context, tx pgx.Tx, m Mensagem) (mensagemID pgtype.UUID, nova bool, err error) {
+func RegistrarRecebida(ctx context.Context, tx pgx.Tx, m Mensagem) (Recebida, error) {
 	q := db.New(tx)
 	conversaID, mensagemID, err := inserir(ctx, q, m, "entrada", "recebida")
 	if err != nil || !mensagemID.Valid {
-		return pgtype.UUID{}, false, err
+		return Recebida{}, err
 	}
 	em := pgtype.Timestamptz{Time: m.EnviadaEm, Valid: true}
 	err = q.AtualizarPorRecebida(ctx, db.AtualizarPorRecebidaParams{
@@ -44,9 +50,10 @@ func RegistrarRecebida(ctx context.Context, tx pgx.Tx, m Mensagem) (mensagemID p
 		JanelaAbertaAte: pgtype.Timestamptz{Time: m.EnviadaEm.Add(janelaDeAtendimento), Valid: true},
 	})
 	if err != nil {
-		return pgtype.UUID{}, false, fmt.Errorf("atualizar conversa: %w", err)
+		return Recebida{}, fmt.Errorf("atualizar conversa: %w", err)
 	}
-	return mensagemID, true, avisar(ctx, q, m.ref(), AvisoMensagemNova)
+	r := Recebida{ConversaID: conversaID, MensagemID: mensagemID, Nova: true}
+	return r, avisar(ctx, q, m.ref(), AvisoMensagemNova)
 }
 
 // inserir garante a conversa e grava a mensagem; o id da mensagem vem vazio quando o id externo já existia.

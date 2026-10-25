@@ -54,6 +54,12 @@ var fabricas = map[string]fabrica{
 	"/v1/avisos/{id}": avisoDoB,
 }
 
+// semRecursoDeOutroTenant são as rotas cujo parâmetro não aponta recurso de um escritório: o valor é um nome fixo e a
+// rota só alcança o escritório da sessão. O isolamento delas tem teste no módulo dono, citado no valor.
+var semRecursoDeOutroTenant = map[string]string{
+	"/v1/agentes/{papel}/ligado": "{papel} é atendimento ou operador; agente.TestLigarEDesligar prova que A não liga o de B",
+}
+
 func TestSecurityGateEntreTenants(t *testing.T) {
 	pool := testebanco.Pool(t)
 	for _, op := range lerContrato(t) {
@@ -107,7 +113,7 @@ func recebidaDoB(t *testing.T, pool *pgxpool.Pool) (string, string) {
 	}
 	m := conversa.Mensagem{TenantID: tenantID, ContatoID: contatoID, Canal: "whatsapp", IDExterno: "gate-b",
 		Tipo: "text", Previa: "oi", Conteudo: []byte(`{}`), EnviadaEm: time.Now()}
-	mensagemID, _, err := conversa.RegistrarRecebida(t.Context(), tx, m)
+	r, err := conversa.RegistrarRecebida(t.Context(), tx, m)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +124,7 @@ func recebidaDoB(t *testing.T, pool *pgxpool.Pool) (string, string) {
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	return strings.TrimSpace(id.String()), mensagemID.String()
+	return strings.TrimSpace(id.String()), r.MensagemID.String()
 }
 
 // processoDoB grava num escritório novo um processo com uma movimentação e devolve os ids deles.

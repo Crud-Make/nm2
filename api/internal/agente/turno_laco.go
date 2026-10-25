@@ -1,0 +1,76 @@
+package agente
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+// errRecomecar: o cliente escreveu de novo antes do 1º envio; o turno recomeça com a mensagem nova (cenário 6).
+var errRecomecar = errors.New("agente: cliente escreveu de novo")
+
+// motivoRecusou: o provedor recusou responder; quem decide é a equipe.
+const motivoRecusou = "O atendimento automático não soube responder"
+
+// correcaoMudo é a correção única do turno mudo (cenário 9).
+const correcaoMudo = "Sua resposta não chegou ao cliente: para falar com ele, use a ferramenta responder_cliente."
+
+// conduzir: pedido de pessoa passa antes de qualquer modelo (cenário 13); senão o modelo responde pelas ferramentas.
+func (t *Turno) conduzir(ctx context.Context, e *execucao) error {
+	if e.terminou() {
+		return nil
+	}
+	if PediuPessoa(e.rajada, e.papel.PalavrasPassagem) {
+		return t.passar(ctx, e, MotivoPediuPessoa)
+	}
+	if err := t.Conversas.MostrarDigitando(ctx, e.tenant, e.conv); err != nil {
+		slog.WarnContext(ctx, "agente: digitando não saiu", "erro", err)
+	}
+	if err := t.laco(ctx, e); err != nil {
+		return err
+	}
+	switch {
+	case e.terminou():
+		return nil
+	case e.enviadas == 0:
+		// Nunca sem resposta: o modelo calou mesmo depois da correção.
+		return t.passar(ctx, e, motivoFalhou)
+	}
+	e.encerrar(resultadoRespondeu, "")
+	return nil
+}
+
+// laco chama o modelo até 10 passos; o texto solto ganha uma correção e o turno para quando o modelo não chama nada.
+func (t *Turno) laco(ctx context.Context, e *execucao) error {
+	p := t.pedido(e)
+	corrigiu := false
+	for passo := 0; passo < maxPassos && !e.terminou() && e.enviadas < maxEnvios; passo++ {
+		r, err := t.Modelo.Conversar(ctx, p)
+		e.somar(r.Uso)
+		if errors.Is(err, ia.ErrRecusado) {
+			return t.passar(ctx, e, motivoRecusou)
+		}
+		if err != nil {
+			return fmt.Errorf("conversar com o modelo: %w", err)
+		}
+		// A mensagem bruta leva o raciocínio do modelo de volta intacto entre as chamadas de ferramenta.
+		p.Mensagens = append(p.Mensagens, r.Mensagem())
+		if len(r.Chamadas) == 0 {
+			if e.enviadas > 0 || corrigiu {
+				return nil
+			}
+			corrigiu = true
+			p.Mensagens = append(p.Mensagens, ia.Mensagem{Papel: ia.PapelUsuario, Texto: correcaoMudo})
+			continue
+		}
+		resultados, err := t.executar(ctx, e, r.Chamadas)
+		if err != nil {
+			return err
+		}
+		p.Mensagens = append(p.Mensagens, ia.Mensagem{Papel: ia.PapelUsuario, Resultados: resultados})
+	}
+	return nil
+}
