@@ -91,8 +91,11 @@ e o tempo da primeira resposta é a métrica que o escritório sente. No nm-conn
 
 **Tempo real**
 
-16. **Mensagem nova.** **Dado** a caixa aberta, **quando** a 001 grava uma mensagem, **então** em até 1 segundo a
-    conversa sobe para o topo com a prévia e as não lidas novas, e, se ela estiver aberta, a mensagem aparece no fim.
+16. **Mensagem nova.** **Dado** a caixa aberta, **quando** a 001 grava uma mensagem, **então** em até 1 segundo o
+    aviso sai no SSE e a tela relê pela API: a conversa sobe para o topo com a prévia e as não lidas novas, e, se ela
+    estiver aberta, a mensagem aparece no fim. Conferido no teste do hub (aviso no Postgres de verdade) e no teste do
+    front (aviso invalida lista, contadores e conversa); o 1 segundo de ponta a ponta em produção fica para quando a
+    API tiver OpenTelemetry (ver "Como medir").
 17. **Isolamento.** **Então** telas de outro escritório não recebem nada.
 18. **Uma conexão por tela.** A aba abre um só `GET /v1/eventos`, compartilhado por lista e conversa.
 19. **Reconexão.** **Quando** a conexão cai, **então** o navegador reconecta sozinho no intervalo do campo `retry`
@@ -144,14 +147,20 @@ Assumir é update condicional (`WHERE atendimento <> 'humano' OR assumida_por = 
 ## Tempo real (como a 001 decidiu)
 
 ```
-transação da mensagem (001) ──▶ NOTIFY conversa_<tenant> '{tipo, conversaId, mensagemId}'
-hub (plataforma): 1 conexão dedicada; LISTEN no canal do tenant na 1ª tela dele, UNLISTEN na última
-   └─ 1 leitura por aviso (não por tela) ──▶ evento SSE para cada tela daquele tenant
+transação do dado (001, envio, nota, lida) ──▶ NOTIFY conversas '{tenantId, conversaId, tipo}'
+hub (plataforma): 1 conexão dedicada com LISTEN no canal `conversas`; sem leitura no banco
+   └─ entrega {tipo, conversaId} só às telas do tenantId ──▶ cada tela relê pela API
 ```
 
-- Eventos (validados com zod na tela): `mensagem.recebida.v1` (mensagem completa, para `setQueryData`),
-  `conversa.atualizada.v1` (prévia, horário, não lidas) e `conversa.lida.v1`. O aviso do `NOTIFY` leva só ids:
-  o payload do `NOTIFY` tem limite de tamanho e não deve carregar texto de cliente.
+- **O aviso leva só ids; o REST é a verdade** (acertado com o código pelo Thiago em 25/10/2026: "pode acertar a spec
+  003 do tempo real"). Cada evento SSE é `{tipo, conversaId}`, validado com zod na tela; ao receber, a tela invalida
+  a lista, os contadores e a conversa e relê pela API. Nada de texto de cliente no `NOTIFY` (limite de tamanho e dado
+  pessoal) nem no stream.
+- Tipos que saem hoje: `mensagem.criada.v1`, `mensagem.atualizada.v1` (`api/internal/conversa/aviso.go`),
+  `mensagem.enviada.v1` (`enviar.go`), `nota.criada.v1` (`notas.go`) e `conversa.lida.v1` (`lida.go`). Tipo
+  desconhecido também só relê, então tipo novo não quebra a tela.
+- Custo aceito: cada aviso vira uma leitura REST por tela aberta (lista e conversa), dentro do rate limit da
+  sessão. Se medir pesado, a mensagem completa no evento (`setQueryData`) volta como decisão nova.
 - Comentário `: ping` a cada 25 segundos, para proxy não derrubar a conexão ociosa; o mesmo tique confere a sessão (cenário 21).
 - O `WriteTimeout` do servidor não vale para esta rota; o prazo é por escrita, com `http.ResponseController`.
 
@@ -165,7 +174,7 @@ hub (plataforma): 1 conexão dedicada; LISTEN no canal do tenant na 1ª tela del
 | `POST /v1/conversas/{id}/lida` | `sessao` | `atendente` | `sessao` | 240/min por sessão; corpo 1 KB | — | `nao`: "não lida" é o sinal para o humano; o agente marcar esconderia a mensagem da equipe |
 | `POST /v1/conversas/{id}/assumir` | `sessao` | `atendente` | `sessao` | 60/min por sessão; corpo 0 | — | `nao`: assumir é o humano tirando a conversa do agente |
 | `POST /v1/conversas/{id}/devolver` | `sessao` | `atendente` | `sessao` | 60/min por sessão; corpo 0 | — | `nao`: devolver é decisão humana; o agente passa ao humano pela parte C |
-| `GET /v1/eventos` (SSE) | `sessao` | `atendente` | `sessao` | 10 conexões por usuário; buffer de 64 avisos | — | `nao`: agentes escutam os eventos pela fila River (decisão 001), não pelo stream da tela |
+| `GET /v1/eventos` (SSE) | `sessao` | `atendente` | `sessao` | 30 aberturas/min por sessão; 10 conexões por usuário; buffer de 64 avisos | — | `nao`: agentes escutam os eventos pela fila River (decisão 001), não pelo stream da tela |
 
 - **Por que leitura é `executar`:** ler não muda estado, então `sugerir` ou `com-aprovacao` não teriam o que
   segurar. A trava é a mesma do atendente: sessão, tenant, papel e rate limit (decisão 007). São as ferramentas
@@ -177,7 +186,7 @@ hub (plataforma): 1 conexão dedicada; LISTEN no canal do tenant na 1ª tela del
 | Risco | Defesa |
 |---|---|
 | Lista lenta com muitas conversas | Cursor + índice com `tenant_id` na frente; sem `COUNT(*)` total; meta de p95 abaixo |
-| Vazar conversa entre escritórios pelo SSE | Canal do `NOTIFY` por tenant; o hub só entrega ao tenant da sessão; teste com pgtestdb (cenário 17) |
+| Vazar conversa entre escritórios pelo SSE | O hub só entrega o aviso às telas do `tenantId` dele; o aviso não tem texto, e a releitura passa pela sessão e pelo tenant; teste com pgtestdb (cenário 17) |
 | Deploy derrubar todas as telas e virar rajada | `retry` sorteado entre 2 e 8 segundos |
 | Tela lenta segurar o hub | Buffer por tela; cheio, fecha só ela (cenário 22) |
 | Muitas telas esgotarem o pool | SSE não segura conexão do pool; uma conexão dedicada ao `LISTEN` (decisão 003) |
@@ -206,3 +215,6 @@ Padrão proposto pela orquestradora (skill `engenharia-de-engajamento`); o Thiag
 - p95 do commit da mensagem até o evento sair no SSE abaixo de 1 segundo.
 - Queries por requisição da lista: no máximo 3, no painel do trace.
 - Reconexões por minuto e conexões SSE abertas por instância no painel; alerta em salto depois de deploy que não baixa em 5 minutos.
+- **Pendente (25/10/2026):** a API ainda não tem OpenTelemetry (`api/go.mod`), então as três medidas do tempo real
+  acima não existem. Impacto: o cenário 16 (até 1 segundo) só é conferido no teste, não em produção. Ação: entram
+  com a decisão do OpenTelemetry na API, que vale para todas as rotas, não só para o SSE.
