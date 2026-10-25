@@ -20,16 +20,27 @@ const corpoMaxMudar = 1024
 
 // Rotas expõe a Central de avisos: lista, contagem do sino, resolver/reabrir e resolver todos.
 func Rotas(v sessao.Validador, pool *pgxpool.Pool) []rota.Rota {
-	proteger := func(max int, h func(http.ResponseWriter, *http.Request, *pgxpool.Pool)) http.HandlerFunc {
-		return sessao.Proteger(v, sessao.Atendente, limite.Novo(max, time.Minute), func(w http.ResponseWriter, r *http.Request) {
+	proteger := func(porMinuto int, h func(http.ResponseWriter, *http.Request, *pgxpool.Pool)) http.HandlerFunc {
+		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), func(w http.ResponseWriter, r *http.Request) {
 			h(w, r, pool)
 		})
 	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/avisos", Handler: proteger(120, listarHTTP)},
 		{Metodo: http.MethodGet, Caminho: "/v1/avisos/contagem", Handler: proteger(240, contarHTTP)},
-		{Metodo: http.MethodPatch, Caminho: "/v1/avisos/{id}", Handler: proteger(120, mudarHTTP)},
+		{Metodo: http.MethodPatch, Caminho: "/v1/avisos/{id}", Handler: recusarGrande(proteger(120, mudarHTTP))},
 		{Metodo: http.MethodPost, Caminho: "/v1/avisos/resolver-todos", Handler: proteger(20, resolverTodosHTTP)},
+	}
+}
+
+// recusarGrande devolve 413 antes da sessão: ninguém gasta consulta de sessão com corpo que não serve.
+func recusarGrande(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > corpoMaxMudar {
+			sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
+			return
+		}
+		h(w, r)
 	}
 }
 

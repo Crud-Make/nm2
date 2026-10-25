@@ -14,8 +14,8 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
-	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/agenda/google"
+	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/captacao"
 	"github.com/Crud-Make/nm2/api/internal/conexao"
 	"github.com/Crud-Make/nm2/api/internal/contato"

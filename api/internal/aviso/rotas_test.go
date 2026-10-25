@@ -3,6 +3,7 @@ package aviso
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -173,7 +174,7 @@ func TestAvisos_MudarStatusIsolamentoReaberturaELimites(t *testing.T) {
 
 func TestAbrir_RecusaTipoForaDaLista(t *testing.T) {
 	err := Abrir(t.Context(), nil, Novo{Tipo: "orcamento_ia", Gravidade: Critico})
-	if err != ErrTipoInvalido {
+	if !errors.Is(err, ErrTipoInvalido) {
 		t.Fatalf("erro %v", err)
 	}
 }
