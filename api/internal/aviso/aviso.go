@@ -24,10 +24,12 @@ const (
 	AgenteFalhou      Tipo = "agente_falhou"
 	WebhookPausado    Tipo = "webhook_pausado"
 	AutomacaoFalhando Tipo = "automacao_falhando"
+	// MinutaFalhou: a geração da minuta parou (provedor de IA fora, sem chave ou recusou; spec 019).
+	MinutaFalhou Tipo = "minuta_falhou"
 )
 
 var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, AgenteFalhou,
-	WebhookPausado, AutomacaoFalhando}
+	WebhookPausado, AutomacaoFalhando, MinutaFalhou}
 
 func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
 

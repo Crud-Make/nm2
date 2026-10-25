@@ -1,0 +1,18 @@
+import StarterKit from "@tiptap/starter-kit";
+
+import { MarcacaoConferir } from "./marcacao-conferir";
+
+// só o que o .docx do servidor sabe montar (decisão 011); a IA gera títulos de nível 1 a 3
+export const extensoes = [
+  StarterKit.configure({
+    heading: { levels: [1, 2, 3] },
+    blockquote: false,
+    code: false,
+    codeBlock: false,
+    horizontalRule: false,
+    link: false,
+    strike: false,
+    underline: false,
+  }),
+  MarcacaoConferir,
+];

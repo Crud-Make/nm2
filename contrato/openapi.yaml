@@ -283,7 +283,7 @@ components:
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, webhook_pausado, automacao_falhando] }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, webhook_pausado, minuta_falhou, automacao_falhando] }
         gravidade: { type: string, enum: [informacao, atencao, critico] }
         titulo: { type: string }
         corpo: { type: string }
@@ -298,6 +298,66 @@ components:
             rota: { type: string, description: "caminho do front, ex.: /caixa?conversa=<id>" }
             rotulo: { type: string }
             semPermissao: { type: boolean }
+    ArquivoMinuta:
+      type: object
+      description: PDF do processo, arquivo de modelo ou timbrado (spec 019); o texto extraído não sai na API
+      required: [id, tipo, nomeArquivo, mime, tamanho, estado, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        contatoId: { type: string, format: uuid, description: só no PDF do processo }
+        tipo: { type: string, enum: [modelo, processo, timbrado] }
+        nomeArquivo: { type: string }
+        mime: { type: string }
+        tamanho: { type: integer, description: bytes }
+        paginas: { type: integer, description: ausente até a extração terminar }
+        estado: { type: string, enum: [extraindo, pronto, ilegivel, grande_demais] }
+        motivo: { type: string, description: "por que ficou ilegivel ou grande_demais" }
+        criadoEm: { type: string, format: date-time }
+    ModeloPeca:
+      type: object
+      required: [id, nome, arquivo, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string, minLength: 1, maxLength: 120 }
+        arquivo: { $ref: "#/components/schemas/ArquivoMinuta" }
+        criadoEm: { type: string, format: date-time }
+    Minuta:
+      type: object
+      required: [id, contatoId, titulo, instrucao, documentoIds, estado, versaoAtual, criadaEm, atualizadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        contatoId: { type: string, format: uuid }
+        contatoNome: { type: string, description: "nome do contato, para a lista do escritório" }
+        modeloId: { type: string, format: uuid }
+        titulo: { type: string, minLength: 1, maxLength: 160 }
+        instrucao: { type: string, maxLength: 4000 }
+        documentoIds: { type: array, items: { type: string, format: uuid } }
+        estado: { type: string, enum: [gerando, pronta, falhou, descartada] }
+        motivoFalha: { type: string }
+        versaoAtual: { type: integer, description: "0 enquanto gerando" }
+        conteudo: { type: object, additionalProperties: true, description: "documento do TipTap da versão atual; só no GET /v1/minutas/{id}" }
+        tokensEntrada: { type: integer }
+        tokensSaida: { type: integer }
+        custoCentavos: { type: number }
+        criadaPorAgente: { type: boolean }
+        criadaEm: { type: string, format: date-time }
+        atualizadaEm: { type: string, format: date-time }
+    VersaoMinuta:
+      type: object
+      required: [numero, criadaEm]
+      properties:
+        numero: { type: integer }
+        conteudo: { type: object, additionalProperties: true, description: "documento do TipTap; só no GET de uma versão" }
+        criadaPorAgente: { type: boolean, description: "true na versão gerada pela IA" }
+        criadaEm: { type: string, format: date-time }
+    Timbrado:
+      type: object
+      required: [id, mime, tamanho, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        mime: { type: string, enum: [image/png, image/jpeg] }
+        tamanho: { type: integer }
+        criadoEm: { type: string, format: date-time }
   responses:
     Problema:
       description: Erro
@@ -2494,3 +2554,453 @@ paths:
         "401": { description: Assinatura ausente ou inválida }
         "413": { description: Corpo acima de 3 MB }
         "500": { description: Falha ao gravar; a Meta reenvia }
+  /v1/modelos-peca:
+    get:
+      operationId: listarModelosPeca
+      summary: Modelos de peça ativos do escritório (spec 019)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_modelos_peca, autonomia: executar, descricao: "Lista os modelos de peça do escritório para escolher o da minuta", evento: nenhum }
+      responses:
+        "200":
+          description: Modelos ativos, o mais novo primeiro
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/ModeloPeca" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarModeloPeca
+      summary: Sobe uma peça antiga (.docx ou PDF) como modelo; o texto é extraído em segundo plano
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 20971520, tipos: "docx e pdf, pelo conteúdo" }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o advogado escolhe as peças que servem de modelo
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo, nome]
+              properties:
+                arquivo: { type: string, format: binary }
+                nome: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        "201":
+          description: Modelo criado; o mesmo arquivo de novo reaproveita o arquivo já guardado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModeloPeca" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Tipo não aceito (só .docx e PDF) ou nome inválido
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/modelos-peca/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: desativarModeloPeca
+      summary: Desativa o modelo; minutas já geradas com ele continuam
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a lista de modelos é decisão do advogado
+      responses:
+        "204": { description: Desativado (repetir dá o mesmo resultado) }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/documentos-minuta:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarDocumentosMinuta
+      summary: PDFs do processo do contato, com o estado da extração
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_documentos_minuta, autonomia: executar, descricao: "Lista os PDFs do processo do cliente e se o texto já foi lido", evento: nenhum }
+      responses:
+        "200":
+          description: Documentos, o mais novo primeiro
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/ArquivoMinuta" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: enviarDocumentoMinuta
+      summary: Sobe o PDF do processo; o texto sai em segundo plano (pdftotext, depois tesseract)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 104857600, paginas-max: 2000, tipos: "pdf, pelo conteúdo" }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o advogado anexa o processo
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties:
+                arquivo: { type: string, format: binary }
+      responses:
+        "201":
+          description: "Gravado em extraindo; o mesmo PDF de novo no mesmo contato devolve o que já existe"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArquivoMinuta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Não é PDF
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas:
+    get:
+      operationId: listarMinutas
+      summary: Minutas do contato ou do escritório, da mais nova para trás
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: listar_minutas, autonomia: executar, descricao: "Lista as minutas do cliente ou do escritório, com o estado", evento: nenhum }
+      parameters:
+        - { name: contatoId, in: query, schema: { type: string, format: uuid } }
+        - { name: cursor, in: query, description: opaco, devolvido em proximoCursor, schema: { type: string } }
+      responses:
+        "200":
+          description: Página de minutas (sem o conteúdo)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/Minuta" } }
+                  proximoCursor: { type: string, description: ausente quando não há próxima página }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: pedirMinuta
+      summary: Pede a minuta; a geração roda em segundo plano (job minutas.gerar)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 16384 }
+      x-externos: [anthropic]
+      x-agente: { ferramenta: gerar_minuta, autonomia: executar, descricao: "Pede a minuta da peça a partir do caso do cliente, para o advogado revisar", evento: minuta.pedida.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contatoId, titulo, instrucao, documentoIds, chaveIdempotencia]
+              properties:
+                contatoId: { type: string, format: uuid }
+                modeloId: { type: string, format: uuid }
+                titulo: { type: string, minLength: 1, maxLength: 160 }
+                instrucao: { type: string, maxLength: 4000 }
+                documentoIds: { type: array, maxItems: 20, items: { type: string, format: uuid } }
+                chaveIdempotencia: { type: string, format: uuid }
+            example: { contatoId: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10", titulo: "Petição inicial", instrucao: "Ação de cobrança", documentoIds: [], chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c11" }
+      responses:
+        "202":
+          description: Minuta em gerando; repetir a chave devolve a mesma
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Minuta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Documento ainda extraindo, ilegível ou grande demais (detail diz qual)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verMinuta
+      summary: A minuta com o conteúdo da versão atual
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_minuta, autonomia: executar, descricao: "Lê a minuta e o conteúdo da versão atual", evento: nenhum }
+      responses:
+        "200":
+          description: Minuta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Minuta" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/conteudo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: salvarConteudoMinuta
+      summary: Grava uma versão nova; versaoBase velha dá 409
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 2097152 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: só o advogado edita a minuta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conteudo, versaoBase]
+              properties:
+                conteudo: { type: object, additionalProperties: true, description: documento do TipTap }
+                versaoBase: { type: integer, minimum: 1 }
+            example: { conteudo: { type: doc, content: [] }, versaoBase: 1 }
+      responses:
+        "200":
+          description: Minuta com a versão nova
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Minuta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "versaoBase não é a atual, ou a minuta não está pronta"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/versoes:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarVersoesMinuta
+      summary: Histórico de versões, da mais nova para trás (sem o conteúdo)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o histórico serve à revisão do advogado
+      responses:
+        "200":
+          description: Versões
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/VersaoMinuta" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/versoes/{numero}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: numero, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      operationId: verVersaoMinuta
+      summary: Uma versão com o conteúdo
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o histórico serve à revisão do advogado
+      responses:
+        "200":
+          description: Versão
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VersaoMinuta" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/tentar-de-novo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: tentarMinutaDeNovo
+      summary: Volta a minuta que falhou para gerando
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: refazer depois da falha é decisão do advogado
+      responses:
+        "202":
+          description: Em gerando de novo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Minuta" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: A minuta não está em falhou
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/descartar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: descartarMinuta
+      summary: Descarta a minuta (evento minuta.descartada.v1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: descartar é decisão do advogado
+      responses:
+        "200":
+          description: Descartada (repetir dá o mesmo resultado)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Minuta" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/docx:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: exportarMinutaDocx
+      summary: O .docx da versão atual com o timbrado (evento minuta.exportada.v1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: exportar é o passo do advogado antes de protocolar
+      responses:
+        "200":
+          description: O arquivo, com Content-Disposition attachment
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: A minuta não está pronta
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/timbrado:
+    get:
+      operationId: verTimbrado
+      summary: A imagem do cabeçalho do escritório; 404 quando não há
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: imagem do documento, não informação do caso
+      responses:
+        "200":
+          description: A imagem, com o Content-Type gravado e X-Content-Type-Options nosniff
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: trocarTimbrado
+      summary: Troca a imagem do cabeçalho (PNG ou JPEG até 2 MB)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 2097152, tipos: "png e jpeg, pelo conteúdo" }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: identidade visual do escritório é do admin
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties:
+                arquivo: { type: string, format: binary }
+      responses:
+        "200":
+          description: Timbrado gravado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Timbrado" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Não é PNG nem JPEG
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }

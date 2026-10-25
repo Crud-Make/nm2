@@ -17,16 +17,19 @@ import {
   type FiltrosDaCaixa,
 } from "@/features/caixa-de-entrada";
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
-import { TelaDaAgenda, type ResultadoDaConexao } from "@/features/agenda";
-import { TelaDeConexoes, type CartaoAberto } from "@/features/conexoes";
+import { TelaDaAgenda } from "@/features/agenda";
+import { TelaDeConexoes } from "@/features/conexoes";
 import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeDestinos } from "@/features/webhook-de-saida";
 import { TelaDeAutomacoes } from "@/features/automacoes";
 import { TelaDeTemplates } from "@/features/templates";
 import { TelaDoAgente } from "@/features/agente";
 import { CentralDeAvisos } from "@/features/avisos";
+import { PaginaDoMinutoNM } from "@/features/minutonm";
+import { EditorDaMinuta } from "@/features/minutonm/editor";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
+import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
 import { Layout } from "./layout";
 
 function ErroDaRota({ reset }: ErrorComponentProps) {
@@ -110,30 +113,6 @@ const caixa = createRoute({
 });
 
 // a volta do Google cai em /conexoes?conexao=ok ou ?conexao=erro (contrato, retornoGoogle)
-interface BuscaDeConexoes {
-  conexao?: ResultadoDaConexao;
-  aberto?: CartaoAberto;
-  semCliente?: 1;
-  movimentacao?: string;
-}
-
-function validarConexoes(busca: Record<string, unknown>): BuscaDeConexoes {
-  const { conexao, aberto, semCliente, movimentacao } = busca;
-  return {
-    conexao: conexao === "ok" || conexao === "erro" ? conexao : undefined,
-    aberto:
-      aberto === "outlook" ||
-      aberto === "google_agenda" ||
-      aberto === "leads" ||
-      aberto === "avisar" ||
-      aberto === "automacoes"
-        ? aberto
-        : undefined,
-    semCliente: semCliente === 1 || semCliente === "1" ? 1 : undefined,
-    movimentacao:
-      typeof movimentacao === "string" && movimentacao !== "" ? movimentacao : undefined,
-  };
-}
 
 const conexoes = createRoute({
   getParentRoute: () => autenticada,
@@ -204,6 +183,20 @@ const avisos = createRoute({
   },
 });
 
+// ?contato=<id> abre a aba do cliente; sem ele, a tela do escritório
+const minutonm = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/minutonm",
+  validateSearch: (busca: Record<string, unknown>): { contato?: string } => ({
+    contato: typeof busca.contato === "string" && busca.contato !== "" ? busca.contato : undefined,
+  }),
+  component: function RotaMinutoNM() {
+    const { contato } = minutonm.useSearch();
+    const { usuario } = minutonm.useRouteContext();
+    return <PaginaDoMinutoNM contato={contato} admin={usuario.papel === "admin"} />;
+  },
+});
+
 const agenda = createRoute({
   getParentRoute: () => autenticada,
   path: "/agenda",
@@ -214,11 +207,30 @@ const agenda = createRoute({
   },
 });
 
+const editorDaMinuta = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/minutas/$minutaId",
+  component: function RotaEditorDaMinuta() {
+    const { minutaId } = editorDaMinuta.useParams();
+    return <EditorDaMinuta minutaId={minutaId} />;
+  },
+});
+
 export function criarRouter(queryClient: QueryClient) {
   return createRouter({
     routeTree: raiz.addChildren([
       login,
-      autenticada.addChildren([inicio, caixa, conexoes, templates, agente, avisos, agenda]),
+      autenticada.addChildren([
+        inicio,
+        caixa,
+        conexoes,
+        templates,
+        agente,
+        avisos,
+        minutonm,
+        agenda,
+        editorDaMinuta,
+      ]),
     ]),
     context: { queryClient },
     defaultErrorComponent: ErroDaRota,

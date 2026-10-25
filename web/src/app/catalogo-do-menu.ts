@@ -1,9 +1,16 @@
 import { linkOptions } from "@tanstack/react-router";
 import type { ComponentType } from "react";
 
-import { IconeAgenda, IconeAgente, IconeCaixa, IconeConexoes, IconeTemplates } from "./icones";
+import {
+  IconeAgenda,
+  IconeAgente,
+  IconeCaixa,
+  IconeConexoes,
+  IconeMinutoNM,
+  IconeTemplates,
+} from "./icones";
 
-export type IdDoGrupo = "atendimento" | "crm" | "agentes" | "canais";
+export type IdDoGrupo = "atendimento" | "crm" | "juridico" | "agentes" | "canais";
 
 // a caixa abre na aba "fila" e fica marcada em qualquer aba (includeSearch: false)
 const LINK_DA_CAIXA = linkOptions({
@@ -14,6 +21,7 @@ const LINK_DA_CAIXA = linkOptions({
 const LINK_DAS_CONEXOES = linkOptions({ to: "/conexoes" });
 const LINK_DOS_TEMPLATES = linkOptions({ to: "/templates" });
 const LINK_DO_AGENTE = linkOptions({ to: "/agente" });
+const LINK_DO_MINUTONM = linkOptions({ to: "/minutonm" });
 // /agenda só redireciona para /conexoes (router.tsx): sem tela própria, o item fica tela: false
 const LINK_DA_AGENDA = linkOptions({ to: "/agenda" });
 
@@ -23,10 +31,11 @@ export type LinkDoMenu =
   | typeof LINK_DAS_CONEXOES
   | typeof LINK_DOS_TEMPLATES
   | typeof LINK_DO_AGENTE
+  | typeof LINK_DO_MINUTONM
   | typeof LINK_DA_AGENDA;
 
 export interface ItemDoMenu {
-  id: "caixa" | "agenda" | "agente" | "conexoes" | "templates";
+  id: "caixa" | "agenda" | "agente" | "minutonm" | "conexoes" | "templates";
   rotulo: string;
   link: LinkDoMenu;
   Icone: ComponentType;
@@ -57,6 +66,19 @@ export const GRUPOS_DO_MENU: readonly GrupoDoMenu[] = [
     ],
   },
   { id: "crm", titulo: "CRM", itens: [] },
+  {
+    id: "juridico",
+    titulo: "Jurídico",
+    itens: [
+      {
+        id: "minutonm",
+        rotulo: "MinutoNM",
+        link: LINK_DO_MINUTONM,
+        Icone: IconeMinutoNM,
+        tela: true,
+      },
+    ],
+  },
   {
     id: "agentes",
     titulo: "Agentes de IA",

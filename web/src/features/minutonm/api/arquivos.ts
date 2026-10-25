@@ -1,0 +1,115 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { cliente } from "@/api/cliente";
+import { ErroDaApi, exigir } from "@/api/erro";
+import type { paths } from "@/api/esquema";
+
+import { chaves } from "./chaves";
+
+type ListaDeDocumentos =
+  paths["/v1/contatos/{id}/documentos-minuta"]["get"]["responses"]["200"]["content"]["application/json"];
+export type DocumentoDoProcesso = ListaDeDocumentos["itens"][number];
+type ListaDeModelos =
+  paths["/v1/modelos-peca"]["get"]["responses"]["200"]["content"]["application/json"];
+export type ModeloDePeca = ListaDeModelos["itens"][number];
+
+function formulario(campos: Record<string, string | Blob>): FormData {
+  const dados = new FormData();
+  for (const [nome, valor] of Object.entries(campos)) dados.append(nome, valor);
+  return dados;
+}
+
+export function useModelos() {
+  return useQuery({
+    queryKey: chaves.modelos,
+    queryFn: async () => exigir(await cliente.GET("/v1/modelos-peca"), "listar modelos").itens,
+  });
+}
+
+export function useSubirModelo() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ nome, arquivo }: { nome: string; arquivo: File }) =>
+      exigir(
+        await cliente.POST("/v1/modelos-peca", {
+          body: { nome, arquivo },
+          bodySerializer: (corpo) => formulario({ nome: corpo.nome, arquivo: corpo.arquivo }),
+        }),
+        "subir modelo",
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.modelos }),
+  });
+}
+
+export function useDesativarModelo() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { response } = await cliente.DELETE("/v1/modelos-peca/{id}", {
+        params: { path: { id } },
+      });
+      if (!response.ok) throw new ErroDaApi(response.status, undefined, "desativar modelo");
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.modelos }),
+  });
+}
+
+// a extração roda em segundo plano: relê enquanto algum documento estiver extraindo
+export function useDocumentos(contatoId: string) {
+  return useQuery({
+    queryKey: chaves.documentos(contatoId),
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/contatos/{id}/documentos-minuta", {
+          params: { path: { id: contatoId } },
+        }),
+        "listar documentos",
+      ).itens,
+    refetchInterval: (consulta) =>
+      consulta.state.data?.some((d) => d.estado === "extraindo") === true ? 4000 : false,
+  });
+}
+
+export function useSubirDocumento(contatoId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (arquivo: File) =>
+      exigir(
+        await cliente.POST("/v1/contatos/{id}/documentos-minuta", {
+          params: { path: { id: contatoId } },
+          body: { arquivo },
+          bodySerializer: (corpo) => formulario({ arquivo: corpo.arquivo }),
+        }),
+        "subir documento",
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
+  });
+}
+
+// GET /v1/timbrado devolve a imagem; 404 = o escritório ainda não subiu
+export function useTimbrado() {
+  return useQuery({
+    queryKey: chaves.timbrado,
+    queryFn: async () => {
+      const { response } = await cliente.GET("/v1/timbrado", { parseAs: "blob" });
+      if (response.status === 404) return null;
+      if (!response.ok) throw new ErroDaApi(response.status, undefined, "ler timbrado");
+      return URL.createObjectURL(await response.blob());
+    },
+  });
+}
+
+export function useTrocarTimbrado() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (arquivo: File) =>
+      exigir(
+        await cliente.PUT("/v1/timbrado", {
+          body: { arquivo },
+          bodySerializer: (corpo) => formulario({ arquivo: corpo.arquivo }),
+        }),
+        "trocar timbrado",
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.timbrado }),
+  });
+}

@@ -107,6 +107,35 @@ func (q *Queries) DesbloquearContato(ctx context.Context, arg DesbloquearContato
 	return estava_bloqueado, err
 }
 
+const ficha = `-- name: Ficha :one
+SELECT id, canal, id_externo, nome FROM contatos WHERE tenant_id = $1 AND id = $2
+`
+
+type FichaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type FichaRow struct {
+	ID        pgtype.UUID
+	Canal     string
+	IDExterno string
+	Nome      string
+}
+
+// Contexto da minuta (spec 019). Sem linha: contato de outro tenant ou inexistente.
+func (q *Queries) Ficha(ctx context.Context, arg FichaParams) (FichaRow, error) {
+	row := q.db.QueryRow(ctx, ficha, arg.TenantID, arg.ID)
+	var i FichaRow
+	err := row.Scan(
+		&i.ID,
+		&i.Canal,
+		&i.IDExterno,
+		&i.Nome,
+	)
+	return i, err
+}
+
 const garantir = `-- name: Garantir :one
 INSERT INTO contatos (tenant_id, canal, id_externo, nome)
 VALUES ($1, $2, $3, $4)

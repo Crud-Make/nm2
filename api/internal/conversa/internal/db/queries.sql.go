@@ -1839,6 +1839,43 @@ func (q *Queries) Reagir(ctx context.Context, arg ReagirParams) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const resumosDoContato = `-- name: ResumosDoContato :many
+SELECT canal, resumo FROM conversas
+WHERE tenant_id = $1 AND contato_id = $2 AND resumo <> ''
+ORDER BY ultima_mensagem_em DESC
+`
+
+type ResumosDoContatoParams struct {
+	TenantID  pgtype.UUID
+	ContatoID pgtype.UUID
+}
+
+type ResumosDoContatoRow struct {
+	Canal  string
+	Resumo string
+}
+
+// Contexto da minuta (spec 019): os resumos das conversas do contato, a mais recente primeiro.
+func (q *Queries) ResumosDoContato(ctx context.Context, arg ResumosDoContatoParams) ([]ResumosDoContatoRow, error) {
+	rows, err := q.db.Query(ctx, resumosDoContato, arg.TenantID, arg.ContatoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ResumosDoContatoRow
+	for rows.Next() {
+		var i ResumosDoContatoRow
+		if err := rows.Scan(&i.Canal, &i.Resumo); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const retomarFalhou = `-- name: RetomarFalhou :execrows
 UPDATE mensagens SET status = 'enviando', erro_codigo = NULL, erro_motivo = NULL
 WHERE tenant_id = $1 AND id = $2 AND status = 'falhou'
