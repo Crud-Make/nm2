@@ -45,7 +45,9 @@ func TestSecurityGate(t *testing.T) {
 					t.Errorf("corpo acima de x-limites = %d, quero 413", grande.Code)
 				}
 			}
-			if _, ok := fabricas[op.Caminho]; op.Tenant == "sessao" && parametroDeCaminho.MatchString(op.Caminho) && !ok {
+			_, ok := fabricas[op.Caminho]
+			_, isenta := semRecursoDeOutroTenant[op.Caminho]
+			if op.Tenant == "sessao" && parametroDeCaminho.MatchString(op.Caminho) && !ok && !isenta {
 				t.Error("o gate ainda não testa tenant A pedindo recurso do B (404): registre a fábrica em seguranca_tenant_test.go")
 			}
 		})

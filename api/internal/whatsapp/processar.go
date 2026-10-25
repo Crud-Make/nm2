@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
+	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/midia"
@@ -104,15 +105,18 @@ func registrarMensagem(ctx context.Context, pool *pgxpool.Pool, fila *river.Clie
 			TenantID: w.TenantID, ContatoID: contatoID, Canal: canal, IDExterno: m.ID, CanalWhatsappID: w.CanalID,
 			Tipo: m.tipo(), Previa: m.previa(), Conteudo: bruta, EnviadaEm: enviadaEm,
 		}
-		mensagemID, nova, err := conversa.RegistrarRecebida(ctx, tx, recebida)
-		if err != nil || !nova {
+		r, err := conversa.RegistrarRecebida(ctx, tx, recebida)
+		if err != nil || !r.Nova {
 			return err
 		}
-		if err := conversa.TratarOptOut(ctx, tx, recebida, mensagemID, m.Text.Body); err != nil {
+		if err := conversa.TratarOptOut(ctx, tx, recebida, r.MensagemID, m.Text.Body); err != nil {
 			return err
 		}
-		if r, ok := midiaRecebida(w.TenantID, mensagemID, bruta); ok {
-			return midia.Receber(ctx, tx, fila, r)
+		if err := agente.PedirTurno(ctx, tx, fila, w.TenantID, r.ConversaID); err != nil {
+			return err
+		}
+		if md, ok := midiaRecebida(w.TenantID, r.MensagemID, bruta); ok {
+			return midia.Receber(ctx, tx, fila, md)
 		}
 		return nil
 	})

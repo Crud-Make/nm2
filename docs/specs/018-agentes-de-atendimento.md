@@ -60,6 +60,8 @@ Padrão proposto: as regras do nm-connect (`arquivo:linha` relativo ao `Crud-Mak
 12. **Falha.** Erro do modelo repete com espera crescente, até 5 tentativas; estourou, aviso crítico na Central (013)
     e a conversa passa ao humano com motivo "O atendimento automático falhou" (`queue.ts:307-345`). Sem credencial:
     aviso, nunca silêncio (`env.ts:50-58`).
+    Chave da IA recusada pelo provedor (401/403): não repete; aviso crítico "A chave da IA foi recusada" na Central e a
+    conversa passa ao humano. Limite do provedor (429) ou fora do ar (5xx, timeout de 120 s): repete como acima.
 
 **B. Passagem ao humano**
 
@@ -122,6 +124,12 @@ Padrão proposto: as regras do nm-connect (`arquivo:linha` relativo ao `Crud-Mak
 33. **Ligar e desligar** cada papel vale no próximo turno; desligar não apaga versão (`operation.ts:36-45`).
 
 
+## Entregas (em partes)
+
+- **Parte 1 — motor:** seções A, B, C, D, o registro, os papéis prontos (26) e ligar/desligar (33), com a tela mínima
+  de ligar e o resumo na ficha (24).
+- **Parte 2 — tela "Agente":** cenários 27 a 32 (rascunho, publicar, histórico, testar, palavras).
+
 ## Fora do escopo
 
 - Etapa do funil pela IA: o funil (feature 6) não existe.
@@ -138,7 +146,7 @@ Padrão proposto: as regras do nm-connect (`arquivo:linha` relativo ao `Crud-Mak
 
 ## Dados
 
-Módulo novo `agente` (`api/internal/agente/`). Padrão proposto:
+Módulo novo `agente` (`api/internal/agente/`), migration `0050`. Padrão proposto:
 
 - `agentes`: `tenant_id`, `papel` (`atendimento | operador`), `ligado bool default false`, `versao_publicada_id`;
   único `(tenant_id, papel)`.

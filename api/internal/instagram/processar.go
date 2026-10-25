@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
+	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram/internal/db"
@@ -111,15 +112,18 @@ func registrarMensagem(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx
 	if m.IsEcho {
 		return conversa.RegistrarSaida(ctx, tx, dados)
 	}
-	mensagemID, nova, err := conversa.RegistrarRecebida(ctx, tx, dados)
-	if err != nil || !nova {
+	r, err := conversa.RegistrarRecebida(ctx, tx, dados)
+	if err != nil || !r.Nova {
 		return err
 	}
-	if err := conversa.TratarOptOut(ctx, tx, dados, mensagemID, m.Text); err != nil {
+	if err := conversa.TratarOptOut(ctx, tx, dados, r.MensagemID, m.Text); err != nil {
 		return err
 	}
-	if r, ok := midiaRecebida(tenantID, mensagemID, e.Message); ok {
-		return midia.Receber(ctx, tx, fila, r)
+	if err := agente.PedirTurno(ctx, tx, fila, tenantID, r.ConversaID); err != nil {
+		return err
+	}
+	if md, ok := midiaRecebida(tenantID, r.MensagemID, e.Message); ok {
+		return midia.Receber(ctx, tx, fila, md)
 	}
 	return nil
 }

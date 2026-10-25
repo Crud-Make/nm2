@@ -22,6 +22,7 @@ import { TelaDeConexoes, type CartaoAberto } from "@/features/conexoes";
 import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeDestinos } from "@/features/webhook-de-saida";
 import { TelaDeTemplates } from "@/features/templates";
+import { TelaDoAgente } from "@/features/agente";
 import { CentralDeAvisos } from "@/features/avisos";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
@@ -181,6 +182,15 @@ const templates = createRoute({
   },
 });
 
+const agente = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/agente",
+  component: function RotaAgente() {
+    const { usuario } = agente.useRouteContext();
+    return <TelaDoAgente admin={usuario.papel === "admin"} />;
+  },
+});
+
 const avisos = createRoute({
   getParentRoute: () => autenticada,
   path: "/avisos",
@@ -205,7 +215,7 @@ export function criarRouter(queryClient: QueryClient) {
   return createRouter({
     routeTree: raiz.addChildren([
       login,
-      autenticada.addChildren([inicio, caixa, conexoes, templates, avisos, agenda]),
+      autenticada.addChildren([inicio, caixa, conexoes, templates, agente, avisos, agenda]),
     ]),
     context: { queryClient },
     defaultErrorComponent: ErroDaRota,

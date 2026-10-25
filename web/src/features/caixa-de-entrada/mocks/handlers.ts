@@ -15,6 +15,7 @@ import { handlersDeEtiquetas } from "./etiquetas";
 import { handlersDeMidia } from "./midias";
 import { handlersDeNotas } from "./notas";
 import { handlersDeOptOut } from "./optout";
+import { handlersDeResumo } from "./resumo";
 import { handlersDeTemplate } from "./templates";
 
 interface Opcoes {
@@ -169,5 +170,6 @@ export function criarHandlersDaCaixa({ eu, latencia = 0 }: Opcoes) {
     ...handlersDeEscrita(conversas, eu),
     ...handlersDeMidia(),
     ...handlersDeNotas({ eu, latencia }),
+    ...handlersDeResumo({ latencia }),
   ];
 }

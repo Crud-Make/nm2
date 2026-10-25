@@ -29,11 +29,11 @@ func (e escritorio) receberTexto(t *testing.T, contato, idExterno, texto string)
 	}
 	m := Mensagem{TenantID: e.tenant, ContatoID: contatoID, Canal: "whatsapp", IDExterno: idExterno,
 		Tipo: "text", Previa: texto, Conteudo: []byte(`{}`), EnviadaEm: time.Now()}
-	mensagemID, nova, err := RegistrarRecebida(t.Context(), tx, m)
-	if err != nil || !nova {
-		t.Fatalf("registrar recebida: nova=%v err=%v", nova, err)
+	r, err := RegistrarRecebida(t.Context(), tx, m)
+	if err != nil || !r.Nova {
+		t.Fatalf("registrar recebida: nova=%v err=%v", r.Nova, err)
 	}
-	if err := TratarOptOut(t.Context(), tx, m, mensagemID, texto); err != nil {
+	if err := TratarOptOut(t.Context(), tx, m, r.MensagemID, texto); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {

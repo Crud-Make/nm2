@@ -18,6 +18,7 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
+	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/captacao"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
@@ -28,6 +29,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/temporeal"
@@ -90,17 +92,22 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	if err != nil {
 		return err
 	}
-	fila, err := iniciarFila(ctx, cfg, pool, e)
+	m, err := montarModulos(cfg, pool, e)
 	if err != nil {
 		return err
 	}
-	m, err := montarModulos(cfg, pool, e)
+	fila, err := montarFila(cfg, pool, e, m)
 	if err != nil {
 		return err
 	}
 	// O hub vive até o SIGTERM; o mesmo ctx encerra os streams abertos para o Shutdown não esperar por eles.
 	go m.hub.Rodar(ctx)
 	srv := montarServidor(ctx, cfg, pool, fila, e, m)
+	// A fila liga depois das rotas: o turno do agente envia pelos enviadores que as rotas de envio registram.
+	// O Start usa um contexto que o SIGTERM não cancela, porque cancelar abortaria os jobs e quem para é o Stop.
+	if err := fila.Start(context.WithoutCancel(ctx)); err != nil {
+		return fmt.Errorf("iniciar fila: %w", err)
+	}
 	// O defer cobre também a falha do ListenAndServe: a fila já está rodando e precisa parar.
 	defer func() { err = errors.Join(err, desligar(srv, fila)) }()
 
@@ -116,19 +123,6 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	}
 }
 
-// iniciarFila monta e liga a fila; o Start usa um contexto que o SIGTERM não cancela, porque cancelar abortaria
-// os jobs e quem para é o Stop.
-func iniciarFila(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, e envio) (*river.Client[pgx.Tx], error) {
-	fila, err := montarFila(cfg, pool, e)
-	if err != nil {
-		return nil, err
-	}
-	if err := fila.Start(context.WithoutCancel(ctx)); err != nil {
-		return nil, fmt.Errorf("iniciar fila: %w", err)
-	}
-	return fila, nil
-}
-
 // modulos são os módulos com rotas montados no servir, agrupados para montarServidor não crescer em parâmetros.
 type modulos struct {
 	conversas *conversa.Modulo
@@ -136,10 +130,12 @@ type modulos struct {
 	conexoes  *conexao.Modulo
 	captacao  *captacao.Modulo
 	hub       *temporeal.Hub
+	agentes   *agente.Modulo
+	modelo    ia.Modelo
 }
 
 func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
-	m := modulos{conversas: conversa.New(pool, e.midias)}
+	m := modulos{conversas: conversa.New(pool, e.midias), agentes: agente.New(pool, nichoAdvocacia(), cfg.AnthropicAPIKey != ""), modelo: montarModelo(cfg)}
 	var err error
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
 		return modulos{}, err
@@ -171,6 +167,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, m.captacao.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.hub.Rotas(ctx, usuarios.Validador())...)
 	rotas = append(rotas, aviso.Rotas(usuarios.Validador(), pool)...)
+	rotas = append(rotas, m.agentes.Rotas(usuarios.Validador())...)
 	return &http.Server{
 		Addr:              cfg.Endereco,
 		Handler:           servidor.New(prontidao{pool: pool, midias: e.midias}, versao, rotas...),
@@ -197,7 +194,7 @@ func desligar(srv *http.Server, fila *river.Client[pgx.Tx]) error {
 	return errors.Join(errs...)
 }
 
-func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio) (*river.Client[pgx.Tx], error) {
+func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*river.Client[pgx.Tx], error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, midia.NewBaixador(e.midias, e.wa.Token))
 	river.AddWorker(workers, whatsapp.NewProcessador(pool))
@@ -206,6 +203,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio) (*river.Client[p
 	river.AddWorker(workers, whatsapp.NewSincronizador(e.templates))
 	river.AddWorker(workers, webhook.NewEntregador(e.webhooks))
 	river.AddWorker(workers, webhook.NewLimpador(pool))
+	ligarAgentes(workers, pool, m)
 	periodicos, err := ligarLeituraEmail(cfg, pool, workers)
 	if err != nil {
 		return nil, err

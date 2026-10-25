@@ -41,19 +41,19 @@ func (e escritorio) receberNoNumero(t *testing.T, contato, idExterno, texto stri
 	}
 	m := Mensagem{TenantID: e.tenant, ContatoID: contatoID, Canal: "whatsapp", IDExterno: idExterno, CanalWhatsappID: numero,
 		Tipo: "text", Previa: texto, Conteudo: []byte(`{}`), EnviadaEm: time.Now()}
-	mensagemID, nova, err := RegistrarRecebida(t.Context(), tx, m)
+	r, err := RegistrarRecebida(t.Context(), tx, m)
 	if err != nil {
 		t.Fatalf("registrar recebida: %v", err)
 	}
-	if nova {
-		if err := TratarOptOut(t.Context(), tx, m, mensagemID, texto); err != nil {
+	if r.Nova {
+		if err := TratarOptOut(t.Context(), tx, m, r.MensagemID, texto); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	return nova
+	return r.Nova
 }
 
 // conversaDoNumero devolve a conversa do contato naquele número, com o atendimento e quantas mensagens tem.

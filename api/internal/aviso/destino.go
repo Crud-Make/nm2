@@ -24,6 +24,7 @@ var alvos = map[Tipo]alvo{
 	ConexaoCaiu:        {"/conexoes", "Abrir Conexões", sessao.Admin},
 	AgendaDesconectada: {"/agenda", "Abrir agenda", sessao.Admin},
 	TemplateReprovado:  {"/templates", "Abrir Templates", sessao.Admin},
+	AgenteFalhou:       {"/caixa", "Abrir conversa", sessao.Atendente},
 	WebhookPausado:     {"/conexoes?aberto=avisar", "Abrir Conexões", sessao.Admin},
 }
 
@@ -34,7 +35,7 @@ func destino(t Tipo, ref pgtype.UUID, papel sessao.Papel) Destino {
 		return Destino{Rotulo: "Sem permissão", SemPermissao: true}
 	}
 	rota := a.rota
-	if t == ConversaAguardando && ref.Valid {
+	if (t == ConversaAguardando || t == AgenteFalhou) && ref.Valid {
 		rota += "?conversa=" + ref.String()
 	}
 	return Destino{Rota: rota, Rotulo: a.rotulo}
