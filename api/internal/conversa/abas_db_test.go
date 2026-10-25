@@ -33,18 +33,6 @@ func (e escritorio) assumidaPor(t *testing.T, conversa, usuario pgtype.UUID) {
 	}
 }
 
-// numero cadastra um número de WhatsApp do escritório.
-func (e escritorio) numero(t *testing.T) pgtype.UUID {
-	t.Helper()
-	var id pgtype.UUID
-	err := e.pool.QueryRow(t.Context(), `INSERT INTO canais_whatsapp (tenant_id, waba_id, phone_number_id, token_hash, verify_token_hash)
-		VALUES ($1, 'waba', uuidv7()::text, uuid_send(uuidv7()), '\x00') RETURNING id`, e.tenant).Scan(&id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return id
-}
-
 func (e escritorio) noNumero(t *testing.T, conversa, numero pgtype.UUID) {
 	t.Helper()
 	if _, err := e.pool.Exec(t.Context(), `UPDATE conversas SET canal_whatsapp_id = $3 WHERE tenant_id = $1 AND id = $2`,
