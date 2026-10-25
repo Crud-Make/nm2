@@ -44,6 +44,69 @@ func (q *Queries) AbrirAviso(ctx context.Context, arg AbrirAvisoParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const abrirAvisos = `-- name: AbrirAvisos :execrows
+INSERT INTO avisos (tenant_id, tipo, gravidade, titulo, corpo, ref_tipo, ref_id)
+SELECT unnest($1::uuid[]), unnest($2::text[]), unnest($3::text[]), unnest($4::text[]),
+    unnest($5::text[]), nullif(unnest($6::text[]), ''), unnest($7::uuid[])
+ON CONFLICT (tenant_id, tipo, ref_id) WHERE status = 'aberto' DO NOTHING
+`
+
+type AbrirAvisosParams struct {
+	TenantIds  []pgtype.UUID
+	Tipos      []string
+	Gravidades []string
+	Titulos    []string
+	Corpos     []string
+	RefTipos   []string
+	RefIds     []pgtype.UUID
+}
+
+// Lote do produtor numa ida ao banco; repetido (no lote ou já aberto) não duplica.
+func (q *Queries) AbrirAvisos(ctx context.Context, arg AbrirAvisosParams) (int64, error) {
+	result, err := q.db.Exec(ctx, abrirAvisos,
+		arg.TenantIds,
+		arg.Tipos,
+		arg.Gravidades,
+		arg.Titulos,
+		arg.Corpos,
+		arg.RefTipos,
+		arg.RefIds,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const buscarAviso = `-- name: BuscarAviso :one
+SELECT id, tenant_id, tipo, gravidade, titulo, corpo, ref_tipo, ref_id, status, criado_em, resolvido_em, resolvido_por FROM avisos WHERE tenant_id = $1 AND id = $2
+`
+
+type BuscarAvisoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) BuscarAviso(ctx context.Context, arg BuscarAvisoParams) (Aviso, error) {
+	row := q.db.QueryRow(ctx, buscarAviso, arg.TenantID, arg.ID)
+	var i Aviso
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Tipo,
+		&i.Gravidade,
+		&i.Titulo,
+		&i.Corpo,
+		&i.RefTipo,
+		&i.RefID,
+		&i.Status,
+		&i.CriadoEm,
+		&i.ResolvidoEm,
+		&i.ResolvidoPor,
+	)
+	return i, err
+}
+
 const contarAbertos = `-- name: ContarAbertos :one
 SELECT count(*) FROM avisos WHERE tenant_id = $1 AND status = 'aberto'
 `
@@ -59,13 +122,13 @@ const listarAbertosPorGravidade = `-- name: ListarAbertosPorGravidade :many
 SELECT id, tenant_id, tipo, gravidade, titulo, corpo, ref_tipo, ref_id, status, criado_em, resolvido_em, resolvido_por FROM avisos
 WHERE tenant_id = $1 AND gravidade = $2 AND status = 'aberto'
 ORDER BY criado_em DESC
-LIMIT $3
+LIMIT $3::bigint
 `
 
 type ListarAbertosPorGravidadeParams struct {
 	TenantID  pgtype.UUID
 	Gravidade string
-	Limite    int32
+	Limite    int64
 }
 
 func (q *Queries) ListarAbertosPorGravidade(ctx context.Context, arg ListarAbertosPorGravidadeParams) ([]Aviso, error) {
@@ -105,12 +168,12 @@ const listarResolvidos = `-- name: ListarResolvidos :many
 SELECT id, tenant_id, tipo, gravidade, titulo, corpo, ref_tipo, ref_id, status, criado_em, resolvido_em, resolvido_por FROM avisos
 WHERE tenant_id = $1 AND status = 'resolvido'
 ORDER BY resolvido_em DESC, criado_em DESC
-LIMIT $2
+LIMIT $2::bigint
 `
 
 type ListarResolvidosParams struct {
 	TenantID pgtype.UUID
-	Limite   int32
+	Limite   int64
 }
 
 func (q *Queries) ListarResolvidos(ctx context.Context, arg ListarResolvidosParams) ([]Aviso, error) {
@@ -151,7 +214,7 @@ UPDATE avisos SET
     status        = $1,
     resolvido_em  = CASE WHEN $1 = 'resolvido' THEN now() END,
     resolvido_por = CASE WHEN $1 = 'resolvido' THEN $2::uuid END
-WHERE tenant_id = $3 AND id = $4
+WHERE tenant_id = $3 AND id = $4 AND status <> $1
 RETURNING id, tenant_id, tipo, gravidade, titulo, corpo, ref_tipo, ref_id, status, criado_em, resolvido_em, resolvido_por
 `
 
@@ -162,7 +225,7 @@ type MudarStatusParams struct {
 	ID        pgtype.UUID
 }
 
-// Resolver grava quando e quem; reabrir limpa. Reabrir com outro igual aberto viola uq_avisos_aberto (23505).
+// Resolver grava quando e quem; reabrir limpa. Mesmo status: 0 linhas, nada regravado (decisão 003). Reabrir com outro igual aberto viola uq_avisos_aberto (23505).
 func (q *Queries) MudarStatus(ctx context.Context, arg MudarStatusParams) (Aviso, error) {
 	row := q.db.QueryRow(ctx, mudarStatus,
 		arg.Status,
@@ -202,6 +265,26 @@ type ResolverAvisoPorRefParams struct {
 // Resolução automática pelo produtor: sem usuário.
 func (q *Queries) ResolverAvisoPorRef(ctx context.Context, arg ResolverAvisoPorRefParams) (int64, error) {
 	result, err := q.db.Exec(ctx, resolverAvisoPorRef, arg.TenantID, arg.Tipo, arg.RefID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resolverAvisosPorRefs = `-- name: ResolverAvisosPorRefs :execrows
+UPDATE avisos SET status = 'resolvido', resolvido_em = now()
+WHERE tenant_id = $1 AND tipo = $2 AND ref_id = ANY($3::uuid[]) AND status = 'aberto'
+`
+
+type ResolverAvisosPorRefsParams struct {
+	TenantID pgtype.UUID
+	Tipo     string
+	RefIds   []pgtype.UUID
+}
+
+// Resolução automática em lote pelo produtor: sem usuário.
+func (q *Queries) ResolverAvisosPorRefs(ctx context.Context, arg ResolverAvisosPorRefsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resolverAvisosPorRefs, arg.TenantID, arg.Tipo, arg.RefIds)
 	if err != nil {
 		return 0, err
 	}

@@ -47,16 +47,16 @@ func recusarGrande(h http.HandlerFunc) http.HandlerFunc {
 func listarHTTP(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
 	q := r.URL.Query()
 	status := q.Get("status")
-	limite, err := strconv.Atoi(q.Get("limite"))
+	maximo, err := strconv.ParseInt(q.Get("limite"), 10, 64)
 	if q.Get("limite") == "" {
-		limite, err = 50, nil
+		maximo, err = 50, nil
 	}
-	if err != nil || limite < 1 || limite > 200 || (status != "" && status != "aberto" && status != "resolvido") {
+	if err != nil || maximo < 1 || maximo > 200 || (status != "" && status != "aberto" && status != "resolvido") {
 		sessao.Problema(w, http.StatusBadRequest, "status ou limite invalido")
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
-	itens, err := Listar(r.Context(), pool, quem, status == "resolvido", int32(limite)) //nolint:gosec // limite ≤ 200
+	itens, err := Listar(r.Context(), pool, quem, status == "resolvido", maximo)
 	responder(w, r, map[string]any{"itens": itens}, err)
 }
 

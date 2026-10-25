@@ -24,7 +24,7 @@ type Aviso struct {
 
 // Listar devolve os abertos por gravidade (uma consulta por gravidade, para o crítico antigo não sumir)
 // ou os resolvidos por recência.
-func Listar(ctx context.Context, d DBTX, quem sessao.Identidade, resolvidos bool, limite int32) ([]Aviso, error) {
+func Listar(ctx context.Context, d DBTX, quem sessao.Identidade, resolvidos bool, limite int64) ([]Aviso, error) {
 	q := db.New(d)
 	if resolvidos {
 		linhas, err := q.ListarResolvidos(ctx, db.ListarResolvidosParams{TenantID: quem.TenantID, Limite: limite})
@@ -35,7 +35,7 @@ func Listar(ctx context.Context, d DBTX, quem sessao.Identidade, resolvidos bool
 	}
 	var todas []db.Aviso
 	for _, g := range gravidades {
-		falta := limite - int32(len(todas)) //nolint:gosec // limite ≤ 200
+		falta := limite - int64(len(todas))
 		if falta <= 0 {
 			break
 		}

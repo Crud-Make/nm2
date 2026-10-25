@@ -27,9 +27,10 @@ func Mudar(ctx context.Context, d DBTX, quem sessao.Identidade, id pgtype.UUID, 
 	if resolver {
 		status, por = "resolvido", quem.UsuarioID
 	}
-	l, err := db.New(d).MudarStatus(ctx, db.MudarStatusParams{ID: id, TenantID: quem.TenantID, Status: status, UsuarioID: por})
+	q := db.New(d)
+	l, err := q.MudarStatus(ctx, db.MudarStatusParams{ID: id, TenantID: quem.TenantID, Status: status, UsuarioID: por})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Aviso{}, ErrNaoEncontrado
+		return atual(ctx, q, quem, id)
 	}
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
 		return Aviso{}, ErrJaAberto
@@ -42,5 +43,17 @@ func Mudar(ctx context.Context, d DBTX, quem sessao.Identidade, id pgtype.UUID, 
 		evento = "aviso.resolvido.v1"
 	}
 	slog.InfoContext(ctx, evento, "tipo", l.Tipo, "gravidade", l.Gravidade, "automatico", false)
+	return paraAviso(l, quem.Papel), nil
+}
+
+// atual responde o pedido repetido com o aviso como está, sem regravar nem logar de novo.
+func atual(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype.UUID) (Aviso, error) {
+	l, err := q.BuscarAviso(ctx, db.BuscarAvisoParams{TenantID: quem.TenantID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Aviso{}, ErrNaoEncontrado
+	}
+	if err != nil {
+		return Aviso{}, fmt.Errorf("buscar aviso: %w", err)
+	}
 	return paraAviso(l, quem.Papel), nil
 }
