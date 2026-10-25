@@ -19,7 +19,7 @@ func (t *Turno) responder(ctx context.Context, e *execucao, texto string) (ia.Re
 	if e.enviadas >= maxEnvios {
 		return recusa("Já foram 3 mensagens neste turno; espere o cliente responder."), nil
 	}
-	if e.enviadas == 0 {
+	if e.enviadas == 0 && !e.ensaio {
 		if err := t.conferirVelha(ctx, e); err != nil {
 			return ia.Resultado{}, err
 		}
@@ -35,7 +35,18 @@ func (t *Turno) responder(ctx context.Context, e *execucao, texto string) (ia.Re
 	if veto != nil {
 		return t.vetar(ctx, e, veto)
 	}
+	if e.ensaio {
+		return e.guardar(texto), nil
+	}
 	return t.enviar(ctx, e, texto)
+}
+
+// guardar é o envio do ensaio: a resposta fica no teste e conta como enviada para os freios e a repetição.
+func (e *execucao) guardar(texto string) ia.Resultado {
+	e.respostas = append(e.respostas, texto)
+	e.enviadas++
+	e.saidas = append([]string{texto}, e.saidas...)
+	return ok("Mensagem enviada.")
 }
 
 // conferirVelha: antes do 1º envio, mensagem nova do cliente recomeça o turno; passados 120 s, responde mesmo assim.
