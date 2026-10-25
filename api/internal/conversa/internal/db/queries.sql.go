@@ -74,6 +74,23 @@ func (q *Queries) AssumirConversa(ctx context.Context, arg AssumirConversaParams
 	return id, err
 }
 
+const atendimentoDaConversa = `-- name: AtendimentoDaConversa :one
+SELECT atendimento FROM conversas WHERE tenant_id = $1 AND id = $2
+`
+
+type AtendimentoDaConversaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// ia, aguardando_humano ou humano. Sem linha de volta: a conversa não é do tenant.
+func (q *Queries) AtendimentoDaConversa(ctx context.Context, arg AtendimentoDaConversaParams) (string, error) {
+	row := q.db.QueryRow(ctx, atendimentoDaConversa, arg.TenantID, arg.ID)
+	var atendimento string
+	err := row.Scan(&atendimento)
+	return atendimento, err
+}
+
 const atualizarPorEnviada = `-- name: AtualizarPorEnviada :exec
 UPDATE conversas
 SET previa             = CASE WHEN $1 >= ultima_mensagem_em THEN $2 ELSE previa END,
@@ -305,6 +322,76 @@ func (q *Queries) ConteudoDaMensagem(ctx context.Context, arg ConteudoDaMensagem
 	return conteudo, err
 }
 
+const contextoDoAgente = `-- name: ContextoDoAgente :one
+SELECT c.atendimento, c.canal, c.canal_whatsapp_id, c.contato_id, ct.nome AS contato_nome,
+       ct.id_externo AS contato_id_externo, (ct.bloqueado_em IS NOT NULL)::bool AS bloqueado, c.janela_aberta_ate,
+       c.resumo, c.compromissos, ue.id AS ultima_entrada_id, ue.id_externo AS ultima_entrada_id_externo,
+       ue.enviada_em AS ultima_entrada_em, COALESCE(ca.caiu, true)::bool AS canal_caiu
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+LEFT JOIN LATERAL (
+    SELECT (w.caiu_em IS NOT NULL) AS caiu FROM canais_whatsapp w
+    WHERE c.canal = 'whatsapp' AND w.tenant_id = c.tenant_id AND w.id = c.canal_whatsapp_id
+    UNION ALL
+    (SELECT (i.caiu_em IS NOT NULL) FROM canais_instagram i
+     WHERE c.canal = 'instagram' AND i.tenant_id = c.tenant_id
+     ORDER BY i.criado_em, i.id
+     LIMIT 1)) ca ON true
+LEFT JOIN LATERAL (
+    SELECT m.id, m.id_externo, m.enviada_em FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id AND m.direcao = 'entrada'
+    ORDER BY m.enviada_em DESC, m.id DESC
+    LIMIT 1) ue ON true
+WHERE c.tenant_id = $1 AND c.id = $2
+`
+
+type ContextoDoAgenteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type ContextoDoAgenteRow struct {
+	Atendimento            string
+	Canal                  string
+	CanalWhatsappID        pgtype.UUID
+	ContatoID              pgtype.UUID
+	ContatoNome            string
+	ContatoIDExterno       string
+	Bloqueado              bool
+	JanelaAbertaAte        pgtype.Timestamptz
+	Resumo                 string
+	Compromissos           []byte
+	UltimaEntradaID        pgtype.UUID
+	UltimaEntradaIDExterno pgtype.Text
+	UltimaEntradaEm        pgtype.Timestamptz
+	CanalCaiu              bool
+}
+
+// O que o turno do agente lê da conversa (spec 018). Sem entrada ainda: os campos da última entrada vêm nulos.
+// canal_caiu (cenário 3): o canal da conversa tem caiu_em, ou não foi achado. WhatsApp pelo número da conversa;
+// Instagram pela conta mais antiga do tenant, a mesma do CanalDeEnvio.
+func (q *Queries) ContextoDoAgente(ctx context.Context, arg ContextoDoAgenteParams) (ContextoDoAgenteRow, error) {
+	row := q.db.QueryRow(ctx, contextoDoAgente, arg.TenantID, arg.ID)
+	var i ContextoDoAgenteRow
+	err := row.Scan(
+		&i.Atendimento,
+		&i.Canal,
+		&i.CanalWhatsappID,
+		&i.ContatoID,
+		&i.ContatoNome,
+		&i.ContatoIDExterno,
+		&i.Bloqueado,
+		&i.JanelaAbertaAte,
+		&i.Resumo,
+		&i.Compromissos,
+		&i.UltimaEntradaID,
+		&i.UltimaEntradaIDExterno,
+		&i.UltimaEntradaEm,
+		&i.CanalCaiu,
+	)
+	return i, err
+}
+
 const conversaExiste = `-- name: ConversaExiste :one
 SELECT EXISTS (SELECT 1 FROM conversas WHERE tenant_id = $1 AND id = $2)
 `
@@ -520,6 +607,26 @@ func (q *Queries) DevolverConversa(ctx context.Context, arg DevolverConversaPara
 	return id, err
 }
 
+const existeEntradaDepois = `-- name: ExisteEntradaDepois :one
+SELECT EXISTS (
+    SELECT 1 FROM mensagens
+    WHERE tenant_id = $1 AND conversa_id = $2 AND direcao = 'entrada'
+      AND enviada_em > $3::timestamptz)
+`
+
+type ExisteEntradaDepoisParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	Instante   pgtype.Timestamptz
+}
+
+func (q *Queries) ExisteEntradaDepois(ctx context.Context, arg ExisteEntradaDepoisParams) (bool, error) {
+	row := q.db.QueryRow(ctx, existeEntradaDepois, arg.TenantID, arg.ConversaID, arg.Instante)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const falharPresas = `-- name: FalharPresas :many
 UPDATE mensagens m
 SET status = 'falhou', erro_motivo = $1::text
@@ -610,6 +717,33 @@ func (q *Queries) GarantirConversa(ctx context.Context, arg GarantirConversaPara
 	return id, err
 }
 
+const gravarResumo = `-- name: GravarResumo :execrows
+UPDATE conversas
+SET resumo = $1, compromissos = $2, resumo_em = now()
+WHERE tenant_id = $3 AND id = $4
+`
+
+type GravarResumoParams struct {
+	Resumo       string
+	Compromissos []byte
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+}
+
+// compromissos: array JSON de textos. 0 linhas: a conversa não é do tenant.
+func (q *Queries) GravarResumo(ctx context.Context, arg GravarResumoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, gravarResumo,
+		arg.Resumo,
+		arg.Compromissos,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const iniciarConversaDeLead = `-- name: IniciarConversaDeLead :one
 INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em, previa, origem, canal_whatsapp_id)
 VALUES ($1, $2, $3, now(), $4::text, $5::text,
@@ -688,6 +822,47 @@ func (q *Queries) InserirEnviando(ctx context.Context, arg InserirEnviandoParams
 		arg.IgnoraJanela,
 	)
 	var i InserirEnviandoRow
+	err := row.Scan(&i.ID, &i.Canal, &i.EnviadaEm)
+	return i, err
+}
+
+const inserirEnviandoDaIA = `-- name: InserirEnviandoDaIA :one
+INSERT INTO mensagens (tenant_id, conversa_id, canal, direcao, tipo, conteudo, status, enviada_em, autor,
+                       chave_idempotencia)
+SELECT c.tenant_id, c.id, c.canal, 'saida', $1, $2, 'enviando', now(), 'ia',
+       $3::uuid
+FROM conversas c
+WHERE c.tenant_id = $4 AND c.id = $5
+  AND c.atendimento = 'ia' AND c.janela_aberta_ate > now()
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING id, canal, enviada_em
+`
+
+type InserirEnviandoDaIAParams struct {
+	Tipo              string
+	Conteudo          []byte
+	ChaveIdempotencia pgtype.UUID
+	TenantID          pgtype.UUID
+	ConversaID        pgtype.UUID
+}
+
+type InserirEnviandoDaIARow struct {
+	ID        pgtype.UUID
+	Canal     string
+	EnviadaEm pgtype.Timestamptz
+}
+
+// Só com a conversa na IA e a janela aberta: sem linha de volta, ou a chave já existia (MensagemPorChave) ou a
+// conversa não deixa enviar (ContextoDoAgente diz por quê). O canal vem da conversa, que também prova o tenant.
+func (q *Queries) InserirEnviandoDaIA(ctx context.Context, arg InserirEnviandoDaIAParams) (InserirEnviandoDaIARow, error) {
+	row := q.db.QueryRow(ctx, inserirEnviandoDaIA,
+		arg.Tipo,
+		arg.Conteudo,
+		arg.ChaveIdempotencia,
+		arg.TenantID,
+		arg.ConversaID,
+	)
+	var i InserirEnviandoDaIARow
 	err := row.Scan(&i.ID, &i.Canal, &i.EnviadaEm)
 	return i, err
 }
@@ -1702,6 +1877,89 @@ func (q *Queries) UltimaEntrada(ctx context.Context, arg UltimaEntradaParams) (p
 	return em, err
 }
 
+const ultimasMensagens = `-- name: UltimasMensagens :many
+SELECT direcao, autor, tipo, conteudo, enviada_em
+FROM mensagens
+WHERE tenant_id = $1 AND conversa_id = $2
+ORDER BY enviada_em DESC, id DESC
+LIMIT $3
+`
+
+type UltimasMensagensParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	Limite     int32
+}
+
+type UltimasMensagensRow struct {
+	Direcao   string
+	Autor     pgtype.Text
+	Tipo      string
+	Conteudo  []byte
+	EnviadaEm pgtype.Timestamptz
+}
+
+// Mais nova primeiro; o chamador inverte para a ordem da conversa.
+func (q *Queries) UltimasMensagens(ctx context.Context, arg UltimasMensagensParams) ([]UltimasMensagensRow, error) {
+	rows, err := q.db.Query(ctx, ultimasMensagens, arg.TenantID, arg.ConversaID, arg.Limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UltimasMensagensRow
+	for rows.Next() {
+		var i UltimasMensagensRow
+		if err := rows.Scan(
+			&i.Direcao,
+			&i.Autor,
+			&i.Tipo,
+			&i.Conteudo,
+			&i.EnviadaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ultimasSaidas = `-- name: UltimasSaidas :many
+SELECT conteudo
+FROM mensagens
+WHERE tenant_id = $1 AND conversa_id = $2 AND direcao = 'saida' AND tipo = 'text'
+ORDER BY enviada_em DESC, id DESC
+LIMIT 20
+`
+
+type UltimasSaidasParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+// As 20 últimas saídas de texto, para o veto de repetição (spec 018, cenário 19).
+func (q *Queries) UltimasSaidas(ctx context.Context, arg UltimasSaidasParams) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, ultimasSaidas, arg.TenantID, arg.ConversaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var conteudo []byte
+		if err := rows.Scan(&conteudo); err != nil {
+			return nil, err
+		}
+		items = append(items, conteudo)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const verConversa = `-- name: VerConversa :one
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
@@ -1805,5 +2063,28 @@ func (q *Queries) VerConversa(ctx context.Context, arg VerConversaParams) (VerCo
 		&i.ParadaDesde,
 		&i.ParadaMotivo,
 	)
+	return i, err
+}
+
+const verResumo = `-- name: VerResumo :one
+SELECT resumo, compromissos, resumo_em FROM conversas
+WHERE tenant_id = $1 AND id = $2
+`
+
+type VerResumoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type VerResumoRow struct {
+	Resumo       string
+	Compromissos []byte
+	ResumoEm     pgtype.Timestamptz
+}
+
+func (q *Queries) VerResumo(ctx context.Context, arg VerResumoParams) (VerResumoRow, error) {
+	row := q.db.QueryRow(ctx, verResumo, arg.TenantID, arg.ID)
+	var i VerResumoRow
+	err := row.Scan(&i.Resumo, &i.Compromissos, &i.ResumoEm)
 	return i, err
 }

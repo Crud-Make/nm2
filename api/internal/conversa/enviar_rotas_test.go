@@ -49,7 +49,8 @@ func (f *metaFalsa) quantos() int {
 
 type envioDeTeste struct {
 	caixaDeTeste
-	meta *metaFalsa
+	meta   *metaFalsa
+	modulo *Modulo
 }
 
 func novoEnvioDeTeste(t *testing.T, e escritorio) envioDeTeste {
@@ -62,7 +63,7 @@ func novoEnvioDeTeste(t *testing.T, e escritorio) envioDeTeste {
 	nomes := func(context.Context, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]string, error) { return nil, nil }
 	m := New(e.pool, midias)
 	rotas := append(m.RotasCaixa(s, nomes), m.RotasEnvio(s, map[string]Enviador{"whatsapp": f, "instagram": f})...)
-	return envioDeTeste{caixaDeTeste: caixaDeTeste{h: servidor.New(e.pool, "teste", rotas...), sessao: s}, meta: f}
+	return envioDeTeste{caixaDeTeste: caixaDeTeste{h: servidor.New(e.pool, "teste", rotas...), sessao: s}, meta: f, modulo: m}
 }
 
 func (c envioDeTeste) postar(t *testing.T, token, caminho, tipo string, corpo []byte) (int, map[string]any) {

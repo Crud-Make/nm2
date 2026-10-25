@@ -1,0 +1,211 @@
+package agente
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/contato"
+	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+// Tetos do que o modelo devolve, para a ficha não receber texto sem fim.
+const (
+	maxResumo       = 2000
+	maxCompromissos = 10
+	maxCompromisso  = 200
+	maxNome         = 80
+)
+
+// formatoFechamento fica no fim do sistema estável: o formato da saída não depende do escritório.
+const formatoFechamento = `
+Responda só com um JSON, sem texto antes ou depois, neste formato:
+{"resumo": "...", "compromissos": ["..."], "nomeDoContato": ""}
+nomeDoContato fica vazio se o cliente não disse o próprio nome.`
+
+const pedidoDeCorrecao = "A resposta não era um JSON válido no formato pedido. Responda só com o JSON."
+
+// FechamentoArgs pede o fechamento de uma conversa depois do turno (spec 018, cenário 22).
+type FechamentoArgs struct {
+	TenantID   string `json:"tenant_id"`
+	ConversaID string `json:"conversa_id"`
+}
+
+// Kind é o nome do job na fila.
+func (FechamentoArgs) Kind() string { return "agente.fechamento" }
+
+// InsertOpts limita as tentativas: cada uma chama o modelo e custa.
+func (FechamentoArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 5} }
+
+// Fechador é o worker do papel Operador: lê a conversa e grava resumo, compromissos e o nome do contato.
+// Não tem ferramenta de envio: quem fala com o cliente é só o turno (cenário 21).
+type Fechador struct {
+	river.WorkerDefaults[FechamentoArgs]
+	pool   *pgxpool.Pool
+	modelo ia.Modelo
+}
+
+// NewFechador recebe o pool e o modelo de fora porque o main é o dono do ciclo de vida deles.
+func NewFechador(pool *pgxpool.Pool, modelo ia.Modelo) *Fechador {
+	return &Fechador{pool: pool, modelo: modelo}
+}
+
+// Timeout cobre duas chamadas ao modelo (a 2ª é a correção), cada uma com o teto de 120 s do pacote ia.
+func (*Fechador) Timeout(*river.Job[FechamentoArgs]) time.Duration { return 5 * time.Minute }
+
+// fechamento é o que o modelo devolve.
+type fechamento struct {
+	Resumo        string   `json:"resumo"`
+	Compromissos  []string `json:"compromissos"`
+	NomeDoContato string   `json:"nomeDoContato"`
+}
+
+// Work só roda com o Operador ligado; a chamada ao modelo fica fora da transação.
+func (f *Fechador) Work(ctx context.Context, job *river.Job[FechamentoArgs]) error {
+	var tenant, conv pgtype.UUID
+	if tenant.Scan(job.Args.TenantID) != nil || conv.Scan(job.Args.ConversaID) != nil {
+		return river.JobCancel(errors.New("ids do job inválidos"))
+	}
+	papel, err := db.New(f.pool).LerPapelParaTurno(ctx, db.LerPapelParaTurnoParams{TenantID: tenant, Papel: PapelOperador})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !papel.Ligado) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("ler papel operador: %w", err)
+	}
+	c, err := conversa.ContextoDoAgente(ctx, f.pool, tenant, conv)
+	if errors.Is(err, conversa.ErrNaoEncontrada) {
+		return river.JobCancel(err)
+	}
+	if err != nil {
+		return fmt.Errorf("contexto do fechamento: %w", err)
+	}
+	fe, uso, err := f.perguntar(ctx, pedidoDoFechamento(papel.Instrucoes, c))
+	if errors.Is(err, ia.ErrChaveRecusada) || errors.Is(err, ia.ErrRecusado) || errors.Is(err, errJSONInvalido) {
+		return river.JobCancel(err)
+	}
+	if err != nil {
+		return err
+	}
+	if err := f.gravar(ctx, tenant, conv, c.ContatoID, fe); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "agente.fechamento.concluido", "tenant_id", job.Args.TenantID, "conversa_id", job.Args.ConversaID,
+		"modelo", uso.Modelo, "tokens_entrada", uso.Entrada, "tokens_saida", uso.Saida, "custo_centavos", uso.CustoCentavos)
+	return nil
+}
+
+var errJSONInvalido = errors.New("fechamento: o modelo não devolveu o JSON pedido")
+
+// perguntar chama o modelo e, se o JSON vier inválido, pede uma correção (uma vez só).
+func (f *Fechador) perguntar(ctx context.Context, p ia.Pedido) (fechamento, ia.Uso, error) {
+	var total ia.Uso
+	for tentativa := range 2 {
+		r, err := f.modelo.Conversar(ctx, p)
+		if err != nil {
+			return fechamento{}, total, fmt.Errorf("chamar modelo: %w", err)
+		}
+		total = somar(total, r.Uso)
+		if fe, ok := lerFechamento(r.Texto); ok {
+			return fe, total, nil
+		}
+		slog.WarnContext(ctx, "agente.fechamento.json_invalido", "tentativa", tentativa+1)
+		p.Mensagens = append(p.Mensagens, r.Mensagem(), ia.Mensagem{Papel: ia.PapelUsuario, Texto: pedidoDeCorrecao})
+	}
+	return fechamento{}, total, errJSONInvalido
+}
+
+func somar(a, b ia.Uso) ia.Uso {
+	return ia.Uso{
+		Modelo: b.Modelo, Entrada: a.Entrada + b.Entrada, Saida: a.Saida + b.Saida,
+		CacheLida: a.CacheLida + b.CacheLida, CacheEscrita: a.CacheEscrita + b.CacheEscrita,
+		CustoCentavos: a.CustoCentavos + b.CustoCentavos,
+	}
+}
+
+// pedidoDoFechamento monta o pedido sem ferramentas: o resumo anterior entra e sai acumulado (cenário 23).
+func pedidoDoFechamento(instrucoes string, c conversa.Contexto) ia.Pedido {
+	var v strings.Builder
+	fmt.Fprintf(&v, "Resumo anterior: %s\n", vazioOu(c.Resumo))
+	fmt.Fprintf(&v, "Compromissos anteriores: %s\n", vazioOu(strings.Join(c.Compromissos, "; ")))
+	fmt.Fprintf(&v, "Nome na ficha: %s\n", vazioOu(c.ContatoNome))
+	var conversaTexto strings.Builder
+	for _, m := range c.Mensagens {
+		quem := "Escritório"
+		if m.Direcao == "entrada" {
+			quem = "Cliente"
+		}
+		fmt.Fprintf(&conversaTexto, "[%s] %s: %s\n", m.EnviadaEm.UTC().Format("02/01 15:04"), quem, m.Texto)
+	}
+	return ia.Pedido{
+		Modelo:    ia.ModeloRapido,
+		Estavel:   instrucoes + "\n" + formatoFechamento,
+		Volatil:   v.String(),
+		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "Conversa (as últimas mensagens):\n" + conversaTexto.String()}},
+		MaxTokens: 1024,
+	}
+}
+
+func vazioOu(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return "(vazio)"
+	}
+	return s
+}
+
+// lerFechamento aceita o JSON mesmo cercado de texto ou de bloco de código; resumo vazio é inválido.
+func lerFechamento(texto string) (fechamento, bool) {
+	ini, fim := strings.Index(texto, "{"), strings.LastIndex(texto, "}")
+	if ini < 0 || fim < ini {
+		return fechamento{}, false
+	}
+	var fe fechamento
+	if json.Unmarshal([]byte(texto[ini:fim+1]), &fe) != nil {
+		return fechamento{}, false
+	}
+	fe.Resumo = cortar(strings.TrimSpace(fe.Resumo), maxResumo)
+	fe.NomeDoContato = cortar(strings.TrimSpace(fe.NomeDoContato), maxNome)
+	compromissos := make([]string, 0, len(fe.Compromissos))
+	for _, c := range fe.Compromissos {
+		if c = strings.TrimSpace(c); c != "" && len(compromissos) < maxCompromissos {
+			compromissos = append(compromissos, cortar(c, maxCompromisso))
+		}
+	}
+	fe.Compromissos = compromissos
+	return fe, fe.Resumo != ""
+}
+
+func cortar(s string, teto int) string {
+	if utf8.RuneCountInString(s) <= teto {
+		return s
+	}
+	return string([]rune(s)[:teto])
+}
+
+// gravar põe resumo, compromissos e o nome (só se a ficha está sem nome) numa transação.
+func (f *Fechador) gravar(ctx context.Context, tenant, conv, contatoID pgtype.UUID, fe fechamento) error {
+	return pgx.BeginFunc(ctx, f.pool, func(tx pgx.Tx) error {
+		if err := conversa.GravarResumo(ctx, tx, tenant, conv, fe.Resumo, fe.Compromissos); err != nil {
+			return fmt.Errorf("gravar resumo: %w", err)
+		}
+		if fe.NomeDoContato == "" {
+			return nil
+		}
+		if _, err := contato.PreencherNomeSeVazio(ctx, tx, tenant, contatoID, fe.NomeDoContato); err != nil {
+			return fmt.Errorf("gravar nome: %w", err)
+		}
+		return nil
+	})
+}

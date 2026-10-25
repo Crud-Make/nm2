@@ -1,7 +1,7 @@
 import { linkOptions } from "@tanstack/react-router";
 import type { ComponentType } from "react";
 
-import { IconeAgenda, IconeCaixa, IconeConexoes, IconeTemplates } from "./icones";
+import { IconeAgenda, IconeAgente, IconeCaixa, IconeConexoes, IconeTemplates } from "./icones";
 
 export type IdDoGrupo = "atendimento" | "crm" | "agentes" | "canais";
 
@@ -13,6 +13,7 @@ const LINK_DA_CAIXA = linkOptions({
 });
 const LINK_DAS_CONEXOES = linkOptions({ to: "/conexoes" });
 const LINK_DOS_TEMPLATES = linkOptions({ to: "/templates" });
+const LINK_DO_AGENTE = linkOptions({ to: "/agente" });
 // /agenda só redireciona para /conexoes (router.tsx): sem tela própria, o item fica tela: false
 const LINK_DA_AGENDA = linkOptions({ to: "/agenda" });
 
@@ -21,10 +22,11 @@ export type LinkDoMenu =
   | typeof LINK_DA_CAIXA
   | typeof LINK_DAS_CONEXOES
   | typeof LINK_DOS_TEMPLATES
+  | typeof LINK_DO_AGENTE
   | typeof LINK_DA_AGENDA;
 
 export interface ItemDoMenu {
-  id: "caixa" | "agenda" | "conexoes" | "templates";
+  id: "caixa" | "agenda" | "agente" | "conexoes" | "templates";
   rotulo: string;
   link: LinkDoMenu;
   Icone: ComponentType;
@@ -38,7 +40,7 @@ export interface GrupoDoMenu {
   itens: readonly ItemDoMenu[];
 }
 
-// ordem fixa da spec 014; CRM e Agentes de IA entram sozinhos quando ganharem a primeira tela
+// ordem fixa da spec 014; o CRM entra sozinho quando ganhar a primeira tela
 export const GRUPOS_DO_MENU: readonly GrupoDoMenu[] = [
   {
     id: "atendimento",
@@ -55,7 +57,13 @@ export const GRUPOS_DO_MENU: readonly GrupoDoMenu[] = [
     ],
   },
   { id: "crm", titulo: "CRM", itens: [] },
-  { id: "agentes", titulo: "Agentes de IA", itens: [] },
+  {
+    id: "agentes",
+    titulo: "Agentes de IA",
+    itens: [
+      { id: "agente", rotulo: "Agente", link: LINK_DO_AGENTE, Icone: IconeAgente, tela: true },
+    ],
+  },
   {
     id: "canais",
     titulo: "Canais",

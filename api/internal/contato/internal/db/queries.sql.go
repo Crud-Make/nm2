@@ -168,6 +168,26 @@ func (q *Queries) NomesPorIds(ctx context.Context, arg NomesPorIdsParams) ([]Nom
 	return items, nil
 }
 
+const preencherNomeSeVazio = `-- name: PreencherNomeSeVazio :execrows
+UPDATE contatos SET nome = $1
+WHERE tenant_id = $2 AND id = $3 AND nome = ''
+`
+
+type PreencherNomeSeVazioParams struct {
+	Nome     string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// O nome que o cliente disse na conversa (spec 018) só entra se o contato ainda não tem nome; 0 linhas: já tinha.
+func (q *Queries) PreencherNomeSeVazio(ctx context.Context, arg PreencherNomeSeVazioParams) (int64, error) {
+	result, err := q.db.Exec(ctx, preencherNomeSeVazio, arg.Nome, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const registrarBloqueio = `-- name: RegistrarBloqueio :exec
 INSERT INTO bloqueios_contato (tenant_id, contato_id, motivo, mensagem_id, usuario_id)
 VALUES ($1, $2, $3, $4, $5)

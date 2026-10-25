@@ -19,6 +19,7 @@ type Config struct {
 	MidiaDir             string // volume onde a mídia fica (decisão 008)
 	MidiaChaveURL        string // base64 de 32 bytes; assina a URL pública da mídia do Instagram
 	APIURLPublica        string // como a Meta alcança a API, sem barra no fim
+	AnthropicAPIKey      string // opcional: vazia, o agente de IA não liga (decisão 010); nunca no log
 }
 
 // Carregar recebe getenv injetado para o teste não depender do ambiente do processo.
@@ -34,6 +35,7 @@ func Carregar(getenv func(string) string) (Config, error) {
 		MidiaDir:             getenv("MIDIA_DIR"),
 		MidiaChaveURL:        getenv("MIDIA_CHAVE_URL"),
 		APIURLPublica:        strings.TrimSuffix(getenv("API_URL_PUBLICA"), "/"),
+		AnthropicAPIKey:      getenv("ANTHROPIC_API_KEY"),
 	}
 	if c.Endereco == "" {
 		c.Endereco = ":8080"
