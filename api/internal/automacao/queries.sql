@@ -148,3 +148,13 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND contato_id = sqlc.arg(contato_id) AND 
 -- Exceção ao filtro de tenant: limpeza de 90 dias, em lotes pelo id (uuidv7 cresce com o tempo); repetir até 0.
 DELETE FROM execucoes_automacao
 WHERE id IN (SELECT x.id FROM execucoes_automacao x WHERE x.id < uuidv7(- interval '90 days') ORDER BY x.id LIMIT 1000);
+
+-- name: ExisteRegraAtiva :one
+-- Quem emite o evento só enfileira o job se alguma regra ligada assina o gatilho.
+SELECT EXISTS (SELECT 1 FROM regras_automacao
+               WHERE tenant_id = sqlc.arg(tenant_id) AND gatilho = sqlc.arg(gatilho) AND ativa);
+
+-- name: AvisarAutomacaoAlterada :exec
+SELECT pg_notify('conversas', json_build_object(
+           'tenantId', sqlc.arg(tenant_id)::uuid, 'automacaoId', sqlc.arg(automacao_id)::uuid,
+           'tipo', 'automacao.alterada.v1')::text);

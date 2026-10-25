@@ -21,9 +21,10 @@ const (
 	AgendaDesconectada Tipo = "agenda_desconectada"
 	TemplateReprovado  Tipo = "template_reprovado"
 	WebhookPausado     Tipo = "webhook_pausado"
+	AutomacaoFalhando  Tipo = "automacao_falhando"
 )
 
-var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, WebhookPausado}
+var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, WebhookPausado, AutomacaoFalhando}
 
 func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
 

@@ -44,6 +44,44 @@ func (q *Queries) AbrirAviso(ctx context.Context, arg AbrirAvisoParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const abrirAvisoEspacado = `-- name: AbrirAvisoEspacado :execrows
+INSERT INTO avisos (tenant_id, tipo, gravidade, titulo, corpo, ref_tipo, ref_id)
+SELECT $1, $2, $3, $4, $5, $6, $7
+WHERE NOT EXISTS (SELECT 1 FROM avisos a
+                  WHERE a.tenant_id = $1 AND a.tipo = $2 AND a.ref_id IS NOT DISTINCT FROM $7
+                    AND a.criado_em > now() - $8::interval)
+ON CONFLICT (tenant_id, tipo, ref_id) WHERE status = 'aberto' DO NOTHING
+`
+
+type AbrirAvisoEspacadoParams struct {
+	TenantID  pgtype.UUID
+	Tipo      string
+	Gravidade string
+	Titulo    string
+	Corpo     string
+	RefTipo   pgtype.Text
+	RefID     pgtype.UUID
+	Intervalo pgtype.Interval
+}
+
+// Como AbrirAviso, mas só se nenhum igual (aberto ou resolvido) nasceu dentro do intervalo.
+func (q *Queries) AbrirAvisoEspacado(ctx context.Context, arg AbrirAvisoEspacadoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, abrirAvisoEspacado,
+		arg.TenantID,
+		arg.Tipo,
+		arg.Gravidade,
+		arg.Titulo,
+		arg.Corpo,
+		arg.RefTipo,
+		arg.RefID,
+		arg.Intervalo,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const abrirAvisos = `-- name: AbrirAvisos :execrows
 INSERT INTO avisos (tenant_id, tipo, gravidade, titulo, corpo, ref_tipo, ref_id)
 SELECT unnest($1::uuid[]), unnest($2::text[]), unnest($3::text[]), unnest($4::text[]),

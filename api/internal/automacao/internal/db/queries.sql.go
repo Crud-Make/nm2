@@ -93,6 +93,22 @@ func (q *Queries) AtualizarExecucao(ctx context.Context, arg AtualizarExecucaoPa
 	return result.RowsAffected(), nil
 }
 
+const avisarAutomacaoAlterada = `-- name: AvisarAutomacaoAlterada :exec
+SELECT pg_notify('conversas', json_build_object(
+           'tenantId', $1::uuid, 'automacaoId', $2::uuid,
+           'tipo', 'automacao.alterada.v1')::text)
+`
+
+type AvisarAutomacaoAlteradaParams struct {
+	TenantID    pgtype.UUID
+	AutomacaoID pgtype.UUID
+}
+
+func (q *Queries) AvisarAutomacaoAlterada(ctx context.Context, arg AvisarAutomacaoAlteradaParams) error {
+	_, err := q.db.Exec(ctx, avisarAutomacaoAlterada, arg.TenantID, arg.AutomacaoID)
+	return err
+}
+
 const conversasSemResposta = `-- name: ConversasSemResposta :many
 SELECT c.id, c.contato_id, c.ultima_mensagem_em, ur.enviada_em AS ancora
 FROM conversas c
@@ -319,6 +335,24 @@ func (q *Queries) ExecucoesAguardandoVencidas(ctx context.Context) ([]ExecucoesA
 		return nil, err
 	}
 	return items, nil
+}
+
+const existeRegraAtiva = `-- name: ExisteRegraAtiva :one
+SELECT EXISTS (SELECT 1 FROM regras_automacao
+               WHERE tenant_id = $1 AND gatilho = $2 AND ativa)
+`
+
+type ExisteRegraAtivaParams struct {
+	TenantID pgtype.UUID
+	Gatilho  string
+}
+
+// Quem emite o evento só enfileira o job se alguma regra ligada assina o gatilho.
+func (q *Queries) ExisteRegraAtiva(ctx context.Context, arg ExisteRegraAtivaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, existeRegraAtiva, arg.TenantID, arg.Gatilho)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const inserirExecucao = `-- name: InserirExecucao :one
