@@ -7,6 +7,7 @@ import { criarHandlersDeCaptacao } from "@/features/captacao/mocks";
 import { criarHandlersDeConexoes } from "@/features/conexoes/mocks";
 import { criarHandlersDeTemplates } from "@/features/templates/mocks";
 import { criarHandlersDeMovimentacoes } from "@/features/movimentacoes/mocks";
+import { criarHandlersDeWebhookDeSaida } from "@/features/webhook-de-saida/mocks";
 import { criarHandlersDeSessao, usuarioDeExemplo } from "@/features/login/mocks";
 
 // só com `pnpm dev:mock`: a API inteira responde do navegador, sem o back
@@ -21,6 +22,7 @@ export async function iniciarMocks() {
     ...criarHandlersDeTemplates({ latencia: 300 }),
     ...criarHandlersDaAgenda({}),
     ...criarHandlersDeAvisos({ latencia: 300 }),
+    ...criarHandlersDeWebhookDeSaida({ latencia: 300 }),
   );
   await worker.start({ onUnhandledRequest: "bypass" });
 }

@@ -20,6 +20,7 @@ import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/moviment
 import { TelaDaAgenda, type ResultadoDaConexao } from "@/features/agenda";
 import { TelaDeConexoes, type CartaoAberto } from "@/features/conexoes";
 import { TelaDeFontes } from "@/features/captacao";
+import { TelaDeDestinos } from "@/features/webhook-de-saida";
 import { TelaDeTemplates } from "@/features/templates";
 import { CentralDeAvisos } from "@/features/avisos";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
@@ -119,7 +120,12 @@ function validarConexoes(busca: Record<string, unknown>): BuscaDeConexoes {
   return {
     conexao: conexao === "ok" || conexao === "erro" ? conexao : undefined,
     aberto:
-      aberto === "outlook" || aberto === "google_agenda" || aberto === "leads" ? aberto : undefined,
+      aberto === "outlook" ||
+      aberto === "google_agenda" ||
+      aberto === "leads" ||
+      aberto === "avisar"
+        ? aberto
+        : undefined,
     semCliente: semCliente === 1 || semCliente === "1" ? 1 : undefined,
     movimentacao:
       typeof movimentacao === "string" && movimentacao !== "" ? movimentacao : undefined,
@@ -160,6 +166,7 @@ const conexoes = createRoute({
         movimentacoes={movimentacoes}
         agenda={<TelaDaAgenda conexao={busca.conexao} />}
         leads={<TelaDeFontes admin={admin} />}
+        avisar={<TelaDeDestinos />}
       />
     );
   },
