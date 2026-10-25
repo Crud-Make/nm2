@@ -165,7 +165,7 @@ hub (plataforma): 1 conexão dedicada; LISTEN no canal do tenant na 1ª tela del
 | `POST /v1/conversas/{id}/lida` | `sessao` | `atendente` | `sessao` | 240/min por sessão; corpo 1 KB | — | `nao`: "não lida" é o sinal para o humano; o agente marcar esconderia a mensagem da equipe |
 | `POST /v1/conversas/{id}/assumir` | `sessao` | `atendente` | `sessao` | 60/min por sessão; corpo 0 | — | `nao`: assumir é o humano tirando a conversa do agente |
 | `POST /v1/conversas/{id}/devolver` | `sessao` | `atendente` | `sessao` | 60/min por sessão; corpo 0 | — | `nao`: devolver é decisão humana; o agente passa ao humano pela parte C |
-| `GET /v1/eventos` (SSE) | `sessao` | `atendente` | `sessao` | 10 conexões por usuário; buffer de 64 avisos | — | `nao`: agentes escutam os eventos pela fila River (decisão 001), não pelo stream da tela |
+| `GET /v1/eventos` (SSE) | `sessao` | `atendente` | `sessao` | 30 aberturas/min por sessão; 10 conexões por usuário; buffer de 64 avisos | — | `nao`: agentes escutam os eventos pela fila River (decisão 001), não pelo stream da tela |
 
 - **Por que leitura é `executar`:** ler não muda estado, então `sugerir` ou `com-aprovacao` não teriam o que
   segurar. A trava é a mesma do atendente: sessão, tenant, papel e rate limit (decisão 007). São as ferramentas

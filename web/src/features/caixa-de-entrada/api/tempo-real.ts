@@ -1,33 +1,30 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { z } from "zod";
 
 import { chaves } from "./chaves";
 
 const ROTA = "/v1/eventos";
 
-interface Aviso {
-  tipo: string;
-  conversaId: string;
-}
+// o servidor manda {tipo, conversaId} (decisão 005: zod na borda do SSE)
+const esquemaDoAviso = z.object({ tipo: z.string(), conversaId: z.string() });
 
-// o servidor manda {tipo, conversaId}; o que vier fora disso é descartado em silêncio
+type Aviso = z.infer<typeof esquemaDoAviso>;
+
+// o que vier fora do esquema é descartado em silêncio; o REST continua sendo a verdade
 function lerAviso(dado: unknown): Aviso | undefined {
   if (typeof dado !== "string") return undefined;
-  let valor: unknown;
   try {
-    valor = JSON.parse(dado);
+    const leitura = esquemaDoAviso.safeParse(JSON.parse(dado));
+    return leitura.success ? leitura.data : undefined;
   } catch {
     return undefined;
   }
-  if (typeof valor !== "object" || valor === null) return undefined;
-  const { tipo, conversaId } = valor as Record<string, unknown>;
-  if (typeof tipo !== "string" || typeof conversaId !== "string") return undefined;
-  return { tipo, conversaId };
 }
 
 function aplicarAviso(queryClient: QueryClient, aviso: Aviso) {
   void queryClient.invalidateQueries({ queryKey: chaves.listas });
-  void queryClient.invalidateQueries({ queryKey: ["conversas", "contagem"] });
+  void queryClient.invalidateQueries({ queryKey: chaves.contagens });
   // a chave da conversa é prefixo das mensagens dela
   void queryClient.invalidateQueries({ queryKey: chaves.conversa(aviso.conversaId) });
 }

@@ -6,11 +6,12 @@ export const chaves = {
   listas: ["conversas", "lista"] as const,
   lista: ({ aba, canal, naoLidas, busca }: FiltrosDaCaixa) =>
     ["conversas", "lista", { aba, canal, naoLidas, busca }] as const,
+  contagens: ["conversas", "contagem"] as const,
   contagem: ({ canal, naoLidas, busca }: FiltrosDaCaixa) =>
     ["conversas", "contagem", { canal, naoLidas, busca }] as const,
   conversa: (id: string) => ["conversas", "item", id] as const,
   mensagens: (id: string) => ["conversas", "item", id, "mensagens"] as const,
 };
 
-// sem SSE na parte A: lista e conversa aberta se releem a cada 15 s (spec 003)
+// reserva do tempo real: o SSE antecipa, e se um aviso se perder a releitura a cada 15 s acerta (spec 003, cenário 20)
 export const INTERVALO_DE_ATUALIZACAO = 15_000;
