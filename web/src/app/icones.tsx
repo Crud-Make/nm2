@@ -110,3 +110,23 @@ export function IconeAgente() {
     </svg>
   );
 }
+
+// folha com uma pena: peça escrita
+export function IconeMinutoNM() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-4.5 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M12 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8l4 4v4" />
+      <path d="M9 9h5M9 13h3" />
+      <path d="m14.5 20.5 5.5-5.5a1.4 1.4 0 0 0-2-2l-5.5 5.5-.5 2.5z" />
+    </svg>
+  );
+}

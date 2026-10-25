@@ -1,0 +1,110 @@
+import { useState } from "react";
+
+import { Button } from "@/ui/button";
+
+import { useDescartarMinuta, useTentarDeNovo, type Minuta } from "../api/minutas";
+import { formatarCusto, formatarDataHora } from "../formatacao";
+import { EstadoDaMinuta } from "./estado-da-minuta";
+
+export const COLUNAS =
+  "grid gap-x-6 gap-y-1 md:grid-cols-[minmax(0,1fr)_minmax(0,12rem)_9rem_6rem_11rem] md:items-center";
+
+interface Props {
+  minuta: Minuta;
+  mostrarCliente: boolean;
+  aoAbrir: (id: string) => void;
+}
+
+export function LinhaDaMinuta({ minuta, mostrarCliente, aoAbrir }: Props) {
+  return (
+    <li className="py-3">
+      <div className={COLUNAS}>
+        <div className="min-w-0">
+          {minuta.estado === "pronta" ? (
+            <button
+              type="button"
+              className="truncate text-left font-medium hover:underline"
+              onClick={() => aoAbrir(minuta.id)}
+            >
+              {minuta.titulo}
+            </button>
+          ) : (
+            <p className="truncate font-medium">{minuta.titulo}</p>
+          )}
+          {mostrarCliente && minuta.contatoNome !== undefined && (
+            <p className="truncate text-sm text-muted-foreground">{minuta.contatoNome}</p>
+          )}
+        </div>
+        <EstadoDaMinuta estado={minuta.estado} />
+        <p className="text-sm text-muted-foreground tabular-nums">
+          {formatarDataHora(minuta.criadaEm)}
+        </p>
+        <p className="text-sm tabular-nums md:text-right">{formatarCusto(minuta.custoCentavos)}</p>
+        <AcoesDaMinuta minuta={minuta} aoAbrir={aoAbrir} />
+      </div>
+      {minuta.estado === "falhou" && minuta.motivoFalha !== undefined && (
+        <p className="mt-1 text-sm text-destructive">{minuta.motivoFalha}</p>
+      )}
+    </li>
+  );
+}
+
+function AcoesDaMinuta({ minuta, aoAbrir }: Omit<Props, "mostrarCliente">) {
+  const tentar = useTentarDeNovo();
+  return (
+    <div className="flex flex-wrap items-center gap-1 md:justify-self-end">
+      {minuta.estado === "pronta" && (
+        <Button variante="contorno" className="h-8" onClick={() => aoAbrir(minuta.id)}>
+          Abrir minuta
+        </Button>
+      )}
+      {minuta.estado === "falhou" && (
+        <Button
+          variante="contorno"
+          className="h-8"
+          disabled={tentar.isPending}
+          onClick={() => tentar.mutate(minuta.id)}
+        >
+          {tentar.isPending ? "Pedindo…" : "Tentar de novo"}
+        </Button>
+      )}
+      {(minuta.estado === "pronta" || minuta.estado === "falhou") && (
+        <Descartar minutaId={minuta.id} />
+      )}
+      {tentar.isError && (
+        <p role="alert" className="w-full text-sm text-destructive">
+          Não foi possível pedir de novo. Tente em instantes.
+        </p>
+      )}
+    </div>
+  );
+}
+
+// descartar não tem volta: pede um segundo clique
+function Descartar({ minutaId }: { minutaId: string }) {
+  const descartar = useDescartarMinuta();
+  const [confirmando, setConfirmando] = useState(false);
+  return (
+    <>
+      {confirmando ? (
+        <Button
+          variante="fantasma"
+          className="h-8 text-destructive"
+          disabled={descartar.isPending}
+          onClick={() => descartar.mutate(minutaId)}
+        >
+          Confirmar descarte
+        </Button>
+      ) : (
+        <Button variante="fantasma" className="h-8" onClick={() => setConfirmando(true)}>
+          Descartar
+        </Button>
+      )}
+      {descartar.isError && (
+        <p role="alert" className="w-full text-sm text-destructive">
+          Não foi possível descartar. Tente de novo.
+        </p>
+      )}
+    </>
+  );
+}
