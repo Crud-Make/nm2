@@ -132,3 +132,67 @@ func TestInserirEnviandoDaIASoNaIAComJanela(t *testing.T) {
 		t.Fatalf("uma saída: %v %v", saidas, err)
 	}
 }
+
+// canalCaiu lê o canal_caiu do contexto da conversa.
+func canalCaiu(t *testing.T, q *db.Queries, tenant, conversa pgtype.UUID) bool {
+	t.Helper()
+	c, err := q.ContextoDoAgente(t.Context(), db.ContextoDoAgenteParams{TenantID: tenant, ID: conversa})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.CanalCaiu
+}
+
+func exec(t *testing.T, tx pgx.Tx, sql string, args ...any) {
+	t.Helper()
+	if _, err := tx.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Cenário 3: o agente não responde por canal caído, nem por canal que não acha (inclusive o de outro tenant).
+func TestContextoCanalCaiu(t *testing.T) {
+	tx, q := preparar(t)
+	a, conversa := conversaComEntrada(t, tx)
+	b, _ := conversaComEntrada(t, tx)
+
+	if !canalCaiu(t, q, a, conversa) {
+		t.Fatal("conversa do WhatsApp sem número achado conta como caída")
+	}
+	var numeroB, numeroA pgtype.UUID
+	const numero = `INSERT INTO canais_whatsapp (tenant_id, waba_id, phone_number_id, token_hash, verify_token_hash)
+		SELECT $1, 'waba', p, sha256(p::bytea), sha256(p::bytea) FROM (SELECT uuidv7()::text AS p) n RETURNING id`
+	if err := tx.QueryRow(t.Context(), numero, b).Scan(&numeroB); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, tx, `UPDATE conversas SET canal_whatsapp_id = $2 WHERE id = $1`, conversa, numeroB)
+	if !canalCaiu(t, q, a, conversa) {
+		t.Fatal("número de outro tenant não vale como canal da conversa")
+	}
+	if err := tx.QueryRow(t.Context(), numero, a).Scan(&numeroA); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, tx, `UPDATE conversas SET canal_whatsapp_id = $2 WHERE id = $1`, conversa, numeroA)
+	if canalCaiu(t, q, a, conversa) {
+		t.Fatal("número do tenant no ar")
+	}
+	exec(t, tx, `UPDATE canais_whatsapp SET caiu_em = now() WHERE id = $1`, numeroA)
+	if !canalCaiu(t, q, a, conversa) {
+		t.Fatal("número com caiu_em conta como caído")
+	}
+
+	exec(t, tx, `UPDATE conversas SET canal = 'instagram', canal_whatsapp_id = NULL WHERE id = $1`, conversa)
+	const conta = `INSERT INTO canais_instagram (tenant_id, ig_conta_id) VALUES ($1, uuidv7()::text)`
+	exec(t, tx, conta, b)
+	if !canalCaiu(t, q, a, conversa) {
+		t.Fatal("a conta do Instagram de outro tenant não vale")
+	}
+	exec(t, tx, conta, a)
+	if canalCaiu(t, q, a, conversa) {
+		t.Fatal("conta do Instagram do tenant no ar")
+	}
+	exec(t, tx, `UPDATE canais_instagram SET caiu_em = now() WHERE tenant_id = $1`, a)
+	if !canalCaiu(t, q, a, conversa) {
+		t.Fatal("conta do Instagram com caiu_em conta como caída")
+	}
+}
