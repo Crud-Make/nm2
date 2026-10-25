@@ -24,6 +24,7 @@ import { TelaDeDestinos } from "@/features/webhook-de-saida";
 import { TelaDeTemplates } from "@/features/templates";
 import { TelaDoAgente } from "@/features/agente";
 import { CentralDeAvisos } from "@/features/avisos";
+import { MinutasDoCliente, TelaDoMinutoNM } from "@/features/minutonm";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
 import { Layout } from "./layout";
@@ -201,6 +202,27 @@ const avisos = createRoute({
   },
 });
 
+// ?contato=<id> abre a aba do cliente; sem ele, a tela do escritório
+const minutonm = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/minutonm",
+  validateSearch: (busca: Record<string, unknown>): { contato?: string } => ({
+    contato: typeof busca.contato === "string" && busca.contato !== "" ? busca.contato : undefined,
+  }),
+  component: function RotaMinutoNM() {
+    const { contato } = minutonm.useSearch();
+    const { usuario } = minutonm.useRouteContext();
+    const navegar = useNavigate();
+    // a rota do editor é do front-editor (/minutas/$minutaId)
+    const aoAbrir = (minutaId: string) => void navegar({ href: `/minutas/${minutaId}` });
+    return contato === undefined ? (
+      <TelaDoMinutoNM admin={usuario.papel === "admin"} aoAbrir={aoAbrir} />
+    ) : (
+      <MinutasDoCliente contatoId={contato} aoAbrir={aoAbrir} />
+    );
+  },
+});
+
 const agenda = createRoute({
   getParentRoute: () => autenticada,
   path: "/agenda",
@@ -215,7 +237,16 @@ export function criarRouter(queryClient: QueryClient) {
   return createRouter({
     routeTree: raiz.addChildren([
       login,
-      autenticada.addChildren([inicio, caixa, conexoes, templates, agente, avisos, agenda]),
+      autenticada.addChildren([
+        inicio,
+        caixa,
+        conexoes,
+        templates,
+        agente,
+        avisos,
+        minutonm,
+        agenda,
+      ]),
     ]),
     context: { queryClient },
     defaultErrorComponent: ErroDaRota,

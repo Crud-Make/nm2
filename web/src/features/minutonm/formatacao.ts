@@ -1,0 +1,54 @@
+import { ehStatus } from "@/api/erro";
+
+import type { DocumentoDoProcesso } from "./api/arquivos";
+import type { Minuta } from "./api/minutas";
+
+export const ESTADOS_DA_MINUTA: Record<Minuta["estado"], string> = {
+  gerando: "Gerando",
+  pronta: "Pronta para revisão",
+  falhou: "Não gerada",
+  descartada: "Descartada",
+};
+
+export const ESTADOS_DO_DOCUMENTO: Record<DocumentoDoProcesso["estado"], string> = {
+  extraindo: "Lendo o texto",
+  pronto: "Pronto",
+  ilegivel: "Ilegível",
+  grande_demais: "Grande demais",
+};
+
+const dataHora = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "America/Sao_Paulo",
+});
+
+export function formatarDataHora(iso: string): string {
+  return dataHora.format(new Date(iso)).replace(",", "");
+}
+
+const real = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+// custo vem em centavos com casas decimais (numeric 12,4)
+export function formatarCusto(centavos: number | null | undefined): string {
+  if (centavos === null || centavos === undefined) return "—";
+  return real.format(centavos / 100);
+}
+
+const MB = 1024 * 1024;
+export function formatarTamanho(bytes: number): string {
+  return bytes >= MB
+    ? `${(bytes / MB).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+// erro do POST /v1/minutas: o 409 diz que algum documento não está pronto
+export function mensagemDoPedido(erro: unknown): string {
+  if (ehStatus(erro, 409))
+    return "Algum documento marcado ainda está sendo lido ou não pôde ser lido. Desmarque ou espere.";
+  if (ehStatus(erro, 429)) return "Muitos pedidos seguidos. Espere um minuto e peça de novo.";
+  return "Não foi possível pedir a minuta. Tente de novo em instantes.";
+}

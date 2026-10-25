@@ -9,6 +9,7 @@ describe("gruposVisiveis", () => {
   it("mostra só os grupos com tela pronta, na ordem da spec", () => {
     expect(resumo(gruposVisiveis())).toEqual([
       { titulo: "Atendimento", itens: ["Caixa de entrada"] },
+      { titulo: "Jurídico", itens: ["MinutoNM"] },
       { titulo: "Agentes de IA", itens: ["Agente"] },
       { titulo: "Canais", itens: ["Conexões", "Templates"] },
     ]);
@@ -18,6 +19,7 @@ describe("gruposVisiveis", () => {
     expect(GRUPOS_DO_MENU.map((grupo) => grupo.id)).toEqual([
       "atendimento",
       "crm",
+      "juridico",
       "agentes",
       "canais",
     ]);
@@ -35,6 +37,7 @@ describe("gruposVisiveis", () => {
     };
     expect(resumo(gruposVisiveis([crm, ...GRUPOS_DO_MENU.slice(1)]))).toEqual([
       { titulo: "CRM", itens: ["Agenda"] },
+      { titulo: "Jurídico", itens: ["MinutoNM"] },
       { titulo: "Agentes de IA", itens: ["Agente"] },
       { titulo: "Canais", itens: ["Conexões", "Templates"] },
     ]);

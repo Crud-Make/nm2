@@ -52,11 +52,11 @@ describe("MenuLateral", () => {
       .getAllByRole("button")
       .filter((botao) => botao.getAttribute("aria-controls")?.startsWith("menu-grupo-"))
       .map((botao) => botao.textContent);
-    expect(titulos).toEqual(["Atendimento", "Agentes de IA", "Canais"]);
+    expect(titulos).toEqual(["Atendimento", "Jurídico", "Agentes de IA", "Canais"]);
     expect(screen.queryByText("CRM")).toBeNull();
     expect(screen.queryByText("Agenda")).toBeNull();
     const nomes = screen.getAllByRole("link").map((link) => link.textContent);
-    expect(nomes).toEqual(["Caixa de entrada", "Agente", "Conexões", "Templates"]);
+    expect(nomes).toEqual(["Caixa de entrada", "MinutoNM", "Agente", "Conexões", "Templates"]);
   });
 
   it("o título de Canais fecha e abre o grupo", async () => {
@@ -83,7 +83,7 @@ describe("MenuLateral", () => {
     const conexoes = screen.getByRole("link", { name: "Conexões" });
     expect(conexoes.getAttribute("title")).toBe("Conexões");
     expect(screen.getByRole("link", { name: "Templates" })).toBeTruthy();
-    expect(screen.getAllByRole("separator")).toHaveLength(2);
+    expect(screen.getAllByRole("separator")).toHaveLength(3);
   });
 
   it("aberto não tem linha entre os grupos", async () => {
