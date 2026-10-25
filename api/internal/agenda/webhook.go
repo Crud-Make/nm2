@@ -14,10 +14,15 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 )
 
-// emitirReuniao avisa as automações (spec 018; o nome do evento é o do gatilho) e os webhooks do escritório (spec 017).
+// gatilhoDa liga o evento da reunião ao gatilho das automações (spec 018).
+var gatilhoDa = map[webhook.Evento]gatilho.Gatilho{
+	webhook.ReuniaoMarcada: gatilho.ReuniaoMarcada, webhook.ReuniaoDesmarcada: gatilho.ReuniaoDesmarcada,
+}
+
+// emitirReuniao avisa as automações e os webhooks do escritório (spec 017) só com dado público da reunião.
 func emitirReuniao(ctx context.Context, tx pgx.Tx, e webhook.Evento, r db.Reunio) error {
 	fato := gatilho.Fato{Chave: r.ID.String(), ConversaID: r.ConversaID}
-	if err := gatilho.Emitir(ctx, tx, r.TenantID, gatilho.Gatilho(e), fato); err != nil {
+	if err := gatilho.Emitir(ctx, tx, r.TenantID, gatilhoDa[e], fato); err != nil {
 		return err
 	}
 	return webhook.Emitir(ctx, tx, r.TenantID, e, webhook.Fato{Chave: r.ID.String(), Dados: dadosDaReuniao(r)})

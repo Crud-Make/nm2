@@ -51,13 +51,13 @@ func (m *Modulo) validar(ctx context.Context, tenantID pgtype.UUID, e Entrada, c
 	}
 	for i, c := range e.Condicoes {
 		if motivo := motivoDaCondicao(gatilho.Gatilho(e.Gatilho), c); motivo != "" {
-			return &InvalidaError{Motivo: fmt.Sprintf("condição %d: %s", i+1, motivo)}
+			return &InvalidaError{Motivo: fmt.Sprintf("Condição %d: %s", i+1, motivo)}
 		}
 	}
 	for i, a := range e.Acoes {
 		err := m.acoes.Validar(ctx, tenantID, a)
 		if invalida, ok := errors.AsType[*acao.ErrInvalida](err); ok {
-			return &InvalidaError{Motivo: fmt.Sprintf("ação %d: %s", i+1, invalida.Error())}
+			return &InvalidaError{Motivo: rotuloDoCampo(invalida.Campo, i) + invalida.Motivo}
 		}
 		if err != nil {
 			return fmt.Errorf("validar ação %d: %w", i+1, err)
@@ -66,18 +66,29 @@ func (m *Modulo) validar(ctx context.Context, tenantID pgtype.UUID, e Entrada, c
 	return nil
 }
 
+// rotuloDoCampo começa o title do 422 pela palavra que a tela usa para achar o campo (template, destino).
+func rotuloDoCampo(campo string, i int) string {
+	switch campo {
+	case "templateId":
+		return "Template: "
+	case "destinoId":
+		return "Destino: "
+	}
+	return fmt.Sprintf("Ação %d: ", i+1)
+}
+
 func validarConfig(g gatilho.Gatilho, c ConfigGatilho) error {
 	if g == gatilho.SemResposta {
 		if c.Horas < 1 || c.Horas > 8760 || !slices.Contains(direcoes, c.Direcao) || c.FonteID.Valid {
-			return &InvalidaError{Motivo: "sem resposta pede horas (1 a 8760) e de quem se espera a resposta"}
+			return &InvalidaError{Motivo: "Sem resposta pede horas (1 a 8760) e de quem se espera a resposta"}
 		}
 		return nil
 	}
 	if c.Horas != 0 || c.Direcao != "" {
-		return &InvalidaError{Motivo: "horas e direção são só do gatilho sem resposta"}
+		return &InvalidaError{Motivo: "Horas e direção são só do gatilho sem resposta"}
 	}
 	if c.FonteID.Valid && g != gatilho.LeadRecebido {
-		return &InvalidaError{Motivo: "a fonte filtra só o gatilho lead novo"}
+		return &InvalidaError{Motivo: "A fonte filtra só o gatilho lead novo"}
 	}
 	return nil
 }

@@ -95,13 +95,18 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	if err != nil {
 		return err
 	}
-	fila, err := iniciarFila(ctx, cfg, pool, e, m)
+	fila, err := montarFila(cfg, pool, e, m)
 	if err != nil {
 		return err
 	}
 	// O hub vive até o SIGTERM; o mesmo ctx encerra os streams abertos para o Shutdown não esperar por eles.
 	go m.hub.Rodar(ctx)
+	// As rotas entregam à caixa os enviadores da Meta; a fila só liga depois, para as automações já acharem com que mandar.
 	srv := montarServidor(ctx, cfg, pool, fila, e, m)
+	// O Start usa um contexto que o SIGTERM não cancela, porque cancelar abortaria os jobs e quem para é o Stop.
+	if err := fila.Start(context.WithoutCancel(ctx)); err != nil {
+		return fmt.Errorf("iniciar fila: %w", err)
+	}
 	// O defer cobre também a falha do ListenAndServe: a fila já está rodando e precisa parar.
 	defer func() { err = errors.Join(err, desligar(srv, fila)) }()
 
@@ -115,19 +120,6 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	case <-ctx.Done():
 		return nil
 	}
-}
-
-// iniciarFila monta e liga a fila; o Start usa um contexto que o SIGTERM não cancela, porque cancelar abortaria
-// os jobs e quem para é o Stop.
-func iniciarFila(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*river.Client[pgx.Tx], error) {
-	fila, err := montarFila(cfg, pool, e, m)
-	if err != nil {
-		return nil, err
-	}
-	if err := fila.Start(context.WithoutCancel(ctx)); err != nil {
-		return nil, fmt.Errorf("iniciar fila: %w", err)
-	}
-	return fila, nil
 }
 
 // modulos são os módulos com rotas montados no servir, agrupados para montarServidor não crescer em parâmetros.
