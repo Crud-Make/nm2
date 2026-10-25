@@ -1,0 +1,85 @@
+import { linkOptions } from "@tanstack/react-router";
+import type { ComponentType } from "react";
+
+import { IconeAgenda, IconeCaixa, IconeConexoes, IconeTemplates } from "./icones";
+
+export type IdDoGrupo = "atendimento" | "crm" | "agentes" | "canais";
+
+// a caixa abre na aba "fila" e fica marcada em qualquer aba (includeSearch: false)
+const LINK_DA_CAIXA = linkOptions({
+  to: "/caixa",
+  search: { aba: "fila" },
+  activeOptions: { includeSearch: false },
+});
+const LINK_DAS_CONEXOES = linkOptions({ to: "/conexoes" });
+const LINK_DOS_TEMPLATES = linkOptions({ to: "/templates" });
+// /agenda só redireciona para /conexoes (router.tsx): sem tela própria, o item fica tela: false
+const LINK_DA_AGENDA = linkOptions({ to: "/agenda" });
+
+// ReturnType<typeof linkOptions> sai unknown (a função é genérica); a união mantém o tipo de cada rota
+export type LinkDoMenu =
+  | typeof LINK_DA_CAIXA
+  | typeof LINK_DAS_CONEXOES
+  | typeof LINK_DOS_TEMPLATES
+  | typeof LINK_DA_AGENDA;
+
+export interface ItemDoMenu {
+  id: "caixa" | "agenda" | "conexoes" | "templates";
+  rotulo: string;
+  link: LinkDoMenu;
+  Icone: ComponentType;
+  // false = sem tela pronta, o item não aparece
+  tela: boolean;
+}
+
+export interface GrupoDoMenu {
+  id: IdDoGrupo;
+  titulo: string;
+  itens: readonly ItemDoMenu[];
+}
+
+// ordem fixa da spec 014; CRM e Agentes de IA entram sozinhos quando ganharem a primeira tela
+export const GRUPOS_DO_MENU: readonly GrupoDoMenu[] = [
+  {
+    id: "atendimento",
+    titulo: "Atendimento",
+    itens: [
+      {
+        id: "caixa",
+        rotulo: "Caixa de entrada",
+        link: LINK_DA_CAIXA,
+        Icone: IconeCaixa,
+        tela: true,
+      },
+      { id: "agenda", rotulo: "Agenda", link: LINK_DA_AGENDA, Icone: IconeAgenda, tela: false },
+    ],
+  },
+  { id: "crm", titulo: "CRM", itens: [] },
+  { id: "agentes", titulo: "Agentes de IA", itens: [] },
+  {
+    id: "canais",
+    titulo: "Canais",
+    itens: [
+      {
+        id: "conexoes",
+        rotulo: "Conexões",
+        link: LINK_DAS_CONEXOES,
+        Icone: IconeConexoes,
+        tela: true,
+      },
+      {
+        id: "templates",
+        rotulo: "Templates",
+        link: LINK_DOS_TEMPLATES,
+        Icone: IconeTemplates,
+        tela: true,
+      },
+    ],
+  },
+];
+
+export function gruposVisiveis(grupos: readonly GrupoDoMenu[] = GRUPOS_DO_MENU): GrupoDoMenu[] {
+  return grupos
+    .map((grupo) => ({ ...grupo, itens: grupo.itens.filter((item) => item.tela) }))
+    .filter((grupo) => grupo.itens.length > 0);
+}

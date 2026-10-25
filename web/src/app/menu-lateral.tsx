@@ -1,8 +1,10 @@
-import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
-import { IconeCaixa, IconeConexoes, IconePainel } from "./icones";
+import { gruposVisiveis } from "./catalogo-do-menu";
+import { CLASSE_DO_ITEM, GrupoDoMenu } from "./grupo-do-menu";
+import { IconePainel } from "./icones";
+import { useGruposFechados } from "./use-grupos-fechados";
 
 export const ID_DO_MENU = "menu-lateral";
 
@@ -14,12 +16,6 @@ interface Props {
   aoAlternar: () => void;
 }
 
-const CLASSE_DO_ITEM =
-  "flex h-10 pressionar items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-texto-2 hover:bg-pairar hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
-
-const CLASSE_DO_ATIVO =
-  "data-[status=active]:bg-canal-acento-suave data-[status=active]:font-semibold data-[status=active]:text-canal-acento-texto";
-
 // celular: gaveta por cima da tela; desktop (md): cartão de 232px ou trilho de 64px só com ícones
 export function MenuLateral({
   recolhido,
@@ -30,9 +26,7 @@ export function MenuLateral({
 }: Props) {
   const refDoMenu = useRef<HTMLElement>(null);
   useFecharComEsc(gavetaAberta, aoFecharComEsc);
-  useEffect(() => {
-    if (gavetaAberta) refDoMenu.current?.querySelector("a")?.focus();
-  }, [gavetaAberta]);
+  useFocoNoPrimeiroLink(refDoMenu, gavetaAberta);
   return (
     <>
       {gavetaAberta && (
@@ -53,42 +47,25 @@ export function MenuLateral({
         )}
       >
         <BotaoRecolher recolhido={recolhido} aoAlternar={aoAlternar} />
-        <ItemDoMenu recolhido={recolhido} aoEscolher={aoFecharGaveta} />
-        <ItemDeConexoes recolhido={recolhido} aoEscolher={aoFecharGaveta} />
+        <GruposDoMenu recolhido={recolhido} aoEscolher={aoFecharGaveta} />
       </nav>
     </>
   );
 }
 
-function ItemDoMenu({ recolhido, aoEscolher }: { recolhido: boolean; aoEscolher: () => void }) {
-  return (
-    <Link
-      to="/caixa"
-      search={{ aba: "fila" }}
-      activeOptions={{ includeSearch: false }}
-      title={recolhido ? "Caixa de entrada" : undefined}
-      onClick={aoEscolher}
-      className={cn(CLASSE_DO_ITEM, CLASSE_DO_ATIVO, recolhido && "md:justify-center md:px-0")}
-    >
-      <IconeCaixa />
-      <span className={cn("truncate", recolhido && "md:sr-only")}>Caixa de entrada</span>
-    </Link>
-  );
-}
-
-// todos veem as conexões; ligar, trocar e desligar é só do admin, nos cartões (spec 007)
-function ItemDeConexoes({ recolhido, aoEscolher }: { recolhido: boolean; aoEscolher: () => void }) {
-  return (
-    <Link
-      to="/conexoes"
-      title={recolhido ? "Conexões" : undefined}
-      onClick={aoEscolher}
-      className={cn(CLASSE_DO_ITEM, CLASSE_DO_ATIVO, recolhido && "md:justify-center md:px-0")}
-    >
-      <IconeConexoes />
-      <span className={cn("truncate", recolhido && "md:sr-only")}>Conexões</span>
-    </Link>
-  );
+function GruposDoMenu({ recolhido, aoEscolher }: { recolhido: boolean; aoEscolher: () => void }) {
+  const { fechado, alternar } = useGruposFechados();
+  return gruposVisiveis().map((grupo, indice) => (
+    <GrupoDoMenu
+      key={grupo.id}
+      grupo={grupo}
+      recolhido={recolhido}
+      fechado={fechado(grupo.id)}
+      aoAlternar={() => alternar(grupo.id)}
+      aoEscolher={aoEscolher}
+      primeiro={indice === 0}
+    />
+  ));
 }
 
 // só no desktop: no celular quem abre a gaveta é o botão do cabeçalho
@@ -107,6 +84,15 @@ function BotaoRecolher({ recolhido, aoAlternar }: { recolhido: boolean; aoAltern
       <IconePainel aberto={!recolhido} />
     </button>
   );
+}
+
+// ao abrir a gaveta, o foco vai para o primeiro link visível (o de grupo fechado não recebe)
+function useFocoNoPrimeiroLink(refDoMenu: RefObject<HTMLElement | null>, gavetaAberta: boolean) {
+  useEffect(() => {
+    if (!gavetaAberta) return;
+    const links = Array.from(refDoMenu.current?.querySelectorAll("a") ?? []);
+    links.find((link) => link.offsetParent !== null)?.focus();
+  }, [refDoMenu, gavetaAberta]);
 }
 
 function useFecharComEsc(ativo: boolean, aoFechar: () => void) {
