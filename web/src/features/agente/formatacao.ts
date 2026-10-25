@@ -38,15 +38,20 @@ const dataHora = new Intl.DateTimeFormat("pt-BR", {
 });
 export const formatarDataHora = (iso: string) => dataHora.format(new Date(iso)).replace(",", "");
 
-// 409 e 400 trazem no title o que impede (ex.: "Nenhum canal conectado"); o resto vira texto genérico
+// o 400 começa pelo campo ("instrucoes: de 10 a 20000 caracteres"); a tela troca pelo nome do escritório
+const CAMPOS: Record<string, string> = { instrucoes: "Instruções", palavras: "Palavras" };
+
+function semNomeTecnico(titulo: string): string {
+  const [campo, ...resto] = titulo.split(": ");
+  const nome = campo === undefined ? undefined : CAMPOS[campo];
+  return nome === undefined || resto.length === 0 ? titulo : `${nome}: ${resto.join(": ")}`;
+}
+
+// 409 e 400 trazem no title o que impede (ex.: "Conecte um canal antes de publicar")
 export function mensagemDoErro(erro: Error, padrao: string): string {
   if (ehStatus(erro, 403)) return "Só um admin muda o agente.";
-  if (
-    erro instanceof ErroDaApi &&
-    (erro.status === 409 || erro.status === 400) &&
-    erro.titulo !== undefined
-  ) {
-    return erro.titulo;
-  }
+  if (!(erro instanceof ErroDaApi) || erro.titulo === undefined) return padrao;
+  if (erro.status === 409) return erro.titulo;
+  if (erro.status === 400) return semNomeTecnico(erro.titulo);
   return padrao;
 }

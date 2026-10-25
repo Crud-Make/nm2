@@ -87,7 +87,10 @@ describe("Editor do agente", () => {
   it("texto fora da régua não salva, e o 400 do servidor aparece perto do botão", async () => {
     servidor.use(
       http.put("*/v1/agentes/:papel/rascunho", () =>
-        HttpResponse.json({ status: 400, title: "Instruções fora do tamanho" }, { status: 400 }),
+        HttpResponse.json(
+          { status: 400, title: "instrucoes: de 10 a 20000 caracteres" },
+          { status: 400 },
+        ),
       ),
       ...criarHandlersDoAgente(),
     );
@@ -101,7 +104,9 @@ describe("Editor do agente", () => {
     expect(screen.getByText("Passou do limite de 20.000 caracteres.")).toBeTruthy();
     escrever(campo, "Texto com tamanho certo.");
     fireEvent.click(botao("Salvar rascunho"));
-    expect((await screen.findByRole("alert")).textContent).toBe("Instruções fora do tamanho");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Instruções: de 10 a 20000 caracteres",
+    );
   });
 });
 
@@ -113,7 +118,7 @@ describe("Publicar e palavras", () => {
     expect(screen.getAllByText("Não há rascunho para publicar")).toHaveLength(2);
     escrever(await instrucoes(), "Instruções novas para o atendimento.");
     fireEvent.click(botao("Salvar rascunho"));
-    expect(await screen.findByText("Nenhum canal conectado")).toBeTruthy();
+    expect(await screen.findByText("Conecte um canal antes de publicar")).toBeTruthy();
     expect(botao("Publicar versão 2").hasAttribute("disabled")).toBe(true);
   });
 
@@ -134,13 +139,18 @@ describe("Publicar e palavras", () => {
     servidor.use(
       http.post("*/v1/agentes/:papel/publicar", async () => {
         await delay(10);
-        return HttpResponse.json({ status: 409, title: "Nenhum canal conectado" }, { status: 409 });
+        return HttpResponse.json(
+          { status: 409, title: "Conecte um canal antes de publicar" },
+          { status: 409 },
+        );
       }),
       ...criarHandlersDoAgente({ papeis: comHistorico() }),
     );
     montar(true);
     fireEvent.click(await screen.findByRole("button", { name: "Publicar versão 3" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Nenhum canal conectado");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Conecte um canal antes de publicar",
+    );
     expect(screen.getByText("Rascunho da versão 3 ainda não publicado")).toBeTruthy();
   });
 
@@ -158,7 +168,7 @@ describe("Publicar e palavras", () => {
     expect(within(fixas).getByText("audiência")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Remover audiência" })).toBeNull();
     const nova = screen.getByLabelText("Nova palavra");
-    escrever(nova, "Audiência");
+    escrever(nova, "Audiencia!");
     fireEvent.click(botao("Acrescentar palavra"));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Essa já está entre as palavras fixas.",

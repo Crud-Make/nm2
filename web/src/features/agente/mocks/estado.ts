@@ -48,7 +48,7 @@ const mesmoTexto = (a: VersaoAgente, b: VersaoAgente) =>
 function bloqueio(publicada: VersaoAgente, rascunho: VersaoAgente | undefined, semCanal: boolean) {
   if (rascunho === undefined) return "Não há rascunho para publicar";
   if (mesmoTexto(rascunho, publicada)) return "O rascunho é igual à versão publicada";
-  if (semCanal) return "Nenhum canal conectado";
+  if (semCanal) return "Conecte um canal antes de publicar";
   return undefined;
 }
 

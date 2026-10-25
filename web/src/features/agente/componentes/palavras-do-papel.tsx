@@ -12,7 +12,13 @@ interface Props {
   aoMudar?: (palavras: string[]) => void;
 }
 
-const normalizar = (palavra: string) => palavra.trim().toLocaleLowerCase("pt-BR");
+// como o servidor compara: sem acento, caixa nem pontuação
+const normalizar = (palavra: string) =>
+  palavra
+    .normalize("NFD")
+    .replace(/[\p{M}\p{P}]/gu, "")
+    .trim()
+    .toLocaleLowerCase("pt-BR");
 
 // mesma régua do servidor: até 20, de 1 a 60 caracteres, sem repetir nem duplicar as do nicho
 function problemaDa(palavra: string, palavras: string[], nicho: string[]): string | undefined {

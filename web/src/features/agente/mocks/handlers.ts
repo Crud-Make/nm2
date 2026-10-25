@@ -103,7 +103,7 @@ function rotasDePublicar(ctx: Contexto) {
       const alvo = achar(ctx, params.papel);
       const origem = alvo?.versoes.find((v) => v.numero === Number(params.numero));
       if (alvo === undefined || origem === undefined) return problema(404, "Versão não encontrada");
-      if (ctx.semCanal) return problema(409, "Nenhum canal conectado");
+      if (ctx.semCanal) return problema(409, "Conecte um canal antes de publicar");
       if (origem.status === "publicada")
         return problema(409, "O rascunho é igual à versão publicada");
       reverterPara(alvo, origem, ctx.quem);
