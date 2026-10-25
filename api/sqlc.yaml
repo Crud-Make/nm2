@@ -84,6 +84,22 @@ sql:
         sql_package: pgx/v5
   - engine: postgresql
     schema: migrations
+    queries: internal/automacao/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/automacao/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/automacao/acao/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/automacao/acao/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
     queries: internal/agente/queries.sql
     gen:
       go:

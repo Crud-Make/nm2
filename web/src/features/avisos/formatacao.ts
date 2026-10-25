@@ -8,6 +8,7 @@ export const nomeDoTipo: Record<Aviso["tipo"], string> = {
   template_reprovado: "Template reprovado",
   agente_falhou: "Atendimento automático falhou",
   webhook_pausado: "Aviso a outro sistema pausado",
+  automacao_falhando: "Automação falhando",
 };
 
 export const nomeDaGravidade: Record<Aviso["gravidade"], string> = {

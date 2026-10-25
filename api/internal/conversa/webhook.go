@@ -8,12 +8,17 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/automacao/gatilho"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 )
 
 // Dados públicos dos eventos de webhook (spec 017, item 8): sem tenant, usuário, nota interna nem mídia.
 
 func emitirRecebida(ctx context.Context, tx pgx.Tx, m Mensagem, conversaID, mensagemID pgtype.UUID) error {
+	fato := gatilho.Fato{Chave: mensagemID.String(), ConversaID: conversaID, MensagemID: mensagemID}
+	if err := gatilho.Emitir(ctx, tx, m.TenantID, gatilho.MensagemRecebida, fato); err != nil {
+		return err
+	}
 	return webhook.Emitir(ctx, tx, m.TenantID, webhook.MensagemRecebida, webhook.Fato{Chave: mensagemID.String(), Dados: map[string]any{
 		"mensagemId": mensagemID.String(), "conversaId": conversaID.String(), "contatoId": m.ContatoID.String(), "canal": m.Canal,
 		"tipo": m.Tipo, "texto": m.Previa, "recebidaEm": m.EnviadaEm,

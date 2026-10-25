@@ -358,6 +358,28 @@ func (q *Queries) ListarReunioesDaConversa(ctx context.Context, arg ListarReunio
 	return items, nil
 }
 
+const temReuniaoAte = `-- name: TemReuniaoAte :one
+SELECT EXISTS (
+    SELECT 1 FROM reunioes
+    WHERE tenant_id = $1 AND conversa_id = $2 AND status = 'marcada'
+      AND fim > now() AND inicio <= $3::timestamptz
+)
+`
+
+type TemReuniaoAteParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	Ate        pgtype.Timestamptz
+}
+
+// Guarda da automação (spec 018, item 9): reunião marcada que começa até o limite e ainda não acabou.
+func (q *Queries) TemReuniaoAte(ctx context.Context, arg TemReuniaoAteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, temReuniaoAte, arg.TenantID, arg.ConversaID, arg.Ate)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const travarConversa = `-- name: TravarConversa :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
