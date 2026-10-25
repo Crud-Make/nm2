@@ -212,7 +212,7 @@ components:
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, webhook_pausado] }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, webhook_pausado, minuta_falhou] }
         gravidade: { type: string, enum: [informacao, atencao, critico] }
         titulo: { type: string }
         corpo: { type: string }
@@ -256,6 +256,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         contatoId: { type: string, format: uuid }
+        contatoNome: { type: string, description: "nome do contato, para a lista do escritório" }
         modeloId: { type: string, format: uuid }
         titulo: { type: string, minLength: 1, maxLength: 160 }
         instrucao: { type: string, maxLength: 4000 }
