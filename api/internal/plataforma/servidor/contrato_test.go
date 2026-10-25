@@ -135,6 +135,7 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	wa := whatsapp.NovoEnvio(pool, c, http.DefaultClient, "https://gate.invalid")
 	templates := whatsapp.NovoTemplates(pool, wa)
 	todas = append(todas, templates.Rotas(usuarios.Validador())...)
+	todas = append(todas, wa.Rotas(usuarios.Validador())...)
 	todas = append(todas, conversas.RotasEnvioTemplate(usuarios.Validador(), templates)...)
 	cx := conexao.New(conexao.Dependencias{
 		WhatsApp:  wa,

@@ -58,13 +58,13 @@ func conteudoDe(canal string, p Pedido) []byte {
 	return bruto
 }
 
-// chamarMeta manda pelo canal da conversa ao id externo do contato, sem reformatar (cenário 14).
+// chamarMeta manda pelo canal e pelo número da conversa ao id externo do contato, sem reformatar (cenário 14).
 func (m *Modulo) chamarMeta(ctx context.Context, c Resumo, p Pedido, mensagemID pgtype.UUID) (string, error) {
 	enviador, ok := m.enviadores[c.Canal]
 	if !ok {
 		return "", fmt.Errorf("canal %q sem enviador", c.Canal)
 	}
-	envio := Envio{Para: c.ContatoIDExterno, Texto: p.Texto}
+	envio := Envio{Para: c.ContatoIDExterno, Texto: p.Texto, CanalWhatsappID: c.CanalWhatsappID}
 	if p.Midia != nil {
 		envio.Arquivo = &Arquivo{
 			Dados: p.Midia.Dados, Mime: p.Midia.Mime, Tipo: p.Midia.Tipo, NomeArquivo: p.Midia.NomeArquivo,
