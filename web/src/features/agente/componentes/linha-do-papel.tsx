@@ -1,6 +1,6 @@
 import { cn } from "cn";
 
-import { ehStatus } from "@/api/erro";
+import { ehStatus, ErroDaApi } from "@/api/erro";
 
 import { useLigarAgente, type Agente } from "../api/agentes";
 import { PAPEIS } from "../formatacao";
@@ -55,13 +55,20 @@ function Interruptor({ agente, idDoNome }: { agente: Agente; idDoNome: string })
       </div>
       {ligar.isError && (
         <p role="alert" className="text-xs text-destructive">
-          {ehStatus(ligar.error, 403)
-            ? "Só um admin liga ou desliga."
-            : "Não foi possível salvar. Tente de novo."}
+          {mensagemDoErro(ligar.error)}
         </p>
       )}
     </div>
   );
+}
+
+// 409: o servidor diz o que falta para ligar (ex.: a chave do provedor)
+function mensagemDoErro(erro: Error): string {
+  if (ehStatus(erro, 403)) return "Só um admin liga ou desliga.";
+  if (erro instanceof ErroDaApi && erro.status === 409 && erro.titulo !== undefined) {
+    return erro.titulo;
+  }
+  return "Não foi possível salvar. Tente de novo.";
 }
 
 interface PropsDaChave {
