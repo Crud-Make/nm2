@@ -20,15 +20,11 @@ func (m *Modulo) CriarDestino(ctx context.Context, tenantID pgtype.UUID, d Dados
 		return Destino{}, "", err
 	}
 	l, err := db.New(m.pool).CriarDestinoWebhook(ctx, db.CriarDestinoWebhookParams{
-		TenantID: tenantID, Nome: *d.Nome, Url: *d.URL, Eventos: d.Eventos, SegredoCifrado: cifrado,
+		TenantID: tenantID, Nome: *d.Nome, Url: *d.URL, Eventos: d.Eventos, SegredoCifrado: cifrado, Ativo: d.Ativo == nil || *d.Ativo,
 	})
 	if err != nil {
 		return Destino{}, "", fmt.Errorf("criar destino: %w", err)
 	}
 	slog.InfoContext(ctx, "webhook_saida.destino_criado", "tenant_id", tenantID.String(), "destino_id", l.ID.String())
-	destino := destinoDe(db.ListarDestinosWebhookRow(l))
-	if d.Ativo != nil && !*d.Ativo {
-		destino, err = m.AlterarDestino(ctx, tenantID, l.ID, Dados{Ativo: d.Ativo})
-	}
-	return destino, segredo, err
+	return destinoDe(db.ListarDestinosWebhookRow(l)), segredo, nil
 }

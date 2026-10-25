@@ -57,6 +57,7 @@ func (d *destinoFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Location", "https://example.com/outro")
 	}
 	w.WriteHeader(d.status)
+	_, _ = w.Write([]byte(`{"cliente":"Maria da Silva","cpf":"123.456.789-00"}`)) // dado pessoal que não pode ir ao histórico
 }
 
 func (d *destinoFalso) lista() []recebido {
@@ -137,7 +138,7 @@ func (a *ambiente) criarDestino(t *testing.T, cookie, eventos string) destinoJSO
 func (a *ambiente) emitir(t *testing.T, tenant pgtype.UUID, e Evento, chave string) {
 	t.Helper()
 	err := pgx.BeginFunc(t.Context(), a.pool, func(tx pgx.Tx) error {
-		return Emitir(t.Context(), tx, tenant, e, chave, map[string]string{"nome": "Ana"})
+		return Emitir(t.Context(), tx, tenant, e, Fato{Chave: chave, Dados: map[string]string{"nome": "Ana"}})
 	})
 	if err != nil {
 		t.Fatal(err)

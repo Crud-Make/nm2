@@ -20,19 +20,18 @@ func destinoComEntrega(t *testing.T, pool *pgxpool.Pool) (tenant, destino, entre
 	}
 	q := db.New(pool)
 	d, err := q.CriarDestinoWebhook(t.Context(), db.CriarDestinoWebhookParams{
-		TenantID: tenant, Nome: "ERP", Url: "https://erp.exemplo/hook", Eventos: []string{"lead.criado.v1"}, SegredoCifrado: []byte("x")})
+		TenantID: tenant, Nome: "ERP", Url: "https://erp.exemplo/hook", Eventos: []string{"lead.criado.v1"}, SegredoCifrado: []byte("x"), Ativo: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(t.Context(), "SELECT uuidv7()").Scan(&idEntrega); err != nil {
 		t.Fatal(err)
 	}
-	entrega, err = q.InserirEntregaWebhook(t.Context(), db.InserirEntregaWebhookParams{
-		TenantID: tenant, DestinoID: d.ID, IDEntrega: idEntrega, Evento: "lead.criado.v1", Corpo: []byte(`{}`), Status: "pendente"})
-	if err != nil {
-		t.Fatal(err)
+	criadas, err := inserirEntrega(t, q, tenant, d.ID, idEntrega)
+	if err != nil || len(criadas) != 1 {
+		t.Fatal(criadas, err)
 	}
-	return tenant, d.ID, entrega, idEntrega
+	return tenant, d.ID, criadas[0].ID, idEntrega
 }
 
 func TestWebhook_TenantNaoLeNemAlteraOutro(t *testing.T) {
@@ -71,7 +70,11 @@ func TestWebhook_TenantNaoLeNemAlteraOutro(t *testing.T) {
 			return q.MarcarEntregaEntregue(ctx, db.MarcarEntregaEntregueParams{TenantID: a, ID: entregaB, StatusHttp: pgtype.Int4{Int32: 200, Valid: true}})
 		},
 		"reenviar": func() (int64, error) {
-			return q.ReenfileirarEntregaWebhook(ctx, db.ReenfileirarEntregaWebhookParams{TenantID: a, ID: entregaB, Corpo: []byte(`{}`)})
+			_, err := q.ReenfileirarEntregaWebhook(ctx, db.ReenfileirarEntregaWebhookParams{TenantID: a, ID: entregaB, Corpo: []byte(`{}`)})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return 0, nil
+			}
+			return 1, err
 		},
 	}
 	for nome, alterar := range alteracoes {
@@ -86,12 +89,17 @@ func TestWebhook_EntregaRepetidaNaoDuplica(t *testing.T) {
 	q := db.New(pool)
 	tenant, destino, _, idEntrega := destinoComEntrega(t, pool)
 
-	_, err := q.InserirEntregaWebhook(t.Context(), db.InserirEntregaWebhookParams{
-		TenantID: tenant, DestinoID: destino, IDEntrega: idEntrega, Evento: "lead.criado.v1", Corpo: []byte(`{}`), Status: "pendente"})
-	if !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("repetida deveria não devolver linha: %v", err)
+	if criadas, err := inserirEntrega(t, q, tenant, destino, idEntrega); err != nil || len(criadas) != 0 {
+		t.Fatalf("repetida deveria não devolver linha: %v %v", criadas, err)
 	}
 	if l, err := q.ListarEntregasWebhook(t.Context(), db.ListarEntregasWebhookParams{TenantID: tenant, DestinoID: destino}); err != nil || len(l) != 1 {
 		t.Fatalf("esperava 1 entrega: %d %v", len(l), err)
 	}
+}
+
+// inserirEntrega grava pelo insert em lote uma entrega pendente com corpo vazio.
+func inserirEntrega(t *testing.T, q *db.Queries, tenant, destino, idEntrega pgtype.UUID) ([]db.InserirEntregasWebhookRow, error) {
+	t.Helper()
+	lote := `[{"destino_id":"` + destino.String() + `","id_entrega":"` + idEntrega.String() + `","corpo":{},"status":"pendente"}]`
+	return q.InserirEntregasWebhook(t.Context(), db.InserirEntregasWebhookParams{TenantID: tenant, Evento: "lead.criado.v1", Lote: []byte(lote)})
 }

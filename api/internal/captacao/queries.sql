@@ -70,8 +70,8 @@ SELECT id, nome, url, eventos, ativo, pausado_motivo, ultima_entrega_em, segredo
 FROM destinos_webhook WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 
 -- name: CriarDestinoWebhook :one
-INSERT INTO destinos_webhook (tenant_id, nome, url, eventos, segredo_cifrado)
-VALUES (sqlc.arg(tenant_id), sqlc.arg(nome), sqlc.arg(url), sqlc.arg(eventos)::text[], sqlc.arg(segredo_cifrado))
+INSERT INTO destinos_webhook (tenant_id, nome, url, eventos, segredo_cifrado, ativo)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(nome), sqlc.arg(url), sqlc.arg(eventos)::text[], sqlc.arg(segredo_cifrado), sqlc.arg(ativo))
 RETURNING id, nome, url, eventos, ativo, pausado_motivo, ultima_entrega_em;
 
 -- name: AlterarDestinoWebhook :one
@@ -131,12 +131,13 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 SELECT id, ativo FROM destinos_webhook
 WHERE tenant_id = sqlc.arg(tenant_id) AND sqlc.arg(evento)::text = ANY(eventos);
 
--- name: InserirEntregaWebhook :one
--- Idempotente por (destino_id, id_entrega): repetida não devolve linha (pgx.ErrNoRows).
+-- name: InserirEntregasWebhook :many
+-- Um lote por evento (destinos x fatos); idempotente por (destino_id, id_entrega): repetida não volta.
 INSERT INTO entregas_webhook (tenant_id, destino_id, id_entrega, evento, corpo, status)
-VALUES (sqlc.arg(tenant_id), sqlc.arg(destino_id), sqlc.arg(id_entrega), sqlc.arg(evento), sqlc.arg(corpo), sqlc.arg(status))
+SELECT sqlc.arg(tenant_id)::uuid, u.destino_id, u.id_entrega, sqlc.arg(evento)::text, u.corpo, u.status
+FROM jsonb_to_recordset(sqlc.arg(lote)::jsonb) AS u (destino_id uuid, id_entrega uuid, corpo jsonb, status text)
 ON CONFLICT (destino_id, id_entrega) DO NOTHING
-RETURNING id;
+RETURNING id, status;
 
 -- name: EntregaWebhook :one
 SELECT id, destino_id, id_entrega, evento, corpo, status, tentativas, ultimo_status_http, ultimo_erro, criada_em, entregue_em
@@ -176,10 +177,22 @@ WITH e AS (
 UPDATE destinos_webhook d SET falhando_desde = COALESCE(d.falhando_desde, now())
 FROM e WHERE d.tenant_id = e.tenant_id AND d.id = e.destino_id;
 
--- name: ReenfileirarEntregaWebhook :execrows
--- Reenviar (item 15): mesmo id_entrega, corpo com os dados atuais.
-UPDATE entregas_webhook SET status = 'pendente', corpo = sqlc.arg(corpo)
-WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+-- name: ReenfileirarEntregaWebhook :one
+-- Reenviar (item 15): mesmo id_entrega, corpo atual. A linha travada diz o status de antes, para o back só criar
+-- job quando ela sai de não-pendente para pendente; com o destino pausado ela fica parada.
+WITH antes AS (
+    SELECT e.id, e.status, d.ativo FROM entregas_webhook e
+    JOIN destinos_webhook d ON d.tenant_id = e.tenant_id AND d.id = e.destino_id
+    WHERE e.tenant_id = sqlc.arg(tenant_id) AND e.id = sqlc.arg(id)
+    FOR UPDATE OF e
+), depois AS (
+    UPDATE entregas_webhook e
+    SET corpo = sqlc.arg(corpo),
+        status = CASE WHEN a.status = 'pendente' OR a.ativo THEN 'pendente' ELSE 'parada' END
+    FROM antes a WHERE e.id = a.id
+    RETURNING e.status
+)
+SELECT antes.status AS anterior, depois.status AS atual FROM antes, depois;
 
 -- name: ApagarEntregasWebhookAntigas :execrows
 -- Exceção ao filtro de tenant: job de limpeza de todos os escritórios (30 dias); não devolve dado.

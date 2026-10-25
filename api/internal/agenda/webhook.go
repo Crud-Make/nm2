@@ -15,7 +15,7 @@ import (
 
 // emitirReuniao avisa os webhooks do escritório (spec 017) só com dado público da reunião.
 func emitirReuniao(ctx context.Context, tx pgx.Tx, e webhook.Evento, r db.Reunio) error {
-	return webhook.Emitir(ctx, tx, r.TenantID, e, r.ID.String(), dadosDaReuniao(r))
+	return webhook.Emitir(ctx, tx, r.TenantID, e, webhook.Fato{Chave: r.ID.String(), Dados: dadosDaReuniao(r)})
 }
 
 func dadosDaReuniao(r db.Reunio) map[string]any {

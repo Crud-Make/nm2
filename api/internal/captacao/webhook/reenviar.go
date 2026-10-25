@@ -14,11 +14,13 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/captacao/internal/db"
 )
 
-// avisoDadosOriginais vai no ultimoErro da resposta quando o registro do evento sumiu.
-const avisoDadosOriginais = "reenviada com os dados originais: o registro do evento não existe mais"
+// Avisos que vão no ultimoErro da resposta do reenvio (o contrato não tem campo próprio).
+const (
+	avisoDadosOriginais = "reenviada com os dados originais: o registro do evento não existe mais"
+	avisoPausado        = "destino pausado: a entrega sai quando ele for reativado"
+)
 
-// Reenviar devolve a entrega à fila com o mesmo idEntrega e evento e os dados atuais (item 15);
-// a ainda pendente reaproveita o job que já existe.
+// Reenviar devolve a entrega à fila com o mesmo idEntrega e evento e os dados atuais (item 15).
 func (m *Modulo) Reenviar(ctx context.Context, tenantID, id pgtype.UUID) (Entrega, error) {
 	e, err := db.New(m.pool).EntregaWebhook(ctx, db.EntregaWebhookParams{TenantID: tenantID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -31,30 +33,42 @@ func (m *Modulo) Reenviar(ctx context.Context, tenantID, id pgtype.UUID) (Entreg
 	if err != nil {
 		return Entrega{}, err
 	}
-	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
-		n, err := db.New(tx).ReenfileirarEntregaWebhook(ctx, db.ReenfileirarEntregaWebhookParams{Corpo: corpo, TenantID: tenantID, ID: id})
-		if err != nil {
-			return fmt.Errorf("reenfileirar: %w", err)
-		}
-		if n == 0 {
-			return ErrNaoEncontrado // destino apagado no meio
-		}
-		if e.Status == "pendente" {
-			return nil // o job dela ainda está na fila e manda o corpo novo
-		}
-		return enfileirar(ctx, tx, tenantID, []pgtype.UUID{id})
-	})
+	mudou, err := m.reenfileirar(ctx, tenantID, id, corpo)
 	if err != nil {
 		return Entrega{}, err
 	}
 	r := Entrega{
 		ID: e.ID, IDEntrega: e.IDEntrega, Evento: e.Evento, CriadaEm: e.CriadaEm.Time, EntregueEm: e.EntregueEm.Time,
-		Status: "pendente", Tentativas: int(e.Tentativas), UltimoStatusHTTP: int(e.UltimoStatusHttp.Int32), UltimoErro: e.UltimoErro.String,
+		Status: mudou.Atual, Tentativas: int(e.Tentativas), UltimoStatusHTTP: int(e.UltimoStatusHttp.Int32), UltimoErro: e.UltimoErro.String,
 	}
-	if sumiu {
+	switch {
+	case mudou.Atual == "parada":
+		r.UltimoErro = avisoPausado
+	case sumiu:
 		r.UltimoErro = avisoDadosOriginais
 	}
 	return r, nil
+}
+
+// reenfileirar troca o corpo com a linha travada; só a que sai de não-pendente para pendente ganha job,
+// a pendente já tem o dela e a de destino pausado fica parada.
+func (m *Modulo) reenfileirar(ctx context.Context, tenantID, id pgtype.UUID, corpo []byte) (db.ReenfileirarEntregaWebhookRow, error) {
+	var mudou db.ReenfileirarEntregaWebhookRow
+	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		var err error
+		mudou, err = db.New(tx).ReenfileirarEntregaWebhook(ctx, db.ReenfileirarEntregaWebhookParams{Corpo: corpo, TenantID: tenantID, ID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNaoEncontrado // destino apagado no meio
+		}
+		if err != nil {
+			return fmt.Errorf("reenfileirar: %w", err)
+		}
+		if mudou.Atual != "pendente" || mudou.Anterior == "pendente" {
+			return nil
+		}
+		return enfileirar(ctx, tx, tenantID, []pgtype.UUID{id})
+	})
+	return mudou, err
 }
 
 // envelopeLido é o corpo gravado com os dados abertos, para o módulo dono atualizar.

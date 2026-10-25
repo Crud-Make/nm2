@@ -161,8 +161,8 @@ func (q *Queries) ApagarEntregasWebhookAntigas(ctx context.Context) (int64, erro
 }
 
 const criarDestinoWebhook = `-- name: CriarDestinoWebhook :one
-INSERT INTO destinos_webhook (tenant_id, nome, url, eventos, segredo_cifrado)
-VALUES ($1, $2, $3, $4::text[], $5)
+INSERT INTO destinos_webhook (tenant_id, nome, url, eventos, segredo_cifrado, ativo)
+VALUES ($1, $2, $3, $4::text[], $5, $6)
 RETURNING id, nome, url, eventos, ativo, pausado_motivo, ultima_entrega_em
 `
 
@@ -172,6 +172,7 @@ type CriarDestinoWebhookParams struct {
 	Url            string
 	Eventos        []string
 	SegredoCifrado []byte
+	Ativo          bool
 }
 
 type CriarDestinoWebhookRow struct {
@@ -191,6 +192,7 @@ func (q *Queries) CriarDestinoWebhook(ctx context.Context, arg CriarDestinoWebho
 		arg.Url,
 		arg.Eventos,
 		arg.SegredoCifrado,
+		arg.Ativo,
 	)
 	var i CriarDestinoWebhookRow
 	err := row.Scan(
@@ -466,35 +468,44 @@ func (q *Queries) InserirChegada(ctx context.Context, arg InserirChegadaParams) 
 	return id, err
 }
 
-const inserirEntregaWebhook = `-- name: InserirEntregaWebhook :one
+const inserirEntregasWebhook = `-- name: InserirEntregasWebhook :many
 INSERT INTO entregas_webhook (tenant_id, destino_id, id_entrega, evento, corpo, status)
-VALUES ($1, $2, $3, $4, $5, $6)
+SELECT $1::uuid, u.destino_id, u.id_entrega, $2::text, u.corpo, u.status
+FROM jsonb_to_recordset($3::jsonb) AS u (destino_id uuid, id_entrega uuid, corpo jsonb, status text)
 ON CONFLICT (destino_id, id_entrega) DO NOTHING
-RETURNING id
+RETURNING id, status
 `
 
-type InserirEntregaWebhookParams struct {
-	TenantID  pgtype.UUID
-	DestinoID pgtype.UUID
-	IDEntrega pgtype.UUID
-	Evento    string
-	Corpo     []byte
-	Status    string
+type InserirEntregasWebhookParams struct {
+	TenantID pgtype.UUID
+	Evento   string
+	Lote     []byte
 }
 
-// Idempotente por (destino_id, id_entrega): repetida não devolve linha (pgx.ErrNoRows).
-func (q *Queries) InserirEntregaWebhook(ctx context.Context, arg InserirEntregaWebhookParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, inserirEntregaWebhook,
-		arg.TenantID,
-		arg.DestinoID,
-		arg.IDEntrega,
-		arg.Evento,
-		arg.Corpo,
-		arg.Status,
-	)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
+type InserirEntregasWebhookRow struct {
+	ID     pgtype.UUID
+	Status string
+}
+
+// Um lote por evento (destinos x fatos); idempotente por (destino_id, id_entrega): repetida não volta.
+func (q *Queries) InserirEntregasWebhook(ctx context.Context, arg InserirEntregasWebhookParams) ([]InserirEntregasWebhookRow, error) {
+	rows, err := q.db.Query(ctx, inserirEntregasWebhook, arg.TenantID, arg.Evento, arg.Lote)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InserirEntregasWebhookRow
+	for rows.Next() {
+		var i InserirEntregasWebhookRow
+		if err := rows.Scan(&i.ID, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listarChegadas = `-- name: ListarChegadas :many
@@ -862,24 +873,40 @@ func (q *Queries) ReativarDestinoWebhook(ctx context.Context, arg ReativarDestin
 	return items, nil
 }
 
-const reenfileirarEntregaWebhook = `-- name: ReenfileirarEntregaWebhook :execrows
-UPDATE entregas_webhook SET status = 'pendente', corpo = $1
-WHERE tenant_id = $2 AND id = $3
+const reenfileirarEntregaWebhook = `-- name: ReenfileirarEntregaWebhook :one
+WITH antes AS (
+    SELECT e.id, e.status, d.ativo FROM entregas_webhook e
+    JOIN destinos_webhook d ON d.tenant_id = e.tenant_id AND d.id = e.destino_id
+    WHERE e.tenant_id = $1 AND e.id = $2
+    FOR UPDATE OF e
+), depois AS (
+    UPDATE entregas_webhook e
+    SET corpo = $3,
+        status = CASE WHEN a.status = 'pendente' OR a.ativo THEN 'pendente' ELSE 'parada' END
+    FROM antes a WHERE e.id = a.id
+    RETURNING e.status
+)
+SELECT antes.status AS anterior, depois.status AS atual FROM antes, depois
 `
 
 type ReenfileirarEntregaWebhookParams struct {
-	Corpo    []byte
 	TenantID pgtype.UUID
 	ID       pgtype.UUID
+	Corpo    []byte
 }
 
-// Reenviar (item 15): mesmo id_entrega, corpo com os dados atuais.
-func (q *Queries) ReenfileirarEntregaWebhook(ctx context.Context, arg ReenfileirarEntregaWebhookParams) (int64, error) {
-	result, err := q.db.Exec(ctx, reenfileirarEntregaWebhook, arg.Corpo, arg.TenantID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+type ReenfileirarEntregaWebhookRow struct {
+	Anterior string
+	Atual    string
+}
+
+// Reenviar (item 15): mesmo id_entrega, corpo atual. A linha travada diz o status de antes, para o back só criar
+// job quando ela sai de não-pendente para pendente; com o destino pausado ela fica parada.
+func (q *Queries) ReenfileirarEntregaWebhook(ctx context.Context, arg ReenfileirarEntregaWebhookParams) (ReenfileirarEntregaWebhookRow, error) {
+	row := q.db.QueryRow(ctx, reenfileirarEntregaWebhook, arg.TenantID, arg.ID, arg.Corpo)
+	var i ReenfileirarEntregaWebhookRow
+	err := row.Scan(&i.Anterior, &i.Atual)
+	return i, err
 }
 
 const trocarSegredoDestinoWebhook = `-- name: TrocarSegredoDestinoWebhook :execrows

@@ -136,3 +136,11 @@ func TestDestinoComDuasEmVooAdiaATerceira(t *testing.T) {
 		t.Errorf("com vaga: erro = %v, POSTs = %d", err, len(a.destino.lista()))
 	}
 }
+
+func TestCriarJaPausado(t *testing.T) {
+	a := novoAmbiente(t)
+	resp := a.chamar(t, http.MethodPost, "/v1/destinos-webhook", "admin-a", `{"nome":"X","url":"https://example.com/x","eventos":["lead.recebido"],"ativo":false}`)
+	if resp.Code != http.StatusCreated || !strings.Contains(resp.Body.String(), `"ativo":false`) || !strings.Contains(resp.Body.String(), `"segredo"`) {
+		t.Errorf("criar pausado = %d %s", resp.Code, resp.Body)
+	}
+}

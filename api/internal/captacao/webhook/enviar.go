@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -45,10 +44,11 @@ func (m *Modulo) postar(ctx context.Context, url, idEntrega string, tentativa in
 		return resultado{duracao: time.Since(inicio), erro: motivoDeRede(err)}
 	}
 	defer func() { _ = resp.Body.Close() }() // corpo já lido até o limite
-	trecho, _ := io.ReadAll(io.LimitReader(resp.Body, maxRespostaLida))
+	// O corpo da resposta pode ter dado pessoal: é lido até 2 KB só para liberar a conexão e descartado.
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxRespostaLida))
 	r := resultado{statusHTTP: resp.StatusCode, duracao: time.Since(inicio)}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		r.erro = strings.TrimSpace(fmt.Sprintf("HTTP %d %s", resp.StatusCode, trecho))
+		r.erro = fmt.Sprintf("o destino respondeu HTTP %d", resp.StatusCode)
 	}
 	return r
 }
