@@ -172,8 +172,10 @@ func TestSomarUsoDoTurno(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if somarUso(t, q, a, turno) != 1 || somarUso(t, q, a, turno) != 1 {
-		t.Fatal("duas tentativas somam no turno aberto")
+	for range 2 {
+		if somarUso(t, q, a, turno) != 1 {
+			t.Fatal("cada tentativa soma no turno aberto")
+		}
 	}
 	if somarUso(t, q, b, turno) != 0 {
 		t.Fatal("tenant B não soma no turno do A")
