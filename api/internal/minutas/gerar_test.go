@@ -73,7 +73,7 @@ func TestFalhasDaIA(t *testing.T) {
 			if f.Estado != EstadoFalhou || f.MotivoFalha == "" {
 				t.Fatalf("falhou = %+v", f)
 			}
-			if n := e.contar(t, "SELECT count(*) FROM avisos WHERE tenant_id = $1 AND tipo = 'minuta_falhou' AND ref_id = $2", e.a.tenant, f.ID); n != 1 {
+			if n := e.contar(t, "SELECT count(*) FROM avisos WHERE tenant_id = $1 AND tipo = 'minuta_falhou' AND ref_id = $2", e.a.tenant, e.a.contato); n != 1 {
 				t.Errorf("avisos = %d, quero 1", n)
 			}
 			resp := e.chamar(t, "POST", "/v1/minutas/"+m.ID+"/tentar-de-novo", "sessao-a", "")

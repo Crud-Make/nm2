@@ -104,10 +104,15 @@ func (m *Modulo) falhar(ctx context.Context, tenant, minutaID pgtype.UUID, motiv
 		if n == 0 {
 			return nil
 		}
+		// O aviso aponta o contato: a tela abre as minutas dele, com o motivo e o tentar de novo.
+		mi, err := db.New(tx).AcharMinuta(ctx, db.AcharMinutaParams{TenantID: tenant, ID: minutaID})
+		if err != nil {
+			return fmt.Errorf("achar minuta: %w", err)
+		}
 		slog.WarnContext(ctx, "minuta não gerada", "tenant_id", tenant.String(), "minuta_id", minutaID.String())
 		return aviso.Abrir(ctx, tx, aviso.Novo{
 			TenantID: tenant, Tipo: aviso.MinutaFalhou, Gravidade: aviso.Atencao, Titulo: "Minuta não gerada",
-			Corpo: "A geração da minuta parou. Abra a minuta para ver o motivo e tentar de novo.", RefTipo: "minuta", RefID: minutaID,
+			Corpo: "A geração da minuta parou. Abra a minuta para ver o motivo e tentar de novo.", RefTipo: "contato", RefID: mi.ContatoID,
 		})
 	})
 }

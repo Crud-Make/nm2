@@ -41,7 +41,7 @@ func destino(t Tipo, ref pgtype.UUID, papel sessao.Papel) Destino {
 		rota += "?conversa=" + ref.String()
 	}
 	if t == MinutaFalhou && ref.Valid {
-		rota += "?minuta=" + ref.String()
+		rota += "?contato=" + ref.String()
 	}
 	return Destino{Rota: rota, Rotulo: a.rotulo}
 }
