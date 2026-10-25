@@ -15,7 +15,10 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/nicho/advocacia"
 )
+
+var nichoDeTeste = Nicho{Atendimento: advocacia.Atendimento, Operador: advocacia.Operador, Palavras: advocacia.Palavras()}
 
 type sessoesFalsas map[string]sessao.Identidade
 
@@ -30,6 +33,7 @@ func (s sessoesFalsas) Validar(_ context.Context, hash []byte) (sessao.Identidad
 
 type ambiente struct {
 	pool             *pgxpool.Pool
+	m                *Modulo
 	h                http.Handler
 	tenantA, tenantB pgtype.UUID
 }
@@ -45,13 +49,18 @@ func novoTenant(t *testing.T, pool *pgxpool.Pool) pgtype.UUID {
 
 func novoAmbiente(t *testing.T) ambiente {
 	t.Helper()
+	return novoAmbienteComChave(t, true)
+}
+
+func novoAmbienteComChave(t *testing.T, temChaveIA bool) ambiente {
+	t.Helper()
 	pool := testebanco.Pool(t)
-	a := ambiente{pool: pool, tenantA: novoTenant(t, pool), tenantB: novoTenant(t, pool)}
+	a := ambiente{pool: pool, m: New(pool, nichoDeTeste, temChaveIA), tenantA: novoTenant(t, pool), tenantB: novoTenant(t, pool)}
 	v := sessoesFalsas{
 		"admin-a": {TenantID: a.tenantA, Papel: sessao.Admin}, "atend-a": {TenantID: a.tenantA, Papel: sessao.Atendente},
 		"admin-b": {TenantID: a.tenantB, Papel: sessao.Admin},
 	}
-	a.h = servidor.New(nil, "dev", New(pool).Rotas(v)...)
+	a.h = servidor.New(nil, "dev", a.m.Rotas(v)...)
 	return a
 }
 
@@ -151,5 +160,20 @@ func TestRotasSegurancaECorpo(t *testing.T) {
 	}
 	if a.listar(t, "admin-a")[PapelOperador].Ligado {
 		t.Error("atendente conseguiu ligar o operador")
+	}
+}
+
+// Decisão 010: sem ANTHROPIC_API_KEY nenhum papel liga; desligar continua permitido.
+func TestLigarSemChaveDaIA(t *testing.T) {
+	a := novoAmbienteComChave(t, false)
+	resp := a.chamar(t, http.MethodPut, "/v1/agentes/atendimento/ligado", "admin-a", `{"ligado":true}`)
+	if resp.Code != http.StatusConflict || !strings.Contains(resp.Body.String(), "O atendimento automático ainda não foi configurado no servidor") {
+		t.Errorf("ligar sem chave = %d %s, quero 409 com o motivo", resp.Code, resp.Body)
+	}
+	if a.listar(t, "admin-a")[PapelAtendimento].Ligado {
+		t.Error("ligou sem chave")
+	}
+	if resp := a.chamar(t, http.MethodPut, "/v1/agentes/atendimento/ligado", "admin-a", `{"ligado":false}`); resp.Code != http.StatusOK {
+		t.Errorf("desligar sem chave = %d %s", resp.Code, resp.Body)
 	}
 }

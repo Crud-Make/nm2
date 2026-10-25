@@ -78,7 +78,7 @@ func novoCenario(t *testing.T, roteiro ...iateste.Passo) *cenario {
 	if err != nil {
 		t.Fatalf("criar escritório: %v", err)
 	}
-	c.emTx(t, func(tx pgx.Tx) error { return GarantirPapeis(t.Context(), tx, c.tenant) })
+	c.emTx(t, func(tx pgx.Tx) error { return GarantirPapeis(t.Context(), tx, c.tenant, Nicho{}) })
 	c.exec(t, `UPDATE agentes SET ligado = true WHERE tenant_id = $1 AND papel = 'atendimento'`, c.tenant)
 	conversas := conversa.New(pool, nil)
 	conversas.RotasEnvio(nil, map[string]conversa.Enviador{"whatsapp": c.meta})

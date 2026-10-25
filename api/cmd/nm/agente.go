@@ -9,7 +9,13 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/nicho/advocacia"
 )
+
+// nichoAdvocacia são as instruções prontas que todo escritório recebe hoje (spec 018, cenário 26).
+func nichoAdvocacia() agente.Nicho {
+	return agente.Nicho{Atendimento: advocacia.Atendimento, Operador: advocacia.Operador, Palavras: advocacia.Palavras()}
+}
 
 // montarModelo liga o provedor de IA (decisão 010). Sem ANTHROPIC_API_KEY o servidor sobe e cada turno cai em
 // "A chave da IA foi recusada": aviso na Central e a conversa passa à equipe, nunca silêncio (spec 018, cenário 12).
