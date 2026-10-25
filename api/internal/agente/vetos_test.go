@@ -44,6 +44,8 @@ func TestVetosOrdem(t *testing.T) {
 		{"limpo sai", rascunhoBom("Pode me contar o que aconteceu?"), limpo, ""},
 		{"turno da manhã passa", rascunhoBom("atendemos no turno da manhã"), limpo, ""},
 		{"veto da lei passa", rascunhoBom("o veto da lei caiu ontem"), limpo, ""},
+		{"e-mail com sublinhado passa", rascunhoBom("Pode mandar para maria_souza@exemplo.com.br"), limpo, ""},
+		{"snake_case fora do e-mail barra", rascunhoBom("mande para maria@exemplo.com, veja turnos_agente"), limpo, VetoTermoInterno},
 	}
 	for _, c := range casos {
 		t.Run(c.nome, func(t *testing.T) {
@@ -86,30 +88,30 @@ func TestVetosPedidoAoClassificador(t *testing.T) {
 	}
 }
 
+// O classificador falha fechado: sem ele o rascunho não sai e o turno repete (cenários 12 e 19).
 func TestVetosFalhaDoClassificador(t *testing.T) {
 	casos := []struct {
 		nome    string
 		passo   iateste.Passo
-		quer    string
 		querErr error
 	}{
-		{"indisponível segue", iateste.Falha(ia.ErrIndisponivel), "", nil},
-		{"JSON inválido segue", iateste.Texto("não sei"), "", nil},
-		{"indisponível ainda confere termo", iateste.Falha(ia.ErrIndisponivel), VetoTermoInterno, nil},
-		{"chave recusada derruba", iateste.Falha(ia.ErrChaveRecusada), "", ia.ErrChaveRecusada},
+		{"indisponível", iateste.Falha(ia.ErrIndisponivel), ia.ErrIndisponivel},
+		{"recusa do modelo", iateste.Falha(ia.ErrRecusado), ia.ErrIndisponivel},
+		{"JSON inválido", iateste.Texto("não sei"), ia.ErrIndisponivel},
+		{"JSON sem objeto fechado", iateste.Texto(`{"promessaJuridica": tru`), ia.ErrIndisponivel},
+		{"chave recusada", iateste.Falha(ia.ErrChaveRecusada), ia.ErrChaveRecusada},
 	}
 	for _, c := range casos {
 		t.Run(c.nome, func(t *testing.T) {
-			texto := "Pode me contar o que aconteceu?"
-			if c.quer == VetoTermoInterno {
-				texto = "veja em turnos_agente"
-			}
-			veto, _, err := NewVetos(iateste.Novo(c.passo)).Conferir(context.Background(), rascunhoBom(texto))
-			if !errors.Is(err, c.querErr) || (c.querErr == nil && err != nil) {
+			veto, _, err := NewVetos(iateste.Novo(c.passo)).Conferir(context.Background(), rascunhoBom("veja turnos_agente"))
+			if !errors.Is(err, c.querErr) {
 				t.Fatalf("erro = %v, quer %v", err, c.querErr)
 			}
-			if got := codigo(veto); got != c.quer {
-				t.Errorf("veto = %q, quer %q", got, c.quer)
+			if errors.Is(c.querErr, ia.ErrChaveRecusada) && errors.Is(err, ia.ErrIndisponivel) {
+				t.Error("chave recusada não pode virar indisponível: o turno repetiria em vez de cancelar")
+			}
+			if veto != nil {
+				t.Errorf("veto = %q junto com erro, quer nil", veto.Codigo)
 			}
 		})
 	}

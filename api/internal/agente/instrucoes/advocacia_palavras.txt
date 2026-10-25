@@ -1,7 +1,3 @@
-falar com o advogado
-falar com a advogada
-falar com o doutor
-falar com a doutora
 audiência
 intimação
 citação

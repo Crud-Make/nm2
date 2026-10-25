@@ -5,16 +5,20 @@ import (
 	"unicode"
 )
 
-// MotivoPediuPessoa é o motivo gravado quando o cliente pede uma pessoa (spec 018, cenário 13).
-const MotivoPediuPessoa = "Pediu para falar com uma pessoa"
+// Motivos da passagem sem modelo (spec 018, cenários 13 e 32).
+const (
+	MotivoPediuPessoa     = "Pediu para falar com uma pessoa"
+	MotivoAssuntoAdvogado = "Assunto para o advogado"
+)
 
 // pedidosDePessoa é a lista conservadora do cenário 13, já normalizada (sem acento, minúscula, sem pontuação).
+// "pessoa de verdade" fica de fora: é pergunta sobre ser automático, que o agente responde com honestidade.
 var pedidosDePessoa = []string{
 	"falar com o advogado", "falar com a advogada", "falar com um advogado", "falar com uma advogada",
 	"falar com advogado", "falar com o doutor", "falar com a doutora", "falar com o dr", "falar com a dra",
 	"falar com uma pessoa", "falar com pessoa", "falar com alguem", "falar com um humano", "falar com humano",
 	"falar com atendente", "falar com o atendente", "falar com a atendente", "falar com um atendente",
-	"falar com uma atendente", "atendente humano", "atendimento humano", "pessoa de verdade",
+	"falar com uma atendente", "atendente humano", "atendimento humano",
 	"uma pessoa por favor", "nao quero falar com robo", "nao quero robo", "me passa para o advogado",
 	"me passa pro advogado", "chama o advogado",
 }
@@ -24,11 +28,25 @@ var semAcento = strings.NewReplacer(
 	"ó", "o", "ô", "o", "õ", "o", "ò", "o", "ú", "u", "ü", "u", "ù", "u", "ç", "c",
 )
 
-// PediuPessoa diz se alguma mensagem da rajada pede uma pessoa; extras são as palavras do escritório.
-func PediuPessoa(textos []string, extras []string) bool {
-	for _, texto := range textos {
-		alvo := " " + strings.Join(palavras(texto), " ") + " "
-		if contemFrase(alvo, pedidosDePessoa) || contemFrase(alvo, extras) {
+// PediuPessoa devolve o motivo da passagem sem modelo, ou "" se nenhuma mensagem da rajada pede;
+// palavras são as do papel (nicho e escritório). Pedido de pessoa ganha de assunto do escritório.
+func PediuPessoa(textos []string, palavrasDoPapel []string) string {
+	alvos := make([]string, len(textos))
+	for i, texto := range textos {
+		alvos[i] = " " + strings.Join(palavras(texto), " ") + " "
+	}
+	switch {
+	case algumContem(alvos, pedidosDePessoa):
+		return MotivoPediuPessoa
+	case algumContem(alvos, palavrasDoPapel):
+		return MotivoAssuntoAdvogado
+	}
+	return ""
+}
+
+func algumContem(alvos []string, frases []string) bool {
+	for _, alvo := range alvos {
+		if contemFrase(alvo, frases) {
 			return true
 		}
 	}
