@@ -27,6 +27,23 @@ type Agente struct {
 	CriadoEm          pgtype.Timestamptz
 }
 
+type ArquivoMinuta struct {
+	ID          pgtype.UUID
+	TenantID    pgtype.UUID
+	ContatoID   pgtype.UUID
+	Tipo        string
+	NomeArquivo string
+	Mime        string
+	Tamanho     int64
+	Sha256      string
+	Paginas     int32
+	Texto       string
+	Estado      string
+	Motivo      string
+	CriadoPor   pgtype.UUID
+	CriadoEm    pgtype.Timestamptz
+}
+
 type Aviso struct {
 	ID           pgtype.UUID
 	TenantID     pgtype.UUID
@@ -215,6 +232,35 @@ type Midia struct {
 	CriadaEm    pgtype.Timestamptz
 }
 
+type Minuta struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	ContatoID         pgtype.UUID
+	ModeloID          pgtype.UUID
+	Titulo            string
+	Instrucao         string
+	DocumentoIds      []pgtype.UUID
+	Estado            string
+	MotivoFalha       string
+	ChaveIdempotencia pgtype.UUID
+	VersaoAtual       int32
+	TokensEntrada     int32
+	TokensSaida       int32
+	CustoCentavos     pgtype.Numeric
+	CriadaPor         pgtype.UUID
+	CriadaEm          pgtype.Timestamptz
+	AtualizadaEm      pgtype.Timestamptz
+}
+
+type ModelosPeca struct {
+	ID        pgtype.UUID
+	TenantID  pgtype.UUID
+	Nome      string
+	ArquivoID pgtype.UUID
+	Ativo     bool
+	CriadoEm  pgtype.Timestamptz
+}
+
 type Movimentaco struct {
 	ID             pgtype.UUID
 	TenantID       pgtype.UUID
@@ -326,6 +372,16 @@ type Usuario struct {
 	SenhaHash string
 	Ativo     bool
 	CriadoEm  pgtype.Timestamptz
+}
+
+type VersaoMinuta struct {
+	ID        pgtype.UUID
+	TenantID  pgtype.UUID
+	MinutaID  pgtype.UUID
+	Numero    int32
+	Conteudo  []byte
+	CriadaPor pgtype.UUID
+	CriadaEm  pgtype.Timestamptz
 }
 
 type VersoesAgente struct {
