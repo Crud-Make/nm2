@@ -47,6 +47,65 @@ func (q *Queries) AtendimentoLigado(ctx context.Context, tenantID pgtype.UUID) (
 	return ligado, err
 }
 
+const compararRascunho = `-- name: CompararRascunho :one
+SELECT (r.instrucoes = p.instrucoes
+        AND ARRAY(SELECT DISTINCT x FROM unnest(r.palavras_passagem) AS x ORDER BY x)
+          = ARRAY(SELECT DISTINCT y FROM unnest(p.palavras_passagem) AS y ORDER BY y))::bool AS igual_ao_publicado
+FROM versoes_agente r
+JOIN agentes a ON a.tenant_id = r.tenant_id AND a.id = r.agente_id
+JOIN versoes_agente p ON p.tenant_id = a.tenant_id AND p.id = a.versao_publicada_id
+WHERE r.tenant_id = $1 AND r.agente_id = $2 AND r.status = 'rascunho'
+`
+
+type CompararRascunhoParams struct {
+	TenantID pgtype.UUID
+	AgenteID pgtype.UUID
+}
+
+// Para o 409 do publicar (cenário 29): o rascunho tem as mesmas instruções e o mesmo conjunto de palavras da publicada.
+// Sem linha de volta: não há rascunho.
+func (q *Queries) CompararRascunho(ctx context.Context, arg CompararRascunhoParams) (bool, error) {
+	row := q.db.QueryRow(ctx, compararRascunho, arg.TenantID, arg.AgenteID)
+	var igual_ao_publicado bool
+	err := row.Scan(&igual_ao_publicado)
+	return igual_ao_publicado, err
+}
+
+const copiarParaRascunho = `-- name: CopiarParaRascunho :one
+INSERT INTO versoes_agente (tenant_id, agente_id, numero, status, instrucoes, palavras_passagem, criada_por)
+SELECT o.tenant_id, o.agente_id,
+       (SELECT max(m.numero) + 1 FROM versoes_agente m WHERE m.tenant_id = o.tenant_id AND m.agente_id = o.agente_id),
+       'rascunho', o.instrucoes, o.palavras_passagem, $1
+FROM versoes_agente o
+WHERE o.tenant_id = $2 AND o.agente_id = $3 AND o.numero = $4
+ON CONFLICT (tenant_id, agente_id) WHERE status = 'rascunho' DO UPDATE
+    SET instrucoes = EXCLUDED.instrucoes, palavras_passagem = EXCLUDED.palavras_passagem,
+        criada_por = EXCLUDED.criada_por, criada_em = now()
+    WHERE versoes_agente.status = 'rascunho'
+RETURNING numero
+`
+
+type CopiarParaRascunhoParams struct {
+	CriadaPor pgtype.UUID
+	TenantID  pgtype.UUID
+	AgenteID  pgtype.UUID
+	Numero    int32
+}
+
+// Reverter: o rascunho passa a ter as instruções e as palavras da versão escolhida (cria ou troca o atual).
+// Sem linha de volta: a versão não existe no agente do tenant.
+func (q *Queries) CopiarParaRascunho(ctx context.Context, arg CopiarParaRascunhoParams) (int32, error) {
+	row := q.db.QueryRow(ctx, copiarParaRascunho,
+		arg.CriadaPor,
+		arg.TenantID,
+		arg.AgenteID,
+		arg.Numero,
+	)
+	var numero int32
+	err := row.Scan(&numero)
+	return numero, err
+}
+
 const destravarConversa = `-- name: DestravarConversa :exec
 DELETE FROM travas_turno
 WHERE tenant_id = $1 AND conversa_id = $2 AND ate = $3
@@ -167,6 +226,59 @@ func (q *Queries) LerPapelParaTurno(ctx context.Context, arg LerPapelParaTurnoPa
 	return i, err
 }
 
+const lerVersoesAtuais = `-- name: LerVersoesAtuais :many
+SELECT a.papel, v.numero, v.status, v.instrucoes, v.palavras_passagem, v.criada_por, v.criada_em,
+       v.publicada_por, v.publicada_em
+FROM agentes a
+JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.agente_id = a.id
+WHERE a.tenant_id = $1 AND v.status IN ('publicada', 'rascunho')
+ORDER BY a.papel, v.numero
+`
+
+type LerVersoesAtuaisRow struct {
+	Papel            string
+	Numero           int32
+	Status           string
+	Instrucoes       string
+	PalavrasPassagem []string
+	CriadaPor        pgtype.UUID
+	CriadaEm         pgtype.Timestamptz
+	PublicadaPor     pgtype.UUID
+	PublicadaEm      pgtype.Timestamptz
+}
+
+// A tela "Agente": de cada papel do tenant, a versão publicada e o rascunho, quando há. Quem criou e quem publicou
+// vêm como id (nulo na versão do sistema); o nome sai do módulo usuario (usuarios é dele, decisão 003).
+func (q *Queries) LerVersoesAtuais(ctx context.Context, tenantID pgtype.UUID) ([]LerVersoesAtuaisRow, error) {
+	rows, err := q.db.Query(ctx, lerVersoesAtuais, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LerVersoesAtuaisRow
+	for rows.Next() {
+		var i LerVersoesAtuaisRow
+		if err := rows.Scan(
+			&i.Papel,
+			&i.Numero,
+			&i.Status,
+			&i.Instrucoes,
+			&i.PalavrasPassagem,
+			&i.CriadaPor,
+			&i.CriadaEm,
+			&i.PublicadaPor,
+			&i.PublicadaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarPapeis = `-- name: ListarPapeis :many
 SELECT a.papel, a.ligado, v.numero AS versao_publicada
 FROM agentes a
@@ -191,6 +303,61 @@ func (q *Queries) ListarPapeis(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 	for rows.Next() {
 		var i ListarPapeisRow
 		if err := rows.Scan(&i.Papel, &i.Ligado, &i.VersaoPublicada); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarVersoes = `-- name: ListarVersoes :many
+SELECT v.numero, v.status, v.instrucoes, v.palavras_passagem, v.criada_por, v.criada_em, v.publicada_por, v.publicada_em
+FROM agentes a
+JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.agente_id = a.id
+WHERE a.tenant_id = $1 AND a.papel = $2
+ORDER BY v.numero DESC
+LIMIT 50
+`
+
+type ListarVersoesParams struct {
+	TenantID pgtype.UUID
+	Papel    string
+}
+
+type ListarVersoesRow struct {
+	Numero           int32
+	Status           string
+	Instrucoes       string
+	PalavrasPassagem []string
+	CriadaPor        pgtype.UUID
+	CriadaEm         pgtype.Timestamptz
+	PublicadaPor     pgtype.UUID
+	PublicadaEm      pgtype.Timestamptz
+}
+
+// Histórico (cenário 30): as 50 mais novas do papel no tenant; quem criou e publicou como id, como em LerVersoesAtuais.
+func (q *Queries) ListarVersoes(ctx context.Context, arg ListarVersoesParams) ([]ListarVersoesRow, error) {
+	rows, err := q.db.Query(ctx, listarVersoes, arg.TenantID, arg.Papel)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarVersoesRow
+	for rows.Next() {
+		var i ListarVersoesRow
+		if err := rows.Scan(
+			&i.Numero,
+			&i.Status,
+			&i.Instrucoes,
+			&i.PalavrasPassagem,
+			&i.CriadaPor,
+			&i.CriadaEm,
+			&i.PublicadaPor,
+			&i.PublicadaEm,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -232,6 +399,75 @@ func (q *Queries) MudarLigado(ctx context.Context, arg MudarLigadoParams) (Mudar
 	return i, err
 }
 
+const publicarRascunho = `-- name: PublicarRascunho :one
+WITH publicada AS (
+    UPDATE versoes_agente
+    SET status = 'publicada', publicada_em = now(), publicada_por = $3
+    WHERE tenant_id = $1 AND agente_id = $2 AND status = 'rascunho'
+    RETURNING id, numero
+), superada AS (
+    UPDATE versoes_agente v SET status = 'superada'
+    FROM publicada
+    WHERE v.tenant_id = $1 AND v.agente_id = $2 AND v.status = 'publicada'
+)
+UPDATE agentes a SET versao_publicada_id = publicada.id
+FROM publicada
+WHERE a.tenant_id = $1 AND a.id = $2
+RETURNING publicada.numero
+`
+
+type PublicarRascunhoParams struct {
+	TenantID     pgtype.UUID
+	AgenteID     pgtype.UUID
+	PublicadaPor pgtype.UUID
+}
+
+// Cenário 28, num comando: a publicada vira superada, o rascunho vira publicada e o agente passa a apontar para ele.
+// Os subcomandos veem a mesma foto, então a publicada de antes nunca é o rascunho. Sem linha de volta: não há rascunho.
+func (q *Queries) PublicarRascunho(ctx context.Context, arg PublicarRascunhoParams) (int32, error) {
+	row := q.db.QueryRow(ctx, publicarRascunho, arg.TenantID, arg.AgenteID, arg.PublicadaPor)
+	var numero int32
+	err := row.Scan(&numero)
+	return numero, err
+}
+
+const salvarRascunho = `-- name: SalvarRascunho :one
+INSERT INTO versoes_agente (tenant_id, agente_id, numero, status, instrucoes, palavras_passagem, criada_por)
+SELECT a.tenant_id, a.id,
+       (SELECT max(m.numero) + 1 FROM versoes_agente m WHERE m.tenant_id = a.tenant_id AND m.agente_id = a.id),
+       'rascunho', $1, COALESCE($2::text[], '{}'), $3
+FROM agentes a
+WHERE a.tenant_id = $4 AND a.id = $5
+ON CONFLICT (tenant_id, agente_id) WHERE status = 'rascunho' DO UPDATE
+    SET instrucoes = EXCLUDED.instrucoes, palavras_passagem = EXCLUDED.palavras_passagem,
+        criada_por = EXCLUDED.criada_por, criada_em = now()
+    WHERE versoes_agente.status = 'rascunho'
+RETURNING numero
+`
+
+type SalvarRascunhoParams struct {
+	Instrucoes       string
+	PalavrasPassagem []string
+	CriadaPor        pgtype.UUID
+	TenantID         pgtype.UUID
+	AgenteID         pgtype.UUID
+}
+
+// Cria o rascunho com o número seguinte ou troca o que existe (um por agente; dois salvando, vale o último).
+// Só o rascunho muda: o alvo do conflito é o índice parcial de rascunho. Sem linha de volta: o agente não é do tenant.
+func (q *Queries) SalvarRascunho(ctx context.Context, arg SalvarRascunhoParams) (int32, error) {
+	row := q.db.QueryRow(ctx, salvarRascunho,
+		arg.Instrucoes,
+		arg.PalavrasPassagem,
+		arg.CriadaPor,
+		arg.TenantID,
+		arg.AgenteID,
+	)
+	var numero int32
+	err := row.Scan(&numero)
+	return numero, err
+}
+
 const somarUsoDoTurno = `-- name: SomarUsoDoTurno :execrows
 UPDATE turnos_agente
 SET modelo         = $1,
@@ -264,6 +500,31 @@ func (q *Queries) SomarUsoDoTurno(ctx context.Context, arg SomarUsoDoTurnoParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const travarAgente = `-- name: TravarAgente :one
+SELECT id, versao_publicada_id FROM agentes
+WHERE tenant_id = $1 AND papel = $2
+FOR UPDATE
+`
+
+type TravarAgenteParams struct {
+	TenantID pgtype.UUID
+	Papel    string
+}
+
+type TravarAgenteRow struct {
+	ID                pgtype.UUID
+	VersaoPublicadaID pgtype.UUID
+}
+
+// Primeiro comando da transação que salva, publica ou reverte: quem chega depois espera, e o comando seguinte já lê
+// o que o primeiro gravou (Read Committed tira foto nova a cada comando). Sem linha de volta: o papel não existe no tenant.
+func (q *Queries) TravarAgente(ctx context.Context, arg TravarAgenteParams) (TravarAgenteRow, error) {
+	row := q.db.QueryRow(ctx, travarAgente, arg.TenantID, arg.Papel)
+	var i TravarAgenteRow
+	err := row.Scan(&i.ID, &i.VersaoPublicadaID)
+	return i, err
 }
 
 const travarConversa = `-- name: TravarConversa :one
