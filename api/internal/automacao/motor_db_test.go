@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Crud-Make/nm2/api/internal/automacao/acao"
 	"github.com/Crud-Make/nm2/api/internal/automacao/gatilho"
 )
@@ -18,8 +20,8 @@ func TestMotorUmaVezPorEventoComResultadoVerdadeiro(t *testing.T) {
 	a := novoMotor(t)
 	regra := a.criar(t, recebidaJSON)
 	f := gatilho.Fato{Chave: "msg-1", ConversaID: a.conversaA, Texto: "quero um orçamento"}
-	a.emitir(t, t.Context(), gatilho.MensagemRecebida, f)
-	a.emitir(t, t.Context(), gatilho.MensagemRecebida, f) // o mesmo evento de novo
+	a.emitir(t, gatilho.MensagemRecebida, f)
+	a.emitir(t, gatilho.MensagemRecebida, f) // o mesmo evento de novo
 	ids := a.execucoes(t, regra)
 	if len(ids) != 1 {
 		t.Fatalf("execuções = %d, quero 1", len(ids))
@@ -44,8 +46,14 @@ func TestMotorUmaVezPorEventoComResultadoVerdadeiro(t *testing.T) {
 func TestMotorCondicaoQueNaoCasaEAntiLaco(t *testing.T) {
 	a := novoMotor(t)
 	regra := a.criar(t, recebidaJSON)
-	a.emitir(t, t.Context(), gatilho.MensagemRecebida, gatilho.Fato{Chave: "m1", ConversaID: a.conversaA, Texto: "bom dia"})
-	a.emitir(t, gatilho.PorRegra(t.Context()), gatilho.MensagemRecebida, gatilho.Fato{Chave: "m2", ConversaID: a.conversaA, Texto: "orçamento"})
+	a.emitir(t, gatilho.MensagemRecebida, gatilho.Fato{Chave: "m1", ConversaID: a.conversaA, Texto: "bom dia"})
+	porRegra := gatilho.PorRegra(t.Context())
+	err := pgx.BeginFunc(porRegra, a.pool, func(tx pgx.Tx) error {
+		return gatilho.Emitir(porRegra, tx, a.tenantA, gatilho.MensagemRecebida, gatilho.Fato{Chave: "m2", ConversaID: a.conversaA, Texto: "orçamento"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if n := len(a.execucoes(t, regra)); n != 0 {
 		t.Errorf("execuções = %d, quero 0", n)
 	}
@@ -59,7 +67,7 @@ func TestMotorForaDoHorarioEsperaOEventoInteiro(t *testing.T) {
 	a := novoMotor(t)
 	regra := a.criar(t, `{"nome":"Responder","gatilho":"mensagem.recebida","condicoes":[],
 		"acoes":[{"tipo":"deixar_nota","nota":"x"},{"tipo":"mandar_mensagem","texto":"oi"}]}`)
-	a.emitir(t, t.Context(), gatilho.MensagemRecebida, gatilho.Fato{Chave: "m1", ConversaID: a.conversaA})
+	a.emitir(t, gatilho.MensagemRecebida, gatilho.Fato{Chave: "m1", ConversaID: a.conversaA})
 	id := a.execucoes(t, regra)[0]
 	noite := a.meioDia.Add(10 * time.Hour) // 22h
 	espera, err := a.m.executar(t.Context(), a.tenantA, id, noite)
@@ -83,7 +91,7 @@ func TestMotorFalhaDeInfraTentaDeNovoEAvisaUmaVez(t *testing.T) {
 		"acoes":[{"tipo":"deixar_nota","nota":"x"},{"tipo":"mandar_mensagem","texto":"oi"}]}`)
 	a.acoes.falharEm = acao.MandarMensagem
 	for _, chave := range []string{"m1", "m2"} {
-		a.emitir(t, t.Context(), gatilho.MensagemRecebida, gatilho.Fato{Chave: chave, ConversaID: a.conversaA})
+		a.emitir(t, gatilho.MensagemRecebida, gatilho.Fato{Chave: chave, ConversaID: a.conversaA})
 	}
 	for _, id := range a.execucoes(t, regra) {
 		for range tentativas { // a nota sai uma vez só; a mensagem falha em todas

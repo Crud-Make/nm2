@@ -1,8 +1,8 @@
 package automacao
 
 import (
+	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -106,11 +106,12 @@ func TestGatilhosDoContratoTemMotor(t *testing.T) {
 func codigoDosEmissores(t *testing.T) string {
 	t.Helper()
 	var b strings.Builder
-	err := filepath.WalkDir("..", func(p string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || strings.HasPrefix(p, "../automacao") {
+	raiz := os.DirFS("..")
+	err := fs.WalkDir(raiz, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || strings.HasPrefix(p, "automacao/") {
 			return err
 		}
-		c, err := os.ReadFile(p)
+		c, err := fs.ReadFile(raiz, p)
 		b.Write(c)
 		return err
 	})

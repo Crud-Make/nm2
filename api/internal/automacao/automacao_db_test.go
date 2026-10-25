@@ -2,8 +2,6 @@ package automacao
 
 import (
 	"errors"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -174,47 +172,5 @@ func TestAutomacao_ExecucaoEDisparoNaoRepetem(t *testing.T) {
 	}
 	if l, err := q.ConversasSemResposta(ctx, semResposta(e, e.tenant)); err != nil || len(l) != 0 {
 		t.Fatalf("âncora disparada voltou: %v %v", l, err)
-	}
-}
-
-func TestAutomacao_UmEnvioPorContatoEm24hMesmoEmCorrida(t *testing.T) {
-	pool := testebanco.Pool(t)
-	q := db.New(pool)
-	e := novoEscritorio(t, pool)
-	ctx := t.Context()
-	reserva := db.ReservarEnvioContatoParams{TenantID: e.tenant, ContatoID: e.contato}
-
-	var passaram atomic.Int32
-	var wg sync.WaitGroup
-	for range 10 {
-		wg.Go(func() {
-			_, err := q.ReservarEnvioContato(ctx, reserva)
-			switch {
-			case err == nil:
-				passaram.Add(1)
-			case !errors.Is(err, pgx.ErrNoRows):
-				t.Error(err)
-			}
-		})
-	}
-	wg.Wait()
-	if passaram.Load() != 1 {
-		t.Fatalf("esperava 1 envio, passaram %d", passaram.Load())
-	}
-
-	if _, err := pool.Exec(ctx, `UPDATE ultimo_envio_automacao SET enviado_em = now() - interval '25 hours'
-		WHERE tenant_id = $1 AND contato_id = $2`, e.tenant, e.contato); err != nil {
-		t.Fatal(err)
-	}
-	enviado, err := q.ReservarEnvioContato(ctx, reserva)
-	if err != nil {
-		t.Fatalf("depois de 24 h deveria passar: %v", err)
-	}
-	desfazer := db.DesfazerReservaEnvioParams{TenantID: e.tenant, ContatoID: e.contato, EnviadoEm: enviado}
-	if n, err := q.DesfazerReservaEnvio(ctx, desfazer); err != nil || n != 1 {
-		t.Fatalf("desfazer: %d %v", n, err)
-	}
-	if _, err := q.ReservarEnvioContato(ctx, reserva); err != nil {
-		t.Fatalf("depois de desfeita deveria passar: %v", err)
 	}
 }

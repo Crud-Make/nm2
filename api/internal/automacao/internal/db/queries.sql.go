@@ -217,26 +217,6 @@ func (q *Queries) CriarRegra(ctx context.Context, arg CriarRegraParams) (pgtype.
 	return id, err
 }
 
-const desfazerReservaEnvio = `-- name: DesfazerReservaEnvio :execrows
-DELETE FROM ultimo_envio_automacao
-WHERE tenant_id = $1 AND contato_id = $2 AND enviado_em = $3
-`
-
-type DesfazerReservaEnvioParams struct {
-	TenantID  pgtype.UUID
-	ContatoID pgtype.UUID
-	EnviadoEm pgtype.Timestamptz
-}
-
-// A mensagem não saiu: devolve a vez ao contato, só se a reserva ainda é a desta execução.
-func (q *Queries) DesfazerReservaEnvio(ctx context.Context, arg DesfazerReservaEnvioParams) (int64, error) {
-	result, err := q.db.Exec(ctx, desfazerReservaEnvio, arg.TenantID, arg.ContatoID, arg.EnviadoEm)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const duplicarRegra = `-- name: DuplicarRegra :one
 INSERT INTO regras_automacao (tenant_id, nome, gatilho, config_gatilho, condicoes, acoes, alterada_por)
 SELECT o.tenant_id, $1, o.gatilho, o.config_gatilho, o.condicoes, o.acoes, $2
@@ -691,26 +671,4 @@ func (q *Queries) RegrasSemRespostaAtivas(ctx context.Context, depoisDe pgtype.U
 		return nil, err
 	}
 	return items, nil
-}
-
-const reservarEnvioContato = `-- name: ReservarEnvioContato :one
-INSERT INTO ultimo_envio_automacao AS u (tenant_id, contato_id, enviado_em)
-VALUES ($1, $2, now())
-ON CONFLICT (tenant_id, contato_id) DO UPDATE SET enviado_em = excluded.enviado_em
-WHERE u.enviado_em <= now() - interval '24 hours'
-RETURNING enviado_em
-`
-
-type ReservarEnvioContatoParams struct {
-	TenantID  pgtype.UUID
-	ContatoID pgtype.UUID
-}
-
-// Item 11: passa só se o último envio de automação ao contato foi há mais de 24 h. Sem linha (pgx.ErrNoRows): pular.
-// Concorrentes esperam a linha travada e reavaliam o WHERE com o valor já gravado.
-func (q *Queries) ReservarEnvioContato(ctx context.Context, arg ReservarEnvioContatoParams) (pgtype.Timestamptz, error) {
-	row := q.db.QueryRow(ctx, reservarEnvioContato, arg.TenantID, arg.ContatoID)
-	var enviado_em pgtype.Timestamptz
-	err := row.Scan(&enviado_em)
-	return enviado_em, err
 }

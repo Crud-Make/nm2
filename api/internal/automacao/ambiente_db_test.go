@@ -117,7 +117,7 @@ func (a *motor) chamar(t *testing.T, metodo, caminho, cookie, corpo string) *htt
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), metodo, caminho, bytes.NewReader([]byte(corpo)))
 	if cookie != "" {
-		req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: cookie})
+		req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: cookie, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	}
 	resp := httptest.NewRecorder()
 	a.h.ServeHTTP(resp, req)
@@ -143,8 +143,9 @@ func (a *motor) criar(t *testing.T, corpo string) pgtype.UUID {
 }
 
 // emitir faz o que o módulo dono do evento faz (gatilho na transação dele) e roda o job do disparo.
-func (a *motor) emitir(t *testing.T, ctx context.Context, g gatilho.Gatilho, f gatilho.Fato) {
+func (a *motor) emitir(t *testing.T, g gatilho.Gatilho, f gatilho.Fato) {
 	t.Helper()
+	ctx := t.Context()
 	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error { return gatilho.Emitir(ctx, tx, a.tenantA, g, f) })
 	if err == nil {
 		err = a.m.disparar(ctx, gatilho.DispararArgs{TenantID: a.tenantA, Gatilho: g, Fato: f})
