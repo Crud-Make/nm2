@@ -4,6 +4,7 @@ import { delay, http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { estadoInicial } from "../mocks/estado";
 import { criarHandlersDoAgente } from "../mocks/handlers";
 import { TelaDoAgente } from "./tela-do-agente";
 
@@ -84,21 +85,18 @@ describe("TelaDoAgente", () => {
   it("atendente só vê o estado, sem interruptor", async () => {
     servidor.use(
       ...criarHandlersDoAgente({
-        agentes: [
-          { papel: "operador", ligado: false, versaoPublicada: 1 },
-          { papel: "atendimento", ligado: true, versaoPublicada: 2 },
-        ],
+        papeis: estadoInicial().map((p) => ({ ...p, ligado: p.papel === "atendimento" })),
       }),
     );
     montar(false);
     expect(await screen.findByText("Ligado")).toBeTruthy();
     expect(screen.getByText("Desligado")).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
-    expect(screen.getByText(/Só um admin liga ou desliga/)).toBeTruthy();
+    expect(screen.getByText(/Só um admin liga, desliga ou muda/)).toBeTruthy();
   });
 
   it("carregando, vazio e erro têm texto próprio", async () => {
-    servidor.use(...criarHandlersDoAgente({ agentes: [], latencia: 20 }));
+    servidor.use(...criarHandlersDoAgente({ papeis: [], latencia: 20 }));
     montar(true);
     expect(screen.getByRole("status", { name: "Lendo o agente" })).toBeTruthy();
     expect(await screen.findByText("Nenhum papel criado neste escritório")).toBeTruthy();

@@ -3,28 +3,45 @@ import { cn } from "cn";
 import { ehStatus, ErroDaApi } from "@/api/erro";
 
 import { useLigarAgente, type Agente } from "../api/agentes";
-import { PAPEIS } from "../formatacao";
+import { formatarDataHora, PAPEIS } from "../formatacao";
 
 export function LinhaDoPapel({ agente, admin }: { agente: Agente; admin: boolean }) {
   const { nome, funcao } = PAPEIS[agente.papel];
   const idDoNome = `papel-${agente.papel}`;
   return (
-    <li className="flex flex-wrap items-start gap-x-6 gap-y-2 py-4">
+    <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
       <div className="min-w-0 flex-1 basis-64">
         <p id={idDoNome} className="font-medium">
           {nome}
         </p>
         <p className="text-sm text-muted-foreground">{funcao}</p>
-        <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-          Instruções na versão {agente.versaoPublicada}
-        </p>
+        <SituacaoDasVersoes agente={agente} />
       </div>
       {admin ? (
         <Interruptor agente={agente} idDoNome={idDoNome} />
       ) : (
         <Estado ligado={agente.ligado} />
       )}
-    </li>
+    </div>
+  );
+}
+
+// qual versão atende agora e se há rascunho esperando publicação
+function SituacaoDasVersoes({ agente }: { agente: Agente }) {
+  const { publicada, rascunho } = agente;
+  const quando = publicada.publicadaEm ?? publicada.criadaEm;
+  return (
+    <div className="mt-1 space-y-0.5 text-xs text-muted-foreground tabular-nums">
+      <p>
+        Atende agora com a versão {publicada.numero}, de {formatarDataHora(quando)}
+        {publicada.publicadaPor !== undefined && ` por ${publicada.publicadaPor}`}
+      </p>
+      {rascunho !== undefined && (
+        <p className="font-medium text-foreground">
+          Rascunho da versão {rascunho.numero} ainda não publicado
+        </p>
+      )}
+    </div>
   );
 }
 
