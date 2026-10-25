@@ -47,6 +47,7 @@ func TestMandarMensagem_JanelaELimite(t *testing.T) {
 	if a.meta.quantos() != 1 || a.meta.envios[0].Texto != "Oi Maria (Maria Silva)" || a.meta.envios[0].Template != nil {
 		t.Fatalf("envios = %+v", a.meta.envios)
 	}
+	a.conferirDaAutomacao(t)
 	esperar(t, a.executar(t, Config{Tipo: MandarMensagem, Texto: "De novo"}), Pulada, MotivoLimite24h)
 	if a.meta.quantos() != 1 {
 		t.Errorf("a Meta recebeu %d mensagens, quero 1", a.meta.quantos())
@@ -69,6 +70,18 @@ func TestMandarMensagem_ForaDaJanela(t *testing.T) {
 	esperar(t, a.executar(t, Config{Tipo: MandarMensagem, Texto: "Oi", TemplateID: aprovado}), Sucesso, "")
 	if a.meta.quantos() != 1 || a.meta.envios[0].Template == nil {
 		t.Errorf("envios = %+v, quero o template", a.meta.envios)
+	}
+	a.conferirDaAutomacao(t)
+}
+
+// conferirDaAutomacao: a mensagem que saiu fica marcada como da automação, para a caixa mostrar quem mandou.
+func (a ambiente) conferirDaAutomacao(t *testing.T) {
+	t.Helper()
+	var daAutomacao bool
+	err := a.ex.pool.QueryRow(t.Context(), `SELECT da_automacao FROM mensagens
+		WHERE tenant_id = $1 AND conversa_id = $2 AND direcao = 'saida'`, a.tenant, a.conversa).Scan(&daAutomacao)
+	if err != nil || !daAutomacao {
+		t.Errorf("da_automacao = %v, %v; quero true", daAutomacao, err)
 	}
 }
 
