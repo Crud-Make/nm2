@@ -1,7 +1,9 @@
 -- name: GarantirConversa :one
-INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (tenant_id, contato_id, canal) DO UPDATE SET canal = EXCLUDED.canal
+-- Uma conversa por contato, canal e número de WhatsApp (nulo no Instagram; o UNIQUE trata os nulos como iguais).
+INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em, canal_whatsapp_id)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(contato_id), sqlc.arg(canal), sqlc.arg(ultima_mensagem_em),
+        sqlc.narg(canal_whatsapp_id))
+ON CONFLICT (tenant_id, contato_id, canal, canal_whatsapp_id) DO UPDATE SET canal = EXCLUDED.canal
 RETURNING id;
 
 -- name: InserirMensagem :one
@@ -63,12 +65,13 @@ FROM mensagens
 WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo = sqlc.arg(id_externo)::text;
 
 -- name: ListarConversas :many
--- Sem cursor, a tela manda ('infinity', uuid máximo): a comparação de tupla segue usando o índice.
--- ListarConversas, ListarPrecisaDeVoce e VerConversa devolvem as mesmas colunas: as Row convertem entre si.
+-- Abas Todas, Minhas (assumida_por) e Automático (atendimento 'ia'). Sem cursor, a tela manda ('infinity', uuid
+-- máximo): a comparação de tupla segue usando o índice. Etiquetas nulas = sem filtro; modo_ou troca @> (todas) por &&.
+-- ListarConversas, ListarFila e VerConversa devolvem as mesmas colunas: as Row convertem entre si.
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
-       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id)
@@ -77,16 +80,22 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
        OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
        OR (sqlc.narg(digitos)::text IS NOT NULL AND ct.id_externo LIKE '%' || sqlc.narg(digitos)::text || '%'))
+  AND (sqlc.narg(atendimento)::text IS NULL OR c.atendimento = sqlc.narg(atendimento)::text)
+  AND (sqlc.narg(assumida_por)::uuid IS NULL OR c.assumida_por = sqlc.narg(assumida_por)::uuid)
+  AND (sqlc.narg(numero)::uuid IS NULL OR c.canal_whatsapp_id = sqlc.narg(numero)::uuid)
+  AND (sqlc.narg(etiquetas)::text[] IS NULL
+       OR (sqlc.arg(modo_ou)::bool AND c.etiquetas && sqlc.narg(etiquetas)::text[])
+       OR (NOT sqlc.arg(modo_ou)::bool AND c.etiquetas @> sqlc.narg(etiquetas)::text[]))
   AND (c.ultima_mensagem_em, c.id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
 ORDER BY c.ultima_mensagem_em DESC, c.id DESC
 LIMIT sqlc.arg(limite);
 
--- name: ListarPrecisaDeVoce :many
+-- name: ListarFila :many
 -- Quem espera há mais tempo primeiro. Sem cursor, a tela manda ('-infinity', uuid zero).
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
-       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id)
@@ -96,6 +105,10 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
        OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
        OR (sqlc.narg(digitos)::text IS NOT NULL AND ct.id_externo LIKE '%' || sqlc.narg(digitos)::text || '%'))
+  AND (sqlc.narg(numero)::uuid IS NULL OR c.canal_whatsapp_id = sqlc.narg(numero)::uuid)
+  AND (sqlc.narg(etiquetas)::text[] IS NULL
+       OR (sqlc.arg(modo_ou)::bool AND c.etiquetas && sqlc.narg(etiquetas)::text[])
+       OR (NOT sqlc.arg(modo_ou)::bool AND c.etiquetas @> sqlc.narg(etiquetas)::text[]))
   AND (c.aguardando_desde, c.id) > (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
 ORDER BY c.aguardando_desde, c.id
 LIMIT sqlc.arg(limite);
@@ -104,7 +117,7 @@ LIMIT sqlc.arg(limite);
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
-       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem
+       (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id);
@@ -205,16 +218,31 @@ FROM mensagens
 WHERE tenant_id = $1 AND canal = $2 AND direcao = 'entrada';
 
 -- name: ContarConversas :one
--- Os mesmos filtros da lista: o número da aba bate com as linhas dela.
-SELECT count(*) FILTER (WHERE c.atendimento = 'aguardando_humano') AS precisa, count(*) AS todas
+-- Os mesmos filtros auxiliares da lista, menos a busca (spec 012, item 7): o número da aba bate com as linhas dela.
+SELECT count(*) FILTER (WHERE c.atendimento = 'aguardando_humano') AS fila,
+       count(*) FILTER (WHERE c.assumida_por = sqlc.arg(usuario_id)::uuid) AS minhas,
+       count(*) FILTER (WHERE c.atendimento = 'ia') AS automatico,
+       count(*) AS todas
 FROM conversas c
-JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
   AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0)
-  AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
-       OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
-       OR (sqlc.narg(digitos)::text IS NOT NULL AND ct.id_externo LIKE '%' || sqlc.narg(digitos)::text || '%'));
+  AND (sqlc.narg(numero)::uuid IS NULL OR c.canal_whatsapp_id = sqlc.narg(numero)::uuid)
+  AND (sqlc.narg(etiquetas)::text[] IS NULL
+       OR (sqlc.arg(modo_ou)::bool AND c.etiquetas && sqlc.narg(etiquetas)::text[])
+       OR (NOT sqlc.arg(modo_ou)::bool AND c.etiquetas @> sqlc.narg(etiquetas)::text[]));
+
+-- name: DefinirEtiquetas :one
+-- A lista inteira, já normalizada pelo chamador. Sem linha de volta: a conversa não é do tenant.
+UPDATE conversas SET etiquetas = sqlc.arg(etiquetas)::text[]
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+RETURNING etiquetas;
+
+-- name: ListarEtiquetasEmUso :many
+SELECT DISTINCT e.etiqueta::text AS etiqueta
+FROM conversas c, unnest(c.etiquetas) AS e (etiqueta)
+WHERE c.tenant_id = sqlc.arg(tenant_id)
+ORDER BY etiqueta;
 
 -- name: ListarNotas :many
 SELECT id, autor_id, origem, texto, criada_em FROM notas_conversa
@@ -248,14 +276,28 @@ RETURNING m.tenant_id, m.conversa_id;
 -- Só tira da IA: conversa já aguardando ou com atendente fica como está.
 UPDATE conversas
 SET atendimento = 'aguardando_humano', motivo = sqlc.arg(motivo), aguardando_desde = now()
-WHERE tenant_id = sqlc.arg(tenant_id) AND contato_id = sqlc.arg(contato_id) AND canal = sqlc.arg(canal)
-  AND atendimento = 'ia';
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND atendimento = 'ia';
+
+-- name: PassarAoHumanoPelaMensagem :exec
+-- A mesma regra, achando a conversa pela mensagem que pediu o humano.
+UPDATE conversas c
+SET atendimento = 'aguardando_humano', motivo = sqlc.arg(motivo), aguardando_desde = now()
+FROM mensagens m
+WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(mensagem_id)
+  AND c.tenant_id = m.tenant_id AND c.id = m.conversa_id AND c.atendimento = 'ia';
 
 -- name: IniciarConversaDeLead :one
 -- Lead novo: a conversa nasce já com a prévia; se o contato já tinha conversa, ela fica como está.
-INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em, previa, origem)
-VALUES (sqlc.arg(tenant_id), sqlc.arg(contato_id), sqlc.arg(canal), now(), sqlc.arg(previa)::text, sqlc.narg(origem)::text)
-ON CONFLICT (tenant_id, contato_id, canal) DO UPDATE SET canal = EXCLUDED.canal
+-- No WhatsApp ela nasce no número padrão, na mesma ordem do CanalDeEnvio (com token primeiro, o mais antigo).
+INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em, previa, origem, canal_whatsapp_id)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(contato_id), sqlc.arg(canal), now(), sqlc.arg(previa)::text, sqlc.narg(origem)::text,
+        CASE WHEN sqlc.arg(canal) = 'whatsapp' THEN
+            (SELECT p.id FROM canais_whatsapp p
+             WHERE p.tenant_id = sqlc.arg(tenant_id)
+             ORDER BY (p.token_cifrado IS NOT NULL) DESC, p.criado_em, p.id
+             LIMIT 1)
+        END)
+ON CONFLICT (tenant_id, contato_id, canal, canal_whatsapp_id) DO UPDATE SET canal = EXCLUDED.canal
 RETURNING id;
 
 -- name: CriarNotaDoSistema :one
