@@ -7,12 +7,22 @@ import type { Canal } from "@/api/tipos";
 import type { FiltrosDaCaixa } from "../busca";
 import { chaves, INTERVALO_DE_ATUALIZACAO } from "./chaves";
 
-async function buscarPagina({ aba, canal, naoLidas, busca }: FiltrosDaCaixa, cursor: string) {
-  const query = {
-    aba,
+// filtros auxiliares no formato do contrato; o modo vai "e" quando a URL não diz "ou"
+function filtrosDaApi({ canal, naoLidas, numero, etiquetas, modoEtiquetas }: FiltrosDaCaixa) {
+  return {
     canal,
-    busca,
+    numero,
+    etiquetas,
     naoLidas: naoLidas === 1 ? true : undefined,
+    modoEtiquetas: modoEtiquetas ?? ("e" as const),
+  };
+}
+
+async function buscarPagina(filtros: FiltrosDaCaixa, cursor: string) {
+  const query = {
+    ...filtrosDaApi(filtros),
+    aba: filtros.aba,
+    busca: filtros.busca,
     cursor: cursor === "" ? undefined : cursor,
   };
   return exigir(await cliente.GET("/v1/conversas", { params: { query } }), "listar conversas");
@@ -29,9 +39,9 @@ export function useConversas(filtros: FiltrosDaCaixa) {
   });
 }
 
-// o número de cada aba usa os mesmos filtros da lista (spec 010, cenário 8)
-async function contar({ canal, naoLidas, busca }: FiltrosDaCaixa) {
-  const query = { canal, busca, naoLidas: naoLidas === 1 ? true : undefined };
+// o número de cada aba usa os filtros auxiliares da lista, menos a busca (spec 012, item 7)
+async function contar(filtros: FiltrosDaCaixa) {
+  const query = filtrosDaApi(filtros);
   return exigir(
     await cliente.GET("/v1/conversas/contagem", { params: { query } }),
     "contar conversas",

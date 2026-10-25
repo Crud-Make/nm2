@@ -45,14 +45,12 @@ const login = createRoute({
   path: "/login",
   beforeLoad: async ({ context }) => {
     if ((await context.queryClient.ensureQueryData(opcoesSessao)) !== null) {
-      throw redirect({ to: "/caixa", search: { aba: "precisa" } });
+      throw redirect({ to: "/caixa", search: { aba: "fila" } });
     }
   },
   component: function RotaLogin() {
     const navegar = useNavigate();
-    return (
-      <TelaDeLogin aoEntrar={() => void navegar({ to: "/caixa", search: { aba: "precisa" } })} />
-    );
+    return <TelaDeLogin aoEntrar={() => void navegar({ to: "/caixa", search: { aba: "fila" } })} />;
   },
 });
 
@@ -81,7 +79,7 @@ const inicio = createRoute({
   getParentRoute: () => autenticada,
   path: "/",
   beforeLoad: () => {
-    throw redirect({ to: "/caixa", search: { aba: "precisa" } });
+    throw redirect({ to: "/caixa", search: { aba: "fila" } });
   },
 });
 

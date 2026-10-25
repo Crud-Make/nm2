@@ -5,7 +5,9 @@ import type { Canal } from "@/api/tipos";
 
 import { Input } from "@/ui/input";
 
-import { type FiltrosDaCaixa, termoDeBusca } from "../../busca";
+import { type FiltrosDaCaixa, haFiltro, SEM_FILTROS, termoDeBusca } from "../../busca";
+import { FiltroDeEtiquetas } from "./filtro-de-etiquetas";
+import { FiltroDeNumero } from "./filtro-de-numero";
 
 const canais: { valor: Canal | undefined; rotulo: string }[] = [
   { valor: undefined, rotulo: "Todos" },
@@ -59,34 +61,71 @@ function CampoDeBusca({ filtros, aoMudar }: Props) {
   );
 }
 
+function FiltroDeCanal({ filtros, aoMudar }: Props) {
+  return (
+    <div role="group" aria-label="Canal" className="flex gap-1.5">
+      {canais.map(({ valor, rotulo }) => (
+        <button
+          key={rotulo}
+          type="button"
+          aria-pressed={filtros.canal === valor}
+          className={estiloDoChip(filtros.canal === valor)}
+          onClick={() => aoMudar({ canal: valor, conversa: undefined })}
+        >
+          {rotulo}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Filtros({ filtros, aoMudar }: Props) {
-  const soNaoLidas = filtros.naoLidas === 1;
+  // o campo remonta ao limpar: some até o texto que ainda não tinha ido para a URL (spec 012, item 16)
+  const [limpezas, setLimpezas] = useState(0);
+  function limpar() {
+    setLimpezas((n) => n + 1);
+    aoMudar({ ...SEM_FILTROS, conversa: undefined });
+  }
   return (
     <div className="space-y-2.5">
-      <CampoDeBusca filtros={filtros} aoMudar={aoMudar} />
-      <div className="flex flex-wrap items-center gap-1.5">
-        <div role="group" aria-label="Canal" className="flex gap-1.5">
-          {canais.map(({ valor, rotulo }) => (
-            <button
-              key={rotulo}
-              type="button"
-              aria-pressed={filtros.canal === valor}
-              className={estiloDoChip(filtros.canal === valor)}
-              onClick={() => aoMudar({ canal: valor, conversa: undefined })}
-            >
-              {rotulo}
-            </button>
-          ))}
-        </div>
+      <CampoDeBusca key={limpezas} filtros={filtros} aoMudar={aoMudar} />
+      <LinhaDeFiltros filtros={filtros} aoMudar={aoMudar} aoLimpar={limpar} />
+    </div>
+  );
+}
+
+function LinhaDeFiltros({ filtros, aoMudar, aoLimpar }: Props & { aoLimpar: () => void }) {
+  const soNaoLidas = filtros.naoLidas === 1;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <FiltroDeCanal filtros={filtros} aoMudar={aoMudar} />
+      <button
+        type="button"
+        aria-pressed={soNaoLidas}
+        className={estiloDoChip(soNaoLidas)}
+        onClick={() => aoMudar({ naoLidas: soNaoLidas ? undefined : 1 })}
+      >
+        Só não lidas
+      </button>
+      <FiltroDeNumero
+        filtros={filtros}
+        aoMudar={aoMudar}
+        classe={cn(estiloDoChip(filtros.numero !== undefined), "max-w-44 bg-transparent")}
+      />
+      <FiltroDeEtiquetas
+        filtros={filtros}
+        aoMudar={aoMudar}
+        classe={estiloDoChip(filtros.etiquetas !== undefined)}
+      />
+      {haFiltro(filtros) && (
         <button
           type="button"
-          aria-pressed={soNaoLidas}
-          className={cn(estiloDoChip(soNaoLidas), "ml-auto")}
-          onClick={() => aoMudar({ naoLidas: soNaoLidas ? undefined : 1 })}
+          onClick={aoLimpar}
+          className="ml-auto h-7 rounded-md px-1.5 text-[13px] font-medium text-canal-acento-texto hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          Só não lidas
+          Limpar filtros
         </button>
-      </div>
+      )}
     </div>
   );
 }
