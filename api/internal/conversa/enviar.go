@@ -36,6 +36,8 @@ type Pedido struct {
 	ConfirmarBloqueado bool
 	// DoSistema: primeira mensagem de um lead, sem atendente; só vale com Template (ver EnviarTemplateDoSistema).
 	DoSistema bool
+	// DaIA: resposta do agente de atendimento, sem usuário; só sai com a conversa na IA (ver EnviarDoAgente).
+	DaIA bool
 }
 
 // Enviar grava "enviando", chama a Meta fora da transação e grava o resultado; a mesma chave não envia duas vezes.
@@ -119,9 +121,14 @@ func (m *Modulo) inserirEnviando(ctx context.Context, tx pgx.Tx, c Resumo, p Ped
 	return nova.ID, avisarConversa(ctx, q, p.TenantID, c.ID, AvisoMensagemNova)
 }
 
-// motivoDaRecusa explica o insert que não passou: ou não assumiu, ou a janela fechou (a query confere os dois).
+// motivoDaRecusa explica o insert que não passou: ou a conversa não é de quem envia, ou a janela fechou (a query confere os dois).
 func motivoDaRecusa(c Resumo, p Pedido) error {
-	if c.Atendimento != "humano" || c.AssumidaPor != p.UsuarioID || p.Template != nil {
+	switch {
+	case p.DaIA && c.Atendimento != "ia":
+		return ErrNaoEstaComIA
+	case p.DaIA:
+		return ErrJanelaFechada
+	case c.Atendimento != "humano" || c.AssumidaPor != p.UsuarioID || p.Template != nil:
 		return ErrNaoAssumiu
 	}
 	return ErrJanelaFechada
@@ -165,8 +172,14 @@ type linhaEnviando struct {
 	EnviadaEm pgtype.Timestamptz
 }
 
-// inserirLinha grava a linha "enviando": a do atendente que assumiu, ou a do sistema (primeira mensagem do lead).
+// inserirLinha grava a linha "enviando": a do agente, a do sistema (primeira mensagem do lead) ou a de quem assumiu.
 func (m *Modulo) inserirLinha(ctx context.Context, q *db.Queries, c Resumo, p Pedido, tipo string) (linhaEnviando, error) {
+	if p.DaIA {
+		n, err := q.InserirEnviandoDaIA(ctx, db.InserirEnviandoDaIAParams{
+			Tipo: tipo, Conteudo: conteudoDe(c.Canal, p), ChaveIdempotencia: p.Chave, TenantID: p.TenantID, ConversaID: c.ID,
+		})
+		return linhaEnviando{n.ID, n.EnviadaEm}, err
+	}
 	if p.DoSistema {
 		n, err := q.InserirEnviandoDoSistema(ctx, db.InserirEnviandoDoSistemaParams{
 			Tipo: tipo, Conteudo: conteudoDe(c.Canal, p), ChaveIdempotencia: p.Chave, TenantID: p.TenantID, ConversaID: c.ID,
