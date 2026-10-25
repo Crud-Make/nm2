@@ -9,7 +9,7 @@
 
 | Assunto | Decisão | Descartado |
 |---|---|---|
-| Provedor | Anthropic (Claude), um só, com a chave da plataforma em env (`ANTHROPIC_API_KEY`) | Vários provedores e chave por escritório (BYOK): tela, cifra e teste de credencial sem cliente pedindo |
+| Provedor | Anthropic (Claude), um só, com a chave da plataforma em env (`ANTHROPIC_API_KEY`); a IA vem incluída na assinatura do escritório (Thiago, 25/10: "incluida na assinatura, bota no env") | Vários provedores e chave por escritório (BYOK): tela, cifra e teste de credencial sem cliente pedindo |
 | Modelos | `claude-sonnet-5-5` conversa (papel Atendimento); `claude-haiku-5-5` no fechamento (Operador), na compactação e no veto de promessa | Modelo escolhido na tela: o escritório ajusta instruções, não infraestrutura (spec 018, "papéis prontos") |
 | Onde mora | Um pacote só em `api/internal/plataforma/` chama o provedor; os módulos dependem de uma interface pequena dele | Chamada ao provedor espalhada pelos módulos |
 | Biblioteca | O `agente-back` escolhe entre o SDK oficial e `net/http`, com o `consultor-go`, e justifica no PR (`rules/seguranca.md`) | — |

@@ -1,0 +1,10 @@
+# Backup do Postgres todo dia às 03:30 (decisão 011).
+[Unit]
+Description=NM 2.0: backup diário do Postgres
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

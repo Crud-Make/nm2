@@ -1,0 +1,15 @@
+# HTTPS da VPS (decisão 011). Certificado automático; troque o nome pelo domínio quando houver.
+191-252-221-161.sslip.io {
+	encode zstd gzip
+
+	@api path /v1/* /version /healthz /readyz /webhooks/*
+	handle @api {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	handle {
+		root * /home/nm/nm2/web/dist
+		try_files {path} /index.html
+		file_server
+	}
+}
