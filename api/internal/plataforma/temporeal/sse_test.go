@@ -189,6 +189,9 @@ func TestEventos_PrimeiraLinhaEhRetrySorteado(t *testing.T) {
 	if cache := resp.header.Get("Cache-Control"); cache != "no-cache" {
 		t.Errorf("Cache-Control = %q", cache)
 	}
+	if buffer := resp.header.Get("X-Accel-Buffering"); buffer != "no" {
+		t.Errorf("X-Accel-Buffering = %q", buffer)
+	}
 	ev := lerEvento(t, resp.leitor)
 	ms, err := strconv.Atoi(strings.TrimPrefix(ev, "retry: "))
 	if err != nil || ms < 2000 || ms > 8000 {

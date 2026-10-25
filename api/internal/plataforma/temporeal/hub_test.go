@@ -121,14 +121,20 @@ func esvaziarAteFechar(t *testing.T, avisos <-chan Aviso) int {
 	}
 }
 
+// Cenário 20: o aviso da queda se perdeu, então a assinatura de antes fecha e a tela relê ao reconectar.
 func TestHub_ReconectaQuandoAConexaoCai(t *testing.T) {
 	c := novoCenario(t)
+	antes, cancelarAntes := c.hub.Assinar(c.novoTenant(t))
+	defer cancelarAntes()
 	var derrubadas int
 	err := c.pool.QueryRow(t.Context(),
 		`SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE application_name = $1`,
 		nomeDaConexao).Scan(&derrubadas)
 	if err != nil || derrubadas == 0 {
 		t.Fatalf("derrubar a conexão do LISTEN: %d derrubadas, erro %v", derrubadas, err)
+	}
+	if recebidos := esvaziarAteFechar(t, antes); recebidos != 0 {
+		t.Fatalf("a assinatura de antes da queda recebeu %d avisos", recebidos)
 	}
 	c.aquecer(t)
 }

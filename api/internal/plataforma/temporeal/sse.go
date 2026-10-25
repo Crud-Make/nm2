@@ -72,6 +72,7 @@ func (s *stream) servir(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Accel-Buffering", "no") // proxy na frente (nginx) não segura o stream
 	if err := s.transmitir(r.Context(), rc, w, avisos, sessao.HashToken(cookie.Value)); err != nil {
 		slog.DebugContext(r.Context(), "tempo real: stream encerrado", "erro", err)
 	}

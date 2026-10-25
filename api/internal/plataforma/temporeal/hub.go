@@ -30,6 +30,7 @@ type Aviso struct {
 type Hub struct {
 	config        *pgx.ConnConfig
 	esperaInicial time.Duration
+	jaEscutou     bool // só a goroutine de Rodar lê e escreve
 
 	mu         sync.Mutex
 	assinantes map[pgtype.UUID]map[chan Aviso]struct{}
@@ -75,6 +76,18 @@ func (h *Hub) soltar(tenantID pgtype.UUID, avisos chan Aviso) {
 		delete(h.assinantes, tenantID)
 	}
 	close(avisos)
+}
+
+// soltarTodas fecha toda assinatura: o aviso da queda do LISTEN se perdeu e a tela relê ao reconectar (cenário 20).
+func (h *Hub) soltarTodas() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, canais := range h.assinantes {
+		for avisos := range canais {
+			close(avisos)
+		}
+	}
+	h.assinantes = map[pgtype.UUID]map[chan Aviso]struct{}{}
 }
 
 func (h *Hub) distribuir(payload string) {

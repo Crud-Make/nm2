@@ -112,6 +112,91 @@ describe("useTempoReal", () => {
   });
 });
 
+describe("useTempoReal reabre o stream fechado", () => {
+  function ultima(): EventSourceFalso {
+    const fonte = EventSourceFalso.abertos.at(-1);
+    if (!fonte) throw new Error("nenhum EventSource aberto");
+    return fonte;
+  }
+
+  beforeEach(() => {
+    EventSourceFalso.abertos = [];
+    vi.stubGlobal("EventSource", EventSourceFalso);
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("abre uma fonte nova depois da espera sorteada entre 2 e 8 s", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    const { fonte } = montar();
+    fonte.cair(EventSourceFalso.CLOSED);
+    vi.advanceTimersByTime(4_999);
+    expect(EventSourceFalso.abertos).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(EventSourceFalso.abertos).toHaveLength(2);
+    expect(ultima().url).toBe("/v1/eventos");
+  });
+
+  it("queda que o navegador reconecta sozinho não abre fonte nova", () => {
+    const { fonte } = montar();
+    fonte.cair(EventSourceFalso.CONNECTING);
+    vi.advanceTimersByTime(60_000);
+    expect(EventSourceFalso.abertos).toHaveLength(1);
+  });
+
+  it("a espera dobra até 60 s e volta ao início quando abre", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    montar();
+    for (const espera of [2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000]) {
+      const abertas = EventSourceFalso.abertos.length;
+      ultima().cair(EventSourceFalso.CLOSED);
+      vi.advanceTimersByTime(espera - 1);
+      expect(EventSourceFalso.abertos).toHaveLength(abertas);
+      vi.advanceTimersByTime(1);
+      expect(EventSourceFalso.abertos).toHaveLength(abertas + 1);
+    }
+    ultima().abrir();
+    const abertas = EventSourceFalso.abertos.length;
+    ultima().cair(EventSourceFalso.CLOSED);
+    vi.advanceTimersByTime(2_000);
+    expect(EventSourceFalso.abertos).toHaveLength(abertas + 1);
+  });
+
+  it("relê tudo ao fechar e de novo ao reabrir", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const { fonte, chaves } = montar();
+    fonte.cair(EventSourceFalso.CLOSED);
+    vi.advanceTimersByTime(2_000);
+    ultima().abrir();
+    expect(chaves()).toEqual([["conversas"], ["conversas"]]);
+  });
+
+  it("desmontar com a espera correndo não reabre", () => {
+    const { hook, fonte } = montar();
+    fonte.cair(EventSourceFalso.CLOSED);
+    hook.unmount();
+    vi.advanceTimersByTime(60_000);
+    expect(EventSourceFalso.abertos).toHaveLength(1);
+  });
+
+  it("desmontar depois de reabrir fecha a fonte atual, uma só por aba", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const { hook, fonte } = montar();
+    fonte.cair(EventSourceFalso.CLOSED);
+    vi.advanceTimersByTime(2_000);
+    const nova = ultima();
+    expect(nova).not.toBe(fonte);
+    const vivas = EventSourceFalso.abertos.filter((f) => f.readyState !== EventSourceFalso.CLOSED);
+    expect(vivas).toEqual([nova]);
+    hook.unmount();
+    expect(nova.fechado).toBe(true);
+  });
+});
+
 describe("useTempoReal sem EventSource", () => {
   it("não faz nada", () => {
     vi.stubGlobal("EventSource", undefined);

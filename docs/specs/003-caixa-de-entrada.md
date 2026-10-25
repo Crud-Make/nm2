@@ -91,8 +91,11 @@ e o tempo da primeira resposta é a métrica que o escritório sente. No nm-conn
 
 **Tempo real**
 
-16. **Mensagem nova.** **Dado** a caixa aberta, **quando** a 001 grava uma mensagem, **então** em até 1 segundo a
-    conversa sobe para o topo com a prévia e as não lidas novas, e, se ela estiver aberta, a mensagem aparece no fim.
+16. **Mensagem nova.** **Dado** a caixa aberta, **quando** a 001 grava uma mensagem, **então** em até 1 segundo o
+    aviso sai no SSE e a tela relê pela API: a conversa sobe para o topo com a prévia e as não lidas novas, e, se ela
+    estiver aberta, a mensagem aparece no fim. Conferido no teste do hub (aviso no Postgres de verdade) e no teste do
+    front (aviso invalida lista, contadores e conversa); o 1 segundo de ponta a ponta em produção fica para quando a
+    API tiver OpenTelemetry (ver "Como medir").
 17. **Isolamento.** **Então** telas de outro escritório não recebem nada.
 18. **Uma conexão por tela.** A aba abre um só `GET /v1/eventos`, compartilhado por lista e conversa.
 19. **Reconexão.** **Quando** a conexão cai, **então** o navegador reconecta sozinho no intervalo do campo `retry`

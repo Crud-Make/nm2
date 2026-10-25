@@ -29,28 +29,57 @@ function aplicarAviso(queryClient: QueryClient, aviso: Aviso) {
   void queryClient.invalidateQueries({ queryKey: chaves.conversa(aviso.conversaId) });
 }
 
+// mesma faixa do retry que o servidor manda; a espera dobra a cada fechamento seguido
+const ESPERA_MINIMA_MS = 2_000;
+const ESPERA_MAXIMA_MS = 8_000;
+const ESPERA_TETO_MS = 60_000;
+
+function esperaParaReabrir(fechamentosSeguidos: number): number {
+  const sorteada = ESPERA_MINIMA_MS + Math.random() * (ESPERA_MAXIMA_MS - ESPERA_MINIMA_MS);
+  return Math.min(sorteada * 2 ** fechamentosSeguidos, ESPERA_TETO_MS);
+}
+
 // um stream por aba, compartilhado por lista e conversa (spec 003, cenário 18).
-// O REST é a verdade: ao reconectar ou ao o servidor fechar (401, 429), tudo é relido (19 a 21)
+// O REST é a verdade: ao reconectar ou ao o servidor fechar (401, 429), tudo é relido (19 a 21).
+// Resposta que não é stream (502/503 num deploy, 429) deixa o EventSource CLOSED e o navegador
+// não tenta de novo; aqui uma fonte nova é aberta depois da espera (cenário 19)
 export function useTempoReal(): void {
   const queryClient = useQueryClient();
   useEffect(() => {
     if (typeof EventSource === "undefined") return;
-    const fonte = new EventSource(ROTA);
+    let fonte: EventSource | undefined;
+    let reabrir: ReturnType<typeof setTimeout> | undefined;
+    let fechamentosSeguidos = 0;
     let caiu = false;
     const releTudo = () => void queryClient.invalidateQueries({ queryKey: chaves.raiz });
-    fonte.onmessage = (evento: MessageEvent) => {
-      const aviso = lerAviso(evento.data);
-      if (aviso) aplicarAviso(queryClient, aviso);
+
+    const conectar = () => {
+      reabrir = undefined;
+      const atual = new EventSource(ROTA);
+      fonte = atual;
+      atual.onmessage = (evento: MessageEvent) => {
+        const aviso = lerAviso(evento.data);
+        if (aviso) aplicarAviso(queryClient, aviso);
+      };
+      atual.onopen = () => {
+        if (caiu) releTudo();
+        caiu = false;
+        fechamentosSeguidos = 0;
+      };
+      atual.onerror = () => {
+        caiu = true;
+        if (atual.readyState !== EventSource.CLOSED || reabrir !== undefined) return;
+        // fechado de vez: o REST cai no 401 e o handler global leva ao login
+        releTudo();
+        reabrir = setTimeout(conectar, esperaParaReabrir(fechamentosSeguidos));
+        fechamentosSeguidos += 1;
+      };
     };
-    fonte.onopen = () => {
-      if (caiu) releTudo();
-      caiu = false;
+
+    conectar();
+    return () => {
+      clearTimeout(reabrir);
+      fonte?.close();
     };
-    fonte.onerror = () => {
-      caiu = true;
-      // fechado de vez: o REST cai no 401 e o handler global leva ao login
-      if (fonte.readyState === EventSource.CLOSED) releTudo();
-    };
-    return () => fonte.close();
   }, [queryClient]);
 }
