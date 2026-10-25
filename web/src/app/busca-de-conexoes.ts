@@ -1,0 +1,28 @@
+import type { CartaoAberto } from "@/features/conexoes";
+import type { ResultadoDaConexao } from "@/features/agenda";
+
+// Busca da tela de Conexões (e da volta do Google em /agenda).
+export interface BuscaDeConexoes {
+  conexao?: ResultadoDaConexao;
+  aberto?: CartaoAberto;
+  semCliente?: 1;
+  movimentacao?: string;
+}
+
+export function validarConexoes(busca: Record<string, unknown>): BuscaDeConexoes {
+  const { conexao, aberto, semCliente, movimentacao } = busca;
+  return {
+    conexao: conexao === "ok" || conexao === "erro" ? conexao : undefined,
+    aberto:
+      aberto === "outlook" ||
+      aberto === "google_agenda" ||
+      aberto === "leads" ||
+      aberto === "avisar" ||
+      aberto === "automacoes"
+        ? aberto
+        : undefined,
+    semCliente: semCliente === 1 || semCliente === "1" ? 1 : undefined,
+    movimentacao:
+      typeof movimentacao === "string" && movimentacao !== "" ? movimentacao : undefined,
+  };
+}

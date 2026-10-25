@@ -17,18 +17,19 @@ import {
   type FiltrosDaCaixa,
 } from "@/features/caixa-de-entrada";
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
-import { TelaDaAgenda, type ResultadoDaConexao } from "@/features/agenda";
-import { TelaDeConexoes, type CartaoAberto } from "@/features/conexoes";
+import { TelaDaAgenda } from "@/features/agenda";
+import { TelaDeConexoes } from "@/features/conexoes";
 import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeDestinos } from "@/features/webhook-de-saida";
 import { TelaDeAutomacoes } from "@/features/automacoes";
 import { TelaDeTemplates } from "@/features/templates";
 import { TelaDoAgente } from "@/features/agente";
 import { CentralDeAvisos } from "@/features/avisos";
-import { MinutasDoCliente, TelaDoMinutoNM } from "@/features/minutonm";
+import { PaginaDoMinutoNM } from "@/features/minutonm";
 import { EditorDaMinuta } from "@/features/minutonm/editor";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
+import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
 import { Layout } from "./layout";
 
 function ErroDaRota({ reset }: ErrorComponentProps) {
@@ -112,30 +113,6 @@ const caixa = createRoute({
 });
 
 // a volta do Google cai em /conexoes?conexao=ok ou ?conexao=erro (contrato, retornoGoogle)
-interface BuscaDeConexoes {
-  conexao?: ResultadoDaConexao;
-  aberto?: CartaoAberto;
-  semCliente?: 1;
-  movimentacao?: string;
-}
-
-function validarConexoes(busca: Record<string, unknown>): BuscaDeConexoes {
-  const { conexao, aberto, semCliente, movimentacao } = busca;
-  return {
-    conexao: conexao === "ok" || conexao === "erro" ? conexao : undefined,
-    aberto:
-      aberto === "outlook" ||
-      aberto === "google_agenda" ||
-      aberto === "leads" ||
-      aberto === "avisar" ||
-      aberto === "automacoes"
-        ? aberto
-        : undefined,
-    semCliente: semCliente === 1 || semCliente === "1" ? 1 : undefined,
-    movimentacao:
-      typeof movimentacao === "string" && movimentacao !== "" ? movimentacao : undefined,
-  };
-}
 
 const conexoes = createRoute({
   getParentRoute: () => autenticada,
@@ -216,14 +193,7 @@ const minutonm = createRoute({
   component: function RotaMinutoNM() {
     const { contato } = minutonm.useSearch();
     const { usuario } = minutonm.useRouteContext();
-    const navegar = useNavigate();
-    // a rota do editor é do front-editor (/minutas/$minutaId)
-    const aoAbrir = (minutaId: string) => void navegar({ href: `/minutas/${minutaId}` });
-    return contato === undefined ? (
-      <TelaDoMinutoNM admin={usuario.papel === "admin"} aoAbrir={aoAbrir} />
-    ) : (
-      <MinutasDoCliente contatoId={contato} aoAbrir={aoAbrir} />
-    );
+    return <PaginaDoMinutoNM contato={contato} admin={usuario.papel === "admin"} />;
   },
 });
 
