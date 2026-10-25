@@ -18,6 +18,15 @@ type AgendasGoogle struct {
 	ConectadaEm    pgtype.Timestamptz
 }
 
+type Agente struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	Papel             string
+	Ligado            bool
+	VersaoPublicadaID pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+}
+
 type Aviso struct {
 	ID           pgtype.UUID
 	TenantID     pgtype.UUID
@@ -121,6 +130,9 @@ type Conversa struct {
 	Origem           pgtype.Text
 	Etiquetas        []string
 	CanalWhatsappID  pgtype.UUID
+	Resumo           string
+	Compromissos     []byte
+	ResumoEm         pgtype.Timestamptz
 }
 
 type FontesDeLead struct {
@@ -251,6 +263,23 @@ type Tenant struct {
 	CriadoEm pgtype.Timestamptz
 }
 
+type TurnosAgente struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	ConversaID        pgtype.UUID
+	MensagemGatilhoID pgtype.UUID
+	Resultado         pgtype.Text
+	Motivo            string
+	Vetos             []byte
+	Ferramentas       []byte
+	Modelo            string
+	TokensEntrada     int32
+	TokensSaida       int32
+	CustoCentavos     pgtype.Numeric
+	IniciadoEm        pgtype.Timestamptz
+	TerminadoEm       pgtype.Timestamptz
+}
+
 type Usuario struct {
 	ID        pgtype.UUID
 	TenantID  pgtype.UUID
@@ -260,6 +289,20 @@ type Usuario struct {
 	SenhaHash string
 	Ativo     bool
 	CriadoEm  pgtype.Timestamptz
+}
+
+type VersoesAgente struct {
+	ID               pgtype.UUID
+	TenantID         pgtype.UUID
+	AgenteID         pgtype.UUID
+	Numero           int32
+	Status           string
+	Instrucoes       string
+	PalavrasPassagem []string
+	CriadaPor        pgtype.UUID
+	CriadaEm         pgtype.Timestamptz
+	PublicadaPor     pgtype.UUID
+	PublicadaEm      pgtype.Timestamptz
 }
 
 type WebhooksInstagram struct {

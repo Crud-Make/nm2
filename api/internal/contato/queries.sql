@@ -37,3 +37,8 @@ FROM contatos antes
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id)
   AND antes.tenant_id = c.tenant_id AND antes.id = c.id
 RETURNING (antes.bloqueado_em IS NOT NULL)::bool AS estava_bloqueado;
+
+-- name: PreencherNomeSeVazio :execrows
+-- O nome que o cliente disse na conversa (spec 018) só entra se o contato ainda não tem nome; 0 linhas: já tinha.
+UPDATE contatos SET nome = sqlc.arg(nome)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND nome = '';
