@@ -71,7 +71,7 @@ func TestContextoDoAgente_MensagensEmOrdemMidiaPeloNomeENotas(t *testing.T) {
 		t.Fatal(err)
 	}
 	conferirCabecalho(t, c)
-	if len(c.Mensagens) != 3 || c.Mensagens[1].Texto != "Bom dia" || c.Mensagens[1].Autor != "ia" || c.Mensagens[2].Texto != "[áudio]" {
+	if len(c.Mensagens) != 3 || c.Mensagens[1].Texto != "Bom dia" || c.Mensagens[1].Autor != "ia" || c.Mensagens[2].Texto != "[áudio]" || c.Mensagens[2].Tipo != "audio" {
 		t.Errorf("mensagens = %+v, quero a mais antiga primeiro e o áudio pelo nome", c.Mensagens)
 	}
 	if !c.UltimaEntradaID.Valid || c.UltimaEntradaEm.Before(agora.Add(-11*time.Second)) {
@@ -162,21 +162,26 @@ func TestMostrarDigitando_PelaUltimaEntradaSoNoCanalQueTem(t *testing.T) {
 	pool := testebanco.Pool(t)
 	e := novoEscritorio(t, pool)
 	conversa := e.comIA(t, "5511970004")
+	c, err := ContextoDoAgente(t.Context(), pool, e.tenant, conversa)
+	if err != nil {
+		t.Fatal(err)
+	}
 	d := &digitadorFalso{}
 	m := novoEnvioDeTeste(t, e)
 	m.modulo.enviadores = map[string]Enviador{"whatsapp": d, "instagram": &metaFalsa{}}
-	if err := m.modulo.MostrarDigitando(t.Context(), e.tenant, conversa); err != nil {
+	if err := m.modulo.MostrarDigitando(t.Context(), e.tenant, c); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(d.wamids, []string{"w-5511970004"}) {
 		t.Errorf("digitando em %v, quero o wamid da última entrada", d.wamids)
 	}
 	m.modulo.enviadores = map[string]Enviador{"whatsapp": &metaFalsa{}}
-	if err := m.modulo.MostrarDigitando(t.Context(), e.tenant, conversa); err != nil {
+	if err := m.modulo.MostrarDigitando(t.Context(), e.tenant, c); err != nil {
 		t.Errorf("canal sem digitando = %v, quero nada a fazer", err)
 	}
-	if err := m.modulo.MostrarDigitando(t.Context(), novoEscritorio(t, pool).tenant, conversa); !errors.Is(err, ErrNaoEncontrada) {
-		t.Errorf("outro escritório = %v, quero ErrNaoEncontrada", err)
+	m.modulo.enviadores = map[string]Enviador{"whatsapp": d}
+	if err := m.modulo.MostrarDigitando(t.Context(), e.tenant, Contexto{Canal: "whatsapp"}); err != nil || len(d.wamids) != 1 {
+		t.Errorf("sem entrada = %v, %d chamadas; quero nada a fazer", err, len(d.wamids))
 	}
 }
 
