@@ -27,6 +27,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/midia"
+	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -132,10 +133,12 @@ type modulos struct {
 	hub       *temporeal.Hub
 	agentes   *agente.Modulo
 	modelo    ia.Modelo
+	minutas   *minutas.Modulo
 }
 
 func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
 	m := modulos{conversas: conversa.New(pool, e.midias), agentes: agente.New(pool, nichoAdvocacia(), cfg.AnthropicAPIKey != ""), modelo: montarModelo(cfg)}
+	m.minutas = minutas.New(pool, m.modelo, cfg.MidiaDir)
 	var err error
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
 		return modulos{}, err
@@ -168,6 +171,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, m.hub.Rotas(ctx, usuarios.Validador())...)
 	rotas = append(rotas, aviso.Rotas(usuarios.Validador(), pool)...)
 	rotas = append(rotas, m.agentes.Rotas(usuarios.Validador())...)
+	rotas = append(rotas, m.minutas.Rotas(usuarios.Validador())...)
 	return &http.Server{
 		Addr:              cfg.Endereco,
 		Handler:           servidor.New(prontidao{pool: pool, midias: e.midias}, versao, rotas...),
@@ -204,6 +208,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	river.AddWorker(workers, webhook.NewEntregador(e.webhooks))
 	river.AddWorker(workers, webhook.NewLimpador(pool))
 	ligarAgentes(workers, pool, m)
+	river.AddWorker(workers, minutas.NewGerador(m.minutas))
 	periodicos, err := ligarLeituraEmail(cfg, pool, workers)
 	if err != nil {
 		return nil, err
@@ -217,5 +222,6 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	if err != nil {
 		return nil, fmt.Errorf("criar fila: %w", err)
 	}
+	m.minutas.LigarFila(fila)
 	return fila, nil
 }

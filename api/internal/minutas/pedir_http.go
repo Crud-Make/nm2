@@ -1,0 +1,63 @@
+package minutas
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+type corpoPedido struct {
+	ContatoID         string   `json:"contatoId"`
+	ModeloID          string   `json:"modeloId"`
+	Titulo            string   `json:"titulo"`
+	Instrucao         string   `json:"instrucao"`
+	DocumentoIDs      []string `json:"documentoIds"`
+	ChaveIdempotencia string   `json:"chaveIdempotencia"`
+}
+
+func (m *Modulo) pedirHTTP(w http.ResponseWriter, r *http.Request) {
+	var c corpoPedido
+	if !lerJSON(w, r, &c) {
+		return
+	}
+	id := identidade(r)
+	p, ok := c.pedido(id.TenantID, id.UsuarioID)
+	if !ok {
+		sessao.Problema(w, http.StatusBadRequest, "pedido invalido")
+		return
+	}
+	minuta, err := m.Pedir(r.Context(), p)
+	var naoPronto DocumentoNaoPronto
+	switch {
+	case errors.As(err, &naoPronto):
+		problemaComDetalhe(w, http.StatusConflict, "documento nao pronto", "documento "+naoPronto.ID.String()+" em "+naoPronto.Estado)
+	case errors.Is(err, ErrPedidoInvalido):
+		sessao.Problema(w, http.StatusUnprocessableEntity, "titulo, instrucao ou documentos fora do limite")
+	case err != nil:
+		responderErro(w, r, "pedir minuta", err)
+	default:
+		responder(w, http.StatusAccepted, minuta)
+	}
+}
+
+// pedido converte os ids do corpo; id malformado é 400.
+func (c corpoPedido) pedido(tenant, usuario pgtype.UUID) (Pedido, bool) {
+	p := Pedido{TenantID: tenant, CriadaPor: usuario, Titulo: c.Titulo, Instrucao: c.Instrucao, DocumentoIDs: []pgtype.UUID{}}
+	if p.ContatoID.Scan(c.ContatoID) != nil || p.Chave.Scan(c.ChaveIdempotencia) != nil {
+		return Pedido{}, false
+	}
+	if c.ModeloID != "" && p.ModeloID.Scan(c.ModeloID) != nil {
+		return Pedido{}, false
+	}
+	for _, s := range c.DocumentoIDs {
+		var d pgtype.UUID
+		if d.Scan(s) != nil {
+			return Pedido{}, false
+		}
+		p.DocumentoIDs = append(p.DocumentoIDs, d)
+	}
+	return p, true
+}

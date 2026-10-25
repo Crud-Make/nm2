@@ -26,6 +26,7 @@ var alvos = map[Tipo]alvo{
 	TemplateReprovado:  {"/templates", "Abrir Templates", sessao.Admin},
 	AgenteFalhou:       {"/caixa", "Abrir conversa", sessao.Atendente},
 	WebhookPausado:     {"/conexoes?aberto=avisar", "Abrir Conexões", sessao.Admin},
+	MinutaFalhou:       {"/minutonm", "Abrir minuta", sessao.Atendente},
 }
 
 // destino monta o botão pelo (tipo, ref) e corta a rota de quem não alcança a tela.
@@ -37,6 +38,9 @@ func destino(t Tipo, ref pgtype.UUID, papel sessao.Papel) Destino {
 	rota := a.rota
 	if (t == ConversaAguardando || t == AgenteFalhou) && ref.Valid {
 		rota += "?conversa=" + ref.String()
+	}
+	if t == MinutaFalhou && ref.Valid {
+		rota += "?minuta=" + ref.String()
 	}
 	return Destino{Rota: rota, Rotulo: a.rotulo}
 }

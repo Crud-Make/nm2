@@ -1,0 +1,111 @@
+package minutas
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+// Corpo máximo de cada escrita, como no x-limites do contrato.
+const (
+	corpoMaxPedir  = 16 << 10
+	corpoMaxSalvar = 2 << 20
+)
+
+// Rotas entrega as rotas das minutas (spec 019), protegidas por sessão, papel e limite por sessão.
+func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
+	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
+		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
+	}
+	return []rota.Rota{
+		{Metodo: http.MethodGet, Caminho: "/v1/minutas", Handler: proteger(120, m.listarHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/minutas", Handler: limitarCorpo(corpoMaxPedir, proteger(10, m.pedirHTTP))},
+		{Metodo: http.MethodGet, Caminho: "/v1/minutas/{id}", Handler: proteger(120, m.verHTTP)},
+		{Metodo: http.MethodPut, Caminho: "/v1/minutas/{id}/conteudo", Handler: limitarCorpo(corpoMaxSalvar, proteger(30, m.salvarHTTP))},
+		{Metodo: http.MethodGet, Caminho: "/v1/minutas/{id}/versoes", Handler: proteger(120, m.listarVersoesHTTP)},
+		{Metodo: http.MethodGet, Caminho: "/v1/minutas/{id}/versoes/{numero}", Handler: proteger(120, m.verVersaoHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/minutas/{id}/tentar-de-novo", Handler: proteger(30, m.tentarDeNovoHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/minutas/{id}/descartar", Handler: proteger(30, m.descartarHTTP)},
+		{Metodo: http.MethodGet, Caminho: "/v1/minutas/{id}/docx", Handler: proteger(30, m.exportarDocxHTTP)},
+	}
+}
+
+// limitarCorpo recusa com 413 o corpo declarado grande antes da sessão; o MaxBytesReader pega o que mente no tamanho.
+func limitarCorpo(maximo int64, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > maximo {
+			sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maximo)
+		h(w, r)
+	}
+}
+
+// lerJSON responde 413 ou 400 e devolve falso quando o corpo não serve.
+func lerJSON(w http.ResponseWriter, r *http.Request, destino any) bool {
+	err := json.NewDecoder(r.Body).Decode(destino)
+	var grande *http.MaxBytesError
+	switch {
+	case errors.As(err, &grande):
+		sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
+	case err != nil:
+		sessao.Problema(w, http.StatusBadRequest, "json invalido")
+	default:
+		return true
+	}
+	return false
+}
+
+// idDaRota lê o {id}; malformado responde 404, como o que não existe no tenant.
+func idDaRota(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
+	var id pgtype.UUID
+	if err := id.Scan(r.PathValue("id")); err != nil {
+		sessao.Problema(w, http.StatusNotFound, "minuta nao encontrada")
+		return id, false
+	}
+	return id, true
+}
+
+func identidade(r *http.Request) sessao.Identidade {
+	id, _ := sessao.Ler(r.Context()) // o Proteger já garantiu a sessão
+	return id
+}
+
+func responder(w http.ResponseWriter, status int, corpo any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(corpo); err != nil {
+		slog.Warn("minutas: escrever resposta", "erro", err) // cliente que já foi embora
+	}
+}
+
+// responderErro traduz os erros do caso de uso; o resto vira 500 sem detalhe.
+func responderErro(w http.ResponseWriter, r *http.Request, onde string, err error) {
+	switch {
+	case errors.Is(err, ErrNaoEncontrada):
+		sessao.Problema(w, http.StatusNotFound, "minuta nao encontrada")
+	case errors.Is(err, ErrVersaoVelha):
+		sessao.Problema(w, http.StatusConflict, "a minuta mudou desde a versao base")
+	case errors.Is(err, ErrEstado):
+		sessao.Problema(w, http.StatusConflict, "o estado da minuta nao permite")
+	default:
+		slog.ErrorContext(r.Context(), "minutas: "+onde, "erro", err)
+		sessao.Problema(w, http.StatusInternalServerError, "erro interno")
+	}
+}
+
+// problemaComDetalhe é o 409 do pedido que diz qual documento não está pronto (só o id, nunca o nome do arquivo).
+func problemaComDetalhe(w http.ResponseWriter, status int, titulo, detalhe string) {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": status, "title": titulo, "detail": detalhe}) // cliente que já foi embora não é erro
+}
