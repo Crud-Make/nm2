@@ -1,0 +1,9 @@
+# Um passo de atualização do NM 2.0 na VPS (decisão 011); log em journalctl --user -u nm-atualiza.
+[Unit]
+Description=NM 2.0: atualiza para a origin/main
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/nm2
+Environment=PATH=/usr/local/bin:/usr/bin
+ExecStart=%h/nm2/scripts/atualiza-vps.sh
