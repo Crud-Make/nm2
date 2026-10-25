@@ -28,6 +28,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/temporeal"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
@@ -91,20 +92,13 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 	if err != nil {
 		return err
 	}
-	ag, err := montarAgenda(cfg, pool)
+	m, err := montarModulos(cfg, pool, e)
 	if err != nil {
 		return err
 	}
-	conversas := conversa.New(pool, e.midias)
-	cx, err := montarConexoes(cfg, pool, e, conversas, ag)
-	if err != nil {
-		return err
-	}
-	lead, err := montarCaptacao(cfg, pool, conversas)
-	if err != nil {
-		return err
-	}
-	srv := montarServidor(cfg, pool, fila, e, conversas, ag, cx, lead)
+	// O hub vive até o SIGTERM; o mesmo ctx encerra os streams abertos para o Shutdown não esperar por eles.
+	go m.hub.Rodar(ctx)
+	srv := montarServidor(ctx, cfg, pool, fila, e, m)
 	// O defer cobre também a falha do ListenAndServe: a fila já está rodando e precisa parar.
 	defer func() { err = errors.Join(err, desligar(srv, fila)) }()
 
@@ -133,18 +127,47 @@ func iniciarFila(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, e e
 	return fila, nil
 }
 
-func montarServidor(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], e envio, conversas *conversa.Modulo, ag *agenda.Modulo, cx *conexao.Modulo, lead *captacao.Modulo) *http.Server {
+// modulos são os módulos com rotas montados no servir, agrupados para montarServidor não crescer em parâmetros.
+type modulos struct {
+	conversas *conversa.Modulo
+	agenda    *agenda.Modulo
+	conexoes  *conexao.Modulo
+	captacao  *captacao.Modulo
+	hub       *temporeal.Hub
+}
+
+func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
+	m := modulos{conversas: conversa.New(pool, e.midias)}
+	var err error
+	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
+		return modulos{}, err
+	}
+	if m.conexoes, err = montarConexoes(cfg, pool, e, m.conversas, m.agenda); err != nil {
+		return modulos{}, err
+	}
+	if m.captacao, err = montarCaptacao(cfg, pool, m.conversas); err != nil {
+		return modulos{}, err
+	}
+	if m.hub, err = temporeal.New(cfg.DatabaseURL); err != nil {
+		return modulos{}, fmt.Errorf("montar tempo real: %w", err)
+	}
+	return m, nil
+}
+
+// montarServidor recebe o ctx do sinal: cancelado no SIGTERM, ele fecha os streams de /v1/eventos.
+func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], e envio, m modulos) *http.Server {
 	wa := whatsapp.New(pool, fila, []byte(cfg.MetaAppSecret))
 	ig := instagram.New(pool, fila, []byte(cfg.InstagramAppSecret), meta.HashToken(cfg.InstagramVerifyToken))
 	usuarios := usuario.New(pool)
 	rotas := append(append(wa.Rotas(), ig.Rotas()...), usuarios.Rotas()...)
-	rotas = append(rotas, conversas.RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
-	rotas = append(rotas, e.rotas(conversas, usuarios.Validador())...)
+	rotas = append(rotas, m.conversas.RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
+	rotas = append(rotas, e.rotas(m.conversas, usuarios.Validador())...)
 	rotas = append(rotas, processo.Rotas(usuarios.Validador(), pool)...)
 	rotas = append(rotas, contato.Rotas(usuarios.Validador(), pool)...)
-	rotas = append(rotas, ag.Rotas(usuarios.Validador())...)
-	rotas = append(rotas, cx.Rotas(usuarios.Validador())...)
-	rotas = append(rotas, lead.Rotas(usuarios.Validador())...)
+	rotas = append(rotas, m.agenda.Rotas(usuarios.Validador())...)
+	rotas = append(rotas, m.conexoes.Rotas(usuarios.Validador())...)
+	rotas = append(rotas, m.captacao.Rotas(usuarios.Validador())...)
+	rotas = append(rotas, m.hub.Rotas(ctx, usuarios.Validador())...)
 	return &http.Server{
 		Addr:              cfg.Endereco,
 		Handler:           servidor.New(prontidao{pool: pool, midias: e.midias}, versao, rotas...),

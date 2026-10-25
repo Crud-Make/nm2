@@ -294,6 +294,26 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/eventos:
+    get:
+      operationId: assinarEventos
+      summary: "Stream SSE da caixa: avisos por tenant, no máximo 10 conexões por usuário (spec 003, parte B)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agentes escutam os eventos pela fila River (decisão 001), não pelo stream da tela
+      responses:
+        "200":
+          description: 'Stream aberto; começa com "retry: <ms>" e manda cada aviso como data: {"tipo","conversaId"}'
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conversas/{id}/notas:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
