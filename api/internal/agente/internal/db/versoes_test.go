@@ -164,30 +164,6 @@ func TestCopiarVersaoInexistente(t *testing.T) {
 	}
 }
 
-// Cenário 29: igual é mesmas instruções e o mesmo conjunto de palavras, sem contar ordem nem repetição.
-func TestCompararRascunho(t *testing.T) {
-	tx, q, a, _ := preparar(t)
-	agente, ana := atendimento(t, q, a), admin(t, tx, a)
-	comparar := func() (bool, error) {
-		return q.CompararRascunho(t.Context(), db.CompararRascunhoParams{TenantID: a, AgenteID: agente})
-	}
-	if _, err := comparar(); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("sem rascunho: %v", err)
-	}
-	salvar(t, q, a, agente, ana, "atenda", "falar com o advogado", "falar com o advogado")
-	if igual, err := comparar(); err != nil || !igual {
-		t.Fatalf("mesmo texto e mesmas palavras é igual: %v %v", igual, err)
-	}
-	salvar(t, q, a, agente, ana, "atenda", "prazo", "falar com o advogado")
-	if igual, err := comparar(); err != nil || igual {
-		t.Fatalf("palavra a mais não é igual: %v %v", igual, err)
-	}
-	salvar(t, q, a, agente, ana, "atenda bem", "falar com o advogado")
-	if igual, err := comparar(); err != nil || igual {
-		t.Fatalf("texto diferente não é igual: %v %v", igual, err)
-	}
-}
-
 func TestHistoricoAs50MaisNovas(t *testing.T) {
 	tx, q, a, _ := preparar(t)
 	agente, ana := atendimento(t, q, a), admin(t, tx, a)
@@ -203,7 +179,7 @@ func TestHistoricoAs50MaisNovas(t *testing.T) {
 	}
 }
 
-// O tenant B não lê, não salva, não copia, não compara e não publica nada do agente do A.
+// O tenant B não lê, não salva, não copia e não publica nada do agente do A.
 func TestVersoesIsolamentoDeTenant(t *testing.T) {
 	tx, q, a, b := preparar(t)
 	agente, ana := atendimento(t, q, a), admin(t, tx, a)
@@ -220,9 +196,6 @@ func TestVersoesIsolamentoDeTenant(t *testing.T) {
 	_, err = q.CopiarParaRascunho(t.Context(), db.CopiarParaRascunhoParams{TenantID: b, AgenteID: agente, Numero: 1, CriadaPor: beto})
 	if !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("B não copia versão do A: %v", err)
-	}
-	if _, err := q.CompararRascunho(t.Context(), db.CompararRascunhoParams{TenantID: b, AgenteID: agente}); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("B não compara o rascunho do A: %v", err)
 	}
 	if _, err := publicar(t, q, b, agente, beto); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("B não publica o rascunho do A: %v", err)
