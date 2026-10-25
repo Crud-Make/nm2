@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"image/color"
 	"image/jpeg"
 	"os"
 	"os/exec"
@@ -72,8 +73,12 @@ func pdfDigitalizado(t *testing.T, dir, texto string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	imagem := fmt.Sprintf("<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n%s\nendstream",
-		cfg.Width, cfg.Height, len(img), img)
+	cores := "/DeviceRGB"
+	if cfg.ColorModel == color.GrayModel {
+		cores = "/DeviceGray"
+	}
+	imagem := fmt.Sprintf("<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace %s /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n%s\nendstream",
+		cfg.Width, cfg.Height, cores, len(img), img)
 	return montarPDF("q 612 0 0 792 0 0 cm /Im1 Do Q", "<< /XObject << /Im1 5 0 R >> >>", imagem)
 }
 
