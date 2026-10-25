@@ -75,8 +75,12 @@ func (t *Templates) Criar(ctx context.Context, tenantID pgtype.UUID, n NovoTempl
 	}
 	var linha db.GravarTemplateRow
 	err = pgx.BeginFunc(ctx, t.pool, func(tx pgx.Tx) (e error) {
-		linha, e = gravarModelo(ctx, tx, tenantID, conta.wabaID, m, pgtype.Timestamptz{Time: t.agora(), Valid: true})
-		return e
+		linha, e = gravarModelo(ctx, db.New(tx), tenantID, conta.wabaID, m, pgtype.Timestamptz{Time: t.agora(), Valid: true})
+		if e != nil {
+			return e
+		}
+		recusados, demais := separarRecusas([]db.GravarTemplateRow{linha})
+		return avisarRecusas(ctx, tx, tenantID, recusados, demais)
 	})
 	if err != nil {
 		return TemplateJSON{}, err

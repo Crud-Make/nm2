@@ -122,10 +122,11 @@ func (q *Queries) CanalPorToken(ctx context.Context, tokenHash []byte) (CanalPor
 	return i, err
 }
 
-const desativarSumidos = `-- name: DesativarSumidos :execrows
+const desativarSumidos = `-- name: DesativarSumidos :many
 UPDATE templates_whatsapp SET situacao = 'desativado', sincronizado_em = $1
 WHERE tenant_id = $2 AND waba_id = $3
   AND sincronizado_em < $1 AND situacao <> 'desativado'
+RETURNING id
 `
 
 type DesativarSumidosParams struct {
@@ -135,12 +136,24 @@ type DesativarSumidosParams struct {
 }
 
 // Só depois de ler a lista inteira: o que não foi tocado desde o início da rodada sumiu da Meta. Nunca apaga.
-func (q *Queries) DesativarSumidos(ctx context.Context, arg DesativarSumidosParams) (int64, error) {
-	result, err := q.db.Exec(ctx, desativarSumidos, arg.RodadaDesde, arg.TenantID, arg.WabaID)
+func (q *Queries) DesativarSumidos(ctx context.Context, arg DesativarSumidosParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, desativarSumidos, arg.RodadaDesde, arg.TenantID, arg.WabaID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const gravarNumeroExibido = `-- name: GravarNumeroExibido :exec

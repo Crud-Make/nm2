@@ -76,11 +76,12 @@ SET meta_id = EXCLUDED.meta_id, categoria = EXCLUDED.categoria, situacao = EXCLU
     contrato_hash = EXCLUDED.contrato_hash, sincronizado_em = EXCLUDED.sincronizado_em
 RETURNING id, waba_id, meta_id, nome, idioma, categoria, situacao, motivo_recusa, componentes, sincronizado_em;
 
--- name: DesativarSumidos :execrows
+-- name: DesativarSumidos :many
 -- Só depois de ler a lista inteira: o que não foi tocado desde o início da rodada sumiu da Meta. Nunca apaga.
 UPDATE templates_whatsapp SET situacao = 'desativado', sincronizado_em = sqlc.arg(rodada_desde)
 WHERE tenant_id = sqlc.arg(tenant_id) AND waba_id = sqlc.arg(waba_id)
-  AND sincronizado_em < sqlc.arg(rodada_desde) AND situacao <> 'desativado';
+  AND sincronizado_em < sqlc.arg(rodada_desde) AND situacao <> 'desativado'
+RETURNING id;
 
 -- name: ListarTemplates :many
 SELECT id, waba_id, meta_id, nome, idioma, categoria, situacao, motivo_recusa, componentes, sincronizado_em

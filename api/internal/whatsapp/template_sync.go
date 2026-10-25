@@ -57,24 +57,36 @@ func (t *Templates) Sincronizar(ctx context.Context, tenantID pgtype.UUID) error
 		return err
 	}
 	return pgx.BeginFunc(ctx, t.pool, func(tx pgx.Tx) error {
-		q := db.New(tx)
-		for _, m := range lidos {
-			if _, err := gravarModelo(ctx, tx, tenantID, conta.wabaID, m, rodada); err != nil {
-				return err
-			}
-		}
-		n, err := q.DesativarSumidos(ctx, db.DesativarSumidosParams{TenantID: tenantID, WabaID: conta.wabaID, RodadaDesde: rodada})
-		if err != nil {
-			return fmt.Errorf("desativar templates que sumiram: %w", err)
-		}
-		slog.InfoContext(ctx, "templates sincronizados", "tenant_id", tenantID.String(), "lidos", len(lidos), "desativados", n)
-		return nil
+		return espelhar(ctx, tx, tenantID, conta.wabaID, lidos, rodada)
 	})
 }
 
+// espelhar grava a lista lida, desativa o que sumiu e, na mesma transação, abre o aviso dos recusados e fecha o
+// dos que deixaram de ser recusados ou sumiram da Meta.
+func espelhar(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, waba string, lidos []modeloMeta, rodada pgtype.Timestamptz) error {
+	q := db.New(tx)
+	linhas := make([]db.GravarTemplateRow, 0, len(lidos))
+	for _, m := range lidos {
+		l, err := gravarModelo(ctx, q, tenantID, waba, m, rodada)
+		if err != nil {
+			return err
+		}
+		linhas = append(linhas, l)
+	}
+	sumidos, err := q.DesativarSumidos(ctx, db.DesativarSumidosParams{TenantID: tenantID, WabaID: waba, RodadaDesde: rodada})
+	if err != nil {
+		return fmt.Errorf("desativar templates que sumiram: %w", err)
+	}
+	recusados, demais := separarRecusas(linhas)
+	if err := avisarRecusas(ctx, tx, tenantID, recusados, append(demais, sumidos...)); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "templates sincronizados", "tenant_id", tenantID.String(), "lidos", len(lidos), "desativados", len(sumidos))
+	return nil
+}
+
 // gravarModelo espelha uma variante; categoria desconhecida é ignorada (a Meta acrescenta sem avisar).
-// Na mesma transação, o template recusado abre o aviso na Central e o que deixou de estar recusado o fecha.
-func gravarModelo(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, waba string, m modeloMeta, rodada pgtype.Timestamptz) (db.GravarTemplateRow, error) {
+func gravarModelo(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, waba string, m modeloMeta, rodada pgtype.Timestamptz) (db.GravarTemplateRow, error) {
 	categoria, ok := categorias[m.Category]
 	if !ok {
 		return db.GravarTemplateRow{}, nil
@@ -87,7 +99,7 @@ func gravarModelo(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, waba str
 		return db.GravarTemplateRow{}, fmt.Errorf("guardar componentes: %w", err)
 	}
 	motivo := pgtype.Text{String: m.RejectedReason, Valid: m.RejectedReason != "" && m.RejectedReason != "NONE"}
-	linha, err := db.New(tx).GravarTemplate(ctx, db.GravarTemplateParams{
+	linha, err := q.GravarTemplate(ctx, db.GravarTemplateParams{
 		TenantID: tenantID, WabaID: waba, MetaID: m.ID, Nome: m.Name, Idioma: m.Language, Categoria: categoria,
 		Situacao: situacaoDa(m.Status), MotivoRecusa: motivo, Componentes: componentes,
 		ContratoHash: hashDoContrato(componentes), Rodada: rodada,
@@ -95,7 +107,7 @@ func gravarModelo(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, waba str
 	if err != nil {
 		return db.GravarTemplateRow{}, fmt.Errorf("gravar template: %w", err)
 	}
-	return linha, avisarRecusa(ctx, tx, tenantID, linha.ID, linha.Situacao == "recusado")
+	return linha, nil
 }
 
 func componentesOuVazio(bruto json.RawMessage) json.RawMessage {

@@ -40,6 +40,6 @@ func (t *Templates) Apagar(ctx context.Context, tenantID, id pgtype.UUID) error 
 		if _, err := db.New(tx).ApagarTemplate(ctx, db.ApagarTemplateParams{TenantID: tenantID, ID: id}); err != nil {
 			return fmt.Errorf("apagar template do espelho: %w", err)
 		}
-		return avisarRecusa(ctx, tx, tenantID, id, false)
+		return avisarRecusas(ctx, tx, tenantID, nil, []pgtype.UUID{id})
 	})
 }
