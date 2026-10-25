@@ -55,7 +55,7 @@ func novoAmbiente(t *testing.T) ambiente {
 func novoAmbienteComChave(t *testing.T, temChaveIA bool) ambiente {
 	t.Helper()
 	pool := testebanco.Pool(t)
-	a := ambiente{pool: pool, m: New(pool, nichoDeTeste, temChaveIA), tenantA: novoTenant(t, pool), tenantB: novoTenant(t, pool)}
+	a := ambiente{pool: pool, m: New(Montagem{Pool: pool, Nicho: nichoDeTeste, TemChaveIA: temChaveIA}), tenantA: novoTenant(t, pool), tenantB: novoTenant(t, pool)}
 	v := sessoesFalsas{
 		"admin-a": {TenantID: a.tenantA, Papel: sessao.Admin}, "atend-a": {TenantID: a.tenantA, Papel: sessao.Atendente},
 		"admin-b": {TenantID: a.tenantB, Papel: sessao.Admin},
