@@ -1,0 +1,97 @@
+import { cn } from "cn";
+
+import { ehStatus } from "@/api/erro";
+
+import { useLigarAgente, type Agente } from "../api/agentes";
+import { PAPEIS } from "../formatacao";
+
+export function LinhaDoPapel({ agente, admin }: { agente: Agente; admin: boolean }) {
+  const { nome, funcao } = PAPEIS[agente.papel];
+  const idDoNome = `papel-${agente.papel}`;
+  return (
+    <li className="flex flex-wrap items-start gap-x-6 gap-y-2 py-4">
+      <div className="min-w-0 flex-1 basis-64">
+        <p id={idDoNome} className="font-medium">
+          {nome}
+        </p>
+        <p className="text-sm text-muted-foreground">{funcao}</p>
+        <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+          Instruções na versão {agente.versaoPublicada}
+        </p>
+      </div>
+      {admin ? (
+        <Interruptor agente={agente} idDoNome={idDoNome} />
+      ) : (
+        <Estado ligado={agente.ligado} />
+      )}
+    </li>
+  );
+}
+
+function Estado({ ligado }: { ligado: boolean }) {
+  return (
+    <span className={cn("text-sm", ligado ? "font-medium" : "text-muted-foreground")}>
+      {ligado ? "Ligado" : "Desligado"}
+    </span>
+  );
+}
+
+function Interruptor({ agente, idDoNome }: { agente: Agente; idDoNome: string }) {
+  const ligar = useLigarAgente(agente.papel);
+  // enquanto salva, mostra o estado pedido; se falhar, volta ao que o servidor tem
+  const ligado = ligar.isPending ? ligar.variables : agente.ligado;
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <div className="flex items-center gap-3">
+        <span className="text-sm tabular-nums" aria-live="polite">
+          {ligar.isPending ? "Salvando…" : ligado ? "Ligado" : "Desligado"}
+        </span>
+        <Chave
+          ligado={ligado}
+          idDoNome={idDoNome}
+          salvando={ligar.isPending}
+          aoTrocar={() => ligar.mutate(!agente.ligado)}
+        />
+      </div>
+      {ligar.isError && (
+        <p role="alert" className="text-xs text-destructive">
+          {ehStatus(ligar.error, 403)
+            ? "Só um admin liga ou desliga."
+            : "Não foi possível salvar. Tente de novo."}
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface PropsDaChave {
+  ligado: boolean;
+  idDoNome: string;
+  salvando: boolean;
+  aoTrocar: () => void;
+}
+
+function Chave({ ligado, idDoNome, salvando, aoTrocar }: PropsDaChave) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={ligado}
+      aria-labelledby={idDoNome}
+      disabled={salvando}
+      onClick={aoTrocar}
+      className={cn(
+        "relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60",
+        ligado ? "bg-canal-acento" : "bg-muted-foreground/40",
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "absolute top-0.5 left-0.5 size-5 rounded-full bg-card transition-transform",
+          ligado && "translate-x-5",
+        )}
+      />
+    </button>
+  );
+}

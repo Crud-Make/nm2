@@ -28,7 +28,12 @@ function montar({ recolhido = false, rota = "/caixa?aba=fila" } = {}) {
   });
   const tela = (path: string) => createRoute({ getParentRoute: () => raiz, path });
   const router = createRouter({
-    routeTree: raiz.addChildren([tela("/caixa"), tela("/conexoes"), tela("/templates")]),
+    routeTree: raiz.addChildren([
+      tela("/caixa"),
+      tela("/agente"),
+      tela("/conexoes"),
+      tela("/templates"),
+    ]),
     history: createMemoryHistory({ initialEntries: [rota] }),
   });
   render(<RouterProvider router={router} />);
@@ -40,19 +45,18 @@ beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 describe("MenuLateral", () => {
-  it("mostra só Atendimento e Canais, nessa ordem", async () => {
+  it("mostra só os grupos com tela, na ordem da spec", async () => {
     montar();
     await titulo("Atendimento");
     const titulos = screen
       .getAllByRole("button")
       .filter((botao) => botao.getAttribute("aria-controls")?.startsWith("menu-grupo-"))
       .map((botao) => botao.textContent);
-    expect(titulos).toEqual(["Atendimento", "Canais"]);
+    expect(titulos).toEqual(["Atendimento", "Agentes de IA", "Canais"]);
     expect(screen.queryByText("CRM")).toBeNull();
-    expect(screen.queryByText("Agentes de IA")).toBeNull();
     expect(screen.queryByText("Agenda")).toBeNull();
     const nomes = screen.getAllByRole("link").map((link) => link.textContent);
-    expect(nomes).toEqual(["Caixa de entrada", "Conexões", "Templates"]);
+    expect(nomes).toEqual(["Caixa de entrada", "Agente", "Conexões", "Templates"]);
   });
 
   it("o título de Canais fecha e abre o grupo", async () => {
@@ -70,7 +74,7 @@ describe("MenuLateral", () => {
     expect(screen.getByRole("link", { name: "Templates" })).toBeTruthy();
   });
 
-  it("recolhido: sem título no desktop, tudo aberto e uma linha entre os grupos", async () => {
+  it("recolhido: sem título no desktop, tudo aberto e uma linha entre cada grupo", async () => {
     localStorage.setItem("nm2:menu-grupos-fechados", JSON.stringify(["canais"]));
     montar({ recolhido: true });
     const canais = await titulo("Canais");
@@ -79,7 +83,7 @@ describe("MenuLateral", () => {
     const conexoes = screen.getByRole("link", { name: "Conexões" });
     expect(conexoes.getAttribute("title")).toBe("Conexões");
     expect(screen.getByRole("link", { name: "Templates" })).toBeTruthy();
-    expect(screen.getAllByRole("separator")).toHaveLength(1);
+    expect(screen.getAllByRole("separator")).toHaveLength(2);
   });
 
   it("aberto não tem linha entre os grupos", async () => {
