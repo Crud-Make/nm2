@@ -18,9 +18,9 @@ type Contagem struct {
 	Todas   int64 `json:"todas"`
 }
 
-// ContarConversas usa canal, não lidas e busca do filtro; aba, cursor e limite não contam.
+// ContarConversas usa canal, não lidas, busca, tipo e parada do filtro; aba, cursor e limite não contam.
 func ContarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtro) (Contagem, error) {
-	if f.Canal != "" && f.Canal != "whatsapp" && f.Canal != "instagram" {
+	if !filtroValido(f) {
 		return Contagem{}, ErrFiltroInvalido
 	}
 	texto, digitos, err := termosDaBusca(f.Busca)
@@ -28,8 +28,8 @@ func ContarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 		return Contagem{}, err
 	}
 	r, err := db.New(b).ContarConversas(ctx, db.ContarConversasParams{
-		TenantID: tenantID, Canal: pgtype.Text{String: f.Canal, Valid: f.Canal != ""},
-		SoNaoLidas: f.SoNaoLidas, Busca: texto, Digitos: digitos,
+		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: texto, Digitos: digitos,
+		Tipo: textoOuNulo(f.Tipo), SoParadas: f.Parada, Janela: janelaSQL(),
 	})
 	if err != nil {
 		return Contagem{}, fmt.Errorf("contar conversas: %w", err)

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -137,6 +138,52 @@ func TestRotasCaixa_ListaComFiltros(t *testing.T) {
 	}
 	if _, corpo := c.pedir(t, "ana", http.MethodGet, "/v1/conversas?aba=precisa"); len(corpo["itens"].([]any)) != 0 {
 		t.Errorf("aba precisa trouxe conversa que está com a IA: %v", corpo)
+	}
+}
+
+func TestRotasCaixa_TipoEParadasValidam(t *testing.T) {
+	e := novoEscritorio(t, testebanco.Pool(t))
+	c := novaCaixaDeTeste(t, e, nil)
+	c.logar("ana", e, e.atendente(t, "Ana"))
+	for _, rota := range []string{"/v1/conversas?parada=true", "/v1/conversas/contagem?tipo=lead"} {
+		if st, _ := c.pedir(t, "", http.MethodGet, rota); st != http.StatusUnauthorized {
+			t.Errorf("%s sem sessão = %d, quero 401", rota, st)
+		}
+	}
+	for _, ruim := range []string{"?tipo=socio", "?parada=talvez", "/contagem?tipo=socio", "/contagem?parada=talvez"} {
+		if st, _ := c.pedir(t, "ana", http.MethodGet, "/v1/conversas"+ruim); st != http.StatusBadRequest {
+			t.Errorf("%s = %d, quero 400", ruim, st)
+		}
+	}
+}
+
+func TestRotasCaixa_TipoEParadas(t *testing.T) {
+	e := novoEscritorio(t, testebanco.Pool(t))
+	e.parada(t, "551170", "entrada", 30*time.Hour)
+	e.parada(t, "551171", "entrada", time.Hour)
+	c := novaCaixaDeTeste(t, e, nil)
+	c.logar("ana", e, e.atendente(t, "Ana"))
+	st, corpo := c.pedir(t, "ana", http.MethodGet, "/v1/conversas?parada=true&tipo=lead")
+	itens, _ := corpo["itens"].([]any)
+	if st != http.StatusOK || len(itens) != 1 {
+		t.Fatalf("paradas de lead = %d %v, quero 1", st, corpo)
+	}
+	item := itens[0].(map[string]any)
+	parada, _ := item["parada"].(map[string]any)
+	if item["tipoContato"] != "lead" || parada["faixa"] != "em_risco" || parada["vez"] != "escritorio" ||
+		parada["motivo"] != "silencio" || parada["desde"] == nil {
+		t.Errorf("item = %v, quero lead em risco com a vez do escritório", item)
+	}
+	_, corpo = c.pedir(t, "ana", http.MethodGet, "/v1/conversas?tipo=lead")
+	for _, i := range corpo["itens"].([]any) {
+		if m := i.(map[string]any); m["contato"].(map[string]any)["telefone"] == "551171" {
+			if _, tem := m["parada"]; tem {
+				t.Errorf("conversa em dia trouxe parada: %v", m)
+			}
+		}
+	}
+	if _, corpo := c.pedir(t, "ana", http.MethodGet, "/v1/conversas/contagem?parada=true&tipo=cliente"); corpo["todas"] != 0.0 {
+		t.Errorf("contagem de clientes parados = %v, quero 0", corpo)
 	}
 }
 
