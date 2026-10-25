@@ -90,3 +90,16 @@ sql:
         package: db
         out: internal/agente/internal/db
         sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/minutas/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/minutas/internal/db
+        sql_package: pgx/v5
+overrides:
+  go:
+    rename:
+      arquivos_minutum: ArquivoMinuta
+      versoes_minutum: VersaoMinuta
