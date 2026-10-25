@@ -25,3 +25,8 @@ dela) e as **tabelas** (seção "Dados" da spec), e lança na mesma mensagem, ca
   em `model: sonnet`; `agente-banco`, `agente-back` e `agente-front` em `model: opus` (frontmatter de `.claude/agents/`).
 - **Velocidade:** a orquestradora nunca fica parada; enquanto os agentes rodam, integra, revisa e lança a próxima parte.
   Verificação local só a do que mudou; a suíte completa é do CI. Nada de pesquisa que não muda a decisão.
+- **Cada sessão isolada** (Thiago, 25/10: "toda sessão diferente tem que criar branch separada pra nenhuma conflitar"):
+  toda sessão e todo agente começa num worktree e branch próprios (`git worktree add ../nm2-<assunto> -b <tipo>/<assunto> origin/main`),
+  nunca no checkout principal nem no worktree de outra sessão. Remover, resetar ou dar `checkout` só no próprio worktree e
+  branch, nunca `git worktree remove --force` ou `prune` em pasta alheia. Também não parar processo (API, front, Chrome) que
+  outra sessão subiu: subir o seu em portas próprias.
