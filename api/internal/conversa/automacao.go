@@ -21,7 +21,7 @@ type EnvioAutomacao struct {
 // EnviarDaAutomacao manda sem atendente, como o sistema (autor ia: a coluna autor não tem "automação").
 // A mensagem recusada pela Meta volta com Status falhou e ErroCodigo; erro devolvido é do banco.
 func (m *Modulo) EnviarDaAutomacao(ctx context.Context, e EnvioAutomacao) (Item, error) {
-	p := Pedido{TenantID: e.TenantID, ConversaID: e.ConversaID, Chave: e.Chave, DoSistema: true, Texto: e.Texto, Template: e.Template}
+	p := Pedido{TenantID: e.TenantID, ConversaID: e.ConversaID, Chave: e.Chave, DoSistema: true, DaAutomacao: true, Texto: e.Texto, Template: e.Template}
 	if e.Template != nil {
 		p.Texto = preencher(e.Template.Modelo.Texto, e.Template.Valores)
 	}

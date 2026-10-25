@@ -83,11 +83,16 @@ func (m *Modulo) carregar(ctx context.Context, tenantID, id pgtype.UUID) (penden
 	if errors.Is(err, ErrNaoEncontrada) {
 		return pendente{}, false, nil
 	}
-	p := pendente{exec: e, regra: r}
-	if err == nil && e.Resultado == resultadoEmAndamento {
-		err = json.Unmarshal(e.Acoes, &p.feitas)
+	if err != nil {
+		return pendente{}, false, err
 	}
-	return p, err == nil, err
+	p := pendente{exec: e, regra: r}
+	if err := json.Unmarshal(e.Acoes, &p.feitas); err != nil {
+		return pendente{}, false, fmt.Errorf("ler ações da execução: %w", err)
+	}
+	// As que esperavam o horário ainda não rodaram; as feitas antes da espera não rodam de novo (item 12).
+	p.feitas = slices.DeleteFunc(p.feitas, func(a AcaoExecutada) bool { return a.Status == statusAguardando })
+	return p, true, nil
 }
 
 // executar roda as ações que faltam, em ordem; uma que pula ou falha não para as seguintes (item 14). Devolve quanto
@@ -105,7 +110,7 @@ func (m *Modulo) executar(ctx context.Context, tenantID, id pgtype.UUID, agora t
 	}
 	if slices.ContainsFunc(p.regra.Acoes[len(p.feitas):], acao.MandaMensagem) && !m.dentroDoHorario(agora) {
 		ate := m.proximaAbertura(agora)
-		return ate.Sub(agora), m.salvar(ctx, tenantID, id, completar(nil, p.regra.Acoes, statusAguardando, ""), ate)
+		return ate.Sub(agora), m.salvar(ctx, tenantID, id, completar(p.feitas, p.regra.Acoes, statusAguardando, ""), ate)
 	}
 	conv, err := conversa.VerConversa(ctx, m.pool, tenantID, p.exec.ConversaID)
 	if errors.Is(err, conversa.ErrNaoEncontrada) {

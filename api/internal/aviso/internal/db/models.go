@@ -208,6 +208,7 @@ type Mensagen struct {
 	EnviadaPor        pgtype.UUID
 	ChaveIdempotencia pgtype.UUID
 	ErroMotivo        pgtype.Text
+	DaAutomacao       bool
 }
 
 type Midia struct {

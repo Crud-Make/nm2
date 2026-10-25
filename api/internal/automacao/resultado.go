@@ -23,7 +23,7 @@ func resultadoDe(acoes []AcaoExecutada) string {
 		return !slices.ContainsFunc(acoes, func(a AcaoExecutada) bool { return a.Status != status })
 	}
 	switch {
-	case todas(statusAguardando):
+	case tem(statusAguardando):
 		return resultadoAguardando
 	case todas(acao.Sucesso):
 		return acao.Sucesso

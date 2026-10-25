@@ -36,6 +36,8 @@ type Pedido struct {
 	ConfirmarBloqueado bool
 	// DoSistema: primeira mensagem de um lead, sem atendente; só vale com Template (ver EnviarTemplateDoSistema).
 	DoSistema bool
+	// DaAutomacao marca a mensagem de regra de automação (spec 018): não vira âncora do "sem resposta".
+	DaAutomacao bool
 }
 
 // Enviar grava "enviando", chama a Meta fora da transação e grava o resultado; a mesma chave não envia duas vezes.
@@ -169,7 +171,7 @@ type linhaEnviando struct {
 func (m *Modulo) inserirLinha(ctx context.Context, q *db.Queries, c Resumo, p Pedido, tipo string) (linhaEnviando, error) {
 	if p.DoSistema {
 		n, err := q.InserirEnviandoDoSistema(ctx, db.InserirEnviandoDoSistemaParams{
-			Tipo: tipo, Conteudo: conteudoDe(c.Canal, p), ChaveIdempotencia: p.Chave, TenantID: p.TenantID, ConversaID: c.ID,
+			Tipo: tipo, Conteudo: conteudoDe(c.Canal, p), ChaveIdempotencia: p.Chave, TenantID: p.TenantID, ConversaID: c.ID, DaAutomacao: p.DaAutomacao,
 		})
 		return linhaEnviando{n.ID, n.EnviadaEm}, err
 	}

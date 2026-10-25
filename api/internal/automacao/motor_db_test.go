@@ -123,16 +123,16 @@ func TestSemRespostaDisparaUmaVezPorAncoraERearma(t *testing.T) {
 	a := novoMotor(t)
 	parada := time.Now().Add(-72 * time.Hour)
 	conversa := a.novaConversa(t, a.tenantA, parada)
-	mensagem := func(quando time.Time) {
+	mensagem := func(quando time.Time, daAutomacao bool) {
 		t.Helper()
 		_, err := a.pool.Exec(t.Context(), `WITH m AS (INSERT INTO mensagens (tenant_id, conversa_id, canal, id_externo, direcao, tipo,
-				conteudo, status, enviada_em) VALUES ($1, $2, 'whatsapp', uuidv7()::text, 'saida', 'text', '{}', 'enviada', $3))
-			UPDATE conversas SET ultima_mensagem_em = $3 WHERE id = $2`, a.tenantA, conversa, quando)
+				conteudo, status, enviada_em, da_automacao) VALUES ($1, $2, 'whatsapp', uuidv7()::text, 'saida', 'text', '{}', 'enviada', $3, $4))
+			UPDATE conversas SET ultima_mensagem_em = $3 WHERE id = $2`, a.tenantA, conversa, quando, daAutomacao)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	mensagem(parada)
+	mensagem(parada, false)
 	regra := a.criar(t, semRespostaJSON)
 	for range 2 {
 		if err := a.m.varrer(t.Context(), time.Now()); err != nil {
@@ -142,11 +142,47 @@ func TestSemRespostaDisparaUmaVezPorAncoraERearma(t *testing.T) {
 	if n := len(a.execucoes(t, regra)); n != 1 {
 		t.Fatalf("execuções = %d, quero 1", n)
 	}
-	mensagem(time.Now().Add(-60 * time.Hour)) // a equipe cobrou de novo: rearma
+	mensagem(time.Now().Add(-60*time.Hour), true) // a cobrança que a própria regra mandou, há mais de 48 h
+	if err := a.m.varrer(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(a.execucoes(t, regra)); n != 1 {
+		t.Fatalf("a mensagem da regra rearmou a regra: %d execuções, quero 1", n)
+	}
+	mensagem(time.Now().Add(-50*time.Hour), false) // a equipe cobrou de novo: rearma
 	if err := a.m.varrer(t.Context(), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(a.execucoes(t, regra)); n != 2 {
 		t.Errorf("execuções depois da mensagem nova = %d, quero 2", n)
+	}
+}
+
+func TestMotorAcaoFeitaAntesDaEsperaNaoRepete(t *testing.T) {
+	a := novoMotor(t)
+	regra := a.criar(t, `{"nome":"Responder","gatilho":"mensagem.recebida","condicoes":[],
+		"acoes":[{"tipo":"deixar_nota","nota":"x"},{"tipo":"mandar_mensagem","texto":"oi"}]}`)
+	a.emitir(t, gatilho.MensagemRecebida, a.recebida(t, "oi"))
+	id := a.execucoes(t, regra)[0]
+	a.acoes.falharEm = acao.MandarMensagem // 19h59: a nota sai, a Meta cai
+	if _, err := a.m.executar(t.Context(), a.tenantA, id, a.meioDia.Add(7*time.Hour+59*time.Minute)); err == nil {
+		t.Fatal("quero erro de infraestrutura")
+	}
+	a.acoes.falharEm = ""
+	noite := a.meioDia.Add(8*time.Hour + time.Minute) // a nova tentativa já cai fora do horário
+	if espera, err := a.m.executar(t.Context(), a.tenantA, id, noite); err != nil || espera == 0 {
+		t.Fatalf("espera = %v, erro = %v", espera, err)
+	}
+	if r := a.campo(t, "SELECT resultado FROM execucoes_automacao WHERE id = $1", id); r != resultadoAguardando {
+		t.Fatalf("resultado = %s", r)
+	}
+	if _, err := a.m.executar(t.Context(), a.tenantA, id, noite.Add(12*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.acoes.feitas; len(got) != 2 || got[0] != acao.DeixarNota || got[1] != acao.MandarMensagem {
+		t.Errorf("ações = %v, quero a nota uma vez e depois a mensagem", got)
+	}
+	if r := a.campo(t, "SELECT resultado FROM execucoes_automacao WHERE id = $1", id); r != acao.Sucesso {
+		t.Errorf("resultado = %s, quero sucesso", r)
 	}
 }

@@ -25,12 +25,14 @@ func (m *Modulo) Pausar(ctx context.Context, tenantID, usuarioID, id pgtype.UUID
 }
 
 func (m *Modulo) mudarAtiva(ctx context.Context, tenantID, usuarioID, id pgtype.UUID, ativa bool) (Regra, error) {
+	var mudou bool
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		n, err := q.MudarAtivaRegra(ctx, db.MudarAtivaRegraParams{Ativa: ativa, AlteradaPor: usuarioID, TenantID: tenantID, ID: id})
 		if err != nil || n == 0 {
 			return err
 		}
+		mudou = true
 		if err := q.AvisarAutomacaoAlterada(ctx, db.AvisarAutomacaoAlteradaParams{TenantID: tenantID, AutomacaoID: id}); err != nil {
 			return fmt.Errorf("avisar %s: %w", EventoAlterada, err)
 		}
@@ -39,6 +41,9 @@ func (m *Modulo) mudarAtiva(ctx context.Context, tenantID, usuarioID, id pgtype.
 	})
 	if err != nil {
 		return Regra{}, fmt.Errorf("mudar regra: %w", err)
+	}
+	if mudou && ativa { // evento de medição da spec, só com ids, depois do commit
+		slog.InfoContext(ctx, "automacao.regra_ligada", "tenant_id", tenantID.String(), "regra_id", id.String())
 	}
 	return m.Ver(ctx, tenantID, id)
 }
