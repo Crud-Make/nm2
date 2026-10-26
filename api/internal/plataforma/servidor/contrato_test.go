@@ -22,6 +22,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/captacao"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 	"github.com/Crud-Make/nm2/api/internal/conexao"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
@@ -170,6 +171,11 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	}
 	todas = append(todas, minutas.New(pool, nil, arquivos).Rotas(usuarios.Validador())...)
 	todas = append(todas, arquivos.Rotas(usuarios.Validador(), nil)...)
+	base, err := conhecimento.New(pool, nil, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	todas = append(todas, base.Rotas(usuarios.Validador())...)
 	return append(todas, captacao.New(pool, c, "https://gate.invalid", nil).Rotas(usuarios.Validador())...)
 }
 

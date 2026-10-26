@@ -73,12 +73,16 @@ var fabricas = map[string]fabrica{
 	"/v1/automacoes/{id}/ligar":    automacaoDoB,
 	"/v1/automacoes/{id}/pausar":   automacaoDoB,
 	"/v1/automacoes/{id}/duplicar": automacaoDoB,
+	// Fonte de conhecimento do B: editar, arquivar e reindexar dão 404 sem tocar nela nem chamar a OpenAI (spec 022).
+	"/v1/conhecimento/fontes/{id}":           fonteConhecimentoDoB,
+	"/v1/conhecimento/fontes/{id}/reindexar": fonteConhecimentoDoB,
 }
 
 // semRecursoDeOutroTenant são as rotas cujo parâmetro não aponta recurso de um escritório: o valor é um nome fixo e a
 // rota só alcança o escritório da sessão. O isolamento delas tem teste no módulo dono, citado no valor.
 var semRecursoDeOutroTenant = map[string]string{
-	"/v1/agentes/{papel}/ligado": "{papel} é atendimento ou operador; agente.TestLigarEDesligar prova que A não liga o de B",
+	"/v1/agentes/{papel}/ligado":              "{papel} é atendimento ou operador; agente.TestLigarEDesligar prova que A não liga o de B",
+	"/v1/agentes/{papel}/fontes-conhecimento": "{papel} é atendimento; conhecimento.TestFontesDoAgenteSoDoTenant prova que A não lê nem usa fonte do B",
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {

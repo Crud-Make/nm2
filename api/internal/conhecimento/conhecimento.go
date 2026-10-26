@@ -1,0 +1,93 @@
+package conhecimento
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
+)
+
+// Busca fixa da 1ª versão (spec 022, cenário 14 e "Fora do escopo").
+const (
+	Limiar         = 0.40
+	limitePadrao   = 5
+	limiteMaximo   = 10
+	perguntaMaxima = 1000
+)
+
+// Estados da fonte (schema FonteConhecimento do contrato).
+const (
+	estadoIndexando     = "indexando"
+	estadoPronta        = "pronta"
+	estadoSemTexto      = "sem_texto"
+	estadoSemCredencial = "sem_credencial"
+	estadoFalhou        = "falhou"
+	estadoArquivada     = "arquivada"
+)
+
+// Tipos de fonte.
+const (
+	tipoFAQ       = "faq"
+	tipoDocumento = "documento"
+)
+
+// ErrSemChave é a OPENAI_API_KEY ausente ou recusada: a busca não roda (503 na rota; orientação no turno do agente).
+var ErrSemChave = errors.New("conhecimento: sem chave de embedding")
+
+// Embedder é a fronteira com o provedor de embedding (decisão 012); o falso dos testes entra aqui.
+type Embedder interface {
+	Embedar(ctx context.Context, textos []string) (embedding.Resultado, error)
+}
+
+// Trecho é um pedaço do material devolvido à busca; nunca leva id interno (spec 022, cenário 15).
+type Trecho struct {
+	Conteudo string
+	Nota     float64
+	Fonte    string
+}
+
+// Resultado da busca: os trechos acima do limiar e a melhor nota mesmo abaixo dele (nil sem candidato).
+type Resultado struct {
+	Itens      []Trecho
+	Limiar     float64
+	MelhorNota *float64
+}
+
+// Servico é a porta pública do módulo: rotas, job de indexação e a busca do agente.
+type Servico struct {
+	pool     *pgxpool.Pool
+	embedder Embedder
+	arquivos *disco
+	fila     *river.Client[pgx.Tx]
+}
+
+// cortar aplica o limiar no código: o banco devolve o top-k sem corte para a melhor nota medir o que faltou.
+func cortar(candidatos []Trecho, limite int) Resultado {
+	r := Resultado{Limiar: Limiar, Itens: []Trecho{}}
+	if len(candidatos) > 0 {
+		melhor := candidatos[0].Nota
+		r.MelhorNota = &melhor
+	}
+	for _, c := range candidatos {
+		if c.Nota >= Limiar && len(r.Itens) < limite {
+			r.Itens = append(r.Itens, c)
+		}
+	}
+	return r
+}
+
+// New recebe o pool, o provedor de embedding e o MIDIA_DIR, onde fica o arquivo enviado (decisão 008).
+func New(pool *pgxpool.Pool, e Embedder, midiaDir string) (*Servico, error) {
+	d, err := abrirDisco(midiaDir)
+	if err != nil {
+		return nil, err
+	}
+	return &Servico{pool: pool, embedder: e, arquivos: d}, nil
+}
+
+// LigarFila entrega o cliente do River depois de criado: a fila precisa do worker, e o worker do Servico.
+func (s *Servico) LigarFila(fila *river.Client[pgx.Tx]) { s.fila = fila }

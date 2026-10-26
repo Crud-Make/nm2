@@ -24,6 +24,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/captacao"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 	"github.com/Crud-Make/nm2/api/internal/conexao"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
@@ -137,6 +138,7 @@ type modulos struct {
 	modelo    ia.Modelo
 	minutas   *minutas.Modulo
 	arquivos  *minutas.Arquivos
+	base      *conhecimento.Servico
 }
 
 func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
@@ -146,6 +148,9 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 		return modulos{}, err
 	}
 	m.minutas = minutas.New(pool, m.modelo, m.arquivos)
+	if m.base, err = montarConhecimento(cfg, pool); err != nil {
+		return modulos{}, err
+	}
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
 		return modulos{}, err
 	}
@@ -183,6 +188,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, m.agentes.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.minutas.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.arquivos.Rotas(usuarios.Validador(), fila)...)
+	rotas = append(rotas, m.base.Rotas(usuarios.Validador())...)
 	return &http.Server{
 		Addr:              cfg.Endereco,
 		Handler:           servidor.New(prontidao{pool: pool, midias: e.midias}, versao, rotas...),
@@ -221,6 +227,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	ligarAgentes(workers, pool, m)
 	river.AddWorker(workers, minutas.NewGerador(m.minutas))
 	river.AddWorker(workers, minutas.NovoExtrator(m.arquivos))
+	river.AddWorker(workers, conhecimento.NewIndexador(m.base))
 	periodicos, err := ligarLeituraEmail(cfg, pool, workers)
 	if err != nil {
 		return nil, err
@@ -236,5 +243,6 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 		return nil, fmt.Errorf("criar fila: %w", err)
 	}
 	m.minutas.LigarFila(fila)
+	m.base.LigarFila(fila)
 	return fila, nil
 }
