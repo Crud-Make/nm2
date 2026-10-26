@@ -33,7 +33,7 @@ func comUso(p iateste.Passo, entrada, saida int, custo float64) iateste.Passo {
 	return p
 }
 
-// testarHTTP monta a tela com o turno do cenário; admin-b é de outro escritório.
+// telaDeTeste monta a tela com o turno do cenário; admin-b é de outro escritório.
 func (c *cenario) telaDeTeste(t *testing.T, temChaveIA bool) ambiente {
 	t.Helper()
 	a := ambiente{pool: c.pool, tenantA: c.tenant, tenantB: novoTenant(t, c.pool)}
@@ -145,6 +145,26 @@ func TestTestar_MarcarNaoGrava(t *testing.T) {
 	}
 }
 
+// Cada ferramenta com efeito: ler horários lê de verdade, passar ao humano não passa a conversa que já existe.
+func TestTestar_HorariosEPassarNaoTocamNada(t *testing.T) {
+	horarios := ia.Chamada{ID: "h", Nome: ferramentaHorarios, Entrada: json.RawMessage(`{}`)}
+	passar := ia.Chamada{ID: "p", Nome: ferramentaHumano, Entrada: json.RawMessage(`{"motivo":"Caso com prazo correndo"}`)}
+	c := novoCenario(t, iateste.Chamadas(horarios), iateste.Chamadas(passar))
+	c.conectarAgenda(t)
+	conv := c.receber(t, "5511900000041", "oi")
+	antes := c.contagem(t)
+	code, r := c.telaDeTeste(t, true).testar(t, "admin-a", "tenho prazo amanhã", "publicada")
+	if code != http.StatusOK || r.Passaria != "Caso com prazo correndo" || !slices.Equal(r.Ferramentas, []string{ferramentaHorarios, ferramentaHumano}) {
+		t.Fatalf("testar = %d %+v", code, r)
+	}
+	if res := c.modelo.Pedidos()[1].Mensagens; res[len(res)-1].Resultados[0].Erro {
+		t.Errorf("horários no ensaio = %+v, quero a agenda lida", res[len(res)-1].Resultados[0])
+	}
+	if at, _ := c.atendimento(t, conv); at != "ia" || c.contagem(t) != antes || len(c.meta.enviados()) != 0 {
+		t.Errorf("o teste mexeu: atendimento %s, linhas %s → %s, enviados %q", at, antes, c.contagem(t), c.meta.enviados())
+	}
+}
+
 func TestTestar_RascunhoDoProprioEscritorio(t *testing.T) {
 	c := novoCenario(t, iateste.Chamadas(enviarTexto("1", "Olá!")), iateste.Texto(""))
 	a := c.telaDeTeste(t, true)
@@ -200,7 +220,7 @@ func TestTestar_SegurancaECorpo(t *testing.T) {
 		t.Error("pedido recusado chamou o modelo")
 	}
 	resp := c.telaDeTeste(t, false).chamar(t, http.MethodPost, "/v1/agentes/atendimento/testar", "admin-a", ok)
-	if resp.Code != http.StatusConflict || !strings.Contains(resp.Body.String(), "A IA ainda não foi configurada no servidor") {
+	if resp.Code != http.StatusConflict || !strings.Contains(resp.Body.String(), "O atendimento automático ainda não foi configurado no servidor") {
 		t.Errorf("sem chave = %d %s", resp.Code, resp.Body)
 	}
 }

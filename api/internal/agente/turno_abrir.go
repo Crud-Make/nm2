@@ -39,7 +39,7 @@ type execucao struct {
 	uso                 ia.Uso
 	resultado           string
 	motivo              motivo
-	ensaio              bool     // o teste da tela (cenário 31): nada sai ao cliente nem é gravado
+	ensaio              bool     // o teste da tela (cenário 31): todo efeito de chamar e passar confere ensaio
 	respostas           []string // no ensaio, o que responder_cliente teria enviado
 }
 
