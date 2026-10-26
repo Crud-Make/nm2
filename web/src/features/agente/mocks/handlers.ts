@@ -1,17 +1,35 @@
 import { delay, http, HttpResponse } from "msw";
 
 import type { Agente } from "../api/agentes";
+import {
+  estadoInicial,
+  montarAgente,
+  publicarRascunho,
+  reverterPara,
+  salvarRascunho,
+  type EstadoDoPapel,
+} from "./estado";
 
 interface Opcoes {
-  agentes?: Agente[];
+  // estado de partida por papel; padrão: escritório novo, os dois desligados na versão 1
+  papeis?: EstadoDoPapel[];
+  // nenhum canal conectado: publicar fica bloqueado (spec 018, cenário 29)
+  semCanal?: boolean;
   latencia?: number;
+  // quem aparece como autor do que o mock grava
+  quem?: string;
 }
 
-// escritório novo: os dois papéis desligados, versão 1 (spec 018, cenário 26)
-const PAPEIS_DE_EXEMPLO: Agente[] = [
-  { papel: "atendimento", ligado: false, versaoPublicada: 1 },
-  { papel: "operador", ligado: false, versaoPublicada: 1 },
-];
+const problema = (status: number, title: string) =>
+  HttpResponse.json({ status, title }, { status });
+
+function corpoDoRascunho(corpo: unknown): { instrucoes: string; palavras: string[] } | undefined {
+  if (typeof corpo !== "object" || corpo === null) return undefined;
+  if (!("instrucoes" in corpo) || typeof corpo.instrucoes !== "string") return undefined;
+  if (!("palavras" in corpo) || !Array.isArray(corpo.palavras)) return undefined;
+  const palavras = corpo.palavras.filter((p): p is string => typeof p === "string");
+  return { instrucoes: corpo.instrucoes, palavras };
+}
 
 function ligadoDoCorpo(corpo: unknown): boolean | undefined {
   return typeof corpo === "object" &&
@@ -22,23 +40,86 @@ function ligadoDoCorpo(corpo: unknown): boolean | undefined {
     : undefined;
 }
 
-// cada chamada cria o próprio estado: testes não vazam um para o outro
-export function criarHandlersDoAgente({ agentes = PAPEIS_DE_EXEMPLO, latencia = 0 }: Opcoes = {}) {
-  const lista = agentes.map((agente) => ({ ...agente }));
+interface Contexto {
+  estado: EstadoDoPapel[];
+  semCanal: boolean;
+  latencia: number;
+  quem: string;
+}
+
+const achar = ({ estado }: Contexto, papel: unknown) => estado.find((p) => p.papel === papel);
+const responder = (ctx: Contexto, p: EstadoDoPapel) =>
+  HttpResponse.json<Agente>(montarAgente(p, ctx.semCanal));
+
+function rotasDeLeitura(ctx: Contexto) {
   return [
     http.get("*/v1/agentes", async () => {
-      await delay(latencia);
-      return HttpResponse.json({ itens: lista });
+      await delay(ctx.latencia);
+      return HttpResponse.json({ itens: ctx.estado.map((p) => montarAgente(p, ctx.semCanal)) });
     }),
-    http.put("*/v1/agentes/:papel/ligado", async ({ params, request }) => {
-      await delay(latencia);
-      const ligado = ligadoDoCorpo(await request.json());
-      const alvo = lista.find((agente) => agente.papel === params.papel);
-      if (ligado === undefined || alvo === undefined) {
-        return HttpResponse.json({ status: 400, title: "pedido invalido" }, { status: 400 });
-      }
-      alvo.ligado = ligado;
-      return HttpResponse.json(alvo);
+    http.get("*/v1/agentes/:papel/versoes", async ({ params }) => {
+      await delay(ctx.latencia);
+      const alvo = achar(ctx, params.papel);
+      if (alvo === undefined) return problema(400, "Pedido inválido");
+      return HttpResponse.json({ itens: alvo.versoes });
     }),
   ];
+}
+
+function rotasDoRascunho(ctx: Contexto) {
+  return [
+    http.put("*/v1/agentes/:papel/ligado", async ({ params, request }) => {
+      await delay(ctx.latencia);
+      const ligado = ligadoDoCorpo(await request.json());
+      const alvo = achar(ctx, params.papel);
+      if (ligado === undefined || alvo === undefined) return problema(400, "Pedido inválido");
+      alvo.ligado = ligado;
+      return responder(ctx, alvo);
+    }),
+    http.put("*/v1/agentes/:papel/rascunho", async ({ params, request }) => {
+      await delay(ctx.latencia);
+      const corpo = corpoDoRascunho(await request.json());
+      const alvo = achar(ctx, params.papel);
+      if (corpo === undefined || alvo === undefined) return problema(400, "Pedido inválido");
+      salvarRascunho(alvo, corpo, ctx.quem);
+      return responder(ctx, alvo);
+    }),
+  ];
+}
+
+function rotasDePublicar(ctx: Contexto) {
+  return [
+    http.post("*/v1/agentes/:papel/publicar", async ({ params }) => {
+      await delay(ctx.latencia);
+      const alvo = achar(ctx, params.papel);
+      if (alvo === undefined) return problema(400, "Pedido inválido");
+      const bloqueio = montarAgente(alvo, ctx.semCanal).bloqueioPublicar;
+      if (bloqueio !== undefined) return problema(409, bloqueio);
+      publicarRascunho(alvo, ctx.quem);
+      return responder(ctx, alvo);
+    }),
+    http.post("*/v1/agentes/:papel/versoes/:numero/reverter", async ({ params }) => {
+      await delay(ctx.latencia);
+      const alvo = achar(ctx, params.papel);
+      const origem = alvo?.versoes.find((v) => v.numero === Number(params.numero));
+      if (alvo === undefined || origem === undefined) return problema(404, "Versão não encontrada");
+      if (ctx.semCanal) return problema(409, "Nenhum canal conectado");
+      if (origem.status === "publicada")
+        return problema(409, "O rascunho é igual à versão publicada");
+      reverterPara(alvo, origem, ctx.quem);
+      return responder(ctx, alvo);
+    }),
+  ];
+}
+
+// cada chamada cria o próprio estado: testes não vazam um para o outro
+export function criarHandlersDoAgente({
+  papeis = estadoInicial(),
+  semCanal = false,
+  latencia = 0,
+  quem = "Pessoa de exemplo",
+}: Opcoes = {}) {
+  const estado = papeis.map((p) => ({ ...p, versoes: p.versoes.map((v) => ({ ...v })) }));
+  const ctx = { estado, semCanal, latencia, quem };
+  return [...rotasDeLeitura(ctx), ...rotasDoRascunho(ctx), ...rotasDePublicar(ctx)];
 }
