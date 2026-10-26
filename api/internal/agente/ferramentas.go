@@ -100,7 +100,11 @@ func (t *Turno) lerHorarios(ctx context.Context, e *execucao) (ia.Resultado, err
 }
 
 // marcar usa uma chave do turno: o retry do job devolve a mesma reunião.
+// No ensaio responde como se marcasse, sem tocar a agenda nem gravar.
 func (t *Turno) marcar(ctx context.Context, e *execucao, inicio time.Time) (ia.Resultado, error) {
+	if e.ensaio {
+		return emJSON(map[string]time.Time{"inicio": inicio})
+	}
 	r, err := t.Agenda.Marcar(ctx, agenda.PedidoMarcar{
 		TenantID: e.tenant, ConversaID: e.conv, Inicio: inicio, Chave: chaveDoTurno(e.turno, "reuniao"),
 	})

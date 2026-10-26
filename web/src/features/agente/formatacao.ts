@@ -1,3 +1,5 @@
+import { ehStatus, ErroDaApi } from "@/api/erro";
+
 import type { Papel } from "./api/agentes";
 
 // nome e função de cada papel na língua do escritório; a tela nunca escreve "IA" (spec 003)
@@ -13,3 +15,64 @@ export const PAPEIS: Record<Papel, { nome: string; funcao: string }> = {
       "Escreve o resumo e os compromissos de cada conversa e preenche o nome do cliente quando ele diz.",
   },
 };
+
+// mesma régua do servidor (contrato: minLength/maxLength, contados em caracteres, não em bytes)
+export const INSTRUCOES_MIN = 10;
+export const INSTRUCOES_MAX = 20_000;
+export const PALAVRAS_MAX = 20;
+export const PALAVRA_MAX = 60;
+export const MENSAGEM_DE_TESTE_MAX = 2_000;
+
+export const contarCaracteres = (texto: string) => Array.from(texto).length;
+
+const numero = new Intl.NumberFormat("pt-BR");
+export const formatarNumero = (valor: number) => numero.format(valor);
+
+// custo do teste vem em centavos fracionados: até 4 casas para não sumir em R$ 0,00
+const real = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+});
+export const formatarCentavos = (centavos: number) => real.format(centavos / 100);
+
+const dataHora = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "America/Sao_Paulo",
+});
+export const formatarDataHora = (iso: string) => dataHora.format(new Date(iso)).replace(",", "");
+
+// o 400 começa pelo campo ("instrucoes: de 10 a 20000 caracteres"); a tela troca pelo nome do escritório
+const CAMPOS: Record<string, string> = { instrucoes: "Instruções", palavras: "Palavras" };
+
+function semNomeTecnico(titulo: string): string {
+  const [campo, ...resto] = titulo.split(": ");
+  const nome = campo === undefined ? undefined : CAMPOS[campo];
+  return nome === undefined || resto.length === 0 ? titulo : `${nome}: ${resto.join(": ")}`;
+}
+
+interface TextosDoErro {
+  // quando o status não traz motivo próprio
+  padrao: string;
+  // texto da tela para um status, no lugar do title do servidor
+  porStatus?: Partial<Record<number, string>>;
+}
+
+// um texto por falha: 403 é sempre o mesmo; 409 e 400 trazem no title o que impede
+// (ex.: "Conecte um canal antes de publicar"); o resto usa o texto da tela
+export function mensagemDoErro(erro: Error, { padrao, porStatus = {} }: TextosDoErro): string {
+  if (ehStatus(erro, 403)) return "Só um admin muda o agente.";
+  if (!(erro instanceof ErroDaApi)) return padrao;
+  const daTela = porStatus[erro.status];
+  if (daTela !== undefined) return daTela;
+  if (erro.titulo === undefined) return padrao;
+  if (erro.status === 409) return erro.titulo;
+  if (erro.status === 400) return semNomeTecnico(erro.titulo);
+  return padrao;
+}

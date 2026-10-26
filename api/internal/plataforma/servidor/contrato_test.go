@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.yaml.in/yaml/v3"
 
@@ -163,7 +164,7 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 		t.Fatal(err)
 	}
 	todas = append(todas, automacoes.Rotas(usuarios.Validador())...)
-	todas = append(todas, agente.New(pool, agente.Nicho{}, true).Rotas(usuarios.Validador())...)
+	todas = append(todas, agente.New(agente.Montagem{Pool: pool, TemChaveIA: true, CanalConectado: semCanal, Nomes: usuarios.Nomes}).Rotas(usuarios.Validador())...)
 	arquivos, err := minutas.NovoArquivos(pool, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -172,6 +173,9 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	todas = append(todas, arquivos.Rotas(usuarios.Validador(), nil)...)
 	return append(todas, captacao.New(pool, c, "https://gate.invalid", nil).Rotas(usuarios.Validador())...)
 }
+
+// semCanal: o gate não conecta WhatsApp nem Instagram.
+func semCanal(context.Context, pgtype.UUID) (bool, error) { return false, nil }
 
 func rotasRegistradas(t *testing.T) []rota.Rota {
 	return append(rotas(bancoFalso{}, "dev"), rotasDosModulos(t, nil)...)

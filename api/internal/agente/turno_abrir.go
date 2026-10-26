@@ -39,6 +39,8 @@ type execucao struct {
 	uso                 ia.Uso
 	resultado           string
 	motivo              motivo
+	ensaio              bool     // o teste da tela (cenário 31): todo efeito de chamar e passar confere ensaio
+	respostas           []string // no ensaio, o que responder_cliente teria enviado
 }
 
 func (e *execucao) encerrar(resultado string, m motivo) { e.resultado, e.motivo = resultado, m }
