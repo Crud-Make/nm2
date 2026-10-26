@@ -3091,7 +3091,7 @@ paths:
       x-agente: nao
       x-agente-motivo: o estilo é de cada advogado
       responses:
-        "204": { description: Tirada (repetir dá o mesmo resultado) }
+        "204": { description: "Tirada; repetir dá 404, porque a peça é apagada de vez" }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
