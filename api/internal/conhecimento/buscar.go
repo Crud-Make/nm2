@@ -1,0 +1,95 @@
+package conhecimento
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
+)
+
+// Buscar embeda a pergunta e devolve até limite trechos com nota ≥ 0,40, só no tenant, na versão ativa e no mesmo
+// modelo; papel vazio busca em todas as fontes, o do Atendimento só nas do agente (cenários 14 a 17, 19).
+func (s *Servico) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunta string, limite int) (Resultado, error) {
+	limite = max(1, min(limite, limiteMaximo))
+	agenteID, err := s.agenteDoPapel(ctx, tenant, papel)
+	if err != nil {
+		return Resultado{}, err
+	}
+	r, err := s.embedder.Embedar(ctx, []string{pergunta})
+	if err != nil {
+		return Resultado{}, traduzir(err)
+	}
+	var linhas []db.BuscarTrechosRow
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if err := q.LigarBuscaIterativa(ctx); err != nil {
+			return fmt.Errorf("ligar busca iterativa: %w", err)
+		}
+		linhas, err = q.BuscarTrechos(ctx, db.BuscarTrechosParams{TenantID: tenant, Embedding: vetorTexto(r.Vetores[0]),
+			ModeloEmbedding: embedding.Modelo, AgenteID: agenteID, K: int32(limite)}) //nolint:gosec // limite cortado em 10
+		if err != nil {
+			return fmt.Errorf("buscar trechos: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return Resultado{}, err
+	}
+	candidatos := make([]Trecho, 0, len(linhas))
+	for _, l := range linhas {
+		candidatos = append(candidatos, Trecho{Conteudo: l.Conteudo, Nota: float64(l.Nota), Fonte: l.FonteNome})
+	}
+	res := acimaDoLimiar(candidatos, limite)
+	s.registrar(ctx, tenant, agenteID, res, linhas)
+	return res, nil
+}
+
+// registrar grava a consulta e o evento; falha aqui não tira a resposta de quem perguntou.
+func (s *Servico) registrar(ctx context.Context, tenant, agenteID pgtype.UUID, res Resultado, linhas []db.BuscarTrechosRow) {
+	c := db.GravarConsultaParams{TenantID: tenant, AgenteID: agenteID, Acertos: int32(len(res.Itens)), Limiar: Limiar, FonteIds: []pgtype.UUID{}} //nolint:gosec // até 10
+	if res.MelhorNota != nil {
+		c.MelhorNota = pgtype.Float4{Float32: float32(*res.MelhorNota), Valid: true}
+	}
+	for _, l := range linhas[:len(res.Itens)] {
+		c.FonteIds = append(c.FonteIds, l.FonteID)
+	}
+	if err := db.New(s.pool).GravarConsulta(ctx, c); err != nil {
+		slog.WarnContext(ctx, "conhecimento: gravar consulta", "erro", err)
+	}
+	slog.InfoContext(ctx, EventoConsultado, "tenant_id", tenant.String(), "agente_id", agenteID.String(), "acertos", len(res.Itens), "melhor_nota", c.MelhorNota.Float32)
+}
+
+// TemFontes diz se o agente do papel tem algum material com versão no ar; sem material, o turno não oferece a ferramenta.
+func (s *Servico) TemFontes(ctx context.Context, tenant pgtype.UUID, papel string) (bool, error) {
+	agenteID, err := s.agenteDoPapel(ctx, tenant, papel)
+	if err != nil {
+		return false, err
+	}
+	tem, err := db.New(s.pool).TemFontes(ctx, db.TemFontesParams{TenantID: tenant, AgenteID: agenteID})
+	if err != nil {
+		return false, fmt.Errorf("conferir fontes do agente: %w", err)
+	}
+	return tem, nil
+}
+
+// agenteDoPapel resolve o id pelo módulo agente (decisão 003); papel vazio é nulo, isto é, todas as fontes.
+func (s *Servico) agenteDoPapel(ctx context.Context, tenant pgtype.UUID, papel string) (pgtype.UUID, error) {
+	if papel == "" {
+		return pgtype.UUID{}, nil
+	}
+	if papel != agente.PapelAtendimento {
+		return pgtype.UUID{}, errPapel
+	}
+	id, err := agente.IDDoPapel(ctx, s.pool, tenant, papel)
+	if errors.Is(err, agente.ErrPapelInvalido) {
+		return id, errPapel
+	}
+	return id, err
+}

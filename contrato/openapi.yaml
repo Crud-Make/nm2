@@ -315,7 +315,7 @@ components:
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel] }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave] }
         gravidade: { type: string, enum: [informacao, atencao, critico] }
         titulo: { type: string }
         corpo: { type: string }
@@ -433,6 +433,28 @@ components:
         mime: { type: string, enum: [image/png, image/jpeg] }
         tamanho: { type: integer }
         criadoEm: { type: string, format: date-time }
+    FonteConhecimento:
+      type: object
+      description: Material da base de conhecimento (spec 022); o texto e os trechos não saem na API
+      required: [id, nome, tipo, estado, criadaEm, atualizadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string, minLength: 1, maxLength: 120 }
+        tipo: { type: string, enum: [faq, documento] }
+        estado: { type: string, enum: [indexando, pronta, sem_texto, sem_credencial, falhou, arquivada] }
+        motivo: { type: string, description: "frase de gente para sem_texto, sem_credencial ou falhou" }
+        trechos: { type: integer, minimum: 0, description: trechos da versão ativa }
+        nomeArquivo: { type: string, description: só no documento enviado como arquivo }
+        indexadaEm: { type: string, format: date-time, description: quando a versão ativa entrou no ar }
+        criadaEm: { type: string, format: date-time }
+        atualizadaEm: { type: string, format: date-time }
+    TrechoEncontrado:
+      type: object
+      required: [conteudo, nota, fonte]
+      properties:
+        conteudo: { type: string }
+        nota: { type: number, minimum: -1, maximum: 1, description: similaridade por cosseno }
+        fonte: { type: string, description: nome da fonte }
   responses:
     Problema:
       description: Erro
@@ -3607,6 +3629,305 @@ paths:
         "413": { $ref: "#/components/responses/Problema" }
         "422":
           description: Não é PNG nem JPEG
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conhecimento/fontes:
+    get:
+      operationId: listarFontesConhecimento
+      summary: Materiais da base de conhecimento do escritório, com o estado da indexação (spec 022)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_fontes_conhecimento, autonomia: executar, descricao: "Lista os materiais da base de conhecimento e se estão prontos", evento: nenhum }
+      parameters:
+        - { name: arquivadas, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: Fontes, a mais nova primeiro
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/FonteConhecimento" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarFonteConhecimento
+      summary: Cria FAQ (## Pergunta:/## Resposta:) ou documento de texto colado; a indexação roda em segundo plano
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1048576 }
+      x-externos: [openai]
+      x-agente: nao
+      x-agente-motivo: o escritório decide o que a IA pode afirmar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, tipo, texto]
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 120 }
+                tipo: { type: string, enum: [faq, documento] }
+                texto: { type: string, minLength: 1, maxLength: 1000000 }
+      responses:
+        "201":
+          description: Criada em indexando
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FonteConhecimento" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Já existe fonte ativa com esse nome
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: FAQ sem nenhum par pergunta/resposta, ou nome inválido
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conhecimento/fontes/arquivo:
+    post:
+      operationId: enviarFonteConhecimento
+      summary: Sobe PDF, MD ou TXT como documento; o texto é extraído e indexado em segundo plano
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 20971520, tipos: "pdf, md e txt, pelo conteúdo" }
+      x-externos: [openai]
+      x-agente: nao
+      x-agente-motivo: o escritório decide o que a IA pode afirmar
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo, nome]
+              properties:
+                arquivo: { type: string, format: binary }
+                nome: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        "201":
+          description: Criada em indexando
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FonteConhecimento" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Já existe fonte ativa com esse nome
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: "Tipo não aceito (.docx e .xlsx recusados ensinando a salvar em PDF ou TXT) ou nome inválido"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conhecimento/fontes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarFonteConhecimento
+      summary: Troca nome ou texto (FAQ e texto colado); texto novo reindexa, igual não gasta chave
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1048576 }
+      x-externos: [openai]
+      x-agente: nao
+      x-agente-motivo: o escritório decide o que a IA pode afirmar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 120 }
+                texto: { type: string, minLength: 1, maxLength: 1000000 }
+      responses:
+        "200":
+          description: Fonte atualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FonteConhecimento" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Nome repetido, ou texto num documento enviado como arquivo
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: arquivarFonteConhecimento
+      summary: Arquiva a fonte; sai da busca na hora
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o escritório decide o que a IA pode afirmar
+      responses:
+        "204": { description: Arquivada (repetir dá o mesmo resultado) }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conhecimento/fontes/{id}/reindexar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: reindexarFonteConhecimento
+      summary: Põe a fonte na fila de novo (depois de falha ou de a chave voltar)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [openai]
+      x-agente: nao
+      x-agente-motivo: ação de manutenção da base
+      responses:
+        "202":
+          description: Na fila
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FonteConhecimento" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Fonte arquivada
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conhecimento/busca:
+    post:
+      operationId: buscarConhecimento
+      summary: "Busca na base como o agente: até 10 trechos com nota ≥ 0,40, só nas fontes prontas"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "12/min por sessao", corpo-max: 4096 }
+      x-externos: [openai]
+      x-agente: { ferramenta: consultar_conhecimento, autonomia: executar, descricao: "Consulta o material do escritório antes de responder dúvida de fato; sem resultado, diga que vai confirmar e nunca chute", evento: conhecimento.consultado.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pergunta]
+              additionalProperties: false
+              properties:
+                pergunta: { type: string, minLength: 1, maxLength: 1000 }
+                papel: { type: string, enum: [atendimento], description: "busca só nas fontes do agente; ausente, em todas as prontas" }
+                limite: { type: integer, minimum: 1, maximum: 10, default: 5 }
+      responses:
+        "200":
+          description: Trechos acima do limiar, o melhor primeiro (lista vazia é resposta válida)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens, limiar]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/TrechoEncontrado" } }
+                  limiar: { type: number }
+                  melhorNota: { type: number, description: melhor candidato mesmo abaixo do limiar; ausente sem candidato }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: Sem chave de embedding ou provedor fora do ar
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+  /v1/agentes/{papel}/fontes-conhecimento:
+    parameters:
+      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento] } }
+    get:
+      operationId: lerFontesDoAgente
+      summary: Materiais que o agente consulta (spec 022, cenário 12)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o contexto do turno já leva as fontes do agente
+      responses:
+        "200":
+          description: Ids das fontes escolhidas
+          content:
+            application/json:
+              schema: { type: object, required: [fonteIds], properties: { fonteIds: { type: array, items: { type: string, format: uuid } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: definirFontesDoAgente
+      summary: Troca a lista de materiais do agente; lista vazia tira a ferramenta de consulta
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o escritório decide o que a IA pode afirmar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fonteIds]
+              additionalProperties: false
+              properties:
+                fonteIds: { type: array, maxItems: 200, uniqueItems: true, items: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Lista gravada
+          content:
+            application/json:
+              schema: { type: object, required: [fonteIds], properties: { fonteIds: { type: array, items: { type: string, format: uuid } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Fonte de outro escritório, arquivada ou inexistente
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }

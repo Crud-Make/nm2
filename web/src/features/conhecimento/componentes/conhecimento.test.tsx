@@ -1,0 +1,139 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import { criarHandlersDoConhecimento } from "../mocks/handlers";
+import { TelaDoConhecimento } from "./tela-do-conhecimento";
+
+const servidor = setupServer();
+beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  cleanup();
+  servidor.resetHandlers();
+});
+afterAll(() => servidor.close());
+
+function montar(admin: boolean) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <TelaDoConhecimento admin={admin} />
+    </QueryClientProvider>,
+  );
+}
+
+const problema = (status: number, title: string) =>
+  http.post("*/v1/conhecimento/fontes", () => HttpResponse.json({ status, title }, { status }));
+
+describe("TelaDoConhecimento", () => {
+  it("lista com estado em frase e motivo; quem não é admin não vê ações", async () => {
+    servidor.use(...criarHandlersDoConhecimento());
+    montar(false);
+    expect(await screen.findByText("Pronta para o agente")).toBeTruthy();
+    expect(screen.getByText(/versão com texto selecionável/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Novo material" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Arquivar/ })).toBeNull();
+  });
+
+  it("vazio e erro têm texto próprio", async () => {
+    servidor.use(...criarHandlersDoConhecimento({ materiais: [] }));
+    montar(true);
+    expect(await screen.findByText("Nenhum material ainda")).toBeTruthy();
+    cleanup();
+    servidor.use(
+      http.get("*/v1/conhecimento/fontes", () => new HttpResponse(null, { status: 500 })),
+    );
+    montar(true);
+    expect((await screen.findByRole("alert")).textContent).toContain("materiais do escritório");
+  });
+
+  it("cola um FAQ, mostra o formato e o material entra lendo", async () => {
+    servidor.use(...criarHandlersDoConhecimento({ materiais: [] }));
+    montar(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Novo material" }));
+    expect(screen.getByText(/## Pergunta:/)).toBeTruthy();
+    const salvar = screen.getByRole("button", { name: "Salvar material" }) as HTMLButtonElement;
+    expect(salvar.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "FAQ" } });
+    fireEvent.change(screen.getByLabelText("FAQ"), {
+      target: { value: "## Pergunta: a\n## Resposta: b" },
+    });
+    fireEvent.click(salvar);
+    expect(await screen.findByText("Lendo o material…")).toBeTruthy();
+  });
+
+  it("mostra a frase do 422 da API perto do formulário", async () => {
+    servidor.use(
+      problema(422, "O FAQ não tem nenhuma pergunta."),
+      ...criarHandlersDoConhecimento({ materiais: [] }),
+    );
+    montar(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Novo material" }));
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "FAQ" } });
+    fireEvent.change(screen.getByLabelText("FAQ"), { target: { value: "texto solto" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar material" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("O FAQ não tem nenhuma pergunta.");
+  });
+
+  it("arquivo acima de 20 MB é barrado antes de enviar", async () => {
+    servidor.use(...criarHandlersDoConhecimento({ materiais: [] }));
+    montar(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Novo material" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Enviar arquivo" }));
+    expect(screen.getByText(/até 20 MB/)).toBeTruthy();
+    const grande = new File(["x"], "tabela.pdf");
+    Object.defineProperty(grande, "size", { value: 21 * 1024 * 1024 });
+    fireEvent.change(screen.getByLabelText("Arquivo"), { target: { files: [grande] } });
+    expect(screen.getByRole("alert").textContent).toContain("passa de 20 MB");
+  });
+
+  it("indexar de novo aparece quando falhou e arquivar tira da lista", async () => {
+    const falhou = {
+      id: "f1",
+      nome: "Tabela",
+      tipo: "documento" as const,
+      estado: "falhou" as const,
+      criadaEm: "2026-10-20T13:00:00Z",
+      atualizadaEm: "2026-10-20T13:00:00Z",
+    };
+    servidor.use(...criarHandlersDoConhecimento({ materiais: [falhou] }));
+    montar(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Indexar de novo Tabela" }));
+    expect(await screen.findByText("Lendo o material…")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Arquivar Tabela" }));
+    fireEvent.click(screen.getByRole("button", { name: "Arquivar material" }));
+    await waitFor(() => expect(screen.queryByText("Tabela")).toBeNull());
+  });
+});
+
+describe("Testar a busca", () => {
+  it("busca sem resultado diz que a base não tem a resposta e mostra a melhor nota", async () => {
+    servidor.use(
+      http.post("*/v1/conhecimento/busca", () =>
+        HttpResponse.json({ itens: [], limiar: 0.4, melhorNota: 0.31 }),
+      ),
+      ...criarHandlersDoConhecimento(),
+    );
+    montar(false);
+    fireEvent.change(await screen.findByLabelText("Pergunta do cliente"), {
+      target: { value: "Quanto custa?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar trechos" }));
+    expect(await screen.findByText(/A base não tem essa resposta.*0,31/)).toBeTruthy();
+  });
+
+  it("busca com 503 diz que falta a chave", async () => {
+    servidor.use(
+      http.post("*/v1/conhecimento/busca", () => new HttpResponse(null, { status: 503 })),
+      ...criarHandlersDoConhecimento(),
+    );
+    montar(false);
+    fireEvent.change(await screen.findByLabelText("Pergunta do cliente"), {
+      target: { value: "Prazo?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar trechos" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("falta a chave");
+  });
+});

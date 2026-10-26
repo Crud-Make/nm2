@@ -6,6 +6,7 @@ import {
   IconeAgente,
   IconeCaixa,
   IconeConexoes,
+  IconeConhecimento,
   IconeMinutoNM,
   IconeTemplates,
 } from "./icones";
@@ -21,6 +22,7 @@ const LINK_DA_CAIXA = linkOptions({
 const LINK_DAS_CONEXOES = linkOptions({ to: "/conexoes" });
 const LINK_DOS_TEMPLATES = linkOptions({ to: "/templates" });
 const LINK_DO_AGENTE = linkOptions({ to: "/agente" });
+const LINK_DO_CONHECIMENTO = linkOptions({ to: "/conhecimento" });
 const LINK_DO_MINUTONM = linkOptions({ to: "/minutonm" });
 // /agenda só redireciona para /conexoes (router.tsx): sem tela própria, o item fica tela: false
 const LINK_DA_AGENDA = linkOptions({ to: "/agenda" });
@@ -31,11 +33,12 @@ export type LinkDoMenu =
   | typeof LINK_DAS_CONEXOES
   | typeof LINK_DOS_TEMPLATES
   | typeof LINK_DO_AGENTE
+  | typeof LINK_DO_CONHECIMENTO
   | typeof LINK_DO_MINUTONM
   | typeof LINK_DA_AGENDA;
 
 export interface ItemDoMenu {
-  id: "caixa" | "agenda" | "agente" | "minutonm" | "conexoes" | "templates";
+  id: "caixa" | "agenda" | "agente" | "conhecimento" | "minutonm" | "conexoes" | "templates";
   rotulo: string;
   link: LinkDoMenu;
   Icone: ComponentType;
@@ -84,6 +87,13 @@ export const GRUPOS_DO_MENU: readonly GrupoDoMenu[] = [
     titulo: "Agentes de IA",
     itens: [
       { id: "agente", rotulo: "Agente", link: LINK_DO_AGENTE, Icone: IconeAgente, tela: true },
+      {
+        id: "conhecimento",
+        rotulo: "Conhecimento",
+        link: LINK_DO_CONHECIMENTO,
+        Icone: IconeConhecimento,
+        tela: true,
+      },
     ],
   },
   {

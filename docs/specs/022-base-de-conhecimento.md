@@ -72,15 +72,19 @@ Módulo dono: `api/internal/conhecimento/`. Extensão `vector` (pgvector, decis�
 - `trechos_conhecimento` (`tenant_id`, `versao_id`, `fonte_id`, `posicao`, `conteudo`, `embedding vector(1536)`);
   índice HNSW `vector_cosine_ops` (o nm-connect não tinha; busca linear).
 - `consultas_conhecimento` (telemetria do item 17).
-- `versoes_agente.fontes_conhecimento uuid[]` (versão publicada imutável, spec 018).
+- `fontes_agente` (`tenant_id`, `agente_id`, `fonte_id`): materiais de cada agente. Fica por agente, não na versão,
+  porque a tela de rascunho e publicação da 018 (parte 2) ainda não existe; vai para a versão quando ela existir.
 - Corrida: ativação da versão em transação com `UPDATE ... WHERE versao_ativa_id = <anterior>`; job único por fonte no River.
 
 ## API
 
-- `GET/POST /conhecimento/fontes`, `POST /conhecimento/fontes/upload`, `PATCH/DELETE /conhecimento/fontes/{id}` (arquivar),
-  `POST /conhecimento/fontes/{id}/reindexar`: `x-auth` sessão, `x-papel` admin, `x-tenant` sim, `x-limites` 20 MB,
-  `x-externos` provedor de embedding, `x-agente` sim (o agente pode consultar a lista).
-- `POST /conhecimento/busca` (tela de teste): pergunta até 1000 caracteres, até 10 resultados, 12/min por pessoa.
+Fixada em `contrato/openapi.yaml` (`/v1/conhecimento/*` e `/v1/agentes/{papel}/fontes-conhecimento`):
+- `GET/POST /v1/conhecimento/fontes`, `POST /v1/conhecimento/fontes/arquivo`, `PATCH/DELETE /v1/conhecimento/fontes/{id}`,
+  `POST /v1/conhecimento/fontes/{id}/reindexar`: sessão, escrita só `admin`, tenant da sessão, 20 MB no arquivo, `x-externos: [openai]`.
+- `POST /v1/conhecimento/busca`: a mesma busca do agente (`x-agente: consultar_conhecimento`); pergunta até 1000 caracteres,
+  até 10 resultados, 12/min por sessão; 503 sem chave.
+- `GET/PUT /v1/agentes/atendimento/fontes-conhecimento`: os materiais do agente.
+- Infra: a imagem do Postgres passa a `pgvector/pgvector:pg18` em `compose.yaml` e no CI (precisa do ok do Thiago no PR).
 
 ## Riscos
 

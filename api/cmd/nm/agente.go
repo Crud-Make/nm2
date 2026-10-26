@@ -32,6 +32,7 @@ func montarModelo(cfg config.Config) ia.Modelo {
 func montarAgentes(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*agente.Turno, *agente.Modulo) {
 	turno := agente.NewTurno(agente.Dependencias{
 		Pool: pool, Modelo: m.modelo, Conversas: m.conversas, Agenda: m.agenda, Nicho: nichoAdvocacia(),
+		Conhecimento: baseDoAgente{m.base},
 	})
 	return turno, agente.New(agente.Montagem{
 		Pool: pool, Nicho: nichoAdvocacia(), TemChaveIA: cfg.AnthropicAPIKey != "", Turno: turno,
