@@ -31,7 +31,7 @@ type contextoGeracao struct {
 }
 
 // montarContexto lê ficha, resumos, modelo (ou molde do lote), documentos e insumos, e anonimiza tudo antes de sair
-// do servidor (item 7). O nome do cliente do molde também é tarjado: a peça dele não vai à IA com o nome real.
+// do servidor (item 7). O molde do lote já chega sem os dados do cliente dele.
 func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGeracao, error) {
 	ficha, err := contato.LerFicha(ctx, m.pool, mi.TenantID, mi.ContatoID)
 	if err != nil {
@@ -59,15 +59,13 @@ func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGera
 	}
 	caso := escreverCaso(mi, ficha.Nome, resumos, docs)
 	estrutura := modelo.Texto
-	nomes := []string{ficha.Nome}
 	if temMolde {
-		estrutura = mol.texto
-		nomes = append(nomes, mol.nomeCliente)
+		estrutura = mol
 	}
 	if len(caso)+len(estrutura) > maxCharsContexto {
 		return contextoGeracao{}, motivoFalha("O contexto passou do limite do modelo; escolha menos documentos.")
 	}
-	anon := novoAnonimizador(nomes...)
+	anon := novoAnonimizador(ficha.Nome)
 	in.orientacoes = tarjarTodos(anon, in.orientacoes)
 	in.trechosEstilo = tarjarTodos(anon, in.trechosEstilo)
 	return contextoGeracao{caso: anon.tarjar(caso), estrutura: anon.tarjar(estrutura), insumos: in, anon: anon}, nil
