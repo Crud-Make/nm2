@@ -1,14 +1,18 @@
 package main
 
 import (
+	"context"
 	"net/http"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/nicho/advocacia"
 )
 
@@ -24,10 +28,36 @@ func montarModelo(cfg config.Config) ia.Modelo {
 	return ia.NovoAnthropic(cfg.AnthropicAPIKey, &http.Client{})
 }
 
+// montarAgentes monta o turno e a tela Agente com a mesma instância do turno: o teste da tela roda o motor real.
+func montarAgentes(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*agente.Turno, *agente.Modulo) {
+	turno := agente.NewTurno(agente.Dependencias{
+		Pool: pool, Modelo: m.modelo, Conversas: m.conversas, Agenda: m.agenda, Nicho: nichoAdvocacia(),
+	})
+	return turno, agente.New(agente.Montagem{
+		Pool: pool, Nicho: nichoAdvocacia(), TemChaveIA: cfg.AnthropicAPIKey != "", Turno: turno,
+		CanalConectado: canalConectado(e.wa.Situacao, e.ig.Situacao), Nomes: usuario.New(pool).Nomes,
+	})
+}
+
+// canalConectado é o "nenhum canal conectado" do publicar (spec 018, cenário 29): WhatsApp ou Instagram com token e
+// sem queda, como o cartão "conectado" de Conexões (spec 007).
+func canalConectado(situacoes ...func(context.Context, pgtype.UUID) (meta.Situacao, error)) agente.CanalConectado {
+	return func(ctx context.Context, tenant pgtype.UUID) (bool, error) {
+		for _, situacao := range situacoes {
+			s, err := situacao(ctx, tenant)
+			if err != nil {
+				return false, err
+			}
+			if s.Existe && s.TemToken && s.CaiuEm.IsZero() {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+}
+
 // ligarAgentes registra o turno do Atendimento e o fechamento do Operador (spec 018).
 func ligarAgentes(workers *river.Workers, pool *pgxpool.Pool, m modulos) {
-	river.AddWorker(workers, agente.NewTurno(agente.Dependencias{
-		Pool: pool, Modelo: m.modelo, Conversas: m.conversas, Agenda: m.agenda,
-	}))
+	river.AddWorker(workers, m.turno)
 	river.AddWorker(workers, agente.NewFechador(pool, m.modelo))
 }

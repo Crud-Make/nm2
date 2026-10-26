@@ -1160,7 +1160,7 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "409":
-          description: "Não pode publicar; detail traz o primeiro motivo (sem rascunho, igual ao publicado, nenhum canal conectado)"
+          description: "Não pode publicar; title traz o primeiro motivo (sem rascunho, igual ao publicado, nenhum canal conectado)"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
@@ -1218,7 +1218,7 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409":
-          description: "Não pode publicar; detail traz o motivo (igual ao publicado, nenhum canal conectado)"
+          description: "Não pode publicar; title traz o motivo (igual ao publicado, nenhum canal conectado)"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
@@ -2454,7 +2454,7 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422":
-          description: A Meta recusou (detail traz o motivo)
+          description: A Meta recusou (title traz o motivo)
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
