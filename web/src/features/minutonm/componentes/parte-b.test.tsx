@@ -101,6 +101,7 @@ describe("MeuEstilo", () => {
     montar(<MeuEstilo />);
     expect(await screen.findByText(/1 de 3 peças prontas/)).toBeTruthy();
     expect(screen.getByText(/estilo neutro/)).toBeTruthy();
+    expect(screen.getByText(/não são\s+tarjados/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tirar recurso.docx do estilo" }));
     await waitFor(() => expect(tirada).toBe(peca.id));
   });
@@ -182,6 +183,7 @@ describe("Lote", () => {
     montar(<TelaDoLote loteId="x" aoAbrir={() => {}} aoVoltar={() => {}} />);
     const aprovar = await screen.findByRole("button", { name: "Aprovar molde e gerar os demais" });
     expect(aprovar).toHaveProperty("disabled", true);
+    expect(screen.getByText(/Nomes de terceiros que estiverem no molde/)).toBeTruthy();
     expect(screen.getByText("Provedor fora do ar")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
   });

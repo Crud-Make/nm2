@@ -83,6 +83,10 @@ function AprovarMolde({ lote, prontoMolde }: { lote: Lote; prontoMolde: boolean 
       <Button disabled={!prontoMolde || aprovar.isPending} onClick={() => aprovar.mutate()}>
         {aprovar.isPending ? "Aprovando…" : "Aprovar molde e gerar os demais"}
       </Button>
+      <p className="border-l-2 border-atencao pl-3 text-sm text-texto-2">
+        Nomes de terceiros que estiverem no molde podem ir para as outras minutas. Tire-os antes de
+        aprovar.
+      </p>
       {!prontoMolde && (
         <p className="text-sm text-muted-foreground">
           Revise o molde quando ficar pronto; os demais seguem o conteúdo dele.

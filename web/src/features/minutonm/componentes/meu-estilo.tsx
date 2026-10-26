@@ -22,6 +22,10 @@ export function MeuEstilo() {
         </h2>
         <EnviarPeca />
       </div>
+      <p className="border-l-2 border-atencao pl-3 text-sm text-texto-2">
+        A IA recebe o texto das peças enviadas. Nomes de outras pessoas (partes, testemunhas) não
+        são tarjados: prefira peças sem dados de clientes ou com eles já tirados.
+      </p>
       {consulta.isPending ? (
         <Carregando rotulo="Lendo o seu estilo">
           <Esqueleto className="h-16 w-full" />
