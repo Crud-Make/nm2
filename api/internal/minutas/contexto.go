@@ -12,38 +12,26 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
-	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
-// Tetos da chamada (rules/go.md: IA com teto de tokens). O contexto passa de 4 caracteres por token na conta de bolso.
-const (
-	maxTokensMinuta  = 16000
-	maxCharsContexto = 600_000
-)
-
-// instrucoesMinuta é a parte estável do pedido (item 6 da spec: citação nunca inventada).
-const instrucoesMinuta = `Você redige minutas de peças jurídicas brasileiras para um advogado revisar antes de assinar.
-Regras:
-- Use só os fatos do contexto. Não invente fato, data, valor ou parte.
-- Cite lei, súmula ou julgado SOMENTE se o texto exato vier do contexto (pedido, modelo ou documentos). Qualquer outra
-  fundamentação que a peça precisar vira a marcação [CONFERIR: tema] para o advogado pesquisar.
-- Marcadores como [NOME_0001], [CPF_0001] ou [CEP_0001] substituem dados pessoais: copie-os exatamente como vieram,
-  sem traduzir nem completar.
-- Com modelo de peça, siga a estrutura dele (seções, pedidos, fecho).
-- Responda só com a minuta, em Markdown simples: # para títulos, - ou 1. para listas, **negrito** e *itálico*.`
+// maxCharsContexto: teto do contexto, a 4 caracteres por token na conta de bolso.
+const maxCharsContexto = 600_000
 
 // motivoFalha é a falha que o advogado entende e resolve; vai para a minuta e para o aviso, sem dado pessoal.
 type motivoFalha string
 
 func (m motivoFalha) Error() string { return string(m) }
 
-// contextoGeracao é o pedido ao modelo já anonimizado e a tabela para desfazer os marcadores.
+// contextoGeracao é o caso e a estrutura já anonimizados, os insumos da redação e a tabela para desfazer os marcadores.
 type contextoGeracao struct {
-	pedido ia.Pedido
-	anon   *anonimizador
+	caso      string
+	estrutura string
+	insumos   insumos
+	anon      *anonimizador
 }
 
-// montarContexto lê ficha, resumos, modelo e documentos, e anonimiza tudo antes de sair do servidor (item 7).
+// montarContexto lê ficha, resumos, modelo (ou molde do lote), documentos e insumos, e anonimiza tudo antes de sair
+// do servidor (item 7). O nome do cliente do molde também é tarjado: a peça dele não vai à IA com o nome real.
 func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGeracao, error) {
 	ficha, err := contato.LerFicha(ctx, m.pool, mi.TenantID, mi.ContatoID)
 	if err != nil {
@@ -53,7 +41,11 @@ func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGera
 	if err != nil {
 		return contextoGeracao{}, err
 	}
-	modelo, err := m.textoModelo(ctx, mi)
+	modelo, err := m.lerModelo(ctx, mi)
+	if err != nil {
+		return contextoGeracao{}, err
+	}
+	mol, temMolde, err := m.lerMolde(ctx, mi)
 	if err != nil {
 		return contextoGeracao{}, err
 	}
@@ -61,22 +53,44 @@ func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGera
 	if err != nil {
 		return contextoGeracao{}, err
 	}
-	anon := novoAnonimizador(ficha.Nome)
+	in, err := m.lerInsumos(ctx, mi, modelo.Orientacao)
+	if err != nil {
+		return contextoGeracao{}, err
+	}
+	caso := escreverCaso(mi, ficha.Nome, resumos, docs)
+	estrutura := modelo.Texto
+	nomes := []string{ficha.Nome}
+	if temMolde {
+		estrutura = mol.texto
+		nomes = append(nomes, mol.nomeCliente)
+	}
+	if len(caso)+len(estrutura) > maxCharsContexto {
+		return contextoGeracao{}, motivoFalha("O contexto passou do limite do modelo; escolha menos documentos.")
+	}
+	anon := novoAnonimizador(nomes...)
+	in.orientacoes = tarjarTodos(anon, in.orientacoes)
+	in.trechosEstilo = tarjarTodos(anon, in.trechosEstilo)
+	return contextoGeracao{caso: anon.tarjar(caso), estrutura: anon.tarjar(estrutura), insumos: in, anon: anon}, nil
+}
+
+// escreverCaso é o pedido, o cliente, os resumos e os documentos, ainda com os dados reais.
+func escreverCaso(mi db.Minuta, nome string, resumos []string, docs []db.ListarTextosDocumentosRow) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Pedido\nTítulo: %s\nInstrução do advogado: %s\n", mi.Titulo, mi.Instrucao)
-	fmt.Fprintf(&b, "\n## Cliente\nNome: %s\n", ficha.Nome)
+	fmt.Fprintf(&b, "\n## Cliente\nNome: %s\n", nome)
 	secao(&b, "Resumo das conversas com o cliente", strings.Join(resumos, "\n\n"))
-	secao(&b, "Modelo de peça do escritório", modelo)
 	for i, d := range docs {
 		secao(&b, fmt.Sprintf("Documento %d do processo", i+1), d.Texto)
 	}
-	if b.Len() > maxCharsContexto {
-		return contextoGeracao{}, motivoFalha("O contexto passou do limite do modelo; escolha menos documentos.")
+	return b.String()
+}
+
+func tarjarTodos(anon *anonimizador, textos []string) []string {
+	out := make([]string, len(textos))
+	for i, t := range textos {
+		out[i] = anon.tarjar(t)
 	}
-	return contextoGeracao{anon: anon, pedido: ia.Pedido{
-		Modelo: ia.ModeloConversa, Estavel: instrucoesMinuta, MaxTokens: maxTokensMinuta,
-		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: anon.tarjar(b.String())}},
-	}}, nil
+	return out
 }
 
 func secao(b *strings.Builder, titulo, texto string) {
@@ -85,21 +99,22 @@ func secao(b *strings.Builder, titulo, texto string) {
 	}
 }
 
-func (m *Modulo) textoModelo(ctx context.Context, mi db.Minuta) (string, error) {
+// lerModelo devolve o modelo escolhido (texto e orientação); sem modelo, vazio.
+func (m *Modulo) lerModelo(ctx context.Context, mi db.Minuta) (db.AcharModeloRow, error) {
 	if !mi.ModeloID.Valid {
-		return "", nil
+		return db.AcharModeloRow{}, nil
 	}
 	mod, err := db.New(m.pool).AcharModelo(ctx, db.AcharModeloParams{TenantID: mi.TenantID, ID: mi.ModeloID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", motivoFalha("O modelo de peça escolhido não existe mais.")
+		return db.AcharModeloRow{}, motivoFalha("O modelo de peça escolhido não existe mais.")
 	}
 	if err != nil {
-		return "", fmt.Errorf("achar modelo: %w", err)
+		return db.AcharModeloRow{}, fmt.Errorf("achar modelo: %w", err)
 	}
 	if mod.Estado != "pronto" {
-		return "", motivoFalha("O modelo de peça " + mod.Nome + " não está pronto (" + mod.Estado + ").")
+		return db.AcharModeloRow{}, motivoFalha("O modelo de peça " + mod.Nome + " não está pronto (" + mod.Estado + ").")
 	}
-	return mod.Texto, nil
+	return mod, nil
 }
 
 // textosDocumentos só segue com todos os escolhidos prontos: não gera com contexto faltando.

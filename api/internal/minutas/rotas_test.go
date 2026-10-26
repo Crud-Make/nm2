@@ -12,8 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 )
 
 func TestSemSessao401(t *testing.T) {
@@ -39,7 +37,7 @@ func TestPedirIdempotente(t *testing.T) {
 }
 
 func TestEntreTenants404(t *testing.T) {
-	e := novoAmbiente(t, iateste.Texto("Minuta"))
+	e := novoAmbiente(t, redacao("Minuta")...)
 	m := e.pedir(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c31")
 	e.gerar(t, m.ID)
 	for _, c := range [][2]string{
@@ -66,7 +64,7 @@ func TestEntreTenants404(t *testing.T) {
 }
 
 func TestSalvarVersaoVelha409(t *testing.T) {
-	e := novoAmbiente(t, iateste.Texto("Minuta"))
+	e := novoAmbiente(t, redacao("Minuta")...)
 	m := e.pedir(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c33")
 	corpo := `{"conteudo":{"type":"doc","content":[]},"versaoBase":1}`
 	if resp := e.chamar(t, "PUT", "/v1/minutas/"+m.ID+"/conteudo", "sessao-a", corpo); resp.Code != http.StatusConflict {
@@ -109,7 +107,7 @@ func TestPedirComDocumentoNaoPronto409(t *testing.T) {
 }
 
 func TestDocxAbreComTimbrado(t *testing.T) {
-	e := novoAmbiente(t, iateste.Texto("# Petição\n\nTexto de **"+nomeCliente+"**"))
+	e := novoAmbiente(t, redacao("# Petição\n\nTexto de **"+nomeCliente+"**")...)
 	m := e.pedir(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c36")
 	if resp := e.chamar(t, "GET", "/v1/minutas/"+m.ID+"/docx", "sessao-a", ""); resp.Code != http.StatusConflict {
 		t.Errorf("docx em gerando = %d", resp.Code)
