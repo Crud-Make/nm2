@@ -208,15 +208,13 @@ DELETE FROM tetos_ia WHERE tenant_id = sqlc.arg(tenant_id);
 
 -- name: ListarAtendimentos :many
 -- Spec 024, cenários 2-4: o mais novo primeiro, pelo cursor (iniciado_em, id); sem cursor, a primeira página.
--- resultado 'em_andamento' = turno ainda aberto. O nome do contato vem do módulo conversa (ContatosDasConversas).
+-- resultado nulo = todos. O nome do contato vem do módulo conversa (ContatosDasConversas).
 SELECT t.id, t.conversa_id, t.resultado, t.motivo, t.vetos, t.ferramentas, v.numero AS versao, t.iniciado_em,
        t.terminado_em
 FROM turnos_agente t
 LEFT JOIN versoes_agente v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
 WHERE t.tenant_id = sqlc.arg(tenant_id)
-  AND (sqlc.narg(resultado)::text IS NULL
-       OR (sqlc.narg(resultado)::text = 'em_andamento' AND t.resultado IS NULL)
-       OR t.resultado = sqlc.narg(resultado)::text)
+  AND (sqlc.narg(resultado)::text IS NULL OR t.resultado = sqlc.narg(resultado)::text)
   AND (sqlc.narg(conversa_id)::uuid IS NULL OR t.conversa_id = sqlc.narg(conversa_id)::uuid)
   AND (sqlc.narg(antes_em)::timestamptz IS NULL
        OR (t.iniciado_em, t.id) < (sqlc.narg(antes_em)::timestamptz, sqlc.narg(antes_id)::uuid))

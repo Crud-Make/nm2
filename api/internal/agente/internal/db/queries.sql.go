@@ -419,9 +419,7 @@ SELECT t.id, t.conversa_id, t.resultado, t.motivo, t.vetos, t.ferramentas, v.num
 FROM turnos_agente t
 LEFT JOIN versoes_agente v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
 WHERE t.tenant_id = $1
-  AND ($2::text IS NULL
-       OR ($2::text = 'em_andamento' AND t.resultado IS NULL)
-       OR t.resultado = $2::text)
+  AND ($2::text IS NULL OR t.resultado = $2::text)
   AND ($3::uuid IS NULL OR t.conversa_id = $3::uuid)
   AND ($4::timestamptz IS NULL
        OR (t.iniciado_em, t.id) < ($4::timestamptz, $5::uuid))
@@ -451,7 +449,7 @@ type ListarAtendimentosRow struct {
 }
 
 // Spec 024, cenários 2-4: o mais novo primeiro, pelo cursor (iniciado_em, id); sem cursor, a primeira página.
-// resultado 'em_andamento' = turno ainda aberto. O nome do contato vem do módulo conversa (ContatosDasConversas).
+// resultado nulo = todos. O nome do contato vem do módulo conversa (ContatosDasConversas).
 func (q *Queries) ListarAtendimentos(ctx context.Context, arg ListarAtendimentosParams) ([]ListarAtendimentosRow, error) {
 	rows, err := q.db.Query(ctx, listarAtendimentos,
 		arg.TenantID,

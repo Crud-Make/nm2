@@ -87,7 +87,6 @@ func TestListarAtendimentosFiltrosECursor(t *testing.T) {
 	iguais(t, "todos, o mais novo primeiro", listar(t, q, db.ListarAtendimentosParams{TenantID: a}),
 		[]pgtype.UUID{ids[2], ids[1], ids[0]})
 	iguais(t, "passou", listar(t, q, db.ListarAtendimentosParams{TenantID: a, Resultado: texto("passou")}), ids[1:2])
-	iguais(t, "em andamento", listar(t, q, db.ListarAtendimentosParams{TenantID: a, Resultado: texto("em_andamento")}), ids[2:])
 	iguais(t, "da conversa", listar(t, q, db.ListarAtendimentosParams{TenantID: a, ConversaID: conversas[0]}), ids[:1])
 
 	pagina, err := q.ListarAtendimentos(t.Context(), db.ListarAtendimentosParams{TenantID: a, Limite: 2})
