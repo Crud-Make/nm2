@@ -17,12 +17,19 @@ import (
 // envioModelo: peça antiga em .docx ou PDF até 20 MB (spec 019).
 var envioModelo = envioArquivo{maximo: 20 << 20, aceitos: []string{mimeDOCX, mimePDF}, rotulo: ".docx ou PDF"}
 
+// Orientação do modelo: até 4.000 caracteres, num corpo JSON de até 16 KB (x-limites).
+const (
+	maxOrientacao    = 4000
+	corpoMaxOrientar = 16 << 10
+)
+
 // modeloJSON é o schema ModeloPeca do contrato.
 type modeloJSON struct {
-	ID       string      `json:"id"`
-	Nome     string      `json:"nome"`
-	Arquivo  arquivoJSON `json:"arquivo"`
-	CriadoEm time.Time   `json:"criadoEm"`
+	ID         string      `json:"id"`
+	Nome       string      `json:"nome"`
+	Arquivo    arquivoJSON `json:"arquivo"`
+	Orientacao string      `json:"orientacao"`
+	CriadoEm   time.Time   `json:"criadoEm"`
 }
 
 // listarModelos é o GET /v1/modelos-peca: só os ativos.
@@ -35,10 +42,40 @@ func (a *Arquivos) listarModelos(w http.ResponseWriter, r *http.Request) {
 	}
 	itens := make([]modeloJSON, 0, len(linhas))
 	for _, l := range linhas {
-		arq := db.ArquivoMinuta{ID: l.ArquivoID, Tipo: tipoModelo, NomeArquivo: l.NomeArquivo, Mime: l.Mime, Tamanho: l.Tamanho, Paginas: l.Paginas, Estado: l.Estado, Motivo: l.Motivo, CriadoEm: l.CriadoEm}
-		itens = append(itens, modeloJSON{ID: l.ID.String(), Nome: l.Nome, Arquivo: paraJSON(arq), CriadoEm: l.CriadoEm.Time})
+		itens = append(itens, deModelo(db.OrientarModeloRow(l)))
 	}
 	escreverJSONArquivos(w, http.StatusOK, map[string]any{"itens": itens})
+}
+
+// deModelo monta o ModeloPeca com o arquivo da linha do modelo.
+func deModelo(l db.OrientarModeloRow) modeloJSON {
+	arq := db.ArquivoMinuta{ID: l.ArquivoID, Tipo: tipoModelo, NomeArquivo: l.NomeArquivo, Mime: l.Mime, Tamanho: l.Tamanho, Paginas: l.Paginas, Estado: l.Estado, Motivo: l.Motivo, CriadoEm: l.CriadoEm}
+	return modeloJSON{ID: l.ID.String(), Nome: l.Nome, Arquivo: paraJSON(arq), Orientacao: l.Orientacao, CriadoEm: l.CriadoEm.Time}
+}
+
+// orientarModelo é o PATCH /v1/modelos-peca/{id}: grava a orientação; modelo inativo ou de outro tenant dá 404.
+func (a *Arquivos) orientarModelo(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDoCaminho(w, r)
+	if !ok {
+		return
+	}
+	var c struct {
+		Orientacao *string `json:"orientacao"`
+	}
+	if !lerJSON(w, r, &c) {
+		return
+	}
+	if c.Orientacao == nil || utf8.RuneCountInString(*c.Orientacao) > maxOrientacao {
+		sessao.Problema(w, http.StatusUnprocessableEntity, "orientacao fora do limite")
+		return
+	}
+	tenant, _ := sessao.TenantID(r.Context())
+	l, err := db.New(a.pool).OrientarModelo(r.Context(), db.OrientarModeloParams{TenantID: tenant, ID: id, Orientacao: *c.Orientacao})
+	if err != nil {
+		naoAchou(w, r, err)
+		return
+	}
+	escreverJSONArquivos(w, http.StatusOK, deModelo(l))
 }
 
 // criarModelo é o POST /v1/modelos-peca (multipart: arquivo, nome).
