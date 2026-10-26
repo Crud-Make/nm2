@@ -7,6 +7,7 @@ import { Label } from "@/ui/label";
 
 import { useDesativarModelo, useModelos, useSubirModelo, type ModeloDePeca } from "../api/arquivos";
 import { ESTADOS_DO_DOCUMENTO, formatarDataHora } from "../formatacao";
+import { OrientacaoDoModelo } from "./orientacao-do-modelo";
 
 const LIMITE_MODELO = 20 * 1024 * 1024;
 
@@ -126,6 +127,7 @@ function LinhaDoModelo({ modelo }: { modelo: ModeloDePeca }) {
           Não foi possível desativar. Tente de novo.
         </p>
       )}
+      <OrientacaoDoModelo modelo={modelo} />
     </li>
   );
 }

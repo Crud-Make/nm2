@@ -52,3 +52,9 @@ export function mensagemDoPedido(erro: unknown): string {
   if (ehStatus(erro, 429)) return "Muitos pedidos seguidos. Espere um minuto e peça de novo.";
   return "Não foi possível pedir a minuta. Tente de novo em instantes.";
 }
+
+export const ETAPAS_DA_GERACAO: Record<NonNullable<Minuta["etapa"]>, string> = {
+  fatos: "Extraindo os fatos do caso",
+  estrutura: "Montando a estrutura pelo modelo",
+  redacao: "Redigindo a peça",
+};

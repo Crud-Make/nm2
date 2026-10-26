@@ -4,6 +4,7 @@ import { Button } from "@/ui/button";
 
 import { useDescartarMinuta, useTentarDeNovo, type Minuta } from "../api/minutas";
 import { formatarCusto, formatarDataHora } from "../formatacao";
+import { DetalheDaGeracao } from "./detalhe-da-geracao";
 import { EstadoDaMinuta } from "./estado-da-minuta";
 
 export const COLUNAS =
@@ -13,9 +14,11 @@ interface Props {
   minuta: Minuta;
   mostrarCliente: boolean;
   aoAbrir: (id: string) => void;
+  // só na lista do escritório: a minuta de um lote leva à tela do lote
+  aoAbrirLote?: (loteId: string) => void;
 }
 
-export function LinhaDaMinuta({ minuta, mostrarCliente, aoAbrir }: Props) {
+export function LinhaDaMinuta({ minuta, mostrarCliente, aoAbrir, aoAbrirLote }: Props) {
   return (
     <li className="py-3">
       <div className={COLUNAS}>
@@ -40,8 +43,9 @@ export function LinhaDaMinuta({ minuta, mostrarCliente, aoAbrir }: Props) {
           {formatarDataHora(minuta.criadaEm)}
         </p>
         <p className="text-sm tabular-nums md:text-right">{formatarCusto(minuta.custoCentavos)}</p>
-        <AcoesDaMinuta minuta={minuta} aoAbrir={aoAbrir} />
+        <AcoesDaMinuta minuta={minuta} aoAbrir={aoAbrir} aoAbrirLote={aoAbrirLote} />
       </div>
+      <DetalheDaGeracao minuta={minuta} />
       {minuta.estado === "falhou" && minuta.motivoFalha !== undefined && (
         <p className="mt-1 text-sm text-destructive">{minuta.motivoFalha}</p>
       )}
@@ -49,10 +53,16 @@ export function LinhaDaMinuta({ minuta, mostrarCliente, aoAbrir }: Props) {
   );
 }
 
-function AcoesDaMinuta({ minuta, aoAbrir }: Omit<Props, "mostrarCliente">) {
+function AcoesDaMinuta({ minuta, aoAbrir, aoAbrirLote }: Omit<Props, "mostrarCliente">) {
   const tentar = useTentarDeNovo();
+  const loteId = minuta.loteId;
   return (
     <div className="flex flex-wrap items-center gap-1 md:justify-self-end">
+      {loteId !== undefined && aoAbrirLote !== undefined && (
+        <Button variante="fantasma" className="h-8" onClick={() => aoAbrirLote(loteId)}>
+          Ver lote
+        </Button>
+      )}
       {minuta.estado === "pronta" && (
         <Button variante="contorno" className="h-8" onClick={() => aoAbrir(minuta.id)}>
           Abrir minuta
