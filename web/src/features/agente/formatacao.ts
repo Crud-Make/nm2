@@ -21,11 +21,21 @@ export const INSTRUCOES_MIN = 10;
 export const INSTRUCOES_MAX = 20_000;
 export const PALAVRAS_MAX = 20;
 export const PALAVRA_MAX = 60;
+export const MENSAGEM_DE_TESTE_MAX = 2_000;
 
 export const contarCaracteres = (texto: string) => Array.from(texto).length;
 
 const numero = new Intl.NumberFormat("pt-BR");
 export const formatarNumero = (valor: number) => numero.format(valor);
+
+// custo do teste vem em centavos fracionados: até 4 casas para não sumir em R$ 0,00
+const real = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+});
+export const formatarCentavos = (centavos: number) => real.format(centavos / 100);
 
 const dataHora = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
@@ -47,10 +57,21 @@ function semNomeTecnico(titulo: string): string {
   return nome === undefined || resto.length === 0 ? titulo : `${nome}: ${resto.join(": ")}`;
 }
 
-// 409 e 400 trazem no title o que impede (ex.: "Conecte um canal antes de publicar")
-export function mensagemDoErro(erro: Error, padrao: string): string {
+interface TextosDoErro {
+  // quando o status não traz motivo próprio
+  padrao: string;
+  // texto da tela para um status, no lugar do title do servidor
+  porStatus?: Partial<Record<number, string>>;
+}
+
+// um texto por falha: 403 é sempre o mesmo; 409 e 400 trazem no title o que impede
+// (ex.: "Conecte um canal antes de publicar"); o resto usa o texto da tela
+export function mensagemDoErro(erro: Error, { padrao, porStatus = {} }: TextosDoErro): string {
   if (ehStatus(erro, 403)) return "Só um admin muda o agente.";
-  if (!(erro instanceof ErroDaApi) || erro.titulo === undefined) return padrao;
+  if (!(erro instanceof ErroDaApi)) return padrao;
+  const daTela = porStatus[erro.status];
+  if (daTela !== undefined) return daTela;
+  if (erro.titulo === undefined) return padrao;
   if (erro.status === 409) return erro.titulo;
   if (erro.status === 400) return semNomeTecnico(erro.titulo);
   return padrao;

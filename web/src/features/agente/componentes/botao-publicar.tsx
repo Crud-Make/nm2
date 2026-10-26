@@ -20,6 +20,8 @@ export function BotaoPublicar({ agente, alterado }: { agente: Agente; alterado: 
   return (
     <div className="space-y-1">
       <Button
+        // desligado sem o azul: o botão de destaque não pode parecer clicável (claro e escuro)
+        className="disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
         disabled={bloqueio !== undefined || publicar.isPending}
         aria-describedby={id}
         onClick={() => publicar.mutate()}
@@ -32,7 +34,7 @@ export function BotaoPublicar({ agente, alterado }: { agente: Agente; alterado: 
       </Button>
       {publicar.isError ? (
         <p id={id} role="alert" className="text-xs text-destructive">
-          {mensagemDoErro(publicar.error, "Não foi possível publicar. Tente de novo.")}
+          {mensagemDoErro(publicar.error, { padrao: "Não foi possível publicar. Tente de novo." })}
         </p>
       ) : (
         <p id={id} className="text-xs text-muted-foreground">

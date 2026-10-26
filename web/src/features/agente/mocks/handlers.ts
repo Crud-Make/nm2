@@ -9,6 +9,7 @@ import {
   salvarRascunho,
   type EstadoDoPapel,
 } from "./estado";
+import { criarHandlersDoTeste } from "./teste";
 
 interface Opcoes {
   // estado de partida por papel; padrão: escritório novo, os dois desligados na versão 1
@@ -121,5 +122,10 @@ export function criarHandlersDoAgente({
 }: Opcoes = {}) {
   const estado = papeis.map((p) => ({ ...p, versoes: p.versoes.map((v) => ({ ...v })) }));
   const ctx = { estado, semCanal, latencia, quem };
-  return [...rotasDeLeitura(ctx), ...rotasDoRascunho(ctx), ...rotasDePublicar(ctx)];
+  return [
+    ...rotasDeLeitura(ctx),
+    ...rotasDoRascunho(ctx),
+    ...rotasDePublicar(ctx),
+    ...criarHandlersDoTeste({ latencia }),
+  ];
 }

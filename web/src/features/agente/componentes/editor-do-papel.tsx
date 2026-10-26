@@ -60,7 +60,7 @@ function SituacaoDoSalvar({ alterado, erro }: { alterado: boolean; erro: Error |
   if (erro !== null) {
     return (
       <p role="alert" className="text-xs text-destructive">
-        {mensagemDoErro(erro, "Não foi possível salvar o rascunho. Tente de novo.")}
+        {mensagemDoErro(erro, { padrao: "Não foi possível salvar o rascunho. Tente de novo." })}
       </p>
     );
   }

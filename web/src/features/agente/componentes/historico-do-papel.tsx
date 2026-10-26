@@ -134,10 +134,9 @@ function Reverter({ papel, numero }: { papel: Papel; numero: number }) {
       </div>
       {reverter.isError && (
         <p role="alert" className="text-xs text-destructive">
-          {mensagemDoErro(
-            reverter.error,
-            "Não foi possível voltar para essa versão. Tente de novo.",
-          )}
+          {mensagemDoErro(reverter.error, {
+            padrao: "Não foi possível voltar para essa versão. Tente de novo.",
+          })}
         </p>
       )}
     </div>

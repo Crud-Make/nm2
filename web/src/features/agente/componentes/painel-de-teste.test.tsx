@@ -48,7 +48,7 @@ function falha(status: number, title: string) {
 describe("PainelDeTeste", () => {
   it("avisa que o teste gasta e que nada vai ao cliente, sem pedir nada na montagem", () => {
     montar();
-    expect(screen.getByText(/é cobrado como uma conversa/)).toBeTruthy();
+    expect(screen.getByText(/usa o atendimento automático de verdade e gasta/)).toBeTruthy();
     expect(screen.getByText(/Nada é enviado ao/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Testar mensagem" }).hasAttribute("disabled")).toBe(
       true,
@@ -110,28 +110,20 @@ describe("PainelDeTeste", () => {
 });
 
 describe("PainelDeTeste com erro", () => {
-  it("409 sem chave diz que a IA não foi configurada", async () => {
-    servidor.use(falha(409, "A IA ainda não foi configurada no servidor"));
+  it("409 mostra o motivo do servidor como vem", async () => {
+    const motivo = "O atendimento automático ainda não foi configurado no servidor";
+    servidor.use(falha(409, motivo));
     montar();
     testar();
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "A IA ainda não foi configurada no servidor.",
-    );
-  });
-
-  it("409 sem rascunho pede para escolher a publicada", async () => {
-    servidor.use(falha(409, "Não há rascunho para testar"));
-    montar();
-    testar();
-    expect((await screen.findByRole("alert")).textContent).toMatch(/Não há mais rascunho/);
+    expect((await screen.findByRole("alert")).textContent).toBe(motivo);
   });
 
   it("503 pede para tentar de novo e libera o botão", async () => {
-    servidor.use(falha(503, "A IA não respondeu; tente de novo em instantes"));
+    servidor.use(falha(503, "O atendimento automático não respondeu; tente de novo em instantes"));
     montar();
     testar();
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "A IA não respondeu; tente de novo.",
+      "O atendimento automático não respondeu; tente de novo em instantes.",
     );
     expect(screen.getByRole("button", { name: "Testar mensagem" }).hasAttribute("disabled")).toBe(
       false,

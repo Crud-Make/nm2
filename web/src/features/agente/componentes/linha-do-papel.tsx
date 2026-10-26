@@ -1,9 +1,7 @@
 import { cn } from "cn";
 
-import { ehStatus, ErroDaApi } from "@/api/erro";
-
 import { useLigarAgente, type Agente } from "../api/agentes";
-import { formatarDataHora, PAPEIS } from "../formatacao";
+import { formatarDataHora, mensagemDoErro, PAPEIS } from "../formatacao";
 
 export function LinhaDoPapel({ agente, admin }: { agente: Agente; admin: boolean }) {
   const { nome, funcao } = PAPEIS[agente.papel];
@@ -72,20 +70,11 @@ function Interruptor({ agente, idDoNome }: { agente: Agente; idDoNome: string })
       </div>
       {ligar.isError && (
         <p role="alert" className="text-xs text-destructive">
-          {mensagemDoErro(ligar.error)}
+          {mensagemDoErro(ligar.error, { padrao: "Não foi possível salvar. Tente de novo." })}
         </p>
       )}
     </div>
   );
-}
-
-// 409: o servidor diz o que falta para ligar (ex.: a chave do provedor)
-function mensagemDoErro(erro: Error): string {
-  if (ehStatus(erro, 403)) return "Só um admin liga ou desliga.";
-  if (erro instanceof ErroDaApi && erro.status === 409 && erro.titulo !== undefined) {
-    return erro.titulo;
-  }
-  return "Não foi possível salvar. Tente de novo.";
 }
 
 interface PropsDaChave {

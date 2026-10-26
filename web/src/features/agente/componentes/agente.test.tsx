@@ -66,7 +66,7 @@ describe("TelaDoAgente", () => {
   });
 
   it("409 mostra o motivo do servidor e o interruptor volta", async () => {
-    const titulo = "A chave da IA não está configurada";
+    const titulo = "O atendimento automático ainda não foi configurado no servidor";
     servidor.use(
       http.put("*/v1/agentes/:papel/ligado", async () => {
         await delay(10);

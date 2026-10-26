@@ -1,12 +1,15 @@
 import { useState } from "react";
 
-import { ErroDaApi } from "@/api/erro";
 import { Button } from "@/ui/button";
 import { Label } from "@/ui/label";
 
 import { useTestarAtendimento, type TesteAgente, type VersaoDoTeste } from "../api/teste";
-
-const LIMITE = 2000;
+import {
+  formatarCentavos,
+  formatarNumero,
+  MENSAGEM_DE_TESTE_MAX,
+  mensagemDoErro,
+} from "../formatacao";
 
 // códigos do veto (spec 018, cenário 19) na língua do escritório
 const VETOS: Record<string, string> = {
@@ -18,20 +21,12 @@ const VETOS: Record<string, string> = {
   nega_automatico: "Dizia ser uma pessoa quando o cliente perguntou.",
 };
 
-const real = new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "BRL",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 4,
-});
-const inteiro = new Intl.NumberFormat("pt-BR");
-
 export function PainelDeTeste({ temRascunho }: { temRascunho: boolean }) {
   const testar = useTestarAtendimento();
   const [mensagem, setMensagem] = useState("");
   const [escolha, setEscolha] = useState<VersaoDoTeste>("rascunho");
   const versao: VersaoDoTeste = temRascunho ? escolha : "publicada";
-  const valida = mensagem.trim().length > 0 && mensagem.length <= LIMITE;
+  const valida = mensagem.trim().length > 0 && mensagem.length <= MENSAGEM_DE_TESTE_MAX;
 
   return (
     <section aria-labelledby="titulo-do-teste" className="space-y-4 border-t border-border pt-6">
@@ -40,8 +35,8 @@ export function PainelDeTeste({ temRascunho }: { temRascunho: boolean }) {
           Testar antes de publicar
         </h2>
         <p className="text-sm text-muted-foreground">
-          O teste roda o atendimento de verdade e é cobrado como uma conversa. Nada é enviado ao
-          cliente e nenhuma conversa ou ficha muda.
+          O teste usa o atendimento automático de verdade e gasta. Nada é enviado ao cliente e
+          nenhuma conversa ou ficha muda.
         </p>
       </div>
       <form
@@ -86,7 +81,7 @@ function Envio({ valida, testando, erro }: PropsDoEnvio) {
       </div>
       {erro !== null && !testando && (
         <p role="alert" className="text-sm text-destructive">
-          {mensagemDoErro(erro)}
+          {mensagemDoErro(erro, ERROS_DO_TESTE)}
         </p>
       )}
     </>
@@ -128,12 +123,12 @@ function CampoDaMensagem({ valor, aoMudar }: { valor: string; aoMudar: (v: strin
       <div className="flex items-baseline justify-between gap-3">
         <Label htmlFor="mensagem-de-teste">Mensagem do cliente</Label>
         <span className="text-xs text-muted-foreground tabular-nums">
-          {inteiro.format(valor.length)} / {inteiro.format(LIMITE)}
+          {formatarNumero(valor.length)} / {formatarNumero(MENSAGEM_DE_TESTE_MAX)}
         </span>
       </div>
       <textarea
         id="mensagem-de-teste"
-        maxLength={LIMITE}
+        maxLength={MENSAGEM_DE_TESTE_MAX}
         rows={3}
         placeholder="Como o cliente escreveria, por exemplo: quanto custa um divórcio?"
         className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
@@ -172,9 +167,8 @@ function Resultado({ teste }: { teste: TesteAgente }) {
       {nada && <p className="text-sm text-muted-foreground">Nenhuma mensagem sairia ao cliente.</p>}
       {teste.vetos.length > 0 && <Vetos codigos={teste.vetos} />}
       <p className="text-xs text-muted-foreground tabular-nums">
-        {inteiro.format(teste.tokensEntrada)} tokens de entrada ·{" "}
-        {inteiro.format(teste.tokensSaida)} de saída · custo{" "}
-        {real.format(teste.custoCentavos / 100)}
+        {formatarNumero(teste.tokensEntrada)} tokens de entrada ·{" "}
+        {formatarNumero(teste.tokensSaida)} de saída · custo {formatarCentavos(teste.custoCentavos)}
       </p>
     </div>
   );
@@ -194,16 +188,12 @@ function Vetos({ codigos }: { codigos: string[] }) {
   );
 }
 
-function mensagemDoErro(erro: Error): string {
-  const status = erro instanceof ErroDaApi ? erro.status : 0;
-  const titulo = erro instanceof ErroDaApi ? erro.titulo : undefined;
-  if (status === 409 && titulo !== undefined && /rascunho/i.test(titulo)) {
-    return "Não há mais rascunho para testar. Escolha a versão publicada ou salve as instruções.";
-  }
-  if (status === 409) return "A IA ainda não foi configurada no servidor.";
-  if (status === 503) return "A IA não respondeu; tente de novo.";
-  if (status === 429) return "Muitos testes em pouco tempo. Espere um minuto e tente de novo.";
-  if (status === 400) return "A mensagem precisa ter de 1 a 2.000 caracteres.";
-  if (status === 403) return "Só um admin testa o atendimento.";
-  return "Não foi possível testar. Tente de novo.";
-}
+// o 409 traz no title o motivo (sem rascunho, atendimento sem configuração); 503 e 429 têm texto da tela
+const ERROS_DO_TESTE = {
+  padrao: "Não foi possível testar. Tente de novo.",
+  porStatus: {
+    400: `A mensagem precisa ter de 1 a ${formatarNumero(MENSAGEM_DE_TESTE_MAX)} caracteres.`,
+    429: "Muitos testes em pouco tempo. Espere um minuto e tente de novo.",
+    503: "O atendimento automático não respondeu; tente de novo em instantes.",
+  },
+};
