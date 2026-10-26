@@ -26,6 +26,7 @@ func TestSugestaoAnonimizaESomaCusto(t *testing.T) {
 		t.Errorf("sugerir em gerando = %d, quero 409", resp.Code)
 	}
 	e.gerar(t, m.ID)
+	antes := e.ver(t, m.ID)
 	resp := e.chamar(t, "POST", caminho, "sessao-a", corpo)
 	var s struct{ Texto string }
 	_ = json.Unmarshal(resp.Body.Bytes(), &s)
@@ -36,8 +37,9 @@ func TestSugestaoAnonimizaESomaCusto(t *testing.T) {
 	if strings.Contains(pedidos[len(pedidos)-1].Mensagens[0].Texto, nomeCliente) {
 		t.Error("o nome do cliente saiu para a IA")
 	}
-	if v := e.ver(t, m.ID); v.TokensEntrada != 10 || v.TokensSaida != 5 || v.CustoCentavos != 1.5 {
-		t.Errorf("uso somado = %d/%d/%v", v.TokensEntrada, v.TokensSaida, v.CustoCentavos)
+	v := e.ver(t, m.ID)
+	if v.TokensEntrada-antes.TokensEntrada != 10 || v.TokensSaida-antes.TokensSaida != 5 || v.CustoCentavos-antes.CustoCentavos != 1.5 {
+		t.Errorf("a sugestão somou %d/%d/%v", v.TokensEntrada-antes.TokensEntrada, v.TokensSaida-antes.TokensSaida, v.CustoCentavos-antes.CustoCentavos)
 	}
 	if resp := e.chamar(t, "POST", caminho, "sessao-a", corpo); resp.Code != http.StatusServiceUnavailable || !strings.Contains(resp.Body.String(), "detail") {
 		t.Errorf("ia fora = %d %s", resp.Code, resp.Body)
