@@ -28,11 +28,14 @@ const (
 )
 
 // gerarDocx monta o .docx com o XML do Word escrito à mão (decisão 011); sem timbrado, sai sem cabeçalho.
+// O rodapé "Página N de M" sai sempre.
 func gerarDocx(doc No, t *Timbrado) ([]byte, error) {
 	partes := map[string]string{"_rels/.rels": relacoes(`<Relationship Id="rId1" Type="` + tipoR + `officeDocument" Target="word/document.xml"/>`)}
 	var corpo strings.Builder
 	corpoWord(&corpo, doc)
 	cabecalho := ""
+	relDoc := `<Relationship Id="rIdRod" Type="` + tipoR + `footer" Target="footer1.xml"/>`
+	partes["word/footer1.xml"] = rodapeXML()
 	var imagem []byte
 	ext := ""
 	if t != nil {
@@ -47,11 +50,12 @@ func gerarDocx(doc No, t *Timbrado) ([]byte, error) {
 		altura := larguraUtil * cfg.Height / max(cfg.Width, 1)
 		partes["word/header1.xml"] = cabecalhoXML(altura)
 		partes["word/_rels/header1.xml.rels"] = relacoes(`<Relationship Id="rIdImg" Type="` + tipoR + `image" Target="media/timbrado.` + ext + `"/>`)
-		partes["word/_rels/document.xml.rels"] = relacoes(`<Relationship Id="rIdCab" Type="` + tipoR + `header" Target="header1.xml"/>`)
+		relDoc += `<Relationship Id="rIdCab" Type="` + tipoR + `header" Target="header1.xml"/>`
 		cabecalho = `<w:headerReference w:type="default" r:id="rIdCab"/>`
 	}
+	partes["word/_rels/document.xml.rels"] = relacoes(relDoc)
 	partes["word/document.xml"] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ` + nsW + ` ` + nsR +
-		`><w:body>` + corpo.String() + `<w:sectPr>` + cabecalho +
+		`><w:body>` + corpo.String() + `<w:sectPr>` + cabecalho + `<w:footerReference w:type="default" r:id="rIdRod"/>` +
 		`<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`
 	partes["[Content_Types].xml"] = tiposConteudo(ext)
 	return compactar(partes, ext, imagem)
@@ -61,7 +65,7 @@ func compactar(partes map[string]string, ext string, imagem []byte) ([]byte, err
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
 	// [Content_Types].xml primeiro: alguns leitores esperam encontrá-lo no começo do pacote.
-	nomes := []string{"[Content_Types].xml", "_rels/.rels", "word/document.xml", "word/_rels/document.xml.rels", "word/header1.xml", "word/_rels/header1.xml.rels"}
+	nomes := []string{"[Content_Types].xml", "_rels/.rels", "word/document.xml", "word/_rels/document.xml.rels", "word/footer1.xml", "word/header1.xml", "word/_rels/header1.xml.rels"}
 	for _, nome := range nomes {
 		conteudo, ok := partes[nome]
 		if !ok {
@@ -101,7 +105,8 @@ func tiposConteudo(ext string) string {
 	s := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
 		`<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
 		`<Default Extension="xml" ContentType="application/xml"/>` +
-		`<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>`
+		`<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>` +
+		`<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>`
 	if ext != "" {
 		s += `<Default Extension="` + ext + `" ContentType="image/` + ext + `"/>` +
 			`<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>`
@@ -122,4 +127,14 @@ func cabecalhoXML(altura int) string {
 		`<pic:blipFill><a:blip r:embed="rIdImg"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
 		`<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="` + cx + `" cy="` + cy + `"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>` +
 		`</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p></w:hdr>`
+}
+
+// rodapeXML numera as páginas com os campos PAGE e NUMPAGES, que o Word calcula ao abrir.
+func rodapeXML() string {
+	campo := func(instr string) string {
+		return `<w:fldSimple w:instr="` + instr + `"><w:r><w:t>1</w:t></w:r></w:fldSimple>`
+	}
+	return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ` + nsW + `><w:p><w:pPr><w:jc w:val="center"/></w:pPr>` +
+		`<w:r><w:t xml:space="preserve">Página </w:t></w:r>` + campo("PAGE") +
+		`<w:r><w:t xml:space="preserve"> de </w:t></w:r>` + campo("NUMPAGES") + `</w:p></w:ftr>`
 }
