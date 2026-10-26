@@ -50,6 +50,8 @@ type Dependencias struct {
 	Modelo    ia.Modelo
 	Conversas *conversa.Modulo
 	Agenda    *agenda.Modulo
+	// Conhecimento é opcional: nil, a consulta à base nunca entra no turno.
+	Conhecimento Conhecimento
 }
 
 // Turno é o worker do job agente.turno: o agente de Atendimento responde a conversa.

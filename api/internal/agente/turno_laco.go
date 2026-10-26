@@ -47,6 +47,7 @@ func (t *Turno) conduzir(ctx context.Context, e *execucao) error {
 // laco chama o modelo até 10 passos; o texto solto ganha uma correção e o turno para quando o modelo não chama nada.
 func (t *Turno) laco(ctx context.Context, e *execucao) error {
 	p := t.pedido(e)
+	p.Ferramentas = t.ferramentasDoTurno(ctx, e)
 	corrigiu := false
 	for passo := 0; passo < maxPassos && !e.terminou() && e.enviadas < maxEnvios; passo++ {
 		r, err := t.Modelo.Conversar(ctx, p)
