@@ -1,6 +1,6 @@
 # 023 — Teto de gasto da IA por escritório
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 25/10/2026 ("aprovado as specs 023 e 024")
 
 ## Definição do dono
 

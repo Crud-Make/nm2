@@ -1,6 +1,6 @@
 # 024 — Atendimentos do agente: por que ele disse isso
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 25/10/2026 ("aprovado as specs 023 e 024")
 
 ## Definição do dono
 
