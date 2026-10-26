@@ -55,9 +55,6 @@ func NovoOpenAI(chave string, cliente *http.Client) *OpenAI {
 	return &OpenAI{chave: chave, cliente: cliente, url: urlOpenAI}
 }
 
-// TemChave diz se a chave foi configurada; a busca responde 503 sem ir à rede.
-func (o *OpenAI) TemChave() bool { return o.chave != "" }
-
 // Embedar transforma até LoteMaximo textos; a chave nunca entra no erro nem no log.
 func (o *OpenAI) Embedar(ctx context.Context, textos []string) (Resultado, error) {
 	if o.chave == "" {

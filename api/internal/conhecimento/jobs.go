@@ -55,8 +55,12 @@ func (w *Indexador) Work(ctx context.Context, job *river.Job[IndexarArgs]) error
 		return river.JobCancel(errors.New("conhecimento.indexar: ids inválidos"))
 	}
 	err := w.servico.Indexar(ctx, tenant, fonte)
-	if errors.Is(err, ErrSemChave) {
+	switch {
+	case errors.Is(err, ErrSemChave):
 		return river.JobSnooze(esperaSemChave)
+	case errors.Is(err, errAtivacaoPerdeu):
+		// O único do River conta o job em running, então a edição feita agora não pôs job novo: este relê a fonte.
+		return river.JobSnooze(0)
 	}
 	if err != nil && job.Attempt >= job.MaxAttempts {
 		return w.servico.marcar(ctx, tenant, fonte, estadoFalhou, "Não deu para indexar agora. Use Reindexar para tentar de novo.")

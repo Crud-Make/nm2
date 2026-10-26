@@ -3,7 +3,6 @@ package conhecimento
 import (
 	"context"
 	"fmt"
-	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -20,6 +19,5 @@ func (s *Servico) Arquivar(ctx context.Context, tenant, id pgtype.UUID) error {
 		_, err = lerFonte(ctx, s.pool, tenant, id) // já arquivada passa; inexistente ou de outro tenant é 404
 		return err
 	}
-	slog.InfoContext(ctx, "conhecimento.arquivado.v1", "tenant_id", tenant.String(), "fonte_id", id.String())
 	return nil
 }

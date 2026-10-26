@@ -7,17 +7,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
-
-// PapelAtendimento é o único papel com materiais hoje (contrato, enum de papel).
-const PapelAtendimento = "atendimento"
-
-type trechoJSON struct {
-	Conteudo string  `json:"conteudo"`
-	Nota     float64 `json:"nota"`
-	Fonte    string  `json:"fonte"`
-}
 
 func (s *Servico) buscarHTTP(w http.ResponseWriter, r *http.Request) {
 	var corpo struct {
@@ -33,7 +25,7 @@ func (s *Servico) buscarHTTP(w http.ResponseWriter, r *http.Request) {
 		limite = *corpo.Limite
 	}
 	n := utf8.RuneCountInString(strings.TrimSpace(corpo.Pergunta))
-	if n == 0 || n > perguntaMaxima || limite < 1 || limite > limiteMaximo || corpo.Papel != "" && corpo.Papel != PapelAtendimento {
+	if n == 0 || n > perguntaMaxima || limite < 1 || limite > limiteMaximo || corpo.Papel != "" && corpo.Papel != agente.PapelAtendimento {
 		sessao.Problema(w, http.StatusBadRequest, "dados invalidos")
 		return
 	}
@@ -43,11 +35,7 @@ func (s *Servico) buscarHTTP(w http.ResponseWriter, r *http.Request) {
 		falhar(w, r, "buscar", err)
 		return
 	}
-	itens := make([]trechoJSON, 0, len(res.Itens))
-	for _, t := range res.Itens {
-		itens = append(itens, trechoJSON(t))
-	}
-	resposta := map[string]any{"itens": itens, "limiar": res.Limiar}
+	resposta := map[string]any{"itens": res.Itens, "limiar": res.Limiar}
 	if res.MelhorNota != nil {
 		resposta["melhorNota"] = *res.MelhorNota
 	}

@@ -19,3 +19,6 @@
 - Trocar de modelo refaz a base de todos os escritórios (spec 022, cenário 8 detecta).
 - Sem a chave, a base fica `sem_credencial` e sai aviso na Central; o agente segue sem a ferramenta de consulta.
 - O conteúdo enviado é material do escritório, não conversa do WhatsApp; conferir os termos de dados da API da OpenAI antes do 1º escritório.
+- Na VPS a chave entra no `.env` que o `nm-api.service` carrega (`EnvironmentFile=%h/nm2/.env`), junto da
+  `ANTHROPIC_API_KEY` (decisão 011); o modelo está no `.env.example`. A extração de PDF usa o `pdftotext` do poppler,
+  o mesmo do MinutoNM: a VPS precisa do pacote `poppler-utils`.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
@@ -117,9 +118,12 @@ func (t *Turno) marcar(ctx context.Context, e *execucao, inicio time.Time) (ia.R
 	return emJSON(map[string]time.Time{"inicio": r.Inicio.Time, "fim": r.Fim.Time})
 }
 
+// ferramentasConhecidas são todas as que o modelo pode chamar, montadas uma vez.
+var ferramentasConhecidas = slices.Concat(ferramentas, []ia.Ferramenta{consultarConhecimento})
+
 // nomeConhecido: o nome vem do modelo; fora da lista, o registro e o log levam só "desconhecida".
 func nomeConhecido(nome string) string {
-	for _, f := range append(ferramentas, consultarConhecimento) {
+	for _, f := range ferramentasConhecidas {
 		if f.Nome == nome {
 			return nome
 		}

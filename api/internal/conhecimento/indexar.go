@@ -16,27 +16,30 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
 )
 
-// EventoIndexado sai quando uma versão nova entra no ar (spec 022, "Valor e medição").
-const EventoIndexado = "conhecimento.indexado.v1"
-
 // errProvedorFora é a falha temporária do provedor: o River repete com backoff (cenário 10).
 var errProvedorFora = errors.New("conhecimento: provedor de embedding indisponível")
 
 // Indexar cria a versão nova e só a ativa se todos os trechos gravaram; a anterior segue no ar até lá (cenários 7 a 10).
 func (s *Servico) Indexar(ctx context.Context, tenant, id pgtype.UUID) error {
 	f, err := lerFonte(ctx, s.pool, tenant, id)
-	if errors.Is(err, ErrNaoEncontrada) || err == nil && f.Estado == estadoArquivada {
+	if errors.Is(err, ErrNaoEncontrada) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
+	if f.Estado == estadoArquivada {
+		return nil
+	}
 	if f.HashAtivo.String == f.HashConteudo && f.ModeloAtivo.String == embedding.Modelo {
-		return s.marcar(ctx, tenant, id, estadoPronta, "")
+		return s.marcarConteudo(ctx, f, estadoPronta, "")
 	}
 	trechos, estado, motivo, err := s.trechosDe(ctx, f)
-	if err != nil || estado != "" {
-		return errors.Join(err, s.marcarSe(ctx, tenant, id, estado, motivo))
+	if err != nil {
+		return err
+	}
+	if estado != "" {
+		return s.marcarConteudo(ctx, f, estado, motivo)
 	}
 	vetores, tokens, err := s.embedar(ctx, trechos)
 	if errors.Is(err, ErrSemChave) {
@@ -56,7 +59,7 @@ func (s *Servico) trechosDe(ctx context.Context, f db.LerFonteRow) ([]string, st
 		if err != nil {
 			return nil, "", "", err
 		}
-		texto, err = extrairTexto(ctx, dados)
+		texto, err = extrairTexto(ctx, dados, s.prazoPDF)
 		if rec, ok := errors.AsType[*recusaArquivo](err); ok {
 			return nil, estadoFalhou, rec.detalhe, nil
 		}
@@ -64,7 +67,7 @@ func (s *Servico) trechosDe(ctx context.Context, f db.LerFonteRow) ([]string, st
 		case errors.Is(err, errSemTexto):
 			return nil, estadoSemTexto, motivoSemTexto, nil
 		case errors.Is(err, errPDFTravou):
-			return nil, estadoFalhou, "A leitura do PDF passou de 60 segundos. Envie um arquivo menor ou em TXT.", nil
+			return nil, estadoFalhou, fmt.Sprintf("A leitura do PDF passou de %s. Envie um arquivo menor ou em TXT.", s.prazoPDF), nil
 		case err != nil:
 			return nil, "", "", err
 		}
@@ -130,16 +133,15 @@ func (s *Servico) ativar(ctx context.Context, f db.LerFonteRow, trechos []string
 		}
 		return nil
 	})
-	if errors.Is(err, errAtivacaoPerdeu) {
-		return nil // arquivada ou outra versão entrou antes: nada a ativar
-	}
 	if err == nil {
 		slog.InfoContext(ctx, EventoIndexado, "tenant_id", f.TenantID.String(), "fonte_id", f.ID.String(), "trechos", len(trechos), "tokens", tokens)
 	}
 	return err
 }
 
-var errAtivacaoPerdeu = errors.New("ativação perdeu a corrida")
+// errAtivacaoPerdeu: a fonte foi editada, arquivada ou ganhou outra versão enquanto o job embedava. O job roda de novo
+// e relê a fonte; editar durante a indexação não deixa o texto velho no ar como pronta.
+var errAtivacaoPerdeu = errors.New("conhecimento: a fonte mudou durante a indexação")
 
 // vetorTexto escreve o vetor no formato que o pgvector lê ('[0.1,0.2,...]').
 func vetorTexto(v []float32) string {
@@ -164,11 +166,17 @@ func (s *Servico) semChave(ctx context.Context, tenant, id pgtype.UUID) error {
 		Titulo: "Base de conhecimento sem chave", Corpo: "Os materiais não estão sendo indexados: falta a chave do serviço de embedding."})
 }
 
-func (s *Servico) marcarSe(ctx context.Context, tenant, id pgtype.UUID, estado, motivo string) error {
-	if estado == "" {
-		return nil
+// marcarConteudo marca o estado que vale para o conteúdo lido; se a fonte foi editada no meio, o job roda de novo.
+func (s *Servico) marcarConteudo(ctx context.Context, f db.LerFonteRow, estado, motivo string) error {
+	n, err := db.New(s.pool).MarcarEstadoFonte(ctx, db.MarcarEstadoFonteParams{TenantID: f.TenantID, ID: f.ID, Estado: estado,
+		Motivo: motivo, HashConteudo: pgtype.Text{String: f.HashConteudo, Valid: true}})
+	if err != nil {
+		return fmt.Errorf("marcar fonte %s: %w", estado, err)
 	}
-	return s.marcar(ctx, tenant, id, estado, motivo)
+	if n == 0 {
+		return errAtivacaoPerdeu
+	}
+	return nil
 }
 
 func (s *Servico) marcar(ctx context.Context, tenant, id pgtype.UUID, estado, motivo string) error {

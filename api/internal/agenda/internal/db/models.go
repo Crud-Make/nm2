@@ -492,7 +492,6 @@ type VersoesConhecimento struct {
 	Numero          int32
 	ModeloEmbedding string
 	HashConteudo    string
-	Estado          string
 	Trechos         int32
 	Tokens          int32
 	CriadaEm        pgtype.Timestamptz

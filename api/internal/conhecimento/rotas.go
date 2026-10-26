@@ -25,7 +25,7 @@ func (s *Servico) Rotas(v sessao.Validador) []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/conhecimento/fontes", Handler: p(at, 120, s.listarHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/conhecimento/fontes", Handler: cortarCorpo(corpoTexto, p(adm, 30, s.criarHTTP))},
-		{Metodo: http.MethodPost, Caminho: "/v1/conhecimento/fontes/arquivo", Handler: cortarCorpo(arquivoMaximo, p(adm, 30, s.enviarHTTP))},
+		{Metodo: http.MethodPost, Caminho: "/v1/conhecimento/fontes/arquivo", Handler: cortarCorpoCom(arquivoMaximo, "O arquivo passa de 20 MB", p(adm, 30, s.enviarHTTP))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/conhecimento/fontes/{id}", Handler: cortarCorpo(corpoTexto, p(adm, 30, s.editarHTTP))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/conhecimento/fontes/{id}", Handler: p(adm, 30, s.arquivarHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/conhecimento/fontes/{id}/reindexar", Handler: p(adm, 10, s.reindexarHTTP)},
@@ -37,9 +37,14 @@ func (s *Servico) Rotas(v sessao.Validador) []rota.Rota {
 
 // cortarCorpo recusa com 413 pelo Content-Length antes da sessão; o MaxBytesReader cobre o corpo sem tamanho.
 func cortarCorpo(maximo int64, h http.HandlerFunc) http.HandlerFunc {
+	return cortarCorpoCom(maximo, "corpo grande demais", h)
+}
+
+// cortarCorpoCom é o cortarCorpo com o título que a tela mostra.
+func cortarCorpoCom(maximo int64, titulo string, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.ContentLength > maximo {
-			sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
+			sessao.Problema(w, http.StatusRequestEntityTooLarge, titulo)
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, maximo)

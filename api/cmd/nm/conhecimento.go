@@ -37,9 +37,5 @@ func (b baseDoAgente) Buscar(ctx context.Context, tenant pgtype.UUID, papel, per
 	if err != nil {
 		return nil, err
 	}
-	trechos := make([]agente.Trecho, 0, len(r.Itens))
-	for _, t := range r.Itens {
-		trechos = append(trechos, agente.Trecho(t))
-	}
-	return trechos, nil
+	return r.Itens, nil
 }

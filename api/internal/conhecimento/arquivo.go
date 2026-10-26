@@ -32,7 +32,7 @@ func (r *recusaArquivo) Error() string { return "arquivo recusado: " + r.detalhe
 // errSemTexto é o PDF só de imagem: sem OCR na 1ª versão (spec 022, cenário 4).
 var errSemTexto = errors.New("pdf sem texto")
 
-// MotivoSemTexto é o que a tela mostra na fonte sem_texto.
+// motivoSemTexto é o que a tela mostra na fonte sem_texto.
 const motivoSemTexto = "O PDF não tem texto selecionável (parece digitalizado). Envie a versão com texto selecionável."
 
 // tipoDoArquivo aceita PDF e texto (MD ou TXT em UTF-8); .docx e .xlsx ensinam a salvar em PDF ou TXT.
@@ -68,14 +68,14 @@ func escritorio(dados []byte) string {
 }
 
 // extrairTexto devolve o texto do arquivo guardado; o PDF passa pelo pdftotext com prazo de 60 s.
-func extrairTexto(ctx context.Context, dados []byte) (string, error) {
+func extrairTexto(ctx context.Context, dados []byte, prazo time.Duration) (string, error) {
 	tipo, err := tipoDoArquivo(dados)
 	if err != nil {
 		return "", err
 	}
 	texto := string(dados)
 	if tipo == tipoPDF {
-		if texto, err = lerPDF(ctx, dados); err != nil {
+		if texto, err = lerPDF(ctx, dados, prazo); err != nil {
 			return "", err
 		}
 	}
@@ -88,15 +88,15 @@ func extrairTexto(ctx context.Context, dados []byte) (string, error) {
 }
 
 // lerPDF roda o pdftotext do poppler (já na imagem da API e no CI, como no MinutoNM) lendo da entrada padrão.
-func lerPDF(ctx context.Context, dados []byte) (string, error) {
-	ctx, cancelar := context.WithTimeout(ctx, prazoPDF)
+func lerPDF(ctx context.Context, dados []byte, prazo time.Duration) (string, error) {
+	ctx, cancelar := context.WithTimeout(ctx, prazo)
 	defer cancelar()
 	var saida, saidaErro bytes.Buffer
 	cmd := exec.CommandContext(ctx, "pdftotext", "-enc", "UTF-8", "-", "-")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(dados), &saida, &saidaErro
 	err := cmd.Run()
 	if ctx.Err() != nil {
-		return "", fmt.Errorf("%w: pdftotext passou de %s", errPDFTravou, prazoPDF)
+		return "", fmt.Errorf("%w: pdftotext passou de %s", errPDFTravou, prazo)
 	}
 	if _, saiu := errors.AsType[*exec.ExitError](err); saiu {
 		return "", &recusaArquivo{detalhe: "PDF corrompido, protegido por senha ou ilegível."}

@@ -35,7 +35,6 @@ CREATE TABLE versoes_conhecimento (
     modelo_embedding text        NOT NULL,
     -- Hash do conteúdo que a versão indexou: o job compara com o da fonte para não reindexar o mesmo texto.
     hash_conteudo    text        NOT NULL,
-    estado           text        NOT NULL DEFAULT 'montando' CHECK (estado IN ('montando', 'pronta', 'falhou')),
     trechos          integer     NOT NULL DEFAULT 0 CHECK (trechos >= 0),
     tokens           integer     NOT NULL DEFAULT 0 CHECK (tokens >= 0),
     criada_em        timestamptz NOT NULL DEFAULT now(),

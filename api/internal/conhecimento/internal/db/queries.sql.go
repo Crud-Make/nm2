@@ -15,7 +15,7 @@ const abrirVersao = `-- name: AbrirVersao :one
 INSERT INTO versoes_conhecimento (tenant_id, fonte_id, numero, modelo_embedding, hash_conteudo)
 SELECT $1, $2, coalesce(max(numero), 0) + 1, $3, $4
 FROM versoes_conhecimento WHERE tenant_id = $1 AND fonte_id = $2
-RETURNING id, tenant_id, fonte_id, numero, modelo_embedding, hash_conteudo, estado, trechos, tokens, criada_em, ativada_em
+RETURNING id, tenant_id, fonte_id, numero, modelo_embedding, hash_conteudo, trechos, tokens, criada_em, ativada_em
 `
 
 type AbrirVersaoParams struct {
@@ -41,7 +41,6 @@ func (q *Queries) AbrirVersao(ctx context.Context, arg AbrirVersaoParams) (Verso
 		&i.Numero,
 		&i.ModeloEmbedding,
 		&i.HashConteudo,
-		&i.Estado,
 		&i.Trechos,
 		&i.Tokens,
 		&i.CriadaEm,
@@ -73,12 +72,15 @@ const ativarVersao = `-- name: AtivarVersao :execrows
 WITH fonte AS (
     UPDATE fontes_conhecimento f
     SET versao_ativa_id = $4, estado = 'pronta', motivo = '', atualizada_em = now()
+    FROM versoes_conhecimento nova
     WHERE f.tenant_id = $3 AND f.id = $5 AND f.estado <> 'arquivada'
       AND f.versao_ativa_id IS NOT DISTINCT FROM $6::uuid
+      AND nova.tenant_id = f.tenant_id AND nova.id = $4 AND nova.fonte_id = f.id
+      AND nova.hash_conteudo = f.hash_conteudo
     RETURNING f.id
 )
 UPDATE versoes_conhecimento v
-SET estado = 'pronta', trechos = $1, tokens = $2, ativada_em = now()
+SET trechos = $1, tokens = $2, ativada_em = now()
 WHERE v.tenant_id = $3 AND v.id = $4 AND v.fonte_id IN (SELECT id FROM fonte)
 `
 
@@ -91,8 +93,8 @@ type AtivarVersaoParams struct {
 	AnteriorID pgtype.UUID
 }
 
-// Uma instrução só: troca a ativa se ainda for a anterior (nula na primeira) e fecha a versão.
-// 0 linhas: outra ativação venceu ou a fonte foi arquivada.
+// Uma instrução só: troca a ativa se ainda for a anterior (nula na primeira) e se o conteúdo da fonte ainda é o
+// desta versão. 0 linhas: outra ativação venceu, a fonte foi arquivada ou editada no meio (o job seguinte indexa).
 func (q *Queries) AtivarVersao(ctx context.Context, arg AtivarVersaoParams) (int64, error) {
 	result, err := q.db.Exec(ctx, ativarVersao,
 		arg.Trechos,
@@ -115,9 +117,9 @@ FROM trechos_conhecimento t
 JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
 JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
 WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
-  AND ($4::text IS NULL OR f.id IN (
-      SELECT fa.fonte_id FROM fontes_agente fa JOIN agentes a ON a.tenant_id = fa.tenant_id AND a.id = fa.agente_id
-      WHERE fa.tenant_id = $2 AND a.papel = $4::text))
+  AND ($4::uuid IS NULL OR f.id IN (
+      SELECT fa.fonte_id FROM fontes_agente fa
+      WHERE fa.tenant_id = $2 AND fa.agente_id = $4::uuid))
 ORDER BY t.embedding <=> $1::text::vector
 LIMIT $5
 `
@@ -126,7 +128,7 @@ type BuscarTrechosParams struct {
 	Embedding       string
 	TenantID        pgtype.UUID
 	ModeloEmbedding string
-	Papel           pgtype.Text
+	AgenteID        pgtype.UUID
 	K               int32
 }
 
@@ -137,14 +139,14 @@ type BuscarTrechosRow struct {
 	Nota      float32
 }
 
-// Fonte não arquivada com trecho da versão ativa (reindexando segue respondendo pela ativa) e do mesmo modelo. papel nulo: todas as fontes; com papel: as do agente.
+// Fonte não arquivada com trecho da versão ativa (reindexando segue respondendo pela ativa) e do mesmo modelo. agente nulo: todas as fontes; com agente: as dele.
 // Sem corte por limiar: o código corta e guarda a melhor nota.
 func (q *Queries) BuscarTrechos(ctx context.Context, arg BuscarTrechosParams) ([]BuscarTrechosRow, error) {
 	rows, err := q.db.Query(ctx, buscarTrechos,
 		arg.Embedding,
 		arg.TenantID,
 		arg.ModeloEmbedding,
-		arg.Papel,
+		arg.AgenteID,
 		arg.K,
 	)
 	if err != nil {
@@ -168,24 +170,6 @@ func (q *Queries) BuscarTrechos(ctx context.Context, arg BuscarTrechosParams) ([
 		return nil, err
 	}
 	return items, nil
-}
-
-const contarFontesValidas = `-- name: ContarFontesValidas :one
-SELECT count(*)::integer FROM fontes_conhecimento
-WHERE tenant_id = $1 AND id = ANY ($2::uuid[]) AND estado <> 'arquivada'
-`
-
-type ContarFontesValidasParams struct {
-	TenantID pgtype.UUID
-	Ids      []pgtype.UUID
-}
-
-// Fontes do tenant e não arquivadas entre os ids: menos que o pedido, o caso de uso responde 422.
-func (q *Queries) ContarFontesValidas(ctx context.Context, arg ContarFontesValidasParams) (int32, error) {
-	row := q.db.QueryRow(ctx, contarFontesValidas, arg.TenantID, arg.Ids)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
 }
 
 const criarFonte = `-- name: CriarFonte :one
@@ -237,28 +221,28 @@ func (q *Queries) CriarFonte(ctx context.Context, arg CriarFonteParams) (FontesC
 
 const editarFonte = `-- name: EditarFonte :one
 UPDATE fontes_conhecimento
-SET nome = $1, texto = $2, hash_conteudo = $3,
-    nome_arquivo = $4, estado = 'indexando', motivo = '', atualizada_em = now()
-WHERE tenant_id = $5 AND id = $6 AND estado <> 'arquivada'
+SET nome = coalesce($1, nome), texto = coalesce($2, texto),
+    hash_conteudo = coalesce($3, hash_conteudo),
+    estado = 'indexando', motivo = '', atualizada_em = now()
+WHERE tenant_id = $4 AND id = $5 AND estado <> 'arquivada'
 RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em
 `
 
 type EditarFonteParams struct {
-	Nome         string
-	Texto        string
-	HashConteudo string
-	NomeArquivo  pgtype.Text
+	Nome         pgtype.Text
+	Texto        pgtype.Text
+	HashConteudo pgtype.Text
 	TenantID     pgtype.UUID
 	ID           pgtype.UUID
 }
 
+// Só os campos enviados mudam, numa instrução: dois PATCH simultâneos não apagam o campo um do outro.
 // Conteúdo novo volta a indexar; a versão ativa continua respondendo até a nova ser ativada.
 func (q *Queries) EditarFonte(ctx context.Context, arg EditarFonteParams) (FontesConhecimento, error) {
 	row := q.db.QueryRow(ctx, editarFonte,
 		arg.Nome,
 		arg.Texto,
 		arg.HashConteudo,
-		arg.NomeArquivo,
 		arg.TenantID,
 		arg.ID,
 	)
@@ -283,13 +267,13 @@ func (q *Queries) EditarFonte(ctx context.Context, arg EditarFonteParams) (Fonte
 
 const gravarConsulta = `-- name: GravarConsulta :exec
 INSERT INTO consultas_conhecimento (tenant_id, agente_id, acertos, melhor_nota, limiar, fonte_ids)
-SELECT $1, (SELECT a.id FROM agentes a WHERE a.tenant_id = $1 AND a.papel = $2::text),
-       $3, $4::real, $5, $6::uuid[]
+VALUES ($1, $2, $3, $4::real, $5,
+        $6::uuid[])
 `
 
 type GravarConsultaParams struct {
 	TenantID   pgtype.UUID
-	Papel      pgtype.Text
+	AgenteID   pgtype.UUID
 	Acertos    int32
 	MelhorNota pgtype.Float4
 	Limiar     float32
@@ -299,7 +283,7 @@ type GravarConsultaParams struct {
 func (q *Queries) GravarConsulta(ctx context.Context, arg GravarConsultaParams) error {
 	_, err := q.db.Exec(ctx, gravarConsulta,
 		arg.TenantID,
-		arg.Papel,
+		arg.AgenteID,
 		arg.Acertos,
 		arg.MelhorNota,
 		arg.Limiar,
@@ -399,19 +383,19 @@ func (q *Queries) LerFonte(ctx context.Context, arg LerFonteParams) (LerFonteRow
 
 const lerFontesAgente = `-- name: LerFontesAgente :many
 SELECT fa.fonte_id FROM fontes_agente fa
-JOIN agentes a ON a.tenant_id = fa.tenant_id AND a.id = fa.agente_id
 JOIN fontes_conhecimento f ON f.tenant_id = fa.tenant_id AND f.id = fa.fonte_id
-WHERE fa.tenant_id = $1 AND a.papel = $2 AND f.estado <> 'arquivada'
+WHERE fa.tenant_id = $1 AND fa.agente_id = $2 AND f.estado <> 'arquivada'
 ORDER BY f.nome
 `
 
 type LerFontesAgenteParams struct {
 	TenantID pgtype.UUID
-	Papel    string
+	AgenteID pgtype.UUID
 }
 
+// O agente_id vem do módulo agente (agente.IDDoPapel): a tabela agentes não é deste módulo (decisão 003).
 func (q *Queries) LerFontesAgente(ctx context.Context, arg LerFontesAgenteParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, lerFontesAgente, arg.TenantID, arg.Papel)
+	rows, err := q.db.Query(ctx, lerFontesAgente, arg.TenantID, arg.AgenteID)
 	if err != nil {
 		return nil, err
 	}
@@ -441,18 +425,17 @@ func (q *Queries) LigarBuscaIterativa(ctx context.Context) error {
 }
 
 const limparFontesAgente = `-- name: LimparFontesAgente :exec
-DELETE FROM fontes_agente fa USING agentes a
-WHERE fa.tenant_id = $1 AND a.tenant_id = fa.tenant_id AND a.id = fa.agente_id AND a.papel = $2
+DELETE FROM fontes_agente WHERE tenant_id = $1 AND agente_id = $2
 `
 
 type LimparFontesAgenteParams struct {
 	TenantID pgtype.UUID
-	Papel    string
+	AgenteID pgtype.UUID
 }
 
 // Troca inteira: na mesma transação de VincularFontesAgente.
 func (q *Queries) LimparFontesAgente(ctx context.Context, arg LimparFontesAgenteParams) error {
-	_, err := q.db.Exec(ctx, limparFontesAgente, arg.TenantID, arg.Papel)
+	_, err := q.db.Exec(ctx, limparFontesAgente, arg.TenantID, arg.AgenteID)
 	return err
 }
 
@@ -518,41 +501,26 @@ func (q *Queries) ListarFontes(ctx context.Context, arg ListarFontesParams) ([]L
 const marcarEstadoFonte = `-- name: MarcarEstadoFonte :execrows
 UPDATE fontes_conhecimento SET estado = $1, motivo = $2, atualizada_em = now()
 WHERE tenant_id = $3 AND id = $4 AND estado <> 'arquivada'
+  AND ($5::text IS NULL OR hash_conteudo = $5::text)
 `
 
 type MarcarEstadoFonteParams struct {
-	Estado   string
-	Motivo   string
-	TenantID pgtype.UUID
-	ID       pgtype.UUID
+	Estado       string
+	Motivo       string
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	HashConteudo pgtype.Text
 }
 
-// Fonte arquivada não volta por um job atrasado.
+// Fonte arquivada não volta por um job atrasado. Com hash, só marca se o conteúdo ainda é o que o job leu.
 func (q *Queries) MarcarEstadoFonte(ctx context.Context, arg MarcarEstadoFonteParams) (int64, error) {
 	result, err := q.db.Exec(ctx, marcarEstadoFonte,
 		arg.Estado,
 		arg.Motivo,
 		arg.TenantID,
 		arg.ID,
+		arg.HashConteudo,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const marcarVersaoFalhou = `-- name: MarcarVersaoFalhou :execrows
-UPDATE versoes_conhecimento SET estado = 'falhou'
-WHERE tenant_id = $1 AND id = $2 AND estado = 'montando'
-`
-
-type MarcarVersaoFalhouParams struct {
-	TenantID pgtype.UUID
-	ID       pgtype.UUID
-}
-
-func (q *Queries) MarcarVersaoFalhou(ctx context.Context, arg MarcarVersaoFalhouParams) (int64, error) {
-	result, err := q.db.Exec(ctx, marcarVersaoFalhou, arg.TenantID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -563,20 +531,20 @@ const temFontes = `-- name: TemFontes :one
 SELECT EXISTS (
     SELECT 1 FROM fontes_conhecimento f
     WHERE f.tenant_id = $1 AND f.versao_ativa_id IS NOT NULL AND f.estado <> 'arquivada'
-      AND ($2::text IS NULL OR f.id IN (
-          SELECT fa.fonte_id FROM fontes_agente fa JOIN agentes a ON a.tenant_id = fa.tenant_id AND a.id = fa.agente_id
-          WHERE fa.tenant_id = $1 AND a.papel = $2::text))
+      AND ($2::uuid IS NULL OR f.id IN (
+          SELECT fa.fonte_id FROM fontes_agente fa
+          WHERE fa.tenant_id = $1 AND fa.agente_id = $2::uuid))
 )
 `
 
 type TemFontesParams struct {
 	TenantID pgtype.UUID
-	Papel    pgtype.Text
+	AgenteID pgtype.UUID
 }
 
-// Se o agente do papel tem alguma fonte com versão ativa (papel nulo: o tenant).
+// Se o agente tem alguma fonte com versão ativa (agente nulo: o tenant).
 func (q *Queries) TemFontes(ctx context.Context, arg TemFontesParams) (bool, error) {
-	row := q.db.QueryRow(ctx, temFontes, arg.TenantID, arg.Papel)
+	row := q.db.QueryRow(ctx, temFontes, arg.TenantID, arg.AgenteID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -584,20 +552,19 @@ func (q *Queries) TemFontes(ctx context.Context, arg TemFontesParams) (bool, err
 
 const vincularFontesAgente = `-- name: VincularFontesAgente :execrows
 INSERT INTO fontes_agente (tenant_id, agente_id, fonte_id)
-SELECT f.tenant_id, a.id, f.id FROM fontes_conhecimento f
-JOIN agentes a ON a.tenant_id = f.tenant_id AND a.papel = $1
+SELECT f.tenant_id, $1, f.id FROM fontes_conhecimento f
 WHERE f.tenant_id = $2 AND f.id = ANY ($3::uuid[]) AND f.estado <> 'arquivada'
 `
 
 type VincularFontesAgenteParams struct {
-	Papel    string
+	AgenteID pgtype.UUID
 	TenantID pgtype.UUID
 	FonteIds []pgtype.UUID
 }
 
 // Só vincula fonte do tenant e não arquivada: menos linhas que ids pedidos, o caso de uso desfaz a transação.
 func (q *Queries) VincularFontesAgente(ctx context.Context, arg VincularFontesAgenteParams) (int64, error) {
-	result, err := q.db.Exec(ctx, vincularFontesAgente, arg.Papel, arg.TenantID, arg.FonteIds)
+	result, err := q.db.Exec(ctx, vincularFontesAgente, arg.AgenteID, arg.TenantID, arg.FonteIds)
 	if err != nil {
 		return 0, err
 	}

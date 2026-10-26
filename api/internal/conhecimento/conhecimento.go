@@ -3,11 +3,13 @@ package conhecimento
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
+	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
 )
 
@@ -43,12 +45,8 @@ type Embedder interface {
 	Embedar(ctx context.Context, textos []string) (embedding.Resultado, error)
 }
 
-// Trecho é um pedaço do material devolvido à busca; nunca leva id interno (spec 022, cenário 15).
-type Trecho struct {
-	Conteudo string
-	Nota     float64
-	Fonte    string
-}
+// Trecho é o mesmo do turno do agente (texto, nota e nome da fonte, nunca id interno; cenário 15) e o do contrato.
+type Trecho = agente.Trecho
 
 // Resultado da busca: os trechos acima do limiar e a melhor nota mesmo abaixo dele (nil sem candidato).
 type Resultado struct {
@@ -63,6 +61,7 @@ type Servico struct {
 	embedder Embedder
 	arquivos *disco
 	fila     *river.Client[pgx.Tx]
+	prazoPDF time.Duration // o teste encurta para provar o cenário 6 sem esperar 60 s
 }
 
 // acimaDoLimiar aplica o limiar no código: o banco devolve o top-k sem corte para a melhor nota medir o que faltou.
@@ -86,7 +85,7 @@ func New(pool *pgxpool.Pool, e Embedder, midiaDir string) (*Servico, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Servico{pool: pool, embedder: e, arquivos: d}, nil
+	return &Servico{pool: pool, embedder: e, arquivos: d, prazoPDF: prazoPDF}, nil
 }
 
 // LigarFila entrega o cliente do River depois de criado: a fila precisa do worker, e o worker do Servico.
