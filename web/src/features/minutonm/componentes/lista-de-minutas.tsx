@@ -8,9 +8,10 @@ interface Props {
   // sem contato: todas as minutas do escritório
   contatoId?: string;
   aoAbrir: (id: string) => void;
+  aoAbrirLote?: (loteId: string) => void;
 }
 
-export function ListaDeMinutas({ contatoId, aoAbrir }: Props) {
+export function ListaDeMinutas({ contatoId, aoAbrir, aoAbrirLote }: Props) {
   const consulta = useMinutas(contatoId);
   if (consulta.isPending) {
     return (
@@ -37,6 +38,7 @@ export function ListaDeMinutas({ contatoId, aoAbrir }: Props) {
       minutas={minutas}
       doEscritorio={contatoId === undefined}
       aoAbrir={aoAbrir}
+      aoAbrirLote={aoAbrirLote}
       maisPaginas={consulta.hasNextPage}
       lendoMais={consulta.isFetchingNextPage}
       aoPedirMais={() => void consulta.fetchNextPage()}
@@ -58,40 +60,40 @@ interface PropsDaTabela {
   minutas: Minuta[];
   doEscritorio: boolean;
   aoAbrir: (id: string) => void;
+  aoAbrirLote?: (loteId: string) => void;
   maisPaginas: boolean;
   lendoMais: boolean;
   aoPedirMais: () => void;
 }
 
-function Tabela({
-  minutas,
-  doEscritorio,
-  aoAbrir,
-  maisPaginas,
-  lendoMais,
-  aoPedirMais,
-}: PropsDaTabela) {
+function Tabela(p: PropsDaTabela) {
   return (
     <div className="divide-y border-y">
       <div
         aria-hidden
         className={`${COLUNAS} hidden py-2 text-xs font-medium text-muted-foreground md:grid`}
       >
-        <span>{doEscritorio ? "Minuta e cliente" : "Minuta"}</span>
+        <span>{p.doEscritorio ? "Minuta e cliente" : "Minuta"}</span>
         <span>Estado</span>
         <span>Pedida em</span>
         <span className="text-right">Custo</span>
         <span />
       </div>
       <ul className="divide-y">
-        {minutas.map((m) => (
-          <LinhaDaMinuta key={m.id} minuta={m} mostrarCliente={doEscritorio} aoAbrir={aoAbrir} />
+        {p.minutas.map((m) => (
+          <LinhaDaMinuta
+            key={m.id}
+            minuta={m}
+            mostrarCliente={p.doEscritorio}
+            aoAbrir={p.aoAbrir}
+            aoAbrirLote={p.aoAbrirLote}
+          />
         ))}
       </ul>
-      {maisPaginas && (
+      {p.maisPaginas && (
         <div className="py-3 text-center">
-          <Button variante="contorno" disabled={lendoMais} onClick={aoPedirMais}>
-            {lendoMais ? "Lendo…" : "Mostrar mais minutas"}
+          <Button variante="contorno" disabled={p.lendoMais} onClick={p.aoPedirMais}>
+            {p.lendoMais ? "Lendo…" : "Mostrar mais p.minutas"}
           </Button>
         </div>
       )}

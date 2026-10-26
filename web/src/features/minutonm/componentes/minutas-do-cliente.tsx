@@ -1,6 +1,6 @@
 import { AvisoDeTerceiros } from "./aviso-de-terceiros";
 import { DocumentosDoProcesso } from "./documentos-do-processo";
-import { FormularioDeMinuta } from "./formulario-de-minuta";
+import { PedirMinuta } from "./pedir-minuta";
 import { ListaDeMinutas } from "./lista-de-minutas";
 
 interface Props {
@@ -16,7 +16,7 @@ export function MinutasDoCliente({ contatoId, aoAbrir }: Props) {
         <AvisoDeTerceiros />
         <ListaDeMinutas contatoId={contatoId} aoAbrir={aoAbrir} />
       </section>
-      <FormularioDeMinuta contatoId={contatoId} />
+      <PedirMinuta contatoId={contatoId} aoAbrir={aoAbrir} />
       <DocumentosDoProcesso contatoId={contatoId} />
     </div>
   );
