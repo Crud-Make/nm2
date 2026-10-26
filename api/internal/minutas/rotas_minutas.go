@@ -16,8 +16,9 @@ import (
 
 // Corpo máximo de cada escrita, como no x-limites do contrato.
 const (
-	corpoMaxPedir  = 16 << 10
-	corpoMaxSalvar = 2 << 20
+	corpoMaxPedir    = 16 << 10
+	corpoMaxSalvar   = 2 << 20
+	corpoMaxSugestao = 32 << 10
 )
 
 // Rotas entrega as rotas das minutas (spec 019), protegidas por sessão, papel e limite por sessão.
@@ -35,6 +36,14 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodPost, Caminho: "/v1/minutas/{id}/tentar-de-novo", Handler: proteger(30, m.tentarDeNovoHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/minutas/{id}/descartar", Handler: proteger(30, m.descartarHTTP)},
 		{Metodo: http.MethodGet, Caminho: "/v1/minutas/{id}/docx", Handler: proteger(30, m.exportarDocxHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/minutas/{id}/sugestao", Handler: limitarCorpo(corpoMaxSugestao, proteger(20, m.sugerirHTTP))},
+		{Metodo: http.MethodGet, Caminho: "/v1/habilidades", Handler: proteger(120, m.listarHabilidadesHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/habilidades", Handler: limitarCorpo(corpoMaxPedir, proteger(30, m.criarHabilidadeHTTP))},
+		{Metodo: http.MethodPut, Caminho: "/v1/habilidades/{id}", Handler: limitarCorpo(corpoMaxPedir, proteger(30, m.editarHabilidadeHTTP))},
+		{Metodo: http.MethodDelete, Caminho: "/v1/habilidades/{id}", Handler: proteger(30, m.desativarHabilidadeHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/lotes", Handler: limitarCorpo(corpoMaxPedir, proteger(5, m.pedirLoteHTTP))},
+		{Metodo: http.MethodGet, Caminho: "/v1/lotes/{id}", Handler: proteger(120, m.verLoteHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/lotes/{id}/aprovar-molde", Handler: proteger(30, m.aprovarMoldeHTTP)},
 	}
 }
 
