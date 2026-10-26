@@ -1,6 +1,6 @@
 # 019 — MinutoNM: o NM 2.0 escreve a peça a partir do caso, no lugar do MinutaIA
 
-- **Status:** itens 1–11 aprovados pelo Thiago em 25/10/2026 ("aporvado", com os padrões propostos nos `A DEFINIR`); itens 12–18 aprovados pelo Thiago em 25/10/2026 ("aprovado")
+- **Status:** aprovada pelo Thiago em 25/10/2026: itens 1–11 ("aporvado", com os padrões propostos nos `A DEFINIR`) e itens 12–18 ("aprovado")
 
 ## Definição do dono
 
