@@ -127,12 +127,12 @@ func (c consumo) avisar(ctx context.Context, tenant pgtype.UUID, u usoDoMes) {
 	}
 	if u.centavos >= u.teto*limiarDoAviso {
 		c.avisarUmaVez(ctx, tenant, false, aviso.Novo{
-			TenantID: tenant, Tipo: aviso.AgenteFalhou, Gravidade: aviso.Atencao, Titulo: tituloAviso80, Corpo: corpoAviso80,
+			TenantID: tenant, Tipo: aviso.AgenteLimite, Gravidade: aviso.Atencao, Titulo: tituloAviso80, Corpo: corpoAviso80,
 		})
 	}
 	if u.bloqueado() {
 		c.avisarUmaVez(ctx, tenant, true, aviso.Novo{
-			TenantID: tenant, Tipo: aviso.AgenteFalhou, Gravidade: aviso.Critico, Titulo: motivoLimite, Corpo: corpoAvisoLimit,
+			TenantID: tenant, Tipo: aviso.AgenteLimite, Gravidade: aviso.Critico, Titulo: motivoLimite, Corpo: corpoAvisoLimit,
 		})
 	}
 }
@@ -147,7 +147,7 @@ func (c consumo) avisarUmaVez(ctx context.Context, tenant pgtype.UUID, teto bool
 		if err != nil || linhas == 0 {
 			return err
 		}
-		if err := aviso.Resolver(ctx, tx, tenant, aviso.AgenteFalhou, pgtype.UUID{}); err != nil {
+		if err := aviso.Resolver(ctx, tx, tenant, aviso.AgenteLimite, pgtype.UUID{}); err != nil {
 			return err
 		}
 		virou = true

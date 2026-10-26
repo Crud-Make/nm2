@@ -35,7 +35,7 @@ func gastoDoMes(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID) float64 {
 func avisosDoGasto(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID) []string {
 	t.Helper()
 	linhas, err := pool.Query(t.Context(), `SELECT gravidade || ':' || status || ':' || titulo FROM avisos
-		WHERE tenant_id = $1 AND tipo = 'agente_falhou' AND ref_id IS NULL ORDER BY criado_em, id`, tenant)
+		WHERE tenant_id = $1 AND tipo = 'agente_limite' AND ref_id IS NULL ORDER BY criado_em, id`, tenant)
 	if err != nil {
 		t.Fatal(err)
 	}
