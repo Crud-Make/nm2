@@ -38,7 +38,7 @@ func (m *Modulo) publicar(ctx context.Context, tenant, usuario pgtype.UUID, pape
 	if err != nil {
 		return Agente{}, fmt.Errorf("canal conectado: %w", err)
 	}
-	err = m.comAgenteTravado(ctx, tenant, papel, func(q *db.Queries, agente pgtype.UUID) error {
+	return m.comAgenteTravado(ctx, tenant, papel, canal, func(q *db.Queries, agente pgtype.UUID) error {
 		if copiar > 0 {
 			_, err := q.CopiarParaRascunho(ctx, db.CopiarParaRascunhoParams{CriadaPor: usuario, TenantID: tenant, AgenteID: agente, Numero: copiar})
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -58,21 +58,15 @@ func (m *Modulo) publicar(ctx context.Context, tenant, usuario pgtype.UUID, pape
 		slog.InfoContext(ctx, "agente: versão publicada", "tenant_id", tenant.String(), "papel", papel, "versao", numero)
 		return nil
 	})
-	if err != nil {
-		return Agente{}, err
-	}
-	return m.Ler(ctx, tenant, papel)
 }
 
 func (m *Modulo) conferirBloqueio(ctx context.Context, q *db.Queries, tenant pgtype.UUID, papel string, canal bool) error {
-	as, err := m.lerAtuais(ctx, q, tenant, canal)
+	a, err := m.lerPapel(ctx, q, tenant, papel, canal)
 	if err != nil {
 		return err
 	}
-	for _, a := range as {
-		if a.Papel == papel && a.BloqueioPublicar != "" {
-			return &ErroBloqueio{Motivo: a.BloqueioPublicar}
-		}
+	if a.BloqueioPublicar != "" {
+		return &ErroBloqueio{Motivo: a.BloqueioPublicar}
 	}
 	return nil
 }
