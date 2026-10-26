@@ -19,13 +19,7 @@ func corpoWord(b *strings.Builder, doc No) {
 func bloco(b *strings.Builder, n No) {
 	switch n.Type {
 	case "heading":
-		nivel := 1
-		if v, ok := n.Attrs["level"].(float64); ok {
-			nivel = int(v)
-		} else if v, ok := n.Attrs["level"].(int); ok {
-			nivel = v
-		}
-		paragrafoWord(b, "", n.Content, true, tamanhoTitulo[nivel])
+		paragrafoWord(b, "", n.Content, true, tamanhoTitulo[inteiro(n.Attrs["level"], 1)])
 	case "bulletList", "orderedList":
 		for i, item := range n.Content {
 			prefixo := "• "
@@ -43,6 +37,8 @@ func bloco(b *strings.Builder, n No) {
 				}
 			}
 		}
+	case "table":
+		tabela(b, n)
 	case "blockquote":
 		for _, filho := range n.Content {
 			bloco(b, filho)
@@ -99,4 +95,63 @@ func temMarca(n No, tipo string) bool {
 		}
 	}
 	return false
+}
+
+// tabela escreve a tabela do TipTap (table > tableRow > tableHeader|tableCell) com bordas simples e
+// o cabeçalho sombreado; a célula do Word exige ao menos um parágrafo.
+func tabela(b *strings.Builder, n No) {
+	colunas := 0
+	for _, linha := range n.Content {
+		total := 0
+		for _, c := range linha.Content {
+			total += inteiro(c.Attrs["colspan"], 1)
+		}
+		colunas = max(colunas, total)
+	}
+	b.WriteString(`<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>`)
+	for _, lado := range []string{"top", "left", "bottom", "right", "insideH", "insideV"} {
+		b.WriteString(`<w:` + lado + ` w:val="single" w:sz="4" w:space="0" w:color="000000"/>`)
+	}
+	b.WriteString(`</w:tblBorders></w:tblPr><w:tblGrid>`)
+	for range colunas {
+		b.WriteString(`<w:gridCol w:w="` + strconv.Itoa(9638/max(colunas, 1)) + `"/>`)
+	}
+	b.WriteString(`</w:tblGrid>`)
+	for _, linha := range n.Content {
+		b.WriteString("<w:tr>")
+		for _, c := range linha.Content {
+			celula(b, c)
+		}
+		b.WriteString("</w:tr>")
+	}
+	b.WriteString("</w:tbl>")
+}
+
+func celula(b *strings.Builder, c No) {
+	b.WriteString(`<w:tc><w:tcPr>`)
+	if span := inteiro(c.Attrs["colspan"], 1); span > 1 {
+		b.WriteString(`<w:gridSpan w:val="` + strconv.Itoa(span) + `"/>`)
+	}
+	if c.Type == "tableHeader" {
+		b.WriteString(`<w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/>`)
+	}
+	b.WriteString(`</w:tcPr>`)
+	for _, filho := range c.Content {
+		bloco(b, filho)
+	}
+	if len(c.Content) == 0 {
+		b.WriteString("<w:p/>")
+	}
+	b.WriteString("</w:tc>")
+}
+
+// inteiro lê um número do attrs: float64 quando vem do JSON, int quando o documento nasce no servidor.
+func inteiro(v any, padrao int) int {
+	switch x := v.(type) {
+	case float64:
+		return int(x)
+	case int:
+		return x
+	}
+	return padrao
 }

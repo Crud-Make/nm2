@@ -71,5 +71,5 @@ func (m *Modulo) salvarHTTP(w http.ResponseWriter, r *http.Request) {
 // documentoValido decodifica no formato do TipTap que o .docx lê: o que passa aqui nunca quebra a exportação.
 func documentoValido(b json.RawMessage) bool {
 	var doc No
-	return json.Unmarshal(b, &doc) == nil && doc.Type == "doc"
+	return json.Unmarshal(b, &doc) == nil && doc.Type == "doc" && conhecido(doc)
 }
