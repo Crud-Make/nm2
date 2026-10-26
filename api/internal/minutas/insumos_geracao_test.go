@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 )
 
 // Itens 3, 4, 5 e 9 da spec 019: modelo, estilo do advogado, habilidades e molde do lote entram no prompt.
@@ -141,5 +144,31 @@ func TestLoteUsaMoldeComoEstrutura(t *testing.T) {
 	conteudo := string(e.ver(t, m.ID).Conteudo)
 	if strings.Contains(conteudo, outro) || strings.Contains(conteudo, cpfOutro) || !strings.Contains(conteudo, nomeCliente) {
 		t.Errorf("minuta do 2º cliente com dado do cliente do molde: %s", conteudo)
+	}
+}
+
+// O lote vira concluido quando a última minuta dele sai de gerando, pronta ou falhou.
+func TestLoteConcluiQuandoAUltimaTermina(t *testing.T) {
+	e := novoAmbiente(t, append(redacao("Minuta"), iateste.Falha(ia.ErrIndisponivel))...)
+	c2 := e.uuid(t, `INSERT INTO contatos (tenant_id, canal, id_externo, nome) VALUES ($1, 'whatsapp', '5511900000001', 'Ana Lima') RETURNING id`, e.a.tenant)
+	lote := e.uuid(t, `INSERT INTO lotes_minuta (tenant_id, titulo, contato_ids, estado, chave_idempotencia, criado_por)
+		VALUES ($1, 'Lote', ARRAY[$2::uuid, $3::uuid], 'gerando', uuidv7(), $4) RETURNING id`, e.a.tenant, e.a.contato, c2, e.a.usuario)
+	primeira := e.pedir(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c36")
+	segunda := e.uuid(t, `INSERT INTO minutas (tenant_id, contato_id, titulo, chave_idempotencia, lote_id)
+		VALUES ($1, $2, 'Lote', uuidv7(), $3) RETURNING id`, e.a.tenant, c2, lote)
+	e.exec(t, "UPDATE minutas SET lote_id = $1 WHERE id = $2", lote, primeira.ID)
+	estadoLote := func() (s string) {
+		if err := e.pool.QueryRow(t.Context(), "SELECT estado FROM lotes_minuta WHERE id = $1", lote).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	e.gerar(t, primeira.ID)
+	if s := estadoLote(); s != "gerando" {
+		t.Fatalf("lote = %s com uma minuta ainda gerando", s)
+	}
+	e.gerar(t, segunda.String())
+	if s := estadoLote(); s != "concluido" {
+		t.Errorf("lote = %s depois da última (falhou), quero concluido", s)
 	}
 }
