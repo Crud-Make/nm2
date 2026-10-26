@@ -57,10 +57,10 @@ func escritorio(dados []byte) string {
 		return ""
 	}
 	for _, f := range z.File {
-		switch {
-		case f.Name == "word/document.xml":
+		switch f.Name {
+		case "word/document.xml":
 			return ".docx"
-		case f.Name == "xl/workbook.xml":
+		case "xl/workbook.xml":
 			return ".xlsx"
 		}
 	}

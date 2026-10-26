@@ -27,7 +27,7 @@ func montarModelo(cfg config.Config) ia.Modelo {
 // ligarAgentes registra o turno do Atendimento e o fechamento do Operador (spec 018).
 func ligarAgentes(workers *river.Workers, pool *pgxpool.Pool, m modulos) {
 	river.AddWorker(workers, agente.NewTurno(agente.Dependencias{
-		Pool: pool, Modelo: m.modelo, Conversas: m.conversas, Agenda: m.agenda,
+		Pool: pool, Modelo: m.modelo, Conversas: m.conversas, Agenda: m.agenda, Conhecimento: baseDoAgente{m.base},
 	}))
 	river.AddWorker(workers, agente.NewFechador(pool, m.modelo))
 }

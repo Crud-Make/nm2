@@ -24,7 +24,7 @@ const (
 	estadoIndexando     = "indexando"
 	estadoPronta        = "pronta"
 	estadoSemTexto      = "sem_texto"
-	estadoSemCredencial = "sem_credencial"
+	estadoSemCredencial = "sem_credencial" //nolint:gosec // nome de estado, não credencial
 	estadoFalhou        = "falhou"
 	estadoArquivada     = "arquivada"
 )
@@ -65,8 +65,8 @@ type Servico struct {
 	fila     *river.Client[pgx.Tx]
 }
 
-// cortar aplica o limiar no código: o banco devolve o top-k sem corte para a melhor nota medir o que faltou.
-func cortar(candidatos []Trecho, limite int) Resultado {
+// acimaDoLimiar aplica o limiar no código: o banco devolve o top-k sem corte para a melhor nota medir o que faltou.
+func acimaDoLimiar(candidatos []Trecho, limite int) Resultado {
 	r := Resultado{Limiar: Limiar, Itens: []Trecho{}}
 	if len(candidatos) > 0 {
 		melhor := candidatos[0].Nota

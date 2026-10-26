@@ -25,7 +25,7 @@ func (s *Servico) Rotas(v sessao.Validador) []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/conhecimento/fontes", Handler: p(at, 120, s.listarHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/conhecimento/fontes", Handler: cortarCorpo(corpoTexto, p(adm, 30, s.criarHTTP))},
-		{Metodo: http.MethodPost, Caminho: "/v1/conhecimento/fontes/arquivo", Handler: cortarCorpo(arquivoMaximo+corpoBusca, p(adm, 30, s.enviarHTTP))},
+		{Metodo: http.MethodPost, Caminho: "/v1/conhecimento/fontes/arquivo", Handler: cortarCorpo(arquivoMaximo, p(adm, 30, s.enviarHTTP))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/conhecimento/fontes/{id}", Handler: cortarCorpo(corpoTexto, p(adm, 30, s.editarHTTP))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/conhecimento/fontes/{id}", Handler: p(adm, 30, s.arquivarHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/conhecimento/fontes/{id}/reindexar", Handler: p(adm, 10, s.reindexarHTTP)},

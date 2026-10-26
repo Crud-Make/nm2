@@ -26,10 +26,12 @@ const (
 	AutomacaoFalhando Tipo = "automacao_falhando"
 	// MinutaFalhou: a geração da minuta parou (provedor de IA fora, sem chave ou recusou; spec 019).
 	MinutaFalhou Tipo = "minuta_falhou"
+	// ConhecimentoSemChave: a base de conhecimento não indexa sem OPENAI_API_KEY válida (spec 022, cenário 9).
+	ConhecimentoSemChave Tipo = "conhecimento_sem_chave"
 )
 
 var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, AgenteFalhou,
-	WebhookPausado, AutomacaoFalhando, MinutaFalhou}
+	WebhookPausado, AutomacaoFalhando, MinutaFalhou, ConhecimentoSemChave}
 
 func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
 
