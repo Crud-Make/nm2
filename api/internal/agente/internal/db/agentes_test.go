@@ -117,7 +117,7 @@ func TestAgentesIsolamentoDeTenant(t *testing.T) {
 func fechar(t *testing.T, q *db.Queries, tenant, turno pgtype.UUID) int64 {
 	t.Helper()
 	n, err := q.FecharTurno(t.Context(), db.FecharTurnoParams{TenantID: tenant, ID: turno, Resultado: "respondeu",
-		Vetos: []byte(`[]`), Ferramentas: []byte(`["responder_cliente"]`)})
+		Vetos: []byte(`[]`), Ferramentas: []byte(`["responder_cliente"]`), FalhasFerramentas: []byte(`[]`)})
 	if err != nil {
 		t.Fatal(err)
 	}
