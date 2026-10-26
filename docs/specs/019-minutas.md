@@ -1,6 +1,6 @@
 # 019 — MinutoNM: o NM 2.0 escreve a peça a partir do caso, no lugar do MinutaIA
 
-- **Status:** aprovada pelo Thiago em 25/10/2026 ("aporvado", com os padrões propostos nos `A DEFINIR`)
+- **Status:** itens 1–11 aprovados pelo Thiago em 25/10/2026 ("aporvado", com os padrões propostos nos `A DEFINIR`); itens 12–18 aprovados pelo Thiago em 25/10/2026 ("aprovado")
 
 ## Definição do dono
 
@@ -51,6 +51,34 @@ Funções do plano Individual I trazidas como padrão proposto (o Thiago corta o
 11. **Zero trabalho manual** (`rules/produto.md`). **Dado** um lead que vira cliente com tipo de caso conhecido,
     **quando** o agente fecha o atendimento (spec 018), **então** a minuta inicial já fica pronta para revisão,
     sem ninguém pedir. Gerar é também ferramenta do agente (`x-agente`, decisão 007).
+
+Acoplados em 25/10/2026 (Thiago: "verifique a documentacao do minuta ia e verifique o que ele faz e ai so acoplar";
+fonte: `minutaia.com.br`, relida em 25/10/2026). Padrão proposto:
+
+12. **Geração em etapas** (MinutaIA: "Múltiplos perfis integrados"). **Dado** um pedido, **então** a geração roda em
+    passos: (1) extrair os fatos do contexto, (2) montar a estrutura pelo modelo, (3) redigir; a tela mostra o passo atual.
+13. **Editor completo** (MinutaIA: "Novo editor"). Além do item 8: tabelas, cabeçalho e rodapé com número de página,
+    comentários do advogado no texto, e **sugestão da IA** num trecho selecionado ("reescrever", "resumir",
+    "fortalecer o argumento") que aparece marcada para aceitar ou recusar; nada muda sem o aceite.
+14. **Anonimização mais larga** (MinutaIA: tarja-1 detecta "nomes, endereços, CPFs, valores"). Também tarjar endereço
+    escrito no texto dos PDFs e valores em reais; checar o texto já tarjado antes de sair e barrar se sobrar CPF, e-mail
+    ou telefone (regra do nm-connect, `lib/ai/anonymize/index.ts:161`).
+15. **Processo em segredo de justiça** (MinutaIA: "Para processos sob sigilo"). Fecha o `A DEFINIR` do item 7:
+    o advogado marca o documento ou o caso como sigiloso; aí também os nomes de terceiros nos PDFs são tarjados
+    e voltam ao texto real na resposta; a minuta fica visível só para quem a criou e para o admin.
+16. **Apagar os dados** (MinutaIA: "Controle total dos seus dados"). O advogado apaga uma minuta, as versões e os
+    PDFs dela de vez (banco e disco); a ação pede confirmação e grava o evento `minuta.apagada.v1` sem dado pessoal.
+17. **Revisão de peça** (MinutaIA PRO: "Revisão", só a parte que não depende de base de jurisprudência). **Dado** uma
+    peça enviada pelo advogado (dele ou da parte contrária), **então** volta com apontamentos trecho a trecho e cada
+    citação de lei ou julgado marcada `[CONFERIR]` quando não veio de documento do caso.
+
+18. **Fluxo de uso igual ao do MinutaIA** (Thiago, 25/10/2026: "vamos deixa o fluxo igual", resposta "Igual ao MinutaIA").
+    Gerar segue os passos dele, nesta ordem: **Contexto** (o caso já vem montado, item 1) → **Modelo** (escolher a peça,
+    item 3) → **Geração em etapas** com o passo atual na tela (item 12) → **Editor** (itens 8 e 13) → exportar.
+    "Contexto + Modelo = Minuta" é o resumo que aparece na tela de pedir.
+
+Ficam de fora, de propósito: Jurisprudência Inteligente, Conecta (extensão), ON, MAP, DEEP, Consenso, Calculadora,
+Autocompletar e o painel para Word (ver "Fora do escopo"); Prints do Processo continua na fase seguinte.
 
 Cenários de falha (padrão proposto):
 - **Provedor fora ou sem chave:** a minuta fica "não gerada" com o motivo e o botão de tentar de novo; aviso na Central (spec 013).
@@ -121,7 +149,7 @@ Eventos sem dado pessoal: ids, estado, tokens e custo. `minuta.gerada.v1` sai do
 - Peça errada assinada sem revisão: a minuta nasce como "rascunho para revisão" e nunca é enviada sozinha ao cliente.
 - Dado pessoal no provedor de IA: anonimização (item 7) e termos da decisão 010.
 - Tamanho: a feature é grande; padrão proposto é entregar em 3 partes — (a) itens 1, 2, 3, 6, 7, 8 e 10;
-  (b) 4, 5 e 9; (c) 11.
+  (b) 4, 5, 9, 12, 13 e 18; (c) 11; (d) 14, 15, 16 e 17.
 - Voltar atrás: o escritório mantém o MinutaIA até a parte (a) estar em uso.
 
 ## Valor e medição
