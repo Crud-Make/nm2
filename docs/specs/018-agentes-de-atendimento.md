@@ -146,8 +146,8 @@ Padrão proposto: as regras do nm-connect (`arquivo:linha` relativo ao `Crud-Mak
 - **Falhas:** primeira execução: os papéis nascem na leitura, como na parte 1. Sem chave da IA: testar dá `409` e a tela
   diz "A IA ainda não foi configurada no servidor"; editar e publicar seguem. IA recusou a chave, passou do limite ou
   não respondeu em 120 s: `503`, a tela mostra o erro e nada é gravado. Texto fora da régua: `400` com o campo.
-  Publicar com o canal caído no meio: o servidor confere de novo na transação (`409`). Dois publicando ao mesmo
-  tempo: a linha do agente travada na transação; o segundo vê "rascunho igual ao publicado" ou "sem rascunho".
+  Canal: o servidor confere de novo ao publicar (`409`), antes da transação, porque ler o canal pode chamar a Meta
+  (decisão 003); o canal que cair entre a leitura e o commit não é pego. Dois publicando ao mesmo tempo: a linha do agente travada na transação; o segundo vê "rascunho igual ao publicado" ou "sem rascunho".
 
 ## Fora do escopo
 

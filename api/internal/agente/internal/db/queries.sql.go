@@ -47,30 +47,6 @@ func (q *Queries) AtendimentoLigado(ctx context.Context, tenantID pgtype.UUID) (
 	return ligado, err
 }
 
-const compararRascunho = `-- name: CompararRascunho :one
-SELECT (r.instrucoes = p.instrucoes
-        AND ARRAY(SELECT DISTINCT x FROM unnest(r.palavras_passagem) AS x ORDER BY x)
-          = ARRAY(SELECT DISTINCT y FROM unnest(p.palavras_passagem) AS y ORDER BY y))::bool AS igual_ao_publicado
-FROM versoes_agente r
-JOIN agentes a ON a.tenant_id = r.tenant_id AND a.id = r.agente_id
-JOIN versoes_agente p ON p.tenant_id = a.tenant_id AND p.id = a.versao_publicada_id
-WHERE r.tenant_id = $1 AND r.agente_id = $2 AND r.status = 'rascunho'
-`
-
-type CompararRascunhoParams struct {
-	TenantID pgtype.UUID
-	AgenteID pgtype.UUID
-}
-
-// Para o 409 do publicar (cenário 29): o rascunho tem as mesmas instruções e o mesmo conjunto de palavras da publicada.
-// Sem linha de volta: não há rascunho.
-func (q *Queries) CompararRascunho(ctx context.Context, arg CompararRascunhoParams) (bool, error) {
-	row := q.db.QueryRow(ctx, compararRascunho, arg.TenantID, arg.AgenteID)
-	var igual_ao_publicado bool
-	err := row.Scan(&igual_ao_publicado)
-	return igual_ao_publicado, err
-}
-
 const copiarParaRascunho = `-- name: CopiarParaRascunho :one
 INSERT INTO versoes_agente (tenant_id, agente_id, numero, status, instrucoes, palavras_passagem, criada_por)
 SELECT o.tenant_id, o.agente_id,

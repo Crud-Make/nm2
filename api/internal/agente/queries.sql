@@ -141,17 +141,6 @@ ON CONFLICT (tenant_id, agente_id) WHERE status = 'rascunho' DO UPDATE
     WHERE versoes_agente.status = 'rascunho'
 RETURNING numero;
 
--- name: CompararRascunho :one
--- Para o 409 do publicar (cenário 29): o rascunho tem as mesmas instruções e o mesmo conjunto de palavras da publicada.
--- Sem linha de volta: não há rascunho.
-SELECT (r.instrucoes = p.instrucoes
-        AND ARRAY(SELECT DISTINCT x FROM unnest(r.palavras_passagem) AS x ORDER BY x)
-          = ARRAY(SELECT DISTINCT y FROM unnest(p.palavras_passagem) AS y ORDER BY y))::bool AS igual_ao_publicado
-FROM versoes_agente r
-JOIN agentes a ON a.tenant_id = r.tenant_id AND a.id = r.agente_id
-JOIN versoes_agente p ON p.tenant_id = a.tenant_id AND p.id = a.versao_publicada_id
-WHERE r.tenant_id = sqlc.arg(tenant_id) AND r.agente_id = sqlc.arg(agente_id) AND r.status = 'rascunho';
-
 -- name: PublicarRascunho :one
 -- Cenário 28, num comando: a publicada vira superada, o rascunho vira publicada e o agente passa a apontar para ele.
 -- Os subcomandos veem a mesma foto, então a publicada de antes nunca é o rascunho. Sem linha de volta: não há rascunho.
