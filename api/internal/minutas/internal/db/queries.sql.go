@@ -42,8 +42,70 @@ func (q *Queries) AcharArquivo(ctx context.Context, arg AcharArquivoParams) (Arq
 	return i, err
 }
 
+const acharHabilidadesPorIds = `-- name: AcharHabilidadesPorIds :many
+SELECT id, nome FROM habilidades_minuta WHERE tenant_id = $1 AND id = ANY($2::uuid[]) ORDER BY criado_em, id
+`
+
+type AcharHabilidadesPorIdsParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+type AcharHabilidadesPorIdsRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+func (q *Queries) AcharHabilidadesPorIds(ctx context.Context, arg AcharHabilidadesPorIdsParams) ([]AcharHabilidadesPorIdsRow, error) {
+	rows, err := q.db.Query(ctx, acharHabilidadesPorIds, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AcharHabilidadesPorIdsRow
+	for rows.Next() {
+		var i AcharHabilidadesPorIdsRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const acharLote = `-- name: AcharLote :one
+SELECT id, tenant_id, modelo_id, titulo, instrucao, contato_ids, molde_minuta_id, estado, chave_idempotencia, criado_por, criado_em FROM lotes_minuta WHERE tenant_id = $1 AND id = $2
+`
+
+type AcharLoteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) AcharLote(ctx context.Context, arg AcharLoteParams) (LoteMinuta, error) {
+	row := q.db.QueryRow(ctx, acharLote, arg.TenantID, arg.ID)
+	var i LoteMinuta
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ModeloID,
+		&i.Titulo,
+		&i.Instrucao,
+		&i.ContatoIds,
+		&i.MoldeMinutaID,
+		&i.Estado,
+		&i.ChaveIdempotencia,
+		&i.CriadoPor,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const acharMinuta = `-- name: AcharMinuta :one
-SELECT id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em FROM minutas WHERE tenant_id = $1 AND id = $2
+SELECT id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id FROM minutas WHERE tenant_id = $1 AND id = $2
 `
 
 type AcharMinutaParams struct {
@@ -72,12 +134,16 @@ func (q *Queries) AcharMinuta(ctx context.Context, arg AcharMinutaParams) (Minut
 		&i.CriadaPor,
 		&i.CriadaEm,
 		&i.AtualizadaEm,
+		&i.Etapa,
+		&i.Estilo,
+		&i.HabilidadeIds,
+		&i.LoteID,
 	)
 	return i, err
 }
 
 const acharModelo = `-- name: AcharModelo :one
-SELECT m.id, m.nome, m.arquivo_id, m.ativo, a.estado, a.texto
+SELECT m.id, m.nome, m.arquivo_id, m.ativo, m.orientacao, a.estado, a.texto
 FROM modelos_peca m
 JOIN arquivos_minuta a ON a.tenant_id = m.tenant_id AND a.id = m.arquivo_id
 WHERE m.tenant_id = $1 AND m.id = $2
@@ -89,12 +155,13 @@ type AcharModeloParams struct {
 }
 
 type AcharModeloRow struct {
-	ID        pgtype.UUID
-	Nome      string
-	ArquivoID pgtype.UUID
-	Ativo     bool
-	Estado    string
-	Texto     string
+	ID         pgtype.UUID
+	Nome       string
+	ArquivoID  pgtype.UUID
+	Ativo      bool
+	Orientacao string
+	Estado     string
+	Texto      string
 }
 
 func (q *Queries) AcharModelo(ctx context.Context, arg AcharModeloParams) (AcharModeloRow, error) {
@@ -105,9 +172,35 @@ func (q *Queries) AcharModelo(ctx context.Context, arg AcharModeloParams) (Achar
 		&i.Nome,
 		&i.ArquivoID,
 		&i.Ativo,
+		&i.Orientacao,
 		&i.Estado,
 		&i.Texto,
 	)
+	return i, err
+}
+
+const acharMoldeDoLote = `-- name: AcharMoldeDoLote :one
+SELECT v.conteudo, m.contato_id FROM lotes_minuta l
+JOIN minutas m ON m.tenant_id = l.tenant_id AND m.id = l.molde_minuta_id
+JOIN versoes_minuta v ON v.tenant_id = m.tenant_id AND v.minuta_id = m.id AND v.numero = m.versao_atual
+WHERE l.tenant_id = $1 AND l.id = $2 AND l.estado <> 'aguardando_molde'
+`
+
+type AcharMoldeDoLoteParams struct {
+	TenantID pgtype.UUID
+	LoteID   pgtype.UUID
+}
+
+type AcharMoldeDoLoteRow struct {
+	Conteudo  []byte
+	ContatoID pgtype.UUID
+}
+
+// Conteúdo da versão atual do molde, a estrutura das demais; só depois de aprovado.
+func (q *Queries) AcharMoldeDoLote(ctx context.Context, arg AcharMoldeDoLoteParams) (AcharMoldeDoLoteRow, error) {
+	row := q.db.QueryRow(ctx, acharMoldeDoLote, arg.TenantID, arg.LoteID)
+	var i AcharMoldeDoLoteRow
+	err := row.Scan(&i.Conteudo, &i.ContatoID)
 	return i, err
 }
 
@@ -162,6 +255,31 @@ func (q *Queries) AcharVersao(ctx context.Context, arg AcharVersaoParams) (Versa
 	return i, err
 }
 
+const apagarEstilo = `-- name: ApagarEstilo :one
+DELETE FROM arquivos_minuta
+WHERE tenant_id = $1 AND id = $2 AND tipo = 'estilo' AND criado_por = $3
+RETURNING id, sha256
+`
+
+type ApagarEstiloParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	CriadoPor pgtype.UUID
+}
+
+type ApagarEstiloRow struct {
+	ID     pgtype.UUID
+	Sha256 string
+}
+
+// Apaga a linha e devolve o sha256 para o back apagar o arquivo do disco. Sem linha: já tirada (204 do mesmo jeito).
+func (q *Queries) ApagarEstilo(ctx context.Context, arg ApagarEstiloParams) (ApagarEstiloRow, error) {
+	row := q.db.QueryRow(ctx, apagarEstilo, arg.TenantID, arg.ID, arg.CriadoPor)
+	var i ApagarEstiloRow
+	err := row.Scan(&i.ID, &i.Sha256)
+	return i, err
+}
+
 const avancarVersao = `-- name: AvancarVersao :one
 UPDATE minutas SET versao_atual = versao_atual + 1, atualizada_em = now()
 WHERE tenant_id = $1 AND id = $2 AND estado = 'pronta' AND versao_atual = $3
@@ -182,8 +300,26 @@ func (q *Queries) AvancarVersao(ctx context.Context, arg AvancarVersaoParams) (i
 	return versao_atual, err
 }
 
+const concluirLote = `-- name: ConcluirLote :execrows
+UPDATE lotes_minuta SET estado = 'concluido'
+WHERE tenant_id = $1 AND id = $2 AND estado = 'gerando'
+`
+
+type ConcluirLoteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ConcluirLote(ctx context.Context, arg ConcluirLoteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, concluirLote, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const concluirMinuta = `-- name: ConcluirMinuta :one
-UPDATE minutas SET estado = 'pronta', versao_atual = 1, tokens_entrada = $1, tokens_saida = $2,
+UPDATE minutas SET estado = 'pronta', etapa = NULL, versao_atual = 1, tokens_entrada = $1, tokens_saida = $2,
     custo_centavos = $3, atualizada_em = now()
 WHERE tenant_id = $4 AND id = $5 AND estado = 'gerando'
 RETURNING versao_atual
@@ -209,6 +345,23 @@ func (q *Queries) ConcluirMinuta(ctx context.Context, arg ConcluirMinutaParams) 
 	var versao_atual int32
 	err := row.Scan(&versao_atual)
 	return versao_atual, err
+}
+
+const contarEstiloProntas = `-- name: ContarEstiloProntas :one
+SELECT count(*) FROM arquivos_minuta
+WHERE tenant_id = $1 AND tipo = 'estilo' AND criado_por = $2 AND estado = 'pronto'
+`
+
+type ContarEstiloProntasParams struct {
+	TenantID  pgtype.UUID
+	CriadoPor pgtype.UUID
+}
+
+func (q *Queries) ContarEstiloProntas(ctx context.Context, arg ContarEstiloProntasParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarEstiloProntas, arg.TenantID, arg.CriadoPor)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const criarArquivo = `-- name: CriarArquivo :one
@@ -266,12 +419,99 @@ func (q *Queries) CriarArquivo(ctx context.Context, arg CriarArquivoParams) (Arq
 	return i, err
 }
 
-const criarMinuta = `-- name: CriarMinuta :one
-INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por)
-VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7,
-    $8)
+const criarHabilidade = `-- name: CriarHabilidade :one
+INSERT INTO habilidades_minuta (tenant_id, nome, texto) VALUES ($1, $2, $3)
+RETURNING id, tenant_id, nome, texto, ativa, criado_em
+`
+
+type CriarHabilidadeParams struct {
+	TenantID pgtype.UUID
+	Nome     string
+	Texto    string
+}
+
+func (q *Queries) CriarHabilidade(ctx context.Context, arg CriarHabilidadeParams) (HabilidadeMinuta, error) {
+	row := q.db.QueryRow(ctx, criarHabilidade, arg.TenantID, arg.Nome, arg.Texto)
+	var i HabilidadeMinuta
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Nome,
+		&i.Texto,
+		&i.Ativa,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const criarLote = `-- name: CriarLote :one
+INSERT INTO lotes_minuta (tenant_id, modelo_id, titulo, instrucao, contato_ids, chave_idempotencia, criado_por)
+VALUES ($1, $2, $3, $4, $5::uuid[], $6, $7)
 ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
-RETURNING id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, (xmax = 0)::boolean AS criada
+RETURNING id, tenant_id, modelo_id, titulo, instrucao, contato_ids, molde_minuta_id, estado, chave_idempotencia, criado_por, criado_em, (xmax = 0)::boolean AS criado
+`
+
+type CriarLoteParams struct {
+	TenantID          pgtype.UUID
+	ModeloID          pgtype.UUID
+	Titulo            string
+	Instrucao         string
+	ContatoIds        []pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoPor         pgtype.UUID
+}
+
+type CriarLoteRow struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	ModeloID          pgtype.UUID
+	Titulo            string
+	Instrucao         string
+	ContatoIds        []pgtype.UUID
+	MoldeMinutaID     pgtype.UUID
+	Estado            string
+	ChaveIdempotencia pgtype.UUID
+	CriadoPor         pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	Criado            bool
+}
+
+// Mesma chave devolve o lote que já existe; criado indica se nasceu agora. contato_ids[1] é o molde.
+func (q *Queries) CriarLote(ctx context.Context, arg CriarLoteParams) (CriarLoteRow, error) {
+	row := q.db.QueryRow(ctx, criarLote,
+		arg.TenantID,
+		arg.ModeloID,
+		arg.Titulo,
+		arg.Instrucao,
+		arg.ContatoIds,
+		arg.ChaveIdempotencia,
+		arg.CriadoPor,
+	)
+	var i CriarLoteRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ModeloID,
+		&i.Titulo,
+		&i.Instrucao,
+		&i.ContatoIds,
+		&i.MoldeMinutaID,
+		&i.Estado,
+		&i.ChaveIdempotencia,
+		&i.CriadoPor,
+		&i.CriadoEm,
+		&i.Criado,
+	)
+	return i, err
+}
+
+const criarMinuta = `-- name: CriarMinuta :one
+INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por,
+    lote_id)
+VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7,
+    $8, $9)
+ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, (xmax = 0)::boolean AS criada
 `
 
 type CriarMinutaParams struct {
@@ -283,6 +523,7 @@ type CriarMinutaParams struct {
 	DocumentoIds      []pgtype.UUID
 	ChaveIdempotencia pgtype.UUID
 	CriadaPor         pgtype.UUID
+	LoteID            pgtype.UUID
 }
 
 type CriarMinutaRow struct {
@@ -303,6 +544,10 @@ type CriarMinutaRow struct {
 	CriadaPor         pgtype.UUID
 	CriadaEm          pgtype.Timestamptz
 	AtualizadaEm      pgtype.Timestamptz
+	Etapa             pgtype.Text
+	Estilo            pgtype.Text
+	HabilidadeIds     []pgtype.UUID
+	LoteID            pgtype.UUID
 	Criada            bool
 }
 
@@ -317,6 +562,7 @@ func (q *Queries) CriarMinuta(ctx context.Context, arg CriarMinutaParams) (Criar
 		arg.DocumentoIds,
 		arg.ChaveIdempotencia,
 		arg.CriadaPor,
+		arg.LoteID,
 	)
 	var i CriarMinutaRow
 	err := row.Scan(
@@ -337,14 +583,54 @@ func (q *Queries) CriarMinuta(ctx context.Context, arg CriarMinutaParams) (Criar
 		&i.CriadaPor,
 		&i.CriadaEm,
 		&i.AtualizadaEm,
+		&i.Etapa,
+		&i.Estilo,
+		&i.HabilidadeIds,
+		&i.LoteID,
 		&i.Criada,
 	)
 	return i, err
 }
 
+const criarMinutasLote = `-- name: CriarMinutasLote :many
+INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, chave_idempotencia, criada_por, lote_id)
+SELECT l.tenant_id, c.contato_id, l.modelo_id, l.titulo, l.instrucao, uuidv7(), l.criado_por, l.id
+FROM lotes_minuta l, unnest(l.contato_ids[2:]) AS c (contato_id)
+WHERE l.tenant_id = $1 AND l.id = $2 AND l.estado = 'gerando'
+ON CONFLICT (tenant_id, lote_id, contato_id) WHERE lote_id IS NOT NULL DO NOTHING
+RETURNING id
+`
+
+type CriarMinutasLoteParams struct {
+	TenantID pgtype.UUID
+	LoteID   pgtype.UUID
+}
+
+// Os demais contatos do lote, com o título, a instrução e o modelo do lote, em um só INSERT. Repetir não duplica
+// (uq_minutas_lote_contato); devolve só as que nasceram agora, para o back enfileirar a geração delas.
+func (q *Queries) CriarMinutasLote(ctx context.Context, arg CriarMinutasLoteParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, criarMinutasLote, arg.TenantID, arg.LoteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const criarModelo = `-- name: CriarModelo :one
 INSERT INTO modelos_peca (tenant_id, nome, arquivo_id) VALUES ($1, $2, $3)
-RETURNING id, tenant_id, nome, arquivo_id, ativo, criado_em
+RETURNING id, tenant_id, nome, arquivo_id, ativo, criado_em, orientacao
 `
 
 type CriarModeloParams struct {
@@ -363,8 +649,26 @@ func (q *Queries) CriarModelo(ctx context.Context, arg CriarModeloParams) (Model
 		&i.ArquivoID,
 		&i.Ativo,
 		&i.CriadoEm,
+		&i.Orientacao,
 	)
 	return i, err
+}
+
+const desativarHabilidade = `-- name: DesativarHabilidade :execrows
+UPDATE habilidades_minuta SET ativa = false WHERE tenant_id = $1 AND id = $2
+`
+
+type DesativarHabilidadeParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) DesativarHabilidade(ctx context.Context, arg DesativarHabilidadeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, desativarHabilidade, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const desativarModelo = `-- name: DesativarModelo :execrows
@@ -402,8 +706,42 @@ func (q *Queries) DescartarMinuta(ctx context.Context, arg DescartarMinutaParams
 	return result.RowsAffected(), nil
 }
 
+const editarHabilidade = `-- name: EditarHabilidade :one
+UPDATE habilidades_minuta SET nome = $1, texto = $2, ativa = $3
+WHERE tenant_id = $4 AND id = $5
+RETURNING id, tenant_id, nome, texto, ativa, criado_em
+`
+
+type EditarHabilidadeParams struct {
+	Nome     string
+	Texto    string
+	Ativa    bool
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) EditarHabilidade(ctx context.Context, arg EditarHabilidadeParams) (HabilidadeMinuta, error) {
+	row := q.db.QueryRow(ctx, editarHabilidade,
+		arg.Nome,
+		arg.Texto,
+		arg.Ativa,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i HabilidadeMinuta
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Nome,
+		&i.Texto,
+		&i.Ativa,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const falharMinuta = `-- name: FalharMinuta :execrows
-UPDATE minutas SET estado = 'falhou', motivo_falha = $1, tokens_entrada = $2,
+UPDATE minutas SET estado = 'falhou', etapa = NULL, motivo_falha = $1, tokens_entrada = $2,
     tokens_saida = $3, custo_centavos = $4, atualizada_em = now()
 WHERE tenant_id = $5 AND id = $6 AND estado = 'gerando'
 `
@@ -423,6 +761,31 @@ func (q *Queries) FalharMinuta(ctx context.Context, arg FalharMinutaParams) (int
 		arg.TokensEntrada,
 		arg.TokensSaida,
 		arg.CustoCentavos,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const gravarInsumosMinuta = `-- name: GravarInsumosMinuta :execrows
+UPDATE minutas SET estilo = $1, habilidade_ids = $2::uuid[], atualizada_em = now()
+WHERE tenant_id = $3 AND id = $4 AND estado = 'gerando'
+`
+
+type GravarInsumosMinutaParams struct {
+	Estilo        pgtype.Text
+	HabilidadeIds []pgtype.UUID
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+}
+
+func (q *Queries) GravarInsumosMinuta(ctx context.Context, arg GravarInsumosMinutaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, gravarInsumosMinuta,
+		arg.Estilo,
+		arg.HabilidadeIds,
 		arg.TenantID,
 		arg.ID,
 	)
@@ -465,6 +828,26 @@ func (q *Queries) InserirVersao(ctx context.Context, arg InserirVersaoParams) (V
 		&i.CriadaEm,
 	)
 	return i, err
+}
+
+const ligarMolde = `-- name: LigarMolde :execrows
+UPDATE lotes_minuta SET molde_minuta_id = $1
+WHERE tenant_id = $2 AND id = $3 AND molde_minuta_id IS NULL
+`
+
+type LigarMoldeParams struct {
+	MoldeMinutaID pgtype.UUID
+	TenantID      pgtype.UUID
+	LoteID        pgtype.UUID
+}
+
+// Na transação de CriarLote e da CriarMinuta do molde (com lote_id); só grava uma vez.
+func (q *Queries) LigarMolde(ctx context.Context, arg LigarMoldeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, ligarMolde, arg.MoldeMinutaID, arg.TenantID, arg.LoteID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listarDocumentosContato = `-- name: ListarDocumentosContato :many
@@ -521,8 +904,116 @@ func (q *Queries) ListarDocumentosContato(ctx context.Context, arg ListarDocumen
 	return items, nil
 }
 
+const listarEstilo = `-- name: ListarEstilo :many
+SELECT id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em FROM arquivos_minuta
+WHERE tenant_id = $1 AND tipo = 'estilo' AND criado_por = $2
+ORDER BY criado_em DESC, id DESC
+`
+
+type ListarEstiloParams struct {
+	TenantID  pgtype.UUID
+	CriadoPor pgtype.UUID
+}
+
+// Peças de estilo do advogado; o upload usa CriarArquivo com tipo 'estilo' e contato nulo.
+func (q *Queries) ListarEstilo(ctx context.Context, arg ListarEstiloParams) ([]ArquivoMinuta, error) {
+	rows, err := q.db.Query(ctx, listarEstilo, arg.TenantID, arg.CriadoPor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ArquivoMinuta
+	for rows.Next() {
+		var i ArquivoMinuta
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ContatoID,
+			&i.Tipo,
+			&i.NomeArquivo,
+			&i.Mime,
+			&i.Tamanho,
+			&i.Sha256,
+			&i.Paginas,
+			&i.Texto,
+			&i.Estado,
+			&i.Motivo,
+			&i.CriadoPor,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarHabilidades = `-- name: ListarHabilidades :many
+SELECT id, tenant_id, nome, texto, ativa, criado_em FROM habilidades_minuta WHERE tenant_id = $1 ORDER BY criado_em DESC, id DESC
+`
+
+func (q *Queries) ListarHabilidades(ctx context.Context, tenantID pgtype.UUID) ([]HabilidadeMinuta, error) {
+	rows, err := q.db.Query(ctx, listarHabilidades, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HabilidadeMinuta
+	for rows.Next() {
+		var i HabilidadeMinuta
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Nome,
+			&i.Texto,
+			&i.Ativa,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarHabilidadesAtivas = `-- name: ListarHabilidadesAtivas :many
+SELECT id, nome, texto FROM habilidades_minuta WHERE tenant_id = $1 AND ativa ORDER BY criado_em, id
+`
+
+type ListarHabilidadesAtivasRow struct {
+	ID    pgtype.UUID
+	Nome  string
+	Texto string
+}
+
+func (q *Queries) ListarHabilidadesAtivas(ctx context.Context, tenantID pgtype.UUID) ([]ListarHabilidadesAtivasRow, error) {
+	rows, err := q.db.Query(ctx, listarHabilidadesAtivas, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarHabilidadesAtivasRow
+	for rows.Next() {
+		var i ListarHabilidadesAtivasRow
+		if err := rows.Scan(&i.ID, &i.Nome, &i.Texto); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarMinutas = `-- name: ListarMinutas :many
-SELECT id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em FROM minutas
+SELECT id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id FROM minutas
 WHERE tenant_id = $1
   AND ($2::timestamptz IS NULL OR (criada_em, id) < ($2, $3::uuid))
 ORDER BY criada_em DESC, id DESC
@@ -568,6 +1059,10 @@ func (q *Queries) ListarMinutas(ctx context.Context, arg ListarMinutasParams) ([
 			&i.CriadaPor,
 			&i.CriadaEm,
 			&i.AtualizadaEm,
+			&i.Etapa,
+			&i.Estilo,
+			&i.HabilidadeIds,
+			&i.LoteID,
 		); err != nil {
 			return nil, err
 		}
@@ -580,7 +1075,7 @@ func (q *Queries) ListarMinutas(ctx context.Context, arg ListarMinutasParams) ([
 }
 
 const listarMinutasContato = `-- name: ListarMinutasContato :many
-SELECT id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em FROM minutas
+SELECT id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id FROM minutas
 WHERE tenant_id = $1 AND contato_id = $2
   AND ($3::timestamptz IS NULL OR (criada_em, id) < ($3, $4::uuid))
 ORDER BY criada_em DESC, id DESC
@@ -629,6 +1124,65 @@ func (q *Queries) ListarMinutasContato(ctx context.Context, arg ListarMinutasCon
 			&i.CriadaPor,
 			&i.CriadaEm,
 			&i.AtualizadaEm,
+			&i.Etapa,
+			&i.Estilo,
+			&i.HabilidadeIds,
+			&i.LoteID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarMinutasLote = `-- name: ListarMinutasLote :many
+SELECT m.id, m.tenant_id, m.contato_id, m.modelo_id, m.titulo, m.instrucao, m.documento_ids, m.estado, m.motivo_falha, m.chave_idempotencia, m.versao_atual, m.tokens_entrada, m.tokens_saida, m.custo_centavos, m.criada_por, m.criada_em, m.atualizada_em, m.etapa, m.estilo, m.habilidade_ids, m.lote_id FROM minutas m
+JOIN lotes_minuta l ON l.tenant_id = m.tenant_id AND l.id = m.lote_id
+WHERE m.tenant_id = $1 AND m.lote_id = $2
+ORDER BY (m.id = l.molde_minuta_id) DESC, m.criada_em, m.id
+`
+
+type ListarMinutasLoteParams struct {
+	TenantID pgtype.UUID
+	LoteID   pgtype.UUID
+}
+
+// O molde primeiro, depois na ordem de criação.
+func (q *Queries) ListarMinutasLote(ctx context.Context, arg ListarMinutasLoteParams) ([]Minuta, error) {
+	rows, err := q.db.Query(ctx, listarMinutasLote, arg.TenantID, arg.LoteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Minuta
+	for rows.Next() {
+		var i Minuta
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ContatoID,
+			&i.ModeloID,
+			&i.Titulo,
+			&i.Instrucao,
+			&i.DocumentoIds,
+			&i.Estado,
+			&i.MotivoFalha,
+			&i.ChaveIdempotencia,
+			&i.VersaoAtual,
+			&i.TokensEntrada,
+			&i.TokensSaida,
+			&i.CustoCentavos,
+			&i.CriadaPor,
+			&i.CriadaEm,
+			&i.AtualizadaEm,
+			&i.Etapa,
+			&i.Estilo,
+			&i.HabilidadeIds,
+			&i.LoteID,
 		); err != nil {
 			return nil, err
 		}
@@ -641,7 +1195,7 @@ func (q *Queries) ListarMinutasContato(ctx context.Context, arg ListarMinutasCon
 }
 
 const listarModelos = `-- name: ListarModelos :many
-SELECT m.id, m.nome, m.arquivo_id, m.criado_em, a.estado, a.nome_arquivo, a.motivo, a.mime, a.tamanho, a.paginas
+SELECT m.id, m.nome, m.arquivo_id, m.orientacao, m.criado_em, a.estado, a.nome_arquivo, a.motivo, a.mime, a.tamanho, a.paginas
 FROM modelos_peca m
 JOIN arquivos_minuta a ON a.tenant_id = m.tenant_id AND a.id = m.arquivo_id
 WHERE m.tenant_id = $1 AND m.ativo
@@ -652,6 +1206,7 @@ type ListarModelosRow struct {
 	ID          pgtype.UUID
 	Nome        string
 	ArquivoID   pgtype.UUID
+	Orientacao  string
 	CriadoEm    pgtype.Timestamptz
 	Estado      string
 	NomeArquivo string
@@ -674,6 +1229,7 @@ func (q *Queries) ListarModelos(ctx context.Context, tenantID pgtype.UUID) ([]Li
 			&i.ID,
 			&i.Nome,
 			&i.ArquivoID,
+			&i.Orientacao,
 			&i.CriadoEm,
 			&i.Estado,
 			&i.NomeArquivo,
@@ -731,6 +1287,38 @@ func (q *Queries) ListarTextosDocumentos(ctx context.Context, arg ListarTextosDo
 	return items, nil
 }
 
+const listarTextosEstilo = `-- name: ListarTextosEstilo :many
+SELECT texto FROM arquivos_minuta
+WHERE tenant_id = $1 AND tipo = 'estilo' AND criado_por = $2 AND estado = 'pronto'
+ORDER BY criado_em DESC, id DESC
+LIMIT 5
+`
+
+type ListarTextosEstiloParams struct {
+	TenantID  pgtype.UUID
+	CriadoPor pgtype.UUID
+}
+
+func (q *Queries) ListarTextosEstilo(ctx context.Context, arg ListarTextosEstiloParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listarTextosEstilo, arg.TenantID, arg.CriadoPor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var texto string
+		if err := rows.Scan(&texto); err != nil {
+			return nil, err
+		}
+		items = append(items, texto)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarVersoes = `-- name: ListarVersoes :many
 SELECT id, numero, criada_por, criada_em FROM versoes_minuta
 WHERE tenant_id = $1 AND minuta_id = $2
@@ -772,6 +1360,26 @@ func (q *Queries) ListarVersoes(ctx context.Context, arg ListarVersoesParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const marcarEtapa = `-- name: MarcarEtapa :execrows
+UPDATE minutas SET etapa = $1, atualizada_em = now()
+WHERE tenant_id = $2 AND id = $3 AND estado = 'gerando'
+`
+
+type MarcarEtapaParams struct {
+	Etapa    pgtype.Text
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Gravada antes de cada chamada da geração; sem linha: a minuta não está mais gerando.
+func (q *Queries) MarcarEtapa(ctx context.Context, arg MarcarEtapaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, marcarEtapa, arg.Etapa, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const marcarExtracao = `-- name: MarcarExtracao :one
@@ -819,10 +1427,78 @@ func (q *Queries) MarcarExtracao(ctx context.Context, arg MarcarExtracaoParams) 
 	return i, err
 }
 
+const marcarLoteGerando = `-- name: MarcarLoteGerando :execrows
+UPDATE lotes_minuta l SET estado = 'gerando'
+FROM minutas m
+WHERE l.tenant_id = $1 AND l.id = $2 AND l.estado = 'aguardando_molde'
+  AND m.tenant_id = l.tenant_id AND m.id = l.molde_minuta_id AND m.estado = 'pronta'
+`
+
+type MarcarLoteGerandoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Aprovar o molde: só de aguardando_molde e com o molde pronta. Sem linha: 409 (ou já aprovado).
+func (q *Queries) MarcarLoteGerando(ctx context.Context, arg MarcarLoteGerandoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, marcarLoteGerando, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const orientarModelo = `-- name: OrientarModelo :one
+UPDATE modelos_peca m SET orientacao = $1
+FROM arquivos_minuta a
+WHERE m.tenant_id = $2 AND m.id = $3 AND m.ativo AND a.tenant_id = m.tenant_id AND a.id = m.arquivo_id
+RETURNING m.id, m.nome, m.arquivo_id, m.orientacao, m.criado_em, a.estado, a.nome_arquivo, a.motivo, a.mime, a.tamanho,
+    a.paginas
+`
+
+type OrientarModeloParams struct {
+	Orientacao string
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+type OrientarModeloRow struct {
+	ID          pgtype.UUID
+	Nome        string
+	ArquivoID   pgtype.UUID
+	Orientacao  string
+	CriadoEm    pgtype.Timestamptz
+	Estado      string
+	NomeArquivo string
+	Motivo      string
+	Mime        string
+	Tamanho     int64
+	Paginas     int32
+}
+
+func (q *Queries) OrientarModelo(ctx context.Context, arg OrientarModeloParams) (OrientarModeloRow, error) {
+	row := q.db.QueryRow(ctx, orientarModelo, arg.Orientacao, arg.TenantID, arg.ID)
+	var i OrientarModeloRow
+	err := row.Scan(
+		&i.ID,
+		&i.Nome,
+		&i.ArquivoID,
+		&i.Orientacao,
+		&i.CriadoEm,
+		&i.Estado,
+		&i.NomeArquivo,
+		&i.Motivo,
+		&i.Mime,
+		&i.Tamanho,
+		&i.Paginas,
+	)
+	return i, err
+}
+
 const retomarMinuta = `-- name: RetomarMinuta :one
 UPDATE minutas SET estado = 'gerando', motivo_falha = '', atualizada_em = now()
 WHERE tenant_id = $1 AND id = $2 AND estado = 'falhou'
-RETURNING id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em
+RETURNING id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id
 `
 
 type RetomarMinutaParams struct {
@@ -852,8 +1528,41 @@ func (q *Queries) RetomarMinuta(ctx context.Context, arg RetomarMinutaParams) (M
 		&i.CriadaPor,
 		&i.CriadaEm,
 		&i.AtualizadaEm,
+		&i.Etapa,
+		&i.Estilo,
+		&i.HabilidadeIds,
+		&i.LoteID,
 	)
 	return i, err
+}
+
+const somarUsoMinuta = `-- name: SomarUsoMinuta :execrows
+UPDATE minutas SET tokens_entrada = tokens_entrada + $1, tokens_saida = tokens_saida + $2,
+    custo_centavos = custo_centavos + $3, atualizada_em = now()
+WHERE tenant_id = $4 AND id = $5
+`
+
+type SomarUsoMinutaParams struct {
+	TokensEntrada int32
+	TokensSaida   int32
+	CustoCentavos pgtype.Numeric
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+}
+
+// A sugestão da IA soma tokens e custo na minuta; incremento atômico, sem ler antes.
+func (q *Queries) SomarUsoMinuta(ctx context.Context, arg SomarUsoMinutaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, somarUsoMinuta,
+		arg.TokensEntrada,
+		arg.TokensSaida,
+		arg.CustoCentavos,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const trocarTimbrado = `-- name: TrocarTimbrado :one
