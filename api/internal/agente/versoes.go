@@ -36,7 +36,7 @@ const (
 // ErroBloqueio é publicar ou reverter com um motivo do cenário 29: vira 409 com o motivo.
 type ErroBloqueio struct{ Motivo string }
 
-func (e *ErroBloqueio) Error() string { return "não pode publicar: " + e.Motivo }
+func (e *ErroBloqueio) Error() string { return "bloqueado: " + e.Motivo }
 
 // Listar devolve os dois papéis com a publicada, o rascunho e o bloqueio de publicar; cria os papéis que faltam.
 func (m *Modulo) Listar(ctx context.Context, tenant pgtype.UUID) ([]Agente, error) {
@@ -55,19 +55,42 @@ func (m *Modulo) Listar(ctx context.Context, tenant pgtype.UUID) ([]Agente, erro
 	if err != nil {
 		return nil, err
 	}
-	vs := make([]*Versao, 0, 2*len(as))
+	ps := make([]*Agente, len(as))
 	for i := range as {
-		vs = append(vs, &as[i].Publicada)
-		if as[i].Rascunho != nil {
-			vs = append(vs, as[i].Rascunho)
+		ps[i] = &as[i]
+	}
+	return as, m.preencherNomes(ctx, tenant, versoesDe(ps...))
+}
+
+// versoesDe aponta a publicada e o rascunho de cada papel, para preencherNomes.
+func versoesDe(as ...*Agente) []*Versao {
+	vs := make([]*Versao, 0, 2*len(as))
+	for _, a := range as {
+		vs = append(vs, &a.Publicada)
+		if a.Rascunho != nil {
+			vs = append(vs, a.Rascunho)
 		}
 	}
-	return as, m.preencherNomes(ctx, tenant, vs)
+	return vs
 }
 
 // Ler devolve um papel como Listar o monta.
 func (m *Modulo) Ler(ctx context.Context, tenant pgtype.UUID, papel string) (Agente, error) {
 	as, err := m.Listar(ctx, tenant)
+	if err != nil {
+		return Agente{}, err
+	}
+	for _, a := range as {
+		if a.Papel == papel {
+			return a, nil
+		}
+	}
+	return Agente{}, fmt.Errorf("papel %s sumiu depois de garantido", papel)
+}
+
+// lerPapel é um papel como lerAtuais o monta, na transação de quem chama.
+func (m *Modulo) lerPapel(ctx context.Context, q *db.Queries, tenant pgtype.UUID, papel string, canal bool) (Agente, error) {
+	as, err := m.lerAtuais(ctx, q, tenant, canal)
 	if err != nil {
 		return Agente{}, err
 	}
