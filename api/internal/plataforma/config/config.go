@@ -3,9 +3,14 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 )
+
+// tetoIAPadrao é o teto mensal da IA por escritório quando IA_TETO_MENSAL_DOLARES não vem (spec 023, cenário 3).
+const tetoIAPadrao = 50
 
 // Config é o ambiente já validado, para nenhum pacote ler os.Getenv direto.
 type Config struct {
@@ -20,6 +25,7 @@ type Config struct {
 	MidiaChaveURL        string // base64 de 32 bytes; assina a URL pública da mídia do Instagram
 	APIURLPublica        string // como a Meta alcança a API, sem barra no fim
 	AnthropicAPIKey      string // opcional: vazia, o agente de IA não liga (decisão 010); nunca no log
+	IATetoMensalDolares  float64 // teto do gasto da IA por escritório e mês; 0 = sem limite (spec 023)
 }
 
 // Carregar recebe getenv injetado para o teste não depender do ambiente do processo.
@@ -40,6 +46,11 @@ func Carregar(getenv func(string) string) (Config, error) {
 	if c.Endereco == "" {
 		c.Endereco = ":8080"
 	}
+	teto, err := tetoIA(getenv("IA_TETO_MENSAL_DOLARES"))
+	if err != nil {
+		return Config{}, err
+	}
+	c.IATetoMensalDolares = teto
 
 	var faltando []string
 	if c.DatabaseURL == "" {
@@ -90,4 +101,16 @@ func (c Config) ExigirServidor() error {
 		return fmt.Errorf("variáveis de ambiente do servidor faltando: %s", strings.Join(faltando, ", "))
 	}
 	return nil
+}
+
+// tetoIA lê o teto em dólares; valor inválido não sobe, para nenhum escritório ficar sem limite por engano.
+func tetoIA(valor string) (float64, error) {
+	if valor == "" {
+		return tetoIAPadrao, nil
+	}
+	teto, err := strconv.ParseFloat(valor, 64)
+	if err != nil || teto < 0 || math.IsInf(teto, 0) || math.IsNaN(teto) {
+		return 0, fmt.Errorf("IA_TETO_MENSAL_DOLARES inválido: %q (dólares, 0 = sem limite)", valor)
+	}
+	return teto, nil
 }

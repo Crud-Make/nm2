@@ -51,19 +51,22 @@ type Dependencias struct {
 	Conversas *conversa.Modulo
 	Agenda    *agenda.Modulo
 	Nicho     Nicho // as palavras do nicho entram no detector junto com as do escritório (cenário 32)
+	// TetoPadraoDolares é o teto mensal da IA de quem não tem teto próprio; 0 = sem limite (spec 023).
+	TetoPadraoDolares float64
 }
 
 // Turno é o worker do job agente.turno: o agente de Atendimento responde a conversa.
 type Turno struct {
 	river.WorkerDefaults[TurnoArgs]
 	Dependencias
-	vetos *Vetos
-	agora func() time.Time
+	vetos   *Vetos
+	consumo consumo
+	agora   func() time.Time
 }
 
 // NewTurno monta o worker; os vetos usam o mesmo modelo.
 func NewTurno(d Dependencias) *Turno {
-	return &Turno{Dependencias: d, vetos: NewVetos(d.Modelo), agora: time.Now}
+	return &Turno{Dependencias: d, vetos: NewVetos(d.Modelo), consumo: novoConsumo(d.Pool, d.TetoPadraoDolares), agora: time.Now}
 }
 
 // Timeout é o prazo da trava da conversa: o job nunca roda além dele.

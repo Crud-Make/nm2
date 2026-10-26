@@ -26,7 +26,7 @@ func AvisoDaPassagem(motivo string, ultimo string) string {
 	switch motivo {
 	case MotivoPediuPessoa:
 		avisos = avisosPessoa
-	case motivoFalhou, motivoChaveRecusou:
+	case motivoFalhou, motivoChaveRecusou, motivoLimite:
 		avisos = avisosFalha
 	}
 	for i, aviso := range avisos {

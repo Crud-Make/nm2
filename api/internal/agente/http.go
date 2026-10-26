@@ -37,6 +37,8 @@ type Montagem struct {
 	Turno          *Turno // a mesma instância registrada na fila; roda o teste da tela
 	CanalConectado CanalConectado
 	Nomes          NomesDeUsuarios
+	// TetoPadraoDolares é o mesmo do turno: o uso do mês e o teste conferem o teto (spec 023).
+	TetoPadraoDolares float64
 }
 
 // Modulo é a porta das rotas de configuração dos agentes; o main o monta.
@@ -47,12 +49,13 @@ type Modulo struct {
 	turno          *Turno
 	canalConectado CanalConectado
 	nomes          NomesDeUsuarios
+	consumo        consumo
 }
 
 // New monta o módulo com o que o main liga.
 func New(mt Montagem) *Modulo {
 	return &Modulo{pool: mt.Pool, nicho: mt.Nicho, temChaveIA: mt.TemChaveIA, turno: mt.Turno,
-		canalConectado: mt.CanalConectado, nomes: mt.Nomes}
+		canalConectado: mt.CanalConectado, nomes: mt.Nomes, consumo: novoConsumo(mt.Pool, mt.TetoPadraoDolares)}
 }
 
 // Rotas devolve as rotas da tela Agente; o x-limites de cada uma está no contrato.
@@ -72,6 +75,8 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 			Handler: sessao.Proteger(v, sessao.Admin, limite.Novo(30, time.Minute), m.reverterHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/agentes/{papel}/testar",
 			Handler: limitarCorpo(corpoMaxTestar, sessao.Proteger(v, sessao.Admin, limite.Novo(10, time.Minute), m.testarHTTP))},
+		{Metodo: http.MethodGet, Caminho: "/v1/agentes/uso-do-mes",
+			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), m.usoDoMesHTTP)},
 	}
 }
 

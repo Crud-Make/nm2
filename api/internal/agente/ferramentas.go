@@ -55,6 +55,9 @@ func (t *Turno) executar(ctx context.Context, e *execucao, chamadas []ia.Chamada
 			if r, err = t.chamar(ctx, e, c); err != nil {
 				return nil, err
 			}
+			if r.Erro && nome != "desconhecida" {
+				e.falhas = append(e.falhas, nome)
+			}
 			slog.InfoContext(ctx, "agente: ferramenta", "ferramenta", nome, "erro", r.Erro)
 		}
 		r.ChamadaID = c.ID

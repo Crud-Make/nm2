@@ -26,6 +26,9 @@ const (
 // ErrSemRascunho é testar o rascunho de um papel que não tem rascunho: vira 409.
 var ErrSemRascunho = errors.New("não há rascunho para testar")
 
+// ErrLimiteDoMes é testar com o teto do mês estourado: vira 409 (spec 023, cenário 8).
+var ErrLimiteDoMes = errors.New("o limite do mês acabou")
+
 // Teste é o que o turno faria com a mensagem de teste; nada foi enviado nem gravado (cenário 31).
 type Teste struct {
 	Respostas     []string `json:"respostas"`
@@ -51,6 +54,9 @@ func (m *Modulo) Testar(ctx context.Context, tenant pgtype.UUID, papel, versao, 
 	if !m.temChaveIA || m.turno == nil {
 		return Teste{}, ErrSemChaveIA
 	}
+	if m.consumo.bloqueado(ctx, tenant) {
+		return Teste{}, ErrLimiteDoMes
+	}
 	p, err := m.versaoDoTeste(ctx, tenant, versao)
 	if err != nil {
 		return Teste{}, err
@@ -71,7 +77,10 @@ func (t *Turno) ensaiar(ctx context.Context, tenant pgtype.UUID, p db.LerPapelPa
 	}
 	e := &execucao{tenant: tenant, c: c, papel: p, inicio: agora, contaVeto: map[string]int{}, ensaio: true}
 	e.rajada, e.audio = rajada(c.Mensagens)
-	if err := t.conduzir(ctx, e); err != nil {
+	err := t.conduzir(ctx, e)
+	// O teste também gasta, inclusive quando falha (spec 023, cenário 1).
+	t.consumo.somar(ctx, tenant, e.uso.CustoCentavos)
+	if err != nil {
 		return Teste{}, fmt.Errorf("ensaio do turno: %w", err)
 	}
 	r := Teste{
@@ -135,6 +144,8 @@ func falharTeste(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrSemRascunho):
 		sessao.Problema(w, http.StatusConflict, "Não há rascunho para testar")
+	case errors.Is(err, ErrLimiteDoMes):
+		sessao.Problema(w, http.StatusConflict, "O limite do mês acabou")
 	case errors.Is(err, ia.ErrChaveRecusada), errors.Is(err, ia.ErrIndisponivel), errors.Is(err, context.DeadlineExceeded):
 		slog.WarnContext(r.Context(), "agente: teste sem resposta do modelo", "erro", err)
 		sessao.Problema(w, http.StatusServiceUnavailable, "O atendimento automático não respondeu; tente de novo em instantes")

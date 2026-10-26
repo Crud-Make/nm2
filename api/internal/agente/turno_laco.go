@@ -21,6 +21,10 @@ func (t *Turno) conduzir(ctx context.Context, e *execucao) error {
 	if e.terminou() {
 		return nil
 	}
+	// No teto do mês, passa sem modelo; o turno que já começou abaixo dele termina (spec 023, cenários 6 e 7).
+	if !e.ensaio && t.consumo.bloqueado(ctx, e.tenant) {
+		return t.passar(ctx, e, fimLimite)
+	}
 	// A versão 1 antiga ainda guarda as palavras do nicho: repetidas na lista, só casam igual, sem efeito.
 	if texto := PediuPessoa(e.rajada, slices.Concat(t.Nicho.Palavras, e.papel.PalavrasPassagem)); texto != "" {
 		return t.passar(ctx, e, motivoDaPessoa(texto))
