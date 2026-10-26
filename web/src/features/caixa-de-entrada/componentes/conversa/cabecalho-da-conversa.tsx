@@ -45,9 +45,23 @@ export function CabecalhoDaConversa({ conversa, euId, admin, aoVoltar }: Props) 
         >
           MinutoNM
         </a>
+        <LinkDosAtendimentos conversaId={conversa.id} />
         <BotaoDeAtendimento conversa={conversa} euId={euId} />
       </div>
       <EtiquetasDaConversa conversa={conversa} />
     </header>
+  );
+}
+
+// o que o agente fez nesta conversa (spec 024, cenário 3); a tela Agente é outra feature: só o link
+function LinkDosAtendimentos({ conversaId }: { conversaId: string }) {
+  return (
+    <a
+      href={`/agente?aba=atendimentos&conversa=${conversaId}`}
+      aria-label="Ver atendimentos desta conversa"
+      className="hidden h-9 items-center rounded-lg border px-3 text-sm font-medium hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:inline-flex"
+    >
+      Atendimentos
+    </a>
   );
 }

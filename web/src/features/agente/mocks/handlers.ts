@@ -9,7 +9,9 @@ import {
   salvarRascunho,
   type EstadoDoPapel,
 } from "./estado";
+import { criarHandlersDosAtendimentos } from "./atendimentos";
 import { criarHandlersDoTeste } from "./teste";
+import { criarHandlersDoUso } from "./uso";
 
 interface Opcoes {
   // estado de partida por papel; padrão: escritório novo, os dois desligados na versão 1
@@ -127,5 +129,7 @@ export function criarHandlersDoAgente({
     ...rotasDoRascunho(ctx),
     ...rotasDePublicar(ctx),
     ...criarHandlersDoTeste({ latencia }),
+    ...criarHandlersDoUso({ latencia }),
+    ...criarHandlersDosAtendimentos({ latencia }),
   ];
 }

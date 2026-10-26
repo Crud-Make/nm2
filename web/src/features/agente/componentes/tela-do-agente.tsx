@@ -1,9 +1,19 @@
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useAgentes } from "../api/agentes";
+import type { BuscaDoAgente } from "../busca";
+import { AbaAtendimentos } from "./aba-atendimentos";
+import { AbasDoAgente } from "./abas-do-agente";
 import { SecaoDoPapel } from "./secao-do-papel";
+import { UsoDoMes } from "./uso-do-mes";
 
-export function TelaDoAgente({ admin }: { admin: boolean }) {
+interface Props {
+  admin: boolean;
+  busca: BuscaDoAgente;
+  aoMudar: (mudanca: Partial<BuscaDoAgente>) => void;
+}
+
+export function TelaDoAgente({ admin, busca, aoMudar }: Props) {
   const consulta = useAgentes();
   return (
     <main className="max-w-3xl space-y-6 p-4 md:px-10 md:py-8">
@@ -15,7 +25,11 @@ export function TelaDoAgente({ admin }: { admin: boolean }) {
           {!admin && " Só um admin liga, desliga ou muda as instruções."}
         </p>
       </div>
-      {consulta.isPending ? (
+      <UsoDoMes />
+      <AbasDoAgente aba={busca.aba} aoMudar={aoMudar} />
+      {busca.aba === "atendimentos" ? (
+        <AbaAtendimentos busca={busca} aoMudar={aoMudar} />
+      ) : consulta.isPending ? (
         <Carregando rotulo="Lendo o agente">
           <div className="divide-y border-y">
             <Esqueleto className="my-4 h-40 w-full" />
