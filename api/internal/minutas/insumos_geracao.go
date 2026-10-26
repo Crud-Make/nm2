@@ -24,10 +24,11 @@ const (
 
 // insumos são as orientações que a redação segue além do caso: habilidades, orientação do modelo e estilo.
 type insumos struct {
-	orientacoes   []string
-	habilidadeIDs []pgtype.UUID
-	estilo        string
-	trechosEstilo []string
+	orientacoes      []string
+	habilidadeIDs    []pgtype.UUID
+	orientacaoModelo bool
+	estilo           string
+	trechosEstilo    []string
 }
 
 // lerInsumos junta as habilidades ativas do escritório e o estilo de quem pediu (o agente pede em estilo neutro).
@@ -44,6 +45,7 @@ func (m *Modulo) lerInsumos(ctx context.Context, mi db.Minuta, orientacaoModelo 
 	}
 	if o := strings.TrimSpace(orientacaoModelo); o != "" {
 		in.orientacoes = append(in.orientacoes, "Orientação do modelo de peça: "+o)
+		in.orientacaoModelo = true
 	}
 	if !mi.CriadaPor.Valid {
 		return in, nil
@@ -74,7 +76,8 @@ func cortar(s string, n int) string {
 // cliente nunca volta ao texto desta minuta.
 const parteDoMolde = "[PARTE DO MOLDE]"
 
-// lerMolde devolve a versão atual da minuta aprovada como molde do lote (item 9), já sem os dados do cliente dela.
+// lerMolde devolve a versão atual da minuta aprovada como molde do lote (item 9), sem o nome do cliente dela e o que
+// os padrões pegam; nome de terceiro no molde passa (parte d, item 14).
 // Só acha molde em lote já aprovado; antes disso (ou fora de lote) a estrutura é a do modelo.
 func (m *Modulo) lerMolde(ctx context.Context, mi db.Minuta) (string, bool, error) {
 	if !mi.LoteID.Valid {

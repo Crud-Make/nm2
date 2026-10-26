@@ -113,7 +113,8 @@ func usuario(texto string) []ia.Mensagem {
 	return []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: texto}}
 }
 
-// orientacoes junta habilidades, orientação do modelo e trechos do estilo do advogado; já vêm tarjados.
+// orientacoes junta habilidades, orientação do modelo e trechos do estilo do advogado. A tarja cobre só o nome do
+// cliente e o que os padrões pegam (CPF, e-mail, telefone, CEP); nome de terceiro nessas peças passa (parte d, item 14).
 func orientacoes(in insumos) string {
 	var b strings.Builder
 	secao(&b, "Orientações do escritório", strings.Join(in.orientacoes, "\n"))

@@ -46,7 +46,8 @@ func (m *Modulo) Gerar(ctx context.Context, tenant, minutaID pgtype.UUID) error 
 		return err
 	}
 	if _, err := db.New(m.pool).GravarInsumosMinuta(ctx, db.GravarInsumosMinutaParams{
-		Estilo: pgtype.Text{String: c.insumos.estilo, Valid: true}, HabilidadeIds: c.insumos.habilidadeIDs, TenantID: tenant, ID: minutaID,
+		Estilo: pgtype.Text{String: c.insumos.estilo, Valid: true}, HabilidadeIds: c.insumos.habilidadeIDs,
+		UsouOrientacaoModelo: c.insumos.orientacaoModelo, TenantID: tenant, ID: minutaID,
 	}); err != nil {
 		return fmt.Errorf("gravar estilo e habilidades: %w", err)
 	}

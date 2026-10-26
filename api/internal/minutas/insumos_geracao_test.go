@@ -66,6 +66,9 @@ func TestModeloEntraNaEstruturaENaRedacao(t *testing.T) {
 	if !strings.Contains(p[2].Volatil, "Peça curta, sem latim.") {
 		t.Errorf("redação sem a orientação do modelo: %q", p[2].Volatil)
 	}
+	if n := e.contar(t, "SELECT count(*) FROM minutas WHERE id = $1 AND usou_orientacao_modelo", m.ID); n != 1 {
+		t.Error("usou_orientacao_modelo não gravou true")
+	}
 }
 
 func TestEstiloProprioComTresPecas(t *testing.T) {
@@ -117,6 +120,9 @@ func TestHabilidadesAtivasEntramEGravam(t *testing.T) {
 	}
 	if n := e.contar(t, "SELECT count(*) FROM minutas WHERE id = $1 AND habilidade_ids = ARRAY[$2::uuid]", m.ID, ativa); n != 1 {
 		t.Error("habilidade_ids não gravou só a ativa")
+	}
+	if n := e.contar(t, "SELECT count(*) FROM minutas WHERE id = $1 AND NOT usou_orientacao_modelo", m.ID); n != 1 {
+		t.Error("sem modelo, usou_orientacao_modelo devia ser false")
 	}
 }
 
