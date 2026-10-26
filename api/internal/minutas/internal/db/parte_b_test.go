@@ -133,6 +133,9 @@ func TestLoteAprovaMoldeUmaVez(t *testing.T) {
 	if again, err := q.CriarMinutasLote(ctx, db.CriarMinutasLoteParams{TenantID: a.tenant, LoteID: l.ID}); err != nil || len(again) != 0 {
 		t.Fatalf("repetir não duplica: %v %v", again, err)
 	}
+	if n, err := q.ConcluirLote(ctx, db.ConcluirLoteParams{TenantID: a.tenant, ID: l.ID}); err != nil || n != 0 {
+		t.Fatalf("lote com minuta gerando não fecha: %d %v", n, err)
+	}
 	ms, err := q.ListarMinutasLote(ctx, db.ListarMinutasLoteParams{TenantID: a.tenant, LoteID: l.ID})
 	if err != nil || len(ms) != 2 || ms[0].ID != m.ID {
 		t.Fatalf("molde primeiro: %v %v", ms, err)

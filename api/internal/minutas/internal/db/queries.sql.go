@@ -301,8 +301,9 @@ func (q *Queries) AvancarVersao(ctx context.Context, arg AvancarVersaoParams) (i
 }
 
 const concluirLote = `-- name: ConcluirLote :execrows
-UPDATE lotes_minuta SET estado = 'concluido'
-WHERE tenant_id = $1 AND id = $2 AND estado = 'gerando'
+UPDATE lotes_minuta l SET estado = 'concluido'
+WHERE l.tenant_id = $1 AND l.id = $2 AND l.estado = 'gerando'
+  AND NOT EXISTS (SELECT 1 FROM minutas m WHERE m.tenant_id = l.tenant_id AND m.lote_id = l.id AND m.estado = 'gerando')
 `
 
 type ConcluirLoteParams struct {
@@ -310,6 +311,7 @@ type ConcluirLoteParams struct {
 	ID       pgtype.UUID
 }
 
+// Só fecha quando nenhuma minuta do lote está gerando; sem linha: ainda falta alguma (ou já fechado).
 func (q *Queries) ConcluirLote(ctx context.Context, arg ConcluirLoteParams) (int64, error) {
 	result, err := q.db.Exec(ctx, concluirLote, arg.TenantID, arg.ID)
 	if err != nil {
@@ -1563,6 +1565,24 @@ func (q *Queries) SomarUsoMinuta(ctx context.Context, arg SomarUsoMinutaParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const travarLote = `-- name: TravarLote :one
+SELECT id FROM lotes_minuta WHERE tenant_id = $1 AND id = $2 FOR UPDATE
+`
+
+type TravarLoteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Primeiro passo da transação que conclui ou falha uma minuta do lote: serializa as minutas do mesmo lote, para a
+// última a terminar sempre ver as outras e fechar o lote com ConcluirLote.
+func (q *Queries) TravarLote(ctx context.Context, arg TravarLoteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, travarLote, arg.TenantID, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const trocarTimbrado = `-- name: TrocarTimbrado :one

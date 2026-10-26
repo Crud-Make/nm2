@@ -72,6 +72,10 @@ func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, con
 	concluiu := false
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
+		loteID, err := travarLote(ctx, q, tenant, minutaID)
+		if err != nil {
+			return err
+		}
 		numero, err := q.ConcluirMinuta(ctx, db.ConcluirMinutaParams{
 			TokensEntrada: entrada, TokensSaida: int32(uso.Saida), CustoCentavos: numerico(uso.CustoCentavos), //nolint:gosec // idem
 			TenantID: tenant, ID: minutaID,
@@ -86,7 +90,7 @@ func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, con
 			return fmt.Errorf("gravar versão 1: %w", err)
 		}
 		concluiu = true
-		return nil
+		return fecharLote(ctx, q, tenant, loteID)
 	})
 	if err == nil && concluiu {
 		slog.InfoContext(ctx, EventoGerada, "tenant_id", tenant.String(), "minuta_id", minutaID.String(),
@@ -98,7 +102,12 @@ func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, con
 // falhar põe a minuta em falhou com o motivo e abre o aviso na Central na mesma transação (spec 013).
 func (m *Modulo) falhar(ctx context.Context, tenant, minutaID pgtype.UUID, motivo motivoFalha, uso ia.Uso) error {
 	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
-		n, err := db.New(tx).FalharMinuta(ctx, db.FalharMinutaParams{
+		q := db.New(tx)
+		loteID, err := travarLote(ctx, q, tenant, minutaID)
+		if err != nil {
+			return err
+		}
+		n, err := q.FalharMinuta(ctx, db.FalharMinutaParams{
 			MotivoFalha: string(motivo), TokensEntrada: int32(uso.Entrada + uso.CacheLida + uso.CacheEscrita), //nolint:gosec // tokens de uma chamada cabem em int32
 			TokensSaida: int32(uso.Saida), CustoCentavos: numerico(uso.CustoCentavos), TenantID: tenant, ID: minutaID, //nolint:gosec // idem
 		})
@@ -108,8 +117,11 @@ func (m *Modulo) falhar(ctx context.Context, tenant, minutaID pgtype.UUID, motiv
 		if n == 0 {
 			return nil
 		}
+		if err := fecharLote(ctx, q, tenant, loteID); err != nil {
+			return err
+		}
 		// O aviso aponta o contato: a tela abre as minutas dele, com o motivo e o tentar de novo.
-		mi, err := db.New(tx).AcharMinuta(ctx, db.AcharMinutaParams{TenantID: tenant, ID: minutaID})
+		mi, err := q.AcharMinuta(ctx, db.AcharMinutaParams{TenantID: tenant, ID: minutaID})
 		if err != nil {
 			return fmt.Errorf("achar minuta: %w", err)
 		}
@@ -119,4 +131,31 @@ func (m *Modulo) falhar(ctx context.Context, tenant, minutaID pgtype.UUID, motiv
 			Corpo: "A geração da minuta parou. Abra a minuta para ver o motivo e tentar de novo.", RefTipo: "contato", RefID: mi.ContatoID,
 		})
 	})
+}
+
+// travarLote trava a linha do lote da minuta (se houver) antes de ela sair de gerando: duas minutas do mesmo lote
+// terminando juntas esperam uma pela outra, e a segunda vê a primeira já fora de gerando.
+func travarLote(ctx context.Context, q *db.Queries, tenant, minutaID pgtype.UUID) (pgtype.UUID, error) {
+	mi, err := q.AcharMinuta(ctx, db.AcharMinutaParams{TenantID: tenant, ID: minutaID})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !mi.LoteID.Valid) {
+		return pgtype.UUID{}, nil
+	}
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("achar minuta: %w", err)
+	}
+	if _, err := q.TravarLote(ctx, db.TravarLoteParams{TenantID: tenant, ID: mi.LoteID}); err != nil {
+		return pgtype.UUID{}, fmt.Errorf("travar lote: %w", err)
+	}
+	return mi.LoteID, nil
+}
+
+// fecharLote põe o lote em concluido quando nenhuma minuta dele está mais em gerando (a query confere).
+func fecharLote(ctx context.Context, q *db.Queries, tenant, loteID pgtype.UUID) error {
+	if !loteID.Valid {
+		return nil
+	}
+	if _, err := q.ConcluirLote(ctx, db.ConcluirLoteParams{TenantID: tenant, ID: loteID}); err != nil {
+		return fmt.Errorf("concluir lote: %w", err)
+	}
+	return nil
 }
