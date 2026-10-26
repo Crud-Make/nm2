@@ -26,10 +26,12 @@ const (
 	AutomacaoFalhando Tipo = "automacao_falhando"
 	// MinutaFalhou: a geração da minuta parou (provedor de IA fora, sem chave ou recusou; spec 019).
 	MinutaFalhou Tipo = "minuta_falhou"
+	// OcrIndisponivel: o servidor está sem o poppler ou o tesseract e não lê PDF (spec 019).
+	OcrIndisponivel Tipo = "ocr_indisponivel"
 )
 
 var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, AgenteFalhou,
-	WebhookPausado, AutomacaoFalhando, MinutaFalhou}
+	WebhookPausado, AutomacaoFalhando, MinutaFalhou, OcrIndisponivel}
 
 func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
 
