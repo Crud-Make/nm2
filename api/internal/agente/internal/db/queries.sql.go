@@ -12,8 +12,8 @@ import (
 )
 
 const abrirTurno = `-- name: AbrirTurno :one
-INSERT INTO turnos_agente (tenant_id, conversa_id, mensagem_gatilho_id)
-VALUES ($1, $2, $3)
+INSERT INTO turnos_agente (tenant_id, conversa_id, mensagem_gatilho_id, versao_id)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT (tenant_id, mensagem_gatilho_id) DO UPDATE SET iniciado_em = turnos_agente.iniciado_em
     WHERE turnos_agente.terminado_em IS NULL
 RETURNING id
@@ -23,15 +23,35 @@ type AbrirTurnoParams struct {
 	TenantID          pgtype.UUID
 	ConversaID        pgtype.UUID
 	MensagemGatilhoID pgtype.UUID
+	VersaoID          pgtype.UUID
 }
 
 // Turno ainda aberto do mesmo gatilho volta com o mesmo id: a nova tentativa do job retoma (cenário 12).
 // Sem linha de volta (pgx.ErrNoRows): o gatilho já tem turno fechado, ou seja, já foi respondido.
+// versao_id: a versão publicada que o turno leu (spec 024); a retomada fica com a do primeiro.
 func (q *Queries) AbrirTurno(ctx context.Context, arg AbrirTurnoParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, abrirTurno, arg.TenantID, arg.ConversaID, arg.MensagemGatilhoID)
+	row := q.db.QueryRow(ctx, abrirTurno,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.MensagemGatilhoID,
+		arg.VersaoID,
+	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const apagarTeto = `-- name: ApagarTeto :execrows
+DELETE FROM tetos_ia WHERE tenant_id = $1
+`
+
+// Cenário 4 (nm teto-ia <tenant> padrao): volta ao padrão; 0 linhas = já estava no padrão.
+func (q *Queries) ApagarTeto(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarTeto, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const atendimentoLigado = `-- name: AtendimentoLigado :one
@@ -82,6 +102,23 @@ func (q *Queries) CopiarParaRascunho(ctx context.Context, arg CopiarParaRascunho
 	return numero, err
 }
 
+const definirTeto = `-- name: DefinirTeto :exec
+INSERT INTO tetos_ia (tenant_id, teto_centavos)
+VALUES ($1, $2::float8)
+ON CONFLICT (tenant_id) DO UPDATE SET teto_centavos = EXCLUDED.teto_centavos
+`
+
+type DefinirTetoParams struct {
+	TenantID     pgtype.UUID
+	TetoCentavos float64
+}
+
+// Cenário 4 (nm teto-ia <tenant> <dolares>): cria ou troca o teto próprio do escritório.
+func (q *Queries) DefinirTeto(ctx context.Context, arg DefinirTetoParams) error {
+	_, err := q.db.Exec(ctx, definirTeto, arg.TenantID, arg.TetoCentavos)
+	return err
+}
+
 const destravarConversa = `-- name: DestravarConversa :exec
 DELETE FROM travas_turno
 WHERE tenant_id = $1 AND conversa_id = $2 AND ate = $3
@@ -101,21 +138,23 @@ func (q *Queries) DestravarConversa(ctx context.Context, arg DestravarConversaPa
 
 const fecharTurno = `-- name: FecharTurno :execrows
 UPDATE turnos_agente
-SET resultado    = $1::text,
-    motivo       = $2,
-    vetos        = $3,
-    ferramentas  = $4,
-    terminado_em = now()
-WHERE tenant_id = $5 AND id = $6 AND terminado_em IS NULL
+SET resultado          = $1::text,
+    motivo             = $2,
+    vetos              = $3,
+    ferramentas        = $4,
+    falhas_ferramentas = $5,
+    terminado_em       = now()
+WHERE tenant_id = $6 AND id = $7 AND terminado_em IS NULL
 `
 
 type FecharTurnoParams struct {
-	Resultado   string
-	Motivo      string
-	Vetos       []byte
-	Ferramentas []byte
-	TenantID    pgtype.UUID
-	ID          pgtype.UUID
+	Resultado         string
+	Motivo            string
+	Vetos             []byte
+	Ferramentas       []byte
+	FalhasFerramentas []byte
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
 }
 
 // Fecha uma vez só: 0 linhas = já fechado ou não é do tenant. O gasto já entrou pelo SomarUsoDoTurno.
@@ -125,6 +164,7 @@ func (q *Queries) FecharTurno(ctx context.Context, arg FecharTurnoParams) (int64
 		arg.Motivo,
 		arg.Vetos,
 		arg.Ferramentas,
+		arg.FalhasFerramentas,
 		arg.TenantID,
 		arg.ID,
 	)
@@ -132,6 +172,53 @@ func (q *Queries) FecharTurno(ctx context.Context, arg FecharTurnoParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const ferramentasDoResumo = `-- name: FerramentasDoResumo :many
+WITH t AS (
+    SELECT ferramentas, falhas_ferramentas FROM turnos_agente
+    WHERE tenant_id = $1 AND iniciado_em >= $2::timestamptz
+), usadas AS (
+    SELECT e.nome, count(*) AS vezes FROM t, jsonb_array_elements_text(t.ferramentas) AS e (nome) GROUP BY e.nome
+), falhas AS (
+    SELECT e.nome, count(*) AS falhas FROM t, jsonb_array_elements_text(t.falhas_ferramentas) AS e (nome) GROUP BY e.nome
+)
+SELECT u.nome::text AS nome, u.vezes, COALESCE(f.falhas, 0)::bigint AS falhas
+FROM usadas u
+LEFT JOIN falhas f ON f.nome = u.nome
+ORDER BY u.vezes DESC, u.nome
+`
+
+type FerramentasDoResumoParams struct {
+	TenantID pgtype.UUID
+	Desde    pgtype.Timestamptz
+}
+
+type FerramentasDoResumoRow struct {
+	Nome   string
+	Vezes  int64
+	Falhas int64
+}
+
+// Cenário 1: cada chamada conta uma vez em vezes; falhas = as vezes em que a mesma ferramenta devolveu erro ao modelo.
+func (q *Queries) FerramentasDoResumo(ctx context.Context, arg FerramentasDoResumoParams) ([]FerramentasDoResumoRow, error) {
+	rows, err := q.db.Query(ctx, ferramentasDoResumo, arg.TenantID, arg.Desde)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FerramentasDoResumoRow
+	for rows.Next() {
+		var i FerramentasDoResumoRow
+		if err := rows.Scan(&i.Nome, &i.Vezes, &i.Falhas); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const garantirPapeis = `-- name: GarantirPapeis :execrows
@@ -168,6 +255,51 @@ func (q *Queries) GarantirPapeis(ctx context.Context, arg GarantirPapeisParams) 
 	return result.RowsAffected(), nil
 }
 
+const lerAtendimento = `-- name: LerAtendimento :one
+SELECT t.id, t.conversa_id, t.mensagem_gatilho_id, t.resultado, t.motivo, t.vetos, t.ferramentas,
+       v.numero AS versao, t.iniciado_em, t.terminado_em
+FROM turnos_agente t
+LEFT JOIN versoes_agente v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = $1 AND t.id = $2
+`
+
+type LerAtendimentoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type LerAtendimentoRow struct {
+	ID                pgtype.UUID
+	ConversaID        pgtype.UUID
+	MensagemGatilhoID pgtype.UUID
+	Resultado         pgtype.Text
+	Motivo            string
+	Vetos             []byte
+	Ferramentas       []byte
+	Versao            pgtype.Int4
+	IniciadoEm        pgtype.Timestamptz
+	TerminadoEm       pgtype.Timestamptz
+}
+
+// Cenários 5-7: sem linha de volta, o turno não é do tenant. versao nula = turno de antes da spec 024.
+func (q *Queries) LerAtendimento(ctx context.Context, arg LerAtendimentoParams) (LerAtendimentoRow, error) {
+	row := q.db.QueryRow(ctx, lerAtendimento, arg.TenantID, arg.ID)
+	var i LerAtendimentoRow
+	err := row.Scan(
+		&i.ID,
+		&i.ConversaID,
+		&i.MensagemGatilhoID,
+		&i.Resultado,
+		&i.Motivo,
+		&i.Vetos,
+		&i.Ferramentas,
+		&i.Versao,
+		&i.IniciadoEm,
+		&i.TerminadoEm,
+	)
+	return i, err
+}
+
 const lerPapelParaTurno = `-- name: LerPapelParaTurno :one
 SELECT a.ligado, v.id AS versao_id, v.numero AS versao, v.instrucoes, v.palavras_passagem
 FROM agentes a
@@ -199,6 +331,32 @@ func (q *Queries) LerPapelParaTurno(ctx context.Context, arg LerPapelParaTurnoPa
 		&i.Instrucoes,
 		&i.PalavrasPassagem,
 	)
+	return i, err
+}
+
+const lerUsoDoMes = `-- name: LerUsoDoMes :one
+SELECT COALESCE(c.centavos, 0)::float8 AS centavos, t.teto_centavos
+FROM (SELECT $1::uuid AS tenant_id) p
+LEFT JOIN consumo_ia c ON c.tenant_id = p.tenant_id AND c.mes = $2
+LEFT JOIN tetos_ia t ON t.tenant_id = p.tenant_id
+`
+
+type LerUsoDoMesParams struct {
+	TenantID pgtype.UUID
+	Mes      pgtype.Date
+}
+
+type LerUsoDoMesRow struct {
+	Centavos     float64
+	TetoCentavos pgtype.Numeric
+}
+
+// Sempre uma linha: centavos 0 sem gasto no mês; teto_centavos nulo = sem teto próprio, vale o padrão do env
+// (numeric sem cast: o cast para float8 faria o sqlc perder o nulo).
+func (q *Queries) LerUsoDoMes(ctx context.Context, arg LerUsoDoMesParams) (LerUsoDoMesRow, error) {
+	row := q.db.QueryRow(ctx, lerUsoDoMes, arg.TenantID, arg.Mes)
+	var i LerUsoDoMesRow
+	err := row.Scan(&i.Centavos, &i.TetoCentavos)
 	return i, err
 }
 
@@ -244,6 +402,82 @@ func (q *Queries) LerVersoesAtuais(ctx context.Context, tenantID pgtype.UUID) ([
 			&i.CriadaEm,
 			&i.PublicadaPor,
 			&i.PublicadaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarAtendimentos = `-- name: ListarAtendimentos :many
+SELECT t.id, t.conversa_id, t.resultado, t.motivo, t.vetos, t.ferramentas, v.numero AS versao, t.iniciado_em,
+       t.terminado_em
+FROM turnos_agente t
+LEFT JOIN versoes_agente v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = $1
+  AND ($2::text IS NULL
+       OR ($2::text = 'em_andamento' AND t.resultado IS NULL)
+       OR t.resultado = $2::text)
+  AND ($3::uuid IS NULL OR t.conversa_id = $3::uuid)
+  AND ($4::timestamptz IS NULL
+       OR (t.iniciado_em, t.id) < ($4::timestamptz, $5::uuid))
+ORDER BY t.iniciado_em DESC, t.id DESC
+LIMIT $6
+`
+
+type ListarAtendimentosParams struct {
+	TenantID   pgtype.UUID
+	Resultado  pgtype.Text
+	ConversaID pgtype.UUID
+	AntesEm    pgtype.Timestamptz
+	AntesID    pgtype.UUID
+	Limite     int32
+}
+
+type ListarAtendimentosRow struct {
+	ID          pgtype.UUID
+	ConversaID  pgtype.UUID
+	Resultado   pgtype.Text
+	Motivo      string
+	Vetos       []byte
+	Ferramentas []byte
+	Versao      pgtype.Int4
+	IniciadoEm  pgtype.Timestamptz
+	TerminadoEm pgtype.Timestamptz
+}
+
+// Spec 024, cenários 2-4: o mais novo primeiro, pelo cursor (iniciado_em, id); sem cursor, a primeira página.
+// resultado 'em_andamento' = turno ainda aberto. O nome do contato vem do módulo conversa (ContatosDasConversas).
+func (q *Queries) ListarAtendimentos(ctx context.Context, arg ListarAtendimentosParams) ([]ListarAtendimentosRow, error) {
+	rows, err := q.db.Query(ctx, listarAtendimentos,
+		arg.TenantID,
+		arg.Resultado,
+		arg.ConversaID,
+		arg.AntesEm,
+		arg.AntesID,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarAtendimentosRow
+	for rows.Next() {
+		var i ListarAtendimentosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversaID,
+			&i.Resultado,
+			&i.Motivo,
+			&i.Vetos,
+			&i.Ferramentas,
+			&i.Versao,
+			&i.IniciadoEm,
+			&i.TerminadoEm,
 		); err != nil {
 			return nil, err
 		}
@@ -344,6 +578,44 @@ func (q *Queries) ListarVersoes(ctx context.Context, arg ListarVersoesParams) ([
 	return items, nil
 }
 
+const marcarAviso80 = `-- name: MarcarAviso80 :execrows
+UPDATE consumo_ia SET avisou_80 = true
+WHERE tenant_id = $1 AND mes = $2 AND NOT avisou_80
+`
+
+type MarcarAviso80Params struct {
+	TenantID pgtype.UUID
+	Mes      pgtype.Date
+}
+
+// Cenário 12: só quem virou o flag (1 linha) manda o aviso de 80%; 0 = já avisado no mês ou sem gasto no mês.
+func (q *Queries) MarcarAviso80(ctx context.Context, arg MarcarAviso80Params) (int64, error) {
+	result, err := q.db.Exec(ctx, marcarAviso80, arg.TenantID, arg.Mes)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const marcarAvisoTeto = `-- name: MarcarAvisoTeto :execrows
+UPDATE consumo_ia SET avisou_teto = true
+WHERE tenant_id = $1 AND mes = $2 AND NOT avisou_teto
+`
+
+type MarcarAvisoTetoParams struct {
+	TenantID pgtype.UUID
+	Mes      pgtype.Date
+}
+
+// Cenário 12: só quem virou o flag (1 linha) manda o aviso do teto; 0 = já avisado no mês ou sem gasto no mês.
+func (q *Queries) MarcarAvisoTeto(ctx context.Context, arg MarcarAvisoTetoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, marcarAvisoTeto, arg.TenantID, arg.Mes)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const mudarLigado = `-- name: MudarLigado :one
 WITH antes AS (
     SELECT x.id, x.ligado FROM agentes x
@@ -407,6 +679,43 @@ func (q *Queries) PublicarRascunho(ctx context.Context, arg PublicarRascunhoPara
 	return numero, err
 }
 
+const resumoAtendimentos = `-- name: ResumoAtendimentos :one
+SELECT count(*) AS total,
+       count(*) FILTER (WHERE resultado = 'respondeu') AS respondeu,
+       count(*) FILTER (WHERE resultado = 'passou') AS passou,
+       count(*) FILTER (WHERE resultado = 'filtrado') AS filtrado,
+       count(*) FILTER (WHERE resultado = 'falhou') AS falhou
+FROM turnos_agente
+WHERE tenant_id = $1 AND iniciado_em >= $2::timestamptz
+`
+
+type ResumoAtendimentosParams struct {
+	TenantID pgtype.UUID
+	Desde    pgtype.Timestamptz
+}
+
+type ResumoAtendimentosRow struct {
+	Total     int64
+	Respondeu int64
+	Passou    int64
+	Filtrado  int64
+	Falhou    int64
+}
+
+// Cenário 1, desde uma data: em andamento conta no total e fica fora das quatro contagens.
+func (q *Queries) ResumoAtendimentos(ctx context.Context, arg ResumoAtendimentosParams) (ResumoAtendimentosRow, error) {
+	row := q.db.QueryRow(ctx, resumoAtendimentos, arg.TenantID, arg.Desde)
+	var i ResumoAtendimentosRow
+	err := row.Scan(
+		&i.Total,
+		&i.Respondeu,
+		&i.Passou,
+		&i.Filtrado,
+		&i.Falhou,
+	)
+	return i, err
+}
+
 const salvarRascunho = `-- name: SalvarRascunho :one
 INSERT INTO versoes_agente (tenant_id, agente_id, numero, status, instrucoes, palavras_passagem, criada_por)
 SELECT a.tenant_id, a.id,
@@ -442,6 +751,28 @@ func (q *Queries) SalvarRascunho(ctx context.Context, arg SalvarRascunhoParams) 
 	var numero int32
 	err := row.Scan(&numero)
 	return numero, err
+}
+
+const somarConsumo = `-- name: SomarConsumo :one
+INSERT INTO consumo_ia (tenant_id, mes, centavos)
+VALUES ($1, $2, $3::float8)
+ON CONFLICT (tenant_id, mes) DO UPDATE SET centavos = consumo_ia.centavos + EXCLUDED.centavos
+RETURNING centavos::float8
+`
+
+type SomarConsumoParams struct {
+	TenantID pgtype.UUID
+	Mes      pgtype.Date
+	Centavos float64
+}
+
+// Spec 023, cenário 1: soma o custo de uma chamada ao modelo no gasto do mês, sem ler antes; devolve o total para o
+// chamador conferir os 80% e o teto. mes é o primeiro dia do mês em São Paulo.
+func (q *Queries) SomarConsumo(ctx context.Context, arg SomarConsumoParams) (float64, error) {
+	row := q.db.QueryRow(ctx, somarConsumo, arg.TenantID, arg.Mes, arg.Centavos)
+	var centavos float64
+	err := row.Scan(&centavos)
+	return centavos, err
 }
 
 const somarUsoDoTurno = `-- name: SomarUsoDoTurno :execrows
@@ -527,4 +858,43 @@ func (q *Queries) TravarConversa(ctx context.Context, arg TravarConversaParams) 
 	var travou bool
 	err := row.Scan(&travou)
 	return travou, err
+}
+
+const vetosDoResumo = `-- name: VetosDoResumo :many
+SELECT e.codigo::text AS codigo, count(*) AS vezes
+FROM turnos_agente t, jsonb_array_elements_text(t.vetos) AS e (codigo)
+WHERE t.tenant_id = $1 AND t.iniciado_em >= $2::timestamptz
+GROUP BY e.codigo
+ORDER BY vezes DESC, codigo
+`
+
+type VetosDoResumoParams struct {
+	TenantID pgtype.UUID
+	Desde    pgtype.Timestamptz
+}
+
+type VetosDoResumoRow struct {
+	Codigo string
+	Vezes  int64
+}
+
+// Cenário 1: cada veto que barrou conta uma vez, o mais comum primeiro.
+func (q *Queries) VetosDoResumo(ctx context.Context, arg VetosDoResumoParams) ([]VetosDoResumoRow, error) {
+	rows, err := q.db.Query(ctx, vetosDoResumo, arg.TenantID, arg.Desde)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VetosDoResumoRow
+	for rows.Next() {
+		var i VetosDoResumoRow
+		if err := rows.Scan(&i.Codigo, &i.Vezes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

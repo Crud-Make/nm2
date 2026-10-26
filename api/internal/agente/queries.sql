@@ -47,8 +47,9 @@ WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.papel = sqlc.arg(papel);
 -- name: AbrirTurno :one
 -- Turno ainda aberto do mesmo gatilho volta com o mesmo id: a nova tentativa do job retoma (cenário 12).
 -- Sem linha de volta (pgx.ErrNoRows): o gatilho já tem turno fechado, ou seja, já foi respondido.
-INSERT INTO turnos_agente (tenant_id, conversa_id, mensagem_gatilho_id)
-VALUES (sqlc.arg(tenant_id), sqlc.arg(conversa_id), sqlc.arg(mensagem_gatilho_id))
+-- versao_id: a versão publicada que o turno leu (spec 024); a retomada fica com a do primeiro.
+INSERT INTO turnos_agente (tenant_id, conversa_id, mensagem_gatilho_id, versao_id)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(conversa_id), sqlc.arg(mensagem_gatilho_id), sqlc.narg(versao_id))
 ON CONFLICT (tenant_id, mensagem_gatilho_id) DO UPDATE SET iniciado_em = turnos_agente.iniciado_em
     WHERE turnos_agente.terminado_em IS NULL
 RETURNING id;
@@ -65,11 +66,12 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND terminado_em IS 
 -- name: FecharTurno :execrows
 -- Fecha uma vez só: 0 linhas = já fechado ou não é do tenant. O gasto já entrou pelo SomarUsoDoTurno.
 UPDATE turnos_agente
-SET resultado    = sqlc.arg(resultado)::text,
-    motivo       = sqlc.arg(motivo),
-    vetos        = sqlc.arg(vetos),
-    ferramentas  = sqlc.arg(ferramentas),
-    terminado_em = now()
+SET resultado          = sqlc.arg(resultado)::text,
+    motivo             = sqlc.arg(motivo),
+    vetos              = sqlc.arg(vetos),
+    ferramentas        = sqlc.arg(ferramentas),
+    falhas_ferramentas = sqlc.arg(falhas_ferramentas),
+    terminado_em       = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND terminado_em IS NULL;
 
 -- name: TravarConversa :one
@@ -167,3 +169,97 @@ JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.agente_id = a.id
 WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.papel = sqlc.arg(papel)
 ORDER BY v.numero DESC
 LIMIT 50;
+
+-- name: SomarConsumo :one
+-- Spec 023, cenário 1: soma o custo de uma chamada ao modelo no gasto do mês, sem ler antes; devolve o total para o
+-- chamador conferir os 80% e o teto. mes é o primeiro dia do mês em São Paulo.
+INSERT INTO consumo_ia (tenant_id, mes, centavos)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(mes), sqlc.arg(centavos)::float8)
+ON CONFLICT (tenant_id, mes) DO UPDATE SET centavos = consumo_ia.centavos + EXCLUDED.centavos
+RETURNING centavos::float8;
+
+-- name: MarcarAviso80 :execrows
+-- Cenário 12: só quem virou o flag (1 linha) manda o aviso de 80%; 0 = já avisado no mês ou sem gasto no mês.
+UPDATE consumo_ia SET avisou_80 = true
+WHERE tenant_id = sqlc.arg(tenant_id) AND mes = sqlc.arg(mes) AND NOT avisou_80;
+
+-- name: MarcarAvisoTeto :execrows
+-- Cenário 12: só quem virou o flag (1 linha) manda o aviso do teto; 0 = já avisado no mês ou sem gasto no mês.
+UPDATE consumo_ia SET avisou_teto = true
+WHERE tenant_id = sqlc.arg(tenant_id) AND mes = sqlc.arg(mes) AND NOT avisou_teto;
+
+-- name: LerUsoDoMes :one
+-- Sempre uma linha: centavos 0 sem gasto no mês; teto_centavos nulo = sem teto próprio, vale o padrão do env
+-- (numeric sem cast: o cast para float8 faria o sqlc perder o nulo).
+SELECT COALESCE(c.centavos, 0)::float8 AS centavos, t.teto_centavos
+FROM (SELECT sqlc.arg(tenant_id)::uuid AS tenant_id) p
+LEFT JOIN consumo_ia c ON c.tenant_id = p.tenant_id AND c.mes = sqlc.arg(mes)
+LEFT JOIN tetos_ia t ON t.tenant_id = p.tenant_id;
+
+-- name: DefinirTeto :exec
+-- Cenário 4 (nm teto-ia <tenant> <dolares>): cria ou troca o teto próprio do escritório.
+INSERT INTO tetos_ia (tenant_id, teto_centavos)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(teto_centavos)::float8)
+ON CONFLICT (tenant_id) DO UPDATE SET teto_centavos = EXCLUDED.teto_centavos;
+
+-- name: ApagarTeto :execrows
+-- Cenário 4 (nm teto-ia <tenant> padrao): volta ao padrão; 0 linhas = já estava no padrão.
+DELETE FROM tetos_ia WHERE tenant_id = sqlc.arg(tenant_id);
+
+-- name: ListarAtendimentos :many
+-- Spec 024, cenários 2-4: o mais novo primeiro, pelo cursor (iniciado_em, id); sem cursor, a primeira página.
+-- resultado 'em_andamento' = turno ainda aberto. O nome do contato vem do módulo conversa (ContatosDasConversas).
+SELECT t.id, t.conversa_id, t.resultado, t.motivo, t.vetos, t.ferramentas, v.numero AS versao, t.iniciado_em,
+       t.terminado_em
+FROM turnos_agente t
+LEFT JOIN versoes_agente v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = sqlc.arg(tenant_id)
+  AND (sqlc.narg(resultado)::text IS NULL
+       OR (sqlc.narg(resultado)::text = 'em_andamento' AND t.resultado IS NULL)
+       OR t.resultado = sqlc.narg(resultado)::text)
+  AND (sqlc.narg(conversa_id)::uuid IS NULL OR t.conversa_id = sqlc.narg(conversa_id)::uuid)
+  AND (sqlc.narg(antes_em)::timestamptz IS NULL
+       OR (t.iniciado_em, t.id) < (sqlc.narg(antes_em)::timestamptz, sqlc.narg(antes_id)::uuid))
+ORDER BY t.iniciado_em DESC, t.id DESC
+LIMIT sqlc.arg(limite);
+
+-- name: LerAtendimento :one
+-- Cenários 5-7: sem linha de volta, o turno não é do tenant. versao nula = turno de antes da spec 024.
+SELECT t.id, t.conversa_id, t.mensagem_gatilho_id, t.resultado, t.motivo, t.vetos, t.ferramentas,
+       v.numero AS versao, t.iniciado_em, t.terminado_em
+FROM turnos_agente t
+LEFT JOIN versoes_agente v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.id = sqlc.arg(id);
+
+-- name: ResumoAtendimentos :one
+-- Cenário 1, desde uma data: em andamento conta no total e fica fora das quatro contagens.
+SELECT count(*) AS total,
+       count(*) FILTER (WHERE resultado = 'respondeu') AS respondeu,
+       count(*) FILTER (WHERE resultado = 'passou') AS passou,
+       count(*) FILTER (WHERE resultado = 'filtrado') AS filtrado,
+       count(*) FILTER (WHERE resultado = 'falhou') AS falhou
+FROM turnos_agente
+WHERE tenant_id = sqlc.arg(tenant_id) AND iniciado_em >= sqlc.arg(desde)::timestamptz;
+
+-- name: VetosDoResumo :many
+-- Cenário 1: cada veto que barrou conta uma vez, o mais comum primeiro.
+SELECT e.codigo::text AS codigo, count(*) AS vezes
+FROM turnos_agente t, jsonb_array_elements_text(t.vetos) AS e (codigo)
+WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.iniciado_em >= sqlc.arg(desde)::timestamptz
+GROUP BY e.codigo
+ORDER BY vezes DESC, codigo;
+
+-- name: FerramentasDoResumo :many
+-- Cenário 1: cada chamada conta uma vez em vezes; falhas = as vezes em que a mesma ferramenta devolveu erro ao modelo.
+WITH t AS (
+    SELECT ferramentas, falhas_ferramentas FROM turnos_agente
+    WHERE tenant_id = sqlc.arg(tenant_id) AND iniciado_em >= sqlc.arg(desde)::timestamptz
+), usadas AS (
+    SELECT e.nome, count(*) AS vezes FROM t, jsonb_array_elements_text(t.ferramentas) AS e (nome) GROUP BY e.nome
+), falhas AS (
+    SELECT e.nome, count(*) AS falhas FROM t, jsonb_array_elements_text(t.falhas_ferramentas) AS e (nome) GROUP BY e.nome
+)
+SELECT u.nome::text AS nome, u.vezes, COALESCE(f.falhas, 0)::bigint AS falhas
+FROM usadas u
+LEFT JOIN falhas f ON f.nome = u.nome
+ORDER BY u.vezes DESC, u.nome;
