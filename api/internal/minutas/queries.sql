@@ -225,9 +225,16 @@ FROM minutas m
 WHERE l.tenant_id = @tenant_id AND l.id = @id AND l.estado = 'aguardando_molde'
   AND m.tenant_id = l.tenant_id AND m.id = l.molde_minuta_id AND m.estado = 'pronta';
 
+-- name: TravarLote :one
+-- Primeiro passo da transação que conclui ou falha uma minuta do lote: serializa as minutas do mesmo lote, para a
+-- última a terminar sempre ver as outras e fechar o lote com ConcluirLote.
+SELECT id FROM lotes_minuta WHERE tenant_id = @tenant_id AND id = @id FOR UPDATE;
+
 -- name: ConcluirLote :execrows
-UPDATE lotes_minuta SET estado = 'concluido'
-WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando';
+-- Só fecha quando nenhuma minuta do lote está gerando; sem linha: ainda falta alguma (ou já fechado).
+UPDATE lotes_minuta l SET estado = 'concluido'
+WHERE l.tenant_id = @tenant_id AND l.id = @id AND l.estado = 'gerando'
+  AND NOT EXISTS (SELECT 1 FROM minutas m WHERE m.tenant_id = l.tenant_id AND m.lote_id = l.id AND m.estado = 'gerando');
 
 -- name: CriarMinutasLote :many
 -- Os demais contatos do lote, com o título, a instrução e o modelo do lote, em um só INSERT. Repetir não duplica
