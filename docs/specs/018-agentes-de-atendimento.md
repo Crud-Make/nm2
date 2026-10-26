@@ -130,6 +130,25 @@ Padrão proposto: as regras do nm-connect (`arquivo:linha` relativo ao `Crud-Mak
   de ligar e o resumo na ficha (24).
 - **Parte 2 — tela "Agente":** cenários 27 a 32 (rascunho, publicar, histórico, testar, palavras).
 
+**Parte 2: padrões propostos** (25/10, o Thiago muda se quiser):
+
+- **Palavras:** a lista do nicho (`api/nicho/advocacia/palavras.txt`) aparece fixa, sem remover; a versão guarda só as
+  do escritório (até 20, de 1 a 60 caracteres, sem repetir nem duplicar as do nicho). O detector junta as duas.
+  A versão 1 já gravada com as do nicho mostra só o que não é do nicho; nada é regravado. O Operador não tem palavras.
+- **Rascunho:** salvar cria o rascunho (número seguinte) ou troca o que existe; dois admins salvando, vale o último.
+- **Reverter:** copia a versão escolhida para o rascunho, descartando o rascunho atual (a tela avisa), e publica.
+  Reverter para a versão publicada é "igual ao publicado" (`409`).
+- **Testar:** só o Atendimento (o Operador não fala com o cliente). A mensagem de teste é a primeira de uma conversa
+  vazia de WhatsApp com a janela aberta; o pedido de pessoa e as palavras rodam antes do modelo; os vetos rodam de
+  verdade; `responder_cliente` guarda a resposta em vez de enviar, `passar_ao_humano` devolve o motivo, `ler_horarios_livres`
+  lê a agenda de verdade e `marcar_reuniao` responde como se marcasse, sem gravar. O teste não grava turno.
+- **Histórico:** as 50 versões mais novas.
+- **Falhas:** primeira execução: os papéis nascem na leitura, como na parte 1. Sem chave da IA: testar dá `409` e a tela
+  diz "O atendimento automático ainda não foi configurado no servidor"; editar e publicar seguem. IA recusou a chave, passou do limite ou
+  não respondeu em 120 s: `503`, a tela mostra o erro e nada é gravado. Texto fora da régua: `400` com o campo.
+  Canal: o servidor confere de novo ao publicar (`409`), antes da transação, porque ler o canal pode chamar a Meta
+  (decisão 003); o canal que cair entre a leitura e o commit não é pego. Dois publicando ao mesmo tempo: a linha do agente travada na transação; o segundo vê "rascunho igual ao publicado" ou "sem rascunho".
+
 ## Fora do escopo
 
 - Etapa do funil pela IA: o funil (feature 6) não existe.

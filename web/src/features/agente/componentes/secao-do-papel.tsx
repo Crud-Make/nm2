@@ -1,0 +1,39 @@
+import type { Agente } from "../api/agentes";
+import { EditorDoPapel } from "./editor-do-papel";
+import { HistoricoDoPapel } from "./historico-do-papel";
+import { LinhaDoPapel } from "./linha-do-papel";
+import { PalavrasDoPapel } from "./palavras-do-papel";
+
+// um papel: ligar, instruções, palavras e histórico; o atendente só vê o que atende agora
+export function SecaoDoPapel({ agente, admin }: { agente: Agente; admin: boolean }) {
+  // publicar, reverter ou outro admin salvando trocam a base: o editor recomeça dela
+  const versaoDaBase = `${agente.versaoPublicada}-${agente.rascunho?.numero ?? "sem"}`;
+  return (
+    <li className="space-y-5 py-6">
+      <LinhaDoPapel agente={agente} admin={admin} />
+      {admin ? (
+        <EditorDoPapel key={versaoDaBase} agente={agente} />
+      ) : (
+        <VisaoDoPapel agente={agente} />
+      )}
+      <HistoricoDoPapel papel={agente.papel} admin={admin} />
+    </li>
+  );
+}
+
+function VisaoDoPapel({ agente }: { agente: Agente }) {
+  const { publicada } = agente;
+  return (
+    <div className="space-y-5">
+      <div className="space-y-1.5">
+        <h3 className="text-sm font-medium">Instruções que atendem agora</h3>
+        <p className="max-h-72 overflow-y-auto rounded-lg bg-muted p-3 text-sm whitespace-pre-wrap">
+          {publicada.instrucoes}
+        </p>
+      </div>
+      {agente.papel === "atendimento" && (
+        <PalavrasDoPapel nicho={agente.palavrasDoNicho} palavras={publicada.palavras} />
+      )}
+    </div>
+  );
+}

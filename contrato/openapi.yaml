@@ -39,11 +39,43 @@ components:
         resumoEm: { type: string, format: date-time }
     Agente:
       type: object
-      required: [papel, ligado, versaoPublicada]
+      required: [papel, ligado, versaoPublicada, publicada, palavrasDoNicho]
       properties:
         papel: { type: string, enum: [atendimento, operador] }
         ligado: { type: boolean }
         versaoPublicada: { type: integer, minimum: 1 }
+        publicada: { $ref: "#/components/schemas/VersaoAgente" }
+        rascunho: { $ref: "#/components/schemas/VersaoAgente", description: "ausente quando não há rascunho" }
+        palavrasDoNicho:
+          type: array
+          items: { type: string }
+          description: "lista fixa do nicho que passa ao advogado sem modelo; só no Atendimento, vazia no Operador"
+        bloqueioPublicar:
+          type: string
+          description: "primeiro motivo que impede publicar (spec 018, cenário 29); ausente quando pode publicar"
+    VersaoAgente:
+      type: object
+      required: [numero, status, instrucoes, palavras, criadaEm]
+      properties:
+        numero: { type: integer, minimum: 1 }
+        status: { type: string, enum: [rascunho, publicada, superada] }
+        instrucoes: { type: string }
+        palavras: { type: array, items: { type: string }, description: "as que o escritório acrescentou, sem as do nicho" }
+        criadaEm: { type: string, format: date-time }
+        criadaPor: { type: string, description: "nome de quem criou; ausente na versão que o sistema criou" }
+        publicadaEm: { type: string, format: date-time }
+        publicadaPor: { type: string, description: "nome de quem publicou; ausente no rascunho e na versão 1 do sistema" }
+    TesteAgente:
+      type: object
+      required: [respostas, vetos, ferramentas, tokensEntrada, tokensSaida, custoCentavos]
+      properties:
+        respostas: { type: array, items: { type: string }, description: "mensagens que sairiam ao cliente, na ordem; nada é enviado" }
+        passaria: { type: string, description: "motivo, quando o turno passaria a conversa ao advogado" }
+        vetos: { type: array, items: { type: string }, description: "códigos dos vetos que barraram, na ordem (cenário 19)" }
+        ferramentas: { type: array, items: { type: string } }
+        tokensEntrada: { type: integer, minimum: 0 }
+        tokensSaida: { type: integer, minimum: 0 }
+        custoCentavos: { type: number, minimum: 0 }
     ConversaResumo:
       type: object
       required: [id, canal, contato, previa, ultimaMensagemEm, naoLidas, atendimento, etiquetas, tipoContato]
@@ -1063,6 +1095,181 @@ paths:
         "409": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agentes/{papel}/rascunho:
+    parameters:
+      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento, operador] } }
+    put:
+      operationId: salvarRascunhoAgente
+      summary: Salva as instruções e as palavras no rascunho do papel; a versão publicada segue atendendo (spec 018, cenário 27)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 102400 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente não se reconfigura
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [instrucoes, palavras]
+              additionalProperties: false
+              properties:
+                instrucoes: { type: string, minLength: 10, maxLength: 20000 }
+                palavras:
+                  type: array
+                  maxItems: 20
+                  items: { type: string, minLength: 1, maxLength: 60 }
+                  description: "as do escritório; no Operador, sempre vazia"
+            example: { instrucoes: "Atenda com cordialidade e peça o número do processo.", palavras: ["divórcio"] }
+      responses:
+        "200":
+          description: Papel com o rascunho salvo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Agente" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agentes/{papel}/publicar:
+    parameters:
+      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento, operador] } }
+    post:
+      operationId: publicarAgente
+      summary: Publica o rascunho; a versão anterior vira superada e o próximo turno já usa a nova (spec 018, cenários 28 e 29)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente não se reconfigura
+      responses:
+        "200":
+          description: Papel com a versão nova publicada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Agente" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Não pode publicar; title traz o primeiro motivo (sem rascunho, igual ao publicado, nenhum canal conectado)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agentes/{papel}/versoes:
+    parameters:
+      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento, operador] } }
+    get:
+      operationId: listarVersoesAgente
+      summary: Histórico das versões do papel, a mais nova primeiro, até 50 (spec 018, cenário 30)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente não se reconfigura
+      responses:
+        "200":
+          description: As versões, com quem publicou e quando
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/VersaoAgente" } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agentes/{papel}/versoes/{numero}/reverter:
+    parameters:
+      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento, operador] } }
+      - { name: numero, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      operationId: reverterAgente
+      summary: Copia a versão escolhida para o rascunho (descarta o rascunho atual) e publica (spec 018, cenário 30)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente não se reconfigura
+      responses:
+        "200":
+          description: Papel com a cópia publicada como versão nova
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Agente" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Não pode publicar; title traz o motivo (igual ao publicado, nenhum canal conectado)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agentes/{papel}/testar:
+    parameters:
+      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento] } }
+    post:
+      operationId: testarAgente
+      summary: Roda o motor real com uma mensagem de teste, sem enviar nada nem tocar conversa ou contato (spec 018, cenário 31)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 8192 }
+      x-externos: [anthropic, google-calendar]
+      x-agente: nao
+      x-agente-motivo: o agente não se reconfigura
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mensagem, versao]
+              additionalProperties: false
+              properties:
+                mensagem: { type: string, minLength: 1, maxLength: 2000 }
+                versao: { type: string, enum: [rascunho, publicada] }
+            example: { mensagem: "Quanto custa um divórcio?", versao: rascunho }
+      responses:
+        "200":
+          description: O que o turno faria, com vetos, tokens e custo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TesteAgente" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Sem chave da IA no servidor, ou versao=rascunho sem rascunho"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: "A IA recusou a chave, passou do limite ou não respondeu"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
   /v1/agenda:
     get:
       operationId: verAgenda
@@ -2247,7 +2454,7 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422":
-          description: A Meta recusou (detail traz o motivo)
+          description: A Meta recusou (title traz o motivo)
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }

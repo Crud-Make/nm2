@@ -1,12 +1,14 @@
 package agente
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
@@ -14,39 +16,63 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// corpoMaxLigado é o corpo-max do contrato no PUT .../ligado.
-const corpoMaxLigado = 256
+// corpo-max do contrato em cada rota com corpo.
+const (
+	corpoMaxLigado   = 256
+	corpoMaxRascunho = 102400
+	corpoMaxTestar   = 8192
+)
+
+// CanalConectado diz se o escritório tem WhatsApp ou Instagram conectado (spec 007); o main liga os módulos donos.
+type CanalConectado func(ctx context.Context, tenant pgtype.UUID) (bool, error)
+
+// NomesDeUsuarios devolve o nome de cada usuário do escritório (módulo usuario).
+type NomesDeUsuarios func(ctx context.Context, tenant pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
+
+// Montagem é o que o Modulo recebe do main, dono de tudo isso.
+type Montagem struct {
+	Pool           *pgxpool.Pool
+	Nicho          Nicho
+	TemChaveIA     bool   // há ANTHROPIC_API_KEY (decisão 010)
+	Turno          *Turno // a mesma instância registrada na fila; roda o teste da tela
+	CanalConectado CanalConectado
+	Nomes          NomesDeUsuarios
+}
 
 // Modulo é a porta das rotas de configuração dos agentes; o main o monta.
 type Modulo struct {
-	pool       *pgxpool.Pool
-	nicho      Nicho
-	temChaveIA bool
+	pool           *pgxpool.Pool
+	nicho          Nicho
+	temChaveIA     bool
+	turno          *Turno
+	canalConectado CanalConectado
+	nomes          NomesDeUsuarios
 }
 
-// New recebe o pool, as instruções do nicho e se há ANTHROPIC_API_KEY; o main é o dono de tudo isso.
-func New(pool *pgxpool.Pool, n Nicho, temChaveIA bool) *Modulo {
-	return &Modulo{pool: pool, nicho: n, temChaveIA: temChaveIA}
+// New monta o módulo com o que o main liga.
+func New(mt Montagem) *Modulo {
+	return &Modulo{pool: mt.Pool, nicho: mt.Nicho, temChaveIA: mt.TemChaveIA, turno: mt.Turno,
+		canalConectado: mt.CanalConectado, nomes: mt.Nomes}
 }
 
-// Rotas devolve GET /v1/agentes (atendente vê) e PUT /v1/agentes/{papel}/ligado (só admin).
+// Rotas devolve as rotas da tela Agente; o x-limites de cada uma está no contrato.
 func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/agentes",
 			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), m.listarHTTP)},
 		{Metodo: http.MethodPut, Caminho: "/v1/agentes/{papel}/ligado",
-			Handler: limitarCorpo(sessao.Proteger(v, sessao.Admin, limite.Novo(30, time.Minute), m.ligarHTTP))},
+			Handler: limitarCorpo(corpoMaxLigado, sessao.Proteger(v, sessao.Admin, limite.Novo(30, time.Minute), m.ligarHTTP))},
+		{Metodo: http.MethodPut, Caminho: "/v1/agentes/{papel}/rascunho",
+			Handler: limitarCorpo(corpoMaxRascunho, sessao.Proteger(v, sessao.Admin, limite.Novo(60, time.Minute), m.salvarRascunhoHTTP))},
+		{Metodo: http.MethodPost, Caminho: "/v1/agentes/{papel}/publicar",
+			Handler: sessao.Proteger(v, sessao.Admin, limite.Novo(30, time.Minute), m.publicarHTTP)},
+		{Metodo: http.MethodGet, Caminho: "/v1/agentes/{papel}/versoes",
+			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), m.historicoHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/agentes/{papel}/versoes/{numero}/reverter",
+			Handler: sessao.Proteger(v, sessao.Admin, limite.Novo(30, time.Minute), m.reverterHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/agentes/{papel}/testar",
+			Handler: limitarCorpo(corpoMaxTestar, sessao.Proteger(v, sessao.Admin, limite.Novo(10, time.Minute), m.testarHTTP))},
 	}
-}
-
-type agenteJSON struct {
-	Papel           string `json:"papel"`
-	Ligado          bool   `json:"ligado"`
-	VersaoPublicada int32  `json:"versaoPublicada"`
-}
-
-func paraJSON(a Agente) agenteJSON {
-	return agenteJSON(a)
 }
 
 func (m *Modulo) listarHTTP(w http.ResponseWriter, r *http.Request) {
@@ -67,14 +93,10 @@ func (m *Modulo) ligarHTTP(w http.ResponseWriter, r *http.Request) {
 	var corpo struct {
 		Ligado *bool `json:"ligado"`
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, corpoMaxLigado))
-	dec.DisallowUnknownFields()
-	err := dec.Decode(&corpo)
-	if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
-		sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
+	if !lerCorpo(w, r, corpoMaxLigado, &corpo) {
 		return
 	}
-	if err != nil || corpo.Ligado == nil {
+	if corpo.Ligado == nil {
 		sessao.Problema(w, http.StatusBadRequest, "dados invalidos")
 		return
 	}
@@ -95,8 +117,35 @@ func responder(w http.ResponseWriter, status int, corpo any) {
 	}
 }
 
+// lerCorpo decodifica o JSON estrito; false = a resposta (413 ou 400) já foi escrita.
+func lerCorpo(w http.ResponseWriter, r *http.Request, maximo int64, corpo any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maximo))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(corpo)
+	if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
+		sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
+		return false
+	}
+	if err != nil {
+		sessao.Problema(w, http.StatusBadRequest, "dados invalidos")
+		return false
+	}
+	return true
+}
+
 func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
+	if campo, ok := errors.AsType[*ErroCampo](err); ok {
+		sessao.Problema(w, http.StatusBadRequest, campo.Error())
+		return
+	}
+	if b, ok := errors.AsType[*ErroBloqueio](err); ok {
+		sessao.Problema(w, http.StatusConflict, b.Motivo)
+		return
+	}
 	switch {
+	case errors.Is(err, ErrVersaoNaoExiste):
+		sessao.Problema(w, http.StatusNotFound, "versao nao encontrada")
+		return
 	case errors.Is(err, ErrPapelInvalido):
 		sessao.Problema(w, http.StatusBadRequest, "papel invalido")
 		return
@@ -109,9 +158,9 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 }
 
 // limitarCorpo dá 413 antes da sessão, como nos outros módulos.
-func limitarCorpo(h http.HandlerFunc) http.HandlerFunc {
+func limitarCorpo(maximo int64, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.ContentLength > corpoMaxLigado {
+		if r.ContentLength > maximo {
 			sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
 			return
 		}

@@ -15,6 +15,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/nicho/advocacia"
 )
 
@@ -36,12 +37,24 @@ type ambiente struct {
 	m                *Modulo
 	h                http.Handler
 	tenantA, tenantB pgtype.UUID
+	canais           map[pgtype.UUID]bool // tenant com canal conectado
 }
 
 func novoTenant(t *testing.T, pool *pgxpool.Pool) pgtype.UUID {
 	t.Helper()
 	var id pgtype.UUID
 	if err := pool.QueryRow(t.Context(), "INSERT INTO tenants (nome) VALUES ('agente') RETURNING id").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func novoUsuario(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, nome string) pgtype.UUID {
+	t.Helper()
+	var id pgtype.UUID
+	err := pool.QueryRow(t.Context(), `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+		VALUES ($1, uuidv7()::text || '@x.com', $2, 'admin', 'h') RETURNING id`, tenant, nome).Scan(&id)
+	if err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -55,10 +68,13 @@ func novoAmbiente(t *testing.T) ambiente {
 func novoAmbienteComChave(t *testing.T, temChaveIA bool) ambiente {
 	t.Helper()
 	pool := testebanco.Pool(t)
-	a := ambiente{pool: pool, m: New(pool, nichoDeTeste, temChaveIA), tenantA: novoTenant(t, pool), tenantB: novoTenant(t, pool)}
+	a := ambiente{pool: pool, tenantA: novoTenant(t, pool), tenantB: novoTenant(t, pool), canais: map[pgtype.UUID]bool{}}
+	canal := func(_ context.Context, tenant pgtype.UUID) (bool, error) { return a.canais[tenant], nil }
+	a.m = New(Montagem{Pool: pool, Nicho: nichoDeTeste, TemChaveIA: temChaveIA, CanalConectado: canal, Nomes: usuario.New(pool).Nomes})
 	v := sessoesFalsas{
-		"admin-a": {TenantID: a.tenantA, Papel: sessao.Admin}, "atend-a": {TenantID: a.tenantA, Papel: sessao.Atendente},
-		"admin-b": {TenantID: a.tenantB, Papel: sessao.Admin},
+		"admin-a": {TenantID: a.tenantA, UsuarioID: novoUsuario(t, pool, a.tenantA, "Admin A"), Papel: sessao.Admin},
+		"atend-a": {TenantID: a.tenantA, UsuarioID: novoUsuario(t, pool, a.tenantA, "Atendente A"), Papel: sessao.Atendente},
+		"admin-b": {TenantID: a.tenantB, UsuarioID: novoUsuario(t, pool, a.tenantB, "Admin B"), Papel: sessao.Admin},
 	}
 	a.h = servidor.New(nil, "dev", a.m.Rotas(v)...)
 	return a
@@ -107,11 +123,19 @@ func TestPapeisProntos(t *testing.T) {
 			}
 		}
 	}
+	// Cenário 32: a versão guarda só as do escritório; as do nicho vêm fixas na leitura, e só no Atendimento.
 	var palavras int
 	err := a.pool.QueryRow(t.Context(), `SELECT cardinality(v.palavras_passagem) FROM versoes_agente v
 		JOIN agentes ag ON ag.id = v.agente_id WHERE ag.tenant_id = $1 AND ag.papel = 'atendimento'`, a.tenantA).Scan(&palavras)
-	if err != nil || palavras == 0 {
-		t.Errorf("palavras do nicho = %d, %v", palavras, err)
+	if err != nil || palavras != 0 {
+		t.Errorf("palavras gravadas na versão 1 = %d, %v; quero 0", palavras, err)
+	}
+	por := a.listar(t, "atend-a")
+	if len(por[PapelAtendimento].PalavrasDoNicho) == 0 || len(por[PapelOperador].PalavrasDoNicho) != 0 {
+		t.Errorf("palavras do nicho: atendimento %v, operador %v", por[PapelAtendimento].PalavrasDoNicho, por[PapelOperador].PalavrasDoNicho)
+	}
+	if g := por[PapelAtendimento]; g.Rascunho != nil || g.BloqueioPublicar != MotivoSemRascunho || g.Publicada.Instrucoes != advocacia.Atendimento {
+		t.Errorf("atendimento novo = %+v", g)
 	}
 }
 

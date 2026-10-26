@@ -50,6 +50,7 @@ type Dependencias struct {
 	Modelo    ia.Modelo
 	Conversas *conversa.Modulo
 	Agenda    *agenda.Modulo
+	Nicho     Nicho // as palavras do nicho entram no detector junto com as do escritório (cenário 32)
 }
 
 // Turno é o worker do job agente.turno: o agente de Atendimento responde a conversa.
