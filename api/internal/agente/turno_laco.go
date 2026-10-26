@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
@@ -20,16 +21,15 @@ func (t *Turno) conduzir(ctx context.Context, e *execucao) error {
 	if e.terminou() {
 		return nil
 	}
-	if texto := PediuPessoa(e.rajada, e.papel.PalavrasPassagem); texto != "" {
+	// A versão 1 antiga ainda guarda as palavras do nicho: repetidas na lista, só casam igual, sem efeito.
+	if texto := PediuPessoa(e.rajada, slices.Concat(t.Nicho.Palavras, e.papel.PalavrasPassagem)); texto != "" {
 		return t.passar(ctx, e, motivoDaPessoa(texto))
 	}
 	if e.audio {
 		// Áudio ainda não vira texto (spec 018, fora do escopo): o modelo não responderia ao que não leu.
 		return t.passar(ctx, e, fimAudio)
 	}
-	if err := t.Conversas.MostrarDigitando(ctx, e.tenant, e.c); err != nil {
-		slog.WarnContext(ctx, "agente: digitando não saiu", "erro", err)
-	}
+	t.digitando(ctx, e)
 	if err := t.laco(ctx, e); err != nil {
 		return err
 	}
@@ -42,6 +42,15 @@ func (t *Turno) conduzir(ctx context.Context, e *execucao) error {
 	}
 	e.encerrar(resultadoRespondeu, fimRespondeu)
 	return nil
+}
+
+func (t *Turno) digitando(ctx context.Context, e *execucao) {
+	if e.ensaio {
+		return
+	}
+	if err := t.Conversas.MostrarDigitando(ctx, e.tenant, e.c); err != nil {
+		slog.WarnContext(ctx, "agente: digitando não saiu", "erro", err)
+	}
 }
 
 // laco chama o modelo até 10 passos; o texto solto ganha uma correção e o turno para quando o modelo não chama nada.

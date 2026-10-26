@@ -1,8 +1,8 @@
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useAgentes } from "../api/agentes";
-import { LinhaDoPapel } from "./linha-do-papel";
 import { MateriaisDoAtendimento } from "./materiais-do-atendimento";
+import { SecaoDoPapel } from "./secao-do-papel";
 
 export function TelaDoAgente({ admin }: { admin: boolean }) {
   const consulta = useAgentes();
@@ -11,15 +11,16 @@ export function TelaDoAgente({ admin }: { admin: boolean }) {
       <div className="space-y-1">
         <h1 className="text-lg font-semibold">Agente</h1>
         <p className="text-sm text-muted-foreground">
-          Ligar ou desligar vale a partir da próxima mensagem do cliente.
-          {!admin && " Só um admin liga ou desliga."}
+          As instruções mudam num rascunho; a versão publicada segue atendendo até você publicar.
+          Ligar, desligar e publicar valem a partir da próxima mensagem do cliente.
+          {!admin && " Só um admin liga, desliga ou muda as instruções."}
         </p>
       </div>
       {consulta.isPending ? (
         <Carregando rotulo="Lendo o agente">
           <div className="divide-y border-y">
-            <Esqueleto className="my-4 h-10 w-full" />
-            <Esqueleto className="my-4 h-10 w-full" />
+            <Esqueleto className="my-4 h-40 w-full" />
+            <Esqueleto className="my-4 h-40 w-full" />
           </div>
         </Carregando>
       ) : consulta.isError ? (
@@ -32,7 +33,7 @@ export function TelaDoAgente({ admin }: { admin: boolean }) {
       ) : (
         <ul className="divide-y border-y">
           {consulta.data.map((agente) => (
-            <LinhaDoPapel key={agente.papel} agente={agente} admin={admin} />
+            <SecaoDoPapel key={agente.papel} agente={agente} admin={admin} />
           ))}
         </ul>
       )}

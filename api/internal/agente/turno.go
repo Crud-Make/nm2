@@ -50,6 +50,7 @@ type Dependencias struct {
 	Modelo    ia.Modelo
 	Conversas *conversa.Modulo
 	Agenda    *agenda.Modulo
+	Nicho     Nicho // as palavras do nicho entram no detector junto com as do escritório (cenário 32)
 	// Conhecimento é opcional: nil, a consulta à base nunca entra no turno.
 	Conhecimento Conhecimento
 }

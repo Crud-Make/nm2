@@ -93,3 +93,77 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id) AN
 -- Para pedir o turno na transação da mensagem nova: o papel de atendimento existe e está ligado.
 SELECT EXISTS (
     SELECT 1 FROM agentes WHERE tenant_id = sqlc.arg(tenant_id) AND papel = 'atendimento' AND ligado)::bool AS ligado;
+
+-- name: LerVersoesAtuais :many
+-- A tela "Agente": de cada papel do tenant, a versão publicada e o rascunho, quando há. Quem criou e quem publicou
+-- vêm como id (nulo na versão do sistema); o nome sai do módulo usuario (usuarios é dele, decisão 003).
+SELECT a.papel, v.numero, v.status, v.instrucoes, v.palavras_passagem, v.criada_por, v.criada_em,
+       v.publicada_por, v.publicada_em
+FROM agentes a
+JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.agente_id = a.id
+WHERE a.tenant_id = sqlc.arg(tenant_id) AND v.status IN ('publicada', 'rascunho')
+ORDER BY a.papel, v.numero;
+
+-- name: TravarAgente :one
+-- Primeiro comando da transação que salva, publica ou reverte: quem chega depois espera, e o comando seguinte já lê
+-- o que o primeiro gravou (Read Committed tira foto nova a cada comando). Sem linha de volta: o papel não existe no tenant.
+SELECT id, versao_publicada_id FROM agentes
+WHERE tenant_id = sqlc.arg(tenant_id) AND papel = sqlc.arg(papel)
+FOR UPDATE;
+
+-- name: SalvarRascunho :one
+-- Cria o rascunho com o número seguinte ou troca o que existe (um por agente; dois salvando, vale o último).
+-- Só o rascunho muda: o alvo do conflito é o índice parcial de rascunho. Sem linha de volta: o agente não é do tenant.
+INSERT INTO versoes_agente (tenant_id, agente_id, numero, status, instrucoes, palavras_passagem, criada_por)
+SELECT a.tenant_id, a.id,
+       (SELECT max(m.numero) + 1 FROM versoes_agente m WHERE m.tenant_id = a.tenant_id AND m.agente_id = a.id),
+       'rascunho', sqlc.arg(instrucoes), COALESCE(sqlc.arg(palavras_passagem)::text[], '{}'), sqlc.arg(criada_por)
+FROM agentes a
+WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(agente_id)
+ON CONFLICT (tenant_id, agente_id) WHERE status = 'rascunho' DO UPDATE
+    SET instrucoes = EXCLUDED.instrucoes, palavras_passagem = EXCLUDED.palavras_passagem,
+        criada_por = EXCLUDED.criada_por, criada_em = now()
+    WHERE versoes_agente.status = 'rascunho'
+RETURNING numero;
+
+-- name: CopiarParaRascunho :one
+-- Reverter: o rascunho passa a ter as instruções e as palavras da versão escolhida (cria ou troca o atual).
+-- Sem linha de volta: a versão não existe no agente do tenant.
+INSERT INTO versoes_agente (tenant_id, agente_id, numero, status, instrucoes, palavras_passagem, criada_por)
+SELECT o.tenant_id, o.agente_id,
+       (SELECT max(m.numero) + 1 FROM versoes_agente m WHERE m.tenant_id = o.tenant_id AND m.agente_id = o.agente_id),
+       'rascunho', o.instrucoes, o.palavras_passagem, sqlc.arg(criada_por)
+FROM versoes_agente o
+WHERE o.tenant_id = sqlc.arg(tenant_id) AND o.agente_id = sqlc.arg(agente_id) AND o.numero = sqlc.arg(numero)
+ON CONFLICT (tenant_id, agente_id) WHERE status = 'rascunho' DO UPDATE
+    SET instrucoes = EXCLUDED.instrucoes, palavras_passagem = EXCLUDED.palavras_passagem,
+        criada_por = EXCLUDED.criada_por, criada_em = now()
+    WHERE versoes_agente.status = 'rascunho'
+RETURNING numero;
+
+-- name: PublicarRascunho :one
+-- Cenário 28, num comando: a publicada vira superada, o rascunho vira publicada e o agente passa a apontar para ele.
+-- Os subcomandos veem a mesma foto, então a publicada de antes nunca é o rascunho. Sem linha de volta: não há rascunho.
+WITH publicada AS (
+    UPDATE versoes_agente
+    SET status = 'publicada', publicada_em = now(), publicada_por = sqlc.arg(publicada_por)
+    WHERE tenant_id = sqlc.arg(tenant_id) AND agente_id = sqlc.arg(agente_id) AND status = 'rascunho'
+    RETURNING id, numero
+), superada AS (
+    UPDATE versoes_agente v SET status = 'superada'
+    FROM publicada
+    WHERE v.tenant_id = sqlc.arg(tenant_id) AND v.agente_id = sqlc.arg(agente_id) AND v.status = 'publicada'
+)
+UPDATE agentes a SET versao_publicada_id = publicada.id
+FROM publicada
+WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(agente_id)
+RETURNING publicada.numero;
+
+-- name: ListarVersoes :many
+-- Histórico (cenário 30): as 50 mais novas do papel no tenant; quem criou e publicou como id, como em LerVersoesAtuais.
+SELECT v.numero, v.status, v.instrucoes, v.palavras_passagem, v.criada_por, v.criada_em, v.publicada_por, v.publicada_em
+FROM agentes a
+JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.agente_id = a.id
+WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.papel = sqlc.arg(papel)
+ORDER BY v.numero DESC
+LIMIT 50;
