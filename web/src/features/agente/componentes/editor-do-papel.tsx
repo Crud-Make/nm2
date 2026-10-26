@@ -23,7 +23,7 @@ export function EditorDoPapel({ agente }: { agente: Agente }) {
   const salvar = useSalvarRascunho(agente.papel);
   const alterado =
     instrucoes !== base.instrucoes || palavras.join("\n") !== base.palavras.join("\n");
-  const tamanho = contarCaracteres(instrucoes);
+  const tamanho = contarCaracteres(instrucoes.trim()); // o servidor conta aparado
   const foraDaRegua = tamanho < INSTRUCOES_MIN || tamanho > INSTRUCOES_MAX;
   const ehAtendimento = agente.papel === "atendimento";
 

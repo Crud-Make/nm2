@@ -75,7 +75,7 @@ function Envio({ valida, testando, erro }: PropsDoEnvio) {
         </Button>
         {testando && (
           <p role="status" className="text-sm text-muted-foreground">
-            A resposta pode levar até um minuto.
+            A resposta pode levar até dois minutos.
           </p>
         )}
       </div>

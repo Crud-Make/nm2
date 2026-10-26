@@ -188,6 +188,19 @@ describe("Publicar e palavras", () => {
   });
 });
 
+describe("Palavras como o servidor compara", () => {
+  it("'boa-fé' e 'Boa fe' são a mesma palavra", async () => {
+    servidor.use(...criarHandlersDoAgente());
+    montar(true);
+    const nova = await screen.findByLabelText("Nova palavra");
+    escrever(nova, "boa-fé");
+    fireEvent.click(botao("Acrescentar palavra"));
+    escrever(nova, "Boa fe");
+    fireEvent.click(botao("Acrescentar palavra"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Essa palavra já está na lista.");
+  });
+});
+
 describe("Histórico e atendente", () => {
   it("reverter avisa que descarta o rascunho e publica a versão escolhida", async () => {
     servidor.use(...criarHandlersDoAgente({ papeis: comHistorico(), latencia: 10 }));

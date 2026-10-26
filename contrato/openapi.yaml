@@ -1234,7 +1234,7 @@ paths:
       x-papel: admin
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 8192 }
-      x-externos: [anthropic]
+      x-externos: [anthropic, google-calendar]
       x-agente: nao
       x-agente-motivo: o agente não se reconfigura
       requestBody:

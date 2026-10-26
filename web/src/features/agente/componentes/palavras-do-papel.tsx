@@ -12,13 +12,15 @@ interface Props {
   aoMudar?: (palavras: string[]) => void;
 }
 
-// como o servidor compara: sem acento, caixa nem pontuação
+// como o servidor compara (pessoa.go, palavras): sem acento nem caixa, só letras e dígitos separados por espaço
 const normalizar = (palavra: string) =>
   palavra
     .normalize("NFD")
-    .replace(/[\p{M}\p{P}]/gu, "")
-    .trim()
-    .toLocaleLowerCase("pt-BR");
+    .replace(/\p{M}/gu, "")
+    .toLocaleLowerCase("pt-BR")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .join(" ");
 
 // mesma régua do servidor: até 20, de 1 a 60 caracteres, sem repetir nem duplicar as do nicho
 function problemaDa(palavra: string, palavras: string[], nicho: string[]): string | undefined {
