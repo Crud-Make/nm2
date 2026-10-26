@@ -35,6 +35,12 @@ function minuta(parcial: Partial<Minuta>): Minuta {
 
 const vazio = { itens: [] };
 const semModelos = http.get("*/v1/modelos-peca", () => HttpResponse.json(vazio));
+// a tela do escritório também lê o estilo e as orientações
+const daTela = [
+  semModelos,
+  http.get("*/v1/estilo", () => HttpResponse.json({ ativo: false, minimo: 3, pecas: [] })),
+  http.get("*/v1/habilidades", () => HttpResponse.json(vazio)),
+];
 const semTimbrado = http.get("*/v1/timbrado", () =>
   HttpResponse.json({ status: 404, title: "sem timbrado" }, { status: 404 }),
 );
@@ -49,7 +55,7 @@ describe("TelaDoMinutoNM", () => {
     const pronta = minuta({});
     servidor.use(
       http.get("*/v1/minutas", () => HttpResponse.json({ itens: [pronta] })),
-      semModelos,
+      ...daTela,
     );
     const aoAbrir = vi.fn();
     montar(<TelaDoMinutoNM admin={false} aoAbrir={aoAbrir} />);
@@ -71,7 +77,7 @@ describe("TelaDoMinutoNM", () => {
         pedidos += 1;
         return HttpResponse.json({ ...falhou, estado: "gerando" }, { status: 202 });
       }),
-      semModelos,
+      ...daTela,
     );
     montar(<TelaDoMinutoNM admin={false} aoAbrir={() => {}} />);
     expect(await screen.findByText("Provedor fora do ar")).toBeTruthy();
@@ -89,7 +95,7 @@ describe("TelaDoMinutoNM", () => {
           itens: [minuta({ id, estado: leituras === 1 ? "gerando" : "pronta" })],
         });
       }),
-      semModelos,
+      ...daTela,
     );
     montar(<TelaDoMinutoNM admin={false} aoAbrir={() => {}} />);
     expect(await screen.findByText("Gerando")).toBeTruthy();
@@ -101,7 +107,7 @@ describe("TelaDoMinutoNM", () => {
   it("vazio e admin vê o timbrado", async () => {
     servidor.use(
       http.get("*/v1/minutas", () => HttpResponse.json(vazio)),
-      semModelos,
+      ...daTela,
       semTimbrado,
     );
     montar(<TelaDoMinutoNM admin aoAbrir={() => {}} />);
@@ -113,7 +119,7 @@ describe("TelaDoMinutoNM", () => {
   it("erro da lista diz o que houve", async () => {
     servidor.use(
       http.get("*/v1/minutas", () => HttpResponse.json({}, { status: 500 })),
-      semModelos,
+      ...daTela,
     );
     montar(<TelaDoMinutoNM admin={false} aoAbrir={() => {}} />);
     expect(await screen.findByText("Não foi possível ler as minutas.")).toBeTruthy();
@@ -151,6 +157,7 @@ describe("MinutasDoCliente", () => {
       http.get("*/v1/minutas", () => HttpResponse.json(vazio)),
       semModelos,
       http.get("*/v1/contatos/:id/documentos-minuta", () => HttpResponse.json(documentos)),
+      http.get("*/v1/minutas/:id", () => HttpResponse.json(minuta({ estado: "gerando" }))),
       http.post("*/v1/minutas", async ({ request }) => {
         const recebido = await request.json();
         if (typeof recebido === "object" && recebido !== null) corpo = { ...recebido };
@@ -159,9 +166,10 @@ describe("MinutasDoCliente", () => {
     );
     montar(<MinutasDoCliente contatoId={CONTATO} aoAbrir={() => {}} />);
     expect(await screen.findByText("PDF protegido por senha")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Contestação" } });
     fireEvent.click(await screen.findByRole("checkbox", { name: "inicial.pdf" }));
-    expect(screen.queryByRole("checkbox", { name: "scan.pdf" })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: /scan\.pdf/ })).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Seguir para o modelo" }));
+    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Contestação" } });
     fireEvent.click(screen.getByRole("button", { name: "Gerar minuta" }));
     await waitFor(() => expect(corpo.titulo).toBe("Contestação"));
     expect(corpo.contatoId).toBe(CONTATO);

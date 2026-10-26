@@ -5,7 +5,7 @@
 -- (reenviar é tentar ler de novo).
 INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)
 VALUES (@tenant_id, sqlc.narg(contato_id), @tipo, @nome_arquivo, @mime, @tamanho, @sha256, @criado_por)
-ON CONFLICT (tenant_id, contato_id, tipo, sha256) DO UPDATE SET
+ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo <> 'estilo' DO UPDATE SET
     estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
     motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END
 RETURNING *;
@@ -48,14 +48,14 @@ INSERT INTO modelos_peca (tenant_id, nome, arquivo_id) VALUES (@tenant_id, @nome
 RETURNING *;
 
 -- name: ListarModelos :many
-SELECT m.id, m.nome, m.arquivo_id, m.criado_em, a.estado, a.nome_arquivo, a.motivo, a.mime, a.tamanho, a.paginas
+SELECT m.id, m.nome, m.arquivo_id, m.orientacao, m.criado_em, a.estado, a.nome_arquivo, a.motivo, a.mime, a.tamanho, a.paginas
 FROM modelos_peca m
 JOIN arquivos_minuta a ON a.tenant_id = m.tenant_id AND a.id = m.arquivo_id
 WHERE m.tenant_id = @tenant_id AND m.ativo
 ORDER BY m.criado_em DESC, m.id DESC;
 
 -- name: AcharModelo :one
-SELECT m.id, m.nome, m.arquivo_id, m.ativo, a.estado, a.texto
+SELECT m.id, m.nome, m.arquivo_id, m.ativo, m.orientacao, a.estado, a.texto
 FROM modelos_peca m
 JOIN arquivos_minuta a ON a.tenant_id = m.tenant_id AND a.id = m.arquivo_id
 WHERE m.tenant_id = @tenant_id AND m.id = @id;
@@ -65,9 +65,10 @@ UPDATE modelos_peca SET ativo = false WHERE tenant_id = @tenant_id AND id = @id 
 
 -- name: CriarMinuta :one
 -- Mesma chave de idempotência devolve a minuta que já existe; criada indica se nasceu agora.
-INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por)
+INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por,
+    lote_id)
 VALUES (@tenant_id, @contato_id, sqlc.narg(modelo_id), @titulo, @instrucao, @documento_ids::uuid[], @chave_idempotencia,
-    sqlc.narg(criada_por))
+    sqlc.narg(criada_por), sqlc.narg(lote_id))
 ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
 RETURNING *, (xmax = 0)::boolean AS criada;
 
@@ -91,13 +92,13 @@ LIMIT @limite;
 
 -- name: ConcluirMinuta :one
 -- gerando -> pronta; abre a versão 1, gravada na mesma transação com InserirVersao. Sem linha: não estava gerando.
-UPDATE minutas SET estado = 'pronta', versao_atual = 1, tokens_entrada = @tokens_entrada, tokens_saida = @tokens_saida,
+UPDATE minutas SET estado = 'pronta', etapa = NULL, versao_atual = 1, tokens_entrada = @tokens_entrada, tokens_saida = @tokens_saida,
     custo_centavos = @custo_centavos, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando'
 RETURNING versao_atual;
 
 -- name: FalharMinuta :execrows
-UPDATE minutas SET estado = 'falhou', motivo_falha = @motivo_falha, tokens_entrada = @tokens_entrada,
+UPDATE minutas SET estado = 'falhou', etapa = NULL, motivo_falha = @motivo_falha, tokens_entrada = @tokens_entrada,
     tokens_saida = @tokens_saida, custo_centavos = @custo_centavos, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando';
 
@@ -129,3 +130,139 @@ ORDER BY numero DESC;
 
 -- name: AcharVersao :one
 SELECT * FROM versoes_minuta WHERE tenant_id = @tenant_id AND minuta_id = @minuta_id AND numero = @numero;
+
+-- name: MarcarEtapa :execrows
+-- Gravada antes de cada chamada da geração; sem linha: a minuta não está mais gerando.
+UPDATE minutas SET etapa = @etapa, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando';
+
+-- name: GravarInsumosMinuta :execrows
+UPDATE minutas SET estilo = @estilo, habilidade_ids = @habilidade_ids::uuid[],
+    usou_orientacao_modelo = @usou_orientacao_modelo, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando';
+
+-- name: SomarUsoMinuta :execrows
+-- A sugestão da IA soma tokens e custo na minuta; incremento atômico, sem ler antes.
+UPDATE minutas SET tokens_entrada = tokens_entrada + @tokens_entrada, tokens_saida = tokens_saida + @tokens_saida,
+    custo_centavos = custo_centavos + @custo_centavos, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: CriarPecaEstilo :one
+-- Peça de estilo do advogado: o mesmo arquivo do mesmo advogado é a mesma peça; o ilegível volta a extraindo.
+INSERT INTO arquivos_minuta (tenant_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)
+VALUES (@tenant_id, 'estilo', @nome_arquivo, @mime, @tamanho, @sha256, @criado_por)
+ON CONFLICT (tenant_id, criado_por, sha256) WHERE tipo = 'estilo' DO UPDATE SET
+    estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
+    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END
+RETURNING *;
+
+-- name: ListarEstilo :many
+SELECT * FROM arquivos_minuta
+WHERE tenant_id = @tenant_id AND tipo = 'estilo' AND criado_por = @criado_por
+ORDER BY criado_em DESC, id DESC;
+
+-- name: ContarEstiloProntas :one
+SELECT count(*) FROM arquivos_minuta
+WHERE tenant_id = @tenant_id AND tipo = 'estilo' AND criado_por = @criado_por AND estado = 'pronto';
+
+-- name: ListarTextosEstilo :many
+SELECT texto FROM arquivos_minuta
+WHERE tenant_id = @tenant_id AND tipo = 'estilo' AND criado_por = @criado_por AND estado = 'pronto'
+ORDER BY criado_em DESC, id DESC
+LIMIT 5;
+
+-- name: ApagarEstilo :one
+-- Apaga a linha e devolve o sha256 para o back apagar o arquivo do disco. Sem linha: já tirada (204 do mesmo jeito).
+DELETE FROM arquivos_minuta
+WHERE tenant_id = @tenant_id AND id = @id AND tipo = 'estilo' AND criado_por = @criado_por
+RETURNING id, sha256;
+
+-- name: ListarHabilidades :many
+SELECT * FROM habilidades_minuta WHERE tenant_id = @tenant_id ORDER BY criado_em DESC, id DESC;
+
+-- name: ListarHabilidadesAtivas :many
+SELECT id, nome, texto FROM habilidades_minuta WHERE tenant_id = @tenant_id AND ativa ORDER BY criado_em, id;
+
+-- name: AcharHabilidadesPorIds :many
+SELECT id, nome FROM habilidades_minuta WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) ORDER BY criado_em, id;
+
+-- name: CriarHabilidade :one
+INSERT INTO habilidades_minuta (tenant_id, nome, texto) VALUES (@tenant_id, @nome, @texto)
+RETURNING *;
+
+-- name: EditarHabilidade :one
+UPDATE habilidades_minuta SET nome = @nome, texto = @texto, ativa = @ativa
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING *;
+
+-- name: DesativarHabilidade :execrows
+UPDATE habilidades_minuta SET ativa = false WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: OrientarModelo :one
+UPDATE modelos_peca m SET orientacao = @orientacao
+FROM arquivos_minuta a
+WHERE m.tenant_id = @tenant_id AND m.id = @id AND m.ativo AND a.tenant_id = m.tenant_id AND a.id = m.arquivo_id
+RETURNING m.id, m.nome, m.arquivo_id, m.orientacao, m.criado_em, a.estado, a.nome_arquivo, a.motivo, a.mime, a.tamanho,
+    a.paginas;
+
+-- name: CriarLote :one
+-- Mesma chave devolve o lote que já existe; criado indica se nasceu agora. contato_ids[1] é o molde.
+INSERT INTO lotes_minuta (tenant_id, modelo_id, titulo, instrucao, contato_ids, chave_idempotencia, criado_por)
+VALUES (@tenant_id, sqlc.narg(modelo_id), @titulo, @instrucao, @contato_ids::uuid[], @chave_idempotencia, @criado_por)
+ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING *, (xmax = 0)::boolean AS criado;
+
+-- name: LigarMolde :execrows
+-- Na transação de CriarLote e da CriarMinuta do molde (com lote_id); só grava uma vez.
+UPDATE lotes_minuta SET molde_minuta_id = @molde_minuta_id
+WHERE tenant_id = @tenant_id AND id = @lote_id AND molde_minuta_id IS NULL;
+
+-- name: AcharLote :one
+SELECT * FROM lotes_minuta WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ListarMinutasLote :many
+-- O molde primeiro, depois na ordem de criação.
+SELECT m.* FROM minutas m
+JOIN lotes_minuta l ON l.tenant_id = m.tenant_id AND l.id = m.lote_id
+WHERE m.tenant_id = @tenant_id AND m.lote_id = @lote_id
+ORDER BY (m.id = l.molde_minuta_id) DESC, m.criada_em, m.id;
+
+-- name: MarcarLoteGerando :execrows
+-- Aprovar o molde: só de aguardando_molde e com o molde pronta. Sem linha: 409 (ou já aprovado).
+UPDATE lotes_minuta l SET estado = 'gerando'
+FROM minutas m
+WHERE l.tenant_id = @tenant_id AND l.id = @id AND l.estado = 'aguardando_molde'
+  AND m.tenant_id = l.tenant_id AND m.id = l.molde_minuta_id AND m.estado = 'pronta';
+
+-- name: TravarLote :one
+-- Primeiro passo da transação que conclui ou falha uma minuta do lote: serializa as minutas do mesmo lote, para a
+-- última a terminar sempre ver as outras e fechar o lote com ConcluirLote.
+SELECT id FROM lotes_minuta WHERE tenant_id = @tenant_id AND id = @id FOR UPDATE;
+
+-- name: ConcluirLote :execrows
+-- Só fecha quando nenhuma minuta do lote está gerando; sem linha: ainda falta alguma (ou já fechado).
+UPDATE lotes_minuta l SET estado = 'concluido'
+WHERE l.tenant_id = @tenant_id AND l.id = @id AND l.estado = 'gerando'
+  AND NOT EXISTS (SELECT 1 FROM minutas m WHERE m.tenant_id = l.tenant_id AND m.lote_id = l.id AND m.estado = 'gerando');
+
+-- name: ReabrirLote :execrows
+-- Tentar de novo uma minuta de lote já concluído volta o lote a gerando, na transação do RetomarMinuta.
+UPDATE lotes_minuta SET estado = 'gerando'
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'concluido';
+
+-- name: CriarMinutasLote :many
+-- Os demais contatos do lote, com o título, a instrução e o modelo do lote, em um só INSERT. Repetir não duplica
+-- (uq_minutas_lote_contato); devolve só as que nasceram agora, para o back enfileirar a geração delas.
+INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, chave_idempotencia, criada_por, lote_id)
+SELECT l.tenant_id, c.contato_id, l.modelo_id, l.titulo, l.instrucao, uuidv7(), l.criado_por, l.id
+FROM lotes_minuta l, unnest(l.contato_ids[2:]) AS c (contato_id)
+WHERE l.tenant_id = @tenant_id AND l.id = @lote_id AND l.estado = 'gerando'
+ON CONFLICT (tenant_id, lote_id, contato_id) WHERE lote_id IS NOT NULL DO NOTHING
+RETURNING id;
+
+-- name: AcharMoldeDoLote :one
+-- Conteúdo da versão atual do molde, a estrutura das demais; só depois de aprovado.
+SELECT v.conteudo, m.contato_id FROM lotes_minuta l
+JOIN minutas m ON m.tenant_id = l.tenant_id AND m.id = l.molde_minuta_id
+JOIN versoes_minuta v ON v.tenant_id = m.tenant_id AND v.minuta_id = m.id AND v.numero = m.versao_atual
+WHERE l.tenant_id = @tenant_id AND l.id = @lote_id AND l.estado <> 'aguardando_molde';

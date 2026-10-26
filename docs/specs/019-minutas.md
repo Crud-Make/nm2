@@ -1,6 +1,6 @@
 # 019 — MinutoNM: o NM 2.0 escreve a peça a partir do caso, no lugar do MinutaIA
 
-- **Status:** itens 1–11 aprovados pelo Thiago em 25/10/2026 ("aporvado", com os padrões propostos nos `A DEFINIR`); itens 12–18 aprovados pelo Thiago em 25/10/2026 ("aprovado")
+- **Status:** aprovada pelo Thiago em 25/10/2026: itens 1–11 ("aporvado", com os padrões propostos nos `A DEFINIR`) e itens 12–18 ("aprovado")
 
 ## Definição do dono
 
@@ -48,9 +48,10 @@ Funções do plano Individual I trazidas como padrão proposto (o Thiago corta o
    **quando** o advogado aprova a minuta do primeiro, **então** ela vira molde dos demais.
 10. **Cota e custo.** Cada geração grava tokens e custo (decisão 010); limite por mês `A DEFINIR` (padrão: sem limite,
     só medido).
-11. **Zero trabalho manual** (`rules/produto.md`). **Dado** um lead que vira cliente com tipo de caso conhecido,
-    **quando** o agente fecha o atendimento (spec 018), **então** a minuta inicial já fica pronta para revisão,
-    sem ninguém pedir. Gerar é também ferramenta do agente (`x-agente`, decisão 007).
+11. **O advogado aciona** (Thiago, 26/10/2026: "nao o minuta e um sistema aparte pra intergar o fluxo aonde o dr aciona
+    o documento la"). O MinutoNM é um sistema à parte, ligado ao fluxo do NM 2.0: o caso do cliente chega pronto, mas
+    **quem pede a minuta é sempre o advogado**. O agente de atendimento não gera minuta, nem sozinho nem por ferramenta;
+    continua só lendo (modelos, documentos, minutas) para responder sobre o andamento.
 
 Acoplados em 25/10/2026 (Thiago: "verifique a documentacao do minuta ia e verifique o que ele faz e ai so acoplar";
 fonte: `minutaia.com.br`, relida em 25/10/2026). Padrão proposto:
@@ -87,6 +88,9 @@ Cenários de falha (padrão proposto):
 - **Falha parcial no lote:** os que geraram ficam; os que falharam mostram o motivo e podem ser refeitos.
 
 ## Fora do escopo
+
+- **Minuta automática ao fechar o atendimento e ferramenta `gerar_minuta` do agente** (era o item 11): o advogado
+  aciona o documento (Thiago, 26/10/2026).
 
 - **Extensão para o tribunal** (MinutaIA Conecta: PJe, eproc, e-SAJ…): um conector por tribunal, manutenção contínua.
 - **Busca e conferência de jurisprudência** em tribunais: sem base própria; fica a JurisprudênciaIA gratuita.
@@ -132,7 +136,7 @@ Todas `x-auth: sessao`, `x-tenant: sessao`, `x-papel: atendente` (exceto timbrad
 | `GET /v1/contatos/{id}/documentos-minuta` | PDFs do processo do contato, com estado | `ler_documentos_minuta`, executar | — |
 | `POST /v1/contatos/{id}/documentos-minuta` (multipart: `arquivo` PDF até 100 MB) | sobe e extrai em segundo plano (`pdftotext`, depois `tesseract`) | não | — |
 | `GET /v1/minutas?contatoId=&cursor=` | lista (do contato ou do escritório) | `listar_minutas`, executar | — |
-| `POST /v1/minutas` (`contatoId`, `modeloId?`, `titulo`, `instrucao`, `documentoIds[]`, `chaveIdempotencia`) | 202, estado `gerando`; repetir a chave devolve a mesma | `gerar_minuta`, executar, evento `minuta.pedida.v1` | `anthropic` |
+| `POST /v1/minutas` (`contatoId`, `modeloId?`, `titulo`, `instrucao`, `documentoIds[]`, `chaveIdempotencia`) | 202, estado `gerando`; repetir a chave devolve a mesma | não (Thiago, 26/10: "aonde o dr aciona"); evento `minuta.pedida.v1` | `anthropic` |
 | `GET /v1/minutas/{id}` | minuta com o conteúdo da versão atual | `ler_minuta`, executar | — |
 | `PUT /v1/minutas/{id}/conteudo` (`conteudo`, `versaoBase`) | nova versão; 409 se `versaoBase` velha | não (só o advogado edita) | — |
 | `GET /v1/minutas/{id}/versoes` e `GET /v1/minutas/{id}/versoes/{numero}` | histórico | não | — |
@@ -144,12 +148,60 @@ Todas `x-auth: sessao`, `x-tenant: sessao`, `x-papel: atendente` (exceto timbrad
 Limites: 30/min por sessão nas escritas, 10/min em `POST /v1/minutas`, 120/min nas leituras.
 Eventos sem dado pessoal: ids, estado, tokens e custo. `minuta.gerada.v1` sai do job.
 
+## Parte (b): dados e API (padrão proposto, fixado antes dos agentes)
+
+Migration nova (a 0053 já está na `main` e não muda):
+- `arquivos_minuta.tipo` ganha `estilo` (peça antiga do advogado; `contato_id` nulo, `criado_por` = o advogado).
+  A geração usa o estilo do advogado que pediu quando ele tem **3 ou mais** peças `pronto`; senão, estilo neutro.
+- `habilidades_minuta`: `id`, `tenant_id`, `nome` (1–120), `texto` (1–4.000), `ativa`, `criado_em`; `UNIQUE (tenant_id, id)`.
+  O escritório escreve as suas; todas as ativas entram na geração.
+- `modelos_peca.orientacao` (até 4.000, padrão vazio): a habilidade do próprio modelo.
+- `minutas` ganha `etapa` (`fatos` | `estrutura` | `redacao`, nulo fora de `gerando`), `estilo` (`proprio` | `neutro`),
+  `habilidade_ids uuid[]` (as que entraram) e `lote_id` (nulo; FK composta para `lotes_minuta`).
+- `lotes_minuta`: `id`, `tenant_id`, `modelo_id` (nulo), `titulo`, `instrucao`, `molde_minuta_id` (FK composta),
+  `estado` (`aguardando_molde` | `gerando` | `concluido`), `chave_idempotencia` (`UNIQUE (tenant_id, chave_idempotencia)`),
+  `contato_ids uuid[]` (2–50, o primeiro é o molde; guarda os demais até o molde ser aprovado), `criado_por`, `criado_em`.
+  O lote vira `concluido` quando nenhuma minuta dele está mais em `gerando`. Tirar uma peça do estilo apaga de vez; repetir dá 404.
+
+Geração (item 12): o job faz três chamadas, gravando `etapa` antes de cada uma: fatos do contexto → estrutura pelo
+modelo → redação. Tokens e custo somam as três. Falhou numa etapa: `falhou` com a etapa no motivo.
+
+Sugestão da IA (item 13): síncrona, o trecho é anonimizado como o contexto; tokens e custo somam na minuta.
+Comentários e tabelas ficam dentro do documento do TipTap (`conteudo`); sem tabela nova. O `.docx` sai com tabelas,
+cabeçalho (timbrado) e rodapé com "Página N de M"; comentários não vão para o `.docx`.
+
+Lote (item 9): pedir cria o lote e gera só a minuta do primeiro contato (molde). Aprovar o molde gera os demais
+com o conteúdo do molde como estrutura. Os que falham usam o "tentar de novo" de sempre.
+
+OCR fora do servidor: binário ausente (`pdftotext`, `pdftoppm`, `tesseract`) não é tentado de novo; o arquivo vai a
+`ilegivel` com o motivo "o servidor está sem o leitor de PDF; o suporte foi avisado" e abre o aviso `ocr_indisponivel`
+(crítico) na Central.
+
+| Rota | O que faz | `x-agente` |
+|---|---|---|
+| `GET /v1/estilo`, `POST /v1/estilo` (multipart `.docx`/PDF até 20 MB) | peças do próprio advogado e se o estilo está ativo (≥ 3) | não (é do advogado) |
+| `DELETE /v1/estilo/{id}` | tira a peça do estilo | não |
+| `GET /v1/habilidades`, `POST /v1/habilidades` | lista e cria as orientações | `ler_habilidades`, executar |
+| `PUT /v1/habilidades/{id}`, `DELETE /v1/habilidades/{id}` | edita e desativa | não |
+| `PATCH /v1/modelos-peca/{id}` (`orientacao`) | orientação do modelo | não |
+| `POST /v1/minutas/{id}/sugestao` (`trecho` até 8.000, `acao` `reescrever`/`resumir`/`fortalecer`) | devolve o texto sugerido; nada é gravado | não (o advogado aceita ou recusa) |
+| `POST /v1/lotes` (`contatoIds` 2–50, `modeloId?`, `titulo`, `instrucao`, `chaveIdempotencia`) | cria o lote e gera o molde | não (o advogado aprova o molde) |
+| `GET /v1/lotes/{id}` | lote com as minutas e os estados | `ler_lote`, executar |
+| `POST /v1/lotes/{id}/aprovar-molde` | só com o molde `pronta`; gera os demais | não |
+
+`Minuta` na API ganha `etapa`, `estilo`, `habilidades` (`[{id, nome}]`, inclusive a do modelo) e `loteId`.
+Limites: sugestão 20/min, lote 5/min, o resto como na parte (a).
+
+Tela (item 18): pedir a minuta é um passo a passo **Contexto → Modelo → Geração → Editor**, com "Contexto + Modelo = Minuta"
+no topo. Durante a geração aparece a etapa atual. Na minuta pronta, "Estilo: seu" ou "Estilo neutro (envie 3 peças suas)"
+e a lista de habilidades usadas. O formulário mostra erro e carregando da lista de documentos.
+
 ## Riscos
 
 - Peça errada assinada sem revisão: a minuta nasce como "rascunho para revisão" e nunca é enviada sozinha ao cliente.
 - Dado pessoal no provedor de IA: anonimização (item 7) e termos da decisão 010.
 - Tamanho: a feature é grande; padrão proposto é entregar em 3 partes — (a) itens 1, 2, 3, 6, 7, 8 e 10;
-  (b) 4, 5, 9, 12, 13 e 18; (c) 11; (d) 14, 15, 16 e 17.
+  (b) 4, 5, 9, 12, 13 e 18; (d) 14, 15, 16 e 17. A parte (c) saiu: o item 11 virou "o advogado aciona".
 - Voltar atrás: o escritório mantém o MinutaIA até a parte (a) estar em uso.
 
 ## Valor e medição

@@ -28,7 +28,7 @@ var motivosIA = []struct {
 	{ia.ErrRecusado, "O modelo de IA recusou escrever esta minuta; reveja a instrução e tente de novo."},
 }
 
-// Gerar escreve a versão 1; minuta fora de gerando (job repetido, descartada) não faz nada. Erro devolvido é do
+// Gerar escreve a versão 1 em três etapas (item 12); minuta fora de gerando (job repetido, descartada) não faz nada. Erro devolvido é do
 // banco: o River tenta de novo e, na última tentativa, o worker chama falhar.
 func (m *Modulo) Gerar(ctx context.Context, tenant, minutaID pgtype.UUID) error {
 	mi, err := db.New(m.pool).AcharMinuta(ctx, db.AcharMinutaParams{TenantID: tenant, ID: minutaID})
@@ -39,28 +39,33 @@ func (m *Modulo) Gerar(ctx context.Context, tenant, minutaID pgtype.UUID) error 
 		return fmt.Errorf("achar minuta: %w", err)
 	}
 	c, err := m.montarContexto(ctx, mi)
-	var motivo motivoFalha
-	if errors.As(err, &motivo) {
+	if motivo, ok := errors.AsType[motivoFalha](err); ok {
 		return m.falhar(ctx, tenant, minutaID, motivo, ia.Uso{})
 	}
 	if err != nil {
 		return err
 	}
-	// Chamada externa fora de transação; o ia.Anthropic põe o prazo de 120 s.
-	r, err := m.modelo.Conversar(ctx, c.pedido)
-	for _, e := range motivosIA {
-		if errors.Is(err, e.err) {
-			return m.falhar(ctx, tenant, minutaID, e.motivo, r.Uso)
-		}
+	if _, err := db.New(m.pool).GravarInsumosMinuta(ctx, db.GravarInsumosMinutaParams{
+		Estilo: pgtype.Text{String: c.insumos.estilo, Valid: true}, HabilidadeIds: c.insumos.habilidadeIDs,
+		UsouOrientacaoModelo: c.insumos.orientacaoModelo, TenantID: tenant, ID: minutaID,
+	}); err != nil {
+		return fmt.Errorf("gravar estilo e habilidades: %w", err)
+	}
+	texto, uso, err := m.etapas(ctx, tenant, minutaID, c)
+	if motivo, ok := errors.AsType[motivoFalha](err); ok {
+		return m.falhar(ctx, tenant, minutaID, motivo, uso)
+	}
+	if errors.Is(err, errParou) {
+		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("chamar modelo: %w", err)
+		return err
 	}
-	conteudo, err := json.Marshal(documento(c.anon.devolver(r.Texto)))
+	conteudo, err := json.Marshal(documento(c.anon.devolver(texto)))
 	if err != nil {
 		return fmt.Errorf("codificar documento: %w", err)
 	}
-	return m.concluir(ctx, tenant, minutaID, conteudo, r.Uso)
+	return m.concluir(ctx, tenant, minutaID, conteudo, uso)
 }
 
 func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, conteudo []byte, uso ia.Uso) error {
@@ -68,6 +73,10 @@ func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, con
 	concluiu := false
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
+		loteID, err := travarLote(ctx, q, tenant, minutaID)
+		if err != nil {
+			return err
+		}
 		numero, err := q.ConcluirMinuta(ctx, db.ConcluirMinutaParams{
 			TokensEntrada: entrada, TokensSaida: int32(uso.Saida), CustoCentavos: numerico(uso.CustoCentavos), //nolint:gosec // idem
 			TenantID: tenant, ID: minutaID,
@@ -82,7 +91,7 @@ func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, con
 			return fmt.Errorf("gravar versão 1: %w", err)
 		}
 		concluiu = true
-		return nil
+		return fecharLote(ctx, q, tenant, loteID)
 	})
 	if err == nil && concluiu {
 		slog.InfoContext(ctx, EventoGerada, "tenant_id", tenant.String(), "minuta_id", minutaID.String(),
@@ -94,7 +103,12 @@ func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, con
 // falhar põe a minuta em falhou com o motivo e abre o aviso na Central na mesma transação (spec 013).
 func (m *Modulo) falhar(ctx context.Context, tenant, minutaID pgtype.UUID, motivo motivoFalha, uso ia.Uso) error {
 	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
-		n, err := db.New(tx).FalharMinuta(ctx, db.FalharMinutaParams{
+		q := db.New(tx)
+		loteID, err := travarLote(ctx, q, tenant, minutaID)
+		if err != nil {
+			return err
+		}
+		n, err := q.FalharMinuta(ctx, db.FalharMinutaParams{
 			MotivoFalha: string(motivo), TokensEntrada: int32(uso.Entrada + uso.CacheLida + uso.CacheEscrita), //nolint:gosec // tokens de uma chamada cabem em int32
 			TokensSaida: int32(uso.Saida), CustoCentavos: numerico(uso.CustoCentavos), TenantID: tenant, ID: minutaID, //nolint:gosec // idem
 		})
@@ -104,8 +118,11 @@ func (m *Modulo) falhar(ctx context.Context, tenant, minutaID pgtype.UUID, motiv
 		if n == 0 {
 			return nil
 		}
+		if err := fecharLote(ctx, q, tenant, loteID); err != nil {
+			return err
+		}
 		// O aviso aponta o contato: a tela abre as minutas dele, com o motivo e o tentar de novo.
-		mi, err := db.New(tx).AcharMinuta(ctx, db.AcharMinutaParams{TenantID: tenant, ID: minutaID})
+		mi, err := q.AcharMinuta(ctx, db.AcharMinutaParams{TenantID: tenant, ID: minutaID})
 		if err != nil {
 			return fmt.Errorf("achar minuta: %w", err)
 		}
@@ -115,4 +132,31 @@ func (m *Modulo) falhar(ctx context.Context, tenant, minutaID pgtype.UUID, motiv
 			Corpo: "A geração da minuta parou. Abra a minuta para ver o motivo e tentar de novo.", RefTipo: "contato", RefID: mi.ContatoID,
 		})
 	})
+}
+
+// travarLote trava a linha do lote da minuta (se houver) antes de ela sair de gerando: duas minutas do mesmo lote
+// terminando juntas esperam uma pela outra, e a segunda vê a primeira já fora de gerando.
+func travarLote(ctx context.Context, q *db.Queries, tenant, minutaID pgtype.UUID) (pgtype.UUID, error) {
+	mi, err := q.AcharMinuta(ctx, db.AcharMinutaParams{TenantID: tenant, ID: minutaID})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !mi.LoteID.Valid) {
+		return pgtype.UUID{}, nil
+	}
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("achar minuta: %w", err)
+	}
+	if _, err := q.TravarLote(ctx, db.TravarLoteParams{TenantID: tenant, ID: mi.LoteID}); err != nil {
+		return pgtype.UUID{}, fmt.Errorf("travar lote: %w", err)
+	}
+	return mi.LoteID, nil
+}
+
+// fecharLote põe o lote em concluido quando nenhuma minuta dele está mais em gerando (a query confere).
+func fecharLote(ctx context.Context, q *db.Queries, tenant, loteID pgtype.UUID) error {
+	if !loteID.Valid {
+		return nil
+	}
+	if _, err := q.ConcluirLote(ctx, db.ConcluirLoteParams{TenantID: tenant, ID: loteID}); err != nil {
+		return fmt.Errorf("concluir lote: %w", err)
+	}
+	return nil
 }

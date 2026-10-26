@@ -65,3 +65,55 @@
     color: inherit;
   }
 }
+
+/* tabelas da peça */
+.documento-minuta table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0 0 0.8em;
+  table-layout: fixed;
+}
+.documento-minuta th,
+.documento-minuta td {
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+  vertical-align: top;
+}
+.documento-minuta th {
+  font-weight: 600;
+  text-align: left;
+}
+.documento-minuta td p,
+.documento-minuta th p {
+  margin: 0;
+}
+.documento-minuta .selectedCell {
+  background: var(--muted);
+}
+
+/* comentário do advogado: grifo discreto na tela, some na impressão */
+.comentario {
+  border-bottom: 2px solid var(--atencao);
+}
+.sugestao-proposta {
+  background: var(--atencao-fundo);
+  color: var(--foreground);
+}
+
+/* "Página N de M" no rodapé de cada folha impressa */
+@page {
+  margin: 2cm 2cm 2.2cm;
+  @bottom-center {
+    content: "Página " counter(page) " de " counter(pages);
+    font-size: 10pt;
+  }
+}
+@media print {
+  .comentario {
+    border: 0;
+  }
+  .documento-minuta th,
+  .documento-minuta td {
+    border-color: #000;
+  }
+}

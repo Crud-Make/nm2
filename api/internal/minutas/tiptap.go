@@ -100,3 +100,31 @@ func appendTexto(nos []No, t string, marcas ...Marca) []No {
 	}
 	return append(nos, No{Type: "text", Text: t, Marks: marcas})
 }
+
+// Nós e marcas que o editor grava e o .docx sabe montar; a marca comentario fica no editor e o .docx a ignora.
+var (
+	nosAceitos = map[string]bool{
+		"doc": true, "paragraph": true, "heading": true, "text": true, "hardBreak": true, "blockquote": true,
+		"bulletList": true, "orderedList": true, "listItem": true,
+		"table": true, "tableRow": true, "tableHeader": true, "tableCell": true,
+	}
+	marcasAceitas = map[string]bool{"bold": true, "italic": true, "comentario": true}
+)
+
+// conhecido diz se o nó e tudo abaixo dele usam só nós e marcas aceitos.
+func conhecido(n No) bool {
+	if !nosAceitos[n.Type] {
+		return false
+	}
+	for _, m := range n.Marks {
+		if !marcasAceitas[m.Type] {
+			return false
+		}
+	}
+	for _, f := range n.Content {
+		if !conhecido(f) {
+			return false
+		}
+	}
+	return true
+}

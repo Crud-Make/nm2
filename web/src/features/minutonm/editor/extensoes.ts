@@ -1,5 +1,7 @@
+import { TableKit } from "@tiptap/extension-table";
 import StarterKit from "@tiptap/starter-kit";
 
+import { Comentario } from "./comentario";
 import { MarcacaoConferir } from "./marcacao-conferir";
 
 // só o que o .docx do servidor sabe montar (decisão 011); a IA gera títulos de nível 1 a 3
@@ -14,5 +16,7 @@ export const extensoes = [
     strike: false,
     underline: false,
   }),
+  TableKit.configure({ table: { resizable: false } }),
+  Comentario,
   MarcacaoConferir,
 ];
