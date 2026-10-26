@@ -36,3 +36,47 @@ func modeloPecaDoB(t *testing.T, pool *pgxpool.Pool) string {
 	}
 	return id
 }
+
+// estiloDoB grava num escritório novo uma peça de estilo do advogado do B e devolve o arquivo.
+func estiloDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	var id string
+	err := pool.QueryRow(t.Context(), `WITH tn AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id),
+		us AS (INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+			SELECT id, uuidv7()::text || '@b.com', 'B', 'admin', 'h' FROM tn RETURNING tenant_id, id)
+		INSERT INTO arquivos_minuta (tenant_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)
+		SELECT tenant_id, 'estilo', 'e.pdf', 'application/pdf', 1, 's', id FROM us RETURNING id`).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// habilidadeDoB grava num escritório novo uma orientação ativa e devolve a orientação.
+func habilidadeDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	var id string
+	err := pool.QueryRow(t.Context(), `WITH tn AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id)
+		INSERT INTO habilidades_minuta (tenant_id, nome, texto) SELECT id, 'Tom', 'Formal' FROM tn RETURNING id`).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// loteDoB grava num escritório novo um lote aguardando o molde e devolve o lote.
+func loteDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	var id string
+	err := pool.QueryRow(t.Context(), `WITH tn AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id),
+		us AS (INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+			SELECT id, uuidv7()::text || '@b.com', 'B', 'admin', 'h' FROM tn RETURNING tenant_id, id),
+		ct AS (INSERT INTO contatos (tenant_id, canal, id_externo, nome) SELECT id, 'whatsapp', '5500000000001', 'B' FROM tn
+			RETURNING id)
+		INSERT INTO lotes_minuta (tenant_id, titulo, instrucao, contato_ids, chave_idempotencia, criado_por)
+		SELECT us.tenant_id, 'Lote do B', '', ARRAY[ct.id, ct.id], uuidv7(), us.id FROM us, ct RETURNING id`).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}

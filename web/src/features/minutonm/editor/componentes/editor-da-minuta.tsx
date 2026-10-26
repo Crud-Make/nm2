@@ -1,3 +1,4 @@
+import { useEditor } from "@tiptap/react";
 import { useState } from "react";
 
 import { ehStatus } from "@/api/erro";
@@ -6,9 +7,13 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useMinuta, type Minuta } from "../api/minuta";
 import "../editor.css";
+import { extensoes } from "../extensoes";
+import { Comentarios } from "./comentarios";
 import { Exportar } from "./exportar";
 import { FolhaDaMinuta } from "./folha-da-minuta";
 import { HistoricoDeVersoes } from "./historico-de-versoes";
+import { EtapaDaGeracao, SobreAGeracao } from "./sobre-a-geracao";
+import { Sugestao } from "./sugestao";
 
 function Cabecalho({
   minuta,
@@ -26,6 +31,7 @@ function Cabecalho({
         <p className="text-xs text-muted-foreground tabular-nums">
           Rascunho para revisão · versão {minuta.versaoAtual}
         </p>
+        <SobreAGeracao minuta={minuta} />
       </div>
       <div className="flex items-start gap-2">
         <Button variante="fantasma" className="h-8" aria-pressed={historico} onClick={aoAlternar}>
@@ -39,6 +45,12 @@ function Cabecalho({
 
 function MinutaPronta({ minuta }: { minuta: Minuta }) {
   const [historico, setHistorico] = useState(false);
+  const descartada = minuta.estado === "descartada";
+  const editor = useEditor({
+    extensions: extensoes,
+    content: minuta.conteudo ?? "",
+    editable: !descartada,
+  });
   return (
     <div className="mx-auto max-w-[1100px] space-y-3 p-4">
       <Cabecalho
@@ -51,15 +63,19 @@ function MinutaPronta({ minuta }: { minuta: Minuta }) {
         pesquisa.
       </p>
       <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
-        <FolhaDaMinuta minuta={minuta} />
-        {historico && (
-          <aside
-            aria-label="Histórico de versões"
-            className="rounded-xl border border-border bg-card p-3"
-          >
-            <HistoricoDeVersoes minutaId={minuta.id} />
-          </aside>
-        )}
+        <FolhaDaMinuta minuta={minuta} editor={editor} />
+        <aside
+          aria-label="Revisão"
+          className="space-y-4 rounded-xl border border-border bg-card p-3"
+        >
+          {!descartada && <Sugestao editor={editor} minutaId={minuta.id} />}
+          <Comentarios editor={editor} />
+          {historico && (
+            <section aria-label="Histórico de versões">
+              <HistoricoDeVersoes minutaId={minuta.id} />
+            </section>
+          )}
+        </aside>
       </div>
     </div>
   );
@@ -86,7 +102,7 @@ export function EditorDaMinuta({ minutaId }: { minutaId: string }) {
   if (minuta.data.estado === "gerando") {
     return (
       <EstadoVazio titulo="A minuta está sendo gerada">
-        Ela abre aqui sozinha quando ficar pronta.
+        <EtapaDaGeracao etapa={minuta.data.etapa} />
       </EstadoVazio>
     );
   }
