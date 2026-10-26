@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os/exec"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 
+	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
 )
 
@@ -50,6 +52,11 @@ func (e *Extrator) Work(ctx context.Context, job *river.Job[ExtrairArgs]) error 
 		return fmt.Errorf("buscar arquivo: %w", err)
 	}
 	r, err := e.extrair(ctx, arq)
+	if errors.Is(err, exec.ErrNotFound) {
+		// Repetir não traz o binário de volta: marca já e chama o suporte pela Central.
+		slog.ErrorContext(ctx, "leitor de PDF ausente", "tenant_id", job.Args.TenantID, "arquivo_id", job.Args.ArquivoID, "erro", err)
+		return e.semLeitor(ctx, arq)
+	}
 	if err != nil && job.Attempt < job.MaxAttempts {
 		return err
 	}
@@ -80,4 +87,23 @@ func (e *Extrator) marcar(ctx context.Context, q *db.Queries, arq db.ArquivoMinu
 	slog.InfoContext(ctx, "arquivo extraido", "tenant_id", arq.TenantID.String(), "arquivo_id", arq.ID.String(),
 		"estado", r.estado, "paginas", r.paginas)
 	return nil
+}
+
+// motivoSemLeitor é o que o advogado lê no arquivo quando falta o poppler ou o tesseract no servidor.
+const motivoSemLeitor = "o servidor está sem o leitor de PDF; o suporte foi avisado"
+
+// semLeitor marca o arquivo ilegível e abre o aviso crítico na mesma transação (spec 013).
+func (e *Extrator) semLeitor(ctx context.Context, arq db.ArquivoMinuta) error {
+	return pgx.BeginFunc(ctx, e.a.pool, func(tx pgx.Tx) error {
+		if err := e.marcar(ctx, db.New(tx), arq, extracao{estado: arqIlegivel, motivo: motivoSemLeitor}); err != nil {
+			return err
+		}
+		if err := aviso.Abrir(ctx, tx, aviso.Novo{
+			TenantID: arq.TenantID, Tipo: aviso.OcrIndisponivel, Gravidade: aviso.Critico, Titulo: "Leitor de PDF ausente",
+			Corpo: "O servidor está sem o programa que lê PDF; os documentos enviados ficam ilegíveis até o suporte instalar.",
+		}); err != nil {
+			return fmt.Errorf("abrir aviso do leitor: %w", err)
+		}
+		return nil
+	})
 }

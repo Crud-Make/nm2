@@ -28,7 +28,7 @@ var motivosIA = []struct {
 	{ia.ErrRecusado, "O modelo de IA recusou escrever esta minuta; reveja a instrução e tente de novo."},
 }
 
-// Gerar escreve a versão 1; minuta fora de gerando (job repetido, descartada) não faz nada. Erro devolvido é do
+// Gerar escreve a versão 1 em três etapas (item 12); minuta fora de gerando (job repetido, descartada) não faz nada. Erro devolvido é do
 // banco: o River tenta de novo e, na última tentativa, o worker chama falhar.
 func (m *Modulo) Gerar(ctx context.Context, tenant, minutaID pgtype.UUID) error {
 	mi, err := db.New(m.pool).AcharMinuta(ctx, db.AcharMinutaParams{TenantID: tenant, ID: minutaID})
@@ -39,28 +39,32 @@ func (m *Modulo) Gerar(ctx context.Context, tenant, minutaID pgtype.UUID) error 
 		return fmt.Errorf("achar minuta: %w", err)
 	}
 	c, err := m.montarContexto(ctx, mi)
-	var motivo motivoFalha
-	if errors.As(err, &motivo) {
+	if motivo, ok := errors.AsType[motivoFalha](err); ok {
 		return m.falhar(ctx, tenant, minutaID, motivo, ia.Uso{})
 	}
 	if err != nil {
 		return err
 	}
-	// Chamada externa fora de transação; o ia.Anthropic põe o prazo de 120 s.
-	r, err := m.modelo.Conversar(ctx, c.pedido)
-	for _, e := range motivosIA {
-		if errors.Is(err, e.err) {
-			return m.falhar(ctx, tenant, minutaID, e.motivo, r.Uso)
-		}
+	if _, err := db.New(m.pool).GravarInsumosMinuta(ctx, db.GravarInsumosMinutaParams{
+		Estilo: pgtype.Text{String: c.insumos.estilo, Valid: true}, HabilidadeIds: c.insumos.habilidadeIDs, TenantID: tenant, ID: minutaID,
+	}); err != nil {
+		return fmt.Errorf("gravar estilo e habilidades: %w", err)
+	}
+	texto, uso, err := m.etapas(ctx, tenant, minutaID, c)
+	if motivo, ok := errors.AsType[motivoFalha](err); ok {
+		return m.falhar(ctx, tenant, minutaID, motivo, uso)
+	}
+	if errors.Is(err, errParou) {
+		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("chamar modelo: %w", err)
+		return err
 	}
-	conteudo, err := json.Marshal(documento(c.anon.devolver(r.Texto)))
+	conteudo, err := json.Marshal(documento(c.anon.devolver(texto)))
 	if err != nil {
 		return fmt.Errorf("codificar documento: %w", err)
 	}
-	return m.concluir(ctx, tenant, minutaID, conteudo, r.Uso)
+	return m.concluir(ctx, tenant, minutaID, conteudo, uso)
 }
 
 func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, conteudo []byte, uso ia.Uso) error {

@@ -11,6 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 )
 
 // Extração da spec 019 (item 2) e da decisão 011: PDF com texto, PDF digitalizado (OCR), ilegível e .docx.
@@ -122,6 +125,67 @@ func TestLerPDF_CorrompidoFicaIlegivel(t *testing.T) {
 	}
 	if r.estado != arqIlegivel || r.motivo == "" {
 		t.Fatalf("quero ilegivel com motivo; veio %+v", r)
+	}
+}
+
+// pdfDePaginas monta um PDF com n páginas em branco, para o teto de páginas.
+func pdfDePaginas(n int) []byte {
+	objs := make([]string, 0, n+2)
+	kids := make([]string, n)
+	for i := range n {
+		kids[i] = fmt.Sprintf("%d 0 R", i+3)
+	}
+	objs = append(objs, "<< /Type /Catalog /Pages 2 0 R >>",
+		fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), n))
+	for range n {
+		objs = append(objs, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
+	}
+	var b bytes.Buffer
+	b.WriteString("%PDF-1.4\n")
+	offsets := make([]int, len(objs))
+	for i, o := range objs {
+		offsets[i] = b.Len()
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", i+1, o)
+	}
+	xref := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(objs)+1)
+	for _, o := range offsets {
+		fmt.Fprintf(&b, "%010d 00000 n \n", o)
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, xref)
+	return b.Bytes()
+}
+
+func TestLerPDF_AcimaDoLimiteFicaGrandeDemais(t *testing.T) {
+	precisa(t, "pdfinfo")
+	r, err := lerPDF(t.Context(), gravar(t, t.TempDir(), "g.pdf", pdfDePaginas(paginasMaximo+1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.estado != arqGrande || r.paginas != paginasMaximo+1 || r.texto != "" {
+		t.Fatalf("quero grande_demais sem texto; veio %+v", r)
+	}
+}
+
+// Sem o poppler no PATH: não repete, marca ilegível com o motivo e abre um só aviso crítico.
+func TestExtrairSemLeitorAvisaENaoRepete(t *testing.T) {
+	e := novoAmbiente(t)
+	doc := e.documento(t, e.a, arqExtraindo, "")
+	t.Setenv("PATH", t.TempDir())
+	job := &river.Job[ExtrairArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 5},
+		Args: ExtrairArgs{TenantID: e.a.tenant.String(), ArquivoID: doc.String()}}
+	if err := NovoExtrator(e.m.arquivos).Work(t.Context(), job); err != nil {
+		t.Fatalf("quero o job encerrado sem nova tentativa; veio %v", err)
+	}
+	var estado, motivo string
+	if err := e.pool.QueryRow(t.Context(), "SELECT estado, motivo FROM arquivos_minuta WHERE id = $1", doc).Scan(&estado, &motivo); err != nil {
+		t.Fatal(err)
+	}
+	if estado != arqIlegivel || motivo != motivoSemLeitor {
+		t.Errorf("arquivo = %s %q", estado, motivo)
+	}
+	if n := e.contar(t, "SELECT count(*) FROM avisos WHERE tenant_id = $1 AND tipo = 'ocr_indisponivel' AND gravidade = 'critico'", e.a.tenant); n != 1 {
+		t.Errorf("avisos = %d, quero 1", n)
 	}
 }
 
