@@ -108,6 +108,26 @@ func TestLoteMoldeEAprovar(t *testing.T) {
 	if n := e.contar(t, "SELECT count(*) FROM river_job WHERE kind = 'minutas.gerar' AND args->>'tenant_id' = $1", e.a.tenant.String()); n != 2 {
 		t.Errorf("jobs = %d, quero 2", n)
 	}
+	for _, c := range [][2]string{{"GET", ""}, {"POST", "/aprovar-molde"}} {
+		if resp := e.chamar(t, c[0], "/v1/lotes/"+um.ID+c[1], "sessao-b", ""); resp.Code != http.StatusNotFound {
+			t.Errorf("B em %s lote de A = %d", c[0], resp.Code)
+		}
+	}
+	corpoB := strings.Replace(corpo, "8c51", "8c52", 1)
+	if resp := e.chamar(t, "POST", "/v1/lotes", "sessao-b", corpoB); resp.Code != http.StatusNotFound {
+		t.Errorf("B pedindo lote com contatos de A = %d", resp.Code)
+	}
+}
+
+// Refazer uma minuta de lote já concluído volta o lote a gerando.
+func TestLoteReabreAoTentarDeNovo(t *testing.T) {
+	e := novoAmbiente(t, redacao("Molde")...)
+	outro := novoContato(t, e, e.a.tenant)
+	corpo := `{"contatoIds":["` + e.a.contato.String() + `","` + outro.String() + `"],"titulo":"Revisional","instrucao":"",` +
+		`"chaveIdempotencia":"0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c53"}`
+	um := e.lote(t, "POST", "/v1/lotes", corpo, http.StatusAccepted)
+	e.gerar(t, um.MoldeMinutaID)
+	l := e.lote(t, "POST", "/v1/lotes/"+um.ID+"/aprovar-molde", "", http.StatusAccepted)
 	outra := l.Minutas[1].ID
 	if _, err := e.pool.Exec(t.Context(), `WITH mi AS (UPDATE minutas SET estado = 'falhou' WHERE id = $1)
 		UPDATE lotes_minuta SET estado = 'concluido' WHERE id = $2`, outra, um.ID); err != nil {
@@ -118,15 +138,6 @@ func TestLoteMoldeEAprovar(t *testing.T) {
 	}
 	if l := e.lote(t, "GET", "/v1/lotes/"+um.ID, "", http.StatusOK); l.Estado != LoteGerando {
 		t.Errorf("minuta refeita deixou o lote em %s, quero gerando", l.Estado)
-	}
-	for _, c := range [][2]string{{"GET", ""}, {"POST", "/aprovar-molde"}} {
-		if resp := e.chamar(t, c[0], "/v1/lotes/"+um.ID+c[1], "sessao-b", ""); resp.Code != http.StatusNotFound {
-			t.Errorf("B em %s lote de A = %d", c[0], resp.Code)
-		}
-	}
-	corpoB := strings.Replace(corpo, "8c51", "8c52", 1)
-	if resp := e.chamar(t, "POST", "/v1/lotes", "sessao-b", corpoB); resp.Code != http.StatusNotFound {
-		t.Errorf("B pedindo lote com contatos de A = %d", resp.Code)
 	}
 }
 
