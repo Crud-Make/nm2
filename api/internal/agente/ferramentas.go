@@ -85,6 +85,8 @@ func (t *Turno) chamar(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resul
 			return recusa("Informe o início no formato date-time."), nil
 		}
 		return t.marcar(ctx, e, in.Inicio)
+	case ferramentaConhecimento:
+		return t.consultar(ctx, e, c.Entrada)
 	}
 	return recusa("Ferramenta desconhecida."), nil
 }
@@ -113,7 +115,7 @@ func (t *Turno) marcar(ctx context.Context, e *execucao, inicio time.Time) (ia.R
 
 // nomeConhecido: o nome vem do modelo; fora da lista, o registro e o log levam só "desconhecida".
 func nomeConhecido(nome string) string {
-	for _, f := range ferramentas {
+	for _, f := range append(ferramentas, consultarConhecimento) {
 		if f.Nome == nome {
 			return nome
 		}
