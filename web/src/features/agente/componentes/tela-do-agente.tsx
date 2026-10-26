@@ -2,6 +2,7 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useAgentes } from "../api/agentes";
 import { LinhaDoPapel } from "./linha-do-papel";
+import { MateriaisDoAtendimento } from "./materiais-do-atendimento";
 
 export function TelaDoAgente({ admin }: { admin: boolean }) {
   const consulta = useAgentes();
@@ -35,6 +36,7 @@ export function TelaDoAgente({ admin }: { admin: boolean }) {
           ))}
         </ul>
       )}
+      <MateriaisDoAtendimento admin={admin} />
     </main>
   );
 }
