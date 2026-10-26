@@ -5,7 +5,7 @@
 -- (reenviar é tentar ler de novo).
 INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)
 VALUES (@tenant_id, sqlc.narg(contato_id), @tipo, @nome_arquivo, @mime, @tamanho, @sha256, @criado_por)
-ON CONFLICT (tenant_id, contato_id, tipo, sha256) DO UPDATE SET
+ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo <> 'estilo' DO UPDATE SET
     estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
     motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END
 RETURNING *;
@@ -137,7 +137,8 @@ UPDATE minutas SET etapa = @etapa, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando';
 
 -- name: GravarInsumosMinuta :execrows
-UPDATE minutas SET estilo = @estilo, habilidade_ids = @habilidade_ids::uuid[], atualizada_em = now()
+UPDATE minutas SET estilo = @estilo, habilidade_ids = @habilidade_ids::uuid[],
+    usou_orientacao_modelo = @usou_orientacao_modelo, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando';
 
 -- name: SomarUsoMinuta :execrows
@@ -146,8 +147,16 @@ UPDATE minutas SET tokens_entrada = tokens_entrada + @tokens_entrada, tokens_sai
     custo_centavos = custo_centavos + @custo_centavos, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id;
 
+-- name: CriarPecaEstilo :one
+-- Peça de estilo do advogado: o mesmo arquivo do mesmo advogado é a mesma peça; o ilegível volta a extraindo.
+INSERT INTO arquivos_minuta (tenant_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)
+VALUES (@tenant_id, 'estilo', @nome_arquivo, @mime, @tamanho, @sha256, @criado_por)
+ON CONFLICT (tenant_id, criado_por, sha256) WHERE tipo = 'estilo' DO UPDATE SET
+    estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
+    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END
+RETURNING *;
+
 -- name: ListarEstilo :many
--- Peças de estilo do advogado; o upload usa CriarArquivo com tipo 'estilo' e contato nulo.
 SELECT * FROM arquivos_minuta
 WHERE tenant_id = @tenant_id AND tipo = 'estilo' AND criado_por = @criado_por
 ORDER BY criado_em DESC, id DESC;
@@ -235,6 +244,11 @@ SELECT id FROM lotes_minuta WHERE tenant_id = @tenant_id AND id = @id FOR UPDATE
 UPDATE lotes_minuta l SET estado = 'concluido'
 WHERE l.tenant_id = @tenant_id AND l.id = @id AND l.estado = 'gerando'
   AND NOT EXISTS (SELECT 1 FROM minutas m WHERE m.tenant_id = l.tenant_id AND m.lote_id = l.id AND m.estado = 'gerando');
+
+-- name: ReabrirLote :execrows
+-- Tentar de novo uma minuta de lote já concluído volta o lote a gerando, na transação do RetomarMinuta.
+UPDATE lotes_minuta SET estado = 'gerando'
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'concluido';
 
 -- name: CriarMinutasLote :many
 -- Os demais contatos do lote, com o título, a instrução e o modelo do lote, em um só INSERT. Repetir não duplica

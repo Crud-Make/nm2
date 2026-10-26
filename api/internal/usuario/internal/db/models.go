@@ -280,27 +280,28 @@ type Midia struct {
 }
 
 type Minuta struct {
-	ID                pgtype.UUID
-	TenantID          pgtype.UUID
-	ContatoID         pgtype.UUID
-	ModeloID          pgtype.UUID
-	Titulo            string
-	Instrucao         string
-	DocumentoIds      []pgtype.UUID
-	Estado            string
-	MotivoFalha       string
-	ChaveIdempotencia pgtype.UUID
-	VersaoAtual       int32
-	TokensEntrada     int32
-	TokensSaida       int32
-	CustoCentavos     pgtype.Numeric
-	CriadaPor         pgtype.UUID
-	CriadaEm          pgtype.Timestamptz
-	AtualizadaEm      pgtype.Timestamptz
-	Etapa             pgtype.Text
-	Estilo            pgtype.Text
-	HabilidadeIds     []pgtype.UUID
-	LoteID            pgtype.UUID
+	ID                   pgtype.UUID
+	TenantID             pgtype.UUID
+	ContatoID            pgtype.UUID
+	ModeloID             pgtype.UUID
+	Titulo               string
+	Instrucao            string
+	DocumentoIds         []pgtype.UUID
+	Estado               string
+	MotivoFalha          string
+	ChaveIdempotencia    pgtype.UUID
+	VersaoAtual          int32
+	TokensEntrada        int32
+	TokensSaida          int32
+	CustoCentavos        pgtype.Numeric
+	CriadaPor            pgtype.UUID
+	CriadaEm             pgtype.Timestamptz
+	AtualizadaEm         pgtype.Timestamptz
+	Etapa                pgtype.Text
+	Estilo               pgtype.Text
+	HabilidadeIds        []pgtype.UUID
+	LoteID               pgtype.UUID
+	UsouOrientacaoModelo bool
 }
 
 type ModelosPeca struct {

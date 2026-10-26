@@ -11,6 +11,12 @@ ALTER TABLE arquivos_minuta DROP CONSTRAINT arquivos_minuta_tipo_check;
 ALTER TABLE arquivos_minuta ADD CONSTRAINT arquivos_minuta_tipo_check
     CHECK (tipo IN ('modelo', 'processo', 'timbrado', 'estilo'));
 CREATE INDEX ix_arquivos_minuta_estilo ON arquivos_minuta (tenant_id, criado_por, criado_em DESC) WHERE tipo = 'estilo';
+-- O estilo é de cada advogado: a mesma peça enviada por dois advogados são duas peças. Por isso a unicidade do upload
+-- deixa o estilo de fora e o estilo ganha a sua, por quem enviou.
+ALTER TABLE arquivos_minuta DROP CONSTRAINT arquivos_minuta_tenant_id_contato_id_tipo_sha256_key;
+CREATE UNIQUE INDEX uq_arquivos_minuta_conteudo ON arquivos_minuta (tenant_id, contato_id, tipo, sha256) NULLS NOT DISTINCT
+    WHERE tipo <> 'estilo';
+CREATE UNIQUE INDEX uq_arquivos_minuta_estilo ON arquivos_minuta (tenant_id, criado_por, sha256) WHERE tipo = 'estilo';
 
 CREATE TABLE habilidades_minuta (
     id        uuid        PRIMARY KEY DEFAULT uuidv7(),
@@ -50,6 +56,7 @@ ALTER TABLE minutas
     ADD COLUMN estilo text CHECK (estilo IN ('proprio', 'neutro')),
     ADD COLUMN habilidade_ids uuid[] NOT NULL DEFAULT '{}',
     ADD COLUMN lote_id uuid,
+    ADD COLUMN usou_orientacao_modelo boolean NOT NULL DEFAULT false,
     ADD CONSTRAINT minutas_etapa_so_gerando CHECK (etapa IS NULL OR estado = 'gerando'),
     ADD CONSTRAINT minutas_lote_fk FOREIGN KEY (tenant_id, lote_id) REFERENCES lotes_minuta (tenant_id, id);
 -- Um contato aparece uma vez no lote: gerar os demais duas vezes não duplica.
@@ -58,10 +65,14 @@ CREATE UNIQUE INDEX uq_minutas_lote_contato ON minutas (tenant_id, lote_id, cont
 -- +goose Down
 DROP INDEX uq_minutas_lote_contato;
 ALTER TABLE minutas DROP CONSTRAINT minutas_lote_fk, DROP CONSTRAINT minutas_etapa_so_gerando,
-    DROP COLUMN lote_id, DROP COLUMN habilidade_ids, DROP COLUMN estilo, DROP COLUMN etapa;
+    DROP COLUMN usou_orientacao_modelo, DROP COLUMN lote_id, DROP COLUMN habilidade_ids, DROP COLUMN estilo, DROP COLUMN etapa;
 DROP TABLE lotes_minuta;
 ALTER TABLE modelos_peca DROP COLUMN orientacao;
 DROP TABLE habilidades_minuta;
+DROP INDEX uq_arquivos_minuta_estilo;
+DROP INDEX uq_arquivos_minuta_conteudo;
+ALTER TABLE arquivos_minuta ADD CONSTRAINT arquivos_minuta_tenant_id_contato_id_tipo_sha256_key
+    UNIQUE NULLS NOT DISTINCT (tenant_id, contato_id, tipo, sha256);
 DROP INDEX ix_arquivos_minuta_estilo;
 ALTER TABLE arquivos_minuta DROP CONSTRAINT arquivos_minuta_tipo_check;
 ALTER TABLE arquivos_minuta ADD CONSTRAINT arquivos_minuta_tipo_check

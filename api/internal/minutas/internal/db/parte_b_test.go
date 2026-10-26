@@ -12,8 +12,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
-// prepararLote abre a transação com dois escritórios e um segundo contato em A, para o lote.
-func prepararLote(t *testing.T) (*db.Queries, escritorio, escritorio, pgtype.UUID) {
+// prepararLote abre a transação com dois escritórios e, em A, um segundo contato (para o lote) e um segundo usuário.
+func prepararLote(t *testing.T) (*db.Queries, escritorio, escritorio, pgtype.UUID, pgtype.UUID) {
 	t.Helper()
 	tx, err := testebanco.Pool(t).Begin(t.Context())
 	if err != nil {
@@ -21,13 +21,16 @@ func prepararLote(t *testing.T) (*db.Queries, escritorio, escritorio, pgtype.UUI
 	}
 	t.Cleanup(func() { _ = tx.Rollback(t.Context()) })
 	a, b := novoEscritorio(t, tx), novoEscritorio(t, tx)
-	var outro pgtype.UUID
-	err = tx.QueryRow(t.Context(), `INSERT INTO contatos (tenant_id, canal, id_externo) VALUES ($1, 'whatsapp', uuidv7()::text)
-		RETURNING id`, a.tenant).Scan(&outro)
+	var outro, outroUsuario pgtype.UUID
+	err = tx.QueryRow(t.Context(), `WITH ct AS (INSERT INTO contatos (tenant_id, canal, id_externo)
+			VALUES ($1, 'whatsapp', uuidv7()::text) RETURNING id),
+		us AS (INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+			VALUES ($1, uuidv7()::text || '@x.com', 'u2', 'atendente', 'h') RETURNING id)
+		SELECT ct.id, us.id FROM ct, us`, a.tenant).Scan(&outro, &outroUsuario)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return db.New(tx), a, b, outro
+	return db.New(tx), a, b, outro, outroUsuario
 }
 
 // criarLote segue o fluxo do pedir: lote, minuta do molde com lote_id e LigarMolde.
@@ -51,13 +54,13 @@ func criarLote(t *testing.T, q *db.Queries, a escritorio, outro pgtype.UUID) (db
 }
 
 func TestTenantNaoLeHabilidadeNemEstiloDeOutro(t *testing.T) {
-	q, a, b, _ := prepararLote(t)
+	q, a, b, _, _ := prepararLote(t)
 	ctx := t.Context()
 	h, err := q.CriarHabilidade(ctx, db.CriarHabilidadeParams{TenantID: a.tenant, Nome: "h", Texto: "t"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	est, err := q.CriarArquivo(ctx, db.CriarArquivoParams{TenantID: a.tenant, Tipo: "estilo", NomeArquivo: "e.docx", Mime: "x",
+	est, err := q.CriarPecaEstilo(ctx, db.CriarPecaEstiloParams{TenantID: a.tenant, NomeArquivo: "e.docx", Mime: "x",
 		Tamanho: 1, Sha256: "e", CriadoPor: a.usuario})
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +87,7 @@ func TestTenantNaoLeHabilidadeNemEstiloDeOutro(t *testing.T) {
 }
 
 func TestTenantNaoLeLoteDeOutro(t *testing.T) {
-	q, a, b, outro := prepararLote(t)
+	q, a, b, outro, _ := prepararLote(t)
 	ctx := t.Context()
 	l, m := criarLote(t, q, a, outro)
 	if _, err := q.AcharLote(ctx, db.AcharLoteParams{TenantID: b.tenant, ID: l.ID}); !errors.Is(err, pgx.ErrNoRows) {
@@ -102,7 +105,7 @@ func TestTenantNaoLeLoteDeOutro(t *testing.T) {
 }
 
 func TestLoteIdempotente(t *testing.T) {
-	q, a, _, outro := prepararLote(t)
+	q, a, _, outro, _ := prepararLote(t)
 	ctx := t.Context()
 	l, _ := criarLote(t, q, a, outro)
 	if deNovo, err := q.CriarLote(ctx, db.CriarLoteParams{TenantID: a.tenant, Titulo: "Lote", ContatoIds: []pgtype.UUID{a.contato, outro},
@@ -112,7 +115,7 @@ func TestLoteIdempotente(t *testing.T) {
 }
 
 func TestLoteAprovaMoldeUmaVez(t *testing.T) {
-	q, a, _, outro := prepararLote(t)
+	q, a, _, outro, _ := prepararLote(t)
 	ctx := t.Context()
 	l, m := criarLote(t, q, a, outro)
 	gerando := db.MarcarLoteGerandoParams{TenantID: a.tenant, ID: l.ID}
@@ -139,5 +142,22 @@ func TestLoteAprovaMoldeUmaVez(t *testing.T) {
 	ms, err := q.ListarMinutasLote(ctx, db.ListarMinutasLoteParams{TenantID: a.tenant, LoteID: l.ID})
 	if err != nil || len(ms) != 2 || ms[0].ID != m.ID {
 		t.Fatalf("molde primeiro: %v %v", ms, err)
+	}
+}
+
+func TestEstiloEDeCadaAdvogado(t *testing.T) {
+	q, a, _, _, outroAdvogado := prepararLote(t)
+	ctx := t.Context()
+	p := db.CriarPecaEstiloParams{TenantID: a.tenant, NomeArquivo: "e.docx", Mime: "x", Tamanho: 1, Sha256: "mesmo",
+		CriadoPor: a.usuario}
+	um, err1 := q.CriarPecaEstilo(ctx, p)
+	repetida, err2 := q.CriarPecaEstilo(ctx, p)
+	p.CriadoPor = outroAdvogado
+	dele, err3 := q.CriarPecaEstilo(ctx, p)
+	if err1 != nil || err2 != nil || err3 != nil || um.ID != repetida.ID || dele.ID == um.ID {
+		t.Fatalf("mesma peça: uma por advogado: %v %v %v %v %v %v", um.ID, repetida.ID, dele.ID, err1, err2, err3)
+	}
+	if es, err := q.ListarEstilo(ctx, db.ListarEstiloParams{TenantID: a.tenant, CriadoPor: outroAdvogado}); err != nil || len(es) != 1 || es[0].ID != dele.ID {
+		t.Fatalf("o outro advogado vê só a sua: %v %v", es, err)
 	}
 }
