@@ -60,7 +60,7 @@ func New(mt Montagem) *Modulo {
 
 // Rotas devolve as rotas da tela Agente; o x-limites de cada uma está no contrato.
 func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
-	return []rota.Rota{
+	return append([]rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/agentes",
 			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), m.listarHTTP)},
 		{Metodo: http.MethodPut, Caminho: "/v1/agentes/{papel}/ligado",
@@ -77,7 +77,7 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 			Handler: limitarCorpo(corpoMaxTestar, sessao.Proteger(v, sessao.Admin, limite.Novo(10, time.Minute), m.testarHTTP))},
 		{Metodo: http.MethodGet, Caminho: "/v1/agentes/uso-do-mes",
 			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), m.usoDoMesHTTP)},
-	}
+	}, m.rotasAtendimentos(v)...)
 }
 
 func (m *Modulo) listarHTTP(w http.ResponseWriter, r *http.Request) {
