@@ -2,7 +2,8 @@
 -- as FKs compostas garantem. A versão ativa e cada trecho pertencem à própria fonte (FK por tenant, fonte e versão).
 
 -- +goose Up
-CREATE EXTENSION IF NOT EXISTS vector;
+-- Em public e com nome qualificado: quem migra com outro search_path (teste em schema isolado) acha o tipo.
+CREATE EXTENSION IF NOT EXISTS vector SCHEMA public;
 
 CREATE TABLE fontes_conhecimento (
     id              uuid        PRIMARY KEY DEFAULT uuidv7(),
@@ -54,14 +55,14 @@ CREATE TABLE trechos_conhecimento (
     fonte_id  uuid         NOT NULL,
     posicao   integer      NOT NULL CHECK (posicao >= 0),
     conteudo  text         NOT NULL,
-    embedding vector(1536) NOT NULL,
+    embedding public.vector(1536) NOT NULL,
     UNIQUE (versao_id, posicao),
     FOREIGN KEY (tenant_id, fonte_id, versao_id) REFERENCES versoes_conhecimento (tenant_id, fonte_id, id)
         ON DELETE CASCADE
 );
 CREATE INDEX ix_trechos_conhecimento_versao ON trechos_conhecimento (tenant_id, versao_id);
 -- Busca por cosseno (decisão 012). O filtro por tenant vem depois do índice: a busca liga o scan iterativo.
-CREATE INDEX ix_trechos_conhecimento_embedding ON trechos_conhecimento USING hnsw (embedding vector_cosine_ops);
+CREATE INDEX ix_trechos_conhecimento_embedding ON trechos_conhecimento USING hnsw (embedding public.vector_cosine_ops);
 
 CREATE TABLE fontes_agente (
     tenant_id uuid NOT NULL REFERENCES tenants (id),

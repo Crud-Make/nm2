@@ -69,9 +69,15 @@ func (s *Servico) enviarHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// editarHTTP confere a fonte antes de ler o corpo: a de outro tenant dá 404 sem olhar o que veio (Security Gate).
 func (s *Servico) editarHTTP(w http.ResponseWriter, r *http.Request) {
 	id, ok := idDoCaminho(w, r)
 	if !ok {
+		return
+	}
+	tenant, _ := sessao.TenantID(r.Context())
+	if _, err := lerFonte(r.Context(), s.pool, tenant, id); err != nil {
+		falhar(w, r, "editar", err)
 		return
 	}
 	var corpo struct {
@@ -92,7 +98,6 @@ func (s *Servico) editarHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		corpo.Nome = &nome
 	}
-	tenant, _ := sessao.TenantID(r.Context())
 	f, err := s.Editar(r.Context(), tenant, id, corpo.Nome, corpo.Texto)
 	if err != nil {
 		falhar(w, r, "editar", err)
