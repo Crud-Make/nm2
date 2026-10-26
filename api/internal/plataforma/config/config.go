@@ -15,16 +15,16 @@ const tetoIAPadrao = 50
 // Config é o ambiente já validado, para nenhum pacote ler os.Getenv direto.
 type Config struct {
 	DatabaseURL          string
-	Endereco             string // endereço do HTTP, por exemplo ":8080"
-	MetaAppSecret        string // chave do X-Hub-Signature-256 dos webhooks da Meta
-	InstagramVerifyToken string // o Instagram tem uma URL de webhook só por app
-	InstagramAppSecret   string // no login do Instagram, a Meta assina o webhook com a chave do app do Instagram
-	ChaveCifra           string // base64 de 32 bytes; cifra os tokens da Microsoft e da Meta
-	MicrosoftClientID    string // app público registrado no Entra
-	MidiaDir             string // volume onde a mídia fica (decisão 008)
-	MidiaChaveURL        string // base64 de 32 bytes; assina a URL pública da mídia do Instagram
-	APIURLPublica        string // como a Meta alcança a API, sem barra no fim
-	AnthropicAPIKey      string // opcional: vazia, o agente de IA não liga (decisão 010); nunca no log
+	Endereco             string  // endereço do HTTP, por exemplo ":8080"
+	MetaAppSecret        string  // chave do X-Hub-Signature-256 dos webhooks da Meta
+	InstagramVerifyToken string  // o Instagram tem uma URL de webhook só por app
+	InstagramAppSecret   string  // no login do Instagram, a Meta assina o webhook com a chave do app do Instagram
+	ChaveCifra           string  // base64 de 32 bytes; cifra os tokens da Microsoft e da Meta
+	MicrosoftClientID    string  // app público registrado no Entra
+	MidiaDir             string  // volume onde a mídia fica (decisão 008)
+	MidiaChaveURL        string  // base64 de 32 bytes; assina a URL pública da mídia do Instagram
+	APIURLPublica        string  // como a Meta alcança a API, sem barra no fim
+	AnthropicAPIKey      string  // opcional: vazia, o agente de IA não liga (decisão 010); nunca no log
 	IATetoMensalDolares  float64 // teto do gasto da IA por escritório e mês; 0 = sem limite (spec 023)
 }
 

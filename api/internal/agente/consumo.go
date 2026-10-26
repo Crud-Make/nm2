@@ -48,8 +48,8 @@ func novoConsumo(pool *pgxpool.Pool, tetoPadraoDolares float64) consumo {
 
 // usoDoMes é o gasto do mês contra o teto que vale para o escritório, ambos em centavos de dólar.
 type usoDoMes struct {
-	mes             time.Time
-	centavos, teto  float64
+	mes            time.Time
+	centavos, teto float64
 }
 
 // percentual é 0 sem teto; passa de 100 pelo turno que já estava em curso.
@@ -77,7 +77,11 @@ func (c consumo) ler(ctx context.Context, tenant pgtype.UUID) (usoDoMes, error) 
 	}
 	u := usoDoMes{mes: mes.Time, centavos: r.Centavos, teto: c.padrao}
 	if r.TetoCentavos.Valid {
-		u.teto = r.TetoCentavos.Float64
+		teto, err := r.TetoCentavos.Float64Value()
+		if err != nil {
+			return usoDoMes{}, fmt.Errorf("teto do escritório: %w", err)
+		}
+		u.teto = teto.Float64
 	}
 	return u, nil
 }
