@@ -107,6 +107,14 @@ type ChegadasDeLead struct {
 	RecebidaEm pgtype.Timestamptz
 }
 
+type ConsumoIA struct {
+	TenantID   pgtype.UUID
+	Mes        pgtype.Date
+	Centavos   pgtype.Numeric
+	Avisou80   bool
+	AvisouTeto bool
+}
+
 type ContasEmail struct {
 	ID           pgtype.UUID
 	TenantID     pgtype.UUID
@@ -378,6 +386,11 @@ type Tenant struct {
 	CriadoEm pgtype.Timestamptz
 }
 
+type TetoIA struct {
+	TenantID     pgtype.UUID
+	TetoCentavos pgtype.Numeric
+}
+
 type TravasTurno struct {
 	TenantID   pgtype.UUID
 	ConversaID pgtype.UUID
@@ -399,6 +412,8 @@ type TurnosAgente struct {
 	CustoCentavos     pgtype.Numeric
 	IniciadoEm        pgtype.Timestamptz
 	TerminadoEm       pgtype.Timestamptz
+	VersaoID          pgtype.UUID
+	FalhasFerramentas []byte
 }
 
 type UltimoEnvioAutomacao struct {
