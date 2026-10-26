@@ -166,7 +166,7 @@ consulta à equipe (021, o "caso humano" do item 25). Fonte: `consultor-nm-conne
 
 ## Recomendadas (o Thiago escolhe)
 
-1. **Base de conhecimento do escritório** (itens 36-50): o agente responde com o material do escritório (áreas de atuação, documentos para cada caso, tabela de honorários) em vez de passar ao advogado; peça nova: modelo de embedding (Claude não gera), decisão escrita antes.
+1. **Base de conhecimento do escritório** (itens 36-50): o agente responde com o material do escritório (áreas de atuação, documentos para cada caso, tabela de honorários) em vez de passar ao advogado. Já é a spec 022 com a decisão 012 (embedding OpenAI), aprovadas em 25/10 e em implementação noutra sessão.
 2. **Ver por que o agente disse aquilo** (itens 73-75): lista dos turnos com o traço (ferramentas, vetos, custo) e a diferença entre versões; o `turnos_agente` já grava tudo, falta a tela de supervisão.
 3. **Teto de gasto por escritório** (itens 62-63): avisar e depois bloquear, com carência; estourou, a conversa passa à equipe com o motivo; os vetos não param por falta de saldo.
 4. **Modo assistido com prazo** (itens 58-61): o agente escreve, a equipe aprova e envia; lá o rascunho não tinha prazo e a janela de 24 h fechava calada (item 60): aqui o prazo nasce da janela.
