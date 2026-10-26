@@ -108,6 +108,17 @@ func TestLoteMoldeEAprovar(t *testing.T) {
 	if n := e.contar(t, "SELECT count(*) FROM river_job WHERE kind = 'minutas.gerar' AND args->>'tenant_id' = $1", e.a.tenant.String()); n != 2 {
 		t.Errorf("jobs = %d, quero 2", n)
 	}
+	outra := l.Minutas[1].ID
+	if _, err := e.pool.Exec(t.Context(), `WITH mi AS (UPDATE minutas SET estado = 'falhou' WHERE id = $1)
+		UPDATE lotes_minuta SET estado = 'concluido' WHERE id = $2`, outra, um.ID); err != nil {
+		t.Fatal(err)
+	}
+	if resp := e.chamar(t, "POST", "/v1/minutas/"+outra+"/tentar-de-novo", "sessao-a", ""); resp.Code != http.StatusAccepted {
+		t.Fatalf("tentar de novo = %d %s", resp.Code, resp.Body)
+	}
+	if l := e.lote(t, "GET", "/v1/lotes/"+um.ID, "", http.StatusOK); l.Estado != LoteGerando {
+		t.Errorf("minuta refeita deixou o lote em %s, quero gerando", l.Estado)
+	}
 	for _, c := range [][2]string{{"GET", ""}, {"POST", "/aprovar-molde"}} {
 		if resp := e.chamar(t, c[0], "/v1/lotes/"+um.ID+c[1], "sessao-b", ""); resp.Code != http.StatusNotFound {
 			t.Errorf("B em %s lote de A = %d", c[0], resp.Code)

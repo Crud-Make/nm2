@@ -65,16 +65,20 @@ func (m *Modulo) Sugerir(ctx context.Context, tenant, id pgtype.UUID, trecho, ac
 		Modelo: ia.ModeloConversa, Estavel: instrucoesSugestao, MaxTokens: maxTokensSugestao,
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: pedidoAcao + "\n\nTrecho:\n" + anon.tarjar(trecho)}},
 	})
-	if errSoma := m.somarUso(ctx, tenant, id, r.Uso); errSoma != nil {
-		return "", errSoma
-	}
 	for _, e := range motivosIA {
 		if errors.Is(err, e.err) {
+			// A recusa também cobra: o uso soma, mas falhar ao somar não troca o 503 por 500.
+			if errSoma := m.somarUso(ctx, tenant, id, r.Uso); errSoma != nil {
+				slog.WarnContext(ctx, "minutas: somar uso da sugestão recusada", "minuta_id", id.String(), "erro", errSoma)
+			}
 			return "", ErrIAFora{Motivo: string(e.motivo)}
 		}
 	}
 	if err != nil {
 		return "", fmt.Errorf("chamar modelo: %w", err)
+	}
+	if err := m.somarUso(ctx, tenant, id, r.Uso); err != nil {
+		return "", err
 	}
 	return anon.devolver(r.Texto), nil
 }

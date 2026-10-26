@@ -1,7 +1,9 @@
 package minutas
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"path"
 
@@ -47,10 +49,10 @@ func (a *Arquivos) enviarEstilo(fila *river.Client[pgx.Tx]) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		arq, err := a.guardarArquivo(r.Context(), fila, db.CriarArquivoParams{
-			TenantID: quem.TenantID, Tipo: tipoEstilo, NomeArquivo: rec.nome, Mime: rec.mime,
+		arq, err := a.guardarEstilo(r.Context(), fila, db.CriarPecaEstiloParams{
+			TenantID: quem.TenantID, NomeArquivo: rec.nome, Mime: rec.mime,
 			Tamanho: rec.temp.tamanho, Sha256: rec.temp.soma, CriadoPor: quem.UsuarioID,
-		}, rec.temp, nil)
+		}, rec.temp)
 		if err != nil {
 			erroInternoArquivo(w, r, "guardar peça de estilo", err)
 			return
@@ -80,4 +82,19 @@ func (a *Arquivos) tirarEstilo(w http.ResponseWriter, r *http.Request) {
 	// A linha já saiu: o arquivo que sobrar no disco não é lido por ninguém.
 	a.disco.descartar(temporario{pasta: path.Join(quem.TenantID.String(), "minutas"), nome: id.String()})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// guardarEstilo grava a peça, dá o nome final ao arquivo e enfileira a extração na mesma transação; o mesmo arquivo
+// do mesmo advogado devolve a peça que já existe.
+func (a *Arquivos) guardarEstilo(ctx context.Context, fila *river.Client[pgx.Tx], p db.CriarPecaEstiloParams, t temporario) (db.ArquivoMinuta, error) {
+	var arq db.ArquivoMinuta
+	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		var err error
+		if arq, err = db.New(tx).CriarPecaEstilo(ctx, p); err != nil {
+			return fmt.Errorf("gravar peça de estilo: %w", err)
+		}
+		return a.fixarEEnfileirar(ctx, tx, fila, arq, t)
+	})
+	a.disco.descartar(t) // depois do fixar já não existe; no repetido ou na falha, sobra e sai aqui
+	return arq, err
 }

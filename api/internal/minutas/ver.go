@@ -36,7 +36,7 @@ func (m *Modulo) Ver(ctx context.Context, tenant, id pgtype.UUID) (Minuta, error
 	return mi, err
 }
 
-// habilidadesUsadas lista as orientações gravadas na geração e, depois dela, a do modelo quando ele tem uma.
+// habilidadesUsadas lista as orientações gravadas na geração e a do modelo quando a geração a usou.
 func (m *Modulo) habilidadesUsadas(ctx context.Context, l db.Minuta) ([]HabilidadeUsada, error) {
 	q := db.New(m.pool)
 	var usadas []HabilidadeUsada
@@ -49,14 +49,14 @@ func (m *Modulo) habilidadesUsadas(ctx context.Context, l db.Minuta) ([]Habilida
 			usadas = append(usadas, HabilidadeUsada{ID: h.ID.String(), Nome: h.Nome, Origem: "escritorio"})
 		}
 	}
-	if !l.ModeloID.Valid || !l.Estilo.Valid {
+	if !l.ModeloID.Valid || !l.UsouOrientacaoModelo {
 		return usadas, nil
 	}
 	mod, err := q.AcharModelo(ctx, db.AcharModeloParams{TenantID: l.TenantID, ID: l.ModeloID})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("achar modelo: %w", err)
 	}
-	if err == nil && mod.Orientacao != "" {
+	if err == nil {
 		usadas = append(usadas, HabilidadeUsada{Nome: "Orientação do modelo " + mod.Nome, Origem: "modelo"})
 	}
 	return usadas, nil
