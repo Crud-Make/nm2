@@ -73,6 +73,8 @@ var fabricas = map[string]fabrica{
 	"/v1/automacoes/{id}/ligar":    automacaoDoB,
 	"/v1/automacoes/{id}/pausar":   automacaoDoB,
 	"/v1/automacoes/{id}/duplicar": automacaoDoB,
+	// Atendimento do agente do B: 404 sem ler as mensagens (spec 024, cenário 11).
+	"/v1/atendimentos/{id}": atendimentoDoB,
 }
 
 // semRecursoDeOutroTenant são as rotas cujo parâmetro não aponta recurso de um escritório: o valor é um nome fixo e a
