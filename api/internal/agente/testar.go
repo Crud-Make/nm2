@@ -2,7 +2,6 @@ package agente
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -21,7 +20,6 @@ import (
 // Régua do teste (contrato: POST /v1/agentes/{papel}/testar).
 const (
 	mensagemMaxTeste = 2000
-	versaoRascunho   = "rascunho"
 	versaoPublicada  = "publicada"
 )
 
@@ -43,6 +41,12 @@ type Teste struct {
 func (m *Modulo) Testar(ctx context.Context, tenant pgtype.UUID, papel, versao, mensagem string) (Teste, error) {
 	if papel != PapelAtendimento {
 		return Teste{}, ErrPapelInvalido
+	}
+	if versao != StatusRascunho && versao != versaoPublicada {
+		return Teste{}, &ErroCampo{"versao", "rascunho ou publicada"}
+	}
+	if n := utf8.RuneCountInString(mensagem); n < 1 || n > mensagemMaxTeste {
+		return Teste{}, &ErroCampo{"mensagem", fmt.Sprintf("de 1 a %d caracteres", mensagemMaxTeste)}
 	}
 	if !m.temChaveIA || m.turno == nil {
 		return Teste{}, ErrSemChaveIA
@@ -103,7 +107,7 @@ func (m *Modulo) versaoDoTeste(ctx context.Context, tenant pgtype.UUID, versao s
 			return db.LerPapelParaTurnoRow{Ligado: true, Versao: v.Numero, Instrucoes: v.Instrucoes, PalavrasPassagem: v.PalavrasPassagem}, nil
 		}
 	}
-	if versao == versaoRascunho {
+	if versao == StatusRascunho {
 		return db.LerPapelParaTurnoRow{}, ErrSemRascunho
 	}
 	return db.LerPapelParaTurnoRow{}, errors.New("atendimento sem versão publicada")
@@ -114,16 +118,7 @@ func (m *Modulo) testarHTTP(w http.ResponseWriter, r *http.Request) {
 		Mensagem string `json:"mensagem"`
 		Versao   string `json:"versao"`
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, corpoMaxTestar))
-	dec.DisallowUnknownFields()
-	err := dec.Decode(&corpo)
-	if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
-		sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
-		return
-	}
-	n := utf8.RuneCountInString(corpo.Mensagem)
-	if err != nil || n < 1 || n > mensagemMaxTeste || (corpo.Versao != versaoRascunho && corpo.Versao != versaoPublicada) {
-		sessao.Problema(w, http.StatusBadRequest, "dados invalidos")
+	if !lerCorpo(w, r, corpoMaxTestar, &corpo) {
 		return
 	}
 	tenant, _ := sessao.TenantID(r.Context())
@@ -138,13 +133,11 @@ func (m *Modulo) testarHTTP(w http.ResponseWriter, r *http.Request) {
 // falharTeste: o erro do provedor vira 503 sem detalhe; o log leva só o erro, nunca a mensagem nem a resposta.
 func falharTeste(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
-	case errors.Is(err, ErrSemChaveIA):
-		sessao.Problema(w, http.StatusConflict, "A IA ainda não foi configurada no servidor")
 	case errors.Is(err, ErrSemRascunho):
 		sessao.Problema(w, http.StatusConflict, "Não há rascunho para testar")
 	case errors.Is(err, ia.ErrChaveRecusada), errors.Is(err, ia.ErrIndisponivel), errors.Is(err, context.DeadlineExceeded):
-		slog.WarnContext(r.Context(), "agente: teste sem resposta da IA", "erro", err)
-		sessao.Problema(w, http.StatusServiceUnavailable, "A IA não respondeu; tente de novo em instantes")
+		slog.WarnContext(r.Context(), "agente: teste sem resposta do modelo", "erro", err)
+		sessao.Problema(w, http.StatusServiceUnavailable, "O atendimento automático não respondeu; tente de novo em instantes")
 	default:
 		falhar(w, r, "testar", err)
 	}
