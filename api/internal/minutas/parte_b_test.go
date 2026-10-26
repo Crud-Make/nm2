@@ -15,9 +15,10 @@ import (
 // Parte (b) da spec 019: sugestão, habilidades e lote, contra Postgres de verdade.
 
 func TestSugestaoAnonimizaESomaCusto(t *testing.T) {
-	e := novoAmbiente(t, iateste.Texto("Minuta"),
+	roteiro := append(redacao("Minuta"),
 		iateste.Passo{Resposta: ia.Resposta{Texto: "[NOME_0001] sofreu dano grave.", Uso: ia.Uso{Entrada: 10, Saida: 5, CustoCentavos: 1.5}}},
 		iateste.Falha(ia.ErrIndisponivel))
+	e := novoAmbiente(t, roteiro...)
 	m := e.pedir(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c50")
 	caminho := "/v1/minutas/" + m.ID + "/sugestao"
 	corpo := `{"trecho":"` + nomeCliente + ` sofreu danos.","acao":"fortalecer"}`
@@ -81,7 +82,7 @@ func TestHabilidadesCicloEEntreTenants(t *testing.T) {
 }
 
 func TestLoteMoldeEAprovar(t *testing.T) {
-	e := novoAmbiente(t, iateste.Texto("Molde"))
+	e := novoAmbiente(t, redacao("Molde")...)
 	outro := novoContato(t, e, e.a.tenant)
 	corpo := `{"contatoIds":["` + e.a.contato.String() + `","` + outro.String() + `"],"titulo":"Revisional","instrucao":"",` +
 		`"chaveIdempotencia":"0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c51"}`
