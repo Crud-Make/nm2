@@ -141,12 +141,13 @@ type modulos struct {
 }
 
 func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
-	m := modulos{conversas: conversa.New(pool, e.midias), modelo: montarModelo(cfg)}
+	m := modulos{conversas: conversa.New(pool, e.midias), modelo: montarModelo(cfg.AnthropicAPIKey)}
 	var err error
 	if m.arquivos, err = minutas.NovoArquivos(pool, cfg.MidiaDir); err != nil {
 		return modulos{}, err
 	}
-	m.minutas = minutas.New(pool, m.modelo, m.arquivos)
+	// O MinutoNM gera com a chave dele (spec 019, item 19): custo medido e limitado à parte do agente.
+	m.minutas = minutas.New(pool, montarModelo(cfg.MinutasAPIKey), m.arquivos)
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
 		return modulos{}, err
 	}

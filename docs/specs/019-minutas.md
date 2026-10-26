@@ -51,6 +51,10 @@ Funções do plano Individual I trazidas como padrão proposto (o Thiago corta o
 11. **Zero trabalho manual** (`rules/produto.md`). **Dado** um lead que vira cliente com tipo de caso conhecido,
     **quando** o agente fecha o atendimento (spec 018), **então** a minuta inicial já fica pronta para revisão,
     sem ninguém pedir. Gerar é também ferramenta do agente (`x-agente`, decisão 007).
+19. **Chave de IA própria** (Thiago, 26/10/2026: "o minuta vai ter api separada pra gerar os documentos", resposta
+    "Chave de IA própria"). A geração, a sugestão e o lote usam `MINUTAS_ANTHROPIC_API_KEY`, separada da chave do agente
+    de atendimento (`ANTHROPIC_API_KEY`, decisão 010), para medir e limitar o custo à parte. Sem ela, a minuta fica
+    "não gerada" com o motivo, como hoje; a chave do agente nunca é usada no lugar.
 
 Acoplados em 25/10/2026 (Thiago: "verifique a documentacao do minuta ia e verifique o que ele faz e ai so acoplar";
 fonte: `minutaia.com.br`, relida em 25/10/2026). Padrão proposto:
