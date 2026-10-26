@@ -117,10 +117,11 @@ func TestHabilidadesAtivasEntramEGravam(t *testing.T) {
 	}
 }
 
-// Lote com molde aprovado: a estrutura vem da versão atual do molde, com o nome do cliente dele tarjado.
+// Lote com molde aprovado: a estrutura vem da versão atual do molde, e os dados do cliente do molde viram um marcador
+// fixo que nunca volta ao texto, mesmo que a IA copie marcadores para a minuta do 2º cliente.
 func TestLoteUsaMoldeComoEstrutura(t *testing.T) {
-	e := novoAmbiente(t, redacao("Minuta")...)
-	const outro = "José Pereira Lima"
+	e := novoAmbiente(t, redacao("# Inicial\n\n[PARTE DO MOLDE], [NOME_0001], [NOME_0002] e [CPF_0002] contra o réu.")...)
+	const outro, cpfOutro = "José Pereira Lima", "111.444.777-35"
 	c2 := e.uuid(t, `INSERT INTO contatos (tenant_id, canal, id_externo, nome) VALUES ($1, 'whatsapp', '5511900000000', $2) RETURNING id`, e.a.tenant, outro)
 	lote := e.uuid(t, `INSERT INTO lotes_minuta (tenant_id, titulo, contato_ids, estado, chave_idempotencia, criado_por)
 		VALUES ($1, 'Lote', ARRAY[$2::uuid, $3::uuid], 'gerando', uuidv7(), $4) RETURNING id`, e.a.tenant, c2, e.a.contato, e.a.usuario)
@@ -128,13 +129,17 @@ func TestLoteUsaMoldeComoEstrutura(t *testing.T) {
 		VALUES ($1, $2, 'Lote', 'pronta', uuidv7(), 2, $3) RETURNING id`, e.a.tenant, c2, lote)
 	e.exec(t, `INSERT INTO versoes_minuta (tenant_id, minuta_id, numero, conteudo) VALUES ($1, $2, 1, $3), ($1, $2, 2, $4)`, e.a.tenant, molde,
 		`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"VERSAO VELHA"}]}]}`,
-		`{"type":"doc","content":[{"type":"heading","content":[{"type":"text","text":"DOS PEDIDOS DO MOLDE de `+outro+`"}]}]}`)
+		`{"type":"doc","content":[{"type":"heading","content":[{"type":"text","text":"DOS PEDIDOS DO MOLDE de `+outro+`, CPF `+cpfOutro+`"}]}]}`)
 	e.exec(t, "UPDATE lotes_minuta SET molde_minuta_id = $1 WHERE id = $2", molde, lote)
 	m := e.pedir(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c35")
 	e.exec(t, "UPDATE minutas SET lote_id = $1 WHERE id = $2", lote, m.ID)
 	e.gerar(t, m.ID)
 	estrutura := e.falso.Pedidos()[1].Mensagens[0].Texto
-	if !strings.Contains(estrutura, "DOS PEDIDOS DO MOLDE") || strings.Contains(estrutura, "VERSAO VELHA") || strings.Contains(estrutura, outro) {
+	if !strings.Contains(estrutura, "DOS PEDIDOS DO MOLDE de [PARTE DO MOLDE], CPF [PARTE DO MOLDE]") || strings.Contains(estrutura, "VERSAO VELHA") {
 		t.Errorf("estrutura não veio da versão atual do molde tarjada: %s", estrutura)
+	}
+	conteudo := string(e.ver(t, m.ID).Conteudo)
+	if strings.Contains(conteudo, outro) || strings.Contains(conteudo, cpfOutro) || !strings.Contains(conteudo, nomeCliente) {
+		t.Errorf("minuta do 2º cliente com dado do cliente do molde: %s", conteudo)
 	}
 }

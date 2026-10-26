@@ -70,35 +70,34 @@ func cortar(s string, n int) string {
 	return strings.ToValidUTF8(s[:n], "")
 }
 
-// molde é a versão atual da minuta aprovada como molde do lote (item 9), com o nome do cliente dela para tarjar.
-type molde struct {
-	texto       string
-	nomeCliente string
-}
+// parteDoMolde substitui os dados pessoais do cliente do molde; o devolver não o reconhece, então o dado do outro
+// cliente nunca volta ao texto desta minuta.
+const parteDoMolde = "[PARTE DO MOLDE]"
 
-// lerMolde só acha molde em lote já aprovado; antes disso (ou fora de lote) a estrutura é a do modelo.
-func (m *Modulo) lerMolde(ctx context.Context, mi db.Minuta) (molde, bool, error) {
+// lerMolde devolve a versão atual da minuta aprovada como molde do lote (item 9), já sem os dados do cliente dela.
+// Só acha molde em lote já aprovado; antes disso (ou fora de lote) a estrutura é a do modelo.
+func (m *Modulo) lerMolde(ctx context.Context, mi db.Minuta) (string, bool, error) {
 	if !mi.LoteID.Valid {
-		return molde{}, false, nil
+		return "", false, nil
 	}
 	r, err := db.New(m.pool).AcharMoldeDoLote(ctx, db.AcharMoldeDoLoteParams{TenantID: mi.TenantID, LoteID: mi.LoteID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return molde{}, false, nil
+		return "", false, nil
 	}
 	if err != nil {
-		return molde{}, false, fmt.Errorf("achar molde do lote: %w", err)
+		return "", false, fmt.Errorf("achar molde do lote: %w", err)
 	}
 	var doc No
 	if err := json.Unmarshal(r.Conteudo, &doc); err != nil {
-		return molde{}, false, fmt.Errorf("ler molde do lote: %w", err)
+		return "", false, fmt.Errorf("ler molde do lote: %w", err)
 	}
 	ficha, err := contato.LerFicha(ctx, m.pool, mi.TenantID, r.ContatoID)
 	if err != nil {
-		return molde{}, false, err
+		return "", false, err
 	}
 	var b strings.Builder
 	textoDoNo(&b, doc)
-	return molde{texto: b.String(), nomeCliente: ficha.Nome}, true, nil
+	return reMarcador.ReplaceAllString(novoAnonimizador(ficha.Nome).tarjar(b.String()), parteDoMolde), true, nil
 }
 
 // textoDoNo achata o documento do TipTap em texto, um bloco por linha.
