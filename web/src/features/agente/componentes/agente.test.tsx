@@ -20,7 +20,7 @@ function montar(admin: boolean) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDoAgente admin={admin} />
+      <TelaDoAgente admin={admin} busca={{}} aoMudar={() => {}} />
     </QueryClientProvider>,
   );
 }
