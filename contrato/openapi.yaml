@@ -3006,7 +3006,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 16384 }
       x-externos: [anthropic]
-      x-agente: { ferramenta: gerar_minuta, autonomia: executar, descricao: "Pede a minuta da peça a partir do caso do cliente, para o advogado revisar", evento: minuta.pedida.v1 }
+      x-agente: nao
+      x-agente-motivo: "quem aciona a minuta é o advogado (spec 019, item 11)"
       requestBody:
         required: true
         content:
