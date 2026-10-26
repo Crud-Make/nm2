@@ -16,12 +16,19 @@ import (
 // TentarDeNovo volta a minuta de falhou para gerando e agenda o job; fora de falhou dá ErrEstado.
 func (m *Modulo) TentarDeNovo(ctx context.Context, tenant, id pgtype.UUID) (Minuta, error) {
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
-		_, err := db.New(tx).RetomarMinuta(ctx, db.RetomarMinutaParams{TenantID: tenant, ID: id})
+		q := db.New(tx)
+		mi, err := q.RetomarMinuta(ctx, db.RetomarMinutaParams{TenantID: tenant, ID: id})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrEstado
 		}
 		if err != nil {
 			return fmt.Errorf("retomar minuta: %w", err)
+		}
+		// Minuta de lote refeita: o lote que já tinha concluído volta a gerando junto com ela.
+		if mi.LoteID.Valid {
+			if _, err := q.ReabrirLote(ctx, db.ReabrirLoteParams{TenantID: tenant, ID: mi.LoteID}); err != nil {
+				return fmt.Errorf("reabrir lote: %w", err)
+			}
 		}
 		return m.agendar(ctx, tx, tenant, id)
 	})

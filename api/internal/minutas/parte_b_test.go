@@ -119,6 +119,28 @@ func TestLoteMoldeEAprovar(t *testing.T) {
 	}
 }
 
+// Refazer uma minuta de lote já concluído volta o lote a gerando.
+func TestLoteReabreAoTentarDeNovo(t *testing.T) {
+	e := novoAmbiente(t, redacao("Molde")...)
+	outro := novoContato(t, e, e.a.tenant)
+	corpo := `{"contatoIds":["` + e.a.contato.String() + `","` + outro.String() + `"],"titulo":"Revisional","instrucao":"",` +
+		`"chaveIdempotencia":"0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c53"}`
+	um := e.lote(t, "POST", "/v1/lotes", corpo, http.StatusAccepted)
+	e.gerar(t, um.MoldeMinutaID)
+	l := e.lote(t, "POST", "/v1/lotes/"+um.ID+"/aprovar-molde", "", http.StatusAccepted)
+	outra := l.Minutas[1].ID
+	if _, err := e.pool.Exec(t.Context(), `WITH mi AS (UPDATE minutas SET estado = 'falhou' WHERE id = $1)
+		UPDATE lotes_minuta SET estado = 'concluido' WHERE id = $2`, outra, um.ID); err != nil {
+		t.Fatal(err)
+	}
+	if resp := e.chamar(t, "POST", "/v1/minutas/"+outra+"/tentar-de-novo", "sessao-a", ""); resp.Code != http.StatusAccepted {
+		t.Fatalf("tentar de novo = %d %s", resp.Code, resp.Body)
+	}
+	if l := e.lote(t, "GET", "/v1/lotes/"+um.ID, "", http.StatusOK); l.Estado != LoteGerando {
+		t.Errorf("minuta refeita deixou o lote em %s, quero gerando", l.Estado)
+	}
+}
+
 func (e ambiente) lote(t *testing.T, metodo, caminho, corpo string, quero int) Lote {
 	t.Helper()
 	resp := e.chamar(t, metodo, caminho, "sessao-a", corpo)
