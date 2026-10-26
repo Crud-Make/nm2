@@ -1,10 +1,9 @@
-import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import { EditorContent, type Editor } from "@tiptap/react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/ui/button";
 
 import { useTimbrado, type Minuta } from "../api/minuta";
-import { extensoes } from "../extensoes";
 import { hora } from "../formatacao";
 import { BarraDeFormatacao } from "./barra-de-formatacao";
 import { useSalvar } from "./use-salvar";
@@ -82,13 +81,8 @@ function Edicao({ minuta, editor }: { minuta: Minuta; editor: Editor }) {
   );
 }
 
-export function FolhaDaMinuta({ minuta }: { minuta: Minuta }) {
+export function FolhaDaMinuta({ minuta, editor }: { minuta: Minuta; editor: Editor }) {
   const descartada = minuta.estado === "descartada";
-  const editor = useEditor({
-    extensions: extensoes,
-    content: minuta.conteudo ?? "",
-    editable: !descartada,
-  });
   const timbrado = useTimbrado();
   return (
     <div className="rounded-xl border border-border bg-card">
@@ -104,7 +98,7 @@ export function FolhaDaMinuta({ minuta }: { minuta: Minuta }) {
           <img
             src={timbrado.data}
             alt="Timbrado do escritório"
-            className="mb-6 max-h-28 w-full object-contain"
+            className="timbrado mb-6 max-h-28 w-full object-contain"
           />
         )}
         <EditorContent editor={editor} aria-label="Texto da minuta" />

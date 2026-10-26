@@ -85,6 +85,43 @@ const ACOES: (Acao | null)[] = [
     fazer: (c) => c.toggleOrderedList(),
   },
   null,
+  {
+    rotulo: "Inserir tabela",
+    texto: "Tabela",
+    pode: (e) => !e.isActive("table"),
+    fazer: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
+  },
+  {
+    rotulo: "Inserir linha abaixo",
+    texto: "+ Linha",
+    pode: (e) => e.can().addRowAfter(),
+    fazer: (c) => c.addRowAfter(),
+  },
+  {
+    rotulo: "Remover linha",
+    texto: "− Linha",
+    pode: (e) => e.can().deleteRow(),
+    fazer: (c) => c.deleteRow(),
+  },
+  {
+    rotulo: "Inserir coluna à direita",
+    texto: "+ Coluna",
+    pode: (e) => e.can().addColumnAfter(),
+    fazer: (c) => c.addColumnAfter(),
+  },
+  {
+    rotulo: "Remover coluna",
+    texto: "− Coluna",
+    pode: (e) => e.can().deleteColumn(),
+    fazer: (c) => c.deleteColumn(),
+  },
+  {
+    rotulo: "Remover tabela",
+    texto: "Tirar tabela",
+    pode: (e) => e.can().deleteTable(),
+    fazer: (c) => c.deleteTable(),
+  },
+  null,
   { rotulo: "Desfazer", texto: "Desfazer", pode: (e) => e.can().undo(), fazer: (c) => c.undo() },
   { rotulo: "Refazer", texto: "Refazer", pode: (e) => e.can().redo(), fazer: (c) => c.redo() },
 ];

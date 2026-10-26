@@ -10,6 +10,7 @@ export const nomeDoTipo: Record<Aviso["tipo"], string> = {
   webhook_pausado: "Aviso a outro sistema pausado",
   minuta_falhou: "Minuta não gerada",
   automacao_falhando: "Automação falhando",
+  ocr_indisponivel: "Leitor de PDF fora do ar",
   conhecimento_sem_chave: "Base de conhecimento sem chave",
 };
 

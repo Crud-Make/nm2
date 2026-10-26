@@ -133,3 +133,5 @@ overrides:
     rename:
       arquivos_minutum: ArquivoMinuta
       versoes_minutum: VersaoMinuta
+      habilidades_minutum: HabilidadeMinuta
+      lotes_minutum: LoteMinuta

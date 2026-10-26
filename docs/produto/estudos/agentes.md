@@ -156,3 +156,82 @@ eventos da decisão 001; as ferramentas são as rotas com `x-agente` (decisão 0
 
 Permissão lá: só admin cria, edita e publica; manager vê (`_actions.ts:48-57`, `[id]/page.tsx:57-72`).
 Auditoria lá era `void` (falha silenciosa): aqui, evento versionado na mesma transação (decisão 006).
+
+# Parte 3: o que falta na configuração dos agentes (25/10/2026)
+
+Thiago (25/10): "a stack do agent do nm connect tem varias funcoes pra configura os agentes como podemos melhorar".
+Ponto de partida: no NM 2.0 já estão na main os papéis prontos, versões, publicar só se pode atender, testar antes e
+palavras do escritório (spec 018 partes 1 e 2, PRs #111 e #121); aprovadas e não feitas: agentes por área (020) e
+consulta à equipe (021, o "caso humano" do item 25). Fonte: `consultor-nm-connect`, commit 7279c7a; caminhos relativos ao nm-connect.
+
+## Recomendadas (o Thiago escolhe)
+
+1. **Base de conhecimento do escritório** (itens 36-50): o agente responde com o material do escritório (áreas de atuação, documentos para cada caso, tabela de honorários) em vez de passar ao advogado. Já é a spec 022 com a decisão 012 (embedding OpenAI), aprovadas em 25/10 e em implementação noutra sessão.
+2. **Ver por que o agente disse aquilo** (itens 73-75): lista dos turnos com o traço (ferramentas, vetos, custo) e a diferença entre versões; o `turnos_agente` já grava tudo, falta a tela de supervisão.
+3. **Teto de gasto por escritório** (itens 62-63): avisar e depois bloquear, com carência; estourou, a conversa passa à equipe com o motivo; os vetos não param por falta de saldo.
+4. **Modo assistido com prazo** (itens 58-61): o agente escreve, a equipe aprova e envia; lá o rascunho não tinha prazo e a janela de 24 h fechava calada (item 60): aqui o prazo nasce da janela.
+5. **Tirar o travessão longo antes de enviar** (item 70): troca "—" por vírgula no servidor, sem botão; é a assinatura mais comum de texto de IA.
+
+## Corrigido nas partes 1 e 2
+
+- Item 24 (horário): o motor vivo lê o horário (`lib/agent-engine/agent/janela-de-atendimento.ts:1-40`, `inbound-turn.ts:2240-2290`); o controle sem leitor era o do dispatcher legado. No NM 2.0 segue 24 h (Thiago, 25/10).
+- Item 14: certo; os controles sem leitor só são lidos no legado (`lib/ai/dispatcher/triggers.ts`) e a tela ainda os mostra (`TriggerEditor.tsx:137-181`).
+- Item 18 (propostas): o ciclo juiz, destilador e aplicar roda por padrão a cada 6 h (item 55); só julga uma dimensão.
+- `confidence_threshold` saiu do schema (`lib/ai/guardrails-schema.ts:122-128`); segue como chave morta no banco (migration `0097:18-22`).
+
+Não existe lá (grep em `lib`, `app`, `components`, `workers`): mensagem de boas-vindas do agente, exemplos de conversa,
+variáveis no prompt, persona ou idioma por agente, transferência por área, tela de métricas por agente.
+
+## Funções que faltavam
+
+| # | Função | Onde | O que faz | Para o escritório | Melhor no NM 2.0 | Reciclar |
+|---|---|---|---|---|---|---|
+| 36 | Tipos de material | `lib/ai/rag/tipos-de-fonte.ts:56-87` | FAQ, documento, conversas, catálogo | Perguntas frequentes e documentos do escritório | Só FAQ e documento; catálogo não é de advocacia | sim (recomendada 1) |
+| 37 | Upload de arquivo | `knowledge/sources/upload/route.ts:45,111-179`, `rag/ingest/documento.ts:39` | PDF, MD, TXT, CSV até 20 MB; recusa o ilegível na hora | Subir o material sem ajuda | Reaproveitar a extração e o OCR do MinutoNM (spec 019); lá não havia OCR | sim (com a 1) |
+| 38 | Texto colado (FAQ) | `sources/route.ts:~235-300`, `rag/ingest/faq.ts:1-45` | Pares pergunta e resposta | Escrever as respostas que o advogado repete | Igual | sim (com a 1) |
+| 39 | Limite do CSV | `rag/extractors/csv.ts:38,59-62` | Até 2.000 linhas | — | Só se houver CSV; tabela de honorários cabe em FAQ | depois |
+| 40 | Cortar em trechos | `rag/chunker.ts:28-84` | 1500 caracteres, sobreposição 200 | — | Juntar parágrafos curtos e não quebrar "R$ 1.500,00" (2 bugs abertos lá, `chunker.ts:44-47,67-80`); com teste | sim (com a 1) |
+| 41 | Indexação com versão | `workers/rag-indexer.ts:330-490,560-680` | Versão nova só ativa se todos os trechos gravaram | Material novo nunca derruba o que funciona | Job do River na transação do material (decisão 003) | sim (com a 1) |
+| 42 | Pular o que não mudou | `rag-indexer.ts:384-406` | Hash + modelo de embedding | Não gasta à toa | Igual | sim (com a 1) |
+| 43 | Sem chave de embedding é estado | `rag-indexer.ts:20-31,150-180` | Material fica "sem credencial", aviso na Central, tenta em 1 h | Ninguém acha que o agente leu o que não leu | Aviso da 013; **embedding exige provedor que não é o Claude**: decisão nova | sim (decisão antes) |
+| 44 | Escolher provedor de embedding | `knowledge/provedor/route.ts:1-170` | OpenAI ou Google por organização | — | Um provedor só, escolhido na decisão | não: decisão fixa |
+| 45 | Busca como ferramenta | `inbound-turn.ts:438-449,3411-3449`, `search-knowledge.ts:42-180` | O modelo busca antes de responder; sem material a ferramenta some | Resposta com fonte, sem inventar | Ferramenta `buscar_material` com `x-agente`; erro vira instrução ao modelo | sim (com a 1) |
+| 46 | Limiar e top-K | `guardrails-schema.ts:120-121`, migration `0097:3-12` | 5 trechos, corte 0,40 (medido em OpenAI pt-BR) | — | Padrão no servidor, remedir com o modelo escolhido | sim (sem tela) |
+| 47 | Registro das buscas | `search-knowledge.ts:121-150`, migration `0086` | Acertos, nota e limiar por busca | Saber se falta material ou o corte está apertado | Entra no traço do turno (recomendada 2) | sim (com a 1) |
+| 48 | Atendente pergunta ao acervo | `knowledge/busca/route.ts:40-215`, `AcervoSearch.tsx` | Mesma busca da IA, na caixa | Advogado acha o material sem procurar pasta | Mesma rota da ferramenta; limite por minuto | depois da 1 |
+| 49 | Materiais por agente | `BasesDoAgente.tsx:55-200`, `validation.ts:263` | Cada versão marca o que lê | Área trabalhista não lê o material da família | Com a 020: cada área marca o seu | depois da 020 |
+| 50 | Tela "o que o agente sabe" | `sources/_client.tsx:79-143`, `KnowledgeSourceCard.tsx:125-227` | Estado, trechos, por que não entrou, ver o que leu | Conferir sem abrir banco | Igual | sim (com a 1) |
+| 51 | Conversas anteriores no acervo | `rag/ingest/conversations.ts:1-50`, `cron/kb-conversations-batch/route.ts` | Conversa resolvida vira material, anonimizada | A DEFINIR: sigilo profissional | Só com decisão do Thiago | A DEFINIR |
+| 52 | Skills por palavra-chave | `agent/skills.ts:35-330` | Procedimento entra no prompt quando a palavra aparece | — | As áreas da 020 já separam as instruções; lá "dia" casava em "media" (`skills.ts:247-263`) | não agora |
+| 53 | Telas e pacotes de skills | `ai/skills/_client.tsx:56-293`, `lib/ai/skills/package.ts:30-190` | Catálogo, `.zip`, histórico | — | Marketplace e pacote | não |
+| 54 | Memória da organização | `agent/org-memory.ts:1-66`, `lib/mcp/tools/evolucao.ts:161-215` | Documento e aprendizados em todo turno | — | Sem teto e o Operador grava sem aprovação (envenenamento): se vier, nasce pendente e com teto | depois |
+| 55 | Evolução (juiz e destilador) | `flywheel/live.ts:25-262`, `agent-engine/env.ts:263-266` | Julga turnos a cada 6 h e propõe regra | — | Liga sozinho e manda conversa do cliente ao modelo sem o dono pedir | não |
+| 56 | Aplicar proposta | `lib/ai/apply-proposal.ts:1-175` | Proposta vira versão nova | — | Depende da 55; bullets acumulam sem limite | não |
+| 57 | Painel de evolução | `ai/evolution/_client.tsx:419-547` | Observabilidade | — | A recomendada 2 cobre | não |
+| 58 | Modo assistido | `AgentOperation.tsx:34-50`, `inbound-turn.ts:2163-2208`, `reply-drafts.ts:28-127` | Turno gera rascunho e para; opt-out e pedido de pessoa rodam antes | Escritório que ainda não confia | Autonomia `sugerir` (decisão 007); detecções antes do rascunho (bug #1648 lá) | sim (recomendada 4) |
+| 59 | Aprovar rascunho na conversa | `ReplyReviewPanel.tsx:36-185`, migration `0227:107-130` | Editar, aprovar e enviar ou rejeitar; obsoleto se o contexto mudou | Revisar em um clique | Envio aprovado passa pelos vetos; obsoleto por revisão | sim (com a 4) |
+| 60 | Prazo do rascunho | `0227:47-88` | **Não existe**: a janela de 24 h fecha calada | Cliente sem resposta | Prazo derivado da janela, aviso na Central antes de fechar | sim (com a 4) |
+| 61 | Pausar × assistido | `AgentOperation.tsx:42-57`, `inbound-turn.ts:2208` | Pausado e assistido ainda gera rascunho (ambíguo) | — | Desligado não gera nada | sim (com a 4) |
+| 62 | Teto de gasto em degraus | `edge/llm/orcamento.ts:41-271`, `ai/budget/route.ts:50-190` | Desligado → avisar → bloquear, carência de 72 h, aviso aos 80 % | Custo previsível (a IA vem na assinatura, decisão 010) | Igual; vetos isentos; só admin | sim (recomendada 3) |
+| 63 | Bloqueio do teto | `orcamento.ts:93-122` | Conversa passa à equipe com o motivo; subir o teto não devolve as paradas | Ninguém fica sem resposta calado | Igual, com o texto honesto | sim (com a 3) |
+| 64 | Limiar de sentimento | `LimiarDeSentimento.tsx:20-110`, `ai-sentiment-worker.ts:266-590` | Hostilidade com o atendimento passa à pessoa | Cliente bravo não discute com robô | Lá a config fora da versão invalidava o atendimento em curso: aqui, dentro da versão | depois do item 10 |
+| 65 | Horário de atendimento | `janela-de-atendimento.ts:1-60` | Fora do horário adia o turno | — | 24 h (Thiago, 25/10) | não |
+| 66 | Aviso fora do horário | `aviso-fora-do-horario.ts:1-102` | Uma vez por contato por período fechado | A DEFINIR: avisar que o advogado responde no próximo dia útil? | Só dentro da janela de 24 h | A DEFINIR |
+| 67 | Janela do follow-up | `FollowupWindowEditor.tsx`, `followup-turn.ts:515-545` | Envio proativo só no horário | — | Com o follow-up pelo agente | depois |
+| 68 | Resposta em áudio | `RespostaEmAudio.tsx`, `inbound-turn.ts:2955-2990` | Áudio responde com áudio | — | — | não agora |
+| 69 | Várias mensagens curtas | `AgentForm.tsx:1207-1255` | Bolhas de 80-4000 caracteres | — | Freio fixo (até 3 mensagens, spec 018) | não: padrão no servidor |
+| 70 | Trocar travessão por vírgula | `guardrails/ajustes-de-estilo-da-org.ts` | "—" vira "," antes de enviar | Mensagem sem cara de robô | Sempre ligado, no servidor, sem tela | sim, barato (recomendada 5) |
+| 71 | Painel de segurança | `PainelDeSeguranca.tsx:1-170`, `guardrails/lista-de-conferencia.ts:85-232` | Liga e desliga as conferências por modelo | — | Vetos fixos da spec 018; nenhum botão desliga veto | não |
+| 72 | Painel do Operador | `PainelDoOperador.tsx`, `validation.ts:215-233` | Liga, escolhe modelo e mostra "organizou X de Y" | Ver se a ficha está sendo preenchida | A métrica entra na recomendada 2; modelo e ferramentas fixos | sim (só a métrica) |
+| 73 | Aba Capacidades | `lib/ai/agents/uso-de-capacidades.ts:30-120` | Uso e falha de cada ferramenta | Ver ferramenta que só falha | Com a recomendada 2 | sim (com a 2) |
+| 74 | Execuções e diff de versões | `RunsTable.tsx`, `RunDetailDrawer.tsx`, `VersionDiff.tsx` | Traço de cada execução e diferença entre versões | "Por que o agente disse isso?" | Lê `turnos_agente` e `versoes_agente`, que já existem | sim (recomendada 2) |
+| 75 | Uso e custo | `ai/usage/_client.tsx:79-161` | Custo por turno, % que passou à pessoa | Custo por conversa (métrica da spec 018) | Com a 2 | sim (com a 2) |
+| 76 | Prioridade entre agentes | `AgentForm.tsx:851-890` | Ordem quando dois podem atender | — | A 020 roteia por área | não |
+| 77 | Recuperação do legado | `LegacyRecovery.tsx`, migration `0227:170-198` | Migração de agente antigo | — | Legado de lá | não |
+
+## Pegadinhas para não repetir
+
+- Embedding medido com um modelo não vale para outro: o 0,40 é do OpenAI em FAQ pt-BR (`0097:3-12`).
+- Memória e aprendizados sem teto entram em todo turno (`org-memory.ts:55-66`); entrada vinda do agente sem aprovação.
+- Config salva fora da versão invalidava rascunho e turno em curso (`0227:10-11`, `operation.ts:36-45`).
+- Catálogo provavelmente substitui o produto anterior a cada sincronização (`version.ts:146-191`): inferido, não provado.

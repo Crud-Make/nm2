@@ -1,6 +1,6 @@
 # 019 — MinutoNM: o NM 2.0 escreve a peça a partir do caso, no lugar do MinutaIA
 
-- **Status:** itens 1–11 aprovados pelo Thiago em 25/10/2026 ("aporvado", com os padrões propostos nos `A DEFINIR`); itens 12–18 aprovados pelo Thiago em 25/10/2026 ("aprovado")
+- **Status:** aprovada pelo Thiago em 25/10/2026: itens 1–11 ("aporvado", com os padrões propostos nos `A DEFINIR`) e itens 12–18 ("aprovado")
 
 ## Definição do dono
 
@@ -143,6 +143,54 @@ Todas `x-auth: sessao`, `x-tenant: sessao`, `x-papel: atendente` (exceto timbrad
 
 Limites: 30/min por sessão nas escritas, 10/min em `POST /v1/minutas`, 120/min nas leituras.
 Eventos sem dado pessoal: ids, estado, tokens e custo. `minuta.gerada.v1` sai do job.
+
+## Parte (b): dados e API (padrão proposto, fixado antes dos agentes)
+
+Migration nova (a 0053 já está na `main` e não muda):
+- `arquivos_minuta.tipo` ganha `estilo` (peça antiga do advogado; `contato_id` nulo, `criado_por` = o advogado).
+  A geração usa o estilo do advogado que pediu quando ele tem **3 ou mais** peças `pronto`; senão, estilo neutro.
+- `habilidades_minuta`: `id`, `tenant_id`, `nome` (1–120), `texto` (1–4.000), `ativa`, `criado_em`; `UNIQUE (tenant_id, id)`.
+  O escritório escreve as suas; todas as ativas entram na geração.
+- `modelos_peca.orientacao` (até 4.000, padrão vazio): a habilidade do próprio modelo.
+- `minutas` ganha `etapa` (`fatos` | `estrutura` | `redacao`, nulo fora de `gerando`), `estilo` (`proprio` | `neutro`),
+  `habilidade_ids uuid[]` (as que entraram) e `lote_id` (nulo; FK composta para `lotes_minuta`).
+- `lotes_minuta`: `id`, `tenant_id`, `modelo_id` (nulo), `titulo`, `instrucao`, `molde_minuta_id` (FK composta),
+  `estado` (`aguardando_molde` | `gerando` | `concluido`), `chave_idempotencia` (`UNIQUE (tenant_id, chave_idempotencia)`),
+  `contato_ids uuid[]` (2–50, o primeiro é o molde; guarda os demais até o molde ser aprovado), `criado_por`, `criado_em`.
+  O lote vira `concluido` quando nenhuma minuta dele está mais em `gerando`. Tirar uma peça do estilo apaga de vez; repetir dá 404.
+
+Geração (item 12): o job faz três chamadas, gravando `etapa` antes de cada uma: fatos do contexto → estrutura pelo
+modelo → redação. Tokens e custo somam as três. Falhou numa etapa: `falhou` com a etapa no motivo.
+
+Sugestão da IA (item 13): síncrona, o trecho é anonimizado como o contexto; tokens e custo somam na minuta.
+Comentários e tabelas ficam dentro do documento do TipTap (`conteudo`); sem tabela nova. O `.docx` sai com tabelas,
+cabeçalho (timbrado) e rodapé com "Página N de M"; comentários não vão para o `.docx`.
+
+Lote (item 9): pedir cria o lote e gera só a minuta do primeiro contato (molde). Aprovar o molde gera os demais
+com o conteúdo do molde como estrutura. Os que falham usam o "tentar de novo" de sempre.
+
+OCR fora do servidor: binário ausente (`pdftotext`, `pdftoppm`, `tesseract`) não é tentado de novo; o arquivo vai a
+`ilegivel` com o motivo "o servidor está sem o leitor de PDF; o suporte foi avisado" e abre o aviso `ocr_indisponivel`
+(crítico) na Central.
+
+| Rota | O que faz | `x-agente` |
+|---|---|---|
+| `GET /v1/estilo`, `POST /v1/estilo` (multipart `.docx`/PDF até 20 MB) | peças do próprio advogado e se o estilo está ativo (≥ 3) | não (é do advogado) |
+| `DELETE /v1/estilo/{id}` | tira a peça do estilo | não |
+| `GET /v1/habilidades`, `POST /v1/habilidades` | lista e cria as orientações | `ler_habilidades`, executar |
+| `PUT /v1/habilidades/{id}`, `DELETE /v1/habilidades/{id}` | edita e desativa | não |
+| `PATCH /v1/modelos-peca/{id}` (`orientacao`) | orientação do modelo | não |
+| `POST /v1/minutas/{id}/sugestao` (`trecho` até 8.000, `acao` `reescrever`/`resumir`/`fortalecer`) | devolve o texto sugerido; nada é gravado | não (o advogado aceita ou recusa) |
+| `POST /v1/lotes` (`contatoIds` 2–50, `modeloId?`, `titulo`, `instrucao`, `chaveIdempotencia`) | cria o lote e gera o molde | não (o advogado aprova o molde) |
+| `GET /v1/lotes/{id}` | lote com as minutas e os estados | `ler_lote`, executar |
+| `POST /v1/lotes/{id}/aprovar-molde` | só com o molde `pronta`; gera os demais | não |
+
+`Minuta` na API ganha `etapa`, `estilo`, `habilidades` (`[{id, nome}]`, inclusive a do modelo) e `loteId`.
+Limites: sugestão 20/min, lote 5/min, o resto como na parte (a).
+
+Tela (item 18): pedir a minuta é um passo a passo **Contexto → Modelo → Geração → Editor**, com "Contexto + Modelo = Minuta"
+no topo. Durante a geração aparece a etapa atual. Na minuta pronta, "Estilo: seu" ou "Estilo neutro (envie 3 peças suas)"
+e a lista de habilidades usadas. O formulário mostra erro e carregando da lista de documentos.
 
 ## Riscos
 

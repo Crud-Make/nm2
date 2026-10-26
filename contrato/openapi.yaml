@@ -315,7 +315,7 @@ components:
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, webhook_pausado, minuta_falhou, automacao_falhando, conhecimento_sem_chave] }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave] }
         gravidade: { type: string, enum: [informacao, atencao, critico] }
         titulo: { type: string }
         corpo: { type: string }
@@ -332,12 +332,12 @@ components:
             semPermissao: { type: boolean }
     ArquivoMinuta:
       type: object
-      description: PDF do processo, arquivo de modelo ou timbrado (spec 019); o texto extraído não sai na API
+      description: PDF do processo, arquivo de modelo, peça de estilo ou timbrado (spec 019); o texto extraído não sai na API
       required: [id, tipo, nomeArquivo, mime, tamanho, estado, criadoEm]
       properties:
         id: { type: string, format: uuid }
         contatoId: { type: string, format: uuid, description: só no PDF do processo }
-        tipo: { type: string, enum: [modelo, processo, timbrado] }
+        tipo: { type: string, enum: [modelo, processo, timbrado, estilo] }
         nomeArquivo: { type: string }
         mime: { type: string }
         tamanho: { type: integer, description: bytes }
@@ -352,6 +352,7 @@ components:
         id: { type: string, format: uuid }
         nome: { type: string, minLength: 1, maxLength: 120 }
         arquivo: { $ref: "#/components/schemas/ArquivoMinuta" }
+        orientacao: { type: string, maxLength: 4000, description: "habilidade do próprio modelo; vazio quando não há" }
         criadoEm: { type: string, format: date-time }
     Minuta:
       type: object
@@ -372,8 +373,50 @@ components:
         tokensSaida: { type: integer }
         custoCentavos: { type: number }
         criadaPorAgente: { type: boolean }
+        etapa: { type: string, enum: [fatos, estrutura, redacao], description: "só enquanto gerando" }
+        estilo: { type: string, enum: [proprio, neutro], description: "ausente até a geração terminar" }
+        habilidades:
+          type: array
+          description: "orientações que entraram na geração (do escritório e do modelo)"
+          items: { $ref: "#/components/schemas/HabilidadeUsada" }
+        loteId: { type: string, format: uuid }
         criadaEm: { type: string, format: date-time }
         atualizadaEm: { type: string, format: date-time }
+    HabilidadeUsada:
+      type: object
+      required: [nome, origem]
+      properties:
+        id: { type: string, format: uuid, description: "ausente na orientação do modelo" }
+        nome: { type: string }
+        origem: { type: string, enum: [escritorio, modelo] }
+    Habilidade:
+      type: object
+      required: [id, nome, texto, ativa, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string, minLength: 1, maxLength: 120 }
+        texto: { type: string, minLength: 1, maxLength: 4000 }
+        ativa: { type: boolean }
+        criadoEm: { type: string, format: date-time }
+    Estilo:
+      type: object
+      required: [ativo, minimo, pecas]
+      properties:
+        ativo: { type: boolean, description: "true com 3 ou mais peças prontas" }
+        minimo: { type: integer, description: "peças prontas para o estilo valer (3)" }
+        pecas: { type: array, items: { $ref: "#/components/schemas/ArquivoMinuta" } }
+    Lote:
+      type: object
+      required: [id, titulo, instrucao, estado, moldeMinutaId, minutas, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        modeloId: { type: string, format: uuid }
+        titulo: { type: string, minLength: 1, maxLength: 160 }
+        instrucao: { type: string, maxLength: 4000 }
+        estado: { type: string, enum: [aguardando_molde, gerando, concluido] }
+        moldeMinutaId: { type: string, format: uuid }
+        minutas: { type: array, items: { $ref: "#/components/schemas/Minuta" }, description: "sem o conteúdo; o molde primeiro" }
+        criadoEm: { type: string, format: date-time }
     VersaoMinuta:
       type: object
       required: [numero, criadaEm]
@@ -2857,6 +2900,39 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+    patch:
+      operationId: orientarModeloPeca
+      summary: Grava a orientação (habilidade) do modelo
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a orientação do modelo é do escritório
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orientacao]
+              properties:
+                orientacao: { type: string, maxLength: 4000 }
+            example: { orientacao: "Sempre pedir justiça gratuita no fecho" }
+      responses:
+        "200":
+          description: Modelo com a orientação nova
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModeloPeca" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/contatos/{id}/documentos-minuta:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -3170,6 +3246,329 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "409":
           description: A minuta não está pronta
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/estilo:
+    get:
+      operationId: verEstilo
+      summary: Peças do próprio advogado que ensinam o estilo, e se o estilo já vale
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o estilo é de cada advogado
+      responses:
+        "200":
+          description: Estilo do usuário da sessão
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Estilo" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: enviarPecaEstilo
+      summary: Sobe uma peça antiga do advogado (.docx ou PDF); o texto é extraído em segundo plano
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 20971520, tipos: "docx e pdf, pelo conteúdo" }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o advogado escolhe as próprias peças
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties:
+                arquivo: { type: string, format: binary }
+      responses:
+        "201":
+          description: Peça guardada; o mesmo arquivo de novo devolve a mesma
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArquivoMinuta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Tipo não aceito (só .docx e PDF)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/estilo/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: tirarPecaEstilo
+      summary: Tira a peça do estilo e apaga o arquivo
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o estilo é de cada advogado
+      responses:
+        "204": { description: "Tirada; repetir dá 404, porque a peça é apagada de vez" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/habilidades:
+    get:
+      operationId: listarHabilidades
+      summary: Orientações do escritório para as minutas (ativas e inativas)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_habilidades, autonomia: executar, descricao: "Lê as orientações do escritório que entram nas minutas", evento: nenhum }
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/Habilidade" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarHabilidade
+      summary: Cria uma orientação ativa
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: as orientações são escritas pelo escritório
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, texto]
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 120 }
+                texto: { type: string, minLength: 1, maxLength: 4000 }
+            example: { nome: "Linguagem", texto: "Frases curtas, sem latim" }
+      responses:
+        "201":
+          description: Criada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Habilidade" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/habilidades/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: editarHabilidade
+      summary: Edita nome, texto e se está ativa
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: as orientações são escritas pelo escritório
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, texto, ativa]
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 120 }
+                texto: { type: string, minLength: 1, maxLength: 4000 }
+                ativa: { type: boolean }
+            example: { nome: "Linguagem", texto: "Frases curtas, sem latim", ativa: true }
+      responses:
+        "200":
+          description: Editada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Habilidade" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: desativarHabilidade
+      summary: Desativa; minutas já geradas continuam citando-a
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: as orientações são escritas pelo escritório
+      responses:
+        "204": { description: Desativada (repetir dá o mesmo resultado) }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/sugestao:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: sugerirTrecho
+      summary: A IA reescreve, resume ou fortalece um trecho; nada é gravado, o advogado aceita ou recusa
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/min por sessao", corpo-max: 32768 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: a sugestão é para o advogado aceitar ou recusar no editor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [trecho, acao]
+              properties:
+                trecho: { type: string, minLength: 1, maxLength: 8000 }
+                acao: { type: string, enum: [reescrever, resumir, fortalecer] }
+            example: { trecho: "O autor sofreu danos.", acao: "fortalecer" }
+      responses:
+        "200":
+          description: Texto sugerido
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [texto]
+                properties:
+                  texto: { type: string }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: A minuta não está pronta
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: Provedor de IA fora, lento ou sem chave (detail diz qual)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+  /v1/lotes:
+    post:
+      operationId: pedirLote
+      summary: Cria o lote e gera só a minuta do primeiro contato (molde); repetir a chave devolve o mesmo
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "5/min por sessao", corpo-max: 16384 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: o lote depende do advogado aprovar o molde
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contatoIds, titulo, instrucao, chaveIdempotencia]
+              properties:
+                contatoIds: { type: array, minItems: 2, maxItems: 50, uniqueItems: true, items: { type: string, format: uuid } }
+                modeloId: { type: string, format: uuid }
+                titulo: { type: string, minLength: 1, maxLength: 160 }
+                instrucao: { type: string, maxLength: 4000 }
+                chaveIdempotencia: { type: string, format: uuid }
+            example: { contatoIds: ["0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c12"], titulo: "Revisional", instrucao: "Mesmo pedido para todos", chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c11" }
+      responses:
+        "202":
+          description: Lote aguardando o molde
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Lote" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/lotes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verLote
+      summary: O lote com as minutas e os estados
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_lote, autonomia: executar, descricao: "Lê o lote de minutas e o estado de cada uma", evento: nenhum }
+      responses:
+        "200":
+          description: Lote
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Lote" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/lotes/{id}/aprovar-molde:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: aprovarMoldeLote
+      summary: Aprova o molde e gera as minutas dos demais contatos com ele como estrutura
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: aprovar o molde é decisão do advogado
+      responses:
+        "202":
+          description: Lote gerando (repetir dá o mesmo resultado)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Lote" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: O molde não está pronta
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }

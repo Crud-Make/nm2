@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
@@ -33,7 +33,12 @@ export function useMinutas(contatoId?: string) {
 
 function useInvalidarMinutas() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: ["minutonm", "minutas"] });
+  return () =>
+    Promise.all(
+      (["minutas", "minuta", "lote"] as const).map((parte) =>
+        queryClient.invalidateQueries({ queryKey: ["minutonm", parte] }),
+      ),
+    );
 }
 
 export function useGerarMinuta() {
@@ -66,5 +71,16 @@ export function useDescartarMinuta() {
         "descartar minuta",
       ),
     onSuccess: invalidar,
+  });
+}
+
+// a minuta recém-pedida: relê enquanto gera, para mostrar a etapa
+export function useMinuta(id: string) {
+  return useQuery({
+    queryKey: chaves.minuta(id),
+    queryFn: async () =>
+      exigir(await cliente.GET("/v1/minutas/{id}", { params: { path: { id } } }), "ler minuta"),
+    refetchInterval: (consulta) =>
+      consulta.state.data?.estado === "gerando" ? INTERVALO_GERANDO_MS : false,
   });
 }

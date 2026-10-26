@@ -51,23 +51,34 @@ func (m *Modulo) LigarFila(fila *river.Client[pgx.Tx]) { m.fila = fila }
 
 // Minuta é a minuta como sai na API.
 type Minuta struct {
-	ID              string          `json:"id"`
-	ContatoID       string          `json:"contatoId"`
-	ContatoNome     string          `json:"contatoNome,omitempty"`
-	ModeloID        string          `json:"modeloId,omitempty"`
-	Titulo          string          `json:"titulo"`
-	Instrucao       string          `json:"instrucao"`
-	DocumentoIDs    []string        `json:"documentoIds"`
-	Estado          string          `json:"estado"`
-	MotivoFalha     string          `json:"motivoFalha,omitempty"`
-	VersaoAtual     int32           `json:"versaoAtual"`
-	Conteudo        json.RawMessage `json:"conteudo,omitempty"`
-	TokensEntrada   int32           `json:"tokensEntrada"`
-	TokensSaida     int32           `json:"tokensSaida"`
-	CustoCentavos   float64         `json:"custoCentavos"`
-	CriadaPorAgente bool            `json:"criadaPorAgente"`
-	CriadaEm        time.Time       `json:"criadaEm"`
-	AtualizadaEm    time.Time       `json:"atualizadaEm"`
+	ID              string            `json:"id"`
+	ContatoID       string            `json:"contatoId"`
+	ContatoNome     string            `json:"contatoNome,omitempty"`
+	ModeloID        string            `json:"modeloId,omitempty"`
+	Titulo          string            `json:"titulo"`
+	Instrucao       string            `json:"instrucao"`
+	DocumentoIDs    []string          `json:"documentoIds"`
+	Estado          string            `json:"estado"`
+	MotivoFalha     string            `json:"motivoFalha,omitempty"`
+	VersaoAtual     int32             `json:"versaoAtual"`
+	Conteudo        json.RawMessage   `json:"conteudo,omitempty"`
+	TokensEntrada   int32             `json:"tokensEntrada"`
+	TokensSaida     int32             `json:"tokensSaida"`
+	CustoCentavos   float64           `json:"custoCentavos"`
+	CriadaPorAgente bool              `json:"criadaPorAgente"`
+	Etapa           string            `json:"etapa,omitempty"`
+	Estilo          string            `json:"estilo,omitempty"`
+	Habilidades     []HabilidadeUsada `json:"habilidades,omitempty"`
+	LoteID          string            `json:"loteId,omitempty"`
+	CriadaEm        time.Time         `json:"criadaEm"`
+	AtualizadaEm    time.Time         `json:"atualizadaEm"`
+}
+
+// HabilidadeUsada é a orientação que entrou na geração: do escritório (com id) ou a do modelo.
+type HabilidadeUsada struct {
+	ID     string `json:"id,omitempty"`
+	Nome   string `json:"nome"`
+	Origem string `json:"origem"`
 }
 
 func deDB(r db.Minuta) Minuta {
@@ -80,6 +91,10 @@ func deDB(r db.Minuta) Minuta {
 	if r.ModeloID.Valid {
 		m.ModeloID = r.ModeloID.String()
 	}
+	if r.LoteID.Valid {
+		m.LoteID = r.LoteID.String()
+	}
+	m.Etapa, m.Estilo = r.Etapa.String, r.Estilo.String
 	for _, id := range r.DocumentoIds {
 		m.DocumentoIDs = append(m.DocumentoIDs, id.String())
 	}
