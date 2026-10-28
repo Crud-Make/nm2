@@ -19,6 +19,9 @@ const EventoApagada = "minuta.apagada.v1"
 // ErrMolde é apagar a minuta molde de um lote: vira 409.
 var ErrMolde = errors.New("minutas: molde de lote")
 
+// ErrGerando é apagar a minuta enquanto o job escreve: vira 409.
+var ErrGerando = errors.New("minutas: ainda gerando")
+
 // Apagar tira a minuta, as versões e os PDFs que só ela usava (banco e disco); só quem criou ou o admin.
 // Repetir, outro tenant ou minuta alheia dá ErrNaoEncontrada (item 16).
 func (m *Modulo) Apagar(ctx context.Context, quem Quem, id pgtype.UUID) error {
@@ -28,6 +31,9 @@ func (m *Modulo) Apagar(ctx context.Context, quem Quem, id pgtype.UUID) error {
 	}
 	if !quem.Admin && l.CriadaPor != quem.UsuarioID {
 		return ErrNaoEncontrada
+	}
+	if l.Estado == EstadoGerando {
+		return ErrGerando
 	}
 	var orfaos []db.ApagarDocumentosOrfaosRow
 	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
@@ -68,6 +74,8 @@ func (m *Modulo) apagarHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	err := m.Apagar(r.Context(), quemDe(r), id)
 	switch {
+	case errors.Is(err, ErrGerando):
+		problemaComDetalhe(w, http.StatusConflict, "minuta gerando", "a minuta ainda está sendo gerada")
 	case errors.Is(err, ErrMolde):
 		problemaComDetalhe(w, http.StatusConflict, "molde de lote", "a minuta é molde de um lote")
 	case err != nil:
