@@ -30,7 +30,7 @@ func (m *Modulo) VerAtendimento(ctx context.Context, tenant, id pgtype.UUID) (At
 	if err != nil {
 		return AtendimentoDetalhe{}, fmt.Errorf("ler atendimento: %w", err)
 	}
-	a, err := atendimentoDe(db.ListarAtendimentosRow{
+	a, err := atendimentoDe(linhaAtendimento{
 		ID: l.ID, ConversaID: l.ConversaID, Resultado: l.Resultado, Motivo: l.Motivo, Vetos: l.Vetos,
 		Ferramentas: l.Ferramentas, Versao: l.Versao, IniciadoEm: l.IniciadoEm, TerminadoEm: l.TerminadoEm,
 	})

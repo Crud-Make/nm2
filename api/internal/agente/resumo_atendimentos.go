@@ -3,7 +3,6 @@ package agente
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -34,9 +33,10 @@ type UsoDeFerramenta struct {
 	Falhas int    `json:"falhas"`
 }
 
-// ResumirAtendimentos agrega os turnos do escritório dos últimos 30 dias; vazio, tudo zero (cenário 13).
+// ResumirAtendimentos agrega os turnos do escritório dos últimos 30 dias; vazio, tudo zero (cenário 13). O relógio é o
+// do consumo, o mesmo que o teste troca.
 func (m *Modulo) ResumirAtendimentos(ctx context.Context, tenant pgtype.UUID) (ResumoAtendimentos, error) {
-	desde := pgtype.Timestamptz{Time: time.Now().AddDate(0, 0, -diasDoResumo), Valid: true}
+	desde := pgtype.Timestamptz{Time: m.consumo.agora().AddDate(0, 0, -diasDoResumo), Valid: true}
 	q := db.New(m.pool)
 	l, err := q.ResumoAtendimentos(ctx, db.ResumoAtendimentosParams{TenantID: tenant, Desde: desde})
 	if err != nil {
