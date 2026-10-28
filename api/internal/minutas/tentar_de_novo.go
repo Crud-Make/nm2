@@ -13,8 +13,12 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
 )
 
-// TentarDeNovo volta a minuta de falhou para gerando e agenda o job; fora de falhou dá ErrEstado.
-func (m *Modulo) TentarDeNovo(ctx context.Context, tenant, id pgtype.UUID) (Minuta, error) {
+// TentarDeNovo volta a minuta de falhou para gerando e agenda o job; fora de falhou dá ErrEstado, sigilosa alheia ErrNaoEncontrada.
+func (m *Modulo) TentarDeNovo(ctx context.Context, quem Quem, id pgtype.UUID) (Minuta, error) {
+	tenant := quem.TenantID
+	if _, err := m.acharPara(ctx, quem, id); err != nil {
+		return Minuta{}, err
+	}
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		mi, err := q.RetomarMinuta(ctx, db.RetomarMinutaParams{TenantID: tenant, ID: id})
@@ -32,16 +36,11 @@ func (m *Modulo) TentarDeNovo(ctx context.Context, tenant, id pgtype.UUID) (Minu
 		}
 		return m.agendar(ctx, tx, tenant, id)
 	})
-	if errors.Is(err, ErrEstado) {
-		if _, errAchar := m.achar(ctx, tenant, id); errAchar != nil {
-			return Minuta{}, errAchar
-		}
-	}
 	if err != nil {
 		return Minuta{}, err
 	}
 	slog.InfoContext(ctx, EventoPedida, "tenant_id", tenant.String(), "minuta_id", id.String(), "de_novo", true)
-	return m.Ver(ctx, tenant, id)
+	return m.Ver(ctx, quem, id)
 }
 
 func (m *Modulo) tentarDeNovoHTTP(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +48,7 @@ func (m *Modulo) tentarDeNovoHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	mi, err := m.TentarDeNovo(r.Context(), identidade(r).TenantID, id)
+	mi, err := m.TentarDeNovo(r.Context(), quemDe(r), id)
 	if err != nil {
 		responderErro(w, r, "tentar minuta de novo", err)
 		return

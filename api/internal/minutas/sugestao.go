@@ -43,8 +43,10 @@ type ErrIAFora struct{ Motivo string }
 func (e ErrIAFora) Error() string { return "minutas: ia fora: " + e.Motivo }
 
 // Sugerir devolve o trecho reescrito pela IA; nada vai para o conteúdo, só tokens e custo somam na minuta.
-func (m *Modulo) Sugerir(ctx context.Context, tenant, id pgtype.UUID, trecho, acao string) (string, error) {
-	mi, err := m.achar(ctx, tenant, id)
+// Dado pessoal que sobra depois da tarja não sai: ErrDadoPessoalSobrou (422).
+func (m *Modulo) Sugerir(ctx context.Context, q Quem, id pgtype.UUID, trecho, acao string) (string, error) {
+	tenant := q.TenantID
+	mi, err := m.acharPara(ctx, q, id)
 	if err != nil {
 		return "", err
 	}
@@ -55,15 +57,14 @@ func (m *Modulo) Sugerir(ctx context.Context, tenant, id pgtype.UUID, trecho, ac
 	if mi.Estado != EstadoPronta {
 		return "", ErrEstado
 	}
-	nomes, err := contato.Nomes(ctx, m.pool, tenant, []pgtype.UUID{mi.ContatoID})
+	tarjado, anon, err := m.tarjarTrecho(ctx, mi, trecho)
 	if err != nil {
 		return "", err
 	}
-	anon := novoAnonimizador(nomes[mi.ContatoID])
 	// Chamada externa fora de transação; o ia.Anthropic põe o prazo.
 	r, err := m.modelo.Conversar(ctx, ia.Pedido{
 		Modelo: ia.ModeloConversa, Estavel: instrucoesSugestao, MaxTokens: maxTokensSugestao,
-		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: pedidoAcao + "\n\nTrecho:\n" + anon.tarjar(trecho)}},
+		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: pedidoAcao + "\n\nTrecho:\n" + tarjado}},
 	})
 	for _, e := range motivosIA {
 		if errors.Is(err, e.err) {
@@ -81,6 +82,20 @@ func (m *Modulo) Sugerir(ctx context.Context, tenant, id pgtype.UUID, trecho, ac
 		return "", err
 	}
 	return anon.devolver(r.Texto), nil
+}
+
+// tarjarTrecho tarja como a geração (terceiros também, se a minuta é sigilosa) e barra o dado pessoal que sobrou.
+func (m *Modulo) tarjarTrecho(ctx context.Context, mi db.Minuta, trecho string) (string, *anonimizador, error) {
+	nomes, err := contato.Nomes(ctx, m.pool, mi.TenantID, []pgtype.UUID{mi.ContatoID})
+	if err != nil {
+		return "", nil, err
+	}
+	anon := novoAnonimizador(nomes[mi.ContatoID])
+	if mi.Sigilosa {
+		anon = novoAnonimizadorSigiloso(nomes[mi.ContatoID])
+	}
+	tarjado, err := anon.tarjarGuardado(trecho, mi.Titulo)
+	return tarjado, anon, err
 }
 
 func (m *Modulo) somarUso(ctx context.Context, tenant, id pgtype.UUID, uso ia.Uso) error {
@@ -107,9 +122,12 @@ func (m *Modulo) sugerirHTTP(w http.ResponseWriter, r *http.Request) {
 	if !lerJSON(w, r, &c) {
 		return
 	}
-	texto, err := m.Sugerir(r.Context(), identidade(r).TenantID, id, c.Trecho, c.Acao)
+	texto, err := m.Sugerir(r.Context(), quemDe(r), id, c.Trecho, c.Acao)
 	var fora ErrIAFora
+	sobrou, temDado := errors.AsType[ErrDadoPessoalSobrou](err)
 	switch {
+	case temDado:
+		problemaComDetalhe(w, http.StatusUnprocessableEntity, "dado pessoal no trecho", sobrou.Error())
 	case errors.As(err, &fora):
 		slog.WarnContext(r.Context(), "minutas: sugestão sem ia", "minuta_id", id.String())
 		problemaComDetalhe(w, http.StatusServiceUnavailable, "provedor de ia indisponivel", fora.Motivo)

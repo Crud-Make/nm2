@@ -21,8 +21,10 @@ type Pagina struct {
 	ProximoCursor string   `json:"proximoCursor,omitempty"`
 }
 
-// Listar devolve as minutas do contato (ContatoID válido) ou do escritório, da mais nova para trás.
-func (m *Modulo) Listar(ctx context.Context, tenant, contatoID pgtype.UUID, cursor string) (Pagina, error) {
+// Listar devolve as minutas do contato (ContatoID válido) ou do escritório, da mais nova para trás; a sigilosa só
+// para quem a criou e o admin.
+func (m *Modulo) Listar(ctx context.Context, quem Quem, contatoID pgtype.UUID, cursor string) (Pagina, error) {
+	tenant := quem.TenantID
 	em, id, err := lerCursor(cursor)
 	if err != nil {
 		return Pagina{}, err
@@ -32,9 +34,12 @@ func (m *Modulo) Listar(ctx context.Context, tenant, contatoID pgtype.UUID, curs
 	if contatoID.Valid {
 		linhas, err = q.ListarMinutasContato(ctx, db.ListarMinutasContatoParams{
 			TenantID: tenant, ContatoID: contatoID, CursorEm: em, CursorID: id, Limite: tamanhoPagina + 1,
+			UsuarioID: quem.UsuarioID, Admin: quem.Admin,
 		})
 	} else {
-		linhas, err = q.ListarMinutas(ctx, db.ListarMinutasParams{TenantID: tenant, CursorEm: em, CursorID: id, Limite: tamanhoPagina + 1})
+		linhas, err = q.ListarMinutas(ctx, db.ListarMinutasParams{
+			TenantID: tenant, CursorEm: em, CursorID: id, Limite: tamanhoPagina + 1, UsuarioID: quem.UsuarioID, Admin: quem.Admin,
+		})
 	}
 	if err != nil {
 		return Pagina{}, fmt.Errorf("listar minutas: %w", err)
@@ -72,7 +77,7 @@ func (m *Modulo) listarHTTP(w http.ResponseWriter, r *http.Request) {
 		sessao.Problema(w, http.StatusBadRequest, "contatoId invalido")
 		return
 	}
-	p, err := m.Listar(r.Context(), identidade(r).TenantID, contatoID, r.URL.Query().Get("cursor"))
+	p, err := m.Listar(r.Context(), quemDe(r), contatoID, r.URL.Query().Get("cursor"))
 	if errors.Is(err, errCursorInvalido) {
 		sessao.Problema(w, http.StatusBadRequest, "cursor invalido")
 		return

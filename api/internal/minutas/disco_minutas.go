@@ -77,3 +77,12 @@ func (d *discoMinutas) existe(tenant, id string) bool {
 func (d *discoMinutas) caminho(tenant, id string) string {
 	return filepath.Join(d.raiz.Name(), tenant, "minutas", id)
 }
+
+// apagar tira o arquivo final do disco; o que já não existe não é erro (apagar de novo).
+func (d *discoMinutas) apagar(tenant, id string) error {
+	err := d.raiz.Remove(path.Join(tenant, "minutas", id))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("apagar arquivo: %w", err)
+	}
+	return nil
+}

@@ -31,6 +31,7 @@ func (a *Arquivos) Rotas(v sessao.Validador, fila *river.Client[pgx.Tx]) []rota.
 		{Metodo: http.MethodDelete, Caminho: "/v1/estilo/{id}", Handler: escrever(sessao.Atendente, a.tirarEstilo)},
 		{Metodo: http.MethodGet, Caminho: "/v1/contatos/{id}/documentos-minuta", Handler: ler(a.listarDocumentos)},
 		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/documentos-minuta", Handler: cortarCorpo(envioProcesso.maximo, escrever(sessao.Atendente, a.enviarDocumento(fila)))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/documentos-minuta/{id}", Handler: limitarCorpo(corpoMaxSigilo, escrever(sessao.Atendente, a.marcarSigilo))},
 		{Metodo: http.MethodGet, Caminho: "/v1/timbrado", Handler: ler(a.verTimbrado)},
 		{Metodo: http.MethodPut, Caminho: "/v1/timbrado", Handler: cortarCorpo(envioTimbrado.maximo, escrever(sessao.Admin, a.trocarTimbrado))},
 	}

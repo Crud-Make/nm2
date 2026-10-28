@@ -23,6 +23,7 @@ type arquivoJSON struct {
 	Paginas     *int32    `json:"paginas,omitempty"`
 	Estado      string    `json:"estado"`
 	Motivo      string    `json:"motivo,omitempty"`
+	Sigiloso    bool      `json:"sigiloso"`
 	CriadoEm    time.Time `json:"criadoEm"`
 }
 
@@ -30,7 +31,7 @@ type arquivoJSON struct {
 func paraJSON(a db.ArquivoMinuta) arquivoJSON {
 	j := arquivoJSON{
 		ID: a.ID.String(), Tipo: a.Tipo, NomeArquivo: a.NomeArquivo, Mime: a.Mime, Tamanho: a.Tamanho,
-		Estado: a.Estado, Motivo: a.Motivo, CriadoEm: a.CriadoEm.Time,
+		Estado: a.Estado, Motivo: a.Motivo, Sigiloso: a.Sigiloso, CriadoEm: a.CriadoEm.Time,
 	}
 	if a.ContatoID.Valid {
 		j.ContatoID = a.ContatoID.String()

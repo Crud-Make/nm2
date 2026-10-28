@@ -70,6 +70,7 @@ type Minuta struct {
 	Estilo          string            `json:"estilo,omitempty"`
 	Habilidades     []HabilidadeUsada `json:"habilidades,omitempty"`
 	LoteID          string            `json:"loteId,omitempty"`
+	Sigilosa        bool              `json:"sigilosa"`
 	CriadaEm        time.Time         `json:"criadaEm"`
 	AtualizadaEm    time.Time         `json:"atualizadaEm"`
 }
@@ -86,7 +87,7 @@ func deDB(r db.Minuta) Minuta {
 		ID: r.ID.String(), ContatoID: r.ContatoID.String(), Titulo: r.Titulo, Instrucao: r.Instrucao,
 		DocumentoIDs: make([]string, 0, len(r.DocumentoIds)), Estado: r.Estado, MotivoFalha: r.MotivoFalha,
 		VersaoAtual: r.VersaoAtual, TokensEntrada: r.TokensEntrada, TokensSaida: r.TokensSaida,
-		CriadaPorAgente: !r.CriadaPor.Valid, CriadaEm: r.CriadaEm.Time, AtualizadaEm: r.AtualizadaEm.Time,
+		CriadaPorAgente: !r.CriadaPor.Valid, Sigilosa: r.Sigilosa, CriadaEm: r.CriadaEm.Time, AtualizadaEm: r.AtualizadaEm.Time,
 	}
 	if r.ModeloID.Valid {
 		m.ModeloID = r.ModeloID.String()

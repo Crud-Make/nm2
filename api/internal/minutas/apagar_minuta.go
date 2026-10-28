@@ -1,0 +1,78 @@
+package minutas
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
+)
+
+// EventoApagada sai uma vez por minuta apagada; só ids.
+const EventoApagada = "minuta.apagada.v1"
+
+// ErrMolde é apagar a minuta molde de um lote: vira 409.
+var ErrMolde = errors.New("minutas: molde de lote")
+
+// Apagar tira a minuta, as versões e os PDFs que só ela usava (banco e disco); só quem criou ou o admin.
+// Repetir, outro tenant ou minuta alheia dá ErrNaoEncontrada (item 16).
+func (m *Modulo) Apagar(ctx context.Context, quem Quem, id pgtype.UUID) error {
+	l, err := m.acharPara(ctx, quem, id)
+	if err != nil {
+		return err
+	}
+	if !quem.Admin && l.CriadaPor != quem.UsuarioID {
+		return ErrNaoEncontrada
+	}
+	var orfaos []db.ApagarDocumentosOrfaosRow
+	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		a, err := q.ApagarMinuta(ctx, db.ApagarMinutaParams{TenantID: quem.TenantID, ID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNaoEncontrada
+		}
+		if err != nil {
+			return fmt.Errorf("apagar minuta: %w", err)
+		}
+		if a.Molde {
+			return ErrMolde
+		}
+		orfaos, err = q.ApagarDocumentosOrfaos(ctx, db.ApagarDocumentosOrfaosParams{TenantID: quem.TenantID, Ids: a.DocumentoIds})
+		if err != nil {
+			return fmt.Errorf("apagar documentos órfãos: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	// O disco só depois do commit: se a transação falhasse, o PDF ainda estaria em uso.
+	for _, o := range orfaos {
+		if err := m.arquivos.disco.apagar(quem.TenantID.String(), o.ID.String()); err != nil {
+			slog.WarnContext(ctx, "minutas: apagar pdf do disco", "arquivo_id", o.ID.String(), "erro", err)
+		}
+	}
+	slog.InfoContext(ctx, EventoApagada, "tenant_id", quem.TenantID.String(), "minuta_id", id.String(), "documentos_apagados", len(orfaos))
+	return nil
+}
+
+func (m *Modulo) apagarHTTP(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDaRota(w, r)
+	if !ok {
+		return
+	}
+	err := m.Apagar(r.Context(), quemDe(r), id)
+	switch {
+	case errors.Is(err, ErrMolde):
+		problemaComDetalhe(w, http.StatusConflict, "molde de lote", "a minuta é molde de um lote")
+	case err != nil:
+		responderErro(w, r, "apagar minuta", err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}

@@ -19,8 +19,9 @@ import (
 const EventoExportada = "minuta.exportada.v1"
 
 // ExportarDocx devolve o .docx da versão atual com o timbrado; fora de pronta dá ErrEstado.
-func (m *Modulo) ExportarDocx(ctx context.Context, tenant, id pgtype.UUID) ([]byte, error) {
-	mi, err := m.Ver(ctx, tenant, id)
+func (m *Modulo) ExportarDocx(ctx context.Context, q Quem, id pgtype.UUID) ([]byte, error) {
+	tenant := q.TenantID
+	mi, err := m.Ver(ctx, q, id)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +71,7 @@ func (m *Modulo) exportarDocxHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	arquivo, err := m.ExportarDocx(r.Context(), identidade(r).TenantID, id)
+	arquivo, err := m.ExportarDocx(r.Context(), quemDe(r), id)
 	if err != nil {
 		responderErro(w, r, "exportar docx", err)
 		return
