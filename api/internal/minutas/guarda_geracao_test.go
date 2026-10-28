@@ -69,10 +69,11 @@ func TestGuardaBarraGeracaoSemChamarIA(t *testing.T) {
 // moldeVazado põe a minuta num lote cujo molde aprovado traz o CPF que a tarja não reconhece.
 func moldeVazado(t *testing.T, e ambiente, minutaID string) {
 	t.Helper()
+	c1 := e.uuid(t, `INSERT INTO contatos (tenant_id, canal, id_externo, nome) VALUES ($1, 'whatsapp', '5511900000002', 'Ana Lima') RETURNING id`, e.a.tenant)
 	lote := e.uuid(t, `INSERT INTO lotes_minuta (tenant_id, titulo, contato_ids, estado, chave_idempotencia, criado_por)
-		VALUES ($1, 'Lote', ARRAY[$2::uuid], 'gerando', uuidv7(), $3) RETURNING id`, e.a.tenant, e.a.contato, e.a.usuario)
+		VALUES ($1, 'Lote', ARRAY[$2::uuid, $3::uuid], 'gerando', uuidv7(), $4) RETURNING id`, e.a.tenant, c1, e.a.contato, e.a.usuario)
 	molde := e.uuid(t, `INSERT INTO minutas (tenant_id, contato_id, titulo, estado, chave_idempotencia, versao_atual, lote_id)
-		VALUES ($1, $2, 'Lote', 'pronta', uuidv7(), 1, $3) RETURNING id`, e.a.tenant, e.a.contato, lote)
+		VALUES ($1, $2, 'Lote', 'pronta', uuidv7(), 1, $3) RETURNING id`, e.a.tenant, c1, lote)
 	e.exec(t, `INSERT INTO versoes_minuta (tenant_id, minuta_id, numero, conteudo) VALUES ($1, $2, 1, $3)`, e.a.tenant, molde,
 		`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"`+vazado+`"}]}]}`)
 	e.exec(t, "UPDATE lotes_minuta SET molde_minuta_id = $1 WHERE id = $2", molde, lote)
