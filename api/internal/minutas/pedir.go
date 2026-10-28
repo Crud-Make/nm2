@@ -23,6 +23,9 @@ const (
 	maxDocumentos = 20
 )
 
+// ErrDocumentoSumiu é o documento escolhido apagado enquanto o pedido chegava: vira 422.
+var ErrDocumentoSumiu = errors.New("minutas: documento não existe mais")
+
 // ErrPedidoInvalido é o título, a instrução ou a lista de documentos fora do contrato: vira 422.
 var ErrPedidoInvalido = errors.New("minutas: pedido inválido")
 
@@ -64,6 +67,9 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 			TenantID: p.TenantID, ContatoID: p.ContatoID, ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao,
 			DocumentoIds: p.DocumentoIDs, ChaveIdempotencia: p.Chave, CriadaPor: p.CriadaPor, Sigilosa: p.Sigilosa,
 		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrDocumentoSumiu
+		}
 		if err != nil {
 			return fmt.Errorf("criar minuta: %w", err)
 		}

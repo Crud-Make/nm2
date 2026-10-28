@@ -94,7 +94,7 @@ func (m *Modulo) tarjarTrecho(ctx context.Context, mi db.Minuta, trecho string) 
 	if mi.Sigilosa {
 		anon = novoAnonimizadorSigiloso(nomes[mi.ContatoID])
 	}
-	tarjado, err := anon.tarjarGuardado(trecho, mi.Titulo)
+	tarjado, err := anon.tarjarGuardado(trecho, "o trecho")
 	return tarjado, anon, err
 }
 

@@ -47,8 +47,13 @@ func TestMinutaSigilosaSoParaQuemCriouEAdmin(t *testing.T) {
 	e.comColegas(t)
 	doc := e.documento(t, e.a, "pronto", "Processo em segredo.")
 	caminhoDoc := "/v1/documentos-minuta/" + doc.String()
-	if c := e.status(t, http.MethodPatch, caminhoDoc, "sessao-b", `{"sigiloso":true}`); c != http.StatusNotFound {
-		t.Errorf("B marcando o documento de A = %d", c)
+	for _, cookie := range []string{"sessao-b", "sessao-colega"} {
+		if c := e.status(t, http.MethodPatch, caminhoDoc, cookie, `{"sigiloso":true}`); c != http.StatusNotFound {
+			t.Errorf("%s marcando o documento de A = %d", cookie, c)
+		}
+	}
+	if c := e.status(t, http.MethodPatch, caminhoDoc, "sessao-admin", `{"sigiloso":false}`); c != http.StatusOK {
+		t.Errorf("admin marcando = %d", c)
 	}
 	resp := e.chamar(t, http.MethodPatch, caminhoDoc, "sessao-a", `{"sigiloso":true}`)
 	if resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"sigiloso":true`) {
@@ -99,7 +104,12 @@ func TestApagarMinutaEPDFsQueSoElaUsa(t *testing.T) {
 		gravarNoDisco(t, e.dir, e.a.tenant, d)
 	}
 	m := e.pedir(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8d03", so, junto)
-	e.pedir(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8d04", junto)
+	outra := e.pedir(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8d04", junto)
+	resp := e.chamar(t, http.MethodDelete, "/v1/minutas/"+outra.ID, "sessao-a", "")
+	if resp.Code != http.StatusConflict || !strings.Contains(resp.Body.String(), "sendo gerada") {
+		t.Errorf("apagar em gerando = %d %s", resp.Code, resp.Body)
+	}
+	e.gerar(t, m.ID)
 	base := "/v1/minutas/" + m.ID
 	if c := e.status(t, http.MethodDelete, base, "sessao-b", ""); c != http.StatusNotFound {
 		t.Errorf("B apagando a de A = %d", c)

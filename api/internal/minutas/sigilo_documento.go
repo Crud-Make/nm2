@@ -17,9 +17,19 @@ import (
 // corpoMaxSigilo é o x-limites do PATCH /v1/documentos-minuta/{id}.
 const corpoMaxSigilo = 1024
 
-// MarcarSigilo marca ou desmarca o PDF do processo como sigiloso (item 15); outro tipo ou outro tenant dá ErrNaoEncontrada.
-func (a *Arquivos) MarcarSigilo(ctx context.Context, tenant, id pgtype.UUID, sigiloso bool) (db.ArquivoMinuta, error) {
-	arq, err := db.New(a.pool).MarcarSigiloDocumento(ctx, db.MarcarSigiloDocumentoParams{TenantID: tenant, ID: id, Sigiloso: sigiloso})
+// MarcarSigilo marca ou desmarca o PDF do processo como sigiloso (item 15); só quem o enviou ou o admin.
+// Outro tipo, outro tenant ou PDF de outro advogado dá ErrNaoEncontrada (não revela que existe).
+func (a *Arquivos) MarcarSigilo(ctx context.Context, quem Quem, id pgtype.UUID, sigiloso bool) (db.ArquivoMinuta, error) {
+	tenant := quem.TenantID
+	q := db.New(a.pool)
+	atual, err := q.AcharArquivo(ctx, db.AcharArquivoParams{TenantID: tenant, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !quem.Admin && atual.CriadoPor != quem.UsuarioID) {
+		return db.ArquivoMinuta{}, ErrNaoEncontrada
+	}
+	if err != nil {
+		return db.ArquivoMinuta{}, fmt.Errorf("achar documento: %w", err)
+	}
+	arq, err := q.MarcarSigiloDocumento(ctx, db.MarcarSigiloDocumentoParams{TenantID: tenant, ID: id, Sigiloso: sigiloso})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return db.ArquivoMinuta{}, ErrNaoEncontrada
 	}
@@ -45,8 +55,7 @@ func (a *Arquivos) marcarSigilo(w http.ResponseWriter, r *http.Request) {
 		sessao.Problema(w, http.StatusUnprocessableEntity, "sigiloso obrigatorio")
 		return
 	}
-	tenant, _ := sessao.TenantID(r.Context())
-	arq, err := a.MarcarSigilo(r.Context(), tenant, id, *c.Sigiloso)
+	arq, err := a.MarcarSigilo(r.Context(), quemDe(r), id, *c.Sigiloso)
 	if errors.Is(err, ErrNaoEncontrada) {
 		sessao.Problema(w, http.StatusNotFound, "documento nao encontrado")
 		return

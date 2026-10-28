@@ -35,6 +35,8 @@ func (m *Modulo) pedirHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.As(err, &naoPronto):
 		problemaComDetalhe(w, http.StatusConflict, "documento nao pronto", "documento "+naoPronto.ID.String()+" em "+naoPronto.Estado)
+	case errors.Is(err, ErrDocumentoSumiu):
+		problemaComDetalhe(w, http.StatusUnprocessableEntity, "documento nao existe", "documento não existe mais")
 	case errors.Is(err, ErrPedidoInvalido):
 		sessao.Problema(w, http.StatusUnprocessableEntity, "titulo, instrucao ou documentos fora do limite")
 	case err != nil:
