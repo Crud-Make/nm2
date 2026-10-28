@@ -200,6 +200,47 @@ Tela (item 18): pedir a minuta é um passo a passo **Contexto → Modelo → Ger
 no topo. Durante a geração aparece a etapa atual. Na minuta pronta, "Estilo: seu" ou "Estilo neutro (envie 3 peças suas)"
 e a lista de habilidades usadas. O formulário mostra erro e carregando da lista de documentos.
 
+## Parte (d): dados e API (padrão proposto, fixado antes dos agentes)
+
+Tarja (item 14), no servidor, antes de qualquer texto sair para a IA (geração, sugestão, revisão):
+- endereço escrito (`Rua|Av.|Avenida|Travessa|Alameda|Praça|Rodovia|Estrada|Largo` + nome até o número) vira `[ENDERECO_0001]`;
+  valor em reais (`R$ 1.234,56`) vira `[VALOR_0001]`; os dois voltam ao texto real na resposta, como os outros marcadores;
+- **guarda de vazamento:** depois da tarja, se ainda sobrar CPF (com ou sem pontos), e-mail ou telefone, nada sai: a minuta
+  vai a `falhou` com "sobrou dado pessoal no texto; confira o documento <nome>" (sugestão e revisão: 422 com o mesmo motivo).
+
+Sigilo (item 15):
+- `arquivos_minuta.sigiloso` (padrão falso): o advogado marca o PDF do processo como sigiloso.
+- `minutas.sigilosa`: o advogado marca ao pedir, e é verdadeira sozinha quando algum documento escolhido é sigiloso.
+- Minuta sigilosa: além do item 14, os nomes de terceiros também são tarjados (`[PESSOA_0001]`), achados por nome próprio
+  com primeiro nome da lista de nomes pt-BR (regra do nm-connect, `lib/ai/anonymize/pt-br-first-names.ts`), e voltam ao
+  texto real na resposta. Só quem criou e o admin a veem (lista, detalhe, versões, `.docx`, sugestão); os demais recebem 404.
+- Lote: minuta de lote nunca é sigilosa (o molde passa a outros clientes); pedir lote com documento sigiloso dá 422.
+
+Apagar (item 16): `DELETE /v1/minutas/{id}` apaga a minuta e as versões; os PDFs dela saem do banco e do disco quando
+nenhuma outra minuta os usa. Molde de lote não se apaga (409). Repetir dá 404. Evento `minuta.apagada.v1` (ids, sem dado pessoal).
+Só quem criou a minuta ou o admin apaga.
+
+Revisão de peça (item 17):
+- `arquivos_minuta.tipo` ganha `revisao` (contato nulo, `criado_por` = o advogado).
+- `revisoes_peca`: `id`, `tenant_id`, `arquivo_id` (FK composta), `estado` (`revisando` | `pronta` | `falhou`), `motivo`,
+  `apontamentos jsonb` (lista de `{trecho, tipo: citacao|argumento|forma, comentario}`), `tokens_entrada`, `tokens_saida`,
+  `custo_centavos`, `chave_idempotencia` (`UNIQUE (tenant_id, chave_idempotencia)`), `criado_por`, `criado_em`.
+- Job `minutas.revisar` (chave do MinutoNM, item 19): texto tarjado (itens 14 e 15: revisão é sempre tratada como sigilosa,
+  porque a peça pode ser da parte contrária); cada citação de lei ou julgado vira apontamento `citacao` com `[CONFERIR]`.
+  Falha da IA: `falhou` com motivo e "tentar de novo", como a minuta. Só quem enviou vê.
+
+| Rota | O que faz | `x-agente` |
+|---|---|---|
+| `PATCH /v1/documentos-minuta/{id}` (`sigiloso`) | marca ou desmarca o PDF do processo | não (decisão do advogado) |
+| `POST /v1/minutas` ganha `sigilosa?` | — | como hoje (não) |
+| `DELETE /v1/minutas/{id}` | apaga de vez | não |
+| `POST /v1/revisoes` (multipart `.docx`/PDF até 20 MB, `chaveIdempotencia`) | 202, `revisando` | não |
+| `GET /v1/revisoes`, `GET /v1/revisoes/{id}` | as revisões de quem pede, com os apontamentos | não (são do advogado) |
+| `POST /v1/revisoes/{id}/tentar-de-novo` | só de `falhou` | não |
+
+Limites: revisão 5/min; o resto como na parte (a). Tela: aba "Revisar peça" no MinutoNM; "Sigiloso" no documento e no passo
+Contexto; "Apagar de vez" na minuta, com confirmação que diz o que some.
+
 ## Riscos
 
 - Peça errada assinada sem revisão: a minuta nasce como "rascunho para revisão" e nunca é enviada sozinha ao cliente.
