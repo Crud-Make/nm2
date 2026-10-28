@@ -47,8 +47,9 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND status = 'marcad
 RETURNING *;
 
 -- name: BuscarReuniaoFutura :one
+-- "Futura" pelo relógio do módulo (m.agora), o mesmo da regra de marcar; o now() do banco divergia nos testes.
 SELECT * FROM reunioes
-WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id) AND status = 'marcada' AND fim > now();
+WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id) AND status = 'marcada' AND fim > sqlc.arg(agora)::timestamptz;
 
 -- name: AtualizarHorarioReuniao :execrows
 -- Cenário 14: o escritório mudou a hora no Google; só reunião ainda marcada.
