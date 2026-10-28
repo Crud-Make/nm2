@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+
+import { nomeDaFerramenta, nomeDoVeto } from "./textos-dos-atendimentos";
+
+// códigos de verdade do servidor; quem acrescentar um lá acrescenta aqui e o texto de produto
+// vetos: api/internal/agente/vetos.go (Veto*)
+const VETOS = [
+  "atendimento",
+  "janela",
+  "promessa_juridica",
+  "termo_interno",
+  "repeticao",
+  "nega_automatico",
+];
+// ferramentas: api/internal/agente/ferramentas.go (ferramenta*)
+const FERRAMENTAS = [
+  "responder_cliente",
+  "passar_ao_humano",
+  "ler_horarios_livres",
+  "marcar_reuniao",
+];
+
+describe("textos dos atendimentos", () => {
+  it.each(VETOS)("o veto %s tem frase de produto", (codigo) => {
+    expect(nomeDoVeto(codigo)).not.toBe(codigo);
+  });
+
+  it.each(FERRAMENTAS)("a ferramenta %s tem nome de produto", (nome) => {
+    expect(nomeDaFerramenta(nome)).not.toBe(nome);
+  });
+
+  it("código novo sem texto aparece como veio, em vez de sumir", () => {
+    expect(nomeDoVeto("veto_novo")).toBe("veto_novo");
+    expect(nomeDaFerramenta("ferramenta_nova")).toBe("ferramenta_nova");
+  });
+});

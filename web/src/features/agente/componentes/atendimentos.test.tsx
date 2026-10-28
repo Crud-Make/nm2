@@ -51,6 +51,7 @@ describe("Aba Atendimentos: abas e resumo", () => {
     expect(await screen.findByText("Últimos 30 dias")).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByText(/Só um admin liga/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Configuração" }));
     expect(await screen.findByText("Atendimento automático")).toBeTruthy();
   });
