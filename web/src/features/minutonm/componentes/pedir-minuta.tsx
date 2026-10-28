@@ -20,19 +20,26 @@ function usePedido(contatoId: string) {
   const [passo, setPasso] = useState<Passo>("contexto");
   const [marcados, setMarcados] = useState<string[]>([]);
   const [campos, setCampos] = useState(VAZIO);
+  const [sigilosa, setSigilosa] = useState(false);
   const [chave, setChave] = useState(novaChave);
   const [minutaId, setMinutaId] = useState<string | null>(null);
   const recomecar = () => {
     setPasso("contexto");
     setMarcados([]);
     setCampos(VAZIO);
+    setSigilosa(false);
     setChave(novaChave());
     setMinutaId(null);
     gerar.reset();
   };
   const enviar = () => {
     const modelo = campos.modeloId === "" ? {} : { modeloId: campos.modeloId };
-    const pedido = { contatoId, titulo: campos.titulo.trim(), instrucao: campos.instrucao };
+    const pedido = {
+      contatoId,
+      titulo: campos.titulo.trim(),
+      instrucao: campos.instrucao,
+      sigilosa,
+    };
     gerar.mutate(
       { ...pedido, ...modelo, documentoIds: marcados, chaveIdempotencia: chave },
       {
@@ -43,7 +50,7 @@ function usePedido(contatoId: string) {
       },
     );
   };
-  const contexto = { marcados, setMarcados, campos, setCampos };
+  const contexto = { marcados, setMarcados, campos, setCampos, sigilosa, setSigilosa };
   return { gerar, passo, setPasso, minutaId, recomecar, enviar, ...contexto };
 }
 
@@ -60,6 +67,8 @@ export function PedirMinuta({ contatoId, aoAbrir }: Props) {
           contatoId={contatoId}
           marcados={p.marcados}
           aoMudar={p.setMarcados}
+          sigilosa={p.sigilosa}
+          aoMudarSigilo={p.setSigilosa}
           aoSeguir={() => p.setPasso("modelo")}
         />
       )}
