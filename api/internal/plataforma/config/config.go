@@ -21,6 +21,7 @@ type Config struct {
 	APIURLPublica        string // como a Meta alcança a API, sem barra no fim
 	AnthropicAPIKey      string // opcional: vazia, o agente de IA não liga (decisão 010); nunca no log
 	MinutasAPIKey        string // opcional: chave própria do MinutoNM (spec 019, item 19); vazia, a minuta não gera; nunca no log
+	OpenAIAPIKey         string // opcional: vazia, a base de conhecimento fica sem_credencial (decisão 012); nunca no log
 }
 
 // Carregar recebe getenv injetado para o teste não depender do ambiente do processo.
@@ -38,6 +39,7 @@ func Carregar(getenv func(string) string) (Config, error) {
 		APIURLPublica:        strings.TrimSuffix(getenv("API_URL_PUBLICA"), "/"),
 		AnthropicAPIKey:      getenv("ANTHROPIC_API_KEY"),
 		MinutasAPIKey:        getenv("MINUTAS_ANTHROPIC_API_KEY"),
+		OpenAIAPIKey:         getenv("OPENAI_API_KEY"),
 	}
 	if c.Endereco == "" {
 		c.Endereco = ":8080"

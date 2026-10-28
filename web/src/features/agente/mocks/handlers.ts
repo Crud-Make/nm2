@@ -9,6 +9,7 @@ import {
   salvarRascunho,
   type EstadoDoPapel,
 } from "./estado";
+import { criarHandlersDosMateriais } from "./materiais";
 import { criarHandlersDoTeste } from "./teste";
 
 interface Opcoes {
@@ -127,5 +128,6 @@ export function criarHandlersDoAgente({
     ...rotasDoRascunho(ctx),
     ...rotasDePublicar(ctx),
     ...criarHandlersDoTeste({ latencia }),
+    ...criarHandlersDosMateriais({ latencia }),
   ];
 }

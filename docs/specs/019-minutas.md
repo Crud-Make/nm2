@@ -48,9 +48,10 @@ Funções do plano Individual I trazidas como padrão proposto (o Thiago corta o
    **quando** o advogado aprova a minuta do primeiro, **então** ela vira molde dos demais.
 10. **Cota e custo.** Cada geração grava tokens e custo (decisão 010); limite por mês `A DEFINIR` (padrão: sem limite,
     só medido).
-11. **Zero trabalho manual** (`rules/produto.md`). **Dado** um lead que vira cliente com tipo de caso conhecido,
-    **quando** o agente fecha o atendimento (spec 018), **então** a minuta inicial já fica pronta para revisão,
-    sem ninguém pedir. Gerar é também ferramenta do agente (`x-agente`, decisão 007).
+11. **O advogado aciona** (Thiago, 26/10/2026: "nao o minuta e um sistema aparte pra intergar o fluxo aonde o dr aciona
+    o documento la"). O MinutoNM é um sistema à parte, ligado ao fluxo do NM 2.0: o caso do cliente chega pronto, mas
+    **quem pede a minuta é sempre o advogado**. O agente de atendimento não gera minuta, nem sozinho nem por ferramenta;
+    continua só lendo (modelos, documentos, minutas) para responder sobre o andamento.
 19. **Chave de IA própria** (Thiago, 26/10/2026: "o minuta vai ter api separada pra gerar os documentos", resposta
     "Chave de IA própria"). A geração, a sugestão e o lote usam `MINUTAS_ANTHROPIC_API_KEY`, separada da chave do agente
     de atendimento (`ANTHROPIC_API_KEY`, decisão 010), para medir e limitar o custo à parte. Sem ela, a minuta fica
@@ -91,6 +92,9 @@ Cenários de falha (padrão proposto):
 - **Falha parcial no lote:** os que geraram ficam; os que falharam mostram o motivo e podem ser refeitos.
 
 ## Fora do escopo
+
+- **Minuta automática ao fechar o atendimento e ferramenta `gerar_minuta` do agente** (era o item 11): o advogado
+  aciona o documento (Thiago, 26/10/2026).
 
 - **Extensão para o tribunal** (MinutaIA Conecta: PJe, eproc, e-SAJ…): um conector por tribunal, manutenção contínua.
 - **Busca e conferência de jurisprudência** em tribunais: sem base própria; fica a JurisprudênciaIA gratuita.
@@ -136,7 +140,7 @@ Todas `x-auth: sessao`, `x-tenant: sessao`, `x-papel: atendente` (exceto timbrad
 | `GET /v1/contatos/{id}/documentos-minuta` | PDFs do processo do contato, com estado | `ler_documentos_minuta`, executar | — |
 | `POST /v1/contatos/{id}/documentos-minuta` (multipart: `arquivo` PDF até 100 MB) | sobe e extrai em segundo plano (`pdftotext`, depois `tesseract`) | não | — |
 | `GET /v1/minutas?contatoId=&cursor=` | lista (do contato ou do escritório) | `listar_minutas`, executar | — |
-| `POST /v1/minutas` (`contatoId`, `modeloId?`, `titulo`, `instrucao`, `documentoIds[]`, `chaveIdempotencia`) | 202, estado `gerando`; repetir a chave devolve a mesma | `gerar_minuta`, executar, evento `minuta.pedida.v1` | `anthropic` |
+| `POST /v1/minutas` (`contatoId`, `modeloId?`, `titulo`, `instrucao`, `documentoIds[]`, `chaveIdempotencia`) | 202, estado `gerando`; repetir a chave devolve a mesma | não (Thiago, 26/10: "aonde o dr aciona"); evento `minuta.pedida.v1` | `anthropic` |
 | `GET /v1/minutas/{id}` | minuta com o conteúdo da versão atual | `ler_minuta`, executar | — |
 | `PUT /v1/minutas/{id}/conteudo` (`conteudo`, `versaoBase`) | nova versão; 409 se `versaoBase` velha | não (só o advogado edita) | — |
 | `GET /v1/minutas/{id}/versoes` e `GET /v1/minutas/{id}/versoes/{numero}` | histórico | não | — |
@@ -201,7 +205,7 @@ e a lista de habilidades usadas. O formulário mostra erro e carregando da lista
 - Peça errada assinada sem revisão: a minuta nasce como "rascunho para revisão" e nunca é enviada sozinha ao cliente.
 - Dado pessoal no provedor de IA: anonimização (item 7) e termos da decisão 010.
 - Tamanho: a feature é grande; padrão proposto é entregar em 3 partes — (a) itens 1, 2, 3, 6, 7, 8 e 10;
-  (b) 4, 5, 9, 12, 13 e 18; (c) 11; (d) 14, 15, 16 e 17.
+  (b) 4, 5, 9, 12, 13 e 18; (d) 14, 15, 16 e 17. A parte (c) saiu: o item 11 virou "o advogado aciona".
 - Voltar atrás: o escritório mantém o MinutaIA até a parte (a) estar em uso.
 
 ## Valor e medição

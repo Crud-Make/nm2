@@ -80,3 +80,18 @@ func loteDoB(t *testing.T, pool *pgxpool.Pool) string {
 	}
 	return id
 }
+
+// fonteConhecimentoDoB grava num escritório novo uma fonte de conhecimento pronta e devolve a fonte.
+func fonteConhecimentoDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	var id string
+	err := pool.QueryRow(t.Context(), `WITH tn AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id),
+		us AS (INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+			SELECT id, uuidv7()::text || '@b.com', 'B', 'admin', 'h' FROM tn RETURNING tenant_id, id)
+		INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, criada_por)
+		SELECT tenant_id, 'FAQ do B', 'faq', '## P: a\n## R: b', 'h', id FROM us RETURNING id`).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}

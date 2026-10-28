@@ -167,3 +167,6 @@ JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.agente_id = a.id
 WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.papel = sqlc.arg(papel)
 ORDER BY v.numero DESC
 LIMIT 50;
+
+-- name: IDDoPapel :one
+SELECT id FROM agentes WHERE tenant_id = @tenant_id AND papel = @papel;

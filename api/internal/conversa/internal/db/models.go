@@ -107,6 +107,17 @@ type ChegadasDeLead struct {
 	RecebidaEm pgtype.Timestamptz
 }
 
+type ConsultasConhecimento struct {
+	ID         pgtype.UUID
+	TenantID   pgtype.UUID
+	AgenteID   pgtype.UUID
+	Acertos    int32
+	MelhorNota pgtype.Float4
+	Limiar     float32
+	FonteIds   []pgtype.UUID
+	CriadaEm   pgtype.Timestamptz
+}
+
 type ContasEmail struct {
 	ID           pgtype.UUID
 	TenantID     pgtype.UUID
@@ -204,6 +215,28 @@ type ExecucoesAutomacao struct {
 	Tentativas   int32
 	CriadaEm     pgtype.Timestamptz
 	AtualizadaEm pgtype.Timestamptz
+}
+
+type FontesAgente struct {
+	TenantID pgtype.UUID
+	AgenteID pgtype.UUID
+	FonteID  pgtype.UUID
+}
+
+type FontesConhecimento struct {
+	ID            pgtype.UUID
+	TenantID      pgtype.UUID
+	Nome          string
+	Tipo          string
+	Estado        string
+	Motivo        string
+	Texto         string
+	HashConteudo  string
+	NomeArquivo   pgtype.Text
+	VersaoAtivaID pgtype.UUID
+	CriadaPor     pgtype.UUID
+	CriadaEm      pgtype.Timestamptz
+	AtualizadaEm  pgtype.Timestamptz
 }
 
 type FontesDeLead struct {
@@ -413,6 +446,16 @@ type TravasTurno struct {
 	Ate        pgtype.Timestamptz
 }
 
+type TrechosConhecimento struct {
+	ID        pgtype.UUID
+	TenantID  pgtype.UUID
+	VersaoID  pgtype.UUID
+	FonteID   pgtype.UUID
+	Posicao   int32
+	Conteudo  string
+	Embedding string
+}
+
 type TurnosAgente struct {
 	ID                pgtype.UUID
 	TenantID          pgtype.UUID
@@ -469,6 +512,19 @@ type VersoesAgente struct {
 	CriadaEm         pgtype.Timestamptz
 	PublicadaPor     pgtype.UUID
 	PublicadaEm      pgtype.Timestamptz
+}
+
+type VersoesConhecimento struct {
+	ID              pgtype.UUID
+	TenantID        pgtype.UUID
+	FonteID         pgtype.UUID
+	Numero          int32
+	ModeloEmbedding string
+	HashConteudo    string
+	Trechos         int32
+	Tokens          int32
+	CriadaEm        pgtype.Timestamptz
+	AtivadaEm       pgtype.Timestamptz
 }
 
 type WebhooksInstagram struct {

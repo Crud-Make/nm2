@@ -122,7 +122,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:18
+        image: pgvector/pgvector:0.8.1-pg18
         env:
           POSTGRES_PASSWORD: teste
           POSTGRES_DB: nm_teste

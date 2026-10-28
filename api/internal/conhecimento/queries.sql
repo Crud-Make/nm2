@@ -1,0 +1,124 @@
+-- name: CriarFonte :one
+-- Nome repetido entre as não arquivadas viola uq_fontes_conhecimento_nome (23505): o caso de uso responde 409.
+INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, nome_arquivo, criada_por)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(nome), sqlc.arg(tipo), sqlc.arg(texto), sqlc.arg(hash_conteudo),
+        sqlc.narg(nome_arquivo), sqlc.arg(criada_por))
+RETURNING *;
+
+-- name: ListarFontes :many
+-- indexada_em: quando a versão ativa foi ativada; trechos: os da versão ativa.
+SELECT f.id, f.nome, f.tipo, f.estado, f.motivo, f.nome_arquivo, f.criada_em, f.atualizada_em,
+       coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em
+FROM fontes_conhecimento f
+LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
+WHERE f.tenant_id = @tenant_id AND (@incluir_arquivadas::boolean OR f.estado <> 'arquivada')
+ORDER BY f.criada_em DESC;
+
+-- name: LerFonte :one
+SELECT f.*, v.modelo_embedding AS modelo_ativo, v.hash_conteudo AS hash_ativo,
+       coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em
+FROM fontes_conhecimento f
+LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
+WHERE f.tenant_id = @tenant_id AND f.id = @id;
+
+-- name: EditarFonte :one
+-- Só os campos enviados mudam, numa instrução: dois PATCH simultâneos não apagam o campo um do outro.
+-- Conteúdo novo volta a indexar; a versão ativa continua respondendo até a nova ser ativada.
+UPDATE fontes_conhecimento
+SET nome = coalesce(sqlc.narg(nome), nome), texto = coalesce(sqlc.narg(texto), texto),
+    hash_conteudo = coalesce(sqlc.narg(hash_conteudo), hash_conteudo),
+    estado = 'indexando', motivo = '', atualizada_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND estado <> 'arquivada'
+RETURNING *;
+
+-- name: ArquivarFonte :execrows
+-- Idempotente: arquivar de novo afeta 0 linhas sem erro.
+UPDATE fontes_conhecimento SET estado = 'arquivada', atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado <> 'arquivada';
+
+-- name: MarcarEstadoFonte :execrows
+-- Fonte arquivada não volta por um job atrasado. Com hash, só marca se o conteúdo ainda é o que o job leu.
+UPDATE fontes_conhecimento SET estado = sqlc.arg(estado), motivo = sqlc.arg(motivo), atualizada_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND estado <> 'arquivada'
+  AND (sqlc.narg(hash_conteudo)::text IS NULL OR hash_conteudo = sqlc.narg(hash_conteudo)::text);
+
+-- name: AbrirVersao :one
+-- Corre num job único por fonte; duas aberturas simultâneas violam (tenant_id, fonte_id, numero).
+INSERT INTO versoes_conhecimento (tenant_id, fonte_id, numero, modelo_embedding, hash_conteudo)
+SELECT @tenant_id, @fonte_id, coalesce(max(numero), 0) + 1, @modelo_embedding, @hash_conteudo
+FROM versoes_conhecimento WHERE tenant_id = @tenant_id AND fonte_id = @fonte_id
+RETURNING *;
+
+-- name: InserirTrechos :execrows
+-- Em lote: posicoes, conteudos e embeddings alinhados; embedding em texto no formato '[0.1,0.2,...]'.
+INSERT INTO trechos_conhecimento (tenant_id, versao_id, fonte_id, posicao, conteudo, embedding)
+SELECT @tenant_id, @versao_id, @fonte_id, unnest(@posicoes::integer[]), unnest(@conteudos::text[]),
+       unnest(@embeddings::text[])::vector;
+
+-- name: AtivarVersao :execrows
+-- Uma instrução só: troca a ativa se ainda for a anterior (nula na primeira) e se o conteúdo da fonte ainda é o
+-- desta versão. 0 linhas: outra ativação venceu, a fonte foi arquivada ou editada no meio (o job seguinte indexa).
+WITH fonte AS (
+    UPDATE fontes_conhecimento f
+    SET versao_ativa_id = sqlc.arg(versao_id), estado = 'pronta', motivo = '', atualizada_em = now()
+    FROM versoes_conhecimento nova
+    WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.id = sqlc.arg(fonte_id) AND f.estado <> 'arquivada'
+      AND f.versao_ativa_id IS NOT DISTINCT FROM sqlc.narg(anterior_id)::uuid
+      AND nova.tenant_id = f.tenant_id AND nova.id = sqlc.arg(versao_id) AND nova.fonte_id = f.id
+      AND nova.hash_conteudo = f.hash_conteudo
+    RETURNING f.id
+)
+UPDATE versoes_conhecimento v
+SET trechos = sqlc.arg(trechos), tokens = sqlc.arg(tokens), ativada_em = now()
+WHERE v.tenant_id = sqlc.arg(tenant_id) AND v.id = sqlc.arg(versao_id) AND v.fonte_id IN (SELECT id FROM fonte);
+
+-- name: LigarBuscaIterativa :exec
+-- Na mesma transação da BuscarTrechos: o HNSW filtra depois do índice e, sem isto, devolve menos de k.
+SELECT set_config('hnsw.iterative_scan', 'strict_order', true);
+
+-- name: BuscarTrechos :many
+-- Fonte não arquivada com trecho da versão ativa (reindexando segue respondendo pela ativa) e do mesmo modelo. agente nulo: todas as fontes; com agente: as dele.
+-- Sem corte por limiar: o código corta e guarda a melhor nota.
+SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
+       (1 - (t.embedding <=> sqlc.arg(embedding)::text::vector))::real AS nota
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo_embedding = sqlc.arg(modelo_embedding)
+  AND (sqlc.narg(agente_id)::uuid IS NULL OR f.id IN (
+      SELECT fa.fonte_id FROM fontes_agente fa
+      WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
+ORDER BY t.embedding <=> sqlc.arg(embedding)::text::vector
+LIMIT sqlc.arg(k);
+
+-- name: TemFontes :one
+-- Se o agente tem alguma fonte com versão ativa (agente nulo: o tenant).
+SELECT EXISTS (
+    SELECT 1 FROM fontes_conhecimento f
+    WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.versao_ativa_id IS NOT NULL AND f.estado <> 'arquivada'
+      AND (sqlc.narg(agente_id)::uuid IS NULL OR f.id IN (
+          SELECT fa.fonte_id FROM fontes_agente fa
+          WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
+);
+
+-- name: LerFontesAgente :many
+-- O agente_id vem do módulo agente (agente.IDDoPapel): a tabela agentes não é deste módulo (decisão 003).
+SELECT fa.fonte_id FROM fontes_agente fa
+JOIN fontes_conhecimento f ON f.tenant_id = fa.tenant_id AND f.id = fa.fonte_id
+WHERE fa.tenant_id = @tenant_id AND fa.agente_id = @agente_id AND f.estado <> 'arquivada'
+ORDER BY f.nome;
+
+-- name: LimparFontesAgente :exec
+-- Troca inteira: na mesma transação de VincularFontesAgente.
+DELETE FROM fontes_agente WHERE tenant_id = @tenant_id AND agente_id = @agente_id;
+
+-- name: VincularFontesAgente :execrows
+-- Só vincula fonte do tenant e não arquivada: menos linhas que ids pedidos, o caso de uso desfaz a transação.
+INSERT INTO fontes_agente (tenant_id, agente_id, fonte_id)
+SELECT f.tenant_id, @agente_id, f.id FROM fontes_conhecimento f
+WHERE f.tenant_id = @tenant_id AND f.id = ANY (@fonte_ids::uuid[]) AND f.estado <> 'arquivada';
+
+-- name: GravarConsulta :exec
+INSERT INTO consultas_conhecimento (tenant_id, agente_id, acertos, melhor_nota, limiar, fonte_ids)
+VALUES (sqlc.arg(tenant_id), sqlc.narg(agente_id), sqlc.arg(acertos), sqlc.narg(melhor_nota)::real, sqlc.arg(limiar),
+        sqlc.arg(fonte_ids)::uuid[]);

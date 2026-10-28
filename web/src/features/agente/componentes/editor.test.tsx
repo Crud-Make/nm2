@@ -9,7 +9,10 @@ import { estadoInicial, type EstadoDoPapel } from "../mocks/estado";
 import { criarHandlersDoAgente } from "../mocks/handlers";
 import { TelaDoAgente } from "./tela-do-agente";
 
-const servidor = setupServer();
+// a seção de materiais (spec 022) lê a base; aqui ela vem vazia
+const servidor = setupServer(
+  http.get("*/v1/conhecimento/fontes", () => HttpResponse.json({ itens: [] })),
+);
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   cleanup();
