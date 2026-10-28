@@ -1,10 +1,13 @@
 package agente
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/contato"
 )
 
 func comPartes(partes ...string) map[string]any {
@@ -87,5 +90,28 @@ func TestLeitor_NaoTrocaClienteNemLigaPrimeiroNome(t *testing.T) {
 	}
 	if got, _ := c.clienteDoProcesso(t, semCliente); got.Valid {
 		t.Error("ligou pelo primeiro nome só")
+	}
+}
+
+// Cenário 29a: o CPF do texto que bate com o de um contato liga sozinho e vence o nome; o CPF não vai ao banco puro.
+func TestLeitor_LigaPeloCPF(t *testing.T) {
+	c := novoCenario(t, lido(t, comPartes("Pedro Alves")))
+	c.ligarPapeis(t, PapelLeitor)
+	chave, err := contato.NovaChaveCPF(base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dono := c.novoContato(t, "Outro Nome")
+	if _, err := contato.DefinirCPF(t.Context(), c.pool, chave, c.tenant, dono, "529.982.247-25"); err != nil {
+		t.Fatal(err)
+	}
+	c.novoContato(t, "Pedro Alves")
+	proc, _ := c.novoProcesso(t, pgtype.UUID{})
+	mov := c.novaMovimentacao(t, proc, "Autor: Pedro Alves, CPF 529.982.247-25. Despacho.")
+	if err := c.ler(t, NewLeitor(c.pool, c.modelo, 0, chave), mov); err != nil {
+		t.Fatal(err)
+	}
+	if got, por := c.clienteDoProcesso(t, proc); got != dono || por != "agente_cpf" {
+		t.Errorf("cliente = %v por %q, quero o dono do CPF por agente_cpf", got, por)
 	}
 }
