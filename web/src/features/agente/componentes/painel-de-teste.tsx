@@ -4,12 +4,7 @@ import { Button } from "@/ui/button";
 import { Label } from "@/ui/label";
 
 import { useTestarAtendimento, type TesteAgente, type VersaoDoTeste } from "../api/teste";
-import {
-  formatarCentavos,
-  formatarNumero,
-  MENSAGEM_DE_TESTE_MAX,
-  mensagemDoErro,
-} from "../formatacao";
+import { formatarNumero, MENSAGEM_DE_TESTE_MAX, mensagemDoErro } from "../formatacao";
 
 // códigos do veto (spec 018, cenário 19) na língua do escritório
 const VETOS: Record<string, string> = {
@@ -166,10 +161,6 @@ function Resultado({ teste }: { teste: TesteAgente }) {
       )}
       {nada && <p className="text-sm text-muted-foreground">Nenhuma mensagem sairia ao cliente.</p>}
       {teste.vetos.length > 0 && <Vetos codigos={teste.vetos} />}
-      <p className="text-xs text-muted-foreground tabular-nums">
-        {formatarNumero(teste.tokensEntrada)} tokens de entrada ·{" "}
-        {formatarNumero(teste.tokensSaida)} de saída · custo {formatarCentavos(teste.custoCentavos)}
-      </p>
     </div>
   );
 }

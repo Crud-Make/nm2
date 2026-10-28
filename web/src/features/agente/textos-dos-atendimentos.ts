@@ -27,12 +27,13 @@ const VETOS: Record<string, string> = {
 };
 export const nomeDoVeto = (codigo: string) => VETOS[codigo] ?? codigo;
 
-// ferramentas do atendimento (api/internal/agente/ferramentas.go)
+// ferramentas do atendimento (api/internal/agente/ferramentas.go e conhecimento.go)
 const FERRAMENTAS: Record<string, string> = {
   responder_cliente: "Responder o cliente",
   passar_ao_humano: "Passar ao advogado",
   ler_horarios_livres: "Ler horários livres",
   marcar_reuniao: "Marcar reunião",
+  consultar_conhecimento: "Consultar o material do escritório",
 };
 export const nomeDaFerramenta = (nome: string) => FERRAMENTAS[nome] ?? nome;
 
