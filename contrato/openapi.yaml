@@ -299,7 +299,6 @@ components:
           required: [linhaDoTempo]
           properties:
             linhaDoTempo: { type: array, items: { $ref: "#/components/schemas/Movimentacao" }, description: "e-mail e manual juntas, a mais recente primeiro" }
-            sugestaoCliente: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } }, description: "cenário 29a: o nome bate com um único contato; confirmar pelo PUT /v1/processos/{id}/contato" }
     ProcessoDoCliente:
       type: object
       required: [numeroFinal, situacao, movimentacoes]
