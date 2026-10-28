@@ -109,8 +109,13 @@ func tetoIA(valor string) (float64, error) {
 		return tetoIAPadrao, nil
 	}
 	teto, err := strconv.ParseFloat(valor, 64)
-	if err != nil || teto < 0 || math.IsInf(teto, 0) || math.IsNaN(teto) {
+	if err != nil || !TetoIAValido(teto) {
 		return 0, fmt.Errorf("IA_TETO_MENSAL_DOLARES inválido: %q (dólares, 0 = sem limite)", valor)
 	}
 	return teto, nil
+}
+
+// TetoIAValido é a regra do teto da IA em dólares, do env e do comando nm teto-ia: de 0 em diante, número finito.
+func TetoIAValido(dolares float64) bool {
+	return dolares >= 0 && !math.IsInf(dolares, 0) && !math.IsNaN(dolares)
 }

@@ -19,6 +19,8 @@ const (
 	ferramentaHumano    = "passar_ao_humano"
 	ferramentaHorarios  = "ler_horarios_livres"
 	ferramentaMarcar    = "marcar_reuniao"
+	// ferramentaDesconhecida é o nome no registro e no log quando o modelo chama o que não existe.
+	ferramentaDesconhecida = "desconhecida"
 )
 
 var ferramentas = []ia.Ferramenta{
@@ -55,7 +57,7 @@ func (t *Turno) executar(ctx context.Context, e *execucao, chamadas []ia.Chamada
 			if r, err = t.chamar(ctx, e, c); err != nil {
 				return nil, err
 			}
-			if r.Erro && nome != "desconhecida" {
+			if r.Erro && nome != ferramentaDesconhecida {
 				e.falhas = append(e.falhas, nome)
 			}
 			slog.InfoContext(ctx, "agente: ferramenta", "ferramenta", nome, "erro", r.Erro)
@@ -125,7 +127,7 @@ func nomeConhecido(nome string) string {
 			return nome
 		}
 	}
-	return "desconhecida"
+	return ferramentaDesconhecida
 }
 
 func emJSON(v any) (ia.Resultado, error) {

@@ -100,7 +100,8 @@ func TestConsumo_BloqueioPassaSemChamarOModelo(t *testing.T) {
 		t.Errorf("enviados = %q, quero o aviso de passagem a cada cliente", got)
 	}
 	avisos := avisosDoGasto(t, c.pool, c.tenant)
-	quero := []string{"atencao:resolvido:" + tituloAviso80, "critico:aberto:" + motivoLimite}
+	// O teto cruzado de uma vez manda só o crítico, sem o de 80% antes.
+	quero := []string{"critico:aberto:" + motivoLimite}
 	if !slices.Equal(avisos, quero) {
 		t.Errorf("avisos = %q, quero %q", avisos, quero)
 	}

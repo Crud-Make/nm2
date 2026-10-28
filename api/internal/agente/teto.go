@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 )
 
 // ErrTetoInvalido é o teto negativo ou que não é número.
@@ -17,7 +17,7 @@ var ErrTetoInvalido = errors.New("teto da IA inválido: dólares de 0 em diante"
 
 // DefinirTeto grava o teto próprio do escritório em dólares (0 = sem limite); vale do próximo turno (spec 023, cenário 4).
 func DefinirTeto(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, dolares float64) error {
-	if dolares < 0 || math.IsNaN(dolares) || math.IsInf(dolares, 0) {
+	if !config.TetoIAValido(dolares) {
 		return ErrTetoInvalido
 	}
 	if err := db.New(pool).DefinirTeto(ctx, db.DefinirTetoParams{TenantID: tenant, TetoCentavos: dolares * 100}); err != nil {

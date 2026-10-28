@@ -75,15 +75,23 @@ func (c consumo) ler(ctx context.Context, tenant pgtype.UUID) (usoDoMes, error) 
 	if err != nil {
 		return usoDoMes{}, fmt.Errorf("ler uso do mês: %w", err)
 	}
-	u := usoDoMes{mes: mes.Time, centavos: r.Centavos, teto: c.padrao}
-	if r.TetoCentavos.Valid {
-		teto, err := r.TetoCentavos.Float64Value()
-		if err != nil {
-			return usoDoMes{}, fmt.Errorf("teto do escritório: %w", err)
-		}
-		u.teto = teto.Float64
+	teto, err := c.tetoDe(r.TetoCentavos)
+	if err != nil {
+		return usoDoMes{}, err
 	}
-	return u, nil
+	return usoDoMes{mes: mes.Time, centavos: r.Centavos, teto: teto}, nil
+}
+
+// tetoDe é o teto próprio do escritório; sem linha em tetos_ia, o padrão da plataforma.
+func (c consumo) tetoDe(proprio pgtype.Numeric) (float64, error) {
+	if !proprio.Valid {
+		return c.padrao, nil
+	}
+	teto, err := proprio.Float64Value()
+	if err != nil {
+		return 0, fmt.Errorf("teto do escritório: %w", err)
+	}
+	return teto.Float64, nil
 }
 
 // bloqueado diz se o teto acabou; falha ao ler segue sem bloquear e loga (cenário 11, falha aberta).
@@ -107,17 +115,23 @@ func (c consumo) somar(ctx context.Context, tenant pgtype.UUID, centavos float64
 	}
 	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoGravar)
 	defer cancelar()
-	_, err := db.New(c.pool).SomarConsumo(ctx, db.SomarConsumoParams{TenantID: tenant, Mes: c.mes(), Centavos: centavos})
+	mes := c.mes()
+	q := db.New(c.pool)
+	total, err := q.SomarConsumo(ctx, db.SomarConsumoParams{TenantID: tenant, Mes: mes, Centavos: centavos})
 	if err != nil {
 		slog.ErrorContext(ctx, "agente: somar o gasto do mês falhou", "erro", err)
 		return
 	}
-	u, err := c.ler(ctx, tenant)
-	if err != nil {
-		slog.ErrorContext(ctx, "agente: conferir o teto depois de somar falhou", "erro", err)
-		return
+	// O total do mês vem da soma; da leitura só se usa o teto (não há query só do teto).
+	r, err := q.LerUsoDoMes(ctx, db.LerUsoDoMesParams{TenantID: tenant, Mes: mes})
+	if err == nil {
+		var teto float64
+		if teto, err = c.tetoDe(r.TetoCentavos); err == nil {
+			c.avisar(ctx, tenant, usoDoMes{mes: mes.Time, centavos: total, teto: teto})
+			return
+		}
 	}
-	c.avisar(ctx, tenant, u)
+	slog.ErrorContext(ctx, "agente: conferir o teto depois de somar falhou", "erro", err)
 }
 
 // avisar manda o aviso de 80% e o do teto, cada um uma vez por mês: só quem vira o flag avisa (cenário 12).
@@ -125,14 +139,14 @@ func (c consumo) avisar(ctx context.Context, tenant pgtype.UUID, u usoDoMes) {
 	if u.teto <= 0 {
 		return
 	}
-	if u.centavos >= u.teto*limiarDoAviso {
-		c.avisarUmaVez(ctx, tenant, false, aviso.Novo{
-			TenantID: tenant, Tipo: aviso.AgenteLimite, Gravidade: aviso.Atencao, Titulo: tituloAviso80, Corpo: corpoAviso80,
-		})
-	}
-	if u.bloqueado() {
+	switch {
+	case u.bloqueado():
 		c.avisarUmaVez(ctx, tenant, true, aviso.Novo{
 			TenantID: tenant, Tipo: aviso.AgenteLimite, Gravidade: aviso.Critico, Titulo: motivoLimite, Corpo: corpoAvisoLimit,
+		})
+	case u.centavos >= u.teto*limiarDoAviso:
+		c.avisarUmaVez(ctx, tenant, false, aviso.Novo{
+			TenantID: tenant, Tipo: aviso.AgenteLimite, Gravidade: aviso.Atencao, Titulo: tituloAviso80, Corpo: corpoAviso80,
 		})
 	}
 }
@@ -168,16 +182,13 @@ func (c consumo) avisarUmaVez(ctx context.Context, tenant pgtype.UUID, teto bool
 }
 
 func marcarAviso(ctx context.Context, q *db.Queries, tenant pgtype.UUID, mes pgtype.Date, teto bool) (int64, error) {
-	if teto {
-		n, err := q.MarcarAvisoTeto(ctx, db.MarcarAvisoTetoParams{TenantID: tenant, Mes: mes})
-		if err != nil {
-			return 0, fmt.Errorf("marcar aviso do teto: %w", err)
-		}
-		return n, nil
-	}
+	// O 80% é marcado também no teto: o turno caro que cruza os dois de uma vez manda só o crítico.
 	n, err := q.MarcarAviso80(ctx, db.MarcarAviso80Params{TenantID: tenant, Mes: mes})
+	if err == nil && teto {
+		n, err = q.MarcarAvisoTeto(ctx, db.MarcarAvisoTetoParams{TenantID: tenant, Mes: mes})
+	}
 	if err != nil {
-		return 0, fmt.Errorf("marcar aviso de 80%%: %w", err)
+		return 0, fmt.Errorf("marcar aviso do gasto: %w", err)
 	}
 	return n, nil
 }
