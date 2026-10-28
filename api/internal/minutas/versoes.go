@@ -24,12 +24,12 @@ type Versao struct {
 	CriadaEm        time.Time       `json:"criadaEm"`
 }
 
-// ListarVersoes devolve o histórico, da mais nova para trás; de outro tenant dá ErrNaoEncontrada.
-func (m *Modulo) ListarVersoes(ctx context.Context, tenant, id pgtype.UUID) ([]Versao, error) {
-	if _, err := m.achar(ctx, tenant, id); err != nil {
+// ListarVersoes devolve o histórico, da mais nova para trás; de outro tenant ou sigilosa alheia dá ErrNaoEncontrada.
+func (m *Modulo) ListarVersoes(ctx context.Context, q Quem, id pgtype.UUID) ([]Versao, error) {
+	if _, err := m.acharPara(ctx, q, id); err != nil {
 		return nil, err
 	}
-	linhas, err := db.New(m.pool).ListarVersoes(ctx, db.ListarVersoesParams{TenantID: tenant, MinutaID: id})
+	linhas, err := db.New(m.pool).ListarVersoes(ctx, db.ListarVersoesParams{TenantID: q.TenantID, MinutaID: id})
 	if err != nil {
 		return nil, fmt.Errorf("listar versões: %w", err)
 	}
@@ -40,9 +40,12 @@ func (m *Modulo) ListarVersoes(ctx context.Context, tenant, id pgtype.UUID) ([]V
 	return vs, nil
 }
 
-// VerVersao devolve uma versão com o conteúdo; de outro tenant ou número que não existe dá ErrNaoEncontrada.
-func (m *Modulo) VerVersao(ctx context.Context, tenant, id pgtype.UUID, numero int32) (Versao, error) {
-	v, err := db.New(m.pool).AcharVersao(ctx, db.AcharVersaoParams{TenantID: tenant, MinutaID: id, Numero: numero})
+// VerVersao devolve uma versão com o conteúdo; de outro tenant, sigilosa alheia ou número que não existe dá ErrNaoEncontrada.
+func (m *Modulo) VerVersao(ctx context.Context, q Quem, id pgtype.UUID, numero int32) (Versao, error) {
+	if _, err := m.acharPara(ctx, q, id); err != nil {
+		return Versao{}, err
+	}
+	v, err := db.New(m.pool).AcharVersao(ctx, db.AcharVersaoParams{TenantID: q.TenantID, MinutaID: id, Numero: numero})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Versao{}, ErrNaoEncontrada
 	}
@@ -57,7 +60,7 @@ func (m *Modulo) listarVersoesHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	vs, err := m.ListarVersoes(r.Context(), identidade(r).TenantID, id)
+	vs, err := m.ListarVersoes(r.Context(), quemDe(r), id)
 	if err != nil {
 		responderErro(w, r, "listar versões", err)
 		return
@@ -75,7 +78,7 @@ func (m *Modulo) verVersaoHTTP(w http.ResponseWriter, r *http.Request) {
 		sessao.Problema(w, http.StatusNotFound, "versao nao encontrada")
 		return
 	}
-	v, err := m.VerVersao(r.Context(), identidade(r).TenantID, id, int32(numero))
+	v, err := m.VerVersao(r.Context(), quemDe(r), id, int32(numero))
 	if err != nil {
 		responderErro(w, r, "ver versão", err)
 		return

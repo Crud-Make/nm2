@@ -73,6 +73,9 @@ var fabricas = map[string]fabrica{
 	"/v1/lotes/{id}/aprovar-molde":        loteDoB,
 	"/v1/modelos-peca/{id}":               modeloPecaDoB,
 	"/v1/contatos/{id}/documentos-minuta": contatoDoB,
+	"/v1/documentos-minuta/{id}":          documentoMinutaDoB,
+	"/v1/revisoes/{id}":                   revisaoDoB,
+	"/v1/revisoes/{id}/tentar-de-novo":    revisaoDoB,
 	// Regra de automação do B: alterar, apagar, ligar, pausar e duplicar dão 404 sem tocar nela.
 	"/v1/automacoes/{id}":          automacaoDoB,
 	"/v1/automacoes/{id}/ligar":    automacaoDoB,

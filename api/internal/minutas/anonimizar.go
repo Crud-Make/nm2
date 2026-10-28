@@ -32,6 +32,8 @@ type anonimizador struct {
 	volta map[string]string
 	conta map[string]int
 	nomes []*regexp.Regexp
+	// pessoas liga a tarja dos nomes de terceiros (minuta sigilosa e revisão de peça).
+	pessoas bool
 }
 
 // novoAnonimizador recebe os nomes da ficha, achados por correspondência exata (sem diferenciar caixa).
@@ -51,12 +53,17 @@ func (a *anonimizador) tarjar(texto string) string {
 	for _, re := range a.nomes {
 		texto = a.trocarNome(texto, re)
 	}
+	texto = a.trocarTodos(texto, "ENDERECO", reEndereco)
+	texto = a.trocarTodos(texto, "VALOR", reValor)
 	texto = rgRotulado.ReplaceAllStringFunc(texto, func(s string) string {
 		g := rgRotulado.FindStringSubmatchIndex(s)
 		return s[:g[2]] + a.marcador("RG", s[g[2]:g[3]])
 	})
 	for _, p := range padroes {
 		texto = a.trocar(texto, p)
+	}
+	if a.pessoas {
+		texto = a.trocarPessoas(texto)
 	}
 	return texto
 }

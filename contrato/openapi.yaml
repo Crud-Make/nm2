@@ -423,13 +423,14 @@ components:
       properties:
         id: { type: string, format: uuid }
         contatoId: { type: string, format: uuid, description: só no PDF do processo }
-        tipo: { type: string, enum: [modelo, processo, timbrado, estilo] }
+        tipo: { type: string, enum: [modelo, processo, timbrado, estilo, revisao] }
         nomeArquivo: { type: string }
         mime: { type: string }
         tamanho: { type: integer, description: bytes }
         paginas: { type: integer, description: ausente até a extração terminar }
         estado: { type: string, enum: [extraindo, pronto, ilegivel, grande_demais] }
         motivo: { type: string, description: "por que ficou ilegivel ou grande_demais" }
+        sigiloso: { type: boolean, description: "PDF do processo em segredo de justiça (spec 019, item 15)" }
         criadoEm: { type: string, format: date-time }
     ModeloPeca:
       type: object
@@ -466,6 +467,7 @@ components:
           description: "orientações que entraram na geração (do escritório e do modelo)"
           items: { $ref: "#/components/schemas/HabilidadeUsada" }
         loteId: { type: string, format: uuid }
+        sigilosa: { type: boolean, description: "só quem criou e o admin a veem; nomes de terceiros tarjados (item 15)" }
         criadaEm: { type: string, format: date-time }
         atualizadaEm: { type: string, format: date-time }
     HabilidadeUsada:
@@ -502,6 +504,27 @@ components:
         estado: { type: string, enum: [aguardando_molde, gerando, concluido] }
         moldeMinutaId: { type: string, format: uuid }
         minutas: { type: array, items: { $ref: "#/components/schemas/Minuta" }, description: "sem o conteúdo; o molde primeiro" }
+        criadoEm: { type: string, format: date-time }
+    Revisao:
+      type: object
+      required: [id, arquivo, estado, apontamentos, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        arquivo: { $ref: "#/components/schemas/ArquivoMinuta" }
+        estado: { type: string, enum: [revisando, pronta, falhou] }
+        motivo: { type: string }
+        apontamentos:
+          type: array
+          items:
+            type: object
+            required: [trecho, tipo, comentario]
+            properties:
+              trecho: { type: string }
+              tipo: { type: string, enum: [citacao, argumento, forma] }
+              comentario: { type: string }
+        tokensEntrada: { type: integer }
+        tokensSaida: { type: integer }
+        custoCentavos: { type: number }
         criadoEm: { type: string, format: date-time }
     VersaoMinuta:
       type: object
@@ -3224,6 +3247,7 @@ paths:
                 instrucao: { type: string, maxLength: 4000 }
                 documentoIds: { type: array, maxItems: 20, items: { type: string, format: uuid } }
                 chaveIdempotencia: { type: string, format: uuid }
+                sigilosa: { type: boolean, description: "segredo de justiça; vira verdadeira sozinha se algum documento é sigiloso" }
             example: { contatoId: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10", titulo: "Petição inicial", instrucao: "Ação de cobrança", documentoIds: [], chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c11" }
       responses:
         "202":
@@ -3263,6 +3287,27 @@ paths:
               schema: { $ref: "#/components/schemas/Minuta" }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarMinuta
+      summary: Apaga a minuta, as versões e os PDFs que só ela usa, de vez (evento minuta.apagada.v1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: apagar de vez é decisão do advogado, com confirmação
+      responses:
+        "204": { description: "Apagada; repetir dá 404" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: A minuta é molde de um lote
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/minutas/{id}/conteudo:
     parameters:
@@ -3750,6 +3795,153 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "409":
           description: O molde não está pronta
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/documentos-minuta/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: marcarSigiloDocumento
+      summary: Marca ou desmarca o PDF do processo como sigiloso
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o sigilo é decisão do advogado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sigiloso]
+              properties:
+                sigiloso: { type: boolean }
+            example: { sigiloso: true }
+      responses:
+        "200":
+          description: Documento com o sigilo novo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArquivoMinuta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/revisoes:
+    get:
+      operationId: listarRevisoes
+      summary: As revisões de peça de quem pede, da mais nova para trás
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a revisão é do advogado que enviou a peça
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/Revisao" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: pedirRevisao
+      summary: Envia uma peça (.docx ou PDF) para revisão; roda em segundo plano (job minutas.revisar)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "5/min por sessao", corpo-max: 20971520, tipos: "docx e pdf, pelo conteúdo" }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: o advogado escolhe a peça a revisar
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo, chaveIdempotencia]
+              properties:
+                arquivo: { type: string, format: binary }
+                chaveIdempotencia: { type: string, format: uuid }
+      responses:
+        "202":
+          description: Revisão em revisando; repetir a chave devolve a mesma
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Revisao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Tipo não aceito (só .docx e PDF)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/revisoes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verRevisao
+      summary: A revisão com os apontamentos
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a revisão é do advogado que enviou a peça
+      responses:
+        "200":
+          description: Revisão
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Revisao" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/revisoes/{id}/tentar-de-novo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: tentarRevisaoDeNovo
+      summary: Volta a revisão que falhou para revisando
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: refazer depois da falha é decisão do advogado
+      responses:
+        "202":
+          description: Em revisando de novo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Revisao" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: A revisão não está em falhou
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }

@@ -1,26 +1,19 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
-import { ErroDaApi, exigir } from "@/api/erro";
+import { exigir } from "@/api/erro";
 import type { paths } from "@/api/esquema";
+
+import { ErroComDetalhe, detalheDe } from "../../api/problema";
 
 export type AcaoDaSugestao =
   paths["/v1/minutas/{id}/sugestao"]["post"]["requestBody"]["content"]["application/json"]["acao"];
 
-// o 503 diz no detail o que falta (provedor fora, lento ou sem chave)
-export class ErroDaSugestao extends ErroDaApi {
-  readonly detalhe: string | undefined;
+// o 503 diz no detail o que falta (provedor fora, lento ou sem chave); o 422, o dado pessoal que sobrou
+export class ErroDaSugestao extends ErroComDetalhe {
   constructor(status: number, detalhe: string | undefined) {
-    super(status, undefined, "sugerir trecho");
-    this.detalhe = detalhe;
+    super(status, detalhe, "sugerir trecho");
   }
-}
-
-function detalheDe(erro: unknown): string | undefined {
-  if (typeof erro === "object" && erro !== null && "detail" in erro) {
-    return typeof erro.detail === "string" ? erro.detail : undefined;
-  }
-  return undefined;
 }
 
 export function useSugestao(id: string) {

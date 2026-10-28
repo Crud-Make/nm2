@@ -8,5 +8,6 @@ export const chaves = {
   estilo: ["minutonm", "estilo"] as const,
   habilidades: ["minutonm", "habilidades"] as const,
   lote: (id: string) => ["minutonm", "lote", id] as const,
+  revisoes: ["minutonm", "revisoes"] as const,
   contatos: (busca: string) => ["minutonm", "contatos", busca] as const,
 };

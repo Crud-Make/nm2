@@ -42,6 +42,7 @@ type ArquivoMinuta struct {
 	Motivo      string
 	CriadoPor   pgtype.UUID
 	CriadoEm    pgtype.Timestamptz
+	Sigiloso    bool
 }
 
 type Aviso struct {
@@ -123,6 +124,14 @@ type ConsultasConhecimento struct {
 	Limiar     float32
 	FonteIds   []pgtype.UUID
 	CriadaEm   pgtype.Timestamptz
+}
+
+type ConsumoIA struct {
+	TenantID   pgtype.UUID
+	Mes        pgtype.Date
+	Centavos   pgtype.Numeric
+	Avisou80   bool
+	AvisouTeto bool
 }
 
 type ContasEmail struct {
@@ -342,6 +351,7 @@ type Minuta struct {
 	HabilidadeIds        []pgtype.UUID
 	LoteID               pgtype.UUID
 	UsouOrientacaoModelo bool
+	Sigilosa             bool
 }
 
 type ModelosPeca struct {
@@ -413,6 +423,21 @@ type Reunio struct {
 	DesmarcadaEm      pgtype.Timestamptz
 }
 
+type RevisoesPeca struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	ArquivoID         pgtype.UUID
+	Estado            string
+	Motivo            string
+	Apontamentos      []byte
+	TokensEntrada     int32
+	TokensSaida       int32
+	CustoCentavos     pgtype.Numeric
+	ChaveIdempotencia pgtype.UUID
+	CriadoPor         pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+}
+
 type Sesso struct {
 	ID               pgtype.UUID
 	TenantID         pgtype.UUID
@@ -447,6 +472,11 @@ type Tenant struct {
 	CriadoEm pgtype.Timestamptz
 }
 
+type TetoIA struct {
+	TenantID     pgtype.UUID
+	TetoCentavos pgtype.Numeric
+}
+
 type TravasTurno struct {
 	TenantID   pgtype.UUID
 	ConversaID pgtype.UUID
@@ -478,6 +508,8 @@ type TurnosAgente struct {
 	CustoCentavos     pgtype.Numeric
 	IniciadoEm        pgtype.Timestamptz
 	TerminadoEm       pgtype.Timestamptz
+	VersaoID          pgtype.UUID
+	FalhasFerramentas []byte
 }
 
 type UltimoEnvioAutomacao struct {

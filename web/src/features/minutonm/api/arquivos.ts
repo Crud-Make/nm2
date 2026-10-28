@@ -113,3 +113,19 @@ export function useTrocarTimbrado() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.timbrado }),
   });
 }
+
+// o advogado marca o PDF do processo como sigiloso (segredo de justiça)
+export function useMarcarSigilo(contatoId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, sigiloso }: { id: string; sigiloso: boolean }) =>
+      exigir(
+        await cliente.PATCH("/v1/documentos-minuta/{id}", {
+          params: { path: { id } },
+          body: { sigiloso },
+        }),
+        "marcar sigilo",
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
+  });
+}

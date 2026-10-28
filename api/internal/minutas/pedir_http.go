@@ -16,6 +16,7 @@ type corpoPedido struct {
 	Instrucao         string   `json:"instrucao"`
 	DocumentoIDs      []string `json:"documentoIds"`
 	ChaveIdempotencia string   `json:"chaveIdempotencia"`
+	Sigilosa          bool     `json:"sigilosa"`
 }
 
 func (m *Modulo) pedirHTTP(w http.ResponseWriter, r *http.Request) {
@@ -34,6 +35,8 @@ func (m *Modulo) pedirHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.As(err, &naoPronto):
 		problemaComDetalhe(w, http.StatusConflict, "documento nao pronto", "documento "+naoPronto.ID.String()+" em "+naoPronto.Estado)
+	case errors.Is(err, ErrDocumentoSumiu):
+		problemaComDetalhe(w, http.StatusUnprocessableEntity, "documento nao existe", "documento não existe mais")
 	case errors.Is(err, ErrPedidoInvalido):
 		sessao.Problema(w, http.StatusUnprocessableEntity, "titulo, instrucao ou documentos fora do limite")
 	case err != nil:
@@ -45,7 +48,8 @@ func (m *Modulo) pedirHTTP(w http.ResponseWriter, r *http.Request) {
 
 // pedido converte os ids do corpo; id malformado é 400.
 func (c corpoPedido) pedido(tenant, usuario pgtype.UUID) (Pedido, bool) {
-	p := Pedido{TenantID: tenant, CriadaPor: usuario, Titulo: c.Titulo, Instrucao: c.Instrucao, DocumentoIDs: []pgtype.UUID{}}
+	p := Pedido{TenantID: tenant, CriadaPor: usuario, Titulo: c.Titulo, Instrucao: c.Instrucao, DocumentoIDs: []pgtype.UUID{},
+		Sigilosa: c.Sigilosa}
 	if p.ContatoID.Scan(c.ContatoID) != nil || p.Chave.Scan(c.ChaveIdempotencia) != nil {
 		return Pedido{}, false
 	}
