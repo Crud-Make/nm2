@@ -278,9 +278,6 @@ UPDATE arquivos_minuta SET sigiloso = @sigiloso
 WHERE tenant_id = @tenant_id AND id = @id AND tipo = 'processo'
 RETURNING *;
 
--- name: ContarSigilososLote :one
--- Lote nunca é sigiloso: o pedir recusa (422) se algum documento escolhido for sigiloso.
-SELECT count(*) FROM arquivos_minuta WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND sigiloso;
 
 -- name: ApagarMinuta :one
 -- Apaga a minuta (as versões vão em cascata) e devolve os documentos dela para ApagarDocumentosOrfaos, na mesma

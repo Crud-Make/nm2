@@ -1,22 +1,32 @@
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useAgentes } from "../api/agentes";
+import type { BuscaDoAgente } from "../busca";
+import { AbaAtendimentos } from "./aba-atendimentos";
+import { AbasDoAgente } from "./abas-do-agente";
 import { MateriaisDoAtendimento } from "./materiais-do-atendimento";
 import { SecaoDoPapel } from "./secao-do-papel";
+import { UsoDoMes } from "./uso-do-mes";
 
-export function TelaDoAgente({ admin }: { admin: boolean }) {
+interface Props {
+  admin: boolean;
+  busca: BuscaDoAgente;
+  aoMudar: (mudanca: Partial<BuscaDoAgente>) => void;
+}
+
+export function TelaDoAgente({ admin, busca, aoMudar }: Props) {
   const consulta = useAgentes();
   return (
     <main className="max-w-3xl space-y-6 p-4 md:px-10 md:py-8">
       <div className="space-y-1">
         <h1 className="text-lg font-semibold">Agente</h1>
-        <p className="text-sm text-muted-foreground">
-          As instruções mudam num rascunho; a versão publicada segue atendendo até você publicar.
-          Ligar, desligar e publicar valem a partir da próxima mensagem do cliente.
-          {!admin && " Só um admin liga, desliga ou muda as instruções."}
-        </p>
+        {busca.aba !== "atendimentos" && <ComoMudar admin={admin} />}
       </div>
-      {consulta.isPending ? (
+      <UsoDoMes />
+      <AbasDoAgente aba={busca.aba} aoMudar={aoMudar} />
+      {busca.aba === "atendimentos" ? (
+        <AbaAtendimentos busca={busca} aoMudar={aoMudar} />
+      ) : consulta.isPending ? (
         <Carregando rotulo="Lendo o agente">
           <div className="divide-y border-y">
             <Esqueleto className="my-4 h-40 w-full" />
@@ -37,7 +47,18 @@ export function TelaDoAgente({ admin }: { admin: boolean }) {
           ))}
         </ul>
       )}
-      <MateriaisDoAtendimento admin={admin} />
+      {busca.aba !== "atendimentos" && <MateriaisDoAtendimento admin={admin} />}
     </main>
+  );
+}
+
+// só na Configuração: na aba Atendimentos ninguém edita nada (spec 024, cenário 10)
+function ComoMudar({ admin }: { admin: boolean }) {
+  return (
+    <p className="text-sm text-muted-foreground">
+      As instruções mudam num rascunho; a versão publicada segue atendendo até você publicar. Ligar,
+      desligar e publicar valem a partir da próxima mensagem do cliente.
+      {!admin && " Só um admin liga, desliga ou muda as instruções."}
+    </p>
   );
 }

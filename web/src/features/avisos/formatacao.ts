@@ -7,6 +7,7 @@ export const nomeDoTipo: Record<Aviso["tipo"], string> = {
   agenda_desconectada: "Agenda desconectada",
   template_reprovado: "Template reprovado",
   agente_falhou: "Atendimento automático falhou",
+  agente_limite: "Limite do atendimento automático",
   webhook_pausado: "Aviso a outro sistema pausado",
   minuta_falhou: "Minuta não gerada",
   automacao_falhando: "Automação falhando",

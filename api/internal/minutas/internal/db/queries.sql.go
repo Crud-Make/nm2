@@ -523,23 +523,6 @@ func (q *Queries) ContarEstiloProntas(ctx context.Context, arg ContarEstiloPront
 	return count, err
 }
 
-const contarSigilososLote = `-- name: ContarSigilososLote :one
-SELECT count(*) FROM arquivos_minuta WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND sigiloso
-`
-
-type ContarSigilososLoteParams struct {
-	TenantID pgtype.UUID
-	Ids      []pgtype.UUID
-}
-
-// Lote nunca é sigiloso: o pedir recusa (422) se algum documento escolhido for sigiloso.
-func (q *Queries) ContarSigilososLote(ctx context.Context, arg ContarSigilososLoteParams) (int64, error) {
-	row := q.db.QueryRow(ctx, contarSigilososLote, arg.TenantID, arg.Ids)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const criarArquivo = `-- name: CriarArquivo :one
 
 INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)

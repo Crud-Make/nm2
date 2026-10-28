@@ -23,7 +23,7 @@ import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeDestinos } from "@/features/webhook-de-saida";
 import { TelaDeAutomacoes } from "@/features/automacoes";
 import { TelaDeTemplates } from "@/features/templates";
-import { TelaDoAgente } from "@/features/agente";
+import { TelaDoAgente, validarBuscaDoAgente, type BuscaDoAgente } from "@/features/agente";
 import { TelaDoConhecimento } from "@/features/conhecimento";
 import { CentralDeAvisos } from "@/features/avisos";
 import { PaginaDoMinutoNM } from "@/features/minutonm";
@@ -168,9 +168,14 @@ const templates = createRoute({
 const agente = createRoute({
   getParentRoute: () => autenticada,
   path: "/agente",
+  validateSearch: validarBuscaDoAgente,
   component: function RotaAgente() {
     const { usuario } = agente.useRouteContext();
-    return <TelaDoAgente admin={usuario.papel === "admin"} />;
+    const busca = agente.useSearch();
+    const navegar = agente.useNavigate();
+    const aoMudar = (mudanca: Partial<BuscaDoAgente>) =>
+      void navegar({ search: (atual) => ({ ...atual, ...mudanca }) });
+    return <TelaDoAgente admin={usuario.papel === "admin"} busca={busca} aoMudar={aoMudar} />;
   },
 });
 

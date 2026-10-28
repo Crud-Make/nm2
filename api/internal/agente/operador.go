@@ -53,13 +53,15 @@ func (FechamentoArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{Ma
 // Não tem ferramenta de envio: quem fala com o cliente é só o turno (cenário 21).
 type Fechador struct {
 	river.WorkerDefaults[FechamentoArgs]
-	pool   *pgxpool.Pool
-	modelo ia.Modelo
+	pool    *pgxpool.Pool
+	modelo  ia.Modelo
+	consumo consumo
 }
 
-// NewFechador recebe o pool e o modelo de fora porque o main é o dono do ciclo de vida deles.
-func NewFechador(pool *pgxpool.Pool, modelo ia.Modelo) *Fechador {
-	return &Fechador{pool: pool, modelo: modelo}
+// NewFechador recebe o pool e o modelo de fora porque o main é o dono do ciclo de vida deles; o teto padrão é o do
+// turno (spec 023): o fechamento soma no mesmo gasto do mês.
+func NewFechador(pool *pgxpool.Pool, modelo ia.Modelo, tetoPadraoDolares float64) *Fechador {
+	return &Fechador{pool: pool, modelo: modelo, consumo: novoConsumo(pool, tetoPadraoDolares)}
 }
 
 // Timeout cobre duas chamadas ao modelo (a 2ª é a correção), cada uma com o teto de 120 s do pacote ia.
@@ -78,12 +80,9 @@ func (f *Fechador) Work(ctx context.Context, job *river.Job[FechamentoArgs]) err
 	if tenant.Scan(job.Args.TenantID) != nil || conv.Scan(job.Args.ConversaID) != nil {
 		return river.JobCancel(errors.New("ids do job inválidos"))
 	}
-	papel, err := db.New(f.pool).LerPapelParaTurno(ctx, db.LerPapelParaTurnoParams{TenantID: tenant, Papel: PapelOperador})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !papel.Ligado) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("ler papel operador: %w", err)
+	papel, pode, err := f.podeFechar(ctx, tenant)
+	if err != nil || !pode {
+		return err
 	}
 	c, err := conversa.ContextoDoAgente(ctx, f.pool, tenant, conv)
 	if errors.Is(err, conversa.ErrNaoEncontrada) {
@@ -93,6 +92,7 @@ func (f *Fechador) Work(ctx context.Context, job *river.Job[FechamentoArgs]) err
 		return fmt.Errorf("contexto do fechamento: %w", err)
 	}
 	fe, uso, err := f.perguntar(ctx, pedidoDoFechamento(papel.Instrucoes, c))
+	f.consumo.somar(ctx, tenant, uso.CustoCentavos)
 	if errors.Is(err, ia.ErrChaveRecusada) || errors.Is(err, ia.ErrRecusado) || errors.Is(err, errJSONInvalido) {
 		return river.JobCancel(err)
 	}
@@ -107,6 +107,22 @@ func (f *Fechador) Work(ctx context.Context, job *river.Job[FechamentoArgs]) err
 	return nil
 }
 
+// podeFechar: só com o Operador ligado e fora do teto do mês, quando o resumo espera (spec 023, cenário 8).
+func (f *Fechador) podeFechar(ctx context.Context, tenant pgtype.UUID) (db.LerPapelParaTurnoRow, bool, error) {
+	papel, err := db.New(f.pool).LerPapelParaTurno(ctx, db.LerPapelParaTurnoParams{TenantID: tenant, Papel: PapelOperador})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !papel.Ligado) {
+		return papel, false, nil
+	}
+	if err != nil {
+		return papel, false, fmt.Errorf("ler papel operador: %w", err)
+	}
+	if f.consumo.bloqueado(ctx, tenant) {
+		slog.InfoContext(ctx, "agente: fechamento parado", "motivo", "limite_do_mes")
+		return papel, false, nil
+	}
+	return papel, true, nil
+}
+
 var errJSONInvalido = errors.New("fechamento: o modelo não devolveu o JSON pedido")
 
 // perguntar chama o modelo e, se o JSON vier inválido, pede uma correção (uma vez só).
@@ -114,10 +130,11 @@ func (f *Fechador) perguntar(ctx context.Context, p ia.Pedido) (fechamento, ia.U
 	var total ia.Uso
 	for tentativa := range 2 {
 		r, err := f.modelo.Conversar(ctx, p)
+		// A chamada que falhou também gastou (spec 023, cenário 1).
+		total = somar(total, r.Uso)
 		if err != nil {
 			return fechamento{}, total, fmt.Errorf("chamar modelo: %w", err)
 		}
-		total = somar(total, r.Uso)
 		if fe, ok := lerFechamento(r.Texto); ok {
 			return fe, total, nil
 		}
