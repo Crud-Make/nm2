@@ -26,7 +26,7 @@ type AvisoCliente struct {
 	template  TemplateDoAviso
 	vetos     *Vetos
 	consumo   consumo
-	agora     func() time.Time
+	agora     func() time.Time // relógio do horário de envio; o teste fixa um dia útil
 }
 
 // NewAvisoCliente monta o worker; os vetos usam o mesmo modelo, e o gasto deles soma no mês (spec 023).

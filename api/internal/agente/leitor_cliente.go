@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -43,10 +42,23 @@ func (l *Leitor) procurarCliente(ctx context.Context, tx pgx.Tx, tenant pgtype.U
 		slog.InfoContext(ctx, "agente.leitura.cliente_ligado", "tenant_id", tenant.String(), "processo_id", m.ProcessoID.String(), "por", por)
 		return candidatos[0], nil
 	}
-	return pgtype.UUID{}, aviso.Abrir(ctx, tx, aviso.Novo{
+	return pgtype.UUID{}, pedirEscolha(ctx, tx, tenant, m, candidatos)
+}
+
+// pedirEscolha abre o aviso "Ligar a quem?" com os nomes dos candidatos, sem CPF nem telefone; a equipe liga pela ficha.
+func pedirEscolha(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, m processo.ParaLer, candidatos []pgtype.UUID) error {
+	nomes, err := contato.Nomes(ctx, tx, tenant, candidatos)
+	if err != nil {
+		return fmt.Errorf("nomes dos candidatos: %w", err)
+	}
+	lista := make([]string, 0, len(candidatos))
+	for _, id := range candidatos {
+		lista = append(lista, nomes[id])
+	}
+	return aviso.Abrir(ctx, tx, aviso.Novo{
 		TenantID: tenant, Tipo: aviso.LigarProcesso, Gravidade: aviso.Atencao, RefTipo: "processo", RefID: m.ProcessoID,
 		Titulo: "Ligar o processo final " + processo.NumeroFinal(m.NumeroCNJ) + " a quem?",
-		Corpo:  strconv.Itoa(len(candidatos)) + " contatos batem com uma parte do processo. Escolha o cliente na ficha.",
+		Corpo:  "Candidatos: " + strings.Join(lista, ", ") + ". Ligue o cliente certo na ficha do processo.",
 	})
 }
 

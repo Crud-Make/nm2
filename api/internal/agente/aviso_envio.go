@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -26,7 +27,7 @@ func (a *AvisoCliente) enviar(ctx context.Context, tenant pgtype.UUID, conv conv
 		return false, a.falarComCliente(ctx, tenant, p, "Fale com o cliente: o aviso do processo final "+p.NumeroFinal()+" foi barrado")
 	}
 	envio := conversa.EnvioAutomacao{TenantID: tenant, ConversaID: conv.ID, Chave: chaveDoAviso(p.Movimentacoes()), Texto: texto}
-	if !conv.JanelaAbertaAte.After(a.agora()) {
+	if !conv.JanelaAbertaAte.After(time.Now()) { // a janela é a do relógio real, como o envio a confere
 		modelo, ok, err := a.templateFora(ctx, tenant, conv, p, resumos)
 		if err != nil || !ok {
 			return false, err

@@ -30,7 +30,7 @@ type AvisarMovimentacaoArgs struct {
 // Kind identifica o job no River; mudar o nome órfã os jobs já na fila.
 func (AvisarMovimentacaoArgs) Kind() string { return "movimentacao.avisar" }
 
-// InsertOpts: um job por movimentação, com as tentativas da infraestrutura.
+// InsertOpts dá um job por movimentação, com as tentativas da infraestrutura.
 func (AvisarMovimentacaoArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{MaxAttempts: 5, UniqueOpts: river.UniqueOpts{ByArgs: true}}
 }
@@ -135,7 +135,7 @@ type ParaAvisar struct {
 	Pendentes []Pendente // vazio: esta já foi avisada ou não há o que avisar
 }
 
-// ParaCliente: só processo com cliente, ativo e sem segredo de justiça é contado ao cliente (cenário 30).
+// ParaCliente diz se o processo pode ser contado ao cliente: com cliente, ativo e sem segredo (cenário 30).
 func (p ParaAvisar) ParaCliente() bool { return p.ContatoID.Valid && p.Ativo && !p.Segredo }
 
 // NumeroFinal é o que a mensagem mostra ("processo final 1234").

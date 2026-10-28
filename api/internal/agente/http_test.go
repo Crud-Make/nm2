@@ -19,7 +19,10 @@ import (
 	"github.com/Crud-Make/nm2/api/nicho/advocacia"
 )
 
-var nichoDeTeste = Nicho{Atendimento: advocacia.Atendimento, Operador: advocacia.Operador, Palavras: advocacia.Palavras()}
+var nichoDeTeste = Nicho{
+	Atendimento: advocacia.Atendimento, Operador: advocacia.Operador, Leitor: advocacia.Leitor,
+	AvisoCliente: advocacia.AvisoCliente, Palavras: advocacia.Palavras(),
+}
 
 type sessoesFalsas map[string]sessao.Identidade
 
@@ -109,15 +112,15 @@ func (a ambiente) listar(t *testing.T, cookie string) map[string]agenteJSON {
 	return por
 }
 
-// Cenário 26: escritório novo tem os dois papéis, desligados, com a versão 1 publicada.
+// Cenário 26 (e spec 026, cenário 37): escritório novo tem os quatro papéis, desligados, com a versão 1 publicada.
 func TestPapeisProntos(t *testing.T) {
 	a := novoAmbiente(t)
 	for range 2 { // repetir não duplica
 		por := a.listar(t, "atend-a")
-		if len(por) != 2 {
-			t.Fatalf("papéis = %v, quero 2", por)
+		if len(por) != 4 {
+			t.Fatalf("papéis = %v, quero 4", por)
 		}
-		for _, p := range []string{PapelAtendimento, PapelOperador} {
+		for _, p := range []string{PapelAtendimento, PapelOperador, PapelLeitor, PapelAvisoCliente} {
 			if g := por[p]; g.Ligado || g.VersaoPublicada != 1 {
 				t.Errorf("%s = %+v, quero desligado na versão 1", p, g)
 			}
