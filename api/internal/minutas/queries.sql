@@ -5,7 +5,7 @@
 -- (reenviar é tentar ler de novo).
 INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)
 VALUES (@tenant_id, sqlc.narg(contato_id), @tipo, @nome_arquivo, @mime, @tamanho, @sha256, @criado_por)
-ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo <> 'estilo' DO UPDATE SET
+ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo NOT IN ('estilo', 'revisao') DO UPDATE SET
     estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
     motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END
 RETURNING *;
@@ -32,7 +32,7 @@ WHERE tenant_id = @tenant_id AND id = @id AND estado = 'extraindo'
 RETURNING *;
 
 -- name: ListarDocumentosContato :many
-SELECT id, nome_arquivo, mime, tamanho, paginas, estado, motivo, criado_por, criado_em
+SELECT id, nome_arquivo, mime, tamanho, paginas, estado, motivo, sigiloso, criado_por, criado_em
 FROM arquivos_minuta
 WHERE tenant_id = @tenant_id AND contato_id = @contato_id AND tipo = 'processo'
 ORDER BY criado_em DESC, id DESC;
@@ -65,10 +65,12 @@ UPDATE modelos_peca SET ativo = false WHERE tenant_id = @tenant_id AND id = @id 
 
 -- name: CriarMinuta :one
 -- Mesma chave de idempotência devolve a minuta que já existe; criada indica se nasceu agora.
+-- sigilosa: pedida pelo advogado ou, sozinha, quando algum documento escolhido é sigiloso.
 INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por,
-    lote_id)
+    lote_id, sigilosa)
 VALUES (@tenant_id, @contato_id, sqlc.narg(modelo_id), @titulo, @instrucao, @documento_ids::uuid[], @chave_idempotencia,
-    sqlc.narg(criada_por), sqlc.narg(lote_id))
+    sqlc.narg(criada_por), sqlc.narg(lote_id), @sigilosa::boolean OR EXISTS (SELECT 1 FROM arquivos_minuta a
+        WHERE a.tenant_id = @tenant_id AND a.id = ANY(@documento_ids::uuid[]) AND a.sigiloso))
 ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
 RETURNING *, (xmax = 0)::boolean AS criada;
 
@@ -76,9 +78,11 @@ RETURNING *, (xmax = 0)::boolean AS criada;
 SELECT * FROM minutas WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: ListarMinutasContato :many
+-- Sigilosa só aparece para quem criou ou para o admin (as duas listas).
 -- Cursor (criada_em, id) da última linha da página anterior; nulos na primeira página.
 SELECT * FROM minutas
 WHERE tenant_id = @tenant_id AND contato_id = @contato_id
+  AND (NOT sigilosa OR @admin::boolean OR criada_por = sqlc.narg(usuario_id)::uuid)
   AND (sqlc.narg(cursor_em)::timestamptz IS NULL OR (criada_em, id) < (sqlc.narg(cursor_em), sqlc.narg(cursor_id)::uuid))
 ORDER BY criada_em DESC, id DESC
 LIMIT @limite;
@@ -86,6 +90,7 @@ LIMIT @limite;
 -- name: ListarMinutas :many
 SELECT * FROM minutas
 WHERE tenant_id = @tenant_id
+  AND (NOT sigilosa OR @admin::boolean OR criada_por = sqlc.narg(usuario_id)::uuid)
   AND (sqlc.narg(cursor_em)::timestamptz IS NULL OR (criada_em, id) < (sqlc.narg(cursor_em), sqlc.narg(cursor_id)::uuid))
 ORDER BY criada_em DESC, id DESC
 LIMIT @limite;
@@ -266,3 +271,81 @@ SELECT v.conteudo, m.contato_id FROM lotes_minuta l
 JOIN minutas m ON m.tenant_id = l.tenant_id AND m.id = l.molde_minuta_id
 JOIN versoes_minuta v ON v.tenant_id = m.tenant_id AND v.minuta_id = m.id AND v.numero = m.versao_atual
 WHERE l.tenant_id = @tenant_id AND l.id = @lote_id AND l.estado <> 'aguardando_molde';
+
+-- name: MarcarSigiloDocumento :one
+-- Só o PDF do processo tem sigilo. Sem linha: não achou (404).
+UPDATE arquivos_minuta SET sigiloso = @sigiloso
+WHERE tenant_id = @tenant_id AND id = @id AND tipo = 'processo'
+RETURNING *;
+
+-- name: ContarSigilososLote :one
+-- Lote nunca é sigiloso: o pedir recusa (422) se algum documento escolhido for sigiloso.
+SELECT count(*) FROM arquivos_minuta WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND sigiloso;
+
+-- name: ApagarMinuta :one
+-- Apaga a minuta (as versões vão em cascata) e devolve os documentos dela para ApagarDocumentosOrfaos, na mesma
+-- transação. Molde de lote não se apaga: volta molde = true e nada some (409). Sem linha: não achou (404).
+WITH alvo AS (
+    SELECT m.id, m.documento_ids,
+        EXISTS (SELECT 1 FROM lotes_minuta l WHERE l.tenant_id = m.tenant_id AND l.molde_minuta_id = m.id) AS molde
+    FROM minutas m WHERE m.tenant_id = @tenant_id AND m.id = @id
+    FOR UPDATE
+), apagada AS (
+    DELETE FROM minutas m USING alvo WHERE m.tenant_id = @tenant_id AND m.id = alvo.id AND NOT alvo.molde
+)
+SELECT alvo.documento_ids::uuid[] AS documento_ids, alvo.molde::boolean AS molde FROM alvo;
+
+-- name: ApagarDocumentosOrfaos :many
+-- Dos documentos dados, apaga os que nenhuma minuta usa e devolve o sha256 para o back apagar do disco depois do commit.
+DELETE FROM arquivos_minuta a
+WHERE a.tenant_id = @tenant_id AND a.id = ANY(@ids::uuid[]) AND a.tipo = 'processo'
+  AND NOT EXISTS (SELECT 1 FROM minutas m WHERE m.tenant_id = a.tenant_id AND a.id = ANY(m.documento_ids))
+RETURNING a.id, a.sha256;
+
+-- name: CriarPecaRevisao :one
+-- Peça enviada para revisão: o mesmo arquivo do mesmo advogado é a mesma peça; o ilegível volta a extraindo.
+INSERT INTO arquivos_minuta (tenant_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)
+VALUES (@tenant_id, 'revisao', @nome_arquivo, @mime, @tamanho, @sha256, @criado_por)
+ON CONFLICT (tenant_id, criado_por, sha256) WHERE tipo = 'revisao' DO UPDATE SET
+    estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
+    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END
+RETURNING *;
+
+-- name: CriarRevisao :one
+-- Mesma chave devolve a revisão que já existe; criada indica se nasceu agora (só então o back enfileira o job).
+INSERT INTO revisoes_peca (tenant_id, arquivo_id, chave_idempotencia, criado_por)
+VALUES (@tenant_id, @arquivo_id, @chave_idempotencia, @criado_por)
+ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING *, (xmax = 0)::boolean AS criada;
+
+-- name: ListarRevisoes :many
+-- As revisões de quem pede, com o arquivo. Cursor (criado_em, id) da última linha; nulos na primeira página.
+SELECT sqlc.embed(r), sqlc.embed(a) FROM revisoes_peca r
+JOIN arquivos_minuta a ON a.tenant_id = r.tenant_id AND a.id = r.arquivo_id
+WHERE r.tenant_id = @tenant_id AND r.criado_por = @criado_por
+  AND (sqlc.narg(cursor_em)::timestamptz IS NULL OR (r.criado_em, r.id) < (sqlc.narg(cursor_em), sqlc.narg(cursor_id)::uuid))
+ORDER BY r.criado_em DESC, r.id DESC
+LIMIT @limite;
+
+-- name: AcharRevisao :one
+-- Só quem enviou vê; o job passa o criado_por da própria revisão.
+SELECT sqlc.embed(r), sqlc.embed(a) FROM revisoes_peca r
+JOIN arquivos_minuta a ON a.tenant_id = r.tenant_id AND a.id = r.arquivo_id
+WHERE r.tenant_id = @tenant_id AND r.id = @id AND r.criado_por = @criado_por;
+
+-- name: ConcluirRevisao :execrows
+-- revisando -> pronta, uma vez só: o job repetido não sobrescreve.
+UPDATE revisoes_peca SET estado = 'pronta', apontamentos = @apontamentos, tokens_entrada = @tokens_entrada,
+    tokens_saida = @tokens_saida, custo_centavos = @custo_centavos
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'revisando';
+
+-- name: FalharRevisao :execrows
+UPDATE revisoes_peca SET estado = 'falhou', motivo = @motivo, tokens_entrada = @tokens_entrada,
+    tokens_saida = @tokens_saida, custo_centavos = @custo_centavos
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'revisando';
+
+-- name: RetomarRevisao :one
+-- Tentar de novo: só de falhou, só de quem enviou. Sem linha: não achou ou não estava em falhou.
+UPDATE revisoes_peca SET estado = 'revisando', motivo = ''
+WHERE tenant_id = @tenant_id AND id = @id AND criado_por = @criado_por AND estado = 'falhou'
+RETURNING *;
