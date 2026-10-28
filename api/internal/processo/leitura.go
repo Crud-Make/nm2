@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -38,7 +39,6 @@ func (AvisarMovimentacaoArgs) InsertOpts() river.InsertOpts {
 type ParaLer struct {
 	ID, ProcessoID, ContatoID pgtype.UUID
 	NumeroCNJ, Texto          string
-	ContatoCanal              string
 	Data                      time.Time
 	Ativo, Segredo            bool
 	Lida                      bool // já tem leitura, do agente ou da equipe
@@ -70,7 +70,7 @@ func MovimentacaoParaLer(ctx context.Context, b db.DBTX, tenant, id pgtype.UUID)
 	}
 	return ParaLer{
 		ID: l.ID, ProcessoID: l.ProcessoID, ContatoID: l.ContatoID, NumeroCNJ: l.NumeroCnj, Texto: l.Texto,
-		ContatoCanal: l.ContatoCanal, Data: l.DataMovimento.Time, Ativo: l.Situacao == "ativo", Segredo: l.SegredoJustica,
+		Data: l.DataMovimento.Time, Ativo: l.Situacao == "ativo", Segredo: l.SegredoJustica,
 		Lida: l.LeituraID.Valid,
 	}, nil
 }
@@ -80,9 +80,9 @@ func MovimentacaoParaLer(ctx context.Context, b db.DBTX, tenant, id pgtype.UUID)
 func GravarLeitura(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], tenant pgtype.UUID, m ParaLer, l Leitura) (bool, error) {
 	q := db.New(tx)
 	_, err := q.GravarLeitura(ctx, db.GravarLeituraParams{
-		TenantID: tenant, MovimentacaoID: m.ID, Situacao: l.Situacao, Tipo: texto(l.Tipo),
-		ResumoEquipe: texto(l.ResumoEquipe), ResumoCliente: texto(l.ResumoCliente), Modelo: l.Modelo,
-		TokensEntrada: int32(l.TokensEntrada), TokensSaida: int32(l.TokensSaida), CustoCentavos: l.CustoCentavos, //nolint:gosec // tokens de uma chamada cabem em int32
+		TenantID: tenant, MovimentacaoID: m.ID, Situacao: l.Situacao, Tipo: textoDaLeitura(l.Tipo),
+		ResumoEquipe: textoDaLeitura(l.ResumoEquipe), ResumoCliente: textoDaLeitura(l.ResumoCliente), Modelo: textoDaLeitura(l.Modelo),
+		TokensEntrada: int32(l.TokensEntrada), TokensSaida: int32(l.TokensSaida), CustoCentavos: custoDaLeitura(l.CustoCentavos), //nolint:gosec // tokens de uma chamada cabem em int32
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -109,7 +109,14 @@ func GravarLeitura(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], t
 	return true, nil
 }
 
-func texto(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
+func textoDaLeitura(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
+
+// custoDaLeitura grava o custo em numeric, como as minutas.
+func custoDaLeitura(v float64) pgtype.Numeric {
+	var n pgtype.Numeric
+	_ = n.ScanScientific(strconv.FormatFloat(v, 'f', 4, 64)) // FormatFloat sempre produz um decimal válido
+	return n
+}
 
 // Tipos que o robô não conta ao cliente: quem dá a notícia é o advogado (cenário 32).
 var tiposDeMerito = []string{"sentenca", "acordao"}

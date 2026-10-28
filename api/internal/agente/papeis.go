@@ -51,7 +51,7 @@ type Nicho struct {
 	Operador     string
 	Leitor       string
 	AvisoCliente string
-	Palavras    []string // passam a conversa ao advogado sem modelo; só no Atendimento
+	Palavras     []string // passam a conversa ao advogado sem modelo; só no Atendimento
 }
 
 // Agente é o papel como a tela Agente o mostra (contrato, schema Agente).

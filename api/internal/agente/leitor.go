@@ -37,7 +37,9 @@ func NewLeitor(pool *pgxpool.Pool, modelo ia.Modelo, tetoPadraoDolares float64, 
 }
 
 // Timeout cobre duas chamadas ao modelo (a 2ª é a correção), cada uma com o teto de 120 s do pacote ia.
-func (*Leitor) Timeout(*river.Job[processo.LerMovimentacaoArgs]) time.Duration { return 5 * time.Minute }
+func (*Leitor) Timeout(*river.Job[processo.LerMovimentacaoArgs]) time.Duration {
+	return 5 * time.Minute
+}
 
 // Work atende a interface do River; o trabalho fica em ler, testável com a fila do teste.
 func (l *Leitor) Work(ctx context.Context, job *river.Job[processo.LerMovimentacaoArgs]) error {

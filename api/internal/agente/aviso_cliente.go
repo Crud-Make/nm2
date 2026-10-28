@@ -13,6 +13,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/aviso"
+	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 )
@@ -37,7 +38,9 @@ func NewAvisoCliente(d Dependencias, template TemplateDoAviso) *AvisoCliente {
 }
 
 // Timeout cobre o classificador dos vetos e o envio à Meta.
-func (*AvisoCliente) Timeout(*river.Job[processo.AvisarMovimentacaoArgs]) time.Duration { return 5 * time.Minute }
+func (*AvisoCliente) Timeout(*river.Job[processo.AvisarMovimentacaoArgs]) time.Duration {
+	return 5 * time.Minute
+}
 
 // Work só avisa com os dois papéis ligados (cenário 37); fora do horário, espera sem gastar tentativa (cenário 34).
 func (a *AvisoCliente) Work(ctx context.Context, job *river.Job[processo.AvisarMovimentacaoArgs]) error {
@@ -108,7 +111,11 @@ func (a *AvisoCliente) avisar(ctx context.Context, tenant pgtype.UUID, p process
 func (a *AvisoCliente) conversaDoContato(ctx context.Context, tenant pgtype.UUID, p processo.ParaAvisar) (conversa.Resumo, error) {
 	var c conversa.Resumo
 	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
-		id, err := conversa.IniciarLead(ctx, tx, tenant, p.ContatoID, p.Canal, "", "", "")
+		f, err := contato.LerFicha(ctx, tx, tenant, p.ContatoID)
+		if err != nil {
+			return err
+		}
+		id, err := conversa.IniciarLead(ctx, tx, tenant, p.ContatoID, f.Canal, "", "", "")
 		if err != nil {
 			return err
 		}
