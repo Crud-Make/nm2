@@ -3,7 +3,7 @@ package advocacia
 import "testing"
 
 func TestInstrucoesEmbutidas(t *testing.T) {
-	if Atendimento == "" || Operador == "" {
+	if Atendimento == "" || Operador == "" || Leitor == "" || AvisoCliente == "" {
 		t.Fatal("instruções do nicho vazias")
 	}
 	ps := Palavras()
