@@ -56,7 +56,14 @@ describe("MenuLateral", () => {
     expect(screen.queryByText("CRM")).toBeNull();
     expect(screen.queryByText("Agenda")).toBeNull();
     const nomes = screen.getAllByRole("link").map((link) => link.textContent);
-    expect(nomes).toEqual(["Caixa de entrada", "MinutoNM", "Agente", "Conexões", "Templates"]);
+    expect(nomes).toEqual([
+      "Caixa de entrada",
+      "MinutoNM",
+      "Agente",
+      "Conhecimento",
+      "Conexões",
+      "Templates",
+    ]);
   });
 
   it("o título de Canais fecha e abre o grupo", async () => {

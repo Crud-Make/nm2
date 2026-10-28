@@ -10,6 +10,7 @@ import {
   type EstadoDoPapel,
 } from "./estado";
 import { criarHandlersDosAtendimentos } from "./atendimentos";
+import { criarHandlersDosMateriais } from "./materiais";
 import { criarHandlersDoTeste } from "./teste";
 import { criarHandlersDoUso } from "./uso";
 
@@ -131,5 +132,6 @@ export function criarHandlersDoAgente({
     ...criarHandlersDoTeste({ latencia }),
     ...criarHandlersDoUso({ latencia }),
     ...criarHandlersDosAtendimentos({ latencia }),
+    ...criarHandlersDosMateriais({ latencia }),
   ];
 }

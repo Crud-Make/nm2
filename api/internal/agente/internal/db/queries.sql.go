@@ -255,6 +255,22 @@ func (q *Queries) GarantirPapeis(ctx context.Context, arg GarantirPapeisParams) 
 	return result.RowsAffected(), nil
 }
 
+const iDDoPapel = `-- name: IDDoPapel :one
+SELECT id FROM agentes WHERE tenant_id = $1 AND papel = $2
+`
+
+type IDDoPapelParams struct {
+	TenantID pgtype.UUID
+	Papel    string
+}
+
+func (q *Queries) IDDoPapel(ctx context.Context, arg IDDoPapelParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, iDDoPapel, arg.TenantID, arg.Papel)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lerAtendimento = `-- name: LerAtendimento :one
 SELECT t.id, t.conversa_id, t.mensagem_gatilho_id, t.resultado, t.motivo, t.vetos, t.ferramentas,
        v.numero AS versao, t.iniciado_em, t.terminado_em

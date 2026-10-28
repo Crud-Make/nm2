@@ -4,6 +4,7 @@ import { useAgentes } from "../api/agentes";
 import type { BuscaDoAgente } from "../busca";
 import { AbaAtendimentos } from "./aba-atendimentos";
 import { AbasDoAgente } from "./abas-do-agente";
+import { MateriaisDoAtendimento } from "./materiais-do-atendimento";
 import { SecaoDoPapel } from "./secao-do-papel";
 import { UsoDoMes } from "./uso-do-mes";
 
@@ -46,6 +47,7 @@ export function TelaDoAgente({ admin, busca, aoMudar }: Props) {
           ))}
         </ul>
       )}
+      <MateriaisDoAtendimento admin={admin} />
     </main>
   );
 }

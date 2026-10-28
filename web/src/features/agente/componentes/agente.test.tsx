@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { delay, http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -8,7 +8,20 @@ import { estadoInicial } from "../mocks/estado";
 import { criarHandlersDoAgente } from "../mocks/handlers";
 import { TelaDoAgente } from "./tela-do-agente";
 
-const servidor = setupServer();
+const MATERIAL = {
+  id: "00000000-0000-4000-8000-000000000001",
+  nome: "FAQ do escritório",
+  tipo: "faq",
+  estado: "pronta",
+  criadaEm: "2026-10-20T13:29:00Z",
+  atualizadaEm: "2026-10-20T13:30:00Z",
+};
+
+// base de todos os testes: um material pronto e nenhum escolhido
+const servidor = setupServer(
+  http.get("*/v1/conhecimento/fontes", () => HttpResponse.json({ itens: [MATERIAL] })),
+  http.get("*/v1/agentes/:papel/fontes-conhecimento", () => HttpResponse.json({ fonteIds: [] })),
+);
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   cleanup();
@@ -104,5 +117,28 @@ describe("TelaDoAgente", () => {
     servidor.use(http.get("*/v1/agentes", () => new HttpResponse(null, { status: 503 })));
     montar(true);
     expect((await screen.findByRole("alert")).textContent).toContain("Não foi possível ler");
+  });
+});
+
+describe("Materiais do Atendimento", () => {
+  it("admin escolhe os materiais do Atendimento e salva", async () => {
+    servidor.use(...criarHandlersDoAgente());
+    montar(true);
+    const caixa = (await screen.findByLabelText("FAQ do escritório")) as HTMLInputElement;
+    const salvar = screen.getByRole("button", { name: "Salvar materiais" }) as HTMLButtonElement;
+    expect(salvar.disabled).toBe(true);
+    fireEvent.click(caixa);
+    expect(salvar.disabled).toBe(false);
+    fireEvent.click(salvar);
+    await waitFor(() => expect(salvar.disabled).toBe(true));
+    expect(caixa.checked).toBe(true);
+  });
+
+  it("quem não é admin só vê a escolha", async () => {
+    servidor.use(...criarHandlersDoAgente());
+    montar(false);
+    const caixa = (await screen.findByLabelText("FAQ do escritório")) as HTMLInputElement;
+    expect(caixa.disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Salvar materiais" })).toBeNull();
   });
 });

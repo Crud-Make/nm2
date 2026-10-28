@@ -1,7 +1,7 @@
 # Postgres local para rodar o NM 2.0 na máquina. Os testes rodam no CI, não aqui (decisão 002).
 services:
   postgres:
-    image: postgres:18
+    image: pgvector/pgvector:0.8.1-pg18
     environment:
       POSTGRES_USER: nm
       POSTGRES_PASSWORD: nm-local

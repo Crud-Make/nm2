@@ -80,6 +80,9 @@ var fabricas = map[string]fabrica{
 	"/v1/automacoes/{id}/duplicar": automacaoDoB,
 	// Atendimento do agente do B: 404 sem ler as mensagens (spec 024, cenário 11).
 	"/v1/atendimentos/{id}": atendimentoDoB,
+	// Fonte de conhecimento do B: editar, arquivar e reindexar dão 404 sem tocar nela nem chamar a OpenAI (spec 022).
+	"/v1/conhecimento/fontes/{id}":           fonteConhecimentoDoB,
+	"/v1/conhecimento/fontes/{id}/reindexar": fonteConhecimentoDoB,
 }
 
 // semRecursoDeOutroTenant são as rotas cujo parâmetro não aponta recurso de um escritório: o valor é um nome fixo e a
@@ -93,6 +96,7 @@ var semRecursoDeOutroTenant = map[string]string{
 	"/v1/agentes/{papel}/publicar":                  "{papel} é atendimento ou operador; agente.TestVersoesSegurancaETenant",
 	"/v1/agentes/{papel}/versoes":                   "{papel} é atendimento ou operador; agente.TestVersoesSegurancaETenant",
 	"/v1/agentes/{papel}/versoes/{numero}/reverter": "{numero} conta por escritório; agente.TestVersoesSegurancaETenant",
+	"/v1/agentes/{papel}/fontes-conhecimento":       "{papel} é atendimento; conhecimento.TestFontesDoAgenteSoDoTenant prova que A não lê nem usa fonte do B",
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {

@@ -53,6 +53,8 @@ type Dependencias struct {
 	Nicho     Nicho // as palavras do nicho entram no detector junto com as do escritório (cenário 32)
 	// TetoPadraoDolares é o teto mensal da IA de quem não tem teto próprio; 0 = sem limite (spec 023).
 	TetoPadraoDolares float64
+	// Conhecimento é opcional: nil, a consulta à base nunca entra no turno.
+	Conhecimento Conhecimento
 }
 
 // Turno é o worker do job agente.turno: o agente de Atendimento responde a conversa.

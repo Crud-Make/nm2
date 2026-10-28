@@ -261,3 +261,6 @@ SELECT u.nome::text AS nome, u.vezes, COALESCE(f.falhas, 0)::bigint AS falhas
 FROM usadas u
 LEFT JOIN falhas f ON f.nome = u.nome
 ORDER BY u.vezes DESC, u.nome;
+
+-- name: IDDoPapel :one
+SELECT id FROM agentes WHERE tenant_id = @tenant_id AND papel = @papel;

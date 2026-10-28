@@ -114,8 +114,22 @@ sql:
         package: db
         out: internal/minutas/internal/db
         sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/conhecimento/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/conhecimento/internal/db
+        sql_package: pgx/v5
 overrides:
   go:
+    # vector vai e volta como texto '[0.1,...]' com cast no SQL: sem dependência para o tipo.
+    overrides:
+      - db_type: vector
+        go_type: string
+      - db_type: public.vector
+        go_type: string
     rename:
       arquivos_minutum: ArquivoMinuta
       versoes_minutum: VersaoMinuta

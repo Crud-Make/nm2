@@ -24,6 +24,7 @@ import { TelaDeDestinos } from "@/features/webhook-de-saida";
 import { TelaDeAutomacoes } from "@/features/automacoes";
 import { TelaDeTemplates } from "@/features/templates";
 import { TelaDoAgente, validarBuscaDoAgente, type BuscaDoAgente } from "@/features/agente";
+import { TelaDoConhecimento } from "@/features/conhecimento";
 import { CentralDeAvisos } from "@/features/avisos";
 import { PaginaDoMinutoNM } from "@/features/minutonm";
 import { EditorDaMinuta } from "@/features/minutonm/editor";
@@ -178,6 +179,15 @@ const agente = createRoute({
   },
 });
 
+const conhecimento = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/conhecimento",
+  component: function RotaConhecimento() {
+    const { usuario } = conhecimento.useRouteContext();
+    return <TelaDoConhecimento admin={usuario.papel === "admin"} />;
+  },
+});
+
 const avisos = createRoute({
   getParentRoute: () => autenticada,
   path: "/avisos",
@@ -231,6 +241,7 @@ export function criarRouter(queryClient: QueryClient) {
         conexoes,
         templates,
         agente,
+        conhecimento,
         avisos,
         minutonm,
         agenda,
