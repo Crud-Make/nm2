@@ -65,10 +65,35 @@ func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGera
 	if len(caso)+len(estrutura) > maxCharsContexto {
 		return contextoGeracao{}, motivoFalha("O contexto passou do limite do modelo; escolha menos documentos.")
 	}
-	anon := novoAnonimizador(ficha.Nome)
+	return tarjarContexto(mi.Sigilosa, ficha.Nome, caso, estrutura, docs, in)
+}
+
+// tarjarContexto anonimiza tudo e barra a geração se a tarja deixar dado pessoal para trás (item 14).
+func tarjarContexto(sigilosa bool, nome, caso, estrutura string, docs []db.ListarTextosDocumentosRow, in insumos) (contextoGeracao, error) {
+	anon := novoAnonimizador(nome)
+	if sigilosa {
+		anon = novoAnonimizadorSigiloso(nome)
+	}
+	if err := guardarDocumentos(anon, docs); err != nil {
+		return contextoGeracao{}, err
+	}
+	casoTarjado, err := anon.tarjarGuardado(caso, "do pedido ou das conversas")
+	if err != nil {
+		return contextoGeracao{}, motivoFalha(err.Error())
+	}
 	in.orientacoes = tarjarTodos(anon, in.orientacoes)
 	in.trechosEstilo = tarjarTodos(anon, in.trechosEstilo)
-	return contextoGeracao{caso: anon.tarjar(caso), estrutura: anon.tarjar(estrutura), insumos: in, anon: anon}, nil
+	return contextoGeracao{caso: casoTarjado, estrutura: anon.tarjar(estrutura), insumos: in, anon: anon}, nil
+}
+
+// guardarDocumentos confere cada documento antes do caso inteiro, para o motivo dizer qual arquivo conferir.
+func guardarDocumentos(anon *anonimizador, docs []db.ListarTextosDocumentosRow) error {
+	for _, d := range docs {
+		if _, err := anon.tarjarGuardado(d.Texto, d.NomeArquivo); err != nil {
+			return motivoFalha(err.Error())
+		}
+	}
+	return nil
 }
 
 // escreverCaso é o pedido, o cliente, os resumos e os documentos, ainda com os dados reais.
