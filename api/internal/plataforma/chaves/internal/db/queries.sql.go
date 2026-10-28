@@ -10,50 +10,27 @@ import (
 )
 
 const gravarChave = `-- name: GravarChave :exec
-INSERT INTO chaves_plataforma (provedor, cifrada, final, trocada_por)
-VALUES ($1, $2, $3, $4)
+INSERT INTO chaves_plataforma (provedor, cifrada, trocada_por)
+VALUES ($1, $2, $3)
 ON CONFLICT (provedor) DO UPDATE
-SET cifrada = EXCLUDED.cifrada, final = EXCLUDED.final, trocada_por = EXCLUDED.trocada_por, trocada_em = now()
+SET cifrada = EXCLUDED.cifrada, trocada_por = EXCLUDED.trocada_por, trocada_em = now()
 `
 
 type GravarChaveParams struct {
 	Provedor   string
 	Cifrada    []byte
-	Final      string
 	TrocadaPor string
 }
 
 // Corrida: última gravação vence.
 func (q *Queries) GravarChave(ctx context.Context, arg GravarChaveParams) error {
-	_, err := q.db.Exec(ctx, gravarChave,
-		arg.Provedor,
-		arg.Cifrada,
-		arg.Final,
-		arg.TrocadaPor,
-	)
+	_, err := q.db.Exec(ctx, gravarChave, arg.Provedor, arg.Cifrada, arg.TrocadaPor)
 	return err
-}
-
-const lerChave = `-- name: LerChave :one
-SELECT provedor, cifrada, final, trocada_por, trocada_em FROM chaves_plataforma WHERE provedor = $1
-`
-
-func (q *Queries) LerChave(ctx context.Context, provedor string) (ChavesPlataforma, error) {
-	row := q.db.QueryRow(ctx, lerChave, provedor)
-	var i ChavesPlataforma
-	err := row.Scan(
-		&i.Provedor,
-		&i.Cifrada,
-		&i.Final,
-		&i.TrocadaPor,
-		&i.TrocadaEm,
-	)
-	return i, err
 }
 
 const listarChaves = `-- name: ListarChaves :many
 
-SELECT provedor, cifrada, final, trocada_por, trocada_em FROM chaves_plataforma ORDER BY provedor
+SELECT provedor, cifrada, trocada_por, trocada_em FROM chaves_plataforma ORDER BY provedor
 `
 
 // Tabela da plataforma, sem tenant_id (decisão 013): nenhuma query filtra por tenant.
@@ -69,7 +46,6 @@ func (q *Queries) ListarChaves(ctx context.Context) ([]ChavesPlataforma, error) 
 		if err := rows.Scan(
 			&i.Provedor,
 			&i.Cifrada,
-			&i.Final,
 			&i.TrocadaPor,
 			&i.TrocadaEm,
 		); err != nil {

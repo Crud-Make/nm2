@@ -97,7 +97,6 @@ type CanaisWhatsapp struct {
 type ChavesPlataforma struct {
 	Provedor   string
 	Cifrada    []byte
-	Final      string
 	TrocadaPor string
 	TrocadaEm  pgtype.Timestamptz
 }

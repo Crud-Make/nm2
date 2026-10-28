@@ -4,7 +4,9 @@ package chaves
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"sync"
 	"time"
 
@@ -33,8 +35,12 @@ const (
 	Nenhuma Origem = "nenhuma"
 )
 
-// validade é o teto do cache (decisão 013): a troca em outro processo vale em até 60 s.
-const validade = 60 * time.Second
+// validade é o teto do cache (decisão 013): a troca em outro processo vale em até 60 s. respiro é quanto o .env vale
+// sozinho com o banco fora, para cada chamada à IA não virar uma consulta que falha.
+const (
+	validade = 60 * time.Second
+	respiro  = 10 * time.Second
+)
 
 // armazem é o que a Fonte e os casos de uso pedem ao banco; *db.Queries cumpre, o teste troca por um falso.
 type armazem interface {
@@ -58,11 +64,11 @@ type Fonte struct {
 	env   map[Provedor]string
 	agora func() time.Time
 
-	mu       sync.Mutex
-	cache    map[Provedor]emUso
-	lidaEm   time.Time
-	geracao  int // sobe a cada troca: leitura iniciada antes dela não grava o cache
-	recusada map[Provedor]bool
+	mu        sync.Mutex
+	cache     map[Provedor]emUso
+	validoAte time.Time
+	geracao   int // sobe a cada troca: leitura iniciada antes dela não grava o cache
+	recusada  map[Provedor]bool
 }
 
 func novaFonte(banco armazem, c *cifra.Cifra, env map[Provedor]string) *Fonte {
@@ -83,11 +89,17 @@ type Chaveiro struct {
 // Chave devolve a chave em uso, vazia quando falta.
 func (c Chaveiro) Chave(ctx context.Context) string { return c.f.atual(ctx)[c.p].chave }
 
-// Marcar guarda em memória se a última chamada real ao provedor recusou a chave (estado "invalida").
-func (c Chaveiro) Marcar(recusada bool) {
+// Resultado recebe o status HTTP da última chamada real ao provedor: 401/403 deixam a chave "invalida", 200 a
+// limpa; o resto (429, 5xx) não diz nada da chave.
+func (c Chaveiro) Resultado(status int) {
 	c.f.mu.Lock()
 	defer c.f.mu.Unlock()
-	c.f.recusada[c.p] = recusada
+	switch status {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		c.f.recusada[c.p] = true
+	case http.StatusOK:
+		c.f.recusada[c.p] = false
+	}
 }
 
 // Tem diz se há chave em uso; é o TemChaveIA da tela Agente.
@@ -95,29 +107,41 @@ func (c Chaveiro) Tem(ctx context.Context) bool { return c.Chave(ctx) != "" }
 
 func (f *Fonte) atual(ctx context.Context) map[Provedor]emUso {
 	f.mu.Lock()
-	if f.cache != nil && f.agora().Sub(f.lidaEm) < validade {
+	if f.cache != nil && f.agora().Before(f.validoAte) {
 		defer f.mu.Unlock()
 		return f.cache
 	}
 	geracao := f.geracao
 	f.mu.Unlock()
-	return f.recarregar(ctx, geracao)
+	uso, err := f.ler(ctx)
+	prazo := validade
+	if err != nil {
+		// Quem usa a chave não para: vale o .env, e o banco só é tentado de novo depois de um respiro.
+		slog.ErrorContext(ctx, "chaves: ler do banco; vale o .env", "erro", err)
+		uso, prazo = f.doEnv(), respiro
+	}
+	f.guardar(geracao, uso, prazo)
+	return uso
 }
 
-// lerAgora ignora o cache e o renova.
-func (f *Fonte) lerAgora(ctx context.Context) map[Provedor]emUso {
+// lerAgora ignora o cache e o renova; banco fora vira erro, para a tela não mostrar origem errada.
+func (f *Fonte) lerAgora(ctx context.Context) (map[Provedor]emUso, error) {
 	f.mu.Lock()
 	geracao := f.geracao
 	f.mu.Unlock()
-	return f.recarregar(ctx, geracao)
+	uso, err := f.ler(ctx)
+	if err != nil {
+		return nil, err
+	}
+	f.guardar(geracao, uso, validade)
+	return uso, nil
 }
 
-// recarregar lê o banco fora do lock; banco fora do ar vale o .env sem guardar, para a próxima chamada tentar de novo.
-func (f *Fonte) recarregar(ctx context.Context, geracao int) map[Provedor]emUso {
+// ler consulta o banco fora do lock; a chave que não decifra (CHAVE_CIFRA trocada) cede ao .env.
+func (f *Fonte) ler(ctx context.Context) (map[Provedor]emUso, error) {
 	linhas, err := f.banco.ListarChaves(ctx)
 	if err != nil {
-		slog.ErrorContext(ctx, "chaves: ler do banco; vale o .env", "erro", err)
-		return f.doEnv()
+		return nil, fmt.Errorf("listar chaves: %w", err)
 	}
 	uso := f.doEnv()
 	for _, l := range linhas {
@@ -129,12 +153,16 @@ func (f *Fonte) recarregar(ctx context.Context, geracao int) map[Provedor]emUso 
 		}
 		uso[p] = emUso{chave: string(chave), origem: Tela, trocadaPor: l.TrocadaPor, trocadaEm: l.TrocadaEm.Time}
 	}
+	return uso, nil
+}
+
+// guardar só grava se nenhuma troca aconteceu durante a leitura.
+func (f *Fonte) guardar(geracao int, uso map[Provedor]emUso, prazo time.Duration) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if geracao == f.geracao {
-		f.cache, f.lidaEm = uso, f.agora()
+		f.cache, f.validoAte = uso, f.agora().Add(prazo)
 	}
-	return uso
 }
 
 func (f *Fonte) doEnv() map[Provedor]emUso {

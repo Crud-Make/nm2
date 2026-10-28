@@ -154,3 +154,16 @@ func TestTrocar_CorpoInvalido(t *testing.T) {
 		t.Error("corpo inválido chegou ao provedor")
 	}
 }
+
+func TestTrocar_CorpoChunkedGrandeDa413(t *testing.T) {
+	a := novoAmbiente(t, dono)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/v1/plataforma/chaves/anthropic",
+		strings.NewReader(`{"chave":"`+strings.Repeat("a", corpoMaxTrocar)+`"}`))
+	req.ContentLength = -1 // sem Content-Length, como no chunked: só o MaxBytesReader barra
+	req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: "token", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	resp := httptest.NewRecorder()
+	a.mux.ServeHTTP(resp, req)
+	if resp.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("chunked acima do teto = %d, quero 413", resp.Code)
+	}
+}

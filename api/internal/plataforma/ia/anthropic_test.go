@@ -203,21 +203,21 @@ func TestCustoCentavos(t *testing.T) {
 	}
 }
 
-// chaveFixa é o chaveiro do teste: guarda a última marcação para o teste conferir o estado "inválida".
+// chaveFixa é o chaveiro do teste: guarda o último status para o teste conferir que o chaveiro o recebe.
 type chaveFixa struct {
-	chave    string
-	recusada bool
+	chave  string
+	status int
 }
 
 func (c *chaveFixa) Chave(context.Context) string { return c.chave }
-func (c *chaveFixa) Marcar(recusada bool)         { c.recusada = recusada }
+func (c *chaveFixa) Resultado(status int)         { c.status = status }
 
-func TestConversar_MarcaChaveRecusada(t *testing.T) {
+func TestConversar_EntregaOStatusAoChaveiro(t *testing.T) {
 	a := servidor(t, http.StatusUnauthorized, `{"type":"error","error":{"type":"authentication_error","message":"m"}}`, nil)
 	if _, err := a.Conversar(context.Background(), pedidoSimples()); !errors.Is(err, ErrChaveRecusada) {
 		t.Fatalf("erro = %v, quero ErrChaveRecusada", err)
 	}
-	if !a.chave.(*chaveFixa).recusada {
-		t.Error("401 não marcou a chave como recusada")
+	if got := a.chave.(*chaveFixa).status; got != http.StatusUnauthorized {
+		t.Errorf("status entregue ao chaveiro = %d, quero 401", got)
 	}
 }

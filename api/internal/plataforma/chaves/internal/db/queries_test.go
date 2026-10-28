@@ -18,19 +18,28 @@ func TestGravarChaveUltimaVence(t *testing.T) {
 	q := db.New(tx)
 
 	for _, p := range []db.GravarChaveParams{
-		{Provedor: "openai", Cifrada: []byte{1}, Final: "aaaa", TrocadaPor: "a@teste.local"},
-		{Provedor: "openai", Cifrada: []byte{2}, Final: "bbbb", TrocadaPor: "b@teste.local"},
+		{Provedor: "openai", Cifrada: []byte{1}, TrocadaPor: "a@teste.local"},
+		{Provedor: "openai", Cifrada: []byte{2}, TrocadaPor: "b@teste.local"},
 	} {
 		if err := q.GravarChave(t.Context(), p); err != nil {
 			t.Fatal(err)
 		}
 	}
-	chave, err := q.LerChave(t.Context(), "openai")
+	gravadas, err := q.ListarChaves(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(chave.Cifrada, []byte{2}) || chave.Final != "bbbb" || chave.TrocadaPor != "b@teste.local" {
-		t.Fatalf("última gravação não venceu: %+v", chave)
+	var achou bool
+	for _, c := range gravadas {
+		if c.Provedor == "openai" {
+			achou = true
+			if !bytes.Equal(c.Cifrada, []byte{2}) || c.TrocadaPor != "b@teste.local" {
+				t.Fatalf("última gravação não venceu: %+v", c)
+			}
+		}
+	}
+	if !achou {
+		t.Fatal("chave gravada não está na lista")
 	}
 	n, err := q.RemoverChave(t.Context(), "openai")
 	if err != nil || n != 1 {

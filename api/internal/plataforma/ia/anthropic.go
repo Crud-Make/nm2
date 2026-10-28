@@ -28,11 +28,11 @@ type Anthropic struct {
 	url     string
 }
 
-// Chaveiro entrega a chave em uso a cada chamada, para a troca pela tela valer sem reiniciar (spec 025), e ouve se o
-// provedor a recusou (401/403) ou aceitou.
+// Chaveiro entrega a chave em uso a cada chamada, para a troca pela tela valer sem reiniciar (spec 025), e recebe o
+// status de cada resposta do provedor: quem decide o que ele diz da chave é o chaveiro.
 type Chaveiro interface {
 	Chave(ctx context.Context) string
-	Marcar(recusada bool)
+	Resultado(status int)
 }
 
 // NovoAnthropic pede a chave ao chaveiro a cada chamada; vazia, a chamada devolve ErrChaveRecusada sem ir à rede.
@@ -86,7 +86,7 @@ func (a *Anthropic) enviar(ctx context.Context, chave string, corpo []byte) (cor
 	if err != nil {
 		return corpoResposta{}, fmt.Errorf("%w: ler resposta: %w", ErrIndisponivel, err)
 	}
-	marcar(a.chave, resp.StatusCode)
+	a.chave.Resultado(resp.StatusCode)
 	if err := erroDoStatus(resp.StatusCode, lido); err != nil {
 		return corpoResposta{}, err
 	}
@@ -117,15 +117,5 @@ func erroDoStatus(status int, corpo []byte) error {
 		return fmt.Errorf("%w: %w", ErrIndisponivel, detalhe)
 	default:
 		return fmt.Errorf("ia: pedido recusado pela API: %w", detalhe)
-	}
-}
-
-// marcar conta ao chaveiro só o que diz algo da chave: 401/403 recusou, 200 aceitou; o resto não muda o estado.
-func marcar(c Chaveiro, status int) {
-	switch status {
-	case http.StatusUnauthorized, http.StatusForbidden:
-		c.Marcar(true)
-	case http.StatusOK:
-		c.Marcar(false)
 	}
 }

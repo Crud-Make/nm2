@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -41,7 +42,7 @@ func (b *bancoFalso) ListarChaves(context.Context) ([]db.ChavesPlataforma, error
 
 func (b *bancoFalso) GravarChave(_ context.Context, a db.GravarChaveParams) error {
 	b.gravadas++
-	b.linhas[a.Provedor] = db.ChavesPlataforma{Provedor: a.Provedor, Cifrada: a.Cifrada, Final: a.Final,
+	b.linhas[a.Provedor] = db.ChavesPlataforma{Provedor: a.Provedor, Cifrada: a.Cifrada,
 		TrocadaPor: a.TrocadaPor, TrocadaEm: pgtype.Timestamptz{Time: time.Now(), Valid: true}}
 	return nil
 }
@@ -70,7 +71,7 @@ func gravada(t *testing.T, c *cifra.Cifra, p Provedor, chave string) db.ChavesPl
 	if err != nil {
 		t.Fatal(err)
 	}
-	return db.ChavesPlataforma{Provedor: string(p), Cifrada: cifrada, Final: final(chave), TrocadaPor: "dono@x.com"}
+	return db.ChavesPlataforma{Provedor: string(p), Cifrada: cifrada, TrocadaPor: "dono@x.com"}
 }
 
 func TestFonte_Precedencia(t *testing.T) {
@@ -99,18 +100,38 @@ func TestFonte_DecifrarFalhaValeEnv(t *testing.T) {
 	}
 }
 
-func TestFonte_BancoForaValeEnvSemGuardar(t *testing.T) {
+func TestFonte_BancoForaValeEnvPorUmRespiro(t *testing.T) {
 	b := novoBanco()
 	b.falha = errors.New("conexão recusada")
 	f := novaFonte(b, novaCifra(t), map[Provedor]string{Anthropic: chaveEnv})
+	agora := time.Now()
+	f.agora = func() time.Time { return agora }
 	for range 2 {
 		if got := f.De(Anthropic).Chave(t.Context()); got != chaveEnv {
 			t.Errorf("banco fora, chave = %q, quero a do .env", got)
 		}
 	}
-	if b.leituras != 2 {
-		t.Errorf("leituras = %d, quero 2: falha do banco não entra no cache", b.leituras)
+	if b.leituras != 1 {
+		t.Errorf("leituras = %d, quero 1: com o banco fora, o .env vale por um respiro", b.leituras)
 	}
+	agora = agora.Add(respiro)
+	f.De(Anthropic).Chave(t.Context())
+	if b.leituras != 2 {
+		t.Errorf("depois do respiro, leituras = %d, quero 2", b.leituras)
+	}
+	m := &Modulo{fonte: f}
+	if _, err := m.Listar(t.Context()); err == nil {
+		t.Error("tela com o banco fora = nil, quero erro (503), não a origem do .env")
+	}
+}
+
+func listar(t *testing.T, m *Modulo) []Estado {
+	t.Helper()
+	itens, err := m.Listar(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return itens
 }
 
 func TestFonte_CacheDe60s(t *testing.T) {
@@ -132,15 +153,16 @@ func TestFonte_CacheDe60s(t *testing.T) {
 
 func TestFonte_MarcarRecusadaViraInvalida(t *testing.T) {
 	m := &Modulo{fonte: novaFonte(novoBanco(), novaCifra(t), map[Provedor]string{Anthropic: chaveEnv})}
-	m.fonte.De(Anthropic).Marcar(true)
-	if e := m.Listar(t.Context())[0]; e.Estado != "invalida" || e.Origem != Env || e.Final != "WXYZ" {
+	m.fonte.De(Anthropic).Resultado(http.StatusUnauthorized)
+	m.fonte.De(Anthropic).Resultado(http.StatusInternalServerError) // 5xx não diz nada da chave
+	if e := listar(t, m)[0]; e.Estado != "invalida" || e.Origem != Env || e.Final != "WXYZ" {
 		t.Errorf("depois de 401, estado = %+v, quero invalida, env, WXYZ", e)
 	}
-	m.fonte.De(Anthropic).Marcar(false)
-	if e := m.Listar(t.Context())[0]; e.Estado != "configurada" {
+	m.fonte.De(Anthropic).Resultado(http.StatusOK)
+	if e := listar(t, m)[0]; e.Estado != "configurada" {
 		t.Errorf("depois de 200, estado = %q, quero configurada", e.Estado)
 	}
-	if e := m.Listar(t.Context())[1]; e.Estado != "faltando" || e.Origem != Nenhuma || e.Final != "" {
+	if e := listar(t, m)[1]; e.Estado != "faltando" || e.Origem != Nenhuma || e.Final != "" {
 		t.Errorf("sem chave, estado = %+v, quero faltando, nenhuma, sem final", e)
 	}
 }

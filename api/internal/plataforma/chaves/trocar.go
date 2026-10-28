@@ -20,7 +20,7 @@ func (m *Modulo) Trocar(ctx context.Context, quem sessao.Identidade, p Provedor,
 		return Estado{}, fmt.Errorf("cifrar chave: %w", err)
 	}
 	err = m.fonte.banco.GravarChave(ctx, db.GravarChaveParams{
-		Provedor: string(p), Cifrada: cifrada, Final: final(chave), TrocadaPor: quem.Email,
+		Provedor: string(p), Cifrada: cifrada, TrocadaPor: quem.Email,
 	})
 	if err != nil {
 		return Estado{}, fmt.Errorf("gravar chave: %w", err)

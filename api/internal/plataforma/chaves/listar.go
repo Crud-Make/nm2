@@ -16,13 +16,16 @@ type Estado struct {
 }
 
 // Listar lê o banco agora (sem o cache), para a tela mostrar a troca recém-feita em outro processo (cenário 1).
-func (m *Modulo) Listar(ctx context.Context) []Estado {
-	uso := m.fonte.lerAgora(ctx)
+func (m *Modulo) Listar(ctx context.Context) ([]Estado, error) {
+	uso, err := m.fonte.lerAgora(ctx)
+	if err != nil {
+		return nil, err
+	}
 	itens := make([]Estado, 0, len(provedores))
 	for _, p := range provedores {
 		itens = append(itens, m.estado(p, uso[p]))
 	}
-	return itens
+	return itens, nil
 }
 
 func (m *Modulo) estadoDe(ctx context.Context, p Provedor) Estado {

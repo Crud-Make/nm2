@@ -73,7 +73,13 @@ func recusarGrande(h http.HandlerFunc) http.HandlerFunc {
 }
 
 func (m *Modulo) listarHTTP(w http.ResponseWriter, r *http.Request) {
-	responder(w, map[string]any{"itens": m.Listar(r.Context())})
+	itens, err := m.Listar(r.Context())
+	if err != nil {
+		slog.ErrorContext(r.Context(), "chaves: listar", "erro", err)
+		sessao.Problema(w, http.StatusServiceUnavailable, "nao deu para ler as chaves agora")
+		return
+	}
+	responder(w, map[string]any{"itens": itens})
 }
 
 func (m *Modulo) trocarHTTP(w http.ResponseWriter, r *http.Request) {
@@ -87,7 +93,11 @@ func (m *Modulo) trocarHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&corpo); err != nil {
+	var grande *http.MaxBytesError
+	if err := dec.Decode(&corpo); errors.As(err, &grande) {
+		sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
+		return
+	} else if err != nil {
 		sessao.Problema(w, http.StatusBadRequest, "corpo invalido")
 		return
 	}

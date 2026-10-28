@@ -105,9 +105,9 @@ func (r roundTripperFalha) RoundTrip(*http.Request) (*http.Response, error) {
 }
 
 type chaveFixa struct {
-	chave    string
-	recusada bool
+	chave  string
+	status int
 }
 
 func (c *chaveFixa) Chave(context.Context) string { return c.chave }
-func (c *chaveFixa) Marcar(recusada bool)         { c.recusada = recusada }
+func (c *chaveFixa) Resultado(status int)         { c.status = status }
