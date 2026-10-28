@@ -46,6 +46,7 @@ type Pedido struct {
 	DocumentoIDs []pgtype.UUID
 	Chave        pgtype.UUID
 	CriadaPor    pgtype.UUID
+	Sigilosa     bool // a query também a liga sozinha quando algum documento é sigiloso
 }
 
 // Pedir grava a minuta em gerando e agenda o job na mesma transação; a mesma chave devolve a minuta que já existe.
@@ -61,7 +62,7 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		criada, err = db.New(tx).CriarMinuta(ctx, db.CriarMinutaParams{
 			TenantID: p.TenantID, ContatoID: p.ContatoID, ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao,
-			DocumentoIds: p.DocumentoIDs, ChaveIdempotencia: p.Chave, CriadaPor: p.CriadaPor,
+			DocumentoIds: p.DocumentoIDs, ChaveIdempotencia: p.Chave, CriadaPor: p.CriadaPor, Sigilosa: p.Sigilosa,
 		})
 		if err != nil {
 			return fmt.Errorf("criar minuta: %w", err)
@@ -90,7 +91,7 @@ func daCriada(r db.CriarMinutaRow) db.Minuta {
 		Instrucao: r.Instrucao, DocumentoIds: r.DocumentoIds, Estado: r.Estado, MotivoFalha: r.MotivoFalha,
 		ChaveIdempotencia: r.ChaveIdempotencia, VersaoAtual: r.VersaoAtual, TokensEntrada: r.TokensEntrada,
 		TokensSaida: r.TokensSaida, CustoCentavos: r.CustoCentavos, CriadaPor: r.CriadaPor, CriadaEm: r.CriadaEm,
-		AtualizadaEm: r.AtualizadaEm,
+		AtualizadaEm: r.AtualizadaEm, Sigilosa: r.Sigilosa,
 	}
 }
 

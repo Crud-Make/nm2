@@ -2,11 +2,15 @@ package minutas
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 
+	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
@@ -43,6 +47,60 @@ func (w *Gerador) Work(ctx context.Context, job *river.Job[GerarArgs]) error {
 	err := w.modulo.Gerar(ctx, tenant, minuta)
 	if err != nil && job.Attempt >= job.MaxAttempts {
 		return w.modulo.falhar(ctx, tenant, minuta, "Erro interno ao gerar a minuta; tente de novo.", ia.Uso{})
+	}
+	return err
+}
+
+// RevisarArgs é o job que revisa a peça (item 17); UsuarioID é quem enviou, o único que vê a revisão.
+type RevisarArgs struct {
+	TenantID  string `json:"tenant_id"`
+	RevisaoID string `json:"revisao_id"`
+	UsuarioID string `json:"usuario_id"`
+}
+
+// Kind identifica o job no River; mudar o nome órfã os jobs já na fila.
+func (RevisarArgs) Kind() string { return "minutas.revisar" }
+
+// InsertOpts limita as tentativas como na geração.
+func (RevisarArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: tentativasGerar}
+}
+
+// esperaExtracao: a peça ainda extrai; o job volta depois sem gastar tentativa.
+const esperaExtracao = 15 * time.Second
+
+// Revisor é o worker do job minutas.revisar.
+type Revisor struct {
+	river.WorkerDefaults[RevisarArgs]
+	modulo *Modulo
+}
+
+// NewRevisor liga o worker ao módulo.
+func NewRevisor(m *Modulo) *Revisor { return &Revisor{modulo: m} }
+
+// Work espera a extração, revisa e, na última tentativa, põe a revisão em falhou para não ficar presa em revisando.
+func (w *Revisor) Work(ctx context.Context, job *river.Job[RevisarArgs]) error {
+	var tenant, id, usuario pgtype.UUID
+	if tenant.Scan(job.Args.TenantID) != nil || id.Scan(job.Args.RevisaoID) != nil || usuario.Scan(job.Args.UsuarioID) != nil {
+		return river.JobCancel(errors.New("minutas.revisar: ids inválidos"))
+	}
+	l, err := db.New(w.modulo.pool).AcharRevisao(ctx, db.AcharRevisaoParams{TenantID: tenant, ID: id, CriadoPor: usuario})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && l.RevisoesPeca.Estado != RevisaoRevisando) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("achar revisão: %w", err)
+	}
+	switch l.ArquivoMinuta.Estado {
+	case arqExtraindo:
+		return river.JobSnooze(esperaExtracao)
+	case arqPronto:
+		err = w.modulo.Revisar(ctx, l.RevisoesPeca, l.ArquivoMinuta)
+	default:
+		return w.modulo.falharRevisao(ctx, l.RevisoesPeca, motivoFalha("Não deu para ler a peça: "+l.ArquivoMinuta.Motivo), ia.Uso{})
+	}
+	if err != nil && job.Attempt >= job.MaxAttempts {
+		return w.modulo.falharRevisao(ctx, l.RevisoesPeca, motivoRevisaoInterno, ia.Uso{})
 	}
 	return err
 }

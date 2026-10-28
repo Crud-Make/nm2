@@ -13,9 +13,10 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
 )
 
-// Ver devolve a minuta com o conteúdo da versão atual; de outro tenant dá ErrNaoEncontrada.
-func (m *Modulo) Ver(ctx context.Context, tenant, id pgtype.UUID) (Minuta, error) {
-	l, err := m.achar(ctx, tenant, id)
+// Ver devolve a minuta com o conteúdo da versão atual; de outro tenant ou sigilosa alheia dá ErrNaoEncontrada.
+func (m *Modulo) Ver(ctx context.Context, q Quem, id pgtype.UUID) (Minuta, error) {
+	tenant := q.TenantID
+	l, err := m.acharPara(ctx, q, id)
 	if err != nil {
 		return Minuta{}, err
 	}
@@ -78,7 +79,7 @@ func (m *Modulo) verHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	mi, err := m.Ver(r.Context(), identidade(r).TenantID, id)
+	mi, err := m.Ver(r.Context(), quemDe(r), id)
 	if err != nil {
 		responderErro(w, r, "ver minuta", err)
 		return

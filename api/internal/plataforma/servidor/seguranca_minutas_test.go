@@ -95,3 +95,37 @@ func fonteConhecimentoDoB(t *testing.T, pool *pgxpool.Pool) string {
 	}
 	return id
 }
+
+// documentoMinutaDoB grava num escritório novo o PDF do processo de um contato do B e devolve o arquivo.
+func documentoMinutaDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	var id string
+	err := pool.QueryRow(t.Context(), `WITH tn AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id),
+		us AS (INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+			SELECT id, uuidv7()::text || '@b.com', 'B', 'admin', 'h' FROM tn RETURNING tenant_id, id),
+		ct AS (INSERT INTO contatos (tenant_id, canal, id_externo, nome) SELECT id, 'whatsapp', '5500000000002', 'B' FROM tn
+			RETURNING id)
+		INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)
+		SELECT us.tenant_id, ct.id, 'processo', 'p.pdf', 'application/pdf', 1, 's', us.id FROM us, ct RETURNING id`).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// revisaoDoB grava num escritório novo uma revisão de peça em falhou e devolve a revisão.
+func revisaoDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	var id string
+	err := pool.QueryRow(t.Context(), `WITH tn AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id),
+		us AS (INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+			SELECT id, uuidv7()::text || '@b.com', 'B', 'admin', 'h' FROM tn RETURNING tenant_id, id),
+		ar AS (INSERT INTO arquivos_minuta (tenant_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)
+			SELECT tenant_id, 'revisao', 'r.pdf', 'application/pdf', 1, 's', id FROM us RETURNING tenant_id, id, criado_por)
+		INSERT INTO revisoes_peca (tenant_id, arquivo_id, estado, chave_idempotencia, criado_por)
+		SELECT tenant_id, id, 'falhou', uuidv7(), criado_por FROM ar RETURNING id`).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}

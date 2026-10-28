@@ -15,7 +15,12 @@ import (
 )
 
 // Salvar grava o conteúdo como versão nova; versaoBase velha ou minuta fora de pronta dá ErrVersaoVelha.
-func (m *Modulo) Salvar(ctx context.Context, tenant, usuario, id pgtype.UUID, conteudo json.RawMessage, versaoBase int32) (Minuta, error) {
+// De outro tenant ou sigilosa alheia dá ErrNaoEncontrada antes do 409.
+func (m *Modulo) Salvar(ctx context.Context, quem Quem, id pgtype.UUID, conteudo json.RawMessage, versaoBase int32) (Minuta, error) {
+	tenant := quem.TenantID
+	if _, err := m.acharPara(ctx, quem, id); err != nil {
+		return Minuta{}, err
+	}
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		numero, err := q.AvancarVersao(ctx, db.AvancarVersaoParams{TenantID: tenant, ID: id, VersaoBase: versaoBase})
@@ -25,22 +30,16 @@ func (m *Modulo) Salvar(ctx context.Context, tenant, usuario, id pgtype.UUID, co
 		if err != nil {
 			return fmt.Errorf("avançar versão: %w", err)
 		}
-		_, err = q.InserirVersao(ctx, db.InserirVersaoParams{TenantID: tenant, MinutaID: id, Numero: numero, Conteudo: conteudo, CriadaPor: usuario})
+		_, err = q.InserirVersao(ctx, db.InserirVersaoParams{TenantID: tenant, MinutaID: id, Numero: numero, Conteudo: conteudo, CriadaPor: quem.UsuarioID})
 		if err != nil {
 			return fmt.Errorf("gravar versão: %w", err)
 		}
 		return nil
 	})
-	if errors.Is(err, ErrVersaoVelha) {
-		// A minuta de outro tenant também não avança: 404 antes do 409.
-		if _, errAchar := m.achar(ctx, tenant, id); errAchar != nil {
-			return Minuta{}, errAchar
-		}
-	}
 	if err != nil {
 		return Minuta{}, err
 	}
-	return m.Ver(ctx, tenant, id)
+	return m.Ver(ctx, quem, id)
 }
 
 func (m *Modulo) salvarHTTP(w http.ResponseWriter, r *http.Request) {
@@ -59,8 +58,7 @@ func (m *Modulo) salvarHTTP(w http.ResponseWriter, r *http.Request) {
 		sessao.Problema(w, http.StatusBadRequest, "conteudo ou versaoBase invalido")
 		return
 	}
-	who := identidade(r)
-	mi, err := m.Salvar(r.Context(), who.TenantID, who.UsuarioID, id, c.Conteudo, c.VersaoBase)
+	mi, err := m.Salvar(r.Context(), quemDe(r), id, c.Conteudo, c.VersaoBase)
 	if err != nil {
 		responderErro(w, r, "salvar minuta", err)
 		return
