@@ -18,7 +18,7 @@ func TestGuardaBarraGeracaoSemChamarIA(t *testing.T) {
 		{"documento", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c40", "confira o documento processo.pdf", func(t *testing.T, e ambiente) []pgtype.UUID {
 			return []pgtype.UUID{e.documento(t, e.a, "pronto", vazado)}
 		}},
-		{"peça de estilo", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c41", "confira o documento das peças de estilo", func(t *testing.T, e ambiente) []pgtype.UUID {
+		{"peça de estilo", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c41", "confira as peças de estilo", func(t *testing.T, e ambiente) []pgtype.UUID {
 			for range 3 {
 				e.pecaEstilo(t, "Nestes termos, "+vazado)
 			}

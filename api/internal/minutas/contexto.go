@@ -58,9 +58,9 @@ func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGera
 		return contextoGeracao{}, err
 	}
 	b := brutos{caso: escreverCaso(mi, ficha.Nome, resumos, docs), estrutura: modelo.Texto, docs: docs, in: in,
-		origemEstrutura: "do modelo " + modelo.Nome}
+		origemEstrutura: "o modelo " + modelo.Nome}
 	if temMolde {
-		b.estrutura, b.origemEstrutura = mol, "do molde do lote"
+		b.estrutura, b.origemEstrutura = mol, "o molde do lote"
 	}
 	if len(b.caso)+len(b.estrutura) > maxCharsContexto {
 		return contextoGeracao{}, motivoFalha("O contexto passou do limite do modelo; escolha menos documentos.")
@@ -83,22 +83,22 @@ func (b brutos) tarjar(sigilosa bool, nome string) (contextoGeracao, error) {
 		anon = novoAnonimizadorSigiloso(nome)
 	}
 	for _, d := range b.docs {
-		if _, err := anon.tarjarGuardado(d.Texto, d.NomeArquivo); err != nil {
+		if _, err := anon.tarjarGuardado(d.Texto, "o documento "+d.NomeArquivo); err != nil {
 			return contextoGeracao{}, motivoFalha(err.Error())
 		}
 	}
 	c := contextoGeracao{insumos: b.in, anon: anon}
 	var err error
-	if c.caso, err = anon.tarjarGuardado(b.caso, "do pedido ou das conversas"); err != nil {
+	if c.caso, err = anon.tarjarGuardado(b.caso, "o pedido ou as conversas"); err != nil {
 		return contextoGeracao{}, motivoFalha(err.Error())
 	}
 	if c.estrutura, err = anon.tarjarGuardado(b.estrutura, b.origemEstrutura); err != nil {
 		return contextoGeracao{}, motivoFalha(err.Error())
 	}
-	if c.insumos.orientacoes, err = tarjarTodos(anon, b.in.orientacoes, "das habilidades ou da orientação do modelo"); err != nil {
+	if c.insumos.orientacoes, err = tarjarTodos(anon, b.in.orientacoes, "as orientações"); err != nil {
 		return contextoGeracao{}, err
 	}
-	if c.insumos.trechosEstilo, err = tarjarTodos(anon, b.in.trechosEstilo, "das peças de estilo"); err != nil {
+	if c.insumos.trechosEstilo, err = tarjarTodos(anon, b.in.trechosEstilo, "as peças de estilo"); err != nil {
 		return contextoGeracao{}, err
 	}
 	return c, nil
