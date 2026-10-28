@@ -501,42 +501,6 @@ func (q *Queries) GravarLeitura(ctx context.Context, arg GravarLeituraParams) (p
 	return id, err
 }
 
-const gravarMovimentacao = `-- name: GravarMovimentacao :execrows
-INSERT INTO movimentacoes (tenant_id, processo_id, origem, email_id_externo, remetente, assunto, recebido_em,
-                           data_movimento, texto)
-VALUES ($1, $2, 'email', $3::text, $4::text,
-        $5::text, $6, ($6::timestamptz AT TIME ZONE 'America/Sao_Paulo')::date,
-        $7)
-ON CONFLICT (tenant_id, email_id_externo) DO NOTHING
-`
-
-type GravarMovimentacaoParams struct {
-	TenantID       pgtype.UUID
-	ProcessoID     pgtype.UUID
-	EmailIDExterno string
-	Remetente      string
-	Assunto        string
-	RecebidoEm     pgtype.Timestamptz
-	Texto          string
-}
-
-// Caminho da spec 004 até a leitura passar para GravarMovimentacaoEmail (que devolve o id para o job movimentacao.ler).
-func (q *Queries) GravarMovimentacao(ctx context.Context, arg GravarMovimentacaoParams) (int64, error) {
-	result, err := q.db.Exec(ctx, gravarMovimentacao,
-		arg.TenantID,
-		arg.ProcessoID,
-		arg.EmailIDExterno,
-		arg.Remetente,
-		arg.Assunto,
-		arg.RecebidoEm,
-		arg.Texto,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const gravarMovimentacaoEmail = `-- name: GravarMovimentacaoEmail :one
 INSERT INTO movimentacoes (tenant_id, processo_id, origem, email_id_externo, remetente, assunto, recebido_em,
                            data_movimento, texto)

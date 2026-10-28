@@ -26,8 +26,10 @@ func VerMovimentacao(ctx context.Context, b Banco, tenantID, id pgtype.UUID) (Mo
 		return Movimentacao{}, fmt.Errorf("ver movimentação: %w", err)
 	}
 	m := Movimentacao{
-		ID: l.ID, ProcessoID: l.ProcessoID, NumeroCNJ: l.NumeroCnj, Assunto: l.Assunto,
-		Remetente: l.Remetente, RecebidoEm: l.RecebidoEm.Time, Texto: l.Texto,
+		ID: l.ID, ProcessoID: l.ProcessoID, NumeroCNJ: l.NumeroCnj, Origem: l.Origem, Assunto: l.Assunto,
+		Remetente: l.Remetente, RecebidoEm: l.RecebidoEm.Time, DataMovimento: l.DataMovimento.Time, Texto: l.Texto,
+		Leitura: leituraDe(l.LeituraSituacao, l.LeituraTipo, l.ResumoEquipe, l.ResumoCliente, l.LeituraEditada, l.AvisadaEm),
+		Prazo:   prazoDe(l.PrazoID, l.PrazoDias, l.PrazoCorrido, l.PrazoDataLimite, l.PrazoCumpridoEm),
 	}
 	if l.ContatoID.Valid {
 		m.Cliente = &Cliente{ID: l.ContatoID}

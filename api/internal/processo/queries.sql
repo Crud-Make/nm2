@@ -38,15 +38,6 @@ INSERT INTO processos (tenant_id, numero_cnj) VALUES ($1, $2)
 ON CONFLICT (tenant_id, numero_cnj) DO UPDATE SET numero_cnj = EXCLUDED.numero_cnj
 RETURNING id, contato_id;
 
--- name: GravarMovimentacao :execrows
--- Caminho da spec 004 até a leitura passar para GravarMovimentacaoEmail (que devolve o id para o job movimentacao.ler).
-INSERT INTO movimentacoes (tenant_id, processo_id, origem, email_id_externo, remetente, assunto, recebido_em,
-                           data_movimento, texto)
-VALUES (sqlc.arg(tenant_id), sqlc.arg(processo_id), 'email', sqlc.arg(email_id_externo)::text, sqlc.arg(remetente)::text,
-        sqlc.arg(assunto)::text, sqlc.arg(recebido_em), (sqlc.arg(recebido_em)::timestamptz AT TIME ZONE 'America/Sao_Paulo')::date,
-        sqlc.arg(texto))
-ON CONFLICT (tenant_id, email_id_externo) DO NOTHING;
-
 -- name: GravarMovimentacaoEmail :one
 -- data_movimento = o dia do recebimento em São Paulo. Sem linha de volta (pgx.ErrNoRows): o e-mail já tinha virado
 -- movimentação; o job movimentacao.ler nasce na mesma transação só quando a linha entrou (spec 026, cenário 24).

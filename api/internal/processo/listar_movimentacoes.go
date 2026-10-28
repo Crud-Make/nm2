@@ -46,8 +46,10 @@ func ListarMovimentacoes(ctx context.Context, b Banco, tenantID pgtype.UUID, soS
 			break
 		}
 		p.Itens = append(p.Itens, Movimentacao{
-			ID: l.ID, ProcessoID: l.ProcessoID, NumeroCNJ: l.NumeroCnj, Assunto: l.Assunto,
-			Remetente: l.Remetente, RecebidoEm: l.RecebidoEm.Time,
+			ID: l.ID, ProcessoID: l.ProcessoID, NumeroCNJ: l.NumeroCnj, Origem: l.Origem, Assunto: l.Assunto,
+			Remetente: l.Remetente, RecebidoEm: l.RecebidoEm.Time, DataMovimento: l.DataMovimento.Time,
+			Leitura: leituraDe(l.LeituraSituacao, l.LeituraTipo, l.ResumoEquipe, l.ResumoCliente, l.LeituraEditada, l.AvisadaEm),
+			Prazo:   prazoDe(l.PrazoID, l.PrazoDias, l.PrazoCorrido, l.PrazoDataLimite, l.PrazoCumpridoEm),
 		})
 		if l.ContatoID.Valid {
 			contatos = append(contatos, l.ContatoID)
