@@ -28,15 +28,6 @@ export const contarCaracteres = (texto: string) => Array.from(texto).length;
 const numero = new Intl.NumberFormat("pt-BR");
 export const formatarNumero = (valor: number) => numero.format(valor);
 
-// custo do teste vem em centavos fracionados: até 4 casas para não sumir em R$ 0,00
-const real = new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "BRL",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 4,
-});
-export const formatarCentavos = (centavos: number) => real.format(centavos / 100);
-
 const dataHora = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
   month: "2-digit",

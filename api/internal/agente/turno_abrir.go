@@ -36,6 +36,7 @@ type execucao struct {
 	vetos               []string
 	contaVeto           map[string]int
 	ferramentas         []string
+	falhas              []string // ferramentas cujo resultado voltou com erro (spec 024)
 	uso                 ia.Uso
 	resultado           string
 	motivo              motivo
@@ -74,7 +75,9 @@ func (t *Turno) abrir(ctx context.Context, tenant, conv pgtype.UUID, inicio time
 	if err != nil {
 		return nil, fmt.Errorf("ler papel do turno: %w", err)
 	}
-	turno, err := q.AbrirTurno(ctx, db.AbrirTurnoParams{TenantID: tenant, ConversaID: conv, MensagemGatilhoID: c.UltimaEntradaID})
+	turno, err := q.AbrirTurno(ctx, db.AbrirTurnoParams{
+		TenantID: tenant, ConversaID: conv, MensagemGatilhoID: c.UltimaEntradaID, VersaoID: papel.VersaoID,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		slog.InfoContext(ctx, "agente: turno filtrado", "motivo", "mensagem já respondida")
 		return nil, nil

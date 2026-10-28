@@ -306,6 +306,45 @@ func (q *Queries) ContarConversas(ctx context.Context, arg ContarConversasParams
 	return i, err
 }
 
+const contatosDasConversas = `-- name: ContatosDasConversas :many
+SELECT c.id, ct.nome
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE c.tenant_id = $1 AND c.id = ANY ($2::uuid[])
+`
+
+type ContatosDasConversasParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+type ContatosDasConversasRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// O nome do contato de cada conversa, para a lista de atendimentos (spec 024) sem uma consulta por linha.
+// Conversa que não volta não existe mais no tenant: "contato removido".
+func (q *Queries) ContatosDasConversas(ctx context.Context, arg ContatosDasConversasParams) ([]ContatosDasConversasRow, error) {
+	rows, err := q.db.Query(ctx, contatosDasConversas, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContatosDasConversasRow
+	for rows.Next() {
+		var i ContatosDasConversasRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const conteudoDaMensagem = `-- name: ConteudoDaMensagem :one
 SELECT conteudo FROM mensagens WHERE tenant_id = $1 AND id = $2
 `
@@ -1742,6 +1781,81 @@ func (q *Queries) MensagemPorChave(ctx context.Context, arg MensagemPorChavePara
 		&i.ErroMotivo,
 	)
 	return i, err
+}
+
+const mensagensDoTurno = `-- name: MensagensDoTurno :many
+WITH g AS (
+    SELECT m.enviada_em FROM mensagens m
+    WHERE m.tenant_id = $1 AND m.conversa_id = $2 AND m.id = $3
+), rajada AS (
+    SELECT m.id, m.direcao, m.tipo, m.conteudo, m.enviada_em FROM mensagens m, g
+    WHERE m.tenant_id = $1 AND m.conversa_id = $2 AND m.direcao = 'entrada'
+      AND m.enviada_em <= g.enviada_em
+      AND m.enviada_em > COALESCE((
+          SELECT max(s.enviada_em) FROM mensagens s
+          WHERE s.tenant_id = $1 AND s.conversa_id = $2 AND s.direcao = 'saida'
+            AND s.enviada_em < g.enviada_em), '-infinity')
+    ORDER BY m.enviada_em DESC, m.id DESC
+    LIMIT 20
+), respostas AS (
+    SELECT m.id, m.direcao, m.tipo, m.conteudo, m.enviada_em FROM mensagens m, g
+    WHERE m.tenant_id = $1 AND m.conversa_id = $2 AND m.direcao = 'saida'
+      AND m.autor = 'ia' AND NOT m.da_automacao
+      AND m.enviada_em >= $4::timestamptz
+      AND m.enviada_em <= COALESCE($5::timestamptz, now())
+)
+SELECT r.direcao, r.tipo, r.conteudo, r.enviada_em
+FROM (SELECT id, direcao, tipo, conteudo, enviada_em FROM rajada UNION ALL SELECT id, direcao, tipo, conteudo, enviada_em FROM respostas) r
+ORDER BY r.enviada_em, r.id
+`
+
+type MensagensDoTurnoParams struct {
+	TenantID          pgtype.UUID
+	ConversaID        pgtype.UUID
+	MensagemGatilhoID pgtype.UUID
+	IniciadoEm        pgtype.Timestamptz
+	TerminadoEm       pgtype.Timestamptz
+}
+
+type MensagensDoTurnoRow struct {
+	Direcao   string
+	Tipo      string
+	Conteudo  []byte
+	EnviadaEm pgtype.Timestamptz
+}
+
+// Spec 024, cenário 5, em ordem: a rajada (as entradas depois da última saída anterior ao gatilho, até ele; as 20 mais
+// novas, como o contexto do agente) e as saídas da IA entre iniciado_em e terminado_em do turno (nulo = em andamento, até agora).
+// Mensagem de automação não é do agente. Sem linhas: o gatilho não é da conversa no tenant.
+func (q *Queries) MensagensDoTurno(ctx context.Context, arg MensagensDoTurnoParams) ([]MensagensDoTurnoRow, error) {
+	rows, err := q.db.Query(ctx, mensagensDoTurno,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.MensagemGatilhoID,
+		arg.IniciadoEm,
+		arg.TerminadoEm,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MensagensDoTurnoRow
+	for rows.Next() {
+		var i MensagensDoTurnoRow
+		if err := rows.Scan(
+			&i.Direcao,
+			&i.Tipo,
+			&i.Conteudo,
+			&i.EnviadaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const passarAoHumano = `-- name: PassarAoHumano :many

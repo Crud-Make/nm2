@@ -32,11 +32,13 @@ func montarModelo(chave string) ia.Modelo {
 func montarAgentes(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*agente.Turno, *agente.Modulo) {
 	turno := agente.NewTurno(agente.Dependencias{
 		Pool: pool, Modelo: m.modelo, Conversas: m.conversas, Agenda: m.agenda, Nicho: nichoAdvocacia(),
-		Conhecimento: baseDoAgente{m.base},
+		TetoPadraoDolares: cfg.IATetoMensalDolares,
+		Conhecimento:      baseDoAgente{m.base},
 	})
 	return turno, agente.New(agente.Montagem{
 		Pool: pool, Nicho: nichoAdvocacia(), TemChaveIA: cfg.AnthropicAPIKey != "", Turno: turno,
 		CanalConectado: canalConectado(e.wa.Situacao, e.ig.Situacao), Nomes: usuario.New(pool).Nomes,
+		TetoPadraoDolares: cfg.IATetoMensalDolares,
 	})
 }
 
@@ -58,7 +60,7 @@ func canalConectado(situacoes ...func(context.Context, pgtype.UUID) (meta.Situac
 }
 
 // ligarAgentes registra o turno do Atendimento e o fechamento do Operador (spec 018).
-func ligarAgentes(workers *river.Workers, pool *pgxpool.Pool, m modulos) {
+func ligarAgentes(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool, m modulos) {
 	river.AddWorker(workers, m.turno)
-	river.AddWorker(workers, agente.NewFechador(pool, m.modelo))
+	river.AddWorker(workers, agente.NewFechador(pool, m.modelo, cfg.IATetoMensalDolares))
 }

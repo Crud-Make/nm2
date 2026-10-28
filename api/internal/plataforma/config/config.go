@@ -3,25 +3,31 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 )
+
+// tetoIAPadrao é o teto mensal da IA por escritório quando IA_TETO_MENSAL_DOLARES não vem (spec 023, cenário 3).
+const tetoIAPadrao = 50
 
 // Config é o ambiente já validado, para nenhum pacote ler os.Getenv direto.
 type Config struct {
 	DatabaseURL          string
-	Endereco             string // endereço do HTTP, por exemplo ":8080"
-	MetaAppSecret        string // chave do X-Hub-Signature-256 dos webhooks da Meta
-	InstagramVerifyToken string // o Instagram tem uma URL de webhook só por app
-	InstagramAppSecret   string // no login do Instagram, a Meta assina o webhook com a chave do app do Instagram
-	ChaveCifra           string // base64 de 32 bytes; cifra os tokens da Microsoft e da Meta
-	MicrosoftClientID    string // app público registrado no Entra
-	MidiaDir             string // volume onde a mídia fica (decisão 008)
-	MidiaChaveURL        string // base64 de 32 bytes; assina a URL pública da mídia do Instagram
-	APIURLPublica        string // como a Meta alcança a API, sem barra no fim
-	AnthropicAPIKey      string // opcional: vazia, o agente de IA não liga (decisão 010); nunca no log
-	MinutasAPIKey        string // opcional: chave própria do MinutoNM (spec 019, item 19); vazia, a minuta não gera; nunca no log
-	OpenAIAPIKey         string // opcional: vazia, a base de conhecimento fica sem_credencial (decisão 012); nunca no log
+	Endereco             string  // endereço do HTTP, por exemplo ":8080"
+	MetaAppSecret        string  // chave do X-Hub-Signature-256 dos webhooks da Meta
+	InstagramVerifyToken string  // o Instagram tem uma URL de webhook só por app
+	InstagramAppSecret   string  // no login do Instagram, a Meta assina o webhook com a chave do app do Instagram
+	ChaveCifra           string  // base64 de 32 bytes; cifra os tokens da Microsoft e da Meta
+	MicrosoftClientID    string  // app público registrado no Entra
+	MidiaDir             string  // volume onde a mídia fica (decisão 008)
+	MidiaChaveURL        string  // base64 de 32 bytes; assina a URL pública da mídia do Instagram
+	APIURLPublica        string  // como a Meta alcança a API, sem barra no fim
+	AnthropicAPIKey      string  // opcional: vazia, o agente de IA não liga (decisão 010); nunca no log
+	MinutasAPIKey        string  // opcional: chave própria do MinutoNM (spec 019, item 19); vazia, a minuta não gera; nunca no log
+	OpenAIAPIKey         string  // opcional: vazia, a base de conhecimento fica sem_credencial (decisão 012); nunca no log
+	IATetoMensalDolares  float64 // teto do gasto da IA por escritório e mês; 0 = sem limite (spec 023)
 }
 
 // Carregar recebe getenv injetado para o teste não depender do ambiente do processo.
@@ -44,7 +50,19 @@ func Carregar(getenv func(string) string) (Config, error) {
 	if c.Endereco == "" {
 		c.Endereco = ":8080"
 	}
+	teto, err := tetoIA(getenv("IA_TETO_MENSAL_DOLARES"))
+	if err != nil {
+		return Config{}, err
+	}
+	c.IATetoMensalDolares = teto
+	if err := c.conferirObrigatorias(); err != nil {
+		return Config{}, err
+	}
+	return c, nil
+}
 
+// conferirObrigatorias lista de uma vez todas as variáveis sem as quais o servidor não sobe.
+func (c Config) conferirObrigatorias() error {
 	var faltando []string
 	if c.DatabaseURL == "" {
 		faltando = append(faltando, "DATABASE_URL")
@@ -59,9 +77,9 @@ func Carregar(getenv func(string) string) (Config, error) {
 		faltando = append(faltando, "INSTAGRAM_APP_SECRET")
 	}
 	if len(faltando) > 0 {
-		return Config{}, fmt.Errorf("variáveis de ambiente faltando: %s", strings.Join(faltando, ", "))
+		return fmt.Errorf("variáveis de ambiente faltando: %s", strings.Join(faltando, ", "))
 	}
-	return c, nil
+	return nil
 }
 
 // ExigirOutlook só é chamado por quem conecta ou lê o e-mail: o resto do sistema sobe sem essas variáveis.
@@ -94,4 +112,21 @@ func (c Config) ExigirServidor() error {
 		return fmt.Errorf("variáveis de ambiente do servidor faltando: %s", strings.Join(faltando, ", "))
 	}
 	return nil
+}
+
+// tetoIA lê o teto em dólares; valor inválido não sobe, para nenhum escritório ficar sem limite por engano.
+func tetoIA(valor string) (float64, error) {
+	if valor == "" {
+		return tetoIAPadrao, nil
+	}
+	teto, err := strconv.ParseFloat(valor, 64)
+	if err != nil || !TetoIAValido(teto) {
+		return 0, fmt.Errorf("IA_TETO_MENSAL_DOLARES inválido: %q (dólares, 0 = sem limite)", valor)
+	}
+	return teto, nil
+}
+
+// TetoIAValido é a regra do teto da IA em dólares, do env e do comando nm teto-ia: de 0 em diante, número finito.
+func TetoIAValido(dolares float64) bool {
+	return dolares >= 0 && !math.IsInf(dolares, 0) && !math.IsNaN(dolares)
 }

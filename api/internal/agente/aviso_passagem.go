@@ -1,6 +1,6 @@
 package agente
 
-// avisosPessoa, avisosAssunto e avisosFalha são as 3 variantes por motivo (cenário 17); nenhuma promete prazo.
+// avisosPessoa, avisosAssunto, avisosFalha e avisosLimite são as 3 variantes por motivo (cenário 17); nenhuma promete prazo.
 var (
 	avisosPessoa = []string{
 		"Certo! Vou chamar alguém da nossa equipe para continuar com você por aqui.",
@@ -17,6 +17,12 @@ var (
 		"Algo deu errado do meu lado. Já passei sua conversa para uma pessoa da equipe, que continua por aqui.",
 		"Desculpe, tive uma falha técnica. Chamei alguém da equipe para seguir com o seu atendimento por aqui.",
 	}
+	// O limite do mês (spec 023) não é falha nem assunto do cliente: só a passagem, sem explicar o motivo.
+	avisosLimite = []string{
+		"Vou chamar alguém da nossa equipe para continuar com você por aqui.",
+		"Já pedi para uma pessoa da equipe assumir a conversa. Ela responde por aqui mesmo.",
+		"Passei sua conversa para a nossa equipe, e alguém vai continuar o atendimento por aqui.",
+	}
 )
 
 // AvisoDaPassagem escolhe o aviso ao cliente para o motivo, sem repetir o último enviado na conversa.
@@ -28,6 +34,8 @@ func AvisoDaPassagem(motivo string, ultimo string) string {
 		avisos = avisosPessoa
 	case motivoFalhou, motivoChaveRecusou:
 		avisos = avisosFalha
+	case motivoLimite:
+		avisos = avisosLimite
 	}
 	for i, aviso := range avisos {
 		if aviso == ultimo {

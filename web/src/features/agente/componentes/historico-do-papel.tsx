@@ -4,13 +4,9 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useReverter, useVersoes, type Papel, type VersaoAgente } from "../api/agentes";
-import { formatarDataHora, mensagemDoErro } from "../formatacao";
-
-const STATUS: Record<VersaoAgente["status"], string> = {
-  rascunho: "Rascunho",
-  publicada: "Atende agora",
-  superada: "Substituída",
-};
+import { mensagemDoErro } from "../formatacao";
+import { Comparacao } from "./comparacao-de-versoes";
+import { autoria, STATUS_DA_VERSAO, TextoDaVersao } from "./versao-das-instrucoes";
 
 export function HistoricoDoPapel({ papel, admin }: { papel: Papel; admin: boolean }) {
   const [aberto, setAberto] = useState(false);
@@ -49,58 +45,60 @@ function ListaDeVersoes({ papel, admin }: { papel: Papel; admin: boolean }) {
   if (consulta.data.length === 0) {
     return <p className="text-sm text-muted-foreground">Nenhuma versão gravada ainda.</p>;
   }
+  // a mais nova primeiro: a anterior de cada versão é a seguinte da lista
   return (
     <ol aria-label="Versões" className="divide-y border-y text-sm">
-      {consulta.data.map((versao) => (
-        <LinhaDaVersao key={versao.numero} papel={papel} versao={versao} admin={admin} />
+      {consulta.data.map((versao, i) => (
+        <LinhaDaVersao
+          key={versao.numero}
+          papel={papel}
+          versao={versao}
+          anterior={consulta.data[i + 1]}
+          admin={admin}
+        />
       ))}
     </ol>
   );
 }
 
-function autoria(versao: VersaoAgente): string {
-  if (versao.publicadaEm !== undefined) {
-    const quem = versao.publicadaPor === undefined ? "pelo sistema" : `por ${versao.publicadaPor}`;
-    return `Publicada em ${formatarDataHora(versao.publicadaEm)} ${quem}`;
-  }
-  const quem = versao.criadaPor === undefined ? "pelo sistema" : `por ${versao.criadaPor}`;
-  return `Criada em ${formatarDataHora(versao.criadaEm)} ${quem}`;
-}
-
 interface PropsDaLinha {
   papel: Papel;
   versao: VersaoAgente;
+  anterior: VersaoAgente | undefined;
   admin: boolean;
 }
 
-function LinhaDaVersao({ papel, versao, admin }: PropsDaLinha) {
-  const [vendo, setVendo] = useState(false);
+type Aberto = "texto" | "comparacao" | undefined;
+
+function LinhaDaVersao({ papel, versao, anterior, admin }: PropsDaLinha) {
+  const [aberto, setAberto] = useState<Aberto>(undefined);
+  const alternar = (qual: Aberto) => setAberto(aberto === qual ? undefined : qual);
   return (
     <li className="space-y-2 py-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="font-medium tabular-nums">Versão {versao.numero}</span>
-        <span className="text-xs text-muted-foreground">{STATUS[versao.status]}</span>
+        <span className="text-xs text-muted-foreground">{STATUS_DA_VERSAO[versao.status]}</span>
         <span className="flex-1 text-xs text-muted-foreground tabular-nums">{autoria(versao)}</span>
-        <Button variante="fantasma" className="h-7 px-2" onClick={() => setVendo(!vendo)}>
-          {vendo ? "Esconder texto" : `Ver texto da versão ${versao.numero}`}
+        {anterior !== undefined && (
+          <Button
+            variante="fantasma"
+            className="h-7 px-2"
+            aria-expanded={aberto === "comparacao"}
+            onClick={() => alternar("comparacao")}
+          >
+            {aberto === "comparacao" ? "Fechar comparação" : "Comparar com a anterior"}
+          </Button>
+        )}
+        <Button variante="fantasma" className="h-7 px-2" onClick={() => alternar("texto")}>
+          {aberto === "texto" ? "Esconder texto" : `Ver texto da versão ${versao.numero}`}
         </Button>
       </div>
-      {vendo && <TextoDaVersao versao={versao} />}
+      {aberto === "texto" && <TextoDaVersao versao={versao} />}
+      {aberto === "comparacao" && anterior !== undefined && (
+        <Comparacao anterior={anterior} versao={versao} />
+      )}
       {admin && versao.status === "superada" && <Reverter papel={papel} numero={versao.numero} />}
     </li>
-  );
-}
-
-function TextoDaVersao({ versao }: { versao: VersaoAgente }) {
-  return (
-    <div className="space-y-2 rounded-lg bg-muted p-3">
-      <p className="max-h-72 overflow-y-auto text-sm whitespace-pre-wrap">{versao.instrucoes}</p>
-      {versao.palavras.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          Palavras do escritório: {versao.palavras.join(", ")}
-        </p>
-      )}
-    </div>
   );
 }
 

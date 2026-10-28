@@ -28,6 +28,7 @@ var alvos = map[Tipo]alvo{
 	WebhookPausado:     {"/conexoes?aberto=avisar", "Abrir Conexões", sessao.Admin},
 	MinutaFalhou:       {"/minutonm", "Abrir minuta", sessao.Atendente},
 	AutomacaoFalhando:  {"/conexoes?aberto=automacoes", "Abrir Automações", sessao.Admin},
+	AgenteLimite:       {"/agente", "Abrir Agente", sessao.Atendente},
 }
 
 // destino monta o botão pelo (tipo, ref) e corta a rota de quem não alcança a tela.
