@@ -1,8 +1,7 @@
 -- Tabela da plataforma, sem tenant_id (decisão 013): nenhuma query filtra por tenant.
 
 -- name: ListarChaves :many
--- Sem a cifrada: a lista só mostra provedor, final e quem trocou.
-SELECT provedor, final, trocada_por, trocada_em FROM chaves_plataforma ORDER BY provedor;
+SELECT provedor, cifrada, final, trocada_por, trocada_em FROM chaves_plataforma ORDER BY provedor;
 
 -- name: LerChave :one
 SELECT provedor, cifrada, final, trocada_por, trocada_em FROM chaves_plataforma WHERE provedor = $1;

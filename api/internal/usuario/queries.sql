@@ -20,7 +20,7 @@ RETURNING id, expira_em, expira_absoluta_em;
 
 -- name: ValidarSessao :one
 -- Sem tenant de propósito: o token_hash é o que diz de qual tenant é a sessão.
-SELECT s.id, s.tenant_id, s.usuario_id, u.papel
+SELECT s.id, s.tenant_id, s.usuario_id, u.papel, u.email
 FROM sessoes s
 JOIN usuarios u ON u.tenant_id = s.tenant_id AND u.id = s.usuario_id AND u.ativo
 WHERE s.token_hash = sqlc.arg(token_hash)

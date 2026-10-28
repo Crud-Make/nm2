@@ -7,8 +7,6 @@ package db
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const gravarChave = `-- name: GravarChave :exec
@@ -55,29 +53,22 @@ func (q *Queries) LerChave(ctx context.Context, provedor string) (ChavesPlatafor
 
 const listarChaves = `-- name: ListarChaves :many
 
-SELECT provedor, final, trocada_por, trocada_em FROM chaves_plataforma ORDER BY provedor
+SELECT provedor, cifrada, final, trocada_por, trocada_em FROM chaves_plataforma ORDER BY provedor
 `
 
-type ListarChavesRow struct {
-	Provedor   string
-	Final      string
-	TrocadaPor string
-	TrocadaEm  pgtype.Timestamptz
-}
-
 // Tabela da plataforma, sem tenant_id (decisão 013): nenhuma query filtra por tenant.
-// Sem a cifrada: a lista só mostra provedor, final e quem trocou.
-func (q *Queries) ListarChaves(ctx context.Context) ([]ListarChavesRow, error) {
+func (q *Queries) ListarChaves(ctx context.Context) ([]ChavesPlataforma, error) {
 	rows, err := q.db.Query(ctx, listarChaves)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListarChavesRow
+	var items []ChavesPlataforma
 	for rows.Next() {
-		var i ListarChavesRow
+		var i ChavesPlataforma
 		if err := rows.Scan(
 			&i.Provedor,
+			&i.Cifrada,
 			&i.Final,
 			&i.TrocadaPor,
 			&i.TrocadaEm,

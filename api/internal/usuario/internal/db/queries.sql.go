@@ -218,7 +218,7 @@ func (q *Queries) TocarSessao(ctx context.Context, arg TocarSessaoParams) (int64
 }
 
 const validarSessao = `-- name: ValidarSessao :one
-SELECT s.id, s.tenant_id, s.usuario_id, u.papel
+SELECT s.id, s.tenant_id, s.usuario_id, u.papel, u.email
 FROM sessoes s
 JOIN usuarios u ON u.tenant_id = s.tenant_id AND u.id = s.usuario_id AND u.ativo
 WHERE s.token_hash = $1
@@ -232,6 +232,7 @@ type ValidarSessaoRow struct {
 	TenantID  pgtype.UUID
 	UsuarioID pgtype.UUID
 	Papel     string
+	Email     string
 }
 
 // Sem tenant de propósito: o token_hash é o que diz de qual tenant é a sessão.
@@ -243,6 +244,7 @@ func (q *Queries) ValidarSessao(ctx context.Context, tokenHash []byte) (ValidarS
 		&i.TenantID,
 		&i.UsuarioID,
 		&i.Papel,
+		&i.Email,
 	)
 	return i, err
 }
