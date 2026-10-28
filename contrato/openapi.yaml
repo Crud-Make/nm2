@@ -52,7 +52,7 @@ components:
       type: object
       required: [papel, ligado, versaoPublicada, publicada, palavrasDoNicho]
       properties:
-        papel: { type: string, enum: [atendimento, operador] }
+        papel: { type: string, enum: [atendimento, operador, leitor_movimentacoes, aviso_cliente] }
         ligado: { type: boolean }
         versaoPublicada: { type: integer, minimum: 1 }
         publicada: { $ref: "#/components/schemas/VersaoAgente" }
@@ -1278,7 +1278,7 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/agentes/{papel}/ligado:
     parameters:
-      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento, operador] } }
+      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento, operador, leitor_movimentacoes, aviso_cliente] } }
     put:
       operationId: ligarAgente
       summary: Liga ou desliga um papel; vale no próximo turno (spec 018, cenário 33)
@@ -1314,7 +1314,7 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/agentes/{papel}/rascunho:
     parameters:
-      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento, operador] } }
+      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento, operador, leitor_movimentacoes, aviso_cliente] } }
     put:
       operationId: salvarRascunhoAgente
       summary: Salva as instruções e as palavras no rascunho do papel; a versão publicada segue atendendo (spec 018, cenário 27)
@@ -1355,7 +1355,7 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/agentes/{papel}/publicar:
     parameters:
-      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento, operador] } }
+      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento, operador, leitor_movimentacoes, aviso_cliente] } }
     post:
       operationId: publicarAgente
       summary: Publica o rascunho; a versão anterior vira superada e o próximo turno já usa a nova (spec 018, cenários 28 e 29)
@@ -1384,7 +1384,7 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/agentes/{papel}/versoes:
     parameters:
-      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento, operador] } }
+      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento, operador, leitor_movimentacoes, aviso_cliente] } }
     get:
       operationId: listarVersoesAgente
       summary: Histórico das versões do papel, a mais nova primeiro, até 50 (spec 018, cenário 30)
@@ -1411,7 +1411,7 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/agentes/{papel}/versoes/{numero}/reverter:
     parameters:
-      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento, operador] } }
+      - { name: papel, in: path, required: true, schema: { type: string, enum: [atendimento, operador, leitor_movimentacoes, aviso_cliente] } }
       - { name: numero, in: path, required: true, schema: { type: integer, minimum: 1 } }
     post:
       operationId: reverterAgente
