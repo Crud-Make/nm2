@@ -61,7 +61,7 @@ func destino(t Tipo, ref pgtype.UUID, titulo string, quem sessao.Identidade) Des
 		rota += "?conversa=" + ref.String()
 	}
 	if slices.Contains(naFicha, t) && ref.Valid {
-		rota += "/" + ref.String()
+		rota += "?aberto=" + ref.String()
 	}
 	if t == MinutaFalhou && ref.Valid {
 		rota += "?contato=" + ref.String()
