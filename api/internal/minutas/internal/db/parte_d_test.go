@@ -74,11 +74,18 @@ func TestApagarMinutaNaoCruzaTenant(t *testing.T) {
 	if err != nil || r.Molde || len(r.DocumentoIds) != 1 {
 		t.Fatalf("apagar: %+v %v", r, err)
 	}
+	if err := q.TravarDocumentos(ctx, db.TravarDocumentosParams{TenantID: a.tenant, Ids: r.DocumentoIds}); err != nil {
+		t.Fatal(err)
+	}
 	if o, err := q.ApagarDocumentosOrfaos(ctx, db.ApagarDocumentosOrfaosParams{TenantID: a.tenant, Ids: r.DocumentoIds}); err != nil || len(o) != 1 {
 		t.Errorf("documento órfão ficou: %v %v", o, err)
 	}
 	if _, err := q.ApagarMinuta(ctx, db.ApagarMinutaParams{TenantID: a.tenant, ID: m.ID}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("apagar de novo deveria não achar: %v", err)
+	}
+	if _, err := q.CriarMinuta(ctx, db.CriarMinutaParams{TenantID: a.tenant, ContatoID: a.contato, Titulo: "S",
+		DocumentoIds: []pgtype.UUID{doc.ID}, ChaveIdempotencia: uuid(22), CriadaPor: a.usuario}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("criou minuta com documento apagado: %v", err)
 	}
 }
 
