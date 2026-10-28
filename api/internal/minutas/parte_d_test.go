@@ -61,7 +61,8 @@ func TestMinutaSigilosaSoParaQuemCriouEAdmin(t *testing.T) {
 	e.gerar(t, m.ID)
 	base := "/v1/minutas/" + m.ID
 	for _, r := range []struct{ metodo, caminho, corpo string }{
-		{http.MethodGet, base, ""}, {http.MethodGet, base + "/versoes", ""}, {http.MethodGet, base + "/versoes/1", ""},
+		{http.MethodGet, base, ""}, {http.MethodPut, base + "/conteudo", `{"conteudo":{"type":"doc","content":[]},"versaoBase":1}`},
+		{http.MethodGet, base + "/versoes", ""}, {http.MethodGet, base + "/versoes/1", ""},
 		{http.MethodGet, base + "/docx", ""}, {http.MethodPost, base + "/sugestao", `{"trecho":"x","acao":"resumir"}`},
 		{http.MethodPost, base + "/tentar-de-novo", ""}, {http.MethodPost, base + "/descartar", ""}, {http.MethodDelete, base, ""},
 	} {
@@ -156,4 +157,18 @@ func gravarNoDisco(t *testing.T, dir string, tenant, id pgtype.UUID) {
 func noDisco(dir string, tenant, id pgtype.UUID) bool {
 	_, err := os.Stat(filepath.Join(dir, tenant.String(), "minutas", id.String()))
 	return err == nil
+}
+
+func TestSugestaoComDadoPessoalSobrando422(t *testing.T) {
+	e := novoAmbiente(t, redacao("Minuta")...)
+	m := e.pedir(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8d06")
+	e.gerar(t, m.ID)
+	antes := len(e.falso.Pedidos())
+	resp := e.chamar(t, http.MethodPost, "/v1/minutas/"+m.ID+"/sugestao", "sessao-a", `{"trecho":"CPF 123.456.789-00 do réu.","acao":"resumir"}`)
+	if resp.Code != http.StatusUnprocessableEntity || !strings.Contains(resp.Body.String(), "sobrou dado pessoal") {
+		t.Fatalf("sugestão com vazamento = %d %s", resp.Code, resp.Body)
+	}
+	if n := len(e.falso.Pedidos()) - antes; n != 0 {
+		t.Errorf("a IA recebeu %d pedidos com dado pessoal", n)
+	}
 }

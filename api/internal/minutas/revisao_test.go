@@ -98,8 +98,11 @@ func TestRevisaoFalhaETentaDeNovo(t *testing.T) {
 		t.Fatalf("falha da IA = %+v", f)
 	}
 	caminho := "/v1/revisoes/" + r.ID + "/tentar-de-novo"
-	if c := e.status(t, http.MethodPost, caminho, "sessao-b", ""); c != http.StatusNotFound {
-		t.Errorf("B tentando de novo = %d", c)
+	e.comColegas(t)
+	for _, cookie := range []string{"sessao-b", "sessao-colega"} {
+		if c := e.status(t, http.MethodPost, caminho, cookie, ""); c != http.StatusNotFound {
+			t.Errorf("%s tentando de novo = %d", cookie, c)
+		}
 	}
 	if c := e.status(t, http.MethodPost, caminho, "sessao-a", ""); c != http.StatusAccepted {
 		t.Fatalf("tentar de novo = %d", c)
