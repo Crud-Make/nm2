@@ -3,7 +3,7 @@ import { useEffect, useRef, type RefObject } from "react";
 
 import { gruposVisiveis } from "./catalogo-do-menu";
 import { CLASSE_DO_ITEM, GrupoDoMenu } from "./grupo-do-menu";
-import { IconePainel } from "./icones";
+import { IconePainel, IconeSair } from "./icones";
 import { useGruposFechados } from "./use-grupos-fechados";
 
 export const ID_DO_MENU = "menu-lateral";
@@ -15,6 +15,8 @@ interface Props {
   aoFecharComEsc: () => void;
   aoAlternar: () => void;
   donoPlataforma: boolean;
+  aoSair: () => void;
+  saindo: boolean;
 }
 
 // celular: gaveta por cima da tela; desktop (md): cartão de 232px ou trilho de 64px só com ícones
@@ -25,19 +27,15 @@ export function MenuLateral({
   aoFecharComEsc,
   aoAlternar,
   donoPlataforma,
+  aoSair,
+  saindo,
 }: Props) {
   const refDoMenu = useRef<HTMLElement>(null);
   useFecharComEsc(gavetaAberta, aoFecharComEsc);
   useFocoNoPrimeiroLink(refDoMenu, gavetaAberta);
   return (
     <>
-      {gavetaAberta && (
-        <div
-          aria-hidden
-          className="fixed inset-0 z-30 bg-foreground/30 md:hidden"
-          onClick={aoFecharGaveta}
-        />
-      )}
+      {gavetaAberta && <FundoDaGaveta aoFechar={aoFecharGaveta} />}
       <nav
         ref={refDoMenu}
         id={ID_DO_MENU}
@@ -54,6 +52,7 @@ export function MenuLateral({
           donoPlataforma={donoPlataforma}
           aoEscolher={aoFecharGaveta}
         />
+        <BotaoSair recolhido={recolhido} saindo={saindo} aoSair={aoSair} />
       </nav>
     </>
   );
@@ -94,6 +93,38 @@ function BotaoRecolher({ recolhido, aoAlternar }: { recolhido: boolean; aoAltern
       className={cn(CLASSE_DO_ITEM, "hidden w-10 justify-center px-0 md:flex")}
     >
       <IconePainel aberto={!recolhido} />
+    </button>
+  );
+}
+
+// só no celular, atrás da gaveta: tocar fora fecha
+function FundoDaGaveta({ aoFechar }: { aoFechar: () => void }) {
+  return (
+    <div aria-hidden className="fixed inset-0 z-30 bg-foreground/30 md:hidden" onClick={aoFechar} />
+  );
+}
+
+// no fim do menu, como no menu do perfil; recolhido, fica só o ícone com o nome no title
+function BotaoSair({
+  recolhido,
+  saindo,
+  aoSair,
+}: {
+  recolhido: boolean;
+  saindo: boolean;
+  aoSair: () => void;
+}) {
+  const rotulo = saindo ? "Saindo…" : "Sair";
+  return (
+    <button
+      type="button"
+      title={recolhido ? rotulo : undefined}
+      onClick={aoSair}
+      disabled={saindo}
+      className={cn(CLASSE_DO_ITEM, "mt-auto", recolhido && "md:w-10 md:justify-center md:px-0")}
+    >
+      <IconeSair />
+      <span className={cn(recolhido && "md:sr-only")}>{rotulo}</span>
     </button>
   );
 }

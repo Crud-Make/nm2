@@ -22,6 +22,10 @@
    (nm-connect `Sidebar.tsx:293-295`); o nome do item aparece ao passar o mouse.
 5. O item da tela atual fica marcado, como hoje (`web/src/app/menu-lateral.tsx`).
 6. Celular: a gaveta mostra os mesmos grupos.
+7. Thiago (28/10/2026): "quando clicar no nm voltar pro menu inicial" — o "NM" do cabeçalho é link para `/` (a Caixa,
+   aba fila).
+8. Thiago (28/10/2026): "adicione a opção de sair lá no final" — "Sair" é o último item do menu lateral (recolhido, só o
+   ícone com o nome ao passar o mouse); encerra a sessão e leva ao login, como o "Sair" do menu do perfil, que continua.
 
 ## Fora do escopo
 
