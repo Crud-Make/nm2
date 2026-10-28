@@ -74,8 +74,8 @@ func lerLeitura(texto string) (leituraDoModelo, bool) {
 
 // conferirLeitura é a conferência do servidor (cenários 25 e 26): tipo fora da lista ou resumo vazio vira "a conferir",
 // e o prazo só fica se o número de dias está escrito no texto.
-func conferirLeitura(l leituraDoModelo, texto string, uso ia.Uso) processo.Leitura {
-	r := processo.Leitura{
+func conferirLeitura(l leituraDoModelo, texto string, uso ia.Uso) processo.NovaLeitura {
+	r := processo.NovaLeitura{
 		Situacao: processo.LeituraAConferir, Modelo: uso.Modelo,
 		TokensEntrada: uso.Entrada, TokensSaida: uso.Saida, CustoCentavos: uso.CustoCentavos,
 	}

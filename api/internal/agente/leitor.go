@@ -81,7 +81,7 @@ func (l *Leitor) ler(ctx context.Context, fila *river.Client[pgx.Tx], args proce
 
 // gravar procura o cliente, grava a leitura e o aviso "a conferir" numa transação só.
 func (l *Leitor) gravar(ctx context.Context, fila *river.Client[pgx.Tx], tenant pgtype.UUID, m processo.ParaLer,
-	leitura processo.Leitura, partes []string,
+	leitura processo.NovaLeitura, partes []string,
 ) error {
 	gravou := false
 	err := pgx.BeginFunc(ctx, l.pool, func(tx pgx.Tx) error {

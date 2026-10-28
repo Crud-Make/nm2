@@ -50,8 +50,8 @@ type PrazoLido struct {
 	Corrido bool
 }
 
-// Leitura é o que o Leitor grava (cenário 25); Tipo e resumos ficam vazios na "a conferir".
-type Leitura struct {
+// NovaLeitura é o que o Leitor grava (cenário 25); Tipo e resumos ficam vazios na "a conferir".
+type NovaLeitura struct {
 	Situacao, Tipo, ResumoEquipe, ResumoCliente string
 	Prazo                                       *PrazoLido
 	Modelo                                      string
@@ -77,7 +77,7 @@ func MovimentacaoParaLer(ctx context.Context, b db.DBTX, tenant, id pgtype.UUID)
 
 // GravarLeitura grava a leitura e o prazo escrito e, se o cliente pode saber, enfileira o aviso na mesma transação
 // (cenário 30). false: já havia leitura e nada mudou (cenários 28 e 29).
-func GravarLeitura(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], tenant pgtype.UUID, m ParaLer, l Leitura) (bool, error) {
+func GravarLeitura(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], tenant pgtype.UUID, m ParaLer, l NovaLeitura) (bool, error) {
 	q := db.New(tx)
 	_, err := q.GravarLeitura(ctx, db.GravarLeituraParams{
 		TenantID: tenant, MovimentacaoID: m.ID, Situacao: l.Situacao, Tipo: textoDaLeitura(l.Tipo),
