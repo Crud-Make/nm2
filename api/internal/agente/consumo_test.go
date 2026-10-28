@@ -112,7 +112,9 @@ func TestConsumo_BloqueioPassaSemChamarOModelo(t *testing.T) {
 
 // Cenário 7: o turno que começou abaixo do teto termina, vetos inclusive; o bloqueio vale do próximo.
 func TestConsumo_TurnoEmCursoTermina(t *testing.T) {
-	c := novoCenario(t, comUso(iateste.Chamadas(enviarTexto("1", "Olá! Como posso ajudar?")), 100, 10, 5), iateste.Texto(""))
+	c := novoCenario(t,
+		comUso(iateste.Chamadas(enviarTexto("1", "Seu tenant está ok")), 100, 10, 5),
+		iateste.Chamadas(enviarTexto("2", "Olá! Como posso ajudar?")), iateste.Texto(""))
 	definirTeto(t, c.pool, c.tenant, 0.01)
 	conv := c.receber(t, "5511900000104", "oi")
 	if err := c.rodar(t, conv, 1); err != nil {
@@ -121,8 +123,8 @@ func TestConsumo_TurnoEmCursoTermina(t *testing.T) {
 	if got := c.meta.enviados(); !slices.Equal(got, []string{"Olá! Como posso ajudar?"}) {
 		t.Errorf("enviados = %q, quero a resposta inteira do turno em curso", got)
 	}
-	if r := c.turnos(t, conv); len(r) != 1 || r[0].resultado != resultadoRespondeu {
-		t.Errorf("registro = %+v", r)
+	if r := c.turnos(t, conv); len(r) != 1 || r[0].resultado != resultadoRespondeu || !strings.Contains(r[0].vetos, VetoTermoInterno) {
+		t.Errorf("registro = %+v, quero respondeu com o veto que barrou a 1ª tentativa", r)
 	}
 	if got := gastoDoMes(t, c.pool, c.tenant); got != 5 {
 		t.Errorf("gasto = %v, quero 5", got)
@@ -133,6 +135,25 @@ func TestConsumo_TurnoEmCursoTermina(t *testing.T) {
 	}
 	if at, m := c.atendimento(t, conv); at != "aguardando_humano" || m != motivoLimite {
 		t.Errorf("próximo turno: atendimento %q motivo %q, quero passado pelo limite", at, m)
+	}
+}
+
+// Cenário 10: custo desconhecido soma zero e nunca bloqueia.
+func TestConsumo_CustoDesconhecidoNaoBloqueia(t *testing.T) {
+	c := novoCenario(t, comUso(iateste.Chamadas(enviarTexto("1", "Bom dia!")), 100, 10, 0), iateste.Texto(""))
+	definirTeto(t, c.pool, c.tenant, 0.01)
+	conv := c.receber(t, "5511900000105", "oi")
+	if err := c.rodar(t, conv, 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := gastoDoMes(t, c.pool, c.tenant); got != 0 {
+		t.Errorf("gasto = %v, quero 0 para custo desconhecido", got)
+	}
+	if c.turno.consumo.bloqueado(t.Context(), c.tenant) {
+		t.Error("custo desconhecido bloqueou o escritório")
+	}
+	if r := c.turnos(t, conv); len(r) != 1 || r[0].resultado != resultadoRespondeu {
+		t.Errorf("registro = %+v", r)
 	}
 }
 
