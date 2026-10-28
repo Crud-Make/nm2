@@ -45,6 +45,12 @@ func TestSecurityGateComSessao(t *testing.T) {
 						t.Errorf("atendente em rota admin = %d, quero 403", resp.Code)
 					}
 				}
+				if op.Papel == "dono_plataforma" {
+					admin := criarLogado(t, pool, h, sessao.Admin)
+					if resp := pedirCom(t, h, op, admin.cookie, nil); resp.Code != http.StatusNotFound {
+						t.Errorf("admin fora de DONOS_PLATAFORMA em rota do dono = %d, quero 404", resp.Code)
+					}
+				}
 			}
 			conferirRajada(t, pool, h, op)
 		})

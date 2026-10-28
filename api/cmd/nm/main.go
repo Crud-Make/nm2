@@ -31,6 +31,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
@@ -140,22 +141,27 @@ type modulos struct {
 	minutas   *minutas.Modulo
 	arquivos  *minutas.Arquivos
 	base      *conhecimento.Servico
+	chaves    *chaves.Modulo
 }
 
 func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
-	m := modulos{conversas: conversa.New(pool, e.midias), modelo: montarModelo(cfg)}
+	m := modulos{conversas: conversa.New(pool, e.midias)}
 	var err error
+	if m.chaves, err = montarChaves(cfg, pool); err != nil {
+		return modulos{}, err
+	}
+	m.modelo = montarModelo(m.chaves.Fonte())
 	if m.arquivos, err = minutas.NovoArquivos(pool, cfg.MidiaDir); err != nil {
 		return modulos{}, err
 	}
 	m.minutas = minutas.New(pool, m.modelo, m.arquivos)
-	if m.base, err = montarConhecimento(cfg, pool); err != nil {
+	if m.base, err = montarConhecimento(cfg, pool, m.chaves.Fonte()); err != nil {
 		return modulos{}, err
 	}
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
 		return modulos{}, err
 	}
-	m.turno, m.agentes = montarAgentes(cfg, pool, e, m)
+	m.turno, m.agentes = montarAgentes(pool, e, m)
 	if m.conexoes, err = montarConexoes(cfg, pool, e, m.conversas, m.agenda); err != nil {
 		return modulos{}, err
 	}
@@ -175,7 +181,7 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], e envio, m modulos) *http.Server {
 	wa := whatsapp.New(pool, fila, []byte(cfg.MetaAppSecret))
 	ig := instagram.New(pool, fila, []byte(cfg.InstagramAppSecret), meta.HashToken(cfg.InstagramVerifyToken))
-	usuarios := usuario.New(pool)
+	usuarios := usuario.New(pool, cfg.DonosPlataforma...)
 	rotas := append(append(wa.Rotas(), ig.Rotas()...), usuarios.Rotas()...)
 	rotas = append(rotas, m.conversas.RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
 	rotas = append(rotas, e.rotas(m.conversas, usuarios.Validador())...)
@@ -191,6 +197,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, m.minutas.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.arquivos.Rotas(usuarios.Validador(), fila)...)
 	rotas = append(rotas, m.base.Rotas(usuarios.Validador())...)
+	rotas = append(rotas, m.chaves.Rotas(usuarios.Validador())...)
 	return &http.Server{
 		Addr:              cfg.Endereco,
 		Handler:           servidor.New(prontidao{pool: pool, midias: e.midias}, versao, rotas...),
@@ -199,22 +206,6 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 		ReadTimeout: 2 * time.Minute,
 		IdleTimeout: 60 * time.Second,
 	}
-}
-
-// desligar para de aceitar requisições e espera as em andamento e os jobs já pegos, até 20 s.
-func desligar(srv *http.Server, fila *river.Client[pgx.Tx]) error {
-	ctx, cancelar := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancelar()
-	var errs []error
-	if err := srv.Shutdown(ctx); err != nil {
-		errs = append(errs, fmt.Errorf("desligar servidor: %w", err))
-	}
-	// A fila para mesmo se o servidor falhou ao desligar, para nenhum job ficar sem dono.
-	if err := fila.Stop(ctx); err != nil {
-		errs = append(errs, fmt.Errorf("parar fila: %w", err))
-	}
-	slog.InfoContext(ctx, "servidor desligado")
-	return errors.Join(errs...)
 }
 
 func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*river.Client[pgx.Tx], error) {

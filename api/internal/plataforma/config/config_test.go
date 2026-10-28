@@ -69,3 +69,14 @@ func TestCarregar_ChaveAnthropicOpcional(t *testing.T) {
 		t.Errorf("AnthropicAPIKey = %q (%v), quero %q", c.AnthropicAPIKey, err, "k")
 	}
 }
+
+func TestCarregar_DonosPlataforma(t *testing.T) {
+	c, err := Carregar(ambiente(map[string]string{"DATABASE_URL": "postgres://x", "META_APP_SECRET": "s",
+		"INSTAGRAM_VERIFY_TOKEN": "v", "INSTAGRAM_APP_SECRET": "i", "DONOS_PLATAFORMA": " a@x.com, ,b@x.com "}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(c.DonosPlataforma, "|") != "a@x.com|b@x.com" {
+		t.Errorf("DonosPlataforma = %q, quero [a@x.com b@x.com]", c.DonosPlataforma)
+	}
+}

@@ -36,6 +36,9 @@ type Identidade struct {
 	TenantID  pgtype.UUID
 	UsuarioID pgtype.UUID
 	Papel     Papel
+	Email     string
+	// DonoPlataforma é o e-mail em DONOS_PLATAFORMA (decisão 013): acima do escritório, só para a tela Chaves.
+	DonoPlataforma bool
 }
 
 // ErrSemSessao é a sessão desconhecida, vencida ou revogada: todas dão 401.

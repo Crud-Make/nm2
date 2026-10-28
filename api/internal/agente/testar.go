@@ -48,7 +48,7 @@ func (m *Modulo) Testar(ctx context.Context, tenant pgtype.UUID, papel, versao, 
 	if n := utf8.RuneCountInString(mensagem); n < 1 || n > mensagemMaxTeste {
 		return Teste{}, &ErroCampo{"mensagem", fmt.Sprintf("de 1 a %d caracteres", mensagemMaxTeste)}
 	}
-	if !m.temChaveIA || m.turno == nil {
+	if m.turno == nil || !m.temChaveIA(ctx) {
 		return Teste{}, ErrSemChaveIA
 	}
 	p, err := m.versaoDoTeste(ctx, tenant, versao)

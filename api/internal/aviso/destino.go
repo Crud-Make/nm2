@@ -30,10 +30,17 @@ var alvos = map[Tipo]alvo{
 	AutomacaoFalhando:  {"/conexoes?aberto=automacoes", "Abrir Automações", sessao.Admin},
 }
 
-// destino monta o botão pelo (tipo, ref) e corta a rota de quem não alcança a tela.
-func destino(t Tipo, ref pgtype.UUID, papel sessao.Papel) Destino {
+// TituloChaveIARecusada é o título do agente_falhou por chave da IA faltando ou recusada (spec 018, cenário 12).
+const TituloChaveIARecusada = "A chave da IA foi recusada"
+
+// destino monta o botão pelo (tipo, ref) e corta a rota de quem não alcança a tela. Aviso de chave leva o dono da
+// plataforma à tela Chaves (spec 025, cenário 8).
+func destino(t Tipo, ref pgtype.UUID, titulo string, quem sessao.Identidade) Destino {
+	if quem.DonoPlataforma && (t == ConhecimentoSemChave || (t == AgenteFalhou && titulo == TituloChaveIARecusada)) {
+		return Destino{Rota: "/chaves", Rotulo: "Abrir Chaves"}
+	}
 	a, ok := alvos[t]
-	if !ok || !papel.Alcanca(a.minimo) {
+	if !ok || !quem.Papel.Alcanca(a.minimo) {
 		return Destino{Rotulo: "Sem permissão", SemPermissao: true}
 	}
 	rota := a.rota

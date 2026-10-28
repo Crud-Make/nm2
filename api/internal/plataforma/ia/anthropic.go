@@ -23,19 +23,27 @@ const (
 
 // Anthropic chama a Messages API da Anthropic por net/http (decisão 010).
 type Anthropic struct {
-	chave   string
+	chave   Chaveiro
 	cliente *http.Client
 	url     string
 }
 
-// NovoAnthropic recebe a ANTHROPIC_API_KEY; vazia, toda chamada devolve ErrChaveRecusada sem ir à rede.
-func NovoAnthropic(chave string, cliente *http.Client) *Anthropic {
+// Chaveiro entrega a chave em uso a cada chamada, para a troca pela tela valer sem reiniciar (spec 025), e ouve se o
+// provedor a recusou (401/403) ou aceitou.
+type Chaveiro interface {
+	Chave(ctx context.Context) string
+	Marcar(recusada bool)
+}
+
+// NovoAnthropic pede a chave ao chaveiro a cada chamada; vazia, a chamada devolve ErrChaveRecusada sem ir à rede.
+func NovoAnthropic(chave Chaveiro, cliente *http.Client) *Anthropic {
 	return &Anthropic{chave: chave, cliente: cliente, url: urlAnthropic}
 }
 
 // Conversar faz uma chamada ao modelo; a chave nunca entra no erro nem no log.
 func (a *Anthropic) Conversar(ctx context.Context, p Pedido) (Resposta, error) {
-	if a.chave == "" {
+	chave := a.chave.Chave(ctx)
+	if chave == "" {
 		return Resposta{}, ErrChaveRecusada
 	}
 	if _, ok := precos[p.Modelo]; !ok {
@@ -52,14 +60,14 @@ func (a *Anthropic) Conversar(ctx context.Context, p Pedido) (Resposta, error) {
 	if err != nil {
 		return Resposta{}, fmt.Errorf("ia: codificar pedido: %w", err)
 	}
-	resposta, err := a.enviar(ctx, bruto)
+	resposta, err := a.enviar(ctx, chave, bruto)
 	if err != nil {
 		return Resposta{}, err
 	}
 	return ler(p.Modelo, resposta)
 }
 
-func (a *Anthropic) enviar(ctx context.Context, corpo []byte) (corpoResposta, error) {
+func (a *Anthropic) enviar(ctx context.Context, chave string, corpo []byte) (corpoResposta, error) {
 	ctx, cancelar := context.WithTimeout(ctx, PrazoChamada)
 	defer cancelar()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.url+"/v1/messages", bytes.NewReader(corpo))
@@ -67,7 +75,7 @@ func (a *Anthropic) enviar(ctx context.Context, corpo []byte) (corpoResposta, er
 		return corpoResposta{}, fmt.Errorf("ia: montar requisição: %w", err)
 	}
 	req.Header.Set("content-type", "application/json")
-	req.Header.Set("x-api-key", a.chave)
+	req.Header.Set("x-api-key", chave)
 	req.Header.Set("anthropic-version", versaoAPI)
 	resp, err := a.cliente.Do(req)
 	if err != nil {
@@ -78,6 +86,7 @@ func (a *Anthropic) enviar(ctx context.Context, corpo []byte) (corpoResposta, er
 	if err != nil {
 		return corpoResposta{}, fmt.Errorf("%w: ler resposta: %w", ErrIndisponivel, err)
 	}
+	marcar(a.chave, resp.StatusCode)
 	if err := erroDoStatus(resp.StatusCode, lido); err != nil {
 		return corpoResposta{}, err
 	}
@@ -108,5 +117,15 @@ func erroDoStatus(status int, corpo []byte) error {
 		return fmt.Errorf("%w: %w", ErrIndisponivel, detalhe)
 	default:
 		return fmt.Errorf("ia: pedido recusado pela API: %w", detalhe)
+	}
+}
+
+// marcar conta ao chaveiro só o que diz algo da chave: 401/403 recusou, 200 aceitou; o resto não muda o estado.
+func marcar(c Chaveiro, status int) {
+	switch status {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		c.Marcar(true)
+	case http.StatusOK:
+		c.Marcar(false)
 	}
 }
