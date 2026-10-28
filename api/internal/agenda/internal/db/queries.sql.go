@@ -105,8 +105,7 @@ func (q *Queries) BuscarReuniao(ctx context.Context, arg BuscarReuniaoParams) (R
 
 const buscarReuniaoFutura = `-- name: BuscarReuniaoFutura :one
 SELECT id, tenant_id, conversa_id, evento_google_id, link, inicio, fim, status, marcada_por, chave_idempotencia, criada_em, desmarcada_em FROM reunioes
-WHERE tenant_id = $1 AND conversa_id = $2 AND status = 'marcada'
-  AND fim > $3::timestamptz
+WHERE tenant_id = $1 AND conversa_id = $2 AND status = 'marcada' AND fim > $3::timestamptz
 `
 
 type BuscarReuniaoFuturaParams struct {
@@ -115,7 +114,7 @@ type BuscarReuniaoFuturaParams struct {
 	Agora      pgtype.Timestamptz
 }
 
-// agora vem do módulo (o mesmo relógio da validação do horário), não do now() do banco.
+// "Futura" pelo relógio do módulo (m.agora), o mesmo da regra de marcar; o now() do banco divergia nos testes.
 func (q *Queries) BuscarReuniaoFutura(ctx context.Context, arg BuscarReuniaoFuturaParams) (Reunio, error) {
 	row := q.db.QueryRow(ctx, buscarReuniaoFutura, arg.TenantID, arg.ConversaID, arg.Agora)
 	var i Reunio

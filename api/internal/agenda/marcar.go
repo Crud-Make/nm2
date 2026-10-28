@@ -77,7 +77,9 @@ func (m *Modulo) conversaDoTenant(ctx context.Context, q *db.Queries, tenant, co
 
 // semReuniaoFutura confere pela data: reunião que já passou não bloqueia a próxima (cenário 11).
 func (m *Modulo) semReuniaoFutura(ctx context.Context, q *db.Queries, tenant, conversa pgtype.UUID) error {
-	_, err := q.BuscarReuniaoFutura(ctx, db.BuscarReuniaoFuturaParams{TenantID: tenant, ConversaID: conversa, Agora: pgtype.Timestamptz{Time: m.agora(), Valid: true}})
+	_, err := q.BuscarReuniaoFutura(ctx, db.BuscarReuniaoFuturaParams{
+		TenantID: tenant, ConversaID: conversa, Agora: pgtype.Timestamptz{Time: m.agora(), Valid: true},
+	})
 	if err == nil {
 		return ErrJaTemReuniao
 	}
