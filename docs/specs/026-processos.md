@@ -1,6 +1,6 @@
 # 026 — Processos: ficha da equipe, agentes das movimentações e consulta do cliente pelo WhatsApp
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 28/10/2026 ("aprovado a spec 026"; padrões propostos mantidos, inclusive sentença pelo advogado e ligação por nome com um clique)
 
 ## Definição do dono
 
