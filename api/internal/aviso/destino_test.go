@@ -47,7 +47,7 @@ func TestDestino_AvisosDeProcessoAbremAFicha(t *testing.T) {
 	ref := pgtype.UUID{Valid: true, Bytes: [16]byte{2}}
 	atendente := sessao.Identidade{Papel: sessao.Atendente}
 	for _, tipo := range []Tipo{PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso} {
-		if d := destino(tipo, ref, "", atendente); d.Rota != "/processos/"+ref.String() || d.SemPermissao {
+		if d := destino(tipo, ref, "", atendente); d.Rota != "/processos?aberto="+ref.String() || d.SemPermissao {
 			t.Errorf("%s: destino = %+v, quero a ficha", tipo, d)
 		}
 	}

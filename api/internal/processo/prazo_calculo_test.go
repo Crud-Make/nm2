@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-func dia(s string) time.Time {
+func diaISO(s string) time.Time {
 	d, err := time.Parse(time.DateOnly, s)
 	if err != nil {
 		panic(err)
@@ -36,8 +36,8 @@ func TestDataLimite(t *testing.T) {
 		{"corrido em dia útil fica", "2026-10-19", 3, true, "2026-10-22"},
 	}
 	for _, c := range casos {
-		got := DataLimite(dia(c.intimacao), c.dias, c.corrido)
-		if !got.Equal(dia(c.quero)) {
+		got := DataLimite(diaISO(c.intimacao), c.dias, c.corrido)
+		if !got.Equal(diaISO(c.quero)) {
 			t.Errorf("%s: %s + %d = %s, quero %s", c.nome, c.intimacao, c.dias, got.Format(time.DateOnly), c.quero)
 		}
 	}
@@ -45,7 +45,7 @@ func TestDataLimite(t *testing.T) {
 
 func TestPascoa(t *testing.T) {
 	for ano, quero := range map[int]string{2024: "2024-03-31", 2025: "2025-04-20", 2026: "2026-04-05", 2027: "2027-03-28"} {
-		if got := pascoa(ano); !got.Equal(dia(quero)) {
+		if got := pascoa(ano); !got.Equal(diaISO(quero)) {
 			t.Errorf("Páscoa de %d = %s, quero %s", ano, got.Format(time.DateOnly), quero)
 		}
 	}
@@ -53,16 +53,16 @@ func TestPascoa(t *testing.T) {
 
 func TestHojeSP_NoiteEmSaoPauloAindaEOMesmoDia(t *testing.T) {
 	agora := time.Date(2026, 10, 29, 2, 0, 0, 0, time.UTC) // 23h do dia 28 em São Paulo
-	if got := HojeSP(agora); !got.Equal(dia("2026-10-28")) {
+	if got := HojeSP(agora); !got.Equal(diaISO("2026-10-28")) {
 		t.Errorf("HojeSP = %s, quero 2026-10-28", got.Format(time.DateOnly))
 	}
 }
 
 func TestDiasUteisAte(t *testing.T) {
-	if n := diasUteisAte(dia("2026-10-28"), dia("2026-11-03")); n != 3 {
+	if n := diasUteisAte(diaISO("2026-10-28"), diaISO("2026-11-03")); n != 3 {
 		t.Errorf("de 28/10 a 03/11 = %d dias úteis, quero 3 (Finados no meio)", n)
 	}
-	if n := diasUteisAte(dia("2026-10-28"), dia("2026-10-28")); n != 0 {
+	if n := diasUteisAte(diaISO("2026-10-28"), diaISO("2026-10-28")); n != 0 {
 		t.Errorf("no dia = %d, quero 0", n)
 	}
 }
