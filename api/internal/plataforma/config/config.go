@@ -55,7 +55,14 @@ func Carregar(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	c.IATetoMensalDolares = teto
+	if err := c.conferirObrigatorias(); err != nil {
+		return Config{}, err
+	}
+	return c, nil
+}
 
+// conferirObrigatorias lista de uma vez todas as variáveis sem as quais o servidor não sobe.
+func (c Config) conferirObrigatorias() error {
 	var faltando []string
 	if c.DatabaseURL == "" {
 		faltando = append(faltando, "DATABASE_URL")
@@ -70,9 +77,9 @@ func Carregar(getenv func(string) string) (Config, error) {
 		faltando = append(faltando, "INSTAGRAM_APP_SECRET")
 	}
 	if len(faltando) > 0 {
-		return Config{}, fmt.Errorf("variáveis de ambiente faltando: %s", strings.Join(faltando, ", "))
+		return fmt.Errorf("variáveis de ambiente faltando: %s", strings.Join(faltando, ", "))
 	}
-	return c, nil
+	return nil
 }
 
 // ExigirOutlook só é chamado por quem conecta ou lê o e-mail: o resto do sistema sobe sem essas variáveis.
