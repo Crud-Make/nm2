@@ -48,7 +48,7 @@ func (m *Modulo) Revisar(ctx context.Context, rev db.RevisoesPeca, arq db.Arquiv
 		return m.falharRevisao(ctx, rev, motivoRevisaoGrande, ia.Uso{})
 	}
 	anon := novoAnonimizadorSigiloso()
-	texto, err := anon.tarjarGuardado(arq.Texto, arq.NomeArquivo)
+	texto, err := anon.tarjarGuardado(arq.Texto, "a peça "+arq.NomeArquivo)
 	if sobrou, ok := errors.AsType[ErrDadoPessoalSobrou](err); ok {
 		return m.falharRevisao(ctx, rev, motivoFalha(sobrou.Error()), ia.Uso{})
 	}
