@@ -52,18 +52,26 @@ func TestSigiloNaoCruzaTenantNemUsuario(t *testing.T) {
 	}
 }
 
-func TestApagarMinutaNaoCruzaTenant(t *testing.T) {
-	q, a, b := preparar(t)
-	ctx := t.Context()
+// minutaFalhaComDocumento cria um PDF do processo e uma minuta que o usa, já fora de gerando (apagável).
+func minutaFalhaComDocumento(t *testing.T, q *db.Queries, a escritorio) (db.ArquivoMinuta, db.CriarMinutaRow) {
+	t.Helper()
 	doc := novoProcesso(t, q, a, "s")
-	m, err := q.CriarMinuta(ctx, db.CriarMinutaParams{TenantID: a.tenant, ContatoID: a.contato, Titulo: "S",
+	m, err := q.CriarMinuta(t.Context(), db.CriarMinutaParams{TenantID: a.tenant, ContatoID: a.contato, Titulo: "S",
 		DocumentoIds: []pgtype.UUID{doc.ID}, ChaveIdempotencia: uuid(21), CriadaPor: a.usuario})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := q.FalharMinuta(ctx, db.FalharMinutaParams{TenantID: a.tenant, ID: m.ID, MotivoFalha: "x", CustoCentavos: zero}); err != nil || n != 1 {
+	n, err := q.FalharMinuta(t.Context(), db.FalharMinutaParams{TenantID: a.tenant, ID: m.ID, MotivoFalha: "x", CustoCentavos: zero})
+	if err != nil || n != 1 {
 		t.Fatalf("falhar: %d %v", n, err)
 	}
+	return doc, m
+}
+
+func TestApagarMinutaNaoCruzaTenant(t *testing.T) {
+	q, a, b := preparar(t)
+	ctx := t.Context()
+	doc, m := minutaFalhaComDocumento(t, q, a)
 	if _, err := q.ApagarMinuta(ctx, db.ApagarMinutaParams{TenantID: b.tenant, ID: m.ID}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("tenant B apagou minuta de A: %v", err)
 	}
