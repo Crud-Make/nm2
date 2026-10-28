@@ -28,6 +28,13 @@ func montarModelo(f *chaves.Fonte) ia.Modelo {
 	return ia.NovoAnthropic(f.De(chaves.Anthropic), &http.Client{})
 }
 
+// chaveFixa é a chave do MinutoNM, só do .env (spec 019, item 19); fora da Central de chaves (spec 025).
+type chaveFixa string
+
+func (c chaveFixa) Chave(context.Context) string { return string(c) }
+
+func (chaveFixa) Marcar(bool) {}
+
 // montarAgentes monta o turno e a tela Agente com a mesma instância do turno: o teste da tela roda o motor real.
 func montarAgentes(pool *pgxpool.Pool, e envio, m modulos) (*agente.Turno, *agente.Modulo) {
 	turno := agente.NewTurno(agente.Dependencias{

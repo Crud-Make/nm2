@@ -154,7 +154,8 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 	if m.arquivos, err = minutas.NovoArquivos(pool, cfg.MidiaDir); err != nil {
 		return modulos{}, err
 	}
-	m.minutas = minutas.New(pool, m.modelo, m.arquivos)
+	// O MinutoNM gera com a chave dele (spec 019, item 19): custo medido e limitado à parte do agente.
+	m.minutas = minutas.New(pool, ia.NovoAnthropic(chaveFixa(cfg.MinutasAPIKey), &http.Client{}), m.arquivos)
 	if m.base, err = montarConhecimento(cfg, pool, m.chaves.Fonte()); err != nil {
 		return modulos{}, err
 	}
