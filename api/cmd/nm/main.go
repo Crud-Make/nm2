@@ -141,6 +141,7 @@ type modulos struct {
 	arquivos  *minutas.Arquivos
 	base      *conhecimento.Servico
 	chaves    *chaves.Modulo
+	chaveCPF  contato.ChaveCPF
 }
 
 func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
@@ -159,6 +160,9 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 		return modulos{}, err
 	}
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
+		return modulos{}, err
+	}
+	if m.chaveCPF, err = montarChaveCPF(cfg); err != nil {
 		return modulos{}, err
 	}
 	m.turno, m.agentes = montarAgentes(cfg, pool, e, m)
@@ -187,6 +191,9 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, e.rotas(m.conversas, usuarios.Validador())...)
 	rotas = append(rotas, processo.Rotas(usuarios.Validador(), pool, fila)...)
 	rotas = append(rotas, contato.Rotas(usuarios.Validador(), pool)...)
+	rotas = append(rotas, contato.RotasCPF(usuarios.Validador(), pool, m.chaveCPF)...)
+	rotas = append(rotas, conversa.RotasCPF(usuarios.Validador(), pool, m.chaveCPF)...)
+	rotas = append(rotas, processo.RotasConsulta(usuarios.Validador(), pool)...)
 	rotas = append(rotas, m.agenda.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.conexoes.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.captacao.Rotas(usuarios.Validador())...)

@@ -66,7 +66,7 @@ func pedirEscolha(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, m processo
 func (l *Leitor) pelosCPFs(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, cpfs []string) ([]pgtype.UUID, error) {
 	var achados []pgtype.UUID
 	for _, cpf := range cpfs {
-		id, err := contato.ContatoPeloCPF(ctx, tx, l.cpf, tenant, cpf)
+		id, err := contato.PeloCPF(ctx, tx, l.cpf, tenant, cpf)
 		switch {
 		case errors.Is(err, contato.ErrSemChaveCPF):
 			return nil, nil

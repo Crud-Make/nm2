@@ -29,7 +29,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	river.AddWorker(workers, whatsapp.NewSincronizador(e.templates))
 	river.AddWorker(workers, webhook.NewEntregador(e.webhooks))
 	river.AddWorker(workers, webhook.NewLimpador(pool))
-	ligarAgentes(cfg, workers, pool, m)
+	ligarAgentes(cfg, workers, pool, e, m)
 	river.AddWorker(workers, minutas.NewGerador(m.minutas))
 	river.AddWorker(workers, minutas.NovoExtrator(m.arquivos))
 	river.AddWorker(workers, conhecimento.NewIndexador(m.base))
