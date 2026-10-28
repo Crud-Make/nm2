@@ -61,6 +61,9 @@ func TestApagarMinutaNaoCruzaTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if n, err := q.FalharMinuta(ctx, db.FalharMinutaParams{TenantID: a.tenant, ID: m.ID, MotivoFalha: "x", CustoCentavos: zero}); err != nil || n != 1 {
+		t.Fatalf("falhar: %d %v", n, err)
+	}
 	if _, err := q.ApagarMinuta(ctx, db.ApagarMinutaParams{TenantID: b.tenant, ID: m.ID}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("tenant B apagou minuta de A: %v", err)
 	}
@@ -71,7 +74,7 @@ func TestApagarMinutaNaoCruzaTenant(t *testing.T) {
 		t.Errorf("apagou documento ainda usado: %v %v", o, err)
 	}
 	r, err := q.ApagarMinuta(ctx, db.ApagarMinutaParams{TenantID: a.tenant, ID: m.ID})
-	if err != nil || r.Molde || len(r.DocumentoIds) != 1 {
+	if err != nil || r.Molde || r.Estado != "falhou" || len(r.DocumentoIds) != 1 {
 		t.Fatalf("apagar: %+v %v", r, err)
 	}
 	if err := q.TravarDocumentos(ctx, db.TravarDocumentosParams{TenantID: a.tenant, Ids: r.DocumentoIds}); err != nil {
@@ -159,5 +162,16 @@ func TestRevisaoFalhaRetomaEConclui(t *testing.T) {
 	l, err := q.ListarRevisoes(ctx, db.ListarRevisoesParams{TenantID: a.tenant, CriadoPor: a.usuario, Limite: 10})
 	if err != nil || len(l) != 1 || l[0].RevisoesPeca.Estado != "pronta" {
 		t.Errorf("listar de quem enviou: %v %v", l, err)
+	}
+}
+
+func TestMinutaGerandoNaoSeApaga(t *testing.T) {
+	q, a, _ := preparar(t)
+	m := novaMinuta(t, q, a, uuid(23))
+	if r, err := q.ApagarMinuta(t.Context(), db.ApagarMinutaParams{TenantID: a.tenant, ID: m.ID}); err != nil || r.Estado != "gerando" {
+		t.Fatalf("apagar gerando: %+v %v", r, err)
+	}
+	if _, err := q.AcharMinuta(t.Context(), db.AcharMinutaParams{TenantID: a.tenant, ID: m.ID}); err != nil {
+		t.Errorf("minuta gerando sumiu: %v", err)
 	}
 }

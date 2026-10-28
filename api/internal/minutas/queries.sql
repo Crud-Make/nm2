@@ -289,16 +289,17 @@ RETURNING *;
 
 -- name: ApagarMinuta :one
 -- Apaga a minuta (as versões vão em cascata) e devolve os documentos dela para ApagarDocumentosOrfaos, na mesma
--- transação. Molde de lote não se apaga: volta molde = true e nada some (409). Sem linha: não achou (404).
+-- transação. Molde de lote não se apaga (molde = true) nem a minuta gerando (estado = 'gerando'): nada some (409).
+-- Sem linha: não achou (404).
 WITH alvo AS (
-    SELECT m.id, m.documento_ids,
+    SELECT m.id, m.documento_ids, m.estado,
         EXISTS (SELECT 1 FROM lotes_minuta l WHERE l.tenant_id = m.tenant_id AND l.molde_minuta_id = m.id) AS molde
     FROM minutas m WHERE m.tenant_id = @tenant_id AND m.id = @id
     FOR UPDATE
 ), apagada AS (
-    DELETE FROM minutas m USING alvo WHERE m.tenant_id = @tenant_id AND m.id = alvo.id AND NOT alvo.molde
+    DELETE FROM minutas m USING alvo WHERE m.tenant_id = @tenant_id AND m.id = alvo.id AND NOT alvo.molde AND alvo.estado <> 'gerando'
 )
-SELECT alvo.documento_ids::uuid[] AS documento_ids, alvo.molde::boolean AS molde FROM alvo;
+SELECT alvo.documento_ids::uuid[] AS documento_ids, alvo.molde::boolean AS molde, alvo.estado FROM alvo;
 
 -- name: TravarDocumentos :exec
 -- Na transação do apagar, depois de ApagarMinuta e antes de ApagarDocumentosOrfaos: espera as CriarMinuta em curso que
