@@ -209,7 +209,7 @@ Tarja (item 14), no servidor, antes de qualquer texto sair para a IA (geração,
   vai a `falhou` com "sobrou dado pessoal no texto; confira o documento <nome>" (sugestão e revisão: 422 com o mesmo motivo).
 
 Sigilo (item 15):
-- `arquivos_minuta.sigiloso` (padrão falso): o advogado marca o PDF do processo como sigiloso.
+- `arquivos_minuta.sigiloso` (padrão falso): o advogado marca o PDF do processo como sigiloso; só quem enviou o PDF ou o admin muda.
 - `minutas.sigilosa`: o advogado marca ao pedir, e é verdadeira sozinha quando algum documento escolhido é sigiloso.
 - Minuta sigilosa: além do item 14, os nomes de terceiros também são tarjados (`[PESSOA_0001]`), achados por nome próprio
   com primeiro nome da lista de nomes pt-BR (regra do nm-connect, `lib/ai/anonymize/pt-br-first-names.ts`), e voltam ao
@@ -218,7 +218,8 @@ Sigilo (item 15):
 
 Apagar (item 16): `DELETE /v1/minutas/{id}` apaga a minuta e as versões; os PDFs dela saem do banco e do disco quando
 nenhuma outra minuta os usa. Molde de lote não se apaga (409). Repetir dá 404. Evento `minuta.apagada.v1` (ids, sem dado pessoal).
-Só quem criou a minuta ou o admin apaga.
+Só quem criou a minuta ou o admin apaga; minuta em `gerando` não se apaga (409).
+A peça enviada para revisão (item 17) não tem "apagar" nesta parte: fica para depois, se o Thiago pedir.
 
 Revisão de peça (item 17):
 - `arquivos_minuta.tipo` ganha `revisao` (contato nulo, `criado_por` = o advogado).
