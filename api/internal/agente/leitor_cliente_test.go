@@ -115,3 +115,17 @@ func TestLeitor_LigaPeloCPF(t *testing.T) {
 		t.Errorf("cliente = %v por %q, quero o dono do CPF por agente_cpf", got, por)
 	}
 }
+
+// Cenário 29a: nome que o modelo devolve e não está no texto não liga ninguém.
+func TestLeitor_NomeForaDoTextoNaoLiga(t *testing.T) {
+	c := novoCenario(t, lido(t, comPartes("Maria Souza")))
+	c.ligarPapeis(t, PapelLeitor)
+	c.novoContato(t, "Maria Souza")
+	proc, _ := c.novoProcesso(t, pgtype.UUID{})
+	if err := c.ler(t, novoLeitor(c), c.novaMovimentacao(t, proc, "Autor: João Lima. Despacho.")); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := c.clienteDoProcesso(t, proc); got.Valid {
+		t.Error("ligou por um nome que não está no texto")
+	}
+}

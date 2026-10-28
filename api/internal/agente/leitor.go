@@ -76,7 +76,7 @@ func (l *Leitor) ler(ctx context.Context, fila *river.Client[pgx.Tx], args proce
 		slog.InfoContext(ctx, "agente.leitura.descartada", "tenant_id", args.TenantID, "movimentacao_id", args.MovimentacaoID)
 		return nil
 	}
-	return l.gravar(ctx, fila, tenant, m, conferirLeitura(lido, m.Texto, uso), partesDoModelo(lido.Partes))
+	return l.gravar(ctx, fila, tenant, m, conferirLeitura(lido, m.Texto, uso), partesDoModelo(lido.Partes, m.Texto))
 }
 
 // gravar procura o cliente, grava a leitura e o aviso "a conferir" numa transação só.

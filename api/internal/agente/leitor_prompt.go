@@ -17,6 +17,7 @@ const (
 	maxTextoLeitura = 2000
 	maxResumoLeitor = 1000
 	maxPartes       = 10
+	maxCPFs         = 5
 	maxDiasPrazo    = 180
 )
 
@@ -104,19 +105,22 @@ func diasEscritos(texto string, dias int) bool {
 func cpfsDoTexto(texto string) []string {
 	var cpfs []string
 	for _, c := range cpfNoTexto.FindAllString(texto, -1) {
-		if contato.CPFValido(c) && !slices.Contains(cpfs, c) {
+		if contato.CPFValido(c) && !slices.Contains(cpfs, c) && len(cpfs) < maxCPFs {
 			cpfs = append(cpfs, c)
 		}
 	}
 	return cpfs
 }
 
-// partesDoModelo apara os nomes e tira os vazios e os repetidos.
-func partesDoModelo(partes []string) []string {
+// partesDoModelo apara os nomes e tira os vazios, os repetidos e os que não estão escritos no texto: o texto é de
+// fora, e um nome que o modelo inventou levaria o andamento a outra pessoa (cenário 29a).
+func partesDoModelo(partes []string, texto string) []string {
+	noTexto := " " + normalizada(texto) + " "
 	var saida []string
 	for _, p := range partes {
 		p = strings.Join(strings.Fields(p), " ")
-		if p != "" && len(saida) < maxPartes && !slices.Contains(saida, p) {
+		escrito := normalizada(p) != "" && strings.Contains(noTexto, " "+normalizada(p)+" ")
+		if escrito && len(saida) < maxPartes && !slices.Contains(saida, p) {
 			saida = append(saida, cortar(p, maxNome))
 		}
 	}

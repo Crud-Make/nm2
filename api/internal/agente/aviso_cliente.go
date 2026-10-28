@@ -83,13 +83,18 @@ func (a *AvisoCliente) podeAvisar(ctx context.Context, tenant pgtype.UUID) (stri
 // avisar marca as movimentações antes do envio (update condicional: duas tentativas nunca levam a mesma) e desmarca
 // se nada saiu, para a próxima tentativa (cenário 35).
 func (a *AvisoCliente) avisar(ctx context.Context, tenant pgtype.UUID, p processo.ParaAvisar, convite string) error {
+	// Bloqueado ou com opt-out (spec 008) não recebe, nem ganha conversa nova.
+	err := contato.ConferirBloqueio(ctx, a.pool, tenant, p.ContatoID, pgtype.UUID{}, false)
+	if errors.Is(err, contato.ErrBloqueado) {
+		slog.InfoContext(ctx, "agente.aviso.pulado", "tenant_id", tenant.String(), "motivo", "bloqueado")
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("conferir bloqueio: %w", err)
+	}
 	conv, err := a.conversaDoContato(ctx, tenant, p)
 	if err != nil {
 		return err
-	}
-	if conv.ClienteBloqueado { // opt-out (spec 008) não recebe
-		slog.InfoContext(ctx, "agente.aviso.pulado", "tenant_id", tenant.String(), "motivo", "bloqueado")
-		return nil
 	}
 	if conv.Atendimento == "humano" {
 		return a.falarComCliente(ctx, tenant, p, "Fale com o cliente: novidade no processo final "+p.NumeroFinal())
