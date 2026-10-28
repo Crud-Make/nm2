@@ -123,7 +123,7 @@ func (c *cenario) processoComCliente(t *testing.T, cnj string) {
 	t.Helper()
 	_, err := c.pool.Exec(t.Context(), `
 		WITH ct AS (INSERT INTO contatos (tenant_id, canal, id_externo) VALUES ($1, 'whatsapp', $2) RETURNING id)
-		INSERT INTO processos (tenant_id, numero_cnj, contato_id) SELECT $1, $2, id FROM ct`, c.tenant, cnj)
+		INSERT INTO processos (tenant_id, numero_cnj, contato_id, ligado_por) SELECT $1, $2, id, 'equipe' FROM ct`, c.tenant, cnj)
 	if err != nil {
 		t.Fatal(err)
 	}

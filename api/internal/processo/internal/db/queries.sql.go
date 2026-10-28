@@ -380,6 +380,22 @@ func (q *Queries) DefinirPrazo(ctx context.Context, arg DefinirPrazoParams) (Def
 	return i, err
 }
 
+const desmarcarAvisadas = `-- name: DesmarcarAvisadas :exec
+UPDATE leituras_movimentacao SET avisada_em = NULL
+WHERE tenant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type DesmarcarAvisadasParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+// O envio não saiu: devolve a marca para a próxima janela tentar de novo.
+func (q *Queries) DesmarcarAvisadas(ctx context.Context, arg DesmarcarAvisadasParams) error {
+	_, err := q.db.Exec(ctx, desmarcarAvisadas, arg.TenantID, arg.Ids)
+	return err
+}
+
 const editarProcesso = `-- name: EditarProcesso :one
 UPDATE processos SET
     area            = CASE WHEN $1::bool THEN $2::text ELSE area END,

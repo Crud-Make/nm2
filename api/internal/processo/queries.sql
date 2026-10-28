@@ -328,6 +328,11 @@ UPDATE leituras_movimentacao SET avisada_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = ANY(sqlc.arg(ids)::uuid[]) AND avisada_em IS NULL
 RETURNING id;
 
+-- name: DesmarcarAvisadas :exec
+-- O envio não saiu: devolve a marca para a próxima janela tentar de novo.
+UPDATE leituras_movimentacao SET avisada_em = NULL
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = ANY(sqlc.arg(ids)::uuid[]);
+
 -- Spec 026, parte D (consulta do cliente).
 
 -- name: ProcessosDoContato :many
