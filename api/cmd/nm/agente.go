@@ -9,7 +9,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
-	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
@@ -21,21 +21,21 @@ func nichoAdvocacia() agente.Nicho {
 	return agente.Nicho{Atendimento: advocacia.Atendimento, Operador: advocacia.Operador, Palavras: advocacia.Palavras()}
 }
 
-// montarModelo liga o provedor de IA (decisão 010). Sem ANTHROPIC_API_KEY o servidor sobe e cada turno cai em
-// "A chave da IA foi recusada": aviso na Central e a conversa passa à equipe, nunca silêncio (spec 018, cenário 12).
-func montarModelo(cfg config.Config) ia.Modelo {
+// montarModelo liga o provedor de IA (decisão 010) com a chave da Central (spec 025). Sem chave o servidor sobe e cada
+// turno cai em "A chave da IA foi recusada": aviso na Central e a conversa passa à equipe (spec 018, cenário 12).
+func montarModelo(f *chaves.Fonte) ia.Modelo {
 	// Sem Client.Timeout: o prazo de 120 s é por chamada, pelo contexto (ia.PrazoChamada).
-	return ia.NovoAnthropic(cfg.AnthropicAPIKey, &http.Client{})
+	return ia.NovoAnthropic(f.De(chaves.Anthropic), &http.Client{})
 }
 
 // montarAgentes monta o turno e a tela Agente com a mesma instância do turno: o teste da tela roda o motor real.
-func montarAgentes(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*agente.Turno, *agente.Modulo) {
+func montarAgentes(pool *pgxpool.Pool, e envio, m modulos) (*agente.Turno, *agente.Modulo) {
 	turno := agente.NewTurno(agente.Dependencias{
 		Pool: pool, Modelo: m.modelo, Conversas: m.conversas, Agenda: m.agenda, Nicho: nichoAdvocacia(),
 		Conhecimento: baseDoAgente{m.base},
 	})
 	return turno, agente.New(agente.Montagem{
-		Pool: pool, Nicho: nichoAdvocacia(), TemChaveIA: cfg.AnthropicAPIKey != "", Turno: turno,
+		Pool: pool, Nicho: nichoAdvocacia(), TemChaveIA: m.chaves.Fonte().De(chaves.Anthropic).Tem, Turno: turno,
 		CanalConectado: canalConectado(e.wa.Situacao, e.ig.Situacao), Nomes: usuario.New(pool).Nomes,
 	})
 }

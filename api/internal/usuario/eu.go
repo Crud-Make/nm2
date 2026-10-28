@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -23,6 +24,7 @@ type respostaEu struct {
 	Nome       string     `json:"nome"`
 	Email      string     `json:"email"`
 	Papel      string     `json:"papel"`
+	Dono       bool       `json:"donoPlataforma"`
 	Escritorio escritorio `json:"escritorio"`
 }
 
@@ -41,7 +43,7 @@ func (m *Modulo) responderEu(ctx context.Context, w http.ResponseWriter, tenantI
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(respostaEu{ // cliente que já foi embora não é erro
-		ID: u.ID.String(), Nome: u.Nome, Email: u.Email, Papel: u.Papel,
+		ID: u.ID.String(), Nome: u.Nome, Email: u.Email, Papel: u.Papel, Dono: m.validador.donos[strings.ToLower(u.Email)],
 		Escritorio: escritorio{ID: tenantID.String(), Nome: u.TenantNome},
 	})
 }

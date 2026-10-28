@@ -23,7 +23,7 @@ func servidor(t *testing.T, status int, corpo string, visto func(*http.Request, 
 		_, _ = io.WriteString(w, corpo)
 	}))
 	t.Cleanup(srv.Close)
-	o := NovoOpenAI("chave-teste", srv.Client())
+	o := NovoOpenAI(&chaveFixa{chave: "chave-teste"}, srv.Client())
 	o.url = srv.URL
 	return o
 }
@@ -91,7 +91,7 @@ func TestEmbedar_ErrosPorStatus(t *testing.T) {
 }
 
 func TestEmbedar_SemChaveNaoVaiARede(t *testing.T) {
-	o := NovoOpenAI("", &http.Client{Transport: roundTripperFalha{t}})
+	o := NovoOpenAI(&chaveFixa{chave: ""}, &http.Client{Transport: roundTripperFalha{t}})
 	if _, err := o.Embedar(context.Background(), []string{"a"}); !errors.Is(err, ErrSemChave) {
 		t.Fatalf("erro = %v, quero ErrSemChave", err)
 	}
@@ -103,3 +103,11 @@ func (r roundTripperFalha) RoundTrip(*http.Request) (*http.Response, error) {
 	r.t.Error("foi à rede sem chave")
 	return nil, errors.New("sem rede")
 }
+
+type chaveFixa struct {
+	chave    string
+	recusada bool
+}
+
+func (c *chaveFixa) Chave(context.Context) string { return c.chave }
+func (c *chaveFixa) Marcar(recusada bool)         { c.recusada = recusada }

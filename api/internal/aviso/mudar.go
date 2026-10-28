@@ -43,7 +43,7 @@ func Mudar(ctx context.Context, d DBTX, quem sessao.Identidade, id pgtype.UUID, 
 		evento = "aviso.resolvido.v1"
 	}
 	slog.InfoContext(ctx, evento, "tipo", l.Tipo, "gravidade", l.Gravidade, "automatico", false)
-	return paraAviso(l, quem.Papel), nil
+	return paraAviso(l, quem), nil
 }
 
 // atual responde o pedido repetido com o aviso como está, sem regravar nem logar de novo.
@@ -55,5 +55,5 @@ func atual(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype
 	if err != nil {
 		return Aviso{}, fmt.Errorf("buscar aviso: %w", err)
 	}
-	return paraAviso(l, quem.Papel), nil
+	return paraAviso(l, quem), nil
 }

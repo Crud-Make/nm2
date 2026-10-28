@@ -29,6 +29,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/temporeal"
@@ -159,13 +160,14 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	}
 	todas = append(todas, hub.Rotas(t.Context(), usuarios.Validador())...)
 	todas = append(todas, aviso.Rotas(usuarios.Validador(), pool)...)
+	todas = append(todas, chaves.New(pool, c, nil, http.DefaultClient).Rotas(usuarios.Validador())...)
 	todas = append(todas, webhook.New(pool, c, nil).Rotas(usuarios.Validador())...)
 	automacoes, err := automacao.New(pool, acao.New(pool, conversas), usuarios.Nomes)
 	if err != nil {
 		t.Fatal(err)
 	}
 	todas = append(todas, automacoes.Rotas(usuarios.Validador())...)
-	todas = append(todas, agente.New(agente.Montagem{Pool: pool, TemChaveIA: true, CanalConectado: semCanal, Nomes: usuarios.Nomes}).Rotas(usuarios.Validador())...)
+	todas = append(todas, agente.New(agente.Montagem{Pool: pool, TemChaveIA: func(context.Context) bool { return true }, CanalConectado: semCanal, Nomes: usuarios.Nomes}).Rotas(usuarios.Validador())...)
 	arquivos, err := minutas.NovoArquivos(pool, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +212,7 @@ func TestInventarioBateComRouter(t *testing.T) {
 func TestInventarioCamposObrigatorios(t *testing.T) {
 	validos := map[string]map[string]bool{
 		"x-auth":   {"sessao": true, "assinatura-meta": true, "publico": true},
-		"x-papel":  {"atendente": true, "admin": true, "nenhum": true},
+		"x-papel":  {"atendente": true, "admin": true, "nenhum": true, "dono_plataforma": true},
 		"x-tenant": {"sessao": true, "token-url": true, "corpo-assinado": true, "nenhum": true},
 	}
 	for _, op := range lerContrato(t) {
