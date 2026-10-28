@@ -8,7 +8,8 @@
 - **Por quê:** "nao era melhor ter uma opcao de chave la"; "tipo ter uma central so de chave?" (Thiago, 28/10/2026).
 - **A ideia:** trocar as chaves dos provedores de IA pela tela, sem entrar na VPS para editar o `.env`.
 - **Quais chaves:** "as 2" (Thiago, 28/10): `ANTHROPIC_API_KEY` (agentes, decisão 010) e `OPENAI_API_KEY` (base de
-  conhecimento, decisão 012). As da Meta, `CHAVE_CIFRA` e `MIDIA_CHAVE_URL` ficam no `.env`.
+  conhecimento, decisão 012); depois, a terceira, `MINUTAS_ANTHROPIC_API_KEY` do MinutoNM (spec 019, item 19; Thiago,
+  28/10/2026: "Terceira chave na tela"). As da Meta, `CHAVE_CIFRA` e `MIDIA_CHAVE_URL` ficam no `.env`.
 - **Quem é dono da plataforma:** lista de e-mails em env, `DONOS_PLATAFORMA`, com `thiago@teste.local` (padrão proposto, aprovado com a spec).
 
 ## Problema
