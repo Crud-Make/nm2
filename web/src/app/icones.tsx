@@ -149,3 +149,22 @@ export function IconeMinutoNM() {
     </svg>
   );
 }
+
+// chave: as credenciais dos provedores da plataforma
+export function IconeChaves() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-4.5 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <circle cx="8" cy="15" r="4" />
+      <path d="M11 12l9-9M16 7l3 3M14 9l2 2" />
+    </svg>
+  );
+}

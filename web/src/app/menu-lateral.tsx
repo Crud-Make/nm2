@@ -14,6 +14,7 @@ interface Props {
   aoFecharGaveta: () => void;
   aoFecharComEsc: () => void;
   aoAlternar: () => void;
+  donoPlataforma: boolean;
 }
 
 // celular: gaveta por cima da tela; desktop (md): cartão de 232px ou trilho de 64px só com ícones
@@ -23,6 +24,7 @@ export function MenuLateral({
   aoFecharGaveta,
   aoFecharComEsc,
   aoAlternar,
+  donoPlataforma,
 }: Props) {
   const refDoMenu = useRef<HTMLElement>(null);
   useFecharComEsc(gavetaAberta, aoFecharComEsc);
@@ -47,15 +49,25 @@ export function MenuLateral({
         )}
       >
         <BotaoRecolher recolhido={recolhido} aoAlternar={aoAlternar} />
-        <GruposDoMenu recolhido={recolhido} aoEscolher={aoFecharGaveta} />
+        <GruposDoMenu
+          recolhido={recolhido}
+          donoPlataforma={donoPlataforma}
+          aoEscolher={aoFecharGaveta}
+        />
       </nav>
     </>
   );
 }
 
-function GruposDoMenu({ recolhido, aoEscolher }: { recolhido: boolean; aoEscolher: () => void }) {
+interface PropsDosGrupos {
+  recolhido: boolean;
+  donoPlataforma: boolean;
+  aoEscolher: () => void;
+}
+
+function GruposDoMenu({ recolhido, donoPlataforma, aoEscolher }: PropsDosGrupos) {
   const { fechado, alternar } = useGruposFechados();
-  return gruposVisiveis().map((grupo, indice) => (
+  return gruposVisiveis(donoPlataforma).map((grupo, indice) => (
     <GrupoDoMenu
       key={grupo.id}
       grupo={grupo}
