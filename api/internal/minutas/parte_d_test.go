@@ -1,12 +1,14 @@
 package minutas
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -180,5 +182,34 @@ func TestSugestaoComDadoPessoalSobrando422(t *testing.T) {
 	}
 	if n := len(e.falso.Pedidos()) - antes; n != 0 {
 		t.Errorf("a IA recebeu %d pedidos com dado pessoal", n)
+	}
+}
+
+// O PDF é apagado enquanto o pedido chega: a conferência ainda o vê (o DELETE não foi confirmado), o CriarMinuta não.
+func TestPedirComDocumentoApagadoNoMeio422(t *testing.T) {
+	e := novoAmbiente(t)
+	doc := e.documento(t, e.a, "pronto", "Processo.")
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), "DELETE FROM arquivos_minuta WHERE id = $1", doc); err != nil {
+		t.Fatal(err)
+	}
+	pronto := make(chan struct{})
+	go func() {
+		defer close(pronto)
+		time.Sleep(300 * time.Millisecond)
+		_ = tx.Commit(context.Background()) // o pedido espera na trava FOR SHARE ou já não acha a linha
+	}()
+	corpo, _ := json.Marshal(map[string]any{"contatoId": e.a.contato.String(), "titulo": "Peça", "instrucao": "",
+		"documentoIds": []string{doc.String()}, "chaveIdempotencia": "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8d07"})
+	resp := e.chamar(t, http.MethodPost, "/v1/minutas", "sessao-a", string(corpo))
+	<-pronto
+	if resp.Code != http.StatusUnprocessableEntity || !strings.Contains(resp.Body.String(), "não existe mais") {
+		t.Fatalf("pedir com documento apagado = %d %s", resp.Code, resp.Body)
+	}
+	if n := e.contar(t, "SELECT count(*) FROM minutas WHERE tenant_id = $1", e.a.tenant); n != 0 {
+		t.Errorf("nasceram %d minutas", n)
 	}
 }
