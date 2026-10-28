@@ -1,0 +1,195 @@
+// Package chaves é a Central de chaves da plataforma (spec 025, decisão 013): a chave da Anthropic e a da OpenAI,
+// trocadas pela tela pelo dono da plataforma, gravadas cifradas e lidas com cache curto. A tela vence o .env.
+package chaves
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
+)
+
+// Provedor é de quem é a chave.
+type Provedor string
+
+// Os dois provedores da spec 025 ("as 2").
+const (
+	Anthropic Provedor = "anthropic"
+	OpenAI    Provedor = "openai"
+)
+
+var provedores = []Provedor{Anthropic, OpenAI}
+
+// Origem é de onde vem a chave em uso.
+type Origem string
+
+// Origens do schema ChavePlataforma.
+const (
+	Tela    Origem = "tela"
+	Env     Origem = "env"
+	Nenhuma Origem = "nenhuma"
+)
+
+// validade é o teto do cache (decisão 013): a troca em outro processo vale em até 60 s. respiro é quanto o .env vale
+// sozinho com o banco fora, para cada chamada à IA não virar uma consulta que falha.
+const (
+	validade = 60 * time.Second
+	respiro  = 10 * time.Second
+)
+
+// armazem é o que a Fonte e os casos de uso pedem ao banco; *db.Queries cumpre, o teste troca por um falso.
+type armazem interface {
+	ListarChaves(ctx context.Context) ([]db.ChavesPlataforma, error)
+	GravarChave(ctx context.Context, arg db.GravarChaveParams) error
+	RemoverChave(ctx context.Context, provedor string) (int64, error)
+}
+
+// emUso é a chave que vale agora para um provedor; a chave nunca sai deste pacote por log ou resposta.
+type emUso struct {
+	chave      string
+	origem     Origem
+	trocadaPor string
+	trocadaEm  time.Time
+}
+
+// Fonte resolve a chave em uso por provedor: tela (decifrada) vence o .env; cache em memória de até 60 s.
+type Fonte struct {
+	banco armazem
+	cifra *cifra.Cifra
+	env   map[Provedor]string
+	agora func() time.Time
+
+	mu        sync.Mutex
+	cache     map[Provedor]emUso
+	validoAte time.Time
+	geracao   int // sobe a cada troca: leitura iniciada antes dela não grava o cache
+	recusada  map[Provedor]bool
+}
+
+func novaFonte(banco armazem, c *cifra.Cifra, env map[Provedor]string) *Fonte {
+	return &Fonte{banco: banco, cifra: c, env: env, agora: time.Now, recusada: map[Provedor]bool{}}
+}
+
+// De entrega o chaveiro de um provedor no formato que ia.Anthropic e embedding.OpenAI pedem.
+func (f *Fonte) De(p Provedor) Chaveiro {
+	return Chaveiro{f: f, p: p}
+}
+
+// Chaveiro é a chave de um provedor, pedida a cada chamada.
+type Chaveiro struct {
+	f *Fonte
+	p Provedor
+}
+
+// Chave devolve a chave em uso, vazia quando falta.
+func (c Chaveiro) Chave(ctx context.Context) string { return c.f.atual(ctx)[c.p].chave }
+
+// Resultado recebe o status HTTP da última chamada real ao provedor: 401/403 deixam a chave "invalida", 200 a
+// limpa; o resto (429, 5xx) não diz nada da chave.
+func (c Chaveiro) Resultado(status int) {
+	c.f.mu.Lock()
+	defer c.f.mu.Unlock()
+	switch status {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		c.f.recusada[c.p] = true
+	case http.StatusOK:
+		c.f.recusada[c.p] = false
+	}
+}
+
+// Tem diz se há chave em uso; é o TemChaveIA da tela Agente.
+func (c Chaveiro) Tem(ctx context.Context) bool { return c.Chave(ctx) != "" }
+
+func (f *Fonte) atual(ctx context.Context) map[Provedor]emUso {
+	f.mu.Lock()
+	if f.cache != nil && f.agora().Before(f.validoAte) {
+		defer f.mu.Unlock()
+		return f.cache
+	}
+	geracao := f.geracao
+	f.mu.Unlock()
+	uso, err := f.ler(ctx)
+	prazo := validade
+	if err != nil {
+		// Quem usa a chave não para: vale o .env, e o banco só é tentado de novo depois de um respiro.
+		slog.ErrorContext(ctx, "chaves: ler do banco; vale o .env", "erro", err)
+		uso, prazo = f.doEnv(), respiro
+	}
+	f.guardar(geracao, uso, prazo)
+	return uso
+}
+
+// lerAgora ignora o cache e o renova; banco fora vira erro, para a tela não mostrar origem errada.
+func (f *Fonte) lerAgora(ctx context.Context) (map[Provedor]emUso, error) {
+	f.mu.Lock()
+	geracao := f.geracao
+	f.mu.Unlock()
+	uso, err := f.ler(ctx)
+	if err != nil {
+		return nil, err
+	}
+	f.guardar(geracao, uso, validade)
+	return uso, nil
+}
+
+// ler consulta o banco fora do lock; a chave que não decifra (CHAVE_CIFRA trocada) cede ao .env.
+func (f *Fonte) ler(ctx context.Context) (map[Provedor]emUso, error) {
+	linhas, err := f.banco.ListarChaves(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listar chaves: %w", err)
+	}
+	uso := f.doEnv()
+	for _, l := range linhas {
+		p := Provedor(l.Provedor)
+		chave, err := f.cifra.Decifrar(l.Cifrada, associado(p))
+		if err != nil {
+			slog.ErrorContext(ctx, "chaves: decifrar a chave da tela; vale o .env", "provedor", p, "erro", err)
+			continue
+		}
+		uso[p] = emUso{chave: string(chave), origem: Tela, trocadaPor: l.TrocadaPor, trocadaEm: l.TrocadaEm.Time}
+	}
+	return uso, nil
+}
+
+// guardar só grava se nenhuma troca aconteceu durante a leitura.
+func (f *Fonte) guardar(geracao int, uso map[Provedor]emUso, prazo time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if geracao == f.geracao {
+		f.cache, f.validoAte = uso, f.agora().Add(prazo)
+	}
+}
+
+func (f *Fonte) doEnv() map[Provedor]emUso {
+	uso := make(map[Provedor]emUso, len(provedores))
+	for _, p := range provedores {
+		uso[p] = emUso{origem: Nenhuma}
+		if f.env[p] != "" {
+			uso[p] = emUso{chave: f.env[p], origem: Env}
+		}
+	}
+	return uso
+}
+
+// invalidar faz a próxima leitura ir ao banco: o PUT e o DELETE valem na hora neste processo.
+func (f *Fonte) invalidar(p Provedor) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.geracao++
+	f.cache = nil
+	delete(f.recusada, p)
+}
+
+func (f *Fonte) estaRecusada(p Provedor) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.recusada[p]
+}
+
+// associado é o dado associado fixo da cifra (decisão 013): a chave de um provedor não decifra como a do outro.
+func associado(p Provedor) []byte { return []byte("plataforma:" + string(p)) }

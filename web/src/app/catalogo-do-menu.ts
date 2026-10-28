@@ -5,13 +5,14 @@ import {
   IconeAgenda,
   IconeAgente,
   IconeCaixa,
+  IconeChaves,
   IconeConexoes,
   IconeConhecimento,
   IconeMinutoNM,
   IconeTemplates,
 } from "./icones";
 
-export type IdDoGrupo = "atendimento" | "crm" | "juridico" | "agentes" | "canais";
+export type IdDoGrupo = "atendimento" | "crm" | "juridico" | "agentes" | "canais" | "plataforma";
 
 // a caixa abre na aba "fila" e fica marcada em qualquer aba (includeSearch: false)
 const LINK_DA_CAIXA = linkOptions({
@@ -24,6 +25,7 @@ const LINK_DOS_TEMPLATES = linkOptions({ to: "/templates" });
 const LINK_DO_AGENTE = linkOptions({ to: "/agente" });
 const LINK_DO_CONHECIMENTO = linkOptions({ to: "/conhecimento" });
 const LINK_DO_MINUTONM = linkOptions({ to: "/minutonm" });
+const LINK_DAS_CHAVES = linkOptions({ to: "/chaves" });
 // /agenda só redireciona para /conexoes (router.tsx): sem tela própria, o item fica tela: false
 const LINK_DA_AGENDA = linkOptions({ to: "/agenda" });
 
@@ -35,15 +37,26 @@ export type LinkDoMenu =
   | typeof LINK_DO_AGENTE
   | typeof LINK_DO_CONHECIMENTO
   | typeof LINK_DO_MINUTONM
-  | typeof LINK_DA_AGENDA;
+  | typeof LINK_DA_AGENDA
+  | typeof LINK_DAS_CHAVES;
 
 export interface ItemDoMenu {
-  id: "caixa" | "agenda" | "agente" | "conhecimento" | "minutonm" | "conexoes" | "templates";
+  id:
+    | "caixa"
+    | "agenda"
+    | "agente"
+    | "conhecimento"
+    | "minutonm"
+    | "conexoes"
+    | "templates"
+    | "chaves";
   rotulo: string;
   link: LinkDoMenu;
   Icone: ComponentType;
   // false = sem tela pronta, o item não aparece
   tela: boolean;
+  // só o dono da plataforma vê (spec 025, cenário 9)
+  soDono?: boolean;
 }
 
 export interface GrupoDoMenu {
@@ -116,10 +129,28 @@ export const GRUPOS_DO_MENU: readonly GrupoDoMenu[] = [
       },
     ],
   },
+  {
+    id: "plataforma",
+    titulo: "Plataforma",
+    itens: [
+      {
+        id: "chaves",
+        rotulo: "Chaves",
+        link: LINK_DAS_CHAVES,
+        Icone: IconeChaves,
+        tela: true,
+        soDono: true,
+      },
+    ],
+  },
 ];
 
-export function gruposVisiveis(grupos: readonly GrupoDoMenu[] = GRUPOS_DO_MENU): GrupoDoMenu[] {
+export function gruposVisiveis(
+  donoPlataforma: boolean,
+  grupos: readonly GrupoDoMenu[] = GRUPOS_DO_MENU,
+): GrupoDoMenu[] {
+  const visivel = (item: ItemDoMenu) => item.tela && (donoPlataforma || item.soDono !== true);
   return grupos
-    .map((grupo) => ({ ...grupo, itens: grupo.itens.filter((item) => item.tela) }))
+    .map((grupo) => ({ ...grupo, itens: grupo.itens.filter(visivel) }))
     .filter((grupo) => grupo.itens.length > 0);
 }

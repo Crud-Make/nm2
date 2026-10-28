@@ -1,0 +1,14 @@
+-- Tabela da plataforma, sem tenant_id (decisão 013): nenhuma query filtra por tenant.
+
+-- name: ListarChaves :many
+SELECT provedor, cifrada, trocada_por, trocada_em FROM chaves_plataforma ORDER BY provedor;
+
+-- name: GravarChave :exec
+-- Corrida: última gravação vence.
+INSERT INTO chaves_plataforma (provedor, cifrada, trocada_por)
+VALUES ($1, $2, $3)
+ON CONFLICT (provedor) DO UPDATE
+SET cifrada = EXCLUDED.cifrada, trocada_por = EXCLUDED.trocada_por, trocada_em = now();
+
+-- name: RemoverChave :execrows
+DELETE FROM chaves_plataforma WHERE provedor = $1;

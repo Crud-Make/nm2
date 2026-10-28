@@ -29,12 +29,15 @@ type CanalConectado func(ctx context.Context, tenant pgtype.UUID) (bool, error)
 // NomesDeUsuarios devolve o nome de cada usuário do escritório (módulo usuario).
 type NomesDeUsuarios func(ctx context.Context, tenant pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
 
+// TemChave diz se há chave da IA em uso agora; perguntada a cada uso, porque a chave troca pela tela (spec 025).
+type TemChave func(ctx context.Context) bool
+
 // Montagem é o que o Modulo recebe do main, dono de tudo isso.
 type Montagem struct {
 	Pool           *pgxpool.Pool
 	Nicho          Nicho
-	TemChaveIA     bool   // há ANTHROPIC_API_KEY (decisão 010)
-	Turno          *Turno // a mesma instância registrada na fila; roda o teste da tela
+	TemChaveIA     TemChave // há chave da Anthropic em uso, da tela ou do .env (decisões 010 e 013)
+	Turno          *Turno   // a mesma instância registrada na fila; roda o teste da tela
 	CanalConectado CanalConectado
 	Nomes          NomesDeUsuarios
 	// TetoPadraoDolares é o mesmo do turno: o uso do mês e o teste conferem o teto (spec 023).
@@ -45,7 +48,7 @@ type Montagem struct {
 type Modulo struct {
 	pool           *pgxpool.Pool
 	nicho          Nicho
-	temChaveIA     bool
+	temChaveIA     TemChave
 	turno          *Turno
 	canalConectado CanalConectado
 	nomes          NomesDeUsuarios

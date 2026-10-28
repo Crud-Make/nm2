@@ -2,6 +2,7 @@ import { setupWorker } from "msw/browser";
 
 import { criarHandlersDoAgente } from "@/features/agente/mocks";
 import { criarHandlersDoConhecimento } from "@/features/conhecimento/mocks";
+import { criarHandlersDasChaves } from "@/features/chaves/mocks";
 import { criarHandlersDeAvisos } from "@/features/avisos/mocks";
 import { criarHandlersDaAgenda } from "@/features/agenda/mocks";
 import { criarHandlersDaCaixa } from "@/features/caixa-de-entrada/mocks";
@@ -25,6 +26,7 @@ export async function iniciarMocks() {
     ...criarHandlersDeTemplates({ latencia: 300 }),
     ...criarHandlersDoAgente({ latencia: 300 }),
     ...criarHandlersDoConhecimento({ latencia: 300 }),
+    ...criarHandlersDasChaves({ latencia: 300 }),
     ...criarHandlersDaAgenda({}),
     ...criarHandlersDeAvisos({ latencia: 300 }),
     ...criarHandlersDeWebhookDeSaida({ latencia: 300 }),

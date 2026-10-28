@@ -1,11 +1,13 @@
 package agente
 
+import "github.com/Crud-Make/nm2/api/internal/aviso"
+
 // motivo é por que o turno terminou: o código vai ao log (nunca texto livre); o texto, ao registro e à Central.
 type motivo struct{ codigo, texto string }
 
 // Textos que o aviso ao cliente distingue (AvisoDaPassagem): falha técnica não é assunto para o advogado.
 const (
-	motivoChaveRecusou = "A chave da IA foi recusada"
+	motivoChaveRecusou = aviso.TituloChaveIARecusada
 	motivoFalhou       = "O atendimento automático falhou"
 )
 

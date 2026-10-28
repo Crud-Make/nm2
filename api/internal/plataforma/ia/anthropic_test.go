@@ -29,7 +29,7 @@ func servidor(t *testing.T, status int, corpo string, visto func(*http.Request, 
 		_, _ = io.WriteString(w, corpo)
 	}))
 	t.Cleanup(srv.Close)
-	a := NovoAnthropic("chave-teste", srv.Client())
+	a := NovoAnthropic(&chaveFixa{chave: "chave-teste"}, srv.Client())
 	a.url = srv.URL
 	return a
 }
@@ -132,7 +132,7 @@ func TestConversar_ErrosDoStatus(t *testing.T) {
 func TestConversar_SemChaveNaoVaiARede(t *testing.T) {
 	var chamadas atomic.Int32
 	a := servidor(t, http.StatusOK, respostaComFerramenta, func(*http.Request, []byte) { chamadas.Add(1) })
-	a.chave = ""
+	a.chave = &chaveFixa{}
 	if _, err := a.Conversar(context.Background(), pedidoSimples()); !errors.Is(err, ErrChaveRecusada) {
 		t.Errorf("erro = %v, quero ErrChaveRecusada", err)
 	}
@@ -146,7 +146,7 @@ func TestConversar_TimeoutViraIndisponivel(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-liberar }))
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { close(liberar) }) // roda antes do Close: o servidor só fecha com o handler livre
-	a := NovoAnthropic("k", srv.Client())
+	a := NovoAnthropic(&chaveFixa{chave: "k"}, srv.Client())
 	a.url = srv.URL
 	ctx, cancelar := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancelar()
@@ -200,5 +200,24 @@ func TestCustoCentavos(t *testing.T) {
 	}
 	if _, ok := custoCentavos(Uso{Modelo: "outro"}); ok {
 		t.Error("modelo sem preço deu ok")
+	}
+}
+
+// chaveFixa é o chaveiro do teste: guarda o último status para o teste conferir que o chaveiro o recebe.
+type chaveFixa struct {
+	chave  string
+	status int
+}
+
+func (c *chaveFixa) Chave(context.Context) string { return c.chave }
+func (c *chaveFixa) Resultado(status int)         { c.status = status }
+
+func TestConversar_EntregaOStatusAoChaveiro(t *testing.T) {
+	a := servidor(t, http.StatusUnauthorized, `{"type":"error","error":{"type":"authentication_error","message":"m"}}`, nil)
+	if _, err := a.Conversar(context.Background(), pedidoSimples()); !errors.Is(err, ErrChaveRecusada) {
+		t.Fatalf("erro = %v, quero ErrChaveRecusada", err)
+	}
+	if got := a.chave.(*chaveFixa).status; got != http.StatusUnauthorized {
+		t.Errorf("status entregue ao chaveiro = %d, quero 401", got)
 	}
 }

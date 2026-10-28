@@ -37,7 +37,7 @@ func comUso(p iateste.Passo, entrada, saida int, custo float64) iateste.Passo {
 func (c *cenario) telaDeTeste(t *testing.T, temChaveIA bool) ambiente {
 	t.Helper()
 	a := ambiente{pool: c.pool, tenantA: c.tenant, tenantB: novoTenant(t, c.pool)}
-	a.m = New(Montagem{Pool: c.pool, TemChaveIA: temChaveIA, Turno: c.turno})
+	a.m = New(Montagem{Pool: c.pool, TemChaveIA: func(context.Context) bool { return temChaveIA }, Turno: c.turno})
 	v := sessoesFalsas{
 		"admin-a": {TenantID: a.tenantA, Papel: sessao.Admin}, "atend-a": {TenantID: a.tenantA, Papel: sessao.Atendente},
 		"admin-b": {TenantID: a.tenantB, Papel: sessao.Admin},

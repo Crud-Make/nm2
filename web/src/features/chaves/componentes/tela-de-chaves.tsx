@@ -1,0 +1,40 @@
+import { ehStatus } from "@/api/erro";
+import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+
+import { useChaves } from "../api/chaves";
+import { LinhaDaChave } from "./linha-da-chave";
+
+// não dono: a API dá 404 e a tela mostra "Página não encontrada" (spec 025, cenário 9)
+export function TelaDeChaves() {
+  const consulta = useChaves();
+  if (consulta.isError && ehStatus(consulta.error, 404)) {
+    return <EstadoVazio titulo="Página não encontrada" />;
+  }
+  return (
+    <main className="max-w-3xl space-y-6 p-4 md:px-10 md:py-8">
+      <div className="space-y-1">
+        <h1 className="text-lg font-semibold">Chaves</h1>
+        <p className="text-sm text-muted-foreground">
+          Chaves dos provedores que os agentes e a base de conhecimento usam. A chave nova é testada
+          no provedor antes de valer.
+        </p>
+      </div>
+      {consulta.isPending ? (
+        <Carregando rotulo="Lendo as chaves">
+          <Esqueleto className="h-40 w-full" />
+        </Carregando>
+      ) : consulta.isError ? (
+        <EstadoErro
+          mensagem="Não foi possível ler as chaves."
+          aoTentar={() => void consulta.refetch()}
+        />
+      ) : (
+        <ul className="divide-y border-y">
+          {consulta.data.map((chave) => (
+            <LinhaDaChave key={chave.provedor} chave={chave} />
+          ))}
+        </ul>
+      )}
+    </main>
+  );
+}

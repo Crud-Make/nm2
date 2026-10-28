@@ -31,7 +31,7 @@ func Listar(ctx context.Context, d DBTX, quem sessao.Identidade, resolvidos bool
 		if err != nil {
 			return nil, fmt.Errorf("listar resolvidos: %w", err)
 		}
-		return converter(linhas, quem.Papel), nil
+		return converter(linhas, quem), nil
 	}
 	var todas []db.Aviso
 	for _, g := range gravidades {
@@ -46,20 +46,20 @@ func Listar(ctx context.Context, d DBTX, quem sessao.Identidade, resolvidos bool
 		}
 		todas = append(todas, linhas...)
 	}
-	return converter(todas, quem.Papel), nil
+	return converter(todas, quem), nil
 }
 
-func converter(linhas []db.Aviso, papel sessao.Papel) []Aviso {
+func converter(linhas []db.Aviso, quem sessao.Identidade) []Aviso {
 	itens := make([]Aviso, 0, len(linhas))
 	for _, l := range linhas {
-		itens = append(itens, paraAviso(l, papel))
+		itens = append(itens, paraAviso(l, quem))
 	}
 	return itens
 }
 
-func paraAviso(l db.Aviso, papel sessao.Papel) Aviso {
+func paraAviso(l db.Aviso, quem sessao.Identidade) Aviso {
 	a := Aviso{ID: l.ID.String(), Tipo: Tipo(l.Tipo), Gravidade: Gravidade(l.Gravidade), Titulo: l.Titulo,
-		Corpo: l.Corpo, Status: l.Status, CriadoEm: l.CriadoEm.Time, Destino: destino(Tipo(l.Tipo), l.RefID, papel)}
+		Corpo: l.Corpo, Status: l.Status, CriadoEm: l.CriadoEm.Time, Destino: destino(Tipo(l.Tipo), l.RefID, l.Titulo, quem)}
 	if l.ResolvidoEm.Valid {
 		a.ResolvidoEm = &l.ResolvidoEm.Time
 	}
