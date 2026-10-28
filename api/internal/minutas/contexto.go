@@ -57,43 +57,51 @@ func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGera
 	if err != nil {
 		return contextoGeracao{}, err
 	}
-	caso := escreverCaso(mi, ficha.Nome, resumos, docs)
-	estrutura := modelo.Texto
+	b := brutos{caso: escreverCaso(mi, ficha.Nome, resumos, docs), estrutura: modelo.Texto, docs: docs, in: in,
+		origemEstrutura: "do modelo " + modelo.Nome}
 	if temMolde {
-		estrutura = mol
+		b.estrutura, b.origemEstrutura = mol, "do molde do lote"
 	}
-	if len(caso)+len(estrutura) > maxCharsContexto {
+	if len(b.caso)+len(b.estrutura) > maxCharsContexto {
 		return contextoGeracao{}, motivoFalha("O contexto passou do limite do modelo; escolha menos documentos.")
 	}
-	return tarjarContexto(mi.Sigilosa, ficha.Nome, caso, estrutura, docs, in)
+	return b.tarjar(mi.Sigilosa, ficha.Nome)
 }
 
-// tarjarContexto anonimiza tudo e barra a geração se a tarja deixar dado pessoal para trás (item 14).
-func tarjarContexto(sigilosa bool, nome, caso, estrutura string, docs []db.ListarTextosDocumentosRow, in insumos) (contextoGeracao, error) {
+// brutos é o contexto ainda com os dados reais; origemEstrutura é como o motivo nomeia o modelo ou o molde.
+type brutos struct {
+	caso, estrutura, origemEstrutura string
+	docs                             []db.ListarTextosDocumentosRow
+	in                               insumos
+}
+
+// tarjar anonimiza tudo e barra a geração se a tarja deixar dado pessoal para trás (item 14): cada pedaço passa
+// pela guarda com o nome que o advogado reconhece no motivo.
+func (b brutos) tarjar(sigilosa bool, nome string) (contextoGeracao, error) {
 	anon := novoAnonimizador(nome)
 	if sigilosa {
 		anon = novoAnonimizadorSigiloso(nome)
 	}
-	if err := guardarDocumentos(anon, docs); err != nil {
-		return contextoGeracao{}, err
-	}
-	casoTarjado, err := anon.tarjarGuardado(caso, "do pedido ou das conversas")
-	if err != nil {
-		return contextoGeracao{}, motivoFalha(err.Error())
-	}
-	in.orientacoes = tarjarTodos(anon, in.orientacoes)
-	in.trechosEstilo = tarjarTodos(anon, in.trechosEstilo)
-	return contextoGeracao{caso: casoTarjado, estrutura: anon.tarjar(estrutura), insumos: in, anon: anon}, nil
-}
-
-// guardarDocumentos confere cada documento antes do caso inteiro, para o motivo dizer qual arquivo conferir.
-func guardarDocumentos(anon *anonimizador, docs []db.ListarTextosDocumentosRow) error {
-	for _, d := range docs {
+	for _, d := range b.docs {
 		if _, err := anon.tarjarGuardado(d.Texto, d.NomeArquivo); err != nil {
-			return motivoFalha(err.Error())
+			return contextoGeracao{}, motivoFalha(err.Error())
 		}
 	}
-	return nil
+	c := contextoGeracao{insumos: b.in, anon: anon}
+	var err error
+	if c.caso, err = anon.tarjarGuardado(b.caso, "do pedido ou das conversas"); err != nil {
+		return contextoGeracao{}, motivoFalha(err.Error())
+	}
+	if c.estrutura, err = anon.tarjarGuardado(b.estrutura, b.origemEstrutura); err != nil {
+		return contextoGeracao{}, motivoFalha(err.Error())
+	}
+	if c.insumos.orientacoes, err = tarjarTodos(anon, b.in.orientacoes, "das habilidades ou da orientação do modelo"); err != nil {
+		return contextoGeracao{}, err
+	}
+	if c.insumos.trechosEstilo, err = tarjarTodos(anon, b.in.trechosEstilo, "das peças de estilo"); err != nil {
+		return contextoGeracao{}, err
+	}
+	return c, nil
 }
 
 // escreverCaso é o pedido, o cliente, os resumos e os documentos, ainda com os dados reais.
@@ -108,12 +116,15 @@ func escreverCaso(mi db.Minuta, nome string, resumos []string, docs []db.ListarT
 	return b.String()
 }
 
-func tarjarTodos(anon *anonimizador, textos []string) []string {
+func tarjarTodos(anon *anonimizador, textos []string, origem string) ([]string, error) {
 	out := make([]string, len(textos))
 	for i, t := range textos {
-		out[i] = anon.tarjar(t)
+		var err error
+		if out[i], err = anon.tarjarGuardado(t, origem); err != nil {
+			return nil, motivoFalha(err.Error())
+		}
 	}
-	return out
+	return out, nil
 }
 
 func secao(b *strings.Builder, titulo, texto string) {
