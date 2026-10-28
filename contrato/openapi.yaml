@@ -241,16 +241,82 @@ components:
         voz: { type: boolean, description: áudio gravado como nota de voz }
     Movimentacao:
       type: object
-      required: [id, processoId, numeroCnj, assunto, remetente, recebidoEm]
+      required: [id, processoId, numeroCnj, origem, recebidoEm]
       properties:
         id: { type: string, format: uuid }
         processoId: { type: string, format: uuid }
         numeroCnj: { type: string, description: "20 dígitos; a tela formata NNNNNNN-DD.AAAA.J.TR.OOOO" }
         cliente: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } }, description: "ausente = sem cliente" }
-        assunto: { type: string }
-        remetente: { type: string }
+        origem: { type: string, enum: [email, manual], description: "spec 026, cenário 3" }
+        assunto: { type: string, description: "ausente na manual" }
+        remetente: { type: string, description: "ausente na manual" }
         recebidoEm: { type: string, format: date-time }
+        dataMovimento: { type: string, format: date, description: "data da movimentação; na do e-mail, a do recebimento" }
         texto: { type: string, description: "só no detalhe" }
+        leitura: { $ref: "#/components/schemas/LeituraMovimentacao" }
+        prazo: { $ref: "#/components/schemas/Prazo" }
+    LeituraMovimentacao:
+      type: object
+      required: [situacao, editadaPelaEquipe]
+      description: "o que o agente Leitor (ou a equipe) gravou; ausente enquanto não foi lida (spec 026, cenários 24-29)"
+      properties:
+        situacao: { type: string, enum: [lida, a_conferir] }
+        tipo: { type: string, enum: [decisao, despacho, sentenca, acordao, audiencia_marcada, intimacao, juntada, outro] }
+        resumoEquipe: { type: string }
+        resumoCliente: { type: string, description: "linguagem simples, sem prazo, resultado, chance nem estratégia" }
+        editadaPelaEquipe: { type: boolean, description: "a equipe corrigiu: nova leitura não sobrescreve" }
+        avisadaEm: { type: string, format: date-time, description: "quando o Aviso ao cliente mandou; ausente = não avisada" }
+    Prazo:
+      type: object
+      required: [id, dias, corrido, dataLimite]
+      properties:
+        id: { type: string, format: uuid }
+        dias: { type: integer, minimum: 1, maximum: 180 }
+        corrido: { type: boolean, description: "false = dias úteis do CPC (padrão)" }
+        dataLimite: { type: string, format: date, description: "calculada no servidor (spec 026, cenário 8); feriado local não entra" }
+        cumpridoEm: { type: string, format: date-time }
+    Processo:
+      type: object
+      required: [id, numeroCnj, situacao, segredoJustica, ligadoPor]
+      properties:
+        id: { type: string, format: uuid }
+        numeroCnj: { type: string, description: "20 dígitos" }
+        tribunal: { type: string, description: "tirado do número (J e TR); ausente se não encaixa" }
+        cliente: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } }, description: "ausente = sem cliente" }
+        ligadoPor: { type: string, enum: [equipe, agente_cpf, email, ninguem] }
+        area: { type: string }
+        parteContraria: { type: string }
+        situacao: { type: string, enum: [ativo, suspenso, arquivado] }
+        segredoJustica: { type: boolean }
+        ultimaMovimentacao: { type: string, format: date, description: "maior data de movimentação (cenário 4)" }
+        diasParado: { type: integer, minimum: 0 }
+        proximoPrazo: { type: string, format: date, description: "menor data limite em aberto" }
+    FichaProcesso:
+      allOf:
+        - { $ref: "#/components/schemas/Processo" }
+        - type: object
+          required: [linhaDoTempo]
+          properties:
+            linhaDoTempo: { type: array, items: { $ref: "#/components/schemas/Movimentacao" }, description: "e-mail e manual juntas, a mais recente primeiro" }
+            sugestaoCliente: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } }, description: "cenário 29a: o nome bate com um único contato; confirmar pelo PUT /v1/processos/{id}/contato" }
+    ProcessoDoCliente:
+      type: object
+      required: [numeroFinal, situacao, movimentacoes]
+      description: "o que a ferramenta consultar_processos entrega ao agente; sem prazo, segredo nem nota interna (cenário 15)"
+      properties:
+        numeroFinal: { type: string, description: "4 últimos dígitos do número sequencial" }
+        situacao: { type: string, enum: [ativo, suspenso, arquivado] }
+        parteContraria: { type: string }
+        movimentacoes:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            required: [data, texto]
+            properties:
+              data: { type: string, format: date }
+              tipo: { type: string }
+              texto: { type: string, description: "o resumo ao cliente, ou até 2.000 caracteres do texto" }
     Conexao:
       type: object
       required: [tipo, situacao]
@@ -1826,6 +1892,367 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/processos:
+    get:
+      operationId: listarProcessos
+      summary: Processos do escritório com filtros (spec 026, cenários 1-4 e 10)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a equipe cuida da lista; o agente consulta só os do cliente pela consultar_processos
+      parameters:
+        - { name: situacao, in: query, schema: { type: string, enum: [ativo, suspenso, arquivado] } }
+        - { name: parado, in: query, description: "true = ativos sem movimentação há mais de 31 dias", schema: { type: boolean } }
+        - { name: contato, in: query, schema: { type: string, format: uuid } }
+        - { name: semCliente, in: query, schema: { type: boolean } }
+        - { name: busca, in: query, description: "parte do número ou da parte contrária", schema: { type: string, maxLength: 100 } }
+        - { name: depois, in: query, schema: { type: string, maxLength: 200 } }
+      responses:
+        "200":
+          description: Página de processos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/Processo" } }
+                  proximo: { type: string }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: cadastrarProcesso
+      summary: Cadastra o processo; número já existente no escritório devolve o existente com 200 (cenário 1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: cadastro é da equipe; o e-mail e o Leitor criam pelo caminho deles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [numeroCnj]
+              additionalProperties: false
+              properties:
+                numeroCnj: { type: string, maxLength: 30, description: "com ou sem pontuação; 20 dígitos e dígito verificador conferido" }
+                contatoId: { type: string, format: uuid }
+                area: { type: string, maxLength: 80 }
+                parteContraria: { type: string, maxLength: 200 }
+                situacao: { type: string, enum: [ativo, suspenso, arquivado] }
+                segredoJustica: { type: boolean }
+            example: { numeroCnj: "0001234-56.2026.8.05.0001", area: "Trabalhista" }
+      responses:
+        "200":
+          description: Já existia
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Processo" }
+        "201":
+          description: Cadastrado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Processo" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/processos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verProcesso
+      summary: Ficha do processo com a linha do tempo e os prazos (cenários 3-5)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a ficha é da equipe; o agente usa consultar_processos
+      responses:
+        "200":
+          description: Ficha
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FichaProcesso" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    patch:
+      operationId: editarProcesso
+      summary: Muda área, parte contrária, situação ou segredo de justiça (cenários 1 e 6)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 2048 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: só a equipe muda o cadastro do processo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                area: { type: string, maxLength: 80 }
+                parteContraria: { type: string, maxLength: 200 }
+                situacao: { type: string, enum: [ativo, suspenso, arquivado] }
+                segredoJustica: { type: boolean }
+      responses:
+        "200":
+          description: Processo atualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Processo" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/processos/{id}/movimentacoes:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: lancarMovimentacao
+      summary: A equipe lança uma movimentação manual; o Leitor lê como a do e-mail (cenários 3 e 24)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: lançar movimentação é da equipe; o Leitor grava pelo job dele
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dataMovimento, texto]
+              additionalProperties: false
+              properties:
+                dataMovimento: { type: string, format: date }
+                texto: { type: string, minLength: 3, maxLength: 10000 }
+      responses:
+        "201":
+          description: Lançada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Movimentacao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/movimentacoes/{id}/leitura:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: corrigirLeitura
+      summary: A equipe corrige tipo e resumos; a correção vence a leitura do agente (cenário 29)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: correção humana; o Leitor grava pelo job dele, que nunca sobrescreve esta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tipo, resumoEquipe, resumoCliente]
+              additionalProperties: false
+              properties:
+                tipo: { type: string, enum: [decisao, despacho, sentenca, acordao, audiencia_marcada, intimacao, juntada, outro] }
+                resumoEquipe: { type: string, maxLength: 2000 }
+                resumoCliente: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: Movimentação com a leitura corrigida
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Movimentacao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/movimentacoes/{id}/prazo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: definirPrazo
+      summary: Lança ou corrige o prazo; o servidor calcula a data limite (cenários 7-8)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: prazo é da equipe; o Leitor só grava prazo escrito no texto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dias, corrido]
+              additionalProperties: false
+              properties:
+                dias: { type: integer, minimum: 1, maximum: 180 }
+                corrido: { type: boolean }
+      responses:
+        "200":
+          description: Prazo com a data limite
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Prazo" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/prazos/{id}/cumprir:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cumprirPrazo
+      summary: Marca o prazo como cumprido e fecha o aviso (cenário 9); repetir não muda nada
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: só a equipe diz que cumpriu o prazo
+      responses:
+        "200":
+          description: Prazo cumprido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Prazo" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/cpf:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: definirCpf
+      summary: A equipe grava o CPF do contato; guarda só o HMAC e os 2 últimos dígitos (cenário 11)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o CPF é cadastrado pela equipe; o agente só confere pela confirmar_cpf
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cpf]
+              additionalProperties: false
+              properties:
+                cpf: { type: string, maxLength: 20, description: "com ou sem pontuação; 11 dígitos com os verificadores conferidos" }
+      responses:
+        "200":
+          description: CPF gravado
+          content:
+            application/json:
+              schema: { type: object, required: [cpfFinal], properties: { cpfFinal: { type: string, description: "2 últimos dígitos" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/cpf:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: confirmarCpf
+      summary: Confere o CPF informado pelo cliente com o do contato da conversa (cenários 12-14)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: { ferramenta: confirmar_cpf, autonomia: executar, descricao: "Confere o CPF que o cliente informou antes de falar do processo dele", evento: conversa.cpf.confirmado.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cpf]
+              additionalProperties: false
+              properties:
+                cpf: { type: string, maxLength: 20 }
+      responses:
+        "200":
+          description: Resultado; nunca diz qual dígito errou
+          content:
+            application/json:
+              schema: { type: object, required: [resultado], properties: { resultado: { type: string, enum: [confirmado, nao_confere, bloqueado_hoje, sem_cpf_no_cadastro] } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/processos:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: consultarProcessos
+      summary: Os processos do contato da conversa, só com o CPF confirmado (cenários 15-18)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: consultar_processos, autonomia: executar, descricao: "Lê o andamento dos processos do cliente desta conversa, depois do CPF confirmado", evento: processo.consultado.v1 }
+      responses:
+        "200":
+          description: Processos do cliente; segredo de justiça não aparece
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/ProcessoDoCliente" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403":
+          description: "CPF ainda não confirmado nesta conversa"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/contatos:
     get:
