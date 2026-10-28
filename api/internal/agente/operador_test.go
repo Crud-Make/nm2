@@ -68,7 +68,7 @@ func TestFechamentoComOperadorDesligado(t *testing.T) {
 	a := novoAmbiente(t)
 	c := novaConversa(t, a.pool, a.tenantA, "")
 	m := iateste.Novo()
-	if err := fechar(t, NewFechador(a.pool, m), c); err != nil {
+	if err := fechar(t, NewFechador(a.pool, m, 0), c); err != nil {
 		t.Fatal(err)
 	}
 	if len(m.Pedidos()) != 0 {
@@ -83,7 +83,7 @@ func TestFechamentoGravaResumoENome(t *testing.T) {
 	c := novaConversa(t, a.pool, a.tenantA, "")
 	m := iateste.Novo(iateste.Texto("Claro! Segue o resumo."),
 		iateste.Texto("```json\n{\"resumo\":\"Maria foi demitida e quer orientação.\",\"compromissos\":[\"Enviar a carteira de trabalho até sexta\",\" \"],\"nomeDoContato\":\"Maria Souza\"}\n```"))
-	if err := fechar(t, NewFechador(a.pool, m), c); err != nil {
+	if err := fechar(t, NewFechador(a.pool, m, 0), c); err != nil {
 		t.Fatal(err)
 	}
 	if len(m.Pedidos()) != 2 {
@@ -107,12 +107,12 @@ func TestFechamentoNaoTrocaNomeEAcumulaResumo(t *testing.T) {
 	a := novoAmbiente(t)
 	ligarOperador(t, a.m, a.tenantA)
 	c := novaConversa(t, a.pool, a.tenantA, "Maria (WhatsApp)")
-	f := NewFechador(a.pool, iateste.Novo(iateste.Texto(`{"resumo":"Primeiro.","compromissos":[],"nomeDoContato":"Maria Souza"}`)))
+	f := NewFechador(a.pool, iateste.Novo(iateste.Texto(`{"resumo":"Primeiro.","compromissos":[],"nomeDoContato":"Maria Souza"}`)), 0)
 	if err := fechar(t, f, c); err != nil {
 		t.Fatal(err)
 	}
 	m := iateste.Novo(iateste.Texto(`{"resumo":"Segundo.","compromissos":[],"nomeDoContato":""}`))
-	if err := fechar(t, NewFechador(a.pool, m), c); err != nil {
+	if err := fechar(t, NewFechador(a.pool, m, 0), c); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(m.Pedidos()[0].Volatil, "Resumo anterior: Primeiro.") {
@@ -128,16 +128,16 @@ func TestFechamentoFalhas(t *testing.T) {
 	ligarOperador(t, a.m, a.tenantA)
 	c := novaConversa(t, a.pool, a.tenantA, "")
 	var cancelado *river.JobCancelError
-	err := fechar(t, NewFechador(a.pool, iateste.Novo(iateste.Texto("nada"), iateste.Texto("ainda nada"))), c)
+	err := fechar(t, NewFechador(a.pool, iateste.Novo(iateste.Texto("nada"), iateste.Texto("ainda nada")), 0), c)
 	if !errors.As(err, &cancelado) {
 		t.Errorf("JSON inválido duas vezes = %v, quero cancelar", err)
 	}
 	for _, e := range []error{ia.ErrChaveRecusada, ia.ErrRecusado} {
-		if err := fechar(t, NewFechador(a.pool, iateste.Novo(iateste.Falha(e))), c); !errors.As(err, &cancelado) {
+		if err := fechar(t, NewFechador(a.pool, iateste.Novo(iateste.Falha(e)), 0), c); !errors.As(err, &cancelado) {
 			t.Errorf("%v = %v, quero cancelar", e, err)
 		}
 	}
-	err = fechar(t, NewFechador(a.pool, iateste.Novo(iateste.Falha(ia.ErrIndisponivel))), c)
+	err = fechar(t, NewFechador(a.pool, iateste.Novo(iateste.Falha(ia.ErrIndisponivel)), 0), c)
 	if err == nil || errors.As(err, &cancelado) {
 		t.Errorf("indisponível = %v, quero repetir", err)
 	}
@@ -153,7 +153,7 @@ func TestFechamentoOutroTenant(t *testing.T) {
 	ligarOperador(t, a.m, a.tenantB)
 	c := novaConversa(t, a.pool, a.tenantA, "")
 	m := iateste.Novo(iateste.Texto(`{"resumo":"Vazou.","compromissos":[],"nomeDoContato":"X"}`))
-	err := fechar(t, NewFechador(a.pool, m), conversaDeTeste{tenant: a.tenantB, conversa: c.conversa})
+	err := fechar(t, NewFechador(a.pool, m, 0), conversaDeTeste{tenant: a.tenantB, conversa: c.conversa})
 	var cancelado *river.JobCancelError
 	if !errors.As(err, &cancelado) || len(m.Pedidos()) != 0 {
 		t.Errorf("outro tenant = %v, %d pedidos", err, len(m.Pedidos()))

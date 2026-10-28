@@ -626,3 +626,39 @@ SELECT atendimento FROM conversas WHERE tenant_id = sqlc.arg(tenant_id) AND id =
 SELECT canal, resumo FROM conversas
 WHERE tenant_id = @tenant_id AND contato_id = @contato_id AND resumo <> ''
 ORDER BY ultima_mensagem_em DESC;
+
+-- name: MensagensDoTurno :many
+-- Spec 024, cenário 5, em ordem: a rajada (as entradas depois da última saída anterior ao gatilho, até ele; as 20 mais
+-- novas, como o contexto do agente) e as saídas da IA entre iniciado_em e terminado_em do turno (nulo = em andamento, até agora).
+-- Mensagem de automação não é do agente. Sem linhas: o gatilho não é da conversa no tenant.
+WITH g AS (
+    SELECT m.enviada_em FROM mensagens m
+    WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.conversa_id = sqlc.arg(conversa_id) AND m.id = sqlc.arg(mensagem_gatilho_id)
+), rajada AS (
+    SELECT m.id, m.direcao, m.tipo, m.conteudo, m.enviada_em FROM mensagens m, g
+    WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.conversa_id = sqlc.arg(conversa_id) AND m.direcao = 'entrada'
+      AND m.enviada_em <= g.enviada_em
+      AND m.enviada_em > COALESCE((
+          SELECT max(s.enviada_em) FROM mensagens s
+          WHERE s.tenant_id = sqlc.arg(tenant_id) AND s.conversa_id = sqlc.arg(conversa_id) AND s.direcao = 'saida'
+            AND s.enviada_em < g.enviada_em), '-infinity')
+    ORDER BY m.enviada_em DESC, m.id DESC
+    LIMIT 20
+), respostas AS (
+    SELECT m.id, m.direcao, m.tipo, m.conteudo, m.enviada_em FROM mensagens m, g
+    WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.conversa_id = sqlc.arg(conversa_id) AND m.direcao = 'saida'
+      AND m.autor = 'ia' AND NOT m.da_automacao
+      AND m.enviada_em >= sqlc.arg(iniciado_em)::timestamptz
+      AND m.enviada_em <= COALESCE(sqlc.narg(terminado_em)::timestamptz, now())
+)
+SELECT r.direcao, r.tipo, r.conteudo, r.enviada_em
+FROM (SELECT * FROM rajada UNION ALL SELECT * FROM respostas) r
+ORDER BY r.enviada_em, r.id;
+
+-- name: ContatosDasConversas :many
+-- O nome do contato de cada conversa, para a lista de atendimentos (spec 024) sem uma consulta por linha.
+-- Conversa que não volta não existe mais no tenant: "contato removido".
+SELECT c.id, ct.nome
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = ANY (sqlc.arg(ids)::uuid[]);

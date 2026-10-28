@@ -28,6 +28,7 @@ var alvos = map[Tipo]alvo{
 	WebhookPausado:     {"/conexoes?aberto=avisar", "Abrir Conexões", sessao.Admin},
 	MinutaFalhou:       {"/minutonm", "Abrir minuta", sessao.Atendente},
 	AutomacaoFalhando:  {"/conexoes?aberto=automacoes", "Abrir Automações", sessao.Admin},
+	AgenteLimite:       {"/agente", "Abrir Agente", sessao.Atendente},
 }
 
 // TituloChaveIARecusada é o título do agente_falhou por chave da IA faltando ou recusada (spec 018, cenário 12).

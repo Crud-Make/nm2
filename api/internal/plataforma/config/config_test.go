@@ -70,6 +70,22 @@ func TestCarregar_ChaveAnthropicOpcional(t *testing.T) {
 	}
 }
 
+func TestCarregar_TetoIA(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://x", "META_APP_SECRET": "s", "INSTAGRAM_VERIFY_TOKEN": "v", "INSTAGRAM_APP_SECRET": "i"}
+	for valor, quero := range map[string]float64{"": 50, "0": 0, "120.5": 120.5} {
+		base["IA_TETO_MENSAL_DOLARES"] = valor
+		if c, err := Carregar(ambiente(base)); err != nil || c.IATetoMensalDolares != quero {
+			t.Errorf("IA_TETO_MENSAL_DOLARES=%q: %v (%v), quero %v", valor, c.IATetoMensalDolares, err, quero)
+		}
+	}
+	for _, valor := range []string{"-1", "abc", "NaN", "Inf"} {
+		base["IA_TETO_MENSAL_DOLARES"] = valor
+		if _, err := Carregar(ambiente(base)); err == nil {
+			t.Errorf("IA_TETO_MENSAL_DOLARES=%q subiu, quero erro", valor)
+		}
+	}
+}
+
 // A chave do MinutoNM é outra: a do agente não vale para as minutas (spec 019, item 19).
 func TestCarregar_ChaveDasMinutasSeparada(t *testing.T) {
 	base := map[string]string{"DATABASE_URL": "postgres://x", "META_APP_SECRET": "s", "INSTAGRAM_VERIFY_TOKEN": "v",

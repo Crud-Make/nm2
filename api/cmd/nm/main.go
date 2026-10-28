@@ -1,4 +1,4 @@
-// Comando nm é o binário único do NM 2.0: nm servidor | nm migrar | nm conectar-outlook | nm criar-admin.
+// Comando nm é o binário único do NM 2.0: nm servidor | nm migrar | nm conectar-outlook | nm criar-admin | nm teto-ia.
 package main
 
 import (
@@ -47,7 +47,7 @@ import (
 var versao = "dev"
 
 const uso = "uso: nm servidor | nm migrar | nm conectar-outlook <tenant-id> | nm criar-admin -email E -nome N -escritorio X | " +
-	"nm gravar-token -canal whatsapp|instagram -tenant T -conta ID < arquivo-do-token"
+	"nm gravar-token -canal whatsapp|instagram -tenant T -conta ID < arquivo-do-token | nm teto-ia <tenant-id> <dolares>|padrao"
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
@@ -79,6 +79,8 @@ func executar(args []string) error {
 		return criarAdmin(ctx, cfg, args[1:])
 	case args[0] == "gravar-token":
 		return gravarToken(ctx, cfg, args[1:])
+	case len(args) == 3 && args[0] == "teto-ia":
+		return tetoIA(ctx, cfg, args[1], args[2])
 	default:
 		return fmt.Errorf("comando desconhecido %q: %s", args[0], uso)
 	}
@@ -162,7 +164,7 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
 		return modulos{}, err
 	}
-	m.turno, m.agentes = montarAgentes(pool, e, m)
+	m.turno, m.agentes = montarAgentes(cfg, pool, e, m)
 	if m.conexoes, err = montarConexoes(cfg, pool, e, m.conversas, m.agenda); err != nil {
 		return modulos{}, err
 	}
@@ -218,7 +220,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	river.AddWorker(workers, whatsapp.NewSincronizador(e.templates))
 	river.AddWorker(workers, webhook.NewEntregador(e.webhooks))
 	river.AddWorker(workers, webhook.NewLimpador(pool))
-	ligarAgentes(workers, pool, m)
+	ligarAgentes(cfg, workers, pool, m)
 	river.AddWorker(workers, minutas.NewGerador(m.minutas))
 	river.AddWorker(workers, minutas.NovoExtrator(m.arquivos))
 	river.AddWorker(workers, conhecimento.NewIndexador(m.base))

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
@@ -36,14 +37,16 @@ func (c chaveFixa) Chave(context.Context) string { return string(c) }
 func (chaveFixa) Resultado(int) {}
 
 // montarAgentes monta o turno e a tela Agente com a mesma instância do turno: o teste da tela roda o motor real.
-func montarAgentes(pool *pgxpool.Pool, e envio, m modulos) (*agente.Turno, *agente.Modulo) {
+func montarAgentes(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*agente.Turno, *agente.Modulo) {
 	turno := agente.NewTurno(agente.Dependencias{
 		Pool: pool, Modelo: m.modelo, Conversas: m.conversas, Agenda: m.agenda, Nicho: nichoAdvocacia(),
-		Conhecimento: baseDoAgente{m.base},
+		TetoPadraoDolares: cfg.IATetoMensalDolares,
+		Conhecimento:      baseDoAgente{m.base},
 	})
 	return turno, agente.New(agente.Montagem{
 		Pool: pool, Nicho: nichoAdvocacia(), TemChaveIA: m.chaves.Fonte().De(chaves.Anthropic).Tem, Turno: turno,
 		CanalConectado: canalConectado(e.wa.Situacao, e.ig.Situacao), Nomes: usuario.New(pool).Nomes,
+		TetoPadraoDolares: cfg.IATetoMensalDolares,
 	})
 }
 
@@ -65,7 +68,7 @@ func canalConectado(situacoes ...func(context.Context, pgtype.UUID) (meta.Situac
 }
 
 // ligarAgentes registra o turno do Atendimento e o fechamento do Operador (spec 018).
-func ligarAgentes(workers *river.Workers, pool *pgxpool.Pool, m modulos) {
+func ligarAgentes(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool, m modulos) {
 	river.AddWorker(workers, m.turno)
-	river.AddWorker(workers, agente.NewFechador(pool, m.modelo))
+	river.AddWorker(workers, agente.NewFechador(pool, m.modelo, cfg.IATetoMensalDolares))
 }

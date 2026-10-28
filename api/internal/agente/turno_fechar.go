@@ -70,10 +70,14 @@ func (t *Turno) fechar(ctx context.Context, fila *river.Client[pgx.Tx], e *execu
 	if err != nil {
 		return fmt.Errorf("ferramentas do turno: %w", err)
 	}
+	falhas, err := json.Marshal(naoNulo(e.falhas))
+	if err != nil {
+		return fmt.Errorf("falhas das ferramentas do turno: %w", err)
+	}
 	err = pgx.BeginFunc(ctx, t.Pool, func(tx pgx.Tx) error {
 		_, err := db.New(tx).FecharTurno(ctx, db.FecharTurnoParams{
 			Resultado: e.resultado, Motivo: e.motivo.texto, Vetos: vetos, Ferramentas: ferramentas,
-			TenantID: e.tenant, ID: e.turno,
+			FalhasFerramentas: falhas, TenantID: e.tenant, ID: e.turno,
 		})
 		if err != nil {
 			return fmt.Errorf("fechar turno: %w", err)
@@ -95,7 +99,7 @@ func (t *Turno) fechar(ctx context.Context, fila *river.Client[pgx.Tx], e *execu
 	return nil
 }
 
-// gravarUso soma no turno os tokens e o custo desta tentativa; roda mesmo com o job no fim do prazo.
+// gravarUso soma no turno e no mês do escritório os tokens e o custo desta tentativa; roda mesmo com o job no fim do prazo.
 func (t *Turno) gravarUso(ctx context.Context, e *execucao) error {
 	if e.uso == (ia.Uso{}) {
 		return nil
@@ -109,6 +113,7 @@ func (t *Turno) gravarUso(ctx context.Context, e *execucao) error {
 	if err != nil {
 		return fmt.Errorf("somar uso do turno: %w", err)
 	}
+	t.consumo.somar(ctx, e.tenant, e.uso.CustoCentavos)
 	slog.InfoContext(ctx, "agente: uso do turno", "modelo", e.uso.Modelo, "tokens_entrada", e.uso.Entrada,
 		"tokens_saida", e.uso.Saida, "custo_centavos", e.uso.CustoCentavos)
 	e.uso = ia.Uso{}

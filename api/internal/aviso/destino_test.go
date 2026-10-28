@@ -31,3 +31,13 @@ func TestDestino_AvisoDeChaveLevaODonoAChaves(t *testing.T) {
 		}
 	}
 }
+
+// O aviso do limite da IA (spec 023) leva à tela Agente, que a equipe toda vê; sem alvo chegaria "Sem permissão".
+func TestDestino_LimiteDaIALevaAoAgente(t *testing.T) {
+	if d := destino(AgenteLimite, pgtype.UUID{}, "", sessao.Identidade{Papel: sessao.Admin}); d.Rota != "/agente" || d.SemPermissao {
+		t.Errorf("destino do limite para o admin = %+v, quero /agente", d)
+	}
+	if d := destino(AgenteLimite, pgtype.UUID{}, "", sessao.Identidade{Papel: sessao.Atendente}); d.Rota != "/agente" || d.SemPermissao {
+		t.Errorf("destino do limite para o atendente = %+v, quero /agente", d)
+	}
+}

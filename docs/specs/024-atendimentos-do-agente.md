@@ -81,10 +81,10 @@ Padrão proposto a partir do nm-connect (só a regra; caminhos relativos ao `Cru
 
 ## API
 
-- `GET /v1/agentes/atendimentos?resultado=&conversa=&depois=<cursor>` → `{ itens, proximo }`; `x-papel: atendente`;
+- `GET /v1/atendimentos?resultado=&conversa=&depois=<cursor>` → `{ itens, proximo }`; `x-papel: atendente`;
   `x-agente: nao` (o agente não se audita); limite 120/min.
-- `GET /v1/agentes/atendimentos/{id}` → atendimento + mensagens do cliente e do agente; `404` para outro escritório.
-- `GET /v1/agentes/atendimentos/resumo` → os números do cenário 1, últimos 30 dias.
+- `GET /v1/atendimentos/{id}` → atendimento + mensagens do cliente e do agente; `404` para outro escritório.
+- `GET /v1/atendimentos/resumo` → os números do cenário 1, últimos 30 dias.
 
 ## Riscos
 

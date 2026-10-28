@@ -25,6 +25,7 @@ var (
 	fimRecusou         = motivo{"modelo_recusou", "O atendimento automático não soube responder"}
 	fimChaveRecusou    = motivo{"chave_recusada", motivoChaveRecusou}
 	fimFalhou          = motivo{"falhou", motivoFalhou}
+	fimLimite          = motivo{"limite_do_mes", motivoLimite}
 )
 
 // motivosDoVeto são os textos da passagem quando o mesmo veto barra 3 vezes (cenário 20).
