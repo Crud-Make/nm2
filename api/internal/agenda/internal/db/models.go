@@ -42,6 +42,7 @@ type ArquivoMinuta struct {
 	Motivo      string
 	CriadoPor   pgtype.UUID
 	CriadoEm    pgtype.Timestamptz
+	Sigiloso    bool
 }
 
 type Aviso struct {
@@ -335,6 +336,7 @@ type Minuta struct {
 	HabilidadeIds        []pgtype.UUID
 	LoteID               pgtype.UUID
 	UsouOrientacaoModelo bool
+	Sigilosa             bool
 }
 
 type ModelosPeca struct {
@@ -404,6 +406,21 @@ type Reunio struct {
 	ChaveIdempotencia pgtype.UUID
 	CriadaEm          pgtype.Timestamptz
 	DesmarcadaEm      pgtype.Timestamptz
+}
+
+type RevisoesPeca struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	ArquivoID         pgtype.UUID
+	Estado            string
+	Motivo            string
+	Apontamentos      []byte
+	TokensEntrada     int32
+	TokensSaida       int32
+	CustoCentavos     pgtype.Numeric
+	ChaveIdempotencia pgtype.UUID
+	CriadoPor         pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
 }
 
 type Sesso struct {
