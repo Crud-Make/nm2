@@ -47,7 +47,7 @@ export function TelaDoAgente({ admin, busca, aoMudar }: Props) {
           ))}
         </ul>
       )}
-      <MateriaisDoAtendimento admin={admin} />
+      {busca.aba !== "atendimentos" && <MateriaisDoAtendimento admin={admin} />}
     </main>
   );
 }
