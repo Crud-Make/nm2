@@ -330,6 +330,7 @@ type ApagarDocumentosOrfaosRow struct {
 }
 
 // Dos documentos dados, apaga os que nenhuma minuta usa e devolve o sha256 para o back apagar do disco depois do commit.
+// Chamar depois de TravarDocumentos, na mesma transação.
 func (q *Queries) ApagarDocumentosOrfaos(ctx context.Context, arg ApagarDocumentosOrfaosParams) ([]ApagarDocumentosOrfaosRow, error) {
 	rows, err := q.db.Query(ctx, apagarDocumentosOrfaos, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -666,11 +667,17 @@ func (q *Queries) CriarLote(ctx context.Context, arg CriarLoteParams) (CriarLote
 }
 
 const criarMinuta = `-- name: CriarMinuta :one
+WITH docs AS (
+    SELECT a.sigiloso FROM arquivos_minuta a
+    WHERE a.tenant_id = $1 AND a.id = ANY($6::uuid[])
+    FOR SHARE
+), resumo AS (SELECT count(*) AS achados, coalesce(bool_or(sigiloso), false) AS algum_sigiloso FROM docs)
 INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por,
     lote_id, sigilosa)
-VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7,
-    $8, $9, $10::boolean OR EXISTS (SELECT 1 FROM arquivos_minuta a
-        WHERE a.tenant_id = $1 AND a.id = ANY($6::uuid[]) AND a.sigiloso))
+SELECT $1, $2, $3, $4, $5, $6::uuid[], $7,
+    $8, $9, $10::boolean OR resumo.algum_sigiloso
+FROM resumo
+WHERE resumo.achados = (SELECT count(DISTINCT d) FROM unnest($6::uuid[]) AS d)
 ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
 RETURNING id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, (xmax = 0)::boolean AS criada
 `
@@ -716,6 +723,8 @@ type CriarMinutaRow struct {
 }
 
 // Mesma chave de idempotência devolve a minuta que já existe; criada indica se nasceu agora.
+// Os documentos escolhidos ficam travados (FOR SHARE) até o commit, para ApagarDocumentosOrfaos esperar por esta
+// minuta. Sem linha: algum documento não existe mais (apagado com outra minuta) e nada é criado.
 // sigilosa: pedida pelo advogado ou, sozinha, quando algum documento escolhido é sigiloso.
 func (q *Queries) CriarMinuta(ctx context.Context, arg CriarMinutaParams) (CriarMinutaRow, error) {
 	row := q.db.QueryRow(ctx, criarMinuta,
@@ -1627,16 +1636,13 @@ const listarRevisoes = `-- name: ListarRevisoes :many
 SELECT r.id, r.tenant_id, r.arquivo_id, r.estado, r.motivo, r.apontamentos, r.tokens_entrada, r.tokens_saida, r.custo_centavos, r.chave_idempotencia, r.criado_por, r.criado_em, a.id, a.tenant_id, a.contato_id, a.tipo, a.nome_arquivo, a.mime, a.tamanho, a.sha256, a.paginas, a.texto, a.estado, a.motivo, a.criado_por, a.criado_em, a.sigiloso FROM revisoes_peca r
 JOIN arquivos_minuta a ON a.tenant_id = r.tenant_id AND a.id = r.arquivo_id
 WHERE r.tenant_id = $1 AND r.criado_por = $2
-  AND ($3::timestamptz IS NULL OR (r.criado_em, r.id) < ($3, $4::uuid))
 ORDER BY r.criado_em DESC, r.id DESC
-LIMIT $5
+LIMIT $3
 `
 
 type ListarRevisoesParams struct {
 	TenantID  pgtype.UUID
 	CriadoPor pgtype.UUID
-	CursorEm  pgtype.Timestamptz
-	CursorID  pgtype.UUID
 	Limite    int32
 }
 
@@ -1645,15 +1651,9 @@ type ListarRevisoesRow struct {
 	ArquivoMinuta ArquivoMinuta
 }
 
-// As revisões de quem pede, com o arquivo. Cursor (criado_em, id) da última linha; nulos na primeira página.
+// As revisões de quem pede, com o arquivo, as mais novas primeiro.
 func (q *Queries) ListarRevisoes(ctx context.Context, arg ListarRevisoesParams) ([]ListarRevisoesRow, error) {
-	rows, err := q.db.Query(ctx, listarRevisoes,
-		arg.TenantID,
-		arg.CriadoPor,
-		arg.CursorEm,
-		arg.CursorID,
-		arg.Limite,
-	)
+	rows, err := q.db.Query(ctx, listarRevisoes, arg.TenantID, arg.CriadoPor, arg.Limite)
 	if err != nil {
 		return nil, err
 	}
@@ -2106,6 +2106,23 @@ func (q *Queries) SomarUsoMinuta(ctx context.Context, arg SomarUsoMinutaParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const travarDocumentos = `-- name: TravarDocumentos :exec
+SELECT id FROM arquivos_minuta WHERE tenant_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE
+`
+
+type TravarDocumentosParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+// Na transação do apagar, depois de ApagarMinuta e antes de ApagarDocumentosOrfaos: espera as CriarMinuta em curso que
+// usam estes documentos (FOR SHARE) terminarem. Precisa ser um comando separado: em Read Committed o NOT EXISTS de
+// ApagarDocumentosOrfaos só enxerga o que foi confirmado antes de o comando começar.
+func (q *Queries) TravarDocumentos(ctx context.Context, arg TravarDocumentosParams) error {
+	_, err := q.db.Exec(ctx, travarDocumentos, arg.TenantID, arg.Ids)
+	return err
 }
 
 const travarLote = `-- name: TravarLote :one

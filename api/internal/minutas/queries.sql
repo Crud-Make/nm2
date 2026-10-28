@@ -65,12 +65,20 @@ UPDATE modelos_peca SET ativo = false WHERE tenant_id = @tenant_id AND id = @id 
 
 -- name: CriarMinuta :one
 -- Mesma chave de idempotência devolve a minuta que já existe; criada indica se nasceu agora.
+-- Os documentos escolhidos ficam travados (FOR SHARE) até o commit, para ApagarDocumentosOrfaos esperar por esta
+-- minuta. Sem linha: algum documento não existe mais (apagado com outra minuta) e nada é criado.
 -- sigilosa: pedida pelo advogado ou, sozinha, quando algum documento escolhido é sigiloso.
+WITH docs AS (
+    SELECT a.sigiloso FROM arquivos_minuta a
+    WHERE a.tenant_id = @tenant_id AND a.id = ANY(@documento_ids::uuid[])
+    FOR SHARE
+), resumo AS (SELECT count(*) AS achados, coalesce(bool_or(sigiloso), false) AS algum_sigiloso FROM docs)
 INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por,
     lote_id, sigilosa)
-VALUES (@tenant_id, @contato_id, sqlc.narg(modelo_id), @titulo, @instrucao, @documento_ids::uuid[], @chave_idempotencia,
-    sqlc.narg(criada_por), sqlc.narg(lote_id), @sigilosa::boolean OR EXISTS (SELECT 1 FROM arquivos_minuta a
-        WHERE a.tenant_id = @tenant_id AND a.id = ANY(@documento_ids::uuid[]) AND a.sigiloso))
+SELECT @tenant_id, @contato_id, sqlc.narg(modelo_id), @titulo, @instrucao, @documento_ids::uuid[], @chave_idempotencia,
+    sqlc.narg(criada_por), sqlc.narg(lote_id), @sigilosa::boolean OR resumo.algum_sigiloso
+FROM resumo
+WHERE resumo.achados = (SELECT count(DISTINCT d) FROM unnest(@documento_ids::uuid[]) AS d)
 ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
 RETURNING *, (xmax = 0)::boolean AS criada;
 
@@ -292,8 +300,15 @@ WITH alvo AS (
 )
 SELECT alvo.documento_ids::uuid[] AS documento_ids, alvo.molde::boolean AS molde FROM alvo;
 
+-- name: TravarDocumentos :exec
+-- Na transação do apagar, depois de ApagarMinuta e antes de ApagarDocumentosOrfaos: espera as CriarMinuta em curso que
+-- usam estes documentos (FOR SHARE) terminarem. Precisa ser um comando separado: em Read Committed o NOT EXISTS de
+-- ApagarDocumentosOrfaos só enxerga o que foi confirmado antes de o comando começar.
+SELECT id FROM arquivos_minuta WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) ORDER BY id FOR UPDATE;
+
 -- name: ApagarDocumentosOrfaos :many
 -- Dos documentos dados, apaga os que nenhuma minuta usa e devolve o sha256 para o back apagar do disco depois do commit.
+-- Chamar depois de TravarDocumentos, na mesma transação.
 DELETE FROM arquivos_minuta a
 WHERE a.tenant_id = @tenant_id AND a.id = ANY(@ids::uuid[]) AND a.tipo = 'processo'
   AND NOT EXISTS (SELECT 1 FROM minutas m WHERE m.tenant_id = a.tenant_id AND a.id = ANY(m.documento_ids))
@@ -316,11 +331,10 @@ ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = E
 RETURNING *, (xmax = 0)::boolean AS criada;
 
 -- name: ListarRevisoes :many
--- As revisões de quem pede, com o arquivo. Cursor (criado_em, id) da última linha; nulos na primeira página.
+-- As revisões de quem pede, com o arquivo, as mais novas primeiro.
 SELECT sqlc.embed(r), sqlc.embed(a) FROM revisoes_peca r
 JOIN arquivos_minuta a ON a.tenant_id = r.tenant_id AND a.id = r.arquivo_id
 WHERE r.tenant_id = @tenant_id AND r.criado_por = @criado_por
-  AND (sqlc.narg(cursor_em)::timestamptz IS NULL OR (r.criado_em, r.id) < (sqlc.narg(cursor_em), sqlc.narg(cursor_id)::uuid))
 ORDER BY r.criado_em DESC, r.id DESC
 LIMIT @limite;
 
