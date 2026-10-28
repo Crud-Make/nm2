@@ -214,7 +214,7 @@ Sigilo (item 15):
 - Minuta sigilosa: além do item 14, os nomes de terceiros também são tarjados (`[PESSOA_0001]`), achados por nome próprio
   com primeiro nome da lista de nomes pt-BR (regra do nm-connect, `lib/ai/anonymize/pt-br-first-names.ts`), e voltam ao
   texto real na resposta. Só quem criou e o admin a veem (lista, detalhe, versões, `.docx`, sugestão); os demais recebem 404.
-- Lote: minuta de lote nunca é sigilosa (o molde passa a outros clientes); pedir lote com documento sigiloso dá 422.
+- Lote: minuta de lote nunca é sigilosa (o molde passa a outros clientes); o lote não leva documentos, então não há sigilo a herdar.
 
 Apagar (item 16): `DELETE /v1/minutas/{id}` apaga a minuta e as versões; os PDFs dela saem do banco e do disco quando
 nenhuma outra minuta os usa. Molde de lote não se apaga (409). Repetir dá 404. Evento `minuta.apagada.v1` (ids, sem dado pessoal).
