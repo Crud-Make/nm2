@@ -3964,6 +3964,11 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: Não deu para ler as chaves agora (banco fora); a tela não inventa estado
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
   /v1/plataforma/chaves/{provedor}:
     parameters:
       - { name: provedor, in: path, required: true, schema: { type: string, enum: [anthropic, openai] } }
