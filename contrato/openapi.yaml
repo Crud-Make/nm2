@@ -24,12 +24,23 @@ components:
         nome: { type: string }
         email: { type: string, format: email }
         papel: { type: string, enum: [admin, atendente] }
+        donoPlataforma: { type: boolean, description: "e-mail em DONOS_PLATAFORMA (spec 025): vê a tela Chaves" }
         escritorio:
           type: object
           required: [id, nome]
           properties:
             id: { type: string, format: uuid }
             nome: { type: string }
+    ChavePlataforma:
+      type: object
+      required: [provedor, estado, origem]
+      properties:
+        provedor: { type: string, enum: [anthropic, openai] }
+        estado: { type: string, enum: [configurada, faltando, invalida] }
+        origem: { type: string, enum: [tela, env, nenhuma] }
+        final: { type: string, minLength: 4, maxLength: 4, description: "4 últimos caracteres; ausente sem chave" }
+        trocadaPor: { type: string, description: "e-mail de quem trocou pela tela" }
+        trocadaEm: { type: string, format: date-time }
     ResumoConversa:
       type: object
       required: [resumo, compromissos]
@@ -3931,4 +3942,90 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/plataforma/chaves:
+    get:
+      operationId: listarChavesPlataforma
+      summary: "Chaves dos provedores de IA (spec 025): estado, origem e os 4 últimos caracteres; nunca a chave"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: dono_plataforma
+      x-tenant: nenhum
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: segredo da plataforma não passa por agente
+      responses:
+        "200":
+          description: Uma linha por provedor (anthropic, openai)
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/ChavePlataforma" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/plataforma/chaves/{provedor}:
+    parameters:
+      - { name: provedor, in: path, required: true, schema: { type: string, enum: [anthropic, openai] } }
+    put:
+      operationId: trocarChavePlataforma
+      summary: Testa a chave no provedor e, aceita, grava cifrada; vale em até 60 s sem reiniciar
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: dono_plataforma
+      x-tenant: nenhum
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 4096 }
+      x-externos: [anthropic, openai]
+      x-agente: nao
+      x-agente-motivo: segredo da plataforma não passa por agente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chave]
+              additionalProperties: false
+              properties:
+                chave: { type: string, minLength: 20, maxLength: 512 }
+      responses:
+        "200":
+          description: Aceita pelo provedor e gravada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChavePlataforma" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: O provedor recusou a chave; a anterior segue valendo
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: Não deu para testar agora (provedor fora do ar); nada gravado
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+    delete:
+      operationId: removerChavePlataforma
+      summary: Tira a chave da tela; volta a valer a do .env, ou fica faltando
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: dono_plataforma
+      x-tenant: nenhum
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: segredo da plataforma não passa por agente
+      responses:
+        "200":
+          description: Estado depois de remover
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChavePlataforma" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
