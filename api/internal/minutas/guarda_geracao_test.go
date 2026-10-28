@@ -13,7 +13,7 @@ func TestGuardaBarraGeracaoSemChamarIA(t *testing.T) {
 	const vazado = "réu de CPF 123.456.789-00, digitado errado"
 	casos := []struct {
 		nome, chave, motivo string
-		preparar     func(t *testing.T, e ambiente) []pgtype.UUID
+		preparar            func(t *testing.T, e ambiente) []pgtype.UUID
 	}{
 		{"documento", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c40", "confira o documento processo.pdf", func(t *testing.T, e ambiente) []pgtype.UUID {
 			return []pgtype.UUID{e.documento(t, e.a, "pronto", vazado)}
