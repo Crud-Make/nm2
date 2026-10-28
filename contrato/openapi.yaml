@@ -35,7 +35,7 @@ components:
       type: object
       required: [provedor, estado, origem]
       properties:
-        provedor: { type: string, enum: [anthropic, openai] }
+        provedor: { type: string, enum: [anthropic, openai, minutonm] }
         estado: { type: string, enum: [configurada, faltando, invalida] }
         origem: { type: string, enum: [tela, env, nenhuma] }
         final: { type: string, minLength: 4, maxLength: 4, description: "4 últimos caracteres; ausente sem chave" }
@@ -4318,7 +4318,7 @@ paths:
       x-agente-motivo: segredo da plataforma não passa por agente
       responses:
         "200":
-          description: Uma linha por provedor (anthropic, openai)
+          description: Uma linha por provedor (anthropic, openai, minutonm)
           content:
             application/json:
               schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/ChavePlataforma" } } } }
@@ -4332,7 +4332,7 @@ paths:
               schema: { $ref: "#/components/schemas/Problema" }
   /v1/plataforma/chaves/{provedor}:
     parameters:
-      - { name: provedor, in: path, required: true, schema: { type: string, enum: [anthropic, openai] } }
+      - { name: provedor, in: path, required: true, schema: { type: string, enum: [anthropic, openai, minutonm] } }
     put:
       operationId: trocarChavePlataforma
       summary: Testa a chave no provedor e, aceita, grava cifrada; vale em até 60 s sem reiniciar

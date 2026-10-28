@@ -55,7 +55,9 @@ Funções do plano Individual I trazidas como padrão proposto (o Thiago corta o
 19. **Chave de IA própria** (Thiago, 26/10/2026: "o minuta vai ter api separada pra gerar os documentos", resposta
     "Chave de IA própria"). A geração, a sugestão e o lote usam `MINUTAS_ANTHROPIC_API_KEY`, separada da chave do agente
     de atendimento (`ANTHROPIC_API_KEY`, decisão 010), para medir e limitar o custo à parte. Sem ela, a minuta fica
-    "não gerada" com o motivo, como hoje; a chave do agente nunca é usada no lugar.
+    "não gerada" com o motivo, como hoje; a chave do agente nunca é usada no lugar. A chave fica na Central de chaves
+    (spec 025) como terceira linha, "Anthropic — MinutoNM" (Thiago, 28/10/2026: "Terceira chave na tela"); o `.env` vale
+    quando a tela está vazia.
 
 Acoplados em 25/10/2026 (Thiago: "verifique a documentacao do minuta ia e verifique o que ele faz e ai so acoplar";
 fonte: `minutaia.com.br`, relida em 25/10/2026). Padrão proposto:

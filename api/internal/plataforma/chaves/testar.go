@@ -34,7 +34,7 @@ type provedorHTTP struct {
 
 func novoProvedorHTTP(cliente *http.Client) provedorHTTP {
 	return provedorHTTP{cliente: cliente, base: map[Provedor]string{
-		Anthropic: "https://api.anthropic.com", OpenAI: "https://api.openai.com",
+		Anthropic: "https://api.anthropic.com", OpenAI: "https://api.openai.com", MinutoNM: "https://api.anthropic.com",
 	}}
 }
 
@@ -46,7 +46,7 @@ func (t provedorHTTP) Testar(ctx context.Context, p Provedor, chave string) erro
 	if err != nil {
 		return fmt.Errorf("chaves: montar teste: %w", err)
 	}
-	if p == Anthropic {
+	if p == Anthropic || p == MinutoNM {
 		req.Header.Set("x-api-key", chave)
 		req.Header.Set("anthropic-version", "2023-06-01")
 	} else {

@@ -5,6 +5,7 @@ import type { Chave, Provedor } from "./api/chaves";
 export const PROVEDORES: Record<Provedor, { nome: string; uso: string }> = {
   anthropic: { nome: "Anthropic", uso: "agentes" },
   openai: { nome: "OpenAI", uso: "base de conhecimento" },
+  minutonm: { nome: "Anthropic", uso: "MinutoNM (minutas)" },
 };
 
 const ESTADOS: Record<Chave["estado"], string> = {
