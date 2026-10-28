@@ -80,7 +80,7 @@ describe("Editor do agente", () => {
     fireEvent.click(botao("Salvar rascunho"));
     expect(await screen.findByText("Salvando…")).toBeTruthy();
     expect(await screen.findByText("Rascunho da versão 2 ainda não publicado")).toBeTruthy();
-    expect(screen.getAllByText(/Atende agora com a versão 1/)).toHaveLength(2);
+    expect(screen.getAllByText(/Atende agora com a versão 1/)).toHaveLength(4);
     expect(corpo).toEqual({
       instrucoes: "Atenda com cordialidade e peça o número do processo.",
       palavras: [],
@@ -118,7 +118,7 @@ describe("Publicar e palavras", () => {
     servidor.use(...criarHandlersDoAgente({ semCanal: true }));
     montar(true);
     await instrucoes();
-    expect(screen.getAllByText("Não há rascunho para publicar")).toHaveLength(2);
+    expect(screen.getAllByText("Não há rascunho para publicar")).toHaveLength(4);
     escrever(await instrucoes(), "Instruções novas para o atendimento.");
     fireEvent.click(botao("Salvar rascunho"));
     expect(await screen.findByText("Conecte um canal antes de publicar")).toBeTruthy();

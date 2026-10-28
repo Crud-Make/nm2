@@ -1,7 +1,8 @@
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
-import { useAgentes } from "../api/agentes";
+import { useAgentes, type Agente } from "../api/agentes";
 import type { BuscaDoAgente } from "../busca";
+import { precisaDoLeitor } from "../formatacao";
 import { AbaAtendimentos } from "./aba-atendimentos";
 import { AbasDoAgente } from "./abas-do-agente";
 import { MateriaisDoAtendimento } from "./materiais-do-atendimento";
@@ -41,14 +42,25 @@ export function TelaDoAgente({ admin, busca, aoMudar }: Props) {
       ) : consulta.data.length === 0 ? (
         <EstadoVazio titulo="Nenhum papel criado neste escritório" />
       ) : (
-        <ul className="divide-y border-y">
-          {consulta.data.map((agente) => (
-            <SecaoDoPapel key={agente.papel} agente={agente} admin={admin} />
-          ))}
-        </ul>
+        <ListaDePapeis agentes={consulta.data} admin={admin} />
       )}
       {busca.aba !== "atendimentos" && <MateriaisDoAtendimento admin={admin} />}
     </main>
+  );
+}
+
+function ListaDePapeis({ agentes, admin }: { agentes: Agente[]; admin: boolean }) {
+  return (
+    <ul className="divide-y border-y">
+      {agentes.map((agente) => (
+        <SecaoDoPapel
+          key={agente.papel}
+          agente={agente}
+          admin={admin}
+          semLeitor={precisaDoLeitor(agente.papel, agentes)}
+        />
+      ))}
+    </ul>
   );
 }
 

@@ -5,12 +5,19 @@ import { LinhaDoPapel } from "./linha-do-papel";
 import { PalavrasDoPapel } from "./palavras-do-papel";
 
 // um papel: ligar, instruções, palavras e histórico; o atendente só vê o que atende agora
-export function SecaoDoPapel({ agente, admin }: { agente: Agente; admin: boolean }) {
+interface Props {
+  agente: Agente;
+  admin: boolean;
+  // o Aviso ao cliente com o Leitor de movimentações desligado
+  semLeitor: boolean;
+}
+
+export function SecaoDoPapel({ agente, admin, semLeitor }: Props) {
   // publicar, reverter ou outro admin salvando trocam a base: o editor recomeça dela
   const versaoDaBase = `${agente.versaoPublicada}-${agente.rascunho?.numero ?? "sem"}`;
   return (
     <li className="space-y-5 py-6">
-      <LinhaDoPapel agente={agente} admin={admin} />
+      <LinhaDoPapel agente={agente} admin={admin} semLeitor={semLeitor} />
       {admin ? (
         <EditorDoPapel key={versaoDaBase} agente={agente} />
       ) : (

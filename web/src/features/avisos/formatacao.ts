@@ -13,6 +13,12 @@ export const nomeDoTipo: Record<Aviso["tipo"], string> = {
   automacao_falhando: "Automação falhando",
   ocr_indisponivel: "Leitor de PDF fora do ar",
   conhecimento_sem_chave: "Base de conhecimento sem chave",
+  prazo_vencendo: "Prazo vencendo",
+  processo_parado: "Processo parado",
+  movimentacao_a_conferir: "Movimentação a conferir",
+  falar_com_cliente: "Fale com o cliente",
+  ligar_processo: "Ligar processo ao cliente",
+  aviso_sem_template: "Aviso ao cliente sem template",
 };
 
 export const nomeDaGravidade: Record<Aviso["gravidade"], string> = {

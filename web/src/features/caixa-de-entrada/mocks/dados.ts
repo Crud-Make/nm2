@@ -19,7 +19,11 @@ type Base = Omit<
   etiquetas?: string[];
   parada?: Omit<NonNullable<ConversaResumo["parada"]>, "desde"> & { ha: number };
 };
-function contato(id: string, nome: string, extra: { telefone?: string; usuario?: string } = {}) {
+function contato(
+  id: string,
+  nome: string,
+  extra: { telefone?: string; usuario?: string; cpfFinal?: string } = {},
+) {
   return { id: `contato-${id}`, nome, ...extra };
 }
 
@@ -54,7 +58,7 @@ const principais: Base[] = [
     id: "c-joao",
     tipoContato: "cliente",
     canal: "whatsapp",
-    contato: contato("joao", "João Pereira", { telefone: "+55 11 91234-5678" }),
+    contato: contato("joao", "João Pereira", { telefone: "+55 11 91234-5678", cpfFinal: "25" }),
     previa: "Perfeito, envio o contrato ainda hoje.",
     naoLidas: 0,
     atendimento: "ia",
