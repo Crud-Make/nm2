@@ -49,11 +49,15 @@ func lerEmail(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, cnj, emailID
 			return err
 		}
 		processo = p.ID
-		gravadas, err = q.GravarMovimentacao(t.Context(), db.GravarMovimentacaoParams{
+		_, err = q.GravarMovimentacaoEmail(t.Context(), db.GravarMovimentacaoEmailParams{
 			TenantID: tenant, ProcessoID: p.ID, EmailIDExterno: emailID,
 			Remetente: "intimacao@tjsp.jus.br", Assunto: "Movimentação", Texto: "Juntada de petição",
 			RecebidoEm: pgtype.Timestamptz{Time: time.Now(), Valid: true},
 		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // já gravada
+		}
+		gravadas = 1
 		return err
 	})
 	return processo, gravadas, err

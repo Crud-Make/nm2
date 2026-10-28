@@ -41,3 +41,20 @@ func TestDestino_LimiteDaIALevaAoAgente(t *testing.T) {
 		t.Errorf("destino do limite para o atendente = %+v, quero /agente", d)
 	}
 }
+
+// Spec 026: os avisos de processo abrem a ficha; o de template vai a Templates, que é do admin.
+func TestDestino_AvisosDeProcessoAbremAFicha(t *testing.T) {
+	ref := pgtype.UUID{Valid: true, Bytes: [16]byte{2}}
+	atendente := sessao.Identidade{Papel: sessao.Atendente}
+	for _, tipo := range []Tipo{PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso} {
+		if d := destino(tipo, ref, "", atendente); d.Rota != "/processos/"+ref.String() || d.SemPermissao {
+			t.Errorf("%s: destino = %+v, quero a ficha", tipo, d)
+		}
+	}
+	if d := destino(AvisoSemTemplate, ref, "", atendente); !d.SemPermissao {
+		t.Errorf("aviso_sem_template para o atendente = %+v, quero sem permissão", d)
+	}
+	if d := destino(AvisoSemTemplate, ref, "", sessao.Identidade{Papel: sessao.Admin}); d.Rota != "/templates" {
+		t.Errorf("aviso_sem_template para o admin = %+v, quero /templates", d)
+	}
+}

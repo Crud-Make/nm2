@@ -68,6 +68,7 @@ func novoCenario(t *testing.T, tok microsoft.Token) *cenario {
 	}
 	ce := &cenario{pool: pool, tenant: novoTenant(t, pool), ms: &msFalso{paginas: map[string]microsoft.Pagina{}, erros: map[string]error{}}}
 	ce.m = New(pool, c, ce.ms)
+	ce.m.LigarFila(filaDeTeste(t, pool))
 	if err := ce.m.Conectar(t.Context(), ce.tenant, "escritorio@outlook.com", tok); err != nil {
 		t.Fatal(err)
 	}
@@ -99,6 +100,9 @@ func (c *cenario) movimentacoes(t *testing.T) map[string]string {
 			t.Fatal(err)
 		}
 		movs[id] = valor
+	}
+	if err := linhas.Err(); err != nil {
+		t.Fatal(err)
 	}
 	return movs
 }

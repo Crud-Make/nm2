@@ -8,13 +8,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
 // Cenários da parte B da spec 004 pela rota: 401, 404 entre escritórios, sem cliente, ligar e trocar o cliente.
@@ -39,10 +43,34 @@ func novaCaixa(t *testing.T, pool *pgxpool.Pool, tokens map[string]pgtype.UUID) 
 	t.Helper()
 	s := sessoesFalsas{}
 	for token, tenant := range tokens {
-		s[token] = sessao.Identidade{TenantID: tenant, Papel: sessao.Atendente}
+		s[token] = sessao.Identidade{TenantID: tenant, UsuarioID: novoUsuario(t, pool, tenant), Papel: sessao.Atendente}
 	}
-	rotas := append(Rotas(s, pool), contato.Rotas(s, pool)...)
+	rotas := append(Rotas(s, pool, filaDeTeste(t, pool)), contato.Rotas(s, pool)...)
 	return caixa{h: servidor.New(pool, "teste", rotas...), pool: pool}
+}
+
+// novoUsuario é o atendente da sessão falsa: a movimentação manual e a correção gravam quem fez.
+func novoUsuario(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID) pgtype.UUID {
+	t.Helper()
+	email := "atendente-" + tenant.String() + "@exemplo.invalid"
+	if err := usuario.Criar(t.Context(), pool, tenant, usuario.Novo{Email: email, Nome: "Atendente", Papel: sessao.Atendente, Senha: "senha-de-teste-123"}); err != nil {
+		t.Fatal(err)
+	}
+	var id pgtype.UUID
+	if err := pool.QueryRow(t.Context(), "SELECT id FROM usuarios WHERE tenant_id = $1 AND email = $2", tenant, email).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// filaDeTeste só insere: o job movimentacao.ler fica na fila para o teste conferir.
+func filaDeTeste(t *testing.T, pool *pgxpool.Pool) *river.Client[pgx.Tx] {
+	t.Helper()
+	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fila
 }
 
 func (c caixa) pedir(t *testing.T, token, metodo, caminho, corpo string) (int, map[string]any) {
