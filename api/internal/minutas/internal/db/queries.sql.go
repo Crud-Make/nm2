@@ -378,14 +378,14 @@ func (q *Queries) ApagarEstilo(ctx context.Context, arg ApagarEstiloParams) (Apa
 
 const apagarMinuta = `-- name: ApagarMinuta :one
 WITH alvo AS (
-    SELECT m.id, m.documento_ids,
+    SELECT m.id, m.documento_ids, m.estado,
         EXISTS (SELECT 1 FROM lotes_minuta l WHERE l.tenant_id = m.tenant_id AND l.molde_minuta_id = m.id) AS molde
     FROM minutas m WHERE m.tenant_id = $1 AND m.id = $2
     FOR UPDATE
 ), apagada AS (
-    DELETE FROM minutas m USING alvo WHERE m.tenant_id = $1 AND m.id = alvo.id AND NOT alvo.molde
+    DELETE FROM minutas m USING alvo WHERE m.tenant_id = $1 AND m.id = alvo.id AND NOT alvo.molde AND alvo.estado <> 'gerando'
 )
-SELECT alvo.documento_ids::uuid[] AS documento_ids, alvo.molde::boolean AS molde FROM alvo
+SELECT alvo.documento_ids::uuid[] AS documento_ids, alvo.molde::boolean AS molde, alvo.estado FROM alvo
 `
 
 type ApagarMinutaParams struct {
@@ -396,14 +396,16 @@ type ApagarMinutaParams struct {
 type ApagarMinutaRow struct {
 	DocumentoIds []pgtype.UUID
 	Molde        bool
+	Estado       string
 }
 
 // Apaga a minuta (as versões vão em cascata) e devolve os documentos dela para ApagarDocumentosOrfaos, na mesma
-// transação. Molde de lote não se apaga: volta molde = true e nada some (409). Sem linha: não achou (404).
+// transação. Molde de lote não se apaga (molde = true) nem a minuta gerando (estado = 'gerando'): nada some (409).
+// Sem linha: não achou (404).
 func (q *Queries) ApagarMinuta(ctx context.Context, arg ApagarMinutaParams) (ApagarMinutaRow, error) {
 	row := q.db.QueryRow(ctx, apagarMinuta, arg.TenantID, arg.ID)
 	var i ApagarMinutaRow
-	err := row.Scan(&i.DocumentoIds, &i.Molde)
+	err := row.Scan(&i.DocumentoIds, &i.Molde, &i.Estado)
 	return i, err
 }
 
