@@ -21,11 +21,11 @@ func nichoAdvocacia() agente.Nicho {
 	return agente.Nicho{Atendimento: advocacia.Atendimento, Operador: advocacia.Operador, Palavras: advocacia.Palavras()}
 }
 
-// montarModelo liga o provedor de IA (decisão 010). Sem ANTHROPIC_API_KEY o servidor sobe e cada turno cai em
+// montarModelo liga o provedor de IA com a chave dada (decisão 010). Sem chave o servidor sobe e cada turno cai em
 // "A chave da IA foi recusada": aviso na Central e a conversa passa à equipe, nunca silêncio (spec 018, cenário 12).
-func montarModelo(cfg config.Config) ia.Modelo {
+func montarModelo(chave string) ia.Modelo {
 	// Sem Client.Timeout: o prazo de 120 s é por chamada, pelo contexto (ia.PrazoChamada).
-	return ia.NovoAnthropic(cfg.AnthropicAPIKey, &http.Client{})
+	return ia.NovoAnthropic(chave, &http.Client{})
 }
 
 // montarAgentes monta o turno e a tela Agente com a mesma instância do turno: o teste da tela roda o motor real.

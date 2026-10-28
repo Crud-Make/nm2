@@ -85,3 +85,16 @@ func TestCarregar_TetoIA(t *testing.T) {
 		}
 	}
 }
+
+// A chave do MinutoNM é outra: a do agente não vale para as minutas (spec 019, item 19).
+func TestCarregar_ChaveDasMinutasSeparada(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://x", "META_APP_SECRET": "s", "INSTAGRAM_VERIFY_TOKEN": "v",
+		"INSTAGRAM_APP_SECRET": "i", "ANTHROPIC_API_KEY": "agente"}
+	if c, err := Carregar(ambiente(base)); err != nil || c.MinutasAPIKey != "" {
+		t.Errorf("MinutasAPIKey sem MINUTAS_ANTHROPIC_API_KEY = %q (%v), quero vazia", c.MinutasAPIKey, err)
+	}
+	base["MINUTAS_ANTHROPIC_API_KEY"] = "minutas"
+	if c, err := Carregar(ambiente(base)); err != nil || c.MinutasAPIKey != "minutas" || c.AnthropicAPIKey != "agente" {
+		t.Errorf("chaves = %q/%q (%v), quero agente/minutas", c.AnthropicAPIKey, c.MinutasAPIKey, err)
+	}
+}
