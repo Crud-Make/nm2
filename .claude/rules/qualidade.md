@@ -19,3 +19,9 @@ O merge depende do CI verde: o `auto-merge` do CI ou `bash scripts/gate-merge.sh
 
 Toda feature termina com o relatório `✅ Feature pronta` e o sistema aberto para o Thiago testar (passos na skill
 `entregar-feature`). A feature só fecha quando o Thiago testou ou disse que testa depois; o que ele achar vira correção antes da próxima.
+
+## Fim de toda tarefa
+
+Thiago (28/10/2026): "a cada final vc deve me explicar o que foi feito". Toda tarefa, feature ou não, termina com um
+resumo em linguagem simples: o que mudou e para que serve, onde está (PR, tela, servidor), o que foi testado e o que não
+foi, e o que ainda depende dele.
