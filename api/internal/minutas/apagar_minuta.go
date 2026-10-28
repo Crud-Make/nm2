@@ -32,28 +32,7 @@ func (m *Modulo) Apagar(ctx context.Context, quem Quem, id pgtype.UUID) error {
 	if !quem.Admin && l.CriadaPor != quem.UsuarioID {
 		return ErrNaoEncontrada
 	}
-	if l.Estado == EstadoGerando {
-		return ErrGerando
-	}
-	var orfaos []db.ApagarDocumentosOrfaosRow
-	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
-		q := db.New(tx)
-		a, err := q.ApagarMinuta(ctx, db.ApagarMinutaParams{TenantID: quem.TenantID, ID: id})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNaoEncontrada
-		}
-		if err != nil {
-			return fmt.Errorf("apagar minuta: %w", err)
-		}
-		if a.Molde {
-			return ErrMolde
-		}
-		orfaos, err = q.ApagarDocumentosOrfaos(ctx, db.ApagarDocumentosOrfaosParams{TenantID: quem.TenantID, Ids: a.DocumentoIds})
-		if err != nil {
-			return fmt.Errorf("apagar documentos órfãos: %w", err)
-		}
-		return nil
-	})
+	orfaos, err := m.apagarNoBanco(ctx, quem.TenantID, id)
 	if err != nil {
 		return err
 	}
@@ -65,6 +44,37 @@ func (m *Modulo) Apagar(ctx context.Context, quem Quem, id pgtype.UUID) error {
 	}
 	slog.InfoContext(ctx, EventoApagada, "tenant_id", quem.TenantID.String(), "minuta_id", id.String(), "documentos_apagados", len(orfaos))
 	return nil
+}
+
+// apagarNoBanco apaga numa transação e devolve os PDFs que ficaram órfãos; molde ou gerando não apaga nada (409).
+func (m *Modulo) apagarNoBanco(ctx context.Context, tenant, id pgtype.UUID) ([]db.ApagarDocumentosOrfaosRow, error) {
+	var orfaos []db.ApagarDocumentosOrfaosRow
+	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		a, err := q.ApagarMinuta(ctx, db.ApagarMinutaParams{TenantID: tenant, ID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNaoEncontrada
+		}
+		if err != nil {
+			return fmt.Errorf("apagar minuta: %w", err)
+		}
+		if a.Molde {
+			return ErrMolde
+		}
+		if a.Estado == EstadoGerando {
+			return ErrGerando
+		}
+		// Comando separado: o NOT EXISTS do órfão só vê o que já estava confirmado quando ele começa.
+		if err := q.TravarDocumentos(ctx, db.TravarDocumentosParams{TenantID: tenant, Ids: a.DocumentoIds}); err != nil {
+			return fmt.Errorf("travar documentos: %w", err)
+		}
+		orfaos, err = q.ApagarDocumentosOrfaos(ctx, db.ApagarDocumentosOrfaosParams{TenantID: tenant, Ids: a.DocumentoIds})
+		if err != nil {
+			return fmt.Errorf("apagar documentos órfãos: %w", err)
+		}
+		return nil
+	})
+	return orfaos, err
 }
 
 func (m *Modulo) apagarHTTP(w http.ResponseWriter, r *http.Request) {
