@@ -12,12 +12,13 @@ const VETOS = [
   "repeticao",
   "nega_automatico",
 ];
-// ferramentas: api/internal/agente/ferramentas.go (ferramenta*)
+// ferramentas: api/internal/agente/ferramentas.go e conhecimento.go (ferramenta*)
 const FERRAMENTAS = [
   "responder_cliente",
   "passar_ao_humano",
   "ler_horarios_livres",
   "marcar_reuniao",
+  "consultar_conhecimento",
 ];
 
 describe("textos dos atendimentos", () => {

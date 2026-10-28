@@ -55,7 +55,7 @@ describe("PainelDeTeste", () => {
     );
   });
 
-  it("mostra as mensagens que sairiam na ordem, tokens e custo em reais", async () => {
+  it("mostra as mensagens que sairiam na ordem, sem tokens nem custo", async () => {
     let pedido: PedidoDeTeste | undefined;
     servidor.use(
       http.post("*/v1/agentes/:papel/testar", async ({ request, params }) => {
@@ -71,7 +71,8 @@ describe("PainelDeTeste", () => {
     const itens = await screen.findAllByRole("listitem");
     expect(itens.map((item) => item.textContent)).toEqual(["Primeira", "Segunda"]);
     expect(pedido).toEqual({ mensagem: "Quanto custa um divórcio?", versao: "rascunho" });
-    expect(screen.getByText(/1\.500 tokens de entrada/).textContent).toMatch(/R\$\s0,125/);
+    // o escritório não vê dinheiro nem tokens (specs 023 e 024)
+    expect(document.body.textContent).not.toMatch(/token|R\$|US\$|custo/i);
   });
 
   it("sem rascunho testa a versão publicada e não oferece a escolha", async () => {
