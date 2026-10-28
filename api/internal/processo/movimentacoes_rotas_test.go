@@ -18,7 +18,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
-	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
 // Cenários da parte B da spec 004 pela rota: 401, 404 entre escritórios, sem cliente, ligar e trocar o cliente.
@@ -47,20 +46,6 @@ func novaCaixa(t *testing.T, pool *pgxpool.Pool, tokens map[string]pgtype.UUID) 
 	}
 	rotas := append(Rotas(s, pool, filaDeTeste(t, pool)), contato.Rotas(s, pool)...)
 	return caixa{h: servidor.New(pool, "teste", rotas...), pool: pool}
-}
-
-// novoUsuario é o atendente da sessão falsa: a movimentação manual e a correção gravam quem fez.
-func novoUsuario(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID) pgtype.UUID {
-	t.Helper()
-	email := "atendente-" + tenant.String() + "@exemplo.invalid"
-	if err := usuario.Criar(t.Context(), pool, tenant, usuario.Novo{Email: email, Nome: "Atendente", Papel: sessao.Atendente, Senha: "senha-de-teste-123"}); err != nil {
-		t.Fatal(err)
-	}
-	var id pgtype.UUID
-	if err := pool.QueryRow(t.Context(), "SELECT id FROM usuarios WHERE tenant_id = $1 AND email = $2", tenant, email).Scan(&id); err != nil {
-		t.Fatal(err)
-	}
-	return id
 }
 
 // filaDeTeste só insere: o job movimentacao.ler fica na fila para o teste conferir.
