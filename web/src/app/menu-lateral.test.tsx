@@ -59,6 +59,7 @@ describe("MenuLateral", () => {
     const nomes = screen.getAllByRole("link").map((link) => link.textContent);
     expect(nomes).toEqual([
       "Caixa de entrada",
+      "Processos",
       "MinutoNM",
       "Agente",
       "Conhecimento",

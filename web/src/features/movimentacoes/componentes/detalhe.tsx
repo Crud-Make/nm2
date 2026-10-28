@@ -2,6 +2,7 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useMovimentacao } from "../api/movimentacoes";
 import { formatarCnj, horario } from "../formatacao";
+import { LeituraEPrazo } from "./leitura";
 import { LigarACliente } from "./ligar-a-cliente";
 
 export function DetalheDaMovimentacao({ id }: { id?: string }) {
@@ -35,12 +36,14 @@ function Detalhe({ id }: { id: string }) {
     <article className="flex h-full flex-col gap-4 overflow-y-auto p-6">
       <header className="space-y-1">
         <h2 className="text-lg font-semibold tabular-nums">{formatarCnj(m.numeroCnj)}</h2>
-        <p className="text-sm">{m.assunto}</p>
+        {m.assunto !== undefined && <p className="text-sm">{m.assunto}</p>}
         <p className="text-xs text-muted-foreground">
-          {m.remetente} · <time dateTime={m.recebidoEm}>{horario(m.recebidoEm)}</time>
+          {m.origem === "manual" ? "Lançada pela equipe" : m.remetente} ·{" "}
+          <time dateTime={m.recebidoEm}>{horario(m.recebidoEm)}</time>
         </p>
       </header>
       <LigarACliente processoId={m.processoId} cliente={m.cliente} />
+      <LeituraEPrazo leitura={m.leitura} prazo={m.prazo} />
       <p className="text-sm whitespace-pre-wrap">{m.texto}</p>
     </article>
   );

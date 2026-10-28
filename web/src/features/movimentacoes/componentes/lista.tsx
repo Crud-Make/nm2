@@ -107,15 +107,14 @@ function Itens({ consulta, itens, aberta, aoMudar }: ItensProps) {
   );
 }
 
-function Linha({
-  item,
-  aberta,
-  aoAbrir,
-}: {
+interface LinhaProps {
   item: Movimentacao;
   aberta: boolean;
   aoAbrir: () => void;
-}) {
+}
+
+function Linha({ item, aberta, aoAbrir }: LinhaProps) {
+  const resumo = item.assunto ?? item.leitura?.resumoEquipe ?? "Lançada pela equipe";
   return (
     <button
       type="button"
@@ -136,14 +135,14 @@ function Linha({
       </span>
       <span className="mt-0.5 block text-xs">
         {item.cliente === undefined ? (
-          <span className="rounded-full bg-atencao-fundo px-2 py-0.5 font-medium text-atencao">
+          <span className="rounded-md bg-atencao-fundo px-2 py-0.5 font-medium text-atencao">
             sem cliente
           </span>
         ) : (
           item.cliente.nome
         )}
       </span>
-      <span className="mt-0.5 block truncate text-xs text-muted-foreground">{item.assunto}</span>
+      <span className="mt-0.5 block truncate text-xs text-muted-foreground">{resumo}</span>
     </button>
   );
 }

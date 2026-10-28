@@ -131,6 +131,25 @@ export function IconeConhecimento() {
 }
 
 // folha com uma pena: peça escrita
+// pasta de processo
+export function IconeProcessos() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-4.5 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+      <path d="M8 12h8M8 16h5" />
+    </svg>
+  );
+}
+
 export function IconeMinutoNM() {
   return (
     <svg

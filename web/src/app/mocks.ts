@@ -10,6 +10,7 @@ import { criarHandlersDeCaptacao } from "@/features/captacao/mocks";
 import { criarHandlersDeConexoes } from "@/features/conexoes/mocks";
 import { criarHandlersDeTemplates } from "@/features/templates/mocks";
 import { criarHandlersDeMovimentacoes } from "@/features/movimentacoes/mocks";
+import { criarHandlersDeProcessos } from "@/features/processos/mocks";
 import { criarHandlersDeAutomacoes } from "@/features/automacoes/mocks";
 import { criarHandlersDeWebhookDeSaida } from "@/features/webhook-de-saida/mocks";
 import { criarHandlersDeSessao, usuarioDeExemplo } from "@/features/login/mocks";
@@ -22,6 +23,7 @@ export async function iniciarMocks() {
     ...criarHandlersDaCaixa({ eu, latencia: 300 }),
     ...criarHandlersDeConexoes({ latencia: 300 }),
     ...criarHandlersDeMovimentacoes({ latencia: 300 }),
+    ...criarHandlersDeProcessos({ latencia: 300 }),
     ...criarHandlersDeCaptacao({ latencia: 300 }),
     ...criarHandlersDeTemplates({ latencia: 300 }),
     ...criarHandlersDoAgente({ latencia: 300 }),
