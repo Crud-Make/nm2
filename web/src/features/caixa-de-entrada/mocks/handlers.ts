@@ -9,6 +9,7 @@ import {
   estaNaAba,
   handlerDeContagem,
 } from "./busca";
+import { handlersDeCpf } from "./cpf";
 import { criarConversas, criarMensagens } from "./dados";
 import { handlersDeEnvio } from "./envio";
 import { handlersDeEtiquetas } from "./etiquetas";
@@ -167,6 +168,7 @@ export function criarHandlersDaCaixa({ eu, latencia = 0 }: Opcoes) {
     ...handlersDeOptOut(conversas),
     ...handlersDeLeitura(conversas, mensagens, { eu, latencia }),
     ...handlersDeEtiquetas({ conversas, latencia }),
+    ...handlersDeCpf({ conversas, latencia }),
     ...handlersDeEscrita(conversas, eu),
     ...handlersDeMidia(),
     ...handlersDeNotas({ eu, latencia }),

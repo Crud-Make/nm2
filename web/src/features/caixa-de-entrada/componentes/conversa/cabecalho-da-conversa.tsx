@@ -5,6 +5,7 @@ import { Avatar } from "../avatar";
 import { IconeVoltar } from "../icones";
 import { Desbloquear } from "./desbloquear";
 import { BotaoDeAtendimento } from "./botao-de-atendimento";
+import { CpfDoContato } from "./cpf-do-contato";
 import { EtiquetasDaConversa } from "./etiquetas-da-conversa";
 
 interface Props {
@@ -49,6 +50,8 @@ export function CabecalhoDaConversa({ conversa, euId, admin, aoVoltar }: Props) 
         <BotaoDeAtendimento conversa={conversa} euId={euId} />
       </div>
       <EtiquetasDaConversa conversa={conversa} />
+      {/* a key zera o campo ao trocar de contato: o CPF digitado não passa de um para outro */}
+      <CpfDoContato key={conversa.contato.id} conversa={conversa} />
     </header>
   );
 }
