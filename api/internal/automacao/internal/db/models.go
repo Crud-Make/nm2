@@ -94,6 +94,13 @@ type CanaisWhatsapp struct {
 	NumeroExibido   pgtype.Text
 }
 
+type ChavesPlataforma struct {
+	Provedor   string
+	Cifrada    []byte
+	TrocadaPor string
+	TrocadaEm  pgtype.Timestamptz
+}
+
 type ChegadasDeLead struct {
 	ID         pgtype.UUID
 	TenantID   pgtype.UUID

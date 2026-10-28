@@ -7,7 +7,6 @@ import {
   redirect,
   useNavigate,
   useSearch,
-  type ErrorComponentProps,
 } from "@tanstack/react-router";
 
 import {
@@ -25,26 +24,15 @@ import { TelaDeAutomacoes } from "@/features/automacoes";
 import { TelaDeTemplates } from "@/features/templates";
 import { TelaDoAgente, validarBuscaDoAgente, type BuscaDoAgente } from "@/features/agente";
 import { TelaDoConhecimento } from "@/features/conhecimento";
+import { TelaDeChaves } from "@/features/chaves";
 import { CentralDeAvisos } from "@/features/avisos";
 import { PaginaDoMinutoNM } from "@/features/minutonm";
 import { EditorDaMinuta } from "@/features/minutonm/editor";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
+import { ErroDaRota } from "./erro-da-rota";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
 import { Layout } from "./layout";
-
-function ErroDaRota({ reset }: ErrorComponentProps) {
-  return (
-    <div role="alert" className="grid min-h-svh place-items-center p-6 text-center">
-      <div className="space-y-2">
-        <p>Algo deu errado nesta tela.</p>
-        <button type="button" className="underline" onClick={reset}>
-          Tentar de novo
-        </button>
-      </div>
-    </div>
-  );
-}
 
 const raiz = createRootRouteWithContext<{ queryClient: QueryClient }>()({ component: Outlet });
 
@@ -188,6 +176,12 @@ const conhecimento = createRoute({
   },
 });
 
+const chaves = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/chaves",
+  component: TelaDeChaves,
+});
+
 const avisos = createRoute({
   getParentRoute: () => autenticada,
   path: "/avisos",
@@ -242,6 +236,7 @@ export function criarRouter(queryClient: QueryClient) {
         templates,
         agente,
         conhecimento,
+        chaves,
         avisos,
         minutonm,
         agenda,

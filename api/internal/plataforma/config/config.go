@@ -15,19 +15,20 @@ const tetoIAPadrao = 50
 // Config é o ambiente já validado, para nenhum pacote ler os.Getenv direto.
 type Config struct {
 	DatabaseURL          string
-	Endereco             string  // endereço do HTTP, por exemplo ":8080"
-	MetaAppSecret        string  // chave do X-Hub-Signature-256 dos webhooks da Meta
-	InstagramVerifyToken string  // o Instagram tem uma URL de webhook só por app
-	InstagramAppSecret   string  // no login do Instagram, a Meta assina o webhook com a chave do app do Instagram
-	ChaveCifra           string  // base64 de 32 bytes; cifra os tokens da Microsoft e da Meta
-	MicrosoftClientID    string  // app público registrado no Entra
-	MidiaDir             string  // volume onde a mídia fica (decisão 008)
-	MidiaChaveURL        string  // base64 de 32 bytes; assina a URL pública da mídia do Instagram
-	APIURLPublica        string  // como a Meta alcança a API, sem barra no fim
-	AnthropicAPIKey      string  // opcional: vazia, o agente de IA não liga (decisão 010); nunca no log
-	MinutasAPIKey        string  // opcional: chave própria do MinutoNM (spec 019, item 19); vazia, a minuta não gera; nunca no log
-	OpenAIAPIKey         string  // opcional: vazia, a base de conhecimento fica sem_credencial (decisão 012); nunca no log
-	IATetoMensalDolares  float64 // teto do gasto da IA por escritório e mês; 0 = sem limite (spec 023)
+	Endereco             string   // endereço do HTTP, por exemplo ":8080"
+	MetaAppSecret        string   // chave do X-Hub-Signature-256 dos webhooks da Meta
+	InstagramVerifyToken string   // o Instagram tem uma URL de webhook só por app
+	InstagramAppSecret   string   // no login do Instagram, a Meta assina o webhook com a chave do app do Instagram
+	ChaveCifra           string   // base64 de 32 bytes; cifra os tokens da Microsoft e da Meta
+	MicrosoftClientID    string   // app público registrado no Entra
+	MidiaDir             string   // volume onde a mídia fica (decisão 008)
+	MidiaChaveURL        string   // base64 de 32 bytes; assina a URL pública da mídia do Instagram
+	APIURLPublica        string   // como a Meta alcança a API, sem barra no fim
+	AnthropicAPIKey      string   // opcional: vazia, o agente de IA não liga (decisão 010); nunca no log
+	MinutasAPIKey        string   // opcional: chave própria do MinutoNM (spec 019, item 19); vazia, a minuta não gera; nunca no log
+	OpenAIAPIKey         string   // opcional: vazia, a base de conhecimento fica sem_credencial (decisão 012); nunca no log
+	IATetoMensalDolares  float64  // teto do gasto da IA por escritório e mês; 0 = sem limite (spec 023)
+	DonosPlataforma      []string // e-mails de DONOS_PLATAFORMA, separados por vírgula: veem a tela Chaves (decisão 013)
 }
 
 // Carregar recebe getenv injetado para o teste não depender do ambiente do processo.
@@ -46,6 +47,7 @@ func Carregar(getenv func(string) string) (Config, error) {
 		AnthropicAPIKey:      getenv("ANTHROPIC_API_KEY"),
 		MinutasAPIKey:        getenv("MINUTAS_ANTHROPIC_API_KEY"),
 		OpenAIAPIKey:         getenv("OPENAI_API_KEY"),
+		DonosPlataforma:      lista(getenv("DONOS_PLATAFORMA")),
 	}
 	if c.Endereco == "" {
 		c.Endereco = ":8080"
@@ -112,6 +114,17 @@ func (c Config) ExigirServidor() error {
 		return fmt.Errorf("variáveis de ambiente do servidor faltando: %s", strings.Join(faltando, ", "))
 	}
 	return nil
+}
+
+// lista separa por vírgula, tira os espaços e descarta os itens vazios.
+func lista(valor string) []string {
+	var itens []string
+	for _, item := range strings.Split(valor, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			itens = append(itens, item)
+		}
+	}
+	return itens
 }
 
 // tetoIA lê o teto em dólares; valor inválido não sobe, para nenhum escritório ficar sem limite por engano.

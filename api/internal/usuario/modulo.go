@@ -3,6 +3,7 @@ package usuario
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,11 +32,15 @@ type Modulo struct {
 	conferir  func(hash, senha string) (bool, error) // trocado no teste para contar as verificações
 }
 
-// New recebe o pool de fora porque o main é o dono do ciclo de vida dele.
-func New(pool *pgxpool.Pool) *Modulo {
+// New recebe o pool de fora porque o main é o dono do ciclo de vida dele; donos são os e-mails de DONOS_PLATAFORMA.
+func New(pool *pgxpool.Pool, donos ...string) *Modulo {
+	marcados := make(map[string]bool, len(donos))
+	for _, e := range donos {
+		marcados[strings.ToLower(e)] = true
+	}
 	return &Modulo{
 		pool:      pool,
-		validador: &Validador{pool: pool},
+		validador: &Validador{pool: pool, donos: marcados},
 		falhas:    limite.Novo(5, janelaLogin),
 		porIP:     limite.Novo(30, janelaLogin),
 		limiteEu:  limite.Novo(120, time.Minute),

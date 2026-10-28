@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -14,7 +15,8 @@ import (
 
 // Validador cumpre sessao.Validador: acha a sessão viva numa consulta e desliza o prazo.
 type Validador struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	donos map[string]bool // e-mails de DONOS_PLATAFORMA, em minúsculas (decisão 013)
 }
 
 // Validar devolve a identidade da sessão; desconhecida, vencida, revogada ou de usuário inativo dá sessao.ErrSemSessao.
@@ -31,5 +33,6 @@ func (v *Validador) Validar(ctx context.Context, tokenHash []byte) (sessao.Ident
 	if _, err := q.TocarSessao(ctx, db.TocarSessaoParams{ID: s.ID, TenantID: s.TenantID}); err != nil {
 		return sessao.Identidade{}, fmt.Errorf("tocar sessão: %w", err)
 	}
-	return sessao.Identidade{SessaoID: s.ID, TenantID: s.TenantID, UsuarioID: s.UsuarioID, Papel: sessao.Papel(s.Papel)}, nil
+	return sessao.Identidade{SessaoID: s.ID, TenantID: s.TenantID, UsuarioID: s.UsuarioID, Papel: sessao.Papel(s.Papel),
+		Email: s.Email, DonoPlataforma: v.donos[strings.ToLower(s.Email)]}, nil
 }

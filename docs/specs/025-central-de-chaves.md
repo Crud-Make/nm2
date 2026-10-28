@@ -55,7 +55,7 @@ Módulo dono: `api/internal/plataforma/chaves/`.
 ## Riscos
 
 - Peça nova: papel de dono da plataforma e tabela sem tenant — decisão 013 a escrever.
-- `CHAVE_CIFRA` perdida torna as chaves gravadas ilegíveis: volta a valer o `.env` (cenário 6), com aviso.
+- `CHAVE_CIFRA` perdida torna as chaves gravadas ilegíveis: volta a valer o `.env` (cenário 6), com log sem a chave; sem aviso na Central, porque a chave da plataforma não tem escritório para receber o aviso (decidido na entrega, 28/10).
 - Volta atrás: apagar a linha da tabela; o `.env` continua valendo.
 
 ## Valor e medição

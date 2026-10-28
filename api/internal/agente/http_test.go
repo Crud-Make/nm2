@@ -70,7 +70,7 @@ func novoAmbienteComChave(t *testing.T, temChaveIA bool) ambiente {
 	pool := testebanco.Pool(t)
 	a := ambiente{pool: pool, tenantA: novoTenant(t, pool), tenantB: novoTenant(t, pool), canais: map[pgtype.UUID]bool{}}
 	canal := func(_ context.Context, tenant pgtype.UUID) (bool, error) { return a.canais[tenant], nil }
-	a.m = New(Montagem{Pool: pool, Nicho: nichoDeTeste, TemChaveIA: temChaveIA, CanalConectado: canal, Nomes: usuario.New(pool).Nomes})
+	a.m = New(Montagem{Pool: pool, Nicho: nichoDeTeste, TemChaveIA: func(context.Context) bool { return temChaveIA }, CanalConectado: canal, Nomes: usuario.New(pool).Nomes})
 	v := sessoesFalsas{
 		"admin-a": {TenantID: a.tenantA, UsuarioID: novoUsuario(t, pool, a.tenantA, "Admin A"), Papel: sessao.Admin},
 		"atend-a": {TenantID: a.tenantA, UsuarioID: novoUsuario(t, pool, a.tenantA, "Atendente A"), Papel: sessao.Atendente},

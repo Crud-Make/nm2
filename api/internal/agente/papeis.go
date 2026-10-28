@@ -80,7 +80,7 @@ func (m *Modulo) Ligar(ctx context.Context, tenant pgtype.UUID, papel string, li
 	if err := conferirPapel(papel); err != nil {
 		return Agente{}, err
 	}
-	if ligado && !m.temChaveIA {
+	if ligado && !m.temChaveIA(ctx) {
 		return Agente{}, ErrSemChaveIA
 	}
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {

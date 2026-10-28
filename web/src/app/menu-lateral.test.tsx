@@ -21,6 +21,7 @@ function montar({ recolhido = false, rota = "/caixa?aba=fila" } = {}) {
           aoFecharGaveta={() => {}}
           aoFecharComEsc={() => {}}
           aoAlternar={() => {}}
+          donoPlataforma={false}
         />
         <Outlet />
       </>

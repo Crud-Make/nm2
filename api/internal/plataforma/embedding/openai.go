@@ -45,19 +45,27 @@ type Resultado struct {
 // OpenAI chama POST /v1/embeddings por net/http
 // (https://platform.openai.com/docs/api-reference/embeddings/create, conferido no openai-openapi em 25/10/2026).
 type OpenAI struct {
-	chave   string
+	chave   Chaveiro
 	cliente *http.Client
 	url     string
 }
 
-// NovoOpenAI recebe a OPENAI_API_KEY; vazia, toda chamada devolve ErrSemChave sem ir à rede.
-func NovoOpenAI(chave string, cliente *http.Client) *OpenAI {
+// Chaveiro entrega a chave em uso a cada chamada, para a troca pela tela valer sem reiniciar (spec 025), e recebe o
+// status de cada resposta do provedor: quem decide o que ele diz da chave é o chaveiro.
+type Chaveiro interface {
+	Chave(ctx context.Context) string
+	Resultado(status int)
+}
+
+// NovoOpenAI pede a chave ao chaveiro a cada chamada; vazia, a chamada devolve ErrSemChave sem ir à rede.
+func NovoOpenAI(chave Chaveiro, cliente *http.Client) *OpenAI {
 	return &OpenAI{chave: chave, cliente: cliente, url: urlOpenAI}
 }
 
 // Embedar transforma até LoteMaximo textos; a chave nunca entra no erro nem no log.
 func (o *OpenAI) Embedar(ctx context.Context, textos []string) (Resultado, error) {
-	if o.chave == "" {
+	chave := o.chave.Chave(ctx)
+	if chave == "" {
 		return Resultado{}, ErrSemChave
 	}
 	if len(textos) == 0 || len(textos) > LoteMaximo {
@@ -67,14 +75,14 @@ func (o *OpenAI) Embedar(ctx context.Context, textos []string) (Resultado, error
 	if err != nil {
 		return Resultado{}, fmt.Errorf("embedding: codificar pedido: %w", err)
 	}
-	lido, err := o.enviar(ctx, bruto)
+	lido, err := o.enviar(ctx, chave, bruto)
 	if err != nil {
 		return Resultado{}, err
 	}
 	return ler(lido, len(textos))
 }
 
-func (o *OpenAI) enviar(ctx context.Context, corpo []byte) ([]byte, error) {
+func (o *OpenAI) enviar(ctx context.Context, chave string, corpo []byte) ([]byte, error) {
 	ctx, cancelar := context.WithTimeout(ctx, PrazoChamada)
 	defer cancelar()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.url+"/v1/embeddings", bytes.NewReader(corpo))
@@ -82,7 +90,7 @@ func (o *OpenAI) enviar(ctx context.Context, corpo []byte) ([]byte, error) {
 		return nil, fmt.Errorf("embedding: montar requisição: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+o.chave)
+	req.Header.Set("Authorization", "Bearer "+chave)
 	resp, err := o.cliente.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrIndisponivel, err)
@@ -92,6 +100,7 @@ func (o *OpenAI) enviar(ctx context.Context, corpo []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: ler resposta: %w", ErrIndisponivel, err)
 	}
+	o.chave.Resultado(resp.StatusCode)
 	if err := erroDoStatus(resp.StatusCode, lido); err != nil {
 		return nil, err
 	}
