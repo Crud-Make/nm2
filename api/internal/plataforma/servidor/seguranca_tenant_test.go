@@ -49,6 +49,10 @@ var fabricas = map[string]fabrica{
 	"/v1/reunioes/{id}":           reuniaoDoB,
 	// Desbloquear contato do B dá 404 sem tocar no contato.
 	"/v1/contatos/{id}/desbloquear": contatoDoB,
+	// CPF do contato ou da conversa do B e a consulta dos processos do B: 404 antes de ler o corpo (spec 026).
+	"/v1/contatos/{id}/cpf":        contatoDoB,
+	"/v1/conversas/{id}/cpf":       conversaDoB,
+	"/v1/conversas/{id}/processos": conversaDoB,
 	// Template do B: apagar dá 404 antes de chamar a Meta; enviar template em conversa do B dá 404 antes do corpo.
 	"/v1/templates/{id}":                    templateDoB,
 	"/v1/conversas/{id}/mensagens/template": conversaDoB,

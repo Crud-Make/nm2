@@ -42,6 +42,7 @@ type contatoJSON struct {
 	ID       string `json:"id"`
 	Nome     string `json:"nome"`
 	Telefone string `json:"telefone,omitempty"`
+	CPFFinal string `json:"cpfFinal,omitempty"`
 }
 
 type pessoaJSON struct {
@@ -81,7 +82,7 @@ func (c Resumo) paraJSON(nomes map[pgtype.UUID]string) conversaJSON {
 	j := conversaJSON{
 		ID: c.ID.String(), Canal: c.Canal, Previa: c.Previa, UltimaMensagemEm: c.UltimaMensagemEm,
 		NaoLidas: c.NaoLidas, Atendimento: c.Atendimento, Motivo: c.Motivo, ClienteBloqueado: c.ClienteBloqueado, Origem: c.Origem,
-		Contato: contatoJSON{ID: c.ContatoID.String(), Nome: c.ContatoNome}, Etiquetas: semNil(c.Etiquetas),
+		Contato: contatoJSON{ID: c.ContatoID.String(), Nome: c.ContatoNome, CPFFinal: c.ContatoCPFFinal}, Etiquetas: semNil(c.Etiquetas),
 		TipoContato: c.TipoContato,
 	}
 	if c.Parada != nil {

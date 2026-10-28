@@ -44,6 +44,8 @@ var ferramentas = []ia.Ferramenta{
 		Esquema: json.RawMessage(`{"type":"object","required":["inicio"],"additionalProperties":false,` +
 			`"properties":{"inicio":{"type":"string","format":"date-time"}}}`),
 	},
+	confirmarCPF,
+	consultarProcessos,
 }
 
 // executar roda as chamadas na ordem; depois que o turno termina (passou, saiu da IA), as seguintes não rodam.
@@ -93,6 +95,10 @@ func (t *Turno) chamar(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resul
 		return t.marcar(ctx, e, in.Inicio)
 	case ferramentaConhecimento:
 		return t.consultar(ctx, e, c.Entrada)
+	case ferramentaConfirmarCPF:
+		return t.confirmar(ctx, e, c.Entrada)
+	case ferramentaProcessos:
+		return t.consultarAndamento(ctx, e)
 	}
 	return recusa("Ferramenta desconhecida."), nil
 }
