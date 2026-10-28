@@ -109,3 +109,18 @@ func TestCarregar_DonosPlataforma(t *testing.T) {
 		t.Errorf("DonosPlataforma = %q, quero [a@x.com b@x.com]", c.DonosPlataforma)
 	}
 }
+
+func TestExigirCPF(t *testing.T) {
+	if err := (Config{}).ExigirCPF(); err == nil || !strings.Contains(err.Error(), "CPF_CHAVE") {
+		t.Errorf("ExigirCPF sem chave = %v, quero erro citando CPF_CHAVE", err)
+	}
+	c, err := Carregar(ambiente(map[string]string{
+		"DATABASE_URL": "postgres://x", "META_APP_SECRET": "s", "INSTAGRAM_VERIFY_TOKEN": "v", "INSTAGRAM_APP_SECRET": "i", "CPF_CHAVE": "k",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.CPFChave != "k" || c.ExigirCPF() != nil {
+		t.Errorf("CPFChave = %q, ExigirCPF = %v; quero \"k\" e nil", c.CPFChave, c.ExigirCPF())
+	}
+}

@@ -130,6 +130,13 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	todas = append(todas, conversas.RotasEnvio(usuarios.Validador(), nil)...)
 	todas = append(todas, processo.Rotas(usuarios.Validador(), pool)...)
 	todas = append(todas, contato.Rotas(usuarios.Validador(), pool)...)
+	chaveCPF, err := contato.NovaChaveCPF(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("c"), 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	todas = append(todas, contato.RotasCPF(usuarios.Validador(), pool, chaveCPF)...)
+	todas = append(todas, conversa.RotasCPF(usuarios.Validador(), pool, chaveCPF)...)
+	todas = append(todas, processo.RotasConsulta(usuarios.Validador(), pool)...)
 
 	todas = append(todas, midias.Rotas(usuarios.Validador())...)
 	c, err := cifra.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32)))

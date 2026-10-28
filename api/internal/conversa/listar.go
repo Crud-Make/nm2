@@ -53,6 +53,7 @@ type Resumo struct {
 	ContatoID        pgtype.UUID
 	ContatoNome      string
 	ContatoIDExterno string
+	ContatoCPFFinal  string // 2 últimos dígitos do CPF cadastrado; vazio = sem CPF (spec 026)
 	Atendimento      string // ia, aguardando_humano ou humano
 	Motivo           string
 	AguardandoDesde  time.Time // zero fora de aguardando_humano
@@ -207,7 +208,7 @@ func resumoDe(l db.ListarConversasRow) Resumo {
 	return Resumo{
 		ID: l.ID, Canal: l.Canal, Previa: l.Previa, NaoLidas: l.NaoLidas,
 		UltimaMensagemEm: l.UltimaMensagemEm.Time, ContatoID: l.ContatoID,
-		ContatoNome: l.ContatoNome, ContatoIDExterno: l.ContatoIDExterno,
+		ContatoNome: l.ContatoNome, ContatoIDExterno: l.ContatoIDExterno, ContatoCPFFinal: l.ContatoCpfFinal.String,
 		Atendimento: l.Atendimento, Motivo: l.Motivo.String,
 		AguardandoDesde: l.AguardandoDesde.Time, AssumidaPor: l.AssumidaPor, JanelaAbertaAte: l.JanelaAbertaAte.Time,
 		ClienteBloqueado: l.ClienteBloqueado, Origem: l.Origem.String,
