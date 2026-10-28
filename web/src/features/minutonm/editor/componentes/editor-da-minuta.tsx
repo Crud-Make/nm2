@@ -5,6 +5,7 @@ import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
+import { MarcaSigilosa } from "../../componentes/marca-sigilosa";
 import { useMinuta, type Minuta } from "../api/minuta";
 import "../editor.css";
 import { extensoes } from "../extensoes";
@@ -27,7 +28,10 @@ function Cabecalho({
   return (
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 className="text-[15px] font-semibold">{minuta.titulo}</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-[15px] font-semibold">{minuta.titulo}</h1>
+          {minuta.sigilosa === true && <MarcaSigilosa />}
+        </div>
         <p className="text-xs text-muted-foreground tabular-nums">
           Rascunho para revisão · versão {minuta.versaoAtual}
         </p>

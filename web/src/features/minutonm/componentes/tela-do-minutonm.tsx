@@ -6,6 +6,7 @@ import { MeuEstilo } from "./meu-estilo";
 import { ModelosDePeca } from "./modelos-de-peca";
 import { Orientacoes } from "./orientacoes";
 import { PedirLote } from "./pedir-lote";
+import { RevisarPeca } from "./revisar-peca";
 import { TelaDoLote } from "./tela-do-lote";
 import { Timbrado } from "./timbrado";
 
@@ -15,8 +16,38 @@ interface Props {
 }
 
 // tela do menu Jurídico: minutas, lote, estilo, orientações, modelos e timbrado
+type Aba = "minutas" | "revisar";
+
+function Abas({ atual, aoMudar }: { atual: Aba; aoMudar: (aba: Aba) => void }) {
+  const abas: { aba: Aba; rotulo: string }[] = [
+    { aba: "minutas", rotulo: "Minutas" },
+    { aba: "revisar", rotulo: "Revisar peça" },
+  ];
+  return (
+    <div role="tablist" className="flex gap-4 border-b border-border">
+      {abas.map(({ aba, rotulo }) => (
+        <button
+          key={aba}
+          type="button"
+          role="tab"
+          aria-selected={atual === aba}
+          className={
+            atual === aba
+              ? "-mb-px border-b-2 border-foreground pb-2 text-sm font-medium"
+              : "pb-2 text-sm text-texto-2 hover:text-foreground"
+          }
+          onClick={() => aoMudar(aba)}
+        >
+          {rotulo}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function TelaDoMinutoNM({ admin, aoAbrir }: Props) {
   const [loteId, setLoteId] = useState<string | null>(null);
+  const [aba, setAba] = useState<Aba>("minutas");
   if (loteId !== null) {
     return (
       <main className="max-w-5xl p-4 md:px-10 md:py-8">
@@ -25,19 +56,34 @@ export function TelaDoMinutoNM({ admin, aoAbrir }: Props) {
     );
   }
   return (
-    <main className="max-w-5xl space-y-10 p-4 md:px-10 md:py-8">
+    <main className="max-w-5xl space-y-6 p-4 md:px-10 md:py-8">
       <section aria-labelledby="titulo-minutas" className="space-y-3">
         <h1 id="titulo-minutas" className="text-lg font-semibold">
           MinutoNM
         </h1>
-        <AvisoDeTerceiros />
-        <ListaDeMinutas aoAbrir={aoAbrir} aoAbrirLote={setLoteId} />
+        <Abas atual={aba} aoMudar={setAba} />
       </section>
-      <PedirLote aoCriar={setLoteId} />
+      {aba === "revisar" ? (
+        <RevisarPeca />
+      ) : (
+        <Minutas admin={admin} aoAbrir={aoAbrir} aoAbrirLote={setLoteId} />
+      )}
+    </main>
+  );
+}
+
+function Minutas({ admin, aoAbrir, aoAbrirLote }: Props & { aoAbrirLote: (id: string) => void }) {
+  return (
+    <div className="space-y-10">
+      <section aria-label="Minutas do escritório" className="space-y-3">
+        <AvisoDeTerceiros />
+        <ListaDeMinutas aoAbrir={aoAbrir} aoAbrirLote={aoAbrirLote} />
+      </section>
+      <PedirLote aoCriar={aoAbrirLote} />
       <MeuEstilo />
       <Orientacoes />
       <ModelosDePeca />
       {admin && <Timbrado />}
-    </main>
+    </div>
   );
 }

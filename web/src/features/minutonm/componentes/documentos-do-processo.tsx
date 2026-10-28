@@ -3,7 +3,12 @@ import { useState } from "react";
 
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
-import { useDocumentos, useSubirDocumento, type DocumentoDoProcesso } from "../api/arquivos";
+import {
+  useDocumentos,
+  useMarcarSigilo,
+  useSubirDocumento,
+  type DocumentoDoProcesso,
+} from "../api/arquivos";
 import { ESTADOS_DO_DOCUMENTO, formatarTamanho } from "../formatacao";
 import { EscolherArquivo } from "./escolher-arquivo";
 
@@ -74,13 +79,18 @@ function ListaDosDocumentos({ contatoId }: { contatoId: string }) {
   return (
     <ul className="divide-y border-y">
       {consulta.data.map((d) => (
-        <LinhaDoDocumento key={d.id} documento={d} />
+        <LinhaDoDocumento key={d.id} documento={d} contatoId={contatoId} />
       ))}
     </ul>
   );
 }
 
-function LinhaDoDocumento({ documento }: { documento: DocumentoDoProcesso }) {
+interface PropsDaLinha {
+  documento: DocumentoDoProcesso;
+  contatoId: string;
+}
+
+function LinhaDoDocumento({ documento, contatoId }: PropsDaLinha) {
   const problema = documento.estado === "ilegivel" || documento.estado === "grande_demais";
   return (
     <li className="flex flex-wrap items-baseline gap-x-6 gap-y-1 py-2">
@@ -98,9 +108,33 @@ function LinhaDoDocumento({ documento }: { documento: DocumentoDoProcesso }) {
       >
         {ESTADOS_DO_DOCUMENTO[documento.estado]}
       </p>
+      <Sigiloso documento={documento} contatoId={contatoId} />
       {problema && documento.motivo !== undefined && (
         <p className="w-full text-sm text-destructive">{documento.motivo}</p>
       )}
     </li>
+  );
+}
+
+// segredo de justiça: a minuta que usar este PDF esconde nomes de terceiros da IA
+function Sigiloso({ documento, contatoId }: PropsDaLinha) {
+  const marcar = useMarcarSigilo(contatoId);
+  return (
+    <>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={documento.sigiloso === true}
+          disabled={marcar.isPending}
+          onChange={(e) => marcar.mutate({ id: documento.id, sigiloso: e.target.checked })}
+        />
+        Sigiloso
+      </label>
+      {marcar.isError && (
+        <p role="alert" className="w-full text-sm text-destructive">
+          Não foi possível mudar o sigilo. Tente de novo.
+        </p>
+      )}
+    </>
   );
 }

@@ -21,6 +21,9 @@ interface Pedido {
 function mensagemDeErro(erro: Error): string {
   if (ehStatus(erro, 409)) return "A minuta não está pronta para sugestões.";
   if (ehStatus(erro, 429)) return "Muitos pedidos seguidos. Espere um minuto.";
+  if (erro instanceof ErroDaSugestao && erro.status === 422) {
+    return erro.detalhe ?? "Sobrou dado pessoal no trecho. Confira o texto antes de pedir.";
+  }
   if (erro instanceof ErroDaSugestao && erro.status === 503) {
     return erro.detalhe ?? "O serviço de redação está fora agora. Tente de novo em instantes.";
   }
