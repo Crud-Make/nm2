@@ -78,7 +78,7 @@ func (m *Modulo) ListarAtendimentos(ctx context.Context, tenant pgtype.UUID, f F
 	}
 	p.Itens = make([]Atendimento, 0, len(linhas))
 	for _, l := range linhas {
-		a, err := atendimentoDe(l)
+		a, err := atendimentoDe(linhaAtendimento(l))
 		if err != nil {
 			return PaginaAtendimentos{}, err
 		}
@@ -107,8 +107,17 @@ func (m *Modulo) nomearContatos(ctx context.Context, tenant pgtype.UUID, itens [
 	return nil
 }
 
-// atendimentoDe lê a linha; o detalhe usa a mesma forma da lista.
-func atendimentoDe(l db.ListarAtendimentosRow) (Atendimento, error) {
+// linhaAtendimento são as colunas que a lista e o detalhe leem do turno; a linha da lista converte direto.
+type linhaAtendimento struct {
+	ID, ConversaID          pgtype.UUID
+	Resultado               pgtype.Text
+	Motivo                  string
+	Vetos, Ferramentas      []byte
+	Versao                  pgtype.Int4
+	IniciadoEm, TerminadoEm pgtype.Timestamptz
+}
+
+func atendimentoDe(l linhaAtendimento) (Atendimento, error) {
 	a := Atendimento{
 		ID: l.ID, Conversa: l.ConversaID, Inicio: l.IniciadoEm.Time, Fim: l.TerminadoEm.Time,
 		Resultado: l.Resultado.String, Motivo: l.Motivo, Versao: l.Versao.Int32,

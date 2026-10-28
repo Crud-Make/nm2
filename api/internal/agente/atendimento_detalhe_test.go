@@ -76,13 +76,14 @@ func TestResumoAtendimentos(t *testing.T) {
 	if vazio.Total != 0 || len(vazio.Vetos) != 0 || len(vazio.Ferramentas) != 0 || vazio.Dias != diasDoResumo {
 		t.Fatalf("resumo vazio = %+v", vazio)
 	}
-	agora := time.Now().Add(-time.Hour)
+	agora := time.Now().Add(-48 * time.Hour)
+	a.m.consumo.agora = func() time.Time { return agora.Add(time.Hour) } // a janela de 30 dias conta deste relógio
 	conv, g := a.novaConversa(t, a.tenantA, "Maria", "oi", agora)
 	a.turnoGravado(t, a.tenantA, conv, g, resultadoRespondeu, "", agora, VetoRepeticao, VetoRepeticao, VetoPromessa)
 	g2 := a.mensagem(t, a.tenantA, conv, "entrada", "", "e aí", agora.Add(time.Minute))
 	a.turnoGravado(t, a.tenantA, conv, g2, resultadoPassou, MotivoPediuPessoa, agora.Add(time.Minute), VetoRepeticao)
-	velha := a.mensagem(t, a.tenantA, conv, "entrada", "", "velha", agora.AddDate(0, 0, -31))
-	a.turnoGravado(t, a.tenantA, conv, velha, resultadoFalhou, motivoFalhou, agora.AddDate(0, 0, -31))
+	velha := a.mensagem(t, a.tenantA, conv, "entrada", "", "velha", agora.AddDate(0, 0, -30))
+	a.turnoGravado(t, a.tenantA, conv, velha, resultadoFalhou, motivoFalhou, agora.AddDate(0, 0, -30)) // 30 dias e 1 h antes do relógio
 	convB, gB := a.novaConversa(t, a.tenantB, "Outro", "oi", agora)
 	a.turnoGravado(t, a.tenantB, convB, gB, resultadoFalhou, motivoFalhou, agora)
 	_, err := a.pool.Exec(t.Context(), `UPDATE turnos_agente SET falhas_ferramentas = '["marcar_horario"]'
