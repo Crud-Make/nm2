@@ -1,4 +1,4 @@
-# 026 — Processos: ficha da equipe e consulta do cliente pelo WhatsApp
+# 026 — Processos: ficha da equipe, agentes das movimentações e consulta do cliente pelo WhatsApp
 
 - **Status:** rascunho
 
@@ -19,6 +19,10 @@
 - **De onde vêm as movimentações:** "E-mail + cadastro manual" (Thiago, 28/10): o Outlook da spec 004 e a equipe na tela;
   sem API de tribunal.
 - **Da equipe:** "Ficha e linha do tempo", "Prazos em dias úteis", "Alerta de processo parado" (Thiago, 28/10).
+- **Dois agentes por movimentação:** "a cada nova movimentacao tem que ter um agente especifico pra isso tbn na verdade
+  tem que ter 2 agentes [...] o sistema todo é agentico: um agente lê as movimentações, joga no banco de dados; outro agente
+  já pega, lê e manda pro cliente" (Thiago, 28/10). Papéis prontos, como na spec 018: **Leitor de movimentações** e
+  **Aviso ao cliente**. Isto traz para cá a parte C da spec 004 (o follow-up de cada movimentação).
 - **O que a pessoa vê:** menu Jurídico → Processos: lista, ficha com a linha do tempo, prazos e dias parado; no WhatsApp,
   o cliente pergunta "como está meu processo?", informa o CPF uma vez e recebe a última movimentação explicada.
 
@@ -97,15 +101,49 @@ O que lá não existia vem marcado **(novo)**.
 22. Dois prazos iguais para a mesma movimentação: um só (único por movimentação).
 23. Escritório A nunca vê processo, movimentação, prazo ou CPF do B (teste de isolamento).
 
+**E. Agente Leitor de movimentações (novo)**
+
+24. **Dispara sozinho.** **Dado** uma movimentação gravada (e-mail da 004 ou digitada na tela), **então** um job
+    `movimentacao.ler` nasce na mesma transação; o Leitor nunca é chamado pelo modelo de outro agente.
+25. **O que grava.** O Leitor lê o texto e grava pela ferramenta `registrar_leitura`: tipo (lista fechada: decisão,
+    despacho, sentença, audiência marcada, intimação, juntada, outro), resumo para a equipe, resumo para o cliente em
+    linguagem simples (sem prazo, resultado, chance ou estratégia) e o prazo **só se estiver escrito** no texto — o
+    servidor confere que o número de dias aparece no texto e calcula a data limite (cenários 7-8); prazo inventado é descartado.
+26. **Nunca inventa.** Texto que não dá para entender, ou tipo fora da lista: a movimentação fica "a conferir" com o
+    texto bruto, sai aviso na Central e nada vai ao cliente (`receber-movimentacao/index.ts:10-13`, `:287-290`: aviso de
+    sistema — senha, manutenção, código — não é movimentação e é descartado).
+27. **Fala com ninguém.** O Leitor não tem ferramenta de envio (fala separada da operação, spec 018, cenário 21).
+28. **Repetir não duplica.** Uma leitura por movimentação (único); job repetido reaproveita a leitura gravada.
+29. **Edição da equipe vence.** A equipe corrige tipo, resumos e prazo na ficha; o que ela escreveu não é sobrescrito por nova leitura.
+
+**F. Agente Aviso ao cliente (novo)**
+
+30. **Dispara depois da leitura.** **Dado** a leitura gravada, processo ligado a um contato, ativo e sem segredo de
+    justiça, **então** um job `movimentacao.avisar` nasce na transação da leitura (pelo sistema, nunca pelo modelo).
+31. **O que manda.** Uma mensagem ao contato do processo com o resumo para o cliente e o número final do processo
+    ("Houve uma novidade no seu processo final 1234: ..."), convidando a responder se quiser saber mais; os vetos da 018
+    conferem o texto (promessa jurídica, termo interno). Sem pedir CPF: a mensagem vai para o número que o escritório ligou.
+32. **Sentença, acórdão e decisão de mérito não vão pelo robô (padrão proposto).** Esses tipos não são avisados ao
+    cliente: sai aviso na Central "Fale com o cliente: saiu <tipo> no processo X", para o advogado dar a notícia.
+33. **Janela de 24 h.** Dentro da janela, mensagem livre; fora, o template aprovado de movimentação (spec 009). Sem
+    template aprovado, não envia e sai aviso na Central (criar o template na Meta só com o ok do Thiago).
+34. **Horário e agrupamento.** Envia das 8 h às 20 h (São Paulo), em dia útil; o que chega fora disso espera a próxima
+    janela. Várias movimentações do mesmo processo no mesmo dia viram uma mensagem só.
+35. **Uma vez só.** Cada movimentação é avisada no máximo uma vez (marca de avisada por update condicional; envio com
+    `chave_idempotencia`, spec 005); contato bloqueado ou com opt-out (008) não recebe.
+36. **Resposta do cliente** volta à conversa normal: o Atendimento responde, com as regras da seção D.
+37. **Ligar e desligar.** Os dois papéis nascem desligados na tela "Agente" (spec 018, cenário 33), com instruções em
+    versões; o Aviso ao cliente só liga se o Leitor estiver ligado. O teto de gasto (spec 023) vale para os dois.
+
 ## Entregas (em partes)
 
 - **Parte 1 — equipe:** cenários 1-10 (cadastro, ficha, linha do tempo, prazos, parado).
 - **Parte 2 — consulta pelo WhatsApp:** cenários 11-19 e as falhas.
+- **Parte 3 — os dois agentes:** cenários 24-37.
 
 ## Fora do escopo
 
 - API de tribunal (DataJud, Escavador, Jusbrasil): não existia no NM ONE; peça nova com decisão escrita (Thiago escolheu e-mail + manual).
-- Aviso proativo ao cliente a cada movimentação: é a parte C da spec 004.
 - Tarefas da equipe e envio à produção da peça (`useMovimentacoesRecebidas.ts:435-562`): o NM 2.0 não tem módulo de tarefas.
 - Feriado estadual e municipal; PDF anexado à movimentação; protocolo lido por IA; "IA Insights" para o advogado.
 - Caixas de e-mail por advogado (`20260924_caixas_de_movimentacao.sql`): a spec 004 usa um Outlook só.
@@ -125,6 +163,10 @@ Dono `processo` (processos, movimentações, prazos) e `contato` (CPF). Migratio
   `cpf_final text` (2 últimos dígitos); o CPF não vai a log, evento nem ao modelo.
 - `conversas` ganha `cpf_confirmado_ate timestamptz` e `tentativas_cpf int` (dono: conversa), por update condicional.
 - Avisos de prazo e de parado: tipos novos na Central, com destino na ficha do processo (dedupe pelo único parcial da 013).
+- `leituras_movimentacao` (dono: processo): `tenant_id`, `movimentacao_id` (único), `tipo`, `resumo_equipe`,
+  `resumo_cliente`, `situacao` (`lida | a_conferir`), `editada_por` (a equipe venceu a IA), `avisada_em`, custo e tokens
+  da leitura; índice `(tenant_id, avisada_em)` para os pendentes.
+- `agentes.papel` ganha `leitor_movimentacoes` e `aviso_cliente` (dono: agente), com instruções prontas do nicho.
 
 ## API
 
@@ -149,8 +191,10 @@ Dono `processo` (processos, movimentações, prazos) e `contato` (CPF). Migratio
   chamado para prazo, resultado ou estratégia.
 - **Hipótese:** se o agente responder o andamento, as passagens por "andamento" caem, porque hoje toda pergunta de
   processo exige alguém abrir a ficha.
-- **Métrica principal:** % das perguntas de andamento respondidas sem passar ao advogado (turnos com `consultar_processos`).
-- **Métricas de proteção:** vetos de promessa em turnos com consulta; passagens por "CPF não confere"; prazo vencido sem "cumprido".
+- **Métrica principal:** % das perguntas de andamento respondidas sem passar ao advogado (turnos com `consultar_processos`);
+  e % das movimentações avisadas ao cliente em até 1 dia útil.
+- **Métricas de proteção:** vetos de promessa em turnos com consulta e nos avisos; passagens por "CPF não confere";
+  prazo vencido sem "cumprido"; % de leituras "a conferir" e leituras corrigidas pela equipe; cliente que pediu para parar os avisos.
 - **Eventos:** `processo.consultado.v1` (tenant, conversa, resultado, sem número nem CPF), `prazo.vencendo.v1`, `processo.parado.v1`.
 - **Linha de base:** primeira medição (hoje 100% dessas perguntas passam).
 - **Comparar em:** 14 dias com o agente ligado no escritório piloto.
