@@ -284,7 +284,7 @@ components:
         numeroCnj: { type: string, description: "20 dígitos" }
         tribunal: { type: string, description: "tirado do número (J e TR); ausente se não encaixa" }
         cliente: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } }, description: "ausente = sem cliente" }
-        ligadoPor: { type: string, enum: [equipe, agente_cpf, email, ninguem] }
+        ligadoPor: { type: string, enum: [equipe, agente_cpf, agente_nome, email, ninguem] }
         area: { type: string }
         parteContraria: { type: string }
         situacao: { type: string, enum: [ativo, suspenso, arquivado] }

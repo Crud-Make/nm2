@@ -120,11 +120,15 @@ O que lá não existia vem marcado **(novo)**.
     lê, **então** ele extrai as partes e os CPF/CNPJ que estiverem no texto e procura o contato:
     - **CPF ou CNPJ do texto bate com o de um contato** (cenário 11): liga o processo a esse contato sozinho, registra
       "ligado pelo agente pelo CPF" na ficha, e o Aviso ao cliente segue;
-    - **só o nome bate, com um único contato de nome completo igual:** não liga sozinho; sai aviso na Central "Ligar o
-      processo X a <nome>?" com um clique para confirmar, e o aviso ao cliente espera a confirmação;
-    - **nada bate, ou mais de um contato com o mesmo nome:** fica "sem cliente" com aviso na Central (spec 004, parte B).
-    Nunca liga só pelo nome: homônimo levaria o andamento de um cliente a outra pessoa (`receber-movimentacao/index.ts:333-355`,
-    "chutar processo é pior do que não ligar"). O processo já ligado a um cliente não é trocado pelo agente.
+    - **só o nome bate, com um único contato de nome completo igual** (sem acento e sem caixa; "não só pelo cpf mas
+      pelo nome também, porque fica mais fácil pro agente encontrar", Thiago, 28/10, escolhendo "liga sozinho se for
+      único"): liga sozinho (`ligado_por = agente_nome`), a ficha mostra "ligado pelo agente pelo nome" e o aviso segue;
+    - **mais de um contato com o mesmo nome completo:** não liga; sai aviso na Central "Ligar o processo X a quem?" com
+      os candidatos, e o aviso ao cliente espera a escolha;
+    - **nada bate:** fica "sem cliente" com aviso na Central (spec 004, parte B).
+    Nome parecido (abreviado, sobrenome faltando) não liga. O processo já ligado a um cliente não é trocado pelo agente.
+    Risco aceito pelo Thiago: um homônimo que ainda não é cliente pode receber o andamento; a ficha mostra a ligação para
+    a equipe trocar.
 29. **Edição da equipe vence.** A equipe corrige tipo, resumos e prazo na ficha; o que ela escreveu não é sobrescrito por nova leitura.
 
 **F. Agente Aviso ao cliente (novo)**
@@ -178,7 +182,7 @@ Dono `processo` (processos, movimentações, prazos) e `contato` (CPF). Migratio
   `resumo_cliente`, `situacao` (`lida | a_conferir`), `editada_por` (a equipe venceu a IA), `avisada_em`, custo e tokens
   da leitura; índice `(tenant_id, avisada_em)` para os pendentes.
 - `agentes.papel` ganha `leitor_movimentacoes` e `aviso_cliente` (dono: agente), com instruções prontas do nicho.
-- `processos` ganha `ligado_por` (`equipe | agente_cpf | email`) para a ficha mostrar como o cliente foi achado; a busca
+- `processos` ganha `ligado_por` (`equipe | agente_cpf | agente_nome | email`) para a ficha mostrar como o cliente foi achado; a busca
   pelo CPF do texto usa o mesmo HMAC de `contatos.cpf_hash` (o CPF do texto também não é guardado puro).
 
 ## API
