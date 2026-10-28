@@ -23,6 +23,8 @@
   tem que ter 2 agentes [...] o sistema todo é agentico: um agente lê as movimentações, joga no banco de dados; outro agente
   já pega, lê e manda pro cliente" (Thiago, 28/10). Papéis prontos, como na spec 018: **Leitor de movimentações** e
   **Aviso ao cliente**. Isto traz para cá a parte C da spec 004 (o follow-up de cada movimentação).
+- **Achar o cliente:** "a cada email novo que chega na movimentacao o agente ja le ja procura o contato do cliente pra
+  avisar a ele o que houve" (Thiago, 28/10).
 - **O que a pessoa vê:** menu Jurídico → Processos: lista, ficha com a linha do tempo, prazos e dias parado; no WhatsApp,
   o cliente pergunta "como está meu processo?", informa o CPF uma vez e recebe a última movimentação explicada.
 
@@ -114,6 +116,15 @@ O que lá não existia vem marcado **(novo)**.
     sistema — senha, manutenção, código — não é movimentação e é descartado).
 27. **Fala com ninguém.** O Leitor não tem ferramenta de envio (fala separada da operação, spec 018, cenário 21).
 28. **Repetir não duplica.** Uma leitura por movimentação (único); job repetido reaproveita a leitura gravada.
+29a. **Procura o cliente (Thiago, 28/10).** **Dado** uma movimentação de processo ainda sem cliente, **quando** o Leitor
+    lê, **então** ele extrai as partes e os CPF/CNPJ que estiverem no texto e procura o contato:
+    - **CPF ou CNPJ do texto bate com o de um contato** (cenário 11): liga o processo a esse contato sozinho, registra
+      "ligado pelo agente pelo CPF" na ficha, e o Aviso ao cliente segue;
+    - **só o nome bate, com um único contato de nome completo igual:** não liga sozinho; sai aviso na Central "Ligar o
+      processo X a <nome>?" com um clique para confirmar, e o aviso ao cliente espera a confirmação;
+    - **nada bate, ou mais de um contato com o mesmo nome:** fica "sem cliente" com aviso na Central (spec 004, parte B).
+    Nunca liga só pelo nome: homônimo levaria o andamento de um cliente a outra pessoa (`receber-movimentacao/index.ts:333-355`,
+    "chutar processo é pior do que não ligar"). O processo já ligado a um cliente não é trocado pelo agente.
 29. **Edição da equipe vence.** A equipe corrige tipo, resumos e prazo na ficha; o que ela escreveu não é sobrescrito por nova leitura.
 
 **F. Agente Aviso ao cliente (novo)**
@@ -167,6 +178,8 @@ Dono `processo` (processos, movimentações, prazos) e `contato` (CPF). Migratio
   `resumo_cliente`, `situacao` (`lida | a_conferir`), `editada_por` (a equipe venceu a IA), `avisada_em`, custo e tokens
   da leitura; índice `(tenant_id, avisada_em)` para os pendentes.
 - `agentes.papel` ganha `leitor_movimentacoes` e `aviso_cliente` (dono: agente), com instruções prontas do nicho.
+- `processos` ganha `ligado_por` (`equipe | agente_cpf | email`) para a ficha mostrar como o cliente foi achado; a busca
+  pelo CPF do texto usa o mesmo HMAC de `contatos.cpf_hash` (o CPF do texto também não é guardado puro).
 
 ## API
 
@@ -193,7 +206,7 @@ Dono `processo` (processos, movimentações, prazos) e `contato` (CPF). Migratio
   processo exige alguém abrir a ficha.
 - **Métrica principal:** % das perguntas de andamento respondidas sem passar ao advogado (turnos com `consultar_processos`);
   e % das movimentações avisadas ao cliente em até 1 dia útil.
-- **Métricas de proteção:** vetos de promessa em turnos com consulta e nos avisos; passagens por "CPF não confere";
+- **Métricas de proteção:** processos ligados pelo agente que a equipe trocou de cliente (meta: 0); vetos de promessa em turnos com consulta e nos avisos; passagens por "CPF não confere";
   prazo vencido sem "cumprido"; % de leituras "a conferir" e leituras corrigidas pela equipe; cliente que pediu para parar os avisos.
 - **Eventos:** `processo.consultado.v1` (tenant, conversa, resultado, sem número nem CPF), `prazo.vencendo.v1`, `processo.parado.v1`.
 - **Linha de base:** primeira medição (hoje 100% dessas perguntas passam).
