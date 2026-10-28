@@ -189,8 +189,8 @@ func movimentacaoDoBCom(t *testing.T, pool *pgxpool.Pool) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = pool.QueryRow(t.Context(), `INSERT INTO movimentacoes (tenant_id, processo_id, email_id_externo, remetente, assunto, recebido_em, texto)
-		VALUES ($1, $2, 'gate-b', 'x@y', 'a', now(), 't') RETURNING id`, tenantID, processoID).Scan(&movimentacaoID)
+	err = pool.QueryRow(t.Context(), `INSERT INTO movimentacoes (tenant_id, processo_id, origem, email_id_externo, remetente, assunto, recebido_em,
+		data_movimento, texto) VALUES ($1, $2, 'email', 'gate-b', 'x@y', 'a', now(), current_date, 't') RETURNING id`, tenantID, processoID).Scan(&movimentacaoID)
 	if err != nil {
 		t.Fatal(err)
 	}
