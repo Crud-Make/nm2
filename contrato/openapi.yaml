@@ -176,6 +176,7 @@ components:
             nome: { type: string, description: "sem nome: Cliente do WhatsApp/Instagram" }
             telefone: { type: string, description: só no WhatsApp }
             usuario: { type: string, description: "@ do Instagram, quando conhecido" }
+            cpfFinal: { type: string, description: "2 últimos dígitos do CPF; ausente = sem CPF no cadastro (spec 026, cenário 11)" }
         previa: { type: string }
         ultimaMensagemEm: { type: string, format: date-time }
         naoLidas: { type: integer }
