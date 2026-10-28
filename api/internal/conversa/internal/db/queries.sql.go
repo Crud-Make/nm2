@@ -216,6 +216,29 @@ func (q *Queries) AvisarConversa(ctx context.Context, arg AvisarConversaParams) 
 	return err
 }
 
+const confirmarCpf = `-- name: ConfirmarCpf :execrows
+UPDATE conversas c SET cpf_confirmado_ate = now() + interval '30 days', tentativas_cpf = 0, cpf_bloqueado_ate = NULL
+FROM contatos ct
+WHERE c.tenant_id = $1 AND c.id = $2
+  AND ct.tenant_id = c.tenant_id AND ct.id = c.contato_id AND ct.cpf_hash = $3
+  AND (c.cpf_bloqueado_ate IS NULL OR c.cpf_bloqueado_ate <= now())
+`
+
+type ConfirmarCpfParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	CpfHash  []byte
+}
+
+// Confere e confirma por 30 dias num update só; 0 linhas = não confere, sem CPF no cadastro ou bloqueada hoje.
+func (q *Queries) ConfirmarCpf(ctx context.Context, arg ConfirmarCpfParams) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmarCpf, arg.TenantID, arg.ID, arg.CpfHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const contarConversas = `-- name: ContarConversas :one
 SELECT count(*) FILTER (WHERE c.atendimento = 'aguardando_humano') AS fila,
        count(*) FILTER (WHERE c.assumida_por = $1::uuid) AS minhas,
@@ -524,6 +547,41 @@ func (q *Queries) ConversasSemResposta(ctx context.Context, arg ConversasSemResp
 		return nil, err
 	}
 	return items, nil
+}
+
+const cpfDaConversa = `-- name: CpfDaConversa :one
+
+SELECT c.contato_id, (ct.cpf_hash IS NOT NULL)::bool AS tem_cpf,
+       COALESCE(c.cpf_confirmado_ate > now(), false)::bool AS confirmado,
+       COALESCE(c.cpf_bloqueado_ate > now(), false)::bool AS bloqueado
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE c.tenant_id = $1 AND c.id = $2
+`
+
+type CpfDaConversaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type CpfDaConversaRow struct {
+	ContatoID  pgtype.UUID
+	TemCpf     bool
+	Confirmado bool
+	Bloqueado  bool
+}
+
+// Spec 026, cenários 12 e 13: o CPF que o cliente informa na conversa. O HMAC vem calculado do Go.
+func (q *Queries) CpfDaConversa(ctx context.Context, arg CpfDaConversaParams) (CpfDaConversaRow, error) {
+	row := q.db.QueryRow(ctx, cpfDaConversa, arg.TenantID, arg.ID)
+	var i CpfDaConversaRow
+	err := row.Scan(
+		&i.ContatoID,
+		&i.TemCpf,
+		&i.Confirmado,
+		&i.Bloqueado,
+	)
+	return i, err
 }
 
 const criarNota = `-- name: CriarNota :one
@@ -997,7 +1055,7 @@ func (q *Queries) InserirMensagem(ctx context.Context, arg InserirMensagemParams
 
 const listarConversas = `-- name: ListarConversas :many
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
-       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo, ct.cpf_final AS contato_cpf_final,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
@@ -1078,6 +1136,7 @@ type ListarConversasRow struct {
 	ContatoID         pgtype.UUID
 	ContatoNome       string
 	ContatoIDExterno  string
+	ContatoCpfFinal   pgtype.Text
 	Atendimento       string
 	Motivo            pgtype.Text
 	AguardandoDesde   pgtype.Timestamptz
@@ -1135,6 +1194,7 @@ func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams
 			&i.ContatoID,
 			&i.ContatoNome,
 			&i.ContatoIDExterno,
+			&i.ContatoCpfFinal,
 			&i.Atendimento,
 			&i.Motivo,
 			&i.AguardandoDesde,
@@ -1191,7 +1251,7 @@ func (q *Queries) ListarEtiquetasEmUso(ctx context.Context, tenantID pgtype.UUID
 
 const listarFila = `-- name: ListarFila :many
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
-       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo, ct.cpf_final AS contato_cpf_final,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
@@ -1269,6 +1329,7 @@ type ListarFilaRow struct {
 	ContatoID         pgtype.UUID
 	ContatoNome       string
 	ContatoIDExterno  string
+	ContatoCpfFinal   pgtype.Text
 	Atendimento       string
 	Motivo            pgtype.Text
 	AguardandoDesde   pgtype.Timestamptz
@@ -1320,6 +1381,7 @@ func (q *Queries) ListarFila(ctx context.Context, arg ListarFilaParams) ([]Lista
 			&i.ContatoID,
 			&i.ContatoNome,
 			&i.ContatoIDExterno,
+			&i.ContatoCpfFinal,
 			&i.Atendimento,
 			&i.Motivo,
 			&i.AguardandoDesde,
@@ -1467,7 +1529,7 @@ func (q *Queries) ListarNotas(ctx context.Context, arg ListarNotasParams) ([]Lis
 
 const listarParadas = `-- name: ListarParadas :many
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
-       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo, ct.cpf_final AS contato_cpf_final,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
@@ -1552,6 +1614,7 @@ type ListarParadasRow struct {
 	ContatoID         pgtype.UUID
 	ContatoNome       string
 	ContatoIDExterno  string
+	ContatoCpfFinal   pgtype.Text
 	Atendimento       string
 	Motivo            pgtype.Text
 	AguardandoDesde   pgtype.Timestamptz
@@ -1607,6 +1670,7 @@ func (q *Queries) ListarParadas(ctx context.Context, arg ListarParadasParams) ([
 			&i.ContatoID,
 			&i.ContatoNome,
 			&i.ContatoIDExterno,
+			&i.ContatoCpfFinal,
 			&i.Atendimento,
 			&i.Motivo,
 			&i.AguardandoDesde,
@@ -2009,6 +2073,31 @@ func (q *Queries) RetomarFalhou(ctx context.Context, arg RetomarFalhouParams) (i
 	return result.RowsAffected(), nil
 }
 
+const somarTentativaCpf = `-- name: SomarTentativaCpf :one
+UPDATE conversas SET
+    tentativas_cpf    = CASE WHEN tentativas_cpf >= 2 THEN 0 ELSE tentativas_cpf + 1 END,
+    cpf_bloqueado_ate = CASE WHEN tentativas_cpf >= 2
+                             THEN (date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') + interval '1 day')
+                                  AT TIME ZONE 'America/Sao_Paulo' END
+WHERE tenant_id = $1 AND id = $2
+  AND (cpf_bloqueado_ate IS NULL OR cpf_bloqueado_ate <= now())
+RETURNING (cpf_bloqueado_ate IS NOT NULL)::bool AS bloqueou
+`
+
+type SomarTentativaCpfParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// CPF errado: soma 1; na 3ª, bloqueia até a meia-noite de São Paulo e a contagem recomeça. Sem linha de volta
+// (pgx.ErrNoRows): já estava bloqueada (ou não é do tenant).
+func (q *Queries) SomarTentativaCpf(ctx context.Context, arg SomarTentativaCpfParams) (bool, error) {
+	row := q.db.QueryRow(ctx, somarTentativaCpf, arg.TenantID, arg.ID)
+	var bloqueou bool
+	err := row.Scan(&bloqueou)
+	return bloqueou, err
+}
+
 const ultimaEntrada = `-- name: UltimaEntrada :one
 SELECT max(enviada_em)::timestamptz AS em
 FROM mensagens
@@ -2113,7 +2202,7 @@ func (q *Queries) UltimasSaidas(ctx context.Context, arg UltimasSaidasParams) ([
 
 const verConversa = `-- name: VerConversa :one
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
-       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo, ct.cpf_final AS contato_cpf_final,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
@@ -2167,6 +2256,7 @@ type VerConversaRow struct {
 	ContatoID         pgtype.UUID
 	ContatoNome       string
 	ContatoIDExterno  string
+	ContatoCpfFinal   pgtype.Text
 	Atendimento       string
 	Motivo            pgtype.Text
 	AguardandoDesde   pgtype.Timestamptz
@@ -2197,6 +2287,7 @@ func (q *Queries) VerConversa(ctx context.Context, arg VerConversaParams) (VerCo
 		&i.ContatoID,
 		&i.ContatoNome,
 		&i.ContatoIDExterno,
+		&i.ContatoCpfFinal,
 		&i.Atendimento,
 		&i.Motivo,
 		&i.AguardandoDesde,

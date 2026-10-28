@@ -46,3 +46,25 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND nome = '';
 -- name: Ficha :one
 -- Contexto da minuta (spec 019). Sem linha: contato de outro tenant ou inexistente.
 SELECT id, canal, id_externo, nome FROM contatos WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: DefinirCpf :one
+-- Spec 026, cenário 11: só o HMAC e os 2 últimos dígitos. Sem linha de volta: o contato não é do tenant.
+UPDATE contatos SET cpf_hash = sqlc.arg(cpf_hash), cpf_final = sqlc.arg(cpf_final)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+RETURNING cpf_final;
+
+-- name: ContatosPeloCpf :many
+-- Cenário 29a: até 2, para saber se o CPF do texto aponta um contato só.
+SELECT id FROM contatos
+WHERE tenant_id = sqlc.arg(tenant_id) AND cpf_hash = sqlc.arg(cpf_hash)
+ORDER BY id
+LIMIT 2;
+
+-- name: ContatosPeloNome :many
+-- Cenário 29a: nome completo igual sem acento, sem caixa e com espaços únicos dos dois lados (nome_normalizado, 0058);
+-- até 2, para saber se é único. Nome vazio não bate com ninguém.
+SELECT id, nome FROM contatos
+WHERE tenant_id = sqlc.arg(tenant_id) AND nome_normalizado(nome) = nome_normalizado(sqlc.arg(nome)::text)
+  AND nome_normalizado(sqlc.arg(nome)::text) <> ''
+ORDER BY id
+LIMIT 2;

@@ -85,6 +85,105 @@ func (q *Queries) ContatoBloqueado(ctx context.Context, arg ContatoBloqueadoPara
 	return bloqueado, err
 }
 
+const contatosPeloCpf = `-- name: ContatosPeloCpf :many
+SELECT id FROM contatos
+WHERE tenant_id = $1 AND cpf_hash = $2
+ORDER BY id
+LIMIT 2
+`
+
+type ContatosPeloCpfParams struct {
+	TenantID pgtype.UUID
+	CpfHash  []byte
+}
+
+// Cenário 29a: até 2, para saber se o CPF do texto aponta um contato só.
+func (q *Queries) ContatosPeloCpf(ctx context.Context, arg ContatosPeloCpfParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, contatosPeloCpf, arg.TenantID, arg.CpfHash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const contatosPeloNome = `-- name: ContatosPeloNome :many
+SELECT id, nome FROM contatos
+WHERE tenant_id = $1 AND nome_normalizado(nome) = nome_normalizado($2::text)
+  AND nome_normalizado($2::text) <> ''
+ORDER BY id
+LIMIT 2
+`
+
+type ContatosPeloNomeParams struct {
+	TenantID pgtype.UUID
+	Nome     string
+}
+
+type ContatosPeloNomeRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// Cenário 29a: nome completo igual sem acento, sem caixa e com espaços únicos dos dois lados (nome_normalizado, 0058);
+// até 2, para saber se é único. Nome vazio não bate com ninguém.
+func (q *Queries) ContatosPeloNome(ctx context.Context, arg ContatosPeloNomeParams) ([]ContatosPeloNomeRow, error) {
+	rows, err := q.db.Query(ctx, contatosPeloNome, arg.TenantID, arg.Nome)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContatosPeloNomeRow
+	for rows.Next() {
+		var i ContatosPeloNomeRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const definirCpf = `-- name: DefinirCpf :one
+UPDATE contatos SET cpf_hash = $1, cpf_final = $2
+WHERE tenant_id = $3 AND id = $4
+RETURNING cpf_final
+`
+
+type DefinirCpfParams struct {
+	CpfHash  []byte
+	CpfFinal pgtype.Text
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Spec 026, cenário 11: só o HMAC e os 2 últimos dígitos. Sem linha de volta: o contato não é do tenant.
+func (q *Queries) DefinirCpf(ctx context.Context, arg DefinirCpfParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, definirCpf,
+		arg.CpfHash,
+		arg.CpfFinal,
+		arg.TenantID,
+		arg.ID,
+	)
+	var cpf_final pgtype.Text
+	err := row.Scan(&cpf_final)
+	return cpf_final, err
+}
+
 const desbloquearContato = `-- name: DesbloquearContato :one
 UPDATE contatos c
 SET bloqueado_em = NULL, bloqueio_motivo = NULL

@@ -71,7 +71,7 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND canal = sqlc.arg(canal) AND id_externo
 -- Spec 015: texto vazio em ultima_real_direcao, parada_faixa e parada_motivo = ausente (o sqlc não marca nulo o que vem
 -- de LATERAL e o pgx não lê NULL em string).
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
-       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo, ct.cpf_final AS contato_cpf_final,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
@@ -128,7 +128,7 @@ LIMIT sqlc.arg(limite);
 -- Filtro "Paradas" (spec 015, item 10): crítica primeiro e, na faixa, a mais fria primeiro; mesmas colunas da
 -- ListarConversas. Sem cursor, a tela manda (true, '-infinity', uuid zero).
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
-       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo, ct.cpf_final AS contato_cpf_final,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
@@ -187,7 +187,7 @@ LIMIT sqlc.arg(limite);
 -- name: ListarFila :many
 -- Quem espera há mais tempo primeiro. Sem cursor, a tela manda ('-infinity', uuid zero).
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
-       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo, ct.cpf_final AS contato_cpf_final,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
@@ -241,7 +241,7 @@ LIMIT sqlc.arg(limite);
 
 -- name: VerConversa :one
 SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
-       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo,
+       ct.nome AS contato_nome, ct.id_externo AS contato_id_externo, ct.cpf_final AS contato_cpf_final,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
@@ -662,3 +662,33 @@ SELECT c.id, ct.nome
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = ANY (sqlc.arg(ids)::uuid[]);
+
+-- Spec 026, cenários 12 e 13: o CPF que o cliente informa na conversa. O HMAC vem calculado do Go.
+
+-- name: CpfDaConversa :one
+SELECT c.contato_id, (ct.cpf_hash IS NOT NULL)::bool AS tem_cpf,
+       COALESCE(c.cpf_confirmado_ate > now(), false)::bool AS confirmado,
+       COALESCE(c.cpf_bloqueado_ate > now(), false)::bool AS bloqueado
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id);
+
+-- name: ConfirmarCpf :execrows
+-- Confere e confirma por 30 dias num update só; 0 linhas = não confere, sem CPF no cadastro ou bloqueada hoje.
+UPDATE conversas c SET cpf_confirmado_ate = now() + interval '30 days', tentativas_cpf = 0, cpf_bloqueado_ate = NULL
+FROM contatos ct
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id)
+  AND ct.tenant_id = c.tenant_id AND ct.id = c.contato_id AND ct.cpf_hash = sqlc.arg(cpf_hash)
+  AND (c.cpf_bloqueado_ate IS NULL OR c.cpf_bloqueado_ate <= now());
+
+-- name: SomarTentativaCpf :one
+-- CPF errado: soma 1; na 3ª, bloqueia até a meia-noite de São Paulo e a contagem recomeça. Sem linha de volta
+-- (pgx.ErrNoRows): já estava bloqueada (ou não é do tenant).
+UPDATE conversas SET
+    tentativas_cpf    = CASE WHEN tentativas_cpf >= 2 THEN 0 ELSE tentativas_cpf + 1 END,
+    cpf_bloqueado_ate = CASE WHEN tentativas_cpf >= 2
+                             THEN (date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') + interval '1 day')
+                                  AT TIME ZONE 'America/Sao_Paulo' END
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+  AND (cpf_bloqueado_ate IS NULL OR cpf_bloqueado_ate <= now())
+RETURNING (cpf_bloqueado_ate IS NOT NULL)::bool AS bloqueou;
