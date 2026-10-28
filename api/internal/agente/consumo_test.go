@@ -96,7 +96,7 @@ func TestConsumo_BloqueioPassaSemChamarOModelo(t *testing.T) {
 	if n := len(c.modelo.Pedidos()); n != 0 {
 		t.Errorf("chamou o modelo %d vezes no teto", n)
 	}
-	if got := c.meta.enviados(); len(got) != 2 || got[0] != avisosFalha[0] {
+	if got := c.meta.enviados(); len(got) != 2 || got[0] != avisosLimite[0] {
 		t.Errorf("enviados = %q, quero o aviso de passagem a cada cliente", got)
 	}
 	avisos := avisosDoGasto(t, c.pool, c.tenant)
