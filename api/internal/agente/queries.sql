@@ -461,12 +461,12 @@ SELECT pg_advisory_xact_lock(hashtextextended('agentes_criados:' || sqlc.arg(ten
 
 -- name: CriarAgente :one
 -- Cenários 1 e 8, depois de TravarCriados: nasce desligado, com a versão 1 publicada, num comando (os ids saem antes,
--- como em GarantirPapeis). Sem linha de volta: o tenant já tem 20 criados não arquivados. Nome repetido entre os
+-- como em GarantirPapeis). Sem linha de volta: o tenant já tem max_criados não arquivados. Nome repetido entre os
 -- não arquivados: 23505 em uq_agentes_nome.
 WITH novo AS MATERIALIZED (
     SELECT uuidv7() AS agente_id, uuidv7() AS versao_id
     WHERE (SELECT count(*) FROM agentes c
-           WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.papel = 'criado' AND c.arquivado_em IS NULL) < 20
+           WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.papel = 'criado' AND c.arquivado_em IS NULL) < sqlc.arg(max_criados)::int
 ), criado AS (
     INSERT INTO agentes (id, tenant_id, papel, versao_publicada_id, nome, assunto, exemplos)
     SELECT n.agente_id, sqlc.arg(tenant_id), 'criado', n.versao_id, sqlc.arg(nome)::text, sqlc.arg(assunto)::text,
@@ -486,7 +486,8 @@ SELECT id FROM criado;
 -- Cenário 5, depois de TravarCriados: copia assunto, exemplos, onde atende e, da versão publicada, instruções e
 -- palavras como versão 1 publicada; nasce desligado com o nome que o chamador montou. O material é do módulo
 -- conhecimento (CopiarFontesDoAgente, na mesma transação). Sem linha de volta: a origem não é criado ativo do tenant
--- ou o tenant já tem 20. Nome repetido: 23505 em uq_agentes_nome.
+-- ou o tenant já tem max_criados; o chamador trava a origem antes (TravarCriado), então sobra o limite. Nome
+-- repetido: 23505 em uq_agentes_nome.
 WITH origem AS MATERIALIZED (
     SELECT a.tenant_id, a.id, a.assunto, a.exemplos, a.todos_os_numeros, a.atende_instagram, v.instrucoes,
            v.palavras_passagem, uuidv7() AS novo_id, uuidv7() AS versao_id
@@ -494,7 +495,7 @@ WITH origem AS MATERIALIZED (
     JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.id = a.versao_publicada_id
     WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(id) AND a.papel = 'criado' AND a.arquivado_em IS NULL
       AND (SELECT count(*) FROM agentes c
-           WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.papel = 'criado' AND c.arquivado_em IS NULL) < 20
+           WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.papel = 'criado' AND c.arquivado_em IS NULL) < sqlc.arg(max_criados)::int
 ), novo AS (
     INSERT INTO agentes (id, tenant_id, papel, versao_publicada_id, nome, assunto, exemplos, todos_os_numeros,
                          atende_instagram)
@@ -532,30 +533,33 @@ SET arquivado_em = now(), ligado = false
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND papel = 'criado' AND arquivado_em IS NULL
 RETURNING id;
 
--- name: DefinirNumeros :one
--- Cenário 7: onde o criado atende; os números passam a ser exatamente os da lista. Lê canais_whatsapp (dono: whatsapp)
--- só para conferir que cada número é do tenant, como o comConsulta da caixa lê consultas. Sem linha de volta: não é
--- criado ativo do tenant ou algum número não é do tenant (nada muda).
-WITH alheios AS (
-    SELECT count(*) AS n FROM unnest(sqlc.arg(numeros)::uuid[]) AS u (numero)
-    WHERE NOT EXISTS (SELECT 1 FROM canais_whatsapp w WHERE w.tenant_id = sqlc.arg(tenant_id) AND w.id = u.numero)
-), ag AS (
-    UPDATE agentes a
-    SET todos_os_numeros = sqlc.arg(todos_os_numeros), atende_instagram = sqlc.arg(atende_instagram)
-    FROM alheios
-    WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(id) AND a.papel = 'criado' AND a.arquivado_em IS NULL
-      AND alheios.n = 0
-    RETURNING a.tenant_id, a.id
-), apagados AS (
-    DELETE FROM agentes_numeros n
-    USING ag
-    WHERE n.tenant_id = ag.tenant_id AND n.agente_id = ag.id AND n.canal_whatsapp_id <> ALL (sqlc.arg(numeros)::uuid[])
-), inseridos AS (
-    INSERT INTO agentes_numeros (tenant_id, agente_id, canal_whatsapp_id)
-    SELECT DISTINCT ag.tenant_id, ag.id, u.numero FROM ag, unnest(sqlc.arg(numeros)::uuid[]) AS u (numero)
-    ON CONFLICT DO NOTHING
-)
-SELECT id FROM ag;
+-- name: TravarCriado :one
+-- Primeiro comando de quem muda um criado em vários comandos (números, duplicar): quem chega depois espera e lê o que
+-- o primeiro gravou. Sem linha de volta: não é criado ativo do tenant (arquivado no meio também).
+SELECT id FROM agentes
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND papel = 'criado' AND arquivado_em IS NULL
+FOR UPDATE;
+
+-- name: ContarNumerosAlheios :one
+-- Cenário 7: quantos ids da lista não são canais_whatsapp do tenant (dono: whatsapp; só leitura, como o comConsulta
+-- da caixa lê consultas).
+SELECT count(*) FROM unnest(sqlc.arg(numeros)::uuid[]) AS u (numero)
+WHERE NOT EXISTS (SELECT 1 FROM canais_whatsapp w WHERE w.tenant_id = sqlc.arg(tenant_id) AND w.id = u.numero);
+
+-- name: DefinirOndeAtende :exec
+-- Cenário 7, com a linha travada por TravarCriado.
+UPDATE agentes SET todos_os_numeros = sqlc.arg(todos_os_numeros), atende_instagram = sqlc.arg(atende_instagram)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: ApagarNumerosDoAgente :exec
+-- Cenário 7: a lista é trocada inteira, com a linha do agente travada por TravarCriado.
+DELETE FROM agentes_numeros WHERE tenant_id = sqlc.arg(tenant_id) AND agente_id = sqlc.arg(agente_id);
+
+-- name: LigarNumerosAoAgente :exec
+-- Cenário 7, depois de ApagarNumerosDoAgente na mesma transação; os números já foram conferidos do tenant.
+INSERT INTO agentes_numeros (tenant_id, agente_id, canal_whatsapp_id)
+SELECT DISTINCT sqlc.arg(tenant_id)::uuid, sqlc.arg(agente_id)::uuid, u.numero
+FROM unnest(sqlc.arg(numeros)::uuid[]) AS u (numero);
 
 -- name: AgentesElegiveis :many
 -- O roteador (cenários 9 e 10): criados ligados e não arquivados que atendem o canal da conversa. canal nulo = sem

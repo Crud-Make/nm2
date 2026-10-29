@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -48,10 +47,10 @@ func TestElegiveisPorCanalENumero(t *testing.T) {
 	so1 := ligado(t, q, a, "B só n1")
 	soIg := ligado(t, q, a, "C só Instagram")
 	criarOk(t, q, a, "D desligado")
-	if _, err := q.DefinirNumeros(t.Context(), db.DefinirNumerosParams{TenantID: a, ID: so1, Numeros: []pgtype.UUID{n1, n1}}); err != nil {
+	if err := definirNumeros(t, q, a, so1, false, n1, n1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.DefinirNumeros(t.Context(), db.DefinirNumerosParams{TenantID: a, ID: soIg, AtendeInstagram: true}); err != nil {
+	if err := definirNumeros(t, q, a, soIg, true); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
@@ -74,14 +73,11 @@ func TestDefinirNumerosTrocaOConjunto(t *testing.T) {
 	tx, q, a, b := preparar(t)
 	n1, n2, alheio := numero(t, tx, a), numero(t, tx, a), numero(t, tx, b)
 	id := criarOk(t, q, a, "Família")
-	definir := func(nums ...pgtype.UUID) error {
-		_, err := q.DefinirNumeros(t.Context(), db.DefinirNumerosParams{TenantID: a, ID: id, Numeros: nums})
-		return err
-	}
+	definir := func(nums ...pgtype.UUID) error { return definirNumeros(t, q, a, id, false, nums...) }
 	if err := definir(n1); err != nil {
 		t.Fatal(err)
 	}
-	if err := definir(n2, alheio); !errors.Is(err, pgx.ErrNoRows) {
+	if err := definir(n2, alheio); !errors.Is(err, errNumeroAlheio) {
 		t.Fatalf("número de outro tenant: nada muda: %v", err)
 	}
 	ler := func() db.ListarPapeisRow {
@@ -169,4 +165,26 @@ func TestAtendimentosPorAgente(t *testing.T) {
 	if r, _ := q.ResumoAtendimentos(t.Context(), db.ResumoAtendimentosParams{TenantID: a, Desde: desde}); r.Total != 3 {
 		t.Fatalf("sem filtro, todos: %+v", r)
 	}
+}
+
+var errNumeroAlheio = errors.New("número de outro tenant")
+
+// definirNumeros faz o que o caso de uso faz: trava o criado, confere os números e troca a lista (cenário 7).
+func definirNumeros(t *testing.T, q *db.Queries, tenant, id pgtype.UUID, instagram bool, nums ...pgtype.UUID) error {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := q.TravarCriado(ctx, db.TravarCriadoParams{TenantID: tenant, ID: id}); err != nil {
+		return err
+	}
+	alheios, err := q.ContarNumerosAlheios(ctx, db.ContarNumerosAlheiosParams{TenantID: tenant, Numeros: nums})
+	if err != nil || alheios > 0 {
+		return errors.Join(err, errNumeroAlheio)
+	}
+	if err := q.DefinirOndeAtende(ctx, db.DefinirOndeAtendeParams{TenantID: tenant, ID: id, AtendeInstagram: instagram}); err != nil {
+		return err
+	}
+	if err := q.ApagarNumerosDoAgente(ctx, db.ApagarNumerosDoAgenteParams{TenantID: tenant, AgenteID: id}); err != nil {
+		return err
+	}
+	return q.LigarNumerosAoAgente(ctx, db.LigarNumerosAoAgenteParams{TenantID: tenant, AgenteID: id, Numeros: nums})
 }

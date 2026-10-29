@@ -28,7 +28,7 @@ func (m *Modulo) Criar(ctx context.Context, tenant pgtype.UUID, c Cadastro) (Age
 			return fmt.Errorf("travar criados: %w", err)
 		}
 		id, err = q.CriarAgente(ctx, db.CriarAgenteParams{TenantID: tenant, Nome: c.Nome, Assunto: c.Assunto,
-			Exemplos: c.Exemplos, Instrucoes: m.nicho.Criado, PalavrasPassagem: []string{}})
+			Exemplos: c.Exemplos, Instrucoes: m.nicho.Criado, PalavrasPassagem: []string{}, MaxCriados: maxCriados})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrLimiteDeAgentes
 		}
