@@ -68,22 +68,30 @@ func (t *Turno) confirmar(ctx context.Context, e *execucao, entrada json.RawMess
 	return ok(passada), t.passar(ctx, e, fimCPFNaoConfere)
 }
 
-// consultarAndamento devolve ao modelo só o que o cliente pode saber (cenário 15); o resto passa ao advogado.
+// consultarAndamento devolve ao modelo só o que o cliente pode saber (cenário 15); o resto passa ao advogado. O CPF só é
+// pedido com processo ligado e CPF no cadastro; dia bloqueado passa sem pedir de novo (cenários 12-14).
 func (t *Turno) consultarAndamento(ctx context.Context, e *execucao) (ia.Resultado, error) {
 	if e.ensaio {
 		return ok(noEnsaio), nil
 	}
 	c, err := processo.Consultar(ctx, t.Pool, e.tenant, e.conv)
-	switch {
-	case err != nil:
+	if err != nil {
 		slog.WarnContext(ctx, "agente: consultar processos", "erro", err)
 		return ok(passada), t.passar(ctx, e, fimConsultaFalhou)
-	case c.Ligados == 0:
-		return ok(passada), t.passar(ctx, e, fimSemProcesso)
-	case !c.Confirmado:
+	}
+	if m, passa := passagemDaConsulta[c.Resultado]; passa {
+		return ok(passada), t.passar(ctx, e, m)
+	}
+	if c.Resultado == processo.ResultadoCPFPedido {
 		return ok(pedirCPF), nil
-	case len(c.Itens) == 0:
-		return ok(passada), t.passar(ctx, e, fimSegredo)
 	}
 	return emJSON(c.Itens)
+}
+
+// passagemDaConsulta: o resultado da consulta que passa ao advogado e o motivo que vai à Central.
+var passagemDaConsulta = map[string]motivo{
+	processo.ResultadoSemProcesso: fimSemProcesso,
+	processo.ResultadoSemCPF:      fimSemCPF,
+	processo.ResultadoBloqueado:   fimCPFNaoConfere,
+	processo.ResultadoSegredo:     fimSegredo,
 }

@@ -75,14 +75,22 @@ func somarTentativa(ctx context.Context, q *db.Queries, tenant, conversa pgtype.
 	return CPFNaoConfere, nil
 }
 
-// ContatoDaConsulta devolve o contato da conversa e se o CPF dela está confirmado nos últimos 30 dias (cenário 15).
-func ContatoDaConsulta(ctx context.Context, b Banco, tenant, conversa pgtype.UUID) (pgtype.UUID, bool, error) {
+// CPFDaConsulta é o que a consulta do andamento precisa saber da conversa antes de ler processo (cenários 12-15).
+type CPFDaConsulta struct {
+	ContatoID  pgtype.UUID
+	TemCPF     bool // o contato tem CPF no cadastro
+	Confirmado bool // CPF confirmado nos últimos 30 dias
+	Bloqueado  bool // 3ª tentativa errada hoje
+}
+
+// ContatoDaConsulta devolve o contato da conversa e a situação do CPF dela.
+func ContatoDaConsulta(ctx context.Context, b Banco, tenant, conversa pgtype.UUID) (CPFDaConsulta, error) {
 	c, err := db.New(b).CpfDaConversa(ctx, db.CpfDaConversaParams{TenantID: tenant, ID: conversa})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return pgtype.UUID{}, false, ErrNaoEncontrada
+		return CPFDaConsulta{}, ErrNaoEncontrada
 	}
 	if err != nil {
-		return pgtype.UUID{}, false, fmt.Errorf("ler cpf da conversa: %w", err)
+		return CPFDaConsulta{}, fmt.Errorf("ler cpf da conversa: %w", err)
 	}
-	return c.ContatoID, c.Confirmado, nil
+	return CPFDaConsulta{ContatoID: c.ContatoID, TemCPF: c.TemCpf, Confirmado: c.Confirmado, Bloqueado: c.Bloqueado}, nil
 }

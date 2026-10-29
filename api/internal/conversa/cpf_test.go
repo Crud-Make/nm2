@@ -59,8 +59,8 @@ func TestConfirmarCPF_CertoConfirma30Dias(t *testing.T) {
 	pool := testebanco.Pool(t)
 	e := novoEscritorio(t, pool)
 	conversa := e.comCPF(t, "5511970260001", cpfCerto)
-	if _, ok, err := ContatoDaConsulta(t.Context(), pool, e.tenant, conversa); err != nil || ok {
-		t.Fatalf("antes de confirmar = %v, %v; quero não confirmada", ok, err)
+	if d, err := ContatoDaConsulta(t.Context(), pool, e.tenant, conversa); err != nil || d.Confirmado || !d.TemCPF {
+		t.Fatalf("antes de confirmar = %+v, %v; quero com CPF e não confirmada", d, err)
 	}
 	if r := e.confirmar(t, conversa, cpfErrado); r != CPFNaoConfere {
 		t.Errorf("1ª errada = %s, quero %s", r, CPFNaoConfere)
@@ -74,13 +74,13 @@ func TestConfirmarCPF_CertoConfirma30Dias(t *testing.T) {
 	if err != nil || dias != 30 || tentativas != 0 {
 		t.Errorf("confirmada por %d dias com %d tentativas (%v), quero 30 e 0", dias, tentativas, err)
 	}
-	if _, ok, err := ContatoDaConsulta(t.Context(), pool, e.tenant, conversa); err != nil || !ok {
-		t.Errorf("depois de confirmar = %v, %v; quero confirmada", ok, err)
+	if d, err := ContatoDaConsulta(t.Context(), pool, e.tenant, conversa); err != nil || !d.Confirmado {
+		t.Errorf("depois de confirmar = %+v, %v; quero confirmada", d, err)
 	}
 	if _, err := pool.Exec(t.Context(), `UPDATE conversas SET cpf_confirmado_ate = now() - interval '1 second' WHERE id = $1`, conversa); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := ContatoDaConsulta(t.Context(), pool, e.tenant, conversa); ok {
+	if d, _ := ContatoDaConsulta(t.Context(), pool, e.tenant, conversa); d.Confirmado {
 		t.Error("confirmação vencida ainda vale, quero pedir o CPF de novo")
 	}
 }
@@ -96,6 +96,9 @@ func TestConfirmarCPF_TerceiraErradaBloqueiaODia(t *testing.T) {
 	}
 	if r := e.confirmar(t, conversa, cpfCerto); r != CPFBloqueadoHoje {
 		t.Errorf("certo depois do bloqueio = %s, quero %s no mesmo dia", r, CPFBloqueadoHoje)
+	}
+	if d, err := ContatoDaConsulta(t.Context(), pool, e.tenant, conversa); err != nil || !d.Bloqueado {
+		t.Errorf("consulta depois do bloqueio = %+v, %v; quero bloqueada", d, err)
 	}
 	if _, err := pool.Exec(t.Context(), `UPDATE conversas SET cpf_bloqueado_ate = now() - interval '1 second' WHERE id = $1`, conversa); err != nil {
 		t.Fatal(err)
@@ -137,11 +140,14 @@ func TestConfirmarCPF_SemCPFEOutroTenant(t *testing.T) {
 	if r := e.confirmar(t, semCPF, cpfCerto); r != CPFSemCadastro {
 		t.Errorf("contato sem CPF = %s, quero %s", r, CPFSemCadastro)
 	}
+	if d, err := ContatoDaConsulta(t.Context(), pool, e.tenant, semCPF); err != nil || d.TemCPF {
+		t.Errorf("consulta do contato sem CPF = %+v, %v; quero sem CPF", d, err)
+	}
 	conversa := e.comCPF(t, "5511970260005", cpfCerto)
 	if _, err := ConfirmarCPF(t.Context(), pool, chaveCPF(t), outro.tenant, conversa, cpfCerto); !errors.Is(err, ErrNaoEncontrada) {
 		t.Errorf("B confirmando conversa de A = %v, quero ErrNaoEncontrada", err)
 	}
-	if _, _, err := ContatoDaConsulta(t.Context(), pool, outro.tenant, conversa); !errors.Is(err, ErrNaoEncontrada) {
+	if _, err := ContatoDaConsulta(t.Context(), pool, outro.tenant, conversa); !errors.Is(err, ErrNaoEncontrada) {
 		t.Errorf("B lendo a confirmação de A = %v, quero ErrNaoEncontrada", err)
 	}
 }

@@ -66,7 +66,9 @@ func (l *Leitor) ler(ctx context.Context, fila *river.Client[pgx.Tx], args proce
 	lido, uso, err := perguntarJSON(ctx, l.modelo, pedidoDaLeitura(papel.Instrucoes, m.Texto), lerLeitura)
 	l.consumo.somar(ctx, tenant, uso.CustoCentavos)
 	switch {
-	case errors.Is(err, ia.ErrChaveRecusada) || errors.Is(err, ia.ErrRecusado):
+	case errors.Is(err, ia.ErrChaveRecusada): // repetir não adianta; a Central avisa (spec 018, cenário 12)
+		return river.JobCancel(errors.Join(err, avisarLeitorSemChave(ctx, l.pool, tenant)))
+	case errors.Is(err, ia.ErrRecusado):
 		return river.JobCancel(err)
 	case errors.Is(err, errLeituraInvalida): // não entendeu: fica "a conferir" (cenário 26)
 	case err != nil:
@@ -110,6 +112,22 @@ func (l *Leitor) gravar(ctx context.Context, fila *river.Client[pgx.Tx], tenant 
 	slog.InfoContext(ctx, "agente.leitura.concluida", "tenant_id", tenant.String(), "movimentacao_id", m.ID.String(),
 		"situacao", leitura.Situacao, "gravou", gravou, "modelo", leitura.Modelo, "tokens_entrada", leitura.TokensEntrada,
 		"tokens_saida", leitura.TokensSaida, "custo_centavos", leitura.CustoCentavos)
+	return nil
+}
+
+// corpoLeitorSemChave diz à equipe o que ficou parado e como recuperar: a movimentação não volta à fila sozinha.
+const corpoLeitorSemChave = "O Leitor de movimentações parou: o que chegar fica sem leitura e sem aviso ao cliente " +
+	"até a chave ser trocada. As que chegaram nesse meio-tempo a equipe lê e resume na ficha do processo."
+
+// avisarLeitorSemChave abre o mesmo aviso crítico do turno com a chave recusada, um só por escritório enquanto aberto.
+func avisarLeitorSemChave(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID) error {
+	err := aviso.Abrir(ctx, pool, aviso.Novo{
+		TenantID: tenant, Tipo: aviso.AgenteFalhou, Gravidade: aviso.Critico, Titulo: aviso.TituloChaveIARecusada,
+		Corpo: corpoLeitorSemChave,
+	})
+	if err != nil {
+		return fmt.Errorf("aviso do leitor sem chave: %w", err)
+	}
 	return nil
 }
 

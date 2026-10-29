@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -161,26 +162,50 @@ func TestTurno_TerceiroCPFErradoPassa(t *testing.T) {
 	}
 }
 
-// Cenário 14: sem processo ligado passa antes de pedir o CPF; sem CPF no cadastro passa ao conferir.
-func TestTurno_SemProcessoOuSemCPFPassa(t *testing.T) {
-	semProcesso := novoCenario(t, iateste.Chamadas(chamarConsulta("1")))
-	semProcesso.comChaveCPF(t)
-	conv := semProcesso.receber(t, "5511900260003", "como está meu processo?")
-	if err := semProcesso.rodar(t, conv, 1); err != nil {
-		t.Fatal(err)
+// Cenários 13 e 14: sem processo, sem CPF no cadastro ou com o dia bloqueado, a 1ª consulta já passa, sem pedir o CPF;
+// o processo.consultado.v1 leva o resultado e nada do CPF nem do número.
+func TestTurno_ConsultaQueNaoPedeCPFPassa(t *testing.T) {
+	casos := []struct {
+		nome, cliente, cpf string
+		ligado, bloqueado  bool
+		quero              motivo
+		evento             string
+	}{
+		{"sem processo", "5511900260003", cpfDoCliente, false, false, fimSemProcesso, "sem_processo"},
+		{"sem CPF no cadastro", "5511900260004", "", true, false, fimSemCPF, "sem_cpf"},
+		{"bloqueado hoje", "5511900260007", cpfDoCliente, true, true, fimCPFNaoConfere, "bloqueado"},
 	}
-	if _, motivo := semProcesso.atendimento(t, conv); motivo != fimSemProcesso.texto {
-		t.Errorf("sem processo: motivo = %q, quero %q", motivo, fimSemProcesso.texto)
-	}
-	semCPF := novoCenario(t, iateste.Chamadas(chamarConsulta("1")), iateste.Chamadas(chamarCPF("2", cpfDoCliente)))
-	semCPF.comChaveCPF(t)
-	conv = semCPF.receber(t, "5511900260004", "como está meu processo?")
-	semCPF.processo(t, semCPF.contatoDa(t, conv), cnjDoCliente, false)
-	if err := semCPF.rodar(t, conv, 1); err != nil {
-		t.Fatal(err)
-	}
-	if _, motivo := semCPF.atendimento(t, conv); motivo != fimSemCPF.texto {
-		t.Errorf("sem CPF: motivo = %q, quero %q", motivo, fimSemCPF.texto)
+	for _, caso := range casos {
+		t.Run(caso.nome, func(t *testing.T) {
+			eventos := capturarConsultas(t)
+			c := novoCenario(t, iateste.Chamadas(chamarConsulta("1")))
+			k := c.comChaveCPF(t)
+			conv := c.receber(t, caso.cliente, "como está meu processo?")
+			cliente := c.contatoDa(t, conv)
+			if caso.cpf != "" {
+				if _, err := contato.DefinirCPF(t.Context(), c.pool, k, c.tenant, cliente, caso.cpf); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if caso.ligado {
+				c.processo(t, cliente, cnjDoCliente, false)
+			}
+			if caso.bloqueado {
+				c.exec(t, `UPDATE conversas SET cpf_bloqueado_ate = now() + interval '1 hour' WHERE id = $1`, conv)
+			}
+			if err := c.rodar(t, conv, 1); err != nil {
+				t.Fatal(err)
+			}
+			if at, m := c.atendimento(t, conv); at != "aguardando_humano" || m != caso.quero.texto {
+				t.Errorf("atendimento = %s (%s), quero passar com %q", at, m, caso.quero.texto)
+			}
+			if n := len(c.modelo.Pedidos()); n != 1 {
+				t.Errorf("chamadas ao modelo = %d, quero 1: passa sem pedir o CPF", n)
+			}
+			if got := eventos(); !slices.Equal(got, []string{caso.evento}) {
+				t.Errorf("eventos = %q, quero [%s]", got, caso.evento)
+			}
+		})
 	}
 }
 
