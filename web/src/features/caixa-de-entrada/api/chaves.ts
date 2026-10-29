@@ -10,6 +10,7 @@ export const chaves = {
     naoLidas,
     tipo,
     parada,
+    comConsulta,
     busca,
     numero,
     etiquetas,
@@ -18,15 +19,24 @@ export const chaves = {
     [
       "conversas",
       "lista",
-      { aba, canal, naoLidas, tipo, parada, busca, numero, etiquetas, modoEtiquetas },
+      { aba, canal, naoLidas, tipo, parada, comConsulta, busca, numero, etiquetas, modoEtiquetas },
     ] as const,
   contagens: ["conversas", "contagem"] as const,
   // a contagem não usa a busca (spec 012, item 7)
-  contagem: ({ canal, naoLidas, tipo, parada, numero, etiquetas, modoEtiquetas }: FiltrosDaCaixa) =>
+  contagem: ({
+    canal,
+    naoLidas,
+    tipo,
+    parada,
+    comConsulta,
+    numero,
+    etiquetas,
+    modoEtiquetas,
+  }: FiltrosDaCaixa) =>
     [
       "conversas",
       "contagem",
-      { canal, naoLidas, tipo, parada, numero, etiquetas, modoEtiquetas },
+      { canal, naoLidas, tipo, parada, comConsulta, numero, etiquetas, modoEtiquetas },
     ] as const,
   conversa: (id: string) => ["conversas", "item", id] as const,
   mensagens: (id: string) => ["conversas", "item", id, "mensagens"] as const,

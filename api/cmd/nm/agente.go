@@ -74,6 +74,8 @@ func ligarAgentes(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool,
 	river.AddWorker(workers, agente.NewLeitor(pool, m.modelo, cfg.IATetoMensalDolares, m.chaveCPF))
 	river.AddWorker(workers, agente.NewAvisoCliente(m.turno.Dependencias, templateDoNome(e.templates, templateMovimentacao)))
 	river.AddWorker(workers, agente.NewRetornador(m.turno, templateDoNome(e.templates, templateRetorno)))
+	river.AddWorker(workers, agente.NewRespondedor(m.turno))
+	river.AddWorker(workers, agente.NewCobrador(pool))
 }
 
 // templateMovimentacao é o nome do template de movimentação na Meta (spec 026, cenário 33): corpo com duas variáveis,

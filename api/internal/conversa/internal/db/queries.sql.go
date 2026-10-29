@@ -283,19 +283,24 @@ WHERE c.tenant_id = $3
   AND ($9::text[] IS NULL
        OR ($10::bool AND c.etiquetas && $9::text[])
        OR (NOT $10::bool AND c.etiquetas @> $9::text[]))
+  -- Filtro "Com consulta aberta" (spec 021), igual ao da ListarConversas.
+  AND (NOT $11::bool OR EXISTS (
+       SELECT 1 FROM consultas q
+       WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
 `
 
 type ContarConversasParams struct {
-	UsuarioID  pgtype.UUID
-	Janela     pgtype.Interval
-	TenantID   pgtype.UUID
-	Canal      pgtype.Text
-	SoNaoLidas bool
-	Tipo       pgtype.Text
-	SoParadas  bool
-	Numero     pgtype.UUID
-	Etiquetas  []string
-	ModoOu     bool
+	UsuarioID   pgtype.UUID
+	Janela      pgtype.Interval
+	TenantID    pgtype.UUID
+	Canal       pgtype.Text
+	SoNaoLidas  bool
+	Tipo        pgtype.Text
+	SoParadas   bool
+	Numero      pgtype.UUID
+	Etiquetas   []string
+	ModoOu      bool
+	ComConsulta bool
 }
 
 type ContarConversasRow struct {
@@ -318,6 +323,7 @@ func (q *Queries) ContarConversas(ctx context.Context, arg ContarConversasParams
 		arg.Numero,
 		arg.Etiquetas,
 		arg.ModoOu,
+		arg.ComConsulta,
 	)
 	var i ContarConversasRow
 	err := row.Scan(
@@ -1104,9 +1110,14 @@ WHERE c.tenant_id = $2
   AND ($11::text[] IS NULL
        OR ($12::bool AND c.etiquetas && $11::text[])
        OR (NOT $12::bool AND c.etiquetas @> $11::text[]))
-  AND (c.ultima_mensagem_em, c.id) < ($13::timestamptz, $14::uuid)
+  -- Spec 021, filtro "Com consulta aberta": lê consultas (dono: agente) só para filtrar, como o JOIN em contatos;
+  -- usa o índice único parcial uq_consultas_aberta.
+  AND (NOT $13::bool OR EXISTS (
+       SELECT 1 FROM consultas q
+       WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
+  AND (c.ultima_mensagem_em, c.id) < ($14::timestamptz, $15::uuid)
 ORDER BY c.ultima_mensagem_em DESC, c.id DESC
-LIMIT $15
+LIMIT $16
 `
 
 type ListarConversasParams struct {
@@ -1122,6 +1133,7 @@ type ListarConversasParams struct {
 	Numero      pgtype.UUID
 	Etiquetas   []string
 	ModoOu      bool
+	ComConsulta bool
 	CursorEm    pgtype.Timestamptz
 	CursorID    pgtype.UUID
 	Limite      int32
@@ -1174,6 +1186,7 @@ func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams
 		arg.Numero,
 		arg.Etiquetas,
 		arg.ModoOu,
+		arg.ComConsulta,
 		arg.CursorEm,
 		arg.CursorID,
 		arg.Limite,
@@ -1299,25 +1312,30 @@ WHERE c.tenant_id = $2
   AND ($9::text[] IS NULL
        OR ($10::bool AND c.etiquetas && $9::text[])
        OR (NOT $10::bool AND c.etiquetas @> $9::text[]))
-  AND (c.aguardando_desde, c.id) > ($11::timestamptz, $12::uuid)
+  -- Filtro "Com consulta aberta" (spec 021), igual ao da ListarConversas.
+  AND (NOT $11::bool OR EXISTS (
+       SELECT 1 FROM consultas q
+       WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
+  AND (c.aguardando_desde, c.id) > ($12::timestamptz, $13::uuid)
 ORDER BY c.aguardando_desde, c.id
-LIMIT $13
+LIMIT $14
 `
 
 type ListarFilaParams struct {
-	Janela     pgtype.Interval
-	TenantID   pgtype.UUID
-	Canal      pgtype.Text
-	SoNaoLidas bool
-	Tipo       pgtype.Text
-	Busca      pgtype.Text
-	Digitos    pgtype.Text
-	Numero     pgtype.UUID
-	Etiquetas  []string
-	ModoOu     bool
-	CursorEm   pgtype.Timestamptz
-	CursorID   pgtype.UUID
-	Limite     int32
+	Janela      pgtype.Interval
+	TenantID    pgtype.UUID
+	Canal       pgtype.Text
+	SoNaoLidas  bool
+	Tipo        pgtype.Text
+	Busca       pgtype.Text
+	Digitos     pgtype.Text
+	Numero      pgtype.UUID
+	Etiquetas   []string
+	ModoOu      bool
+	ComConsulta bool
+	CursorEm    pgtype.Timestamptz
+	CursorID    pgtype.UUID
+	Limite      int32
 }
 
 type ListarFilaRow struct {
@@ -1361,6 +1379,7 @@ func (q *Queries) ListarFila(ctx context.Context, arg ListarFilaParams) ([]Lista
 		arg.Numero,
 		arg.Etiquetas,
 		arg.ModoOu,
+		arg.ComConsulta,
 		arg.CursorEm,
 		arg.CursorID,
 		arg.Limite,
@@ -1576,14 +1595,18 @@ WHERE c.tenant_id = $2
   AND ($9::text[] IS NULL
        OR ($10::bool AND c.etiquetas && $9::text[])
        OR (NOT $10::bool AND c.etiquetas @> $9::text[]))
-  AND ($11::text IS NULL OR c.previa ILIKE '%' || $11::text || '%'
-       OR ct.nome ILIKE '%' || $11::text || '%'
-       OR ($12::text IS NOT NULL AND ct.id_externo LIKE '%' || $12::text || '%'))
-  AND ((pa.faixa = 'critica') < $13::bool
-       OR ((pa.faixa = 'critica') = $13::bool
-           AND (pa.desde, c.id) > ($14::timestamptz, $15::uuid)))
+  -- Filtro "Com consulta aberta" (spec 021), igual ao da ListarConversas.
+  AND (NOT $11::bool OR EXISTS (
+       SELECT 1 FROM consultas q
+       WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
+  AND ($12::text IS NULL OR c.previa ILIKE '%' || $12::text || '%'
+       OR ct.nome ILIKE '%' || $12::text || '%'
+       OR ($13::text IS NOT NULL AND ct.id_externo LIKE '%' || $13::text || '%'))
+  AND ((pa.faixa = 'critica') < $14::bool
+       OR ((pa.faixa = 'critica') = $14::bool
+           AND (pa.desde, c.id) > ($15::timestamptz, $16::uuid)))
 ORDER BY (pa.faixa = 'critica') DESC, pa.desde, c.id
-LIMIT $16
+LIMIT $17
 `
 
 type ListarParadasParams struct {
@@ -1597,6 +1620,7 @@ type ListarParadasParams struct {
 	Numero        pgtype.UUID
 	Etiquetas     []string
 	ModoOu        bool
+	ComConsulta   bool
 	Busca         pgtype.Text
 	Digitos       pgtype.Text
 	CursorCritica bool
@@ -1647,6 +1671,7 @@ func (q *Queries) ListarParadas(ctx context.Context, arg ListarParadasParams) ([
 		arg.Numero,
 		arg.Etiquetas,
 		arg.ModoOu,
+		arg.ComConsulta,
 		arg.Busca,
 		arg.Digitos,
 		arg.CursorCritica,

@@ -49,6 +49,9 @@ var ferramentas = []ia.Ferramenta{
 	retornoAgendar,
 	retornoRemarcar,
 	retornoCancelar,
+	consultaAbrir,
+	consultaAtualizar,
+	consultaFechar,
 }
 
 // executar roda as chamadas na ordem; depois que o turno termina (passou, saiu da IA), as seguintes não rodam.
@@ -103,7 +106,7 @@ func (t *Turno) chamar(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resul
 	case ferramentaProcessos:
 		return t.consultarAndamento(ctx, e)
 	}
-	return t.chamarRetorno(ctx, e, c)
+	return t.chamarConsulta(ctx, e, c)
 }
 
 // lerHorarios: falha da agenda (desconectada, Google fora) volta ao modelo, não derruba o turno.

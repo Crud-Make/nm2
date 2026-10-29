@@ -88,6 +88,10 @@ Transição = um UPDATE condicional com o estado de origem no WHERE + o INSERT d
 - `GET /v1/conversas/{id}/consultas` — `x-agente: nao` (o agente recebe no contexto).
 - `POST /v1/consultas/{id}/responder` (`acao`, `texto`) — atendente; `x-agente: nao` (é a decisão humana).
 - `consultar_equipe` e `atualizar_consulta`: ferramentas do turno sem rota — A CONFIRMAR na revisão da decisão 007.
+  **Resolvido na integração (29/10):** pela decisão 007 (toda ferramenta é rota) e pelo teste do contrato, cada uma ganha
+  rota com `x-agente: executar`: `POST /v1/conversas/{id}/consultas` (`consultar_equipe`), `POST /v1/consultas/{id}/atualizar`
+  (`atualizar_consulta`) e `POST /v1/consultas/{id}/fechar` (`fechar_consulta`, cenário 11). Filtro da caixa:
+  `comConsulta=true` em `GET /v1/conversas`. Aviso novo `consulta_equipe` na Central.
 
 ## Riscos
 

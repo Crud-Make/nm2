@@ -11,6 +11,57 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const abrirConsulta = `-- name: AbrirConsulta :one
+INSERT INTO consultas (tenant_id, conversa_id, tipo, titulo, situacao, falta, origem, falas)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (tenant_id, conversa_id) WHERE status IN ('aguardando_equipe', 'aguardando_cliente') DO NOTHING
+RETURNING id, tenant_id, conversa_id, status, tipo, titulo, situacao, falta, origem, falas, cobrancas, aberta_em, aguardando_desde, fechada_em
+`
+
+type AbrirConsultaParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	Tipo       string
+	Titulo     string
+	Situacao   string
+	Falta      string
+	Origem     string
+	Falas      []byte
+}
+
+// Spec 021, cenários 1, 3 e 4: sem linha de volta, a conversa já tem consulta aberta (409; VerConsultaAberta diz qual).
+// O evento 'aberta' entra na mesma transação por InserirEventoConsulta.
+func (q *Queries) AbrirConsulta(ctx context.Context, arg AbrirConsultaParams) (Consulta, error) {
+	row := q.db.QueryRow(ctx, abrirConsulta,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.Tipo,
+		arg.Titulo,
+		arg.Situacao,
+		arg.Falta,
+		arg.Origem,
+		arg.Falas,
+	)
+	var i Consulta
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.Status,
+		&i.Tipo,
+		&i.Titulo,
+		&i.Situacao,
+		&i.Falta,
+		&i.Origem,
+		&i.Falas,
+		&i.Cobrancas,
+		&i.AbertaEm,
+		&i.AguardandoDesde,
+		&i.FechadaEm,
+	)
+	return i, err
+}
+
 const abrirTurno = `-- name: AbrirTurno :one
 INSERT INTO turnos_agente (tenant_id, conversa_id, mensagem_gatilho_id, versao_id)
 VALUES ($1, $2, $3, $4)
@@ -34,6 +85,35 @@ func (q *Queries) AbrirTurno(ctx context.Context, arg AbrirTurnoParams) (pgtype.
 		arg.TenantID,
 		arg.ConversaID,
 		arg.MensagemGatilhoID,
+		arg.VersaoID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const abrirTurnoDaConsulta = `-- name: AbrirTurnoDaConsulta :one
+INSERT INTO turnos_agente (tenant_id, conversa_id, evento_consulta_id, versao_id)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id, evento_consulta_id) DO UPDATE SET iniciado_em = turnos_agente.iniciado_em
+    WHERE turnos_agente.terminado_em IS NULL
+RETURNING id
+`
+
+type AbrirTurnoDaConsultaParams struct {
+	TenantID         pgtype.UUID
+	ConversaID       pgtype.UUID
+	EventoConsultaID pgtype.UUID
+	VersaoID         pgtype.UUID
+}
+
+// Como AbrirTurnoDoRetorno, com o evento da resposta de gatilho (cenário 7): a retentativa do job retoma o turno aberto.
+// Sem linha de volta (pgx.ErrNoRows): o turno dessa resposta já fechou.
+func (q *Queries) AbrirTurnoDaConsulta(ctx context.Context, arg AbrirTurnoDaConsultaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, abrirTurnoDaConsulta,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.EventoConsultaID,
 		arg.VersaoID,
 	)
 	var id pgtype.UUID
@@ -141,6 +221,41 @@ func (q *Queries) AtendimentoLigado(ctx context.Context, tenantID pgtype.UUID) (
 	return ligado, err
 }
 
+const atualizarConsulta = `-- name: AtualizarConsulta :one
+UPDATE consultas
+SET status = 'aguardando_equipe', aguardando_desde = now(), cobrancas = 0
+WHERE tenant_id = $1 AND id = $2 AND status = 'aguardando_cliente'
+RETURNING id, tenant_id, conversa_id, status, tipo, titulo, situacao, falta, origem, falas, cobrancas, aberta_em, aguardando_desde, fechada_em
+`
+
+type AtualizarConsultaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Cenário 8: o cliente respondeu o que faltava; volta a esperar a equipe e a espera recomeça, com novo ciclo de cobrança.
+func (q *Queries) AtualizarConsulta(ctx context.Context, arg AtualizarConsultaParams) (Consulta, error) {
+	row := q.db.QueryRow(ctx, atualizarConsulta, arg.TenantID, arg.ID)
+	var i Consulta
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.Status,
+		&i.Tipo,
+		&i.Titulo,
+		&i.Situacao,
+		&i.Falta,
+		&i.Origem,
+		&i.Falas,
+		&i.Cobrancas,
+		&i.AbertaEm,
+		&i.AguardandoDesde,
+		&i.FechadaEm,
+	)
+	return i, err
+}
+
 const cancelarRetorno = `-- name: CancelarRetorno :one
 UPDATE retornos
 SET cancelado_em = now(), motivo_cancelamento = $1::text, cancelado_por_usuario = $2,
@@ -219,6 +334,58 @@ func (q *Queries) CancelarRetornosDaConversa(ctx context.Context, arg CancelarRe
 	for rows.Next() {
 		var i CancelarRetornosDaConversaRow
 		if err := rows.Scan(&i.ID, &i.ConversaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const cobrarConsultasParadas = `-- name: CobrarConsultasParadas :many
+WITH cobradas AS (
+    UPDATE consultas
+    SET cobrancas = cobrancas + 1
+    WHERE status = 'aguardando_equipe' AND cobrancas < 3 AND aguardando_desde <= now() - interval '24 hours'
+      AND aguardando_desde <= now() - (cobrancas + 1) * interval '24 hours'
+    RETURNING tenant_id, id, conversa_id, titulo, cobrancas
+), eventos AS (
+    INSERT INTO eventos_consulta (tenant_id, consulta_id, tipo, quem)
+    SELECT tenant_id, id, 'cobrada', 'sistema' FROM cobradas
+)
+SELECT tenant_id, id, conversa_id, titulo, cobrancas FROM cobradas
+`
+
+type CobrarConsultasParadasRow struct {
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+	ConversaID pgtype.UUID
+	Titulo     string
+	Cobrancas  int16
+}
+
+// Exceção ao filtro de tenant: job periódico de todos os escritórios (cenário 10); não devolve segredo.
+// A n-ésima cobrança vem n×24 h depois de aguardando_desde, no máximo 3; conta só cobrancas, nunca a data. A condição
+// é toda da linha: um job concorrente reavalia o WHERE na versão nova e não cobra duas vezes. O evento 'cobrada' entra
+// no mesmo comando.
+func (q *Queries) CobrarConsultasParadas(ctx context.Context) ([]CobrarConsultasParadasRow, error) {
+	rows, err := q.db.Query(ctx, cobrarConsultasParadas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CobrarConsultasParadasRow
+	for rows.Next() {
+		var i CobrarConsultasParadasRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.ConversaID,
+			&i.Titulo,
+			&i.Cobrancas,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -328,6 +495,92 @@ type DestravarConversaParams struct {
 func (q *Queries) DestravarConversa(ctx context.Context, arg DestravarConversaParams) error {
 	_, err := q.db.Exec(ctx, destravarConversa, arg.TenantID, arg.ConversaID, arg.Ate)
 	return err
+}
+
+const fecharConsulta = `-- name: FecharConsulta :one
+UPDATE consultas
+SET status = $1::text, fechada_em = now()
+WHERE tenant_id = $2 AND id = $3 AND status IN ('aguardando_equipe', 'aguardando_cliente')
+RETURNING id, tenant_id, conversa_id, status, tipo, titulo, situacao, falta, origem, falas, cobrancas, aberta_em, aguardando_desde, fechada_em
+`
+
+type FecharConsultaParams struct {
+	StatusNovo string
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Cenário 11: o agente fecha a aberta; status_novo é cancelada ou resolvida (o CHECK de fechada_em barra os abertos).
+func (q *Queries) FecharConsulta(ctx context.Context, arg FecharConsultaParams) (Consulta, error) {
+	row := q.db.QueryRow(ctx, fecharConsulta, arg.StatusNovo, arg.TenantID, arg.ID)
+	var i Consulta
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.Status,
+		&i.Tipo,
+		&i.Titulo,
+		&i.Situacao,
+		&i.Falta,
+		&i.Origem,
+		&i.Falas,
+		&i.Cobrancas,
+		&i.AbertaEm,
+		&i.AguardandoDesde,
+		&i.FechadaEm,
+	)
+	return i, err
+}
+
+const fecharConsultasDaConversa = `-- name: FecharConsultasDaConversa :many
+WITH fechadas AS (
+    UPDATE consultas c
+    SET status = $1::text, fechada_em = now()
+    WHERE c.tenant_id = $2 AND c.conversa_id = $3 AND c.status IN ('aguardando_equipe', 'aguardando_cliente')
+    RETURNING c.tenant_id, c.id
+), eventos AS (
+    INSERT INTO eventos_consulta (tenant_id, consulta_id, tipo, quem, usuario_id, texto)
+    SELECT f.tenant_id, f.id, 'fechada', $4::text, $5::uuid, $6::text FROM fechadas f
+)
+SELECT id FROM fechadas
+`
+
+type FecharConsultasDaConversaParams struct {
+	StatusNovo string
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	Quem       string
+	UsuarioID  pgtype.UUID
+	Texto      string
+}
+
+// A conversa saiu do agente (assumir, passar, opt-out): a aberta fecha com o evento, na transação de quem chama.
+func (q *Queries) FecharConsultasDaConversa(ctx context.Context, arg FecharConsultasDaConversaParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, fecharConsultasDaConversa,
+		arg.StatusNovo,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.Quem,
+		arg.UsuarioID,
+		arg.Texto,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const fecharTurno = `-- name: FecharTurno :execrows
@@ -460,6 +713,38 @@ type IDDoPapelParams struct {
 
 func (q *Queries) IDDoPapel(ctx context.Context, arg IDDoPapelParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, iDDoPapel, arg.TenantID, arg.Papel)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const inserirEventoConsulta = `-- name: InserirEventoConsulta :one
+INSERT INTO eventos_consulta (tenant_id, consulta_id, tipo, quem, usuario_id, acao, texto)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id
+`
+
+type InserirEventoConsultaParams struct {
+	TenantID   pgtype.UUID
+	ConsultaID pgtype.UUID
+	Tipo       string
+	Quem       string
+	UsuarioID  pgtype.UUID
+	Acao       pgtype.Text
+	Texto      pgtype.Text
+}
+
+// Na transação da transição: abrir (aberta), responder (respondida, com acao e usuario_id), atualizar, fechar.
+func (q *Queries) InserirEventoConsulta(ctx context.Context, arg InserirEventoConsultaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, inserirEventoConsulta,
+		arg.TenantID,
+		arg.ConsultaID,
+		arg.Tipo,
+		arg.Quem,
+		arg.UsuarioID,
+		arg.Acao,
+		arg.Texto,
+	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -686,6 +971,95 @@ func (q *Queries) ListarAtendimentos(ctx context.Context, arg ListarAtendimentos
 			&i.Versao,
 			&i.IniciadoEm,
 			&i.TerminadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarConsultasDaConversa = `-- name: ListarConsultasDaConversa :many
+SELECT id, tenant_id, conversa_id, status, tipo, titulo, situacao, falta, origem, falas, cobrancas, aberta_em, aguardando_desde, fechada_em FROM consultas
+WHERE tenant_id = $1 AND conversa_id = $2
+ORDER BY (status IN ('aguardando_equipe', 'aguardando_cliente')) DESC, aberta_em DESC, id DESC
+`
+
+type ListarConsultasDaConversaParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+// Cenário 12: a aberta primeiro, depois as fechadas da mais nova para a mais velha. Eventos: ListarEventosDasConsultas.
+func (q *Queries) ListarConsultasDaConversa(ctx context.Context, arg ListarConsultasDaConversaParams) ([]Consulta, error) {
+	rows, err := q.db.Query(ctx, listarConsultasDaConversa, arg.TenantID, arg.ConversaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Consulta
+	for rows.Next() {
+		var i Consulta
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ConversaID,
+			&i.Status,
+			&i.Tipo,
+			&i.Titulo,
+			&i.Situacao,
+			&i.Falta,
+			&i.Origem,
+			&i.Falas,
+			&i.Cobrancas,
+			&i.AbertaEm,
+			&i.AguardandoDesde,
+			&i.FechadaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarEventosDasConsultas = `-- name: ListarEventosDasConsultas :many
+SELECT id, tenant_id, consulta_id, tipo, quem, usuario_id, acao, texto, criado_em FROM eventos_consulta
+WHERE tenant_id = $1 AND consulta_id = ANY ($2::uuid[])
+ORDER BY consulta_id, criado_em, id
+`
+
+type ListarEventosDasConsultasParams struct {
+	TenantID    pgtype.UUID
+	ConsultaIds []pgtype.UUID
+}
+
+// Os eventos de várias consultas numa ida só (sem N+1); usuario_id vem como id: o nome sai do módulo usuario.
+func (q *Queries) ListarEventosDasConsultas(ctx context.Context, arg ListarEventosDasConsultasParams) ([]EventoConsulta, error) {
+	rows, err := q.db.Query(ctx, listarEventosDasConsultas, arg.TenantID, arg.ConsultaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EventoConsulta
+	for rows.Next() {
+		var i EventoConsulta
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ConsultaID,
+			&i.Tipo,
+			&i.Quem,
+			&i.UsuarioID,
+			&i.Acao,
+			&i.Texto,
+			&i.CriadoEm,
 		); err != nil {
 			return nil, err
 		}
@@ -964,6 +1338,44 @@ func (q *Queries) RemarcarRetorno(ctx context.Context, arg RemarcarRetornoParams
 	return i, err
 }
 
+const responderConsulta = `-- name: ResponderConsulta :one
+UPDATE consultas
+SET status = $1::text,
+    fechada_em = CASE WHEN $1::text IN ('resolvida', 'assumida') THEN now() END
+WHERE tenant_id = $2 AND id = $3 AND status = 'aguardando_equipe'
+RETURNING id, tenant_id, conversa_id, status, tipo, titulo, situacao, falta, origem, falas, cobrancas, aberta_em, aguardando_desde, fechada_em
+`
+
+type ResponderConsultaParams struct {
+	StatusNovo string
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Cenários 5 e 6: só a que espera a equipe; status_novo é resolvida, aguardando_cliente ou assumida. Sem linha de
+// volta, outra resposta ganhou a corrida ou a consulta não espera a equipe (409).
+func (q *Queries) ResponderConsulta(ctx context.Context, arg ResponderConsultaParams) (Consulta, error) {
+	row := q.db.QueryRow(ctx, responderConsulta, arg.StatusNovo, arg.TenantID, arg.ID)
+	var i Consulta
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.Status,
+		&i.Tipo,
+		&i.Titulo,
+		&i.Situacao,
+		&i.Falta,
+		&i.Origem,
+		&i.Falas,
+		&i.Cobrancas,
+		&i.AbertaEm,
+		&i.AguardandoDesde,
+		&i.FechadaEm,
+	)
+	return i, err
+}
+
 const resumoAtendimentos = `-- name: ResumoAtendimentos :one
 SELECT count(*) AS total,
        count(*) FILTER (WHERE resultado = 'respondeu') AS respondeu,
@@ -1143,6 +1555,117 @@ func (q *Queries) TravarConversa(ctx context.Context, arg TravarConversaParams) 
 	var travou bool
 	err := row.Scan(&travou)
 	return travou, err
+}
+
+const verConsulta = `-- name: VerConsulta :one
+SELECT id, tenant_id, conversa_id, status, tipo, titulo, situacao, falta, origem, falas, cobrancas, aberta_em, aguardando_desde, fechada_em FROM consultas WHERE tenant_id = $1 AND id = $2
+`
+
+type VerConsultaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Em qualquer estado: transição sem linha de volta + consulta existente = 409; inexistente = 404.
+func (q *Queries) VerConsulta(ctx context.Context, arg VerConsultaParams) (Consulta, error) {
+	row := q.db.QueryRow(ctx, verConsulta, arg.TenantID, arg.ID)
+	var i Consulta
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.Status,
+		&i.Tipo,
+		&i.Titulo,
+		&i.Situacao,
+		&i.Falta,
+		&i.Origem,
+		&i.Falas,
+		&i.Cobrancas,
+		&i.AbertaEm,
+		&i.AguardandoDesde,
+		&i.FechadaEm,
+	)
+	return i, err
+}
+
+const verConsultaAberta = `-- name: VerConsultaAberta :one
+SELECT id, tenant_id, conversa_id, status, tipo, titulo, situacao, falta, origem, falas, cobrancas, aberta_em, aguardando_desde, fechada_em FROM consultas
+WHERE tenant_id = $1 AND conversa_id = $2 AND status IN ('aguardando_equipe', 'aguardando_cliente')
+`
+
+type VerConsultaAbertaParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+func (q *Queries) VerConsultaAberta(ctx context.Context, arg VerConsultaAbertaParams) (Consulta, error) {
+	row := q.db.QueryRow(ctx, verConsultaAberta, arg.TenantID, arg.ConversaID)
+	var i Consulta
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.Status,
+		&i.Tipo,
+		&i.Titulo,
+		&i.Situacao,
+		&i.Falta,
+		&i.Origem,
+		&i.Falas,
+		&i.Cobrancas,
+		&i.AbertaEm,
+		&i.AguardandoDesde,
+		&i.FechadaEm,
+	)
+	return i, err
+}
+
+const verEventoConsulta = `-- name: VerEventoConsulta :one
+SELECT e.id, e.consulta_id, e.tipo, e.quem, e.acao, e.texto, e.criado_em,
+       c.conversa_id, c.titulo, c.falta, c.status
+FROM eventos_consulta e
+JOIN consultas c ON c.tenant_id = e.tenant_id AND c.id = e.consulta_id
+WHERE e.tenant_id = $1 AND e.id = $2
+`
+
+type VerEventoConsultaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type VerEventoConsultaRow struct {
+	ID         pgtype.UUID
+	ConsultaID pgtype.UUID
+	Tipo       string
+	Quem       string
+	Acao       pgtype.Text
+	Texto      pgtype.Text
+	CriadoEm   pgtype.Timestamptz
+	ConversaID pgtype.UUID
+	Titulo     string
+	Falta      string
+	Status     string
+}
+
+// O job do turno da resposta (cenário 7) lê o evento e a consulta para montar a instrução.
+func (q *Queries) VerEventoConsulta(ctx context.Context, arg VerEventoConsultaParams) (VerEventoConsultaRow, error) {
+	row := q.db.QueryRow(ctx, verEventoConsulta, arg.TenantID, arg.ID)
+	var i VerEventoConsultaRow
+	err := row.Scan(
+		&i.ID,
+		&i.ConsultaID,
+		&i.Tipo,
+		&i.Quem,
+		&i.Acao,
+		&i.Texto,
+		&i.CriadoEm,
+		&i.ConversaID,
+		&i.Titulo,
+		&i.Falta,
+		&i.Status,
+	)
+	return i, err
 }
 
 const verRetorno = `-- name: VerRetorno :one

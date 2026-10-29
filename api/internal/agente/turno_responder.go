@@ -24,14 +24,9 @@ func (t *Turno) responder(ctx context.Context, e *execucao, texto string) (ia.Re
 			return ia.Resultado{}, err
 		}
 	}
-	veto, uso, err := t.vetos.Conferir(ctx, Rascunho{
-		Texto: texto, Atendimento: e.c.Atendimento, Bloqueado: e.c.Bloqueado, JanelaAberta: e.c.JanelaAberta,
-		DoCliente: e.rajada, UltimasSaidas: e.saidas, Material: e.material,
-		TemRetorno: e.retorno != nil || e.agendouRetorno,
-	})
-	e.somar(uso)
+	veto, err := t.conferir(ctx, e, texto)
 	if err != nil {
-		return ia.Resultado{}, fmt.Errorf("vetos: %w", err)
+		return ia.Resultado{}, err
 	}
 	if veto != nil {
 		return t.vetar(ctx, e, veto)

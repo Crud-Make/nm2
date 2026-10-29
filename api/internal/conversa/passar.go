@@ -23,9 +23,9 @@ const motivoMaximo = 300
 // ErrMotivoInvalido vira 400: motivo vazio ou acima de 300 caracteres.
 var ErrMotivoInvalido = errors.New("motivo inválido")
 
-// Passar tira a conversa da IA para "Precisa de você" com o motivo, abre o aviso da Central e avisa as telas,
-// tudo na mesma transação. Só de ia: senão ErrNaoEstaComIA; de outro tenant, ErrNaoEncontrada.
-func Passar(ctx context.Context, b Transacional, tenant, conversa pgtype.UUID, motivo string) (Resumo, error) {
+// Passar tira a conversa da IA com o motivo, abre o aviso, avisa as telas e roda junto (se houver) na mesma transação.
+// Só de ia: senão ErrNaoEstaComIA; de outro tenant, ErrNaoEncontrada.
+func Passar(ctx context.Context, b Transacional, tenant, conversa pgtype.UUID, motivo string, junto AoPassar) (Resumo, error) {
 	motivo = strings.TrimSpace(motivo)
 	if n := utf8.RuneCountInString(motivo); n == 0 || n > motivoMaximo {
 		return Resumo{}, ErrMotivoInvalido
@@ -45,6 +45,11 @@ func Passar(ctx context.Context, b Transacional, tenant, conversa pgtype.UUID, m
 		}
 		if err := abrirAguardando(ctx, tx, tenant, motivo, []pgtype.UUID{conversa}); err != nil {
 			return err
+		}
+		if junto != nil {
+			if err := junto(ctx, tx, tenant, conversa); err != nil {
+				return err
+			}
 		}
 		return avisarConversa(ctx, q, tenant, conversa, AvisoConversaPassada)
 	})

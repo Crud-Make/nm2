@@ -115,6 +115,23 @@ type ChegadasDeLead struct {
 	RecebidaEm pgtype.Timestamptz
 }
 
+type Consulta struct {
+	ID              pgtype.UUID
+	TenantID        pgtype.UUID
+	ConversaID      pgtype.UUID
+	Status          string
+	Tipo            string
+	Titulo          string
+	Situacao        string
+	Falta           string
+	Origem          string
+	Falas           []byte
+	Cobrancas       int16
+	AbertaEm        pgtype.Timestamptz
+	AguardandoDesde pgtype.Timestamptz
+	FechadaEm       pgtype.Timestamptz
+}
+
 type ConsultasConhecimento struct {
 	ID         pgtype.UUID
 	TenantID   pgtype.UUID
@@ -222,6 +239,18 @@ type EntregasWebhook struct {
 	UltimoErro       pgtype.Text
 	CriadaEm         pgtype.Timestamptz
 	EntregueEm       pgtype.Timestamptz
+}
+
+type EventoConsulta struct {
+	ID         pgtype.UUID
+	TenantID   pgtype.UUID
+	ConsultaID pgtype.UUID
+	Tipo       string
+	Quem       string
+	UsuarioID  pgtype.UUID
+	Acao       pgtype.Text
+	Texto      pgtype.Text
+	CriadoEm   pgtype.Timestamptz
 }
 
 type ExecucoesAutomacao struct {
@@ -573,6 +602,7 @@ type TurnosAgente struct {
 	VersaoID          pgtype.UUID
 	FalhasFerramentas []byte
 	RetornoID         pgtype.UUID
+	EventoConsultaID  pgtype.UUID
 }
 
 type UltimoEnvioAutomacao struct {

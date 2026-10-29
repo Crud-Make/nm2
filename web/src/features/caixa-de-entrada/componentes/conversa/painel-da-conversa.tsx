@@ -15,6 +15,7 @@ import { situacaoDaCaixa } from "../../regras/atendimento";
 import { CampoDeNota } from "./campo-de-nota";
 import { CabecalhoDaConversa } from "./cabecalho-da-conversa";
 import { Historico } from "./historico";
+import { ConsultaDaConversa } from "./consulta-da-conversa";
 import { ResumoDaConversa } from "./resumo-da-conversa";
 import { RetornoDaConversa } from "./retorno-da-conversa";
 import { RodapeDaConversa } from "./rodape-da-conversa";
@@ -81,6 +82,7 @@ function ConversaAberta({
       <CardDaReuniao conversaId={conversa.id} />
       <ResumoDaConversa conversaId={conversa.id} />
       <RetornoDaConversa conversaId={conversa.id} />
+      <ConsultaDaConversa conversaId={conversa.id} />
       <ZonaDeSoltar
         ativa={situacaoDaCaixa(conversa, euId) === "escrever"}
         aoSoltar={arquivo.escolher}

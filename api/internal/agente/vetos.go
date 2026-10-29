@@ -29,6 +29,9 @@ type Rascunho struct {
 	UltimasSaidas []string // últimas 20 saídas da conversa, para a repetição
 	Material      []string // trechos do material consultados no turno: valor que está neles não é promessa (spec 027)
 	TemRetorno    bool     // há retorno agendado na conversa ou neste turno (spec 028, cenário 4)
+	TemConsulta   bool     // há consulta à equipe aberta na conversa (spec 021, cenário 4)
+	// ConsultaEsperandoEquipe libera o "te retorno" sem prazo: a volta vem com a resposta da equipe (spec 021, cenário 2).
+	ConsultaEsperandoEquipe bool
 }
 
 // Veto é o motivo de o rascunho não sair; ParaOModelo volta ao modelo como correção.
@@ -56,6 +59,9 @@ func (v *Vetos) Conferir(ctx context.Context, r Rascunho) (*Veto, ia.Uso, error)
 		return &Veto{VetoJanela, "A janela de 24 horas do WhatsApp está fechada: mensagem livre não sai. Encerre."}, ia.Uso{}, nil
 	}
 	if veto := promessaSemRetorno(r); veto != nil {
+		return veto, ia.Uso{}, nil
+	}
+	if veto := promessaSemConsulta(r); veto != nil {
 		return veto, ia.Uso{}, nil
 	}
 	c, uso, err := v.classificar(ctx, r)

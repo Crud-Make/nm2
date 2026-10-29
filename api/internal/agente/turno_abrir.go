@@ -48,6 +48,8 @@ type execucao struct {
 	retorno             *Retorno              // o retorno vivo, que o modelo vê no contexto (spec 028, cenário 9)
 	agendouRetorno      bool                  // agendou ou remarcou neste turno: a promessa de retorno passa (cenário 4)
 	combinado           *Retorno              // no turno do disparo, o retorno que chegou a hora (cenário 5)
+	consulta            *Consulta             // a consulta à equipe aberta, que o modelo vê no contexto (spec 021, cenários 8 e 9)
+	resposta            *RespostaDaEquipe     // no turno da resposta da equipe, a decisão a levar ao cliente (spec 021, cenário 7)
 }
 
 func (e *execucao) encerrar(resultado string, m motivo) { e.resultado, e.motivo = resultado, m }
@@ -96,8 +98,8 @@ func (t *Turno) abrir(ctx context.Context, tenant, conv pgtype.UUID, inicio time
 	return e, t.preparar(ctx, e)
 }
 
-// preparar aplica os filtros sem modelo (cenário 3), lê as últimas saídas e o retorno agendado. O contato que pediu
-// para parar perde o retorno (spec 028, cenário 10).
+// preparar aplica os filtros sem modelo (cenário 3), lê as últimas saídas, o retorno agendado e a consulta aberta.
+// O contato que pediu para parar perde o retorno (spec 028, cenário 10).
 func (t *Turno) preparar(ctx context.Context, e *execucao) error {
 	if resultado, m := filtro(e.c); resultado != "" {
 		e.encerrar(resultado, m)
@@ -110,7 +112,10 @@ func (t *Turno) preparar(ctx context.Context, e *execucao) error {
 	if e.saidas, err = conversa.UltimasSaidas(ctx, t.Pool, e.tenant, e.conv); err != nil {
 		return fmt.Errorf("últimas saídas: %w", err)
 	}
-	return t.lerRetorno(ctx, e)
+	if err := t.lerRetorno(ctx, e); err != nil {
+		return err
+	}
+	return t.lerConsulta(ctx, e)
 }
 
 // filtro devolve o resultado e o motivo de um turno que termina sem modelo; vazio é seguir.

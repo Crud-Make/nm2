@@ -30,6 +30,7 @@ type Modulo struct {
 	enviadores map[string]Enviador // por canal
 	modelos    Modelos             // templates da Meta (spec 009)
 	aoAssumir  AoAssumir
+	aoPassar   AoPassar
 }
 
 // AoAssumir roda na transação em que alguém da equipe assume a conversa; o main liga o cancelamento do retorno
@@ -38,6 +39,12 @@ type AoAssumir func(ctx context.Context, tx pgx.Tx, tenant, conversa, usuario pg
 
 // QuandoAssumir registra o que roda depois do assumir.
 func (m *Modulo) QuandoAssumir(f AoAssumir) { m.aoAssumir = f }
+
+// AoPassar roda na transação em que a conversa passa ao humano; o main liga o fechamento da consulta (spec 021).
+type AoPassar func(ctx context.Context, tx pgx.Tx, tenant, conversa pgtype.UUID) error
+
+// QuandoPassar registra o que roda junto com o passar da rota /passar.
+func (m *Modulo) QuandoPassar(f AoPassar) { m.aoPassar = f }
 
 // New recebe o pool e a mídia de fora porque o main é o dono do ciclo de vida deles.
 func New(pool *pgxpool.Pool, midias *midia.Modulo) *Modulo {

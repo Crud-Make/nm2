@@ -37,15 +37,24 @@ func CancelarRetorno(ctx context.Context, b DBTX, tenant, conv, usuario pgtype.U
 	return r, err
 }
 
-// CancelarAoAssumir roda na transação do assumir da caixa (cenário 10): devolver à IA depois não revive o retorno.
+// CancelarAoAssumir roda no assumir da caixa: cancela o retorno (028, cenário 10) e fecha a consulta aberta (021).
 func CancelarAoAssumir(ctx context.Context, tx pgx.Tx, tenant, conv, usuario pgtype.UUID) error {
-	return cancelarDaConversa(ctx, tx, tenant, conv, usuario, canceladoEquipe)
+	if err := cancelarDaConversa(ctx, tx, tenant, conv, usuario, canceladoEquipe); err != nil {
+		return err
+	}
+	return fecharConsultaDaConversa(ctx, tx, db.FecharConsultasDaConversaParams{
+		StatusNovo: ConsultaAssumida, TenantID: tenant, ConversaID: conv, Quem: QuemEquipe, UsuarioID: usuario, Texto: fechouAoAssumir,
+	})
 }
 
-// CancelarPorOptOut roda na transação da mensagem em que o cliente pediu para parar (cenário 10): desbloquear depois
-// não revive o retorno.
+// CancelarPorOptOut roda no pedido para parar: cancela o retorno e a consulta aberta; desbloquear não revive nenhum.
 func CancelarPorOptOut(ctx context.Context, tx pgx.Tx, tenant, conv pgtype.UUID) error {
-	return cancelarDaConversa(ctx, tx, tenant, conv, pgtype.UUID{}, canceladoOptOut)
+	if err := cancelarDaConversa(ctx, tx, tenant, conv, pgtype.UUID{}, canceladoOptOut); err != nil {
+		return err
+	}
+	return fecharConsultaDaConversa(ctx, tx, db.FecharConsultasDaConversaParams{
+		StatusNovo: ConsultaCancelada, TenantID: tenant, ConversaID: conv, Quem: QuemSistema, Texto: fechouOptOut,
+	})
 }
 
 // cancelarPeloSistema cancela sem usuário; sem vivo não é erro.

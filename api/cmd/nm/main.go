@@ -167,7 +167,8 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 		return modulos{}, err
 	}
 	m.turno, m.agentes = montarAgentes(cfg, pool, e, m)
-	m.conversas.QuandoAssumir(agente.CancelarAoAssumir) // assumir cancela o retorno agendado (spec 028, cenário 10)
+	m.conversas.QuandoAssumir(agente.CancelarAoAssumir)     // assumir cancela o retorno agendado (spec 028, cenário 10)
+	m.conversas.QuandoPassar(agente.FecharConsultaAoPassar) // passar ao humano fecha a consulta aberta (spec 021)
 	if m.conexoes, err = montarConexoes(cfg, pool, e, m.conversas, m.agenda); err != nil {
 		return modulos{}, err
 	}
@@ -204,6 +205,8 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, m.automacao.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.agentes.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.agentes.RotasRetorno(usuarios.Validador(), fila)...)
+	rotas = append(rotas, m.agentes.RotasConsultaEquipe(usuarios.Validador(), fila)...)
+	rotas = append(rotas, m.agentes.RotasConsultaAgente(usuarios.Validador())...)
 	rotas = append(rotas, m.minutas.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.arquivos.Rotas(usuarios.Validador(), fila)...)
 	rotas = append(rotas, m.base.Rotas(usuarios.Validador())...)

@@ -66,3 +66,9 @@ WHERE NOT EXISTS (SELECT 1 FROM avisos a
                   WHERE a.tenant_id = @tenant_id AND a.tipo = @tipo AND a.ref_id IS NOT DISTINCT FROM sqlc.narg(ref_id)
                     AND a.criado_em > now() - @intervalo::interval)
 ON CONFLICT (tenant_id, tipo, ref_id) WHERE status = 'aberto' DO NOTHING;
+
+-- name: ResolverOutrosPorRefs :execrows
+-- Troca em lote: resolve o aberto de mesmo (tenant, tipo, ref) com outro título, para o índice único não engolir o novo.
+UPDATE avisos a SET status = 'resolvido', resolvido_em = now()
+FROM (SELECT unnest(@tenant_ids::uuid[]) AS tenant_id, unnest(@ref_ids::uuid[]) AS ref_id, unnest(@titulos::text[]) AS titulo) n
+WHERE a.tenant_id = n.tenant_id AND a.ref_id = n.ref_id AND a.tipo = @tipo AND a.status = 'aberto' AND a.titulo <> n.titulo;

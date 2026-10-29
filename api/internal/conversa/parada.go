@@ -68,7 +68,7 @@ func buscarParadas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f F
 	p := db.ListarParadasParams{
 		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
 		Tipo: textoOuNulo(f.Tipo), Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu,
-		Janela: janelaSQL(), CursorCritica: critica, CursorEm: em, CursorID: id, Limite: n,
+		ComConsulta: f.ComConsulta, Janela: janelaSQL(), CursorCritica: critica, CursorEm: em, CursorID: id, Limite: n,
 	}
 	p.Atendimento, p.AssumidaPor = corteDaAba(f)
 	linhas, err := q.ListarParadas(ctx, p)

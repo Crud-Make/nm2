@@ -177,6 +177,8 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	agentes := agente.New(agente.Montagem{Pool: pool, TemChaveIA: func(context.Context) bool { return true }, CanalConectado: semCanal, Nomes: usuarios.Nomes})
 	todas = append(todas, agentes.Rotas(usuarios.Validador())...)
 	todas = append(todas, agentes.RotasRetorno(usuarios.Validador(), nil)...)
+	todas = append(todas, agentes.RotasConsultaEquipe(usuarios.Validador(), nil)...)
+	todas = append(todas, agentes.RotasConsultaAgente(usuarios.Validador())...)
 	arquivos, err := minutas.NovoArquivos(pool, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
