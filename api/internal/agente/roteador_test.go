@@ -214,3 +214,44 @@ func TestTestar_MostraAEscolhaDoRoteador(t *testing.T) {
 		t.Errorf("o teste gravou escolha: %d %v", n, err)
 	}
 }
+
+// Spec 023 com a 029: a escolha que não vira turno (o gatilho já foi respondido) entra no gasto do mês mesmo assim.
+func TestRoteador_GatilhoJaRespondidoSomaOGasto(t *testing.T) {
+	c := novoCenario(t, comUso(classificou("A1", 0.4), 10, 2, 3))
+	c.criarAgente(t, "Trabalhista", instrucoesTrabalhista)
+	conv := c.receber(t, "5511900000907", "oi")
+	c.exec(t, `INSERT INTO turnos_agente (tenant_id, conversa_id, mensagem_gatilho_id, resultado, terminado_em)
+		SELECT tenant_id, conversa_id, id, 'filtrado', now() FROM mensagens
+		WHERE tenant_id = $1 AND conversa_id = $2 ORDER BY enviada_em DESC LIMIT 1`, c.tenant, conv)
+	if err := c.rodar(t, conv, 1); err != nil {
+		t.Fatal(err)
+	}
+	if n, gasto := len(c.modelo.Pedidos()), gastoDoMes(t, c.pool, c.tenant); n != 1 || gasto != 3 {
+		t.Errorf("pedidos = %d, gasto do mês = %v; queria 1 e 3", n, gasto)
+	}
+}
+
+// Cenário 13: a resposta da equipe (spec 021) numa conversa grudada num criado sai com as instruções dele.
+func TestRoteador_RespostaDaEquipeNoCriadoGrudado(t *testing.T) {
+	c := novoCenario(t, iateste.Chamadas(enviarTexto("1", "Pode remarcar para sexta.")), iateste.Texto(""))
+	ag := c.criarAgente(t, "Trabalhista", instrucoesTrabalhista)
+	conv := c.receber(t, "5511900000908", "dá para remarcar para sexta?")
+	c.exec(t, `UPDATE conversas SET agente_id = $2 WHERE id = $1`, conv, ag)
+	_, err := ResponderConsulta(t.Context(), c.pool, c.fila, PedidoResposta{
+		Tenant: c.tenant, Consulta: consultaAberta(t, c.pool, c.tenant, conv), Usuario: novoUsuario(t, c.pool, c.tenant, "Dra. Ana"),
+		Acao: AcaoResolvi, Texto: "Pode remarcar para sexta às 10h",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.rodarResposta(t, conv, 1); err != nil {
+		t.Fatal(err)
+	}
+	p := c.modelo.Pedidos()[0]
+	if !strings.Contains(p.Estavel, instrucoesTrabalhista) || !slices.Contains(nomesDasFerramentas(p), ferramentaTrocarAgente) {
+		t.Errorf("a resposta não saiu pelo criado grudado: %v", nomesDasFerramentas(p))
+	}
+	if len(c.meta.enviados()) != 1 {
+		t.Errorf("enviados = %v", c.meta.enviados())
+	}
+}
