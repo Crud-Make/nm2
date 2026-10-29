@@ -75,7 +75,8 @@ func TestRoteador_SemCriadoNaoClassifica(t *testing.T) {
 	if err := c.rodar(t, conv, 1); err != nil {
 		t.Fatal(err)
 	}
-	if p := c.modelo.Pedidos(); p[0].Modelo != ia.ModeloConversa || slices.Contains(nomesDasFerramentas(p[0]), ferramentaTrocarAgente) {
+	if p := c.modelo.Pedidos(); p[0].Modelo != ia.ModeloConversa || slices.Contains(nomesDasFerramentas(p[0]), ferramentaTrocarAgente) ||
+		strings.Contains(p[0].Estavel, instrucoesCriado) {
 		t.Errorf("1º pedido = %s %v; queria o turno do geral sem classificar", p[0].Modelo, nomesDasFerramentas(p[0]))
 	}
 	if e := c.escolhas(t, conv); len(e) != 0 || c.agenteDaConversa(t, conv).Valid {
@@ -97,7 +98,7 @@ func TestRoteador_EscolheGrudaEResponde(t *testing.T) {
 		t.Fatalf("agente da conversa = %v, queria %v", got, ag)
 	}
 	p := c.modelo.Pedidos()
-	if p[0].Modelo != ia.ModeloRapido || !strings.Contains(p[1].Estavel, instrucoesTrabalhista) ||
+	if p[0].Modelo != ia.ModeloRapido || !strings.Contains(p[1].Estavel, instrucoesTrabalhista) || !strings.Contains(p[1].Estavel, instrucoesCriado) ||
 		!slices.Contains(nomesDasFerramentas(p[1]), ferramentaTrocarAgente) {
 		t.Errorf("o turno não foi do escolhido: %s / %v", p[0].Modelo, nomesDasFerramentas(p[1]))
 	}

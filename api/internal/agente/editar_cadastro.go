@@ -23,8 +23,8 @@ func (m *Modulo) EditarCadastro(ctx context.Context, tenant pgtype.UUID, chave s
 		if err != nil {
 			return err
 		}
-		id, err = db.New(tx).EditarCadastro(ctx, db.EditarCadastroParams{TenantID: tenant, ID: k.ID, Nome: pgtype.Text{String: c.Nome, Valid: true},
-			Assunto: pgtype.Text{String: c.Assunto, Valid: true}, Exemplos: c.Exemplos})
+		id, err = db.New(tx).EditarCadastro(ctx, db.EditarCadastroParams{TenantID: tenant, ID: k.ID, Nome: c.Nome,
+			Assunto: c.Assunto, Exemplos: c.Exemplos})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrAgenteNaoExiste
 		}

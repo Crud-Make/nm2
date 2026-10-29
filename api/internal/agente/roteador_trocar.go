@@ -2,6 +2,7 @@ package agente
 
 import (
 	"context"
+	_ "embed" // a regra de trocar de agente vem no binário
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +21,9 @@ var trocarDeAgente = ia.Ferramenta{
 	Esquema: json.RawMessage(`{"type":"object","required":["motivo"],"additionalProperties":false,` +
 		`"properties":{"motivo":{"type":"string","minLength":1,"maxLength":500}}}`),
 }
+
+//go:embed instrucoes/criado.md
+var instrucoesCriado string // completam as regras da plataforma só no turno de um agente criado (spec 029, cenário 12)
 
 // chamarTrocar é o último elo das ferramentas do turno; outro nome, ou trocar no turno do geral, é desconhecida.
 func (t *Turno) chamarTrocar(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resultado, error) {

@@ -30,7 +30,7 @@ func (m *Modulo) Duplicar(ctx context.Context, tenant pgtype.UUID, chave string)
 		if err != nil {
 			return err
 		}
-		id, err = q.DuplicarAgente(ctx, db.DuplicarAgenteParams{TenantID: tenant, ID: origem.ID, Nome: pgtype.Text{String: nomeDaCopia(origem.Nome), Valid: true}})
+		id, err = q.DuplicarAgente(ctx, db.DuplicarAgenteParams{TenantID: tenant, ID: origem.ID, Nome: nomeDaCopia(origem.Nome)})
 		if errors.Is(err, pgx.ErrNoRows) { // a origem acabou de ser conferida: sobra o limite
 			return ErrLimiteDeAgentes
 		}
