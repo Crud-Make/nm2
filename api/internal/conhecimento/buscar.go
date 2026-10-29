@@ -16,7 +16,8 @@ import (
 
 // Buscar embeda a pergunta e devolve até limite trechos com nota ≥ 0,40, só no tenant, na versão ativa e no mesmo
 // modelo; papel vazio busca em todas as fontes, o do Atendimento só nas do agente (cenários 14 a 17, 19).
-func (s *Servico) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunta string, limite int) (Resultado, error) {
+// O ensaio (Testar da tela Agente) não grava a consulta nem emite o evento (spec 027, cenário 9).
+func (s *Servico) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunta string, limite int, ensaio bool) (Resultado, error) {
 	limite = max(1, min(limite, limiteMaximo))
 	agenteID, err := s.agenteDoPapel(ctx, tenant, papel)
 	if err != nil {
@@ -47,7 +48,7 @@ func (s *Servico) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunt
 		candidatos = append(candidatos, Trecho{Conteudo: l.Conteudo, Nota: float64(l.Nota), Fonte: l.FonteNome})
 	}
 	res := acimaDoLimiar(candidatos, limite)
-	if !agente.EmEnsaio(ctx) {
+	if !ensaio {
 		s.registrar(ctx, tenant, agenteID, res, linhas)
 	}
 	return res, nil

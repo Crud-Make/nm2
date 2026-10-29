@@ -15,7 +15,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -64,7 +63,7 @@ func TestAcimaDoLimiar_CortaNoCodigoEGuardaAMelhor(t *testing.T) {
 
 func TestBuscar_SemChaveNaoVaiAoBanco(t *testing.T) {
 	s := &Servico{embedder: &embedderFalso{err: embedding.ErrSemChave}}
-	if _, err := s.Buscar(context.Background(), pgtype.UUID{}, "", "honorários?", 5); !errors.Is(err, ErrSemChave) {
+	if _, err := s.Buscar(context.Background(), pgtype.UUID{}, "", "honorários?", 5, false); !errors.Is(err, ErrSemChave) {
 		t.Fatalf("erro = %v, quero ErrSemChave", err)
 	}
 }
@@ -142,7 +141,7 @@ func TestBuscar_EnsaioNaoGravaNemEmite(t *testing.T) {
 	antigo := slog.Default()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&log, nil)))
 	t.Cleanup(func() { slog.SetDefault(antigo) })
-	r, err := b.s.Buscar(agente.ComEnsaio(t.Context()), b.a.TenantID, "", "e os honorários?", 5)
+	r, err := b.s.Buscar(t.Context(), b.a.TenantID, "", "e os honorários?", 5, true)
 	if err != nil || len(r.Itens) != 1 {
 		t.Fatalf("itens = %+v (%v)", r.Itens, err)
 	}
