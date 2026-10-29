@@ -188,6 +188,10 @@ jobs:
         run: python3 -I ../scripts/unslop-scan.py src --max 3
       - name: Tipos gerados do contrato (rota ou JSON mudou e o front não, o tsc quebra)
         run: pnpm gerar:api
+      - name: Fronteiras entre features (dependency-cruiser; dívida em .dependency-cruiser-known.json)
+        run: pnpm fronteira
+      - name: Chamadas ao servidor só pelo cliente do contrato (scripts/trava-front.py)
+        run: python3 -I ../scripts/trava-front.py src
       - name: Oxlint + oxfmt
         run: pnpm lint
       - name: tsc --noEmit

@@ -1,0 +1,13 @@
+[
+  {
+    "type": "dependency",
+    "from": "src/features/caixa-de-entrada/componentes/conversa/painel-da-conversa.tsx",
+    "to": "src/features/agenda/index.ts",
+    "unresolvedTo": "@/features/agenda",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "feature-nao-importa-outra-feature"
+    }
+  }
+]
