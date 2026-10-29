@@ -43,24 +43,38 @@ func AvisoPeriodico() *river.PeriodicJob {
 	}, &river.PeriodicJobOpts{RunOnStart: true})
 }
 
+// evento é uma linha de log que só sai depois do commit: transação desfeita não deixa evento sem aviso.
+type evento struct {
+	nome  string
+	attrs []any
+}
+
 // Avisar marca e abre, na mesma transação, os avisos de prazo (3 dias úteis antes e no dia) e de parado.
 func Avisar(ctx context.Context, pool *pgxpool.Pool, agora time.Time) error {
 	hoje := HojeSP(agora)
-	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		if err := avisarPrazosAntes(ctx, tx, hoje); err != nil {
+	var eventos []evento
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if err := avisarPrazosAntes(ctx, tx, hoje, &eventos); err != nil {
 			return err
 		}
-		if err := avisarPrazosNoDia(ctx, tx, hoje); err != nil {
+		if err := avisarPrazosNoDia(ctx, tx, hoje, &eventos); err != nil {
 			return err
 		}
-		return avisarParados(ctx, tx, hoje)
+		return avisarParados(ctx, tx, hoje, &eventos)
 	})
+	if err != nil {
+		return err
+	}
+	for _, e := range eventos {
+		slog.InfoContext(ctx, e.nome, e.attrs...)
+	}
+	return nil
 }
 
 // EventoPrazoVencendo sai uma vez por aviso de prazo; quando diz qual: "antes" (3 dias úteis) ou "no_dia".
 const EventoPrazoVencendo = "prazo.vencendo.v1"
 
-func avisarPrazosAntes(ctx context.Context, tx pgx.Tx, hoje time.Time) error {
+func avisarPrazosAntes(ctx context.Context, tx pgx.Tx, hoje time.Time, eventos *[]evento) error {
 	ate := DataLimite(hoje, diasUteisDoAviso, false)
 	linhas, err := db.New(tx).AvisarPrazosAntes(ctx, db.AvisarPrazosAntesParams{Hoje: diaPG(hoje), Ate: diaPG(ate)})
 	if err != nil {
@@ -78,14 +92,14 @@ func avisarPrazosAntes(ctx context.Context, tx pgx.Tx, hoje time.Time) error {
 		return err
 	}
 	for _, l := range linhas {
-		slog.InfoContext(ctx, EventoPrazoVencendo, "tenant_id", l.TenantID.String(), "prazo_id", l.ID.String(), "quando", "antes")
+		*eventos = append(*eventos, evento{EventoPrazoVencendo, []any{"tenant_id", l.TenantID.String(), "prazo_id", l.ID.String(), "quando", "antes"}})
 	}
 	return nil
 }
 
 // avisarPrazosNoDia troca o aviso de antes pelo do dia, crítico: o índice único deixa um aberto por processo. O
 // ResolverLote é por escritório, então resolve uma vez por tenant do lote, nunca uma vez por prazo.
-func avisarPrazosNoDia(ctx context.Context, tx pgx.Tx, hoje time.Time) error {
+func avisarPrazosNoDia(ctx context.Context, tx pgx.Tx, hoje time.Time, eventos *[]evento) error {
 	linhas, err := db.New(tx).AvisarPrazosNoDia(ctx, diaPG(hoje))
 	if err != nil {
 		return fmt.Errorf("prazos do dia: %w", err)
@@ -113,12 +127,12 @@ func avisarPrazosNoDia(ctx context.Context, tx pgx.Tx, hoje time.Time) error {
 		return err
 	}
 	for _, l := range linhas {
-		slog.InfoContext(ctx, EventoPrazoVencendo, "tenant_id", l.TenantID.String(), "prazo_id", l.ID.String(), "quando", "no_dia")
+		*eventos = append(*eventos, evento{EventoPrazoVencendo, []any{"tenant_id", l.TenantID.String(), "prazo_id", l.ID.String(), "quando", "no_dia"}})
 	}
 	return nil
 }
 
-func avisarParados(ctx context.Context, tx pgx.Tx, hoje time.Time) error {
+func avisarParados(ctx context.Context, tx pgx.Tx, hoje time.Time, eventos *[]evento) error {
 	linhas, err := db.New(tx).AvisarParados(ctx, diaPG(hoje))
 	if err != nil {
 		return fmt.Errorf("processos parados: %w", err)
@@ -135,7 +149,7 @@ func avisarParados(ctx context.Context, tx pgx.Tx, hoje time.Time) error {
 		return err
 	}
 	for _, l := range linhas {
-		slog.InfoContext(ctx, "processo.parado.v1", "tenant_id", l.TenantID.String(), "processo_id", l.ID.String())
+		*eventos = append(*eventos, evento{"processo.parado.v1", []any{"tenant_id", l.TenantID.String(), "processo_id", l.ID.String()}})
 	}
 	return nil
 }
