@@ -16,8 +16,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 )
 
-// RespondidaArgs é o job agente.consulta_respondida: o turno que leva ao cliente a resposta da equipe (cenário 7).
-// EventoID é o evento da resposta: a mesma consulta pode ser respondida mais de uma vez.
+// RespondidaArgs é o job do turno da resposta (cenário 7); EventoID separa as respostas de uma mesma consulta.
 type RespondidaArgs struct {
 	TenantID   string `json:"tenant_id"`
 	ConversaID string `json:"conversa_id"`
@@ -66,7 +65,7 @@ func (r *Respondedor) trabalhar(ctx context.Context, fila *river.Client[pgx.Tx],
 	})
 }
 
-// abrirResposta abre o turno da resposta; nil sem erro quando não há o que fazer (turno já fechado, agente desligado).
+// abrirResposta abre o turno da resposta; nil sem erro quando não há turno (já fechado, ou agente desligado, com aviso).
 func (t *Turno) abrirResposta(ctx context.Context, tenant, conv, evento pgtype.UUID) (*execucao, error) {
 	q := db.New(t.Pool)
 	ev, err := q.VerEventoConsulta(ctx, db.VerEventoConsultaParams{TenantID: tenant, ID: evento})
@@ -85,7 +84,7 @@ func (t *Turno) abrirResposta(ctx context.Context, tenant, conv, evento pgtype.U
 	}
 	papel, err := q.LerPapelParaTurno(ctx, db.LerPapelParaTurnoParams{TenantID: tenant, Papel: PapelAtendimento})
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !papel.Ligado) {
-		return nil, nil
+		return nil, t.avisarRespostaParada(ctx, tenant, conv, "O atendimento automático está desligado; fale com o cliente.")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("ler papel da resposta: %w", err)
@@ -104,7 +103,7 @@ func (t *Turno) abrirResposta(ctx context.Context, tenant, conv, evento pgtype.U
 	return e, t.prepararResposta(ctx, e)
 }
 
-// prepararResposta: como no disparo do retorno, a última mensagem ser nossa é o normal; só canal, atendimento e bloqueio param.
+// prepararResposta: como no disparo do retorno, só canal, atendimento e bloqueio param o turno.
 func (t *Turno) prepararResposta(ctx context.Context, e *execucao) error {
 	e.rajada, e.audio = rajada(e.c.Mensagens)
 	if m, para := filtroDoDisparo(e.c); para {
@@ -121,21 +120,28 @@ func (t *Turno) prepararResposta(ctx context.Context, e *execucao) error {
 	return t.lerRetorno(ctx, e)
 }
 
-// depoisDaResposta: a resposta que não chegou ao cliente (vetada, janela, filtrada) abre aviso na Central, para a
-// equipe não achar que o cliente já sabe. O cliente que escreveu no meio já tem o turno dele.
+// depoisDaResposta avisa a equipe da resposta que não chegou ao cliente; quem escreveu no meio já tem o turno dele.
 func (t *Turno) depoisDaResposta(ctx context.Context, e *execucao) error {
 	if e.enviadas > 0 || e.motivo == fimClienteEscreveu {
 		return nil
 	}
+	return t.avisarRespostaParada(ctx, e.tenant, e.conv, "O atendimento automático não levou a resposta da equipe; fale com o cliente.")
+}
+
+// avisarRespostaParada abre o aviso na Central para a equipe não achar que o cliente já sabe da resposta.
+func (t *Turno) avisarRespostaParada(ctx context.Context, tenant, conv pgtype.UUID, corpo string) error {
 	err := aviso.Abrir(ctx, t.Pool, aviso.Novo{
-		TenantID: e.tenant, Tipo: aviso.AgenteFalhou, Gravidade: aviso.Atencao, RefTipo: "conversa", RefID: e.conv,
-		Titulo: "Resposta da consulta não saiu", Corpo: "O atendimento automático não levou a resposta da equipe; fale com o cliente.",
+		TenantID: tenant, Tipo: aviso.AgenteFalhou, Gravidade: aviso.Atencao, RefTipo: "conversa", RefID: conv,
+		Titulo: tituloRespostaParada, Corpo: corpo,
 	})
 	if err != nil {
 		return fmt.Errorf("aviso da resposta que não saiu: %w", err)
 	}
 	return nil
 }
+
+// tituloRespostaParada é o título do aviso da resposta da equipe que não chegou ao cliente (cenário 7).
+const tituloRespostaParada = "Resposta da consulta não saiu"
 
 // blocoDaResposta vai no contexto volátil do turno da resposta: a decisão da equipe, que o agente nunca reinterpreta.
 func blocoDaResposta(e *execucao) string {

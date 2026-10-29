@@ -35,7 +35,7 @@ func (t *Turno) passar(ctx context.Context, e *execucao, m motivo) error {
 	case err != nil && !errors.Is(err, conversa.ErrJanelaFechada) && !errors.Is(err, contato.ErrBloqueado):
 		return fmt.Errorf("aviso da passagem: %w", err)
 	}
-	_, err = conversa.Passar(ctx, t.Pool, e.tenant, e.conv, m.texto)
+	_, err = conversa.Passar(ctx, t.Pool, e.tenant, e.conv, m.texto, FecharConsultaAoPassar)
 	if err != nil && !errors.Is(err, conversa.ErrNaoEstaComIA) {
 		return fmt.Errorf("passar ao humano: %w", err)
 	}

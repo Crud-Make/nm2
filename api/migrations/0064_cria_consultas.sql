@@ -30,6 +30,8 @@ CREATE UNIQUE INDEX uq_consultas_aberta ON consultas (tenant_id, conversa_id)
     WHERE status IN ('aguardando_equipe', 'aguardando_cliente');
 -- Histórico da conversa (GET /v1/conversas/{id}/consultas).
 CREATE INDEX idx_consultas_tenant_id_conversa_id ON consultas (tenant_id, conversa_id);
+-- Job da cobrança (cenário 10): só as que esperam a equipe e ainda podem ser cobradas.
+CREATE INDEX idx_consultas_cobranca ON consultas (aguardando_desde) WHERE status = 'aguardando_equipe' AND cobrancas < 3;
 
 CREATE TABLE eventos_consulta (
     id          uuid        PRIMARY KEY DEFAULT uuidv7(),

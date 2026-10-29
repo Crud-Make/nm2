@@ -377,9 +377,9 @@ WHERE tenant_id = @tenant_id AND id = @id AND status = 'aguardando_equipe'
 RETURNING *;
 
 -- name: AtualizarConsulta :one
--- Cenário 8: o cliente respondeu o que faltava; volta a esperar a equipe e a espera recomeça (cobrança).
+-- Cenário 8: o cliente respondeu o que faltava; volta a esperar a equipe e a espera recomeça, com novo ciclo de cobrança.
 UPDATE consultas
-SET status = 'aguardando_equipe', aguardando_desde = now()
+SET status = 'aguardando_equipe', aguardando_desde = now(), cobrancas = 0
 WHERE tenant_id = @tenant_id AND id = @id AND status = 'aguardando_cliente'
 RETURNING *;
 
@@ -390,6 +390,19 @@ SET status = @status_novo::text, fechada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND status IN ('aguardando_equipe', 'aguardando_cliente')
 RETURNING *;
 
+-- name: FecharConsultasDaConversa :many
+-- A conversa saiu do agente (assumir, passar, opt-out): a aberta fecha com o evento, na transação de quem chama.
+WITH fechadas AS (
+    UPDATE consultas c
+    SET status = @status_novo::text, fechada_em = now()
+    WHERE c.tenant_id = @tenant_id AND c.conversa_id = @conversa_id AND c.status IN ('aguardando_equipe', 'aguardando_cliente')
+    RETURNING c.tenant_id, c.id
+), eventos AS (
+    INSERT INTO eventos_consulta (tenant_id, consulta_id, tipo, quem, usuario_id, texto)
+    SELECT f.tenant_id, f.id, 'fechada', @quem::text, sqlc.narg(usuario_id)::uuid, @texto::text FROM fechadas f
+)
+SELECT id FROM fechadas;
+
 -- name: CobrarConsultasParadas :many
 -- Exceção ao filtro de tenant: job periódico de todos os escritórios (cenário 10); não devolve segredo.
 -- A n-ésima cobrança vem n×24 h depois de aguardando_desde, no máximo 3; conta só cobrancas, nunca a data. A condição
@@ -398,7 +411,7 @@ RETURNING *;
 WITH cobradas AS (
     UPDATE consultas
     SET cobrancas = cobrancas + 1
-    WHERE status = 'aguardando_equipe' AND cobrancas < 3
+    WHERE status = 'aguardando_equipe' AND cobrancas < 3 AND aguardando_desde <= now() - interval '24 hours'
       AND aguardando_desde <= now() - (cobrancas + 1) * interval '24 hours'
     RETURNING tenant_id, id, conversa_id, titulo, cobrancas
 ), eventos AS (

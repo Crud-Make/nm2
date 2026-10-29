@@ -56,3 +56,37 @@ func TestCobrarConsultas_TresVezesSemMexerNaData(t *testing.T) {
 		t.Errorf("aberta_em %v -> %v, eventos cobrada = %d (%v)", abertaEm, depois, eventos, err)
 	}
 }
+
+// Cenário 8 e 10: o cliente responde, a consulta volta a esperar a equipe e começa um ciclo novo de cobrança.
+func TestCobrarConsultas_AtualizarRecomecaOCiclo(t *testing.T) {
+	a := novoAmbiente(t)
+	conv := conversaDoRetorno(t, a.pool, a.tenantA)
+	id := consultaAberta(t, a.pool, a.tenantA, conv)
+	envelhecer := func() int {
+		t.Helper()
+		if _, err := a.pool.Exec(t.Context(), `UPDATE consultas SET aguardando_desde = now() - interval '25 hours' WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := CobrarConsultas(t.Context(), a.pool); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := a.pool.QueryRow(t.Context(), `SELECT cobrancas FROM consultas WHERE id = $1`, id).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := envelhecer(); n != 1 {
+		t.Fatalf("primeira cobrança = %d, quero 1", n)
+	}
+	if _, err := a.pool.Exec(t.Context(), `UPDATE consultas SET status = 'aguardando_cliente' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	c, err := AtualizarConsulta(t.Context(), a.pool, PedidoMudanca{Tenant: a.tenantA, Consulta: id, Texto: "O cliente pode de manhã"})
+	if err != nil || c.Cobrancas != 0 || c.Status != ConsultaAguardandoEquipe {
+		t.Fatalf("atualizar = %+v (%v), quero esperando a equipe com 0 cobranças", c, err)
+	}
+	if n := envelhecer(); n != 1 {
+		t.Errorf("cobrança depois de 24 h da nova espera = %d, quero 1", n)
+	}
+}

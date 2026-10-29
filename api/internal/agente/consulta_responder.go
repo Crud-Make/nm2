@@ -49,8 +49,7 @@ func (p *PedidoResposta) validar() error {
 	return nil
 }
 
-// ResponderConsulta muda o estado, grava o evento e, na mesma transação, enfileira o turno que leva a resposta ao
-// cliente ou passa a conversa a quem respondeu (cenários 5 e 6). Fora de aguardando_equipe: ErrConsultaForaDoEstado.
+// ResponderConsulta muda o estado, grava o evento e segue a resposta numa transação só (cenários 5 e 6).
 func ResponderConsulta(ctx context.Context, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], p PedidoResposta) (Consulta, error) {
 	if err := p.validar(); err != nil {
 		return Consulta{}, err
@@ -90,8 +89,7 @@ func ResponderConsulta(ctx context.Context, pool *pgxpool.Pool, fila *river.Clie
 	return c, nil
 }
 
-// seguirResposta: assumir passa a conversa a quem respondeu, pelo mesmo caminho do Assumir da caixa (o retorno
-// agendado cai junto); as outras enfileiram o turno do agente (cenário 7).
+// seguirResposta: assumir passa a conversa a quem respondeu como o Assumir da caixa; as outras chamam o agente (cenário 7).
 func seguirResposta(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], p PedidoResposta, conv, evento pgtype.UUID) error {
 	if p.Acao == AcaoAssumir {
 		if _, err := conversa.Assumir(ctx, tx, p.Tenant, conv, p.Usuario); err != nil {

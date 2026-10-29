@@ -37,7 +37,7 @@ func (m *Modulo) passar(w http.ResponseWriter, r *http.Request) {
 		sessao.Problema(w, http.StatusBadRequest, "motivo obrigatorio")
 		return
 	}
-	c, err := Passar(r.Context(), m.pool, tenant, id, corpo.Motivo)
+	c, err := Passar(r.Context(), m.pool, tenant, id, corpo.Motivo, m.aoPassar)
 	switch {
 	case errors.Is(err, ErrMotivoInvalido):
 		sessao.Problema(w, http.StatusBadRequest, "motivo deve ter de 1 a 300 caracteres")

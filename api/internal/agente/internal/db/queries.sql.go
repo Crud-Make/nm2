@@ -223,7 +223,7 @@ func (q *Queries) AtendimentoLigado(ctx context.Context, tenantID pgtype.UUID) (
 
 const atualizarConsulta = `-- name: AtualizarConsulta :one
 UPDATE consultas
-SET status = 'aguardando_equipe', aguardando_desde = now()
+SET status = 'aguardando_equipe', aguardando_desde = now(), cobrancas = 0
 WHERE tenant_id = $1 AND id = $2 AND status = 'aguardando_cliente'
 RETURNING id, tenant_id, conversa_id, status, tipo, titulo, situacao, falta, origem, falas, cobrancas, aberta_em, aguardando_desde, fechada_em
 `
@@ -233,7 +233,7 @@ type AtualizarConsultaParams struct {
 	ID       pgtype.UUID
 }
 
-// Cenário 8: o cliente respondeu o que faltava; volta a esperar a equipe e a espera recomeça (cobrança).
+// Cenário 8: o cliente respondeu o que faltava; volta a esperar a equipe e a espera recomeça, com novo ciclo de cobrança.
 func (q *Queries) AtualizarConsulta(ctx context.Context, arg AtualizarConsultaParams) (Consulta, error) {
 	row := q.db.QueryRow(ctx, atualizarConsulta, arg.TenantID, arg.ID)
 	var i Consulta
@@ -348,7 +348,7 @@ const cobrarConsultasParadas = `-- name: CobrarConsultasParadas :many
 WITH cobradas AS (
     UPDATE consultas
     SET cobrancas = cobrancas + 1
-    WHERE status = 'aguardando_equipe' AND cobrancas < 3
+    WHERE status = 'aguardando_equipe' AND cobrancas < 3 AND aguardando_desde <= now() - interval '24 hours'
       AND aguardando_desde <= now() - (cobrancas + 1) * interval '24 hours'
     RETURNING tenant_id, id, conversa_id, titulo, cobrancas
 ), eventos AS (
@@ -531,6 +531,56 @@ func (q *Queries) FecharConsulta(ctx context.Context, arg FecharConsultaParams) 
 		&i.FechadaEm,
 	)
 	return i, err
+}
+
+const fecharConsultasDaConversa = `-- name: FecharConsultasDaConversa :many
+WITH fechadas AS (
+    UPDATE consultas c
+    SET status = $1::text, fechada_em = now()
+    WHERE c.tenant_id = $2 AND c.conversa_id = $3 AND c.status IN ('aguardando_equipe', 'aguardando_cliente')
+    RETURNING c.tenant_id, c.id
+), eventos AS (
+    INSERT INTO eventos_consulta (tenant_id, consulta_id, tipo, quem, usuario_id, texto)
+    SELECT f.tenant_id, f.id, 'fechada', $4::text, $5::uuid, $6::text FROM fechadas f
+)
+SELECT id FROM fechadas
+`
+
+type FecharConsultasDaConversaParams struct {
+	StatusNovo string
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	Quem       string
+	UsuarioID  pgtype.UUID
+	Texto      string
+}
+
+// A conversa saiu do agente (assumir, passar, opt-out): a aberta fecha com o evento, na transação de quem chama.
+func (q *Queries) FecharConsultasDaConversa(ctx context.Context, arg FecharConsultasDaConversaParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, fecharConsultasDaConversa,
+		arg.StatusNovo,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.Quem,
+		arg.UsuarioID,
+		arg.Texto,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const fecharTurno = `-- name: FecharTurno :execrows

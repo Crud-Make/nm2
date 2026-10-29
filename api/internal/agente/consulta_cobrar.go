@@ -45,8 +45,7 @@ func CobrancaPeriodica() *river.PeriodicJob {
 	}, nil)
 }
 
-// CobrarConsultas conta a cobrança e abre o aviso na mesma transação, no máximo 3 por consulta; contar não mexe na
-// data da consulta. Cada cobrança troca o aviso anterior, para ele voltar ao topo da Central. Devolve quantas cobrou.
+// CobrarConsultas conta a cobrança e troca o aviso na mesma transação, no máximo 3 por consulta (cenário 10).
 func CobrarConsultas(ctx context.Context, pool *pgxpool.Pool) (int, error) {
 	var cobradas []db.CobrarConsultasParadasRow
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -54,15 +53,16 @@ func CobrarConsultas(ctx context.Context, pool *pgxpool.Pool) (int, error) {
 		if cobradas, err = db.New(tx).CobrarConsultasParadas(ctx); err != nil {
 			return fmt.Errorf("cobrar consultas paradas: %w", err)
 		}
-		for _, c := range cobradas {
-			err := aviso.Trocar(ctx, tx, aviso.Novo{
+		novos := make([]aviso.Novo, len(cobradas))
+		for i, c := range cobradas {
+			novos[i] = aviso.Novo{
 				TenantID: c.TenantID, Tipo: aviso.ConsultaEquipe, Gravidade: aviso.Atencao, RefTipo: "conversa", RefID: c.ConversaID,
 				Titulo: fmt.Sprintf("Consulta à equipe sem resposta (cobrança %d de 3)", c.Cobrancas),
 				Corpo:  "O atendimento automático pediu ajuda há mais de 24 h e o cliente espera a resposta.",
-			})
-			if err != nil {
-				return fmt.Errorf("aviso da cobrança: %w", err)
 			}
+		}
+		if err := aviso.TrocarLote(ctx, tx, aviso.ConsultaEquipe, novos); err != nil {
+			return fmt.Errorf("avisos da cobrança: %w", err)
 		}
 		return nil
 	})

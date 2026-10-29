@@ -9,8 +9,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
 )
 
-// ListarConsultas traz as consultas da conversa, a aberta primeiro e depois as fechadas, com os eventos (cenário 12).
-// A conversa de outro escritório dá ErrConversaNaoEncontrada.
+// ListarConsultas traz a aberta e depois as fechadas, com eventos (cenário 12); de outro escritório, ErrConversaNaoEncontrada.
 func ListarConsultas(ctx context.Context, b DBTX, tenant, conv pgtype.UUID) ([]Consulta, error) {
 	if err := conversaDoTenant(ctx, b, tenant, conv); err != nil {
 		return nil, err

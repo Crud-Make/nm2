@@ -71,3 +71,23 @@ func TestBlocoDaResposta_PrecisoDoCliente(t *testing.T) {
 		t.Error("turno sem resposta da equipe ganhou bloco")
 	}
 }
+
+// Cenário 7: com o atendimento automático desligado, a resposta não fica em silêncio: a Central avisa a equipe.
+func TestConsulta_RespostaComAgenteDesligadoAvisa(t *testing.T) {
+	c := novoCenario(t)
+	conv := c.receber(t, "5511900000902", "dá para remarcar?")
+	consulta := consultaAberta(t, c.pool, c.tenant, conv)
+	_, err := ResponderConsulta(t.Context(), c.pool, c.fila, PedidoResposta{
+		Tenant: c.tenant, Consulta: consulta, Usuario: novoUsuario(t, c.pool, c.tenant, "Dra. Ana"), Acao: AcaoResolvi, Texto: "Pode",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.exec(t, `UPDATE agentes SET ligado = false WHERE tenant_id = $1 AND papel = 'atendimento'`, c.tenant)
+	if err := c.rodarResposta(t, conv, 1); err != nil {
+		t.Fatal(err)
+	}
+	if n := c.avisos(t, conv, "agente_falhou", tituloRespostaParada); n != 1 || len(c.meta.enviados()) != 0 {
+		t.Errorf("avisos = %d, enviados %d; quero 1 aviso e nada enviado", n, len(c.meta.enviados()))
+	}
+}

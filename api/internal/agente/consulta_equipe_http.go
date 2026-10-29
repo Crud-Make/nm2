@@ -18,8 +18,7 @@ import (
 // corpoMaxResponder é o x-limites corpo-max do POST /v1/consultas/{id}/responder.
 const corpoMaxResponder = 8192
 
-// RotasConsultaEquipe são as rotas da equipe na consulta (spec 021): ver as consultas da conversa e responder.
-// Atendente e admin; a fila enfileira o turno da resposta na transação da resposta.
+// RotasConsultaEquipe são as rotas da equipe na consulta (spec 021): listar e responder; atendente e admin.
 func (m *Modulo) RotasConsultaEquipe(v sessao.Validador, fila *river.Client[pgx.Tx]) []rota.Rota {
 	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
