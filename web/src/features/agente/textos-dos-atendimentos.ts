@@ -37,6 +37,10 @@ const VETOS: Record<string, { nome: string; frase: string }> = {
     nome: "negou ser automático",
     frase: "Dizia ser uma pessoa quando o cliente perguntou.",
   },
+  promessa_de_retorno: {
+    nome: "prometeu retorno sem agendar",
+    frase: "Prometia voltar a falar com o cliente sem agendar o retorno.",
+  },
 };
 export const nomeDoVeto = (codigo: string) => VETOS[codigo]?.nome ?? codigo;
 export const fraseDoVeto = (codigo: string) => VETOS[codigo]?.frase ?? codigo;

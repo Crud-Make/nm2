@@ -67,7 +67,8 @@ condicional que perde a corrida para o disparo sem erro.
 
 `GET /v1/conversas/{id}/retorno` e `POST /v1/conversas/{id}/retorno/cancelar` (`x-auth`, atendente e admin, `x-tenant`);
 ferramentas do agente `agendar_retorno`, `remarcar_retorno`, `cancelar_retorno` (`x-agente: executar`, decisão 007).
-Cancelar pela equipe é a mesma rota que a ferramenta.
+Cancelar pela equipe é a mesma rota que a ferramenta. Pela decisão 007 (toda ferramenta é uma rota), agendar e remarcar
+também são rotas: `POST` e `PATCH /v1/conversas/{id}/retorno` (acrescentado na integração, 29/10; a tela não as usa).
 
 ## Riscos
 
