@@ -16,6 +16,7 @@ import { CampoDeNota } from "./campo-de-nota";
 import { CabecalhoDaConversa } from "./cabecalho-da-conversa";
 import { Historico } from "./historico";
 import { ResumoDaConversa } from "./resumo-da-conversa";
+import { RetornoDaConversa } from "./retorno-da-conversa";
 import { RodapeDaConversa } from "./rodape-da-conversa";
 import { useEnvioDaConversa } from "./use-envio-da-conversa";
 
@@ -79,6 +80,7 @@ function ConversaAberta({
       <CabecalhoDaConversa conversa={conversa} euId={euId} admin={admin} aoVoltar={aoVoltar} />
       <CardDaReuniao conversaId={conversa.id} />
       <ResumoDaConversa conversaId={conversa.id} />
+      <RetornoDaConversa conversaId={conversa.id} />
       <ZonaDeSoltar
         ativa={situacaoDaCaixa(conversa, euId) === "escrever"}
         aoSoltar={arquivo.escolher}

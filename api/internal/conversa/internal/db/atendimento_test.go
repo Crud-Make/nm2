@@ -70,6 +70,18 @@ func TestMensagensDoTurno(t *testing.T) {
 	confere("turno fechado", ler(a, pgtype.Timestamptz{Time: em(-2), Valid: true}), []time.Time{em(-5), em(-4), em(-3)})
 	confere("em andamento, até agora", ler(a, pgtype.Timestamptz{}), []time.Time{em(-5), em(-4), em(-3), em(-1.5)})
 	confere("tenant B não lê as mensagens do A", ler(b, pgtype.Timestamptz{}), nil)
+
+	// Spec 028: o turno do retorno não tem gatilho; aparecem só as respostas da IA, sem rajada do cliente.
+	linhas, err := q.MensagensDoTurno(t.Context(), db.MensagensDoTurnoParams{TenantID: a, ConversaID: conversa,
+		IniciadoEm: pgtype.Timestamptz{Time: em(-3.5), Valid: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var horas []time.Time
+	for _, l := range linhas {
+		horas = append(horas, l.EnviadaEm.Time)
+	}
+	confere("turno do retorno, sem gatilho", horas, []time.Time{em(-3), em(-1.5)})
 }
 
 func TestContatosDasConversas(t *testing.T) {

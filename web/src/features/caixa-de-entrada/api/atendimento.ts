@@ -4,6 +4,7 @@ import { cliente } from "@/api/cliente";
 import { ehStatus, exigir } from "@/api/erro";
 
 import { chaves } from "./chaves";
+import { chaveDoRetorno } from "./retorno";
 
 async function assumir(id: string) {
   const resultado = await cliente.POST("/v1/conversas/{id}/assumir", { params: { path: { id } } });
@@ -22,6 +23,8 @@ function useMudarAtendimento(id: string, acao: typeof assumir) {
     onSuccess: (conversa) => {
       queryClient.setQueryData(chaves.conversa(id), conversa);
       void queryClient.invalidateQueries({ queryKey: chaves.listas });
+      // assumir cancela o retorno agendado no servidor (spec 028, cenário 10)
+      void queryClient.invalidateQueries({ queryKey: chaveDoRetorno(id) });
     },
     onError: (erro) => {
       // 409: outro atendente já assumiu; reler mostra quem está cuidando

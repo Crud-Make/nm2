@@ -37,11 +37,15 @@ const VETOS: Record<string, { nome: string; frase: string }> = {
     nome: "negou ser automático",
     frase: "Dizia ser uma pessoa quando o cliente perguntou.",
   },
+  promessa_de_retorno: {
+    nome: "prometeu retorno sem agendar",
+    frase: "Prometia voltar a falar com o cliente sem agendar o retorno.",
+  },
 };
 export const nomeDoVeto = (codigo: string) => VETOS[codigo]?.nome ?? codigo;
 export const fraseDoVeto = (codigo: string) => VETOS[codigo]?.frase ?? codigo;
 
-// ferramentas do atendimento (api/internal/agente/ferramentas.go, conhecimento.go e turno_processos.go)
+// ferramentas do atendimento (api/internal/agente/ferramentas.go, conhecimento.go, turno_processos.go e retorno_ferramentas.go)
 const FERRAMENTAS: Record<string, string> = {
   responder_cliente: "Responder o cliente",
   passar_ao_humano: "Passar ao advogado",
@@ -50,6 +54,9 @@ const FERRAMENTAS: Record<string, string> = {
   consultar_conhecimento: "Consultar o material do escritório",
   confirmar_cpf: "Conferiu o CPF",
   consultar_processos: "Consultou o processo",
+  agendar_retorno: "Agendou o retorno",
+  remarcar_retorno: "Remarcou o retorno",
+  cancelar_retorno: "Cancelou o retorno",
 };
 export const nomeDaFerramenta = (nome: string) => FERRAMENTAS[nome] ?? nome;
 

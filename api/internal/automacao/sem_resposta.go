@@ -8,8 +8,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
+	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/automacao/acao"
 	"github.com/Crud-Make/nm2/api/internal/automacao/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
@@ -84,8 +86,12 @@ func (m *Modulo) varrerRegra(ctx context.Context, r regraSemResposta, agora time
 		if err != nil {
 			return err
 		}
-		if len(pagina) > 0 {
-			if err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error { return dispararPagina(ctx, tx, r, pagina) }); err != nil {
+		cobrar, err := semRetorno(ctx, m.pool, r.tenantID, pagina)
+		if err != nil {
+			return err
+		}
+		if len(cobrar) > 0 {
+			if err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error { return dispararPagina(ctx, tx, r, cobrar) }); err != nil {
 				return err
 			}
 		}
@@ -126,4 +132,18 @@ func dispararPagina(ctx context.Context, tx pgx.Tx, r regraSemResposta, pagina [
 		return fmt.Errorf("gravar execuções: %w", err)
 	}
 	return enfileirar(ctx, tx, jobsDe(r.tenantID, execucoes))
+}
+
+// semRetorno tira da página as conversas com retorno combinado vivo ou disparado há menos de 24 h: o agente já cobra
+// o que combinou (spec 028, cenário 11). Sem registrar a âncora: passadas as 24 h, a conversa volta a contar.
+func semRetorno(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, pagina []conversa.SemResposta) ([]conversa.SemResposta, error) {
+	ids := make([]pgtype.UUID, len(pagina))
+	for i, c := range pagina {
+		ids[i] = c.ID
+	}
+	com, err := agente.ConversasComRetorno(ctx, pool, tenant, ids)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(pagina), func(c conversa.SemResposta) bool { return com[c.ID] }), nil
 }

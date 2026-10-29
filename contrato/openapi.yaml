@@ -16,6 +16,7 @@ components:
       properties:
         status: { type: integer }
         title: { type: string }
+        detail: { type: string, description: "Explicação para quem chamou (ex.: a data do retorno já agendado), sem detalhe interno" }
     Eu:
       type: object
       required: [id, nome, email, papel, escritorio]
@@ -213,6 +214,27 @@ components:
         erro: { type: string, description: "falhou: motivo em português, sem detalhe interno" }
         midia: { $ref: "#/components/schemas/Midia" }
         enviadaEm: { type: string, format: date-time }
+    RetornoNovo:
+      type: object
+      additionalProperties: false
+      required: [motivo, paraQuando, prometido]
+      properties:
+        motivo: { type: string, minLength: 1, maxLength: 500, description: "Por que voltar (aparece para a equipe)" }
+        paraQuando: { type: string, format: date-time, description: "Data e hora absolutas, com fuso" }
+        prometido: { type: string, minLength: 1, maxLength: 1000, description: "O que foi combinado com o cliente" }
+    Retorno:
+      type: object
+      required: [id, conversaId, motivo, prometido, paraQuando, agendadoPor, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        conversaId: { type: string, format: uuid }
+        motivo: { type: string }
+        prometido: { type: string }
+        paraQuando: { type: string, format: date-time }
+        agendadoPor: { type: string, description: "agente, ou o nome de quem da equipe agendou" }
+        criadoEm: { type: string, format: date-time }
+        canceladoEm: { type: string, format: date-time }
+        motivoCancelamento: { type: string }
     Reuniao:
       type: object
       required: [id, conversaId, inicio, fim, status, marcadaPor]
@@ -1836,6 +1858,127 @@ paths:
         "409": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
+  /v1/conversas/{id}/retorno:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verRetorno
+      summary: O retorno agendado e ainda não disparado da conversa (spec 028); sem retorno, 204
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "240/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o contexto do turno já leva o retorno agendado
+      responses:
+        "200":
+          description: Retorno agendado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Retorno" }
+        "204": { description: Sem retorno agendado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: agendarRetorno
+      summary: Agenda o retorno combinado com o cliente; um vivo por conversa (spec 028, cenários 1 a 3)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: { ferramenta: agendar_retorno, autonomia: executar, descricao: "Agenda o retorno que você combinou com o cliente, com data e hora absolutas", evento: retorno.agendado.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RetornoNovo" }
+      responses:
+        "201":
+          description: Agendado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Retorno" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Já há retorno agendado nesta conversa (detail diz a data)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: "Data fora da faixa (passado, menos de 5 min ou mais de 180 dias); detail traz agora e a faixa válida"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    patch:
+      operationId: remarcarRetorno
+      summary: Muda a data, o motivo ou a promessa do retorno agendado (spec 028, cenário 3)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: { ferramenta: remarcar_retorno, autonomia: executar, descricao: "Muda a data do retorno já agendado quando o combinado mudou", evento: retorno.agendado.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RetornoNovo" }
+      responses:
+        "200":
+          description: Remarcado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Retorno" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/retorno/cancelar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelarRetorno
+      summary: Cancela o retorno agendado, gravando quem e por quê (spec 028, cenários 9 e 12); sem retorno vivo, 404
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: { ferramenta: cancelar_retorno, autonomia: executar, descricao: "Cancela o retorno agendado quando ele não faz mais sentido", evento: retorno.cancelado.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [motivo]
+              properties:
+                motivo: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200":
+          description: Cancelado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Retorno" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/movimentacoes:
     get:
       operationId: listarMovimentacoes

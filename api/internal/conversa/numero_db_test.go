@@ -46,7 +46,7 @@ func (e escritorio) receberNoNumero(t *testing.T, contato, idExterno, texto stri
 		t.Fatalf("registrar recebida: %v", err)
 	}
 	if r.Nova {
-		if err := TratarOptOut(t.Context(), tx, m, r.MensagemID, texto); err != nil {
+		if _, err := TratarOptOut(t.Context(), tx, m, r.MensagemID, texto); err != nil {
 			t.Fatal(err)
 		}
 	}

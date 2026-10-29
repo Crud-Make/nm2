@@ -630,7 +630,7 @@ ORDER BY ultima_mensagem_em DESC;
 -- name: MensagensDoTurno :many
 -- Spec 024, cenário 5, em ordem: a rajada (as entradas depois da última saída anterior ao gatilho, até ele; as 20 mais
 -- novas, como o contexto do agente) e as saídas da IA entre iniciado_em e terminado_em do turno (nulo = em andamento, até agora).
--- Mensagem de automação não é do agente. Sem linhas: o gatilho não é da conversa no tenant.
+-- Mensagem de automação não é do agente. Turno do retorno (spec 028) não tem gatilho: só as respostas, sem rajada.
 WITH g AS (
     SELECT m.enviada_em FROM mensagens m
     WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.conversa_id = sqlc.arg(conversa_id) AND m.id = sqlc.arg(mensagem_gatilho_id)
@@ -645,7 +645,7 @@ WITH g AS (
     ORDER BY m.enviada_em DESC, m.id DESC
     LIMIT 20
 ), respostas AS (
-    SELECT m.id, m.direcao, m.tipo, m.conteudo, m.enviada_em FROM mensagens m, g
+    SELECT m.id, m.direcao, m.tipo, m.conteudo, m.enviada_em FROM mensagens m
     WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.conversa_id = sqlc.arg(conversa_id) AND m.direcao = 'saida'
       AND m.autor = 'ia' AND NOT m.da_automacao
       AND m.enviada_em >= sqlc.arg(iniciado_em)::timestamptz

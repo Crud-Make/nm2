@@ -109,7 +109,7 @@ func registrarMensagem(ctx context.Context, pool *pgxpool.Pool, fila *river.Clie
 		if err != nil || !r.Nova {
 			return err
 		}
-		if err := conversa.TratarOptOut(ctx, tx, recebida, r.MensagemID, m.Text.Body); err != nil {
+		if err := pararSePediu(ctx, tx, recebida, r, m.Text.Body); err != nil {
 			return err
 		}
 		if err := agente.PedirTurno(ctx, tx, fila, w.TenantID, r.ConversaID); err != nil {
@@ -139,4 +139,13 @@ func registrarStatus(ctx context.Context, pool *pgxpool.Pool, tenantID pgtype.UU
 		}
 		return err
 	})
+}
+
+// pararSePediu trata o opt-out e, com o contato bloqueado, cancela o retorno combinado na mesma transação (spec 028).
+func pararSePediu(ctx context.Context, tx pgx.Tx, m conversa.Mensagem, r conversa.Recebida, texto string) error {
+	bloqueou, err := conversa.TratarOptOut(ctx, tx, m, r.MensagemID, texto)
+	if err != nil || !bloqueou {
+		return err
+	}
+	return agente.CancelarPorOptOut(ctx, tx, m.TenantID, r.ConversaID)
 }

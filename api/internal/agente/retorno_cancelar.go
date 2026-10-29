@@ -1,0 +1,88 @@
+package agente
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
+)
+
+// Motivos do cancelamento que o sistema grava (cenário 10); o código vai ao log, o texto à tela.
+var (
+	canceladoEquipe    = motivo{"equipe_assumiu", "A equipe assumiu a conversa"}
+	canceladoForaDaIA  = motivo{"fora_da_ia", "A conversa estava com a equipe na hora do retorno"}
+	canceladoOptOut    = motivo{"opt_out", "O cliente pediu para não receber mensagens"}
+	canceladoDesligado = motivo{"agente_desligado", "O atendimento automático estava desligado na hora do retorno"}
+	canceladoCanal     = motivo{"canal_desconectado", "O canal da conversa estava desconectado na hora do retorno"}
+	canceladoTemplate  = motivo{"falta_template", "Fora da janela de 24 horas e sem o template de retorno"}
+	canceladoFalhou    = motivo{"falhou", "O envio falhou em todas as tentativas"}
+	canceladoPedido    = motivo{"pedido", ""} // a equipe ou o agente escreveu o motivo
+)
+
+// CancelarRetorno cancela o vivo gravando quem e por quê (cenários 9 e 12); sem vivo, ou o disparo ganhou, ErrSemRetorno.
+func CancelarRetorno(ctx context.Context, b DBTX, tenant, conv, usuario pgtype.UUID, texto string) (Retorno, error) {
+	if texto == "" || utf8.RuneCountInString(texto) > motivoMaximo {
+		return Retorno{}, &ErroCampo{"motivo", "informe o motivo, até 500 caracteres"}
+	}
+	r, err := cancelar(ctx, b, tenant, conv, usuario, motivo{canceladoPedido.codigo, texto})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Retorno{}, ErrSemRetorno
+	}
+	return r, err
+}
+
+// CancelarAoAssumir roda na transação do assumir da caixa (cenário 10): devolver à IA depois não revive o retorno.
+func CancelarAoAssumir(ctx context.Context, tx pgx.Tx, tenant, conv, usuario pgtype.UUID) error {
+	return cancelarDaConversa(ctx, tx, tenant, conv, usuario, canceladoEquipe)
+}
+
+// CancelarPorOptOut roda na transação da mensagem em que o cliente pediu para parar (cenário 10): desbloquear depois
+// não revive o retorno.
+func CancelarPorOptOut(ctx context.Context, tx pgx.Tx, tenant, conv pgtype.UUID) error {
+	return cancelarDaConversa(ctx, tx, tenant, conv, pgtype.UUID{}, canceladoOptOut)
+}
+
+// cancelarPeloSistema cancela sem usuário; sem vivo não é erro.
+func cancelarPeloSistema(ctx context.Context, b DBTX, tenant, conv pgtype.UUID, m motivo) error {
+	return cancelarDaConversa(ctx, b, tenant, conv, pgtype.UUID{}, m)
+}
+
+// cancelarDaConversa cancela o vivo, se houver; um evento por retorno cancelado.
+func cancelarDaConversa(ctx context.Context, b DBTX, tenant, conv, usuario pgtype.UUID, m motivo) error {
+	cancelados, err := db.New(b).CancelarRetornosDaConversa(ctx, db.CancelarRetornosDaConversaParams{
+		Motivo: m.texto, CanceladoPorUsuario: usuario, TenantID: tenant, ConversaID: conv,
+	})
+	if err != nil {
+		return fmt.Errorf("cancelar retorno da conversa: %w", err)
+	}
+	for _, c := range cancelados {
+		logCancelado(ctx, tenant, conv, c.ID, m, usuario)
+	}
+	return nil
+}
+
+// cancelar é o UPDATE condicional: perde a corrida para o disparo sem erro (pgx.ErrNoRows para quem chama).
+func cancelar(ctx context.Context, b DBTX, tenant, conv, usuario pgtype.UUID, m motivo) (Retorno, error) {
+	r, err := db.New(b).CancelarRetorno(ctx, db.CancelarRetornoParams{
+		Motivo: m.texto, CanceladoPorUsuario: usuario, TenantID: tenant, ConversaID: conv,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Retorno{}, err
+	}
+	if err != nil {
+		return Retorno{}, fmt.Errorf("cancelar retorno: %w", err)
+	}
+	logCancelado(ctx, tenant, conv, r.ID, m, usuario)
+	return retornoDe(r), nil
+}
+
+func logCancelado(ctx context.Context, tenant, conv, retorno pgtype.UUID, m motivo, usuario pgtype.UUID) {
+	slog.InfoContext(ctx, EventoRetornoCancelado, "tenant_id", tenant.String(), "conversa_id", conv.String(),
+		"retorno_id", retorno.String(), "motivo", m.codigo, "por", quemFez(usuario))
+}

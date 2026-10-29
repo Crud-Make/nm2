@@ -35,6 +35,7 @@ var motivosDoVeto = map[string]string{
 	VetoTermoInterno:   "A resposta automática foi barrada três vezes",
 	VetoRepeticao:      "O atendimento automático estava se repetindo",
 	VetoNegaAutomatico: "O cliente perguntou se fala com uma pessoa",
+	VetoRetorno:        "O atendimento automático prometeu retorno sem agendar",
 }
 
 func motivoDoVeto(codigo string) motivo {

@@ -41,6 +41,80 @@ func (q *Queries) AbrirTurno(ctx context.Context, arg AbrirTurnoParams) (pgtype.
 	return id, err
 }
 
+const abrirTurnoDoRetorno = `-- name: AbrirTurnoDoRetorno :one
+INSERT INTO turnos_agente (tenant_id, conversa_id, retorno_id, versao_id)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id, retorno_id) DO UPDATE SET iniciado_em = turnos_agente.iniciado_em
+    WHERE turnos_agente.terminado_em IS NULL
+RETURNING id
+`
+
+type AbrirTurnoDoRetornoParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	RetornoID  pgtype.UUID
+	VersaoID   pgtype.UUID
+}
+
+// Como AbrirTurno, com o retorno de gatilho: a retentativa do job retoma o turno aberto (mesma chave de envio).
+// Sem linha de volta (pgx.ErrNoRows): o turno do retorno já fechou.
+func (q *Queries) AbrirTurnoDoRetorno(ctx context.Context, arg AbrirTurnoDoRetornoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, abrirTurnoDoRetorno,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.RetornoID,
+		arg.VersaoID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const agendarRetorno = `-- name: AgendarRetorno :one
+INSERT INTO retornos (tenant_id, conversa_id, motivo, prometido, para_quando, agendado_por_usuario)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (tenant_id, conversa_id) WHERE disparado_em IS NULL AND cancelado_em IS NULL DO NOTHING
+RETURNING id, tenant_id, conversa_id, motivo, prometido, para_quando, agendado_por_usuario, disparado_em, cancelado_em, motivo_cancelamento, cancelado_por_usuario, criado_em, atualizado_em
+`
+
+type AgendarRetornoParams struct {
+	TenantID           pgtype.UUID
+	ConversaID         pgtype.UUID
+	Motivo             string
+	Prometido          string
+	ParaQuando         pgtype.Timestamptz
+	AgendadoPorUsuario pgtype.UUID
+}
+
+// Spec 028, cenários 1 e 3: sem linha de volta, a conversa já tem um retorno vivo (409; VerRetornoVivo diz a data).
+func (q *Queries) AgendarRetorno(ctx context.Context, arg AgendarRetornoParams) (Retorno, error) {
+	row := q.db.QueryRow(ctx, agendarRetorno,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.Motivo,
+		arg.Prometido,
+		arg.ParaQuando,
+		arg.AgendadoPorUsuario,
+	)
+	var i Retorno
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.Motivo,
+		&i.Prometido,
+		&i.ParaQuando,
+		&i.AgendadoPorUsuario,
+		&i.DisparadoEm,
+		&i.CanceladoEm,
+		&i.MotivoCancelamento,
+		&i.CanceladoPorUsuario,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
 const apagarTeto = `-- name: ApagarTeto :execrows
 DELETE FROM tetos_ia WHERE tenant_id = $1
 `
@@ -65,6 +139,126 @@ func (q *Queries) AtendimentoLigado(ctx context.Context, tenantID pgtype.UUID) (
 	var ligado bool
 	err := row.Scan(&ligado)
 	return ligado, err
+}
+
+const cancelarRetorno = `-- name: CancelarRetorno :one
+UPDATE retornos
+SET cancelado_em = now(), motivo_cancelamento = $1::text, cancelado_por_usuario = $2,
+    atualizado_em = now()
+WHERE tenant_id = $3 AND conversa_id = $4 AND disparado_em IS NULL AND cancelado_em IS NULL
+RETURNING id, tenant_id, conversa_id, motivo, prometido, para_quando, agendado_por_usuario, disparado_em, cancelado_em, motivo_cancelamento, cancelado_por_usuario, criado_em, atualizado_em
+`
+
+type CancelarRetornoParams struct {
+	Motivo              string
+	CanceladoPorUsuario pgtype.UUID
+	TenantID            pgtype.UUID
+	ConversaID          pgtype.UUID
+}
+
+// Cenários 9 e 12: cancelado_por_usuario nulo = o agente cancelou. Sem linha, não há vivo: o disparo ganhou a corrida.
+func (q *Queries) CancelarRetorno(ctx context.Context, arg CancelarRetornoParams) (Retorno, error) {
+	row := q.db.QueryRow(ctx, cancelarRetorno,
+		arg.Motivo,
+		arg.CanceladoPorUsuario,
+		arg.TenantID,
+		arg.ConversaID,
+	)
+	var i Retorno
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.Motivo,
+		&i.Prometido,
+		&i.ParaQuando,
+		&i.AgendadoPorUsuario,
+		&i.DisparadoEm,
+		&i.CanceladoEm,
+		&i.MotivoCancelamento,
+		&i.CanceladoPorUsuario,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const cancelarRetornosDaConversa = `-- name: CancelarRetornosDaConversa :many
+UPDATE retornos
+SET cancelado_em = now(), motivo_cancelamento = $1::text, cancelado_por_usuario = $2,
+    atualizado_em = now()
+WHERE tenant_id = $3 AND conversa_id = $4 AND disparado_em IS NULL AND cancelado_em IS NULL
+RETURNING id, conversa_id
+`
+
+type CancelarRetornosDaConversaParams struct {
+	Motivo              string
+	CanceladoPorUsuario pgtype.UUID
+	TenantID            pgtype.UUID
+	ConversaID          pgtype.UUID
+}
+
+type CancelarRetornosDaConversaRow struct {
+	ID         pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+// Cenário 10 (equipe assumiu, opt-out, bloqueio): cancela o vivo, se houver, e devolve o que cancelou para o evento.
+func (q *Queries) CancelarRetornosDaConversa(ctx context.Context, arg CancelarRetornosDaConversaParams) ([]CancelarRetornosDaConversaRow, error) {
+	rows, err := q.db.Query(ctx, cancelarRetornosDaConversa,
+		arg.Motivo,
+		arg.CanceladoPorUsuario,
+		arg.TenantID,
+		arg.ConversaID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CancelarRetornosDaConversaRow
+	for rows.Next() {
+		var i CancelarRetornosDaConversaRow
+		if err := rows.Scan(&i.ID, &i.ConversaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const conversasComRetornoRecente = `-- name: ConversasComRetornoRecente :many
+SELECT DISTINCT conversa_id FROM retornos
+WHERE tenant_id = $1 AND conversa_id = ANY ($2::uuid[]) AND cancelado_em IS NULL
+  AND (disparado_em IS NULL OR disparado_em > now() - interval '24 hours')
+`
+
+type ConversasComRetornoRecenteParams struct {
+	TenantID    pgtype.UUID
+	ConversaIds []pgtype.UUID
+}
+
+// Cenário 11: das conversas da página, as que a automação "sem resposta" não cobra (retorno vivo ou disparado há < 24 h).
+func (q *Queries) ConversasComRetornoRecente(ctx context.Context, arg ConversasComRetornoRecenteParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, conversasComRetornoRecente, arg.TenantID, arg.ConversaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var conversa_id pgtype.UUID
+		if err := rows.Scan(&conversa_id); err != nil {
+			return nil, err
+		}
+		items = append(items, conversa_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const copiarParaRascunho = `-- name: CopiarParaRascunho :one
@@ -630,6 +824,40 @@ func (q *Queries) MarcarAvisoTeto(ctx context.Context, arg MarcarAvisoTetoParams
 	return result.RowsAffected(), nil
 }
 
+const marcarRetornoDisparado = `-- name: MarcarRetornoDisparado :one
+UPDATE retornos
+SET disparado_em = now(), atualizado_em = now()
+WHERE tenant_id = $1 AND id = $2 AND disparado_em IS NULL AND cancelado_em IS NULL AND para_quando <= now()
+RETURNING id, tenant_id, conversa_id, motivo, prometido, para_quando, agendado_por_usuario, disparado_em, cancelado_em, motivo_cancelamento, cancelado_por_usuario, criado_em, atualizado_em
+`
+
+type MarcarRetornoDisparadoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Cenário 5, no job: só o vivo já vencido (um job antigo de retorno remarcado para depois não dispara). Sem linha, não dispara.
+func (q *Queries) MarcarRetornoDisparado(ctx context.Context, arg MarcarRetornoDisparadoParams) (Retorno, error) {
+	row := q.db.QueryRow(ctx, marcarRetornoDisparado, arg.TenantID, arg.ID)
+	var i Retorno
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.Motivo,
+		&i.Prometido,
+		&i.ParaQuando,
+		&i.AgendadoPorUsuario,
+		&i.DisparadoEm,
+		&i.CanceladoEm,
+		&i.MotivoCancelamento,
+		&i.CanceladoPorUsuario,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
 const mudarLigado = `-- name: MudarLigado :one
 WITH antes AS (
     SELECT x.id, x.ligado FROM agentes x
@@ -691,6 +919,49 @@ func (q *Queries) PublicarRascunho(ctx context.Context, arg PublicarRascunhoPara
 	var numero int32
 	err := row.Scan(&numero)
 	return numero, err
+}
+
+const remarcarRetorno = `-- name: RemarcarRetorno :one
+UPDATE retornos
+SET motivo = $1, prometido = $2, para_quando = $3, atualizado_em = now()
+WHERE tenant_id = $4 AND conversa_id = $5 AND disparado_em IS NULL AND cancelado_em IS NULL
+RETURNING id, tenant_id, conversa_id, motivo, prometido, para_quando, agendado_por_usuario, disparado_em, cancelado_em, motivo_cancelamento, cancelado_por_usuario, criado_em, atualizado_em
+`
+
+type RemarcarRetornoParams struct {
+	Motivo     string
+	Prometido  string
+	ParaQuando pgtype.Timestamptz
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+// Cenário 3: muda só o vivo; sem linha, não há retorno vivo (404) ou o disparo ganhou a corrida.
+func (q *Queries) RemarcarRetorno(ctx context.Context, arg RemarcarRetornoParams) (Retorno, error) {
+	row := q.db.QueryRow(ctx, remarcarRetorno,
+		arg.Motivo,
+		arg.Prometido,
+		arg.ParaQuando,
+		arg.TenantID,
+		arg.ConversaID,
+	)
+	var i Retorno
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.Motivo,
+		&i.Prometido,
+		&i.ParaQuando,
+		&i.AgendadoPorUsuario,
+		&i.DisparadoEm,
+		&i.CanceladoEm,
+		&i.MotivoCancelamento,
+		&i.CanceladoPorUsuario,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
 }
 
 const resumoAtendimentos = `-- name: ResumoAtendimentos :one
@@ -872,6 +1143,68 @@ func (q *Queries) TravarConversa(ctx context.Context, arg TravarConversaParams) 
 	var travou bool
 	err := row.Scan(&travou)
 	return travou, err
+}
+
+const verRetorno = `-- name: VerRetorno :one
+SELECT id, tenant_id, conversa_id, motivo, prometido, para_quando, agendado_por_usuario, disparado_em, cancelado_em, motivo_cancelamento, cancelado_por_usuario, criado_em, atualizado_em FROM retornos WHERE tenant_id = $1 AND id = $2
+`
+
+type VerRetornoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// O job do disparo lê o retorno em qualquer estado para decidir (cancelado, disparado, remarcado para depois).
+func (q *Queries) VerRetorno(ctx context.Context, arg VerRetornoParams) (Retorno, error) {
+	row := q.db.QueryRow(ctx, verRetorno, arg.TenantID, arg.ID)
+	var i Retorno
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.Motivo,
+		&i.Prometido,
+		&i.ParaQuando,
+		&i.AgendadoPorUsuario,
+		&i.DisparadoEm,
+		&i.CanceladoEm,
+		&i.MotivoCancelamento,
+		&i.CanceladoPorUsuario,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const verRetornoVivo = `-- name: VerRetornoVivo :one
+SELECT id, tenant_id, conversa_id, motivo, prometido, para_quando, agendado_por_usuario, disparado_em, cancelado_em, motivo_cancelamento, cancelado_por_usuario, criado_em, atualizado_em FROM retornos
+WHERE tenant_id = $1 AND conversa_id = $2 AND disparado_em IS NULL AND cancelado_em IS NULL
+`
+
+type VerRetornoVivoParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+func (q *Queries) VerRetornoVivo(ctx context.Context, arg VerRetornoVivoParams) (Retorno, error) {
+	row := q.db.QueryRow(ctx, verRetornoVivo, arg.TenantID, arg.ConversaID)
+	var i Retorno
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.Motivo,
+		&i.Prometido,
+		&i.ParaQuando,
+		&i.AgendadoPorUsuario,
+		&i.DisparadoEm,
+		&i.CanceladoEm,
+		&i.MotivoCancelamento,
+		&i.CanceladoPorUsuario,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
 }
 
 const vetosDoResumo = `-- name: VetosDoResumo :many

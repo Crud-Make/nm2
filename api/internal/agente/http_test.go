@@ -41,6 +41,7 @@ type ambiente struct {
 	h                http.Handler
 	tenantA, tenantB pgtype.UUID
 	canais           map[pgtype.UUID]bool // tenant com canal conectado
+	sessoes          sessoesFalsas
 }
 
 func novoTenant(t *testing.T, pool *pgxpool.Pool) pgtype.UUID {
@@ -79,7 +80,7 @@ func novoAmbienteComChave(t *testing.T, temChaveIA bool) ambiente {
 		"atend-a": {TenantID: a.tenantA, UsuarioID: novoUsuario(t, pool, a.tenantA, "Atendente A"), Papel: sessao.Atendente},
 		"admin-b": {TenantID: a.tenantB, UsuarioID: novoUsuario(t, pool, a.tenantB, "Admin B"), Papel: sessao.Admin},
 	}
-	a.h = servidor.New(nil, "dev", a.m.Rotas(v)...)
+	a.h, a.sessoes = servidor.New(nil, "dev", a.m.Rotas(v)...), v
 	return a
 }
 

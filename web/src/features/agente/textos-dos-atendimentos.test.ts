@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { fraseDoVeto, nomeDaFerramenta, nomeDoVeto } from "./textos-dos-atendimentos";
 
 // códigos de verdade do servidor; quem acrescentar um lá acrescenta aqui e o texto de produto
-// vetos: api/internal/agente/vetos.go (Veto*)
+// vetos: api/internal/agente/vetos.go e vetos_retorno.go (Veto*)
 const VETOS = [
   "atendimento",
   "janela",
@@ -11,6 +11,7 @@ const VETOS = [
   "termo_interno",
   "repeticao",
   "nega_automatico",
+  "promessa_de_retorno",
 ];
 // ferramentas: api/internal/agente/ferramentas.go e conhecimento.go (ferramenta*)
 const FERRAMENTAS = [
@@ -21,6 +22,9 @@ const FERRAMENTAS = [
   "consultar_conhecimento",
   "confirmar_cpf",
   "consultar_processos",
+  "agendar_retorno",
+  "remarcar_retorno",
+  "cancelar_retorno",
 ];
 
 describe("textos dos atendimentos", () => {

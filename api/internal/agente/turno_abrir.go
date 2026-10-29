@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
@@ -40,9 +41,13 @@ type execucao struct {
 	uso                 ia.Uso
 	resultado           string
 	motivo              motivo
-	ensaio              bool     // o teste da tela (cenário 31): todo efeito de chamar e passar confere ensaio
-	respostas           []string // no ensaio, o que responder_cliente teria enviado
-	material            []string // trechos do material consultados no turno, que o veto de promessa vê (spec 027)
+	ensaio              bool                  // o teste da tela (cenário 31): todo efeito de chamar e passar confere ensaio
+	respostas           []string              // no ensaio, o que responder_cliente teria enviado
+	material            []string              // trechos do material consultados no turno, que o veto de promessa vê (spec 027)
+	fila                *river.Client[pgx.Tx] // agenda o disparo do retorno; nil no ensaio
+	retorno             *Retorno              // o retorno vivo, que o modelo vê no contexto (spec 028, cenário 9)
+	agendouRetorno      bool                  // agendou ou remarcou neste turno: a promessa de retorno passa (cenário 4)
+	combinado           *Retorno              // no turno do disparo, o retorno que chegou a hora (cenário 5)
 }
 
 func (e *execucao) encerrar(resultado string, m motivo) { e.resultado, e.motivo = resultado, m }
@@ -91,17 +96,21 @@ func (t *Turno) abrir(ctx context.Context, tenant, conv pgtype.UUID, inicio time
 	return e, t.preparar(ctx, e)
 }
 
-// preparar aplica os filtros sem modelo (cenário 3) e lê as últimas saídas.
+// preparar aplica os filtros sem modelo (cenário 3), lê as últimas saídas e o retorno agendado. O contato que pediu
+// para parar perde o retorno (spec 028, cenário 10).
 func (t *Turno) preparar(ctx context.Context, e *execucao) error {
 	if resultado, m := filtro(e.c); resultado != "" {
 		e.encerrar(resultado, m)
+		if m == fimBloqueado {
+			return cancelarPeloSistema(ctx, t.Pool, e.tenant, e.conv, canceladoOptOut)
+		}
 		return nil
 	}
 	var err error
 	if e.saidas, err = conversa.UltimasSaidas(ctx, t.Pool, e.tenant, e.conv); err != nil {
 		return fmt.Errorf("últimas saídas: %w", err)
 	}
-	return nil
+	return t.lerRetorno(ctx, e)
 }
 
 // filtro devolve o resultado e o motivo de um turno que termina sem modelo; vazio é seguir.

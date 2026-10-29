@@ -15,11 +15,11 @@ import (
 const MotivoPodePedirParaParar = "Cliente pode ter pedido para parar"
 
 // TratarOptOut roda na transação da mensagem recebida (nova): pedido claro bloqueia o contato, mesmo já
-// bloqueado; pedido provável só passa a conversa ao humano.
-func TratarOptOut(ctx context.Context, tx pgx.Tx, m Mensagem, mensagemID pgtype.UUID, texto string) error {
+// bloqueado (bloqueou=true); pedido provável só passa a conversa ao humano.
+func TratarOptOut(ctx context.Context, tx pgx.Tx, m Mensagem, mensagemID pgtype.UUID, texto string) (bloqueou bool, err error) {
 	switch contato.Detectar(texto) {
 	case contato.Inequivoco:
-		return contato.Bloquear(ctx, tx, m.TenantID, m.ContatoID, mensagemID)
+		return true, contato.Bloquear(ctx, tx, m.TenantID, m.ContatoID, mensagemID)
 	case contato.Provavel:
 		// Só a conversa do número que recebeu: a do mesmo cliente em outro número fica como está.
 		ids, err := db.New(tx).PassarAoHumanoPelaMensagem(ctx, db.PassarAoHumanoPelaMensagemParams{
@@ -27,10 +27,10 @@ func TratarOptOut(ctx context.Context, tx pgx.Tx, m Mensagem, mensagemID pgtype.
 			TenantID: m.TenantID, MensagemID: mensagemID,
 		})
 		if err != nil {
-			return fmt.Errorf("passar ao humano: %w", err)
+			return false, fmt.Errorf("passar ao humano: %w", err)
 		}
-		return abrirAguardando(ctx, tx, m.TenantID, MotivoPodePedirParaParar, ids)
+		return false, abrirAguardando(ctx, tx, m.TenantID, MotivoPodePedirParaParar, ids)
 	case contato.NaoPede:
 	}
-	return nil
+	return false, nil
 }

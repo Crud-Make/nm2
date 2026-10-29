@@ -454,6 +454,22 @@ type RegrasAutomacao struct {
 	CriadaEm      pgtype.Timestamptz
 }
 
+type Retorno struct {
+	ID                  pgtype.UUID
+	TenantID            pgtype.UUID
+	ConversaID          pgtype.UUID
+	Motivo              string
+	Prometido           string
+	ParaQuando          pgtype.Timestamptz
+	AgendadoPorUsuario  pgtype.UUID
+	DisparadoEm         pgtype.Timestamptz
+	CanceladoEm         pgtype.Timestamptz
+	MotivoCancelamento  pgtype.Text
+	CanceladoPorUsuario pgtype.UUID
+	CriadoEm            pgtype.Timestamptz
+	AtualizadoEm        pgtype.Timestamptz
+}
+
 type Reunio struct {
 	ID                pgtype.UUID
 	TenantID          pgtype.UUID
@@ -556,6 +572,7 @@ type TurnosAgente struct {
 	TerminadoEm       pgtype.Timestamptz
 	VersaoID          pgtype.UUID
 	FalhasFerramentas []byte
+	RetornoID         pgtype.UUID
 }
 
 type UltimoEnvioAutomacao struct {
