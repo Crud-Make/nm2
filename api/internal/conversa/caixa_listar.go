@@ -45,7 +45,7 @@ func (m *Modulo) listar(w http.ResponseWriter, r *http.Request) {
 	responder(w, http.StatusOK, corpo)
 }
 
-// filtroDaURL valida a query; aba, canal, tipo, naoLidas, parada, comConsulta, numero, modoEtiquetas ou limite fora do contrato
+// filtroDaURL valida a query; aba, canal, tipo, naoLidas, parada, comConsulta, numero, agente, modoEtiquetas ou limite fora do contrato
 // dão 400. Quem está logado vem da sessão: é o dono da aba Minhas.
 func filtroDaURL(r *http.Request) (Filtro, error) {
 	q := r.URL.Query()
@@ -83,10 +83,15 @@ func boolDaURL(v string) (bool, error) {
 	return b, nil
 }
 
-// numeroEModoDaURL lê o número WhatsApp (uuid) e o modo das etiquetas (e, o padrão, ou ou).
+// numeroEModoDaURL lê o número WhatsApp e o agente criado (uuids) e o modo das etiquetas (e, o padrão, ou ou).
 func numeroEModoDaURL(q url.Values, f *Filtro) error {
 	if v := q.Get("numero"); v != "" {
 		if err := f.Numero.Scan(v); err != nil {
+			return ErrFiltroInvalido
+		}
+	}
+	if v := q.Get("agente"); v != "" {
+		if err := f.Agente.Scan(v); err != nil {
 			return ErrFiltroInvalido
 		}
 	}

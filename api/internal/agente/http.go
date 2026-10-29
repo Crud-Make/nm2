@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -42,6 +43,7 @@ type Montagem struct {
 	Nomes          NomesDeUsuarios
 	// TetoPadraoDolares é o mesmo do turno: o uso do mês e o teste conferem o teto (spec 023).
 	TetoPadraoDolares float64
+	CopiarMaterial    CopiarMaterial // o duplicar copia as fontes do agente (spec 029, cenário 5)
 }
 
 // Modulo é a porta das rotas de configuração dos agentes; o main o monta.
@@ -53,6 +55,7 @@ type Modulo struct {
 	canalConectado CanalConectado
 	nomes          NomesDeUsuarios
 	consumo        consumo
+	copiarMaterial CopiarMaterial
 	agora          func() time.Time
 }
 
@@ -60,7 +63,7 @@ type Modulo struct {
 func New(mt Montagem) *Modulo {
 	return &Modulo{pool: mt.Pool, nicho: mt.Nicho, temChaveIA: mt.TemChaveIA, turno: mt.Turno,
 		canalConectado: mt.CanalConectado, nomes: mt.Nomes, consumo: novoConsumo(mt.Pool, mt.TetoPadraoDolares),
-		agora: time.Now}
+		copiarMaterial: mt.CopiarMaterial, agora: time.Now}
 }
 
 // Rotas devolve as rotas da tela Agente; o x-limites de cada uma está no contrato.
@@ -82,7 +85,7 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 			Handler: limitarCorpo(corpoMaxTestar, sessao.Proteger(v, sessao.Admin, limite.Novo(10, time.Minute), m.testarHTTP))},
 		{Metodo: http.MethodGet, Caminho: "/v1/agentes/uso-do-mes",
 			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), m.usoDoMesHTTP)},
-	}, m.rotasAtendimentos(v)...)
+	}, append(m.rotasAtendimentos(v), m.rotasCadastro(v)...)...)
 }
 
 func (m *Modulo) listarHTTP(w http.ResponseWriter, r *http.Request) {
@@ -103,7 +106,7 @@ func (m *Modulo) ligarHTTP(w http.ResponseWriter, r *http.Request) {
 	var corpo struct {
 		Ligado *bool `json:"ligado"`
 	}
-	if !lerCorpo(w, r, corpoMaxLigado, &corpo) {
+	if !m.agenteDoCaminho(w, r) || !lerCorpo(w, r, corpoMaxLigado, &corpo) {
 		return
 	}
 	if corpo.Ligado == nil {
@@ -155,6 +158,15 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 	switch {
 	case errors.Is(err, ErrVersaoNaoExiste):
 		sessao.Problema(w, http.StatusNotFound, "versao nao encontrada")
+		return
+	case errors.Is(err, ErrAgenteNaoExiste):
+		sessao.Problema(w, http.StatusNotFound, "agente nao encontrado")
+		return
+	case errors.Is(err, ErrNomeEmUso):
+		sessao.Problema(w, http.StatusConflict, "Já existe um agente com esse nome")
+		return
+	case errors.Is(err, ErrLimiteDeAgentes):
+		sessao.Problema(w, http.StatusConflict, fmt.Sprintf("O escritório já tem %d agentes; arquive um para criar outro", maxCriados))
 		return
 	case errors.Is(err, ErrPapelInvalido):
 		sessao.Problema(w, http.StatusBadRequest, "papel invalido")

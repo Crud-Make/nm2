@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -20,13 +22,19 @@ type versaoJSON struct {
 }
 
 type agenteJSON struct {
-	Papel            string      `json:"papel"`
-	Ligado           bool        `json:"ligado"`
-	VersaoPublicada  int32       `json:"versaoPublicada"`
-	Publicada        versaoJSON  `json:"publicada"`
-	Rascunho         *versaoJSON `json:"rascunho,omitempty"`
-	PalavrasDoNicho  []string    `json:"palavrasDoNicho"`
-	BloqueioPublicar string      `json:"bloqueioPublicar,omitempty"`
+	Papel            string       `json:"papel"`
+	ID               *pgtype.UUID `json:"id,omitempty"`
+	Nome             string       `json:"nome,omitempty"`
+	Assunto          string       `json:"assunto,omitempty"`
+	Exemplos         []string     `json:"exemplos,omitempty"`
+	Numeros          *numerosJSON `json:"numeros,omitempty"`
+	ArquivadoEm      *time.Time   `json:"arquivadoEm,omitempty"`
+	Ligado           bool         `json:"ligado"`
+	VersaoPublicada  int32        `json:"versaoPublicada"`
+	Publicada        versaoJSON   `json:"publicada"`
+	Rascunho         *versaoJSON  `json:"rascunho,omitempty"`
+	PalavrasDoNicho  []string     `json:"palavrasDoNicho"`
+	BloqueioPublicar string       `json:"bloqueioPublicar,omitempty"`
 }
 
 func versaoParaJSON(v Versao) versaoJSON {
@@ -45,6 +53,13 @@ func paraJSON(a Agente) agenteJSON {
 		r := versaoParaJSON(*a.Rascunho)
 		j.Rascunho = &r
 	}
+	if a.Papel == PapelCriado {
+		id, n := a.ID, a.Numeros.paraJSON()
+		j.ID, j.Nome, j.Assunto, j.Exemplos, j.Numeros = &id, a.Cadastro.Nome, a.Cadastro.Assunto, a.Cadastro.Exemplos, &n
+	}
+	if !a.ArquivadoEm.IsZero() {
+		j.ArquivadoEm = &a.ArquivadoEm
+	}
 	return j
 }
 
@@ -53,7 +68,7 @@ func (m *Modulo) salvarRascunhoHTTP(w http.ResponseWriter, r *http.Request) {
 		Instrucoes *string   `json:"instrucoes"`
 		Palavras   *[]string `json:"palavras"`
 	}
-	if !lerCorpo(w, r, corpoMaxRascunho, &corpo) {
+	if !m.agenteDoCaminho(w, r) || !lerCorpo(w, r, corpoMaxRascunho, &corpo) {
 		return
 	}
 	if corpo.Instrucoes == nil || corpo.Palavras == nil {
@@ -80,6 +95,9 @@ func (m *Modulo) publicarHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Modulo) reverterHTTP(w http.ResponseWriter, r *http.Request) {
+	if !m.agenteDoCaminho(w, r) {
+		return
+	}
 	numero, err := strconv.ParseInt(r.PathValue("numero"), 10, 32)
 	if err != nil || numero < 1 {
 		sessao.Problema(w, http.StatusBadRequest, "numero invalido")

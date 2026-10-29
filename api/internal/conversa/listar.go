@@ -40,6 +40,7 @@ type Filtro struct {
 	Tipo        string      // "" (todos), TipoLead ou TipoCliente
 	Parada      bool        // só em risco ou críticas, na ordem da spec 015, item 10
 	ComConsulta bool        // só as com consulta à equipe aberta (spec 021, cenário 12)
+	Agente      pgtype.UUID // agente criado da conversa (spec 029, cenário 15); zero não filtra
 	Cursor      Cursor
 	Limite      int
 }
@@ -66,6 +67,8 @@ type Resumo struct {
 	CanalWhatsappID  pgtype.UUID // número WhatsApp da conversa; nulo no Instagram
 	TipoContato      string      // TipoLead ou TipoCliente
 	Parada           *Parada     // nil: em dia
+	AgenteID         pgtype.UUID // agente criado que atende; zero = Atendimento geral (spec 029)
+	AgenteNome       string
 }
 
 // PaginaConversas traz a página e o cursor da próxima, vazio quando acabou.
@@ -138,7 +141,7 @@ func buscarConversas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f
 	p := db.ListarConversasParams{
 		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
 		Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu,
-		Tipo: textoOuNulo(f.Tipo), ComConsulta: f.ComConsulta, Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,
+		Tipo: textoOuNulo(f.Tipo), ComConsulta: f.ComConsulta, Agente: f.Agente, Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,
 	}
 	p.Atendimento, p.AssumidaPor = corteDaAba(f)
 	linhas, err := q.ListarConversas(ctx, p)
@@ -169,7 +172,7 @@ func buscarFila(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filt
 	linhas, err := q.ListarFila(ctx, db.ListarFilaParams{
 		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
 		Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu,
-		Tipo: textoOuNulo(f.Tipo), ComConsulta: f.ComConsulta, Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,
+		Tipo: textoOuNulo(f.Tipo), ComConsulta: f.ComConsulta, Agente: f.Agente, Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listar fila: %w", err)
@@ -215,5 +218,6 @@ func resumoDe(l db.ListarConversasRow) Resumo {
 		ClienteBloqueado: l.ClienteBloqueado, Origem: l.Origem.String,
 		Etiquetas: semNil(l.Etiquetas), CanalWhatsappID: l.CanalWhatsappID,
 		TipoContato: l.TipoContato, Parada: paradaDe(l.ParadaFaixa, l.ParadaMotivo, l.UltimaRealDirecao, l.ParadaDesde),
+		AgenteID: l.AgenteID, AgenteNome: l.AgenteNome.String,
 	}
 }

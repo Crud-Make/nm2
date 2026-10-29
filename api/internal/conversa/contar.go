@@ -29,7 +29,7 @@ func ContarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 	}
 	r, err := db.New(b).ContarConversas(ctx, db.ContarConversasParams{
 		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Tipo: textoOuNulo(f.Tipo),
-		SoParadas: f.Parada, ComConsulta: f.ComConsulta, Janela: janelaSQL(), Numero: f.Numero,
+		SoParadas: f.Parada, ComConsulta: f.ComConsulta, Agente: f.Agente, Janela: janelaSQL(), Numero: f.Numero,
 		Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu, UsuarioID: f.UsuarioID,
 	})
 	if err != nil {

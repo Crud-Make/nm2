@@ -32,10 +32,11 @@ type Contexto struct {
 	Mensagens       []MensagemDoContexto
 	Notas           []string
 	UltimaEntradaID pgtype.UUID
-	UltimaEntradaEm time.Time // zero: o cliente nunca escreveu
-	// O "digitando" da Meta precisa do wamid da última entrada e do número da conversa.
+	UltimaEntradaEm time.Time   // zero: o cliente nunca escreveu
+	CanalWhatsappID pgtype.UUID // número da conversa; nulo no Instagram (o roteador filtra por ele, spec 029)
+	AgenteID        pgtype.UUID // agente criado que atende a conversa; zero = Atendimento geral (spec 029)
+	// O "digitando" da Meta precisa do wamid da última entrada.
 	ultimaEntradaIDExterno string
-	canalWhatsappID        pgtype.UUID
 }
 
 // MensagemDoContexto é uma mensagem já em texto: a mídia vira o nome dela entre colchetes ("[áudio]").
@@ -84,7 +85,7 @@ func contextoDe(l db.ContextoDoAgenteRow) (Contexto, error) {
 		Bloqueado: l.Bloqueado, CanalCaiu: l.CanalCaiu, JanelaAberta: l.JanelaAbertaAte.Valid && l.JanelaAbertaAte.Time.After(time.Now()),
 		Resumo: l.Resumo, Compromissos: compromissos,
 		UltimaEntradaID: l.UltimaEntradaID, UltimaEntradaEm: l.UltimaEntradaEm.Time,
-		ultimaEntradaIDExterno: l.UltimaEntradaIDExterno.String, canalWhatsappID: l.CanalWhatsappID,
+		ultimaEntradaIDExterno: l.UltimaEntradaIDExterno.String, CanalWhatsappID: l.CanalWhatsappID, AgenteID: l.AgenteID,
 	}, nil
 }
 

@@ -29,9 +29,10 @@ type execucao struct {
 	tenant, conv, turno pgtype.UUID
 	c                   conversa.Contexto
 	papel               db.LerPapelParaTurnoRow
-	rajada              []string // as entradas depois da última saída: o que o turno responde
-	audio               bool     // a rajada tem áudio, que o modelo ainda não lê
-	saidas              []string // as últimas saídas, a mais nova primeiro (veto de repetição e aviso)
+	agente              pgtype.UUID // o agente criado que responde (spec 029); zero = Atendimento geral
+	rajada              []string    // as entradas depois da última saída: o que o turno responde
+	audio               bool        // a rajada tem áudio, que o modelo ainda não lê
+	saidas              []string    // as últimas saídas, a mais nova primeiro (veto de repetição e aviso)
 	inicio              time.Time
 	enviadas            int
 	vetos               []string
@@ -50,6 +51,14 @@ type execucao struct {
 	combinado           *Retorno              // no turno do disparo, o retorno que chegou a hora (cenário 5)
 	consulta            *Consulta             // a consulta à equipe aberta, que o modelo vê no contexto (spec 021, cenários 8 e 9)
 	resposta            *RespostaDaEquipe     // no turno da resposta da equipe, a decisão a levar ao cliente (spec 021, cenário 7)
+}
+
+// chave é a do agente que responde, como a base de conhecimento a lê: o id do criado ou o papel Atendimento.
+func (e *execucao) chave() string {
+	if e.agente.Valid {
+		return e.agente.String()
+	}
+	return PapelAtendimento
 }
 
 func (e *execucao) encerrar(resultado string, m motivo) { e.resultado, e.motivo = resultado, m }
@@ -74,17 +83,12 @@ func (t *Turno) abrir(ctx context.Context, tenant, conv pgtype.UUID, inicio time
 	if err != nil {
 		return nil, fmt.Errorf("contexto do turno: %w", err)
 	}
-	q := db.New(t.Pool)
-	papel, err := q.LerPapelParaTurno(ctx, db.LerPapelParaTurnoParams{TenantID: tenant, Papel: PapelAtendimento})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !papel.Ligado) {
-		slog.InfoContext(ctx, "agente: turno filtrado", "motivo", "agente desligado")
-		return nil, nil
+	r, err := t.quemResponde(ctx, tenant, conv, c)
+	if r == nil || err != nil {
+		return nil, err
 	}
-	if err != nil {
-		return nil, fmt.Errorf("ler papel do turno: %w", err)
-	}
-	turno, err := q.AbrirTurno(ctx, db.AbrirTurnoParams{
-		TenantID: tenant, ConversaID: conv, MensagemGatilhoID: c.UltimaEntradaID, VersaoID: papel.VersaoID,
+	turno, err := db.New(t.Pool).AbrirTurno(ctx, db.AbrirTurnoParams{
+		TenantID: tenant, ConversaID: conv, MensagemGatilhoID: c.UltimaEntradaID, VersaoID: r.papel.VersaoID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		slog.InfoContext(ctx, "agente: turno filtrado", "motivo", "mensagem já respondida")
@@ -93,9 +97,29 @@ func (t *Turno) abrir(ctx context.Context, tenant, conv pgtype.UUID, inicio time
 	if err != nil {
 		return nil, fmt.Errorf("abrir turno: %w", err)
 	}
-	e := &execucao{tenant: tenant, conv: conv, turno: turno, c: c, papel: papel, inicio: inicio, contaVeto: map[string]int{}}
+	e := &execucao{tenant: tenant, conv: conv, turno: turno, c: c, papel: r.papel, agente: r.agente, inicio: inicio, contaVeto: map[string]int{}}
+	e.somar(r.uso) // o gasto da escolha soma no turno e no consumo do mês (spec 023)
+	t.registrarEscolha(ctx, e, *r)
 	e.rajada, e.audio = rajada(c.Mensagens)
 	return e, t.preparar(ctx, e)
+}
+
+// quemResponde lê o Atendimento (desligado, nil: ninguém responde) e passa pelo roteador da spec 029;
+// turno que o filtro vai encerrar não gasta com a escolha.
+func (t *Turno) quemResponde(ctx context.Context, tenant, conv pgtype.UUID, c conversa.Contexto) (*decisao, error) {
+	papel, err := db.New(t.Pool).LerPapelParaTurno(ctx, db.LerPapelParaTurnoParams{TenantID: tenant, Papel: PapelAtendimento})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !papel.Ligado) {
+		slog.InfoContext(ctx, "agente: turno filtrado", "motivo", "agente desligado")
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("ler papel do turno: %w", err)
+	}
+	if resultado, _ := filtro(c); resultado != "" {
+		return &decisao{papel: papel}, nil
+	}
+	r, err := t.rotear(ctx, tenant, conv, c, papel)
+	return &r, err
 }
 
 // preparar aplica os filtros sem modelo (cenário 3), lê as últimas saídas, o retorno agendado e a consulta aberta.

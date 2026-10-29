@@ -60,6 +60,15 @@ func garantir(t *testing.T, q *db.Queries, tenant pgtype.UUID) int64 {
 	return n
 }
 
+func idDe(t *testing.T, q *db.Queries, tenant pgtype.UUID, papel string) pgtype.UUID {
+	t.Helper()
+	id, err := q.IDDoPapel(t.Context(), db.IDDoPapelParams{TenantID: tenant, Papel: papel})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 func TestGarantirPapeisIdempotente(t *testing.T) {
 	_, q, a, _ := preparar(t)
 	if n := garantir(t, q, a); n != 2 {
@@ -97,7 +106,7 @@ func TestAgentesIsolamentoDeTenant(t *testing.T) {
 	if _, err := q.LerPapelParaTurno(t.Context(), db.LerPapelParaTurnoParams{TenantID: b, Papel: "atendimento"}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("tenant B não lê o papel do A: %v", err)
 	}
-	if _, err := q.MudarLigado(t.Context(), db.MudarLigadoParams{TenantID: b, Papel: "atendimento", Ligado: true}); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := q.MudarLigado(t.Context(), db.MudarLigadoParams{TenantID: b, AgenteID: idDe(t, q, a, "atendimento"), Ligado: true}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("tenant B não liga o papel do A: %v", err)
 	}
 
@@ -128,7 +137,7 @@ func TestMudarLigadoDizSeMudou(t *testing.T) {
 	_, q, a, _ := preparar(t)
 	garantir(t, q, a)
 	for _, c := range []struct{ ligado, mudou bool }{{true, true}, {true, false}, {false, true}} {
-		r, err := q.MudarLigado(t.Context(), db.MudarLigadoParams{TenantID: a, Papel: "operador", Ligado: c.ligado})
+		r, err := q.MudarLigado(t.Context(), db.MudarLigadoParams{TenantID: a, AgenteID: idDe(t, q, a, "operador"), Ligado: c.ligado})
 		if err != nil || r.Ligado != c.ligado || r.Mudou != c.mudou {
 			t.Fatalf("ligar %v: %+v %v", c.ligado, r, err)
 		}
@@ -255,7 +264,7 @@ func TestAtendimentoLigado(t *testing.T) {
 	if ligado(a) {
 		t.Fatal("papel nasce desligado")
 	}
-	if _, err := q.MudarLigado(t.Context(), db.MudarLigadoParams{TenantID: a, Papel: "atendimento", Ligado: true}); err != nil {
+	if _, err := q.MudarLigado(t.Context(), db.MudarLigadoParams{TenantID: a, AgenteID: idDe(t, q, a, "atendimento"), Ligado: true}); err != nil {
 		t.Fatal(err)
 	}
 	if !ligado(a) || ligado(b) {

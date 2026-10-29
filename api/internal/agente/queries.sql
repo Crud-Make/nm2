@@ -10,7 +10,7 @@ WITH novos AS MATERIALIZED (
 ), criados AS (
     INSERT INTO agentes (id, tenant_id, papel, versao_publicada_id)
     SELECT n.agente_id, sqlc.arg(tenant_id)::uuid, n.papel, n.versao_id FROM novos n
-    ON CONFLICT (tenant_id, papel) DO NOTHING
+    ON CONFLICT (tenant_id, papel) WHERE papel <> 'criado' DO NOTHING
     RETURNING id, papel
 )
 INSERT INTO versoes_agente (id, tenant_id, agente_id, numero, status, instrucoes, palavras_passagem, publicada_em)
@@ -19,17 +19,23 @@ FROM criados c
 JOIN novos n ON n.agente_id = c.id;
 
 -- name: ListarPapeis :many
-SELECT a.papel, a.ligado, v.numero AS versao_publicada
+-- Papéis do sistema e agentes criados (spec 029): sistema primeiro, depois os criados ativos e os arquivados por último.
+-- nome, assunto e exemplos só vêm nos criados; numeros = os de agentes_numeros (vale quando todos_os_numeros é falso).
+SELECT a.id, a.papel, a.ligado, v.numero AS versao_publicada, a.nome, a.assunto, a.exemplos, a.arquivado_em,
+       a.todos_os_numeros, a.atende_instagram,
+       ARRAY(SELECT n.canal_whatsapp_id FROM agentes_numeros n
+             WHERE n.tenant_id = a.tenant_id AND n.agente_id = a.id
+             ORDER BY n.canal_whatsapp_id)::uuid[] AS numeros
 FROM agentes a
 JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.id = a.versao_publicada_id
 WHERE a.tenant_id = sqlc.arg(tenant_id)
-ORDER BY a.papel;
+ORDER BY a.papel = 'criado', a.arquivado_em IS NOT NULL, a.papel, lower(a.nome), a.id;
 
 -- name: MudarLigado :one
--- Sem linha de volta: o papel não existe no tenant. mudou vem do valor de antes, para o evento sair só quando trocou.
+-- Sem linha de volta: o agente não existe no tenant. mudou vem do valor de antes, para o evento sair só quando trocou.
 WITH antes AS (
     SELECT x.id, x.ligado FROM agentes x
-    WHERE x.tenant_id = sqlc.arg(tenant_id) AND x.papel = sqlc.arg(papel)
+    WHERE x.tenant_id = sqlc.arg(tenant_id) AND x.id = sqlc.arg(agente_id)
     FOR UPDATE
 )
 UPDATE agentes a SET ligado = sqlc.arg(ligado)
@@ -99,7 +105,7 @@ SELECT EXISTS (
 -- name: LerVersoesAtuais :many
 -- A tela "Agente": de cada papel do tenant, a versão publicada e o rascunho, quando há. Quem criou e quem publicou
 -- vêm como id (nulo na versão do sistema); o nome sai do módulo usuario (usuarios é dele, decisão 003).
-SELECT a.papel, v.numero, v.status, v.instrucoes, v.palavras_passagem, v.criada_por, v.criada_em,
+SELECT a.id AS agente_id, a.papel, v.numero, v.status, v.instrucoes, v.palavras_passagem, v.criada_por, v.criada_em,
        v.publicada_por, v.publicada_em
 FROM agentes a
 JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.agente_id = a.id
@@ -108,9 +114,9 @@ ORDER BY a.papel, v.numero;
 
 -- name: TravarAgente :one
 -- Primeiro comando da transação que salva, publica ou reverte: quem chega depois espera, e o comando seguinte já lê
--- o que o primeiro gravou (Read Committed tira foto nova a cada comando). Sem linha de volta: o papel não existe no tenant.
+-- o que o primeiro gravou (Read Committed tira foto nova a cada comando). Sem linha de volta: o agente não existe no tenant.
 SELECT id, versao_publicada_id FROM agentes
-WHERE tenant_id = sqlc.arg(tenant_id) AND papel = sqlc.arg(papel)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(agente_id)
 FOR UPDATE;
 
 -- name: SalvarRascunho :one
@@ -162,11 +168,10 @@ WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(agente_id)
 RETURNING publicada.numero;
 
 -- name: ListarVersoes :many
--- Histórico (cenário 30): as 50 mais novas do papel no tenant; quem criou e publicou como id, como em LerVersoesAtuais.
+-- Histórico (cenário 30): as 50 mais novas do agente no tenant; quem criou e publicou como id, como em LerVersoesAtuais.
 SELECT v.numero, v.status, v.instrucoes, v.palavras_passagem, v.criada_por, v.criada_em, v.publicada_por, v.publicada_em
-FROM agentes a
-JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.agente_id = a.id
-WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.papel = sqlc.arg(papel)
+FROM versoes_agente v
+WHERE v.tenant_id = sqlc.arg(tenant_id) AND v.agente_id = sqlc.arg(agente_id)
 ORDER BY v.numero DESC
 LIMIT 50;
 
@@ -208,7 +213,8 @@ DELETE FROM tetos_ia WHERE tenant_id = sqlc.arg(tenant_id);
 
 -- name: ListarAtendimentos :many
 -- Spec 024, cenários 2-4: o mais novo primeiro, pelo cursor (iniciado_em, id); sem cursor, a primeira página.
--- resultado nulo = todos. O nome do contato vem do módulo conversa (ContatosDasConversas).
+-- resultado nulo = todos. O nome do contato vem do módulo conversa (ContatosDasConversas). agente (spec 029): só os
+-- turnos que leram uma versão dele; o turno guarda a versão do agente que respondeu.
 SELECT t.id, t.conversa_id, t.resultado, t.motivo, t.vetos, t.ferramentas, v.numero AS versao, t.iniciado_em,
        t.terminado_em
 FROM turnos_agente t
@@ -216,6 +222,7 @@ LEFT JOIN versoes_agente v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
 WHERE t.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(resultado)::text IS NULL OR t.resultado = sqlc.narg(resultado)::text)
   AND (sqlc.narg(conversa_id)::uuid IS NULL OR t.conversa_id = sqlc.narg(conversa_id)::uuid)
+  AND (sqlc.narg(agente)::uuid IS NULL OR v.agente_id = sqlc.narg(agente)::uuid)
   AND (sqlc.narg(antes_em)::timestamptz IS NULL
        OR (t.iniciado_em, t.id) < (sqlc.narg(antes_em)::timestamptz, sqlc.narg(antes_id)::uuid))
 ORDER BY t.iniciado_em DESC, t.id DESC
@@ -230,28 +237,38 @@ LEFT JOIN versoes_agente v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
 WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.id = sqlc.arg(id);
 
 -- name: ResumoAtendimentos :one
--- Cenário 1, desde uma data: em andamento conta no total e fica fora das quatro contagens.
+-- Cenário 1, desde uma data: em andamento conta no total e fica fora das quatro contagens. agente: como em
+-- ListarAtendimentos (spec 029).
 SELECT count(*) AS total,
-       count(*) FILTER (WHERE resultado = 'respondeu') AS respondeu,
-       count(*) FILTER (WHERE resultado = 'passou') AS passou,
-       count(*) FILTER (WHERE resultado = 'filtrado') AS filtrado,
-       count(*) FILTER (WHERE resultado = 'falhou') AS falhou
-FROM turnos_agente
-WHERE tenant_id = sqlc.arg(tenant_id) AND iniciado_em >= sqlc.arg(desde)::timestamptz;
+       count(*) FILTER (WHERE t.resultado = 'respondeu') AS respondeu,
+       count(*) FILTER (WHERE t.resultado = 'passou') AS passou,
+       count(*) FILTER (WHERE t.resultado = 'filtrado') AS filtrado,
+       count(*) FILTER (WHERE t.resultado = 'falhou') AS falhou
+FROM turnos_agente t
+WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.iniciado_em >= sqlc.arg(desde)::timestamptz
+  AND (sqlc.narg(agente)::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM versoes_agente v
+       WHERE v.tenant_id = t.tenant_id AND v.id = t.versao_id AND v.agente_id = sqlc.narg(agente)::uuid));
 
 -- name: VetosDoResumo :many
 -- Cenário 1: cada veto que barrou conta uma vez, o mais comum primeiro.
 SELECT e.codigo::text AS codigo, count(*) AS vezes
 FROM turnos_agente t, jsonb_array_elements_text(t.vetos) AS e (codigo)
 WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.iniciado_em >= sqlc.arg(desde)::timestamptz
+  AND (sqlc.narg(agente)::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM versoes_agente v
+       WHERE v.tenant_id = t.tenant_id AND v.id = t.versao_id AND v.agente_id = sqlc.narg(agente)::uuid))
 GROUP BY e.codigo
 ORDER BY vezes DESC, codigo;
 
 -- name: FerramentasDoResumo :many
 -- Cenário 1: cada chamada conta uma vez em vezes; falhas = as vezes em que a mesma ferramenta devolveu erro ao modelo.
 WITH t AS (
-    SELECT ferramentas, falhas_ferramentas FROM turnos_agente
-    WHERE tenant_id = sqlc.arg(tenant_id) AND iniciado_em >= sqlc.arg(desde)::timestamptz
+    SELECT x.ferramentas, x.falhas_ferramentas FROM turnos_agente x
+    WHERE x.tenant_id = sqlc.arg(tenant_id) AND x.iniciado_em >= sqlc.arg(desde)::timestamptz
+      AND (sqlc.narg(agente)::uuid IS NULL OR EXISTS (
+           SELECT 1 FROM versoes_agente v
+           WHERE v.tenant_id = x.tenant_id AND v.id = x.versao_id AND v.agente_id = sqlc.narg(agente)::uuid))
 ), usadas AS (
     SELECT e.nome, count(*) AS vezes FROM t, jsonb_array_elements_text(t.ferramentas) AS e (nome) GROUP BY e.nome
 ), falhas AS (
@@ -263,7 +280,8 @@ LEFT JOIN falhas f ON f.nome = u.nome
 ORDER BY u.vezes DESC, u.nome;
 
 -- name: IDDoPapel :one
-SELECT id FROM agentes WHERE tenant_id = @tenant_id AND papel = @papel;
+-- Só papel do sistema: os criados são muitos por tenant e se acham pelo id (AgentePorChave).
+SELECT id FROM agentes WHERE tenant_id = @tenant_id AND papel = @papel AND papel <> 'criado';
 
 -- name: AgendarRetorno :one
 -- Spec 028, cenários 1 e 3: sem linha de volta, a conversa já tem um retorno vivo (409; VerRetornoVivo diz a data).
@@ -428,3 +446,144 @@ VALUES (sqlc.arg(tenant_id), sqlc.arg(conversa_id), sqlc.arg(evento_consulta_id)
 ON CONFLICT (tenant_id, evento_consulta_id) DO UPDATE SET iniciado_em = turnos_agente.iniciado_em
     WHERE turnos_agente.terminado_em IS NULL
 RETURNING id;
+
+-- name: AgentePorChave :one
+-- Resolve a chave das rotas /v1/agentes/{papel}: papel do sistema pelo nome, agente criado pelo id (spec 029).
+-- Sem linha de volta: a chave não existe no tenant.
+SELECT id, papel, nome, arquivado_em FROM agentes
+WHERE tenant_id = sqlc.arg(tenant_id)
+  AND ((papel = sqlc.arg(papel) AND papel <> 'criado') OR (papel = 'criado' AND id = sqlc.narg(id)::uuid));
+
+-- name: TravarCriados :exec
+-- Primeiro comando da transação que cria ou duplica: serializa os criados do tenant, para o limite de 20 (cenário 8)
+-- contar o que o outro acabou de gravar (Read Committed tira foto nova a cada comando). Solta no fim da transação.
+SELECT pg_advisory_xact_lock(hashtextextended('agentes_criados:' || sqlc.arg(tenant_id)::uuid::text, 0));
+
+-- name: CriarAgente :one
+-- Cenários 1 e 8, depois de TravarCriados: nasce desligado, com a versão 1 publicada, num comando (os ids saem antes,
+-- como em GarantirPapeis). Sem linha de volta: o tenant já tem 20 criados não arquivados. Nome repetido entre os
+-- não arquivados: 23505 em uq_agentes_nome.
+WITH novo AS MATERIALIZED (
+    SELECT uuidv7() AS agente_id, uuidv7() AS versao_id
+    WHERE (SELECT count(*) FROM agentes c
+           WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.papel = 'criado' AND c.arquivado_em IS NULL) < 20
+), criado AS (
+    INSERT INTO agentes (id, tenant_id, papel, versao_publicada_id, nome, assunto, exemplos)
+    SELECT n.agente_id, sqlc.arg(tenant_id), 'criado', n.versao_id, sqlc.arg(nome)::text, sqlc.arg(assunto)::text,
+           sqlc.arg(exemplos)::text[]
+    FROM novo n
+    RETURNING id
+), versao AS (
+    INSERT INTO versoes_agente (id, tenant_id, agente_id, numero, status, instrucoes, palavras_passagem, publicada_em)
+    SELECT n.versao_id, sqlc.arg(tenant_id), c.id, 1, 'publicada', sqlc.arg(instrucoes),
+           COALESCE(sqlc.arg(palavras_passagem)::text[], '{}'), now()
+    FROM criado c
+    JOIN novo n ON n.agente_id = c.id
+)
+SELECT id FROM criado;
+
+-- name: DuplicarAgente :one
+-- Cenário 5, depois de TravarCriados: copia assunto, exemplos, onde atende e, da versão publicada, instruções e
+-- palavras como versão 1 publicada; nasce desligado com o nome que o chamador montou. O material é do módulo
+-- conhecimento (CopiarFontesDoAgente, na mesma transação). Sem linha de volta: a origem não é criado ativo do tenant
+-- ou o tenant já tem 20. Nome repetido: 23505 em uq_agentes_nome.
+WITH origem AS MATERIALIZED (
+    SELECT a.tenant_id, a.id, a.assunto, a.exemplos, a.todos_os_numeros, a.atende_instagram, v.instrucoes,
+           v.palavras_passagem, uuidv7() AS novo_id, uuidv7() AS versao_id
+    FROM agentes a
+    JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.id = a.versao_publicada_id
+    WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(id) AND a.papel = 'criado' AND a.arquivado_em IS NULL
+      AND (SELECT count(*) FROM agentes c
+           WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.papel = 'criado' AND c.arquivado_em IS NULL) < 20
+), novo AS (
+    INSERT INTO agentes (id, tenant_id, papel, versao_publicada_id, nome, assunto, exemplos, todos_os_numeros,
+                         atende_instagram)
+    SELECT o.novo_id, o.tenant_id, 'criado', o.versao_id, sqlc.arg(nome)::text, o.assunto, o.exemplos, o.todos_os_numeros,
+           o.atende_instagram
+    FROM origem o
+    RETURNING id
+), versao AS (
+    INSERT INTO versoes_agente (id, tenant_id, agente_id, numero, status, instrucoes, palavras_passagem, publicada_em)
+    SELECT o.versao_id, o.tenant_id, o.novo_id, 1, 'publicada', o.instrucoes, o.palavras_passagem, now()
+    FROM origem o
+    JOIN novo ON novo.id = o.novo_id
+), numeros AS (
+    INSERT INTO agentes_numeros (tenant_id, agente_id, canal_whatsapp_id)
+    SELECT n.tenant_id, o.novo_id, n.canal_whatsapp_id
+    FROM agentes_numeros n
+    JOIN origem o ON o.tenant_id = n.tenant_id AND o.id = n.agente_id
+    JOIN novo ON novo.id = o.novo_id
+)
+SELECT id FROM novo;
+
+-- name: EditarCadastro :one
+-- Nome, do que trata e exemplos (cenário 1). Sem linha de volta: não é criado ativo do tenant. Nome repetido entre
+-- os não arquivados: 23505 em uq_agentes_nome.
+UPDATE agentes
+SET nome = sqlc.arg(nome)::text, assunto = sqlc.arg(assunto)::text, exemplos = sqlc.arg(exemplos)::text[]
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND papel = 'criado' AND arquivado_em IS NULL
+RETURNING id;
+
+-- name: ArquivarAgente :one
+-- Cenário 6: sai da escolha e desliga; nada é apagado. As conversas dele o módulo conversa solta
+-- (SoltarConversasDoAgente, na mesma transação). Sem linha de volta: não é criado ativo do tenant.
+UPDATE agentes
+SET arquivado_em = now(), ligado = false
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND papel = 'criado' AND arquivado_em IS NULL
+RETURNING id;
+
+-- name: DefinirNumeros :one
+-- Cenário 7: onde o criado atende; os números passam a ser exatamente os da lista. Lê canais_whatsapp (dono: whatsapp)
+-- só para conferir que cada número é do tenant, como o comConsulta da caixa lê consultas. Sem linha de volta: não é
+-- criado ativo do tenant ou algum número não é do tenant (nada muda).
+WITH alheios AS (
+    SELECT count(*) AS n FROM unnest(sqlc.arg(numeros)::uuid[]) AS u (numero)
+    WHERE NOT EXISTS (SELECT 1 FROM canais_whatsapp w WHERE w.tenant_id = sqlc.arg(tenant_id) AND w.id = u.numero)
+), ag AS (
+    UPDATE agentes a
+    SET todos_os_numeros = sqlc.arg(todos_os_numeros), atende_instagram = sqlc.arg(atende_instagram)
+    FROM alheios
+    WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(id) AND a.papel = 'criado' AND a.arquivado_em IS NULL
+      AND alheios.n = 0
+    RETURNING a.tenant_id, a.id
+), apagados AS (
+    DELETE FROM agentes_numeros n
+    USING ag
+    WHERE n.tenant_id = ag.tenant_id AND n.agente_id = ag.id AND n.canal_whatsapp_id <> ALL (sqlc.arg(numeros)::uuid[])
+), inseridos AS (
+    INSERT INTO agentes_numeros (tenant_id, agente_id, canal_whatsapp_id)
+    SELECT DISTINCT ag.tenant_id, ag.id, u.numero FROM ag, unnest(sqlc.arg(numeros)::uuid[]) AS u (numero)
+    ON CONFLICT DO NOTHING
+)
+SELECT id FROM ag;
+
+-- name: AgentesElegiveis :many
+-- O roteador (cenários 9 e 10): criados ligados e não arquivados que atendem o canal da conversa. canal nulo = sem
+-- filtro de número (o Testar). Instagram: todos_os_numeros ou atende_instagram; WhatsApp: todos ou o número ligado.
+SELECT a.id, a.nome::text AS nome, a.assunto::text AS assunto, a.exemplos::text[] AS exemplos
+FROM agentes a
+WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.papel = 'criado' AND a.ligado AND a.arquivado_em IS NULL
+  AND (sqlc.narg(canal)::text IS NULL OR a.todos_os_numeros
+       OR (sqlc.narg(canal)::text = 'instagram' AND a.atende_instagram)
+       OR (sqlc.narg(canal)::text = 'whatsapp' AND EXISTS (
+           SELECT 1 FROM agentes_numeros n
+           WHERE n.tenant_id = a.tenant_id AND n.agente_id = a.id
+             AND n.canal_whatsapp_id = sqlc.narg(canal_whatsapp_id)::uuid)))
+ORDER BY lower(a.nome), a.id;
+
+-- name: LerCriadoParaTurno :one
+-- O que o turno do agente escolhido usa (cenário 13), como LerPapelParaTurno. Sem linha de volta: não é criado do tenant.
+SELECT a.ligado, (a.arquivado_em IS NOT NULL)::bool AS arquivado, a.nome::text AS nome, v.id AS versao_id,
+       v.numero AS versao, v.instrucoes, v.palavras_passagem
+FROM agentes a
+JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.id = a.versao_publicada_id
+WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(id) AND a.papel = 'criado';
+
+-- name: GravarEscolhaDeAgente :execrows
+-- Cenário 14, sem o texto do cliente: uma por turno; o job que repete não duplica (0 linhas = já gravada).
+-- resultado: escolheu (agente obrigatório), abaixo (o candidato, opcional), nenhum ou falhou (sem agente);
+-- confiança nula só em falhou.
+INSERT INTO escolhas_de_agente (tenant_id, conversa_id, turno_id, agente_id, confianca, resultado)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(conversa_id), sqlc.arg(turno_id), sqlc.narg(agente_id), sqlc.narg(confianca),
+        sqlc.arg(resultado))
+ON CONFLICT (tenant_id, turno_id) DO NOTHING;
