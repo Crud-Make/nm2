@@ -77,8 +77,9 @@ func ligarNaTransacao(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx]
 	return p, avisarPendentes(ctx, tx, fila, tenantID, processoID)
 }
 
-// avisarPendentes enfileira o Aviso ao cliente das leituras lidas que esperavam o cliente: um job por dia, porque o
-// Aviso junta as do mesmo dia (cenário 34); as de mérito ficam com o advogado (cenário 32).
+// avisarPendentes enfileira o Aviso ao cliente das leituras lidas que esperavam o cliente: um job por dia para as
+// comuns, porque o Aviso junta as do mesmo dia (cenário 34), e um por sentença ou acórdão, que o Aviso passa ao
+// advogado sem mandar nada ao cliente (cenário 32).
 func avisarPendentes(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], tenantID, processoID pgtype.UUID) error {
 	ls, err := db.New(tx).LeiturasParaAvisar(ctx, db.LeiturasParaAvisarParams{TenantID: tenantID, ProcessoID: processoID})
 	if err != nil {
@@ -86,11 +87,12 @@ func avisarPendentes(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx],
 	}
 	var dias []time.Time
 	for _, l := range ls {
-		d := l.DataMovimento.Time
-		if slices.Contains(tiposDeMerito, l.Tipo.String) || slices.ContainsFunc(dias, d.Equal) {
-			continue
+		if d := l.DataMovimento.Time; !slices.Contains(tiposDeMerito, l.Tipo.String) {
+			if slices.ContainsFunc(dias, d.Equal) {
+				continue
+			}
+			dias = append(dias, d)
 		}
-		dias = append(dias, d)
 		args := AvisarMovimentacaoArgs{TenantID: tenantID.String(), MovimentacaoID: l.MovimentacaoID.String()}
 		if _, err := fila.InsertTx(ctx, tx, args, nil); err != nil {
 			return fmt.Errorf("enfileirar aviso ao cliente: %w", err)

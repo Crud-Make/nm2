@@ -3,6 +3,7 @@ package processo
 import (
 	"errors"
 	"math/big"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -56,7 +57,10 @@ func TestLigarAoCliente_EnfileiraOAvisoQueEsperavaOCliente(t *testing.T) {
 	dia1a := e.lancar(t, pool, dia(2026, 10, 1), "Despacho")
 	lerComo(t, pool, e.tenant, dia1a, LeituraLida, "despacho")
 	lerComo(t, pool, e.tenant, e.lancar(t, pool, dia(2026, 10, 1), "Juntada"), LeituraLida, "juntada")
-	lerComo(t, pool, e.tenant, e.lancar(t, pool, dia(2026, 10, 2), "Sentença"), LeituraLida, "sentenca")
+	acordao := e.lancar(t, pool, dia(2026, 10, 1), "Acórdão")
+	lerComo(t, pool, e.tenant, acordao, LeituraLida, "acordao")
+	sentenca := e.lancar(t, pool, dia(2026, 10, 2), "Sentença")
+	lerComo(t, pool, e.tenant, sentenca, LeituraLida, "sentenca")
 	lerComo(t, pool, e.tenant, e.lancar(t, pool, dia(2026, 10, 3), "Ilegível"), LeituraAConferir, "")
 	err := aviso.Abrir(t.Context(), pool, aviso.Novo{
 		TenantID: e.tenant, Tipo: aviso.LigarProcesso, Gravidade: aviso.Atencao, RefTipo: "processo", RefID: e.processo,
@@ -71,8 +75,10 @@ func TestLigarAoCliente_EnfileiraOAvisoQueEsperavaOCliente(t *testing.T) {
 	if _, err := LigarAoCliente(t.Context(), pool, fila, e.tenant, e.processo, cliente); err != nil {
 		t.Fatal(err)
 	}
-	if movs := jobsDoAviso(t, pool, e.tenant); len(movs) != 1 || movs[0] != dia1a.String() {
-		t.Errorf("jobs do aviso = %v; quero um só, do dia 1 (o Aviso junta o dia; mérito e a conferir ficam fora)", movs)
+	// O Aviso junta as comuns do dia; cada mérito vai ao advogado pelo seu job; a "a conferir" fica fora.
+	quero := []string{dia1a.String(), acordao.String(), sentenca.String()}
+	if movs := jobsDoAviso(t, pool, e.tenant); !slices.Equal(movs, quero) {
+		t.Errorf("jobs do aviso = %v; quero %v", movs, quero)
 	}
 	var abertos int
 	err = pool.QueryRow(t.Context(), `SELECT count(*) FROM avisos WHERE tenant_id = $1 AND tipo = $2 AND status = 'aberto'`,
@@ -84,7 +90,7 @@ func TestLigarAoCliente_EnfileiraOAvisoQueEsperavaOCliente(t *testing.T) {
 	if _, err := LigarAoCliente(t.Context(), pool, fila, e.tenant, e.processo, contatoDeTeste(t, pool, e.tenant, "Mário")); err != nil {
 		t.Fatal(err)
 	}
-	if movs := jobsDoAviso(t, pool, e.tenant); len(movs) != 1 {
+	if movs := jobsDoAviso(t, pool, e.tenant); len(movs) != len(quero) {
 		t.Errorf("depois de trocar o cliente, jobs do aviso = %v; quero o mesmo, sem duplicar", movs)
 	}
 }

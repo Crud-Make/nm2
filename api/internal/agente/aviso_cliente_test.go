@@ -225,3 +225,28 @@ func TestAviso_SoComOLeitorEDoProprioEscritorio(t *testing.T) {
 		t.Errorf("enviou: %q %q", c.meta.enviados(), b.meta.enviados())
 	}
 }
+
+// Cenários 29a e 32: a sentença lida antes de haver cliente; ligar depois leva a notícia ao advogado, não ao cliente.
+func TestAviso_LigarDepoisPassaASentencaAoAdvogado(t *testing.T) {
+	c := novoCenarioAviso(t, true)
+	c.proc, c.cnj = c.novoProcesso(t, pgtype.UUID{})
+	mov := c.lida(t, "sentenca", "Saiu a sentença.")
+	if _, err := processo.LigarAoCliente(t.Context(), c.pool, c.fila, c.tenant, c.proc, c.contato); err != nil {
+		t.Fatal(err)
+	}
+	var naFila string
+	err := c.pool.QueryRow(t.Context(), `SELECT args->>'movimentacao_id' FROM river_job
+		WHERE kind = 'movimentacao.avisar' AND args->>'tenant_id' = $1`, c.tenant.String()).Scan(&naFila)
+	if err != nil || naFila != mov.String() {
+		t.Fatalf("job da sentença na fila = %q (%v), quero %s", naFila, err, mov)
+	}
+	if err := c.avisar(t, c.montar(), c.tenant, mov); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.meta.enviados(); len(got) != 0 {
+		t.Errorf("enviou a sentença ao cliente: %q", got)
+	}
+	if avisos := c.avisosDoTipo(t, "falar_com_cliente"); len(avisos) != 1 || !strings.Contains(avisos[0], "sentença") {
+		t.Errorf("avisos ao advogado = %q", avisos)
+	}
+}
