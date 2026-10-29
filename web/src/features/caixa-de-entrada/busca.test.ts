@@ -81,3 +81,13 @@ describe("lead, cliente e paradas na URL", () => {
     expect(haFiltro(filtros)).toBe(false);
   });
 });
+
+describe("consulta aberta na URL (spec 021)", () => {
+  it("comConsulta=1 liga o filtro; outro valor fica ausente", () => {
+    const ligado = validarBusca({ comConsulta: "1" });
+    expect(ligado.comConsulta).toBe(1);
+    expect(haFiltro(ligado)).toBe(true);
+    expect(validarBusca({ comConsulta: "sim" }).comConsulta).toBeUndefined();
+    expect(SEM_FILTROS).toHaveProperty("comConsulta", undefined);
+  });
+});

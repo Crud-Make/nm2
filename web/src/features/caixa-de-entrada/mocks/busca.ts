@@ -52,11 +52,19 @@ export function estaNaAba(conversa: ConversaResumo, aba: AbaDoMock, euId: string
 }
 
 // contagem por aba com os mesmos filtros auxiliares da lista, sem a busca (spec 012, item 7)
-export function handlerDeContagem(conversas: ConversaResumo[], latencia: number, euId = "") {
+export function handlerDeContagem(
+  conversas: ConversaResumo[],
+  latencia: number,
+  euId = "",
+  temConsulta: (conversaId: string) => boolean = () => false,
+) {
   return http.get("*/v1/conversas/contagem", async ({ request }) => {
     await delay(latencia);
     const busca = new URL(request.url).searchParams;
-    const casam = conversas.filter((c) => combinaComAuxiliares(c, busca));
+    const soComConsulta = busca.get("comConsulta") === "true";
+    const casam = conversas.filter(
+      (c) => combinaComAuxiliares(c, busca) && (!soComConsulta || temConsulta(c.id)),
+    );
     const contar = (aba: AbaDoMock) => casam.filter((c) => estaNaAba(c, aba, euId)).length;
     return HttpResponse.json({
       fila: contar("fila"),

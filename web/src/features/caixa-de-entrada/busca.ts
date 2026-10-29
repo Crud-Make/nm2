@@ -11,6 +11,7 @@ export interface FiltrosDaCaixa {
   naoLidas?: 1;
   tipo?: TipoDeContato;
   parada?: 1;
+  comConsulta?: 1;
   busca?: string;
   numero?: string;
   etiquetas?: string[];
@@ -36,6 +37,7 @@ export function haFiltro({
   naoLidas,
   tipo,
   parada,
+  comConsulta,
   busca,
   numero,
   etiquetas,
@@ -45,6 +47,7 @@ export function haFiltro({
     naoLidas === 1 ||
     tipo !== undefined ||
     parada === 1 ||
+    comConsulta === 1 ||
     busca !== undefined ||
     numero !== undefined ||
     etiquetas !== undefined
@@ -58,6 +61,7 @@ export const SEM_FILTROS: Partial<FiltrosDaCaixa> = {
   naoLidas: undefined,
   tipo: undefined,
   parada: undefined,
+  comConsulta: undefined,
   numero: undefined,
   etiquetas: undefined,
   modoEtiquetas: undefined,
@@ -98,7 +102,18 @@ function abaInvalida(valor: unknown): 1 | undefined {
 
 // filtro inválido na URL vira "sem filtro" (spec 003, cenário 6); sem aba, "precisa" ou aba inválida = Fila (spec 012, item 6)
 export function validarBusca(busca: Record<string, unknown>): FiltrosDaCaixa {
-  const { aba, canal, naoLidas, tipo, parada, numero, etiquetas, modoEtiquetas, conversa } = busca;
+  const {
+    aba,
+    canal,
+    naoLidas,
+    tipo,
+    parada,
+    comConsulta,
+    numero,
+    etiquetas,
+    modoEtiquetas,
+    conversa,
+  } = busca;
   return {
     aba: ehAba(aba) ? aba : "fila",
     abaInvalida: abaInvalida(aba),
@@ -106,6 +121,7 @@ export function validarBusca(busca: Record<string, unknown>): FiltrosDaCaixa {
     naoLidas: ligado(naoLidas) ? 1 : undefined,
     tipo: ehTipo(tipo) ? tipo : undefined,
     parada: ligado(parada) ? 1 : undefined,
+    comConsulta: ligado(comConsulta) ? 1 : undefined,
     busca: termoDeBusca(busca.busca),
     numero: textoNaoVazio(numero),
     etiquetas: etiquetasDaUrl(etiquetas),
