@@ -1773,6 +1773,7 @@ paths:
       parameters:
         - { name: resultado, in: query, schema: { type: string, enum: [respondeu, passou, filtrado, falhou] } }
         - { name: conversa, in: query, schema: { type: string, format: uuid } }
+        - { name: agente, in: query, description: "id do agente criado: só os atendimentos dele (spec 029)", schema: { type: string, format: uuid } }
         - { name: depois, in: query, description: "cursor devolvido em proximo; inválido = 400", schema: { type: string, maxLength: 200 } }
       responses:
         "200":
@@ -1800,6 +1801,8 @@ paths:
       x-externos: []
       x-agente: nao
       x-agente-motivo: o agente não se audita
+      parameters:
+        - { name: agente, in: query, description: "id do agente criado: só os atendimentos dele (spec 029)", schema: { type: string, format: uuid } }
       responses:
         "200":
           description: Resumo de 30 dias
