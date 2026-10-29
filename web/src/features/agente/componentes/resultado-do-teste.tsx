@@ -9,7 +9,7 @@ const confianca = new Intl.NumberFormat("pt-BR", {
 // para qual agente a mensagem iria pelo roteador (spec 029, cenário 2); ausente sem agentes criados ligados
 function Escolha({ escolha }: { escolha: NonNullable<TesteAgente["escolha"]> }) {
   const destino =
-    escolha.agenteId === undefined ? "Atendimento geral" : (escolha.nome ?? "Agente sem nome");
+    escolha.agenteId === undefined ? "Atendimento automático" : (escolha.nome ?? "Agente sem nome");
   return (
     <p className="text-sm">
       <span className="font-medium">Iria para:</span> {destino}{" "}

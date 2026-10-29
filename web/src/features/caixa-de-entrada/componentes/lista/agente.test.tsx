@@ -49,7 +49,7 @@ const lista = () => within(screen.getByRole("tabpanel"));
 const linha = (nome: string) => lista().getByText(nome).closest("button");
 
 describe("agente na conversa (spec 029, cenário 15)", () => {
-  it("a linha mostra o agente criado; a do Atendimento geral não mostra nada", async () => {
+  it("a linha mostra o agente criado; a do Atendimento automático não mostra nada", async () => {
     montar({ aba: "todas" });
     await lista().findByText("Maria Souza");
     expect(linha("Maria Souza")?.textContent).toContain("AgenteTrabalhista");

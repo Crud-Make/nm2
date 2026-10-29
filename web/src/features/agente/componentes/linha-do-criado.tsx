@@ -70,14 +70,14 @@ interface PropsDaConfirmacao {
   aoFechar: () => void;
 }
 
-// nada é apagado: o agente sai da escolha e as conversas dele voltam ao Atendimento geral (cenário 6)
+// nada é apagado: o agente sai da escolha e as conversas dele voltam ao Atendimento automático (cenário 6)
 function ConfirmarArquivar({ agente, aoFechar }: PropsDaConfirmacao) {
   const arquivar = useArquivarAgente();
   return (
     <div role="group" aria-label={`Confirmar arquivar ${agente.nome}`} className="space-y-2">
       <p className="text-sm">
         {agente.nome} deixa de receber mensagens a partir da próxima. As conversas que estão com ele
-        voltam ao Atendimento geral. Instruções e histórico ficam guardados.
+        voltam ao Atendimento automático. Instruções e histórico ficam guardados.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button

@@ -121,7 +121,7 @@ describe("Agentes criados na lista", () => {
     servidor.use(...criarHandlersDoAgente());
     montar();
     fireEvent.click(within(await lista()).getAllByRole("button", { name: "Arquivar" })[0]!);
-    expect(screen.getByText(/voltam ao Atendimento geral/)).toBeTruthy();
+    expect(screen.getByText(/voltam ao Atendimento automático/)).toBeTruthy();
     fireEvent.click(botao("Arquivar Trabalhista"));
     expect(await screen.findByText("Arquivados (1)")).toBeTruthy();
     expect(within(await lista()).queryByText("Trabalhista")).toBeNull();

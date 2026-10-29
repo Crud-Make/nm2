@@ -163,12 +163,12 @@ describe("PainelDeTeste de agente criado (spec 029)", () => {
     expect(caminho).toBe(id);
   });
 
-  it("sem agente escolhido, mostra Atendimento geral", async () => {
+  it("sem agente escolhido, mostra Atendimento automático", async () => {
     servidor.use(...criarHandlersDoTeste({ resultado: { ...base, escolha: { confianca: 0.41 } } }));
     montarCriado();
     testar();
     expect((await screen.findByText("Iria para:")).parentElement?.textContent).toBe(
-      "Iria para: Atendimento geral (confiança 0,41)",
+      "Iria para: Atendimento automático (confiança 0,41)",
     );
   });
 });
