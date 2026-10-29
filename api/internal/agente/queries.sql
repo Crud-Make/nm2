@@ -213,7 +213,8 @@ DELETE FROM tetos_ia WHERE tenant_id = sqlc.arg(tenant_id);
 
 -- name: ListarAtendimentos :many
 -- Spec 024, cenários 2-4: o mais novo primeiro, pelo cursor (iniciado_em, id); sem cursor, a primeira página.
--- resultado nulo = todos. O nome do contato vem do módulo conversa (ContatosDasConversas).
+-- resultado nulo = todos. O nome do contato vem do módulo conversa (ContatosDasConversas). agente (spec 029): só os
+-- turnos que leram uma versão dele; o turno guarda a versão do agente que respondeu.
 SELECT t.id, t.conversa_id, t.resultado, t.motivo, t.vetos, t.ferramentas, v.numero AS versao, t.iniciado_em,
        t.terminado_em
 FROM turnos_agente t
@@ -221,6 +222,7 @@ LEFT JOIN versoes_agente v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
 WHERE t.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(resultado)::text IS NULL OR t.resultado = sqlc.narg(resultado)::text)
   AND (sqlc.narg(conversa_id)::uuid IS NULL OR t.conversa_id = sqlc.narg(conversa_id)::uuid)
+  AND (sqlc.narg(agente)::uuid IS NULL OR v.agente_id = sqlc.narg(agente)::uuid)
   AND (sqlc.narg(antes_em)::timestamptz IS NULL
        OR (t.iniciado_em, t.id) < (sqlc.narg(antes_em)::timestamptz, sqlc.narg(antes_id)::uuid))
 ORDER BY t.iniciado_em DESC, t.id DESC
@@ -235,28 +237,38 @@ LEFT JOIN versoes_agente v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
 WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.id = sqlc.arg(id);
 
 -- name: ResumoAtendimentos :one
--- Cenário 1, desde uma data: em andamento conta no total e fica fora das quatro contagens.
+-- Cenário 1, desde uma data: em andamento conta no total e fica fora das quatro contagens. agente: como em
+-- ListarAtendimentos (spec 029).
 SELECT count(*) AS total,
-       count(*) FILTER (WHERE resultado = 'respondeu') AS respondeu,
-       count(*) FILTER (WHERE resultado = 'passou') AS passou,
-       count(*) FILTER (WHERE resultado = 'filtrado') AS filtrado,
-       count(*) FILTER (WHERE resultado = 'falhou') AS falhou
-FROM turnos_agente
-WHERE tenant_id = sqlc.arg(tenant_id) AND iniciado_em >= sqlc.arg(desde)::timestamptz;
+       count(*) FILTER (WHERE t.resultado = 'respondeu') AS respondeu,
+       count(*) FILTER (WHERE t.resultado = 'passou') AS passou,
+       count(*) FILTER (WHERE t.resultado = 'filtrado') AS filtrado,
+       count(*) FILTER (WHERE t.resultado = 'falhou') AS falhou
+FROM turnos_agente t
+WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.iniciado_em >= sqlc.arg(desde)::timestamptz
+  AND (sqlc.narg(agente)::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM versoes_agente v
+       WHERE v.tenant_id = t.tenant_id AND v.id = t.versao_id AND v.agente_id = sqlc.narg(agente)::uuid));
 
 -- name: VetosDoResumo :many
 -- Cenário 1: cada veto que barrou conta uma vez, o mais comum primeiro.
 SELECT e.codigo::text AS codigo, count(*) AS vezes
 FROM turnos_agente t, jsonb_array_elements_text(t.vetos) AS e (codigo)
 WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.iniciado_em >= sqlc.arg(desde)::timestamptz
+  AND (sqlc.narg(agente)::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM versoes_agente v
+       WHERE v.tenant_id = t.tenant_id AND v.id = t.versao_id AND v.agente_id = sqlc.narg(agente)::uuid))
 GROUP BY e.codigo
 ORDER BY vezes DESC, codigo;
 
 -- name: FerramentasDoResumo :many
 -- Cenário 1: cada chamada conta uma vez em vezes; falhas = as vezes em que a mesma ferramenta devolveu erro ao modelo.
 WITH t AS (
-    SELECT ferramentas, falhas_ferramentas FROM turnos_agente
-    WHERE tenant_id = sqlc.arg(tenant_id) AND iniciado_em >= sqlc.arg(desde)::timestamptz
+    SELECT x.ferramentas, x.falhas_ferramentas FROM turnos_agente x
+    WHERE x.tenant_id = sqlc.arg(tenant_id) AND x.iniciado_em >= sqlc.arg(desde)::timestamptz
+      AND (sqlc.narg(agente)::uuid IS NULL OR EXISTS (
+           SELECT 1 FROM versoes_agente v
+           WHERE v.tenant_id = x.tenant_id AND v.id = x.versao_id AND v.agente_id = sqlc.narg(agente)::uuid))
 ), usadas AS (
     SELECT e.nome, count(*) AS vezes FROM t, jsonb_array_elements_text(t.ferramentas) AS e (nome) GROUP BY e.nome
 ), falhas AS (
