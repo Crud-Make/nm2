@@ -902,8 +902,11 @@ func (q *Queries) FecharTurno(ctx context.Context, arg FecharTurnoParams) (int64
 
 const ferramentasDoResumo = `-- name: FerramentasDoResumo :many
 WITH t AS (
-    SELECT ferramentas, falhas_ferramentas FROM turnos_agente
-    WHERE tenant_id = $1 AND iniciado_em >= $2::timestamptz
+    SELECT x.ferramentas, x.falhas_ferramentas FROM turnos_agente x
+    WHERE x.tenant_id = $1 AND x.iniciado_em >= $2::timestamptz
+      AND ($3::uuid IS NULL OR EXISTS (
+           SELECT 1 FROM versoes_agente v
+           WHERE v.tenant_id = x.tenant_id AND v.id = x.versao_id AND v.agente_id = $3::uuid))
 ), usadas AS (
     SELECT e.nome, count(*) AS vezes FROM t, jsonb_array_elements_text(t.ferramentas) AS e (nome) GROUP BY e.nome
 ), falhas AS (
@@ -918,6 +921,7 @@ ORDER BY u.vezes DESC, u.nome
 type FerramentasDoResumoParams struct {
 	TenantID pgtype.UUID
 	Desde    pgtype.Timestamptz
+	Agente   pgtype.UUID
 }
 
 type FerramentasDoResumoRow struct {
@@ -928,7 +932,7 @@ type FerramentasDoResumoRow struct {
 
 // Cenário 1: cada chamada conta uma vez em vezes; falhas = as vezes em que a mesma ferramenta devolveu erro ao modelo.
 func (q *Queries) FerramentasDoResumo(ctx context.Context, arg FerramentasDoResumoParams) ([]FerramentasDoResumoRow, error) {
-	rows, err := q.db.Query(ctx, ferramentasDoResumo, arg.TenantID, arg.Desde)
+	rows, err := q.db.Query(ctx, ferramentasDoResumo, arg.TenantID, arg.Desde, arg.Agente)
 	if err != nil {
 		return nil, err
 	}
@@ -1271,16 +1275,18 @@ LEFT JOIN versoes_agente v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
 WHERE t.tenant_id = $1
   AND ($2::text IS NULL OR t.resultado = $2::text)
   AND ($3::uuid IS NULL OR t.conversa_id = $3::uuid)
-  AND ($4::timestamptz IS NULL
-       OR (t.iniciado_em, t.id) < ($4::timestamptz, $5::uuid))
+  AND ($4::uuid IS NULL OR v.agente_id = $4::uuid)
+  AND ($5::timestamptz IS NULL
+       OR (t.iniciado_em, t.id) < ($5::timestamptz, $6::uuid))
 ORDER BY t.iniciado_em DESC, t.id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListarAtendimentosParams struct {
 	TenantID   pgtype.UUID
 	Resultado  pgtype.Text
 	ConversaID pgtype.UUID
+	Agente     pgtype.UUID
 	AntesEm    pgtype.Timestamptz
 	AntesID    pgtype.UUID
 	Limite     int32
@@ -1299,12 +1305,14 @@ type ListarAtendimentosRow struct {
 }
 
 // Spec 024, cenários 2-4: o mais novo primeiro, pelo cursor (iniciado_em, id); sem cursor, a primeira página.
-// resultado nulo = todos. O nome do contato vem do módulo conversa (ContatosDasConversas).
+// resultado nulo = todos. O nome do contato vem do módulo conversa (ContatosDasConversas). agente (spec 029): só os
+// turnos que leram uma versão dele; o turno guarda a versão do agente que respondeu.
 func (q *Queries) ListarAtendimentos(ctx context.Context, arg ListarAtendimentosParams) ([]ListarAtendimentosRow, error) {
 	rows, err := q.db.Query(ctx, listarAtendimentos,
 		arg.TenantID,
 		arg.Resultado,
 		arg.ConversaID,
+		arg.Agente,
 		arg.AntesEm,
 		arg.AntesID,
 		arg.Limite,
@@ -1758,17 +1766,21 @@ func (q *Queries) ResponderConsulta(ctx context.Context, arg ResponderConsultaPa
 
 const resumoAtendimentos = `-- name: ResumoAtendimentos :one
 SELECT count(*) AS total,
-       count(*) FILTER (WHERE resultado = 'respondeu') AS respondeu,
-       count(*) FILTER (WHERE resultado = 'passou') AS passou,
-       count(*) FILTER (WHERE resultado = 'filtrado') AS filtrado,
-       count(*) FILTER (WHERE resultado = 'falhou') AS falhou
-FROM turnos_agente
-WHERE tenant_id = $1 AND iniciado_em >= $2::timestamptz
+       count(*) FILTER (WHERE t.resultado = 'respondeu') AS respondeu,
+       count(*) FILTER (WHERE t.resultado = 'passou') AS passou,
+       count(*) FILTER (WHERE t.resultado = 'filtrado') AS filtrado,
+       count(*) FILTER (WHERE t.resultado = 'falhou') AS falhou
+FROM turnos_agente t
+WHERE t.tenant_id = $1 AND t.iniciado_em >= $2::timestamptz
+  AND ($3::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM versoes_agente v
+       WHERE v.tenant_id = t.tenant_id AND v.id = t.versao_id AND v.agente_id = $3::uuid))
 `
 
 type ResumoAtendimentosParams struct {
 	TenantID pgtype.UUID
 	Desde    pgtype.Timestamptz
+	Agente   pgtype.UUID
 }
 
 type ResumoAtendimentosRow struct {
@@ -1779,9 +1791,10 @@ type ResumoAtendimentosRow struct {
 	Falhou    int64
 }
 
-// Cenário 1, desde uma data: em andamento conta no total e fica fora das quatro contagens.
+// Cenário 1, desde uma data: em andamento conta no total e fica fora das quatro contagens. agente: como em
+// ListarAtendimentos (spec 029).
 func (q *Queries) ResumoAtendimentos(ctx context.Context, arg ResumoAtendimentosParams) (ResumoAtendimentosRow, error) {
-	row := q.db.QueryRow(ctx, resumoAtendimentos, arg.TenantID, arg.Desde)
+	row := q.db.QueryRow(ctx, resumoAtendimentos, arg.TenantID, arg.Desde, arg.Agente)
 	var i ResumoAtendimentosRow
 	err := row.Scan(
 		&i.Total,
@@ -2125,6 +2138,9 @@ const vetosDoResumo = `-- name: VetosDoResumo :many
 SELECT e.codigo::text AS codigo, count(*) AS vezes
 FROM turnos_agente t, jsonb_array_elements_text(t.vetos) AS e (codigo)
 WHERE t.tenant_id = $1 AND t.iniciado_em >= $2::timestamptz
+  AND ($3::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM versoes_agente v
+       WHERE v.tenant_id = t.tenant_id AND v.id = t.versao_id AND v.agente_id = $3::uuid))
 GROUP BY e.codigo
 ORDER BY vezes DESC, codigo
 `
@@ -2132,6 +2148,7 @@ ORDER BY vezes DESC, codigo
 type VetosDoResumoParams struct {
 	TenantID pgtype.UUID
 	Desde    pgtype.Timestamptz
+	Agente   pgtype.UUID
 }
 
 type VetosDoResumoRow struct {
@@ -2141,7 +2158,7 @@ type VetosDoResumoRow struct {
 
 // Cenário 1: cada veto que barrou conta uma vez, o mais comum primeiro.
 func (q *Queries) VetosDoResumo(ctx context.Context, arg VetosDoResumoParams) ([]VetosDoResumoRow, error) {
-	rows, err := q.db.Query(ctx, vetosDoResumo, arg.TenantID, arg.Desde)
+	rows, err := q.db.Query(ctx, vetosDoResumo, arg.TenantID, arg.Desde, arg.Agente)
 	if err != nil {
 		return nil, err
 	}
