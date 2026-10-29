@@ -6,7 +6,7 @@ import { ehStatus, exigir } from "@/api/erro";
 import { chaves, INTERVALO_DE_ATUALIZACAO } from "./chaves";
 
 // sob a chave da conversa: o que relê a conversa relê o retorno junto
-const chaveDoRetorno = (id: string) => [...chaves.conversa(id), "retorno"] as const;
+export const chaveDoRetorno = (id: string) => [...chaves.conversa(id), "retorno"] as const;
 
 // o agente agenda no meio do turno (spec 028, cenário 1); sem retorno vivo a API responde 204
 export function useRetorno(id: string) {
