@@ -73,7 +73,7 @@ func (m *Modulo) responderConsultaHTTP(fila *river.Client[pgx.Tx]) http.HandlerF
 		}
 		quem, _ := sessao.Ler(r.Context())
 		if err := consultaDoTenant(r.Context(), m.pool, quem.TenantID, id); err != nil {
-			m.responderConsulta(w, r, Consulta{}, err)
+			m.responderConsulta(w, r, http.StatusOK, Consulta{}, err)
 			return
 		}
 		var corpo struct {
@@ -86,28 +86,10 @@ func (m *Modulo) responderConsultaHTTP(fila *river.Client[pgx.Tx]) http.HandlerF
 		c, err := ResponderConsulta(r.Context(), m.pool, fila, PedidoResposta{
 			Tenant: quem.TenantID, Consulta: id, Usuario: quem.UsuarioID, Acao: corpo.Acao, Texto: corpo.Texto,
 		})
-		m.responderConsulta(w, r, c, err)
-	}
-}
-
-// responderConsulta traduz os erros da resposta; a conversa já assumida por outro também é 409.
-func (m *Modulo) responderConsulta(w http.ResponseWriter, r *http.Request, c Consulta, err error) {
-	switch {
-	case errors.Is(err, ErrConsultaNaoEncontrada):
-		sessao.Problema(w, http.StatusNotFound, "consulta nao encontrada")
-	case errors.Is(err, ErrConsultaForaDoEstado):
-		sessao.Problema(w, http.StatusConflict, "a consulta nao esta esperando a equipe")
-	case errors.As(err, new(*conversa.JaAssumidaError)):
-		sessao.Problema(w, http.StatusConflict, "a conversa ja foi assumida por outro atendente")
-	case err != nil:
-		falhar(w, r, "responder consulta", err)
-	default:
-		quem, _ := sessao.Ler(r.Context())
-		nomes, errNome := m.nomes(r.Context(), quem.TenantID, c.Usuarios())
-		if errNome != nil {
-			falhar(w, r, "nomes de quem respondeu", errNome)
+		if errors.As(err, new(*conversa.JaAssumidaError)) {
+			sessao.Problema(w, http.StatusConflict, "a conversa ja foi assumida por outro atendente")
 			return
 		}
-		responder(w, http.StatusOK, c.JSON(nomes))
+		m.responderConsulta(w, r, http.StatusOK, c, err)
 	}
 }
