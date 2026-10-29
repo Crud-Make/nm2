@@ -9,6 +9,12 @@ ON CONFLICT (tenant_id, tipo, ref_id) WHERE status = 'aberto' DO NOTHING;
 UPDATE avisos SET status = 'resolvido', resolvido_em = now()
 WHERE tenant_id = @tenant_id AND tipo = @tipo AND ref_id IS NOT DISTINCT FROM sqlc.narg(ref_id) AND status = 'aberto';
 
+-- name: ResolverOutroPorRef :execrows
+-- Troca: resolve o aberto de mesmo tipo e ref com outro título, para o índice único não engolir o novo.
+UPDATE avisos SET status = 'resolvido', resolvido_em = now()
+WHERE tenant_id = @tenant_id AND tipo = @tipo AND ref_id IS NOT DISTINCT FROM sqlc.narg(ref_id) AND status = 'aberto'
+  AND titulo <> @titulo;
+
 -- name: ListarAbertosPorGravidade :many
 SELECT * FROM avisos
 WHERE tenant_id = @tenant_id AND gravidade = @gravidade AND status = 'aberto'

@@ -1,10 +1,8 @@
 package agente
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -20,14 +18,9 @@ const diasPendente = 7
 // esperaPendente é a volta diária do job parado: a soneca do River não gasta tentativa.
 const esperaPendente = 24 * time.Hour
 
-// adiar deixa a movimentação pendente enquanto o papel está desligado ou no teto do mês: o job volta todo dia e,
-// passados 7 dias da movimentação, desiste e ela fica na ficha como está.
-func adiar(ctx context.Context, papel string, dataMovimento, agora time.Time) error {
-	if dataMovimento.Before(processo.HojeSP(agora).AddDate(0, 0, -diasPendente)) {
-		slog.InfoContext(ctx, "agente.movimentacao.antiga", "papel", papel)
-		return nil
-	}
-	return river.JobSnooze(esperaPendente)
+// venceu diz se a movimentação parada passou dos 7 dias e não espera mais o papel.
+func venceu(dataMovimento, agora time.Time) bool {
+	return dataMovimento.Before(processo.HojeSP(agora).AddDate(0, 0, -diasPendente))
 }
 
 // ultimaTentativa diz se o River não repete mais o job depois de um erro.

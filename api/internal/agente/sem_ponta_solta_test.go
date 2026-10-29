@@ -91,10 +91,10 @@ func TestLeitor_SemClienteAvisaNaCentral(t *testing.T) {
 	}
 }
 
-// Spec 027, cenário 5: o Leitor desligado deixa a movimentação pendente e lê quando ligam; mais de 7 dias não lê.
+// Spec 027, cenário 5: o Leitor desligado deixa a movimentação pendente e lê quando ligam; mais de 7 dias fica a conferir.
 func TestLeitor_PendenteLeQuandoLiga(t *testing.T) {
 	c := novoCenario(t, lido(t, leituraOK("despacho")))
-	proc, _ := c.novoProcesso(t, pgtype.UUID{})
+	proc, numero := c.novoProcesso(t, pgtype.UUID{})
 	recente, velha := c.novaMovimentacao(t, proc, "Despacho."), c.novaMovimentacao(t, proc, "Juntada.")
 	c.envelhecer(t, recente, diasPendente)
 	c.envelhecer(t, velha, diasPendente+1)
@@ -111,8 +111,9 @@ func TestLeitor_PendenteLeQuandoLiga(t *testing.T) {
 	}
 	c.exec(t, `UPDATE agentes SET ligado = false WHERE tenant_id = $1`, c.tenant)
 	if err := c.ler(t, l, velha); err != nil {
-		t.Fatalf("velha: erro = %v, quero desistir sem erro", err)
+		t.Fatalf("velha: erro = %v, quero a conferir sem erro", err)
 	}
+	c.conferirAConferir(t, velha, numero)
 	if n := len(c.modelo.Pedidos()); n != 1 {
 		t.Errorf("chamadas ao modelo = %d, quero 1", n)
 	}
@@ -138,6 +139,10 @@ func TestAviso_PendenteAvisaQuandoLiga(t *testing.T) {
 	if err := v.avisar(t, v.montar(), v.tenant, velha); err != nil || len(v.meta.enviados()) != 0 {
 		t.Errorf("velha: erro = %v, enviados %q; quero desistir sem envio", err, v.meta.enviados())
 	}
+	quero := "Fale com o cliente: o aviso do processo final " + processo.NumeroFinal(v.cnj) + " não saiu"
+	if avisos := v.avisosDoTipo(t, "falar_com_cliente"); len(avisos) != 1 || !strings.HasPrefix(avisos[0], quero) {
+		t.Errorf("velha: avisos = %q, quero %q", avisos, quero)
+	}
 }
 
 // Spec 027, cenário 4: acabadas as tentativas do envio, nada vai ao cliente e a Central pede ao advogado.
@@ -161,5 +166,73 @@ func TestAviso_TentativasAcabadasVaoAoAdvogado(t *testing.T) {
 	}
 	if got := c.meta.enviados(); len(got) != 0 || c.avisadas(t) != 0 {
 		t.Errorf("enviados %q, avisadas %d; quero nada ao cliente", got, c.avisadas(t))
+	}
+}
+
+// Spec 027, cenário 3: na última tentativa, a leitura que não grava ainda abre o aviso de a conferir.
+func TestLeitor_GravarFalhaNaUltimaAvisa(t *testing.T) {
+	custoInvalido := lido(t, leituraOK("despacho"))
+	custoInvalido.Resposta.Uso.CustoCentavos = -1 // o CHECK do banco recusa a leitura
+	c := novoCenario(t, custoInvalido)
+	c.ligarPapeis(t, PapelLeitor)
+	proc, numero := c.novoProcesso(t, c.novoContato(t, "Maria Souza"))
+	mov := c.novaMovimentacao(t, proc, "Despacho.")
+	if err := c.lerNaUltima(t, novoLeitor(c), mov); err == nil {
+		t.Fatal("gravou leitura com custo negativo")
+	}
+	if _, ok := c.leitura(t, mov); ok {
+		t.Error("a leitura gravou")
+	}
+	if avisos := c.avisosDoTipo(t, "movimentacao_a_conferir"); len(avisos) != 1 || !strings.Contains(avisos[0], processo.NumeroFinal(numero)) {
+		t.Errorf("avisos = %q, quero o de a conferir", avisos)
+	}
+}
+
+func (c *cenario) ligarAbertos(t *testing.T) []string {
+	t.Helper()
+	var titulos []string
+	linhas, err := c.pool.Query(t.Context(), `SELECT titulo FROM avisos WHERE tenant_id = $1 AND tipo = 'ligar_processo'
+		AND status = 'aberto'`, c.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer linhas.Close()
+	for linhas.Next() {
+		var s string
+		if err := linhas.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		titulos = append(titulos, s)
+	}
+	return titulos
+}
+
+// Spec 027, cenário 6: "sem cliente" e "a quem?" no mesmo processo; o mais novo troca o aberto, nenhum é engolido.
+func TestLeitor_SemClienteEHomonimosSeTrocam(t *testing.T) {
+	semCliente, homonimos := comPartes("Fulano de Tal"), comPartes("Ana Paula Lima")
+	for nome, ordem := range map[string][2]map[string]any{
+		"sem cliente e depois homônimos": {semCliente, homonimos},
+		"homônimos e depois sem cliente": {homonimos, semCliente},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			c := novoCenario(t, lido(t, ordem[0]), lido(t, ordem[1]))
+			c.ligarPapeis(t, PapelLeitor)
+			c.novoContato(t, "Ana Paula Lima")
+			c.novoContato(t, "ANA PAULA LIMA")
+			proc, numero := c.novoProcesso(t, pgtype.UUID{})
+			l := novoLeitor(c)
+			var titulos []string
+			for _, v := range ordem {
+				texto := "Parte: " + v["partes"].([]string)[0] + ". Despacho."
+				if err := c.ler(t, l, c.novaMovimentacao(t, proc, texto)); err != nil {
+					t.Fatal(err)
+				}
+				titulos = append(titulos, c.ligarAbertos(t)...)
+			}
+			final := processo.NumeroFinal(numero)
+			if len(titulos) != 2 || titulos[0] == titulos[1] || !strings.Contains(titulos[0], final) || !strings.Contains(titulos[1], final) {
+				t.Errorf("abertos depois de cada leitura = %q, quero um aberto por vez e o segundo trocando o primeiro", titulos)
+			}
+		})
 	}
 }

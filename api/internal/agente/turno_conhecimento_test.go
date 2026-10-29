@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -29,8 +31,8 @@ func (b *baseFalsa) TemFontes(_ context.Context, tenant pgtype.UUID, _ string) (
 	return b.tem, nil
 }
 
-func (b *baseFalsa) Buscar(ctx context.Context, _ pgtype.UUID, _, pergunta string, _ int) ([]Trecho, error) {
-	b.pergunta, b.ensaio = pergunta, EmEnsaio(ctx)
+func (b *baseFalsa) Buscar(_ context.Context, _ pgtype.UUID, _, pergunta string, _ int, ensaio bool) ([]Trecho, error) {
+	b.pergunta, b.ensaio = pergunta, ensaio
 	return b.trechos, b.erro
 }
 
@@ -152,5 +154,24 @@ func TestTestar_ConsultaVaiComoEnsaio(t *testing.T) {
 	}
 	if base.pergunta == "" || !base.ensaio {
 		t.Errorf("busca do ensaio: pergunta %q, ensaio %v; quero a busca marcada como ensaio", base.pergunta, base.ensaio)
+	}
+}
+
+// O material do veto não repete trecho e para no teto, mesmo com várias consultas no turno.
+func TestGuardarMaterial_SemRepetirEAteOTeto(t *testing.T) {
+	e := &execucao{}
+	e.guardarMaterial([]Trecho{{Conteudo: "RG e CPF"}, {Conteudo: "RG e CPF"}})
+	e.guardarMaterial([]Trecho{{Conteudo: "RG e CPF"}, {Conteudo: "Consulta: R$ 300"}})
+	if !slices.Equal(e.material, []string{"RG e CPF", "Consulta: R$ 300"}) {
+		t.Fatalf("material = %q, quero sem repetição", e.material)
+	}
+	grande := strings.Repeat("a", tetoMaterial-10)
+	e.guardarMaterial([]Trecho{{Conteudo: grande}, {Conteudo: "cabe"}})
+	total := 0
+	for _, m := range e.material {
+		total += utf8.RuneCountInString(m)
+	}
+	if total > tetoMaterial || !slices.Contains(e.material, "cabe") || slices.Contains(e.material, grande) {
+		t.Errorf("material com %d caracteres (teto %d): %d trechos", total, tetoMaterial, len(e.material))
 	}
 }

@@ -33,8 +33,8 @@ func (b baseDoAgente) TemFontes(ctx context.Context, tenant pgtype.UUID, papel s
 	return b.s.TemFontes(ctx, tenant, papel)
 }
 
-func (b baseDoAgente) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunta string, limite int) ([]agente.Trecho, error) {
-	r, err := b.s.Buscar(ctx, tenant, papel, pergunta, limite)
+func (b baseDoAgente) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunta string, limite int, ensaio bool) ([]agente.Trecho, error) {
+	r, err := b.s.Buscar(ctx, tenant, papel, pergunta, limite, ensaio)
 	if err != nil {
 		return nil, err
 	}
