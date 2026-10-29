@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -51,12 +52,17 @@ type Nicho struct {
 	Operador     string
 	Leitor       string
 	AvisoCliente string
-	Palavras     []string // passam a conversa ao advogado sem modelo; só no Atendimento
+	Palavras     []string // passam a conversa ao advogado sem modelo; no Atendimento e nos criados
+	Criado       string   // versão 1 de todo agente criado (spec 029, cenário 1)
 }
 
 // Agente é o papel como a tela Agente o mostra (contrato, schema Agente).
 type Agente struct {
+	ID               pgtype.UUID
 	Papel            string
+	Cadastro         Cadastro // só no criado
+	Numeros          Numeros  // só no criado
+	ArquivadoEm      time.Time
 	Ligado           bool
 	Publicada        Versao
 	Rascunho         *Versao // nil quando não há
@@ -86,34 +92,37 @@ func GarantirPapeis(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, n Nicho)
 	return nil
 }
 
-// Ligar liga ou desliga o papel; vale no próximo turno e não apaga versão (cenário 33). Sem chave da IA só desliga.
-func (m *Modulo) Ligar(ctx context.Context, tenant pgtype.UUID, papel string, ligado bool) (Agente, error) {
-	if err := conferirPapel(papel); err != nil {
-		return Agente{}, err
-	}
+// Ligar liga ou desliga o agente da chave; vale no próximo turno e não apaga versão (cenário 33). Sem chave da IA só desliga.
+func (m *Modulo) Ligar(ctx context.Context, tenant pgtype.UUID, chave string, ligado bool) (Agente, error) {
 	if ligado && !m.temChaveIA(ctx) {
 		return Agente{}, ErrSemChaveIA
 	}
+	var id pgtype.UUID
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		if err := GarantirPapeis(ctx, tx, tenant, m.nicho); err != nil {
 			return err
 		}
+		c, err := chaveParaEscrever(ctx, tx, tenant, chave)
+		if err != nil {
+			return err
+		}
+		id = c.ID
 		q := db.New(tx)
-		if err := conferirLeitor(ctx, q, tenant, papel, ligado); err != nil {
+		if err := conferirLeitor(ctx, q, tenant, c.Papel, ligado); err != nil {
 			return err
 		}
-		if err := mudarLigado(ctx, q, tenant, papel, ligado); err != nil {
+		if err := mudarLigado(ctx, q, tenant, c, ligado); err != nil {
 			return err
 		}
-		if papel == PapelLeitor && !ligado { // o Aviso só avisa o que o Leitor leu (spec 026, cenário 37)
-			return mudarLigado(ctx, q, tenant, PapelAvisoCliente, false)
+		if c.Papel == PapelLeitor && !ligado { // o Aviso só avisa o que o Leitor leu (spec 026, cenário 37)
+			return desligarAviso(ctx, q, tenant)
 		}
 		return nil
 	})
 	if err != nil {
 		return Agente{}, err
 	}
-	return m.Ler(ctx, tenant, papel)
+	return m.Ler(ctx, tenant, id)
 }
 
 func conferirPapel(papel string) error {
@@ -125,8 +134,8 @@ func conferirPapel(papel string) error {
 }
 
 // mudarLigado grava o ligado e loga o evento quando mudou.
-func mudarLigado(ctx context.Context, q *db.Queries, tenant pgtype.UUID, papel string, ligado bool) error {
-	l, err := q.MudarLigado(ctx, db.MudarLigadoParams{TenantID: tenant, Papel: papel, Ligado: ligado})
+func mudarLigado(ctx context.Context, q *db.Queries, tenant pgtype.UUID, c Chave, ligado bool) error {
+	l, err := q.MudarLigado(ctx, db.MudarLigadoParams{TenantID: tenant, AgenteID: c.ID, Ligado: ligado})
 	if err != nil {
 		return fmt.Errorf("mudar ligado: %w", err)
 	}
@@ -135,9 +144,17 @@ func mudarLigado(ctx context.Context, q *db.Queries, tenant pgtype.UUID, papel s
 		if ligado {
 			evento = EventoLigado
 		}
-		slog.InfoContext(ctx, evento, "tenant_id", tenant.String(), "papel", papel)
+		slog.InfoContext(ctx, evento, "tenant_id", tenant.String(), "papel", c.Papel, "agente_id", c.ID.String())
 	}
 	return nil
+}
+
+func desligarAviso(ctx context.Context, q *db.Queries, tenant pgtype.UUID) error {
+	id, err := q.IDDoPapel(ctx, db.IDDoPapelParams{TenantID: tenant, Papel: PapelAvisoCliente})
+	if err != nil {
+		return fmt.Errorf("ler aviso ao cliente: %w", err)
+	}
+	return mudarLigado(ctx, q, tenant, Chave{ID: id, Papel: PapelAvisoCliente}, false)
 }
 
 // conferirLeitor: o Aviso ao cliente só liga com o Leitor ligado, porque só avisa o que o Leitor leu (cenário 37).

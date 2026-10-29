@@ -21,7 +21,7 @@ import (
 
 var nichoDeTeste = Nicho{
 	Atendimento: advocacia.Atendimento, Operador: advocacia.Operador, Leitor: advocacia.Leitor,
-	AvisoCliente: advocacia.AvisoCliente, Palavras: advocacia.Palavras(),
+	AvisoCliente: advocacia.AvisoCliente, Palavras: advocacia.Palavras(), Criado: advocacia.AgenteCriado,
 }
 
 type sessoesFalsas map[string]sessao.Identidade
