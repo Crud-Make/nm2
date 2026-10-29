@@ -324,3 +324,94 @@ VALUES (sqlc.arg(tenant_id), sqlc.arg(conversa_id), sqlc.arg(retorno_id), sqlc.n
 ON CONFLICT (tenant_id, retorno_id) DO UPDATE SET iniciado_em = turnos_agente.iniciado_em
     WHERE turnos_agente.terminado_em IS NULL
 RETURNING id;
+
+-- name: AbrirConsulta :one
+-- Spec 021, cenários 1, 3 e 4: sem linha de volta, a conversa já tem consulta aberta (409; VerConsultaAberta diz qual).
+-- O evento 'aberta' entra na mesma transação por InserirEventoConsulta.
+INSERT INTO consultas (tenant_id, conversa_id, tipo, titulo, situacao, falta, origem, falas)
+VALUES (@tenant_id, @conversa_id, @tipo, @titulo, @situacao, @falta, @origem, @falas)
+ON CONFLICT (tenant_id, conversa_id) WHERE status IN ('aguardando_equipe', 'aguardando_cliente') DO NOTHING
+RETURNING *;
+
+-- name: VerConsultaAberta :one
+SELECT * FROM consultas
+WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND status IN ('aguardando_equipe', 'aguardando_cliente');
+
+-- name: VerConsulta :one
+-- Em qualquer estado: transição sem linha de volta + consulta existente = 409; inexistente = 404.
+SELECT * FROM consultas WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ListarConsultasDaConversa :many
+-- Cenário 12: a aberta primeiro, depois as fechadas da mais nova para a mais velha. Eventos: ListarEventosDasConsultas.
+SELECT * FROM consultas
+WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id
+ORDER BY (status IN ('aguardando_equipe', 'aguardando_cliente')) DESC, aberta_em DESC, id DESC;
+
+-- name: ListarEventosDasConsultas :many
+-- Os eventos de várias consultas numa ida só (sem N+1); usuario_id vem como id: o nome sai do módulo usuario.
+SELECT * FROM eventos_consulta
+WHERE tenant_id = @tenant_id AND consulta_id = ANY (@consulta_ids::uuid[])
+ORDER BY consulta_id, criado_em, id;
+
+-- name: InserirEventoConsulta :one
+-- Na transação da transição: abrir (aberta), responder (respondida, com acao e usuario_id), atualizar, fechar.
+INSERT INTO eventos_consulta (tenant_id, consulta_id, tipo, quem, usuario_id, acao, texto)
+VALUES (@tenant_id, @consulta_id, @tipo, @quem, sqlc.narg(usuario_id), sqlc.narg(acao), sqlc.narg(texto))
+RETURNING id;
+
+-- name: VerEventoConsulta :one
+-- O job do turno da resposta (cenário 7) lê o evento e a consulta para montar a instrução.
+SELECT e.id, e.consulta_id, e.tipo, e.quem, e.acao, e.texto, e.criado_em,
+       c.conversa_id, c.titulo, c.falta, c.status
+FROM eventos_consulta e
+JOIN consultas c ON c.tenant_id = e.tenant_id AND c.id = e.consulta_id
+WHERE e.tenant_id = @tenant_id AND e.id = @id;
+
+-- name: ResponderConsulta :one
+-- Cenários 5 e 6: só a que espera a equipe; status_novo é resolvida, aguardando_cliente ou assumida. Sem linha de
+-- volta, outra resposta ganhou a corrida ou a consulta não espera a equipe (409).
+UPDATE consultas
+SET status = @status_novo::text,
+    fechada_em = CASE WHEN @status_novo::text IN ('resolvida', 'assumida') THEN now() END
+WHERE tenant_id = @tenant_id AND id = @id AND status = 'aguardando_equipe'
+RETURNING *;
+
+-- name: AtualizarConsulta :one
+-- Cenário 8: o cliente respondeu o que faltava; volta a esperar a equipe e a espera recomeça (cobrança).
+UPDATE consultas
+SET status = 'aguardando_equipe', aguardando_desde = now()
+WHERE tenant_id = @tenant_id AND id = @id AND status = 'aguardando_cliente'
+RETURNING *;
+
+-- name: FecharConsulta :one
+-- Cenário 11: o agente fecha a aberta; status_novo é cancelada ou resolvida (o CHECK de fechada_em barra os abertos).
+UPDATE consultas
+SET status = @status_novo::text, fechada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND status IN ('aguardando_equipe', 'aguardando_cliente')
+RETURNING *;
+
+-- name: CobrarConsultasParadas :many
+-- Exceção ao filtro de tenant: job periódico de todos os escritórios (cenário 10); não devolve segredo.
+-- A n-ésima cobrança vem n×24 h depois de aguardando_desde, no máximo 3; conta só cobrancas, nunca a data. A condição
+-- é toda da linha: um job concorrente reavalia o WHERE na versão nova e não cobra duas vezes. O evento 'cobrada' entra
+-- no mesmo comando.
+WITH cobradas AS (
+    UPDATE consultas
+    SET cobrancas = cobrancas + 1
+    WHERE status = 'aguardando_equipe' AND cobrancas < 3
+      AND aguardando_desde <= now() - (cobrancas + 1) * interval '24 hours'
+    RETURNING tenant_id, id, conversa_id, titulo, cobrancas
+), eventos AS (
+    INSERT INTO eventos_consulta (tenant_id, consulta_id, tipo, quem)
+    SELECT tenant_id, id, 'cobrada', 'sistema' FROM cobradas
+)
+SELECT tenant_id, id, conversa_id, titulo, cobrancas FROM cobradas;
+
+-- name: AbrirTurnoDaConsulta :one
+-- Como AbrirTurnoDoRetorno, com o evento da resposta de gatilho (cenário 7): a retentativa do job retoma o turno aberto.
+-- Sem linha de volta (pgx.ErrNoRows): o turno dessa resposta já fechou.
+INSERT INTO turnos_agente (tenant_id, conversa_id, evento_consulta_id, versao_id)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(conversa_id), sqlc.arg(evento_consulta_id), sqlc.narg(versao_id))
+ON CONFLICT (tenant_id, evento_consulta_id) DO UPDATE SET iniciado_em = turnos_agente.iniciado_em
+    WHERE turnos_agente.terminado_em IS NULL
+RETURNING id;
