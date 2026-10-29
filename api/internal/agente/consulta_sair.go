@@ -15,14 +15,14 @@ import (
 // Por que a consulta fechou quando a conversa saiu do agente; vai no texto do evento.
 const (
 	fechouAoAssumir = "Alguém da equipe assumiu a conversa."
-	fechouAoPassar  = "A conversa passou para a equipe."
+	fechouComEquipe = "A conversa passou para a equipe."
 	fechouOptOut    = "O cliente pediu para não receber mensagens."
 )
 
 // FecharConsultaAoPassar roda na transação de quem passa a conversa ao humano: a consulta aberta fecha como assumida.
 func FecharConsultaAoPassar(ctx context.Context, tx pgx.Tx, tenant, conv pgtype.UUID) error {
 	return fecharConsultaDaConversa(ctx, tx, db.FecharConsultasDaConversaParams{
-		StatusNovo: ConsultaAssumida, TenantID: tenant, ConversaID: conv, Quem: QuemSistema, Texto: fechouAoPassar,
+		StatusNovo: ConsultaAssumida, TenantID: tenant, ConversaID: conv, Quem: QuemSistema, Texto: fechouComEquipe,
 	})
 }
 
