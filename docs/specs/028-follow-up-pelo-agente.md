@@ -1,6 +1,6 @@
 # 028 — Follow-up pelo agente
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 29/10/2026 ("aprovado a 027 e a 028"; padrões propostos mantidos)
 
 ## Definição do dono
 
