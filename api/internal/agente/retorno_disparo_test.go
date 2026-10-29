@@ -42,6 +42,12 @@ func cenarioDoRetorno(t *testing.T, roteiro ...iateste.Passo) *cenario {
 // disparar roda o job do retorno vivo da conversa, já vencido, como o worker rodaria.
 func (c *cenario) disparar(t *testing.T, conv pgtype.UUID, template TemplateDoAviso) error {
 	t.Helper()
+	return c.dispararNa(t, conv, template, 1)
+}
+
+// dispararNa roda o job na tentativa dada (a última é tentativas).
+func (c *cenario) dispararNa(t *testing.T, conv pgtype.UUID, template TemplateDoAviso, tentativa int) error {
+	t.Helper()
 	var id pgtype.UUID
 	var quando time.Time
 	err := c.pool.QueryRow(t.Context(), `UPDATE retornos SET para_quando = now() - interval '1 minute'
@@ -51,7 +57,7 @@ func (c *cenario) disparar(t *testing.T, conv pgtype.UUID, template TemplateDoAv
 		t.Fatal(err)
 	}
 	job := &river.Job[RetornoArgs]{
-		JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: tentativas},
+		JobRow: &rivertype.JobRow{Attempt: tentativa, MaxAttempts: tentativas},
 		Args:   RetornoArgs{TenantID: c.tenant.String(), ConversaID: conv.String(), RetornoID: id.String(), ParaQuando: quando},
 	}
 	return NewRetornador(c.turno, template).trabalhar(t.Context(), c.fila, job)

@@ -87,42 +87,37 @@ func (r *Retornador) trabalhar(ctx context.Context, fila *river.Client[pgx.Tx], 
 	return r.disparar(ctx, fila, tentativa{job.Attempt, job.MaxAttempts}, ret, c)
 }
 
-// disparar marca o disparo (o cancelamento perde a corrida) e manda: dentro da janela, o turno do agente; fora, o
-// template de retorno (cenário 7).
+// disparar confere se o retorno ainda cabe (cenário 10) e manda: dentro da janela, o turno do agente; fora, o template
+// de retorno (cenário 7). A marcação vem antes do envio: o cancelamento perde a corrida.
 func (r *Retornador) disparar(ctx context.Context, fila *river.Client[pgx.Tx], tent tentativa, ret db.Retorno, c conversa.Contexto) error {
 	if !ret.DisparadoEm.Valid {
-		marcado, segue, err := r.marcar(ctx, ret, c)
-		if err != nil || !segue {
-			return err
+		m, cancela, err := r.motivoParaCancelar(ctx, ret.TenantID, c)
+		if err != nil || cancela {
+			return errors.Join(err, cancelarPeloSistema(ctx, r.t.Pool, ret.TenantID, ret.ConversaID, m))
 		}
-		ret = marcado
 	}
 	if !c.JanelaAberta {
-		return r.enviarTemplate(ctx, tent, ret, c)
+		return r.foraDaJanela(ctx, tent, ret, c)
+	}
+	ret, segue, err := r.marcar(ctx, ret)
+	if err != nil || !segue {
+		return err
 	}
 	return r.t.rodarRetorno(ctx, fila, tent, ret.TenantID, retornoDe(ret))
 }
 
-// marcar confere se o retorno ainda cabe (cenário 10) e se há como mandar fora da janela; segue=false, não manda.
-func (r *Retornador) marcar(ctx context.Context, ret db.Retorno, c conversa.Contexto) (db.Retorno, bool, error) {
-	m, cancela, err := r.motivoParaCancelar(ctx, ret.TenantID, c)
-	if err != nil || cancela {
-		return ret, false, errors.Join(err, cancelarPeloSistema(ctx, r.t.Pool, ret.TenantID, ret.ConversaID, m))
-	}
-	if !c.JanelaAberta {
-		if _, tem, err := r.templateDoRetorno(ctx, ret.TenantID, c.Canal); err != nil || !tem {
-			return ret, false, errors.Join(err, r.semTemplate(ctx, ret))
-		}
+// marcar grava o disparo; já disparado (nova tentativa) segue como está. segue=false: cancelado no meio do caminho.
+func (r *Retornador) marcar(ctx context.Context, ret db.Retorno) (db.Retorno, bool, error) {
+	if ret.DisparadoEm.Valid {
+		return ret, true, nil
 	}
 	marcado, err := db.New(r.t.Pool).MarcarRetornoDisparado(ctx, db.MarcarRetornoDisparadoParams{TenantID: ret.TenantID, ID: ret.ID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ret, false, nil // cancelado no meio do caminho
+		return ret, false, nil
 	}
 	if err != nil {
 		return ret, false, fmt.Errorf("marcar retorno disparado: %w", err)
 	}
-	slog.InfoContext(ctx, EventoRetornoDisparado, "tenant_id", ret.TenantID.String(), "conversa_id", ret.ConversaID.String(),
-		"retorno_id", ret.ID.String(), "janela_aberta", c.JanelaAberta)
 	return marcado, true, nil
 }
 
@@ -154,4 +149,10 @@ func esperaDaAbertura(agora time.Time) time.Duration {
 		abre = abre.AddDate(0, 0, 1)
 	}
 	return abre.Sub(agora)
+}
+
+// logDisparado é o retorno.disparado.v1: saiu diz se a mensagem chegou a sair; motivo é o código de quando não saiu.
+func logDisparado(ctx context.Context, tenant, conv, retorno pgtype.UUID, saiu bool, motivo string) {
+	slog.InfoContext(ctx, EventoRetornoDisparado, "tenant_id", tenant.String(), "conversa_id", conv.String(),
+		"retorno_id", retorno.String(), "saiu", saiu, "motivo", motivo)
 }

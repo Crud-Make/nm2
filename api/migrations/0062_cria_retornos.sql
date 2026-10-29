@@ -33,12 +33,13 @@ CREATE UNIQUE INDEX uq_retornos_vivo ON retornos (tenant_id, conversa_id)
 -- Cenário 11: a automação "sem resposta" pergunta, por página de conversas, quem tem retorno vivo ou recente.
 CREATE INDEX idx_retornos_tenant_id_conversa_id ON retornos (tenant_id, conversa_id);
 
+-- turnos_agente já tem linhas: a FK e o CHECK nascem NOT VALID (lock curto, sem varrer a tabela); a 0063 valida e
+-- cria o índice único sem travar a escrita.
 ALTER TABLE turnos_agente
     ADD COLUMN retorno_id uuid,
     ALTER COLUMN mensagem_gatilho_id DROP NOT NULL,
-    ADD FOREIGN KEY (tenant_id, retorno_id) REFERENCES retornos (tenant_id, id),
-    ADD UNIQUE (tenant_id, retorno_id),
-    ADD CHECK ((mensagem_gatilho_id IS NULL) <> (retorno_id IS NULL));
+    ADD CONSTRAINT turnos_agente_retorno_fk FOREIGN KEY (tenant_id, retorno_id) REFERENCES retornos (tenant_id, id) NOT VALID,
+    ADD CONSTRAINT turnos_agente_gatilho_ou_retorno CHECK ((mensagem_gatilho_id IS NULL) <> (retorno_id IS NULL)) NOT VALID;
 
 -- +goose Down
 DELETE FROM turnos_agente WHERE retorno_id IS NOT NULL;

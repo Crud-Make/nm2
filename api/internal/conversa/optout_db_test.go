@@ -33,7 +33,7 @@ func (e escritorio) receberTexto(t *testing.T, contato, idExterno, texto string)
 	if err != nil || !r.Nova {
 		t.Fatalf("registrar recebida: nova=%v err=%v", r.Nova, err)
 	}
-	if err := TratarOptOut(t.Context(), tx, m, r.MensagemID, texto); err != nil {
+	if _, err := TratarOptOut(t.Context(), tx, m, r.MensagemID, texto); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -31,8 +32,9 @@ type Modulo struct {
 	aoAssumir  AoAssumir
 }
 
-// AoAssumir roda depois que alguém da equipe assume a conversa; o main liga o cancelamento do retorno (spec 028).
-type AoAssumir func(ctx context.Context, tenant, conversa, usuario pgtype.UUID) error
+// AoAssumir roda na transação em que alguém da equipe assume a conversa; o main liga o cancelamento do retorno
+// (spec 028). Erro desfaz o assumir.
+type AoAssumir func(ctx context.Context, tx pgx.Tx, tenant, conversa, usuario pgtype.UUID) error
 
 // QuandoAssumir registra o que roda depois do assumir.
 func (m *Modulo) QuandoAssumir(f AoAssumir) { m.aoAssumir = f }

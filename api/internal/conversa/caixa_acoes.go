@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -66,16 +66,17 @@ func (m *Modulo) assumir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
-	c, err := Assumir(r.Context(), m.pool, quem.TenantID, id, quem.UsuarioID)
+	var c Resumo
+	err := pgx.BeginFunc(r.Context(), m.pool, func(tx pgx.Tx) error {
+		var err error
+		if c, err = Assumir(r.Context(), tx, quem.TenantID, id, quem.UsuarioID); err != nil || m.aoAssumir == nil {
+			return err
+		}
+		return m.aoAssumir(r.Context(), tx, quem.TenantID, id, quem.UsuarioID)
+	})
 	if outro, ja := errors.AsType[*JaAssumidaError](err); ja {
 		m.recusarAssumida(w, r, outro)
 		return
-	}
-	if err == nil && m.aoAssumir != nil {
-		// A conversa já está com a pessoa: a falha aqui só vai ao log, e o disparo confere o atendimento de novo.
-		if errAo := m.aoAssumir(r.Context(), quem.TenantID, id, quem.UsuarioID); errAo != nil {
-			slog.ErrorContext(r.Context(), "conversa: depois de assumir", "erro", errAo)
-		}
 	}
 	m.responderConversa(w, r, c, err)
 }

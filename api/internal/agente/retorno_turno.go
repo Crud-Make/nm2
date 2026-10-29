@@ -12,6 +12,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 )
 
@@ -37,9 +38,29 @@ func (t *Turno) rodarRetorno(ctx context.Context, fila *river.Client[pgx.Tx], te
 			return err
 		}
 		e.fila = fila
-		_, err = t.concluir(ctx, fila, tent, e)
-		return err
+		if _, err := t.concluir(ctx, fila, tent, e); err != nil {
+			return err
+		}
+		return t.depoisDoRetorno(ctx, e)
 	})
+}
+
+// depoisDoRetorno registra se a mensagem saiu; turno que terminou sem enviar (vetado, janela, filtrado) abre aviso na
+// Central (cenário 8). O cliente que escreveu no meio já tem o turno dele: sem aviso.
+func (t *Turno) depoisDoRetorno(ctx context.Context, e *execucao) error {
+	saiu := e.enviadas > 0
+	logDisparado(ctx, e.tenant, e.conv, e.combinado.ID, saiu, e.motivo.codigo)
+	if saiu || e.motivo == fimClienteEscreveu {
+		return nil
+	}
+	err := aviso.Abrir(ctx, t.Pool, aviso.Novo{
+		TenantID: e.tenant, Tipo: aviso.AgenteFalhou, Gravidade: aviso.Atencao, RefTipo: "conversa", RefID: e.conv,
+		Titulo: "Retorno combinado não saiu", Corpo: "O atendimento automático não mandou a mensagem do retorno; fale com o cliente.",
+	})
+	if err != nil {
+		return fmt.Errorf("aviso do retorno que não saiu: %w", err)
+	}
+	return nil
 }
 
 // abrirRetorno abre o turno do retorno; nil sem erro quando não há o que fazer (turno já fechado, agente desligado).

@@ -13,7 +13,9 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
+	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
 // Spec 028, cenários 1 a 3 e 12, pela rota: a equipe usa o mesmo caso de uso que a ferramenta.
@@ -143,32 +145,43 @@ func TestRetornoHTTP_SemSessaoEOutroTenant(t *testing.T) {
 	}
 }
 
-// Cenário 10: assumir cancela o vivo com o motivo e quem assumiu; o assumir de outro escritório não toca nele.
+// Cenário 10: assumir pela caixa, com o gancho ligado como o main liga, cancela o vivo na mesma transação, com o motivo
+// e quem assumiu; devolver depois não revive. O assumir de outro escritório dá 404 e não toca nele.
 func TestRetorno_AssumirCancela(t *testing.T) {
 	a := ambienteDoRetorno(t)
-	conv := conversaDoRetorno(t, a.pool, a.tenantA)
-	rota := "/v1/conversas/" + conv.String() + "/retorno"
-	if resp := a.chamar(t, http.MethodPost, rota, "atend-a", corpoRetorno(a.m.agora().Add(48*time.Hour))); resp.Code != http.StatusCreated {
-		t.Fatalf("agendar = %d %s", resp.Code, resp.Body)
-	}
-	usuarioB := novoUsuario(t, a.pool, a.tenantB, "Outro")
-	if err := a.m.CancelarAoAssumir(t.Context(), a.tenantB, conv, usuarioB); err != nil {
+	fila, err := river.NewClient(riverpgxv5.New(a.pool), &river.Config{})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if resp := a.chamar(t, http.MethodGet, rota, "atend-a", ""); resp.Code != http.StatusOK {
+	conversas := conversa.New(a.pool, nil)
+	conversas.QuandoAssumir(CancelarAoAssumir)
+	rotas := append(a.m.RotasRetorno(a.sessoes, fila), conversas.RotasCaixa(a.sessoes, usuario.New(a.pool).Nomes)...)
+	a.h = servidor.New(nil, "dev", rotas...)
+	conv := conversaDoRetorno(t, a.pool, a.tenantA)
+	base := "/v1/conversas/" + conv.String()
+	if resp := a.chamar(t, http.MethodPost, base+"/retorno", "atend-a", corpoRetorno(a.m.agora().Add(48*time.Hour))); resp.Code != http.StatusCreated {
+		t.Fatalf("agendar = %d %s", resp.Code, resp.Body)
+	}
+	if resp := a.chamar(t, http.MethodPost, base+"/assumir", "admin-b", ""); resp.Code != http.StatusNotFound {
+		t.Fatalf("assumir pelo B = %d, quero 404", resp.Code)
+	}
+	if resp := a.chamar(t, http.MethodGet, base+"/retorno", "atend-a", ""); resp.Code != http.StatusOK {
 		t.Fatalf("o assumir do B cancelou o retorno do A: %d", resp.Code)
 	}
-	usuarioA := novoUsuario(t, a.pool, a.tenantA, "Quem assumiu")
-	for range 2 { // repetir não é erro
-		if err := a.m.CancelarAoAssumir(t.Context(), a.tenantA, conv, usuarioA); err != nil {
-			t.Fatal(err)
-		}
+	if resp := a.chamar(t, http.MethodPost, base+"/assumir", "atend-a", ""); resp.Code != http.StatusOK {
+		t.Fatalf("assumir = %d %s", resp.Code, resp.Body)
+	}
+	if resp := a.chamar(t, http.MethodPost, base+"/devolver", "atend-a", ""); resp.Code != http.StatusOK {
+		t.Fatalf("devolver = %d %s", resp.Code, resp.Body)
+	}
+	if resp := a.chamar(t, http.MethodGet, base+"/retorno", "atend-a", ""); resp.Code != http.StatusNoContent {
+		t.Errorf("depois de assumir e devolver = %d, quero 204", resp.Code)
 	}
 	var motivo string
 	var por pgtype.UUID
-	err := a.pool.QueryRow(t.Context(), `SELECT motivo_cancelamento, cancelado_por_usuario FROM retornos
+	err = a.pool.QueryRow(t.Context(), `SELECT motivo_cancelamento, cancelado_por_usuario FROM retornos
 		WHERE tenant_id = $1 AND conversa_id = $2`, a.tenantA, conv).Scan(&motivo, &por)
-	if err != nil || motivo != canceladoEquipe.texto || por != usuarioA {
+	if err != nil || motivo != canceladoEquipe.texto || por != a.sessoes["atend-a"].UsuarioID {
 		t.Errorf("motivo = %q, por = %v (%v)", motivo, por, err)
 	}
 }

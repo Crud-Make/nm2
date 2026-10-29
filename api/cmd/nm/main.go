@@ -167,7 +167,7 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 		return modulos{}, err
 	}
 	m.turno, m.agentes = montarAgentes(cfg, pool, e, m)
-	m.conversas.QuandoAssumir(m.agentes.CancelarAoAssumir) // assumir cancela o retorno agendado (spec 028, cenário 10)
+	m.conversas.QuandoAssumir(agente.CancelarAoAssumir) // assumir cancela o retorno agendado (spec 028, cenário 10)
 	if m.conexoes, err = montarConexoes(cfg, pool, e, m.conversas, m.agenda); err != nil {
 		return modulos{}, err
 	}
