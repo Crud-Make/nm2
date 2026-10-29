@@ -58,6 +58,9 @@ func (m *Modulo) listarAtendimentosHTTP(w http.ResponseWriter, r *http.Request) 
 		sessao.Problema(w, http.StatusBadRequest, "conversa invalida")
 		return
 	}
+	if !agenteDoFiltro(w, r, &f.Agente) {
+		return
+	}
 	tenant, _ := sessao.TenantID(r.Context())
 	p, err := m.ListarAtendimentos(r.Context(), tenant, f)
 	if err != nil {
@@ -92,8 +95,12 @@ func (m *Modulo) verAtendimentoHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Modulo) resumoAtendimentosHTTP(w http.ResponseWriter, r *http.Request) {
+	var agente pgtype.UUID
+	if !agenteDoFiltro(w, r, &agente) {
+		return
+	}
 	tenant, _ := sessao.TenantID(r.Context())
-	s, err := m.ResumirAtendimentos(r.Context(), tenant)
+	s, err := m.ResumirAtendimentos(r.Context(), tenant, agente)
 	if err != nil {
 		falharAtendimentos(w, r, "resumo dos atendimentos", err)
 		return
@@ -129,4 +136,14 @@ func falharAtendimentos(w http.ResponseWriter, r *http.Request, onde string, err
 		slog.ErrorContext(r.Context(), "agente: "+onde, "erro", err)
 		sessao.Problema(w, http.StatusInternalServerError, "erro interno")
 	}
+}
+
+// agenteDoFiltro lê o ?agente= (spec 029); ausente = todos. false = o 400 já foi escrito. Agente de outro escritório
+// não dá erro: a consulta é do tenant da sessão e volta vazia.
+func agenteDoFiltro(w http.ResponseWriter, r *http.Request, agente *pgtype.UUID) bool {
+	if a := r.URL.Query().Get("agente"); a != "" && agente.Scan(a) != nil {
+		sessao.Problema(w, http.StatusBadRequest, "agente invalido")
+		return false
+	}
+	return true
 }

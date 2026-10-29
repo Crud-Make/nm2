@@ -33,18 +33,18 @@ type UsoDeFerramenta struct {
 	Falhas int    `json:"falhas"`
 }
 
-// ResumirAtendimentos agrega os turnos do escritório dos últimos 30 dias; vazio, tudo zero (cenário 13). O relógio é o
-// do consumo, o mesmo que o teste troca.
-func (m *Modulo) ResumirAtendimentos(ctx context.Context, tenant pgtype.UUID) (ResumoAtendimentos, error) {
+// ResumirAtendimentos agrega os turnos do escritório dos últimos 30 dias, só os do agente quando ele vem (spec 029);
+// vazio, tudo zero (cenário 13). O relógio é o do consumo, o mesmo que o teste troca.
+func (m *Modulo) ResumirAtendimentos(ctx context.Context, tenant, agente pgtype.UUID) (ResumoAtendimentos, error) {
 	desde := pgtype.Timestamptz{Time: m.consumo.agora().AddDate(0, 0, -diasDoResumo), Valid: true}
 	q := db.New(m.pool)
-	l, err := q.ResumoAtendimentos(ctx, db.ResumoAtendimentosParams{TenantID: tenant, Desde: desde})
+	l, err := q.ResumoAtendimentos(ctx, db.ResumoAtendimentosParams{TenantID: tenant, Desde: desde, Agente: agente})
 	if err != nil {
 		return ResumoAtendimentos{}, fmt.Errorf("resumo dos atendimentos: %w", err)
 	}
 	r := ResumoAtendimentos{Dias: diasDoResumo, Total: int(l.Total), Respondeu: int(l.Respondeu), Passou: int(l.Passou),
 		Filtrado: int(l.Filtrado), Falhou: int(l.Falhou)}
-	vetos, err := q.VetosDoResumo(ctx, db.VetosDoResumoParams{TenantID: tenant, Desde: desde})
+	vetos, err := q.VetosDoResumo(ctx, db.VetosDoResumoParams{TenantID: tenant, Desde: desde, Agente: agente})
 	if err != nil {
 		return ResumoAtendimentos{}, fmt.Errorf("vetos do resumo: %w", err)
 	}
@@ -52,7 +52,7 @@ func (m *Modulo) ResumirAtendimentos(ctx context.Context, tenant pgtype.UUID) (R
 	for _, v := range vetos {
 		r.Vetos = append(r.Vetos, Contagem{Codigo: v.Codigo, Vezes: int(v.Vezes)})
 	}
-	ferramentas, err := q.FerramentasDoResumo(ctx, db.FerramentasDoResumoParams{TenantID: tenant, Desde: desde})
+	ferramentas, err := q.FerramentasDoResumo(ctx, db.FerramentasDoResumoParams{TenantID: tenant, Desde: desde, Agente: agente})
 	if err != nil {
 		return ResumoAtendimentos{}, fmt.Errorf("ferramentas do resumo: %w", err)
 	}
