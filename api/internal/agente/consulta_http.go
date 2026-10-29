@@ -64,17 +64,21 @@ func (m *Modulo) fecharConsultaHTTP(w http.ResponseWriter, r *http.Request) {
 	m.mudarConsultaHTTP(w, r, corpoMaxFechar, &corpo, func() string { return corpo.Motivo }, FecharConsulta)
 }
 
-// mudarConsultaHTTP lê o id antes do corpo: id inválido é 404, como a consulta de outro escritório.
+// mudarConsultaHTTP confere a consulta antes do corpo: id inválido ou de outro escritório é 404 sem olhar nada.
 func (m *Modulo) mudarConsultaHTTP(w http.ResponseWriter, r *http.Request, maximo int64, corpo any, texto func() string, mudar mudarConsulta) {
 	var id pgtype.UUID
 	if err := id.Scan(r.PathValue("id")); err != nil {
 		sessao.Problema(w, http.StatusNotFound, "consulta nao encontrada")
 		return
 	}
+	quem, _ := sessao.Ler(r.Context())
+	if err := consultaDoTenant(r.Context(), m.pool, quem.TenantID, id); err != nil {
+		m.responderConsulta(w, r, 0, Consulta{}, err)
+		return
+	}
 	if !lerCorpo(w, r, maximo, corpo) {
 		return
 	}
-	quem, _ := sessao.Ler(r.Context())
 	c, err := mudar(r.Context(), m.pool, PedidoMudanca{Tenant: quem.TenantID, Consulta: id, Usuario: quem.UsuarioID, Texto: texto()})
 	m.responderConsulta(w, r, http.StatusOK, c, err)
 }

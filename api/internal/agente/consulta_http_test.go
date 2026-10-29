@@ -42,7 +42,7 @@ func avisoDaConsulta(t *testing.T, a ambiente, conv pgtype.UUID) string {
 	return status
 }
 
-func TestConsultaHTTP_AbreUmaPorConversaAtualizaEFecha(t *testing.T) {
+func TestConsultaHTTP_AbreUmaPorConversa(t *testing.T) {
 	a := ambienteDaConsulta(t)
 	conv := conversaDoRetorno(t, a.pool, a.tenantA)
 	resp := a.chamar(t, http.MethodPost, "/v1/conversas/"+conv.String()+"/consultas", "atend-a", corpoConsulta)
@@ -60,8 +60,15 @@ func TestConsultaHTTP_AbreUmaPorConversaAtualizaEFecha(t *testing.T) {
 	if resp = a.chamar(t, http.MethodPost, "/v1/conversas/"+conv.String()+"/consultas", "admin-a", corpoConsulta); resp.Code != http.StatusConflict {
 		t.Errorf("segunda = %d, quero 409", resp.Code)
 	}
+}
+
+func TestConsultaHTTP_AtualizaEFecha(t *testing.T) {
+	a := ambienteDaConsulta(t)
+	conv := conversaDoRetorno(t, a.pool, a.tenantA)
+	c := lerConsulta(t, a.chamar(t, http.MethodPost, "/v1/conversas/"+conv.String()+"/consultas", "atend-a", corpoConsulta).Body.Bytes())
 	atualizar, fechar := "/v1/consultas/"+c.ID+"/atualizar", "/v1/consultas/"+c.ID+"/fechar"
-	if resp = a.chamar(t, http.MethodPost, atualizar, "atend-a", `{"texto":"Sexta serve"}`); resp.Code != http.StatusConflict {
+	resp := a.chamar(t, http.MethodPost, atualizar, "atend-a", `{"texto":"Sexta serve"}`)
+	if resp.Code != http.StatusConflict {
 		t.Errorf("atualizar esperando a equipe = %d, quero 409", resp.Code)
 	}
 	if _, err := a.pool.Exec(t.Context(), `UPDATE consultas SET status = 'aguardando_cliente' WHERE id = $1`, c.ID); err != nil {
