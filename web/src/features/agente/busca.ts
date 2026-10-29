@@ -4,7 +4,7 @@ import type { FiltroDeResultado } from "./api/atendimentos";
 export interface BuscaDoAgente {
   // sem aba = Configuração
   aba?: "atendimentos";
-  // id do agente criado aberto na Configuração (spec 029)
+  // id do agente criado aberto: a Configuração e os Atendimentos são dele (spec 029)
   agente?: string;
   resultado?: FiltroDeResultado;
   conversa?: string;
@@ -21,11 +21,11 @@ const uuid = (valor: unknown) =>
 
 // valor fora do contrato some da URL em vez de virar 400 na API
 export function validarBuscaDoAgente(busca: Record<string, unknown>): BuscaDoAgente {
-  if (busca.aba !== "atendimentos") {
-    const agente = uuid(busca.agente);
-    return agente === undefined ? {} : { agente };
-  }
+  const agente = uuid(busca.agente);
+  const doAgente = agente === undefined ? {} : { agente };
+  if (busca.aba !== "atendimentos") return doAgente;
   return {
+    ...doAgente,
     aba: "atendimentos",
     resultado: ehFiltro(busca.resultado) ? busca.resultado : undefined,
     conversa: uuid(busca.conversa),

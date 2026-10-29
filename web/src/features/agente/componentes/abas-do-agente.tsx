@@ -14,7 +14,7 @@ interface Props {
   aoMudar: (mudanca: Partial<BuscaDoAgente>) => void;
 }
 
-// trocar de aba limpa o filtro, o atendimento e o agente aberto
+// trocar de aba limpa o filtro e o atendimento aberto; o agente criado aberto continua (spec 029)
 export function AbasDoAgente({ aba, aoMudar }: Props) {
   return (
     <nav aria-label="Seções do agente" className="flex gap-1 border-b">
@@ -29,7 +29,6 @@ export function AbasDoAgente({ aba, aoMudar }: Props) {
               resultado: undefined,
               conversa: undefined,
               atendimento: undefined,
-              agente: undefined,
             })
           }
           className={cn(

@@ -10,11 +10,12 @@ describe("validarBuscaDoAgente", () => {
     expect(validarBuscaDoAgente({ aba: "outra", conversa })).toEqual({});
   });
 
-  it("o agente criado aberto vem da URL, só na Configuração", () => {
+  it("o agente criado aberto vem da URL nas duas abas", () => {
     expect(validarBuscaDoAgente({ agente: conversa })).toEqual({ agente: conversa });
     expect(validarBuscaDoAgente({ agente: "atendimento" })).toEqual({});
     expect(validarBuscaDoAgente({ aba: "atendimentos", agente: conversa })).toEqual({
       aba: "atendimentos",
+      agente: conversa,
     });
   });
 
