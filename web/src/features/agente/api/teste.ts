@@ -13,12 +13,12 @@ export interface PedidoDeTeste {
 }
 
 // o resultado é deste teste, não do servidor: nada vai para o cache compartilhado
-export function useTestarAtendimento() {
+export function useTestarAgente(papel: string) {
   return useMutation({
     mutationFn: async (pedido: PedidoDeTeste) =>
       exigir(
         await cliente.POST("/v1/agentes/{papel}/testar", {
-          params: { path: { papel: "atendimento" } },
+          params: { path: { papel } },
           body: pedido,
         }),
         "testar agente",

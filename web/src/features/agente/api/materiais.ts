@@ -6,7 +6,8 @@ import type { components } from "@/api/esquema";
 
 export type MaterialDoAgente = components["schemas"]["FonteConhecimento"];
 
-const chaveDaEscolha = ["agentes", "atendimento", "fontes-conhecimento"] as const;
+// papel: "atendimento" ou o id do agente criado (spec 029)
+const chaveDaEscolha = (papel: string) => ["agentes", papel, "fontes-conhecimento"] as const;
 
 export function useMateriaisDisponiveis() {
   return useQuery({
@@ -18,30 +19,30 @@ export function useMateriaisDisponiveis() {
   });
 }
 
-export function useMateriaisDoAtendimento() {
+export function useMateriaisDoAgente(papel: string) {
   return useQuery({
-    queryKey: chaveDaEscolha,
+    queryKey: chaveDaEscolha(papel),
     queryFn: async () =>
       exigir(
         await cliente.GET("/v1/agentes/{papel}/fontes-conhecimento", {
-          params: { path: { papel: "atendimento" } },
+          params: { path: { papel } },
         }),
         "ler materiais do agente",
       ).fonteIds,
   });
 }
 
-export function useDefinirMateriais() {
+export function useDefinirMateriais(papel: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (fonteIds: string[]) =>
       exigir(
         await cliente.PUT("/v1/agentes/{papel}/fontes-conhecimento", {
-          params: { path: { papel: "atendimento" } },
+          params: { path: { papel } },
           body: { fonteIds },
         }),
         "definir materiais do agente",
       ).fonteIds,
-    onSuccess: (ids) => queryClient.setQueryData(chaveDaEscolha, ids),
+    onSuccess: (ids) => queryClient.setQueryData(chaveDaEscolha(papel), ids),
   });
 }

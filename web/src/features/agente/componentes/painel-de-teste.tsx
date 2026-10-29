@@ -3,12 +3,18 @@ import { useState } from "react";
 import { Button } from "@/ui/button";
 import { Label } from "@/ui/label";
 
-import { useTestarAtendimento, type TesteAgente, type VersaoDoTeste } from "../api/teste";
+import { useTestarAgente, type VersaoDoTeste } from "../api/teste";
 import { formatarNumero, MENSAGEM_DE_TESTE_MAX, mensagemDoErro } from "../formatacao";
-import { fraseDoVeto } from "../textos-dos-atendimentos";
+import { ResultadoDoTeste } from "./resultado-do-teste";
 
-export function PainelDeTeste({ temRascunho }: { temRascunho: boolean }) {
-  const testar = useTestarAtendimento();
+interface Props {
+  // "atendimento" ou o id do agente criado
+  papel: string;
+  temRascunho: boolean;
+}
+
+export function PainelDeTeste({ papel, temRascunho }: Props) {
+  const testar = useTestarAgente(papel);
   const [mensagem, setMensagem] = useState("");
   const [escolha, setEscolha] = useState<VersaoDoTeste>("rascunho");
   const versao: VersaoDoTeste = temRascunho ? escolha : "publicada";
@@ -40,7 +46,7 @@ export function PainelDeTeste({ temRascunho }: { temRascunho: boolean }) {
         <CampoDaMensagem valor={mensagem} aoMudar={setMensagem} />
         <Envio valida={valida} testando={testar.isPending} erro={testar.error} />
       </form>
-      {testar.isSuccess && <Resultado teste={testar.data} />}
+      {testar.isSuccess && <ResultadoDoTeste teste={testar.data} />}
     </section>
   );
 }
@@ -121,51 +127,6 @@ function CampoDaMensagem({ valor, aoMudar }: { valor: string; aoMudar: (v: strin
         value={valor}
         onChange={(e) => aoMudar(e.target.value)}
       />
-    </div>
-  );
-}
-
-function Resultado({ teste }: { teste: TesteAgente }) {
-  const nada = teste.respostas.length === 0 && teste.passaria === undefined;
-  return (
-    <div aria-label="Resultado do teste" className="space-y-4">
-      {teste.respostas.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="text-sm font-medium">Sairia ao cliente</h3>
-          <ol className="space-y-2">
-            {teste.respostas.map((resposta, i) => (
-              <li
-                // a ordem é a do envio e a lista não muda depois de pronta
-                key={i}
-                className="max-w-prose rounded-lg border border-border bg-card px-3 py-2 text-sm whitespace-pre-wrap"
-              >
-                {resposta}
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-      {teste.passaria !== undefined && (
-        <p className="text-sm">
-          <span className="font-medium">Passaria ao advogado:</span> {teste.passaria}
-        </p>
-      )}
-      {nada && <p className="text-sm text-muted-foreground">Nenhuma mensagem sairia ao cliente.</p>}
-      {teste.vetos.length > 0 && <Vetos codigos={teste.vetos} />}
-    </div>
-  );
-}
-
-function Vetos({ codigos }: { codigos: string[] }) {
-  return (
-    <div className="space-y-1">
-      <h3 className="text-sm font-medium">Barrado antes de sair</h3>
-      <ol className="list-decimal space-y-1 pl-5 text-sm text-texto-2">
-        {codigos.map((codigo, i) => (
-          // o mesmo veto pode barrar mais de uma tentativa; a posição é a identidade
-          <li key={`${i}-${codigo}`}>{fraseDoVeto(codigo)}</li>
-        ))}
-      </ol>
     </div>
   );
 }
