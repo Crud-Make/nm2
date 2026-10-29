@@ -329,6 +329,33 @@ func (q *Queries) ResolverAvisosPorRefs(ctx context.Context, arg ResolverAvisosP
 	return result.RowsAffected(), nil
 }
 
+const resolverOutroPorRef = `-- name: ResolverOutroPorRef :execrows
+UPDATE avisos SET status = 'resolvido', resolvido_em = now()
+WHERE tenant_id = $1 AND tipo = $2 AND ref_id IS NOT DISTINCT FROM $3 AND status = 'aberto'
+  AND titulo <> $4
+`
+
+type ResolverOutroPorRefParams struct {
+	TenantID pgtype.UUID
+	Tipo     string
+	RefID    pgtype.UUID
+	Titulo   string
+}
+
+// Troca: resolve o aberto de mesmo tipo e ref com outro título, para o índice único não engolir o novo.
+func (q *Queries) ResolverOutroPorRef(ctx context.Context, arg ResolverOutroPorRefParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resolverOutroPorRef,
+		arg.TenantID,
+		arg.Tipo,
+		arg.RefID,
+		arg.Titulo,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const resolverTodos = `-- name: ResolverTodos :execrows
 UPDATE avisos SET status = 'resolvido', resolvido_em = now(), resolvido_por = $1
 WHERE tenant_id = $2 AND status = 'aberto'

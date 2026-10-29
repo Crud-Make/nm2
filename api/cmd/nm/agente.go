@@ -72,15 +72,19 @@ func ligarAgentes(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool,
 	river.AddWorker(workers, m.turno)
 	river.AddWorker(workers, agente.NewFechador(pool, m.modelo, cfg.IATetoMensalDolares))
 	river.AddWorker(workers, agente.NewLeitor(pool, m.modelo, cfg.IATetoMensalDolares, m.chaveCPF))
-	river.AddWorker(workers, agente.NewAvisoCliente(m.turno.Dependencias, templateDoAviso(e.templates)))
+	river.AddWorker(workers, agente.NewAvisoCliente(m.turno.Dependencias, templateDoNome(e.templates, templateMovimentacao)))
+	river.AddWorker(workers, agente.NewRetornador(m.turno, templateDoNome(e.templates, templateRetorno)))
 }
 
 // templateMovimentacao é o nome do template de movimentação na Meta (spec 026, cenário 33): corpo com duas variáveis,
 // o número final e o resumo ao cliente, nessa ordem. Criar na Meta só com o ok do Thiago.
 const templateMovimentacao = "novidade_processo"
 
-// templateDoAviso acha o template de movimentação aprovado no espelho dos templates do escritório (spec 009).
-func templateDoAviso(t *whatsapp.Templates) agente.TemplateDoAviso {
+// templateRetorno é o template do retorno combinado fora da janela (spec 028, cenário 7), sem variáveis. Criar na Meta só com o ok do Thiago.
+const templateRetorno = "retorno"
+
+// templateDoNome acha o template aprovado com esse nome no espelho dos templates do escritório (spec 009).
+func templateDoNome(t *whatsapp.Templates, nome string) agente.TemplateDoAviso {
 	return func(ctx context.Context, tenant pgtype.UUID) (conversa.Modelo, bool, error) {
 		ts, err := t.Listar(ctx, tenant)
 		if err != nil {
@@ -88,7 +92,7 @@ func templateDoAviso(t *whatsapp.Templates) agente.TemplateDoAviso {
 		}
 		for _, tpl := range ts {
 			var id pgtype.UUID
-			if tpl.Nome != templateMovimentacao || tpl.Situacao != "aprovado" || id.Scan(tpl.ID) != nil {
+			if tpl.Nome != nome || tpl.Situacao != "aprovado" || id.Scan(tpl.ID) != nil {
 				continue
 			}
 			m, err := t.Modelo(ctx, tenant, id)

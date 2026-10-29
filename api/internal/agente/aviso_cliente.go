@@ -26,7 +26,7 @@ type AvisoCliente struct {
 	template  TemplateDoAviso
 	vetos     *Vetos
 	consumo   consumo
-	agora     func() time.Time // relógio do horário de envio; o teste fixa um dia útil
+	agora     func() time.Time // relógio do horário de envio e do pendente; o teste fixa um dia útil
 }
 
 // NewAvisoCliente monta o worker; os vetos usam o mesmo modelo, e o gasto deles soma no mês (spec 023).
@@ -42,22 +42,29 @@ func (*AvisoCliente) Timeout(*river.Job[processo.AvisarMovimentacaoArgs]) time.D
 	return 5 * time.Minute
 }
 
-// Work só avisa com os dois papéis ligados (cenário 37); fora do horário, espera sem gastar tentativa (cenário 34).
+// Work só avisa com os dois papéis ligados (cenário 37); o que não sai vai ao advogado (spec 027, cenários 4 e 5).
 func (a *AvisoCliente) Work(ctx context.Context, job *river.Job[processo.AvisarMovimentacaoArgs]) error {
-	var tenant, mov pgtype.UUID
-	if err := errors.Join(tenant.Scan(job.Args.TenantID), mov.Scan(job.Args.MovimentacaoID)); err != nil {
-		return river.JobCancel(fmt.Errorf("ids do aviso inválidos: %w", err))
+	tenant, mov, err := idsDoJob(job.Args.TenantID, job.Args.MovimentacaoID)
+	if err != nil {
+		return err
 	}
 	convite, pode, err := a.podeAvisar(ctx, tenant)
-	if err != nil || !pode {
+	if err != nil {
 		return err
 	}
 	p, err := processo.AvisoDaMovimentacao(ctx, a.pool, tenant, mov)
 	if errors.Is(err, processo.ErrNaoEncontrada) {
 		return river.JobCancel(err)
 	}
-	if err != nil || !p.ParaCliente() {
+	// O Tipo vem antes do papel: só fica pendente quem tem o que avisar (sem Tipo, já avisada ou sem leitura lida).
+	if err != nil || !p.ParaCliente() || p.Tipo == "" {
 		return err
+	}
+	if !pode && !venceu(p.Data, a.agora()) { // parado: espera o papel até 7 dias (spec 027, cenário 5)
+		return river.JobSnooze(esperaPendente)
+	}
+	if !pode {
+		return a.desistir(ctx, tenant, p)
 	}
 	if p.Merito { // sentença e acórdão quem conta é o advogado (cenário 32)
 		return a.falarComCliente(ctx, tenant, p, "Fale com o cliente: saiu "+nomeDoTipo(p.Tipo)+" no processo final "+p.NumeroFinal())
@@ -68,7 +75,17 @@ func (a *AvisoCliente) Work(ctx context.Context, job *river.Job[processo.AvisarM
 	if espera := esperaDoHorario(a.agora()); espera > 0 {
 		return river.JobSnooze(espera)
 	}
-	return a.avisar(ctx, tenant, p, convite)
+	err = a.avisar(ctx, tenant, p, convite)
+	if err != nil && ultimaTentativa(job.JobRow) { // avisar devolve a marca: nada saiu ao cliente
+		return a.desistir(ctx, tenant, p)
+	}
+	return err
+}
+
+// desistir passa ao advogado o aviso que não vai sair: tentativas acabadas ou parado há mais de 7 dias.
+func (a *AvisoCliente) desistir(ctx context.Context, tenant pgtype.UUID, p processo.ParaAvisar) error {
+	slog.WarnContext(ctx, "agente.aviso.desistiu", "tenant_id", tenant.String(), "processo_id", p.ProcessoID.String())
+	return a.falarComCliente(ctx, tenant, p, "Fale com o cliente: o aviso do processo final "+p.NumeroFinal()+" não saiu")
 }
 
 // podeAvisar: o Aviso ligado, o Leitor ligado e fora do teto do mês; devolve o convite publicado do Aviso.

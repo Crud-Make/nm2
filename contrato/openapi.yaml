@@ -16,6 +16,7 @@ components:
       properties:
         status: { type: integer }
         title: { type: string }
+        detail: { type: string, description: "Explicação para quem chamou (ex.: a data do retorno já agendado), sem detalhe interno" }
     Eu:
       type: object
       required: [id, nome, email, papel, escritorio]

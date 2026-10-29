@@ -33,7 +33,7 @@ func (l *Leitor) procurarCliente(ctx context.Context, tx pgx.Tx, tenant pgtype.U
 	}
 	switch len(candidatos) {
 	case 0:
-		return pgtype.UUID{}, nil
+		return pgtype.UUID{}, avisarSemCliente(ctx, tx, tenant, m)
 	case 1:
 		ligou, err := processo.LigarPeloAgente(ctx, tx, tenant, m.ProcessoID, candidatos[0], por)
 		if err != nil || !ligou {
@@ -43,6 +43,15 @@ func (l *Leitor) procurarCliente(ctx context.Context, tx pgx.Tx, tenant pgtype.U
 		return candidatos[0], nil
 	}
 	return pgtype.UUID{}, pedirEscolha(ctx, tx, tenant, m, candidatos)
+}
+
+// avisarSemCliente pede à equipe que ligue o cliente pela ficha, sem nome nem CPF (spec 027, cenário 6).
+func avisarSemCliente(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, m processo.ParaLer) error {
+	return aviso.Trocar(ctx, tx, aviso.Novo{
+		TenantID: tenant, Tipo: aviso.LigarProcesso, Gravidade: aviso.Atencao, RefTipo: "processo", RefID: m.ProcessoID,
+		Titulo: "Processo final " + processo.NumeroFinal(m.NumeroCNJ) + " sem cliente",
+		Corpo:  "A movimentação não bate com nenhum contato. Ligue o cliente na ficha do processo.",
+	})
 }
 
 // pedirEscolha abre o aviso "Ligar a quem?" com os nomes dos candidatos, sem CPF nem telefone; a equipe liga pela ficha.
@@ -55,7 +64,7 @@ func pedirEscolha(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, m processo
 	for _, id := range candidatos {
 		lista = append(lista, nomes[id])
 	}
-	return aviso.Abrir(ctx, tx, aviso.Novo{
+	return aviso.Trocar(ctx, tx, aviso.Novo{
 		TenantID: tenant, Tipo: aviso.LigarProcesso, Gravidade: aviso.Atencao, RefTipo: "processo", RefID: m.ProcessoID,
 		Titulo: "Ligar o processo final " + processo.NumeroFinal(m.NumeroCNJ) + " a quem?",
 		Corpo:  "Candidatos: " + strings.Join(lista, ", ") + ". Ligue o cliente certo na ficha do processo.",

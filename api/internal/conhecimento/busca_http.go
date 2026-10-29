@@ -30,7 +30,7 @@ func (s *Servico) buscarHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tenant, _ := sessao.TenantID(r.Context())
-	res, err := s.Buscar(r.Context(), tenant, corpo.Papel, corpo.Pergunta, limite)
+	res, err := s.Buscar(r.Context(), tenant, corpo.Papel, corpo.Pergunta, limite, false)
 	if err != nil {
 		falhar(w, r, "buscar", err)
 		return

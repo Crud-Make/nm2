@@ -58,3 +58,27 @@ func TestDestino_AvisosDeProcessoAbremAFicha(t *testing.T) {
 		t.Errorf("aviso_sem_template para o admin = %+v, quero /templates", d)
 	}
 }
+
+// Spec 027, cenário 7: aviso que só a plataforma resolve mostra o texto do suporte, sem botão nem "Sem permissão".
+func TestDestino_AvisoDaPlataformaDizQueOSuporteFoiAvisado(t *testing.T) {
+	dono := sessao.Identidade{Papel: sessao.Admin, DonoPlataforma: true}
+	casos := []struct {
+		nome string
+		tipo Tipo
+		quem sessao.Identidade
+	}{
+		{"ocr, atendente", OcrIndisponivel, sessao.Identidade{Papel: sessao.Atendente}},
+		{"ocr, admin", OcrIndisponivel, sessao.Identidade{Papel: sessao.Admin}},
+		{"ocr, dono", OcrIndisponivel, dono},
+		{"base sem chave, atendente", ConhecimentoSemChave, sessao.Identidade{Papel: sessao.Atendente}},
+		{"base sem chave, admin", ConhecimentoSemChave, sessao.Identidade{Papel: sessao.Admin}},
+	}
+	for _, c := range casos {
+		if d := destino(c.tipo, pgtype.UUID{}, "", c.quem); d != suporteAvisado || d.Rotulo != "O suporte da plataforma já foi avisado" {
+			t.Errorf("%s: destino = %+v, quero o texto do suporte sem rota", c.nome, d)
+		}
+	}
+	if d := destino(ConhecimentoSemChave, pgtype.UUID{}, "", dono); d.Rota != "/chaves" {
+		t.Errorf("base sem chave, dono: destino = %+v, quero /chaves", d)
+	}
+}
