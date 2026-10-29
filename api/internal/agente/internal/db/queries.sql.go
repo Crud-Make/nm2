@@ -577,7 +577,7 @@ WITH novo AS MATERIALIZED (
            WHERE c.tenant_id = $1 AND c.papel = 'criado' AND c.arquivado_em IS NULL) < 20
 ), criado AS (
     INSERT INTO agentes (id, tenant_id, papel, versao_publicada_id, nome, assunto, exemplos)
-    SELECT n.agente_id, $1, 'criado', n.versao_id, $2, $3,
+    SELECT n.agente_id, $1, 'criado', n.versao_id, $2::text, $3::text,
            $4::text[]
     FROM novo n
     RETURNING id
@@ -593,8 +593,8 @@ SELECT id FROM criado
 
 type CriarAgenteParams struct {
 	TenantID         pgtype.UUID
-	Nome             pgtype.Text
-	Assunto          pgtype.Text
+	Nome             string
+	Assunto          string
 	Exemplos         []string
 	Instrucoes       string
 	PalavrasPassagem []string
@@ -710,7 +710,7 @@ WITH origem AS MATERIALIZED (
 ), novo AS (
     INSERT INTO agentes (id, tenant_id, papel, versao_publicada_id, nome, assunto, exemplos, todos_os_numeros,
                          atende_instagram)
-    SELECT o.novo_id, o.tenant_id, 'criado', o.versao_id, $3, o.assunto, o.exemplos, o.todos_os_numeros,
+    SELECT o.novo_id, o.tenant_id, 'criado', o.versao_id, $3::text, o.assunto, o.exemplos, o.todos_os_numeros,
            o.atende_instagram
     FROM origem o
     RETURNING id
@@ -732,7 +732,7 @@ SELECT id FROM novo
 type DuplicarAgenteParams struct {
 	TenantID pgtype.UUID
 	ID       pgtype.UUID
-	Nome     pgtype.Text
+	Nome     string
 }
 
 // Cenário 5, depois de TravarCriados: copia assunto, exemplos, onde atende e, da versão publicada, instruções e
@@ -748,14 +748,14 @@ func (q *Queries) DuplicarAgente(ctx context.Context, arg DuplicarAgenteParams) 
 
 const editarCadastro = `-- name: EditarCadastro :one
 UPDATE agentes
-SET nome = $1, assunto = $2, exemplos = $3::text[]
+SET nome = $1::text, assunto = $2::text, exemplos = $3::text[]
 WHERE tenant_id = $4 AND id = $5 AND papel = 'criado' AND arquivado_em IS NULL
 RETURNING id
 `
 
 type EditarCadastroParams struct {
-	Nome     pgtype.Text
-	Assunto  pgtype.Text
+	Nome     string
+	Assunto  string
 	Exemplos []string
 	TenantID pgtype.UUID
 	ID       pgtype.UUID
