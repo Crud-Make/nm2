@@ -47,15 +47,20 @@ func TestCPFValido(t *testing.T) {
 	}
 }
 
-func TestHMAC_MesmoCPFComOuSemPontuacao(t *testing.T) {
+func TestHMAC_MesmoCPFComOuSemPontuacaoEDiferentePorTenant(t *testing.T) {
 	k := chaveDeTeste(t)
-	com, err1 := k.HMAC(cpfDeTeste)
-	sem, err2 := k.HMAC(digitosTest)
-	outro, err3 := k.HMAC(outroCPFOK)
-	if err1 != nil || err2 != nil || err3 != nil || !bytes.Equal(com, sem) || bytes.Equal(com, outro) || len(com) != 32 {
-		t.Errorf("HMAC: com=%x sem=%x outro=%x (%v %v %v)", com, sem, outro, err1, err2, err3)
+	a, b := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, pgtype.UUID{Bytes: [16]byte{2}, Valid: true}
+	com, err1 := k.HMAC(a, cpfDeTeste)
+	sem, err2 := k.HMAC(a, digitosTest)
+	outro, err3 := k.HMAC(a, outroCPFOK)
+	deB, err4 := k.HMAC(b, cpfDeTeste)
+	if err := errors.Join(err1, err2, err3, err4); err != nil || !bytes.Equal(com, sem) || bytes.Equal(com, outro) || len(com) != 32 {
+		t.Errorf("HMAC: com=%x sem=%x outro=%x (%v)", com, sem, outro, err)
 	}
-	if _, err := k.HMAC("123"); !errors.Is(err, ErrCPFInvalido) {
+	if bytes.Equal(com, deB) {
+		t.Error("o mesmo CPF deu o mesmo HMAC em dois escritórios; o tenant tem de entrar na mensagem")
+	}
+	if _, err := k.HMAC(a, "123"); !errors.Is(err, ErrCPFInvalido) {
 		t.Errorf("HMAC de CPF inválido = %v, quero ErrCPFInvalido", err)
 	}
 }

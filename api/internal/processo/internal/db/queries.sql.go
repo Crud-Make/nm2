@@ -1293,6 +1293,27 @@ func (q *Queries) RenovarToken(ctx context.Context, arg RenovarTokenParams) (int
 	return result.RowsAffected(), nil
 }
 
+const restaAConferir = `-- name: RestaAConferir :one
+SELECT EXISTS (
+    SELECT 1 FROM leituras_movimentacao l
+    JOIN movimentacoes m ON m.tenant_id = l.tenant_id AND m.id = l.movimentacao_id
+    WHERE l.tenant_id = $1 AND m.processo_id = $2 AND l.situacao = 'a_conferir'
+)::bool AS resta
+`
+
+type RestaAConferirParams struct {
+	TenantID   pgtype.UUID
+	ProcessoID pgtype.UUID
+}
+
+// O aviso "a conferir" é um por processo (RefID do Leitor): só fecha quando nenhuma leitura dele continua a conferir.
+func (q *Queries) RestaAConferir(ctx context.Context, arg RestaAConferirParams) (bool, error) {
+	row := q.db.QueryRow(ctx, restaAConferir, arg.TenantID, arg.ProcessoID)
+	var resta bool
+	err := row.Scan(&resta)
+	return resta, err
+}
+
 const salvarContaEmail = `-- name: SalvarContaEmail :exec
 INSERT INTO contas_email (tenant_id, provedor, endereco, token_cifrado)
 VALUES ($1, $2, $3, $4)

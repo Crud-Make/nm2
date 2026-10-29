@@ -45,14 +45,15 @@ func NovaChaveCPF(chaveBase64 string) (ChaveCPF, error) {
 	return ChaveCPF{chave: chave}, nil
 }
 
-// HMAC é o HMAC-SHA256 dos 11 dígitos, como fica em contatos.cpf_hash; CPF inválido dá ErrCPFInvalido.
-func (k ChaveCPF) HMAC(cpf string) ([]byte, error) {
-	hash, _, err := k.hash(cpf)
+// HMAC é o HMAC-SHA256 do tenant e dos 11 dígitos, como fica em contatos.cpf_hash; CPF inválido dá ErrCPFInvalido.
+func (k ChaveCPF) HMAC(tenantID pgtype.UUID, cpf string) ([]byte, error) {
+	hash, _, err := k.hash(tenantID, cpf)
 	return hash, err
 }
 
-// hash devolve também os dígitos, para o final que a tela mostra.
-func (k ChaveCPF) hash(cpf string) ([]byte, string, error) {
+// hash devolve também os dígitos, para o final que a tela mostra. O tenant entra na mensagem (dado associado,
+// seguranca.md): o mesmo CPF dá hash diferente em cada escritório, e um hash copiado de um não serve no outro.
+func (k ChaveCPF) hash(tenantID pgtype.UUID, cpf string) ([]byte, string, error) {
 	if len(k.chave) == 0 {
 		return nil, "", ErrSemChaveCPF
 	}
@@ -61,13 +62,15 @@ func (k ChaveCPF) hash(cpf string) ([]byte, string, error) {
 		return nil, "", ErrCPFInvalido
 	}
 	mac := hmac.New(sha256.New, k.chave)
+	mac.Write(tenantID.Bytes[:])
 	mac.Write([]byte(digitos))
 	return mac.Sum(nil), digitos, nil
 }
 
-// DefinirCPF grava só o HMAC e os 2 últimos dígitos, que devolve; contato de outro tenant dá ErrNaoEncontrado.
+// DefinirCPF grava só o HMAC e os 2 últimos dígitos, que devolve; contato de outro tenant dá ErrNaoEncontrado. CPF
+// diferente do gravado derruba a confirmação das conversas do contato, que precisam confirmar de novo.
 func DefinirCPF(ctx context.Context, b Banco, k ChaveCPF, tenantID, contatoID pgtype.UUID, cpf string) (string, error) {
-	hash, digitos, err := k.hash(cpf)
+	hash, digitos, err := k.hash(tenantID, cpf)
 	if err != nil {
 		return "", err
 	}
@@ -86,7 +89,7 @@ func DefinirCPF(ctx context.Context, b Banco, k ChaveCPF, tenantID, contatoID pg
 // PeloCPF acha o contato do tenant com esse CPF. Nenhum ou mais de um dá ErrNaoEncontrado: chutar o contato é
 // pior do que não ligar (spec 026, cenário 29a).
 func PeloCPF(ctx context.Context, b Banco, k ChaveCPF, tenantID pgtype.UUID, cpf string) (pgtype.UUID, error) {
-	hash, _, err := k.hash(cpf)
+	hash, _, err := k.hash(tenantID, cpf)
 	if err != nil {
 		return pgtype.UUID{}, err
 	}

@@ -203,6 +203,14 @@ ON CONFLICT (tenant_id, movimentacao_id) DO UPDATE SET
     editada_por    = EXCLUDED.editada_por
 RETURNING situacao, tipo, resumo_equipe, resumo_cliente, avisada_em;
 
+-- name: RestaAConferir :one
+-- O aviso "a conferir" é um por processo (RefID do Leitor): só fecha quando nenhuma leitura dele continua a conferir.
+SELECT EXISTS (
+    SELECT 1 FROM leituras_movimentacao l
+    JOIN movimentacoes m ON m.tenant_id = l.tenant_id AND m.id = l.movimentacao_id
+    WHERE l.tenant_id = sqlc.arg(tenant_id) AND m.processo_id = sqlc.arg(processo_id) AND l.situacao = 'a_conferir'
+)::bool AS resta;
+
 -- name: DefinirPrazo :one
 -- A equipe lança ou corrige (cenário 7); data_limite vem calculada do Go. Data trocada reabre os avisos dela.
 -- Sem linha: a movimentação não é do tenant.

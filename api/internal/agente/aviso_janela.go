@@ -27,22 +27,15 @@ type TemplateDoAviso func(ctx context.Context, tenant pgtype.UUID) (conversa.Mod
 func esperaDoHorario(agora time.Time) time.Duration {
 	local := agora.In(fusoDoMes)
 	hoje := processo.HojeSP(agora)
-	if diaUtil(hoje) && local.Hour() >= avisoAbreAs && local.Hour() < avisoFechaAs {
+	if processo.DiaUtil(hoje) && local.Hour() >= avisoAbreAs && local.Hour() < avisoFechaAs {
 		return 0
 	}
 	dia := hoje
-	if !diaUtil(hoje) || local.Hour() >= avisoFechaAs {
+	if !processo.DiaUtil(hoje) || local.Hour() >= avisoFechaAs {
 		dia = processo.DataLimite(hoje, 1, false) // o próximo dia útil, pela mesma conta dos prazos
 	}
 	abre := time.Date(dia.Year(), dia.Month(), dia.Day(), avisoAbreAs, 0, 0, 0, fusoDoMes)
 	return abre.Sub(agora)
-}
-
-// diaUtil usa o calendário dos prazos: o dia útil seguinte ao de ontem é hoje só se hoje é útil.
-func diaUtil(hoje time.Time) bool {
-	ontem := hoje.AddDate(0, 0, -1)
-	d := processo.DataLimite(ontem, 1, false)
-	return d.Year() == hoje.Year() && d.YearDay() == hoje.YearDay()
 }
 
 // mensagemDoAviso é o texto livre (cenário 31); várias do mesmo dia viram uma mensagem (cenário 34).

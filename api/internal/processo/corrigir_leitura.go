@@ -10,7 +10,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
+	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/processo/internal/db"
 )
@@ -26,20 +29,53 @@ type Correcao struct {
 	EditadaPor    pgtype.UUID
 }
 
-// CorrigirLeitura grava a leitura da equipe, que vence a do agente: nova leitura não a sobrescreve (cenário 29).
-func CorrigirLeitura(ctx context.Context, b Banco, tenantID, movimentacaoID pgtype.UUID, c Correcao) (Movimentacao, error) {
-	_, err := db.New(b).CorrigirLeitura(ctx, db.CorrigirLeituraParams{
+// CorrigirLeitura grava a leitura da equipe, que vence a do agente: nova leitura não a sobrescreve (cenário 29). Na
+// mesma transação, fecha o aviso "a conferir" do processo quando não sobra outra e, se o cliente pode saber, põe o
+// Aviso ao cliente na fila (o job é único por movimentação: se já estava na fila, não duplica).
+func CorrigirLeitura(ctx context.Context, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], tenantID, movimentacaoID pgtype.UUID, c Correcao) (Movimentacao, error) {
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		return corrigirNaTransacao(ctx, tx, fila, tenantID, movimentacaoID, c)
+	})
+	if err != nil {
+		return Movimentacao{}, err
+	}
+	return VerMovimentacao(ctx, pool, tenantID, movimentacaoID)
+}
+
+func corrigirNaTransacao(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], tenantID, movimentacaoID pgtype.UUID, c Correcao) error {
+	q := db.New(tx)
+	l, err := q.CorrigirLeitura(ctx, db.CorrigirLeituraParams{
 		Tipo: textoOuNulo(c.Tipo), ResumoEquipe: pgtype.Text{String: c.ResumoEquipe, Valid: true},
 		ResumoCliente: pgtype.Text{String: c.ResumoCliente, Valid: true}, EditadaPor: c.EditadaPor,
 		TenantID: tenantID, MovimentacaoID: movimentacaoID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Movimentacao{}, ErrNaoEncontrada
+		return ErrNaoEncontrada
 	}
 	if err != nil {
-		return Movimentacao{}, fmt.Errorf("corrigir leitura: %w", err)
+		return fmt.Errorf("corrigir leitura: %w", err)
 	}
-	return VerMovimentacao(ctx, b, tenantID, movimentacaoID)
+	m, err := MovimentacaoParaLer(ctx, tx, tenantID, movimentacaoID)
+	if err != nil {
+		return err
+	}
+	resta, err := q.RestaAConferir(ctx, db.RestaAConferirParams{TenantID: tenantID, ProcessoID: m.ProcessoID})
+	if err != nil {
+		return fmt.Errorf("leituras a conferir: %w", err)
+	}
+	if !resta {
+		if err := aviso.Resolver(ctx, tx, tenantID, aviso.MovimentacaoAConferir, m.ProcessoID); err != nil {
+			return err
+		}
+	}
+	if l.AvisadaEm.Valid || !m.ContatoID.Valid || !m.Ativo || m.Segredo {
+		return nil
+	}
+	args := AvisarMovimentacaoArgs{TenantID: tenantID.String(), MovimentacaoID: movimentacaoID.String()}
+	if _, err := fila.InsertTx(ctx, tx, args, nil); err != nil {
+		return fmt.Errorf("enfileirar aviso ao cliente: %w", err)
+	}
+	return nil
 }
 
 func (c Correcao) valida() bool {
@@ -47,9 +83,9 @@ func (c Correcao) valida() bool {
 		utf8.RuneCountInString(c.ResumoCliente) <= 1000
 }
 
-func corrigirLeituraHTTP(b Banco) http.HandlerFunc {
+func corrigirLeituraHTTP(pool *pgxpool.Pool, fila *river.Client[pgx.Tx]) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := movimentacaoDaRota(w, r, b)
+		id, ok := movimentacaoDaRota(w, r, pool)
 		if !ok {
 			return
 		}
@@ -68,7 +104,7 @@ func corrigirLeituraHTTP(b Banco) http.HandlerFunc {
 			sessao.Problema(w, http.StatusBadRequest, "Leitura inválida: confira o tipo e o tamanho dos resumos")
 			return
 		}
-		m, err := CorrigirLeitura(r.Context(), b, quem.TenantID, id, correcao)
+		m, err := CorrigirLeitura(r.Context(), pool, fila, quem.TenantID, id, correcao)
 		if errors.Is(err, ErrNaoEncontrada) {
 			sessao.Problema(w, http.StatusNotFound, "Movimentação não encontrada")
 			return

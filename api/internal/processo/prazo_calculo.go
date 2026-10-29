@@ -30,14 +30,14 @@ func DataLimite(intimacao time.Time, dias int, corrido bool) time.Time {
 	d := data(intimacao)
 	if corrido {
 		d = d.AddDate(0, 0, dias)
-		for !diaUtil(d) {
+		for !DiaUtil(d) {
 			d = d.AddDate(0, 0, 1)
 		}
 		return d
 	}
 	for contados := 0; contados < dias; {
 		d = d.AddDate(0, 0, 1)
-		if diaUtil(d) {
+		if DiaUtil(d) {
 			contados++
 		}
 	}
@@ -48,14 +48,15 @@ func DataLimite(intimacao time.Time, dias int, corrido bool) time.Time {
 func diasUteisAte(hoje, limite time.Time) int {
 	n := 0
 	for d := hoje.AddDate(0, 0, 1); !d.After(limite); d = d.AddDate(0, 0, 1) {
-		if diaUtil(d) {
+		if DiaUtil(d) {
 			n++
 		}
 	}
 	return n
 }
 
-func diaUtil(d time.Time) bool {
+// DiaUtil diz se o dia conta no prazo: nem fim de semana, nem feriado nacional.
+func DiaUtil(d time.Time) bool {
 	if d.Weekday() == time.Saturday || d.Weekday() == time.Sunday {
 		return false
 	}

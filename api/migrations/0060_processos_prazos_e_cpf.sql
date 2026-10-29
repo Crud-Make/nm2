@@ -4,7 +4,7 @@
 -- NULL de data_movimento, os CHECKs e os UNIQUE (tenant_id, id) leem processos e movimentacoes inteiras sob bloqueio:
 -- as tabelas são da spec 004, ainda pequenas, e o lock_timeout do Aplicar desiste em vez de travar.
 -- As FKs compostas novas (tenant_id, contato_id) e (tenant_id, processo_id) garantem no banco que processo, contato e
--- movimentação são do mesmo escritório.
+-- movimentação são do mesmo escritório. Os índices de contatos, tabela que já cresce, vêm na 0061, CONCURRENTLY.
 
 -- +goose Up
 -- ligado_por: como o cliente foi achado; quem ligou antes desta spec foi a equipe (LigarProcesso).
@@ -100,7 +100,6 @@ ALTER TABLE contatos
     ADD COLUMN cpf_hash  bytea CHECK (octet_length(cpf_hash) = 32),
     ADD COLUMN cpf_final text  CHECK (cpf_final ~ '^[0-9]{2}$'),
     ADD CHECK ((cpf_hash IS NULL) = (cpf_final IS NULL));
-CREATE INDEX idx_contatos_tenant_id_cpf_hash ON contatos (tenant_id, cpf_hash) WHERE cpf_hash IS NOT NULL;
 
 -- Nome completo comparado sem acento, sem caixa e com espaços únicos (cenário 29a). translate antes de lower: o lower
 -- só precisa dar conta do ASCII, qualquer que seja a collation. IMMUTABLE: o mesmo texto dá sempre o mesmo resultado.
@@ -129,7 +128,6 @@ ALTER TABLE agentes
     ADD CONSTRAINT agentes_papel_check CHECK (papel IN ('atendimento', 'operador'));
 ALTER TABLE conversas DROP COLUMN cpf_bloqueado_ate, DROP COLUMN tentativas_cpf, DROP COLUMN cpf_confirmado_ate;
 DROP FUNCTION nome_normalizado(text);
-DROP INDEX idx_contatos_tenant_id_cpf_hash;
 ALTER TABLE contatos DROP COLUMN cpf_final, DROP COLUMN cpf_hash;
 DROP TABLE prazos;
 DROP TABLE leituras_movimentacao;
