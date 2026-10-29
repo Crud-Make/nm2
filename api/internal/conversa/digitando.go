@@ -20,7 +20,7 @@ func (m *Modulo) MostrarDigitando(ctx context.Context, tenant pgtype.UUID, c Con
 	if !ok || c.ultimaEntradaIDExterno == "" {
 		return nil
 	}
-	if err := d.Digitando(ctx, tenant, c.canalWhatsappID, c.ultimaEntradaIDExterno); err != nil {
+	if err := d.Digitando(ctx, tenant, c.CanalWhatsappID, c.ultimaEntradaIDExterno); err != nil {
 		return fmt.Errorf("mostrar digitando: %w", err)
 	}
 	return nil

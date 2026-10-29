@@ -105,6 +105,8 @@ func (t *Turno) chamar(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resul
 		return t.confirmar(ctx, e, c.Entrada)
 	case ferramentaProcessos:
 		return t.consultarAndamento(ctx, e)
+	case ferramentaTrocarAgente:
+		return t.trocarNoTurno(ctx, e, c.Entrada)
 	}
 	return t.chamarConsulta(ctx, e, c)
 }
@@ -136,7 +138,7 @@ func (t *Turno) marcar(ctx context.Context, e *execucao, inicio time.Time) (ia.R
 }
 
 // ferramentasConhecidas são todas as que o modelo pode chamar, montadas uma vez.
-var ferramentasConhecidas = slices.Concat(ferramentas, []ia.Ferramenta{consultarConhecimento})
+var ferramentasConhecidas = slices.Concat(ferramentas, []ia.Ferramenta{consultarConhecimento, trocarDeAgente})
 
 // nomeConhecido: o nome vem do modelo; fora da lista, o registro e o log levam só "desconhecida".
 func nomeConhecido(nome string) string {

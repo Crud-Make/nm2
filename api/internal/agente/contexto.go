@@ -27,6 +27,9 @@ func (t *Turno) pedido(e *execucao, material bool) ia.Pedido {
 	if material {
 		regras, fs = regras+instrucoesMaterial, append(slices.Clone(ferramentas), consultarConhecimento)
 	}
+	if e.agente.Valid {
+		fs = append(slices.Clone(fs), trocarDeAgente)
+	}
 	return ia.Pedido{
 		Modelo:      ia.ModeloConversa,
 		Estavel:     regras + "\n\n" + e.papel.Instrucoes,

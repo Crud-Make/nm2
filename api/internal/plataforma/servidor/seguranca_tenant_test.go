@@ -28,6 +28,8 @@ var fabricas = map[string]fabrica{
 	"/v1/conversas/{id}/devolver":  conversaDoB,
 	"/v1/conversas/{id}/passar":    conversaDoB,
 	"/v1/conversas/{id}/resumo":    conversaDoB,
+	// Spec 029: soltar o agente da conversa.
+	"/v1/conversas/{id}/trocar-agente": conversaDoB,
 	// Etiquetas em conversa do B dão 404 sem tocar nela.
 	"/v1/conversas/{id}/etiquetas": conversaDoB,
 	// Nota em conversa do B dá 404 antes de ler o corpo.

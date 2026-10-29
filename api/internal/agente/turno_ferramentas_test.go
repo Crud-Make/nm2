@@ -52,7 +52,7 @@ func TestFerramentas_BatemComOContrato(t *testing.T) {
 			doContrato[x.Ferramenta] = x
 		}
 	}
-	for _, f := range append(ferramentas, consultarConhecimento) {
+	for _, f := range append(ferramentas, consultarConhecimento, trocarDeAgente) {
 		x, ok := doContrato[f.Nome]
 		if !ok || x.Descricao != f.Descricao || x.Autonomia != "executar" {
 			t.Errorf("%s: contrato = %+v, turno = %q", f.Nome, x, f.Descricao)

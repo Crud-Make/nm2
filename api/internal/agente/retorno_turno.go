@@ -80,6 +80,10 @@ func (t *Turno) abrirRetorno(ctx context.Context, tenant pgtype.UUID, r Retorno)
 	if err != nil {
 		return nil, fmt.Errorf("ler papel do retorno: %w", err)
 	}
+	papel, agente, err := t.papelDoDisparo(ctx, tenant, c, papel)
+	if err != nil {
+		return nil, err
+	}
 	turno, err := q.AbrirTurnoDoRetorno(ctx, db.AbrirTurnoDoRetornoParams{
 		TenantID: tenant, ConversaID: r.ConversaID, RetornoID: r.ID, VersaoID: papel.VersaoID,
 	})
@@ -89,7 +93,7 @@ func (t *Turno) abrirRetorno(ctx context.Context, tenant pgtype.UUID, r Retorno)
 	if err != nil {
 		return nil, fmt.Errorf("abrir turno do retorno: %w", err)
 	}
-	e := &execucao{tenant: tenant, conv: r.ConversaID, turno: turno, c: c, papel: papel, inicio: t.agora(),
+	e := &execucao{tenant: tenant, conv: r.ConversaID, turno: turno, c: c, papel: papel, agente: agente, inicio: t.agora(),
 		contaVeto: map[string]int{}, combinado: &r}
 	e.rajada, e.audio = rajada(c.Mensagens)
 	if m, para := filtroDoDisparo(c); para {

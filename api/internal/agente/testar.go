@@ -31,13 +31,14 @@ var ErrLimiteDoMes = errors.New("o limite do mês acabou")
 
 // Teste é o que o turno faria com a mensagem de teste; nada foi enviado nem gravado (cenário 31).
 type Teste struct {
-	Respostas     []string `json:"respostas"`
-	Passaria      string   `json:"passaria,omitempty"`
-	Vetos         []string `json:"vetos"`
-	Ferramentas   []string `json:"ferramentas"`
-	TokensEntrada int      `json:"tokensEntrada"`
-	TokensSaida   int      `json:"tokensSaida"`
-	CustoCentavos float64  `json:"custoCentavos"`
+	Respostas     []string        `json:"respostas"`
+	Passaria      string          `json:"passaria,omitempty"`
+	Escolha       *EscolhaDoTeste `json:"escolha,omitempty"` // ausente sem agentes criados ligados (spec 029, cenário 2)
+	Vetos         []string        `json:"vetos"`
+	Ferramentas   []string        `json:"ferramentas"`
+	TokensEntrada int             `json:"tokensEntrada"`
+	TokensSaida   int             `json:"tokensSaida"`
+	CustoCentavos float64         `json:"custoCentavos"`
 }
 
 // Testar roda o motor real com a versão pedida do Atendimento; a leitura da versão termina antes da IA.
@@ -61,12 +62,13 @@ func (m *Modulo) Testar(ctx context.Context, tenant pgtype.UUID, papel, versao, 
 	if err != nil {
 		return Teste{}, err
 	}
-	return m.turno.ensaiar(ctx, tenant, p, mensagem)
+	return m.turno.ensaiar(ctx, tenant, pgtype.UUID{}, p, mensagem)
 }
 
 // ensaiar trata a mensagem como a primeira de uma conversa vazia de WhatsApp com a janela aberta e com a IA.
 // O prazo é o de uma chamada ao modelo: passou dele, a tela mostra que a IA não respondeu.
-func (t *Turno) ensaiar(ctx context.Context, tenant pgtype.UUID, p db.LerPapelParaTurnoRow, mensagem string) (Teste, error) {
+// agente é o criado em teste; zero é o Atendimento geral.
+func (t *Turno) ensaiar(ctx context.Context, tenant, agente pgtype.UUID, p db.LerPapelParaTurnoRow, mensagem string) (Teste, error) {
 	ctx, cancelar := context.WithTimeout(ctx, ia.PrazoChamada)
 	defer cancelar()
 	agora := t.agora()
@@ -75,8 +77,10 @@ func (t *Turno) ensaiar(ctx context.Context, tenant pgtype.UUID, p db.LerPapelPa
 		Mensagens:       []conversa.MensagemDoContexto{{Direcao: "entrada", Tipo: "text", Autor: "cliente", Texto: mensagem, EnviadaEm: agora}},
 		UltimaEntradaEm: agora,
 	}
-	e := &execucao{tenant: tenant, c: c, papel: p, inicio: agora, contaVeto: map[string]int{}, ensaio: true}
+	e := &execucao{tenant: tenant, c: c, papel: p, agente: agente, inicio: agora, contaVeto: map[string]int{}, ensaio: true}
 	e.rajada, e.audio = rajada(c.Mensagens)
+	escolha, uso := t.escolhaDoTeste(ctx, tenant, e.rajada)
+	e.somar(uso)
 	err := t.conduzir(ctx, e)
 	// O teste também gasta, inclusive quando falha (spec 023, cenário 1).
 	t.consumo.somar(ctx, tenant, e.uso.CustoCentavos)
@@ -85,7 +89,7 @@ func (t *Turno) ensaiar(ctx context.Context, tenant pgtype.UUID, p db.LerPapelPa
 	}
 	r := Teste{
 		Respostas: naoNulo(e.respostas), Vetos: naoNulo(e.vetos), Ferramentas: naoNulo(e.ferramentas),
-		TokensEntrada: e.uso.Entrada, TokensSaida: e.uso.Saida, CustoCentavos: e.uso.CustoCentavos,
+		TokensEntrada: e.uso.Entrada, TokensSaida: e.uso.Saida, CustoCentavos: e.uso.CustoCentavos, Escolha: escolha,
 	}
 	if e.resultado == resultadoPassou {
 		r.Passaria = e.motivo.texto
