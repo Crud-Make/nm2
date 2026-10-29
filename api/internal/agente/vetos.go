@@ -27,6 +27,7 @@ type Rascunho struct {
 	JanelaAberta  bool
 	DoCliente     []string // mensagens da rajada: o classificador vê se perguntaram se é robô
 	UltimasSaidas []string // últimas 20 saídas da conversa, para a repetição
+	Material      []string // trechos do material consultados no turno: valor que está neles não é promessa (spec 027)
 }
 
 // Veto é o motivo de o rascunho não sair; ParaOModelo volta ao modelo como correção.

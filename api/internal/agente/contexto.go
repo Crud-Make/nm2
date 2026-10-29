@@ -2,6 +2,7 @@ package agente
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,13 +21,18 @@ const (
 var diasDaSemana = [...]string{"domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"}
 
 // pedido monta a chamada: instruções estáveis (com cache) e o contexto do turno depois, com a hora no fim.
-func (t *Turno) pedido(e *execucao) ia.Pedido {
+// Com material, a regra de usá-lo e a ferramenta de consulta entram no turno.
+func (t *Turno) pedido(e *execucao, material bool) ia.Pedido {
+	regras, fs := InstrucoesPlataforma, ferramentas
+	if material {
+		regras, fs = regras+instrucoesMaterial, append(slices.Clone(ferramentas), consultarConhecimento)
+	}
 	return ia.Pedido{
 		Modelo:      ia.ModeloConversa,
-		Estavel:     InstrucoesPlataforma + "\n\n" + e.papel.Instrucoes,
+		Estavel:     regras + "\n\n" + e.papel.Instrucoes,
 		Volatil:     volatil(e.c, t.agora()),
 		Mensagens:   historico(e.c.Mensagens),
-		Ferramentas: ferramentas,
+		Ferramentas: fs,
 		MaxTokens:   maxTokensResposta,
 	}
 }

@@ -47,7 +47,9 @@ func (s *Servico) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunt
 		candidatos = append(candidatos, Trecho{Conteudo: l.Conteudo, Nota: float64(l.Nota), Fonte: l.FonteNome})
 	}
 	res := acimaDoLimiar(candidatos, limite)
-	s.registrar(ctx, tenant, agenteID, res, linhas)
+	if !agente.EmEnsaio(ctx) {
+		s.registrar(ctx, tenant, agenteID, res, linhas)
+	}
 	return res, nil
 }
 

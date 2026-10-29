@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -129,5 +131,27 @@ func TestEnviar_DocxRecusaEnsinandoAConverter(t *testing.T) {
 	h.ServeHTTP(resp, req)
 	if resp.Code != http.StatusUnprocessableEntity || !strings.Contains(resp.Body.String(), "PDF ou TXT") {
 		t.Fatalf("resposta = %d %s", resp.Code, resp.Body)
+	}
+}
+
+// Spec 027, cenário 9: a busca do Testar acha os trechos, mas não grava a consulta nem emite o evento.
+func TestBuscar_EnsaioNaoGravaNemEmite(t *testing.T) {
+	b := novaBase(t)
+	b.indexada(t, b.a, "FAQ do A", tipoFAQ, faqHonorarios)
+	var log bytes.Buffer
+	antigo := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(antigo) })
+	r, err := b.s.Buscar(agente.ComEnsaio(t.Context()), b.a.TenantID, "", "e os honorários?", 5)
+	if err != nil || len(r.Itens) != 1 {
+		t.Fatalf("itens = %+v (%v)", r.Itens, err)
+	}
+	var consultas int
+	if err := b.pool.QueryRow(t.Context(), "SELECT count(*) FROM consultas_conhecimento WHERE tenant_id = $1",
+		b.a.TenantID).Scan(&consultas); err != nil || consultas != 0 {
+		t.Fatalf("consultas gravadas no ensaio = %d (%v)", consultas, err)
+	}
+	if strings.Contains(log.String(), EventoConsultado) {
+		t.Errorf("o ensaio emitiu %s", EventoConsultado)
 	}
 }

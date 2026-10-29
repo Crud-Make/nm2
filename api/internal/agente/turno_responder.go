@@ -26,7 +26,7 @@ func (t *Turno) responder(ctx context.Context, e *execucao, texto string) (ia.Re
 	}
 	veto, uso, err := t.vetos.Conferir(ctx, Rascunho{
 		Texto: texto, Atendimento: e.c.Atendimento, Bloqueado: e.c.Bloqueado, JanelaAberta: e.c.JanelaAberta,
-		DoCliente: e.rajada, UltimasSaidas: e.saidas,
+		DoCliente: e.rajada, UltimasSaidas: e.saidas, Material: e.material,
 	})
 	e.somar(uso)
 	if err != nil {
