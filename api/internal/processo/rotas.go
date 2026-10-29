@@ -48,7 +48,7 @@ func Rotas(v sessao.Validador, pool *pgxpool.Pool, fila *river.Client[pgx.Tx]) [
 		{Metodo: http.MethodGet, Caminho: "/v1/processos/{id}", Handler: proteger(120, verProcessoHTTP(pool))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/processos/{id}", Handler: com(corpoMaxEditar, 60, editarHTTP(pool))},
 		{Metodo: http.MethodPost, Caminho: "/v1/processos/{id}/movimentacoes", Handler: com(corpoMaxLancar, 60, lancarHTTP(pool, fila))},
-		{Metodo: http.MethodPut, Caminho: "/v1/movimentacoes/{id}/leitura", Handler: com(corpoMaxLeitura, 60, corrigirLeituraHTTP(pool))},
+		{Metodo: http.MethodPut, Caminho: "/v1/movimentacoes/{id}/leitura", Handler: com(corpoMaxLeitura, 60, corrigirLeituraHTTP(pool, fila))},
 		{Metodo: http.MethodPut, Caminho: "/v1/movimentacoes/{id}/prazo", Handler: com(corpoMaxPrazo, 60, definirPrazoHTTP(pool))},
 		{Metodo: http.MethodPost, Caminho: "/v1/prazos/{id}/cumprir", Handler: proteger(60, cumprirHTTP(pool))},
 	}

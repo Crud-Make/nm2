@@ -141,8 +141,8 @@ func (p ParaAvisar) ParaCliente() bool { return p.ContatoID.Valid && p.Ativo && 
 // NumeroFinal é o que a mensagem mostra ("processo final 1234").
 func (p ParaAvisar) NumeroFinal() string { return NumeroFinal(p.NumeroCNJ) }
 
-// Movimentacoes são as leituras pendentes, na ordem do dia; é o conjunto que a chave do envio cobre.
-func (p ParaAvisar) Movimentacoes() []pgtype.UUID {
+// Leituras são os ids das leituras pendentes, na ordem do dia; é o conjunto que a chave do envio cobre.
+func (p ParaAvisar) Leituras() []pgtype.UUID {
 	ids := make([]pgtype.UUID, 0, len(p.Pendentes))
 	for _, l := range p.Pendentes {
 		ids = append(ids, l.LeituraID)

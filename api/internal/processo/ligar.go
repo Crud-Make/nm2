@@ -2,7 +2,6 @@ package processo
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -119,8 +118,11 @@ func ligarHTTP(pool *pgxpool.Pool, fila *river.Client[pgx.Tx]) http.HandlerFunc 
 			ContatoID string `json:"contatoId"`
 		}
 		var contatoID pgtype.UUID
-		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, corpoMaxLigar)).Decode(&corpo)
-		if err != nil || contatoID.Scan(corpo.ContatoID) != nil {
+		if err := lerCorpo(r, &corpo); err != nil {
+			recusarCorpo(w, err, "contato invalido")
+			return
+		}
+		if contatoID.Scan(corpo.ContatoID) != nil {
 			sessao.Problema(w, http.StatusBadRequest, "contato invalido")
 			return
 		}

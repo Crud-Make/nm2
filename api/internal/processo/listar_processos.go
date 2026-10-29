@@ -36,6 +36,9 @@ type PaginaProcessos struct {
 	Proximo string
 }
 
+// escaparLike tira o sentido de %, _ e \ no ILIKE: a pessoa procura o texto, não um padrão.
+var escaparLike = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
 // ListarProcessos pagina do cadastro mais novo ao mais velho; a busca casa parte do número ou da parte contrária.
 func ListarProcessos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtro) (PaginaProcessos, error) {
 	em, id, err := posicao(f.Depois)
@@ -46,7 +49,7 @@ func ListarProcessos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 		Hoje: diaPG(HojeSP(time.Now())), TenantID: tenantID, SoParados: f.SoParados, ContatoID: f.ContatoID,
 		SoSemCliente: f.SoSemCliente, CursorEm: em, CursorID: id, Limite: porPagina + 1, // a sobra diz se há próxima
 		Situacao: pgtype.Text{String: f.Situacao, Valid: f.Situacao != ""},
-		Busca:    pgtype.Text{String: f.Busca, Valid: f.Busca != ""},
+		Busca:    pgtype.Text{String: escaparLike.Replace(f.Busca), Valid: f.Busca != ""},
 	}
 	if d := strings.Map(soDigito, f.Busca); d != "" {
 		p.Digitos = pgtype.Text{String: d, Valid: true}

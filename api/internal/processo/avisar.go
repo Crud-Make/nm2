@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
@@ -56,6 +57,9 @@ func Avisar(ctx context.Context, pool *pgxpool.Pool, agora time.Time) error {
 	})
 }
 
+// EventoPrazoVencendo sai uma vez por aviso de prazo; quando diz qual: "antes" (3 dias úteis) ou "no_dia".
+const EventoPrazoVencendo = "prazo.vencendo.v1"
+
 func avisarPrazosAntes(ctx context.Context, tx pgx.Tx, hoje time.Time) error {
 	ate := DataLimite(hoje, diasUteisDoAviso, false)
 	linhas, err := db.New(tx).AvisarPrazosAntes(ctx, db.AvisarPrazosAntesParams{Hoje: diaPG(hoje), Ate: diaPG(ate)})
@@ -70,32 +74,46 @@ func avisarPrazosAntes(ctx context.Context, tx pgx.Tx, hoje time.Time) error {
 			Corpo:  fmt.Sprintf("Processo %s, data limite %s.", FormatarCNJ(l.NumeroCnj), l.DataLimite.Time.Format("02/01/2006")),
 		}
 	}
-	return aviso.AbrirLote(ctx, tx, novos)
+	if err := aviso.AbrirLote(ctx, tx, novos); err != nil {
+		return err
+	}
+	for _, l := range linhas {
+		slog.InfoContext(ctx, EventoPrazoVencendo, "tenant_id", l.TenantID.String(), "prazo_id", l.ID.String(), "quando", "antes")
+	}
+	return nil
 }
 
-// avisarPrazosNoDia troca o aviso de antes pelo do dia, crítico: o índice único deixa um aberto por processo.
+// avisarPrazosNoDia troca o aviso de antes pelo do dia, crítico: o índice único deixa um aberto por processo. O
+// ResolverLote é por escritório, então resolve uma vez por tenant do lote, nunca uma vez por prazo.
 func avisarPrazosNoDia(ctx context.Context, tx pgx.Tx, hoje time.Time) error {
 	linhas, err := db.New(tx).AvisarPrazosNoDia(ctx, diaPG(hoje))
 	if err != nil {
 		return fmt.Errorf("prazos do dia: %w", err)
 	}
-	for _, l := range linhas {
+	porTenant := map[pgtype.UUID][]pgtype.UUID{}
+	novos := make([]aviso.Novo, len(linhas))
+	for i, l := range linhas {
+		porTenant[l.TenantID] = append(porTenant[l.TenantID], l.ProcessoID)
 		titulo := "Prazo vence hoje"
 		if l.DataLimite.Time.Before(hoje) {
 			titulo = "Prazo venceu sem ser cumprido"
 		}
-		if err := aviso.Resolver(ctx, tx, l.TenantID, aviso.PrazoVencendo, l.ProcessoID); err != nil {
-			return err
-		}
-		err := aviso.Abrir(ctx, tx, aviso.Novo{
+		novos[i] = aviso.Novo{
 			TenantID: l.TenantID, Tipo: aviso.PrazoVencendo, Gravidade: aviso.Critico, RefTipo: "processo", RefID: l.ProcessoID,
 			Titulo: titulo,
 			Corpo:  fmt.Sprintf("Processo %s, data limite %s.", FormatarCNJ(l.NumeroCnj), l.DataLimite.Time.Format("02/01/2006")),
-		})
-		if err != nil {
+		}
+	}
+	for tenant, processos := range porTenant {
+		if err := aviso.ResolverLote(ctx, tx, tenant, aviso.PrazoVencendo, processos); err != nil {
 			return err
 		}
-		slog.InfoContext(ctx, "prazo.vencendo.v1", "tenant_id", l.TenantID.String(), "prazo_id", l.ID.String())
+	}
+	if err := aviso.AbrirLote(ctx, tx, novos); err != nil {
+		return err
+	}
+	for _, l := range linhas {
+		slog.InfoContext(ctx, EventoPrazoVencendo, "tenant_id", l.TenantID.String(), "prazo_id", l.ID.String(), "quando", "no_dia")
 	}
 	return nil
 }
@@ -112,7 +130,12 @@ func avisarParados(ctx context.Context, tx pgx.Tx, hoje time.Time) error {
 			Titulo: fmt.Sprintf("Processo parado há %d dias", l.DiasParado),
 			Corpo:  fmt.Sprintf("Processo %s sem movimentação.", FormatarCNJ(l.NumeroCnj)),
 		}
+	}
+	if err := aviso.AbrirLote(ctx, tx, novos); err != nil {
+		return err
+	}
+	for _, l := range linhas {
 		slog.InfoContext(ctx, "processo.parado.v1", "tenant_id", l.TenantID.String(), "processo_id", l.ID.String())
 	}
-	return aviso.AbrirLote(ctx, tx, novos)
+	return nil
 }
