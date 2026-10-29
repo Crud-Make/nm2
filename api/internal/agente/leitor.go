@@ -29,11 +29,12 @@ type Leitor struct {
 	modelo  ia.Modelo
 	consumo consumo
 	cpf     contato.ChaveCPF
+	agora   func() time.Time // relógio da espera do pendente; o teste fixa o dia
 }
 
 // NewLeitor recebe pool, modelo e a chave do CPF do main; o teto é o do turno (spec 023): a leitura soma no mesmo mês.
 func NewLeitor(pool *pgxpool.Pool, modelo ia.Modelo, tetoPadraoDolares float64, cpf contato.ChaveCPF) *Leitor {
-	return &Leitor{pool: pool, modelo: modelo, consumo: novoConsumo(pool, tetoPadraoDolares), cpf: cpf}
+	return &Leitor{pool: pool, modelo: modelo, consumo: novoConsumo(pool, tetoPadraoDolares), cpf: cpf, agora: time.Now}
 }
 
 // Timeout cobre duas chamadas ao modelo (a 2ª é a correção), cada uma com o teto de 120 s do pacote ia.
@@ -43,17 +44,14 @@ func (*Leitor) Timeout(*river.Job[processo.LerMovimentacaoArgs]) time.Duration {
 
 // Work atende a interface do River; o trabalho fica em ler, testável com a fila do teste.
 func (l *Leitor) Work(ctx context.Context, job *river.Job[processo.LerMovimentacaoArgs]) error {
-	return l.ler(ctx, river.ClientFromContext[pgx.Tx](ctx), job.Args)
+	return l.ler(ctx, river.ClientFromContext[pgx.Tx](ctx), job.Args, ultimaTentativa(job.JobRow))
 }
 
-// ler só roda com o Leitor ligado; a chamada ao modelo fica fora da transação.
-func (l *Leitor) ler(ctx context.Context, fila *river.Client[pgx.Tx], args processo.LerMovimentacaoArgs) error {
-	var tenant, mov pgtype.UUID
-	if err := errors.Join(tenant.Scan(args.TenantID), mov.Scan(args.MovimentacaoID)); err != nil {
-		return river.JobCancel(fmt.Errorf("ids da leitura inválidos: %w", err))
-	}
-	papel, pode, err := papelLigado(ctx, l.pool, l.consumo, tenant, PapelLeitor)
-	if err != nil || !pode {
+// ler só roda com o Leitor ligado (desligado, a movimentação fica pendente); a chamada ao modelo fica fora da
+// transação. Na última tentativa, a falha do modelo vira "a conferir" em vez de sumir (spec 027, cenário 3).
+func (l *Leitor) ler(ctx context.Context, fila *river.Client[pgx.Tx], args processo.LerMovimentacaoArgs, ultima bool) error {
+	tenant, mov, err := idsDoJob(args.TenantID, args.MovimentacaoID)
+	if err != nil {
 		return err
 	}
 	m, err := processo.MovimentacaoParaLer(ctx, l.pool, tenant, mov)
@@ -63,16 +61,23 @@ func (l *Leitor) ler(ctx context.Context, fila *river.Client[pgx.Tx], args proce
 	if err != nil || m.Lida { // job repetido reaproveita a leitura gravada (cenário 28)
 		return err
 	}
+	papel, pode, err := papelLigado(ctx, l.pool, l.consumo, tenant, PapelLeitor)
+	if err != nil {
+		return err
+	}
+	if !pode {
+		return adiar(ctx, PapelLeitor, m.Data, l.agora())
+	}
 	lido, uso, err := perguntarJSON(ctx, l.modelo, pedidoDaLeitura(papel.Instrucoes, m.Texto), lerLeitura)
 	l.consumo.somar(ctx, tenant, uso.CustoCentavos)
 	switch {
 	case errors.Is(err, ia.ErrChaveRecusada): // repetir não adianta; a Central avisa (spec 018, cenário 12)
 		return river.JobCancel(errors.Join(err, avisarLeitorSemChave(ctx, l.pool, tenant)))
-	case errors.Is(err, ia.ErrRecusado):
-		return river.JobCancel(err)
-	case errors.Is(err, errLeituraInvalida): // não entendeu: fica "a conferir" (cenário 26)
-	case err != nil:
+	case errors.Is(err, errLeituraInvalida), errors.Is(err, ia.ErrRecusado): // fica "a conferir" (cenário 26)
+	case err != nil && !ultima:
 		return err
+	case err != nil:
+		slog.WarnContext(ctx, "agente.leitura.tentativas_acabaram", "tenant_id", args.TenantID, "movimentacao_id", args.MovimentacaoID)
 	}
 	if lido.Descartar {
 		slog.InfoContext(ctx, "agente.leitura.descartada", "tenant_id", args.TenantID, "movimentacao_id", args.MovimentacaoID)
