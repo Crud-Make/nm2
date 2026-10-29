@@ -20,8 +20,12 @@ func (m *Modulo) Historico(ctx context.Context, tenant pgtype.UUID, papel string
 		if err := GarantirPapeis(ctx, tx, tenant, m.nicho); err != nil {
 			return err
 		}
-		var err error
-		if linhas, err = db.New(tx).ListarVersoes(ctx, db.ListarVersoesParams{TenantID: tenant, Papel: papel}); err != nil {
+		q := db.New(tx)
+		id, err := q.IDDoPapel(ctx, db.IDDoPapelParams{TenantID: tenant, Papel: papel})
+		if err != nil {
+			return fmt.Errorf("ler agente do papel: %w", err)
+		}
+		if linhas, err = q.ListarVersoes(ctx, db.ListarVersoesParams{TenantID: tenant, AgenteID: id}); err != nil {
 			return fmt.Errorf("listar versões: %w", err)
 		}
 		return nil

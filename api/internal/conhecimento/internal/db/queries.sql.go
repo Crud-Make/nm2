@@ -172,6 +172,29 @@ func (q *Queries) BuscarTrechos(ctx context.Context, arg BuscarTrechosParams) ([
 	return items, nil
 }
 
+const copiarFontesDoAgente = `-- name: CopiarFontesDoAgente :execrows
+INSERT INTO fontes_agente (tenant_id, agente_id, fonte_id)
+SELECT f.tenant_id, $1::uuid, f.fonte_id
+FROM fontes_agente f
+WHERE f.tenant_id = $2 AND f.agente_id = $3::uuid
+ON CONFLICT DO NOTHING
+`
+
+type CopiarFontesDoAgenteParams struct {
+	Para     pgtype.UUID
+	TenantID pgtype.UUID
+	De       pgtype.UUID
+}
+
+// Duplicar agente (spec 029, cenário 5): o novo consulta o mesmo material da origem, na transação do duplicar.
+func (q *Queries) CopiarFontesDoAgente(ctx context.Context, arg CopiarFontesDoAgenteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, copiarFontesDoAgente, arg.Para, arg.TenantID, arg.De)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const criarFonte = `-- name: CriarFonte :one
 INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, nome_arquivo, criada_por)
 VALUES ($1, $2, $3, $4, $5,

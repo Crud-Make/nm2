@@ -195,6 +195,92 @@ func (q *Queries) AgendarRetorno(ctx context.Context, arg AgendarRetornoParams) 
 	return i, err
 }
 
+const agentePorChave = `-- name: AgentePorChave :one
+SELECT id, papel, nome, arquivado_em FROM agentes
+WHERE tenant_id = $1
+  AND ((papel = $2 AND papel <> 'criado') OR (papel = 'criado' AND id = $3::uuid))
+`
+
+type AgentePorChaveParams struct {
+	TenantID pgtype.UUID
+	Papel    string
+	ID       pgtype.UUID
+}
+
+type AgentePorChaveRow struct {
+	ID          pgtype.UUID
+	Papel       string
+	Nome        pgtype.Text
+	ArquivadoEm pgtype.Timestamptz
+}
+
+// Resolve a chave das rotas /v1/agentes/{papel}: papel do sistema pelo nome, agente criado pelo id (spec 029).
+// Sem linha de volta: a chave não existe no tenant.
+func (q *Queries) AgentePorChave(ctx context.Context, arg AgentePorChaveParams) (AgentePorChaveRow, error) {
+	row := q.db.QueryRow(ctx, agentePorChave, arg.TenantID, arg.Papel, arg.ID)
+	var i AgentePorChaveRow
+	err := row.Scan(
+		&i.ID,
+		&i.Papel,
+		&i.Nome,
+		&i.ArquivadoEm,
+	)
+	return i, err
+}
+
+const agentesElegiveis = `-- name: AgentesElegiveis :many
+SELECT a.id, a.nome::text AS nome, a.assunto::text AS assunto, a.exemplos::text[] AS exemplos
+FROM agentes a
+WHERE a.tenant_id = $1 AND a.papel = 'criado' AND a.ligado AND a.arquivado_em IS NULL
+  AND ($2::text IS NULL OR a.todos_os_numeros
+       OR ($2::text = 'instagram' AND a.atende_instagram)
+       OR ($2::text = 'whatsapp' AND EXISTS (
+           SELECT 1 FROM agentes_numeros n
+           WHERE n.tenant_id = a.tenant_id AND n.agente_id = a.id
+             AND n.canal_whatsapp_id = $3::uuid)))
+ORDER BY lower(a.nome), a.id
+`
+
+type AgentesElegiveisParams struct {
+	TenantID        pgtype.UUID
+	Canal           pgtype.Text
+	CanalWhatsappID pgtype.UUID
+}
+
+type AgentesElegiveisRow struct {
+	ID       pgtype.UUID
+	Nome     string
+	Assunto  string
+	Exemplos []string
+}
+
+// O roteador (cenários 9 e 10): criados ligados e não arquivados que atendem o canal da conversa. canal nulo = sem
+// filtro de número (o Testar). Instagram: todos_os_numeros ou atende_instagram; WhatsApp: todos ou o número ligado.
+func (q *Queries) AgentesElegiveis(ctx context.Context, arg AgentesElegiveisParams) ([]AgentesElegiveisRow, error) {
+	rows, err := q.db.Query(ctx, agentesElegiveis, arg.TenantID, arg.Canal, arg.CanalWhatsappID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentesElegiveisRow
+	for rows.Next() {
+		var i AgentesElegiveisRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Assunto,
+			&i.Exemplos,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const apagarTeto = `-- name: ApagarTeto :execrows
 DELETE FROM tetos_ia WHERE tenant_id = $1
 `
@@ -206,6 +292,27 @@ func (q *Queries) ApagarTeto(ctx context.Context, tenantID pgtype.UUID) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const arquivarAgente = `-- name: ArquivarAgente :one
+UPDATE agentes
+SET arquivado_em = now(), ligado = false
+WHERE tenant_id = $1 AND id = $2 AND papel = 'criado' AND arquivado_em IS NULL
+RETURNING id
+`
+
+type ArquivarAgenteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Cenário 6: sai da escolha e desliga; nada é apagado. As conversas dele o módulo conversa solta
+// (SoltarConversasDoAgente, na mesma transação). Sem linha de volta: não é criado ativo do tenant.
+func (q *Queries) ArquivarAgente(ctx context.Context, arg ArquivarAgenteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, arquivarAgente, arg.TenantID, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const atendimentoLigado = `-- name: AtendimentoLigado :one
@@ -463,6 +570,100 @@ func (q *Queries) CopiarParaRascunho(ctx context.Context, arg CopiarParaRascunho
 	return numero, err
 }
 
+const criarAgente = `-- name: CriarAgente :one
+WITH novo AS MATERIALIZED (
+    SELECT uuidv7() AS agente_id, uuidv7() AS versao_id
+    WHERE (SELECT count(*) FROM agentes c
+           WHERE c.tenant_id = $1 AND c.papel = 'criado' AND c.arquivado_em IS NULL) < 20
+), criado AS (
+    INSERT INTO agentes (id, tenant_id, papel, versao_publicada_id, nome, assunto, exemplos)
+    SELECT n.agente_id, $1, 'criado', n.versao_id, $2, $3,
+           $4::text[]
+    FROM novo n
+    RETURNING id
+), versao AS (
+    INSERT INTO versoes_agente (id, tenant_id, agente_id, numero, status, instrucoes, palavras_passagem, publicada_em)
+    SELECT n.versao_id, $1, c.id, 1, 'publicada', $5,
+           COALESCE($6::text[], '{}'), now()
+    FROM criado c
+    JOIN novo n ON n.agente_id = c.id
+)
+SELECT id FROM criado
+`
+
+type CriarAgenteParams struct {
+	TenantID         pgtype.UUID
+	Nome             pgtype.Text
+	Assunto          pgtype.Text
+	Exemplos         []string
+	Instrucoes       string
+	PalavrasPassagem []string
+}
+
+// Cenários 1 e 8, depois de TravarCriados: nasce desligado, com a versão 1 publicada, num comando (os ids saem antes,
+// como em GarantirPapeis). Sem linha de volta: o tenant já tem 20 criados não arquivados. Nome repetido entre os
+// não arquivados: 23505 em uq_agentes_nome.
+func (q *Queries) CriarAgente(ctx context.Context, arg CriarAgenteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarAgente,
+		arg.TenantID,
+		arg.Nome,
+		arg.Assunto,
+		arg.Exemplos,
+		arg.Instrucoes,
+		arg.PalavrasPassagem,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const definirNumeros = `-- name: DefinirNumeros :one
+WITH alheios AS (
+    SELECT count(*) AS n FROM unnest($1::uuid[]) AS u (numero)
+    WHERE NOT EXISTS (SELECT 1 FROM canais_whatsapp w WHERE w.tenant_id = $2 AND w.id = u.numero)
+), ag AS (
+    UPDATE agentes a
+    SET todos_os_numeros = $3, atende_instagram = $4
+    FROM alheios
+    WHERE a.tenant_id = $2 AND a.id = $5 AND a.papel = 'criado' AND a.arquivado_em IS NULL
+      AND alheios.n = 0
+    RETURNING a.tenant_id, a.id
+), apagados AS (
+    DELETE FROM agentes_numeros n
+    USING ag
+    WHERE n.tenant_id = ag.tenant_id AND n.agente_id = ag.id AND n.canal_whatsapp_id <> ALL ($1::uuid[])
+), inseridos AS (
+    INSERT INTO agentes_numeros (tenant_id, agente_id, canal_whatsapp_id)
+    SELECT DISTINCT ag.tenant_id, ag.id, u.numero FROM ag, unnest($1::uuid[]) AS u (numero)
+    ON CONFLICT DO NOTHING
+)
+SELECT id FROM ag
+`
+
+type DefinirNumerosParams struct {
+	Numeros         []pgtype.UUID
+	TenantID        pgtype.UUID
+	TodosOsNumeros  bool
+	AtendeInstagram bool
+	ID              pgtype.UUID
+}
+
+// Cenário 7: onde o criado atende; os números passam a ser exatamente os da lista. Lê canais_whatsapp (dono: whatsapp)
+// só para conferir que cada número é do tenant, como o comConsulta da caixa lê consultas. Sem linha de volta: não é
+// criado ativo do tenant ou algum número não é do tenant (nada muda).
+func (q *Queries) DefinirNumeros(ctx context.Context, arg DefinirNumerosParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, definirNumeros,
+		arg.Numeros,
+		arg.TenantID,
+		arg.TodosOsNumeros,
+		arg.AtendeInstagram,
+		arg.ID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const definirTeto = `-- name: DefinirTeto :exec
 INSERT INTO tetos_ia (tenant_id, teto_centavos)
 VALUES ($1, $2::float8)
@@ -495,6 +696,84 @@ type DestravarConversaParams struct {
 func (q *Queries) DestravarConversa(ctx context.Context, arg DestravarConversaParams) error {
 	_, err := q.db.Exec(ctx, destravarConversa, arg.TenantID, arg.ConversaID, arg.Ate)
 	return err
+}
+
+const duplicarAgente = `-- name: DuplicarAgente :one
+WITH origem AS MATERIALIZED (
+    SELECT a.tenant_id, a.id, a.assunto, a.exemplos, a.todos_os_numeros, a.atende_instagram, v.instrucoes,
+           v.palavras_passagem, uuidv7() AS novo_id, uuidv7() AS versao_id
+    FROM agentes a
+    JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.id = a.versao_publicada_id
+    WHERE a.tenant_id = $1 AND a.id = $2 AND a.papel = 'criado' AND a.arquivado_em IS NULL
+      AND (SELECT count(*) FROM agentes c
+           WHERE c.tenant_id = $1 AND c.papel = 'criado' AND c.arquivado_em IS NULL) < 20
+), novo AS (
+    INSERT INTO agentes (id, tenant_id, papel, versao_publicada_id, nome, assunto, exemplos, todos_os_numeros,
+                         atende_instagram)
+    SELECT o.novo_id, o.tenant_id, 'criado', o.versao_id, $3, o.assunto, o.exemplos, o.todos_os_numeros,
+           o.atende_instagram
+    FROM origem o
+    RETURNING id
+), versao AS (
+    INSERT INTO versoes_agente (id, tenant_id, agente_id, numero, status, instrucoes, palavras_passagem, publicada_em)
+    SELECT o.versao_id, o.tenant_id, o.novo_id, 1, 'publicada', o.instrucoes, o.palavras_passagem, now()
+    FROM origem o
+    JOIN novo ON novo.id = o.novo_id
+), numeros AS (
+    INSERT INTO agentes_numeros (tenant_id, agente_id, canal_whatsapp_id)
+    SELECT n.tenant_id, o.novo_id, n.canal_whatsapp_id
+    FROM agentes_numeros n
+    JOIN origem o ON o.tenant_id = n.tenant_id AND o.id = n.agente_id
+    JOIN novo ON novo.id = o.novo_id
+)
+SELECT id FROM novo
+`
+
+type DuplicarAgenteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	Nome     pgtype.Text
+}
+
+// Cenário 5, depois de TravarCriados: copia assunto, exemplos, onde atende e, da versão publicada, instruções e
+// palavras como versão 1 publicada; nasce desligado com o nome que o chamador montou. O material é do módulo
+// conhecimento (CopiarFontesDoAgente, na mesma transação). Sem linha de volta: a origem não é criado ativo do tenant
+// ou o tenant já tem 20. Nome repetido: 23505 em uq_agentes_nome.
+func (q *Queries) DuplicarAgente(ctx context.Context, arg DuplicarAgenteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, duplicarAgente, arg.TenantID, arg.ID, arg.Nome)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const editarCadastro = `-- name: EditarCadastro :one
+UPDATE agentes
+SET nome = $1, assunto = $2, exemplos = $3::text[]
+WHERE tenant_id = $4 AND id = $5 AND papel = 'criado' AND arquivado_em IS NULL
+RETURNING id
+`
+
+type EditarCadastroParams struct {
+	Nome     pgtype.Text
+	Assunto  pgtype.Text
+	Exemplos []string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Nome, do que trata e exemplos (cenário 1). Sem linha de volta: não é criado ativo do tenant. Nome repetido entre
+// os não arquivados: 23505 em uq_agentes_nome.
+func (q *Queries) EditarCadastro(ctx context.Context, arg EditarCadastroParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, editarCadastro,
+		arg.Nome,
+		arg.Assunto,
+		arg.Exemplos,
+		arg.TenantID,
+		arg.ID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const fecharConsulta = `-- name: FecharConsulta :one
@@ -677,7 +956,7 @@ WITH novos AS MATERIALIZED (
 ), criados AS (
     INSERT INTO agentes (id, tenant_id, papel, versao_publicada_id)
     SELECT n.agente_id, $1::uuid, n.papel, n.versao_id FROM novos n
-    ON CONFLICT (tenant_id, papel) DO NOTHING
+    ON CONFLICT (tenant_id, papel) WHERE papel <> 'criado' DO NOTHING
     RETURNING id, papel
 )
 INSERT INTO versoes_agente (id, tenant_id, agente_id, numero, status, instrucoes, palavras_passagem, publicada_em)
@@ -702,8 +981,42 @@ func (q *Queries) GarantirPapeis(ctx context.Context, arg GarantirPapeisParams) 
 	return result.RowsAffected(), nil
 }
 
+const gravarEscolhaDeAgente = `-- name: GravarEscolhaDeAgente :execrows
+INSERT INTO escolhas_de_agente (tenant_id, conversa_id, turno_id, agente_id, confianca, resultado)
+VALUES ($1, $2, $3, $4, $5,
+        $6)
+ON CONFLICT (tenant_id, turno_id) DO NOTHING
+`
+
+type GravarEscolhaDeAgenteParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	TurnoID    pgtype.UUID
+	AgenteID   pgtype.UUID
+	Confianca  pgtype.Float4
+	Resultado  string
+}
+
+// Cenário 14, sem o texto do cliente: uma por turno; o job que repete não duplica (0 linhas = já gravada).
+// resultado: escolheu (agente obrigatório), abaixo (o candidato, opcional), nenhum ou falhou (sem agente);
+// confiança nula só em falhou.
+func (q *Queries) GravarEscolhaDeAgente(ctx context.Context, arg GravarEscolhaDeAgenteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, gravarEscolhaDeAgente,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.TurnoID,
+		arg.AgenteID,
+		arg.Confianca,
+		arg.Resultado,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const iDDoPapel = `-- name: IDDoPapel :one
-SELECT id FROM agentes WHERE tenant_id = $1 AND papel = $2
+SELECT id FROM agentes WHERE tenant_id = $1 AND papel = $2 AND papel <> 'criado'
 `
 
 type IDDoPapelParams struct {
@@ -711,6 +1024,7 @@ type IDDoPapelParams struct {
 	Papel    string
 }
 
+// Só papel do sistema: os criados são muitos por tenant e se acham pelo id (AgentePorChave).
 func (q *Queries) IDDoPapel(ctx context.Context, arg IDDoPapelParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, iDDoPapel, arg.TenantID, arg.Papel)
 	var id pgtype.UUID
@@ -795,6 +1109,45 @@ func (q *Queries) LerAtendimento(ctx context.Context, arg LerAtendimentoParams) 
 	return i, err
 }
 
+const lerCriadoParaTurno = `-- name: LerCriadoParaTurno :one
+SELECT a.ligado, (a.arquivado_em IS NOT NULL)::bool AS arquivado, a.nome::text AS nome, v.id AS versao_id,
+       v.numero AS versao, v.instrucoes, v.palavras_passagem
+FROM agentes a
+JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.id = a.versao_publicada_id
+WHERE a.tenant_id = $1 AND a.id = $2 AND a.papel = 'criado'
+`
+
+type LerCriadoParaTurnoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type LerCriadoParaTurnoRow struct {
+	Ligado           bool
+	Arquivado        bool
+	Nome             string
+	VersaoID         pgtype.UUID
+	Versao           int32
+	Instrucoes       string
+	PalavrasPassagem []string
+}
+
+// O que o turno do agente escolhido usa (cenário 13), como LerPapelParaTurno. Sem linha de volta: não é criado do tenant.
+func (q *Queries) LerCriadoParaTurno(ctx context.Context, arg LerCriadoParaTurnoParams) (LerCriadoParaTurnoRow, error) {
+	row := q.db.QueryRow(ctx, lerCriadoParaTurno, arg.TenantID, arg.ID)
+	var i LerCriadoParaTurnoRow
+	err := row.Scan(
+		&i.Ligado,
+		&i.Arquivado,
+		&i.Nome,
+		&i.VersaoID,
+		&i.Versao,
+		&i.Instrucoes,
+		&i.PalavrasPassagem,
+	)
+	return i, err
+}
+
 const lerPapelParaTurno = `-- name: LerPapelParaTurno :one
 SELECT a.ligado, v.id AS versao_id, v.numero AS versao, v.instrucoes, v.palavras_passagem
 FROM agentes a
@@ -856,7 +1209,7 @@ func (q *Queries) LerUsoDoMes(ctx context.Context, arg LerUsoDoMesParams) (LerUs
 }
 
 const lerVersoesAtuais = `-- name: LerVersoesAtuais :many
-SELECT a.papel, v.numero, v.status, v.instrucoes, v.palavras_passagem, v.criada_por, v.criada_em,
+SELECT a.id AS agente_id, a.papel, v.numero, v.status, v.instrucoes, v.palavras_passagem, v.criada_por, v.criada_em,
        v.publicada_por, v.publicada_em
 FROM agentes a
 JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.agente_id = a.id
@@ -865,6 +1218,7 @@ ORDER BY a.papel, v.numero
 `
 
 type LerVersoesAtuaisRow struct {
+	AgenteID         pgtype.UUID
 	Papel            string
 	Numero           int32
 	Status           string
@@ -888,6 +1242,7 @@ func (q *Queries) LerVersoesAtuais(ctx context.Context, tenantID pgtype.UUID) ([
 	for rows.Next() {
 		var i LerVersoesAtuaisRow
 		if err := rows.Scan(
+			&i.AgenteID,
 			&i.Papel,
 			&i.Numero,
 			&i.Status,
@@ -1072,19 +1427,33 @@ func (q *Queries) ListarEventosDasConsultas(ctx context.Context, arg ListarEvent
 }
 
 const listarPapeis = `-- name: ListarPapeis :many
-SELECT a.papel, a.ligado, v.numero AS versao_publicada
+SELECT a.id, a.papel, a.ligado, v.numero AS versao_publicada, a.nome, a.assunto, a.exemplos, a.arquivado_em,
+       a.todos_os_numeros, a.atende_instagram,
+       ARRAY(SELECT n.canal_whatsapp_id FROM agentes_numeros n
+             WHERE n.tenant_id = a.tenant_id AND n.agente_id = a.id
+             ORDER BY n.canal_whatsapp_id)::uuid[] AS numeros
 FROM agentes a
 JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.id = a.versao_publicada_id
 WHERE a.tenant_id = $1
-ORDER BY a.papel
+ORDER BY a.papel = 'criado', a.arquivado_em IS NOT NULL, a.papel, lower(a.nome), a.id
 `
 
 type ListarPapeisRow struct {
+	ID              pgtype.UUID
 	Papel           string
 	Ligado          bool
 	VersaoPublicada int32
+	Nome            pgtype.Text
+	Assunto         pgtype.Text
+	Exemplos        []string
+	ArquivadoEm     pgtype.Timestamptz
+	TodosOsNumeros  bool
+	AtendeInstagram bool
+	Numeros         []pgtype.UUID
 }
 
+// Papéis do sistema e agentes criados (spec 029): sistema primeiro, depois os criados ativos e os arquivados por último.
+// nome, assunto e exemplos só vêm nos criados; numeros = os de agentes_numeros (vale quando todos_os_numeros é falso).
 func (q *Queries) ListarPapeis(ctx context.Context, tenantID pgtype.UUID) ([]ListarPapeisRow, error) {
 	rows, err := q.db.Query(ctx, listarPapeis, tenantID)
 	if err != nil {
@@ -1094,7 +1463,19 @@ func (q *Queries) ListarPapeis(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 	var items []ListarPapeisRow
 	for rows.Next() {
 		var i ListarPapeisRow
-		if err := rows.Scan(&i.Papel, &i.Ligado, &i.VersaoPublicada); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Papel,
+			&i.Ligado,
+			&i.VersaoPublicada,
+			&i.Nome,
+			&i.Assunto,
+			&i.Exemplos,
+			&i.ArquivadoEm,
+			&i.TodosOsNumeros,
+			&i.AtendeInstagram,
+			&i.Numeros,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1107,16 +1488,15 @@ func (q *Queries) ListarPapeis(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 
 const listarVersoes = `-- name: ListarVersoes :many
 SELECT v.numero, v.status, v.instrucoes, v.palavras_passagem, v.criada_por, v.criada_em, v.publicada_por, v.publicada_em
-FROM agentes a
-JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.agente_id = a.id
-WHERE a.tenant_id = $1 AND a.papel = $2
+FROM versoes_agente v
+WHERE v.tenant_id = $1 AND v.agente_id = $2
 ORDER BY v.numero DESC
 LIMIT 50
 `
 
 type ListarVersoesParams struct {
 	TenantID pgtype.UUID
-	Papel    string
+	AgenteID pgtype.UUID
 }
 
 type ListarVersoesRow struct {
@@ -1130,9 +1510,9 @@ type ListarVersoesRow struct {
 	PublicadaEm      pgtype.Timestamptz
 }
 
-// Histórico (cenário 30): as 50 mais novas do papel no tenant; quem criou e publicou como id, como em LerVersoesAtuais.
+// Histórico (cenário 30): as 50 mais novas do agente no tenant; quem criou e publicou como id, como em LerVersoesAtuais.
 func (q *Queries) ListarVersoes(ctx context.Context, arg ListarVersoesParams) ([]ListarVersoesRow, error) {
-	rows, err := q.db.Query(ctx, listarVersoes, arg.TenantID, arg.Papel)
+	rows, err := q.db.Query(ctx, listarVersoes, arg.TenantID, arg.AgenteID)
 	if err != nil {
 		return nil, err
 	}
@@ -1235,7 +1615,7 @@ func (q *Queries) MarcarRetornoDisparado(ctx context.Context, arg MarcarRetornoD
 const mudarLigado = `-- name: MudarLigado :one
 WITH antes AS (
     SELECT x.id, x.ligado FROM agentes x
-    WHERE x.tenant_id = $2 AND x.papel = $3
+    WHERE x.tenant_id = $2 AND x.id = $3
     FOR UPDATE
 )
 UPDATE agentes a SET ligado = $1
@@ -1247,7 +1627,7 @@ RETURNING a.ligado, (antes.ligado <> a.ligado)::bool AS mudou
 type MudarLigadoParams struct {
 	Ligado   bool
 	TenantID pgtype.UUID
-	Papel    string
+	AgenteID pgtype.UUID
 }
 
 type MudarLigadoRow struct {
@@ -1255,9 +1635,9 @@ type MudarLigadoRow struct {
 	Mudou  bool
 }
 
-// Sem linha de volta: o papel não existe no tenant. mudou vem do valor de antes, para o evento sair só quando trocou.
+// Sem linha de volta: o agente não existe no tenant. mudou vem do valor de antes, para o evento sair só quando trocou.
 func (q *Queries) MudarLigado(ctx context.Context, arg MudarLigadoParams) (MudarLigadoRow, error) {
-	row := q.db.QueryRow(ctx, mudarLigado, arg.Ligado, arg.TenantID, arg.Papel)
+	row := q.db.QueryRow(ctx, mudarLigado, arg.Ligado, arg.TenantID, arg.AgenteID)
 	var i MudarLigadoRow
 	err := row.Scan(&i.Ligado, &i.Mudou)
 	return i, err
@@ -1508,13 +1888,13 @@ func (q *Queries) SomarUsoDoTurno(ctx context.Context, arg SomarUsoDoTurnoParams
 
 const travarAgente = `-- name: TravarAgente :one
 SELECT id, versao_publicada_id FROM agentes
-WHERE tenant_id = $1 AND papel = $2
+WHERE tenant_id = $1 AND id = $2
 FOR UPDATE
 `
 
 type TravarAgenteParams struct {
 	TenantID pgtype.UUID
-	Papel    string
+	AgenteID pgtype.UUID
 }
 
 type TravarAgenteRow struct {
@@ -1523,9 +1903,9 @@ type TravarAgenteRow struct {
 }
 
 // Primeiro comando da transação que salva, publica ou reverte: quem chega depois espera, e o comando seguinte já lê
-// o que o primeiro gravou (Read Committed tira foto nova a cada comando). Sem linha de volta: o papel não existe no tenant.
+// o que o primeiro gravou (Read Committed tira foto nova a cada comando). Sem linha de volta: o agente não existe no tenant.
 func (q *Queries) TravarAgente(ctx context.Context, arg TravarAgenteParams) (TravarAgenteRow, error) {
-	row := q.db.QueryRow(ctx, travarAgente, arg.TenantID, arg.Papel)
+	row := q.db.QueryRow(ctx, travarAgente, arg.TenantID, arg.AgenteID)
 	var i TravarAgenteRow
 	err := row.Scan(&i.ID, &i.VersaoPublicadaID)
 	return i, err
@@ -1555,6 +1935,17 @@ func (q *Queries) TravarConversa(ctx context.Context, arg TravarConversaParams) 
 	var travou bool
 	err := row.Scan(&travou)
 	return travou, err
+}
+
+const travarCriados = `-- name: TravarCriados :exec
+SELECT pg_advisory_xact_lock(hashtextextended('agentes_criados:' || $1::uuid::text, 0))
+`
+
+// Primeiro comando da transação que cria ou duplica: serializa os criados do tenant, para o limite de 20 (cenário 8)
+// contar o que o outro acabou de gravar (Read Committed tira foto nova a cada comando). Solta no fim da transação.
+func (q *Queries) TravarCriados(ctx context.Context, tenantID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, travarCriados, tenantID)
+	return err
 }
 
 const verConsulta = `-- name: VerConsulta :one

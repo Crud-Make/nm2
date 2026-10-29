@@ -26,7 +26,7 @@ func admin(t *testing.T, tx pgx.Tx, tenant pgtype.UUID) pgtype.UUID {
 func atendimento(t *testing.T, q *db.Queries, tenant pgtype.UUID) pgtype.UUID {
 	t.Helper()
 	garantir(t, q, tenant)
-	a, err := q.TravarAgente(t.Context(), db.TravarAgenteParams{TenantID: tenant, Papel: "atendimento"})
+	a, err := q.TravarAgente(t.Context(), db.TravarAgenteParams{TenantID: tenant, AgenteID: idDe(t, q, tenant, "atendimento")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestPublicarTrocaAsTresCoisas(t *testing.T) {
 	if err != nil || turno.Versao != 2 || turno.Instrucoes != "texto novo" {
 		t.Fatalf("o próximo turno usa a nova: %+v %v", turno, err)
 	}
-	versoes, err := q.ListarVersoes(t.Context(), db.ListarVersoesParams{TenantID: a, Papel: "atendimento"})
+	versoes, err := q.ListarVersoes(t.Context(), db.ListarVersoesParams{TenantID: a, AgenteID: agente})
 	if err != nil || len(versoes) != 2 || versoes[0].Status != "publicada" || versoes[0].PublicadaPor != ana ||
 		!versoes[0].PublicadaEm.Valid {
 		t.Fatalf("a 2 publicada pelo admin: %+v %v", versoes, err)
@@ -173,7 +173,7 @@ func TestHistoricoAs50MaisNovas(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	versoes, err := q.ListarVersoes(t.Context(), db.ListarVersoesParams{TenantID: a, Papel: "atendimento"})
+	versoes, err := q.ListarVersoes(t.Context(), db.ListarVersoesParams{TenantID: a, AgenteID: agente})
 	if err != nil || len(versoes) != 50 || versoes[0].Numero != 56 || versoes[49].Numero != 7 {
 		t.Fatalf("50 mais novas, da 56 à 7: %d %v", len(versoes), err)
 	}
@@ -186,7 +186,7 @@ func TestVersoesIsolamentoDeTenant(t *testing.T) {
 	beto := admin(t, tx, b)
 	salvar(t, q, a, agente, ana, "rascunho do A")
 
-	if _, err := q.TravarAgente(t.Context(), db.TravarAgenteParams{TenantID: b, Papel: "atendimento"}); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := q.TravarAgente(t.Context(), db.TravarAgenteParams{TenantID: b, AgenteID: agente}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("B não trava o agente do A: %v", err)
 	}
 	_, err := q.SalvarRascunho(t.Context(), db.SalvarRascunhoParams{TenantID: b, AgenteID: agente, Instrucoes: "do B", CriadaPor: beto})
@@ -206,7 +206,7 @@ func TestVersoesIsolamentoDeTenant(t *testing.T) {
 	if atuais, err := q.LerVersoesAtuais(t.Context(), b); err != nil || len(atuais) != 0 {
 		t.Fatalf("B não lê as versões do A: %v %v", atuais, err)
 	}
-	versoes, err := q.ListarVersoes(t.Context(), db.ListarVersoesParams{TenantID: b, Papel: "atendimento"})
+	versoes, err := q.ListarVersoes(t.Context(), db.ListarVersoesParams{TenantID: b, AgenteID: agente})
 	if err != nil || len(versoes) != 0 {
 		t.Fatalf("B não lista o histórico do A: %v %v", versoes, err)
 	}

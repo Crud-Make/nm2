@@ -44,7 +44,11 @@ func (m *Modulo) comAgenteTravado(ctx context.Context, tenant pgtype.UUID, papel
 			return err
 		}
 		q := db.New(tx)
-		t, err := q.TravarAgente(ctx, db.TravarAgenteParams{TenantID: tenant, Papel: papel})
+		id, err := q.IDDoPapel(ctx, db.IDDoPapelParams{TenantID: tenant, Papel: papel})
+		if err != nil {
+			return fmt.Errorf("ler agente do papel: %w", err)
+		}
+		t, err := q.TravarAgente(ctx, db.TravarAgenteParams{TenantID: tenant, AgenteID: id})
 		if err != nil {
 			return fmt.Errorf("travar agente: %w", err)
 		}
