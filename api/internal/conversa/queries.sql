@@ -120,6 +120,11 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(etiquetas)::text[] IS NULL
        OR (sqlc.arg(modo_ou)::bool AND c.etiquetas && sqlc.narg(etiquetas)::text[])
        OR (NOT sqlc.arg(modo_ou)::bool AND c.etiquetas @> sqlc.narg(etiquetas)::text[]))
+  -- Spec 021, filtro "Com consulta aberta": lê consultas (dono: agente) só para filtrar, como o JOIN em contatos;
+  -- usa o índice único parcial uq_consultas_aberta.
+  AND (NOT sqlc.arg(com_consulta)::bool OR EXISTS (
+       SELECT 1 FROM consultas q
+       WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
   AND (c.ultima_mensagem_em, c.id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
 ORDER BY c.ultima_mensagem_em DESC, c.id DESC
 LIMIT sqlc.arg(limite);
@@ -175,6 +180,10 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(etiquetas)::text[] IS NULL
        OR (sqlc.arg(modo_ou)::bool AND c.etiquetas && sqlc.narg(etiquetas)::text[])
        OR (NOT sqlc.arg(modo_ou)::bool AND c.etiquetas @> sqlc.narg(etiquetas)::text[]))
+  -- Filtro "Com consulta aberta" (spec 021), igual ao da ListarConversas.
+  AND (NOT sqlc.arg(com_consulta)::bool OR EXISTS (
+       SELECT 1 FROM consultas q
+       WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
   AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
        OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
        OR (sqlc.narg(digitos)::text IS NOT NULL AND ct.id_externo LIKE '%' || sqlc.narg(digitos)::text || '%'))
@@ -235,6 +244,10 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(etiquetas)::text[] IS NULL
        OR (sqlc.arg(modo_ou)::bool AND c.etiquetas && sqlc.narg(etiquetas)::text[])
        OR (NOT sqlc.arg(modo_ou)::bool AND c.etiquetas @> sqlc.narg(etiquetas)::text[]))
+  -- Filtro "Com consulta aberta" (spec 021), igual ao da ListarConversas.
+  AND (NOT sqlc.arg(com_consulta)::bool OR EXISTS (
+       SELECT 1 FROM consultas q
+       WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
   AND (c.aguardando_desde, c.id) > (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
 ORDER BY c.aguardando_desde, c.id
 LIMIT sqlc.arg(limite);
