@@ -8,6 +8,9 @@ description: Use quando o Thiago pedir para trazer uma tela ou função do NM ON
 Thiago (24/10/2026, valendo também para o NM ONE): "eu nao posso demora 16 minutos pra toma uma desisao pra uma feature". A spec sai rápida;
 o "aprovado" dele continua obrigatório (trava do PR).
 
+Esta é para uma função solta do NM ONE dentro de tela que o NM 2.0 já tem. Módulo inteiro, tela incluída
+(decisão 015): `raspar-nm-one`.
+
 ## Passos
 
 0. **Estudo pronto?** Se `docs/produto/estudos/<area>.md` existe, partir dele: as colunas
