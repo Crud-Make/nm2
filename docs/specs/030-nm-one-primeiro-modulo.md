@@ -1,6 +1,6 @@
 # 030 — Migração do NM ONE: primeiro módulo (login, /whatsapp e agente de /settings)
 
-- **Status:** rascunho, aguardando aprovação do Thiago. Nada de código até virar `aprovada pelo Thiago`.
+- **Status:** aprovada pelo Thiago em 29/10/2026 (aceitas as propostas padrão das perguntas abaixo).
 - **Base:** decisão 015 (aprovada em 29/10/2026), decisão 005 (front), decisão 001 (comunicação), decisão 003 (dados).
 - **Raspagem:** `docs/produto/raspagem/INDICE.md` (PR #145) e o inventário de `/whatsapp` e `/settings` gerado por `scripts/raspa-nm-one.py` sobre o NM ONE `5fc32e5`.
 
@@ -111,11 +111,13 @@ Feature de tela existente, sem mudança de comportamento visível. Medição de 
 - As travas do CI (tamanho, lint, cara de IA, tipos, testes) passam.
 - Captura lado a lado com o NM ONE em cada estado da tela, anexada ao PR.
 
-## Perguntas para o Thiago antes de aprovar
+## Decisões do Thiago (29/10/2026)
 
-1. Cadastro público fica fora? (item 5)
-2. "Esqueci a senha" entra? (item 6)
-3. Como conecta um número oficial da Meta? Pode ficar fora deste módulo? (item 16)
-4. Mapeamento do agente de `/settings` para `/v1/agentes`: aprova o mapeamento proposto ou ajusta? (item 19)
-5. Template para janela de 24 horas: entra neste módulo ou no 7 do `docs/produto/features.md`? (item 12)
-6. `CustosPlataforma`, `ConsumoDaIA`, `WavoipSettings` e `IntegrationSettings`: fora desta fase? (fora do escopo)
+Aceitas as propostas padrão:
+
+1. **Cadastro público:** fica fora. Entrar em conta nova é só por convite (spec 002).
+2. **"Esqueci a senha":** fica fora deste módulo.
+3. **Conexão de número oficial da Meta:** fica fora deste módulo até a rota existir no contrato (item 16).
+4. **Agente de `/settings`:** mapeamento proposto para `/v1/agentes` aprovado (item 19), a ser confirmado campo a campo antes do código.
+5. **Template da janela de 24 horas:** fica fora deste módulo (item 12).
+6. **`CustosPlataforma`, `ConsumoDaIA`, `WavoipSettings` e `IntegrationSettings`:** fora desta fase.
