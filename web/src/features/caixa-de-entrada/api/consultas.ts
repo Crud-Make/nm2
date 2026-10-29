@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import type { components } from "@/api/esquema";
-import { ehStatus, exigir } from "@/api/erro";
+import { ehStatus, ErroDaApi, exigir } from "@/api/erro";
 
 import { chaves, INTERVALO_DE_ATUALIZACAO } from "./chaves";
 
@@ -47,11 +47,18 @@ export function useResponderConsulta(conversaId: string) {
       void queryClient.invalidateQueries({ queryKey: chaves.conversa(conversaId) });
       void queryClient.invalidateQueries({ queryKey: chaves.listas });
     },
-    // 409: outra pessoa respondeu antes; relê para mostrar o estado atual
+    // 409: outra pessoa respondeu ou assumiu antes; relê a conversa e as consultas para mostrar o estado atual
     onError: (erro) => {
       if (ehStatus(erro, 409)) {
-        void queryClient.invalidateQueries({ queryKey: chaveDasConsultas(conversaId) });
+        void queryClient.invalidateQueries({ queryKey: chaves.conversa(conversaId) });
       }
     },
   });
+}
+
+// o 409 do responder tem duas causas; o title do Problema diz qual (api/internal/agente/consulta_equipe_http.go)
+export function conflitoDaResposta(erro: unknown): "respondida" | "assumida" | undefined {
+  if (!ehStatus(erro, 409)) return undefined;
+  const titulo = erro instanceof ErroDaApi ? (erro.titulo ?? "") : "";
+  return titulo.includes("assumida") ? "assumida" : "respondida";
 }

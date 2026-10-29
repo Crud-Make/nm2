@@ -1,6 +1,9 @@
-import { ehStatus } from "@/api/erro";
-
-import { type Consulta, useConsultas, useResponderConsulta } from "../../api/consultas";
+import {
+  conflitoDaResposta,
+  type Consulta,
+  useConsultas,
+  useResponderConsulta,
+} from "../../api/consultas";
 import { dataEHoraDoEscritorio, tempoDeEspera } from "../../formatacao";
 import {
   quemFez,
@@ -43,19 +46,20 @@ export function ConsultaDaConversa({ conversaId }: { conversaId: string }) {
 function FaixaDaConsulta({ conversaId, consultas }: { conversaId: string; consultas: Consulta[] }) {
   const responder = useResponderConsulta(conversaId);
   const { aberta, fechadas } = separarConsultas(consultas);
-  // 409: outra pessoa respondeu primeiro; o aviso fica enquanto a tela mostra aquela consulta
-  const conflito =
-    ehStatus(responder.error, 409) &&
-    (aberta === undefined || aberta.id === responder.variables?.consultaId);
-  if (aberta === undefined && fechadas.length === 0 && !conflito) return null;
+  // o aviso do 409 fica enquanto a tela mostra aquela consulta
+  const daMesma = aberta === undefined || aberta.id === responder.variables?.consultaId;
+  const conflito = daMesma ? conflitoDaResposta(responder.error) : undefined;
+  if (aberta === undefined && fechadas.length === 0 && conflito === undefined) return null;
   return (
     <section
       aria-label="Consulta à equipe"
       className="max-h-[35vh] shrink-0 overflow-y-auto border-b bg-card"
     >
-      {conflito && (
+      {conflito !== undefined && (
         <p role="alert" className="px-3 pt-2 text-sm text-destructive md:px-5">
-          Outra pessoa já respondeu esta consulta. Veja abaixo como ela ficou.
+          {conflito === "assumida"
+            ? "Outra pessoa já assumiu esta conversa."
+            : "Outra pessoa já respondeu esta consulta. Veja abaixo como ela ficou."}
         </p>
       )}
       {aberta !== undefined && <ConsultaAberta consulta={aberta} responder={responder} />}
@@ -116,8 +120,9 @@ function FalasCongeladas({ falas }: { falas: Consulta["falas"] }) {
         Falas de quando pediu ajuda ({falas.length})
       </summary>
       <ol className="mt-1.5 space-y-1 border-l-2 pl-3">
-        {falas.map((fala) => (
-          <li key={`${fala.enviadaEm}-${fala.autor}`}>
+        {/* lista congelada ao abrir: a posição é a identidade (duas falas podem ter o mesmo instante) */}
+        {falas.map((fala, posicao) => (
+          <li key={posicao}>
             <span className="text-xs font-medium text-texto-2">
               {ROTULO_DO_AUTOR[fala.autor]}
               <span className="ml-1.5 font-normal text-muted-foreground tabular-nums">
