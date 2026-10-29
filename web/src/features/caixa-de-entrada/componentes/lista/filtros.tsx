@@ -91,15 +91,33 @@ function FiltrosDeContato({ filtros, aoMudar }: Props) {
           </button>
         ))}
       </div>
-      <button
-        type="button"
-        aria-pressed={soParadas}
-        className={cn(estiloDoChip(soParadas), "ml-auto")}
-        onClick={() => aoMudar({ parada: soParadas ? undefined : 1, conversa: undefined })}
-      >
-        Paradas
-      </button>
+      <div className="ml-auto flex gap-1.5">
+        <FiltroDeConsulta filtros={filtros} aoMudar={aoMudar} />
+        <button
+          type="button"
+          aria-pressed={soParadas}
+          className={estiloDoChip(soParadas)}
+          onClick={() => aoMudar({ parada: soParadas ? undefined : 1, conversa: undefined })}
+        >
+          Paradas
+        </button>
+      </div>
     </div>
+  );
+}
+
+// só as conversas em que o atendimento automático espera a equipe responder (spec 021, cenário 12)
+function FiltroDeConsulta({ filtros, aoMudar }: Props) {
+  const ligado = filtros.comConsulta === 1;
+  return (
+    <button
+      type="button"
+      aria-pressed={ligado}
+      className={estiloDoChip(ligado)}
+      onClick={() => aoMudar({ comConsulta: ligado ? undefined : 1, conversa: undefined })}
+    >
+      Com consulta aberta
+    </button>
   );
 }
 

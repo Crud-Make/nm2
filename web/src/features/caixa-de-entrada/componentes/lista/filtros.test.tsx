@@ -144,3 +144,25 @@ describe("limpar filtros (spec 012, itens 16 e 19)", () => {
     expect(screen.queryByRole("button", { name: "Limpar filtros" })).toBeNull();
   });
 });
+
+describe("filtro Com consulta aberta (spec 021, cenário 12)", () => {
+  it("liga o comConsulta e a lista fica só com quem tem consulta aberta", async () => {
+    montar({ aba: "todas" });
+    expect(await lista().findByText("Maria Souza")).toBeTruthy();
+    const filtro = screen.getByRole("button", { name: "Com consulta aberta" });
+    fireEvent.click(filtro);
+    expect(atuais.comConsulta).toBe(1);
+    expect(filtro.getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(lista().queryByText("Maria Souza")).toBeNull());
+    expect(lista().getByText("João Pereira")).toBeTruthy();
+  });
+
+  it("Limpar filtros desliga o filtro de consulta", async () => {
+    montar({ aba: "todas", comConsulta: 1 });
+    expect(await lista().findByText("João Pereira")).toBeTruthy();
+    const [daBarra] = screen.getAllByRole("button", { name: "Limpar filtros" });
+    fireEvent.click(daBarra ?? document.body);
+    expect(atuais.comConsulta).toBeUndefined();
+    expect(await lista().findByText("Maria Souza")).toBeTruthy();
+  });
+});

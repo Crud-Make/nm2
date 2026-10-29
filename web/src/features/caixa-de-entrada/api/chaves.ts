@@ -10,6 +10,7 @@ export const chaves = {
     naoLidas,
     tipo,
     parada,
+    comConsulta,
     busca,
     numero,
     etiquetas,
@@ -18,10 +19,10 @@ export const chaves = {
     [
       "conversas",
       "lista",
-      { aba, canal, naoLidas, tipo, parada, busca, numero, etiquetas, modoEtiquetas },
+      { aba, canal, naoLidas, tipo, parada, comConsulta, busca, numero, etiquetas, modoEtiquetas },
     ] as const,
   contagens: ["conversas", "contagem"] as const,
-  // a contagem não usa a busca (spec 012, item 7)
+  // a contagem não usa a busca (spec 012, item 7) nem a consulta aberta (fora de contarConversas no contrato)
   contagem: ({ canal, naoLidas, tipo, parada, numero, etiquetas, modoEtiquetas }: FiltrosDaCaixa) =>
     [
       "conversas",

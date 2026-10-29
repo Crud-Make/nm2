@@ -34,6 +34,7 @@ async function buscarPagina(filtros: FiltrosDaCaixa, cursor: string) {
     ...filtrosDaApi(filtros),
     aba: filtros.aba,
     busca: filtros.busca,
+    comConsulta: filtros.comConsulta === 1 ? true : undefined,
     cursor: cursor === "" ? undefined : cursor,
   };
   return exigir(await cliente.GET("/v1/conversas", { params: { query } }), "listar conversas");

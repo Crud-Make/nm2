@@ -9,6 +9,7 @@ import {
   estaNaAba,
   handlerDeContagem,
 } from "./busca";
+import { type Consultas, criarConsultas, handlersDeConsulta, temConsultaAberta } from "./consultas";
 import { handlersDeCpf } from "./cpf";
 import { criarConversas, criarMensagens } from "./dados";
 import { handlersDeEnvio } from "./envio";
@@ -52,12 +53,19 @@ function ordemDeParada(a: ConversaResumo, b: ConversaResumo): number {
 }
 
 // a Fila vem por quem espera há mais tempo; as outras abas, pela última mensagem (spec 012, itens 2 a 5)
-function filtrar(conversas: ConversaResumo[], busca: URLSearchParams, euId: string) {
+function filtrar(
+  conversas: ConversaResumo[],
+  busca: URLSearchParams,
+  euId: string,
+  consultas: Consultas,
+) {
   const aba = ABAS_DO_MOCK.find((a) => a === (busca.get("aba") ?? "todas"));
   if (aba === undefined) return undefined;
+  const soComConsulta = busca.get("comConsulta") === "true";
   const filtradas = conversas
     .filter((c) => estaNaAba(c, aba, euId) && combinaComAuxiliares(c, busca))
-    .filter((c) => combinaComBusca(c, busca.get("busca")));
+    .filter((c) => combinaComBusca(c, busca.get("busca")))
+    .filter((c) => !soComConsulta || temConsultaAberta(consultas, c.id));
   if (busca.get("parada") === "true") return filtradas.toSorted(ordemDeParada);
   if (aba === "fila")
     return filtradas.toSorted((a, b) =>
@@ -74,13 +82,14 @@ type Mensagens = ReturnType<typeof criarMensagens>;
 function handlersDeLeitura(
   conversas: Conversas,
   mensagens: Mensagens,
+  consultas: Consultas,
   { eu, latencia = 0 }: Opcoes,
 ) {
   return [
     http.get("*/v1/conversas", async ({ request }) => {
       await delay(latencia);
       const busca = new URL(request.url).searchParams;
-      const lista = filtrar(conversas, busca, eu.id);
+      const lista = filtrar(conversas, busca, eu.id, consultas);
       if (lista === undefined) return filtroInvalido();
       return HttpResponse.json(paginar(lista, busca.get("cursor"), 30));
     }),
@@ -163,11 +172,12 @@ function abrirJanelas(conversas: Conversas): Conversas {
 export function criarHandlersDaCaixa({ eu, latencia = 0 }: Opcoes) {
   const conversas = abrirJanelas(criarConversas());
   const mensagens = criarMensagens();
+  const consultas = criarConsultas();
   return [
     ...handlersDeEnvio({ conversas, mensagens, eu, latencia }),
     handlersDeTemplate({ conversas, mensagens, eu, latencia }),
     ...handlersDeOptOut(conversas),
-    ...handlersDeLeitura(conversas, mensagens, { eu, latencia }),
+    ...handlersDeLeitura(conversas, mensagens, consultas, { eu, latencia }),
     ...handlersDeEtiquetas({ conversas, latencia }),
     ...handlersDeCpf({ conversas, latencia }),
     ...handlersDeEscrita(conversas, eu),
@@ -175,5 +185,6 @@ export function criarHandlersDaCaixa({ eu, latencia = 0 }: Opcoes) {
     ...handlersDeNotas({ eu, latencia }),
     ...handlersDeResumo({ latencia }),
     ...handlersDeRetorno({ latencia }),
+    ...handlersDeConsulta({ consultas, conversas, eu, latencia }),
   ];
 }
