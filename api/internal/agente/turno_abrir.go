@@ -48,6 +48,8 @@ type execucao struct {
 	retorno             *Retorno              // o retorno vivo, que o modelo vê no contexto (spec 028, cenário 9)
 	agendouRetorno      bool                  // agendou ou remarcou neste turno: a promessa de retorno passa (cenário 4)
 	combinado           *Retorno              // no turno do disparo, o retorno que chegou a hora (cenário 5)
+	consulta            *Consulta             // a consulta à equipe aberta, que o modelo vê no contexto (spec 021, cenários 8 e 9)
+	resposta            *RespostaDaEquipe     // no turno da resposta da equipe, a decisão a levar ao cliente (spec 021, cenário 7)
 }
 
 func (e *execucao) encerrar(resultado string, m motivo) { e.resultado, e.motivo = resultado, m }
