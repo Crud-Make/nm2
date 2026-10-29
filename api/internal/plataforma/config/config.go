@@ -2,6 +2,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -29,6 +30,7 @@ type Config struct {
 	OpenAIAPIKey         string   // opcional: vazia, a base de conhecimento fica sem_credencial (decisão 012); nunca no log
 	IATetoMensalDolares  float64  // teto do gasto da IA por escritório e mês; 0 = sem limite (spec 023)
 	DonosPlataforma      []string // e-mails de DONOS_PLATAFORMA, separados por vírgula: veem a tela Chaves (decisão 013)
+	CPFChave             string   // base64 de 32 bytes; HMAC do CPF do contato (spec 026); vazia, a consulta por CPF fica desligada
 }
 
 // Carregar recebe getenv injetado para o teste não depender do ambiente do processo.
@@ -48,6 +50,7 @@ func Carregar(getenv func(string) string) (Config, error) {
 		MinutasAPIKey:        getenv("MINUTAS_ANTHROPIC_API_KEY"),
 		OpenAIAPIKey:         getenv("OPENAI_API_KEY"),
 		DonosPlataforma:      lista(getenv("DONOS_PLATAFORMA")),
+		CPFChave:             getenv("CPF_CHAVE"),
 	}
 	if c.Endereco == "" {
 		c.Endereco = ":8080"
@@ -95,6 +98,14 @@ func (c Config) ExigirOutlook() error {
 	}
 	if len(faltando) > 0 {
 		return fmt.Errorf("variáveis de ambiente do Outlook faltando: %s", strings.Join(faltando, ", "))
+	}
+	return nil
+}
+
+// ExigirCPF só importa a quem grava ou confere CPF (spec 026): sem ela, o resto do sistema sobe e o CPF fica desligado.
+func (c Config) ExigirCPF() error {
+	if c.CPFChave == "" {
+		return errors.New("variável de ambiente do CPF faltando: CPF_CHAVE")
 	}
 	return nil
 }

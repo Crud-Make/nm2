@@ -105,18 +105,17 @@ func (m *Modulo) tokenValido(ctx context.Context, tenantID pgtype.UUID, endereco
 func (m *Modulo) gravarPagina(ctx context.Context, tenantID pgtype.UUID, anterior pgtype.Text, desde time.Time, p microsoft.Pagina) error {
 	var gravadas int64
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
-		q := db.New(tx)
 		for _, e := range p.Emails {
 			if e.RecebidoEm.Before(desde) {
 				continue // anterior à conexão: a caixa antiga não vira movimentação
 			}
-			n, err := gravarEmail(ctx, q, tenantID, e)
+			n, err := m.gravarEmail(ctx, tx, tenantID, e)
 			if err != nil {
 				return err
 			}
 			gravadas += n
 		}
-		avancou, err := q.AvancarCursor(ctx, db.AvancarCursorParams{
+		avancou, err := db.New(tx).AvancarCursor(ctx, db.AvancarCursorParams{
 			Novo: p.Proxima, TenantID: tenantID, Provedor: provedor, Anterior: anterior,
 		})
 		if err != nil {
@@ -133,22 +132,26 @@ func (m *Modulo) gravarPagina(ctx context.Context, tenantID pgtype.UUID, anterio
 	return err
 }
 
-// gravarEmail ignora e-mail sem número CNJ: não é movimentação.
-func gravarEmail(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, e microsoft.Email) (int64, error) {
+// gravarEmail ignora e-mail sem número CNJ (não é movimentação) e o já gravado; o novo põe o Leitor na fila.
+func (m *Modulo) gravarEmail(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, e microsoft.Email) (int64, error) {
 	cnj, ok := ExtrairCNJ(e.Assunto + "\n" + e.Texto)
 	if !ok {
 		return 0, nil
 	}
+	q := db.New(tx)
 	p, err := q.GarantirProcesso(ctx, db.GarantirProcessoParams{TenantID: tenantID, NumeroCnj: cnj})
 	if err != nil {
 		return 0, fmt.Errorf("garantir processo: %w", err)
 	}
-	n, err := q.GravarMovimentacao(ctx, db.GravarMovimentacaoParams{
+	id, err := q.GravarMovimentacaoEmail(ctx, db.GravarMovimentacaoEmailParams{
 		TenantID: tenantID, ProcessoID: p.ID, EmailIDExterno: e.ID, Remetente: e.Remetente,
 		Assunto: e.Assunto, Texto: e.Texto, RecebidoEm: pgtype.Timestamptz{Time: e.RecebidoEm, Valid: true},
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
 	if err != nil {
 		return 0, fmt.Errorf("gravar movimentação: %w", err)
 	}
-	return n, nil
+	return 1, novaMovimentacao(ctx, tx, m.fila, tenantID, p.ID, id)
 }

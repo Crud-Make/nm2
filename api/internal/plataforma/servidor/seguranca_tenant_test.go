@@ -38,11 +38,21 @@ var fabricas = map[string]fabrica{
 	// Ligar processo do B dá 404 antes de ler o corpo.
 	"/v1/processos/{id}/contato": processoDoB,
 	"/v1/movimentacoes/{id}":     movimentacaoDoB,
+	// Spec 026: ficha, edição, lançamento, leitura e prazo do B dão 404 antes de ler o corpo.
+	"/v1/processos/{id}":               processoDoB,
+	"/v1/processos/{id}/movimentacoes": processoDoB,
+	"/v1/movimentacoes/{id}/leitura":   movimentacaoDoB,
+	"/v1/movimentacoes/{id}/prazo":     movimentacaoDoB,
+	"/v1/prazos/{id}/cumprir":          prazoDoB,
 	// Ler, marcar e desmarcar reunião do B dá 404 antes de ler o corpo ou chamar o Google.
 	"/v1/conversas/{id}/reunioes": conversaDoB,
 	"/v1/reunioes/{id}":           reuniaoDoB,
 	// Desbloquear contato do B dá 404 sem tocar no contato.
 	"/v1/contatos/{id}/desbloquear": contatoDoB,
+	// CPF do contato ou da conversa do B e a consulta dos processos do B: 404 antes de ler o corpo (spec 026).
+	"/v1/contatos/{id}/cpf":        contatoDoB,
+	"/v1/conversas/{id}/cpf":       conversaDoB,
+	"/v1/conversas/{id}/processos": conversaDoB,
 	// Template do B: apagar dá 404 antes de chamar a Meta; enviar template em conversa do B dá 404 antes do corpo.
 	"/v1/templates/{id}":                    templateDoB,
 	"/v1/conversas/{id}/mensagens/template": conversaDoB,
@@ -189,12 +199,26 @@ func movimentacaoDoBCom(t *testing.T, pool *pgxpool.Pool) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = pool.QueryRow(t.Context(), `INSERT INTO movimentacoes (tenant_id, processo_id, email_id_externo, remetente, assunto, recebido_em, texto)
-		VALUES ($1, $2, 'gate-b', 'x@y', 'a', now(), 't') RETURNING id`, tenantID, processoID).Scan(&movimentacaoID)
+	err = pool.QueryRow(t.Context(), `INSERT INTO movimentacoes (tenant_id, processo_id, origem, email_id_externo, remetente, assunto,
+		recebido_em, data_movimento, texto) VALUES ($1, $2, 'email', 'gate-b', 'x@y', 'a', now(), current_date, 't') RETURNING id`,
+		tenantID, processoID).Scan(&movimentacaoID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return processoID.String(), movimentacaoID.String()
+}
+
+// prazoDoB grava um prazo na movimentação de um escritório novo (spec 026).
+func prazoDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	_, movimentacao := movimentacaoDoBCom(t, pool)
+	var id pgtype.UUID
+	err := pool.QueryRow(t.Context(), `INSERT INTO prazos (tenant_id, movimentacao_id, dias, corrido, data_limite)
+		SELECT tenant_id, id, 5, false, current_date + 7 FROM movimentacoes WHERE id = $1 RETURNING id`, movimentacao).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id.String()
 }
 
 // reuniaoDoB grava, no escritório do B, uma reunião marcada numa conversa dele.

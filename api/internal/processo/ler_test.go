@@ -68,6 +68,7 @@ func novoCenario(t *testing.T, tok microsoft.Token) *cenario {
 	}
 	ce := &cenario{pool: pool, tenant: novoTenant(t, pool), ms: &msFalso{paginas: map[string]microsoft.Pagina{}, erros: map[string]error{}}}
 	ce.m = New(pool, c, ce.ms)
+	ce.m.LigarFila(filaDeTeste(t, pool))
 	if err := ce.m.Conectar(t.Context(), ce.tenant, "escritorio@outlook.com", tok); err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +101,9 @@ func (c *cenario) movimentacoes(t *testing.T) map[string]string {
 		}
 		movs[id] = valor
 	}
+	if err := linhas.Err(); err != nil {
+		t.Fatal(err)
+	}
 	return movs
 }
 
@@ -123,7 +127,7 @@ func (c *cenario) processoComCliente(t *testing.T, cnj string) {
 	t.Helper()
 	_, err := c.pool.Exec(t.Context(), `
 		WITH ct AS (INSERT INTO contatos (tenant_id, canal, id_externo) VALUES ($1, 'whatsapp', $2) RETURNING id)
-		INSERT INTO processos (tenant_id, numero_cnj, contato_id) SELECT $1, $2, id FROM ct`, c.tenant, cnj)
+		INSERT INTO processos (tenant_id, numero_cnj, contato_id, ligado_por) SELECT $1, $2, id, 'equipe' FROM ct`, c.tenant, cnj)
 	if err != nil {
 		t.Fatal(err)
 	}

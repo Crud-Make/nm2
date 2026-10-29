@@ -38,21 +38,30 @@ INSERT INTO processos (tenant_id, numero_cnj) VALUES ($1, $2)
 ON CONFLICT (tenant_id, numero_cnj) DO UPDATE SET numero_cnj = EXCLUDED.numero_cnj
 RETURNING id, contato_id;
 
--- name: GravarMovimentacao :execrows
-INSERT INTO movimentacoes (tenant_id, processo_id, email_id_externo, remetente, assunto, recebido_em, texto)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT (tenant_id, email_id_externo) DO NOTHING;
-
--- name: ListarMovimentacoes :many
-SELECT id, email_id_externo, remetente, assunto, recebido_em, texto FROM movimentacoes
-WHERE tenant_id = $1 AND processo_id = $2
-ORDER BY recebido_em DESC;
+-- name: GravarMovimentacaoEmail :one
+-- data_movimento = o dia do recebimento em São Paulo. Sem linha de volta (pgx.ErrNoRows): o e-mail já tinha virado
+-- movimentação; o job movimentacao.ler nasce na mesma transação só quando a linha entrou (spec 026, cenário 24).
+INSERT INTO movimentacoes (tenant_id, processo_id, origem, email_id_externo, remetente, assunto, recebido_em,
+                           data_movimento, texto)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(processo_id), 'email', sqlc.arg(email_id_externo)::text, sqlc.arg(remetente)::text,
+        sqlc.arg(assunto)::text, sqlc.arg(recebido_em), (sqlc.arg(recebido_em)::timestamptz AT TIME ZONE 'America/Sao_Paulo')::date,
+        sqlc.arg(texto))
+ON CONFLICT (tenant_id, email_id_externo) DO NOTHING
+RETURNING id;
 
 -- name: ListarCaixaMovimentacoes :many
 -- Sem cursor, a tela manda ('infinity', uuid máximo). O nome do cliente é do módulo contato: vem só o contato_id.
-SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, m.assunto, m.remetente, m.recebido_em
+-- assunto e remetente vazios = movimentação manual (ausentes no contrato).
+SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, COALESCE(m.assunto, '')::text AS assunto,
+       COALESCE(m.remetente, '')::text AS remetente, m.recebido_em, m.origem, m.data_movimento,
+       l.situacao AS leitura_situacao, l.tipo AS leitura_tipo, l.resumo_equipe, l.resumo_cliente,
+       (l.editada_por IS NOT NULL)::bool AS leitura_editada, l.avisada_em,
+       pz.id AS prazo_id, pz.dias AS prazo_dias, pz.corrido AS prazo_corrido, pz.data_limite AS prazo_data_limite,
+       pz.cumprido_em AS prazo_cumprido_em
 FROM movimentacoes m
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
+LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
 WHERE m.tenant_id = sqlc.arg(tenant_id)
   AND (NOT sqlc.arg(so_sem_cliente)::bool OR p.contato_id IS NULL)
   AND (m.recebido_em, m.id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
@@ -60,14 +69,23 @@ ORDER BY m.recebido_em DESC, m.id DESC
 LIMIT sqlc.arg(limite);
 
 -- name: VerMovimentacao :one
-SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, m.assunto, m.remetente, m.recebido_em, m.texto
+-- Também serve ao prazo (data_movimento é o início da contagem) e à correção da leitura (confere o tenant).
+-- Colunas da leitura e do prazo nulas = ainda sem leitura ou sem prazo.
+SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, COALESCE(m.assunto, '')::text AS assunto,
+       COALESCE(m.remetente, '')::text AS remetente, m.recebido_em, m.texto, m.origem, m.data_movimento,
+       l.situacao AS leitura_situacao, l.tipo AS leitura_tipo, l.resumo_equipe, l.resumo_cliente,
+       (l.editada_por IS NOT NULL)::bool AS leitura_editada, l.avisada_em,
+       pz.id AS prazo_id, pz.dias AS prazo_dias, pz.corrido AS prazo_corrido, pz.data_limite AS prazo_data_limite,
+       pz.cumprido_em AS prazo_cumprido_em
 FROM movimentacoes m
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
+LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(id);
 
 -- name: LigarProcesso :one
--- Condicional ao tenant; ligar de novo troca o cliente. Quem chama já provou que o contato é do mesmo tenant.
-UPDATE processos SET contato_id = sqlc.arg(contato_id)
+-- A equipe liga ou troca o cliente; a FK (tenant_id, contato_id) recusa contato de outro tenant.
+UPDATE processos SET contato_id = sqlc.arg(contato_id), ligado_por = 'equipe'
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
 RETURNING id, numero_cnj;
 
@@ -84,3 +102,253 @@ SELECT c.endereco,
        (SELECT max(m.recebido_em) FROM movimentacoes m WHERE m.tenant_id = c.tenant_id)::timestamptz AS ultima_em
 FROM contas_email c
 WHERE c.tenant_id = $1 AND c.provedor = $2;
+
+-- Spec 026, parte A (equipe). hoje é o dia de São Paulo, calculado no Go (um lugar só); dias_parado conta da última
+-- movimentação real (a maior data_movimento) ou, sem nenhuma, do cadastro (cenário 4).
+
+-- name: ListarProcessos :many
+-- Sem cursor, a tela manda ('infinity', uuid máximo). digitos: a busca só com os dígitos, para o número.
+SELECT p.id, p.numero_cnj, p.contato_id, p.ligado_por, p.area, p.parte_contraria, p.situacao, p.segredo_justica,
+       p.criado_em, u.ultima AS ultima_movimentacao, pr.proximo AS proximo_prazo,
+       (sqlc.arg(hoje)::date - COALESCE(u.ultima, (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date))::int AS dias_parado
+FROM processos p
+LEFT JOIN LATERAL (
+    SELECT max(m.data_movimento)::date AS ultima FROM movimentacoes m
+    WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id) u ON true
+LEFT JOIN LATERAL (
+    SELECT min(pz.data_limite)::date AS proximo FROM prazos pz
+    JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+    WHERE pz.tenant_id = p.tenant_id AND m.processo_id = p.id AND pz.cumprido_em IS NULL) pr ON true
+WHERE p.tenant_id = sqlc.arg(tenant_id)
+  AND (sqlc.narg(situacao)::text IS NULL OR p.situacao = sqlc.narg(situacao)::text)
+  AND (NOT sqlc.arg(so_parados)::bool OR (p.situacao = 'ativo'
+       AND COALESCE(u.ultima, (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date) < sqlc.arg(hoje)::date - 31))
+  AND (sqlc.narg(contato_id)::uuid IS NULL OR p.contato_id = sqlc.narg(contato_id)::uuid)
+  AND (NOT sqlc.arg(so_sem_cliente)::bool OR p.contato_id IS NULL)
+  AND (sqlc.narg(busca)::text IS NULL OR p.parte_contraria ILIKE '%' || sqlc.narg(busca)::text || '%'
+       OR (sqlc.narg(digitos)::text IS NOT NULL AND p.numero_cnj LIKE '%' || sqlc.narg(digitos)::text || '%'))
+  AND (p.criado_em, p.id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
+ORDER BY p.criado_em DESC, p.id DESC
+LIMIT sqlc.arg(limite);
+
+-- name: VerProcesso :one
+SELECT p.id, p.numero_cnj, p.contato_id, p.ligado_por, p.area, p.parte_contraria, p.situacao, p.segredo_justica,
+       p.criado_em, u.ultima AS ultima_movimentacao, pr.proximo AS proximo_prazo,
+       (sqlc.arg(hoje)::date - COALESCE(u.ultima, (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date))::int AS dias_parado
+FROM processos p
+LEFT JOIN LATERAL (
+    SELECT max(m.data_movimento)::date AS ultima FROM movimentacoes m
+    WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id) u ON true
+LEFT JOIN LATERAL (
+    SELECT min(pz.data_limite)::date AS proximo FROM prazos pz
+    JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+    WHERE pz.tenant_id = p.tenant_id AND m.processo_id = p.id AND pz.cumprido_em IS NULL) pr ON true
+WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.id = sqlc.arg(id);
+
+-- name: LinhaDoTempo :many
+-- E-mail e manual juntas, a mais recente primeiro (cenário 3); leitura e prazo nulos = ainda não há.
+SELECT m.id, m.origem, m.data_movimento, m.recebido_em, m.assunto, m.remetente, m.texto,
+       l.situacao AS leitura_situacao, l.tipo AS leitura_tipo, l.resumo_equipe, l.resumo_cliente,
+       (l.editada_por IS NOT NULL)::bool AS leitura_editada, l.avisada_em,
+       pz.id AS prazo_id, pz.dias AS prazo_dias, pz.corrido AS prazo_corrido, pz.data_limite AS prazo_data_limite,
+       pz.cumprido_em AS prazo_cumprido_em
+FROM movimentacoes m
+LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
+LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
+WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.processo_id = sqlc.arg(processo_id)
+ORDER BY m.data_movimento DESC, m.recebido_em DESC, m.id DESC;
+
+-- name: CadastrarProcesso :one
+-- Sem linha de volta (pgx.ErrNoRows): o número já existe no escritório; ProcessoPorNumero abre o existente (cenário 1).
+INSERT INTO processos (tenant_id, numero_cnj, contato_id, ligado_por, area, parte_contraria, situacao, segredo_justica,
+                       criado_por)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(numero_cnj), sqlc.narg(contato_id),
+        CASE WHEN sqlc.narg(contato_id)::uuid IS NULL THEN 'ninguem' ELSE 'equipe' END,
+        sqlc.narg(area), sqlc.narg(parte_contraria), sqlc.arg(situacao), sqlc.arg(segredo_justica), sqlc.arg(criado_por))
+ON CONFLICT (tenant_id, numero_cnj) DO NOTHING
+RETURNING id;
+
+-- name: ProcessoPorNumero :one
+SELECT id FROM processos WHERE tenant_id = sqlc.arg(tenant_id) AND numero_cnj = sqlc.arg(numero_cnj);
+
+-- name: EditarProcesso :one
+-- muda_area e muda_parte_contraria: false = não mexe; true com nulo = apaga. Sem linha de volta: não é do tenant.
+UPDATE processos SET
+    area            = CASE WHEN sqlc.arg(muda_area)::bool THEN sqlc.narg(area)::text ELSE area END,
+    parte_contraria = CASE WHEN sqlc.arg(muda_parte_contraria)::bool THEN sqlc.narg(parte_contraria)::text ELSE parte_contraria END,
+    situacao        = COALESCE(sqlc.narg(situacao)::text, situacao),
+    segredo_justica = COALESCE(sqlc.narg(segredo_justica)::bool, segredo_justica)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+RETURNING id;
+
+-- name: LancarMovimentacao :one
+-- Manual da equipe; sem linha de volta: o processo não é do tenant. O job movimentacao.ler nasce na mesma transação.
+INSERT INTO movimentacoes (tenant_id, processo_id, origem, data_movimento, recebido_em, texto, criado_por)
+SELECT p.tenant_id, p.id, 'manual', sqlc.arg(data_movimento), now(), sqlc.arg(texto), sqlc.arg(criado_por)
+FROM processos p
+WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.id = sqlc.arg(processo_id)
+RETURNING id, recebido_em;
+
+-- name: CorrigirLeitura :one
+-- A equipe vence o agente (cenário 29): grava como lida e marca editada_por. Sem linha: a movimentação não é do tenant.
+INSERT INTO leituras_movimentacao (tenant_id, movimentacao_id, situacao, tipo, resumo_equipe, resumo_cliente, editada_por)
+SELECT m.tenant_id, m.id, 'lida', sqlc.arg(tipo), sqlc.arg(resumo_equipe), sqlc.arg(resumo_cliente), sqlc.arg(editada_por)
+FROM movimentacoes m
+WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(movimentacao_id)
+ON CONFLICT (tenant_id, movimentacao_id) DO UPDATE SET
+    situacao       = 'lida',
+    tipo           = EXCLUDED.tipo,
+    resumo_equipe  = EXCLUDED.resumo_equipe,
+    resumo_cliente = EXCLUDED.resumo_cliente,
+    editada_por    = EXCLUDED.editada_por
+RETURNING situacao, tipo, resumo_equipe, resumo_cliente, avisada_em;
+
+-- name: DefinirPrazo :one
+-- A equipe lança ou corrige (cenário 7); data_limite vem calculada do Go. Data trocada reabre os avisos dela.
+-- Sem linha: a movimentação não é do tenant.
+INSERT INTO prazos (tenant_id, movimentacao_id, dias, corrido, data_limite, criado_por)
+SELECT m.tenant_id, m.id, sqlc.arg(dias), sqlc.arg(corrido), sqlc.arg(data_limite), sqlc.arg(criado_por)
+FROM movimentacoes m
+WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(movimentacao_id)
+ON CONFLICT (tenant_id, movimentacao_id) DO UPDATE SET
+    dias           = EXCLUDED.dias,
+    corrido        = EXCLUDED.corrido,
+    data_limite    = EXCLUDED.data_limite,
+    criado_por     = EXCLUDED.criado_por,
+    avisado_antes  = prazos.avisado_antes AND prazos.data_limite = EXCLUDED.data_limite,
+    avisado_no_dia = prazos.avisado_no_dia AND prazos.data_limite = EXCLUDED.data_limite
+RETURNING id, dias, corrido, data_limite, cumprido_em;
+
+-- name: CumprirPrazo :one
+-- Repetir não muda a data (cenário 9). processo_id: para fechar o aviso do prazo. Sem linha: não é do tenant.
+UPDATE prazos pz SET cumprido_em = COALESCE(pz.cumprido_em, now())
+FROM movimentacoes m
+WHERE pz.tenant_id = sqlc.arg(tenant_id) AND pz.id = sqlc.arg(id)
+  AND m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+RETURNING pz.id, pz.dias, pz.corrido, pz.data_limite, pz.cumprido_em, m.processo_id;
+
+-- name: AvisarPrazosAntes :many
+-- Job diário, entre escritórios (exceção declarada: só ids, número e data, sem segredo). Marca e devolve, numa vez só,
+-- os prazos em aberto que vencem até ate (3 dias úteis, do Go) e ainda não tiveram o aviso de antes (cenário 9).
+-- Rodar na transação que cria os avisos: dois jobs juntos não avisam duas vezes.
+UPDATE prazos pz SET avisado_antes = true
+FROM movimentacoes m
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+WHERE m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+  AND pz.cumprido_em IS NULL AND NOT pz.avisado_antes
+  AND pz.data_limite > sqlc.arg(hoje)::date AND pz.data_limite <= sqlc.arg(ate)::date
+RETURNING pz.tenant_id, pz.id, m.processo_id, p.numero_cnj, pz.data_limite;
+
+-- name: AvisarPrazosNoDia :many
+-- Como AvisarPrazosAntes, para o aviso do dia: prazos em aberto com data limite até hoje.
+UPDATE prazos pz SET avisado_no_dia = true
+FROM movimentacoes m
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+WHERE m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+  AND pz.cumprido_em IS NULL AND NOT pz.avisado_no_dia
+  AND pz.data_limite <= sqlc.arg(hoje)::date
+RETURNING pz.tenant_id, pz.id, m.processo_id, p.numero_cnj, pz.data_limite;
+
+-- name: AvisarParados :many
+-- Job diário, entre escritórios (exceção declarada: só ids, número e dias). Ativos sem movimentação há mais de 31 dias
+-- (cenário 10), um aviso por processo enquanto continuar parado: parado_avisado_em depois da última movimentação já
+-- avisou. Marca e devolve numa vez só, na transação que cria os avisos.
+UPDATE processos p SET parado_avisado_em = now()
+FROM (SELECT p2.id,
+             COALESCE(max(m.data_movimento), (p2.criado_em AT TIME ZONE 'America/Sao_Paulo')::date) AS ultima
+      FROM processos p2
+      LEFT JOIN movimentacoes m ON m.tenant_id = p2.tenant_id AND m.processo_id = p2.id
+      WHERE p2.situacao = 'ativo'
+      GROUP BY p2.id) u
+WHERE p.id = u.id
+  AND u.ultima < sqlc.arg(hoje)::date - 31
+  AND (p.parado_avisado_em IS NULL OR (p.parado_avisado_em AT TIME ZONE 'America/Sao_Paulo')::date < u.ultima)
+RETURNING p.tenant_id, p.id, p.numero_cnj, (sqlc.arg(hoje)::date - u.ultima)::int AS dias_parado;
+
+-- Spec 026, partes E e F (agentes Leitor e Aviso ao cliente).
+
+-- name: MovimentacaoParaLer :one
+-- leitura_* nulas = ainda não lida (cenário 28: job repetido reaproveita a leitura gravada).
+SELECT m.id, m.origem, m.texto, m.data_movimento, m.processo_id, p.numero_cnj, p.contato_id, p.situacao,
+       p.segredo_justica, l.id AS leitura_id, l.situacao AS leitura_situacao,
+       (l.editada_por IS NOT NULL)::bool AS leitura_editada
+FROM movimentacoes m
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
+WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(id);
+
+-- name: GravarLeitura :one
+-- Uma leitura por movimentação (cenário 28); nunca sobrescreve, nem a do agente nem a da equipe (cenário 29).
+-- Sem linha de volta (pgx.ErrNoRows): já havia leitura. A FK composta recusa movimentação de outro tenant.
+INSERT INTO leituras_movimentacao (tenant_id, movimentacao_id, situacao, tipo, resumo_equipe, resumo_cliente, modelo,
+                                   tokens_entrada, tokens_saida, custo_centavos)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(movimentacao_id), sqlc.arg(situacao), sqlc.narg(tipo), sqlc.narg(resumo_equipe),
+        sqlc.narg(resumo_cliente), sqlc.arg(modelo), sqlc.arg(tokens_entrada), sqlc.arg(tokens_saida),
+        sqlc.arg(custo_centavos))
+ON CONFLICT (tenant_id, movimentacao_id) DO NOTHING
+RETURNING id;
+
+-- name: GravarPrazoDoLeitor :execrows
+-- Só o prazo escrito no texto (cenário 25), sem criado_por; prazo já lançado (da equipe ou de leitura anterior) fica.
+INSERT INTO prazos (tenant_id, movimentacao_id, dias, corrido, data_limite)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(movimentacao_id), sqlc.arg(dias), sqlc.arg(corrido), sqlc.arg(data_limite))
+ON CONFLICT (tenant_id, movimentacao_id) DO NOTHING;
+
+-- name: LigarPeloAgente :execrows
+-- Cenário 29a: o agente liga pelo CPF ou pelo nome só o processo ainda sem cliente; 0 linhas = já tinha cliente.
+UPDATE processos SET contato_id = sqlc.arg(contato_id), ligado_por = sqlc.arg(ligado_por)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND contato_id IS NULL
+  AND sqlc.arg(ligado_por)::text IN ('agente_cpf', 'agente_nome');
+
+-- name: ProcessoParaAvisar :one
+SELECT numero_cnj, contato_id, situacao, segredo_justica FROM processos
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: LeiturasParaAvisar :many
+-- Lidas e ainda não avisadas do processo, da mais antiga para a mais nova (cenário 34 agrupa o dia).
+SELECT l.id, l.tipo, l.resumo_cliente, m.id AS movimentacao_id, m.data_movimento
+FROM leituras_movimentacao l
+JOIN movimentacoes m ON m.tenant_id = l.tenant_id AND m.id = l.movimentacao_id
+WHERE l.tenant_id = sqlc.arg(tenant_id) AND m.processo_id = sqlc.arg(processo_id)
+  AND l.situacao = 'lida' AND l.avisada_em IS NULL
+ORDER BY m.data_movimento, m.id;
+
+-- name: MarcarAvisadas :many
+-- Cada movimentação é avisada uma vez só (cenário 35): devolve só as que esta chamada marcou.
+UPDATE leituras_movimentacao SET avisada_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = ANY(sqlc.arg(ids)::uuid[]) AND avisada_em IS NULL
+RETURNING id;
+
+-- name: DesmarcarAvisadas :exec
+-- O envio não saiu: devolve a marca para a próxima janela tentar de novo.
+UPDATE leituras_movimentacao SET avisada_em = NULL
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- Spec 026, parte D (consulta do cliente).
+
+-- name: ProcessosDoContato :many
+-- Inclui os de segredo de justiça só com a marca: o agente passa ao advogado sem ler nada deles (cenário 18).
+SELECT p.id, p.numero_cnj, p.situacao, p.parte_contraria, p.segredo_justica
+FROM processos p
+LEFT JOIN LATERAL (
+    SELECT max(m.data_movimento)::date AS ultima FROM movimentacoes m
+    WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id) u ON true
+WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.contato_id = sqlc.arg(contato_id)
+ORDER BY u.ultima DESC NULLS LAST, p.id;
+
+-- name: UltimasMovimentacoesDosProcessos :many
+-- As 3 mais recentes de cada processo (cenário 15). Segredo de justiça nunca sai daqui. texto: o resumo ao cliente da
+-- leitura "lida", senão até 2.000 caracteres do texto (cenário 20); tipo vazio = sem leitura. Sem prazo, nota nem
+-- resumo da equipe.
+SELECT p.id AS processo_id, mv.data_movimento, mv.tipo, mv.texto
+FROM processos p
+CROSS JOIN LATERAL (
+    SELECT m.data_movimento, COALESCE(CASE WHEN l.situacao = 'lida' THEN l.tipo END, '')::text AS tipo,
+           (CASE WHEN l.situacao = 'lida' THEN l.resumo_cliente ELSE left(m.texto, 2000) END)::text AS texto
+    FROM movimentacoes m
+    LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
+    WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id
+    ORDER BY m.data_movimento DESC, m.recebido_em DESC, m.id DESC
+    LIMIT 3) mv
+WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.id = ANY(sqlc.arg(ids)::uuid[]) AND NOT p.segredo_justica
+ORDER BY p.id, mv.data_movimento DESC;

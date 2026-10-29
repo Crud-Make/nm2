@@ -14,6 +14,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
 	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
@@ -55,6 +56,8 @@ type Dependencias struct {
 	TetoPadraoDolares float64
 	// Conhecimento é opcional: nil, a consulta à base nunca entra no turno.
 	Conhecimento Conhecimento
+	// ChaveCPF confere o CPF na consulta do processo (spec 026); a zero desliga e a consulta passa à equipe.
+	ChaveCPF contato.ChaveCPF
 }
 
 // Turno é o worker do job agente.turno: o agente de Atendimento responde a conversa.

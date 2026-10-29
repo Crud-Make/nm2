@@ -9,17 +9,22 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
+	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 	"github.com/Crud-Make/nm2/api/nicho/advocacia"
 )
 
 // nichoAdvocacia são as instruções prontas que todo escritório recebe hoje (spec 018, cenário 26).
 func nichoAdvocacia() agente.Nicho {
-	return agente.Nicho{Atendimento: advocacia.Atendimento, Operador: advocacia.Operador, Palavras: advocacia.Palavras()}
+	return agente.Nicho{
+		Atendimento: advocacia.Atendimento, Operador: advocacia.Operador, Leitor: advocacia.Leitor,
+		AvisoCliente: advocacia.AvisoCliente, Palavras: advocacia.Palavras(),
+	}
 }
 
 // montarModelo liga o provedor de IA (decisão 010) com a chave da Central (spec 025). Sem chave o servidor sobe e cada
@@ -42,6 +47,7 @@ func montarAgentes(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*
 		Pool: pool, Modelo: m.modelo, Conversas: m.conversas, Agenda: m.agenda, Nicho: nichoAdvocacia(),
 		TetoPadraoDolares: cfg.IATetoMensalDolares,
 		Conhecimento:      baseDoAgente{m.base},
+		ChaveCPF:          m.chaveCPF,
 	})
 	return turno, agente.New(agente.Montagem{
 		Pool: pool, Nicho: nichoAdvocacia(), TemChaveIA: m.chaves.Fonte().De(chaves.Anthropic).Tem, Turno: turno,
@@ -67,8 +73,34 @@ func canalConectado(situacoes ...func(context.Context, pgtype.UUID) (meta.Situac
 	}
 }
 
-// ligarAgentes registra o turno do Atendimento e o fechamento do Operador (spec 018).
-func ligarAgentes(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool, m modulos) {
+// ligarAgentes registra o turno do Atendimento, o fechamento do Operador (spec 018) e o Leitor e o Aviso ao cliente
+// (spec 026). Sempre registrados, mesmo com o papel desligado: o River recusa enfileirar kind sem worker.
+func ligarAgentes(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool, e envio, m modulos) {
 	river.AddWorker(workers, m.turno)
 	river.AddWorker(workers, agente.NewFechador(pool, m.modelo, cfg.IATetoMensalDolares))
+	river.AddWorker(workers, agente.NewLeitor(pool, m.modelo, cfg.IATetoMensalDolares, m.chaveCPF))
+	river.AddWorker(workers, agente.NewAvisoCliente(m.turno.Dependencias, templateDoAviso(e.templates)))
+}
+
+// templateMovimentacao é o nome do template de movimentação na Meta (spec 026, cenário 33): corpo com duas variáveis,
+// o número final e o resumo ao cliente, nessa ordem. Criar na Meta só com o ok do Thiago.
+const templateMovimentacao = "novidade_processo"
+
+// templateDoAviso acha o template de movimentação aprovado no espelho dos templates do escritório (spec 009).
+func templateDoAviso(t *whatsapp.Templates) agente.TemplateDoAviso {
+	return func(ctx context.Context, tenant pgtype.UUID) (conversa.Modelo, bool, error) {
+		ts, err := t.Listar(ctx, tenant)
+		if err != nil {
+			return conversa.Modelo{}, false, err
+		}
+		for _, tpl := range ts {
+			var id pgtype.UUID
+			if tpl.Nome != templateMovimentacao || tpl.Situacao != "aprovado" || id.Scan(tpl.ID) != nil {
+				continue
+			}
+			m, err := t.Modelo(ctx, tenant, id)
+			return m, err == nil, err
+		}
+		return conversa.Modelo{}, false, nil
+	}
 }
