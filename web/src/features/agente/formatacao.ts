@@ -76,6 +76,7 @@ const CAMPOS: Record<string, string> = {
   nome: "Nome",
   assunto: "Do que ele trata",
   exemplos: "Exemplos",
+  numeros: "Onde atende",
 };
 
 function semNomeTecnico(titulo: string): string {

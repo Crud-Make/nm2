@@ -30,7 +30,7 @@ function conflito(ctx: Contexto, nome: string, outro?: EstadoDoPapel): string | 
   );
   if (mesmoNome) return "Já existe um agente com esse nome";
   if (outro === undefined && ativos(ctx).length >= LIMITE)
-    return "Limite de 20 agentes por escritório";
+    return "O escritório já tem 20 agentes; arquive um para criar outro";
   return undefined;
 }
 
