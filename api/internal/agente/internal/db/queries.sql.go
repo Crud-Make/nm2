@@ -41,6 +41,35 @@ func (q *Queries) AbrirTurno(ctx context.Context, arg AbrirTurnoParams) (pgtype.
 	return id, err
 }
 
+const abrirTurnoDoRetorno = `-- name: AbrirTurnoDoRetorno :one
+INSERT INTO turnos_agente (tenant_id, conversa_id, retorno_id, versao_id)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id, retorno_id) DO UPDATE SET iniciado_em = turnos_agente.iniciado_em
+    WHERE turnos_agente.terminado_em IS NULL
+RETURNING id
+`
+
+type AbrirTurnoDoRetornoParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	RetornoID  pgtype.UUID
+	VersaoID   pgtype.UUID
+}
+
+// Como AbrirTurno, com o retorno de gatilho: a retentativa do job retoma o turno aberto (mesma chave de envio).
+// Sem linha de volta (pgx.ErrNoRows): o turno do retorno já fechou.
+func (q *Queries) AbrirTurnoDoRetorno(ctx context.Context, arg AbrirTurnoDoRetornoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, abrirTurnoDoRetorno,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.RetornoID,
+		arg.VersaoID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const agendarRetorno = `-- name: AgendarRetorno :one
 INSERT INTO retornos (tenant_id, conversa_id, motivo, prometido, para_quando, agendado_por_usuario)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -1114,6 +1143,37 @@ func (q *Queries) TravarConversa(ctx context.Context, arg TravarConversaParams) 
 	var travou bool
 	err := row.Scan(&travou)
 	return travou, err
+}
+
+const verRetorno = `-- name: VerRetorno :one
+SELECT id, tenant_id, conversa_id, motivo, prometido, para_quando, agendado_por_usuario, disparado_em, cancelado_em, motivo_cancelamento, cancelado_por_usuario, criado_em, atualizado_em FROM retornos WHERE tenant_id = $1 AND id = $2
+`
+
+type VerRetornoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// O job do disparo lê o retorno em qualquer estado para decidir (cancelado, disparado, remarcado para depois).
+func (q *Queries) VerRetorno(ctx context.Context, arg VerRetornoParams) (Retorno, error) {
+	row := q.db.QueryRow(ctx, verRetorno, arg.TenantID, arg.ID)
+	var i Retorno
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.Motivo,
+		&i.Prometido,
+		&i.ParaQuando,
+		&i.AgendadoPorUsuario,
+		&i.DisparadoEm,
+		&i.CanceladoEm,
+		&i.MotivoCancelamento,
+		&i.CanceladoPorUsuario,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
 }
 
 const verRetornoVivo = `-- name: VerRetornoVivo :one

@@ -572,6 +572,7 @@ type TurnosAgente struct {
 	TerminadoEm       pgtype.Timestamptz
 	VersaoID          pgtype.UUID
 	FalhasFerramentas []byte
+	RetornoID         pgtype.UUID
 }
 
 type UltimoEnvioAutomacao struct {

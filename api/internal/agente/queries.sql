@@ -311,3 +311,16 @@ RETURNING id, conversa_id;
 SELECT DISTINCT conversa_id FROM retornos
 WHERE tenant_id = @tenant_id AND conversa_id = ANY (@conversa_ids::uuid[]) AND cancelado_em IS NULL
   AND (disparado_em IS NULL OR disparado_em > now() - interval '24 hours');
+
+-- name: VerRetorno :one
+-- O job do disparo lê o retorno em qualquer estado para decidir (cancelado, disparado, remarcado para depois).
+SELECT * FROM retornos WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: AbrirTurnoDoRetorno :one
+-- Como AbrirTurno, com o retorno de gatilho: a retentativa do job retoma o turno aberto (mesma chave de envio).
+-- Sem linha de volta (pgx.ErrNoRows): o turno do retorno já fechou.
+INSERT INTO turnos_agente (tenant_id, conversa_id, retorno_id, versao_id)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(conversa_id), sqlc.arg(retorno_id), sqlc.narg(versao_id))
+ON CONFLICT (tenant_id, retorno_id) DO UPDATE SET iniciado_em = turnos_agente.iniciado_em
+    WHERE turnos_agente.terminado_em IS NULL
+RETURNING id;
