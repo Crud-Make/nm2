@@ -181,6 +181,14 @@ components:
       properties:
         respostas: { type: array, items: { type: string }, description: "mensagens que sairiam ao cliente, na ordem; nada é enviado" }
         passaria: { type: string, description: "motivo, quando o turno passaria a conversa ao advogado" }
+        escolha:
+          type: object
+          description: "para qual agente a mensagem iria pelo roteador (spec 029, cenário 2); ausente sem agentes criados ligados"
+          required: [confianca]
+          properties:
+            agenteId: { type: string, format: uuid, description: "ausente = Atendimento geral" }
+            nome: { type: string }
+            confianca: { type: number, minimum: 0, maximum: 1 }
         vetos: { type: array, items: { type: string }, description: "códigos dos vetos que barraram, na ordem (cenário 19)" }
         ferramentas: { type: array, items: { type: string } }
         tokensEntrada: { type: integer, minimum: 0 }
