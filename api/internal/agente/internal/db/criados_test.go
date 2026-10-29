@@ -59,44 +59,67 @@ func TestCriadosIsolamentoDeTenant(t *testing.T) {
 	garantir(t, q, a)
 	id := criarOk(t, q, a, "Previdência")
 	nb := numero(t, tx, b)
-
-	if _, err := q.AgentePorChave(t.Context(), db.AgentePorChaveParams{TenantID: b, Papel: "criado", ID: id}); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("B não acha o agente do A: %v", err)
+	ctx := t.Context()
+	for nome, f := range map[string]func() error{
+		"acha pela chave": func() error {
+			_, err := q.AgentePorChave(ctx, db.AgentePorChaveParams{TenantID: b, Papel: "criado", ID: id})
+			return err
+		},
+		"lê para o turno": func() error {
+			_, err := q.LerCriadoParaTurno(ctx, db.LerCriadoParaTurnoParams{TenantID: b, ID: id})
+			return err
+		},
+		"duplica": func() error {
+			_, err := q.DuplicarAgente(ctx, db.DuplicarAgenteParams{TenantID: b, ID: id, Nome: "cópia"})
+			return err
+		},
+		"arquiva": func() error {
+			_, err := q.ArquivarAgente(ctx, db.ArquivarAgenteParams{TenantID: b, ID: id})
+			return err
+		},
+		"liga": func() error {
+			_, err := q.MudarLigado(ctx, db.MudarLigadoParams{TenantID: b, AgenteID: id, Ligado: true})
+			return err
+		},
+		"edita o cadastro": func() error {
+			_, err := q.EditarCadastro(ctx, db.EditarCadastroParams{TenantID: b, ID: id, Nome: "do B", Assunto: "x", Exemplos: exemplos})
+			return err
+		},
+		"liga números": func() error {
+			_, err := q.DefinirNumeros(ctx, db.DefinirNumerosParams{TenantID: b, ID: id, Numeros: []pgtype.UUID{nb}})
+			return err
+		},
+	} {
+		if err := f(); !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatalf("B não %s no agente do A: %v", nome, err)
+		}
 	}
-	if _, err := q.LerCriadoParaTurno(t.Context(), db.LerCriadoParaTurnoParams{TenantID: b, ID: id}); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("B não lê o agente do A: %v", err)
-	}
-	_, err := q.EditarCadastro(t.Context(), db.EditarCadastroParams{TenantID: b, ID: id, Nome: "do B", Assunto: "x", Exemplos: exemplos})
-	if !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("B não edita o agente do A: %v", err)
-	}
-	if _, err := q.DuplicarAgente(t.Context(), db.DuplicarAgenteParams{TenantID: b, ID: id, Nome: "cópia"}); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("B não duplica o agente do A: %v", err)
-	}
-	_, err = q.DefinirNumeros(t.Context(), db.DefinirNumerosParams{TenantID: b, ID: id, Numeros: []pgtype.UUID{nb}})
-	if !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("B não liga números no agente do A: %v", err)
-	}
-	if _, err := q.ArquivarAgente(t.Context(), db.ArquivarAgenteParams{TenantID: b, ID: id}); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("B não arquiva o agente do A: %v", err)
-	}
-	if l, err := q.ListarPapeis(t.Context(), b); err != nil || len(l) != 0 {
+	if l, err := q.ListarPapeis(ctx, b); err != nil || len(l) != 0 {
 		t.Fatalf("B não lista os agentes do A: %v %v", l, err)
 	}
-	if _, err := q.MudarLigado(t.Context(), db.MudarLigadoParams{TenantID: a, AgenteID: id, Ligado: true}); err != nil {
+	if _, err := q.MudarLigado(ctx, db.MudarLigadoParams{TenantID: a, AgenteID: id, Ligado: true}); err != nil {
 		t.Fatal(err)
 	}
-	if l, err := q.AgentesElegiveis(t.Context(), db.AgentesElegiveisParams{TenantID: b}); err != nil || len(l) != 0 {
+	if l, err := q.AgentesElegiveis(ctx, db.AgentesElegiveisParams{TenantID: b}); err != nil || len(l) != 0 {
 		t.Fatalf("o roteador do B não vê o agente do A: %v %v", l, err)
 	}
-	if l, err := q.AgentesElegiveis(t.Context(), db.AgentesElegiveisParams{TenantID: a}); err != nil || len(l) != 1 || l[0].Nome != "Previdência" {
+	if l, err := q.AgentesElegiveis(ctx, db.AgentesElegiveisParams{TenantID: a}); err != nil || len(l) != 1 || l[0].Nome != "Previdência" {
 		t.Fatalf("o roteador do A vê o dele: %v %v", l, err)
 	}
+}
+
+func TestAgentePorChave(t *testing.T) {
+	_, q, a, _ := preparar(t)
+	garantir(t, q, a)
+	id := criarOk(t, q, a, "Previdência")
 	if p, err := q.AgentePorChave(t.Context(), db.AgentePorChaveParams{TenantID: a, Papel: "criado", ID: id}); err != nil || p.Nome.String != "Previdência" {
-		t.Fatalf("A acha o próprio pelo id: %+v %v", p, err)
+		t.Fatalf("o criado pelo id: %+v %v", p, err)
 	}
 	if p, err := q.AgentePorChave(t.Context(), db.AgentePorChaveParams{TenantID: a, Papel: "atendimento"}); err != nil || p.Papel != "atendimento" {
-		t.Fatalf("A acha o papel do sistema pelo nome: %+v %v", p, err)
+		t.Fatalf("o papel do sistema pelo nome: %+v %v", p, err)
+	}
+	if _, err := q.IDDoPapel(t.Context(), db.IDDoPapelParams{TenantID: a, Papel: "criado"}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("IDDoPapel não devolve criado: %v", err)
 	}
 }
 
@@ -171,6 +194,11 @@ func TestDuplicarCopiaAPublicada(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	conferirCopia(t, q, a, copia, n1)
+}
+
+func conferirCopia(t *testing.T, q *db.Queries, a, copia, n1 pgtype.UUID) {
+	t.Helper()
 	v, err := q.LerCriadoParaTurno(t.Context(), db.LerCriadoParaTurnoParams{TenantID: a, ID: copia})
 	if err != nil || v.Ligado || v.Versao != 1 || v.Instrucoes != "publicada 2" || !slices.Equal(v.PalavrasPassagem, []string{"chefe"}) ||
 		v.Nome != "Cópia de Trabalhista" {
