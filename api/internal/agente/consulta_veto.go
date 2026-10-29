@@ -12,8 +12,7 @@ const (
 	faltaConsultaDoVeto  = "Confirmar o que o atendimento automático disse ao cliente que ia verificar com a equipe."
 )
 
-// conferir passa o rascunho pelos vetos; no 2º veto de promessa sem consulta, o sistema abre a consulta e confere a
-// cadeia inteira de novo. Falha do classificador nunca libera: volta como erro.
+// conferir: no 2º veto de promessa sem consulta, o sistema abre a consulta e confere de novo (cenário 4).
 func (t *Turno) conferir(ctx context.Context, e *execucao, texto string) (*Veto, error) {
 	veto, err := t.conferirUmaVez(ctx, e, texto)
 	if err != nil || veto == nil || veto.Codigo != VetoConsulta || e.contaVeto[VetoConsulta] < 1 {
@@ -32,6 +31,7 @@ func (t *Turno) conferirUmaVez(ctx context.Context, e *execucao, texto string) (
 		Texto: texto, Atendimento: e.c.Atendimento, Bloqueado: e.c.Bloqueado, JanelaAberta: e.c.JanelaAberta,
 		DoCliente: e.rajada, UltimasSaidas: e.saidas, Material: e.material,
 		TemRetorno: e.retorno != nil || e.agendouRetorno, TemConsulta: e.consulta != nil,
+		ConsultaEsperandoEquipe: e.consulta != nil && e.consulta.Status == ConsultaAguardandoEquipe,
 	})
 	e.somar(uso)
 	if err != nil {

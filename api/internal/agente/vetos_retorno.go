@@ -1,6 +1,9 @@
 package agente
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // VetoRetorno barra a promessa de voltar a falar sem retorno agendado (spec 028, cenário 4).
 const VetoRetorno = "promessa_de_retorno"
@@ -15,10 +18,14 @@ var promessasDeRetorno = []string{
 
 // promessaSemRetorno devolve o veto quando o texto promete voltar e o turno não tem retorno agendado.
 func promessaSemRetorno(r Rascunho) *Veto {
-	if r.TemRetorno || r.TemConsulta { // com consulta aberta, "volto com a resposta" é a promessa da 021 (cenário 2)
+	if r.TemRetorno {
 		return nil
 	}
-	alvo := " " + strings.Join(palavras(r.Texto), " ") + " "
+	ps := palavras(r.Texto)
+	if r.ConsultaEsperandoEquipe && !temPrazo(ps) {
+		return nil
+	}
+	alvo := " " + strings.Join(ps, " ") + " "
 	for _, p := range promessasDeRetorno {
 		if strings.Contains(alvo, " "+p+" ") {
 			return &Veto{VetoRetorno, "Você prometeu voltar a falar com o cliente sem agendar: " +
@@ -26,4 +33,17 @@ func promessaSemRetorno(r Rascunho) *Veto {
 		}
 	}
 	return nil
+}
+
+// palavrasDePrazo marcam dia ou hora; "bom dia" e "boa tarde" ficam de fora por serem saudação.
+var palavrasDePrazo = []string{
+	"hoje", "amanha", "segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo", "semana", "mes",
+	"dias", "hora", "horas", "minutos", "breve",
+}
+
+// temPrazo: palavra de prazo ou número (hora, data) no texto.
+func temPrazo(ps []string) bool {
+	return slices.ContainsFunc(ps, func(p string) bool {
+		return slices.Contains(palavrasDePrazo, p) || strings.ContainsAny(p, "0123456789")
+	})
 }

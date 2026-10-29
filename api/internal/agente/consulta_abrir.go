@@ -54,7 +54,7 @@ func (n NovaConsulta) validar() error {
 	return nil
 }
 
-// PedidoConsulta é quem abre, em qual conversa: usuário inválido é o agente (rota e ferramenta são o mesmo caso de uso).
+// PedidoConsulta é quem abre a consulta; usuário inválido é o agente.
 type PedidoConsulta struct {
 	Tenant, Conversa, Usuario pgtype.UUID
 	Origem                    string // agente ou veto
@@ -100,7 +100,7 @@ func AbrirConsulta(ctx context.Context, pool *pgxpool.Pool, p PedidoConsulta) (C
 	return out, nil
 }
 
-// falasDaConversa congela as últimas falas; a conversa de outro escritório dá 404 antes de olhar o corpo.
+// falasDaConversa congela as últimas falas; conversa de outro escritório dá 404.
 func falasDaConversa(ctx context.Context, tx pgx.Tx, tenant, conv pgtype.UUID) ([]byte, error) {
 	ctxConv, err := conversa.ContextoDoAgente(ctx, tx, tenant, conv)
 	if errors.Is(err, conversa.ErrNaoEncontrada) {
@@ -142,7 +142,7 @@ func quemAbriu(p PedidoConsulta) string {
 	return QuemAgente
 }
 
-// registrar grava o evento da transição na mesma transação; usuário só quando foi alguém da equipe.
+// registrar grava o evento da transição na transação dela.
 func registrar(ctx context.Context, q *db.Queries, c db.Consulta, tipo, quem string, usuario pgtype.UUID, texto string) error {
 	_, err := q.InserirEventoConsulta(ctx, db.InserirEventoConsultaParams{
 		TenantID: c.TenantID, ConsultaID: c.ID, Tipo: tipo, Quem: quem, UsuarioID: usuario,

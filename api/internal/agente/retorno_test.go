@@ -95,7 +95,7 @@ func TestHa(t *testing.T) {
 }
 
 func TestPromessaSemRetorno_ConsultaAbertaLibera(t *testing.T) {
-	r := Rascunho{Texto: "Vou confirmar com a equipe e te retorno.", TemConsulta: true}
+	r := Rascunho{Texto: "Vou confirmar com a equipe e te retorno.", TemConsulta: true, ConsultaEsperandoEquipe: true}
 	if v := promessaSemRetorno(r); v != nil {
 		t.Errorf("com consulta aberta, voltar com a resposta é a promessa da 021: veto = %v", v)
 	}

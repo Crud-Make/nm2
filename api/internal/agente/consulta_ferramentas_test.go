@@ -103,3 +103,63 @@ func TestTurno_ConsultaAbertaLiberaAPromessa(t *testing.T) {
 		t.Errorf("contexto sem a consulta:\n%s", v)
 	}
 }
+
+// abrirParaOTurno abre a consulta da conversa no estado pedido, como se a equipe já tivesse respondido.
+func (c *cenario) abrirParaOTurno(t *testing.T, conv pgtype.UUID, status string) {
+	t.Helper()
+	nova := NovaConsulta{Titulo: "Remarcar", Situacao: "O cliente quer sexta", Falta: "Pode sexta?", Tipo: "agendamento"}
+	if _, err := AbrirConsulta(t.Context(), c.pool, PedidoConsulta{Tenant: c.tenant, Conversa: conv, Origem: OrigemAgente, Nova: nova}); err != nil {
+		t.Fatal(err)
+	}
+	c.exec(t, `UPDATE consultas SET status = $2 WHERE tenant_id = $1 AND conversa_id = $3`, c.tenant, status, conv)
+}
+
+// ultimoEvento lê o status da consulta e o tipo, quem e texto do último evento.
+func (c *cenario) ultimoEvento(t *testing.T, conv pgtype.UUID) (status, tipo, quem, texto string) {
+	t.Helper()
+	err := c.pool.QueryRow(t.Context(), `SELECT c.status, e.tipo, e.quem, coalesce(e.texto, '') FROM consultas c
+		JOIN eventos_consulta e ON e.consulta_id = c.id WHERE c.tenant_id = $1 AND c.conversa_id = $2
+		ORDER BY e.criado_em DESC, e.id DESC LIMIT 1`, c.tenant, conv).Scan(&status, &tipo, &quem, &texto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return status, tipo, quem, texto
+}
+
+// Cenário 8: o cliente responde ao que a equipe pediu; o agente leva pela atualizar_consulta e a consulta volta à equipe.
+func TestTurno_AtualizaConsulta(t *testing.T) {
+	c := novoCenario(t,
+		iateste.Chamadas(ia.Chamada{ID: "1", Nome: ferramentaAtualizarConsulta, Entrada: json.RawMessage(`{"texto":"Sexta às 10h serve"}`)}),
+		iateste.Chamadas(enviarTexto("2", "Anotei, já passei para a equipe.")),
+		iateste.Texto(""),
+	)
+	conv := c.receber(t, "5511900002104", "quero remarcar")
+	c.abrirParaOTurno(t, conv, ConsultaAguardandoCliente)
+	c.receber(t, "5511900002104", "sexta às 10h serve")
+	if err := c.rodar(t, conv, 1); err != nil {
+		t.Fatal(err)
+	}
+	if status, tipo, quem, texto := c.ultimoEvento(t, conv); status != ConsultaAguardandoEquipe || tipo != EventoAtualizada ||
+		quem != QuemAgente || texto != "Sexta às 10h serve" {
+		t.Errorf("consulta = %s, evento = %s %s %q", status, tipo, quem, texto)
+	}
+}
+
+// Cenário 11: o cliente resolveu sozinho; o agente fecha e o evento registra que foi ele.
+func TestTurno_FechaConsulta(t *testing.T) {
+	c := novoCenario(t,
+		iateste.Chamadas(ia.Chamada{ID: "1", Nome: ferramentaFecharConsulta, Entrada: json.RawMessage(`{"motivo":"O cliente já remarcou"}`)}),
+		iateste.Chamadas(enviarTexto("2", "Que bom que deu certo!")),
+		iateste.Texto(""),
+	)
+	conv := c.receber(t, "5511900002105", "quero remarcar")
+	c.abrirParaOTurno(t, conv, ConsultaAguardandoEquipe)
+	c.receber(t, "5511900002105", "já resolvi, obrigado")
+	if err := c.rodar(t, conv, 1); err != nil {
+		t.Fatal(err)
+	}
+	if status, tipo, quem, texto := c.ultimoEvento(t, conv); status != ConsultaCancelada || tipo != EventoFechada ||
+		quem != QuemAgente || texto != "O cliente já remarcou" {
+		t.Errorf("consulta = %s, evento = %s %s %q", status, tipo, quem, texto)
+	}
+}
