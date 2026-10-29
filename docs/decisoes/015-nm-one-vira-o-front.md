@@ -27,9 +27,10 @@
   TanStack Router, `supabase.auth` para a sessão por cookie do NM 2.0 (spec 002) e o hook que importa hook de outro
   módulo passando pela API (decisão 005).
 - A tela do NM 2.0 que já existe (caixa, conexões, agentes) vale como regra e contrato; a tela que fica é a do NM ONE.
-- **A DEFINIR com o Thiago:** a seção "Fora" de `docs/produto/features.md` continua valendo até ele dizer o contrário,
-  módulo por módulo. Hoje ela exclui o que o NM ONE tem: financeiro e recebimentos ("o escritório já tem ERP"),
-  telefonia (`get-wavoip-token`) e campanha em massa (partes de `/marketing`). A raspagem marca esses módulos e a
-  spec não sai sem a palavra dele.
+- **O sistema todo migra.** Thiago (29/10/2026): "o objetivo é migrar esse sistema todo e sobrepor o que nós fizemos
+  do agente lá; a diferença lá é que o sistema tá todo vibe codado". Todos os módulos do NM ONE entram, inclusive
+  financeiro e recebimentos, que saem do "Fora" de `docs/produto/features.md`. Continuam fora só os que têm motivo
+  legal ou de API, não de escopo: campanha em massa e prospecção ativa (OAB e Meta) e WhatsApp não oficial (UAZAPI,
+  QR code e a telefonia do `get-wavoip-token`). Parte de módulo que caia nesses três vira pergunta ao Thiago na spec.
 - **A DEFINIR com o Pedro:** a partir de quando o repositório do NM ONE congela e as mudanças dele passam a vir por PR aqui.
   Enquanto não congelar, cada commit dele num módulo já convertido vira retrabalho.

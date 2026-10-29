@@ -44,5 +44,4 @@ Tarefas, agenda (Google), automações, LGPD (exportar e apagar), marca própria
 |---|---|
 | Campanha em massa | Cara na Meta, arrisca o número, e a OAB restringe |
 | Prospecção ativa (abordagem fria, lista comprada) | A OAB proíbe a captação **ativa**; o lead que chega sozinho (site, anúncio, indicação) é captação passiva e é o foco do produto (feature 13) |
-| Propostas comerciais, cobrança e financeiro | O escritório já tem ERP |
 | Telefonia, QR code (WAHA), tradução, extensões | Fora do produto; só a API oficial e só português |

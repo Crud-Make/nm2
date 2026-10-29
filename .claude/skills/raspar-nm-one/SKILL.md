@@ -23,8 +23,9 @@ existe no NM 2.0 segue pela `trazer-do-nm-one`.
    `python3 -I scripts/raspa-nm-one.py <pasta> <rota>... > docs/produto/raspagem/<modulo>.md`.
    Nunca listar à mão; se o script errar, corrigir o script. A raspagem é o teto: a coluna Imports mostra o que é
    de outro módulo, e a seção "Tabela por variável" o que o script não resolve.
-   **Módulo no "Fora"** de `docs/produto/features.md` (financeiro, recebimentos, telefonia, campanha): parar e
-   perguntar ao Thiago se entra, antes do passo 4 (decisão 015, "A DEFINIR").
+   Todo módulo entra (decisão 015, "o sistema todo migra"). A parte que cair no "Fora" de `docs/produto/features.md`
+   (campanha em massa, prospecção ativa, WhatsApp não oficial, telefonia) vai para "Fora do escopo" da spec como
+   pergunta ao Thiago, sem travar o resto do módulo.
 4. **Lançar na mesma mensagem**, em segundo plano:
    - `consultor-nm-one` com o caminho da raspagem: para cada tabela escrita, rpc e edge function que **não** sai,
      a regra de negócio, casos de borda, validações, prompts e textos ao cliente, com `arquivo:linha`; e o que é
