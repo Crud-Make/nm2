@@ -21,6 +21,7 @@ SAI = re.compile(r"^(uazapi-|ai-sales-agent$)")  # WhatsApp não oficial e o age
 ROTA = re.compile(r'<Route\s+path="([^"]+)"\s+element=\{(.*?)\}\s*/>')
 IMPORT = re.compile(r"""(?:import|from)\s*\(?\s*['"]((?:@/|\.\.?/)[^'"]+)['"]""")
 TABELA = re.compile(r"""\.from\(\s*['"]([\w-]+)['"]""")
+DINAMICO = re.compile(r"""supabase\s*\.from\(\s*[^'"\s)]""")
 OPERACAO = re.compile(r"\.(select|insert|update|upsert|delete)\(")
 RPC = re.compile(r"""\.rpc\(\s*['"](\w+)['"]""")
 FUNCAO = re.compile(r"""functions\.invoke\(\s*['"]([\w-]+)['"]|/functions/v1/([\w-]+)""")
@@ -51,6 +52,8 @@ def resolver(raiz, origem, alvo):
 def rotas(raiz):
     app = raiz / "src/App.tsx"
     texto = ler(app)
+    if len(ROTA.findall(texto)) != texto.count("<Route "):
+        sys.exit("src/App.tsx tem <Route> que o script não lê (várias linhas ou outro formato): corrigir o ROTA")
     saida = []
     for achado in ROTA.finditer(texto):
         componentes = [c for c in re.findall(r"<(\w+)", achado.group(2)) if c not in ("ProtectedRoute", "ExigeArea")]
@@ -61,21 +64,26 @@ def rotas(raiz):
 
 
 def alcancados(raiz, inicio):
-    vistos, fila = set(), [inicio]
+    """Arquivo alcançado pelos imports da página → quantos imports de distância (0 é a própria página)."""
+    distancia, fila = {}, collections.deque([(inicio, 0)])
     while fila:
-        atual = fila.pop()
-        if atual in vistos or rel(raiz, atual).startswith(BASE):
+        atual, passos = fila.popleft()
+        if atual in distancia or rel(raiz, atual).startswith(BASE):
             continue
-        vistos.add(atual)
+        distancia[atual] = passos
         for alvo in IMPORT.findall(ler(atual)):
             proximo = resolver(raiz, atual, alvo)
             if proximo and proximo.suffix in (".ts", ".tsx"):
-                fila.append(proximo)
-    return vistos
+                fila.append((proximo, passos + 1))
+    return distancia
 
 
 def rel(raiz, caminho):
     return str(caminho.resolve().relative_to(raiz.resolve()))
+
+
+def e_bucket(texto, achado):
+    return texto[max(0, achado.start() - 80):achado.start()].rstrip().endswith("storage")
 
 
 def usos(raiz, arquivo):
@@ -83,12 +91,16 @@ def usos(raiz, arquivo):
     uso = collections.defaultdict(list)
     for achado in TABELA.finditer(texto):
         onde = f"{nome}:{linha(texto, achado.start())}"
-        if texto[max(0, achado.start() - 80):achado.start()].rstrip().endswith("storage"):
+        if e_bucket(texto, achado):
             uso[("storage", achado.group(1))].append(onde)
             continue
-        ops = OPERACAO.findall(texto[achado.end():achado.end() + 400].split(";")[0])
+        # A operação é a primeira do encadeamento: para no próximo .from( ou ; para não pegar a da instrução seguinte.
+        trecho = re.split(r";|\.from\(", texto[achado.end():achado.end() + 400])[0]
+        ops = OPERACAO.findall(trecho)
         tipo = LE if (ops[:1] or ["select"])[0] == "select" else ESCREVE
         uso[(tipo, achado.group(1))].append(onde)
+    for achado in DINAMICO.finditer(texto):
+        uso[("dinamico", "from(variável)")].append(f"{nome}:{linha(texto, achado.start())}")
     for chave, padrao in (("rpc", RPC), ("funcao", FUNCAO), ("login", LOGIN)):
         for achado in padrao.finditer(texto):
             valor = next(g for g in achado.groups() if g)
@@ -105,31 +117,38 @@ def edge(raiz, nome):
     tudo = "\n".join(textos)
     externos = sorted({h for h in EXTERNO.findall(tudo) if not any(i in h for i in INTERNO)})
     chama = sorted({next(g for g in a if g) for a in FUNCAO.findall(tudo)} - {nome})
-    return {"linhas": sum(t.count("\n") + 1 for t in textos), "tabelas": sorted(set(TABELA.findall(tudo))),
+    tabelas = {a.group(1) for a in TABELA.finditer(tudo) if not e_bucket(tudo, a)}
+    return {"linhas": sum(t.count("\n") + 1 for t in textos), "tabelas": sorted(tabelas),
             "rpc": sorted(set(RPC.findall(tudo))), "externos": externos, "env": sorted(set(AMBIENTE.findall(tudo))),
             "chama": chama, "existe": bool(arquivos)}
 
 
 def migrations(raiz):
-    criada, politicas = {}, collections.Counter()
+    """Onde cada tabela nasce e as políticas vivas no fim: as migrations rodam em ordem e drop policy tira a criada."""
+    criada, vivas = {}, set()
+    politica = re.compile(r"(create|drop) policy (?:if exists )?(\"[^\"]+\"|\w+)[^;]*?\bon (?:public\.)?\"?(\w+)", re.S)
     for arquivo in sorted((raiz / "supabase/migrations").glob("*.sql")):
         texto = ler(arquivo).lower()
         for tabela in re.findall(r"create table (?:if not exists )?(?:public\.)?\"?(\w+)", texto):
             criada.setdefault(tabela, arquivo.name)
-        politicas.update(re.findall(r"create policy[^;]*?\bon (?:public\.)?\"?(\w+)", texto, re.S))
-    return criada, politicas
+        for acao, nome, tabela in politica.findall(texto):
+            (vivas.add if acao == "create" else vivas.discard)((tabela, nome))
+    return criada, collections.Counter(tabela for tabela, _ in vivas)
 
 
 def juntar(raiz, paginas):
-    uso, linhas = collections.defaultdict(list), {}
+    """Usos de todos os arquivos alcançados; perto[chave] é a menor distância da página em que o uso aparece."""
+    uso, linhas, perto = collections.defaultdict(list), {}, {}
     for pagina in paginas:
-        for arquivo in alcancados(raiz, pagina):
-            if rel(raiz, arquivo) in linhas:
+        for arquivo, passos in alcancados(raiz, pagina).items():
+            nome = rel(raiz, arquivo)
+            if nome in linhas:
                 continue
-            achados, linhas[rel(raiz, arquivo)] = usos(raiz, arquivo)
+            achados, linhas[nome] = usos(raiz, arquivo)
             for chave, ondes in achados.items():
                 uso[chave] += ondes
-    return uso, linhas
+                perto[chave] = min(passos, perto.get(chave, passos))
+    return uso, linhas, perto
 
 
 def de_tipo(uso, tipo):
@@ -144,7 +163,7 @@ def indice(raiz):
         if not pagina:
             print(f"| `{caminho}` | {componente} | página não achada | | | | | |")
             continue
-        uso, linhas = juntar(raiz, [pagina])
+        uso, linhas, _ = juntar(raiz, [pagina])
         tabelas = {n for (t, n) in uso if t in (LE, ESCREVE)}
         print(f"| `{caminho}` | {componente} | {len(linhas)} | {sum(linhas.values())} | "
               f"{sum(1 for n in linhas.values() if n > LIMITE)} | {len(tabelas)} | {len(de_tipo(uso, 'rpc'))} | "
@@ -162,10 +181,13 @@ def inventario(raiz, pedidas):
     faltam = set(pedidas) - {r[0] for r in achadas}
     if faltam:
         sys.exit(f"rota sem página no src/App.tsx: {', '.join(sorted(faltam))}")
-    uso, linhas = juntar(raiz, [r[2] for r in achadas])
+    uso, linhas, perto = juntar(raiz, [r[2] for r in achadas])
     criada, politicas = migrations(raiz)
     print(f"# Raspagem do NM ONE: {', '.join(pedidas)} ({commit(raiz)})\n")
     print("Gerado por `scripts/raspa-nm-one.py`; não editar à mão. Regra, não código: nada daqui é copiado.\n")
+    print("É o **teto**: entra tudo que os imports da tela alcançam, inclusive hooks de outro módulo que um componente "
+          "importa. A coluna Imports diz a quantos passos da página o uso aparece; quanto maior, mais provável que seja "
+          "de outro módulo. Escrita feita só por rpc e `.from(variável)` não aparecem em Lê/Escreve.\n")
     print("## Telas\n")
     for caminho, componente, pagina, protegida in achadas:
         print(f"- `{caminho}` → {componente} (`{rel(raiz, pagina)}`){'' if protegida else ', pública'}")
@@ -175,11 +197,14 @@ def inventario(raiz, pedidas):
         print(f"- `{nome}`: {total}{' ⚠' if total > LIMITE else ''}")
     tabelas = sorted({n for (t, n) in uso if t in (LE, ESCREVE)})
     print(f"\n## Tabelas ({len(tabelas)})\n")
-    print("| Tabela | Lê | Escreve | Nasce em | Políticas RLS |")
-    print("|---|---|---|---|---|")
-    for tabela in tabelas:
-        print(f"| `{tabela}` | {onde(uso.get((LE, tabela), [])) or '—'} | {onde(uso.get((ESCREVE, tabela), [])) or '—'} | "
-              f"`{criada.get(tabela, 'não achada')}` | {politicas.get(tabela, 0)} |")
+    print("| Tabela | Imports | Lê | Escreve | Nasce em | Políticas RLS vivas |")
+    print("|---|---|---|---|---|---|")
+    for tabela in sorted(tabelas, key=lambda t: (min(perto.get((LE, t), 99), perto.get((ESCREVE, t), 99)), t)):
+        passos = min(perto.get((LE, tabela), 99), perto.get((ESCREVE, tabela), 99))
+        print(f"| `{tabela}` | {passos} | {onde(uso.get((LE, tabela), [])) or '—'} | "
+              f"{onde(uso.get((ESCREVE, tabela), [])) or '—'} | `{criada.get(tabela, 'não achada')}` | "
+              f"{politicas.get(tabela, 0)} |")
+    secao(uso, "dinamico", "Tabela por variável (ler à mão)")
     secao(uso, "rpc", "Funções SQL (rpc)")
     secao(uso, "storage", "Storage (buckets)")
     secao(uso, "tempo real", "Tempo real")
@@ -208,7 +233,8 @@ def funcoes(raiz, chamadas, uso):
         if not dado["existe"]:
             print(f"- `{nome}`: pasta não achada em `supabase/functions/`")
             continue
-        destino = "**sai**: o NM 2.0 já faz pelo WhatsApp oficial e pelos agentes" if SAI.match(nome) else "vira Go"
+        destino = ("**sai**: o NM 2.0 já faz pelo WhatsApp oficial e pelos agentes" if SAI.match(nome)
+                   else "decidir na spec: vira Go ou cai no Fora de `docs/produto/features.md`")
         print(f"- `{nome}` ({dado['linhas']} linhas, {destino}); chamada em {onde(uso.get(('funcao', nome), [])) or 'outra edge function'}")
         for rotulo, chave in (("tabelas", "tabelas"), ("rpc", "rpc"), ("serviços externos", "externos"),
                               ("variáveis de ambiente", "env"), ("chama", "chama")):
