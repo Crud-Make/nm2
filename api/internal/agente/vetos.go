@@ -27,6 +27,7 @@ type Rascunho struct {
 	JanelaAberta  bool
 	DoCliente     []string // mensagens da rajada: o classificador vê se perguntaram se é robô
 	UltimasSaidas []string // últimas 20 saídas da conversa, para a repetição
+	TemRetorno    bool     // há retorno agendado na conversa ou neste turno (spec 028, cenário 4)
 }
 
 // Veto é o motivo de o rascunho não sair; ParaOModelo volta ao modelo como correção.
@@ -52,6 +53,9 @@ func (v *Vetos) Conferir(ctx context.Context, r Rascunho) (*Veto, ia.Uso, error)
 	}
 	if !r.JanelaAberta {
 		return &Veto{VetoJanela, "A janela de 24 horas do WhatsApp está fechada: mensagem livre não sai. Encerre."}, ia.Uso{}, nil
+	}
+	if veto := promessaSemRetorno(r); veto != nil {
+		return veto, ia.Uso{}, nil
 	}
 	c, uso, err := v.classificar(ctx, r)
 	if err != nil {

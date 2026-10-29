@@ -28,7 +28,14 @@ type Modulo struct {
 	nomes      NomesDeUsuarios
 	enviadores map[string]Enviador // por canal
 	modelos    Modelos             // templates da Meta (spec 009)
+	aoAssumir  AoAssumir
 }
+
+// AoAssumir roda depois que alguém da equipe assume a conversa; o main liga o cancelamento do retorno (spec 028).
+type AoAssumir func(ctx context.Context, tenant, conversa, usuario pgtype.UUID) error
+
+// QuandoAssumir registra o que roda depois do assumir.
+func (m *Modulo) QuandoAssumir(f AoAssumir) { m.aoAssumir = f }
 
 // New recebe o pool e a mídia de fora porque o main é o dono do ciclo de vida deles.
 func New(pool *pgxpool.Pool, midias *midia.Modulo) *Modulo {

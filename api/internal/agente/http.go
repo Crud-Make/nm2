@@ -53,12 +53,14 @@ type Modulo struct {
 	canalConectado CanalConectado
 	nomes          NomesDeUsuarios
 	consumo        consumo
+	agora          func() time.Time
 }
 
 // New monta o módulo com o que o main liga.
 func New(mt Montagem) *Modulo {
 	return &Modulo{pool: mt.Pool, nicho: mt.Nicho, temChaveIA: mt.TemChaveIA, turno: mt.Turno,
-		canalConectado: mt.CanalConectado, nomes: mt.Nomes, consumo: novoConsumo(mt.Pool, mt.TetoPadraoDolares)}
+		canalConectado: mt.CanalConectado, nomes: mt.Nomes, consumo: novoConsumo(mt.Pool, mt.TetoPadraoDolares),
+		agora: time.Now}
 }
 
 // Rotas devolve as rotas da tela Agente; o x-limites de cada uma está no contrato.

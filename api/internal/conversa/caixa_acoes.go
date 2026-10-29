@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -69,6 +70,12 @@ func (m *Modulo) assumir(w http.ResponseWriter, r *http.Request) {
 	if outro, ja := errors.AsType[*JaAssumidaError](err); ja {
 		m.recusarAssumida(w, r, outro)
 		return
+	}
+	if err == nil && m.aoAssumir != nil {
+		// A conversa já está com a pessoa: a falha aqui só vai ao log, e o disparo confere o atendimento de novo.
+		if errAo := m.aoAssumir(r.Context(), quem.TenantID, id, quem.UsuarioID); errAo != nil {
+			slog.ErrorContext(r.Context(), "conversa: depois de assumir", "erro", errAo)
+		}
 	}
 	m.responderConversa(w, r, c, err)
 }
