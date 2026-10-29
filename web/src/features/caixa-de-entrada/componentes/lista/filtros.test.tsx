@@ -157,6 +157,19 @@ describe("filtro Com consulta aberta (spec 021, cenário 12)", () => {
     expect(lista().getByText("João Pereira")).toBeTruthy();
   });
 
+  it("os números das abas seguem o filtro", async () => {
+    montar({ aba: "todas", comConsulta: 1 });
+    const numeros = () => screen.getAllByRole("tab").map((aba) => aba.textContent);
+    await waitFor(() =>
+      expect(numeros()).toEqual([
+        "Fila0 conversas",
+        "Minhas0 conversas",
+        "Automático1 conversas",
+        "Todas1 conversas",
+      ]),
+    );
+  });
+
   it("Limpar filtros desliga o filtro de consulta", async () => {
     montar({ aba: "todas", comConsulta: 1 });
     expect(await lista().findByText("João Pereira")).toBeTruthy();

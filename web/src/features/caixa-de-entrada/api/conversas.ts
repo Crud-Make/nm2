@@ -14,6 +14,7 @@ function filtrosDaApi({
   naoLidas,
   tipo,
   parada,
+  comConsulta,
   numero,
   etiquetas,
   modoEtiquetas,
@@ -25,6 +26,7 @@ function filtrosDaApi({
     etiquetas,
     naoLidas: naoLidas === 1 ? true : undefined,
     parada: parada === 1 ? true : undefined,
+    comConsulta: comConsulta === 1 ? true : undefined,
     modoEtiquetas: modoEtiquetas ?? ("e" as const),
   };
 }
@@ -34,7 +36,6 @@ async function buscarPagina(filtros: FiltrosDaCaixa, cursor: string) {
     ...filtrosDaApi(filtros),
     aba: filtros.aba,
     busca: filtros.busca,
-    comConsulta: filtros.comConsulta === 1 ? true : undefined,
     cursor: cursor === "" ? undefined : cursor,
   };
   return exigir(await cliente.GET("/v1/conversas", { params: { query } }), "listar conversas");

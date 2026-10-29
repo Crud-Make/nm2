@@ -94,7 +94,7 @@ function handlersDeLeitura(
       return HttpResponse.json(paginar(lista, busca.get("cursor"), 30));
     }),
     // antes de :id, senão "contagem" casa como id
-    handlerDeContagem(conversas, latencia, eu.id),
+    handlerDeContagem(conversas, latencia, eu.id, (id) => temConsultaAberta(consultas, id)),
     http.get("*/v1/conversas/:id", async ({ params }) => {
       await delay(latencia);
       const alvo = conversas.find((c) => c.id === params.id);
