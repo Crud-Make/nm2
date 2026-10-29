@@ -105,8 +105,6 @@ func (t *Turno) chamar(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resul
 		return t.confirmar(ctx, e, c.Entrada)
 	case ferramentaProcessos:
 		return t.consultarAndamento(ctx, e)
-	case ferramentaTrocarAgente:
-		return t.trocarNoTurno(ctx, e, c.Entrada)
 	}
 	return t.chamarConsulta(ctx, e, c)
 }

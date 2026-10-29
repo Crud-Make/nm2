@@ -27,6 +27,11 @@ var (
 	//go:embed aviso_cliente.md
 	AvisoCliente string
 
+	// AgenteCriado é a versão 1 das instruções de todo agente que o escritório cria (spec 029, cenário 1).
+	//
+	//go:embed agente_criado.md
+	AgenteCriado string
+
 	//go:embed palavras.txt
 	palavras string
 )

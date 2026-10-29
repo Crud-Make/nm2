@@ -41,9 +41,9 @@ type Teste struct {
 	CustoCentavos float64         `json:"custoCentavos"`
 }
 
-// Testar roda o motor real com a versão pedida do Atendimento; a leitura da versão termina antes da IA.
-func (m *Modulo) Testar(ctx context.Context, tenant pgtype.UUID, papel, versao, mensagem string) (Teste, error) {
-	if papel != PapelAtendimento {
+// Testar roda o motor real com a versão pedida do Atendimento ou de um criado; a leitura da versão termina antes da IA.
+func (m *Modulo) Testar(ctx context.Context, tenant pgtype.UUID, chave, versao, mensagem string) (Teste, error) {
+	if chave != PapelAtendimento && conferirPapel(chave) == nil {
 		return Teste{}, ErrPapelInvalido
 	}
 	if versao != StatusRascunho && versao != versaoPublicada {
@@ -58,11 +58,15 @@ func (m *Modulo) Testar(ctx context.Context, tenant pgtype.UUID, papel, versao, 
 	if m.consumo.bloqueado(ctx, tenant) {
 		return Teste{}, ErrLimiteDoMes
 	}
-	p, err := m.versaoDoTeste(ctx, tenant, versao)
+	p, err := m.versaoDoTeste(ctx, tenant, chave, versao)
 	if err != nil {
 		return Teste{}, err
 	}
-	return m.turno.ensaiar(ctx, tenant, pgtype.UUID{}, p, mensagem)
+	var agente pgtype.UUID // zero: o Atendimento geral; o criado vem pelo id da chave, já conferida acima
+	if chave != PapelAtendimento && agente.Scan(chave) != nil {
+		return Teste{}, ErrPapelInvalido
+	}
+	return m.turno.ensaiar(ctx, tenant, agente, p, mensagem)
 }
 
 // ensaiar trata a mensagem como a primeira de uma conversa vazia de WhatsApp com a janela aberta e com a IA.
@@ -99,14 +103,18 @@ func (t *Turno) ensaiar(ctx context.Context, tenant, agente pgtype.UUID, p db.Le
 	return r, nil
 }
 
-// versaoDoTeste lê a versão pedida do Atendimento; os papéis nascem aqui se ainda não existem (primeira execução).
-func (m *Modulo) versaoDoTeste(ctx context.Context, tenant pgtype.UUID, versao string) (db.LerPapelParaTurnoRow, error) {
+// versaoDoTeste lê a versão pedida do agente da chave; os papéis nascem aqui se ainda não existem (primeira execução).
+func (m *Modulo) versaoDoTeste(ctx context.Context, tenant pgtype.UUID, chave, versao string) (db.LerPapelParaTurnoRow, error) {
+	var c Chave
 	var vs []db.LerVersoesAtuaisRow
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		if err := GarantirPapeis(ctx, tx, tenant, m.nicho); err != nil {
 			return err
 		}
 		var err error
+		if c, err = chaveParaEscrever(ctx, tx, tenant, chave); err != nil {
+			return err
+		}
 		if vs, err = db.New(tx).LerVersoesAtuais(ctx, tenant); err != nil {
 			return fmt.Errorf("ler versões do teste: %w", err)
 		}
@@ -116,14 +124,14 @@ func (m *Modulo) versaoDoTeste(ctx context.Context, tenant pgtype.UUID, versao s
 		return db.LerPapelParaTurnoRow{}, err
 	}
 	for _, v := range vs {
-		if v.Papel == PapelAtendimento && v.Status == versao {
+		if v.AgenteID == c.ID && v.Status == versao {
 			return db.LerPapelParaTurnoRow{Ligado: true, Versao: v.Numero, Instrucoes: v.Instrucoes, PalavrasPassagem: v.PalavrasPassagem}, nil
 		}
 	}
 	if versao == StatusRascunho {
 		return db.LerPapelParaTurnoRow{}, ErrSemRascunho
 	}
-	return db.LerPapelParaTurnoRow{}, errors.New("atendimento sem versão publicada")
+	return db.LerPapelParaTurnoRow{}, fmt.Errorf("agente %s sem versão publicada", c.ID.String())
 }
 
 func (m *Modulo) testarHTTP(w http.ResponseWriter, r *http.Request) {
@@ -131,7 +139,7 @@ func (m *Modulo) testarHTTP(w http.ResponseWriter, r *http.Request) {
 		Mensagem string `json:"mensagem"`
 		Versao   string `json:"versao"`
 	}
-	if !lerCorpo(w, r, corpoMaxTestar, &corpo) {
+	if !m.agenteDoCaminho(w, r) || !lerCorpo(w, r, corpoMaxTestar, &corpo) {
 		return
 	}
 	tenant, _ := sessao.TenantID(r.Context())

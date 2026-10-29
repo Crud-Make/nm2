@@ -23,9 +23,9 @@ func (s *Servico) FontesDoAgente(ctx context.Context, tenant pgtype.UUID, papel 
 	return ids, nil
 }
 
-// DefinirFontesDoAgente troca a lista inteira; fonte de outro tenant, arquivada ou inexistente desfaz tudo (422).
+// DefinirFontesDoAgente troca a lista inteira (agente arquivado é 404); fonte de outro tenant, arquivada ou inexistente desfaz tudo (422).
 func (s *Servico) DefinirFontesDoAgente(ctx context.Context, tenant pgtype.UUID, papel string, ids []pgtype.UUID) error {
-	agenteID, err := s.agenteObrigatorio(ctx, tenant, papel)
+	agenteID, err := s.agenteParaEscrever(ctx, tenant, papel)
 	if err != nil {
 		return err
 	}
@@ -51,4 +51,16 @@ func (s *Servico) agenteObrigatorio(ctx context.Context, tenant pgtype.UUID, pap
 		return pgtype.UUID{}, errPapel
 	}
 	return s.agenteDoPapel(ctx, tenant, papel)
+}
+
+// agenteParaEscrever: mudar o material de agente arquivado é como mudar o de um que não existe (spec 029).
+func (s *Servico) agenteParaEscrever(ctx context.Context, tenant pgtype.UUID, papel string) (pgtype.UUID, error) {
+	if papel == "" {
+		return pgtype.UUID{}, errPapel
+	}
+	c, err := s.chaveDoAgente(ctx, tenant, papel)
+	if err == nil && c.Arquivado {
+		return pgtype.UUID{}, ErrNaoEncontrada
+	}
+	return c.ID, err
 }

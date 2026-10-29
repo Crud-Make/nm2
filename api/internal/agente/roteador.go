@@ -22,8 +22,8 @@ const (
 	escolhaFalhou = "falhou"
 )
 
-// rota é quem responde o turno: o papel lido, o agente criado (zero = Atendimento geral) e a escolha a registrar.
-type rota struct {
+// decisao é quem responde o turno: o papel lido, o agente criado (zero = Atendimento geral) e a escolha a registrar.
+type decisao struct {
 	papel     db.LerPapelParaTurnoRow
 	agente    pgtype.UUID
 	escolha   *Escolha
@@ -32,12 +32,12 @@ type rota struct {
 }
 
 // rotear decide o agente do turno (spec 029, cenários 9 a 14); falha do classificador não derruba o turno.
-func (t *Turno) rotear(ctx context.Context, tenant, conv pgtype.UUID, c conversa.Contexto, geral db.LerPapelParaTurnoRow) (rota, error) {
-	r := rota{papel: geral}
+func (t *Turno) rotear(ctx context.Context, tenant, conv pgtype.UUID, c conversa.Contexto, geral db.LerPapelParaTurnoRow) (decisao, error) {
+	r := decisao{papel: geral}
 	if c.AgenteID.Valid {
 		p, ok, err := t.lerCriado(ctx, tenant, c.AgenteID)
 		if err != nil || ok {
-			return rota{papel: p, agente: c.AgenteID}, err
+			return decisao{papel: p, agente: c.AgenteID}, err
 		}
 		// Arquivado ou desligado: solta, e a conversa volta à escolha como se não tivesse agente (cenário 6).
 		if err := conversa.SoltarAgente(ctx, t.Pool, tenant, conv); err != nil {
@@ -72,7 +72,7 @@ func (t *Turno) rotear(ctx context.Context, tenant, conv pgtype.UUID, c conversa
 }
 
 // grudar põe o escolhido na conversa e lê a versão dele; se outro turno grudou antes, este responde pelo geral.
-func (t *Turno) grudar(ctx context.Context, tenant, conv pgtype.UUID, r rota) (rota, error) {
+func (t *Turno) grudar(ctx context.Context, tenant, conv pgtype.UUID, r decisao) (decisao, error) {
 	p, ok, err := t.lerCriado(ctx, tenant, r.escolha.Agente.ID)
 	if err != nil || !ok {
 		r.resultado = escolhaNenhum
@@ -116,7 +116,7 @@ func (t *Turno) elegiveis(ctx context.Context, tenant pgtype.UUID, canal pgtype.
 }
 
 // registrarEscolha grava a escolha do turno sem o texto do cliente (cenário 14); falha só vai ao log.
-func (t *Turno) registrarEscolha(ctx context.Context, e *execucao, r rota) {
+func (t *Turno) registrarEscolha(ctx context.Context, e *execucao, r decisao) {
 	if r.resultado == "" {
 		return
 	}

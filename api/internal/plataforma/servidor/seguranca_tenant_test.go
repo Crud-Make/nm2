@@ -106,20 +106,19 @@ var fabricas = map[string]fabrica{
 	// Fonte de conhecimento do B: editar, arquivar e reindexar dão 404 sem tocar nela nem chamar a OpenAI (spec 022).
 	"/v1/conhecimento/fontes/{id}":           fonteConhecimentoDoB,
 	"/v1/conhecimento/fontes/{id}/reindexar": fonteConhecimentoDoB,
-}
-
-// semRecursoDeOutroTenant são as rotas cujo parâmetro não aponta recurso de um escritório: o valor é um nome fixo e a
-// rota só alcança o escritório da sessão. O isolamento delas tem teste no módulo dono, citado no valor.
-var semRecursoDeOutroTenant = map[string]string{
-	"/v1/agentes/{papel}/ligado": "{papel} é atendimento ou operador; agente.TestLigarEDesligar prova que A não liga o de B",
-	"/v1/agentes/{papel}/testar": "{papel} é atendimento; o teste roda só com o agente do escritório da sessão",
-	// Rascunho, publicar, histórico e reverter: agente.TestVersoesSegurancaETenant prova que B não vê nem mexe nas
-	// versões de A, e que reverter para um número que só A tem dá 404 a B.
-	"/v1/agentes/{papel}/rascunho":                  "{papel} é atendimento ou operador; agente.TestVersoesSegurancaETenant",
-	"/v1/agentes/{papel}/publicar":                  "{papel} é atendimento ou operador; agente.TestVersoesSegurancaETenant",
-	"/v1/agentes/{papel}/versoes":                   "{papel} é atendimento ou operador; agente.TestVersoesSegurancaETenant",
-	"/v1/agentes/{papel}/versoes/{numero}/reverter": "{numero} conta por escritório; agente.TestVersoesSegurancaETenant",
-	"/v1/agentes/{papel}/fontes-conhecimento":       "{papel} é atendimento; conhecimento.TestFontesDoAgenteSoDoTenant prova que A não lê nem usa fonte do B",
+	// Agente criado do B (spec 029): toda rota por {papel} dá 404 antes de ler o corpo ou chamar a IA; reverter dá 404
+	// antes de olhar o {numero}.
+	"/v1/agentes/{papel}/cadastro":                  agenteCriadoDoB,
+	"/v1/agentes/{papel}/duplicar":                  agenteCriadoDoB,
+	"/v1/agentes/{papel}/arquivar":                  agenteCriadoDoB,
+	"/v1/agentes/{papel}/numeros":                   agenteCriadoDoB,
+	"/v1/agentes/{papel}/ligado":                    agenteCriadoDoB,
+	"/v1/agentes/{papel}/testar":                    agenteCriadoDoB,
+	"/v1/agentes/{papel}/rascunho":                  agenteCriadoDoB,
+	"/v1/agentes/{papel}/publicar":                  agenteCriadoDoB,
+	"/v1/agentes/{papel}/versoes":                   agenteCriadoDoB,
+	"/v1/agentes/{papel}/versoes/{numero}/reverter": agenteCriadoDoB,
+	"/v1/agentes/{papel}/fontes-conhecimento":       agenteCriadoDoB,
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {

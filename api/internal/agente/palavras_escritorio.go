@@ -27,9 +27,9 @@ func normalizada(p string) string {
 	return strings.Join(palavras(p), " ")
 }
 
-// palavrasDoNicho é a lista fixa do nicho; só o Atendimento tem, porque o detector só vigia ele.
+// palavrasDoNicho é a lista fixa do nicho; só quem fala com o cliente tem: o Atendimento e os criados (spec 029, cenário 4).
 func (m *Modulo) palavrasDoNicho(papel string) []string {
-	if papel != PapelAtendimento {
+	if !temPalavras(papel) {
 		return []string{}
 	}
 	return append([]string{}, m.nicho.Palavras...)
@@ -73,8 +73,8 @@ func (m *Modulo) validarRascunho(papel, instrucoes string, ps []string) (string,
 	if n := utf8.RuneCountInString(strings.TrimSpace(instrucoes)); n < minInstrucoes || n > maxInstrucoes {
 		return "", nil, &ErroCampo{"instrucoes", fmt.Sprintf("de %d a %d caracteres", minInstrucoes, maxInstrucoes)}
 	}
-	if papel != PapelAtendimento && len(ps) > 0 { // o detector de palavras só vigia o Atendimento
-		return "", nil, &ErroCampo{"palavras", "só o Atendimento tem palavras"}
+	if !temPalavras(papel) && len(ps) > 0 { // o detector de palavras só vigia quem fala com o cliente
+		return "", nil, &ErroCampo{"palavras", "só o Atendimento e os agentes criados têm palavras"}
 	}
 	if len(ps) > maxPalavras {
 		return "", nil, &ErroCampo{"palavras", fmt.Sprintf("até %d", maxPalavras)}
@@ -97,3 +97,6 @@ func (m *Modulo) validarRascunho(papel, instrucoes string, ps []string) (string,
 	}
 	return instrucoes, saida, nil
 }
+
+// temPalavras: o detector de palavras vigia o Atendimento e os criados.
+func temPalavras(papel string) bool { return papel == PapelAtendimento || papel == PapelCriado }

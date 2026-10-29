@@ -21,6 +21,14 @@ var trocarDeAgente = ia.Ferramenta{
 		`"properties":{"motivo":{"type":"string","minLength":1,"maxLength":500}}}`),
 }
 
+// chamarTrocar é o último elo das ferramentas do turno; outro nome, ou trocar no turno do geral, é desconhecida.
+func (t *Turno) chamarTrocar(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resultado, error) {
+	if c.Nome != ferramentaTrocarAgente || !e.agente.Valid {
+		return recusa("Ferramenta desconhecida."), nil
+	}
+	return t.trocarNoTurno(ctx, e, c.Entrada)
+}
+
 // trocarNoTurno solta a conversa pela mesma função da rota; o roteador escolhe na próxima mensagem do cliente.
 func (t *Turno) trocarNoTurno(ctx context.Context, e *execucao, entrada json.RawMessage) (ia.Resultado, error) {
 	var in struct{ Motivo string }

@@ -87,12 +87,22 @@ func (s *Servico) agenteDoPapel(ctx context.Context, tenant pgtype.UUID, papel s
 	if papel == "" {
 		return pgtype.UUID{}, nil
 	}
-	if papel != agente.PapelAtendimento {
-		return pgtype.UUID{}, errPapel
+	c, err := s.chaveDoAgente(ctx, tenant, papel)
+	return c.ID, err
+}
+
+// chaveDoAgente aceita o Atendimento ou o id de um agente criado (spec 029); criado de outro escritório é 404.
+func (s *Servico) chaveDoAgente(ctx context.Context, tenant pgtype.UUID, papel string) (agente.Chave, error) {
+	c, err := agente.DaChave(ctx, s.pool, tenant, papel)
+	switch {
+	case errors.Is(err, agente.ErrPapelInvalido):
+		return c, errPapel
+	case errors.Is(err, agente.ErrAgenteNaoExiste):
+		return c, ErrNaoEncontrada
+	case err != nil:
+		return c, err
+	case c.Papel != agente.PapelAtendimento && !c.Criado():
+		return agente.Chave{}, errPapel
 	}
-	id, err := agente.IDDoPapel(ctx, s.pool, tenant, papel)
-	if errors.Is(err, agente.ErrPapelInvalido) {
-		return id, errPapel
-	}
-	return id, err
+	return c, nil
 }

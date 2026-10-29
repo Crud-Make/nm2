@@ -106,7 +106,7 @@ func (t *Turno) abrir(ctx context.Context, tenant, conv pgtype.UUID, inicio time
 
 // quemResponde lê o Atendimento (desligado, nil: ninguém responde) e passa pelo roteador da spec 029;
 // turno que o filtro vai encerrar não gasta com a escolha.
-func (t *Turno) quemResponde(ctx context.Context, tenant, conv pgtype.UUID, c conversa.Contexto) (*rota, error) {
+func (t *Turno) quemResponde(ctx context.Context, tenant, conv pgtype.UUID, c conversa.Contexto) (*decisao, error) {
 	papel, err := db.New(t.Pool).LerPapelParaTurno(ctx, db.LerPapelParaTurnoParams{TenantID: tenant, Papel: PapelAtendimento})
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !papel.Ligado) {
 		slog.InfoContext(ctx, "agente: turno filtrado", "motivo", "agente desligado")
@@ -116,7 +116,7 @@ func (t *Turno) quemResponde(ctx context.Context, tenant, conv pgtype.UUID, c co
 		return nil, fmt.Errorf("ler papel do turno: %w", err)
 	}
 	if resultado, _ := filtro(c); resultado != "" {
-		return &rota{papel: papel}, nil
+		return &decisao{papel: papel}, nil
 	}
 	r, err := t.rotear(ctx, tenant, conv, c, papel)
 	return &r, err

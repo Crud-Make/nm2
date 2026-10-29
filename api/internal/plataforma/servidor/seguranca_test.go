@@ -46,8 +46,7 @@ func TestSecurityGate(t *testing.T) {
 				}
 			}
 			_, ok := fabricas[op.Caminho]
-			_, isenta := semRecursoDeOutroTenant[op.Caminho]
-			if op.Tenant == "sessao" && parametroDeCaminho.MatchString(op.Caminho) && !ok && !isenta {
+			if op.Tenant == "sessao" && parametroDeCaminho.MatchString(op.Caminho) && !ok {
 				t.Error("o gate ainda não testa tenant A pedindo recurso do B (404): registre a fábrica em seguranca_tenant_test.go")
 			}
 		})
