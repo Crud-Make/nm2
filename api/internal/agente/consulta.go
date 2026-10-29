@@ -148,3 +148,6 @@ func (c Consulta) JSON(nomes map[pgtype.UUID]string) ConsultaJSON {
 	}
 	return j
 }
+
+// RespostaDaEquipe é o que a equipe decidiu, levado ao turno do retorno da consulta (cenário 7).
+type RespostaDaEquipe struct{ Acao, Texto string }
