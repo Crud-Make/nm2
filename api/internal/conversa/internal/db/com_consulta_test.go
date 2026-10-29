@@ -66,4 +66,10 @@ func TestListarConversasComConsulta(t *testing.T) {
 	if ids := listar(a, false); len(ids) != 5 {
 		t.Fatalf("sem o filtro, todas as do A: %v", ids)
 	}
+	n, err := q.ContarConversas(t.Context(), db.ContarConversasParams{
+		TenantID: a, ComConsulta: true, Janela: pgtype.Interval{Microseconds: time.Hour.Microseconds(), Valid: true},
+	})
+	if err != nil || n.Todas != 2 {
+		t.Fatalf("a contagem das abas segue o filtro: %+v %v", n, err)
+	}
 }

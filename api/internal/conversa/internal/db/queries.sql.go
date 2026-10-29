@@ -283,19 +283,24 @@ WHERE c.tenant_id = $3
   AND ($9::text[] IS NULL
        OR ($10::bool AND c.etiquetas && $9::text[])
        OR (NOT $10::bool AND c.etiquetas @> $9::text[]))
+  -- Filtro "Com consulta aberta" (spec 021), igual ao da ListarConversas.
+  AND (NOT $11::bool OR EXISTS (
+       SELECT 1 FROM consultas q
+       WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
 `
 
 type ContarConversasParams struct {
-	UsuarioID  pgtype.UUID
-	Janela     pgtype.Interval
-	TenantID   pgtype.UUID
-	Canal      pgtype.Text
-	SoNaoLidas bool
-	Tipo       pgtype.Text
-	SoParadas  bool
-	Numero     pgtype.UUID
-	Etiquetas  []string
-	ModoOu     bool
+	UsuarioID   pgtype.UUID
+	Janela      pgtype.Interval
+	TenantID    pgtype.UUID
+	Canal       pgtype.Text
+	SoNaoLidas  bool
+	Tipo        pgtype.Text
+	SoParadas   bool
+	Numero      pgtype.UUID
+	Etiquetas   []string
+	ModoOu      bool
+	ComConsulta bool
 }
 
 type ContarConversasRow struct {
@@ -318,6 +323,7 @@ func (q *Queries) ContarConversas(ctx context.Context, arg ContarConversasParams
 		arg.Numero,
 		arg.Etiquetas,
 		arg.ModoOu,
+		arg.ComConsulta,
 	)
 	var i ContarConversasRow
 	err := row.Scan(

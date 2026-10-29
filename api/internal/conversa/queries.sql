@@ -431,7 +431,11 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(numero)::uuid IS NULL OR c.canal_whatsapp_id = sqlc.narg(numero)::uuid)
   AND (sqlc.narg(etiquetas)::text[] IS NULL
        OR (sqlc.arg(modo_ou)::bool AND c.etiquetas && sqlc.narg(etiquetas)::text[])
-       OR (NOT sqlc.arg(modo_ou)::bool AND c.etiquetas @> sqlc.narg(etiquetas)::text[]));
+       OR (NOT sqlc.arg(modo_ou)::bool AND c.etiquetas @> sqlc.narg(etiquetas)::text[]))
+  -- Filtro "Com consulta aberta" (spec 021), igual ao da ListarConversas.
+  AND (NOT sqlc.arg(com_consulta)::bool OR EXISTS (
+       SELECT 1 FROM consultas q
+       WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')));
 
 -- name: DefinirEtiquetas :one
 -- A lista inteira, já normalizada pelo chamador. Sem linha de volta: a conversa não é do tenant.
