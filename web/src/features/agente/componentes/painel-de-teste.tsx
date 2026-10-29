@@ -5,16 +5,7 @@ import { Label } from "@/ui/label";
 
 import { useTestarAtendimento, type TesteAgente, type VersaoDoTeste } from "../api/teste";
 import { formatarNumero, MENSAGEM_DE_TESTE_MAX, mensagemDoErro } from "../formatacao";
-
-// códigos do veto (spec 018, cenário 19) na língua do escritório
-const VETOS: Record<string, string> = {
-  atendimento: "A conversa não estava mais no atendimento automático.",
-  janela: "A janela de 24 horas do WhatsApp estava fechada.",
-  promessa_juridica: "Prometia resultado, prazo de processo ou honorário fora da tabela.",
-  termo_interno: "Usava termo interno do sistema com o cliente.",
-  repeticao: "Repetia uma mensagem já enviada na conversa.",
-  nega_automatico: "Dizia ser uma pessoa quando o cliente perguntou.",
-};
+import { fraseDoVeto } from "../textos-dos-atendimentos";
 
 export function PainelDeTeste({ temRascunho }: { temRascunho: boolean }) {
   const testar = useTestarAtendimento();
@@ -172,7 +163,7 @@ function Vetos({ codigos }: { codigos: string[] }) {
       <ol className="list-decimal space-y-1 pl-5 text-sm text-texto-2">
         {codigos.map((codigo, i) => (
           // o mesmo veto pode barrar mais de uma tentativa; a posição é a identidade
-          <li key={`${i}-${codigo}`}>{VETOS[codigo] ?? codigo}</li>
+          <li key={`${i}-${codigo}`}>{fraseDoVeto(codigo)}</li>
         ))}
       </ol>
     </div>
