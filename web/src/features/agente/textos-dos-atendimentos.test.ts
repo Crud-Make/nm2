@@ -21,9 +21,6 @@ const FERRAMENTAS = [
   "consultar_conhecimento",
   "confirmar_cpf",
   "consultar_processos",
-  "agendar_retorno",
-  "remarcar_retorno",
-  "cancelar_retorno",
 ];
 
 describe("textos dos atendimentos", () => {
