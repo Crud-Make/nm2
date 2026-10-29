@@ -204,6 +204,8 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, m.automacao.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.agentes.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.agentes.RotasRetorno(usuarios.Validador(), fila)...)
+	rotas = append(rotas, m.agentes.RotasConsultaEquipe(usuarios.Validador(), fila)...)
+	rotas = append(rotas, m.agentes.RotasConsultaAgente(usuarios.Validador())...)
 	rotas = append(rotas, m.minutas.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.arquivos.Rotas(usuarios.Validador(), fila)...)
 	rotas = append(rotas, m.base.Rotas(usuarios.Validador())...)

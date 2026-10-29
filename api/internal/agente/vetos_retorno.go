@@ -15,7 +15,7 @@ var promessasDeRetorno = []string{
 
 // promessaSemRetorno devolve o veto quando o texto promete voltar e o turno não tem retorno agendado.
 func promessaSemRetorno(r Rascunho) *Veto {
-	if r.TemRetorno {
+	if r.TemRetorno || r.TemConsulta { // com consulta aberta, "volto com a resposta" é a promessa da 021 (cenário 2)
 		return nil
 	}
 	alvo := " " + strings.Join(palavras(r.Texto), " ") + " "
