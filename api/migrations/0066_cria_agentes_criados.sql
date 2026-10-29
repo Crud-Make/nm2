@@ -61,6 +61,15 @@ DROP TABLE escolhas_de_agente;
 DROP TABLE agentes_numeros;
 DROP INDEX uq_agentes_nome;
 DROP INDEX uq_agentes_papel_do_sistema;
+-- Os criados saem com o que aponta para eles (versões, turnos que leram as versões, telemetria da busca).
+UPDATE agentes SET versao_publicada_id = NULL WHERE papel = 'criado';
+UPDATE turnos_agente t SET versao_id = NULL
+FROM versoes_agente v JOIN agentes a ON a.tenant_id = v.tenant_id AND a.id = v.agente_id
+WHERE a.papel = 'criado' AND v.tenant_id = t.tenant_id AND v.id = t.versao_id;
+DELETE FROM consultas_conhecimento c USING agentes a
+WHERE a.papel = 'criado' AND a.tenant_id = c.tenant_id AND a.id = c.agente_id;
+DELETE FROM versoes_agente v USING agentes a
+WHERE a.papel = 'criado' AND a.tenant_id = v.tenant_id AND a.id = v.agente_id;
 DELETE FROM agentes WHERE papel = 'criado';
 ALTER TABLE agentes
     DROP CONSTRAINT agentes_so_criado_arquiva,
