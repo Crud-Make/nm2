@@ -122,3 +122,20 @@ describe("CentralDeAvisos", () => {
     );
   });
 });
+
+// spec 027, cenário 7: OCR e chave do conhecimento quem resolve é a plataforma
+describe("CentralDeAvisos, aviso que só a plataforma resolve", () => {
+  it("diz que o suporte foi avisado, sem botão nem 'sem permissão'", async () => {
+    const ocr: Aviso = {
+      ...critico,
+      tipo: "ocr_indisponivel",
+      titulo: "Leitor de PDF fora do ar",
+      destino: { rotulo: "O suporte da plataforma já foi avisado", semPermissao: false },
+    };
+    servidor.use(...criarHandlersDeAvisos({ avisos: [ocr] }));
+    montar(<CentralDeAvisos aoAbrir={() => undefined} />);
+    expect(await screen.findByText("O suporte da plataforma já foi avisado")).toBeTruthy();
+    expect(screen.queryByText("sem permissão")).toBeNull();
+    expect(screen.queryByRole("button", { name: /suporte/ })).toBeNull();
+  });
+});

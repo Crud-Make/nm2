@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -62,7 +63,7 @@ func TestAcimaDoLimiar_CortaNoCodigoEGuardaAMelhor(t *testing.T) {
 
 func TestBuscar_SemChaveNaoVaiAoBanco(t *testing.T) {
 	s := &Servico{embedder: &embedderFalso{err: embedding.ErrSemChave}}
-	if _, err := s.Buscar(context.Background(), pgtype.UUID{}, "", "honorários?", 5); !errors.Is(err, ErrSemChave) {
+	if _, err := s.Buscar(context.Background(), pgtype.UUID{}, "", "honorários?", 5, false); !errors.Is(err, ErrSemChave) {
 		t.Fatalf("erro = %v, quero ErrSemChave", err)
 	}
 }
@@ -129,5 +130,27 @@ func TestEnviar_DocxRecusaEnsinandoAConverter(t *testing.T) {
 	h.ServeHTTP(resp, req)
 	if resp.Code != http.StatusUnprocessableEntity || !strings.Contains(resp.Body.String(), "PDF ou TXT") {
 		t.Fatalf("resposta = %d %s", resp.Code, resp.Body)
+	}
+}
+
+// Spec 027, cenário 9: a busca do Testar acha os trechos, mas não grava a consulta nem emite o evento.
+func TestBuscar_EnsaioNaoGravaNemEmite(t *testing.T) {
+	b := novaBase(t)
+	b.indexada(t, b.a, "FAQ do A", tipoFAQ, faqHonorarios)
+	var log bytes.Buffer
+	antigo := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(antigo) })
+	r, err := b.s.Buscar(t.Context(), b.a.TenantID, "", "e os honorários?", 5, true)
+	if err != nil || len(r.Itens) != 1 {
+		t.Fatalf("itens = %+v (%v)", r.Itens, err)
+	}
+	var consultas int
+	if err := b.pool.QueryRow(t.Context(), "SELECT count(*) FROM consultas_conhecimento WHERE tenant_id = $1",
+		b.a.TenantID).Scan(&consultas); err != nil || consultas != 0 {
+		t.Fatalf("consultas gravadas no ensaio = %d (%v)", consultas, err)
+	}
+	if strings.Contains(log.String(), EventoConsultado) {
+		t.Errorf("o ensaio emitiu %s", EventoConsultado)
 	}
 }

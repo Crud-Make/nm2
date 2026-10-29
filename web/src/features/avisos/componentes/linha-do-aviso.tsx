@@ -52,9 +52,12 @@ function Acoes({
   const rota = destino.semPermissao ? undefined : destino.rota;
   return (
     <div className="flex shrink-0 items-center gap-2">
-      {rota === undefined ? (
-        <span className="text-xs text-muted-foreground">sem permissão</span>
-      ) : (
+      {destino.semPermissao && <span className="text-xs text-muted-foreground">sem permissão</span>}
+      {/* sem rota e sem bloqueio: quem resolve é a plataforma, o rótulo já diz isso (spec 027, cenário 7) */}
+      {!destino.semPermissao && rota === undefined && (
+        <span className="text-xs text-muted-foreground">{destino.rotulo}</span>
+      )}
+      {rota !== undefined && (
         <Button variante="contorno" className="h-8" onClick={() => aoAbrir(rota)}>
           {destino.rotulo}
         </Button>

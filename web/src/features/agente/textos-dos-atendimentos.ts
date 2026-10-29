@@ -16,24 +16,40 @@ export const FILTROS_DE_RESULTADO: FiltroDeResultado[] = [
   "falhou",
 ];
 
-// códigos do veto (api/internal/agente/vetos.go, spec 018 cenário 19) em frase curta de produto
-const VETOS: Record<string, string> = {
-  atendimento: "fora do automático",
-  janela: "janela fechada",
-  promessa_juridica: "prometia resultado",
-  termo_interno: "usou termo interno",
-  repeticao: "repetiu",
-  nega_automatico: "negou ser automático",
+// códigos do veto (api/internal/agente/vetos.go, spec 018 cenário 19): o nome curto vai na aba
+// Atendimentos, a frase inteira no painel Testar
+const VETOS: Record<string, { nome: string; frase: string }> = {
+  atendimento: {
+    nome: "fora do automático",
+    frase: "A conversa não estava mais no atendimento automático.",
+  },
+  janela: { nome: "janela fechada", frase: "A janela de 24 horas do WhatsApp estava fechada." },
+  promessa_juridica: {
+    nome: "prometia resultado",
+    frase: "Prometia resultado, prazo de processo ou honorário fora da tabela.",
+  },
+  termo_interno: {
+    nome: "usou termo interno",
+    frase: "Usava termo interno do sistema com o cliente.",
+  },
+  repeticao: { nome: "repetiu", frase: "Repetia uma mensagem já enviada na conversa." },
+  nega_automatico: {
+    nome: "negou ser automático",
+    frase: "Dizia ser uma pessoa quando o cliente perguntou.",
+  },
 };
-export const nomeDoVeto = (codigo: string) => VETOS[codigo] ?? codigo;
+export const nomeDoVeto = (codigo: string) => VETOS[codigo]?.nome ?? codigo;
+export const fraseDoVeto = (codigo: string) => VETOS[codigo]?.frase ?? codigo;
 
-// ferramentas do atendimento (api/internal/agente/ferramentas.go e conhecimento.go)
+// ferramentas do atendimento (api/internal/agente/ferramentas.go, conhecimento.go e turno_processos.go)
 const FERRAMENTAS: Record<string, string> = {
   responder_cliente: "Responder o cliente",
   passar_ao_humano: "Passar ao advogado",
   ler_horarios_livres: "Ler horários livres",
   marcar_reuniao: "Marcar reunião",
   consultar_conhecimento: "Consultar o material do escritório",
+  confirmar_cpf: "Conferiu o CPF",
+  consultar_processos: "Consultou o processo",
 };
 export const nomeDaFerramenta = (nome: string) => FERRAMENTAS[nome] ?? nome;
 

@@ -45,13 +45,13 @@ func TestLeitor_GravaLeituraPrazoEAviso(t *testing.T) {
 	}
 }
 
-// Cenário 37: desligado, o Leitor não chama o modelo nem grava.
+// Cenário 37 e spec 027, cenário 5: desligado, o Leitor não chama o modelo nem grava; a movimentação fica pendente.
 func TestLeitor_DesligadoNaoLe(t *testing.T) {
 	c := novoCenario(t)
 	proc, _ := c.novoProcesso(t, pgtype.UUID{})
 	mov := c.novaMovimentacao(t, proc, textoComPrazo)
-	if err := c.ler(t, novoLeitor(c), mov); err != nil {
-		t.Fatal(err)
+	if err := c.ler(t, novoLeitor(c), mov); !errors.As(err, new(*rivertype.JobSnoozeError)) {
+		t.Fatalf("erro = %v, quero soneca", err)
 	}
 	if _, ok := c.leitura(t, mov); ok || len(c.modelo.Pedidos()) != 0 {
 		t.Errorf("leu com o papel desligado: %d chamadas", len(c.modelo.Pedidos()))

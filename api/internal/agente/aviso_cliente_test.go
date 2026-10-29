@@ -218,8 +218,8 @@ func TestAviso_SoComOLeitorEDoProprioEscritorio(t *testing.T) {
 		t.Errorf("outro escritório: erro = %v, quero cancelar", err)
 	}
 	c.exec(t, `UPDATE agentes SET ligado = false WHERE tenant_id = $1 AND papel = 'leitor_movimentacoes'`, c.tenant)
-	if err := c.avisar(t, c.montar(), c.tenant, mov); err != nil {
-		t.Fatal(err)
+	if err := c.avisar(t, c.montar(), c.tenant, mov); !errors.As(err, new(*rivertype.JobSnoozeError)) {
+		t.Fatalf("sem o Leitor: erro = %v, quero soneca (spec 027, cenário 5)", err)
 	}
 	if len(c.meta.enviados()) != 0 || len(b.meta.enviados()) != 0 || c.avisadas(t) != 0 {
 		t.Errorf("enviou: %q %q", c.meta.enviados(), b.meta.enviados())

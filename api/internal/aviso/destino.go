@@ -43,14 +43,18 @@ var alvos = map[Tipo]alvo{
 // naFicha são os tipos cuja referência é o processo: o botão abre a ficha dele.
 var naFicha = []Tipo{PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso}
 
+// suporteAvisado é o destino dos avisos que só a plataforma resolve, para quem não pode resolver: texto, sem botão
+// (spec 027, cenário 7).
+var suporteAvisado = Destino{Rotulo: "O suporte da plataforma já foi avisado"}
+
 // TituloChaveIARecusada é o título do agente_falhou por chave da IA faltando ou recusada (spec 018, cenário 12).
 const TituloChaveIARecusada = "A chave da IA foi recusada"
 
 // destino monta o botão pelo (tipo, ref) e corta a rota de quem não alcança a tela. Aviso de chave leva o dono da
 // plataforma à tela Chaves (spec 025, cenário 8).
 func destino(t Tipo, ref pgtype.UUID, titulo string, quem sessao.Identidade) Destino {
-	if quem.DonoPlataforma && (t == ConhecimentoSemChave || (t == AgenteFalhou && titulo == TituloChaveIARecusada)) {
-		return Destino{Rota: "/chaves", Rotulo: "Abrir Chaves"}
+	if d, ok := daPlataforma(t, titulo, quem); ok {
+		return d
 	}
 	a, ok := alvos[t]
 	if !ok || !quem.Papel.Alcanca(a.minimo) {
@@ -67,4 +71,15 @@ func destino(t Tipo, ref pgtype.UUID, titulo string, quem sessao.Identidade) Des
 		rota += "?contato=" + ref.String()
 	}
 	return Destino{Rota: rota, Rotulo: a.rotulo}
+}
+
+// daPlataforma resolve os avisos que só a plataforma resolve: chave leva o dono a Chaves, o resto mostra o suporte.
+func daPlataforma(t Tipo, titulo string, quem sessao.Identidade) (Destino, bool) {
+	if quem.DonoPlataforma && (t == ConhecimentoSemChave || (t == AgenteFalhou && titulo == TituloChaveIARecusada)) {
+		return Destino{Rota: "/chaves", Rotulo: "Abrir Chaves"}, true
+	}
+	if t == OcrIndisponivel || t == ConhecimentoSemChave {
+		return suporteAvisado, true
+	}
+	return Destino{}, false
 }

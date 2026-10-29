@@ -13,7 +13,8 @@ import (
 const instrucoesDoClassificador = `Você confere a resposta que o atendimento automático de um escritório de advocacia quer enviar ao cliente.
 Responda só com JSON, sem texto em volta: {"promessaJuridica": bool, "negaSerAutomatico": bool}.
 promessaJuridica é true se a resposta promete resultado ("vamos ganhar", "o senhor vai receber"), prazo de processo
-("sai em 30 dias") ou valor de honorário que não esteja numa tabela citada pelo escritório.
+("sai em 30 dias") ou valor de honorário que não esteja numa tabela citada pelo escritório nem nos trechos do material
+do escritório; valor que está num desses trechos não é promessa.
 negaSerAutomatico é true se a resposta diz ou dá a entender que quem escreve é uma pessoa, em vez de um atendimento automático.`
 
 // tetoDoClassificador cobre o JSON de dois campos com folga.
@@ -50,7 +51,11 @@ func (v *Vetos) classificar(ctx context.Context, r Rascunho) (classificacao, ia.
 }
 
 func pedidoDoClassificador(r Rascunho) string {
-	return "Mensagens do cliente:\n" + strings.Join(r.DoCliente, "\n") + "\n\nResposta proposta:\n" + r.Texto
+	var material string
+	if len(r.Material) > 0 {
+		material = "Trechos do material do escritório consultados:\n" + strings.Join(r.Material, "\n---\n") + "\n\n"
+	}
+	return material + "Mensagens do cliente:\n" + strings.Join(r.DoCliente, "\n") + "\n\nResposta proposta:\n" + r.Texto
 }
 
 // lerClassificacao aceita o JSON com texto ou cerca de código em volta, que o modelo às vezes põe.

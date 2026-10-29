@@ -85,7 +85,7 @@ func TestBuscar_SoNoTenantENaVersaoAtiva(t *testing.T) {
 	b := novaBase(t)
 	b.indexada(t, b.a, "FAQ do A", tipoFAQ, faqHonorarios)
 	b.indexada(t, b.b, "FAQ do B", tipoFAQ, faqHonorarios)
-	r, err := b.s.Buscar(t.Context(), b.a.TenantID, "", "e os honorários?", 5)
+	r, err := b.s.Buscar(t.Context(), b.a.TenantID, "", "e os honorários?", 5, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestIndexar_SemChaveMarcaEAvisaEAnteriorSegue(t *testing.T) {
 		t.Fatalf("avisos = %d (%v)", avisos, err)
 	}
 	b.falso.err = nil
-	if r, err := b.s.Buscar(t.Context(), b.a.TenantID, "", "honorários", 5); err != nil || len(r.Itens) != 1 {
+	if r, err := b.s.Buscar(t.Context(), b.a.TenantID, "", "honorários", 5, false); err != nil || len(r.Itens) != 1 {
 		t.Fatalf("a versão anterior saiu do ar: %+v %v", r, err)
 	}
 }
@@ -159,13 +159,13 @@ func TestFontesDoAgenteSoDoTenant(t *testing.T) {
 	if err != nil || len(ids) != 1 || ids[0] != doA {
 		t.Fatalf("fontes do agente = %v %v", ids, err)
 	}
-	if r, err := b.s.Buscar(ctx, tenant, agente.PapelAtendimento, "documentos", 5); err != nil || len(r.Itens) != 0 {
+	if r, err := b.s.Buscar(ctx, tenant, agente.PapelAtendimento, "documentos", 5, false); err != nil || len(r.Itens) != 0 {
 		t.Fatalf("buscou fora das fontes do agente: %+v %v", r, err)
 	}
 	if err := b.s.Arquivar(ctx, tenant, doA); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := b.s.Buscar(ctx, tenant, "", "honorários", 5); err != nil || len(r.Itens) != 0 {
+	if r, err := b.s.Buscar(ctx, tenant, "", "honorários", 5, false); err != nil || len(r.Itens) != 0 {
 		t.Fatalf("arquivada segue na busca: %+v %v", r, err)
 	}
 	if err := b.s.Arquivar(ctx, b.b.TenantID, doA); !errors.Is(err, ErrNaoEncontrada) {
@@ -236,7 +236,7 @@ func TestIndexar_ProvedorForaRepeteEAnteriorSegue(t *testing.T) {
 		t.Fatalf("erro = %v, quero errProvedorFora para o River repetir", err)
 	}
 	b.falso.err = nil
-	if r, err := b.s.Buscar(t.Context(), b.a.TenantID, "", "honorários", 5); err != nil || len(r.Itens) != 1 {
+	if r, err := b.s.Buscar(t.Context(), b.a.TenantID, "", "honorários", 5, false); err != nil || len(r.Itens) != 1 {
 		t.Fatalf("a versão anterior saiu do ar: %+v %v", r, err)
 	}
 }

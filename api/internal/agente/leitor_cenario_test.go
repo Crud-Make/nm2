@@ -127,10 +127,14 @@ func (c *cenario) avisosDoTipo(t *testing.T, tipo string) []string {
 
 func (c *cenario) ler(t *testing.T, l *Leitor, mov pgtype.UUID) error {
 	t.Helper()
-	return l.ler(t.Context(), c.fila, processo.LerMovimentacaoArgs{TenantID: c.tenant.String(), MovimentacaoID: mov.String()})
+	return l.ler(t.Context(), c.fila, processo.LerMovimentacaoArgs{TenantID: c.tenant.String(), MovimentacaoID: mov.String()}, false)
 }
 
-func novoLeitor(c *cenario) *Leitor { return NewLeitor(c.pool, c.modelo, 0, contato.ChaveCPF{}) }
+func novoLeitor(c *cenario) *Leitor {
+	l := NewLeitor(c.pool, c.modelo, 0, contato.ChaveCPF{})
+	l.agora = func() time.Time { return horaUtil }
+	return l
+}
 
 // lido é a resposta do modelo com a leitura, com custo para conferir o gasto.
 func lido(t *testing.T, v map[string]any) iateste.Passo {

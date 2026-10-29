@@ -42,8 +42,8 @@ func TestPapeis_TetoParaLeitorEAviso(t *testing.T) {
 	c.turno.consumo.somar(t.Context(), c.tenant, 5)
 	proc, _ := c.novoProcesso(t, c.novoContato(t, "Maria Souza"))
 	mov := c.novaMovimentacao(t, proc, "Despacho.")
-	if err := c.ler(t, novoLeitor(c), mov); err != nil {
-		t.Fatal(err)
+	if err := c.ler(t, novoLeitor(c), mov); !errors.As(err, new(*rivertype.JobSnoozeError)) {
+		t.Fatalf("Leitor no teto: erro = %v, quero soneca (spec 027, cenário 5)", err)
 	}
 	if _, ok := c.leitura(t, mov); ok || len(c.modelo.Pedidos()) != 0 {
 		t.Errorf("Leitor no teto: leitura %v, %d chamadas ao modelo", ok, len(c.modelo.Pedidos()))
@@ -54,8 +54,8 @@ func TestPapeis_TetoParaLeitorEAviso(t *testing.T) {
 	lida := v.lida(t, "despacho", "Saiu um despacho.")
 	a := v.montar()
 	a.vetos = NewVetos(v.modelo)
-	if err := v.avisar(t, a, v.tenant, lida); err != nil {
-		t.Fatal(err)
+	if err := v.avisar(t, a, v.tenant, lida); !errors.As(err, new(*rivertype.JobSnoozeError)) {
+		t.Fatalf("Aviso no teto: erro = %v, quero soneca (spec 027, cenário 5)", err)
 	}
 	if len(v.meta.enviados()) != 0 || v.avisadas(t) != 0 || len(v.modelo.Pedidos()) != 0 {
 		t.Errorf("Aviso no teto: enviados %q, avisadas %d, %d chamadas ao modelo", v.meta.enviados(), v.avisadas(t),

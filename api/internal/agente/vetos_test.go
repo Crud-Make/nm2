@@ -88,6 +88,22 @@ func TestVetosPedidoAoClassificador(t *testing.T) {
 	}
 }
 
+// Spec 027, cenário 2: o classificador vê os trechos do material do turno; sem consulta, o pedido não muda.
+func TestVetosPedidoComMaterial(t *testing.T) {
+	r := rascunhoBom("A consulta custa R$ 300.")
+	if strings.Contains(pedidoDoClassificador(r), "material") {
+		t.Errorf("sem consulta, o pedido não fala de material: %q", pedidoDoClassificador(r))
+	}
+	r.Material = []string{"Consulta inicial: R$ 300", "Retorno: sem custo"}
+	texto := pedidoDoClassificador(r)
+	if !strings.Contains(texto, "Consulta inicial: R$ 300") || !strings.Contains(texto, "Retorno: sem custo") {
+		t.Errorf("o classificador não recebeu os trechos: %q", texto)
+	}
+	if !strings.Contains(instrucoesDoClassificador, "nos trechos do material") {
+		t.Error("as instruções do classificador precisam aceitar valor que está no material")
+	}
+}
+
 // O classificador falha fechado: sem ele o rascunho não sai e o turno repete (cenários 12 e 19).
 func TestVetosFalhaDoClassificador(t *testing.T) {
 	casos := []struct {
