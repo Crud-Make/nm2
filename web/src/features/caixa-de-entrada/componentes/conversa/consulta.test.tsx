@@ -211,6 +211,22 @@ describe("respondida por outro (cenário 6)", () => {
     expect(lidas).toBe(2);
     expect(screen.queryByRole("radio")).toBeNull();
   });
+
+  it("409 de conversa assumida por outro: avisa sem dizer que a consulta foi respondida", async () => {
+    servir(
+      () => [ABERTA],
+      async () =>
+        HttpResponse.json(
+          { status: 409, title: "a conversa ja foi assumida por outro atendente" },
+          { status: 409 },
+        ),
+    );
+    montar();
+    await escolherEEnviar("Assumir a conversa", "Vou ligar para ela");
+    const aviso = await screen.findByRole("alert");
+    expect(aviso.textContent).toBe("Outra pessoa já assumiu esta conversa.");
+    expect(screen.getByText("Remarcar para sexta")).toBeTruthy();
+  });
 });
 
 describe("esperando o cliente (cenário 8)", () => {
@@ -234,5 +250,39 @@ describe("esperando o cliente (cenário 8)", () => {
     expect(await screen.findByText("Esperando o cliente")).toBeTruthy();
     expect(screen.getByText("Ana Lima pediu: Qual horário na sexta?")).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
+  });
+});
+
+describe("encerrada pelo agente (cenário 11)", () => {
+  it("o histórico mostra Encerrada pelo atendimento automático com o motivo", async () => {
+    const encerrada: Consulta = {
+      ...FECHADA,
+      status: "cancelada",
+      eventos: [
+        {
+          tipo: "fechada",
+          quem: "agente",
+          texto: "O cliente achou o horário sozinho.",
+          criadoEm: "2026-10-28T12:00:00Z",
+        },
+      ],
+    };
+    servir(() => [encerrada]);
+    montar();
+    expect(await screen.findByText("Encerrada pelo atendimento automático")).toBeTruthy();
+    expect(faixa().getByText("Atendimento automático")).toBeTruthy();
+    expect(faixa().getByText(/O cliente achou o horário sozinho\./)).toBeTruthy();
+  });
+
+  it("falas no mesmo instante aparecem todas", async () => {
+    const instante = "2026-10-29T12:00:00Z";
+    const falas: Consulta["falas"] = [
+      { autor: "cliente", texto: "Oi", enviadaEm: instante },
+      { autor: "cliente", texto: "Pode ser sexta?", enviadaEm: instante },
+    ];
+    servir(() => [{ ...ABERTA, falas }]);
+    montar();
+    expect(await screen.findByText("Oi")).toBeTruthy();
+    expect(screen.getByText("Pode ser sexta?")).toBeTruthy();
   });
 });
