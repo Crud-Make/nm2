@@ -1,6 +1,7 @@
 # 020 — Agentes por área do escritório
 
 - **Status:** aprovada pelo Thiago em 25/10/2026 ("sim aprovado", às specs 020 e 021)
+- **Substituída pela 029** (criar agentes) quando ela for aprovada: o Thiago pediu agentes livres como no nm-connect (29/10/2026).
 
 ## Definição do dono
 
