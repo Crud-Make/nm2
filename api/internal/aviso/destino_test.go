@@ -82,3 +82,14 @@ func TestDestino_AvisoDaPlataformaDizQueOSuporteFoiAvisado(t *testing.T) {
 		t.Errorf("base sem chave, dono: destino = %+v, quero /chaves", d)
 	}
 }
+
+// Spec 021, cenário 10: a consulta à equipe abre a conversa, para atendente e admin.
+func TestDestino_ConsultaEquipeAbreAConversa(t *testing.T) {
+	ref := pgtype.UUID{Valid: true, Bytes: [16]byte{3}}
+	for _, p := range []sessao.Papel{sessao.Atendente, sessao.Admin} {
+		d := destino(ConsultaEquipe, ref, "", sessao.Identidade{Papel: p})
+		if d.Rota != "/caixa?conversa="+ref.String() || d.Rotulo != "Abrir conversa" || d.SemPermissao {
+			t.Errorf("destino da consulta para %s = %+v, quero /caixa?conversa=%s", p, d, ref.String())
+		}
+	}
+}

@@ -39,12 +39,14 @@ const (
 	FalarComCliente       Tipo = "falar_com_cliente"
 	LigarProcesso         Tipo = "ligar_processo"
 	AvisoSemTemplate      Tipo = "aviso_sem_template"
+	// ConsultaEquipe: o agente pediu ajuda à equipe sem passar a conversa (spec 021); RefID = id da conversa.
+	ConsultaEquipe Tipo = "consulta_equipe"
 )
 
 var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, AgenteFalhou,
 	AgenteLimite, WebhookPausado, AutomacaoFalhando, MinutaFalhou, OcrIndisponivel,
 	ConhecimentoSemChave, PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso,
-	AvisoSemTemplate}
+	AvisoSemTemplate, ConsultaEquipe}
 
 func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
 
