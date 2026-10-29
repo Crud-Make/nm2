@@ -69,3 +69,20 @@ export function iniciais(nome: string): string {
   const letras = (partes[0]?.[0] ?? "") + (partes.length > 1 ? (partes.at(-1)?.[0] ?? "") : "");
   return letras.toUpperCase() || "#";
 }
+
+const dataEHora = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "America/Sao_Paulo",
+});
+
+// "30/10/2026 às 09:00", no fuso do escritório
+export function dataEHoraDoEscritorio(iso: string): string {
+  const partes = Object.fromEntries(
+    dataEHora.formatToParts(new Date(iso)).map((parte) => [parte.type, parte.value]),
+  );
+  return `${partes.day}/${partes.month}/${partes.year} às ${partes.hour}:${partes.minute}`;
+}
