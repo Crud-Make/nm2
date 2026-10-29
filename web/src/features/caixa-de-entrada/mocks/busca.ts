@@ -31,12 +31,14 @@ export function combinaComAuxiliares(conversa: ConversaResumo, busca: URLSearchP
   const canal = busca.get("canal");
   const numero = busca.get("numero");
   const tipo = busca.get("tipo");
+  const agente = busca.get("agente");
   return (
     (canal === null || conversa.canal === canal) &&
     (busca.get("naoLidas") !== "true" || conversa.naoLidas > 0) &&
     (tipo === null || conversa.tipoContato === tipo) &&
     (busca.get("parada") !== "true" || conversa.parada !== undefined) &&
     (numero === null || numeroDaConversa(conversa) === numero) &&
+    (agente === null || conversa.agente?.id === agente) &&
     combinaComEtiquetas(conversa, busca)
   );
 }

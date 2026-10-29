@@ -91,3 +91,13 @@ describe("consulta aberta na URL (spec 021)", () => {
     expect(SEM_FILTROS).toHaveProperty("comConsulta", undefined);
   });
 });
+
+describe("agente na URL (spec 029, cenário 15)", () => {
+  it("só uuid vale; outro texto vira sem filtro e o agente conta como filtro", () => {
+    const id = "0199a1f0-0000-7000-8000-0000000000b1";
+    expect(validarBusca({ agente: id }).agente).toBe(id);
+    expect(validarBusca({ agente: "trabalhista" }).agente).toBeUndefined();
+    expect(haFiltro({ aba: "fila", agente: id })).toBe(true);
+    expect(SEM_FILTROS).toHaveProperty("agente", undefined);
+  });
+});

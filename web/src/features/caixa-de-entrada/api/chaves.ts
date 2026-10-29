@@ -15,11 +15,24 @@ export const chaves = {
     numero,
     etiquetas,
     modoEtiquetas,
+    agente,
   }: FiltrosDaCaixa) =>
     [
       "conversas",
       "lista",
-      { aba, canal, naoLidas, tipo, parada, comConsulta, busca, numero, etiquetas, modoEtiquetas },
+      {
+        aba,
+        canal,
+        naoLidas,
+        tipo,
+        parada,
+        comConsulta,
+        busca,
+        numero,
+        etiquetas,
+        modoEtiquetas,
+        agente,
+      },
     ] as const,
   contagens: ["conversas", "contagem"] as const,
   // a contagem não usa a busca (spec 012, item 7)
@@ -32,16 +45,19 @@ export const chaves = {
     numero,
     etiquetas,
     modoEtiquetas,
+    agente,
   }: FiltrosDaCaixa) =>
     [
       "conversas",
       "contagem",
-      { canal, naoLidas, tipo, parada, comConsulta, numero, etiquetas, modoEtiquetas },
+      { canal, naoLidas, tipo, parada, comConsulta, numero, etiquetas, modoEtiquetas, agente },
     ] as const,
   conversa: (id: string) => ["conversas", "item", id] as const,
   mensagens: (id: string) => ["conversas", "item", id, "mensagens"] as const,
   etiquetasEmUso: ["etiquetas"] as const,
   numeros: ["whatsapp", "numeros"] as const,
+  // sob "agentes": criar ou arquivar na tela Agente invalida esta lista também
+  agentesCriados: ["agentes", "criados"] as const,
 };
 
 // reserva do tempo real: o SSE antecipa, e se um aviso se perder a releitura a cada 15 s acerta (spec 003, cenário 20)
