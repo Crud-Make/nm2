@@ -99,7 +99,7 @@ func (t *Turno) abrirRetorno(ctx context.Context, tenant pgtype.UUID, r Retorno)
 	if e.saidas, err = conversa.UltimasSaidas(ctx, t.Pool, tenant, r.ConversaID); err != nil {
 		return nil, fmt.Errorf("últimas saídas: %w", err)
 	}
-	return e, nil
+	return e, t.lerConsulta(ctx, e) // a consulta aberta libera a promessa de verificar (spec 021)
 }
 
 // filtroDoDisparo: no retorno a última mensagem ser nossa é o normal; só canal, atendimento e bloqueio param.

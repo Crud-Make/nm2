@@ -49,6 +49,9 @@ var ferramentas = []ia.Ferramenta{
 	retornoAgendar,
 	retornoRemarcar,
 	retornoCancelar,
+	consultaAbrir,
+	consultaAtualizar,
+	consultaFechar,
 }
 
 // executar roda as chamadas na ordem; depois que o turno termina (passou, saiu da IA), as seguintes não rodam.
@@ -102,6 +105,9 @@ func (t *Turno) chamar(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resul
 		return t.confirmar(ctx, e, c.Entrada)
 	case ferramentaProcessos:
 		return t.consultarAndamento(ctx, e)
+	}
+	if r, deConsulta, err := t.chamarConsulta(ctx, e, c); deConsulta {
+		return r, err
 	}
 	return t.chamarRetorno(ctx, e, c)
 }
