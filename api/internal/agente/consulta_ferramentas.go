@@ -46,21 +46,17 @@ const (
 	semConsultaParaOModelo   = "Não há consulta aberta nesta conversa."
 )
 
-// chamarConsulta executa as três ferramentas da consulta; ok=false quando o nome não é delas.
-func (t *Turno) chamarConsulta(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resultado, bool, error) {
-	var r ia.Resultado
-	var err error
+// chamarConsulta executa as três ferramentas da consulta; os outros nomes seguem para as do retorno.
+func (t *Turno) chamarConsulta(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resultado, error) {
 	switch c.Nome {
 	case ferramentaConsultarEquipe:
-		r, err = t.abrirConsultaNoTurno(ctx, e, c.Entrada)
+		return t.abrirConsultaNoTurno(ctx, e, c.Entrada)
 	case ferramentaAtualizarConsulta:
-		r, err = t.mudarConsultaNoTurno(ctx, e, c.Entrada, "texto", AtualizarConsulta, "Consulta atualizada; a equipe vai responder.")
+		return t.mudarConsultaNoTurno(ctx, e, c.Entrada, "texto", AtualizarConsulta, "Consulta atualizada; a equipe vai responder.")
 	case ferramentaFecharConsulta:
-		r, err = t.mudarConsultaNoTurno(ctx, e, c.Entrada, "motivo", FecharConsulta, "Consulta fechada.")
-	default:
-		return ia.Resultado{}, false, nil
+		return t.mudarConsultaNoTurno(ctx, e, c.Entrada, "motivo", FecharConsulta, "Consulta fechada.")
 	}
-	return r, true, err
+	return t.chamarRetorno(ctx, e, c)
 }
 
 // abrirConsultaNoTurno abre pela mesma função da rota; o turno continua (cenário 1).

@@ -49,12 +49,10 @@ func transicionar(ctx context.Context, pool *pgxpool.Pool, p PedidoMudanca, tipo
 	mudar func(*db.Queries) (db.Consulta, error)) (Consulta, error) {
 	var out Consulta
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		q := db.New(tx)
-		if _, err := q.VerConsulta(ctx, db.VerConsultaParams{TenantID: p.Tenant, ID: p.Consulta}); errors.Is(err, pgx.ErrNoRows) {
-			return ErrConsultaNaoEncontrada
-		} else if err != nil {
-			return fmt.Errorf("ver consulta: %w", err)
+		if err := consultaDoTenant(ctx, tx, p.Tenant, p.Consulta); err != nil {
+			return err
 		}
+		q := db.New(tx)
 		c, err := mudar(q)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrConsultaForaDoEstado

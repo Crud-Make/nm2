@@ -30,7 +30,7 @@ func (t *Turno) pedido(e *execucao, material bool) ia.Pedido {
 	return ia.Pedido{
 		Modelo:      ia.ModeloConversa,
 		Estavel:     regras + "\n\n" + e.papel.Instrucoes,
-		Volatil:     volatil(e.c, t.agora()) + blocoDoRetorno(e, t.agora()) + blocoDaConsulta(e),
+		Volatil:     volatil(e.c, t.agora()) + blocoDoRetorno(e, t.agora()) + blocoDaConsulta(e) + blocoDaResposta(e),
 		Mensagens:   historico(e.c.Mensagens),
 		Ferramentas: fs,
 		MaxTokens:   maxTokensResposta,
