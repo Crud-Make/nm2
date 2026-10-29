@@ -2163,7 +2163,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 2048 }
       x-externos: []
-      x-agente: { ferramenta: fechar_consulta, autonomia: executar, descricao: "Fecha a consulta aberta quando o cliente resolveu sozinho", evento: consulta.respondida.v1 }
+      x-agente: { ferramenta: fechar_consulta, autonomia: executar, descricao: "Fecha a consulta aberta quando o cliente resolveu sozinho", evento: consulta.fechada.v1 }
       requestBody:
         required: true
         content:
