@@ -19,6 +19,7 @@ export const nomeDoTipo: Record<Aviso["tipo"], string> = {
   falar_com_cliente: "Fale com o cliente",
   ligar_processo: "Ligar processo ao cliente",
   aviso_sem_template: "Aviso ao cliente sem template",
+  consulta_equipe: "Consulta à equipe",
 };
 
 export const nomeDaGravidade: Record<Aviso["gravidade"], string> = {
