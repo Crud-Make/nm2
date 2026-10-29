@@ -159,9 +159,16 @@ func (q *Queries) ContatosPeloNome(ctx context.Context, arg ContatosPeloNomePara
 }
 
 const definirCpf = `-- name: DefinirCpf :one
-UPDATE contatos SET cpf_hash = $1, cpf_final = $2
-WHERE tenant_id = $3 AND id = $4
-RETURNING cpf_final
+WITH antes AS (
+    SELECT a.cpf_hash FROM contatos a WHERE a.tenant_id = $3 AND a.id = $4
+), limpa AS (
+    UPDATE conversas cv SET cpf_confirmado_ate = NULL, tentativas_cpf = 0, cpf_bloqueado_ate = NULL
+    WHERE cv.tenant_id = $3 AND cv.contato_id = $4
+      AND (SELECT cpf_hash FROM antes) IS DISTINCT FROM $1::bytea
+)
+UPDATE contatos c SET cpf_hash = $1, cpf_final = $2
+WHERE c.tenant_id = $3 AND c.id = $4
+RETURNING c.cpf_final
 `
 
 type DefinirCpfParams struct {
@@ -172,6 +179,10 @@ type DefinirCpfParams struct {
 }
 
 // Spec 026, cenário 11: só o HMAC e os 2 últimos dígitos. Sem linha de volta: o contato não é do tenant.
+// CPF trocado derruba a confirmação das conversas do contato no mesmo comando: a confirmação velha valia para o CPF
+// antigo. conversas é do módulo conversa, que importa contato (chamar conversa daqui faria ciclo); como o JOIN em
+// contatos da ListarConversas (conversa), a exceção é declarada e fica só nas três colunas do CPF.
+// antes lê a foto do começo do comando (sem FOR UPDATE: a linha que o próprio UPDATE trava some do FOR UPDATE).
 func (q *Queries) DefinirCpf(ctx context.Context, arg DefinirCpfParams) (pgtype.Text, error) {
 	row := q.db.QueryRow(ctx, definirCpf,
 		arg.CpfHash,

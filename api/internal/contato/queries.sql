@@ -49,9 +49,20 @@ SELECT id, canal, id_externo, nome FROM contatos WHERE tenant_id = @tenant_id AN
 
 -- name: DefinirCpf :one
 -- Spec 026, cenário 11: só o HMAC e os 2 últimos dígitos. Sem linha de volta: o contato não é do tenant.
-UPDATE contatos SET cpf_hash = sqlc.arg(cpf_hash), cpf_final = sqlc.arg(cpf_final)
-WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
-RETURNING cpf_final;
+-- CPF trocado derruba a confirmação das conversas do contato no mesmo comando: a confirmação velha valia para o CPF
+-- antigo. conversas é do módulo conversa, que importa contato (chamar conversa daqui faria ciclo); como o JOIN em
+-- contatos da ListarConversas (conversa), a exceção é declarada e fica só nas três colunas do CPF.
+-- antes lê a foto do começo do comando (sem FOR UPDATE: a linha que o próprio UPDATE trava some do FOR UPDATE).
+WITH antes AS (
+    SELECT a.cpf_hash FROM contatos a WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(id)
+), limpa AS (
+    UPDATE conversas cv SET cpf_confirmado_ate = NULL, tentativas_cpf = 0, cpf_bloqueado_ate = NULL
+    WHERE cv.tenant_id = sqlc.arg(tenant_id) AND cv.contato_id = sqlc.arg(id)
+      AND (SELECT cpf_hash FROM antes) IS DISTINCT FROM sqlc.arg(cpf_hash)::bytea
+)
+UPDATE contatos c SET cpf_hash = sqlc.arg(cpf_hash), cpf_final = sqlc.arg(cpf_final)
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id)
+RETURNING c.cpf_final;
 
 -- name: ContatosPeloCpf :many
 -- Cenário 29a: até 2, para saber se o CPF do texto aponta um contato só.
