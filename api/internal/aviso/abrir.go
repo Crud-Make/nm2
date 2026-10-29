@@ -15,7 +15,9 @@ import (
 // ErrTipoInvalido indica tipo ou gravidade fora da lista fechada.
 var ErrTipoInvalido = errors.New("aviso: tipo ou gravidade invalido")
 
-// Novo descreve o aviso; Titulo e Corpo nunca levam dado pessoal do cliente.
+// Novo descreve o aviso; Titulo e Corpo não levam dado pessoal do cliente. Exceção: o nome, quando a spec pede (o
+// "Ligar o processo a quem?" da spec 026, cenário 29a, lista os candidatos); CPF, telefone e e-mail nunca. O log
+// aviso.aberto.v1 não grava título nem corpo.
 type Novo struct {
 	TenantID  pgtype.UUID
 	Tipo      Tipo

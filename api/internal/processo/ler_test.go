@@ -79,8 +79,12 @@ func tokenValido() microsoft.Token {
 	return microsoft.Token{Acesso: "acesso", Renovacao: "renova", ExpiraEm: time.Now().Add(time.Hour)}
 }
 
+// folgaDoRelogio põe o e-mail do teste depois da conexão, cujo ler_desde vem do now() do Postgres: com o relógio do
+// banco adiantado em relação ao do teste (Postgres remoto), time.Now() cairia antes da conexão e o e-mail seria ignorado.
+const folgaDoRelogio = time.Minute
+
 func email(id, assunto, texto string) microsoft.Email {
-	return microsoft.Email{ID: id, Remetente: "intimacao@tjsp.jus.br", Assunto: assunto, Texto: texto, RecebidoEm: time.Now()}
+	return microsoft.Email{ID: id, Remetente: "intimacao@tjsp.jus.br", Assunto: assunto, Texto: texto, RecebidoEm: time.Now().Add(folgaDoRelogio)}
 }
 
 // movimentacoes devolve email → "cnj com-cliente|sem-cliente" do tenant do cenário.

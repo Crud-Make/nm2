@@ -87,7 +87,7 @@ WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(id);
 -- A equipe liga ou troca o cliente; a FK (tenant_id, contato_id) recusa contato de outro tenant.
 UPDATE processos SET contato_id = sqlc.arg(contato_id), ligado_por = 'equipe'
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
-RETURNING id, numero_cnj;
+RETURNING id, numero_cnj, situacao, segredo_justica;
 
 -- name: AvisarProcessoLigado :exec
 SELECT pg_notify('conversas', json_build_object(

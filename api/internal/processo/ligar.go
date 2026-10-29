@@ -6,11 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
+	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/processo/internal/db"
@@ -30,8 +34,9 @@ type Ligado struct {
 }
 
 // LigarAoCliente liga o processo inteiro ao contato; ligar de novo troca o cliente. Processo ou contato de outro
-// tenant dão ErrNaoEncontrada. O aviso sai na mesma transação do UPDATE.
-func LigarAoCliente(ctx context.Context, pool *pgxpool.Pool, tenantID, processoID, contatoID pgtype.UUID) (Ligado, error) {
+// tenant dão ErrNaoEncontrada. O aviso em tempo real, o fim do "Ligar a quem?" e o Aviso ao cliente das leituras que
+// esperavam o cliente saem na mesma transação do UPDATE (spec 026, cenário 29a).
+func LigarAoCliente(ctx context.Context, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], tenantID, processoID, contatoID pgtype.UUID) (Ligado, error) {
 	nomes, err := contato.Nomes(ctx, pool, tenantID, []pgtype.UUID{contatoID})
 	if err != nil {
 		return Ligado{}, err
@@ -40,29 +45,61 @@ func LigarAoCliente(ctx context.Context, pool *pgxpool.Pool, tenantID, processoI
 	if !achou {
 		return Ligado{}, ErrNaoEncontrada
 	}
-	tx, err := pool.Begin(ctx)
+	var p db.LigarProcessoRow
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		p, err = ligarNaTransacao(ctx, tx, fila, tenantID, processoID, contatoID)
+		return err
+	})
 	if err != nil {
-		return Ligado{}, fmt.Errorf("abrir transação: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck // depois do commit não faz nada
-	q := db.New(tx)
-	p, err := q.LigarProcesso(ctx, db.LigarProcessoParams{TenantID: tenantID, ID: processoID, ContatoID: contatoID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Ligado{}, ErrNaoEncontrada
-	}
-	if err != nil {
-		return Ligado{}, fmt.Errorf("ligar processo: %w", err)
-	}
-	if err := q.AvisarProcessoLigado(ctx, db.AvisarProcessoLigadoParams{TenantID: tenantID, ProcessoID: processoID}); err != nil {
-		return Ligado{}, fmt.Errorf("avisar %s: %w", AvisoProcessoLigado, err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return Ligado{}, fmt.Errorf("gravar ligação: %w", err)
+		return Ligado{}, err
 	}
 	return Ligado{ID: p.ID, NumeroCNJ: p.NumeroCnj, Cliente: Cliente{ID: contatoID, Nome: nome}}, nil
 }
 
-func ligarHTTP(pool *pgxpool.Pool) http.HandlerFunc {
+func ligarNaTransacao(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], tenantID, processoID, contatoID pgtype.UUID) (db.LigarProcessoRow, error) {
+	q := db.New(tx)
+	p, err := q.LigarProcesso(ctx, db.LigarProcessoParams{TenantID: tenantID, ID: processoID, ContatoID: contatoID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return p, ErrNaoEncontrada
+	}
+	if err != nil {
+		return p, fmt.Errorf("ligar processo: %w", err)
+	}
+	if err := q.AvisarProcessoLigado(ctx, db.AvisarProcessoLigadoParams{TenantID: tenantID, ProcessoID: processoID}); err != nil {
+		return p, fmt.Errorf("avisar %s: %w", AvisoProcessoLigado, err)
+	}
+	if err := aviso.Resolver(ctx, tx, tenantID, aviso.LigarProcesso, processoID); err != nil {
+		return p, err
+	}
+	if p.Situacao != "ativo" || p.SegredoJustica {
+		return p, nil
+	}
+	return p, avisarPendentes(ctx, tx, fila, tenantID, processoID)
+}
+
+// avisarPendentes enfileira o Aviso ao cliente das leituras lidas que esperavam o cliente: um job por dia, porque o
+// Aviso junta as do mesmo dia (cenário 34); as de mérito ficam com o advogado (cenário 32).
+func avisarPendentes(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], tenantID, processoID pgtype.UUID) error {
+	ls, err := db.New(tx).LeiturasParaAvisar(ctx, db.LeiturasParaAvisarParams{TenantID: tenantID, ProcessoID: processoID})
+	if err != nil {
+		return fmt.Errorf("leituras para avisar: %w", err)
+	}
+	var dias []time.Time
+	for _, l := range ls {
+		d := l.DataMovimento.Time
+		if slices.Contains(tiposDeMerito, l.Tipo.String) || slices.ContainsFunc(dias, d.Equal) {
+			continue
+		}
+		dias = append(dias, d)
+		args := AvisarMovimentacaoArgs{TenantID: tenantID.String(), MovimentacaoID: l.MovimentacaoID.String()}
+		if _, err := fila.InsertTx(ctx, tx, args, nil); err != nil {
+			return fmt.Errorf("enfileirar aviso ao cliente: %w", err)
+		}
+	}
+	return nil
+}
+
+func ligarHTTP(pool *pgxpool.Pool, fila *river.Client[pgx.Tx]) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := idDaRota(w, r)
 		if !ok {
@@ -85,7 +122,7 @@ func ligarHTTP(pool *pgxpool.Pool) http.HandlerFunc {
 			sessao.Problema(w, http.StatusBadRequest, "contato invalido")
 			return
 		}
-		l, err := LigarAoCliente(r.Context(), pool, tenant, id, contatoID)
+		l, err := LigarAoCliente(r.Context(), pool, fila, tenant, id, contatoID)
 		if errors.Is(err, ErrNaoEncontrada) {
 			sessao.Problema(w, http.StatusNotFound, "processo ou contato nao encontrado")
 			return

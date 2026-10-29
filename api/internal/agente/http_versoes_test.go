@@ -160,6 +160,8 @@ func TestReguaDoRascunho(t *testing.T) {
 		{"repetida", "atendimento", rascunho(instrucoesNovas, "Divórcio", "divorcio!"), "palavras"},
 		{"do nicho", "atendimento", rascunho(instrucoesNovas, strings.ToUpper(nichoDeTeste.Palavras[0])), "palavras"},
 		{"operador com palavras", "operador", rascunho(instrucoesNovas, "divórcio"), "palavras"},
+		{"leitor com palavras", PapelLeitor, rascunho(instrucoesNovas, "divórcio"), "palavras"},
+		{"aviso com palavras", PapelAvisoCliente, rascunho(instrucoesNovas, "divórcio"), "palavras"},
 	}
 	for _, c := range casos {
 		if d := a.detalhe(t, http.MethodPut, "/v1/agentes/"+c.papel+"/rascunho", "admin-a", c.corpo, 400); !strings.HasPrefix(d, c.campo+":") {
@@ -169,6 +171,9 @@ func TestReguaDoRascunho(t *testing.T) {
 	a.agente(t, http.MethodPut, "/v1/agentes/atendimento/rascunho", "admin-a", rascunho(instrucoesNovas, vinteUma[:20]...), 200)
 	if g := a.listar(t, "admin-a")[PapelOperador]; g.Rascunho != nil {
 		t.Error("operador ganhou rascunho recusado")
+	}
+	for _, papel := range []string{PapelOperador, PapelLeitor, PapelAvisoCliente} { // sem palavras, a régua aceita
+		a.agente(t, http.MethodPut, "/v1/agentes/"+papel+"/rascunho", "admin-a", rascunho(instrucoesNovas), 200)
 	}
 }
 

@@ -709,7 +709,7 @@ func (q *Queries) LigarPeloAgente(ctx context.Context, arg LigarPeloAgenteParams
 const ligarProcesso = `-- name: LigarProcesso :one
 UPDATE processos SET contato_id = $1, ligado_por = 'equipe'
 WHERE tenant_id = $2 AND id = $3
-RETURNING id, numero_cnj
+RETURNING id, numero_cnj, situacao, segredo_justica
 `
 
 type LigarProcessoParams struct {
@@ -719,15 +719,22 @@ type LigarProcessoParams struct {
 }
 
 type LigarProcessoRow struct {
-	ID        pgtype.UUID
-	NumeroCnj string
+	ID             pgtype.UUID
+	NumeroCnj      string
+	Situacao       string
+	SegredoJustica bool
 }
 
 // A equipe liga ou troca o cliente; a FK (tenant_id, contato_id) recusa contato de outro tenant.
 func (q *Queries) LigarProcesso(ctx context.Context, arg LigarProcessoParams) (LigarProcessoRow, error) {
 	row := q.db.QueryRow(ctx, ligarProcesso, arg.ContatoID, arg.TenantID, arg.ID)
 	var i LigarProcessoRow
-	err := row.Scan(&i.ID, &i.NumeroCnj)
+	err := row.Scan(
+		&i.ID,
+		&i.NumeroCnj,
+		&i.Situacao,
+		&i.SegredoJustica,
+	)
 	return i, err
 }
 
