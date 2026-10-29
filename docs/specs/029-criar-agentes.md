@@ -1,6 +1,6 @@
 # 029 — Criar agentes
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 29/10/2026 ("sim", ao resumo com o que fica de fora)
 - **Substitui a 020** (agentes por área), aprovada em 25/10 com a escolha "um por área"; esta troca por agentes livres.
 
 **Fica de fora o que o nm-connect tinha:** escolher provedor, modelo e chave por agente (aqui é o Claude da plataforma,
