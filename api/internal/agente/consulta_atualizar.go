@@ -43,8 +43,7 @@ func AtualizarConsulta(ctx context.Context, pool *pgxpool.Pool, p PedidoMudanca)
 	return c, nil
 }
 
-// transicionar confere a consulta no escritório (404), aplica o UPDATE condicional (sem linha = 409) e grava o evento.
-// Na volta a aguardar a equipe, abre o aviso; ao fechar, resolve.
+// transicionar: consulta de outro escritório é 404; UPDATE condicional sem linha é 409.
 func transicionar(ctx context.Context, pool *pgxpool.Pool, p PedidoMudanca, tipo string,
 	mudar func(*db.Queries) (db.Consulta, error)) (Consulta, error) {
 	var out Consulta

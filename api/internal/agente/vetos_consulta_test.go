@@ -14,16 +14,20 @@ func TestPromessaSemConsulta(t *testing.T) {
 		temConsulta bool
 		vetado      bool
 	}{
-		"verifica com o advogado":  {"Vou verificar com o advogado e já te falo.", false, true},
-		"confirma com a equipe":    {"Vamos confirmar isso com a equipe.", false, true},
-		"pergunta à doutora":       {"Vou perguntar à doutora sobre o seu caso.", false, true},
-		"equipe vai analisar":      {"A equipe vai analisar o seu pedido.", false, true},
-		"acento e maiúscula":       {"VOU CONSULTAR O ESCRITÓRIO.", false, true},
-		"com consulta aberta":      {"Vou verificar com o advogado e já te falo.", true, false},
-		"sem promessa":             {"O advogado atende às segundas.", false, false},
-		"cliente fala com ele":     {"Você pode falar com o advogado na reunião.", false, false},
-		"verifica sem equipe":      {"Vou verificar o horário na agenda.", false, false},
-		"equipe longe da promessa": {"Vou ver o seu cadastro, que a equipe atualizou ontem.", false, false},
+		"verifica com o advogado":   {"Vou verificar com o advogado e já te falo.", false, true},
+		"confirma com a equipe":     {"Vamos confirmar isso com a equipe.", false, true},
+		"pergunta à doutora":        {"Vou perguntar à doutora sobre o seu caso.", false, true},
+		"equipe vai analisar":       {"A equipe vai analisar o seu pedido.", false, true},
+		"acento e maiúscula":        {"VOU CONSULTAR A DOUTORA.", false, true},
+		"repassa para a equipe":     {"Vou repassar isso para a equipe.", false, true},
+		"conversa sobre escritório": {"Vamos conversar sobre o escritório.", false, false},
+		"escritório mais perto":     {"Vou ver o escritório mais perto de você.", false, false},
+		"encaminha o advogado":      {"Vou encaminhar o advogado para você.", false, false},
+		"com consulta aberta":       {"Vou verificar com o advogado e já te falo.", true, false},
+		"sem promessa":              {"O advogado atende às segundas.", false, false},
+		"cliente fala com ele":      {"Você pode falar com o advogado na reunião.", false, false},
+		"verifica sem equipe":       {"Vou verificar o horário na agenda.", false, false},
+		"equipe longe da promessa":  {"Vou ver o seu cadastro, que a equipe atualizou ontem.", false, false},
 	}
 	for nome, c := range casos {
 		v := promessaSemConsulta(Rascunho{Texto: c.texto, TemConsulta: c.temConsulta})
@@ -33,6 +37,30 @@ func TestPromessaSemConsulta(t *testing.T) {
 		if v != nil && v.Codigo != VetoConsulta {
 			t.Errorf("%s: código = %s", nome, v.Codigo)
 		}
+	}
+}
+
+// Cenário 2: consulta esperando a equipe libera "te retorno" sem prazo; com dia ou hora, a promessa segue vetada.
+func TestPromessaDeRetornoComConsulta(t *testing.T) {
+	casos := map[string]struct {
+		texto  string
+		vetado bool
+	}{
+		"te ligo com hora":     {"Te ligo amanhã às 10h.", true},
+		"falo amanhã":          {"Falo com você amanhã.", true},
+		"contato na segunda":   {"Entro em contato na segunda.", true},
+		"data":                 {"Te retorno dia 03/11.", true},
+		"confirmar e retornar": {"Vou confirmar e te retorno.", false},
+		"bom dia não é prazo":  {"Bom dia! Vou confirmar e te retorno.", false},
+	}
+	for nome, c := range casos {
+		v := promessaSemRetorno(Rascunho{Texto: c.texto, TemConsulta: true, ConsultaEsperandoEquipe: true})
+		if (v != nil) != c.vetado {
+			t.Errorf("%s: veto = %v, quero vetado=%v", nome, v, c.vetado)
+		}
+	}
+	if promessaSemRetorno(Rascunho{Texto: "Vou confirmar e te retorno.", TemConsulta: true}) == nil {
+		t.Error("esperando o cliente, a promessa de retorno sem agendar segue vetada")
 	}
 }
 

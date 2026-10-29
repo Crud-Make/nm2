@@ -7,11 +7,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// Eventos da consulta à equipe (spec 021, "Valor e medição"): só ids e códigos, nunca texto nem dado pessoal.
+// Eventos de log da consulta (spec 021): só ids e códigos.
 const (
 	EventoConsultaAberta     = "consulta.aberta.v1"
 	EventoConsultaAtualizada = "consulta.atualizada.v1"
 	EventoConsultaRespondida = "consulta.respondida.v1"
+	EventoConsultaFechada    = "consulta.fechada.v1"
 )
 
 // Estados da consulta (seção "Dados"): as duas primeiras são abertas, as outras fechadas.

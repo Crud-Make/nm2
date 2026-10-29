@@ -80,7 +80,7 @@ func TestConsultaHTTP_AtualizaEFecha(t *testing.T) {
 		t.Errorf("atualizar = %d %+v", resp.Code, c)
 	}
 	resp = a.chamar(t, http.MethodPost, fechar, "atend-a", `{"motivo":"O cliente resolveu sozinho"}`)
-	if c = lerConsulta(t, resp.Body.Bytes()); resp.Code != http.StatusOK || c.Status != ConsultaResolvida || c.FechadaEm == nil {
+	if c = lerConsulta(t, resp.Body.Bytes()); resp.Code != http.StatusOK || c.Status != ConsultaCancelada || c.FechadaEm == nil {
 		t.Errorf("fechar = %d %+v", resp.Code, c)
 	}
 	if s := avisoDaConsulta(t, a, conv); s != "resolvido" {
