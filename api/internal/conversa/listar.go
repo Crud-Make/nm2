@@ -169,7 +169,7 @@ func buscarFila(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filt
 	linhas, err := q.ListarFila(ctx, db.ListarFilaParams{
 		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
 		Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu,
-		Tipo: textoOuNulo(f.Tipo), Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,
+		Tipo: textoOuNulo(f.Tipo), ComConsulta: f.ComConsulta, Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listar fila: %w", err)
