@@ -264,3 +264,50 @@ ORDER BY u.vezes DESC, u.nome;
 
 -- name: IDDoPapel :one
 SELECT id FROM agentes WHERE tenant_id = @tenant_id AND papel = @papel;
+
+-- name: AgendarRetorno :one
+-- Spec 028, cenários 1 e 3: sem linha de volta, a conversa já tem um retorno vivo (409; VerRetornoVivo diz a data).
+INSERT INTO retornos (tenant_id, conversa_id, motivo, prometido, para_quando, agendado_por_usuario)
+VALUES (@tenant_id, @conversa_id, @motivo, @prometido, @para_quando, sqlc.narg(agendado_por_usuario))
+ON CONFLICT (tenant_id, conversa_id) WHERE disparado_em IS NULL AND cancelado_em IS NULL DO NOTHING
+RETURNING *;
+
+-- name: RemarcarRetorno :one
+-- Cenário 3: muda só o vivo; sem linha, não há retorno vivo (404) ou o disparo ganhou a corrida.
+UPDATE retornos
+SET motivo = @motivo, prometido = @prometido, para_quando = @para_quando, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND disparado_em IS NULL AND cancelado_em IS NULL
+RETURNING *;
+
+-- name: VerRetornoVivo :one
+SELECT * FROM retornos
+WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND disparado_em IS NULL AND cancelado_em IS NULL;
+
+-- name: CancelarRetorno :one
+-- Cenários 9 e 12: cancelado_por_usuario nulo = o agente cancelou. Sem linha, não há vivo: o disparo ganhou a corrida.
+UPDATE retornos
+SET cancelado_em = now(), motivo_cancelamento = @motivo::text, cancelado_por_usuario = sqlc.narg(cancelado_por_usuario),
+    atualizado_em = now()
+WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND disparado_em IS NULL AND cancelado_em IS NULL
+RETURNING *;
+
+-- name: MarcarRetornoDisparado :one
+-- Cenário 5, no job: só o vivo já vencido (um job antigo de retorno remarcado para depois não dispara). Sem linha, não dispara.
+UPDATE retornos
+SET disparado_em = now(), atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND disparado_em IS NULL AND cancelado_em IS NULL AND para_quando <= now()
+RETURNING *;
+
+-- name: CancelarRetornosDaConversa :many
+-- Cenário 10 (equipe assumiu, opt-out, bloqueio): cancela o vivo, se houver, e devolve o que cancelou para o evento.
+UPDATE retornos
+SET cancelado_em = now(), motivo_cancelamento = @motivo::text, cancelado_por_usuario = sqlc.narg(cancelado_por_usuario),
+    atualizado_em = now()
+WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND disparado_em IS NULL AND cancelado_em IS NULL
+RETURNING id, conversa_id;
+
+-- name: ConversasComRetornoRecente :many
+-- Cenário 11: das conversas da página, as que a automação "sem resposta" não cobra (retorno vivo ou disparado há < 24 h).
+SELECT DISTINCT conversa_id FROM retornos
+WHERE tenant_id = @tenant_id AND conversa_id = ANY (@conversa_ids::uuid[]) AND cancelado_em IS NULL
+  AND (disparado_em IS NULL OR disparado_em > now() - interval '24 hours');
