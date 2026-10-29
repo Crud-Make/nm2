@@ -32,6 +32,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	ligarAgentes(cfg, workers, pool, e, m)
 	river.AddWorker(workers, minutas.NewGerador(m.minutas))
 	river.AddWorker(workers, minutas.NovoExtrator(m.arquivos))
+	river.AddWorker(workers, minutas.NewRevisor(m.minutas))
 	river.AddWorker(workers, conhecimento.NewIndexador(m.base))
 	email, periodicos, err := ligarLeituraEmail(cfg, pool, workers)
 	if err != nil {

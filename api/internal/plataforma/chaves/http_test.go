@@ -39,7 +39,7 @@ func novoAmbiente(t *testing.T, id sessao.Identidade) *ambiente {
 	}))
 	t.Cleanup(prov.Close)
 	a.m = &Modulo{fonte: novaFonte(a.banco, novaCifra(t), map[Provedor]string{Anthropic: chaveEnv}),
-		testador: provedorHTTP{cliente: prov.Client(), base: map[Provedor]string{Anthropic: prov.URL, OpenAI: prov.URL}}}
+		testador: provedorHTTP{cliente: prov.Client(), base: map[Provedor]string{Anthropic: prov.URL, OpenAI: prov.URL, MinutoNM: prov.URL}}}
 	a.mux = http.NewServeMux()
 	for _, r := range a.m.Rotas(validadorFalso{id: id}) {
 		a.mux.HandleFunc(r.Metodo+" "+r.Caminho, r.Handler)
@@ -165,5 +165,20 @@ func TestTrocar_CorpoChunkedGrandeDa413(t *testing.T) {
 	a.mux.ServeHTTP(resp, req)
 	if resp.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("chunked acima do teto = %d, quero 413", resp.Code)
+	}
+}
+
+// A chave do MinutoNM é da Anthropic, testada como ela, e não mexe na do agente (spec 019, item 19).
+func TestTrocar_ChaveDoMinutoNMSeparada(t *testing.T) {
+	a := novoAmbiente(t, dono)
+	resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/minutonm", `{"chave":"`+chaveTela+`"}`)
+	if resp.Code != http.StatusOK || a.chamadas != 1 {
+		t.Fatalf("PUT minutonm = %d com %d testes no provedor, quero 200 e 1", resp.Code, a.chamadas)
+	}
+	if got := a.m.fonte.De(MinutoNM).Chave(t.Context()); got != chaveTela {
+		t.Errorf("chave do MinutoNM = %q, quero a nova", got)
+	}
+	if got := a.m.fonte.De(Anthropic).Chave(t.Context()); got != chaveEnv {
+		t.Errorf("chave do agente = %q, quero a do .env intacta", got)
 	}
 }

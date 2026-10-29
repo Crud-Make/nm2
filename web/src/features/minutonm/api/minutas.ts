@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
-import { exigir } from "@/api/erro";
+import { ErroDaApi, exigir } from "@/api/erro";
 import type { paths } from "@/api/esquema";
 
 import { chaves } from "./chaves";
@@ -82,5 +82,17 @@ export function useMinuta(id: string) {
       exigir(await cliente.GET("/v1/minutas/{id}", { params: { path: { id } } }), "ler minuta"),
     refetchInterval: (consulta) =>
       consulta.state.data?.estado === "gerando" ? INTERVALO_GERANDO_MS : false,
+  });
+}
+
+// apaga a minuta, as versões e os PDFs que só ela usa; 409 quando é molde de lote
+export function useApagarMinuta() {
+  const invalidar = useInvalidarMinutas();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { response } = await cliente.DELETE("/v1/minutas/{id}", { params: { path: { id } } });
+      if (!response.ok) throw new ErroDaApi(response.status, undefined, "apagar minuta");
+    },
+    onSuccess: invalidar,
   });
 }

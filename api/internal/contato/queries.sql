@@ -61,7 +61,7 @@ ORDER BY id
 LIMIT 2;
 
 -- name: ContatosPeloNome :many
--- Cenário 29a: nome completo igual sem acento, sem caixa e com espaços únicos dos dois lados (nome_normalizado, 0058);
+-- Cenário 29a: nome completo igual sem acento, sem caixa e com espaços únicos dos dois lados (nome_normalizado, 0060);
 -- até 2, para saber se é único. Nome vazio não bate com ninguém.
 SELECT id, nome FROM contatos
 WHERE tenant_id = sqlc.arg(tenant_id) AND nome_normalizado(nome) = nome_normalizado(sqlc.arg(nome)::text)

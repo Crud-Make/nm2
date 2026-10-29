@@ -17,13 +17,14 @@ import (
 // Provedor é de quem é a chave.
 type Provedor string
 
-// Os dois provedores da spec 025 ("as 2").
+// Os provedores da spec 025 ("as 2") e a chave própria do MinutoNM, também da Anthropic (spec 019, item 19).
 const (
 	Anthropic Provedor = "anthropic"
 	OpenAI    Provedor = "openai"
+	MinutoNM  Provedor = "minutonm"
 )
 
-var provedores = []Provedor{Anthropic, OpenAI}
+var provedores = []Provedor{Anthropic, OpenAI, MinutoNM}
 
 // Origem é de onde vem a chave em uso.
 type Origem string

@@ -7,11 +7,11 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MenuLateral } from "./menu-lateral";
 
-function montar({ recolhido = false, rota = "/caixa?aba=fila" } = {}) {
+function montar({ recolhido = false, rota = "/caixa?aba=fila", aoSair = () => {} } = {}) {
   const raiz = createRootRoute({
     component: () => (
       <>
@@ -22,6 +22,8 @@ function montar({ recolhido = false, rota = "/caixa?aba=fila" } = {}) {
           aoFecharComEsc={() => {}}
           aoAlternar={() => {}}
           donoPlataforma={false}
+          aoSair={aoSair}
+          saindo={false}
         />
         <Outlet />
       </>
@@ -114,5 +116,16 @@ describe("MenuLateral", () => {
     montar({ rota: "/caixa?aba=todas" });
     const caixa = await screen.findByRole("link", { name: "Caixa de entrada" });
     expect(caixa.getAttribute("data-status")).toBe("active");
+  });
+
+  it("Sair fica no fim do menu e encerra a sessão", async () => {
+    const aoSair = vi.fn();
+    montar({ aoSair });
+    const menu = await screen.findByRole("navigation", { name: "Menu principal" });
+    const sair = within(menu).getByRole("button", { name: "Sair" });
+    const itens = within(menu).getAllByRole("button");
+    expect(itens.at(-1)).toBe(sair);
+    fireEvent.click(sair);
+    expect(aoSair).toHaveBeenCalledOnce();
   });
 });

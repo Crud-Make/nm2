@@ -136,7 +136,7 @@ type ContatosPeloNomeRow struct {
 	Nome string
 }
 
-// Cenário 29a: nome completo igual sem acento, sem caixa e com espaços únicos dos dois lados (nome_normalizado, 0058);
+// Cenário 29a: nome completo igual sem acento, sem caixa e com espaços únicos dos dois lados (nome_normalizado, 0060);
 // até 2, para saber se é único. Nome vazio não bate com ninguém.
 func (q *Queries) ContatosPeloNome(ctx context.Context, arg ContatosPeloNomeParams) ([]ContatosPeloNomeRow, error) {
 	rows, err := q.db.Query(ctx, contatosPeloNome, arg.TenantID, arg.Nome)

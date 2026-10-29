@@ -197,6 +197,37 @@ jobs:
       - name: Build
         run: pnpm build
 
+  # Decisão 014: na main, com tudo verde, dispara a atualização da VPS na hora. A chave só roda o comando fixo do
+  # authorized_keys (systemctl --user start nm-atualiza.service); se a VPS não responder, o timer de 2 min cobre.
+  publica:
+    needs: [mudou, travas, go-lint, go-vuln, go-test, web]
+    if: >-
+      always() &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled') &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: publica-vps
+      cancel-in-progress: false
+    steps:
+      - name: Disparar a atualização da VPS
+        env:
+          CHAVE: ${{ secrets.VPS_PUBLICA_SSH }}
+        run: |
+          if [ -z "$CHAVE" ]; then
+            echo "Sem o segredo VPS_PUBLICA_SSH: a VPS se atualiza pelo timer." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$CHAVE" > ~/.ssh/publica && chmod 600 ~/.ssh/publica
+          echo '191.252.221.161 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIyZTPylWFPb7182o9EaUxakT3dMbPA1xleLXz5s16k3' > ~/.ssh/known_hosts
+          if ssh -i ~/.ssh/publica -o BatchMode=yes -o ConnectTimeout=20 nm@191.252.221.161; then
+            echo "Atualização da VPS disparada." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "A VPS não respondeu; o timer de 2 min publica." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
   # Último job: só roda se nenhum anterior falhou (pulado por não ser afetado conta como ok).
   # Novos jobs de CI entram no `needs`.
   auto-merge:

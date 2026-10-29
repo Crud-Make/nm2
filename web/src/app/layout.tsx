@@ -4,6 +4,7 @@ import type { Canal, Eu } from "@/api/tipos";
 
 import { Cabecalho } from "./cabecalho";
 import { MenuLateral } from "./menu-lateral";
+import { useSaida } from "./use-saida";
 import { useMenu } from "./use-menu";
 import { useTema } from "./use-tema";
 
@@ -18,6 +19,7 @@ export function Layout({ usuario, canal, children }: Props) {
   const menu = useMenu();
   const refDoBotao = useRef<HTMLButtonElement>(null);
   const tema = useTema();
+  const saida = useSaida();
   const fecharComEsc = () => {
     menu.fecharGaveta();
     refDoBotao.current?.focus();
@@ -40,6 +42,8 @@ export function Layout({ usuario, canal, children }: Props) {
           aoFecharComEsc={fecharComEsc}
           aoAlternar={menu.alternar}
           donoPlataforma={usuario.donoPlataforma === true}
+          aoSair={saida.sair}
+          saindo={saida.saindo}
         />
         <div className="min-w-0 flex-1">{children}</div>
       </div>

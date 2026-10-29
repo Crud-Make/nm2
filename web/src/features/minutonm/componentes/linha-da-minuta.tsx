@@ -4,8 +4,10 @@ import { Button } from "@/ui/button";
 
 import { useDescartarMinuta, useTentarDeNovo, type Minuta } from "../api/minutas";
 import { formatarCusto, formatarDataHora } from "../formatacao";
+import { ApagarMinuta } from "./apagar-minuta";
 import { DetalheDaGeracao } from "./detalhe-da-geracao";
 import { EstadoDaMinuta } from "./estado-da-minuta";
+import { MarcaSigilosa } from "./marca-sigilosa";
 
 export const COLUNAS =
   "grid gap-x-6 gap-y-1 md:grid-cols-[minmax(0,1fr)_minmax(0,12rem)_9rem_6rem_11rem] md:items-center";
@@ -34,6 +36,7 @@ export function LinhaDaMinuta({ minuta, mostrarCliente, aoAbrir, aoAbrirLote }: 
           ) : (
             <p className="truncate font-medium">{minuta.titulo}</p>
           )}
+          {minuta.sigilosa === true && <MarcaSigilosa />}
           {mostrarCliente && minuta.contatoNome !== undefined && (
             <p className="truncate text-sm text-muted-foreground">{minuta.contatoNome}</p>
           )}
@@ -81,6 +84,7 @@ function AcoesDaMinuta({ minuta, aoAbrir, aoAbrirLote }: Omit<Props, "mostrarCli
       {(minuta.estado === "pronta" || minuta.estado === "falhou") && (
         <Descartar minutaId={minuta.id} />
       )}
+      {minuta.estado !== "gerando" && <ApagarMinuta minutaId={minuta.id} />}
       {tentar.isError && (
         <p role="alert" className="w-full text-sm text-destructive">
           Não foi possível pedir de novo. Tente em instantes.

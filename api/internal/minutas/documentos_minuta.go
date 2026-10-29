@@ -31,7 +31,7 @@ func (a *Arquivos) listarDocumentos(w http.ResponseWriter, r *http.Request) {
 	for _, l := range linhas {
 		itens = append(itens, paraJSON(db.ArquivoMinuta{
 			ID: l.ID, ContatoID: contatoID, Tipo: tipoProcesso, NomeArquivo: l.NomeArquivo, Mime: l.Mime,
-			Tamanho: l.Tamanho, Paginas: l.Paginas, Estado: l.Estado, Motivo: l.Motivo, CriadoEm: l.CriadoEm,
+			Tamanho: l.Tamanho, Paginas: l.Paginas, Estado: l.Estado, Motivo: l.Motivo, Sigiloso: l.Sigiloso, CriadoEm: l.CriadoEm,
 		}))
 	}
 	escreverJSONArquivos(w, http.StatusOK, map[string]any{"itens": itens})

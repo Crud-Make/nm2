@@ -8,24 +8,26 @@ interface Props {
   contatoId: string;
   marcados: string[];
   aoMudar: (ids: string[]) => void;
+  sigilosa: boolean;
+  aoMudarSigilo: (sigilosa: boolean) => void;
   aoSeguir: () => void;
 }
 
 // ficha e resumo da conversa entram sozinhos; aqui o advogado só escolhe os PDFs prontos
-export function PassoContexto({ contatoId, marcados, aoMudar, aoSeguir }: Props) {
+export function PassoContexto({ aoSeguir, ...props }: Props) {
   return (
     <div className="space-y-3">
       <p className="text-sm">
         A ficha do cliente e o resumo da conversa já entram no contexto. Marque os documentos do
         processo que a peça deve usar.
       </p>
-      <Documentos contatoId={contatoId} marcados={marcados} aoMudar={aoMudar} />
+      <Documentos {...props} />
       <Button onClick={aoSeguir}>Seguir para o modelo</Button>
     </div>
   );
 }
 
-function Documentos({ contatoId, marcados, aoMudar }: Omit<Props, "aoSeguir">) {
+function Documentos({ contatoId, ...props }: Omit<Props, "aoSeguir">) {
   const consulta = useDocumentos(contatoId);
   if (consulta.isPending) {
     return (
@@ -44,12 +46,21 @@ function Documentos({ contatoId, marcados, aoMudar }: Omit<Props, "aoSeguir">) {
   }
   if (consulta.data.length === 0) {
     return (
-      <EstadoVazio titulo="Nenhum documento do processo">
-        A minuta usa só a ficha e a conversa. Suba o PDF abaixo para incluir o processo.
-      </EstadoVazio>
+      <>
+        <EstadoVazio titulo="Nenhum documento do processo">
+          A minuta usa só a ficha e a conversa. Suba o PDF abaixo para incluir o processo.
+        </EstadoVazio>
+        <SegredoDeJustica {...props} travada={false} />
+      </>
     );
   }
-  return <Marcaveis documentos={consulta.data} marcados={marcados} aoMudar={aoMudar} />;
+  const travada = consulta.data.some((d) => d.sigiloso === true && props.marcados.includes(d.id));
+  return (
+    <>
+      <Marcaveis documentos={consulta.data} marcados={props.marcados} aoMudar={props.aoMudar} />
+      <SegredoDeJustica {...props} travada={travada} />
+    </>
+  );
 }
 
 interface PropsMarcaveis {
@@ -74,11 +85,39 @@ function Marcaveis({ documentos, marcados, aoMudar }: PropsMarcaveis) {
             onChange={(e) => alternar(d.id, e.target.checked)}
           />
           {d.nomeArquivo}
+          {d.sigiloso === true && <span className="text-muted-foreground">· sigiloso</span>}
           {d.estado !== "pronto" && (
             <span className="text-muted-foreground">· {ESTADOS_DO_DOCUMENTO[d.estado]}</span>
           )}
         </label>
       ))}
     </fieldset>
+  );
+}
+
+interface PropsDoSegredo {
+  sigilosa: boolean;
+  aoMudarSigilo: (sigilosa: boolean) => void;
+  travada: boolean;
+}
+
+// documento sigiloso escolhido deixa a minuta sigilosa sem opção de desmarcar
+function SegredoDeJustica({ sigilosa, aoMudarSigilo, travada }: PropsDoSegredo) {
+  return (
+    <div className="space-y-1">
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input
+          type="checkbox"
+          checked={sigilosa || travada}
+          disabled={travada}
+          onChange={(e) => aoMudarSigilo(e.target.checked)}
+        />
+        Segredo de justiça
+      </label>
+      <p className="text-sm text-muted-foreground">
+        Os nomes de terceiros ficam escondidos da IA, e só você e o admin veem a minuta.
+        {travada && " Marcada porque um documento escolhido é sigiloso."}
+      </p>
+    </div>
   );
 }

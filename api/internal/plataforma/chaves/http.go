@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -140,7 +141,7 @@ func (m *Modulo) removerHTTP(w http.ResponseWriter, r *http.Request) {
 
 func provedor(r *http.Request) (Provedor, bool) {
 	p := Provedor(r.PathValue("provedor"))
-	return p, p == Anthropic || p == OpenAI
+	return p, slices.Contains(provedores, p)
 }
 
 func responder(w http.ResponseWriter, corpo any) {

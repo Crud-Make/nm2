@@ -111,7 +111,7 @@ func TestParada_ProcessoDeOutroTenantNaoVira(t *testing.T) {
 	e, outro := novoEscritorio(t, pool), novoEscritorio(t, pool)
 	_, contato := e.conversaVazia(t, "meu")
 	e.parada(t, "meu-parado", "entrada", 30*time.Hour)
-	// A FK (tenant_id, contato_id) da 0058 já recusa no banco o processo do outro tenant com este contato.
+	// A FK (tenant_id, contato_id) da 0060 já recusa no banco o processo do outro tenant com este contato.
 	if _, err := pool.Exec(t.Context(), `INSERT INTO processos (tenant_id, numero_cnj, contato_id, ligado_por)
 		VALUES ($1, '00000000000000000002', $2, 'equipe')`, outro.tenant, contato); err == nil {
 		t.Fatal("processo do outro tenant ligado a este contato devia ser recusado")

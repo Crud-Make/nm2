@@ -1,14 +1,14 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 
 import type { RefObject } from "react";
 
 import type { Eu } from "@/api/tipos";
 import { Sino } from "@/features/avisos";
-import { useSair } from "@/features/login";
 
 import { IconePainel } from "./icones";
 import { ID_DO_MENU } from "./menu-lateral";
 import { MenuDoPerfil, type Tema } from "./menu-do-perfil";
+import { useSaida } from "./use-saida";
 
 interface Props {
   usuario: Eu;
@@ -21,8 +21,7 @@ interface Props {
 
 export function Cabecalho({ usuario, refDoBotao, menuExpandido, aoAlternarMenu, ...tema }: Props) {
   const navegar = useNavigate();
-  const saida = useSair();
-  const sair = () => saida.mutate(undefined, { onSuccess: () => void navegar({ to: "/login" }) });
+  const { sair, saindo } = useSaida();
   // no desktop o botão de recolher fica dentro do menu lateral; aqui só abre a gaveta do celular
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b px-3 cabecalho-canal md:px-4">
@@ -37,12 +36,16 @@ export function Cabecalho({ usuario, refDoBotao, menuExpandido, aoAlternarMenu, 
       >
         <IconePainel aberto={menuExpandido} />
       </button>
-      <span aria-hidden className="text-[15px] font-semibold tracking-tight">
+      <Link
+        to="/"
+        aria-label="Início"
+        className="rounded-md px-1 text-[15px] font-semibold tracking-tight focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
         NM
-      </span>
+      </Link>
       <div className="ml-auto flex items-center gap-1">
         <Sino aoAbrir={() => void navegar({ to: "/avisos" })} />
-        <MenuDoPerfil usuario={usuario} aoSair={sair} saindo={saida.isPending} {...tema} />
+        <MenuDoPerfil usuario={usuario} aoSair={sair} saindo={saindo} {...tema} />
       </div>
     </header>
   );

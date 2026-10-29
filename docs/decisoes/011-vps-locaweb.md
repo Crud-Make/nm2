@@ -11,7 +11,7 @@
 | Assunto | Decisão | Descartado |
 |---|---|---|
 | Onde roda | VPS da Locaweb, Debian 13, 2 vCPU, 2 GB, IP `191.252.221.161`. Uma instalação para todos os escritórios (multi-tenant, AGENTS.md) | Uma VPS por escritório (N servidores para manter; a arquitetura já isola por `tenant_id`); Hetzner (dados fora do Brasil) |
-| Como atualiza | Igual à 009: timer do systemd do usuário `nm` a cada 2 min, `scripts/atualiza-vps.sh` (fetch, migrations, build, troca só depois do build ok) | Deploy pelo CI (exige segredo do servidor no GitHub) |
+| Como atualiza | (Na hora do merge desde a 014; o timer fica de reserva.) Igual à 009: timer do systemd do usuário `nm` a cada 2 min, `scripts/atualiza-vps.sh` (fetch, migrations, build, troca só depois do build ok) | Deploy pelo CI (exige segredo do servidor no GitHub) |
 | HTTPS | Caddy na frente: certificado automático, serve `web/dist` como estático e passa `/v1`, `/version`, `/healthz`, `/readyz` e `/webhooks` para a API em `127.0.0.1:8080` (`infra/vps/Caddyfile`). Nome provisório `191-252-221-161.sslip.io` até haver domínio | `vite preview` em Node na frente (processo a mais); túnel (Funnel/ngrok) |
 | Rede | Firewall (`ufw`) só com 22, 80 e 443; API e Postgres só em `127.0.0.1` | Porta da API aberta |
 | Acesso | SSH só por chave; serviços no usuário `nm`, sem root. O código vem do GitHub por deploy key só de leitura | Senha; token com escrita no servidor |
