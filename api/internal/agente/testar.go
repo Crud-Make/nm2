@@ -31,18 +31,19 @@ var ErrLimiteDoMes = errors.New("o limite do mês acabou")
 
 // Teste é o que o turno faria com a mensagem de teste; nada foi enviado nem gravado (cenário 31).
 type Teste struct {
-	Respostas     []string `json:"respostas"`
-	Passaria      string   `json:"passaria,omitempty"`
-	Vetos         []string `json:"vetos"`
-	Ferramentas   []string `json:"ferramentas"`
-	TokensEntrada int      `json:"tokensEntrada"`
-	TokensSaida   int      `json:"tokensSaida"`
-	CustoCentavos float64  `json:"custoCentavos"`
+	Respostas     []string        `json:"respostas"`
+	Passaria      string          `json:"passaria,omitempty"`
+	Escolha       *EscolhaDoTeste `json:"escolha,omitempty"` // ausente sem agentes criados ligados (spec 029, cenário 2)
+	Vetos         []string        `json:"vetos"`
+	Ferramentas   []string        `json:"ferramentas"`
+	TokensEntrada int             `json:"tokensEntrada"`
+	TokensSaida   int             `json:"tokensSaida"`
+	CustoCentavos float64         `json:"custoCentavos"`
 }
 
-// Testar roda o motor real com a versão pedida do Atendimento; a leitura da versão termina antes da IA.
-func (m *Modulo) Testar(ctx context.Context, tenant pgtype.UUID, papel, versao, mensagem string) (Teste, error) {
-	if papel != PapelAtendimento {
+// Testar roda o motor real com a versão pedida do Atendimento ou de um criado; a leitura da versão termina antes da IA.
+func (m *Modulo) Testar(ctx context.Context, tenant pgtype.UUID, chave, versao, mensagem string) (Teste, error) {
+	if chave != PapelAtendimento && conferirPapel(chave) == nil {
 		return Teste{}, ErrPapelInvalido
 	}
 	if versao != StatusRascunho && versao != versaoPublicada {
@@ -57,16 +58,21 @@ func (m *Modulo) Testar(ctx context.Context, tenant pgtype.UUID, papel, versao, 
 	if m.consumo.bloqueado(ctx, tenant) {
 		return Teste{}, ErrLimiteDoMes
 	}
-	p, err := m.versaoDoTeste(ctx, tenant, versao)
+	p, err := m.versaoDoTeste(ctx, tenant, chave, versao)
 	if err != nil {
 		return Teste{}, err
 	}
-	return m.turno.ensaiar(ctx, tenant, p, mensagem)
+	var agente pgtype.UUID // zero: o Atendimento geral; o criado vem pelo id da chave, já conferida acima
+	if chave != PapelAtendimento && agente.Scan(chave) != nil {
+		return Teste{}, ErrPapelInvalido
+	}
+	return m.turno.ensaiar(ctx, tenant, agente, p, mensagem)
 }
 
 // ensaiar trata a mensagem como a primeira de uma conversa vazia de WhatsApp com a janela aberta e com a IA.
 // O prazo é o de uma chamada ao modelo: passou dele, a tela mostra que a IA não respondeu.
-func (t *Turno) ensaiar(ctx context.Context, tenant pgtype.UUID, p db.LerPapelParaTurnoRow, mensagem string) (Teste, error) {
+// agente é o criado em teste; zero é o Atendimento geral.
+func (t *Turno) ensaiar(ctx context.Context, tenant, agente pgtype.UUID, p db.LerPapelParaTurnoRow, mensagem string) (Teste, error) {
 	ctx, cancelar := context.WithTimeout(ctx, ia.PrazoChamada)
 	defer cancelar()
 	agora := t.agora()
@@ -75,8 +81,10 @@ func (t *Turno) ensaiar(ctx context.Context, tenant pgtype.UUID, p db.LerPapelPa
 		Mensagens:       []conversa.MensagemDoContexto{{Direcao: "entrada", Tipo: "text", Autor: "cliente", Texto: mensagem, EnviadaEm: agora}},
 		UltimaEntradaEm: agora,
 	}
-	e := &execucao{tenant: tenant, c: c, papel: p, inicio: agora, contaVeto: map[string]int{}, ensaio: true}
+	e := &execucao{tenant: tenant, c: c, papel: p, agente: agente, inicio: agora, contaVeto: map[string]int{}, ensaio: true}
 	e.rajada, e.audio = rajada(c.Mensagens)
+	escolha, uso := t.escolhaDoTeste(ctx, tenant, e.rajada)
+	e.somar(uso)
 	err := t.conduzir(ctx, e)
 	// O teste também gasta, inclusive quando falha (spec 023, cenário 1).
 	t.consumo.somar(ctx, tenant, e.uso.CustoCentavos)
@@ -85,7 +93,7 @@ func (t *Turno) ensaiar(ctx context.Context, tenant pgtype.UUID, p db.LerPapelPa
 	}
 	r := Teste{
 		Respostas: naoNulo(e.respostas), Vetos: naoNulo(e.vetos), Ferramentas: naoNulo(e.ferramentas),
-		TokensEntrada: e.uso.Entrada, TokensSaida: e.uso.Saida, CustoCentavos: e.uso.CustoCentavos,
+		TokensEntrada: e.uso.Entrada, TokensSaida: e.uso.Saida, CustoCentavos: e.uso.CustoCentavos, Escolha: escolha,
 	}
 	if e.resultado == resultadoPassou {
 		r.Passaria = e.motivo.texto
@@ -95,14 +103,18 @@ func (t *Turno) ensaiar(ctx context.Context, tenant pgtype.UUID, p db.LerPapelPa
 	return r, nil
 }
 
-// versaoDoTeste lê a versão pedida do Atendimento; os papéis nascem aqui se ainda não existem (primeira execução).
-func (m *Modulo) versaoDoTeste(ctx context.Context, tenant pgtype.UUID, versao string) (db.LerPapelParaTurnoRow, error) {
+// versaoDoTeste lê a versão pedida do agente da chave; os papéis nascem aqui se ainda não existem (primeira execução).
+func (m *Modulo) versaoDoTeste(ctx context.Context, tenant pgtype.UUID, chave, versao string) (db.LerPapelParaTurnoRow, error) {
+	var c Chave
 	var vs []db.LerVersoesAtuaisRow
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		if err := GarantirPapeis(ctx, tx, tenant, m.nicho); err != nil {
 			return err
 		}
 		var err error
+		if c, err = chaveParaEscrever(ctx, tx, tenant, chave); err != nil {
+			return err
+		}
 		if vs, err = db.New(tx).LerVersoesAtuais(ctx, tenant); err != nil {
 			return fmt.Errorf("ler versões do teste: %w", err)
 		}
@@ -112,14 +124,14 @@ func (m *Modulo) versaoDoTeste(ctx context.Context, tenant pgtype.UUID, versao s
 		return db.LerPapelParaTurnoRow{}, err
 	}
 	for _, v := range vs {
-		if v.Papel == PapelAtendimento && v.Status == versao {
+		if v.AgenteID == c.ID && v.Status == versao {
 			return db.LerPapelParaTurnoRow{Ligado: true, Versao: v.Numero, Instrucoes: v.Instrucoes, PalavrasPassagem: v.PalavrasPassagem}, nil
 		}
 	}
 	if versao == StatusRascunho {
 		return db.LerPapelParaTurnoRow{}, ErrSemRascunho
 	}
-	return db.LerPapelParaTurnoRow{}, errors.New("atendimento sem versão publicada")
+	return db.LerPapelParaTurnoRow{}, fmt.Errorf("agente %s sem versão publicada", c.ID.String())
 }
 
 func (m *Modulo) testarHTTP(w http.ResponseWriter, r *http.Request) {
@@ -127,7 +139,7 @@ func (m *Modulo) testarHTTP(w http.ResponseWriter, r *http.Request) {
 		Mensagem string `json:"mensagem"`
 		Versao   string `json:"versao"`
 	}
-	if !lerCorpo(w, r, corpoMaxTestar, &corpo) {
+	if !m.agenteDoCaminho(w, r) || !lerCorpo(w, r, corpoMaxTestar, &corpo) {
 		return
 	}
 	tenant, _ := sessao.TenantID(r.Context())

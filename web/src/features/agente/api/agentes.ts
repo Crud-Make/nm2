@@ -7,9 +7,14 @@ import type { components } from "@/api/esquema";
 export type Agente = components["schemas"]["Agente"];
 export type VersaoAgente = components["schemas"]["VersaoAgente"];
 export type Papel = Agente["papel"];
+// o que vai no {papel} das rotas /v1/agentes/{papel}/*: o papel do sistema ou o id do agente criado (spec 029)
+export type ChaveDoAgente = string;
+
+export const chaveDoAgente = (agente: Agente): ChaveDoAgente =>
+  agente.papel === "criado" && agente.id !== undefined ? agente.id : agente.papel;
 
 export const chaveDosAgentes = ["agentes"] as const;
-export const chaveDasVersoes = (papel: Papel) => ["agentes", papel, "versoes"] as const;
+export const chaveDasVersoes = (papel: ChaveDoAgente) => ["agentes", papel, "versoes"] as const;
 
 export function useAgentes() {
   return useQuery({
@@ -19,7 +24,7 @@ export function useAgentes() {
 }
 
 // o histórico só é lido quando a pessoa abre
-export function useVersoes(papel: Papel, aberto: boolean) {
+export function useVersoes(papel: ChaveDoAgente, aberto: boolean) {
   return useQuery({
     queryKey: chaveDasVersoes(papel),
     enabled: aberto,
@@ -32,19 +37,22 @@ export function useVersoes(papel: Papel, aberto: boolean) {
 }
 
 // o servidor devolve o papel com o estado novo; a lista troca só ele, sem reler
-function trocarNaLista(queryClient: QueryClient, novo: Agente) {
+export function trocarNaLista(queryClient: QueryClient, novo: Agente) {
   queryClient.setQueryData<Agente[]>(chaveDosAgentes, (lista) =>
-    lista?.map((agente) => (agente.papel === novo.papel ? novo : agente)),
+    lista?.map((agente) => (chaveDoAgente(agente) === chaveDoAgente(novo) ? novo : agente)),
   );
 }
 
 // salvar, publicar e reverter mudam o histórico: ele é relido se estiver aberto
 function trocarERelerHistorico(queryClient: QueryClient, novo: Agente) {
   trocarNaLista(queryClient, novo);
-  void queryClient.invalidateQueries({ queryKey: chaveDasVersoes(novo.papel), exact: true });
+  void queryClient.invalidateQueries({
+    queryKey: chaveDasVersoes(chaveDoAgente(novo)),
+    exact: true,
+  });
 }
 
-export function useLigarAgente(papel: Papel) {
+export function useLigarAgente(papel: ChaveDoAgente) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (ligado: boolean) =>
@@ -64,7 +72,7 @@ export interface Rascunho {
   palavras: string[];
 }
 
-export function useSalvarRascunho(papel: Papel) {
+export function useSalvarRascunho(papel: ChaveDoAgente) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (rascunho: Rascunho) =>
@@ -79,7 +87,7 @@ export function useSalvarRascunho(papel: Papel) {
   });
 }
 
-export function usePublicar(papel: Papel) {
+export function usePublicar(papel: ChaveDoAgente) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () =>
@@ -91,7 +99,7 @@ export function usePublicar(papel: Papel) {
   });
 }
 
-export function useReverter(papel: Papel) {
+export function useReverter(papel: ChaveDoAgente) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (numero: number) =>

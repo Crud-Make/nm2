@@ -21,11 +21,14 @@ const (
 var diasDaSemana = [...]string{"domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"}
 
 // pedido monta a chamada: instruções estáveis (com cache) e o contexto do turno depois, com a hora no fim.
-// Com material, a regra de usá-lo e a ferramenta de consulta entram no turno.
+// Com material, a regra de usá-lo e a ferramenta de consulta entram no turno; no de um criado, a regra e a ferramenta de trocar.
 func (t *Turno) pedido(e *execucao, material bool) ia.Pedido {
 	regras, fs := InstrucoesPlataforma, ferramentas
 	if material {
 		regras, fs = regras+instrucoesMaterial, append(slices.Clone(ferramentas), consultarConhecimento)
+	}
+	if e.agente.Valid {
+		regras, fs = regras+instrucoesCriado, append(slices.Clone(fs), trocarDeAgente)
 	}
 	return ia.Pedido{
 		Modelo:      ia.ModeloConversa,

@@ -38,7 +38,7 @@ type ErroBloqueio struct{ Motivo string }
 
 func (e *ErroBloqueio) Error() string { return "bloqueado: " + e.Motivo }
 
-// Listar devolve os dois papéis com a publicada, o rascunho e o bloqueio de publicar; cria os papéis que faltam.
+// Listar devolve os papéis do sistema e os criados, os arquivados por último, com a publicada, o rascunho e o bloqueio de publicar; cria os papéis que faltam.
 func (m *Modulo) Listar(ctx context.Context, tenant pgtype.UUID) ([]Agente, error) {
 	canal, err := m.canalConectado(ctx, tenant)
 	if err != nil {
@@ -74,32 +74,31 @@ func versoesDe(as ...*Agente) []*Versao {
 	return vs
 }
 
-// Ler devolve um papel como Listar o monta.
-func (m *Modulo) Ler(ctx context.Context, tenant pgtype.UUID, papel string) (Agente, error) {
+// Ler devolve um agente como Listar o monta.
+func (m *Modulo) Ler(ctx context.Context, tenant, id pgtype.UUID) (Agente, error) {
 	as, err := m.Listar(ctx, tenant)
 	if err != nil {
 		return Agente{}, err
 	}
-	for _, a := range as {
-		if a.Papel == papel {
-			return a, nil
-		}
-	}
-	return Agente{}, fmt.Errorf("papel %s sumiu depois de garantido", papel)
+	return doID(as, id)
 }
 
-// lerPapel é um papel como lerAtuais o monta, na transação de quem chama.
-func (m *Modulo) lerPapel(ctx context.Context, q *db.Queries, tenant pgtype.UUID, papel string, canal bool) (Agente, error) {
+// lerPapel é um agente como lerAtuais o monta, na transação de quem chama.
+func (m *Modulo) lerPapel(ctx context.Context, q *db.Queries, tenant, id pgtype.UUID, canal bool) (Agente, error) {
 	as, err := m.lerAtuais(ctx, q, tenant, canal)
 	if err != nil {
 		return Agente{}, err
 	}
+	return doID(as, id)
+}
+
+func doID(as []Agente, id pgtype.UUID) (Agente, error) {
 	for _, a := range as {
-		if a.Papel == papel {
+		if a.ID == id {
 			return a, nil
 		}
 	}
-	return Agente{}, fmt.Errorf("papel %s sumiu depois de garantido", papel)
+	return Agente{}, fmt.Errorf("agente %s sumiu na mesma leitura", id.String())
 }
 
 // lerAtuais monta os papéis com o bloqueio de publicar; na transação de publicar, depois da trava, é a conferência do servidor.
@@ -114,9 +113,9 @@ func (m *Modulo) lerAtuais(ctx context.Context, q *db.Queries, tenant pgtype.UUI
 	}
 	as := make([]Agente, 0, len(papeis))
 	for _, p := range papeis {
-		a := Agente{Papel: p.Papel, Ligado: p.Ligado, PalavrasDoNicho: m.palavrasDoNicho(p.Papel)}
+		a := m.agenteDaLinha(p)
 		for _, l := range linhas {
-			if l.Papel != p.Papel {
+			if l.AgenteID != p.ID {
 				continue
 			}
 			v := m.versao(db.ListarVersoesRow{Numero: l.Numero, Status: l.Status, Instrucoes: l.Instrucoes,
@@ -132,6 +131,17 @@ func (m *Modulo) lerAtuais(ctx context.Context, q *db.Queries, tenant pgtype.UUI
 		as = append(as, a)
 	}
 	return as, nil
+}
+
+// agenteDaLinha monta o agente sem as versões; cadastro e números só no criado.
+func (m *Modulo) agenteDaLinha(p db.ListarPapeisRow) Agente {
+	a := Agente{ID: p.ID, Papel: p.Papel, Ligado: p.Ligado, PalavrasDoNicho: m.palavrasDoNicho(p.Papel),
+		ArquivadoEm: p.ArquivadoEm.Time}
+	if p.Papel == PapelCriado {
+		a.Cadastro = Cadastro{Nome: p.Nome.String, Assunto: p.Assunto.String, Exemplos: p.Exemplos}
+		a.Numeros = Numeros{Todos: p.TodosOsNumeros, Numeros: p.Numeros, Instagram: p.AtendeInstagram}
+	}
+	return a
 }
 
 // bloqueio devolve o primeiro motivo que impede publicar, ou "" (cenário 29).

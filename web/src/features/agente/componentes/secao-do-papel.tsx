@@ -1,4 +1,5 @@
-import type { Agente } from "../api/agentes";
+import { chaveDoAgente, type Agente } from "../api/agentes";
+import { temPalavras } from "../formatacao";
 import { EditorDoPapel } from "./editor-do-papel";
 import { HistoricoDoPapel } from "./historico-do-papel";
 import { LinhaDoPapel } from "./linha-do-papel";
@@ -23,7 +24,7 @@ export function SecaoDoPapel({ agente, admin, semLeitor }: Props) {
       ) : (
         <VisaoDoPapel agente={agente} />
       )}
-      <HistoricoDoPapel papel={agente.papel} admin={admin} />
+      <HistoricoDoPapel papel={chaveDoAgente(agente)} admin={admin} />
     </li>
   );
 }
@@ -38,7 +39,7 @@ function VisaoDoPapel({ agente }: { agente: Agente }) {
           {publicada.instrucoes}
         </p>
       </div>
-      {agente.papel === "atendimento" && (
+      {temPalavras(agente.papel) && (
         <PalavrasDoPapel nicho={agente.palavrasDoNicho} palavras={publicada.palavras} />
       )}
     </div>

@@ -1,3 +1,6 @@
+import { Button } from "@/ui/button";
+
+import { useAgentes } from "../api/agentes";
 import type { BuscaDoAgente } from "../busca";
 import { DetalheDoAtendimento } from "./detalhe-do-atendimento";
 import { ListaDeAtendimentos } from "./lista-de-atendimentos";
@@ -19,13 +22,34 @@ export function AbaAtendimentos({ busca, aoMudar }: Props) {
     );
   return (
     <div className="space-y-8">
-      <ResumoDosAtendimentos />
+      {busca.agente !== undefined && (
+        <SoDoAgente id={busca.agente} aoVerTodos={() => aoMudar({ agente: undefined })} />
+      )}
+      <ResumoDosAtendimentos agente={busca.agente} />
       <ListaDeAtendimentos
-        filtros={{ resultado: busca.resultado, conversa: busca.conversa }}
+        filtros={{ resultado: busca.resultado, conversa: busca.conversa, agente: busca.agente }}
         aoFiltrar={(resultado) => aoMudar({ resultado })}
         aoVerTodasAsConversas={() => aoMudar({ conversa: undefined })}
         aoAbrir={(atendimento) => aoMudar({ atendimento })}
       />
+    </div>
+  );
+}
+
+// com um agente criado aberto, a aba mostra só os atendimentos dele (spec 029)
+function SoDoAgente({ id, aoVerTodos }: { id: string; aoVerTodos: () => void }) {
+  const agentes = useAgentes();
+  const nome = agentes.data?.find((a) => a.id === id)?.nome;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+      <p>
+        {nome === undefined
+          ? "Só os atendimentos do agente aberto."
+          : `Só os atendimentos de ${nome}.`}
+      </p>
+      <Button variante="contorno" className="h-8" onClick={aoVerTodos}>
+        Ver os de todos os agentes
+      </Button>
     </div>
   );
 }

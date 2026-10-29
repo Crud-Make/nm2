@@ -7,19 +7,27 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 import {
   useDefinirMateriais,
   useMateriaisDisponiveis,
-  useMateriaisDoAtendimento,
+  useMateriaisDoAgente,
   type MaterialDoAgente,
 } from "../api/materiais";
 
-// spec 022: quais materiais da tela Conhecimento o agente de Atendimento consulta
-export function MateriaisDoAtendimento({ admin }: { admin: boolean }) {
+interface Props {
+  // "atendimento" ou o id do agente criado (spec 029, cenário 3)
+  papel: string;
+  // como o título chama o agente: "o Atendimento", "Cobrança"
+  nome: string;
+  admin: boolean;
+}
+
+// spec 022: quais materiais da tela Conhecimento o agente consulta
+export function MateriaisDoAgente({ papel, nome, admin }: Props) {
   const materiais = useMateriaisDisponiveis();
-  const escolha = useMateriaisDoAtendimento();
+  const escolha = useMateriaisDoAgente(papel);
   return (
-    <section aria-labelledby="materiais-do-atendimento" className="space-y-3">
+    <section aria-labelledby="materiais-do-agente" className="space-y-3">
       <div className="space-y-1">
-        <h2 id="materiais-do-atendimento" className="text-base font-semibold">
-          Materiais que o Atendimento consulta
+        <h2 id="materiais-do-agente" className="text-base font-semibold">
+          Materiais que {nome} consulta
         </h2>
         <p className="text-sm text-muted-foreground">
           Sem material escolhido, o agente responde só pelas instruções.
@@ -39,6 +47,7 @@ export function MateriaisDoAtendimento({ admin }: { admin: boolean }) {
       ) : (
         <Escolha
           key={escolha.data.join()}
+          papel={papel}
           materiais={materiais.data}
           salvos={escolha.data}
           admin={admin}
@@ -49,14 +58,15 @@ export function MateriaisDoAtendimento({ admin }: { admin: boolean }) {
 }
 
 interface PropsDaEscolha {
+  papel: string;
   materiais: MaterialDoAgente[];
   salvos: string[];
   admin: boolean;
 }
 
-function useEscolha(salvos: string[]) {
+function useEscolha(papel: string, salvos: string[]) {
   const [marcados, setMarcados] = useState(() => new Set(salvos));
-  const definir = useDefinirMateriais();
+  const definir = useDefinirMateriais(papel);
   const mudou = marcados.size !== salvos.length || salvos.some((id) => !marcados.has(id));
   function alternar(id: string) {
     const novo = new Set(marcados);
@@ -66,8 +76,8 @@ function useEscolha(salvos: string[]) {
   return { marcados, definir, mudou, alternar };
 }
 
-function Escolha({ materiais, salvos, admin }: PropsDaEscolha) {
-  const { marcados, definir, mudou, alternar } = useEscolha(salvos);
+function Escolha({ papel, materiais, salvos, admin }: PropsDaEscolha) {
+  const { marcados, definir, mudou, alternar } = useEscolha(papel, salvos);
   return (
     <div className="space-y-3">
       <ul className="divide-y border-y">

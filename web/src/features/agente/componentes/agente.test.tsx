@@ -57,7 +57,7 @@ describe("TelaDoAgente", () => {
   });
 
   it("admin liga: mostra Salvando e depois Ligado", async () => {
-    servidor.use(...criarHandlersDoAgente({ latencia: 20 }));
+    servidor.use(...criarHandlersDoAgente({ latencia: 200 }));
     montar(true);
     const atendimento = await interruptor("Atendimento automático");
     expect(atendimento.getAttribute("aria-checked")).toBe("false");

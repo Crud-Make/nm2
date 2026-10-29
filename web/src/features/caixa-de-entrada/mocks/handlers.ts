@@ -2,6 +2,7 @@ import { delay, http, HttpResponse } from "msw";
 
 import type { ConversaResumo } from "@/api/tipos";
 
+import { handlersDeAgentes } from "./agentes";
 import {
   ABAS_DO_MOCK,
   combinaComAuxiliares,
@@ -186,5 +187,6 @@ export function criarHandlersDaCaixa({ eu, latencia = 0 }: Opcoes) {
     ...handlersDeResumo({ latencia }),
     ...handlersDeRetorno({ latencia }),
     ...handlersDeConsulta({ consultas, conversas, eu, latencia }),
+    ...handlersDeAgentes({ latencia }),
   ];
 }

@@ -1,8 +1,20 @@
 import type { Agente, Papel, VersaoAgente } from "../api/agentes";
+import type { NumerosDoAgente } from "../api/cadastro";
+
+// só nos agentes criados (spec 029)
+export interface CadastroDoMock {
+  id: string;
+  nome: string;
+  assunto: string;
+  exemplos: string[];
+  numeros: NumerosDoAgente;
+  arquivadoEm?: string;
+}
 
 // o que o mock guarda por papel; o Agente da API sai daqui (montarAgente)
 export interface EstadoDoPapel {
   papel: Papel;
+  cadastro?: CadastroDoMock;
   ligado: boolean;
   palavrasDoNicho: string[];
   // a mais nova primeiro, como a API devolve
@@ -53,6 +65,46 @@ export function estadoInicial(): EstadoDoPapel[] {
   ];
 }
 
+export const TODOS_OS_NUMEROS: NumerosDoAgente = { todos: true, numeros: [], instagram: true };
+
+// nasce desligado, com a versão 1 do nicho (spec 029, cenário 1)
+export function novoCriado(cadastro: CadastroDoMock, instrucoes: string): EstadoDoPapel {
+  return {
+    papel: "criado",
+    cadastro,
+    ligado: false,
+    palavrasDoNicho: PALAVRAS_DO_NICHO,
+    versoes: [versaoDoSistema(instrucoes)],
+  };
+}
+
+// os mesmos ids das conversas de exemplo da caixa: o filtro "Agente" bate no modo mock
+export function criadosDeExemplo(): EstadoDoPapel[] {
+  const exemplo = (id: string, nome: string, assunto: string) =>
+    novoCriado(
+      {
+        id,
+        nome,
+        assunto,
+        exemplos: [`Exemplo 1 de ${nome}`, `Exemplo 2 de ${nome}`, `Exemplo 3 de ${nome}`],
+        numeros: TODOS_OS_NUMEROS,
+      },
+      `Instruções de exemplo de ${nome} (modo de exemplo).`,
+    );
+  return [
+    exemplo(
+      "0199a1f0-0000-7000-8000-0000000000b1",
+      "Trabalhista",
+      "Demissão, verbas e horas extras (exemplo)",
+    ),
+    exemplo(
+      "0199a1f0-0000-7000-8000-0000000000b2",
+      "Locação",
+      "Despejo, aluguel atrasado e contrato (exemplo)",
+    ),
+  ];
+}
+
 const mesmoTexto = (a: VersaoAgente, b: VersaoAgente) =>
   a.instrucoes === b.instrucoes && a.palavras.join("\n") === b.palavras.join("\n");
 
@@ -71,6 +123,7 @@ export function montarAgente(estado: EstadoDoPapel, semCanal: boolean): Agente {
   const motivo = bloqueio(publicada, rascunho, semCanal);
   return {
     papel: estado.papel,
+    ...estado.cadastro,
     ligado: estado.ligado,
     versaoPublicada: publicada.numero,
     publicada,

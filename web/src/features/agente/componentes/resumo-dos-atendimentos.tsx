@@ -11,8 +11,9 @@ import {
 } from "../textos-dos-atendimentos";
 
 // os números dos últimos 30 dias (spec 024, cenários 1 e 13); sem dinheiro nem tokens
-export function ResumoDosAtendimentos() {
-  const consulta = useResumoDosAtendimentos();
+// agente: id do agente criado aberto; ausente = o escritório inteiro (spec 029)
+export function ResumoDosAtendimentos({ agente }: { agente?: string }) {
+  const consulta = useResumoDosAtendimentos(agente);
   if (consulta.isPending)
     return (
       <Carregando rotulo="Lendo o resumo dos atendimentos">

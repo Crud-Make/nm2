@@ -5,6 +5,7 @@ import type { ConversaResumo } from "@/api/tipos";
 import { horarioNaLista, nomeDoContato, tempoDeEspera } from "../../formatacao";
 import { Avatar } from "../avatar";
 import { SeloDeAtendimento } from "../selo-de-atendimento";
+import { SeloDoAgente } from "../selo-do-agente";
 import { SeloDeCliente, SeloDeParada } from "./selo-de-parada";
 
 interface Props {
@@ -43,9 +44,10 @@ export function ItemDaConversa({ conversa, euId, aberta, modoPrecisa, aoAbrir }:
           {temNaoLidas && <ContadorDeNaoLidas total={conversa.naoLidas} />}
         </div>
         {modoPrecisa && <MotivoDaEspera conversa={conversa} />}
-        {conversa.parada && (
-          <p className="mt-1.5 flex text-xs">
-            <SeloDeParada parada={conversa.parada} />
+        {(conversa.parada !== undefined || conversa.agente !== undefined) && (
+          <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+            {conversa.parada && <SeloDeParada parada={conversa.parada} />}
+            {conversa.agente && <SeloDoAgente agente={conversa.agente} />}
           </p>
         )}
       </div>

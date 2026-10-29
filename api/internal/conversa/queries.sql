@@ -75,9 +75,12 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
-       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
+       c.agente_id, ag.nome AS agente_nome
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+-- Spec 029: o nome do agente criado da conversa; lê agentes (dono: agente) só para mostrar, como o JOIN em contatos.
+LEFT JOIN agentes ag ON ag.tenant_id = c.tenant_id AND ag.id = c.agente_id
 CROSS JOIN LATERAL (
     SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
                  THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
@@ -125,6 +128,8 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (NOT sqlc.arg(com_consulta)::bool OR EXISTS (
        SELECT 1 FROM consultas q
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
+  -- Filtro "Agente" (spec 029): usa idx_conversas_tenant_id_agente_id.
+  AND (sqlc.narg(agente)::uuid IS NULL OR c.agente_id = sqlc.narg(agente)::uuid)
   AND (c.ultima_mensagem_em, c.id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
 ORDER BY c.ultima_mensagem_em DESC, c.id DESC
 LIMIT sqlc.arg(limite);
@@ -137,9 +142,12 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
-       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
+       c.agente_id, ag.nome AS agente_nome
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+-- Spec 029: o nome do agente criado da conversa; lê agentes (dono: agente) só para mostrar, como o JOIN em contatos.
+LEFT JOIN agentes ag ON ag.tenant_id = c.tenant_id AND ag.id = c.agente_id
 CROSS JOIN LATERAL (
     SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
                  THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
@@ -184,6 +192,8 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (NOT sqlc.arg(com_consulta)::bool OR EXISTS (
        SELECT 1 FROM consultas q
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
+  -- Filtro "Agente" (spec 029): usa idx_conversas_tenant_id_agente_id.
+  AND (sqlc.narg(agente)::uuid IS NULL OR c.agente_id = sqlc.narg(agente)::uuid)
   AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
        OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
        OR (sqlc.narg(digitos)::text IS NOT NULL AND ct.id_externo LIKE '%' || sqlc.narg(digitos)::text || '%'))
@@ -200,9 +210,12 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
-       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
+       c.agente_id, ag.nome AS agente_nome
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+-- Spec 029: o nome do agente criado da conversa; lê agentes (dono: agente) só para mostrar, como o JOIN em contatos.
+LEFT JOIN agentes ag ON ag.tenant_id = c.tenant_id AND ag.id = c.agente_id
 CROSS JOIN LATERAL (
     SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
                  THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
@@ -248,6 +261,8 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (NOT sqlc.arg(com_consulta)::bool OR EXISTS (
        SELECT 1 FROM consultas q
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
+  -- Filtro "Agente" (spec 029): usa idx_conversas_tenant_id_agente_id.
+  AND (sqlc.narg(agente)::uuid IS NULL OR c.agente_id = sqlc.narg(agente)::uuid)
   AND (c.aguardando_desde, c.id) > (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
 ORDER BY c.aguardando_desde, c.id
 LIMIT sqlc.arg(limite);
@@ -258,9 +273,12 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
-       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
+       c.agente_id, ag.nome AS agente_nome
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+-- Spec 029: o nome do agente criado da conversa; lê agentes (dono: agente) só para mostrar, como o JOIN em contatos.
+LEFT JOIN agentes ag ON ag.tenant_id = c.tenant_id AND ag.id = c.agente_id
 CROSS JOIN LATERAL (
     SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
                  THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
@@ -435,7 +453,9 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   -- Filtro "Com consulta aberta" (spec 021), igual ao da ListarConversas.
   AND (NOT sqlc.arg(com_consulta)::bool OR EXISTS (
        SELECT 1 FROM consultas q
-       WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')));
+       WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
+  -- Filtro "Agente" (spec 029), igual ao da ListarConversas.
+  AND (sqlc.narg(agente)::uuid IS NULL OR c.agente_id = sqlc.narg(agente)::uuid);
 
 -- name: DefinirEtiquetas :one
 -- A lista inteira, já normalizada pelo chamador. Sem linha de volta: a conversa não é do tenant.
@@ -568,7 +588,7 @@ SELECT conteudo FROM mensagens WHERE tenant_id = sqlc.arg(tenant_id) AND id = sq
 -- O que o turno do agente lê da conversa (spec 018). Sem entrada ainda: os campos da última entrada vêm nulos.
 -- canal_caiu (cenário 3): o canal da conversa tem caiu_em, ou não foi achado. WhatsApp pelo número da conversa;
 -- Instagram pela conta mais antiga do tenant, a mesma do CanalDeEnvio.
-SELECT c.atendimento, c.canal, c.canal_whatsapp_id, c.contato_id, ct.nome AS contato_nome,
+SELECT c.atendimento, c.canal, c.canal_whatsapp_id, c.agente_id, c.contato_id, ct.nome AS contato_nome,
        ct.id_externo AS contato_id_externo, (ct.bloqueado_em IS NOT NULL)::bool AS bloqueado, c.janela_aberta_ate,
        c.resumo, c.compromissos, ue.id AS ultima_entrada_id, ue.id_externo AS ultima_entrada_id_externo,
        ue.enviada_em AS ultima_entrada_em, COALESCE(ca.caiu, true)::bool AS canal_caiu
@@ -709,3 +729,20 @@ UPDATE conversas SET
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
   AND (cpf_bloqueado_ate IS NULL OR cpf_bloqueado_ate <= now())
 RETURNING (cpf_bloqueado_ate IS NOT NULL)::bool AS bloqueou;
+
+-- name: GrudarAgente :execrows
+-- Spec 029, cenário 12: a conversa sem agente passa ao escolhido; 0 linhas = já tem agente (ou não é do tenant).
+UPDATE conversas SET agente_id = sqlc.arg(agente_id)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND agente_id IS NULL;
+
+-- name: SoltarAgente :one
+-- trocar_de_agente (cenário 12): o roteador escolhe de novo na próxima mensagem. Já sem agente também volta a linha;
+-- sem linha de volta: a conversa não é do tenant.
+UPDATE conversas SET agente_id = NULL
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+RETURNING id;
+
+-- name: SoltarConversasDoAgente :execrows
+-- Arquivar (cenário 6): as conversas do agente voltam ao Atendimento geral, na transação do arquivar.
+UPDATE conversas SET agente_id = NULL
+WHERE tenant_id = sqlc.arg(tenant_id) AND agente_id = sqlc.arg(agente_id);

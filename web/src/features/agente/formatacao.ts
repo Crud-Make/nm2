@@ -1,9 +1,9 @@
 import { ehStatus, ErroDaApi } from "@/api/erro";
 
-import type { Papel } from "./api/agentes";
+import type { Agente, Papel } from "./api/agentes";
 
-// nome e função de cada papel na língua do escritório; a tela nunca escreve "IA" (spec 003)
-export const PAPEIS: Record<Papel, { nome: string; funcao: string }> = {
+// nome e função de cada papel do sistema na língua do escritório; a tela nunca escreve "IA" (spec 003)
+const PAPEIS: Record<Exclude<Papel, "criado">, { nome: string; funcao: string }> = {
   atendimento: {
     nome: "Atendimento automático",
     funcao:
@@ -26,6 +26,15 @@ export const PAPEIS: Record<Papel, { nome: string; funcao: string }> = {
   },
 };
 
+// o agente criado se apresenta pelo cadastro dele (spec 029)
+export function identificacao(agente: Agente): { nome: string; funcao: string } {
+  if (agente.papel !== "criado") return PAPEIS[agente.papel];
+  return { nome: agente.nome ?? "Agente sem nome", funcao: agente.assunto ?? "" };
+}
+
+// quem conversa com o cliente tem palavras de passar a pessoa e o Testar (spec 029, cenários 2 e 4)
+export const temPalavras = (papel: Papel) => papel === "atendimento" || papel === "criado";
+
 // o Aviso ao cliente manda o que o Leitor leu: só liga com o Leitor ligado (spec 026, cenário 37; o servidor confere)
 export function precisaDoLeitor(papel: Papel, agentes: { papel: Papel; ligado: boolean }[]) {
   if (papel !== "aviso_cliente") return false;
@@ -38,6 +47,11 @@ export const INSTRUCOES_MAX = 20_000;
 export const PALAVRAS_MAX = 20;
 export const PALAVRA_MAX = 60;
 export const MENSAGEM_DE_TESTE_MAX = 2_000;
+export const NOME_MAX = 60;
+export const ASSUNTO_MAX = 300;
+export const EXEMPLOS_MIN = 3;
+export const EXEMPLOS_MAX = 10;
+export const EXEMPLO_MAX = 500;
 
 export const contarCaracteres = (texto: string) => Array.from(texto).length;
 
@@ -56,7 +70,14 @@ const dataHora = new Intl.DateTimeFormat("pt-BR", {
 export const formatarDataHora = (iso: string) => dataHora.format(new Date(iso)).replace(",", "");
 
 // o 400 começa pelo campo ("instrucoes: de 10 a 20000 caracteres"); a tela troca pelo nome do escritório
-const CAMPOS: Record<string, string> = { instrucoes: "Instruções", palavras: "Palavras" };
+const CAMPOS: Record<string, string> = {
+  instrucoes: "Instruções",
+  palavras: "Palavras",
+  nome: "Nome",
+  assunto: "Do que ele trata",
+  exemplos: "Exemplos",
+  numeros: "Onde atende",
+};
 
 function semNomeTecnico(titulo: string): string {
   const [campo, ...resto] = titulo.split(": ");

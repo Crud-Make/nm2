@@ -3,13 +3,14 @@ import { useId, useState } from "react";
 
 import { Button } from "@/ui/button";
 
-import { useSalvarRascunho, type Agente } from "../api/agentes";
+import { chaveDoAgente, useSalvarRascunho, type Agente } from "../api/agentes";
 import {
   contarCaracteres,
   formatarNumero,
   INSTRUCOES_MAX,
   INSTRUCOES_MIN,
   mensagemDoErro,
+  temPalavras,
 } from "../formatacao";
 import { BotaoPublicar } from "./botao-publicar";
 import { PainelDeTeste } from "./painel-de-teste";
@@ -20,12 +21,13 @@ export function EditorDoPapel({ agente }: { agente: Agente }) {
   const base = agente.rascunho ?? agente.publicada;
   const [instrucoes, setInstrucoes] = useState(base.instrucoes);
   const [palavras, setPalavras] = useState(base.palavras);
-  const salvar = useSalvarRascunho(agente.papel);
+  const chave = chaveDoAgente(agente);
+  const salvar = useSalvarRascunho(chave);
   const alterado =
     instrucoes !== base.instrucoes || palavras.join("\n") !== base.palavras.join("\n");
   const tamanho = contarCaracteres(instrucoes.trim()); // o servidor conta aparado
   const foraDaRegua = tamanho < INSTRUCOES_MIN || tamanho > INSTRUCOES_MAX;
-  const ehAtendimento = agente.papel === "atendimento";
+  const comPalavras = temPalavras(agente.papel);
 
   return (
     <div className="space-y-5">
@@ -35,7 +37,7 @@ export function EditorDoPapel({ agente }: { agente: Agente }) {
         foraDaRegua={foraDaRegua}
         aoMudar={setInstrucoes}
       />
-      {ehAtendimento && (
+      {comPalavras && (
         <PalavrasDoPapel nicho={agente.palavrasDoNicho} palavras={palavras} aoMudar={setPalavras} />
       )}
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
@@ -43,7 +45,7 @@ export function EditorDoPapel({ agente }: { agente: Agente }) {
           <Button
             variante="contorno"
             disabled={!alterado || foraDaRegua || salvar.isPending}
-            onClick={() => salvar.mutate({ instrucoes, palavras: ehAtendimento ? palavras : [] })}
+            onClick={() => salvar.mutate({ instrucoes, palavras: comPalavras ? palavras : [] })}
           >
             {salvar.isPending ? "Salvando…" : "Salvar rascunho"}
           </Button>
@@ -51,7 +53,7 @@ export function EditorDoPapel({ agente }: { agente: Agente }) {
         </div>
         <BotaoPublicar agente={agente} alterado={alterado} />
       </div>
-      {ehAtendimento && <PainelDeTeste temRascunho={agente.rascunho !== undefined} />}
+      {comPalavras && <PainelDeTeste papel={chave} temRascunho={agente.rascunho !== undefined} />}
     </div>
   );
 }

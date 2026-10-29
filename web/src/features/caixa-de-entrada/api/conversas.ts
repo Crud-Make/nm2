@@ -18,9 +18,11 @@ function filtrosDaApi({
   numero,
   etiquetas,
   modoEtiquetas,
+  agente,
 }: FiltrosDaCaixa) {
   return {
     canal,
+    agente,
     tipo,
     numero,
     etiquetas,

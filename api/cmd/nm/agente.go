@@ -9,6 +9,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
@@ -23,7 +24,7 @@ import (
 func nichoAdvocacia() agente.Nicho {
 	return agente.Nicho{
 		Atendimento: advocacia.Atendimento, Operador: advocacia.Operador, Leitor: advocacia.Leitor,
-		AvisoCliente: advocacia.AvisoCliente, Palavras: advocacia.Palavras(),
+		AvisoCliente: advocacia.AvisoCliente, Criado: advocacia.AgenteCriado, Palavras: advocacia.Palavras(),
 	}
 }
 
@@ -45,7 +46,7 @@ func montarAgentes(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*
 	return turno, agente.New(agente.Montagem{
 		Pool: pool, Nicho: nichoAdvocacia(), TemChaveIA: m.chaves.Fonte().De(chaves.Anthropic).Tem, Turno: turno,
 		CanalConectado: canalConectado(e.wa.Situacao, e.ig.Situacao), Nomes: usuario.New(pool).Nomes,
-		TetoPadraoDolares: cfg.IATetoMensalDolares,
+		TetoPadraoDolares: cfg.IATetoMensalDolares, CopiarMaterial: conhecimento.CopiarFontesDoAgente,
 	})
 }
 

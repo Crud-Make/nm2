@@ -16,6 +16,7 @@ export interface FiltrosDaCaixa {
   numero?: string;
   etiquetas?: string[];
   modoEtiquetas?: "ou";
+  agente?: string;
   conversa?: string;
   // só existe na leitura da URL: aba desconhecida caiu na Fila e a tela avisa (spec 012, item 6)
   abaInvalida?: 1;
@@ -41,6 +42,7 @@ export function haFiltro({
   busca,
   numero,
   etiquetas,
+  agente,
 }: FiltrosDaCaixa): boolean {
   return (
     canal !== undefined ||
@@ -50,7 +52,8 @@ export function haFiltro({
     comConsulta === 1 ||
     busca !== undefined ||
     numero !== undefined ||
-    etiquetas !== undefined
+    etiquetas !== undefined ||
+    agente !== undefined
   );
 }
 
@@ -65,6 +68,7 @@ export const SEM_FILTROS: Partial<FiltrosDaCaixa> = {
   numero: undefined,
   etiquetas: undefined,
   modoEtiquetas: undefined,
+  agente: undefined,
 };
 
 const abas: readonly Aba[] = ["fila", "minhas", "automatico", "todas"];
@@ -85,6 +89,12 @@ function ehCanal(valor: unknown): valor is Canal {
 
 function textoNaoVazio(valor: unknown): string | undefined {
   return typeof valor === "string" && valor !== "" ? valor : undefined;
+}
+
+// o agente vai como uuid para a API; outro texto na URL vira "sem filtro"
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function uuidDaUrl(valor: unknown): string | undefined {
+  return typeof valor === "string" && UUID.test(valor) ? valor : undefined;
 }
 
 // só etiquetas válidas, até 20; a lista vazia vira "sem filtro"
@@ -112,6 +122,7 @@ export function validarBusca(busca: Record<string, unknown>): FiltrosDaCaixa {
     numero,
     etiquetas,
     modoEtiquetas,
+    agente,
     conversa,
   } = busca;
   return {
@@ -126,6 +137,7 @@ export function validarBusca(busca: Record<string, unknown>): FiltrosDaCaixa {
     numero: textoNaoVazio(numero),
     etiquetas: etiquetasDaUrl(etiquetas),
     modoEtiquetas: modoEtiquetas === "ou" ? "ou" : undefined,
+    agente: uuidDaUrl(agente),
     conversa: textoNaoVazio(conversa),
   };
 }

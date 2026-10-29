@@ -2,7 +2,7 @@ import { useId } from "react";
 
 import { Button } from "@/ui/button";
 
-import { usePublicar, type Agente } from "../api/agentes";
+import { chaveDoAgente, usePublicar, type Agente } from "../api/agentes";
 import { mensagemDoErro } from "../formatacao";
 
 // o servidor diz o primeiro motivo que impede (spec 018, cenário 29) e confere de novo ao publicar (409)
@@ -13,7 +13,7 @@ function motivoDoBloqueio(agente: Agente, alterado: boolean): string | undefined
 
 export function BotaoPublicar({ agente, alterado }: { agente: Agente; alterado: boolean }) {
   const id = useId();
-  const publicar = usePublicar(agente.papel);
+  const publicar = usePublicar(chaveDoAgente(agente));
   const bloqueio = motivoDoBloqueio(agente, alterado);
   const numero = agente.rascunho?.numero;
 

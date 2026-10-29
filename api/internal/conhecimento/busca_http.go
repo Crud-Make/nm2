@@ -56,6 +56,11 @@ func (s *Servico) definirFontesHTTP(w http.ResponseWriter, r *http.Request) {
 	var corpo struct {
 		FonteIDs []pgtype.UUID `json:"fonteIds"`
 	}
+	tenant, _ := sessao.TenantID(r.Context())
+	if _, err := s.agenteParaEscrever(r.Context(), tenant, r.PathValue("papel")); err != nil { // 404 antes do corpo
+		falhar(w, r, "definir fontes do agente", err)
+		return
+	}
 	if !lerJSON(w, r, &corpo) {
 		return
 	}
@@ -63,7 +68,6 @@ func (s *Servico) definirFontesHTTP(w http.ResponseWriter, r *http.Request) {
 		sessao.Problema(w, http.StatusBadRequest, "dados invalidos")
 		return
 	}
-	tenant, _ := sessao.TenantID(r.Context())
 	if err := s.DefinirFontesDoAgente(r.Context(), tenant, r.PathValue("papel"), corpo.FonteIDs); err != nil {
 		falhar(w, r, "definir fontes do agente", err)
 		return

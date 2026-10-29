@@ -122,3 +122,11 @@ WHERE f.tenant_id = @tenant_id AND f.id = ANY (@fonte_ids::uuid[]) AND f.estado 
 INSERT INTO consultas_conhecimento (tenant_id, agente_id, acertos, melhor_nota, limiar, fonte_ids)
 VALUES (sqlc.arg(tenant_id), sqlc.narg(agente_id), sqlc.arg(acertos), sqlc.narg(melhor_nota)::real, sqlc.arg(limiar),
         sqlc.arg(fonte_ids)::uuid[]);
+
+-- name: CopiarFontesDoAgente :execrows
+-- Duplicar agente (spec 029, cenário 5): o novo consulta o mesmo material da origem, na transação do duplicar.
+INSERT INTO fontes_agente (tenant_id, agente_id, fonte_id)
+SELECT f.tenant_id, sqlc.arg(para)::uuid, f.fonte_id
+FROM fontes_agente f
+WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.agente_id = sqlc.arg(de)::uuid
+ON CONFLICT DO NOTHING;

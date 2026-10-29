@@ -3,6 +3,7 @@ import type { ConversaResumo } from "@/api/tipos";
 import { identificadorDoContato, nomeDoCanal, nomeDoContato } from "../../formatacao";
 import { Avatar } from "../avatar";
 import { IconeVoltar } from "../icones";
+import { SeloDoAgente } from "../selo-do-agente";
 import { Desbloquear } from "./desbloquear";
 import { BotaoDeAtendimento } from "./botao-de-atendimento";
 import { CpfDoContato } from "./cpf-do-contato";
@@ -17,7 +18,6 @@ interface Props {
 
 export function CabecalhoDaConversa({ conversa, euId, admin, aoVoltar }: Props) {
   const nome = nomeDoContato(conversa);
-  const identificador = identificadorDoContato(conversa);
   // as etiquetas ficam numa faixa logo abaixo da linha do contato, dentro do cabeçalho (spec 012, Tela)
   return (
     <header className="shrink-0 border-b bg-card">
@@ -31,13 +31,7 @@ export function CabecalhoDaConversa({ conversa, euId, admin, aoVoltar }: Props) 
           <IconeVoltar />
         </button>
         <Avatar nome={nome} canal={conversa.canal} pequeno />
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[15px] font-semibold">{nome}</h2>
-          <p className="truncate text-xs text-muted-foreground">
-            {nomeDoCanal[conversa.canal]}
-            {identificador !== undefined && ` · ${identificador}`}
-          </p>
-        </div>
+        <Identificacao conversa={conversa} nome={nome} />
         {admin && conversa.clienteBloqueado === true && <Desbloquear conversa={conversa} />}
         {/* minutas do cliente (spec 019): a "aba" da ficha enquanto não há ficha própria */}
         <a
@@ -53,6 +47,23 @@ export function CabecalhoDaConversa({ conversa, euId, admin, aoVoltar }: Props) 
       {/* a key zera o campo ao trocar de contato: o CPF digitado não passa de um para outro */}
       <CpfDoContato key={conversa.contato.id} conversa={conversa} />
     </header>
+  );
+}
+
+// nome, agente criado que atende (spec 029) e por onde o contato fala
+function Identificacao({ conversa, nome }: { conversa: ConversaResumo; nome: string }) {
+  const identificador = identificadorDoContato(conversa);
+  return (
+    <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 items-center gap-2">
+        <h2 className="truncate text-[15px] font-semibold">{nome}</h2>
+        {conversa.agente && <SeloDoAgente agente={conversa.agente} />}
+      </div>
+      <p className="truncate text-xs text-muted-foreground">
+        {nomeDoCanal[conversa.canal]}
+        {identificador !== undefined && ` · ${identificador}`}
+      </p>
+    </div>
   );
 }
 

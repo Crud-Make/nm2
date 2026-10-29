@@ -50,7 +50,7 @@ func (t *Turno) temMaterial(ctx context.Context, e *execucao) bool {
 	if t.Conhecimento == nil {
 		return false
 	}
-	tem, err := t.Conhecimento.TemFontes(ctx, e.tenant, PapelAtendimento)
+	tem, err := t.Conhecimento.TemFontes(ctx, e.tenant, e.chave())
 	if err != nil {
 		slog.WarnContext(ctx, "agente: ler fontes do conhecimento", "erro", err)
 	}
@@ -66,7 +66,7 @@ func (t *Turno) consultar(ctx context.Context, e *execucao, entrada json.RawMess
 	if t.Conhecimento == nil {
 		return recusa(semConhecimento), nil
 	}
-	trechos, err := t.Conhecimento.Buscar(ctx, e.tenant, PapelAtendimento, in.Pergunta, limiteConhecimento, e.ensaio)
+	trechos, err := t.Conhecimento.Buscar(ctx, e.tenant, e.chave(), in.Pergunta, limiteConhecimento, e.ensaio)
 	if err != nil {
 		slog.WarnContext(ctx, "agente: consultar conhecimento", "erro", err)
 		return recusa(semConhecimento), nil

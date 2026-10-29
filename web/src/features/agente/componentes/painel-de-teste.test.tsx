@@ -20,7 +20,7 @@ function montar(temRascunho = true) {
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <PainelDeTeste temRascunho={temRascunho} />
+      <PainelDeTeste papel="atendimento" temRascunho={temRascunho} />
     </QueryClientProvider>,
   );
 }
@@ -128,6 +128,47 @@ describe("PainelDeTeste com erro", () => {
     );
     expect(screen.getByRole("button", { name: "Testar mensagem" }).hasAttribute("disabled")).toBe(
       false,
+    );
+  });
+});
+
+describe("PainelDeTeste de agente criado (spec 029)", () => {
+  const id = "0199a1f0-0000-7000-8000-0000000000b1";
+
+  function montarCriado() {
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PainelDeTeste papel={id} temRascunho={false} />
+      </QueryClientProvider>,
+    );
+  }
+
+  it("testa pelo id e mostra para qual agente a mensagem iria", async () => {
+    let caminho = "";
+    servidor.use(
+      http.post("*/v1/agentes/:papel/testar", ({ params }) => {
+        caminho = String(params.papel);
+        return HttpResponse.json<TesteAgente>({
+          ...base,
+          escolha: { agenteId: id, nome: "Trabalhista", confianca: 0.82 },
+        });
+      }),
+    );
+    montarCriado();
+    testar("Fui demitido sem receber");
+    expect((await screen.findByText("Iria para:")).parentElement?.textContent).toBe(
+      "Iria para: Trabalhista (confiança 0,82)",
+    );
+    expect(caminho).toBe(id);
+  });
+
+  it("sem agente escolhido, mostra Atendimento automático", async () => {
+    servidor.use(...criarHandlersDoTeste({ resultado: { ...base, escolha: { confianca: 0.41 } } }));
+    montarCriado();
+    testar();
+    expect((await screen.findByText("Iria para:")).parentElement?.textContent).toBe(
+      "Iria para: Atendimento automático (confiança 0,41)",
     );
   });
 });

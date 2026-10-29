@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
+import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -152,5 +153,30 @@ describe("Lista de atendimentos", () => {
     fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
     await waitFor(() => expect(screen.getAllByText("contato removido")).toHaveLength(51));
     expect(screen.queryByRole("button", { name: "Carregar mais" })).toBeNull();
+  });
+});
+
+describe("Aba Atendimentos de um agente criado (spec 029)", () => {
+  const TRABALHISTA = "0199a1f0-0000-7000-8000-0000000000b1";
+
+  it("pede só os do agente aberto e volta para todos", async () => {
+    const pedidos: (string | null)[] = [];
+    servidor.use(
+      http.get("*/v1/atendimentos/resumo", ({ request }) => {
+        pedidos.push(new URL(request.url).searchParams.get("agente"));
+        return HttpResponse.json({ status: 503 }, { status: 503 });
+      }),
+      http.get("*/v1/atendimentos", ({ request }) => {
+        pedidos.push(new URL(request.url).searchParams.get("agente"));
+        return HttpResponse.json({ itens: [] });
+      }),
+      ...criarHandlersDoAgente(),
+    );
+    montar({ aba: "atendimentos", agente: TRABALHISTA });
+    expect(await screen.findByText("Só os atendimentos de Trabalhista.")).toBeTruthy();
+    await waitFor(() => expect(pedidos).toEqual([TRABALHISTA, TRABALHISTA]));
+    fireEvent.click(screen.getByRole("button", { name: "Ver os de todos os agentes" }));
+    await waitFor(() => expect(pedidos.slice(2)).toEqual([null, null]));
+    expect(screen.queryByText(/Só os atendimentos de/)).toBeNull();
   });
 });

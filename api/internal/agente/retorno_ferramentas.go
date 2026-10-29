@@ -39,7 +39,7 @@ var (
 	}
 )
 
-// chamarRetorno executa as três ferramentas do retorno; outro nome é ferramenta desconhecida.
+// chamarRetorno executa as três ferramentas do retorno; outro nome segue para chamarTrocar.
 func (t *Turno) chamarRetorno(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resultado, error) {
 	switch c.Nome {
 	case ferramentaAgendarRetorno:
@@ -49,7 +49,7 @@ func (t *Turno) chamarRetorno(ctx context.Context, e *execucao, c ia.Chamada) (i
 	case ferramentaCancelarRetorno:
 		return t.cancelarRetornoNoTurno(ctx, e, c.Entrada)
 	}
-	return recusa("Ferramenta desconhecida."), nil
+	return t.chamarTrocar(ctx, e, c)
 }
 
 // gravarRetornoNoTurno agenda ou remarca pela mesma função da rota; a recusa volta ao modelo ensinando (cenários 2 e 3).

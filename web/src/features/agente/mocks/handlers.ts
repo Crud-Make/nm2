@@ -1,7 +1,9 @@
 import { delay, http, HttpResponse } from "msw";
 
-import type { Agente } from "../api/agentes";
+import { achar, problema, responder, type Contexto } from "./contexto";
+import { criarHandlersDosCriados } from "./criados";
 import {
+  criadosDeExemplo,
   estadoInicial,
   montarAgente,
   publicarRascunho,
@@ -15,7 +17,7 @@ import { criarHandlersDoTeste } from "./teste";
 import { criarHandlersDoUso } from "./uso";
 
 interface Opcoes {
-  // estado de partida por papel; padrão: escritório novo, todos desligados na versão 1
+  // estado de partida por papel; padrão: papéis do sistema e dois criados, todos desligados na versão 1
   papeis?: EstadoDoPapel[];
   // nenhum canal conectado: publicar fica bloqueado (spec 018, cenário 29)
   semCanal?: boolean;
@@ -23,9 +25,6 @@ interface Opcoes {
   // quem aparece como autor do que o mock grava
   quem?: string;
 }
-
-const problema = (status: number, title: string) =>
-  HttpResponse.json({ status, title }, { status });
 
 function corpoDoRascunho(corpo: unknown): { instrucoes: string; palavras: string[] } | undefined {
   if (typeof corpo !== "object" || corpo === null) return undefined;
@@ -44,22 +43,17 @@ function ligadoDoCorpo(corpo: unknown): boolean | undefined {
     : undefined;
 }
 
-interface Contexto {
-  estado: EstadoDoPapel[];
-  semCanal: boolean;
-  latencia: number;
-  quem: string;
-}
-
-const achar = ({ estado }: Contexto, papel: unknown) => estado.find((p) => p.papel === papel);
-const responder = (ctx: Contexto, p: EstadoDoPapel) =>
-  HttpResponse.json<Agente>(montarAgente(p, ctx.semCanal));
-
 function rotasDeLeitura(ctx: Contexto) {
   return [
     http.get("*/v1/agentes", async () => {
       await delay(ctx.latencia);
-      return HttpResponse.json({ itens: ctx.estado.map((p) => montarAgente(p, ctx.semCanal)) });
+      // arquivados por último, como o servidor
+      const ordem = [...ctx.estado].sort(
+        (a, b) =>
+          Number(a.cadastro?.arquivadoEm !== undefined) -
+          Number(b.cadastro?.arquivadoEm !== undefined),
+      );
+      return HttpResponse.json({ itens: ordem.map((p) => montarAgente(p, ctx.semCanal)) });
     }),
     http.get("*/v1/agentes/:papel/versoes", async ({ params }) => {
       await delay(ctx.latencia);
@@ -125,14 +119,15 @@ function rotasDePublicar(ctx: Contexto) {
 
 // cada chamada cria o próprio estado: testes não vazam um para o outro
 export function criarHandlersDoAgente({
-  papeis = estadoInicial(),
+  papeis = [...estadoInicial(), ...criadosDeExemplo()],
   semCanal = false,
   latencia = 0,
   quem = "Pessoa de exemplo",
 }: Opcoes = {}) {
   const estado = papeis.map((p) => ({ ...p, versoes: p.versoes.map((v) => ({ ...v })) }));
-  const ctx = { estado, semCanal, latencia, quem };
+  const ctx: Contexto = { estado, semCanal, latencia, quem };
   return [
+    ...criarHandlersDosCriados(ctx),
     ...rotasDeLeitura(ctx),
     ...rotasDoRascunho(ctx),
     ...rotasDePublicar(ctx),

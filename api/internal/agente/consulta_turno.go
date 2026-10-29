@@ -89,6 +89,10 @@ func (t *Turno) abrirResposta(ctx context.Context, tenant, conv, evento pgtype.U
 	if err != nil {
 		return nil, fmt.Errorf("ler papel da resposta: %w", err)
 	}
+	papel, agente, err := t.papelDoDisparo(ctx, tenant, c, papel)
+	if err != nil {
+		return nil, err
+	}
 	turno, err := q.AbrirTurnoDaConsulta(ctx, db.AbrirTurnoDaConsultaParams{
 		TenantID: tenant, ConversaID: conv, EventoConsultaID: evento, VersaoID: papel.VersaoID,
 	})
@@ -98,7 +102,7 @@ func (t *Turno) abrirResposta(ctx context.Context, tenant, conv, evento pgtype.U
 	if err != nil {
 		return nil, fmt.Errorf("abrir turno da resposta: %w", err)
 	}
-	e := &execucao{tenant: tenant, conv: conv, turno: turno, c: c, papel: papel, inicio: t.agora(), contaVeto: map[string]int{},
+	e := &execucao{tenant: tenant, conv: conv, turno: turno, c: c, papel: papel, agente: agente, inicio: t.agora(), contaVeto: map[string]int{},
 		resposta: &RespostaDaEquipe{Acao: ev.Acao.String, Titulo: ev.Titulo, Falta: ev.Falta, Texto: ev.Texto.String}}
 	return e, t.prepararResposta(ctx, e)
 }
