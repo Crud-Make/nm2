@@ -12,6 +12,7 @@ import {
   termoDeBusca,
   type TipoDeContato,
 } from "../../busca";
+import { FiltroDeAgente } from "./filtro-de-agente";
 import { FiltroDeEtiquetas } from "./filtro-de-etiquetas";
 import { FiltroDeNumero } from "./filtro-de-numero";
 
@@ -177,6 +178,11 @@ function LinhaDeFiltros({ filtros, aoMudar, aoLimpar }: Props & { aoLimpar: () =
         filtros={filtros}
         aoMudar={aoMudar}
         classe={estiloDoChip(filtros.etiquetas !== undefined)}
+      />
+      <FiltroDeAgente
+        filtros={filtros}
+        aoMudar={aoMudar}
+        classe={cn(estiloDoChip(filtros.agente !== undefined), "max-w-44 bg-transparent")}
       />
       {haFiltro(filtros) && (
         <button

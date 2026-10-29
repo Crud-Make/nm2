@@ -22,3 +22,17 @@ async function listarEtiquetasEmUso() {
 export function useEtiquetasEmUso() {
   return useQuery({ queryKey: chaves.etiquetasEmUso, queryFn: listarEtiquetasEmUso });
 }
+
+// só os agentes criados e não arquivados entram no filtro; os papéis do sistema ficam de fora (spec 029, cenário 15)
+async function listarAgentesCriados() {
+  const { itens } = exigir(await cliente.GET("/v1/agentes"), "listar agentes");
+  return itens.flatMap(({ papel, id, nome, arquivadoEm }) =>
+    papel === "criado" && arquivadoEm === undefined && id !== undefined && nome !== undefined
+      ? [{ id, nome }]
+      : [],
+  );
+}
+
+export function useAgentesCriados() {
+  return useQuery({ queryKey: chaves.agentesCriados, queryFn: listarAgentesCriados });
+}

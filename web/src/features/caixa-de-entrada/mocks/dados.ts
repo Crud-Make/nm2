@@ -1,5 +1,6 @@
 import type { ConversaResumo, Mensagem } from "@/api/tipos";
 
+import { AGENTE_LOCACAO, AGENTE_TRABALHISTA } from "./agentes";
 import { cliente, humano, ia, midia, PDF, type Rascunho } from "./rascunhos";
 
 const MINUTO = 60_000;
@@ -38,6 +39,7 @@ const principais: Base[] = [
     atendimento: "aguardando_humano",
     motivo: "Cliente quer negociar honorários",
     etiquetas: ["Trabalhista", "Urgente"],
+    agente: AGENTE_TRABALHISTA,
     minutos: 3,
     esperando: 3,
   },
@@ -63,6 +65,7 @@ const principais: Base[] = [
     naoLidas: 0,
     atendimento: "ia",
     etiquetas: ["Despejo", "Urgente"],
+    agente: AGENTE_LOCACAO,
     minutos: 25,
   },
   {

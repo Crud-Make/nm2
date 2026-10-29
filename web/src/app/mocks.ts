@@ -20,13 +20,14 @@ export async function iniciarMocks() {
   const eu = { id: usuarioDeExemplo.id, nome: usuarioDeExemplo.nome };
   const worker = setupWorker(
     ...criarHandlersDeSessao(),
+    // antes da caixa: a lista de agentes é da feature Agente; a da caixa só serve aos testes dela
+    ...criarHandlersDoAgente({ latencia: 300 }),
     ...criarHandlersDaCaixa({ eu, latencia: 300 }),
     ...criarHandlersDeConexoes({ latencia: 300 }),
     ...criarHandlersDeMovimentacoes({ latencia: 300 }),
     ...criarHandlersDeProcessos({ latencia: 300 }),
     ...criarHandlersDeCaptacao({ latencia: 300 }),
     ...criarHandlersDeTemplates({ latencia: 300 }),
-    ...criarHandlersDoAgente({ latencia: 300 }),
     ...criarHandlersDoConhecimento({ latencia: 300 }),
     ...criarHandlersDasChaves({ latencia: 300 }),
     ...criarHandlersDaAgenda({}),
