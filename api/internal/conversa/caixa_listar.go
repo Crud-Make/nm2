@@ -45,7 +45,7 @@ func (m *Modulo) listar(w http.ResponseWriter, r *http.Request) {
 	responder(w, http.StatusOK, corpo)
 }
 
-// filtroDaURL valida a query; aba, canal, tipo, naoLidas, parada, numero, modoEtiquetas ou limite fora do contrato
+// filtroDaURL valida a query; aba, canal, tipo, naoLidas, parada, comConsulta, numero, modoEtiquetas ou limite fora do contrato
 // dão 400. Quem está logado vem da sessão: é o dono da aba Minhas.
 func filtroDaURL(r *http.Request) (Filtro, error) {
 	q := r.URL.Query()
@@ -59,6 +59,9 @@ func filtroDaURL(r *http.Request) (Filtro, error) {
 		return Filtro{}, err
 	}
 	if f.Parada, err = boolDaURL(q.Get("parada")); err != nil {
+		return Filtro{}, err
+	}
+	if f.ComConsulta, err = boolDaURL(q.Get("comConsulta")); err != nil {
 		return Filtro{}, err
 	}
 	if err := numeroEModoDaURL(q, &f); err != nil {

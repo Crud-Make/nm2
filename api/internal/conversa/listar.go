@@ -29,18 +29,19 @@ const (
 
 // Filtro da lista de conversas; zero vale "todas, do topo, 30 por página".
 type Filtro struct {
-	Aba        string // "", AbaTodas, AbaFila, AbaMinhas ou AbaAutomatico
-	Canal      string // "", "whatsapp" ou "instagram"
-	SoNaoLidas bool
-	Numero     pgtype.UUID // número WhatsApp da conversa; zero não filtra
-	Etiquetas  []string    // vazio não filtra
-	ModoOu     bool        // true: pelo menos uma etiqueta; false: todas
-	UsuarioID  pgtype.UUID // quem está logado, para a aba Minhas e a contagem
-	Busca      string      // nome do contato, telefone (4 dígitos ou mais) ou prévia; vazio não busca
-	Tipo       string      // "" (todos), TipoLead ou TipoCliente
-	Parada     bool        // só em risco ou críticas, na ordem da spec 015, item 10
-	Cursor     Cursor
-	Limite     int
+	Aba         string // "", AbaTodas, AbaFila, AbaMinhas ou AbaAutomatico
+	Canal       string // "", "whatsapp" ou "instagram"
+	SoNaoLidas  bool
+	Numero      pgtype.UUID // número WhatsApp da conversa; zero não filtra
+	Etiquetas   []string    // vazio não filtra
+	ModoOu      bool        // true: pelo menos uma etiqueta; false: todas
+	UsuarioID   pgtype.UUID // quem está logado, para a aba Minhas e a contagem
+	Busca       string      // nome do contato, telefone (4 dígitos ou mais) ou prévia; vazio não busca
+	Tipo        string      // "" (todos), TipoLead ou TipoCliente
+	Parada      bool        // só em risco ou críticas, na ordem da spec 015, item 10
+	ComConsulta bool        // só as com consulta à equipe aberta (spec 021, cenário 12)
+	Cursor      Cursor
+	Limite      int
 }
 
 // Resumo é uma linha da caixa de entrada.
@@ -137,7 +138,7 @@ func buscarConversas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f
 	p := db.ListarConversasParams{
 		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
 		Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu,
-		Tipo: textoOuNulo(f.Tipo), Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,
+		Tipo: textoOuNulo(f.Tipo), ComConsulta: f.ComConsulta, Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,
 	}
 	p.Atendimento, p.AssumidaPor = corteDaAba(f)
 	linhas, err := q.ListarConversas(ctx, p)
