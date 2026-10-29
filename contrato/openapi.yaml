@@ -235,6 +235,46 @@ components:
         criadoEm: { type: string, format: date-time }
         canceladoEm: { type: string, format: date-time }
         motivoCancelamento: { type: string }
+    ConsultaNova:
+      type: object
+      additionalProperties: false
+      required: [titulo, situacao, falta, tipo]
+      properties:
+        titulo: { type: string, minLength: 1, maxLength: 200 }
+        situacao: { type: string, minLength: 1, maxLength: 4000, description: "O que está acontecendo" }
+        falta: { type: string, minLength: 1, maxLength: 1000, description: "O que o agente precisa da equipe" }
+        tipo: { type: string, enum: [agendamento, duvida, documento, financeiro, outro] }
+    Consulta:
+      type: object
+      required: [id, conversaId, status, tipo, titulo, situacao, falta, origem, falas, cobrancas, abertaEm, eventos]
+      properties:
+        id: { type: string, format: uuid }
+        conversaId: { type: string, format: uuid }
+        status: { type: string, enum: [aguardando_equipe, aguardando_cliente, resolvida, assumida, cancelada] }
+        tipo: { type: string, enum: [agendamento, duvida, documento, financeiro, outro] }
+        titulo: { type: string }
+        situacao: { type: string }
+        falta: { type: string }
+        origem: { type: string, enum: [agente, veto] }
+        falas:
+          type: array
+          description: Últimas falas congeladas ao abrir
+          items: { type: object, required: [autor, texto, enviadaEm], properties: { autor: { type: string, enum: [cliente, agente, equipe] }, texto: { type: string }, enviadaEm: { type: string, format: date-time } } }
+        cobrancas: { type: integer, minimum: 0, maximum: 3 }
+        abertaEm: { type: string, format: date-time }
+        fechadaEm: { type: string, format: date-time }
+        eventos:
+          type: array
+          items:
+            type: object
+            required: [tipo, quem, criadoEm]
+            properties:
+              tipo: { type: string, description: "aberta, respondida, atualizada, fechada, cobrada" }
+              quem: { type: string, enum: [agente, equipe, cliente, sistema] }
+              usuarioNome: { type: string }
+              acao: { type: string, enum: [resolvi, preciso_do_cliente, assumir] }
+              texto: { type: string }
+              criadoEm: { type: string, format: date-time }
     Reuniao:
       type: object
       required: [id, conversaId, inicio, fim, status, marcadaPor]
@@ -489,7 +529,7 @@ components:
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template] }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe] }
         gravidade: { type: string, enum: [informacao, atencao, critico] }
         titulo: { type: string }
         corpo: { type: string }
@@ -756,6 +796,7 @@ paths:
         - { name: naoLidas, in: query, schema: { type: boolean } }
         - { name: tipo, in: query, description: "lead ou cliente (tem processo); ausente = todos", schema: { type: string, enum: [lead, cliente] } }
         - { name: parada, in: query, description: "true: só em risco ou crítica, crítica primeiro e a mais fria primeiro", schema: { type: boolean } }
+        - { name: comConsulta, in: query, description: "true: só conversas com consulta à equipe aberta (spec 021)", schema: { type: boolean } }
         - { name: busca, in: query, description: "nome do contato, telefone (4+ dígitos) ou texto da prévia; menos de 2 letras = 400", schema: { type: string, minLength: 2, maxLength: 80 } }
         - { name: numero, in: query, description: "id do número de WhatsApp (GET /v1/whatsapp/numeros); ligado, o Instagram some", schema: { type: string, format: uuid } }
         - { name: etiquetas, in: query, style: form, explode: true, description: "etiquetas=a&etiquetas=b", schema: { type: array, maxItems: 20, items: { type: string, minLength: 1, maxLength: 40 } } }
@@ -1977,6 +2018,171 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/consultas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarConsultas
+      summary: Consultas à equipe da conversa, a aberta primeiro e depois as fechadas, com os eventos (spec 021, cenário 12)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "240/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o contexto do turno já leva a consulta aberta
+      responses:
+        "200":
+          description: Consultas da conversa
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/Consulta" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: abrirConsulta
+      summary: O agente abre uma consulta à equipe sem passar a conversa; uma aberta por conversa (spec 021, cenários 1 e 3)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: { ferramenta: consultar_equipe, autonomia: executar, descricao: "Pergunta à equipe do escritório o que você não pode decidir, sem passar a conversa", evento: consulta.aberta.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConsultaNova" }
+      responses:
+        "201":
+          description: Aberta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Consulta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Já existe consulta aberta nesta conversa"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/consultas/{id}/responder:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: responderConsulta
+      summary: A equipe responde a consulta (resolvi, preciso do cliente ou assumir); muda o estado e enfileira o turno na mesma transação (spec 021, cenários 5 e 6)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: é a decisão humana que o agente pediu
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [acao, texto]
+              properties:
+                acao: { type: string, enum: [resolvi, preciso_do_cliente, assumir] }
+                texto: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        "200":
+          description: Respondida
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Consulta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "A consulta não está esperando a equipe"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/consultas/{id}/atualizar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: atualizarConsulta
+      summary: O agente leva à equipe o que o cliente respondeu; a consulta volta a esperar a equipe (spec 021, cenário 8)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: { ferramenta: atualizar_consulta, autonomia: executar, descricao: "Leva à equipe a informação que o cliente deu sobre a consulta aberta", evento: consulta.atualizada.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [texto]
+              properties:
+                texto: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        "200":
+          description: Atualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Consulta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/consultas/{id}/fechar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: fecharConsulta
+      summary: O agente fecha a consulta aberta quando o cliente resolveu sozinho (spec 021, cenário 11)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 2048 }
+      x-externos: []
+      x-agente: { ferramenta: fechar_consulta, autonomia: executar, descricao: "Fecha a consulta aberta quando o cliente resolveu sozinho", evento: consulta.respondida.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [motivo]
+              properties:
+                motivo: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        "200":
+          description: Fechada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Consulta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/movimentacoes:
