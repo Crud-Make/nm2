@@ -287,6 +287,8 @@ WHERE c.tenant_id = $3
   AND (NOT $11::bool OR EXISTS (
        SELECT 1 FROM consultas q
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
+  -- Filtro "Agente" (spec 029), igual ao da ListarConversas.
+  AND ($12::uuid IS NULL OR c.agente_id = $12::uuid)
 `
 
 type ContarConversasParams struct {
@@ -301,6 +303,7 @@ type ContarConversasParams struct {
 	Etiquetas   []string
 	ModoOu      bool
 	ComConsulta bool
+	Agente      pgtype.UUID
 }
 
 type ContarConversasRow struct {
@@ -324,6 +327,7 @@ func (q *Queries) ContarConversas(ctx context.Context, arg ContarConversasParams
 		arg.Etiquetas,
 		arg.ModoOu,
 		arg.ComConsulta,
+		arg.Agente,
 	)
 	var i ContarConversasRow
 	err := row.Scan(
@@ -391,7 +395,7 @@ func (q *Queries) ConteudoDaMensagem(ctx context.Context, arg ConteudoDaMensagem
 }
 
 const contextoDoAgente = `-- name: ContextoDoAgente :one
-SELECT c.atendimento, c.canal, c.canal_whatsapp_id, c.contato_id, ct.nome AS contato_nome,
+SELECT c.atendimento, c.canal, c.canal_whatsapp_id, c.agente_id, c.contato_id, ct.nome AS contato_nome,
        ct.id_externo AS contato_id_externo, (ct.bloqueado_em IS NOT NULL)::bool AS bloqueado, c.janela_aberta_ate,
        c.resumo, c.compromissos, ue.id AS ultima_entrada_id, ue.id_externo AS ultima_entrada_id_externo,
        ue.enviada_em AS ultima_entrada_em, COALESCE(ca.caiu, true)::bool AS canal_caiu
@@ -422,6 +426,7 @@ type ContextoDoAgenteRow struct {
 	Atendimento            string
 	Canal                  string
 	CanalWhatsappID        pgtype.UUID
+	AgenteID               pgtype.UUID
 	ContatoID              pgtype.UUID
 	ContatoNome            string
 	ContatoIDExterno       string
@@ -445,6 +450,7 @@ func (q *Queries) ContextoDoAgente(ctx context.Context, arg ContextoDoAgentePara
 		&i.Atendimento,
 		&i.Canal,
 		&i.CanalWhatsappID,
+		&i.AgenteID,
 		&i.ContatoID,
 		&i.ContatoNome,
 		&i.ContatoIDExterno,
@@ -847,6 +853,26 @@ func (q *Queries) GravarResumo(ctx context.Context, arg GravarResumoParams) (int
 	return result.RowsAffected(), nil
 }
 
+const grudarAgente = `-- name: GrudarAgente :execrows
+UPDATE conversas SET agente_id = $1
+WHERE tenant_id = $2 AND id = $3 AND agente_id IS NULL
+`
+
+type GrudarAgenteParams struct {
+	AgenteID pgtype.UUID
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Spec 029, cenário 12: a conversa sem agente passa ao escolhido; 0 linhas = já tem agente (ou não é do tenant).
+func (q *Queries) GrudarAgente(ctx context.Context, arg GrudarAgenteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, grudarAgente, arg.AgenteID, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const iniciarConversaDeLead = `-- name: IniciarConversaDeLead :one
 INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em, previa, origem, canal_whatsapp_id)
 VALUES ($1, $2, $3, now(), $4::text, $5::text,
@@ -1065,9 +1091,11 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
-       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
+       c.agente_id, ag.nome AS agente_nome
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+LEFT JOIN agentes ag ON ag.tenant_id = c.tenant_id AND ag.id = c.agente_id
 CROSS JOIN LATERAL (
     SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
                  THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
@@ -1115,9 +1143,11 @@ WHERE c.tenant_id = $2
   AND (NOT $13::bool OR EXISTS (
        SELECT 1 FROM consultas q
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
-  AND (c.ultima_mensagem_em, c.id) < ($14::timestamptz, $15::uuid)
+  -- Filtro "Agente" (spec 029): usa idx_conversas_tenant_id_agente_id.
+  AND ($14::uuid IS NULL OR c.agente_id = $14::uuid)
+  AND (c.ultima_mensagem_em, c.id) < ($15::timestamptz, $16::uuid)
 ORDER BY c.ultima_mensagem_em DESC, c.id DESC
-LIMIT $16
+LIMIT $17
 `
 
 type ListarConversasParams struct {
@@ -1134,6 +1164,7 @@ type ListarConversasParams struct {
 	Etiquetas   []string
 	ModoOu      bool
 	ComConsulta bool
+	Agente      pgtype.UUID
 	CursorEm    pgtype.Timestamptz
 	CursorID    pgtype.UUID
 	Limite      int32
@@ -1165,6 +1196,8 @@ type ListarConversasRow struct {
 	ParadaFaixa       string
 	ParadaDesde       pgtype.Timestamptz
 	ParadaMotivo      string
+	AgenteID          pgtype.UUID
+	AgenteNome        pgtype.Text
 }
 
 // Abas Todas, Minhas (assumida_por) e Automático (atendimento 'ia'). Sem cursor, a tela manda ('infinity', uuid
@@ -1172,6 +1205,7 @@ type ListarConversasRow struct {
 // ListarConversas, ListarParadas, ListarFila e VerConversa devolvem as mesmas colunas: as Row convertem entre si.
 // Spec 015: texto vazio em ultima_real_direcao, parada_faixa e parada_motivo = ausente (o sqlc não marca nulo o que vem
 // de LATERAL e o pgx não lê NULL em string).
+// Spec 029: o nome do agente criado da conversa; lê agentes (dono: agente) só para mostrar, como o JOIN em contatos.
 func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams) ([]ListarConversasRow, error) {
 	rows, err := q.db.Query(ctx, listarConversas,
 		arg.Janela,
@@ -1187,6 +1221,7 @@ func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams
 		arg.Etiquetas,
 		arg.ModoOu,
 		arg.ComConsulta,
+		arg.Agente,
 		arg.CursorEm,
 		arg.CursorID,
 		arg.Limite,
@@ -1224,6 +1259,8 @@ func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams
 			&i.ParadaFaixa,
 			&i.ParadaDesde,
 			&i.ParadaMotivo,
+			&i.AgenteID,
+			&i.AgenteNome,
 		); err != nil {
 			return nil, err
 		}
@@ -1268,9 +1305,11 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
-       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
+       c.agente_id, ag.nome AS agente_nome
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+LEFT JOIN agentes ag ON ag.tenant_id = c.tenant_id AND ag.id = c.agente_id
 CROSS JOIN LATERAL (
     SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
                  THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
@@ -1316,9 +1355,11 @@ WHERE c.tenant_id = $2
   AND (NOT $11::bool OR EXISTS (
        SELECT 1 FROM consultas q
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
-  AND (c.aguardando_desde, c.id) > ($12::timestamptz, $13::uuid)
+  -- Filtro "Agente" (spec 029): usa idx_conversas_tenant_id_agente_id.
+  AND ($12::uuid IS NULL OR c.agente_id = $12::uuid)
+  AND (c.aguardando_desde, c.id) > ($13::timestamptz, $14::uuid)
 ORDER BY c.aguardando_desde, c.id
-LIMIT $14
+LIMIT $15
 `
 
 type ListarFilaParams struct {
@@ -1333,6 +1374,7 @@ type ListarFilaParams struct {
 	Etiquetas   []string
 	ModoOu      bool
 	ComConsulta bool
+	Agente      pgtype.UUID
 	CursorEm    pgtype.Timestamptz
 	CursorID    pgtype.UUID
 	Limite      int32
@@ -1364,9 +1406,12 @@ type ListarFilaRow struct {
 	ParadaFaixa       string
 	ParadaDesde       pgtype.Timestamptz
 	ParadaMotivo      string
+	AgenteID          pgtype.UUID
+	AgenteNome        pgtype.Text
 }
 
 // Quem espera há mais tempo primeiro. Sem cursor, a tela manda ('-infinity', uuid zero).
+// Spec 029: o nome do agente criado da conversa; lê agentes (dono: agente) só para mostrar, como o JOIN em contatos.
 func (q *Queries) ListarFila(ctx context.Context, arg ListarFilaParams) ([]ListarFilaRow, error) {
 	rows, err := q.db.Query(ctx, listarFila,
 		arg.Janela,
@@ -1380,6 +1425,7 @@ func (q *Queries) ListarFila(ctx context.Context, arg ListarFilaParams) ([]Lista
 		arg.Etiquetas,
 		arg.ModoOu,
 		arg.ComConsulta,
+		arg.Agente,
 		arg.CursorEm,
 		arg.CursorID,
 		arg.Limite,
@@ -1417,6 +1463,8 @@ func (q *Queries) ListarFila(ctx context.Context, arg ListarFilaParams) ([]Lista
 			&i.ParadaFaixa,
 			&i.ParadaDesde,
 			&i.ParadaMotivo,
+			&i.AgenteID,
+			&i.AgenteNome,
 		); err != nil {
 			return nil, err
 		}
@@ -1552,9 +1600,11 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
-       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
+       c.agente_id, ag.nome AS agente_nome
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+LEFT JOIN agentes ag ON ag.tenant_id = c.tenant_id AND ag.id = c.agente_id
 CROSS JOIN LATERAL (
     SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
                  THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
@@ -1599,14 +1649,16 @@ WHERE c.tenant_id = $2
   AND (NOT $11::bool OR EXISTS (
        SELECT 1 FROM consultas q
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
-  AND ($12::text IS NULL OR c.previa ILIKE '%' || $12::text || '%'
-       OR ct.nome ILIKE '%' || $12::text || '%'
-       OR ($13::text IS NOT NULL AND ct.id_externo LIKE '%' || $13::text || '%'))
-  AND ((pa.faixa = 'critica') < $14::bool
-       OR ((pa.faixa = 'critica') = $14::bool
-           AND (pa.desde, c.id) > ($15::timestamptz, $16::uuid)))
+  -- Filtro "Agente" (spec 029): usa idx_conversas_tenant_id_agente_id.
+  AND ($12::uuid IS NULL OR c.agente_id = $12::uuid)
+  AND ($13::text IS NULL OR c.previa ILIKE '%' || $13::text || '%'
+       OR ct.nome ILIKE '%' || $13::text || '%'
+       OR ($14::text IS NOT NULL AND ct.id_externo LIKE '%' || $14::text || '%'))
+  AND ((pa.faixa = 'critica') < $15::bool
+       OR ((pa.faixa = 'critica') = $15::bool
+           AND (pa.desde, c.id) > ($16::timestamptz, $17::uuid)))
 ORDER BY (pa.faixa = 'critica') DESC, pa.desde, c.id
-LIMIT $17
+LIMIT $18
 `
 
 type ListarParadasParams struct {
@@ -1621,6 +1673,7 @@ type ListarParadasParams struct {
 	Etiquetas     []string
 	ModoOu        bool
 	ComConsulta   bool
+	Agente        pgtype.UUID
 	Busca         pgtype.Text
 	Digitos       pgtype.Text
 	CursorCritica bool
@@ -1655,10 +1708,13 @@ type ListarParadasRow struct {
 	ParadaFaixa       string
 	ParadaDesde       pgtype.Timestamptz
 	ParadaMotivo      string
+	AgenteID          pgtype.UUID
+	AgenteNome        pgtype.Text
 }
 
 // Filtro "Paradas" (spec 015, item 10): crítica primeiro e, na faixa, a mais fria primeiro; mesmas colunas da
 // ListarConversas. Sem cursor, a tela manda (true, '-infinity', uuid zero).
+// Spec 029: o nome do agente criado da conversa; lê agentes (dono: agente) só para mostrar, como o JOIN em contatos.
 func (q *Queries) ListarParadas(ctx context.Context, arg ListarParadasParams) ([]ListarParadasRow, error) {
 	rows, err := q.db.Query(ctx, listarParadas,
 		arg.Janela,
@@ -1672,6 +1728,7 @@ func (q *Queries) ListarParadas(ctx context.Context, arg ListarParadasParams) ([
 		arg.Etiquetas,
 		arg.ModoOu,
 		arg.ComConsulta,
+		arg.Agente,
 		arg.Busca,
 		arg.Digitos,
 		arg.CursorCritica,
@@ -1712,6 +1769,8 @@ func (q *Queries) ListarParadas(ctx context.Context, arg ListarParadasParams) ([
 			&i.ParadaFaixa,
 			&i.ParadaDesde,
 			&i.ParadaMotivo,
+			&i.AgenteID,
+			&i.AgenteNome,
 		); err != nil {
 			return nil, err
 		}
@@ -2098,6 +2157,45 @@ func (q *Queries) RetomarFalhou(ctx context.Context, arg RetomarFalhouParams) (i
 	return result.RowsAffected(), nil
 }
 
+const soltarAgente = `-- name: SoltarAgente :one
+UPDATE conversas SET agente_id = NULL
+WHERE tenant_id = $1 AND id = $2
+RETURNING id
+`
+
+type SoltarAgenteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// trocar_de_agente (cenário 12): o roteador escolhe de novo na próxima mensagem. Já sem agente também volta a linha;
+// sem linha de volta: a conversa não é do tenant.
+func (q *Queries) SoltarAgente(ctx context.Context, arg SoltarAgenteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, soltarAgente, arg.TenantID, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const soltarConversasDoAgente = `-- name: SoltarConversasDoAgente :execrows
+UPDATE conversas SET agente_id = NULL
+WHERE tenant_id = $1 AND agente_id = $2
+`
+
+type SoltarConversasDoAgenteParams struct {
+	TenantID pgtype.UUID
+	AgenteID pgtype.UUID
+}
+
+// Arquivar (cenário 6): as conversas do agente voltam ao Atendimento geral, na transação do arquivar.
+func (q *Queries) SoltarConversasDoAgente(ctx context.Context, arg SoltarConversasDoAgenteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, soltarConversasDoAgente, arg.TenantID, arg.AgenteID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const somarTentativaCpf = `-- name: SomarTentativaCpf :one
 UPDATE conversas SET
     tentativas_cpf    = CASE WHEN tentativas_cpf >= 2 THEN 0 ELSE tentativas_cpf + 1 END,
@@ -2231,9 +2329,11 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        c.atendimento, c.motivo, c.aguardando_desde, c.assumida_por, c.janela_aberta_ate,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
-       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo
+       COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
+       c.agente_id, ag.nome AS agente_nome
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+LEFT JOIN agentes ag ON ag.tenant_id = c.tenant_id AND ag.id = c.agente_id
 CROSS JOIN LATERAL (
     SELECT (CASE WHEN EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = c.tenant_id AND p.contato_id = c.contato_id)
                  THEN 'cliente' ELSE 'lead' END)::text AS tipo_contato) tc
@@ -2298,8 +2398,11 @@ type VerConversaRow struct {
 	ParadaFaixa       string
 	ParadaDesde       pgtype.Timestamptz
 	ParadaMotivo      string
+	AgenteID          pgtype.UUID
+	AgenteNome        pgtype.Text
 }
 
+// Spec 029: o nome do agente criado da conversa; lê agentes (dono: agente) só para mostrar, como o JOIN em contatos.
 func (q *Queries) VerConversa(ctx context.Context, arg VerConversaParams) (VerConversaRow, error) {
 	row := q.db.QueryRow(ctx, verConversa, arg.Janela, arg.TenantID, arg.ID)
 	var i VerConversaRow
@@ -2329,6 +2432,8 @@ func (q *Queries) VerConversa(ctx context.Context, arg VerConversaParams) (VerCo
 		&i.ParadaFaixa,
 		&i.ParadaDesde,
 		&i.ParadaMotivo,
+		&i.AgenteID,
+		&i.AgenteNome,
 	)
 	return i, err
 }

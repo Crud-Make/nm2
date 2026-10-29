@@ -126,7 +126,11 @@ func conferirPapel(papel string) error {
 
 // mudarLigado grava o ligado e loga o evento quando mudou.
 func mudarLigado(ctx context.Context, q *db.Queries, tenant pgtype.UUID, papel string, ligado bool) error {
-	l, err := q.MudarLigado(ctx, db.MudarLigadoParams{TenantID: tenant, Papel: papel, Ligado: ligado})
+	id, err := q.IDDoPapel(ctx, db.IDDoPapelParams{TenantID: tenant, Papel: papel})
+	if err != nil {
+		return fmt.Errorf("ler agente do papel: %w", err)
+	}
+	l, err := q.MudarLigado(ctx, db.MudarLigadoParams{TenantID: tenant, AgenteID: id, Ligado: ligado})
 	if err != nil {
 		return fmt.Errorf("mudar ligado: %w", err)
 	}

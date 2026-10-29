@@ -25,6 +25,18 @@ type Agente struct {
 	Ligado            bool
 	VersaoPublicadaID pgtype.UUID
 	CriadoEm          pgtype.Timestamptz
+	Nome              pgtype.Text
+	Assunto           pgtype.Text
+	Exemplos          []string
+	ArquivadoEm       pgtype.Timestamptz
+	TodosOsNumeros    bool
+	AtendeInstagram   bool
+}
+
+type AgentesNumero struct {
+	TenantID        pgtype.UUID
+	AgenteID        pgtype.UUID
+	CanalWhatsappID pgtype.UUID
 }
 
 type ArquivoMinuta struct {
@@ -199,6 +211,7 @@ type Conversa struct {
 	CpfConfirmadoAte pgtype.Timestamptz
 	TentativasCpf    int32
 	CpfBloqueadoAte  pgtype.Timestamptz
+	AgenteID         pgtype.UUID
 }
 
 type DestinosWebhook struct {
@@ -239,6 +252,17 @@ type EntregasWebhook struct {
 	UltimoErro       pgtype.Text
 	CriadaEm         pgtype.Timestamptz
 	EntregueEm       pgtype.Timestamptz
+}
+
+type EscolhasDeAgente struct {
+	ID         pgtype.UUID
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	TurnoID    pgtype.UUID
+	AgenteID   pgtype.UUID
+	Confianca  pgtype.Float4
+	Resultado  string
+	CriadaEm   pgtype.Timestamptz
 }
 
 type EventoConsulta struct {
