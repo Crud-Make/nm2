@@ -3,9 +3,17 @@ import { cn } from "cn";
 import { useLigarAgente, type Agente } from "../api/agentes";
 import { formatarDataHora, mensagemDoErro, PAPEIS } from "../formatacao";
 
-export function LinhaDoPapel({ agente, admin }: { agente: Agente; admin: boolean }) {
+interface Props {
+  agente: Agente;
+  admin: boolean;
+  semLeitor: boolean;
+}
+
+export function LinhaDoPapel({ agente, admin, semLeitor }: Props) {
   const { nome, funcao } = PAPEIS[agente.papel];
   const idDoNome = `papel-${agente.papel}`;
+  // desligar continua livre; ligar espera o Leitor
+  const travado = semLeitor && !agente.ligado;
   return (
     <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
       <div className="min-w-0 flex-1 basis-64">
@@ -13,10 +21,15 @@ export function LinhaDoPapel({ agente, admin }: { agente: Agente; admin: boolean
           {nome}
         </p>
         <p className="text-sm text-muted-foreground">{funcao}</p>
+        {travado && (
+          <p className="mt-1 text-sm">
+            Ligue antes o Leitor de movimentações: o aviso manda ao cliente o que ele leu.
+          </p>
+        )}
         <SituacaoDasVersoes agente={agente} />
       </div>
       {admin ? (
-        <Interruptor agente={agente} idDoNome={idDoNome} />
+        <Interruptor agente={agente} idDoNome={idDoNome} travado={travado} />
       ) : (
         <Estado ligado={agente.ligado} />
       )}
@@ -51,7 +64,13 @@ function Estado({ ligado }: { ligado: boolean }) {
   );
 }
 
-function Interruptor({ agente, idDoNome }: { agente: Agente; idDoNome: string }) {
+interface PropsDoInterruptor {
+  agente: Agente;
+  idDoNome: string;
+  travado: boolean;
+}
+
+function Interruptor({ agente, idDoNome, travado }: PropsDoInterruptor) {
   const ligar = useLigarAgente(agente.papel);
   // enquanto salva, mostra o estado pedido; se falhar, volta ao que o servidor tem
   const ligado = ligar.isPending ? ligar.variables : agente.ligado;
@@ -64,7 +83,7 @@ function Interruptor({ agente, idDoNome }: { agente: Agente; idDoNome: string })
         <Chave
           ligado={ligado}
           idDoNome={idDoNome}
-          salvando={ligar.isPending}
+          bloqueado={ligar.isPending || travado}
           aoTrocar={() => ligar.mutate(!agente.ligado)}
         />
       </div>
@@ -80,18 +99,18 @@ function Interruptor({ agente, idDoNome }: { agente: Agente; idDoNome: string })
 interface PropsDaChave {
   ligado: boolean;
   idDoNome: string;
-  salvando: boolean;
+  bloqueado: boolean;
   aoTrocar: () => void;
 }
 
-function Chave({ ligado, idDoNome, salvando, aoTrocar }: PropsDaChave) {
+function Chave({ ligado, idDoNome, bloqueado, aoTrocar }: PropsDaChave) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={ligado}
       aria-labelledby={idDoNome}
-      disabled={salvando}
+      disabled={bloqueado}
       onClick={aoTrocar}
       className={cn(
         "relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60",

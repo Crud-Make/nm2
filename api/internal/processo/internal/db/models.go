@@ -154,6 +154,8 @@ type Contato struct {
 	CriadoEm       pgtype.Timestamptz
 	BloqueadoEm    pgtype.Timestamptz
 	BloqueioMotivo pgtype.Text
+	CpfHash        []byte
+	CpfFinal       pgtype.Text
 }
 
 type Conversa struct {
@@ -177,6 +179,9 @@ type Conversa struct {
 	Resumo           string
 	Compromissos     []byte
 	ResumoEm         pgtype.Timestamptz
+	CpfConfirmadoAte pgtype.Timestamptz
+	TentativasCpf    int32
+	CpfBloqueadoAte  pgtype.Timestamptz
 }
 
 type DestinosWebhook struct {
@@ -277,6 +282,23 @@ type HabilidadeMinuta struct {
 	CriadoEm pgtype.Timestamptz
 }
 
+type LeiturasMovimentacao struct {
+	ID             pgtype.UUID
+	TenantID       pgtype.UUID
+	MovimentacaoID pgtype.UUID
+	Situacao       string
+	Tipo           pgtype.Text
+	ResumoEquipe   pgtype.Text
+	ResumoCliente  pgtype.Text
+	EditadaPor     pgtype.UUID
+	AvisadaEm      pgtype.Timestamptz
+	Modelo         pgtype.Text
+	TokensEntrada  int32
+	TokensSaida    int32
+	CustoCentavos  pgtype.Numeric
+	CriadaEm       pgtype.Timestamptz
+}
+
 type LoteMinuta struct {
 	ID                pgtype.UUID
 	TenantID          pgtype.UUID
@@ -368,12 +390,15 @@ type Movimentaco struct {
 	ID             pgtype.UUID
 	TenantID       pgtype.UUID
 	ProcessoID     pgtype.UUID
-	EmailIDExterno string
-	Remetente      string
-	Assunto        string
+	EmailIDExterno pgtype.Text
+	Remetente      pgtype.Text
+	Assunto        pgtype.Text
 	RecebidoEm     pgtype.Timestamptz
 	Texto          string
 	CriadoEm       pgtype.Timestamptz
+	Origem         string
+	DataMovimento  pgtype.Date
+	CriadoPor      pgtype.UUID
 }
 
 type NotasConversa struct {
@@ -386,12 +411,33 @@ type NotasConversa struct {
 	Origem     pgtype.Text
 }
 
+type Prazo struct {
+	ID             pgtype.UUID
+	TenantID       pgtype.UUID
+	MovimentacaoID pgtype.UUID
+	Dias           int32
+	Corrido        bool
+	DataLimite     pgtype.Date
+	CumpridoEm     pgtype.Timestamptz
+	AvisadoAntes   bool
+	AvisadoNoDia   bool
+	CriadoPor      pgtype.UUID
+	CriadoEm       pgtype.Timestamptz
+}
+
 type Processo struct {
-	ID        pgtype.UUID
-	TenantID  pgtype.UUID
-	NumeroCnj string
-	ContatoID pgtype.UUID
-	CriadoEm  pgtype.Timestamptz
+	ID              pgtype.UUID
+	TenantID        pgtype.UUID
+	NumeroCnj       string
+	ContatoID       pgtype.UUID
+	CriadoEm        pgtype.Timestamptz
+	Area            pgtype.Text
+	ParteContraria  pgtype.Text
+	Situacao        string
+	SegredoJustica  bool
+	LigadoPor       string
+	ParadoAvisadoEm pgtype.Timestamptz
+	CriadoPor       pgtype.UUID
 }
 
 type RegrasAutomacao struct {

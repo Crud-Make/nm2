@@ -6,6 +6,22 @@ type Movimentacao = components["schemas"]["Movimentacao"];
 
 const TAMANHO_DA_PAGINA = 20;
 
+const leituraDeExemplo: Movimentacao["leitura"] = {
+  situacao: "lida",
+  tipo: "juntada",
+  resumoEquipe: "Juntada de petição; aguarda despacho.",
+  resumoCliente: "Um documento foi juntado ao processo; agora aguarda o juiz.",
+  editadaPelaEquipe: false,
+  avisadaEm: "2026-10-23T13:30:00Z",
+};
+
+const prazoDeExemplo: Movimentacao["prazo"] = {
+  id: "50000000-0000-4000-8000-000000000001",
+  dias: 15,
+  corrido: false,
+  dataLimite: "2026-11-13",
+};
+
 function criarMovimentacoes(): Movimentacao[] {
   const nomes = ["Maria Souza", undefined, "João Pereira", undefined];
   return Array.from({ length: 45 }, (_, i) => {
@@ -15,10 +31,13 @@ function criarMovimentacoes(): Movimentacao[] {
       processoId: `10000000-0000-4000-8000-${String(i % 9).padStart(12, "0")}`,
       numeroCnj: `${1000000 + (i % 9)}2320268150${String(100 + (i % 9)).padStart(4, "0")}`,
       cliente: nome === undefined ? undefined : { id: `c-${nome}`, nome },
+      origem: "email",
       assunto: `Andamento ${i + 1}: juntada de petição`,
       remetente: "no-reply@tribunal.jus.br",
       recebidoEm: new Date(Date.UTC(2026, 9, 23, 12) - i * 3_600_000).toISOString(),
       texto: "Foi juntada petição aos autos. Aguarda despacho.",
+      leitura: i % 3 === 0 ? leituraDeExemplo : undefined,
+      prazo: i === 0 ? prazoDeExemplo : undefined,
     };
   });
 }

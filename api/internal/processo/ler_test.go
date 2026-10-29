@@ -68,6 +68,7 @@ func novoCenario(t *testing.T, tok microsoft.Token) *cenario {
 	}
 	ce := &cenario{pool: pool, tenant: novoTenant(t, pool), ms: &msFalso{paginas: map[string]microsoft.Pagina{}, erros: map[string]error{}}}
 	ce.m = New(pool, c, ce.ms)
+	ce.m.LigarFila(filaDeTeste(t, pool))
 	if err := ce.m.Conectar(t.Context(), ce.tenant, "escritorio@outlook.com", tok); err != nil {
 		t.Fatal(err)
 	}
@@ -78,8 +79,12 @@ func tokenValido() microsoft.Token {
 	return microsoft.Token{Acesso: "acesso", Renovacao: "renova", ExpiraEm: time.Now().Add(time.Hour)}
 }
 
+// folgaDoRelogio põe o e-mail do teste depois da conexão, cujo ler_desde vem do now() do Postgres: com o relógio do
+// banco adiantado em relação ao do teste (Postgres remoto), time.Now() cairia antes da conexão e o e-mail seria ignorado.
+const folgaDoRelogio = time.Minute
+
 func email(id, assunto, texto string) microsoft.Email {
-	return microsoft.Email{ID: id, Remetente: "intimacao@tjsp.jus.br", Assunto: assunto, Texto: texto, RecebidoEm: time.Now()}
+	return microsoft.Email{ID: id, Remetente: "intimacao@tjsp.jus.br", Assunto: assunto, Texto: texto, RecebidoEm: time.Now().Add(folgaDoRelogio)}
 }
 
 // movimentacoes devolve email → "cnj com-cliente|sem-cliente" do tenant do cenário.
@@ -99,6 +104,9 @@ func (c *cenario) movimentacoes(t *testing.T) map[string]string {
 			t.Fatal(err)
 		}
 		movs[id] = valor
+	}
+	if err := linhas.Err(); err != nil {
+		t.Fatal(err)
 	}
 	return movs
 }
@@ -123,7 +131,7 @@ func (c *cenario) processoComCliente(t *testing.T, cnj string) {
 	t.Helper()
 	_, err := c.pool.Exec(t.Context(), `
 		WITH ct AS (INSERT INTO contatos (tenant_id, canal, id_externo) VALUES ($1, 'whatsapp', $2) RETURNING id)
-		INSERT INTO processos (tenant_id, numero_cnj, contato_id) SELECT $1, $2, id FROM ct`, c.tenant, cnj)
+		INSERT INTO processos (tenant_id, numero_cnj, contato_id, ligado_por) SELECT $1, $2, id, 'equipe' FROM ct`, c.tenant, cnj)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,3 +14,9 @@ const dataEHora = new Intl.DateTimeFormat("pt-BR", {
 export function horario(iso: string): string {
   return dataEHora.format(new Date(iso));
 }
+
+// data do contrato (aaaa-mm-dd) sem passar por fuso
+export function dataBr(data: string): string {
+  const [ano, mes, dia] = data.split("-");
+  return `${dia}/${mes}/${ano}`;
+}

@@ -49,11 +49,15 @@ func lerEmail(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, cnj, emailID
 			return err
 		}
 		processo = p.ID
-		gravadas, err = q.GravarMovimentacao(t.Context(), db.GravarMovimentacaoParams{
+		_, err = q.GravarMovimentacaoEmail(t.Context(), db.GravarMovimentacaoEmailParams{
 			TenantID: tenant, ProcessoID: p.ID, EmailIDExterno: emailID,
 			Remetente: "intimacao@tjsp.jus.br", Assunto: "Movimentação", Texto: "Juntada de petição",
 			RecebidoEm: pgtype.Timestamptz{Time: time.Now(), Valid: true},
 		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // já gravada
+		}
+		gravadas = 1
 		return err
 	})
 	return processo, gravadas, err
@@ -89,7 +93,7 @@ func TestLeitura_MesmoEmailEmLeiturasSimultaneasGravaUmaMovimentacao(t *testing.
 	if total != 1 {
 		t.Fatalf("gravou %d movimentações, devia gravar 1", total)
 	}
-	movs, err := db.New(pool).ListarMovimentacoes(t.Context(), db.ListarMovimentacoesParams{TenantID: tenant, ProcessoID: processos[0]})
+	movs, err := db.New(pool).LinhaDoTempo(t.Context(), db.LinhaDoTempoParams{TenantID: tenant, ProcessoID: processos[0]})
 	if err != nil || len(movs) != 1 {
 		t.Fatalf("movimentações do processo: %d, %v", len(movs), err)
 	}
@@ -147,7 +151,7 @@ func TestIsolamento_EscritorioANaoLeDadosDoB(t *testing.T) {
 	if _, err := q.LerContaEmail(t.Context(), db.LerContaEmailParams{TenantID: a, Provedor: "outlook"}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("A leu a conta de e-mail do B: %v", err)
 	}
-	movs, err := q.ListarMovimentacoes(t.Context(), db.ListarMovimentacoesParams{TenantID: a, ProcessoID: processoB})
+	movs, err := q.LinhaDoTempo(t.Context(), db.LinhaDoTempoParams{TenantID: a, ProcessoID: processoB})
 	if err != nil || len(movs) != 0 {
 		t.Fatalf("A leu %d movimentações do B: %v", len(movs), err)
 	}

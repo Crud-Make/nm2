@@ -14,7 +14,23 @@ export const PAPEIS: Record<Papel, { nome: string; funcao: string }> = {
     funcao:
       "Escreve o resumo e os compromissos de cada conversa e preenche o nome do cliente quando ele diz.",
   },
+  leitor_movimentacoes: {
+    nome: "Leitor de movimentações",
+    funcao:
+      "Lê cada movimentação que chega, resume para a equipe e para o cliente e marca o prazo escrito no texto. Não fala com ninguém.",
+  },
+  aviso_cliente: {
+    nome: "Aviso ao cliente",
+    funcao:
+      "Manda ao cliente, das 8 h às 20 h em dia útil, o resumo de cada movimentação lida. Sentença e decisão de mérito ficam para o advogado.",
+  },
 };
+
+// o Aviso ao cliente manda o que o Leitor leu: só liga com o Leitor ligado (spec 026, cenário 37; o servidor confere)
+export function precisaDoLeitor(papel: Papel, agentes: { papel: Papel; ligado: boolean }[]) {
+  if (papel !== "aviso_cliente") return false;
+  return agentes.find((a) => a.papel === "leitor_movimentacoes")?.ligado !== true;
+}
 
 // mesma régua do servidor (contrato: minLength/maxLength, contados em caracteres, não em bytes)
 export const INSTRUCOES_MIN = 10;

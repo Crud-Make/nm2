@@ -21,7 +21,7 @@ const versaoDoSistema = (instrucoes: string): VersaoAgente => ({
   publicadaEm: "2026-10-01T12:00:00Z",
 });
 
-// escritório novo: os dois papéis desligados, versão 1 do sistema (spec 018, cenário 26)
+// escritório novo: os papéis desligados, versão 1 do sistema (spec 018, cenário 26)
 export function estadoInicial(): EstadoDoPapel[] {
   return [
     {
@@ -37,6 +37,18 @@ export function estadoInicial(): EstadoDoPapel[] {
       versoes: [
         versaoDoSistema("Instruções de exemplo da organização da ficha (modo de exemplo)."),
       ],
+    },
+    {
+      papel: "leitor_movimentacoes",
+      ligado: false,
+      palavrasDoNicho: [],
+      versoes: [versaoDoSistema("Instruções de exemplo do leitor (modo de exemplo).")],
+    },
+    {
+      papel: "aviso_cliente",
+      ligado: false,
+      palavrasDoNicho: [],
+      versoes: [versaoDoSistema("Instruções de exemplo do aviso ao cliente (modo de exemplo).")],
     },
   ];
 }

@@ -15,7 +15,7 @@ import { criarHandlersDoTeste } from "./teste";
 import { criarHandlersDoUso } from "./uso";
 
 interface Opcoes {
-  // estado de partida por papel; padrão: escritório novo, os dois desligados na versão 1
+  // estado de partida por papel; padrão: escritório novo, todos desligados na versão 1
   papeis?: EstadoDoPapel[];
   // nenhum canal conectado: publicar fica bloqueado (spec 018, cenário 29)
   semCanal?: boolean;
@@ -77,6 +77,13 @@ function rotasDoRascunho(ctx: Contexto) {
       const ligado = ligadoDoCorpo(await request.json());
       const alvo = achar(ctx, params.papel);
       if (ligado === undefined || alvo === undefined) return problema(400, "Pedido inválido");
+      if (
+        ligado &&
+        alvo.papel === "aviso_cliente" &&
+        achar(ctx, "leitor_movimentacoes")?.ligado !== true
+      ) {
+        return problema(409, "Ligue antes o Leitor de movimentações");
+      }
       alvo.ligado = ligado;
       return responder(ctx, alvo);
     }),

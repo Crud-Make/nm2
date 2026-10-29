@@ -9,6 +9,7 @@ import {
   IconeConexoes,
   IconeConhecimento,
   IconeMinutoNM,
+  IconeProcessos,
   IconeTemplates,
 } from "./icones";
 
@@ -26,6 +27,7 @@ const LINK_DO_AGENTE = linkOptions({ to: "/agente" });
 const LINK_DO_CONHECIMENTO = linkOptions({ to: "/conhecimento" });
 const LINK_DO_MINUTONM = linkOptions({ to: "/minutonm" });
 const LINK_DAS_CHAVES = linkOptions({ to: "/chaves" });
+const LINK_DOS_PROCESSOS = linkOptions({ to: "/processos" });
 // /agenda só redireciona para /conexoes (router.tsx): sem tela própria, o item fica tela: false
 const LINK_DA_AGENDA = linkOptions({ to: "/agenda" });
 
@@ -38,7 +40,8 @@ export type LinkDoMenu =
   | typeof LINK_DO_CONHECIMENTO
   | typeof LINK_DO_MINUTONM
   | typeof LINK_DA_AGENDA
-  | typeof LINK_DAS_CHAVES;
+  | typeof LINK_DAS_CHAVES
+  | typeof LINK_DOS_PROCESSOS;
 
 export interface ItemDoMenu {
   id:
@@ -49,7 +52,8 @@ export interface ItemDoMenu {
     | "minutonm"
     | "conexoes"
     | "templates"
-    | "chaves";
+    | "chaves"
+    | "processos";
   rotulo: string;
   link: LinkDoMenu;
   Icone: ComponentType;
@@ -86,6 +90,13 @@ export const GRUPOS_DO_MENU: readonly GrupoDoMenu[] = [
     id: "juridico",
     titulo: "Jurídico",
     itens: [
+      {
+        id: "processos",
+        rotulo: "Processos",
+        link: LINK_DOS_PROCESSOS,
+        Icone: IconeProcessos,
+        tela: true,
+      },
       {
         id: "minutonm",
         rotulo: "MinutoNM",

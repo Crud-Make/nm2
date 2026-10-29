@@ -49,7 +49,7 @@ func (e escritorio) parada(t *testing.T, contato, direcao string, idade time.Dur
 
 func (e escritorio) processo(t *testing.T, contato pgtype.UUID, cnj string) {
 	t.Helper()
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO processos (tenant_id, numero_cnj, contato_id) VALUES ($1, $2, $3)`,
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO processos (tenant_id, numero_cnj, contato_id, ligado_por) VALUES ($1, $2, $3, 'equipe')`,
 		e.tenant, cnj, contato); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,11 @@ func TestParada_ProcessoDeOutroTenantNaoVira(t *testing.T) {
 	e, outro := novoEscritorio(t, pool), novoEscritorio(t, pool)
 	_, contato := e.conversaVazia(t, "meu")
 	e.parada(t, "meu-parado", "entrada", 30*time.Hour)
-	outro.processo(t, contato, "00000000000000000002")
+	// A FK (tenant_id, contato_id) da 0060 já recusa no banco o processo do outro tenant com este contato.
+	if _, err := pool.Exec(t.Context(), `INSERT INTO processos (tenant_id, numero_cnj, contato_id, ligado_por)
+		VALUES ($1, '00000000000000000002', $2, 'equipe')`, outro.tenant, contato); err == nil {
+		t.Fatal("processo do outro tenant ligado a este contato devia ser recusado")
+	}
 	outro.parada(t, "dele", "entrada", 30*time.Hour)
 	if got := porContato(e.todas(t, Filtro{}))["meu"].TipoContato; got != TipoLead {
 		t.Errorf("processo do outro tenant deixou o contato como %q, quero lead", got)

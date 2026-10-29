@@ -136,3 +136,21 @@ func TestLer_EscritorioANaoTocaNoB(t *testing.T) {
 		t.Errorf("cursor do B = %q, quero vazio", cursor)
 	}
 }
+
+// Spec 026, cenário 24: cada e-mail que vira movimentação põe o Leitor na fila na mesma transação; reler não duplica.
+func TestLer_EmailNovoEnfileiraOLeitor(t *testing.T) {
+	c := novoCenario(t, tokenValido())
+	duasPaginas(c)
+	for range 2 {
+		if err := c.m.lerConta(t.Context(), c.tenant); err != nil {
+			t.Fatal(err)
+		}
+		c.ms.paginas["delta1"] = microsoft.Pagina{Proxima: "delta1", Fim: true, Emails: []microsoft.Email{email("m1", "Intimação "+cnjCliente, "")}}
+	}
+	var n int
+	err := c.pool.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'movimentacao.ler' AND args->>'tenant_id' = $1`,
+		c.tenant.String()).Scan(&n)
+	if err != nil || n != 2 {
+		t.Errorf("jobs movimentacao.ler = %d (%v), quero 2 (m1 e m3)", n, err)
+	}
+}

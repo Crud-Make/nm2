@@ -1,6 +1,8 @@
 package aviso
 
 import (
+	"slices"
+
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -29,7 +31,17 @@ var alvos = map[Tipo]alvo{
 	MinutaFalhou:       {"/minutonm", "Abrir minuta", sessao.Atendente},
 	AutomacaoFalhando:  {"/conexoes?aberto=automacoes", "Abrir Automações", sessao.Admin},
 	AgenteLimite:       {"/agente", "Abrir Agente", sessao.Atendente},
+	// Spec 026: a ficha do processo; o template de movimentação se cria em Templates.
+	PrazoVencendo:         {"/processos", "Abrir processo", sessao.Atendente},
+	ProcessoParado:        {"/processos", "Abrir processo", sessao.Atendente},
+	MovimentacaoAConferir: {"/processos", "Abrir processo", sessao.Atendente},
+	FalarComCliente:       {"/processos", "Abrir processo", sessao.Atendente},
+	LigarProcesso:         {"/processos", "Abrir processo", sessao.Atendente},
+	AvisoSemTemplate:      {"/templates", "Abrir Templates", sessao.Admin},
 }
+
+// naFicha são os tipos cuja referência é o processo: o botão abre a ficha dele.
+var naFicha = []Tipo{PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso}
 
 // TituloChaveIARecusada é o título do agente_falhou por chave da IA faltando ou recusada (spec 018, cenário 12).
 const TituloChaveIARecusada = "A chave da IA foi recusada"
@@ -47,6 +59,9 @@ func destino(t Tipo, ref pgtype.UUID, titulo string, quem sessao.Identidade) Des
 	rota := a.rota
 	if (t == ConversaAguardando || t == AgenteFalhou) && ref.Valid {
 		rota += "?conversa=" + ref.String()
+	}
+	if slices.Contains(naFicha, t) && ref.Valid {
+		rota += "?aberto=" + ref.String()
 	}
 	if t == MinutaFalhou && ref.Valid {
 		rota += "?contato=" + ref.String()

@@ -41,12 +41,17 @@ function montar(admin: boolean) {
 const interruptor = (nome: string) => screen.findByRole("switch", { name: nome });
 
 describe("TelaDoAgente", () => {
-  it("mostra os dois papéis na ordem da API, sem escrever IA", async () => {
+  it("mostra os papéis na ordem da API, sem escrever IA", async () => {
     servidor.use(...criarHandlersDoAgente());
     montar(true);
     expect(await interruptor("Atendimento automático")).toBeTruthy();
     const nomes = screen.getAllByRole("switch").map((s) => s.getAttribute("aria-labelledby"));
-    expect(nomes).toEqual(["papel-atendimento", "papel-operador"]);
+    expect(nomes).toEqual([
+      "papel-atendimento",
+      "papel-operador",
+      "papel-leitor_movimentacoes",
+      "papel-aviso_cliente",
+    ]);
     expect(screen.getByText("Organização da ficha")).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/\bIA\b/);
   });
@@ -103,7 +108,7 @@ describe("TelaDoAgente", () => {
     );
     montar(false);
     expect(await screen.findByText("Ligado")).toBeTruthy();
-    expect(screen.getByText("Desligado")).toBeTruthy();
+    expect(screen.getAllByText("Desligado")).toHaveLength(3);
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.getByText(/Só um admin liga, desliga ou muda/)).toBeTruthy();
   });

@@ -45,4 +45,11 @@ describe("movimentações", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Mariana Alves" }));
     expect(await screen.findByText("Mariana Alves")).toBeTruthy();
   });
+
+  it("o detalhe mostra a leitura, o aviso ao cliente e o prazo", async () => {
+    montar(<DetalheDaMovimentacao id="00000000-0000-4000-8000-000000000000" />);
+    expect(await screen.findByText("Juntada")).toBeTruthy();
+    expect(screen.getByText(/Avisada ao cliente em/)).toBeTruthy();
+    expect(screen.getByText(/15 dias úteis · até 13\/11\/2026/)).toBeTruthy();
+  });
 });

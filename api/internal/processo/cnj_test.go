@@ -24,3 +24,42 @@ func TestExtrairCNJ(t *testing.T) {
 		})
 	}
 }
+
+func TestNormalizarCNJ(t *testing.T) {
+	casos := []struct{ entrada, quero string }{
+		{"0001234-71.2024.8.26.0100", "00012347120248260100"},
+		{"00012347120248260100", "00012347120248260100"},
+		{" 0001234-71.2024.8.26.0100 ", "00012347120248260100"},
+		{"0001234-72.2024.8.26.0100", ""}, // dígito verificador errado
+		{"0001234-71.2024.8.26.010", ""},
+		{"000123471202482601O0", ""},
+	}
+	for _, c := range casos {
+		obtido, ok := NormalizarCNJ(c.entrada)
+		if obtido != c.quero || ok != (c.quero != "") {
+			t.Errorf("NormalizarCNJ(%q) = %q, %v; quero %q", c.entrada, obtido, ok, c.quero)
+		}
+	}
+}
+
+// Spec 026, cenário 2: J e TR do número; o que não encaixa fica vazio.
+func TestTribunal(t *testing.T) {
+	casos := map[string]string{
+		"00012347120248260100": "TJSP",
+		"50012341720234047100": "TRF4",
+		"00000012920255020001": "TRT2",
+		"00000012920255000001": "TST",
+		"00000012920258280001": "", // TR 28 não existe
+		"00000012920254070001": "", // TRF7 não existe
+		"00000012920259050001": "", // não há TJM na Bahia
+		"00000012920259260001": "TJM-SP",
+		"00000012920256190001": "TRE-RJ",
+		"00000012920253000001": "STJ",
+		"0000001292025":        "",
+	}
+	for numero, quero := range casos {
+		if got := Tribunal(numero); got != quero {
+			t.Errorf("Tribunal(%s) = %q, quero %q", numero, got, quero)
+		}
+	}
+}

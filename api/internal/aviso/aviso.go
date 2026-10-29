@@ -32,11 +32,19 @@ const (
 	OcrIndisponivel Tipo = "ocr_indisponivel"
 	// ConhecimentoSemChave: a base de conhecimento não indexa sem OPENAI_API_KEY válida (spec 022, cenário 9).
 	ConhecimentoSemChave Tipo = "conhecimento_sem_chave"
+	// Spec 026: todos com RefID = id do processo.
+	PrazoVencendo         Tipo = "prazo_vencendo"
+	ProcessoParado        Tipo = "processo_parado"
+	MovimentacaoAConferir Tipo = "movimentacao_a_conferir"
+	FalarComCliente       Tipo = "falar_com_cliente"
+	LigarProcesso         Tipo = "ligar_processo"
+	AvisoSemTemplate      Tipo = "aviso_sem_template"
 )
 
 var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, AgenteFalhou,
 	AgenteLimite, WebhookPausado, AutomacaoFalhando, MinutaFalhou, OcrIndisponivel,
-	ConhecimentoSemChave}
+	ConhecimentoSemChave, PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso,
+	AvisoSemTemplate}
 
 func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
 

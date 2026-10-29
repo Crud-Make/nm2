@@ -27,7 +27,7 @@ func normalizada(p string) string {
 	return strings.Join(palavras(p), " ")
 }
 
-// palavrasDoNicho é a lista fixa do nicho; só o Atendimento tem (o Operador não fala com o cliente).
+// palavrasDoNicho é a lista fixa do nicho; só o Atendimento tem, porque o detector só vigia ele.
 func (m *Modulo) palavrasDoNicho(papel string) []string {
 	if papel != PapelAtendimento {
 		return []string{}
@@ -73,8 +73,8 @@ func (m *Modulo) validarRascunho(papel, instrucoes string, ps []string) (string,
 	if n := utf8.RuneCountInString(strings.TrimSpace(instrucoes)); n < minInstrucoes || n > maxInstrucoes {
 		return "", nil, &ErroCampo{"instrucoes", fmt.Sprintf("de %d a %d caracteres", minInstrucoes, maxInstrucoes)}
 	}
-	if papel == PapelOperador && len(ps) > 0 {
-		return "", nil, &ErroCampo{"palavras", "o Operador não tem palavras"}
+	if papel != PapelAtendimento && len(ps) > 0 { // o detector de palavras só vigia o Atendimento
+		return "", nil, &ErroCampo{"palavras", "só o Atendimento tem palavras"}
 	}
 	if len(ps) > maxPalavras {
 		return "", nil, &ErroCampo{"palavras", fmt.Sprintf("até %d", maxPalavras)}

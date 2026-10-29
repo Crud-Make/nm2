@@ -17,6 +17,16 @@ var (
 	//go:embed operador.md
 	Operador string
 
+	// Leitor são as instruções do papel que lê cada movimentação de processo (spec 026, parte E).
+	//
+	//go:embed leitor.md
+	Leitor string
+
+	// AvisoCliente é o convite que fecha o aviso de movimentação ao cliente (spec 026, cenário 31).
+	//
+	//go:embed aviso_cliente.md
+	AvisoCliente string
+
 	//go:embed palavras.txt
 	palavras string
 )

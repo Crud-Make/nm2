@@ -15,20 +15,17 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
-	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/automacao"
 	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/captacao"
-	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 	"github.com/Crud-Make/nm2/api/internal/conexao"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
-	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
@@ -144,6 +141,7 @@ type modulos struct {
 	arquivos  *minutas.Arquivos
 	base      *conhecimento.Servico
 	chaves    *chaves.Modulo
+	chaveCPF  contato.ChaveCPF
 }
 
 func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
@@ -163,6 +161,9 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 		return modulos{}, err
 	}
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
+		return modulos{}, err
+	}
+	if m.chaveCPF, err = montarChaveCPF(cfg); err != nil {
 		return modulos{}, err
 	}
 	m.turno, m.agentes = montarAgentes(cfg, pool, e, m)
@@ -189,8 +190,11 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas := append(append(wa.Rotas(), ig.Rotas()...), usuarios.Rotas()...)
 	rotas = append(rotas, m.conversas.RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
 	rotas = append(rotas, e.rotas(m.conversas, usuarios.Validador())...)
-	rotas = append(rotas, processo.Rotas(usuarios.Validador(), pool)...)
+	rotas = append(rotas, processo.Rotas(usuarios.Validador(), pool, fila)...)
 	rotas = append(rotas, contato.Rotas(usuarios.Validador(), pool)...)
+	rotas = append(rotas, contato.RotasCPF(usuarios.Validador(), pool, m.chaveCPF)...)
+	rotas = append(rotas, conversa.RotasCPF(usuarios.Validador(), pool, m.chaveCPF)...)
+	rotas = append(rotas, processo.RotasConsulta(usuarios.Validador(), pool)...)
 	rotas = append(rotas, m.agenda.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.conexoes.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.captacao.Rotas(usuarios.Validador())...)
@@ -210,37 +214,4 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 		ReadTimeout: 2 * time.Minute,
 		IdleTimeout: 60 * time.Second,
 	}
-}
-
-func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*river.Client[pgx.Tx], error) {
-	workers := river.NewWorkers()
-	river.AddWorker(workers, midia.NewBaixador(e.midias, e.wa.Token))
-	river.AddWorker(workers, whatsapp.NewProcessador(pool))
-	river.AddWorker(workers, instagram.NewProcessador(pool))
-	river.AddWorker(workers, conversa.NewFalhadorDePresas(pool))
-	river.AddWorker(workers, whatsapp.NewSincronizador(e.templates))
-	river.AddWorker(workers, webhook.NewEntregador(e.webhooks))
-	river.AddWorker(workers, webhook.NewLimpador(pool))
-	ligarAgentes(cfg, workers, pool, m)
-	river.AddWorker(workers, minutas.NewGerador(m.minutas))
-	river.AddWorker(workers, minutas.NovoExtrator(m.arquivos))
-	river.AddWorker(workers, minutas.NewRevisor(m.minutas))
-	river.AddWorker(workers, conhecimento.NewIndexador(m.base))
-	periodicos, err := ligarLeituraEmail(cfg, pool, workers)
-	if err != nil {
-		return nil, err
-	}
-	periodicos = append(periodicos, conversa.PresasPeriodico(), whatsapp.SincronizarPeriodico(), webhook.LimpezaPeriodica())
-	periodicos = append(periodicos, ligarAutomacao(workers, pool, m.automacao)...)
-	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}, webhook.Fila: {MaxWorkers: 5}},
-		Workers:      workers,
-		PeriodicJobs: periodicos,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("criar fila: %w", err)
-	}
-	m.minutas.LigarFila(fila)
-	m.base.LigarFila(fila)
-	return fila, nil
 }

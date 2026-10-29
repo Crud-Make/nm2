@@ -85,6 +85,116 @@ func (q *Queries) ContatoBloqueado(ctx context.Context, arg ContatoBloqueadoPara
 	return bloqueado, err
 }
 
+const contatosPeloCpf = `-- name: ContatosPeloCpf :many
+SELECT id FROM contatos
+WHERE tenant_id = $1 AND cpf_hash = $2
+ORDER BY id
+LIMIT 2
+`
+
+type ContatosPeloCpfParams struct {
+	TenantID pgtype.UUID
+	CpfHash  []byte
+}
+
+// Cenário 29a: até 2, para saber se o CPF do texto aponta um contato só.
+func (q *Queries) ContatosPeloCpf(ctx context.Context, arg ContatosPeloCpfParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, contatosPeloCpf, arg.TenantID, arg.CpfHash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const contatosPeloNome = `-- name: ContatosPeloNome :many
+SELECT id, nome FROM contatos
+WHERE tenant_id = $1 AND nome_normalizado(nome) = nome_normalizado($2::text)
+  AND nome_normalizado($2::text) <> ''
+ORDER BY id
+LIMIT 2
+`
+
+type ContatosPeloNomeParams struct {
+	TenantID pgtype.UUID
+	Nome     string
+}
+
+type ContatosPeloNomeRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// Cenário 29a: nome completo igual sem acento, sem caixa e com espaços únicos dos dois lados (nome_normalizado, 0060);
+// até 2, para saber se é único. Nome vazio não bate com ninguém.
+func (q *Queries) ContatosPeloNome(ctx context.Context, arg ContatosPeloNomeParams) ([]ContatosPeloNomeRow, error) {
+	rows, err := q.db.Query(ctx, contatosPeloNome, arg.TenantID, arg.Nome)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContatosPeloNomeRow
+	for rows.Next() {
+		var i ContatosPeloNomeRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const definirCpf = `-- name: DefinirCpf :one
+WITH antes AS (
+    SELECT a.cpf_hash FROM contatos a WHERE a.tenant_id = $3 AND a.id = $4
+), limpa AS (
+    UPDATE conversas cv SET cpf_confirmado_ate = NULL, tentativas_cpf = 0, cpf_bloqueado_ate = NULL
+    WHERE cv.tenant_id = $3 AND cv.contato_id = $4
+      AND (SELECT cpf_hash FROM antes) IS DISTINCT FROM $1::bytea
+)
+UPDATE contatos c SET cpf_hash = $1, cpf_final = $2
+WHERE c.tenant_id = $3 AND c.id = $4
+RETURNING c.cpf_final
+`
+
+type DefinirCpfParams struct {
+	CpfHash  []byte
+	CpfFinal pgtype.Text
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Spec 026, cenário 11: só o HMAC e os 2 últimos dígitos. Sem linha de volta: o contato não é do tenant.
+// CPF trocado derruba a confirmação das conversas do contato no mesmo comando: a confirmação velha valia para o CPF
+// antigo. conversas é do módulo conversa, que importa contato (chamar conversa daqui faria ciclo); como o JOIN em
+// contatos da ListarConversas (conversa), a exceção é declarada e fica só nas três colunas do CPF.
+// antes lê a foto do começo do comando (sem FOR UPDATE: a linha que o próprio UPDATE trava some do FOR UPDATE).
+func (q *Queries) DefinirCpf(ctx context.Context, arg DefinirCpfParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, definirCpf,
+		arg.CpfHash,
+		arg.CpfFinal,
+		arg.TenantID,
+		arg.ID,
+	)
+	var cpf_final pgtype.Text
+	err := row.Scan(&cpf_final)
+	return cpf_final, err
+}
+
 const desbloquearContato = `-- name: DesbloquearContato :one
 UPDATE contatos c
 SET bloqueado_em = NULL, bloqueio_motivo = NULL

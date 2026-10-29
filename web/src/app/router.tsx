@@ -26,6 +26,7 @@ import { TelaDoAgente, validarBuscaDoAgente, type BuscaDoAgente } from "@/featur
 import { TelaDoConhecimento } from "@/features/conhecimento";
 import { TelaDeChaves } from "@/features/chaves";
 import { CentralDeAvisos } from "@/features/avisos";
+import { TelaDeProcessos, validarBuscaDeProcessos } from "@/features/processos";
 import { PaginaDoMinutoNM } from "@/features/minutonm";
 import { EditorDaMinuta } from "@/features/minutonm/editor";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
@@ -192,6 +193,17 @@ const avisos = createRoute({
   },
 });
 
+const processos = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/processos",
+  validateSearch: validarBuscaDeProcessos,
+  component: function RotaProcessos() {
+    const navegar = processos.useNavigate();
+    const busca = processos.useSearch();
+    return <TelaDeProcessos busca={busca} aoNavegar={(search) => void navegar({ search })} />;
+  },
+});
+
 // ?contato=<id> abre a aba do cliente; sem ele, a tela do escritório
 const minutonm = createRoute({
   getParentRoute: () => autenticada,
@@ -239,6 +251,7 @@ export function criarRouter(queryClient: QueryClient) {
         chaves,
         avisos,
         minutonm,
+        processos,
         agenda,
         editorDaMinuta,
       ]),
