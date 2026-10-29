@@ -70,7 +70,7 @@ type EventoConsulta struct {
 	Tipo, Quem string
 	Usuario    pgtype.UUID
 	Acao       string // só na resposta da equipe: resolvi, preciso_do_cliente ou assumir
-	Texto      string // fica no banco e no contexto do turno; o contrato não o expõe nos eventos
+	Texto      string // a resposta da equipe, o que o cliente trouxe ou o motivo de fechar
 	CriadoEm   time.Time
 }
 
@@ -108,12 +108,13 @@ type ConsultaJSON struct {
 	Eventos    []EventoConsultaJSON `json:"eventos"`
 }
 
-// EventoConsultaJSON é o item de eventos do schema Consulta; sem o texto.
+// EventoConsultaJSON é o item de eventos do schema Consulta.
 type EventoConsultaJSON struct {
 	Tipo        string    `json:"tipo"`
 	Quem        string    `json:"quem"`
 	UsuarioNome string    `json:"usuarioNome,omitempty"`
 	Acao        string    `json:"acao,omitempty"`
+	Texto       string    `json:"texto,omitempty"`
 	CriadoEm    time.Time `json:"criadoEm"`
 }
 
@@ -143,11 +144,12 @@ func (c Consulta) JSON(nomes map[pgtype.UUID]string) ConsultaJSON {
 	}
 	for _, e := range c.Eventos {
 		j.Eventos = append(j.Eventos, EventoConsultaJSON{
-			Tipo: e.Tipo, Quem: e.Quem, UsuarioNome: nomes[e.Usuario], Acao: e.Acao, CriadoEm: e.CriadoEm,
+			Tipo: e.Tipo, Quem: e.Quem, UsuarioNome: nomes[e.Usuario], Acao: e.Acao, Texto: e.Texto,
+			CriadoEm: e.CriadoEm,
 		})
 	}
 	return j
 }
 
 // RespostaDaEquipe é o que a equipe decidiu, levado ao turno do retorno da consulta (cenário 7).
-type RespostaDaEquipe struct{ Acao, Texto string }
+type RespostaDaEquipe struct{ Acao, Titulo, Falta, Texto string }
