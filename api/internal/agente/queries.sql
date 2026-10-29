@@ -457,7 +457,7 @@ WITH novo AS MATERIALIZED (
            WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.papel = 'criado' AND c.arquivado_em IS NULL) < 20
 ), criado AS (
     INSERT INTO agentes (id, tenant_id, papel, versao_publicada_id, nome, assunto, exemplos)
-    SELECT n.agente_id, sqlc.arg(tenant_id), 'criado', n.versao_id, sqlc.arg(nome), sqlc.arg(assunto),
+    SELECT n.agente_id, sqlc.arg(tenant_id), 'criado', n.versao_id, sqlc.arg(nome)::text, sqlc.arg(assunto)::text,
            sqlc.arg(exemplos)::text[]
     FROM novo n
     RETURNING id
@@ -486,7 +486,7 @@ WITH origem AS MATERIALIZED (
 ), novo AS (
     INSERT INTO agentes (id, tenant_id, papel, versao_publicada_id, nome, assunto, exemplos, todos_os_numeros,
                          atende_instagram)
-    SELECT o.novo_id, o.tenant_id, 'criado', o.versao_id, sqlc.arg(nome), o.assunto, o.exemplos, o.todos_os_numeros,
+    SELECT o.novo_id, o.tenant_id, 'criado', o.versao_id, sqlc.arg(nome)::text, o.assunto, o.exemplos, o.todos_os_numeros,
            o.atende_instagram
     FROM origem o
     RETURNING id
@@ -508,7 +508,7 @@ SELECT id FROM novo;
 -- Nome, do que trata e exemplos (cenário 1). Sem linha de volta: não é criado ativo do tenant. Nome repetido entre
 -- os não arquivados: 23505 em uq_agentes_nome.
 UPDATE agentes
-SET nome = sqlc.arg(nome), assunto = sqlc.arg(assunto), exemplos = sqlc.arg(exemplos)::text[]
+SET nome = sqlc.arg(nome)::text, assunto = sqlc.arg(assunto)::text, exemplos = sqlc.arg(exemplos)::text[]
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND papel = 'criado' AND arquivado_em IS NULL
 RETURNING id;
 
