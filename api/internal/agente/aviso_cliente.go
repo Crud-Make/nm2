@@ -99,7 +99,7 @@ func (a *AvisoCliente) avisar(ctx context.Context, tenant pgtype.UUID, p process
 	if conv.Atendimento == "humano" {
 		return a.falarComCliente(ctx, tenant, p, "Fale com o cliente: novidade no processo final "+p.NumeroFinal())
 	}
-	marcadas, err := processo.MarcarAvisadas(ctx, a.pool, tenant, p.Movimentacoes())
+	marcadas, err := processo.MarcarAvisadas(ctx, a.pool, tenant, p.Leituras())
 	if err != nil || len(marcadas) == 0 {
 		return err
 	}

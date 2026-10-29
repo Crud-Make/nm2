@@ -42,7 +42,7 @@ func ConfirmarCPF(ctx context.Context, b Banco, k contato.ChaveCPF, tenant, conv
 	case !c.TemCpf:
 		return CPFSemCadastro, nil
 	}
-	hash, err := k.HMAC(cpf)
+	hash, err := k.HMAC(tenant, cpf)
 	if err != nil && !errors.Is(err, contato.ErrCPFInvalido) {
 		return "", err
 	}
