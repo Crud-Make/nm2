@@ -20,7 +20,7 @@ var exemplos = []string{"quero me aposentar", "meu INSS negou", "tempo de contri
 func criar(t *testing.T, q *db.Queries, tenant pgtype.UUID, nome string) (pgtype.UUID, error) {
 	t.Helper()
 	return q.CriarAgente(t.Context(), db.CriarAgenteParams{TenantID: tenant, Nome: nome, Assunto: "previdenciário",
-		Exemplos: exemplos, Instrucoes: "atenda a previdência", PalavrasPassagem: []string{"advogado"}})
+		Exemplos: exemplos, Instrucoes: "atenda a previdência", PalavrasPassagem: []string{"advogado"}, MaxCriados: 20})
 }
 
 func criarOk(t *testing.T, q *db.Queries, tenant pgtype.UUID, nome string) pgtype.UUID {
@@ -70,7 +70,7 @@ func TestCriadosIsolamentoDeTenant(t *testing.T) {
 			return err
 		},
 		"duplica": func() error {
-			_, err := q.DuplicarAgente(ctx, db.DuplicarAgenteParams{TenantID: b, ID: id, Nome: "cópia"})
+			_, err := q.DuplicarAgente(ctx, db.DuplicarAgenteParams{TenantID: b, ID: id, Nome: "cópia", MaxCriados: 20})
 			return err
 		},
 		"arquiva": func() error {
@@ -86,8 +86,7 @@ func TestCriadosIsolamentoDeTenant(t *testing.T) {
 			return err
 		},
 		"liga números": func() error {
-			_, err := q.DefinirNumeros(ctx, db.DefinirNumerosParams{TenantID: b, ID: id, Numeros: []pgtype.UUID{nb}})
-			return err
+			return definirNumeros(t, q, b, id, false, nb)
 		},
 	} {
 		if err := f(); !errors.Is(err, pgx.ErrNoRows) {
@@ -163,7 +162,7 @@ func TestLimiteDe20Criados(t *testing.T) {
 	if _, err := criar(t, q, a, "o 21º"); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("o 21º não nasce: %v", err)
 	}
-	if _, err := q.DuplicarAgente(t.Context(), db.DuplicarAgenteParams{TenantID: a, ID: primeiro, Nome: "cópia"}); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := q.DuplicarAgente(t.Context(), db.DuplicarAgenteParams{TenantID: a, ID: primeiro, Nome: "cópia", MaxCriados: 20}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("duplicar também conta no limite: %v", err)
 	}
 	criarOk(t, q, b, "o 1º do B")
@@ -186,11 +185,11 @@ func TestDuplicarCopiaAPublicada(t *testing.T) {
 	if _, err := q.MudarLigado(t.Context(), db.MudarLigadoParams{TenantID: a, AgenteID: origem, Ligado: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.DefinirNumeros(t.Context(), db.DefinirNumerosParams{TenantID: a, ID: origem, Numeros: []pgtype.UUID{n1}, AtendeInstagram: false}); err != nil {
+	if err := definirNumeros(t, q, a, origem, false, n1); err != nil {
 		t.Fatal(err)
 	}
 
-	copia, err := q.DuplicarAgente(t.Context(), db.DuplicarAgenteParams{TenantID: a, ID: origem, Nome: "Cópia de Trabalhista"})
+	copia, err := q.DuplicarAgente(t.Context(), db.DuplicarAgenteParams{TenantID: a, ID: origem, Nome: "Cópia de Trabalhista", MaxCriados: 20})
 	if err != nil {
 		t.Fatal(err)
 	}

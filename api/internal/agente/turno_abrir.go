@@ -85,11 +85,15 @@ func (t *Turno) abrir(ctx context.Context, tenant, conv pgtype.UUID, inicio time
 	}
 	r, err := t.quemResponde(ctx, tenant, conv, c)
 	if r == nil || err != nil {
+		t.semTurno(ctx, tenant, r)
 		return nil, err
 	}
 	turno, err := db.New(t.Pool).AbrirTurno(ctx, db.AbrirTurnoParams{
 		TenantID: tenant, ConversaID: conv, MensagemGatilhoID: c.UltimaEntradaID, VersaoID: r.papel.VersaoID,
 	})
+	if err != nil {
+		t.semTurno(ctx, tenant, r)
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		slog.InfoContext(ctx, "agente: turno filtrado", "motivo", "mensagem já respondida")
 		return nil, nil
@@ -104,8 +108,15 @@ func (t *Turno) abrir(ctx context.Context, tenant, conv pgtype.UUID, inicio time
 	return e, t.preparar(ctx, e)
 }
 
-// quemResponde lê o Atendimento (desligado, nil: ninguém responde) e passa pelo roteador da spec 029;
-// turno que o filtro vai encerrar não gasta com a escolha.
+// semTurno: a escolha que não virou turno (gatilho já respondido, falha ao abrir) soma o gasto no mês mesmo assim (spec 023).
+func (t *Turno) semTurno(ctx context.Context, tenant pgtype.UUID, r *decisao) {
+	if r != nil {
+		t.consumo.somar(ctx, tenant, r.uso.CustoCentavos)
+	}
+}
+
+// quemResponde lê o Atendimento e passa pelo roteador da spec 029; turno que o filtro vai encerrar não gasta com a escolha.
+// Atendimento geral desligado é o interruptor da IA: nenhum agente responde, nem os criados (risco aceito na spec 029).
 func (t *Turno) quemResponde(ctx context.Context, tenant, conv pgtype.UUID, c conversa.Contexto) (*decisao, error) {
 	papel, err := db.New(t.Pool).LerPapelParaTurno(ctx, db.LerPapelParaTurnoParams{TenantID: tenant, Papel: PapelAtendimento})
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !papel.Ligado) {

@@ -51,8 +51,8 @@ func (t *Turno) rotear(ctx context.Context, tenant, conv pgtype.UUID, c conversa
 	if err != nil || len(elegiveis) == 0 {
 		return r, err // cenário 9: sem criado ligado, nada muda e o classificador não é chamado
 	}
-	rajada, _ := rajada(c.Mensagens)
-	esc, uso, err := classificarAgente(ctx, t.Modelo, rajada, elegiveis)
+	doCliente, _ := rajada(c.Mensagens)
+	esc, uso, err := classificarAgente(ctx, t.Modelo, doCliente, elegiveis)
 	r.uso, r.escolha = uso, &esc
 	switch {
 	case ctx.Err() != nil:
