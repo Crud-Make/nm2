@@ -41,7 +41,8 @@ type Atendimento struct {
 type FiltroAtendimentos struct {
 	Resultado string
 	Conversa  pgtype.UUID
-	Depois    string // cursor da página anterior
+	Agente    pgtype.UUID // só os turnos em que esse agente criado respondeu (spec 029)
+	Depois    string      // cursor da página anterior
 }
 
 // PaginaAtendimentos é uma página; Proximo vazio = última.
@@ -65,7 +66,7 @@ func (m *Modulo) ListarAtendimentos(ctx context.Context, tenant pgtype.UUID, f F
 	}
 	linhas, err := db.New(m.pool).ListarAtendimentos(ctx, db.ListarAtendimentosParams{
 		TenantID: tenant, Resultado: pgtype.Text{String: f.Resultado, Valid: f.Resultado != ""}, ConversaID: f.Conversa,
-		AntesEm: antesEm, AntesID: antesID, Limite: porPagina + 1,
+		Agente: f.Agente, AntesEm: antesEm, AntesID: antesID, Limite: porPagina + 1,
 	})
 	if err != nil {
 		return PaginaAtendimentos{}, fmt.Errorf("listar atendimentos: %w", err)
