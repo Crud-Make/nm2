@@ -1,7 +1,7 @@
 import { cn } from "cn";
 
-import { useLigarAgente, type Agente } from "../api/agentes";
-import { formatarDataHora, mensagemDoErro, PAPEIS } from "../formatacao";
+import { chaveDoAgente, useLigarAgente, type Agente } from "../api/agentes";
+import { formatarDataHora, identificacao, mensagemDoErro } from "../formatacao";
 
 interface Props {
   agente: Agente;
@@ -10,8 +10,8 @@ interface Props {
 }
 
 export function LinhaDoPapel({ agente, admin, semLeitor }: Props) {
-  const { nome, funcao } = PAPEIS[agente.papel];
-  const idDoNome = `papel-${agente.papel}`;
+  const { nome, funcao } = identificacao(agente);
+  const idDoNome = `papel-${chaveDoAgente(agente)}`;
   // desligar continua livre; ligar espera o Leitor
   const travado = semLeitor && !agente.ligado;
   return (
@@ -71,7 +71,7 @@ interface PropsDoInterruptor {
 }
 
 function Interruptor({ agente, idDoNome, travado }: PropsDoInterruptor) {
-  const ligar = useLigarAgente(agente.papel);
+  const ligar = useLigarAgente(chaveDoAgente(agente));
   // enquanto salva, mostra o estado pedido; se falhar, volta ao que o servidor tem
   const ligado = ligar.isPending ? ligar.variables : agente.ligado;
   return (

@@ -69,7 +69,7 @@ describe("Editor do agente", () => {
         corpo = await request.clone().json();
         return undefined;
       }),
-      ...criarHandlersDoAgente({ latencia: 20 }),
+      ...criarHandlersDoAgente({ latencia: 200 }),
     );
     montar(true);
     const campo = await instrucoes();

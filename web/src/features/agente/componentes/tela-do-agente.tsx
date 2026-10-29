@@ -5,7 +5,9 @@ import type { BuscaDoAgente } from "../busca";
 import { precisaDoLeitor } from "../formatacao";
 import { AbaAtendimentos } from "./aba-atendimentos";
 import { AbasDoAgente } from "./abas-do-agente";
-import { MateriaisDoAtendimento } from "./materiais-do-atendimento";
+import { AgenteCriado } from "./agente-criado";
+import { ListaDeCriados } from "./lista-de-criados";
+import { MateriaisDoAgente } from "./materiais-do-agente";
 import { SecaoDoPapel } from "./secao-do-papel";
 import { UsoDoMes } from "./uso-do-mes";
 
@@ -16,7 +18,6 @@ interface Props {
 }
 
 export function TelaDoAgente({ admin, busca, aoMudar }: Props) {
-  const consulta = useAgentes();
   return (
     <main className="max-w-3xl space-y-6 p-4 md:px-10 md:py-8">
       <div className="space-y-1">
@@ -27,40 +28,89 @@ export function TelaDoAgente({ admin, busca, aoMudar }: Props) {
       <AbasDoAgente aba={busca.aba} aoMudar={aoMudar} />
       {busca.aba === "atendimentos" ? (
         <AbaAtendimentos busca={busca} aoMudar={aoMudar} />
-      ) : consulta.isPending ? (
-        <Carregando rotulo="Lendo o agente">
-          <div className="divide-y border-y">
-            <Esqueleto className="my-4 h-40 w-full" />
-            <Esqueleto className="my-4 h-40 w-full" />
-          </div>
-        </Carregando>
-      ) : consulta.isError ? (
-        <EstadoErro
-          mensagem="Não foi possível ler o agente deste escritório."
-          aoTentar={() => void consulta.refetch()}
-        />
-      ) : consulta.data.length === 0 ? (
-        <EstadoVazio titulo="Nenhum papel criado neste escritório" />
       ) : (
-        <ListaDePapeis agentes={consulta.data} admin={admin} />
+        <Configuracao
+          admin={admin}
+          aberto={busca.agente}
+          aoAbrir={(agente) => aoMudar({ agente })}
+        />
       )}
-      {busca.aba !== "atendimentos" && <MateriaisDoAtendimento admin={admin} />}
     </main>
   );
 }
 
-function ListaDePapeis({ agentes, admin }: { agentes: Agente[]; admin: boolean }) {
+interface PropsDaConfiguracao {
+  admin: boolean;
+  // id do agente criado aberto; ausente = a lista
+  aberto: string | undefined;
+  aoAbrir: (id: string | undefined) => void;
+}
+
+function Configuracao({ admin, aberto, aoAbrir }: PropsDaConfiguracao) {
+  const consulta = useAgentes();
+  if (consulta.isPending) {
+    return (
+      <Carregando rotulo="Lendo o agente">
+        <div className="divide-y border-y">
+          <Esqueleto className="my-4 h-40 w-full" />
+          <Esqueleto className="my-4 h-40 w-full" />
+        </div>
+      </Carregando>
+    );
+  }
+  if (consulta.isError) {
+    return (
+      <EstadoErro
+        mensagem="Não foi possível ler o agente deste escritório."
+        aoTentar={() => void consulta.refetch()}
+      />
+    );
+  }
+  if (aberto !== undefined) {
+    return (
+      <AgenteCriado
+        agentes={consulta.data}
+        id={aberto}
+        admin={admin}
+        aoVoltar={() => aoAbrir(undefined)}
+      />
+    );
+  }
+  return <ListaDeAgentes agentes={consulta.data} admin={admin} aoAbrir={aoAbrir} />;
+}
+
+interface PropsDaLista {
+  agentes: Agente[];
+  admin: boolean;
+  aoAbrir: (id: string) => void;
+}
+
+// os papéis do sistema como antes; os criados abaixo, cada um abre a própria página
+function ListaDeAgentes({ agentes, admin, aoAbrir }: PropsDaLista) {
+  const sistema = agentes.filter((a) => a.papel !== "criado");
   return (
-    <ul className="divide-y border-y">
-      {agentes.map((agente) => (
-        <SecaoDoPapel
-          key={agente.papel}
-          agente={agente}
-          admin={admin}
-          semLeitor={precisaDoLeitor(agente.papel, agentes)}
-        />
-      ))}
-    </ul>
+    <div className="space-y-8">
+      {sistema.length === 0 ? (
+        <EstadoVazio titulo="Nenhum papel criado neste escritório" />
+      ) : (
+        <ul className="divide-y border-y">
+          {sistema.map((agente) => (
+            <SecaoDoPapel
+              key={agente.papel}
+              agente={agente}
+              admin={admin}
+              semLeitor={precisaDoLeitor(agente.papel, agentes)}
+            />
+          ))}
+        </ul>
+      )}
+      <MateriaisDoAgente papel="atendimento" nome="o Atendimento" admin={admin} />
+      <ListaDeCriados
+        criados={agentes.filter((a) => a.papel === "criado")}
+        admin={admin}
+        aoAbrir={aoAbrir}
+      />
+    </div>
   );
 }
 

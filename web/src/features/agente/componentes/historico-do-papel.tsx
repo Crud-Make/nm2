@@ -3,12 +3,12 @@ import { useState } from "react";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-import { useReverter, useVersoes, type Papel, type VersaoAgente } from "../api/agentes";
+import { useReverter, useVersoes, type ChaveDoAgente, type VersaoAgente } from "../api/agentes";
 import { mensagemDoErro } from "../formatacao";
 import { Comparacao } from "./comparacao-de-versoes";
 import { autoria, STATUS_DA_VERSAO, TextoDaVersao } from "./versao-das-instrucoes";
 
-export function HistoricoDoPapel({ papel, admin }: { papel: Papel; admin: boolean }) {
+export function HistoricoDoPapel({ papel, admin }: { papel: ChaveDoAgente; admin: boolean }) {
   const [aberto, setAberto] = useState(false);
   return (
     <section className="space-y-2">
@@ -25,7 +25,7 @@ export function HistoricoDoPapel({ papel, admin }: { papel: Papel; admin: boolea
   );
 }
 
-function ListaDeVersoes({ papel, admin }: { papel: Papel; admin: boolean }) {
+function ListaDeVersoes({ papel, admin }: { papel: ChaveDoAgente; admin: boolean }) {
   const consulta = useVersoes(papel, true);
   if (consulta.isPending) {
     return (
@@ -62,7 +62,7 @@ function ListaDeVersoes({ papel, admin }: { papel: Papel; admin: boolean }) {
 }
 
 interface PropsDaLinha {
-  papel: Papel;
+  papel: ChaveDoAgente;
   versao: VersaoAgente;
   anterior: VersaoAgente | undefined;
   admin: boolean;
@@ -102,7 +102,7 @@ function LinhaDaVersao({ papel, versao, anterior, admin }: PropsDaLinha) {
   );
 }
 
-function Reverter({ papel, numero }: { papel: Papel; numero: number }) {
+function Reverter({ papel, numero }: { papel: ChaveDoAgente; numero: number }) {
   const [confirmando, setConfirmando] = useState(false);
   const reverter = useReverter(papel);
   if (!confirmando) {

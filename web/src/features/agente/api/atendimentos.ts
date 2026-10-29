@@ -14,31 +14,41 @@ export type FiltroDeResultado = Exclude<Resultado, "em_andamento">;
 export interface FiltrosDosAtendimentos {
   resultado?: FiltroDeResultado;
   conversa?: string;
+  // id do agente criado aberto: só os atendimentos dele (spec 029); ausente = o escritório inteiro
+  agente?: string;
 }
 
 const chaves = {
-  resumo: ["atendimentos", "resumo"] as const,
+  resumo: (agente: string | undefined) => ["atendimentos", "resumo", agente] as const,
   lista: (filtros: FiltrosDosAtendimentos) => ["atendimentos", "lista", filtros] as const,
   item: (id: string) => ["atendimentos", "item", id] as const,
 };
 
-export function useResumoDosAtendimentos() {
+export function useResumoDosAtendimentos(agente: string | undefined) {
   return useQuery({
-    queryKey: chaves.resumo,
+    queryKey: chaves.resumo(agente),
     queryFn: async () =>
-      exigir(await cliente.GET("/v1/atendimentos/resumo"), "resumir atendimentos"),
+      exigir(
+        await cliente.GET("/v1/atendimentos/resumo", { params: { query: { agente } } }),
+        "resumir atendimentos",
+      ),
   });
 }
 
 // 50 por página, o mais novo primeiro; "proximo" ausente = última página
-export function useAtendimentos({ resultado, conversa }: FiltrosDosAtendimentos) {
+export function useAtendimentos({ resultado, conversa, agente }: FiltrosDosAtendimentos) {
   return useInfiniteQuery({
-    queryKey: chaves.lista({ resultado, conversa }),
+    queryKey: chaves.lista({ resultado, conversa, agente }),
     queryFn: async ({ pageParam }) =>
       exigir(
         await cliente.GET("/v1/atendimentos", {
           params: {
-            query: { resultado, conversa, depois: pageParam === "" ? undefined : pageParam },
+            query: {
+              resultado,
+              conversa,
+              agente,
+              depois: pageParam === "" ? undefined : pageParam,
+            },
           },
         }),
         "listar atendimentos",

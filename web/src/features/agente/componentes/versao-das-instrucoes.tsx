@@ -1,6 +1,6 @@
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-import { useVersoes, type Papel, type VersaoAgente } from "../api/agentes";
+import { useVersoes, type ChaveDoAgente, type VersaoAgente } from "../api/agentes";
 import { formatarDataHora } from "../formatacao";
 
 export const STATUS_DA_VERSAO: Record<VersaoAgente["status"], string> = {
@@ -32,7 +32,7 @@ export function TextoDaVersao({ versao }: { versao: VersaoAgente }) {
 }
 
 // o texto de uma versão (spec 024, cenário 9); lê o mesmo histórico da tela, até 50 versões
-export function VersaoDasInstrucoes({ papel, numero }: { papel: Papel; numero: number }) {
+export function VersaoDasInstrucoes({ papel, numero }: { papel: ChaveDoAgente; numero: number }) {
   const consulta = useVersoes(papel, true);
   if (consulta.isPending) {
     return (
