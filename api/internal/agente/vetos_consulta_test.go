@@ -46,12 +46,16 @@ func TestPromessaDeRetornoComConsulta(t *testing.T) {
 		texto  string
 		vetado bool
 	}{
-		"te ligo com hora":     {"Te ligo amanhã às 10h.", true},
-		"falo amanhã":          {"Falo com você amanhã.", true},
-		"contato na segunda":   {"Entro em contato na segunda.", true},
-		"data":                 {"Te retorno dia 03/11.", true},
-		"confirmar e retornar": {"Vou confirmar e te retorno.", false},
-		"bom dia não é prazo":  {"Bom dia! Vou confirmar e te retorno.", false},
+		"te ligo com hora":      {"Te ligo amanhã às 10h.", true},
+		"falo amanhã":           {"Falo com você amanhã.", true},
+		"contato na segunda":    {"Entro em contato na segunda.", true},
+		"data":                  {"Te retorno dia 03/11.", true},
+		"confirmar e retornar":  {"Vou confirmar e te retorno.", false},
+		"bom dia não é prazo":   {"Bom dia! Vou confirmar e te retorno.", false},
+		"boa tarde não é prazo": {"Boa tarde! Vou confirmar e te retorno.", false},
+		"mais tarde":            {"Te ligo mais tarde.", true},
+		"à noite":               {"Te chamo à noite.", true},
+		"daqui a pouco":         {"Te retorno daqui a pouco.", true},
 	}
 	for nome, c := range casos {
 		v := promessaSemRetorno(Rascunho{Texto: c.texto, TemConsulta: true, ConsultaEsperandoEquipe: true})

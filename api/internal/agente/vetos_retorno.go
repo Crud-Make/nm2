@@ -35,15 +35,23 @@ func promessaSemRetorno(r Rascunho) *Veto {
 	return nil
 }
 
-// palavrasDePrazo marcam dia ou hora; "bom dia" e "boa tarde" ficam de fora por serem saudação.
+// palavrasDePrazo marcam dia ou hora, também vagos ("mais tarde", "logo"); "bom dia" fica de fora por ser saudação.
 var palavrasDePrazo = []string{
 	"hoje", "amanha", "segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo", "semana", "mes",
-	"dias", "hora", "horas", "minutos", "breve",
+	"dias", "hora", "horas", "minutos", "breve", "logo", "pouco", "depois", "manha",
 }
 
-// temPrazo: palavra de prazo ou número (hora, data) no texto.
+// periodosDoDia são prazo, salvo depois de "boa" ("boa tarde", "boa noite" são saudação).
+var periodosDoDia = []string{"tarde", "noite"}
+
+// temPrazo: palavra de prazo, período do dia fora da saudação ou número (hora, data) no texto.
 func temPrazo(ps []string) bool {
-	return slices.ContainsFunc(ps, func(p string) bool {
-		return slices.Contains(palavrasDePrazo, p) || strings.ContainsAny(p, "0123456789")
-	})
+	for i, p := range ps {
+		saudacao := i > 0 && ps[i-1] == "boa"
+		if slices.Contains(palavrasDePrazo, p) || strings.ContainsAny(p, "0123456789") ||
+			(slices.Contains(periodosDoDia, p) && !saudacao) {
+			return true
+		}
+	}
+	return false
 }
