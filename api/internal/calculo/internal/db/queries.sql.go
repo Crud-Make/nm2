@@ -138,7 +138,7 @@ type SalvarIndicesParams struct {
 	Fonte   string
 }
 
-// Sem filtro de tenant: indices_economicos é dado público do Bacen, sem dado de cliente (migration 0068).
+// Sem filtro de tenant: indices_economicos é dado público do Bacen, sem dado de cliente (migration 0070).
 // Grava os meses de uma série de uma vez (o job não faz query dentro de for); o Bacen revisado sobrescreve.
 func (q *Queries) SalvarIndices(ctx context.Context, arg SalvarIndicesParams) (int64, error) {
 	result, err := q.db.Exec(ctx, salvarIndices,

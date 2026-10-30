@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -9,6 +10,7 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/calculo"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
@@ -40,8 +42,9 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 		return nil, err
 	}
 	river.AddWorker(workers, processo.NewAvisador(pool))
+	river.AddWorker(workers, calculo.NewImportador(pool, calculo.Bacen{URL: calculo.URLBacen, Client: http.DefaultClient}))
 	periodicos = append(periodicos, conversa.PresasPeriodico(), whatsapp.SincronizarPeriodico(), webhook.LimpezaPeriodica(),
-		processo.AvisoPeriodico(), agente.CobrancaPeriodica())
+		processo.AvisoPeriodico(), agente.CobrancaPeriodica(), calculo.ImportacaoPeriodica())
 	periodicos = append(periodicos, ligarAutomacao(workers, pool, m.automacao)...)
 	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}, webhook.Fila: {MaxWorkers: 5}},

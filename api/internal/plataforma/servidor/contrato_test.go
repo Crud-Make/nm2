@@ -20,6 +20,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/automacao"
 	"github.com/Crud-Make/nm2/api/internal/automacao/acao"
 	"github.com/Crud-Make/nm2/api/internal/aviso"
+	"github.com/Crud-Make/nm2/api/internal/calculo"
 	"github.com/Crud-Make/nm2/api/internal/captacao"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 	"github.com/Crud-Make/nm2/api/internal/conexao"
@@ -137,6 +138,7 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	todas = append(todas, contato.RotasCPF(usuarios.Validador(), pool, chaveCPF)...)
 	todas = append(todas, conversa.RotasCPF(usuarios.Validador(), pool, chaveCPF)...)
 	todas = append(todas, processo.RotasConsulta(usuarios.Validador(), pool)...)
+	todas = append(todas, calculo.Rotas(usuarios.Validador(), pool)...)
 
 	todas = append(todas, midias.Rotas(usuarios.Validador())...)
 	c, err := cifra.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32)))

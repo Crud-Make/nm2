@@ -3,6 +3,8 @@ package processo
 import (
 	"time"
 	_ "time/tzdata" // o "hoje" do escritório não pode depender do fuso do contêiner
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/calendario"
 )
 
 // fusoSP é o calendário do escritório (spec 026, cenário 4); sem a base de fusos, -03 (sem horário de verão desde 2019).
@@ -57,42 +59,5 @@ func diasUteisAte(hoje, limite time.Time) int {
 
 // DiaUtil diz se o dia conta no prazo: nem fim de semana, nem feriado nacional.
 func DiaUtil(d time.Time) bool {
-	if d.Weekday() == time.Saturday || d.Weekday() == time.Sunday {
-		return false
-	}
-	return !feriadoNacional(d)
-}
-
-// feriadosFixos: Confraternização, Tiradentes, Trabalho, Independência, Aparecida, Finados, República,
-// Consciência Negra (Lei 14.759/2023) e Natal.
-var feriadosFixos = map[[2]int]bool{
-	{1, 1}: true, {4, 21}: true, {5, 1}: true, {9, 7}: true, {10, 12}: true,
-	{11, 2}: true, {11, 15}: true, {11, 20}: true, {12, 25}: true,
-}
-
-func feriadoNacional(d time.Time) bool {
-	if feriadosFixos[[2]int{int(d.Month()), d.Day()}] {
-		return true
-	}
-	// Móveis pela Páscoa: Carnaval (segunda e terça), Sexta-feira Santa e Corpus Christi.
-	switch d.Sub(pascoa(d.Year())) / (24 * time.Hour) {
-	case -48, -47, -2, 60:
-		return true
-	}
-	return false
-}
-
-// pascoa é o domingo de Páscoa pelo algoritmo gregoriano anônimo (Meeus/Jones/Butcher).
-func pascoa(ano int) time.Time {
-	a, b, c := ano%19, ano/100, ano%100
-	d, e := b/4, b%4
-	f := (b + 8) / 25
-	g := (b - f + 1) / 3
-	h := (19*a + b - d - g + 15) % 30
-	i, k := c/4, c%4
-	l := (32 + 2*e + 2*i - h - k) % 7
-	m := (a + 11*h + 22*l) / 451
-	mes := (h + l - 7*m + 114) / 31
-	dia := (h+l-7*m+114)%31 + 1
-	return time.Date(ano, time.Month(mes), dia, 0, 0, 0, 0, time.UTC)
+	return !calendario.FimDeSemana(d) && !calendario.FeriadoNacional(d)
 }
