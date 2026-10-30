@@ -2,19 +2,31 @@ package calculo
 
 import (
 	"errors"
+	"math/big"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // seriesFixas tem todo mês de 1990 a 2030 com o mesmo valor por série; os casos trocam só o mês que importa.
-func seriesFixas(inpc, selic, poupanca, minimo float64) Series {
+func seriesFixas(inpc, selic, poupanca, minimo string) Series {
 	s := Series{indiceINPC: {}, indiceSELIC: {}, indicePoupanca: {}, indiceSalarioMinimo: {}}
 	de := competenciaDe(diaISO("1990-01-01"))
 	for m := de; m <= competenciaDe(diaISO("2030-12-01")); m++ {
-		s[indiceINPC][m], s[indiceSELIC][m], s[indicePoupanca][m], s[indiceSalarioMinimo][m] = inpc, selic, poupanca, minimo
+		s[indiceINPC][m], s[indiceSELIC][m], s[indicePoupanca][m], s[indiceSalarioMinimo][m] = dec(inpc), dec(selic), dec(poupanca), dec(minimo)
 	}
 	return s
+}
+
+// dec é o decimal exato do texto, como o numeric do banco.
+func dec(s string) *big.Rat {
+	r, ok := new(big.Rat).SetString(s)
+	if !ok {
+		panic(s)
+	}
+	return r
 }
 
 func cm(s string) competencia { return competenciaDe(diaISO(s + "-01")) }
@@ -49,8 +61,9 @@ func parcelaDe(t *testing.T, r ResultadoAtrasados, comp string) Parcela {
 }
 
 func TestCentavosMeioParaCima(t *testing.T) {
-	for x, quero := range map[float64]int64{0.5: 1, 2.5: 3, 1.4999: 1, 112682.50301: 112683, 58333.9166: 58334, 1.005 * 100: 101} {
-		if got := centavos(x); got != quero {
+	for x, quero := range map[string]int64{"0.5": 1, "2.5": 3, "1.4999": 1, "100.4999999999": 100, "100.5": 101,
+		"112682.50301": 112683, "58333.9166": 58334, "50000.5": 50001, "0": 0} {
+		if got := centavos(dec(x)); got != quero {
 			t.Errorf("centavos(%v) = %d, quero %d", x, got, quero)
 		}
 	}
@@ -58,16 +71,16 @@ func TestCentavosMeioParaCima(t *testing.T) {
 
 // Uma linha por regra: o valor esperado vem da conta à mão no comentário.
 func TestCalcularAtrasados_Regras(t *testing.T) {
-	zero := seriesFixas(0, 0, 0.5, 1412)
-	inpc1 := seriesFixas(1, 0, 0.5, 1412)
-	piso := seriesFixas(1, 0, 0.5, 1302)
+	zero := seriesFixas("0", "0", "0.5", "1412")
+	inpc1 := seriesFixas("1", "0", "0.5", "1412")
+	piso := seriesFixas("1", "0", "0.5", "1302")
 	for m := cm("2024-01"); m <= cm("2024-12"); m++ {
-		piso[indiceSalarioMinimo][m] = 1412
+		piso[indiceSalarioMinimo][m] = dec("1412")
 	}
-	selic1 := seriesFixas(0, 1, 0.5, 1412)
-	misto := seriesFixas(0.5, 1, 0.5, 1412)
-	jurosSelic := seriesFixas(0, 10, 0.5, 1412)
-	poup := seriesFixas(0, 0, 0.6, 1412)
+	selic1 := seriesFixas("0", "1", "0.5", "1412")
+	misto := seriesFixas("0.5", "1", "0.5", "1412")
+	jurosSelic := seriesFixas("0", "10", "0.5", "1412")
+	poup := seriesFixas("0", "0", "0.6", "1412")
 	pisoE := atrasados("2023-11-10", "2024-01-31")
 	pisoE.NoSalarioMinimo, pisoE.RMICentavos = true, 130200
 	casos := []struct {
@@ -111,7 +124,7 @@ func TestCalcularAtrasados_Regras(t *testing.T) {
 func TestCalcularAtrasados_ParcelasPrescricaoEDecimoTerceiro(t *testing.T) {
 	e := atrasados("2019-05-20", "2020-01-10")
 	e.DataAjuizamento, e.IncluirDecimoTerceiro = diaISO("2024-07-01"), true
-	r := calcular(t, e, seriesFixas(0, 0, 0.5, 1412))
+	r := calcular(t, e, seriesFixas("0", "0", "0.5", "1412"))
 	var comps []string
 	for _, p := range r.Parcelas {
 		comps = append(comps, p.Competencia)
@@ -133,9 +146,18 @@ func TestCalcularAtrasados_ParcelasPrescricaoEDecimoTerceiro(t *testing.T) {
 	}
 }
 
+// Item 7, x,5 exato: DIB em julho = 6/12 de 1000,01 = 500,005 → 500,01 (meio para cima, sem float no caminho).
+func TestCalcularAtrasados_MeioCentavoExato(t *testing.T) {
+	e := atrasados("2023-07-10", "2023-12-31")
+	e.RMICentavos, e.IncluirDecimoTerceiro = 100001, true
+	if p := parcelaDe(t, calcular(t, e, seriesFixas("0", "0", "0.5", "1412")), "2023-13"); p.ValorOriginalCentavos != 50001 {
+		t.Errorf("13º de 6/12 de 1000,01 = %d, quero 50001", p.ValorOriginalCentavos)
+	}
+}
+
 // A14, A15: devido, já recebido nominal e enquadramento.
 func TestCalcularAtrasados_TotaisERPV(t *testing.T) {
-	s := seriesFixas(0, 0, 0.5, 1412)
+	s := seriesFixas("0", "0", "0.5", "1412")
 	e := atrasados("2024-01-10", "2024-03-31")
 	e.JaRecebidoCentavos = 50000
 	r := calcular(t, e, s)
@@ -159,7 +181,7 @@ func TestCalcularAtrasados_TotaisERPV(t *testing.T) {
 
 // Item 5: mês sem índice é 422 com todos os faltantes, nunca 0%.
 func TestCalcularAtrasados_IndiceFaltando(t *testing.T) {
-	s := seriesFixas(0.5, 1, 0.5, 1412)
+	s := seriesFixas("0.5", "1", "0.5", "1412")
 	delete(s[indiceINPC], cm("2021-11"))
 	delete(s[indiceSELIC], cm("2022-01"))
 	_, err := CalcularAtrasados(atrasados("2021-09-05", "2022-01-15"), s)
@@ -193,5 +215,42 @@ func TestCalcularAtrasados_Invalido(t *testing.T) {
 		if c, ok := errors.AsType[*ErroDeCampo](err); !ok || c.Campo != campo {
 			t.Errorf("%s: %v", campo, err)
 		}
+	}
+}
+
+// O numeric do banco vira racional exato, sem float no caminho.
+func TestExato(t *testing.T) {
+	for _, c := range []struct {
+		n     pgtype.Numeric
+		quero string
+	}{
+		{pgtype.Numeric{Int: big.NewInt(12345), Exp: -4, Valid: true}, "1.2345"},
+		{pgtype.Numeric{Int: big.NewInt(1412), Exp: 2, Valid: true}, "141200"},
+		{pgtype.Numeric{Int: big.NewInt(-3), Exp: -1, Valid: true}, "-0.3"},
+	} {
+		got, err := exato(c.n)
+		if err != nil || got.Cmp(dec(c.quero)) != 0 {
+			t.Errorf("exato(%v) = %v, %v; quero %s", c.n, got, err, c.quero)
+		}
+	}
+	if _, err := exato(pgtype.Numeric{NaN: true, Valid: true}); err == nil {
+		t.Error("NaN precisa dar erro")
+	}
+}
+
+// Planilha de 49 anos com índice de 6 casas: a conta exata precisa caber no tempo de uma requisição.
+func TestCalcularAtrasados_PeriodoLongo(t *testing.T) {
+	inicio := time.Now()
+	e := citado(atrasados("1990-01-10", "2038-12-31"), "2000-01-10")
+	e.IncluirDecimoTerceiro = true
+	s := seriesFixas("0.412345", "0.871234", "0.512345", "1412")
+	for m := cm("2031-01"); m <= cm("2038-12"); m++ {
+		for _, serie := range seriesDoCalculo {
+			s[serie][m] = dec("0.334455")
+		}
+	}
+	calcular(t, e, s)
+	if d := time.Since(inicio); d > 3*time.Second {
+		t.Errorf("planilha longa levou %v", d)
 	}
 }

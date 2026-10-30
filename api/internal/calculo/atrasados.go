@@ -1,6 +1,7 @@
 package calculo
 
 import (
+	"math/big"
 	"time"
 )
 
@@ -21,8 +22,8 @@ var (
 	maximoDeCompetencias  = 600
 )
 
-// Series são os índices mensais em porcentagem (salário mínimo em reais), por série e mês.
-type Series map[string]map[competencia]float64
+// Series são os índices mensais em porcentagem (salário mínimo em reais), por série e mês, em valor exato.
+type Series map[string]map[competencia]*big.Rat
 
 // EntradaAtrasados é o pedido da planilha; datas sem hora, valores em centavos.
 type EntradaAtrasados struct {
