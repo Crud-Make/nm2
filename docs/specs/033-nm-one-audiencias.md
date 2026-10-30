@@ -1,6 +1,6 @@
 # 033 — Migração do NM ONE: Audiências (`/audiencias` e `/audiencias/:id`)
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 30/10/2026 (aceitas as propostas padrão de todos os A DEFINIR).
 - **Base:** decisão 015 (NM ONE vira o front), 005 (front), 003 (dados), 008 (mídia), 007 (ação da tela é ferramenta do agente); spec 026 (processos), spec 030 (primeiro módulo), spec 031 (Controladoria, rascunho: dona da tabela `clientes`), spec 032 (menu).
 - **Raspagem:** `docs/produto/raspagem/audiencias.md`, gerada por `scripts/raspa-nm-one.py` sobre o NM ONE `5fc32e5` (29/10/2026).
 - Caminhos `src/...` e `supabase/...` abaixo são do repositório do NM ONE. Só a regra entra; nada é copiado.
