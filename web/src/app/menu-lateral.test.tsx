@@ -6,12 +6,30 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MenuLateral } from "./menu-lateral";
+import { CHAVE_AMBIENTE } from "./use-ambiente";
+import type { Tema } from "./use-tema";
 
-function montar({ recolhido = false, rota = "/caixa?aba=fila", aoSair = () => {} } = {}) {
+interface Opcoes {
+  recolhido?: boolean;
+  rota?: string;
+  dono?: boolean;
+  aoSair?: () => void;
+  tema?: Tema;
+  aoMudarTema?: (tema: Tema) => void;
+}
+
+function montar({
+  recolhido = false,
+  rota = "/caixa?aba=fila",
+  dono = false,
+  aoSair = () => {},
+  tema = "claro",
+  aoMudarTema = () => {},
+}: Opcoes = {}) {
   const raiz = createRootRoute({
     component: () => (
       <>
@@ -20,8 +38,11 @@ function montar({ recolhido = false, rota = "/caixa?aba=fila", aoSair = () => {}
           gavetaAberta={false}
           aoFecharGaveta={() => {}}
           aoFecharComEsc={() => {}}
-          aoAlternar={() => {}}
-          donoPlataforma={false}
+          donoPlataforma={dono}
+          nome="Ana Lima"
+          escritorio="Escritório Demo"
+          tema={tema}
+          aoMudarTema={aoMudarTema}
           aoSair={aoSair}
           saindo={false}
         />
@@ -33,99 +54,143 @@ function montar({ recolhido = false, rota = "/caixa?aba=fila", aoSair = () => {}
   const router = createRouter({
     routeTree: raiz.addChildren([
       tela("/caixa"),
+      tela("/processos"),
+      tela("/minutonm"),
       tela("/agente"),
+      tela("/conhecimento"),
       tela("/conexoes"),
       tela("/templates"),
+      tela("/chaves"),
     ]),
     history: createMemoryHistory({ initialEntries: [rota] }),
   });
   render(<RouterProvider router={router} />);
 }
 
-const titulo = (nome: string) => screen.findByRole("button", { name: nome });
+const escondidos = [
+  "Meu Painel",
+  "Agenda",
+  "Chat",
+  "Controladoria",
+  "Audiências",
+  "Produção Jurídica",
+  "Cálculos",
+  "Funil de Vendas",
+  "Marketing e Vendas",
+  "Financeiro",
+  "Business Intelligence",
+  "Equipe",
+];
 
 beforeEach(() => localStorage.clear());
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
-describe("MenuLateral", () => {
-  it("mostra só os grupos com tela, na ordem da spec", async () => {
+describe("Menu lateral do NM ONE", () => {
+  it("mostra a marca, o Jurídico e os blocos com tela", async () => {
     montar();
-    await titulo("Atendimento");
-    const titulos = screen
-      .getAllByRole("button")
-      .filter((botao) => botao.getAttribute("aria-controls")?.startsWith("menu-grupo-"))
-      .map((botao) => botao.textContent);
-    expect(titulos).toEqual(["Atendimento", "Jurídico", "Agentes de IA", "Canais"]);
-    expect(screen.queryByText("CRM")).toBeNull();
-    expect(screen.queryByText("Agenda")).toBeNull();
-    const nomes = screen.getAllByRole("link").map((link) => link.textContent);
-    expect(nomes).toEqual([
-      "Caixa de entrada",
-      "Processos",
-      "MinutoNM",
-      "Agente",
-      "Conhecimento",
-      "Conexões",
-      "Templates",
-    ]);
-  });
-
-  it("o título de Canais fecha e abre o grupo", async () => {
-    montar();
-    const canais = await titulo("Canais");
-    expect(canais.getAttribute("aria-expanded")).toBe("true");
-    expect(canais.getAttribute("aria-controls")).toBe("menu-grupo-canais");
-    fireEvent.click(canais);
-    expect(canais.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("link", { name: "Conexões" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Templates" })).toBeNull();
+    expect(await screen.findByText("NM ONE")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Jurídico" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(screen.getByText("Começo do dia")).toBeTruthy();
+    expect(screen.getByText("Casos")).toBeTruthy();
+    expect(screen.getByText("Trabalho técnico")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Caixa de entrada" })).toBeTruthy();
-    fireEvent.click(canais);
-    expect(canais.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByRole("link", { name: "Templates" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Processos" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "MinutoNM" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Conta de Ana Lima" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mudar para o tema escuro" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Conexões" })).toBeTruthy();
+    for (const nome of escondidos) expect(screen.queryByText(nome)).toBeNull();
   });
 
-  it("recolhido: sem título no desktop, tudo aberto e uma linha entre cada grupo", async () => {
-    localStorage.setItem("nm2:menu-grupos-fechados", JSON.stringify(["canais"]));
-    montar({ recolhido: true });
-    const canais = await titulo("Canais");
-    expect(canais.className).toContain("md:hidden");
-    expect(screen.getByRole("button", { name: "Atendimento" }).className).toContain("md:hidden");
-    const conexoes = screen.getByRole("link", { name: "Conexões" });
-    expect(conexoes.getAttribute("title")).toBe("Conexões");
-    expect(screen.getByRole("link", { name: "Templates" })).toBeTruthy();
-    expect(screen.getAllByRole("separator")).toHaveLength(3);
-  });
-
-  it("aberto não tem linha entre os grupos", async () => {
+  it("troca para o Empresarial, esconde o jurídico e lembra na próxima visita", async () => {
     montar();
-    await titulo("Canais");
-    expect(screen.queryByRole("separator")).toBeNull();
+    fireEvent.click(await screen.findByRole("tab", { name: "Empresarial" }));
+    expect(screen.queryByRole("link", { name: "Processos" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "MinutoNM" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Caixa de entrada" })).toBeTruthy();
+    expect(localStorage.getItem(CHAVE_AMBIENTE)).toBe("empresarial");
+    cleanup();
+    montar();
+    expect(
+      (await screen.findByRole("tab", { name: "Empresarial" })).getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(screen.queryByRole("link", { name: "Processos" })).toBeNull();
   });
 
-  it("marca o item da rota atual", async () => {
-    montar({ rota: "/templates" });
-    const menu = await screen.findByRole("navigation", { name: "Menu principal" });
-    const templates = await within(menu).findByRole("link", { name: "Templates" });
-    expect(templates.getAttribute("data-status")).toBe("active");
-    const caixa = within(menu).getByRole("link", { name: "Caixa de entrada" });
-    expect(caixa.getAttribute("data-status")).toBeNull();
+  it("com o armazenamento bloqueado abre no Jurídico e a troca não quebra", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("bloqueado");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("bloqueado");
+    });
+    montar();
+    const empresarial = await screen.findByRole("tab", { name: "Empresarial" });
+    expect(screen.getByRole("tab", { name: "Jurídico" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(() => fireEvent.click(empresarial)).not.toThrow();
+    expect(screen.getByRole("tab", { name: "Empresarial" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
   });
 
-  it("a caixa continua marcada em outra aba", async () => {
+  it("recolhido esconde os títulos no desktop e o seletor vira um botão", async () => {
+    montar({ recolhido: true });
+    expect((await screen.findByText("Começo do dia")).className).toContain("md:hidden");
+    expect(screen.getByRole("tablist").className).toContain("md:hidden");
+    const botao = screen.getByRole("button", { name: /Trocar de ambiente/, hidden: true });
+    expect(botao.parentElement?.className).toContain("md:block");
+  });
+});
+
+describe("endereço, configurações e conta", () => {
+  it("abrir Processos pelo endereço marca o item e volta para o Jurídico", async () => {
+    localStorage.setItem(CHAVE_AMBIENTE, "empresarial");
+    montar({ rota: "/processos" });
+    const processos = await screen.findByRole("link", { name: "Processos" });
+    expect(processos.getAttribute("data-status")).toBe("active");
+    expect(screen.getByRole("tab", { name: "Jurídico" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+  });
+
+  it("a caixa continua marcada em outra aba e não troca o ambiente", async () => {
+    localStorage.setItem(CHAVE_AMBIENTE, "empresarial");
     montar({ rota: "/caixa?aba=todas" });
     const caixa = await screen.findByRole("link", { name: "Caixa de entrada" });
     expect(caixa.getAttribute("data-status")).toBe("active");
+    expect(screen.getByRole("tab", { name: "Empresarial" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
   });
 
-  it("Sair fica no fim do menu e encerra a sessão", async () => {
+  it("Agentes de IA é bloco do menu e Configurações só aparece para o dono", async () => {
+    montar({ rota: "/agente" });
+    const agente = await screen.findByRole("link", { name: "Agente" });
+    expect(agente.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByText("Agentes de IA")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Configurações" })).toBeNull();
+    cleanup();
+    montar({ dono: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Configurações" }));
+    expect(screen.getByRole("menuitem", { name: "Chaves" })).toBeTruthy();
+  });
+
+  it("Sair da conta encerra a sessão e o tema alterna claro e escuro", async () => {
     const aoSair = vi.fn();
-    montar({ aoSair });
-    const menu = await screen.findByRole("navigation", { name: "Menu principal" });
-    const sair = within(menu).getByRole("button", { name: "Sair" });
-    const itens = within(menu).getAllByRole("button");
-    expect(itens.at(-1)).toBe(sair);
-    fireEvent.click(sair);
+    const aoMudarTema = vi.fn();
+    montar({ aoSair, tema: "escuro", aoMudarTema });
+    fireEvent.click(await screen.findByRole("button", { name: "Conta de Ana Lima" }));
+    expect(screen.getByText("Escritório Demo")).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sair da conta" }));
     expect(aoSair).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Mudar para o tema claro" }));
+    expect(aoMudarTema).toHaveBeenCalledWith("claro");
   });
 });

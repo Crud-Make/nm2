@@ -1,0 +1,53 @@
+/* Cores da barra do NM ONE. Ficam aqui para o menu não vestir a cor do canal aberto. */
+.casca-nm-one {
+  background: hsl(216 65% 9%);
+}
+
+.menu-nm-one {
+  --menu-fundo: hsl(216 65% 9%);
+  --menu-texto: hsl(210 25% 92%);
+  --menu-acento: hsl(213 55% 17%);
+  --menu-primaria: hsl(223 100% 66%);
+  background: var(--menu-fundo);
+  color: var(--menu-texto);
+}
+
+[data-tema="escuro"] .casca-nm-one,
+[data-tema="escuro"] .menu-nm-one {
+  --menu-fundo: hsl(216 72% 5%);
+  background: hsl(216 72% 5%);
+}
+
+[data-tema="escuro"] .menu-nm-one {
+  --menu-acento: hsl(213 50% 15%);
+  --menu-primaria: hsl(223 100% 70%);
+}
+
+.menu-nm-one ul a[data-status="active"] {
+  border-color: hsl(223 100% 66% / 0.35);
+  background: hsl(223 100% 66% / 0.14);
+  font-weight: 500;
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.08);
+}
+
+.menu-nm-one ul a[data-status="active"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 1rem;
+  transform: translateY(-50%);
+  border-radius: 0 2px 2px 0;
+  background: var(--menu-primaria);
+}
+
+@media (min-width: 768px) {
+  .painel-nm-one {
+    margin: 0.625rem 0.625rem 0.625rem 0;
+    height: calc(100svh - 1.25rem);
+    border-radius: 1rem;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+  }
+}
