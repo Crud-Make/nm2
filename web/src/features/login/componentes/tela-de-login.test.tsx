@@ -108,6 +108,31 @@ describe("TelaDeLogin", () => {
   });
 });
 
+describe("salvar a senha", () => {
+  it("depois de entrar, pede ao navegador para salvar a senha", async () => {
+    servidor.use(...criarHandlersDeSessao());
+    const guardar = vi.fn().mockResolvedValue(undefined);
+    const Credencial = vi.fn(function (
+      this: { formulario: HTMLFormElement },
+      formulario: HTMLFormElement,
+    ) {
+      this.formulario = formulario;
+    });
+    vi.stubGlobal("PasswordCredential", Credencial);
+    Object.defineProperty(navigator, "credentials", {
+      value: { store: guardar },
+      configurable: true,
+    });
+    montar();
+    preencher(credenciaisDeExemplo.email, credenciaisDeExemplo.senha);
+    await waitFor(() => expect(guardar).toHaveBeenCalledOnce());
+    const formulario = Credencial.mock.calls[0]?.[0];
+    expect(formulario?.querySelector('input[name="email"]')).toBeTruthy();
+    expect(formulario?.querySelector('input[name="password"]')).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+});
+
 async function mensagemDe(email: string, senha: string) {
   preencher(email, senha);
   const alerta = await screen.findByRole("alert");
