@@ -40,7 +40,7 @@ O Thiago só decide o que é dele: visual, escopo, texto ao cliente.
    `python3 -I scripts/trava-front.py web/src`. Atualizar o corpo do PR para bater com o código.
 7. **Mostrar ao Thiago:** o que o Grok fez (3 linhas), o que eu corrigi, o que ele decide (com a minha sugestão),
    o que não foi testado, e o estado do CI. Pedir o ok do merge.
-8. **Merge** só com o ok e o CI verde: `gh pr ready <n>` e `gh pr merge <n> --merge`. Depois, conferir a
+8. **Merge** só com o ok e o CI verde: `gh pr ready <n>` e `bash scripts/gate-merge.sh <n>` (o hook nega `gh pr merge` direto). Depois, conferir a
    publicação na VPS (memória `nm2-na-vps`).
 9. **Próximo módulo:** gerar o prompt do Grok pelo modelo abaixo, com a próxima parte da spec (ou pedir a
    `raspar-nm-one` se não houver spec aprovada). Salvar no scratchpad e mostrar inteiro, pronto para colar.
