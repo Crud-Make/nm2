@@ -79,3 +79,4 @@ verdade. Corrige o que estiver errado, leva ao Thiago o que é decisão dele e f
 | `030-A-login.md` | 030, parte A | mesclada (#151, #155) |
 | `030-B1-whatsapp-lista.md` | 030, parte B1 | a fazer |
 | `030-B2-whatsapp-envio.md` | 030, parte B2 | a fazer, depois do B1 |
+| `032-menu-lateral.md` | 032 | a fazer |
