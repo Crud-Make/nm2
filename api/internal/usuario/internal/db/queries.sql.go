@@ -146,6 +146,37 @@ func (q *Queries) CriarUsuario(ctx context.Context, arg CriarUsuarioParams) (pgt
 	return id, err
 }
 
+const listarEquipe = `-- name: ListarEquipe :many
+SELECT id, nome, papel FROM usuarios WHERE tenant_id = $1 AND ativo ORDER BY nome, id
+`
+
+type ListarEquipeRow struct {
+	ID    pgtype.UUID
+	Nome  string
+	Papel string
+}
+
+// Responsáveis que a Controladoria oferece (spec 031): só quem ainda entra no sistema.
+func (q *Queries) ListarEquipe(ctx context.Context, tenantID pgtype.UUID) ([]ListarEquipeRow, error) {
+	rows, err := q.db.Query(ctx, listarEquipe, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarEquipeRow
+	for rows.Next() {
+		var i ListarEquipeRow
+		if err := rows.Scan(&i.ID, &i.Nome, &i.Papel); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nomesDeUsuarios = `-- name: NomesDeUsuarios :many
 SELECT id, nome FROM usuarios WHERE tenant_id = $1 AND id = ANY($2::uuid[])
 `

@@ -741,7 +741,7 @@ components:
     ClienteDaCarteira:
       type: object
       description: linha da carteira em /controladoria (spec 031, cenários 2 e 3)
-      required: [id, nome, area, status, documentos, processos]
+      required: [id, nome, area, status, processos]
       properties:
         id: { type: string, format: uuid }
         nome: { type: string }
@@ -750,13 +750,6 @@ components:
         status: { $ref: "#/components/schemas/StatusCliente" }
         advogado: { $ref: "#/components/schemas/Responsavel" }
         estagiario: { $ref: "#/components/schemas/Responsavel" }
-        documentos:
-          type: object
-          description: itens do barema; total 0 = pasta sem barema
-          required: [recebidos, total]
-          properties:
-            recebidos: { type: integer }
-            total: { type: integer }
         processos: { type: integer, description: processos dos contatos ligados ao cliente }
     UsuarioDaEquipe:
       type: object
@@ -5479,7 +5472,7 @@ paths:
         - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusCliente" } }
         - { name: advogado, in: query, schema: { type: string, format: uuid } }
         - { name: estagiario, in: query, schema: { type: string, format: uuid } }
-        - { name: foco, in: query, description: "número do topo clicado: ativas = status diferente de concluído; documentosPendentes = com item do barema pendente", schema: { type: string, enum: [ativas, documentosPendentes] } }
+        - { name: foco, in: query, description: "número do topo clicado: ativas = status diferente de concluído", schema: { type: string, enum: [ativas] } }
         - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: porPagina, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 12 } }
       responses:
@@ -5500,16 +5493,16 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     post:
       operationId: criarCliente
-      summary: Cria a pasta do cliente em falta_documento, já com o barema base (spec 031, cenários 10, 11, 43 e 44)
+      summary: Cria a pasta do cliente em falta_documento (spec 031, cenários 8, 10, 43 e 44)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
       x-externos: []
-      x-agente: { ferramenta: criar_pasta_cliente, autonomia: executar, descricao: "Abre a pasta do cliente na Controladoria quando ele contrata o escritório", evento: cliente.criado.v1 }
+      x-agente: { ferramenta: criar_pasta_cliente, autonomia: executar, descricao: "Abre a pasta do cliente na Controladoria quando ele contrata o escritório", evento: nenhum }
       parameters:
-        - { name: Idempotency-Key, in: header, description: "a mesma chave devolve a mesma pasta com 200", schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, description: "a mesma chave devolve a mesma pasta, sem criar outra", schema: { type: string, format: uuid } }
       requestBody:
         required: true
         content:
@@ -5530,20 +5523,15 @@ paths:
                 numeroContrato: { type: string, maxLength: 60 }
             example: { nome: "Maria Souza", area: "previdenciario", cpfCnpj: "529.982.247-25" }
       responses:
-        "200":
-          description: Já criada com esta Idempotency-Key
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ClienteDaCarteira" }
         "201":
-          description: Criada
+          description: Criada (ou a já criada com esta Idempotency-Key)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ClienteDaCarteira" }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
-        "422": { description: "Campo inválido (área, CPF/CNPJ, responsável); detail traz o campo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "422": { description: "Campo inválido (área, CPF/CNPJ, data, responsável); o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clientes/resumo:
     get:
@@ -5559,16 +5547,15 @@ paths:
       x-agente-motivo: números da tela da equipe
       responses:
         "200":
-          description: Números do topo; audiência e prazo fatal chegam com os módulos donos
+          description: Números do topo; documentos pendentes chegam com o barema (031-C), audiência e prazo fatal com os módulos donos
           content:
             application/json:
               schema:
                 type: object
-                required: [total, ativas, documentosPendentes]
+                required: [total, ativas]
                 properties:
                   total: { type: integer }
                   ativas: { type: integer, description: status diferente de concluído }
-                  documentosPendentes: { type: integer, description: soma dos itens de barema pendentes }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clientes/{id}:

@@ -42,6 +42,7 @@ var fabricas = map[string]fabrica{
 	"/v1/movimentacoes/{id}":     movimentacaoDoB,
 	// Spec 026: ficha, edição, lançamento, leitura e prazo do B dão 404 antes de ler o corpo.
 	"/v1/processos/{id}":               processoDoB,
+	"/v1/clientes/{id}":                clienteDoB,
 	"/v1/processos/{id}/movimentacoes": processoDoB,
 	"/v1/movimentacoes/{id}/leitura":   movimentacaoDoB,
 	"/v1/movimentacoes/{id}/prazo":     movimentacaoDoB,
@@ -321,6 +322,12 @@ func automacaoDoB(t *testing.T, pool *pgxpool.Pool) string {
 	return idDoB(t, pool, `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id)
 		INSERT INTO regras_automacao (tenant_id, nome, gatilho, acoes)
 		SELECT id, 'regra B', 'mensagem.recebida', '[{"tipo":"deixar_nota","nota":"x"}]' FROM t RETURNING id`)
+}
+
+func clienteDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	return idDoB(t, pool, `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id)
+		INSERT INTO clientes (tenant_id, nome, area) SELECT id, 'pasta B', 'civel' FROM t RETURNING id`)
 }
 
 func idDoB(t *testing.T, pool *pgxpool.Pool, sql string) string {

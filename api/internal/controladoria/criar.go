@@ -1,0 +1,151 @@
+package controladoria
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+// ErrResponsavelForaDaEquipe vira 422: advogado ou estagiário que não é usuário do escritório.
+var ErrResponsavelForaDaEquipe = errors.New("responsável fora da equipe")
+
+// Títulos que a tela mostra; os de 422 dizem o campo (cenário 44).
+const (
+	tituloDadosInvalidos = "Dados da pasta inválidos"
+	tituloNomeVazio      = "Nome do cliente é obrigatório"
+	tituloAreaInvalida   = "Área jurídica inválida"
+	tituloDocInvalido    = "CPF/CNPJ inválido: confira os dígitos"
+	tituloDataInvalida   = "Data de nascimento inválida"
+	tituloResponsavel    = "Responsável não é da equipe do escritório"
+	tituloChaveInvalida  = "Idempotency-Key inválida"
+	tituloNaoEncontrado  = "Pasta não encontrada"
+)
+
+// NovoCliente é a pasta nova, já conferida; ChaveIdempotencia vazia = sem repetição protegida.
+type NovoCliente struct {
+	Nome, Area, CpfCnpj, Telefone, Email, NumeroContrato string
+	Nascimento                                           pgtype.Date
+	AdvogadoID, EstagiarioID                             pgtype.UUID
+	ChaveIdempotencia                                    string
+}
+
+// Nomes resolve o nome dos usuários do tenant (porta do módulo usuario).
+type Nomes func(ctx context.Context, tenantID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
+
+// Criar abre a pasta em falta_documento; a mesma chave devolve a pasta já criada (cenários 8, 10 e 43).
+func Criar(ctx context.Context, b Banco, nomes Nomes, tenantID pgtype.UUID, n NovoCliente) (ClienteDaCarteira, error) {
+	c, err := db.New(b).CriarCliente(ctx, db.CriarClienteParams{
+		TenantID: tenantID, Nome: n.Nome, CpfCnpj: textoOuNulo(n.CpfCnpj), Nascimento: n.Nascimento,
+		Telefone: textoOuNulo(n.Telefone), Email: textoOuNulo(n.Email), Area: textoOuNulo(n.Area),
+		AdvogadoID: n.AdvogadoID, EstagiarioID: n.EstagiarioID, NumeroContrato: textoOuNulo(n.NumeroContrato),
+		ChaveIdempotencia: textoOuNulo(n.ChaveIdempotencia),
+	})
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
+		return ClienteDaCarteira{}, ErrResponsavelForaDaEquipe // FK composta: usuário de outro tenant
+	}
+	if err != nil {
+		return ClienteDaCarteira{}, fmt.Errorf("criar cliente: %w", err)
+	}
+	quem, err := nomes(ctx, tenantID, []pgtype.UUID{c.AdvogadoID, c.EstagiarioID})
+	if err != nil {
+		return ClienteDaCarteira{}, fmt.Errorf("nomes dos responsáveis: %w", err)
+	}
+	return ClienteDaCarteira{
+		ID: c.ID.String(), Nome: c.Nome, CpfCnpj: c.CpfCnpj.String, Area: c.Area.String, Status: c.Status,
+		Advogado: responsavel(c.AdvogadoID, quem[c.AdvogadoID]), Estagiario: responsavel(c.EstagiarioID, quem[c.EstagiarioID]),
+	}, nil
+}
+
+type corpoCriar struct {
+	Nome           string `json:"nome"`
+	Area           string `json:"area"`
+	CpfCnpj        string `json:"cpfCnpj"`
+	Telefone       string `json:"telefone"`
+	Email          string `json:"email"`
+	Nascimento     string `json:"nascimento"`
+	AdvogadoID     string `json:"advogadoId"`
+	EstagiarioID   string `json:"estagiarioId"`
+	NumeroContrato string `json:"numeroContrato"`
+}
+
+// formatoValido confere tamanhos e uuids do contrato (400).
+func (c corpoCriar) formatoValido(n *NovoCliente) bool {
+	tamanhos := utf8.RuneCountInString(c.Nome) <= 200 && utf8.RuneCountInString(c.CpfCnpj) <= 20 &&
+		utf8.RuneCountInString(c.Telefone) <= 30 && utf8.RuneCountInString(c.Email) <= 200 &&
+		utf8.RuneCountInString(c.NumeroContrato) <= 60
+	return tamanhos && uuidOpcional(c.AdvogadoID, &n.AdvogadoID) && uuidOpcional(c.EstagiarioID, &n.EstagiarioID)
+}
+
+// novo devolve a pasta conferida ou o título do 422 (cenário 44).
+func (c corpoCriar) novo(n *NovoCliente) string {
+	n.Nome, n.Area = strings.TrimSpace(c.Nome), c.Area
+	n.Telefone, n.Email, n.NumeroContrato = strings.TrimSpace(c.Telefone), strings.TrimSpace(c.Email), strings.TrimSpace(c.NumeroContrato)
+	switch {
+	case n.Nome == "":
+		return tituloNomeVazio
+	case !areas[n.Area]:
+		return tituloAreaInvalida
+	}
+	if c.CpfCnpj != "" {
+		doc, ok := NormalizarDocumento(c.CpfCnpj)
+		if !ok {
+			return tituloDocInvalido
+		}
+		n.CpfCnpj = doc
+	}
+	if c.Nascimento != "" {
+		d, err := time.Parse(time.DateOnly, c.Nascimento)
+		if err != nil {
+			return tituloDataInvalida
+		}
+		n.Nascimento = pgtype.Date{Time: d, Valid: true}
+	}
+	return ""
+}
+
+func criarHTTP(b Banco, nomes Nomes) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var n NovoCliente
+		if chave := r.Header.Get("Idempotency-Key"); chave != "" {
+			var u pgtype.UUID
+			if u.Scan(chave) != nil {
+				sessao.Problema(w, http.StatusBadRequest, tituloChaveInvalida)
+				return
+			}
+			n.ChaveIdempotencia = u.String()
+		}
+		var c corpoCriar
+		if err := lerCorpo(r, &c); err != nil {
+			recusarCorpo(w, err, tituloDadosInvalidos)
+			return
+		}
+		if !c.formatoValido(&n) {
+			sessao.Problema(w, http.StatusBadRequest, tituloDadosInvalidos)
+			return
+		}
+		if titulo := c.novo(&n); titulo != "" {
+			sessao.Problema(w, http.StatusUnprocessableEntity, titulo)
+			return
+		}
+		tenant, _ := sessao.TenantID(r.Context())
+		cliente, err := Criar(r.Context(), b, nomes, tenant, n)
+		switch {
+		case errors.Is(err, ErrResponsavelForaDaEquipe):
+			sessao.Problema(w, http.StatusUnprocessableEntity, tituloResponsavel)
+		case err != nil:
+			falhar(w, r, "criar cliente", err)
+		default:
+			responder(w, http.StatusCreated, cliente)
+		}
+	}
+}
