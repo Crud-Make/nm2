@@ -40,7 +40,17 @@ O Thiago só decide o que é dele: visual, escopo, texto ao cliente.
    `python3 -I scripts/trava-front.py web/src`. Atualizar o corpo do PR para bater com o código.
 7. **Mostrar ao Thiago:** o que o Grok fez (3 linhas), o que eu corrigi, o que ele decide (com a minha sugestão),
    o que não foi testado, e o estado do CI. Pedir o ok do merge.
-8. **Merge** só com o ok e o CI verde: `gh pr ready <n>` e `bash scripts/gate-merge.sh <n>` (o hook nega `gh pr merge` direto). Depois, conferir a
+7b. **Gate antes do merge (obrigatório, Thiago 30/10: "antes do merge o Claude revisa o código e verifica se as
+   regras e as integrações de API deram certo").** Sem os três verdes, não pede o ok do merge:
+   - **Regras:** o checklist do passo 4 passou inteiro e o `revisor-brigador` não deixou achado aberto.
+   - **Contrato:** cada chamada `cliente.GET/POST/PUT/DELETE` do diff existe no `contrato/openapi.yaml` com o mesmo
+     método, caminho e corpo (`grep` da rota no contrato), e tem handler no Go (`grep` do `operationId` em `api/`).
+   - **Integração de verdade, não só MSW:** subir API e front contra Postgres real (`scripts/sobe-local.sh`, banco de
+     teste da memória `banco-de-teste-fixo`, portas próprias), abrir a tela no navegador (chrome-devtools) e fazer o
+     caminho de cada cenário da spec. Conferir em `list_network_requests` que cada chamada voltou 2xx (ou o erro
+     esperado no cenário de falha) e que não há erro no console. Anexar ao PR as capturas e a lista das chamadas.
+   O que não rodou é dito no resumo ao Thiago, com o motivo.
+8. **Merge** só com o gate 7b verde, o ok e o CI verde: `gh pr ready <n>` e `bash scripts/gate-merge.sh <n>` (o hook nega `gh pr merge` direto). Depois, conferir a
    publicação na VPS (memória `nm2-na-vps`).
 9. **Próximo módulo:** gerar o prompt do Grok pelo modelo abaixo, com a próxima parte da spec (ou pedir a
    `raspar-nm-one` se não houver spec aprovada). Salvar em `~/Documents/nm2/prompts-grok/<spec>-<parte>-<assunto>.md` (fora do repo, nunca
