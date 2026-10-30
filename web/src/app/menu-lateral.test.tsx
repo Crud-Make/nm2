@@ -103,7 +103,7 @@ describe("Menu lateral do NM ONE", () => {
     expect(screen.getByRole("link", { name: "MinutoNM" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Conta de Ana Lima" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Mudar para o tema escuro" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Configurações" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Conexões" })).toBeTruthy();
     for (const nome of escondidos) expect(screen.queryByText(nome)).toBeNull();
   });
 
@@ -170,15 +170,12 @@ describe("endereço, configurações e conta", () => {
     );
   });
 
-  it("Configurações leva ao Agente e as Chaves só aparecem para o dono", async () => {
+  it("Agentes de IA é bloco do menu e Configurações só aparece para o dono", async () => {
     montar({ rota: "/agente" });
-    const config = await screen.findByRole("button", { name: "Configurações" });
-    expect(config.getAttribute("aria-current")).toBe("page");
-    fireEvent.click(config);
-    expect(screen.getByRole("menuitem", { name: "Agente" }).getAttribute("data-status")).toBe(
-      "active",
-    );
-    expect(screen.queryByRole("menuitem", { name: "Chaves" })).toBeNull();
+    const agente = await screen.findByRole("link", { name: "Agente" });
+    expect(agente.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByText("Agentes de IA")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Configurações" })).toBeNull();
     cleanup();
     montar({ dono: true });
     fireEvent.click(await screen.findByRole("button", { name: "Configurações" }));

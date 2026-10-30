@@ -112,6 +112,8 @@ function Conta({ nome, escritorio, recolhido, aoSair, saindo }: Props) {
 
 function Configuracoes({ donoPlataforma, recolhido, configAtiva, aoEscolher }: Props) {
   const itens = itensDeConfiguracao(donoPlataforma);
+  // sem item (quem não é dono): sem botão, para não ter menu vazio
+  if (itens.length === 0) return null;
   return (
     <MenuSuspenso
       rotulo="Configurações"

@@ -10,6 +10,7 @@ export type Bloco =
   | "Trabalho técnico"
   | "Comercial"
   | "Gestão"
+  | "Agentes de IA"
   | "Configurações";
 
 const LINK_DA_CAIXA = linkOptions({
@@ -74,7 +75,8 @@ function item(
   return { id, rotulo, ambiente, bloco, icone, tela, lugar: "menu", ...extra };
 }
 
-// ordem do NM ONE; tela false some até o módulo existir (spec 032, cenário 4)
+// ordem do NM ONE; tela false some até o módulo existir (spec 032, cenário 4).
+// Agentes de IA é bloco próprio, nos dois ambientes, depois dos do ambiente (Thiago, 30/10)
 export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
   item("painel", "Meu Painel", "ambos", "Começo do dia", "painel", false),
   item("agenda", "Agenda", "ambos", "Começo do dia", "agenda", false, {
@@ -103,23 +105,19 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
   item("financeiro", "Financeiro", "empresarial", "Gestão", "financeiro", false),
   item("bi", "Business Intelligence", "empresarial", "Gestão", "bi", false),
   item("equipe", "Equipe", "empresarial", "Gestão", "equipe", false),
-  item("agente", "Agente", "ambos", "Configurações", "agente", true, {
-    lugar: "configuracoes",
+  item("agente", "Agente", "ambos", "Agentes de IA", "agente", true, {
     link: LINK_DO_AGENTE,
     caminho: "/agente",
   }),
-  item("conhecimento", "Conhecimento", "ambos", "Configurações", "conhecimento", true, {
-    lugar: "configuracoes",
+  item("conhecimento", "Conhecimento", "ambos", "Agentes de IA", "conhecimento", true, {
     link: LINK_DO_CONHECIMENTO,
     caminho: "/conhecimento",
   }),
-  item("conexoes", "Conexões", "ambos", "Configurações", "conexoes", true, {
-    lugar: "configuracoes",
+  item("conexoes", "Conexões", "ambos", "Agentes de IA", "conexoes", true, {
     link: LINK_DAS_CONEXOES,
     caminho: "/conexoes",
   }),
-  item("templates", "Templates", "ambos", "Configurações", "templates", true, {
-    lugar: "configuracoes",
+  item("templates", "Templates", "ambos", "Agentes de IA", "templates", true, {
     link: LINK_DOS_TEMPLATES,
     caminho: "/templates",
   }),
