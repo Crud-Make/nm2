@@ -1,10 +1,15 @@
+import { useRouterState } from "@tanstack/react-router";
 import { cn } from "cn";
 import { useEffect, useRef, type RefObject } from "react";
 
-import { gruposVisiveis } from "./catalogo-do-menu";
-import { CLASSE_DO_ITEM, GrupoDoMenu } from "./grupo-do-menu";
-import { IconePainel, IconeSair } from "./icones";
-import { useGruposFechados } from "./use-grupos-fechados";
+import { BlocoDoMenu } from "./bloco-do-menu";
+import { ambienteDaTela, blocosVisiveis, itensDeConfiguracao } from "./catalogo-do-menu";
+import { MarcaDoMenu } from "./marca-do-menu";
+import "./menu-lateral.css";
+import { RodapeDoMenu } from "./rodape-do-menu";
+import { SeletorDeAmbiente } from "./seletor-de-ambiente";
+import { useAmbiente, type Ambiente } from "./use-ambiente";
+import type { Tema } from "./use-tema";
 
 export const ID_DO_MENU = "menu-lateral";
 
@@ -13,123 +18,124 @@ interface Props {
   gavetaAberta: boolean;
   aoFecharGaveta: () => void;
   aoFecharComEsc: () => void;
-  aoAlternar: () => void;
   donoPlataforma: boolean;
+  nome: string;
+  escritorio: string;
+  tema: Tema;
+  aoMudarTema: (tema: Tema) => void;
   aoSair: () => void;
   saindo: boolean;
 }
 
-// celular: gaveta por cima da tela; desktop (md): cartão de 232px ou trilho de 64px só com ícones
-export function MenuLateral({
-  recolhido,
-  gavetaAberta,
-  aoFecharGaveta,
-  aoFecharComEsc,
-  aoAlternar,
-  donoPlataforma,
-  aoSair,
-  saindo,
-}: Props) {
+function classeDoMenu(recolhido: boolean, gavetaAberta: boolean) {
+  return cn(
+    "menu-nm-one fixed inset-y-0 left-0 z-40 flex w-72 flex-col transition-transform duration-200 md:static md:z-auto md:w-64 md:translate-x-0 md:transition-none",
+    gavetaAberta ? "translate-x-0" : "-translate-x-full max-md:invisible",
+    recolhido && "md:w-[3.75rem]",
+  );
+}
+
+export function MenuLateral(props: Props) {
+  const { ambiente, trocar } = useAmbiente();
+  const caminho = useRouterState({ select: (estado) => estado.location.pathname });
+  useAmbienteDaRota(caminho, trocar);
   const refDoMenu = useRef<HTMLElement>(null);
-  useFecharComEsc(gavetaAberta, aoFecharComEsc);
-  useFocoNoPrimeiroLink(refDoMenu, gavetaAberta);
+  useFecharComEsc(props.gavetaAberta, props.aoFecharComEsc);
+  useFocoNoPrimeiroLink(refDoMenu, props.gavetaAberta);
   return (
     <>
-      {gavetaAberta && <FundoDaGaveta aoFechar={aoFecharGaveta} />}
+      {props.gavetaAberta && <FundoDaGaveta aoFechar={props.aoFecharGaveta} />}
       <nav
         ref={refDoMenu}
         id={ID_DO_MENU}
         aria-label="Menu principal"
-        className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-58 flex-col gap-0.5 rounded-r-2xl bg-card p-3 shadow-flutuante transition-transform duration-200 ease-saida md:static md:z-auto md:my-2 md:ml-2 md:translate-x-0 md:rounded-xl md:border md:shadow-none md:transition-none",
-          gavetaAberta ? "translate-x-0" : "-translate-x-full max-md:invisible",
-          recolhido ? "md:w-16" : "md:w-58",
-        )}
+        className={classeDoMenu(props.recolhido, props.gavetaAberta)}
       >
-        <BotaoRecolher recolhido={recolhido} aoAlternar={aoAlternar} />
-        <GruposDoMenu
-          recolhido={recolhido}
-          donoPlataforma={donoPlataforma}
-          aoEscolher={aoFecharGaveta}
-        />
-        <BotaoSair recolhido={recolhido} saindo={saindo} aoSair={aoSair} />
+        <Miolo {...props} ambiente={ambiente} trocar={trocar} caminho={caminho} />
       </nav>
     </>
   );
 }
 
-interface PropsDosGrupos {
-  recolhido: boolean;
-  donoPlataforma: boolean;
-  aoEscolher: () => void;
+interface MioloProps extends Props {
+  ambiente: Ambiente;
+  trocar: (ambiente: Ambiente) => void;
+  caminho: string;
 }
 
-function GruposDoMenu({ recolhido, donoPlataforma, aoEscolher }: PropsDosGrupos) {
-  const { fechado, alternar } = useGruposFechados();
-  return gruposVisiveis(donoPlataforma).map((grupo, indice) => (
-    <GrupoDoMenu
-      key={grupo.id}
-      grupo={grupo}
-      recolhido={recolhido}
-      fechado={fechado(grupo.id)}
-      aoAlternar={() => alternar(grupo.id)}
-      aoEscolher={aoEscolher}
-      primeiro={indice === 0}
-    />
-  ));
-}
-
-// só no desktop: no celular quem abre a gaveta é o botão do cabeçalho
-function BotaoRecolher({ recolhido, aoAlternar }: { recolhido: boolean; aoAlternar: () => void }) {
-  const rotulo = recolhido ? "Abrir menu" : "Recolher menu";
+function Miolo({ ambiente, trocar, caminho, ...props }: MioloProps) {
+  const blocos = blocosVisiveis(ambiente, props.donoPlataforma);
+  const configAtiva = itensDeConfiguracao(props.donoPlataforma).some(
+    (entrada) => caminho === entrada.caminho || caminho.startsWith(`${entrada.caminho}/`),
+  );
   return (
-    <button
-      type="button"
-      title={rotulo}
-      aria-label={rotulo}
-      aria-expanded={!recolhido}
-      aria-controls={ID_DO_MENU}
-      onClick={aoAlternar}
-      className={cn(CLASSE_DO_ITEM, "hidden w-10 justify-center px-0 md:flex")}
-    >
-      <IconePainel aberto={!recolhido} />
-    </button>
+    <>
+      <Topo ambiente={ambiente} recolhido={props.recolhido} trocar={trocar} />
+      <Lista blocos={blocos} recolhido={props.recolhido} aoEscolher={props.aoFecharGaveta} />
+      <div className={cn("p-3", props.recolhido && "md:px-2")}>
+        <RodapeDoMenu {...props} configAtiva={configAtiva} aoEscolher={props.aoFecharGaveta} />
+      </div>
+    </>
   );
 }
 
-// só no celular, atrás da gaveta: tocar fora fecha
+function Topo({
+  ambiente,
+  recolhido,
+  trocar,
+}: {
+  ambiente: Ambiente;
+  recolhido: boolean;
+  trocar: (ambiente: Ambiente) => void;
+}) {
+  return (
+    <div className="flex flex-col items-center px-3 pt-3.5 pb-1">
+      <MarcaDoMenu recolhido={recolhido} />
+      <div className="mt-2 w-full">
+        <SeletorDeAmbiente ambiente={ambiente} recolhido={recolhido} aoTrocar={trocar} />
+      </div>
+    </div>
+  );
+}
+
+function Lista({
+  blocos,
+  recolhido,
+  aoEscolher,
+}: {
+  blocos: ReturnType<typeof blocosVisiveis>;
+  recolhido: boolean;
+  aoEscolher: () => void;
+}) {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto px-2">
+      {blocos.map((bloco, indice) => (
+        <BlocoDoMenu
+          key={bloco.nome}
+          bloco={bloco}
+          recolhido={recolhido}
+          primeiro={indice === 0}
+          aoEscolher={aoEscolher}
+        />
+      ))}
+    </div>
+  );
+}
+
+// só quando o endereço muda: trocar no seletor não pode ser desfeito pela tela que já está aberta
+function useAmbienteDaRota(caminho: string, trocar: (ambiente: Ambiente) => void) {
+  useEffect(() => {
+    const outro = ambienteDaTela(caminho);
+    if (outro) trocar(outro);
+  }, [caminho, trocar]);
+}
+
 function FundoDaGaveta({ aoFechar }: { aoFechar: () => void }) {
   return (
     <div aria-hidden className="fixed inset-0 z-30 bg-foreground/30 md:hidden" onClick={aoFechar} />
   );
 }
 
-// no fim do menu, como no menu do perfil; recolhido, fica só o ícone com o nome no title
-function BotaoSair({
-  recolhido,
-  saindo,
-  aoSair,
-}: {
-  recolhido: boolean;
-  saindo: boolean;
-  aoSair: () => void;
-}) {
-  const rotulo = saindo ? "Saindo…" : "Sair";
-  return (
-    <button
-      type="button"
-      title={recolhido ? rotulo : undefined}
-      onClick={aoSair}
-      disabled={saindo}
-      className={cn(CLASSE_DO_ITEM, "mt-auto", recolhido && "md:w-10 md:justify-center md:px-0")}
-    >
-      <IconeSair />
-      <span className={cn(recolhido && "md:sr-only")}>{rotulo}</span>
-    </button>
-  );
-}
-
-// ao abrir a gaveta, o foco vai para o primeiro link visível (o de grupo fechado não recebe)
 function useFocoNoPrimeiroLink(refDoMenu: RefObject<HTMLElement | null>, gavetaAberta: boolean) {
   useEffect(() => {
     if (!gavetaAberta) return;

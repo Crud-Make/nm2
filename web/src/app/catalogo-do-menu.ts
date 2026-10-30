@@ -1,167 +1,193 @@
 import { linkOptions } from "@tanstack/react-router";
-import type { ComponentType } from "react";
 
-import {
-  IconeAgenda,
-  IconeAgente,
-  IconeCaixa,
-  IconeChaves,
-  IconeConexoes,
-  IconeConhecimento,
-  IconeMinutoNM,
-  IconeProcessos,
-  IconeTemplates,
-} from "./icones";
+import type { NomeDoIcone } from "./icones";
+import type { Ambiente } from "./use-ambiente";
 
-export type IdDoGrupo = "atendimento" | "crm" | "juridico" | "agentes" | "canais" | "plataforma";
+export type AmbienteDoItem = Ambiente | "ambos";
+export type Bloco =
+  | "Começo do dia"
+  | "Casos"
+  | "Trabalho técnico"
+  | "Comercial"
+  | "Gestão"
+  | "Configurações";
 
-// a caixa abre na aba "fila" e fica marcada em qualquer aba (includeSearch: false)
 const LINK_DA_CAIXA = linkOptions({
   to: "/caixa",
   search: { aba: "fila" },
   activeOptions: { includeSearch: false },
 });
-const LINK_DAS_CONEXOES = linkOptions({ to: "/conexoes" });
-const LINK_DOS_TEMPLATES = linkOptions({ to: "/templates" });
+const LINK_DA_AGENDA = linkOptions({ to: "/agenda" });
+const LINK_DOS_PROCESSOS = linkOptions({ to: "/processos" });
+const LINK_DO_MINUTONM = linkOptions({ to: "/minutonm" });
 const LINK_DO_AGENTE = linkOptions({ to: "/agente" });
 const LINK_DO_CONHECIMENTO = linkOptions({ to: "/conhecimento" });
-const LINK_DO_MINUTONM = linkOptions({ to: "/minutonm" });
+const LINK_DAS_CONEXOES = linkOptions({ to: "/conexoes" });
+const LINK_DOS_TEMPLATES = linkOptions({ to: "/templates" });
 const LINK_DAS_CHAVES = linkOptions({ to: "/chaves" });
-const LINK_DOS_PROCESSOS = linkOptions({ to: "/processos" });
-// /agenda só redireciona para /conexoes (router.tsx): sem tela própria, o item fica tela: false
-const LINK_DA_AGENDA = linkOptions({ to: "/agenda" });
 
-// ReturnType<typeof linkOptions> sai unknown (a função é genérica); a união mantém o tipo de cada rota
 export type LinkDoMenu =
   | typeof LINK_DA_CAIXA
-  | typeof LINK_DAS_CONEXOES
-  | typeof LINK_DOS_TEMPLATES
+  | typeof LINK_DA_AGENDA
+  | typeof LINK_DOS_PROCESSOS
+  | typeof LINK_DO_MINUTONM
   | typeof LINK_DO_AGENTE
   | typeof LINK_DO_CONHECIMENTO
-  | typeof LINK_DO_MINUTONM
-  | typeof LINK_DA_AGENDA
-  | typeof LINK_DAS_CHAVES
-  | typeof LINK_DOS_PROCESSOS;
+  | typeof LINK_DAS_CONEXOES
+  | typeof LINK_DOS_TEMPLATES
+  | typeof LINK_DAS_CHAVES;
 
 export interface ItemDoMenu {
-  id:
-    | "caixa"
-    | "agenda"
-    | "agente"
-    | "conhecimento"
-    | "minutonm"
-    | "conexoes"
-    | "templates"
-    | "chaves"
-    | "processos";
+  id: string;
   rotulo: string;
-  link: LinkDoMenu;
-  Icone: ComponentType;
-  // false = sem tela pronta, o item não aparece
+  ambiente: AmbienteDoItem;
+  bloco: Bloco;
+  icone: NomeDoIcone;
   tela: boolean;
-  // só o dono da plataforma vê (spec 025, cenário 9)
+  lugar: "menu" | "configuracoes";
   soDono?: boolean;
+  caminho?: string;
+  link?: LinkDoMenu;
 }
 
-export interface GrupoDoMenu {
-  id: IdDoGrupo;
-  titulo: string;
-  itens: readonly ItemDoMenu[];
+export interface ItemPronto extends ItemDoMenu {
+  caminho: string;
+  link: LinkDoMenu;
 }
 
-// ordem fixa da spec 014; o CRM entra sozinho quando ganhar a primeira tela
-export const GRUPOS_DO_MENU: readonly GrupoDoMenu[] = [
-  {
-    id: "atendimento",
-    titulo: "Atendimento",
-    itens: [
-      {
-        id: "caixa",
-        rotulo: "Caixa de entrada",
-        link: LINK_DA_CAIXA,
-        Icone: IconeCaixa,
-        tela: true,
-      },
-      { id: "agenda", rotulo: "Agenda", link: LINK_DA_AGENDA, Icone: IconeAgenda, tela: false },
-    ],
-  },
-  { id: "crm", titulo: "CRM", itens: [] },
-  {
-    id: "juridico",
-    titulo: "Jurídico",
-    itens: [
-      {
-        id: "processos",
-        rotulo: "Processos",
-        link: LINK_DOS_PROCESSOS,
-        Icone: IconeProcessos,
-        tela: true,
-      },
-      {
-        id: "minutonm",
-        rotulo: "MinutoNM",
-        link: LINK_DO_MINUTONM,
-        Icone: IconeMinutoNM,
-        tela: true,
-      },
-    ],
-  },
-  {
-    id: "agentes",
-    titulo: "Agentes de IA",
-    itens: [
-      { id: "agente", rotulo: "Agente", link: LINK_DO_AGENTE, Icone: IconeAgente, tela: true },
-      {
-        id: "conhecimento",
-        rotulo: "Conhecimento",
-        link: LINK_DO_CONHECIMENTO,
-        Icone: IconeConhecimento,
-        tela: true,
-      },
-    ],
-  },
-  {
-    id: "canais",
-    titulo: "Canais",
-    itens: [
-      {
-        id: "conexoes",
-        rotulo: "Conexões",
-        link: LINK_DAS_CONEXOES,
-        Icone: IconeConexoes,
-        tela: true,
-      },
-      {
-        id: "templates",
-        rotulo: "Templates",
-        link: LINK_DOS_TEMPLATES,
-        Icone: IconeTemplates,
-        tela: true,
-      },
-    ],
-  },
-  {
-    id: "plataforma",
-    titulo: "Plataforma",
-    itens: [
-      {
-        id: "chaves",
-        rotulo: "Chaves",
-        link: LINK_DAS_CHAVES,
-        Icone: IconeChaves,
-        tela: true,
-        soDono: true,
-      },
-    ],
-  },
+interface Extra {
+  link?: LinkDoMenu;
+  caminho?: string;
+  soDono?: boolean;
+  lugar?: ItemDoMenu["lugar"];
+}
+
+function item(
+  id: string,
+  rotulo: string,
+  ambiente: AmbienteDoItem,
+  bloco: Bloco,
+  icone: NomeDoIcone,
+  tela: boolean,
+  extra?: Extra,
+): ItemDoMenu {
+  return { id, rotulo, ambiente, bloco, icone, tela, lugar: "menu", ...extra };
+}
+
+// ordem do NM ONE; tela false some até o módulo existir (spec 032, cenário 4)
+export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
+  item("painel", "Meu Painel", "ambos", "Começo do dia", "painel", false),
+  item("agenda", "Agenda", "ambos", "Começo do dia", "agenda", false, {
+    link: LINK_DA_AGENDA,
+    caminho: "/agenda",
+  }),
+  item("caixa", "Caixa de entrada", "ambos", "Começo do dia", "caixa", true, {
+    link: LINK_DA_CAIXA,
+    caminho: "/caixa",
+  }),
+  item("chat", "Chat", "empresarial", "Começo do dia", "chat", false),
+  item("controladoria", "Controladoria", "juridico", "Casos", "controladoria", false),
+  item("processos", "Processos", "juridico", "Casos", "processos", true, {
+    link: LINK_DOS_PROCESSOS,
+    caminho: "/processos",
+  }),
+  item("audiencias", "Audiências", "juridico", "Casos", "audiencias", false),
+  item("producao", "Produção Jurídica", "juridico", "Trabalho técnico", "producao", false),
+  item("minutonm", "MinutoNM", "juridico", "Trabalho técnico", "minutonm", true, {
+    link: LINK_DO_MINUTONM,
+    caminho: "/minutonm",
+  }),
+  item("calculos", "Cálculos", "juridico", "Trabalho técnico", "calculos", false),
+  item("funil", "Funil de Vendas", "empresarial", "Comercial", "funil", false),
+  item("marketing", "Marketing e Vendas", "empresarial", "Comercial", "marketing", false),
+  item("financeiro", "Financeiro", "empresarial", "Gestão", "financeiro", false),
+  item("bi", "Business Intelligence", "empresarial", "Gestão", "bi", false),
+  item("equipe", "Equipe", "empresarial", "Gestão", "equipe", false),
+  item("agente", "Agente", "ambos", "Configurações", "agente", true, {
+    lugar: "configuracoes",
+    link: LINK_DO_AGENTE,
+    caminho: "/agente",
+  }),
+  item("conhecimento", "Conhecimento", "ambos", "Configurações", "conhecimento", true, {
+    lugar: "configuracoes",
+    link: LINK_DO_CONHECIMENTO,
+    caminho: "/conhecimento",
+  }),
+  item("conexoes", "Conexões", "ambos", "Configurações", "conexoes", true, {
+    lugar: "configuracoes",
+    link: LINK_DAS_CONEXOES,
+    caminho: "/conexoes",
+  }),
+  item("templates", "Templates", "ambos", "Configurações", "templates", true, {
+    lugar: "configuracoes",
+    link: LINK_DOS_TEMPLATES,
+    caminho: "/templates",
+  }),
+  item("chaves", "Chaves", "ambos", "Configurações", "chaves", true, {
+    lugar: "configuracoes",
+    soDono: true,
+    link: LINK_DAS_CHAVES,
+    caminho: "/chaves",
+  }),
 ];
 
-export function gruposVisiveis(
-  donoPlataforma: boolean,
-  grupos: readonly GrupoDoMenu[] = GRUPOS_DO_MENU,
-): GrupoDoMenu[] {
-  const visivel = (item: ItemDoMenu) => item.tela && (donoPlataforma || item.soDono !== true);
-  return grupos
-    .map((grupo) => ({ ...grupo, itens: grupo.itens.filter(visivel) }))
-    .filter((grupo) => grupo.itens.length > 0);
+function caminhoEh(atual: string, caminho: string) {
+  return atual === caminho || atual.startsWith(`${caminho}/`);
+}
+
+function pronto(candidato: ItemDoMenu, dono: boolean): candidato is ItemPronto {
+  return (
+    candidato.tela &&
+    candidato.link !== undefined &&
+    candidato.caminho !== undefined &&
+    (dono || candidato.soDono !== true)
+  );
+}
+
+export interface BlocoVisivel {
+  nome: Bloco;
+  itens: ItemPronto[];
+}
+
+export function blocosVisiveis(
+  ambiente: Ambiente,
+  dono: boolean,
+  itens: readonly ItemDoMenu[] = ITENS_DO_MENU,
+): BlocoVisivel[] {
+  const blocos: BlocoVisivel[] = [];
+  for (const candidato of itens) {
+    if (candidato.lugar !== "menu" || !pronto(candidato, dono)) continue;
+    if (candidato.ambiente !== "ambos" && candidato.ambiente !== ambiente) continue;
+    const ultimo = blocos.at(-1);
+    if (ultimo && ultimo.nome === candidato.bloco) ultimo.itens.push(candidato);
+    else blocos.push({ nome: candidato.bloco, itens: [candidato] });
+  }
+  return blocos;
+}
+
+export function itensDeConfiguracao(
+  dono: boolean,
+  itens: readonly ItemDoMenu[] = ITENS_DO_MENU,
+): ItemPronto[] {
+  return itens.filter(
+    (candidato): candidato is ItemPronto =>
+      candidato.lugar === "configuracoes" && pronto(candidato, dono),
+  );
+}
+
+// null = a tela serve aos dois ambientes, e a escolha da pessoa permanece
+export function ambienteDaTela(
+  caminho: string,
+  itens: readonly ItemDoMenu[] = ITENS_DO_MENU,
+): Ambiente | null {
+  const achado = itens.find(
+    (candidato) =>
+      candidato.tela &&
+      candidato.caminho !== undefined &&
+      caminhoEh(caminho, candidato.caminho) &&
+      candidato.ambiente !== "ambos",
+  );
+  return achado?.ambiente === "juridico" || achado?.ambiente === "empresarial"
+    ? achado.ambiente
+    : null;
 }
