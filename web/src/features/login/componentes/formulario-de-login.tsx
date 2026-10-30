@@ -7,8 +7,8 @@ import { Label } from "@/ui/label";
 import { credenciaisInvalidas, useEntrar } from "../api/sessao";
 import { mostrarAviso } from "../aviso";
 
-// O NM ONE mostra o texto cru do GoTrue, igual para senha errada e conta inexistente (spec 030, cenário 2).
-const MESMA_MENSAGEM = "Invalid login credentials";
+// Mesmo texto para senha errada e conta inexistente (spec 030, cenário 2); em português, pela decisão 004.
+const MESMA_MENSAGEM = "E-mail ou senha incorretos.";
 
 export function FormularioDeLogin({ aoEntrar }: { aoEntrar: () => void }) {
   const [email, setEmail] = useState("");

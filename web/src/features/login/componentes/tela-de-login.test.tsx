@@ -67,7 +67,7 @@ describe("TelaDeLogin", () => {
     const inexistente = await mensagemDe("ninguem@escritorio.adv.br", "errada-123");
     expect(senhaErrada).toBe(inexistente);
     expect(senhaErrada).toContain("Erro ao fazer login");
-    expect(senhaErrada).toContain("Invalid login credentials");
+    expect(senhaErrada).toContain("E-mail ou senha incorretos.");
     expect(aoEntrar).not.toHaveBeenCalled();
   });
 
