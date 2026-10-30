@@ -70,6 +70,7 @@ verdade. Corrige o que estiver errado, leva ao Thiago o que é decisão dele e f
 - **#151:** manteve "Invalid login credentials" em inglês.
 - **#151:** trabalhou no checkout principal em vez de um worktree.
 - **#151:** o teste de sessão expirada conferia só o `null`, não a volta para a tela de entrar.
+- **#164:** começou antes de puxar a decisão mais nova (#160): rode `git pull` antes de começar e releia a tarefa.
 - **#155:** campo de formulário sem `name`: o navegador não oferecia salvar a senha.
 
 ## Tarefas
@@ -77,6 +78,7 @@ verdade. Corrige o que estiver errado, leva ao Thiago o que é decisão dele e f
 | Arquivo | Spec | Estado |
 |---|---|---|
 | `030-A-login.md` | 030, parte A | mesclada (#151, #155) |
-| `030-B1-whatsapp-lista.md` | 030, parte B1 | a fazer |
-| `030-B2-whatsapp-envio.md` | 030, parte B2 | a fazer, depois do B1 |
-| `032-menu-lateral.md` | 032 | a fazer |
+| `030-B1-whatsapp-lista.md` | 030, parte B1 | cancelada (a caixa do NM 2.0 fica) |
+| `030-B2-whatsapp-envio.md` | 030, parte B2 | cancelada |
+| `032-menu-lateral.md` | 032 | mesclada (#164) |
+| `042-processos-painel.md` | 042 | a fazer |
