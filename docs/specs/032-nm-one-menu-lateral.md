@@ -70,7 +70,8 @@ Aprovadas as propostas abaixo.
    - Caixa de entrada → bloco "Começo do dia", nos dois ambientes (no NM ONE o `/whatsapp` não está no menu).
    - MinutoNM → Jurídico, "Trabalho técnico" (é a produção de peças).
    - Processos → Jurídico, "Casos" (já existe).
-   - Agente, Conhecimento, Conexões e Templates → dentro de **Configurações**, no rodapé, como as Integrações do NM ONE.
+   - Agente, Conhecimento, Conexões e Templates → **bloco próprio "Agentes de IA"** no menu, nos dois ambientes,
+     depois dos blocos do ambiente (Thiago, 30/10: "bloco próprio no menu").
    - Chaves → Configurações, só para o dono.
    Aprovado assim.
 4. **Meu Painel e Agenda** ainda não têm tela no NM 2.0: ficam escondidos até os módulos deles. Proposta: assim.

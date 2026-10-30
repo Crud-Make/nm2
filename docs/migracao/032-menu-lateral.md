@@ -33,7 +33,9 @@ testes de cada um. Reaproveite a lógica (dono, tela pronta, sair); troque o vis
 - Onde fica o que só o NM 2.0 tem (decisão do Thiago, 30/10):
   - Caixa de entrada → "Começo do dia", nos dois ambientes;
   - Processos → Jurídico, "Casos"; MinutoNM → Jurídico, "Trabalho técnico";
-  - Agente, Conhecimento, Conexões, Templates e Chaves (só dono) → menu de **Configurações** no rodapé.
+  - Agente, Conhecimento, Conexões e Templates → **bloco próprio "Agentes de IA"**, visível nos dois ambientes, depois
+    dos blocos do ambiente (Thiago, 30/10);
+  - Chaves (só dono) → menu de **Configurações** no rodapé.
 - Ambiente padrão na primeira visita: **Jurídico**. Com o armazenamento bloqueado, abre no padrão sem erro (cenário 3).
 - Abrir uma tela pelo endereço marca o item e troca o ambiente se ele for do outro (cenário 6).
 - Os ícones do NM ONE vêm do `lucide-react`. Se o NM 2.0 não tiver essa dependência, **pare e pergunte** antes de
