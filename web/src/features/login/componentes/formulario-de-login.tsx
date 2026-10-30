@@ -6,6 +6,7 @@ import { Label } from "@/ui/label";
 
 import { credenciaisInvalidas, useEntrar } from "../api/sessao";
 import { mostrarAviso } from "../aviso";
+import { salvarSenhaNoNavegador } from "../salvar-senha";
 
 // Mesmo texto para senha errada e conta inexistente (spec 030, cenário 2); em português, pela decisão 004.
 const MESMA_MENSAGEM = "E-mail ou senha incorretos.";
@@ -17,7 +18,11 @@ export function FormularioDeLogin({ aoEntrar }: { aoEntrar: () => void }) {
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    entrada.mutate({ email, senha }, { onSuccess: () => entrou(aoEntrar), onError: falhou });
+    const formulario = evento.currentTarget;
+    entrada.mutate(
+      { email, senha },
+      { onSuccess: () => entrou(aoEntrar, formulario), onError: falhou },
+    );
   }
 
   return (
@@ -41,19 +46,26 @@ export function FormularioDeLogin({ aoEntrar }: { aoEntrar: () => void }) {
         autoComplete="current-password"
         minimo={6}
       />
-      <Button
-        type="submit"
-        className="h-11 w-full px-8 shadow-[0_1px_2px_hsl(223_100%_58%/0.28),0_8px_18px_-10px_hsl(223_100%_58%/0.6)]"
-        disabled={entrada.isPending}
-      >
-        {entrada.isPending && <Girando />}
-        Entrar
-      </Button>
+      <BotaoEntrar entrando={entrada.isPending} />
     </form>
   );
 }
 
-function entrou(aoEntrar: () => void) {
+function BotaoEntrar({ entrando }: { entrando: boolean }) {
+  return (
+    <Button
+      type="submit"
+      className="h-11 w-full px-8 shadow-[0_1px_2px_hsl(223_100%_58%/0.28),0_8px_18px_-10px_hsl(223_100%_58%/0.6)]"
+      disabled={entrando}
+    >
+      {entrando && <Girando />}
+      Entrar
+    </Button>
+  );
+}
+
+function entrou(aoEntrar: () => void, formulario: HTMLFormElement) {
+  void salvarSenhaNoNavegador(formulario);
   mostrarAviso({ titulo: "Bem-vindo!", descricao: "Login realizado com sucesso." });
   aoEntrar();
 }
@@ -105,6 +117,7 @@ function Campo({
       <Label htmlFor={id}>{rotulo}</Label>
       <Input
         id={id}
+        name={id}
         type={tipo}
         placeholder={placeholder}
         value={valor}
