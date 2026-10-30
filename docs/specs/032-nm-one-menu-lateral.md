@@ -1,6 +1,6 @@
 # 032 — Migração do NM ONE: menu lateral com Jurídico e Empresarial
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 30/10/2026 (aceitas as propostas padrão dos A DEFINIR).
 - **Base:** decisão 015 (NM ONE vira o front), decisão 005 (front), spec 014 (menu atual do NM 2.0), spec 030 (login).
 - **Tela original:** `~/Documents/pedro/nm-one/src/components/layout/AppSidebar.tsx` (403 linhas),
   `SeletorDeArea.tsx`, `src/hooks/useAreaAtiva.ts`, `AppLayout.tsx`.
@@ -58,7 +58,9 @@ lugar diferente do que a equipe conhece.
 7. Itens de dono da plataforma (Chaves, spec 025) continuam visíveis só para o dono.
 8. Sair da conta usa o `DELETE /v1/sessao` da spec 030 (já pronto).
 
-## A DEFINIR (Thiago)
+## Decisões do Thiago (30/10/2026)
+
+Aprovadas as propostas abaixo.
 
 1. **Ambientes do escritório.** No NM ONE, a organização tem `areas` no banco. O NM 2.0 não tem. Proposta: **todo
    escritório tem os dois ambientes** e vê o seletor; nada muda no banco agora. Se um dia houver cliente só empresarial,
@@ -70,7 +72,7 @@ lugar diferente do que a equipe conhece.
    - Processos → Jurídico, "Casos" (já existe).
    - Agente, Conhecimento, Conexões e Templates → dentro de **Configurações**, no rodapé, como as Integrações do NM ONE.
    - Chaves → Configurações, só para o dono.
-   Proposta: assim. Confirmar ou mudar.
+   Aprovado assim.
 4. **Meu Painel e Agenda** ainda não têm tela no NM 2.0: ficam escondidos até os módulos deles. Proposta: assim.
 
 ## Fora do escopo
