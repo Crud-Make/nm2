@@ -1,6 +1,6 @@
 # 035 — NM ONE: Cálculos (`/calculos`)
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 30/10/2026 (aceitas as propostas padrão de todos os A DEFINIR). Ressalva: a base dos juros (A DEFINIR) é confirmada por um advogado do escritório antes do código dessa regra.
 
 Raspagem: `docs/produto/raspagem/calculos.md` (NM ONE `5fc32e5`, 29/10/2026). Todo `arquivo:linha` sem pasta é do
 clone do NM ONE. Regra, não código: nada do NM ONE é copiado.
