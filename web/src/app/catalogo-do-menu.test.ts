@@ -1,54 +1,61 @@
 import { describe, expect, it } from "vitest";
 
-import { GRUPOS_DO_MENU, gruposVisiveis, type GrupoDoMenu } from "./catalogo-do-menu";
+import {
+  ITENS_DO_MENU,
+  ambienteDaTela,
+  blocosVisiveis,
+  itensDeConfiguracao,
+} from "./catalogo-do-menu";
 
-const resumo = (grupos: readonly GrupoDoMenu[]) =>
-  grupos.map((grupo) => ({ titulo: grupo.titulo, itens: grupo.itens.map((item) => item.rotulo) }));
+const resumo = (blocos: ReturnType<typeof blocosVisiveis>) =>
+  blocos.map((bloco) => ({ nome: bloco.nome, itens: bloco.itens.map((item) => item.rotulo) }));
 
-describe("gruposVisiveis", () => {
-  it("mostra só os grupos com tela pronta, na ordem da spec", () => {
-    expect(resumo(gruposVisiveis(false))).toEqual([
-      { titulo: "Atendimento", itens: ["Caixa de entrada"] },
-      { titulo: "Jurídico", itens: ["Processos", "MinutoNM"] },
-      { titulo: "Agentes de IA", itens: ["Agente", "Conhecimento"] },
-      { titulo: "Canais", itens: ["Conexões", "Templates"] },
+const AGENTES = ["Agente", "Conhecimento", "Conexões", "Templates"];
+
+describe("blocos do menu", () => {
+  it("no Jurídico mostra a caixa, os processos e o MinutoNM", () => {
+    expect(resumo(blocosVisiveis("juridico", false))).toEqual([
+      { nome: "Começo do dia", itens: ["Caixa de entrada"] },
+      { nome: "Casos", itens: ["Processos"] },
+      { nome: "Trabalho técnico", itens: ["MinutoNM"] },
+      { nome: "Agentes de IA", itens: AGENTES },
     ]);
   });
 
-  it("o catálogo guarda os quatro grupos e a Agenda sem tela", () => {
-    expect(GRUPOS_DO_MENU.map((grupo) => grupo.id)).toEqual([
-      "atendimento",
-      "crm",
-      "juridico",
-      "agentes",
-      "canais",
-      "plataforma",
-    ]);
-    const agenda = GRUPOS_DO_MENU[0]?.itens.find((item) => item.id === "agenda");
-    expect(agenda?.tela).toBe(false);
-  });
-
-  it("grupo entra sozinho quando um item dele ganha tela", () => {
-    const [atendimento] = GRUPOS_DO_MENU;
-    if (!atendimento) throw new Error("catálogo sem Atendimento");
-    const crm: GrupoDoMenu = {
-      id: "crm",
-      titulo: "CRM",
-      itens: atendimento.itens.map((item) => ({ ...item, tela: item.id === "agenda" })),
-    };
-    expect(resumo(gruposVisiveis(false, [crm, ...GRUPOS_DO_MENU.slice(1)]))).toEqual([
-      { titulo: "CRM", itens: ["Agenda"] },
-      { titulo: "Jurídico", itens: ["Processos", "MinutoNM"] },
-      { titulo: "Agentes de IA", itens: ["Agente", "Conhecimento"] },
-      { titulo: "Canais", itens: ["Conexões", "Templates"] },
+  it("no Empresarial a caixa fica e os setores jurídicos somem", () => {
+    expect(resumo(blocosVisiveis("empresarial", false))).toEqual([
+      { nome: "Começo do dia", itens: ["Caixa de entrada"] },
+      { nome: "Agentes de IA", itens: AGENTES },
     ]);
   });
 
-  it("Chaves só aparece para o dono da plataforma", () => {
-    expect(resumo(gruposVisiveis(true)).at(-1)).toEqual({
-      titulo: "Plataforma",
-      itens: ["Chaves"],
-    });
-    expect(resumo(gruposVisiveis(false)).some((g) => g.titulo === "Plataforma")).toBe(false);
+  it("guarda escondido o que ainda não tem tela", () => {
+    const escondidos = ITENS_DO_MENU.filter((item) => !item.tela).map((item) => item.rotulo);
+    expect(escondidos).toEqual([
+      "Meu Painel",
+      "Agenda",
+      "Chat",
+      "Controladoria",
+      "Audiências",
+      "Produção Jurídica",
+      "Cálculos",
+      "Funil de Vendas",
+      "Marketing e Vendas",
+      "Financeiro",
+      "Business Intelligence",
+      "Equipe",
+    ]);
+  });
+
+  it("Chaves fica nas configurações e só para o dono", () => {
+    expect(itensDeConfiguracao(false)).toEqual([]);
+    expect(itensDeConfiguracao(true).map((item) => item.rotulo)).toEqual(["Chaves"]);
+  });
+
+  it("uma tela jurídica puxa o ambiente; a caixa e as configurações não", () => {
+    expect(ambienteDaTela("/processos")).toBe("juridico");
+    expect(ambienteDaTela("/minutonm/peca")).toBe("juridico");
+    expect(ambienteDaTela("/caixa")).toBeNull();
+    expect(ambienteDaTela("/agente")).toBeNull();
   });
 });
