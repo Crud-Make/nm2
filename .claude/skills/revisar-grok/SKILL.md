@@ -42,30 +42,22 @@ O Thiago só decide o que é dele: visual, escopo, texto ao cliente.
    o que não foi testado, e o estado do CI. Pedir o ok do merge.
 8. **Merge** só com o ok e o CI verde: `gh pr ready <n>` e `bash scripts/gate-merge.sh <n>` (o hook nega `gh pr merge` direto). Depois, conferir a
    publicação na VPS (memória `nm2-na-vps`).
-9. **Próximo módulo:** gerar o prompt do Grok pelo modelo abaixo, com a próxima parte da spec (ou pedir a
-   `raspar-nm-one` se não houver spec aprovada). Salvar em `~/Documents/nm2/prompts-grok/<spec>-<parte>-<assunto>.md` (fora do repo, nunca
-   vai para PR), copiar com `pbcopy < <arquivo>` e mostrar inteiro. Dizer ao Thiago as duas formas: Cmd+V no chat
-   do Grok, ou mandar só `Leia <caminho absoluto> e execute.`
+9. **Próxima tarefa:** escrever `docs/migracao/<spec>-<parte>-<assunto>.md` pelo modelo abaixo (ou pedir a
+   `raspar-nm-one` se não houver spec aprovada), pôr a linha na tabela "Tarefas" do `docs/migracao/README.md` e
+   mesclar o PR antes de o Grok começar (ele lê da `main`). Ao Thiago, mandar só a frase:
+   `Leia docs/migracao/README.md e docs/migracao/<arquivo>.md e execute.` (já copiada com `pbcopy`).
+   Erro novo do Grok vai para a seção 6 do README, não para o arquivo da tarefa.
 
-## Modelo do prompt para o Grok
+## Modelo do arquivo da tarefa
 
-- O que fazer: a parte e os cenários da spec, um PR só.
-- O que ler antes, na ordem: `REGRAS-GROK.md`, a spec, specs e decisões citadas, `AGENTS.md`, a raspagem do módulo,
-  as rotas do `contrato/openapi.yaml`.
-- A tela original (`~/Documents/pedro/nm-one/<arquivo>`) e as decisões do Thiago sobre ela, escritas com a data.
-- Preparação: `git worktree add ../nm2-<branch> -b feat/nmone-<modulo> origin/main` (não trabalhar no checkout
-  principal).
-- Limites e quando parar e perguntar (copiar de `REGRAS-GROK.md` §6 e §11).
-- Antes do PR: os comandos do passo 6, com a saída. Corpo do PR citando `docs/specs/NNN-<nome>.md` pelo caminho e
-  no template "O que muda e por quê", "Riscos e impactos", "Como testei". PR em rascunho.
-- Erros que o Grok já cometeu, para não repetir (atualizar a lista abaixo a cada revisão).
-
-## Erros que o Grok já cometeu
-
-- PR #151: corpo citou "spec 030" sem o caminho, e a `trava-pr` reprovou.
-- PR #151: manteve o texto cru do Supabase em inglês ("Invalid login credentials"). Texto ao usuário é pt-BR.
-- PR #151: trabalhou no checkout principal em vez de um worktree.
-- PR #151: o teste de sessão expirada conferia só o retorno `null`, não a volta para a tela de entrar.
+O que vale para toda tarefa (regras, boas práticas, worktree, comandos antes do PR, template, erros já cometidos)
+fica no `docs/migracao/README.md` e **não se repete**. O arquivo da tarefa tem só:
+- título, estado e branch;
+- o que fazer: a parte e os cenários da spec, um PR só;
+- o que ler além do README: spec, raspagem do módulo, rotas do contrato;
+- o que o NM 2.0 já tem para reaproveitar;
+- a tela original (`~/Documents/pedro/nm-one/<arquivo>`), o que fica fora e as decisões do Thiago sobre ela, com data;
+- limites e "pare e pergunte" próprios da tarefa.
 
 ## Proibido
 
