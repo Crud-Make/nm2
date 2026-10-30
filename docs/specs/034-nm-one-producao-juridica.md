@@ -1,6 +1,6 @@
 # 034 — Migração do NM ONE: Produção Jurídica (`/producao-juridica`)
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 30/10/2026 (aceitas as propostas padrão de todos os A DEFINIR).
 - **Base:** decisão 015 (NM ONE vira o front), 005 (front), 003 (dados), 010 (provedor de IA), spec 019 (MinutoNM),
   022 (base de conhecimento), 023 (teto de gasto da IA), 025 (central de chaves), 026 (processos), 031 (Controladoria, `clientes`).
 - **Raspagem:** `docs/produto/raspagem/producao-juridica.md`, gerada por `scripts/raspa-nm-one.py` sobre o NM ONE `5fc32e5` (29/10/2026).
