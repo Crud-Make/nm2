@@ -43,7 +43,9 @@ O Thiago só decide o que é dele: visual, escopo, texto ao cliente.
 8. **Merge** só com o ok e o CI verde: `gh pr ready <n>` e `bash scripts/gate-merge.sh <n>` (o hook nega `gh pr merge` direto). Depois, conferir a
    publicação na VPS (memória `nm2-na-vps`).
 9. **Próximo módulo:** gerar o prompt do Grok pelo modelo abaixo, com a próxima parte da spec (ou pedir a
-   `raspar-nm-one` se não houver spec aprovada). Salvar no scratchpad e mostrar inteiro, pronto para colar.
+   `raspar-nm-one` se não houver spec aprovada). Salvar em `~/Documents/nm2/prompts-grok/<spec>-<parte>-<assunto>.md` (fora do repo, nunca
+   vai para PR), copiar com `pbcopy < <arquivo>` e mostrar inteiro. Dizer ao Thiago as duas formas: Cmd+V no chat
+   do Grok, ou mandar só `Leia <caminho absoluto> e execute.`
 
 ## Modelo do prompt para o Grok
 
