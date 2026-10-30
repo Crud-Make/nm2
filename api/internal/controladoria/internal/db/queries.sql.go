@@ -82,7 +82,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7,
         $12)
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
     DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
-RETURNING id, tenant_id, nome, cpf_cnpj, nascimento, telefone, email, rg, estado_civil, profissao, endereco, cep, area, status, advogado_id, estagiario_id, numero_contrato, palavras_chave, titulo, descricao, prazo_estimado, urgencia, chave_idempotencia, arquivado_em, criado_em, atualizado_em
+RETURNING id, tenant_id, nome, cpf_cnpj, nascimento, telefone, email, rg, estado_civil, profissao, endereco, cep, area, status, advogado_id, estagiario_id, numero_contrato, palavras_chave, titulo, descricao, prazo_estimado, urgencia, chave_idempotencia, arquivado_em, criado_em, atualizado_em, (xmax = 0)::boolean AS criada
 `
 
 type CriarClienteParams struct {
@@ -100,9 +100,40 @@ type CriarClienteParams struct {
 	ChaveIdempotencia pgtype.Text
 }
 
+type CriarClienteRow struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	Nome              string
+	CpfCnpj           pgtype.Text
+	Nascimento        pgtype.Date
+	Telefone          pgtype.Text
+	Email             pgtype.Text
+	Rg                pgtype.Text
+	EstadoCivil       pgtype.Text
+	Profissao         pgtype.Text
+	Endereco          pgtype.Text
+	Cep               pgtype.Text
+	Area              pgtype.Text
+	Status            string
+	AdvogadoID        pgtype.UUID
+	EstagiarioID      pgtype.UUID
+	NumeroContrato    pgtype.Text
+	PalavrasChave     pgtype.Text
+	Titulo            pgtype.Text
+	Descricao         pgtype.Text
+	PrazoEstimado     pgtype.Date
+	Urgencia          string
+	ChaveIdempotencia pgtype.Text
+	ArquivadoEm       pgtype.Timestamptz
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+	Criada            bool
+}
+
 // Pasta nova nasce em falta_documento (cenário 8). Repetir o Idempotency-Key devolve a pasta já criada (cenário 43):
 // o DO UPDATE sem mudança existe só para o RETURNING trazer a linha existente.
-func (q *Queries) CriarCliente(ctx context.Context, arg CriarClienteParams) (Cliente, error) {
+// criada (xmax = 0) separa a linha nova da repetição, para o evento sair uma vez só.
+func (q *Queries) CriarCliente(ctx context.Context, arg CriarClienteParams) (CriarClienteRow, error) {
 	row := q.db.QueryRow(ctx, criarCliente,
 		arg.TenantID,
 		arg.Nome,
@@ -117,7 +148,7 @@ func (q *Queries) CriarCliente(ctx context.Context, arg CriarClienteParams) (Cli
 		arg.PalavrasChave,
 		arg.ChaveIdempotencia,
 	)
-	var i Cliente
+	var i CriarClienteRow
 	err := row.Scan(
 		&i.ID,
 		&i.TenantID,
@@ -145,6 +176,7 @@ func (q *Queries) CriarCliente(ctx context.Context, arg CriarClienteParams) (Cli
 		&i.ArquivadoEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
+		&i.Criada,
 	)
 	return i, err
 }

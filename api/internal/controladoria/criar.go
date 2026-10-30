@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -15,6 +16,9 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
+
+// EventoPastaCriada sai uma vez por pasta nova, só com tenant e id (spec 031, "Valor e medição": sem nome nem CPF).
+const EventoPastaCriada = "cliente.pasta_criada.v1"
 
 // ErrResponsavelForaDaEquipe vira 422: advogado ou estagiário que não é usuário do escritório.
 var ErrResponsavelForaDaEquipe = errors.New("responsável fora da equipe")
@@ -55,6 +59,9 @@ func Criar(ctx context.Context, b Banco, nomes Nomes, tenantID pgtype.UUID, n No
 	}
 	if err != nil {
 		return ClienteDaCarteira{}, fmt.Errorf("criar cliente: %w", err)
+	}
+	if c.Criada { // a inserção já está gravada: repetir a Idempotency-Key não emite de novo
+		slog.InfoContext(ctx, EventoPastaCriada, "tenant_id", tenantID.String(), "cliente_id", c.ID.String())
 	}
 	quem, err := nomes(ctx, tenantID, []pgtype.UUID{c.AdvogadoID, c.EstagiarioID})
 	if err != nil {

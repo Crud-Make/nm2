@@ -44,7 +44,8 @@ VALUES (@tenant_id, @nome, sqlc.narg(cpf_cnpj), sqlc.narg(nascimento), sqlc.narg
         sqlc.narg(chave_idempotencia))
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
     DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
-RETURNING *;
+-- criada (xmax = 0) separa a linha nova da repetição, para o evento sair uma vez só.
+RETURNING *, (xmax = 0)::boolean AS criada;
 
 -- name: ArquivarCliente :execrows
 -- Excluir pasta = arquivar (decisão 12). Update condicional: arquivar de novo não muda nada e devolve 0.

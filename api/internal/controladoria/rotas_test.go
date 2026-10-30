@@ -1,8 +1,10 @@
 package controladoria
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -220,5 +222,26 @@ func TestClientes_ArquivarSomeDaCarteira(t *testing.T) {
 	var ficou bool
 	if err := c.pool.QueryRow(t.Context(), `SELECT arquivado_em IS NOT NULL FROM clientes WHERE id = $1`, id).Scan(&ficou); err != nil || !ficou {
 		t.Errorf("pasta arquivada no banco = %v %v", ficou, err)
+	}
+}
+
+// "Valor e medição": pasta_criada sai uma vez por pasta nova, sem nome nem CPF; a repetição pela chave não emite.
+func TestClientes_EventoPastaCriadaUmaVez(t *testing.T) {
+	c := novaCarteira(t)
+	var log bytes.Buffer
+	anterior := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(anterior) })
+	corpo := `{"nome":"Maria Souza","area":"civel","cpfCnpj":"52998224725"}`
+	chave := "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c11"
+	_, p := c.pedir(t, "a", http.MethodPost, "/v1/clientes", corpo, "Idempotency-Key", chave)
+	c.pedir(t, "a", http.MethodPost, "/v1/clientes", corpo, "Idempotency-Key", chave)
+	saida := log.String()
+	if n := strings.Count(saida, EventoPastaCriada); n != 1 || !strings.Contains(saida, "cliente_id="+p["id"].(string)) ||
+		!strings.Contains(saida, "tenant_id="+c.tenant["a"].String()) {
+		t.Errorf("eventos = %d em %q, quero 1 com tenant e id", n, saida)
+	}
+	if strings.Contains(saida, "Maria") || strings.Contains(saida, "52998224725") {
+		t.Errorf("evento com dado pessoal: %q", saida)
 	}
 }
