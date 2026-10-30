@@ -21,7 +21,7 @@ func novoTenant(t *testing.T, pool *pgxpool.Pool) pgtype.UUID {
 	return id
 }
 
-func criar(t *testing.T, q *db.Queries, tenant pgtype.UUID, nome, chave string) db.Cliente {
+func criar(t *testing.T, q *db.Queries, tenant pgtype.UUID, nome, chave string) db.CriarClienteRow {
 	t.Helper()
 	c, err := q.CriarCliente(t.Context(), db.CriarClienteParams{
 		TenantID: tenant, Nome: nome, ChaveIdempotencia: pgtype.Text{String: chave, Valid: chave != ""},

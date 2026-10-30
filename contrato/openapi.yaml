@@ -5500,7 +5500,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
       x-externos: []
-      x-agente: { ferramenta: criar_pasta_cliente, autonomia: executar, descricao: "Abre a pasta do cliente na Controladoria quando ele contrata o escritório", evento: nenhum }
+      x-agente: { ferramenta: criar_pasta_cliente, autonomia: executar, descricao: "Abre a pasta do cliente na Controladoria quando ele contrata o escritório", evento: cliente.pasta_criada.v1 }
       parameters:
         - { name: Idempotency-Key, in: header, description: "a mesma chave devolve a mesma pasta, sem criar outra", schema: { type: string, format: uuid } }
       requestBody:
