@@ -4,6 +4,8 @@ import { cliente } from "@/api/cliente";
 import { ehStatus, exigir } from "@/api/erro";
 import type { Eu } from "@/api/tipos";
 
+import { mostrarAviso } from "../aviso";
+
 // 401 aqui é "ninguém logado", não erro: a rota decide mandar para o login
 async function buscarEu(): Promise<Eu | null> {
   const resultado = await cliente.GET("/v1/eu");
@@ -47,8 +49,16 @@ export function useSair() {
   return useMutation({
     mutationFn: sair,
     onSuccess: () => {
+      mostrarAviso({ titulo: "Até logo!", descricao: "Você saiu do sistema." });
       queryClient.setQueryData(opcoesSessao.queryKey, null);
       queryClient.removeQueries({ predicate: (consulta) => consulta.queryKey[0] !== "sessao" });
+    },
+    onError: () => {
+      mostrarAviso({
+        titulo: "Erro ao sair",
+        descricao: "Não foi possível sair agora. Tente de novo.",
+        erro: true,
+      });
     },
   });
 }
