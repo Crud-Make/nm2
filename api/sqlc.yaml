@@ -146,6 +146,14 @@ sql:
         package: db
         out: internal/controladoria/internal/db
         sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/producao/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/producao/internal/db
+        sql_package: pgx/v5
 overrides:
   go:
     # vector vai e volta como texto '[0.1,...]' com cast no SQL: sem dependência para o tipo.
@@ -162,3 +170,6 @@ overrides:
       habilidades_minutum: HabilidadeMinuta
       lotes_minutum: LoteMinuta
       eventos_consultum: EventoConsulta
+      modelos_producao: ModeloProducao
+      favoritos_producao: FavoritoProducao
+      documentos_producao: DocumentoProducao

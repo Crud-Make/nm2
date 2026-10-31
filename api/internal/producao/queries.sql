@@ -1,0 +1,102 @@
+-- Dono: producao (spec 034-A). Toda query filtra tenant_id.
+
+-- name: ListarModelos :many
+-- Modelos do tipo, favoritos de quem pede primeiro e depois por nome (comportamentos 1 e 2). A busca olha nome,
+-- descrição e palavras-chave sem diferença de maiúscula.
+SELECT m.id, m.tipo, m.area, m.categoria, m.nome, m.descricao, m.palavras_chave, m.autor_id,
+       m.conteudo, u.nome AS autor_nome, (f.usuario_id IS NOT NULL)::boolean AS favorito, m.criado_em, m.atualizado_em
+FROM modelos_producao m
+LEFT JOIN usuarios u ON u.tenant_id = m.tenant_id AND u.id = m.autor_id
+LEFT JOIN favoritos_producao f ON f.tenant_id = m.tenant_id AND f.modelo_id = m.id AND f.usuario_id = @usuario_id
+WHERE m.tenant_id = @tenant_id
+  AND m.tipo = @tipo
+  AND (sqlc.narg(busca)::text IS NULL
+       OR strpos(lower(concat_ws(' ', m.nome, m.descricao, m.palavras_chave)), lower(sqlc.narg(busca))) > 0)
+ORDER BY (f.usuario_id IS NOT NULL) DESC, m.nome, m.id;
+
+-- name: BuscarModelo :one
+SELECT * FROM modelos_producao
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: CriarModelo :one
+INSERT INTO modelos_producao (tenant_id, tipo, area, categoria, nome, descricao, palavras_chave, conteudo, autor_id)
+VALUES (@tenant_id, @tipo, sqlc.narg(area), @categoria, @nome, sqlc.narg(descricao), sqlc.narg(palavras_chave),
+        @conteudo, @autor_id)
+RETURNING *;
+
+-- name: EditarModelo :one
+-- Qualquer um da equipe edita (A DEFINIR 5). Sem linha: o modelo não existe neste escritório.
+UPDATE modelos_producao
+SET tipo = @tipo, area = sqlc.narg(area), categoria = @categoria, nome = @nome, descricao = sqlc.narg(descricao),
+    palavras_chave = sqlc.narg(palavras_chave), conteudo = @conteudo, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING *;
+
+-- name: ApagarModelo :execrows
+-- Apaga só o autor ou um admin do escritório (A DEFINIR 5), decidido no próprio DELETE. 0 linhas: não existe ou
+-- quem pede não pode; o caso de uso separa os dois com BuscarModelo. Os documentos gerados ficam (SET NULL).
+DELETE FROM modelos_producao m
+WHERE m.tenant_id = @tenant_id AND m.id = @id
+  AND (m.autor_id = @usuario_id
+       OR EXISTS (SELECT 1 FROM usuarios u
+                  WHERE u.tenant_id = m.tenant_id AND u.id = @usuario_id AND u.papel = 'admin'));
+
+-- name: Favoritar :exec
+-- Repetir não duplica (cenário 32). O FK composto recusa modelo de outro escritório.
+INSERT INTO favoritos_producao (tenant_id, modelo_id, usuario_id)
+VALUES (@tenant_id, @modelo_id, @usuario_id)
+ON CONFLICT DO NOTHING;
+
+-- name: Desfavoritar :execrows
+DELETE FROM favoritos_producao
+WHERE tenant_id = @tenant_id AND modelo_id = @modelo_id AND usuario_id = @usuario_id;
+
+-- name: GerarDocumento :one
+-- O documento nasce do modelo do mesmo escritório, com o conteúdo já preenchido pelo caso de uso, em rascunho
+-- (comportamento 6). Modelo de outro escritório: sem linha. Repetir o Idempotency-Key devolve o mesmo documento;
+-- o DO UPDATE sem mudança existe só para o RETURNING trazer a linha existente.
+INSERT INTO documentos_producao (tenant_id, modelo_id, tipo, nome, cliente_id, processo_id, movimentacao_id, conteudo,
+                                 autor_id, chave_idempotencia)
+SELECT m.tenant_id, m.id, m.tipo, m.nome, sqlc.narg(cliente_id), sqlc.narg(processo_id), sqlc.narg(movimentacao_id),
+       @conteudo, @autor_id, sqlc.narg(chave_idempotencia)
+FROM modelos_producao m
+WHERE m.tenant_id = @tenant_id AND m.id = @modelo_id
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
+    DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+-- criado (xmax = 0) separa o documento novo da repetição.
+RETURNING *, (xmax = 0)::boolean AS criado;
+
+-- name: ListarDocumentos :many
+-- Recentes por atualizado_em desc com cliente e número do processo num join (comportamento 7). Cursor
+-- (atualizado_em, id) do último item da página anterior.
+SELECT d.id, d.modelo_id, d.tipo, d.nome, d.status, d.versao, d.cliente_id, c.nome AS cliente_nome,
+       d.processo_id, p.numero_cnj AS processo_numero, d.autor_id, d.criado_em, d.atualizado_em
+FROM documentos_producao d
+LEFT JOIN clientes c ON c.tenant_id = d.tenant_id AND c.id = d.cliente_id
+LEFT JOIN processos p ON p.tenant_id = d.tenant_id AND p.id = d.processo_id
+WHERE d.tenant_id = @tenant_id
+  AND (sqlc.narg(tipo)::text IS NULL OR d.tipo = sqlc.narg(tipo))
+  AND (sqlc.narg(cliente_id)::uuid IS NULL OR d.cliente_id = sqlc.narg(cliente_id))
+  AND (sqlc.narg(cursor_atualizado_em)::timestamptz IS NULL
+       OR (d.atualizado_em, d.id) < (sqlc.narg(cursor_atualizado_em), sqlc.narg(cursor_id)::uuid))
+ORDER BY d.atualizado_em DESC, d.id DESC
+LIMIT @limite;
+
+-- name: BuscarDocumento :one
+SELECT d.*, c.nome AS cliente_nome, p.numero_cnj AS processo_numero
+FROM documentos_producao d
+LEFT JOIN clientes c ON c.tenant_id = d.tenant_id AND c.id = d.cliente_id
+LEFT JOIN processos p ON p.tenant_id = d.tenant_id AND p.id = d.processo_id
+WHERE d.tenant_id = @tenant_id AND d.id = @id;
+
+-- name: SalvarDocumento :one
+-- Update condicional pela versão (cenário 34): sem linha com o documento existente = versão velha, 409.
+-- Finalizado continua editável (A DEFINIR 7).
+UPDATE documentos_producao
+SET nome = @nome, conteudo = @conteudo, status = @status, versao = versao + 1, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND versao = @versao
+RETURNING *;
+
+-- name: ApagarDocumento :execrows
+DELETE FROM documentos_producao
+WHERE tenant_id = @tenant_id AND id = @id;
