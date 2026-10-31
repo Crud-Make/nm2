@@ -378,7 +378,7 @@ func (q *Queries) GerarDocumento(ctx context.Context, arg GerarDocumentoParams) 
 
 const listarDocumentos = `-- name: ListarDocumentos :many
 SELECT d.id, d.modelo_id, d.tipo, d.nome, d.status, d.versao, d.cliente_id, c.nome AS cliente_nome,
-       d.processo_id, p.numero_cnj AS processo_numero, d.autor_id, d.criado_em, d.atualizado_em
+       d.processo_id, p.numero_cnj AS processo_numero, d.movimentacao_id, d.autor_id, d.criado_em, d.atualizado_em
 FROM documentos_producao d
 LEFT JOIN clientes c ON c.tenant_id = d.tenant_id AND c.id = d.cliente_id
 LEFT JOIN processos p ON p.tenant_id = d.tenant_id AND p.id = d.processo_id
@@ -411,6 +411,7 @@ type ListarDocumentosRow struct {
 	ClienteNome    pgtype.Text
 	ProcessoID     pgtype.UUID
 	ProcessoNumero pgtype.Text
+	MovimentacaoID pgtype.UUID
 	AutorID        pgtype.UUID
 	CriadoEm       pgtype.Timestamptz
 	AtualizadoEm   pgtype.Timestamptz
@@ -445,6 +446,7 @@ func (q *Queries) ListarDocumentos(ctx context.Context, arg ListarDocumentosPara
 			&i.ClienteNome,
 			&i.ProcessoID,
 			&i.ProcessoNumero,
+			&i.MovimentacaoID,
 			&i.AutorID,
 			&i.CriadoEm,
 			&i.AtualizadoEm,

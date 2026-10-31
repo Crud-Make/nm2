@@ -36,6 +36,12 @@ Pontos de idempotência e de corrida, e como cada um é garantido (decisão 003)
 
 Endpoints com `x-auth`, `x-papel`, `x-tenant`, `x-limites` e `x-externos`.
 
+## Agente integrado
+
+Tipo (`rules/produto.md`: Agentic Feature, AI-Powered Feature, Agent-Based Feature, Agentic Workflow, Multi-Agent
+Feature ou Embedded AI Agent); o que o agente faz, as ferramentas `x-agente` que ganha, o que **não** pode fazer e o
+teste que prova. Sem agente: o motivo, para o Thiago aprovar.
+
 ## Riscos
 
 O que pode quebrar, quem é afetado e como volta atrás.
