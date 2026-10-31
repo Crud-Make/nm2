@@ -1,6 +1,6 @@
 # 039 — NM ONE: Business Intelligence (`/business-intelligence`)
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 31/10/2026 ("aprovado as 6 specs"; propostas dos A DEFINIR mantidas)
 
 Raspagem: `docs/produto/raspagem/business-intelligence.md` (NM ONE `5fc32e5`, 29/10/2026). Todo `arquivo:linha` sem pasta
 é do clone do NM ONE. Regra, não código: nada do NM ONE é copiado, nem prompt.

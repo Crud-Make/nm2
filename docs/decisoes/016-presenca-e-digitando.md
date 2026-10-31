@@ -1,6 +1,6 @@
 # 016 — Presença online e "digitando" no SSE
 
-- **Status:** proposta (vai junto com a spec 041; aprovada quando a spec for)
+- **Status:** aprovada pelo Thiago em 31/10/2026, junto com a spec 041 ("aprovado as 6 specs")
 - **Contexto:** o chat da equipe (spec 041, itens 24 e 25) mostra "Online/Offline" e "Fulano está digitando…". No NM ONE
   isso era Presence e Broadcast do Supabase Realtime (`useChatPresence.ts:21`, `:57`), que sai (decisão 015). A decisão
   001 só previa avisos nascidos de dado gravado (NOTIFY na mesma transação), filtrados por tenant; presença e
