@@ -199,7 +199,7 @@ components:
       required: [id, canal, contato, previa, ultimaMensagemEm, naoLidas, atendimento, etiquetas, tipoContato]
       properties:
         id: { type: string, format: uuid }
-        canal: { type: string, description: "whatsapp ou instagram" }
+        canal: { type: string, enum: [whatsapp, instagram] }
         contato:
           type: object
           required: [id, nome]
