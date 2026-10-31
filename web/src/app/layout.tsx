@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from "react";
 
 import type { Canal, Eu } from "@/api/tipos";
+import { useTempoReal } from "@/features/caixa-de-entrada";
 
 import { Cabecalho } from "./cabecalho";
 import { MenuLateral } from "./menu-lateral";
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export function Layout({ usuario, canal, children }: Props) {
+  useTempoReal();
   const menu = useMenu();
   const refDoBotao = useRef<HTMLButtonElement>(null);
   const tema = useTema();

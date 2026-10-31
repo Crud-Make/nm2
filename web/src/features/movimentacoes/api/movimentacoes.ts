@@ -9,22 +9,30 @@ import {
 import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
 
+export interface FiltroDaLista {
+  semCliente: boolean;
+  leitura?: "naoLidas";
+  prazo?: "com";
+}
+
 export const chaves = {
   raiz: ["movimentacoes"] as const,
-  lista: (semCliente: boolean) => ["movimentacoes", "lista", { semCliente }] as const,
+  lista: (filtro: FiltroDaLista) => ["movimentacoes", "lista", filtro] as const,
   item: (id: string) => ["movimentacoes", "item", id] as const,
   contatos: (busca: string) => ["movimentacoes", "contatos", busca] as const,
 };
 
-export function useMovimentacoes(semCliente: boolean) {
+export function useMovimentacoes(filtro: FiltroDaLista) {
   return useInfiniteQuery({
-    queryKey: chaves.lista(semCliente),
+    queryKey: chaves.lista(filtro),
     queryFn: async ({ pageParam }) =>
       exigir(
         await cliente.GET("/v1/movimentacoes", {
           params: {
             query: {
-              semCliente: semCliente ? true : undefined,
+              semCliente: filtro.semCliente ? true : undefined,
+              leitura: filtro.leitura,
+              prazo: filtro.prazo,
               cursor: pageParam === "" ? undefined : pageParam,
             },
           },

@@ -12,14 +12,22 @@ type Movimentacao = components["schemas"]["Movimentacao"];
 
 export interface FiltrosDeMovimentacoes {
   semCliente: boolean;
+  leitura?: "naoLidas";
+  prazo?: "com";
   aberta?: string;
   aoMudar: (mudanca: { semCliente?: boolean; aberta?: string }) => void;
 }
 
 const FOLGA_PARA_CARREGAR = 200;
 
-export function ListaDeMovimentacoes({ semCliente, aberta, aoMudar }: FiltrosDeMovimentacoes) {
-  const consulta = useMovimentacoes(semCliente);
+export function ListaDeMovimentacoes({
+  semCliente,
+  leitura,
+  prazo,
+  aberta,
+  aoMudar,
+}: FiltrosDeMovimentacoes) {
+  const consulta = useMovimentacoes({ semCliente, leitura, prazo });
   return (
     <div className="flex h-full flex-col">
       <label className="flex items-center gap-2 px-4 py-3 text-sm">
