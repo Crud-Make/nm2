@@ -24,7 +24,7 @@ func salarioMinimo(e EntradaAtrasados, s Series) (int64, error) {
 	if len(serie) == 0 {
 		return 0, ErrSemIndices
 	}
-	return centavos(serie[slices.Max(slices.Collect(maps.Keys(serie)))] * 100), nil
+	return centavos(produto(serie[slices.Max(slices.Collect(maps.Keys(serie)))], rat(100))), nil
 }
 
 // fechar soma as linhas não prescritas e enquadra em RPV (60 mínimos) ou precatório (A14-A16).

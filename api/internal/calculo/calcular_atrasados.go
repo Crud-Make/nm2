@@ -2,6 +2,7 @@ package calculo
 
 import (
 	"fmt"
+	"math/big"
 	"time"
 )
 
@@ -14,7 +15,7 @@ func CalcularAtrasados(e EntradaAtrasados, s Series) (ResultadoAtrasados, error)
 	if err := validarAtrasados(e); err != nil {
 		return ResultadoAtrasados{}, err
 	}
-	c := &conta{e: e, s: s, faltando: map[string]map[competencia]bool{}}
+	c := novaConta(e, s)
 	corte := e.DataAjuizamento.AddDate(-5, 0, 0)
 	valores := c.valoresMensais()
 	parcelas := make([]Parcela, 0, len(valores)+len(valores)/12+1)
@@ -58,20 +59,20 @@ func (c *conta) decimoTerceiro(dez competencia, valorDeDezembro int64, corte tim
 	if avos < 12 {
 		desc += fmt.Sprintf(" (%d/12)", avos)
 	}
-	valor := centavos(float64(valorDeDezembro) * float64(avos) / 12)
+	valor := centavos(big.NewRat(valorDeDezembro*int64(avos), 12))
 	venc := time.Date(dez.ano(), time.December, 20, 0, 0, 0, 0, time.UTC)
 	return c.parcela(fmt.Sprintf("%d-13", dez.ano()), desc, valor, venc, corte)
 }
 
 // valoresMensais é o valor de cada competência desde a DIB, sem arredondar: o reajuste de janeiro acumula sobre o
 // valor cheio e só a linha arredonda (A2, A4).
-func (c *conta) valoresMensais() []float64 {
+func (c *conta) valoresMensais() []*big.Rat {
 	ini, fim := competenciaDe(c.e.DIB), competenciaDe(c.e.DataFinal)
-	valores := make([]float64, 0, fim-ini+1)
-	atual := float64(c.e.RMICentavos)
+	valores := make([]*big.Rat, 0, fim-ini+1)
+	atual := rat(c.e.RMICentavos)
 	for m := ini; m <= fim; m++ {
 		if m != ini && m.mesDoAno() == time.January {
-			atual *= c.reajuste(m.ano())
+			atual = produto(atual, c.reajuste(m.ano()))
 		}
 		valores = append(valores, atual)
 	}
@@ -80,15 +81,15 @@ func (c *conta) valoresMensais() []float64 {
 
 // reajuste de janeiro do ano: INPC acumulado de jan a dez do ano anterior (Lei 8.213/91, art. 41-A); no piso, a razão
 // entre o salário mínimo de janeiro do ano e o do ano anterior (A3, spec 035, item 6).
-func (c *conta) reajuste(ano int) float64 {
+func (c *conta) reajuste(ano int) *big.Rat {
 	janeiro := competenciaDe(time.Date(ano, time.January, 1, 0, 0, 0, 0, time.UTC))
 	if c.e.NoSalarioMinimo {
 		anterior := c.indice(indiceSalarioMinimo, janeiro-12)
 		atual := c.indice(indiceSalarioMinimo, janeiro)
-		if anterior == 0 {
-			return 1 // o mês faltante já foi anotado e vira 422
+		if anterior.Sign() == 0 {
+			return rat(1) // o mês faltante já foi anotado e vira 422
 		}
-		return atual / anterior
+		return new(big.Rat).Quo(atual, anterior)
 	}
 	return c.fator(indiceINPC, janeiro-13, janeiro-1)
 }

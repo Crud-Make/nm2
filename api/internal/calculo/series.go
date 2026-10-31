@@ -2,7 +2,9 @@ package calculo
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math/big"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -39,19 +41,31 @@ func carregarSeries(ctx context.Context, q *db.Queries, e EntradaAtrasados) (Ser
 	return s, nil
 }
 
-func lerSerie(ctx context.Context, q *db.Queries, serie string, de, ate time.Time) (map[competencia]float64, error) {
+func lerSerie(ctx context.Context, q *db.Queries, serie string, de, ate time.Time) (map[competencia]*big.Rat, error) {
 	linhas, err := q.ListarIndices(ctx, db.ListarIndicesParams{Indice: serie, De: pgtype.Date{Time: de, Valid: true},
 		Ate: pgtype.Date{Time: ate, Valid: true}})
 	if err != nil {
 		return nil, fmt.Errorf("ler série %s: %w", serie, err)
 	}
-	valores := make(map[competencia]float64, len(linhas))
+	valores := make(map[competencia]*big.Rat, len(linhas))
 	for _, l := range linhas {
-		v, err := l.Valor.Float64Value()
+		v, err := exato(l.Valor)
 		if err != nil {
 			return nil, fmt.Errorf("valor da série %s: %w", serie, err)
 		}
-		valores[competenciaDe(l.Mes.Time)] = v.Float64
+		valores[competenciaDe(l.Mes.Time)] = v
 	}
 	return valores, nil
+}
+
+// exato converte o numeric do Postgres (Int × 10^Exp) em racional, sem passar por float.
+func exato(n pgtype.Numeric) (*big.Rat, error) {
+	if !n.Valid || n.NaN || n.InfinityModifier != pgtype.Finite {
+		return nil, errors.New("numeric não finito")
+	}
+	escala := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(max(n.Exp, -n.Exp))), nil)
+	if n.Exp >= 0 {
+		return new(big.Rat).SetInt(new(big.Int).Mul(n.Int, escala)), nil
+	}
+	return new(big.Rat).SetFrac(n.Int, escala), nil
 }
