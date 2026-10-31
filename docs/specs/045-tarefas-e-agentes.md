@@ -1,6 +1,6 @@
 # 045 — Tarefas, agente de Tarefas e agente de Processos (decisão 017, item 3)
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 31/10/2026 ("aprovado a 045, segue"), com as propostas dos A DEFINIR
 - **Base:** decisão 017 (aprovada; item 3), 007 (`x-agente`), 003; specs 043 (barramento), 044 (Orquestrador), 033
   (audiências), 026/042 (processos, prazos, `processo.parado.v1`, `prazo.vencendo.v1`), 031 (pasta), 013 (Central).
 - **NM ONE** (`~/Documents/pedro/nm-one`, consultor-nm-one em 31/10): tabela `tarefas`
