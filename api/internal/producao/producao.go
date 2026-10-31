@@ -20,12 +20,13 @@ type Nomes func(ctx context.Context, tenantID pgtype.UUID, ids []pgtype.UUID) (m
 
 // Erros de domínio; a rota traduz cada um num status só.
 var (
-	ErrNaoEncontrado         = errors.New("não encontrado")
-	ErrClienteNaoEncontrado  = errors.New("cliente não encontrado")
-	ErrProcessoNaoEncontrado = errors.New("processo não encontrado")
-	ErrSoAutorOuAdmin        = errors.New("só o autor ou um admin apaga o modelo")
-	ErrVersaoVelha           = errors.New("o documento mudou")
-	ErrCursorInvalido        = errors.New("cursor inválido")
+	ErrNaoEncontrado             = errors.New("não encontrado")
+	ErrClienteNaoEncontrado      = errors.New("cliente não encontrado")
+	ErrProcessoNaoEncontrado     = errors.New("processo não encontrado")
+	ErrMovimentacaoNaoEncontrada = errors.New("movimentação não encontrada")
+	ErrSoAutorOuAdmin            = errors.New("só o autor ou um admin apaga o modelo")
+	ErrVersaoVelha               = errors.New("o documento mudou")
+	ErrCursorInvalido            = errors.New("cursor inválido")
 )
 
 var tipos = map[string]bool{"peticao": true, "documento": true}
@@ -69,6 +70,7 @@ type Documento struct {
 	Versao             int32                `json:"versao"`
 	Cliente            *Pessoa              `json:"cliente,omitempty"`
 	Processo           *ProcessoDoDocumento `json:"processo,omitempty"`
+	MovimentacaoID     string               `json:"movimentacaoId,omitempty"`
 	MarcadoresFaltando *int                 `json:"marcadoresFaltando,omitempty"`
 	CriadoEm           time.Time            `json:"criadoEm"`
 	AtualizadoEm       time.Time            `json:"atualizadoEm"`

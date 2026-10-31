@@ -12,6 +12,10 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/processo"
 )
 
+// qualificacao são os marcadores do aviso de qualificação: com o interruptor desligado ficam [marcador]
+// mesmo que a pasta tenha o dado (spec 034, cenário 26).
+var qualificacao = []string{"cliente_cpf_cnpj", "cliente_rg", "cliente_endereco", "cliente_cep", "cliente_estado_civil", "cliente_profissao"}
+
 // valoresDaPasta lê cliente e processo com o tenant da sessão e monta o valor de cada marcador (spec 034, cenário 5).
 // processo_vara e testemunhas_lista não têm origem no NM 2.0 e ficam [marcador].
 func valoresDaPasta(ctx context.Context, b Banco, nomes Nomes, tenantID pgtype.UUID, p Pedido, agora time.Time) (map[string]string, error) {
@@ -28,6 +32,11 @@ func valoresDaPasta(ctx context.Context, b Banco, nomes Nomes, tenantID pgtype.U
 		v["cliente_nome"], v["cliente_cpf_cnpj"], v["cliente_rg"] = c.Nome, c.CpfCnpj, c.Rg
 		v["cliente_estado_civil"], v["cliente_profissao"], v["cliente_endereco"] = c.EstadoCivil, c.Profissao, c.Endereco
 		v["cliente_cep"], v["cliente_telefone"], v["cliente_email"] = c.Cep, c.Telefone, c.Email
+		if !p.PreencherQualificacao {
+			for _, chave := range qualificacao {
+				delete(v, chave)
+			}
+		}
 		if c.AdvogadoID.Valid {
 			advogado = c.AdvogadoID
 		}

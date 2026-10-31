@@ -16,11 +16,14 @@ import (
 // EventoDocumentoGerado sai uma vez por documento novo, só com ids e a contagem de faltantes (sem dado pessoal).
 const EventoDocumentoGerado = "documento_producao.gerado.v1"
 
-// Pedido é o "Usar modelo": cliente e processo são opcionais; ChaveIdempotencia vazia = sem repetição protegida.
+// Pedido é o "Usar modelo": cliente, processo e movimentação são opcionais; ChaveIdempotencia vazia = sem
+// repetição protegida. PreencherQualificacao false deixa a qualificação como [marcador] (spec 034, cenário 26).
 type Pedido struct {
 	ModeloID, ClienteID, ProcessoID pgtype.UUID
+	MovimentacaoID                  pgtype.UUID
 	AutorID                         pgtype.UUID
 	ChaveIdempotencia               string
+	PreencherQualificacao           bool
 }
 
 // GerarDocumento troca os marcadores pelo dado da pasta, sem IA, e grava em rascunho (spec 034, cenários 4 a 6).
@@ -33,6 +36,9 @@ func GerarDocumento(ctx context.Context, b Banco, nomes Nomes, tenantID pgtype.U
 	if err != nil {
 		return Documento{}, fmt.Errorf("buscar modelo: %w", err)
 	}
+	if err := conferirMovimentacao(ctx, b, tenantID, p); err != nil {
+		return Documento{}, err
+	}
 	valores, err := valoresDaPasta(ctx, b, nomes, tenantID, p, time.Now())
 	if err != nil {
 		return Documento{}, err
@@ -40,7 +46,7 @@ func GerarDocumento(ctx context.Context, b Banco, nomes Nomes, tenantID pgtype.U
 	conteudo, faltando := Preencher(m.Conteudo, valores)
 	d, err := q.GerarDocumento(ctx, db.GerarDocumentoParams{
 		TenantID: tenantID, ModeloID: p.ModeloID, ClienteID: p.ClienteID, ProcessoID: p.ProcessoID,
-		Conteudo: conteudo, AutorID: p.AutorID, ChaveIdempotencia: textoOuNulo(p.ChaveIdempotencia),
+		MovimentacaoID: p.MovimentacaoID, Conteudo: conteudo, AutorID: p.AutorID, ChaveIdempotencia: textoOuNulo(p.ChaveIdempotencia),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Documento{}, ErrNaoEncontrado // modelo apagado entre a leitura e a gravação
@@ -54,7 +60,7 @@ func GerarDocumento(ctx context.Context, b Banco, nomes Nomes, tenantID pgtype.U
 	}
 	doc := Documento{
 		ID: d.ID.String(), ModeloID: idOuVazio(d.ModeloID), Tipo: d.Tipo, Nome: d.Nome, Conteudo: d.Conteudo,
-		Status: d.Status, Versao: d.Versao, MarcadoresFaltando: &faltando,
+		Status: d.Status, Versao: d.Versao, MovimentacaoID: idOuVazio(d.MovimentacaoID), MarcadoresFaltando: &faltando,
 		CriadoEm: d.CriadoEm.Time, AtualizadoEm: d.AtualizadoEm.Time,
 	}
 	ligacoes(&doc, d.ClienteID, textoOuNulo(valores["cliente_nome"]), d.ProcessoID, textoOuNulo(valores["processo_numero"]))

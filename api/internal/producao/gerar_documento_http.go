@@ -13,6 +13,9 @@ type corpoGerar struct {
 	ModeloID   string `json:"modeloId"`
 	ClienteID  string `json:"clienteId"`
 	ProcessoID string `json:"processoId"`
+	// MovimentacaoID é a origem do "Fazer peça"; PreencherQualificacao ausente = true (cenários 25 e 26).
+	MovimentacaoID        string `json:"movimentacaoId"`
+	PreencherQualificacao *bool  `json:"preencherQualificacao"`
 }
 
 // pedidoDoCorpo lê a Idempotency-Key e o corpo; false = já respondeu 400 ou 413.
@@ -31,10 +34,12 @@ func pedidoDoCorpo(w http.ResponseWriter, r *http.Request) (Pedido, bool) {
 		recusarCorpo(w, err)
 		return p, false
 	}
-	if p.ModeloID.Scan(c.ModeloID) != nil || !uuidOpcional(c.ClienteID, &p.ClienteID) || !uuidOpcional(c.ProcessoID, &p.ProcessoID) {
+	if p.ModeloID.Scan(c.ModeloID) != nil || !uuidOpcional(c.ClienteID, &p.ClienteID) ||
+		!uuidOpcional(c.ProcessoID, &p.ProcessoID) || !uuidOpcional(c.MovimentacaoID, &p.MovimentacaoID) {
 		sessao.Problema(w, http.StatusBadRequest, "Dados inválidos")
 		return p, false
 	}
+	p.PreencherQualificacao = c.PreencherQualificacao == nil || *c.PreencherQualificacao
 	return p, true
 }
 
@@ -54,6 +59,8 @@ func gerarDocumentoHTTP(b Banco, nomes Nomes) http.HandlerFunc {
 			sessao.Problema(w, http.StatusNotFound, "Cliente não encontrado")
 		case errors.Is(err, ErrProcessoNaoEncontrado):
 			sessao.Problema(w, http.StatusNotFound, "Processo não encontrado")
+		case errors.Is(err, ErrMovimentacaoNaoEncontrada):
+			sessao.Problema(w, http.StatusNotFound, "Movimentação não encontrada")
 		case err != nil:
 			falhar(w, r, "gerar documento", err)
 		default:
