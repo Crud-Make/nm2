@@ -637,7 +637,7 @@ components:
         regra: { type: string, enum: [audiencia_sem_confirmacao, prazo_vencendo] }
         motivo: { type: string, description: "frase pronta para a tela, sem CPF" }
         status: { type: string, enum: [aberta, aprovada, recusada, nao_se_aplica] }
-        ferramenta: { type: string, description: "ferramenta x-agente que roda ao aprovar" }
+        ferramenta: { type: string, enum: [responder_cliente, avisar_prazo_vencendo], description: "ação que roda ao aprovar: responder_cliente (R1, pergunta ao cliente) ou avisar_prazo_vencendo (R2, abre aviso de prazo)" }
         clienteId: { type: string, format: uuid }
         conversaId: { type: string, format: uuid }
         fatoId: { type: string, format: uuid, description: "audiência ou prazo que gerou a proposta" }
@@ -4292,7 +4292,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "120/min por sessao", lista-max: 50 }
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: a proposta é para a pessoa decidir; o Orquestrador lê pelo próprio módulo
@@ -4323,7 +4323,7 @@ paths:
       x-agente: nao
       x-agente-motivo: aprovar é a decisão humana do com-aprovacao (decisão 017)
       parameters:
-        - { name: Idempotency-Key, in: header, description: "a mesma chave devolve o mesmo resultado, sem executar de novo", schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, description: "aceito; a repetição já é segura sem ele: a mesma pessoa aprovando de novo recebe 200 sem executar outra vez, outra pessoa recebe 409", schema: { type: string, format: uuid } }
       responses:
         "200":
           description: Proposta decidida (aprovada ou nao_se_aplica)
