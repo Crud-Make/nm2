@@ -55,3 +55,67 @@ WHERE tenant_id = @tenant_id AND id = @id AND arquivado_em IS NULL;
 -- name: BuscarCliente :one
 SELECT * FROM clientes
 WHERE tenant_id = @tenant_id AND id = @id AND arquivado_em IS NULL;
+
+-- name: VerPasta :one
+-- A pasta com o nome dos responsáveis por join (spec 031-B, cenários 15, 18 e 23).
+SELECT c.*, adv.nome AS advogado_nome, est.nome AS estagiario_nome
+FROM clientes c
+LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
+LEFT JOIN usuarios est ON est.tenant_id = c.tenant_id AND est.id = c.estagiario_id
+WHERE c.tenant_id = @tenant_id AND c.id = @id AND c.arquivado_em IS NULL;
+
+-- name: ListarContatosDaPasta :many
+-- Os contatos ligados à pasta numa query só (cenário 19).
+SELECT ct.id, ct.nome, ct.canal
+FROM clientes_contatos cc
+JOIN contatos ct ON ct.tenant_id = cc.tenant_id AND ct.id = cc.contato_id
+WHERE cc.tenant_id = @tenant_id AND cc.cliente_id = @cliente_id
+ORDER BY cc.criado_em, ct.id;
+
+-- name: EditarPasta :execrows
+-- Só os campos listados em @campos mudam; o resto fica (cenário 16). Um UPDATE só: vale a última gravação (cenário 46).
+UPDATE clientes SET
+    nome            = CASE WHEN 'nome' = ANY(@campos::text[]) THEN @nome::text ELSE nome END,
+    area            = CASE WHEN 'area' = ANY(@campos::text[]) THEN sqlc.narg(area) ELSE area END,
+    status          = CASE WHEN 'status' = ANY(@campos::text[]) THEN @status::text ELSE status END,
+    urgencia        = CASE WHEN 'urgencia' = ANY(@campos::text[]) THEN @urgencia::text ELSE urgencia END,
+    titulo          = CASE WHEN 'titulo' = ANY(@campos::text[]) THEN sqlc.narg(titulo) ELSE titulo END,
+    descricao       = CASE WHEN 'descricao' = ANY(@campos::text[]) THEN sqlc.narg(descricao) ELSE descricao END,
+    prazo_estimado  = CASE WHEN 'prazoEstimado' = ANY(@campos::text[]) THEN sqlc.narg(prazo_estimado) ELSE prazo_estimado END,
+    cpf_cnpj        = CASE WHEN 'cpfCnpj' = ANY(@campos::text[]) THEN sqlc.narg(cpf_cnpj) ELSE cpf_cnpj END,
+    nascimento      = CASE WHEN 'nascimento' = ANY(@campos::text[]) THEN sqlc.narg(nascimento) ELSE nascimento END,
+    telefone        = CASE WHEN 'telefone' = ANY(@campos::text[]) THEN sqlc.narg(telefone) ELSE telefone END,
+    email           = CASE WHEN 'email' = ANY(@campos::text[]) THEN sqlc.narg(email) ELSE email END,
+    rg              = CASE WHEN 'rg' = ANY(@campos::text[]) THEN sqlc.narg(rg) ELSE rg END,
+    estado_civil    = CASE WHEN 'estadoCivil' = ANY(@campos::text[]) THEN sqlc.narg(estado_civil) ELSE estado_civil END,
+    profissao       = CASE WHEN 'profissao' = ANY(@campos::text[]) THEN sqlc.narg(profissao) ELSE profissao END,
+    endereco        = CASE WHEN 'endereco' = ANY(@campos::text[]) THEN sqlc.narg(endereco) ELSE endereco END,
+    cep             = CASE WHEN 'cep' = ANY(@campos::text[]) THEN sqlc.narg(cep) ELSE cep END,
+    numero_contrato = CASE WHEN 'numeroContrato' = ANY(@campos::text[]) THEN sqlc.narg(numero_contrato) ELSE numero_contrato END,
+    palavras_chave  = CASE WHEN 'palavrasChave' = ANY(@campos::text[]) THEN sqlc.narg(palavras_chave) ELSE palavras_chave END,
+    advogado_id     = CASE WHEN 'advogadoId' = ANY(@campos::text[]) THEN sqlc.narg(advogado_id) ELSE advogado_id END,
+    estagiario_id   = CASE WHEN 'estagiarioId' = ANY(@campos::text[]) THEN sqlc.narg(estagiario_id) ELSE estagiario_id END,
+    atualizado_em   = now()
+WHERE tenant_id = @tenant_id AND id = @id AND arquivado_em IS NULL;
+
+-- name: LigarContato :one
+-- achados = 1 quando pasta e contato são do tenant (senão 404). Repetir não duplica; o contato em outra pasta
+-- bate no UNIQUE (tenant_id, contato_id) e vira 409 (cenário 19).
+WITH alvo AS (
+    SELECT c.id AS cliente_id, ct.id AS contato_id
+    FROM clientes c
+    JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = @contato_id
+    WHERE c.tenant_id = @tenant_id AND c.id = @cliente_id AND c.arquivado_em IS NULL
+), ligado AS (
+    INSERT INTO clientes_contatos (tenant_id, cliente_id, contato_id)
+    SELECT @tenant_id, cliente_id, contato_id FROM alvo
+    ON CONFLICT (tenant_id, cliente_id, contato_id) DO NOTHING
+)
+SELECT count(*) AS achados FROM alvo;
+
+-- name: DesligarContato :execrows
+-- O contato e as conversas ficam; só a ligação sai (cenário 19). Pasta arquivada não aceita mudança.
+DELETE FROM clientes_contatos cc
+USING clientes c
+WHERE cc.tenant_id = @tenant_id AND cc.cliente_id = @cliente_id AND cc.contato_id = @contato_id
+  AND c.tenant_id = cc.tenant_id AND c.id = cc.cliente_id AND c.arquivado_em IS NULL;

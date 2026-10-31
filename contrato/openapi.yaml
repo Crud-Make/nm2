@@ -823,6 +823,46 @@ components:
         advogado: { $ref: "#/components/schemas/Responsavel" }
         estagiario: { $ref: "#/components/schemas/Responsavel" }
         processos: { type: integer, description: processos dos contatos ligados ao cliente }
+    UrgenciaCliente:
+      type: string
+      description: urgência em 4 níveis (spec 031, cenário 15)
+      enum: [sem_pressa, normal, alta, urgente]
+    ContatoDaPasta:
+      type: object
+      required: [id, nome, canal]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        canal: { type: string, description: "whatsapp ou instagram" }
+    PastaCliente:
+      type: object
+      description: a pasta /controladoria/:id (spec 031-B)
+      required: [id, nome, area, status, urgencia, contatos, criadoEm, atualizadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        area: { $ref: "#/components/schemas/AreaCliente" }
+        status: { $ref: "#/components/schemas/StatusCliente" }
+        urgencia: { $ref: "#/components/schemas/UrgenciaCliente" }
+        titulo: { type: string, description: "vazio: a tela mostra o nome em cinza" }
+        descricao: { type: string }
+        prazoEstimado: { type: string, format: date }
+        cpfCnpj: { type: string, description: "só dígitos" }
+        nascimento: { type: string, format: date }
+        telefone: { type: string }
+        email: { type: string }
+        rg: { type: string }
+        estadoCivil: { type: string }
+        profissao: { type: string }
+        endereco: { type: string }
+        cep: { type: string }
+        numeroContrato: { type: string }
+        palavrasChave: { type: string }
+        advogado: { $ref: "#/components/schemas/Responsavel" }
+        estagiario: { $ref: "#/components/schemas/Responsavel" }
+        contatos: { type: array, items: { $ref: "#/components/schemas/ContatoDaPasta" } }
+        criadoEm: { type: string, format: date-time }
+        atualizadoEm: { type: string, format: date-time }
     TipoAudiencia:
       type: string
       description: os 8 tipos fixos (spec 033, cenário 1)
@@ -6216,6 +6256,80 @@ paths:
   /v1/clientes/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verCliente
+      summary: A pasta do cliente com cabeçalho, dados pessoais e contatos ligados (spec 031, cenários 15, 18, 19 e 23); de outro escritório, arquivada ou inexistente, 404
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a pasta é tela da equipe; o agente chega ao cliente pela consulta da spec 026
+      responses:
+        "200":
+          description: A pasta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PastaCliente" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    patch:
+      operationId: editarCliente
+      summary: Grava um ou mais campos da pasta ao sair do campo; vale a última gravação (spec 031, cenários 16, 17, 44 e 46)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: mudar status e dados da pasta é da equipe (spec 031, A DEFINIR 13)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              description: "só os campos enviados mudam; null limpa o campo (menos nome, area, status e urgencia)"
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 200 }
+                area: { $ref: "#/components/schemas/AreaCliente" }
+                status: { $ref: "#/components/schemas/StatusCliente" }
+                urgencia: { $ref: "#/components/schemas/UrgenciaCliente" }
+                titulo: { type: [string, "null"], maxLength: 200 }
+                descricao: { type: [string, "null"], maxLength: 2000 }
+                prazoEstimado: { type: [string, "null"], format: date }
+                cpfCnpj: { type: [string, "null"], maxLength: 20, description: "11 ou 14 dígitos com dígito verificador conferido" }
+                nascimento: { type: [string, "null"], format: date }
+                telefone: { type: [string, "null"], maxLength: 30 }
+                email: { type: [string, "null"], maxLength: 200 }
+                rg: { type: [string, "null"], maxLength: 30 }
+                estadoCivil: { type: [string, "null"], maxLength: 40 }
+                profissao: { type: [string, "null"], maxLength: 100 }
+                endereco: { type: [string, "null"], maxLength: 300 }
+                cep: { type: [string, "null"], maxLength: 10 }
+                numeroContrato: { type: [string, "null"], maxLength: 60 }
+                palavrasChave: { type: [string, "null"], maxLength: 300 }
+                advogadoId: { type: [string, "null"], format: uuid }
+                estagiarioId: { type: [string, "null"], format: uuid }
+            example: { status: "em_andamento" }
+      responses:
+        "200":
+          description: A pasta gravada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PastaCliente" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Campo inválido (área, status, urgência, CPF/CNPJ, data, responsável); o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
     delete:
       operationId: arquivarCliente
       summary: Arquiva a pasta (some da carteira e fica no banco, spec 031, cenário 12); de outro escritório ou já arquivada, 404
@@ -6229,6 +6343,43 @@ paths:
       x-agente-motivo: tirar pasta da carteira é decisão da equipe
       responses:
         "204": { description: Arquivada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/contatos/{contatoId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: contatoId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: ligarContatoCliente
+      summary: Liga um contato do WhatsApp ou Instagram à pasta; repetir não duplica (spec 031, cenário 19); contato já em outra pasta, 409
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: quem é o cliente de cada conversa a equipe confere; a consulta do agente (spec 026) só lê a ligação
+      responses:
+        "204": { description: Ligado (ou já estava) }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: desligarContatoCliente
+      summary: Desliga o contato da pasta; o contato e as conversas ficam (spec 031, cenário 19); pasta ou ligação inexistente, 404
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: decisão da equipe, como ligar
+      responses:
+        "204": { description: Desligado }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
