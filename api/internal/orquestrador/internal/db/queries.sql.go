@@ -86,7 +86,7 @@ type CriarPropostaParams struct {
 	Motivo     string
 }
 
-// Mesmo fato já aberto ou recusado para a regra (uq_propostas_fato): nenhuma linha (pgx.ErrNoRows), cenários 6 e 11.
+// Mesmo fato já aberto, aprovado ou recusado para a regra (uq_propostas_fato): nenhuma linha (pgx.ErrNoRows), cenários 6 e 11.
 func (q *Queries) CriarProposta(ctx context.Context, arg CriarPropostaParams) (Proposta, error) {
 	row := q.db.QueryRow(ctx, criarProposta,
 		arg.TenantID,

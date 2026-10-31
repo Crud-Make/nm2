@@ -61,7 +61,7 @@ func decidir(t *testing.T, q *db.Queries, p db.Proposta, status string) error {
 	return err
 }
 
-func TestPropostaUmaPorFatoENadaDepoisDeRecusada(t *testing.T) {
+func TestPropostaUmaPorFatoENadaDepoisDeDecidida(t *testing.T) {
 	tx, q := emTx(t)
 	b := novaBase(t, tx)
 	fato := uuidNovo(t, tx)
@@ -78,6 +78,18 @@ func TestPropostaUmaPorFatoENadaDepoisDeRecusada(t *testing.T) {
 	}
 	if _, err := criar(t, q, b, fato); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("depois de recusada não propõe de novo, veio %v", err)
+	}
+
+	aprovado := uuidNovo(t, tx)
+	pa, err := criar(t, q, b, aprovado)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := decidir(t, q, pa, "aprovada"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := criar(t, q, b, aprovado); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("depois de aprovada não propõe de novo, veio %v", err)
 	}
 
 	outro := uuidNovo(t, tx)

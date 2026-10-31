@@ -1,7 +1,7 @@
 -- Spec 044 ("Dados"). Dono: orquestrador. O tipo de aviso proposta_do_agente não precisa de migration: avisos.tipo é
 -- validado no Go (0045), sem CHECK.
--- Um único índice parcial cobre os cenários 11 e 6: uma proposta aberta por fato e, depois de recusada, nenhuma nova
--- para o mesmo fato. Aprovada ou "não se aplica" libera o fato para uma proposta futura.
+-- Um único índice parcial cobre os cenários 11 e 6: uma proposta aberta por fato e, depois de aprovada ou recusada,
+-- nenhuma nova para o mesmo fato (a resposta do cliente à ação aprovada não gera outra). Só "não se aplica" libera.
 -- conversas não tem UNIQUE (tenant_id, id): conversa_id referencia só o id (como 0064).
 
 -- +goose Up
@@ -26,7 +26,7 @@ CREATE TABLE propostas (
     CHECK ((status = 'aberta') = (decidida_em IS NULL))
 );
 CREATE UNIQUE INDEX uq_propostas_fato ON propostas (tenant_id, regra, fato_id)
-    WHERE status IN ('aberta', 'recusada');
+    WHERE status IN ('aberta', 'aprovada', 'recusada');
 CREATE INDEX idx_propostas_status ON propostas (tenant_id, status, criada_em);
 
 -- Auditoria: evento_id sem FK porque eventos são apagados em 30 dias (0073).

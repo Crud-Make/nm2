@@ -1,5 +1,5 @@
 -- name: CriarProposta :one
--- Mesmo fato já aberto ou recusado para a regra (uq_propostas_fato): nenhuma linha (pgx.ErrNoRows), cenários 6 e 11.
+-- Mesmo fato já aberto, aprovado ou recusado para a regra (uq_propostas_fato): nenhuma linha (pgx.ErrNoRows), cenários 6 e 11.
 INSERT INTO propostas (tenant_id, regra, fato_id, cliente_id, conversa_id, ferramenta, motivo)
 VALUES (@tenant_id, @regra, @fato_id, @cliente_id, sqlc.narg(conversa_id), @ferramenta, @motivo)
 ON CONFLICT DO NOTHING
