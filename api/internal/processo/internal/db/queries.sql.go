@@ -1604,8 +1604,8 @@ type SomarMovimentacoesDoPainelRow struct {
 	Analisadas       int32
 }
 
-// Spec 042. dia = recebimento em São Paulo. de e ate nulos = período tudo. Os prazos acompanham a chegada
-// da movimentação, para o seletor do Painel mudar esses números também (cenário 3).
+// Spec 042. dia = recebimento em São Paulo. de e ate nulos = período tudo. Os prazos não seguem o período,
+// como no NM ONE (painel_movimentacoes conta prazos sobre a base inteira): prazo vencido nunca some do cartão.
 func (q *Queries) SomarMovimentacoesDoPainel(ctx context.Context, arg SomarMovimentacoesDoPainelParams) (SomarMovimentacoesDoPainelRow, error) {
 	row := q.db.QueryRow(ctx, somarMovimentacoesDoPainel,
 		arg.Hoje,
@@ -1634,18 +1634,13 @@ SELECT count(*) FILTER (WHERE pz.data_limite < $1 AND pz.cumprido_em IS NULL)::i
        count(*) FILTER (WHERE pz.data_limite BETWEEN $1::date AND $1::date + 7
                           AND pz.cumprido_em IS NULL)::int AS proximos_7,
        count(*) FILTER (WHERE pz.cumprido_em IS NULL)::int AS abertos
-FROM movimentacoes m
-JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
-WHERE m.tenant_id = $2
-  AND ($3::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date >= $3)
-  AND ($4::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date <= $4)
+FROM prazos pz
+WHERE pz.tenant_id = $2
 `
 
 type SomarPrazosDoPainelParams struct {
 	Hoje     pgtype.Date
 	TenantID pgtype.UUID
-	De       pgtype.Date
-	Ate      pgtype.Date
 }
 
 type SomarPrazosDoPainelRow struct {
@@ -1658,12 +1653,7 @@ type SomarPrazosDoPainelRow struct {
 }
 
 func (q *Queries) SomarPrazosDoPainel(ctx context.Context, arg SomarPrazosDoPainelParams) (SomarPrazosDoPainelRow, error) {
-	row := q.db.QueryRow(ctx, somarPrazosDoPainel,
-		arg.Hoje,
-		arg.TenantID,
-		arg.De,
-		arg.Ate,
-	)
+	row := q.db.QueryRow(ctx, somarPrazosDoPainel, arg.Hoje, arg.TenantID)
 	var i SomarPrazosDoPainelRow
 	err := row.Scan(
 		&i.Vencidos,

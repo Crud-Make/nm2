@@ -13,6 +13,7 @@ import (
 )
 
 // Spec 042, cenários 3, 6 e 7: período, fuso de São Paulo e isolamento entre escritórios.
+// Os prazos não seguem o período: o vencido conta em "hoje" e em "7" também.
 
 func TestPainel_PeriodoFusoEIsolamento(t *testing.T) {
 	pool := testebanco.Pool(t)
@@ -27,8 +28,8 @@ func TestPainel_PeriodoFusoEIsolamento(t *testing.T) {
 		vencidos, vencemHoje, ouAmanha   int
 		dias, tjba, trt                  int
 	}{
-		{"hoje", 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0},
-		{"7", 1, 2, 1, 1, 1, 0, 1, 2, 2, 2, 0},
+		{"hoje", 1, 1, 1, 0, 0, 1, 1, 2, 1, 1, 0},
+		{"7", 1, 2, 1, 1, 1, 1, 1, 2, 2, 2, 0},
 		{"tudo", 1, 2, 1, 1, 2, 1, 1, 2, 3, 2, 1},
 	} {
 		p, err := LerPainel(t.Context(), pool, a, c.periodo, agora)

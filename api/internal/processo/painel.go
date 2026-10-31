@@ -122,7 +122,7 @@ func buscarPainel(ctx context.Context, q *db.Queries, r recorte) (brutoPainel, e
 	if b.mov, err = q.SomarMovimentacoesDoPainel(ctx, mov); err != nil {
 		return b, fmt.Errorf("somar movimentações: %w", err)
 	}
-	pz := db.SomarPrazosDoPainelParams{Hoje: r.hoje, TenantID: r.tenant, De: r.de, Ate: r.ate}
+	pz := db.SomarPrazosDoPainelParams{Hoje: r.hoje, TenantID: r.tenant}
 	if b.prazos, err = q.SomarPrazosDoPainel(ctx, pz); err != nil {
 		return b, fmt.Errorf("somar prazos: %w", err)
 	}
