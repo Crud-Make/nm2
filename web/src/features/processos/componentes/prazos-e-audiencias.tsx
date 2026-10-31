@@ -1,0 +1,205 @@
+import { cn } from "cn";
+
+import type { components } from "@/api/esquema";
+import { Button } from "@/ui/button";
+import { EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+
+import { usePainel, usePrazosEmAberto } from "../api/processos";
+import { useCumprirPrazo } from "../api/linha-do-tempo";
+import type { BuscaDeProcessos } from "../busca";
+import { dataBr, formatarCnj, rotuloDoTipo } from "../formatacao";
+import type { TipoDeMovimentacao } from "../tipos";
+
+type Prazo = components["schemas"]["PrazoEmAberto"];
+type Painel = components["schemas"]["PainelProcessos"];
+
+const TIPOS = new Set([
+  "decisao",
+  "despacho",
+  "sentenca",
+  "acordao",
+  "audiencia_marcada",
+  "intimacao",
+  "juntada",
+  "outro",
+]);
+
+export function PrazosEAudiencias(p: { aoNavegar: (m: Partial<BuscaDeProcessos>) => void }) {
+  const painel = usePainel("tudo");
+  const lista = usePrazosEmAberto();
+  if (painel.isPending || lista.isPending) return <Esqueleto className="h-40" />;
+  if (painel.isError || lista.isError) {
+    return (
+      <EstadoErro
+        mensagem="Não foi possível carregar os prazos. Tente de novo."
+        aoTentar={() => {
+          void painel.refetch();
+          void lista.refetch();
+        }}
+      />
+    );
+  }
+  return <Corpo painel={painel.data} itens={lista.data.itens} aoNavegar={p.aoNavegar} />;
+}
+
+function Corpo(p: {
+  painel: Painel;
+  itens: Prazo[];
+  aoNavegar: (m: Partial<BuscaDeProcessos>) => void;
+}) {
+  const irLista = () =>
+    p.aoNavegar({ area: "movimentacoes", leitura: undefined, prazo: undefined });
+  return (
+    <div className="space-y-4">
+      <Cartoes painel={p.painel} aoVerNovas={irLista} />
+      <Lista
+        itens={p.itens}
+        total={p.painel.prazos.abertos}
+        aoAbrir={(id) => p.aoNavegar({ area: "processos", aberto: id, novo: undefined })}
+      />
+    </div>
+  );
+}
+
+function Cartoes(p: { painel: Painel; aoVerNovas: () => void }) {
+  const { prazos, leitura, processos } = p.painel;
+  const itens = [
+    [
+      "Prazos atrasados",
+      prazos.vencidos,
+      "text-destructive",
+      "passaram da data e ninguém marcou como cumprido",
+    ],
+    [
+      "Vencem hoje ou amanhã",
+      prazos.vencemHojeOuAmanha,
+      "text-destructive",
+      "precisam sair do papel agora",
+    ],
+    ["Nos próximos 7 dias", prazos.proximos7, "text-primary", "dá para planejar a semana"],
+    [
+      "Processos parados",
+      processos.parados,
+      "text-muted-foreground",
+      `de ${processos.emAndamento} em andamento no escritório`,
+    ],
+  ] as const;
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      {itens.map(([titulo, quantos, tom, descricao]) => (
+        <Cartao key={titulo} titulo={titulo} quantos={quantos} tom={tom} descricao={descricao} />
+      ))}
+      <Cartao
+        titulo="Movimentações novas"
+        quantos={leitura.naoLidas}
+        tom="text-primary"
+        descricao="chegaram dos tribunais e ninguém abriu"
+        aoClicar={p.aoVerNovas}
+      />
+    </div>
+  );
+}
+
+function Cartao(p: {
+  titulo: string;
+  quantos: number;
+  tom: string;
+  descricao: string;
+  aoClicar?: () => void;
+}) {
+  const miolo = (
+    <>
+      <span className="text-[11px] text-muted-foreground">{p.titulo}</span>
+      <p
+        className={cn(
+          "text-3xl font-semibold tabular-nums",
+          p.quantos > 0 ? p.tom : "text-muted-foreground/60",
+        )}
+      >
+        {p.quantos}
+      </p>
+      <p className="mt-1 text-[11px] text-muted-foreground">{p.descricao}</p>
+    </>
+  );
+  const classe = "rounded-xl border p-4 text-left";
+  if (p.aoClicar === undefined) return <div className={classe}>{miolo}</div>;
+  return (
+    <button type="button" className={cn(classe, "hover:bg-muted/40")} onClick={p.aoClicar}>
+      {miolo}
+    </button>
+  );
+}
+
+function Lista({
+  itens,
+  total,
+  aoAbrir,
+}: {
+  itens: Prazo[];
+  total: number;
+  aoAbrir: (id: string) => void;
+}) {
+  return (
+    <section className="overflow-hidden rounded-xl border">
+      <div className="flex items-center justify-between border-b px-4 py-3">
+        <div>
+          <p className="text-sm font-semibold">Prazos em aberto</p>
+          <p className="text-[11px] text-muted-foreground">Do mais apertado ao mais folgado</p>
+        </div>
+        <span className="text-xs text-muted-foreground tabular-nums">{total}</span>
+      </div>
+      {itens.length === 0 ? (
+        <EstadoVazio titulo="Nenhum prazo em aberto">
+          Quando um aviso trouxer prazo, a data limite aparece aqui.
+        </EstadoVazio>
+      ) : (
+        itens.map((prazo) => (
+          <Linha key={prazo.id} prazo={prazo} aoAbrir={() => aoAbrir(prazo.processoId)} />
+        ))
+      )}
+    </section>
+  );
+}
+
+function Linha({ prazo, aoAbrir }: { prazo: Prazo; aoAbrir: () => void }) {
+  const titulo = prazo.resumoEquipe || nomeDoTipo(prazo.tipo) || "Providência a definir";
+  return (
+    <div className="flex items-center gap-3 border-b px-4 py-3 last:border-b-0">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{titulo}</p>
+        <p className="truncate text-[11px] text-muted-foreground">
+          {formatarCnj(prazo.numeroCnj)}
+          {prazo.parteContraria ? ` · ${prazo.parteContraria}` : ""}
+        </p>
+      </div>
+      <p className="text-xs text-muted-foreground tabular-nums">
+        {dataBr(prazo.dataLimite)} · {prazo.dias}d {prazo.corrido ? "corridos" : "úteis"}
+      </p>
+      <Cumprir id={prazo.id} />
+      <span className="text-[11px] text-muted-foreground">Manifestação ainda não disponível</span>
+      <Button variante="fantasma" className="h-8 px-2" onClick={aoAbrir}>
+        Abrir o processo
+      </Button>
+    </div>
+  );
+}
+
+function Cumprir({ id }: { id: string }) {
+  const cumprir = useCumprirPrazo(id);
+  return (
+    <Button
+      variante="contorno"
+      className="h-8"
+      disabled={cumprir.isPending}
+      onClick={() => void cumprir.mutate()}
+    >
+      Cumpri
+    </Button>
+  );
+}
+
+function nomeDoTipo(tipo: string | undefined): string {
+  if (tipo === undefined || tipo === "") return "";
+  if (TIPOS.has(tipo)) return rotuloDoTipo(tipo as TipoDeMovimentacao);
+  return tipo;
+}

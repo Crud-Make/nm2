@@ -26,12 +26,13 @@ import { TelaDoAgente, validarBuscaDoAgente, type BuscaDoAgente } from "@/featur
 import { TelaDoConhecimento } from "@/features/conhecimento";
 import { TelaDeChaves } from "@/features/chaves";
 import { CentralDeAvisos } from "@/features/avisos";
-import { TelaDeProcessos, validarBuscaDeProcessos } from "@/features/processos";
+import { validarBuscaDeProcessos } from "@/features/processos";
 import { PaginaDoMinutoNM } from "@/features/minutonm";
 import { EditorDaMinuta } from "@/features/minutonm/editor";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
 import { ErroDaRota } from "./erro-da-rota";
+import { PaginaDeProcessos } from "./pagina-de-processos";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
 import { Layout } from "./layout";
 
@@ -200,7 +201,7 @@ const processos = createRoute({
   component: function RotaProcessos() {
     const navegar = processos.useNavigate();
     const busca = processos.useSearch();
-    return <TelaDeProcessos busca={busca} aoNavegar={(search) => void navegar({ search })} />;
+    return <PaginaDeProcessos busca={busca} aoNavegar={(search) => void navegar({ search })} />;
   },
 });
 

@@ -10,6 +10,7 @@ import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
 import type { paths } from "@/api/esquema";
 
+import type { Periodo } from "../busca";
 import type { Situacao } from "../tipos";
 
 export interface FiltrosDaLista {
@@ -26,6 +27,8 @@ export const chaves = {
   raiz: ["processos"] as const,
   lista: (filtros: FiltrosDaLista) => ["processos", "lista", filtros] as const,
   ficha: (id: string) => ["processos", "ficha", id] as const,
+  painel: (periodo: string) => ["processos", "painel", periodo] as const,
+  prazos: ["processos", "prazos"] as const,
   contatos: (busca: string) => ["processos", "contatos", busca] as const,
 };
 
@@ -110,5 +113,24 @@ export function useContatos(busca: string) {
         "buscar contatos",
       ),
     enabled: busca.length >= 2,
+  });
+}
+
+export function usePainel(periodo: Periodo) {
+  return useQuery({
+    queryKey: chaves.painel(periodo),
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/processos/painel", { params: { query: { periodo } } }),
+        "ler painel",
+      ),
+  });
+}
+
+export function usePrazosEmAberto() {
+  return useQuery({
+    queryKey: chaves.prazos,
+    queryFn: async () =>
+      exigir(await cliente.GET("/v1/processos/prazos"), "listar prazos em aberto"),
   });
 }

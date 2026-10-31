@@ -82,6 +82,14 @@ describe("useTempoReal", () => {
     ]);
   });
 
+  it("movimentação nova relê o painel e a lista, sem abrir outra conexão", () => {
+    const { fonte, chaves } = montar();
+    fonte.abrir();
+    fonte.avisar(JSON.stringify({ tipo: "movimentacao.recebida.v1", conversaId: null }));
+    expect(chaves()).toEqual([["processos"], ["movimentacoes"]]);
+    expect(EventSourceFalso.abertos).toHaveLength(1);
+  });
+
   it.each([
     ["texto que não é JSON", "{quebrado"],
     ["JSON que não é objeto", "42"],

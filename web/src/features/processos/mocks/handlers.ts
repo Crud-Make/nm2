@@ -25,6 +25,7 @@ export function criarHandlersDeProcessos({ latencia = 0 }: { latencia?: number }
   const fichas = criarFichas();
   const movimentacoes = () => fichas.flatMap((f) => f.linhaDoTempo);
   return [
+    ...handlersDoPainel(fichas, latencia),
     ...handlersDaLista(fichas, latencia),
     ...handlersDaFicha(fichas, latencia),
     ...handlersDaLinhaDoTempo(fichas, movimentacoes, latencia),
@@ -176,6 +177,59 @@ function dataLimite(dias: number, corrido: boolean): string {
     if (corrido || (d.getDay() !== 0 && d.getDay() !== 6)) restantes -= 1;
   }
   return d.toISOString().slice(0, 10);
+}
+
+function handlersDoPainel(fichas: FichaProcesso[], latencia: number) {
+  return [
+    http.get("*/v1/processos/painel", async ({ request }) => {
+      await delay(latencia);
+      const periodo = new URL(request.url).searchParams.get("periodo") ?? "30";
+      return HttpResponse.json(numerosDoPainel(periodo));
+    }),
+    http.get("*/v1/processos/prazos", async () => {
+      await delay(latencia);
+      return HttpResponse.json({ itens: prazosDeExemplo(fichas) });
+    }),
+  ];
+}
+
+function numerosDoPainel(periodo: string) {
+  const vazio = periodo === "hoje";
+  return {
+    chegaram: { hoje: vazio ? 0 : 2, seteDias: vazio ? 0 : 5 },
+    leitura: { naoLidas: vazio ? 0 : 3, aConferir: vazio ? 0 : 1, analisadas: vazio ? 0 : 4 },
+    prazos: {
+      vencidos: 2,
+      vencemHoje: 1,
+      vencemHojeOuAmanha: 2,
+      vencemEm3: 3,
+      proximos7: 4,
+      abertos: 6,
+    },
+    porDia: vazio ? [] : [{ dia: "2026-10-30", total: 2 }],
+    porTribunal: vazio ? [] : [{ tribunal: "TJBA", total: 2 }],
+    porTipo: vazio ? [] : [{ tipo: "intimacao", total: 2 }],
+    processos: { parados: 1, emAndamento: 8 },
+  };
+}
+
+function prazosDeExemplo(fichas: FichaProcesso[]) {
+  const ficha = fichas[0];
+  if (ficha === undefined) return [];
+  return [
+    {
+      id: "50000000-0000-4000-8000-000000000009",
+      movimentacaoId: ficha.linhaDoTempo[0]?.id ?? ficha.id,
+      processoId: ficha.id,
+      numeroCnj: ficha.numeroCnj,
+      parteContraria: ficha.parteContraria,
+      dataLimite: "2026-10-28",
+      dias: 5,
+      corrido: false,
+      tipo: "intimacao",
+      resumoEquipe: "Contestar o aviso",
+    },
+  ];
 }
 
 function handlersDoPrazo(movimentacoes: () => Movimentacao[], latencia: number) {

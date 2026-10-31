@@ -19,7 +19,13 @@ const [comPrazo] = criarFichas();
 
 function Tela({ inicial }: { inicial: BuscaDeProcessos }) {
   const [busca, setBusca] = useState(inicial);
-  return <TelaDeProcessos busca={busca} aoNavegar={setBusca} />;
+  return (
+    <TelaDeProcessos
+      busca={busca}
+      aoNavegar={setBusca}
+      movimentacoes={<p>Lista de movimentações</p>}
+    />
+  );
 }
 
 function montar(inicial: BuscaDeProcessos = {}) {
@@ -43,7 +49,7 @@ describe("formatação", () => {
 
 describe("lista de processos", () => {
   it("mostra número formatado, cliente, tribunal, dias parado e próximo prazo", async () => {
-    montar();
+    montar({ area: "processos" });
     const lista = await screen.findByRole("list");
     expect(within(lista).getByText(formatarCnj(comPrazo?.numeroCnj ?? ""))).toBeTruthy();
     expect(within(lista).getByText("Cliente Exemplo Um")).toBeTruthy();
@@ -54,13 +60,13 @@ describe("lista de processos", () => {
   });
 
   it("filtro sem cliente esconde quem já tem cliente", async () => {
-    montar({ semCliente: 1 });
+    montar({ area: "processos", semCliente: 1 });
     await screen.findByText("sem cliente");
     expect(screen.queryByText("Cliente Exemplo Um")).toBeNull();
   });
 
   it("filtro sem resultado diz o que fazer", async () => {
-    montar({ situacao: "arquivado" });
+    montar({ area: "processos", situacao: "arquivado" });
     expect(await screen.findByText("Nenhum processo com estes filtros")).toBeTruthy();
   });
 });

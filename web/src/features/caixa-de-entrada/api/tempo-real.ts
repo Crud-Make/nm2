@@ -7,7 +7,9 @@ import { chaves } from "./chaves";
 const ROTA = "/v1/eventos";
 
 // o servidor manda {tipo, conversaId} (decisão 005: zod na borda do SSE)
-const esquemaDoAviso = z.object({ tipo: z.string(), conversaId: z.string() });
+const esquemaDoAviso = z
+  .object({ tipo: z.string(), conversaId: z.string().nullish() })
+  .refine((aviso) => aviso.tipo === "movimentacao.recebida.v1" || (aviso.conversaId ?? "") !== "");
 
 type Aviso = z.infer<typeof esquemaDoAviso>;
 
@@ -23,6 +25,12 @@ function lerAviso(dado: unknown): Aviso | undefined {
 }
 
 function aplicarAviso(queryClient: QueryClient, aviso: Aviso) {
+  if (aviso.tipo === "movimentacao.recebida.v1") {
+    void queryClient.invalidateQueries({ queryKey: ["processos"] });
+    void queryClient.invalidateQueries({ queryKey: ["movimentacoes"] });
+    return;
+  }
+  if (aviso.conversaId == null || aviso.conversaId === "") return;
   void queryClient.invalidateQueries({ queryKey: chaves.listas });
   void queryClient.invalidateQueries({ queryKey: chaves.contagens });
   // a chave da conversa é prefixo das mensagens dela

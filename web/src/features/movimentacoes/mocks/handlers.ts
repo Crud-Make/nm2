@@ -62,7 +62,12 @@ function handlersDeLeitura(itens: Movimentacao[], latencia: number) {
     http.get("*/v1/movimentacoes", async ({ request }) => {
       await delay(latencia);
       const busca = new URL(request.url).searchParams;
-      const filtradas = itens.filter((m) => busca.get("semCliente") !== "true" || !m.cliente);
+      const filtradas = itens.filter((m) => {
+        if (busca.get("semCliente") === "true" && m.cliente) return false;
+        if (busca.get("leitura") === "naoLidas" && m.leitura?.situacao === "lida") return false;
+        if (busca.get("prazo") === "com" && m.prazo === undefined) return false;
+        return true;
+      });
       const inicio = Number(busca.get("cursor") ?? 0);
       const fim = inicio + TAMANHO_DA_PAGINA;
       return HttpResponse.json({
