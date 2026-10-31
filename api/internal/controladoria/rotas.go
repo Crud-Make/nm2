@@ -18,7 +18,7 @@ const corpoMaxCriar = 4096
 // errCorpoGrande vira 413: corpo sem Content-Length que passou do limite na leitura.
 var errCorpoGrande = errors.New("corpo grande demais")
 
-// Rotas entrega a carteira da Controladoria (spec 031-A), protegida por sessão, papel e limite por sessão.
+// Rotas entrega a carteira e a pasta da Controladoria (spec 031-A e 031-B), protegida por sessão, papel e limite por sessão.
 func Rotas(v sessao.Validador, b Banco, nomes Nomes) []rota.Rota {
 	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
@@ -27,7 +27,11 @@ func Rotas(v sessao.Validador, b Banco, nomes Nomes) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/clientes", Handler: proteger(120, listarHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/clientes", Handler: limitarCorpo(corpoMaxCriar, proteger(60, criarHTTP(b, nomes)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/clientes/resumo", Handler: proteger(120, resumoHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/clientes/{id}", Handler: proteger(120, verHTTP(b))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/clientes/{id}", Handler: limitarCorpo(corpoMaxEditar, proteger(120, editarHTTP(b)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/clientes/{id}", Handler: proteger(60, arquivarHTTP(b))},
+		{Metodo: http.MethodPut, Caminho: "/v1/clientes/{id}/contatos/{contatoId}", Handler: proteger(60, ligarContatoHTTP(b))},
+		{Metodo: http.MethodDelete, Caminho: "/v1/clientes/{id}/contatos/{contatoId}", Handler: proteger(60, desligarContatoHTTP(b))},
 	}
 }
 

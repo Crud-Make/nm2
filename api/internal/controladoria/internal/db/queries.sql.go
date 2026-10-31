@@ -181,6 +181,142 @@ func (q *Queries) CriarCliente(ctx context.Context, arg CriarClienteParams) (Cri
 	return i, err
 }
 
+const desligarContato = `-- name: DesligarContato :execrows
+DELETE FROM clientes_contatos cc
+USING clientes c
+WHERE cc.tenant_id = $1 AND cc.cliente_id = $2 AND cc.contato_id = $3
+  AND c.tenant_id = cc.tenant_id AND c.id = cc.cliente_id AND c.arquivado_em IS NULL
+`
+
+type DesligarContatoParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+	ContatoID pgtype.UUID
+}
+
+// O contato e as conversas ficam; só a ligação sai (cenário 19). Pasta arquivada não aceita mudança.
+func (q *Queries) DesligarContato(ctx context.Context, arg DesligarContatoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, desligarContato, arg.TenantID, arg.ClienteID, arg.ContatoID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const editarPasta = `-- name: EditarPasta :execrows
+UPDATE clientes SET
+    nome            = CASE WHEN 'nome' = ANY($1::text[]) THEN $2::text ELSE nome END,
+    area            = CASE WHEN 'area' = ANY($1::text[]) THEN $3 ELSE area END,
+    status          = CASE WHEN 'status' = ANY($1::text[]) THEN $4::text ELSE status END,
+    urgencia        = CASE WHEN 'urgencia' = ANY($1::text[]) THEN $5::text ELSE urgencia END,
+    titulo          = CASE WHEN 'titulo' = ANY($1::text[]) THEN $6 ELSE titulo END,
+    descricao       = CASE WHEN 'descricao' = ANY($1::text[]) THEN $7 ELSE descricao END,
+    prazo_estimado  = CASE WHEN 'prazoEstimado' = ANY($1::text[]) THEN $8 ELSE prazo_estimado END,
+    cpf_cnpj        = CASE WHEN 'cpfCnpj' = ANY($1::text[]) THEN $9 ELSE cpf_cnpj END,
+    nascimento      = CASE WHEN 'nascimento' = ANY($1::text[]) THEN $10 ELSE nascimento END,
+    telefone        = CASE WHEN 'telefone' = ANY($1::text[]) THEN $11 ELSE telefone END,
+    email           = CASE WHEN 'email' = ANY($1::text[]) THEN $12 ELSE email END,
+    rg              = CASE WHEN 'rg' = ANY($1::text[]) THEN $13 ELSE rg END,
+    estado_civil    = CASE WHEN 'estadoCivil' = ANY($1::text[]) THEN $14 ELSE estado_civil END,
+    profissao       = CASE WHEN 'profissao' = ANY($1::text[]) THEN $15 ELSE profissao END,
+    endereco        = CASE WHEN 'endereco' = ANY($1::text[]) THEN $16 ELSE endereco END,
+    cep             = CASE WHEN 'cep' = ANY($1::text[]) THEN $17 ELSE cep END,
+    numero_contrato = CASE WHEN 'numeroContrato' = ANY($1::text[]) THEN $18 ELSE numero_contrato END,
+    palavras_chave  = CASE WHEN 'palavrasChave' = ANY($1::text[]) THEN $19 ELSE palavras_chave END,
+    advogado_id     = CASE WHEN 'advogadoId' = ANY($1::text[]) THEN $20 ELSE advogado_id END,
+    estagiario_id   = CASE WHEN 'estagiarioId' = ANY($1::text[]) THEN $21 ELSE estagiario_id END,
+    atualizado_em   = now()
+WHERE tenant_id = $22 AND id = $23 AND arquivado_em IS NULL
+`
+
+type EditarPastaParams struct {
+	Campos         []string
+	Nome           string
+	Area           pgtype.Text
+	Status         string
+	Urgencia       string
+	Titulo         pgtype.Text
+	Descricao      pgtype.Text
+	PrazoEstimado  pgtype.Date
+	CpfCnpj        pgtype.Text
+	Nascimento     pgtype.Date
+	Telefone       pgtype.Text
+	Email          pgtype.Text
+	Rg             pgtype.Text
+	EstadoCivil    pgtype.Text
+	Profissao      pgtype.Text
+	Endereco       pgtype.Text
+	Cep            pgtype.Text
+	NumeroContrato pgtype.Text
+	PalavrasChave  pgtype.Text
+	AdvogadoID     pgtype.UUID
+	EstagiarioID   pgtype.UUID
+	TenantID       pgtype.UUID
+	ID             pgtype.UUID
+}
+
+// Só os campos listados em @campos mudam; o resto fica (cenário 16). Um UPDATE só: vale a última gravação (cenário 46).
+func (q *Queries) EditarPasta(ctx context.Context, arg EditarPastaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, editarPasta,
+		arg.Campos,
+		arg.Nome,
+		arg.Area,
+		arg.Status,
+		arg.Urgencia,
+		arg.Titulo,
+		arg.Descricao,
+		arg.PrazoEstimado,
+		arg.CpfCnpj,
+		arg.Nascimento,
+		arg.Telefone,
+		arg.Email,
+		arg.Rg,
+		arg.EstadoCivil,
+		arg.Profissao,
+		arg.Endereco,
+		arg.Cep,
+		arg.NumeroContrato,
+		arg.PalavrasChave,
+		arg.AdvogadoID,
+		arg.EstagiarioID,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const ligarContato = `-- name: LigarContato :one
+WITH alvo AS (
+    SELECT c.id AS cliente_id, ct.id AS contato_id
+    FROM clientes c
+    JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = $1
+    WHERE c.tenant_id = $2 AND c.id = $3 AND c.arquivado_em IS NULL
+), ligado AS (
+    INSERT INTO clientes_contatos (tenant_id, cliente_id, contato_id)
+    SELECT $2, cliente_id, contato_id FROM alvo
+    ON CONFLICT (tenant_id, cliente_id, contato_id) DO NOTHING
+)
+SELECT count(*) AS achados FROM alvo
+`
+
+type LigarContatoParams struct {
+	ContatoID pgtype.UUID
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+}
+
+// achados = 1 quando pasta e contato são do tenant (senão 404). Repetir não duplica; o contato em outra pasta
+// bate no UNIQUE (tenant_id, contato_id) e vira 409 (cenário 19).
+func (q *Queries) LigarContato(ctx context.Context, arg LigarContatoParams) (int64, error) {
+	row := q.db.QueryRow(ctx, ligarContato, arg.ContatoID, arg.TenantID, arg.ClienteID)
+	var achados int64
+	err := row.Scan(&achados)
+	return achados, err
+}
+
 const listarClientes = `-- name: ListarClientes :many
 
 SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia,
@@ -280,6 +416,46 @@ func (q *Queries) ListarClientes(ctx context.Context, arg ListarClientesParams) 
 	return items, nil
 }
 
+const listarContatosDaPasta = `-- name: ListarContatosDaPasta :many
+SELECT ct.id, ct.nome, ct.canal
+FROM clientes_contatos cc
+JOIN contatos ct ON ct.tenant_id = cc.tenant_id AND ct.id = cc.contato_id
+WHERE cc.tenant_id = $1 AND cc.cliente_id = $2
+ORDER BY cc.criado_em, ct.id
+`
+
+type ListarContatosDaPastaParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+}
+
+type ListarContatosDaPastaRow struct {
+	ID    pgtype.UUID
+	Nome  string
+	Canal string
+}
+
+// Os contatos ligados à pasta numa query só (cenário 19).
+func (q *Queries) ListarContatosDaPasta(ctx context.Context, arg ListarContatosDaPastaParams) ([]ListarContatosDaPastaRow, error) {
+	rows, err := q.db.Query(ctx, listarContatosDaPasta, arg.TenantID, arg.ClienteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarContatosDaPastaRow
+	for rows.Next() {
+		var i ListarContatosDaPastaRow
+		if err := rows.Scan(&i.ID, &i.Nome, &i.Canal); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const resumirClientes = `-- name: ResumirClientes :one
 SELECT count(*) AS total,
        count(*) FILTER (WHERE status <> 'concluido') AS ativas
@@ -298,5 +474,86 @@ func (q *Queries) ResumirClientes(ctx context.Context, tenantID pgtype.UUID) (Re
 	row := q.db.QueryRow(ctx, resumirClientes, tenantID)
 	var i ResumirClientesRow
 	err := row.Scan(&i.Total, &i.Ativas)
+	return i, err
+}
+
+const verPasta = `-- name: VerPasta :one
+SELECT c.id, c.tenant_id, c.nome, c.cpf_cnpj, c.nascimento, c.telefone, c.email, c.rg, c.estado_civil, c.profissao, c.endereco, c.cep, c.area, c.status, c.advogado_id, c.estagiario_id, c.numero_contrato, c.palavras_chave, c.titulo, c.descricao, c.prazo_estimado, c.urgencia, c.chave_idempotencia, c.arquivado_em, c.criado_em, c.atualizado_em, adv.nome AS advogado_nome, est.nome AS estagiario_nome
+FROM clientes c
+LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
+LEFT JOIN usuarios est ON est.tenant_id = c.tenant_id AND est.id = c.estagiario_id
+WHERE c.tenant_id = $1 AND c.id = $2 AND c.arquivado_em IS NULL
+`
+
+type VerPastaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type VerPastaRow struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	Nome              string
+	CpfCnpj           pgtype.Text
+	Nascimento        pgtype.Date
+	Telefone          pgtype.Text
+	Email             pgtype.Text
+	Rg                pgtype.Text
+	EstadoCivil       pgtype.Text
+	Profissao         pgtype.Text
+	Endereco          pgtype.Text
+	Cep               pgtype.Text
+	Area              pgtype.Text
+	Status            string
+	AdvogadoID        pgtype.UUID
+	EstagiarioID      pgtype.UUID
+	NumeroContrato    pgtype.Text
+	PalavrasChave     pgtype.Text
+	Titulo            pgtype.Text
+	Descricao         pgtype.Text
+	PrazoEstimado     pgtype.Date
+	Urgencia          string
+	ChaveIdempotencia pgtype.Text
+	ArquivadoEm       pgtype.Timestamptz
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+	AdvogadoNome      pgtype.Text
+	EstagiarioNome    pgtype.Text
+}
+
+// A pasta com o nome dos responsáveis por join (spec 031-B, cenários 15, 18 e 23).
+func (q *Queries) VerPasta(ctx context.Context, arg VerPastaParams) (VerPastaRow, error) {
+	row := q.db.QueryRow(ctx, verPasta, arg.TenantID, arg.ID)
+	var i VerPastaRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Nome,
+		&i.CpfCnpj,
+		&i.Nascimento,
+		&i.Telefone,
+		&i.Email,
+		&i.Rg,
+		&i.EstadoCivil,
+		&i.Profissao,
+		&i.Endereco,
+		&i.Cep,
+		&i.Area,
+		&i.Status,
+		&i.AdvogadoID,
+		&i.EstagiarioID,
+		&i.NumeroContrato,
+		&i.PalavrasChave,
+		&i.Titulo,
+		&i.Descricao,
+		&i.PrazoEstimado,
+		&i.Urgencia,
+		&i.ChaveIdempotencia,
+		&i.ArquivadoEm,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.AdvogadoNome,
+		&i.EstagiarioNome,
+	)
 	return i, err
 }
