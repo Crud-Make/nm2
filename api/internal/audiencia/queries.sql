@@ -187,3 +187,12 @@ WITH alvo AS (
     RETURNING i.categoria
 )
 SELECT (SELECT count(*) FROM alvo)::bigint AS achados, COALESCE((SELECT min(categoria) FROM mudou), '')::text AS categoria;
+
+-- name: AgendadasSemItem :many
+-- Orquestrador (spec 044, R1): audiências futuras do cliente com o item do rótulo em aberto; a janela fica na regra.
+SELECT a.id, a.data_hora
+FROM audiencias a
+JOIN itens_barema_audiencia i ON i.tenant_id = a.tenant_id AND i.audiencia_id = a.id
+WHERE a.tenant_id = @tenant_id AND a.cliente_id = @cliente_id AND a.status = 'agendada' AND a.data_hora >= now()
+  AND i.rotulo = @rotulo AND i.status <> 'concluido'
+ORDER BY a.data_hora, a.id;

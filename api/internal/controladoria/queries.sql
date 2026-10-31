@@ -119,3 +119,11 @@ DELETE FROM clientes_contatos cc
 USING clientes c
 WHERE cc.tenant_id = @tenant_id AND cc.cliente_id = @cliente_id AND cc.contato_id = @contato_id
   AND c.tenant_id = cc.tenant_id AND c.id = cc.cliente_id AND c.arquivado_em IS NULL;
+
+-- name: ClienteDaConversa :one
+-- Orquestrador (spec 044): a conversa chega à pasta pelo contato; sem linha, o contato não tem pasta ativa.
+SELECT cc.cliente_id
+FROM conversas cv
+JOIN clientes_contatos cc ON cc.tenant_id = cv.tenant_id AND cc.contato_id = cv.contato_id
+JOIN clientes c ON c.tenant_id = cc.tenant_id AND c.id = cc.cliente_id AND c.arquivado_em IS NULL
+WHERE cv.tenant_id = @tenant_id AND cv.id = @conversa_id;

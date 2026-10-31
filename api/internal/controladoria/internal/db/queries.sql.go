@@ -74,6 +74,27 @@ func (q *Queries) BuscarCliente(ctx context.Context, arg BuscarClienteParams) (C
 	return i, err
 }
 
+const clienteDaConversa = `-- name: ClienteDaConversa :one
+SELECT cc.cliente_id
+FROM conversas cv
+JOIN clientes_contatos cc ON cc.tenant_id = cv.tenant_id AND cc.contato_id = cv.contato_id
+JOIN clientes c ON c.tenant_id = cc.tenant_id AND c.id = cc.cliente_id AND c.arquivado_em IS NULL
+WHERE cv.tenant_id = $1 AND cv.id = $2
+`
+
+type ClienteDaConversaParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+// Orquestrador (spec 044): a conversa chega à pasta pelo contato; sem linha, o contato não tem pasta ativa.
+func (q *Queries) ClienteDaConversa(ctx context.Context, arg ClienteDaConversaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, clienteDaConversa, arg.TenantID, arg.ConversaID)
+	var cliente_id pgtype.UUID
+	err := row.Scan(&cliente_id)
+	return cliente_id, err
+}
+
 const criarCliente = `-- name: CriarCliente :one
 INSERT INTO clientes (tenant_id, nome, cpf_cnpj, nascimento, telefone, email, area, advogado_id, estagiario_id, numero_contrato,
                       palavras_chave, chave_idempotencia)

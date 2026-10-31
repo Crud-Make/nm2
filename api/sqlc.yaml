@@ -170,6 +170,14 @@ sql:
         package: db
         out: internal/plataforma/eventos/internal/db
         sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/orquestrador/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/orquestrador/internal/db
+        sql_package: pgx/v5
 overrides:
   go:
     # vector vai e volta como texto '[0.1,...]' com cast no SQL: sem dependência para o tipo.
@@ -189,3 +197,4 @@ overrides:
       modelos_producao: ModeloProducao
       favoritos_producao: FavoritoProducao
       documentos_producao: DocumentoProducao
+      decisoes_orquestrador: DecisaoOrquestrador
