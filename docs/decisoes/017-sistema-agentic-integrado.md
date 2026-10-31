@@ -1,6 +1,6 @@
 # 017 — Sistema agentic integrado
 
-- **Status:** rascunho, espera o "aprovado" do Thiago
+- **Status:** aprovada pelo Thiago em 31/10/2026 ("aprovado a 017, segue a ordem"), com as propostas dos A DEFINIR
 - **Pedido (Thiago, 31/10/2026):** "O NM 2 não é um CRM tradicional com IA adicionada. É um Sistema Agentic Integrado:
   todas as funcionalidades, módulos e processos interligados por uma arquitetura orientada a agentes de IA. A
   inteligência não fica isolada numa tela, botão ou módulo." Princípio: **tudo conectado, tudo com contexto, tudo pode
