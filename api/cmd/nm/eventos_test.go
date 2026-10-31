@@ -13,7 +13,7 @@ import (
 var pendentes = []eventos.Nome{
 	"audiencia.item_barema_concluido.v1", "automacao.alterada.v1", "aviso.resolvido.v1", "cliente.pasta_criada.v1",
 	"conhecimento.consultado.v1", "consulta.aberta.v1", "consulta.atualizada.v1", "consulta.fechada.v1",
-	"conversa.agente_trocado.v1", "conversa.cpf.confirmado.v1", "conversa.etiquetas_definidas.v1", "nota.criada.v1",
+	"conversa.agente_trocado.v1", "conversa.cpf_confirmado.v1", "conversa.etiquetas_definidas.v1", "nota.criada.v1",
 	"processo.consultado.v1", "processo.ligado.v1", "retorno.agendado.v1", "retorno.cancelado.v1",
 }
 

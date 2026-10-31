@@ -3267,7 +3267,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
       x-externos: []
-      x-agente: { ferramenta: confirmar_cpf, autonomia: executar, descricao: "Confere o CPF que o cliente informou antes de falar do processo dele", evento: conversa.cpf.confirmado.v1 }
+      x-agente: { ferramenta: confirmar_cpf, autonomia: executar, descricao: "Confere o CPF que o cliente informou antes de falar do processo dele", evento: conversa.cpf_confirmado.v1 }
       requestBody:
         required: true
         content:
