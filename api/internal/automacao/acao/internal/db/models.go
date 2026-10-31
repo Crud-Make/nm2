@@ -127,6 +127,42 @@ type ChegadasDeLead struct {
 	RecebidaEm pgtype.Timestamptz
 }
 
+type Cliente struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	Nome              string
+	CpfCnpj           pgtype.Text
+	Nascimento        pgtype.Date
+	Telefone          pgtype.Text
+	Email             pgtype.Text
+	Rg                pgtype.Text
+	EstadoCivil       pgtype.Text
+	Profissao         pgtype.Text
+	Endereco          pgtype.Text
+	Cep               pgtype.Text
+	Area              pgtype.Text
+	Status            string
+	AdvogadoID        pgtype.UUID
+	EstagiarioID      pgtype.UUID
+	NumeroContrato    pgtype.Text
+	PalavrasChave     pgtype.Text
+	Titulo            pgtype.Text
+	Descricao         pgtype.Text
+	PrazoEstimado     pgtype.Date
+	Urgencia          string
+	ChaveIdempotencia pgtype.Text
+	ArquivadoEm       pgtype.Timestamptz
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+}
+
+type ClientesContato struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+	ContatoID pgtype.UUID
+	CriadoEm  pgtype.Timestamptz
+}
+
 type Consulta struct {
 	ID              pgtype.UUID
 	TenantID        pgtype.UUID
