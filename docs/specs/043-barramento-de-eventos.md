@@ -1,6 +1,6 @@
 # 043 — Barramento de eventos (decisão 017, item 1)
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 31/10/2026 ("aprovado a 043, segue"), com as propostas dos A DEFINIR
 - **Base:** decisão 017 (sistema agentic integrado), 001 (outbox no River), 003 (dados), 006 (backend), 007 (`evento`
   no `x-agente`); specs 017 (webhook de saída) e 018 (automações), que já recebem eventos cada uma do seu jeito.
 
