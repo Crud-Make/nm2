@@ -1,0 +1,161 @@
+-- Dono: audiencia (spec 033-A). Toda query filtra tenant_id. O % de preparo e o semáforo saem no Go das contagens
+-- daqui (cenários 8 e 9): o barema é contado por audiência num LATERAL, sem baixar os itens.
+-- testemunhas_pendentes é 0 até a 033-B trazer a tabela.
+
+-- name: CriarAudiencia :one
+-- Repetir o Idempotency-Key devolve a audiência já criada (cenários 5 e 32): o DO UPDATE sem mudança existe só para o
+-- RETURNING trazer a linha; criada (xmax = 0) separa a nova da repetição, e só a nova ganha barema.
+INSERT INTO audiencias (tenant_id, cliente_id, processo_id, numero_processo_manual, tipo, data_hora, local, link,
+                        advogado_id, colaborador_id, chave_idempotencia, criado_por)
+VALUES (@tenant_id, @cliente_id, sqlc.narg(processo_id), sqlc.narg(numero_processo_manual), @tipo, @data_hora,
+        sqlc.narg(local), sqlc.narg(link), sqlc.narg(advogado_id), sqlc.narg(colaborador_id),
+        sqlc.narg(chave_idempotencia), @criado_por)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
+    DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING *, (xmax = 0)::boolean AS criada;
+
+-- name: CriarItensBarema :execrows
+-- O barema do cenário 4, na mesma transação da CriarAudiencia (cenário 5).
+INSERT INTO itens_barema_audiencia (tenant_id, audiencia_id, categoria, rotulo, ordem)
+SELECT @tenant_id, @audiencia_id, (@categorias::text[])[n], (@rotulos::text[])[n], (@ordens::integer[])[n]
+FROM generate_subscripts(@categorias::text[], 1) AS n;
+
+-- name: ProcessoParaAudiencia :one
+-- O processo escolhido: dá a posição do cliente para o barema (cenário 6).
+SELECT id, numero_cnj, posicao_cliente FROM processos
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ProcessoPorCNJ :one
+-- Número digitado liga ao processo só com CNJ exato (A DEFINIR 7).
+SELECT id, posicao_cliente FROM processos
+WHERE tenant_id = @tenant_id AND numero_cnj = @numero_cnj;
+
+-- name: ListarAudiencias :many
+-- Lista e mês com filtros (cenário 11), em ordem de data. de/ate recortam o período; total é a contagem com os mesmos
+-- filtros, para a paginação. O número mostrado é processo_numero_cnj ou, sem processo, numero_processo_manual.
+-- Busca sem diferença de maiúscula no cliente e no número do processo.
+SELECT a.*, c.nome AS cliente_nome,
+       p.numero_cnj AS processo_numero_cnj,
+       adv.nome AS advogado_nome, col.nome AS colaborador_nome,
+       b.total_itens, b.itens_feitos, b.cliente_ciente_pendente,
+       0::bigint AS testemunhas_pendentes,
+       count(*) OVER () AS total
+FROM audiencias a
+JOIN clientes c ON c.tenant_id = a.tenant_id AND c.id = a.cliente_id
+LEFT JOIN processos p ON p.tenant_id = a.tenant_id AND p.id = a.processo_id
+LEFT JOIN usuarios adv ON adv.tenant_id = a.tenant_id AND adv.id = a.advogado_id
+LEFT JOIN usuarios col ON col.tenant_id = a.tenant_id AND col.id = a.colaborador_id
+CROSS JOIN LATERAL (
+    SELECT count(*) AS total_itens,
+           count(*) FILTER (WHERE i.status = 'concluido') AS itens_feitos,
+           COALESCE(bool_or(i.rotulo = 'Cliente ciente da audiência' AND i.status = 'pendente'), false)::boolean
+               AS cliente_ciente_pendente
+    FROM itens_barema_audiencia i
+    WHERE i.tenant_id = a.tenant_id AND i.audiencia_id = a.id
+) b
+WHERE a.tenant_id = @tenant_id
+  AND (sqlc.narg(tipo)::text IS NULL OR a.tipo = sqlc.narg(tipo))
+  AND (sqlc.narg(status)::text IS NULL OR a.status = sqlc.narg(status))
+  AND (sqlc.narg(advogado_id)::uuid IS NULL OR a.advogado_id = sqlc.narg(advogado_id))
+  AND (NOT @proximas::boolean OR (a.status = 'agendada' AND a.data_hora >= now()))
+  AND (NOT @pendencias::boolean OR b.itens_feitos < b.total_itens OR b.total_itens = 0)
+  AND (sqlc.narg(de)::timestamptz IS NULL OR a.data_hora >= sqlc.narg(de))
+  AND (sqlc.narg(ate)::timestamptz IS NULL OR a.data_hora < sqlc.narg(ate))
+  AND (sqlc.narg(busca)::text IS NULL
+       OR strpos(lower(concat_ws(' ', c.nome, p.numero_cnj, a.numero_processo_manual)), lower(sqlc.narg(busca))) > 0)
+ORDER BY a.data_hora, a.id
+LIMIT @limite OFFSET @deslocamento;
+
+-- name: LinhasDoResumo :many
+-- Números do topo (cenário 10): as agendadas de @desde em diante, uma linha por audiência só com as contagens.
+SELECT a.data_hora, b.total_itens, b.itens_feitos, b.cliente_ciente_pendente, 0::bigint AS testemunhas_pendentes
+FROM audiencias a
+CROSS JOIN LATERAL (
+    SELECT count(*) AS total_itens,
+           count(*) FILTER (WHERE i.status = 'concluido') AS itens_feitos,
+           COALESCE(bool_or(i.rotulo = 'Cliente ciente da audiência' AND i.status = 'pendente'), false)::boolean
+               AS cliente_ciente_pendente
+    FROM itens_barema_audiencia i
+    WHERE i.tenant_id = a.tenant_id AND i.audiencia_id = a.id
+) b
+WHERE a.tenant_id = @tenant_id AND a.status = 'agendada' AND a.data_hora >= @desde
+ORDER BY a.data_hora, a.id;
+
+-- name: VerAudiencia :one
+-- Detalhe (cenário 12) com os dados do processo. Outro escritório = não encontrada (cenário 13).
+SELECT a.*, c.nome AS cliente_nome,
+       p.numero_cnj AS processo_numero_cnj,
+       p.tribunal, p.vara, p.sistema, p.posicao_cliente,
+       adv.nome AS advogado_nome, col.nome AS colaborador_nome,
+       b.total_itens, b.itens_feitos, b.cliente_ciente_pendente,
+       0::bigint AS testemunhas_pendentes
+FROM audiencias a
+JOIN clientes c ON c.tenant_id = a.tenant_id AND c.id = a.cliente_id
+LEFT JOIN processos p ON p.tenant_id = a.tenant_id AND p.id = a.processo_id
+LEFT JOIN usuarios adv ON adv.tenant_id = a.tenant_id AND adv.id = a.advogado_id
+LEFT JOIN usuarios col ON col.tenant_id = a.tenant_id AND col.id = a.colaborador_id
+CROSS JOIN LATERAL (
+    SELECT count(*) AS total_itens,
+           count(*) FILTER (WHERE i.status = 'concluido') AS itens_feitos,
+           COALESCE(bool_or(i.rotulo = 'Cliente ciente da audiência' AND i.status = 'pendente'), false)::boolean
+               AS cliente_ciente_pendente
+    FROM itens_barema_audiencia i
+    WHERE i.tenant_id = a.tenant_id AND i.audiencia_id = a.id
+) b
+WHERE a.tenant_id = @tenant_id AND a.id = @id;
+
+-- name: EditarAudiencia :one
+-- Cabeçalho do detalhe (cenário 12): só muda o campo com a flag ligada; vale a última gravação (cenário 35).
+UPDATE audiencias SET
+    data_hora      = CASE WHEN @mudar_data_hora::boolean THEN @data_hora::timestamptz ELSE data_hora END,
+    local          = CASE WHEN @mudar_local::boolean THEN sqlc.narg(local)::text ELSE local END,
+    link           = CASE WHEN @mudar_link::boolean THEN sqlc.narg(link)::text ELSE link END,
+    status         = CASE WHEN @mudar_status::boolean THEN @status::text ELSE status END,
+    advogado_id    = CASE WHEN @mudar_advogado::boolean THEN sqlc.narg(advogado_id)::uuid ELSE advogado_id END,
+    colaborador_id = CASE WHEN @mudar_colaborador::boolean THEN sqlc.narg(colaborador_id)::uuid ELSE colaborador_id END,
+    atualizado_em  = now()
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING id;
+
+-- name: ListarBarema :many
+-- Aba Preparação: grupos Geral, Conciliação, Testemunhas, nessa ordem (cenário 7), com o nome de quem concluiu.
+SELECT i.*, u.nome AS responsavel_nome
+FROM itens_barema_audiencia i
+LEFT JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.responsavel_id
+WHERE i.tenant_id = @tenant_id AND i.audiencia_id = @audiencia_id
+ORDER BY array_position(ARRAY['geral', 'conciliacao', 'testemunhas'], i.categoria), i.ordem, i.id;
+
+-- name: VerItemBarema :one
+SELECT i.*, u.nome AS responsavel_nome
+FROM itens_barema_audiencia i
+LEFT JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.responsavel_id
+WHERE i.tenant_id = @tenant_id AND i.id = @id;
+
+-- name: AdicionarItemBarema :one
+-- Item novo vai para o fim do grupo Geral (cenário 7), com a ordem calculada na mesma instrução. Audiência de outro
+-- escritório falha na FK composta (23503).
+INSERT INTO itens_barema_audiencia (tenant_id, audiencia_id, categoria, rotulo, ordem)
+VALUES (@tenant_id, @audiencia_id, 'geral', @rotulo,
+        (SELECT COALESCE(max(ordem), 0) + 1 FROM itens_barema_audiencia
+         WHERE tenant_id = @tenant_id AND audiencia_id = @audiencia_id AND categoria = 'geral'))
+RETURNING *;
+
+-- name: MarcarItemBarema :one
+-- Concluir grava quem e quando; desmarcar limpa os dois (cenário 7). Update condicional (cenário 32): marcar de novo
+-- não troca quem marcou e não devolve linha.
+UPDATE itens_barema_audiencia SET
+    status         = @status::text,
+    responsavel_id = CASE WHEN @status::text = 'concluido' THEN sqlc.narg(responsavel_id)::uuid END,
+    concluido_em   = CASE WHEN @status::text = 'concluido' THEN now() END
+WHERE tenant_id = @tenant_id AND id = @id AND status <> @status::text
+RETURNING audiencia_id, categoria, rotulo;
+
+-- name: ObservarItemBarema :one
+UPDATE itens_barema_audiencia SET observacao = sqlc.narg(observacao)
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING id;
+
+-- name: RemoverItemBarema :one
+DELETE FROM itens_barema_audiencia
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING id;
