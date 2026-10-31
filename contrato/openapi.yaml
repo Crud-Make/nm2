@@ -4354,7 +4354,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
       x-externos: []
-      x-agente: { ferramenta: criar_tarefa, autonomia: executar, descricao: "Cria tarefa só por regra escrita (prazo, audiência, processo parado), com o motivo; nunca por palpite", evento: tarefa.criada.v1 }
+      x-agente: nao
+      x-agente-motivo: "os agentes de Tarefas e de Processos criam por regra escrita dentro do módulo (tarefa.CriarPeloAgente, com origem, motivo e chave do fato; spec 045-B/C), nunca por esta rota"
       parameters:
         - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
       requestBody:
