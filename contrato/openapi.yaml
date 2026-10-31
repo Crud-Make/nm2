@@ -830,6 +830,66 @@ components:
         id: { type: string, format: uuid }
         nome: { type: string }
         papel: { type: string, enum: [admin, atendente] }
+    TipoProducao:
+      type: string
+      description: aba da Produção Jurídica (spec 034, cenário 1)
+      enum: [peticao, documento]
+    StatusDocumentoProducao:
+      type: string
+      description: só marcação; finalizado continua editável (spec 034, cenário 8)
+      enum: [rascunho, finalizado]
+    ModeloProducao:
+      type: object
+      description: modelo de texto com {{marcadores}} (spec 034, cenários 1 a 3)
+      required: [id, tipo, categoria, nome, conteudo, favorito, criadoEm, atualizadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { $ref: "#/components/schemas/TipoProducao" }
+        area: { type: string }
+        categoria: { type: string }
+        nome: { type: string }
+        descricao: { type: string }
+        palavrasChave: { type: string }
+        conteudo: { type: string }
+        autor: { $ref: "#/components/schemas/Responsavel" }
+        favorito: { type: boolean, description: favorito de quem pediu }
+        criadoEm: { type: string, format: date-time }
+        atualizadoEm: { type: string, format: date-time }
+    CorpoModeloProducao:
+      type: object
+      required: [tipo, categoria, nome]
+      additionalProperties: false
+      properties:
+        tipo: { $ref: "#/components/schemas/TipoProducao" }
+        area: { type: string, maxLength: 80 }
+        categoria: { type: string, minLength: 1, maxLength: 80 }
+        nome: { type: string, minLength: 1, maxLength: 160 }
+        descricao: { type: string, maxLength: 2000 }
+        palavrasChave: { type: string, maxLength: 500 }
+        conteudo: { type: string, maxLength: 200000 }
+    DocumentoProducao:
+      type: object
+      description: documento gerado do modelo, já preenchido (spec 034, cenários 6 a 8)
+      required: [id, tipo, nome, conteudo, status, versao, criadoEm, atualizadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        modeloId: { type: string, format: uuid, description: ausente quando o modelo foi apagado }
+        tipo: { $ref: "#/components/schemas/TipoProducao" }
+        nome: { type: string }
+        conteudo: { type: string, description: "na lista vem vazio; abrir pelo id traz o texto" }
+        status: { $ref: "#/components/schemas/StatusDocumentoProducao" }
+        versao: { type: integer, description: devolver no PUT; versão velha = 409 }
+        cliente: { $ref: "#/components/schemas/Responsavel" }
+        processo:
+          type: object
+          required: [id, numero]
+          properties:
+            id: { type: string, format: uuid }
+            numero: { type: string, description: CNJ com máscara }
+        autor: { $ref: "#/components/schemas/Responsavel" }
+        marcadoresFaltando: { type: integer, description: "só na criação: quantos [marcador] ficaram" }
+        criadoEm: { type: string, format: date-time }
+        atualizadoEm: { type: string, format: date-time }
   responses:
     Problema:
       description: Erro
@@ -5851,6 +5911,319 @@ paths:
       x-agente-motivo: tirar pasta da carteira é decisão da equipe
       responses:
         "204": { description: Arquivada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/modelos-producao:
+    get:
+      operationId: listarModelosProducao
+      summary: Modelos de uma aba por nome, favoritos primeiro, com busca (spec 034, cenários 1 e 2)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_modelos_producao, autonomia: executar, descricao: "Lista os modelos de petição ou de documento do escritório, com busca por nome, descrição e palavras-chave", evento: nenhum }
+      parameters:
+        - { name: tipo, in: query, required: true, schema: { $ref: "#/components/schemas/TipoProducao" } }
+        - { name: busca, in: query, description: "sem diferença de maiúscula: nome, descrição e palavras-chave", schema: { type: string, maxLength: 100 } }
+      responses:
+        "200":
+          description: Modelos da aba
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/ModeloProducao" } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarModeloProducao
+      summary: Cria o modelo; o autor é quem está logado (spec 034, cenário 3)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 262144 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o modelo é texto do escritório redigido pela equipe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CorpoModeloProducao" }
+            example: { tipo: peticao, categoria: "Inicial", nome: "Petição inicial", conteudo: "Eu, {{cliente_nome}}, ..." }
+      responses:
+        "201":
+          description: Criado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModeloProducao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Campo inválido (tipo, categoria, nome); o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/modelos-producao/marcadores:
+    get:
+      operationId: listarMarcadoresProducao
+      summary: Marcadores que o preenchimento conhece, para a tela de modelo (spec 034, cenários 3 e 5)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: ajuda da tela de modelo
+      responses:
+        "200":
+          description: Marcadores com a descrição
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      type: object
+                      required: [chave, descricao]
+                      properties:
+                        chave: { type: string, description: "sem chaves, ex.: cliente_nome" }
+                        descricao: { type: string }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/modelos-producao/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarModeloProducao
+      summary: Edita o modelo inteiro; qualquer um da equipe (spec 034, cenário 3)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 262144 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o modelo é texto do escritório redigido pela equipe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CorpoModeloProducao" }
+            example: { tipo: peticao, categoria: "Inicial", nome: "Petição inicial", conteudo: "Eu, {{cliente_nome}}, ..." }
+      responses:
+        "200":
+          description: Editado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModeloProducao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Campo inválido (tipo, categoria, nome); o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarModeloProducao
+      summary: Apaga o modelo; só o autor ou admin; os documentos gerados ficam (spec 034, cenários 3 e 10)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: apagar modelo é decisão do autor ou do admin
+      responses:
+        "204": { description: Apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/modelos-producao/{id}/favorito:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: favoritarModeloProducao
+      summary: Marca o favorito só de quem clicou; repetir não duplica (spec 034, cenário 2)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: favorito é preferência pessoal de quem usa a tela
+      responses:
+        "204": { description: Favoritado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: desfavoritarModeloProducao
+      summary: Tira o favorito de quem clicou; sem favorito também 204
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: favorito é preferência pessoal de quem usa a tela
+      responses:
+        "204": { description: Sem favorito }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/documentos-producao:
+    get:
+      operationId: listarDocumentosProducao
+      summary: Documentos recentes por atualização, com cliente e número do processo (spec 034, cenário 7)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, por-pagina-max: 50 }
+      x-externos: []
+      x-agente: { ferramenta: listar_documentos_producao, autonomia: executar, descricao: "Lista os documentos gerados dos modelos, os mais recentes primeiro, por aba ou por cliente", evento: nenhum }
+      parameters:
+        - { name: tipo, in: query, schema: { $ref: "#/components/schemas/TipoProducao" } }
+        - { name: clienteId, in: query, schema: { type: string, format: uuid } }
+        - { name: cursor, in: query, description: "opaco, devolvido em proximoCursor; inválido = 400", schema: { type: string, maxLength: 200 } }
+        - { name: porPagina, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        "200":
+          description: Página de documentos, sem o conteúdo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/DocumentoProducao" } }
+                  proximoCursor: { type: string, description: ausente na última página }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: gerarDocumentoProducao
+      summary: Gera o documento do modelo trocando os {{marcadores}} pelo dado da pasta, sem IA; o que falta vira [marcador] (spec 034, cenários 4 a 6)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: quem redige a peça é a pessoa
+      parameters:
+        - { name: Idempotency-Key, in: header, description: "a mesma chave devolve o mesmo documento, sem gerar outro", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [modeloId]
+              additionalProperties: false
+              properties:
+                modeloId: { type: string, format: uuid }
+                clienteId: { type: string, format: uuid }
+                processoId: { type: string, format: uuid }
+            example: { modeloId: "0190a000-0000-7000-8000-000000000001" }
+      responses:
+        "201":
+          description: Gerado em rascunho (ou o já gerado com esta Idempotency-Key)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentoProducao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Modelo, cliente ou processo não encontrado no escritório; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/documentos-producao/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verDocumentoProducao
+      summary: Abre o documento com o conteúdo para o editor (spec 034, cenário 8)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: abrir o documento é do editor da tela; a lista já é ferramenta
+      responses:
+        "200":
+          description: Documento
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentoProducao" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: salvarDocumentoProducao
+      summary: Salva nome, conteúdo e status; versão velha = 409 "recarregue" (spec 034, cenários 8 e 34)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 262144 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: quem redige a peça é a pessoa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, conteudo, status, versao]
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 160 }
+                conteudo: { type: string, maxLength: 200000 }
+                status: { $ref: "#/components/schemas/StatusDocumentoProducao" }
+                versao: { type: integer, minimum: 1 }
+            example: { nome: "Petição inicial", conteudo: "texto", status: rascunho, versao: 1 }
+      responses:
+        "200":
+          description: Salvo, com a versão nova
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentoProducao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "O documento mudou, recarregue", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Nome vazio ou status inválido; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarDocumentoProducao
+      summary: Apaga o documento (a tela confirma antes, spec 034, cenário 10)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: apagar documento é decisão da equipe
+      responses:
+        "204": { description: Apagado }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
