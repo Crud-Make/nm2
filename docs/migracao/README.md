@@ -89,3 +89,4 @@ verdade. Corrige o que estiver errado, leva ao Thiago o que é decisão dele e f
 | `034-A-producao-juridica.md` | 034, parte A | a fazer (backend #179 pronto) |
 | `031-B-controladoria-pasta.md` | 031, parte B | a fazer depois da 031-A (backend #182 pronto) |
 | `034-D-peca-da-movimentacao.md` | 034, parte D | a fazer depois da 034-A (backend #184 pronto) |
+| `044-propostas-do-agente.md` | 044 | a fazer (backend #195 pronto; tela nova, não vem do NM ONE) |
