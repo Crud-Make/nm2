@@ -269,6 +269,16 @@ type Conversa struct {
 	AgenteID         pgtype.UUID
 }
 
+type DecisaoOrquestrador struct {
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+	EventoID   pgtype.UUID
+	Regra      string
+	Resultado  string
+	PropostaID pgtype.UUID
+	CriadaEm   pgtype.Timestamptz
+}
+
 type DestinosWebhook struct {
 	ID                     pgtype.UUID
 	TenantID               pgtype.UUID
@@ -621,6 +631,22 @@ type Processo struct {
 	Tribunal        pgtype.Text
 	Vara            pgtype.Text
 	Sistema         pgtype.Text
+}
+
+type Proposta struct {
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	Regra        string
+	FatoID       pgtype.UUID
+	ClienteID    pgtype.UUID
+	ConversaID   pgtype.UUID
+	Ferramenta   string
+	Motivo       string
+	Status       string
+	DecididaPor  pgtype.UUID
+	DecididaEm   pgtype.Timestamptz
+	MotivoRecusa pgtype.Text
+	CriadaEm     pgtype.Timestamptz
 }
 
 type RegrasAutomacao struct {
