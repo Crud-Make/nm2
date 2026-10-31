@@ -39,6 +39,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/temporeal"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/producao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 )
@@ -137,7 +138,7 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	todas = append(todas, contato.Rotas(usuarios.Validador(), pool)...)
 	todas = append(todas, controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 	todas = append(todas, producao.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
-	todas = append(todas, audiencia.Rotas(usuarios.Validador(), pool)...)
+	todas = append(todas, append(audiencia.Rotas(usuarios.Validador(), pool), tarefa.Rotas(usuarios.Validador(), pool, tarefa.Donos{Nomes: usuarios.Nomes})...)...)
 	chaveCPF, err := contato.NovaChaveCPF(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("c"), 32)))
 	if err != nil {
 		t.Fatal(err)

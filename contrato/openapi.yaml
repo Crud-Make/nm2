@@ -628,6 +628,39 @@ components:
               status: { type: string, enum: [sucesso, falhou, pulada, aguardando] }
               motivo: { type: string, description: "código estável do motivo" }
               frase: { type: string, description: "o motivo em pt-BR para a tela" }
+    PrioridadeTarefa: { type: string, enum: [baixa, media, alta, urgente] }
+    StatusTarefa: { type: string, enum: [pendente, em_andamento, concluida] }
+    Tarefa:
+      type: object
+      description: tarefa do escritório (spec 045, cenários 1 a 7)
+      required: [id, descricao, prioridade, status, precisaAjuda, fatal, origem, criadaEm, atualizadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        descricao: { type: string }
+        responsavel: { $ref: "#/components/schemas/Responsavel" }
+        prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
+        prazo: { type: string, format: date-time }
+        status: { $ref: "#/components/schemas/StatusTarefa" }
+        precisaAjuda: { type: boolean }
+        fatal: { type: boolean, description: "não concluída e prazo em até 48 h ou vencido, no fuso de São Paulo (cenário 3)" }
+        clienteId: { type: string, format: uuid }
+        processoId: { type: string, format: uuid }
+        audienciaId: { type: string, format: uuid }
+        movimentacaoId: { type: string, format: uuid }
+        origem: { type: string, enum: [pessoa, agente_tarefas, agente_processos, orquestrador] }
+        motivo: { type: string, description: "por que o agente criou; ausente quando foi uma pessoa" }
+        concluidaPor: { $ref: "#/components/schemas/Responsavel" }
+        concluidaEm: { type: string, format: date-time }
+        criadaEm: { type: string, format: date-time }
+        atualizadaEm: { type: string, format: date-time }
+    ObservacaoTarefa:
+      type: object
+      required: [id, texto, autor, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        texto: { type: string }
+        autor: { $ref: "#/components/schemas/Responsavel" }
+        criadaEm: { type: string, format: date-time }
     Proposta:
       type: object
       description: proposta do Orquestrador, que só executa com aprovação (spec 044, cenários 3 a 7)
@@ -4283,6 +4316,212 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas:
+    get:
+      operationId: listarTarefas
+      summary: Tarefas filtradas no servidor, fatais primeiro e depois por prazo (spec 045, cenários 3 e 4)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: { ferramenta: listar_tarefas, autonomia: executar, descricao: "Lê as tarefas do escritório por responsável, cliente, processo ou audiência", evento: nenhum }
+      parameters:
+        - { name: responsavel, in: query, description: "id do usuário ou 'eu'", schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusTarefa" } }
+        - { name: clienteId, in: query, schema: { type: string, format: uuid } }
+        - { name: processoId, in: query, schema: { type: string, format: uuid } }
+        - { name: audienciaId, in: query, schema: { type: string, format: uuid } }
+        - { name: fatal, in: query, schema: { type: boolean } }
+        - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Até 50 por página
+          content:
+            application/json:
+              schema: { type: object, required: [itens, total], properties: { itens: { type: array, items: { $ref: "#/components/schemas/Tarefa" } }, total: { type: integer } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarTarefa
+      summary: Cria a tarefa; repetir a Idempotency-Key devolve a mesma (spec 045, cenários 1 e 6)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "os agentes de Tarefas e de Processos criam por regra escrita dentro do módulo (tarefa.CriarPeloAgente, com origem, motivo e chave do fato; spec 045-B/C), nunca por esta rota"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [descricao]
+              additionalProperties: false
+              properties:
+                descricao: { type: string, minLength: 1, maxLength: 500 }
+                responsavelId: { type: string, format: uuid }
+                prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
+                prazo: { type: string, format: date-time }
+                clienteId: { type: string, format: uuid }
+                processoId: { type: string, format: uuid }
+                audienciaId: { type: string, format: uuid }
+                movimentacaoId: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Criada (ou a já criada com esta chave)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tarefa" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Responsável, cliente, processo, audiência ou movimentação fora do escritório; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarTarefa
+      summary: Edita descrição, responsável, prioridade, prazo ou "precisa de ajuda" (spec 045, cenário 1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente cria e conclui; editar e reatribuir é da equipe (spec 045, Agente integrado)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                descricao: { type: string, minLength: 1, maxLength: 500 }
+                responsavelId: { type: [string, "null"], format: uuid, description: "null tira o responsável" }
+                prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
+                prazo: { type: [string, "null"], format: date-time, description: "null tira o prazo" }
+                precisaAjuda: { type: boolean }
+      responses:
+        "200":
+          description: Tarefa atualizada; responsável novo publica tarefa.atribuida.v1
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tarefa" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarTarefa
+      summary: Apaga a tarefa e as observações
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente nunca apaga tarefa (spec 045, Agente integrado)
+      responses:
+        "204": { description: Apagada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/status:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: mudarStatusTarefa
+      summary: Muda o status; concluir grava quem e quando, reabrir volta a pendente (spec 045, cenário 2)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: { ferramenta: concluir_tarefa, autonomia: executar, descricao: "Conclui só a tarefa criada pelo agente quando o fato se resolveu (ex.: prazo cumprido)", evento: tarefa.concluida.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [status], additionalProperties: false, properties: { status: { $ref: "#/components/schemas/StatusTarefa" } } }
+      responses:
+        "200":
+          description: Status mudado (repetir o mesmo status devolve a tarefa sem mudar)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tarefa" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/observacoes:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarObservacoesTarefa
+      summary: Observações da tarefa, mais antigas primeiro (spec 045, cenário 5)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 100 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa interna da equipe sobre a tarefa
+      responses:
+        "200":
+          description: Até 100
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/ObservacaoTarefa" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarObservacaoTarefa
+      summary: Acrescenta uma observação; não há edição nem exclusão (spec 045, cenário 5)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa interna da equipe sobre a tarefa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [texto], additionalProperties: false, properties: { texto: { type: string, minLength: 1, maxLength: 2000 } } }
+      responses:
+        "201":
+          description: Observação criada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ObservacaoTarefa" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/propostas:
     get:

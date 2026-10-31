@@ -1,0 +1,24 @@
+package tarefa
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
+)
+
+// Ver devolve a tarefa do tenant; de outro escritório é ErrNaoEncontrada.
+func Ver(ctx context.Context, b Banco, tenant, id pgtype.UUID) (Tarefa, error) {
+	l, err := db.New(b).BuscarTarefa(ctx, db.BuscarTarefaParams{TenantID: tenant, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Tarefa{}, ErrNaoEncontrada
+	}
+	if err != nil {
+		return Tarefa{}, fmt.Errorf("ver tarefa: %w", err)
+	}
+	return tarefaDe(l), nil
+}
