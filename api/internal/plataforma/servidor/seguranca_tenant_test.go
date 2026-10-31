@@ -124,6 +124,10 @@ var fabricas = map[string]fabrica{
 	"/v1/agentes/{papel}/versoes":                   agenteCriadoDoB,
 	"/v1/agentes/{papel}/versoes/{numero}/reverter": agenteCriadoDoB,
 	"/v1/agentes/{papel}/fontes-conhecimento":       agenteCriadoDoB,
+	// Spec 034-A: modelo e documento da Produção Jurídica do B dão 404 sem tocar neles.
+	"/v1/modelos-producao/{id}":          modeloProducaoDoB,
+	"/v1/modelos-producao/{id}/favorito": modeloProducaoDoB,
+	"/v1/documentos-producao/{id}":       documentoProducaoDoB,
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {

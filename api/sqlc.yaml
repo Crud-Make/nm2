@@ -148,6 +148,14 @@ sql:
         sql_package: pgx/v5
   - engine: postgresql
     schema: migrations
+    queries: internal/producao/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/producao/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
     queries: internal/audiencia/queries.sql
     gen:
       go:
@@ -170,3 +178,6 @@ overrides:
       habilidades_minutum: HabilidadeMinuta
       lotes_minutum: LoteMinuta
       eventos_consultum: EventoConsulta
+      modelos_producao: ModeloProducao
+      favoritos_producao: FavoritoProducao
+      documentos_producao: DocumentoProducao
