@@ -823,6 +823,65 @@ components:
         advogado: { $ref: "#/components/schemas/Responsavel" }
         estagiario: { $ref: "#/components/schemas/Responsavel" }
         processos: { type: integer, description: processos dos contatos ligados ao cliente }
+    TipoAudiencia:
+      type: string
+      description: os 8 tipos fixos (spec 033, cenário 1)
+      enum: [conciliacao, mediacao, instrucao_julgamento, una, inicial, justificacao, custodia, outras]
+    StatusAudiencia:
+      type: string
+      description: "spec 033, cenário 2; muda só pelo seletor do cabeçalho"
+      enum: [agendada, realizada, cancelada, redesignada]
+    SemaforoAudiencia:
+      type: object
+      description: "calculado no servidor, nunca guardado (spec 033, cenário 9)"
+      required: [cor, rotulo]
+      properties:
+        cor: { type: string, enum: [verde, azul, amarelo, laranja, vermelho, cinza] }
+        rotulo: { type: string, enum: [Realizada, Cancelada, Redesignada, Preparação concluída, Urgente, Atenção, Aguardando informações, Em preparação] }
+    AudienciaDaLista:
+      type: object
+      description: linha de /audiencias com semáforo e % de preparo (spec 033, cenários 8 a 11)
+      required: [id, cliente, tipo, dataHora, status, preparo, semaforo, clienteCiente, testemunhasPendentes]
+      properties:
+        id: { type: string, format: uuid }
+        cliente: { $ref: "#/components/schemas/Responsavel" }
+        processoId: { type: string, format: uuid }
+        numeroProcesso: { type: string, description: "CNJ do processo ligado ou o número digitado" }
+        tipo: { $ref: "#/components/schemas/TipoAudiencia" }
+        dataHora: { type: string, format: date-time }
+        local: { type: string }
+        link: { type: string }
+        status: { $ref: "#/components/schemas/StatusAudiencia" }
+        advogado: { $ref: "#/components/schemas/Responsavel" }
+        colaborador: { $ref: "#/components/schemas/Responsavel" }
+        preparo: { type: integer, minimum: 0, maximum: 100, description: "concluídos ÷ total, arredondado; barema vazio = 0" }
+        semaforo: { $ref: "#/components/schemas/SemaforoAudiencia" }
+        clienteCiente: { type: boolean, description: "item 'Cliente ciente da audiência' não está pendente" }
+        testemunhasPendentes: { type: integer }
+    ItemBaremaAudiencia:
+      type: object
+      required: [id, categoria, rotulo, ordem, status]
+      properties:
+        id: { type: string, format: uuid }
+        categoria: { type: string, enum: [geral, conciliacao, testemunhas] }
+        rotulo: { type: string }
+        ordem: { type: integer }
+        status: { type: string, enum: [pendente, concluido] }
+        responsavel: { $ref: "#/components/schemas/Responsavel" }
+        concluidoEm: { type: string, format: date-time }
+        observacao: { type: string }
+    AudienciaDetalhe:
+      description: cabeçalho e aba Preparação de /audiencias/:id (spec 033, cenários 7 e 12)
+      allOf:
+        - { $ref: "#/components/schemas/AudienciaDaLista" }
+        - type: object
+          required: [barema]
+          properties:
+            tribunal: { type: string }
+            vara: { type: string }
+            sistema: { type: string }
+            posicaoCliente: { type: string, enum: [autor, reu, outro] }
+            barema: { type: array, items: { $ref: "#/components/schemas/ItemBaremaAudiencia" }, description: "grupos geral, conciliacao, testemunhas, nessa ordem" }
     UsuarioDaEquipe:
       type: object
       required: [id, nome, papel]
@@ -5704,6 +5763,266 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ChavePlataforma" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/audiencias:
+    get:
+      operationId: listarAudiencias
+      summary: Audiências por data, com semáforo, % de preparo e filtros (spec 033, cenários 8 a 11)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, por-pagina-max: 50 }
+      x-externos: []
+      x-agente: { ferramenta: consultar_proxima_audiencia, autonomia: executar, descricao: "Lê a próxima audiência do cliente da conversa: data, hora, tipo e local ou link; nunca acordo, resultado nem testemunhas", evento: nenhum }
+      parameters:
+        - { name: tipo, in: query, schema: { $ref: "#/components/schemas/TipoAudiencia" } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusAudiencia" } }
+        - { name: advogado, in: query, schema: { type: string, format: uuid } }
+        - { name: proximas, in: query, description: "só agendadas de agora em diante", schema: { type: boolean, default: true } }
+        - { name: pendencias, in: query, description: "só preparo abaixo de 100%", schema: { type: boolean, default: false } }
+        - { name: busca, in: query, description: "nome do cliente ou número do processo, sem diferença de maiúscula", schema: { type: string, maxLength: 100 } }
+        - { name: de, in: query, description: "data_hora a partir de (vista de mês)", schema: { type: string, format: date-time } }
+        - { name: ate, in: query, description: "data_hora antes de (exclusivo)", schema: { type: string, format: date-time } }
+        - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: porPagina, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 50 } }
+      responses:
+        "200":
+          description: Página das audiências, da mais próxima à mais distante
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens, total, pagina, porPagina]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/AudienciaDaLista" } }
+                  total: { type: integer }
+                  pagina: { type: integer }
+                  porPagina: { type: integer }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarAudiencia
+      summary: Cadastra a audiência e monta o barema na mesma transação (spec 033, cenários 3 a 6 e 33)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: cadastrar audiência é da equipe (spec 033, ferramentas do agente)
+      parameters:
+        - { name: Idempotency-Key, in: header, description: "a mesma chave devolve a mesma audiência", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clienteId, tipo, dataHora]
+              additionalProperties: false
+              properties:
+                clienteId: { type: string, format: uuid }
+                processoId: { type: string, format: uuid }
+                numeroProcesso: { type: string, maxLength: 40, description: "sem processo escolhido; CNJ exato de processo do escritório liga sozinho" }
+                tipo: { $ref: "#/components/schemas/TipoAudiencia" }
+                dataHora: { type: string, format: date-time, description: "data no passado é aceita" }
+                local: { type: string, maxLength: 300 }
+                link: { type: string, maxLength: 500 }
+                advogadoId: { type: string, format: uuid }
+                colaboradorId: { type: string, format: uuid }
+            example: { clienteId: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10", tipo: "conciliacao", dataHora: "2026-11-10T14:00:00Z" }
+      responses:
+        "201":
+          description: Cadastrada (ou a já cadastrada com esta Idempotency-Key)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudienciaDetalhe" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Campo inválido (cliente, processo, tipo, data, responsável); o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/audiencias/resumo:
+    get:
+      operationId: resumoAudiencias
+      summary: Números do topo sobre as agendadas de hoje em diante (spec 033, cenário 10)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: números da tela da equipe
+      responses:
+        "200":
+          description: Números do topo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hoje, proximas, emPreparacao, comPendencias, semClienteConfirmado, comTestemunhasPendentes, preparacaoConcluida]
+                properties:
+                  hoje: { type: integer, description: agendadas hoje (fuso de São Paulo) }
+                  proximas: { type: integer, description: agendadas de agora em diante }
+                  emPreparacao: { type: integer, description: "semáforo azul, amarelo ou laranja" }
+                  comPendencias: { type: integer, description: preparo abaixo de 100% }
+                  semClienteConfirmado: { type: integer }
+                  comTestemunhasPendentes: { type: integer }
+                  preparacaoConcluida: { type: integer }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/audiencias/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verAudiencia
+      summary: A audiência com barema e semáforo; de outro escritório, 404 (spec 033, cenários 7, 12 e 13)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o detalhe tem preparação interna; o agente só lê a próxima audiência pela lista
+      responses:
+        "200":
+          description: Audiência
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudienciaDetalhe" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    patch:
+      operationId: editarAudiencia
+      summary: Muda data, local, link, status, advogado ou colaborador; campo ausente fica como está, null limpa (spec 033, cenário 12)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 2048 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: mudar status e responsáveis é da equipe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                dataHora: { type: string, format: date-time }
+                local: { type: [string, "null"], maxLength: 300 }
+                link: { type: [string, "null"], maxLength: 500 }
+                status: { $ref: "#/components/schemas/StatusAudiencia" }
+                advogadoId: { type: [string, "null"], format: uuid }
+                colaboradorId: { type: [string, "null"], format: uuid }
+            example: { status: "realizada" }
+      responses:
+        "200":
+          description: Audiência atualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudienciaDetalhe" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Status, data ou responsável inválido; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/audiencias/{id}/barema:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: adicionarItemBaremaAudiencia
+      summary: Acrescenta um item no fim do grupo Geral (spec 033, cenário 7)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: montar o barema é da equipe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rotulo]
+              additionalProperties: false
+              properties:
+                rotulo: { type: string, minLength: 1, maxLength: 200 }
+            example: { rotulo: "Levar carteira de trabalho" }
+      responses:
+        "201":
+          description: Item criado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ItemBaremaAudiencia" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/itens-barema-audiencia/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarItemBaremaAudiencia
+      summary: Marca, desmarca ou anota o item; marcar o já concluído não troca quem marcou (spec 033, cenários 7 e 32)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 2048 }
+      x-externos: []
+      x-agente: { ferramenta: marcar_item_preparo_audiencia, autonomia: executar, descricao: "Marca 'Cliente ciente da audiência' ou 'Data e horário confirmados' quando o cliente confirma na conversa; nenhum outro item", evento: audiencia.item_barema_concluido.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                status: { type: string, enum: [pendente, concluido] }
+                observacao: { type: [string, "null"], maxLength: 1000 }
+            example: { status: "concluido" }
+      responses:
+        "200":
+          description: Item como ficou
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ItemBaremaAudiencia" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: removerItemBaremaAudiencia
+      summary: Remove o item do barema (spec 033, cenário 7)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: montar o barema é da equipe
+      responses:
+        "204": { description: Removido }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
