@@ -38,6 +38,17 @@ func (q *Queries) AvancarCursor(ctx context.Context, arg AvancarCursorParams) (i
 	return result.RowsAffected(), nil
 }
 
+const avisarMovimentacao = `-- name: AvisarMovimentacao :exec
+SELECT pg_notify('conversas', json_build_object(
+           'tenantId', $1::uuid, 'tipo', 'movimentacao.recebida.v1')::text)
+`
+
+// O painel relê pelo SSE que já existe (spec 042, cenário 10). O aviso não leva número nem texto.
+func (q *Queries) AvisarMovimentacao(ctx context.Context, tenantID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, avisarMovimentacao, tenantID)
+	return err
+}
+
 const avisarParados = `-- name: AvisarParados :many
 UPDATE processos p SET parado_avisado_em = now()
 FROM (SELECT p2.id,
@@ -830,14 +841,18 @@ LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentaca
 LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
 WHERE m.tenant_id = $1
   AND (NOT $2::bool OR p.contato_id IS NULL)
-  AND (m.recebido_em, m.id) < ($3::timestamptz, $4::uuid)
+  AND (NOT $3::bool OR l.situacao IS DISTINCT FROM 'lida')
+  AND (NOT $4::bool OR pz.id IS NOT NULL)
+  AND (m.recebido_em, m.id) < ($5::timestamptz, $6::uuid)
 ORDER BY m.recebido_em DESC, m.id DESC
-LIMIT $5
+LIMIT $7
 `
 
 type ListarCaixaMovimentacoesParams struct {
 	TenantID     pgtype.UUID
 	SoSemCliente bool
+	SoNaoLidas   bool
+	SoComPrazo   bool
 	CursorEm     pgtype.Timestamptz
 	CursorID     pgtype.UUID
 	Limite       int32
@@ -872,6 +887,8 @@ func (q *Queries) ListarCaixaMovimentacoes(ctx context.Context, arg ListarCaixaM
 	rows, err := q.db.Query(ctx, listarCaixaMovimentacoes,
 		arg.TenantID,
 		arg.SoSemCliente,
+		arg.SoNaoLidas,
+		arg.SoComPrazo,
 		arg.CursorEm,
 		arg.CursorID,
 		arg.Limite,
@@ -935,6 +952,64 @@ func (q *Queries) ListarContasEmail(ctx context.Context) ([]ListarContasEmailRow
 	for rows.Next() {
 		var i ListarContasEmailRow
 		if err := rows.Scan(&i.TenantID, &i.Provedor); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarPrazosEmAberto = `-- name: ListarPrazosEmAberto :many
+SELECT pz.id, pz.movimentacao_id, m.processo_id, p.numero_cnj,
+       COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite, pz.dias, pz.corrido,
+       COALESCE(l.tipo, '')::text AS tipo, COALESCE(l.resumo_equipe, '')::text AS resumo_equipe
+FROM prazos pz
+JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
+WHERE pz.tenant_id = $1 AND pz.cumprido_em IS NULL
+ORDER BY pz.data_limite, pz.id
+LIMIT 12
+`
+
+type ListarPrazosEmAbertoRow struct {
+	ID             pgtype.UUID
+	MovimentacaoID pgtype.UUID
+	ProcessoID     pgtype.UUID
+	NumeroCnj      string
+	ParteContraria string
+	DataLimite     pgtype.Date
+	Dias           int32
+	Corrido        bool
+	Tipo           string
+	ResumoEquipe   string
+}
+
+// As 12 mais apertadas; o total do cartão vem de SomarPrazosDoPainel (spec 042).
+func (q *Queries) ListarPrazosEmAberto(ctx context.Context, tenantID pgtype.UUID) ([]ListarPrazosEmAbertoRow, error) {
+	rows, err := q.db.Query(ctx, listarPrazosEmAberto, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarPrazosEmAbertoRow
+	for rows.Next() {
+		var i ListarPrazosEmAbertoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MovimentacaoID,
+			&i.ProcessoID,
+			&i.NumeroCnj,
+			&i.ParteContraria,
+			&i.DataLimite,
+			&i.Dias,
+			&i.Corrido,
+			&i.Tipo,
+			&i.ResumoEquipe,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1131,6 +1206,136 @@ func (q *Queries) MovimentacaoParaLer(ctx context.Context, arg MovimentacaoParaL
 		&i.LeituraEditada,
 	)
 	return i, err
+}
+
+const painelPorDia = `-- name: PainelPorDia :many
+SELECT base.dia, count(*)::int AS total
+FROM (
+    SELECT (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date AS dia
+    FROM movimentacoes m
+    WHERE m.tenant_id = $1
+      AND ($2::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date >= $2)
+      AND ($3::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date <= $3)
+) base
+GROUP BY base.dia
+ORDER BY base.dia
+`
+
+type PainelPorDiaParams struct {
+	TenantID pgtype.UUID
+	De       pgtype.Date
+	Ate      pgtype.Date
+}
+
+type PainelPorDiaRow struct {
+	Dia   pgtype.Date
+	Total int32
+}
+
+func (q *Queries) PainelPorDia(ctx context.Context, arg PainelPorDiaParams) ([]PainelPorDiaRow, error) {
+	rows, err := q.db.Query(ctx, painelPorDia, arg.TenantID, arg.De, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PainelPorDiaRow
+	for rows.Next() {
+		var i PainelPorDiaRow
+		if err := rows.Scan(&i.Dia, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const painelPorTipo = `-- name: PainelPorTipo :many
+SELECT COALESCE(l.tipo, '')::text AS tipo, count(*)::int AS total
+FROM movimentacoes m
+LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
+WHERE m.tenant_id = $1
+  AND ($2::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date >= $2)
+  AND ($3::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date <= $3)
+GROUP BY 1
+ORDER BY total DESC, tipo
+`
+
+type PainelPorTipoParams struct {
+	TenantID pgtype.UUID
+	De       pgtype.Date
+	Ate      pgtype.Date
+}
+
+type PainelPorTipoRow struct {
+	Tipo  string
+	Total int32
+}
+
+// tipo vazio = sem leitura ou leitura sem tipo: a tela diz "A conferir".
+func (q *Queries) PainelPorTipo(ctx context.Context, arg PainelPorTipoParams) ([]PainelPorTipoRow, error) {
+	rows, err := q.db.Query(ctx, painelPorTipo, arg.TenantID, arg.De, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PainelPorTipoRow
+	for rows.Next() {
+		var i PainelPorTipoRow
+		if err := rows.Scan(&i.Tipo, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const painelPorTribunal = `-- name: PainelPorTribunal :many
+SELECT substr(p.numero_cnj, 14, 3)::text AS segmento, count(*)::int AS total
+FROM movimentacoes m
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+WHERE m.tenant_id = $1
+  AND ($2::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date >= $2)
+  AND ($3::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date <= $3)
+GROUP BY segmento
+ORDER BY total DESC, segmento
+`
+
+type PainelPorTribunalParams struct {
+	TenantID pgtype.UUID
+	De       pgtype.Date
+	Ate      pgtype.Date
+}
+
+type PainelPorTribunalRow struct {
+	Segmento string
+	Total    int32
+}
+
+// segmento = J e TR (3 dígitos). A sigla fica no Go, em Tribunal.
+func (q *Queries) PainelPorTribunal(ctx context.Context, arg PainelPorTribunalParams) ([]PainelPorTribunalRow, error) {
+	rows, err := q.db.Query(ctx, painelPorTribunal, arg.TenantID, arg.De, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PainelPorTribunalRow
+	for rows.Next() {
+		var i PainelPorTribunalRow
+		if err := rows.Scan(&i.Segmento, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const processoExiste = `-- name: ProcessoExiste :one
@@ -1364,6 +1569,139 @@ func (q *Queries) SituacaoEmail(ctx context.Context, arg SituacaoEmailParams) (S
 	row := q.db.QueryRow(ctx, situacaoEmail, arg.TenantID, arg.Provedor)
 	var i SituacaoEmailRow
 	err := row.Scan(&i.Endereco, &i.UltimaEm)
+	return i, err
+}
+
+const somarMovimentacoesDoPainel = `-- name: SomarMovimentacoesDoPainel :one
+
+SELECT count(*) FILTER (WHERE base.dia = $1::date)::int AS chegaram_hoje,
+       count(*) FILTER (WHERE base.dia > $1::date - 7)::int AS chegaram_sete_dias,
+       count(*) FILTER (WHERE l.situacao IS DISTINCT FROM 'lida')::int AS nao_lidas,
+       count(*) FILTER (WHERE l.situacao = 'a_conferir')::int AS a_conferir,
+       count(*) FILTER (WHERE l.situacao = 'lida')::int AS analisadas
+FROM (
+    SELECT m.id, (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date AS dia
+    FROM movimentacoes m
+    WHERE m.tenant_id = $2
+      AND ($3::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date >= $3)
+      AND ($4::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date <= $4)
+) base
+LEFT JOIN leituras_movimentacao l ON l.tenant_id = $2 AND l.movimentacao_id = base.id
+`
+
+type SomarMovimentacoesDoPainelParams struct {
+	Hoje     pgtype.Date
+	TenantID pgtype.UUID
+	De       pgtype.Date
+	Ate      pgtype.Date
+}
+
+type SomarMovimentacoesDoPainelRow struct {
+	ChegaramHoje     int32
+	ChegaramSeteDias int32
+	NaoLidas         int32
+	AConferir        int32
+	Analisadas       int32
+}
+
+// Spec 042. dia = recebimento em São Paulo. de e ate nulos = período tudo. Os prazos acompanham a chegada
+// da movimentação, para o seletor do Painel mudar esses números também (cenário 3).
+func (q *Queries) SomarMovimentacoesDoPainel(ctx context.Context, arg SomarMovimentacoesDoPainelParams) (SomarMovimentacoesDoPainelRow, error) {
+	row := q.db.QueryRow(ctx, somarMovimentacoesDoPainel,
+		arg.Hoje,
+		arg.TenantID,
+		arg.De,
+		arg.Ate,
+	)
+	var i SomarMovimentacoesDoPainelRow
+	err := row.Scan(
+		&i.ChegaramHoje,
+		&i.ChegaramSeteDias,
+		&i.NaoLidas,
+		&i.AConferir,
+		&i.Analisadas,
+	)
+	return i, err
+}
+
+const somarPrazosDoPainel = `-- name: SomarPrazosDoPainel :one
+SELECT count(*) FILTER (WHERE pz.data_limite < $1 AND pz.cumprido_em IS NULL)::int AS vencidos,
+       count(*) FILTER (WHERE pz.data_limite = $1 AND pz.cumprido_em IS NULL)::int AS vencem_hoje,
+       count(*) FILTER (WHERE pz.data_limite IN ($1::date, $1::date + 1)
+                          AND pz.cumprido_em IS NULL)::int AS vencem_hoje_ou_amanha,
+       count(*) FILTER (WHERE pz.data_limite BETWEEN $1::date AND $1::date + 3
+                          AND pz.cumprido_em IS NULL)::int AS vencem_em_3,
+       count(*) FILTER (WHERE pz.data_limite BETWEEN $1::date AND $1::date + 7
+                          AND pz.cumprido_em IS NULL)::int AS proximos_7,
+       count(*) FILTER (WHERE pz.cumprido_em IS NULL)::int AS abertos
+FROM movimentacoes m
+JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
+WHERE m.tenant_id = $2
+  AND ($3::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date >= $3)
+  AND ($4::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date <= $4)
+`
+
+type SomarPrazosDoPainelParams struct {
+	Hoje     pgtype.Date
+	TenantID pgtype.UUID
+	De       pgtype.Date
+	Ate      pgtype.Date
+}
+
+type SomarPrazosDoPainelRow struct {
+	Vencidos           int32
+	VencemHoje         int32
+	VencemHojeOuAmanha int32
+	VencemEm3          int32
+	Proximos7          int32
+	Abertos            int32
+}
+
+func (q *Queries) SomarPrazosDoPainel(ctx context.Context, arg SomarPrazosDoPainelParams) (SomarPrazosDoPainelRow, error) {
+	row := q.db.QueryRow(ctx, somarPrazosDoPainel,
+		arg.Hoje,
+		arg.TenantID,
+		arg.De,
+		arg.Ate,
+	)
+	var i SomarPrazosDoPainelRow
+	err := row.Scan(
+		&i.Vencidos,
+		&i.VencemHoje,
+		&i.VencemHojeOuAmanha,
+		&i.VencemEm3,
+		&i.Proximos7,
+		&i.Abertos,
+	)
+	return i, err
+}
+
+const somarProcessosDoPainel = `-- name: SomarProcessosDoPainel :one
+SELECT count(*) FILTER (WHERE p.situacao = 'ativo')::int AS em_andamento,
+       count(*) FILTER (WHERE p.situacao = 'ativo' AND COALESCE(u.ultima,
+           (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date) < $1::date - 31)::int AS parados
+FROM processos p
+LEFT JOIN LATERAL (
+    SELECT max(m.data_movimento)::date AS ultima FROM movimentacoes m
+    WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id) u ON true
+WHERE p.tenant_id = $2
+`
+
+type SomarProcessosDoPainelParams struct {
+	Hoje     pgtype.Date
+	TenantID pgtype.UUID
+}
+
+type SomarProcessosDoPainelRow struct {
+	EmAndamento int32
+	Parados     int32
+}
+
+// Parado é a regra da 026: ativo sem movimentação há mais de 31 dias. Não segue o período do painel.
+func (q *Queries) SomarProcessosDoPainel(ctx context.Context, arg SomarProcessosDoPainelParams) (SomarProcessosDoPainelRow, error) {
+	row := q.db.QueryRow(ctx, somarProcessosDoPainel, arg.Hoje, arg.TenantID)
+	var i SomarProcessosDoPainelRow
+	err := row.Scan(&i.EmAndamento, &i.Parados)
 	return i, err
 }
 
