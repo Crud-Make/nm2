@@ -1,0 +1,90 @@
+package tarefa
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
+)
+
+const tituloStatus = "Status inválido"
+
+// ErrTransicao é concluída → em andamento: concluída só reabre para pendente (cenário 2); vira 400.
+var ErrTransicao = errors.New("transição de status não permitida")
+
+// MudarStatus muda o status; concluir grava quem e publica tarefa.concluida.v1 na mesma transação; repetir o status
+// devolve a tarefa sem mudar (cenário 2, item 7).
+func MudarStatus(ctx context.Context, b Transacional, quem sessao.Identidade, id pgtype.UUID, status string) (Tarefa, error) {
+	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		_, err := q.MudarStatus(ctx, db.MudarStatusParams{TenantID: quem.TenantID, ID: id, Status: status, UsuarioID: quem.UsuarioID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return semMudanca(ctx, tx, quem.TenantID, id, status)
+		}
+		if err != nil {
+			return fmt.Errorf("mudar status: %w", err)
+		}
+		if status != "concluida" {
+			return nil
+		}
+		// reabrir e concluir de novo é outra conclusão: a chave leva o instante
+		chave := id.String() + "|" + time.Now().UTC().Format(time.RFC3339Nano)
+		dados := eventos.Dados{"tarefaId": id.String()}.ComID("concluidaPorId", quem.UsuarioID)
+		return eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoConcluida, Chave: chave, Dados: dados})
+	})
+	if err != nil {
+		return Tarefa{}, err
+	}
+	return Ver(ctx, b, quem.TenantID, id)
+}
+
+// semMudanca separa a tarefa inexistente, o mesmo status (sem erro) e a transição barrada.
+func semMudanca(ctx context.Context, b Banco, tenant, id pgtype.UUID, status string) error {
+	t, err := Ver(ctx, b, tenant, id)
+	if err != nil {
+		return err
+	}
+	if t.Status == status {
+		return nil
+	}
+	return ErrTransicao
+}
+
+func statusHTTP(b Transacional) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := tarefaDoCaminho(w, r, b)
+		if !ok {
+			return
+		}
+		var c struct {
+			Status *string `json:"status"`
+		}
+		if err := lerCorpo(r, &c); err != nil || c.Status == nil {
+			recusarCorpo(w, err)
+			return
+		}
+		if !statusValidos[*c.Status] {
+			sessao.Problema(w, http.StatusBadRequest, tituloStatus)
+			return
+		}
+		quem, _ := sessao.Ler(r.Context())
+		t, err := MudarStatus(r.Context(), b, quem, id, *c.Status)
+		if errors.Is(err, ErrTransicao) {
+			sessao.Problema(w, http.StatusBadRequest, "Tarefa concluída só pode voltar a pendente")
+			return
+		}
+		if err != nil {
+			falhar(w, r, "mudar status da tarefa", err)
+			return
+		}
+		responder(w, http.StatusOK, t)
+	}
+}

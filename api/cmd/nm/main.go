@@ -40,6 +40,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/temporeal"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/producao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 	"github.com/Crud-Make/nm2/api/migrations"
@@ -202,6 +203,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 	rotas = append(rotas, producao.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 	rotas = append(rotas, audiencia.Rotas(usuarios.Validador(), pool)...)
+	rotas = append(rotas, tarefa.Rotas(usuarios.Validador(), pool, tarefa.Donos{Nomes: usuarios.Nomes})...)
 	rotas = append(rotas, contato.RotasCPF(usuarios.Validador(), pool, m.chaveCPF)...)
 	rotas = append(rotas, conversa.RotasCPF(usuarios.Validador(), pool, m.chaveCPF)...)
 	rotas = append(rotas, processo.RotasConsulta(usuarios.Validador(), pool)...)
