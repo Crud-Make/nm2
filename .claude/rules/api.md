@@ -8,6 +8,11 @@ paths:
 
 Consulta antes de escrever: `documentacao-e-mcps.md`: Meta pelo `consultor-meta` e MCPs da Meta.
 
+**Editar o `contrato/openapi.yaml`:** nunca com `sed`, `perl` ou script que troca a linha no arquivo inteiro; a mesma
+linha (`canal: ...`, `id: ...`) se repete em vários esquemas. Use o Edit (recusa trecho repetido) ou âncora no bloco
+certo, e antes do commit confira `git diff -- contrato/openapi.yaml`: só pode aparecer o que a tarefa pede (31/10: um
+`sed` tirou o `enum` do canal da conversa junto com o do esquema novo e quebrou o `tsc` da caixa de entrada).
+
 ## API Quality Gate (trava)
 
 Nenhuma API é aprovada sem os quatro níveis, marcados `[x]` com evidência na seção `## API Quality Gate` do PR:
