@@ -71,6 +71,7 @@ verdade. Corrige o que estiver errado, leva ao Thiago o que é decisão dele e f
 - **#151:** trabalhou no checkout principal em vez de um worktree.
 - **#151:** o teste de sessão expirada conferia só o `null`, não a volta para a tela de entrar.
 - **#164:** começou antes de puxar a decisão mais nova (#160): rode `git pull` antes de começar e releia a tarefa.
+- **#174:** filtrou os prazos pelo período do painel; um prazo vencido nunca pode sumir da vista do advogado.
 - **#155:** campo de formulário sem `name`: o navegador não oferecia salvar a senha.
 
 ## Tarefas
@@ -81,6 +82,7 @@ verdade. Corrige o que estiver errado, leva ao Thiago o que é decisão dele e f
 | `030-B1-whatsapp-lista.md` | 030, parte B1 | cancelada (a caixa do NM 2.0 fica) |
 | `030-B2-whatsapp-envio.md` | 030, parte B2 | cancelada |
 | `032-menu-lateral.md` | 032 | mesclada (#164) |
-| `042-processos-painel.md` | 042 | com o Grok |
+| `042-processos-painel.md` | 042 | mesclada (#174, #175) |
 | `031-A-controladoria-lista.md` | 031, parte A | a fazer (backend #169 pronto) |
 | `035-calculos-tela.md` | 035, parte 1 | a fazer (backend #171 pronto) |
+| `033-A-audiencias.md` | 033, parte A | a fazer (backend #177 pronto) |
