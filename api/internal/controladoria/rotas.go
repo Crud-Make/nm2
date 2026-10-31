@@ -19,7 +19,7 @@ const corpoMaxCriar = 4096
 var errCorpoGrande = errors.New("corpo grande demais")
 
 // Rotas entrega a carteira e a pasta da Controladoria (spec 031-A e 031-B), protegida por sessão, papel e limite por sessão.
-func Rotas(v sessao.Validador, b Banco, nomes Nomes) []rota.Rota {
+func Rotas(v sessao.Validador, b Transacional, nomes Nomes) []rota.Rota {
 	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
 	}

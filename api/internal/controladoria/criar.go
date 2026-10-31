@@ -10,15 +10,19 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // EventoPastaCriada sai uma vez por pasta nova, só com tenant e id (spec 031, "Valor e medição": sem nome nem CPF).
 const EventoPastaCriada = "cliente.pasta_criada.v1"
+
+var eventoPastaCriada = eventos.Declarar(EventoPastaCriada)
 
 // ErrResponsavelForaDaEquipe vira 422: advogado ou estagiário que não é usuário do escritório.
 var ErrResponsavelForaDaEquipe = errors.New("responsável fora da equipe")
@@ -47,20 +51,19 @@ type NovoCliente struct {
 type Nomes func(ctx context.Context, tenantID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
 
 // Criar abre a pasta em falta_documento; a mesma chave devolve a pasta já criada (cenários 8, 10 e 43).
-func Criar(ctx context.Context, b Banco, nomes Nomes, tenantID pgtype.UUID, n NovoCliente) (ClienteDaCarteira, error) {
-	c, err := db.New(b).CriarCliente(ctx, db.CriarClienteParams{
-		TenantID: tenantID, Nome: n.Nome, CpfCnpj: textoOuNulo(n.CpfCnpj), Nascimento: n.Nascimento,
-		Telefone: textoOuNulo(n.Telefone), Email: textoOuNulo(n.Email), Area: textoOuNulo(n.Area),
-		AdvogadoID: n.AdvogadoID, EstagiarioID: n.EstagiarioID, NumeroContrato: textoOuNulo(n.NumeroContrato),
-		ChaveIdempotencia: textoOuNulo(n.ChaveIdempotencia),
+func Criar(ctx context.Context, b Transacional, nomes Nomes, tenantID pgtype.UUID, n NovoCliente) (ClienteDaCarteira, error) {
+	var c db.CriarClienteRow
+	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+		var err error
+		if c, err = criarCliente(ctx, tx, tenantID, n); err != nil || !c.Criada {
+			return err // repetir a Idempotency-Key não publica de novo
+		}
+		return eventos.Publicar(ctx, tx, tenantID, eventos.Evento{Nome: eventoPastaCriada, Chave: c.ID.String(), Dados: eventos.Dados{"clienteId": c.ID.String()}})
 	})
-	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
-		return ClienteDaCarteira{}, ErrResponsavelForaDaEquipe // FK composta: usuário de outro tenant
-	}
 	if err != nil {
-		return ClienteDaCarteira{}, fmt.Errorf("criar cliente: %w", err)
+		return ClienteDaCarteira{}, err
 	}
-	if c.Criada { // a inserção já está gravada: repetir a Idempotency-Key não emite de novo
+	if c.Criada {
 		slog.InfoContext(ctx, EventoPastaCriada, "tenant_id", tenantID.String(), "cliente_id", c.ID.String())
 	}
 	quem, err := nomes(ctx, tenantID, []pgtype.UUID{c.AdvogadoID, c.EstagiarioID})
@@ -71,6 +74,22 @@ func Criar(ctx context.Context, b Banco, nomes Nomes, tenantID pgtype.UUID, n No
 		ID: c.ID.String(), Nome: c.Nome, CpfCnpj: c.CpfCnpj.String, Area: c.Area.String, Status: c.Status,
 		Advogado: responsavel(c.AdvogadoID, quem[c.AdvogadoID]), Estagiario: responsavel(c.EstagiarioID, quem[c.EstagiarioID]),
 	}, nil
+}
+
+func criarCliente(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, n NovoCliente) (db.CriarClienteRow, error) {
+	c, err := db.New(tx).CriarCliente(ctx, db.CriarClienteParams{
+		TenantID: tenantID, Nome: n.Nome, CpfCnpj: textoOuNulo(n.CpfCnpj), Nascimento: n.Nascimento,
+		Telefone: textoOuNulo(n.Telefone), Email: textoOuNulo(n.Email), Area: textoOuNulo(n.Area),
+		AdvogadoID: n.AdvogadoID, EstagiarioID: n.EstagiarioID, NumeroContrato: textoOuNulo(n.NumeroContrato),
+		ChaveIdempotencia: textoOuNulo(n.ChaveIdempotencia),
+	})
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
+		return c, ErrResponsavelForaDaEquipe // FK composta: usuário de outro tenant
+	}
+	if err != nil {
+		return c, fmt.Errorf("criar cliente: %w", err)
+	}
+	return c, nil
 }
 
 type corpoCriar struct {
@@ -120,7 +139,7 @@ func (c corpoCriar) novo(n *NovoCliente) string {
 	return ""
 }
 
-func criarHTTP(b Banco, nomes Nomes) http.HandlerFunc {
+func criarHTTP(b Transacional, nomes Nomes) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var n NovoCliente
 		if chave := r.Header.Get("Idempotency-Key"); chave != "" {

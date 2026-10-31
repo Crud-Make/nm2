@@ -132,6 +132,9 @@ func TestAvisos_ResolverTodosPassaDosCinquenta(t *testing.T) {
 	if c.pedir(http.MethodGet, "/v1/avisos?status=resolvido&limite=200", "admin", "", &l); len(l.Itens) != 70 {
 		t.Fatalf("resolvidos listados %d", len(l.Itens))
 	}
+	if n := testebanco.Eventos(t, c.pool, c.tenantA, string(EventoResolvido)); n != 70 {
+		t.Errorf("%s no barramento = %d, quero um por aviso (70)", EventoResolvido, n)
+	}
 }
 
 func TestAvisos_MudarStatusIsolamentoReaberturaELimites(t *testing.T) {
@@ -166,6 +169,9 @@ func TestAvisos_MudarStatusIsolamentoReaberturaELimites(t *testing.T) {
 	var a Aviso
 	if c.pedir(http.MethodPatch, caminho, "admin", `{"status":"aberto"}`, &a) != http.StatusOK || a.Status != "aberto" || a.ResolvidoEm != nil {
 		t.Fatalf("reabrir: %+v", a)
+	}
+	if n := testebanco.Eventos(t, c.pool, c.tenantA, string(EventoResolvido)); n != 2 { // à mão e sozinho; reabrir não publica
+		t.Errorf("%s no barramento = %d, quero 2", EventoResolvido, n)
 	}
 	if c.pedir(http.MethodGet, "/v1/avisos/contagem", "", "", nil) != http.StatusUnauthorized {
 		t.Fatal("contagem sem sessão")

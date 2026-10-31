@@ -86,10 +86,17 @@ LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(id);
 
 -- name: LigarProcesso :one
--- A equipe liga ou troca o cliente; a FK (tenant_id, contato_id) recusa contato de outro tenant.
-UPDATE processos SET contato_id = sqlc.arg(contato_id), ligado_por = 'equipe'
-WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
-RETURNING id, numero_cnj, situacao, segredo_justica;
+-- A equipe liga ou troca o cliente; a FK (tenant_id, contato_id) recusa contato de outro tenant. Ligar ao mesmo
+-- cliente devolve a linha com mudou false e não regrava.
+WITH alvo AS (
+    SELECT a.id, a.numero_cnj, a.situacao, a.segredo_justica, a.contato_id FROM processos a
+    WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(id) FOR UPDATE
+), ligado AS (
+    UPDATE processos p SET contato_id = sqlc.arg(contato_id), ligado_por = 'equipe'
+    FROM alvo WHERE p.id = alvo.id AND alvo.contato_id IS DISTINCT FROM sqlc.arg(contato_id)
+    RETURNING p.id
+)
+SELECT alvo.id, alvo.numero_cnj, alvo.situacao, alvo.segredo_justica, EXISTS (SELECT 1 FROM ligado)::boolean AS mudou FROM alvo;
 
 -- name: AvisarProcessoLigado :exec
 SELECT pg_notify('conversas', json_build_object(

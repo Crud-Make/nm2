@@ -288,10 +288,11 @@ func (q *Queries) EditarFonte(ctx context.Context, arg EditarFonteParams) (Fonte
 	return i, err
 }
 
-const gravarConsulta = `-- name: GravarConsulta :exec
+const gravarConsulta = `-- name: GravarConsulta :one
 INSERT INTO consultas_conhecimento (tenant_id, agente_id, acertos, melhor_nota, limiar, fonte_ids)
 VALUES ($1, $2, $3, $4::real, $5,
         $6::uuid[])
+RETURNING id
 `
 
 type GravarConsultaParams struct {
@@ -303,8 +304,8 @@ type GravarConsultaParams struct {
 	FonteIds   []pgtype.UUID
 }
 
-func (q *Queries) GravarConsulta(ctx context.Context, arg GravarConsultaParams) error {
-	_, err := q.db.Exec(ctx, gravarConsulta,
+func (q *Queries) GravarConsulta(ctx context.Context, arg GravarConsultaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, gravarConsulta,
 		arg.TenantID,
 		arg.AgenteID,
 		arg.Acertos,
@@ -312,7 +313,9 @@ func (q *Queries) GravarConsulta(ctx context.Context, arg GravarConsultaParams) 
 		arg.Limiar,
 		arg.FonteIds,
 	)
-	return err
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const inserirTrechos = `-- name: InserirTrechos :execrows

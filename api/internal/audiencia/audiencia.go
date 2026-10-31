@@ -8,19 +8,28 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/audiencia/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 )
 
 // Banco é o pool ou a transação em que o caso de uso roda.
 type Banco = db.DBTX
 
+// Transacional é o pool ou a transação: o caso de uso que publica no barramento abre a dele.
+type Transacional interface {
+	db.DBTX
+	eventos.Iniciador
+}
+
 // Eventos da spec 033 ("Valor e medição"): só ids, tipo e categoria; nunca nome, CPF ou valor.
 const (
 	EventoCadastrada        = "audiencia.cadastrada.v1"
-	EventoItemConcluido     = "audiencia.item_barema_concluido.v1"
 	tituloNaoEncontrada     = "Audiência não encontrada"
 	tituloItemNaoEncontrado = "Item do barema não encontrado"
 )
+
+// EventoItemConcluido sai no barramento (spec 043) na transação que concluiu o item.
+var EventoItemConcluido = eventos.Declarar("audiencia.item_barema_concluido.v1")
 
 // ErrNaoEncontrada vira 404: inexistente ou de outro escritório (cenário 13).
 var ErrNaoEncontrada = errors.New("audiência não encontrada")

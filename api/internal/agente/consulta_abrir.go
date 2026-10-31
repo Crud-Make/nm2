@@ -83,7 +83,7 @@ func AbrirConsulta(ctx context.Context, pool *pgxpool.Pool, p PedidoConsulta) (C
 		if err != nil {
 			return fmt.Errorf("abrir consulta: %w", err)
 		}
-		if err := registrar(ctx, q, c, EventoAberta, quemAbriu(p), p.Usuario, ""); err != nil {
+		if err := registrar(ctx, tx, c, EventoAberta, quemAbriu(p), p.Usuario, ""); err != nil {
 			return err
 		}
 		if err := avisarEquipe(ctx, tx, c); err != nil {
@@ -143,15 +143,15 @@ func quemAbriu(p PedidoConsulta) string {
 }
 
 // registrar grava o evento da transição na transação dela.
-func registrar(ctx context.Context, q *db.Queries, c db.Consulta, tipo, quem string, usuario pgtype.UUID, texto string) error {
-	_, err := q.InserirEventoConsulta(ctx, db.InserirEventoConsultaParams{
+func registrar(ctx context.Context, tx pgx.Tx, c db.Consulta, tipo, quem string, usuario pgtype.UUID, texto string) error {
+	id, err := db.New(tx).InserirEventoConsulta(ctx, db.InserirEventoConsultaParams{
 		TenantID: c.TenantID, ConsultaID: c.ID, Tipo: tipo, Quem: quem, UsuarioID: usuario,
 		Texto: pgtype.Text{String: texto, Valid: texto != ""},
 	})
 	if err != nil {
 		return fmt.Errorf("evento da consulta: %w", err)
 	}
-	return nil
+	return publicarConsulta(ctx, tx, tipo, id.String(), c.TenantID, c.ID, c.ConversaID)
 }
 
 // avisarEquipe abre o aviso consulta_equipe da conversa; o índice único descarta o repetido.

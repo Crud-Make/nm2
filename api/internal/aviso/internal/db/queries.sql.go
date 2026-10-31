@@ -289,9 +289,10 @@ func (q *Queries) MudarStatus(ctx context.Context, arg MudarStatusParams) (Aviso
 	return i, err
 }
 
-const resolverAvisoPorRef = `-- name: ResolverAvisoPorRef :execrows
+const resolverAvisoPorRef = `-- name: ResolverAvisoPorRef :many
 UPDATE avisos SET status = 'resolvido', resolvido_em = now()
 WHERE tenant_id = $1 AND tipo = $2 AND ref_id IS NOT DISTINCT FROM $3 AND status = 'aberto'
+RETURNING tenant_id, id, resolvido_em
 `
 
 type ResolverAvisoPorRefParams struct {
@@ -300,18 +301,37 @@ type ResolverAvisoPorRefParams struct {
 	RefID    pgtype.UUID
 }
 
-// Resolução automática pelo produtor: sem usuário.
-func (q *Queries) ResolverAvisoPorRef(ctx context.Context, arg ResolverAvisoPorRefParams) (int64, error) {
-	result, err := q.db.Exec(ctx, resolverAvisoPorRef, arg.TenantID, arg.Tipo, arg.RefID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+type ResolverAvisoPorRefRow struct {
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+	ResolvidoEm pgtype.Timestamptz
 }
 
-const resolverAvisosPorRefs = `-- name: ResolverAvisosPorRefs :execrows
+// Resolução automática pelo produtor: sem usuário.
+func (q *Queries) ResolverAvisoPorRef(ctx context.Context, arg ResolverAvisoPorRefParams) ([]ResolverAvisoPorRefRow, error) {
+	rows, err := q.db.Query(ctx, resolverAvisoPorRef, arg.TenantID, arg.Tipo, arg.RefID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ResolverAvisoPorRefRow
+	for rows.Next() {
+		var i ResolverAvisoPorRefRow
+		if err := rows.Scan(&i.TenantID, &i.ID, &i.ResolvidoEm); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const resolverAvisosPorRefs = `-- name: ResolverAvisosPorRefs :many
 UPDATE avisos SET status = 'resolvido', resolvido_em = now()
 WHERE tenant_id = $1 AND tipo = $2 AND ref_id = ANY($3::uuid[]) AND status = 'aberto'
+RETURNING tenant_id, id, resolvido_em
 `
 
 type ResolverAvisosPorRefsParams struct {
@@ -320,19 +340,38 @@ type ResolverAvisosPorRefsParams struct {
 	RefIds   []pgtype.UUID
 }
 
-// Resolução automática em lote pelo produtor: sem usuário.
-func (q *Queries) ResolverAvisosPorRefs(ctx context.Context, arg ResolverAvisosPorRefsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, resolverAvisosPorRefs, arg.TenantID, arg.Tipo, arg.RefIds)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+type ResolverAvisosPorRefsRow struct {
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+	ResolvidoEm pgtype.Timestamptz
 }
 
-const resolverOutroPorRef = `-- name: ResolverOutroPorRef :execrows
+// Resolução automática em lote pelo produtor: sem usuário.
+func (q *Queries) ResolverAvisosPorRefs(ctx context.Context, arg ResolverAvisosPorRefsParams) ([]ResolverAvisosPorRefsRow, error) {
+	rows, err := q.db.Query(ctx, resolverAvisosPorRefs, arg.TenantID, arg.Tipo, arg.RefIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ResolverAvisosPorRefsRow
+	for rows.Next() {
+		var i ResolverAvisosPorRefsRow
+		if err := rows.Scan(&i.TenantID, &i.ID, &i.ResolvidoEm); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const resolverOutroPorRef = `-- name: ResolverOutroPorRef :many
 UPDATE avisos SET status = 'resolvido', resolvido_em = now()
 WHERE tenant_id = $1 AND tipo = $2 AND ref_id IS NOT DISTINCT FROM $3 AND status = 'aberto'
   AND titulo <> $4
+RETURNING tenant_id, id, resolvido_em
 `
 
 type ResolverOutroPorRefParams struct {
@@ -342,24 +381,43 @@ type ResolverOutroPorRefParams struct {
 	Titulo   string
 }
 
+type ResolverOutroPorRefRow struct {
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+	ResolvidoEm pgtype.Timestamptz
+}
+
 // Troca: resolve o aberto de mesmo tipo e ref com outro título, para o índice único não engolir o novo.
-func (q *Queries) ResolverOutroPorRef(ctx context.Context, arg ResolverOutroPorRefParams) (int64, error) {
-	result, err := q.db.Exec(ctx, resolverOutroPorRef,
+func (q *Queries) ResolverOutroPorRef(ctx context.Context, arg ResolverOutroPorRefParams) ([]ResolverOutroPorRefRow, error) {
+	rows, err := q.db.Query(ctx, resolverOutroPorRef,
 		arg.TenantID,
 		arg.Tipo,
 		arg.RefID,
 		arg.Titulo,
 	)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []ResolverOutroPorRefRow
+	for rows.Next() {
+		var i ResolverOutroPorRefRow
+		if err := rows.Scan(&i.TenantID, &i.ID, &i.ResolvidoEm); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const resolverOutrosPorRefs = `-- name: ResolverOutrosPorRefs :execrows
+const resolverOutrosPorRefs = `-- name: ResolverOutrosPorRefs :many
 UPDATE avisos a SET status = 'resolvido', resolvido_em = now()
 FROM (SELECT unnest($2::uuid[]) AS tenant_id, unnest($3::uuid[]) AS ref_id, unnest($4::text[]) AS titulo) n
 WHERE a.tenant_id = n.tenant_id AND a.ref_id = n.ref_id AND a.tipo = $1 AND a.status = 'aberto' AND a.titulo <> n.titulo
+RETURNING a.tenant_id, a.id, a.resolvido_em
 `
 
 type ResolverOutrosPorRefsParams struct {
@@ -369,23 +427,42 @@ type ResolverOutrosPorRefsParams struct {
 	Titulos   []string
 }
 
+type ResolverOutrosPorRefsRow struct {
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+	ResolvidoEm pgtype.Timestamptz
+}
+
 // Troca em lote: resolve o aberto de mesmo (tenant, tipo, ref) com outro título, para o índice único não engolir o novo.
-func (q *Queries) ResolverOutrosPorRefs(ctx context.Context, arg ResolverOutrosPorRefsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, resolverOutrosPorRefs,
+func (q *Queries) ResolverOutrosPorRefs(ctx context.Context, arg ResolverOutrosPorRefsParams) ([]ResolverOutrosPorRefsRow, error) {
+	rows, err := q.db.Query(ctx, resolverOutrosPorRefs,
 		arg.Tipo,
 		arg.TenantIds,
 		arg.RefIds,
 		arg.Titulos,
 	)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []ResolverOutrosPorRefsRow
+	for rows.Next() {
+		var i ResolverOutrosPorRefsRow
+		if err := rows.Scan(&i.TenantID, &i.ID, &i.ResolvidoEm); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const resolverTodos = `-- name: ResolverTodos :execrows
+const resolverTodos = `-- name: ResolverTodos :many
 UPDATE avisos SET status = 'resolvido', resolvido_em = now(), resolvido_por = $1
 WHERE tenant_id = $2 AND status = 'aberto'
+RETURNING tenant_id, id, resolvido_em
 `
 
 type ResolverTodosParams struct {
@@ -393,10 +470,28 @@ type ResolverTodosParams struct {
 	TenantID  pgtype.UUID
 }
 
-func (q *Queries) ResolverTodos(ctx context.Context, arg ResolverTodosParams) (int64, error) {
-	result, err := q.db.Exec(ctx, resolverTodos, arg.UsuarioID, arg.TenantID)
+type ResolverTodosRow struct {
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+	ResolvidoEm pgtype.Timestamptz
+}
+
+func (q *Queries) ResolverTodos(ctx context.Context, arg ResolverTodosParams) ([]ResolverTodosRow, error) {
+	rows, err := q.db.Query(ctx, resolverTodos, arg.UsuarioID, arg.TenantID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []ResolverTodosRow
+	for rows.Next() {
+		var i ResolverTodosRow
+		if err := rows.Scan(&i.TenantID, &i.ID, &i.ResolvidoEm); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

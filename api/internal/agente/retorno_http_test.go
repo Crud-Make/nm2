@@ -15,6 +15,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
@@ -96,6 +97,20 @@ func TestRetornoHTTP_AgendaUmPorConversaECancela(t *testing.T) {
 	var por pgtype.UUID
 	if err := a.pool.QueryRow(t.Context(), `SELECT cancelado_por_usuario FROM retornos WHERE id = $1`, r.ID).Scan(&por); err != nil || !por.Valid {
 		t.Errorf("cancelado por = %v (%v), quero quem cancelou", por, err)
+	}
+	conferirEventosDoRetorno(t, a)
+}
+
+// conferirEventosDoRetorno: um agendado e um cancelado no barramento do A (o 409 não publica), nada no B.
+func conferirEventosDoRetorno(t *testing.T, a ambiente) {
+	t.Helper()
+	for _, nome := range []string{EventoRetornoAgendado, EventoRetornoCancelado} {
+		if n := testebanco.Eventos(t, a.pool, a.tenantA, nome); n != 1 {
+			t.Errorf("%s no barramento = %d, quero 1", nome, n)
+		}
+		if n := testebanco.Eventos(t, a.pool, a.tenantB, nome); n != 0 {
+			t.Errorf("%s vazou para outro tenant: %d", nome, n)
+		}
 	}
 }
 

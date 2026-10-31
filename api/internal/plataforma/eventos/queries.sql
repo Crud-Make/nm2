@@ -23,3 +23,10 @@ WHERE (tenant_id, id) IN (
     ORDER BY v.criado_em
     LIMIT @limite
 );
+
+-- name: PublicarEventos :many
+-- Lote numa ida ao banco (spec 043-B): os repetidos somem pelo UNIQUE, e só os novos voltam.
+INSERT INTO eventos (tenant_id, nome, chave, dados)
+SELECT unnest(@tenant_ids::uuid[]), unnest(@nomes::text[]), unnest(@chaves::text[]), unnest(@dados::jsonb[])
+ON CONFLICT (tenant_id, nome, chave) DO NOTHING
+RETURNING tenant_id, id, nome, chave, criado_em;

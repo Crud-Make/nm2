@@ -38,15 +38,23 @@ func Publicar(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, e Evento) er
 		return fmt.Errorf("gravar evento %s: %w", e.Nome, err)
 	}
 	r := Recebido{TenantID: tenantID, ID: novo.ID, Nome: e.Nome, Chave: e.Chave, Dados: e.Dados, CriadoEm: novo.CriadoEm.Time, Extra: e.Extra}
-	for _, a := range assinantesDe(e.Nome) {
+	if err := rodarNaTransacao(ctx, tx, r); err != nil {
+		return err
+	}
+	return enfileirar(ctx, tx, DistribuirArgs{TenantID: tenantID, EventoID: novo.ID, PorRegra: CausadoPorRegra(ctx)})
+}
+
+// rodarNaTransacao roda os assinantes NaTransacao do evento recém-gravado.
+func rodarNaTransacao(ctx context.Context, tx pgx.Tx, r Recebido) error {
+	for _, a := range assinantesDe(r.Nome) {
 		if a.naTx == nil {
 			continue
 		}
 		if err := a.naTx(ctx, tx, r); err != nil {
-			return fmt.Errorf("assinante %s do evento %s: %w", a.nome, e.Nome, err)
+			return fmt.Errorf("assinante %s do evento %s: %w", a.nome, r.Nome, err)
 		}
 	}
-	return enfileirar(ctx, tx, DistribuirArgs{TenantID: tenantID, EventoID: novo.ID, PorRegra: CausadoPorRegra(ctx)})
+	return nil
 }
 
 func enfileirar(ctx context.Context, tx pgx.Tx, args ...river.JobArgs) error {

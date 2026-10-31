@@ -244,4 +244,7 @@ func TestClientes_EventoPastaCriadaUmaVez(t *testing.T) {
 	if strings.Contains(saida, "Maria") || strings.Contains(saida, "52998224725") {
 		t.Errorf("evento com dado pessoal: %q", saida)
 	}
+	if n := testebanco.Eventos(t, c.pool, c.tenant["a"], EventoPastaCriada); n != 1 {
+		t.Errorf("eventos %s no barramento = %d, quero 1", EventoPastaCriada, n)
+	}
 }

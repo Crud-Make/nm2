@@ -67,8 +67,8 @@ func TestAvisosIsolamentoDeTenant(t *testing.T) {
 		t.Fatalf("contagem do A = %d", n)
 	}
 
-	if n, err := q.ResolverTodos(t.Context(), db.ResolverTodosParams{TenantID: a}); err != nil || n != 1 {
-		t.Fatalf("resolver todos do A: %d %v", n, err)
+	if n, err := q.ResolverTodos(t.Context(), db.ResolverTodosParams{TenantID: a}); err != nil || len(n) != 1 {
+		t.Fatalf("resolver todos do A: %d %v", len(n), err)
 	}
 	if n, _ := q.ContarAbertos(t.Context(), b); n != 1 {
 		t.Fatal("resolver todos do A não toca o B")
@@ -84,8 +84,8 @@ func TestAvisosDedup(t *testing.T) {
 	if abrir(t, q, a, semRef) != 1 || abrir(t, q, a, semRef) != 0 {
 		t.Fatal("dois iguais abertos deveriam virar um")
 	}
-	if n, err := q.ResolverAvisoPorRef(t.Context(), db.ResolverAvisoPorRefParams{TenantID: a, Tipo: "conexao_caiu", RefID: semRef}); err != nil || n != 1 {
-		t.Fatalf("resolver por ref: %d %v", n, err)
+	if n, err := q.ResolverAvisoPorRef(t.Context(), db.ResolverAvisoPorRefParams{TenantID: a, Tipo: "conexao_caiu", RefID: semRef}); err != nil || len(n) != 1 {
+		t.Fatalf("resolver por ref: %d %v", len(n), err)
 	}
 	if abrir(t, q, a, semRef) != 1 {
 		t.Fatal("resolvido + novo igual deveriam ser dois")
