@@ -47,6 +47,11 @@ INSERT INTO favoritos_producao (tenant_id, modelo_id, usuario_id)
 VALUES (@tenant_id, @modelo_id, @usuario_id)
 ON CONFLICT DO NOTHING;
 
+-- name: EhFavorito :one
+-- Se quem pede favoritou o modelo, para a resposta do PATCH.
+SELECT EXISTS (SELECT 1 FROM favoritos_producao
+               WHERE tenant_id = @tenant_id AND modelo_id = @modelo_id AND usuario_id = @usuario_id)::boolean;
+
 -- name: Desfavoritar :execrows
 DELETE FROM favoritos_producao
 WHERE tenant_id = @tenant_id AND modelo_id = @modelo_id AND usuario_id = @usuario_id;
