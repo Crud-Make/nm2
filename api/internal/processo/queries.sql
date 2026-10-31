@@ -368,8 +368,8 @@ CROSS JOIN LATERAL (
 WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.id = ANY(sqlc.arg(ids)::uuid[]) AND NOT p.segredo_justica
 ORDER BY p.id, mv.data_movimento DESC;
 
--- Spec 042. dia = recebimento em São Paulo. de e ate nulos = período tudo. Os prazos acompanham a chegada
--- da movimentação, para o seletor do Painel mudar esses números também (cenário 3).
+-- Spec 042. dia = recebimento em São Paulo. de e ate nulos = período tudo. Os prazos não seguem o período,
+-- como no NM ONE (painel_movimentacoes conta prazos sobre a base inteira): prazo vencido nunca some do cartão.
 
 -- name: SomarMovimentacoesDoPainel :one
 SELECT count(*) FILTER (WHERE base.dia = sqlc.arg(hoje)::date)::int AS chegaram_hoje,
@@ -396,11 +396,8 @@ SELECT count(*) FILTER (WHERE pz.data_limite < sqlc.arg(hoje) AND pz.cumprido_em
        count(*) FILTER (WHERE pz.data_limite BETWEEN sqlc.arg(hoje)::date AND sqlc.arg(hoje)::date + 7
                           AND pz.cumprido_em IS NULL)::int AS proximos_7,
        count(*) FILTER (WHERE pz.cumprido_em IS NULL)::int AS abertos
-FROM movimentacoes m
-JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
-WHERE m.tenant_id = sqlc.arg(tenant_id)
-  AND (sqlc.narg(de)::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date >= sqlc.narg(de))
-  AND (sqlc.narg(ate)::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date <= sqlc.narg(ate));
+FROM prazos pz
+WHERE pz.tenant_id = sqlc.arg(tenant_id);
 
 -- name: SomarProcessosDoPainel :one
 -- Parado é a regra da 026: ativo sem movimentação há mais de 31 dias. Não segue o período do painel.
