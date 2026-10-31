@@ -20,22 +20,20 @@ type resolvido = struct {
 	ResolvidoEm pgtype.Timestamptz
 }
 
-// publicarResolvidos publica um evento por aviso resolvido, cada um no tenant dele (o lote da troca cruza tenants).
-// O aviso reaberto pode ser resolvido de novo: a chave é o id com o instante em que resolveu.
+// publicarResolvidos publica um evento por aviso resolvido num lote só, cada um no tenant dele (o lote da troca
+// cruza tenants). O aviso reaberto pode ser resolvido de novo: a chave é o id com o instante em que resolveu.
 func publicarResolvidos[R ~struct {
 	TenantID    pgtype.UUID
 	ID          pgtype.UUID
 	ResolvidoEm pgtype.Timestamptz
 }](ctx context.Context, tx pgx.Tx, rs []R) error {
-	for _, linha := range rs {
+	ls := make([]eventos.Lancamento, len(rs))
+	for i, linha := range rs {
 		r := resolvido(linha)
-		err := eventos.Publicar(ctx, tx, r.TenantID, eventos.Evento{
+		ls[i] = eventos.Lancamento{TenantID: r.TenantID, Evento: eventos.Evento{
 			Nome: EventoResolvido, Chave: r.ID.String() + "|" + r.ResolvidoEm.Time.UTC().Format(time.RFC3339Nano),
 			Dados: eventos.Dados{"avisoId": r.ID.String()},
-		})
-		if err != nil {
-			return err
-		}
+		}}
 	}
-	return nil
+	return eventos.PublicarLote(ctx, tx, ls)
 }

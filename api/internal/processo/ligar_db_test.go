@@ -93,8 +93,14 @@ func TestLigarAoCliente_EnfileiraOAvisoQueEsperavaOCliente(t *testing.T) {
 	if movs := jobsDoAviso(t, pool, e.tenant); len(movs) != len(quero) {
 		t.Errorf("depois de trocar o cliente, jobs do aviso = %v; quero o mesmo, sem duplicar", movs)
 	}
-	if n := testebanco.Eventos(t, pool, e.tenant, AvisoProcessoLigado); n != 2 {
-		t.Errorf("%s no barramento = %d, quero 2 (ligar e trocar)", AvisoProcessoLigado, n)
+	if _, err := LigarAoCliente(t.Context(), pool, fila, e.tenant, e.processo, cliente); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LigarAoCliente(t.Context(), pool, fila, e.tenant, e.processo, cliente); err != nil {
+		t.Fatal(err) // o mesmo cliente de novo: nada muda
+	}
+	if n := testebanco.Eventos(t, pool, e.tenant, AvisoProcessoLigado); n != 3 {
+		t.Errorf("%s no barramento = %d, quero 3 (ligar, trocar, voltar; repetir não publica)", AvisoProcessoLigado, n)
 	}
 }
 

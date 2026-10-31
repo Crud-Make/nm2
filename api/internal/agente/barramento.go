@@ -22,10 +22,11 @@ var (
 	}
 )
 
-// publicarRetornoAgendado: remarcar é agendar de novo, então a chave é o retorno com a data para quando ficou.
+// publicarRetornoAgendado: remarcar é agendar de novo (A→B→A publica os três), então a chave é o retorno com o
+// atualizado_em que o agendar e o remarcar gravam.
 func publicarRetornoAgendado(ctx context.Context, tx pgx.Tx, r db.Retorno) error {
 	return eventos.Publicar(ctx, tx, r.TenantID, eventos.Evento{
-		Nome: eventoRetornoAgendado, Chave: r.ID.String() + "|" + r.ParaQuando.Time.UTC().Format(time.RFC3339Nano),
+		Nome: eventoRetornoAgendado, Chave: r.ID.String() + "|" + r.AtualizadoEm.Time.UTC().Format(time.RFC3339Nano),
 		Dados: eventos.Dados{"retornoId": r.ID.String(), "conversaId": r.ConversaID.String()},
 	})
 }

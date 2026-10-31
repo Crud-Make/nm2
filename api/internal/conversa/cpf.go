@@ -31,7 +31,7 @@ const (
 // ConfirmarCPF confere o CPF que o cliente informou com o do contato da conversa: bate, a conversa fica confirmada
 // por 30 dias; não bate (ou nem é CPF), soma uma tentativa por update condicional e a 3ª bloqueia até o fim do dia
 // em São Paulo (cenários 12-13). O CPF não vai ao log.
-func ConfirmarCPF(ctx context.Context, b Banco, k contato.ChaveCPF, tenant, conversa pgtype.UUID, cpf string) (string, error) {
+func ConfirmarCPF(ctx context.Context, b BancoTransacional, k contato.ChaveCPF, tenant, conversa pgtype.UUID, cpf string) (string, error) {
 	q := db.New(b)
 	c, err := q.CpfDaConversa(ctx, db.CpfDaConversaParams{TenantID: tenant, ID: conversa})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -63,18 +63,22 @@ func ConfirmarCPF(ctx context.Context, b Banco, k contato.ChaveCPF, tenant, conv
 	return somarTentativa(ctx, q, tenant, conversa)
 }
 
-// confirmarCPF grava a confirmação e publica o evento na mesma transação; a confirmação vence em 30 dias e pode
-// voltar na mesma conversa, então a chave leva o instante.
-func confirmarCPF(ctx context.Context, b Banco, tenant, conversa pgtype.UUID, hash []byte) (bool, error) {
+// confirmarCPF grava a confirmação e publica o evento na mesma transação. Repetir o CPF certo com a confirmação ainda
+// valendo só renova o prazo, sem evento; a chave é a conversa com o prazo gravado, determinística.
+func confirmarCPF(ctx context.Context, b BancoTransacional, tenant, conversa pgtype.UUID, hash []byte) (bool, error) {
 	var confirmou bool
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
-		n, err := db.New(tx).ConfirmarCpf(ctx, db.ConfirmarCpfParams{TenantID: tenant, ID: conversa, CpfHash: hash})
-		if err != nil || n != 1 {
+		r, err := db.New(tx).ConfirmarCpf(ctx, db.ConfirmarCpfParams{TenantID: tenant, ID: conversa, CpfHash: hash})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil || r.JaConfirmada {
+			confirmou = err == nil
 			return err
 		}
 		confirmou = true
 		return eventos.Publicar(ctx, tx, tenant, eventos.Evento{
-			Nome: eventoCPFConfirmado, Chave: conversa.String() + "|" + time.Now().UTC().Format(time.RFC3339Nano),
+			Nome: eventoCPFConfirmado, Chave: conversa.String() + "|" + r.CpfConfirmadoAte.Time.UTC().Format(time.RFC3339Nano),
 			Dados: eventos.Dados{"conversaId": conversa.String()},
 		})
 	})
@@ -82,6 +86,12 @@ func confirmarCPF(ctx context.Context, b Banco, tenant, conversa pgtype.UUID, ha
 		return false, fmt.Errorf("confirmar cpf da conversa: %w", err)
 	}
 	return confirmou, nil
+}
+
+// BancoTransacional é o pool ou a transação, para ler e abrir a transação de quem publica.
+type BancoTransacional interface {
+	Banco
+	Transacional
 }
 
 // somarTentativa: sem linha de volta, outra tentativa já bloqueou o dia.

@@ -15,6 +15,12 @@ import (
 // Banco é o pool ou a transação em que o caso de uso roda.
 type Banco = db.DBTX
 
+// Transacional é o pool ou a transação: o caso de uso que publica no barramento abre a dele.
+type Transacional interface {
+	db.DBTX
+	eventos.Iniciador
+}
+
 // Eventos da spec 033 ("Valor e medição"): só ids, tipo e categoria; nunca nome, CPF ou valor.
 const (
 	EventoCadastrada        = "audiencia.cadastrada.v1"

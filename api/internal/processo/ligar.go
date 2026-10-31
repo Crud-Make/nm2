@@ -70,8 +70,10 @@ func ligarNaTransacao(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx]
 	if err := aviso.Resolver(ctx, tx, tenantID, aviso.LigarProcesso, processoID); err != nil {
 		return p, err
 	}
-	if err := publicarLigado(ctx, tx, tenantID, processoID, contatoID); err != nil {
-		return p, err
+	if p.Mudou { // ligar de novo ao mesmo cliente não é fato novo
+		if err := publicarLigado(ctx, tx, tenantID, processoID, contatoID); err != nil {
+			return p, err
+		}
 	}
 	if p.Situacao != "ativo" || p.SegredoJustica {
 		return p, nil

@@ -27,7 +27,7 @@ var (
 )
 
 // CancelarRetorno cancela o vivo gravando quem e por quê (cenários 9 e 12); sem vivo, ou o disparo ganhou, ErrSemRetorno.
-func CancelarRetorno(ctx context.Context, b DBTX, tenant, conv, usuario pgtype.UUID, texto string) (Retorno, error) {
+func CancelarRetorno(ctx context.Context, b Transacional, tenant, conv, usuario pgtype.UUID, texto string) (Retorno, error) {
 	if texto == "" || utf8.RuneCountInString(texto) > motivoMaximo {
 		return Retorno{}, &ErroCampo{"motivo", "informe o motivo, até 500 caracteres"}
 	}
@@ -59,12 +59,12 @@ func CancelarPorOptOut(ctx context.Context, tx pgx.Tx, tenant, conv pgtype.UUID)
 }
 
 // cancelarPeloSistema cancela sem usuário; sem vivo não é erro.
-func cancelarPeloSistema(ctx context.Context, b DBTX, tenant, conv pgtype.UUID, m motivo) error {
+func cancelarPeloSistema(ctx context.Context, b Transacional, tenant, conv pgtype.UUID, m motivo) error {
 	return cancelarDaConversa(ctx, b, tenant, conv, pgtype.UUID{}, m)
 }
 
 // cancelarDaConversa cancela o vivo, se houver; um evento por retorno cancelado.
-func cancelarDaConversa(ctx context.Context, b DBTX, tenant, conv, usuario pgtype.UUID, m motivo) error {
+func cancelarDaConversa(ctx context.Context, b Transacional, tenant, conv, usuario pgtype.UUID, m motivo) error {
 	var cancelados []db.CancelarRetornosDaConversaRow
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		var err error
@@ -91,7 +91,7 @@ func cancelarDaConversa(ctx context.Context, b DBTX, tenant, conv, usuario pgtyp
 }
 
 // cancelar é o UPDATE condicional: perde a corrida para o disparo sem erro (pgx.ErrNoRows para quem chama).
-func cancelar(ctx context.Context, b DBTX, tenant, conv, usuario pgtype.UUID, m motivo) (Retorno, error) {
+func cancelar(ctx context.Context, b Transacional, tenant, conv, usuario pgtype.UUID, m motivo) (Retorno, error) {
 	var r db.Retorno
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		var err error

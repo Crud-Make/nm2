@@ -37,11 +37,11 @@ func TestCpfDaConversa_ConfereEConfirma(t *testing.T) {
 	if err != nil || !estado.TemCpf || estado.Confirmado || estado.Bloqueado {
 		t.Fatalf("estado inicial: %+v, %v", estado, err)
 	}
-	if n, err := q.ConfirmarCpf(t.Context(), db.ConfirmarCpfParams{TenantID: e.tenant, ID: conversa, CpfHash: errado}); err != nil || n != 0 {
-		t.Fatalf("CPF errado não confirma: %d, %v", n, err)
+	if _, err := q.ConfirmarCpf(t.Context(), db.ConfirmarCpfParams{TenantID: e.tenant, ID: conversa, CpfHash: errado}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("CPF errado não confirma: %v", err)
 	}
-	if n, err := q.ConfirmarCpf(t.Context(), db.ConfirmarCpfParams{TenantID: e.tenant, ID: conversa, CpfHash: certo}); err != nil || n != 1 {
-		t.Fatalf("CPF certo confirma: %d, %v", n, err)
+	if r, err := q.ConfirmarCpf(t.Context(), db.ConfirmarCpfParams{TenantID: e.tenant, ID: conversa, CpfHash: certo}); err != nil || r.JaConfirmada || !r.CpfConfirmadoAte.Valid {
+		t.Fatalf("CPF certo confirma: %+v, %v", r, err)
 	}
 	if estado, _ := q.CpfDaConversa(t.Context(), db.CpfDaConversaParams{TenantID: e.tenant, ID: conversa}); !estado.Confirmado {
 		t.Fatalf("devia ficar confirmada: %+v", estado)
@@ -73,7 +73,7 @@ func TestSomarTentativaCpf_TerceiraBloqueiaAteOFimDoDia(t *testing.T) {
 	if _, err := somar(); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("bloqueada não soma mais: %v", err)
 	}
-	if n, _ := q.ConfirmarCpf(t.Context(), db.ConfirmarCpfParams{TenantID: e.tenant, ID: conversa, CpfHash: certo}); n != 0 {
+	if _, err := q.ConfirmarCpf(t.Context(), db.ConfirmarCpfParams{TenantID: e.tenant, ID: conversa, CpfHash: certo}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal("bloqueada não confirma nem com o CPF certo")
 	}
 	var ate time.Time
@@ -99,8 +99,8 @@ func TestCpfDaConversa_EscritorioANaoTocaNoB(t *testing.T) {
 	if _, err := q.CpfDaConversa(t.Context(), db.CpfDaConversaParams{TenantID: a.tenant, ID: conversaB}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("A leu o estado do CPF do B: %v", err)
 	}
-	if n, err := q.ConfirmarCpf(t.Context(), db.ConfirmarCpfParams{TenantID: a.tenant, ID: conversaB, CpfHash: certo}); err != nil || n != 0 {
-		t.Fatalf("A confirmou o CPF na conversa do B: %d, %v", n, err)
+	if _, err := q.ConfirmarCpf(t.Context(), db.ConfirmarCpfParams{TenantID: a.tenant, ID: conversaB, CpfHash: certo}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("A confirmou o CPF na conversa do B: %v", err)
 	}
 	if _, err := q.SomarTentativaCpf(t.Context(), db.SomarTentativaCpfParams{TenantID: a.tenant, ID: conversaB}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("A somou tentativa na conversa do B: %v", err)

@@ -51,7 +51,7 @@ type NovoCliente struct {
 type Nomes func(ctx context.Context, tenantID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
 
 // Criar abre a pasta em falta_documento; a mesma chave devolve a pasta já criada (cenários 8, 10 e 43).
-func Criar(ctx context.Context, b Banco, nomes Nomes, tenantID pgtype.UUID, n NovoCliente) (ClienteDaCarteira, error) {
+func Criar(ctx context.Context, b Transacional, nomes Nomes, tenantID pgtype.UUID, n NovoCliente) (ClienteDaCarteira, error) {
 	var c db.CriarClienteRow
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		var err error
@@ -139,7 +139,7 @@ func (c corpoCriar) novo(n *NovoCliente) string {
 	return ""
 }
 
-func criarHTTP(b Banco, nomes Nomes) http.HandlerFunc {
+func criarHTTP(b Transacional, nomes Nomes) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var n NovoCliente
 		if chave := r.Header.Get("Idempotency-Key"); chave != "" {

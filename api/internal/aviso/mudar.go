@@ -23,7 +23,7 @@ var (
 )
 
 // Mudar resolve ou reabre um aviso pela mão de quem está na sessão; nada é apagado.
-func Mudar(ctx context.Context, d DBTX, quem sessao.Identidade, id pgtype.UUID, resolver bool) (Aviso, error) {
+func Mudar(ctx context.Context, d Transacional, quem sessao.Identidade, id pgtype.UUID, resolver bool) (Aviso, error) {
 	status, por := "aberto", pgtype.UUID{}
 	if resolver {
 		status, por = "resolvido", quem.UsuarioID

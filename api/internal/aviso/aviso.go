@@ -5,10 +5,17 @@ import (
 	"slices"
 
 	"github.com/Crud-Make/nm2/api/internal/aviso/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
 // DBTX aceita o pool ou a transação de quem chama, para o aviso nascer junto com o fato.
 type DBTX = db.DBTX
+
+// Transacional é o pool ou a transação: o caso de uso que publica no barramento abre a dele (savepoint na pgx.Tx).
+type Transacional interface {
+	db.DBTX
+	eventos.Iniciador
+}
 
 // Tipo é a causa do aviso; lista fechada no código.
 type Tipo string

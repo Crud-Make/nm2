@@ -13,7 +13,7 @@ import (
 )
 
 // ResolverLote fecha sozinho, numa ida ao banco, os avisos abertos de um tipo para várias referências.
-func ResolverLote(ctx context.Context, d DBTX, tenantID pgtype.UUID, tipo Tipo, refIDs []pgtype.UUID) error {
+func ResolverLote(ctx context.Context, d Transacional, tenantID pgtype.UUID, tipo Tipo, refIDs []pgtype.UUID) error {
 	if len(refIDs) == 0 {
 		return nil
 	}

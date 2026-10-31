@@ -54,7 +54,7 @@ func ProximaDaConversa(ctx context.Context, b Banco, tenant, conversa pgtype.UUI
 
 // MarcarPeloCliente conclui o item permitido da próxima audiência; mudou é false quando já estava concluído.
 // O evento audiencia.item_barema_concluido.v1 sai só quando muda (cenário 32).
-func MarcarPeloCliente(ctx context.Context, b Banco, tenant, conversa pgtype.UUID, rotulo string) (mudou bool, err error) {
+func MarcarPeloCliente(ctx context.Context, b Transacional, tenant, conversa pgtype.UUID, rotulo string) (mudou bool, err error) {
 	if !ItensDoAgente[rotulo] {
 		return false, ErrItemNaoPermitido
 	}

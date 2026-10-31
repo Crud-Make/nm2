@@ -71,16 +71,19 @@ func Consultar(ctx context.Context, b *pgxpool.Pool, tenant, conversaID pgtype.U
 	}
 	slog.InfoContext(ctx, EventoConsultado, "tenant_id", tenant.String(), "conversa_id", conversaID.String(),
 		"resultado", resultado, "processos", len(c.Itens), "em_segredo", c.EmSegredo)
-	return c, errors.Join(err, publicarConsultado(ctx, b, tenant, conversaID))
+	if e := publicarConsultado(ctx, b, tenant, conversaID, resultado); e != nil { // a falha não vira passagem ao advogado
+		slog.WarnContext(ctx, "processo: publicar consulta", "erro", e)
+	}
+	return c, err
 }
 
 // publicarConsultado: a consulta só lê, então o evento vai numa transação curta e própria; cada consulta é um fato,
 // e a chave leva o instante.
-func publicarConsultado(ctx context.Context, b *pgxpool.Pool, tenant, conversaID pgtype.UUID) error {
+func publicarConsultado(ctx context.Context, b *pgxpool.Pool, tenant, conversaID pgtype.UUID, resultado string) error {
 	return pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error {
 		return eventos.Publicar(ctx, tx, tenant, eventos.Evento{
 			Nome: eventoConsultado, Chave: conversaID.String() + "|" + time.Now().UTC().Format(time.RFC3339Nano),
-			Dados: eventos.Dados{"conversaId": conversaID.String()},
+			Dados: eventos.Dados{"conversaId": conversaID.String(), "resultado": resultado},
 		})
 	})
 }

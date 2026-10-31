@@ -13,7 +13,7 @@ import (
 )
 
 // ResolverTodos fecha todos os abertos do tenant, não só os da tela.
-func ResolverTodos(ctx context.Context, d DBTX, quem sessao.Identidade) (int64, error) {
+func ResolverTodos(ctx context.Context, d Transacional, quem sessao.Identidade) (int64, error) {
 	var n int64
 	err := eventos.EmTransacao(ctx, d, func(tx pgx.Tx) error {
 		rs, err := db.New(tx).ResolverTodos(ctx, db.ResolverTodosParams{TenantID: quem.TenantID, UsuarioID: quem.UsuarioID})
