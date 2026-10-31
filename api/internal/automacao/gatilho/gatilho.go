@@ -13,6 +13,7 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/Crud-Make/nm2/api/internal/automacao/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
 // Gatilho é o que dispara a regra; o nome é o do contrato (GatilhoAutomacao).
@@ -53,12 +54,9 @@ type DispararArgs struct {
 // Kind identifica o job no River.
 func (DispararArgs) Kind() string { return "automacao.disparar" }
 
-type chaveRegra struct{}
-
 // PorRegra marca o contexto de quem executa ação de regra: o que acontecer ali não dispara regra (anti-laço, item 13).
-func PorRegra(ctx context.Context) context.Context { return context.WithValue(ctx, chaveRegra{}, true) }
-
-func causadoPorRegra(ctx context.Context) bool { v, _ := ctx.Value(chaveRegra{}).(bool); return v }
+// A marca é a do barramento (spec 043, cenário 4), para atravessar os jobs dos eventos.
+func PorRegra(ctx context.Context) context.Context { return eventos.PorRegra(ctx) }
 
 // fila só insere jobs (sem pool): o job nasce na transação de quem gerou o evento e some no rollback.
 var fila = sync.OnceValues(func() (*river.Client[pgx.Tx], error) {
@@ -67,7 +65,7 @@ var fila = sync.OnceValues(func() (*river.Client[pgx.Tx], error) {
 
 // Emitir grava, na transação de quem gerou os fatos, um job por fato se alguma regra ligada assina o gatilho.
 func Emitir(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, g Gatilho, fatos ...Fato) error {
-	if len(fatos) == 0 || causadoPorRegra(ctx) {
+	if len(fatos) == 0 || eventos.CausadoPorRegra(ctx) {
 		return nil
 	}
 	existe, err := db.New(tx).ExisteRegraAtiva(ctx, db.ExisteRegraAtivaParams{TenantID: tenantID, Gatilho: string(g)})
