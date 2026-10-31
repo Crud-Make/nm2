@@ -2484,6 +2484,164 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/calculos/prazo:
+    post:
+      operationId: calcularPrazo
+      summary: Prazo processual com passo a passo (spec 035, B1-B11); calendário de feriados nacionais, forenses e art. 220
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: { ferramenta: calcular_prazo, autonomia: executar, descricao: "Calcula o vencimento de um prazo processual com o passo a passo e o fundamento", evento: nenhum }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, forma, dias, emDiasUteis, beneficio, processoEletronico]
+              additionalProperties: false
+              properties:
+                data: { type: string, format: date, description: "a data conforme a forma; fora do DJEN pela disponibilização, é o termo inicial" }
+                forma: { type: string, enum: [djen_disponibilizacao, djen_publicacao, domicilio_consulta, domicilio_automatica, correio, oficial_justica, escrivao, edital, carta_precatoria, termo_inicial_direto] }
+                dias: { type: integer, minimum: 1, maximum: 3650 }
+                emDiasUteis: { type: boolean }
+                beneficio: { type: string, enum: [nenhum, fazenda, defensoria, ministerio_publico, litisconsortes] }
+                processoEletronico: { type: boolean }
+                incluirForenses: { type: boolean, default: true }
+                incluirSuspensaoDeFimDeAno: { type: boolean, default: true }
+                feriadosLocais:
+                  type: array
+                  maxItems: 50
+                  items: { type: object, required: [data, nome], additionalProperties: false, properties: { data: { type: string, format: date }, nome: { type: string, maxLength: 80 } } }
+            example: { data: "2026-03-02", forma: djen_disponibilizacao, dias: 15, emDiasUteis: true, beneficio: nenhum, processoEletronico: true }
+      responses:
+        "200":
+          description: Vencimento e passo a passo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [termoInicial, primeiroDiaContado, vencimento, diasAplicados, passos, diasPulados, avisos]
+                properties:
+                  termoInicial: { type: string, format: date }
+                  primeiroDiaContado: { type: string, format: date }
+                  vencimento: { type: string, format: date }
+                  diasAplicados: { type: integer }
+                  passos: { type: array, items: { type: object, required: [rotulo, valor], properties: { rotulo: { type: string }, valor: { type: string }, fundamento: { type: string } } } }
+                  diasPulados: { type: array, items: { type: object, required: [data, nome], properties: { data: { type: string, format: date }, nome: { type: string } } } }
+                  avisos: { type: array, items: { type: string } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/calculos/atrasados-previdenciarios:
+    post:
+      operationId: calcularAtrasadosPrevidenciarios
+      summary: Planilha de atrasados do INSS mês a mês (spec 035, A1-A18); valores em centavos, índices do Bacen guardados
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: { ferramenta: calcular_atrasados_previdenciarios, autonomia: executar, descricao: "Calcula os atrasados de um benefício do INSS com correção, juros, prescrição e enquadramento em RPV ou precatório", evento: nenhum }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dib, rmiCentavos, dataFinal, dataAjuizamento, incluirDecimoTerceiro, noSalarioMinimo, jaRecebidoCentavos]
+              additionalProperties: false
+              properties:
+                dib: { type: string, format: date }
+                rmiCentavos: { type: integer, minimum: 1 }
+                dataFinal: { type: string, format: date, description: "não antes da DIB" }
+                dataAjuizamento: { type: string, format: date }
+                dataCitacao: { type: [string, "null"], format: date, description: "nulo na planilha da inicial: sem juros (Súmula 204 do STJ)" }
+                incluirDecimoTerceiro: { type: boolean }
+                noSalarioMinimo: { type: boolean, description: "reajuste pela série salario_minimo em vez do INPC" }
+                jaRecebidoCentavos: { type: integer, minimum: 0 }
+                salarioMinimoCentavos: { type: integer, minimum: 1, description: "teto da RPV; ausente = último valor da série salario_minimo" }
+            example: { dib: "2022-03-10", rmiCentavos: 141200, dataFinal: "2024-06-30", dataAjuizamento: "2024-07-01", incluirDecimoTerceiro: true, noSalarioMinimo: false, jaRecebidoCentavos: 0 }
+      responses:
+        "200":
+          description: Parcelas, somas e enquadramento; cada valor da linha arredondado ao centavo (meio para cima) e os totais somam as linhas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [parcelas, somaOriginalCentavos, somaCorrecaoCentavos, somaJurosCentavos, totalBrutoCentavos, jaRecebidoCentavos, totalDevidoCentavos, quantasPrescritas, valorPrescritoCentavos, tetoRpvCentavos, enquadramento, avisos, fundamentos, indicesAte]
+                properties:
+                  parcelas:
+                    type: array
+                    items:
+                      type: object
+                      required: [competencia, descricao, valorOriginalCentavos, correcaoCentavos, jurosCentavos, valorAtualizadoCentavos, prescrita]
+                      properties:
+                        competencia: { type: string, description: "AAAA-MM; o 13º é AAAA-13" }
+                        descricao: { type: string }
+                        valorOriginalCentavos: { type: integer }
+                        correcaoCentavos: { type: integer }
+                        jurosCentavos: { type: integer }
+                        valorAtualizadoCentavos: { type: integer }
+                        prescrita: { type: boolean }
+                  somaOriginalCentavos: { type: integer }
+                  somaCorrecaoCentavos: { type: integer }
+                  somaJurosCentavos: { type: integer }
+                  totalBrutoCentavos: { type: integer }
+                  jaRecebidoCentavos: { type: integer }
+                  totalDevidoCentavos: { type: integer }
+                  quantasPrescritas: { type: integer }
+                  valorPrescritoCentavos: { type: integer }
+                  tetoRpvCentavos: { type: integer }
+                  enquadramento: { type: string, enum: [rpv, precatorio] }
+                  avisos: { type: array, items: { type: string } }
+                  fundamentos: { type: array, items: { type: string } }
+                  indicesAte: { type: string, description: "AAAA-MM, último mês de índice usado" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: "Dado inválido (campo diz qual) ou mês sem índice (faltando diz quais); nada é contado como 0%"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Problema" }
+                  - type: object
+                    properties:
+                      campo: { type: string }
+                      faltando: { type: array, items: { type: object, required: [indice, meses], properties: { indice: { type: string, enum: [inpc, selic, poupanca, salario_minimo] }, meses: { type: array, items: { type: string, description: "AAAA-MM" } } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/calculos/indices:
+    get:
+      operationId: verIndices
+      summary: Último mês importado de cada série do Bacen (inpc, selic, poupanca, salario_minimo)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ver_indices, autonomia: executar, descricao: "Diz até que mês cada índice do Bacen está importado", evento: nenhum }
+      responses:
+        "200":
+          description: Situação das séries; série nunca importada não aparece
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [series]
+                properties:
+                  series: { type: array, items: { type: object, required: [indice, ultimoMes, importadoEm], properties: { indice: { type: string, enum: [inpc, selic, poupanca, salario_minimo] }, ultimoMes: { type: string, description: "AAAA-MM" }, importadoEm: { type: string, format: date-time } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/processos/{id}/contato:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }

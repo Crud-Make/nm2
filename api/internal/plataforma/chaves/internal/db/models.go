@@ -371,6 +371,14 @@ type HabilidadeMinuta struct {
 	CriadoEm pgtype.Timestamptz
 }
 
+type IndicesEconomico struct {
+	Indice      string
+	Mes         pgtype.Date
+	Valor       pgtype.Numeric
+	Fonte       string
+	ImportadoEm pgtype.Timestamptz
+}
+
 type LeiturasMovimentacao struct {
 	ID             pgtype.UUID
 	TenantID       pgtype.UUID

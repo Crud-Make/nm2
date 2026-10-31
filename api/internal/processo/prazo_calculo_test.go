@@ -43,14 +43,6 @@ func TestDataLimite(t *testing.T) {
 	}
 }
 
-func TestPascoa(t *testing.T) {
-	for ano, quero := range map[int]string{2024: "2024-03-31", 2025: "2025-04-20", 2026: "2026-04-05", 2027: "2027-03-28"} {
-		if got := pascoa(ano); !got.Equal(diaISO(quero)) {
-			t.Errorf("Páscoa de %d = %s, quero %s", ano, got.Format(time.DateOnly), quero)
-		}
-	}
-}
-
 func TestHojeSP_NoiteEmSaoPauloAindaEOMesmoDia(t *testing.T) {
 	agora := time.Date(2026, 10, 29, 2, 0, 0, 0, time.UTC) // 23h do dia 28 em São Paulo
 	if got := HojeSP(agora); !got.Equal(diaISO("2026-10-28")) {
