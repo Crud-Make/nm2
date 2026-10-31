@@ -1,6 +1,6 @@
 # 037 — Migração do NM ONE: Marketing e Vendas (`/marketing`)
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 31/10/2026 ("aprovado as 6 specs"; propostas dos A DEFINIR mantidas)
 - **Base:** decisão 015 (NM ONE vira o front), 005 (front), 003 (dados), 007 (ação da tela é ferramenta do agente); specs 006 (agenda e reuniões), 011 (captação, `conversas.origem`), 015 (lead ou cliente), 018 e 029 (agentes), 023 (teto da IA), 025 (chave da plataforma), 028 (follow-up), 030, 032 (menu), 036 (funil: dono da etapa; **esta spec só segue depois da 036 aprovada pelo Thiago**), 031 (pasta de cliente).
 - **Raspagem:** `docs/produto/raspagem/marketing.md`, gerada por `scripts/raspa-nm-one.py` sobre o NM ONE `5fc32e5` (29/10/2026).
 - Caminhos `src/...` e `supabase/...` abaixo são do repositório do NM ONE. Só a regra entra; nada é copiado, nem prompt.
