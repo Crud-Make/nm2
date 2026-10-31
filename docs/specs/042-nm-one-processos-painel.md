@@ -17,47 +17,50 @@
 
 ## Como é no NM ONE
 
-A página de Processos troca de área por abas no topo. Duas áreas são painéis:
+A página de Processos tem um trilho de abas no topo (`ProcessosPage.tsx:262-268`) e abre na primeira:
+**Painel** | Movimentações | Histórico | **Prazos e audiências** | E-mails conectados. A lista de processos existe no código
+(área `'processos'`, `:94`), mas não tem aba: no NM ONE ela ficou inacessível.
 
-**Painel de movimentações** (`PainelMovimentacoes.tsx`), com seletor de período (7, 30, 90 dias ou tudo):
-- Indicadores clicáveis: Chegaram hoje, Últimos 7 dias, Esperando alguém (não lidas), A conferir (o aviso não diz o que
-  mudou), Prazos vencidos. O clique abre a lista de movimentações já filtrada (`:362-366`).
-- Medidor grande: percentual de movimentações analisadas e pendentes (`:138-200`).
-- Gráficos: Movimentações por dia (área, `:398`), Por tribunal (pizza, lido do número do processo, `:433`), Por advogado
-  (de qual caixa de e-mail veio, `:476`), Por tipo de movimento (`:483`), O que já andou depois que alguém olhou (`:491`).
-- Zero fica cinza: a cor é só para o que precisa de alguém (comentário `:22-25`).
+**Painel** (`PainelMovimentacoes.tsx`), com seletor de período **Hoje, 7 dias, 30 dias, Tudo** (`:37-42`, padrão 30):
+- Indicadores (`:362-366`): Chegaram hoje (abre a lista de movimentações), Últimos 7 dias (**sem clique**), Esperando
+  alguém (abre as não lidas), A conferir (abre as não lidas), Prazos vencidos (abre as com prazo).
+- Medidor: percentual já analisado, com analisadas e pendentes (`:148`, `:393`).
+- Cartões: Movimentações por dia (área, `:398`), Por tribunal (pizza, `:433`), Por advogado (caixa de e-mail, `:476`),
+  Por tipo de movimento (`:483`), O que já andou (`:491-497`): Analisadas, Em produção, Protocoladas, Prazos abertos.
+- Zero fica cinza (`:22-25`).
 
-**Painel de processos** (`PainelDeProcessos.tsx`): cartões Prazos atrasados, Vencem hoje ou amanhã, Nos próximos 7 dias,
-Movimentações novas, Processos parados (`:200-217`), e a lista dos prazos com responsável, botão para abrir o processo e
-para começar a manifestação na Produção Jurídica.
+**Prazos e audiências** (`PainelDeProcessos.tsx:197-255`): cinco cartões (Prazos atrasados, Vencem hoje ou amanhã, Nos
+próximos 7 dias, Movimentações novas — **o único clicável**, abre a aba Movimentações —, Processos parados "de N em
+andamento") e a lista **Prazos em aberto**, do mais apertado ao mais folgado, com responsável, abrir o processo e
+começar a manifestação.
 
 ## Comportamento esperado
 
-1. **Dado** a pessoa em `/processos`, **quando** escolhe a aba do painel de movimentações, **então** vê os indicadores,
-   o medidor e os gráficos do período escolhido (padrão 30 dias), iguais ao NM ONE.
-2. **Quando** troca o período, **então** todos os números e gráficos são do novo período, numa chamada só ao servidor.
-3. **Quando** clica num indicador, **então** abre a lista de movimentações com o filtro daquele indicador.
-4. **Dado** a aba do painel de processos, **então** vê os cinco cartões e a lista de prazos, com o clique abrindo o processo.
-5. Os números vêm somados do banco, com `tenant_id` da sessão; nada é contado no navegador.
-6. Dia, semana e mês contados no fuso `America/Sao_Paulo`.
-7. Indicador ou gráfico cujo dado o NM 2.0 ainda não tem mostra "ainda não disponível", nunca zero (ver Decisões).
-8. Os quatro estados: carregando (esqueleto no formato dos cartões), vazio ("Nenhuma movimentação no período"), erro (o
-   que aconteceu e "Tentar de novo"), com dados.
-9. Movimentação nova que chega pelo SSE invalida o painel (decisão 001); não abre conexão própria.
+1. **Dado** a pessoa em `/processos`, **então** vê o trilho de abas do NM ONE e a tela abre no **Painel**.
+2. **Abas no NM 2.0** (decisão do Thiago, 30/10): **Painel | Processos | Movimentações | Prazos e audiências**. "Processos"
+   é a lista e a ficha que o NM 2.0 já tem; "Movimentações" é a aba que já existe (spec 004/026). Histórico e E-mails
+   conectados não entram agora.
+3. **Quando** troca o período (Hoje, 7 dias, 30 dias, Tudo), **então** todos os números do Painel são do novo período,
+   numa chamada só ao servidor.
+4. **Quando** clica num indicador clicável, **então** vai para a aba Movimentações com o filtro dele (Chegaram hoje: sem
+   filtro; Esperando alguém e A conferir: não lidas; Prazos vencidos: com prazo). Últimos 7 dias não clica.
+5. **Prazos e audiências:** os cinco cartões e a lista Prazos em aberto; "Movimentações novas" leva à aba Movimentações;
+   cada linha abre o processo. Audiências: não existem ainda (033), a aba mostra só prazos.
+6. Os números vêm somados do banco, com `tenant_id` da sessão; nada é contado no navegador.
+7. Dia, semana e mês no fuso `America/Sao_Paulo`.
+8. O que o NM 2.0 ainda não tem mostra "ainda não disponível", nunca zero: Em produção e Protocoladas (034), Por
+   advogado se a movimentação não guardar a caixa de origem, botão de começar a manifestação (034).
+9. Os quatro estados em cada aba: carregando, vazio, erro, com dados.
+10. Movimentação nova pelo SSE invalida o painel (decisão 001).
 
 ## Decisões (propostas padrão, aprovadas)
 
-1. **Por advogado:** no NM ONE é a caixa de e-mail de onde veio. No NM 2.0, a movimentação guarda a caixa de origem? Se
-   sim, agrupa por ela; se não, o gráfico mostra "ainda não disponível" até existir.
-2. **"O que já andou" e "começar a manifestação":** dependem da Produção Jurídica (034). Até ela entrar: o gráfico mostra
-   "ainda não disponível" e o botão da manifestação não aparece.
-3. **Tribunal:** lido do número CNJ (segmento J.TR), como no NM ONE.
-4. **Medidor e cores:** iguais ao NM ONE. Se o `scripts/unslop-scan.py` acusar o degradê do medidor, a linha leva
-   `unslop-ignore: tela igual ao NM ONE (decisão 015)`.
-5. **Gráficos:** sem biblioteca nova se der para desenhar em SVG simples; se precisar de `recharts`, o PR justifica a
-   dependência (`rules/seguranca.md`).
-6. **Agente:** a rota do painel é só leitura e vira ferramenta do agente (`ler_painel_processos`), para ele responder
-   "quantos prazos vencem hoje".
+1. **Por advogado:** agrupa pela caixa de e-mail de origem se a movimentação guardar; senão, "ainda não disponível".
+2. **Tribunal:** lido do número CNJ (segmento J.TR).
+3. **Medidor e cores:** iguais ao NM ONE; degradê acusado pelo `unslop-scan` leva `unslop-ignore: tela igual ao NM ONE
+   (decisão 015)`.
+4. **Gráficos:** SVG simples se der; `recharts` só com justificativa no PR.
+5. **Agente:** `ler_painel_processos`, só leitura.
 
 ## Fora do escopo
 
@@ -71,16 +74,17 @@ se a consulta por período precisar de índice novo, ele entra numa migration no
 
 ## Contrato
 
-- `GET /v1/processos/painel?periodo=7|30|90|tudo` → um objeto com `chegaram {hoje, seteDias}`, `leitura {naoLidas,
+- `GET /v1/processos/painel?periodo=hoje|7|30|tudo` → um objeto com `chegaram {hoje, seteDias}`, `leitura {naoLidas,
   aConferir, analisadas}`, `prazos {vencidos, vencemHoje, proximos7}`, `porDia [{dia, total}]`,
   `porTribunal [{tribunal, total}]`, `porTipo [{tipo, total}]`, `porAdvogado` (ou ausente, decisão 1),
-  `processos {parados}`. Campos em `camelCase`.
+  `prazos.abertos`, `processos {parados, emAndamento}`. Campos em `camelCase`.
 - `x-auth: sessao`, `x-tenant: sessao`, `x-papel: atendente`, `x-agente` com `ler_painel_processos`, `evento: nenhum`.
-- A lista de prazos do painel de processos usa as rotas da 026 que já existem; se faltar filtro, ele entra na rota da 026.
+- A aba Prazos e audiências usa `GET /v1/processos/painel` para os cartões e, para a lista Prazos em aberto, as rotas da
+  026; se faltar a lista de prazos em aberto ordenada por data, ela entra como `GET /v1/processos/prazos` neste PR.
 
 ## Front
 
-Em `web/src/features/processos/`: aba de painéis na tela de Processos, componentes do painel quebrados em arquivos de
+Em `web/src/features/processos/`: o trilho de abas (Painel, Processos, Movimentações, Prazos e audiências), componentes do painel quebrados em arquivos de
 até 250 linhas, hook em `api/` com o cliente gerado do contrato.
 
 ## Riscos
@@ -96,6 +100,6 @@ até 250 linhas, hook em `api/` com o cliente gerado do contrato.
 
 ## Critérios de aceitação
 
-- Cada cenário de 1 a 9 vira teste: Go (soma por tenant, fuso, período, isolamento A/B) e Vitest (estados, clique).
+- Cada cenário de 1 a 10 vira teste: Go (soma por tenant, fuso, período, isolamento A/B) e Vitest (estados, clique).
 - Lint, tipos, build, `fronteira`, `trava-front.py`, inventário e Security Gate do contrato passam.
 - Teste de verdade da `revisar-grok` (passo 7b): API e Postgres reais, painel com dados.
