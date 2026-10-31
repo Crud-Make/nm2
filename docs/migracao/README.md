@@ -86,3 +86,4 @@ verdade. Corrige o que estiver errado, leva ao Thiago o que é decisão dele e f
 | `031-A-controladoria-lista.md` | 031, parte A | a fazer (backend #169 pronto) |
 | `035-calculos-tela.md` | 035, parte 1 | a fazer (backend #171 pronto) |
 | `033-A-audiencias.md` | 033, parte A | a fazer (backend #177 pronto) |
+| `034-A-producao-juridica.md` | 034, parte A | a fazer (backend #179 pronto) |
