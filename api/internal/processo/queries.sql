@@ -64,6 +64,8 @@ LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentaca
 LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
 WHERE m.tenant_id = sqlc.arg(tenant_id)
   AND (NOT sqlc.arg(so_sem_cliente)::bool OR p.contato_id IS NULL)
+  AND (NOT sqlc.arg(so_nao_lidas)::bool OR l.situacao IS DISTINCT FROM 'lida')
+  AND (NOT sqlc.arg(so_com_prazo)::bool OR pz.id IS NOT NULL)
   AND (m.recebido_em, m.id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
 ORDER BY m.recebido_em DESC, m.id DESC
 LIMIT sqlc.arg(limite);
@@ -92,6 +94,11 @@ RETURNING id, numero_cnj, situacao, segredo_justica;
 -- name: AvisarProcessoLigado :exec
 SELECT pg_notify('conversas', json_build_object(
            'tenantId', sqlc.arg(tenant_id)::uuid, 'processoId', sqlc.arg(processo_id)::uuid, 'tipo', 'processo.ligado.v1')::text);
+
+-- name: AvisarMovimentacao :exec
+-- O painel relê pelo SSE que já existe (spec 042, cenário 10). O aviso não leva número nem texto.
+SELECT pg_notify('conversas', json_build_object(
+           'tenantId', sqlc.arg(tenant_id)::uuid, 'tipo', 'movimentacao.recebida.v1')::text);
 
 -- name: ProcessoExiste :one
 SELECT EXISTS (SELECT 1 FROM processos WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id));
@@ -360,3 +367,92 @@ CROSS JOIN LATERAL (
     LIMIT 3) mv
 WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.id = ANY(sqlc.arg(ids)::uuid[]) AND NOT p.segredo_justica
 ORDER BY p.id, mv.data_movimento DESC;
+
+-- Spec 042. dia = recebimento em São Paulo. de e ate nulos = período tudo. Os prazos não seguem o período,
+-- como no NM ONE (painel_movimentacoes conta prazos sobre a base inteira): prazo vencido nunca some do cartão.
+
+-- name: SomarMovimentacoesDoPainel :one
+SELECT count(*) FILTER (WHERE base.dia = sqlc.arg(hoje)::date)::int AS chegaram_hoje,
+       count(*) FILTER (WHERE base.dia > sqlc.arg(hoje)::date - 7)::int AS chegaram_sete_dias,
+       count(*) FILTER (WHERE l.situacao IS DISTINCT FROM 'lida')::int AS nao_lidas,
+       count(*) FILTER (WHERE l.situacao = 'a_conferir')::int AS a_conferir,
+       count(*) FILTER (WHERE l.situacao = 'lida')::int AS analisadas
+FROM (
+    SELECT m.id, (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date AS dia
+    FROM movimentacoes m
+    WHERE m.tenant_id = sqlc.arg(tenant_id)
+      AND (sqlc.narg(de)::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date >= sqlc.narg(de))
+      AND (sqlc.narg(ate)::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date <= sqlc.narg(ate))
+) base
+LEFT JOIN leituras_movimentacao l ON l.tenant_id = sqlc.arg(tenant_id) AND l.movimentacao_id = base.id;
+
+-- name: SomarPrazosDoPainel :one
+SELECT count(*) FILTER (WHERE pz.data_limite < sqlc.arg(hoje) AND pz.cumprido_em IS NULL)::int AS vencidos,
+       count(*) FILTER (WHERE pz.data_limite = sqlc.arg(hoje) AND pz.cumprido_em IS NULL)::int AS vencem_hoje,
+       count(*) FILTER (WHERE pz.data_limite IN (sqlc.arg(hoje)::date, sqlc.arg(hoje)::date + 1)
+                          AND pz.cumprido_em IS NULL)::int AS vencem_hoje_ou_amanha,
+       count(*) FILTER (WHERE pz.data_limite BETWEEN sqlc.arg(hoje)::date AND sqlc.arg(hoje)::date + 3
+                          AND pz.cumprido_em IS NULL)::int AS vencem_em_3,
+       count(*) FILTER (WHERE pz.data_limite BETWEEN sqlc.arg(hoje)::date AND sqlc.arg(hoje)::date + 7
+                          AND pz.cumprido_em IS NULL)::int AS proximos_7,
+       count(*) FILTER (WHERE pz.cumprido_em IS NULL)::int AS abertos
+FROM prazos pz
+WHERE pz.tenant_id = sqlc.arg(tenant_id);
+
+-- name: SomarProcessosDoPainel :one
+-- Parado é a regra da 026: ativo sem movimentação há mais de 31 dias. Não segue o período do painel.
+SELECT count(*) FILTER (WHERE p.situacao = 'ativo')::int AS em_andamento,
+       count(*) FILTER (WHERE p.situacao = 'ativo' AND COALESCE(u.ultima,
+           (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date) < sqlc.arg(hoje)::date - 31)::int AS parados
+FROM processos p
+LEFT JOIN LATERAL (
+    SELECT max(m.data_movimento)::date AS ultima FROM movimentacoes m
+    WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id) u ON true
+WHERE p.tenant_id = sqlc.arg(tenant_id);
+
+-- name: PainelPorDia :many
+SELECT base.dia, count(*)::int AS total
+FROM (
+    SELECT (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date AS dia
+    FROM movimentacoes m
+    WHERE m.tenant_id = sqlc.arg(tenant_id)
+      AND (sqlc.narg(de)::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date >= sqlc.narg(de))
+      AND (sqlc.narg(ate)::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date <= sqlc.narg(ate))
+) base
+GROUP BY base.dia
+ORDER BY base.dia;
+
+-- name: PainelPorTribunal :many
+-- segmento = J e TR (3 dígitos). A sigla fica no Go, em Tribunal.
+SELECT substr(p.numero_cnj, 14, 3)::text AS segmento, count(*)::int AS total
+FROM movimentacoes m
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+WHERE m.tenant_id = sqlc.arg(tenant_id)
+  AND (sqlc.narg(de)::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date >= sqlc.narg(de))
+  AND (sqlc.narg(ate)::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date <= sqlc.narg(ate))
+GROUP BY segmento
+ORDER BY total DESC, segmento;
+
+-- name: PainelPorTipo :many
+-- tipo vazio = sem leitura ou leitura sem tipo: a tela diz "A conferir".
+SELECT COALESCE(l.tipo, '')::text AS tipo, count(*)::int AS total
+FROM movimentacoes m
+LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
+WHERE m.tenant_id = sqlc.arg(tenant_id)
+  AND (sqlc.narg(de)::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date >= sqlc.narg(de))
+  AND (sqlc.narg(ate)::date IS NULL OR (m.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date <= sqlc.narg(ate))
+GROUP BY 1
+ORDER BY total DESC, tipo;
+
+-- name: ListarPrazosEmAberto :many
+-- As 12 mais apertadas; o total do cartão vem de SomarPrazosDoPainel (spec 042).
+SELECT pz.id, pz.movimentacao_id, m.processo_id, p.numero_cnj,
+       COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite, pz.dias, pz.corrido,
+       COALESCE(l.tipo, '')::text AS tipo, COALESCE(l.resumo_equipe, '')::text AS resumo_equipe
+FROM prazos pz
+JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
+WHERE pz.tenant_id = sqlc.arg(tenant_id) AND pz.cumprido_em IS NULL
+ORDER BY pz.data_limite, pz.id
+LIMIT 12;

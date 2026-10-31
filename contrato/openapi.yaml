@@ -393,6 +393,78 @@ components:
           required: [linhaDoTempo]
           properties:
             linhaDoTempo: { type: array, items: { $ref: "#/components/schemas/Movimentacao" }, description: "e-mail e manual juntas, a mais recente primeiro" }
+    PainelProcessos:
+      type: object
+      description: "Somas do painel (spec 042). porAdvogado não existe: a movimentação não guarda a caixa de origem"
+      required: [chegaram, leitura, prazos, porDia, porTribunal, porTipo, processos]
+      properties:
+        chegaram:
+          type: object
+          required: [hoje, seteDias]
+          properties:
+            hoje: { type: integer, minimum: 0 }
+            seteDias: { type: integer, minimum: 0 }
+        leitura:
+          type: object
+          required: [naoLidas, aConferir, analisadas]
+          properties:
+            naoLidas: { type: integer, minimum: 0 }
+            aConferir: { type: integer, minimum: 0 }
+            analisadas: { type: integer, minimum: 0 }
+        prazos:
+          type: object
+          required: [vencidos, vencemHoje, vencemHojeOuAmanha, vencemEm3, proximos7, abertos]
+          properties:
+            vencidos: { type: integer, minimum: 0 }
+            vencemHoje: { type: integer, minimum: 0, description: "data limite é hoje" }
+            vencemHojeOuAmanha: { type: integer, minimum: 0, description: "cartão Vencem hoje ou amanhã" }
+            vencemEm3: { type: integer, minimum: 0, description: "de hoje até daqui a 3 dias" }
+            proximos7: { type: integer, minimum: 0, description: "de hoje até daqui a 7 dias" }
+            abertos: { type: integer, minimum: 0 }
+        porDia:
+          type: array
+          items:
+            type: object
+            required: [dia, total]
+            properties:
+              dia: { type: string, format: date }
+              total: { type: integer, minimum: 0 }
+        porTribunal:
+          type: array
+          items:
+            type: object
+            required: [tribunal, total]
+            properties:
+              tribunal: { type: string }
+              total: { type: integer, minimum: 0 }
+        porTipo:
+          type: array
+          items:
+            type: object
+            required: [tipo, total]
+            properties:
+              tipo: { type: string, description: "vazio = a conferir" }
+              total: { type: integer, minimum: 0 }
+        processos:
+          type: object
+          required: [parados, emAndamento]
+          properties:
+            parados: { type: integer, minimum: 0 }
+            emAndamento: { type: integer, minimum: 0 }
+    PrazoEmAberto:
+      type: object
+      required: [id, movimentacaoId, processoId, numeroCnj, dataLimite, dias, corrido]
+      properties:
+        id: { type: string, format: uuid }
+        movimentacaoId: { type: string, format: uuid }
+        processoId: { type: string, format: uuid }
+        numeroCnj: { type: string }
+        parteContraria: { type: string }
+        dataLimite: { type: string, format: date }
+        dias: { type: integer }
+        corrido: { type: boolean }
+        tipo: { type: string }
+        resumoEquipe: { type: string }
     ProcessoDoCliente:
       type: object
       required: [numeroFinal, situacao, movimentacoes]
@@ -2444,9 +2516,11 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "240/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ler_movimentacoes, autonomia: executar, descricao: "Lê as movimentações dos processos do escritório, com filtro sem cliente", evento: nenhum }
+      x-agente: { ferramenta: ler_movimentacoes, autonomia: executar, descricao: "Lê as movimentações dos processos do escritório, com filtro sem cliente, não lidas ou com prazo", evento: nenhum }
       parameters:
         - { name: semCliente, in: query, schema: { type: boolean } }
+        - { name: leitura, in: query, description: "naoLidas = ainda sem leitura lida (spec 042, cenário 4)", schema: { type: string, enum: [naoLidas] } }
+        - { name: prazo, in: query, description: "com = só as que têm prazo", schema: { type: string, enum: [com] } }
         - { name: cursor, in: query, schema: { type: string } }
       responses:
         "200":
@@ -2747,6 +2821,51 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/processos/painel:
+    get:
+      operationId: lerPainelProcessos
+      summary: Números do Painel e da aba Prazos e audiências (spec 042)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_painel_processos, autonomia: executar, descricao: "Lê os números do painel de processos: o que chegou, o que falta ler e os prazos em aberto", evento: nenhum }
+      parameters:
+        - { name: periodo, in: query, description: "vazio vale 30 dias; tudo não corta a data", schema: { type: string, enum: [hoje, "7", "30", tudo] } }
+      responses:
+        "200":
+          description: Somas do período e a situação dos prazos e processos
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PainelProcessos" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/processos/prazos:
+    get:
+      operationId: listarPrazosEmAberto
+      summary: As 12 prazos em aberto mais apertados (spec 042)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_prazos_em_aberto, autonomia: executar, descricao: "Lista os prazos em aberto do escritório, do mais apertado ao mais folgado", evento: nenhum }
+      responses:
+        "200":
+          description: Até 12 prazos em aberto
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/PrazoEmAberto" } }
+        "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/processos/{id}:
     parameters:

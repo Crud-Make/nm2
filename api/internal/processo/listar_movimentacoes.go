@@ -26,14 +26,23 @@ type PaginaMovimentacoes struct {
 	Proximo string
 }
 
+// FiltroDaCaixa recorta a aba Movimentações. Os booleanos saem dos cliques do painel (spec 042, cenário 4).
+type FiltroDaCaixa struct {
+	SoSemCliente bool
+	SoNaoLidas   bool
+	SoComPrazo   bool
+	Cursor       string
+}
+
 // ListarMovimentacoes pagina a mais recente primeiro; os nomes dos clientes vêm numa consulta do módulo contato.
-func ListarMovimentacoes(ctx context.Context, b Banco, tenantID pgtype.UUID, soSemCliente bool, cursor string) (PaginaMovimentacoes, error) {
-	em, id, err := posicao(cursor)
+func ListarMovimentacoes(ctx context.Context, b Banco, tenantID pgtype.UUID, f FiltroDaCaixa) (PaginaMovimentacoes, error) {
+	em, id, err := posicao(f.Cursor)
 	if err != nil {
 		return PaginaMovimentacoes{}, err
 	}
 	linhas, err := db.New(b).ListarCaixaMovimentacoes(ctx, db.ListarCaixaMovimentacoesParams{
-		TenantID: tenantID, SoSemCliente: soSemCliente, CursorEm: em, CursorID: id, Limite: porPagina + 1, // a sobra diz se há próxima
+		TenantID: tenantID, SoSemCliente: f.SoSemCliente, SoNaoLidas: f.SoNaoLidas, SoComPrazo: f.SoComPrazo,
+		CursorEm: em, CursorID: id, Limite: porPagina + 1, // a sobra diz se há próxima
 	})
 	if err != nil {
 		return PaginaMovimentacoes{}, fmt.Errorf("listar movimentações: %w", err)
@@ -75,16 +84,13 @@ func nomear(ctx context.Context, b Banco, tenantID pgtype.UUID, itens []Moviment
 
 func listarHTTP(pool Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		so := false
-		if v := r.URL.Query().Get("semCliente"); v != "" {
-			var err error
-			if so, err = strconv.ParseBool(v); err != nil {
-				sessao.Problema(w, http.StatusBadRequest, "filtro invalido")
-				return
-			}
+		f, err := filtroDaCaixa(r)
+		if err != nil {
+			sessao.Problema(w, http.StatusBadRequest, "filtro invalido")
+			return
 		}
 		tenant, _ := sessao.TenantID(r.Context())
-		p, err := ListarMovimentacoes(r.Context(), pool, tenant, so, r.URL.Query().Get("cursor"))
+		p, err := ListarMovimentacoes(r.Context(), pool, tenant, f)
 		if errors.Is(err, ErrCursorInvalido) {
 			sessao.Problema(w, http.StatusBadRequest, "filtro invalido")
 			return
@@ -103,4 +109,31 @@ func listarHTTP(pool Banco) http.HandlerFunc {
 		}
 		responder(w, corpo)
 	}
+}
+
+func filtroDaCaixa(r *http.Request) (FiltroDaCaixa, error) {
+	so, err := consultaBool(r, "semCliente")
+	if err != nil {
+		return FiltroDaCaixa{}, err
+	}
+	leitura, prazo := r.URL.Query().Get("leitura"), r.URL.Query().Get("prazo")
+	if (leitura != "" && leitura != "naoLidas") || (prazo != "" && prazo != "com") {
+		return FiltroDaCaixa{}, errFiltroInvalido
+	}
+	return FiltroDaCaixa{
+		SoSemCliente: so, SoNaoLidas: leitura == "naoLidas", SoComPrazo: prazo == "com",
+		Cursor: r.URL.Query().Get("cursor"),
+	}, nil
+}
+
+func consultaBool(r *http.Request, nome string) (bool, error) {
+	v := r.URL.Query().Get(nome)
+	if v == "" {
+		return false, nil
+	}
+	ligado, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, errFiltroInvalido
+	}
+	return ligado, nil
 }

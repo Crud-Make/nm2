@@ -55,6 +55,9 @@ func novaMovimentacao(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx]
 	if err := enfileirarLeitura(ctx, tx, fila, tenantID, id); err != nil {
 		return err
 	}
+	if err := db.New(tx).AvisarMovimentacao(ctx, tenantID); err != nil {
+		return fmt.Errorf("avisar movimentação: %w", err)
+	}
 	return aviso.Resolver(ctx, tx, tenantID, aviso.ProcessoParado, processoID)
 }
 
