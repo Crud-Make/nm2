@@ -12,20 +12,28 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agenda/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/automacao/gatilho"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
-// gatilhoDa liga o evento da reunião ao gatilho das automações (spec 018).
-var gatilhoDa = map[webhook.Evento]gatilho.Gatilho{
-	webhook.ReuniaoMarcada: gatilho.ReuniaoMarcada, webhook.ReuniaoDesmarcada: gatilho.ReuniaoDesmarcada,
+// Eventos da reunião no barramento (spec 043), pelo evento do webhook que o caso de uso já usa.
+var (
+	EventoReuniaoMarcada    = eventos.Declarar(EventoMarcada)
+	EventoReuniaoDesmarcada = eventos.Declarar(EventoDesmarcada)
+	publicadoDa             = map[webhook.Evento]eventos.Nome{webhook.ReuniaoMarcada: EventoReuniaoMarcada, webhook.ReuniaoDesmarcada: EventoReuniaoDesmarcada}
+)
+
+// Assinantes na transação: o porquê está em eventos.NaTransacao.
+func init() {
+	eventos.AssinarNaTransacao(EventoReuniaoMarcada, "automacao", gatilho.Assinante(gatilho.ReuniaoMarcada))
+	eventos.AssinarNaTransacao(EventoReuniaoMarcada, "webhook", webhook.Assinante(webhook.ReuniaoMarcada))
+	eventos.AssinarNaTransacao(EventoReuniaoDesmarcada, "automacao", gatilho.Assinante(gatilho.ReuniaoDesmarcada))
+	eventos.AssinarNaTransacao(EventoReuniaoDesmarcada, "webhook", webhook.Assinante(webhook.ReuniaoDesmarcada))
 }
 
-// emitirReuniao avisa as automações e os webhooks do escritório (spec 017) só com dado público da reunião.
+// emitirReuniao publica a reunião; o Extra leva aos webhooks (spec 017) só dado público.
 func emitirReuniao(ctx context.Context, tx pgx.Tx, e webhook.Evento, r db.Reunio) error {
-	fato := gatilho.Fato{Chave: r.ID.String(), ConversaID: r.ConversaID}
-	if err := gatilho.Emitir(ctx, tx, r.TenantID, gatilhoDa[e], fato); err != nil {
-		return err
-	}
-	return webhook.Emitir(ctx, tx, r.TenantID, e, webhook.Fato{Chave: r.ID.String(), Dados: dadosDaReuniao(r)})
+	dados := eventos.Dados{"reuniaoId": r.ID.String()}.ComID("conversaId", r.ConversaID)
+	return eventos.Publicar(ctx, tx, r.TenantID, eventos.Evento{Nome: publicadoDa[e], Chave: r.ID.String(), Dados: dados, Extra: dadosDaReuniao(r)})
 }
 
 func dadosDaReuniao(r db.Reunio) map[string]any {

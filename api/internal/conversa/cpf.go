@@ -14,7 +14,7 @@ import (
 )
 
 // EventoCPFConfirmado é o evento do x-agente confirmar_cpf; vai ao log sem o CPF.
-const EventoCPFConfirmado = "conversa.cpf.confirmado.v1"
+const EventoCPFConfirmado = "conversa.cpf_confirmado.v1"
 
 // Resultados do POST /v1/conversas/{id}/cpf, iguais ao enum do contrato; nenhum diz qual dígito errou.
 const (

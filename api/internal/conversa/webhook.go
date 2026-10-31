@@ -10,39 +10,53 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/automacao/gatilho"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
-// Dados públicos dos eventos de webhook (spec 017, item 8): sem tenant, usuário, nota interna nem mídia.
+// Eventos que a conversa publica no barramento (spec 043).
+var (
+	EventoMensagemRecebida = eventos.Declarar("mensagem.recebida.v1")
+	EventoMensagemEnviada  = eventos.Declarar(AvisoMensagemEnviada)
+	EventoConversaPassada  = eventos.Declarar(AvisoConversaPassada)
+)
+
+// Assinantes na transação: o porquê está em eventos.NaTransacao.
+func init() {
+	eventos.AssinarNaTransacao(EventoMensagemRecebida, "automacao", gatilho.Assinante(gatilho.MensagemRecebida))
+	eventos.AssinarNaTransacao(EventoMensagemRecebida, "webhook", webhook.Assinante(webhook.MensagemRecebida))
+	eventos.AssinarNaTransacao(EventoMensagemEnviada, "webhook", webhook.Assinante(webhook.MensagemEnviada))
+	eventos.AssinarNaTransacao(EventoConversaPassada, "webhook", webhook.Assinante(webhook.ConversaPassadaHumano))
+}
 
 func emitirRecebida(ctx context.Context, tx pgx.Tx, m Mensagem, conversaID, mensagemID pgtype.UUID) error {
-	fato := gatilho.Fato{Chave: mensagemID.String(), ConversaID: conversaID, MensagemID: mensagemID}
-	if err := gatilho.Emitir(ctx, tx, m.TenantID, gatilho.MensagemRecebida, fato); err != nil {
-		return err
-	}
-	return webhook.Emitir(ctx, tx, m.TenantID, webhook.MensagemRecebida, webhook.Fato{Chave: mensagemID.String(), Dados: map[string]any{
+	dados := eventos.Dados{"mensagemId": mensagemID.String(), "conversaId": conversaID.String(), "canal": m.Canal}
+	return eventos.Publicar(ctx, tx, m.TenantID, eventos.Evento{Nome: EventoMensagemRecebida, Chave: mensagemID.String(), Dados: dados.ComID("contatoId", m.ContatoID), Extra: map[string]any{
 		"mensagemId": mensagemID.String(), "conversaId": conversaID.String(), "contatoId": m.ContatoID.String(), "canal": m.Canal,
 		"tipo": m.Tipo, "texto": m.Previa, "recebidaEm": m.EnviadaEm,
 	}})
 }
 
 func emitirEnviada(ctx context.Context, tx pgx.Tx, c Resumo, p Pedido, mensagemID pgtype.UUID) error {
-	return webhook.Emitir(ctx, tx, p.TenantID, webhook.MensagemEnviada, webhook.Fato{Chave: mensagemID.String(), Dados: map[string]any{
+	dados := eventos.Dados{"mensagemId": mensagemID.String(), "conversaId": c.ID.String(), "canal": c.Canal}
+	return eventos.Publicar(ctx, tx, p.TenantID, eventos.Evento{Nome: EventoMensagemEnviada, Chave: mensagemID.String(), Dados: dados, Extra: map[string]any{
 		"mensagemId": mensagemID.String(), "conversaId": c.ID.String(), "canal": c.Canal,
 		"nome": c.ContatoNome, "contato": c.ContatoIDExterno, "texto": p.Texto, "enviadaEm": time.Now().UTC(),
 	}})
 }
 
-// emitirPassadas: a mesma conversa pode ser passada ao humano várias vezes, então o fato leva o instante.
+// emitirPassadas: a mesma conversa pode ser passada ao humano várias vezes, então a chave leva o instante.
 func emitirPassadas(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, motivo string, ids []pgtype.UUID) error {
 	agora := time.Now().UTC()
-	fatos := make([]webhook.Fato, len(ids))
-	for i, id := range ids {
-		fatos[i] = webhook.Fato{
-			Chave: id.String() + "|" + agora.Format(time.RFC3339Nano),
-			Dados: map[string]any{"conversaId": id.String(), "motivo": motivo, "passadaEm": agora},
+	for _, id := range ids {
+		err := eventos.Publicar(ctx, tx, tenantID, eventos.Evento{
+			Nome: EventoConversaPassada, Chave: id.String() + "|" + agora.Format(time.RFC3339Nano), Dados: eventos.Dados{"conversaId": id.String()},
+			Extra: map[string]any{"conversaId": id.String(), "motivo": motivo, "passadaEm": agora},
+		})
+		if err != nil {
+			return err
 		}
 	}
-	return webhook.Emitir(ctx, tx, tenantID, webhook.ConversaPassadaHumano, fatos...)
+	return nil
 }
 
 // RecarregarParaWebhook põe nos dados guardados o nome e o contato atuais da conversa (reenviar, spec 017 item 15).
