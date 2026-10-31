@@ -2,3 +2,8 @@
 .env.*
 !.env.example
 .local/
+
+# métricas do crapper/dryer/mutator
+.metrics/
+/api/target/
+/web/target/
