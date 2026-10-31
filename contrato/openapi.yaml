@@ -886,7 +886,6 @@ components:
           properties:
             id: { type: string, format: uuid }
             numero: { type: string, description: CNJ com máscara }
-        autor: { $ref: "#/components/schemas/Responsavel" }
         marcadoresFaltando: { type: integer, description: "só na criação: quantos [marcador] ficaram" }
         criadoEm: { type: string, format: date-time }
         atualizadoEm: { type: string, format: date-time }
