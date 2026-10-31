@@ -83,3 +83,4 @@ verdade. Corrige o que estiver errado, leva ao Thiago o que é decisão dele e f
 | `032-menu-lateral.md` | 032 | mesclada (#164) |
 | `042-processos-painel.md` | 042 | com o Grok |
 | `031-A-controladoria-lista.md` | 031, parte A | a fazer (backend #169 pronto) |
+| `035-calculos-tela.md` | 035, parte 1 | a fazer (backend #171 pronto) |
