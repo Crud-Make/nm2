@@ -49,7 +49,7 @@ func ListarDocumentos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filt
 		}
 		d := Documento{
 			ID: l.ID.String(), ModeloID: idOuVazio(l.ModeloID), Tipo: l.Tipo, Nome: l.Nome, Status: l.Status,
-			Versao: l.Versao, CriadoEm: l.CriadoEm.Time, AtualizadoEm: l.AtualizadoEm.Time,
+			Versao: l.Versao, MovimentacaoID: idOuVazio(l.MovimentacaoID), CriadoEm: l.CriadoEm.Time, AtualizadoEm: l.AtualizadoEm.Time,
 		}
 		ligacoes(&d, l.ClienteID, l.ClienteNome, l.ProcessoID, l.ProcessoNumero)
 		p.Itens = append(p.Itens, d)
