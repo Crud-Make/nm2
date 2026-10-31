@@ -27,6 +27,18 @@ type decisao struct {
 	junto  func(ctx context.Context, tx pgx.Tx) error
 }
 
+// reservar passa a proposta a executando antes da chamada externa; quem perde a reserva recebe 409 sem executar.
+func (m *Modulo) reservar(ctx context.Context, p db.Proposta, quem pgtype.UUID) (db.Proposta, error) {
+	r, err := db.New(m.pool).ReservarProposta(ctx, db.ReservarPropostaParams{DecididaPor: quem, TenantID: p.TenantID, ID: p.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return db.Proposta{}, ErrJaDecidida
+	}
+	if err != nil {
+		return db.Proposta{}, fmt.Errorf("reservar proposta: %w", err)
+	}
+	return r, nil
+}
+
 // buscar lê a proposta do tenant com o nome de quem decidiu.
 func (m *Modulo) buscar(ctx context.Context, tenant, id pgtype.UUID) (db.Proposta, string, error) {
 	r, err := db.New(m.pool).BuscarProposta(ctx, db.BuscarPropostaParams{TenantID: tenant, ID: id})
@@ -49,11 +61,20 @@ func jaDecidida(p db.Proposta, nome string, quem pgtype.UUID, aceitos ...string)
 	return Proposta{}, ErrJaDecidida
 }
 
-// fechar muda a proposta aberta com UPDATE condicional, resolve o aviso dela e publica o fato, numa transação.
+// fechar muda a proposta (aberta, ou executando de quem reservou) com UPDATE condicional, resolve o aviso dela e
+// publica o fato, numa transação.
 func (m *Modulo) fechar(ctx context.Context, p db.Proposta, d decisao) (Proposta, error) {
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
-		nova, err := db.New(tx).DecidirProposta(ctx, db.DecidirPropostaParams{Status: d.status, DecididaPor: d.quem,
-			MotivoRecusa: pgtype.Text{String: d.motivo, Valid: d.motivo != ""}, TenantID: p.TenantID, ID: p.ID})
+		motivo := pgtype.Text{String: d.motivo, Valid: d.motivo != ""}
+		var nova db.Proposta
+		var err error
+		if p.Status == statusExecutando {
+			nova, err = db.New(tx).ConcluirProposta(ctx, db.ConcluirPropostaParams{Status: d.status, MotivoRecusa: motivo,
+				TenantID: p.TenantID, ID: p.ID, DecididaPor: d.quem})
+		} else {
+			nova, err = db.New(tx).DecidirProposta(ctx, db.DecidirPropostaParams{Status: d.status, DecididaPor: d.quem,
+				MotivoRecusa: motivo, TenantID: p.TenantID, ID: p.ID})
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrJaDecidida
 		}

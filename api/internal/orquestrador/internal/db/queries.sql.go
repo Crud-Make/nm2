@@ -69,6 +69,48 @@ func (q *Queries) BuscarProposta(ctx context.Context, arg BuscarPropostaParams) 
 	return i, err
 }
 
+const concluirProposta = `-- name: ConcluirProposta :one
+UPDATE propostas SET status = $1, decidida_em = now(), motivo_recusa = $2
+WHERE tenant_id = $3 AND id = $4 AND status = 'executando' AND decidida_por = $5
+RETURNING tenant_id, id, regra, fato_id, cliente_id, conversa_id, ferramenta, motivo, status, decidida_por, decidida_em, motivo_recusa, criada_em
+`
+
+type ConcluirPropostaParams struct {
+	Status       string
+	MotivoRecusa pgtype.Text
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	DecididaPor  pgtype.UUID
+}
+
+// Fecha a executando de quem reservou como aprovada ou nao_se_aplica; outra pessoa não conclui.
+func (q *Queries) ConcluirProposta(ctx context.Context, arg ConcluirPropostaParams) (Proposta, error) {
+	row := q.db.QueryRow(ctx, concluirProposta,
+		arg.Status,
+		arg.MotivoRecusa,
+		arg.TenantID,
+		arg.ID,
+		arg.DecididaPor,
+	)
+	var i Proposta
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Regra,
+		&i.FatoID,
+		&i.ClienteID,
+		&i.ConversaID,
+		&i.Ferramenta,
+		&i.Motivo,
+		&i.Status,
+		&i.DecididaPor,
+		&i.DecididaEm,
+		&i.MotivoRecusa,
+		&i.CriadaEm,
+	)
+	return i, err
+}
+
 const criarProposta = `-- name: CriarProposta :one
 INSERT INTO propostas (tenant_id, regra, fato_id, cliente_id, conversa_id, ferramenta, motivo)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -134,8 +176,8 @@ type DecidirPropostaParams struct {
 	ID           pgtype.UUID
 }
 
-// Só a aberta muda (cenário 12): quem chega depois recebe pgx.ErrNoRows. decidida_por nulo = o próprio Orquestrador
-// (cenário 13, nao_se_aplica).
+// Só a aberta muda (cenário 12): quem chega depois recebe pgx.ErrNoRows. decidida_por é sempre quem clicou, também no
+// nao_se_aplica vindo de uma aprovação (cenário 13); repetir: a mesma pessoa recebe 200, outra 409 (no Go).
 func (q *Queries) DecidirProposta(ctx context.Context, arg DecidirPropostaParams) (Proposta, error) {
 	row := q.db.QueryRow(ctx, decidirProposta,
 		arg.Status,
@@ -223,6 +265,7 @@ func (q *Queries) ListarPropostas(ctx context.Context, arg ListarPropostasParams
 const registrarDecisao = `-- name: RegistrarDecisao :exec
 INSERT INTO decisoes_orquestrador (tenant_id, evento_id, regra, resultado, proposta_id)
 VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (tenant_id, evento_id, regra) DO NOTHING
 `
 
 type RegistrarDecisaoParams struct {
@@ -233,6 +276,7 @@ type RegistrarDecisaoParams struct {
 	PropostaID pgtype.UUID
 }
 
+// O retry do job não duplica a auditoria (UNIQUE (tenant_id, evento_id, regra)).
 func (q *Queries) RegistrarDecisao(ctx context.Context, arg RegistrarDecisaoParams) error {
 	_, err := q.db.Exec(ctx, registrarDecisao,
 		arg.TenantID,
@@ -242,4 +286,41 @@ func (q *Queries) RegistrarDecisao(ctx context.Context, arg RegistrarDecisaoPara
 		arg.PropostaID,
 	)
 	return err
+}
+
+const reservarProposta = `-- name: ReservarProposta :one
+UPDATE propostas SET status = 'executando', decidida_por = $1, decidida_em = now()
+WHERE tenant_id = $2 AND id = $3
+  AND (status = 'aberta' OR (status = 'executando' AND decidida_por = $1))
+RETURNING tenant_id, id, regra, fato_id, cliente_id, conversa_id, ferramenta, motivo, status, decidida_por, decidida_em, motivo_recusa, criada_em
+`
+
+type ReservarPropostaParams struct {
+	DecididaPor pgtype.UUID
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+}
+
+// Aprovar com chamada externa reserva antes de chamar: aberta vira executando, e quem perde recebe pgx.ErrNoRows (409).
+// A executando de quem reservou (servidor caiu no meio) pode ser reservada de novo por ela: a chave do envio impede o
+// segundo envio.
+func (q *Queries) ReservarProposta(ctx context.Context, arg ReservarPropostaParams) (Proposta, error) {
+	row := q.db.QueryRow(ctx, reservarProposta, arg.DecididaPor, arg.TenantID, arg.ID)
+	var i Proposta
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Regra,
+		&i.FatoID,
+		&i.ClienteID,
+		&i.ConversaID,
+		&i.Ferramenta,
+		&i.Motivo,
+		&i.Status,
+		&i.DecididaPor,
+		&i.DecididaEm,
+		&i.MotivoRecusa,
+		&i.CriadaEm,
+	)
+	return i, err
 }

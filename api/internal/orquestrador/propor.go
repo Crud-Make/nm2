@@ -24,20 +24,20 @@ const NomeAssinante = "orquestrador.propor"
 // Propor é o assinante em job de mensagem.recebida.v1: lê só, e propõe numa transação; erro de banco volta ao River.
 func (m *Modulo) Propor(ctx context.Context, r eventos.Recebido) error {
 	conversaID := r.Dados.ID("conversaId")
-	pasta, ok, err := controladoria.ClienteDaConversa(ctx, m.pool, r.TenantID, conversaID)
+	cliente, ok, err := controladoria.ClienteDaConversa(ctx, m.pool, r.TenantID, conversaID)
 	if err != nil {
 		return err
 	}
 	var candidatos []candidato
 	if ok {
-		if candidatos, err = m.candidatos(ctx, r.TenantID, pasta.ClienteID, time.Now()); err != nil {
+		if candidatos, err = m.candidatos(ctx, r.TenantID, cliente, time.Now()); err != nil {
 			return err
 		}
 	}
 	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		propostas := 0
 		for _, c := range candidatos {
-			criou, err := criar(ctx, tx, r, pasta.ClienteID, conversaID, c)
+			criou, err := criar(ctx, tx, r, cliente, conversaID, c)
 			if err != nil {
 				return err
 			}

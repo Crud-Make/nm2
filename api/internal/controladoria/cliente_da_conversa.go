@@ -11,20 +11,14 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
 )
 
-// PastaDaConversa é a pasta ativa a que o contato da conversa está ligado; AdvogadoID inválido quando não há.
-type PastaDaConversa struct {
-	ClienteID  pgtype.UUID
-	AdvogadoID pgtype.UUID
-}
-
-// ClienteDaConversa acha a pasta pelo contato da conversa (spec 044, cenário 1); ok false quando não há pasta ativa.
-func ClienteDaConversa(ctx context.Context, b Banco, tenantID, conversaID pgtype.UUID) (p PastaDaConversa, ok bool, err error) {
-	r, err := db.New(b).ClienteDaConversa(ctx, db.ClienteDaConversaParams{TenantID: tenantID, ConversaID: conversaID})
+// ClienteDaConversa acha a pasta ativa pelo contato da conversa (spec 044, cenário 1); ok false quando não há.
+func ClienteDaConversa(ctx context.Context, b Banco, tenantID, conversaID pgtype.UUID) (cliente pgtype.UUID, ok bool, err error) {
+	cliente, err = db.New(b).ClienteDaConversa(ctx, db.ClienteDaConversaParams{TenantID: tenantID, ConversaID: conversaID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return PastaDaConversa{}, false, nil
+		return pgtype.UUID{}, false, nil
 	}
 	if err != nil {
-		return PastaDaConversa{}, false, fmt.Errorf("pasta da conversa: %w", err)
+		return pgtype.UUID{}, false, fmt.Errorf("pasta da conversa: %w", err)
 	}
-	return PastaDaConversa{ClienteID: r.ClienteID, AdvogadoID: r.AdvogadoID}, true, nil
+	return cliente, true, nil
 }

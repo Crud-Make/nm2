@@ -2,6 +2,7 @@
 -- validado no Go (0045), sem CHECK.
 -- Um único índice parcial cobre os cenários 11 e 6: uma proposta aberta por fato e, depois de aprovada ou recusada,
 -- nenhuma nova para o mesmo fato (a resposta do cliente à ação aprovada não gera outra). Só "não se aplica" libera.
+-- executando: aprovada com o envio em curso (reserva antes da chamada externa); conta como aprovada no índice.
 -- conversas não tem UNIQUE (tenant_id, id): conversa_id referencia só o id (como 0064).
 
 -- +goose Up
@@ -15,7 +16,7 @@ CREATE TABLE propostas (
     ferramenta    text        NOT NULL CHECK (btrim(ferramenta) <> ''),
     motivo        text        NOT NULL CHECK (btrim(motivo) <> ''),
     status        text        NOT NULL DEFAULT 'aberta'
-                  CHECK (status IN ('aberta', 'aprovada', 'recusada', 'nao_se_aplica')),
+                  CHECK (status IN ('aberta', 'executando', 'aprovada', 'recusada', 'nao_se_aplica')),
     decidida_por  uuid,
     decidida_em   timestamptz,
     motivo_recusa text,
@@ -26,7 +27,7 @@ CREATE TABLE propostas (
     CHECK ((status = 'aberta') = (decidida_em IS NULL))
 );
 CREATE UNIQUE INDEX uq_propostas_fato ON propostas (tenant_id, regra, fato_id)
-    WHERE status IN ('aberta', 'aprovada', 'recusada');
+    WHERE status IN ('aberta', 'executando', 'aprovada', 'recusada');
 CREATE INDEX idx_propostas_status ON propostas (tenant_id, status, criada_em);
 
 -- Auditoria: evento_id sem FK porque eventos são apagados em 30 dias (0073).
@@ -39,6 +40,7 @@ CREATE TABLE decisoes_orquestrador (
     proposta_id uuid,
     criada_em   timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, id),
+    UNIQUE (tenant_id, evento_id, regra),
     FOREIGN KEY (tenant_id, proposta_id) REFERENCES propostas (tenant_id, id) ON DELETE CASCADE
 );
 CREATE INDEX idx_decisoes_orquestrador_proposta ON decisoes_orquestrador (tenant_id, proposta_id);

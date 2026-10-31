@@ -20,7 +20,7 @@ const corpoMax = 1024
 
 const tituloNaoEncontrada = "proposta não encontrada"
 
-var statusValidos = map[string]bool{statusAberta: true, statusAprovada: true, statusRecusada: true, statusNaoSeAplica: true}
+var statusValidos = map[string]bool{statusAberta: true, statusExecutando: true, statusAprovada: true, statusRecusada: true, statusNaoSeAplica: true}
 
 // Rotas entrega as propostas do Orquestrador (spec 044), protegidas por sessão, papel atendente e limite por sessão.
 func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {

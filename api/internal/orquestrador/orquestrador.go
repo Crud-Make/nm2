@@ -22,6 +22,7 @@ var (
 // Status da proposta; batem com o enum do contrato e o CHECK da 0074.
 const (
 	statusAberta      = "aberta"
+	statusExecutando  = "executando"
 	statusAprovada    = "aprovada"
 	statusRecusada    = "recusada"
 	statusNaoSeAplica = "nao_se_aplica"

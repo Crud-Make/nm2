@@ -75,7 +75,7 @@ func (q *Queries) BuscarCliente(ctx context.Context, arg BuscarClienteParams) (C
 }
 
 const clienteDaConversa = `-- name: ClienteDaConversa :one
-SELECT cc.cliente_id, c.advogado_id
+SELECT cc.cliente_id
 FROM conversas cv
 JOIN clientes_contatos cc ON cc.tenant_id = cv.tenant_id AND cc.contato_id = cv.contato_id
 JOIN clientes c ON c.tenant_id = cc.tenant_id AND c.id = cc.cliente_id AND c.arquivado_em IS NULL
@@ -87,17 +87,12 @@ type ClienteDaConversaParams struct {
 	ConversaID pgtype.UUID
 }
 
-type ClienteDaConversaRow struct {
-	ClienteID  pgtype.UUID
-	AdvogadoID pgtype.UUID
-}
-
 // Orquestrador (spec 044): a conversa chega à pasta pelo contato; sem linha, o contato não tem pasta ativa.
-func (q *Queries) ClienteDaConversa(ctx context.Context, arg ClienteDaConversaParams) (ClienteDaConversaRow, error) {
+func (q *Queries) ClienteDaConversa(ctx context.Context, arg ClienteDaConversaParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, clienteDaConversa, arg.TenantID, arg.ConversaID)
-	var i ClienteDaConversaRow
-	err := row.Scan(&i.ClienteID, &i.AdvogadoID)
-	return i, err
+	var cliente_id pgtype.UUID
+	err := row.Scan(&cliente_id)
+	return cliente_id, err
 }
 
 const criarCliente = `-- name: CriarCliente :one

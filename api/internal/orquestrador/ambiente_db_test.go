@@ -19,13 +19,18 @@ type enviadorFalso struct {
 	mu      sync.Mutex
 	pedidos []conversa.PedidoDoAgente
 	erro    error
+	status  string
+	durante func() // roda no meio do envio, com a proposta em executando
 }
 
 func (f *enviadorFalso) EnviarDoAgente(_ context.Context, p conversa.PedidoDoAgente) (conversa.Item, error) {
+	if f.durante != nil {
+		f.durante()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.pedidos = append(f.pedidos, p)
-	return conversa.Item{}, f.erro
+	return conversa.Item{Status: f.status}, f.erro
 }
 
 func (f *enviadorFalso) total() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.pedidos) }
