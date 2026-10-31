@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -25,10 +26,22 @@ func Favoritar(ctx context.Context, b Banco, tenantID, usuarioID, modeloID pgtyp
 	return nil
 }
 
-// Desfavoritar tira o favorito de quem clicou; sem favorito não é erro.
+// Desfavoritar tira o favorito de quem clicou; sem favorito não é erro, modelo fora do escritório é ErrNaoEncontrado.
 func Desfavoritar(ctx context.Context, b Banco, tenantID, usuarioID, modeloID pgtype.UUID) error {
-	if _, err := db.New(b).Desfavoritar(ctx, db.DesfavoritarParams{TenantID: tenantID, ModeloID: modeloID, UsuarioID: usuarioID}); err != nil {
+	q := db.New(b)
+	n, err := q.Desfavoritar(ctx, db.DesfavoritarParams{TenantID: tenantID, ModeloID: modeloID, UsuarioID: usuarioID})
+	if err != nil {
 		return fmt.Errorf("desfavoritar: %w", err)
+	}
+	if n > 0 {
+		return nil
+	}
+	_, err = q.BuscarModelo(ctx, db.BuscarModeloParams{TenantID: tenantID, ID: modeloID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNaoEncontrado
+	}
+	if err != nil {
+		return fmt.Errorf("conferir modelo: %w", err)
 	}
 	return nil
 }
@@ -59,10 +72,14 @@ func desfavoritarHTTP(b Banco) http.HandlerFunc {
 			return
 		}
 		quem := identidade(r)
-		if err := Desfavoritar(r.Context(), b, quem.TenantID, quem.UsuarioID, id); err != nil {
+		err := Desfavoritar(r.Context(), b, quem.TenantID, quem.UsuarioID, id)
+		switch {
+		case errors.Is(err, ErrNaoEncontrado):
+			sessao.Problema(w, http.StatusNotFound, "Modelo não encontrado")
+		case err != nil:
 			falhar(w, r, "desfavoritar", err)
-			return
+		default:
+			w.WriteHeader(http.StatusNoContent)
 		}
-		w.WriteHeader(http.StatusNoContent)
 	}
 }

@@ -6069,7 +6069,7 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     delete:
       operationId: desfavoritarModeloProducao
-      summary: Tira o favorito de quem clicou; sem favorito também 204
+      summary: Tira o favorito de quem clicou; sem favorito também 204, modelo fora do escritório 404
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -6081,6 +6081,7 @@ paths:
       responses:
         "204": { description: Sem favorito }
         "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/documentos-producao:
     get:
