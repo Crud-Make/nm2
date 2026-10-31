@@ -338,6 +338,16 @@ type EscolhasDeAgente struct {
 	CriadaEm   pgtype.Timestamptz
 }
 
+type Evento struct {
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+	Nome          string
+	Chave         string
+	Dados         []byte
+	CriadoEm      pgtype.Timestamptz
+	DistribuidoEm pgtype.Timestamptz
+}
+
 type EventoConsulta struct {
 	ID         pgtype.UUID
 	TenantID   pgtype.UUID
