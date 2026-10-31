@@ -1,6 +1,6 @@
 # 038 — Migração do NM ONE: Financeiro (`/financeiro`) e Recebimentos (`/recebimentos`)
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 31/10/2026 ("aprovado as 6 specs"; propostas dos A DEFINIR mantidas)
 - **Base:** decisão 015 (NM ONE vira o front; financeiro e recebimentos saem do "Fora"), decisão 005 (front),
   decisão 003 (dados), decisão 010 (provedor de IA), specs 002 (sessão), 005 e 009 (envio e templates do WhatsApp),
   decisão 008 (mídia), 023 (teto de gasto da IA), 008 (opt-out), 028 (follow-up), 031 (`clientes`; a pasta tem aba

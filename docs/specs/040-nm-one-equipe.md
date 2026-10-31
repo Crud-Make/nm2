@@ -1,6 +1,6 @@
 # 040 — Migração do NM ONE: Equipe (`/equipe`)
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 31/10/2026 ("aprovado as 6 specs"; propostas dos A DEFINIR mantidas)
 - **Base:** decisão 015 (NM ONE vira o front), decisão 005 (front), specs 002 (login, sessão, convite, papéis),
   021 (consulta à equipe), 032 (menu: Empresarial, bloco Gestão).
 
