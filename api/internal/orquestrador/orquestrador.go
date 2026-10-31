@@ -39,7 +39,9 @@ type Modulo struct {
 }
 
 // New recebe o pool e o módulo de conversa do main.
-func New(pool *pgxpool.Pool, enviador Enviador) *Modulo { return &Modulo{pool: pool, enviador: enviador} }
+func New(pool *pgxpool.Pool, enviador Enviador) *Modulo {
+	return &Modulo{pool: pool, enviador: enviador}
+}
 
 // Responsavel é quem decidiu (schema Responsavel do contrato).
 type Responsavel struct {
