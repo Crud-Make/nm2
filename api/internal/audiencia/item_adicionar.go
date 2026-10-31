@@ -29,7 +29,7 @@ func AdicionarItem(ctx context.Context, b Banco, tenantID, audienciaID pgtype.UU
 
 func adicionarItemHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := idDoCaminho(w, r)
+		id, ok := idDoCaminho(w, r, tituloNaoEncontrada)
 		if !ok {
 			return
 		}

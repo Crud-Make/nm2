@@ -27,7 +27,7 @@ func RemoverItem(ctx context.Context, b Banco, tenantID, id pgtype.UUID) error {
 
 func removerItemHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := idDoCaminho(w, r)
+		id, ok := idDoCaminho(w, r, tituloItemNaoEncontrado)
 		if !ok {
 			return
 		}

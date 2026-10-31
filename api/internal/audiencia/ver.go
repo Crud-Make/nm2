@@ -78,7 +78,7 @@ func item(i db.VerItemBaremaRow) Item {
 
 func verHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := idDoCaminho(w, r)
+		id, ok := idDoCaminho(w, r, tituloNaoEncontrada)
 		if !ok {
 			return
 		}

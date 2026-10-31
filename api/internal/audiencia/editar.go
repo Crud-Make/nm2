@@ -102,7 +102,7 @@ func Editar(ctx context.Context, b Banco, tenantID pgtype.UUID, p db.EditarAudie
 
 func editarHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := idDoCaminho(w, r)
+		id, ok := idDoCaminho(w, r, tituloNaoEncontrada)
 		if !ok {
 			return
 		}

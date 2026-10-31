@@ -74,11 +74,11 @@ func recusarCorpo(w http.ResponseWriter, err error) {
 	sessao.Problema(w, http.StatusBadRequest, "Dados da audiência inválidos")
 }
 
-// idDoCaminho lê o {id}; inválido é tratado como inexistente (404).
-func idDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
+// idDoCaminho lê o {id}; inválido é tratado como inexistente (404), com o título de quem chamou.
+func idDoCaminho(w http.ResponseWriter, r *http.Request, titulo string) (pgtype.UUID, bool) {
 	var id pgtype.UUID
 	if id.Scan(r.PathValue("id")) != nil {
-		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
+		sessao.Problema(w, http.StatusNotFound, titulo)
 		return id, false
 	}
 	return id, true

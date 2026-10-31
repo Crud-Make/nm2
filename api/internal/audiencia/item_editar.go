@@ -64,7 +64,7 @@ func EditarItem(ctx context.Context, pool *pgxpool.Pool, id sessao.Identidade, i
 
 func editarItemHTTP(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		itemID, ok := idDoCaminho(w, r)
+		itemID, ok := idDoCaminho(w, r, tituloItemNaoEncontrado)
 		if !ok {
 			return
 		}
