@@ -46,6 +46,8 @@ var ferramentas = []ia.Ferramenta{
 	},
 	confirmarCPF,
 	consultarProcessos,
+	consultarProximaAudiencia,
+	marcarPreparoAudiencia,
 	retornoAgendar,
 	retornoRemarcar,
 	retornoCancelar,
@@ -106,7 +108,7 @@ func (t *Turno) chamar(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resul
 	case ferramentaProcessos:
 		return t.consultarAndamento(ctx, e)
 	}
-	return t.chamarConsulta(ctx, e, c)
+	return t.chamarAudiencia(ctx, e, c)
 }
 
 // lerHorarios: falha da agenda (desconectada, Google fora) volta ao modelo, não derruba o turno.

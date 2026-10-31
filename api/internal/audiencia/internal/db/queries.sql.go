@@ -45,6 +45,39 @@ func (q *Queries) AdicionarItemBarema(ctx context.Context, arg AdicionarItemBare
 	return i, err
 }
 
+const concluirItemPeloRotulo = `-- name: ConcluirItemPeloRotulo :one
+WITH alvo AS (
+    SELECT i.id, i.status FROM itens_barema_audiencia i
+    WHERE i.tenant_id = $1 AND i.audiencia_id = $2 AND i.rotulo = $3
+), mudou AS (
+    UPDATE itens_barema_audiencia i SET status = 'concluido', concluido_em = now(), responsavel_id = NULL
+    FROM alvo
+    WHERE i.tenant_id = $1 AND i.id = alvo.id AND alvo.status <> 'concluido'
+    RETURNING i.categoria
+)
+SELECT (SELECT count(*) FROM alvo)::bigint AS achados, COALESCE((SELECT min(categoria) FROM mudou), '')::text AS categoria
+`
+
+type ConcluirItemPeloRotuloParams struct {
+	TenantID    pgtype.UUID
+	AudienciaID pgtype.UUID
+	Rotulo      string
+}
+
+type ConcluirItemPeloRotuloRow struct {
+	Achados   int64
+	Categoria string
+}
+
+// O agente marca pelo rótulo (sem responsável: foi o cliente quem confirmou). Já concluído não muda (idempotente);
+// achados separa o item removido do barema do já marcado.
+func (q *Queries) ConcluirItemPeloRotulo(ctx context.Context, arg ConcluirItemPeloRotuloParams) (ConcluirItemPeloRotuloRow, error) {
+	row := q.db.QueryRow(ctx, concluirItemPeloRotulo, arg.TenantID, arg.AudienciaID, arg.Rotulo)
+	var i ConcluirItemPeloRotuloRow
+	err := row.Scan(&i.Achados, &i.Categoria)
+	return i, err
+}
+
 const criarAudiencia = `-- name: CriarAudiencia :one
 
 INSERT INTO audiencias (tenant_id, cliente_id, processo_id, numero_processo_manual, tipo, data_hora, local, link,
@@ -568,6 +601,49 @@ func (q *Queries) ProcessoPorCNJ(ctx context.Context, arg ProcessoPorCNJParams) 
 	row := q.db.QueryRow(ctx, processoPorCNJ, arg.TenantID, arg.NumeroCnj)
 	var i ProcessoPorCNJRow
 	err := row.Scan(&i.ID, &i.PosicaoCliente)
+	return i, err
+}
+
+const proximaDaConversa = `-- name: ProximaDaConversa :one
+SELECT cc.cliente_id, a.id, COALESCE(a.tipo, '')::text AS tipo, a.data_hora, a.local, a.link
+FROM conversas cv
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = cv.tenant_id AND cc.contato_id = cv.contato_id
+LEFT JOIN LATERAL (
+    SELECT p.id, p.tipo, p.data_hora, p.local, p.link FROM audiencias p
+    WHERE p.tenant_id = cc.tenant_id AND p.cliente_id = cc.cliente_id AND p.status = 'agendada' AND p.data_hora >= now()
+    ORDER BY p.data_hora, p.id
+    LIMIT 1
+) a ON true
+WHERE cv.tenant_id = $1 AND cv.id = $2
+`
+
+type ProximaDaConversaParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+type ProximaDaConversaRow struct {
+	ClienteID pgtype.UUID
+	ID        pgtype.UUID
+	Tipo      string
+	DataHora  pgtype.Timestamptz
+	Local     pgtype.Text
+	Link      pgtype.Text
+}
+
+// Ferramentas do agente (spec 033, decisão 10): a conversa chega ao cliente por clientes_contatos; a próxima é a
+// agendada de agora em diante. Sem cliente ligado, cliente_id vem nulo; sem audiência futura, id vem nulo.
+func (q *Queries) ProximaDaConversa(ctx context.Context, arg ProximaDaConversaParams) (ProximaDaConversaRow, error) {
+	row := q.db.QueryRow(ctx, proximaDaConversa, arg.TenantID, arg.ConversaID)
+	var i ProximaDaConversaRow
+	err := row.Scan(
+		&i.ClienteID,
+		&i.ID,
+		&i.Tipo,
+		&i.DataHora,
+		&i.Local,
+		&i.Link,
+	)
 	return i, err
 }
 
