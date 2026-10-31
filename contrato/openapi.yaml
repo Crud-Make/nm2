@@ -4410,9 +4410,9 @@ paths:
               additionalProperties: false
               properties:
                 descricao: { type: string, minLength: 1, maxLength: 500 }
-                responsavelId: { type: string, format: uuid, nullable: true }
+                responsavelId: { type: [string, "null"], format: uuid, description: "null tira o responsável" }
                 prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
-                prazo: { type: string, format: date-time, nullable: true }
+                prazo: { type: [string, "null"], format: date-time, description: "null tira o prazo" }
                 precisaAjuda: { type: boolean }
       responses:
         "200":
