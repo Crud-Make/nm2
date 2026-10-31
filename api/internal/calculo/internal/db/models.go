@@ -57,6 +57,25 @@ type ArquivoMinuta struct {
 	Sigiloso    bool
 }
 
+type Audiencia struct {
+	ID                   pgtype.UUID
+	TenantID             pgtype.UUID
+	ClienteID            pgtype.UUID
+	ProcessoID           pgtype.UUID
+	NumeroProcessoManual pgtype.Text
+	Tipo                 string
+	DataHora             pgtype.Timestamptz
+	Local                pgtype.Text
+	Link                 pgtype.Text
+	Status               string
+	AdvogadoID           pgtype.UUID
+	ColaboradorID        pgtype.UUID
+	ChaveIdempotencia    pgtype.Text
+	CriadoPor            pgtype.UUID
+	CriadoEm             pgtype.Timestamptz
+	AtualizadoEm         pgtype.Timestamptz
+}
+
 type Aviso struct {
 	ID           pgtype.UUID
 	TenantID     pgtype.UUID
@@ -379,6 +398,19 @@ type IndicesEconomico struct {
 	ImportadoEm pgtype.Timestamptz
 }
 
+type ItensBaremaAudiencium struct {
+	ID            pgtype.UUID
+	TenantID      pgtype.UUID
+	AudienciaID   pgtype.UUID
+	Categoria     string
+	Rotulo        string
+	Ordem         int32
+	Status        string
+	ResponsavelID pgtype.UUID
+	ConcluidoEm   pgtype.Timestamptz
+	Observacao    pgtype.Text
+}
+
 type LeiturasMovimentacao struct {
 	ID             pgtype.UUID
 	TenantID       pgtype.UUID
@@ -535,6 +567,10 @@ type Processo struct {
 	LigadoPor       string
 	ParadoAvisadoEm pgtype.Timestamptz
 	CriadoPor       pgtype.UUID
+	PosicaoCliente  pgtype.Text
+	Tribunal        pgtype.Text
+	Vara            pgtype.Text
+	Sistema         pgtype.Text
 }
 
 type RegrasAutomacao struct {
