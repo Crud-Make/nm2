@@ -275,6 +275,24 @@ type DisparosTempo struct {
 	CriadoEm   pgtype.Timestamptz
 }
 
+type DocumentoProducao struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	ModeloID          pgtype.UUID
+	Tipo              string
+	Nome              string
+	ClienteID         pgtype.UUID
+	ProcessoID        pgtype.UUID
+	MovimentacaoID    pgtype.UUID
+	Conteudo          string
+	Status            string
+	Versao            int32
+	AutorID           pgtype.UUID
+	ChaveIdempotencia pgtype.Text
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+}
+
 type EntregasWebhook struct {
 	ID               pgtype.UUID
 	TenantID         pgtype.UUID
@@ -325,6 +343,13 @@ type ExecucoesAutomacao struct {
 	Tentativas   int32
 	CriadaEm     pgtype.Timestamptz
 	AtualizadaEm pgtype.Timestamptz
+}
+
+type FavoritoProducao struct {
+	TenantID  pgtype.UUID
+	ModeloID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	CriadoEm  pgtype.Timestamptz
 }
 
 type FontesAgente struct {
@@ -471,6 +496,21 @@ type Minuta struct {
 	LoteID               pgtype.UUID
 	UsouOrientacaoModelo bool
 	Sigilosa             bool
+}
+
+type ModeloProducao struct {
+	ID            pgtype.UUID
+	TenantID      pgtype.UUID
+	Tipo          string
+	Area          pgtype.Text
+	Categoria     string
+	Nome          string
+	Descricao     pgtype.Text
+	PalavrasChave pgtype.Text
+	Conteudo      string
+	AutorID       pgtype.UUID
+	CriadoEm      pgtype.Timestamptz
+	AtualizadoEm  pgtype.Timestamptz
 }
 
 type ModelosPeca struct {
