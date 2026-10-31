@@ -28,6 +28,7 @@ type Modulo struct {
 	porIP     *limite.Contador
 	limiteEu  *limite.Contador // por sessão
 	limiteSai *limite.Contador // por sessão
+	limiteEqp *limite.Contador // por sessão
 	argon     chan struct{}
 	conferir  func(hash, senha string) (bool, error) // trocado no teste para contar as verificações
 }
@@ -45,6 +46,7 @@ func New(pool *pgxpool.Pool, donos ...string) *Modulo {
 		porIP:     limite.Novo(30, janelaLogin),
 		limiteEu:  limite.Novo(120, time.Minute),
 		limiteSai: limite.Novo(30, time.Minute),
+		limiteEqp: limite.Novo(120, time.Minute),
 		argon:     make(chan struct{}, verificacoesJunto),
 		conferir:  conferir,
 	}
@@ -55,11 +57,12 @@ func (m *Modulo) Validador() *Validador {
 	return m.validador
 }
 
-// Rotas devolve login, logout e quem sou eu para o servidor montar num mux só.
+// Rotas devolve login, logout, quem sou eu e a equipe para o servidor montar num mux só.
 func (m *Modulo) Rotas() []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodPost, Caminho: "/v1/sessao", Handler: m.entrar},
 		{Metodo: http.MethodDelete, Caminho: "/v1/sessao", Handler: sessao.Proteger(m.validador, sessao.Atendente, m.limiteSai, m.sair)},
 		{Metodo: http.MethodGet, Caminho: "/v1/eu", Handler: sessao.Proteger(m.validador, sessao.Atendente, m.limiteEu, m.eu)},
+		{Metodo: http.MethodGet, Caminho: "/v1/usuarios", Handler: sessao.Proteger(m.validador, sessao.Atendente, m.limiteEqp, m.equipe)},
 	}
 }

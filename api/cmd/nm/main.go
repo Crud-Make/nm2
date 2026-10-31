@@ -25,6 +25,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/conexao"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/contato"
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
@@ -195,6 +196,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, e.rotas(m.conversas, usuarios.Validador())...)
 	rotas = append(rotas, processo.Rotas(usuarios.Validador(), pool, fila)...)
 	rotas = append(rotas, contato.Rotas(usuarios.Validador(), pool)...)
+	rotas = append(rotas, controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 	rotas = append(rotas, contato.RotasCPF(usuarios.Validador(), pool, m.chaveCPF)...)
 	rotas = append(rotas, conversa.RotasCPF(usuarios.Validador(), pool, m.chaveCPF)...)
 	rotas = append(rotas, processo.RotasConsulta(usuarios.Validador(), pool)...)

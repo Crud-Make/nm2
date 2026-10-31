@@ -45,3 +45,7 @@ WHERE u.tenant_id = sqlc.arg(tenant_id) AND u.id = sqlc.arg(id);
 
 -- name: NomesDeUsuarios :many
 SELECT id, nome FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: ListarEquipe :many
+-- Responsáveis que a Controladoria oferece (spec 031): só quem ainda entra no sistema.
+SELECT id, nome, papel FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND ativo ORDER BY nome, id;

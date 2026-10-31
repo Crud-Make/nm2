@@ -724,6 +724,40 @@ components:
         conteudo: { type: string }
         nota: { type: number, minimum: -1, maximum: 1, description: similaridade por cosseno }
         fonte: { type: string, description: nome da fonte }
+    AreaCliente:
+      type: string
+      description: as 6 áreas fixas (spec 031, cenário 9)
+      enum: [civel, criminal, trabalhista, previdenciario, administrativo, consultoria_juridica]
+    StatusCliente:
+      type: string
+      description: status da demanda em 6 etapas (spec 031, cenário 8); pasta nova nasce em falta_documento
+      enum: [falta_documento, em_andamento, pronto_para_protocolo, feito_protocolo, concluido, acompanhar]
+    Responsavel:
+      type: object
+      required: [id, nome]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+    ClienteDaCarteira:
+      type: object
+      description: linha da carteira em /controladoria (spec 031, cenários 2 e 3)
+      required: [id, nome, area, status, processos]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        cpfCnpj: { type: string, description: "só dígitos" }
+        area: { $ref: "#/components/schemas/AreaCliente" }
+        status: { $ref: "#/components/schemas/StatusCliente" }
+        advogado: { $ref: "#/components/schemas/Responsavel" }
+        estagiario: { $ref: "#/components/schemas/Responsavel" }
+        processos: { type: integer, description: processos dos contatos ligados ao cliente }
+    UsuarioDaEquipe:
+      type: object
+      required: [id, nome, papel]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        papel: { type: string, enum: [admin, atendente] }
   responses:
     Problema:
       description: Erro
@@ -5551,6 +5585,153 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ChavePlataforma" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/usuarios:
+    get:
+      operationId: listarUsuarios
+      summary: A equipe do escritório, por nome (responsáveis da Controladoria, spec 031)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: lista para escolher responsável na tela; o agente não escolhe responsável
+      responses:
+        "200":
+          description: Equipe
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/UsuarioDaEquipe" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes:
+    get:
+      operationId: listarClientes
+      summary: Carteira da Controladoria por nome, com filtros e página (spec 031, cenários 1-6 e 14)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, por-pagina-max: 50 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a carteira é a tela da equipe; o agente não navega a lista de pastas
+      parameters:
+        - { name: busca, in: query, description: "sem diferença de maiúscula: nome, CPF/CNPJ, telefone, e-mail, contrato e palavras-chave", schema: { type: string, maxLength: 100 } }
+        - { name: area, in: query, schema: { $ref: "#/components/schemas/AreaCliente" } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusCliente" } }
+        - { name: advogado, in: query, schema: { type: string, format: uuid } }
+        - { name: estagiario, in: query, schema: { type: string, format: uuid } }
+        - { name: foco, in: query, description: "número do topo clicado: ativas = status diferente de concluído", schema: { type: string, enum: [ativas] } }
+        - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: porPagina, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 12 } }
+      responses:
+        "200":
+          description: Página da carteira
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens, total, pagina, porPagina]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/ClienteDaCarteira" } }
+                  total: { type: integer, description: pastas que passam nos filtros, em todas as páginas }
+                  pagina: { type: integer }
+                  porPagina: { type: integer }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarCliente
+      summary: Cria a pasta do cliente em falta_documento (spec 031, cenários 8, 10, 43 e 44)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: { ferramenta: criar_pasta_cliente, autonomia: executar, descricao: "Abre a pasta do cliente na Controladoria quando ele contrata o escritório", evento: cliente.pasta_criada.v1 }
+      parameters:
+        - { name: Idempotency-Key, in: header, description: "a mesma chave devolve a mesma pasta, sem criar outra", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, area]
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 200 }
+                area: { $ref: "#/components/schemas/AreaCliente" }
+                cpfCnpj: { type: string, maxLength: 20, description: "com ou sem pontuação; 11 ou 14 dígitos com dígito verificador conferido" }
+                telefone: { type: string, maxLength: 30 }
+                email: { type: string, maxLength: 200 }
+                nascimento: { type: string, format: date }
+                advogadoId: { type: string, format: uuid }
+                estagiarioId: { type: string, format: uuid }
+                numeroContrato: { type: string, maxLength: 60 }
+            example: { nome: "Maria Souza", area: "previdenciario", cpfCnpj: "529.982.247-25" }
+      responses:
+        "201":
+          description: Criada (ou a já criada com esta Idempotency-Key)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClienteDaCarteira" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Campo inválido (área, CPF/CNPJ, data, responsável); o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/resumo:
+    get:
+      operationId: resumoClientes
+      summary: Números do topo da carteira, numa consulta só (spec 031, cenário 4)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: números da tela da equipe
+      responses:
+        "200":
+          description: Números do topo; documentos pendentes chegam com o barema (031-C), audiência e prazo fatal com os módulos donos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, ativas]
+                properties:
+                  total: { type: integer }
+                  ativas: { type: integer, description: status diferente de concluído }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: arquivarCliente
+      summary: Arquiva a pasta (some da carteira e fica no banco, spec 031, cenário 12); de outro escritório ou já arquivada, 404
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: tirar pasta da carteira é decisão da equipe
+      responses:
+        "204": { description: Arquivada }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
