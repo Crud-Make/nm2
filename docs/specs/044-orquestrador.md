@@ -1,6 +1,6 @@
 # 044 — Orquestrador por regra (decisão 017, item 2)
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 31/10/2026 ("aprovado a 044, segue"), com as propostas dos A DEFINIR
 - **Base:** decisão 017 (aprovada: Orquestrador começa por regra escrita; `com-aprovacao` cria pendência, nunca
   executa), 007 (`x-agente`, autonomia), 001; spec 043 (barramento, `Entregador` em job pronto para este assinante);
   specs 031-B (pasta e contatos ligados), 033 (audiências), 026/042 (processos e prazos), 013 (Central de avisos).
