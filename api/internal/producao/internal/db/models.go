@@ -600,6 +600,15 @@ type NotasConversa struct {
 	Origem     pgtype.Text
 }
 
+type ObservacaoTarefa struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	TarefaID pgtype.UUID
+	AutorID  pgtype.UUID
+	Texto    string
+	CriadaEm pgtype.Timestamptz
+}
+
 type Prazo struct {
 	ID             pgtype.UUID
 	TenantID       pgtype.UUID
@@ -720,6 +729,29 @@ type Sesso struct {
 	ExpiraAbsolutaEm pgtype.Timestamptz
 	RevogadaEm       pgtype.Timestamptz
 	Ip               string
+}
+
+type Tarefa struct {
+	TenantID       pgtype.UUID
+	ID             pgtype.UUID
+	Descricao      string
+	ResponsavelID  pgtype.UUID
+	Prioridade     string
+	Prazo          pgtype.Timestamptz
+	Status         string
+	PrecisaAjuda   bool
+	ClienteID      pgtype.UUID
+	ProcessoID     pgtype.UUID
+	AudienciaID    pgtype.UUID
+	MovimentacaoID pgtype.UUID
+	Origem         string
+	Motivo         pgtype.Text
+	ChaveOrigem    pgtype.Text
+	CriadaPor      pgtype.UUID
+	ConcluidaPor   pgtype.UUID
+	ConcluidaEm    pgtype.Timestamptz
+	CriadaEm       pgtype.Timestamptz
+	AtualizadaEm   pgtype.Timestamptz
 }
 
 type TemplatesWhatsapp struct {
