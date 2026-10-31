@@ -636,7 +636,7 @@ components:
         id: { type: string, format: uuid }
         regra: { type: string, enum: [audiencia_sem_confirmacao, prazo_vencendo] }
         motivo: { type: string, description: "frase pronta para a tela, sem CPF" }
-        status: { type: string, enum: [aberta, aprovada, recusada, nao_se_aplica] }
+        status: { type: string, enum: [aberta, executando, aprovada, recusada, nao_se_aplica], description: "executando = aprovada e a ação em curso; ninguém mais decide" }
         ferramenta: { type: string, enum: [responder_cliente, avisar_prazo_vencendo], description: "ação que roda ao aprovar: responder_cliente (R1, pergunta ao cliente) ou avisar_prazo_vencendo (R2, abre aviso de prazo)" }
         clienteId: { type: string, format: uuid }
         conversaId: { type: string, format: uuid }
@@ -4297,7 +4297,7 @@ paths:
       x-agente: nao
       x-agente-motivo: a proposta é para a pessoa decidir; o Orquestrador lê pelo próprio módulo
       parameters:
-        - { name: status, in: query, schema: { type: string, enum: [aberta, aprovada, recusada, nao_se_aplica], default: aberta } }
+        - { name: status, in: query, schema: { type: string, enum: [aberta, executando, aprovada, recusada, nao_se_aplica], default: aberta } }
         - { name: conversaId, in: query, schema: { type: string, format: uuid } }
       responses:
         "200":
