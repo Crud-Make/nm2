@@ -39,9 +39,11 @@ Só o que já está registrado na spec 030, na 032 e na decisão 015.
 - **Tempo real:** o SSE único (`GET /v1/eventos`, `api/internal/plataforma/temporeal/`), decisão 001. Nada de
   WebSocket novo.
 - **Arquivo em disco e conversão de áudio:** módulo `midia` (decisão 008): disco em `<MIDIA_DIR>/<tenant>/<id>`,
-  detecção do tipo real, `ffmpeg` para m4a/aac. A tabela `midias` é presa a `mensagens` do WhatsApp
-  (`0033_envio_e_midias.sql:20`, `mensagem_id NOT NULL`), por isso o chat guarda os metadados na tabela dele e usa só o
-  armazenamento e a conversão do `midia`.
+  detecção do tipo real, `ffmpeg` para m4a/aac. **Mas não tem API pública:** a tabela `midias` é presa a `mensagens`
+  do WhatsApp (`0033_envio_e_midias.sql:20`, `mensagem_id NOT NULL`) e as funções são internas. Por isso o módulo
+  `midia` ganha, **feita pelo dono do `midia`** (não pelo chat), uma API pública: armazenar arquivo, converter voz para
+  m4a e apagar arquivo órfão. Os metadados ficam na tabela própria do chat (`chat_anexos`), sem afrouxar o
+  `mensagem_id NOT NULL` de `midias`. A parte 041-B depende dessa API.
 - **Processos** (spec 026) e **clientes** (spec 031) para os vínculos da conversa.
 
 ## Problema
@@ -65,8 +67,8 @@ da pasta também (`ChatDaPasta.tsx:50-90`, trava só no navegador).
 3. **Não lidas:** mensagens de outra pessoa depois da minha `ultima_leitura_em` (`useChat.ts:113-116`), contadas **no
    banco**, por conversa e sem janela.
 4. **Abrir a conversa marca como lida** (`ConversaThread.tsx:36-38`); enviar também (`useChatMensagens.ts:175`).
-   **A DEFINIR:** lá a mensagem que chega com a conversa aberta conta como não lida até reabrir. Proposta: a tela marca
-   lida ao receber o aviso da conversa aberta.
+   Lá a mensagem que chega com a conversa aberta conta como não lida até reabrir. **Decidido:** a tela marca lida ao
+   receber o aviso da conversa aberta (Thiago, 31/10, seguiu as propostas).
 5. **Mensagens** em ordem de envio, separadas por "Hoje", "Ontem" ou a data (`lib/chat.ts:37-46`), com resposta citada,
    anexos e reações (`useChatMensagens.ts:77-96`). Lá vêm as 500 primeiras (`:49`): as mais novas somem numa conversa longa.
    Proposta: as 50 mais recentes e "carregar anteriores" por cursor.
@@ -82,16 +84,18 @@ da pasta também (`ChatDaPasta.tsx:50-90`, trava só no navegador).
    opcionais, capa (`useChat.ts:280-301`).
 9. **Capa:** só imagem, até 3 MB (`NovaConversaModal.tsx:68-69`).
 10. **Canal público:** lá a regra deixa qualquer um da equipe ver (`chat_module.sql:105`), mas a lista só parte das
-    conversas em que a pessoa já está (`useChat.ts:65-68`) e não há botão de entrar. **A DEFINIR.** Proposta: manter
-    como a tela se comporta hoje (só participante vê); "entrar em canal público" fica para depois.
+    conversas em que a pessoa já está (`useChat.ts:65-68`) e não há botão de entrar. **Decidido:** como a tela se
+    comporta hoje (só participante vê); "entrar em canal público" fica para depois (Thiago, 31/10, seguiu as propostas).
 
 ### Mensagem
 
 11. **Texto** (Enter envia), com `@primeironome` e `@todos` (`lib/chat.ts:9-21`). A menção é conferida **no Go** contra os
-    participantes da conversa: nunca se menciona quem não está nela.
+    participantes da conversa: `@nome` de quem não está nela é **ignorado sem notificar** (fica como texto, não entra
+    em `mencionados`) (Thiago, 31/10, seguiu as propostas). Texto até **4.000 caracteres**; acima → 422.
 12. **Arquivo** até 25 MB (`ComposerChat.tsx:13`, `:61`); **áudio** gravado no navegador com a duração
-    (`GravadorAudio.tsx:27-45`). Lá o áudio é sempre rotulado `audio/webm` (`:38`), mesmo no Safari, que grava mp4.
-    Proposta: o Go detecta o tipo real e converte para m4a/aac pelo `midia`, que toca em todos os navegadores.
+    (`GravadorAudio.tsx:27-45`), até **10 minutos** (acima → 422). Lá o áudio é sempre rotulado `audio/webm` (`:38`),
+    mesmo no Safari, que grava mp4. **Decidido:** o Go detecta o tipo real e converte para m4a/aac pela API pública do
+    `midia` (ver "O que o NM 2.0 já cobre"), que toca em todos os navegadores (Thiago, 31/10, seguiu as propostas).
 13. **Responder** uma mensagem cita o texto e o autor dela (`useChatMensagens.ts:79-90`).
 14. **Reação** com os 7 emojis rápidos (`lib/chat.ts:3`); a mesma reação de novo tira (`useChatMensagens.ts:186-207`).
     Uma por pessoa, emoji e mensagem (`chat_module.sql:73`).
@@ -104,9 +108,9 @@ da pasta também (`ChatDaPasta.tsx:50-90`, trava só no navegador).
 17. Mostra participantes, vínculos (cliente e processo), "Encerra em" e os arquivos enviados (`PainelInfoConversa.tsx`).
 18. **Adicionar participante** (`useChat.ts:379-388`): qualquer participante, como lá (`…000003_chat_fix_rls_participantes.sql`).
 19. **Silenciar** é por pessoa (`useChat.ts:345-356`). Lá não muda nada além do ícone: a conversa silenciada continua
-    no contador. Proposta: manter como lá.
+    no contador. **Decidido:** como lá, silenciar não tem efeito além do ícone (Thiago, 31/10, seguiu as propostas).
 20. **Arquivar** é da conversa, para todos, e qualquer participante pode (`useChat.ts:321-330`, `chat_module.sql:113`).
-    **A DEFINIR.** Proposta: manter como lá.
+    **Decidido:** como lá (Thiago, 31/10, seguiu as propostas).
 21. **Sair** apaga a minha participação (`useChat.ts:332-343`); a conversa some da minha lista.
 22. **Grupo temporário:** passou do `encerra_em`, ele conta como arquivado. Lá o navegador grava `arquivada_em` ao listar
     (`useChat.ts:54-62`). Proposta: a query trata `encerra_em < now()` como arquivada, sem job e sem escrita.
@@ -116,11 +120,11 @@ da pasta também (`ChatDaPasta.tsx:50-90`, trava só no navegador).
 23. **Aviso:** mensagem, reação, conversa ou participante mudou → aviso no SSE (`chat.mensagem`, `chat.reacao`,
     `chat.conversa`) na mesma transação (decisão 001). O aviso não leva texto; a tela relê pela API com a sessão e, se
     não for participante, recebe 404 e ignora.
-24. **Online:** a direta mostra "Online" ou "Offline" (`ConversaThread.tsx:57-58`). **A DEFINIR.** Proposta: online =
-    usuário com o SSE aberto, contado pelo hub em memória (servidor único, decisão 011); com duas instâncias, passa ao
-    Redis (decisão 000).
-25. **Digitando:** "Fulano está digitando…" some em 3,5 s (`useChatPresence.ts:41-66`). Proposta: `POST …/digitando`, no
-    máximo um a cada 3 s, vira aviso `chat.digitando` com o usuário, sem gravar nada.
+24. **Online:** a direta mostra "Online" ou "Offline" (`ConversaThread.tsx:57-58`). **Decidido:** online = usuário com
+    o SSE aberto, contado pelo hub em memória (servidor único, decisão `011-vps-locaweb`); com duas instâncias, passa ao
+    Redis (decisão 000) (Thiago, 31/10, seguiu as propostas). Como: decisão 016 (`docs/decisoes/016-presenca-e-digitando.md`).
+25. **Digitando:** "Fulano está digitando…" some em 3,5 s (`useChatPresence.ts:41-66`). `POST …/digitando`, no máximo
+    um a cada 3 s (acima → 429), vira aviso `chat.digitando` com o usuário, sem gravar nada (decisão 016).
 
 ### Pasta do cliente e menu
 
@@ -134,24 +138,27 @@ da pasta também (`ChatDaPasta.tsx:50-90`, trava só no navegador).
 - **SSE caiu:** a tela reconecta e relê lista e conversa aberta (decisão 001); nada se perde.
 - **Repetição:** enviar leva `idCliente` (UUID gerado na tela); repetir devolve a mesma mensagem. Direta e pasta são
   UNIQUE. Reação é PUT/DELETE idempotente.
-- **Dado inválido:** texto vazio sem anexo, arquivo acima do limite, capa que não é imagem → 422 com o campo.
-- **Falha parcial:** anexo grava o arquivo antes da transação; se a transação falhar, o arquivo órfão é apagado pelo
-  mesmo caminho do `midia`. Lá a mensagem nascia antes do upload e ficava sem anexo (`useChatMensagens.ts:145-172`).
+- **Dado inválido:** texto vazio sem anexo, texto acima de 4.000 caracteres, áudio acima de 10 min, capa que não é
+  imagem → 422 com o campo. Arquivo acima do limite (25 MB anexo, 3 MB capa) → **413** (`rules/api.md:35`).
+- **Rajada:** envio acima de 60/min e digitando acima de 1 a cada 3 s → 429.
+- **Falha parcial:** anexo grava o arquivo antes da transação; se a transação falhar, o chat chama o "apagar órfão" da
+  API pública do `midia` (feita pelo dono do `midia`). Lá a mensagem nascia antes do upload e ficava sem anexo
+  (`useChatMensagens.ts:145-172`).
 - **Sem permissão:** não participante pedindo conversa, mensagem ou anexo → 404 (`rules/api.md`).
 
 ## Fora do escopo
 
 - Chamada de voz e vídeo e IA no chat (resumo, "perguntar à IA"): o próprio NM ONE deixou para depois
   (`chat_module.sql:1-3`).
-- Editar e apagar mensagem (item 16); entrar em canal público (item 10).
+- Editar e apagar mensagem (item 16); entrar em canal público (item 10); efeito do silenciar além do ícone (item 19).
 - Vínculo com tarefa e audiência: as colunas existem lá (`chat_module.sql:16-17`), a tela nunca preenche
   (`NovaConversaModal.tsx:41-42`). Não entram.
 - Mensagem `sistema`: o tipo existe (`chat_module.sql:46`), nada a produz.
 - "Criar tarefa" (item 15) e "novo cliente" pelo combobox (`NewClienteModal`): ligam quando Tarefas e a 031-A estiverem
   na main.
 - O estado de conversa de `20260902000001_chat_estado_e_resumo.sql` é do WhatsApp CRM, não deste chat.
-- Agente: o chat é conversa privada da equipe; o agente não lê nem escreve aqui (`x-agente: nao`). **A DEFINIR.**
-  Proposta: manter assim até haver caso de uso.
+- Agente: o chat é conversa privada da equipe; o agente não lê nem escreve aqui (`x-agente: nao`). **Decidido:**
+  assim até haver caso de uso (Thiago, 31/10, seguiu as propostas).
 
 ## Dados
 
@@ -195,14 +202,16 @@ Rotas novas em `contrato/openapi.yaml`, todas `x-auth: sessao`, `x-tenant: sessa
 | Reagir / tirar | `PUT`/`DELETE /v1/chat/mensagens/{id}/reacoes/{emoji}` | `useReagir` (consulta e depois insere) |
 | Digitando | `POST /v1/chat/conversas/{id}/digitando` (`x-limites`: 1 a cada 3 s) | Broadcast (`useChatPresence.ts:44-87`) |
 | Quem está online | `GET /v1/chat/online` | Presence (`useChatPresence.ts:10-39`) |
-| Conversa da pasta | `POST /v1/clientes/{id}/chat` (acha ou cria, e me põe nela) | `useConversaDaPasta` (`ChatDaPasta.tsx:36-100`) |
-| Pessoas da equipe | `GET /v1/chat/pessoas` (id, nome, avatar) | `useTeamProfiles` (`useUserRole.ts`) |
+| Conversa da pasta | `POST /v1/clientes/{id}/chat` (acha ou cria, e me põe nela) — **rota do módulo `chat`**, só o caminho fica sob `/clientes` | `useConversaDaPasta` (`ChatDaPasta.tsx:36-100`) |
+| Pessoas da equipe | **reusa `GET /v1/usuarios`** (já existe, spec 031, `UsuarioDaEquipe` com `id`, `nome`, `papel`) | `useTeamProfiles` (`useUserRole.ts`) |
 
-- **`x-limites`:** envio 60/min por usuário; anexo 25 MB e 10/min; capa 3 MB.
-- **Evento SSE:** o `Aviso` (`temporeal/hub.go:23-27`) ganha `usuarioId` opcional, só para `chat.digitando`; os outros
-  tipos usam `conversaId` com o id da conversa do chat. Os tipos novos vão no contrato de eventos.
-- **Pessoas da equipe:** **A DEFINIR.** Proposta: a rota fica no chat agora; quando a spec 040 (Equipe) trouxer a lista de
-  usuários, o chat passa a usar a dela.
+- **`x-limites`:** envio 60/min por usuário (429); anexo 25 MB (413) e 10/min; capa 3 MB (413); digitando 1 a cada 3 s (429).
+- **Evento SSE:** o `Aviso` (`temporeal/hub.go:23-27`) ganha `usuarioId` opcional, só para `chat.digitando` e
+  `chat.presenca`; os outros tipos usam `conversaId` com o id da conversa do chat. Tipos, filtro da caixa e Redis:
+  decisão 016, escrita neste PR.
+- **Pessoas da equipe:** **Decidido:** reusar `GET /v1/usuarios`, pedindo ao dono dele só o campo que falta para o
+  avatar (`email`, de onde o `lib/gravatar.ts` tira a imagem) (Thiago, 31/10, seguiu as propostas). Nada de
+  `GET /v1/chat/pessoas`.
 
 ## Front
 
@@ -237,10 +246,15 @@ Vai para `web/src/features/chat/` (decisão 005), depois do backend no Go. Rota 
 
 ## Valor e medição
 
+- **Trabalho manual que elimina:** recado da equipe por fora do sistema (WhatsApp pessoal, corredor) que se perde e
+  depois é repassado à mão. **Trabalho manual que fica, com motivo:** escrever no chat é ferramenta humana e não do
+  agente (`x-agente: nao`), porque é conversa privada da equipe sobre o caso (`rules/produto.md`, "motivo escrito").
 - **Loop de valor:** dúvida sobre um caso → mensagem a quem sabe → resposta → conversa fica ligada à pasta.
 - **Hipótese:** com a conversa da equipe no sistema e ligada ao cliente, menos recado se perde fora dele, porque a
   conversa fica na pasta.
-- **Métrica principal:** conversas com resposta em até 1 hora útil, por semana.
+- **Métrica principal:** conversas com resposta em até 1 hora útil, por semana. **Resposta** = primeira
+  `chat_mensagens` de outro participante depois de uma mensagem, na mesma conversa. **Hora útil** = segunda a sexta,
+  8 h às 18 h, `America/Sao_Paulo` (proposta; feriado não desconta).
 - **Métricas de proteção:** mensagens com mais de 24 h sem leitura; 404 de não participante (deve ser zero na tela).
 - **Eventos (sem dado pessoal):** `chat_mensagem_enviada` (tipo, tipo da conversa), `chat_conversa_criada` (tipo,
   com vínculo ou não).
@@ -258,7 +272,7 @@ Cada parte é um PR de até ~400 linhas.
 
 1. **041-A Banco e conversa de texto:** migration das 5 tabelas, lista, não lidas, direta, grupo e canal, ler e enviar
    texto, lida, avisos no SSE.
-2. **041-B Anexo, áudio, capa e reação:** pelo armazenamento e conversão do `midia`.
+2. **041-B Anexo, áudio, capa e reação:** pela API pública do `midia` (armazenar, converter voz, apagar órfão), feita antes pelo dono do `midia`.
 3. **041-C Painel, pasta e presença:** participantes, silenciar, arquivar, sair, conversa da pasta (depende da 031-A),
    digitando e online.
 4. **041-D Tela (lista e nova conversa)**, **041-E Tela (conversa e painel)**, **041-F Pasta e contador do menu**: igual
@@ -269,10 +283,13 @@ nem BI.
 
 ## A DEFINIR (resumo)
 
-1. Marcar lida com a conversa aberta (item 4) → **proposta:** sim, ao receber o aviso.
-2. Canal público (item 10) → **proposta:** como hoje, só participante vê.
-3. Silenciar no contador (item 19) → **proposta:** como lá, continua contando.
-4. Quem arquiva (item 20) → **proposta:** como lá, qualquer participante, para todos.
-5. Online (item 24) → **proposta:** hub em memória; Redis quando houver duas instâncias.
-6. Agente no chat (Fora) → **proposta:** não lê nem escreve.
-7. Lista de pessoas (Contrato) → **proposta:** rota no chat até a 040 chegar.
+Todos decididos pelo Thiago em 31/10 ("seguiu as propostas"):
+
+1. Marcar lida com a conversa aberta (item 4) → **Decidido:** sim, ao receber o aviso (Thiago, 31/10, seguiu as propostas).
+2. Canal público (item 10) → **Decidido:** como hoje, só participante vê (Thiago, 31/10, seguiu as propostas).
+3. Silenciar no contador (item 19) → **Decidido:** como lá, continua contando (Thiago, 31/10, seguiu as propostas).
+4. Quem arquiva (item 20) → **Decidido:** como lá, qualquer participante, para todos (Thiago, 31/10, seguiu as propostas).
+5. Online (item 24) → **Decidido:** hub em memória; Redis quando houver duas instâncias; decisão 016 (Thiago, 31/10, seguiu as propostas).
+6. Agente no chat (Fora) → **Decidido:** não lê nem escreve (Thiago, 31/10, seguiu as propostas).
+7. Lista de pessoas (Contrato) → **Decidido:** reusar `GET /v1/usuarios`, pedindo só o campo do avatar (Thiago, 31/10, seguiu as propostas).
+8. Menção a quem não está na conversa (item 11) → **Decidido:** ignora sem notificar (Thiago, 31/10, seguiu as propostas).

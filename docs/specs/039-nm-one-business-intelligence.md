@@ -36,8 +36,11 @@ Só o que já está registrado na spec 030, na 032 e na decisão 015.
   resposta". `leads` vira `contatos`; `lead_messages` vira `mensagens`.
 - **Clientes e data de nascimento:** spec 031 (`clientes.nascimento`, `PATCH /v1/clientes/{id}`, `clientes_contatos`).
 - **IA:** provedor (decisão 010), chave (spec 025), teto de gasto (spec 023).
-- **Não cobre:** etapa do funil (036), recebimentos previdenciários (038), situação do processo (ativo/arquivado: o
-  `processos` do NM 2.0 não tem, `0021_cria_processos_e_email.sql:18-25`) e os fatos da conversa.
+- **Situação do processo:** já existe, `processos.situacao` (`ativo`, `suspenso`, `arquivado`,
+  `0060_processos_prazos_e_cpf.sql:15`). Processo ativo = `situacao = 'ativo'`; chega ao cliente por `clientes_contatos`
+  (`0069_cria_clientes.sql`: "a pasta chega aos processos por clientes_contatos").
+- **Não cobre:** etapa do funil (036), recebimentos previdenciários (038) e os fatos da conversa. As specs 036 (branch
+  `spec/nm-one-comercial`), 038 e 040 (branch `spec/nm-one-gestao`) **ainda são rascunho em branches**, fora da main.
 
 ## Problema
 
@@ -72,12 +75,17 @@ que mudam o número na tela:
 6. **Fatos anotados pela IA:** total e contagem por tipo da semana, com os 10 rótulos da tela
    (`useRelatorioSemanal.ts:55-66`). **Depende dos fatos** (item 12).
 7. **Precisa de alguém** (`relatorio_semanal.sql:94-141`):
-   - *Ficaram sem resposta:* última mensagem recebida na semana sem saída depois. **A DEFINIR:** resposta do agente
-     conta como resposta? Proposta: sim, o cliente foi respondido.
+   - *Ficaram sem resposta:* última mensagem recebida na semana (por `mensagens.enviada_em`, `0004`) sem saída depois.
+     **Decidido:** qualquer saída conta, de `mensagens.autor` `ia` ou `humano` (`0031_atendimento_em_conversas.sql:15`);
+     o cliente foi respondido (Thiago, 31/10, seguiu as propostas).
    - *Perguntaram do processo:* fato `duvida_andamento` na semana.
    - *Prometeram pagar e a data passou:* fato `pagamento_prometido` ainda `novo`, de mais de 7 dias e até 60 antes da semana.
-   - *Reclamaram:* fato `reclamacao` nos 30 dias antes da semana. **A DEFINIR:** lá entra mesmo resolvido (defeito 2).
-     Proposta: só `novo`.
+   - *Reclamaram:* fato `reclamacao` nos 30 dias antes da semana. Lá entra mesmo resolvido (defeito 2). **Decidido:** só
+     `novo` (Thiago, 31/10, seguiu as propostas).
+   - **Como o fato sai de `novo` sem clique** (ninguém confirma à mão, `rules/produto.md`): a próxima mensagem de saída
+     ao contato resolve a `reclamacao`; pagamento recebido (038) resolve o `pagamento_prometido`; senão o fato expira
+     em 30 dias. Sair de `novo` grava `situacao` e `aplicado_em` pelo job, sem usuário.
+   - *Contatos novos* (item 3) contam WhatsApp **e Instagram** (Thiago, 31/10, seguiu as propostas).
    Cada bloco mostra 4 e "Ver os outros N" (`página:86-133`); clicar abre o contato (item 14).
 8. **Ler a semana:** só sob clique, porque cada leitura custa (`useRelatorioSemanal.ts:100-106`); trocar de semana apaga a
    leitura (`página:182-197`). Falhou a IA, os números ficam e aparece o erro (`bi-leitura-semanal/index.ts:126-134`).
@@ -86,26 +94,30 @@ que mudam o número na tela:
    um destaque ou nulo; não inventa número, não dá conselho jurídico, não elogia à toa, não repete a tabela, trata número
    estranho como possível falha de registro e não compara o que vier marcado como não comparável. O público é o dono do
    escritório, sem pressa para técnica. A tela marca o bloco "escrito pela IA sobre os números abaixo" (`página:216-232`).
-10. **Provedor da leitura:** lá `gpt-4o-mini`, temperatura 0,3, JSON (`index.ts:23`, `:112-124`). **A DEFINIR.** Proposta:
-    Anthropic (decisão 010), chave da spec 025, gasto no teto da 023, instrução reescrita a partir do item 9.
+10. **Provedor da leitura:** lá `gpt-4o-mini`, temperatura 0,3, JSON (`index.ts:23`, `:112-124`). **Decidido:**
+    Anthropic (decisão 010), chave da spec 025, gasto no teto da 023, instrução reescrita a partir do item 9 (Thiago,
+    31/10, seguiu as propostas).
 11. **"Abrir o WhatsApp CRM"** leva à caixa do NM 2.0 (`página:376-381`).
 
 ### Fatos da conversa (`ia-ler-conversas`)
 
 12. **Leitura das conversas** (intenção, fonte `supabase/functions/ia-ler-conversas/index.ts:12-41`): a cada 15 min, até
     250 mensagens novas, em lotes de 25, viram fatos de 10 tipos com resumo, confiança e situação `novo`; "nada é ação",
-    alguém confirma; mensagem sem fato devolve lista vazia. Uma mensagem dá no máximo um fato por tipo
-    (`20260901000002_fatos_conversa.sql`, índice `idx_fatos_msg_tipo`). **A DEFINIR:** é deste módulo? Proposta: sim,
-    como parte 039-B, job do River; outros módulos (ficha do contato) leem pela API.
+    lá alguém confirma; aqui o fato sai de `novo` sozinho (item 7). Mensagem sem fato devolve lista vazia. Uma mensagem
+    dá no máximo um fato por tipo (`20260901000002_fatos_conversa.sql`, índice `idx_fatos_msg_tipo`). **Decidido:** é
+    deste módulo, parte 039-B, job do River; outros módulos (ficha do contato) leem pela API (Thiago, 31/10, seguiu as
+    propostas).
 
 ### Aba "Pós-venda" (`PainelPosVenda.tsx`)
 
-13. **Quem entra:** cliente sem processo ativo e fora da fase de montagem (`pos_venda.sql:100-133`). **A DEFINIR** (defeito 1).
-    Proposta: fora de `falta_documento`, `em_andamento` e `pronto_para_protocolo`; "pasta encerrada" = `concluido`.
-    "Processo ativo" **depende** do módulo Processos do NM ONE, que traz a situação do processo.
+13. **Quem entra:** cliente sem processo ativo e fora da fase de montagem (`pos_venda.sql:100-133`). **Decidido**
+    (defeito 1): fora de `falta_documento`, `em_andamento` e `pronto_para_protocolo`; "pasta encerrada" = `concluido`
+    (Thiago, 31/10, seguiu as propostas). "Processo ativo" = `processos.situacao = 'ativo'` (`0060:15`), ligado ao
+    cliente por `clientes_contatos` (`0069`); já está na main. Pasta arquivada (`clientes.arquivado_em`) não entra
+    (Thiago, 31/10, seguiu as propostas).
 14. **Janela** 7, 30 (padrão), 60 ou 90 dias (`PainelPosVenda.tsx:299-335`).
 15. **Aniversário:** próxima data de nascimento até a janela; 29/02 vira 28/02 em ano comum; mostra dias e idade
-    (`pos_venda.sql:143-166`, `:199-223`).
+    (`pos_venda.sql:143-166`, `:199-223`). Pasta arquivada sai do aniversário (Thiago, 31/10, seguiu as propostas).
 16. **Acompanhamento do benefício:** uma vez por semestre (`beneficio:AAAA-S1|S2`), para quem tem benefício deferido não
     cancelado (origem `beneficio`) ou pasta encerrada (origem `pasta_encerrada`), mais antigo contato primeiro; último
     contato = maior entre a última mensagem e o último registro (`:233-272`). **Depende da 038** (recebimentos).
@@ -117,14 +129,17 @@ que mudam o número na tela:
     some da lista; registrar de novo a mesma ocasião → 409 com a mensagem de "já registrado"
     (`RegistrarContatoPosVenda.tsx:41-70`). Contato registrado não muda (`pos_venda.sql:91-95`).
 20. **Mensagem sugerida:** texto fixo por motivo, montado na tela, sem IA, tratamento "você" (`usePosVenda.ts:162-206`). Fica
-    no front, igual. A Pós-venda **não envia nada** (`pos_venda.sql:11-13`).
+    no front, igual. A Pós-venda **não envia nada** (`pos_venda.sql:11-13`). **Trabalho manual que fica, com motivo:**
+    a pessoa manda a mensagem e registra o contato à mão porque é contato de relacionamento em nome do escritório, e a
+    spec 028 (follow-up automático) só cobra conversa aberta pelo cliente dentro da regra dela; o envio automático do
+    pós-venda fica para uma spec própria (`rules/produto.md`, "motivo escrito").
 21. **Já falamos:** os 20 últimos registros com quem registrou; contatos em 30 dias; clientes na base (`:331-363`).
 22. Botões levam à conversa do contato na caixa e à pasta `/controladoria/:id` (`PainelPosVenda.tsx:154`, `:164`).
 
 ### Contato da lista
 
-23. **Clicar no nome** abre a ficha do contato (`LeadDetailModal`). A ficha não é deste módulo. **A DEFINIR.** Proposta:
-    até ela chegar, o clique abre a conversa do contato na caixa do NM 2.0.
+23. **Clicar no nome** abre a ficha do contato (`LeadDetailModal`). A ficha não é deste módulo. **Decidido:** até ela
+    chegar, o clique abre a conversa do contato na caixa do NM 2.0 (Thiago, 31/10, seguiu as propostas).
 
 ### Cenários de falha
 
@@ -134,7 +149,7 @@ que mudam o número na tela:
 - **Repetição:** registro de contato é UNIQUE `(tenant_id, cliente_id, ocasiao)`; fato é UNIQUE por mensagem e tipo.
 - **Dado inválido:** semana que não é segunda ou janela fora de 7/30/60/90 → 422.
 - **Módulo ainda não migrado:** o bloco que depende dele vem `null` e a tela mostra "ainda não disponível" em vez de zero.
-  **A DEFINIR.** Proposta: assim, para não mostrar zero falso.
+  **Decidido:** assim, para não mostrar zero falso (Thiago, 31/10, seguiu as propostas).
 
 ## Dependências e ordem
 
@@ -144,12 +159,13 @@ que mudam o número na tela:
 | Fechados, em andamento, parados na 1ª etapa | `leads.funnel_stage` | — | 036 Funil |
 | Fatos, dúvida, pagamento atrasado, reclamaram | `fatos_conversa` | — | 039-B |
 | Aniversário, sem nascimento | `clientes.data_nascimento` | `clientes.nascimento` | 031 |
-| Quem entra na Pós-venda | `processos.status`, `clientes.status_cliente` | — / 031 | módulo Processos do NM ONE |
-| Benefício, marco | `recebimentos_previdenciarios` | — | 038 Financeiro |
+| Quem entra na Pós-venda | `processos.status`, `clientes.status_cliente` | `processos.situacao` (`0060:15`), `clientes_contatos` (`0069`) | **pronto** (031 e 026 na main) |
+| Benefício, marco | `recebimentos_previdenciarios` | — | 038 Financeiro (rascunho em branch) |
 | Ficha do contato | `LeadDetailModal` | — | módulo da ficha (036 ou WhatsApp) |
 
 **Ordem proposta:** o BI vem por último entre os módulos que ele lê. 039-A (semana, movimento e leitura) pode entrar já;
-039-B (fatos) em seguida; o funil depois da 036; a Pós-venda depois da 031, da 038 e de Processos.
+039-B (fatos) em seguida; o funil depois da 036; a Pós-venda depois da 038 (a única dependência dela que ainda falta;
+aniversário e sem nascimento podem vir antes, com o bloco da 038 em `null`).
 
 ## Fora do escopo
 
@@ -160,7 +176,7 @@ que mudam o número na tela:
   `enrich-instagram`: as quatro primeiras têm instrução para o "mercado angolano" em português de Angola
   (`analyze-lead/index.ts:22`, `analyze-sales-call/index.ts:39-42`, `generate-sales-dossier/index.ts:53`,
   `sales-coach-analyze/index.ts:44`), herança do CRM de origem. `ia-parecer-ligacao` já as substituiu na ligação
-  (`index.ts:12-19`). Decidir na spec da ficha; pergunta ao Thiago: entram?
+  (`index.ts:12-19`). **Decidido:** não entram; decidir na spec da ficha (Thiago, 31/10, seguiu as propostas).
 - `post_sale_stages` (B2B, vazio, `pos_venda.sql:15-16`) e `ia-ler-comprovantes`.
 - Apagar registro de contato: a regra permite (`pos_venda.sql:93-95`), a tela não tem botão.
 
@@ -173,25 +189,38 @@ de leitura declarada (decisão 005, um módulo dono por tabela, decisão 003).
 |---|---|---|
 | `pos_venda_contatos` | `pos_venda_contatos` (`pos_venda.sql:40-78`) | `cliente_id` → `clientes`, `motivo` CHECK (4), `ocasiao` text, `canal` CHECK (4), `observacao`, `registrado_por` → `usuarios`, `registrado_em`. UNIQUE `(tenant_id, cliente_id, ocasiao)`; índice `(tenant_id, registrado_em DESC)` |
 | `fatos_conversa` (039-B) | `fatos_conversa` (`20260901000002_fatos_conversa.sql`) | `contato_id`, `mensagem_id` → `mensagens`, `tipo` CHECK (10), `resumo`, `dados` jsonb, `confianca` CHECK (3), `situacao` CHECK (`novo`, `aplicado`, `descartado`), `aplicado_em`, `aplicado_por`, `ocorreu_em`. UNIQUE `(tenant_id, mensagem_id, tipo)`; índices `(tenant_id, tipo, ocorreu_em DESC)`, `(tenant_id, contato_id, ocorreu_em DESC)` |
-| `mensagens` | `lead_messages.lida_pela_ia` | coluna `lida_pela_ia_em` + índice parcial `(tenant_id, criada_em) WHERE lida_pela_ia_em IS NULL` (039-B); dono segue `conversa` |
+| `bi_mensagens_lidas` (039-B) | `lead_messages.lida_pela_ia` | `mensagem_id` → `mensagens`, `lida_em`. PK `(tenant_id, mensagem_id)`. Tabela do `bi`: **não** é ALTER em `mensagens`, que é do módulo `conversa` |
 
 - Indicadores não são guardados: query na hora, com índice. Ocasião calculada no Go (`aniversario:AAAA`,
   `beneficio:AAAA-S1|S2`, `marco:<recebimento>:<anos>`).
-- Job de fatos: marca a mensagem lida e grava o fato na mesma transação; chamada à IA fora da transação.
+- Tempo da mensagem é sempre `mensagens.enviada_em` (`0004_cria_conversas_e_mensagens.sql:30`, índice
+  `(tenant_id, conversa_id, enviada_em)`), nunca `criada_em`: a ordem vale pelo horário da Meta.
+- Job de fatos: busca as mensagens de entrada sem linha em `bi_mensagens_lidas` (anti-join pela leitura declarada do
+  `conversa`), grava a linha e o fato na mesma transação; chamada à IA fora da transação.
 
 ## Contrato
 
 Rotas novas, todas `x-auth: sessao`, `x-tenant: sessao`, `x-papel: atendente`.
 
-| Caso de uso | Rota | Substitui | `x-agente` |
-|---|---|---|---|
-| Semanas com movimento | `GET /v1/bi/semanas` | rpc `semanas_com_movimento` | sim, leitura |
-| Relatório da semana | `GET /v1/bi/semana?inicio=AAAA-MM-DD` | rpc `relatorio_semanal` | sim, leitura |
-| Ler a semana | `POST /v1/bi/semana/leitura` `{inicio}` | edge `bi-leitura-semanal` | não (custo; só sob clique) |
-| Painel da Pós-venda | `GET /v1/bi/pos-venda?janela=30` | rpc `pos_venda_painel` | sim, leitura |
-| Registrar contato | `POST /v1/bi/pos-venda/contatos` (409 se repetido) | `.from('pos_venda_contatos').insert` | sim, registra |
-| Salvar nascimento | `PATCH /v1/clientes/{id}` (031) | `.from('clientes').update` | o da 031 |
-| Ler conversas | job River `le-conversas` a cada 15 min | edge `ia-ler-conversas` + `pg_cron` | não |
+| Caso de uso | Rota | Substitui |
+|---|---|---|
+| Semanas com movimento | `GET /v1/bi/semanas` | rpc `semanas_com_movimento` |
+| Relatório da semana | `GET /v1/bi/semana?inicio=AAAA-MM-DD` | rpc `relatorio_semanal` |
+| Ler a semana | `POST /v1/bi/semana/leitura` `{inicio}` | edge `bi-leitura-semanal` |
+| Painel da Pós-venda | `GET /v1/bi/pos-venda?janela=30` | rpc `pos_venda_painel` |
+| Registrar contato | `POST /v1/bi/pos-venda/contatos` (409 se repetido) | `.from('pos_venda_contatos').insert` |
+| Salvar nascimento | `PATCH /v1/clientes/{id}` (031, `x-agente` o da 031) | `.from('clientes').update` |
+| Ler conversas | job River `le-conversas` a cada 15 min (não é rota) | edge `ia-ler-conversas` + `pg_cron` |
+
+`x-agente` no formato de `rules/api.md` (`ferramenta`, `autonomia`, `descricao`, `evento`; ou `nao` + `x-agente-motivo`):
+
+| Rota | `x-agente` |
+|---|---|
+| `GET /v1/bi/semanas` | `ferramenta: bi_semanas`, `autonomia: livre`, `descricao: "semanas com movimento, para escolher qual ler"`, `evento: nenhum` |
+| `GET /v1/bi/semana` | `ferramenta: bi_relatorio_semana`, `autonomia: livre`, `descricao: "números da semana e quem precisa de alguém, sem texto de mensagem"`, `evento: nenhum` |
+| `POST /v1/bi/semana/leitura` | `nao`; `x-agente-motivo: "cada leitura custa IA e só acontece sob clique do dono"` |
+| `GET /v1/bi/pos-venda` | `ferramenta: bi_pos_venda`, `autonomia: livre`, `descricao: "clientes a contatar no pós-venda dentro da janela"`, `evento: nenhum` |
+| `POST /v1/bi/pos-venda/contatos` | `ferramenta: bi_registrar_contato`, `autonomia: livre`, `descricao: "registra que o cliente foi contatado numa ocasião do pós-venda"`, `evento: pos_venda.contato_registrado.v1` |
 
 - `x-limites`: leitura da semana 10/min por tenant e teto da 023; `x-externos`: provedor de IA.
 - Resposta em `camelCase` com os mesmos campos de `RelatorioSemanal` e `PainelPosVenda` (`useRelatorioSemanal.ts:19-46`,
@@ -235,7 +264,18 @@ Vai para `web/src/features/business-intelligence/` (decisão 005), depois do bac
 ## Como medir
 
 Testes de tabela no Go para cada indicador e ocasião (itens 2–7, 13–21, inclusive 29/02 e a virada de semana às 21 h de
-domingo), teste de tenant, e um eval de 20 mensagens reais anonimizadas para o job de fatos.
+domingo), teste de tenant, e um eval de 20 mensagens reais anonimizadas para o job de fatos. Testes nomeados:
+
+- `TestLeituraSoSobClique` (item 8): `GET /v1/bi/semana` nunca chama a IA; só o `POST …/leitura`.
+- `TestLeituraRecebeSoContagens` (item 9): o pedido ao provedor não leva nome nem texto de mensagem.
+- `TestLeituraUsaProvedorChaveETeto` (item 10): provedor da 010, chave da 025, gasto somado no teto da 023.
+- `TestAbrirWhatsAppLevaACaixa` (item 11, Vitest): o link aponta para a caixa do NM 2.0.
+- `TestLeituraIAForaDoAr`, `TestLeituraChaveInvalida`, `TestLeituraTetoEstourado`: 200 com os números e `erroLeitura`.
+- `TestBlocoNaoMigradoVemNull`: bloco de módulo ausente volta `null`, nunca zero.
+- `TestRegistrarContatoRepetido409`: mesma `(cliente, ocasião)` → 409 e nada gravado de novo.
+- `TestSemanaQueNaoESegunda422` e `TestJanelaInvalida422`.
+- `TestFatoSaiDeNovoSemClique`: saída resolve a reclamação, pagamento resolve o prometido, 30 dias expira.
+- `TestSemRespostaContaIAEHumano`: saída de `autor` `ia` ou `humano` tira da lista.
 
 ## Partes da entrega
 
@@ -244,16 +284,19 @@ Cada parte é um PR de até ~400 linhas.
 1. **039-A** Semana: movimento, sem resposta, semanas, leitura da IA (já possível).
 2. **039-B** Fatos: migration, job `le-conversas`, blocos de fatos da semana.
 3. **039-C** Funil da semana (depois da 036).
-4. **039-D** Pós-venda: tabela, painel, registro (depois da 031, 038 e Processos).
+4. **039-D** Pós-venda: tabela, painel, registro (depois da 038; 031 e `processos.situacao` já na main).
 5. **039-E e 039-F** Tela das duas abas, igual ao NM ONE, captura lado a lado.
 
 ## A DEFINIR (resumo)
 
-1. Resposta do agente conta em "sem resposta" (item 7) → **proposta:** sim.
-2. "Reclamaram" resolvido (item 7) → **proposta:** só `novo`.
-3. Provedor da leitura (item 10) → **proposta:** Anthropic, chave 025, teto 023.
-4. Fatos neste módulo (item 12) → **proposta:** sim, 039-B, job do River.
-5. Quem entra na Pós-venda (item 13) → **proposta:** fora das 3 fases de montagem; encerrada = `concluido`.
-6. Clique no nome (item 23) → **proposta:** abre a conversa na caixa até a ficha chegar.
-7. Bloco de módulo não migrado → **proposta:** `null` e "ainda não disponível".
-8. Edge functions angolanas da ficha (Fora) → **proposta:** não entram; decidir na spec da ficha.
+Todos decididos pelo Thiago em 31/10 ("seguiu as propostas"):
+
+1. Resposta do agente conta em "sem resposta" (item 7) → **Decidido:** sim, `autor` `ia` ou `humano` (Thiago, 31/10, seguiu as propostas).
+2. "Reclamaram" resolvido (item 7) → **Decidido:** só `novo`; sai de `novo` sem clique (saída, pagamento ou 30 dias) (Thiago, 31/10, seguiu as propostas).
+3. Provedor da leitura (item 10) → **Decidido:** Anthropic, chave 025, teto 023 (Thiago, 31/10, seguiu as propostas).
+4. Fatos neste módulo (item 12) → **Decidido:** sim, 039-B, job do River (Thiago, 31/10, seguiu as propostas).
+5. Quem entra na Pós-venda (item 13) → **Decidido:** fora das 3 fases de montagem; encerrada = `concluido`; pasta arquivada fora (Thiago, 31/10, seguiu as propostas).
+6. Clique no nome (item 23) → **Decidido:** abre a conversa na caixa até a ficha chegar (Thiago, 31/10, seguiu as propostas).
+7. Bloco de módulo não migrado → **Decidido:** `null` e "ainda não disponível" (Thiago, 31/10, seguiu as propostas).
+8. Edge functions angolanas da ficha (Fora) → **Decidido:** não entram; decidir na spec da ficha (Thiago, 31/10, seguiu as propostas).
+9. Instagram em contatos novos (item 3) → **Decidido:** entra (Thiago, 31/10, seguiu as propostas).
