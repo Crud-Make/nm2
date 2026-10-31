@@ -628,12 +628,29 @@ components:
               status: { type: string, enum: [sucesso, falhou, pulada, aguardando] }
               motivo: { type: string, description: "código estável do motivo" }
               frase: { type: string, description: "o motivo em pt-BR para a tela" }
+    Proposta:
+      type: object
+      description: proposta do Orquestrador, que só executa com aprovação (spec 044, cenários 3 a 7)
+      required: [id, regra, motivo, status, ferramenta, clienteId, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        regra: { type: string, enum: [audiencia_sem_confirmacao, prazo_vencendo] }
+        motivo: { type: string, description: "frase pronta para a tela, sem CPF" }
+        status: { type: string, enum: [aberta, aprovada, recusada, nao_se_aplica] }
+        ferramenta: { type: string, description: "ferramenta x-agente que roda ao aprovar" }
+        clienteId: { type: string, format: uuid }
+        conversaId: { type: string, format: uuid }
+        fatoId: { type: string, format: uuid, description: "audiência ou prazo que gerou a proposta" }
+        decididaPor: { $ref: "#/components/schemas/Responsavel" }
+        decididaEm: { type: string, format: date-time }
+        motivoRecusa: { type: string }
+        criadaEm: { type: string, format: date-time }
     Aviso:
       type: object
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe] }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente] }
         gravidade: { type: string, enum: [informacao, atencao, critico] }
         titulo: { type: string }
         corpo: { type: string }
@@ -4266,6 +4283,87 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/propostas:
+    get:
+      operationId: listarPropostas
+      summary: Propostas do Orquestrador, abertas por padrão; filtro por conversa (spec 044, cenário 4)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", lista-max: 50 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a proposta é para a pessoa decidir; o Orquestrador lê pelo próprio módulo
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [aberta, aprovada, recusada, nao_se_aplica], default: aberta } }
+        - { name: conversaId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Até 50, mais novas primeiro
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/Proposta" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/propostas/{id}/aprovar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: aprovarProposta
+      summary: Aprova e executa a ação uma vez; fato mudado fecha como nao_se_aplica sem executar (spec 044, cenários 5, 12 e 13)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: aprovar é a decisão humana do com-aprovacao (decisão 017)
+      parameters:
+        - { name: Idempotency-Key, in: header, description: "a mesma chave devolve o mesmo resultado, sem executar de novo", schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Proposta decidida (aprovada ou nao_se_aplica)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Proposta" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Já decidida por outra pessoa", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/propostas/{id}/recusar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: recusarProposta
+      summary: Recusa a proposta; a mesma regra não propõe de novo para o mesmo fato (spec 044, cenário 6)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: recusar é a decisão humana do com-aprovacao (decisão 017)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: { motivo: { type: string, maxLength: 300 } } }
+      responses:
+        "200":
+          description: Proposta recusada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Proposta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Já decidida por outra pessoa", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/avisos:
     get:
