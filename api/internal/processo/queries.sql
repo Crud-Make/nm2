@@ -456,3 +456,13 @@ LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentaca
 WHERE pz.tenant_id = sqlc.arg(tenant_id) AND pz.cumprido_em IS NULL
 ORDER BY pz.data_limite, pz.id
 LIMIT 12;
+
+-- name: PrazosEmAbertoDoCliente :many
+-- Orquestrador (spec 044, R2): prazos em aberto dos processos dos contatos da pasta; a janela fica na regra.
+SELECT pz.id, m.processo_id, p.numero_cnj, pz.data_limite
+FROM prazos pz
+JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+WHERE pz.tenant_id = sqlc.arg(tenant_id) AND cc.cliente_id = sqlc.arg(cliente_id) AND pz.cumprido_em IS NULL
+ORDER BY pz.data_limite, pz.id;

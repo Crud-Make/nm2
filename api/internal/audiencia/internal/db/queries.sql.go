@@ -45,6 +45,47 @@ func (q *Queries) AdicionarItemBarema(ctx context.Context, arg AdicionarItemBare
 	return i, err
 }
 
+const agendadasSemItem = `-- name: AgendadasSemItem :many
+SELECT a.id, a.data_hora
+FROM audiencias a
+JOIN itens_barema_audiencia i ON i.tenant_id = a.tenant_id AND i.audiencia_id = a.id
+WHERE a.tenant_id = $1 AND a.cliente_id = $2 AND a.status = 'agendada' AND a.data_hora >= now()
+  AND i.rotulo = $3 AND i.status <> 'concluido'
+ORDER BY a.data_hora, a.id
+`
+
+type AgendadasSemItemParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+	Rotulo    string
+}
+
+type AgendadasSemItemRow struct {
+	ID       pgtype.UUID
+	DataHora pgtype.Timestamptz
+}
+
+// Orquestrador (spec 044, R1): audiências futuras do cliente com o item do rótulo em aberto; a janela fica na regra.
+func (q *Queries) AgendadasSemItem(ctx context.Context, arg AgendadasSemItemParams) ([]AgendadasSemItemRow, error) {
+	rows, err := q.db.Query(ctx, agendadasSemItem, arg.TenantID, arg.ClienteID, arg.Rotulo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgendadasSemItemRow
+	for rows.Next() {
+		var i AgendadasSemItemRow
+		if err := rows.Scan(&i.ID, &i.DataHora); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const concluirItemPeloRotulo = `-- name: ConcluirItemPeloRotulo :one
 WITH alvo AS (
     SELECT i.id, i.status FROM itens_barema_audiencia i

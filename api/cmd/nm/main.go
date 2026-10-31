@@ -30,6 +30,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
+	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
@@ -209,7 +210,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, m.conexoes.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.captacao.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.hub.Rotas(ctx, usuarios.Validador())...)
-	rotas = append(rotas, aviso.Rotas(usuarios.Validador(), pool)...)
+	rotas = append(rotas, append(aviso.Rotas(usuarios.Validador(), pool), orquestrador.New(pool, m.conversas).Rotas(usuarios.Validador())...)...)
 	rotas = append(rotas, m.automacao.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.agentes.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.agentes.RotasRetorno(usuarios.Validador(), fila)...)

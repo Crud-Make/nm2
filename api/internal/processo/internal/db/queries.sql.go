@@ -1338,6 +1338,54 @@ func (q *Queries) PainelPorTribunal(ctx context.Context, arg PainelPorTribunalPa
 	return items, nil
 }
 
+const prazosEmAbertoDoCliente = `-- name: PrazosEmAbertoDoCliente :many
+SELECT pz.id, m.processo_id, p.numero_cnj, pz.data_limite
+FROM prazos pz
+JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+WHERE pz.tenant_id = $1 AND cc.cliente_id = $2 AND pz.cumprido_em IS NULL
+ORDER BY pz.data_limite, pz.id
+`
+
+type PrazosEmAbertoDoClienteParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+}
+
+type PrazosEmAbertoDoClienteRow struct {
+	ID         pgtype.UUID
+	ProcessoID pgtype.UUID
+	NumeroCnj  string
+	DataLimite pgtype.Date
+}
+
+// Orquestrador (spec 044, R2): prazos em aberto dos processos dos contatos da pasta; a janela fica na regra.
+func (q *Queries) PrazosEmAbertoDoCliente(ctx context.Context, arg PrazosEmAbertoDoClienteParams) ([]PrazosEmAbertoDoClienteRow, error) {
+	rows, err := q.db.Query(ctx, prazosEmAbertoDoCliente, arg.TenantID, arg.ClienteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PrazosEmAbertoDoClienteRow
+	for rows.Next() {
+		var i PrazosEmAbertoDoClienteRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProcessoID,
+			&i.NumeroCnj,
+			&i.DataLimite,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const processoExiste = `-- name: ProcessoExiste :one
 SELECT EXISTS (SELECT 1 FROM processos WHERE tenant_id = $1 AND id = $2)
 `
