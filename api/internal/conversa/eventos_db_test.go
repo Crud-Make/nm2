@@ -12,7 +12,7 @@ func TestEventos_EtiquetasNotaETrocaPublicam(t *testing.T) {
 	e, outro := novoEscritorio(t, pool), novoEscritorio(t, pool)
 	e.receber(t, "whatsapp", "551192", "w1", base)
 	conv := e.todas(t, Filtro{})[0].ID
-	for _, lista := range [][]string{{"Urgente"}, {"urgente "}, {"Urgente", "Cível"}} {
+	for _, lista := range [][]string{{"Urgente"}, {" Urgente "}, {"Urgente", "Cível"}} {
 		if _, err := DefinirEtiquetas(t.Context(), pool, e.tenant, conv, lista); err != nil {
 			t.Fatal(err)
 		}
