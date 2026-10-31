@@ -20,16 +20,13 @@ var (
 	EventoConversaPassada  = eventos.Declarar(AvisoConversaPassada)
 )
 
-// Automações e webhook de saída assinam na transação, aqui e não no main, porque os testes das specs 017 e 018
-// rodam sem o main e têm de continuar iguais (spec 043, cenários 3 e 5).
+// Assinantes na transação: o porquê está em eventos.NaTransacao.
 func init() {
 	eventos.AssinarNaTransacao(EventoMensagemRecebida, "automacao", gatilho.Assinante(gatilho.MensagemRecebida))
 	eventos.AssinarNaTransacao(EventoMensagemRecebida, "webhook", webhook.Assinante(webhook.MensagemRecebida))
 	eventos.AssinarNaTransacao(EventoMensagemEnviada, "webhook", webhook.Assinante(webhook.MensagemEnviada))
 	eventos.AssinarNaTransacao(EventoConversaPassada, "webhook", webhook.Assinante(webhook.ConversaPassadaHumano))
 }
-
-// O Extra é o corpo público do webhook (spec 017, item 8): sem tenant, usuário, nota interna nem mídia.
 
 func emitirRecebida(ctx context.Context, tx pgx.Tx, m Mensagem, conversaID, mensagemID pgtype.UUID) error {
 	dados := eventos.Dados{"mensagemId": mensagemID.String(), "conversaId": conversaID.String(), "canal": m.Canal}

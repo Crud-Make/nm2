@@ -3,8 +3,10 @@ package eventos
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
@@ -42,6 +44,9 @@ func (e *Entregador) Work(ctx context.Context, job *river.Job[EntregarArgs]) err
 	a := job.Args
 	var rodar EmJob
 	ev, err := db.New(e.pool).BuscarEvento(ctx, db.BuscarEventoParams{TenantID: a.TenantID, ID: a.EventoID})
+	if errors.Is(err, pgx.ErrNoRows) { // apagado ou de outro tenant: tentar de novo não muda nada
+		return river.JobCancel(fmt.Errorf("assinante %s, evento %s não existe: %w", a.Assinante, a.EventoID, err))
+	}
 	if err != nil {
 		return fmt.Errorf("assinante %s, evento %s: buscar: %w", a.Assinante, a.EventoID, err)
 	}

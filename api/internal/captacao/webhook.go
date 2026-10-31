@@ -15,8 +15,7 @@ import (
 // EventoLeadRecebido é o lead novo no barramento (spec 043).
 var EventoLeadRecebido = eventos.Declarar("lead.recebido.v1")
 
-// Automações e webhook de saída assinam na transação, aqui e não no main, porque os testes das specs 017 e 018
-// rodam sem o main e têm de continuar iguais (spec 043, cenários 3 e 5).
+// Assinantes na transação: o porquê está em eventos.NaTransacao.
 func init() {
 	eventos.AssinarNaTransacao(EventoLeadRecebido, "automacao", gatilho.Assinante(gatilho.LeadRecebido))
 	eventos.AssinarNaTransacao(EventoLeadRecebido, "webhook", webhook.Assinante(webhook.LeadRecebido))

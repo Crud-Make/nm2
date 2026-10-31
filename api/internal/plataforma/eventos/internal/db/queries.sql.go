@@ -83,7 +83,7 @@ const publicarEvento = `-- name: PublicarEvento :one
 INSERT INTO eventos (tenant_id, nome, chave, dados)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (tenant_id, nome, chave) DO NOTHING
-RETURNING id
+RETURNING id, criado_em
 `
 
 type PublicarEventoParams struct {
@@ -93,15 +93,20 @@ type PublicarEventoParams struct {
 	Dados    []byte
 }
 
+type PublicarEventoRow struct {
+	ID       pgtype.UUID
+	CriadoEm pgtype.Timestamptz
+}
+
 // Sem linha (pgx.ErrNoRows) = evento repetido: o UNIQUE (tenant_id, nome, chave) já tem o fato.
-func (q *Queries) PublicarEvento(ctx context.Context, arg PublicarEventoParams) (pgtype.UUID, error) {
+func (q *Queries) PublicarEvento(ctx context.Context, arg PublicarEventoParams) (PublicarEventoRow, error) {
 	row := q.db.QueryRow(ctx, publicarEvento,
 		arg.TenantID,
 		arg.Nome,
 		arg.Chave,
 		arg.Dados,
 	)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i PublicarEventoRow
+	err := row.Scan(&i.ID, &i.CriadoEm)
+	return i, err
 }

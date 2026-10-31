@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -31,14 +30,14 @@ func Publicar(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, e Evento) er
 	if err != nil {
 		return fmt.Errorf("dados do evento %s: %w", e.Nome, err)
 	}
-	id, err := db.New(tx).PublicarEvento(ctx, db.PublicarEventoParams{TenantID: tenantID, Nome: string(e.Nome), Chave: e.Chave, Dados: dados})
+	novo, err := db.New(tx).PublicarEvento(ctx, db.PublicarEventoParams{TenantID: tenantID, Nome: string(e.Nome), Chave: e.Chave, Dados: dados})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("gravar evento %s: %w", e.Nome, err)
 	}
-	r := Recebido{TenantID: tenantID, ID: id, Nome: e.Nome, Chave: e.Chave, Dados: e.Dados, CriadoEm: time.Now().UTC(), Extra: e.Extra}
+	r := Recebido{TenantID: tenantID, ID: novo.ID, Nome: e.Nome, Chave: e.Chave, Dados: e.Dados, CriadoEm: novo.CriadoEm.Time, Extra: e.Extra}
 	for _, a := range assinantesDe(e.Nome) {
 		if a.naTx == nil {
 			continue
@@ -47,7 +46,7 @@ func Publicar(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, e Evento) er
 			return fmt.Errorf("assinante %s do evento %s: %w", a.nome, e.Nome, err)
 		}
 	}
-	return enfileirar(ctx, tx, DistribuirArgs{TenantID: tenantID, EventoID: id, PorRegra: CausadoPorRegra(ctx)})
+	return enfileirar(ctx, tx, DistribuirArgs{TenantID: tenantID, EventoID: novo.ID, PorRegra: CausadoPorRegra(ctx)})
 }
 
 func enfileirar(ctx context.Context, tx pgx.Tx, args ...river.JobArgs) error {

@@ -3,7 +3,7 @@
 INSERT INTO eventos (tenant_id, nome, chave, dados)
 VALUES (@tenant_id, @nome, @chave, @dados)
 ON CONFLICT (tenant_id, nome, chave) DO NOTHING
-RETURNING id;
+RETURNING id, criado_em;
 
 -- name: BuscarEvento :one
 SELECT tenant_id, id, nome, chave, dados, criado_em, distribuido_em

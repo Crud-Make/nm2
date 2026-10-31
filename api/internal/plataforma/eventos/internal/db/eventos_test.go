@@ -33,13 +33,13 @@ func novoTenant(t *testing.T, tx pgx.Tx) pgtype.UUID {
 
 func publicar(t *testing.T, q *db.Queries, tenant pgtype.UUID, chave string) pgtype.UUID {
 	t.Helper()
-	id, err := q.PublicarEvento(t.Context(), db.PublicarEventoParams{
+	novo, err := q.PublicarEvento(t.Context(), db.PublicarEventoParams{
 		TenantID: tenant, Nome: "contato.criado.v1", Chave: chave, Dados: []byte(`{}`),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return id
+	return novo.ID
 }
 
 func TestPublicarRepetidoNaoDuplica(t *testing.T) {

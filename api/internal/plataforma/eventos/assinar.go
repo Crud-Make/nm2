@@ -9,9 +9,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// NaTransacao roda dentro do Publicar, na transação de quem publica, e recebe o Extra. Só para assinante que apenas
-// grava a própria fila (gatilho e webhook de saída): exceção aos jobs do cenário 3 para o cenário 5 da spec 043, que
-// exige o comportamento e os testes das specs 017 e 018 iguais. Nunca faz chamada externa.
+// NaTransacao roda dentro do Publicar porque a spec 043 (cenário 5) exige as specs 017 e 018 iguais, e os testes
+// delas leem a entrega logo depois do caso de uso, sem worker: exceção ao job do cenário 3, só para assinante que
+// grava a própria fila sem chamada externa. Esses assinantes se registram no init do módulo que publica, porque
+// aqueles testes rodam sem o main.
 type NaTransacao func(ctx context.Context, tx pgx.Tx, r Recebido) error
 
 // EmJob roda num job eventos.entregar próprio, com retry do River (cenário 3); recebe o evento sem Extra.

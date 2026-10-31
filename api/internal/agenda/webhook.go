@@ -22,8 +22,7 @@ var (
 	publicadoDa             = map[webhook.Evento]eventos.Nome{webhook.ReuniaoMarcada: EventoReuniaoMarcada, webhook.ReuniaoDesmarcada: EventoReuniaoDesmarcada}
 )
 
-// Automações e webhook de saída assinam na transação, aqui e não no main, porque os testes das specs 017 e 018
-// rodam sem o main e têm de continuar iguais (spec 043, cenários 3 e 5).
+// Assinantes na transação: o porquê está em eventos.NaTransacao.
 func init() {
 	eventos.AssinarNaTransacao(EventoReuniaoMarcada, "automacao", gatilho.Assinante(gatilho.ReuniaoMarcada))
 	eventos.AssinarNaTransacao(EventoReuniaoMarcada, "webhook", webhook.Assinante(webhook.ReuniaoMarcada))

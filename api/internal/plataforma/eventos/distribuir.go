@@ -2,6 +2,7 @@ package eventos
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -38,6 +39,9 @@ func (d *Distribuidor) Work(ctx context.Context, job *river.Job[DistribuirArgs])
 	return pgx.BeginFunc(ctx, d.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		ev, err := q.BuscarEvento(ctx, db.BuscarEventoParams{TenantID: a.TenantID, ID: a.EventoID})
+		if errors.Is(err, pgx.ErrNoRows) { // apagado ou de outro tenant: tentar de novo não muda nada
+			return river.JobCancel(fmt.Errorf("evento %s não existe: %w", a.EventoID, err))
+		}
 		if err != nil {
 			return fmt.Errorf("buscar evento %s: %w", a.EventoID, err)
 		}

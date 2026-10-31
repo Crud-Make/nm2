@@ -25,13 +25,12 @@ var padraoEnum = regexp.MustCompile(`^[a-z_]{1,40}$`)
 // enums são as únicas chaves que não são id; o resto tem de terminar em Id e trazer um UUID.
 var enums = map[string]bool{"canal": true, "tipo": true}
 
-// Dados guarda só ids (chave terminada em Id, valor UUID) e enums da lista: texto livre, nome ou telefone não
-// cabem por construção, e Validar recusa o resto (cenário 2). Mapa de string em vez de struct para cada módulo
-// publicar os ids que tem sem mexer neste pacote.
+// Dados é só id ou enum para o evento guardado nunca ter dado pessoal (cenário 2); mapa para cada módulo publicar
+// os ids que tem sem mexer neste pacote.
 type Dados map[string]string
 
-// Evento é o fato publicado. Extra vai só em memória aos assinantes na transação (o corpo do webhook da spec 017):
-// nunca é gravado em eventos nem logado.
+// Evento é o fato publicado. Extra fica em memória porque o corpo do webhook (spec 017) tem dado pessoal, que a
+// tabela eventos não pode guardar.
 type Evento struct {
 	Nome  Nome
 	Chave string
