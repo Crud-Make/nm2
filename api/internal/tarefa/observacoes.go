@@ -92,7 +92,7 @@ func criarObservacaoHTTP(b Banco) http.HandlerFunc {
 			return
 		}
 		texto := strings.TrimSpace(*c.Texto)
-		if n := utf8.RuneCountInString(texto); n < 1 || n > 2000 {
+		if n := utf8.RuneCountInString(texto); n < 1 || n > 2000 || temNUL(texto) {
 			sessao.Problema(w, http.StatusUnprocessableEntity, tituloTexto)
 			return
 		}

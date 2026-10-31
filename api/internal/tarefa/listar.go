@@ -24,21 +24,19 @@ type Pagina struct {
 // Listar filtra no servidor, fatais primeiro e depois por prazo (cenários 3 e 4).
 func Listar(ctx context.Context, b Banco, tenant pgtype.UUID, f db.ListarTarefasParams, pagina int32) (Pagina, error) {
 	f.TenantID, f.Limite, f.Deslocamento = tenant, porPagina, (pagina-1)*porPagina
-	linhas, err := db.New(b).ListarTarefas(ctx, f)
+	q := db.New(b)
+	total, err := q.ContarTarefas(ctx, db.ContarTarefasParams{TenantID: tenant, ResponsavelID: f.ResponsavelID, Status: f.Status,
+		ClienteID: f.ClienteID, ProcessoID: f.ProcessoID, AudienciaID: f.AudienciaID, Fatal: f.Fatal})
+	if err != nil {
+		return Pagina{}, fmt.Errorf("contar tarefas: %w", err)
+	}
+	linhas, err := q.ListarTarefas(ctx, f)
 	if err != nil {
 		return Pagina{}, fmt.Errorf("listar tarefas: %w", err)
 	}
-	p := Pagina{Itens: make([]Tarefa, 0, len(linhas))}
+	p := Pagina{Itens: make([]Tarefa, 0, len(linhas)), Total: total}
 	for _, l := range linhas {
-		p.Total = l.Total
-		p.Itens = append(p.Itens, tarefaDe(db.BuscarTarefaRow{
-			TenantID: l.TenantID, ID: l.ID, Descricao: l.Descricao, ResponsavelID: l.ResponsavelID, Prioridade: l.Prioridade,
-			Prazo: l.Prazo, Status: l.Status, PrecisaAjuda: l.PrecisaAjuda, ClienteID: l.ClienteID, ProcessoID: l.ProcessoID,
-			AudienciaID: l.AudienciaID, MovimentacaoID: l.MovimentacaoID, Origem: l.Origem, Motivo: l.Motivo,
-			ChaveOrigem: l.ChaveOrigem, CriadaPor: l.CriadaPor, ConcluidaPor: l.ConcluidaPor, ConcluidaEm: l.ConcluidaEm,
-			CriadaEm: l.CriadaEm, AtualizadaEm: l.AtualizadaEm, ResponsavelNome: l.ResponsavelNome,
-			ConcluidaPorNome: l.ConcluidaPorNome, Fatal: l.Fatal,
-		}))
+		p.Itens = append(p.Itens, tarefaDe(db.BuscarTarefaRow(l)))
 	}
 	return p, nil
 }

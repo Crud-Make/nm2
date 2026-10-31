@@ -21,10 +21,9 @@ LEFT JOIN usuarios c ON c.tenant_id = t.tenant_id AND c.id = t.concluida_por
 WHERE t.tenant_id = @tenant_id AND t.id = @id;
 
 -- name: ListarTarefas :many
--- Cenário 4. total (count(*) OVER) vem em cada linha, antes do LIMIT; lista vazia = total 0.
+-- Cenário 4. O total vem da ContarTarefas, com os mesmos filtros: página além do fim não zera o total.
 SELECT t.*, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
-       (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal,
-       count(*) OVER () AS total
+       (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
 LEFT JOIN usuarios c ON c.tenant_id = t.tenant_id AND c.id = t.concluida_por
@@ -39,6 +38,17 @@ WHERE t.tenant_id = @tenant_id
 ORDER BY (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours') DESC,
          t.prazo ASC NULLS LAST, t.criada_em DESC, t.id
 LIMIT @limite OFFSET @deslocamento;
+
+-- name: ContarTarefas :one
+SELECT count(*) FROM tarefas t
+WHERE t.tenant_id = @tenant_id
+  AND (sqlc.narg(responsavel_id)::uuid IS NULL OR t.responsavel_id = sqlc.narg(responsavel_id))
+  AND (sqlc.narg(status)::text IS NULL OR t.status = sqlc.narg(status))
+  AND (sqlc.narg(cliente_id)::uuid IS NULL OR t.cliente_id = sqlc.narg(cliente_id))
+  AND (sqlc.narg(processo_id)::uuid IS NULL OR t.processo_id = sqlc.narg(processo_id))
+  AND (sqlc.narg(audiencia_id)::uuid IS NULL OR t.audiencia_id = sqlc.narg(audiencia_id))
+  AND (sqlc.narg(fatal)::boolean IS NULL
+       OR sqlc.narg(fatal) = (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'));
 
 -- name: EditarTarefa :one
 -- Campo nulo = não muda. Responsável e prazo aceitam null explícito: mudar_* = true grava o valor, mesmo nulo.
@@ -75,7 +85,8 @@ SELECT o.id, o.texto, o.autor_id, a.nome AS autor_nome, o.criada_em
 FROM tarefas_observacoes o
 LEFT JOIN usuarios a ON a.tenant_id = o.tenant_id AND a.id = o.autor_id
 WHERE o.tenant_id = @tenant_id AND o.tarefa_id = @tarefa_id
-ORDER BY o.criada_em, o.id;
+ORDER BY o.criada_em, o.id
+LIMIT 100;
 
 -- name: CriarObservacao :one
 -- Tarefa de outro tenant falha na FK composta (23503).

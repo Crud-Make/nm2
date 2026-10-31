@@ -32,7 +32,7 @@ func CriarPeloAgente(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, p Pedid
 	if p.Prioridade == "" {
 		p.Prioridade = "media"
 	}
-	if !origensDeAgente[p.Origem] || p.ChaveOrigem == "" || p.Motivo == "" || descricaoInvalida(p.Descricao) != "" ||
+	if !origensDeAgente[p.Origem] || p.ChaveOrigem == "" || p.Motivo == "" || temNUL(p.Motivo) || temNUL(p.ChaveOrigem) || descricaoInvalida(p.Descricao) != "" ||
 		!prioridades[p.Prioridade] {
 		return pgtype.UUID{}, false, ErrPedidoInvalido
 	}

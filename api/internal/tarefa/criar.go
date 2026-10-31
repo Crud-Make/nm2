@@ -91,11 +91,14 @@ func (c corpoCriar) nova() (Nova, int, string) {
 }
 
 func descricaoInvalida(s string) string {
-	if n := utf8.RuneCountInString(s); n < 1 || n > 500 {
+	if n := utf8.RuneCountInString(s); n < 1 || n > 500 || temNUL(s) {
 		return tituloDescricao
 	}
 	return ""
 }
+
+// temNUL acusa o byte 0, que o Postgres recusa em text: vira 422 na borda, não 500.
+func temNUL(s string) bool { return strings.IndexByte(s, 0) >= 0 }
 
 func prazoDe(s string, destino *pgtype.Timestamptz) bool {
 	t, err := time.Parse(time.RFC3339, s)

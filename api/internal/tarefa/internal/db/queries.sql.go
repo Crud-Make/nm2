@@ -99,6 +99,43 @@ func (q *Queries) BuscarTarefa(ctx context.Context, arg BuscarTarefaParams) (Bus
 	return i, err
 }
 
+const contarTarefas = `-- name: ContarTarefas :one
+SELECT count(*) FROM tarefas t
+WHERE t.tenant_id = $1
+  AND ($2::uuid IS NULL OR t.responsavel_id = $2)
+  AND ($3::text IS NULL OR t.status = $3)
+  AND ($4::uuid IS NULL OR t.cliente_id = $4)
+  AND ($5::uuid IS NULL OR t.processo_id = $5)
+  AND ($6::uuid IS NULL OR t.audiencia_id = $6)
+  AND ($7::boolean IS NULL
+       OR $7 = (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'))
+`
+
+type ContarTarefasParams struct {
+	TenantID      pgtype.UUID
+	ResponsavelID pgtype.UUID
+	Status        pgtype.Text
+	ClienteID     pgtype.UUID
+	ProcessoID    pgtype.UUID
+	AudienciaID   pgtype.UUID
+	Fatal         pgtype.Bool
+}
+
+func (q *Queries) ContarTarefas(ctx context.Context, arg ContarTarefasParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarTarefas,
+		arg.TenantID,
+		arg.ResponsavelID,
+		arg.Status,
+		arg.ClienteID,
+		arg.ProcessoID,
+		arg.AudienciaID,
+		arg.Fatal,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const criarObservacao = `-- name: CriarObservacao :one
 WITH nova AS (
     INSERT INTO tarefas_observacoes (tenant_id, tarefa_id, autor_id, texto)
@@ -260,6 +297,7 @@ FROM tarefas_observacoes o
 LEFT JOIN usuarios a ON a.tenant_id = o.tenant_id AND a.id = o.autor_id
 WHERE o.tenant_id = $1 AND o.tarefa_id = $2
 ORDER BY o.criada_em, o.id
+LIMIT 100
 `
 
 type ListarObservacoesParams struct {
@@ -303,8 +341,7 @@ func (q *Queries) ListarObservacoes(ctx context.Context, arg ListarObservacoesPa
 
 const listarTarefas = `-- name: ListarTarefas :many
 SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
-       (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal,
-       count(*) OVER () AS total
+       (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
 LEFT JOIN usuarios c ON c.tenant_id = t.tenant_id AND c.id = t.concluida_por
@@ -357,10 +394,9 @@ type ListarTarefasRow struct {
 	ResponsavelNome  pgtype.Text
 	ConcluidaPorNome pgtype.Text
 	Fatal            bool
-	Total            int64
 }
 
-// Cenário 4. total (count(*) OVER) vem em cada linha, antes do LIMIT; lista vazia = total 0.
+// Cenário 4. O total vem da ContarTarefas, com os mesmos filtros: página além do fim não zera o total.
 func (q *Queries) ListarTarefas(ctx context.Context, arg ListarTarefasParams) ([]ListarTarefasRow, error) {
 	rows, err := q.db.Query(ctx, listarTarefas,
 		arg.TenantID,
@@ -404,7 +440,6 @@ func (q *Queries) ListarTarefas(ctx context.Context, arg ListarTarefasParams) ([
 			&i.ResponsavelNome,
 			&i.ConcluidaPorNome,
 			&i.Fatal,
-			&i.Total,
 		); err != nil {
 			return nil, err
 		}

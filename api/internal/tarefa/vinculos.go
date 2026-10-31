@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/audiencia"
@@ -25,6 +27,26 @@ const (
 type ErrVinculo struct{ Titulo string }
 
 func (e *ErrVinculo) Error() string { return "vínculo fora do escritório: " + e.Titulo }
+
+// colunasFK ligam a coluna da FK composta da 0075 ao título do 404: o vínculo apagado entre a conferência e a gravação.
+var colunasFK = []struct{ coluna, titulo string }{
+	{"responsavel_id", tituloResponsavel}, {"cliente_id", tituloCliente}, {"processo_id", tituloProcesso},
+	{"audiencia_id", tituloAudiencia}, {"movimentacao_id", tituloMovimentacao},
+}
+
+// vinculoDaFK traduz a violação de FK (23503) no vínculo que faltou; outro erro volta como veio.
+func vinculoDaFK(err error) error {
+	pg, ok := errors.AsType[*pgconn.PgError](err)
+	if !ok || pg.Code != "23503" {
+		return err
+	}
+	for _, c := range colunasFK {
+		if strings.Contains(pg.ConstraintName, c.coluna) {
+			return &ErrVinculo{c.titulo}
+		}
+	}
+	return err
+}
 
 // Nomes resolve o nome dos usuários do tenant (porta do módulo usuario); id de outro tenant não volta.
 type Nomes func(ctx context.Context, tenantID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)

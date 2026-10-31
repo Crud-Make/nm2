@@ -81,6 +81,9 @@ func Editar(ctx context.Context, b Transacional, d Donos, tenant pgtype.UUID, p 
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNaoEncontrada
 		}
+		if v, ok := errors.AsType[*ErrVinculo](vinculoDaFK(err)); ok {
+			return v
+		}
 		if err != nil {
 			return fmt.Errorf("editar tarefa: %w", err)
 		}

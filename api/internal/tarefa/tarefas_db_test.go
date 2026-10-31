@@ -124,8 +124,11 @@ func conferirOrdem(t *testing.T, q *db.Queries, e escritorio, ids []pgtype.UUID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(lista) != 4 || lista[0].ID != ids[1] || !lista[0].Fatal || lista[0].Total != 4 || lista[3].Prazo.Valid {
+	if len(lista) != 4 || lista[0].ID != ids[1] || !lista[0].Fatal || lista[3].Prazo.Valid {
 		t.Fatalf("ordem: fatal primeiro, sem prazo por último; veio %d linhas", len(lista))
+	}
+	if total, err := q.ContarTarefas(t.Context(), db.ContarTarefasParams{TenantID: e.tenant}); err != nil || total != 4 {
+		t.Fatalf("total = %d %v, quero 4", total, err)
 	}
 	fatais, err := q.ListarTarefas(t.Context(), db.ListarTarefasParams{TenantID: e.tenant, Fatal: pgtype.Bool{Bool: true, Valid: true}, Limite: 50})
 	if err != nil || len(fatais) != 1 || fatais[0].ID != ids[1] {

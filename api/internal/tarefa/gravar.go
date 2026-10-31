@@ -2,6 +2,7 @@ package tarefa
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -15,6 +16,9 @@ import (
 // publicar de novo (cenários 6 e 17).
 func gravar(ctx context.Context, tx pgx.Tx, p db.CriarTarefaParams) (pgtype.UUID, bool, error) {
 	r, err := db.New(tx).CriarTarefa(ctx, p)
+	if v, ok := errors.AsType[*ErrVinculo](vinculoDaFK(err)); ok {
+		return pgtype.UUID{}, false, v
+	}
 	if err != nil {
 		return pgtype.UUID{}, false, fmt.Errorf("criar tarefa: %w", err)
 	}
