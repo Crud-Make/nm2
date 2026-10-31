@@ -5,16 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
 // EventoCPFConfirmado é o evento do x-agente confirmar_cpf; vai ao log sem o CPF.
 const EventoCPFConfirmado = "conversa.cpf_confirmado.v1"
+
+var eventoCPFConfirmado = eventos.Declarar(EventoCPFConfirmado)
 
 // Resultados do POST /v1/conversas/{id}/cpf, iguais ao enum do contrato; nenhum diz qual dígito errou.
 const (
@@ -47,16 +51,37 @@ func ConfirmarCPF(ctx context.Context, b Banco, k contato.ChaveCPF, tenant, conv
 		return "", err
 	}
 	if err == nil {
-		confirmou, err := q.ConfirmarCpf(ctx, db.ConfirmarCpfParams{TenantID: tenant, ID: conversa, CpfHash: hash})
+		confirmou, err := confirmarCPF(ctx, b, tenant, conversa, hash)
 		if err != nil {
-			return "", fmt.Errorf("confirmar cpf da conversa: %w", err)
+			return "", err
 		}
-		if confirmou == 1 {
+		if confirmou {
 			slog.InfoContext(ctx, EventoCPFConfirmado, "tenant_id", tenant.String(), "conversa_id", conversa.String())
 			return CPFConfirmado, nil
 		}
 	}
 	return somarTentativa(ctx, q, tenant, conversa)
+}
+
+// confirmarCPF grava a confirmação e publica o evento na mesma transação; a confirmação vence em 30 dias e pode
+// voltar na mesma conversa, então a chave leva o instante.
+func confirmarCPF(ctx context.Context, b Banco, tenant, conversa pgtype.UUID, hash []byte) (bool, error) {
+	var confirmou bool
+	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+		n, err := db.New(tx).ConfirmarCpf(ctx, db.ConfirmarCpfParams{TenantID: tenant, ID: conversa, CpfHash: hash})
+		if err != nil || n != 1 {
+			return err
+		}
+		confirmou = true
+		return eventos.Publicar(ctx, tx, tenant, eventos.Evento{
+			Nome: eventoCPFConfirmado, Chave: conversa.String() + "|" + time.Now().UTC().Format(time.RFC3339Nano),
+			Dados: eventos.Dados{"conversaId": conversa.String()},
+		})
+	})
+	if err != nil {
+		return false, fmt.Errorf("confirmar cpf da conversa: %w", err)
+	}
+	return confirmou, nil
 }
 
 // somarTentativa: sem linha de volta, outra tentativa já bloqueou o dia.

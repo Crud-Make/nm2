@@ -77,6 +77,9 @@ func TestConfirmarCPF_CertoConfirma30Dias(t *testing.T) {
 	if d, err := ContatoDaConsulta(t.Context(), pool, e.tenant, conversa); err != nil || !d.Confirmado {
 		t.Errorf("depois de confirmar = %+v, %v; quero confirmada", d, err)
 	}
+	if n := testebanco.Eventos(t, pool, e.tenant, EventoCPFConfirmado); n != 1 {
+		t.Errorf("eventos %s no barramento = %d, quero 1 (a errada não publica)", EventoCPFConfirmado, n)
+	}
 	if _, err := pool.Exec(t.Context(), `UPDATE conversas SET cpf_confirmado_ate = now() - interval '1 second' WHERE id = $1`, conversa); err != nil {
 		t.Fatal(err)
 	}

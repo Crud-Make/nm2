@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
 // Motivos do cancelamento que o sistema grava (cenário 10); o código vai ao log, o texto à tela.
@@ -64,11 +65,24 @@ func cancelarPeloSistema(ctx context.Context, b DBTX, tenant, conv pgtype.UUID, 
 
 // cancelarDaConversa cancela o vivo, se houver; um evento por retorno cancelado.
 func cancelarDaConversa(ctx context.Context, b DBTX, tenant, conv, usuario pgtype.UUID, m motivo) error {
-	cancelados, err := db.New(b).CancelarRetornosDaConversa(ctx, db.CancelarRetornosDaConversaParams{
-		Motivo: m.texto, CanceladoPorUsuario: usuario, TenantID: tenant, ConversaID: conv,
+	var cancelados []db.CancelarRetornosDaConversaRow
+	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+		var err error
+		cancelados, err = db.New(tx).CancelarRetornosDaConversa(ctx, db.CancelarRetornosDaConversaParams{
+			Motivo: m.texto, CanceladoPorUsuario: usuario, TenantID: tenant, ConversaID: conv,
+		})
+		if err != nil {
+			return fmt.Errorf("cancelar retorno da conversa: %w", err)
+		}
+		for _, c := range cancelados {
+			if err := publicarRetornoCancelado(ctx, tx, tenant, conv, c.ID); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("cancelar retorno da conversa: %w", err)
+		return err
 	}
 	for _, c := range cancelados {
 		logCancelado(ctx, tenant, conv, c.ID, m, usuario)
@@ -78,8 +92,16 @@ func cancelarDaConversa(ctx context.Context, b DBTX, tenant, conv, usuario pgtyp
 
 // cancelar é o UPDATE condicional: perde a corrida para o disparo sem erro (pgx.ErrNoRows para quem chama).
 func cancelar(ctx context.Context, b DBTX, tenant, conv, usuario pgtype.UUID, m motivo) (Retorno, error) {
-	r, err := db.New(b).CancelarRetorno(ctx, db.CancelarRetornoParams{
-		Motivo: m.texto, CanceladoPorUsuario: usuario, TenantID: tenant, ConversaID: conv,
+	var r db.Retorno
+	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+		var err error
+		r, err = db.New(tx).CancelarRetorno(ctx, db.CancelarRetornoParams{
+			Motivo: m.texto, CanceladoPorUsuario: usuario, TenantID: tenant, ConversaID: conv,
+		})
+		if err != nil {
+			return err
+		}
+		return publicarRetornoCancelado(ctx, tx, tenant, conv, r.ID)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Retorno{}, err

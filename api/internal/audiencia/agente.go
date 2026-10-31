@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/audiencia/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
 // Ferramentas do agente de atendimento (spec 033, decisão 10): só a próxima audiência do cliente da conversa.
@@ -61,7 +62,16 @@ func MarcarPeloCliente(ctx context.Context, b Banco, tenant, conversa pgtype.UUI
 	if err != nil {
 		return false, err
 	}
-	r, err := db.New(b).ConcluirItemPeloRotulo(ctx, db.ConcluirItemPeloRotuloParams{TenantID: tenant, AudienciaID: p.id, Rotulo: rotulo})
+	var r db.ConcluirItemPeloRotuloRow
+	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+		r, err = db.New(tx).ConcluirItemPeloRotulo(ctx, db.ConcluirItemPeloRotuloParams{TenantID: tenant, AudienciaID: p.id, Rotulo: rotulo})
+		if err != nil || r.Categoria == "" {
+			return err
+		}
+		// o mesmo item volta a ser concluído depois de desmarcado: a chave leva o instante
+		chave := p.id.String() + "|" + time.Now().UTC().Format(time.RFC3339Nano)
+		return eventos.Publicar(ctx, tx, tenant, eventos.Evento{Nome: EventoItemConcluido, Chave: chave, Dados: eventos.Dados{"audienciaId": p.id.String()}})
+	})
 	if err != nil {
 		return false, fmt.Errorf("concluir item pelo agente: %w", err)
 	}
@@ -71,7 +81,7 @@ func MarcarPeloCliente(ctx context.Context, b Banco, tenant, conversa pgtype.UUI
 	if r.Categoria == "" {
 		return false, nil
 	}
-	slog.InfoContext(ctx, EventoItemConcluido, "tenant_id", tenant.String(), "audiencia_id", p.id.String(),
+	slog.InfoContext(ctx, string(EventoItemConcluido), "tenant_id", tenant.String(), "audiencia_id", p.id.String(),
 		"categoria", r.Categoria, "origem", "agente")
 	return true, nil
 }

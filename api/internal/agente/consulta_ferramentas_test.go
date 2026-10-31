@@ -10,6 +10,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
 func chamarConsultarEquipe(id string) ia.Chamada {
@@ -143,6 +144,11 @@ func TestTurno_AtualizaConsulta(t *testing.T) {
 		quem != QuemAgente || texto != "Sexta às 10h serve" {
 		t.Errorf("consulta = %s, evento = %s %s %q", status, tipo, quem, texto)
 	}
+	for _, nome := range []string{EventoConsultaAberta, EventoConsultaAtualizada} {
+		if n := testebanco.Eventos(t, c.pool, c.tenant, nome); n != 1 {
+			t.Errorf("%s no barramento = %d, quero 1", nome, n)
+		}
+	}
 }
 
 // Cenário 11: o cliente resolveu sozinho; o agente fecha e o evento registra que foi ele.
@@ -161,5 +167,8 @@ func TestTurno_FechaConsulta(t *testing.T) {
 	if status, tipo, quem, texto := c.ultimoEvento(t, conv); status != ConsultaCancelada || tipo != EventoFechada ||
 		quem != QuemAgente || texto != "O cliente já remarcou" {
 		t.Errorf("consulta = %s, evento = %s %s %q", status, tipo, quem, texto)
+	}
+	if n := testebanco.Eventos(t, c.pool, c.tenant, EventoConsultaFechada); n != 1 {
+		t.Errorf("%s no barramento = %d, quero 1", EventoConsultaFechada, n)
 	}
 }

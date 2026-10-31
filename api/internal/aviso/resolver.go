@@ -5,19 +5,29 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/aviso/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
 // Resolver fecha sozinho o aviso aberto de (tipo, refID) quando a causa some; sem aviso aberto, não faz nada.
 func Resolver(ctx context.Context, d DBTX, tenantID pgtype.UUID, tipo Tipo, refID pgtype.UUID) error {
-	n, err := db.New(d).ResolverAvisoPorRef(ctx, db.ResolverAvisoPorRefParams{TenantID: tenantID, Tipo: string(tipo), RefID: refID})
+	var n int
+	err := eventos.EmTransacao(ctx, d, func(tx pgx.Tx) error {
+		rs, err := db.New(tx).ResolverAvisoPorRef(ctx, db.ResolverAvisoPorRefParams{TenantID: tenantID, Tipo: string(tipo), RefID: refID})
+		if err != nil {
+			return fmt.Errorf("resolver aviso: %w", err)
+		}
+		n = len(rs)
+		return publicarResolvidos(ctx, tx, rs)
+	})
 	if err != nil {
-		return fmt.Errorf("resolver aviso: %w", err)
+		return err
 	}
 	if n > 0 {
-		slog.InfoContext(ctx, "aviso.resolvido.v1", "tipo", tipo, "automatico", true)
+		slog.InfoContext(ctx, string(EventoResolvido), "tipo", tipo, "automatico", true)
 	}
 	return nil
 }

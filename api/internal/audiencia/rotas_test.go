@@ -155,6 +155,9 @@ func TestAudiencias_Barema(t *testing.T) {
 	if _, de := p.pedir(t, "a", http.MethodPatch, item, `{"status":"pendente"}`); de["responsavel"] != nil || de["concluidoEm"] != nil {
 		t.Errorf("desmarcar não limpou: %v", de)
 	}
+	if n := testebanco.Eventos(t, p.pool, p.tenant["a"], string(EventoItemConcluido)); n != 1 {
+		t.Errorf("%s no barramento = %d, quero 1 (marcar de novo não publica)", EventoItemConcluido, n)
+	}
 	st, novo := p.pedir(t, "a", http.MethodPost, "/v1/audiencias/"+d["id"].(string)+"/barema", `{"rotulo":"Levar CTPS"}`)
 	if st != http.StatusCreated || novo["categoria"] != "geral" || novo["ordem"] != float64(9) {
 		t.Fatalf("adicionar = %d %v", st, novo)

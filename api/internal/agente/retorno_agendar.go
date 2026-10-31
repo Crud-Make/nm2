@@ -103,7 +103,8 @@ func jaTem(ctx context.Context, q *db.Queries, p PedidoRetorno) error {
 	return &JaTemRetornoError{ParaQuando: vivo.ParaQuando.Time}
 }
 
-// enfileirarDisparo põe o job na hora do retorno; ParaQuando no job deixa o de uma data antiga sem efeito.
+// enfileirarDisparo põe o job na hora do retorno e publica o retorno.agendado.v1; ParaQuando no job deixa o de uma
+// data antiga sem efeito.
 func enfileirarDisparo(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], r db.Retorno) error {
 	args := RetornoArgs{
 		TenantID: r.TenantID.String(), ConversaID: r.ConversaID.String(), RetornoID: r.ID.String(), ParaQuando: r.ParaQuando.Time,
@@ -111,7 +112,7 @@ func enfileirarDisparo(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx
 	if _, err := fila.InsertTx(ctx, tx, args, &river.InsertOpts{ScheduledAt: r.ParaQuando.Time}); err != nil {
 		return fmt.Errorf("agendar disparo do retorno: %w", err)
 	}
-	return nil
+	return publicarRetornoAgendado(ctx, tx, r)
 }
 
 func logAgendado(ctx context.Context, r db.Retorno, usuario pgtype.UUID) {

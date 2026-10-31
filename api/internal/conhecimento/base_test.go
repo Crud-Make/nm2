@@ -97,6 +97,12 @@ func TestBuscar_SoNoTenantENaVersaoAtiva(t *testing.T) {
 		b.a.TenantID).Scan(&consultas); err != nil || consultas != 1 {
 		t.Fatalf("consultas gravadas = %d (%v)", consultas, err)
 	}
+	if n := testebanco.Eventos(t, b.pool, b.a.TenantID, EventoConsultado); n != 1 {
+		t.Errorf("%s no barramento = %d, quero 1", EventoConsultado, n)
+	}
+	if n := testebanco.Eventos(t, b.pool, b.b.TenantID, EventoConsultado); n != 0 {
+		t.Errorf("%s vazou para o B: %d", EventoConsultado, n)
+	}
 }
 
 func TestIndexar_MesmoHashNaoGastaChave(t *testing.T) {

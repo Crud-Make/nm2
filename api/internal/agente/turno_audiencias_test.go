@@ -10,6 +10,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/audiencia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
 // Spec 033, decisão 10: as ferramentas da audiência no turno do Atendimento.
@@ -125,8 +126,11 @@ func TestAudiencia_MarcaSoOsDoisItensUmaVez(t *testing.T) {
 	if !c.itemConcluido(t, aud, audiencia.ItemDataConfirmada) || c.itemConcluido(t, aud, audiencia.ItemClienteCiente) {
 		t.Error("quero só 'Data e horário confirmados' concluído")
 	}
-	if n := strings.Count(eventos.texto(), audiencia.EventoItemConcluido); n != 1 {
+	if n := strings.Count(eventos.texto(), string(audiencia.EventoItemConcluido)); n != 1 {
 		t.Errorf("evento saiu %d vezes, quero 1", n)
+	}
+	if n := testebanco.Eventos(t, c.pool, c.tenant, string(audiencia.EventoItemConcluido)); n != 1 {
+		t.Errorf("evento no barramento %d vezes, quero 1", n)
 	}
 	if strings.Contains(eventos.texto(), "Data e horário") {
 		t.Error("o evento leva o rótulo")

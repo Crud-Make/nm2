@@ -4,15 +4,19 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/automacao/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
 // EventoAlterada avisa as outras telas do escritório que uma regra ligou ou pausou.
 const EventoAlterada = "automacao.alterada.v1"
+
+var eventoAlterada = eventos.Declarar(EventoAlterada)
 
 // Ligar põe a regra para rodar; repetir não muda nada nem avisa de novo.
 func (m *Modulo) Ligar(ctx context.Context, tenantID, usuarioID, id pgtype.UUID) (Regra, error) {
@@ -37,7 +41,11 @@ func (m *Modulo) mudarAtiva(ctx context.Context, tenantID, usuarioID, id pgtype.
 			return fmt.Errorf("avisar %s: %w", EventoAlterada, err)
 		}
 		slog.InfoContext(ctx, EventoAlterada, "tenant_id", tenantID.String(), "regra_id", id.String(), "ativa", ativa)
-		return nil
+		// ligar e pausar se alternam na mesma regra: a chave leva o instante
+		return eventos.Publicar(ctx, tx, tenantID, eventos.Evento{
+			Nome: eventoAlterada, Chave: id.String() + "|" + time.Now().UTC().Format(time.RFC3339Nano),
+			Dados: eventos.Dados{"automacaoId": id.String()},
+		})
 	})
 	if err != nil {
 		return Regra{}, fmt.Errorf("mudar regra: %w", err)

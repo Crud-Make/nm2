@@ -93,6 +93,9 @@ func TestLigarAoCliente_EnfileiraOAvisoQueEsperavaOCliente(t *testing.T) {
 	if movs := jobsDoAviso(t, pool, e.tenant); len(movs) != len(quero) {
 		t.Errorf("depois de trocar o cliente, jobs do aviso = %v; quero o mesmo, sem duplicar", movs)
 	}
+	if n := testebanco.Eventos(t, pool, e.tenant, AvisoProcessoLigado); n != 2 {
+		t.Errorf("%s no barramento = %d, quero 2 (ligar e trocar)", AvisoProcessoLigado, n)
+	}
 }
 
 func TestLigarAoCliente_SegredoEOutroEscritorioNaoEnfileiram(t *testing.T) {

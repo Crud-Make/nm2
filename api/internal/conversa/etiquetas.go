@@ -65,7 +65,10 @@ func DefinirEtiquetas(ctx context.Context, b Transacional, tenantID, conversaID 
 		if !r.Mudou {
 			return nil
 		}
-		return avisarConversa(ctx, q, tenantID, conversaID, AvisoEtiquetasDefinidas)
+		if err := avisarConversa(ctx, q, tenantID, conversaID, AvisoEtiquetasDefinidas); err != nil {
+			return err
+		}
+		return publicarNaConversa(ctx, tx, tenantID, conversaID, eventoEtiquetasDefinidas)
 	})
 	if err != nil {
 		return nil, err

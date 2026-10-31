@@ -33,7 +33,10 @@ func TrocarAgente(ctx context.Context, b Transacional, tenant, conversa pgtype.U
 		if err := SoltarAgente(ctx, tx, tenant, conversa); err != nil {
 			return err
 		}
-		return avisarConversa(ctx, db.New(tx), tenant, conversa, AvisoAgenteTrocado)
+		if err := avisarConversa(ctx, db.New(tx), tenant, conversa, AvisoAgenteTrocado); err != nil {
+			return err
+		}
+		return publicarNaConversa(ctx, tx, tenant, conversa, eventoAgenteTrocado)
 	})
 	if err != nil {
 		return err
