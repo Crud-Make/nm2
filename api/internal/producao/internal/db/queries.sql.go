@@ -260,6 +260,25 @@ func (q *Queries) EditarModelo(ctx context.Context, arg EditarModeloParams) (Mod
 	return i, err
 }
 
+const ehFavorito = `-- name: EhFavorito :one
+SELECT EXISTS (SELECT 1 FROM favoritos_producao
+               WHERE tenant_id = $1 AND modelo_id = $2 AND usuario_id = $3)::boolean
+`
+
+type EhFavoritoParams struct {
+	TenantID  pgtype.UUID
+	ModeloID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Se quem pede favoritou o modelo, para a resposta do PATCH.
+func (q *Queries) EhFavorito(ctx context.Context, arg EhFavoritoParams) (bool, error) {
+	row := q.db.QueryRow(ctx, ehFavorito, arg.TenantID, arg.ModeloID, arg.UsuarioID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const favoritar = `-- name: Favoritar :exec
 INSERT INTO favoritos_producao (tenant_id, modelo_id, usuario_id)
 VALUES ($1, $2, $3)
