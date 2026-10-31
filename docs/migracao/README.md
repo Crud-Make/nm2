@@ -88,3 +88,4 @@ verdade. Corrige o que estiver errado, leva ao Thiago o que é decisão dele e f
 | `033-A-audiencias.md` | 033, parte A | a fazer (backend #177 pronto) |
 | `034-A-producao-juridica.md` | 034, parte A | a fazer (backend #179 pronto) |
 | `031-B-controladoria-pasta.md` | 031, parte B | a fazer depois da 031-A (backend #182 pronto) |
+| `034-D-peca-da-movimentacao.md` | 034, parte D | a fazer depois da 034-A (backend #184 pronto) |
