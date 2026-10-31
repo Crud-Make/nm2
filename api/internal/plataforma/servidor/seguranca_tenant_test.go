@@ -45,12 +45,12 @@ var fabricas = map[string]fabrica{
 	"/v1/clientes/{id}":                      clienteDoB,
 	"/v1/clientes/{id}/contatos/{contatoId}": clienteDoB,
 	// Audiência e item do barema do B: 404 igual ao inexistente (spec 033, cenário 13).
-	"/v1/audiencias/{id}":              audienciaDoB,
-	"/v1/audiencias/{id}/barema":       audienciaDoB,
-	"/v1/itens-barema-audiencia/{id}":  itemBaremaDoB,
+	"/v1/audiencias/{id}":             audienciaDoB,
+	"/v1/audiencias/{id}/barema":      audienciaDoB,
+	"/v1/itens-barema-audiencia/{id}": itemBaremaDoB,
 	// Spec 044: aprovar e recusar proposta do B dão 404 sem executar nada.
-	"/v1/propostas/{id}/aprovar": propostaDoB,
-	"/v1/propostas/{id}/recusar": propostaDoB,
+	"/v1/propostas/{id}/aprovar":       propostaDoB,
+	"/v1/propostas/{id}/recusar":       propostaDoB,
 	"/v1/processos/{id}/movimentacoes": processoDoB,
 	"/v1/movimentacoes/{id}/leitura":   movimentacaoDoB,
 	"/v1/movimentacoes/{id}/prazo":     movimentacaoDoB,
