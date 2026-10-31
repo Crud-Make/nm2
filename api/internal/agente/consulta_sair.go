@@ -38,7 +38,10 @@ func fecharConsultaDaConversa(ctx context.Context, tx pgx.Tx, p db.FecharConsult
 	if err := aviso.Resolver(ctx, tx, p.TenantID, aviso.ConsultaEquipe, p.ConversaID); err != nil {
 		return fmt.Errorf("resolver aviso da consulta: %w", err)
 	}
-	for _, id := range ids {
+	for _, id := range ids { // a consulta fecha uma vez só: a chave é o id dela
+		if err := publicarConsulta(ctx, tx, EventoFechada, id.String(), p.TenantID, id, p.ConversaID); err != nil {
+			return err
+		}
 		slog.InfoContext(ctx, EventoConsultaFechada, "tenant_id", p.TenantID.String(), "consulta_id", id.String(),
 			"status", p.StatusNovo, "quem", p.Quem)
 	}

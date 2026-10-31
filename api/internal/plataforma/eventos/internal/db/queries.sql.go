@@ -110,3 +110,57 @@ func (q *Queries) PublicarEvento(ctx context.Context, arg PublicarEventoParams) 
 	err := row.Scan(&i.ID, &i.CriadoEm)
 	return i, err
 }
+
+const publicarEventos = `-- name: PublicarEventos :many
+INSERT INTO eventos (tenant_id, nome, chave, dados)
+SELECT unnest($1::uuid[]), unnest($2::text[]), unnest($3::text[]), unnest($4::jsonb[])
+ON CONFLICT (tenant_id, nome, chave) DO NOTHING
+RETURNING tenant_id, id, nome, chave, criado_em
+`
+
+type PublicarEventosParams struct {
+	TenantIds []pgtype.UUID
+	Nomes     []string
+	Chaves    []string
+	Dados     [][]byte
+}
+
+type PublicarEventosRow struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	Nome     string
+	Chave    string
+	CriadoEm pgtype.Timestamptz
+}
+
+// Lote numa ida ao banco (spec 043-B): os repetidos somem pelo UNIQUE, e só os novos voltam.
+func (q *Queries) PublicarEventos(ctx context.Context, arg PublicarEventosParams) ([]PublicarEventosRow, error) {
+	rows, err := q.db.Query(ctx, publicarEventos,
+		arg.TenantIds,
+		arg.Nomes,
+		arg.Chaves,
+		arg.Dados,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublicarEventosRow
+	for rows.Next() {
+		var i PublicarEventosRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Nome,
+			&i.Chave,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

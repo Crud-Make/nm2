@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/audiencia/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -36,6 +38,9 @@ func EditarItem(ctx context.Context, pool *pgxpool.Pool, id sessao.Identidade, i
 			m, err := q.MarcarItemBarema(ctx, db.MarcarItemBaremaParams{Status: e.Status, ResponsavelID: id.UsuarioID, TenantID: id.TenantID, ID: itemID})
 			if err == nil {
 				marcado = &m
+				if err := publicarConcluido(ctx, tx, id.TenantID, itemID, m.AudienciaID, e.Status); err != nil {
+					return err
+				}
 			} else if !errors.Is(err, pgx.ErrNoRows) { // sem linha: já estava assim, ou não existe (VerItemBarema decide)
 				return fmt.Errorf("marcar item do barema: %w", err)
 			}
@@ -56,10 +61,21 @@ func EditarItem(ctx context.Context, pool *pgxpool.Pool, id sessao.Identidade, i
 		return Item{}, err
 	}
 	if marcado != nil && e.Status == "concluido" { // depois do commit, só com a categoria (sem rótulo livre)
-		slog.InfoContext(ctx, EventoItemConcluido, "tenant_id", id.TenantID.String(),
+		slog.InfoContext(ctx, string(EventoItemConcluido), "tenant_id", id.TenantID.String(),
 			"audiencia_id", marcado.AudienciaID.String(), "categoria", marcado.Categoria)
 	}
 	return item(i), nil
+}
+
+// publicarConcluido: desmarcar e marcar de novo é outra conclusão, então a chave leva o instante.
+func publicarConcluido(ctx context.Context, tx pgx.Tx, tenant, itemID, audienciaID pgtype.UUID, status string) error {
+	if status != "concluido" {
+		return nil
+	}
+	return eventos.Publicar(ctx, tx, tenant, eventos.Evento{
+		Nome: EventoItemConcluido, Chave: itemID.String() + "|" + time.Now().UTC().Format(time.RFC3339Nano),
+		Dados: eventos.Dados{"audienciaId": audienciaID.String(), "itemId": itemID.String()},
+	})
 }
 
 func editarItemHTTP(pool *pgxpool.Pool) http.HandlerFunc {

@@ -12,6 +12,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
 // Buscar embeda a pergunta e devolve até limite trechos com nota ≥ 0,40, só no tenant, na versão ativa e no mesmo
@@ -54,7 +55,8 @@ func (s *Servico) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunt
 	return res, nil
 }
 
-// registrar grava a consulta e o evento; falha aqui não tira a resposta de quem perguntou.
+// registrar grava a consulta e publica o evento na mesma transação, com a consulta gravada como chave; falha aqui
+// não tira a resposta de quem perguntou.
 func (s *Servico) registrar(ctx context.Context, tenant, agenteID pgtype.UUID, res Resultado, linhas []db.BuscarTrechosRow) {
 	c := db.GravarConsultaParams{TenantID: tenant, AgenteID: agenteID, Acertos: int32(len(res.Itens)), Limiar: Limiar, FonteIds: []pgtype.UUID{}} //nolint:gosec // até 10
 	if res.MelhorNota != nil {
@@ -63,7 +65,16 @@ func (s *Servico) registrar(ctx context.Context, tenant, agenteID pgtype.UUID, r
 	for _, l := range linhas[:len(res.Itens)] {
 		c.FonteIds = append(c.FonteIds, l.FonteID)
 	}
-	if err := db.New(s.pool).GravarConsulta(ctx, c); err != nil {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		id, err := db.New(tx).GravarConsulta(ctx, c)
+		if err != nil {
+			return err
+		}
+		return eventos.Publicar(ctx, tx, tenant, eventos.Evento{
+			Nome: eventoConsultado, Chave: id.String(), Dados: eventos.Dados{"consultaId": id.String()}.ComID("agenteId", agenteID),
+		})
+	})
+	if err != nil {
 		slog.WarnContext(ctx, "conhecimento: gravar consulta", "erro", err)
 	}
 	slog.InfoContext(ctx, EventoConsultado, "tenant_id", tenant.String(), "agente_id", agenteID.String(), "acertos", len(res.Itens), "melhor_nota", c.MelhorNota.Float32)

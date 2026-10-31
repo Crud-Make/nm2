@@ -718,15 +718,21 @@ func (q *Queries) LigarPeloAgente(ctx context.Context, arg LigarPeloAgenteParams
 }
 
 const ligarProcesso = `-- name: LigarProcesso :one
-UPDATE processos SET contato_id = $1, ligado_por = 'equipe'
-WHERE tenant_id = $2 AND id = $3
-RETURNING id, numero_cnj, situacao, segredo_justica
+WITH alvo AS (
+    SELECT a.id, a.numero_cnj, a.situacao, a.segredo_justica, a.contato_id FROM processos a
+    WHERE a.tenant_id = $1 AND a.id = $2 FOR UPDATE
+), ligado AS (
+    UPDATE processos p SET contato_id = $3, ligado_por = 'equipe'
+    FROM alvo WHERE p.id = alvo.id AND alvo.contato_id IS DISTINCT FROM $3
+    RETURNING p.id
+)
+SELECT alvo.id, alvo.numero_cnj, alvo.situacao, alvo.segredo_justica, EXISTS (SELECT 1 FROM ligado)::boolean AS mudou FROM alvo
 `
 
 type LigarProcessoParams struct {
-	ContatoID pgtype.UUID
 	TenantID  pgtype.UUID
 	ID        pgtype.UUID
+	ContatoID pgtype.UUID
 }
 
 type LigarProcessoRow struct {
@@ -734,17 +740,20 @@ type LigarProcessoRow struct {
 	NumeroCnj      string
 	Situacao       string
 	SegredoJustica bool
+	Mudou          bool
 }
 
-// A equipe liga ou troca o cliente; a FK (tenant_id, contato_id) recusa contato de outro tenant.
+// A equipe liga ou troca o cliente; a FK (tenant_id, contato_id) recusa contato de outro tenant. Ligar ao mesmo
+// cliente devolve a linha com mudou false e não regrava.
 func (q *Queries) LigarProcesso(ctx context.Context, arg LigarProcessoParams) (LigarProcessoRow, error) {
-	row := q.db.QueryRow(ctx, ligarProcesso, arg.ContatoID, arg.TenantID, arg.ID)
+	row := q.db.QueryRow(ctx, ligarProcesso, arg.TenantID, arg.ID, arg.ContatoID)
 	var i LigarProcessoRow
 	err := row.Scan(
 		&i.ID,
 		&i.NumeroCnj,
 		&i.Situacao,
 		&i.SegredoJustica,
+		&i.Mudou,
 	)
 	return i, err
 }

@@ -710,13 +710,16 @@ FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id);
 
--- name: ConfirmarCpf :execrows
--- Confere e confirma por 30 dias num update só; 0 linhas = não confere, sem CPF no cadastro ou bloqueada hoje.
+-- name: ConfirmarCpf :one
+-- Confere e confirma por 30 dias num update só; sem linha = não confere, sem CPF no cadastro ou bloqueada hoje.
+-- ja_confirmada diz se a confirmação anterior ainda valia: repetir o CPF certo não é fato novo (spec 043-B).
 UPDATE conversas c SET cpf_confirmado_ate = now() + interval '30 days', tentativas_cpf = 0, cpf_bloqueado_ate = NULL
 FROM contatos ct
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id)
   AND ct.tenant_id = c.tenant_id AND ct.id = c.contato_id AND ct.cpf_hash = sqlc.arg(cpf_hash)
-  AND (c.cpf_bloqueado_ate IS NULL OR c.cpf_bloqueado_ate <= now());
+  AND (c.cpf_bloqueado_ate IS NULL OR c.cpf_bloqueado_ate <= now())
+RETURNING c.cpf_confirmado_ate,
+    COALESCE((SELECT a.cpf_confirmado_ate > now() FROM conversas a WHERE a.tenant_id = c.tenant_id AND a.id = c.id), false)::boolean AS ja_confirmada;
 
 -- name: SomarTentativaCpf :one
 -- CPF errado: soma 1; na 3ª, bloqueia até a meia-noite de São Paulo e a contagem recomeça. Sem linha de volta
@@ -736,11 +739,16 @@ UPDATE conversas SET agente_id = sqlc.arg(agente_id)
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND agente_id IS NULL;
 
 -- name: SoltarAgente :one
--- trocar_de_agente (cenário 12): o roteador escolhe de novo na próxima mensagem. Já sem agente também volta a linha;
--- sem linha de volta: a conversa não é do tenant.
-UPDATE conversas SET agente_id = NULL
-WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
-RETURNING id;
+-- trocar_de_agente (cenário 12): o roteador escolhe de novo na próxima mensagem. Já sem agente também volta a linha,
+-- com mudou false e sem regravar; sem linha de volta: a conversa não é do tenant.
+WITH alvo AS (
+    SELECT a.id, a.agente_id FROM conversas a WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(id) FOR UPDATE
+), solta AS (
+    UPDATE conversas c SET agente_id = NULL
+    FROM alvo WHERE c.id = alvo.id AND alvo.agente_id IS DISTINCT FROM NULL
+    RETURNING c.id
+)
+SELECT alvo.id, EXISTS (SELECT 1 FROM solta)::boolean AS mudou FROM alvo;
 
 -- name: SoltarConversasDoAgente :execrows
 -- Arquivar (cenário 6): as conversas do agente voltam ao Atendimento geral, na transação do arquivar.

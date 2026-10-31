@@ -10,6 +10,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
@@ -40,6 +41,9 @@ func TestConsulta_AssumirPelaCaixaFecha(t *testing.T) {
 	}
 	if status, quem, avisos := fechamentoDaConsulta(t, a.pool, id); status != ConsultaAssumida || quem != QuemEquipe || avisos != 0 {
 		t.Errorf("consulta = %s por %s, avisos abertos %d; quero assumida pela equipe sem aviso", status, quem, avisos)
+	}
+	if n := testebanco.Eventos(t, a.pool, a.tenantA, EventoConsultaFechada); n != 1 {
+		t.Errorf("%s no barramento = %d, quero 1", EventoConsultaFechada, n)
 	}
 	if _, err := a.pool.Exec(t.Context(), `UPDATE consultas SET aguardando_desde = now() - interval '30 hours' WHERE id = $1`, id); err != nil {
 		t.Fatal(err)

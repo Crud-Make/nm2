@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/conversa/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
 // AvisoNotaCriada avisa as outras telas do escritório que a conversa ganhou uma nota interna.
@@ -76,6 +77,11 @@ func CriarNota(ctx context.Context, tx pgx.Tx, tenantID, conversaID, autorID pgt
 	err = q.AvisarConversa(ctx, db.AvisarConversaParams{TenantID: tenantID, ConversaID: conversaID, Tipo: AvisoNotaCriada})
 	if err != nil {
 		return Nota{}, fmt.Errorf("avisar %s: %w", AvisoNotaCriada, err)
+	}
+	err = eventos.Publicar(ctx, tx, tenantID, eventos.Evento{Nome: eventoNotaCriada, Chave: r.ID.String(),
+		Dados: eventos.Dados{"notaId": r.ID.String(), "conversaId": conversaID.String()}})
+	if err != nil {
+		return Nota{}, err
 	}
 	return Nota{ID: r.ID, AutorID: autorID, Texto: texto, CriadaEm: r.CriadaEm.Time}, nil
 }

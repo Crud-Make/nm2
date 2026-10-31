@@ -11,7 +11,9 @@ import (
 	"testing"
 
 	"github.com/Crud-Make/nm2/api/internal/contato"
+	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 )
 
@@ -89,6 +91,12 @@ func TestTurno_ConsultaEmiteResultado(t *testing.T) {
 			}
 			if got := eventos(); !slices.Equal(got, caso.quero) {
 				t.Errorf("eventos = %q, quero %q", got, caso.quero)
+			}
+			if n := testebanco.Eventos(t, c.pool, c.tenant, processo.EventoConsultado); n != len(caso.quero) {
+				t.Errorf("%s no barramento = %d, quero %d", processo.EventoConsultado, n, len(caso.quero))
+			}
+			if n := testebanco.Eventos(t, c.pool, c.tenant, conversa.EventoCPFConfirmado); n != 1 {
+				t.Errorf("%s no barramento = %d, quero 1", conversa.EventoCPFConfirmado, n)
 			}
 		})
 	}

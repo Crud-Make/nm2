@@ -30,10 +30,14 @@ func TrocarAgente(ctx context.Context, b Transacional, tenant, conversa pgtype.U
 		return ErrMotivoInvalido
 	}
 	err := pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error {
-		if err := SoltarAgente(ctx, tx, tenant, conversa); err != nil {
+		mudou, err := soltarAgente(ctx, tx, tenant, conversa)
+		if err != nil {
 			return err
 		}
-		return avisarConversa(ctx, db.New(tx), tenant, conversa, AvisoAgenteTrocado)
+		if err := avisarConversa(ctx, db.New(tx), tenant, conversa, AvisoAgenteTrocado); err != nil || !mudou {
+			return err // sem agente para soltar, o barramento não recebe fato
+		}
+		return publicarNaConversa(ctx, tx, tenant, conversa, eventoAgenteTrocado)
 	})
 	if err != nil {
 		return err
@@ -45,14 +49,20 @@ func TrocarAgente(ctx context.Context, b Transacional, tenant, conversa pgtype.U
 
 // SoltarAgente zera o agente criado da conversa (arquivado, desligado ou trocado); de outro tenant, ErrNaoEncontrada.
 func SoltarAgente(ctx context.Context, b Banco, tenant, conversa pgtype.UUID) error {
-	_, err := db.New(b).SoltarAgente(ctx, db.SoltarAgenteParams{TenantID: tenant, ID: conversa})
+	_, err := soltarAgente(ctx, b, tenant, conversa)
+	return err
+}
+
+// soltarAgente diz se havia agente: a query só regrava quando o agente muda.
+func soltarAgente(ctx context.Context, b Banco, tenant, conversa pgtype.UUID) (bool, error) {
+	r, err := db.New(b).SoltarAgente(ctx, db.SoltarAgenteParams{TenantID: tenant, ID: conversa})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrNaoEncontrada
+		return false, ErrNaoEncontrada
 	}
 	if err != nil {
-		return fmt.Errorf("soltar agente da conversa: %w", err)
+		return false, fmt.Errorf("soltar agente da conversa: %w", err)
 	}
-	return nil
+	return r.Mudou, nil
 }
 
 // GrudarAgente põe o agente escolhido pelo roteador na conversa ainda sem agente e avisa as telas (cenário 12).

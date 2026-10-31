@@ -3,10 +3,12 @@ package processo
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/processo/internal/db"
 )
 
@@ -30,5 +32,16 @@ func LigarPeloAgente(ctx context.Context, tx pgx.Tx, tenant, processo, contato p
 	if err := q.AvisarProcessoLigado(ctx, db.AvisarProcessoLigadoParams{TenantID: tenant, ProcessoID: processo}); err != nil {
 		return false, fmt.Errorf("avisar %s: %w", AvisoProcessoLigado, err)
 	}
-	return true, nil
+	return true, publicarLigado(ctx, tx, tenant, processo, contato)
+}
+
+var eventoProcessoLigado = eventos.Declarar(AvisoProcessoLigado)
+
+// publicarLigado: o processo troca de cliente quantas vezes a equipe quiser, então a chave leva o instante.
+func publicarLigado(ctx context.Context, tx pgx.Tx, tenant, processo, contato pgtype.UUID) error {
+	return eventos.Publicar(ctx, tx, tenant, eventos.Evento{
+		Nome:  eventoProcessoLigado,
+		Chave: processo.String() + "|" + contato.String() + "|" + time.Now().UTC().Format(time.RFC3339Nano),
+		Dados: eventos.Dados{"processoId": processo.String(), "contatoId": contato.String()},
+	})
 }

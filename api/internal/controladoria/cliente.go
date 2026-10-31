@@ -4,10 +4,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
 // Banco é o pool ou a transação em que o caso de uso roda.
 type Banco = db.DBTX
+
+// Transacional é o pool ou a transação: o caso de uso que publica no barramento abre a dele.
+type Transacional interface {
+	db.DBTX
+	eventos.Iniciador
+}
 
 // Áreas e status que o contrato aceita (spec 031, cenários 8 e 9); os CHECK da 0069 batem com eles.
 var (

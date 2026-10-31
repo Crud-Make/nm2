@@ -216,12 +216,14 @@ func (q *Queries) AvisarConversa(ctx context.Context, arg AvisarConversaParams) 
 	return err
 }
 
-const confirmarCpf = `-- name: ConfirmarCpf :execrows
+const confirmarCpf = `-- name: ConfirmarCpf :one
 UPDATE conversas c SET cpf_confirmado_ate = now() + interval '30 days', tentativas_cpf = 0, cpf_bloqueado_ate = NULL
 FROM contatos ct
 WHERE c.tenant_id = $1 AND c.id = $2
   AND ct.tenant_id = c.tenant_id AND ct.id = c.contato_id AND ct.cpf_hash = $3
   AND (c.cpf_bloqueado_ate IS NULL OR c.cpf_bloqueado_ate <= now())
+RETURNING c.cpf_confirmado_ate,
+    COALESCE((SELECT a.cpf_confirmado_ate > now() FROM conversas a WHERE a.tenant_id = c.tenant_id AND a.id = c.id), false)::boolean AS ja_confirmada
 `
 
 type ConfirmarCpfParams struct {
@@ -230,13 +232,18 @@ type ConfirmarCpfParams struct {
 	CpfHash  []byte
 }
 
-// Confere e confirma por 30 dias num update só; 0 linhas = não confere, sem CPF no cadastro ou bloqueada hoje.
-func (q *Queries) ConfirmarCpf(ctx context.Context, arg ConfirmarCpfParams) (int64, error) {
-	result, err := q.db.Exec(ctx, confirmarCpf, arg.TenantID, arg.ID, arg.CpfHash)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+type ConfirmarCpfRow struct {
+	CpfConfirmadoAte pgtype.Timestamptz
+	JaConfirmada     bool
+}
+
+// Confere e confirma por 30 dias num update só; sem linha = não confere, sem CPF no cadastro ou bloqueada hoje.
+// ja_confirmada diz se a confirmação anterior ainda valia: repetir o CPF certo não é fato novo (spec 043-B).
+func (q *Queries) ConfirmarCpf(ctx context.Context, arg ConfirmarCpfParams) (ConfirmarCpfRow, error) {
+	row := q.db.QueryRow(ctx, confirmarCpf, arg.TenantID, arg.ID, arg.CpfHash)
+	var i ConfirmarCpfRow
+	err := row.Scan(&i.CpfConfirmadoAte, &i.JaConfirmada)
+	return i, err
 }
 
 const contarConversas = `-- name: ContarConversas :one
@@ -2158,9 +2165,14 @@ func (q *Queries) RetomarFalhou(ctx context.Context, arg RetomarFalhouParams) (i
 }
 
 const soltarAgente = `-- name: SoltarAgente :one
-UPDATE conversas SET agente_id = NULL
-WHERE tenant_id = $1 AND id = $2
-RETURNING id
+WITH alvo AS (
+    SELECT a.id, a.agente_id FROM conversas a WHERE a.tenant_id = $1 AND a.id = $2 FOR UPDATE
+), solta AS (
+    UPDATE conversas c SET agente_id = NULL
+    FROM alvo WHERE c.id = alvo.id AND alvo.agente_id IS DISTINCT FROM NULL
+    RETURNING c.id
+)
+SELECT alvo.id, EXISTS (SELECT 1 FROM solta)::boolean AS mudou FROM alvo
 `
 
 type SoltarAgenteParams struct {
@@ -2168,13 +2180,18 @@ type SoltarAgenteParams struct {
 	ID       pgtype.UUID
 }
 
-// trocar_de_agente (cenário 12): o roteador escolhe de novo na próxima mensagem. Já sem agente também volta a linha;
-// sem linha de volta: a conversa não é do tenant.
-func (q *Queries) SoltarAgente(ctx context.Context, arg SoltarAgenteParams) (pgtype.UUID, error) {
+type SoltarAgenteRow struct {
+	ID    pgtype.UUID
+	Mudou bool
+}
+
+// trocar_de_agente (cenário 12): o roteador escolhe de novo na próxima mensagem. Já sem agente também volta a linha,
+// com mudou false e sem regravar; sem linha de volta: a conversa não é do tenant.
+func (q *Queries) SoltarAgente(ctx context.Context, arg SoltarAgenteParams) (SoltarAgenteRow, error) {
 	row := q.db.QueryRow(ctx, soltarAgente, arg.TenantID, arg.ID)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i SoltarAgenteRow
+	err := row.Scan(&i.ID, &i.Mudou)
+	return i, err
 }
 
 const soltarConversasDoAgente = `-- name: SoltarConversasDoAgente :execrows

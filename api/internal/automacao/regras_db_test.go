@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Crud-Make/nm2/api/internal/automacao/acao"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
 const semRespostaJSON = `{"nome":"Cobrar quem sumiu","gatilho":"sem_resposta","configGatilho":{"horas":48,"direcao":"do_cliente"},
@@ -89,5 +90,14 @@ func TestRegraSemSessaoEDeOutroEscritorio(t *testing.T) {
 	}
 	if a.campo(t, "SELECT ativa::text FROM regras_automacao WHERE id = $1", id) != "true" {
 		t.Error("B pausou a regra do A")
+	}
+	if resp := a.chamar(t, http.MethodPost, "/v1/automacoes/"+id+"/pausar", "admin-a", ""); resp.Code != http.StatusOK {
+		t.Fatalf("pausar = %d", resp.Code)
+	}
+	if n := testebanco.Eventos(t, a.pool, a.tenantA, EventoAlterada); n != 2 { // ligar no criar e pausar aqui
+		t.Errorf("%s no barramento = %d, quero 2", EventoAlterada, n)
+	}
+	if n := testebanco.Eventos(t, a.pool, a.tenantB, EventoAlterada); n != 0 {
+		t.Errorf("%s vazou para o B: %d", EventoAlterada, n)
 	}
 }

@@ -9,10 +9,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
 // DBTX aceita o pool ou a transação de quem chama.
 type DBTX = db.DBTX
+
+// Transacional é o pool ou a transação: o caso de uso que publica no barramento abre a dele.
+type Transacional interface {
+	db.DBTX
+	eventos.Iniciador
+}
 
 // PapelCriado é o papel de todo agente que o escritório cria pela tela (spec 029).
 const PapelCriado = "criado"

@@ -59,7 +59,7 @@ func transicionar(ctx context.Context, pool *pgxpool.Pool, p PedidoMudanca, tipo
 		if err != nil {
 			return fmt.Errorf("mudar consulta: %w", err)
 		}
-		if err := registrar(ctx, q, c, tipo, quemMudou(p.Usuario), p.Usuario, p.Texto); err != nil {
+		if err := registrar(ctx, tx, c, tipo, quemMudou(p.Usuario), p.Usuario, p.Texto); err != nil {
 			return err
 		}
 		if err := avisoDaTransicao(ctx, tx, c); err != nil {

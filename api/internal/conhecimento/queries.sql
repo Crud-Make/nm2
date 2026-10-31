@@ -118,10 +118,11 @@ INSERT INTO fontes_agente (tenant_id, agente_id, fonte_id)
 SELECT f.tenant_id, @agente_id, f.id FROM fontes_conhecimento f
 WHERE f.tenant_id = @tenant_id AND f.id = ANY (@fonte_ids::uuid[]) AND f.estado <> 'arquivada';
 
--- name: GravarConsulta :exec
+-- name: GravarConsulta :one
 INSERT INTO consultas_conhecimento (tenant_id, agente_id, acertos, melhor_nota, limiar, fonte_ids)
 VALUES (sqlc.arg(tenant_id), sqlc.narg(agente_id), sqlc.arg(acertos), sqlc.narg(melhor_nota)::real, sqlc.arg(limiar),
-        sqlc.arg(fonte_ids)::uuid[]);
+        sqlc.arg(fonte_ids)::uuid[])
+RETURNING id;
 
 -- name: CopiarFontesDoAgente :execrows
 -- Duplicar agente (spec 029, cenário 5): o novo consulta o mesmo material da origem, na transação do duplicar.
