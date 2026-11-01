@@ -653,6 +653,58 @@ components:
         concluidaEm: { type: string, format: date-time }
         criadaEm: { type: string, format: date-time }
         atualizadaEm: { type: string, format: date-time }
+    # Spec 041-A (chat da equipe): início do bloco do chat.
+    ConversaChat:
+      type: object
+      description: conversa do chat da equipe vista por quem pediu; só participante recebe (spec 041, itens 1 a 3)
+      required: [id, tipo, nome, publico, prioridade, arquivada, silenciado, admin, naoLidas, criadaEm, atualizadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string, enum: [direta, grupo, canal] }
+        nome: { type: string, description: "nome exibido: na direta, o do outro participante (\"Colaborador\" sem nome)" }
+        descricao: { type: string }
+        publico: { type: boolean, description: "só canal; a lista mostra só onde a pessoa participa (item 10)" }
+        prioridade: { type: string, enum: [normal, importante, urgente] }
+        clienteId: { type: string, format: uuid }
+        processoId: { type: string, format: uuid }
+        outroUsuarioId: { type: string, format: uuid, description: "só na direta" }
+        encerraEm: { type: string, format: date-time }
+        arquivada: { type: boolean, description: "arquivada ou grupo passado do encerraEm (item 22)" }
+        silenciado: { type: boolean }
+        admin: { type: boolean }
+        naoLidas: { type: integer, format: int64, description: "mensagens de outra pessoa depois da minha última leitura, contadas no banco" }
+        ultimaMensagem:
+          type: object
+          required: [id, texto, tipo, criadaEm]
+          properties:
+            id: { type: string, format: uuid }
+            texto: { type: string }
+            tipo: { type: string, enum: [texto, arquivo, audio] }
+            autorId: { type: string, format: uuid }
+            criadaEm: { type: string, format: date-time }
+        criadaEm: { type: string, format: date-time }
+        atualizadaEm: { type: string, format: date-time }
+    MensagemChat:
+      type: object
+      required: [id, conversaId, texto, tipo, mencionados, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        conversaId: { type: string, format: uuid }
+        autorId: { type: string, format: uuid, description: "ausente se o usuário foi apagado" }
+        autorNome: { type: string }
+        texto: { type: string }
+        tipo: { type: string, enum: [texto, arquivo, audio] }
+        respostaA:
+          type: object
+          description: mensagem citada (item 13)
+          required: [id, texto]
+          properties:
+            id: { type: string, format: uuid }
+            texto: { type: string }
+            autorId: { type: string, format: uuid }
+        mencionados: { type: array, items: { type: string, format: uuid }, description: "conferidos no servidor contra os participantes (item 11)" }
+        criadaEm: { type: string, format: date-time }
+    # Spec 041-A: fim do bloco do chat.
     ObservacaoTarefa:
       type: object
       required: [id, texto, autor, criadaEm]
@@ -1305,6 +1357,220 @@ paths:
               schema: { type: string }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 041-A (chat da equipe): início do bloco do chat. Avisos no SSE: chat.conversa e chat.mensagem, só com o id.
+  /v1/chat/conversas:
+    get:
+      operationId: listarConversasChat
+      summary: Conversas do chat em que a pessoa participa, mais recentes primeiro, sem as arquivadas (spec 041, itens 1 a 3)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
+      parameters:
+        - { name: filtro, in: query, schema: { type: string, enum: [todas, nao_lidas, grupos, diretas, canais], default: todas } }
+        - { name: busca, in: query, schema: { type: string, maxLength: 120 }, description: "parte do nome exibido, sem diferenciar maiúsculas" }
+      responses:
+        "200":
+          description: Até 200
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/ConversaChat" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarConversaChat
+      summary: Cria grupo ou canal com quem cria como único admin; avisa chat.conversa (spec 041, itens 7 e 8)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tipo, nome]
+              additionalProperties: false
+              properties:
+                tipo: { type: string, enum: [grupo, canal] }
+                nome: { type: string, minLength: 1, maxLength: 120 }
+                descricao: { type: string, maxLength: 2000 }
+                participantes: { type: array, maxItems: 200, items: { type: string, format: uuid }, description: "grupo exige ao menos um além de quem cria" }
+                prioridade: { type: string, enum: [normal, importante, urgente], default: normal, description: "só grupo" }
+                encerraEm: { type: string, format: date-time, description: "só grupo; data futura" }
+                clienteId: { type: string, format: uuid, description: "só grupo" }
+                processoId: { type: string, format: uuid, description: "só grupo" }
+                publico: { type: boolean, default: true, description: "só canal" }
+            example: { tipo: canal, nome: Avisos }
+      responses:
+        "201":
+          description: Conversa criada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversaChat" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/chat/nao-lidas:
+    get:
+      operationId: totalNaoLidasChat
+      summary: Total de não lidas do chat para o contador do menu (spec 041, item 27)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
+      responses:
+        "200":
+          description: Soma das não lidas das conversas da lista
+          content:
+            application/json:
+              schema: { type: object, required: [total], properties: { total: { type: integer, format: int64 } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/chat/diretas:
+    post:
+      operationId: abrirDiretaChat
+      summary: Abre a direta com a pessoa ou cria uma, os dois como admin; repetir dá a mesma (spec 041, item 6)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [usuarioId], additionalProperties: false, properties: { usuarioId: { type: string, format: uuid } } }
+            example: { usuarioId: 0193a5c0-0000-7000-8000-000000000000 }
+      responses:
+        "200":
+          description: Direta que já existia
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversaChat" }
+        "201":
+          description: Direta criada (avisa chat.conversa)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversaChat" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/chat/conversas/{id}/lida:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: marcarLidaChat
+      summary: Marca a conversa como lida para quem pediu; quem não participa recebe 404 (spec 041, item 4)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
+      responses:
+        "204": { description: Lida }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/chat/conversas/{id}/mensagens:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: lerMensagensChat
+      summary: As 50 mensagens mais recentes antes do cursor, em ordem de envio (spec 041, item 5)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
+      parameters:
+        - { name: antes, in: query, schema: { type: string, format: uuid }, description: "o anteriores da página já mostrada" }
+      responses:
+        "200":
+          description: Página em ordem de envio; anteriores ausente quando chegou ao começo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/MensagemChat" } }
+                  anteriores: { type: string, format: uuid }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: enviarMensagemChat
+      summary: Envia texto com menções conferidas; marca lida para quem envia e avisa chat.mensagem (spec 041, itens 4, 11 e 13)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 20480 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [texto, idCliente]
+              additionalProperties: false
+              properties:
+                texto: { type: string, minLength: 1, maxLength: 4000 }
+                respostaAId: { type: string, format: uuid, description: "mensagem da mesma conversa" }
+                idCliente: { type: string, format: uuid, description: "gerado na tela; repetir devolve a mesma mensagem" }
+            example: { texto: "Bom dia, @todos", idCliente: 0193a5c0-0000-7000-8000-000000000001 }
+      responses:
+        "200":
+          description: Repetição do mesmo idCliente; nada novo foi gravado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MensagemChat" }
+        "201":
+          description: Mensagem enviada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MensagemChat" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 041-A: fim do bloco do chat.
   /v1/conversas/{id}/notas:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
