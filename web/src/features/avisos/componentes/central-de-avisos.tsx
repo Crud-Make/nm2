@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
-import { useAvisos, useResolverTodosOsAvisos, type StatusDoAviso } from "../api/avisos";
+import { useAvisos, useResolverTodosOsAvisos, type Aviso, type StatusDoAviso } from "../api/avisos";
 import { LinhaDoAviso } from "./linha-do-aviso";
 
 const abas: { status: StatusDoAviso; rotulo: string }[] = [
@@ -11,7 +11,12 @@ const abas: { status: StatusDoAviso; rotulo: string }[] = [
   { status: "resolvido", rotulo: "Resolvidos" },
 ];
 
-export function CentralDeAvisos({ aoAbrir }: { aoAbrir: (rota: string) => void }) {
+interface Props {
+  aoAbrir: (rota: string) => void;
+  decisaoDaProposta?: (aviso: Aviso) => ReactNode;
+}
+
+export function CentralDeAvisos({ aoAbrir, decisaoDaProposta }: Props) {
   const [status, setStatus] = useState<StatusDoAviso>("aberto");
   const consulta = useAvisos(status);
   const resolverTodos = useResolverTodosOsAvisos();
@@ -36,7 +41,12 @@ export function CentralDeAvisos({ aoAbrir }: { aoAbrir: (rota: string) => void }
           Alguns avisos podem não ter sido resolvidos; confira a lista
         </p>
       )}
-      <Lista consulta={consulta} status={status} aoAbrir={aoAbrir} />
+      <Lista
+        consulta={consulta}
+        status={status}
+        aoAbrir={aoAbrir}
+        decisaoDaProposta={decisaoDaProposta}
+      />
     </main>
   );
 }
@@ -66,13 +76,12 @@ function Abas({
   );
 }
 
-interface PropsDaLista {
+interface PropsDaLista extends Props {
   consulta: ReturnType<typeof useAvisos>;
   status: StatusDoAviso;
-  aoAbrir: (rota: string) => void;
 }
 
-function Lista({ consulta, status, aoAbrir }: PropsDaLista) {
+function Lista({ consulta, status, aoAbrir, decisaoDaProposta }: PropsDaLista) {
   return consulta.isPending ? (
     <Carregando rotulo="Lendo os avisos">
       <Esqueleto className="h-40 w-full" />
@@ -84,7 +93,12 @@ function Lista({ consulta, status, aoAbrir }: PropsDaLista) {
   ) : (
     <ul className="divide-y">
       {consulta.data.map((aviso) => (
-        <LinhaDoAviso key={aviso.id} aviso={aviso} aoAbrir={aoAbrir} />
+        <LinhaDoAviso
+          key={aviso.id}
+          aviso={aviso}
+          aoAbrir={aoAbrir}
+          extra={decisaoDaProposta?.(aviso)}
+        />
       ))}
     </ul>
   );
