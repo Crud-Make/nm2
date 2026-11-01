@@ -6,6 +6,9 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 import { textoDoErro, useConteudos, useEditarConteudo } from "../api/conteudos";
 import { ORDEM, SITUACOES, type Conteudo, type Situacao } from "../rotulos";
 import { CartaoConteudo } from "./cartao-conteudo";
+import { FormularioConteudo } from "./formulario-conteudo";
+
+type Janela = { tipo: "anotar" } | { tipo: "editar"; conteudo: Conteudo } | null;
 
 function Filtro(p: { atual?: Situacao; aoEscolher: (situacao?: Situacao) => void }) {
   const classe = (ativo: boolean) =>
@@ -94,9 +97,23 @@ function Paginacao(p: { pagina: number; total: number; aoPagina: (pagina: number
   );
 }
 
+function Janelas(p: { janela: Janela; aoFechar: () => void; aoAviso: (frase: string) => void }) {
+  if (p.janela?.tipo === "anotar" || p.janela?.tipo === "editar") {
+    return (
+      <FormularioConteudo
+        conteudo={p.janela.tipo === "editar" ? p.janela.conteudo : undefined}
+        aoFechar={p.aoFechar}
+        aoGravar={p.aoAviso}
+      />
+    );
+  }
+  return null;
+}
+
 function usePainel() {
   const [situacao, setSituacao] = useState<Situacao>();
   const [pagina, setPagina] = useState(1);
+  const [janela, setJanela] = useState<Janela>(null);
   const [aviso, setAviso] = useState<string>();
   const [erroMover, setErroMover] = useState<string>();
   const lista = useConteudos({ pagina, ...(situacao === undefined ? {} : { situacao }) });
@@ -119,6 +136,8 @@ function usePainel() {
     situacao,
     pagina,
     setPagina,
+    janela,
+    setJanela,
     aviso,
     setAviso,
     erroMover,
@@ -132,6 +151,7 @@ function usePainel() {
 function Cartoes(p: {
   itens: Conteudo[];
   movendo: boolean;
+  aoEditar: (conteudo: Conteudo) => void;
   aoMover: (id: string, para: Situacao) => void;
 }) {
   return (
@@ -141,6 +161,7 @@ function Cartoes(p: {
           key={conteudo.id}
           conteudo={conteudo}
           movendo={p.movendo}
+          aoEditar={() => p.aoEditar(conteudo)}
           aoMover={(para) => p.aoMover(conteudo.id, para)}
         />
       ))}
@@ -161,7 +182,12 @@ function Corpo(p: ReturnType<typeof usePainel>) {
   if (p.lista.data.itens.length === 0) return <Vazio filtrado={p.situacao !== undefined} />;
   return (
     <>
-      <Cartoes itens={p.lista.data.itens} movendo={p.mover.isPending} aoMover={p.aoMover} />
+      <Cartoes
+        itens={p.lista.data.itens}
+        movendo={p.mover.isPending}
+        aoEditar={(conteudo) => p.setJanela({ tipo: "editar", conteudo })}
+        aoMover={p.aoMover}
+      />
       <Paginacao pagina={p.pagina} total={p.lista.data.total} aoPagina={p.setPagina} />
     </>
   );
@@ -176,6 +202,13 @@ export function PainelConteudo() {
         <span className="text-xs text-muted-foreground">
           o que o escritório publica para informar
         </span>
+        <Button
+          className="ml-auto h-9 w-9 rounded-full px-0"
+          aria-label="Anotar conteúdo"
+          onClick={() => estado.setJanela({ tipo: "anotar" })}
+        >
+          +
+        </Button>
       </div>
       <Filtro atual={estado.situacao} aoEscolher={estado.escolher} />
       {estado.aviso !== undefined && (
@@ -189,6 +222,11 @@ export function PainelConteudo() {
         </p>
       )}
       <Corpo {...estado} />
+      <Janelas
+        janela={estado.janela}
+        aoFechar={() => estado.setJanela(null)}
+        aoAviso={estado.setAviso}
+      />
     </section>
   );
 }
