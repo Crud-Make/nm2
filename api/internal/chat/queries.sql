@@ -1,0 +1,118 @@
+-- name: ConversasDoUsuario :many
+-- Itens 1 a 3 e 22 da spec 041: só as conversas em que o usuário participa; com conversa_id, só ela (arquivada ou não).
+-- Não lidas contadas no banco, por conversa e sem janela: mensagens de outra pessoa depois da minha ultima_leitura_em.
+-- Grupo passado do encerra_em conta como arquivado, sem job e sem escrita.
+SELECT c.id, c.tipo, c.nome, c.descricao, c.publico, c.prioridade, c.cliente_id, c.processo_id, c.encerra_em,
+       c.criada_em, c.atualizada_em, p.silenciado, p.admin,
+       (c.arquivada_em IS NOT NULL OR coalesce(c.encerra_em <= now(), false))::boolean AS arquivada,
+       o.usuario_id AS outro_usuario_id,
+       n.nao_lidas,
+       u.id AS ultima_id, coalesce(u.texto, '')::text AS ultima_texto, coalesce(u.tipo, '')::text AS ultima_tipo, u.autor_id AS ultima_autor_id,
+       u.criada_em AS ultima_criada_em
+FROM chat_participantes p
+JOIN chat_conversas c ON c.tenant_id = p.tenant_id AND c.id = p.conversa_id
+LEFT JOIN LATERAL (
+    SELECT o.usuario_id FROM chat_participantes o
+    WHERE c.tipo = 'direta' AND o.tenant_id = c.tenant_id AND o.conversa_id = c.id AND o.usuario_id <> p.usuario_id
+    LIMIT 1
+) o ON true
+CROSS JOIN LATERAL (
+    SELECT count(*) FILTER (WHERE m.autor_id IS DISTINCT FROM p.usuario_id) AS nao_lidas
+    FROM chat_mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id AND m.criada_em > p.ultima_leitura_em
+) n
+LEFT JOIN LATERAL (
+    SELECT m.id, m.texto, m.tipo, m.autor_id, m.criada_em FROM chat_mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+    ORDER BY m.criada_em DESC, m.id DESC
+    LIMIT 1
+) u ON true
+WHERE p.tenant_id = @tenant_id AND p.usuario_id = @usuario_id
+  AND (sqlc.narg(conversa_id)::uuid IS NULL OR c.id = sqlc.narg(conversa_id))
+  AND (sqlc.narg(conversa_id)::uuid IS NOT NULL OR (c.arquivada_em IS NULL AND (c.encerra_em IS NULL OR c.encerra_em > now())))
+ORDER BY c.atualizada_em DESC, c.id DESC
+LIMIT 200;
+
+-- name: TotalNaoLidas :one
+-- Item 27: a soma do menu, com as mesmas regras da lista (silenciada continua contando, item 19).
+SELECT count(*)::bigint
+FROM chat_participantes p
+JOIN chat_conversas c ON c.tenant_id = p.tenant_id AND c.id = p.conversa_id
+JOIN chat_mensagens m ON m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+WHERE p.tenant_id = @tenant_id AND p.usuario_id = @usuario_id
+  AND c.arquivada_em IS NULL AND (c.encerra_em IS NULL OR c.encerra_em > now())
+  AND m.criada_em > p.ultima_leitura_em AND m.autor_id IS DISTINCT FROM p.usuario_id;
+
+-- name: SouParticipante :one
+-- Toda rota com {id} passa por aqui: quem não participa (ou é de outro tenant) recebe 404.
+SELECT EXISTS (
+    SELECT 1 FROM chat_participantes
+    WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND usuario_id = @usuario_id
+);
+
+-- name: ParticipantesDaConversa :many
+SELECT usuario_id FROM chat_participantes WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id;
+
+-- name: AbrirDireta :one
+-- Item 6: o DO UPDATE sem mudança existe só para o RETURNING trazer a linha; criada (xmax = 0) separa a nova.
+INSERT INTO chat_conversas (tenant_id, tipo, par_direto, criado_por)
+VALUES (@tenant_id, 'direta', @par_direto, @criado_por)
+ON CONFLICT (tenant_id, par_direto) DO UPDATE SET par_direto = EXCLUDED.par_direto
+RETURNING id, (xmax = 0)::boolean AS criada;
+
+-- name: CriarConversa :one
+INSERT INTO chat_conversas (tenant_id, tipo, nome, descricao, publico, prioridade, cliente_id, processo_id, encerra_em,
+                            criado_por)
+VALUES (@tenant_id, @tipo, @nome, sqlc.narg(descricao), @publico, @prioridade, sqlc.narg(cliente_id),
+        sqlc.narg(processo_id), sqlc.narg(encerra_em), @criado_por)
+RETURNING id;
+
+-- name: IncluirParticipantes :exec
+-- Quem já está fica como está (ON CONFLICT DO NOTHING); admin só para os ids de admins.
+INSERT INTO chat_participantes (tenant_id, conversa_id, usuario_id, admin)
+SELECT @tenant_id, @conversa_id, u, u = ANY (@admins::uuid[])
+FROM unnest(@usuarios::uuid[]) AS u
+ON CONFLICT DO NOTHING;
+
+-- name: GravarMensagem :one
+-- Repetição: o mesmo (autor, id_cliente) devolve a mensagem já gravada; criada separa a nova (cenário "Repetição").
+INSERT INTO chat_mensagens (tenant_id, conversa_id, autor_id, texto, tipo, resposta_a_id, mencionados, id_cliente)
+VALUES (@tenant_id, @conversa_id, @autor_id, @texto, 'texto', sqlc.narg(resposta_a_id), @mencionados::uuid[],
+        @id_cliente)
+ON CONFLICT (tenant_id, autor_id, id_cliente) DO UPDATE SET id_cliente = EXCLUDED.id_cliente
+RETURNING id, conversa_id, (xmax = 0)::boolean AS criada;
+
+-- name: TocarConversa :exec
+-- A mensagem sobe a conversa na lista (lá era trigger, chat_module.sql:180-191).
+UPDATE chat_conversas SET atualizada_em = now() WHERE tenant_id = @tenant_id AND id = @conversa_id;
+
+-- name: MarcarLida :exec
+-- Item 4: abrir ou enviar marca lida; GREATEST não deixa a leitura andar para trás.
+UPDATE chat_participantes SET ultima_leitura_em = GREATEST(ultima_leitura_em, now())
+WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND usuario_id = @usuario_id;
+
+-- name: ListarMensagens :many
+-- Item 5: as mais recentes primeiro, até o limite; antes é o id da mensagem mais antiga já mostrada (cursor).
+-- Cursor de outra conversa não acha linha na subquery e devolve lista vazia.
+SELECT m.id, m.autor_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
+       r.texto AS resposta_texto, r.autor_id AS resposta_autor_id
+FROM chat_mensagens m
+LEFT JOIN chat_mensagens r ON r.tenant_id = m.tenant_id AND r.id = m.resposta_a_id
+WHERE m.tenant_id = @tenant_id AND m.conversa_id = @conversa_id
+  AND (sqlc.narg(antes)::uuid IS NULL OR (m.criada_em, m.id) < (
+      SELECT a.criada_em, a.id FROM chat_mensagens a
+      WHERE a.tenant_id = @tenant_id AND a.conversa_id = @conversa_id AND a.id = sqlc.narg(antes)))
+ORDER BY m.criada_em DESC, m.id DESC
+LIMIT @limite;
+
+-- name: VerMensagem :one
+SELECT m.id, m.autor_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
+       r.texto AS resposta_texto, r.autor_id AS resposta_autor_id
+FROM chat_mensagens m
+LEFT JOIN chat_mensagens r ON r.tenant_id = m.tenant_id AND r.id = m.resposta_a_id
+WHERE m.tenant_id = @tenant_id AND m.id = @id;
+
+-- name: Avisar :exec
+-- Decisão 016: aviso chat.* pelo mesmo canal do SSE, na transação do dado; só ids e o tipo, nunca texto nem nome.
+SELECT pg_notify('conversas', json_build_object(
+           'tenantId', @tenant_id::uuid, 'conversaId', @conversa_id::uuid, 'tipo', @tipo::text)::text);
