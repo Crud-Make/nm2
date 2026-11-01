@@ -1,3 +1,5 @@
+import { useNavigate } from "@tanstack/react-router";
+
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
 import { TelaDeProcessos, type BuscaDeProcessos } from "@/features/processos";
 
@@ -18,6 +20,7 @@ function MovimentacoesDaAba(p: {
   busca: BuscaDeProcessos;
   aoNavegar: (busca: BuscaDeProcessos) => void;
 }) {
+  const navegar = useNavigate();
   return (
     <div className="grid h-[32rem] overflow-hidden rounded-xl border md:grid-cols-[22rem_1fr]">
       <ListaDeMovimentacoes
@@ -33,7 +36,10 @@ function MovimentacoesDaAba(p: {
           })
         }
       />
-      <DetalheDaMovimentacao id={p.busca.movimentacao} />
+      <DetalheDaMovimentacao
+        id={p.busca.movimentacao}
+        aoFazerPeca={(peca) => void navegar({ to: "/producao-juridica", search: peca })}
+      />
     </div>
   );
 }

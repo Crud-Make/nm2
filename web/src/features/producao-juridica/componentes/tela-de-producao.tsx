@@ -4,9 +4,11 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
 import type { ModeloProducao, TipoProducao } from "../api/tipos";
+import type { OrigemDaPeca } from "../origem";
 import { AbaIndisponivel } from "./aba-indisponivel";
 import { EditorDoDocumento } from "./editor-do-documento";
 import { FormularioDoModelo } from "./formulario-do-modelo";
+import { FaixaDaMovimentacao } from "./faixa-da-movimentacao";
 import { GaleriaDeModelos } from "./galeria-de-modelos";
 import { UsarModelo } from "./usar-modelo";
 
@@ -26,8 +28,14 @@ type Janela =
   | { tipo: "documento"; id: string; faltando?: number }
   | null;
 
-export function TelaDeProducao() {
+interface Props {
+  origem?: OrigemDaPeca;
+  aoLimparOrigem?: () => void;
+}
+
+export function TelaDeProducao({ origem = {}, aoLimparOrigem }: Props) {
   const [aba, setAba] = useState<Aba>("peticoes");
+  const daPeca = useOrigem(origem, aoLimparOrigem);
   const [busca, setBusca] = useState("");
   const [janela, setJanela] = useState<Janela>(null);
   const galeria = (tipo: TipoProducao) => (
@@ -46,6 +54,7 @@ export function TelaDeProducao() {
         aoBuscar={setBusca}
         aoNovo={(t) => setJanela({ tipo: "novo", tipoDoModelo: t })}
       />
+      {daPeca.valida && <FaixaDaMovimentacao origem={daPeca.valida} />}
       <div>
         <Abas ativa={aba} aoEscolher={setAba} />
         <div role="tabpanel" className="pt-4">
@@ -55,7 +64,7 @@ export function TelaDeProducao() {
           {aba === "ia" && <AbaIndisponivel titulo="IA Jurídica" />}
         </div>
       </div>
-      <Janelas janela={janela} aoTrocar={setJanela} />
+      <Janelas janela={janela} aoTrocar={setJanela} origem={daPeca} />
     </main>
   );
 }
@@ -79,7 +88,13 @@ function Abas({ ativa, aoEscolher }: { ativa: Aba; aoEscolher: (a: Aba) => void 
   );
 }
 
-function Janelas({ janela, aoTrocar }: { janela: Janela; aoTrocar: (j: Janela) => void }) {
+interface JanelasProps {
+  janela: Janela;
+  aoTrocar: (j: Janela) => void;
+  origem: ReturnType<typeof useOrigem>;
+}
+
+function Janelas({ janela, aoTrocar, origem }: JanelasProps) {
   const fechar = () => aoTrocar(null);
   switch (janela?.tipo) {
     case "novo":
@@ -97,7 +112,15 @@ function Janelas({ janela, aoTrocar }: { janela: Janela; aoTrocar: (j: Janela) =
         <UsarModelo
           modelo={janela.modelo}
           aoFechar={fechar}
-          aoCriar={(d) => aoTrocar({ tipo: "documento", id: d.id, faltando: d.marcadoresFaltando })}
+          clienteInicial={origem.valida?.cliente}
+          processoInicial={origem.valida?.processo}
+          movimentacaoId={origem.valida?.movimentacao}
+          aoOrigemInvalida={origem.invalidar}
+          aoCriar={(d) => {
+            aoTrocar({ tipo: "documento", id: d.id, faltando: d.marcadoresFaltando });
+            // o documento já guardou a movimentação; a faixa sai do endereço
+            if (origem.valida) origem.limpar?.();
+          }}
         />
       );
     case "documento":
@@ -162,4 +185,11 @@ function ItemDoMenu({ rotulo, aoClicar }: { rotulo: string; aoClicar: () => void
       {rotulo}
     </button>
   );
+}
+
+// 404 da movimentação (cenário 27): a faixa some e a peça segue sem origem
+function useOrigem(origem: OrigemDaPeca, limpar?: () => void) {
+  const [invalida, setInvalida] = useState(false);
+  const valida = origem.movimentacao !== undefined && !invalida ? origem : undefined;
+  return { valida, invalidar: () => setInvalida(true), limpar };
 }

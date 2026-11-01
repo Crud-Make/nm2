@@ -9,5 +9,6 @@ export const chaves = {
   listaDeDocumentos: (tipo: TipoProducao) => ["producao", "documentos", tipo] as const,
   documento: (id: string) => ["producao", "documento", id] as const,
   clientes: (busca: string) => ["producao", "clientes", busca] as const,
+  pasta: (id: string) => ["producao", "pasta", id] as const,
   processos: (busca: string) => ["producao", "processos", busca] as const,
 };
