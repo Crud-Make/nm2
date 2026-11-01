@@ -67,8 +67,8 @@ VALUES (@tenant_id, @tipo, @nome, sqlc.narg(descricao), @publico, @prioridade, s
         sqlc.narg(processo_id), sqlc.narg(encerra_em), @criado_por)
 RETURNING id;
 
--- name: IncluirParticipantes :exec
--- Quem já está fica como está (ON CONFLICT DO NOTHING); admin só para os ids de admins.
+-- name: IncluirParticipantes :execrows
+-- Quem já está fica como está (ON CONFLICT DO NOTHING); admin só para os ids de admins; devolve quantos entraram.
 INSERT INTO chat_participantes (tenant_id, conversa_id, usuario_id, admin)
 SELECT @tenant_id, @conversa_id, u, u = ANY (@admins::uuid[])
 FROM unnest(@usuarios::uuid[]) AS u
@@ -116,3 +116,28 @@ WHERE m.tenant_id = @tenant_id AND m.id = @id;
 -- Decisão 016: aviso chat.* pelo mesmo canal do SSE, na transação do dado; só ids e o tipo, nunca texto nem nome.
 SELECT pg_notify('conversas', json_build_object(
            'tenantId', @tenant_id::uuid, 'conversaId', @conversa_id::uuid, 'tipo', @tipo::text)::text);
+
+-- name: TipoDaConversa :one
+-- Medição (spec 041, "Valor e medição"): o tipo da conversa vai no evento, nunca o nome.
+SELECT tipo FROM chat_conversas WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: SilenciarConversa :exec
+-- Item 19: por pessoa, só a própria participação.
+UPDATE chat_participantes SET silenciado = @silenciado
+WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND usuario_id = @usuario_id;
+
+-- name: ArquivarConversa :exec
+-- Item 20: da conversa, para todos; arquivar de novo mantém a primeira data.
+UPDATE chat_conversas SET arquivada_em = coalesce(arquivada_em, now()), atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: SairDaConversa :execrows
+-- Item 21: apaga só a minha participação.
+DELETE FROM chat_participantes WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND usuario_id = @usuario_id;
+
+-- name: AbrirDaPasta :one
+-- Item 26: uma por cliente pela UNIQUE parcial; o DO UPDATE sem mudança só faz o RETURNING trazer a que já existe.
+INSERT INTO chat_conversas (tenant_id, tipo, nome, descricao, cliente_id, da_pasta, criado_por)
+VALUES (@tenant_id, 'grupo', @nome, @descricao, @cliente_id, true, @criado_por)
+ON CONFLICT (tenant_id, cliente_id) WHERE da_pasta DO UPDATE SET da_pasta = EXCLUDED.da_pasta
+RETURNING id, (xmax = 0)::boolean AS criada;

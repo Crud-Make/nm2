@@ -31,15 +31,16 @@ func (s sessoesFalsas) Validar(_ context.Context, hash []byte) (sessao.Identidad
 
 // mesa tem as pessoas ana, bia e caio no escritório A e beto no B; o token é o próprio nome.
 type mesa struct {
-	h       http.Handler
-	pool    *pgxpool.Pool
-	usuario map[string]pgtype.UUID
+	h        http.Handler
+	pool     *pgxpool.Pool
+	usuario  map[string]pgtype.UUID
+	presenca *presencaFalsa
 }
 
 func novaMesa(t *testing.T) mesa {
 	t.Helper()
 	pool := testebanco.Pool(t)
-	m := mesa{pool: pool, usuario: map[string]pgtype.UUID{}}
+	m := mesa{pool: pool, usuario: map[string]pgtype.UUID{}, presenca: &presencaFalsa{}}
 	s := sessoesFalsas{}
 	tenants := map[string]pgtype.UUID{"A": m.inserir(t, `INSERT INTO tenants (nome) VALUES ('A') RETURNING id`),
 		"B": m.inserir(t, `INSERT INTO tenants (nome) VALUES ('B') RETURNING id`)}
@@ -49,7 +50,8 @@ func novaMesa(t *testing.T) mesa {
 			VALUES ($1, uuidv7()::text || '@teste.local', $2, 'atendente', 'x') RETURNING id`, tenants[p[2]], p[1])
 		s[p[0]] = sessao.Identidade{TenantID: tenants[p[2]], UsuarioID: m.usuario[p[0]], Papel: sessao.Atendente}
 	}
-	m.h = servidor.New(pool, "teste", Rotas(s, pool, nomesDoBanco(pool))...)
+	painel := RotasPainel(s, pool, nomesDoBanco(pool), equipeDoBanco(pool), m.presenca) // spec 041-C
+	m.h = servidor.New(pool, "teste", append(Rotas(s, pool, nomesDoBanco(pool)), painel...)...)
 	return m
 }
 
