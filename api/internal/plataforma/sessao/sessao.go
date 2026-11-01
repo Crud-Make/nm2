@@ -17,13 +17,14 @@ const NomeCookie = "__Host-nm_sessao"
 // Papel é o nível de acesso de quem está logado.
 type Papel string
 
-// Papéis do MVP, do menor para o maior.
+// Papéis do menor para o maior; gestor tem os poderes de atendente até uma spec dar mais (spec 040, decisão 1).
 const (
 	Atendente Papel = "atendente"
+	Gestor    Papel = "gestor"
 	Admin     Papel = "admin"
 )
 
-var nivel = map[Papel]int{Atendente: 1, Admin: 2}
+var nivel = map[Papel]int{Atendente: 1, Gestor: 2, Admin: 3}
 
 // Alcanca diz se o papel cobre o mínimo exigido; papel desconhecido nunca cobre.
 func (p Papel) Alcanca(minimo Papel) bool {
