@@ -41,16 +41,28 @@ function useInvalidar() {
   return () => queryClient.invalidateQueries({ queryKey: chaves.todas });
 }
 
+// Uma chave por proposta: repetir "Aprovar" depois de erro de rede manda a mesma chave e não executa duas vezes.
+const chavesDeAprovacao = new Map<string, string>();
+
+function chaveDaAprovacao(id: string): string {
+  const existente = chavesDeAprovacao.get(id);
+  if (existente !== undefined) return existente;
+  const nova = crypto.randomUUID();
+  chavesDeAprovacao.set(id, nova);
+  return nova;
+}
+
 export function useAprovarProposta() {
   const invalidar = useInvalidar();
   return useMutation({
     mutationFn: async (id: string) =>
       exigir(
         await cliente.POST("/v1/propostas/{id}/aprovar", {
-          params: { path: { id }, header: { "Idempotency-Key": crypto.randomUUID() } },
+          params: { path: { id }, header: { "Idempotency-Key": chaveDaAprovacao(id) } },
         }),
         "aprovar proposta",
       ),
+    onSuccess: (_resposta, id) => chavesDeAprovacao.delete(id),
     onSettled: invalidar,
   });
 }
