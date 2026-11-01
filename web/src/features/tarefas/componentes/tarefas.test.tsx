@@ -5,7 +5,7 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { Tarefa } from "../rotulos";
-import { tarefa } from "../teste/dados";
+import { ID, ANA, observacao, tarefa } from "../teste/dados";
 import { TelaDeTarefas } from "./tela-de-tarefas";
 
 const servidor = setupServer();
@@ -141,5 +141,88 @@ describe("filtros da lista", () => {
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Próxima" }));
     await waitFor(() => expect(pedidos.some((q) => q.get("pagina") === "2")).toBe(true));
+  });
+});
+
+describe("status, ajuda e observações", () => {
+  it("inicia, conclui pulando a etapa e reabre para pendente", async () => {
+    const estado = { atual: tarefa() };
+    servidor.use(
+      http.get("*/v1/tarefas", () => HttpResponse.json({ itens: [{ ...estado.atual }], total: 1 })),
+      http.put("*/v1/tarefas/:id/status", async ({ request }) => {
+        const corpo = (await request.json()) as { status: Tarefa["status"] };
+        estado.atual = {
+          ...estado.atual,
+          status: corpo.status,
+          concluidaPor: corpo.status === "concluida" ? ANA : undefined,
+          concluidaEm: corpo.status === "concluida" ? "2026-11-01T18:00:00.000Z" : undefined,
+        };
+        return HttpResponse.json(estado.atual);
+      }),
+    );
+    montar();
+    const nome = "Protocolar contestação";
+    fireEvent.click(
+      await within(await screen.findByRole("article", { name: nome })).findByRole("button", {
+        name: "Concluir",
+      }),
+    );
+    expect(await screen.findByText(/Concluída por Ana Lima/)).toBeTruthy();
+    fireEvent.click(within(cartao(nome)).getByRole("button", { name: "Reabrir" }));
+    fireEvent.click(await within(cartao(nome)).findByRole("button", { name: "Iniciar" }));
+    expect(await within(cartao(nome)).findByText("Em andamento")).toBeTruthy();
+  });
+
+  it("pede ajuda e a marcação volta na lista", async () => {
+    const estado = { atual: tarefa() };
+    servidor.use(
+      http.get("*/v1/tarefas", () => HttpResponse.json({ itens: [{ ...estado.atual }], total: 1 })),
+      http.patch("*/v1/tarefas/:id", async ({ request }) => {
+        const corpo = (await request.json()) as { precisaAjuda?: boolean };
+        estado.atual = {
+          ...estado.atual,
+          precisaAjuda: corpo.precisaAjuda ?? estado.atual.precisaAjuda,
+        };
+        return HttpResponse.json(estado.atual);
+      }),
+    );
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Solicitar ajuda" }));
+    expect(await screen.findByRole("button", { name: "Ajuda pedida" })).toBeTruthy();
+  });
+
+  it("abre as observações, acrescenta e não oferece editar nem apagar", async () => {
+    const itens = [observacao("Liguei, sem resposta")];
+    servidor.use(
+      lista([tarefa()]),
+      http.get("*/v1/tarefas/:id/observacoes", () => HttpResponse.json({ itens: [...itens] })),
+      http.post("*/v1/tarefas/:id/observacoes", async ({ request }) => {
+        const corpo = (await request.json()) as { texto: string };
+        const nova = observacao(corpo.texto, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c21");
+        itens.push(nova);
+        return HttpResponse.json(nova, { status: 201 });
+      }),
+    );
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Observações" }));
+    expect(await screen.findByText(/Liguei, sem resposta/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Adicionar observação"), {
+      target: { value: "Cliente confirmou" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    expect(await screen.findByText(/Cliente confirmou/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Editar observação" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Apagar observação" })).toBeNull();
+  });
+
+  it("?aberto= abre as observações da tarefa sem outro clique", async () => {
+    servidor.use(
+      lista([tarefa()]),
+      http.get("*/v1/tarefas/:id/observacoes", () =>
+        HttpResponse.json({ itens: [observacao("Aberta pelo aviso")] }),
+      ),
+    );
+    montar(ID);
+    expect(await screen.findByText(/Aberta pelo aviso/)).toBeTruthy();
   });
 });
