@@ -67,7 +67,9 @@ func novaMesa(t *testing.T) *mesa {
 		s[token] = sessao.Identidade{TenantID: m.tenant[token], Papel: sessao.Atendente}
 	}
 	mod := New(m.pool, m.modelo, Teto{
-		Estourado: func(_ context.Context, t pgtype.UUID) bool { return m.estouro || m.estourado[t] },
+		// Escritório de fora da mesa (o banco do teste é compartilhado) conta como teto estourado: o job o pula sem chamar
+		// o provedor falso e sem marcar nada como lido.
+		Estourado: func(_ context.Context, t pgtype.UUID) bool { return m.estouro || m.estourado[t] || !m.daMesa(t) },
 		Somar: func(_ context.Context, _ pgtype.UUID, c float64) {
 			m.somadoMu.Lock()
 			m.somado += c
@@ -88,6 +90,8 @@ func quando(s string) time.Time {
 	}
 	return t
 }
+
+func (m *mesa) daMesa(t pgtype.UUID) bool { return t == m.tenant["a"] || t == m.tenant["b"] }
 
 func (m *mesa) inserir(t *testing.T, sql string, args ...any) pgtype.UUID {
 	t.Helper()

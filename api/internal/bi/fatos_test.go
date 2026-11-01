@@ -30,6 +30,8 @@ func (m *mesa) contar(t *testing.T, sql string, args ...any) int {
 	return n
 }
 
+func (m *mesa) tenants() []pgtype.UUID { return []pgtype.UUID{m.tenant["a"], m.tenant["b"]} }
+
 func (m *mesa) rodar(t *testing.T) {
 	t.Helper()
 	if err := NewLeitorDeConversas(m.mod).Work(t.Context(), nil); err != nil {
@@ -55,10 +57,10 @@ func TestLeConversas_GravaFatoUmaVezETarja(t *testing.T) {
 			t.Errorf("o provedor recebeu %q: %s", proibido, enviado)
 		}
 	}
-	if n := m.contar(t, `SELECT count(*) FROM fatos_conversa`); n != 1 {
+	if n := m.contar(t, `SELECT count(*) FROM fatos_conversa WHERE tenant_id = ANY($1)`, m.tenants()); n != 1 {
 		t.Errorf("fatos = %d, quero 1 (tipo inventado e n fora do lote descartados)", n)
 	}
-	if n := m.contar(t, `SELECT count(*) FROM bi_mensagens_lidas`); n != 2 {
+	if n := m.contar(t, `SELECT count(*) FROM bi_mensagens_lidas WHERE tenant_id = ANY($1)`, m.tenants()); n != 2 {
 		t.Errorf("lidas = %d, quero 2 (mensagem sem fato também foi lida)", n)
 	}
 }
@@ -74,7 +76,7 @@ func TestLeConversas_SemChaveForaDoArETeto(t *testing.T) {
 			prep(m)
 			m.entrada(t, "a", m.conversa(t, "a", "Ana", "2026-10-27 09:00"), "oi", "1 hour")
 			m.rodar(t) // não devolve erro: o River não repete em laço
-			if n := m.contar(t, `SELECT count(*) FROM bi_mensagens_lidas`); n != 0 {
+			if n := m.contar(t, `SELECT count(*) FROM bi_mensagens_lidas WHERE tenant_id = ANY($1)`, m.tenants()); n != 0 {
 				t.Errorf("lidas = %d, quero 0: a próxima rodada tenta de novo", n)
 			}
 		})
@@ -99,7 +101,7 @@ func TestFatosNoRelatorio_TenantEResolucao(t *testing.T) {
 	}
 	m.mensagem(t, "a", ca, "humano", "2099-01-01 00:00") // a saída depois resolve a reclamação
 	m.rodar(t)
-	if n := m.contar(t, `SELECT count(*) FROM fatos_conversa WHERE situacao = 'novo'`); n != 1 {
+	if n := m.contar(t, `SELECT count(*) FROM fatos_conversa WHERE situacao = 'novo' AND tenant_id = ANY($1)`, m.tenants()); n != 1 {
 		t.Errorf("fatos novos = %d, quero 1 (só a do escritório B segue aberta)", n)
 	}
 }

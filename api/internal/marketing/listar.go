@@ -48,14 +48,20 @@ func filtrosDaURL(r *http.Request) (pgtype.Text, int32, bool) {
 	if situacao.Valid && !situacoes[situacao.String] {
 		return situacao, 0, false
 	}
+	pagina, ok := paginaDaURL(r)
+	return situacao, pagina, ok
+}
+
+// paginaDaURL lê ?pagina (padrão 1); fora de 1..2^20 devolve false (400).
+func paginaDaURL(r *http.Request) (int32, bool) {
 	pagina := int64(1)
-	if s := q.Get("pagina"); s != "" {
+	if s := r.URL.Query().Get("pagina"); s != "" {
 		var err error
 		if pagina, err = strconv.ParseInt(s, 10, 32); err != nil || pagina < 1 || pagina > 1<<20 {
-			return situacao, 0, false
+			return 0, false
 		}
 	}
-	return situacao, int32(pagina), true
+	return int32(pagina), true
 }
 
 func listarHTTP(b Banco) http.HandlerFunc {

@@ -136,6 +136,17 @@ func (q *Queries) ContarConteudos(ctx context.Context, arg ContarConteudosParams
 	return count, err
 }
 
+const contarIndicacoes = `-- name: ContarIndicacoes :one
+SELECT count(*) FROM indicacoes WHERE tenant_id = $1
+`
+
+func (q *Queries) ContarIndicacoes(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, contarIndicacoes, tenantID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const editarConteudo = `-- name: EditarConteudo :execrows
 UPDATE conteudos_marketing
 SET titulo = $1, tema = $2, canal = $3, formato = $4, roteiro = $5,
@@ -176,6 +187,22 @@ func (q *Queries) EditarConteudo(ctx context.Context, arg EditarConteudoParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const indicacaoDaChave = `-- name: IndicacaoDaChave :one
+SELECT id FROM indicacoes WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type IndicacaoDaChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+func (q *Queries) IndicacaoDaChave(ctx context.Context, arg IndicacaoDaChaveParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, indicacaoDaChave, arg.TenantID, arg.Chave)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const listarConteudos = `-- name: ListarConteudos :many
@@ -234,4 +261,221 @@ func (q *Queries) ListarConteudos(ctx context.Context, arg ListarConteudosParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const listarIndicacoes = `-- name: ListarIndicacoes :many
+SELECT i.id, i.indicado_contato_id, ido.nome AS indicado_nome, i.indicador_contato_id,
+       COALESCE(NULLIF(ind.nome, ''), i.indicador_nome, '')::text AS indicador_nome, i.tipo_indicador, i.observacao,
+       i.registrado_por, i.registrado_pelo_agente, i.registrado_em
+FROM indicacoes i
+JOIN contatos ido ON ido.tenant_id = i.tenant_id AND ido.id = i.indicado_contato_id
+LEFT JOIN contatos ind ON ind.tenant_id = i.tenant_id AND ind.id = i.indicador_contato_id
+WHERE i.tenant_id = $1 AND ($2::uuid IS NULL OR i.id = $2)
+ORDER BY i.registrado_em DESC, i.id DESC
+LIMIT $4 OFFSET $3
+`
+
+type ListarIndicacoesParams struct {
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	Deslocamento int32
+	Limite       int32
+}
+
+type ListarIndicacoesRow struct {
+	ID                   pgtype.UUID
+	IndicadoContatoID    pgtype.UUID
+	IndicadoNome         string
+	IndicadorContatoID   pgtype.UUID
+	IndicadorNome        string
+	TipoIndicador        string
+	Observacao           pgtype.Text
+	RegistradoPor        pgtype.UUID
+	RegistradoPeloAgente bool
+	RegistradoEm         pgtype.Timestamptz
+}
+
+func (q *Queries) ListarIndicacoes(ctx context.Context, arg ListarIndicacoesParams) ([]ListarIndicacoesRow, error) {
+	rows, err := q.db.Query(ctx, listarIndicacoes,
+		arg.TenantID,
+		arg.ID,
+		arg.Deslocamento,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarIndicacoesRow
+	for rows.Next() {
+		var i ListarIndicacoesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IndicadoContatoID,
+			&i.IndicadoNome,
+			&i.IndicadorContatoID,
+			&i.IndicadorNome,
+			&i.TipoIndicador,
+			&i.Observacao,
+			&i.RegistradoPor,
+			&i.RegistradoPeloAgente,
+			&i.RegistradoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const origemDosContatos = `-- name: OrigemDosContatos :many
+SELECT c.id AS contato_id,
+       (CASE WHEN i.id IS NOT NULL THEN 'indicacao' WHEN o.origem IS NOT NULL THEN 'link' ELSE 'direto' END)::text AS grupo,
+       (CASE WHEN i.id IS NOT NULL THEN COALESCE(NULLIF(ind.nome, ''), i.indicador_nome, '')
+             ELSE COALESCE(o.origem, '') END)::text AS detalhe,
+       (cc.contato_id IS NOT NULL)::boolean AS fechou
+FROM contatos c
+LEFT JOIN indicacoes i ON i.tenant_id = c.tenant_id AND i.indicado_contato_id = c.id
+LEFT JOIN contatos ind ON ind.tenant_id = i.tenant_id AND ind.id = i.indicador_contato_id
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = c.tenant_id AND cc.contato_id = c.id
+LEFT JOIN LATERAL (
+    SELECT cv.origem FROM conversas cv
+    WHERE cv.tenant_id = c.tenant_id AND cv.contato_id = c.id
+    ORDER BY cv.criada_em, cv.id LIMIT 1
+) o ON true
+WHERE c.tenant_id = $1 AND c.criado_em >= now() - make_interval(days => $2::int)
+`
+
+type OrigemDosContatosParams struct {
+	TenantID pgtype.UUID
+	Dias     int32
+}
+
+type OrigemDosContatosRow struct {
+	ContatoID pgtype.UUID
+	Grupo     string
+	Detalhe   string
+	Fechou    bool
+}
+
+// Cenários 2 a 4: uma linha por contato criado no período; indicação vence a fonte da conversa mais antiga.
+func (q *Queries) OrigemDosContatos(ctx context.Context, arg OrigemDosContatosParams) ([]OrigemDosContatosRow, error) {
+	rows, err := q.db.Query(ctx, origemDosContatos, arg.TenantID, arg.Dias)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrigemDosContatosRow
+	for rows.Next() {
+		var i OrigemDosContatosRow
+		if err := rows.Scan(
+			&i.ContatoID,
+			&i.Grupo,
+			&i.Detalhe,
+			&i.Fechou,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const quemMaisIndica = `-- name: QuemMaisIndica :many
+SELECT i.indicador_contato_id, COALESCE(NULLIF(ind.nome, ''), i.indicador_nome, '')::text AS nome, i.tipo_indicador,
+       count(*) AS indicacoes, count(cc.contato_id) AS fecharam, max(i.registrado_em)::timestamptz AS ultima
+FROM indicacoes i
+LEFT JOIN contatos ind ON ind.tenant_id = i.tenant_id AND ind.id = i.indicador_contato_id
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = i.tenant_id AND cc.contato_id = i.indicado_contato_id
+WHERE i.tenant_id = $1 AND i.registrado_em >= now() - make_interval(days => $2::int)
+GROUP BY 1, 2, 3
+ORDER BY indicacoes DESC, ultima DESC
+LIMIT 50
+`
+
+type QuemMaisIndicaParams struct {
+	TenantID pgtype.UUID
+	Dias     int32
+}
+
+type QuemMaisIndicaRow struct {
+	IndicadorContatoID pgtype.UUID
+	Nome               string
+	TipoIndicador      string
+	Indicacoes         int64
+	Fecharam           int64
+	Ultima             pgtype.Timestamptz
+}
+
+// Cenário 8: por indicador (contato ou nome) e tipo, do maior para o menor.
+func (q *Queries) QuemMaisIndica(ctx context.Context, arg QuemMaisIndicaParams) ([]QuemMaisIndicaRow, error) {
+	rows, err := q.db.Query(ctx, quemMaisIndica, arg.TenantID, arg.Dias)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QuemMaisIndicaRow
+	for rows.Next() {
+		var i QuemMaisIndicaRow
+		if err := rows.Scan(
+			&i.IndicadorContatoID,
+			&i.Nome,
+			&i.TipoIndicador,
+			&i.Indicacoes,
+			&i.Fecharam,
+			&i.Ultima,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const registrarIndicacao = `-- name: RegistrarIndicacao :one
+
+INSERT INTO indicacoes (tenant_id, indicado_contato_id, indicador_contato_id, indicador_nome, tipo_indicador,
+                        observacao, registrado_por, chave_idempotencia)
+VALUES ($1, $2, $3, $4,
+        $5, $6, $7, $8)
+ON CONFLICT DO NOTHING
+RETURNING id
+`
+
+type RegistrarIndicacaoParams struct {
+	TenantID           pgtype.UUID
+	IndicadoContatoID  pgtype.UUID
+	IndicadorContatoID pgtype.UUID
+	IndicadorNome      pgtype.Text
+	TipoIndicador      string
+	Observacao         pgtype.Text
+	RegistradoPor      pgtype.UUID
+	ChaveIdempotencia  pgtype.UUID
+}
+
+// Spec 037-A. Lê contatos, conversas e clientes_contatos só para contar (como o funil); a etapa vem de funil.
+// Cenários 7 e 21: sem conflito-alvo, tanto o indicado repetido quanto a chave repetida devolvem 0 linhas.
+func (q *Queries) RegistrarIndicacao(ctx context.Context, arg RegistrarIndicacaoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, registrarIndicacao,
+		arg.TenantID,
+		arg.IndicadoContatoID,
+		arg.IndicadorContatoID,
+		arg.IndicadorNome,
+		arg.TipoIndicador,
+		arg.Observacao,
+		arg.RegistradoPor,
+		arg.ChaveIdempotencia,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }

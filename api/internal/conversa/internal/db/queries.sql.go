@@ -736,7 +736,7 @@ SELECT id, tenant_id, contato_id, tipo, conteudo, enviada_em, nome FROM (
       AND NOT EXISTS (SELECT 1 FROM bi_mensagens_lidas l WHERE l.tenant_id = m.tenant_id AND l.mensagem_id = m.id)
 ) e
 WHERE ordem <= $1::bigint
-ORDER BY enviada_em, id
+ORDER BY ordem, enviada_em, id -- a 1ª de cada escritório antes da 2ª de qualquer um: o limite não deixa ninguém de fora
 LIMIT $2
 `
 
