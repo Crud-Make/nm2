@@ -24,6 +24,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/calculo"
 	"github.com/Crud-Make/nm2/api/internal/captacao"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
+	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/conexao"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/contato"
@@ -31,6 +32,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/funil"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
+	"github.com/Crud-Make/nm2/api/internal/marketing"
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
@@ -147,7 +149,7 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	todas = append(todas, contato.RotasCPF(usuarios.Validador(), pool, chaveCPF)...)
 	todas = append(todas, conversa.RotasCPF(usuarios.Validador(), pool, chaveCPF)...)
 	todas = append(todas, processo.RotasConsulta(usuarios.Validador(), pool)...)
-	todas = append(todas, calculo.Rotas(usuarios.Validador(), pool)...)
+	todas = append(todas, append(calculo.Rotas(usuarios.Validador(), pool), chat.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)...)
 
 	todas = append(todas, midias.Rotas(usuarios.Validador())...)
 	c, err := cifra.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32)))
@@ -179,7 +181,7 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	todas = append(todas, hub.Rotas(t.Context(), usuarios.Validador())...)
 	todas = append(todas, aviso.Rotas(usuarios.Validador(), pool)...)
 	todas = append(todas, orquestrador.New(pool, conversas).Rotas(usuarios.Validador())...)
-	todas = append(todas, chaves.New(pool, c, nil, http.DefaultClient).Rotas(usuarios.Validador())...)
+	todas = append(append(todas, chaves.New(pool, c, nil, http.DefaultClient).Rotas(usuarios.Validador())...), marketing.Rotas(usuarios.Validador(), pool)...)
 	todas = append(todas, webhook.New(pool, c, nil).Rotas(usuarios.Validador())...)
 	automacoes, err := automacao.New(pool, acao.New(pool, conversas), usuarios.Nomes)
 	if err != nil {
