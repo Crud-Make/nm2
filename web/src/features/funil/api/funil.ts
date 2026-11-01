@@ -1,0 +1,76 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { cliente } from "@/api/cliente";
+import { ErroDaApi, ehStatus, exigir } from "@/api/erro";
+import type { paths } from "@/api/esquema";
+
+type Quadro = paths["/v1/funil"]["get"]["responses"]["200"]["content"]["application/json"];
+export type ColunaFunil = Quadro["colunas"][number];
+export type CartaoFunil = ColunaFunil["cartoes"][number];
+
+const CHAVE = ["funil", "quadro"] as const;
+
+interface Pedido {
+  contatoId: string;
+  de: string;
+  para: string;
+  chave: string;
+}
+
+function texto(corpo: object, chave: "detail" | "title"): string | undefined {
+  if (!(chave in corpo)) return undefined;
+  const valor: unknown = Reflect.get(corpo, chave);
+  return typeof valor === "string" && valor !== "" ? valor : undefined;
+}
+
+function motivoDe(corpo: unknown): string | undefined {
+  if (typeof corpo !== "object" || corpo === null) return undefined;
+  return texto(corpo, "detail") ?? texto(corpo, "title");
+}
+
+export function textoDoMover(erro: unknown): string {
+  if (ehStatus(erro, 409)) return "Este contato já mudou de etapa";
+  if (erro instanceof ErroDaApi && erro.titulo !== undefined) {
+    return `Não foi possível mover: ${erro.titulo}`;
+  }
+  return "Não foi possível mover: tente de novo";
+}
+
+async function lerQuadro(busca: string | undefined) {
+  const params = busca === undefined ? {} : { query: { busca } };
+  return exigir(await cliente.GET("/v1/funil", { params }), "ver o funil");
+}
+
+export function useQuadro(busca: string) {
+  const termo = busca === "" ? undefined : busca;
+  return useQuery({
+    queryKey: [...CHAVE, termo ?? ""],
+    queryFn: () => lerQuadro(termo),
+    placeholderData: keepPreviousData,
+  });
+}
+
+async function mover(pedido: Pedido) {
+  const { data, error, response } = await cliente.POST("/v1/contatos/{id}/etapa-funil", {
+    params: {
+      path: { id: pedido.contatoId },
+      header: { "Idempotency-Key": pedido.chave },
+    },
+    body: { de: pedido.de, para: pedido.para },
+  });
+  if (data === undefined) throw new ErroDaApi(response.status, motivoDe(error), "mover etapa");
+  return data;
+}
+
+export function useMoverEtapa() {
+  const queryClient = useQueryClient();
+  const reler = () => queryClient.invalidateQueries({ queryKey: ["funil"] });
+  return useMutation({
+    mutationFn: mover,
+    onSuccess: reler,
+    onError: (erro) => {
+      // a etapa que a tela viu já não vale (spec 036, item 11)
+      if (ehStatus(erro, 409)) void reler();
+    },
+  });
+}
