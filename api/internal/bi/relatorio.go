@@ -11,18 +11,17 @@ import (
 )
 
 // Relatorio tem os campos do RelatorioSemanal do NM ONE em camelCase. Bloco de módulo ainda não migrado vai null,
-// nunca zero (spec 039, cenário "módulo ainda não migrado"): funil espera a 036 (039-C); fatos e as três listas que
-// dependem deles esperam a 039-B.
+// nunca zero (spec 039, cenário "módulo ainda não migrado"): funil espera a 036 (039-C).
 type Relatorio struct {
 	Inicio string `json:"inicio"`
 	Fim    string `json:"fim"`
 	// RespostasConfiaveisDesde é sempre null: o NM 2.0 registra as respostas desde o primeiro dia (item 4).
-	RespostasConfiaveisDesde *string   `json:"respostasConfiaveisDesde"`
-	Movimento                Movimento `json:"movimento"`
-	Funil                    any       `json:"funil"`
-	Fatos                    any       `json:"fatos"`
-	FatosTotal               any       `json:"fatosTotal"`
-	Atencao                  Atencao   `json:"atencao"`
+	RespostasConfiaveisDesde *string       `json:"respostasConfiaveisDesde"`
+	Movimento                Movimento     `json:"movimento"`
+	Funil                    any           `json:"funil"`
+	Fatos                    []FatoContado `json:"fatos"`
+	FatosTotal               int64         `json:"fatosTotal"`
+	Atencao                  Atencao       `json:"atencao"`
 }
 
 // Movimento é o do WhatsApp e do Instagram, cada número com a semana anterior (item 3).
@@ -36,7 +35,7 @@ type Movimento struct {
 	ConversasAtivas    int64 `json:"conversasAtivas"`
 }
 
-// Atencao é o "Precisa de alguém" (item 7); lista nil vai null (bloco da 039-B).
+// Atencao é o "Precisa de alguém" (item 7).
 type Atencao struct {
 	SemResposta       []Contato `json:"semResposta"`
 	Reclamaram        []Contato `json:"reclamaram"`
@@ -68,10 +67,14 @@ func (m *Modulo) RelatorioDaSemana(ctx context.Context, tenant pgtype.UUID, s Se
 			ContatoID: p.ContatoID.String(), ConversaID: p.ConversaID.String(), Nome: p.Nome, Quando: p.Quando,
 		})
 	}
-	return Relatorio{
+	rel := Relatorio{
 		Inicio: s.Data(), Fim: s.Fim().AddDate(0, 0, -1).Format(time.DateOnly),
 		Movimento: mov, Atencao: Atencao{SemResposta: semResposta},
-	}, nil
+	}
+	if err := m.preencherFatos(ctx, tenant, s, &rel); err != nil {
+		return Relatorio{}, err
+	}
+	return rel, nil
 }
 
 func (m *Modulo) movimento(ctx context.Context, tenant pgtype.UUID, s Semana) (Movimento, error) {

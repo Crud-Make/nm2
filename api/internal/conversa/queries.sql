@@ -807,3 +807,18 @@ WHERE m.tenant_id = sqlc.arg(tenant_id)
 GROUP BY 1
 ORDER BY 1 DESC
 LIMIT 26;
+
+-- name: EntradasParaOBI :many
+-- Spec 039-B, job le-conversas: leitura declarada para o bi. As mensagens reais de entrada dos últimos 30 dias (o fato
+-- expira em 30, item 7) ainda sem linha em bi_mensagens_lidas (dono: bi), das mais antigas. Exceção de tenant: é a
+-- lista do job, de todos os escritórios; não devolve segredo. Lê contatos (dono: contato) só para o nome, que o bi tarja.
+SELECT m.id, m.tenant_id, c.contato_id, m.tipo, m.conteudo, m.enviada_em, ct.nome
+FROM mensagens m
+JOIN conversas c ON c.tenant_id = m.tenant_id AND c.id = m.conversa_id
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE m.direcao = 'entrada'
+  AND m.enviada_em > now() - interval '30 days'
+  AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive', 'button')
+  AND NOT EXISTS (SELECT 1 FROM bi_mensagens_lidas l WHERE l.tenant_id = m.tenant_id AND l.mensagem_id = m.id)
+ORDER BY m.enviada_em, m.id
+LIMIT sqlc.arg(limite);

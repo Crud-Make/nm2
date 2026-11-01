@@ -44,7 +44,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	river.AddWorker(workers, processo.NewAvisador(pool))
 	river.AddWorker(workers, calculo.NewImportador(pool, calculo.Bacen{URL: calculo.URLBacen, Client: http.DefaultClient}))
 	periodicos = append(periodicos, conversa.PresasPeriodico(), whatsapp.SincronizarPeriodico(), webhook.LimpezaPeriodica(),
-		processo.AvisoPeriodico(), agente.CobrancaPeriodica(), calculo.ImportacaoPeriodica())
+		processo.AvisoPeriodico(), agente.CobrancaPeriodica(), calculo.ImportacaoPeriodica(), ligarBI(cfg, workers, pool, m.modelo))
 	periodicos = append(periodicos, append(ligarAutomacao(workers, pool, m.automacao), ligarEventos(workers, pool, m.conversas)...)...)
 	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}, webhook.Fila: {MaxWorkers: 5}},

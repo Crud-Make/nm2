@@ -91,6 +91,12 @@ type Aviso struct {
 	ResolvidoPor pgtype.UUID
 }
 
+type BiMensagensLida struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+	LidaEm     pgtype.Timestamptz
+}
+
 type BloqueiosContato struct {
 	ID         pgtype.UUID
 	TenantID   pgtype.UUID
@@ -493,6 +499,22 @@ type ExecucoesAutomacao struct {
 	Tentativas   int32
 	CriadaEm     pgtype.Timestamptz
 	AtualizadaEm pgtype.Timestamptz
+}
+
+type FatosConversa struct {
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+	ContatoID   pgtype.UUID
+	MensagemID  pgtype.UUID
+	Tipo        string
+	Resumo      string
+	Dados       []byte
+	Confianca   string
+	Situacao    string
+	AplicadoEm  pgtype.Timestamptz
+	AplicadoPor pgtype.UUID
+	OcorreuEm   pgtype.Timestamptz
+	CriadoEm    pgtype.Timestamptz
 }
 
 type FavoritoProducao struct {

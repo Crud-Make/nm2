@@ -34,9 +34,16 @@ func resumoDaSemana(r Relatorio) string {
 		fmt.Sprintf("Conversas movimentadas: %d", m.ConversasAtivas),
 		"",
 		fmt.Sprintf("Ficaram sem resposta: %d", len(r.Atencao.SemResposta)),
+		fmt.Sprintf("Perguntaram do processo: %d", len(r.Atencao.DuvidaAberta)),
+		fmt.Sprintf("Prometeram pagar e a data passou: %d", len(r.Atencao.PagamentoAtrasado)),
+		fmt.Sprintf("Reclamaram nos últimos 30 dias, sem resposta depois: %d", len(r.Atencao.Reclamaram)),
 		"",
 		"Funil (contratos fechados, em andamento, parados): ainda não disponível",
-		"Fatos anotados pela IA, dúvidas do processo, pagamentos atrasados e reclamações: ainda não disponível",
+		"",
+		fmt.Sprintf("Fatos anotados pela IA na semana: %d", r.FatosTotal),
+	}
+	for _, f := range r.Fatos {
+		linhas = append(linhas, fmt.Sprintf("- %s: %d", f.Tipo, f.Total))
 	}
 	return strings.Join(linhas, "\n")
 }

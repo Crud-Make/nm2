@@ -723,6 +723,60 @@ func (q *Queries) DevolverConversa(ctx context.Context, arg DevolverConversaPara
 	return id, err
 }
 
+const entradasParaOBI = `-- name: EntradasParaOBI :many
+SELECT m.id, m.tenant_id, c.contato_id, m.tipo, m.conteudo, m.enviada_em, ct.nome
+FROM mensagens m
+JOIN conversas c ON c.tenant_id = m.tenant_id AND c.id = m.conversa_id
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE m.direcao = 'entrada'
+  AND m.enviada_em > now() - interval '30 days'
+  AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive', 'button')
+  AND NOT EXISTS (SELECT 1 FROM bi_mensagens_lidas l WHERE l.tenant_id = m.tenant_id AND l.mensagem_id = m.id)
+ORDER BY m.enviada_em, m.id
+LIMIT $1
+`
+
+type EntradasParaOBIRow struct {
+	ID        pgtype.UUID
+	TenantID  pgtype.UUID
+	ContatoID pgtype.UUID
+	Tipo      string
+	Conteudo  []byte
+	EnviadaEm pgtype.Timestamptz
+	Nome      string
+}
+
+// Spec 039-B, job le-conversas: leitura declarada para o bi. As mensagens reais de entrada dos últimos 30 dias (o fato
+// expira em 30, item 7) ainda sem linha em bi_mensagens_lidas (dono: bi), das mais antigas. Exceção de tenant: é a
+// lista do job, de todos os escritórios; não devolve segredo. Lê contatos (dono: contato) só para o nome, que o bi tarja.
+func (q *Queries) EntradasParaOBI(ctx context.Context, limite int32) ([]EntradasParaOBIRow, error) {
+	rows, err := q.db.Query(ctx, entradasParaOBI, limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EntradasParaOBIRow
+	for rows.Next() {
+		var i EntradasParaOBIRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ContatoID,
+			&i.Tipo,
+			&i.Conteudo,
+			&i.EnviadaEm,
+			&i.Nome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const existeEntradaDepois = `-- name: ExisteEntradaDepois :one
 SELECT EXISTS (
     SELECT 1 FROM mensagens

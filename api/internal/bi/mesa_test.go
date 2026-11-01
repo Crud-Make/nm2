@@ -49,6 +49,7 @@ type mesa struct {
 	h        http.Handler
 	pool     *pgxpool.Pool
 	modelo   *modeloFalso
+	mod      *Modulo
 	tenant   map[string]pgtype.UUID
 	estouro  bool
 	somado   float64
@@ -73,6 +74,7 @@ func novaMesa(t *testing.T) *mesa {
 		},
 	})
 	mod.agora = func() time.Time { return quando("2026-10-29 10:00") }
+	m.mod = mod
 	m.h = servidor.New(m.pool, "teste", mod.Rotas(s)...)
 	return m
 }
