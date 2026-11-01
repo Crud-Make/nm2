@@ -3,7 +3,7 @@ import { createRoute, useNavigate } from "@tanstack/react-router";
 import { validarBuscaDeProcessos } from "@/features/processos";
 import { PaginaDoMinutoNM } from "@/features/minutonm";
 import { EditorDaMinuta } from "@/features/minutonm/editor";
-import { TelaDaControladoria } from "@/features/controladoria";
+import { TelaDaControladoria, TelaDaPasta } from "@/features/controladoria";
 import { PaginaDaAudiencia, TelaDeAudiencias } from "@/features/audiencias";
 import { TelaDeProducao, validarOrigemDaPeca } from "@/features/producao-juridica";
 import { TelaDeCalculos } from "@/features/calculos";
@@ -51,7 +51,24 @@ const controladoria = createRoute({
   path: "/controladoria",
   component: function RotaControladoria() {
     const { usuario } = controladoria.useRouteContext();
-    return <TelaDaControladoria admin={usuario.papel === "admin"} />;
+    const navegar = useNavigate();
+    return (
+      <TelaDaControladoria
+        admin={usuario.papel === "admin"}
+        aoAbrir={(id) => void navegar({ to: "/controladoria/$id", params: { id } })}
+      />
+    );
+  },
+});
+
+// a pasta do cliente (spec 031-B)
+const pastaDoCliente = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/controladoria/$id",
+  component: function RotaPastaDoCliente() {
+    const { id } = pastaDoCliente.useParams();
+    const navegar = useNavigate();
+    return <TelaDaPasta key={id} id={id} aoVoltar={() => void navegar({ to: "/controladoria" })} />;
   },
 });
 
@@ -102,6 +119,7 @@ export const rotasDoJuridico = [
   minutonm,
   editorDaMinuta,
   controladoria,
+  pastaDoCliente,
   audiencias,
   audiencia,
   producao,

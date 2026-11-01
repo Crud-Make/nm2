@@ -2,21 +2,26 @@ import { cn } from "cn";
 import type { ReactNode } from "react";
 
 import type { PastaDaCarteira } from "../api/clientes";
-import { AREAS, estiloDoStatus, formatarDocumento, iniciais } from "../estilos";
+import { AREAS, formatarDocumento, iniciais } from "../estilos";
 import { Icone } from "./icones";
+import { TrocaDeStatus } from "./troca-de-status";
 
-// a bolinha diz onde a pasta está; trocar o status pela bolinha chega com a pasta (031-B, cenário 17)
-export function BolinhaDeStatus({ pasta }: { pasta: PastaDaCarteira }) {
-  const estilo = estiloDoStatus(pasta.status);
+// o nome abre a pasta (031-B)
+function NomeQueAbre({ pasta, aoAbrir, classe }: PropsDaLinha & { classe: string }) {
   return (
-    <span
-      title={estilo.rotulo}
-      aria-label={`Status de ${pasta.nome}: ${estilo.rotulo}`}
-      className={cn("grid size-7 shrink-0 place-items-center rounded-full", estilo.disco)}
+    <button
+      type="button"
+      onClick={() => aoAbrir(pasta.id)}
+      className={cn("truncate text-left hover:underline", classe)}
     >
-      <Icone nome={estilo.icone} classe="size-3.5" />
-    </span>
+      {pasta.nome}
+    </button>
   );
+}
+
+interface PropsDaLinha {
+  pasta: PastaDaCarteira;
+  aoAbrir: (id: string) => void;
 }
 
 function Responsaveis({ pasta }: { pasta: PastaDaCarteira }) {
@@ -61,15 +66,19 @@ function ChipDocumentos() {
   );
 }
 
-export function LinhaDaPasta({ pasta, menu }: { pasta: PastaDaCarteira; menu: ReactNode }) {
+export function LinhaDaPasta({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: ReactNode }) {
   const area = AREAS[pasta.area];
   return (
     <li className="group relative flex items-center gap-3 px-4 py-2.5 hover:bg-pairar">
       <span
         className={cn("absolute inset-y-1.5 left-0 w-[2px] rounded-full opacity-70", area.trilho)}
       />
-      <BolinhaDeStatus pasta={pasta} />
-      <span className="max-w-[240px] shrink-0 truncate text-sm font-medium">{pasta.nome}</span>
+      <TrocaDeStatus id={pasta.id} nome={pasta.nome} status={pasta.status} />
+      <NomeQueAbre
+        pasta={pasta}
+        aoAbrir={aoAbrir}
+        classe="max-w-[240px] shrink-0 text-sm font-medium"
+      />
       <span className="hidden min-w-0 flex-1 items-center gap-1.5 truncate text-[11px] text-muted-foreground lg:flex">
         <Icone nome={area.icone} classe={cn("size-3 shrink-0", area.texto)} />
         <span className="truncate">{area.rotulo}</span>
@@ -96,15 +105,19 @@ export function LinhaDaPasta({ pasta, menu }: { pasta: PastaDaCarteira; menu: Re
 }
 
 // a pasta na cor da área, em camadas como uma de papel; sem vidro nem degradê (telas.md)
-export function PastaNaGrade({ pasta, menu }: { pasta: PastaDaCarteira; menu: ReactNode }) {
+export function PastaNaGrade({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: ReactNode }) {
   const area = AREAS[pasta.area];
   return (
     <li className="group flex flex-col gap-2.5">
       <DesenhoDaPasta fundo={area.fundo} />
       <div className="flex items-start gap-2 px-0.5">
-        <BolinhaDeStatus pasta={pasta} />
+        <TrocaDeStatus id={pasta.id} nome={pasta.nome} status={pasta.status} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm leading-tight font-medium">{pasta.nome}</p>
+          <NomeQueAbre
+            pasta={pasta}
+            aoAbrir={aoAbrir}
+            classe="block w-full text-sm leading-tight font-medium"
+          />
           <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground">
             <Icone nome={area.icone} classe={cn("size-3 shrink-0", area.texto)} />
             {area.rotulo}
