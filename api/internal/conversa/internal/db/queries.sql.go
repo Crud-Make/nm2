@@ -2013,6 +2013,40 @@ func (q *Queries) MensagensDoTurno(ctx context.Context, arg MensagensDoTurnoPara
 	return items, nil
 }
 
+const movimentoDoPeriodo = `-- name: MovimentoDoPeriodo :one
+SELECT count(*) FILTER (WHERE m.direcao = 'entrada')::bigint AS recebidas,
+       count(*) FILTER (WHERE m.direcao = 'saida')::bigint AS enviadas,
+       count(DISTINCT m.conversa_id)::bigint AS conversas
+FROM mensagens m
+WHERE m.tenant_id = $1
+  AND m.enviada_em >= $2::timestamptz AND m.enviada_em < $3::timestamptz
+  AND m.direcao IN ('entrada', 'saida')
+  AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                 'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+  AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+`
+
+type MovimentoDoPeriodoParams struct {
+	TenantID pgtype.UUID
+	Inicio   pgtype.Timestamptz
+	Fim      pgtype.Timestamptz
+}
+
+type MovimentoDoPeriodoRow struct {
+	Recebidas int64
+	Enviadas  int64
+	Conversas int64
+}
+
+// Spec 039-A, item 3: mensagens reais do período [inicio, fim) pelo horário da Meta (enviada_em); a lista positiva é a
+// mesma da caixa (spec 015, item 6), para registro do sistema e envio que falhou não contarem.
+func (q *Queries) MovimentoDoPeriodo(ctx context.Context, arg MovimentoDoPeriodoParams) (MovimentoDoPeriodoRow, error) {
+	row := q.db.QueryRow(ctx, movimentoDoPeriodo, arg.TenantID, arg.Inicio, arg.Fim)
+	var i MovimentoDoPeriodoRow
+	err := row.Scan(&i.Recebidas, &i.Enviadas, &i.Conversas)
+	return i, err
+}
+
 const passarAoHumano = `-- name: PassarAoHumano :many
 UPDATE conversas
 SET atendimento = 'aguardando_humano', motivo = $1, aguardando_desde = now()
@@ -2162,6 +2196,110 @@ func (q *Queries) RetomarFalhou(ctx context.Context, arg RetomarFalhouParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const semRespostaNoPeriodo = `-- name: SemRespostaNoPeriodo :many
+SELECT c.id AS conversa_id, c.contato_id, COALESCE(NULLIF(ct.nome, ''), ct.id_externo)::text AS nome,
+       ue.enviada_em AS quando
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+JOIN LATERAL (
+    SELECT m.enviada_em FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id AND m.direcao = 'entrada'
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ue ON true
+WHERE c.tenant_id = $1
+  AND ue.enviada_em >= $2::timestamptz AND ue.enviada_em < $3::timestamptz
+  AND NOT EXISTS (
+    SELECT 1 FROM mensagens s
+    WHERE s.tenant_id = c.tenant_id AND s.conversa_id = c.id AND s.direcao = 'saida' AND s.enviada_em > ue.enviada_em
+      AND s.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND s.status IN ('na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada'))
+ORDER BY ue.enviada_em DESC, c.id
+LIMIT 500
+`
+
+type SemRespostaNoPeriodoParams struct {
+	TenantID pgtype.UUID
+	Inicio   pgtype.Timestamptz
+	Fim      pgtype.Timestamptz
+}
+
+type SemRespostaNoPeriodoRow struct {
+	ConversaID pgtype.UUID
+	ContatoID  pgtype.UUID
+	Nome       string
+	Quando     pgtype.Timestamptz
+}
+
+// Spec 039-A, item 7: a última mensagem real do cliente caiu no período e nenhuma saída real veio depois; qualquer
+// saída conta, da IA ou de pessoa (Thiago, 31/10). Lê contatos (dono: contato) só para o nome, como a caixa.
+func (q *Queries) SemRespostaNoPeriodo(ctx context.Context, arg SemRespostaNoPeriodoParams) ([]SemRespostaNoPeriodoRow, error) {
+	rows, err := q.db.Query(ctx, semRespostaNoPeriodo, arg.TenantID, arg.Inicio, arg.Fim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SemRespostaNoPeriodoRow
+	for rows.Next() {
+		var i SemRespostaNoPeriodoRow
+		if err := rows.Scan(
+			&i.ConversaID,
+			&i.ContatoID,
+			&i.Nome,
+			&i.Quando,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const semanasComMensagem = `-- name: SemanasComMensagem :many
+SELECT date_trunc('week', m.enviada_em AT TIME ZONE 'America/Sao_Paulo')::date AS semana, count(*)::bigint AS mensagens
+FROM mensagens m
+WHERE m.tenant_id = $1
+  AND m.direcao IN ('entrada', 'saida')
+  AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                 'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+  AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+GROUP BY 1
+ORDER BY 1 DESC
+LIMIT 26
+`
+
+type SemanasComMensagemRow struct {
+	Semana    pgtype.Date
+	Mensagens int64
+}
+
+// Spec 039-A, item 2: as 26 últimas semanas (segunda a domingo em São Paulo) com mensagem real.
+func (q *Queries) SemanasComMensagem(ctx context.Context, tenantID pgtype.UUID) ([]SemanasComMensagemRow, error) {
+	rows, err := q.db.Query(ctx, semanasComMensagem, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SemanasComMensagemRow
+	for rows.Next() {
+		var i SemanasComMensagemRow
+		if err := rows.Scan(&i.Semana, &i.Mensagens); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const soltarAgente = `-- name: SoltarAgente :one

@@ -65,6 +65,7 @@ function montar({
       tela("/conexoes"),
       tela("/templates"),
       tela("/chaves"),
+      tela("/equipe"),
     ]),
     history: createMemoryHistory({ initialEntries: [rota] }),
   });
@@ -79,7 +80,6 @@ const escondidos = [
   "Marketing e Vendas",
   "Financeiro",
   "Business Intelligence",
-  "Equipe",
 ];
 
 beforeEach(() => localStorage.clear());
@@ -108,6 +108,7 @@ describe("Menu lateral do NM ONE", () => {
     expect(screen.getByRole("button", { name: "Conta de Ana Lima" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Mudar para o tema escuro" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Conexões" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Equipe" })).toBeNull();
     for (const nome of escondidos) expect(screen.queryByText(nome)).toBeNull();
   });
 
@@ -117,6 +118,8 @@ describe("Menu lateral do NM ONE", () => {
     expect(screen.queryByRole("link", { name: "Processos" })).toBeNull();
     expect(screen.queryByRole("link", { name: "MinutoNM" })).toBeNull();
     expect(screen.getByRole("link", { name: "Caixa de entrada" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Equipe" })).toBeTruthy();
+    expect(screen.getByText("Gestão")).toBeTruthy();
     expect(localStorage.getItem(CHAVE_AMBIENTE)).toBe("empresarial");
     cleanup();
     montar();
@@ -124,6 +127,7 @@ describe("Menu lateral do NM ONE", () => {
       (await screen.findByRole("tab", { name: "Empresarial" })).getAttribute("aria-selected"),
     ).toBe("true");
     expect(screen.queryByRole("link", { name: "Processos" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Equipe" })).toBeTruthy();
   });
 
   it("com o armazenamento bloqueado abre no Jurídico e a troca não quebra", async () => {
@@ -160,6 +164,15 @@ describe("endereço, configurações e conta", () => {
     const processos = await screen.findByRole("link", { name: "Processos" });
     expect(processos.getAttribute("data-status")).toBe("active");
     expect(screen.getByRole("tab", { name: "Jurídico" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+  });
+
+  it("abrir Equipe pelo endereço marca o item e vai para o Empresarial", async () => {
+    montar({ rota: "/equipe" });
+    const equipe = await screen.findByRole("link", { name: "Equipe" });
+    expect(equipe.getAttribute("data-status")).toBe("active");
+    expect(screen.getByRole("tab", { name: "Empresarial" }).getAttribute("aria-selected")).toBe(
       "true",
     );
   });

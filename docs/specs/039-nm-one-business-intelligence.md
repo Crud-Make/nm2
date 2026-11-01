@@ -216,11 +216,11 @@ Rotas novas, todas `x-auth: sessao`, `x-tenant: sessao`, `x-papel: atendente`.
 
 | Rota | `x-agente` |
 |---|---|
-| `GET /v1/bi/semanas` | `ferramenta: bi_semanas`, `autonomia: livre`, `descricao: "semanas com movimento, para escolher qual ler"`, `evento: nenhum` |
-| `GET /v1/bi/semana` | `ferramenta: bi_relatorio_semana`, `autonomia: livre`, `descricao: "números da semana e quem precisa de alguém, sem texto de mensagem"`, `evento: nenhum` |
+| `GET /v1/bi/semanas` | `ferramenta: bi_semanas`, `autonomia: executar`, `descricao: "semanas com movimento, para escolher qual ler"`, `evento: nenhum` |
+| `GET /v1/bi/semana` | `ferramenta: bi_relatorio_semana`, `autonomia: executar`, `descricao: "números da semana e quem precisa de alguém, sem texto de mensagem"`, `evento: nenhum` |
 | `POST /v1/bi/semana/leitura` | `nao`; `x-agente-motivo: "cada leitura custa IA e só acontece sob clique do dono"` |
-| `GET /v1/bi/pos-venda` | `ferramenta: bi_pos_venda`, `autonomia: livre`, `descricao: "clientes a contatar no pós-venda dentro da janela"`, `evento: nenhum` |
-| `POST /v1/bi/pos-venda/contatos` | `ferramenta: bi_registrar_contato`, `autonomia: livre`, `descricao: "registra que o cliente foi contatado numa ocasião do pós-venda"`, `evento: pos_venda.contato_registrado.v1` |
+| `GET /v1/bi/pos-venda` | `ferramenta: bi_pos_venda`, `autonomia: executar`, `descricao: "clientes a contatar no pós-venda dentro da janela"`, `evento: nenhum` |
+| `POST /v1/bi/pos-venda/contatos` | `ferramenta: bi_registrar_contato`, `autonomia: executar`, `descricao: "registra que o cliente foi contatado numa ocasião do pós-venda"`, `evento: pos_venda.contato_registrado.v1` |
 
 - `x-limites`: leitura da semana 10/min por tenant e teto da 023; `x-externos`: provedor de IA.
 - Resposta em `camelCase` com os mesmos campos de `RelatorioSemanal` e `PainelPosVenda` (`useRelatorioSemanal.ts:19-46`,
