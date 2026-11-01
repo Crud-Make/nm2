@@ -54,7 +54,8 @@ func TestCriarPeloAgente(t *testing.T) {
 	}
 }
 
-// Para a 045-B: a chave vale por tenant e por origem; vínculo de outro tenant e descrição fora do limite não gravam;
+// Para a 045-B: a chave vale por tenant e é do fato, de qualquer agente (o prazo chega pelo prazo criado, pelo
+// vencendo e pela R2); vínculo de outro tenant e descrição fora do limite não gravam;
 // o rollback de quem chamou não deixa tarefa nem evento.
 func TestCriarPeloAgente_Bordas(t *testing.T) {
 	m := novaMesa(t)
@@ -76,8 +77,8 @@ func TestCriarPeloAgente_Bordas(t *testing.T) {
 	outra := base
 	outra.Origem = OrigemAgenteProcessos
 	idOutra, errOutra := criarEm(m.tenant["a"], outra, true)
-	if errA != nil || errB != nil || errOutra != nil || idA == idB || idA == idOutra {
-		t.Fatalf("A %v %v, B %v %v, outra origem %v %v: quero três tarefas", idA, errA, idB, errB, idOutra, errOutra)
+	if errA != nil || errB != nil || errOutra != nil || idA == idB || idA != idOutra {
+		t.Fatalf("A %v %v, B %v %v, outra origem %v %v: quero uma por tenant, a mesma para o outro agente", idA, errA, idB, errB, idOutra, errOutra)
 	}
 	vinculoDoB := base
 	vinculoDoB.ChaveOrigem, vinculoDoB.ClienteID = "prazo:2", m.pcli["b"]
