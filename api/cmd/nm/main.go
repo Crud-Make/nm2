@@ -23,15 +23,12 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/calculo"
 	"github.com/Crud-Make/nm2/api/internal/captacao"
-	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/conexao"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
-	"github.com/Crud-Make/nm2/api/internal/financeiro"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
-	"github.com/Crud-Make/nm2/api/internal/marketing"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
@@ -207,9 +204,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, producao.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 	rotas = append(rotas, audiencia.Rotas(usuarios.Validador(), pool)...)
 	rotas = append(rotas, tarefa.Rotas(usuarios.Validador(), pool, tarefa.Donos{Nomes: usuarios.Nomes})...)
-	rotas = append(rotas, financeiro.Rotas(usuarios.Validador(), pool)...)
-	rotas = append(rotas, marketing.Rotas(usuarios.Validador(), pool)...)
-	rotas = append(rotas, chat.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
+	rotas = append(rotas, rotasDoEmpresarial(usuarios, pool)...)
 	rotas = append(rotas, contato.RotasCPF(usuarios.Validador(), pool, m.chaveCPF)...)
 	rotas = append(rotas, conversa.RotasCPF(usuarios.Validador(), pool, m.chaveCPF)...)
 	rotas = append(rotas, processo.RotasConsulta(usuarios.Validador(), pool)...)

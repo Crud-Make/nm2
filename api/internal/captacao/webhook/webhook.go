@@ -32,10 +32,11 @@ const (
 	ReuniaoMarcada        Evento = "reuniao.marcada"
 	ReuniaoDesmarcada     Evento = "reuniao.desmarcada"
 	ConversaPassadaHumano Evento = "conversa.passada_humano"
+	ContatoEtapaMudou     Evento = "contato.etapa_mudou"
 	eventoTeste           Evento = "teste.v1"
 )
 
-var eventos = []Evento{LeadRecebido, MensagemRecebida, MensagemEnviada, ReuniaoMarcada, ReuniaoDesmarcada, ConversaPassadaHumano}
+var eventos = []Evento{LeadRecebido, MensagemRecebida, MensagemEnviada, ReuniaoMarcada, ReuniaoDesmarcada, ConversaPassadaHumano, ContatoEtapaMudou}
 
 func eventosValidos(es []string) bool {
 	if len(es) == 0 {

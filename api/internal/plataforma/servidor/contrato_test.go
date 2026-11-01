@@ -31,6 +31,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/financeiro"
+	"github.com/Crud-Make/nm2/api/internal/funil"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/marketing"
 	"github.com/Crud-Make/nm2/api/internal/midia"
@@ -136,6 +137,7 @@ func rotasDoJuridico(usuarios *usuario.Modulo, pool *pgxpool.Pool) []rota.Rota {
 // no limite de tamanho de função conforme os módulos chegam.
 func rotasDoEmpresarial(usuarios *usuario.Modulo, pool *pgxpool.Pool) []rota.Rota {
 	todas := financeiro.Rotas(usuarios.Validador(), pool)
+	todas = append(todas, funil.Rotas(usuarios.Validador(), pool)...)
 	todas = append(todas, marketing.Rotas(usuarios.Validador(), pool)...)
 	return append(todas, chat.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 }
