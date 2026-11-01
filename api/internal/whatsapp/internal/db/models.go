@@ -126,6 +126,70 @@ type CanaisWhatsapp struct {
 	NumeroExibido   pgtype.Text
 }
 
+type ChatAnexo struct {
+	TenantID        pgtype.UUID
+	ID              pgtype.UUID
+	MensagemID      pgtype.UUID
+	Caminho         string
+	NomeArquivo     string
+	Mime            string
+	Tamanho         int64
+	DuracaoSegundos pgtype.Int4
+	Sha256          string
+	CriadoEm        pgtype.Timestamptz
+}
+
+type ChatConversa struct {
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	Tipo         string
+	Nome         pgtype.Text
+	Descricao    pgtype.Text
+	CapaMidia    pgtype.Text
+	Publico      bool
+	Prioridade   string
+	ClienteID    pgtype.UUID
+	ProcessoID   pgtype.UUID
+	DaPasta      bool
+	ParDireto    pgtype.Text
+	EncerraEm    pgtype.Timestamptz
+	ArquivadaEm  pgtype.Timestamptz
+	CriadoPor    pgtype.UUID
+	CriadaEm     pgtype.Timestamptz
+	AtualizadaEm pgtype.Timestamptz
+}
+
+type ChatMensagen struct {
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+	ConversaID  pgtype.UUID
+	AutorID     pgtype.UUID
+	Texto       string
+	Tipo        string
+	RespostaAID pgtype.UUID
+	Mencionados []pgtype.UUID
+	IDCliente   pgtype.UUID
+	CriadaEm    pgtype.Timestamptz
+}
+
+type ChatParticipante struct {
+	TenantID        pgtype.UUID
+	ConversaID      pgtype.UUID
+	UsuarioID       pgtype.UUID
+	Admin           bool
+	Silenciado      bool
+	UltimaLeituraEm pgtype.Timestamptz
+	EntrouEm        pgtype.Timestamptz
+}
+
+type ChatReaco struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+	UsuarioID  pgtype.UUID
+	Emoji      string
+	CriadaEm   pgtype.Timestamptz
+}
+
 type ChavesPlataforma struct {
 	Provedor   string
 	Cifrada    []byte
@@ -242,6 +306,41 @@ type Contato struct {
 	CpfFinal       pgtype.Text
 }
 
+type ContatosFunil struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	ContatoID         pgtype.UUID
+	Triagem           string
+	TriadoPor         pgtype.UUID
+	TriadoPeloSistema bool
+	TriadoEm          pgtype.Timestamptz
+	Motivo            pgtype.Text
+	Palpite           pgtype.Text
+	EtapaID           pgtype.UUID
+	EtapaDesde        pgtype.Timestamptz
+}
+
+type ConteudosMarketing struct {
+	TenantID              pgtype.UUID
+	ID                    pgtype.UUID
+	Titulo                string
+	Tema                  pgtype.Text
+	Canal                 string
+	Formato               string
+	Situacao              string
+	PublicadoEm           pgtype.Date
+	Link                  pgtype.Text
+	Roteiro               pgtype.Text
+	FonteNome             pgtype.Text
+	ConferidoPor          pgtype.UUID
+	ConferidoEm           pgtype.Timestamptz
+	ObservacaoConferencia pgtype.Text
+	ChaveIdempotencia     pgtype.UUID
+	CriadoPor             pgtype.UUID
+	CriadoEm              pgtype.Timestamptz
+	AtualizadoEm          pgtype.Timestamptz
+}
+
 type Conversa struct {
 	ID               pgtype.UUID
 	TenantID         pgtype.UUID
@@ -346,6 +445,18 @@ type EscolhasDeAgente struct {
 	Confianca  pgtype.Float4
 	Resultado  string
 	CriadaEm   pgtype.Timestamptz
+}
+
+type EtapasFunil struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	Chave     string
+	Rotulo    string
+	Descricao string
+	Ordem     int32
+	Ativa     bool
+	Propria   bool
+	CriadaEm  pgtype.Timestamptz
 }
 
 type Evento struct {
