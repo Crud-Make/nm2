@@ -20,7 +20,7 @@ const corpoMax = 4096
 // errCorpoGrande vira 413: corpo sem Content-Length que passou do limite na leitura.
 var errCorpoGrande = errors.New("corpo grande demais")
 
-// Rotas entrega os conteúdos de marketing (spec 037-B), com sessão, papel e o limite por sessão do contrato.
+// Rotas entrega a origem, as indicações (spec 037-A) e os conteúdos de marketing (037-B), com sessão, papel e o limite por sessão do contrato.
 func Rotas(v sessao.Validador, b Transacional) []rota.Rota {
 	proteger := func(h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), h)
@@ -31,6 +31,10 @@ func Rotas(v sessao.Validador, b Transacional) []rota.Rota {
 		{Metodo: http.MethodPost, Caminho: "/v1/conteudos-marketing", Handler: escrita(anotarHTTP(b))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/conteudos-marketing/{id}", Handler: escrita(editarHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/conteudos-marketing/{id}/conferir", Handler: escrita(conferirHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/marketing/origem", Handler: proteger(origemHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/marketing/indicadores", Handler: proteger(indicadoresHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/indicacoes", Handler: proteger(listarIndicacoesHTTP(b))},
+		{Metodo: http.MethodPost, Caminho: "/v1/indicacoes", Handler: escrita(registrarIndicacaoHTTP(b))},
 	}
 }
 
@@ -98,6 +102,8 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 	switch {
 	case errors.Is(err, ErrNaoEncontrado):
 		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrado)
+	case errors.Is(err, ErrJaIndicado):
+		sessao.Problema(w, http.StatusConflict, tituloJaIndicado)
 	case errors.Is(err, ErrMudouAntes):
 		sessao.Problema(w, http.StatusConflict, "O conteúdo mudou; recarregue e tente de novo")
 	default:

@@ -11,6 +11,57 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const agendaDoMes = `-- name: AgendaDoMes :many
+SELECT p.vencimento,
+       coalesce(sum(p.valor_centavos) FILTER (WHERE p.situacao = 'aberta'), 0)::bigint AS aberto_centavos,
+       count(*) FILTER (WHERE p.situacao = 'aberta') AS abertas,
+       count(*) FILTER (WHERE p.situacao = 'paga') AS pagas
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
+WHERE p.tenant_id = $1 AND p.situacao <> 'cancelada' AND p.vencimento BETWEEN $2::date AND $3::date
+GROUP BY p.vencimento
+ORDER BY p.vencimento
+`
+
+type AgendaDoMesParams struct {
+	TenantID pgtype.UUID
+	De       pgtype.Date
+	Ate      pgtype.Date
+}
+
+type AgendaDoMesRow struct {
+	Vencimento     pgtype.Date
+	AbertoCentavos int64
+	Abertas        int64
+	Pagas          int64
+}
+
+// Item 14: por dia de vencimento, o dinheiro em aberto e quantas parcelas abertas e pagas.
+func (q *Queries) AgendaDoMes(ctx context.Context, arg AgendaDoMesParams) ([]AgendaDoMesRow, error) {
+	rows, err := q.db.Query(ctx, agendaDoMes, arg.TenantID, arg.De, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgendaDoMesRow
+	for rows.Next() {
+		var i AgendaDoMesRow
+		if err := rows.Scan(
+			&i.Vencimento,
+			&i.AbertoCentavos,
+			&i.Abertas,
+			&i.Pagas,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const baixarParcela = `-- name: BaixarParcela :one
 UPDATE parcelas_honorario SET situacao = 'paga', pago_em = now(), baixado_por = $1
 WHERE tenant_id = $2 AND id = $3 AND situacao = 'aberta'
@@ -104,6 +155,34 @@ func (q *Queries) ContarHonorarios(ctx context.Context, arg ContarHonorariosPara
 	return count, err
 }
 
+const contarParcelasPorVencimento = `-- name: ContarParcelasPorVencimento :one
+SELECT count(*)
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
+WHERE p.tenant_id = $1 AND p.vencimento BETWEEN $2::date AND $3::date
+  AND (p.situacao = $4::text
+       OR ($4::text IS NULL AND p.situacao <> 'cancelada' AND h.situacao <> 'cancelado'))
+`
+
+type ContarParcelasPorVencimentoParams struct {
+	TenantID pgtype.UUID
+	De       pgtype.Date
+	Ate      pgtype.Date
+	Situacao pgtype.Text
+}
+
+func (q *Queries) ContarParcelasPorVencimento(ctx context.Context, arg ContarParcelasPorVencimentoParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarParcelasPorVencimento,
+		arg.TenantID,
+		arg.De,
+		arg.Ate,
+		arg.Situacao,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const criarHonorario = `-- name: CriarHonorario :one
 
 INSERT INTO honorarios (tenant_id, contato_id, descricao, valor_total_centavos, forma, observacao, chave_idempotencia,
@@ -172,6 +251,35 @@ func (q *Queries) CriarParcelas(ctx context.Context, arg CriarParcelasParams) er
 		arg.Vencimentos,
 	)
 	return err
+}
+
+const emAbertoDoPainel = `-- name: EmAbertoDoPainel :one
+SELECT coalesce(sum(p.valor_centavos) FILTER (WHERE p.vencimento >= $1::date AND p.vencimento <= $2::date), 0)::bigint AS proximos_sete_dias_centavos,
+       coalesce(sum(p.valor_centavos) FILTER (WHERE p.vencimento < $1::date), 0)::bigint AS atrasado_centavos,
+       count(DISTINCT h.contato_id) FILTER (WHERE p.vencimento < $1::date) AS atrasado_clientes
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
+WHERE p.tenant_id = $3 AND p.situacao = 'aberta'
+`
+
+type EmAbertoDoPainelParams struct {
+	Hoje      pgtype.Date
+	SemanaFim pgtype.Date
+	TenantID  pgtype.UUID
+}
+
+type EmAbertoDoPainelRow struct {
+	ProximosSeteDiasCentavos int64
+	AtrasadoCentavos         int64
+	AtrasadoClientes         int64
+}
+
+// Item 10: próximos 7 dias (de hoje a semana_fim = hoje+6) e atrasado (soma e clientes), contados de hoje em São Paulo.
+func (q *Queries) EmAbertoDoPainel(ctx context.Context, arg EmAbertoDoPainelParams) (EmAbertoDoPainelRow, error) {
+	row := q.db.QueryRow(ctx, emAbertoDoPainel, arg.Hoje, arg.SemanaFim, arg.TenantID)
+	var i EmAbertoDoPainelRow
+	err := row.Scan(&i.ProximosSeteDiasCentavos, &i.AtrasadoCentavos, &i.AtrasadoClientes)
+	return i, err
 }
 
 const listarHonorarios = `-- name: ListarHonorarios :many
@@ -322,6 +430,85 @@ func (q *Queries) ListarParcelas(ctx context.Context, arg ListarParcelasParams) 
 	return items, nil
 }
 
+const parcelasPorVencimento = `-- name: ParcelasPorVencimento :many
+SELECT p.id, p.honorario_id, p.numero, p.valor_centavos, p.vencimento, p.situacao, p.pago_em,
+       h.descricao, c.id AS contato_id, c.nome AS contato_nome, c.canal AS contato_canal, c.id_externo AS contato_id_externo
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
+JOIN contatos c ON c.tenant_id = h.tenant_id AND c.id = h.contato_id
+WHERE p.tenant_id = $1 AND p.vencimento BETWEEN $2::date AND $3::date
+  AND (p.situacao = $4::text
+       OR ($4::text IS NULL AND p.situacao <> 'cancelada' AND h.situacao <> 'cancelado'))
+ORDER BY p.vencimento, c.nome, p.id
+LIMIT $6 OFFSET $5
+`
+
+type ParcelasPorVencimentoParams struct {
+	TenantID     pgtype.UUID
+	De           pgtype.Date
+	Ate          pgtype.Date
+	Situacao     pgtype.Text
+	Deslocamento int32
+	Limite       int32
+}
+
+type ParcelasPorVencimentoRow struct {
+	ID               pgtype.UUID
+	HonorarioID      pgtype.UUID
+	Numero           int32
+	ValorCentavos    int64
+	Vencimento       pgtype.Date
+	Situacao         string
+	PagoEm           pgtype.Timestamptz
+	Descricao        string
+	ContatoID        pgtype.UUID
+	ContatoNome      string
+	ContatoCanal     string
+	ContatoIDExterno string
+}
+
+// Itens 14 e 15: as parcelas que vencem no intervalo com o cliente e a descrição; sem situação, as abertas e pagas
+// de honorário não cancelado.
+func (q *Queries) ParcelasPorVencimento(ctx context.Context, arg ParcelasPorVencimentoParams) ([]ParcelasPorVencimentoRow, error) {
+	rows, err := q.db.Query(ctx, parcelasPorVencimento,
+		arg.TenantID,
+		arg.De,
+		arg.Ate,
+		arg.Situacao,
+		arg.Deslocamento,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ParcelasPorVencimentoRow
+	for rows.Next() {
+		var i ParcelasPorVencimentoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.HonorarioID,
+			&i.Numero,
+			&i.ValorCentavos,
+			&i.Vencimento,
+			&i.Situacao,
+			&i.PagoEm,
+			&i.Descricao,
+			&i.ContatoID,
+			&i.ContatoNome,
+			&i.ContatoCanal,
+			&i.ContatoIDExterno,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reabrirParcela = `-- name: ReabrirParcela :execrows
 UPDATE parcelas_honorario SET situacao = 'aberta', pago_em = NULL, baixado_por = NULL
 WHERE tenant_id = $1 AND id = $2 AND situacao = 'paga'
@@ -361,6 +548,64 @@ type RecalcularSituacaoParams struct {
 func (q *Queries) RecalcularSituacao(ctx context.Context, arg RecalcularSituacaoParams) error {
 	_, err := q.db.Exec(ctx, recalcularSituacao, arg.TenantID, arg.ID)
 	return err
+}
+
+const serieDoPainel = `-- name: SerieDoPainel :many
+
+SELECT s.ordem::int AS ordem,
+       coalesce(sum(p.valor_centavos) FILTER (WHERE p.situacao = 'paga' AND p.pago_em >= ($1::timestamptz[])[s.ordem]
+                                                    AND p.pago_em < ($2::timestamptz[])[s.ordem]), 0)::bigint AS entrou_centavos,
+       coalesce(sum(p.valor_centavos) FILTER (WHERE p.vencimento BETWEEN ($3::date[])[s.ordem]
+                                                    AND ($4::date[])[s.ordem]), 0)::bigint AS previsto_centavos
+FROM generate_subscripts($3::date[], 1) AS s(ordem)
+LEFT JOIN (parcelas_honorario p
+           JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado')
+       ON p.tenant_id = $5 AND p.situacao <> 'cancelada'
+GROUP BY s.ordem
+ORDER BY s.ordem
+`
+
+type SerieDoPainelParams struct {
+	PagosDe  []pgtype.Timestamptz
+	PagosAte []pgtype.Timestamptz
+	Inicios  []pgtype.Date
+	Fins     []pgtype.Date
+	TenantID pgtype.UUID
+}
+
+type SerieDoPainelRow struct {
+	Ordem            int32
+	EntrouCentavos   int64
+	PrevistoCentavos int64
+}
+
+// Spec 038-B (Painel). Parcela cancelada e parcela de honorário cancelado ficam fora das contas (item 11).
+// Itens 10, 16 e 17: entrou (pela data do pagamento) e previsto (pelo vencimento, pago ou não) de cada período da
+// série numa consulta só; o cartão e o gráfico saem desta mesma conta e nunca divergem.
+func (q *Queries) SerieDoPainel(ctx context.Context, arg SerieDoPainelParams) ([]SerieDoPainelRow, error) {
+	rows, err := q.db.Query(ctx, serieDoPainel,
+		arg.PagosDe,
+		arg.PagosAte,
+		arg.Inicios,
+		arg.Fins,
+		arg.TenantID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SerieDoPainelRow
+	for rows.Next() {
+		var i SerieDoPainelRow
+		if err := rows.Scan(&i.Ordem, &i.EntrouCentavos, &i.PrevistoCentavos); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const situacaoDaParcela = `-- name: SituacaoDaParcela :one

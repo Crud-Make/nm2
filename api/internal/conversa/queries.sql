@@ -754,3 +754,56 @@ SELECT alvo.id, EXISTS (SELECT 1 FROM solta)::boolean AS mudou FROM alvo;
 -- Arquivar (cenário 6): as conversas do agente voltam ao Atendimento geral, na transação do arquivar.
 UPDATE conversas SET agente_id = NULL
 WHERE tenant_id = sqlc.arg(tenant_id) AND agente_id = sqlc.arg(agente_id);
+
+-- name: MovimentoDoPeriodo :one
+-- Spec 039-A, item 3: mensagens reais do período [inicio, fim) pelo horário da Meta (enviada_em); a lista positiva é a
+-- mesma da caixa (spec 015, item 6), para registro do sistema e envio que falhou não contarem.
+SELECT count(*) FILTER (WHERE m.direcao = 'entrada')::bigint AS recebidas,
+       count(*) FILTER (WHERE m.direcao = 'saida')::bigint AS enviadas,
+       count(DISTINCT m.conversa_id)::bigint AS conversas
+FROM mensagens m
+WHERE m.tenant_id = sqlc.arg(tenant_id)
+  AND m.enviada_em >= sqlc.arg(inicio)::timestamptz AND m.enviada_em < sqlc.arg(fim)::timestamptz
+  AND m.direcao IN ('entrada', 'saida')
+  AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                 'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+  AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada');
+
+-- name: SemRespostaNoPeriodo :many
+-- Spec 039-A, item 7: a última mensagem real do cliente caiu no período e nenhuma saída real veio depois; qualquer
+-- saída conta, da IA ou de pessoa (Thiago, 31/10). Lê contatos (dono: contato) só para o nome, como a caixa.
+SELECT c.id AS conversa_id, c.contato_id, COALESCE(NULLIF(ct.nome, ''), ct.id_externo)::text AS nome,
+       ue.enviada_em AS quando
+FROM conversas c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+JOIN LATERAL (
+    SELECT m.enviada_em FROM mensagens m
+    WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id AND m.direcao = 'entrada'
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+    ORDER BY m.enviada_em DESC
+    LIMIT 1) ue ON true
+WHERE c.tenant_id = sqlc.arg(tenant_id)
+  AND ue.enviada_em >= sqlc.arg(inicio)::timestamptz AND ue.enviada_em < sqlc.arg(fim)::timestamptz
+  AND NOT EXISTS (
+    SELECT 1 FROM mensagens s
+    WHERE s.tenant_id = c.tenant_id AND s.conversa_id = c.id AND s.direcao = 'saida' AND s.enviada_em > ue.enviada_em
+      AND s.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                     'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+      AND s.status IN ('na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada'))
+ORDER BY ue.enviada_em DESC, c.id
+LIMIT 500;
+
+-- name: SemanasComMensagem :many
+-- Spec 039-A, item 2: as 26 últimas semanas (segunda a domingo em São Paulo) com mensagem real.
+SELECT date_trunc('week', m.enviada_em AT TIME ZONE 'America/Sao_Paulo')::date AS semana, count(*)::bigint AS mensagens
+FROM mensagens m
+WHERE m.tenant_id = sqlc.arg(tenant_id)
+  AND m.direcao IN ('entrada', 'saida')
+  AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                 'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+  AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+GROUP BY 1
+ORDER BY 1 DESC
+LIMIT 26;

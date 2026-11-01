@@ -1,0 +1,66 @@
+package bi
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+// instrucaoLeitura é escrita a partir da intenção do item 9 da spec 039, não copiada do NM ONE.
+const instrucaoLeitura = `Você escreve, em português do Brasil, a leitura semanal do painel de um escritório de advocacia.
+Quem lê é o dono do escritório: não é técnico e lê com pressa.
+
+Você recebe os números da semana já contados pelo sistema. Responda só com um objeto JSON, sem nada antes ou depois:
+{"titulo": "6 a 10 palavras que resumem a semana", "leitura": "2 a 4 frases", "destaque": "uma frase sobre a única coisa que pede atenção, ou null"}
+
+Regras:
+- Use só os números recebidos. Não invente, não estime e não deduza número que não veio.
+- Bloco marcado como "ainda não disponível" não existe para você: não comente nem conclua nada dele.
+- Não dê conselho jurídico nem opinião sobre casos.
+- Não elogie à toa: semana fraca é dita fraca.
+- Não repita a tabela em texto; diga o que os números querem dizer na prática, comparando com a semana anterior quando fizer sentido.
+- Número estranho (quase nenhuma resposta, muita gente sem resposta) é possível falha de registro, não fato consumado.
+- Se uma comparação vier marcada como não comparável, não compare.`
+
+// resumoDaSemana é o que vai ao provedor: só contagens, nunca nome nem texto de mensagem (item 9).
+func resumoDaSemana(r Relatorio) string {
+	m := r.Movimento
+	linhas := []string{
+		"Semana de " + r.Inicio + " a " + r.Fim,
+		"",
+		fmt.Sprintf("Contatos novos: %d (semana anterior: %d)", m.ContatosNovos, m.ContatosNovosAntes),
+		fmt.Sprintf("Mensagens recebidas: %d (anterior: %d)", m.Recebidas, m.RecebidasAntes),
+		fmt.Sprintf("Respostas do escritório: %d (anterior: %d)", m.Enviadas, m.EnviadasAntes),
+		fmt.Sprintf("Conversas movimentadas: %d", m.ConversasAtivas),
+		"",
+		fmt.Sprintf("Ficaram sem resposta: %d", len(r.Atencao.SemResposta)),
+		"",
+		"Funil (contratos fechados, em andamento, parados): ainda não disponível",
+		"Fatos anotados pela IA, dúvidas do processo, pagamentos atrasados e reclamações: ainda não disponível",
+	}
+	return strings.Join(linhas, "\n")
+}
+
+// Leitura é o texto da IA sobre os números (item 9).
+type Leitura struct {
+	Titulo   string  `json:"titulo"`
+	Leitura  string  `json:"leitura"`
+	Destaque *string `json:"destaque"`
+}
+
+// lerResposta tira o JSON do texto do modelo, tolerando cerca de código em volta; sem título ou leitura é recusa.
+func lerResposta(texto string) (Leitura, bool) {
+	ini, fim := strings.Index(texto, "{"), strings.LastIndex(texto, "}")
+	if ini < 0 || fim < ini {
+		return Leitura{}, false
+	}
+	var l Leitura
+	if json.Unmarshal([]byte(texto[ini:fim+1]), &l) != nil {
+		return Leitura{}, false
+	}
+	l.Titulo, l.Leitura = strings.TrimSpace(l.Titulo), strings.TrimSpace(l.Leitura)
+	if l.Destaque != nil && strings.TrimSpace(*l.Destaque) == "" {
+		l.Destaque = nil
+	}
+	return l, l.Titulo != "" && l.Leitura != ""
+}

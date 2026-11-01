@@ -628,6 +628,54 @@ components:
               status: { type: string, enum: [sucesso, falhou, pulada, aguardando] }
               motivo: { type: string, description: "código estável do motivo" }
               frase: { type: string, description: "o motivo em pt-BR para a tela" }
+    # Spec 039-A: campos do RelatorioSemanal do NM ONE em camelCase; bloco de módulo ainda não migrado vem null.
+    ContatoBI:
+      type: object
+      required: [contatoId, conversaId, nome, quando]
+      properties:
+        contatoId: { type: string, format: uuid }
+        conversaId: { type: string, format: uuid, description: "o clique abre a conversa na caixa (item 23)" }
+        nome: { type: string, description: "nome do contato ou, sem nome, o identificador do canal" }
+        quando: { type: string, format: date-time }
+    RelatorioSemanalBI:
+      type: object
+      required: [inicio, fim, respostasConfiaveisDesde, movimento, funil, fatos, fatosTotal, atencao]
+      properties:
+        inicio: { type: string, format: date, description: "segunda-feira" }
+        fim: { type: string, format: date, description: "domingo" }
+        respostasConfiaveisDesde: { type: "null", description: "sempre null: o NM 2.0 registra as respostas desde o primeiro dia (item 4)" }
+        movimento:
+          type: object
+          required: [contatosNovos, contatosNovosAntes, recebidas, recebidasAntes, enviadas, enviadasAntes, conversasAtivas]
+          properties:
+            contatosNovos: { type: integer }
+            contatosNovosAntes: { type: integer }
+            recebidas: { type: integer }
+            recebidasAntes: { type: integer }
+            enviadas: { type: integer }
+            enviadasAntes: { type: integer }
+            conversasAtivas: { type: integer }
+        funil:
+          type: [object, "null"]
+          description: "null até a 036 (parte 039-C)"
+          properties:
+            fecharam: { type: integer }
+            fecharamAntes: { type: integer }
+            emAndamento: { type: integer }
+            paradosNoTopo: { type: integer }
+        fatos:
+          type: [array, "null"]
+          description: "null até a 039-B"
+          items: { type: object, properties: { tipo: { type: string }, total: { type: integer } } }
+        fatosTotal: { type: [integer, "null"], description: "null até a 039-B" }
+        atencao:
+          type: object
+          required: [semResposta, reclamaram, pagamentoAtrasado, duvidaAberta]
+          properties:
+            semResposta: { type: array, items: { $ref: "#/components/schemas/ContatoBI" } }
+            reclamaram: { type: [array, "null"], items: { $ref: "#/components/schemas/ContatoBI" }, description: "null até a 039-B" }
+            pagamentoAtrasado: { type: [array, "null"], items: { $ref: "#/components/schemas/ContatoBI" }, description: "null até a 039-B" }
+            duvidaAberta: { type: [array, "null"], items: { $ref: "#/components/schemas/ContatoBI" }, description: "null até a 039-B" }
     CanalConteudo: { type: string, enum: [instagram, facebook, youtube, tiktok, site, whatsapp, outro] }
     FormatoConteudo: { type: string, enum: [post, reels, story, video, artigo, carrossel, outro] }
     SituacaoConteudo:
@@ -655,6 +703,59 @@ components:
         criadoPorId: { type: string, format: uuid }
         criadoEm: { type: string, format: date-time }
         atualizadoEm: { type: string, format: date-time }
+    TipoIndicador:
+      type: string
+      description: "Cliente do escritório, Familiar de cliente, Outro profissional, Sindicato ou associação, Outro (spec 037, cenário 6)"
+      enum: [cliente, familiar, profissional, sindicato, outro]
+    Indicacao:
+      type: object
+      description: quem indicou quem; registro interno, ninguém é avisado (spec 037-A, cenários 6, 7 e 9)
+      required: [id, indicadoContatoId, indicadoNome, indicadorNome, tipoIndicador, registradoPeloAgente, registradoEm]
+      properties:
+        id: { type: string, format: uuid }
+        indicadoContatoId: { type: string, format: uuid }
+        indicadoNome: { type: string }
+        indicadorContatoId: { type: string, format: uuid, description: "ausente quando quem indicou é um nome livre" }
+        indicadorNome: { type: string, description: "nome do contato que indicou ou o nome livre" }
+        tipoIndicador: { $ref: "#/components/schemas/TipoIndicador" }
+        observacao: { type: string }
+        registradoPorId: { type: string, format: uuid, description: "ausente quando registrado pelo agente" }
+        registradoPeloAgente: { type: boolean }
+        registradoEm: { type: string, format: date-time }
+    OrigemDosContatos:
+      type: object
+      description: "contatos criados no período por origem (spec 037-A, cenários 2 a 5); grupo sem contatos não aparece"
+      required: [dias, total, chegouDireto, grupos]
+      properties:
+        dias: { type: integer, enum: [30, 90, 180, 365] }
+        total: { type: integer }
+        chegouDireto: { type: integer, description: "contatos sem origem conhecida, para o aviso do ponto cego (cenário 5)" }
+        grupos:
+          type: array
+          description: do maior para o menor
+          items:
+            type: object
+            required: [grupo, contatos, fecharam, paradosLeadNovo, detalhes]
+            properties:
+              grupo: { type: string, enum: [indicacao, link, direto], description: "indicacao = Indicação, link = Link rastreável, direto = Chegou direto" }
+              contatos: { type: integer }
+              fecharam: { type: integer, description: "com pasta de cliente (spec 031)" }
+              paradosLeadNovo: { type: integer, description: "leads na etapa Lead novo do funil (spec 036)" }
+              detalhes:
+                type: array
+                description: "nome do indicador ou da fonte, do maior para o menor; vazio em direto"
+                items: { type: object, required: [nome, contatos], properties: { nome: { type: string }, contatos: { type: integer } } }
+    IndicadorRanking:
+      type: object
+      description: uma linha de "Quem indica o escritório" (spec 037-A, cenário 8)
+      required: [nome, tipoIndicador, indicacoes, fecharam, ultima]
+      properties:
+        indicadorContatoId: { type: string, format: uuid, description: "ausente quando o indicador é um nome livre" }
+        nome: { type: string }
+        tipoIndicador: { $ref: "#/components/schemas/TipoIndicador" }
+        indicacoes: { type: integer }
+        fecharam: { type: integer, description: "indicados com pasta de cliente (spec 031)" }
+        ultima: { type: string, format: date-time }
     PrioridadeTarefa: { type: string, enum: [baixa, media, alta, urgente] }
     StatusTarefa: { type: string, enum: [pendente, em_andamento, concluida] }
     Tarefa:
@@ -1095,6 +1196,15 @@ components:
         id: { type: string, format: uuid }
         nome: { type: string }
         papel: { type: string, enum: [admin, gestor, atendente] }
+    Convite:
+      type: object
+      required: [id, email, papel, expiraEm]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        papel: { type: string, enum: [admin, gestor, atendente] }
+        expiraEm: { type: string, format: date-time }
+        link: { type: string, description: "caminho relativo à origem da tela (/convite#<token>); só no 201, uma vez" }
     TipoProducao:
       type: string
       description: aba da Produção Jurídica (spec 034, cenário 1)
@@ -2202,6 +2312,114 @@ paths:
         "409": { description: "Outra pessoa mudou a situação antes; recarregar", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { description: "Fora de Aguardando conferência, quem criou tentando conferir, ou admin sem observação", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/marketing/origem:
+    get:
+      operationId: origemDosContatos
+      summary: "De onde vêm: contatos do período por origem, com quantos fecharam e quantos parados em Lead novo (spec 037-A)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "relatório da equipe (spec 037, Contrato)"
+      parameters:
+        - { name: dias, in: query, description: "fora de 30, 90, 180 ou 365 = 400", schema: { type: integer, enum: [30, 90, 180, 365], default: 90 } }
+      responses:
+        "200":
+          description: Origem dos contatos criados no período
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrigemDosContatos" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/marketing/indicadores:
+    get:
+      operationId: quemMaisIndica
+      summary: "Quem indica o escritório: até 50 indicadores, do maior para o menor (spec 037-A, cenário 8)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "relatório da equipe (spec 037, Contrato)"
+      parameters:
+        - { name: dias, in: query, description: "fora de 30, 90, 180 ou 365 = 400", schema: { type: integer, enum: [30, 90, 180, 365], default: 365 } }
+      responses:
+        "200":
+          description: Ranking dos indicadores
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/IndicadorRanking" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/indicacoes:
+    get:
+      operationId: listarIndicacoes
+      summary: Indicações do escritório, mais novas primeiro (spec 037-A)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "a tela lê o ranking; o agente só registra (spec 037, cenário 23)"
+      parameters:
+        - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Até 50 por página
+          content:
+            application/json:
+              schema: { type: object, required: [itens, total], properties: { itens: { type: array, items: { $ref: "#/components/schemas/Indicacao" } }, total: { type: integer } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: registrarIndicacao
+      summary: "Registra quem indicou o contato; registro interno, nada é enviado; repetir a Idempotency-Key devolve o mesmo (spec 037-A, cenários 6, 7, 9 e 21)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: { ferramenta: registrar_indicacao, autonomia: executar, descricao: "Registra quem indicou o contato quando o cliente conta na conversa (indicador por nome livre)", evento: indicacao.registrada.v1 }
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [indicadoContatoId]
+              additionalProperties: false
+              description: "indicadorContatoId ou indicadorNome; sem os dois = 422 \"Diga quem indicou\""
+              properties:
+                indicadoContatoId: { type: string, format: uuid }
+                indicadorContatoId: { type: string, format: uuid }
+                indicadorNome: { type: string, maxLength: 120 }
+                tipoIndicador: { $ref: "#/components/schemas/TipoIndicador" }
+                observacao: { type: string, maxLength: 500 }
+      responses:
+        "201":
+          description: Registrada (ou a já registrada com esta chave)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Indicacao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Este contato já tem indicação registrada", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Sem indicador, indicador igual ao indicado, tipo fora da lista ou contato inexistente ou de outro escritório", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/midias-publicas/{token}:
     parameters:
@@ -4998,6 +5216,102 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # --- Spec 039-A: Business Intelligence, aba "A semana" (início) ---
+  /v1/bi/semanas:
+    get:
+      operationId: listarSemanasBI
+      summary: As 26 últimas semanas com mensagem, mais a atual se faltar, da mais nova (spec 039, item 2)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0, lista-max: 27 }
+      x-externos: []
+      x-agente: { ferramenta: bi_semanas, autonomia: executar, descricao: "semanas com movimento, para escolher qual ler", evento: nenhum }
+      responses:
+        "200":
+          description: Semana (segunda-feira em São Paulo) e quantas mensagens teve
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [semana, mensagens]
+                  properties:
+                    semana: { type: string, format: date }
+                    mensagens: { type: integer }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/bi/semana:
+    get:
+      operationId: verRelatorioSemanaBI
+      summary: Números da semana e quem ficou sem resposta; nunca chama a IA (spec 039, itens 3 a 8)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0, lista-max: 500 }
+      x-externos: []
+      x-agente: { ferramenta: bi_relatorio_semana, autonomia: executar, descricao: "números da semana e quem precisa de alguém, sem texto de mensagem", evento: nenhum }
+      parameters:
+        - { name: inicio, in: query, required: true, description: "segunda-feira da semana, AAAA-MM-DD", schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Relatório; bloco de módulo ainda não migrado vem null
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RelatorioSemanalBI" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "422": { description: "inicio não é data ou não é segunda-feira", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/bi/semana/leitura:
+    post:
+      operationId: lerSemanaBI
+      summary: Relatório da semana com a leitura da IA; falha da IA volta 200 com erroLeitura (spec 039, itens 8 a 10)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao e por tenant; teto de gasto da spec 023", corpo-max: 256 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "cada leitura custa IA e só acontece sob clique do dono"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inicio]
+              additionalProperties: false
+              properties:
+                inicio: { type: string, format: date }
+            example: { inicio: "2026-10-26" }
+      responses:
+        "200":
+          description: Os números sempre; a leitura ou o motivo de ela faltar
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [relatorio, leitura]
+                properties:
+                  relatorio: { $ref: "#/components/schemas/RelatorioSemanalBI" }
+                  leitura:
+                    type: [object, "null"]
+                    required: [titulo, leitura, destaque]
+                    properties:
+                      titulo: { type: string }
+                      leitura: { type: string }
+                      destaque: { type: [string, "null"] }
+                  erroLeitura: { type: string, description: "motivo em pt-BR para a tela; ausente quando a leitura veio" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "inicio não é data ou não é segunda-feira", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # --- Spec 039-A (fim) ---
   /v1/tarefas:
     get:
       operationId: listarTarefas
@@ -7168,6 +7482,96 @@ paths:
                   itens: { type: array, items: { $ref: "#/components/schemas/UsuarioDaEquipe" } }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/convites:
+    post:
+      operationId: convidar
+      summary: Convida alguém para o escritório; o link de uso único (72 h) sai só na criação (spec 040-B, itens 8, 10 e 14-16)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/hora por tenant", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dar acesso ao sistema é decisão de pessoa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, email]
+              properties:
+                nome: { type: string, maxLength: 120 }
+                email: { type: string, maxLength: 254, description: "sem diferença de caixa; precisa ter @" }
+                papel: { type: string, enum: [admin, gestor, atendente], default: atendente }
+            example: { nome: Gate, email: convidado-do-gate@exemplo.invalid, papel: atendente }
+      responses:
+        "201":
+          description: Convite novo; link só aqui
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Convite" }
+        "200":
+          description: Já havia convite vivo para o e-mail; volta ele, sem link
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Convite" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Já existe uma conta com esse email
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/convites/aceitar:
+    post:
+      operationId: aceitarConvite
+      summary: Cria a conta com a senha escolhida, gasta o convite e abre a sessão (cookie, como o login); o tenant vem do convite
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: nenhum
+      x-limites: { rate-limit: "10/min por ip", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: credencial humana
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, senha]
+              properties:
+                token: { type: string, description: "o que vem depois de # no link" }
+                senha: { type: string, description: "de 8 a 128 caracteres, diferente do e-mail" }
+            example: { token: token-que-nao-existe, senha: senha-do-gate-123 }
+      responses:
+        "200":
+          description: Conta criada e sessão aberta
+          headers:
+            Set-Cookie: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Eu" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Já existe uma conta com esse email (nasceu depois do convite); o convite segue sem uso
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "410":
+          description: "Este convite não vale mais. Peça outro ao administrador. (vencido, usado ou desconhecido; não diz qual)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clientes:
     get:
       operationId: listarClientes
@@ -8018,4 +8422,136 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409": { description: "Parcela paga ou honorário cancelado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 038-B (Financeiro): painel, agenda e recebíveis. Leitura; o PDF é gerado no servidor, sem dependência nova.
+  /v1/financeiro/painel:
+    get:
+      operationId: verPainelFinanceiro
+      summary: Os números do período, a agenda do mês e a série entrou × previsto, da mesma conta (spec 038, itens 10 a 17)
+      description: "Parcela cancelada e de honorário cancelado ficam fora. Recebido pela data do pagamento em America/Sao_Paulo; previsto pelo vencimento, pago ou não. Próximos 7 dias e atrasado contam de hoje. A meta chega com a 038-C."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: consultar_painel_financeiro, autonomia: executar, descricao: "Responde à equipe quanto entrou no período, o previsto, o atrasado e o que vence nos próximos 7 dias", evento: nenhum }
+      parameters:
+        - { name: periodo, in: query, schema: { type: string, enum: [mensal, semanal], default: mensal } }
+        - { name: inicio, in: query, description: "qualquer dia do período; padrão hoje. Mensal = mês civil; semanal = segunda a domingo", schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Painel do período
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [periodo, inicio, fim, recebidoCentavos, previstoCentavos, variacaoPercentual, proximosSeteDiasCentavos, atrasadoCentavos, atrasadoClientes, agenda, serie]
+                properties:
+                  periodo: { type: string, enum: [mensal, semanal] }
+                  inicio: { type: string, format: date }
+                  fim: { type: string, format: date }
+                  recebidoCentavos: { type: integer, format: int64 }
+                  previstoCentavos: { type: integer, format: int64 }
+                  variacaoPercentual: { type: [integer, "null"], format: int64, description: "recebido contra o período anterior; nulo se o anterior ≤ 0" }
+                  proximosSeteDiasCentavos: { type: integer, format: int64 }
+                  atrasadoCentavos: { type: integer, format: int64 }
+                  atrasadoClientes: { type: integer, format: int64 }
+                  agenda:
+                    type: array
+                    description: dias do mês de inicio com parcela, em ordem
+                    items:
+                      type: object
+                      required: [data, abertoCentavos, abertas, pagas, atrasado, quitado]
+                      properties:
+                        data: { type: string, format: date }
+                        abertoCentavos: { type: integer, format: int64 }
+                        abertas: { type: integer, format: int64 }
+                        pagas: { type: integer, format: int64 }
+                        atrasado: { type: boolean, description: "sobra parcela aberta e o dia já passou (borda vermelha)" }
+                        quitado: { type: boolean, description: "nenhuma aberta e ao menos uma paga (verde)" }
+                  serie:
+                    type: array
+                    description: os 6 períodos até o pedido, do mais antigo ao pedido
+                    items:
+                      type: object
+                      required: [inicio, fim, entrouCentavos, previstoCentavos]
+                      properties:
+                        inicio: { type: string, format: date }
+                        fim: { type: string, format: date }
+                        entrouCentavos: { type: integer, format: int64 }
+                        previstoCentavos: { type: integer, format: int64 }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/parcelas:
+    get:
+      operationId: listarRecebiveis
+      summary: Parcelas que vencem no intervalo com o cliente e a descrição; sem situação, abertas e pagas de honorário não cancelado (spec 038, itens 14 e 15)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: { ferramenta: consultar_parcelas, autonomia: executar, descricao: "Lista as parcelas por vencimento e situação; o follow-up acha as vencidas por aqui", evento: nenhum }
+      parameters:
+        - { name: venceDe, in: query, required: true, schema: { type: string, format: date } }
+        - { name: venceAte, in: query, required: true, description: "até 62 dias depois de venceDe", schema: { type: string, format: date } }
+        - { name: situacao, in: query, schema: { type: string, enum: [aberta, paga, cancelada] } }
+        - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Até 50 por página, por vencimento e nome do cliente
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens, total]
+                properties:
+                  total: { type: integer, format: int64 }
+                  itens:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, honorarioId, descricao, contato, numero, valorCentavos, vencimento, situacao, vencida]
+                      properties:
+                        id: { type: string, format: uuid }
+                        honorarioId: { type: string, format: uuid }
+                        descricao: { type: string }
+                        contato: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string }, telefone: { type: string, description: "número do WhatsApp; ausente em outro canal" } } }
+                        numero: { type: integer, format: int32 }
+                        valorCentavos: { type: integer, format: int64 }
+                        vencimento: { type: string, format: date }
+                        situacao: { type: string, enum: [aberta, paga, cancelada] }
+                        vencida: { type: boolean }
+                        pagoEm: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/parcelas/pdf:
+    get:
+      operationId: baixarRecebiveisPdf
+      summary: PDF dos recebíveis do intervalo, gerado no servidor (spec 038, item 15)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0, lista-max: 500 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: arquivo para a pessoa imprimir; o agente lê as parcelas por consultar_parcelas
+      parameters:
+        - { name: venceDe, in: query, required: true, schema: { type: string, format: date } }
+        - { name: venceAte, in: query, required: true, description: "até 62 dias depois de venceDe", schema: { type: string, format: date } }
+        - { name: situacao, in: query, schema: { type: string, enum: [aberta, paga, cancelada] } }
+      responses:
+        "200":
+          description: O PDF (Content-Disposition attachment)
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Mais de 500 parcelas no intervalo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }

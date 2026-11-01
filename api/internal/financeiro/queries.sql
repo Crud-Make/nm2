@@ -106,3 +106,63 @@ WITH h AS (
 UPDATE parcelas_honorario p SET situacao = 'cancelada'
 FROM h
 WHERE p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta';
+
+-- Spec 038-B (Painel). Parcela cancelada e parcela de honorário cancelado ficam fora das contas (item 11).
+
+-- name: SerieDoPainel :many
+-- Itens 10, 16 e 17: entrou (pela data do pagamento) e previsto (pelo vencimento, pago ou não) de cada período da
+-- série numa consulta só; o cartão e o gráfico saem desta mesma conta e nunca divergem.
+SELECT s.ordem::int AS ordem,
+       coalesce(sum(p.valor_centavos) FILTER (WHERE p.situacao = 'paga' AND p.pago_em >= (@pagos_de::timestamptz[])[s.ordem]
+                                                    AND p.pago_em < (@pagos_ate::timestamptz[])[s.ordem]), 0)::bigint AS entrou_centavos,
+       coalesce(sum(p.valor_centavos) FILTER (WHERE p.vencimento BETWEEN (@inicios::date[])[s.ordem]
+                                                    AND (@fins::date[])[s.ordem]), 0)::bigint AS previsto_centavos
+FROM generate_subscripts(@inicios::date[], 1) AS s(ordem)
+LEFT JOIN (parcelas_honorario p
+           JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado')
+       ON p.tenant_id = @tenant_id AND p.situacao <> 'cancelada'
+GROUP BY s.ordem
+ORDER BY s.ordem;
+
+-- name: EmAbertoDoPainel :one
+-- Item 10: próximos 7 dias (de hoje a semana_fim = hoje+6) e atrasado (soma e clientes), contados de hoje em São Paulo.
+SELECT coalesce(sum(p.valor_centavos) FILTER (WHERE p.vencimento >= @hoje::date AND p.vencimento <= @semana_fim::date), 0)::bigint AS proximos_sete_dias_centavos,
+       coalesce(sum(p.valor_centavos) FILTER (WHERE p.vencimento < @hoje::date), 0)::bigint AS atrasado_centavos,
+       count(DISTINCT h.contato_id) FILTER (WHERE p.vencimento < @hoje::date) AS atrasado_clientes
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
+WHERE p.tenant_id = @tenant_id AND p.situacao = 'aberta';
+
+-- name: AgendaDoMes :many
+-- Item 14: por dia de vencimento, o dinheiro em aberto e quantas parcelas abertas e pagas.
+SELECT p.vencimento,
+       coalesce(sum(p.valor_centavos) FILTER (WHERE p.situacao = 'aberta'), 0)::bigint AS aberto_centavos,
+       count(*) FILTER (WHERE p.situacao = 'aberta') AS abertas,
+       count(*) FILTER (WHERE p.situacao = 'paga') AS pagas
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
+WHERE p.tenant_id = @tenant_id AND p.situacao <> 'cancelada' AND p.vencimento BETWEEN @de::date AND @ate::date
+GROUP BY p.vencimento
+ORDER BY p.vencimento;
+
+-- name: ParcelasPorVencimento :many
+-- Itens 14 e 15: as parcelas que vencem no intervalo com o cliente e a descrição; sem situação, as abertas e pagas
+-- de honorário não cancelado.
+SELECT p.id, p.honorario_id, p.numero, p.valor_centavos, p.vencimento, p.situacao, p.pago_em,
+       h.descricao, c.id AS contato_id, c.nome AS contato_nome, c.canal AS contato_canal, c.id_externo AS contato_id_externo
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
+JOIN contatos c ON c.tenant_id = h.tenant_id AND c.id = h.contato_id
+WHERE p.tenant_id = @tenant_id AND p.vencimento BETWEEN @de::date AND @ate::date
+  AND (p.situacao = sqlc.narg(situacao)::text
+       OR (sqlc.narg(situacao)::text IS NULL AND p.situacao <> 'cancelada' AND h.situacao <> 'cancelado'))
+ORDER BY p.vencimento, c.nome, p.id
+LIMIT @limite OFFSET @deslocamento;
+
+-- name: ContarParcelasPorVencimento :one
+SELECT count(*)
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
+WHERE p.tenant_id = @tenant_id AND p.vencimento BETWEEN @de::date AND @ate::date
+  AND (p.situacao = sqlc.narg(situacao)::text
+       OR (sqlc.narg(situacao)::text IS NULL AND p.situacao <> 'cancelada' AND h.situacao <> 'cancelado'));

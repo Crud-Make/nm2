@@ -368,6 +368,19 @@ type Conversa struct {
 	AgenteID         pgtype.UUID
 }
 
+type Convite struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	Nome      string
+	Email     string
+	Papel     string
+	TokenHash []byte
+	CriadoPor pgtype.UUID
+	CriadoEm  pgtype.Timestamptz
+	ExpiraEm  pgtype.Timestamptz
+	UsadoEm   pgtype.Timestamptz
+}
+
 type DecisaoOrquestrador struct {
 	TenantID   pgtype.UUID
 	ID         pgtype.UUID
@@ -558,6 +571,20 @@ type Honorario struct {
 	ChaveIdempotencia  pgtype.Text
 	CriadoPor          pgtype.UUID
 	CriadoEm           pgtype.Timestamptz
+}
+
+type Indicaco struct {
+	TenantID             pgtype.UUID
+	ID                   pgtype.UUID
+	IndicadoContatoID    pgtype.UUID
+	IndicadorContatoID   pgtype.UUID
+	IndicadorNome        pgtype.Text
+	TipoIndicador        string
+	Observacao           pgtype.Text
+	RegistradoPor        pgtype.UUID
+	RegistradoPeloAgente bool
+	ChaveIdempotencia    pgtype.UUID
+	RegistradoEm         pgtype.Timestamptz
 }
 
 type IndicesEconomico struct {
