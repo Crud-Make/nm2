@@ -34,6 +34,8 @@ interface Gerar {
   modeloId: string;
   clienteId?: string;
   processoId?: string;
+  movimentacaoId?: string;
+  preencherQualificacao: boolean;
   // a mesma chave devolve o mesmo documento: clicar duas vezes não gera dois
   chave: string;
 }

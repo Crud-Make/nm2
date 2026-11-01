@@ -29,3 +29,16 @@ export function useProcessosParaEscolher(busca: string) {
     },
   });
 }
+
+// a pasta do cliente: o aviso de qualificação mostra o que ela tem antes de gerar
+export function usePastaDoCliente(id: string) {
+  return useQuery({
+    queryKey: chaves.pasta(id),
+    enabled: id !== "",
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/clientes/{id}", { params: { path: { id } } }),
+        "abrir pasta do cliente",
+      ),
+  });
+}

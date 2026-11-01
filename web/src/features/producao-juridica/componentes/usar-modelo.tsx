@@ -4,9 +4,12 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
+import { ehStatus, ErroDaApi } from "@/api/erro";
+
 import { useGerarDocumento } from "../api/documentos";
 import { useClientesParaEscolher, useProcessosParaEscolher } from "../api/selecao";
 import type { DocumentoProducao, ModeloProducao } from "../api/tipos";
+import { AvisoDeQualificacao } from "./aviso-de-qualificacao";
 import { CAMPO } from "./constantes";
 import { Janela } from "./janela";
 
@@ -14,37 +17,35 @@ interface Props {
   modelo: ModeloProducao;
   aoFechar: () => void;
   aoCriar: (documento: DocumentoProducao) => void;
+  // peça a partir de uma movimentação: cliente e processo já vêm escolhidos
+  clienteInicial?: string;
+  processoInicial?: string;
+  movimentacaoId?: string;
+  // 404 da movimentação: a faixa some e fica o aviso da API
+  aoOrigemInvalida?: () => void;
 }
 
 // o preenchimento dos {{marcadores}} é do servidor; aqui só se escolhe cliente e processo
-export function UsarModelo({ modelo, aoFechar, aoCriar }: Props) {
-  const [clienteId, setClienteId] = useState("");
-  const [processoId, setProcessoId] = useState("");
-  // uma chave por abertura: clicar de novo devolve o mesmo documento
-  const [chave] = useState(() => crypto.randomUUID());
-  const gerar = useGerarDocumento();
-  const criar = () =>
-    gerar.mutate(
-      {
-        chave,
-        modeloId: modelo.id,
-        clienteId: clienteId || undefined,
-        processoId: processoId || undefined,
-      },
-      { onSuccess: aoCriar },
-    );
+export function UsarModelo({ modelo, aoFechar, aoCriar, aoOrigemInvalida, ...origem }: Props) {
+  const [clienteId, setClienteId] = useState(origem.clienteInicial ?? "");
+  const [processoId, setProcessoId] = useState(origem.processoInicial ?? "");
+  const [preencher, setPreencher] = useState(true);
+  const { gerar, criar } = useCriar(modelo.id, { aoCriar, aoOrigemInvalida, ...origem });
+  const aoCriarDocumento = () =>
+    criar({ clienteId: clienteId || undefined, processoId: processoId || undefined, preencher });
   return (
     <Janela titulo={`Usar modelo — ${modelo.nome}`} aoFechar={aoFechar} larga>
       <div className="grid gap-4 sm:grid-cols-2">
         <EscolhaDoCliente valor={clienteId} aoMudar={setClienteId} />
         <EscolhaDoProcesso valor={processoId} aoMudar={setProcessoId} />
       </div>
-      <Previa conteudo={modelo.conteudo} erro={gerar.isError} />
+      <AvisoDeQualificacao clienteId={clienteId} preencher={preencher} aoMudar={setPreencher} />
+      <Previa conteudo={modelo.conteudo} erro={gerar.error} />
       <div className="flex justify-end gap-2 pt-4">
         <Button variante="contorno" onClick={aoFechar}>
           Cancelar
         </Button>
-        <Button onClick={criar} disabled={gerar.isPending}>
+        <Button onClick={aoCriarDocumento} disabled={gerar.isPending}>
           Criar documento
         </Button>
       </div>
@@ -52,7 +53,7 @@ export function UsarModelo({ modelo, aoFechar, aoCriar }: Props) {
   );
 }
 
-function Previa({ conteudo, erro }: { conteudo: string; erro: boolean }) {
+function Previa({ conteudo, erro }: { conteudo: string; erro: Error | null }) {
   return (
     <>
       <div className="mt-4 space-y-1.5">
@@ -65,7 +66,9 @@ function Previa({ conteudo, erro }: { conteudo: string; erro: boolean }) {
       </div>
       {erro && (
         <p role="alert" className="mt-3 text-sm text-destructive">
-          Não foi possível criar o documento. Confira o cliente e o processo e tente de novo.
+          {erro instanceof ErroDaApi && erro.status === 404 && erro.titulo
+            ? `${erro.titulo}.`
+            : "Não foi possível criar o documento. Confira o cliente e o processo e tente de novo."}
         </p>
       )}
     </>
@@ -167,4 +170,30 @@ function Escolher(p: EscolherProps) {
       </select>
     </div>
   );
+}
+
+type Origem = Pick<Props, "aoCriar" | "aoOrigemInvalida" | "movimentacaoId">;
+
+function useCriar(modeloId: string, { aoCriar, aoOrigemInvalida, movimentacaoId }: Origem) {
+  // uma chave por abertura: clicar de novo devolve o mesmo documento
+  const [chave] = useState(() => crypto.randomUUID());
+  const gerar = useGerarDocumento();
+  const criar = (e: { clienteId?: string; processoId?: string; preencher: boolean }) =>
+    gerar.mutate(
+      {
+        chave,
+        modeloId,
+        clienteId: e.clienteId,
+        processoId: e.processoId,
+        movimentacaoId,
+        preencherQualificacao: e.preencher,
+      },
+      {
+        onSuccess: aoCriar,
+        onError: (erro) => {
+          if (movimentacaoId !== undefined && ehStatus(erro, 404)) aoOrigemInvalida?.();
+        },
+      },
+    );
+  return { gerar, criar };
 }
