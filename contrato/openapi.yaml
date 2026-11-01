@@ -655,6 +655,59 @@ components:
         criadoPorId: { type: string, format: uuid }
         criadoEm: { type: string, format: date-time }
         atualizadoEm: { type: string, format: date-time }
+    TipoIndicador:
+      type: string
+      description: "Cliente do escritório, Familiar de cliente, Outro profissional, Sindicato ou associação, Outro (spec 037, cenário 6)"
+      enum: [cliente, familiar, profissional, sindicato, outro]
+    Indicacao:
+      type: object
+      description: quem indicou quem; registro interno, ninguém é avisado (spec 037-A, cenários 6, 7 e 9)
+      required: [id, indicadoContatoId, indicadoNome, indicadorNome, tipoIndicador, registradoPeloAgente, registradoEm]
+      properties:
+        id: { type: string, format: uuid }
+        indicadoContatoId: { type: string, format: uuid }
+        indicadoNome: { type: string }
+        indicadorContatoId: { type: string, format: uuid, description: "ausente quando quem indicou é um nome livre" }
+        indicadorNome: { type: string, description: "nome do contato que indicou ou o nome livre" }
+        tipoIndicador: { $ref: "#/components/schemas/TipoIndicador" }
+        observacao: { type: string }
+        registradoPorId: { type: string, format: uuid, description: "ausente quando registrado pelo agente" }
+        registradoPeloAgente: { type: boolean }
+        registradoEm: { type: string, format: date-time }
+    OrigemDosContatos:
+      type: object
+      description: "contatos criados no período por origem (spec 037-A, cenários 2 a 5); grupo sem contatos não aparece"
+      required: [dias, total, chegouDireto, grupos]
+      properties:
+        dias: { type: integer, enum: [30, 90, 180, 365] }
+        total: { type: integer }
+        chegouDireto: { type: integer, description: "contatos sem origem conhecida, para o aviso do ponto cego (cenário 5)" }
+        grupos:
+          type: array
+          description: do maior para o menor
+          items:
+            type: object
+            required: [grupo, contatos, fecharam, paradosLeadNovo, detalhes]
+            properties:
+              grupo: { type: string, enum: [indicacao, link, direto], description: "indicacao = Indicação, link = Link rastreável, direto = Chegou direto" }
+              contatos: { type: integer }
+              fecharam: { type: integer, description: "com pasta de cliente (spec 031)" }
+              paradosLeadNovo: { type: integer, description: "leads na etapa Lead novo do funil (spec 036)" }
+              detalhes:
+                type: array
+                description: "nome do indicador ou da fonte, do maior para o menor; vazio em direto"
+                items: { type: object, required: [nome, contatos], properties: { nome: { type: string }, contatos: { type: integer } } }
+    IndicadorRanking:
+      type: object
+      description: uma linha de "Quem indica o escritório" (spec 037-A, cenário 8)
+      required: [nome, tipoIndicador, indicacoes, fecharam, ultima]
+      properties:
+        indicadorContatoId: { type: string, format: uuid, description: "ausente quando o indicador é um nome livre" }
+        nome: { type: string }
+        tipoIndicador: { $ref: "#/components/schemas/TipoIndicador" }
+        indicacoes: { type: integer }
+        fecharam: { type: integer, description: "indicados com pasta de cliente (spec 031)" }
+        ultima: { type: string, format: date-time }
     PrioridadeTarefa: { type: string, enum: [baixa, media, alta, urgente] }
     StatusTarefa: { type: string, enum: [pendente, em_andamento, concluida] }
     Tarefa:
@@ -2003,6 +2056,114 @@ paths:
         "409": { description: "Outra pessoa mudou a situação antes; recarregar", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { description: "Fora de Aguardando conferência, quem criou tentando conferir, ou admin sem observação", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/marketing/origem:
+    get:
+      operationId: origemDosContatos
+      summary: "De onde vêm: contatos do período por origem, com quantos fecharam e quantos parados em Lead novo (spec 037-A)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "relatório da equipe (spec 037, Contrato)"
+      parameters:
+        - { name: dias, in: query, description: "fora de 30, 90, 180 ou 365 = 400", schema: { type: integer, enum: [30, 90, 180, 365], default: 90 } }
+      responses:
+        "200":
+          description: Origem dos contatos criados no período
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrigemDosContatos" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/marketing/indicadores:
+    get:
+      operationId: quemMaisIndica
+      summary: "Quem indica o escritório: até 50 indicadores, do maior para o menor (spec 037-A, cenário 8)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "relatório da equipe (spec 037, Contrato)"
+      parameters:
+        - { name: dias, in: query, description: "fora de 30, 90, 180 ou 365 = 400", schema: { type: integer, enum: [30, 90, 180, 365], default: 365 } }
+      responses:
+        "200":
+          description: Ranking dos indicadores
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/IndicadorRanking" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/indicacoes:
+    get:
+      operationId: listarIndicacoes
+      summary: Indicações do escritório, mais novas primeiro (spec 037-A)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "a tela lê o ranking; o agente só registra (spec 037, cenário 23)"
+      parameters:
+        - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Até 50 por página
+          content:
+            application/json:
+              schema: { type: object, required: [itens, total], properties: { itens: { type: array, items: { $ref: "#/components/schemas/Indicacao" } }, total: { type: integer } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: registrarIndicacao
+      summary: "Registra quem indicou o contato; registro interno, nada é enviado; repetir a Idempotency-Key devolve o mesmo (spec 037-A, cenários 6, 7, 9 e 21)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: { ferramenta: registrar_indicacao, autonomia: executar, descricao: "Registra quem indicou o contato quando o cliente conta na conversa (indicador por nome livre)", evento: indicacao.registrada.v1 }
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [indicadoContatoId]
+              additionalProperties: false
+              description: "indicadorContatoId ou indicadorNome; sem os dois = 422 \"Diga quem indicou\""
+              properties:
+                indicadoContatoId: { type: string, format: uuid }
+                indicadorContatoId: { type: string, format: uuid }
+                indicadorNome: { type: string, maxLength: 120 }
+                tipoIndicador: { $ref: "#/components/schemas/TipoIndicador" }
+                observacao: { type: string, maxLength: 500 }
+      responses:
+        "201":
+          description: Registrada (ou a já registrada com esta chave)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Indicacao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Este contato já tem indicação registrada", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Sem indicador, indicador igual ao indicado, tipo fora da lista ou contato inexistente ou de outro escritório", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/midias-publicas/{token}:
     parameters:

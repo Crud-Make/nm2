@@ -1,4 +1,5 @@
-// Package marketing é dono dos conteúdos de marketing do escritório e da conferência deles (spec 037-B).
+// Package marketing é dono das indicações e da origem dos contatos (spec 037-A) e dos conteúdos de marketing do
+// escritório e da conferência deles (037-B).
 package marketing
 
 import (
