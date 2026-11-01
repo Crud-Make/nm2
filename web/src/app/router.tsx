@@ -58,7 +58,10 @@ const caixa = createRoute({
 const chat = createRoute({
   getParentRoute: () => autenticada,
   path: "/chat",
-  component: TelaDoChat,
+  component: function RotaChat() {
+    const { usuario } = chat.useRouteContext();
+    return <TelaDoChat euId={usuario.id} />;
+  },
 });
 
 const conexoes = createRoute({
