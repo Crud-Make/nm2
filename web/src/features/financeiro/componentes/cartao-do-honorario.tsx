@@ -110,7 +110,7 @@ function Detalhe({ honorario }: { honorario: Honorario }) {
   return (
     <div className="flex flex-col gap-1.5 px-3 pb-3">
       {honorario.parcelas.map((p) => (
-        <LinhaDaParcela key={p.id} parcela={p} />
+        <LinhaDaParcela key={p.id} parcela={p} bloqueada={honorario.situacao === "cancelado"} />
       ))}
       {honorario.observacao !== undefined && honorario.observacao !== "" && (
         <p className="pt-1 text-xs text-muted-foreground">{honorario.observacao}</p>
