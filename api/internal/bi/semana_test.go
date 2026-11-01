@@ -93,17 +93,15 @@ func TestBlocoNaoMigradoVemNull(t *testing.T) {
 	if st := m.pedir(t, "a", http.MethodGet, "/v1/bi/semana?inicio=2026-10-26", "", &bruto); st != http.StatusOK {
 		t.Fatalf("GET = %d", st)
 	}
-	for _, campo := range []string{"funil", "fatos", "fatosTotal", "respostasConfiaveisDesde"} {
+	for _, campo := range []string{"funil", "respostasConfiaveisDesde"} {
 		if v, ok := bruto[campo]; !ok || v != nil {
 			t.Errorf("%s = %v (presente %v), quero null", campo, v, ok)
 		}
 	}
-	atencao := bruto["atencao"].(map[string]any)
-	for _, campo := range []string{"reclamaram", "pagamentoAtrasado", "duvidaAberta"} {
-		if v, ok := atencao[campo]; !ok || v != nil {
-			t.Errorf("atencao.%s = %v, quero null", campo, v)
-		}
+	if f, ok := bruto["fatos"].([]any); !ok || len(f) != 0 || bruto["fatosTotal"] != float64(0) {
+		t.Errorf("fatos = %v, total %v; quero lista vazia e 0 (039-B)", bruto["fatos"], bruto["fatosTotal"])
 	}
+	atencao := bruto["atencao"].(map[string]any)
 	if s, ok := atencao["semResposta"].([]any); !ok || len(s) != 0 {
 		t.Errorf("semResposta = %v, quero lista vazia (primeira execução)", atencao["semResposta"])
 	}
