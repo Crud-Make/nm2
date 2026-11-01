@@ -49,8 +49,7 @@ func Criar(ctx context.Context, pool *pgxpool.Pool, tenantID pgtype.UUID, n Novo
 
 func criar(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, n Novo) error {
 	email := normalizarEmail(n.Email)
-	tamanho := utf8.RuneCountInString(n.Senha)
-	if tamanho < 8 || tamanho > 128 || normalizarEmail(n.Senha) == email {
+	if senhaFraca(n.Senha, email) {
 		return ErrSenhaFraca
 	}
 	_, err := q.CriarUsuario(ctx, db.CriarUsuarioParams{
@@ -67,4 +66,10 @@ func criar(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, n Novo) err
 		return fmt.Errorf("criar usuário: %w", err)
 	}
 	return nil
+}
+
+// senhaFraca aplica a regra da spec 002 para o e-mail já normalizado.
+func senhaFraca(senha, email string) bool {
+	tamanho := utf8.RuneCountInString(senha)
+	return tamanho < 8 || tamanho > 128 || normalizarEmail(senha) == email
 }

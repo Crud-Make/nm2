@@ -32,13 +32,16 @@ func AbrirDireta(ctx context.Context, b Transacional, nomes Nomes, quem sessao.I
 			return err
 		}
 		p := db.IncluirParticipantesParams{TenantID: quem.TenantID, ConversaID: aberta.ID, Usuarios: dupla, Admins: dupla}
-		if err := q.IncluirParticipantes(ctx, p); err != nil {
+		if _, err := q.IncluirParticipantes(ctx, p); err != nil {
 			return err
 		}
 		return q.Avisar(ctx, db.AvisarParams{TenantID: quem.TenantID, ConversaID: aberta.ID, Tipo: avisoConversa})
 	})
 	if err != nil {
 		return Conversa{}, false, fmt.Errorf("abrir direta: %w", err)
+	}
+	if aberta.Criada {
+		medirConversaCriada(ctx, "direta", false)
 	}
 	c, err := Ver(ctx, b, nomes, quem, aberta.ID)
 	return c, aberta.Criada, err

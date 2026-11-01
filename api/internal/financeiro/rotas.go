@@ -20,7 +20,7 @@ const corpoMax = 16384
 // errCorpoGrande vira 413: corpo sem Content-Length que passou do limite na leitura.
 var errCorpoGrande = errors.New("corpo grande demais")
 
-// Rotas entrega os honorários e as parcelas (spec 038-A), com sessão, papel e o limite por sessão do contrato.
+// Rotas entrega os honorários e as parcelas (spec 038-A) e o painel (038-B), com sessão, papel e o limite por sessão do contrato.
 func Rotas(v sessao.Validador, b Transacional) []rota.Rota {
 	proteger := func(papel sessao.Papel, porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, papel, limite.Novo(porMinuto, time.Minute), h)
@@ -32,6 +32,9 @@ func Rotas(v sessao.Validador, b Transacional) []rota.Rota {
 		{Metodo: http.MethodPost, Caminho: "/v1/parcelas/{id}/baixar", Handler: proteger(sessao.Atendente, 30, baixarHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/parcelas/{id}/reabrir", Handler: proteger(sessao.Atendente, 30, reabrirHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/parcelas/{id}/cancelar", Handler: proteger(sessao.Admin, 30, cancelarParcelaHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/financeiro/painel", Handler: proteger(sessao.Atendente, 120, painelHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/parcelas", Handler: proteger(sessao.Atendente, 120, recebiveisHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/parcelas/pdf", Handler: proteger(sessao.Atendente, 30, recebiveisPDFHTTP(b))},
 	}
 }
 

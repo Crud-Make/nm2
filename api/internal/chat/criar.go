@@ -39,7 +39,7 @@ func Criar(ctx context.Context, b Transacional, nomes Nomes, quem sessao.Identid
 		}
 		todos := append([]pgtype.UUID{quem.UsuarioID}, n.Participantes...)
 		inc := db.IncluirParticipantesParams{TenantID: quem.TenantID, ConversaID: id, Usuarios: todos, Admins: []pgtype.UUID{quem.UsuarioID}}
-		if err := q.IncluirParticipantes(ctx, inc); err != nil {
+		if _, err := q.IncluirParticipantes(ctx, inc); err != nil {
 			return err
 		}
 		return q.Avisar(ctx, db.AvisarParams{TenantID: quem.TenantID, ConversaID: id, Tipo: avisoConversa})
@@ -47,6 +47,7 @@ func Criar(ctx context.Context, b Transacional, nomes Nomes, quem sessao.Identid
 	if err != nil {
 		return Conversa{}, fmt.Errorf("criar conversa do chat: %w", err)
 	}
+	medirConversaCriada(ctx, n.Tipo, n.ClienteID.Valid || n.ProcessoID.Valid)
 	return Ver(ctx, b, nomes, quem, id)
 }
 

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 )
@@ -13,9 +14,9 @@ import (
 func TestAviso_MensagemNovaSoChegaAoTenantDela(t *testing.T) {
 	c := novoCenario(t)
 	a, b := c.novoTenant(t), c.novoTenant(t)
-	avisosA, cancelarA := c.hub.Assinar(a)
+	avisosA, cancelarA := c.hub.Assinar(a, pgtype.UUID{})
 	defer cancelarA()
-	avisosB, cancelarB := c.hub.Assinar(b)
+	avisosB, cancelarB := c.hub.Assinar(b, pgtype.UUID{})
 	defer cancelarB()
 
 	c.recebida(t, a, c.novoContato(t, a), "wamid.1")
@@ -31,7 +32,7 @@ func TestAviso_ReentregaNaoAvisaDeNovo(t *testing.T) {
 	c := novoCenario(t)
 	tenant := c.novoTenant(t)
 	contato := c.novoContato(t, tenant)
-	avisos, cancelar := c.hub.Assinar(tenant)
+	avisos, cancelar := c.hub.Assinar(tenant, pgtype.UUID{})
 	defer cancelar()
 
 	c.recebida(t, tenant, contato, "wamid.1")
@@ -43,7 +44,7 @@ func TestAviso_ReentregaNaoAvisaDeNovo(t *testing.T) {
 func TestAviso_StatusSoAvisaQuandoMuda(t *testing.T) {
 	c := novoCenario(t)
 	tenant := c.novoTenant(t)
-	avisos, cancelar := c.hub.Assinar(tenant)
+	avisos, cancelar := c.hub.Assinar(tenant, pgtype.UUID{})
 	defer cancelar()
 	c.confirmar(t, func(tx pgx.Tx) error {
 		return conversa.RegistrarSaida(t.Context(), tx, conversa.Mensagem{
@@ -70,7 +71,7 @@ func TestAviso_StatusSoAvisaQuandoMuda(t *testing.T) {
 func TestAssinar_CancelarParaDeReceber(t *testing.T) {
 	c := novoCenario(t)
 	tenant := c.novoTenant(t)
-	avisos, cancelar := c.hub.Assinar(tenant)
+	avisos, cancelar := c.hub.Assinar(tenant, pgtype.UUID{})
 	cancelar()
 	cancelar()
 
@@ -88,9 +89,9 @@ func TestAssinar_CancelarParaDeReceber(t *testing.T) {
 func TestHub_AssinanteLentoPerdeAConexaoSemTravarOsOutros(t *testing.T) {
 	c := novoCenario(t)
 	tenant := c.novoTenant(t)
-	lento, cancelarLento := c.hub.Assinar(tenant)
+	lento, cancelarLento := c.hub.Assinar(tenant, pgtype.UUID{})
 	defer cancelarLento()
-	rapido, cancelarRapido := c.hub.Assinar(tenant)
+	rapido, cancelarRapido := c.hub.Assinar(tenant, pgtype.UUID{})
 	defer cancelarRapido()
 
 	for range tamanhoDoBuffer + 1 {
@@ -124,7 +125,7 @@ func esvaziarAteFechar(t *testing.T, avisos <-chan Aviso) int {
 // Cenário 20: o aviso da queda se perdeu, então a assinatura de antes fecha e a tela relê ao reconectar.
 func TestHub_ReconectaQuandoAConexaoCai(t *testing.T) {
 	c := novoCenario(t)
-	antes, cancelarAntes := c.hub.Assinar(c.novoTenant(t))
+	antes, cancelarAntes := c.hub.Assinar(c.novoTenant(t), pgtype.UUID{})
 	defer cancelarAntes()
 	var derrubadas int
 	err := c.pool.QueryRow(t.Context(),

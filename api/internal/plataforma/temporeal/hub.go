@@ -20,10 +20,12 @@ const (
 )
 
 // Aviso diz que algo mudou numa conversa; não carrega conteúdo nem dado pessoal.
+// UsuarioID só vem em chat.digitando e chat.presenca (decisão 016).
 type Aviso struct {
 	TenantID   pgtype.UUID `json:"tenantId"`
-	ConversaID pgtype.UUID `json:"conversaId"`
+	ConversaID pgtype.UUID `json:"conversaId,omitzero"`
 	Tipo       string      `json:"tipo"`
+	UsuarioID  pgtype.UUID `json:"usuarioId,omitzero"`
 }
 
 // Hub segura a única conexão do LISTEN; tela aberta nunca ocupa conexão do pool (decisão 001).
@@ -34,6 +36,7 @@ type Hub struct {
 
 	mu         sync.Mutex
 	assinantes map[pgtype.UUID]map[chan Aviso]struct{}
+	online     map[pgtype.UUID]map[pgtype.UUID]int // tenant → usuário → streams abertos (decisão 016)
 }
 
 // New só prepara a configuração; a conexão nasce em Rodar, para a subida não depender do banco.
@@ -43,27 +46,31 @@ func New(databaseURL string) (*Hub, error) {
 		return nil, fmt.Errorf("configurar conexão do tempo real: %w", err)
 	}
 	config.RuntimeParams["application_name"] = nomeDaConexao
-	return &Hub{config: config, esperaInicial: time.Second, assinantes: map[pgtype.UUID]map[chan Aviso]struct{}{}}, nil
+	return &Hub{config: config, esperaInicial: time.Second, assinantes: map[pgtype.UUID]map[chan Aviso]struct{}{},
+		online: map[pgtype.UUID]map[pgtype.UUID]int{}}, nil
 }
 
 // Assinar entrega os avisos do tenant até cancelar, que fecha o canal e pode ser chamado mais de uma vez.
-func (h *Hub) Assinar(tenantID pgtype.UUID) (<-chan Aviso, func()) {
+// O usuário conta para a presença enquanto a assinatura vive, mesmo que o hub solte o canal antes (decisão 016).
+func (h *Hub) Assinar(tenantID, usuarioID pgtype.UUID) (<-chan Aviso, func()) {
 	avisos := make(chan Aviso, tamanhoDoBuffer)
 	h.mu.Lock()
+	h.entrar(tenantID, usuarioID) // antes de assinar: a própria tela não recebe a própria entrada
 	if h.assinantes[tenantID] == nil {
 		h.assinantes[tenantID] = map[chan Aviso]struct{}{}
 	}
 	h.assinantes[tenantID][avisos] = struct{}{}
 	h.mu.Unlock()
 	var umaVez sync.Once
-	return avisos, func() { umaVez.Do(func() { h.remover(tenantID, avisos) }) }
+	return avisos, func() { umaVez.Do(func() { h.remover(tenantID, usuarioID, avisos) }) }
 }
 
-// remover pega o lock e solta a assinatura; o hub pode já tê-la soltado por estar lenta.
-func (h *Hub) remover(tenantID pgtype.UUID, avisos chan Aviso) {
+// remover pega o lock, solta a assinatura (o hub pode já tê-la soltado por estar lenta) e tira um da presença.
+func (h *Hub) remover(tenantID, usuarioID pgtype.UUID, avisos chan Aviso) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.soltar(tenantID, avisos)
+	h.sair(tenantID, usuarioID)
 }
 
 // soltar fecha o canal com o lock já tomado (assim distribuir nunca envia para canal fechado) e só uma vez.
@@ -98,6 +105,11 @@ func (h *Hub) distribuir(payload string) {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.entregar(a)
+}
+
+// entregar manda o aviso às assinaturas do tenant com o lock já tomado.
+func (h *Hub) entregar(a Aviso) {
 	for avisos := range h.assinantes[a.TenantID] {
 		select {
 		case avisos <- a:

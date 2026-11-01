@@ -98,7 +98,7 @@ func (c cenario) avisarCru(t *testing.T, a Aviso) {
 func (c cenario) aquecer(t *testing.T) {
 	t.Helper()
 	tenant := c.novoTenant(t)
-	avisos, cancelar := c.hub.Assinar(tenant)
+	avisos, cancelar := c.hub.Assinar(tenant, pgtype.UUID{})
 	defer cancelar()
 	limite := time.After(prazo)
 	for {

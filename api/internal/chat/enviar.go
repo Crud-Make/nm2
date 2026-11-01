@@ -54,6 +54,9 @@ func Enviar(ctx context.Context, b Transacional, nomes Nomes, quem sessao.Identi
 	if gravada.ConversaID != conversa {
 		return Mensagem{}, false, &ErrRegra{"idCliente já usado em outra conversa"}
 	}
+	if gravada.Criada {
+		medirMensagemEnviada(ctx, b, quem.TenantID, conversa, "texto")
+	}
 	l, err := db.New(b).VerMensagem(ctx, db.VerMensagemParams{TenantID: quem.TenantID, ID: gravada.ID})
 	if err != nil {
 		return Mensagem{}, false, fmt.Errorf("ler mensagem enviada: %w", err)
