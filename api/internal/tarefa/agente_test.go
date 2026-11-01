@@ -98,11 +98,11 @@ func TestCriarPeloAgente_Bordas(t *testing.T) {
 		t.Fatalf("rollback = %v", err)
 	}
 	var tarefas int
-	if err := m.pool.QueryRow(ctx, `SELECT count(*) FROM tarefas WHERE tenant_id = $1`, m.tenant["a"]).Scan(&tarefas); err != nil || tarefas != 2 {
-		t.Errorf("tarefas do A = %d %v, quero 2 (sem a do vínculo, das inválidas e a desfeita)", tarefas, err)
+	if err := m.pool.QueryRow(ctx, `SELECT count(*) FROM tarefas WHERE tenant_id = $1`, m.tenant["a"]).Scan(&tarefas); err != nil || tarefas != 1 {
+		t.Errorf("tarefas do A = %d %v, quero 1 (sem a do outro agente, a do vínculo, das inválidas e a desfeita)", tarefas, err)
 	}
-	if n := m.eventos(t, "a", string(EventoCriada)); n != 2 {
-		t.Errorf("tarefa.criada.v1 do A = %d, quero 2", n)
+	if n := m.eventos(t, "a", string(EventoCriada)); n != 1 {
+		t.Errorf("tarefa.criada.v1 do A = %d, quero 1", n)
 	}
 }
 
