@@ -7,6 +7,7 @@ import { TelaDaControladoria, TelaDaPasta } from "@/features/controladoria";
 import { PaginaDaAudiencia, TelaDeAudiencias } from "@/features/audiencias";
 import { TelaDeProducao, validarOrigemDaPeca } from "@/features/producao-juridica";
 import { TelaDeCalculos } from "@/features/calculos";
+import { TelaDeTarefas, validarBuscaDeTarefas } from "@/features/tarefas";
 
 import { PaginaDeProcessos } from "./pagina-de-processos";
 import { autenticada } from "./rota-autenticada";
@@ -114,6 +115,17 @@ const calculos = createRoute({
   component: TelaDeCalculos,
 });
 
+// ?aberto=<id> abre a tarefa; os avisos da Central usam /tarefas?aberto=<id>
+const tarefas = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/tarefas",
+  validateSearch: validarBuscaDeTarefas,
+  component: function RotaTarefas() {
+    const { aberto } = tarefas.useSearch();
+    return <TelaDeTarefas aberto={aberto} />;
+  },
+});
+
 export const rotasDoJuridico = [
   processos,
   minutonm,
@@ -124,4 +136,5 @@ export const rotasDoJuridico = [
   audiencia,
   producao,
   calculos,
+  tarefas,
 ] as const;
