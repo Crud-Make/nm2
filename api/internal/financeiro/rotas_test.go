@@ -122,3 +122,35 @@ func TestCriarHonorario_ContatoDoOutroEscritorio(t *testing.T) {
 		t.Errorf("contato do B = %d, quero 404", st)
 	}
 }
+
+func TestHonorarioCriado_LevaParcelas(t *testing.T) {
+	m := novaMesa(t)
+	quero := map[string]string{}
+	for corpo, n := range map[string]string{
+		parcelado: "3",
+		`{"contatoId":"CONTATO","descricao":"x","valorTotalCentavos":10,"forma":"avista","parcelas":5,"primeiroVencimento":"2027-01-10"}`: "1",
+		`{"contatoId":"CONTATO","descricao":"x","valorTotalCentavos":10,"forma":"exito"}`:                                                 "0",
+	} {
+		quero[m.novo(t, "a", corpo)["id"].(string)] = n
+	}
+	linhas, err := m.pool.Query(t.Context(), `SELECT dados->>'honorarioId', dados->>'parcelas' FROM eventos
+		WHERE tenant_id = $1 AND nome = 'honorario.criado.v1'`, m.tenant["a"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer linhas.Close()
+	vistos := 0
+	for linhas.Next() {
+		var id, n string
+		if err := linhas.Scan(&id, &n); err != nil {
+			t.Fatal(err)
+		}
+		vistos++
+		if quero[id] != n {
+			t.Errorf("honorário %s: parcelas = %q, quero %q", id, n, quero[id])
+		}
+	}
+	if vistos != 3 {
+		t.Errorf("eventos = %d, quero 3", vistos)
+	}
+}

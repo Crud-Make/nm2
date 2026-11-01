@@ -344,8 +344,10 @@ func (q *Queries) ReabrirParcela(ctx context.Context, arg ReabrirParcelaParams) 
 const recalcularSituacao = `-- name: RecalcularSituacao :exec
 UPDATE honorarios h
 SET situacao = CASE WHEN EXISTS (SELECT 1 FROM parcelas_honorario p
-                                 WHERE p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta')
-                    THEN 'ativo' ELSE 'quitado' END
+                                 WHERE p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'paga')
+                     AND NOT EXISTS (SELECT 1 FROM parcelas_honorario p
+                                     WHERE p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta')
+                    THEN 'quitado' ELSE 'ativo' END
 WHERE h.tenant_id = $1 AND h.id = $2 AND h.situacao <> 'cancelado'
 `
 
@@ -354,7 +356,8 @@ type RecalcularSituacaoParams struct {
 	ID       pgtype.UUID
 }
 
-// Item 7: quitado quando não sobra parcela aberta (a regra da RPC do NM ONE); cancelado não muda.
+// Item 7: quitado quando há parcela paga e nenhuma aberta (a regra da RPC do NM ONE); todas canceladas sem paga fica
+// ativo, para o admin poder cancelar o honorário. Cancelado não muda.
 func (q *Queries) RecalcularSituacao(ctx context.Context, arg RecalcularSituacaoParams) error {
 	_, err := q.db.Exec(ctx, recalcularSituacao, arg.TenantID, arg.ID)
 	return err

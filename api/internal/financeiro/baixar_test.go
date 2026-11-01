@@ -84,3 +84,15 @@ func TestParcelas_OutroEscritorioDa404(t *testing.T) {
 		t.Errorf("parcela do B mudou: %v", d)
 	}
 }
+
+func TestCancelarUnicaParcela_FicaAtivoEDeixaCancelar(t *testing.T) {
+	m := novaMesa(t)
+	h := m.novo(t, "a", `{"contatoId":"CONTATO","descricao":"x","valorTotalCentavos":10,"forma":"avista","primeiroVencimento":"2027-01-10"}`)
+	_, d := m.pedir(t, "a-admin", http.MethodPost, "/v1/parcelas/"+parcelas(h)[0]["id"].(string)+"/cancelar", "")
+	if d["situacao"] != "ativo" {
+		t.Errorf("única parcela cancelada sem paga = %v, quero ativo", d["situacao"])
+	}
+	if st, d := m.pedir(t, "a-admin", http.MethodPost, "/v1/honorarios/"+h["id"].(string)+"/cancelar", ""); st != http.StatusOK || d["situacao"] != "cancelado" {
+		t.Errorf("cancelar honorário = %d %v, quero 200 cancelado", st, d)
+	}
+}

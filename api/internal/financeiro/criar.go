@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -61,7 +62,7 @@ func gravar(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, n Novo) (pgt
 	if err := q.CriarParcelas(ctx, parcelasDe(quem.TenantID, r.ID, n)); err != nil {
 		return pgtype.UUID{}, fmt.Errorf("criar parcelas: %w", err)
 	}
-	dados := eventos.Dados{"honorarioId": r.ID.String(), "contatoId": n.ContatoID.String(), "tipo": n.Forma}
+	dados := eventos.Dados{"honorarioId": r.ID.String(), "contatoId": n.ContatoID.String(), "tipo": n.Forma, "parcelas": strconv.Itoa(n.Parcelas)}
 	err = eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoHonorarioCriado, Chave: r.ID.String(), Dados: dados})
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("publicar honorário criado: %w", err)
