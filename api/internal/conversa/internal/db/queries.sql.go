@@ -724,17 +724,26 @@ func (q *Queries) DevolverConversa(ctx context.Context, arg DevolverConversaPara
 }
 
 const entradasParaOBI = `-- name: EntradasParaOBI :many
-SELECT m.id, m.tenant_id, c.contato_id, m.tipo, m.conteudo, m.enviada_em, ct.nome
-FROM mensagens m
-JOIN conversas c ON c.tenant_id = m.tenant_id AND c.id = m.conversa_id
-JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
-WHERE m.direcao = 'entrada'
-  AND m.enviada_em > now() - interval '30 days'
-  AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive', 'button')
-  AND NOT EXISTS (SELECT 1 FROM bi_mensagens_lidas l WHERE l.tenant_id = m.tenant_id AND l.mensagem_id = m.id)
-ORDER BY m.enviada_em, m.id
-LIMIT $1
+SELECT id, tenant_id, contato_id, tipo, conteudo, enviada_em, nome FROM (
+    SELECT m.id, m.tenant_id, c.contato_id, m.tipo, m.conteudo, m.enviada_em, ct.nome,
+           row_number() OVER (PARTITION BY m.tenant_id ORDER BY m.enviada_em, m.id) AS ordem
+    FROM mensagens m
+    JOIN conversas c ON c.tenant_id = m.tenant_id AND c.id = m.conversa_id
+    JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+    WHERE m.direcao = 'entrada'
+      AND m.enviada_em > now() - interval '30 days'
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive', 'button')
+      AND NOT EXISTS (SELECT 1 FROM bi_mensagens_lidas l WHERE l.tenant_id = m.tenant_id AND l.mensagem_id = m.id)
+) e
+WHERE ordem <= $1::bigint
+ORDER BY enviada_em, id
+LIMIT $2
 `
+
+type EntradasParaOBIParams struct {
+	PorTenant int64
+	Limite    int32
+}
 
 type EntradasParaOBIRow struct {
 	ID        pgtype.UUID
@@ -747,10 +756,11 @@ type EntradasParaOBIRow struct {
 }
 
 // Spec 039-B, job le-conversas: leitura declarada para o bi. As mensagens reais de entrada dos últimos 30 dias (o fato
-// expira em 30, item 7) ainda sem linha em bi_mensagens_lidas (dono: bi), das mais antigas. Exceção de tenant: é a
-// lista do job, de todos os escritórios; não devolve segredo. Lê contatos (dono: contato) só para o nome, que o bi tarja.
-func (q *Queries) EntradasParaOBI(ctx context.Context, limite int32) ([]EntradasParaOBIRow, error) {
-	rows, err := q.db.Query(ctx, entradasParaOBI, limite)
+// expira em 30, item 7) ainda sem linha em bi_mensagens_lidas (dono: bi), das mais antigas, no máximo por_tenant de
+// cada escritório: um escritório parado (teto estourado) não ocupa a rodada dos outros. Exceção de tenant: é a lista do
+// job, de todos os escritórios; não devolve segredo. Lê contatos (dono: contato) só para o nome, que o bi tarja.
+func (q *Queries) EntradasParaOBI(ctx context.Context, arg EntradasParaOBIParams) ([]EntradasParaOBIRow, error) {
+	rows, err := q.db.Query(ctx, entradasParaOBI, arg.PorTenant, arg.Limite)
 	if err != nil {
 		return nil, err
 	}

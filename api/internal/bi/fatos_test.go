@@ -103,3 +103,24 @@ func TestFatosNoRelatorio_TenantEResolucao(t *testing.T) {
 		t.Errorf("fatos novos = %d, quero 1 (só a do escritório B segue aberta)", n)
 	}
 }
+
+func TestLeConversas_TetoDeUmNaoTravaOutro(t *testing.T) {
+	m := novaMesa(t)
+	m.estourado[m.tenant["a"]] = true
+	ca := m.conversa(t, "a", "Ana", "2026-10-01 09:00")
+	if _, err := m.pool.Exec(t.Context(), `INSERT INTO mensagens (tenant_id, conversa_id, canal, id_externo, direcao, tipo, conteudo, status, enviada_em, autor)
+		SELECT $1, $2, 'whatsapp', uuidv7()::text, 'entrada', 'text', '{"text":{"body":"oi"}}', 'recebida',
+		       now() - interval '2 days' + g * interval '1 second', 'cliente'
+		FROM generate_series(1, 300) g`, m.tenant["a"], ca); err != nil {
+		t.Fatal(err)
+	}
+	m.entrada(t, "b", m.conversa(t, "b", "Bruno", "2026-10-01 09:00"), "oi", "1 hour")
+	m.modelo.texto = `{"fatos":[]}`
+	m.rodar(t)
+	if n := m.contar(t, `SELECT count(*) FROM bi_mensagens_lidas WHERE tenant_id = $1`, m.tenant["b"]); n != 1 {
+		t.Errorf("lidas do escritório B = %d, quero 1: o teto de A não pode travar B", n)
+	}
+	if n := m.contar(t, `SELECT count(*) FROM bi_mensagens_lidas WHERE tenant_id = $1`, m.tenant["a"]); n != 0 {
+		t.Errorf("lidas do escritório A = %d, quero 0 (teto estourado)", n)
+	}
+}

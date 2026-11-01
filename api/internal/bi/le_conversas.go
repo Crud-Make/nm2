@@ -19,7 +19,9 @@ const (
 	intervaloLeitura   = 15 * time.Minute
 	mensagensPorRodada = 250
 	tamanhoDoLote      = 25
-	maxTokensFatos     = 2000
+	// porTenantNaRodada: um lote por escritório e rodada; o teto estourado de um não trava os outros (QA, #222).
+	porTenantNaRodada = tamanhoDoLote
+	maxTokensFatos    = 2000
 )
 
 // errParar encerra a rodada sem erro: sem chave ou provedor fora do ar, a próxima rodada (15 min) tenta de novo e
@@ -53,7 +55,7 @@ func (l *LeitorDeConversas) Work(ctx context.Context, _ *river.Job[LerConversasA
 	if err := l.m.resolverFatos(ctx); err != nil {
 		return err
 	}
-	entradas, err := conversa.EntradasParaOBI(ctx, l.m.pool, mensagensPorRodada)
+	entradas, err := conversa.EntradasParaOBI(ctx, l.m.pool, porTenantNaRodada, mensagensPorRodada)
 	if err != nil {
 		return err
 	}

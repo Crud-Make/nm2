@@ -14,7 +14,7 @@ var tarjas = []struct {
 	{"[EMAIL]", regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)},
 	{"[CNPJ]", regexp.MustCompile(`\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}`)},
 	{"[CPF]", regexp.MustCompile(`\d{3}\.?\d{3}\.?\d{3}-?\d{2}`)},
-	{"[TELEFONE]", regexp.MustCompile(`(?:\+?55[\s-]?)?\(?\d{2}\)?[\s-]?9?\d{4}[\s-]?\d{4}`)},
+	{"[TELEFONE]", regexp.MustCompile(`(?:\+?55[\s-]?)?(?:\(?\d{2}\)?[\s-]?)?9?\d{4}[\s-]?\d{4}`)},
 }
 
 // tarjar tira do texto o nome do contato (inteiro e cada parte com 3 letras ou mais), e-mail, CNPJ, CPF e telefone.

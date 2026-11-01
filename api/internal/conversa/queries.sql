@@ -810,15 +810,20 @@ LIMIT 26;
 
 -- name: EntradasParaOBI :many
 -- Spec 039-B, job le-conversas: leitura declarada para o bi. As mensagens reais de entrada dos últimos 30 dias (o fato
--- expira em 30, item 7) ainda sem linha em bi_mensagens_lidas (dono: bi), das mais antigas. Exceção de tenant: é a
--- lista do job, de todos os escritórios; não devolve segredo. Lê contatos (dono: contato) só para o nome, que o bi tarja.
-SELECT m.id, m.tenant_id, c.contato_id, m.tipo, m.conteudo, m.enviada_em, ct.nome
-FROM mensagens m
-JOIN conversas c ON c.tenant_id = m.tenant_id AND c.id = m.conversa_id
-JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
-WHERE m.direcao = 'entrada'
-  AND m.enviada_em > now() - interval '30 days'
-  AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive', 'button')
-  AND NOT EXISTS (SELECT 1 FROM bi_mensagens_lidas l WHERE l.tenant_id = m.tenant_id AND l.mensagem_id = m.id)
-ORDER BY m.enviada_em, m.id
+-- expira em 30, item 7) ainda sem linha em bi_mensagens_lidas (dono: bi), das mais antigas, no máximo por_tenant de
+-- cada escritório: um escritório parado (teto estourado) não ocupa a rodada dos outros. Exceção de tenant: é a lista do
+-- job, de todos os escritórios; não devolve segredo. Lê contatos (dono: contato) só para o nome, que o bi tarja.
+SELECT id, tenant_id, contato_id, tipo, conteudo, enviada_em, nome FROM (
+    SELECT m.id, m.tenant_id, c.contato_id, m.tipo, m.conteudo, m.enviada_em, ct.nome,
+           row_number() OVER (PARTITION BY m.tenant_id ORDER BY m.enviada_em, m.id) AS ordem
+    FROM mensagens m
+    JOIN conversas c ON c.tenant_id = m.tenant_id AND c.id = m.conversa_id
+    JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+    WHERE m.direcao = 'entrada'
+      AND m.enviada_em > now() - interval '30 days'
+      AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive', 'button')
+      AND NOT EXISTS (SELECT 1 FROM bi_mensagens_lidas l WHERE l.tenant_id = m.tenant_id AND l.mensagem_id = m.id)
+) e
+WHERE ordem <= sqlc.arg(por_tenant)::bigint
+ORDER BY enviada_em, id
 LIMIT sqlc.arg(limite);

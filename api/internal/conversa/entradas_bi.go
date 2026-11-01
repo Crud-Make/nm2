@@ -18,9 +18,10 @@ type EntradaParaLer struct {
 	EnviadaEm               time.Time
 }
 
-// EntradasParaOBI é a leitura declarada do job le-conversas: de todos os escritórios, das mais antigas, até limite.
-func EntradasParaOBI(ctx context.Context, b Banco, limite int32) ([]EntradaParaLer, error) {
-	linhas, err := db.New(b).EntradasParaOBI(ctx, limite)
+// EntradasParaOBI é a leitura declarada do job le-conversas: de todos os escritórios, das mais antigas, até limite,
+// com no máximo porTenant de cada um.
+func EntradasParaOBI(ctx context.Context, b Banco, porTenant int64, limite int32) ([]EntradaParaLer, error) {
+	linhas, err := db.New(b).EntradasParaOBI(ctx, db.EntradasParaOBIParams{PorTenant: porTenant, Limite: limite})
 	if err != nil {
 		return nil, fmt.Errorf("entradas para o bi: %w", err)
 	}

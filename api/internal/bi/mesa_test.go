@@ -46,27 +46,28 @@ func (f *modeloFalso) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, er
 }
 
 type mesa struct {
-	h        http.Handler
-	pool     *pgxpool.Pool
-	modelo   *modeloFalso
-	mod      *Modulo
-	tenant   map[string]pgtype.UUID
-	estouro  bool
-	somado   float64
-	somadoMu sync.Mutex
+	h         http.Handler
+	pool      *pgxpool.Pool
+	modelo    *modeloFalso
+	mod       *Modulo
+	tenant    map[string]pgtype.UUID
+	estouro   bool
+	estourado map[pgtype.UUID]bool
+	somado    float64
+	somadoMu  sync.Mutex
 }
 
 // novaMesa monta as rotas com os escritórios a e b; agora é quarta, 29/10/2026, 10 h em São Paulo.
 func novaMesa(t *testing.T) *mesa {
 	t.Helper()
-	m := &mesa{pool: testebanco.Pool(t), modelo: &modeloFalso{}, tenant: map[string]pgtype.UUID{}}
+	m := &mesa{pool: testebanco.Pool(t), modelo: &modeloFalso{}, tenant: map[string]pgtype.UUID{}, estourado: map[pgtype.UUID]bool{}}
 	s := sessoesFalsas{}
 	for _, token := range []string{"a", "b"} {
 		m.tenant[token] = m.inserir(t, `INSERT INTO tenants (nome) VALUES ('Escritório') RETURNING id`)
 		s[token] = sessao.Identidade{TenantID: m.tenant[token], Papel: sessao.Atendente}
 	}
 	mod := New(m.pool, m.modelo, Teto{
-		Estourado: func(context.Context, pgtype.UUID) bool { return m.estouro },
+		Estourado: func(_ context.Context, t pgtype.UUID) bool { return m.estouro || m.estourado[t] },
 		Somar: func(_ context.Context, _ pgtype.UUID, c float64) {
 			m.somadoMu.Lock()
 			m.somado += c
