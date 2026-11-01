@@ -560,6 +560,20 @@ type Honorario struct {
 	CriadoEm           pgtype.Timestamptz
 }
 
+type Indicaco struct {
+	TenantID             pgtype.UUID
+	ID                   pgtype.UUID
+	IndicadoContatoID    pgtype.UUID
+	IndicadorContatoID   pgtype.UUID
+	IndicadorNome        pgtype.Text
+	TipoIndicador        string
+	Observacao           pgtype.Text
+	RegistradoPor        pgtype.UUID
+	RegistradoPeloAgente bool
+	ChaveIdempotencia    pgtype.UUID
+	RegistradoEm         pgtype.Timestamptz
+}
+
 type IndicesEconomico struct {
 	Indice      string
 	Mes         pgtype.Date
