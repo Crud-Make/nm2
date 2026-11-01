@@ -28,8 +28,9 @@ gate de novo. Nunca contorne um gate (pular, enfraquecer teste, `--admin`, merge
 9. **Relatório:** `bash scripts/relatorio-feature.sh <PR> <PR da spec>` dá o ciclo e as pastas; mande ao Thiago
    `✅ Feature pronta: <nome>` com o que faz, as pastas, a conformidade item a item com prova
    (seção "Relatório" abaixo), o ciclo, as voltas de retrabalho, a métrica de valor a acompanhar (e quando comparar) e o que depende de fora.
-10. **Abrir para teste:** `git -C <repo> pull` na `main` e `bash scripts/sobe-local.sh`. Só mande o link depois do
-    `pronto:` do script, com um roteiro de 3 a 5 passos. Falhou: o problema é da feature; corrija antes de fechar.
+10. **Abrir para teste no Xavi:** depois do merge, o Xavi atualiza sozinho em até ~2 min (decisão 009). Confirme que
+    aplicou a `main` com `journalctl --user -u nm-atualiza`, e só então mande o link do Tailscale com um roteiro de 3 a 5 passos.
+    O `sobe-local.sh` no Mac serve só para testar um branch antes do merge. Falhou: o problema é da feature; corrija antes de fechar.
 11. **Medir:** anote início, fim, voltas e tempo por agente e compare com o ciclo anterior (linha de base: parte A do
     e-mail, 24 min e 3 voltas). Ganho só se diz depois da comparação.
 
@@ -47,10 +48,10 @@ Notificação e mensagem começando por `✅ Feature pronta: <nome>`, curtas, co
 
 Depois do merge, a orquestradora sobe o sistema na máquina com a `main` atualizada e entrega o link e o roteiro:
 
-1. `bash scripts/sobe-local.sh` (Postgres, migrations, API e front, cada um conferido; para com o log se um falhar).
-2. Só manda o link depois do `pronto:` do script.
-3. Feature que depende da internet (webhook da Meta): túnel `cloudflared` e o link público.
-4. Manda o link (ex.: `http://localhost:5173/...`) e um roteiro de 3 a 5 passos: o que fazer e o que deve aparecer.
+1. Confirmar no Xavi que a `main` foi aplicada: `journalctl --user -u nm-atualiza` (migrations e build sem erro).
+2. Só manda o link depois disso.
+3. Feature que depende da internet (webhook da Meta): não é testada no Xavi, que não recebe webhook. Ela vai para a VPS da Locaweb (decisão 011).
+4. Manda o link `https://posto-arch.tail3d1346.ts.net/...` e um roteiro de 3 a 5 passos: o que fazer e o que deve aparecer.
    Feature sem tela: o roteiro é a ação (ex.: mandar um e-mail com número de processo) e onde ver o resultado.
 
 A feature só fecha quando o Thiago testou ou disse que testa depois; o que ele achar vira correção antes da próxima.

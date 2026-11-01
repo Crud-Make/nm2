@@ -1,6 +1,6 @@
 # 009 — Xavi atualiza sozinho a cada merge na main
 
-- **Status:** aprovada pelo Thiago em 25/10/2026 ("aprovado pode montar no xavi")
+- **Status:** aprovada pelo Thiago em 25/10/2026 ("aprovado pode montar no xavi"). **Parcialmente superada pela 011 (VPS Locaweb), em 01/11/2026:** a produção e o webhook da Meta vão para a VPS. Continua valendo o papel de **teste**: o Xavi atualiza sozinho a cada merge e é onde o Thiago testa antes da produção.
 - **Contexto:** hoje o `scripts/sobe-local.sh` roda API e front no Mac e só o Postgres no Xavi (Docker remoto, contexto
   `xavi`). O merge na `main` não muda nada em máquina nenhuma: o CI (`.github/workflows/ci.yml`) não tem deploy. O
   Thiago (24/10/2026): "eu atualizar e ja ver aqui no mac mesmo ele tando la maquina xavi".
