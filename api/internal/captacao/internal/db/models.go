@@ -306,6 +306,41 @@ type Contato struct {
 	CpfFinal       pgtype.Text
 }
 
+type ContatosFunil struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	ContatoID         pgtype.UUID
+	Triagem           string
+	TriadoPor         pgtype.UUID
+	TriadoPeloSistema bool
+	TriadoEm          pgtype.Timestamptz
+	Motivo            pgtype.Text
+	Palpite           pgtype.Text
+	EtapaID           pgtype.UUID
+	EtapaDesde        pgtype.Timestamptz
+}
+
+type ConteudosMarketing struct {
+	TenantID              pgtype.UUID
+	ID                    pgtype.UUID
+	Titulo                string
+	Tema                  pgtype.Text
+	Canal                 string
+	Formato               string
+	Situacao              string
+	PublicadoEm           pgtype.Date
+	Link                  pgtype.Text
+	Roteiro               pgtype.Text
+	FonteNome             pgtype.Text
+	ConferidoPor          pgtype.UUID
+	ConferidoEm           pgtype.Timestamptz
+	ObservacaoConferencia pgtype.Text
+	ChaveIdempotencia     pgtype.UUID
+	CriadoPor             pgtype.UUID
+	CriadoEm              pgtype.Timestamptz
+	AtualizadoEm          pgtype.Timestamptz
+}
+
 type Conversa struct {
 	ID               pgtype.UUID
 	TenantID         pgtype.UUID
@@ -412,6 +447,18 @@ type EscolhasDeAgente struct {
 	CriadaEm   pgtype.Timestamptz
 }
 
+type EtapasFunil struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	Chave     string
+	Rotulo    string
+	Descricao string
+	Ordem     int32
+	Ativa     bool
+	Propria   bool
+	CriadaEm  pgtype.Timestamptz
+}
+
 type Evento struct {
 	TenantID      pgtype.UUID
 	ID            pgtype.UUID
@@ -497,6 +544,20 @@ type HabilidadeMinuta struct {
 	Texto    string
 	Ativa    bool
 	CriadoEm pgtype.Timestamptz
+}
+
+type Honorario struct {
+	TenantID           pgtype.UUID
+	ID                 pgtype.UUID
+	ContatoID          pgtype.UUID
+	Descricao          string
+	ValorTotalCentavos int64
+	Forma              string
+	Situacao           string
+	Observacao         pgtype.Text
+	ChaveIdempotencia  pgtype.Text
+	CriadoPor          pgtype.UUID
+	CriadoEm           pgtype.Timestamptz
 }
 
 type IndicesEconomico struct {
@@ -671,6 +732,19 @@ type ObservacaoTarefa struct {
 	AutorID  pgtype.UUID
 	Texto    string
 	CriadaEm pgtype.Timestamptz
+}
+
+type ParcelasHonorario struct {
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+	HonorarioID   pgtype.UUID
+	Numero        int32
+	ValorCentavos int64
+	Vencimento    pgtype.Date
+	Situacao      string
+	PagoEm        pgtype.Timestamptz
+	BaixadoPor    pgtype.UUID
+	CobradoEm     pgtype.Timestamptz
 }
 
 type Prazo struct {

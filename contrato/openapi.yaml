@@ -528,7 +528,7 @@ components:
         ultimaChegadaEm: { type: string, format: date-time }
     EventoWebhook:
       type: string
-      enum: [lead.recebido, mensagem.recebida, mensagem.enviada, reuniao.marcada, reuniao.desmarcada, conversa.passada_humano]
+      enum: [lead.recebido, mensagem.recebida, mensagem.enviada, reuniao.marcada, reuniao.desmarcada, conversa.passada_humano, contato.etapa_mudou]
     DestinoWebhook:
       type: object
       required: [id, nome, url, eventos, ativo]
@@ -676,6 +676,33 @@ components:
             reclamaram: { type: [array, "null"], items: { $ref: "#/components/schemas/ContatoBI" }, description: "null até a 039-B" }
             pagamentoAtrasado: { type: [array, "null"], items: { $ref: "#/components/schemas/ContatoBI" }, description: "null até a 039-B" }
             duvidaAberta: { type: [array, "null"], items: { $ref: "#/components/schemas/ContatoBI" }, description: "null até a 039-B" }
+    CanalConteudo: { type: string, enum: [instagram, facebook, youtube, tiktok, site, whatsapp, outro] }
+    FormatoConteudo: { type: string, enum: [post, reels, story, video, artigo, carrossel, outro] }
+    SituacaoConteudo:
+      type: string
+      description: "aguardando_revisao aparece na tela como Aguardando conferência; publicado só pela rota de conferir (spec 037, cenários 12 e 14)"
+      enum: [ideia, em_producao, aguardando_revisao, publicado, arquivado]
+    ConteudoMarketing:
+      type: object
+      description: conteúdo de marketing do escritório, sem preço nem oferta (spec 037-B, cenários 11 a 17)
+      required: [id, titulo, canal, formato, situacao, criadoEm, atualizadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        titulo: { type: string }
+        tema: { type: string }
+        canal: { $ref: "#/components/schemas/CanalConteudo" }
+        formato: { $ref: "#/components/schemas/FormatoConteudo" }
+        situacao: { $ref: "#/components/schemas/SituacaoConteudo" }
+        publicadoEm: { type: string, format: date, description: "dia da conferência, no fuso de São Paulo" }
+        link: { type: string }
+        roteiro: { type: string }
+        fonteNome: { type: string, description: "nome da fonte de lead, como conversas.origem (cenário 17)" }
+        conferidoPorId: { type: string, format: uuid }
+        conferidoEm: { type: string, format: date-time }
+        observacaoConferencia: { type: string }
+        criadoPorId: { type: string, format: uuid }
+        criadoEm: { type: string, format: date-time }
+        atualizadoEm: { type: string, format: date-time }
     PrioridadeTarefa: { type: string, enum: [baixa, media, alta, urgente] }
     StatusTarefa: { type: string, enum: [pendente, em_andamento, concluida] }
     Tarefa:
@@ -761,6 +788,43 @@ components:
         texto: { type: string }
         autor: { $ref: "#/components/schemas/Responsavel" }
         criadaEm: { type: string, format: date-time }
+    # Spec 038-A (Financeiro): dinheiro sempre em centavos inteiros (int64), nunca fração.
+    FormaHonorario: { type: string, enum: [avista, parcelado, exito] }
+    Honorario:
+      type: object
+      description: honorário do contato com as parcelas em ordem (spec 038, itens 1 a 8)
+      required: [id, contato, descricao, valorTotalCentavos, forma, situacao, criadoEm, parcelas]
+      properties:
+        id: { type: string, format: uuid }
+        contato:
+          type: object
+          required: [id, nome]
+          properties:
+            id: { type: string, format: uuid }
+            nome: { type: string }
+            telefone: { type: string, description: "número do WhatsApp; ausente em outro canal" }
+        clienteId: { type: string, format: uuid, description: "pasta do cliente (clientes_contatos); ausente sem pasta" }
+        descricao: { type: string }
+        valorTotalCentavos: { type: integer, format: int64 }
+        forma: { $ref: "#/components/schemas/FormaHonorario" }
+        situacao: { type: string, enum: [ativo, quitado, cancelado] }
+        observacao: { type: string }
+        criadoPor: { $ref: "#/components/schemas/Responsavel" }
+        criadoEm: { type: string, format: date-time }
+        parcelas: { type: array, items: { $ref: "#/components/schemas/ParcelaHonorario" }, description: "vazia no êxito" }
+    ParcelaHonorario:
+      type: object
+      required: [id, numero, valorCentavos, vencimento, situacao, vencida]
+      properties:
+        id: { type: string, format: uuid }
+        numero: { type: integer }
+        valorCentavos: { type: integer, format: int64 }
+        vencimento: { type: string, format: date }
+        situacao: { type: string, enum: [aberta, paga, cancelada] }
+        vencida: { type: boolean, description: "aberta com vencimento antes de hoje em São Paulo; calculado, nunca gravado (item 6)" }
+        pagoEm: { type: string, format: date-time }
+        baixadoPor: { $ref: "#/components/schemas/Responsavel" }
+        cobradoEm: { type: string, format: date-time }
     Proposta:
       type: object
       description: proposta do Orquestrador, que só executa com aprovação (spec 044, cenários 3 a 7)
@@ -1139,6 +1203,51 @@ components:
         marcadoresFaltando: { type: integer, description: "só na criação: quantos [marcador] ficaram" }
         criadoEm: { type: string, format: date-time }
         atualizadoEm: { type: string, format: date-time }
+    # Spec 036-A: funil de vendas (etapas, quadro e mover).
+    EtapaFunil:
+      type: object
+      description: etapa do funil do escritório; a ordem das colunas é a de `ordem` (spec 036, itens 1 a 3)
+      required: [id, chave, rotulo, descricao, ordem, ativa, propria]
+      properties:
+        id: { type: string, format: uuid }
+        chave: { type: string, pattern: "^[a-z][a-z0-9_]{0,39}$" }
+        rotulo: { type: string, minLength: 1, maxLength: 40 }
+        descricao: { type: string, maxLength: 200 }
+        ordem: { type: integer, minimum: 0 }
+        ativa: { type: boolean, description: "desligada sai do quadro sem tirar o contato dela" }
+        propria: { type: boolean, description: "criada pelo escritório (não é de fábrica)" }
+    CartaoFunil:
+      type: object
+      description: lead no quadro (spec 036, item 5); sem foto no NM 2.0, o cartão usa as iniciais
+      required: [contatoId, nome, telefone, etapaId, etapaDesde]
+      properties:
+        contatoId: { type: string, format: uuid }
+        conversaId: { type: string, format: uuid, description: "para ver a conversa e enviar; ausente sem conversa" }
+        nome: { type: string, description: "vazio quando o contato não tem nome: a tela mostra o telefone" }
+        telefone: { type: string, description: "id do contato no canal (o número no WhatsApp)" }
+        responsavel:
+          type: object
+          description: quem assumiu a conversa; ausente enquanto o agente atende
+          required: [id, nome]
+          properties:
+            id: { type: string, format: uuid }
+            nome: { type: string }
+        etapaId: { type: string, format: uuid }
+        etapaDesde: { type: string, format: date-time, description: "última troca de etapa (item 7)" }
+    ColunaFunil:
+      type: object
+      required: [etapa, total, cartoes]
+      properties:
+        etapa: { $ref: "#/components/schemas/EtapaFunil" }
+        total: { type: integer, description: "leads na etapa, sem a busca (item 8)" }
+        cartoes: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/CartaoFunil" } }
+    PosicaoNoFunil:
+      type: object
+      required: [contatoId, etapaId, etapaDesde]
+      properties:
+        contatoId: { type: string, format: uuid }
+        etapaId: { type: string, format: uuid }
+        etapaDesde: { type: string, format: date-time }
   responses:
     Problema:
       description: Erro
@@ -1835,6 +1944,150 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conteudos-marketing:
+    get:
+      operationId: listarConteudosMarketing
+      summary: Conteúdos de marketing do escritório, mais novos primeiro (spec 037-B)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "conteúdo e conferência são só da equipe (spec 037, cenário 23)"
+      parameters:
+        - { name: situacao, in: query, schema: { $ref: "#/components/schemas/SituacaoConteudo" } }
+        - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Até 50 por página
+          content:
+            application/json:
+              schema: { type: object, required: [itens, total], properties: { itens: { type: array, items: { $ref: "#/components/schemas/ConteudoMarketing" } }, total: { type: integer } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: anotarConteudoMarketing
+      summary: Anota o conteúdo como Ideia; repetir a Idempotency-Key devolve o mesmo (spec 037, cenários 11 e 21)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "conteúdo e conferência são só da equipe (spec 037, cenário 23)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [titulo]
+              additionalProperties: false
+              properties:
+                titulo: { type: string, minLength: 1, maxLength: 200 }
+                tema: { type: string, maxLength: 200 }
+                canal: { $ref: "#/components/schemas/CanalConteudo" }
+                formato: { $ref: "#/components/schemas/FormatoConteudo" }
+                roteiro: { type: string, maxLength: 4000 }
+                link: { type: string, maxLength: 500, pattern: "^https?://" }
+                fonteNome: { type: string, maxLength: 120 }
+      responses:
+        "201":
+          description: Anotado (ou o já anotado com esta chave)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConteudoMarketing" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conteudos-marketing/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarConteudoMarketing
+      summary: Edita os campos e move a situação pela tabela de transições; publicado só pela conferência (spec 037, cenários 12 e 14)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "conteúdo e conferência são só da equipe (spec 037, cenário 23)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              description: "campo ausente não muda; texto opcional vazio limpa"
+              properties:
+                titulo: { type: string, minLength: 1, maxLength: 200 }
+                tema: { type: string, maxLength: 200 }
+                canal: { $ref: "#/components/schemas/CanalConteudo" }
+                formato: { $ref: "#/components/schemas/FormatoConteudo" }
+                roteiro: { type: string, maxLength: 4000 }
+                link: { type: string, maxLength: 500, description: "vazio ou começando com http:// ou https://" }
+                fonteNome: { type: string, maxLength: 120 }
+                situacao: { $ref: "#/components/schemas/SituacaoConteudo" }
+      responses:
+        "200":
+          description: Editado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConteudoMarketing" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Outra pessoa mudou a situação antes; recarregar", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Transição fora da tabela (inclusive para publicado) ou campo inválido; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conteudos-marketing/{id}/conferir:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: conferirConteudoMarketing
+      summary: Registra quem conferiu, quando e a observação e passa a Publicado; conferir de novo mantém a primeira (spec 037, cenários 13, 16 e 21)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "a conferência é responsabilidade de pessoa (spec 037, cenário 23)"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                observacao: { type: string, maxLength: 500, description: "obrigatória quando o admin confere o próprio conteúdo" }
+      responses:
+        "200":
+          description: Conferido e publicado (ou a conferência já registrada)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConteudoMarketing" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Outra pessoa mudou a situação antes; recarregar", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Fora de Aguardando conferência, quem criou tentando conferir, ou admin sem observação", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/midias-publicas/{token}:
     parameters:
@@ -7446,4 +7699,305 @@ paths:
         "204": { description: Apagado }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 036-A: funil de vendas.
+  /v1/etapas-funil:
+    get:
+      operationId: listarEtapasFunil
+      summary: Etapas do escritório na ordem, ligadas e desligadas; sem nenhuma, nascem as 5 de fábrica (spec 036, itens 1 e 2)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: listar_etapas_funil, autonomia: executar, descricao: "Lê as etapas do funil de vendas do escritório, na ordem, com quais estão ligadas", evento: nenhum }
+      responses:
+        "200":
+          description: Etapas
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/EtapaFunil" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: ajustarEtapasFunil
+      summary: Grava a lista inteira de etapas (ordem = posição); chave nova vira etapa própria; nenhuma é apagada (spec 036, Fora do escopo, decisão 11)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório (tela Definições); o agente só lê as etapas"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [etapas]
+              additionalProperties: false
+              properties:
+                etapas:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  description: "todas as etapas existentes, chave única, ao menos uma ligada; faltar uma = 422"
+                  items:
+                    type: object
+                    required: [chave, rotulo, ativa]
+                    additionalProperties: false
+                    properties:
+                      chave: { type: string, pattern: "^[a-z][a-z0-9_]{0,39}$" }
+                      rotulo: { type: string, minLength: 1, maxLength: 40 }
+                      descricao: { type: string, maxLength: 200 }
+                      ativa: { type: boolean }
+      responses:
+        "200":
+          description: Etapas gravadas
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/EtapaFunil" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/funil:
+    get:
+      operationId: verQuadroFunil
+      summary: Quadro do funil, uma coluna por etapa ligada, até 200 cartões cada; a busca filtra os cartões, não os totais (spec 036, itens 2, 4, 5 e 8)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "é a visão da equipe; o agente lê a etapa do contato que atende e move pela ferramenta mover_etapa_funil"
+      parameters:
+        - { name: busca, in: query, description: "nome ou telefone; acima de 100 caracteres = 400", schema: { type: string, maxLength: 100 } }
+      responses:
+        "200":
+          description: Colunas na ordem das etapas
+          content:
+            application/json:
+              schema: { type: object, required: [colunas], properties: { colunas: { type: array, items: { $ref: "#/components/schemas/ColunaFunil" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/etapa-funil:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: moverEtapaFunil
+      summary: Move o lead de etapa se a de origem ainda é a atual; mesma etapa ou pedido repetido devolvem a posição (spec 036, itens 6, 7 e 11, cenário 35)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: { ferramenta: mover_etapa_funil, autonomia: executar, descricao: "Move o lead de etapa do funil quando a conversa mostra o passo (ex.: mandou o documento)", evento: contato.etapa_mudou.v1 }
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [de, para]
+              additionalProperties: false
+              properties:
+                de: { type: string, format: uuid, description: "etapa em que a tela viu o cartão" }
+                para: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Onde o contato ficou
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PosicaoNoFunil" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Este contato já mudou de etapa: o quadro relê (item 11)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 038-A (Financeiro): honorários e parcelas. Dinheiro só se move por pessoa: baixar, desfazer e cancelar são nao.
+  /v1/honorarios:
+    get:
+      operationId: listarHonorarios
+      summary: Honorários do escritório com as parcelas, mais novos primeiro, filtrados por busca, cliente ou contato (spec 038, itens 5 e 6)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: { ferramenta: consultar_honorarios, autonomia: executar, descricao: "Lê os honorários e as parcelas em aberto do contato da conversa para responder ao cliente", evento: nenhum }
+      parameters:
+        - { name: busca, in: query, description: "parte da descrição ou do nome do contato", schema: { type: string, maxLength: 200 } }
+        - { name: cliente, in: query, description: "id da pasta do cliente (031)", schema: { type: string, format: uuid } }
+        - { name: contato, in: query, schema: { type: string, format: uuid } }
+        - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Até 50 por página
+          content:
+            application/json:
+              schema: { type: object, required: [itens, total], properties: { itens: { type: array, items: { $ref: "#/components/schemas/Honorario" } }, total: { type: integer, format: int64 } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarHonorario
+      summary: Cria o honorário e as parcelas numa transação; repetir a Idempotency-Key devolve o mesmo (spec 038, itens 1 a 4)
+      description: "Parcelas iguais em centavos com a sobra na última; vencimentos mensais, o dia que não existe cai no último do mês. avista = 1 parcela; exito = nenhuma (parcelas e primeiroVencimento ignorados)."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: contrato de honorário é combinado por pessoa (spec 038, Contrato)
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contatoId, descricao, valorTotalCentavos, forma]
+              additionalProperties: false
+              properties:
+                contatoId: { type: string, format: uuid }
+                descricao: { type: string, minLength: 1, maxLength: 500 }
+                valorTotalCentavos: { type: integer, format: int64, minimum: 1 }
+                forma: { $ref: "#/components/schemas/FormaHonorario" }
+                parcelas: { type: integer, minimum: 1, maximum: 120, description: "obrigatório no parcelado" }
+                primeiroVencimento: { type: string, format: date, description: "obrigatório salvo no êxito" }
+                observacao: { type: string, maxLength: 2000 }
+            example: { contatoId: "00000000-0000-0000-0000-000000000000", descricao: "Ação previdenciária", valorTotalCentavos: 100000, forma: parcelado, parcelas: 3, primeiroVencimento: "2027-01-31" }
+      responses:
+        "201":
+          description: Criado (ou o já criado com esta chave)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Honorario" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Contato fora do escritório", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Valor ≤ 0, parcelas fora de 1 a 120, vencimento ausente ou descrição vazia; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/honorarios/{id}/cancelar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelarHonorario
+      summary: Cancela o honorário e as parcelas abertas, sem apagar; as pagas ficam (spec 038, item 8)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dinheiro só se move por pessoa (spec 038, Contrato)
+      responses:
+        "200":
+          description: Cancelado (repetir devolve o mesmo)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Honorario" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Honorário quitado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/parcelas/{id}/baixar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: baixarParcela
+      summary: Baixa manual da parcela aberta ("pagou sem mandar comprovante"); grava quem baixou e quita o honorário sem parcela aberta (spec 038, item 7)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dinheiro só se move por pessoa (spec 038, Contrato)
+      responses:
+        "200":
+          description: Honorário com a parcela baixada; publica parcela.baixada.v1
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Honorario" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Parcela já paga ou cancelada, ou honorário cancelado; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/parcelas/{id}/reabrir:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: reabrirParcela
+      summary: Desfaz a baixa; o honorário quitado volta a ativo (spec 038, item 7)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dinheiro só se move por pessoa (spec 038, Contrato)
+      responses:
+        "200":
+          description: Honorário com a parcela de novo em aberto
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Honorario" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Parcela já em aberto ou cancelada, ou honorário cancelado; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/parcelas/{id}/cancelar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelarParcela
+      summary: Cancela a parcela não paga, sem apagar (spec 038, item 8)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dinheiro só se move por pessoa (spec 038, Contrato)
+      responses:
+        "200":
+          description: Honorário com a parcela cancelada (repetir devolve o mesmo)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Honorario" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Parcela paga ou honorário cancelado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }

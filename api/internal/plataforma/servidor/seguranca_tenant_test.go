@@ -52,6 +52,11 @@ var fabricas = map[string]fabrica{
 	"/v1/tarefas/{id}":             tarefaDoB,
 	"/v1/tarefas/{id}/status":      tarefaDoB,
 	"/v1/tarefas/{id}/observacoes": tarefaDoB,
+	// Spec 036-A: mover contato do B dá 404 antes de ler o corpo.
+	"/v1/contatos/{id}/etapa-funil": contatoDoB,
+	// Spec 037-B: editar e conferir conteúdo do B dão 404 antes de ler o corpo.
+	"/v1/conteudos-marketing/{id}":          conteudoDoB,
+	"/v1/conteudos-marketing/{id}/conferir": conteudoDoB,
 	// Spec 044: aprovar e recusar proposta do B dão 404 sem executar nada.
 	"/v1/propostas/{id}/aprovar":       propostaDoB,
 	"/v1/propostas/{id}/recusar":       propostaDoB,
@@ -136,6 +141,11 @@ var fabricas = map[string]fabrica{
 	"/v1/modelos-producao/{id}":          modeloProducaoDoB,
 	"/v1/modelos-producao/{id}/favorito": modeloProducaoDoB,
 	"/v1/documentos-producao/{id}":       documentoProducaoDoB,
+	// Spec 038-A: baixar, desfazer e cancelar do B dão 404 sem mexer no dinheiro.
+	"/v1/honorarios/{id}/cancelar": honorarioDoB,
+	"/v1/parcelas/{id}/baixar":     parcelaDoB,
+	"/v1/parcelas/{id}/reabrir":    parcelaDoB,
+	"/v1/parcelas/{id}/cancelar":   parcelaDoB,
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {

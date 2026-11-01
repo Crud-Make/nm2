@@ -4,6 +4,7 @@ import { createRoute, createRouter, redirect, useNavigate } from "@tanstack/reac
 import { CaixaDeEntrada, validarBusca, type FiltrosDaCaixa } from "@/features/caixa-de-entrada";
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
 import { TelaDaAgenda } from "@/features/agenda";
+import { TelaDaEquipe } from "@/features/equipe";
 import { TelaDeConexoes } from "@/features/conexoes";
 import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeDestinos } from "@/features/webhook-de-saida";
@@ -147,6 +148,12 @@ const avisos = createRoute({
   },
 });
 
+const equipe = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/equipe",
+  component: TelaDaEquipe,
+});
+
 const agenda = createRoute({
   getParentRoute: () => autenticada,
   path: "/agenda",
@@ -170,6 +177,7 @@ export function criarRouter(queryClient: QueryClient) {
         conhecimento,
         chaves,
         avisos,
+        equipe,
         agenda,
         ...rotasDoJuridico,
       ]),

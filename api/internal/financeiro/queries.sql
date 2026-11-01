@@ -1,0 +1,108 @@
+-- Spec 038-A. Todas filtram tenant_id. Nomes de contato e usuário vêm num join (spec 038, "Dados").
+
+-- name: CriarHonorario :one
+-- Cenário 40: a mesma Idempotency-Key devolve o honorário existente. O DO UPDATE sem mudança existe só para o
+-- RETURNING trazer a linha; criado (xmax = 0) separa o novo da repetição (só o novo grava parcelas e publica).
+INSERT INTO honorarios (tenant_id, contato_id, descricao, valor_total_centavos, forma, observacao, chave_idempotencia,
+                        criado_por)
+VALUES (@tenant_id, @contato_id, @descricao, @valor_total_centavos, @forma, sqlc.narg(observacao),
+        sqlc.narg(chave_idempotencia), @criado_por)
+ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING id, (xmax = 0)::boolean AS criado;
+
+-- name: CriarParcelas :exec
+-- Item 1: todas as parcelas num comando só, na transação do honorário.
+INSERT INTO parcelas_honorario (tenant_id, honorario_id, numero, valor_centavos, vencimento)
+SELECT @tenant_id, @honorario_id, unnest(@numeros::int[]), unnest(@valores::bigint[]), unnest(@vencimentos::date[]);
+
+-- name: ListarHonorarios :many
+-- Item 5: mais novos primeiro; busca na descrição ou no nome do contato; cliente pela pasta (clientes_contatos).
+SELECT h.id, h.contato_id, h.descricao, h.valor_total_centavos, h.forma, h.situacao, h.observacao, h.criado_em,
+       c.nome AS contato_nome, c.canal AS contato_canal, c.id_externo AS contato_id_externo,
+       cc.cliente_id AS cliente_id, u.id AS criado_por_id, u.nome AS criado_por_nome
+FROM honorarios h
+JOIN contatos c ON c.tenant_id = h.tenant_id AND c.id = h.contato_id
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = h.tenant_id AND cc.contato_id = h.contato_id
+LEFT JOIN usuarios u ON u.tenant_id = h.tenant_id AND u.id = h.criado_por
+WHERE h.tenant_id = @tenant_id
+  AND (sqlc.narg(id)::uuid IS NULL OR h.id = sqlc.narg(id))
+  AND (sqlc.narg(contato_id)::uuid IS NULL OR h.contato_id = sqlc.narg(contato_id))
+  AND (sqlc.narg(cliente_id)::uuid IS NULL OR cc.cliente_id = sqlc.narg(cliente_id))
+  AND (sqlc.narg(busca)::text IS NULL OR h.descricao ILIKE '%' || sqlc.narg(busca) || '%'
+       OR c.nome ILIKE '%' || sqlc.narg(busca) || '%')
+ORDER BY h.criado_em DESC, h.id DESC
+LIMIT @limite OFFSET @deslocamento;
+
+-- name: ContarHonorarios :one
+-- Os mesmos filtros da ListarHonorarios: página além do fim não zera o total.
+SELECT count(*)
+FROM honorarios h
+JOIN contatos c ON c.tenant_id = h.tenant_id AND c.id = h.contato_id
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = h.tenant_id AND cc.contato_id = h.contato_id
+WHERE h.tenant_id = @tenant_id
+  AND (sqlc.narg(contato_id)::uuid IS NULL OR h.contato_id = sqlc.narg(contato_id))
+  AND (sqlc.narg(cliente_id)::uuid IS NULL OR cc.cliente_id = sqlc.narg(cliente_id))
+  AND (sqlc.narg(busca)::text IS NULL OR h.descricao ILIKE '%' || sqlc.narg(busca) || '%'
+       OR c.nome ILIKE '%' || sqlc.narg(busca) || '%');
+
+-- name: ListarParcelas :many
+-- As parcelas dos honorários da página, numa consulta só (sem query dentro de for).
+SELECT p.id, p.honorario_id, p.numero, p.valor_centavos, p.vencimento, p.situacao, p.pago_em, p.cobrado_em,
+       u.id AS baixado_por_id, u.nome AS baixado_por_nome
+FROM parcelas_honorario p
+LEFT JOIN usuarios u ON u.tenant_id = p.tenant_id AND u.id = p.baixado_por
+WHERE p.tenant_id = @tenant_id AND p.honorario_id = ANY (@honorario_ids::uuid[])
+ORDER BY p.honorario_id, p.numero;
+
+-- name: TravarHonorarioDaParcela :one
+-- Trava o honorário antes de mexer na parcela: duas baixas ao mesmo tempo nas duas últimas parcelas não deixam o
+-- honorário ativo (cada uma esperaria a outra para ver se ainda sobra parcela aberta).
+SELECT h.id, h.situacao
+FROM honorarios h
+JOIN parcelas_honorario p ON p.tenant_id = h.tenant_id AND p.honorario_id = h.id
+WHERE h.tenant_id = @tenant_id AND p.id = @parcela_id
+FOR UPDATE OF h;
+
+-- name: BaixarParcela :one
+-- Item 7: só a parcela aberta; quem baixou vem da sessão.
+UPDATE parcelas_honorario SET situacao = 'paga', pago_em = now(), baixado_por = @baixado_por
+WHERE tenant_id = @tenant_id AND id = @id AND situacao = 'aberta'
+RETURNING pago_em;
+
+-- name: ReabrirParcela :execrows
+-- Item 7: desfazer a baixa volta a parcela a aberta e apaga quem baixou.
+UPDATE parcelas_honorario SET situacao = 'aberta', pago_em = NULL, baixado_por = NULL
+WHERE tenant_id = @tenant_id AND id = @id AND situacao = 'paga';
+
+-- name: CancelarParcela :execrows
+-- Item 8: parcela paga não se cancela; nada é apagado.
+UPDATE parcelas_honorario SET situacao = 'cancelada'
+WHERE tenant_id = @tenant_id AND id = @id AND situacao = 'aberta';
+
+-- name: SituacaoDaParcela :one
+SELECT situacao FROM parcelas_honorario WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: RecalcularSituacao :exec
+-- Item 7: quitado quando há parcela paga e nenhuma aberta (a regra da RPC do NM ONE); todas canceladas sem paga fica
+-- ativo, para o admin poder cancelar o honorário. Cancelado não muda.
+UPDATE honorarios h
+SET situacao = CASE WHEN EXISTS (SELECT 1 FROM parcelas_honorario p
+                                 WHERE p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'paga')
+                     AND NOT EXISTS (SELECT 1 FROM parcelas_honorario p
+                                     WHERE p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta')
+                    THEN 'quitado' ELSE 'ativo' END
+WHERE h.tenant_id = @tenant_id AND h.id = @id AND h.situacao <> 'cancelado';
+
+-- name: TravarHonorario :one
+SELECT situacao FROM honorarios WHERE tenant_id = @tenant_id AND id = @id FOR UPDATE;
+
+-- name: CancelarHonorario :exec
+-- Item 8: o honorário vira cancelado e as parcelas abertas, canceladas; as pagas ficam como história.
+WITH h AS (
+    UPDATE honorarios hc SET situacao = 'cancelado'
+    WHERE hc.tenant_id = @tenant_id AND hc.id = @id
+    RETURNING hc.tenant_id, hc.id
+)
+UPDATE parcelas_honorario p SET situacao = 'cancelada'
+FROM h
+WHERE p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta';

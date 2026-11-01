@@ -7,6 +7,7 @@ export const EVENTOS: Record<EventoWebhook, string> = {
   "reuniao.marcada": "Reunião marcada",
   "reuniao.desmarcada": "Reunião desmarcada",
   "conversa.passada_humano": "Conversa passada para humano",
+  "contato.etapa_mudou": "Lead mudou de etapa no funil",
 };
 
 export const TODOS_OS_EVENTOS = Object.keys(EVENTOS) as EventoWebhook[];
