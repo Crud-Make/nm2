@@ -25,7 +25,7 @@ describe("blocos do menu", () => {
   it("no Empresarial a caixa fica e os setores jurídicos somem", () => {
     expect(resumo(blocosVisiveis("empresarial", false))).toEqual([
       { nome: "Começo do dia", itens: ["Caixa de entrada"] },
-      { nome: "Gestão", itens: ["Equipe"] },
+      { nome: "Gestão", itens: ["Financeiro", "Equipe"] },
       { nome: "Agentes de IA", itens: AGENTES },
     ]);
   });
@@ -38,7 +38,6 @@ describe("blocos do menu", () => {
       "Chat",
       "Funil de Vendas",
       "Marketing e Vendas",
-      "Financeiro",
       "Business Intelligence",
     ]);
   });
@@ -52,6 +51,7 @@ describe("blocos do menu", () => {
     expect(ambienteDaTela("/processos")).toBe("juridico");
     expect(ambienteDaTela("/minutonm/peca")).toBe("juridico");
     expect(ambienteDaTela("/equipe")).toBe("empresarial");
+    expect(ambienteDaTela("/financeiro")).toBe("empresarial");
     expect(ambienteDaTela("/caixa")).toBeNull();
     expect(ambienteDaTela("/agente")).toBeNull();
   });
