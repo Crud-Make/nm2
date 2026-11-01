@@ -24,7 +24,7 @@ components:
         id: { type: string, format: uuid }
         nome: { type: string }
         email: { type: string, format: email }
-        papel: { type: string, enum: [admin, atendente] }
+        papel: { type: string, enum: [admin, gestor, atendente] }
         donoPlataforma: { type: boolean, description: "e-mail em DONOS_PLATAFORMA (spec 025): vê a tela Chaves" }
         escritorio:
           type: object
@@ -707,7 +707,7 @@ components:
         regra: { type: string, enum: [audiencia_sem_confirmacao, prazo_vencendo] }
         motivo: { type: string, description: "frase pronta para a tela, sem CPF" }
         status: { type: string, enum: [aberta, executando, aprovada, recusada, nao_se_aplica], description: "executando = aprovada e a ação em curso; ninguém mais decide" }
-        ferramenta: { type: string, enum: [responder_cliente, avisar_prazo_vencendo], description: "ação que roda ao aprovar: responder_cliente (R1, pergunta ao cliente) ou avisar_prazo_vencendo (R2, abre aviso de prazo)" }
+        ferramenta: { type: string, enum: [responder_cliente, avisar_prazo_vencendo], description: "ação que roda ao aprovar: responder_cliente (R1, pergunta ao cliente) ou avisar_prazo_vencendo (R2, abre aviso de prazo e cria a tarefa do prazo, spec 045 item 10)" }
         clienteId: { type: string, format: uuid }
         conversaId: { type: string, format: uuid }
         fatoId: { type: string, format: uuid, description: "audiência ou prazo que gerou a proposta" }
@@ -720,7 +720,7 @@ components:
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente] }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente, tarefa_fatal, tarefa_urgente_parada] }
         gravidade: { type: string, enum: [informacao, atencao, critico] }
         titulo: { type: string }
         corpo: { type: string }
@@ -1015,7 +1015,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         nome: { type: string }
-        papel: { type: string, enum: [admin, atendente] }
+        papel: { type: string, enum: [admin, gestor, atendente] }
     TipoProducao:
       type: string
       description: aba da Produção Jurídica (spec 034, cenário 1)

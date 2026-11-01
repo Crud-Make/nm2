@@ -25,7 +25,8 @@ type Pedido struct {
 }
 
 // CriarPeloAgente grava a tarefa do agente na transação de quem chamou (o assinante do barramento, 045-B).
-// A mesma (origem, chave) devolve a tarefa existente com criada = false: evento repetido nunca duplica (cenário 17).
+// A mesma chave devolve a tarefa existente com criada = false, de qualquer agente: a chave é do fato (prazo:<id>
+// vem do prazo criado, do prazo vencendo e da R2 aprovada), então evento repetido nunca duplica (cenário 17).
 // Os ids vêm do fato do próprio tenant; a FK composta recusa o de outro escritório.
 func CriarPeloAgente(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, p Pedido) (id pgtype.UUID, criada bool, err error) {
 	p.Descricao, p.Motivo, p.ChaveOrigem = strings.TrimSpace(p.Descricao), strings.TrimSpace(p.Motivo), strings.TrimSpace(p.ChaveOrigem)
@@ -36,6 +37,9 @@ func CriarPeloAgente(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, p Pedid
 		!prioridades[p.Prioridade] {
 		return pgtype.UUID{}, false, ErrPedidoInvalido
 	}
+	if id, err = doFato(ctx, tx, tenant, p.ChaveOrigem); err != nil || id.Valid {
+		return id, false, err
+	}
 	id, criada, err = gravar(ctx, tx, db.CriarTarefaParams{
 		TenantID: tenant, Descricao: p.Descricao, ResponsavelID: p.ResponsavelID, Prioridade: p.Prioridade, Prazo: p.Prazo,
 		ClienteID: p.ClienteID, ProcessoID: p.ProcessoID, AudienciaID: p.AudienciaID, MovimentacaoID: p.MovimentacaoID,
@@ -45,4 +49,21 @@ func CriarPeloAgente(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, p Pedid
 		return pgtype.UUID{}, false, fmt.Errorf("tarefa do agente: %w", err)
 	}
 	return id, criada, nil
+}
+
+// doFato trava a chave no tenant até o fim da transação e devolve a tarefa de agente que já cuida do fato (inválido
+// se nenhuma): dois assinantes do mesmo fato ao mesmo tempo não criam duas.
+func doFato(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, chave string) (pgtype.UUID, error) {
+	q := db.New(tx)
+	if err := q.TravarChave(ctx, tenant.String()+"|"+chave); err != nil {
+		return pgtype.UUID{}, fmt.Errorf("travar fato da tarefa: %w", err)
+	}
+	id, err := q.TarefaDoAgentePorChave(ctx, db.TarefaDoAgentePorChaveParams{TenantID: tenant, Chave: textoOuNulo(chave)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pgtype.UUID{}, nil
+	}
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("tarefa do fato: %w", err)
+	}
+	return id, nil
 }

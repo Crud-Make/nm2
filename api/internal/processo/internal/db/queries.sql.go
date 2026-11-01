@@ -549,10 +549,11 @@ func (q *Queries) GravarMovimentacaoEmail(ctx context.Context, arg GravarMovimen
 	return id, err
 }
 
-const gravarPrazoDoLeitor = `-- name: GravarPrazoDoLeitor :execrows
+const gravarPrazoDoLeitor = `-- name: GravarPrazoDoLeitor :many
 INSERT INTO prazos (tenant_id, movimentacao_id, dias, corrido, data_limite)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (tenant_id, movimentacao_id) DO NOTHING
+RETURNING id
 `
 
 type GravarPrazoDoLeitorParams struct {
@@ -564,8 +565,9 @@ type GravarPrazoDoLeitorParams struct {
 }
 
 // Só o prazo escrito no texto (cenário 25), sem criado_por; prazo já lançado (da equipe ou de leitura anterior) fica.
-func (q *Queries) GravarPrazoDoLeitor(ctx context.Context, arg GravarPrazoDoLeitorParams) (int64, error) {
-	result, err := q.db.Exec(ctx, gravarPrazoDoLeitor,
+// Devolve o id só do prazo novo (nenhuma linha no conflito), para o prazo.criado.v1 (spec 045, item 9).
+func (q *Queries) GravarPrazoDoLeitor(ctx context.Context, arg GravarPrazoDoLeitorParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, gravarPrazoDoLeitor,
 		arg.TenantID,
 		arg.MovimentacaoID,
 		arg.Dias,
@@ -573,9 +575,21 @@ func (q *Queries) GravarPrazoDoLeitor(ctx context.Context, arg GravarPrazoDoLeit
 		arg.DataLimite,
 	)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lancarMovimentacao = `-- name: LancarMovimentacao :one
@@ -1345,6 +1359,47 @@ func (q *Queries) PainelPorTribunal(ctx context.Context, arg PainelPorTribunalPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const prazoParaTarefa = `-- name: PrazoParaTarefa :one
+SELECT pz.id, pz.data_limite, pz.cumprido_em, m.id AS movimentacao_id, m.processo_id, p.numero_cnj,
+       COALESCE(pz.criado_por, m.criado_por)::uuid AS responsavel_id
+FROM prazos pz
+JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+WHERE pz.tenant_id = $1 AND pz.id = $2
+`
+
+type PrazoParaTarefaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type PrazoParaTarefaRow struct {
+	ID             pgtype.UUID
+	DataLimite     pgtype.Date
+	CumpridoEm     pgtype.Timestamptz
+	MovimentacaoID pgtype.UUID
+	ProcessoID     pgtype.UUID
+	NumeroCnj      string
+	ResponsavelID  pgtype.UUID
+}
+
+// Spec 045, itens 9, 10 e 14: o que a tarefa do prazo precisa. Responsável: quem lançou o prazo ou a movimentação
+// (nulo quando os dois vieram do e-mail e do Leitor). Sem linha: o prazo não é do tenant.
+func (q *Queries) PrazoParaTarefa(ctx context.Context, arg PrazoParaTarefaParams) (PrazoParaTarefaRow, error) {
+	row := q.db.QueryRow(ctx, prazoParaTarefa, arg.TenantID, arg.ID)
+	var i PrazoParaTarefaRow
+	err := row.Scan(
+		&i.ID,
+		&i.DataLimite,
+		&i.CumpridoEm,
+		&i.MovimentacaoID,
+		&i.ProcessoID,
+		&i.NumeroCnj,
+		&i.ResponsavelID,
+	)
+	return i, err
 }
 
 const prazosEmAbertoDoCliente = `-- name: PrazosEmAbertoDoCliente :many

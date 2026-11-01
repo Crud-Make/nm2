@@ -11,6 +11,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const abertaDoAgentePorPrefixo = `-- name: AbertaDoAgentePorPrefixo :one
+SELECT EXISTS (SELECT 1 FROM tarefas
+               WHERE tenant_id = $1 AND origem <> 'pessoa' AND status <> 'concluida'
+                 AND starts_with(chave_origem, $2::text))::boolean
+`
+
+type AbertaDoAgentePorPrefixoParams struct {
+	TenantID pgtype.UUID
+	Prefixo  string
+}
+
+// Item 13: uma tarefa por processo parado enquanto aberta; a chave começa por parado:<processo>.
+func (q *Queries) AbertaDoAgentePorPrefixo(ctx context.Context, arg AbertaDoAgentePorPrefixoParams) (bool, error) {
+	row := q.db.QueryRow(ctx, abertaDoAgentePorPrefixo, arg.TenantID, arg.Prefixo)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const apagarTarefa = `-- name: ApagarTarefa :execrows
 DELETE FROM tarefas WHERE tenant_id = $1 AND id = $2
 `
@@ -29,7 +48,7 @@ func (q *Queries) ApagarTarefa(ctx context.Context, arg ApagarTarefaParams) (int
 }
 
 const buscarTarefa = `-- name: BuscarTarefa :one
-SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
+SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
        (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
@@ -63,6 +82,8 @@ type BuscarTarefaRow struct {
 	ConcluidaEm      pgtype.Timestamptz
 	CriadaEm         pgtype.Timestamptz
 	AtualizadaEm     pgtype.Timestamptz
+	CobradaEm        pgtype.Date
+	EscaladaEm       pgtype.Date
 	ResponsavelNome  pgtype.Text
 	ConcluidaPorNome pgtype.Text
 	Fatal            bool
@@ -92,6 +113,8 @@ func (q *Queries) BuscarTarefa(ctx context.Context, arg BuscarTarefaParams) (Bus
 		&i.ConcluidaEm,
 		&i.CriadaEm,
 		&i.AtualizadaEm,
+		&i.CobradaEm,
+		&i.EscaladaEm,
 		&i.ResponsavelNome,
 		&i.ConcluidaPorNome,
 		&i.Fatal,
@@ -340,7 +363,7 @@ func (q *Queries) ListarObservacoes(ctx context.Context, arg ListarObservacoesPa
 }
 
 const listarTarefas = `-- name: ListarTarefas :many
-SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
+SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
        (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
@@ -391,6 +414,8 @@ type ListarTarefasRow struct {
 	ConcluidaEm      pgtype.Timestamptz
 	CriadaEm         pgtype.Timestamptz
 	AtualizadaEm     pgtype.Timestamptz
+	CobradaEm        pgtype.Date
+	EscaladaEm       pgtype.Date
 	ResponsavelNome  pgtype.Text
 	ConcluidaPorNome pgtype.Text
 	Fatal            bool
@@ -437,10 +462,92 @@ func (q *Queries) ListarTarefas(ctx context.Context, arg ListarTarefasParams) ([
 			&i.ConcluidaEm,
 			&i.CriadaEm,
 			&i.AtualizadaEm,
+			&i.CobradaEm,
+			&i.EscaladaEm,
 			&i.ResponsavelNome,
 			&i.ConcluidaPorNome,
 			&i.Fatal,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const marcarCobrancaFatal = `-- name: MarcarCobrancaFatal :many
+UPDATE tarefas t SET cobrada_em = $1::date
+WHERE t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'
+  AND (t.cobrada_em IS NULL OR t.cobrada_em < $1::date)
+RETURNING t.tenant_id, t.id, t.descricao, t.prazo,
+          COALESCE((SELECT u.nome FROM usuarios u WHERE u.tenant_id = t.tenant_id AND u.id = t.responsavel_id), '')::text
+              AS responsavel_nome
+`
+
+type MarcarCobrancaFatalRow struct {
+	TenantID        pgtype.UUID
+	ID              pgtype.UUID
+	Descricao       string
+	Prazo           pgtype.Timestamptz
+	ResponsavelNome string
+}
+
+// Item 11, job diário entre escritórios (exceção declarada: só ids, descrição e nome do responsável, para o aviso).
+// Marca e devolve numa vez só as fatais não cobradas hoje; rodar na transação que abre os avisos (retry seguro).
+// atualizada_em fica: a cobrança não é "mexer" na tarefa.
+func (q *Queries) MarcarCobrancaFatal(ctx context.Context, hoje pgtype.Date) ([]MarcarCobrancaFatalRow, error) {
+	rows, err := q.db.Query(ctx, marcarCobrancaFatal, hoje)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MarcarCobrancaFatalRow
+	for rows.Next() {
+		var i MarcarCobrancaFatalRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Descricao,
+			&i.Prazo,
+			&i.ResponsavelNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const marcarEscalada = `-- name: MarcarEscalada :many
+UPDATE tarefas t SET escalada_em = $1::date
+WHERE t.status <> 'concluida' AND t.prioridade = 'urgente' AND t.atualizada_em <= now() - interval '24 hours'
+  AND (t.escalada_em IS NULL OR t.escalada_em < $1::date)
+RETURNING t.tenant_id, t.id, t.descricao
+`
+
+type MarcarEscaladaRow struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	Descricao string
+}
+
+// Item 11: urgente que ninguém mexeu em 24 h avisa o admin, uma vez por dia.
+func (q *Queries) MarcarEscalada(ctx context.Context, hoje pgtype.Date) ([]MarcarEscaladaRow, error) {
+	rows, err := q.db.Query(ctx, marcarEscalada, hoje)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MarcarEscaladaRow
+	for rows.Next() {
+		var i MarcarEscaladaRow
+		if err := rows.Scan(&i.TenantID, &i.ID, &i.Descricao); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -486,4 +593,60 @@ func (q *Queries) MudarStatus(ctx context.Context, arg MudarStatusParams) (Mudar
 	var i MudarStatusRow
 	err := row.Scan(&i.ID, &i.Status)
 	return i, err
+}
+
+const subirPrioridade = `-- name: SubirPrioridade :execrows
+UPDATE tarefas SET prioridade = $1, atualizada_em = now()
+WHERE tenant_id = $2 AND id = $3 AND status = 'pendente'
+  AND array_position(ARRAY['baixa', 'media', 'alta', 'urgente'], prioridade)
+    < array_position(ARRAY['baixa', 'media', 'alta', 'urgente'], $1::text)
+`
+
+type SubirPrioridadeParams struct {
+	Prioridade string
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Item 14: só a pendente (em andamento já tem quem cuide; concluída fica) e só para cima.
+func (q *Queries) SubirPrioridade(ctx context.Context, arg SubirPrioridadeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, subirPrioridade, arg.Prioridade, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const tarefaDoAgentePorChave = `-- name: TarefaDoAgentePorChave :one
+SELECT id FROM tarefas
+WHERE tenant_id = $1 AND chave_origem = $2 AND origem <> 'pessoa'
+ORDER BY criada_em, id
+LIMIT 1
+`
+
+type TarefaDoAgentePorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.Text
+}
+
+// O fato já tem tarefa de algum agente (a chave é do fato, não da origem): não cria outra.
+func (q *Queries) TarefaDoAgentePorChave(ctx context.Context, arg TarefaDoAgentePorChaveParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, tarefaDoAgentePorChave, arg.TenantID, arg.Chave)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const travarChave = `-- name: TravarChave :exec
+
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+// Spec 045-B/C: o que os agentes fazem com as tarefas deles.
+// A mesma chave pode vir de dois agentes ao mesmo tempo (prazo criado, prazo vencendo, R2 aprovada): a trava da
+// transação serializa a conferência e a gravação daquele fato no tenant.
+// A chave da trava vem do Go já com o tenant (tenant|chave).
+func (q *Queries) TravarChave(ctx context.Context, trava string) error {
+	_, err := q.db.Exec(ctx, travarChave, trava)
+	return err
 }
