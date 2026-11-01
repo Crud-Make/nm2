@@ -368,6 +368,19 @@ type Conversa struct {
 	AgenteID         pgtype.UUID
 }
 
+type Convite struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	Nome      string
+	Email     string
+	Papel     string
+	TokenHash []byte
+	CriadoPor pgtype.UUID
+	CriadoEm  pgtype.Timestamptz
+	ExpiraEm  pgtype.Timestamptz
+	UsadoEm   pgtype.Timestamptz
+}
+
 type DecisaoOrquestrador struct {
 	TenantID   pgtype.UUID
 	ID         pgtype.UUID

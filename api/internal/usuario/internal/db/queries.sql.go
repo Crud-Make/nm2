@@ -11,6 +11,51 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const apagarConviteVencido = `-- name: ApagarConviteVencido :exec
+DELETE FROM convites
+WHERE tenant_id = $1 AND email = $2 AND usado_em IS NULL AND expira_em <= now()
+`
+
+type ApagarConviteVencidoParams struct {
+	TenantID pgtype.UUID
+	Email    string
+}
+
+// Libera o e-mail do índice de convite vivo quando o anterior venceu sem uso.
+func (q *Queries) ApagarConviteVencido(ctx context.Context, arg ApagarConviteVencidoParams) error {
+	_, err := q.db.Exec(ctx, apagarConviteVencido, arg.TenantID, arg.Email)
+	return err
+}
+
+const buscarConviteVivo = `-- name: BuscarConviteVivo :one
+SELECT id, email, papel, expira_em FROM convites
+WHERE tenant_id = $1 AND email = $2 AND usado_em IS NULL
+`
+
+type BuscarConviteVivoParams struct {
+	TenantID pgtype.UUID
+	Email    string
+}
+
+type BuscarConviteVivoRow struct {
+	ID       pgtype.UUID
+	Email    string
+	Papel    string
+	ExpiraEm pgtype.Timestamptz
+}
+
+func (q *Queries) BuscarConviteVivo(ctx context.Context, arg BuscarConviteVivoParams) (BuscarConviteVivoRow, error) {
+	row := q.db.QueryRow(ctx, buscarConviteVivo, arg.TenantID, arg.Email)
+	var i BuscarConviteVivoRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Papel,
+		&i.ExpiraEm,
+	)
+	return i, err
+}
+
 const buscarUsuario = `-- name: BuscarUsuario :one
 SELECT u.id, u.nome, u.email, u.papel, t.id AS tenant_id, t.nome AS tenant_nome
 FROM usuarios u
@@ -70,6 +115,62 @@ func (q *Queries) BuscarUsuarioPorEmail(ctx context.Context, email string) (Busc
 		&i.Papel,
 		&i.SenhaHash,
 		&i.Ativo,
+	)
+	return i, err
+}
+
+const conviteValido = `-- name: ConviteValido :one
+SELECT email FROM convites WHERE token_hash = $1 AND usado_em IS NULL AND expira_em > now()
+`
+
+// Sem tenant de propósito: o hash do token é o que diz de qual escritório é o convite.
+func (q *Queries) ConviteValido(ctx context.Context, tokenHash []byte) (string, error) {
+	row := q.db.QueryRow(ctx, conviteValido, tokenHash)
+	var email string
+	err := row.Scan(&email)
+	return email, err
+}
+
+const criarConvite = `-- name: CriarConvite :one
+INSERT INTO convites (tenant_id, nome, email, papel, token_hash, criado_por, expira_em)
+VALUES ($1, $2, $3, $4, $5,
+        $6, now() + interval '72 hours')
+ON CONFLICT (tenant_id, email) WHERE usado_em IS NULL DO NOTHING
+RETURNING id, email, papel, expira_em
+`
+
+type CriarConviteParams struct {
+	TenantID  pgtype.UUID
+	Nome      string
+	Email     string
+	Papel     string
+	TokenHash []byte
+	CriadoPor pgtype.UUID
+}
+
+type CriarConviteRow struct {
+	ID       pgtype.UUID
+	Email    string
+	Papel    string
+	ExpiraEm pgtype.Timestamptz
+}
+
+// Convite vivo para o mesmo e-mail não insere: sem linha de volta, a repetição lê o que existe.
+func (q *Queries) CriarConvite(ctx context.Context, arg CriarConviteParams) (CriarConviteRow, error) {
+	row := q.db.QueryRow(ctx, criarConvite,
+		arg.TenantID,
+		arg.Nome,
+		arg.Email,
+		arg.Papel,
+		arg.TokenHash,
+		arg.CriadoPor,
+	)
+	var i CriarConviteRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Papel,
+		&i.ExpiraEm,
 	)
 	return i, err
 }
@@ -144,6 +245,18 @@ func (q *Queries) CriarUsuario(ctx context.Context, arg CriarUsuarioParams) (pgt
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const emailTemConta = `-- name: EmailTemConta :one
+SELECT EXISTS (SELECT 1 FROM usuarios WHERE email = $1)
+`
+
+// Sem tenant de propósito: o e-mail é único no sistema todo (spec 002); convite para e-mail com conta dá 409.
+func (q *Queries) EmailTemConta(ctx context.Context, email string) (bool, error) {
+	row := q.db.QueryRow(ctx, emailTemConta, email)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const listarEquipe = `-- name: ListarEquipe :many
@@ -246,6 +359,32 @@ func (q *Queries) TocarSessao(ctx context.Context, arg TocarSessaoParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const usarConvite = `-- name: UsarConvite :one
+UPDATE convites SET usado_em = now()
+WHERE token_hash = $1 AND usado_em IS NULL AND expira_em > now()
+RETURNING tenant_id, nome, email, papel
+`
+
+type UsarConviteRow struct {
+	TenantID pgtype.UUID
+	Nome     string
+	Email    string
+	Papel    string
+}
+
+// Uso único: a condição no UPDATE faz dois aceites ao mesmo tempo acharem uma linha só.
+func (q *Queries) UsarConvite(ctx context.Context, tokenHash []byte) (UsarConviteRow, error) {
+	row := q.db.QueryRow(ctx, usarConvite, tokenHash)
+	var i UsarConviteRow
+	err := row.Scan(
+		&i.TenantID,
+		&i.Nome,
+		&i.Email,
+		&i.Papel,
+	)
+	return i, err
 }
 
 const validarSessao = `-- name: ValidarSessao :one

@@ -49,3 +49,34 @@ SELECT id, nome FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND id = ANY
 -- name: ListarEquipe :many
 -- Responsáveis que a Controladoria oferece (spec 031): só quem ainda entra no sistema.
 SELECT id, nome, papel FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND ativo ORDER BY nome, id;
+
+-- name: EmailTemConta :one
+-- Sem tenant de propósito: o e-mail é único no sistema todo (spec 002); convite para e-mail com conta dá 409.
+SELECT EXISTS (SELECT 1 FROM usuarios WHERE email = sqlc.arg(email));
+
+-- name: ApagarConviteVencido :exec
+-- Libera o e-mail do índice de convite vivo quando o anterior venceu sem uso.
+DELETE FROM convites
+WHERE tenant_id = sqlc.arg(tenant_id) AND email = sqlc.arg(email) AND usado_em IS NULL AND expira_em <= now();
+
+-- name: CriarConvite :one
+-- Convite vivo para o mesmo e-mail não insere: sem linha de volta, a repetição lê o que existe.
+INSERT INTO convites (tenant_id, nome, email, papel, token_hash, criado_por, expira_em)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(nome), sqlc.arg(email), sqlc.arg(papel), sqlc.arg(token_hash),
+        sqlc.arg(criado_por), now() + interval '72 hours')
+ON CONFLICT (tenant_id, email) WHERE usado_em IS NULL DO NOTHING
+RETURNING id, email, papel, expira_em;
+
+-- name: BuscarConviteVivo :one
+SELECT id, email, papel, expira_em FROM convites
+WHERE tenant_id = sqlc.arg(tenant_id) AND email = sqlc.arg(email) AND usado_em IS NULL;
+
+-- name: ConviteValido :one
+-- Sem tenant de propósito: o hash do token é o que diz de qual escritório é o convite.
+SELECT email FROM convites WHERE token_hash = sqlc.arg(token_hash) AND usado_em IS NULL AND expira_em > now();
+
+-- name: UsarConvite :one
+-- Uso único: a condição no UPDATE faz dois aceites ao mesmo tempo acharem uma linha só.
+UPDATE convites SET usado_em = now()
+WHERE token_hash = sqlc.arg(token_hash) AND usado_em IS NULL AND expira_em > now()
+RETURNING tenant_id, nome, email, papel;
