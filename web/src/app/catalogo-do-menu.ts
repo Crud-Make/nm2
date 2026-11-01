@@ -18,6 +18,7 @@ const LINK_DA_CAIXA = linkOptions({
   search: { aba: "fila" },
   activeOptions: { includeSearch: false },
 });
+const LINK_DO_CHAT = linkOptions({ to: "/chat" });
 const LINK_DA_AGENDA = linkOptions({ to: "/agenda" });
 const LINK_DOS_PROCESSOS = linkOptions({ to: "/processos" });
 const LINK_DA_CONTROLADORIA = linkOptions({ to: "/controladoria" });
@@ -34,6 +35,7 @@ const LINK_DA_EQUIPE = linkOptions({ to: "/equipe" });
 
 export type LinkDoMenu =
   | typeof LINK_DA_CAIXA
+  | typeof LINK_DO_CHAT
   | typeof LINK_DA_AGENDA
   | typeof LINK_DOS_PROCESSOS
   | typeof LINK_DA_CONTROLADORIA
@@ -97,7 +99,10 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
     link: LINK_DA_CAIXA,
     caminho: "/caixa",
   }),
-  item("chat", "Chat", "empresarial", "Começo do dia", "chat", false),
+  item("chat", "Chat", "empresarial", "Começo do dia", "chat", true, {
+    link: LINK_DO_CHAT,
+    caminho: "/chat",
+  }),
   item("controladoria", "Controladoria", "juridico", "Casos", "controladoria", true, {
     link: LINK_DA_CONTROLADORIA,
     caminho: "/controladoria",
