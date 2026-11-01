@@ -35,6 +35,7 @@ import { ErroDaRota } from "./erro-da-rota";
 import { PaginaDeProcessos } from "./pagina-de-processos";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
 import { Layout } from "./layout";
+import { criarRotaDaProducao } from "./rota-da-producao";
 
 const raiz = createRootRouteWithContext<{ queryClient: QueryClient }>()({ component: Outlet });
 
@@ -103,12 +104,10 @@ const caixa = createRoute({
   },
 });
 
-// a volta do Google cai em /conexoes?conexao=ok ou ?conexao=erro (contrato, retornoGoogle)
-
 const conexoes = createRoute({
   getParentRoute: () => autenticada,
   path: "/conexoes",
-  validateSearch: validarConexoes,
+  validateSearch: validarConexoes, // a volta do Google cai em ?conexao=ok ou ?conexao=erro (retornoGoogle)
   component: function RotaConexoes() {
     const busca = conexoes.useSearch();
     const { usuario } = conexoes.useRouteContext();
@@ -252,6 +251,7 @@ export function criarRouter(queryClient: QueryClient) {
         chaves,
         avisos,
         minutonm,
+        criarRotaDaProducao(autenticada),
         processos,
         agenda,
         editorDaMinuta,

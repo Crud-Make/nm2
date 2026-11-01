@@ -21,6 +21,7 @@ const LINK_DA_CAIXA = linkOptions({
 const LINK_DA_AGENDA = linkOptions({ to: "/agenda" });
 const LINK_DOS_PROCESSOS = linkOptions({ to: "/processos" });
 const LINK_DO_MINUTONM = linkOptions({ to: "/minutonm" });
+const LINK_DA_PRODUCAO = linkOptions({ to: "/producao-juridica" });
 const LINK_DO_AGENTE = linkOptions({ to: "/agente" });
 const LINK_DO_CONHECIMENTO = linkOptions({ to: "/conhecimento" });
 const LINK_DAS_CONEXOES = linkOptions({ to: "/conexoes" });
@@ -32,6 +33,7 @@ export type LinkDoMenu =
   | typeof LINK_DA_AGENDA
   | typeof LINK_DOS_PROCESSOS
   | typeof LINK_DO_MINUTONM
+  | typeof LINK_DA_PRODUCAO
   | typeof LINK_DO_AGENTE
   | typeof LINK_DO_CONHECIMENTO
   | typeof LINK_DAS_CONEXOES
@@ -94,7 +96,10 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
     caminho: "/processos",
   }),
   item("audiencias", "Audiências", "juridico", "Casos", "audiencias", false),
-  item("producao", "Produção Jurídica", "juridico", "Trabalho técnico", "producao", false),
+  item("producao", "Produção Jurídica", "juridico", "Trabalho técnico", "producao", true, {
+    link: LINK_DA_PRODUCAO,
+    caminho: "/producao-juridica",
+  }),
   item("minutonm", "MinutoNM", "juridico", "Trabalho técnico", "minutonm", true, {
     link: LINK_DO_MINUTONM,
     caminho: "/minutonm",
