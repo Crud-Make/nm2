@@ -78,8 +78,8 @@ func TestPrazo_UmPorMovimentacaoEAEquipeVenceOLeitor(t *testing.T) {
 	n, err := q.GravarPrazoDoLeitor(t.Context(), db.GravarPrazoDoLeitorParams{
 		TenantID: e.tenant, MovimentacaoID: mov, Dias: 5, DataLimite: dia(2026, 10, 8),
 	})
-	if err != nil || n != 0 {
-		t.Fatalf("o Leitor não sobrescreve o prazo da equipe: %d, %v", n, err)
+	if err != nil || len(n) != 0 {
+		t.Fatalf("o Leitor não sobrescreve o prazo da equipe: %v, %v", n, err)
 	}
 
 	cumprir := func() db.CumprirPrazoRow {
