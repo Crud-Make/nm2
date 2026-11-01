@@ -18,6 +18,14 @@ func (m mesa) avisos(t *testing.T, token, tipo string) (abertos, todos int) {
 	return abertos, todos
 }
 
+// cobrar roda o job à hora pedida de São Paulo, hoje mais dias.
+func (m mesa) cobrar(t *testing.T, hora, dias int) {
+	t.Helper()
+	if err := Cobrar(t.Context(), m.pool, hojeAs(hora, dias)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func hojeAs(hora int, dias int) time.Time {
 	agora := time.Now().In(FusoSP)
 	return time.Date(agora.Year(), agora.Month(), agora.Day()+dias, hora, 0, 0, 0, FusoSP)
@@ -27,22 +35,18 @@ func hojeAs(hora int, dias int) time.Time {
 // há 24 h avisa o admin. Outro escritório não recebe aviso.
 func TestCobrar(t *testing.T) {
 	m := novaMesa(t)
-	fatal := m.nova(t, "a", `{"descricao":"Protocolar a contestação","responsavelId":"`+m.usuario["a"].String()+`",
+	m.nova(t, "a", `{"descricao":"Protocolar a contestação","responsavelId":"`+m.usuario["a"].String()+`",
 		"prazo":"`+time.Now().Add(24*time.Hour).UTC().Format(time.RFC3339)+`"}`)
 	parada := m.nova(t, "a", `{"descricao":"Ligar para o perito","prioridade":"urgente"}`)
 	if _, err := m.pool.Exec(t.Context(), `UPDATE tarefas SET atualizada_em = now() - interval '25 hours' WHERE id = $1`, parada); err != nil {
 		t.Fatal(err)
 	}
-	if err := Cobrar(t.Context(), m.pool, hojeAs(7, 0)); err != nil {
-		t.Fatal(err)
-	}
+	m.cobrar(t, 7, 0)
 	if _, n := m.avisos(t, "a", "tarefa_fatal"); n != 0 {
 		t.Fatalf("antes das 8 h abriu %d avisos", n)
 	}
 	for range 2 {
-		if err := Cobrar(t.Context(), m.pool, hojeAs(9, 0)); err != nil {
-			t.Fatal(err)
-		}
+		m.cobrar(t, 9, 0)
 	}
 	if abertos, n := m.avisos(t, "a", "tarefa_fatal"); abertos != 1 || n != 1 {
 		t.Fatalf("fatal: %d abertos de %d, quero 1 no dia", abertos, n)
@@ -53,19 +57,15 @@ func TestCobrar(t *testing.T) {
 	if _, err := m.pool.Exec(t.Context(), `UPDATE avisos SET status = 'resolvido', resolvido_em = now() WHERE tenant_id = $1`, m.tenant["a"]); err != nil {
 		t.Fatal(err)
 	}
-	if err := Cobrar(t.Context(), m.pool, hojeAs(10, 0)); err != nil {
-		t.Fatal(err)
-	}
+	m.cobrar(t, 10, 0)
 	if _, n := m.avisos(t, "a", "tarefa_fatal"); n != 1 {
 		t.Fatalf("resolvido e cobrado de novo no mesmo dia: %d avisos", n)
 	}
-	if err := Cobrar(t.Context(), m.pool, hojeAs(9, 1)); err != nil {
-		t.Fatal(err)
-	}
+	m.cobrar(t, 9, 1)
 	if abertos, n := m.avisos(t, "a", "tarefa_fatal"); abertos != 1 || n != 2 {
 		t.Fatalf("dia seguinte: %d abertos de %d, quero 1 novo", abertos, n)
 	}
-	if _, n := m.avisos(t, "b", "tarefa_fatal"); n != 0 || fatal == "" {
+	if _, n := m.avisos(t, "b", "tarefa_fatal"); n != 0 {
 		t.Fatalf("outro escritório recebeu %d avisos", n)
 	}
 }
