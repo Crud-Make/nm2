@@ -228,6 +228,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, m.arquivos.Rotas(usuarios.Validador(), fila)...)
 	rotas = append(rotas, m.base.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.chaves.Rotas(usuarios.Validador())...)
+	rotas = append(rotas, montarBI(cfg, pool, m.modelo).Rotas(usuarios.Validador())...)
 	return &http.Server{
 		Addr:              cfg.Endereco,
 		Handler:           servidor.New(prontidao{pool: pool, midias: e.midias}, versao, rotas...),

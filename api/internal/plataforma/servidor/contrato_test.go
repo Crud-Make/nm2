@@ -21,6 +21,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/automacao"
 	"github.com/Crud-Make/nm2/api/internal/automacao/acao"
 	"github.com/Crud-Make/nm2/api/internal/aviso"
+	"github.com/Crud-Make/nm2/api/internal/bi"
 	"github.com/Crud-Make/nm2/api/internal/calculo"
 	"github.com/Crud-Make/nm2/api/internal/captacao"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
@@ -203,8 +204,13 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	if err != nil {
 		t.Fatal(err)
 	}
-	todas = append(todas, base.Rotas(usuarios.Validador())...)
+	todas = append(todas, append(base.Rotas(usuarios.Validador()), biDoGate(pool).Rotas(usuarios.Validador())...)...)
 	return append(todas, captacao.New(pool, c, "https://gate.invalid", nil).Rotas(usuarios.Validador())...)
+}
+
+// biDoGate tem o teto estourado: a leitura do BI nunca chega ao provedor no gate.
+func biDoGate(pool *pgxpool.Pool) *bi.Modulo {
+	return bi.New(pool, nil, bi.Teto{Estourado: func(context.Context, pgtype.UUID) bool { return true }})
 }
 
 // semCanal: o gate não conecta WhatsApp nem Instagram.

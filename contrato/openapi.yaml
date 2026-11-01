@@ -655,6 +655,54 @@ components:
         criadoPorId: { type: string, format: uuid }
         criadoEm: { type: string, format: date-time }
         atualizadoEm: { type: string, format: date-time }
+    # Spec 039-A: campos do RelatorioSemanal do NM ONE em camelCase; bloco de módulo ainda não migrado vem null.
+    ContatoBI:
+      type: object
+      required: [contatoId, conversaId, nome, quando]
+      properties:
+        contatoId: { type: string, format: uuid }
+        conversaId: { type: string, format: uuid, description: "o clique abre a conversa na caixa (item 23)" }
+        nome: { type: string, description: "nome do contato ou, sem nome, o identificador do canal" }
+        quando: { type: string, format: date-time }
+    RelatorioSemanalBI:
+      type: object
+      required: [inicio, fim, respostasConfiaveisDesde, movimento, funil, fatos, fatosTotal, atencao]
+      properties:
+        inicio: { type: string, format: date, description: "segunda-feira" }
+        fim: { type: string, format: date, description: "domingo" }
+        respostasConfiaveisDesde: { type: "null", description: "sempre null: o NM 2.0 registra as respostas desde o primeiro dia (item 4)" }
+        movimento:
+          type: object
+          required: [contatosNovos, contatosNovosAntes, recebidas, recebidasAntes, enviadas, enviadasAntes, conversasAtivas]
+          properties:
+            contatosNovos: { type: integer }
+            contatosNovosAntes: { type: integer }
+            recebidas: { type: integer }
+            recebidasAntes: { type: integer }
+            enviadas: { type: integer }
+            enviadasAntes: { type: integer }
+            conversasAtivas: { type: integer }
+        funil:
+          type: [object, "null"]
+          description: "null até a 036 (parte 039-C)"
+          properties:
+            fecharam: { type: integer }
+            fecharamAntes: { type: integer }
+            emAndamento: { type: integer }
+            paradosNoTopo: { type: integer }
+        fatos:
+          type: [array, "null"]
+          description: "null até a 039-B"
+          items: { type: object, properties: { tipo: { type: string }, total: { type: integer } } }
+        fatosTotal: { type: [integer, "null"], description: "null até a 039-B" }
+        atencao:
+          type: object
+          required: [semResposta, reclamaram, pagamentoAtrasado, duvidaAberta]
+          properties:
+            semResposta: { type: array, items: { $ref: "#/components/schemas/ContatoBI" } }
+            reclamaram: { type: [array, "null"], items: { $ref: "#/components/schemas/ContatoBI" }, description: "null até a 039-B" }
+            pagamentoAtrasado: { type: [array, "null"], items: { $ref: "#/components/schemas/ContatoBI" }, description: "null até a 039-B" }
+            duvidaAberta: { type: [array, "null"], items: { $ref: "#/components/schemas/ContatoBI" }, description: "null até a 039-B" }
     PrioridadeTarefa: { type: string, enum: [baixa, media, alta, urgente] }
     StatusTarefa: { type: string, enum: [pendente, em_andamento, concluida] }
     Tarefa:
@@ -4799,6 +4847,102 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # --- Spec 039-A: Business Intelligence, aba "A semana" (início) ---
+  /v1/bi/semanas:
+    get:
+      operationId: listarSemanasBI
+      summary: As 26 últimas semanas com mensagem, mais a atual se faltar, da mais nova (spec 039, item 2)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0, lista-max: 27 }
+      x-externos: []
+      x-agente: { ferramenta: bi_semanas, autonomia: executar, descricao: "semanas com movimento, para escolher qual ler", evento: nenhum }
+      responses:
+        "200":
+          description: Semana (segunda-feira em São Paulo) e quantas mensagens teve
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [semana, mensagens]
+                  properties:
+                    semana: { type: string, format: date }
+                    mensagens: { type: integer }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/bi/semana:
+    get:
+      operationId: verRelatorioSemanaBI
+      summary: Números da semana e quem ficou sem resposta; nunca chama a IA (spec 039, itens 3 a 8)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0, lista-max: 500 }
+      x-externos: []
+      x-agente: { ferramenta: bi_relatorio_semana, autonomia: executar, descricao: "números da semana e quem precisa de alguém, sem texto de mensagem", evento: nenhum }
+      parameters:
+        - { name: inicio, in: query, required: true, description: "segunda-feira da semana, AAAA-MM-DD", schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Relatório; bloco de módulo ainda não migrado vem null
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RelatorioSemanalBI" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "422": { description: "inicio não é data ou não é segunda-feira", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/bi/semana/leitura:
+    post:
+      operationId: lerSemanaBI
+      summary: Relatório da semana com a leitura da IA; falha da IA volta 200 com erroLeitura (spec 039, itens 8 a 10)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao e por tenant; teto de gasto da spec 023", corpo-max: 256 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "cada leitura custa IA e só acontece sob clique do dono"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inicio]
+              additionalProperties: false
+              properties:
+                inicio: { type: string, format: date }
+            example: { inicio: "2026-10-26" }
+      responses:
+        "200":
+          description: Os números sempre; a leitura ou o motivo de ela faltar
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [relatorio, leitura]
+                properties:
+                  relatorio: { $ref: "#/components/schemas/RelatorioSemanalBI" }
+                  leitura:
+                    type: [object, "null"]
+                    required: [titulo, leitura, destaque]
+                    properties:
+                      titulo: { type: string }
+                      leitura: { type: string }
+                      destaque: { type: [string, "null"] }
+                  erroLeitura: { type: string, description: "motivo em pt-BR para a tela; ausente quando a leitura veio" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "inicio não é data ou não é segunda-feira", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # --- Spec 039-A (fim) ---
   /v1/tarefas:
     get:
       operationId: listarTarefas
