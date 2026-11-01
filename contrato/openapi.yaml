@@ -7857,3 +7857,135 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "409": { description: "Parcela paga ou honorário cancelado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 038-B (Financeiro): painel, agenda e recebíveis. Leitura; o PDF é gerado no servidor, sem dependência nova.
+  /v1/financeiro/painel:
+    get:
+      operationId: verPainelFinanceiro
+      summary: Os números do período, a agenda do mês e a série entrou × previsto, da mesma conta (spec 038, itens 10 a 17)
+      description: "Parcela cancelada e de honorário cancelado ficam fora. Recebido pela data do pagamento em America/Sao_Paulo; previsto pelo vencimento, pago ou não. Próximos 7 dias e atrasado contam de hoje. A meta chega com a 038-C."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: consultar_painel_financeiro, autonomia: executar, descricao: "Responde à equipe quanto entrou no período, o previsto, o atrasado e o que vence nos próximos 7 dias", evento: nenhum }
+      parameters:
+        - { name: periodo, in: query, schema: { type: string, enum: [mensal, semanal], default: mensal } }
+        - { name: inicio, in: query, description: "qualquer dia do período; padrão hoje. Mensal = mês civil; semanal = segunda a domingo", schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Painel do período
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [periodo, inicio, fim, recebidoCentavos, previstoCentavos, variacaoPercentual, proximosSeteDiasCentavos, atrasadoCentavos, atrasadoClientes, agenda, serie]
+                properties:
+                  periodo: { type: string, enum: [mensal, semanal] }
+                  inicio: { type: string, format: date }
+                  fim: { type: string, format: date }
+                  recebidoCentavos: { type: integer, format: int64 }
+                  previstoCentavos: { type: integer, format: int64 }
+                  variacaoPercentual: { type: [integer, "null"], format: int64, description: "recebido contra o período anterior; nulo se o anterior ≤ 0" }
+                  proximosSeteDiasCentavos: { type: integer, format: int64 }
+                  atrasadoCentavos: { type: integer, format: int64 }
+                  atrasadoClientes: { type: integer, format: int64 }
+                  agenda:
+                    type: array
+                    description: dias do mês de inicio com parcela, em ordem
+                    items:
+                      type: object
+                      required: [data, abertoCentavos, abertas, pagas, atrasado, quitado]
+                      properties:
+                        data: { type: string, format: date }
+                        abertoCentavos: { type: integer, format: int64 }
+                        abertas: { type: integer, format: int64 }
+                        pagas: { type: integer, format: int64 }
+                        atrasado: { type: boolean, description: "sobra parcela aberta e o dia já passou (borda vermelha)" }
+                        quitado: { type: boolean, description: "nenhuma aberta e ao menos uma paga (verde)" }
+                  serie:
+                    type: array
+                    description: os 6 períodos até o pedido, do mais antigo ao pedido
+                    items:
+                      type: object
+                      required: [inicio, fim, entrouCentavos, previstoCentavos]
+                      properties:
+                        inicio: { type: string, format: date }
+                        fim: { type: string, format: date }
+                        entrouCentavos: { type: integer, format: int64 }
+                        previstoCentavos: { type: integer, format: int64 }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/parcelas:
+    get:
+      operationId: listarRecebiveis
+      summary: Parcelas que vencem no intervalo com o cliente e a descrição; sem situação, abertas e pagas de honorário não cancelado (spec 038, itens 14 e 15)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: { ferramenta: consultar_parcelas, autonomia: executar, descricao: "Lista as parcelas por vencimento e situação; o follow-up acha as vencidas por aqui", evento: nenhum }
+      parameters:
+        - { name: venceDe, in: query, required: true, schema: { type: string, format: date } }
+        - { name: venceAte, in: query, required: true, description: "até 62 dias depois de venceDe", schema: { type: string, format: date } }
+        - { name: situacao, in: query, schema: { type: string, enum: [aberta, paga, cancelada] } }
+        - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Até 50 por página, por vencimento e nome do cliente
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens, total]
+                properties:
+                  total: { type: integer, format: int64 }
+                  itens:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, honorarioId, descricao, contato, numero, valorCentavos, vencimento, situacao, vencida]
+                      properties:
+                        id: { type: string, format: uuid }
+                        honorarioId: { type: string, format: uuid }
+                        descricao: { type: string }
+                        contato: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string }, telefone: { type: string, description: "número do WhatsApp; ausente em outro canal" } } }
+                        numero: { type: integer, format: int32 }
+                        valorCentavos: { type: integer, format: int64 }
+                        vencimento: { type: string, format: date }
+                        situacao: { type: string, enum: [aberta, paga, cancelada] }
+                        vencida: { type: boolean }
+                        pagoEm: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/parcelas/pdf:
+    get:
+      operationId: baixarRecebiveisPdf
+      summary: PDF dos recebíveis do intervalo, gerado no servidor (spec 038, item 15)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0, lista-max: 500 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: arquivo para a pessoa imprimir; o agente lê as parcelas por consultar_parcelas
+      parameters:
+        - { name: venceDe, in: query, required: true, schema: { type: string, format: date } }
+        - { name: venceAte, in: query, required: true, description: "até 62 dias depois de venceDe", schema: { type: string, format: date } }
+        - { name: situacao, in: query, schema: { type: string, enum: [aberta, paga, cancelada] } }
+      responses:
+        "200":
+          description: O PDF (Content-Disposition attachment)
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Mais de 500 parcelas no intervalo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
