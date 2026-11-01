@@ -32,6 +32,7 @@ import { EditorDaMinuta } from "@/features/minutonm/editor";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
 import { ErroDaRota } from "./erro-da-rota";
+import { criarRotasDeAudiencias } from "./rotas-de-audiencias";
 import { PaginaDeProcessos } from "./pagina-de-processos";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
 import { Layout } from "./layout";
@@ -253,6 +254,7 @@ export function criarRouter(queryClient: QueryClient) {
         avisos,
         minutonm,
         processos,
+        ...criarRotasDeAudiencias(autenticada),
         agenda,
         editorDaMinuta,
       ]),
@@ -260,10 +262,4 @@ export function criarRouter(queryClient: QueryClient) {
     context: { queryClient },
     defaultErrorComponent: ErroDaRota,
   });
-}
-
-declare module "@tanstack/react-router" {
-  interface Register {
-    router: ReturnType<typeof criarRouter>;
-  }
 }
