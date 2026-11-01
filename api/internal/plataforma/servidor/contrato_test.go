@@ -30,6 +30,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/Crud-Make/nm2/api/internal/financeiro"
 	"github.com/Crud-Make/nm2/api/internal/funil"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/marketing"
@@ -122,6 +123,25 @@ func lerContrato(t *testing.T) []operacao {
 	return ops
 }
 
+// rotasDoJuridico são as rotas dos módulos do Jurídico que só precisam do validador e do pool.
+func rotasDoJuridico(usuarios *usuario.Modulo, pool *pgxpool.Pool) []rota.Rota {
+	todas := controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes)
+	todas = append(todas, producao.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
+	todas = append(todas, audiencia.Rotas(usuarios.Validador(), pool)...)
+	todas = append(todas, tarefa.Rotas(usuarios.Validador(), pool, tarefa.Donos{Nomes: usuarios.Nomes})...)
+	todas = append(todas, processo.RotasConsulta(usuarios.Validador(), pool)...)
+	return append(todas, calculo.Rotas(usuarios.Validador(), pool)...)
+}
+
+// rotasDoEmpresarial são as rotas dos módulos do Empresarial (specs 036 a 041), à parte para rotasDosModulos caber
+// no limite de tamanho de função conforme os módulos chegam.
+func rotasDoEmpresarial(usuarios *usuario.Modulo, pool *pgxpool.Pool) []rota.Rota {
+	todas := financeiro.Rotas(usuarios.Validador(), pool)
+	todas = append(todas, funil.Rotas(usuarios.Validador(), pool)...)
+	todas = append(todas, marketing.Rotas(usuarios.Validador(), pool)...)
+	return append(todas, chat.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
+}
+
 // rotasDosModulos são as rotas de todos os módulos; sem banco (nil), só a lista e os ataques sem consulta valem.
 // Sem enviadores: nenhum ataque do gate chega a chamar a Meta.
 func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
@@ -138,18 +158,15 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	todas = append(todas, conversas.RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
 	todas = append(todas, conversas.RotasEnvio(usuarios.Validador(), nil)...)
 	todas = append(todas, processo.Rotas(usuarios.Validador(), pool, nil)...)
-	todas = append(todas, append(contato.Rotas(usuarios.Validador(), pool), funil.Rotas(usuarios.Validador(), pool)...)...)
-	todas = append(todas, controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
-	todas = append(todas, producao.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
-	todas = append(todas, append(audiencia.Rotas(usuarios.Validador(), pool), tarefa.Rotas(usuarios.Validador(), pool, tarefa.Donos{Nomes: usuarios.Nomes})...)...)
+	todas = append(todas, contato.Rotas(usuarios.Validador(), pool)...)
+	todas = append(todas, rotasDoJuridico(usuarios, pool)...)
 	chaveCPF, err := contato.NovaChaveCPF(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("c"), 32)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	todas = append(todas, contato.RotasCPF(usuarios.Validador(), pool, chaveCPF)...)
 	todas = append(todas, conversa.RotasCPF(usuarios.Validador(), pool, chaveCPF)...)
-	todas = append(todas, processo.RotasConsulta(usuarios.Validador(), pool)...)
-	todas = append(todas, append(calculo.Rotas(usuarios.Validador(), pool), chat.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)...)
+	todas = append(todas, rotasDoEmpresarial(usuarios, pool)...)
 
 	todas = append(todas, midias.Rotas(usuarios.Validador())...)
 	c, err := cifra.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32)))
@@ -181,7 +198,7 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	todas = append(todas, hub.Rotas(t.Context(), usuarios.Validador())...)
 	todas = append(todas, aviso.Rotas(usuarios.Validador(), pool)...)
 	todas = append(todas, orquestrador.New(pool, conversas).Rotas(usuarios.Validador())...)
-	todas = append(append(todas, chaves.New(pool, c, nil, http.DefaultClient).Rotas(usuarios.Validador())...), marketing.Rotas(usuarios.Validador(), pool)...)
+	todas = append(todas, chaves.New(pool, c, nil, http.DefaultClient).Rotas(usuarios.Validador())...)
 	todas = append(todas, webhook.New(pool, c, nil).Rotas(usuarios.Validador())...)
 	automacoes, err := automacao.New(pool, acao.New(pool, conversas), usuarios.Nomes)
 	if err != nil {
