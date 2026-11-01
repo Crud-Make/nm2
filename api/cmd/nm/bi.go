@@ -5,6 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/bi"
@@ -23,4 +24,10 @@ func montarBI(cfg config.Config, pool *pgxpool.Pool, modelo ia.Modelo) *bi.Modul
 			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, centavos)
 		},
 	})
+}
+
+// ligarBI registra o job le-conversas (spec 039-B), com o mesmo provedor e o mesmo teto da leitura da semana.
+func ligarBI(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool, modelo ia.Modelo) *river.PeriodicJob {
+	river.AddWorker(workers, bi.NewLeitorDeConversas(montarBI(cfg, pool, modelo)))
+	return bi.LeituraPeriodica()
 }
