@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/audiencia/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 )
@@ -55,13 +55,13 @@ func Criar(ctx context.Context, pool *pgxpool.Pool, id sessao.Identidade, n Nova
 		if a, err = inserir(ctx, db.New(tx), id, n); err != nil || !a.Criada {
 			return err
 		}
-		return gravarBarema(ctx, db.New(tx), id.TenantID, a.ID, gerarBarema(n.Tipo, posicao))
+		if err := gravarBarema(ctx, db.New(tx), id.TenantID, a.ID, gerarBarema(n.Tipo, posicao)); err != nil {
+			return err
+		}
+		return publicarCadastrada(ctx, tx, id.TenantID, a) // só a nova: repetir a chave não emite de novo
 	})
 	if err != nil {
 		return Detalhe{}, err
-	}
-	if a.Criada { // depois do commit: repetir a chave não emite de novo
-		slog.InfoContext(ctx, EventoCadastrada, "tenant_id", id.TenantID.String(), "audiencia_id", a.ID.String(), "tipo", a.Tipo)
 	}
 	return Ver(ctx, pool, id.TenantID, a.ID)
 }
@@ -107,6 +107,15 @@ func inserir(ctx context.Context, q *db.Queries, id sessao.Identidade, n NovaAud
 		return a, fmt.Errorf("criar audiência: %w", err)
 	}
 	return a, nil
+}
+
+// publicarCadastrada põe o audiencia.cadastrada.v1 no barramento (spec 045, item 8): ids e o tipo, nunca nome.
+func publicarCadastrada(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, a db.CriarAudienciaRow) error {
+	dados := eventos.Dados{"audienciaId": a.ID.String(), "clienteId": a.ClienteID.String(), "tipo": a.Tipo}.ComID("processoId", a.ProcessoID)
+	if err := eventos.Publicar(ctx, tx, tenant, eventos.Evento{Nome: EventoCadastrada, Chave: a.ID.String(), Dados: dados}); err != nil {
+		return fmt.Errorf("publicar audiência cadastrada: %w", err)
+	}
+	return nil
 }
 
 func gravarBarema(ctx context.Context, q *db.Queries, tenantID, audienciaID pgtype.UUID, itens []itemGerado) error {

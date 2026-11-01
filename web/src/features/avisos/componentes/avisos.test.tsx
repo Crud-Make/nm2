@@ -139,3 +139,24 @@ describe("CentralDeAvisos, aviso que só a plataforma resolve", () => {
     expect(screen.queryByRole("button", { name: /suporte/ })).toBeNull();
   });
 });
+
+describe("CentralDeAvisos, decisão da proposta", () => {
+  it("mostra no aviso o que a rota passou", async () => {
+    const proposta: Aviso = {
+      ...conversa,
+      tipo: "proposta_do_agente",
+      titulo: "Proposta do agente",
+      corpo: "Confirmar a audiência de 12/11 com o cliente",
+      destino: { rota: "/caixa?proposta=1", rotulo: "Ver proposta", semPermissao: false },
+    };
+    servidor.use(...criarHandlersDeAvisos({ avisos: [proposta] }));
+    montar(
+      <CentralDeAvisos
+        aoAbrir={() => undefined}
+        decisaoDaProposta={() => <button type="button">Aprovar</button>}
+      />,
+    );
+    expect(await screen.findByText("Confirmar a audiência de 12/11 com o cliente")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Aprovar" })).toBeTruthy();
+  });
+});

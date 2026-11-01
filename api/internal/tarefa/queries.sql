@@ -98,3 +98,49 @@ WITH nova AS (
 SELECT nova.id, nova.texto, nova.autor_id, a.nome AS autor_nome, nova.criada_em
 FROM nova
 LEFT JOIN usuarios a ON a.tenant_id = nova.tenant_id AND a.id = nova.autor_id;
+
+-- Spec 045-B/C: o que os agentes fazem com as tarefas deles.
+
+-- name: TravarChave :exec
+-- A mesma chave pode vir de dois agentes ao mesmo tempo (prazo criado, prazo vencendo, R2 aprovada): a trava da
+-- transação serializa a conferência e a gravação daquele fato no tenant.
+-- A chave da trava vem do Go já com o tenant (tenant|chave).
+SELECT pg_advisory_xact_lock(hashtextextended(@trava::text, 0));
+
+-- name: TarefaDoAgentePorChave :one
+-- O fato já tem tarefa de algum agente (a chave é do fato, não da origem): não cria outra.
+SELECT id FROM tarefas
+WHERE tenant_id = @tenant_id AND chave_origem = @chave AND origem <> 'pessoa'
+ORDER BY criada_em, id
+LIMIT 1;
+
+-- name: AbertaDoAgentePorPrefixo :one
+-- Item 13: uma tarefa por processo parado enquanto aberta; a chave começa por parado:<processo>.
+SELECT EXISTS (SELECT 1 FROM tarefas
+               WHERE tenant_id = @tenant_id AND origem <> 'pessoa' AND status <> 'concluida'
+                 AND starts_with(chave_origem, @prefixo::text))::boolean;
+
+-- name: SubirPrioridade :execrows
+-- Item 14: só a pendente (em andamento já tem quem cuide; concluída fica) e só para cima.
+UPDATE tarefas SET prioridade = @prioridade, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND status = 'pendente'
+  AND array_position(ARRAY['baixa', 'media', 'alta', 'urgente'], prioridade)
+    < array_position(ARRAY['baixa', 'media', 'alta', 'urgente'], @prioridade::text);
+
+-- name: MarcarCobrancaFatal :many
+-- Item 11, job diário entre escritórios (exceção declarada: só ids, descrição e nome do responsável, para o aviso).
+-- Marca e devolve numa vez só as fatais não cobradas hoje; rodar na transação que abre os avisos (retry seguro).
+-- atualizada_em fica: a cobrança não é "mexer" na tarefa.
+UPDATE tarefas t SET cobrada_em = @hoje::date
+WHERE t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'
+  AND (t.cobrada_em IS NULL OR t.cobrada_em < @hoje::date)
+RETURNING t.tenant_id, t.id, t.descricao, t.prazo,
+          COALESCE((SELECT u.nome FROM usuarios u WHERE u.tenant_id = t.tenant_id AND u.id = t.responsavel_id), '')::text
+              AS responsavel_nome;
+
+-- name: MarcarEscalada :many
+-- Item 11: urgente que ninguém mexeu em 24 h avisa o admin, uma vez por dia.
+UPDATE tarefas t SET escalada_em = @hoje::date
+WHERE t.status <> 'concluida' AND t.prioridade = 'urgente' AND t.atualizada_em <= now() - interval '24 hours'
+  AND (t.escalada_em IS NULL OR t.escalada_em < @hoje::date)
+RETURNING t.tenant_id, t.id, t.descricao;

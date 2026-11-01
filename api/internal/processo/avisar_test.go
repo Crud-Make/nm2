@@ -1,10 +1,7 @@
 package processo
 
 import (
-	"bytes"
-	"log/slog"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -54,10 +51,6 @@ func avisar(t *testing.T, c caixa, dia string) {
 }
 
 func TestAvisar_PrazoTresDiasUteisAntesNoDiaECumprir(t *testing.T) {
-	var log bytes.Buffer
-	anterior := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
-	t.Cleanup(func() { slog.SetDefault(anterior) })
 	pool := testebanco.Pool(t)
 	tenant := novoTenant(t, pool)
 	c := novaCaixa(t, pool, map[string]pgtype.UUID{"a": tenant})
@@ -79,9 +72,11 @@ func TestAvisar_PrazoTresDiasUteisAntesNoDiaECumprir(t *testing.T) {
 	if len(a) != 2 || a[0].status != "resolvido" || a[1].titulo != "Prazo vence hoje" || a[1].gravidade != "critico" || a[1].status != "aberto" {
 		t.Fatalf("no dia = %v, quero o de antes resolvido e o do dia crítico aberto", a)
 	}
-	evento, l := "msg="+EventoPrazoVencendo+" tenant_id="+tenant.String(), log.String()
-	if strings.Count(l, evento) != 2 || !strings.Contains(l, "quando=antes") || !strings.Contains(l, "quando=no_dia") {
-		t.Errorf("%s: quero uma linha do antes e uma do dia\n%s", EventoPrazoVencendo, l)
+	var tipos string
+	err := c.pool.QueryRow(t.Context(), `SELECT string_agg(dados->>'tipo', ',' ORDER BY criado_em, id) FROM eventos
+		WHERE tenant_id = $1 AND nome = $2 AND dados->>'prazoId' = $3`, tenant, string(EventoPrazoVencendo), pz["id"]).Scan(&tipos)
+	if err != nil || tipos != "antes,no_dia" {
+		t.Errorf("%s no barramento = %q %v, quero um do antes e um do dia", EventoPrazoVencendo, tipos, err)
 	}
 
 	conferirCumprir(t, c, tenant, pz["id"].(string), mov)
