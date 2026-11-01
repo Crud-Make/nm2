@@ -306,6 +306,27 @@ type Contato struct {
 	CpfFinal       pgtype.Text
 }
 
+type ConteudosMarketing struct {
+	TenantID              pgtype.UUID
+	ID                    pgtype.UUID
+	Titulo                string
+	Tema                  pgtype.Text
+	Canal                 string
+	Formato               string
+	Situacao              string
+	PublicadoEm           pgtype.Date
+	Link                  pgtype.Text
+	Roteiro               pgtype.Text
+	FonteNome             pgtype.Text
+	ConferidoPor          pgtype.UUID
+	ConferidoEm           pgtype.Timestamptz
+	ObservacaoConferencia pgtype.Text
+	ChaveIdempotencia     pgtype.UUID
+	CriadoPor             pgtype.UUID
+	CriadoEm              pgtype.Timestamptz
+	AtualizadoEm          pgtype.Timestamptz
+}
+
 type Conversa struct {
 	ID               pgtype.UUID
 	TenantID         pgtype.UUID

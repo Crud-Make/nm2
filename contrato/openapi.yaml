@@ -628,6 +628,33 @@ components:
               status: { type: string, enum: [sucesso, falhou, pulada, aguardando] }
               motivo: { type: string, description: "código estável do motivo" }
               frase: { type: string, description: "o motivo em pt-BR para a tela" }
+    CanalConteudo: { type: string, enum: [instagram, facebook, youtube, tiktok, site, whatsapp, outro] }
+    FormatoConteudo: { type: string, enum: [post, reels, story, video, artigo, carrossel, outro] }
+    SituacaoConteudo:
+      type: string
+      description: "aguardando_revisao aparece na tela como Aguardando conferência; publicado só pela rota de conferir (spec 037, cenários 12 e 14)"
+      enum: [ideia, em_producao, aguardando_revisao, publicado, arquivado]
+    ConteudoMarketing:
+      type: object
+      description: conteúdo de marketing do escritório, sem preço nem oferta (spec 037-B, cenários 11 a 17)
+      required: [id, titulo, canal, formato, situacao, criadoEm, atualizadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        titulo: { type: string }
+        tema: { type: string }
+        canal: { $ref: "#/components/schemas/CanalConteudo" }
+        formato: { $ref: "#/components/schemas/FormatoConteudo" }
+        situacao: { $ref: "#/components/schemas/SituacaoConteudo" }
+        publicadoEm: { type: string, format: date, description: "dia da conferência, no fuso de São Paulo" }
+        link: { type: string }
+        roteiro: { type: string }
+        fonteNome: { type: string, description: "nome da fonte de lead, como conversas.origem (cenário 17)" }
+        conferidoPorId: { type: string, format: uuid }
+        conferidoEm: { type: string, format: date-time }
+        observacaoConferencia: { type: string }
+        criadoPorId: { type: string, format: uuid }
+        criadoEm: { type: string, format: date-time }
+        atualizadoEm: { type: string, format: date-time }
     PrioridadeTarefa: { type: string, enum: [baixa, media, alta, urgente] }
     StatusTarefa: { type: string, enum: [pendente, em_andamento, concluida] }
     Tarefa:
@@ -1787,6 +1814,150 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conteudos-marketing:
+    get:
+      operationId: listarConteudosMarketing
+      summary: Conteúdos de marketing do escritório, mais novos primeiro (spec 037-B)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "conteúdo e conferência são só da equipe (spec 037, cenário 23)"
+      parameters:
+        - { name: situacao, in: query, schema: { $ref: "#/components/schemas/SituacaoConteudo" } }
+        - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Até 50 por página
+          content:
+            application/json:
+              schema: { type: object, required: [itens, total], properties: { itens: { type: array, items: { $ref: "#/components/schemas/ConteudoMarketing" } }, total: { type: integer } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: anotarConteudoMarketing
+      summary: Anota o conteúdo como Ideia; repetir a Idempotency-Key devolve o mesmo (spec 037, cenários 11 e 21)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "conteúdo e conferência são só da equipe (spec 037, cenário 23)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [titulo]
+              additionalProperties: false
+              properties:
+                titulo: { type: string, minLength: 1, maxLength: 200 }
+                tema: { type: string, maxLength: 200 }
+                canal: { $ref: "#/components/schemas/CanalConteudo" }
+                formato: { $ref: "#/components/schemas/FormatoConteudo" }
+                roteiro: { type: string, maxLength: 4000 }
+                link: { type: string, maxLength: 500, pattern: "^https?://" }
+                fonteNome: { type: string, maxLength: 120 }
+      responses:
+        "201":
+          description: Anotado (ou o já anotado com esta chave)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConteudoMarketing" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conteudos-marketing/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarConteudoMarketing
+      summary: Edita os campos e move a situação pela tabela de transições; publicado só pela conferência (spec 037, cenários 12 e 14)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "conteúdo e conferência são só da equipe (spec 037, cenário 23)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              description: "campo ausente não muda; texto opcional vazio limpa"
+              properties:
+                titulo: { type: string, minLength: 1, maxLength: 200 }
+                tema: { type: string, maxLength: 200 }
+                canal: { $ref: "#/components/schemas/CanalConteudo" }
+                formato: { $ref: "#/components/schemas/FormatoConteudo" }
+                roteiro: { type: string, maxLength: 4000 }
+                link: { type: string, maxLength: 500, description: "vazio ou começando com http:// ou https://" }
+                fonteNome: { type: string, maxLength: 120 }
+                situacao: { $ref: "#/components/schemas/SituacaoConteudo" }
+      responses:
+        "200":
+          description: Editado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConteudoMarketing" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Outra pessoa mudou a situação antes; recarregar", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Transição fora da tabela (inclusive para publicado) ou campo inválido; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conteudos-marketing/{id}/conferir:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: conferirConteudoMarketing
+      summary: Registra quem conferiu, quando e a observação e passa a Publicado; conferir de novo mantém a primeira (spec 037, cenários 13, 16 e 21)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "a conferência é responsabilidade de pessoa (spec 037, cenário 23)"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                observacao: { type: string, maxLength: 500, description: "obrigatória quando o admin confere o próprio conteúdo" }
+      responses:
+        "200":
+          description: Conferido e publicado (ou a conferência já registrada)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConteudoMarketing" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Outra pessoa mudou a situação antes; recarregar", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Fora de Aguardando conferência, quem criou tentando conferir, ou admin sem observação", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/midias-publicas/{token}:
     parameters:
