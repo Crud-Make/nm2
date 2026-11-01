@@ -7,11 +7,17 @@ import type { paths } from "@/api/esquema";
 import type { StatusTarefa } from "../rotulos";
 
 export type Consulta = NonNullable<paths["/v1/tarefas"]["get"]["parameters"]["query"]>;
+export type NovaTarefa = paths["/v1/tarefas"]["post"]["requestBody"]["content"]["application/json"];
+export type EdicaoTarefa =
+  paths["/v1/tarefas/{id}"]["patch"]["requestBody"]["content"]["application/json"];
 
 export const chaves = {
   raiz: ["tarefas"] as const,
   lista: (filtros: Consulta) => ["tarefas", "lista", filtros] as const,
   observacoes: (id: string) => ["tarefas", "observacoes", id] as const,
+  equipe: ["tarefas", "equipe"] as const,
+  clientes: (busca: string) => ["tarefas", "clientes", busca] as const,
+  processos: (busca: string) => ["tarefas", "processos", busca] as const,
 };
 
 function useInvalidar() {
@@ -25,6 +31,68 @@ export function useTarefas(filtros: Consulta) {
     queryFn: async () =>
       exigir(await cliente.GET("/v1/tarefas", { params: { query: filtros } }), "listar tarefas"),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useEquipe() {
+  return useQuery({
+    queryKey: chaves.equipe,
+    queryFn: async () => exigir(await cliente.GET("/v1/usuarios"), "listar equipe"),
+    select: (resposta) => resposta.itens,
+  });
+}
+
+export function useClientes(busca: string) {
+  return useQuery({
+    queryKey: chaves.clientes(busca),
+    enabled: busca !== "",
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/clientes", { params: { query: { busca, porPagina: 8 } } }),
+        "buscar clientes",
+      ),
+    select: (pagina) => pagina.itens,
+  });
+}
+
+export function useProcessos(busca: string) {
+  return useQuery({
+    queryKey: chaves.processos(busca),
+    enabled: busca !== "",
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/processos", { params: { query: { busca } } }),
+        "buscar processos",
+      ),
+    select: (pagina) => pagina.itens.slice(0, 8),
+  });
+}
+
+// a mesma chave numa nova tentativa devolve a mesma tarefa (cenário 6)
+export function useCriarTarefa() {
+  const aoMudar = useInvalidar();
+  return useMutation({
+    mutationFn: async ({ nova, chave }: { nova: NovaTarefa; chave: string }) =>
+      exigir(
+        await cliente.POST("/v1/tarefas", {
+          body: nova,
+          params: { header: { "Idempotency-Key": chave } },
+        }),
+        "criar tarefa",
+      ),
+    onSuccess: aoMudar,
+  });
+}
+
+export function useEditarTarefa() {
+  const aoMudar = useInvalidar();
+  return useMutation({
+    mutationFn: async ({ id, edicao }: { id: string; edicao: EdicaoTarefa }) =>
+      exigir(
+        await cliente.PATCH("/v1/tarefas/{id}", { params: { path: { id } }, body: edicao }),
+        "editar tarefa",
+      ),
+    onSuccess: aoMudar,
   });
 }
 
