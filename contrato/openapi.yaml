@@ -24,7 +24,7 @@ components:
         id: { type: string, format: uuid }
         nome: { type: string }
         email: { type: string, format: email }
-        papel: { type: string, enum: [admin, atendente] }
+        papel: { type: string, enum: [admin, gestor, atendente] }
         donoPlataforma: { type: boolean, description: "e-mail em DONOS_PLATAFORMA (spec 025): vê a tela Chaves" }
         escritorio:
           type: object
@@ -978,7 +978,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         nome: { type: string }
-        papel: { type: string, enum: [admin, atendente] }
+        papel: { type: string, enum: [admin, gestor, atendente] }
     TipoProducao:
       type: string
       description: aba da Produção Jurídica (spec 034, cenário 1)
