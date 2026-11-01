@@ -2,9 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
-import type { components } from "@/api/esquema";
+import type { components, paths } from "@/api/esquema";
 
 export type ConversaChat = components["schemas"]["ConversaChat"];
+export type CorpoNova =
+  paths["/v1/chat/conversas"]["post"]["requestBody"]["content"]["application/json"];
 export type FiltroChat = "todas" | "nao_lidas" | "grupos" | "diretas" | "canais";
 
 export const chaves = {
@@ -54,6 +56,15 @@ export function useAbrirDireta() {
         await cliente.POST("/v1/chat/diretas", { body: { usuarioId } }),
         "abrir conversa direta",
       ),
+    onSuccess: () => releLista(qc),
+  });
+}
+
+export function useCriarConversa() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: CorpoNova) =>
+      exigir(await cliente.POST("/v1/chat/conversas", { body }), "criar conversa"),
     onSuccess: () => releLista(qc),
   });
 }
