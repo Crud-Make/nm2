@@ -6,9 +6,14 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 import { textoDoErro, useConteudos, useEditarConteudo } from "../api/conteudos";
 import { ORDEM, SITUACOES, type Conteudo, type Situacao } from "../rotulos";
 import { CartaoConteudo } from "./cartao-conteudo";
+import { ConferirConteudo } from "./conferir-conteudo";
 import { FormularioConteudo } from "./formulario-conteudo";
 
-type Janela = { tipo: "anotar" } | { tipo: "editar"; conteudo: Conteudo } | null;
+type Janela =
+  | { tipo: "anotar" }
+  | { tipo: "editar"; conteudo: Conteudo }
+  | { tipo: "conferir"; conteudo: Conteudo }
+  | null;
 
 function Filtro(p: { atual?: Situacao; aoEscolher: (situacao?: Situacao) => void }) {
   const classe = (ativo: boolean) =>
@@ -97,11 +102,28 @@ function Paginacao(p: { pagina: number; total: number; aoPagina: (pagina: number
   );
 }
 
-function Janelas(p: { janela: Janela; aoFechar: () => void; aoAviso: (frase: string) => void }) {
+function Janelas(p: {
+  janela: Janela;
+  euId: string;
+  admin: boolean;
+  aoFechar: () => void;
+  aoAviso: (frase: string) => void;
+}) {
   if (p.janela?.tipo === "anotar" || p.janela?.tipo === "editar") {
     return (
       <FormularioConteudo
         conteudo={p.janela.tipo === "editar" ? p.janela.conteudo : undefined}
+        aoFechar={p.aoFechar}
+        aoGravar={p.aoAviso}
+      />
+    );
+  }
+  if (p.janela?.tipo === "conferir") {
+    return (
+      <ConferirConteudo
+        conteudo={p.janela.conteudo}
+        euId={p.euId}
+        admin={p.admin}
         aoFechar={p.aoFechar}
         aoGravar={p.aoAviso}
       />
@@ -152,6 +174,7 @@ function Cartoes(p: {
   itens: Conteudo[];
   movendo: boolean;
   aoEditar: (conteudo: Conteudo) => void;
+  aoConferir: (conteudo: Conteudo) => void;
   aoMover: (id: string, para: Situacao) => void;
 }) {
   return (
@@ -162,6 +185,7 @@ function Cartoes(p: {
           conteudo={conteudo}
           movendo={p.movendo}
           aoEditar={() => p.aoEditar(conteudo)}
+          aoConferir={() => p.aoConferir(conteudo)}
           aoMover={(para) => p.aoMover(conteudo.id, para)}
         />
       ))}
@@ -186,6 +210,7 @@ function Corpo(p: ReturnType<typeof usePainel>) {
         itens={p.lista.data.itens}
         movendo={p.mover.isPending}
         aoEditar={(conteudo) => p.setJanela({ tipo: "editar", conteudo })}
+        aoConferir={(conteudo) => p.setJanela({ tipo: "conferir", conteudo })}
         aoMover={p.aoMover}
       />
       <Paginacao pagina={p.pagina} total={p.lista.data.total} aoPagina={p.setPagina} />
@@ -193,7 +218,7 @@ function Corpo(p: ReturnType<typeof usePainel>) {
   );
 }
 
-export function PainelConteudo() {
+export function PainelConteudo(p: { euId: string; admin: boolean }) {
   const estado = usePainel();
   return (
     <section className="space-y-3 rounded-lg border bg-card p-4">
@@ -224,6 +249,8 @@ export function PainelConteudo() {
       <Corpo {...estado} />
       <Janelas
         janela={estado.janela}
+        euId={p.euId}
+        admin={p.admin}
         aoFechar={() => estado.setJanela(null)}
         aoAviso={estado.setAviso}
       />
