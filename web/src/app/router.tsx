@@ -33,6 +33,7 @@ import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
 import { ErroDaRota } from "./erro-da-rota";
 import { PaginaDeProcessos } from "./pagina-de-processos";
+import { rotaDaControladoria } from "./rota-da-controladoria";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
 import { Layout } from "./layout";
 
@@ -103,11 +104,9 @@ const caixa = createRoute({
   },
 });
 
-// a volta do Google cai em /conexoes?conexao=ok ou ?conexao=erro (contrato, retornoGoogle)
-
 const conexoes = createRoute({
   getParentRoute: () => autenticada,
-  path: "/conexoes",
+  path: "/conexoes", // a volta do Google cai em ?conexao=ok ou ?conexao=erro (contrato, retornoGoogle)
   validateSearch: validarConexoes,
   component: function RotaConexoes() {
     const busca = conexoes.useSearch();
@@ -253,6 +252,7 @@ export function criarRouter(queryClient: QueryClient) {
         avisos,
         minutonm,
         processos,
+        rotaDaControladoria(autenticada),
         agenda,
         editorDaMinuta,
       ]),
