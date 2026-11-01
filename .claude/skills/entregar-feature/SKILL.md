@@ -14,23 +14,24 @@ gate de novo. Nunca contorne um gate (pular, enfraquecer teste, `--admin`, merge
    com o PR aberto, que mescla em paralelo aos agentes). Falhou: a spec não está aprovada;
    peça o "aprovado" do Thiago ou mescle a spec. Anote o número do PR da spec (início do ciclo).
 2. **Preparar** (`.claude/rules/orquestracao.md`): completar na spec os cenários de falha (`rules/spec.md`), fixar
-   contrato e tabelas, e dividir em partes de até ~10 min que não mexem nos mesmos arquivos.
+   contrato e tabelas, e dividir em partes de até ~10 min que não mexem nos mesmos arquivos. Juntar todas as decisões
+   em aberto numa única pergunta, com o padrão proposto marcado; nada de rodada de perguntas no meio da entrega.
 3. **Lançar os agentes** numa mensagem só: `bash scripts/prepara-feature.sh <feature> <parte>...` (rode enquanto o Thiago
    lê a spec) cria o branch, um worktree por parte e imprime o cabeçalho do brief; cole-o antes do escopo de cada agente.
    Logo depois de lançar, mande a cada agente o id dos colegas.
 4. **Integrar:** avisar o back quando o banco terminar; juntar os branches num só (`feat/<feature>`), com a `main` mesclada.
-5. **Gate do lint:** `bash scripts/gate-lint.sh <worktree integrado>`. Falhou: devolve ao agente da camada.
-6. **QA:** `agente-qa` no branch integrado, conferindo também os eventos e as proibições da `engenharia-de-engajamento`. Reprovado: devolve a falha ao agente da camada e volta ao passo 5.
-   Cada volta conta como retrabalho no relatório.
-7. **PR** com a spec citada, "Riscos e impactos", "Integração agêntica" e o API Quality Gate quando mexe na API.
-8. **Gate do merge:** `bash scripts/gate-merge.sh <PR>`. É o único jeito de mesclar (o hook `trava-merge` nega
+5. **Em paralelo, no branch integrado:** `bash scripts/gate-lint.sh <worktree integrado>`, `agente-qa` e `revisor-brigador`
+   ao mesmo tempo, numa mensagem só. O QA confere também os eventos e as proibições da `engenharia-de-engajamento`.
+   Lint falhou ou QA/revisor reprovaram: devolve a falha ao agente da camada e volta a este passo. Cada volta conta como retrabalho no relatório.
+6. **PR** só depois que os três passaram, com a spec citada, "Riscos e impactos", "Integração agêntica" e o API Quality Gate quando mexe na API.
+7. **Gate do merge:** `bash scripts/gate-merge.sh <PR>`. É o único jeito de mesclar (o hook `trava-merge` nega
    `gh pr merge`). Falhou: leia o check vermelho, corrija no branch, rode o gate de novo.
-9. **Relatório:** `bash scripts/relatorio-feature.sh <PR> <PR da spec>` dá o ciclo e as pastas; mande ao Thiago
+8. **Relatório:** `bash scripts/relatorio-feature.sh <PR> <PR da spec>` dá o ciclo e as pastas; mande ao Thiago
    `✅ Feature pronta: <nome>` com o que faz, as pastas, a conformidade item a item com prova
    (seção "Relatório" abaixo), o ciclo, as voltas de retrabalho, a métrica de valor a acompanhar (e quando comparar) e o que depende de fora.
-10. **Abrir para teste:** `git -C <repo> pull` na `main` e `bash scripts/sobe-local.sh`. Só mande o link depois do
+9. **Abrir para teste:** `git -C <repo> pull` na `main` e `bash scripts/sobe-local.sh`. Só mande o link depois do
     `pronto:` do script, com um roteiro de 3 a 5 passos. Falhou: o problema é da feature; corrija antes de fechar.
-11. **Medir:** anote início, fim, voltas e tempo por agente e compare com o ciclo anterior (linha de base: parte A do
+10. **Medir:** anote início, fim, voltas e tempo por agente e compare com o ciclo anterior (linha de base: parte A do
     e-mail, 24 min e 3 voltas). Ganho só se diz depois da comparação.
 
 ## Relatório de feature pronta (no merge, para o Thiago)

@@ -20,7 +20,9 @@ dela) e as **tabelas** (seção "Dados" da spec), e lança na mesma mensagem, ca
   resolvia: `consultor-nm-connect` (regra, não código).
 - **Agentes se falam direto** (Thiago, 23/10: "nada de agente enfileirado"): logo depois de lançar, a orquestradora manda
   a cada um o id dos colegas (o nome não resolve no SendMessage) e quem avisa quem (banco → back com as queries; back → front com as rotas).
-- A orquestradora integra e roda o `agente-qa`; reprovado volta para a camada.
+- A orquestradora integra e roda, **em paralelo** no branch integrado: o lint, o `agente-qa` e o `revisor-brigador`. Só o PR
+  espera os três. Reprovado volta para a camada, e a rodada seguinte é de novo em paralelo.
+- Decisões em aberto: uma pergunta só, no início, com o padrão proposto marcado. A entrega não para para perguntar no meio.
 - **Modelo por papel** (Thiago, 24/10: "usar o sonnet pra ler e opus pra codar"): consultores e `revisor-brigador`
   em `model: sonnet`; `agente-banco`, `agente-back` e `agente-front` em `model: opus` (frontmatter de `.claude/agents/`).
 - **Velocidade:** a orquestradora nunca fica parada; enquanto os agentes rodam, integra, revisa e lança a próxima parte.
