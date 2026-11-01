@@ -52,7 +52,7 @@ function Vazio({ filtrado }: { filtrado: boolean }) {
         registrada antes de constar como publicado.
       </p>
       <p className="text-xs text-muted-foreground">
-        As ideias anotadas aparecem aqui.
+        Anote a primeira em "Anotar conteúdo".
       </p>
     </div>
   );
