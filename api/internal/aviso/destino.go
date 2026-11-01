@@ -40,10 +40,15 @@ var alvos = map[Tipo]alvo{
 	AvisoSemTemplate:      {"/templates", "Abrir Templates", sessao.Admin},
 	ConsultaEquipe:        {"/caixa", "Abrir conversa", sessao.Atendente},
 	PropostaDoAgente:      {"/caixa", "Ver proposta", sessao.Atendente},
+	TarefaFatal:           {"/tarefas", "Abrir tarefa", sessao.Atendente},
+	TarefaParada:          {"/tarefas", "Abrir tarefa", sessao.Admin},
 }
 
 // naConversa são os tipos cuja referência é a conversa: o botão abre a conversa na caixa.
 var naConversa = []Tipo{ConversaAguardando, AgenteFalhou, ConsultaEquipe}
+
+// naTarefa são os tipos cuja referência é a tarefa: o botão abre a tarefa.
+var naTarefa = []Tipo{TarefaFatal, TarefaParada}
 
 // naFicha são os tipos cuja referência é o processo: o botão abre a ficha dele.
 var naFicha = []Tipo{PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso}
@@ -70,6 +75,9 @@ func destino(t Tipo, ref pgtype.UUID, titulo string, quem sessao.Identidade) Des
 		rota += "?conversa=" + ref.String()
 	}
 	if slices.Contains(naFicha, t) && ref.Valid {
+		rota += "?aberto=" + ref.String()
+	}
+	if slices.Contains(naTarefa, t) && ref.Valid {
 		rota += "?aberto=" + ref.String()
 	}
 	if t == PropostaDoAgente && ref.Valid {
