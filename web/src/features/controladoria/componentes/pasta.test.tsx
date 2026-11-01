@@ -1,0 +1,141 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { http, HttpResponse, type HttpHandler } from "msw";
+import { setupServer } from "msw/node";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import type { Pasta } from "../api/pasta";
+import { TelaDaPasta } from "./tela-da-pasta";
+
+const servidor = setupServer();
+beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
+afterEach(() => servidor.resetHandlers());
+afterAll(() => servidor.close());
+
+const ID = "00000000-0000-4000-8000-000000000101";
+const CONTATO = "00000000-0000-4000-8000-000000000201";
+
+function exemplo(extra: Partial<Pasta> = {}): Pasta {
+  return {
+    id: ID,
+    nome: "Cliente Exemplo",
+    area: "previdenciario",
+    status: "falta_documento",
+    urgencia: "normal",
+    contatos: [],
+    criadoEm: "2026-10-01T12:00:00Z",
+    atualizadoEm: "2026-10-01T12:00:00Z",
+    ...extra,
+  };
+}
+
+function montar(handlers: HttpHandler[]) {
+  servidor.use(...handlers);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <TelaDaPasta id={ID} aoVoltar={() => undefined} />
+    </QueryClientProvider>,
+  );
+}
+
+const verPasta = (pasta: Pasta) => http.get("*/v1/clientes/:id", () => HttpResponse.json(pasta));
+
+describe("pasta do cliente", () => {
+  it("mostra o nome em cinza no título vazio e as abas na ordem do NM ONE", async () => {
+    montar([verPasta(exemplo())]);
+    const titulo = await screen.findByLabelText("Título da demanda");
+    expect(titulo.getAttribute("placeholder")).toBe("Cliente Exemplo");
+    const abas = screen.getAllByRole("tab").map((a) => a.textContent);
+    expect(abas).toEqual([
+      "Visão 360º",
+      "Dados Pessoais",
+      "Anexos & Barema",
+      "Produção Jurídica",
+      "Processos",
+      "Agenda",
+      "Financeiro",
+      "WhatsApp",
+    ]);
+    fireEvent.click(screen.getByRole("tab", { name: "Agenda" }));
+    expect(screen.getByText("Ainda não disponível nesta versão")).toBeTruthy();
+  });
+
+  it("404 mostra pasta não encontrada", async () => {
+    montar([
+      http.get("*/v1/clientes/:id", () =>
+        HttpResponse.json({ status: 404, title: "não encontrado" }, { status: 404 }),
+      ),
+    ]);
+    expect(await screen.findByText("Pasta não encontrada")).toBeTruthy();
+  });
+});
+
+describe("gravação da pasta", () => {
+  it("grava ao sair do campo e não grava nome vazio", async () => {
+    const corpos: unknown[] = [];
+    montar([
+      verPasta(exemplo()),
+      http.patch("*/v1/clientes/:id", async ({ request }) => {
+        corpos.push(await request.json());
+        return HttpResponse.json(exemplo({ profissao: "Pedreiro" }));
+      }),
+    ]);
+    fireEvent.click(await screen.findByRole("tab", { name: "Dados Pessoais" }));
+    const nome = screen.getByLabelText("Nome completo");
+    fireEvent.change(nome, { target: { value: "  " } });
+    fireEvent.blur(nome);
+    expect(screen.getByText("O nome não pode ficar vazio")).toBeTruthy();
+    const profissao = screen.getByLabelText("Profissão");
+    fireEvent.change(profissao, { target: { value: "Pedreiro" } });
+    fireEvent.blur(profissao);
+    await waitFor(() => expect(corpos).toEqual([{ profissao: "Pedreiro" }]));
+  });
+
+  it("422 deixa o texto no campo e mostra o erro em português", async () => {
+    montar([
+      verPasta(exemplo()),
+      http.patch("*/v1/clientes/:id", () =>
+        HttpResponse.json({ status: 422, title: "CPF/CNPJ inválido" }, { status: 422 }),
+      ),
+    ]);
+    fireEvent.click(await screen.findByRole("tab", { name: "Dados Pessoais" }));
+    const cpf = screen.getByLabelText("CPF/CNPJ");
+    fireEvent.change(cpf, { target: { value: "12345678900" } });
+    fireEvent.blur(cpf);
+    expect(await screen.findByText("Não salvou: CPF/CNPJ inválido")).toBeTruthy();
+    expect((cpf as HTMLInputElement).value).toBe("12345678900");
+  });
+
+  it("contato já em outra pasta mostra o aviso do 409", async () => {
+    montar([
+      verPasta(exemplo()),
+      http.get("*/v1/contatos", () =>
+        HttpResponse.json({ itens: [{ id: CONTATO, nome: "Maria", canal: "whatsapp" }] }),
+      ),
+      http.put("*/v1/clientes/:id/contatos/:contatoId", () =>
+        HttpResponse.json({ status: 409, title: "conflito" }, { status: 409 }),
+      ),
+    ]);
+    fireEvent.click(await screen.findByRole("tab", { name: "Dados Pessoais" }));
+    fireEvent.change(screen.getByLabelText("Buscar contato para ligar"), {
+      target: { value: "Mar" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Maria/ }));
+    expect(await screen.findByText("Este contato já está em outra pasta")).toBeTruthy();
+  });
+
+  it("trocar o status pela bolinha manda o PATCH", async () => {
+    const corpos: unknown[] = [];
+    montar([
+      verPasta(exemplo()),
+      http.patch("*/v1/clientes/:id", async ({ request }) => {
+        corpos.push(await request.json());
+        return HttpResponse.json(exemplo({ status: "concluido" }));
+      }),
+    ]);
+    fireEvent.click(await screen.findByRole("button", { name: /Trocar status/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Concluído" }));
+    await waitFor(() => expect(corpos).toEqual([{ status: "concluido" }]));
+  });
+});

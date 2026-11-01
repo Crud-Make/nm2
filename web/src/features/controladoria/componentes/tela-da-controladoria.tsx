@@ -48,7 +48,12 @@ function useRecorte() {
   };
 }
 
-export function TelaDaControladoria({ admin }: { admin: boolean }) {
+interface PropsDaTela {
+  admin: boolean;
+  aoAbrir: (id: string) => void;
+}
+
+export function TelaDaControladoria({ admin, aoAbrir }: PropsDaTela) {
   const r = useRecorte();
   const [visao, setVisao] = useState<Visao>("lista");
   const [novaPasta, setNovaPasta] = useState(false);
@@ -76,6 +81,7 @@ export function TelaDaControladoria({ admin }: { admin: boolean }) {
         aoLimpar={r.limpar}
         aoIr={r.setPagina}
         aoApagar={admin ? setParaApagar : undefined}
+        aoAbrir={aoAbrir}
       />
       {novaPasta && <NovaPastaDoCliente aoFechar={() => setNovaPasta(false)} />}
       {paraApagar !== undefined && (
@@ -92,9 +98,18 @@ interface PropsDaCarteira {
   aoLimpar: () => void;
   aoIr: (pagina: number) => void;
   aoApagar: ((p: PastaDaCarteira) => void) | undefined;
+  aoAbrir: (id: string) => void;
 }
 
-function Carteira({ consulta, visao, comFiltro, aoLimpar, aoIr, aoApagar }: PropsDaCarteira) {
+function Carteira({
+  consulta,
+  visao,
+  comFiltro,
+  aoLimpar,
+  aoIr,
+  aoApagar,
+  aoAbrir,
+}: PropsDaCarteira) {
   const carteira = useCarteira(consulta);
   if (carteira.isPending) return <EsqueletoDaLista />;
   if (carteira.isError) {
@@ -108,29 +123,48 @@ function Carteira({ consulta, visao, comFiltro, aoLimpar, aoIr, aoApagar }: Prop
   if (carteira.data.itens.length === 0) {
     return <SemPastas comFiltro={comFiltro} aoLimpar={aoLimpar} />;
   }
-  const { itens, total } = carteira.data;
-  const menu = (p: PastaDaCarteira) =>
-    aoApagar === undefined ? null : <MenuDaPasta pasta={p} aoApagar={aoApagar} />;
   return (
     <>
-      {visao === "lista" ? (
-        <ul aria-label="Pastas" className="divide-y overflow-hidden rounded-xl border">
-          {itens.map((p) => (
-            <LinhaDaPasta key={p.id} pasta={p} menu={menu(p)} />
-          ))}
-        </ul>
-      ) : (
-        <ul
-          aria-label="Pastas"
-          className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-x-4 gap-y-5"
-        >
-          {itens.map((p) => (
-            <PastaNaGrade key={p.id} pasta={p} menu={menu(p)} />
-          ))}
-        </ul>
-      )}
-      <Paginacao pagina={consulta.pagina} total={total} aoIr={aoIr} />
+      <ListaDePastas
+        itens={carteira.data.itens}
+        visao={visao}
+        aoApagar={aoApagar}
+        aoAbrir={aoAbrir}
+      />
+      <Paginacao pagina={consulta.pagina} total={carteira.data.total} aoIr={aoIr} />
     </>
+  );
+}
+
+interface PropsDaLista {
+  itens: PastaDaCarteira[];
+  visao: Visao;
+  aoApagar: ((p: PastaDaCarteira) => void) | undefined;
+  aoAbrir: (id: string) => void;
+}
+
+// sem overflow-hidden: o menu de status da linha precisa sair da lista
+function ListaDePastas({ itens, visao, aoApagar, aoAbrir }: PropsDaLista) {
+  const menu = (p: PastaDaCarteira) =>
+    aoApagar === undefined ? null : <MenuDaPasta pasta={p} aoApagar={aoApagar} />;
+  if (visao === "lista") {
+    return (
+      <ul aria-label="Pastas" className="divide-y rounded-xl border">
+        {itens.map((p) => (
+          <LinhaDaPasta key={p.id} pasta={p} menu={menu(p)} aoAbrir={aoAbrir} />
+        ))}
+      </ul>
+    );
+  }
+  return (
+    <ul
+      aria-label="Pastas"
+      className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-x-4 gap-y-5"
+    >
+      {itens.map((p) => (
+        <PastaNaGrade key={p.id} pasta={p} menu={menu(p)} aoAbrir={aoAbrir} />
+      ))}
+    </ul>
   );
 }
 

@@ -82,7 +82,7 @@ function montar(pastas: PastaDaCarteira[], admin = true, extra: HttpHandler[] = 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDaControladoria admin={admin} />
+      <TelaDaControladoria admin={admin} aoAbrir={() => undefined} />
     </QueryClientProvider>,
   );
   return estado;
@@ -95,7 +95,7 @@ describe("lista da Controladoria", () => {
     ]);
     const lista = await screen.findByRole("list", { name: "Pastas" });
     expect(within(lista).getByText("Cliente Exemplo 01")).toBeTruthy();
-    expect(within(lista).getByLabelText("Status de Cliente Exemplo 01: Concluído")).toBeTruthy();
+    expect(within(lista).getByLabelText(/^Status de Cliente Exemplo 01: Concluído\./)).toBeTruthy();
     expect(within(lista).getByText("Previdenciário")).toBeTruthy();
     expect(within(lista).getByText("529.982.247-25")).toBeTruthy();
     expect(within(lista).getByTitle("Processos").textContent).toBe("2");
@@ -109,7 +109,7 @@ describe("lista da Controladoria", () => {
       HttpResponse.json({ itens: [estranho], total: 1, pagina: 1, porPagina: 12 });
     montar([], true, [http.get("*/v1/clientes", bruto)]);
     expect(
-      await screen.findByLabelText("Status de Cliente Exemplo 01: Falta documento"),
+      await screen.findByLabelText(/^Status de Cliente Exemplo 01: Falta documento\./),
     ).toBeTruthy();
   });
 
