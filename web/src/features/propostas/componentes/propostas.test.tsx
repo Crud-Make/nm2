@@ -18,6 +18,8 @@ afterAll(() => servidor.close());
 const CONVERSA = "0199a1f0-0000-7000-8000-0000000000c1";
 const ID = "0199a1f0-0000-7000-8000-0000000000a1";
 const OUTRA = "0199a1f0-0000-7000-8000-0000000000a2";
+// id próprio: a chave da aprovação fica guardada por proposta durante o arquivo de teste
+const OUTRA_PROPOSTA = "0199a1f0-0000-7000-8000-0000000000a3";
 const MOTIVO = "Confirmar a audiência de 12/11 com o cliente";
 const PRAZO = "Avisar a equipe do prazo de 12/11";
 const ANA = { id: "0199a1f0-0000-7000-8000-000000000001", nome: "Ana Lima" };
@@ -219,6 +221,23 @@ describe("conflito, envio e falha", () => {
       await screen.findByText("Não foi possível decidir esta proposta; tente de novo"),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Aprovar" })).toBeTruthy();
+  });
+
+  it("repetir Aprovar depois de erro manda a mesma Idempotency-Key", async () => {
+    const chaves: (string | null)[] = [];
+    faixaCom([proposta({ id: OUTRA_PROPOSTA, status: "aberta" })]);
+    servidor.use(
+      http.post("*/v1/propostas/:id/aprovar", ({ request }) => {
+        chaves.push(request.headers.get("Idempotency-Key"));
+        return new HttpResponse(null, { status: 503 });
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Aprovar" }));
+    await screen.findByText("Não foi possível decidir esta proposta; tente de novo");
+    fireEvent.click(screen.getByRole("button", { name: "Aprovar" }));
+    await waitFor(() => expect(chaves).toHaveLength(2));
+    expect(chaves[0]).not.toBeNull();
+    expect(chaves[1]).toBe(chaves[0]);
   });
 });
 
