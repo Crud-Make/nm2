@@ -101,7 +101,7 @@ function Barra({ pct }: { pct: number }) {
 }
 
 function Detalhe({ honorario, admin }: { honorario: Honorario; admin: boolean }) {
-  const cancelavel = admin && honorario.situacao !== "cancelado";
+  const cancelavel = admin && honorario.situacao === "ativo";
   if (honorario.parcelas.length === 0) {
     return (
       <div className="flex flex-col gap-1.5 px-3 pb-3">
