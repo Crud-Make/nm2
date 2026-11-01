@@ -23,10 +23,12 @@ type Transacional interface {
 
 // Eventos da spec 033 ("Valor e medição"): só ids, tipo e categoria; nunca nome, CPF ou valor.
 const (
-	EventoCadastrada        = "audiencia.cadastrada.v1"
 	tituloNaoEncontrada     = "Audiência não encontrada"
 	tituloItemNaoEncontrado = "Item do barema não encontrado"
 )
+
+// EventoCadastrada sai no barramento na transação que criou a audiência; o agente de Tarefas assina (spec 045).
+var EventoCadastrada = eventos.Declarar("audiencia.cadastrada.v1")
 
 // EventoItemConcluido sai no barramento (spec 043) na transação que concluiu o item.
 var EventoItemConcluido = eventos.Declarar("audiencia.item_barema_concluido.v1")
