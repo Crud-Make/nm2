@@ -29,7 +29,7 @@ function Vazio({ comFiltro }: { comFiltro: boolean }) {
   }
   return (
     <div className="rounded-lg border">
-      <EstadoVazio titulo="Nenhuma tarefa" />
+      <EstadoVazio titulo="Nenhuma tarefa">Use Nova tarefa para criar a primeira.</EstadoVazio>
     </div>
   );
 }

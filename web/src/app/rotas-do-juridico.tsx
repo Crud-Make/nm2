@@ -122,7 +122,8 @@ const tarefas = createRoute({
   validateSearch: validarBuscaDeTarefas,
   component: function RotaTarefas() {
     const { aberto } = tarefas.useSearch();
-    return <TelaDeTarefas aberto={aberto} />;
+    const { usuario } = tarefas.useRouteContext();
+    return <TelaDeTarefas aberto={aberto} euId={usuario.id} />;
   },
 });
 

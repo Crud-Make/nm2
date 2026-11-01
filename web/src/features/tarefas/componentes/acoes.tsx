@@ -139,11 +139,15 @@ export function AcoesDaTarefa(p: {
   tarefa: Tarefa;
   observacoes: boolean;
   aoObservacoes: () => void;
+  aoEditar: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <BotoesDeStatus tarefa={p.tarefa} />
       {p.tarefa.status !== "concluida" && <BotaoDeAjuda tarefa={p.tarefa} />}
+      <Button variante="fantasma" className="h-7 px-2 text-xs" onClick={p.aoEditar}>
+        Editar
+      </Button>
       <ApagarTarefa id={p.tarefa.id} />
       <Button variante="fantasma" className="ml-auto h-7 px-2 text-xs" onClick={p.aoObservacoes}>
         <Icone nome="observacao" className="h-3 w-3" />

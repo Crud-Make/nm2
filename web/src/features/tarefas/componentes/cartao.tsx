@@ -4,6 +4,7 @@ import { cn } from "cn";
 
 import { CLASSE_PRIORIDADE, PRIORIDADES, formatarPrazo, type Tarefa } from "../rotulos";
 import { AcoesDaTarefa } from "./acoes";
+import { EditarTarefa } from "./editar-tarefa";
 import { Observacoes } from "./observacoes";
 
 function useRolar(ativo: boolean) {
@@ -76,6 +77,7 @@ function Topo({ tarefa }: { tarefa: Tarefa }) {
 export function CartaoDaTarefa(p: { tarefa: Tarefa; aberto?: string }) {
   const abertaPelaUrl = p.tarefa.id === p.aberto;
   const [manual, setManual] = useState<boolean>();
+  const [editando, setEditando] = useState(false);
   const observacoes = manual ?? abertaPelaUrl;
   const ref = useRolar(abertaPelaUrl);
   return (
@@ -85,10 +87,12 @@ export function CartaoDaTarefa(p: { tarefa: Tarefa; aberto?: string }) {
       className={cn("space-y-2 rounded-lg border p-3", abertaPelaUrl && "border-primary")}
     >
       <Topo tarefa={p.tarefa} />
+      {editando && <EditarTarefa tarefa={p.tarefa} aoFechar={() => setEditando(false)} />}
       <AcoesDaTarefa
         tarefa={p.tarefa}
         observacoes={observacoes}
         aoObservacoes={() => setManual(!observacoes)}
+        aoEditar={() => setEditando(true)}
       />
       {observacoes && <Observacoes tarefaId={p.tarefa.id} />}
     </article>
