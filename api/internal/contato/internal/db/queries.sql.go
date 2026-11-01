@@ -69,6 +69,25 @@ func (q *Queries) BuscarPorNome(ctx context.Context, arg BuscarPorNomeParams) ([
 	return items, nil
 }
 
+const contarContatosNovos = `-- name: ContarContatosNovos :one
+SELECT count(*)::bigint FROM contatos
+WHERE tenant_id = $1 AND criado_em >= $2::timestamptz AND criado_em < $3::timestamptz
+`
+
+type ContarContatosNovosParams struct {
+	TenantID pgtype.UUID
+	Inicio   pgtype.Timestamptz
+	Fim      pgtype.Timestamptz
+}
+
+// Spec 039-A, item 3: contatos criados no período [inicio, fim), WhatsApp e Instagram.
+func (q *Queries) ContarContatosNovos(ctx context.Context, arg ContarContatosNovosParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarContatosNovos, arg.TenantID, arg.Inicio, arg.Fim)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const contatoBloqueado = `-- name: ContatoBloqueado :one
 SELECT (bloqueado_em IS NOT NULL)::bool AS bloqueado FROM contatos WHERE tenant_id = $1 AND id = $2
 `

@@ -79,3 +79,8 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND nome_normalizado(nome) = nome_normaliz
   AND nome_normalizado(sqlc.arg(nome)::text) <> ''
 ORDER BY id
 LIMIT 2;
+
+-- name: ContarContatosNovos :one
+-- Spec 039-A, item 3: contatos criados no período [inicio, fim), WhatsApp e Instagram.
+SELECT count(*)::bigint FROM contatos
+WHERE tenant_id = sqlc.arg(tenant_id) AND criado_em >= sqlc.arg(inicio)::timestamptz AND criado_em < sqlc.arg(fim)::timestamptz;

@@ -1,0 +1,26 @@
+package main
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/bi"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+// montarBI liga a leitura da semana (spec 039-A) ao provedor do agente (decisão 010, chave da spec 025) e ao teto de
+// gasto do escritório (spec 023), que o módulo agente guarda.
+func montarBI(cfg config.Config, pool *pgxpool.Pool, modelo ia.Modelo) *bi.Modulo {
+	return bi.New(pool, modelo, bi.Teto{
+		Estourado: func(ctx context.Context, tenant pgtype.UUID) bool {
+			return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
+		},
+		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
+			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, centavos)
+		},
+	})
+}
