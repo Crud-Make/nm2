@@ -30,7 +30,7 @@ func Palpitar(ctx context.Context, b Banco, tenant, contato pgtype.UUID, palpite
 
 func palpiteHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		contato, ok := contatoDoCaminho(w, r)
+		contato, ok := contatoDoCaminho(w, r, b)
 		if !ok {
 			return
 		}

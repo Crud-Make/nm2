@@ -88,11 +88,16 @@ func triagemDe(contato pgtype.UUID, triagem string, etapa pgtype.UUID) Triagem {
 	return t
 }
 
-// contatoDoCaminho lê o {id}; inválido é 404, como o contato de outro escritório.
-func contatoDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
+// contatoDoCaminho lê o {id} e confere que é do escritório antes do corpo: o contato do B é 404, nunca 400.
+func contatoDoCaminho(w http.ResponseWriter, r *http.Request, b Banco) (pgtype.UUID, bool) {
 	var id pgtype.UUID
 	if id.Scan(r.PathValue("id")) != nil {
 		sessao.Problema(w, http.StatusNotFound, tituloContato)
+		return id, false
+	}
+	tenant, _ := sessao.TenantID(r.Context())
+	if _, err := triagemAtual(r.Context(), db.New(b), tenant, id); err != nil {
+		falhar(w, r, "ler contato", err)
 		return id, false
 	}
 	return id, true
@@ -100,7 +105,7 @@ func contatoDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool
 
 func classificarHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		contato, ok := contatoDoCaminho(w, r)
+		contato, ok := contatoDoCaminho(w, r, b)
 		if !ok {
 			return
 		}
