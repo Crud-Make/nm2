@@ -17,7 +17,7 @@ describe("blocos do menu", () => {
     expect(resumo(blocosVisiveis("juridico", false))).toEqual([
       { nome: "Começo do dia", itens: ["Caixa de entrada"] },
       { nome: "Casos", itens: ["Controladoria", "Processos", "Audiências"] },
-      { nome: "Trabalho técnico", itens: ["MinutoNM"] },
+      { nome: "Trabalho técnico", itens: ["Produção Jurídica", "MinutoNM"] },
       { nome: "Agentes de IA", itens: AGENTES },
     ]);
   });
@@ -35,7 +35,6 @@ describe("blocos do menu", () => {
       "Meu Painel",
       "Agenda",
       "Chat",
-              "Produção Jurídica",
       "Cálculos",
       "Funil de Vendas",
       "Marketing e Vendas",
