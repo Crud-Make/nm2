@@ -528,7 +528,7 @@ components:
         ultimaChegadaEm: { type: string, format: date-time }
     EventoWebhook:
       type: string
-      enum: [lead.recebido, mensagem.recebida, mensagem.enviada, reuniao.marcada, reuniao.desmarcada, conversa.passada_humano]
+      enum: [lead.recebido, mensagem.recebida, mensagem.enviada, reuniao.marcada, reuniao.desmarcada, conversa.passada_humano, contato.etapa_mudou]
     DestinoWebhook:
       type: object
       required: [id, nome, url, eventos, ativo]

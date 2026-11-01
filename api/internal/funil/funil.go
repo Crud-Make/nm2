@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 	"github.com/Crud-Make/nm2/api/internal/funil/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
@@ -24,6 +25,11 @@ type Transacional interface {
 
 // EventoEtapaMudou é publicado a cada troca de etapa (spec 036, item 31): só ids.
 var EventoEtapaMudou = eventos.Declarar("contato.etapa_mudou.v1")
+
+// O webhook de saída (spec 017) recebe a troca de etapa na transação de quem moveu (item 31).
+func init() {
+	eventos.AssinarNaTransacao(EventoEtapaMudou, "webhook", webhook.Assinante(webhook.ContatoEtapaMudou))
+}
 
 var (
 	// ErrContatoNaoEncontrado vira 404: inexistente, de outro escritório ou fora do funil.

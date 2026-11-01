@@ -51,7 +51,7 @@ func Mover(ctx context.Context, b Transacional, quem sessao.Identidade, contato,
 		dados := eventos.Dados{"contatoId": contato.String(), "deEtapaId": de.String(), "paraEtapaId": para.String()}.
 			ComID("movidoPorId", quem.UsuarioID)
 		chave := contato.String() + "|" + l.EtapaDesde.Time.UTC().Format(time.RFC3339Nano)
-		return eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoEtapaMudou, Chave: chave, Dados: dados})
+		return eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoEtapaMudou, Chave: chave, Dados: dados, Extra: publico(dados, l.EtapaDesde.Time)})
 	})
 	return pos, err
 }
@@ -112,4 +112,13 @@ func moverHTTP(b Transacional) http.HandlerFunc {
 		}
 		responder(w, http.StatusOK, pos)
 	}
+}
+
+// publico é o corpo do webhook de saída: só ids e o instante, nada de dado pessoal.
+func publico(d eventos.Dados, em time.Time) map[string]any {
+	out := map[string]any{"movidoEm": em.UTC()}
+	for k, v := range d {
+		out[k] = v
+	}
+	return out
 }
