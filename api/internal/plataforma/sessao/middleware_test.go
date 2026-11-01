@@ -31,6 +31,8 @@ func TestProteger(t *testing.T) {
 		{"falha do banco não vaza", true, validadorFalso{err: errors.New("SQLSTATE 08006")}, Atendente, http.StatusInternalServerError},
 		{"atendente em rota admin", true, validadorFalso{id: Identidade{Papel: Atendente}}, Admin, http.StatusForbidden},
 		{"papel desconhecido", true, validadorFalso{id: Identidade{Papel: "dono"}}, Atendente, http.StatusForbidden},
+		{"gestor em rota admin", true, validadorFalso{id: Identidade{Papel: Gestor}}, Admin, http.StatusForbidden},
+		{"gestor em rota de atendente", true, validadorFalso{id: Identidade{Papel: Gestor}}, Atendente, http.StatusOK},
 		{"admin em rota de atendente", true, validadorFalso{id: Identidade{Papel: Admin}}, Atendente, http.StatusOK},
 	}
 	for _, c := range casos {

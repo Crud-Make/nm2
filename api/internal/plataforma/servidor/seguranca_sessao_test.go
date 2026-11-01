@@ -44,6 +44,11 @@ func TestSecurityGateComSessao(t *testing.T) {
 					if resp := pedirCom(t, h, op, atendente.cookie, nil); resp.Code != http.StatusForbidden {
 						t.Errorf("atendente em rota admin = %d, quero 403", resp.Code)
 					}
+					// Spec 040-A, 5a: gestor tem os poderes de atendente; rota admin continua 403.
+					gestor := criarLogado(t, pool, h, sessao.Gestor)
+					if resp := pedirCom(t, h, op, gestor.cookie, nil); resp.Code != http.StatusForbidden {
+						t.Errorf("gestor em rota admin = %d, quero 403", resp.Code)
+					}
 				}
 				if op.Papel == "dono_plataforma" {
 					admin := criarLogado(t, pool, h, sessao.Admin)

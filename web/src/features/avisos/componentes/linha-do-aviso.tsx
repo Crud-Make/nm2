@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
 
@@ -13,9 +15,10 @@ const corDaGravidade: Record<Aviso["gravidade"], string> = {
 interface Props {
   aviso: Aviso;
   aoAbrir: (rota: string) => void;
+  extra?: ReactNode;
 }
 
-export function LinhaDoAviso({ aviso, aoAbrir }: Props) {
+export function LinhaDoAviso({ aviso, aoAbrir, extra }: Props) {
   const mudar = useMudarStatusDoAviso();
   return (
     <li className="flex flex-col gap-2 py-3 md:flex-row md:items-start md:gap-4">
@@ -29,6 +32,7 @@ export function LinhaDoAviso({ aviso, aoAbrir }: Props) {
         </div>
         <p className="text-sm font-medium">{aviso.titulo}</p>
         {aviso.corpo !== undefined && <p className="text-sm text-texto-2">{aviso.corpo}</p>}
+        {extra}
         {mudar.isError && (
           <p role="alert" className="text-xs text-destructive">
             {ehStatus(mudar.error, 409)

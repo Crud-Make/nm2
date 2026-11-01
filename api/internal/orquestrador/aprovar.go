@@ -14,6 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/processo"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // tempoEnvio limita a chamada à Meta do aprovar da R1.
@@ -87,7 +88,8 @@ func (m *Modulo) aprovarAudiencia(ctx context.Context, p db.Proposta, quem pgtyp
 	return m.fechar(ctx, p, decisao{status: statusAprovada, quem: quem})
 }
 
-// aprovarPrazo abre o aviso de prazo na Central na mesma transação da decisão.
+// aprovarPrazo abre o aviso de prazo na Central e cria a tarefa do prazo (spec 045, item 10) na mesma transação da
+// decisão; a tarefa usa a chave do prazo, então não duplica a que o agente de Tarefas já criou.
 func (m *Modulo) aprovarPrazo(ctx context.Context, p db.Proposta, quem pgtype.UUID) (Proposta, error) {
 	lista, err := processo.PrazosEmAbertoDoCliente(ctx, m.pool, p.TenantID, p.ClienteID)
 	if err != nil {
@@ -103,11 +105,26 @@ func (m *Modulo) aprovarPrazo(ctx context.Context, p db.Proposta, quem pgtype.UU
 		return m.fechar(ctx, p, naoSeAplica(quem, motivoFatoMudou))
 	}
 	abrir := func(ctx context.Context, tx pgx.Tx) error {
-		return aviso.Abrir(ctx, tx, aviso.Novo{TenantID: p.TenantID, Tipo: aviso.PrazoVencendo, Gravidade: aviso.Atencao,
+		err := aviso.Abrir(ctx, tx, aviso.Novo{TenantID: p.TenantID, Tipo: aviso.PrazoVencendo, Gravidade: aviso.Atencao,
 			Titulo: "Prazo vencendo: avise o advogado responsável", RefTipo: "processo", RefID: alvo.ProcessoID,
 			Corpo: fmt.Sprintf("Processo %s, data limite %s.", alvo.NumeroCNJ, alvo.DataLimite.Format("02/01/2006"))})
+		if err != nil {
+			return err
+		}
+		return tarefaDoPrazo(ctx, tx, p)
 	}
 	return m.fechar(ctx, p, decisao{status: statusAprovada, quem: quem, junto: abrir})
+}
+
+// tarefaDoPrazo cria a tarefa do prazo aprovado com a origem orquestrador e o motivo da proposta.
+func tarefaDoPrazo(ctx context.Context, tx pgx.Tx, p db.Proposta) error {
+	pz, err := processo.PrazoParaTarefa(ctx, tx, p.TenantID, p.FatoID)
+	if err != nil {
+		return err
+	}
+	_, _, err = tarefa.CriarPeloAgente(ctx, tx, p.TenantID, tarefa.PedidoDoPrazo(pz, tarefa.OrigemOrquestrador,
+		"Proposta aprovada: "+p.Motivo, "alta"))
+	return err
 }
 
 // aindaVale diz se a regra, rodada de novo sobre o fato, propõe o mesmo (data mudou = motivo mudou).

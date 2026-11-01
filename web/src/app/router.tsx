@@ -15,6 +15,7 @@ import { TelaDeChaves } from "@/features/chaves";
 import { CentralDeAvisos } from "@/features/avisos";
 
 import { ErroDaRota } from "./erro-da-rota";
+import { decisaoDaProposta, faixaDaConversa } from "./juntar-propostas";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
 import { autenticada, login, raiz } from "./rota-autenticada";
 import { rotasDoJuridico } from "./rotas-do-juridico";
@@ -44,6 +45,7 @@ const caixa = createRoute({
         euNome={usuario.nome}
         admin={usuario.papel === "admin"}
         aoMudar={aoMudar}
+        faixa={faixaDaConversa}
       />
     );
   },
@@ -136,7 +138,12 @@ const avisos = createRoute({
   component: function RotaAvisos() {
     const navegar = useNavigate();
     // o destino vem pronto do servidor (spec 013, critério 6); o front só navega
-    return <CentralDeAvisos aoAbrir={(rota) => void navegar({ href: rota })} />;
+    return (
+      <CentralDeAvisos
+        aoAbrir={(rota) => void navegar({ href: rota })}
+        decisaoDaProposta={decisaoDaProposta}
+      />
+    );
   },
 });
 

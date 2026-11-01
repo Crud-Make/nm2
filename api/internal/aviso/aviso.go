@@ -50,12 +50,16 @@ const (
 	ConsultaEquipe Tipo = "consulta_equipe"
 	// PropostaDoAgente: o Orquestrador propôs uma ação que espera Aprovar ou Recusar (spec 044); RefID = id da proposta.
 	PropostaDoAgente Tipo = "proposta_do_agente"
+	// Spec 045, item 11: a cobrança diária da tarefa fatal (para o responsável) e da urgente parada há 24 h (para o
+	// admin); RefID = id da tarefa.
+	TarefaFatal  Tipo = "tarefa_fatal"
+	TarefaParada Tipo = "tarefa_urgente_parada"
 )
 
 var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, AgenteFalhou,
 	AgenteLimite, WebhookPausado, AutomacaoFalhando, MinutaFalhou, OcrIndisponivel,
 	ConhecimentoSemChave, PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso,
-	AvisoSemTemplate, ConsultaEquipe, PropostaDoAgente}
+	AvisoSemTemplate, ConsultaEquipe, PropostaDoAgente, TarefaFatal, TarefaParada}
 
 func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
 

@@ -134,8 +134,8 @@ func TestIsolamento026_EscritorioANaoLeNemMudaDoB(t *testing.T) {
 	marcadas, err := q.MarcarAvisadas(t.Context(), db.MarcarAvisadasParams{TenantID: a.tenant, Ids: []pgtype.UUID{leituraB.LeituraID}})
 	vazio("MarcarAvisadas", len(marcadas), err)
 	n, err := q.GravarPrazoDoLeitor(t.Context(), db.GravarPrazoDoLeitorParams{TenantID: a.tenant, MovimentacaoID: movB, Dias: 1, DataLimite: hoje})
-	if err == nil || n != 0 {
-		t.Errorf("GravarPrazoDoLeitor: a FK composta devia recusar movimentação do B: %d, %v", n, err)
+	if err == nil || len(n) != 0 {
+		t.Errorf("GravarPrazoDoLeitor: a FK composta devia recusar movimentação do B: %v, %v", n, err)
 	}
 	if err := gravarLeituraDoAgente(t, q, a.tenant, movB, "A"); err == nil {
 		t.Error("GravarLeitura: a FK composta devia recusar movimentação do B")

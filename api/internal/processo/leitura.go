@@ -91,12 +91,17 @@ func GravarLeitura(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], t
 		return false, fmt.Errorf("gravar leitura: %w", err)
 	}
 	if l.Prazo != nil {
-		_, err := q.GravarPrazoDoLeitor(ctx, db.GravarPrazoDoLeitorParams{
+		novos, err := q.GravarPrazoDoLeitor(ctx, db.GravarPrazoDoLeitorParams{
 			TenantID: tenant, MovimentacaoID: m.ID, Dias: int32(l.Prazo.Dias), Corrido: l.Prazo.Corrido, //nolint:gosec // 1 a 180, conferido pelo Leitor
 			DataLimite: pgtype.Date{Time: DataLimite(m.Data, l.Prazo.Dias, l.Prazo.Corrido), Valid: true},
 		})
 		if err != nil {
 			return false, fmt.Errorf("gravar prazo do leitor: %w", err)
+		}
+		for _, id := range novos {
+			if err := publicarPrazoCriado(ctx, tx, tenant, id, m.ID, m.ProcessoID); err != nil {
+				return false, err
+			}
 		}
 	}
 	if l.Situacao != LeituraLida || !m.ContatoID.Valid || !m.Ativo || m.Segredo {
