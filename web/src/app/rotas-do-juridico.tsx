@@ -1,4 +1,4 @@
-import { createRoute } from "@tanstack/react-router";
+import { createRoute, useNavigate } from "@tanstack/react-router";
 
 import { validarBuscaDeProcessos } from "@/features/processos";
 import { PaginaDoMinutoNM } from "@/features/minutonm";

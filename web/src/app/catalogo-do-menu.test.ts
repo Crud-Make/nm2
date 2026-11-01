@@ -13,10 +13,10 @@ const resumo = (blocos: ReturnType<typeof blocosVisiveis>) =>
 const AGENTES = ["Agente", "Conhecimento", "Conexões", "Templates"];
 
 describe("blocos do menu", () => {
-  it("no Jurídico mostra a caixa, os processos e o MinutoNM", () => {
+  it("no Jurídico mostra a caixa e as telas do Jurídico", () => {
     expect(resumo(blocosVisiveis("juridico", false))).toEqual([
       { nome: "Começo do dia", itens: ["Caixa de entrada"] },
-      { nome: "Casos", itens: ["Controladoria", "Processos"] },
+      { nome: "Casos", itens: ["Controladoria", "Processos", "Audiências"] },
       { nome: "Trabalho técnico", itens: ["MinutoNM"] },
       { nome: "Agentes de IA", itens: AGENTES },
     ]);
@@ -35,8 +35,7 @@ describe("blocos do menu", () => {
       "Meu Painel",
       "Agenda",
       "Chat",
-      "Audiências",
-      "Produção Jurídica",
+              "Produção Jurídica",
       "Cálculos",
       "Funil de Vendas",
       "Marketing e Vendas",

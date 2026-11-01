@@ -56,6 +56,7 @@ function montar({
       tela("/caixa"),
       tela("/processos"),
       tela("/controladoria"),
+      tela("/audiencias"),
       tela("/minutonm"),
       tela("/agente"),
       tela("/conhecimento"),
@@ -72,7 +73,6 @@ const escondidos = [
   "Meu Painel",
   "Agenda",
   "Chat",
-  "Audiências",
   "Produção Jurídica",
   "Cálculos",
   "Funil de Vendas",
@@ -100,6 +100,8 @@ describe("Menu lateral do NM ONE", () => {
     expect(screen.getByText("Trabalho técnico")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Caixa de entrada" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Processos" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Controladoria" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Audiências" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "MinutoNM" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Conta de Ana Lima" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Mudar para o tema escuro" })).toBeTruthy();
