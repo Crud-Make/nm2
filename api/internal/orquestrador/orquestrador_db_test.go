@@ -94,6 +94,11 @@ func TestAprovar_PrazoAbreAvisoEConcorrenciaSoUm(t *testing.T) {
 		e.tenant, e.processo); n != 1 {
 		t.Fatalf("avisos de prazo = %d, quer 1", n)
 	}
+	// Spec 045, item 10: aprovar a R2 cria a tarefa do prazo, uma só, com a origem orquestrador.
+	if n := a.contar(t, `SELECT count(*) FROM tarefas WHERE tenant_id = $1 AND origem = 'orquestrador'
+		AND chave_origem = 'prazo:' || $2::text AND prioridade = 'alta'`, e.tenant, e.prazo); n != 1 {
+		t.Fatalf("tarefas do prazo = %d, quer 1", n)
+	}
 	if n := a.contar(t, `SELECT count(*) FROM eventos WHERE tenant_id = $1 AND nome = 'proposta.aprovada.v1'`, e.tenant); n != 1 {
 		t.Fatalf("eventos aprovada = %d", n)
 	}
