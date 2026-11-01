@@ -74,7 +74,6 @@ const escondidos = [
   "Controladoria",
   "Audiências",
   "Produção Jurídica",
-  "Cálculos",
   "Funil de Vendas",
   "Marketing e Vendas",
   "Financeiro",

@@ -27,6 +27,7 @@ import { TelaDoConhecimento } from "@/features/conhecimento";
 import { TelaDeChaves } from "@/features/chaves";
 import { CentralDeAvisos } from "@/features/avisos";
 import { validarBuscaDeProcessos } from "@/features/processos";
+import { TelaDeCalculos } from "@/features/calculos";
 import { PaginaDoMinutoNM } from "@/features/minutonm";
 import { EditorDaMinuta } from "@/features/minutonm/editor";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
@@ -205,6 +206,12 @@ const processos = createRoute({
   },
 });
 
+const calculos = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/calculos",
+  component: TelaDeCalculos,
+});
+
 // ?contato=<id> abre a aba do cliente; sem ele, a tela do escritório
 const minutonm = createRoute({
   getParentRoute: () => autenticada,
@@ -253,6 +260,7 @@ export function criarRouter(queryClient: QueryClient) {
         avisos,
         minutonm,
         processos,
+        calculos,
         agenda,
         editorDaMinuta,
       ]),
