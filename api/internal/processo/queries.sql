@@ -310,11 +310,13 @@ VALUES (sqlc.arg(tenant_id), sqlc.arg(movimentacao_id), sqlc.arg(situacao), sqlc
 ON CONFLICT (tenant_id, movimentacao_id) DO NOTHING
 RETURNING id;
 
--- name: GravarPrazoDoLeitor :execrows
+-- name: GravarPrazoDoLeitor :many
 -- Só o prazo escrito no texto (cenário 25), sem criado_por; prazo já lançado (da equipe ou de leitura anterior) fica.
+-- Devolve o id só do prazo novo (nenhuma linha no conflito), para o prazo.criado.v1 (spec 045, item 9).
 INSERT INTO prazos (tenant_id, movimentacao_id, dias, corrido, data_limite)
 VALUES (sqlc.arg(tenant_id), sqlc.arg(movimentacao_id), sqlc.arg(dias), sqlc.arg(corrido), sqlc.arg(data_limite))
-ON CONFLICT (tenant_id, movimentacao_id) DO NOTHING;
+ON CONFLICT (tenant_id, movimentacao_id) DO NOTHING
+RETURNING id;
 
 -- name: LigarPeloAgente :execrows
 -- Cenário 29a: o agente liga pelo CPF ou pelo nome só o processo ainda sem cliente; 0 linhas = já tinha cliente.
@@ -473,3 +475,13 @@ JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
 JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
 WHERE pz.tenant_id = sqlc.arg(tenant_id) AND cc.cliente_id = sqlc.arg(cliente_id) AND pz.cumprido_em IS NULL
 ORDER BY pz.data_limite, pz.id;
+
+-- name: PrazoParaTarefa :one
+-- Spec 045, itens 9, 10 e 14: o que a tarefa do prazo precisa. Responsável: quem lançou o prazo ou a movimentação
+-- (nulo quando os dois vieram do e-mail e do Leitor). Sem linha: o prazo não é do tenant.
+SELECT pz.id, pz.data_limite, pz.cumprido_em, m.id AS movimentacao_id, m.processo_id, p.numero_cnj,
+       COALESCE(pz.criado_por, m.criado_por)::uuid AS responsavel_id
+FROM prazos pz
+JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+WHERE pz.tenant_id = sqlc.arg(tenant_id) AND pz.id = sqlc.arg(id);

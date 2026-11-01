@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { EstadoVazio } from "@/ui/estado";
 
@@ -16,12 +16,13 @@ interface Props {
   euNome: string;
   admin: boolean;
   aoMudar: (mudanca: Partial<FiltrosDaCaixa>) => void;
+  faixa?: (conversaId: string) => ReactNode;
 }
 
 const ID_DA_LISTA = "lista-de-conversas";
 
 // abaixo de md, lista e conversa viram telas separadas; a conversa aberta mora na URL
-export function CaixaDeEntrada({ filtros, euId, euNome, admin, aoMudar }: Props) {
+export function CaixaDeEntrada({ filtros, euId, euNome, admin, aoMudar, faixa }: Props) {
   const aberta = filtros.conversa;
   const lista = useLarguraDaLista();
   return (
@@ -52,6 +53,7 @@ export function CaixaDeEntrada({ filtros, euId, euNome, admin, aoMudar }: Props)
             euNome={euNome}
             admin={admin}
             aoVoltar={() => aoMudar({ conversa: undefined })}
+            faixa={faixa?.(aberta)}
           />
         )}
       </main>
