@@ -14,6 +14,7 @@ import { TelaDoAgente, validarBuscaDoAgente, type BuscaDoAgente } from "@/featur
 import { TelaDoConhecimento } from "@/features/conhecimento";
 import { TelaDeChaves } from "@/features/chaves";
 import { CentralDeAvisos } from "@/features/avisos";
+import { TelaDoFunil } from "@/features/funil";
 
 import { ErroDaRota } from "./erro-da-rota";
 import { decisaoDaProposta, faixaDaConversa } from "./juntar-propostas";
@@ -148,6 +149,21 @@ const avisos = createRoute({
   },
 });
 
+const funil = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/funil-vendas",
+  component: function RotaDoFunil() {
+    const navegar = useNavigate();
+    return (
+      <TelaDoFunil
+        aoVerConversa={(conversaId) =>
+          void navegar({ to: "/caixa", search: { aba: "todas", conversa: conversaId } })
+        }
+      />
+    );
+  },
+});
+
 const equipe = createRoute({
   getParentRoute: () => autenticada,
   path: "/equipe",
@@ -171,6 +187,7 @@ export function criarRouter(queryClient: QueryClient) {
       autenticada.addChildren([
         inicio,
         caixa,
+        funil,
         conexoes,
         templates,
         agente,

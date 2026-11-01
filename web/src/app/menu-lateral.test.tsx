@@ -60,6 +60,7 @@ function montar({
       tela("/producao-juridica"),
       tela("/minutonm"),
       tela("/calculos"),
+      tela("/funil-vendas"),
       tela("/agente"),
       tela("/conhecimento"),
       tela("/conexoes"),
@@ -76,7 +77,6 @@ const escondidos = [
   "Meu Painel",
   "Agenda",
   "Chat",
-  "Funil de Vendas",
   "Marketing e Vendas",
   "Financeiro",
   "Business Intelligence",
@@ -108,6 +108,7 @@ describe("Menu lateral do NM ONE", () => {
     expect(screen.getByRole("button", { name: "Conta de Ana Lima" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Mudar para o tema escuro" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Conexões" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Funil de Vendas" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Equipe" })).toBeNull();
     for (const nome of escondidos) expect(screen.queryByText(nome)).toBeNull();
   });
@@ -118,6 +119,8 @@ describe("Menu lateral do NM ONE", () => {
     expect(screen.queryByRole("link", { name: "Processos" })).toBeNull();
     expect(screen.queryByRole("link", { name: "MinutoNM" })).toBeNull();
     expect(screen.getByRole("link", { name: "Caixa de entrada" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Funil de Vendas" })).toBeTruthy();
+    expect(screen.getByText("Comercial")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Equipe" })).toBeTruthy();
     expect(screen.getByText("Gestão")).toBeTruthy();
     expect(localStorage.getItem(CHAVE_AMBIENTE)).toBe("empresarial");
@@ -182,6 +185,16 @@ describe("endereço, configurações e conta", () => {
     montar({ rota: "/caixa?aba=todas" });
     const caixa = await screen.findByRole("link", { name: "Caixa de entrada" });
     expect(caixa.getAttribute("data-status")).toBe("active");
+    expect(screen.getByRole("tab", { name: "Empresarial" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+  });
+
+  it("abrir o Funil pelo endereço marca o item e volta para o Empresarial", async () => {
+    localStorage.setItem(CHAVE_AMBIENTE, "juridico");
+    montar({ rota: "/funil-vendas" });
+    const funil = await screen.findByRole("link", { name: "Funil de Vendas" });
+    expect(funil.getAttribute("data-status")).toBe("active");
     expect(screen.getByRole("tab", { name: "Empresarial" }).getAttribute("aria-selected")).toBe(
       "true",
     );

@@ -25,6 +25,7 @@ const LINK_DAS_AUDIENCIAS = linkOptions({ to: "/audiencias" });
 const LINK_DA_PRODUCAO = linkOptions({ to: "/producao-juridica" });
 const LINK_DO_MINUTONM = linkOptions({ to: "/minutonm" });
 const LINK_DOS_CALCULOS = linkOptions({ to: "/calculos" });
+const LINK_DO_FUNIL = linkOptions({ to: "/funil-vendas" });
 const LINK_DO_AGENTE = linkOptions({ to: "/agente" });
 const LINK_DO_CONHECIMENTO = linkOptions({ to: "/conhecimento" });
 const LINK_DAS_CONEXOES = linkOptions({ to: "/conexoes" });
@@ -41,6 +42,7 @@ export type LinkDoMenu =
   | typeof LINK_DA_PRODUCAO
   | typeof LINK_DO_MINUTONM
   | typeof LINK_DOS_CALCULOS
+  | typeof LINK_DO_FUNIL
   | typeof LINK_DO_AGENTE
   | typeof LINK_DO_CONHECIMENTO
   | typeof LINK_DAS_CONEXOES
@@ -122,7 +124,10 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
     link: LINK_DOS_CALCULOS,
     caminho: "/calculos",
   }),
-  item("funil", "Funil de Vendas", "empresarial", "Comercial", "funil", false),
+  item("funil", "Funil de Vendas", "empresarial", "Comercial", "funil", true, {
+    link: LINK_DO_FUNIL,
+    caminho: "/funil-vendas",
+  }),
   item("marketing", "Marketing e Vendas", "empresarial", "Comercial", "marketing", false),
   item("financeiro", "Financeiro", "empresarial", "Gestão", "financeiro", false),
   item("bi", "Business Intelligence", "empresarial", "Gestão", "bi", false),
