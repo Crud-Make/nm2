@@ -568,6 +568,20 @@ type HabilidadeMinuta struct {
 	CriadoEm pgtype.Timestamptz
 }
 
+type Honorario struct {
+	TenantID           pgtype.UUID
+	ID                 pgtype.UUID
+	ContatoID          pgtype.UUID
+	Descricao          string
+	ValorTotalCentavos int64
+	Forma              string
+	Situacao           string
+	Observacao         pgtype.Text
+	ChaveIdempotencia  pgtype.Text
+	CriadoPor          pgtype.UUID
+	CriadoEm           pgtype.Timestamptz
+}
+
 type IndicesEconomico struct {
 	Indice      string
 	Mes         pgtype.Date
@@ -740,6 +754,19 @@ type ObservacaoTarefa struct {
 	AutorID  pgtype.UUID
 	Texto    string
 	CriadaEm pgtype.Timestamptz
+}
+
+type ParcelasHonorario struct {
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+	HonorarioID   pgtype.UUID
+	Numero        int32
+	ValorCentavos int64
+	Vencimento    pgtype.Date
+	Situacao      string
+	PagoEm        pgtype.Timestamptz
+	BaixadoPor    pgtype.UUID
+	CobradoEm     pgtype.Timestamptz
 }
 
 type Prazo struct {
