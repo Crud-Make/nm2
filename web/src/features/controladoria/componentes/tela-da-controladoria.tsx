@@ -1,0 +1,178 @@
+import { useDeferredValue, useState } from "react";
+
+import { Button } from "@/ui/button";
+import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+
+import { useCarteira, type FiltrosDaCarteira, type PastaDaCarteira } from "../api/clientes";
+import { ConfirmarApagar, MenuDaPasta } from "./apagar-pasta";
+import { BotaoDeFiltros, CampoDeBusca, contarFiltros, type Filtros } from "./filtros-da-carteira";
+import { Icone } from "./icones";
+import { LinhaDaPasta, PastaNaGrade } from "./linha-da-pasta";
+import { NovaPastaDoCliente } from "./nova-pasta";
+import { NumerosDoTopo, type Foco } from "./numeros-do-topo";
+import { Paginacao } from "./paginacao";
+import { TrocaDeVisao, type Visao } from "./troca-de-visao";
+
+function useRecorte() {
+  const [busca, setBusca] = useState("");
+  const [foco, setFoco] = useState<Foco>("todos");
+  const [filtros, setFiltros] = useState<Filtros>({});
+  const [pagina, setPagina] = useState(1);
+  const termo = useDeferredValue(busca.trim());
+  // trocar filtro, busca ou foco volta à página 1 (cenário 5)
+  const naPrimeira =
+    <T,>(definir: (v: T) => void) =>
+    (v: T) => {
+      definir(v);
+      setPagina(1);
+    };
+  const consulta: FiltrosDaCarteira & { pagina: number } = {
+    ...filtros,
+    busca: termo === "" ? undefined : termo,
+    foco: foco === "ativas" ? "ativas" : undefined,
+    pagina,
+  };
+  const limpar = () => (setFiltros({}), setFoco("todos"), setBusca(""), setPagina(1));
+  const comFiltro = contarFiltros(filtros) > 0 || foco !== "todos" || termo !== "";
+  return {
+    busca,
+    foco,
+    filtros,
+    consulta,
+    comFiltro,
+    limpar,
+    setPagina,
+    mudarBusca: naPrimeira(setBusca),
+    mudarFoco: naPrimeira(setFoco),
+    mudarFiltros: naPrimeira(setFiltros),
+  };
+}
+
+export function TelaDaControladoria({ admin }: { admin: boolean }) {
+  const r = useRecorte();
+  const [visao, setVisao] = useState<Visao>("lista");
+  const [novaPasta, setNovaPasta] = useState(false);
+  const [paraApagar, setParaApagar] = useState<PastaDaCarteira>();
+  return (
+    <main className="min-w-0 space-y-4 p-2 md:p-4">
+      <header className="space-y-3">
+        <Titulo />
+        <div className="flex flex-wrap items-center gap-2">
+          <CampoDeBusca valor={r.busca} aoMudar={r.mudarBusca} />
+          <BotaoDeFiltros filtros={r.filtros} aoMudar={r.mudarFiltros} />
+          <TrocaDeVisao visao={visao} aoTrocar={setVisao} />
+          {admin && (
+            <Button className="h-9 gap-1.5" onClick={() => setNovaPasta(true)}>
+              <Icone nome="mais" /> Nova Pasta
+            </Button>
+          )}
+        </div>
+        <NumerosDoTopo foco={r.foco} aoFocar={r.mudarFoco} />
+      </header>
+      <Carteira
+        consulta={r.consulta}
+        visao={visao}
+        comFiltro={r.comFiltro}
+        aoLimpar={r.limpar}
+        aoIr={r.setPagina}
+        aoApagar={admin ? setParaApagar : undefined}
+      />
+      {novaPasta && <NovaPastaDoCliente aoFechar={() => setNovaPasta(false)} />}
+      {paraApagar !== undefined && (
+        <ConfirmarApagar pasta={paraApagar} aoFechar={() => setParaApagar(undefined)} />
+      )}
+    </main>
+  );
+}
+
+interface PropsDaCarteira {
+  consulta: FiltrosDaCarteira & { pagina: number };
+  visao: Visao;
+  comFiltro: boolean;
+  aoLimpar: () => void;
+  aoIr: (pagina: number) => void;
+  aoApagar: ((p: PastaDaCarteira) => void) | undefined;
+}
+
+function Carteira({ consulta, visao, comFiltro, aoLimpar, aoIr, aoApagar }: PropsDaCarteira) {
+  const carteira = useCarteira(consulta);
+  if (carteira.isPending) return <EsqueletoDaLista />;
+  if (carteira.isError) {
+    return (
+      <EstadoErro
+        mensagem="Não foi possível carregar as pastas. Confira a conexão e tente de novo."
+        aoTentar={() => void carteira.refetch()}
+      />
+    );
+  }
+  if (carteira.data.itens.length === 0) {
+    return <SemPastas comFiltro={comFiltro} aoLimpar={aoLimpar} />;
+  }
+  const { itens, total } = carteira.data;
+  const menu = (p: PastaDaCarteira) =>
+    aoApagar === undefined ? null : <MenuDaPasta pasta={p} aoApagar={aoApagar} />;
+  return (
+    <>
+      {visao === "lista" ? (
+        <ul aria-label="Pastas" className="divide-y overflow-hidden rounded-xl border">
+          {itens.map((p) => (
+            <LinhaDaPasta key={p.id} pasta={p} menu={menu(p)} />
+          ))}
+        </ul>
+      ) : (
+        <ul
+          aria-label="Pastas"
+          className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-x-4 gap-y-5"
+        >
+          {itens.map((p) => (
+            <PastaNaGrade key={p.id} pasta={p} menu={menu(p)} />
+          ))}
+        </ul>
+      )}
+      <Paginacao pagina={consulta.pagina} total={total} aoIr={aoIr} />
+    </>
+  );
+}
+
+function EsqueletoDaLista() {
+  return (
+    <Carregando rotulo="Carregando pastas">
+      <div className="divide-y rounded-xl border">
+        {[1, 2, 3, 4].map((i) => (
+          <Esqueleto key={i} className="m-3 h-7" />
+        ))}
+      </div>
+    </Carregando>
+  );
+}
+
+function SemPastas({ comFiltro, aoLimpar }: { comFiltro: boolean; aoLimpar: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed py-20 text-center">
+      <p className="font-medium">Nenhuma pasta encontrada</p>
+      <p className="text-sm text-muted-foreground">
+        {comFiltro
+          ? "Ajuste os filtros para ver mais resultados"
+          : "Cadastre a primeira pasta de cliente"}
+      </p>
+      {comFiltro && (
+        <Button variante="contorno" className="mt-2 h-8" onClick={aoLimpar}>
+          Limpar filtros
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Titulo() {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <h1 className="flex items-center gap-2 text-lg font-semibold">
+        <Icone nome="pasta" classe="size-5 text-primary" /> Controladoria
+      </h1>
+      <p className="text-sm text-muted-foreground">
+        A pasta de cada cliente: documentos, audiências e prazos
+      </p>
+    </div>
+  );
+}

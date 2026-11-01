@@ -1,0 +1,138 @@
+import { cn } from "cn";
+import type { ReactNode } from "react";
+
+import type { PastaDaCarteira } from "../api/clientes";
+import { AREAS, estiloDoStatus, formatarDocumento, iniciais } from "../estilos";
+import { Icone } from "./icones";
+
+// a bolinha diz onde a pasta está; trocar o status pela bolinha chega com a pasta (031-B, cenário 17)
+export function BolinhaDeStatus({ pasta }: { pasta: PastaDaCarteira }) {
+  const estilo = estiloDoStatus(pasta.status);
+  return (
+    <span
+      title={estilo.rotulo}
+      aria-label={`Status de ${pasta.nome}: ${estilo.rotulo}`}
+      className={cn("grid size-7 shrink-0 place-items-center rounded-full", estilo.disco)}
+    >
+      <Icone nome={estilo.icone} classe="size-3.5" />
+    </span>
+  );
+}
+
+function Responsaveis({ pasta }: { pasta: PastaDaCarteira }) {
+  const pessoas = [
+    pasta.advogado && { ...pasta.advogado, papel: "Advogado" },
+    pasta.estagiario && { ...pasta.estagiario, papel: "Estagiário" },
+  ].filter((p) => p !== undefined);
+  if (pessoas.length === 0) {
+    return (
+      <span
+        title="Sem responsável definido"
+        className="grid size-7 shrink-0 place-items-center rounded-full border border-dashed"
+      >
+        <Icone nome="pessoas" classe="size-3 text-muted-foreground" />
+      </span>
+    );
+  }
+  return (
+    <span className="flex shrink-0 -space-x-2">
+      {pessoas.map((p) => (
+        <span
+          key={`${p.papel}-${p.id}`}
+          title={`${p.papel}: ${p.nome}`}
+          className="grid size-7 place-items-center rounded-full bg-canal-acento-suave text-[10px] font-semibold text-primary ring-2 ring-card"
+        >
+          {iniciais(p.nome)}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+// documentos recebidos/total chegam com o barema (031-C)
+function ChipDocumentos() {
+  return (
+    <span
+      title="Documentos: ainda não disponível"
+      className="shrink-0 text-[11px] text-muted-foreground"
+    >
+      —
+    </span>
+  );
+}
+
+export function LinhaDaPasta({ pasta, menu }: { pasta: PastaDaCarteira; menu: ReactNode }) {
+  const area = AREAS[pasta.area];
+  return (
+    <li className="group relative flex items-center gap-3 px-4 py-2.5 hover:bg-pairar">
+      <span
+        className={cn("absolute inset-y-1.5 left-0 w-[2px] rounded-full opacity-70", area.trilho)}
+      />
+      <BolinhaDeStatus pasta={pasta} />
+      <span className="max-w-[240px] shrink-0 truncate text-sm font-medium">{pasta.nome}</span>
+      <span className="hidden min-w-0 flex-1 items-center gap-1.5 truncate text-[11px] text-muted-foreground lg:flex">
+        <Icone nome={area.icone} classe={cn("size-3 shrink-0", area.texto)} />
+        <span className="truncate">{area.rotulo}</span>
+        <span className="shrink-0 text-muted-foreground/40">·</span>
+        <span className="truncate tabular-nums">{formatarDocumento(pasta.cpfCnpj)}</span>
+        {pasta.processos > 0 && (
+          <>
+            <span className="shrink-0 text-muted-foreground/40">·</span>
+            <span className="flex shrink-0 items-center gap-1 tabular-nums" title="Processos">
+              <Icone nome="martelo" classe="size-3" />
+              {pasta.processos}
+            </span>
+          </>
+        )}
+      </span>
+      <span className="flex-1 lg:hidden" />
+      <ChipDocumentos />
+      <Responsaveis pasta={pasta} />
+      <span className="shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+        {menu}
+      </span>
+    </li>
+  );
+}
+
+// a pasta na cor da área, em camadas como uma de papel; sem vidro nem degradê (telas.md)
+export function PastaNaGrade({ pasta, menu }: { pasta: PastaDaCarteira; menu: ReactNode }) {
+  const area = AREAS[pasta.area];
+  return (
+    <li className="group flex flex-col gap-2.5">
+      <DesenhoDaPasta fundo={area.fundo} />
+      <div className="flex items-start gap-2 px-0.5">
+        <BolinhaDeStatus pasta={pasta} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm leading-tight font-medium">{pasta.nome}</p>
+          <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground">
+            <Icone nome={area.icone} classe={cn("size-3 shrink-0", area.texto)} />
+            {area.rotulo}
+          </p>
+        </div>
+        <span className="shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+          {menu}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function DesenhoDaPasta({ fundo }: { fundo: string }) {
+  return (
+    <div className="relative block aspect-[7/5] w-full" aria-hidden>
+      <span
+        className={cn("absolute top-[8%] left-[7%] h-[12%] w-[38%] rounded-t-lg opacity-80", fundo)}
+      />
+      <span
+        className={cn("absolute inset-x-[5%] top-[17%] bottom-[8%] rounded-xl opacity-60", fundo)}
+      />
+      <span className="absolute top-[21%] right-[22%] left-[18%] h-[22%] -rotate-2 rounded-sm bg-white/70" />
+      <span className="absolute top-[23%] right-[17%] left-[15%] h-[22%] rotate-1 rounded-sm bg-white/90" />
+      <span className={cn("absolute inset-x-[4%] top-[32%] bottom-[6%] rounded-xl", fundo)} />
+      <span className="absolute inset-x-0 bottom-[14%] text-center text-[11px] font-medium tracking-[0.12em] text-white/60">
+        NM ONE
+      </span>
+    </div>
+  );
+}

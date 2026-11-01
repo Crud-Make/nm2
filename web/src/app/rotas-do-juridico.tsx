@@ -1,8 +1,12 @@
-import { createRoute } from "@tanstack/react-router";
+import { createRoute, useNavigate } from "@tanstack/react-router";
 
 import { validarBuscaDeProcessos } from "@/features/processos";
 import { PaginaDoMinutoNM } from "@/features/minutonm";
 import { EditorDaMinuta } from "@/features/minutonm/editor";
+import { TelaDaControladoria } from "@/features/controladoria";
+import { PaginaDaAudiencia, TelaDeAudiencias } from "@/features/audiencias";
+import { TelaDeProducao } from "@/features/producao-juridica";
+import { TelaDeCalculos } from "@/features/calculos";
 
 import { PaginaDeProcessos } from "./pagina-de-processos";
 import { autenticada } from "./rota-autenticada";
@@ -42,4 +46,58 @@ const editorDaMinuta = createRoute({
   },
 });
 
-export const rotasDoJuridico = [processos, minutonm, editorDaMinuta] as const;
+const controladoria = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/controladoria",
+  component: function RotaControladoria() {
+    const { usuario } = controladoria.useRouteContext();
+    return <TelaDaControladoria admin={usuario.papel === "admin"} />;
+  },
+});
+
+// /audiencias e /audiencias/$id (spec 033)
+const audiencias = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/audiencias",
+  component: function RotaAudiencias() {
+    const navegar = useNavigate();
+    return (
+      <TelaDeAudiencias aoAbrir={(id) => void navegar({ to: "/audiencias/$id", params: { id } })} />
+    );
+  },
+});
+
+const audiencia = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/audiencias/$id",
+  component: function RotaAudiencia() {
+    const { id } = audiencia.useParams();
+    const navegar = useNavigate();
+    return (
+      <PaginaDaAudiencia key={id} id={id} aoVoltar={() => void navegar({ to: "/audiencias" })} />
+    );
+  },
+});
+
+const producao = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/producao-juridica",
+  component: TelaDeProducao,
+});
+
+const calculos = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/calculos",
+  component: TelaDeCalculos,
+});
+
+export const rotasDoJuridico = [
+  processos,
+  minutonm,
+  editorDaMinuta,
+  controladoria,
+  audiencias,
+  audiencia,
+  producao,
+  calculos,
+] as const;

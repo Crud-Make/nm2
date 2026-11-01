@@ -1,0 +1,62 @@
+import type { components } from "@/api/esquema";
+
+export type TipoAudiencia = components["schemas"]["TipoAudiencia"];
+export type StatusAudiencia = components["schemas"]["StatusAudiencia"];
+export type Semaforo = components["schemas"]["SemaforoAudiencia"];
+export type AudienciaDaLista = components["schemas"]["AudienciaDaLista"];
+export type AudienciaDetalhe = components["schemas"]["AudienciaDetalhe"];
+export type ItemBarema = components["schemas"]["ItemBaremaAudiencia"];
+
+// os 8 tipos fixos, na ordem do NM ONE (spec 033, cenário 1)
+export const TIPOS: Record<TipoAudiencia, string> = {
+  conciliacao: "Conciliação",
+  mediacao: "Mediação",
+  instrucao_julgamento: "Instrução e Julgamento",
+  una: "Una",
+  inicial: "Inicial",
+  justificacao: "Justificação",
+  custodia: "Custódia",
+  outras: "Outras",
+};
+
+export const STATUS: Record<StatusAudiencia, string> = {
+  agendada: "Agendada",
+  realizada: "Realizada",
+  cancelada: "Cancelada",
+  redesignada: "Redesignada",
+};
+
+export const CATEGORIAS: Record<ItemBarema["categoria"], string> = {
+  geral: "Geral",
+  conciliacao: "Acordo / Conciliação",
+  testemunhas: "Testemunhas",
+};
+
+// as cores do semáforo do NM ONE (useAudiencias.ts:486-493); a regra vem calculada da API
+export const CORES_DO_SEMAFORO: Record<
+  Semaforo["cor"],
+  { ponto: string; fundo: string; texto: string }
+> = {
+  verde: {
+    ponto: "bg-emerald-500",
+    fundo: "bg-emerald-500/10",
+    texto: "text-emerald-600 dark:text-emerald-400",
+  },
+  azul: { ponto: "bg-primary", fundo: "bg-primary/10", texto: "text-primary" },
+  amarelo: {
+    ponto: "bg-amber-400",
+    fundo: "bg-amber-400/10",
+    texto: "text-amber-600 dark:text-amber-400",
+  },
+  laranja: {
+    ponto: "bg-orange-500",
+    fundo: "bg-orange-500/10",
+    texto: "text-orange-600 dark:text-orange-400",
+  },
+  vermelho: { ponto: "bg-destructive", fundo: "bg-destructive/10", texto: "text-destructive" },
+  cinza: { ponto: "bg-muted-foreground/40", fundo: "bg-muted", texto: "text-muted-foreground" },
+};
+
+export function corDoPreparo(preparo: number, senao = "text-primary") {
+  return preparo === 100 ? "text-emerald-600 dark:text-emerald-400" : senao;
+}

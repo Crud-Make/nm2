@@ -1,0 +1,88 @@
+import { http, HttpResponse } from "msw";
+
+import type { AudienciaDaLista, AudienciaDetalhe } from "../rotulos";
+
+// exemplos dos testes; nomes com cara de exemplo (rules/telas.md)
+export const audienciaDeExemplo: AudienciaDaLista = {
+  id: "0192b6a0-0000-7000-8000-000000000001",
+  cliente: { id: "0192b6a0-0000-7000-8000-0000000000c1", nome: "Cliente Exemplo" },
+  numeroProcesso: "0001234-56.2026.5.05.0001",
+  tipo: "conciliacao",
+  dataHora: "2026-11-10T17:00:00Z",
+  status: "agendada",
+  advogado: { id: "0192b6a0-0000-7000-8000-0000000000a1", nome: "Advogada Exemplo" },
+  preparo: 40,
+  semaforo: { cor: "laranja", rotulo: "Atenção" },
+  clienteCiente: false,
+  testemunhasPendentes: 0,
+};
+
+export const detalheDeExemplo: AudienciaDetalhe = {
+  ...audienciaDeExemplo,
+  barema: [
+    {
+      id: "0192b6a0-0000-7000-8000-0000000000b1",
+      categoria: "geral",
+      rotulo: "Cliente ciente da audiência",
+      ordem: 1,
+      status: "pendente",
+    },
+    {
+      id: "0192b6a0-0000-7000-8000-0000000000b2",
+      categoria: "geral",
+      rotulo: "Processo revisado",
+      ordem: 2,
+      status: "concluido",
+      responsavel: { id: "u1", nome: "Advogada Exemplo" },
+      concluidoEm: "2026-11-01T13:00:00Z",
+    },
+    {
+      id: "0192b6a0-0000-7000-8000-0000000000b3",
+      categoria: "conciliacao",
+      rotulo: "Proposta de acordo verificada",
+      ordem: 3,
+      status: "pendente",
+    },
+  ],
+};
+
+export const resumoDeExemplo = {
+  hoje: 1,
+  proximas: 4,
+  emPreparacao: 3,
+  comPendencias: 2,
+  semClienteConfirmado: 1,
+  comTestemunhasPendentes: 0,
+  preparacaoConcluida: 1,
+};
+
+export function handlersBasicos(itens: AudienciaDaLista[] = [audienciaDeExemplo]) {
+  return [
+    http.get("*/v1/audiencias/resumo", () => HttpResponse.json(resumoDeExemplo)),
+    http.get("*/v1/audiencias", () =>
+      HttpResponse.json({ itens, total: itens.length, pagina: 1, porPagina: 50 }),
+    ),
+    http.get("*/v1/usuarios", () =>
+      HttpResponse.json({
+        itens: [
+          { id: audienciaDeExemplo.advogado?.id, nome: "Advogada Exemplo", papel: "atendente" },
+        ],
+      }),
+    ),
+    http.get("*/v1/clientes", () =>
+      HttpResponse.json({
+        itens: [
+          {
+            ...audienciaDeExemplo.cliente,
+            area: "trabalhista",
+            status: "em_andamento",
+            processos: 1,
+          },
+        ],
+        total: 1,
+        pagina: 1,
+        porPagina: 8,
+      }),
+    ),
+  ];
+}

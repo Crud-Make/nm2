@@ -20,7 +20,11 @@ const LINK_DA_CAIXA = linkOptions({
 });
 const LINK_DA_AGENDA = linkOptions({ to: "/agenda" });
 const LINK_DOS_PROCESSOS = linkOptions({ to: "/processos" });
+const LINK_DA_CONTROLADORIA = linkOptions({ to: "/controladoria" });
+const LINK_DAS_AUDIENCIAS = linkOptions({ to: "/audiencias" });
+const LINK_DA_PRODUCAO = linkOptions({ to: "/producao-juridica" });
 const LINK_DO_MINUTONM = linkOptions({ to: "/minutonm" });
+const LINK_DOS_CALCULOS = linkOptions({ to: "/calculos" });
 const LINK_DO_AGENTE = linkOptions({ to: "/agente" });
 const LINK_DO_CONHECIMENTO = linkOptions({ to: "/conhecimento" });
 const LINK_DAS_CONEXOES = linkOptions({ to: "/conexoes" });
@@ -31,7 +35,11 @@ export type LinkDoMenu =
   | typeof LINK_DA_CAIXA
   | typeof LINK_DA_AGENDA
   | typeof LINK_DOS_PROCESSOS
+  | typeof LINK_DA_CONTROLADORIA
+  | typeof LINK_DAS_AUDIENCIAS
+  | typeof LINK_DA_PRODUCAO
   | typeof LINK_DO_MINUTONM
+  | typeof LINK_DOS_CALCULOS
   | typeof LINK_DO_AGENTE
   | typeof LINK_DO_CONHECIMENTO
   | typeof LINK_DAS_CONEXOES
@@ -88,18 +96,30 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
     caminho: "/caixa",
   }),
   item("chat", "Chat", "empresarial", "Começo do dia", "chat", false),
-  item("controladoria", "Controladoria", "juridico", "Casos", "controladoria", false),
+  item("controladoria", "Controladoria", "juridico", "Casos", "controladoria", true, {
+    link: LINK_DA_CONTROLADORIA,
+    caminho: "/controladoria",
+  }),
   item("processos", "Processos", "juridico", "Casos", "processos", true, {
     link: LINK_DOS_PROCESSOS,
     caminho: "/processos",
   }),
-  item("audiencias", "Audiências", "juridico", "Casos", "audiencias", false),
-  item("producao", "Produção Jurídica", "juridico", "Trabalho técnico", "producao", false),
+  item("audiencias", "Audiências", "juridico", "Casos", "audiencias", true, {
+    link: LINK_DAS_AUDIENCIAS,
+    caminho: "/audiencias",
+  }),
+  item("producao", "Produção Jurídica", "juridico", "Trabalho técnico", "producao", true, {
+    link: LINK_DA_PRODUCAO,
+    caminho: "/producao-juridica",
+  }),
   item("minutonm", "MinutoNM", "juridico", "Trabalho técnico", "minutonm", true, {
     link: LINK_DO_MINUTONM,
     caminho: "/minutonm",
   }),
-  item("calculos", "Cálculos", "juridico", "Trabalho técnico", "calculos", false),
+  item("calculos", "Cálculos", "juridico", "Trabalho técnico", "calculos", true, {
+    link: LINK_DOS_CALCULOS,
+    caminho: "/calculos",
+  }),
   item("funil", "Funil de Vendas", "empresarial", "Comercial", "funil", false),
   item("marketing", "Marketing e Vendas", "empresarial", "Comercial", "marketing", false),
   item("financeiro", "Financeiro", "empresarial", "Gestão", "financeiro", false),
