@@ -87,13 +87,13 @@ function lista(itens: Honorario[], total = itens.length) {
 }
 
 describe("estados da lista", () => {
-  it("mostra vazio, sem botão de cadastrar", async () => {
+  it("mostra vazio com o botão de cadastrar", async () => {
     servidor.use(lista([]));
     montar();
     expect(await screen.findByText("Nenhum honorário cadastrado ainda.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Financeiro" })).toBeTruthy();
     expect(screen.getByText("0 contratos")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Novo honorário" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Novo honorário" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Cancelar/ })).toBeNull();
   });
 
