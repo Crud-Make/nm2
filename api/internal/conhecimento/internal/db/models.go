@@ -778,6 +778,8 @@ type Tarefa struct {
 	ConcluidaEm    pgtype.Timestamptz
 	CriadaEm       pgtype.Timestamptz
 	AtualizadaEm   pgtype.Timestamptz
+	CobradaEm      pgtype.Date
+	EscaladaEm     pgtype.Date
 }
 
 type TemplatesWhatsapp struct {
