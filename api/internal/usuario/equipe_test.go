@@ -30,7 +30,9 @@ func TestEquipe_SoDoTenantAtivosPorNome(t *testing.T) {
 			VALUES ($1, uuidv7()::text || '@teste.local', $2, 'atendente', 'x', $3) RETURNING id`, tenant, nome, ativo)
 	}
 	eu := usuario(a, "Zeca", true)
-	usuario(a, "Beatriz", true)
+	// Spec 040-A, critério 5a: o papel gestor existe no banco e sai na lista.
+	novo(`INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+		VALUES ($1, uuidv7()::text || '@teste.local', 'Beatriz', 'gestor', 'x') RETURNING id`, a)
 	usuario(a, "Saiu", false)
 	usuario(b, "Do B", true)
 
@@ -44,7 +46,8 @@ func TestEquipe_SoDoTenantAtivosPorNome(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &saida); err != nil || w.Code != http.StatusOK || len(saida.Itens) != 2 {
 		t.Fatalf("equipe = %d %s", w.Code, w.Body)
 	}
-	if saida.Itens[0]["nome"] != "Beatriz" || saida.Itens[1]["nome"] != "Zeca" || saida.Itens[0]["email"] != nil {
+	if saida.Itens[0]["nome"] != "Beatriz" || saida.Itens[0]["papel"] != "gestor" || saida.Itens[1]["nome"] != "Zeca" ||
+		saida.Itens[0]["email"] != nil {
 		t.Errorf("equipe = %v", saida.Itens)
 	}
 }
