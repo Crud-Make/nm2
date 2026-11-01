@@ -172,6 +172,22 @@ sql:
         sql_package: pgx/v5
   - engine: postgresql
     schema: migrations
+    queries: internal/marketing/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/marketing/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/chat/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/chat/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
     queries: internal/plataforma/eventos/queries.sql
     gen:
       go:
