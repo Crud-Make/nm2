@@ -50,7 +50,7 @@ func Conferir(ctx context.Context, b Transacional, quem sessao.Identidade, id pg
 		if n == 0 {
 			return conferidoAntes(ctx, tx, quem.TenantID, id)
 		}
-		dados := eventos.Dados{"conteudoId": id.String(), "canal": atual.Canal, "formato": atual.Formato}.
+		dados := eventos.Dados{"conteudoId": id.String(), "canal": atual.Canal, "tipo": atual.Formato}.
 			ComID("conferidoPorId", quem.UsuarioID)
 		return eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoConferido, Chave: id.String() + "|" + time.Now().UTC().Format(time.RFC3339Nano), Dados: dados})
 	})

@@ -23,7 +23,8 @@ type Transacional interface {
 	eventos.Iniciador
 }
 
-// EventoConferido é publicado na conferência (spec 037, "Eventos"): só ids e enums, nunca título nem roteiro.
+// EventoConferido é publicado na conferência (spec 037, "Eventos"): só ids, canal e o formato em "tipo" (os enums
+// que o barramento aceita), nunca título nem roteiro.
 var EventoConferido = eventos.Declarar("conteudo.conferido.v1")
 
 // Situações (cenário 12); o CHECK da 0078 bate com elas.
