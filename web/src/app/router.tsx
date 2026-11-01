@@ -1,20 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
-import {
-  createRootRouteWithContext,
-  createRoute,
-  createRouter,
-  Outlet,
-  redirect,
-  useNavigate,
-  useSearch,
-} from "@tanstack/react-router";
+import { createRoute, createRouter, redirect, useNavigate } from "@tanstack/react-router";
 
-import {
-  CaixaDeEntrada,
-  useCanalDaTela,
-  validarBusca,
-  type FiltrosDaCaixa,
-} from "@/features/caixa-de-entrada";
+import { CaixaDeEntrada, validarBusca, type FiltrosDaCaixa } from "@/features/caixa-de-entrada";
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
 import { TelaDaAgenda } from "@/features/agenda";
 import { TelaDeConexoes } from "@/features/conexoes";
@@ -26,52 +13,11 @@ import { TelaDoAgente, validarBuscaDoAgente, type BuscaDoAgente } from "@/featur
 import { TelaDoConhecimento } from "@/features/conhecimento";
 import { TelaDeChaves } from "@/features/chaves";
 import { CentralDeAvisos } from "@/features/avisos";
-import { validarBuscaDeProcessos } from "@/features/processos";
-import { PaginaDoMinutoNM } from "@/features/minutonm";
-import { EditorDaMinuta } from "@/features/minutonm/editor";
-import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
 import { ErroDaRota } from "./erro-da-rota";
-import { PaginaDeProcessos } from "./pagina-de-processos";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
-import { Layout } from "./layout";
-
-const raiz = createRootRouteWithContext<{ queryClient: QueryClient }>()({ component: Outlet });
-
-const login = createRoute({
-  getParentRoute: () => raiz,
-  path: "/login",
-  beforeLoad: async ({ context }) => {
-    if ((await context.queryClient.ensureQueryData(opcoesSessao)) !== null) {
-      throw redirect({ to: "/caixa", search: { aba: "fila" } });
-    }
-  },
-  component: function RotaLogin() {
-    const navegar = useNavigate();
-    return <TelaDeLogin aoEntrar={() => void navegar({ to: "/caixa", search: { aba: "fila" } })} />;
-  },
-});
-
-const autenticada = createRoute({
-  getParentRoute: () => raiz,
-  id: "autenticada",
-  beforeLoad: async ({ context }) => {
-    const usuario = await context.queryClient.ensureQueryData(opcoesSessao);
-    if (usuario === null) {
-      throw redirect({ to: "/login" });
-    }
-    return { usuario };
-  },
-  component: function RotaAutenticada() {
-    const { usuario } = autenticada.useRouteContext();
-    const canal = useCanalDaTela(useSearch({ strict: false }));
-    return (
-      <Layout usuario={usuario} canal={canal}>
-        <Outlet />
-      </Layout>
-    );
-  },
-});
+import { autenticada, login, raiz } from "./rota-autenticada";
+import { rotasDoJuridico } from "./rotas-do-juridico";
 
 const inicio = createRoute({
   getParentRoute: () => autenticada,
@@ -194,31 +140,6 @@ const avisos = createRoute({
   },
 });
 
-const processos = createRoute({
-  getParentRoute: () => autenticada,
-  path: "/processos",
-  validateSearch: validarBuscaDeProcessos,
-  component: function RotaProcessos() {
-    const navegar = processos.useNavigate();
-    const busca = processos.useSearch();
-    return <PaginaDeProcessos busca={busca} aoNavegar={(search) => void navegar({ search })} />;
-  },
-});
-
-// ?contato=<id> abre a aba do cliente; sem ele, a tela do escritório
-const minutonm = createRoute({
-  getParentRoute: () => autenticada,
-  path: "/minutonm",
-  validateSearch: (busca: Record<string, unknown>): { contato?: string } => ({
-    contato: typeof busca.contato === "string" && busca.contato !== "" ? busca.contato : undefined,
-  }),
-  component: function RotaMinutoNM() {
-    const { contato } = minutonm.useSearch();
-    const { usuario } = minutonm.useRouteContext();
-    return <PaginaDoMinutoNM contato={contato} admin={usuario.papel === "admin"} />;
-  },
-});
-
 const agenda = createRoute({
   getParentRoute: () => autenticada,
   path: "/agenda",
@@ -226,15 +147,6 @@ const agenda = createRoute({
   // a volta do Google pode ainda cair aqui: leva o resultado junto
   beforeLoad: ({ search }) => {
     throw redirect({ to: "/conexoes", search: { conexao: search.conexao } });
-  },
-});
-
-const editorDaMinuta = createRoute({
-  getParentRoute: () => autenticada,
-  path: "/minutas/$minutaId",
-  component: function RotaEditorDaMinuta() {
-    const { minutaId } = editorDaMinuta.useParams();
-    return <EditorDaMinuta minutaId={minutaId} />;
   },
 });
 
@@ -251,10 +163,8 @@ export function criarRouter(queryClient: QueryClient) {
         conhecimento,
         chaves,
         avisos,
-        minutonm,
-        processos,
         agenda,
-        editorDaMinuta,
+        ...rotasDoJuridico,
       ]),
     ]),
     context: { queryClient },
