@@ -63,7 +63,7 @@ func (s *stream) servir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.liberar(id.UsuarioID)
-	avisos, cancelar := s.hub.Assinar(id.TenantID)
+	avisos, cancelar := s.hub.Assinar(id.TenantID, id.UsuarioID)
 	defer cancelar()
 	rc := http.NewResponseController(w)
 	// O servidor tem ReadTimeout de 2 min; o stream fica aberto mais que isso.
@@ -148,12 +148,14 @@ func linhaDeRetry() string {
 	return "retry: " + strconv.Itoa(ms) + "\n\n"
 }
 
-// escreverAviso manda só tipo e conversa: o tenant fica no servidor e a tela relê o resto por REST.
+// escreverAviso manda só tipo, conversa e, no chat.digitando e chat.presenca, o usuário: o tenant fica no servidor
+// e a tela relê o resto por REST.
 func escreverAviso(rc *http.ResponseController, w io.Writer, a Aviso) error {
 	dado, err := json.Marshal(struct {
 		Tipo       string      `json:"tipo"`
-		ConversaID pgtype.UUID `json:"conversaId"`
-	}{a.Tipo, a.ConversaID})
+		ConversaID pgtype.UUID `json:"conversaId,omitzero"`
+		UsuarioID  pgtype.UUID `json:"usuarioId,omitzero"`
+	}{a.Tipo, a.ConversaID, a.UsuarioID})
 	if err != nil {
 		return fmt.Errorf("codificar aviso: %w", err)
 	}

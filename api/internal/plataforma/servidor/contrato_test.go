@@ -196,7 +196,7 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	if err != nil {
 		t.Fatal(err)
 	}
-	todas = append(todas, hub.Rotas(t.Context(), usuarios.Validador())...)
+	todas = append(append(todas, hub.Rotas(t.Context(), usuarios.Validador())...), chat.RotasPainel(usuarios.Validador(), pool, usuarios.Nomes, usuarios.IDsDaEquipe, hub)...)
 	todas = append(todas, aviso.Rotas(usuarios.Validador(), pool)...)
 	todas = append(todas, orquestrador.New(pool, conversas).Rotas(usuarios.Validador())...)
 	todas = append(todas, chaves.New(pool, c, nil, http.DefaultClient).Rotas(usuarios.Validador())...)

@@ -11,6 +11,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const abrirDaPasta = `-- name: AbrirDaPasta :one
+INSERT INTO chat_conversas (tenant_id, tipo, nome, descricao, cliente_id, da_pasta, criado_por)
+VALUES ($1, 'grupo', $2, $3, $4, true, $5)
+ON CONFLICT (tenant_id, cliente_id) WHERE da_pasta DO UPDATE SET da_pasta = EXCLUDED.da_pasta
+RETURNING id, (xmax = 0)::boolean AS criada
+`
+
+type AbrirDaPastaParams struct {
+	TenantID  pgtype.UUID
+	Nome      pgtype.Text
+	Descricao pgtype.Text
+	ClienteID pgtype.UUID
+	CriadoPor pgtype.UUID
+}
+
+type AbrirDaPastaRow struct {
+	ID     pgtype.UUID
+	Criada bool
+}
+
+// Item 26: uma por cliente pela UNIQUE parcial; o DO UPDATE sem mudança só faz o RETURNING trazer a que já existe.
+func (q *Queries) AbrirDaPasta(ctx context.Context, arg AbrirDaPastaParams) (AbrirDaPastaRow, error) {
+	row := q.db.QueryRow(ctx, abrirDaPasta,
+		arg.TenantID,
+		arg.Nome,
+		arg.Descricao,
+		arg.ClienteID,
+		arg.CriadoPor,
+	)
+	var i AbrirDaPastaRow
+	err := row.Scan(&i.ID, &i.Criada)
+	return i, err
+}
+
 const abrirDireta = `-- name: AbrirDireta :one
 INSERT INTO chat_conversas (tenant_id, tipo, par_direto, criado_por)
 VALUES ($1, 'direta', $2, $3)
@@ -35,6 +69,22 @@ func (q *Queries) AbrirDireta(ctx context.Context, arg AbrirDiretaParams) (Abrir
 	var i AbrirDiretaRow
 	err := row.Scan(&i.ID, &i.Criada)
 	return i, err
+}
+
+const arquivarConversa = `-- name: ArquivarConversa :exec
+UPDATE chat_conversas SET arquivada_em = coalesce(arquivada_em, now()), atualizada_em = now()
+WHERE tenant_id = $1 AND id = $2
+`
+
+type ArquivarConversaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Item 20: da conversa, para todos; arquivar de novo mantém a primeira data.
+func (q *Queries) ArquivarConversa(ctx context.Context, arg ArquivarConversaParams) error {
+	_, err := q.db.Exec(ctx, arquivarConversa, arg.TenantID, arg.ID)
+	return err
 }
 
 const avisar = `-- name: Avisar :exec
@@ -241,7 +291,7 @@ func (q *Queries) GravarMensagem(ctx context.Context, arg GravarMensagemParams) 
 	return i, err
 }
 
-const incluirParticipantes = `-- name: IncluirParticipantes :exec
+const incluirParticipantes = `-- name: IncluirParticipantes :execrows
 INSERT INTO chat_participantes (tenant_id, conversa_id, usuario_id, admin)
 SELECT $1, $2, u, u = ANY ($3::uuid[])
 FROM unnest($4::uuid[]) AS u
@@ -255,15 +305,18 @@ type IncluirParticipantesParams struct {
 	Usuarios   []pgtype.UUID
 }
 
-// Quem já está fica como está (ON CONFLICT DO NOTHING); admin só para os ids de admins.
-func (q *Queries) IncluirParticipantes(ctx context.Context, arg IncluirParticipantesParams) error {
-	_, err := q.db.Exec(ctx, incluirParticipantes,
+// Quem já está fica como está (ON CONFLICT DO NOTHING); admin só para os ids de admins; devolve quantos entraram.
+func (q *Queries) IncluirParticipantes(ctx context.Context, arg IncluirParticipantesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, incluirParticipantes,
 		arg.TenantID,
 		arg.ConversaID,
 		arg.Admins,
 		arg.Usuarios,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listarMensagens = `-- name: ListarMensagens :many
@@ -381,6 +434,48 @@ func (q *Queries) ParticipantesDaConversa(ctx context.Context, arg Participantes
 	return items, nil
 }
 
+const sairDaConversa = `-- name: SairDaConversa :execrows
+DELETE FROM chat_participantes WHERE tenant_id = $1 AND conversa_id = $2 AND usuario_id = $3
+`
+
+type SairDaConversaParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	UsuarioID  pgtype.UUID
+}
+
+// Item 21: apaga só a minha participação.
+func (q *Queries) SairDaConversa(ctx context.Context, arg SairDaConversaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, sairDaConversa, arg.TenantID, arg.ConversaID, arg.UsuarioID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const silenciarConversa = `-- name: SilenciarConversa :exec
+UPDATE chat_participantes SET silenciado = $1
+WHERE tenant_id = $2 AND conversa_id = $3 AND usuario_id = $4
+`
+
+type SilenciarConversaParams struct {
+	Silenciado bool
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	UsuarioID  pgtype.UUID
+}
+
+// Item 19: por pessoa, só a própria participação.
+func (q *Queries) SilenciarConversa(ctx context.Context, arg SilenciarConversaParams) error {
+	_, err := q.db.Exec(ctx, silenciarConversa,
+		arg.Silenciado,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.UsuarioID,
+	)
+	return err
+}
+
 const souParticipante = `-- name: SouParticipante :one
 SELECT EXISTS (
     SELECT 1 FROM chat_participantes
@@ -400,6 +495,23 @@ func (q *Queries) SouParticipante(ctx context.Context, arg SouParticipanteParams
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const tipoDaConversa = `-- name: TipoDaConversa :one
+SELECT tipo FROM chat_conversas WHERE tenant_id = $1 AND id = $2
+`
+
+type TipoDaConversaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Medição (spec 041, "Valor e medição"): o tipo da conversa vai no evento, nunca o nome.
+func (q *Queries) TipoDaConversa(ctx context.Context, arg TipoDaConversaParams) (string, error) {
+	row := q.db.QueryRow(ctx, tipoDaConversa, arg.TenantID, arg.ID)
+	var tipo string
+	err := row.Scan(&tipo)
+	return tipo, err
 }
 
 const tocarConversa = `-- name: TocarConversa :exec

@@ -11,6 +11,10 @@ import (
 func init() {
 	fabricas["/v1/chat/conversas/{id}/lida"] = chatDoB
 	fabricas["/v1/chat/conversas/{id}/mensagens"] = chatDoB
+	for _, c := range []string{"participantes", "participantes/eu", "silenciado", "arquivar", "digitando"} {
+		fabricas["/v1/chat/conversas/{id}/"+c] = chatDoB // spec 041-C
+	}
+	fabricas["/v1/clientes/{id}/chat"] = clienteDoB
 }
 
 // chatDoB cria tenant, usuário e um grupo do chat do escritório B, com o usuário como participante.
