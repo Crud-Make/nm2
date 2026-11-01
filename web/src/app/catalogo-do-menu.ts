@@ -20,6 +20,7 @@ const LINK_DA_CAIXA = linkOptions({
 });
 const LINK_DA_AGENDA = linkOptions({ to: "/agenda" });
 const LINK_DOS_PROCESSOS = linkOptions({ to: "/processos" });
+const LINK_DA_CONTROLADORIA = linkOptions({ to: "/controladoria" });
 const LINK_DO_MINUTONM = linkOptions({ to: "/minutonm" });
 const LINK_DO_AGENTE = linkOptions({ to: "/agente" });
 const LINK_DO_CONHECIMENTO = linkOptions({ to: "/conhecimento" });
@@ -31,6 +32,7 @@ export type LinkDoMenu =
   | typeof LINK_DA_CAIXA
   | typeof LINK_DA_AGENDA
   | typeof LINK_DOS_PROCESSOS
+  | typeof LINK_DA_CONTROLADORIA
   | typeof LINK_DO_MINUTONM
   | typeof LINK_DO_AGENTE
   | typeof LINK_DO_CONHECIMENTO
@@ -88,7 +90,10 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
     caminho: "/caixa",
   }),
   item("chat", "Chat", "empresarial", "Começo do dia", "chat", false),
-  item("controladoria", "Controladoria", "juridico", "Casos", "controladoria", false),
+  item("controladoria", "Controladoria", "juridico", "Casos", "controladoria", true, {
+    link: LINK_DA_CONTROLADORIA,
+    caminho: "/controladoria",
+  }),
   item("processos", "Processos", "juridico", "Casos", "processos", true, {
     link: LINK_DOS_PROCESSOS,
     caminho: "/processos",

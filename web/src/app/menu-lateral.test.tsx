@@ -55,6 +55,7 @@ function montar({
     routeTree: raiz.addChildren([
       tela("/caixa"),
       tela("/processos"),
+      tela("/controladoria"),
       tela("/minutonm"),
       tela("/agente"),
       tela("/conhecimento"),
@@ -71,7 +72,6 @@ const escondidos = [
   "Meu Painel",
   "Agenda",
   "Chat",
-  "Controladoria",
   "Audiências",
   "Produção Jurídica",
   "Cálculos",
