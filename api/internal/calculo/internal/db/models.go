@@ -306,6 +306,20 @@ type Contato struct {
 	CpfFinal       pgtype.Text
 }
 
+type ContatosFunil struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	ContatoID         pgtype.UUID
+	Triagem           string
+	TriadoPor         pgtype.UUID
+	TriadoPeloSistema bool
+	TriadoEm          pgtype.Timestamptz
+	Motivo            pgtype.Text
+	Palpite           pgtype.Text
+	EtapaID           pgtype.UUID
+	EtapaDesde        pgtype.Timestamptz
+}
+
 type ConteudosMarketing struct {
 	TenantID              pgtype.UUID
 	ID                    pgtype.UUID
@@ -431,6 +445,18 @@ type EscolhasDeAgente struct {
 	Confianca  pgtype.Float4
 	Resultado  string
 	CriadaEm   pgtype.Timestamptz
+}
+
+type EtapasFunil struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	Chave     string
+	Rotulo    string
+	Descricao string
+	Ordem     int32
+	Ativa     bool
+	Propria   bool
+	CriadaEm  pgtype.Timestamptz
 }
 
 type Evento struct {

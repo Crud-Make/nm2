@@ -528,7 +528,7 @@ components:
         ultimaChegadaEm: { type: string, format: date-time }
     EventoWebhook:
       type: string
-      enum: [lead.recebido, mensagem.recebida, mensagem.enviada, reuniao.marcada, reuniao.desmarcada, conversa.passada_humano]
+      enum: [lead.recebido, mensagem.recebida, mensagem.enviada, reuniao.marcada, reuniao.desmarcada, conversa.passada_humano, contato.etapa_mudou]
     DestinoWebhook:
       type: object
       required: [id, nome, url, eventos, ativo]
@@ -1118,6 +1118,51 @@ components:
         marcadoresFaltando: { type: integer, description: "só na criação: quantos [marcador] ficaram" }
         criadoEm: { type: string, format: date-time }
         atualizadoEm: { type: string, format: date-time }
+    # Spec 036-A: funil de vendas (etapas, quadro e mover).
+    EtapaFunil:
+      type: object
+      description: etapa do funil do escritório; a ordem das colunas é a de `ordem` (spec 036, itens 1 a 3)
+      required: [id, chave, rotulo, descricao, ordem, ativa, propria]
+      properties:
+        id: { type: string, format: uuid }
+        chave: { type: string, pattern: "^[a-z][a-z0-9_]{0,39}$" }
+        rotulo: { type: string, minLength: 1, maxLength: 40 }
+        descricao: { type: string, maxLength: 200 }
+        ordem: { type: integer, minimum: 0 }
+        ativa: { type: boolean, description: "desligada sai do quadro sem tirar o contato dela" }
+        propria: { type: boolean, description: "criada pelo escritório (não é de fábrica)" }
+    CartaoFunil:
+      type: object
+      description: lead no quadro (spec 036, item 5); sem foto no NM 2.0, o cartão usa as iniciais
+      required: [contatoId, nome, telefone, etapaId, etapaDesde]
+      properties:
+        contatoId: { type: string, format: uuid }
+        conversaId: { type: string, format: uuid, description: "para ver a conversa e enviar; ausente sem conversa" }
+        nome: { type: string, description: "vazio quando o contato não tem nome: a tela mostra o telefone" }
+        telefone: { type: string, description: "id do contato no canal (o número no WhatsApp)" }
+        responsavel:
+          type: object
+          description: quem assumiu a conversa; ausente enquanto o agente atende
+          required: [id, nome]
+          properties:
+            id: { type: string, format: uuid }
+            nome: { type: string }
+        etapaId: { type: string, format: uuid }
+        etapaDesde: { type: string, format: date-time, description: "última troca de etapa (item 7)" }
+    ColunaFunil:
+      type: object
+      required: [etapa, total, cartoes]
+      properties:
+        etapa: { $ref: "#/components/schemas/EtapaFunil" }
+        total: { type: integer, description: "leads na etapa, sem a busca (item 8)" }
+        cartoes: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/CartaoFunil" } }
+    PosicaoNoFunil:
+      type: object
+      required: [contatoId, etapaId, etapaDesde]
+      properties:
+        contatoId: { type: string, format: uuid }
+        etapaId: { type: string, format: uuid }
+        etapaDesde: { type: string, format: date-time }
   responses:
     Problema:
       description: Erro
@@ -7473,4 +7518,138 @@ paths:
         "204": { description: Apagado }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 036-A: funil de vendas.
+  /v1/etapas-funil:
+    get:
+      operationId: listarEtapasFunil
+      summary: Etapas do escritório na ordem, ligadas e desligadas; sem nenhuma, nascem as 5 de fábrica (spec 036, itens 1 e 2)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: listar_etapas_funil, autonomia: executar, descricao: "Lê as etapas do funil de vendas do escritório, na ordem, com quais estão ligadas", evento: nenhum }
+      responses:
+        "200":
+          description: Etapas
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/EtapaFunil" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: ajustarEtapasFunil
+      summary: Grava a lista inteira de etapas (ordem = posição); chave nova vira etapa própria; nenhuma é apagada (spec 036, Fora do escopo, decisão 11)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório (tela Definições); o agente só lê as etapas"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [etapas]
+              additionalProperties: false
+              properties:
+                etapas:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  description: "todas as etapas existentes, chave única, ao menos uma ligada; faltar uma = 422"
+                  items:
+                    type: object
+                    required: [chave, rotulo, ativa]
+                    additionalProperties: false
+                    properties:
+                      chave: { type: string, pattern: "^[a-z][a-z0-9_]{0,39}$" }
+                      rotulo: { type: string, minLength: 1, maxLength: 40 }
+                      descricao: { type: string, maxLength: 200 }
+                      ativa: { type: boolean }
+      responses:
+        "200":
+          description: Etapas gravadas
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/EtapaFunil" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/funil:
+    get:
+      operationId: verQuadroFunil
+      summary: Quadro do funil, uma coluna por etapa ligada, até 200 cartões cada; a busca filtra os cartões, não os totais (spec 036, itens 2, 4, 5 e 8)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "é a visão da equipe; o agente lê a etapa do contato que atende e move pela ferramenta mover_etapa_funil"
+      parameters:
+        - { name: busca, in: query, description: "nome ou telefone; acima de 100 caracteres = 400", schema: { type: string, maxLength: 100 } }
+      responses:
+        "200":
+          description: Colunas na ordem das etapas
+          content:
+            application/json:
+              schema: { type: object, required: [colunas], properties: { colunas: { type: array, items: { $ref: "#/components/schemas/ColunaFunil" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/etapa-funil:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: moverEtapaFunil
+      summary: Move o lead de etapa se a de origem ainda é a atual; mesma etapa ou pedido repetido devolvem a posição (spec 036, itens 6, 7 e 11, cenário 35)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: { ferramenta: mover_etapa_funil, autonomia: executar, descricao: "Move o lead de etapa do funil quando a conversa mostra o passo (ex.: mandou o documento)", evento: contato.etapa_mudou.v1 }
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [de, para]
+              additionalProperties: false
+              properties:
+                de: { type: string, format: uuid, description: "etapa em que a tela viu o cartão" }
+                para: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Onde o contato ficou
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PosicaoNoFunil" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Este contato já mudou de etapa: o quadro relê (item 11)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }

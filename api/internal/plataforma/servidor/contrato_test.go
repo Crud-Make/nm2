@@ -30,6 +30,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/Crud-Make/nm2/api/internal/funil"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/marketing"
 	"github.com/Crud-Make/nm2/api/internal/midia"
@@ -137,7 +138,7 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	todas = append(todas, conversas.RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
 	todas = append(todas, conversas.RotasEnvio(usuarios.Validador(), nil)...)
 	todas = append(todas, processo.Rotas(usuarios.Validador(), pool, nil)...)
-	todas = append(todas, contato.Rotas(usuarios.Validador(), pool)...)
+	todas = append(todas, append(contato.Rotas(usuarios.Validador(), pool), funil.Rotas(usuarios.Validador(), pool)...)...)
 	todas = append(todas, controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 	todas = append(todas, producao.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 	todas = append(todas, append(audiencia.Rotas(usuarios.Validador(), pool), tarefa.Rotas(usuarios.Validador(), pool, tarefa.Donos{Nomes: usuarios.Nomes})...)...)
