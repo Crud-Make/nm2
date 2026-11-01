@@ -1058,6 +1058,15 @@ components:
         id: { type: string, format: uuid }
         nome: { type: string }
         papel: { type: string, enum: [admin, gestor, atendente] }
+    Convite:
+      type: object
+      required: [id, email, papel, expiraEm]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        papel: { type: string, enum: [admin, gestor, atendente] }
+        expiraEm: { type: string, format: date-time }
+        link: { type: string, description: "caminho relativo à origem da tela (/convite#<token>); só no 201, uma vez" }
     TipoProducao:
       type: string
       description: aba da Produção Jurídica (spec 034, cenário 1)
@@ -6968,6 +6977,96 @@ paths:
                 properties:
                   itens: { type: array, items: { $ref: "#/components/schemas/UsuarioDaEquipe" } }
         "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/convites:
+    post:
+      operationId: convidar
+      summary: Convida alguém para o escritório; o link de uso único (72 h) sai só na criação (spec 040-B, itens 8, 10 e 14-16)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/hora por tenant", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dar acesso ao sistema é decisão de pessoa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, email]
+              properties:
+                nome: { type: string, maxLength: 120 }
+                email: { type: string, maxLength: 254, description: "sem diferença de caixa; precisa ter @" }
+                papel: { type: string, enum: [admin, gestor, atendente], default: atendente }
+            example: { nome: Gate, email: convidado-do-gate@exemplo.invalid, papel: atendente }
+      responses:
+        "201":
+          description: Convite novo; link só aqui
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Convite" }
+        "200":
+          description: Já havia convite vivo para o e-mail; volta ele, sem link
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Convite" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Já existe uma conta com esse email
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/convites/aceitar:
+    post:
+      operationId: aceitarConvite
+      summary: Cria a conta com a senha escolhida, gasta o convite e abre a sessão (cookie, como o login); o tenant vem do convite
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: nenhum
+      x-limites: { rate-limit: "10/min por ip", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: credencial humana
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, senha]
+              properties:
+                token: { type: string, description: "o que vem depois de # no link" }
+                senha: { type: string, description: "de 8 a 128 caracteres, diferente do e-mail" }
+            example: { token: token-que-nao-existe, senha: senha-do-gate-123 }
+      responses:
+        "200":
+          description: Conta criada e sessão aberta
+          headers:
+            Set-Cookie: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Eu" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Já existe uma conta com esse email (nasceu depois do convite); o convite segue sem uso
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "410":
+          description: "Este convite não vale mais. Peça outro ao administrador. (vencido, usado ou desconhecido; não diz qual)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clientes:
     get:
