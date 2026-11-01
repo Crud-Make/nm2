@@ -29,9 +29,9 @@ Esta é para uma função solta do NM ONE dentro de tela que o NM 2.0 já tem. M
    - o que depende de peça que não existe (IA da fase 2, UAZAPI, Supabase) vai para "Fora do escopo" com o motivo.
 4. **Uma pergunta só, e só se mudar o banco ou o produto** (AskUserQuestion, até 4 itens, recomendada primeiro):
    ex.: "uma conversa por número?", "setor agora ou com a IA?". Detalhe técnico é padrão proposto, não pergunta.
-5. **Mostrar o resumo** (5 linhas) e o caminho da spec; pedir o "aprovado".
-6. **Aprovado:** marcar `- **Status:** aprovada pelo Thiago em DD/MM/AAAA` com a frase dele, abrir o PR da spec e
-   rodar o `/feature-pequena` (ou a `entregar-feature`, se for grande) na hora.
+5. **Mostrar o resumo** (5 linhas) e o caminho da spec.
+6. **Status `migração do NM ONE`** (Thiago, 01/11/2026: migração não espera "aprovado"): abrir o PR da spec e rodar o
+   `/feature-pequena` (ou a `entregar-feature`, se for grande) na hora. Só o que **não existe no NM ONE** pede o "aprovado".
 
 ## Proibido
 

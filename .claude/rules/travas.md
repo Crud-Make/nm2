@@ -5,7 +5,7 @@ Antes de abrir PR de código, rode o agente `revisor-brigador` (`.claude/agents/
 
 | Trava | Onde | Barra |
 |---|---|---|
-| Trava do PR | hook + CI (`scripts/trava-pr.sh`) | PR sem "Riscos e impactos"; código de feature sem spec aprovada pelo Thiago; PR na API sem "Integração agêntica" ou sem os 4 níveis do gate |
+| Trava do PR | hook + CI (`scripts/trava-pr.sh`) | PR sem "Riscos e impactos"; código de feature sem spec aprovada pelo Thiago (ou de migração do NM ONE); PR na API sem "Integração agêntica" ou sem os 4 níveis do gate |
 | Trava da main | hook (`trava-git.sh`) | `git push` para a `main` |
 | Trava do merge | hook (`trava-merge.sh`) + `scripts/gate-merge.sh` | `gh pr merge` direto ou pela API; merge com check `fail`, `pending` ou sem check |
 | Gates da entrega | `scripts/gate-spec.sh`, `gate-lint.sh` (skill `entregar-feature`) | Agente lançado com spec fora da `main` ou não aprovada; QA com lint sujo |

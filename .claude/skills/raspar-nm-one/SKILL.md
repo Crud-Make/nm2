@@ -7,7 +7,7 @@ description: Use para converter um módulo do NM ONE (a tela do Pedro, que vira 
 
 Thiago (29/10/2026): "a raspagem já faça uma skill seguindo as regras". A raspagem é **script**, igual toda vez; o
 julgamento (o que vale trazer, como fica no NM 2.0) vem depois, do consultor e da spec. Spec e código seguem a
-`entregar-feature`; esta skill termina na spec pedindo o "aprovado".
+`entregar-feature`; esta skill termina na spec com status `migração do NM ONE` (sem esperar "aprovado", Thiago 01/11/2026).
 
 Esta é para o **módulo inteiro**, tela incluída (decisão 015). Uma função solta do NM ONE dentro de tela que já
 existe no NM 2.0 segue pela `trazer-do-nm-one`.
@@ -48,7 +48,7 @@ existe no NM 2.0 segue pela `trazer-do-nm-one`.
    - **Fora do escopo:** o que a raspagem marcou como **sai** (UAZAPI, `ai-sales-agent`) e o que depende de outro
      módulo ainda não convertido.
 7. **Mostrar ao Thiago** o resumo em 5 linhas, o caminho da spec e o tamanho (arquivos, tabelas, edge functions);
-   pedir o "aprovado". Aprovado: marcar a spec, abrir o PR dela e seguir pela `entregar-feature` (`gate-spec.sh`).
+   marcar `- **Status:** migração do NM ONE`, abrir o PR dela e seguir na hora pela `entregar-feature` (`gate-spec.sh`).
    O `INDICE.md` e a raspagem do módulo vão no PR da spec, gerados de novo do commit do NM ONE daquele dia.
 
 ## Proibido
