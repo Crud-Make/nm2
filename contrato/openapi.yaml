@@ -661,6 +661,43 @@ components:
         texto: { type: string }
         autor: { $ref: "#/components/schemas/Responsavel" }
         criadaEm: { type: string, format: date-time }
+    # Spec 038-A (Financeiro): dinheiro sempre em centavos inteiros (int64), nunca fração.
+    FormaHonorario: { type: string, enum: [avista, parcelado, exito] }
+    Honorario:
+      type: object
+      description: honorário do contato com as parcelas em ordem (spec 038, itens 1 a 8)
+      required: [id, contato, descricao, valorTotalCentavos, forma, situacao, criadoEm, parcelas]
+      properties:
+        id: { type: string, format: uuid }
+        contato:
+          type: object
+          required: [id, nome]
+          properties:
+            id: { type: string, format: uuid }
+            nome: { type: string }
+            telefone: { type: string, description: "número do WhatsApp; ausente em outro canal" }
+        clienteId: { type: string, format: uuid, description: "pasta do cliente (clientes_contatos); ausente sem pasta" }
+        descricao: { type: string }
+        valorTotalCentavos: { type: integer, format: int64 }
+        forma: { $ref: "#/components/schemas/FormaHonorario" }
+        situacao: { type: string, enum: [ativo, quitado, cancelado] }
+        observacao: { type: string }
+        criadoPor: { $ref: "#/components/schemas/Responsavel" }
+        criadoEm: { type: string, format: date-time }
+        parcelas: { type: array, items: { $ref: "#/components/schemas/ParcelaHonorario" }, description: "vazia no êxito" }
+    ParcelaHonorario:
+      type: object
+      required: [id, numero, valorCentavos, vencimento, situacao, vencida]
+      properties:
+        id: { type: string, format: uuid }
+        numero: { type: integer }
+        valorCentavos: { type: integer, format: int64 }
+        vencimento: { type: string, format: date }
+        situacao: { type: string, enum: [aberta, paga, cancelada] }
+        vencida: { type: boolean, description: "aberta com vencimento antes de hoje em São Paulo; calculado, nunca gravado (item 6)" }
+        pagoEm: { type: string, format: date-time }
+        baixadoPor: { $ref: "#/components/schemas/Responsavel" }
+        cobradoEm: { type: string, format: date-time }
     Proposta:
       type: object
       description: proposta do Orquestrador, que só executa com aprovação (spec 044, cenários 3 a 7)
@@ -7036,4 +7073,171 @@ paths:
         "204": { description: Apagado }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 038-A (Financeiro): honorários e parcelas. Dinheiro só se move por pessoa: baixar, desfazer e cancelar são nao.
+  /v1/honorarios:
+    get:
+      operationId: listarHonorarios
+      summary: Honorários do escritório com as parcelas, mais novos primeiro, filtrados por busca, cliente ou contato (spec 038, itens 5 e 6)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: { ferramenta: consultar_honorarios, autonomia: executar, descricao: "Lê os honorários e as parcelas em aberto do contato da conversa para responder ao cliente", evento: nenhum }
+      parameters:
+        - { name: busca, in: query, description: "parte da descrição ou do nome do contato", schema: { type: string, maxLength: 200 } }
+        - { name: cliente, in: query, description: "id da pasta do cliente (031)", schema: { type: string, format: uuid } }
+        - { name: contato, in: query, schema: { type: string, format: uuid } }
+        - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Até 50 por página
+          content:
+            application/json:
+              schema: { type: object, required: [itens, total], properties: { itens: { type: array, items: { $ref: "#/components/schemas/Honorario" } }, total: { type: integer, format: int64 } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarHonorario
+      summary: Cria o honorário e as parcelas numa transação; repetir a Idempotency-Key devolve o mesmo (spec 038, itens 1 a 4)
+      description: "Parcelas iguais em centavos com a sobra na última; vencimentos mensais, o dia que não existe cai no último do mês. avista = 1 parcela; exito = nenhuma (parcelas e primeiroVencimento ignorados)."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: contrato de honorário é combinado por pessoa (spec 038, Contrato)
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contatoId, descricao, valorTotalCentavos, forma]
+              additionalProperties: false
+              properties:
+                contatoId: { type: string, format: uuid }
+                descricao: { type: string, minLength: 1, maxLength: 500 }
+                valorTotalCentavos: { type: integer, format: int64, minimum: 1 }
+                forma: { $ref: "#/components/schemas/FormaHonorario" }
+                parcelas: { type: integer, minimum: 1, maximum: 120, description: "obrigatório no parcelado" }
+                primeiroVencimento: { type: string, format: date, description: "obrigatório salvo no êxito" }
+                observacao: { type: string, maxLength: 2000 }
+            example: { contatoId: "00000000-0000-0000-0000-000000000000", descricao: "Ação previdenciária", valorTotalCentavos: 100000, forma: parcelado, parcelas: 3, primeiroVencimento: "2027-01-31" }
+      responses:
+        "201":
+          description: Criado (ou o já criado com esta chave)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Honorario" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Contato fora do escritório", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Valor ≤ 0, parcelas fora de 1 a 120, vencimento ausente ou descrição vazia; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/honorarios/{id}/cancelar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelarHonorario
+      summary: Cancela o honorário e as parcelas abertas, sem apagar; as pagas ficam (spec 038, item 8)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dinheiro só se move por pessoa (spec 038, Contrato)
+      responses:
+        "200":
+          description: Cancelado (repetir devolve o mesmo)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Honorario" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Honorário quitado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/parcelas/{id}/baixar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: baixarParcela
+      summary: Baixa manual da parcela aberta ("pagou sem mandar comprovante"); grava quem baixou e quita o honorário sem parcela aberta (spec 038, item 7)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dinheiro só se move por pessoa (spec 038, Contrato)
+      responses:
+        "200":
+          description: Honorário com a parcela baixada; publica parcela.baixada.v1
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Honorario" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Parcela já paga ou cancelada, ou honorário cancelado; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/parcelas/{id}/reabrir:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: reabrirParcela
+      summary: Desfaz a baixa; o honorário quitado volta a ativo (spec 038, item 7)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dinheiro só se move por pessoa (spec 038, Contrato)
+      responses:
+        "200":
+          description: Honorário com a parcela de novo em aberto
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Honorario" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Parcela já em aberto ou cancelada, ou honorário cancelado; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/parcelas/{id}/cancelar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelarParcela
+      summary: Cancela a parcela não paga, sem apagar (spec 038, item 8)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dinheiro só se move por pessoa (spec 038, Contrato)
+      responses:
+        "200":
+          description: Honorário com a parcela cancelada (repetir devolve o mesmo)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Honorario" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Parcela paga ou honorário cancelado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }

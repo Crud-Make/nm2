@@ -136,6 +136,11 @@ var fabricas = map[string]fabrica{
 	"/v1/modelos-producao/{id}":          modeloProducaoDoB,
 	"/v1/modelos-producao/{id}/favorito": modeloProducaoDoB,
 	"/v1/documentos-producao/{id}":       documentoProducaoDoB,
+	// Spec 038-A: baixar, desfazer e cancelar do B dão 404 sem mexer no dinheiro.
+	"/v1/honorarios/{id}/cancelar": honorarioDoB,
+	"/v1/parcelas/{id}/baixar":     parcelaDoB,
+	"/v1/parcelas/{id}/reabrir":    parcelaDoB,
+	"/v1/parcelas/{id}/cancelar":   parcelaDoB,
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {
