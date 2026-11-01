@@ -39,7 +39,7 @@ func (m *Modulo) LerSemana(ctx context.Context, tenant pgtype.UUID, s Semana) (R
 	if motivo != "" {
 		resultado = "erro"
 	}
-	slog.InfoContext(ctx, "bi.leitura.pedida", "tenant_id", tenant.String(), "resultado", resultado)
+	slog.InfoContext(ctx, "bi_leitura_pedida", "tenant_id", tenant.String(), "resultado", resultado)
 	return ResultadoLeitura{Relatorio: rel, Leitura: leitura, ErroLeitura: motivo}, nil
 }
 

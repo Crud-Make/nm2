@@ -53,6 +53,8 @@ func (m *Modulo) semanaHTTP(w http.ResponseWriter, r *http.Request) {
 		falhar(w, r, "relatório da semana", err)
 		return
 	}
+	// Evento de medição da spec 039 (Valor e medição): sem dado pessoal.
+	slog.InfoContext(r.Context(), "bi_semana_aberta", "tenant_id", tenant.String(), "semana", s.Data())
 	responder(w, rel)
 }
 
