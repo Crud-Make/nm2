@@ -60,7 +60,7 @@ describe("aba Conteúdo", () => {
     servidor.use(lista([]));
     montar();
     expect(await screen.findByText("Nenhum conteúdo anotado ainda.")).toBeTruthy();
-    expect(screen.getByText(/Anote a primeira no botão/)).toBeTruthy();
+    expect(screen.getByText(/As ideias anotadas aparecem aqui/)).toBeTruthy();
     expect(screen.getByText("Por que não existe campo de preço aqui")).toBeTruthy();
     expect(screen.queryByLabelText(/preço|promoção|oferta/i)).toBeNull();
   });
