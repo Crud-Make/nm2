@@ -46,8 +46,33 @@ export function useEnviarMensagem() {
   return useMutation({ mutationFn: enviar });
 }
 
-// o 409 diz no title se faltou assumir ou se a janela de 24 h fechou (spec 005)
-export function janelaFechada(erro: unknown): boolean {
+export type Conversa =
+  paths["/v1/conversas/{id}"]["get"]["responses"]["200"]["content"]["application/json"];
+
+async function lerConversa(conversaId: string) {
+  return exigir(
+    await cliente.GET("/v1/conversas/{id}", { params: { path: { id: conversaId } } }),
+    "ver a conversa",
+  );
+}
+
+// a janela decide antes do envio se só template sai
+export function useConversa(conversaId: string | undefined) {
+  return useQuery({
+    queryKey: ["funil", "conversa", conversaId],
+    queryFn: () => lerConversa(conversaId ?? ""),
+    enabled: conversaId !== undefined,
+  });
+}
+
+// janelaAbertaAte no passado ou ausente: janela de 24 h fechada (contrato, ConversaResumo)
+export function janelaFechada(conversa: Conversa, agora = Date.now()): boolean {
+  const ate = conversa.janelaAbertaAte;
+  return ate === undefined || Date.parse(ate) <= agora;
+}
+
+// reserva: a janela fechou entre a leitura e o envio; o 409 diz no title (spec 005)
+export function recusaPorJanela(erro: unknown): boolean {
   return ehStatus(erro, 409) && erro instanceof ErroDaApi && /janela/i.test(erro.titulo ?? "");
 }
 

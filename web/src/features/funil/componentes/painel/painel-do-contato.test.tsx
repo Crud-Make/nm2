@@ -37,8 +37,14 @@ const pronto: ParecerContato = {
   },
 };
 
-function parecer(corpo: ParecerContato) {
-  servidor.use(http.get("*/v1/contatos/:id/parecer", () => HttpResponse.json(corpo)));
+function parecer(corpo: ParecerContato, janelaAbertaAte?: string) {
+  const aberta = janelaAbertaAte ?? new Date(Date.now() + 3_600_000).toISOString();
+  servidor.use(
+    http.get("*/v1/contatos/:id/parecer", () => HttpResponse.json(corpo)),
+    http.get("*/v1/conversas/:id", () =>
+      HttpResponse.json({ id: CONVERSA, janelaAbertaAte: aberta }),
+    ),
+  );
 }
 
 function EscolherTemplate({ conversaId }: { conversaId: string }) {
@@ -107,19 +113,6 @@ describe("PainelDoContato", () => {
     ).toBeTruthy();
   });
 
-  it("janela fechada oferece o template da conversa", async () => {
-    parecer(pronto);
-    servidor.use(
-      http.post("*/v1/conversas/:id/mensagens", () =>
-        HttpResponse.json({ title: "janela de 24 h fechada" }, { status: 409 }),
-      ),
-    );
-    montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Enviar mensagem" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Enviar template" }));
-    expect(screen.getByText(`Escolher template de ${CONVERSA}`)).toBeTruthy();
-  });
-
   it("sem mensagem sugerida, a caixa pede que escreva", async () => {
     parecer({ ...pronto, parecer: { ...pronto.parecer!, mensagemSugerida: "" } });
     montar();
@@ -149,5 +142,38 @@ describe("PainelDoContato", () => {
     const { aoFechar } = montar();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(aoFechar).toHaveBeenCalled();
+  });
+});
+
+describe("PainelDoContato, janela de 24 h", () => {
+  it("janela fechada pela conversa oferece o template sem chamar o envio", async () => {
+    parecer(pronto, new Date(Date.now() - 60_000).toISOString());
+    let chamou = false;
+    servidor.use(
+      http.post("*/v1/conversas/:id/mensagens", () => {
+        chamou = true;
+        return HttpResponse.json({}, { status: 201 });
+      }),
+    );
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Enviar template" }));
+    expect(screen.getByText(`Escolher template de ${CONVERSA}`)).toBeTruthy();
+    const enviar = screen.getByRole("button", { name: "Enviar mensagem" });
+    expect(enviar.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(enviar);
+    expect(chamou).toBe(false);
+  });
+
+  it("409 de janela, como reserva, oferece o template da conversa", async () => {
+    parecer(pronto);
+    servidor.use(
+      http.post("*/v1/conversas/:id/mensagens", () =>
+        HttpResponse.json({ title: "janela de 24 h fechada" }, { status: 409 }),
+      ),
+    );
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Enviar mensagem" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Enviar template" }));
+    expect(screen.getByText(`Escolher template de ${CONVERSA}`)).toBeTruthy();
   });
 });

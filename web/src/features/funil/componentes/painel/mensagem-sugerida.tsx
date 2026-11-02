@@ -2,7 +2,13 @@ import { useRef, useState } from "react";
 
 import { Button } from "@/ui/button";
 
-import { janelaFechada, textoDoEnvio, useEnviarMensagem } from "../../api/parecer";
+import {
+  janelaFechada,
+  recusaPorJanela,
+  textoDoEnvio,
+  useConversa,
+  useEnviarMensagem,
+} from "../../api/parecer";
 import type { Template } from "./painel-do-contato";
 
 interface Props {
@@ -13,6 +19,8 @@ interface Props {
 
 export function MensagemSugerida({ inicial, conversaId, template }: Props) {
   const { texto, mudar, enviar, envio } = useEnvioSugerido(inicial, conversaId);
+  const conversa = useConversa(conversaId);
+  const fechada = conversa.data !== undefined && janelaFechada(conversa.data);
   return (
     <section className="space-y-2">
       <label htmlFor="mensagem-sugerida" className="text-xs font-medium text-muted-foreground">
@@ -23,7 +31,11 @@ export function MensagemSugerida({ inicial, conversaId, template }: Props) {
         <Button
           className="h-8"
           disabled={
-            conversaId === undefined || texto.trim() === "" || envio.isPending || envio.isSuccess
+            conversaId === undefined ||
+            fechada ||
+            texto.trim() === "" ||
+            envio.isPending ||
+            envio.isSuccess
           }
           onClick={enviar}
         >
@@ -31,7 +43,7 @@ export function MensagemSugerida({ inicial, conversaId, template }: Props) {
         </Button>
         <Retorno estado={envio.status} erro={envio.error} />
       </div>
-      {conversaId !== undefined && janelaFechada(envio.error) && (
+      {conversaId !== undefined && (fechada || recusaPorJanela(envio.error)) && (
         <OfertaDeTemplate conversaId={conversaId} template={template} />
       )}
     </section>
