@@ -54,6 +54,7 @@ function montar({
   const router = createRouter({
     routeTree: raiz.addChildren([
       tela("/caixa"),
+      tela("/chat"),
       tela("/processos"),
       tela("/controladoria"),
       tela("/audiencias"),
@@ -76,7 +77,6 @@ function montar({
 const escondidos = [
   "Meu Painel",
   "Agenda",
-  "Chat",
   "Funil de Vendas",
   "Financeiro",
   "Business Intelligence",
@@ -118,6 +118,7 @@ describe("Menu lateral do NM ONE", () => {
     expect(screen.queryByRole("link", { name: "Processos" })).toBeNull();
     expect(screen.queryByRole("link", { name: "MinutoNM" })).toBeNull();
     expect(screen.getByRole("link", { name: "Caixa de entrada" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Chat" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Equipe" })).toBeTruthy();
     expect(screen.getByText("Gestão")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Marketing e Vendas" })).toBeTruthy();
