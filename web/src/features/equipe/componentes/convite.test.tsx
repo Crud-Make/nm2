@@ -42,6 +42,14 @@ describe("adicionar colaborador", () => {
     expect(screen.queryByRole("button", { name: "Adicionar colaborador" })).toBeNull();
   });
 
+  it("abre com foco no nome e Esc fecha", () => {
+    abrirModal();
+    const nome = screen.getByLabelText("Nome");
+    expect(document.activeElement).toBe(nome);
+    fireEvent.keyDown(nome, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("valida nome e email antes de chamar a API", () => {
     abrirModal();
     preencher("", "x@y");

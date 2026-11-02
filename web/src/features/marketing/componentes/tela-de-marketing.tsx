@@ -56,7 +56,7 @@ function AvisoDaEtica() {
   );
 }
 
-export function TelaDeMarketing() {
+export function TelaDeMarketing(p: { euId: string; admin: boolean }) {
   const [aba, setAba] = useState<Aba>("conteudo");
   const titulo = aba === "origem" ? "De onde vêm" : "Indicações";
   return (
@@ -66,7 +66,7 @@ export function TelaDeMarketing() {
       <div role="tabpanel" className="space-y-4">
         {aba === "conteudo" ? (
           <>
-            <PainelConteudo />
+            <PainelConteudo euId={p.euId} admin={p.admin} />
             <AvisoDaEtica />
           </>
         ) : (

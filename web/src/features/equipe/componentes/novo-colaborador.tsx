@@ -51,6 +51,7 @@ export function NovoColaborador({ aoFechar }: { aoFechar: () => void }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
       <div
+        onKeyDown={(evento) => evento.key === "Escape" && aoFechar()}
         role="dialog"
         aria-modal="true"
         aria-labelledby="titulo-novo-colaborador"
@@ -106,7 +107,7 @@ function Campos({ msg }: { msg: (campo: Campo) => string | undefined }) {
   return (
     <>
       <Rotulado rotulo="Nome" erro={msg("nome")}>
-        <Input name="nome" maxLength={120} aria-invalid={msg("nome") !== undefined} />
+        <Input name="nome" autoFocus maxLength={120} aria-invalid={msg("nome") !== undefined} />
       </Rotulado>
       <Rotulado rotulo="Email" erro={msg("email")}>
         <Input

@@ -2,10 +2,11 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createRoute, createRouter, redirect, useNavigate } from "@tanstack/react-router";
 
 import { CaixaDeEntrada, validarBusca, type FiltrosDaCaixa } from "@/features/caixa-de-entrada";
+import { TelaDoChat } from "@/features/chat";
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
 import { TelaDaAgenda } from "@/features/agenda";
-import { AceitarConvite, TelaDaEquipe } from "@/features/equipe";
-import { opcoesSessao } from "@/features/login";
+import { TelaDaEquipe } from "@/features/equipe";
+import { TelaDoFinanceiro } from "@/features/financeiro";
 import { TelaDeConexoes } from "@/features/conexoes";
 import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeDestinos } from "@/features/webhook-de-saida";
@@ -15,11 +16,12 @@ import { TelaDoAgente, validarBuscaDoAgente, type BuscaDoAgente } from "@/featur
 import { TelaDoConhecimento } from "@/features/conhecimento";
 import { TelaDeChaves } from "@/features/chaves";
 import { CentralDeAvisos } from "@/features/avisos";
+import { TelaDoFunil } from "@/features/funil";
 
 import { ErroDaRota } from "./erro-da-rota";
 import { decisaoDaProposta, faixaDaConversa } from "./juntar-propostas";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
-import { autenticada, login, raiz } from "./rota-autenticada";
+import { autenticada, convite, login, raiz } from "./rota-autenticada";
 import { rotasDoEmpresarial } from "./rotas-do-empresarial";
 import { rotasDoJuridico } from "./rotas-do-juridico";
 
@@ -55,6 +57,15 @@ const caixa = createRoute({
 });
 
 // a volta do Google cai em /conexoes?conexao=ok ou ?conexao=erro (contrato, retornoGoogle)
+
+const chat = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/chat",
+  component: function RotaChat() {
+    const { usuario } = chat.useRouteContext();
+    return <TelaDoChat euId={usuario.id} />;
+  },
+});
 
 const conexoes = createRoute({
   getParentRoute: () => autenticada,
@@ -150,6 +161,21 @@ const avisos = createRoute({
   },
 });
 
+const funil = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/funil-vendas",
+  component: function RotaDoFunil() {
+    const navegar = useNavigate();
+    return (
+      <TelaDoFunil
+        aoVerConversa={(conversaId) =>
+          void navegar({ to: "/caixa", search: { aba: "todas", conversa: conversaId } })
+        }
+      />
+    );
+  },
+});
+
 const equipe = createRoute({
   getParentRoute: () => autenticada,
   path: "/equipe",
@@ -159,23 +185,10 @@ const equipe = createRoute({
   },
 });
 
-// pública: o token vem depois do # (nunca chega a servidor nem a log); o aceite já abre a sessão
-const convite = createRoute({
-  getParentRoute: () => raiz,
-  path: "/convite",
-  component: function RotaConvite() {
-    const navegar = useNavigate();
-    const { queryClient } = convite.useRouteContext();
-    return (
-      <AceitarConvite
-        token={window.location.hash.slice(1)}
-        aoEntrar={(eu) => {
-          queryClient.setQueryData(opcoesSessao.queryKey, eu);
-          void navegar({ to: "/caixa", search: { aba: "fila" } });
-        }}
-      />
-    );
-  },
+const financeiro = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/financeiro",
+  component: TelaDoFinanceiro,
 });
 
 const agenda = createRoute({
@@ -196,6 +209,8 @@ export function criarRouter(queryClient: QueryClient) {
       autenticada.addChildren([
         inicio,
         caixa,
+        funil,
+        chat,
         conexoes,
         templates,
         agente,
@@ -203,6 +218,7 @@ export function criarRouter(queryClient: QueryClient) {
         chaves,
         avisos,
         equipe,
+        financeiro,
         agenda,
         ...rotasDoJuridico,
         ...rotasDoEmpresarial,
