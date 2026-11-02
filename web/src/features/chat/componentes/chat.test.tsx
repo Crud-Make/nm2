@@ -257,4 +257,26 @@ describe("conversa aberta", () => {
       "Não foi possível carregar as mensagens",
     );
   });
+
+  it("reenvia com o mesmo idCliente depois de falha", async () => {
+    const ids: string[] = [];
+    servidor.use(
+      http.post("*/v1/chat/conversas/:id/mensagens", async ({ request }) => {
+        const body = (await request.json()) as { idCliente?: unknown };
+        ids.push(textoDe(body.idCliente));
+        if (ids.length === 1) return HttpResponse.error();
+        return new HttpResponse(null, { status: 503 });
+      }),
+    );
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: /Ana Lima/ }));
+    const campo = await screen.findByLabelText("Mensagem");
+    fireEvent.change(campo, { target: { value: "Pode deixar" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    await waitFor(() => expect(ids).toHaveLength(1));
+    await screen.findByText("A mensagem não foi enviada. Tente de novo.");
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    await waitFor(() => expect(ids).toHaveLength(2));
+    expect(ids[1]).toBe(ids[0]);
+  });
 });

@@ -116,13 +116,20 @@ function Historico({ id, euId }: { id: string; euId: string }) {
 function useEscrever(id: string) {
   const [texto, setTexto] = useState("");
   const enviar = useEnviarTexto(id);
+  // o mesmo texto reenviado depois de falha leva o mesmo idCliente: o servidor não duplica
+  const pendente = useRef<{ texto: string; idCliente: string }>(undefined);
   function mandar() {
     const limpo = texto.trim();
     if (limpo === "" || enviar.isPending) return;
-    enviar.mutate(
-      { texto: limpo, idCliente: crypto.randomUUID() },
-      { onSuccess: () => setTexto("") },
-    );
+    if (pendente.current?.texto !== limpo) {
+      pendente.current = { texto: limpo, idCliente: crypto.randomUUID() };
+    }
+    enviar.mutate(pendente.current, {
+      onSuccess: () => {
+        pendente.current = undefined;
+        setTexto("");
+      },
+    });
   }
   function aoTeclar(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey) {
