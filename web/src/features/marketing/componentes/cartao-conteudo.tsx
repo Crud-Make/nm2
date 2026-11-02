@@ -49,6 +49,7 @@ function Faixa({ conteudo }: { conteudo: Conteudo }) {
 interface AcoesProps {
   conteudo: Conteudo;
   movendo: boolean;
+  aoEditar: () => void;
   aoMover: (situacao: Situacao) => void;
 }
 
@@ -71,6 +72,9 @@ function Acoes(p: AcoesProps) {
   return (
     <div className="flex shrink-0 flex-col items-end gap-1">
       <span className={`text-[10px] ${TOM[c.situacao]}`}>{SITUACOES[c.situacao]}</span>
+      <Button variante="fantasma" className="h-7 px-2 text-xs" onClick={p.aoEditar}>
+        Editar
+      </Button>
       <Passos conteudo={c} movendo={p.movendo} aoMover={p.aoMover} />
       {c.situacao !== "arquivado" && (
         <Button

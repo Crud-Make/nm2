@@ -60,7 +60,7 @@ describe("aba Conteúdo", () => {
     servidor.use(lista([]));
     montar();
     expect(await screen.findByText("Nenhum conteúdo anotado ainda.")).toBeTruthy();
-    expect(screen.getByText(/As ideias anotadas aparecem aqui/)).toBeTruthy();
+    expect(screen.getByText(/Anote a primeira em "Anotar conteúdo"/)).toBeTruthy();
     expect(screen.getByText("Por que não existe campo de preço aqui")).toBeTruthy();
     expect(screen.queryByLabelText(/preço|promoção|oferta/i)).toBeNull();
   });
@@ -117,7 +117,76 @@ describe("aba Conteúdo", () => {
   });
 });
 
+describe("anotar, editar e mover", () => {
+  it("sem título avisa e não chama a API", async () => {
+    servidor.use(lista([]));
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Anotar conteúdo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Anotar" }));
+    expect(screen.getByText("Dê um nome ao conteúdo.")).toBeTruthy();
+  });
+
+  it("anota com Idempotency-Key e, se falhar, repete a mesma chave com o texto", async () => {
+    const itens: Conteudo[] = [];
+    const chaves: Array<string | null> = [];
+    let falhas = 0;
+    servidor.use(
+      http.get("*/v1/conteudos-marketing", () =>
+        HttpResponse.json({ itens: [...itens], total: itens.length }),
+      ),
+      http.post("*/v1/conteudos-marketing", async ({ request }) => {
+        chaves.push(request.headers.get("Idempotency-Key"));
+        falhas += 1;
+        if (falhas === 1) return new HttpResponse(null, { status: 500 });
+        const dados = await corpo(request);
+        const novo = conteudo({ titulo: String(dados.titulo) });
+        itens.push(novo);
+        return HttpResponse.json(novo, { status: 201 });
+      }),
+    );
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Anotar conteúdo" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Sobre o que é" }), {
+      target: { value: "Pensão por morte" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Anotar" }));
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Não foi possível salvar. Tente de novo.",
+    );
+    expect(screen.getByRole("textbox", { name: "Sobre o que é" })).toHaveProperty(
+      "value",
+      "Pensão por morte",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Anotar" }));
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Conteúdo anotado");
+    expect(chaves).toHaveLength(2);
+    expect(chaves[0]).toBeTruthy();
+    expect(chaves[0]).toBe(chaves[1]);
+  });
+});
+
 describe("editar e mover", () => {
+  it("edita o título e mostra o que foi salvo", async () => {
+    const atual = conteudo();
+    servidor.use(
+      http.get("*/v1/conteudos-marketing", () => HttpResponse.json({ itens: [atual], total: 1 })),
+      http.patch("*/v1/conteudos-marketing/:id", async ({ request }) => {
+        const dados = await corpo(request);
+        atual.titulo = String(dados.titulo);
+        return HttpResponse.json(atual);
+      }),
+    );
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Sobre o que é" }), {
+      target: { value: "Aposentadoria especial" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Conteúdo atualizado");
+    expect(screen.getByRole("article", { name: "Aposentadoria especial" })).toBeTruthy();
+  });
+
   it("avança a situação e arquiva", async () => {
     const atual = conteudo();
     let pedido: Record<string, unknown> = {};
