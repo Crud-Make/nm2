@@ -1310,6 +1310,27 @@ components:
         contatoId: { type: string, format: uuid }
         etapaId: { type: string, format: uuid }
         etapaDesde: { type: string, format: date-time }
+    # Spec 036-B: triagem.
+    ContatoParaTriar:
+      type: object
+      description: contato na fila de triagem (spec 036, item 14)
+      required: [contatoId, conversaId, nome, telefone, mensagens, ultimaEm, texto]
+      properties:
+        contatoId: { type: string, format: uuid }
+        conversaId: { type: string, format: uuid }
+        nome: { type: string, description: "vazio quando o contato não tem nome: a tela mostra o telefone" }
+        telefone: { type: string, description: "id do contato no canal (o número no WhatsApp)" }
+        mensagens: { type: integer, description: "nº de mensagens da conversa" }
+        ultimaEm: { type: string, format: date-time }
+        texto: { type: string, maxLength: 180, description: "primeiros 180 caracteres da última; vazio = só arquivo ou áudio" }
+        palpite: { type: string, enum: [recado, novo_caso, andamento], description: "do agente; ausente = sem selo (item 18)" }
+    TriagemContato:
+      type: object
+      required: [contatoId, triagem]
+      properties:
+        contatoId: { type: string, format: uuid }
+        triagem: { type: string, enum: [pendente, lead, nao_lead] }
+        etapaId: { type: string, format: uuid, description: "só quando lead" }
   responses:
     Problema:
       description: Erro
@@ -8422,6 +8443,106 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409": { description: "Parcela paga ou honorário cancelado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 036-B: triagem.
+  /v1/funil/triagem:
+    get:
+      operationId: listarTriagem
+      summary: Fila de triagem, pendentes sem cliente com conversa aberta, pela última mensagem, 50 por página, com o total (spec 036, itens 14, 15 e 19)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "é a fila da equipe; o agente palpita e marca lead na conversa que atende"
+      parameters:
+        - { name: pagina, in: query, description: "a partir de 1", schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+      responses:
+        "200":
+          description: Página da fila
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens, total]
+                properties:
+                  itens: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/ContatoParaTriar" } }
+                  total: { type: integer, description: "quantos esperam (item 15)" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/triagem:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: classificarContato
+      summary: "É lead entra em Lead novo; Não é lead sai sem apagar nada; a primeira decisão vale e repetir devolve o estado atual (spec 036, itens 16, 17 e 20)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: { ferramenta: marcar_lead, autonomia: executar, descricao: "Marca o contato como lead (decisao lead) quando chegou pela captação ou a conversa é de caso novo; nunca usa nao_lead", evento: nenhum }
+      x-agente-motivo: "não é lead é decisão da equipe"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decisao]
+              additionalProperties: false
+              properties:
+                decisao: { type: string, enum: [lead, nao_lead] }
+                motivo: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: A decisão que vale
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TriagemContato" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/triagem/palpite:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: palpitarTriagem
+      summary: Palpite do agente de Atendimento para a triagem; contato já triado fica como está (spec 036, itens 18 e 30)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: { ferramenta: palpitar_triagem, autonomia: executar, descricao: "Diz o que a conversa parece (recado, caso novo, andamento do processo); não decide a triagem", evento: nenhum }
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [palpite]
+              additionalProperties: false
+              properties:
+                palpite: { type: string, enum: [recado, novo_caso, andamento] }
+      responses:
+        "204": { description: Gravado, ou ignorado porque o contato já foi triado }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   # Spec 038-B (Financeiro): painel, agenda e recebíveis. Leitura; o PDF é gerado no servidor, sem dependência nova.
   /v1/financeiro/painel:
