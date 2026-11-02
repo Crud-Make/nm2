@@ -28,7 +28,7 @@ sobre o mérito do caso. Os fatos marcados são apoio: se contradisserem a conve
 A mensagem sugerida: tom sóbrio; nunca prometa resultado, valor ou prazo de decisão; nada de promoção, oferta, urgência
 forçada ou emoji de propaganda; não ofereça serviço a quem não pediu; acolha antes de pedir; no máximo 4 linhas; uma
 pergunta por vez. Se não houver o que dizer, deixe a mensagem vazia.
-Etapas possíveis: lead_novo, qualificacao, proposta, negociacao, fechamento (ou vazio se não souber).
+Etapa sugerida: só uma das chaves listadas em "Etapas do escritório" no pedido (ou vazio se não souber).
 Responda só com um JSON: {"resumo": "2 ou 3 frases", "emQuePe": "", "oQueFalta": "", "pontosDeAtencao": [""],
 "etapaSugerida": {"chave": "", "porque": ""}, "dicas": ["2 ou 3"], "mensagemSugerida": "",
 "quandoFalar": "agora|pode_esperar|nao_cobrar", "limitacao": "o que a leitura não alcança"}`
@@ -98,10 +98,17 @@ func naoNulo(l []string) []string {
 // cabecaCadastro antecede o cadastro do agente de Atendimento na parte volátil do pedido.
 const cabecaCadastro = "Sobre o escritório, o público e a área (cadastro do agente de Atendimento):\n"
 
-// pedidoParecer monta a conversa (mais antiga primeiro) e os fatos; o cadastro, quando há, entra como contexto (item 24).
-func pedidoParecer(msgs []db.UltimasMensagensRow, fatos []db.FatosDoContatoRow, cadastro string) ia.Pedido {
+// pedidoParecer monta as etapas ativas do escritório, a conversa (mais antiga primeiro) e os fatos; o cadastro, quando
+// há, entra como contexto (itens 24 e 25).
+func pedidoParecer(msgs []db.UltimasMensagensRow, fatos []db.FatosDoContatoRow, cadastro string, etapas []Etapa) ia.Pedido {
 	var b strings.Builder
-	b.WriteString("Conversa:\n")
+	b.WriteString("Etapas do escritório (chave: rótulo):\n")
+	for _, e := range etapas {
+		if e.Ativa {
+			fmt.Fprintf(&b, "- %s: %s\n", e.Chave, e.Rotulo)
+		}
+	}
+	b.WriteString("\nConversa:\n")
 	for _, m := range msgs {
 		quem := "Cliente"
 		if m.Direcao == "saida" {

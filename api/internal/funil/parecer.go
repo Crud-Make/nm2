@@ -88,7 +88,7 @@ func (p *Parecerista) Parecer(ctx context.Context, tenant, contato pgtype.UUID) 
 	case !errors.Is(err, pgx.ErrNoRows):
 		return ResultadoParecer{}, fmt.Errorf("parecer guardado: %w", err)
 	}
-	c, motivo, err := p.gerar(ctx, tenant, alvo)
+	c, motivo, err := p.gerar(ctx, tenant, alvo, etapas)
 	if err != nil || motivo != "" {
 		res.Estado, res.Motivo = EstadoSemParecer, motivo
 		return res, err
@@ -98,7 +98,7 @@ func (p *Parecerista) Parecer(ctx context.Context, tenant, contato pgtype.UUID) 
 }
 
 // gerar lê a conversa, confere o teto, chama o modelo fora de transação e guarda (decisão 003, cenário 37).
-func (p *Parecerista) gerar(ctx context.Context, tenant pgtype.UUID, alvo db.AlvoDoParecerRow) (conteudoParecer, string, error) {
+func (p *Parecerista) gerar(ctx context.Context, tenant pgtype.UUID, alvo db.AlvoDoParecerRow, etapas []Etapa) (conteudoParecer, string, error) {
 	q := db.New(p.banco)
 	msgs, err := q.UltimasMensagens(ctx, db.UltimasMensagensParams{TenantID: tenant, ContatoID: alvo.ID})
 	if err != nil {
@@ -115,7 +115,7 @@ func (p *Parecerista) gerar(ctx context.Context, tenant pgtype.UUID, alvo db.Alv
 	if p.teto.Estourado(ctx, tenant) {
 		return conteudoParecer{}, motivoParecerTeto, nil
 	}
-	c, uso, motivo := p.chamar(ctx, tenant, pedidoParecer(msgs, fatos, cadastro))
+	c, uso, motivo := p.chamar(ctx, tenant, pedidoParecer(msgs, fatos, cadastro, etapas))
 	if motivo != "" {
 		return conteudoParecer{}, motivo, nil
 	}
