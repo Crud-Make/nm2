@@ -54,6 +54,7 @@ function montar({
   const router = createRouter({
     routeTree: raiz.addChildren([
       tela("/caixa"),
+      tela("/chat"),
       tela("/processos"),
       tela("/controladoria"),
       tela("/audiencias"),
@@ -67,20 +68,14 @@ function montar({
       tela("/templates"),
       tela("/chaves"),
       tela("/equipe"),
+      tela("/marketing"),
     ]),
     history: createMemoryHistory({ initialEntries: [rota] }),
   });
   render(<RouterProvider router={router} />);
 }
 
-const escondidos = [
-  "Meu Painel",
-  "Agenda",
-  "Chat",
-  "Marketing e Vendas",
-  "Financeiro",
-  "Business Intelligence",
-];
+const escondidos = ["Meu Painel", "Agenda", "Financeiro", "Business Intelligence"];
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
@@ -121,8 +116,11 @@ describe("Menu lateral do NM ONE", () => {
     expect(screen.getByRole("link", { name: "Caixa de entrada" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Funil de Vendas" })).toBeTruthy();
     expect(screen.getByText("Comercial")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Chat" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Equipe" })).toBeTruthy();
     expect(screen.getByText("Gestão")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Marketing e Vendas" })).toBeTruthy();
+    expect(screen.getByText("Comercial")).toBeTruthy();
     expect(localStorage.getItem(CHAVE_AMBIENTE)).toBe("empresarial");
     cleanup();
     montar();
