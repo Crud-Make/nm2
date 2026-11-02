@@ -75,6 +75,6 @@ func (m *Modulo) RegistrarContato(ctx context.Context, tenant, usuario pgtype.UU
 		return ContatoRegistrado{}, fmt.Errorf("registrar contato do pós-venda: %w", err)
 	}
 	// Sem dado pessoal: só ids e o motivo.
-	slog.InfoContext(ctx, EventoContatoRegistrado, "tenant_id", tenant.String(), "contato_id", r.ID.String(), "motivo", n.Motivo)
+	slog.InfoContext(ctx, EventoContatoRegistrado, "tenant_id", tenant.String(), "contato_id", r.ID.String(), "motivo", n.Motivo, "canal", n.Canal)
 	return ContatoRegistrado{ID: r.ID.String(), RegistradoEm: r.RegistradoEm.Time}, nil
 }
