@@ -56,9 +56,7 @@ function Vazio({ filtrado }: { filtrado: boolean }) {
         aposentadoria rural, o post sobre prazo de recurso. Cada um passa por uma conferência
         registrada antes de constar como publicado.
       </p>
-      <p className="text-xs text-muted-foreground">
-        Anote a primeira em "Anotar conteúdo".
-      </p>
+      <p className="text-xs text-muted-foreground">Anote a primeira em "Anotar conteúdo".</p>
     </div>
   );
 }
