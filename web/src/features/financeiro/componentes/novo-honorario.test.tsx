@@ -89,10 +89,10 @@ it("cria em centavos com o contato escolhido e fecha", async () => {
 });
 
 it("mostra o 422 junto ao campo do valor", async () => {
-  preparar(() => problema(422, "O valor deve ser maior que zero"));
+  preparar(() => problema(422, "Valor precisa ser maior que zero"));
   await preencher();
   const alerta = await screen.findByRole("alert");
-  expect(alerta.textContent).toBe("O valor deve ser maior que zero");
+  expect(alerta.textContent).toBe("Valor precisa ser maior que zero");
   expect(alerta.parentElement?.textContent).toContain("Valor total");
   expect(screen.getByRole("dialog")).toBeTruthy();
 });
