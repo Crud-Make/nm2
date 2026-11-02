@@ -4,7 +4,8 @@ import { createRoute, createRouter, redirect, useNavigate } from "@tanstack/reac
 import { CaixaDeEntrada, validarBusca, type FiltrosDaCaixa } from "@/features/caixa-de-entrada";
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
 import { TelaDaAgenda } from "@/features/agenda";
-import { TelaDaEquipe } from "@/features/equipe";
+import { AceitarConvite, TelaDaEquipe } from "@/features/equipe";
+import { opcoesSessao } from "@/features/login";
 import { TelaDeConexoes } from "@/features/conexoes";
 import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeDestinos } from "@/features/webhook-de-saida";
@@ -152,7 +153,29 @@ const avisos = createRoute({
 const equipe = createRoute({
   getParentRoute: () => autenticada,
   path: "/equipe",
-  component: TelaDaEquipe,
+  component: function RotaEquipe() {
+    const { usuario } = equipe.useRouteContext();
+    return <TelaDaEquipe admin={usuario.papel === "admin"} />;
+  },
+});
+
+// pública: o token vem depois do # (nunca chega a servidor nem a log); o aceite já abre a sessão
+const convite = createRoute({
+  getParentRoute: () => raiz,
+  path: "/convite",
+  component: function RotaConvite() {
+    const navegar = useNavigate();
+    const { queryClient } = convite.useRouteContext();
+    return (
+      <AceitarConvite
+        token={window.location.hash.slice(1)}
+        aoEntrar={(eu) => {
+          queryClient.setQueryData(opcoesSessao.queryKey, eu);
+          void navegar({ to: "/caixa", search: { aba: "fila" } });
+        }}
+      />
+    );
+  },
 });
 
 const agenda = createRoute({
@@ -169,6 +192,7 @@ export function criarRouter(queryClient: QueryClient) {
   return createRouter({
     routeTree: raiz.addChildren([
       login,
+      convite,
       autenticada.addChildren([
         inicio,
         caixa,
