@@ -9,7 +9,7 @@ import {
   useConversa,
   useEnviarMensagem,
 } from "../../api/parecer";
-import type { Template } from "./painel-do-contato";
+import type { Template } from "./template";
 
 interface Props {
   inicial: string;

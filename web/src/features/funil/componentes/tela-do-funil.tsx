@@ -12,7 +12,8 @@ import {
 } from "../api/funil";
 import { FaixaDeDistribuicao } from "./faixa-de-distribuicao";
 import { Icone } from "./icones";
-import { PainelDoContato, type Template } from "./painel/painel-do-contato";
+import { PainelDoContato } from "./painel/painel-do-contato";
+import type { Template } from "./painel/template";
 import { QuadroDoFunil } from "./quadro-do-funil";
 
 interface Props {

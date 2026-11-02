@@ -1,10 +1,11 @@
-import { useEffect, type ComponentType } from "react";
+import { useEffect } from "react";
 
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useParecer } from "../../api/parecer";
 import { ConteudoDoParecer } from "./conteudo-do-parecer";
+import type { Template } from "./template";
 
 export interface ContatoDoPainel {
   contatoId: string;
@@ -12,9 +13,6 @@ export interface ContatoDoPainel {
   telefone: string;
   etapaRotulo: string;
 }
-
-// o envio de template da caixa, que a rota entrega (uma feature não importa outra)
-export type Template = ComponentType<{ conversaId: string; aoFechar: () => void }>;
 
 interface Props {
   contato: ContatoDoPainel;

@@ -4,7 +4,7 @@ import { Button } from "@/ui/button";
 
 import type { Parecer } from "../../api/parecer";
 import { MensagemSugerida } from "./mensagem-sugerida";
-import type { Template } from "./painel-do-contato";
+import type { Template } from "./template";
 
 const QUANDO: Record<Parecer["quandoFalar"], string> = {
   agora: "Falar agora",
