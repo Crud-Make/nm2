@@ -50,6 +50,7 @@ interface AcoesProps {
   conteudo: Conteudo;
   movendo: boolean;
   aoEditar: () => void;
+  aoConferir: () => void;
   aoMover: (situacao: Situacao) => void;
 }
 
@@ -76,6 +77,11 @@ function Acoes(p: AcoesProps) {
         Editar
       </Button>
       <Passos conteudo={c} movendo={p.movendo} aoMover={p.aoMover} />
+      {c.situacao === "aguardando_revisao" && (
+        <Button variante="contorno" className="h-7 px-2 text-xs" onClick={p.aoConferir}>
+          Conferi, pode publicar
+        </Button>
+      )}
       {c.situacao !== "arquivado" && (
         <Button
           variante="fantasma"
