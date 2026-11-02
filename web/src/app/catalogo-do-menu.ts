@@ -32,6 +32,7 @@ const LINK_DAS_CONEXOES = linkOptions({ to: "/conexoes" });
 const LINK_DOS_TEMPLATES = linkOptions({ to: "/templates" });
 const LINK_DAS_CHAVES = linkOptions({ to: "/chaves" });
 const LINK_DA_EQUIPE = linkOptions({ to: "/equipe" });
+const LINK_DO_MARKETING = linkOptions({ to: "/marketing" });
 
 export type LinkDoMenu =
   | typeof LINK_DA_CAIXA
@@ -48,7 +49,8 @@ export type LinkDoMenu =
   | typeof LINK_DAS_CONEXOES
   | typeof LINK_DOS_TEMPLATES
   | typeof LINK_DAS_CHAVES
-  | typeof LINK_DA_EQUIPE;
+  | typeof LINK_DA_EQUIPE
+  | typeof LINK_DO_MARKETING;
 
 export interface ItemDoMenu {
   id: string;
@@ -128,7 +130,10 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
     caminho: "/calculos",
   }),
   item("funil", "Funil de Vendas", "empresarial", "Comercial", "funil", false),
-  item("marketing", "Marketing e Vendas", "empresarial", "Comercial", "marketing", false),
+  item("marketing", "Marketing e Vendas", "empresarial", "Comercial", "marketing", true, {
+    link: LINK_DO_MARKETING,
+    caminho: "/marketing",
+  }),
   item("financeiro", "Financeiro", "empresarial", "Gestão", "financeiro", false),
   item("bi", "Business Intelligence", "empresarial", "Gestão", "bi", false),
   item("equipe", "Equipe", "empresarial", "Gestão", "equipe", true, {
