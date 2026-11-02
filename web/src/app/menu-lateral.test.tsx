@@ -67,6 +67,7 @@ function montar({
       tela("/templates"),
       tela("/chaves"),
       tela("/equipe"),
+      tela("/financeiro"),
       tela("/marketing"),
     ]),
     history: createMemoryHistory({ initialEntries: [rota] }),
@@ -74,13 +75,7 @@ function montar({
   render(<RouterProvider router={router} />);
 }
 
-const escondidos = [
-  "Meu Painel",
-  "Agenda",
-  "Funil de Vendas",
-  "Financeiro",
-  "Business Intelligence",
-];
+const escondidos = ["Meu Painel", "Agenda", "Funil de Vendas", "Business Intelligence"];
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
@@ -118,6 +113,7 @@ describe("Menu lateral do NM ONE", () => {
     expect(screen.queryByRole("link", { name: "Processos" })).toBeNull();
     expect(screen.queryByRole("link", { name: "MinutoNM" })).toBeNull();
     expect(screen.getByRole("link", { name: "Caixa de entrada" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Financeiro" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Chat" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Equipe" })).toBeTruthy();
     expect(screen.getByText("Gestão")).toBeTruthy();
@@ -130,6 +126,7 @@ describe("Menu lateral do NM ONE", () => {
       (await screen.findByRole("tab", { name: "Empresarial" })).getAttribute("aria-selected"),
     ).toBe("true");
     expect(screen.queryByRole("link", { name: "Processos" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Financeiro" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Equipe" })).toBeTruthy();
   });
 
