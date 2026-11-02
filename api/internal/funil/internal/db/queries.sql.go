@@ -11,12 +11,81 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const classificar = `-- name: Classificar :one
+INSERT INTO contatos_funil (tenant_id, contato_id, triagem, triado_por, triado_pelo_sistema, triado_em, motivo,
+                            etapa_id, etapa_desde)
+SELECT ct.tenant_id, ct.id, $1::text, $2::uuid, $3::bool, now(),
+       $4::text, e.id, CASE WHEN e.id IS NULL THEN NULL ELSE now() END
+FROM contatos ct
+LEFT JOIN LATERAL (
+    SELECT id FROM etapas_funil
+    WHERE tenant_id = ct.tenant_id AND ativa AND $1::text = 'lead'
+    ORDER BY chave <> 'lead_novo', ordem LIMIT 1
+) e ON true
+WHERE ct.tenant_id = $5 AND ct.id = $6
+ON CONFLICT (tenant_id, contato_id) DO UPDATE
+SET triagem = excluded.triagem, triado_por = excluded.triado_por, triado_pelo_sistema = excluded.triado_pelo_sistema,
+    triado_em = excluded.triado_em, motivo = excluded.motivo, etapa_id = excluded.etapa_id,
+    etapa_desde = excluded.etapa_desde
+WHERE contatos_funil.triagem = 'pendente'
+RETURNING triagem, etapa_id
+`
+
+type ClassificarParams struct {
+	Triagem     string
+	TriadoPor   pgtype.UUID
+	PeloSistema bool
+	Motivo      pgtype.Text
+	TenantID    pgtype.UUID
+	ContatoID   pgtype.UUID
+}
+
+type ClassificarRow struct {
+	Triagem string
+	EtapaID pgtype.UUID
+}
+
+// Itens 16 e 20: a linha nasce na decisão; a que já foi decidida não muda (0 linhas → lê o estado atual).
+// "lead" entra na etapa lead_novo (ou na primeira ligada, se o escritório a desligou).
+func (q *Queries) Classificar(ctx context.Context, arg ClassificarParams) (ClassificarRow, error) {
+	row := q.db.QueryRow(ctx, classificar,
+		arg.Triagem,
+		arg.TriadoPor,
+		arg.PeloSistema,
+		arg.Motivo,
+		arg.TenantID,
+		arg.ContatoID,
+	)
+	var i ClassificarRow
+	err := row.Scan(&i.Triagem, &i.EtapaID)
+	return i, err
+}
+
 const contarEtapas = `-- name: ContarEtapas :one
 SELECT count(*) FROM etapas_funil WHERE tenant_id = $1
 `
 
 func (q *Queries) ContarEtapas(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, contarEtapas, tenantID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const contarFilaTriagem = `-- name: ContarFilaTriagem :one
+SELECT count(*)
+FROM contatos ct
+LEFT JOIN contatos_funil f ON f.tenant_id = ct.tenant_id AND f.contato_id = ct.id
+WHERE ct.tenant_id = $1 AND (f.triagem IS NULL OR f.triagem = 'pendente')
+  AND EXISTS (SELECT 1 FROM conversas cv JOIN mensagens m ON m.tenant_id = cv.tenant_id AND m.conversa_id = cv.id
+              WHERE cv.tenant_id = ct.tenant_id AND cv.contato_id = ct.id AND cv.status = 'aberta')
+  AND NOT EXISTS (SELECT 1 FROM clientes_contatos cc WHERE cc.tenant_id = ct.tenant_id AND cc.contato_id = ct.id)
+  AND NOT EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = ct.tenant_id AND p.contato_id = ct.id)
+`
+
+// O total da fila, com os mesmos filtros de FilaTriagem.
+func (q *Queries) ContarFilaTriagem(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, contarFilaTriagem, tenantID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -70,6 +139,83 @@ func (q *Queries) EtapaAtiva(ctx context.Context, arg EtapaAtivaParams) (bool, e
 	var ativa bool
 	err := row.Scan(&ativa)
 	return ativa, err
+}
+
+const filaTriagem = `-- name: FilaTriagem :many
+
+SELECT ct.id AS contato_id, ct.nome, ct.id_externo, cv.id AS conversa_id, f.palpite,
+       um.enviada_em AS ultima_em, n.total AS mensagens,
+       left(CASE WHEN um.tipo <> 'text' THEN ''
+                 WHEN jsonb_typeof(um.conteudo -> 'text') = 'string' THEN um.conteudo ->> 'text'
+                 ELSE coalesce(um.conteudo -> 'text' ->> 'body', '') END, 180)::text AS texto
+FROM contatos ct
+JOIN LATERAL (
+    SELECT cv.id FROM conversas cv
+    WHERE cv.tenant_id = ct.tenant_id AND cv.contato_id = ct.id AND cv.status = 'aberta'
+    ORDER BY cv.ultima_mensagem_em DESC LIMIT 1
+) cv ON true
+JOIN LATERAL (
+    SELECT m.enviada_em, m.tipo, m.conteudo FROM mensagens m
+    WHERE m.tenant_id = ct.tenant_id AND m.conversa_id = cv.id
+    ORDER BY m.enviada_em DESC LIMIT 1
+) um ON true
+CROSS JOIN LATERAL (
+    SELECT count(*) AS total FROM mensagens m WHERE m.tenant_id = ct.tenant_id AND m.conversa_id = cv.id
+) n
+LEFT JOIN contatos_funil f ON f.tenant_id = ct.tenant_id AND f.contato_id = ct.id
+WHERE ct.tenant_id = $1 AND (f.triagem IS NULL OR f.triagem = 'pendente')
+  AND NOT EXISTS (SELECT 1 FROM clientes_contatos cc WHERE cc.tenant_id = ct.tenant_id AND cc.contato_id = ct.id)
+  AND NOT EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = ct.tenant_id AND p.contato_id = ct.id)
+ORDER BY um.enviada_em DESC, ct.id
+LIMIT 50 OFFSET ($2::bigint - 1) * 50
+`
+
+type FilaTriagemParams struct {
+	TenantID pgtype.UUID
+	Pagina   int64
+}
+
+type FilaTriagemRow struct {
+	ContatoID  pgtype.UUID
+	Nome       string
+	IDExterno  string
+	ConversaID pgtype.UUID
+	Palpite    pgtype.Text
+	UltimaEm   pgtype.Timestamptz
+	Mensagens  int64
+	Texto      string
+}
+
+// Spec 036-B: triagem.
+// Item 14: pendentes (sem linha ou 'pendente'), sem cliente, com conversa aberta, pela última mensagem; 50 por página.
+// Os dois LATERAL usam idx_mensagens_tenant_id_conversa_id_enviada_em: nada de baixar todas as mensagens.
+func (q *Queries) FilaTriagem(ctx context.Context, arg FilaTriagemParams) ([]FilaTriagemRow, error) {
+	rows, err := q.db.Query(ctx, filaTriagem, arg.TenantID, arg.Pagina)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FilaTriagemRow
+	for rows.Next() {
+		var i FilaTriagemRow
+		if err := rows.Scan(
+			&i.ContatoID,
+			&i.Nome,
+			&i.IDExterno,
+			&i.ConversaID,
+			&i.Palpite,
+			&i.UltimaEm,
+			&i.Mensagens,
+			&i.Texto,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const gravarEtapas = `-- name: GravarEtapas :exec
@@ -250,6 +396,76 @@ func (q *Queries) MoverEtapa(ctx context.Context, arg MoverEtapaParams) (MoverEt
 	)
 	var i MoverEtapaRow
 	err := row.Scan(&i.EtapaID, &i.EtapaDesde)
+	return i, err
+}
+
+const palpitar = `-- name: Palpitar :execrows
+INSERT INTO contatos_funil (tenant_id, contato_id, palpite)
+SELECT ct.tenant_id, ct.id, $1::text
+FROM contatos ct
+WHERE ct.tenant_id = $2 AND ct.id = $3
+ON CONFLICT (tenant_id, contato_id) DO UPDATE SET palpite = excluded.palpite
+WHERE contatos_funil.triagem = 'pendente'
+`
+
+type PalpitarParams struct {
+	Palpite   string
+	TenantID  pgtype.UUID
+	ContatoID pgtype.UUID
+}
+
+// Item 18: o palpite do agente só vale enquanto a triagem está pendente.
+func (q *Queries) Palpitar(ctx context.Context, arg PalpitarParams) (int64, error) {
+	result, err := q.db.Exec(ctx, palpitar, arg.Palpite, arg.TenantID, arg.ContatoID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resumoDaSemana = `-- name: ResumoDaSemana :one
+SELECT
+    count(*) FILTER (WHERE e.chave = 'fechamento' AND f.etapa_desde >= $1::timestamptz
+                     AND f.etapa_desde < $2::timestamptz)::bigint AS fecharam,
+    count(*) FILTER (WHERE e.chave = 'fechamento' AND f.etapa_desde >= $3::timestamptz
+                     AND f.etapa_desde < $1::timestamptz)::bigint AS fecharam_antes,
+    count(*) FILTER (WHERE e.chave <> 'fechamento')::bigint AS em_andamento,
+    count(*) FILTER (WHERE e.chave = 'lead_novo')::bigint AS parados_no_topo
+FROM contatos_funil f
+JOIN etapas_funil e ON e.tenant_id = f.tenant_id AND e.id = f.etapa_id
+WHERE f.tenant_id = $4 AND f.triagem = 'lead'
+`
+
+type ResumoDaSemanaParams struct {
+	Inicio      pgtype.Timestamptz
+	Fim         pgtype.Timestamptz
+	InicioAntes pgtype.Timestamptz
+	TenantID    pgtype.UUID
+}
+
+type ResumoDaSemanaRow struct {
+	Fecharam      int64
+	FecharamAntes int64
+	EmAndamento   int64
+	ParadosNoTopo int64
+}
+
+// Spec 039, item 5 (NM ONE relatorio_semanal.sql:67-80): fecharam = entraram em `fechamento` no período, pela
+// etapa_desde (não há histórico de trocas); em andamento e parados em `lead_novo` são o retrato de agora.
+func (q *Queries) ResumoDaSemana(ctx context.Context, arg ResumoDaSemanaParams) (ResumoDaSemanaRow, error) {
+	row := q.db.QueryRow(ctx, resumoDaSemana,
+		arg.Inicio,
+		arg.Fim,
+		arg.InicioAntes,
+		arg.TenantID,
+	)
+	var i ResumoDaSemanaRow
+	err := row.Scan(
+		&i.Fecharam,
+		&i.FecharamAntes,
+		&i.EmAndamento,
+		&i.ParadosNoTopo,
+	)
 	return i, err
 }
 

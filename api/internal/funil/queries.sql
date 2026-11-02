@@ -79,3 +79,89 @@ WHERE ct.tenant_id = $1 AND ct.id = $2;
 SELECT contato_id, triagem, etapa_id, etapa_desde
 FROM contatos_funil
 WHERE tenant_id = $1 AND contato_id = ANY(sqlc.arg(contato_ids)::uuid[]);
+
+-- Spec 036-B: triagem.
+
+-- name: FilaTriagem :many
+-- Item 14: pendentes (sem linha ou 'pendente'), sem cliente, com conversa aberta, pela última mensagem; 50 por página.
+-- Os dois LATERAL usam idx_mensagens_tenant_id_conversa_id_enviada_em: nada de baixar todas as mensagens.
+SELECT ct.id AS contato_id, ct.nome, ct.id_externo, cv.id AS conversa_id, f.palpite,
+       um.enviada_em AS ultima_em, n.total AS mensagens,
+       left(CASE WHEN um.tipo <> 'text' THEN ''
+                 WHEN jsonb_typeof(um.conteudo -> 'text') = 'string' THEN um.conteudo ->> 'text'
+                 ELSE coalesce(um.conteudo -> 'text' ->> 'body', '') END, 180)::text AS texto
+FROM contatos ct
+JOIN LATERAL (
+    SELECT cv.id FROM conversas cv
+    WHERE cv.tenant_id = ct.tenant_id AND cv.contato_id = ct.id AND cv.status = 'aberta'
+    ORDER BY cv.ultima_mensagem_em DESC LIMIT 1
+) cv ON true
+JOIN LATERAL (
+    SELECT m.enviada_em, m.tipo, m.conteudo FROM mensagens m
+    WHERE m.tenant_id = ct.tenant_id AND m.conversa_id = cv.id
+    ORDER BY m.enviada_em DESC LIMIT 1
+) um ON true
+CROSS JOIN LATERAL (
+    SELECT count(*) AS total FROM mensagens m WHERE m.tenant_id = ct.tenant_id AND m.conversa_id = cv.id
+) n
+LEFT JOIN contatos_funil f ON f.tenant_id = ct.tenant_id AND f.contato_id = ct.id
+WHERE ct.tenant_id = sqlc.arg(tenant_id) AND (f.triagem IS NULL OR f.triagem = 'pendente')
+  AND NOT EXISTS (SELECT 1 FROM clientes_contatos cc WHERE cc.tenant_id = ct.tenant_id AND cc.contato_id = ct.id)
+  AND NOT EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = ct.tenant_id AND p.contato_id = ct.id)
+ORDER BY um.enviada_em DESC, ct.id
+LIMIT 50 OFFSET (sqlc.arg(pagina)::bigint - 1) * 50;
+
+-- name: ContarFilaTriagem :one
+-- O total da fila, com os mesmos filtros de FilaTriagem.
+SELECT count(*)
+FROM contatos ct
+LEFT JOIN contatos_funil f ON f.tenant_id = ct.tenant_id AND f.contato_id = ct.id
+WHERE ct.tenant_id = $1 AND (f.triagem IS NULL OR f.triagem = 'pendente')
+  AND EXISTS (SELECT 1 FROM conversas cv JOIN mensagens m ON m.tenant_id = cv.tenant_id AND m.conversa_id = cv.id
+              WHERE cv.tenant_id = ct.tenant_id AND cv.contato_id = ct.id AND cv.status = 'aberta')
+  AND NOT EXISTS (SELECT 1 FROM clientes_contatos cc WHERE cc.tenant_id = ct.tenant_id AND cc.contato_id = ct.id)
+  AND NOT EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = ct.tenant_id AND p.contato_id = ct.id);
+
+-- name: Classificar :one
+-- Itens 16 e 20: a linha nasce na decisão; a que já foi decidida não muda (0 linhas → lê o estado atual).
+-- "lead" entra na etapa lead_novo (ou na primeira ligada, se o escritório a desligou).
+INSERT INTO contatos_funil (tenant_id, contato_id, triagem, triado_por, triado_pelo_sistema, triado_em, motivo,
+                            etapa_id, etapa_desde)
+SELECT ct.tenant_id, ct.id, sqlc.arg(triagem)::text, sqlc.narg(triado_por)::uuid, sqlc.arg(pelo_sistema)::bool, now(),
+       sqlc.narg(motivo)::text, e.id, CASE WHEN e.id IS NULL THEN NULL ELSE now() END
+FROM contatos ct
+LEFT JOIN LATERAL (
+    SELECT id FROM etapas_funil
+    WHERE tenant_id = ct.tenant_id AND ativa AND sqlc.arg(triagem)::text = 'lead'
+    ORDER BY chave <> 'lead_novo', ordem LIMIT 1
+) e ON true
+WHERE ct.tenant_id = sqlc.arg(tenant_id) AND ct.id = sqlc.arg(contato_id)
+ON CONFLICT (tenant_id, contato_id) DO UPDATE
+SET triagem = excluded.triagem, triado_por = excluded.triado_por, triado_pelo_sistema = excluded.triado_pelo_sistema,
+    triado_em = excluded.triado_em, motivo = excluded.motivo, etapa_id = excluded.etapa_id,
+    etapa_desde = excluded.etapa_desde
+WHERE contatos_funil.triagem = 'pendente'
+RETURNING triagem, etapa_id;
+
+-- name: Palpitar :execrows
+-- Item 18: o palpite do agente só vale enquanto a triagem está pendente.
+INSERT INTO contatos_funil (tenant_id, contato_id, palpite)
+SELECT ct.tenant_id, ct.id, sqlc.arg(palpite)::text
+FROM contatos ct
+WHERE ct.tenant_id = sqlc.arg(tenant_id) AND ct.id = sqlc.arg(contato_id)
+ON CONFLICT (tenant_id, contato_id) DO UPDATE SET palpite = excluded.palpite
+WHERE contatos_funil.triagem = 'pendente';
+
+-- name: ResumoDaSemana :one
+-- Spec 039, item 5 (NM ONE relatorio_semanal.sql:67-80): fecharam = entraram em `fechamento` no período, pela
+-- etapa_desde (não há histórico de trocas); em andamento e parados em `lead_novo` são o retrato de agora.
+SELECT
+    count(*) FILTER (WHERE e.chave = 'fechamento' AND f.etapa_desde >= sqlc.arg(inicio)::timestamptz
+                     AND f.etapa_desde < sqlc.arg(fim)::timestamptz)::bigint AS fecharam,
+    count(*) FILTER (WHERE e.chave = 'fechamento' AND f.etapa_desde >= sqlc.arg(inicio_antes)::timestamptz
+                     AND f.etapa_desde < sqlc.arg(inicio)::timestamptz)::bigint AS fecharam_antes,
+    count(*) FILTER (WHERE e.chave <> 'fechamento')::bigint AS em_andamento,
+    count(*) FILTER (WHERE e.chave = 'lead_novo')::bigint AS parados_no_topo
+FROM contatos_funil f
+JOIN etapas_funil e ON e.tenant_id = f.tenant_id AND e.id = f.etapa_id
+WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.triagem = 'lead';
