@@ -30,7 +30,7 @@ func rotasDoEmpresarial(usuarios *usuario.Modulo, pool *pgxpool.Pool, hub *tempo
 	return append(rotas, chat.RotasPainel(usuarios.Validador(), pool, usuarios.Nomes, usuarios.IDsDaEquipe, hub)...)
 }
 
-// montarParecer liga o parecer do contato (spec 036-C) ao provedor do agente (chave da spec 025) e ao teto (spec 023).
+// montarParecer liga o parecer do contato (spec 036-C) ao provedor do agente (chave da spec 025) e ao teto (spec 023) e ao cadastro do Atendimento (spec 029).
 func montarParecer(cfg config.Config, pool *pgxpool.Pool, modelo ia.Modelo) *funil.Parecerista {
 	return funil.NovoParecerista(pool, modelo, funil.Teto{
 		Estourado: func(ctx context.Context, tenant pgtype.UUID) bool {
@@ -39,5 +39,7 @@ func montarParecer(cfg config.Config, pool *pgxpool.Pool, modelo ia.Modelo) *fun
 		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
 			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, centavos)
 		},
+	}, func(ctx context.Context, tenant pgtype.UUID) (string, error) {
+		return agente.CadastroDoAtendimento(ctx, pool, tenant)
 	})
 }

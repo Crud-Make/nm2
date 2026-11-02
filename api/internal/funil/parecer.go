@@ -32,16 +32,20 @@ type Teto struct {
 	Somar     func(ctx context.Context, tenant pgtype.UUID, centavos float64)
 }
 
+// Cadastro devolve o cadastro do agente de Atendimento do escritório (spec 029); vazio = sem cadastro.
+type Cadastro func(ctx context.Context, tenant pgtype.UUID) (string, error)
+
 // Parecerista gera o parecer do contato (spec 036-C) com o provedor da plataforma (025) e o teto (023).
 type Parecerista struct {
-	banco  Banco
-	modelo ia.Modelo
-	teto   Teto
+	banco    Banco
+	modelo   ia.Modelo
+	teto     Teto
+	cadastro Cadastro
 }
 
 // NovoParecerista monta o caso de uso; o modelo usa a chave da Central de chaves.
-func NovoParecerista(b Banco, modelo ia.Modelo, teto Teto) *Parecerista {
-	return &Parecerista{banco: b, modelo: modelo, teto: teto}
+func NovoParecerista(b Banco, modelo ia.Modelo, teto Teto, cadastro Cadastro) *Parecerista {
+	return &Parecerista{banco: b, modelo: modelo, teto: teto, cadastro: cadastro}
 }
 
 // ResultadoParecer é o schema ParecerContato.
@@ -104,10 +108,14 @@ func (p *Parecerista) gerar(ctx context.Context, tenant pgtype.UUID, alvo db.Alv
 	if err != nil {
 		return conteudoParecer{}, "", fmt.Errorf("fatos do parecer: %w", err)
 	}
+	cadastro, err := p.cadastro(ctx, tenant)
+	if err != nil {
+		return conteudoParecer{}, "", fmt.Errorf("cadastro do parecer: %w", err)
+	}
 	if p.teto.Estourado(ctx, tenant) {
 		return conteudoParecer{}, motivoParecerTeto, nil
 	}
-	c, uso, motivo := p.chamar(ctx, tenant, msgs, fatos)
+	c, uso, motivo := p.chamar(ctx, tenant, pedidoParecer(msgs, fatos, cadastro))
 	if motivo != "" {
 		return conteudoParecer{}, motivo, nil
 	}
@@ -116,10 +124,10 @@ func (p *Parecerista) gerar(ctx context.Context, tenant pgtype.UUID, alvo db.Alv
 }
 
 // chamar pede o parecer e soma o gasto, inclusive da chamada que falhou (item 28).
-func (p *Parecerista) chamar(ctx context.Context, tenant pgtype.UUID, msgs []db.UltimasMensagensRow, fatos []db.FatosDoContatoRow) (conteudoParecer, ia.Uso, string) {
+func (p *Parecerista) chamar(ctx context.Context, tenant pgtype.UUID, pedido ia.Pedido) (conteudoParecer, ia.Uso, string) {
 	ctxIA, cancelar := context.WithTimeout(ctx, prazoParecer)
 	defer cancelar()
-	r, err := p.modelo.Conversar(ctxIA, pedidoParecer(msgs, fatos))
+	r, err := p.modelo.Conversar(ctxIA, pedido)
 	p.teto.Somar(ctx, tenant, r.Uso.CustoCentavos)
 	slog.InfoContext(ctx, "parecer_gerado", "tenant_id", tenant.String(), "tokens_entrada", r.Uso.Entrada,
 		"tokens_saida", r.Uso.Saida, "ok", err == nil)

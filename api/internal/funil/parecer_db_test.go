@@ -18,14 +18,22 @@ const parecerOK = `{"resumo":"Pediu ajuda com a aposentadoria.","emQuePe":"Prime
 "pontosDeAtencao":[],"etapaSugerida":{"chave":"qualificacao","porque":"Já explicou o caso"},"dicas":["Pedir o CNIS"],
 "mensagemSugerida":"Olá! Pode nos mandar o CNIS?","quandoFalar":"agora","limitacao":"Só li o texto"}`
 
+// semCadastro é o escritório sem agente de Atendimento publicado.
+func semCadastro(context.Context, pgtype.UUID) (string, error) { return "", nil }
+
 // comParecer troca o handler da mesa pelas rotas do parecer, com o modelo falso e o teto pedido.
 func (m *mesa) comParecer(t *testing.T, modelo ia.Modelo, estourado bool) {
+	t.Helper()
+	m.comParecerECadastro(t, modelo, estourado, semCadastro)
+}
+
+func (m *mesa) comParecerECadastro(t *testing.T, modelo ia.Modelo, estourado bool, cadastro Cadastro) {
 	t.Helper()
 	teto := Teto{
 		Estourado: func(context.Context, pgtype.UUID) bool { return estourado },
 		Somar:     func(context.Context, pgtype.UUID, float64) {},
 	}
-	m.h = servidor.New(m.pool, "teste", RotasParecer(m.sessoes, NovoParecerista(m.pool, modelo, teto))...)
+	m.h = servidor.New(m.pool, "teste", RotasParecer(m.sessoes, NovoParecerista(m.pool, modelo, teto, cadastro))...)
 }
 
 func (m mesa) mensagemNova(t *testing.T, token, contato, texto string) {
@@ -125,5 +133,28 @@ func TestParecer_TenantE401(t *testing.T) {
 	}
 	if st, _ := m.pedir(t, "", http.MethodGet, "/v1/contatos/"+doB+"/parecer", ""); st != http.StatusUnauthorized {
 		t.Errorf("sem sessão = %d, quero 401", st)
+	}
+}
+
+// Item 24: o público e a área vêm do cadastro do Atendimento (029); sem cadastro, só a instrução genérica.
+func TestParecer_Cadastro(t *testing.T) {
+	casos := []struct{ nome, cadastro, quero string }{
+		{"com cadastro", "Advocacia previdenciária no interior da Bahia", cabecaCadastro + "Advocacia previdenciária no interior da Bahia"},
+		{"sem cadastro", "", ""},
+	}
+	for _, tc := range casos {
+		t.Run(tc.nome, func(t *testing.T) {
+			m := novaMesa(t)
+			falso := iateste.Novo(iateste.Texto(parecerOK))
+			m.comParecerECadastro(t, falso, false, func(context.Context, pgtype.UUID) (string, error) { return tc.cadastro, nil })
+			c := m.conversando(t, "a", "Maria", "5511999990001", "Oi")
+			if st, d := m.pedir(t, "a", http.MethodGet, "/v1/contatos/"+c+"/parecer", ""); st != http.StatusOK || d["estado"] != EstadoPronto {
+				t.Fatalf("= %d %v", st, d)
+			}
+			p := falso.Pedidos()
+			if len(p) != 1 || p[0].Volatil != tc.quero || p[0].Estavel != instrucaoParecer {
+				t.Errorf("pedido = %+v, quero Volatil %q", p, tc.quero)
+			}
+		})
 	}
 }

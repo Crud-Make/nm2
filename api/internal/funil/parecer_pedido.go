@@ -21,7 +21,7 @@ const (
 	motivoParecerFormato  = "A resposta veio num formato inesperado. Tente de novo."
 )
 
-// instrucaoParecer é a intenção do item 24, sem público ou área fixos no código.
+// instrucaoParecer é a intenção do item 24, sem público ou área fixos no código: eles vêm do cadastro (029).
 const instrucaoParecer = `Você ajuda a equipe de um escritório a decidir o próximo passo com um contato, lendo a conversa dele.
 Regras: português simples, sem juridiquês; não invente nada que não esteja na conversa; não dê parecer jurídico nem opine
 sobre o mérito do caso. Os fatos marcados são apoio: se contradisserem a conversa, vale a conversa.
@@ -95,8 +95,11 @@ func naoNulo(l []string) []string {
 	return l
 }
 
-// pedidoParecer monta a conversa (mais antiga primeiro) e os fatos como texto do usuário.
-func pedidoParecer(msgs []db.UltimasMensagensRow, fatos []db.FatosDoContatoRow) ia.Pedido {
+// cabecaCadastro antecede o cadastro do agente de Atendimento na parte volátil do pedido.
+const cabecaCadastro = "Sobre o escritório, o público e a área (cadastro do agente de Atendimento):\n"
+
+// pedidoParecer monta a conversa (mais antiga primeiro) e os fatos; o cadastro, quando há, entra como contexto (item 24).
+func pedidoParecer(msgs []db.UltimasMensagensRow, fatos []db.FatosDoContatoRow, cadastro string) ia.Pedido {
 	var b strings.Builder
 	b.WriteString("Conversa:\n")
 	for _, m := range msgs {
@@ -112,7 +115,11 @@ func pedidoParecer(msgs []db.UltimasMensagensRow, fatos []db.FatosDoContatoRow) 
 			fmt.Fprintf(&b, "- %s: %s\n", f.Tipo, f.Resumo)
 		}
 	}
-	return ia.Pedido{Modelo: ia.ModeloRapido, Estavel: instrucaoParecer, MaxTokens: maxTokensParecer,
+	volatil := ""
+	if c := strings.TrimSpace(cadastro); c != "" {
+		volatil = cabecaCadastro + c
+	}
+	return ia.Pedido{Modelo: ia.ModeloRapido, Estavel: instrucaoParecer, Volatil: volatil, MaxTokens: maxTokensParecer,
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: b.String()}}}
 }
 
