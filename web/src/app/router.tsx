@@ -2,9 +2,11 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createRoute, createRouter, redirect, useNavigate } from "@tanstack/react-router";
 
 import { CaixaDeEntrada, validarBusca, type FiltrosDaCaixa } from "@/features/caixa-de-entrada";
+import { TelaDoChat } from "@/features/chat";
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
 import { TelaDaAgenda } from "@/features/agenda";
 import { TelaDaEquipe } from "@/features/equipe";
+import { TelaDoFinanceiro } from "@/features/financeiro";
 import { TelaDeConexoes } from "@/features/conexoes";
 import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeDestinos } from "@/features/webhook-de-saida";
@@ -14,6 +16,7 @@ import { TelaDoAgente, validarBuscaDoAgente, type BuscaDoAgente } from "@/featur
 import { TelaDoConhecimento } from "@/features/conhecimento";
 import { TelaDeChaves } from "@/features/chaves";
 import { CentralDeAvisos } from "@/features/avisos";
+import { TelaDoFunil } from "@/features/funil";
 
 import { ErroDaRota } from "./erro-da-rota";
 import { decisaoDaProposta, faixaDaConversa } from "./juntar-propostas";
@@ -54,6 +57,15 @@ const caixa = createRoute({
 });
 
 // a volta do Google cai em /conexoes?conexao=ok ou ?conexao=erro (contrato, retornoGoogle)
+
+const chat = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/chat",
+  component: function RotaChat() {
+    const { usuario } = chat.useRouteContext();
+    return <TelaDoChat euId={usuario.id} />;
+  },
+});
 
 const conexoes = createRoute({
   getParentRoute: () => autenticada,
@@ -149,10 +161,31 @@ const avisos = createRoute({
   },
 });
 
+const funil = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/funil-vendas",
+  component: function RotaDoFunil() {
+    const navegar = useNavigate();
+    return (
+      <TelaDoFunil
+        aoVerConversa={(conversaId) =>
+          void navegar({ to: "/caixa", search: { aba: "todas", conversa: conversaId } })
+        }
+      />
+    );
+  },
+});
+
 const equipe = createRoute({
   getParentRoute: () => autenticada,
   path: "/equipe",
   component: TelaDaEquipe,
+});
+
+const financeiro = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/financeiro",
+  component: TelaDoFinanceiro,
 });
 
 const agenda = createRoute({
@@ -172,6 +205,8 @@ export function criarRouter(queryClient: QueryClient) {
       autenticada.addChildren([
         inicio,
         caixa,
+        funil,
+        chat,
         conexoes,
         templates,
         agente,
@@ -179,6 +214,7 @@ export function criarRouter(queryClient: QueryClient) {
         chaves,
         avisos,
         equipe,
+        financeiro,
         agenda,
         ...rotasDoJuridico,
         ...rotasDoEmpresarial,

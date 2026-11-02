@@ -52,7 +52,7 @@ function AvisoDaEtica() {
   );
 }
 
-export function TelaDeMarketing() {
+export function TelaDeMarketing(p: { euId: string; admin: boolean }) {
   const [aba, setAba] = useState<Aba>("conteudo");
   const [registrando, setRegistrando] = useState(false);
   return (
@@ -67,7 +67,7 @@ export function TelaDeMarketing() {
       <div role="tabpanel" className="space-y-4">
         {aba === "conteudo" ? (
           <>
-            <PainelConteudo />
+            <PainelConteudo euId={p.euId} admin={p.admin} />
             <AvisoDaEtica />
           </>
         ) : aba === "origem" ? (
