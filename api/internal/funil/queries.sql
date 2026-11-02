@@ -199,3 +199,17 @@ WHERE tenant_id = $1 AND contato_id = $2 AND ate_mensagem_id = $3;
 INSERT INTO pareceres_contato (tenant_id, contato_id, ate_mensagem_id, conteudo, modelo, tokens_entrada, tokens_saida)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (tenant_id, contato_id, ate_mensagem_id) DO NOTHING;
+
+-- name: ResumoDaSemana :one
+-- Spec 039, item 5 (NM ONE relatorio_semanal.sql:67-80): fecharam = entraram em `fechamento` no período, pela
+-- etapa_desde (não há histórico de trocas); em andamento e parados em `lead_novo` são o retrato de agora.
+SELECT
+    count(*) FILTER (WHERE e.chave = 'fechamento' AND f.etapa_desde >= sqlc.arg(inicio)::timestamptz
+                     AND f.etapa_desde < sqlc.arg(fim)::timestamptz)::bigint AS fecharam,
+    count(*) FILTER (WHERE e.chave = 'fechamento' AND f.etapa_desde >= sqlc.arg(inicio_antes)::timestamptz
+                     AND f.etapa_desde < sqlc.arg(inicio)::timestamptz)::bigint AS fecharam_antes,
+    count(*) FILTER (WHERE e.chave <> 'fechamento')::bigint AS em_andamento,
+    count(*) FILTER (WHERE e.chave = 'lead_novo')::bigint AS parados_no_topo
+FROM contatos_funil f
+JOIN etapas_funil e ON e.tenant_id = f.tenant_id AND e.id = f.etapa_id
+WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.triagem = 'lead';

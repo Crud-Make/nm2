@@ -6,6 +6,7 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useHonorarios, type Honorario } from "../api/honorarios";
 import { CartaoDoHonorario } from "./cartao-do-honorario";
+import { NovoHonorario } from "./novo-honorario";
 import { Icone } from "./icones";
 
 export function ListaDeHonorarios() {
@@ -14,13 +15,16 @@ export function ListaDeHonorarios() {
   const lista = useHonorarios(busca);
   const itens = lista.data?.pages.flatMap((p) => p.itens) ?? [];
   const total = lista.data?.pages.at(-1)?.total;
+  const [novo, setNovo] = useState(false);
   return (
     <section className="flex flex-col gap-4 rounded-lg border bg-card p-4">
       <Cabecalho
         texto={texto}
         aoBuscar={setTexto}
         subtitulo={subtitulo(lista.isPending, total, busca)}
+        aoNovo={() => setNovo(true)}
       />
+      {novo && <NovoHonorario aoFechar={() => setNovo(false)} />}
       <Corpo
         pendente={lista.isPending}
         erro={lista.isError}
@@ -45,10 +49,12 @@ function Cabecalho({
   texto,
   aoBuscar,
   subtitulo: sub,
+  aoNovo,
 }: {
   texto: string;
   aoBuscar: (valor: string) => void;
   subtitulo: string;
+  aoNovo: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-start gap-3">
@@ -73,6 +79,9 @@ function Cabecalho({
           className="h-9 pl-9"
         />
       </div>
+      <Button onClick={aoNovo} className="h-9">
+        Novo honorário
+      </Button>
     </div>
   );
 }

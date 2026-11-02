@@ -1,7 +1,12 @@
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
-import { exigir } from "@/api/erro";
+import { ErroDaApi, exigir } from "@/api/erro";
 import type { paths } from "@/api/esquema";
 
 type Pagina = paths["/v1/honorarios"]["get"]["responses"]["200"]["content"]["application/json"];
@@ -9,6 +14,11 @@ export type Honorario = Pagina["itens"][number];
 export type Parcela = Honorario["parcelas"][number];
 
 const chaves = { raiz: ["honorarios"] as const };
+
+function useInvalidar() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: chaves.raiz });
+}
 
 export function useHonorarios(busca: string) {
   return useInfiniteQuery({
@@ -28,4 +38,34 @@ export function useHonorarios(busca: string) {
       return vistos < ultima.total ? paginas.length + 1 : undefined;
     },
   });
+}
+
+export function useBaixarParcela() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: async (id: string) =>
+      exigir(
+        await cliente.POST("/v1/parcelas/{id}/baixar", { params: { path: { id } } }),
+        "baixar parcela",
+      ),
+    onSuccess: invalidar,
+  });
+}
+
+export function useReabrirParcela() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: async (id: string) =>
+      exigir(
+        await cliente.POST("/v1/parcelas/{id}/reabrir", { params: { path: { id } } }),
+        "desfazer baixa",
+      ),
+    onSuccess: invalidar,
+  });
+}
+
+export function mensagemDoErro(erro: unknown, padrao: string): string {
+  if (!(erro instanceof ErroDaApi) || erro.titulo === undefined || erro.status >= 500)
+    return padrao;
+  return erro.titulo;
 }

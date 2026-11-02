@@ -44,10 +44,11 @@ func (m mesa) mensagemNova(t *testing.T, token, contato, texto string) {
 		m.tenant[token], contato, texto)
 }
 
+// pareceresGuardados conta só os do escritório a: o banco de teste é compartilhado com os outros testes.
 func (m mesa) pareceresGuardados(t *testing.T) int {
 	t.Helper()
 	var n int
-	if err := m.pool.QueryRow(t.Context(), `SELECT count(*) FROM pareceres_contato`).Scan(&n); err != nil {
+	if err := m.pool.QueryRow(t.Context(), `SELECT count(*) FROM pareceres_contato WHERE tenant_id = $1`, m.tenant["a"]).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n

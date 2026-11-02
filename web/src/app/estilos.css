@@ -74,6 +74,12 @@
   --atencao: #b45309;
   --atencao-fundo: #fef3c7;
   --destructive: #c62828;
+  /* rampa do funil, a mesma do NM ONE (spec 036, item 3): tom 1 a 5 */
+  --funil-1: hsl(204 75% 66%);
+  --funil-2: hsl(206 85% 60%);
+  --funil-3: hsl(209 95% 52%);
+  --funil-4: hsl(215 100% 45%);
+  --funil-5: hsl(221 100% 38%);
   --radius: 0.625rem;
   --sombra-flutuante:
     0 0 0 1px rgb(15 23 42 / 0.06), 0 4px 8px -2px rgb(15 23 42 / 0.08),
@@ -162,6 +168,11 @@
   --atencao: #fbbf24;
   --atencao-fundo: rgb(251 191 36 / 0.12);
   --destructive: #f87171;
+  --funil-1: hsl(204 90% 80%);
+  --funil-2: hsl(206 95% 70%);
+  --funil-3: hsl(209 100% 60%);
+  --funil-4: hsl(215 100% 51%);
+  --funil-5: hsl(221 100% 42%);
   --sombra-flutuante: 0 0 0 1px rgb(255 255 255 / 0.06);
   --sombra-bolha: 0 0 0 1px rgb(255 255 255 / 0.06);
   color-scheme: dark;
