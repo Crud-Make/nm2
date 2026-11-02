@@ -1,3 +1,5 @@
+import { Carregando, Esqueleto } from "@/ui/estado";
+
 import { type Recebivel, useAbertasDoDia } from "../api/recebiveis";
 import { dataBr, dinheiro } from "../formatacao";
 
@@ -39,13 +41,31 @@ function Lista({ itens, total }: { itens: Recebivel[]; total: number }) {
   );
 }
 
+function ListaCarregando() {
+  return (
+    <Carregando rotulo="Carregando os clientes do dia">
+      <ul className="divide-y rounded-md border">
+        {Array.from({ length: 3 }, (_, i) => (
+          <li key={i} className="flex items-center justify-between gap-2 px-3 py-2">
+            <span className="flex flex-1 flex-col gap-1.5">
+              <Esqueleto className="h-3.5 w-2/5" />
+              <Esqueleto className="h-3 w-3/5" />
+            </span>
+            <Esqueleto className="h-3.5 w-16" />
+          </li>
+        ))}
+      </ul>
+    </Carregando>
+  );
+}
+
 export function ClientesDoDia({ dia }: { dia: string }) {
   const consulta = useAbertasDoDia(dia);
   return (
     <section aria-label={`Clientes de ${dataBr(dia)}`} className="flex flex-col gap-2">
       <h4 className="text-sm font-medium">Cobranças em aberto em {dataBr(dia)}</h4>
       {consulta.isPending ? (
-        <p className="text-sm text-muted-foreground">Carregando os clientes do dia…</p>
+        <ListaCarregando />
       ) : consulta.isError ? (
         <p role="alert" className="text-sm text-destructive">
           Não deu para carregar os clientes do dia.{" "}

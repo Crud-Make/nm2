@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -70,6 +70,20 @@ describe("AgendaDoMes", () => {
     expect(pedidos[0]).toContain("venceDe=2026-11-02");
     expect(pedidos[0]).toContain("venceAte=2026-11-02");
     expect(pedidos[0]).toContain("situacao=aberta");
+  });
+
+  it("enquanto carrega mostra o esqueleto das linhas", async () => {
+    servidor.use(
+      http.get("*/v1/parcelas", async () => {
+        await delay("infinite");
+        return HttpResponse.json({ itens: [], total: 0 });
+      }),
+    );
+    montar();
+    clicarNoDia();
+    const carregando = await screen.findByRole("status");
+    expect(carregando.querySelectorAll("li")).toHaveLength(3);
+    expect(carregando.querySelectorAll(".animate-pulse").length).toBeGreaterThan(0);
   });
 
   it("dia sem cobrança em aberto diz que está vazio", async () => {
