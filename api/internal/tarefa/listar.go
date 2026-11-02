@@ -21,9 +21,20 @@ type Pagina struct {
 	Total int64    `json:"total"`
 }
 
+// Filtros da lista (GET /v1/tarefas e ferramenta listar_tarefas); campo inválido (Valid false) não filtra.
+type Filtros struct {
+	ResponsavelID, ClienteID, ProcessoID, AudienciaID pgtype.UUID
+	Status                                            pgtype.Text
+	Fatal                                             pgtype.Bool
+}
+
+// StatusValido diz se o status está no contrato.
+func StatusValido(s string) bool { return statusValidos[s] }
+
 // Listar filtra no servidor, fatais primeiro e depois por prazo (cenários 3 e 4).
-func Listar(ctx context.Context, b Banco, tenant pgtype.UUID, f db.ListarTarefasParams, pagina int32) (Pagina, error) {
-	f.TenantID, f.Limite, f.Deslocamento = tenant, porPagina, (pagina-1)*porPagina
+func Listar(ctx context.Context, b Banco, tenant pgtype.UUID, fl Filtros, pagina int32) (Pagina, error) {
+	f := db.ListarTarefasParams{TenantID: tenant, ResponsavelID: fl.ResponsavelID, Status: fl.Status, ClienteID: fl.ClienteID,
+		ProcessoID: fl.ProcessoID, AudienciaID: fl.AudienciaID, Fatal: fl.Fatal, Limite: porPagina, Deslocamento: (pagina - 1) * porPagina}
 	q := db.New(b)
 	total, err := q.ContarTarefas(ctx, db.ContarTarefasParams{TenantID: tenant, ResponsavelID: f.ResponsavelID, Status: f.Status,
 		ClienteID: f.ClienteID, ProcessoID: f.ProcessoID, AudienciaID: f.AudienciaID, Fatal: f.Fatal})
@@ -42,9 +53,9 @@ func Listar(ctx context.Context, b Banco, tenant pgtype.UUID, f db.ListarTarefas
 }
 
 // filtrosDaURL lê a query string; responsavel=eu é o usuário da sessão; valor fora do contrato devolve false (400).
-func filtrosDaURL(r *http.Request, eu pgtype.UUID) (db.ListarTarefasParams, int32, bool) {
+func filtrosDaURL(r *http.Request, eu pgtype.UUID) (Filtros, int32, bool) {
 	q := r.URL.Query()
-	var f db.ListarTarefasParams
+	var f Filtros
 	ok := uuidDaURL(q.Get("clienteId"), &f.ClienteID) && uuidDaURL(q.Get("processoId"), &f.ProcessoID) &&
 		uuidDaURL(q.Get("audienciaId"), &f.AudienciaID)
 	if resp := q.Get("responsavel"); resp == "eu" {

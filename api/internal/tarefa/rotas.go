@@ -31,6 +31,7 @@ func Rotas(v sessao.Validador, b Transacional, d Donos) []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/tarefas", Handler: proteger(120, listarHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/tarefas", Handler: limitarCorpo(corpoMaxEscrita, proteger(30, criarHTTP(b, d)))},
+		{Metodo: http.MethodGet, Caminho: "/v1/tarefas/{id}", Handler: proteger(120, verHTTP(b))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/tarefas/{id}", Handler: limitarCorpo(corpoMaxEscrita, proteger(30, editarHTTP(b, d)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/tarefas/{id}", Handler: proteger(30, apagarHTTP(b))},
 		{Metodo: http.MethodPut, Caminho: "/v1/tarefas/{id}/status", Handler: limitarCorpo(corpoMaxStatus, proteger(30, statusHTTP(b)))},

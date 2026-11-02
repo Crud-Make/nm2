@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -9,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 
 import { useCanalDaTela } from "@/features/caixa-de-entrada";
+import { AceitarConvite } from "@/features/equipe";
 import { opcoesSessao, TelaDeLogin } from "@/features/login";
 
 import { Layout } from "./layout";
@@ -50,6 +52,31 @@ export const autenticada = createRoute({
       <Layout usuario={usuario} canal={canal}>
         <Outlet />
       </Layout>
+    );
+  },
+});
+
+// pública: o token vem depois do # (nunca chega a servidor nem a log); o aceite já abre a sessão
+export const convite = createRoute({
+  getParentRoute: () => raiz,
+  path: "/convite",
+  component: function RotaConvite() {
+    const navegar = useNavigate();
+    const { queryClient } = convite.useRouteContext();
+    // lê o token uma vez e o tira da URL (histórico, print de tela)
+    const [token] = useState(() => {
+      const lido = window.location.hash.slice(1);
+      window.history.replaceState(null, "", window.location.pathname);
+      return lido;
+    });
+    return (
+      <AceitarConvite
+        token={token}
+        aoEntrar={(eu) => {
+          queryClient.setQueryData(opcoesSessao.queryKey, eu);
+          void navegar({ to: "/caixa", search: { aba: "fila" } });
+        }}
+      />
     );
   },
 });

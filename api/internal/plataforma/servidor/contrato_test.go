@@ -139,6 +139,7 @@ func rotasDoJuridico(usuarios *usuario.Modulo, pool *pgxpool.Pool) []rota.Rota {
 func rotasDoEmpresarial(usuarios *usuario.Modulo, pool *pgxpool.Pool) []rota.Rota {
 	todas := financeiro.Rotas(usuarios.Validador(), pool)
 	todas = append(todas, funil.Rotas(usuarios.Validador(), pool)...)
+	todas = append(todas, funil.RotasParecer(usuarios.Validador(), funil.NovoParecerista(pool, nil, funil.Teto{}, nil))...)
 	todas = append(todas, marketing.Rotas(usuarios.Validador(), pool)...)
 	return append(todas, chat.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 }

@@ -30,9 +30,10 @@ func (s sessoesFalsas) Validar(_ context.Context, hash []byte) (sessao.Identidad
 }
 
 type mesa struct {
-	h      http.Handler
-	pool   *pgxpool.Pool
-	tenant map[string]pgtype.UUID
+	h       http.Handler
+	pool    *pgxpool.Pool
+	sessoes sessoesFalsas
+	tenant  map[string]pgtype.UUID
 }
 
 // novaMesa monta as rotas com os escritórios a e b; "admin" é o admin do a.
@@ -46,6 +47,7 @@ func novaMesa(t *testing.T) mesa {
 		s[token] = sessao.Identidade{TenantID: m.tenant[token], UsuarioID: m.usuarioNovo(t, token), Papel: sessao.Atendente}
 	}
 	s["admin"] = sessao.Identidade{TenantID: m.tenant["a"], UsuarioID: m.usuarioNovo(t, "a"), Papel: sessao.Admin}
+	m.sessoes = s
 	m.h = servidor.New(pool, "teste", Rotas(s, pool)...)
 	return m
 }

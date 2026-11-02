@@ -21,6 +21,7 @@ func RotasPainel(v sessao.Validador, b Transacional, nomes Nomes, equipe Equipe,
 	}
 	base := "/v1/chat/conversas/{id}"
 	return []rota.Rota{
+		{Metodo: http.MethodGet, Caminho: base + "/participantes", Handler: proteger(120, verParticipantesHTTP(b, nomes))},
 		{Metodo: http.MethodPost, Caminho: base + "/participantes", Handler: limitarCorpo(corpoMaxParticipantes, proteger(30, participantesHTTP(b, nomes)))},
 		{Metodo: http.MethodDelete, Caminho: base + "/participantes/eu", Handler: proteger(30, sairHTTP(b))},
 		{Metodo: http.MethodPut, Caminho: base + "/silenciado", Handler: limitarCorpo(corpoMaxSilenciado, proteger(60, silenciarHTTP(b)))},

@@ -656,8 +656,9 @@ components:
             enviadasAntes: { type: integer }
             conversasAtivas: { type: integer }
         funil:
-          type: [object, "null"]
-          description: "null até a 036 (parte 039-C)"
+          type: object
+          description: "spec 039-C, item 5: fecharam = entraram em Fechamento na semana (e na anterior); emAndamento e paradosNoTopo (Lead novo) são o retrato de agora"
+          required: [fecharam, fecharamAntes, emAndamento, paradosNoTopo]
           properties:
             fecharam: { type: integer }
             fecharamAntes: { type: integer }
@@ -1310,6 +1311,56 @@ components:
         contatoId: { type: string, format: uuid }
         etapaId: { type: string, format: uuid }
         etapaDesde: { type: string, format: date-time }
+    # Spec 036-B: triagem.
+    ContatoParaTriar:
+      type: object
+      description: contato na fila de triagem (spec 036, item 14)
+      required: [contatoId, conversaId, nome, telefone, mensagens, ultimaEm, texto]
+      properties:
+        contatoId: { type: string, format: uuid }
+        conversaId: { type: string, format: uuid }
+        nome: { type: string, description: "vazio quando o contato não tem nome: a tela mostra o telefone" }
+        telefone: { type: string, description: "id do contato no canal (o número no WhatsApp)" }
+        mensagens: { type: integer, description: "nº de mensagens da conversa" }
+        ultimaEm: { type: string, format: date-time }
+        texto: { type: string, maxLength: 180, description: "primeiros 180 caracteres da última; vazio = só arquivo ou áudio" }
+        palpite: { type: string, enum: [recado, novo_caso, andamento], description: "do agente; ausente = sem selo (item 18)" }
+    TriagemContato:
+      type: object
+      required: [contatoId, triagem]
+      properties:
+        contatoId: { type: string, format: uuid }
+        triagem: { type: string, enum: [pendente, lead, nao_lead] }
+        etapaId: { type: string, format: uuid, description: "só quando lead" }
+    ParecerContato:
+      type: object
+      required: [estado]
+      properties:
+        estado: { type: string, enum: [pronto, sem_conversa, sem_parecer] }
+        motivo: { type: string, description: "só em sem_parecer: o texto para a tela" }
+        conversaId: { type: string, format: uuid, description: "conversa mais recente, para enviar a mensagem sugerida" }
+        parecer:
+          type: object
+          description: "só em pronto"
+          required: [resumo, emQuePe, oQueFalta, pontosDeAtencao, dicas, mensagemSugerida, quandoFalar, limitacao]
+          properties:
+            resumo: { type: string }
+            emQuePe: { type: string }
+            oQueFalta: { type: string }
+            pontosDeAtencao: { type: array, items: { type: string } }
+            etapaSugerida:
+              type: object
+              description: "ausente quando o escritório não tem a etapa ligada (item 25)"
+              required: [etapaId, chave, rotulo, porque]
+              properties:
+                etapaId: { type: string, format: uuid }
+                chave: { type: string }
+                rotulo: { type: string }
+                porque: { type: string }
+            dicas: { type: array, items: { type: string } }
+            mensagemSugerida: { type: string, description: "vazia = a tela mostra 'Sem mensagem sugerida. Escreva a sua.'" }
+            quandoFalar: { type: string, enum: [agora, pode_esperar, nao_cobrar] }
+            limitacao: { type: string }
   responses:
     Problema:
       description: Erro
@@ -1794,6 +1845,39 @@ paths:
   /v1/chat/conversas/{id}/participantes:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarParticipantesChat
+      summary: Quem está na conversa, com nome e admin; só participante vê, os outros recebem 404 (spec 041, item 17)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
+      responses:
+        "200":
+          description: Participantes, admin primeiro e na ordem de entrada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      type: object
+                      required: [usuarioId, nome, admin, entrouEm]
+                      properties:
+                        usuarioId: { type: string, format: uuid }
+                        nome: { type: string, description: "\"Colaborador\" sem nome" }
+                        admin: { type: boolean }
+                        entrouEm: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
     post:
       operationId: adicionarParticipantesChat
       summary: Qualquer participante põe pessoas da equipe no grupo ou canal; direta dá 422; avisa chat.conversa (spec 041, item 18)
@@ -4299,6 +4383,33 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/opcoes:
+    get:
+      operationId: listarOpcoesDeContato
+      summary: Até 500 contatos com nome, em ordem de nome, para o seletor de cliente (spec 038, critério 9)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: lista para a tela escolher; o agente acha o contato pelo buscar_contato
+      responses:
+        "200":
+          description: Contatos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    maxItems: 500
+                    items: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/fontes-de-lead:
     get:
       operationId: listarFontesDeLead
@@ -5385,6 +5496,25 @@ paths:
   /v1/tarefas/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verTarefa
+      summary: Uma tarefa no formato do item da lista; de outro escritório é 404 (spec 045)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ver_tarefa, autonomia: executar, descricao: "Lê uma tarefa do escritório pelo id", evento: nenhum }
+      responses:
+        "200":
+          description: A tarefa
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tarefa" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
     patch:
       operationId: editarTarefa
       summary: Edita descrição, responsável, prioridade, prazo ou "precisa de ajuda" (spec 045, cenário 1)
@@ -8422,6 +8552,130 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409": { description: "Parcela paga ou honorário cancelado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 036-B: triagem.
+  /v1/funil/triagem:
+    get:
+      operationId: listarTriagem
+      summary: Fila de triagem, pendentes sem cliente com conversa aberta, pela última mensagem, 50 por página, com o total (spec 036, itens 14, 15 e 19)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "é a fila da equipe; o agente palpita e marca lead na conversa que atende"
+      parameters:
+        - { name: pagina, in: query, description: "a partir de 1", schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+      responses:
+        "200":
+          description: Página da fila
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens, total]
+                properties:
+                  itens: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/ContatoParaTriar" } }
+                  total: { type: integer, description: "quantos esperam (item 15)" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/triagem:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: classificarContato
+      summary: "É lead entra em Lead novo; Não é lead sai sem apagar nada; a primeira decisão vale e repetir devolve o estado atual (spec 036, itens 16, 17 e 20)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: { ferramenta: marcar_lead, autonomia: executar, descricao: "Marca o contato como lead (decisao lead) quando chegou pela captação ou a conversa é de caso novo; nunca usa nao_lead", evento: nenhum }
+      x-agente-motivo: "não é lead é decisão da equipe"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decisao]
+              additionalProperties: false
+              properties:
+                decisao: { type: string, enum: [lead, nao_lead] }
+                motivo: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: A decisão que vale
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TriagemContato" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/triagem/palpite:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: palpitarTriagem
+      summary: Palpite do agente de Atendimento para a triagem; contato já triado fica como está (spec 036, itens 18 e 30)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: { ferramenta: palpitar_triagem, autonomia: executar, descricao: "Diz o que a conversa parece (recado, caso novo, andamento do processo); não decide a triagem", evento: nenhum }
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [palpite]
+              additionalProperties: false
+              properties:
+                palpite: { type: string, enum: [recado, novo_caso, andamento] }
+      responses:
+        "204": { description: Gravado, ou ignorado porque o contato já foi triado }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/parecer:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verParecerDoContato
+      summary: Parecer do contato lido das últimas 40 mensagens e dos fatos; guardado por contato e última mensagem (spec 036, itens 21 a 29)
+      description: "Sem mensagem: estado sem_conversa, sem chamar o modelo. Teto do mês estourado, chave recusada, provedor fora ou resposta fora do formato: estado sem_parecer com o motivo, nada guardado. O envio da mensagem sugerida usa a rota de envio da conversa (conversaId)."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "o agente já lê a conversa no próprio turno; o parecer é para a equipe decidir (spec 036, quadro de rotas)"
+      responses:
+        "200":
+          description: O parecer, ou o motivo de não haver
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParecerContato" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   # Spec 038-B (Financeiro): painel, agenda e recebíveis. Leitura; o PDF é gerado no servidor, sem dependência nova.
   /v1/financeiro/painel:
