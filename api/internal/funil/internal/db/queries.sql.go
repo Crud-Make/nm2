@@ -11,6 +11,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const alvoDoParecer = `-- name: AlvoDoParecer :one
+
+SELECT ct.id, cv.id AS conversa_id, um.id AS ultima_mensagem_id
+FROM contatos ct
+LEFT JOIN LATERAL (
+    SELECT cv.id FROM conversas cv
+    WHERE cv.tenant_id = ct.tenant_id AND cv.contato_id = ct.id
+    ORDER BY cv.ultima_mensagem_em DESC LIMIT 1
+) cv ON true
+LEFT JOIN LATERAL (
+    SELECT m.id FROM mensagens m
+    JOIN conversas c ON c.tenant_id = m.tenant_id AND c.id = m.conversa_id
+    WHERE m.tenant_id = ct.tenant_id AND c.contato_id = ct.id
+    ORDER BY m.enviada_em DESC, m.id DESC LIMIT 1
+) um ON true
+WHERE ct.tenant_id = $1 AND ct.id = $2
+`
+
+type AlvoDoParecerParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type AlvoDoParecerRow struct {
+	ID               pgtype.UUID
+	ConversaID       pgtype.UUID
+	UltimaMensagemID pgtype.UUID
+}
+
+// Spec 036-C: parecer do contato.
+// Item 21: o contato do escritório, a conversa mais recente (para o envio) e a última mensagem (a chave do cache).
+func (q *Queries) AlvoDoParecer(ctx context.Context, arg AlvoDoParecerParams) (AlvoDoParecerRow, error) {
+	row := q.db.QueryRow(ctx, alvoDoParecer, arg.TenantID, arg.ID)
+	var i AlvoDoParecerRow
+	err := row.Scan(&i.ID, &i.ConversaID, &i.UltimaMensagemID)
+	return i, err
+}
+
 const classificar = `-- name: Classificar :one
 INSERT INTO contatos_funil (tenant_id, contato_id, triagem, triado_por, triado_pelo_sistema, triado_em, motivo,
                             etapa_id, etapa_desde)
@@ -141,6 +179,43 @@ func (q *Queries) EtapaAtiva(ctx context.Context, arg EtapaAtivaParams) (bool, e
 	return ativa, err
 }
 
+const fatosDoContato = `-- name: FatosDoContato :many
+SELECT tipo, resumo FROM fatos_conversa
+WHERE tenant_id = $1 AND contato_id = $2 AND situacao <> 'descartado'
+ORDER BY ocorreu_em DESC LIMIT 20
+`
+
+type FatosDoContatoParams struct {
+	TenantID  pgtype.UUID
+	ContatoID pgtype.UUID
+}
+
+type FatosDoContatoRow struct {
+	Tipo   string
+	Resumo string
+}
+
+// Item 23: os fatos já marcados (spec 039-B) entram como apoio; o descartado fica fora.
+func (q *Queries) FatosDoContato(ctx context.Context, arg FatosDoContatoParams) ([]FatosDoContatoRow, error) {
+	rows, err := q.db.Query(ctx, fatosDoContato, arg.TenantID, arg.ContatoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FatosDoContatoRow
+	for rows.Next() {
+		var i FatosDoContatoRow
+		if err := rows.Scan(&i.Tipo, &i.Resumo); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const filaTriagem = `-- name: FilaTriagem :many
 
 SELECT ct.id AS contato_id, ct.nome, ct.id_externo, cv.id AS conversa_id, f.palpite,
@@ -245,6 +320,35 @@ func (q *Queries) GravarEtapas(ctx context.Context, arg GravarEtapasParams) erro
 		arg.Descricoes,
 		arg.Ordens,
 		arg.Ativas,
+	)
+	return err
+}
+
+const guardarParecer = `-- name: GuardarParecer :exec
+INSERT INTO pareceres_contato (tenant_id, contato_id, ate_mensagem_id, conteudo, modelo, tokens_entrada, tokens_saida)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (tenant_id, contato_id, ate_mensagem_id) DO NOTHING
+`
+
+type GuardarParecerParams struct {
+	TenantID      pgtype.UUID
+	ContatoID     pgtype.UUID
+	AteMensagemID pgtype.UUID
+	Conteudo      []byte
+	Modelo        string
+	TokensEntrada int32
+	TokensSaida   int32
+}
+
+func (q *Queries) GuardarParecer(ctx context.Context, arg GuardarParecerParams) error {
+	_, err := q.db.Exec(ctx, guardarParecer,
+		arg.TenantID,
+		arg.ContatoID,
+		arg.AteMensagemID,
+		arg.Conteudo,
+		arg.Modelo,
+		arg.TokensEntrada,
+		arg.TokensSaida,
 	)
 	return err
 }
@@ -423,6 +527,24 @@ func (q *Queries) Palpitar(ctx context.Context, arg PalpitarParams) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const parecerGuardado = `-- name: ParecerGuardado :one
+SELECT conteudo FROM pareceres_contato
+WHERE tenant_id = $1 AND contato_id = $2 AND ate_mensagem_id = $3
+`
+
+type ParecerGuardadoParams struct {
+	TenantID      pgtype.UUID
+	ContatoID     pgtype.UUID
+	AteMensagemID pgtype.UUID
+}
+
+func (q *Queries) ParecerGuardado(ctx context.Context, arg ParecerGuardadoParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, parecerGuardado, arg.TenantID, arg.ContatoID, arg.AteMensagemID)
+	var conteudo []byte
+	err := row.Scan(&conteudo)
+	return conteudo, err
+}
+
 const semearEtapas = `-- name: SemearEtapas :exec
 
 SELECT semear_etapas_funil($1::uuid)
@@ -509,4 +631,50 @@ func (q *Queries) SituacaoNoFunil(ctx context.Context, arg SituacaoNoFunilParams
 		&i.EtapaDesde,
 	)
 	return i, err
+}
+
+const ultimasMensagens = `-- name: UltimasMensagens :many
+SELECT u.direcao, u.enviada_em, u.texto::text AS texto FROM (
+    SELECT m.id, m.direcao, m.enviada_em,
+           CASE WHEN m.tipo <> 'text' THEN '[' || m.tipo || ']'
+                WHEN jsonb_typeof(m.conteudo -> 'text') = 'string' THEN m.conteudo ->> 'text'
+                ELSE coalesce(m.conteudo -> 'text' ->> 'body', '') END AS texto
+    FROM mensagens m
+    JOIN conversas c ON c.tenant_id = m.tenant_id AND c.id = m.conversa_id
+    WHERE m.tenant_id = $1 AND c.contato_id = $2
+    ORDER BY m.enviada_em DESC, m.id DESC LIMIT 40
+) u
+ORDER BY u.enviada_em, u.id
+`
+
+type UltimasMensagensParams struct {
+	TenantID  pgtype.UUID
+	ContatoID pgtype.UUID
+}
+
+type UltimasMensagensRow struct {
+	Direcao   string
+	EnviadaEm pgtype.Timestamptz
+	Texto     string
+}
+
+// Item 23: as últimas 40 do contato, da mais antiga para a mais nova; arquivo e áudio entram pelo tipo.
+func (q *Queries) UltimasMensagens(ctx context.Context, arg UltimasMensagensParams) ([]UltimasMensagensRow, error) {
+	rows, err := q.db.Query(ctx, ultimasMensagens, arg.TenantID, arg.ContatoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UltimasMensagensRow
+	for rows.Next() {
+		var i UltimasMensagensRow
+		if err := rows.Scan(&i.Direcao, &i.EnviadaEm, &i.Texto); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

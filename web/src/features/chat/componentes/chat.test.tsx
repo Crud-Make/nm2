@@ -7,10 +7,18 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { ConversaChat } from "../api/chat";
 import { TelaDoChat } from "./tela-do-chat";
 
+const EU = "0193a5c0-0000-7000-8000-000000000001";
 const ANA = "0193a5c0-0000-7000-8000-000000000002";
+const BRUNO = "0193a5c0-0000-7000-8000-000000000003";
 const ID_DIRETA = "0193a5c0-0000-7000-8000-000000000010";
 const ID_GRUPO = "0193a5c0-0000-7000-8000-000000000011";
 const ID_CANAL = "0193a5c0-0000-7000-8000-000000000012";
+
+const EQUIPE = [
+  { id: EU, nome: "Eu Mesmo", papel: "atendente" },
+  { id: ANA, nome: "Ana Lima", papel: "atendente" },
+  { id: BRUNO, nome: "Bruno Souza", papel: "gestor" },
+];
 
 function conversa(
   parcial: Pick<ConversaChat, "id" | "tipo" | "nome"> & Partial<ConversaChat>,
@@ -46,6 +54,10 @@ function restaurar() {
   ];
 }
 
+function textoDe(valor: unknown): string {
+  return typeof valor === "string" ? valor : "";
+}
+
 function lerLista({ request }: { request: Request }) {
   const url = new URL(request.url);
   const filtro = url.searchParams.get("filtro") ?? "todas";
@@ -60,10 +72,26 @@ function lerLista({ request }: { request: Request }) {
 }
 
 const servidor = setupServer(
+  http.get("*/v1/usuarios", () => HttpResponse.json({ itens: EQUIPE })),
   http.get("*/v1/chat/nao-lidas", () =>
     HttpResponse.json({ total: conversas.reduce((soma, c) => soma + c.naoLidas, 0) }),
   ),
   http.get("*/v1/chat/conversas", lerLista),
+  http.post("*/v1/chat/diretas", async ({ request }) => {
+    const body = (await request.json()) as { usuarioId?: unknown };
+    const usuarioId = textoDe(body.usuarioId);
+    const existente = conversas.find((c) => c.outroUsuarioId === usuarioId);
+    if (existente) return HttpResponse.json(existente);
+    const pessoa = EQUIPE.find((p) => p.id === usuarioId);
+    const nova = conversa({
+      id: crypto.randomUUID(),
+      tipo: "direta",
+      nome: pessoa?.nome ?? "Colaborador",
+      outroUsuarioId: usuarioId,
+    });
+    conversas = [nova, ...conversas];
+    return HttpResponse.json(nova, { status: 201 });
+  }),
 );
 
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
@@ -75,7 +103,7 @@ function montar() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDoChat />
+      <TelaDoChat euId={EU} />
     </QueryClientProvider>,
   );
 }
@@ -100,12 +128,20 @@ describe("chat da equipe", () => {
   it("mostra o vazio e o erro", async () => {
     conversas = [];
     montar();
-    expect(await screen.findByText("Nenhuma conversa ainda")).toBeTruthy();
+    expect(await screen.findByText("Comece uma nova conversa com sua equipe")).toBeTruthy();
     cleanup();
     servidor.use(http.get("*/v1/chat/conversas", () => new HttpResponse(null, { status: 503 })));
     montar();
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Não foi possível carregar as conversas",
     );
+  });
+
+  it("abre direta com quem ainda não tem conversa", async () => {
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Bruno Souza/ }));
+    expect(await screen.findByText("Bruno Souza")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
