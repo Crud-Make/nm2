@@ -9,6 +9,7 @@ import { Painel } from "./painel";
 
 const EU = "0193a5c0-0000-7000-8000-000000000001";
 const ANA = "0193a5c0-0000-7000-8000-000000000002";
+const BIA = "0193a5c0-0000-7000-8000-000000000009";
 const ID = "0193a5c0-0000-7000-8000-000000000011";
 
 const GRUPO: ConversaChat = {
@@ -44,6 +45,7 @@ const servidor = setupServer(
       itens: [
         { id: EU, nome: "Eu Mesmo", papel: "atendente" },
         { id: ANA, nome: "Ana Lima", papel: "atendente" },
+        { id: BIA, nome: "Bia Souza", papel: "atendente" },
       ],
     }),
   ),
@@ -84,13 +86,15 @@ describe("painel da conversa (spec 041, itens 17 a 21)", () => {
   it("mostra o Encerra em e adiciona quem foi marcado", async () => {
     montar();
     expect(screen.getByText("20/12/2026")).toBeTruthy();
-    fireEvent.click(await screen.findByLabelText("Ana Lima"));
+    fireEvent.click(await screen.findByLabelText("Bia Souza"));
+    // Quem já está na conversa não aparece como candidato (041-E).
+    expect(screen.queryByLabelText("Ana Lima")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Adicionar participantes" }));
     await screen.findByText("Participantes adicionados");
     expect(chamadas[0]).toEqual({
       metodo: "POST",
       caminho: `/v1/chat/conversas/${ID}/participantes`,
-      corpo: { usuarioIds: [ANA] },
+      corpo: { usuarioIds: [BIA] },
     });
   });
 

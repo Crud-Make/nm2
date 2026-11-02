@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
+import { StrictMode } from "react";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -155,10 +156,13 @@ afterAll(() => servidor.close());
 
 function montar() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // StrictMode como em main.tsx: o efeito roda duas vezes e o lida deve sair uma vez só.
   render(
-    <QueryClientProvider client={queryClient}>
-      <TelaDoChat euId={EU} />
-    </QueryClientProvider>,
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <TelaDoChat euId={EU} />
+      </QueryClientProvider>
+    </StrictMode>,
   );
 }
 
@@ -272,6 +276,8 @@ describe("conversa aberta", () => {
     expect(await within(painel).findByText("Bom dia")).toBeTruthy();
     expect(within(painel).getByText("Hoje")).toBeTruthy();
     await waitFor(() => expect(lidas).toEqual([ID_DIRETA]));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(lidas).toEqual([ID_DIRETA]);
     const campo = within(painel).getByLabelText("Mensagem");
     fireEvent.change(campo, { target: { value: "Pode deixar" } });
     fireEvent.keyDown(campo, { key: "Enter" });

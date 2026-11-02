@@ -50,23 +50,29 @@ function Marcar(p: { pessoas: Pessoa[]; marcados: string[]; aoAlternar: (id: str
 
 function Adicionar({ id, euId }: { id: string; euId: string }) {
   const equipe = useEquipe();
+  const atuais = useParticipantes(id);
   const adicionar = useAdicionarParticipantes(id);
   const [marcados, setMarcados] = useState<string[]>([]);
-  if (equipe.isPending) return <p className="text-xs text-muted-foreground">Carregando equipe</p>;
+  if (equipe.isPending || atuais.isPending)
+    return <p className="text-xs text-muted-foreground">Carregando equipe</p>;
   if (equipe.isError) {
     return <Erro erro={equipe.error} reserva="Não foi possível carregar a equipe." />;
   }
+  // O erro da lista já aparece em Participantes; sem ela não dá para saber quem falta.
+  if (atuais.isError) return null;
+  const naConversa = atuais.data.map((pessoa) => pessoa.usuarioId);
+  const candidatos = pessoasDaEquipe(equipe.data, euId).filter((p) => !naConversa.includes(p.id));
   const alternar = (pid: string) =>
     setMarcados((m) => (m.includes(pid) ? m.filter((x) => x !== pid) : [...m, pid]));
   const enviar = () => adicionar.mutate(marcados, { onSuccess: () => setMarcados([]) });
   return (
     <div className="space-y-2">
       <h3 className="text-xs font-medium text-muted-foreground">Adicionar participantes</h3>
-      <Marcar
-        pessoas={pessoasDaEquipe(equipe.data, euId)}
-        marcados={marcados}
-        aoAlternar={alternar}
-      />
+      {candidatos.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Toda a equipe já está na conversa.</p>
+      ) : (
+        <Marcar pessoas={candidatos} marcados={marcados} aoAlternar={alternar} />
+      )}
       <Erro erro={adicionar.error} reserva="Não foi possível adicionar. Tente de novo." />
       {adicionar.isSuccess && (
         <p className="text-xs text-muted-foreground">Participantes adicionados</p>
