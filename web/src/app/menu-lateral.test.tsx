@@ -67,20 +67,14 @@ function montar({
       tela("/chaves"),
       tela("/equipe"),
       tela("/financeiro"),
+      tela("/marketing"),
     ]),
     history: createMemoryHistory({ initialEntries: [rota] }),
   });
   render(<RouterProvider router={router} />);
 }
 
-const escondidos = [
-  "Meu Painel",
-  "Agenda",
-  "Chat",
-  "Funil de Vendas",
-  "Marketing e Vendas",
-  "Business Intelligence",
-];
+const escondidos = ["Meu Painel", "Agenda", "Chat", "Funil de Vendas", "Business Intelligence"];
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
@@ -121,6 +115,8 @@ describe("Menu lateral do NM ONE", () => {
     expect(screen.getByRole("link", { name: "Financeiro" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Equipe" })).toBeTruthy();
     expect(screen.getByText("Gestão")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Marketing e Vendas" })).toBeTruthy();
+    expect(screen.getByText("Comercial")).toBeTruthy();
     expect(localStorage.getItem(CHAVE_AMBIENTE)).toBe("empresarial");
     cleanup();
     montar();
