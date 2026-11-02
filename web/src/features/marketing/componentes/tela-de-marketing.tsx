@@ -1,6 +1,11 @@
 import { useState } from "react";
 
+import { Button } from "@/ui/button";
+
 import { PainelConteudo } from "./painel-conteudo";
+import { PainelIndicacoes } from "./painel-indicacoes";
+import { PainelOrigem } from "./painel-origem";
+import { RegistrarIndicacao } from "./registrar-indicacao";
 
 const ABAS = [
   { id: "origem", rotulo: "De onde vêm" },
@@ -29,15 +34,6 @@ function Abas(p: { ativa: Aba; aoEscolher: (aba: Aba) => void }) {
   );
 }
 
-function AbaIndisponivel({ titulo }: { titulo: string }) {
-  return (
-    <div className="rounded-lg border border-dashed p-6">
-      <p className="text-sm font-medium">{titulo}</p>
-      <p className="mt-1 text-sm text-muted-foreground">Ainda não disponível.</p>
-    </div>
-  );
-}
-
 function AvisoDaEtica() {
   return (
     <div className="rounded-lg border bg-card p-4">
@@ -58,10 +54,15 @@ function AvisoDaEtica() {
 
 export function TelaDeMarketing() {
   const [aba, setAba] = useState<Aba>("conteudo");
-  const titulo = aba === "origem" ? "De onde vêm" : "Indicações";
+  const [registrando, setRegistrando] = useState(false);
   return (
     <main className="min-w-0 space-y-4 p-4">
-      <h1 className="text-lg font-semibold">Marketing e Vendas</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold">Marketing e Vendas</h1>
+        {aba !== "conteudo" && (
+          <Button onClick={() => setRegistrando(true)}>Registrar indicação</Button>
+        )}
+      </div>
       <Abas ativa={aba} aoEscolher={setAba} />
       <div role="tabpanel" className="space-y-4">
         {aba === "conteudo" ? (
@@ -69,10 +70,13 @@ export function TelaDeMarketing() {
             <PainelConteudo />
             <AvisoDaEtica />
           </>
+        ) : aba === "origem" ? (
+          <PainelOrigem aoRegistrar={() => setRegistrando(true)} />
         ) : (
-          <AbaIndisponivel titulo={titulo} />
+          <PainelIndicacoes />
         )}
       </div>
+      {registrando && <RegistrarIndicacao aoFechar={() => setRegistrando(false)} />}
     </main>
   );
 }
