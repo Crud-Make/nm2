@@ -25,6 +25,11 @@ function lerAviso(dado: unknown): Aviso | undefined {
 }
 
 function aplicarAviso(queryClient: QueryClient, aviso: Aviso) {
+  // decisão 016: a caixa ignora chat.*; o chat relê pela API e o aviso não traz texto
+  if (aviso.tipo.startsWith("chat.")) {
+    void queryClient.invalidateQueries({ queryKey: ["chat"] });
+    return;
+  }
   if (aviso.tipo === "movimentacao.recebida.v1") {
     void queryClient.invalidateQueries({ queryKey: ["processos"] });
     void queryClient.invalidateQueries({ queryKey: ["movimentacoes"] });

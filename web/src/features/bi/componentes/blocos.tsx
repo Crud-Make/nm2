@@ -21,21 +21,9 @@ export function Movimento({ rel }: { rel: Relatorio }) {
         <Indicador rotulo="Conversas movimentadas" valor={m.conversasAtivas} bom="neutro" />
       </div>
       <div className="grid grid-cols-2 gap-3 pt-1 lg:grid-cols-4">
-        <Indicador
-          rotulo="Contratos fechados"
-          valor={f ? (f.fecharam ?? 0) : null}
-          antes={f?.fecharamAntes}
-        />
-        <Indicador
-          rotulo="Em andamento no funil"
-          valor={f ? (f.emAndamento ?? 0) : null}
-          bom="neutro"
-        />
-        <Indicador
-          rotulo="Parados na 1ª etapa"
-          valor={f ? (f.paradosNoTopo ?? 0) : null}
-          bom="descer"
-        />
+        <Indicador rotulo="Contratos fechados" valor={f.fecharam} antes={f.fecharamAntes} />
+        <Indicador rotulo="Em andamento no funil" valor={f.emAndamento} bom="neutro" />
+        <Indicador rotulo="Parados na 1ª etapa" valor={f.paradosNoTopo} bom="descer" />
         <Indicador rotulo="Fatos anotados" valor={rel.fatosTotal} bom="neutro" />
       </div>
     </section>

@@ -27,7 +27,7 @@ function relatorio(parcial: Partial<Relatorio> = {}): Relatorio {
       enviadasAntes: 50,
       conversasAtivas: 30,
     },
-    funil: null,
+    funil: { fecharam: 3, fecharamAntes: 2, emAndamento: 9, paradosNoTopo: 4 },
     fatos: null,
     fatosTotal: null,
     atencao: {
@@ -86,7 +86,7 @@ describe("aba A semana", () => {
     expect(screen.getByText("+20%")).toBeTruthy();
   });
 
-  it("funil preenchido aparece e semana sem pendência diz nada pendente", async () => {
+  it("o funil aparece e semana sem pendência diz nada pendente", async () => {
     const atencao = { semResposta: [], reclamaram: [], pagamentoAtrasado: [], duvidaAberta: [] };
     montar(
       relatorio({

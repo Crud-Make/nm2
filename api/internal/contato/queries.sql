@@ -12,6 +12,13 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND nome ILIKE '%' || sqlc.arg(busca)::tex
 ORDER BY nome, id
 LIMIT 10;
 
+-- name: OpcoesPorNome :many
+-- Spec 038, critério 9: seletor de cliente do honorário, até 500 do tenant por nome; sem nome não dá para escolher.
+SELECT id, nome FROM contatos
+WHERE tenant_id = sqlc.arg(tenant_id) AND nome <> ''
+ORDER BY nome, id
+LIMIT 500;
+
 -- name: NomesPorIds :many
 SELECT id, nome FROM contatos WHERE tenant_id = sqlc.arg(tenant_id) AND id = ANY(sqlc.arg(ids)::uuid[]);
 

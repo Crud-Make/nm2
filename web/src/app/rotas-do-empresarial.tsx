@@ -9,7 +9,8 @@ const marketing = createRoute({
   getParentRoute: () => autenticada,
   path: "/marketing",
   component: function RotaMarketing() {
-    return <TelaDeMarketing />;
+    const { usuario } = marketing.useRouteContext();
+    return <TelaDeMarketing euId={usuario.id} admin={usuario.papel === "admin"} />;
   },
 });
 
