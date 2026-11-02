@@ -423,6 +423,52 @@ func (q *Queries) Palpitar(ctx context.Context, arg PalpitarParams) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const resumoDaSemana = `-- name: ResumoDaSemana :one
+SELECT
+    count(*) FILTER (WHERE e.chave = 'fechamento' AND f.etapa_desde >= $1::timestamptz
+                     AND f.etapa_desde < $2::timestamptz)::bigint AS fecharam,
+    count(*) FILTER (WHERE e.chave = 'fechamento' AND f.etapa_desde >= $3::timestamptz
+                     AND f.etapa_desde < $1::timestamptz)::bigint AS fecharam_antes,
+    count(*) FILTER (WHERE e.chave <> 'fechamento')::bigint AS em_andamento,
+    count(*) FILTER (WHERE e.chave = 'lead_novo')::bigint AS parados_no_topo
+FROM contatos_funil f
+JOIN etapas_funil e ON e.tenant_id = f.tenant_id AND e.id = f.etapa_id
+WHERE f.tenant_id = $4 AND f.triagem = 'lead'
+`
+
+type ResumoDaSemanaParams struct {
+	Inicio      pgtype.Timestamptz
+	Fim         pgtype.Timestamptz
+	InicioAntes pgtype.Timestamptz
+	TenantID    pgtype.UUID
+}
+
+type ResumoDaSemanaRow struct {
+	Fecharam      int64
+	FecharamAntes int64
+	EmAndamento   int64
+	ParadosNoTopo int64
+}
+
+// Spec 039, item 5 (NM ONE relatorio_semanal.sql:67-80): fecharam = entraram em `fechamento` no período, pela
+// etapa_desde (não há histórico de trocas); em andamento e parados em `lead_novo` são o retrato de agora.
+func (q *Queries) ResumoDaSemana(ctx context.Context, arg ResumoDaSemanaParams) (ResumoDaSemanaRow, error) {
+	row := q.db.QueryRow(ctx, resumoDaSemana,
+		arg.Inicio,
+		arg.Fim,
+		arg.InicioAntes,
+		arg.TenantID,
+	)
+	var i ResumoDaSemanaRow
+	err := row.Scan(
+		&i.Fecharam,
+		&i.FecharamAntes,
+		&i.EmAndamento,
+		&i.ParadosNoTopo,
+	)
+	return i, err
+}
+
 const semearEtapas = `-- name: SemearEtapas :exec
 
 SELECT semear_etapas_funil($1::uuid)

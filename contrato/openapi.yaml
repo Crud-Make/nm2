@@ -701,8 +701,9 @@ components:
             enviadasAntes: { type: integer }
             conversasAtivas: { type: integer }
         funil:
-          type: [object, "null"]
-          description: "null até a 036 (parte 039-C)"
+          type: object
+          description: "spec 039-C, item 5: fecharam = entraram em Fechamento na semana (e na anterior); emAndamento e paradosNoTopo (Lead novo) são o retrato de agora"
+          required: [fecharam, fecharamAntes, emAndamento, paradosNoTopo]
           properties:
             fecharam: { type: integer }
             fecharamAntes: { type: integer }
@@ -4363,6 +4364,33 @@ paths:
                     maxItems: 10
                     items: { type: object, required: [id, nome, canal], properties: { id: { type: string, format: uuid }, nome: { type: string }, canal: { type: string, enum: [whatsapp, instagram] } } }
         "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/opcoes:
+    get:
+      operationId: listarOpcoesDeContato
+      summary: Até 500 contatos com nome, em ordem de nome, para o seletor de cliente (spec 038, critério 9)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: lista para a tela escolher; o agente acha o contato pelo buscar_contato
+      responses:
+        "200":
+          description: Contatos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    maxItems: 500
+                    items: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } } }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/fontes-de-lead:

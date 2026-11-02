@@ -8,17 +8,18 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/Crud-Make/nm2/api/internal/funil"
 )
 
 // Relatorio tem os campos do RelatorioSemanal do NM ONE em camelCase. Bloco de módulo ainda não migrado vai null,
-// nunca zero (spec 039, cenário "módulo ainda não migrado"): funil espera a 036 (039-C).
+// nunca zero (spec 039, cenário "módulo ainda não migrado").
 type Relatorio struct {
 	Inicio string `json:"inicio"`
 	Fim    string `json:"fim"`
 	// RespostasConfiaveisDesde é sempre null: o NM 2.0 registra as respostas desde o primeiro dia (item 4).
 	RespostasConfiaveisDesde *string       `json:"respostasConfiaveisDesde"`
 	Movimento                Movimento     `json:"movimento"`
-	Funil                    any           `json:"funil"`
+	Funil                    *funil.Resumo `json:"funil"`
 	Fatos                    []FatoContado `json:"fatos"`
 	FatosTotal               int64         `json:"fatosTotal"`
 	Atencao                  Atencao       `json:"atencao"`
@@ -71,6 +72,11 @@ func (m *Modulo) RelatorioDaSemana(ctx context.Context, tenant pgtype.UUID, s Se
 		Inicio: s.Data(), Fim: s.Fim().AddDate(0, 0, -1).Format(time.DateOnly),
 		Movimento: mov, Atencao: Atencao{SemResposta: semResposta},
 	}
+	resumo, err := funil.ResumoDaSemana(ctx, m.pool, tenant, s.Inicio, s.Fim())
+	if err != nil {
+		return Relatorio{}, err
+	}
+	rel.Funil = &resumo
 	if err := m.preencherFatos(ctx, tenant, s, &rel); err != nil {
 		return Relatorio{}, err
 	}
