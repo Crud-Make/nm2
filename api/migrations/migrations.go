@@ -38,7 +38,12 @@ func Aplicar(ctx context.Context, url string) (err error) {
 	if err != nil {
 		return fmt.Errorf("criar lock das migrations: %w", err)
 	}
-	provedor, err := goose.NewProvider(goose.DialectPostgres, db, arquivos, goose.WithSessionLocker(trava))
+	provedor, err := goose.NewProvider(goose.DialectPostgres, db, arquivos,
+		goose.WithSessionLocker(trava),
+		// Branches paralelos mesclam migrations com número abaixo da última aplicada
+		// (ex.: 0077-0079 depois da 0081); sem isto o deploy para (VPS, 01/11/2026).
+		goose.WithAllowOutofOrder(true),
+	)
 	if err != nil {
 		return fmt.Errorf("preparar migrations: %w", err)
 	}
