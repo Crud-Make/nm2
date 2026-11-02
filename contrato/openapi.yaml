@@ -4320,6 +4320,33 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/opcoes:
+    get:
+      operationId: listarOpcoesDeContato
+      summary: Até 500 contatos com nome, em ordem de nome, para o seletor de cliente (spec 038, critério 9)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: lista para a tela escolher; o agente acha o contato pelo buscar_contato
+      responses:
+        "200":
+          description: Contatos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    maxItems: 500
+                    items: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/fontes-de-lead:
     get:
       operationId: listarFontesDeLead
