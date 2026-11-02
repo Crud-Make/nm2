@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { cn } from "cn";
 
 import type { Honorario } from "../api/honorarios";
 import { contarVencidas, dinheiro, percentual, recebido } from "../formatacao";
+import { CancelarHonorario, CancelarParcela } from "./cancelar";
 import { Icone } from "./icones";
 import { LinhaDaParcela } from "./linha-da-parcela";
 
-export function CartaoDoHonorario({ honorario }: { honorario: Honorario }) {
+export function CartaoDoHonorario({ honorario, admin }: { honorario: Honorario; admin: boolean }) {
   const [aberto, setAberto] = useState(false);
   const pago = recebido(honorario.parcelas);
   return (
@@ -29,7 +30,7 @@ export function CartaoDoHonorario({ honorario }: { honorario: Honorario }) {
       {honorario.forma !== "exito" && (
         <Barra pct={percentual(pago, honorario.valorTotalCentavos)} />
       )}
-      {aberto && <Detalhe honorario={honorario} />}
+      {aberto && <Detalhe honorario={honorario} admin={admin} />}
     </div>
   );
 }
@@ -99,22 +100,30 @@ function Barra({ pct }: { pct: number }) {
   );
 }
 
-function Detalhe({ honorario }: { honorario: Honorario }) {
+function Detalhe({ honorario, admin }: { honorario: Honorario; admin: boolean }) {
+  const cancelavel = admin && honorario.situacao === "ativo";
   if (honorario.parcelas.length === 0) {
     return (
-      <p className="m-3 rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">
-        Honorário por êxito — o valor entra quando o resultado sair.
-      </p>
+      <div className="flex flex-col gap-1.5 px-3 pb-3">
+        <p className="mt-3 rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">
+          Honorário por êxito — o valor entra quando o resultado sair.
+        </p>
+        {cancelavel && <CancelarHonorario id={honorario.id} />}
+      </div>
     );
   }
   return (
     <div className="flex flex-col gap-1.5 px-3 pb-3">
       {honorario.parcelas.map((p) => (
-        <LinhaDaParcela key={p.id} parcela={p} bloqueada={honorario.situacao === "cancelado"} />
+        <Fragment key={p.id}>
+          <LinhaDaParcela parcela={p} bloqueada={honorario.situacao === "cancelado"} />
+          {cancelavel && p.situacao === "aberta" && <CancelarParcela id={p.id} numero={p.numero} />}
+        </Fragment>
       ))}
       {honorario.observacao !== undefined && honorario.observacao !== "" && (
         <p className="pt-1 text-xs text-muted-foreground">{honorario.observacao}</p>
       )}
+      {cancelavel && <CancelarHonorario id={honorario.id} />}
     </div>
   );
 }
