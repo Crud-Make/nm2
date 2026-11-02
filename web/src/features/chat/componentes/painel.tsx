@@ -3,7 +3,13 @@ import { useState } from "react";
 import { Button } from "@/ui/button";
 
 import { useEquipe, type ConversaChat } from "../api/chat";
-import { useAdicionarParticipantes, useArquivar, useSair, useSilenciar } from "../api/painel";
+import {
+  useAdicionarParticipantes,
+  useArquivar,
+  useParticipantes,
+  useSair,
+  useSilenciar,
+} from "../api/painel";
 import { textoDoErro } from "../formatacao";
 import { pessoasDaEquipe, type Pessoa } from "../pessoas";
 
@@ -126,7 +132,34 @@ function Saidas({ id, aoFechar }: { id: string; aoFechar: () => void }) {
   );
 }
 
-// Painel da conversa aberta (spec 041, itens 17 a 21). A lista de participantes espera o GET do contrato.
+function Participantes({ id }: { id: string }) {
+  const lista = useParticipantes(id);
+  if (lista.isPending) {
+    return (
+      <p role="status" className="text-xs text-muted-foreground">
+        Carregando participantes
+      </p>
+    );
+  }
+  if (lista.isError) {
+    return <Erro erro={lista.error} reserva="Não foi possível carregar os participantes." />;
+  }
+  if (lista.data.length === 0) {
+    return <p className="text-xs text-muted-foreground">Ninguém na conversa ainda.</p>;
+  }
+  return (
+    <ul aria-label="Participantes" className="space-y-1">
+      {lista.data.map((pessoa) => (
+        <li key={pessoa.usuarioId} className="flex justify-between text-sm">
+          <span>{pessoa.nome}</span>
+          {pessoa.admin && <span className="text-xs text-muted-foreground">admin</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// Painel da conversa aberta (spec 041, itens 17 a 21).
 export function Painel(p: { conversa: ConversaChat; euId: string; aoFechar: () => void }) {
   const { conversa } = p;
   return (
@@ -138,6 +171,7 @@ export function Painel(p: { conversa: ConversaChat; euId: string; aoFechar: () =
           <span className="tabular-nums">{DATA.format(new Date(conversa.encerraEm))}</span>
         </p>
       )}
+      <Participantes id={conversa.id} />
       {conversa.tipo !== "direta" && <Adicionar id={conversa.id} euId={p.euId} />}
       <Silenciar conversa={conversa} />
       <Saidas id={conversa.id} aoFechar={p.aoFechar} />
