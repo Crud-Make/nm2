@@ -6,6 +6,7 @@ import { TelaDoChat } from "@/features/chat";
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
 import { TelaDaAgenda } from "@/features/agenda";
 import { TelaDaEquipe } from "@/features/equipe";
+import { TelaDoFinanceiro } from "@/features/financeiro";
 import { TelaDeConexoes } from "@/features/conexoes";
 import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeDestinos } from "@/features/webhook-de-saida";
@@ -162,6 +163,12 @@ const equipe = createRoute({
   component: TelaDaEquipe,
 });
 
+const financeiro = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/financeiro",
+  component: TelaDoFinanceiro,
+});
+
 const agenda = createRoute({
   getParentRoute: () => autenticada,
   path: "/agenda",
@@ -187,6 +194,7 @@ export function criarRouter(queryClient: QueryClient) {
         chaves,
         avisos,
         equipe,
+        financeiro,
         agenda,
         ...rotasDoJuridico,
         ...rotasDoEmpresarial,
