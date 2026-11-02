@@ -1,4 +1,5 @@
 import { ListaDeHonorarios } from "./lista-de-honorarios";
+import { PainelDoFinanceiro } from "./painel-do-financeiro";
 
 export function TelaDoFinanceiro({ admin }: { admin: boolean }) {
   return (
@@ -7,6 +8,7 @@ export function TelaDoFinanceiro({ admin }: { admin: boolean }) {
         <h1 className="text-lg font-semibold">Financeiro</h1>
         <p className="text-sm text-muted-foreground">Honorários e parcelas</p>
       </header>
+      <PainelDoFinanceiro />
       <ListaDeHonorarios admin={admin} />
     </main>
   );

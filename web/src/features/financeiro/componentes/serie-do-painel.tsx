@@ -1,5 +1,5 @@
 import type { PontoDaSerie } from "../api/painel";
-import { dataBr, emReais } from "../painel/moeda";
+import { dataBr, dinheiro } from "../formatacao";
 
 // entrou x previsto dos últimos períodos; o gráfico do NM ONE espera a decisão da dependência (spec 038, Front)
 export function SerieDoPainel({ serie }: { serie: PontoDaSerie[] }) {
@@ -21,9 +21,9 @@ export function SerieDoPainel({ serie }: { serie: PontoDaSerie[] }) {
             <td className="py-1.5 tabular-nums">
               {dataBr(p.inicio)} a {dataBr(p.fim)}
             </td>
-            <td className="py-1.5 text-right tabular-nums">{emReais(p.entrouCentavos)}</td>
+            <td className="py-1.5 text-right tabular-nums">{dinheiro(p.entrouCentavos)}</td>
             <td className="py-1.5 text-right text-muted-foreground tabular-nums">
-              {emReais(p.previstoCentavos)}
+              {dinheiro(p.previstoCentavos)}
             </td>
           </tr>
         ))}

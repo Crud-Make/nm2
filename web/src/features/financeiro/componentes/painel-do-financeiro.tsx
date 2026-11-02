@@ -4,7 +4,7 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { usePainelFinanceiro, type Periodo } from "../api/painel";
-import { dataBr } from "../painel/moeda";
+import { dataBr } from "../formatacao";
 import { AgendaDoMes } from "./agenda-do-mes";
 import { NumerosDoPainel } from "./numeros-do-painel";
 import { SerieDoPainel } from "./serie-do-painel";

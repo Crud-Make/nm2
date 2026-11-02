@@ -5,7 +5,7 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { PainelFinanceiro } from "../api/painel";
-import { intensidade } from "../painel/moeda";
+import { intensidade } from "../formatacao";
 import { PainelDoFinanceiro } from "./painel-do-financeiro";
 
 const servidor = setupServer();

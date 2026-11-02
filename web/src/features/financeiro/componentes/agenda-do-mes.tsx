@@ -1,7 +1,7 @@
 import { cn } from "cn";
 
 import type { DiaDaAgenda } from "../api/painel";
-import { diaEMes, emReais, intensidade } from "../painel/moeda";
+import { diaEMes, dinheiro, intensidade } from "../formatacao";
 
 function situacao(dia: DiaDaAgenda): string {
   if (dia.atrasado) return "atrasado";
@@ -23,7 +23,7 @@ function Dia({ dia, maior }: { dia: DiaDaAgenda; maior: number }) {
         style={{ opacity: intensidade(dia.abertoCentavos, maior) * 0.4 }}
       />
       <span className="relative font-medium tabular-nums">{diaEMes(dia.data)}</span>
-      <span className="relative tabular-nums">{emReais(dia.abertoCentavos)}</span>
+      <span className="relative tabular-nums">{dinheiro(dia.abertoCentavos)}</span>
       <span
         className={cn(
           "relative",

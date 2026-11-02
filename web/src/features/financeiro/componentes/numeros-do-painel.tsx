@@ -1,5 +1,5 @@
 import type { PainelFinanceiro } from "../api/painel";
-import { emReais } from "../painel/moeda";
+import { dinheiro } from "../formatacao";
 
 function Numero({
   rotulo,
@@ -22,7 +22,7 @@ function Numero({
             : "text-xl font-semibold tabular-nums"
         }
       >
-        {emReais(valor)}
+        {dinheiro(valor)}
       </dd>
       {detalhe !== undefined && <dd className="text-xs text-muted-foreground">{detalhe}</dd>}
     </div>
