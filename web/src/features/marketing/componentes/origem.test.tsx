@@ -22,7 +22,7 @@ function montar(aba: "De onde vêm" | "Indicações") {
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDeMarketing />
+      <TelaDeMarketing euId="0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c09" admin={false} />
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole("tab", { name: aba }));

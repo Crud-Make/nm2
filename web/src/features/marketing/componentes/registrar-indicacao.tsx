@@ -98,7 +98,8 @@ function useFormulario(aoFechar: () => void) {
   const [nome, setNome] = useState("");
   const [tipo, setTipo] = useState<TipoIndicador>("cliente");
   const [observacao, setObservacao] = useState("");
-  const [chave] = useState(() => crypto.randomUUID());
+  // mesma chave só para o mesmo corpo; corpo mudado depois de erro é outro pedido
+  const [tentativa, setTentativa] = useState<{ chave: string; corpo: string }>();
   const registrar = useRegistrarIndicacao();
   const pronto = indicado !== undefined && (indicador !== undefined || nome.trim() !== "");
   function enviar(e: FormEvent) {
@@ -106,10 +107,11 @@ function useFormulario(aoFechar: () => void) {
     if (!indicado || !pronto) return;
     const quem = indicador ? { indicadorContatoId: indicador.id } : { indicadorNome: nome.trim() };
     const obs = observacao.trim() ? { observacao: observacao.trim() } : {};
-    registrar.mutate(
-      { chave, nova: { indicadoContatoId: indicado.id, ...quem, tipoIndicador: tipo, ...obs } },
-      { onSuccess: aoFechar },
-    );
+    const nova = { indicadoContatoId: indicado.id, ...quem, tipoIndicador: tipo, ...obs };
+    const corpo = JSON.stringify(nova);
+    const chave = tentativa?.corpo === corpo ? tentativa.chave : crypto.randomUUID();
+    setTentativa({ chave, corpo });
+    registrar.mutate({ chave, nova }, { onSuccess: aoFechar });
   }
   return {
     ...{ indicado, setIndicado, indicador, setIndicador, nome, setNome, tipo, setTipo },
