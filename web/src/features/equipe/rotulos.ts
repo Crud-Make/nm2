@@ -1,6 +1,6 @@
 import type { Colaborador } from "./api/equipe";
 
-const ROTULOS = {
+export const ROTULOS = {
   admin: "Administrador",
   gestor: "Gestor",
   atendente: "Colaborador",

@@ -32,7 +32,7 @@ function montar() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDaEquipe />
+      <TelaDaEquipe admin={false} />
     </QueryClientProvider>,
   );
 }
