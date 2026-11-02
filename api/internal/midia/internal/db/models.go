@@ -796,6 +796,18 @@ type ParcelasHonorario struct {
 	CobradoEm     pgtype.Timestamptz
 }
 
+type PareceresContato struct {
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+	ContatoID     pgtype.UUID
+	AteMensagemID pgtype.UUID
+	Conteudo      []byte
+	Modelo        string
+	TokensEntrada int32
+	TokensSaida   int32
+	CriadoEm      pgtype.Timestamptz
+}
+
 type PosVendaContato struct {
 	ID            pgtype.UUID
 	TenantID      pgtype.UUID

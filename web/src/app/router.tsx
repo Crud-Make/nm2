@@ -21,7 +21,7 @@ import { TelaDoFunil } from "@/features/funil";
 import { ErroDaRota } from "./erro-da-rota";
 import { decisaoDaProposta, faixaDaConversa } from "./juntar-propostas";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
-import { autenticada, login, raiz } from "./rota-autenticada";
+import { autenticada, convite, login, raiz } from "./rota-autenticada";
 import { rotasDoEmpresarial } from "./rotas-do-empresarial";
 import { rotasDoJuridico } from "./rotas-do-juridico";
 
@@ -181,7 +181,10 @@ const funil = createRoute({
 const equipe = createRoute({
   getParentRoute: () => autenticada,
   path: "/equipe",
-  component: TelaDaEquipe,
+  component: function RotaEquipe() {
+    const { usuario } = equipe.useRouteContext();
+    return <TelaDaEquipe admin={usuario.papel === "admin"} />;
+  },
 });
 
 const financeiro = createRoute({
@@ -207,6 +210,7 @@ export function criarRouter(queryClient: QueryClient) {
   return createRouter({
     routeTree: raiz.addChildren([
       login,
+      convite,
       autenticada.addChildren([
         inicio,
         caixa,

@@ -1377,6 +1377,35 @@ components:
         contatoId: { type: string, format: uuid }
         triagem: { type: string, enum: [pendente, lead, nao_lead] }
         etapaId: { type: string, format: uuid, description: "só quando lead" }
+    ParecerContato:
+      type: object
+      required: [estado]
+      properties:
+        estado: { type: string, enum: [pronto, sem_conversa, sem_parecer] }
+        motivo: { type: string, description: "só em sem_parecer: o texto para a tela" }
+        conversaId: { type: string, format: uuid, description: "conversa mais recente, para enviar a mensagem sugerida" }
+        parecer:
+          type: object
+          description: "só em pronto"
+          required: [resumo, emQuePe, oQueFalta, pontosDeAtencao, dicas, mensagemSugerida, quandoFalar, limitacao]
+          properties:
+            resumo: { type: string }
+            emQuePe: { type: string }
+            oQueFalta: { type: string }
+            pontosDeAtencao: { type: array, items: { type: string } }
+            etapaSugerida:
+              type: object
+              description: "ausente quando o escritório não tem a etapa ligada (item 25)"
+              required: [etapaId, chave, rotulo, porque]
+              properties:
+                etapaId: { type: string, format: uuid }
+                chave: { type: string }
+                rotulo: { type: string }
+                porque: { type: string }
+            dicas: { type: array, items: { type: string } }
+            mensagemSugerida: { type: string, description: "vazia = a tela mostra 'Sem mensagem sugerida. Escreva a sua.'" }
+            quandoFalar: { type: string, enum: [agora, pode_esperar, nao_cobrar] }
+            limitacao: { type: string }
   responses:
     Problema:
       description: Erro
@@ -8736,6 +8765,30 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/parecer:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verParecerDoContato
+      summary: Parecer do contato lido das últimas 40 mensagens e dos fatos; guardado por contato e última mensagem (spec 036, itens 21 a 29)
+      description: "Sem mensagem: estado sem_conversa, sem chamar o modelo. Teto do mês estourado, chave recusada, provedor fora ou resposta fora do formato: estado sem_parecer com o motivo, nada guardado. O envio da mensagem sugerida usa a rota de envio da conversa (conversaId)."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "o agente já lê a conversa no próprio turno; o parecer é para a equipe decidir (spec 036, quadro de rotas)"
+      responses:
+        "200":
+          description: O parecer, ou o motivo de não haver
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParecerContato" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   # Spec 038-B (Financeiro): painel, agenda e recebíveis. Leitura; o PDF é gerado no servidor, sem dependência nova.
   /v1/financeiro/painel:
