@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { useConversas, useNaoLidas, type FiltroChat } from "../api/chat";
 import { Lista } from "./lista";
+import { NovaConversa } from "./nova-conversa";
 
 function PainelVazio() {
   return (
@@ -14,9 +15,10 @@ function PainelVazio() {
   );
 }
 
-export function TelaDoChat() {
+export function TelaDoChat({ euId }: { euId: string }) {
   const [filtro, setFiltro] = useState<FiltroChat>("todas");
   const [busca, setBusca] = useState("");
+  const [nova, setNova] = useState(false);
   const conversas = useConversas(filtro, busca.trim());
   const naoLidas = useNaoLidas();
   return (
@@ -30,9 +32,13 @@ export function TelaDoChat() {
         erro={conversas.isError}
         aoFiltrar={setFiltro}
         aoBuscar={setBusca}
+        aoNova={() => setNova(true)}
         aoTentar={() => void conversas.refetch()}
       />
       <PainelVazio />
+      {nova && (
+        <NovaConversa euId={euId} aoFechar={() => setNova(false)} aoCriar={() => setNova(false)} />
+      )}
     </div>
   );
 }
