@@ -7,6 +7,7 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 import type { ConversaChat } from "../api/chat";
 import { useEnviarTexto, useMarcarLida, useMensagens, type MensagemChat } from "../api/mensagens";
 import { horaDaMensagem, separadorDoDia, textoDoErro } from "../formatacao";
+import { Painel } from "./painel";
 
 interface Props {
   conversa: ConversaChat;
@@ -174,17 +175,32 @@ function Escrever({ id }: { id: string }) {
 export function Conversa({ conversa, euId, aoVoltar }: Props) {
   const lida = useMarcarLida();
   const marcar = lida.mutate;
+  const [detalhes, setDetalhes] = useState(false);
   useEffect(() => marcar(conversa.id), [conversa.id, marcar]);
   return (
-    <section aria-label={conversa.nome} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex items-center gap-2 border-b px-4 py-3">
-        <Button variante="contorno" className="h-7 text-xs md:hidden" onClick={aoVoltar}>
-          Voltar
-        </Button>
-        <h2 className="truncate text-sm font-semibold">{conversa.nome}</h2>
-      </header>
-      <Historico key={conversa.id} id={conversa.id} euId={euId} />
-      <Escrever key={`e-${conversa.id}`} id={conversa.id} />
-    </section>
+    <div className="flex min-h-0 min-w-0 flex-1">
+      <section
+        aria-label={conversa.nome}
+        className={cn("min-h-0 min-w-0 flex-1 flex-col", detalhes ? "hidden md:flex" : "flex")}
+      >
+        <header className="flex items-center gap-2 border-b px-4 py-3">
+          <Button variante="contorno" className="h-7 text-xs md:hidden" onClick={aoVoltar}>
+            Voltar
+          </Button>
+          <h2 className="flex-1 truncate text-sm font-semibold">{conversa.nome}</h2>
+          <Button
+            variante="contorno"
+            className="h-7 text-xs"
+            aria-expanded={detalhes}
+            onClick={() => setDetalhes((d) => !d)}
+          >
+            Detalhes
+          </Button>
+        </header>
+        <Historico key={conversa.id} id={conversa.id} euId={euId} />
+        <Escrever key={`e-${conversa.id}`} id={conversa.id} />
+      </section>
+      {detalhes && <Painel key={conversa.id} conversa={conversa} euId={euId} aoFechar={aoVoltar} />}
+    </div>
   );
 }

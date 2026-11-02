@@ -61,6 +61,13 @@ function Corpo(p: {
       </p>
     );
   }
+  if (equipe.isPending) {
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        Carregando equipe
+      </p>
+    );
+  }
   const pessoas = pessoasDaEquipe(equipe.data, p.euId);
   if (p.aba === "direta") return <AbaDireta pessoas={pessoas} aoCriar={p.aoCriar} />;
   return (

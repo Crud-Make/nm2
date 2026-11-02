@@ -199,11 +199,11 @@ describe("chat da equipe", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("cria grupo só com nome e participante, e canal público", async () => {
+  it("cria grupo só com nome e participante", async () => {
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
     fireEvent.click(screen.getByRole("button", { name: "Grupo" }));
-    fireEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Criar grupo" }));
     expect(screen.getByRole("alert").textContent).toContain("Dê um nome ao grupo");
     fireEvent.change(screen.getByLabelText("Nome do grupo *"), { target: { value: "Plantão" } });
     fireEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
@@ -212,10 +212,13 @@ describe("chat da equipe", () => {
     fireEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
     expect(await screen.findByRole("heading", { name: "Plantão" })).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+  it("cria canal público", async () => {
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
     fireEvent.click(screen.getByRole("button", { name: "Canal" }));
-    fireEvent.change(screen.getByLabelText("Nome do canal *"), {
+    fireEvent.change(await screen.findByLabelText("Nome do canal *"), {
       target: { value: "Avisos internos" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Criar canal" }));
@@ -226,6 +229,38 @@ describe("chat da equipe", () => {
       publico: true,
       participantes: [ANA, BRUNO],
     });
+  });
+});
+
+describe("nova conversa sem a equipe", () => {
+  it("não cria canal enquanto a equipe carrega", async () => {
+    let liberar = () => {};
+    const pronta = new Promise<void>((r) => {
+      liberar = r;
+    });
+    servidor.use(
+      http.get("*/v1/usuarios", async () => {
+        await pronta;
+        return HttpResponse.json({ itens: EQUIPE });
+      }),
+    );
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Canal" }));
+    expect(screen.getByText("Carregando equipe")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Criar canal" })).toBeNull();
+    expect(ultimoCorpo).toBeUndefined();
+    liberar();
+    expect(await screen.findByRole("button", { name: "Criar canal" })).toBeTruthy();
+  });
+
+  it("mostra o erro quando a equipe não carrega", async () => {
+    servidor.use(http.get("*/v1/usuarios", () => new HttpResponse(null, { status: 500 })));
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Canal" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Criar canal" })).toBeNull();
   });
 });
 
