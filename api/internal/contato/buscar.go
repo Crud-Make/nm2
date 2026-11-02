@@ -54,12 +54,12 @@ type achadoJSON struct {
 	Canal string `json:"canal"`
 }
 
-// Rotas entrega o GET /v1/contatos e o POST de desbloquear, protegidos por sessão, papel e limite por sessão.
+// Rotas entrega o GET /v1/contatos, o GET de opções e o POST de desbloquear, protegidos por sessão, papel e limite por sessão.
 func Rotas(v sessao.Validador, pool *pgxpool.Pool) []rota.Rota {
 	h := sessao.Proteger(v, sessao.Atendente, limite.Novo(240, time.Minute), func(w http.ResponseWriter, r *http.Request) {
 		buscarHTTP(w, r, pool)
 	})
-	return []rota.Rota{{Metodo: http.MethodGet, Caminho: "/v1/contatos", Handler: h}, rotaDesbloquear(v, pool)}
+	return []rota.Rota{{Metodo: http.MethodGet, Caminho: "/v1/contatos", Handler: h}, rotaOpcoes(v, pool), rotaDesbloquear(v, pool)}
 }
 
 func buscarHTTP(w http.ResponseWriter, r *http.Request, pool Banco) {

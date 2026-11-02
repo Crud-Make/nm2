@@ -326,6 +326,39 @@ func (q *Queries) NomesPorIds(ctx context.Context, arg NomesPorIdsParams) ([]Nom
 	return items, nil
 }
 
+const opcoesPorNome = `-- name: OpcoesPorNome :many
+SELECT id, nome FROM contatos
+WHERE tenant_id = $1 AND nome <> ''
+ORDER BY nome, id
+LIMIT 500
+`
+
+type OpcoesPorNomeRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// Spec 038, critério 9: seletor de cliente do honorário, até 500 do tenant por nome; sem nome não dá para escolher.
+func (q *Queries) OpcoesPorNome(ctx context.Context, tenantID pgtype.UUID) ([]OpcoesPorNomeRow, error) {
+	rows, err := q.db.Query(ctx, opcoesPorNome, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpcoesPorNomeRow
+	for rows.Next() {
+		var i OpcoesPorNomeRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const preencherNomeSeVazio = `-- name: PreencherNomeSeVazio :execrows
 UPDATE contatos SET nome = $1
 WHERE tenant_id = $2 AND id = $3 AND nome = ''

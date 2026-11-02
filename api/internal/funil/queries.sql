@@ -151,3 +151,17 @@ FROM contatos ct
 WHERE ct.tenant_id = sqlc.arg(tenant_id) AND ct.id = sqlc.arg(contato_id)
 ON CONFLICT (tenant_id, contato_id) DO UPDATE SET palpite = excluded.palpite
 WHERE contatos_funil.triagem = 'pendente';
+
+-- name: ResumoDaSemana :one
+-- Spec 039, item 5 (NM ONE relatorio_semanal.sql:67-80): fecharam = entraram em `fechamento` no período, pela
+-- etapa_desde (não há histórico de trocas); em andamento e parados em `lead_novo` são o retrato de agora.
+SELECT
+    count(*) FILTER (WHERE e.chave = 'fechamento' AND f.etapa_desde >= sqlc.arg(inicio)::timestamptz
+                     AND f.etapa_desde < sqlc.arg(fim)::timestamptz)::bigint AS fecharam,
+    count(*) FILTER (WHERE e.chave = 'fechamento' AND f.etapa_desde >= sqlc.arg(inicio_antes)::timestamptz
+                     AND f.etapa_desde < sqlc.arg(inicio)::timestamptz)::bigint AS fecharam_antes,
+    count(*) FILTER (WHERE e.chave <> 'fechamento')::bigint AS em_andamento,
+    count(*) FILTER (WHERE e.chave = 'lead_novo')::bigint AS parados_no_topo
+FROM contatos_funil f
+JOIN etapas_funil e ON e.tenant_id = f.tenant_id AND e.id = f.etapa_id
+WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.triagem = 'lead';
