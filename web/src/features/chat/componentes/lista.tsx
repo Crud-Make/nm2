@@ -26,6 +26,8 @@ interface Props {
   aoBuscar: (busca: string) => void;
   aoNova: () => void;
   aoTentar: () => void;
+  aberta: string | undefined;
+  aoAbrir: (conversa: ConversaChat) => void;
 }
 
 function Mais({ onClick }: { onClick: () => void }) {
@@ -96,9 +98,18 @@ function Contador({ total }: { total: number }) {
   );
 }
 
-function Item({ conversa: c }: { conversa: ConversaChat }) {
+function Item(p: { conversa: ConversaChat; aberta: boolean; aoAbrir: () => void }) {
+  const c = p.conversa;
   return (
-    <div className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left">
+    <button
+      type="button"
+      aria-current={p.aberta ? "true" : undefined}
+      onClick={p.aoAbrir}
+      className={cn(
+        "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-muted/60",
+        p.aberta && "bg-muted",
+      )}
+    >
       <Marca conversa={c} />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
@@ -123,7 +134,7 @@ function Item({ conversa: c }: { conversa: ConversaChat }) {
           <Contador total={c.naoLidas} />
         </span>
       </span>
-    </div>
+    </button>
   );
 }
 
@@ -158,7 +169,12 @@ function Miolo(p: Props) {
   return (
     <div className="flex-1 space-y-0.5 overflow-y-auto p-2">
       {p.itens.map((conversa) => (
-        <Item key={conversa.id} conversa={conversa} />
+        <Item
+          key={conversa.id}
+          conversa={conversa}
+          aberta={conversa.id === p.aberta}
+          aoAbrir={() => p.aoAbrir(conversa)}
+        />
       ))}
     </div>
   );
@@ -166,7 +182,12 @@ function Miolo(p: Props) {
 
 export function Lista(p: Props) {
   return (
-    <aside className="flex h-full min-h-0 w-full flex-col border-r md:w-80 md:shrink-0">
+    <aside
+      className={cn(
+        "h-full min-h-0 w-full flex-col border-r md:flex md:w-80 md:shrink-0",
+        p.aberta === undefined ? "flex" : "hidden",
+      )}
+    >
       <div className="space-y-3 border-b p-3.5">
         <div className="flex items-center justify-between">
           <h1 className="flex items-center gap-2 text-base font-semibold">

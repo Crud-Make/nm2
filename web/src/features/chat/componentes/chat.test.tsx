@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { ConversaChat } from "../api/chat";
+import type { MensagemChat } from "../api/mensagens";
 import { TelaDoChat } from "./tela-do-chat";
 
 const EU = "0193a5c0-0000-7000-8000-000000000001";
@@ -38,6 +39,8 @@ function conversa(
 
 let conversas: ConversaChat[] = [];
 let ultimoCorpo: unknown;
+let mensagens: MensagemChat[] = [];
+let lidas: string[] = [];
 
 function restaurar() {
   const agora = new Date().toISOString();
@@ -54,6 +57,19 @@ function restaurar() {
     conversa({ id: ID_CANAL, tipo: "canal", nome: "Avisos", publico: true }),
   ];
   ultimoCorpo = undefined;
+  lidas = [];
+  mensagens = [
+    {
+      id: "0193a5c0-0000-7000-8000-000000000020",
+      conversaId: ID_DIRETA,
+      autorId: ANA,
+      autorNome: "Ana Lima",
+      texto: "Bom dia",
+      tipo: "texto",
+      mencionados: [],
+      criadaEm: agora,
+    },
+  ];
 }
 
 function textoDe(valor: unknown): string {
@@ -79,6 +95,29 @@ const servidor = setupServer(
     HttpResponse.json({ total: conversas.reduce((soma, c) => soma + c.naoLidas, 0) }),
   ),
   http.get("*/v1/chat/conversas", lerLista),
+  http.get("*/v1/chat/conversas/:id/mensagens", ({ params }) =>
+    HttpResponse.json({ itens: mensagens.filter((m) => m.conversaId === params.id) }),
+  ),
+  http.post("*/v1/chat/conversas/:id/lida", ({ params }) => {
+    lidas.push(textoDe(params.id));
+    conversas = conversas.map((c) => (c.id === params.id ? { ...c, naoLidas: 0 } : c));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post("*/v1/chat/conversas/:id/mensagens", async ({ request, params }) => {
+    const body = (await request.json()) as { texto?: unknown };
+    const nova: MensagemChat = {
+      id: crypto.randomUUID(),
+      conversaId: textoDe(params.id),
+      autorId: EU,
+      autorNome: "Eu Mesmo",
+      texto: textoDe(body.texto),
+      tipo: "texto",
+      mencionados: [],
+      criadaEm: new Date().toISOString(),
+    };
+    mensagens = [...mensagens, nova];
+    return HttpResponse.json(nova, { status: 201 });
+  }),
   http.post("*/v1/chat/diretas", async ({ request }) => {
     const body = (await request.json()) as { usuarioId?: unknown };
     const usuarioId = textoDe(body.usuarioId);
@@ -156,7 +195,7 @@ describe("chat da equipe", () => {
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
     fireEvent.click(await screen.findByRole("button", { name: /Bruno Souza/ }));
-    expect(await screen.findByText("Bruno Souza")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Bruno Souza" })).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -171,7 +210,7 @@ describe("chat da equipe", () => {
     expect(screen.getByRole("alert").textContent).toContain("Selecione ao menos um participante");
     fireEvent.click(await screen.findByRole("checkbox", { name: "Ana Lima" }));
     fireEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
-    expect(await screen.findByText("Plantão")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Plantão" })).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
@@ -180,12 +219,42 @@ describe("chat da equipe", () => {
       target: { value: "Avisos internos" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Criar canal" }));
-    expect(await screen.findByText("Avisos internos")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Avisos internos" })).toBeTruthy();
     expect(ultimoCorpo).toMatchObject({
       tipo: "canal",
       nome: "Avisos internos",
       publico: true,
       participantes: [ANA, BRUNO],
     });
+  });
+});
+
+describe("conversa aberta", () => {
+  it("abre a conversa, marca lida e envia texto", async () => {
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: /Ana Lima/ }));
+    const painel = await screen.findByRole("region", { name: "Ana Lima" });
+    expect(await within(painel).findByText("Bom dia")).toBeTruthy();
+    expect(within(painel).getByText("Hoje")).toBeTruthy();
+    await waitFor(() => expect(lidas).toEqual([ID_DIRETA]));
+    const campo = within(painel).getByLabelText("Mensagem");
+    fireEvent.change(campo, { target: { value: "Pode deixar" } });
+    fireEvent.keyDown(campo, { key: "Enter" });
+    expect(await within(painel).findByText("Pode deixar")).toBeTruthy();
+    await waitFor(() => expect((campo as HTMLTextAreaElement).value).toBe(""));
+  });
+
+  it("mostra vazio e erro da conversa", async () => {
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: /Equipe cível/ }));
+    expect(await screen.findByText("Nenhuma mensagem ainda")).toBeTruthy();
+    servidor.use(
+      http.get("*/v1/chat/conversas/:id/mensagens", () => new HttpResponse(null, { status: 503 })),
+      http.post("*/v1/chat/conversas/:id/mensagens", () => new HttpResponse(null, { status: 503 })),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Avisos/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Não foi possível carregar as mensagens",
+    );
   });
 });
