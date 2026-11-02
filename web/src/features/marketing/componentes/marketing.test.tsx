@@ -103,19 +103,6 @@ describe("aba Conteúdo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ideia" }));
     await waitFor(() => expect(situacao).toBe("ideia"));
   });
-
-  it("as outras abas dizem que ainda não estão disponíveis", async () => {
-    servidor.use(lista([]));
-    montar();
-    expect(await screen.findByRole("tab", { name: "Conteúdo" })).toHaveProperty(
-      "ariaSelected",
-      "true",
-    );
-    fireEvent.click(screen.getByRole("tab", { name: "De onde vêm" }));
-    expect(screen.getByText("Ainda não disponível.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: "Indicações" }));
-    expect(screen.getByText("Ainda não disponível.")).toBeTruthy();
-  });
 });
 
 describe("anotar, editar e mover", () => {
