@@ -9,7 +9,7 @@ import { CartaoDoHonorario } from "./cartao-do-honorario";
 import { NovoHonorario } from "./novo-honorario";
 import { Icone } from "./icones";
 
-export function ListaDeHonorarios() {
+export function ListaDeHonorarios({ admin }: { admin: boolean }) {
   const [texto, setTexto] = useState("");
   const busca = useDeferredValue(texto.trim());
   const lista = useHonorarios(busca);
@@ -26,6 +26,7 @@ export function ListaDeHonorarios() {
       />
       {novo && <NovoHonorario aoFechar={() => setNovo(false)} />}
       <Corpo
+        admin={admin}
         pendente={lista.isPending}
         erro={lista.isError}
         aoTentar={() => void lista.refetch()}
@@ -87,6 +88,7 @@ function Cabecalho({
 }
 
 interface CorpoProps {
+  admin: boolean;
   pendente: boolean;
   erro: boolean;
   aoTentar: () => void;
@@ -98,6 +100,7 @@ interface CorpoProps {
 }
 
 function Corpo({
+  admin,
   pendente,
   erro,
   aoTentar,
@@ -121,7 +124,7 @@ function Corpo({
   return (
     <div className="flex flex-col gap-2">
       {itens.map((h) => (
-        <CartaoDoHonorario key={h.id} honorario={h} />
+        <CartaoDoHonorario key={h.id} honorario={h} admin={admin} />
       ))}
       {temMais && (
         <Button variante="contorno" onClick={aoMais} disabled={carregandoMais}>

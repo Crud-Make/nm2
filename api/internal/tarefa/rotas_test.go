@@ -109,7 +109,7 @@ func (m mesa) eventos(t *testing.T, token, nome string) int {
 func TestTarefas_401(t *testing.T) {
 	m := novaMesa(t)
 	zero := "/v1/tarefas/00000000-0000-0000-0000-000000000000"
-	for _, r := range [][2]string{{"GET", "/v1/tarefas"}, {"POST", "/v1/tarefas"}, {"PATCH", zero}, {"DELETE", zero},
+	for _, r := range [][2]string{{"GET", "/v1/tarefas"}, {"POST", "/v1/tarefas"}, {"GET", zero}, {"PATCH", zero}, {"DELETE", zero},
 		{"PUT", zero + "/status"}, {"GET", zero + "/observacoes"}, {"POST", zero + "/observacoes"}} {
 		if st, _ := m.pedir(t, "", r[0], r[1], `{}`); st != http.StatusUnauthorized {
 			t.Errorf("%s %s sem sessão = %d, quero 401", r[0], r[1], st)
@@ -242,7 +242,7 @@ func TestTarefas_FatalEFiltros(t *testing.T) {
 func TestTarefas_EntreTenants(t *testing.T) {
 	m := novaMesa(t)
 	doB := "/v1/tarefas/" + m.nova(t, "b", `{"descricao":"sigilosa"}`)
-	for _, r := range [][3]string{{"PATCH", doB, `{"descricao":"x"}`}, {"DELETE", doB, ``}, {"PUT", doB + "/status", `{"status":"concluida"}`},
+	for _, r := range [][3]string{{"GET", doB, ``}, {"GET", "/v1/tarefas/00000000-0000-0000-0000-000000000000", ``}, {"PATCH", doB, `{"descricao":"x"}`}, {"DELETE", doB, ``}, {"PUT", doB + "/status", `{"status":"concluida"}`},
 		{"GET", doB + "/observacoes", ``}, {"POST", doB + "/observacoes", `{"texto":"x"}`}} {
 		if st, _ := m.pedir(t, "a", r[0], r[1], r[2]); st != http.StatusNotFound {
 			t.Errorf("%s %s do B = %d, quero 404", r[0], r[1], st)
@@ -250,5 +250,15 @@ func TestTarefas_EntreTenants(t *testing.T) {
 	}
 	if _, p := m.pedir(t, "a", http.MethodGet, "/v1/tarefas", ``); p["total"] != float64(0) {
 		t.Errorf("lista do A = %v, quero vazia", p)
+	}
+}
+
+// Ver uma tarefa devolve o mesmo formato do item da lista.
+func TestTarefas_Ver(t *testing.T) {
+	m := novaMesa(t)
+	id := m.nova(t, "a", `{"descricao":"Protocolar a petição","prioridade":"urgente"}`)
+	st, v := m.pedir(t, "a", http.MethodGet, "/v1/tarefas/"+id, ``)
+	if st != http.StatusOK || v["id"] != id || v["prioridade"] != "urgente" || v["descricao"] != "Protocolar a petição" {
+		t.Fatalf("ver = %d %v", st, v)
 	}
 }

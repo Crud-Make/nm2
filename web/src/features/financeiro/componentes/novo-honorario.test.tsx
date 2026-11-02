@@ -40,7 +40,7 @@ function preparar(responder: (n: number) => Response) {
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDoFinanceiro />
+      <TelaDoFinanceiro admin={false} />
     </QueryClientProvider>,
   );
   return pedidos;

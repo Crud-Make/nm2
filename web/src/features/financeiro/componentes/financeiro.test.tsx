@@ -18,7 +18,7 @@ function montar() {
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDoFinanceiro />
+      <TelaDoFinanceiro admin={false} />
     </QueryClientProvider>,
   );
 }
