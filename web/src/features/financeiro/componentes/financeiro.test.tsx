@@ -197,6 +197,70 @@ describe("leitura da lista", () => {
   });
 });
 
+describe("baixa e desfazer", () => {
+  it("marca a parcela como paga e o contrato como quitado", async () => {
+    let atual = CARLOS;
+    servidor.use(
+      http.get("*/v1/honorarios", () => HttpResponse.json({ itens: [atual], total: 1 })),
+      http.post("*/v1/parcelas/:id/baixar", () => {
+        atual = {
+          ...CARLOS,
+          situacao: "quitado",
+          parcelas: [
+            {
+              ...CARLOS.parcelas[0]!,
+              situacao: "paga",
+              pagoEm: "2026-11-01T15:00:00Z",
+              vencida: false,
+            },
+          ],
+        };
+        return HttpResponse.json(atual);
+      }),
+    );
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: /Carlos Mendes/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Marcar a parcela 1 como paga" }));
+    expect(await screen.findByText("quitado")).toBeTruthy();
+    expect(screen.getByText("paga em 01/11/2026")).toBeTruthy();
+    expect(screen.getByText("R$ 200,00 recebido")).toBeTruthy();
+  });
+
+  it("desfaz a baixa e volta o contrato a ativo", async () => {
+    const pago: Honorario = {
+      ...CARLOS,
+      situacao: "quitado",
+      parcelas: [{ ...CARLOS.parcelas[0]!, situacao: "paga", pagoEm: "2026-11-01T15:00:00Z" }],
+    };
+    let atual = pago;
+    servidor.use(
+      http.get("*/v1/honorarios", () => HttpResponse.json({ itens: [atual], total: 1 })),
+      http.post("*/v1/parcelas/:id/reabrir", () => {
+        atual = CARLOS;
+        return HttpResponse.json(atual);
+      }),
+    );
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: /Carlos Mendes/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer a baixa da parcela 1" }));
+    expect(await screen.findByText("vence 01/01/2020")).toBeTruthy();
+    expect(screen.queryByText("quitado")).toBeNull();
+  });
+
+  it("mostra o título do 409 perto da parcela", async () => {
+    servidor.use(
+      lista([CARLOS]),
+      http.post("*/v1/parcelas/:id/baixar", () =>
+        HttpResponse.json({ title: "Esta parcela já foi baixada" }, { status: 409 }),
+      ),
+    );
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: /Carlos Mendes/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Marcar a parcela 1 como paga" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Esta parcela já foi baixada");
+  });
+});
+
 describe("êxito e parcela cancelada", () => {
   it("êxito não gera parcela", async () => {
     const exito: Honorario = {
@@ -216,7 +280,7 @@ describe("êxito e parcela cancelada", () => {
     expect(screen.queryByRole("button", { name: /parcela/ })).toBeNull();
   });
 
-  it("parcela cancelada permanece na lista", async () => {
+  it("parcela cancelada permanece na lista e não se baixa", async () => {
     const cancelado: Honorario = {
       ...CARLOS,
       situacao: "cancelado",
@@ -227,5 +291,7 @@ describe("êxito e parcela cancelada", () => {
     expect(await screen.findByText("cancelado")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Carlos Mendes/ }));
     expect(screen.getByText("cancelada")).toBeTruthy();
+    const botao = screen.getByRole("button", { name: "Marcar a parcela 1 como paga" });
+    expect((botao as HTMLButtonElement).disabled).toBe(true);
   });
 });
