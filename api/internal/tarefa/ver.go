@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -21,4 +23,20 @@ func Ver(ctx context.Context, b Banco, tenant, id pgtype.UUID) (Tarefa, error) {
 		return Tarefa{}, fmt.Errorf("ver tarefa: %w", err)
 	}
 	return tarefaDe(l), nil
+}
+
+func verHTTP(b Banco) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := idDoCaminho(w, r)
+		if !ok {
+			return
+		}
+		tenant, _ := sessao.TenantID(r.Context())
+		t, err := Ver(r.Context(), b, tenant, id)
+		if err != nil {
+			falhar(w, r, "ver tarefa", err)
+			return
+		}
+		responder(w, http.StatusOK, t)
+	}
 }

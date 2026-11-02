@@ -388,6 +388,44 @@ func (q *Queries) ListarMensagens(ctx context.Context, arg ListarMensagensParams
 	return items, nil
 }
 
+const listarParticipantes = `-- name: ListarParticipantes :many
+SELECT usuario_id, admin, entrou_em FROM chat_participantes
+WHERE tenant_id = $1 AND conversa_id = $2
+ORDER BY admin DESC, entrou_em, usuario_id
+`
+
+type ListarParticipantesParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+type ListarParticipantesRow struct {
+	UsuarioID pgtype.UUID
+	Admin     bool
+	EntrouEm  pgtype.Timestamptz
+}
+
+// Painel da conversa (item 17): quem está nela, admin primeiro e na ordem de entrada.
+func (q *Queries) ListarParticipantes(ctx context.Context, arg ListarParticipantesParams) ([]ListarParticipantesRow, error) {
+	rows, err := q.db.Query(ctx, listarParticipantes, arg.TenantID, arg.ConversaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarParticipantesRow
+	for rows.Next() {
+		var i ListarParticipantesRow
+		if err := rows.Scan(&i.UsuarioID, &i.Admin, &i.EntrouEm); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const marcarLida = `-- name: MarcarLida :exec
 UPDATE chat_participantes SET ultima_leitura_em = GREATEST(ultima_leitura_em, now())
 WHERE tenant_id = $1 AND conversa_id = $2 AND usuario_id = $3

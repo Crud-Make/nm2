@@ -1,8 +1,17 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { useEquipe, type ConversaChat } from "../api/chat";
 import { pessoasDaEquipe } from "../pessoas";
 import { AbaDireta } from "./direta";
+import { Formulario } from "./formulario";
+
+type Aba = "direta" | "grupo" | "canal";
+
+const ABAS: [Aba, string][] = [
+  ["direta", "Direta"],
+  ["grupo", "Grupo"],
+  ["canal", "Canal"],
+];
 
 function Fundo(p: { aoFechar: () => void; children: ReactNode }) {
   return (
@@ -16,7 +25,34 @@ function Fundo(p: { aoFechar: () => void; children: ReactNode }) {
   );
 }
 
-function Corpo(p: { euId: string; aoCriar: (c: ConversaChat) => void }) {
+function Abas(p: { aba: Aba; aoMudar: (aba: Aba) => void }) {
+  return (
+    <div className="grid grid-cols-3 gap-1">
+      {ABAS.map(([id, rotulo]) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={p.aba === id}
+          className={
+            p.aba === id
+              ? "h-8 rounded-lg bg-primary text-xs font-medium text-primary-foreground"
+              : "h-8 rounded-lg bg-muted text-xs font-medium text-muted-foreground"
+          }
+          onClick={() => p.aoMudar(id)}
+        >
+          {rotulo}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Corpo(p: {
+  aba: Aba;
+  euId: string;
+  aoCriar: (c: ConversaChat) => void;
+  aoFechar: () => void;
+}) {
   const equipe = useEquipe();
   if (equipe.isError) {
     return (
@@ -25,7 +61,17 @@ function Corpo(p: { euId: string; aoCriar: (c: ConversaChat) => void }) {
       </p>
     );
   }
-  return <AbaDireta pessoas={pessoasDaEquipe(equipe.data, p.euId)} aoCriar={p.aoCriar} />;
+  const pessoas = pessoasDaEquipe(equipe.data, p.euId);
+  if (p.aba === "direta") return <AbaDireta pessoas={pessoas} aoCriar={p.aoCriar} />;
+  return (
+    <Formulario
+      key={p.aba}
+      tipo={p.aba}
+      pessoas={pessoas}
+      aoCriar={p.aoCriar}
+      aoFechar={p.aoFechar}
+    />
+  );
 }
 
 export function NovaConversa(p: {
@@ -33,6 +79,7 @@ export function NovaConversa(p: {
   aoFechar: () => void;
   aoCriar: (c: ConversaChat) => void;
 }) {
+  const [aba, setAba] = useState<Aba>("direta");
   return (
     <Fundo aoFechar={p.aoFechar}>
       <div
@@ -44,7 +91,8 @@ export function NovaConversa(p: {
         <h2 id="titulo-nova-conversa" className="text-lg font-semibold">
           Nova conversa
         </h2>
-        <Corpo euId={p.euId} aoCriar={p.aoCriar} />
+        <Abas aba={aba} aoMudar={setAba} />
+        <Corpo aba={aba} euId={p.euId} aoCriar={p.aoCriar} aoFechar={p.aoFechar} />
       </div>
     </Fundo>
   );

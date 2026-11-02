@@ -656,8 +656,9 @@ components:
             enviadasAntes: { type: integer }
             conversasAtivas: { type: integer }
         funil:
-          type: [object, "null"]
-          description: "null até a 036 (parte 039-C)"
+          type: object
+          description: "spec 039-C, item 5: fecharam = entraram em Fechamento na semana (e na anterior); emAndamento e paradosNoTopo (Lead novo) são o retrato de agora"
+          required: [fecharam, fecharamAntes, emAndamento, paradosNoTopo]
           properties:
             fecharam: { type: integer }
             fecharamAntes: { type: integer }
@@ -1844,6 +1845,39 @@ paths:
   /v1/chat/conversas/{id}/participantes:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarParticipantesChat
+      summary: Quem está na conversa, com nome e admin; só participante vê, os outros recebem 404 (spec 041, item 17)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
+      responses:
+        "200":
+          description: Participantes, admin primeiro e na ordem de entrada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      type: object
+                      required: [usuarioId, nome, admin, entrouEm]
+                      properties:
+                        usuarioId: { type: string, format: uuid }
+                        nome: { type: string, description: "\"Colaborador\" sem nome" }
+                        admin: { type: boolean }
+                        entrouEm: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
     post:
       operationId: adicionarParticipantesChat
       summary: Qualquer participante põe pessoas da equipe no grupo ou canal; direta dá 422; avisa chat.conversa (spec 041, item 18)
@@ -4349,6 +4383,33 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/opcoes:
+    get:
+      operationId: listarOpcoesDeContato
+      summary: Até 500 contatos com nome, em ordem de nome, para o seletor de cliente (spec 038, critério 9)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: lista para a tela escolher; o agente acha o contato pelo buscar_contato
+      responses:
+        "200":
+          description: Contatos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    maxItems: 500
+                    items: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/fontes-de-lead:
     get:
       operationId: listarFontesDeLead
@@ -5435,6 +5496,25 @@ paths:
   /v1/tarefas/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verTarefa
+      summary: Uma tarefa no formato do item da lista; de outro escritório é 404 (spec 045)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ver_tarefa, autonomia: executar, descricao: "Lê uma tarefa do escritório pelo id", evento: nenhum }
+      responses:
+        "200":
+          description: A tarefa
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tarefa" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
     patch:
       operationId: editarTarefa
       summary: Edita descrição, responsável, prioridade, prazo ou "precisa de ajuda" (spec 045, cenário 1)

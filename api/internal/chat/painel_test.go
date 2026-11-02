@@ -50,7 +50,7 @@ func equipeDoBanco(pool *pgxpool.Pool) Equipe {
 func TestChatPainel_401(t *testing.T) {
 	m := novaMesa(t)
 	zero := "/v1/chat/conversas/00000000-0000-0000-0000-000000000000"
-	for _, r := range [][2]string{{"POST", zero + "/participantes"}, {"DELETE", zero + "/participantes/eu"},
+	for _, r := range [][2]string{{"GET", zero + "/participantes"}, {"POST", zero + "/participantes"}, {"DELETE", zero + "/participantes/eu"},
 		{"PUT", zero + "/silenciado"}, {"POST", zero + "/arquivar"}, {"POST", zero + "/digitando"},
 		{"GET", "/v1/chat/online"}, {"POST", "/v1/clientes/00000000-0000-0000-0000-000000000000/chat"}} {
 		if st, _ := m.pedir(t, "", r[0], r[1], `{}`); st != http.StatusUnauthorized {
@@ -63,7 +63,7 @@ func TestChatPainel_401(t *testing.T) {
 func TestChatPainel_SoParticipante(t *testing.T) {
 	m := novaMesa(t)
 	g := m.grupo(t, "ana", "bia")
-	rotas := [][3]string{{"POST", "/participantes", `{"usuarioIds":["` + m.usuario["caio"].String() + `"]}`},
+	rotas := [][3]string{{"GET", "/participantes", ""}, {"POST", "/participantes", `{"usuarioIds":["` + m.usuario["caio"].String() + `"]}`},
 		{"DELETE", "/participantes/eu", ""}, {"PUT", "/silenciado", `{"silenciado":true}`}, {"POST", "/arquivar", ""}, {"POST", "/digitando", ""}}
 	for _, quem := range []string{"caio", "beto"} {
 		for _, r := range rotas {
@@ -168,5 +168,27 @@ func TestChatPainel_DigitandoEOnline(t *testing.T) {
 	ids, _ := d["usuarioIds"].([]any)
 	if st != http.StatusOK || len(ids) != 1 || ids[0] != m.usuario["bia"].String() {
 		t.Errorf("online = %d %v", st, d)
+	}
+}
+
+// Item 17: o painel lista quem está na conversa, com nome e quem é admin.
+func TestChatPainel_VerParticipantes(t *testing.T) {
+	m := novaMesa(t)
+	g := m.grupo(t, "ana", "bia")
+	st, d := m.pedir(t, "bia", http.MethodGet, "/v1/chat/conversas/"+g+"/participantes", "")
+	itens, _ := d["itens"].([]any)
+	if st != http.StatusOK || len(itens) != 2 {
+		t.Fatalf("participantes = %d %v, quero ana e bia", st, d)
+	}
+	nomes := map[string]bool{}
+	for _, i := range itens {
+		p := i.(map[string]any)
+		nomes[p["nome"].(string)] = p["admin"].(bool)
+	}
+	if admin, ok := nomes["Ana Paula"]; !ok || !admin {
+		t.Errorf("ana deveria vir como admin: %v", nomes)
+	}
+	if admin, ok := nomes["Bia Souza"]; !ok || admin {
+		t.Errorf("bia deveria vir sem admin: %v", nomes)
 	}
 }

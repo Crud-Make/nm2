@@ -92,7 +92,7 @@ aviso a ninguém.
 - **Tipo:** Agentic Workflow (agente de Tarefas) + Agentic Feature (agente de Processos), coordenados pelo barramento e
   pelo Orquestrador → Multi-Agent Feature.
 - **Ferramentas `x-agente`:** `criar_tarefa` (executar, só por regra escrita), `concluir_tarefa` (executar, só a
-  própria tarefa do agente quando o fato se resolveu, ex.: prazo cumprido), `listar_tarefas` (executar, leitura). Editar
+  própria tarefa do agente quando o fato se resolveu, ex.: prazo cumprido), `listar_tarefas` (executar, leitura), `ver_tarefa` (executar, leitura de uma tarefa pelo id; Thiago, 02/11/2026: aprovado). Editar
   e apagar: `nao`.
 - **O que não pode:** criar tarefa por IA sem aprovação; apagar tarefa; mudar responsável de tarefa criada por pessoa;
   pôr dado pessoal no evento.
@@ -117,6 +117,7 @@ Todas `x-auth: sessao`, `x-tenant: sessao`, `x-papel: atendente`, `x-externos: [
 | Caso de uso | Rota | `x-agente` |
 |---|---|---|
 | Listar | `GET /v1/tarefas?responsavel&status&clienteId&processoId&audienciaId&fatal&pagina` | `listar_tarefas` |
+| Ver uma (Thiago, 02/11/2026: aprovado) | `GET /v1/tarefas/{id}` | `ver_tarefa` |
 | Criar | `POST /v1/tarefas` | `criar_tarefa` |
 | Editar (descrição, responsável, prioridade, prazo, ajuda) | `PATCH /v1/tarefas/{id}` | `nao` |
 | Mudar status | `PUT /v1/tarefas/{id}/status` | `concluir_tarefa` (só concluir) |

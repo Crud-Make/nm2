@@ -6,22 +6,27 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useHonorarios, type Honorario } from "../api/honorarios";
 import { CartaoDoHonorario } from "./cartao-do-honorario";
+import { NovoHonorario } from "./novo-honorario";
 import { Icone } from "./icones";
 
-export function ListaDeHonorarios() {
+export function ListaDeHonorarios({ admin }: { admin: boolean }) {
   const [texto, setTexto] = useState("");
   const busca = useDeferredValue(texto.trim());
   const lista = useHonorarios(busca);
   const itens = lista.data?.pages.flatMap((p) => p.itens) ?? [];
   const total = lista.data?.pages.at(-1)?.total;
+  const [novo, setNovo] = useState(false);
   return (
     <section className="flex flex-col gap-4 rounded-lg border bg-card p-4">
       <Cabecalho
         texto={texto}
         aoBuscar={setTexto}
         subtitulo={subtitulo(lista.isPending, total, busca)}
+        aoNovo={() => setNovo(true)}
       />
+      {novo && <NovoHonorario aoFechar={() => setNovo(false)} />}
       <Corpo
+        admin={admin}
         pendente={lista.isPending}
         erro={lista.isError}
         aoTentar={() => void lista.refetch()}
@@ -45,10 +50,12 @@ function Cabecalho({
   texto,
   aoBuscar,
   subtitulo: sub,
+  aoNovo,
 }: {
   texto: string;
   aoBuscar: (valor: string) => void;
   subtitulo: string;
+  aoNovo: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-start gap-3">
@@ -73,11 +80,15 @@ function Cabecalho({
           className="h-9 pl-9"
         />
       </div>
+      <Button onClick={aoNovo} className="h-9">
+        Novo honorário
+      </Button>
     </div>
   );
 }
 
 interface CorpoProps {
+  admin: boolean;
   pendente: boolean;
   erro: boolean;
   aoTentar: () => void;
@@ -89,6 +100,7 @@ interface CorpoProps {
 }
 
 function Corpo({
+  admin,
   pendente,
   erro,
   aoTentar,
@@ -112,7 +124,7 @@ function Corpo({
   return (
     <div className="flex flex-col gap-2">
       {itens.map((h) => (
-        <CartaoDoHonorario key={h.id} honorario={h} />
+        <CartaoDoHonorario key={h.id} honorario={h} admin={admin} />
       ))}
       {temMais && (
         <Button variante="contorno" onClick={aoMais} disabled={carregandoMais}>

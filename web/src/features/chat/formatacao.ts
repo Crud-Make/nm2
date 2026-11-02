@@ -65,3 +65,23 @@ export function textoDoErro(erro: unknown, reserva: string): string {
     return erro.titulo;
   return reserva;
 }
+
+const DATA = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: FUSO,
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
+// Separador entre os dias da conversa (spec 041, item 5): "Hoje", "Ontem" ou dd/mm/aaaa.
+export function separadorDoDia(iso: string, agora = new Date()): string {
+  const quando = new Date(iso);
+  const dia = diaDe(quando);
+  if (dia === diaDe(agora)) return "Hoje";
+  if (dia === diaDe(new Date(agora.getTime() - 86_400_000))) return "Ontem";
+  return DATA.format(quando);
+}
+
+export function horaDaMensagem(iso: string): string {
+  return HORA.format(new Date(iso));
+}

@@ -53,6 +53,12 @@ SELECT EXISTS (
 -- name: ParticipantesDaConversa :many
 SELECT usuario_id FROM chat_participantes WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id;
 
+-- name: ListarParticipantes :many
+-- Painel da conversa (item 17): quem está nela, admin primeiro e na ordem de entrada.
+SELECT usuario_id, admin, entrou_em FROM chat_participantes
+WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id
+ORDER BY admin DESC, entrou_em, usuario_id;
+
 -- name: AbrirDireta :one
 -- Item 6: o DO UPDATE sem mudança existe só para o RETURNING trazer a linha; criada (xmax = 0) separa a nova.
 INSERT INTO chat_conversas (tenant_id, tipo, par_direto, criado_por)

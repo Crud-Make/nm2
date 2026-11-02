@@ -47,7 +47,9 @@ const caixa = createRoute({
     const { usuario } = caixa.useRouteContext();
     const navegar = caixa.useNavigate();
     const aoMudar = (mudanca: Partial<FiltrosDaCaixa>) =>
-      void navegar({ search: (atual) => ({ ...atual, ...mudanca, abaInvalida: undefined }) });
+      void navegar({
+        search: (atual) => ({ ...atual, ...mudanca, abaInvalida: undefined }),
+      });
     return (
       <CaixaDeEntrada
         filtros={filtros}
@@ -197,7 +199,10 @@ const equipe = createRoute({
 const financeiro = createRoute({
   getParentRoute: () => autenticada,
   path: "/financeiro",
-  component: TelaDoFinanceiro,
+  component: function RotaFinanceiro() {
+    const { usuario } = financeiro.useRouteContext();
+    return <TelaDoFinanceiro admin={usuario.papel === "admin"} />;
+  },
 });
 
 const agenda = createRoute({
