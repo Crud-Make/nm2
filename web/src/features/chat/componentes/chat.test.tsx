@@ -199,7 +199,7 @@ describe("chat da equipe", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("cria grupo só com nome e participante, e canal público", async () => {
+  it("cria grupo só com nome e participante", async () => {
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
     fireEvent.click(screen.getByRole("button", { name: "Grupo" }));
@@ -212,8 +212,13 @@ describe("chat da equipe", () => {
     fireEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
     expect(await screen.findByRole("heading", { name: "Plantão" })).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+  it("cria canal público", async () => {
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
+    // o canal público leva a equipe inteira: espera a equipe carregar na aba Direta
+    expect(await screen.findByRole("button", { name: /Bruno Souza/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Canal" }));
     fireEvent.change(screen.getByLabelText("Nome do canal *"), {
       target: { value: "Avisos internos" },
