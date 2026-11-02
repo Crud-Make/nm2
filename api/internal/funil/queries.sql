@@ -151,3 +151,51 @@ FROM contatos ct
 WHERE ct.tenant_id = sqlc.arg(tenant_id) AND ct.id = sqlc.arg(contato_id)
 ON CONFLICT (tenant_id, contato_id) DO UPDATE SET palpite = excluded.palpite
 WHERE contatos_funil.triagem = 'pendente';
+
+-- Spec 036-C: parecer do contato.
+
+-- name: AlvoDoParecer :one
+-- Item 21: o contato do escritório, a conversa mais recente (para o envio) e a última mensagem (a chave do cache).
+SELECT ct.id, cv.id AS conversa_id, um.id AS ultima_mensagem_id
+FROM contatos ct
+LEFT JOIN LATERAL (
+    SELECT cv.id FROM conversas cv
+    WHERE cv.tenant_id = ct.tenant_id AND cv.contato_id = ct.id
+    ORDER BY cv.ultima_mensagem_em DESC LIMIT 1
+) cv ON true
+LEFT JOIN LATERAL (
+    SELECT m.id FROM mensagens m
+    JOIN conversas c ON c.tenant_id = m.tenant_id AND c.id = m.conversa_id
+    WHERE m.tenant_id = ct.tenant_id AND c.contato_id = ct.id
+    ORDER BY m.enviada_em DESC, m.id DESC LIMIT 1
+) um ON true
+WHERE ct.tenant_id = $1 AND ct.id = $2;
+
+-- name: UltimasMensagens :many
+-- Item 23: as últimas 40 do contato, da mais antiga para a mais nova; arquivo e áudio entram pelo tipo.
+SELECT u.direcao, u.enviada_em, u.texto::text AS texto FROM (
+    SELECT m.id, m.direcao, m.enviada_em,
+           CASE WHEN m.tipo <> 'text' THEN '[' || m.tipo || ']'
+                WHEN jsonb_typeof(m.conteudo -> 'text') = 'string' THEN m.conteudo ->> 'text'
+                ELSE coalesce(m.conteudo -> 'text' ->> 'body', '') END AS texto
+    FROM mensagens m
+    JOIN conversas c ON c.tenant_id = m.tenant_id AND c.id = m.conversa_id
+    WHERE m.tenant_id = $1 AND c.contato_id = $2
+    ORDER BY m.enviada_em DESC, m.id DESC LIMIT 40
+) u
+ORDER BY u.enviada_em, u.id;
+
+-- name: FatosDoContato :many
+-- Item 23: os fatos já marcados (spec 039-B) entram como apoio; o descartado fica fora.
+SELECT tipo, resumo FROM fatos_conversa
+WHERE tenant_id = $1 AND contato_id = $2 AND situacao <> 'descartado'
+ORDER BY ocorreu_em DESC LIMIT 20;
+
+-- name: ParecerGuardado :one
+SELECT conteudo FROM pareceres_contato
+WHERE tenant_id = $1 AND contato_id = $2 AND ate_mensagem_id = $3;
+
+-- name: GuardarParecer :exec
+INSERT INTO pareceres_contato (tenant_id, contato_id, ate_mensagem_id, conteudo, modelo, tokens_entrada, tokens_saida)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (tenant_id, contato_id, ate_mensagem_id) DO NOTHING;
