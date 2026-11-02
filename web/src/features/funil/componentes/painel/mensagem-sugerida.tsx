@@ -2,27 +2,17 @@ import { useRef, useState } from "react";
 
 import { Button } from "@/ui/button";
 
-import { textoDoEnvio, useEnviarMensagem } from "../../api/parecer";
+import { janelaFechada, textoDoEnvio, useEnviarMensagem } from "../../api/parecer";
+import type { Template } from "./painel-do-contato";
 
 interface Props {
   inicial: string;
   conversaId?: string;
+  template: Template;
 }
 
-export function MensagemSugerida({ inicial, conversaId }: Props) {
-  const [texto, setTexto] = useState(inicial);
-  const envio = useEnviarMensagem();
-  // a mesma chave enquanto o texto não muda: repetir o envio não manda duas vezes (spec 036, item 35)
-  const chave = useRef(crypto.randomUUID());
-  const mudar = (novo: string) => {
-    setTexto(novo);
-    chave.current = crypto.randomUUID();
-    envio.reset();
-  };
-  const enviar = () => {
-    if (conversaId === undefined) return;
-    envio.mutate({ conversaId, texto: texto.trim(), chave: chave.current });
-  };
+export function MensagemSugerida({ inicial, conversaId, template }: Props) {
+  const { texto, mudar, enviar, envio } = useEnvioSugerido(inicial, conversaId);
   return (
     <section className="space-y-2">
       <label htmlFor="mensagem-sugerida" className="text-xs font-medium text-muted-foreground">
@@ -41,8 +31,47 @@ export function MensagemSugerida({ inicial, conversaId }: Props) {
         </Button>
         <Retorno estado={envio.status} erro={envio.error} />
       </div>
+      {conversaId !== undefined && janelaFechada(envio.error) && (
+        <OfertaDeTemplate conversaId={conversaId} template={template} />
+      )}
     </section>
   );
+}
+
+// fora das 24 h só template sai; o painel oferece como a caixa (spec 036, item 27)
+function OfertaDeTemplate({
+  conversaId,
+  template: Escolher,
+}: {
+  conversaId: string;
+  template: Template;
+}) {
+  const [aberto, setAberto] = useState(false);
+  if (!aberto) {
+    return (
+      <Button variante="contorno" className="h-8" onClick={() => setAberto(true)}>
+        Enviar template
+      </Button>
+    );
+  }
+  return <Escolher conversaId={conversaId} aoFechar={() => setAberto(false)} />;
+}
+
+function useEnvioSugerido(inicial: string, conversaId: string | undefined) {
+  const [texto, setTexto] = useState(inicial);
+  const envio = useEnviarMensagem();
+  // a mesma chave enquanto o texto não muda: repetir o envio não manda duas vezes (spec 036, item 35)
+  const chave = useRef(crypto.randomUUID());
+  const mudar = (novo: string) => {
+    setTexto(novo);
+    chave.current = crypto.randomUUID();
+    envio.reset();
+  };
+  const enviar = () => {
+    if (conversaId === undefined) return;
+    envio.mutate({ conversaId, texto: texto.trim(), chave: chave.current });
+  };
+  return { texto, mudar, enviar, envio };
 }
 
 function Retorno({ estado, erro }: { estado: string; erro: unknown }) {

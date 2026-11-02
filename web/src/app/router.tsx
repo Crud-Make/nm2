@@ -1,7 +1,12 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createRoute, createRouter, redirect, useNavigate } from "@tanstack/react-router";
 
-import { CaixaDeEntrada, validarBusca, type FiltrosDaCaixa } from "@/features/caixa-de-entrada";
+import {
+  CaixaDeEntrada,
+  TemplateDaConversa,
+  validarBusca,
+  type FiltrosDaCaixa,
+} from "@/features/caixa-de-entrada";
 import { TelaDoChat } from "@/features/chat";
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
 import { TelaDaAgenda } from "@/features/agenda";
@@ -161,6 +166,12 @@ const avisos = createRoute({
   },
 });
 
+// o envio de template da caixa, entregue ao painel do contato (spec 036, item 27)
+function TemplateDoFunil(p: { conversaId: string; aoFechar: () => void }) {
+  const { usuario } = funil.useRouteContext();
+  return <TemplateDaConversa {...p} autorNome={usuario.nome} />;
+}
+
 const funil = createRoute({
   getParentRoute: () => autenticada,
   path: "/funil-vendas",
@@ -168,6 +179,7 @@ const funil = createRoute({
     const navegar = useNavigate();
     return (
       <TelaDoFunil
+        template={TemplateDoFunil}
         aoVerConversa={(conversaId) =>
           void navegar({ to: "/caixa", search: { aba: "todas", conversa: conversaId } })
         }

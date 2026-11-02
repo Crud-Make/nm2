@@ -41,6 +41,10 @@ function parecer(corpo: ParecerContato) {
   servidor.use(http.get("*/v1/contatos/:id/parecer", () => HttpResponse.json(corpo)));
 }
 
+function EscolherTemplate({ conversaId }: { conversaId: string }) {
+  return <p>Escolher template de {conversaId}</p>;
+}
+
 function montar(aoMover = vi.fn(), aoFechar = vi.fn()) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -52,6 +56,7 @@ function montar(aoMover = vi.fn(), aoFechar = vi.fn()) {
           telefone: "5500000000000",
           etapaRotulo: "Lead novo",
         }}
+        template={EscolherTemplate}
         aoFechar={aoFechar}
         aoMover={aoMover}
       />
@@ -100,6 +105,19 @@ describe("PainelDoContato", () => {
     expect(
       await screen.findByText("Não foi possível enviar: a janela de 24 h está fechada"),
     ).toBeTruthy();
+  });
+
+  it("janela fechada oferece o template da conversa", async () => {
+    parecer(pronto);
+    servidor.use(
+      http.post("*/v1/conversas/:id/mensagens", () =>
+        HttpResponse.json({ title: "janela de 24 h fechada" }, { status: 409 }),
+      ),
+    );
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Enviar mensagem" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Enviar template" }));
+    expect(screen.getByText(`Escolher template de ${CONVERSA}`)).toBeTruthy();
   });
 
   it("sem mensagem sugerida, a caixa pede que escreva", async () => {

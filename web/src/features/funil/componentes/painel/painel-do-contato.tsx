@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type ComponentType } from "react";
 
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
@@ -13,13 +13,17 @@ export interface ContatoDoPainel {
   etapaRotulo: string;
 }
 
+// o envio de template da caixa, que a rota entrega (uma feature não importa outra)
+export type Template = ComponentType<{ conversaId: string; aoFechar: () => void }>;
+
 interface Props {
   contato: ContatoDoPainel;
+  template: Template;
   aoFechar: () => void;
   aoMover: (etapaId: string, rotulo: string) => void;
 }
 
-export function PainelDoContato({ contato, aoFechar, aoMover }: Props) {
+export function PainelDoContato({ contato, template, aoFechar, aoMover }: Props) {
   useEffect(() => {
     const aoTeclar = (evento: KeyboardEvent) => {
       if (evento.key === "Escape") aoFechar();
@@ -45,13 +49,17 @@ export function PainelDoContato({ contato, aoFechar, aoMover }: Props) {
         </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Corpo contatoId={contato.contatoId} aoMover={aoMover} />
+        <Corpo contatoId={contato.contatoId} template={template} aoMover={aoMover} />
       </div>
     </aside>
   );
 }
 
-function Corpo({ contatoId, aoMover }: Pick<Props, "aoMover"> & { contatoId: string }) {
+function Corpo({
+  contatoId,
+  template,
+  aoMover,
+}: Pick<Props, "aoMover" | "template"> & { contatoId: string }) {
   const consulta = useParecer(contatoId);
   if (consulta.isFetching && consulta.data?.estado !== "pronto") return <Lendo />;
   if (consulta.isError) {
@@ -64,13 +72,8 @@ function Corpo({ contatoId, aoMover }: Pick<Props, "aoMover"> & { contatoId: str
   }
   const dado = consulta.data;
   if (dado === undefined) return <Lendo />;
-  if (dado.estado === "sem_conversa") {
-    return (
-      <EstadoVazio titulo="Não há conversa para ler">
-        Este contato ainda não mandou mensagem.
-      </EstadoVazio>
-    );
-  }
+  if (dado.estado === "sem_conversa") return <SemConversa />;
+
   if (dado.estado === "sem_parecer" || dado.parecer === undefined) {
     return (
       <EstadoErro
@@ -80,7 +83,12 @@ function Corpo({ contatoId, aoMover }: Pick<Props, "aoMover"> & { contatoId: str
     );
   }
   return (
-    <ConteudoDoParecer parecer={dado.parecer} conversaId={dado.conversaId} aoMover={aoMover} />
+    <ConteudoDoParecer
+      parecer={dado.parecer}
+      conversaId={dado.conversaId}
+      template={template}
+      aoMover={aoMover}
+    />
   );
 }
 
@@ -95,5 +103,13 @@ function Lendo() {
         <Esqueleto className="h-20 w-full" />
       </div>
     </Carregando>
+  );
+}
+
+function SemConversa() {
+  return (
+    <EstadoVazio titulo="Não há conversa para ler">
+      Este contato ainda não mandou mensagem.
+    </EstadoVazio>
   );
 }

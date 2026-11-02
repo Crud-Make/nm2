@@ -1,15 +1,23 @@
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useState, type ReactNode } from "react";
 
 import { EstadoErro } from "@/ui/estado";
 import { Input } from "@/ui/input";
 
-import { textoDoMover, useMoverEtapa, useQuadro, type CartaoFunil } from "../api/funil";
+import {
+  textoDoMover,
+  useMoverEtapa,
+  useQuadro,
+  type CartaoFunil,
+  type ColunaFunil,
+} from "../api/funil";
 import { FaixaDeDistribuicao } from "./faixa-de-distribuicao";
 import { Icone } from "./icones";
+import { PainelDoContato, type Template } from "./painel/painel-do-contato";
 import { QuadroDoFunil } from "./quadro-do-funil";
 
 interface Props {
   aoVerConversa: (conversaId: string) => void;
+  template: Template;
 }
 
 type Mover = ReturnType<typeof useMoverEtapa>;
@@ -27,12 +35,13 @@ interface AvisoErro {
 
 type Aviso = AvisoOk | AvisoErro;
 
-export function TelaDoFunil({ aoVerConversa }: Props) {
+export function TelaDoFunil({ aoVerConversa, template }: Props) {
   const [busca, setBusca] = useState("");
   const termo = useDeferredValue(busca.trim().slice(0, 100));
   const quadro = useQuadro(termo);
   const mover = useMoverEtapa();
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  const [aberto, setAberto] = useState<string | null>(null);
   if (quadro.isPending) return <CarregandoFunil />;
   if (quadro.isError || quadro.data === undefined) {
     return <Falha aoTentar={() => void quadro.refetch()} />;
@@ -45,6 +54,17 @@ export function TelaDoFunil({ aoVerConversa }: Props) {
         colunas={quadro.data.colunas}
         aoMover={(cartao, para, rotulo) => gravar(mover, cartao, para, rotulo, setAviso)}
         aoVerConversa={aoVerConversa}
+        aoAbrir={(cartao) => setAberto(cartao.contatoId)}
+      />
+      <Painel
+        colunas={quadro.data.colunas}
+        contatoId={aberto}
+        template={template}
+        aoFechar={() => setAberto(null)}
+        aoMover={(cartao, para, rotulo) => {
+          setAberto(null);
+          gravar(mover, cartao, para, rotulo, setAviso);
+        }}
       />
       {aviso !== null && (
         <AvisoDeMover aviso={aviso} pendente={mover.isPending} aoFechar={() => setAviso(null)} />
@@ -148,5 +168,30 @@ function AvisoDeMover(p: { aviso: Aviso; pendente: boolean; aoFechar: () => void
         Fechar
       </button>
     </div>
+  );
+}
+
+interface PropsDoPainel {
+  colunas: ColunaFunil[];
+  contatoId: string | null;
+  template: Template;
+  aoFechar: () => void;
+  aoMover: (cartao: CartaoFunil, para: string, rotulo: string) => void;
+}
+
+// mover pelo painel fecha o painel (spec 036, item 25)
+function Painel(p: PropsDoPainel): ReactNode {
+  const coluna = p.colunas.find((c) =>
+    c.cartoes.some((cartao) => cartao.contatoId === p.contatoId),
+  );
+  const cartao = coluna?.cartoes.find((c) => c.contatoId === p.contatoId);
+  if (coluna === undefined || cartao === undefined) return null;
+  return (
+    <PainelDoContato
+      contato={{ ...cartao, etapaRotulo: coluna.etapa.rotulo }}
+      template={p.template}
+      aoFechar={p.aoFechar}
+      aoMover={(para, rotulo) => p.aoMover(cartao, para, rotulo)}
+    />
   );
 }

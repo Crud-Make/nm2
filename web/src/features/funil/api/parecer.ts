@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
-import { ErroDaApi, exigir } from "@/api/erro";
+import { ErroDaApi, ehStatus, exigir } from "@/api/erro";
 import type { paths } from "@/api/esquema";
 
 export type ParecerContato =
@@ -44,6 +44,11 @@ async function enviar({ conversaId, texto, chave }: Envio) {
 // envia o texto que está na tela, nunca o rascunho original (spec 036, item 26)
 export function useEnviarMensagem() {
   return useMutation({ mutationFn: enviar });
+}
+
+// o 409 diz no title se faltou assumir ou se a janela de 24 h fechou (spec 005)
+export function janelaFechada(erro: unknown): boolean {
+  return ehStatus(erro, 409) && erro instanceof ErroDaApi && /janela/i.test(erro.titulo ?? "");
 }
 
 export function textoDoEnvio(erro: unknown): string {

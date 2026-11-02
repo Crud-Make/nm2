@@ -4,6 +4,7 @@ import { Button } from "@/ui/button";
 
 import type { Parecer } from "../../api/parecer";
 import { MensagemSugerida } from "./mensagem-sugerida";
+import type { Template } from "./painel-do-contato";
 
 const QUANDO: Record<Parecer["quandoFalar"], string> = {
   agora: "Falar agora",
@@ -14,10 +15,11 @@ const QUANDO: Record<Parecer["quandoFalar"], string> = {
 interface Props {
   parecer: Parecer;
   conversaId?: string;
+  template: Template;
   aoMover: (etapaId: string, rotulo: string) => void;
 }
 
-export function ConteudoDoParecer({ parecer, conversaId, aoMover }: Props) {
+export function ConteudoDoParecer({ parecer, conversaId, template, aoMover }: Props) {
   return (
     <div className="space-y-4 p-4 text-sm">
       <p className="text-xs font-medium text-canal-acento">{QUANDO[parecer.quandoFalar]}</p>
@@ -37,6 +39,7 @@ export function ConteudoDoParecer({ parecer, conversaId, aoMover }: Props) {
         key={parecer.mensagemSugerida}
         inicial={parecer.mensagemSugerida}
         conversaId={conversaId}
+        template={template}
       />
       {parecer.limitacao !== "" && (
         <p className="text-xs text-muted-foreground">{parecer.limitacao}</p>

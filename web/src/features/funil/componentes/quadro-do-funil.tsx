@@ -7,6 +7,7 @@ interface Props {
   colunas: ColunaFunil[];
   aoMover: (cartao: CartaoFunil, etapaId: string, rotulo: string) => void;
   aoVerConversa: (conversaId: string) => void;
+  aoAbrir: (cartao: CartaoFunil) => void;
 }
 
 export function QuadroDoFunil(props: Props) {
@@ -35,7 +36,13 @@ function useArraste() {
   return { emArraste, arrastandoId, alvoId, setAlvoId, marcar, encerrar };
 }
 
-function Grade({ colunas, aoMover, aoVerConversa, arraste }: Props & { arraste: Arraste }) {
+function Grade({
+  colunas,
+  aoMover,
+  aoVerConversa,
+  aoAbrir,
+  arraste,
+}: Props & { arraste: Arraste }) {
   const soltar = (etapaId: string) => {
     const id = arraste.emArraste.current;
     arraste.marcar(null);
@@ -61,6 +68,7 @@ function Grade({ colunas, aoMover, aoVerConversa, arraste }: Props & { arraste: 
           aoSoltar={() => soltar(coluna.etapa.id)}
           aoMover={aoMover}
           aoVerConversa={aoVerConversa}
+          aoAbrir={aoAbrir}
         />
       ))}
     </div>
