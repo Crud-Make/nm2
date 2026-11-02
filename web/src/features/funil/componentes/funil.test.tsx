@@ -168,6 +168,10 @@ function aplicar(
   });
 }
 
+function SemTemplate() {
+  return null;
+}
+
 function montar() {
   const aoVer = vi.fn();
   const queryClient = new QueryClient({
@@ -175,7 +179,7 @@ function montar() {
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDoFunil aoVerConversa={aoVer} />
+      <TelaDoFunil aoVerConversa={aoVer} template={SemTemplate} />
     </QueryClientProvider>,
   );
   return aoVer;
@@ -342,5 +346,32 @@ describe("conversa e estados", () => {
     servidor.use(http.get("*/v1/funil", () => HttpResponse.json({ colunas: [] })));
     montar();
     expect(await screen.findByText("Nenhuma etapa ligada no funil.")).toBeTruthy();
+  });
+});
+
+describe("painel do contato no funil", () => {
+  it("clicar no cartão abre o painel; mover pela sugestão grava e fecha", async () => {
+    const api = criarApi();
+    const parecer = {
+      estado: "pronto",
+      conversaId: CONVERSA,
+      parecer: {
+        ...{ resumo: "Exemplo.", emQuePe: "", oQueFalta: "", pontosDeAtencao: [], dicas: [] },
+        etapaSugerida: { etapaId: QUAL, chave: "qualificacao", rotulo: "Qualificação", porque: "" },
+        ...{ mensagemSugerida: "", quandoFalar: "agora", limitacao: "" },
+      },
+    };
+    servidor.use(
+      ...api.handlers,
+      http.get("*/v1/contatos/:id/parecer", () => HttpResponse.json(parecer)),
+    );
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir painel de Maria Exemplo" }));
+    const painel = within(screen.getByRole("dialog", { name: "Painel de Maria Exemplo" }));
+    expect(painel.getByText("Lead novo")).toBeTruthy();
+    fireEvent.click(await painel.findByRole("button", { name: "Mover para Qualificação" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByText("Movido para Qualificação")).toBeTruthy();
+    expect(api.pedidos[0]).toMatchObject({ de: LEAD, para: QUAL });
   });
 });

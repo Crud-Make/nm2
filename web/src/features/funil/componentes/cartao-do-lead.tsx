@@ -19,6 +19,7 @@ interface Props {
   aoSoltarArraste: () => void;
   aoMover: (etapaId: string, rotulo: string) => void;
   aoVerConversa?: () => void;
+  aoAbrir: () => void;
 }
 
 export function CartaoDoLead(p: Props) {
@@ -38,7 +39,12 @@ export function CartaoDoLead(p: Props) {
         p.arrastando && "opacity-40",
       )}
     >
-      <div className="flex min-w-0 items-start gap-2">
+      <button
+        type="button"
+        aria-label={`Abrir painel de ${nome}`}
+        onClick={p.aoAbrir}
+        className="flex w-full min-w-0 items-start gap-2 text-left"
+      >
         <Iniciais nome={p.cartao.nome} />
         <Texto
           nome={nome}
@@ -46,7 +52,7 @@ export function CartaoDoLead(p: Props) {
           atencao={paradoHaDias(dias, p.chave)}
           responsavel={p.cartao.responsavel?.nome}
         />
-      </div>
+      </button>
       <Acoes nome={nome} outras={p.outras} aoMover={p.aoMover} aoVer={p.aoVerConversa} />
     </article>
   );
