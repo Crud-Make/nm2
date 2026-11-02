@@ -127,3 +127,78 @@ FROM conversas cv
 JOIN clientes_contatos cc ON cc.tenant_id = cv.tenant_id AND cc.contato_id = cv.contato_id
 JOIN clientes c ON c.tenant_id = cc.tenant_id AND c.id = cc.cliente_id AND c.arquivado_em IS NULL
 WHERE cv.tenant_id = @tenant_id AND cv.id = @conversa_id;
+
+-- Barema (spec 031-C). Toda query filtra tenant_id.
+
+-- name: SemearModelosBarema :exec
+-- Os 6 modelos iniciais, uma vez por escritório (cenário 25); repetir não faz nada.
+SELECT semear_modelos_barema(@tenant_id::uuid);
+
+-- name: ListarModelosBarema :many
+-- Modelos com os itens em ordem, base primeiro (Gerenciar Baremas).
+SELECT m.id, m.nome, m.area, m.tipo_demanda, m.base,
+       coalesce(array_agg(i.rotulo ORDER BY i.ordem) FILTER (WHERE i.id IS NOT NULL), '{}')::text[] AS itens
+FROM modelos_barema m
+LEFT JOIN itens_modelo_barema i ON i.tenant_id = m.tenant_id AND i.modelo_id = m.id
+WHERE m.tenant_id = @tenant_id
+GROUP BY m.id
+ORDER BY m.base DESC, m.nome, m.id;
+
+-- name: CriarModeloBarema :one
+INSERT INTO modelos_barema (tenant_id, nome, area, tipo_demanda)
+VALUES (@tenant_id, @nome, sqlc.narg(area), sqlc.narg(tipo_demanda))
+RETURNING id;
+
+-- name: EditarModeloBarema :execrows
+UPDATE modelos_barema SET nome = @nome, area = sqlc.narg(area), tipo_demanda = sqlc.narg(tipo_demanda)
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: TrocarItensModeloBarema :exec
+-- Apaga os itens e grava a lista nova em ordem; roda na transação de quem cria ou edita o modelo.
+WITH apagados AS (
+    DELETE FROM itens_modelo_barema WHERE tenant_id = @tenant_id AND modelo_id = @modelo_id
+)
+INSERT INTO itens_modelo_barema (tenant_id, modelo_id, rotulo, ordem)
+SELECT @tenant_id, @modelo_id, r.rotulo, r.ordem::integer
+FROM unnest(@rotulos::text[]) WITH ORDINALITY AS r (rotulo, ordem);
+
+-- name: ApagarModeloBarema :execrows
+-- Os itens já copiados para as pastas ficam (modelo_id vira NULL, o nome segue no retrato).
+DELETE FROM modelos_barema WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: PastaEModeloExistem :one
+SELECT EXISTS (SELECT 1 FROM clientes c WHERE c.tenant_id = @tenant_id AND c.id = @cliente_id AND c.arquivado_em IS NULL)
+           AS pasta,
+       EXISTS (SELECT 1 FROM modelos_barema m WHERE m.tenant_id = @tenant_id AND m.id = @modelo_id) AS modelo;
+
+-- name: AtribuirModeloBarema :exec
+-- Copia os itens do modelo para a pasta (retrato, cenário 26); atribuir de novo não duplica (cenário 27).
+INSERT INTO itens_barema (tenant_id, cliente_id, modelo_id, modelo_nome, rotulo, ordem)
+SELECT m.tenant_id, @cliente_id, m.id, m.nome, i.rotulo, i.ordem
+FROM modelos_barema m
+JOIN itens_modelo_barema i ON i.tenant_id = m.tenant_id AND i.modelo_id = m.id
+WHERE m.tenant_id = @tenant_id AND m.id = @modelo_id
+ON CONFLICT (tenant_id, cliente_id, modelo_id, ordem) DO NOTHING;
+
+-- name: ListarItensBarema :many
+-- O barema da pasta com o nome de quem marcou por join.
+SELECT b.id, b.modelo_id, b.modelo_nome, b.rotulo, b.status, b.anexo_id, b.atualizado_por,
+       coalesce(u.nome, '')::text AS atualizado_por_nome, b.atualizado_em
+FROM itens_barema b
+JOIN clientes c ON c.tenant_id = b.tenant_id AND c.id = b.cliente_id AND c.arquivado_em IS NULL
+LEFT JOIN usuarios u ON u.tenant_id = b.tenant_id AND u.id = b.atualizado_por
+WHERE b.tenant_id = @tenant_id AND b.cliente_id = @cliente_id
+ORDER BY b.criado_em, b.ordem, b.id;
+
+-- name: MarcarItemBarema :one
+-- Pendente <-> recebido por update condicional (cenário 28): marcar de novo não muda nada e não devolve linha.
+UPDATE itens_barema b SET status = @status, atualizado_por = @usuario_id, atualizado_em = now()
+FROM clientes c
+WHERE b.tenant_id = @tenant_id AND b.id = @id AND b.status <> @status
+  AND c.tenant_id = b.tenant_id AND c.id = b.cliente_id AND c.arquivado_em IS NULL
+RETURNING b.cliente_id, b.atualizado_em;
+
+-- name: ItemBaremaExiste :one
+SELECT EXISTS (SELECT 1 FROM itens_barema b
+               JOIN clientes c ON c.tenant_id = b.tenant_id AND c.id = b.cliente_id AND c.arquivado_em IS NULL
+               WHERE b.tenant_id = @tenant_id AND b.id = @id);

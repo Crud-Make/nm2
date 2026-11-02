@@ -11,6 +11,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const apagarModeloBarema = `-- name: ApagarModeloBarema :execrows
+DELETE FROM modelos_barema WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarModeloBaremaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Os itens já copiados para as pastas ficam (modelo_id vira NULL, o nome segue no retrato).
+func (q *Queries) ApagarModeloBarema(ctx context.Context, arg ApagarModeloBaremaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarModeloBarema, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const arquivarCliente = `-- name: ArquivarCliente :execrows
 UPDATE clientes SET arquivado_em = now(), atualizado_em = now()
 WHERE tenant_id = $1 AND id = $2 AND arquivado_em IS NULL
@@ -28,6 +46,27 @@ func (q *Queries) ArquivarCliente(ctx context.Context, arg ArquivarClienteParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const atribuirModeloBarema = `-- name: AtribuirModeloBarema :exec
+INSERT INTO itens_barema (tenant_id, cliente_id, modelo_id, modelo_nome, rotulo, ordem)
+SELECT m.tenant_id, $1, m.id, m.nome, i.rotulo, i.ordem
+FROM modelos_barema m
+JOIN itens_modelo_barema i ON i.tenant_id = m.tenant_id AND i.modelo_id = m.id
+WHERE m.tenant_id = $2 AND m.id = $3
+ON CONFLICT (tenant_id, cliente_id, modelo_id, ordem) DO NOTHING
+`
+
+type AtribuirModeloBaremaParams struct {
+	ClienteID pgtype.UUID
+	TenantID  pgtype.UUID
+	ModeloID  pgtype.UUID
+}
+
+// Copia os itens do modelo para a pasta (retrato, cenário 26); atribuir de novo não duplica (cenário 27).
+func (q *Queries) AtribuirModeloBarema(ctx context.Context, arg AtribuirModeloBaremaParams) error {
+	_, err := q.db.Exec(ctx, atribuirModeloBarema, arg.ClienteID, arg.TenantID, arg.ModeloID)
+	return err
 }
 
 const buscarCliente = `-- name: BuscarCliente :one
@@ -202,6 +241,31 @@ func (q *Queries) CriarCliente(ctx context.Context, arg CriarClienteParams) (Cri
 	return i, err
 }
 
+const criarModeloBarema = `-- name: CriarModeloBarema :one
+INSERT INTO modelos_barema (tenant_id, nome, area, tipo_demanda)
+VALUES ($1, $2, $3, $4)
+RETURNING id
+`
+
+type CriarModeloBaremaParams struct {
+	TenantID    pgtype.UUID
+	Nome        string
+	Area        pgtype.Text
+	TipoDemanda pgtype.Text
+}
+
+func (q *Queries) CriarModeloBarema(ctx context.Context, arg CriarModeloBaremaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarModeloBarema,
+		arg.TenantID,
+		arg.Nome,
+		arg.Area,
+		arg.TipoDemanda,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const desligarContato = `-- name: DesligarContato :execrows
 DELETE FROM clientes_contatos cc
 USING clientes c
@@ -218,6 +282,33 @@ type DesligarContatoParams struct {
 // O contato e as conversas ficam; só a ligação sai (cenário 19). Pasta arquivada não aceita mudança.
 func (q *Queries) DesligarContato(ctx context.Context, arg DesligarContatoParams) (int64, error) {
 	result, err := q.db.Exec(ctx, desligarContato, arg.TenantID, arg.ClienteID, arg.ContatoID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const editarModeloBarema = `-- name: EditarModeloBarema :execrows
+UPDATE modelos_barema SET nome = $1, area = $2, tipo_demanda = $3
+WHERE tenant_id = $4 AND id = $5
+`
+
+type EditarModeloBaremaParams struct {
+	Nome        string
+	Area        pgtype.Text
+	TipoDemanda pgtype.Text
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+}
+
+func (q *Queries) EditarModeloBarema(ctx context.Context, arg EditarModeloBaremaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, editarModeloBarema,
+		arg.Nome,
+		arg.Area,
+		arg.TipoDemanda,
+		arg.TenantID,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -307,6 +398,24 @@ func (q *Queries) EditarPasta(ctx context.Context, arg EditarPastaParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const itemBaremaExiste = `-- name: ItemBaremaExiste :one
+SELECT EXISTS (SELECT 1 FROM itens_barema b
+               JOIN clientes c ON c.tenant_id = b.tenant_id AND c.id = b.cliente_id AND c.arquivado_em IS NULL
+               WHERE b.tenant_id = $1 AND b.id = $2)
+`
+
+type ItemBaremaExisteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ItemBaremaExiste(ctx context.Context, arg ItemBaremaExisteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, itemBaremaExiste, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const ligarContato = `-- name: LigarContato :one
@@ -477,6 +586,168 @@ func (q *Queries) ListarContatosDaPasta(ctx context.Context, arg ListarContatosD
 	return items, nil
 }
 
+const listarItensBarema = `-- name: ListarItensBarema :many
+SELECT b.id, b.modelo_id, b.modelo_nome, b.rotulo, b.status, b.anexo_id, b.atualizado_por,
+       coalesce(u.nome, '')::text AS atualizado_por_nome, b.atualizado_em
+FROM itens_barema b
+JOIN clientes c ON c.tenant_id = b.tenant_id AND c.id = b.cliente_id AND c.arquivado_em IS NULL
+LEFT JOIN usuarios u ON u.tenant_id = b.tenant_id AND u.id = b.atualizado_por
+WHERE b.tenant_id = $1 AND b.cliente_id = $2
+ORDER BY b.criado_em, b.ordem, b.id
+`
+
+type ListarItensBaremaParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+}
+
+type ListarItensBaremaRow struct {
+	ID                pgtype.UUID
+	ModeloID          pgtype.UUID
+	ModeloNome        string
+	Rotulo            string
+	Status            string
+	AnexoID           pgtype.UUID
+	AtualizadoPor     pgtype.UUID
+	AtualizadoPorNome string
+	AtualizadoEm      pgtype.Timestamptz
+}
+
+// O barema da pasta com o nome de quem marcou por join.
+func (q *Queries) ListarItensBarema(ctx context.Context, arg ListarItensBaremaParams) ([]ListarItensBaremaRow, error) {
+	rows, err := q.db.Query(ctx, listarItensBarema, arg.TenantID, arg.ClienteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarItensBaremaRow
+	for rows.Next() {
+		var i ListarItensBaremaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ModeloID,
+			&i.ModeloNome,
+			&i.Rotulo,
+			&i.Status,
+			&i.AnexoID,
+			&i.AtualizadoPor,
+			&i.AtualizadoPorNome,
+			&i.AtualizadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarModelosBarema = `-- name: ListarModelosBarema :many
+SELECT m.id, m.nome, m.area, m.tipo_demanda, m.base,
+       coalesce(array_agg(i.rotulo ORDER BY i.ordem) FILTER (WHERE i.id IS NOT NULL), '{}')::text[] AS itens
+FROM modelos_barema m
+LEFT JOIN itens_modelo_barema i ON i.tenant_id = m.tenant_id AND i.modelo_id = m.id
+WHERE m.tenant_id = $1
+GROUP BY m.id
+ORDER BY m.base DESC, m.nome, m.id
+`
+
+type ListarModelosBaremaRow struct {
+	ID          pgtype.UUID
+	Nome        string
+	Area        pgtype.Text
+	TipoDemanda pgtype.Text
+	Base        bool
+	Itens       []string
+}
+
+// Modelos com os itens em ordem, base primeiro (Gerenciar Baremas).
+func (q *Queries) ListarModelosBarema(ctx context.Context, tenantID pgtype.UUID) ([]ListarModelosBaremaRow, error) {
+	rows, err := q.db.Query(ctx, listarModelosBarema, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarModelosBaremaRow
+	for rows.Next() {
+		var i ListarModelosBaremaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Area,
+			&i.TipoDemanda,
+			&i.Base,
+			&i.Itens,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const marcarItemBarema = `-- name: MarcarItemBarema :one
+UPDATE itens_barema b SET status = $1, atualizado_por = $2, atualizado_em = now()
+FROM clientes c
+WHERE b.tenant_id = $3 AND b.id = $4 AND b.status <> $1
+  AND c.tenant_id = b.tenant_id AND c.id = b.cliente_id AND c.arquivado_em IS NULL
+RETURNING b.cliente_id, b.atualizado_em
+`
+
+type MarcarItemBaremaParams struct {
+	Status    string
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+type MarcarItemBaremaRow struct {
+	ClienteID    pgtype.UUID
+	AtualizadoEm pgtype.Timestamptz
+}
+
+// Pendente <-> recebido por update condicional (cenário 28): marcar de novo não muda nada e não devolve linha.
+func (q *Queries) MarcarItemBarema(ctx context.Context, arg MarcarItemBaremaParams) (MarcarItemBaremaRow, error) {
+	row := q.db.QueryRow(ctx, marcarItemBarema,
+		arg.Status,
+		arg.UsuarioID,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i MarcarItemBaremaRow
+	err := row.Scan(&i.ClienteID, &i.AtualizadoEm)
+	return i, err
+}
+
+const pastaEModeloExistem = `-- name: PastaEModeloExistem :one
+SELECT EXISTS (SELECT 1 FROM clientes c WHERE c.tenant_id = $1 AND c.id = $2 AND c.arquivado_em IS NULL)
+           AS pasta,
+       EXISTS (SELECT 1 FROM modelos_barema m WHERE m.tenant_id = $1 AND m.id = $3) AS modelo
+`
+
+type PastaEModeloExistemParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+	ModeloID  pgtype.UUID
+}
+
+type PastaEModeloExistemRow struct {
+	Pasta  bool
+	Modelo bool
+}
+
+func (q *Queries) PastaEModeloExistem(ctx context.Context, arg PastaEModeloExistemParams) (PastaEModeloExistemRow, error) {
+	row := q.db.QueryRow(ctx, pastaEModeloExistem, arg.TenantID, arg.ClienteID, arg.ModeloID)
+	var i PastaEModeloExistemRow
+	err := row.Scan(&i.Pasta, &i.Modelo)
+	return i, err
+}
+
 const resumirClientes = `-- name: ResumirClientes :one
 SELECT count(*) AS total,
        count(*) FILTER (WHERE status <> 'concluido') AS ativas
@@ -496,6 +767,39 @@ func (q *Queries) ResumirClientes(ctx context.Context, tenantID pgtype.UUID) (Re
 	var i ResumirClientesRow
 	err := row.Scan(&i.Total, &i.Ativas)
 	return i, err
+}
+
+const semearModelosBarema = `-- name: SemearModelosBarema :exec
+
+SELECT semear_modelos_barema($1::uuid)
+`
+
+// Barema (spec 031-C). Toda query filtra tenant_id.
+// Os 6 modelos iniciais, uma vez por escritório (cenário 25); repetir não faz nada.
+func (q *Queries) SemearModelosBarema(ctx context.Context, tenantID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, semearModelosBarema, tenantID)
+	return err
+}
+
+const trocarItensModeloBarema = `-- name: TrocarItensModeloBarema :exec
+WITH apagados AS (
+    DELETE FROM itens_modelo_barema WHERE tenant_id = $1 AND modelo_id = $2
+)
+INSERT INTO itens_modelo_barema (tenant_id, modelo_id, rotulo, ordem)
+SELECT $1, $2, r.rotulo, r.ordem::integer
+FROM unnest($3::text[]) WITH ORDINALITY AS r (rotulo, ordem)
+`
+
+type TrocarItensModeloBaremaParams struct {
+	TenantID pgtype.UUID
+	ModeloID pgtype.UUID
+	Rotulos  []string
+}
+
+// Apaga os itens e grava a lista nova em ordem; roda na transação de quem cria ou edita o modelo.
+func (q *Queries) TrocarItensModeloBarema(ctx context.Context, arg TrocarItensModeloBaremaParams) error {
+	_, err := q.db.Exec(ctx, trocarItensModeloBarema, arg.TenantID, arg.ModeloID, arg.Rotulos)
+	return err
 }
 
 const verPasta = `-- name: VerPasta :one

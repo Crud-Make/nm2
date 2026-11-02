@@ -18,10 +18,13 @@ const corpoMaxCriar = 4096
 // errCorpoGrande vira 413: corpo sem Content-Length que passou do limite na leitura.
 var errCorpoGrande = errors.New("corpo grande demais")
 
-// Rotas entrega a carteira e a pasta da Controladoria (spec 031-A e 031-B), protegida por sessão, papel e limite por sessão.
+// Rotas entrega a carteira, a pasta e o barema da Controladoria (spec 031-A, 031-B e 031-C), protegida por sessão, papel e limite por sessão.
 func Rotas(v sessao.Validador, b Transacional, nomes Nomes) []rota.Rota {
 	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
+	}
+	admin := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc { // Gerenciar Baremas só admin (decisão 7)
+		return sessao.Proteger(v, sessao.Admin, limite.Novo(porMinuto, time.Minute), h)
 	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/clientes", Handler: proteger(120, listarHTTP(b))},
@@ -32,6 +35,13 @@ func Rotas(v sessao.Validador, b Transacional, nomes Nomes) []rota.Rota {
 		{Metodo: http.MethodDelete, Caminho: "/v1/clientes/{id}", Handler: proteger(60, arquivarHTTP(b))},
 		{Metodo: http.MethodPut, Caminho: "/v1/clientes/{id}/contatos/{contatoId}", Handler: proteger(60, ligarContatoHTTP(b))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/clientes/{id}/contatos/{contatoId}", Handler: proteger(60, desligarContatoHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/modelos-barema", Handler: proteger(120, listarModelosHTTP(b))},
+		{Metodo: http.MethodPost, Caminho: "/v1/modelos-barema", Handler: limitarCorpo(corpoMaxModelo, admin(30, criarModeloHTTP(b)))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/modelos-barema/{id}", Handler: limitarCorpo(corpoMaxModelo, admin(30, editarModeloHTTP(b)))},
+		{Metodo: http.MethodDelete, Caminho: "/v1/modelos-barema/{id}", Handler: admin(30, apagarModeloHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/clientes/{id}/barema", Handler: proteger(120, verBaremaHTTP(b))},
+		{Metodo: http.MethodPost, Caminho: "/v1/clientes/{id}/barema", Handler: limitarCorpo(corpoMaxBarema, proteger(60, atribuirModeloHTTP(b)))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/itens-barema/{id}", Handler: limitarCorpo(corpoMaxBarema, proteger(120, marcarItemHTTP(b)))},
 	}
 }
 

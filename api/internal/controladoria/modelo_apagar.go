@@ -1,0 +1,45 @@
+package controladoria
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+// ApagarModelo apaga o modelo e os itens dele; o barema já copiado para as pastas fica (cenário 26).
+func ApagarModelo(ctx context.Context, b Banco, tenantID, id pgtype.UUID) error {
+	n, err := db.New(b).ApagarModeloBarema(ctx, db.ApagarModeloBaremaParams{TenantID: tenantID, ID: id})
+	if err != nil {
+		return fmt.Errorf("apagar modelo de barema: %w", err)
+	}
+	if n == 0 {
+		return ErrModeloNaoEncontrado
+	}
+	return nil
+}
+
+func apagarModeloHTTP(b Banco) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ids, ok := idsDoCaminho(r, "id")
+		if !ok {
+			sessao.Problema(w, http.StatusNotFound, tituloModeloNaoEncontrado)
+			return
+		}
+		tenant, _ := sessao.TenantID(r.Context())
+		err := ApagarModelo(r.Context(), b, tenant, ids[0])
+		switch {
+		case errors.Is(err, ErrModeloNaoEncontrado):
+			sessao.Problema(w, http.StatusNotFound, tituloModeloNaoEncontrado)
+		case err != nil:
+			falhar(w, r, "apagar modelo de barema", err)
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}
+}

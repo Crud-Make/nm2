@@ -1136,6 +1136,48 @@ components:
         advogado: { $ref: "#/components/schemas/Responsavel" }
         estagiario: { $ref: "#/components/schemas/Responsavel" }
         processos: { type: integer, description: processos dos contatos ligados ao cliente }
+    ModeloBarema:
+      type: object
+      description: modelo de barema em Gerenciar Baremas (spec 031-C, cenários 24 e 25); itens são os rótulos em ordem
+      required: [id, nome, base, itens]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        area: { $ref: "#/components/schemas/AreaCliente" }
+        tipoDemanda: { type: string }
+        base: { type: boolean, description: "Documentação Básica, um por escritório" }
+        itens: { type: array, items: { type: string } }
+    CorpoModeloBarema:
+      type: object
+      description: o modelo inteiro; no PATCH troca nome, área, tipo e itens (as pastas que já copiaram não mudam)
+      required: [nome, itens]
+      additionalProperties: false
+      properties:
+        nome: { type: string, minLength: 1, maxLength: 120 }
+        area: { $ref: "#/components/schemas/AreaCliente" }
+        tipoDemanda: { type: string, maxLength: 120 }
+        itens: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 200 } }
+    ItemBarema:
+      type: object
+      description: item do barema da pasta, copiado do modelo (spec 031-C, cenários 26 e 28)
+      required: [id, modeloNome, rotulo, status, atualizadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        modeloId: { type: string, format: uuid, description: "ausente quando o modelo foi apagado" }
+        modeloNome: { type: string }
+        rotulo: { type: string }
+        status: { type: string, enum: [pendente, recebido] }
+        anexoId: { type: string, format: uuid, description: "o anexo que comprova (031-D)" }
+        atualizadoPor: { $ref: "#/components/schemas/Responsavel" }
+        atualizadoEm: { type: string, format: date-time }
+    BaremaDaPasta:
+      type: object
+      description: o barema da pasta; o percentual da tela é recebidos ÷ total, arredondado; total 0 é "sem barema"
+      required: [itens, recebidos, total]
+      properties:
+        itens: { type: array, items: { $ref: "#/components/schemas/ItemBarema" } }
+        recebidos: { type: integer }
+        total: { type: integer }
     UrgenciaCliente:
       type: string
       description: urgência em 4 níveis (spec 031, cenário 15)
@@ -8048,6 +8090,195 @@ paths:
         "204": { description: Desligado }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/modelos-barema:
+    get:
+      operationId: listarModelosBarema
+      summary: Modelos de barema do escritório, base primeiro; na primeira vez nascem os 6 iniciais (spec 031, cenários 25 e 40)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente marca o item da pasta (marcar_item_barema); escolher e montar modelo é da equipe
+      responses:
+        "200":
+          description: Modelos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [modelos]
+                properties:
+                  modelos: { type: array, items: { $ref: "#/components/schemas/ModeloBarema" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarModeloBarema
+      summary: Cria o modelo com os itens em ordem; só admin (spec 031, cenário 24, decisão 7)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: Gerenciar Baremas é configuração do escritório, só do admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CorpoModeloBarema" }
+            example: { nome: "Pensão por Morte", area: "previdenciario", itens: ["Certidão de óbito", "CNIS"] }
+      responses:
+        "201":
+          description: Criado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModeloBarema" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Nome vazio, área fora da lista ou item vazio", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/modelos-barema/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarModeloBarema
+      summary: Troca nome, área, tipo e itens do modelo; pastas que já copiaram não mudam (spec 031, cenários 24 e 26)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: Gerenciar Baremas é configuração do escritório, só do admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CorpoModeloBarema" }
+      responses:
+        "200":
+          description: Editado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModeloBarema" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Nome vazio, área fora da lista ou item vazio", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarModeloBarema
+      summary: Apaga o modelo; o barema já copiado para as pastas fica (spec 031, cenário 26)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: Gerenciar Baremas é configuração do escritório, só do admin
+      responses:
+        "204": { description: Apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/barema:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verBaremaCliente
+      summary: O barema da pasta com quem marcou cada item (spec 031, cenário 28)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ver_barema_cliente, autonomia: executar, descricao: "Lista os documentos do barema da pasta do cliente e quais já foram recebidos", evento: nenhum }
+      responses:
+        "200":
+          description: Barema
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BaremaDaPasta" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: atribuirBaremaCliente
+      summary: Copia os itens do modelo para a pasta; repetir não duplica e modelo sem item não muda nada (spec 031, cenários 26, 27 e 43)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: qual barema vale para a demanda a equipe decide; o agente só marca o item recebido
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [modeloId]
+              additionalProperties: false
+              properties:
+                modeloId: { type: string, format: uuid }
+      responses:
+        "200":
+          description: O barema da pasta depois da cópia
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BaremaDaPasta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Modelo inexistente no escritório", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/itens-barema/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: marcarItemBarema
+      summary: Põe o item em pendente ou recebido guardando quem marcou; marcar de novo não muda nada (spec 031, cenário 28)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: { ferramenta: marcar_item_barema, autonomia: executar, descricao: "Marca o documento do barema como recebido quando o cliente o manda na conversa, ou volta a pendente", evento: cliente.item_barema_marcado.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              additionalProperties: false
+              properties:
+                status: { type: string, enum: [pendente, recebido] }
+            example: { status: recebido }
+      responses:
+        "204": { description: Marcado (ou já estava) }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Status fora de pendente e recebido", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/modelos-producao:
     get:
