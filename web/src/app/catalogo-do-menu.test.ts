@@ -26,21 +26,14 @@ describe("blocos do menu", () => {
     expect(resumo(blocosVisiveis("empresarial", false))).toEqual([
       { nome: "Começo do dia", itens: ["Caixa de entrada"] },
       { nome: "Comercial", itens: ["Marketing e Vendas"] },
-      { nome: "Gestão", itens: ["Equipe"] },
+      { nome: "Gestão", itens: ["Business Intelligence", "Equipe"] },
       { nome: "Agentes de IA", itens: AGENTES },
     ]);
   });
 
   it("guarda escondido o que ainda não tem tela", () => {
     const escondidos = ITENS_DO_MENU.filter((item) => !item.tela).map((item) => item.rotulo);
-    expect(escondidos).toEqual([
-      "Meu Painel",
-      "Agenda",
-      "Chat",
-      "Funil de Vendas",
-      "Financeiro",
-      "Business Intelligence",
-    ]);
+    expect(escondidos).toEqual(["Meu Painel", "Agenda", "Chat", "Funil de Vendas", "Financeiro"]);
   });
 
   it("Chaves fica nas configurações e só para o dono", () => {
