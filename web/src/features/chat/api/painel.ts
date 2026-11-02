@@ -1,9 +1,11 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
-import { ErroDaApi } from "@/api/erro";
+import { ErroDaApi, exigir } from "@/api/erro";
 
 import { chaves } from "./chat";
+
+const participantes = (id: string) => ["chat", "participantes", id] as const;
 
 // As quatro rotas do painel respondem 204 sem corpo; o title do erro não é lido aqui.
 function conferir(response: Response, operacao: string) {
@@ -18,7 +20,19 @@ function useReler() {
   };
 }
 
+export function useParticipantes(id: string) {
+  return useQuery({
+    queryKey: participantes(id),
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/chat/conversas/{id}/participantes", { params: { path: { id } } }),
+        "listar participantes",
+      ).itens,
+  });
+}
+
 export function useAdicionarParticipantes(id: string) {
+  const qc = useQueryClient();
   const reler = useReler();
   return useMutation({
     mutationFn: async (usuarioIds: string[]) => {
@@ -28,7 +42,10 @@ export function useAdicionarParticipantes(id: string) {
       });
       conferir(response, "adicionar participantes");
     },
-    onSuccess: reler,
+    onSuccess: () => {
+      reler();
+      void qc.invalidateQueries({ queryKey: participantes(id) });
+    },
   });
 }
 
