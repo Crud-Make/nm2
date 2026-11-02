@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
@@ -11,7 +11,13 @@ export const chaves = {
   listas: ["chat", "conversas"] as const,
   conversas: (filtro: FiltroChat, busca: string) => ["chat", "conversas", filtro, busca] as const,
   naoLidas: ["chat", "nao-lidas"] as const,
+  equipe: ["chat", "equipe"] as const,
 };
+
+function releLista(qc: ReturnType<typeof useQueryClient>) {
+  void qc.invalidateQueries({ queryKey: chaves.listas });
+  void qc.invalidateQueries({ queryKey: chaves.naoLidas });
+}
 
 export function useConversas(filtro: FiltroChat, busca: string) {
   return useQuery({
@@ -30,5 +36,24 @@ export function useNaoLidas() {
   return useQuery({
     queryKey: chaves.naoLidas,
     queryFn: async () => exigir(await cliente.GET("/v1/chat/nao-lidas"), "contar não lidas").total,
+  });
+}
+
+export function useEquipe() {
+  return useQuery({
+    queryKey: chaves.equipe,
+    queryFn: async () => exigir(await cliente.GET("/v1/usuarios"), "listar equipe").itens,
+  });
+}
+
+export function useAbrirDireta() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (usuarioId: string) =>
+      exigir(
+        await cliente.POST("/v1/chat/diretas", { body: { usuarioId } }),
+        "abrir conversa direta",
+      ),
+    onSuccess: () => releLista(qc),
   });
 }

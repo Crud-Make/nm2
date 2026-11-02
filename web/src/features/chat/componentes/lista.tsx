@@ -1,5 +1,6 @@
 import { cn } from "cn";
 
+import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 import { Input } from "@/ui/input";
 
@@ -23,7 +24,25 @@ interface Props {
   erro: boolean;
   aoFiltrar: (filtro: FiltroChat) => void;
   aoBuscar: (busca: string) => void;
+  aoNova: () => void;
   aoTentar: () => void;
+}
+
+function Mais({ onClick }: { onClick: () => void }) {
+  return (
+    <Button aria-label="Nova conversa" className="size-8 px-0" onClick={onClick}>
+      <svg
+        viewBox="0 0 24 24"
+        className="size-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden
+      >
+        <path d="M5 12h14M12 5v14" />
+      </svg>
+    </Button>
+  );
 }
 
 function Filtros(p: { filtro: FiltroChat; aoFiltrar: (filtro: FiltroChat) => void }) {
@@ -109,7 +128,7 @@ function Item({ conversa: c }: { conversa: ConversaChat }) {
 }
 
 function textoVazio(filtro: FiltroChat, busca: string): string {
-  if (filtro === "todas" && busca.trim() === "") return "Nenhuma conversa ainda";
+  if (filtro === "todas" && busca.trim() === "") return "Comece uma nova conversa com sua equipe";
   return "Nenhuma conversa encontrada";
 }
 
@@ -159,6 +178,7 @@ export function Lista(p: Props) {
               </span>
             )}
           </h1>
+          <Mais onClick={p.aoNova} />
         </div>
         <Input
           aria-label="Buscar conversas"
