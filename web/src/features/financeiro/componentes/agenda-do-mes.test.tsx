@@ -40,13 +40,13 @@ const parcela: Recebivel = {
   vencida: true,
 };
 
-function montar() {
+function montar(dias: DiaDaAgenda[] = agenda) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <AgendaDoMes agenda={agenda} />
+      <AgendaDoMes agenda={dias} />
     </QueryClientProvider>,
   );
 }
@@ -102,5 +102,76 @@ describe("AgendaDoMes", () => {
     montar();
     clicarNoDia();
     expect((await screen.findByRole("alert")).textContent).toContain("Não deu para carregar");
+  });
+
+  it("tentar de novo refaz a consulta e mostra os clientes", async () => {
+    let chamadas = 0;
+    servidor.use(
+      http.get("*/v1/parcelas", () => {
+        chamadas += 1;
+        if (chamadas === 1) {
+          return HttpResponse.json({ title: "falhou", status: 500 }, { status: 500 });
+        }
+        return HttpResponse.json({ itens: [parcela], total: 1 });
+      }),
+    );
+    montar();
+    clicarNoDia();
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByText("Maria Souza")).toBeTruthy();
+    expect(chamadas).toBe(2);
+  });
+});
+
+describe("AgendaDoMes: cores (critério 14)", () => {
+  const base = { abertas: 1, pagas: 0, atrasado: false, quitado: false };
+  const dias: DiaDaAgenda[] = [
+    { ...base, data: "2026-11-02", abertoCentavos: 100000, atrasado: true },
+    { ...base, data: "2026-11-03", abertoCentavos: 50000 },
+    { ...base, data: "2026-11-04", abertoCentavos: 0, abertas: 0, pagas: 2, quitado: true },
+  ];
+
+  function botao(data: RegExp): HTMLElement {
+    return screen.getByRole("button", { name: data });
+  }
+
+  function opacidade(el: HTMLElement): number {
+    const fundo = el.querySelector<HTMLElement>(".bg-canal-acento");
+    if (fundo === null) throw new Error("sem fundo azul");
+    return Number(fundo.style.opacity);
+  }
+
+  it("dia atrasado tem borda vermelha e situação em vermelho", () => {
+    montar(dias);
+    const dia = botao(/02\/11\/2026/);
+    expect(dia.className).toContain("border-destructive");
+    expect(dia.querySelector(".text-destructive")?.textContent).toBe("atrasado");
+  });
+
+  it("dia quitado tem borda verde e situação em verde", () => {
+    montar(dias);
+    const dia = botao(/04\/11\/2026/);
+    expect(dia.className).toContain("border-emerald-600");
+    expect(dia.className).not.toContain("border-destructive");
+    expect(dia.querySelector(".text-emerald-700")?.textContent).toBe("quitado");
+  });
+
+  it("dia em aberto sem atraso fica com a borda neutra", () => {
+    montar(dias);
+    const dia = botao(/03\/11\/2026/);
+    expect(dia.className).toContain("border-border");
+    expect(dia.querySelector(".text-muted-foreground")?.textContent).toBe("1 em aberto");
+  });
+
+  it("quanto mais dinheiro em aberto, mais azul", () => {
+    montar(dias);
+    const maior = opacidade(botao(/02\/11\/2026/));
+    const metade = opacidade(botao(/03\/11\/2026/));
+    const zerado = opacidade(botao(/04\/11\/2026/));
+    expect(maior).toBeCloseTo(0.3);
+    expect(metade).toBeCloseTo(0.18);
+    expect(zerado).toBe(0);
+    expect(maior).toBeGreaterThan(metade);
   });
 });
