@@ -656,8 +656,9 @@ components:
             enviadasAntes: { type: integer }
             conversasAtivas: { type: integer }
         funil:
-          type: [object, "null"]
-          description: "null até a 036 (parte 039-C)"
+          type: object
+          description: "spec 039-C, item 5: fecharam = entraram em Fechamento na semana (e na anterior); emAndamento e paradosNoTopo (Lead novo) são o retrato de agora"
+          required: [fecharam, fecharamAntes, emAndamento, paradosNoTopo]
           properties:
             fecharam: { type: integer }
             fecharamAntes: { type: integer }

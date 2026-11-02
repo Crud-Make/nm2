@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/Crud-Make/nm2/api/internal/funil"
 )
 
 // instrucaoLeitura é escrita a partir da intenção do item 9 da spec 039, não copiada do NM ONE.
@@ -38,7 +40,7 @@ func resumoDaSemana(r Relatorio) string {
 		fmt.Sprintf("Prometeram pagar e a data passou: %d", len(r.Atencao.PagamentoAtrasado)),
 		fmt.Sprintf("Reclamaram nos últimos 30 dias, sem resposta depois: %d", len(r.Atencao.Reclamaram)),
 		"",
-		"Funil (contratos fechados, em andamento, parados): ainda não disponível",
+		linhaFunil(r.Funil),
 		"",
 		fmt.Sprintf("Fatos anotados pela IA na semana: %d", r.FatosTotal),
 	}
@@ -46,6 +48,14 @@ func resumoDaSemana(r Relatorio) string {
 		linhas = append(linhas, fmt.Sprintf("- %s: %d", f.Tipo, f.Total))
 	}
 	return strings.Join(linhas, "\n")
+}
+
+func linhaFunil(f *funil.Resumo) string {
+	if f == nil {
+		return "Funil: ainda não disponível"
+	}
+	return fmt.Sprintf("Contratos fechados: %d (anterior: %d); em andamento: %d; parados no Lead novo: %d",
+		f.Fecharam, f.FecharamAntes, f.EmAndamento, f.ParadosNoTopo)
 }
 
 // Leitura é o texto da IA sobre os números (item 9).
