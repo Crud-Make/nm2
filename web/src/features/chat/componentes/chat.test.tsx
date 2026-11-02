@@ -37,6 +37,7 @@ function conversa(
 }
 
 let conversas: ConversaChat[] = [];
+let ultimoCorpo: unknown;
 
 function restaurar() {
   const agora = new Date().toISOString();
@@ -52,6 +53,7 @@ function restaurar() {
     conversa({ id: ID_GRUPO, tipo: "grupo", nome: "Equipe cível", prioridade: "urgente" }),
     conversa({ id: ID_CANAL, tipo: "canal", nome: "Avisos", publico: true }),
   ];
+  ultimoCorpo = undefined;
 }
 
 function textoDe(valor: unknown): string {
@@ -88,6 +90,19 @@ const servidor = setupServer(
       tipo: "direta",
       nome: pessoa?.nome ?? "Colaborador",
       outroUsuarioId: usuarioId,
+    });
+    conversas = [nova, ...conversas];
+    return HttpResponse.json(nova, { status: 201 });
+  }),
+  http.post("*/v1/chat/conversas", async ({ request }) => {
+    const body = (await request.json()) as { nome?: unknown; tipo?: unknown; publico?: unknown };
+    ultimoCorpo = body;
+    const nome = textoDe(body.nome);
+    const nova = conversa({
+      id: crypto.randomUUID(),
+      tipo: body.tipo === "canal" ? "canal" : "grupo",
+      nome,
+      publico: body.publico === true,
     });
     conversas = [nova, ...conversas];
     return HttpResponse.json(nova, { status: 201 });
@@ -143,5 +158,34 @@ describe("chat da equipe", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Bruno Souza/ }));
     expect(await screen.findByText("Bruno Souza")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("cria grupo só com nome e participante, e canal público", async () => {
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Grupo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
+    expect(screen.getByRole("alert").textContent).toContain("Dê um nome ao grupo");
+    fireEvent.change(screen.getByLabelText("Nome do grupo *"), { target: { value: "Plantão" } });
+    fireEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
+    expect(screen.getByRole("alert").textContent).toContain("Selecione ao menos um participante");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Ana Lima" }));
+    fireEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
+    expect(await screen.findByText("Plantão")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Canal" }));
+    fireEvent.change(screen.getByLabelText("Nome do canal *"), {
+      target: { value: "Avisos internos" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar canal" }));
+    expect(await screen.findByText("Avisos internos")).toBeTruthy();
+    expect(ultimoCorpo).toMatchObject({
+      tipo: "canal",
+      nome: "Avisos internos",
+      publico: true,
+      participantes: [ANA, BRUNO],
+    });
   });
 });
