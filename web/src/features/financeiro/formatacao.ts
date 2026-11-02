@@ -40,3 +40,15 @@ export function percentual(parte: number, total: number): number {
   if (total <= 0) return 0;
   return Math.trunc((parte * 100) / total);
 }
+
+// "2026-11-03" -> "03/11"; a data já vem do Go no dia de America/Sao_Paulo
+export function diaEMes(data: string): string {
+  const [, mes, dia] = data.split("-");
+  return `${dia}/${mes}`;
+}
+
+// mais azul, mais dinheiro: opacidade do fundo proporcional ao maior dia do mês
+export function intensidade(aberto: number, maior: number): number {
+  if (maior <= 0 || aberto <= 0) return 0;
+  return Math.round((0.15 + 0.6 * (aberto / maior)) * 100) / 100;
+}
