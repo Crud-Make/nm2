@@ -56,3 +56,44 @@ SELECT contato_id, conversa_id, nome, quando FROM (
 ) u
 ORDER BY quando DESC, contato_id
 LIMIT 500;
+
+-- name: ClientesDoPosVenda :many
+-- Spec 039-D, item 13. Leitura declarada de clientes, clientes_contatos (dono: controladoria) e processos (dono:
+-- processo): pasta não arquivada, fora das 3 fases de montagem e sem processo ativo em nenhum contato da pasta.
+SELECT c.id, c.nome, c.nascimento,
+       (SELECT cc.contato_id FROM clientes_contatos cc
+        WHERE cc.tenant_id = c.tenant_id AND cc.cliente_id = c.id ORDER BY cc.criado_em LIMIT 1)::uuid AS contato_id
+FROM clientes c
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.arquivado_em IS NULL
+  AND c.status NOT IN ('falta_documento', 'em_andamento', 'pronto_para_protocolo')
+  AND NOT EXISTS (
+    SELECT 1 FROM clientes_contatos cc
+    JOIN processos p ON p.tenant_id = cc.tenant_id AND p.contato_id = cc.contato_id
+    WHERE cc.tenant_id = c.tenant_id AND cc.cliente_id = c.id AND p.situacao = 'ativo')
+ORDER BY c.nome, c.id;
+
+-- name: OcasioesRegistradas :many
+-- As ocasiões já registradas somem da lista (item 19).
+SELECT cliente_id, ocasiao FROM pos_venda_contatos
+WHERE tenant_id = sqlc.arg(tenant_id) AND ocasiao = ANY(sqlc.arg(ocasioes)::text[]);
+
+-- name: UltimosContatosPosVenda :many
+-- Item 21: os 20 últimos registros, com o nome de quem registrou.
+SELECT p.cliente_id, c.nome, p.motivo, p.ocasiao, p.canal, p.observacao, u.nome AS registrado_por, p.registrado_em
+FROM pos_venda_contatos p
+JOIN clientes c ON c.tenant_id = p.tenant_id AND c.id = p.cliente_id
+JOIN usuarios u ON u.tenant_id = p.tenant_id AND u.id = p.registrado_por
+WHERE p.tenant_id = sqlc.arg(tenant_id)
+ORDER BY p.registrado_em DESC, p.id DESC
+LIMIT 20;
+
+-- name: ContarContatosPosVenda :one
+SELECT count(*) FROM pos_venda_contatos
+WHERE tenant_id = sqlc.arg(tenant_id) AND registrado_em >= sqlc.arg(desde);
+
+-- name: RegistrarContatoPosVenda :one
+-- Item 19: a mesma ocasião de novo bate no UNIQUE (23505, vira 409); cliente de outro escritório bate na FK (23503).
+INSERT INTO pos_venda_contatos (tenant_id, cliente_id, motivo, ocasiao, canal, observacao, registrado_por)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(cliente_id), sqlc.arg(motivo), sqlc.arg(ocasiao), sqlc.arg(canal),
+        sqlc.narg(observacao), sqlc.arg(registrado_por))
+RETURNING id, registrado_em;
