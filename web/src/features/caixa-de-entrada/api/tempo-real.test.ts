@@ -82,6 +82,14 @@ describe("useTempoReal", () => {
     ]);
   });
 
+  it("aviso do chat relê o chat e deixa a caixa quieta", () => {
+    const { fonte, chaves } = montar();
+    fonte.abrir();
+    fonte.avisar(JSON.stringify({ tipo: "chat.mensagem", conversaId: "c-1" }));
+    fonte.avisar(JSON.stringify({ tipo: "chat.conversa", conversaId: "c-1" }));
+    expect(chaves()).toEqual([["chat"], ["chat"]]);
+  });
+
   it("movimentação nova relê o painel e a lista, sem abrir outra conexão", () => {
     const { fonte, chaves } = montar();
     fonte.abrir();

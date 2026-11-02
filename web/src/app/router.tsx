@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createRoute, createRouter, redirect, useNavigate } from "@tanstack/react-router";
 
 import { CaixaDeEntrada, validarBusca, type FiltrosDaCaixa } from "@/features/caixa-de-entrada";
+import { TelaDoChat } from "@/features/chat";
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
 import { TelaDaAgenda } from "@/features/agenda";
 import { TelaDaEquipe } from "@/features/equipe";
@@ -55,6 +56,12 @@ const caixa = createRoute({
 });
 
 // a volta do Google cai em /conexoes?conexao=ok ou ?conexao=erro (contrato, retornoGoogle)
+
+const chat = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/chat",
+  component: TelaDoChat,
+});
 
 const conexoes = createRoute({
   getParentRoute: () => autenticada,
@@ -179,6 +186,7 @@ export function criarRouter(queryClient: QueryClient) {
       autenticada.addChildren([
         inicio,
         caixa,
+        chat,
         conexoes,
         templates,
         agente,
