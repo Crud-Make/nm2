@@ -51,6 +51,7 @@ type mesa struct {
 	modelo    *modeloFalso
 	mod       *Modulo
 	tenant    map[string]pgtype.UUID
+	sessoes   sessoesFalsas
 	estouro   bool
 	estourado map[pgtype.UUID]bool
 	somado    float64
@@ -78,6 +79,7 @@ func novaMesa(t *testing.T) *mesa {
 	})
 	mod.agora = func() time.Time { return quando("2026-10-29 10:00") }
 	m.mod = mod
+	m.sessoes = s
 	m.h = servidor.New(m.pool, "teste", mod.Rotas(s)...)
 	return m
 }

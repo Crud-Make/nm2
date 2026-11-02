@@ -637,6 +637,51 @@ components:
         conversaId: { type: string, format: uuid, description: "o clique abre a conversa na caixa (item 23)" }
         nome: { type: string, description: "nome do contato ou, sem nome, o identificador do canal" }
         quando: { type: string, format: date-time }
+    PainelPosVendaBI:
+      type: object
+      required: [janela, aniversarios, beneficio, marcos, semNascimento, jaFalamos, contatos30Dias, clientesNaBase]
+      properties:
+        janela: { type: integer }
+        aniversarios:
+          type: array
+          items:
+            type: object
+            required: [clienteId, nome, contatoId, data, dias, idade, ocasiao]
+            properties:
+              clienteId: { type: string, format: uuid }
+              nome: { type: string }
+              contatoId: { type: [string, "null"], format: uuid }
+              data: { type: string, format: date }
+              dias: { type: integer }
+              idade: { type: integer }
+              ocasiao: { type: string }
+        beneficio: { type: "null", description: "depende dos recebimentos (038); null até a parte dele" }
+        marcos: { type: "null", description: "depende dos recebimentos (038); null até a parte dele" }
+        semNascimento:
+          type: array
+          items:
+            type: object
+            required: [clienteId, nome]
+            properties:
+              clienteId: { type: string, format: uuid }
+              nome: { type: string }
+        jaFalamos:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [clienteId, nome, motivo, ocasiao, canal, observacao, registradoPor, registradoEm]
+            properties:
+              clienteId: { type: string, format: uuid }
+              nome: { type: string }
+              motivo: { type: string }
+              ocasiao: { type: string }
+              canal: { type: string }
+              observacao: { type: [string, "null"] }
+              registradoPor: { type: string }
+              registradoEm: { type: string, format: date-time }
+        contatos30Dias: { type: integer }
+        clientesNaBase: { type: integer }
     RelatorioSemanalBI:
       type: object
       required: [inicio, fim, respostasConfiaveisDesde, movimento, funil, fatos, fatosTotal, atencao]
@@ -5423,6 +5468,74 @@ paths:
         "422": { description: "inicio não é data ou não é segunda-feira", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   # --- Spec 039-A (fim) ---
+  # --- Spec 039-D: Business Intelligence, aba "Pós-venda" (início) ---
+  /v1/bi/pos-venda:
+    get:
+      operationId: verPosVendaBI
+      summary: Clientes a contatar no pós-venda dentro da janela; só lê, não envia nada (spec 039, itens 13 a 21)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0, lista-max: 20 }
+      x-externos: []
+      x-agente: { ferramenta: bi_pos_venda, autonomia: executar, descricao: "clientes a contatar no pós-venda dentro da janela", evento: nenhum }
+      parameters:
+        - { name: janela, in: query, required: false, description: "dias à frente: 7, 30 (padrão), 60 ou 90", schema: { type: integer, enum: [7, 30, 60, 90] } }
+      responses:
+        "200":
+          description: Painel; benefício e marco vêm null até a parte dos recebimentos
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PainelPosVendaBI" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "422": { description: "janela fora de 7, 30, 60 ou 90", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/bi/pos-venda/contatos:
+    post:
+      operationId: registrarContatoPosVendaBI
+      summary: Registra que o cliente foi contatado numa ocasião; a mesma ocasião de novo dá 409 (spec 039, item 19)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: { ferramenta: bi_registrar_contato, autonomia: executar, descricao: "registra que o cliente foi contatado numa ocasião do pós-venda", evento: pos_venda.contato_registrado.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clienteId, motivo, ocasiao]
+              additionalProperties: false
+              properties:
+                clienteId: { type: string, format: uuid }
+                motivo: { type: string, enum: [aniversario, beneficio, marco, outro] }
+                ocasiao: { type: string, maxLength: 120, description: "aniversario:AAAA, beneficio:AAAA-S1|S2 ou marco:<recebimento>:<anos>" }
+                canal: { type: string, enum: [whatsapp, ligacao, presencial, outro], default: whatsapp }
+                observacao: { type: [string, "null"] }
+            example: { clienteId: "0192f0a0-0000-7000-8000-000000000001", motivo: aniversario, ocasiao: "aniversario:2026", canal: whatsapp }
+      responses:
+        "201":
+          description: Registrado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, registradoEm]
+                properties:
+                  id: { type: string, format: uuid }
+                  registradoEm: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "motivo, ocasião ou canal inválido", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # --- Spec 039-D (fim) ---
   /v1/tarefas:
     get:
       operationId: listarTarefas

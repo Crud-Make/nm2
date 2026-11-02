@@ -24,7 +24,7 @@ var padraoEnum = regexp.MustCompile(`^[a-z_]{1,40}$`)
 
 // enums são as únicas chaves que não são id; o resto tem de terminar em Id e trazer um UUID. resultado é o código do
 // fim de uma consulta (processo.consultado.v1), sempre de uma lista fechada; origem é quem criou a tarefa (spec 045).
-var enums = map[string]bool{"canal": true, "tipo": true, "resultado": true, "origem": true}
+var enums = map[string]bool{"canal": true, "tipo": true, "resultado": true, "origem": true, "motivo": true}
 
 // Dados é só id ou enum para o evento guardado nunca ter dado pessoal (cenário 2); mapa para cada módulo publicar
 // os ids que tem sem mexer neste pacote.

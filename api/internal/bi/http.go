@@ -28,6 +28,8 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/bi/semanas", Handler: proteger(60, m.semanasHTTP)},
 		{Metodo: http.MethodGet, Caminho: "/v1/bi/semana", Handler: proteger(60, m.semanaHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/bi/semana/leitura", Handler: limitarCorpo(proteger(leiturasPorMinuto, m.lerHTTP(porTenant)))},
+		{Metodo: http.MethodGet, Caminho: "/v1/bi/pos-venda", Handler: proteger(60, m.posVendaHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/bi/pos-venda/contatos", Handler: limitarContato(proteger(30, m.registrarContatoHTTP))},
 	}
 }
 

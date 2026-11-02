@@ -11,6 +11,71 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clientesDoPosVenda = `-- name: ClientesDoPosVenda :many
+SELECT c.id, c.nome, c.nascimento,
+       (SELECT cc.contato_id FROM clientes_contatos cc
+        WHERE cc.tenant_id = c.tenant_id AND cc.cliente_id = c.id ORDER BY cc.criado_em LIMIT 1)::uuid AS contato_id
+FROM clientes c
+WHERE c.tenant_id = $1 AND c.arquivado_em IS NULL
+  AND c.status NOT IN ('falta_documento', 'em_andamento', 'pronto_para_protocolo')
+  AND NOT EXISTS (
+    SELECT 1 FROM clientes_contatos cc
+    JOIN processos p ON p.tenant_id = cc.tenant_id AND p.contato_id = cc.contato_id
+    WHERE cc.tenant_id = c.tenant_id AND cc.cliente_id = c.id AND p.situacao = 'ativo')
+ORDER BY c.nome, c.id
+`
+
+type ClientesDoPosVendaRow struct {
+	ID         pgtype.UUID
+	Nome       string
+	Nascimento pgtype.Date
+	ContatoID  pgtype.UUID
+}
+
+// Spec 039-D, item 13. Leitura declarada de clientes, clientes_contatos (dono: controladoria) e processos (dono:
+// processo): pasta não arquivada, fora das 3 fases de montagem e sem processo ativo em nenhum contato da pasta.
+func (q *Queries) ClientesDoPosVenda(ctx context.Context, tenantID pgtype.UUID) ([]ClientesDoPosVendaRow, error) {
+	rows, err := q.db.Query(ctx, clientesDoPosVenda, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ClientesDoPosVendaRow
+	for rows.Next() {
+		var i ClientesDoPosVendaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Nascimento,
+			&i.ContatoID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const contarContatosPosVenda = `-- name: ContarContatosPosVenda :one
+SELECT count(*) FROM pos_venda_contatos
+WHERE tenant_id = $1 AND registrado_em >= $2
+`
+
+type ContarContatosPosVendaParams struct {
+	TenantID pgtype.UUID
+	Desde    pgtype.Timestamptz
+}
+
+func (q *Queries) ContarContatosPosVenda(ctx context.Context, arg ContarContatosPosVendaParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarContatosPosVenda, arg.TenantID, arg.Desde)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const contatosComFato = `-- name: ContatosComFato :many
 SELECT contato_id, conversa_id, nome, quando FROM (
     SELECT DISTINCT ON (f.contato_id) f.contato_id, m.conversa_id,
@@ -183,6 +248,80 @@ func (q *Queries) MarcarLidas(ctx context.Context, arg MarcarLidasParams) error 
 	return err
 }
 
+const ocasioesRegistradas = `-- name: OcasioesRegistradas :many
+SELECT cliente_id, ocasiao FROM pos_venda_contatos
+WHERE tenant_id = $1 AND ocasiao = ANY($2::text[])
+`
+
+type OcasioesRegistradasParams struct {
+	TenantID pgtype.UUID
+	Ocasioes []string
+}
+
+type OcasioesRegistradasRow struct {
+	ClienteID pgtype.UUID
+	Ocasiao   string
+}
+
+// As ocasiões já registradas somem da lista (item 19).
+func (q *Queries) OcasioesRegistradas(ctx context.Context, arg OcasioesRegistradasParams) ([]OcasioesRegistradasRow, error) {
+	rows, err := q.db.Query(ctx, ocasioesRegistradas, arg.TenantID, arg.Ocasioes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OcasioesRegistradasRow
+	for rows.Next() {
+		var i OcasioesRegistradasRow
+		if err := rows.Scan(&i.ClienteID, &i.Ocasiao); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const registrarContatoPosVenda = `-- name: RegistrarContatoPosVenda :one
+INSERT INTO pos_venda_contatos (tenant_id, cliente_id, motivo, ocasiao, canal, observacao, registrado_por)
+VALUES ($1, $2, $3, $4, $5,
+        $6, $7)
+RETURNING id, registrado_em
+`
+
+type RegistrarContatoPosVendaParams struct {
+	TenantID      pgtype.UUID
+	ClienteID     pgtype.UUID
+	Motivo        string
+	Ocasiao       string
+	Canal         string
+	Observacao    pgtype.Text
+	RegistradoPor pgtype.UUID
+}
+
+type RegistrarContatoPosVendaRow struct {
+	ID           pgtype.UUID
+	RegistradoEm pgtype.Timestamptz
+}
+
+// Item 19: a mesma ocasião de novo bate no UNIQUE (23505, vira 409); cliente de outro escritório bate na FK (23503).
+func (q *Queries) RegistrarContatoPosVenda(ctx context.Context, arg RegistrarContatoPosVendaParams) (RegistrarContatoPosVendaRow, error) {
+	row := q.db.QueryRow(ctx, registrarContatoPosVenda,
+		arg.TenantID,
+		arg.ClienteID,
+		arg.Motivo,
+		arg.Ocasiao,
+		arg.Canal,
+		arg.Observacao,
+		arg.RegistradoPor,
+	)
+	var i RegistrarContatoPosVendaRow
+	err := row.Scan(&i.ID, &i.RegistradoEm)
+	return i, err
+}
+
 const resolverReclamacoes = `-- name: ResolverReclamacoes :execrows
 UPDATE fatos_conversa f SET situacao = 'aplicado', aplicado_em = now()
 WHERE f.tipo = 'reclamacao' AND f.situacao = 'novo'
@@ -202,4 +341,55 @@ func (q *Queries) ResolverReclamacoes(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const ultimosContatosPosVenda = `-- name: UltimosContatosPosVenda :many
+SELECT p.cliente_id, c.nome, p.motivo, p.ocasiao, p.canal, p.observacao, u.nome AS registrado_por, p.registrado_em
+FROM pos_venda_contatos p
+JOIN clientes c ON c.tenant_id = p.tenant_id AND c.id = p.cliente_id
+JOIN usuarios u ON u.tenant_id = p.tenant_id AND u.id = p.registrado_por
+WHERE p.tenant_id = $1
+ORDER BY p.registrado_em DESC, p.id DESC
+LIMIT 20
+`
+
+type UltimosContatosPosVendaRow struct {
+	ClienteID     pgtype.UUID
+	Nome          string
+	Motivo        string
+	Ocasiao       string
+	Canal         string
+	Observacao    pgtype.Text
+	RegistradoPor string
+	RegistradoEm  pgtype.Timestamptz
+}
+
+// Item 21: os 20 últimos registros, com o nome de quem registrou.
+func (q *Queries) UltimosContatosPosVenda(ctx context.Context, tenantID pgtype.UUID) ([]UltimosContatosPosVendaRow, error) {
+	rows, err := q.db.Query(ctx, ultimosContatosPosVenda, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UltimosContatosPosVendaRow
+	for rows.Next() {
+		var i UltimosContatosPosVendaRow
+		if err := rows.Scan(
+			&i.ClienteID,
+			&i.Nome,
+			&i.Motivo,
+			&i.Ocasiao,
+			&i.Canal,
+			&i.Observacao,
+			&i.RegistradoPor,
+			&i.RegistradoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

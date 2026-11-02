@@ -808,6 +808,18 @@ type PareceresContato struct {
 	CriadoEm      pgtype.Timestamptz
 }
 
+type PosVendaContato struct {
+	ID            pgtype.UUID
+	TenantID      pgtype.UUID
+	ClienteID     pgtype.UUID
+	Motivo        string
+	Ocasiao       string
+	Canal         string
+	Observacao    pgtype.Text
+	RegistradoPor pgtype.UUID
+	RegistradoEm  pgtype.Timestamptz
+}
+
 type Prazo struct {
 	ID             pgtype.UUID
 	TenantID       pgtype.UUID
