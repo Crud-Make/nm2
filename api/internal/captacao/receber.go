@@ -15,6 +15,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/captacao/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/Crud-Make/nm2/api/internal/funil"
 )
 
 // Motivos que o lead leva à "Precisa de você" (spec 011, itens 5 e 8).
@@ -159,6 +160,10 @@ func (m *Modulo) abrirConversa(ctx context.Context, tx pgx.Tx, r recebido) (cont
 	previa := primeiroPreenchido(r.lead.Mensagem, "Lead de "+r.fonte.Nome)
 	conversaID, err = conversa.IniciarLead(ctx, tx, r.fonte.TenantID, contatoID, canal, previa, motivo, r.fonte.Nome)
 	if err != nil {
+		return pgtype.UUID{}, pgtype.UUID{}, err
+	}
+	// Quem pediu contato pela captação já é lead, sem passar pela fila de triagem (spec 036, item 19).
+	if err = funil.EntrarComoLead(ctx, tx, r.fonte.TenantID, contatoID); err != nil {
 		return pgtype.UUID{}, pgtype.UUID{}, err
 	}
 	err = conversa.CriarNotaDoSistema(ctx, tx, r.fonte.TenantID, conversaID, "Captação: "+r.fonte.Nome, notaDoLead(r.lead, r.fone))
