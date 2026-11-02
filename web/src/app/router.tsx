@@ -19,6 +19,7 @@ import { ErroDaRota } from "./erro-da-rota";
 import { decisaoDaProposta, faixaDaConversa } from "./juntar-propostas";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
 import { autenticada, login, raiz } from "./rota-autenticada";
+import { rotasDoEmpresarial } from "./rotas-do-empresarial";
 import { rotasDoJuridico } from "./rotas-do-juridico";
 
 const inicio = createRoute({
@@ -180,6 +181,7 @@ export function criarRouter(queryClient: QueryClient) {
         equipe,
         agenda,
         ...rotasDoJuridico,
+        ...rotasDoEmpresarial,
       ]),
     ]),
     context: { queryClient },
