@@ -20,7 +20,7 @@ const tituloContato = "Contato não encontrado no funil"
 // errCorpoGrande vira 413: corpo sem Content-Length que passou do limite na leitura.
 var errCorpoGrande = errors.New("corpo grande demais")
 
-// Rotas entrega as etapas, o quadro e o mover de etapa (spec 036-A), com sessão, papel e limite por sessão.
+// Rotas entrega as etapas, o quadro, o mover de etapa (spec 036-A) e a triagem (036-B), com sessão, papel e limite por sessão.
 func Rotas(v sessao.Validador, b Transacional) []rota.Rota {
 	proteger := func(papel sessao.Papel, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, papel, limite.Novo(120, time.Minute), h)
@@ -30,6 +30,9 @@ func Rotas(v sessao.Validador, b Transacional) []rota.Rota {
 		{Metodo: http.MethodPut, Caminho: "/v1/etapas-funil", Handler: limitarCorpo(proteger(sessao.Admin, ajustarEtapasHTTP(b)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/funil", Handler: proteger(sessao.Atendente, quadroHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/etapa-funil", Handler: limitarCorpo(proteger(sessao.Atendente, moverHTTP(b)))},
+		{Metodo: http.MethodGet, Caminho: "/v1/funil/triagem", Handler: proteger(sessao.Atendente, filaHTTP(b))},
+		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/triagem", Handler: limitarCorpo(proteger(sessao.Atendente, classificarHTTP(b)))},
+		{Metodo: http.MethodPut, Caminho: "/v1/contatos/{id}/triagem/palpite", Handler: limitarCorpo(proteger(sessao.Atendente, palpiteHTTP(b)))},
 	}
 }
 
@@ -82,6 +85,8 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 		sessao.Problema(w, http.StatusConflict, "Este contato já mudou de etapa")
 	case errors.Is(err, ErrEtapaInvalida):
 		sessao.Problema(w, http.StatusUnprocessableEntity, "Etapa inválida ou desligada")
+	case errors.Is(err, ErrMotivoLongo):
+		sessao.Problema(w, http.StatusUnprocessableEntity, "Motivo acima de 500 caracteres")
 	default:
 		slog.ErrorContext(r.Context(), "funil: "+onde, "erro", err)
 		sessao.Problema(w, http.StatusInternalServerError, "erro interno")
