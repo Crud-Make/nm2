@@ -55,6 +55,7 @@ var ferramentas = []ia.Ferramenta{
 	consultaAtualizar,
 	consultaFechar,
 	verTarefa,
+	listarTarefas,
 }
 
 // executar roda as chamadas na ordem; depois que o turno termina (passou, saiu da IA), as seguintes não rodam.
