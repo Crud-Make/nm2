@@ -8,14 +8,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/bi/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
 // EventoContatoRegistrado é o evento do x-agente de POST /v1/bi/pos-venda/contatos.
-const EventoContatoRegistrado = "pos_venda.contato_registrado.v1"
+var EventoContatoRegistrado = eventos.Declarar("pos_venda.contato_registrado.v1")
 
 var (
 	// ErrContatoInvalido é motivo, canal ou ocasião fora do permitido: vira 422.
@@ -59,9 +61,19 @@ func (m *Modulo) RegistrarContato(ctx context.Context, tenant, usuario pgtype.UU
 	if n.Observacao != nil && strings.TrimSpace(*n.Observacao) != "" {
 		obs = pgtype.Text{String: strings.TrimSpace(*n.Observacao), Valid: true}
 	}
-	r, err := db.New(m.pool).RegistrarContatoPosVenda(ctx, db.RegistrarContatoPosVendaParams{
-		TenantID: tenant, ClienteID: n.ClienteID, Motivo: n.Motivo, Ocasiao: n.Ocasiao, Canal: n.Canal,
-		Observacao: obs, RegistradoPor: usuario,
+	var r db.RegistrarContatoPosVendaRow
+	err := eventos.EmTransacao(ctx, m.pool, func(tx pgx.Tx) error {
+		var err error
+		r, err = db.New(tx).RegistrarContatoPosVenda(ctx, db.RegistrarContatoPosVendaParams{
+			TenantID: tenant, ClienteID: n.ClienteID, Motivo: n.Motivo, Ocasiao: n.Ocasiao, Canal: n.Canal,
+			Observacao: obs, RegistradoPor: usuario,
+		})
+		if err != nil {
+			return err
+		}
+		// Sem dado pessoal: só ids e enums.
+		dados := eventos.Dados{"contatoPosVendaId": r.ID.String(), "clienteId": n.ClienteID.String(), "motivo": n.Motivo, "canal": n.Canal}
+		return eventos.Publicar(ctx, tx, tenant, eventos.Evento{Nome: EventoContatoRegistrado, Chave: r.ID.String(), Dados: dados})
 	})
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		switch pgErr.Code {
@@ -75,6 +87,6 @@ func (m *Modulo) RegistrarContato(ctx context.Context, tenant, usuario pgtype.UU
 		return ContatoRegistrado{}, fmt.Errorf("registrar contato do pós-venda: %w", err)
 	}
 	// Sem dado pessoal: só ids e o motivo.
-	slog.InfoContext(ctx, EventoContatoRegistrado, "tenant_id", tenant.String(), "contato_id", r.ID.String(), "motivo", n.Motivo, "canal", n.Canal)
+	slog.InfoContext(ctx, string(EventoContatoRegistrado), "tenant_id", tenant.String(), "contato_id", r.ID.String(), "motivo", n.Motivo, "canal", n.Canal)
 	return ContatoRegistrado{ID: r.ID.String(), RegistradoEm: r.RegistradoEm.Time}, nil
 }

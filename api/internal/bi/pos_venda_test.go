@@ -81,6 +81,11 @@ func TestPosVenda_RegistroSomeDaListaE409(t *testing.T) {
 	if st := m.pedir(t, "a", http.MethodPost, "/v1/bi/pos-venda/contatos", corpo, nil); st != http.StatusCreated {
 		t.Fatalf("registrar = %d, quero 201", st)
 	}
+	var n int
+	if err := m.pool.QueryRow(t.Context(), `SELECT count(*) FROM eventos WHERE tenant_id = $1 AND nome = $2
+		AND dados->>'motivo' = 'aniversario' AND dados->>'canal' = 'whatsapp'`, m.tenant["a"], string(EventoContatoRegistrado)).Scan(&n); err != nil || n != 1 {
+		t.Errorf("evento publicado = %d (%v), quero 1", n, err)
+	}
 	if st := m.pedir(t, "a", http.MethodPost, "/v1/bi/pos-venda/contatos", corpo, nil); st != http.StatusConflict {
 		t.Errorf("repetir = %d, quero 409", st)
 	}
