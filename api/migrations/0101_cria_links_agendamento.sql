@@ -14,7 +14,9 @@ CREATE TABLE links_agendamento (
     atendimento_id uuid,
     PRIMARY KEY (tenant_id, id),
     CHECK ((usado_em IS NULL) = (atendimento_id IS NULL)),
-    FOREIGN KEY (tenant_id, contato_id) REFERENCES contatos (tenant_id, id)
+    FOREIGN KEY (tenant_id, contato_id) REFERENCES contatos (tenant_id, id),
+    -- Tenant e contato da conversa são conferidos no insert (CriarLinkAgendamento); conversas só tem PK em id.
+    FOREIGN KEY (conversa_id) REFERENCES conversas (id) ON DELETE SET NULL
 );
 CREATE INDEX idx_links_agendamento_tenant_id_contato_id ON links_agendamento (tenant_id, contato_id);
 

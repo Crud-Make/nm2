@@ -291,7 +291,10 @@ func (q *Queries) ConversaExiste(ctx context.Context, arg ConversaExisteParams) 
 
 const criarLinkAgendamento = `-- name: CriarLinkAgendamento :one
 INSERT INTO links_agendamento (tenant_id, token_hash, contato_id, conversa_id, criado_por)
-VALUES ($1, $2, $3, $4, $5)
+SELECT $1, $2, $3, $4, $5
+WHERE $4::uuid IS NULL OR EXISTS (
+    SELECT 1 FROM conversas
+    WHERE tenant_id = $1 AND id = $4::uuid AND contato_id = $3)
 RETURNING tenant_id, id, token_hash, contato_id, conversa_id, criado_por, criado_em, expira_em, usado_em, atendimento_id
 `
 
@@ -303,6 +306,7 @@ type CriarLinkAgendamentoParams struct {
 	CriadoPor  string
 }
 
+// Conversa de outro escritório ou de outro contato não grava (sem linha: pgx.ErrNoRows vira 404).
 func (q *Queries) CriarLinkAgendamento(ctx context.Context, arg CriarLinkAgendamentoParams) (LinksAgendamento, error) {
 	row := q.db.QueryRow(ctx, criarLinkAgendamento,
 		arg.TenantID,

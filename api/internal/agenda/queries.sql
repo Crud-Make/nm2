@@ -95,8 +95,12 @@ SET endereco = excluded.endereco, nome_escritorio = excluded.nome_escritorio, di
 RETURNING *;
 
 -- name: CriarLinkAgendamento :one
+-- Conversa de outro escritório ou de outro contato não grava (sem linha: pgx.ErrNoRows vira 404).
 INSERT INTO links_agendamento (tenant_id, token_hash, contato_id, conversa_id, criado_por)
-VALUES (sqlc.arg(tenant_id), sqlc.arg(token_hash), sqlc.arg(contato_id), sqlc.narg(conversa_id), sqlc.arg(criado_por))
+SELECT sqlc.arg(tenant_id), sqlc.arg(token_hash), sqlc.arg(contato_id), sqlc.narg(conversa_id), sqlc.arg(criado_por)
+WHERE sqlc.narg(conversa_id)::uuid IS NULL OR EXISTS (
+    SELECT 1 FROM conversas
+    WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.narg(conversa_id)::uuid AND contato_id = sqlc.arg(contato_id))
 RETURNING *;
 
 -- name: BuscarLinkPorToken :one

@@ -58,8 +58,9 @@ func (m *Modulo) GerarLink(ctx context.Context, tenant, contato, conversa pgtype
 		return eventos.Publicar(ctx, tx, tenant, eventos.Evento{Nome: EventoLinkGerado, Chave: l.ID.String(),
 			Dados: eventos.Dados{"linkId": l.ID.String(), "contatoId": contato.String()}})
 	})
-	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23503" {
-		return LinkGerado{}, ErrNaoEncontrada // contato ou conversa de outro escritório: 404, nunca 403
+	// Contato de outro escritório (FK) ou conversa de outro escritório ou contato (sem linha): 404, nunca 403.
+	if e, ok := errors.AsType[*pgconn.PgError](err); (ok && e.Code == "23503") || errors.Is(err, pgx.ErrNoRows) {
+		return LinkGerado{}, ErrNaoEncontrada
 	}
 	if errors.Is(err, ErrSemEndereco) {
 		return LinkGerado{}, err
