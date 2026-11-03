@@ -9,6 +9,21 @@ components:
   securitySchemes:
     sessao: { type: apiKey, in: cookie, name: __Host-nm_sessao }
   schemas:
+    LinkUtm:
+      type: object
+      required: [id, codigo, url, utmSource, utmMedium, utmCampaign, whatsapp, cliques, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string }
+        url: { type: string, description: "URL de rastreio para divulgar (/track?l=<codigo>)" }
+        utmSource: { type: string }
+        utmMedium: { type: string }
+        utmCampaign: { type: string }
+        utmTerm: { type: string }
+        utmContent: { type: string }
+        whatsapp: { type: string, description: "E.164 +55" }
+        cliques: { type: integer }
+        criadoEm: { type: string, format: date-time }
     Problema:
       type: object
       description: Problem Details (RFC 9457), sem detalhe interno
@@ -5107,6 +5122,114 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/links-utm:
+    get:
+      operationId: listarLinksUtm
+      summary: Links de campanha do escritório, mais novo primeiro, com a contagem de cliques (spec 047-B1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: listar_links_utm, autonomia: executar, descricao: "Lista os links de campanha (UTM) do escritório com quantos cliques cada um teve", evento: nenhum }
+      responses:
+        "200":
+          description: Links
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/LinkUtm" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarLinkUtm
+      summary: Gera um link de campanha com código curto; repetir a Idempotency-Key devolve o mesmo (spec 047-B1, cenários 10-12)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: { ferramenta: criar_link_utm, autonomia: executar, descricao: "Gera um link de campanha (UTM) que leva ao WhatsApp do escritório e grava a origem de quem clicar", evento: nenhum }
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [utmSource, utmMedium, utmCampaign, whatsapp]
+              properties:
+                utmSource: { type: string, minLength: 1, maxLength: 100 }
+                utmMedium: { type: string, minLength: 1, maxLength: 100 }
+                utmCampaign: { type: string, minLength: 1, maxLength: 100 }
+                utmTerm: { type: string, maxLength: 100 }
+                utmContent: { type: string, maxLength: 100 }
+                whatsapp: { type: string, description: "com ou sem +55; só Brasil" }
+            example: { utmSource: instagram, utmMedium: cpc, utmCampaign: trabalhista-nov, whatsapp: "(75) 99876-5432" }
+      responses:
+        "201":
+          description: Link gerado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkUtm" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/publico/track/{codigo}:
+    parameters:
+      - { name: codigo, in: path, required: true, schema: { type: string, minLength: 6, maxLength: 32 } }
+    get:
+      operationId: abrirTrack
+      summary: Abre o link de campanha, conta um clique (um por IP por link a cada 30 min) e devolve o nome do escritório (spec 047-B2, cenários 13 e 15)
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: token-url
+      x-limites: { rate-limit: "60/min por IP", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: rota pública de quem clica no anúncio
+      responses:
+        "200":
+          description: Link válido
+          content:
+            application/json:
+              schema: { type: object, required: [nomeEscritorio], properties: { nomeEscritorio: { type: string } } }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: enviarTrack
+      summary: Grava nome e WhatsApp como contato do escritório com a primeira origem e devolve o wa.me (spec 047-B2, cenários 14-17)
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: token-url
+      x-limites: { rate-limit: "10/h por IP", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: rota pública; o agente não cria contato pelo /track (spec 047, Agente integrado)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, whatsapp]
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 120 }
+                whatsapp: { type: string, description: "com ou sem +55; só Brasil" }
+            example: { nome: "Maria Souza", whatsapp: "(75) 99876-5432" }
+      responses:
+        "200":
+          description: Contato gravado; o navegador vai para o redirect
+          content:
+            application/json:
+              schema: { type: object, required: [redirect], properties: { redirect: { type: string, format: uri } } }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conexoes:
     get:
