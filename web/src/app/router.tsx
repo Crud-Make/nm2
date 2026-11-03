@@ -26,6 +26,7 @@ import { TelaDoFunil } from "@/features/funil";
 import { ErroDaRota } from "./erro-da-rota";
 import { decisaoDaProposta, faixaDaConversa } from "./juntar-propostas";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
+import { agendar } from "./rota-agendar";
 import { autenticada, convite, login, raiz } from "./rota-autenticada";
 import { rotasDoEmpresarial } from "./rotas-do-empresarial";
 import { rotasDoJuridico } from "./rotas-do-juridico";
@@ -223,6 +224,7 @@ export function criarRouter(queryClient: QueryClient) {
     routeTree: raiz.addChildren([
       login,
       convite,
+      agendar,
       autenticada.addChildren([
         inicio,
         caixa,
