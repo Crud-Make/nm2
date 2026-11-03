@@ -160,6 +160,22 @@ func (q *Queries) ApagarEntregasWebhookAntigas(ctx context.Context) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const contarCliquesUtm = `-- name: ContarCliquesUtm :one
+SELECT count(*) FROM cliques_utm WHERE tenant_id = $1 AND link_id = $2
+`
+
+type ContarCliquesUtmParams struct {
+	TenantID pgtype.UUID
+	LinkID   pgtype.UUID
+}
+
+func (q *Queries) ContarCliquesUtm(ctx context.Context, arg ContarCliquesUtmParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarCliquesUtm, arg.TenantID, arg.LinkID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const criarDestinoWebhook = `-- name: CriarDestinoWebhook :one
 INSERT INTO destinos_webhook (tenant_id, nome, url, eventos, segredo_cifrado, ativo)
 VALUES ($1, $2, $3, $4::text[], $5, $6)
@@ -241,6 +257,53 @@ func (q *Queries) CriarFonte(ctx context.Context, arg CriarFonteParams) (CriarFo
 	)
 	var i CriarFonteRow
 	err := row.Scan(&i.ID, &i.Token)
+	return i, err
+}
+
+const criarLinkUtm = `-- name: CriarLinkUtm :one
+INSERT INTO links_utm (tenant_id, codigo, utm_source, utm_medium, utm_campaign, utm_term, utm_content, whatsapp_e164, criado_por)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, tenant_id, codigo, utm_source, utm_medium, utm_campaign, utm_term, utm_content, whatsapp_e164, criado_por, criado_em
+`
+
+type CriarLinkUtmParams struct {
+	TenantID     pgtype.UUID
+	Codigo       string
+	UtmSource    string
+	UtmMedium    pgtype.Text
+	UtmCampaign  pgtype.Text
+	UtmTerm      pgtype.Text
+	UtmContent   pgtype.Text
+	WhatsappE164 string
+	CriadoPor    string
+}
+
+func (q *Queries) CriarLinkUtm(ctx context.Context, arg CriarLinkUtmParams) (LinksUtm, error) {
+	row := q.db.QueryRow(ctx, criarLinkUtm,
+		arg.TenantID,
+		arg.Codigo,
+		arg.UtmSource,
+		arg.UtmMedium,
+		arg.UtmCampaign,
+		arg.UtmTerm,
+		arg.UtmContent,
+		arg.WhatsappE164,
+		arg.CriadoPor,
+	)
+	var i LinksUtm
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Codigo,
+		&i.UtmSource,
+		&i.UtmMedium,
+		&i.UtmCampaign,
+		&i.UtmTerm,
+		&i.UtmContent,
+		&i.WhatsappE164,
+		&i.CriadoPor,
+		&i.CriadoEm,
+	)
 	return i, err
 }
 
@@ -413,6 +476,29 @@ func (q *Queries) FontePorToken(ctx context.Context, token string) (FontePorToke
 	return i, err
 }
 
+const gravarOrigemContato = `-- name: GravarOrigemContato :execrows
+INSERT INTO origens_contato (tenant_id, contato_id, link_id, utm_source, utm_medium, utm_campaign, utm_term, utm_content)
+SELECT l.tenant_id, $1, l.id, l.utm_source, l.utm_medium, l.utm_campaign, l.utm_term, l.utm_content
+FROM links_utm l
+WHERE l.tenant_id = $2 AND l.id = $3
+ON CONFLICT (tenant_id, contato_id) DO NOTHING
+`
+
+type GravarOrigemContatoParams struct {
+	ContatoID pgtype.UUID
+	TenantID  pgtype.UUID
+	LinkID    pgtype.UUID
+}
+
+// Primeira origem vence: repetição não altera (0 linhas).
+func (q *Queries) GravarOrigemContato(ctx context.Context, arg GravarOrigemContatoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, gravarOrigemContato, arg.ContatoID, arg.TenantID, arg.LinkID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const gravarSegredo = `-- name: GravarSegredo :execrows
 UPDATE fontes_de_lead SET segredo_cifrado = $1
 WHERE tenant_id = $2 AND id = $3
@@ -506,6 +592,30 @@ func (q *Queries) InserirEntregasWebhook(ctx context.Context, arg InserirEntrega
 		return nil, err
 	}
 	return items, nil
+}
+
+const linkUtmPorCodigo = `-- name: LinkUtmPorCodigo :one
+SELECT id, tenant_id, codigo, utm_source, utm_medium, utm_campaign, utm_term, utm_content, whatsapp_e164, criado_por, criado_em FROM links_utm WHERE codigo = $1
+`
+
+// Exceção ao filtro de tenant: rota pública /track, o tenant sai do codigo (UNIQUE global). Não devolve segredo.
+func (q *Queries) LinkUtmPorCodigo(ctx context.Context, codigo string) (LinksUtm, error) {
+	row := q.db.QueryRow(ctx, linkUtmPorCodigo, codigo)
+	var i LinksUtm
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Codigo,
+		&i.UtmSource,
+		&i.UtmMedium,
+		&i.UtmCampaign,
+		&i.UtmTerm,
+		&i.UtmContent,
+		&i.WhatsappE164,
+		&i.CriadoPor,
+		&i.CriadoEm,
+	)
+	return i, err
 }
 
 const listarChegadas = `-- name: ListarChegadas :many
@@ -717,6 +827,62 @@ func (q *Queries) ListarFontes(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 	return items, nil
 }
 
+const listarLinksUtm = `-- name: ListarLinksUtm :many
+SELECT l.id, l.tenant_id, l.codigo, l.utm_source, l.utm_medium, l.utm_campaign, l.utm_term, l.utm_content, l.whatsapp_e164, l.criado_por, l.criado_em, (SELECT count(*) FROM cliques_utm c WHERE c.tenant_id = l.tenant_id AND c.link_id = l.id)::bigint AS cliques
+FROM links_utm l
+WHERE l.tenant_id = $1
+ORDER BY l.criado_em DESC
+`
+
+type ListarLinksUtmRow struct {
+	ID           pgtype.UUID
+	TenantID     pgtype.UUID
+	Codigo       string
+	UtmSource    string
+	UtmMedium    pgtype.Text
+	UtmCampaign  pgtype.Text
+	UtmTerm      pgtype.Text
+	UtmContent   pgtype.Text
+	WhatsappE164 string
+	CriadoPor    string
+	CriadoEm     pgtype.Timestamptz
+	Cliques      int64
+}
+
+// Com o total de cliques de cada link (spec 047 B1).
+func (q *Queries) ListarLinksUtm(ctx context.Context, tenantID pgtype.UUID) ([]ListarLinksUtmRow, error) {
+	rows, err := q.db.Query(ctx, listarLinksUtm, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarLinksUtmRow
+	for rows.Next() {
+		var i ListarLinksUtmRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Codigo,
+			&i.UtmSource,
+			&i.UtmMedium,
+			&i.UtmCampaign,
+			&i.UtmTerm,
+			&i.UtmContent,
+			&i.WhatsappE164,
+			&i.CriadoPor,
+			&i.CriadoEm,
+			&i.Cliques,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const marcarEntregaEntregue = `-- name: MarcarEntregaEntregue :execrows
 WITH e AS (
     UPDATE entregas_webhook ew
@@ -907,6 +1073,21 @@ func (q *Queries) ReenfileirarEntregaWebhook(ctx context.Context, arg Reenfileir
 	var i ReenfileirarEntregaWebhookRow
 	err := row.Scan(&i.Anterior, &i.Atual)
 	return i, err
+}
+
+const registrarCliqueUtm = `-- name: RegistrarCliqueUtm :exec
+INSERT INTO cliques_utm (tenant_id, link_id, ip_hash) VALUES ($1, $2, $3)
+`
+
+type RegistrarCliqueUtmParams struct {
+	TenantID pgtype.UUID
+	LinkID   pgtype.UUID
+	IpHash   []byte
+}
+
+func (q *Queries) RegistrarCliqueUtm(ctx context.Context, arg RegistrarCliqueUtmParams) error {
+	_, err := q.db.Exec(ctx, registrarCliqueUtm, arg.TenantID, arg.LinkID, arg.IpHash)
+	return err
 }
 
 const trocarSegredoDestinoWebhook = `-- name: TrocarSegredoDestinoWebhook :execrows
