@@ -271,6 +271,14 @@ type ClientesContato struct {
 	CriadoEm  pgtype.Timestamptz
 }
 
+type CliquesUtm struct {
+	ID        pgtype.UUID
+	TenantID  pgtype.UUID
+	LinkID    pgtype.UUID
+	IpHash    []byte
+	ClicadoEm pgtype.Timestamptz
+}
+
 type ConfigAgendamento struct {
 	TenantID            pgtype.UUID
 	Endereco            string
@@ -720,6 +728,20 @@ type LinksAgendamento struct {
 	AtendimentoID pgtype.UUID
 }
 
+type LinksUtm struct {
+	ID           pgtype.UUID
+	TenantID     pgtype.UUID
+	Codigo       string
+	UtmSource    string
+	UtmMedium    pgtype.Text
+	UtmCampaign  pgtype.Text
+	UtmTerm      pgtype.Text
+	UtmContent   pgtype.Text
+	WhatsappE164 string
+	CriadoPor    string
+	CriadoEm     pgtype.Timestamptz
+}
+
 type LoteMinuta struct {
 	ID                pgtype.UUID
 	TenantID          pgtype.UUID
@@ -865,6 +887,18 @@ type ObservacaoTarefa struct {
 	AutorID  pgtype.UUID
 	Texto    string
 	CriadaEm pgtype.Timestamptz
+}
+
+type OrigensContato struct {
+	TenantID    pgtype.UUID
+	ContatoID   pgtype.UUID
+	LinkID      pgtype.UUID
+	UtmSource   string
+	UtmMedium   pgtype.Text
+	UtmCampaign pgtype.Text
+	UtmTerm     pgtype.Text
+	UtmContent  pgtype.Text
+	CapturadoEm pgtype.Timestamptz
 }
 
 type ParcelasHonorario struct {

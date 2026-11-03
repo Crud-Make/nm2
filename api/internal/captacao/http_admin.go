@@ -24,7 +24,7 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 	p := func(h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Admin, limite.Novo(30, time.Minute), h)
 	}
-	return []rota.Rota{
+	rotas := []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/fontes-de-lead", Handler: p(m.listarHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/fontes-de-lead", Handler: limitarCorpo(p(m.criarHTTP))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/fontes-de-lead/{id}", Handler: limitarCorpo(p(m.alterarHTTP))},
@@ -33,6 +33,7 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/fontes-de-lead/{id}/chegadas", Handler: p(m.chegadasHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/entrada/{token}", Handler: m.receberHTTP},
 	}
+	return append(rotas, m.rotasUtm(v)...)
 }
 
 type fonteJSON struct {
