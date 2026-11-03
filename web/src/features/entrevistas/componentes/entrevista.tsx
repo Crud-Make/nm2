@@ -24,7 +24,7 @@ export function SecaoDaEntrevista({ candidato }: { candidato: CandidatoDetalhe }
         {atual.linkReuniao}
       </a>
       {candidato.status === "agendado" && <Convite entrevista={atual} />}
-      {aberta && !atual.temTranscricao && <Transcricao id={atual.id} />}
+      {aberta && <Transcricao id={atual.id} gravada={atual.temTranscricao} />}
       {atual.temTranscricao && <Avaliacao entrevista={atual} />}
     </section>
   );

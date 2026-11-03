@@ -25,15 +25,17 @@ export function Convite({ entrevista }: { entrevista: Entrevista }) {
     return <p className="text-sm text-muted-foreground">Convite na fila de envio.</p>;
   }
   return (
-    <p role="status" className="text-sm text-destructive">
-      O convite falhou
-      {convite.motivo === undefined ? "." : `: ${convite.motivo}.`} Uma nova tentativa já está na
-      fila.
-    </p>
+    <div className="space-y-2">
+      <p role="status" className="text-sm text-destructive">
+        O convite falhou{convite.motivo === undefined ? "." : `: ${convite.motivo}.`} As tentativas
+        automáticas acabaram.
+      </p>
+      <Enviar id={entrevista.id} acao="Tentar de novo" />
+    </div>
   );
 }
 
-function Enviar({ id }: { id: string }) {
+function Enviar({ id, acao = "Enviar convite" }: { id: string; acao?: string }) {
   const templates = useTemplatesAprovados();
   if (templates.isPending) {
     return <p className="text-sm text-muted-foreground">Carregando os templates...</p>;
@@ -49,10 +51,11 @@ function Enviar({ id }: { id: string }) {
     );
   }
   if (templates.data.length === 0) return <p className="text-sm">{SEM_TEMPLATE}</p>;
-  return <Escolher id={id} templates={templates.data} />;
+  return <Escolher id={id} acao={acao} templates={templates.data} />;
 }
 
-function Escolher({ id, templates }: { id: string; templates: Template[] }) {
+function Escolher(p: { id: string; acao: string; templates: Template[] }) {
+  const { id, templates } = p;
   const convidar = useConvidar(id);
   const [escolhido, setEscolhido] = useState("");
   const nome = escolhido === "" ? (templates[0]?.nome ?? "") : escolhido;
@@ -73,7 +76,7 @@ function Escolher({ id, templates }: { id: string; templates: Template[] }) {
         </select>
       </label>
       <Button disabled={convidar.isPending} onClick={() => convidar.mutate(nome)}>
-        {convidar.isPending ? "Enviando..." : "Enviar convite"}
+        {convidar.isPending ? "Enviando..." : p.acao}
       </Button>
       {convidar.isError && (
         <p role="alert" className="w-full text-sm text-destructive">
