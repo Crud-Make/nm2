@@ -1,4 +1,4 @@
-import type { PainelEmpresarial } from "../api/painel";
+import { registrarCliqueNoCartao, type PainelEmpresarial } from "../api/painel";
 import { dinheiroCompacto, nomeDoPeriodo, palavraDoPeriodo } from "../formatacao";
 import { Cartao, Fio, Variacao } from "./pecas";
 
@@ -35,6 +35,7 @@ function CartaoEntrou({ dados }: { dados: PainelEmpresarial }) {
       variacao={<Variacao pct={dados.entrou.variacao} />}
       rodape={nomeDoPeriodo(dados.periodo, dados.inicio, dados.fim)}
       fio={<Fio dados={dados.entrou.fio} />}
+      aoClicar={() => registrarCliqueNoCartao("entrou")}
     />
   );
 }
@@ -49,6 +50,7 @@ function CartaoAtraso({ dados }: { dados: PainelEmpresarial }) {
       icone="alerta"
       tom={atraso ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground"}
       rodape={rodapeDoAtraso(dados.emAtraso.parcelas)}
+      aoClicar={() => registrarCliqueNoCartao("em_atraso")}
     />
   );
 }
@@ -64,6 +66,7 @@ export function Cartoes({ dados }: { dados: PainelEmpresarial }) {
         icone="recibo"
         tom={TOM}
         rodape={rodapeDosComprovantes(dados)}
+        aoClicar={() => registrarCliqueNoCartao("comprovantes")}
       />
       <Cartao
         href="/funil-vendas"
@@ -72,6 +75,7 @@ export function Cartoes({ dados }: { dados: PainelEmpresarial }) {
         icone="pessoa"
         tom={TOM}
         rodape={rodapeDosContatos(dados)}
+        aoClicar={() => registrarCliqueNoCartao("contatos_novos")}
       />
       <CartaoAtraso dados={dados} />
     </div>

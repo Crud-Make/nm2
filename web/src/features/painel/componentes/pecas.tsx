@@ -80,6 +80,7 @@ export function Cartao({
   variacao,
   fio,
   destaque,
+  aoClicar,
 }: {
   href: string;
   rotulo: string;
@@ -90,10 +91,12 @@ export function Cartao({
   variacao?: ReactNode;
   fio?: ReactNode;
   destaque?: boolean;
+  aoClicar?: () => void;
 }) {
   return (
     <a
       href={href}
+      onClick={aoClicar}
       className={cn(
         "block min-w-0 rounded-xl border bg-card p-4 text-left",
         destaque && "ring-1 ring-primary/25 ring-inset",

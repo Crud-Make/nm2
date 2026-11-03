@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse, delay } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -122,6 +122,26 @@ describe("Painel Empresarial com dados", () => {
     expect(screen.getByRole("link", { name: /Contatos novos/ }).getAttribute("href")).toBe(
       "/funil-vendas",
     );
+  });
+
+  it.each([
+    [/Entrou nesta semana/, "entrou"],
+    [/Comprovantes recebidos/, "comprovantes"],
+    [/Contatos novos/, "contatos_novos"],
+    [/Em atraso/, "em_atraso"],
+  ] as const)("clicar em %s registra %s e não segura a navegação", async (nome, cartao) => {
+    let corpo: unknown;
+    responder(exemplo);
+    servidor.use(
+      http.post("*/v1/painel/cartao-clicado", async ({ request }) => {
+        corpo = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    montar();
+    const link = await screen.findByRole("link", { name: nome });
+    expect(fireEvent.click(link)).toBe(true);
+    await waitFor(() => expect(corpo).toEqual({ cartao }));
   });
 });
 
