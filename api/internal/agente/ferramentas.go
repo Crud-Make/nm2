@@ -61,6 +61,7 @@ var ferramentas = []ia.Ferramenta{
 	verCandidato,
 	agendarEntrevista,
 	convidarEntrevista,
+	avaliarEntrevista,
 	gerarLinkAgendamento,
 	criarLinkUtm,
 	listarLinksUtm,

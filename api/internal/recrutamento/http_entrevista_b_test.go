@@ -18,8 +18,8 @@ const avaliacaoIA = "```json\n" + `{"nota_geral":8.5,"comunicacao":9,"conhecimen
 "pontos_fortes":["clareza"],"pontos_fracos":["pouca prática"],"recomendacao":"contratar","resumo":"Boa entrevista.",
 "perguntas_nao_respondidas":[]}` + "\n```"
 
-// agendada cadastra um candidato do tenant de a-atendente, põe em agendado e cria a entrevista.
-func (c cenario) agendada(t *testing.T, status string) (candidato, entrevista string) {
+// comEntrevista cadastra um candidato do tenant de a-atendente, põe em agendado e cria a entrevista.
+func (c cenario) comEntrevista(t *testing.T, status string) (candidato, entrevista string) {
 	t.Helper()
 	criado := c.cadastrar(t)
 	err := c.pool.QueryRow(t.Context(), `WITH st AS (UPDATE candidatos SET status = $2 WHERE id = $1 RETURNING tenant_id, id)
@@ -49,7 +49,7 @@ func (c cenario) postar(t *testing.T, quem, url string, corpo any) *httptest.Res
 // Cenários 9 e 12, 409 fora de agendado, 401 e isolamento de tenant.
 func TestTranscricao(t *testing.T) {
 	c := montar(t)
-	cand, ent := c.agendada(t, "agendado")
+	cand, ent := c.comEntrevista(t, "agendado")
 	url := "/v1/entrevistas/" + ent + "/transcricao"
 	for nome, caso := range map[string]struct {
 		quem  string
@@ -77,7 +77,7 @@ func TestTranscricao(t *testing.T) {
 	if st := c.statusCandidato(t, cand); st != "entrevistado" {
 		t.Fatalf("status = %s, quero entrevistado", st)
 	}
-	_, outra := c.agendada(t, "registrado")
+	_, outra := c.comEntrevista(t, "registrado")
 	if w := c.postar(t, "a-atendente", "/v1/entrevistas/"+outra+"/transcricao", map[string]string{"transcricao": "x"}); w.Code != http.StatusConflict {
 		t.Fatalf("registrado: %d, quero 409", w.Code)
 	}
@@ -116,7 +116,7 @@ func (c cenario) pedirEAvaliar(t *testing.T, ent string, roteiro ...iateste.Pass
 // Cenários 10, 11 e 13: a avaliação fica pronta e não decide; provedor fora do ar fica falhou e tenta de novo.
 func TestAvaliacao(t *testing.T) {
 	c := montar(t)
-	cand, ent := c.agendada(t, "agendado")
+	cand, ent := c.comEntrevista(t, "agendado")
 	if w := c.postar(t, "a-atendente", "/v1/entrevistas/"+ent+"/avaliacao", nil); w.Code != http.StatusConflict {
 		t.Fatalf("sem transcrição: %d, quero 409", w.Code)
 	}

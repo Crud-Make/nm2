@@ -20,6 +20,7 @@ import (
 // ligarRecrutamento liga os jobs da análise da assinatura e do convite (spec 048) e o envio por template.
 func ligarRecrutamento(workers *river.Workers, pool *pgxpool.Pool, e envio, m modulos) {
 	river.AddWorker(workers, recrutamento.NovoAnalisador(m.recrutamento))
+	river.AddWorker(workers, recrutamento.NovoAvaliador(m.recrutamento))
 	river.AddWorker(workers, recrutamento.NovoConvidador(m.recrutamento))
 	m.recrutamento.LigarMensageiro(mensageiroConvite{pool: pool, conversas: m.conversas, templates: e.templates})
 }

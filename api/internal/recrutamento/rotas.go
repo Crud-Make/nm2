@@ -30,7 +30,7 @@ func (s *Servico) Rotas(v sessao.Validador) []rota.Rota {
 	candidato := func(s *Servico, r *http.Request, q sessao.Identidade, id pgtype.UUID, d string) (Detalhe, error) {
 		return s.DecidirCandidato(r.Context(), q, id, d)
 	}
-	return []rota.Rota{
+	return append([]rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/candidatos", Handler: p(at, 120, s.listarHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/candidatos", Handler: cortar(corpoCadastro, p(at, 30, s.cadastrarHTTP))},
 		{Metodo: http.MethodGet, Caminho: "/v1/candidatos/{id}", Handler: p(at, 120, s.verHTTP)},
@@ -41,7 +41,7 @@ func (s *Servico) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodPost, Caminho: "/v1/entrevistas/{id}/convite", Handler: cortar(corpoConvite, p(at, 30, s.convidarHTTP))},
 		{Metodo: http.MethodGet, Caminho: "/v1/publico/candidato/{token}", Handler: sessao.LimitarPorIP(limite.Novo(60, time.Minute), s.verPublicoHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/publico/candidato/{token}/foto", Handler: sessao.LimitarPorIP(limite.Novo(10, time.Hour), cortar(corpoFoto, s.enviarFotoHTTP))},
-	}
+	}, s.rotasEntrevistaB(v)...)
 }
 
 // cortar recusa com 413 pelo Content-Length; o MaxBytesReader cobre o corpo sem tamanho.
