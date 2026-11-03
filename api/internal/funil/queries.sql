@@ -213,3 +213,8 @@ SELECT
 FROM contatos_funil f
 JOIN etapas_funil e ON e.tenant_id = f.tenant_id AND e.id = f.etapa_id
 WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.triagem = 'lead';
+
+-- name: LimparPareceresAntigos :execrows
+-- Exceção ao filtro de tenant: limpeza de 30 dias (spec 036, Dados), em lotes pelo id (uuidv7 cresce com o tempo); repetir até 0.
+DELETE FROM pareceres_contato
+WHERE id IN (SELECT p.id FROM pareceres_contato p WHERE p.id < uuidv7(- interval '30 days') ORDER BY p.id LIMIT 1000);
