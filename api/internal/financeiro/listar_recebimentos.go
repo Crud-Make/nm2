@@ -53,6 +53,11 @@ func VerRecebimento(ctx context.Context, b Banco, tenant, id pgtype.UUID, agora 
 	return recebimentoDe(linhas[0], hojeSP(agora)), nil
 }
 
+// FiltroRecebimentoValido diz se tipo e status são os do contrato; vazio não filtra. A rota e o agente usam o mesmo.
+func FiltroRecebimentoValido(tipo, status string) bool {
+	return tiposRecebimento[tipo] && statusRecebimento[status]
+}
+
 var (
 	tiposRecebimento  = map[string]bool{"": true, "administrativo": true, "judicial": true}
 	statusRecebimento = map[string]bool{"": true, "aguardando": true, "pago": true, "cancelado": true}
@@ -61,7 +66,7 @@ var (
 func listarRecebimentosHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tipo, status := r.URL.Query().Get("tipo"), r.URL.Query().Get("status")
-		if !tiposRecebimento[tipo] || !statusRecebimento[status] {
+		if !FiltroRecebimentoValido(tipo, status) {
 			sessao.Problema(w, http.StatusBadRequest, "Filtro inválido")
 			return
 		}

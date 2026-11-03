@@ -34,7 +34,7 @@ var verTarefa = ia.Ferramenta{
 		`"properties":{"id":{"type":"string","format":"uuid"}}}`),
 }
 
-// chamarTarefa é o elo das tarefas na cadeia de ferramentas; o resto segue para a audiência.
+// chamarTarefa é o elo das tarefas na cadeia de ferramentas; o resto segue para os recebimentos.
 func (t *Turno) chamarTarefa(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resultado, error) {
 	switch c.Nome {
 	case ferramentaVerTarefa:
@@ -42,7 +42,7 @@ func (t *Turno) chamarTarefa(ctx context.Context, e *execucao, c ia.Chamada) (ia
 	case ferramentaListarTarefas:
 		return t.listarTarefas(ctx, e, c.Entrada)
 	}
-	return t.chamarAudiencia(ctx, e, c)
+	return t.chamarRecebimentos(ctx, e, c)
 }
 
 // lerTarefa usa o tenant da conversa: o id de outro escritório responde como inexistente.
