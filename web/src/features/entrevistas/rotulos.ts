@@ -46,3 +46,12 @@ export function classeDoStatus(status: StatusCandidato): string {
 export function statusDe(valor: string): StatusCandidato | undefined {
   return ORDEM.find((item) => item === valor);
 }
+
+export type Entrevista = components["schemas"]["Entrevista"];
+export type AvaliacaoEntrevista = components["schemas"]["AvaliacaoEntrevista"];
+
+export const RECOMENDACAO: Record<NonNullable<AvaliacaoEntrevista["recomendacao"]>, string> = {
+  contratar: "Contratar",
+  considerar: "Considerar",
+  nao_recomendado: "Não recomendado",
+};

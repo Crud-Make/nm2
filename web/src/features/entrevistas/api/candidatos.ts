@@ -13,7 +13,7 @@ export type NovoCandidato =
 export type PaginaDeCandidatos =
   paths["/v1/candidatos"]["get"]["responses"]["200"]["content"]["application/json"];
 
-function useRecarregarEquipe() {
+export function useRecarregarEquipe() {
   const queryClient = useQueryClient();
   return () => {
     void queryClient.invalidateQueries({ queryKey: chaves.listas });
@@ -33,9 +33,11 @@ export function useCandidatos(consulta: Consulta) {
   });
 }
 
-export function useCandidato(id: string) {
+// acompanhar: reconsulta enquanto algo está na fila (avaliação ou convite)
+export function useCandidato(id: string, acompanhar = false) {
   return useQuery({
     queryKey: chaves.detalhe(id),
+    refetchInterval: acompanhar ? 4000 : false,
     queryFn: async () =>
       exigir(
         await cliente.GET("/v1/candidatos/{id}", { params: { path: { id } } }),
@@ -89,7 +91,9 @@ export function usePaginaPublica(token: string) {
     retry: false,
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/publico/candidato/{token}", { params: { path: { token } } }),
+        await cliente.GET("/v1/publico/candidato/{token}", {
+          params: { path: { token } },
+        }),
         "abrir o link",
       ),
   });
