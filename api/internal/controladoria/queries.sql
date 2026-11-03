@@ -127,3 +127,61 @@ FROM conversas cv
 JOIN clientes_contatos cc ON cc.tenant_id = cv.tenant_id AND cc.contato_id = cv.contato_id
 JOIN clientes c ON c.tenant_id = cc.tenant_id AND c.id = cc.cliente_id AND c.arquivado_em IS NULL
 WHERE cv.tenant_id = @tenant_id AND cv.id = @conversa_id;
+
+-- Modelos do barema (spec 031-C, parte 1). Toda query filtra tenant_id; os 6 iniciais vêm do gatilho da 0092.
+
+-- name: ListarModelosBarema :many
+-- Modelos com os itens em ordem, base primeiro (Gerenciar Baremas).
+SELECT m.id, m.nome, m.area, m.tipo_demanda, m.base,
+       coalesce(array_agg(i.rotulo ORDER BY i.ordem) FILTER (WHERE i.id IS NOT NULL), '{}')::text[] AS itens
+FROM modelos_barema m
+LEFT JOIN itens_modelo_barema i ON i.tenant_id = m.tenant_id AND i.modelo_id = m.id
+WHERE m.tenant_id = @tenant_id
+GROUP BY m.id
+ORDER BY m.base DESC, m.nome, m.id;
+
+-- name: CriarModeloBarema :one
+-- Repetir a Idempotency-Key devolve o modelo já criado (criado = false) sem trocar os itens.
+INSERT INTO modelos_barema (tenant_id, nome, area, tipo_demanda, chave_idempotencia)
+VALUES (@tenant_id, @nome, sqlc.narg(area), sqlc.narg(tipo_demanda), sqlc.narg(chave_idempotencia))
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
+    DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING id, (xmax = 0)::boolean AS criado;
+
+-- name: EditarModeloBarema :one
+UPDATE modelos_barema SET nome = @nome, area = sqlc.narg(area), tipo_demanda = sqlc.narg(tipo_demanda)
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING base;
+
+-- name: ApagarItensModeloBarema :exec
+-- Primeiro passo da troca de itens; o INSERT vem em comando separado porque numa CTE o DELETE
+-- e o INSERT veem o mesmo snapshot e a ordem repetida bate no índice único.
+DELETE FROM itens_modelo_barema WHERE tenant_id = @tenant_id AND modelo_id = @modelo_id;
+
+-- name: GravarItensModeloBarema :exec
+-- Grava a lista nova em ordem; roda na transação de quem cria ou edita o modelo, depois do apagar.
+INSERT INTO itens_modelo_barema (tenant_id, modelo_id, rotulo, ordem)
+SELECT @tenant_id, @modelo_id, r.rotulo, r.ordem::integer
+FROM unnest(@rotulos::text[]) WITH ORDINALITY AS r (rotulo, ordem);
+
+-- name: ApagarModeloBarema :execrows
+-- Os itens já copiados para as pastas ficam (modelo_id vira NULL, o nome segue no retrato).
+DELETE FROM modelos_barema WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: CopiarBaremaBase :exec
+-- Pasta nova recebe o modelo base (cenário 11) na transação da criação; base sem item não copia nada.
+INSERT INTO itens_barema (tenant_id, cliente_id, modelo_id, modelo_nome, rotulo, ordem)
+SELECT m.tenant_id, @cliente_id, m.id, m.nome, i.rotulo, i.ordem
+FROM modelos_barema m
+JOIN itens_modelo_barema i ON i.tenant_id = m.tenant_id AND i.modelo_id = m.id
+WHERE m.tenant_id = @tenant_id AND m.base
+ON CONFLICT (tenant_id, cliente_id, modelo_id, ordem) DO NOTHING;
+
+-- name: BuscarModeloBarema :one
+-- O modelo que a Idempotency-Key repetida já criou.
+SELECT m.id, m.nome, m.area, m.tipo_demanda, m.base,
+       coalesce(array_agg(i.rotulo ORDER BY i.ordem) FILTER (WHERE i.id IS NOT NULL), '{}')::text[] AS itens
+FROM modelos_barema m
+LEFT JOIN itens_modelo_barema i ON i.tenant_id = m.tenant_id AND i.modelo_id = m.id
+WHERE m.tenant_id = @tenant_id AND m.id = @id
+GROUP BY m.id;
