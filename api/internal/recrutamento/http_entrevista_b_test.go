@@ -153,3 +153,24 @@ func TestLerAvaliacao_ForaDoFormato(t *testing.T) {
 		}
 	}
 }
+
+// x-limites "20/h por tenant": o 21º pedido do mesmo escritório dá 429 com Retry-After; outro escritório segue livre.
+func TestAvaliacao_LimitePorTenant(t *testing.T) {
+	c := montar(t)
+	_, ent := c.comEntrevista(t, "agendado")
+	c.postar(t, "a-atendente", "/v1/entrevistas/"+ent+"/transcricao", map[string]string{"transcricao": "Entrevista."})
+	url := "/v1/entrevistas/" + ent + "/avaliacao"
+	for i := range 20 {
+		if w := c.postar(t, "a-atendente", url, nil); w.Code != http.StatusAccepted {
+			t.Fatalf("pedido %d: %d, quero 202", i+1, w.Code)
+		}
+	}
+	w := c.postar(t, "a-atendente", url, nil)
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") == "" {
+		t.Fatalf("21º pedido: %d Retry-After=%q, quero 429 com Retry-After", w.Code, w.Header().Get("Retry-After"))
+	}
+	// o limite vem antes da busca: 404 (entrevista de outro tenant) prova que b não herdou a conta de a
+	if w := c.postar(t, "b-admin", url, nil); w.Code != http.StatusNotFound {
+		t.Fatalf("outro tenant: %d, quero 404 (não limitado)", w.Code)
+	}
+}
