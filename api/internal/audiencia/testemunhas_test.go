@@ -152,3 +152,65 @@ func TestTestemunhas_OutroEscritorio(t *testing.T) {
 		t.Fatalf("testemunha do A depois do B = %v, quero intacta", l)
 	}
 }
+
+// Cenário 32: o mesmo Idempotency-Key no contato devolve o mesmo registro e não cria um segundo.
+func TestTestemunhas_ContatoIdempotente(t *testing.T) {
+	p := novaPauta(t)
+	aid := p.cadastrar(t, "a", "una", time.Now().Add(24*time.Hour), "")["id"].(string)
+	id := p.testemunha(t, "a", aid, `{"nome":"Ana"}`)["id"].(string)
+	url, chave := "/v1/testemunhas/"+id+"/contatos", "0190f0a0-0000-7000-8000-000000000032"
+	st1, c1 := p.pedir(t, "a", http.MethodPost, url, `{"tipo":"ligacao","resumo":"ligou"}`, "Idempotency-Key", chave)
+	_, c2 := p.pedir(t, "a", http.MethodPost, url, `{"tipo":"ligacao","resumo":"ligou"}`, "Idempotency-Key", chave)
+	if st1 != http.StatusCreated || c1["id"] == nil || c1["id"] != c2["id"] {
+		t.Fatalf("mesma chave = %d %v e %v, quero o mesmo id", st1, c1, c2)
+	}
+	if _, l := p.pedir(t, "a", http.MethodGet, url, ""); len(itens(l)) != 1 {
+		t.Fatalf("histórico = %v, quero 1 contato", l)
+	}
+}
+
+// Cenário 9: pendente é nem confirmada nem "não poderá comparecer"; vale no detalhe, na lista e no topo.
+func TestTestemunhas_ContagemDePendentes(t *testing.T) {
+	p := novaPauta(t)
+	aid := p.cadastrar(t, "a", "una", time.Now().Add(20*24*time.Hour), "")["id"].(string)
+	p.testemunha(t, "a", aid, `{"nome":"Ana","status":"aguardando_confirmacao"}`)
+	p.testemunha(t, "a", aid, `{"nome":"Bia","status":"nao_podera_comparecer"}`)
+	p.testemunha(t, "a", aid, `{"nome":"Caio","status":"confirmada"}`)
+	if _, d := p.pedir(t, "a", http.MethodGet, "/v1/audiencias/"+aid, ""); d["testemunhasPendentes"] != float64(1) {
+		t.Fatalf("detalhe pendentes = %v, quero 1 (só a aguardando)", d["testemunhasPendentes"])
+	}
+	_, l := p.pedir(t, "a", http.MethodGet, "/v1/audiencias", "")
+	if h := itens(l); len(h) != 1 || h[0].(map[string]any)["testemunhasPendentes"] != float64(1) {
+		t.Fatalf("lista = %v, quero 1 pendente", l)
+	}
+	if _, r := p.pedir(t, "a", http.MethodGet, "/v1/audiencias/resumo", ""); r["comTestemunhasPendentes"] != float64(1) {
+		t.Fatalf("topo = %v, quero comTestemunhasPendentes 1", r)
+	}
+}
+
+// Cenário 35: duas edições em sequência; vale a última e o que não veio no corpo fica como estava.
+func TestTestemunhas_EdicaoUltimaGravacao(t *testing.T) {
+	p := novaPauta(t)
+	aid := p.cadastrar(t, "a", "una", time.Now().Add(24*time.Hour), "")["id"].(string)
+	url := "/v1/testemunhas/" + p.testemunha(t, "a", aid, `{"nome":"Ana","cpf":"123"}`)["id"].(string)
+	if st, _ := p.pedir(t, "a", http.MethodPatch, url, `{"telefone":"11999","status":"aguardando_confirmacao"}`); st != http.StatusOK {
+		t.Fatalf("primeira edição = %d", st)
+	}
+	st, e := p.pedir(t, "a", http.MethodPatch, url, `{"email":"ana@x.com","status":"confirmada"}`)
+	if st != http.StatusOK || e["status"] != "confirmada" || e["email"] != "ana@x.com" || e["telefone"] != "11999" ||
+		e["cpf"] != "123" || e["nome"] != "Ana" {
+		t.Fatalf("segunda edição = %d %v, quero a última valendo e os outros campos intactos", st, e)
+	}
+}
+
+// Cenário 33: resumo acima do limite e tipo fora da lista são 422.
+func TestTestemunhas_ContatoInvalido(t *testing.T) {
+	p := novaPauta(t)
+	aid := p.cadastrar(t, "a", "una", time.Now().Add(24*time.Hour), "")["id"].(string)
+	url := "/v1/testemunhas/" + p.testemunha(t, "a", aid, `{"nome":"Ana"}`)["id"].(string) + "/contatos"
+	for _, corpo := range []string{`{"tipo":"ligacao","resumo":"` + strings.Repeat("x", 2001) + `"}`, `{"tipo":"pombo","resumo":"x"}`} {
+		if st, _ := p.pedir(t, "a", http.MethodPost, url, corpo); st != http.StatusUnprocessableEntity {
+			t.Errorf("contato %.40s = %d, quero 422", corpo, st)
+		}
+	}
+}

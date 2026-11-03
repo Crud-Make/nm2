@@ -82,12 +82,15 @@ func registrarContatoHTTP(b Banco) http.HandlerFunc {
 			Tipo   string `json:"tipo"`
 			Resumo string `json:"resumo"`
 		}
-		if err := lerCorpo(r, &c); err != nil || utf8.RuneCountInString(c.Resumo) > 2000 {
+		if err := lerCorpo(r, &c); err != nil {
 			recusarCorpo(w, err)
 			return
 		}
 		resumo := strings.TrimSpace(c.Resumo)
 		switch {
+		case utf8.RuneCountInString(c.Resumo) > 2000:
+			sessao.Problema(w, http.StatusUnprocessableEntity, "Resumo do contato acima de 2000 caracteres")
+			return
 		case !tiposContato[c.Tipo]:
 			sessao.Problema(w, http.StatusUnprocessableEntity, "Tipo de contato inválido")
 			return
