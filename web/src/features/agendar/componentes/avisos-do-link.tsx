@@ -40,11 +40,11 @@ export function AtendimentoMarcado({ horario, modalidade, endereco }: MarcadoPro
     <div role="status" className="py-6">
       <h1 className="mb-2 text-2xl font-semibold">Atendimento marcado</h1>
       <p className="mb-6 text-base text-muted-foreground">
-        Mandamos a confirmação no seu WhatsApp também.
+        Seu horário está reservado na agenda do escritório.
       </p>
       <p className="border-l-2 border-primary pl-3 text-lg font-medium">{horario.rotulo}</p>
       <p className="mt-2 pl-3.5 text-base text-muted-foreground">
-        {modalidade === "telefone" ? "A equipe vai te ligar no seu WhatsApp." : endereco}
+        {modalidade === "telefone" ? "Vamos te ligar nesse horário." : endereco}
       </p>
     </div>
   );
