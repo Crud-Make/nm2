@@ -197,3 +197,35 @@ SELECT antes.status AS anterior, depois.status AS atual FROM antes, depois;
 -- name: ApagarEntregasWebhookAntigas :execrows
 -- Exceção ao filtro de tenant: job de limpeza de todos os escritórios (30 dias); não devolve dado.
 DELETE FROM entregas_webhook WHERE criada_em < now() - interval '30 days';
+
+-- name: CriarLinkUtm :one
+INSERT INTO links_utm (tenant_id, codigo, utm_source, utm_medium, utm_campaign, utm_term, utm_content, whatsapp_e164, criado_por)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING *;
+
+-- name: ListarLinksUtm :many
+-- Com o total de cliques de cada link (spec 047 B1).
+SELECT l.*, (SELECT count(*) FROM cliques_utm c WHERE c.tenant_id = l.tenant_id AND c.link_id = l.id)::bigint AS cliques
+FROM links_utm l
+WHERE l.tenant_id = $1
+ORDER BY l.criado_em DESC;
+
+-- name: LinkUtmPorCodigo :one
+-- Exceção ao filtro de tenant: rota pública /track, o tenant sai do codigo (UNIQUE global). Não devolve segredo.
+SELECT sqlc.embed(l), t.nome AS nome_escritorio
+FROM links_utm l JOIN tenants t ON t.id = l.tenant_id
+WHERE l.codigo = $1;
+
+-- name: RegistrarCliqueUtm :exec
+INSERT INTO cliques_utm (tenant_id, link_id, ip_hash) VALUES ($1, $2, $3);
+
+-- name: GravarOrigemContato :execrows
+-- Primeira origem vence: repetição não altera (0 linhas).
+INSERT INTO origens_contato (tenant_id, contato_id, link_id, utm_source, utm_medium, utm_campaign, utm_term, utm_content)
+SELECT l.tenant_id, sqlc.arg(contato_id), l.id, l.utm_source, l.utm_medium, l.utm_campaign, l.utm_term, l.utm_content
+FROM links_utm l
+WHERE l.tenant_id = sqlc.arg(tenant_id) AND l.id = sqlc.arg(link_id)
+ON CONFLICT (tenant_id, contato_id) DO NOTHING;
+
+-- name: ContarCliquesUtm :one
+SELECT count(*) FROM cliques_utm WHERE tenant_id = $1 AND link_id = $2;

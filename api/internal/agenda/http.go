@@ -16,7 +16,7 @@ import (
 
 const corpoMaxJSON = 1024
 
-// Rotas devolve as 9 rotas da agenda (spec 006), com sessão, papel mínimo e limite por sessão do x-limites.
+// Rotas devolve as rotas da agenda (spec 006) e do link de agendamento (spec 047), com sessão, papel mínimo e limite por sessão do x-limites.
 func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 	p := func(papel sessao.Papel, porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, papel, limite.Novo(porMinuto, time.Minute), h)
@@ -25,7 +25,7 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		atendente = sessao.Atendente
 		admin     = sessao.Admin
 	)
-	return []rota.Rota{
+	return append([]rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/agenda", Handler: p(atendente, 120, m.verAgenda)},
 		{Metodo: http.MethodGet, Caminho: "/v1/agenda/google/conectar", Handler: p(admin, 10, m.conectar)},
 		{Metodo: http.MethodGet, Caminho: "/v1/agenda/google/retorno", Handler: p(admin, 10, m.retorno)},
@@ -35,7 +35,7 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/conversas/{id}/reunioes", Handler: p(atendente, 240, m.listarReunioes)},
 		{Metodo: http.MethodPost, Caminho: "/v1/conversas/{id}/reunioes", Handler: limitarCorpo(p(atendente, 30, m.marcarReuniao))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/reunioes/{id}", Handler: p(atendente, 30, m.desmarcarReuniao)},
-	}
+	}, m.rotasAgendar(v)...)
 }
 
 func responder(w http.ResponseWriter, status int, corpo any) {

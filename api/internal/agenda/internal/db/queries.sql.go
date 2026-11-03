@@ -74,6 +74,94 @@ func (q *Queries) BuscarAgenda(ctx context.Context, tenantID pgtype.UUID) (Agend
 	return i, err
 }
 
+const buscarAtendimentoMarcado = `-- name: BuscarAtendimentoMarcado :one
+SELECT inicio, fim, modalidade FROM atendimentos_marcados
+WHERE tenant_id = $1 AND id = $2
+`
+
+type BuscarAtendimentoMarcadoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type BuscarAtendimentoMarcadoRow struct {
+	Inicio     pgtype.Timestamptz
+	Fim        pgtype.Timestamptz
+	Modalidade string
+}
+
+func (q *Queries) BuscarAtendimentoMarcado(ctx context.Context, arg BuscarAtendimentoMarcadoParams) (BuscarAtendimentoMarcadoRow, error) {
+	row := q.db.QueryRow(ctx, buscarAtendimentoMarcado, arg.TenantID, arg.ID)
+	var i BuscarAtendimentoMarcadoRow
+	err := row.Scan(&i.Inicio, &i.Fim, &i.Modalidade)
+	return i, err
+}
+
+const buscarConfigAgendamento = `-- name: BuscarConfigAgendamento :one
+SELECT tenant_id, endereco, nome_escritorio, dias_semana, abre, fecha, pausa_inicio, pausa_fim, preferido, duracao_min, antecedencia_min, horizonte_dias, template_confirmacao, atualizado_por, atualizado_em FROM config_agendamento WHERE tenant_id = $1
+`
+
+// Sem linha (pgx.ErrNoRows): o caso de uso usa os padrões da spec 047.
+func (q *Queries) BuscarConfigAgendamento(ctx context.Context, tenantID pgtype.UUID) (ConfigAgendamento, error) {
+	row := q.db.QueryRow(ctx, buscarConfigAgendamento, tenantID)
+	var i ConfigAgendamento
+	err := row.Scan(
+		&i.TenantID,
+		&i.Endereco,
+		&i.NomeEscritorio,
+		&i.DiasSemana,
+		&i.Abre,
+		&i.Fecha,
+		&i.PausaInicio,
+		&i.PausaFim,
+		&i.Preferido,
+		&i.DuracaoMin,
+		&i.AntecedenciaMin,
+		&i.HorizonteDias,
+		&i.TemplateConfirmacao,
+		&i.AtualizadoPor,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const buscarLinkPorToken = `-- name: BuscarLinkPorToken :one
+SELECT l.tenant_id, l.id, l.contato_id, l.conversa_id, l.expira_em, l.usado_em, l.atendimento_id,
+       split_part(btrim(coalesce(c.nome, '')), ' ', 1)::text AS primeiro_nome
+FROM links_agendamento l
+JOIN contatos c ON c.tenant_id = l.tenant_id AND c.id = l.contato_id
+WHERE l.token_hash = $1
+`
+
+type BuscarLinkPorTokenRow struct {
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+	ContatoID     pgtype.UUID
+	ConversaID    pgtype.UUID
+	ExpiraEm      pgtype.Timestamptz
+	UsadoEm       pgtype.Timestamptz
+	AtendimentoID pgtype.UUID
+	PrimeiroNome  string
+}
+
+// Exceção ao filtro de tenant (rota pública, spec 047): o tenant sai do link achado pelo sha256 do token.
+// Devolve o link com o primeiro nome do contato; nenhum segredo.
+func (q *Queries) BuscarLinkPorToken(ctx context.Context, tokenHash []byte) (BuscarLinkPorTokenRow, error) {
+	row := q.db.QueryRow(ctx, buscarLinkPorToken, tokenHash)
+	var i BuscarLinkPorTokenRow
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ContatoID,
+		&i.ConversaID,
+		&i.ExpiraEm,
+		&i.UsadoEm,
+		&i.AtendimentoID,
+		&i.PrimeiroNome,
+	)
+	return i, err
+}
+
 const buscarReuniao = `-- name: BuscarReuniao :one
 SELECT id, tenant_id, conversa_id, evento_google_id, link, inicio, fim, status, marcada_por, chave_idempotencia, criada_em, desmarcada_em FROM reunioes WHERE tenant_id = $1 AND id = $2
 `
@@ -201,6 +289,48 @@ func (q *Queries) ConversaExiste(ctx context.Context, arg ConversaExisteParams) 
 	return exists, err
 }
 
+const criarLinkAgendamento = `-- name: CriarLinkAgendamento :one
+INSERT INTO links_agendamento (tenant_id, token_hash, contato_id, conversa_id, criado_por)
+SELECT $1, $2, $3, $4, $5
+WHERE $4::uuid IS NULL OR EXISTS (
+    SELECT 1 FROM conversas
+    WHERE tenant_id = $1 AND id = $4::uuid AND contato_id = $3)
+RETURNING tenant_id, id, token_hash, contato_id, conversa_id, criado_por, criado_em, expira_em, usado_em, atendimento_id
+`
+
+type CriarLinkAgendamentoParams struct {
+	TenantID   pgtype.UUID
+	TokenHash  []byte
+	ContatoID  pgtype.UUID
+	ConversaID pgtype.UUID
+	CriadoPor  string
+}
+
+// Conversa de outro escritório ou de outro contato não grava (sem linha: pgx.ErrNoRows vira 404).
+func (q *Queries) CriarLinkAgendamento(ctx context.Context, arg CriarLinkAgendamentoParams) (LinksAgendamento, error) {
+	row := q.db.QueryRow(ctx, criarLinkAgendamento,
+		arg.TenantID,
+		arg.TokenHash,
+		arg.ContatoID,
+		arg.ConversaID,
+		arg.CriadoPor,
+	)
+	var i LinksAgendamento
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.TokenHash,
+		&i.ContatoID,
+		&i.ConversaID,
+		&i.CriadoPor,
+		&i.CriadoEm,
+		&i.ExpiraEm,
+		&i.UsadoEm,
+		&i.AtendimentoID,
+	)
+	return i, err
+}
+
 const desconectarAgenda = `-- name: DesconectarAgenda :execrows
 UPDATE agendas_google SET status = 'desconectada'
 WHERE tenant_id = $1 AND status = 'conectada'
@@ -265,6 +395,53 @@ func (q *Queries) EscolherCalendario(ctx context.Context, arg EscolherCalendario
 	return result.RowsAffected(), nil
 }
 
+const inserirAtendimentoMarcado = `-- name: InserirAtendimentoMarcado :one
+INSERT INTO atendimentos_marcados (tenant_id, contato_id, responsavel_id, inicio, fim, modalidade, tarefa_id, link_id)
+VALUES ($1, $2, $3, $4, $5,
+        $6, $7, $8)
+RETURNING tenant_id, id, contato_id, responsavel_id, inicio, fim, modalidade, tarefa_id, link_id, status, criado_em
+`
+
+type InserirAtendimentoMarcadoParams struct {
+	TenantID      pgtype.UUID
+	ContatoID     pgtype.UUID
+	ResponsavelID pgtype.UUID
+	Inicio        pgtype.Timestamptz
+	Fim           pgtype.Timestamptz
+	Modalidade    string
+	TarefaID      pgtype.UUID
+	LinkID        pgtype.UUID
+}
+
+// Sobreposição que escapar do lock viola ex_atendimentos_marcados_sobreposicao (23P01): vira horario_ocupado.
+func (q *Queries) InserirAtendimentoMarcado(ctx context.Context, arg InserirAtendimentoMarcadoParams) (AtendimentosMarcado, error) {
+	row := q.db.QueryRow(ctx, inserirAtendimentoMarcado,
+		arg.TenantID,
+		arg.ContatoID,
+		arg.ResponsavelID,
+		arg.Inicio,
+		arg.Fim,
+		arg.Modalidade,
+		arg.TarefaID,
+		arg.LinkID,
+	)
+	var i AtendimentosMarcado
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ContatoID,
+		&i.ResponsavelID,
+		&i.Inicio,
+		&i.Fim,
+		&i.Modalidade,
+		&i.TarefaID,
+		&i.LinkID,
+		&i.Status,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const inserirReuniao = `-- name: InserirReuniao :one
 INSERT INTO reunioes (tenant_id, conversa_id, evento_google_id, link, inicio, fim, marcada_por, chave_idempotencia)
 VALUES ($1, $2, $3, $4, $5,
@@ -315,6 +492,62 @@ func (q *Queries) InserirReuniao(ctx context.Context, arg InserirReuniaoParams) 
 	return i, err
 }
 
+const listarOcupados = `-- name: ListarOcupados :many
+SELECT a.inicio, a.fim FROM atendimentos_marcados a
+WHERE a.tenant_id = $1 AND a.status = 'marcado' AND a.inicio < $2 AND a.fim > $3
+UNION ALL
+SELECT r.inicio, r.fim FROM reunioes r
+WHERE r.tenant_id = $1 AND r.status = 'marcada' AND r.inicio < $2 AND r.fim > $3
+UNION ALL
+SELECT t.prazo, t.prazo + make_interval(mins => $4::int) FROM tarefas t
+WHERE t.tenant_id = $1 AND t.status <> 'concluida' AND t.prazo < $2
+  AND t.prazo + make_interval(mins => $4::int) > $3
+UNION ALL
+SELECT au.data_hora, au.data_hora + interval '2 hours' FROM audiencias au
+WHERE au.tenant_id = $1 AND au.status = 'agendada' AND au.data_hora < $2
+  AND au.data_hora + interval '2 hours' > $3
+ORDER BY inicio
+`
+
+type ListarOcupadosParams struct {
+	TenantID   pgtype.UUID
+	Ate        pgtype.Timestamptz
+	De         pgtype.Timestamptz
+	DuracaoMin int32
+}
+
+type ListarOcupadosRow struct {
+	Inicio pgtype.Timestamptz
+	Fim    pgtype.Timestamptz
+}
+
+// Tudo que ocupa a agenda do escritório em [de, ate): atendimentos e reuniões marcados, tarefas abertas com prazo
+// (duração do atendimento) e audiências agendadas (2 h, agenda_publica.sql:4-7 do NM ONE).
+func (q *Queries) ListarOcupados(ctx context.Context, arg ListarOcupadosParams) ([]ListarOcupadosRow, error) {
+	rows, err := q.db.Query(ctx, listarOcupados,
+		arg.TenantID,
+		arg.Ate,
+		arg.De,
+		arg.DuracaoMin,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarOcupadosRow
+	for rows.Next() {
+		var i ListarOcupadosRow
+		if err := rows.Scan(&i.Inicio, &i.Fim); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarReunioesDaConversa = `-- name: ListarReunioesDaConversa :many
 SELECT id, tenant_id, conversa_id, evento_google_id, link, inicio, fim, status, marcada_por, chave_idempotencia, criada_em, desmarcada_em FROM reunioes
 WHERE tenant_id = $1 AND conversa_id = $2
@@ -360,6 +593,111 @@ func (q *Queries) ListarReunioesDaConversa(ctx context.Context, arg ListarReunio
 	return items, nil
 }
 
+const marcarLinkUsado = `-- name: MarcarLinkUsado :execrows
+UPDATE links_agendamento SET usado_em = now(), atendimento_id = $1
+WHERE tenant_id = $2 AND id = $3 AND usado_em IS NULL AND expira_em > now()
+`
+
+type MarcarLinkUsadoParams struct {
+	AtendimentoID pgtype.UUID
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+}
+
+// Só link ainda válido: 0 linhas = já usado ou expirado (o caso de uso desfaz a transação).
+func (q *Queries) MarcarLinkUsado(ctx context.Context, arg MarcarLinkUsadoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, marcarLinkUsado, arg.AtendimentoID, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const responsavelPadrao = `-- name: ResponsavelPadrao :one
+SELECT id FROM usuarios
+WHERE tenant_id = $1 AND papel = 'admin' AND ativo
+ORDER BY criado_em, id
+LIMIT 1
+`
+
+// contatos não tem responsável: o atendimento cai no admin ativo mais antigo (spec 047, regra 6).
+func (q *Queries) ResponsavelPadrao(ctx context.Context, tenantID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, responsavelPadrao, tenantID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const salvarConfigAgendamento = `-- name: SalvarConfigAgendamento :one
+INSERT INTO config_agendamento (tenant_id, endereco, nome_escritorio, dias_semana, abre, fecha, pausa_inicio, pausa_fim,
+                                preferido, duracao_min, antecedencia_min, horizonte_dias, template_confirmacao, atualizado_por)
+VALUES ($1, $2, $3, $4, $5,
+        $6, $7, $8, $9, $10,
+        $11, $12, $13, $14)
+ON CONFLICT (tenant_id) DO UPDATE
+SET endereco = excluded.endereco, nome_escritorio = excluded.nome_escritorio, dias_semana = excluded.dias_semana,
+    abre = excluded.abre, fecha = excluded.fecha, pausa_inicio = excluded.pausa_inicio, pausa_fim = excluded.pausa_fim,
+    preferido = excluded.preferido, duracao_min = excluded.duracao_min, antecedencia_min = excluded.antecedencia_min,
+    horizonte_dias = excluded.horizonte_dias, template_confirmacao = excluded.template_confirmacao,
+    atualizado_por = excluded.atualizado_por, atualizado_em = now()
+RETURNING tenant_id, endereco, nome_escritorio, dias_semana, abre, fecha, pausa_inicio, pausa_fim, preferido, duracao_min, antecedencia_min, horizonte_dias, template_confirmacao, atualizado_por, atualizado_em
+`
+
+type SalvarConfigAgendamentoParams struct {
+	TenantID            pgtype.UUID
+	Endereco            string
+	NomeEscritorio      string
+	DiasSemana          []int32
+	Abre                pgtype.Time
+	Fecha               pgtype.Time
+	PausaInicio         pgtype.Time
+	PausaFim            pgtype.Time
+	Preferido           []byte
+	DuracaoMin          int32
+	AntecedenciaMin     int32
+	HorizonteDias       int32
+	TemplateConfirmacao pgtype.Text
+	AtualizadoPor       pgtype.UUID
+}
+
+func (q *Queries) SalvarConfigAgendamento(ctx context.Context, arg SalvarConfigAgendamentoParams) (ConfigAgendamento, error) {
+	row := q.db.QueryRow(ctx, salvarConfigAgendamento,
+		arg.TenantID,
+		arg.Endereco,
+		arg.NomeEscritorio,
+		arg.DiasSemana,
+		arg.Abre,
+		arg.Fecha,
+		arg.PausaInicio,
+		arg.PausaFim,
+		arg.Preferido,
+		arg.DuracaoMin,
+		arg.AntecedenciaMin,
+		arg.HorizonteDias,
+		arg.TemplateConfirmacao,
+		arg.AtualizadoPor,
+	)
+	var i ConfigAgendamento
+	err := row.Scan(
+		&i.TenantID,
+		&i.Endereco,
+		&i.NomeEscritorio,
+		&i.DiasSemana,
+		&i.Abre,
+		&i.Fecha,
+		&i.PausaInicio,
+		&i.PausaFim,
+		&i.Preferido,
+		&i.DuracaoMin,
+		&i.AntecedenciaMin,
+		&i.HorizonteDias,
+		&i.TemplateConfirmacao,
+		&i.AtualizadoPor,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
 const temReuniaoAte = `-- name: TemReuniaoAte :one
 SELECT EXISTS (
     SELECT 1 FROM reunioes
@@ -380,6 +718,16 @@ func (q *Queries) TemReuniaoAte(ctx context.Context, arg TemReuniaoAteParams) (b
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const travarAgendaTenant = `-- name: TravarAgendaTenant :exec
+SELECT pg_advisory_xact_lock(hashtextextended('agenda:' || $1::uuid::text, 0))
+`
+
+// Serializa as reservas do escritório até o fim da transação (spec 047, "Lock da reserva").
+func (q *Queries) TravarAgendaTenant(ctx context.Context, tenantID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, travarAgendaTenant, tenantID)
+	return err
 }
 
 const travarConversa = `-- name: TravarConversa :exec

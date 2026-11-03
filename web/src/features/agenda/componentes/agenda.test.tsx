@@ -49,27 +49,27 @@ describe("CardDaReuniao", () => {
 describe("TelaDaAgenda", () => {
   it("sem agenda mostra o botão que leva à autorização do Google", async () => {
     servidor.use(...criarHandlersDaAgenda());
-    montar(<TelaDaAgenda conexao={undefined} />);
+    montar(<TelaDaAgenda conexao={undefined} admin />);
     const botao = await screen.findByRole("link", { name: "Conectar Google Agenda" });
     expect(botao.getAttribute("href")).toBe("/v1/agenda/google/conectar");
   });
 
   it("desconectada avisa o admin para conectar de novo", async () => {
     servidor.use(...criarHandlersDaAgenda({ agenda: { status: "desconectada" } }));
-    montar(<TelaDaAgenda conexao={undefined} />);
+    montar(<TelaDaAgenda conexao={undefined} admin />);
     expect(await screen.findByText(/foi desconectada/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Conectar Google Agenda" })).toBeTruthy();
   });
 
   it("volta do Google com erro mostra o aviso", async () => {
     servidor.use(...criarHandlersDaAgenda());
-    montar(<TelaDaAgenda conexao="erro" />);
+    montar(<TelaDaAgenda conexao="erro" admin />);
     expect(screen.getByText(/Não foi possível conectar/)).toBeTruthy();
   });
 
   it("conectada escolhe o calendário do escritório, com o principal já marcado", async () => {
     servidor.use(...criarHandlersDaAgenda({ agenda: { status: "conectada" } }));
-    montar(<TelaDaAgenda conexao="ok" />);
+    montar(<TelaDaAgenda conexao="ok" admin />);
     const principal = await screen.findByRole("radio", { name: /Novaes Machado/ });
     expect((principal as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole("radio", { name: "Atendimento" }));
@@ -79,7 +79,7 @@ describe("TelaDaAgenda", () => {
 
   it("erro ao ler a agenda oferece tentar de novo", async () => {
     servidor.use(http.get("*/v1/agenda", () => new HttpResponse(null, { status: 500 })));
-    montar(<TelaDaAgenda conexao={undefined} />);
+    montar(<TelaDaAgenda conexao={undefined} admin />);
     expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeTruthy();
   });
 });
