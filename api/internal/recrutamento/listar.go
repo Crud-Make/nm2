@@ -31,9 +31,22 @@ func (s *Servico) Listar(ctx context.Context, tenant pgtype.UUID, status, busca 
 	if err != nil {
 		return nil, fmt.Errorf("listar candidatos: %w", err)
 	}
+	ids := make([]pgtype.UUID, len(cs))
+	for i, c := range cs {
+		ids[i] = c.ID
+	}
+	notas, err := s.q.NotasCandidatos(ctx, db.NotasCandidatosParams{TenantID: tenant, CandidatoIds: ids})
+	if err != nil {
+		return nil, fmt.Errorf("notas dos candidatos: %w", err)
+	}
+	nota := make(map[pgtype.UUID]*float64, len(notas))
+	for _, n := range notas {
+		nota[n.CandidatoID] = numeroOuNada(n.NotaGeral)
+	}
 	out := make([]Candidato, len(cs))
 	for i, c := range cs {
 		out[i] = paraCandidato(c)
+		out[i].NotaGeral = nota[c.ID]
 	}
 	return out, nil
 }
