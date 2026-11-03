@@ -105,6 +105,11 @@ type Aviso struct {
 	ResolvidoPor pgtype.UUID
 }
 
+type BaremaSemeado struct {
+	TenantID pgtype.UUID
+	CriadoEm pgtype.Timestamptz
+}
+
 type BiMensagensLida struct {
 	TenantID   pgtype.UUID
 	MensagemID pgtype.UUID
@@ -649,6 +654,21 @@ type IndicesEconomico struct {
 	ImportadoEm pgtype.Timestamptz
 }
 
+type ItensBarema struct {
+	ID            pgtype.UUID
+	TenantID      pgtype.UUID
+	ClienteID     pgtype.UUID
+	ModeloID      pgtype.UUID
+	ModeloNome    string
+	Rotulo        string
+	Ordem         int32
+	Status        string
+	AnexoID       pgtype.UUID
+	AtualizadoPor pgtype.UUID
+	CriadoEm      pgtype.Timestamptz
+	AtualizadoEm  pgtype.Timestamptz
+}
+
 type ItensBaremaAudiencium struct {
 	ID            pgtype.UUID
 	TenantID      pgtype.UUID
@@ -660,6 +680,14 @@ type ItensBaremaAudiencium struct {
 	ResponsavelID pgtype.UUID
 	ConcluidoEm   pgtype.Timestamptz
 	Observacao    pgtype.Text
+}
+
+type ItensModeloBarema struct {
+	ID       pgtype.UUID
+	TenantID pgtype.UUID
+	ModeloID pgtype.UUID
+	Rotulo   string
+	Ordem    int32
 }
 
 type LeiturasMovimentacao struct {
@@ -782,6 +810,17 @@ type ModeloProducao struct {
 	AutorID       pgtype.UUID
 	CriadoEm      pgtype.Timestamptz
 	AtualizadoEm  pgtype.Timestamptz
+}
+
+type ModelosBarema struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	Nome              string
+	Area              pgtype.Text
+	TipoDemanda       pgtype.Text
+	Base              bool
+	ChaveIdempotencia pgtype.Text
+	CriadoEm          pgtype.Timestamptz
 }
 
 type ModelosPeca struct {

@@ -50,13 +50,16 @@ type NovoCliente struct {
 // Nomes resolve o nome dos usuários do tenant (porta do módulo usuario).
 type Nomes func(ctx context.Context, tenantID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
 
-// Criar abre a pasta em falta_documento; a mesma chave devolve a pasta já criada (cenários 8, 10 e 43).
+// Criar abre a pasta em falta_documento com o barema base; a mesma chave devolve a pasta já criada (cenários 8, 10 e 43).
 func Criar(ctx context.Context, b Transacional, nomes Nomes, tenantID pgtype.UUID, n NovoCliente) (ClienteDaCarteira, error) {
 	var c db.CriarClienteRow
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		var err error
 		if c, err = criarCliente(ctx, tx, tenantID, n); err != nil || !c.Criada {
 			return err // repetir a Idempotency-Key não publica de novo
+		}
+		if err = db.New(tx).CopiarBaremaBase(ctx, db.CopiarBaremaBaseParams{TenantID: tenantID, ClienteID: c.ID}); err != nil {
+			return fmt.Errorf("copiar barema base: %w", err) // cenário 11: a pasta nasce com o base
 		}
 		return eventos.Publicar(ctx, tx, tenantID, eventos.Evento{Nome: eventoPastaCriada, Chave: c.ID.String(), Dados: eventos.Dados{"clienteId": c.ID.String()}})
 	})

@@ -67,7 +67,7 @@ describe("PaginaDeAgendar", () => {
     expect(screen.getByText("quinta-feira, 05/11, às 09:00")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Prefiro por telefone/ }));
     expect(await screen.findByText("Atendimento marcado")).toBeTruthy();
-    expect(screen.getByText("A equipe vai te ligar no seu WhatsApp.")).toBeTruthy();
+    expect(screen.getByText("Vamos te ligar nesse horário.")).toBeTruthy();
   });
 
   it("horário ocupado avisa e recarrega a lista", async () => {
@@ -87,13 +87,18 @@ describe("PaginaDeAgendar", () => {
     expect(chamadas).toBe(2);
   });
 
-  it.each([
-    [404, "link_invalido", "Este link não é válido"],
-    [410, "expirado", "Este link expirou"],
-  ])("link %i mostra %s", async (status, title, texto) => {
-    servidor.use(http.get(URL, () => problema(status, title)));
+  it("link vencido (410) mostra que expirou e pede link novo", async () => {
+    servidor.use(http.get(URL, () => problema(410, "expirado")));
     montar();
-    expect(await screen.findByText(texto)).toBeTruthy();
+    expect(await screen.findByText("Este link expirou")).toBeTruthy();
+    expect(screen.getByText(/envia um link novo/)).toBeTruthy();
+  });
+
+  it("link inválido (404) mostra que não é válido, sem horários", async () => {
+    servidor.use(http.get(URL, () => problema(404, "link_invalido")));
+    montar();
+    expect(await screen.findByText("Este link não é válido")).toBeTruthy();
+    expect(screen.queryByText("Escolha a hora")).toBeNull();
   });
 
   it("link usado mostra quando está marcado", async () => {
