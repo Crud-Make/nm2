@@ -74,6 +74,29 @@ func (q *Queries) BuscarAgenda(ctx context.Context, tenantID pgtype.UUID) (Agend
 	return i, err
 }
 
+const buscarAtendimentoMarcado = `-- name: BuscarAtendimentoMarcado :one
+SELECT inicio, fim, modalidade FROM atendimentos_marcados
+WHERE tenant_id = $1 AND id = $2
+`
+
+type BuscarAtendimentoMarcadoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type BuscarAtendimentoMarcadoRow struct {
+	Inicio     pgtype.Timestamptz
+	Fim        pgtype.Timestamptz
+	Modalidade string
+}
+
+func (q *Queries) BuscarAtendimentoMarcado(ctx context.Context, arg BuscarAtendimentoMarcadoParams) (BuscarAtendimentoMarcadoRow, error) {
+	row := q.db.QueryRow(ctx, buscarAtendimentoMarcado, arg.TenantID, arg.ID)
+	var i BuscarAtendimentoMarcadoRow
+	err := row.Scan(&i.Inicio, &i.Fim, &i.Modalidade)
+	return i, err
+}
+
 const buscarConfigAgendamento = `-- name: BuscarConfigAgendamento :one
 SELECT tenant_id, endereco, nome_escritorio, dias_semana, abre, fecha, pausa_inicio, pausa_fim, preferido, duracao_min, antecedencia_min, horizonte_dias, template_confirmacao, atualizado_por, atualizado_em FROM config_agendamento WHERE tenant_id = $1
 `
@@ -584,6 +607,21 @@ func (q *Queries) MarcarLinkUsado(ctx context.Context, arg MarcarLinkUsadoParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const responsavelPadrao = `-- name: ResponsavelPadrao :one
+SELECT id FROM usuarios
+WHERE tenant_id = $1 AND papel = 'admin' AND ativo
+ORDER BY criado_em, id
+LIMIT 1
+`
+
+// contatos não tem responsável: o atendimento cai no admin ativo mais antigo (spec 047, regra 6).
+func (q *Queries) ResponsavelPadrao(ctx context.Context, tenantID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, responsavelPadrao, tenantID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const salvarConfigAgendamento = `-- name: SalvarConfigAgendamento :one
