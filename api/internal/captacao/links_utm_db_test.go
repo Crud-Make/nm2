@@ -56,7 +56,7 @@ func TestLinksUtm_TenantNaoLeNemGravaNoOutro(t *testing.T) {
 	if n, err := q.GravarOrigemContato(ctx, db.GravarOrigemContatoParams{TenantID: a, ContatoID: contatoA, LinkID: linkB.ID}); err != nil || n != 0 {
 		t.Fatalf("A gravou origem com link do B: %d %v", n, err)
 	}
-	if l, err := q.LinkUtmPorCodigo(ctx); err != nil || l.LinksUtm.TenantID != b || l.NomeEscritorio != "Escritório" {
+	if l, err := q.LinkUtmPorCodigo(ctx, linkB.Codigo); err != nil || l.LinksUtm.TenantID != b || l.NomeEscritorio != "Escritório" {
 		t.Fatalf("código não achou o tenant dono: %v %v", l, err)
 	}
 	if _, err := q.LinkUtmPorCodigo(ctx, "inexiste"); !errors.Is(err, pgx.ErrNoRows) {
