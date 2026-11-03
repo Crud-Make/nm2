@@ -13,8 +13,8 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
-	"github.com/Crud-Make/nm2/api/internal/captacao"
 	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/captacao"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -53,7 +53,7 @@ type Dependencias struct {
 	Conversas *conversa.Modulo
 	Agenda    *agenda.Modulo
 	Captacao  *captacao.Modulo // links de campanha (spec 047-B1)
-	Nicho     Nicho // as palavras do nicho entram no detector junto com as do escritório (cenário 32)
+	Nicho     Nicho            // as palavras do nicho entram no detector junto com as do escritório (cenário 32)
 	// TetoPadraoDolares é o teto mensal da IA de quem não tem teto próprio; 0 = sem limite (spec 023).
 	TetoPadraoDolares float64
 	// Conhecimento é opcional: nil, a consulta à base nunca entra no turno.
