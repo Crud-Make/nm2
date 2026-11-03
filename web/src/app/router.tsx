@@ -107,7 +107,7 @@ const conexoes = createRoute({
         aberto={busca.conexao === undefined ? busca.aberto : "google_agenda"}
         aoAbrir={(aberto) => mudar({ aberto })}
         movimentacoes={movimentacoes}
-        agenda={<TelaDaAgenda conexao={busca.conexao} />}
+        agenda={<TelaDaAgenda conexao={busca.conexao} admin={admin} />}
         leads={<TelaDeFontes admin={admin} />}
         avisar={<TelaDeDestinos />}
         automacoes={<TelaDeAutomacoes />}
