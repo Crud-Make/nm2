@@ -82,7 +82,9 @@ func TestTestemunhas_Validacao(t *testing.T) {
 	}{
 		{`{"nome":"Ana","campoNovo":1}`, http.StatusBadRequest},
 		{`{"nome":`, http.StatusBadRequest},
-		{`{"nome":"` + strings.Repeat("x", 201) + `"}`, http.StatusBadRequest},
+		{`{"nome":"` + strings.Repeat("x", 201) + `"}`, http.StatusUnprocessableEntity},
+		{`{"nome":"Ana","cpf":"` + strings.Repeat("1", 21) + `"}`, http.StatusUnprocessableEntity},
+		{`{"nome":"Ana","telefone":"` + strings.Repeat("9", 31) + `"}`, http.StatusUnprocessableEntity},
 		{`{"cpf":"1"}`, http.StatusUnprocessableEntity},
 		{`{"nome":"  "}`, http.StatusUnprocessableEntity},
 		{`{"nome":"Ana","status":"sumida"}`, http.StatusUnprocessableEntity},

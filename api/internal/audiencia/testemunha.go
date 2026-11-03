@@ -3,6 +3,7 @@ package audiencia
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 	"unicode/utf8"
 
@@ -22,7 +23,6 @@ const (
 	tituloNomeTestemunha          = "Informe o nome da testemunha"
 	tituloStatusTestemunha        = "Status da testemunha inválido"
 	tituloFormaParticipacao       = "Forma de participação inválida"
-	tituloTestemunhaInvalida      = "Dados da testemunha inválidos"
 
 	statusTestemunhaInicial = "nao_contatada"
 )
@@ -90,24 +90,32 @@ type campoTexto struct {
 	valor   opcional
 	destino *pgtype.Text
 	maximo  int
+	campo   string
 }
 
 func (c *corpoTestemunha) textos(f *Ficha) []campoTexto {
-	return []campoTexto{{c.Cpf, &f.Cpf, 20}, {c.Telefone, &f.Telefone, 30}, {c.Endereco, &f.Endereco, 300},
-		{c.Email, &f.Email, 200}, {c.RelacaoComCliente, &f.Relacao, 300}, {c.OQueConhece, &f.OQueConhece, 2000},
-		{c.Disponibilidade, &f.Disponibilidade, 300}, {c.FormaParticipacao, &f.Forma, 20}, {c.Observacoes, &f.Observacoes, 2000}}
+	return []campoTexto{{c.Cpf, &f.Cpf, 20, "cpf"}, {c.Telefone, &f.Telefone, 30, "telefone"},
+		{c.Endereco, &f.Endereco, 300, "endereco"}, {c.Email, &f.Email, 200, "email"},
+		{c.RelacaoComCliente, &f.Relacao, 300, "relacaoComCliente"}, {c.OQueConhece, &f.OQueConhece, 2000, "oQueConhece"},
+		{c.Disponibilidade, &f.Disponibilidade, 300, "disponibilidade"}, {c.FormaParticipacao, &f.Forma, 20, "formaParticipacao"},
+		{c.Observacoes, &f.Observacoes, 2000, "observacoes"}}
 }
 
-// validar devolve o status e o título do erro: 400 formato, 422 regra (cenários 15 e 33).
+// tituloAcimaDoLimite nomeia o campo que passou do limite (422, cenário 33).
+func tituloAcimaDoLimite(campo string, maximo int) string {
+	return "Campo " + campo + " acima de " + strconv.Itoa(maximo) + " caracteres"
+}
+
+// validar devolve o status 422 e o título do erro; o formato (400) e o corpo grande (413) ficam na leitura (cenários 15 e 33).
 func (c *corpoTestemunha) validar() (int, string) {
 	for _, t := range c.textos(&Ficha{}) {
 		if utf8.RuneCountInString(t.valor.texto().String) > t.maximo {
-			return http.StatusBadRequest, tituloTestemunhaInvalida
+			return http.StatusUnprocessableEntity, tituloAcimaDoLimite(t.campo, t.maximo)
 		}
 	}
 	switch {
 	case utf8.RuneCountInString(c.Nome.texto().String) > 200:
-		return http.StatusBadRequest, tituloTestemunhaInvalida
+		return http.StatusUnprocessableEntity, tituloAcimaDoLimite("nome", 200)
 	case c.Nome.presente && !c.Nome.texto().Valid:
 		return http.StatusUnprocessableEntity, tituloNomeTestemunha
 	case c.Status.presente && (c.Status.valor == nil || !statusTestemunha[*c.Status.valor]):
