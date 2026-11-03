@@ -46,20 +46,23 @@ RETURNING *;
 -- name: AcharLinkValido :one
 SELECT * FROM links_candidato WHERE token_hash = @token_hash AND usado_em IS NULL AND expira_em > now();
 
--- Marca o uso de forma atômica: duas submissões do mesmo link, só uma vence.
--- name: UsarLink :one
+-- Fecha os links do candidato na decisão: até lá o mesmo link reenvia a foto.
+-- name: FecharLinks :exec
 UPDATE links_candidato SET usado_em = now()
-WHERE tenant_id = @tenant_id AND token_hash = @token_hash AND usado_em IS NULL AND expira_em > now()
-RETURNING *;
+WHERE tenant_id = @tenant_id AND candidato_id = @candidato_id AND usado_em IS NULL;
 
--- Reenvio substitui a foto e zera análise e decisão.
+-- Reenvio substitui a foto e zera a análise enquanto a assinatura não foi decidida.
 -- name: GravarAssinatura :one
 INSERT INTO assinaturas_candidato (tenant_id, candidato_id, midia_id, mime)
 VALUES (@tenant_id, @candidato_id, @midia_id, @mime)
 ON CONFLICT (tenant_id, candidato_id) DO UPDATE
-SET midia_id = EXCLUDED.midia_id, mime = EXCLUDED.mime, analise = NULL, situacao_analise = 'pendente',
-    decisao = 'pendente', decidido_por = NULL, decidido_em = NULL, criado_em = now()
+SET midia_id = EXCLUDED.midia_id, mime = EXCLUDED.mime, analise = NULL, situacao_analise = 'pendente', criado_em = now()
+WHERE assinaturas_candidato.decisao = 'pendente'
 RETURNING *;
+
+-- Trava a linha no reenvio: dois envios ao mesmo tempo não apagam a foto um do outro.
+-- name: AcharAssinaturaParaTrocar :one
+SELECT * FROM assinaturas_candidato WHERE tenant_id = @tenant_id AND candidato_id = @candidato_id FOR UPDATE;
 
 -- name: AcharAssinatura :one
 SELECT * FROM assinaturas_candidato WHERE tenant_id = @tenant_id AND candidato_id = @candidato_id;

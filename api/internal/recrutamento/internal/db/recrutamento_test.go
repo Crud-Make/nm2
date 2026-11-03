@@ -67,8 +67,11 @@ func TestTenantNaoLeOutro(t *testing.T) {
 	if _, err := q.AcharAssinatura(ctx, db.AcharAssinaturaParams{TenantID: b.tenant, CandidatoID: c.ID}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("B achou assinatura de A: %v", err)
 	}
-	if _, err := q.UsarLink(ctx, db.UsarLinkParams{TenantID: b.tenant, TokenHash: []byte("h-a")}); !errors.Is(err, pgx.ErrNoRows) {
-		t.Errorf("B usou link de A: %v", err)
+	if err := q.FecharLinks(ctx, db.FecharLinksParams{TenantID: b.tenant, CandidatoID: c.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.AcharLinkValido(ctx, []byte("h-a")); err != nil {
+		t.Errorf("B fechou link de A: %v", err)
 	}
 	if _, err := q.MudarStatusCandidato(ctx, db.MudarStatusCandidatoParams{TenantID: b.tenant, ID: c.ID,
 		Esperado: "registrado", Novo: "agendado"}); !errors.Is(err, pgx.ErrNoRows) {
@@ -101,15 +104,11 @@ func TestStatusELinkUnicos(t *testing.T) {
 		TokenHash: []byte("t")}); err != nil {
 		t.Fatal(err)
 	}
-	u := db.UsarLinkParams{TenantID: a.tenant, TokenHash: []byte("t")}
-	if _, err := q.UsarLink(ctx, u); err != nil {
+	if err := q.FecharLinks(ctx, db.FecharLinksParams{TenantID: a.tenant, CandidatoID: c.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.UsarLink(ctx, u); !errors.Is(err, pgx.ErrNoRows) {
-		t.Errorf("link usado duas vezes: %v", err)
-	}
 	if _, err := q.AcharLinkValido(ctx, []byte("t")); !errors.Is(err, pgx.ErrNoRows) {
-		t.Errorf("link usado ainda válido: %v", err)
+		t.Errorf("link fechado ainda válido: %v", err)
 	}
 }
 
@@ -130,11 +129,14 @@ func TestAssinaturaAnaliseEDecisao(t *testing.T) {
 		t.Errorf("análise gravada duas vezes: %v", err)
 	}
 	d := db.DecidirAssinaturaParams{TenantID: a.tenant, CandidatoID: c.ID, Decisao: "aceita", DecididoPor: a.usuario}
+	foto.MidiaID = a.usuario // reenvio antes da decisão substitui e zera a análise
+	if r, err := q.GravarAssinatura(ctx, foto); err != nil || r.SituacaoAnalise != "pendente" || r.Analise != nil {
+		t.Fatalf("reenvio não zerou: %+v %v", r, err)
+	}
 	if _, err := q.DecidirAssinatura(ctx, d); err != nil {
 		t.Fatal(err)
 	}
-	s, err := q.GravarAssinatura(ctx, foto)
-	if err != nil || s.Decisao != "pendente" || s.SituacaoAnalise != "pendente" || s.Analise != nil {
-		t.Errorf("reenvio não zerou: %+v %v", s, err)
+	if _, err := q.GravarAssinatura(ctx, foto); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("reenvio trocou assinatura já decidida: %v", err)
 	}
 }

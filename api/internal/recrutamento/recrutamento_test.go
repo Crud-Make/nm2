@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -179,8 +180,8 @@ func TestCandidatos_FluxoTenantEDecisao(t *testing.T) {
 	}{
 		{"/interview/nao-existe", png, http.StatusNotFound},
 		{criado.Link, []byte("texto"), http.StatusUnprocessableEntity},
-		{criado.Link, png, http.StatusAccepted},
-		{criado.Link, png, http.StatusNotFound},
+		{criado.Link, append([]byte("\x89PNG\r\n\x1a\n"), 1), http.StatusAccepted},
+		{criado.Link, png, http.StatusAccepted}, // reenvio pelo mesmo link substitui até a decisão
 	} {
 		if code := c.foto(t, f.link, f.dados); code != f.quer {
 			t.Fatalf("foto %q: %d, queria %d", f.link, code, f.quer)
@@ -194,13 +195,70 @@ func TestCandidatos_FluxoTenantEDecisao(t *testing.T) {
 	if w := c.chamar(t, "a-atendente", http.MethodGet, "/v1/candidatos/"+criado.ID+"/foto", nil); !bytes.Equal(w.Body.Bytes(), png) {
 		t.Fatalf("foto decifrada: %d", w.Code)
 	}
+	if n := c.arquivos(t); n != 1 {
+		t.Fatalf("foto antiga ficou no disco: %d arquivos", n)
+	}
 	c.rodar(t, criado.ID, []passo{
 		{"atendente aprova", "a-atendente", http.MethodPost, "/decisao", decisao("aprovado"), http.StatusForbidden},
 		{"aceitar assinatura", "a-atendente", http.MethodPost, "/assinatura", decisao("aceita"), http.StatusOK},
+	})
+	if code := c.foto(t, criado.Link, png); code != http.StatusNotFound {
+		t.Fatalf("link depois da decisão: %d", code)
+	}
+	c.rodar(t, criado.ID, []passo{
 		{"assinatura de novo", "a-atendente", http.MethodPost, "/assinatura", decisao("recusada"), http.StatusConflict},
 		{"admin aprova", "a-admin", http.MethodPost, "/decisao", decisao("aprovado"), http.StatusOK},
 		{"decidir de novo", "a-admin", http.MethodPost, "/decisao", decisao("rejeitado"), http.StatusConflict},
 	})
+	var n int
+	if err := c.pool.QueryRow(t.Context(), `SELECT count(*) FROM eventos WHERE nome = 'candidato.decidido.v1'
+		AND dados->>'candidatoId' = $1 AND dados::text NOT LIKE '%Ana%'`, criado.ID).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("eventos candidato.decidido.v1: %d %v", n, err)
+	}
+}
+
+// arquivos conta as fotos no MIDIA_DIR do teste.
+func (c cenario) arquivos(t *testing.T) int {
+	t.Helper()
+	n := 0
+	err := fs.WalkDir(c.s.raiz.FS(), ".", func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			n++
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Rota pública: o 11º envio do mesmo IP na hora dá 429 (x-limites, 10/hora por ip).
+func TestCandidatos_FotoLimitePorIP(t *testing.T) {
+	c := montar(t)
+	criado := c.cadastrar(t)
+	for i := 1; i <= 11; i++ {
+		quer := http.StatusAccepted
+		if i == 11 {
+			quer = http.StatusTooManyRequests
+		}
+		if code := c.foto(t, criado.Link, png); code != quer {
+			t.Fatalf("envio %d: %d, queria %d", i, code, quer)
+		}
+	}
+}
+
+// Foto de 8 MB exatos passa com o envelope multipart; um byte a mais é 413.
+func TestCandidatos_FotoNoLimite(t *testing.T) {
+	c := montar(t)
+	criado := c.cadastrar(t)
+	foto := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, fotoMaxima-8)...)
+	if code := c.foto(t, criado.Link, foto); code != http.StatusAccepted {
+		t.Fatalf("8 MB exatos: %d", code)
+	}
+	if code := c.foto(t, criado.Link, append(foto, 0)); code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("8 MB + 1: %d", code)
+	}
 }
 
 // Busca em nome e vaga sem diferença de caixa, % literal e página fora do fim vazia.

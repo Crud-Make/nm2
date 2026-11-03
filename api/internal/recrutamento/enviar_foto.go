@@ -34,7 +34,7 @@ func tipoFoto(dados []byte) (string, bool) {
 	return "", false
 }
 
-// EnviarFoto guarda a foto cifrada (tenant como dado associado), gasta o link e enfileira a análise na mesma transação.
+// EnviarFoto guarda a foto cifrada (tenant como dado associado), substitui a anterior até a decisão e enfileira a análise.
 func (s *Servico) EnviarFoto(ctx context.Context, token string, dados []byte) (Publico, error) {
 	mime, ok := tipoFoto(dados)
 	if !ok {
@@ -51,19 +51,7 @@ func (s *Servico) EnviarFoto(ctx context.Context, token string, dados []byte) (P
 	if err := s.gravarFoto(l.TenantID, midia, dados); err != nil {
 		return Publico{}, err
 	}
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
-		if _, err := q.UsarLink(ctx, db.UsarLinkParams{TenantID: l.TenantID, TokenHash: l.TokenHash}); err != nil {
-			return err
-		}
-		if _, err := q.GravarAssinatura(ctx, db.GravarAssinaturaParams{TenantID: l.TenantID, CandidatoID: c.ID, MidiaID: midia, Mime: mime}); err != nil {
-			return err
-		}
-		_, err := s.fila.InsertTx(ctx, tx, AnalisarArgs{
-			TenantID: l.TenantID.String(), CandidatoID: c.ID.String(), MidiaID: midia.String(),
-		}, nil)
-		return err
-	})
+	antiga, err := s.substituir(ctx, l.TenantID, c.ID, midia, mime)
 	if err != nil {
 		_ = s.raiz.Remove(caminhoFoto(l.TenantID, midia)) // a transação não confirmou; o arquivo fica órfão
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -71,7 +59,32 @@ func (s *Servico) EnviarFoto(ctx context.Context, token string, dados []byte) (P
 		}
 		return Publico{}, fmt.Errorf("gravar assinatura: %w", err)
 	}
+	if antiga.Valid {
+		_ = s.raiz.Remove(caminhoFoto(l.TenantID, antiga)) // foto substituída; sobra só o arquivo, sem registro
+	}
 	return Publico{Nome: c.Nome, Vaga: c.Vaga, FotoEnviada: true}, nil
+}
+
+// substituir grava a foto nova e enfileira a análise na mesma transação; devolve a foto antiga para apagar do disco.
+// Assinatura já decidida não troca (ErrNoRows): o link fecha na decisão.
+func (s *Servico) substituir(ctx context.Context, tenant, candidato, midia pgtype.UUID, mime string) (pgtype.UUID, error) {
+	var antiga pgtype.UUID
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		a, err := q.AcharAssinaturaParaTrocar(ctx, db.AcharAssinaturaParaTrocarParams{TenantID: tenant, CandidatoID: candidato})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		antiga = a.MidiaID
+		if _, err := q.GravarAssinatura(ctx, db.GravarAssinaturaParams{TenantID: tenant, CandidatoID: candidato, MidiaID: midia, Mime: mime}); err != nil {
+			return err
+		}
+		_, err = s.fila.InsertTx(ctx, tx, AnalisarArgs{
+			TenantID: tenant.String(), CandidatoID: candidato.String(), MidiaID: midia.String(),
+		}, nil)
+		return err
+	})
+	return antiga, err
 }
 
 func caminhoFoto(tenant, midia pgtype.UUID) string {

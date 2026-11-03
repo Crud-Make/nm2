@@ -11,11 +11,11 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// Corpos máximos do x-limites; a foto conta o envelope multipart.
+// Corpos máximos do x-limites; a foto de 8 MB exatos ganha 64 KB de folga para o envelope multipart.
 const (
 	corpoCadastro = 8192
 	corpoDecisao  = 1024
-	corpoFoto     = fotoMaxima
+	corpoFoto     = fotoMaxima + 64<<10
 )
 
 // Rotas devolve as rotas do contrato da spec 048 parte a.

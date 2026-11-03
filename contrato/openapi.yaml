@@ -9650,7 +9650,7 @@ paths:
       x-auth: publico
       x-papel: nenhum
       x-tenant: token-url
-      x-limites: { rate-limit: "10/hora por ip", corpo-max: 8388608, tipos: "jpeg, png e heic, pelo conteúdo" }
+      x-limites: { rate-limit: "10/hora por ip", corpo-max: 8454144, tipos: "jpeg, png e heic, pelo conteúdo; foto até 8 MB mais 64 KB de envelope multipart" }
       x-externos: [provedor de IA (decisão 010), pela fila]
       x-agente: nao
       x-agente-motivo: rota pública do candidato

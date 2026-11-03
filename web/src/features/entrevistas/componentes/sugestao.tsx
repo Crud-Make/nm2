@@ -50,7 +50,7 @@ function Aviso({ analise, foto }: { analise: AnaliseAssinatura | undefined; foto
   if (analise.situacao === "nao_analisada") {
     return (
       <p role="status" className="text-sm text-destructive">
-        A análise não foi feita: o teto de gasto da IA foi atingido.
+        A análise não foi feita. {analise.observacoes ?? "Confira a assinatura a olho."}
       </p>
     );
   }

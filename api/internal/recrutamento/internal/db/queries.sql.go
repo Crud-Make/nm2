@@ -39,6 +39,35 @@ func (q *Queries) AcharAssinatura(ctx context.Context, arg AcharAssinaturaParams
 	return i, err
 }
 
+const acharAssinaturaParaTrocar = `-- name: AcharAssinaturaParaTrocar :one
+SELECT id, tenant_id, candidato_id, midia_id, mime, analise, situacao_analise, decisao, decidido_por, decidido_em, criado_em FROM assinaturas_candidato WHERE tenant_id = $1 AND candidato_id = $2 FOR UPDATE
+`
+
+type AcharAssinaturaParaTrocarParams struct {
+	TenantID    pgtype.UUID
+	CandidatoID pgtype.UUID
+}
+
+// Trava a linha no reenvio: dois envios ao mesmo tempo não apagam a foto um do outro.
+func (q *Queries) AcharAssinaturaParaTrocar(ctx context.Context, arg AcharAssinaturaParaTrocarParams) (AssinaturasCandidato, error) {
+	row := q.db.QueryRow(ctx, acharAssinaturaParaTrocar, arg.TenantID, arg.CandidatoID)
+	var i AssinaturasCandidato
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.CandidatoID,
+		&i.MidiaID,
+		&i.Mime,
+		&i.Analise,
+		&i.SituacaoAnalise,
+		&i.Decisao,
+		&i.DecididoPor,
+		&i.DecididoEm,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const acharCandidato = `-- name: AcharCandidato :one
 SELECT id, tenant_id, nome, email, whatsapp_e164, vaga, notas, status, decidido_por, decidido_em, responsavel_id, criado_por, criado_em, atualizado_em FROM candidatos WHERE tenant_id = $1 AND id = $2
 `
@@ -272,6 +301,22 @@ func (q *Queries) EditarCandidato(ctx context.Context, arg EditarCandidatoParams
 	return i, err
 }
 
+const fecharLinks = `-- name: FecharLinks :exec
+UPDATE links_candidato SET usado_em = now()
+WHERE tenant_id = $1 AND candidato_id = $2 AND usado_em IS NULL
+`
+
+type FecharLinksParams struct {
+	TenantID    pgtype.UUID
+	CandidatoID pgtype.UUID
+}
+
+// Fecha os links do candidato na decisão: até lá o mesmo link reenvia a foto.
+func (q *Queries) FecharLinks(ctx context.Context, arg FecharLinksParams) error {
+	_, err := q.db.Exec(ctx, fecharLinks, arg.TenantID, arg.CandidatoID)
+	return err
+}
+
 const gravarAnalise = `-- name: GravarAnalise :one
 UPDATE assinaturas_candidato
 SET analise = $1, situacao_analise = $2
@@ -317,8 +362,8 @@ const gravarAssinatura = `-- name: GravarAssinatura :one
 INSERT INTO assinaturas_candidato (tenant_id, candidato_id, midia_id, mime)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (tenant_id, candidato_id) DO UPDATE
-SET midia_id = EXCLUDED.midia_id, mime = EXCLUDED.mime, analise = NULL, situacao_analise = 'pendente',
-    decisao = 'pendente', decidido_por = NULL, decidido_em = NULL, criado_em = now()
+SET midia_id = EXCLUDED.midia_id, mime = EXCLUDED.mime, analise = NULL, situacao_analise = 'pendente', criado_em = now()
+WHERE assinaturas_candidato.decisao = 'pendente'
 RETURNING id, tenant_id, candidato_id, midia_id, mime, analise, situacao_analise, decisao, decidido_por, decidido_em, criado_em
 `
 
@@ -329,7 +374,7 @@ type GravarAssinaturaParams struct {
 	Mime        string
 }
 
-// Reenvio substitui a foto e zera análise e decisão.
+// Reenvio substitui a foto e zera a análise enquanto a assinatura não foi decidida.
 func (q *Queries) GravarAssinatura(ctx context.Context, arg GravarAssinaturaParams) (AssinaturasCandidato, error) {
 	row := q.db.QueryRow(ctx, gravarAssinatura,
 		arg.TenantID,
@@ -456,33 +501,6 @@ func (q *Queries) MudarStatusCandidato(ctx context.Context, arg MudarStatusCandi
 		&i.CriadoPor,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
-	)
-	return i, err
-}
-
-const usarLink = `-- name: UsarLink :one
-UPDATE links_candidato SET usado_em = now()
-WHERE tenant_id = $1 AND token_hash = $2 AND usado_em IS NULL AND expira_em > now()
-RETURNING id, tenant_id, candidato_id, token_hash, expira_em, usado_em, criado_em
-`
-
-type UsarLinkParams struct {
-	TenantID  pgtype.UUID
-	TokenHash []byte
-}
-
-// Marca o uso de forma atômica: duas submissões do mesmo link, só uma vence.
-func (q *Queries) UsarLink(ctx context.Context, arg UsarLinkParams) (LinksCandidato, error) {
-	row := q.db.QueryRow(ctx, usarLink, arg.TenantID, arg.TokenHash)
-	var i LinksCandidato
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.CandidatoID,
-		&i.TokenHash,
-		&i.ExpiraEm,
-		&i.UsadoEm,
-		&i.CriadoEm,
 	)
 	return i, err
 }

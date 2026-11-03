@@ -184,10 +184,16 @@ describe("detalhe e decisão", () => {
     expect(screen.queryByRole("button", { name: "Aceitar assinatura" })).toBeNull();
   });
 
-  it("avisa quando a análise não foi feita por teto de gasto", async () => {
-    abrir(false, { ...DETALHE, analise: { situacao: "nao_analisada" } });
+  it("mostra o motivo real quando a análise não foi feita", async () => {
+    abrir(false, {
+      ...DETALHE,
+      analise: {
+        situacao: "nao_analisada",
+        observacoes: "O limite do mês da IA acabou; confira a assinatura a olho.",
+      },
+    });
     fireEvent.click(await screen.findByText("Maria Souza"));
-    expect(await screen.findByText(/teto de gasto da IA/)).toBeTruthy();
+    expect(await screen.findByText(/O limite do mês da IA acabou/)).toBeTruthy();
   });
 
   it("só admin aprova ou rejeita o candidato", async () => {
