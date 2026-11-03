@@ -5,6 +5,7 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 import { useCandidato } from "../api/candidatos";
 import { STATUS, classeDoStatus, type CandidatoDetalhe } from "../rotulos";
 import { DecisaoDoCandidato } from "./decisao";
+import { SecaoDaEntrevista } from "./entrevista";
 import { Linha } from "./linha";
 import { Painel } from "./painel";
 import { Sugestao } from "./sugestao";
@@ -49,6 +50,7 @@ function Corpo({ candidato, admin }: { candidato: CandidatoDetalhe; admin: boole
         {candidato.notas !== undefined && <Linha termo="Notas" valor={candidato.notas} />}
       </dl>
       <Sugestao candidato={candidato} />
+      <SecaoDaEntrevista candidato={candidato} />
       <DecisaoDoCandidato candidato={candidato} admin={admin} />
     </>
   );
