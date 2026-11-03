@@ -8109,6 +8109,7 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/CorpoModeloBarema" }
+            example: { nome: "Aposentadoria por idade", area: previdenciario, itens: ["RG", "CNIS"] }
       responses:
         "200":
           description: Editado
