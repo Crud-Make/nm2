@@ -1,4 +1,4 @@
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CHAVE_AMBIENTE, lerAmbiente, useAmbiente } from "./use-ambiente";
@@ -27,5 +27,12 @@ describe("useAmbiente", () => {
     const { result } = renderHook(useAmbiente);
     expect(result.current.ambiente).toBe("juridico");
     expect(() => result.current.trocar("empresarial")).not.toThrow();
+  });
+
+  it("a troca chega no painel que já está aberto", () => {
+    const menu = renderHook(useAmbiente);
+    const painel = renderHook(useAmbiente);
+    act(() => menu.result.current.trocar("empresarial"));
+    expect(painel.result.current.ambiente).toBe("empresarial");
   });
 });
