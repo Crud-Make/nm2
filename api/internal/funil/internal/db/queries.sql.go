@@ -353,6 +353,20 @@ func (q *Queries) GuardarParecer(ctx context.Context, arg GuardarParecerParams) 
 	return err
 }
 
+const limparPareceresAntigos = `-- name: LimparPareceresAntigos :execrows
+DELETE FROM pareceres_contato
+WHERE id IN (SELECT p.id FROM pareceres_contato p WHERE p.id < uuidv7(- interval '30 days') ORDER BY p.id LIMIT 1000)
+`
+
+// Exceção ao filtro de tenant: limpeza de 30 dias (spec 036, Dados), em lotes pelo id (uuidv7 cresce com o tempo); repetir até 0.
+func (q *Queries) LimparPareceresAntigos(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, limparPareceresAntigos)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listarCartoes = `-- name: ListarCartoes :many
 SELECT c.etapa_id, c.etapa_desde, ct.id AS contato_id, ct.nome, ct.id_externo,
        cv.id AS conversa_id, cv.assumida_por, u.nome AS responsavel_nome
