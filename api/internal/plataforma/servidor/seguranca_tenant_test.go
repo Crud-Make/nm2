@@ -48,6 +48,10 @@ var fabricas = map[string]fabrica{
 	"/v1/audiencias/{id}":             audienciaDoB,
 	"/v1/audiencias/{id}/barema":      audienciaDoB,
 	"/v1/itens-barema-audiencia/{id}": itemBaremaDoB,
+	// Spec 033-B: testemunha e contatos do B dão 404 antes de ler o corpo.
+	"/v1/audiencias/{id}/testemunhas": audienciaDoB,
+	"/v1/testemunhas/{id}":            testemunhaDoB,
+	"/v1/testemunhas/{id}/contatos":   testemunhaDoB,
 	// Spec 045-A: tarefa do B dá 404 igual à inexistente, antes de ler o corpo.
 	"/v1/tarefas/{id}":             tarefaDoB,
 	"/v1/tarefas/{id}/status":      tarefaDoB,
