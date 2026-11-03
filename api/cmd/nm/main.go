@@ -177,13 +177,13 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 	if m.chaveCPF, err = montarChaveCPF(cfg); err != nil {
 		return modulos{}, err
 	}
+	if m.captacao, err = montarCaptacao(cfg, pool, m.conversas); err != nil {
+		return modulos{}, err
+	}
 	m.turno, m.agentes = montarAgentes(cfg, pool, e, m)
 	m.conversas.QuandoAssumir(agente.CancelarAoAssumir)     // assumir cancela o retorno agendado (spec 028, cenário 10)
 	m.conversas.QuandoPassar(agente.FecharConsultaAoPassar) // passar ao humano fecha a consulta aberta (spec 021)
 	if m.conexoes, err = montarConexoes(cfg, pool, e, m.conversas, m.agenda); err != nil {
-		return modulos{}, err
-	}
-	if m.captacao, err = montarCaptacao(cfg, pool, m.conversas); err != nil {
 		return modulos{}, err
 	}
 	if m.automacao, err = montarAutomacao(pool, m.conversas); err != nil {
