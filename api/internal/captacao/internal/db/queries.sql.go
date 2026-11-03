@@ -595,25 +595,33 @@ func (q *Queries) InserirEntregasWebhook(ctx context.Context, arg InserirEntrega
 }
 
 const linkUtmPorCodigo = `-- name: LinkUtmPorCodigo :one
-SELECT id, tenant_id, codigo, utm_source, utm_medium, utm_campaign, utm_term, utm_content, whatsapp_e164, criado_por, criado_em FROM links_utm WHERE codigo = $1
+SELECT l.id, l.tenant_id, l.codigo, l.utm_source, l.utm_medium, l.utm_campaign, l.utm_term, l.utm_content, l.whatsapp_e164, l.criado_por, l.criado_em, t.nome AS nome_escritorio
+FROM links_utm l JOIN tenants t ON t.id = l.tenant_id
+WHERE l.codigo = $1
 `
 
+type LinkUtmPorCodigoRow struct {
+	LinksUtm       LinksUtm
+	NomeEscritorio string
+}
+
 // Exceção ao filtro de tenant: rota pública /track, o tenant sai do codigo (UNIQUE global). Não devolve segredo.
-func (q *Queries) LinkUtmPorCodigo(ctx context.Context, codigo string) (LinksUtm, error) {
+func (q *Queries) LinkUtmPorCodigo(ctx context.Context, codigo string) (LinkUtmPorCodigoRow, error) {
 	row := q.db.QueryRow(ctx, linkUtmPorCodigo, codigo)
-	var i LinksUtm
+	var i LinkUtmPorCodigoRow
 	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.Codigo,
-		&i.UtmSource,
-		&i.UtmMedium,
-		&i.UtmCampaign,
-		&i.UtmTerm,
-		&i.UtmContent,
-		&i.WhatsappE164,
-		&i.CriadoPor,
-		&i.CriadoEm,
+		&i.LinksUtm.ID,
+		&i.LinksUtm.TenantID,
+		&i.LinksUtm.Codigo,
+		&i.LinksUtm.UtmSource,
+		&i.LinksUtm.UtmMedium,
+		&i.LinksUtm.UtmCampaign,
+		&i.LinksUtm.UtmTerm,
+		&i.LinksUtm.UtmContent,
+		&i.LinksUtm.WhatsappE164,
+		&i.LinksUtm.CriadoPor,
+		&i.LinksUtm.CriadoEm,
+		&i.NomeEscritorio,
 	)
 	return i, err
 }
