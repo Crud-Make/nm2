@@ -99,6 +99,62 @@ func (q *Queries) AcharCandidato(ctx context.Context, arg AcharCandidatoParams) 
 	return i, err
 }
 
+const acharConvite = `-- name: AcharConvite :one
+SELECT id, tenant_id, entrevista_id, template, mensagem_id_meta, situacao, motivo, enviado_em, criado_em FROM convites_entrevista WHERE tenant_id = $1 AND entrevista_id = $2
+`
+
+type AcharConviteParams struct {
+	TenantID     pgtype.UUID
+	EntrevistaID pgtype.UUID
+}
+
+func (q *Queries) AcharConvite(ctx context.Context, arg AcharConviteParams) (ConvitesEntrevistum, error) {
+	row := q.db.QueryRow(ctx, acharConvite, arg.TenantID, arg.EntrevistaID)
+	var i ConvitesEntrevistum
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.EntrevistaID,
+		&i.Template,
+		&i.MensagemIDMeta,
+		&i.Situacao,
+		&i.Motivo,
+		&i.EnviadoEm,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const acharEntrevista = `-- name: AcharEntrevista :one
+SELECT id, tenant_id, candidato_id, inicio, fim, link_reuniao, tarefa_id, transcricao, avaliacao, nota_geral, situacao_avaliacao, criado_por, criado_em FROM entrevistas WHERE tenant_id = $1 AND id = $2
+`
+
+type AcharEntrevistaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) AcharEntrevista(ctx context.Context, arg AcharEntrevistaParams) (Entrevista, error) {
+	row := q.db.QueryRow(ctx, acharEntrevista, arg.TenantID, arg.ID)
+	var i Entrevista
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.CandidatoID,
+		&i.Inicio,
+		&i.Fim,
+		&i.LinkReuniao,
+		&i.TarefaID,
+		&i.Transcricao,
+		&i.Avaliacao,
+		&i.NotaGeral,
+		&i.SituacaoAvaliacao,
+		&i.CriadoPor,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const acharLinkValido = `-- name: AcharLinkValido :one
 SELECT id, tenant_id, candidato_id, token_hash, expira_em, usado_em, criado_em FROM links_candidato WHERE token_hash = $1 AND usado_em IS NULL AND expira_em > now()
 `
@@ -182,6 +238,82 @@ func (q *Queries) CriarCandidato(ctx context.Context, arg CriarCandidatoParams) 
 		&i.CriadoPor,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const criarConvite = `-- name: CriarConvite :one
+INSERT INTO convites_entrevista (tenant_id, entrevista_id, template)
+VALUES ($1, $2, $3)
+ON CONFLICT (tenant_id, entrevista_id) DO NOTHING
+RETURNING id, tenant_id, entrevista_id, template, mensagem_id_meta, situacao, motivo, enviado_em, criado_em
+`
+
+type CriarConviteParams struct {
+	TenantID     pgtype.UUID
+	EntrevistaID pgtype.UUID
+	Template     string
+}
+
+// Convite repetido não cria outro: sem linha, o caso de uso lê o existente com AcharConvite.
+func (q *Queries) CriarConvite(ctx context.Context, arg CriarConviteParams) (ConvitesEntrevistum, error) {
+	row := q.db.QueryRow(ctx, criarConvite, arg.TenantID, arg.EntrevistaID, arg.Template)
+	var i ConvitesEntrevistum
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.EntrevistaID,
+		&i.Template,
+		&i.MensagemIDMeta,
+		&i.Situacao,
+		&i.Motivo,
+		&i.EnviadoEm,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const criarEntrevista = `-- name: CriarEntrevista :one
+INSERT INTO entrevistas (tenant_id, candidato_id, inicio, fim, link_reuniao, tarefa_id, criado_por)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, tenant_id, candidato_id, inicio, fim, link_reuniao, tarefa_id, transcricao, avaliacao, nota_geral, situacao_avaliacao, criado_por, criado_em
+`
+
+type CriarEntrevistaParams struct {
+	TenantID    pgtype.UUID
+	CandidatoID pgtype.UUID
+	Inicio      pgtype.Timestamptz
+	Fim         pgtype.Timestamptz
+	LinkReuniao string
+	TarefaID    pgtype.UUID
+	CriadoPor   pgtype.UUID
+}
+
+func (q *Queries) CriarEntrevista(ctx context.Context, arg CriarEntrevistaParams) (Entrevista, error) {
+	row := q.db.QueryRow(ctx, criarEntrevista,
+		arg.TenantID,
+		arg.CandidatoID,
+		arg.Inicio,
+		arg.Fim,
+		arg.LinkReuniao,
+		arg.TarefaID,
+		arg.CriadoPor,
+	)
+	var i Entrevista
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.CandidatoID,
+		&i.Inicio,
+		&i.Fim,
+		&i.LinkReuniao,
+		&i.TarefaID,
+		&i.Transcricao,
+		&i.Avaliacao,
+		&i.NotaGeral,
+		&i.SituacaoAvaliacao,
+		&i.CriadoPor,
+		&i.CriadoEm,
 	)
 	return i, err
 }
@@ -399,6 +531,84 @@ func (q *Queries) GravarAssinatura(ctx context.Context, arg GravarAssinaturaPara
 	return i, err
 }
 
+const gravarAvaliacao = `-- name: GravarAvaliacao :one
+UPDATE entrevistas
+SET avaliacao = $1, nota_geral = $2, situacao_avaliacao = $3
+WHERE tenant_id = $4 AND id = $5 AND situacao_avaliacao IN ('pendente', 'falhou')
+RETURNING id, tenant_id, candidato_id, inicio, fim, link_reuniao, tarefa_id, transcricao, avaliacao, nota_geral, situacao_avaliacao, criado_por, criado_em
+`
+
+type GravarAvaliacaoParams struct {
+	Avaliacao []byte
+	NotaGeral pgtype.Numeric
+	Situacao  string
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+// Resultado da IA (pronta com avaliação e nota; falhou com os dois nulos); depois de pronta não regrava (job roda duas vezes).
+func (q *Queries) GravarAvaliacao(ctx context.Context, arg GravarAvaliacaoParams) (Entrevista, error) {
+	row := q.db.QueryRow(ctx, gravarAvaliacao,
+		arg.Avaliacao,
+		arg.NotaGeral,
+		arg.Situacao,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i Entrevista
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.CandidatoID,
+		&i.Inicio,
+		&i.Fim,
+		&i.LinkReuniao,
+		&i.TarefaID,
+		&i.Transcricao,
+		&i.Avaliacao,
+		&i.NotaGeral,
+		&i.SituacaoAvaliacao,
+		&i.CriadoPor,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const gravarTranscricao = `-- name: GravarTranscricao :one
+UPDATE entrevistas
+SET transcricao = $1, avaliacao = NULL, nota_geral = NULL, situacao_avaliacao = 'pendente'
+WHERE tenant_id = $2 AND id = $3
+RETURNING id, tenant_id, candidato_id, inicio, fim, link_reuniao, tarefa_id, transcricao, avaliacao, nota_geral, situacao_avaliacao, criado_por, criado_em
+`
+
+type GravarTranscricaoParams struct {
+	Transcricao pgtype.Text
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+}
+
+// Nova transcrição zera a avaliação: ela valia para o texto anterior.
+func (q *Queries) GravarTranscricao(ctx context.Context, arg GravarTranscricaoParams) (Entrevista, error) {
+	row := q.db.QueryRow(ctx, gravarTranscricao, arg.Transcricao, arg.TenantID, arg.ID)
+	var i Entrevista
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.CandidatoID,
+		&i.Inicio,
+		&i.Fim,
+		&i.LinkReuniao,
+		&i.TarefaID,
+		&i.Transcricao,
+		&i.Avaliacao,
+		&i.NotaGeral,
+		&i.SituacaoAvaliacao,
+		&i.CriadoPor,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const listarCandidatos = `-- name: ListarCandidatos :many
 SELECT id, tenant_id, nome, email, whatsapp_e164, vaga, notas, status, decidido_por, decidido_em, responsavel_id, criado_por, criado_em, atualizado_em FROM candidatos
 WHERE tenant_id = $1 AND ($2::text IS NULL OR status = $2)
@@ -457,6 +667,183 @@ func (q *Queries) ListarCandidatos(ctx context.Context, arg ListarCandidatosPara
 	return items, nil
 }
 
+const listarConvitesCandidato = `-- name: ListarConvitesCandidato :many
+SELECT ce.id, ce.tenant_id, ce.entrevista_id, ce.template, ce.mensagem_id_meta, ce.situacao, ce.motivo, ce.enviado_em, ce.criado_em FROM convites_entrevista ce
+JOIN entrevistas e ON e.tenant_id = ce.tenant_id AND e.id = ce.entrevista_id
+WHERE ce.tenant_id = $1 AND e.candidato_id = $2
+`
+
+type ListarConvitesCandidatoParams struct {
+	TenantID    pgtype.UUID
+	CandidatoID pgtype.UUID
+}
+
+// Convites das entrevistas do candidato, para o detalhe sem uma query por entrevista.
+func (q *Queries) ListarConvitesCandidato(ctx context.Context, arg ListarConvitesCandidatoParams) ([]ConvitesEntrevistum, error) {
+	rows, err := q.db.Query(ctx, listarConvitesCandidato, arg.TenantID, arg.CandidatoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ConvitesEntrevistum
+	for rows.Next() {
+		var i ConvitesEntrevistum
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.EntrevistaID,
+			&i.Template,
+			&i.MensagemIDMeta,
+			&i.Situacao,
+			&i.Motivo,
+			&i.EnviadoEm,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarEntrevistasCandidato = `-- name: ListarEntrevistasCandidato :many
+SELECT id, tenant_id, candidato_id, inicio, fim, link_reuniao, tarefa_id, transcricao, avaliacao, nota_geral, situacao_avaliacao, criado_por, criado_em FROM entrevistas WHERE tenant_id = $1 AND candidato_id = $2
+ORDER BY inicio DESC, id DESC
+`
+
+type ListarEntrevistasCandidatoParams struct {
+	TenantID    pgtype.UUID
+	CandidatoID pgtype.UUID
+}
+
+func (q *Queries) ListarEntrevistasCandidato(ctx context.Context, arg ListarEntrevistasCandidatoParams) ([]Entrevista, error) {
+	rows, err := q.db.Query(ctx, listarEntrevistasCandidato, arg.TenantID, arg.CandidatoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Entrevista
+	for rows.Next() {
+		var i Entrevista
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.CandidatoID,
+			&i.Inicio,
+			&i.Fim,
+			&i.LinkReuniao,
+			&i.TarefaID,
+			&i.Transcricao,
+			&i.Avaliacao,
+			&i.NotaGeral,
+			&i.SituacaoAvaliacao,
+			&i.CriadoPor,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const marcarAvaliacaoPendente = `-- name: MarcarAvaliacaoPendente :one
+UPDATE entrevistas SET avaliacao = NULL, nota_geral = NULL, situacao_avaliacao = 'pendente'
+WHERE tenant_id = $1 AND id = $2 AND transcricao IS NOT NULL
+RETURNING id, tenant_id, candidato_id, inicio, fim, link_reuniao, tarefa_id, transcricao, avaliacao, nota_geral, situacao_avaliacao, criado_por, criado_em
+`
+
+type MarcarAvaliacaoPendenteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Pedido de avaliação: só com transcrição gravada; o job grava o resultado com GravarAvaliacao.
+func (q *Queries) MarcarAvaliacaoPendente(ctx context.Context, arg MarcarAvaliacaoPendenteParams) (Entrevista, error) {
+	row := q.db.QueryRow(ctx, marcarAvaliacaoPendente, arg.TenantID, arg.ID)
+	var i Entrevista
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.CandidatoID,
+		&i.Inicio,
+		&i.Fim,
+		&i.LinkReuniao,
+		&i.TarefaID,
+		&i.Transcricao,
+		&i.Avaliacao,
+		&i.NotaGeral,
+		&i.SituacaoAvaliacao,
+		&i.CriadoPor,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const marcarConviteEnviado = `-- name: MarcarConviteEnviado :one
+UPDATE convites_entrevista SET situacao = 'enviado', mensagem_id_meta = $1, enviado_em = now(), motivo = NULL
+WHERE tenant_id = $2 AND entrevista_id = $3 AND situacao = 'na_fila'
+RETURNING id, tenant_id, entrevista_id, template, mensagem_id_meta, situacao, motivo, enviado_em, criado_em
+`
+
+type MarcarConviteEnviadoParams struct {
+	MensagemIDMeta pgtype.Text
+	TenantID       pgtype.UUID
+	EntrevistaID   pgtype.UUID
+}
+
+func (q *Queries) MarcarConviteEnviado(ctx context.Context, arg MarcarConviteEnviadoParams) (ConvitesEntrevistum, error) {
+	row := q.db.QueryRow(ctx, marcarConviteEnviado, arg.MensagemIDMeta, arg.TenantID, arg.EntrevistaID)
+	var i ConvitesEntrevistum
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.EntrevistaID,
+		&i.Template,
+		&i.MensagemIDMeta,
+		&i.Situacao,
+		&i.Motivo,
+		&i.EnviadoEm,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const marcarConviteFalhou = `-- name: MarcarConviteFalhou :one
+UPDATE convites_entrevista SET situacao = 'falhou', motivo = $1
+WHERE tenant_id = $2 AND entrevista_id = $3 AND situacao = 'na_fila'
+RETURNING id, tenant_id, entrevista_id, template, mensagem_id_meta, situacao, motivo, enviado_em, criado_em
+`
+
+type MarcarConviteFalhouParams struct {
+	Motivo       pgtype.Text
+	TenantID     pgtype.UUID
+	EntrevistaID pgtype.UUID
+}
+
+func (q *Queries) MarcarConviteFalhou(ctx context.Context, arg MarcarConviteFalhouParams) (ConvitesEntrevistum, error) {
+	row := q.db.QueryRow(ctx, marcarConviteFalhou, arg.Motivo, arg.TenantID, arg.EntrevistaID)
+	var i ConvitesEntrevistum
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.EntrevistaID,
+		&i.Template,
+		&i.MensagemIDMeta,
+		&i.Situacao,
+		&i.Motivo,
+		&i.EnviadoEm,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const mudarStatusCandidato = `-- name: MudarStatusCandidato :one
 UPDATE candidatos
 SET status = $1,
@@ -503,4 +890,84 @@ func (q *Queries) MudarStatusCandidato(ctx context.Context, arg MudarStatusCandi
 		&i.AtualizadoEm,
 	)
 	return i, err
+}
+
+const mudarStatusCandidatoDe = `-- name: MudarStatusCandidatoDe :one
+
+UPDATE candidatos SET status = $1, atualizado_em = now()
+WHERE tenant_id = $2 AND id = $3 AND status = ANY($4::text[])
+RETURNING id, tenant_id, nome, email, whatsapp_e164, vaga, notas, status, decidido_por, decidido_em, responsavel_id, criado_por, criado_em, atualizado_em
+`
+
+type MudarStatusCandidatoDeParams struct {
+	Novo      string
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	Esperados []string
+}
+
+// Spec 048 partes b e c.
+// Muda o status só se ainda está num dos esperados (ex.: agendar de registrado ou agendado); sem linha → 409.
+func (q *Queries) MudarStatusCandidatoDe(ctx context.Context, arg MudarStatusCandidatoDeParams) (Candidato, error) {
+	row := q.db.QueryRow(ctx, mudarStatusCandidatoDe,
+		arg.Novo,
+		arg.TenantID,
+		arg.ID,
+		arg.Esperados,
+	)
+	var i Candidato
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Nome,
+		&i.Email,
+		&i.WhatsappE164,
+		&i.Vaga,
+		&i.Notas,
+		&i.Status,
+		&i.DecididoPor,
+		&i.DecididoEm,
+		&i.ResponsavelID,
+		&i.CriadoPor,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const notasCandidatos = `-- name: NotasCandidatos :many
+SELECT DISTINCT ON (candidato_id) candidato_id, nota_geral::numeric AS nota_geral FROM entrevistas
+WHERE tenant_id = $1 AND candidato_id = ANY($2::uuid[]) AND situacao_avaliacao = 'pronta'
+ORDER BY candidato_id, inicio DESC, id DESC
+`
+
+type NotasCandidatosParams struct {
+	TenantID     pgtype.UUID
+	CandidatoIds []pgtype.UUID
+}
+
+type NotasCandidatosRow struct {
+	CandidatoID pgtype.UUID
+	NotaGeral   pgtype.Numeric
+}
+
+// Nota da última avaliação pronta de cada candidato da página da lista (uma query, sem for).
+func (q *Queries) NotasCandidatos(ctx context.Context, arg NotasCandidatosParams) ([]NotasCandidatosRow, error) {
+	rows, err := q.db.Query(ctx, notasCandidatos, arg.TenantID, arg.CandidatoIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NotasCandidatosRow
+	for rows.Next() {
+		var i NotasCandidatosRow
+		if err := rows.Scan(&i.CandidatoID, &i.NotaGeral); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
