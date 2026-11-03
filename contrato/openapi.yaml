@@ -46,10 +46,12 @@ components:
         templateConfirmacao: { type: [string, "null"], maxLength: 512, description: "nome do template aprovado (spec 009) usado fora da janela de 24 h; nulo = sem" }
     HorarioAgendar:
       type: object
-      required: [inicio, fim, rotulo, preferido]
+      required: [inicio, fim, dia, hora, rotulo, preferido]
       properties:
         inicio: { type: string, format: date-time }
         fim: { type: string, format: date-time }
+        dia: { type: string, description: "agrupador em America/Sao_Paulo, ex.: qui, 25/09" }
+        hora: { type: string, description: "HH:MM em America/Sao_Paulo" }
         rotulo: { type: string, description: "por extenso em America/Sao_Paulo, ex.: quinta-feira, 25/09, às 14h" }
         preferido: { type: boolean }
     Eu:
