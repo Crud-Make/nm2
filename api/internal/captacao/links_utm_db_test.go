@@ -1,6 +1,7 @@
 package captacao
 
 import (
+	"crypto/rand"
 	"errors"
 	"testing"
 
@@ -12,8 +13,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
-// escritorioComLink cria um escritório, um contato e um link UTM só deste teste.
-func escritorioComLink(t *testing.T, pool *pgxpool.Pool, codigo string) (tenant, contato pgtype.UUID, link db.LinksUtm) {
+// escritorioComLink cria um escritório, um contato e um link UTM (código sorteado) só deste teste.
+func escritorioComLink(t *testing.T, pool *pgxpool.Pool) (tenant, contato pgtype.UUID, link db.LinksUtm) {
 	t.Helper()
 	ctx := t.Context()
 	if err := pool.QueryRow(ctx, `INSERT INTO tenants (nome) VALUES ('Escritório') RETURNING id`).Scan(&tenant); err != nil {
@@ -24,7 +25,7 @@ func escritorioComLink(t *testing.T, pool *pgxpool.Pool, codigo string) (tenant,
 		t.Fatal(err)
 	}
 	link, err := db.New(pool).CriarLinkUtm(ctx, db.CriarLinkUtmParams{
-		TenantID: tenant, Codigo: codigo, UtmSource: "instagram",
+		TenantID: tenant, Codigo: rand.Text(), UtmSource: "instagram",
 		UtmCampaign: pgtype.Text{String: "maio", Valid: true}, WhatsappE164: "+5511999998888", CriadoPor: "ia"})
 	if err != nil {
 		t.Fatal(err)
@@ -36,8 +37,8 @@ func TestLinksUtm_TenantNaoLeNemGravaNoOutro(t *testing.T) {
 	pool := testebanco.Pool(t)
 	q := db.New(pool)
 	ctx := t.Context()
-	a, contatoA, linkA := escritorioComLink(t, pool, "codigoA1")
-	b, _, linkB := escritorioComLink(t, pool, "codigoB1")
+	a, contatoA, linkA := escritorioComLink(t, pool)
+	b, _, linkB := escritorioComLink(t, pool)
 
 	if err := q.RegistrarCliqueUtm(ctx, db.RegistrarCliqueUtmParams{TenantID: b, LinkID: linkB.ID, IpHash: []byte{1}}); err != nil {
 		t.Fatal(err)
@@ -55,7 +56,7 @@ func TestLinksUtm_TenantNaoLeNemGravaNoOutro(t *testing.T) {
 	if n, err := q.GravarOrigemContato(ctx, db.GravarOrigemContatoParams{TenantID: a, ContatoID: contatoA, LinkID: linkB.ID}); err != nil || n != 0 {
 		t.Fatalf("A gravou origem com link do B: %d %v", n, err)
 	}
-	if l, err := q.LinkUtmPorCodigo(ctx, "codigoB1"); err != nil || l.LinksUtm.TenantID != b || l.NomeEscritorio != "Escritório" {
+	if l, err := q.LinkUtmPorCodigo(ctx, linkB.Codigo); err != nil || l.LinksUtm.TenantID != b || l.NomeEscritorio != "Escritório" {
 		t.Fatalf("código não achou o tenant dono: %v %v", l, err)
 	}
 	if _, err := q.LinkUtmPorCodigo(ctx, "inexiste"); !errors.Is(err, pgx.ErrNoRows) {
@@ -67,7 +68,7 @@ func TestOrigemContato_PrimeiraVence(t *testing.T) {
 	pool := testebanco.Pool(t)
 	q := db.New(pool)
 	ctx := t.Context()
-	a, contato, link := escritorioComLink(t, pool, "codigoP1")
+	a, contato, link := escritorioComLink(t, pool)
 	p := db.GravarOrigemContatoParams{TenantID: a, ContatoID: contato, LinkID: link.ID}
 	if n, err := q.GravarOrigemContato(ctx, p); err != nil || n != 1 {
 		t.Fatalf("primeira origem: %d %v", n, err)
