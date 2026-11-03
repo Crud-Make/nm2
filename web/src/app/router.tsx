@@ -28,6 +28,7 @@ import { decisaoDaProposta, faixaDaConversa } from "./juntar-propostas";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
 import { autenticada, convite, login, raiz } from "./rota-autenticada";
 import { rotasDoEmpresarial } from "./rotas-do-empresarial";
+import { entrevistaPublica, rotasDeEntrevistas } from "./rotas-de-entrevistas";
 import { rotasDoJuridico } from "./rotas-do-juridico";
 
 const inicio = createRoute({
@@ -223,6 +224,7 @@ export function criarRouter(queryClient: QueryClient) {
     routeTree: raiz.addChildren([
       login,
       convite,
+      entrevistaPublica,
       autenticada.addChildren([
         inicio,
         caixa,
@@ -239,6 +241,7 @@ export function criarRouter(queryClient: QueryClient) {
         agenda,
         ...rotasDoJuridico,
         ...rotasDoEmpresarial,
+        ...rotasDeEntrevistas,
       ]),
     ]),
     context: { queryClient },
