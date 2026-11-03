@@ -66,6 +66,13 @@ func TestTrackContaCliqueGravaOrigemEIsolaTenant(t *testing.T) {
 	if len(lista.Itens) != 0 {
 		t.Fatalf("B viu link do A: %+v", lista.Itens)
 	}
+	conferirEnvioTrack(t, a, l.Codigo)
+}
+
+// conferirEnvioTrack cobre os cenários 14, 16 e 17: validação, contato com origem só no tenant do link e 429.
+func conferirEnvioTrack(t *testing.T, a ambiente, codigo string) {
+	t.Helper()
+	l := linkUtmJSON{Codigo: codigo}
 	enviar := func(corpo string) int {
 		return a.chamar(t, http.MethodPost, "/v1/publico/track/"+l.Codigo, "", "application/json", []byte(corpo)).Code
 	}
@@ -84,11 +91,12 @@ func TestTrackContaCliqueGravaOrigemEIsolaTenant(t *testing.T) {
 	if red.Redirect != "https://wa.me/5575998765432" {
 		t.Errorf("redirect = %q", red.Redirect)
 	}
-	var tenant, campanha string
-	err := a.pool.QueryRow(t.Context(), `SELECT c.tenant_id::text, o.utm_campaign FROM contatos c
-		JOIN origens_contato o ON o.contato_id = c.id WHERE c.id_externo = '5575988887777'`).Scan(&tenant, &campanha)
-	if err != nil || tenant != a.tenantA.String() || campanha != "nov" {
-		t.Fatalf("origem = %q %q %v", tenant, campanha, err)
+	var noA, noB int
+	err := a.pool.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE c.tenant_id = $1 AND o.utm_campaign = 'nov'),
+		count(*) FILTER (WHERE c.tenant_id = $2) FROM contatos c JOIN origens_contato o ON o.contato_id = c.id
+		WHERE c.id_externo = '5575988887777' AND c.tenant_id IN ($1, $2)`, a.tenantA, a.tenantB).Scan(&noA, &noB)
+	if err != nil || noA != 1 || noB != 0 {
+		t.Fatalf("contato com origem: A=%d B=%d %v", noA, noB, err)
 	}
 	for range 7 {
 		enviar(`{"nome":"Ana","whatsapp":"75988887777"}`)

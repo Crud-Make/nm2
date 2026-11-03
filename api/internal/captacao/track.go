@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -13,9 +14,12 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/contato"
 )
 
+// formatoCodigo é o mesmo CHECK da 0103.
+var formatoCodigo = regexp.MustCompile(`^[A-Za-z0-9_-]{6,32}$`)
+
 // AbrirTrack acha o link pelo código, conta o clique (um por IP por link a cada 30 min) e devolve o nome do escritório.
 func (m *Modulo) AbrirTrack(ctx context.Context, codigo, ip string) (string, error) {
-	link, err := m.linkPorCodigo(ctx, codigo)
+	link, nome, err := m.linkPorCodigo(ctx, codigo)
 	if err != nil {
 		return "", err
 	}
@@ -25,10 +29,6 @@ func (m *Modulo) AbrirTrack(ctx context.Context, codigo, ip string) (string, err
 		if err != nil {
 			return "", fmt.Errorf("registrar clique: %w", err)
 		}
-	}
-	nome, err := db.New(m.pool).NomeDoTenant(ctx, link.TenantID)
-	if err != nil {
-		return "", fmt.Errorf("nome do escritório: %w", err)
 	}
 	return nome, nil
 }
@@ -43,7 +43,7 @@ func (m *Modulo) EnviarTrack(ctx context.Context, codigo, nome, whatsapp string)
 	if fone == "" {
 		return "", ErrCampo{"whatsapp"}
 	}
-	link, err := m.linkPorCodigo(ctx, codigo)
+	link, _, err := m.linkPorCodigo(ctx, codigo)
 	if err != nil {
 		return "", err
 	}
@@ -62,13 +62,17 @@ func (m *Modulo) EnviarTrack(ctx context.Context, codigo, nome, whatsapp string)
 	return "https://wa.me/" + strings.TrimPrefix(link.WhatsappE164, "+"), nil
 }
 
-func (m *Modulo) linkPorCodigo(ctx context.Context, codigo string) (db.LinksUtm, error) {
-	link, err := db.New(m.pool).LinkUtmPorCodigo(ctx, codigo)
+// linkPorCodigo devolve o link e o nome do escritório; o tenant sai do link, nunca do pedido.
+func (m *Modulo) linkPorCodigo(ctx context.Context, codigo string) (db.LinksUtm, string, error) {
+	if !formatoCodigo.MatchString(codigo) {
+		return db.LinksUtm{}, "", ErrNaoEncontrada // nem consulta o banco
+	}
+	l, err := db.New(m.pool).LinkUtmPorCodigo(ctx, codigo)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return db.LinksUtm{}, ErrNaoEncontrada
+		return db.LinksUtm{}, "", ErrNaoEncontrada
 	}
 	if err != nil {
-		return db.LinksUtm{}, fmt.Errorf("link por código: %w", err)
+		return db.LinksUtm{}, "", fmt.Errorf("link por código: %w", err)
 	}
-	return link, nil
+	return l.LinksUtm, l.NomeEscritorio, nil
 }
