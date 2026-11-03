@@ -141,3 +141,14 @@ RETURNING *;
 -- Só link ainda válido: 0 linhas = já usado ou expirado (o caso de uso desfaz a transação).
 UPDATE links_agendamento SET usado_em = now(), atendimento_id = sqlc.arg(atendimento_id)
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND usado_em IS NULL AND expira_em > now();
+
+-- name: BuscarAtendimentoMarcado :one
+SELECT inicio, fim, modalidade FROM atendimentos_marcados
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: ResponsavelPadrao :one
+-- contatos não tem responsável: o atendimento cai no admin ativo mais antigo (spec 047, regra 6).
+SELECT id FROM usuarios
+WHERE tenant_id = sqlc.arg(tenant_id) AND papel = 'admin' AND ativo
+ORDER BY criado_em, id
+LIMIT 1;
