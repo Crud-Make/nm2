@@ -75,3 +75,69 @@ SELECT EXISTS (
     WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id) AND status = 'marcada'
       AND fim > now() AND inicio <= sqlc.arg(ate)::timestamptz
 );
+
+-- name: BuscarConfigAgendamento :one
+-- Sem linha (pgx.ErrNoRows): o caso de uso usa os padrões da spec 047.
+SELECT * FROM config_agendamento WHERE tenant_id = sqlc.arg(tenant_id);
+
+-- name: SalvarConfigAgendamento :one
+INSERT INTO config_agendamento (tenant_id, endereco, nome_escritorio, dias_semana, abre, fecha, pausa_inicio, pausa_fim,
+                                preferido, duracao_min, antecedencia_min, horizonte_dias, template_confirmacao, atualizado_por)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(endereco), sqlc.arg(nome_escritorio), sqlc.arg(dias_semana), sqlc.arg(abre),
+        sqlc.arg(fecha), sqlc.narg(pausa_inicio), sqlc.narg(pausa_fim), sqlc.arg(preferido), sqlc.arg(duracao_min),
+        sqlc.arg(antecedencia_min), sqlc.arg(horizonte_dias), sqlc.narg(template_confirmacao), sqlc.arg(atualizado_por))
+ON CONFLICT (tenant_id) DO UPDATE
+SET endereco = excluded.endereco, nome_escritorio = excluded.nome_escritorio, dias_semana = excluded.dias_semana,
+    abre = excluded.abre, fecha = excluded.fecha, pausa_inicio = excluded.pausa_inicio, pausa_fim = excluded.pausa_fim,
+    preferido = excluded.preferido, duracao_min = excluded.duracao_min, antecedencia_min = excluded.antecedencia_min,
+    horizonte_dias = excluded.horizonte_dias, template_confirmacao = excluded.template_confirmacao,
+    atualizado_por = excluded.atualizado_por, atualizado_em = now()
+RETURNING *;
+
+-- name: CriarLinkAgendamento :one
+INSERT INTO links_agendamento (tenant_id, token_hash, contato_id, conversa_id, criado_por)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(token_hash), sqlc.arg(contato_id), sqlc.narg(conversa_id), sqlc.arg(criado_por))
+RETURNING *;
+
+-- name: BuscarLinkPorToken :one
+-- Exceção ao filtro de tenant (rota pública, spec 047): o tenant sai do link achado pelo sha256 do token.
+-- Devolve o link com o primeiro nome do contato; nenhum segredo.
+SELECT l.tenant_id, l.id, l.contato_id, l.conversa_id, l.expira_em, l.usado_em, l.atendimento_id,
+       split_part(btrim(coalesce(c.nome, '')), ' ', 1)::text AS primeiro_nome
+FROM links_agendamento l
+JOIN contatos c ON c.tenant_id = l.tenant_id AND c.id = l.contato_id
+WHERE l.token_hash = sqlc.arg(token_hash);
+
+-- name: TravarAgendaTenant :exec
+-- Serializa as reservas do escritório até o fim da transação (spec 047, "Lock da reserva").
+SELECT pg_advisory_xact_lock(hashtextextended('agenda:' || sqlc.arg(tenant_id)::uuid::text, 0));
+
+-- name: ListarOcupados :many
+-- Tudo que ocupa a agenda do escritório em [de, ate): atendimentos e reuniões marcados, tarefas abertas com prazo
+-- (duração do atendimento) e audiências agendadas (2 h, agenda_publica.sql:4-7 do NM ONE).
+SELECT a.inicio, a.fim FROM atendimentos_marcados a
+WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.status = 'marcado' AND a.inicio < sqlc.arg(ate) AND a.fim > sqlc.arg(de)
+UNION ALL
+SELECT r.inicio, r.fim FROM reunioes r
+WHERE r.tenant_id = sqlc.arg(tenant_id) AND r.status = 'marcada' AND r.inicio < sqlc.arg(ate) AND r.fim > sqlc.arg(de)
+UNION ALL
+SELECT t.prazo, t.prazo + make_interval(mins => sqlc.arg(duracao_min)::int) FROM tarefas t
+WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.status <> 'concluida' AND t.prazo < sqlc.arg(ate)
+  AND t.prazo + make_interval(mins => sqlc.arg(duracao_min)::int) > sqlc.arg(de)
+UNION ALL
+SELECT au.data_hora, au.data_hora + interval '2 hours' FROM audiencias au
+WHERE au.tenant_id = sqlc.arg(tenant_id) AND au.status = 'agendada' AND au.data_hora < sqlc.arg(ate)
+  AND au.data_hora + interval '2 hours' > sqlc.arg(de)
+ORDER BY inicio;
+
+-- name: InserirAtendimentoMarcado :one
+-- Sobreposição que escapar do lock viola ex_atendimentos_marcados_sobreposicao (23P01): vira horario_ocupado.
+INSERT INTO atendimentos_marcados (tenant_id, contato_id, responsavel_id, inicio, fim, modalidade, tarefa_id, link_id)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(contato_id), sqlc.narg(responsavel_id), sqlc.arg(inicio), sqlc.arg(fim),
+        sqlc.arg(modalidade), sqlc.narg(tarefa_id), sqlc.arg(link_id))
+RETURNING *;
+
+-- name: MarcarLinkUsado :execrows
+-- Só link ainda válido: 0 linhas = já usado ou expirado (o caso de uso desfaz a transação).
+UPDATE links_agendamento SET usado_em = now(), atendimento_id = sqlc.arg(atendimento_id)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND usado_em IS NULL AND expira_em > now();
