@@ -20,7 +20,7 @@ const corpoMax = 16384
 // errCorpoGrande vira 413: corpo sem Content-Length que passou do limite na leitura.
 var errCorpoGrande = errors.New("corpo grande demais")
 
-// Rotas entrega os honorários e as parcelas (spec 038-A) e o painel (038-B), com sessão, papel e o limite por sessão do contrato.
+// Rotas entrega os honorários e as parcelas (spec 038-A), o painel (038-B) e os recebimentos (038-E), com sessão, papel e o limite por sessão do contrato.
 func Rotas(v sessao.Validador, b Transacional) []rota.Rota {
 	proteger := func(papel sessao.Papel, porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, papel, limite.Novo(porMinuto, time.Minute), h)
@@ -35,6 +35,9 @@ func Rotas(v sessao.Validador, b Transacional) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/financeiro/painel", Handler: proteger(sessao.Atendente, 120, painelHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/parcelas", Handler: proteger(sessao.Atendente, 120, recebiveisHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/parcelas/pdf", Handler: proteger(sessao.Atendente, 30, recebiveisPDFHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/recebimentos", Handler: proteger(sessao.Atendente, 120, listarRecebimentosHTTP(b))},
+		{Metodo: http.MethodPost, Caminho: "/v1/recebimentos", Handler: limitarCorpo(proteger(sessao.Atendente, 30, criarRecebimentoHTTP(b)))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/recebimentos/{id}", Handler: limitarCorpo(proteger(sessao.Atendente, 30, mudarStatusRecebimentoHTTP(b)))},
 	}
 }
 
@@ -94,10 +97,15 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 		sessao.Problema(w, http.StatusConflict, s.Titulo)
 		return
 	}
+	if ref, ok := errors.AsType[*ErrReferencia](err); ok {
+		sessao.Problema(w, http.StatusUnprocessableEntity, ref.Titulo)
+		return
+	}
 	for alvo, titulo := range map[error]string{
-		ErrHonorarioNaoEncontrado: "Honorário não encontrado",
-		ErrParcelaNaoEncontrada:   "Parcela não encontrada",
-		ErrContatoNaoEncontrado:   "Contato não encontrado",
+		ErrHonorarioNaoEncontrado:   "Honorário não encontrado",
+		ErrParcelaNaoEncontrada:     "Parcela não encontrada",
+		ErrContatoNaoEncontrado:     "Contato não encontrado",
+		ErrRecebimentoNaoEncontrado: "Recebimento não encontrado",
 	} {
 		if errors.Is(err, alvo) {
 			sessao.Problema(w, http.StatusNotFound, titulo)

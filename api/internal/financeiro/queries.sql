@@ -166,3 +166,52 @@ JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
 WHERE p.tenant_id = @tenant_id AND p.vencimento BETWEEN @de::date AND @ate::date
   AND (p.situacao = sqlc.narg(situacao)::text
        OR (sqlc.narg(situacao)::text IS NULL AND p.situacao <> 'cancelada' AND h.situacao <> 'cancelado'));
+
+-- Spec 038-E. Recebimentos: benefício do INSS e RPV/precatório. Todas filtram tenant_id.
+
+-- name: CriarRecebimento :one
+-- A mesma Idempotency-Key devolve o recebimento existente (o DO UPDATE sem mudança só faz o RETURNING trazer a linha).
+INSERT INTO recebimentos (tenant_id, tipo, tipo_pagamento, cliente_id, processo_id, numero_beneficio, tipo_beneficio,
+                          data_deferimento, data_prevista_pagamento, valor_mensal_centavos, valor_atrasados_centavos,
+                          numero_processo, tribunal, vara, data_expedicao, data_migracao_rpv, prazo_esperado_dias,
+                          valor_centavos, banco_responsavel, situacao_atual, responsavel_id, observacoes,
+                          chave_idempotencia, criado_por)
+VALUES (@tenant_id, @tipo, sqlc.narg(tipo_pagamento), @cliente_id, sqlc.narg(processo_id), sqlc.narg(numero_beneficio),
+        sqlc.narg(tipo_beneficio), sqlc.narg(data_deferimento), sqlc.narg(data_prevista_pagamento),
+        sqlc.narg(valor_mensal_centavos), sqlc.narg(valor_atrasados_centavos), sqlc.narg(numero_processo),
+        sqlc.narg(tribunal), sqlc.narg(vara), sqlc.narg(data_expedicao), sqlc.narg(data_migracao_rpv),
+        @prazo_esperado_dias, sqlc.narg(valor_centavos), sqlc.narg(banco_responsavel), sqlc.narg(situacao_atual),
+        sqlc.narg(responsavel_id), sqlc.narg(observacoes), sqlc.narg(chave_idempotencia), @criado_por)
+ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING id;
+
+-- name: ListarRecebimentos :many
+-- Item 33: filtro por tipo e status; data prevista primeiro, sem data no fim. Nomes num join (spec 038, "Dados").
+SELECT r.id, r.tipo, r.tipo_pagamento, r.cliente_id, r.processo_id, r.numero_beneficio, r.tipo_beneficio,
+       r.data_deferimento, r.data_prevista_pagamento, r.valor_mensal_centavos, r.valor_atrasados_centavos,
+       r.numero_processo, r.tribunal, r.vara, r.data_expedicao, r.data_migracao_rpv, r.prazo_esperado_dias,
+       r.valor_centavos, r.banco_responsavel, r.situacao_atual, r.status, r.observacoes, r.criado_em, r.atualizado_em,
+       c.nome AS cliente_nome, u.id AS responsavel_id, u.nome AS responsavel_nome
+FROM recebimentos r
+JOIN clientes c ON c.tenant_id = r.tenant_id AND c.id = r.cliente_id
+LEFT JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.responsavel_id
+WHERE r.tenant_id = @tenant_id
+  AND (sqlc.narg(id)::uuid IS NULL OR r.id = sqlc.narg(id))
+  AND (sqlc.narg(tipo)::text IS NULL OR r.tipo = sqlc.narg(tipo))
+  AND (sqlc.narg(status)::text IS NULL OR r.status = sqlc.narg(status))
+ORDER BY r.data_prevista_pagamento NULLS LAST, r.criado_em DESC, r.id DESC
+LIMIT @limite;
+
+-- name: ContarRecebimentos :one
+SELECT count(*) FROM recebimentos
+WHERE tenant_id = @tenant_id
+  AND (sqlc.narg(tipo)::text IS NULL OR tipo = sqlc.narg(tipo))
+  AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status));
+
+-- name: MudarStatusRecebimento :execrows
+-- Item 32: só sai de aguardando; pago e cancelado não voltam.
+UPDATE recebimentos SET status = @status, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND status = 'aguardando';
+
+-- name: StatusDoRecebimento :one
+SELECT status FROM recebimentos WHERE tenant_id = @tenant_id AND id = @id;
