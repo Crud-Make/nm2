@@ -151,6 +151,8 @@ var fabricas = map[string]fabrica{
 	"/v1/parcelas/{id}/baixar":     parcelaDoB,
 	"/v1/parcelas/{id}/reabrir":    parcelaDoB,
 	"/v1/parcelas/{id}/cancelar":   parcelaDoB,
+	// Spec 031-C: editar ou apagar o modelo de barema do B dá 404 sem tocar nele.
+	"/v1/modelos-barema/{id}": modeloBaremaDoB,
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {
@@ -353,6 +355,12 @@ func automacaoDoB(t *testing.T, pool *pgxpool.Pool) string {
 	return idDoB(t, pool, `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id)
 		INSERT INTO regras_automacao (tenant_id, nome, gatilho, acoes)
 		SELECT id, 'regra B', 'mensagem.recebida', '[{"tipo":"deixar_nota","nota":"x"}]' FROM t RETURNING id`)
+}
+
+func modeloBaremaDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	return idDoB(t, pool, `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id)
+		INSERT INTO modelos_barema (tenant_id, nome) SELECT id, 'modelo B' FROM t RETURNING id`)
 }
 
 func clienteDoB(t *testing.T, pool *pgxpool.Pool) string {

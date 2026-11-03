@@ -11,6 +11,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const apagarItensModeloBarema = `-- name: ApagarItensModeloBarema :exec
+DELETE FROM itens_modelo_barema WHERE tenant_id = $1 AND modelo_id = $2
+`
+
+type ApagarItensModeloBaremaParams struct {
+	TenantID pgtype.UUID
+	ModeloID pgtype.UUID
+}
+
+// Primeiro passo da troca de itens; o INSERT vem em comando separado porque numa CTE o DELETE
+// e o INSERT veem o mesmo snapshot e a ordem repetida bate no índice único.
+func (q *Queries) ApagarItensModeloBarema(ctx context.Context, arg ApagarItensModeloBaremaParams) error {
+	_, err := q.db.Exec(ctx, apagarItensModeloBarema, arg.TenantID, arg.ModeloID)
+	return err
+}
+
 const apagarModeloBarema = `-- name: ApagarModeloBarema :execrows
 DELETE FROM modelos_barema WHERE tenant_id = $1 AND id = $2
 `
@@ -447,6 +463,24 @@ func (q *Queries) EditarPasta(ctx context.Context, arg EditarPastaParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const gravarItensModeloBarema = `-- name: GravarItensModeloBarema :exec
+INSERT INTO itens_modelo_barema (tenant_id, modelo_id, rotulo, ordem)
+SELECT $1, $2, r.rotulo, r.ordem::integer
+FROM unnest($3::text[]) WITH ORDINALITY AS r (rotulo, ordem)
+`
+
+type GravarItensModeloBaremaParams struct {
+	TenantID pgtype.UUID
+	ModeloID pgtype.UUID
+	Rotulos  []string
+}
+
+// Grava a lista nova em ordem; roda na transação de quem cria ou edita o modelo, depois do apagar.
+func (q *Queries) GravarItensModeloBarema(ctx context.Context, arg GravarItensModeloBaremaParams) error {
+	_, err := q.db.Exec(ctx, gravarItensModeloBarema, arg.TenantID, arg.ModeloID, arg.Rotulos)
+	return err
+}
+
 const ligarContato = `-- name: LigarContato :one
 WITH alvo AS (
     SELECT c.id AS cliente_id, ct.id AS contato_id
@@ -683,27 +717,6 @@ func (q *Queries) ResumirClientes(ctx context.Context, tenantID pgtype.UUID) (Re
 	var i ResumirClientesRow
 	err := row.Scan(&i.Total, &i.Ativas)
 	return i, err
-}
-
-const trocarItensModeloBarema = `-- name: TrocarItensModeloBarema :exec
-WITH apagados AS (
-    DELETE FROM itens_modelo_barema WHERE tenant_id = $1 AND modelo_id = $2
-)
-INSERT INTO itens_modelo_barema (tenant_id, modelo_id, rotulo, ordem)
-SELECT $1, $2, r.rotulo, r.ordem::integer
-FROM unnest($3::text[]) WITH ORDINALITY AS r (rotulo, ordem)
-`
-
-type TrocarItensModeloBaremaParams struct {
-	TenantID pgtype.UUID
-	ModeloID pgtype.UUID
-	Rotulos  []string
-}
-
-// Apaga os itens e grava a lista nova em ordem; roda na transação de quem cria ou edita o modelo.
-func (q *Queries) TrocarItensModeloBarema(ctx context.Context, arg TrocarItensModeloBaremaParams) error {
-	_, err := q.db.Exec(ctx, trocarItensModeloBarema, arg.TenantID, arg.ModeloID, arg.Rotulos)
-	return err
 }
 
 const verPasta = `-- name: VerPasta :one

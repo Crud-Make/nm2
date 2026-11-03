@@ -43,7 +43,11 @@ func CriarModelo(ctx context.Context, b Transacional, tenantID pgtype.UUID, c co
 }
 
 func trocarItens(ctx context.Context, q *db.Queries, tenantID, modeloID pgtype.UUID, itens []string) error {
-	err := q.TrocarItensModeloBarema(ctx, db.TrocarItensModeloBaremaParams{TenantID: tenantID, ModeloID: modeloID, Rotulos: itens})
+	err := q.ApagarItensModeloBarema(ctx, db.ApagarItensModeloBaremaParams{TenantID: tenantID, ModeloID: modeloID})
+	if err != nil {
+		return fmt.Errorf("apagar itens do modelo: %w", err)
+	}
+	err = q.GravarItensModeloBarema(ctx, db.GravarItensModeloBaremaParams{TenantID: tenantID, ModeloID: modeloID, Rotulos: itens})
 	if err != nil {
 		return fmt.Errorf("gravar itens do modelo: %w", err)
 	}

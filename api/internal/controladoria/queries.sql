@@ -153,11 +153,13 @@ UPDATE modelos_barema SET nome = @nome, area = sqlc.narg(area), tipo_demanda = s
 WHERE tenant_id = @tenant_id AND id = @id
 RETURNING base;
 
--- name: TrocarItensModeloBarema :exec
--- Apaga os itens e grava a lista nova em ordem; roda na transação de quem cria ou edita o modelo.
-WITH apagados AS (
-    DELETE FROM itens_modelo_barema WHERE tenant_id = @tenant_id AND modelo_id = @modelo_id
-)
+-- name: ApagarItensModeloBarema :exec
+-- Primeiro passo da troca de itens; o INSERT vem em comando separado porque numa CTE o DELETE
+-- e o INSERT veem o mesmo snapshot e a ordem repetida bate no índice único.
+DELETE FROM itens_modelo_barema WHERE tenant_id = @tenant_id AND modelo_id = @modelo_id;
+
+-- name: GravarItensModeloBarema :exec
+-- Grava a lista nova em ordem; roda na transação de quem cria ou edita o modelo, depois do apagar.
 INSERT INTO itens_modelo_barema (tenant_id, modelo_id, rotulo, ordem)
 SELECT @tenant_id, @modelo_id, r.rotulo, r.ordem::integer
 FROM unnest(@rotulos::text[]) WITH ORDINALITY AS r (rotulo, ordem);
