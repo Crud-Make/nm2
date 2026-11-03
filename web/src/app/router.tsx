@@ -27,6 +27,7 @@ import { ErroDaRota } from "./erro-da-rota";
 import { decisaoDaProposta, faixaDaConversa } from "./juntar-propostas";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
 import { autenticada, convite, login, raiz } from "./rota-autenticada";
+import { geradorUtm, track } from "./rota-captacao";
 import { rotasDoEmpresarial } from "./rotas-do-empresarial";
 import { rotasDoJuridico } from "./rotas-do-juridico";
 
@@ -223,8 +224,10 @@ export function criarRouter(queryClient: QueryClient) {
     routeTree: raiz.addChildren([
       login,
       convite,
+      track,
       autenticada.addChildren([
         inicio,
+        geradorUtm,
         caixa,
         funil,
         chat,
