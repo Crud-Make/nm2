@@ -57,6 +57,20 @@ type ArquivoMinuta struct {
 	Sigiloso    bool
 }
 
+type AtendimentosMarcado struct {
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+	ContatoID     pgtype.UUID
+	ResponsavelID pgtype.UUID
+	Inicio        pgtype.Timestamptz
+	Fim           pgtype.Timestamptz
+	Modalidade    string
+	TarefaID      pgtype.UUID
+	LinkID        pgtype.UUID
+	Status        string
+	CriadoEm      pgtype.Timestamptz
+}
+
 type Audiencia struct {
 	ID                   pgtype.UUID
 	TenantID             pgtype.UUID
@@ -255,6 +269,24 @@ type ClientesContato struct {
 	ClienteID pgtype.UUID
 	ContatoID pgtype.UUID
 	CriadoEm  pgtype.Timestamptz
+}
+
+type ConfigAgendamento struct {
+	TenantID            pgtype.UUID
+	Endereco            string
+	NomeEscritorio      string
+	DiasSemana          []int32
+	Abre                pgtype.Time
+	Fecha               pgtype.Time
+	PausaInicio         pgtype.Time
+	PausaFim            pgtype.Time
+	Preferido           []byte
+	DuracaoMin          int32
+	AntecedenciaMin     int32
+	HorizonteDias       int32
+	TemplateConfirmacao pgtype.Text
+	AtualizadoPor       pgtype.UUID
+	AtualizadoEm        pgtype.Timestamptz
 }
 
 type Consulta struct {
@@ -673,6 +705,19 @@ type LeiturasMovimentacao struct {
 	TokensSaida    int32
 	CustoCentavos  pgtype.Numeric
 	CriadaEm       pgtype.Timestamptz
+}
+
+type LinksAgendamento struct {
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+	TokenHash     []byte
+	ContatoID     pgtype.UUID
+	ConversaID    pgtype.UUID
+	CriadoPor     string
+	CriadoEm      pgtype.Timestamptz
+	ExpiraEm      pgtype.Timestamptz
+	UsadoEm       pgtype.Timestamptz
+	AtendimentoID pgtype.UUID
 }
 
 type LoteMinuta struct {

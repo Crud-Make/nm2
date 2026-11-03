@@ -9,6 +9,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
+	"github.com/Crud-Make/nm2/api/internal/agenda"
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/calculo"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
@@ -33,6 +34,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	river.AddWorker(workers, webhook.NewEntregador(e.webhooks))
 	river.AddWorker(workers, webhook.NewLimpador(pool))
 	ligarAgentes(cfg, workers, pool, e, m)
+	river.AddWorker(workers, agenda.NovaConfirmadora(pool, confirmadorAgenda{pool: pool, conversas: m.conversas, templates: e.templates}))
 	river.AddWorker(workers, minutas.NewGerador(m.minutas))
 	river.AddWorker(workers, minutas.NovoExtrator(m.arquivos))
 	river.AddWorker(workers, minutas.NewRevisor(m.minutas))
@@ -58,6 +60,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 		email.LigarFila(fila)
 	}
 	m.minutas.LigarFila(fila)
+	m.agenda.LigarAgendamento(cfg.APIURLPublica, fila)
 	m.base.LigarFila(fila)
 	return fila, nil
 }
