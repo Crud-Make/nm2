@@ -8,7 +8,7 @@ import { mensagemDaAcao } from "../mensagens";
 
 const FALHA = "Não foi possível gravar a transcrição. Tente de novo.";
 
-export function Transcricao({ id }: { id: string }) {
+export function Transcricao({ id, gravada }: { id: string; gravada: boolean }) {
   const gravar = useGravarTranscricao(id);
   const [texto, setTexto] = useState("");
   const [local, setLocal] = useState<string>();
@@ -27,6 +27,12 @@ export function Transcricao({ id }: { id: string }) {
   const erro = local ?? (gravar.isError ? mensagemDaAcao(gravar.error, FALHA) : undefined);
   return (
     <div className="space-y-2">
+      {gravada && (
+        <p className="text-sm text-muted-foreground">
+          Transcrição gravada. Gravar outra substitui a atual e a avaliação precisa ser pedida de
+          novo.
+        </p>
+      )}
       <Texto valor={texto} aoMudar={setTexto} />
       <div className="flex flex-wrap items-center gap-2">
         <EscolherArquivo aoLer={lerArquivo} />
