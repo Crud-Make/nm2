@@ -13,6 +13,9 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -31,7 +34,11 @@ func (v validador) Validar(_ context.Context, h []byte) (sessao.Identidade, erro
 	return sessao.Identidade{}, sessao.ErrSemSessao
 }
 
-type cenario struct{ mux *http.ServeMux }
+type cenario struct {
+	mux  *http.ServeMux
+	s    *Servico
+	pool *pgxpool.Pool
+}
 
 func montar(t *testing.T) cenario {
 	t.Helper()
@@ -44,6 +51,11 @@ func montar(t *testing.T) cenario {
 	if err != nil {
 		t.Fatal(err)
 	}
+	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.LigarFila(fila)
 	v := validador{}
 	for _, nome := range []string{"a-atendente", "a-admin", "b-admin"} {
 		var tenant, usuario pgtype.UUID
@@ -71,7 +83,7 @@ func montar(t *testing.T) cenario {
 	for _, r := range s.Rotas(v) {
 		mux.HandleFunc(r.Metodo+" "+r.Caminho, r.Handler)
 	}
-	return cenario{mux: mux}
+	return cenario{mux: mux, s: s, pool: pool}
 }
 
 func (c cenario) chamar(t *testing.T, quem, metodo, url string, corpo any) *httptest.ResponseRecorder {

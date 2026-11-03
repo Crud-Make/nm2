@@ -168,7 +168,7 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 	if m.base, err = montarConhecimento(cfg, pool, m.chaves.Fonte()); err != nil {
 		return modulos{}, err
 	}
-	if m.recrutamento, err = montarRecrutamento(cfg, pool); err != nil {
+	if m.recrutamento, err = montarRecrutamento(cfg, pool, m.modelo); err != nil {
 		return modulos{}, err
 	}
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {

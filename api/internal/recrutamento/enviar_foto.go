@@ -34,7 +34,7 @@ func tipoFoto(dados []byte) (string, bool) {
 	return "", false
 }
 
-// EnviarFoto guarda a foto cifrada (tenant como dado associado) e gasta o link na mesma transação (cenário 3).
+// EnviarFoto guarda a foto cifrada (tenant como dado associado), gasta o link e enfileira a análise na mesma transação.
 func (s *Servico) EnviarFoto(ctx context.Context, token string, dados []byte) (Publico, error) {
 	mime, ok := tipoFoto(dados)
 	if !ok {
@@ -56,7 +56,12 @@ func (s *Servico) EnviarFoto(ctx context.Context, token string, dados []byte) (P
 		if _, err := q.UsarLink(ctx, db.UsarLinkParams{TenantID: l.TenantID, TokenHash: l.TokenHash}); err != nil {
 			return err
 		}
-		_, err := q.GravarAssinatura(ctx, db.GravarAssinaturaParams{TenantID: l.TenantID, CandidatoID: c.ID, MidiaID: midia, Mime: mime})
+		if _, err := q.GravarAssinatura(ctx, db.GravarAssinaturaParams{TenantID: l.TenantID, CandidatoID: c.ID, MidiaID: midia, Mime: mime}); err != nil {
+			return err
+		}
+		_, err := s.fila.InsertTx(ctx, tx, AnalisarArgs{
+			TenantID: l.TenantID.String(), CandidatoID: c.ID.String(), MidiaID: midia.String(),
+		}, nil)
 		return err
 	})
 	if err != nil {

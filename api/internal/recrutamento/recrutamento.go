@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/recrutamento/internal/db"
 )
 
@@ -24,6 +27,10 @@ type Servico struct {
 	q     *db.Queries
 	cifra *cifra.Cifra
 	raiz  *os.Root
+	// análise da foto (regra 4): ligados por LigarIA e LigarFila
+	modelo ia.Modelo
+	teto   Teto
+	fila   *river.Client[pgx.Tx]
 }
 
 // New recebe o pool, a cifra da foto (dado pessoal) e o MIDIA_DIR (decisão 008).
