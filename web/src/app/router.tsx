@@ -28,6 +28,7 @@ import { decisaoDaProposta, faixaDaConversa } from "./juntar-propostas";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
 import { agendar } from "./rota-agendar";
 import { autenticada, convite, login, raiz } from "./rota-autenticada";
+import { geradorUtm, track } from "./rota-captacao";
 import { rotasDoEmpresarial } from "./rotas-do-empresarial";
 import { rotasDoJuridico } from "./rotas-do-juridico";
 
@@ -225,8 +226,10 @@ export function criarRouter(queryClient: QueryClient) {
       login,
       convite,
       agendar,
+      track,
       autenticada.addChildren([
         inicio,
+        geradorUtm,
         caixa,
         funil,
         chat,
