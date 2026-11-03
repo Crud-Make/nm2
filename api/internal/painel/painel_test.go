@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -167,5 +168,42 @@ func TestPainelEmpresarial_Rota(t *testing.T) {
 				t.Errorf("corpo de %s = %s (%v)", c.token, w.Body, err)
 			}
 		}
+	}
+}
+
+// "Valor e medição": o GET publica painel.aberto.v1 e o clique publica painel.cartao_clicado.v1, só enums.
+func TestPainel_EventosDeMedicao(t *testing.T) {
+	m := novaMesa(t)
+	pedir := func(metodo, caminho, corpo string) int {
+		r := httptest.NewRequestWithContext(t.Context(), metodo, caminho, strings.NewReader(corpo))
+		r.Header.Set("Cookie", sessao.NomeCookie+"=a")
+		w := httptest.NewRecorder()
+		m.h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if st := pedir(http.MethodGet, "/v1/painel/empresarial?periodo=semanal", ""); st != http.StatusOK {
+		t.Fatalf("GET = %d", st)
+	}
+	for corpo, quero := range map[string]int{`{"cartao":"em_atraso"}`: 204, `{"cartao":"outro"}`: 422, `{"x":1}`: 400} {
+		if st := pedir(http.MethodPost, "/v1/painel/cartao-clicado", corpo); st != quero {
+			t.Errorf("POST %s = %d, quero %d", corpo, st, quero)
+		}
+	}
+	var dados []string
+	linhas, err := m.pool.Query(t.Context(), `SELECT nome || ' ' || dados::text FROM eventos WHERE tenant_id = $1 ORDER BY id`, m.sessoes["a"].TenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for linhas.Next() {
+		var s string
+		if err := linhas.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		dados = append(dados, s)
+	}
+	junto := strings.Join(dados, "|")
+	if !strings.Contains(junto, `painel.aberto.v1 {"area": "empresarial", "periodo": "semanal"}`) ||
+		!strings.Contains(junto, `painel.cartao_clicado.v1 {"cartao": "em_atraso"}`) || len(dados) != 2 {
+		t.Errorf("eventos = %v", dados)
 	}
 }

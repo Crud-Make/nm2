@@ -9357,7 +9357,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ler_painel_empresarial, autonomia: executar, descricao: "Responde à equipe quanto entrou no período, o atraso, os contatos novos e o funil com os mesmos números do painel", evento: nenhum }
+      x-agente: { ferramenta: ler_painel_empresarial, autonomia: executar, descricao: "Responde à equipe quanto entrou no período, o atraso, os contatos novos e o funil com os mesmos números do painel", evento: painel.aberto.v1 }
       parameters:
         - { name: periodo, in: query, schema: { type: string, enum: [mensal, semanal], default: mensal } }
       responses:
@@ -9367,6 +9367,37 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PainelEmpresarial" }
         "401": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/painel/cartao-clicado:
+    post:
+      operationId: registrarCartaoClicado
+      summary: Registra o clique num cartão do Meu Painel para a medição (spec 049, "Valor e medição"); sem dado pessoal
+      description: "Publica painel.cartao_clicado.v1 com o cartão. A tela chama ao clicar no cartão, sem esperar a resposta."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "Medição do clique da pessoa na tela (painel.cartao_clicado.v1); o agente não clica em cartão"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cartao]
+              additionalProperties: false
+              properties:
+                cartao: { type: string, enum: [entrou, comprovantes, contatos_novos, em_atraso] }
+      responses:
+        "204": { description: Registrado }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
