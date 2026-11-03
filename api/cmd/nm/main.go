@@ -40,6 +40,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/temporeal"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/producao"
+	"github.com/Crud-Make/nm2/api/internal/recrutamento"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
@@ -134,20 +135,21 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 
 // modulos são os módulos com rotas montados no servir, agrupados para montarServidor não crescer em parâmetros.
 type modulos struct {
-	conversas *conversa.Modulo
-	agenda    *agenda.Modulo
-	conexoes  *conexao.Modulo
-	captacao  *captacao.Modulo
-	automacao *automacao.Modulo
-	hub       *temporeal.Hub
-	agentes   *agente.Modulo
-	turno     *agente.Turno
-	modelo    ia.Modelo
-	minutas   *minutas.Modulo
-	arquivos  *minutas.Arquivos
-	base      *conhecimento.Servico
-	chaves    *chaves.Modulo
-	chaveCPF  contato.ChaveCPF
+	conversas    *conversa.Modulo
+	agenda       *agenda.Modulo
+	conexoes     *conexao.Modulo
+	captacao     *captacao.Modulo
+	automacao    *automacao.Modulo
+	hub          *temporeal.Hub
+	agentes      *agente.Modulo
+	turno        *agente.Turno
+	modelo       ia.Modelo
+	minutas      *minutas.Modulo
+	arquivos     *minutas.Arquivos
+	base         *conhecimento.Servico
+	chaves       *chaves.Modulo
+	chaveCPF     contato.ChaveCPF
+	recrutamento *recrutamento.Servico
 }
 
 func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
@@ -164,6 +166,9 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 	// O MinutoNM gera com a chave dele, da Central de chaves (spec 019, item 19; spec 025).
 	m.minutas = minutas.New(pool, ia.NovoAnthropic(m.chaves.Fonte().De(chaves.MinutoNM), &http.Client{}), m.arquivos)
 	if m.base, err = montarConhecimento(cfg, pool, m.chaves.Fonte()); err != nil {
+		return modulos{}, err
+	}
+	if m.recrutamento, err = montarRecrutamento(cfg, pool); err != nil {
 		return modulos{}, err
 	}
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
@@ -222,6 +227,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, m.minutas.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.arquivos.Rotas(usuarios.Validador(), fila)...)
 	rotas = append(rotas, m.base.Rotas(usuarios.Validador())...)
+	rotas = append(rotas, m.recrutamento.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.chaves.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, montarBI(cfg, pool, m.modelo).Rotas(usuarios.Validador())...)
 	return &http.Server{
