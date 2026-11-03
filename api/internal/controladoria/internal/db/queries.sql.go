@@ -11,6 +11,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const apagarAnexo = `-- name: ApagarAnexo :one
+DELETE FROM anexos_cliente WHERE tenant_id = $1 AND id = $2 RETURNING midia_id
+`
+
+type ApagarAnexoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ApagarAnexo(ctx context.Context, arg ApagarAnexoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, apagarAnexo, arg.TenantID, arg.ID)
+	var midia_id pgtype.UUID
+	err := row.Scan(&midia_id)
+	return midia_id, err
+}
+
 const apagarItensModeloBarema = `-- name: ApagarItensModeloBarema :exec
 DELETE FROM itens_modelo_barema WHERE tenant_id = $1 AND modelo_id = $2
 `
@@ -481,6 +497,43 @@ func (q *Queries) GravarItensModeloBarema(ctx context.Context, arg GravarItensMo
 	return err
 }
 
+const inserirAnexo = `-- name: InserirAnexo :one
+INSERT INTO anexos_cliente (tenant_id, cliente_id, nome, midia_id, origem, enviado_por)
+SELECT c.tenant_id, c.id, $1, $2, $3, $4
+FROM clientes c
+WHERE c.tenant_id = $5 AND c.id = $6 AND c.arquivado_em IS NULL
+RETURNING id, criado_em
+`
+
+type InserirAnexoParams struct {
+	Nome       string
+	MidiaID    pgtype.UUID
+	Origem     string
+	EnviadoPor pgtype.UUID
+	TenantID   pgtype.UUID
+	ClienteID  pgtype.UUID
+}
+
+type InserirAnexoRow struct {
+	ID       pgtype.UUID
+	CriadoEm pgtype.Timestamptz
+}
+
+// Spec 031-D, cenário 29: só na pasta ativa do escritório; nenhuma linha volta se a pasta não for dele.
+func (q *Queries) InserirAnexo(ctx context.Context, arg InserirAnexoParams) (InserirAnexoRow, error) {
+	row := q.db.QueryRow(ctx, inserirAnexo,
+		arg.Nome,
+		arg.MidiaID,
+		arg.Origem,
+		arg.EnviadoPor,
+		arg.TenantID,
+		arg.ClienteID,
+	)
+	var i InserirAnexoRow
+	err := row.Scan(&i.ID, &i.CriadoEm)
+	return i, err
+}
+
 const ligarContato = `-- name: LigarContato :one
 WITH alvo AS (
     SELECT c.id AS cliente_id, ct.id AS contato_id
@@ -508,6 +561,64 @@ func (q *Queries) LigarContato(ctx context.Context, arg LigarContatoParams) (int
 	var achados int64
 	err := row.Scan(&achados)
 	return achados, err
+}
+
+const listarAnexos = `-- name: ListarAnexos :many
+SELECT a.id, a.nome, a.origem, a.versao, a.criado_em, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
+       a.enviado_por, coalesce(u.nome, '')::text AS enviado_por_nome
+FROM anexos_cliente a
+JOIN midias m ON m.tenant_id = a.tenant_id AND m.id = a.midia_id
+LEFT JOIN usuarios u ON u.tenant_id = a.tenant_id AND u.id = a.enviado_por
+WHERE a.tenant_id = $1 AND a.cliente_id = $2
+ORDER BY a.criado_em DESC, a.id DESC
+LIMIT 200
+`
+
+type ListarAnexosParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+}
+
+type ListarAnexosRow struct {
+	ID             pgtype.UUID
+	Nome           string
+	Origem         string
+	Versao         int32
+	CriadoEm       pgtype.Timestamptz
+	Mime           string
+	Tamanho        int64
+	EnviadoPor     pgtype.UUID
+	EnviadoPorNome string
+}
+
+func (q *Queries) ListarAnexos(ctx context.Context, arg ListarAnexosParams) ([]ListarAnexosRow, error) {
+	rows, err := q.db.Query(ctx, listarAnexos, arg.TenantID, arg.ClienteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarAnexosRow
+	for rows.Next() {
+		var i ListarAnexosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Origem,
+			&i.Versao,
+			&i.CriadoEm,
+			&i.Mime,
+			&i.Tamanho,
+			&i.EnviadoPor,
+			&i.EnviadoPorNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listarClientes = `-- name: ListarClientes :many
@@ -698,6 +809,57 @@ func (q *Queries) ListarModelosBarema(ctx context.Context, tenantID pgtype.UUID)
 	return items, nil
 }
 
+const midiaDoAnexo = `-- name: MidiaDoAnexo :one
+SELECT midia_id FROM anexos_cliente WHERE tenant_id = $1 AND id = $2
+`
+
+type MidiaDoAnexoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) MidiaDoAnexo(ctx context.Context, arg MidiaDoAnexoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, midiaDoAnexo, arg.TenantID, arg.ID)
+	var midia_id pgtype.UUID
+	err := row.Scan(&midia_id)
+	return midia_id, err
+}
+
+const pastaAtiva = `-- name: PastaAtiva :one
+SELECT EXISTS (SELECT 1 FROM clientes WHERE tenant_id = $1 AND id = $2 AND arquivado_em IS NULL)
+`
+
+type PastaAtivaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) PastaAtiva(ctx context.Context, arg PastaAtivaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, pastaAtiva, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const renomearAnexo = `-- name: RenomearAnexo :execrows
+UPDATE anexos_cliente SET nome = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type RenomearAnexoParams struct {
+	Nome     string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Cenário 30: troca só o nome mostrado.
+func (q *Queries) RenomearAnexo(ctx context.Context, arg RenomearAnexoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renomearAnexo, arg.Nome, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const resumirClientes = `-- name: ResumirClientes :one
 SELECT count(*) AS total,
        count(*) FILTER (WHERE status <> 'concluido') AS ativas
@@ -717,6 +879,22 @@ func (q *Queries) ResumirClientes(ctx context.Context, tenantID pgtype.UUID) (Re
 	var i ResumirClientesRow
 	err := row.Scan(&i.Total, &i.Ativas)
 	return i, err
+}
+
+const soltarItemDoAnexo = `-- name: SoltarItemDoAnexo :exec
+UPDATE itens_barema SET anexo_id = NULL, status = 'pendente', atualizado_em = now()
+WHERE tenant_id = $1 AND anexo_id = $2
+`
+
+type SoltarItemDoAnexoParams struct {
+	TenantID pgtype.UUID
+	AnexoID  pgtype.UUID
+}
+
+// Cenário 32: item sem anexo volta a pendente (proposta aceita na spec, A DEFINIR 8).
+func (q *Queries) SoltarItemDoAnexo(ctx context.Context, arg SoltarItemDoAnexoParams) error {
+	_, err := q.db.Exec(ctx, soltarItemDoAnexo, arg.TenantID, arg.AnexoID)
+	return err
 }
 
 const verPasta = `-- name: VerPasta :one

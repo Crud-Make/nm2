@@ -1196,6 +1196,20 @@ components:
       properties:
         id: { type: string, format: uuid }
         nome: { type: string }
+    AnexoCliente:
+      type: object
+      description: anexo da pasta do cliente (spec 031-D)
+      required: [id, nome, origem, versao, mime, tamanho, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        origem: { type: string, enum: [upload, scanner, celular, whatsapp] }
+        versao: { type: integer }
+        mime: { type: string }
+        tamanho: { type: integer, format: int64 }
+        enviadoPor: { type: string, format: uuid }
+        enviadoPorNome: { type: string }
+        criadoEm: { type: string, format: date-time }
     ClienteDaCarteira:
       type: object
       description: linha da carteira em /controladoria (spec 031, cenários 2 e 3)
@@ -8509,6 +8523,143 @@ paths:
       x-agente-motivo: decisão da equipe, como ligar
       responses:
         "204": { description: Desligado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/anexos:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarAnexosCliente
+      summary: Anexos da pasta, do mais novo ao mais velho (spec 031-D); pasta de outro escritório, arquivada ou inexistente, 404
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, itens-max: 200 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente
+      responses:
+        "200":
+          description: Anexos da pasta
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/AnexoCliente" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: enviarAnexoCliente
+      summary: Guarda um arquivo na pasta (spec 031-D, cenário 29); o nome mostrado é o original; tipo pelos bytes
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 104923136, arquivo-max: 104857600, tipos: "pdf, jpeg, png, txt, doc, docx, xls, xlsx" }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties:
+                arquivo: { type: string, format: binary }
+                nome: { type: string, minLength: 1, maxLength: 255, description: "ausente, o nome original do arquivo" }
+                origem: { type: string, enum: [upload, scanner, celular, whatsapp], default: upload }
+      responses:
+        "201":
+          description: Anexo guardado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "415": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/anexos-cliente/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: renomearAnexoCliente
+      summary: Troca só o nome mostrado (spec 031-D, cenário 30); nome vazio, 422 "O nome não pode ficar vazio"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [nome]
+              properties:
+                nome: { type: string, maxLength: 255 }
+      responses:
+        "204": { description: Renomeado }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarAnexoCliente
+      summary: Apaga o anexo e o arquivo; o item do barema ligado volta a pendente (spec 031-D, cenário 32)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: apagar documento do cliente é decisão da equipe
+      responses:
+        "204": { description: Apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/anexos-cliente/{id}/arquivo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: baixar, in: query, required: false, schema: { type: boolean, default: false }, description: "true força o download" }
+    get:
+      operationId: abrirAnexoCliente
+      summary: O arquivo do anexo pela sessão e pelo tenant, sem link público (spec 031-D, cenário 31; decisão 008)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente
+      responses:
+        "200":
+          description: O arquivo, com Content-Type gravado, nosniff e sandbox
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
