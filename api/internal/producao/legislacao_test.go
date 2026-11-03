@@ -3,10 +3,14 @@ package producao
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -167,13 +171,86 @@ func TestLegislacaoRotas_401ECargaSoDono(t *testing.T) {
 			t.Errorf("%s %s sem sessão = %d", c[0], c[1], got)
 		}
 	}
-	if got := pedir("equipe", http.MethodPost, "/v1/legislacao/perguntas", `{"pergunta":"ab"}`); got != http.StatusUnprocessableEntity {
-		t.Errorf("pergunta curta = %d", got)
+	curta := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/legislacao/perguntas", strings.NewReader(`{"pergunta":"ab"}`))
+	curta.Header.Set("Cookie", sessao.NomeCookie+"=equipe")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, curta)
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "Escreva a pergunta com um pouco mais de detalhe.") {
+		t.Errorf("pergunta curta = %d, corpo = %s", w.Code, w.Body.String())
 	}
 	if got := pedir("equipe", http.MethodPost, "/v1/plataforma/legislacao/carga", ""); got != http.StatusNotFound || enfileirados != 0 {
 		t.Errorf("carga pela equipe = %d, enfileirados = %d", got, enfileirados)
 	}
 	if got := pedir("dono", http.MethodPost, "/v1/plataforma/legislacao/carga", ""); got != http.StatusAccepted || enfileirados != 1 {
 		t.Errorf("carga pelo dono = %d, enfileirados = %d", got, enfileirados)
+	}
+}
+
+func TestFatiarCorte_EmCaracteresNaoBytes(t *testing.T) {
+	texto := strings.Repeat("ação é", 600) // 3.600 caracteres, mais bytes que isso
+	if got := cortar(texto, maxTextoNaIA); utf8.RuneCountInString(got) != 2200 || !utf8.ValidString(got) {
+		t.Fatalf("cortado em %d caracteres, válido = %v", utf8.RuneCountInString(got), utf8.ValidString(got))
+	}
+	pedido := pedidoFundamentacao("pergunta", []ArtigoEncontrado{{Norma: "CC", Numero: "Art. 1", Texto: texto}})
+	trecho := strings.Repeat("ação é", 367)[:len(cortar(texto, maxTextoNaIA))]
+	if msg := pedido.Mensagens[0].Texto; !strings.Contains(msg, trecho+"\n") || strings.Contains(msg, trecho+"a") {
+		t.Fatal("artigo não foi cortado em 2.200 caracteres no pedido à IA")
+	}
+}
+
+func TestPerguntar_NoMaximoOitoArtigos(t *testing.T) {
+	pool := testebanco.Pool(t)
+	id := normaCarregada(t, pool)
+	var artigos []Artigo
+	for i := range 12 {
+		artigos = append(artigos, Artigo{Numero: fmt.Sprintf("Art. %d", i+1), Ordem: int32(i),
+			Texto: "Quem causar dano a outrem fica obrigado a reparar o prejuízo, caso " + strconv.Itoa(i)})
+	}
+	if err := GravarNorma(t.Context(), pool, id, artigos); err != nil {
+		t.Fatal(err)
+	}
+	res, err := NovoFundamentador(pool, &modeloFalso{resposta: ia.Resposta{Texto: "ok"}}, (&tetoGravado{}).teto()).
+		Perguntar(t.Context(), novoTenant(t, pool), "dano a outrem reparar prejuízo", "")
+	if err != nil || len(res.Artigos) == 0 || len(res.Artigos) > maxArtigos {
+		t.Fatalf("artigos = %d, err = %v", len(res.Artigos), err)
+	}
+}
+
+type transporteContado struct{ pedidos int }
+
+func (c *transporteContado) RoundTrip(*http.Request) (*http.Response, error) {
+	c.pedidos++
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(paginaDaLei))}, nil
+}
+
+func TestCarregarLegislacao_JaCarregadaNaoBaixa(t *testing.T) {
+	pool := testebanco.Pool(t)
+	if _, err := pool.Exec(t.Context(), `UPDATE normas_legislacao SET carregada_em = now()`); err != nil {
+		t.Fatal(err)
+	}
+	contador := &transporteContado{}
+	if err := CarregarLegislacao(t.Context(), pool, Fonte{Client: &http.Client{Transport: contador}}, false); err != nil {
+		t.Fatal(err)
+	}
+	if contador.pedidos != 0 {
+		t.Fatalf("baixou %d normas já carregadas", contador.pedidos)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE normas_legislacao SET carregada_em = NULL WHERE apelido = 'Código Civil'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := CarregarLegislacao(t.Context(), pool, Fonte{Client: &http.Client{Transport: contador}}, false); err != nil {
+		t.Fatal(err)
+	}
+	if contador.pedidos != 1 {
+		t.Fatalf("baixou %d, queria só a norma que falta", contador.pedidos)
+	}
+}
+
+func TestFatiarRedirecionamento_SoNoPlanalto(t *testing.T) {
+	c := ClientePlanalto()
+	fora, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://exemplo.com/lei", nil)
+	dentro, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://www.planalto.gov.br/ccivil_03/leis/l1.htm", nil)
+	if c.CheckRedirect(fora, nil) == nil || c.CheckRedirect(dentro, nil) != nil {
+		t.Fatal("redirecionamento fora do planalto aceito, ou dentro recusado")
 	}
 }

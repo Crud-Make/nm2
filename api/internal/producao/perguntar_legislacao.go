@@ -26,6 +26,8 @@ const (
 )
 
 // Motivos de a IA não ter respondido (motivoIA do contrato; IaJuridicaTab.tsx:35 do NM ONE).
+// MotivoSemChave cobre todo ia.ErrChaveRecusada: chave ausente, recusada (401, 403) ou sem crédito no
+// provedor (402), que o pacote ia não separa. MotivoTeto é só o teto de gasto do tenant, antes de chamar a IA.
 const (
 	MotivoSemChave = "chave_invalida"
 	MotivoTeto     = "sem_credito"

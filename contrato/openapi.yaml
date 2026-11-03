@@ -8453,7 +8453,7 @@ paths:
   /v1/plataforma/legislacao/carga:
     post:
       operationId: carregarLegislacao
-      summary: "Enfileira o job legislacao.carregar, que baixa as normas do Planalto e grava por artigo; repetir não duplica (spec 034, item 18)"
+      summary: "Enfileira o job legislacao.carregar, que baixa as normas do Planalto e grava por artigo; repetir não duplica (spec 034, item 18). Sessão de qualquer papel; quem não é dono da plataforma recebe 404"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: dono_plataforma
@@ -8464,7 +8464,7 @@ paths:
       x-agente-motivo: operação do dono da plataforma, não do atendimento
       responses:
         "202":
-          description: Carga na fila (uma por hora; o job também roda na subida e todo mês)
+          description: Carga de todas as normas na fila (uma por hora); na subida o job só baixa a norma que falta, e todo mês recarrega todas
           content:
             application/json:
               schema: { type: object, required: [enfileirada], properties: { enfileirada: { type: boolean } } }

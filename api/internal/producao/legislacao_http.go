@@ -98,7 +98,7 @@ func perguntarHTTP(f *Fundamentador) http.HandlerFunc {
 
 func cargaHTTP(enfileirar Enfileirar) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if err := enfileirar(r.Context(), CarregarLegislacaoArgs{}, nil); err != nil {
+		if err := enfileirar(r.Context(), CarregarLegislacaoArgs{Todas: true}, nil); err != nil {
 			falhar(w, r, "enfileirar carga da legislação", err)
 			return
 		}

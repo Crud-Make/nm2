@@ -22,11 +22,13 @@ import (
 
 // Limites da carga (spec 034, item 18; legislacao-sincronizar/index.ts do NM ONE).
 const (
-	maxTextoArtigo   = 12000 // artigo gigante (art. 5º da CF) entra cortado
-	minTextoArtigo   = 40    // "Art. 1º" solto no índice da lei não é artigo
-	prazoDaFonte     = 60 * time.Second
-	maximoDaFonte    = int64(32 << 20)
-	userAgentDaCarga = "NM2-Fundamentacao/1.0"
+	maxTextoArtigo       = 12000 // artigo gigante (art. 5º da CF) entra cortado
+	minTextoArtigo       = 40    // "Art. 1º" solto no índice da lei não é artigo
+	prazoDaFonte         = 60 * time.Second
+	maximoDaFonte        = int64(32 << 20)
+	userAgentDaCarga     = "NM2-Fundamentacao/1.0"
+	hostDaFonte          = "www.planalto.gov.br"
+	maxRedirecionamentos = 10
 )
 
 // ErrSemArtigos é a fonte que mudou de formato: nenhum artigo reconhecido, as normas antigas ficam (Riscos).
@@ -55,13 +57,28 @@ type Artigo struct {
 }
 
 // CarregarLegislacao baixa, separa e grava cada norma; uma norma que falha não para as outras.
-func CarregarLegislacao(ctx context.Context, pool *pgxpool.Pool, f Fonte) error {
-	normas, err := db.New(pool).NormasParaCarregar(ctx)
+// Com todas=false, só a norma ainda não carregada (carregada_em nulo) vai à fonte.
+func CarregarLegislacao(ctx context.Context, pool *pgxpool.Pool, f Fonte, todas bool) error {
+	q := db.New(pool)
+	normas, err := q.NormasParaCarregar(ctx)
 	if err != nil {
 		return fmt.Errorf("normas para carregar: %w", err)
 	}
+	carregadas := map[pgtype.UUID]bool{}
+	if !todas {
+		estado, err := q.ListarNormas(ctx)
+		if err != nil {
+			return fmt.Errorf("estado das normas: %w", err)
+		}
+		for _, e := range estado {
+			carregadas[e.ID] = e.CarregadaEm.Valid
+		}
+	}
 	var falhas []error
 	for _, n := range normas {
+		if carregadas[n.ID] {
+			continue
+		}
 		pagina, err := f.baixar(ctx, n.UrlFonte)
 		if err == nil {
 			err = GravarNorma(ctx, pool, n.ID, FatiarArtigos(LimparHTML(pagina)))
@@ -161,13 +178,23 @@ func FatiarArtigos(texto string) []Artigo {
 	return artigos
 }
 
-// cortar limita em bytes sem partir uma runa.
+// cortar limita em caracteres (runas), nunca no meio de um caractere.
 func cortar(s string, maximo int) string {
-	if len(s) <= maximo {
+	if utf8.RuneCountInString(s) <= maximo {
 		return s
 	}
-	for maximo > 0 && !utf8.RuneStart(s[maximo]) {
-		maximo--
-	}
-	return s[:maximo]
+	return string([]rune(s)[:maximo])
+}
+
+// ClientePlanalto segue redirecionamento só dentro do host oficial da fonte.
+func ClientePlanalto() *http.Client {
+	return &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if req.URL.Scheme != "https" || req.URL.Host != hostDaFonte {
+			return fmt.Errorf("redirecionamento para fora da fonte: %s", req.URL.Host)
+		}
+		if len(via) >= maxRedirecionamentos {
+			return errors.New("redirecionamentos demais na fonte")
+		}
+		return nil
+	}}
 }
