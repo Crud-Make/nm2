@@ -14,7 +14,7 @@ CREATE TABLE candidatos (
     decidido_por   uuid,
     decidido_em    timestamptz,
     responsavel_id uuid,
-    criado_por     uuid        NOT NULL,
+    criado_por     uuid, -- NULL = o agente de IA cadastrou (ferramenta cadastrar_candidato)
     criado_em      timestamptz NOT NULL DEFAULT now(),
     atualizado_em  timestamptz NOT NULL DEFAULT now(),
     UNIQUE (tenant_id, id),

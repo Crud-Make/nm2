@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -59,7 +60,21 @@ func idDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
 
 func (s *Servico) listarHTTP(w http.ResponseWriter, r *http.Request) {
 	tenant, _ := sessao.TenantID(r.Context())
-	itens, err := s.Listar(r.Context(), tenant, r.URL.Query().Get("status"), r.URL.Query().Get("busca"))
+	q := r.URL.Query()
+	pagina := 1
+	if v := q.Get("pagina"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 10000 {
+			sessao.Problema(w, http.StatusBadRequest, "pagina invalida")
+			return
+		}
+		pagina = n
+	}
+	if len(q.Get("busca")) > 100 {
+		sessao.Problema(w, http.StatusBadRequest, "busca longa demais")
+		return
+	}
+	itens, err := s.Listar(r.Context(), tenant, q.Get("status"), q.Get("busca"), pagina)
 	if err != nil {
 		falhar(w, r, err)
 		return

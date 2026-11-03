@@ -190,3 +190,22 @@ func TestCandidatos_FluxoTenantEDecisao(t *testing.T) {
 		{"decidir de novo", "a-admin", http.MethodPost, "/decisao", decisao("rejeitado"), http.StatusConflict},
 	})
 }
+
+// Busca em nome e vaga sem diferença de caixa, % literal e página fora do fim vazia.
+func TestCandidatos_BuscaEPagina(t *testing.T) {
+	c := montar(t)
+	c.cadastrar(t)
+	for url, quer := range map[string]int{
+		"/v1/candidatos?busca=ANA": 1, "/v1/candidatos?busca=est%C3%A1gio": 1, "/v1/candidatos?busca=%25": 0,
+		"/v1/candidatos?pagina=2": 0, "/v1/candidatos?status=aprovado": 0,
+	} {
+		var r struct{ Itens []Candidato }
+		w := c.chamar(t, "a-atendente", http.MethodGet, url, nil)
+		if json.Unmarshal(w.Body.Bytes(), &r) != nil || len(r.Itens) != quer {
+			t.Errorf("%s: %d itens (%d), quero %d", url, len(r.Itens), w.Code, quer)
+		}
+	}
+	if w := c.chamar(t, "b-admin", http.MethodGet, "/v1/candidatos?busca=ana", nil); strings.Contains(w.Body.String(), "Ana") {
+		t.Error("outro tenant acha pela busca")
+	}
+}

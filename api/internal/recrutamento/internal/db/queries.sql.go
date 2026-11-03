@@ -357,18 +357,28 @@ func (q *Queries) GravarAssinatura(ctx context.Context, arg GravarAssinaturaPara
 const listarCandidatos = `-- name: ListarCandidatos :many
 SELECT id, tenant_id, nome, email, whatsapp_e164, vaga, notas, status, decidido_por, decidido_em, responsavel_id, criado_por, criado_em, atualizado_em FROM candidatos
 WHERE tenant_id = $1 AND ($2::text IS NULL OR status = $2)
-ORDER BY criado_em DESC
-LIMIT $3
+  AND ($3::text IS NULL OR nome ILIKE '%' || $3 || '%' OR vaga ILIKE '%' || $3 || '%')
+ORDER BY criado_em DESC, id DESC
+LIMIT $5 OFFSET $4
 `
 
 type ListarCandidatosParams struct {
-	TenantID pgtype.UUID
-	Status   pgtype.Text
-	Limite   int32
+	TenantID     pgtype.UUID
+	Status       pgtype.Text
+	Busca        pgtype.Text
+	Deslocamento int32
+	Limite       int32
 }
 
+// Busca sem diferença de caixa em nome e vaga; o % e o _ da busca chegam escapados pelo caso de uso.
 func (q *Queries) ListarCandidatos(ctx context.Context, arg ListarCandidatosParams) ([]Candidato, error) {
-	rows, err := q.db.Query(ctx, listarCandidatos, arg.TenantID, arg.Status, arg.Limite)
+	rows, err := q.db.Query(ctx, listarCandidatos,
+		arg.TenantID,
+		arg.Status,
+		arg.Busca,
+		arg.Deslocamento,
+		arg.Limite,
+	)
 	if err != nil {
 		return nil, err
 	}

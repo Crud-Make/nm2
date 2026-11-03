@@ -9,10 +9,12 @@ RETURNING *;
 SELECT * FROM candidatos WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: ListarCandidatos :many
+-- Busca sem diferença de caixa em nome e vaga; o % e o _ da busca chegam escapados pelo caso de uso.
 SELECT * FROM candidatos
 WHERE tenant_id = @tenant_id AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status))
-ORDER BY criado_em DESC
-LIMIT @limite;
+  AND (sqlc.narg(busca)::text IS NULL OR nome ILIKE '%' || sqlc.narg(busca) || '%' OR vaga ILIKE '%' || sqlc.narg(busca) || '%')
+ORDER BY criado_em DESC, id DESC
+LIMIT @limite OFFSET @deslocamento;
 
 -- name: EditarCandidato :one
 UPDATE candidatos

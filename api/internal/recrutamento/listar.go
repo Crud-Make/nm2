@@ -13,22 +13,27 @@ import (
 // porPagina é o máximo do x-limites.
 const porPagina = 50
 
-// Listar devolve os 50 mais novos do status pedido; a busca filtra nome e vaga sem diferença de caixa.
-func (s *Servico) Listar(ctx context.Context, tenant pgtype.UUID, status, busca string) ([]Candidato, error) {
-	p := db.ListarCandidatosParams{TenantID: tenant, Limite: porPagina}
+var escaparLike = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// Listar devolve a página pedida (50 por vez), mais novos primeiro; a busca olha nome e vaga sem diferença de caixa.
+func (s *Servico) Listar(ctx context.Context, tenant pgtype.UUID, status, busca string, pagina int) ([]Candidato, error) {
+	if pagina < 1 {
+		pagina = 1
+	}
+	p := db.ListarCandidatosParams{TenantID: tenant, Limite: porPagina, Deslocamento: int32((pagina - 1) * porPagina)}
 	if status != "" {
 		p.Status = pgtype.Text{String: status, Valid: true}
+	}
+	if b := strings.TrimSpace(busca); b != "" {
+		p.Busca = pgtype.Text{String: escaparLike.Replace(b), Valid: true}
 	}
 	cs, err := s.q.ListarCandidatos(ctx, p)
 	if err != nil {
 		return nil, fmt.Errorf("listar candidatos: %w", err)
 	}
-	b := strings.ToLower(strings.TrimSpace(busca))
-	out := make([]Candidato, 0, len(cs))
-	for _, c := range cs {
-		if b == "" || strings.Contains(strings.ToLower(c.Nome+" "+c.Vaga), b) {
-			out = append(out, paraCandidato(c))
-		}
+	out := make([]Candidato, len(cs))
+	for i, c := range cs {
+		out[i] = paraCandidato(c)
 	}
 	return out, nil
 }
