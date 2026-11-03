@@ -27,8 +27,8 @@ export function Convite({ entrevista }: { entrevista: Entrevista }) {
   return (
     <p role="status" className="text-sm text-destructive">
       O convite falhou
-      {convite.motivo === undefined ? "." : `: ${convite.motivo}.`} Uma nova tentativa já está na
-      fila.
+      {convite.motivo === undefined ? "." : `: ${convite.motivo}.`} As tentativas automáticas
+      acabaram.
     </p>
   );
 }
