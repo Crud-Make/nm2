@@ -151,3 +151,9 @@ RETURNING *;
 SELECT ce.* FROM convites_entrevista ce
 JOIN entrevistas e ON e.tenant_id = ce.tenant_id AND e.id = ce.entrevista_id
 WHERE ce.tenant_id = @tenant_id AND e.candidato_id = @candidato_id;
+
+-- Convite que falhou volta à fila com o template do novo pedido; enviado ou na_fila não muda (cenário 16).
+-- name: ReabrirConvite :one
+UPDATE convites_entrevista SET situacao = 'na_fila', motivo = NULL, template = @template
+WHERE tenant_id = @tenant_id AND entrevista_id = @entrevista_id AND situacao = 'falhou'
+RETURNING *;

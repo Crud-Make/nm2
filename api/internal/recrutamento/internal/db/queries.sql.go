@@ -971,3 +971,33 @@ func (q *Queries) NotasCandidatos(ctx context.Context, arg NotasCandidatosParams
 	}
 	return items, nil
 }
+
+const reabrirConvite = `-- name: ReabrirConvite :one
+UPDATE convites_entrevista SET situacao = 'na_fila', motivo = NULL, template = $1
+WHERE tenant_id = $2 AND entrevista_id = $3 AND situacao = 'falhou'
+RETURNING id, tenant_id, entrevista_id, template, mensagem_id_meta, situacao, motivo, enviado_em, criado_em
+`
+
+type ReabrirConviteParams struct {
+	Template     string
+	TenantID     pgtype.UUID
+	EntrevistaID pgtype.UUID
+}
+
+// Convite que falhou volta à fila com o template do novo pedido; enviado ou na_fila não muda (cenário 16).
+func (q *Queries) ReabrirConvite(ctx context.Context, arg ReabrirConviteParams) (ConvitesEntrevistum, error) {
+	row := q.db.QueryRow(ctx, reabrirConvite, arg.Template, arg.TenantID, arg.EntrevistaID)
+	var i ConvitesEntrevistum
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.EntrevistaID,
+		&i.Template,
+		&i.MensagemIDMeta,
+		&i.Situacao,
+		&i.Motivo,
+		&i.EnviadoEm,
+		&i.CriadoEm,
+	)
+	return i, err
+}

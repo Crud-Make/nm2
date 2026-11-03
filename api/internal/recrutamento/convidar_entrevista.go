@@ -42,7 +42,7 @@ type Mensageiro interface {
 func (s *Servico) LigarMensageiro(m Mensageiro) { s.mensageiro = m }
 
 // Convidar põe o convite na fila (cenário 15); convite já pedido para a entrevista volta como está, sem reenviar
-// (cenário 16). O envio sai pelo job, fora da transação.
+// (cenário 16); o que falhou volta à fila com o novo pedido (cenário 17). O envio sai pelo job, fora da transação.
 func (s *Servico) Convidar(ctx context.Context, tenant, entrevistaID pgtype.UUID, template string) (Convite, error) {
 	template = strings.TrimSpace(template)
 	if template == "" || len(template) > 512 {
@@ -54,10 +54,10 @@ func (s *Servico) Convidar(ctx context.Context, tenant, entrevistaID pgtype.UUID
 		return Convite{}, fmt.Errorf("achar entrevista: %w", err)
 	}
 	ja, err := s.q.AcharConvite(ctx, db.AcharConviteParams{TenantID: tenant, EntrevistaID: entrevistaID})
-	if err == nil {
+	if err == nil && ja.Situacao != "falhou" {
 		return paraConvite(ja), nil
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return Convite{}, fmt.Errorf("achar convite: %w", err)
 	}
 	if s.mensageiro == nil || s.fila == nil {
@@ -68,13 +68,8 @@ func (s *Servico) Convidar(ctx context.Context, tenant, entrevistaID pgtype.UUID
 	}
 	var c db.ConvitesEntrevistum
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
-		c, err = q.CriarConvite(ctx, db.CriarConviteParams{TenantID: tenant, EntrevistaID: entrevistaID, Template: template})
-		if errors.Is(err, pgx.ErrNoRows) { // outro clique ganhou a corrida: devolve o dele
-			c, err = q.AcharConvite(ctx, db.AcharConviteParams{TenantID: tenant, EntrevistaID: entrevistaID})
-			return err
-		}
-		if err != nil {
+		var novo bool
+		if c, novo, err = s.porNaFila(ctx, s.q.WithTx(tx), tenant, entrevistaID, template); err != nil || !novo {
 			return err
 		}
 		_, err = s.fila.InsertTx(ctx, tx, ConvidarArgs{TenantID: tenant.String(), EntrevistaID: entrevistaID.String()}, nil)
@@ -84,6 +79,21 @@ func (s *Servico) Convidar(ctx context.Context, tenant, entrevistaID pgtype.UUID
 		return Convite{}, fmt.Errorf("pôr convite na fila: %w", err)
 	}
 	return paraConvite(c), nil
+}
+
+// porNaFila cria o convite ou reabre o que falhou (nova tentativa pela tela); novo = false quando outro clique ganhou
+// a corrida e o convite já está na fila ou enviado: devolve o dele, sem outro job.
+func (s *Servico) porNaFila(ctx context.Context, q *db.Queries, tenant, entrevistaID pgtype.UUID, template string) (db.ConvitesEntrevistum, bool, error) {
+	c, err := q.CriarConvite(ctx, db.CriarConviteParams{TenantID: tenant, EntrevistaID: entrevistaID, Template: template})
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return c, err == nil, err
+	}
+	c, err = q.ReabrirConvite(ctx, db.ReabrirConviteParams{Template: template, TenantID: tenant, EntrevistaID: entrevistaID})
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return c, err == nil, err
+	}
+	c, err = q.AcharConvite(ctx, db.AcharConviteParams{TenantID: tenant, EntrevistaID: entrevistaID})
+	return c, false, err
 }
 
 func paraConvite(c db.ConvitesEntrevistum) Convite {
