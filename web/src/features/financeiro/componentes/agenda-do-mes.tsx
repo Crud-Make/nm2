@@ -1,7 +1,10 @@
+import { useState } from "react";
+
 import { cn } from "cn";
 
 import type { DiaDaAgenda } from "../api/painel";
-import { diaEMes, dinheiro, intensidade } from "../formatacao";
+import { dataBr, diaEMes, dinheiro, intensidade } from "../formatacao";
+import { ClientesDoDia } from "./clientes-do-dia";
 
 function situacao(dia: DiaDaAgenda): string {
   if (dia.atrasado) return "atrasado";
@@ -9,14 +12,14 @@ function situacao(dia: DiaDaAgenda): string {
   return `${dia.abertas} em aberto`;
 }
 
-function Dia({ dia, maior }: { dia: DiaDaAgenda; maior: number }) {
+function cor(dia: DiaDaAgenda, sim: string, nao: string, neutro: string): string {
+  if (dia.atrasado) return sim;
+  return dia.quitado ? nao : neutro;
+}
+
+function Conteudo({ dia, maior }: { dia: DiaDaAgenda; maior: number }) {
   return (
-    <li
-      className={cn(
-        "relative flex flex-col gap-0.5 overflow-hidden rounded-md border p-2 text-xs",
-        dia.atrasado ? "border-destructive" : dia.quitado ? "border-emerald-600" : "border-border",
-      )}
-    >
+    <>
       <span
         aria-hidden
         className="absolute inset-0 bg-canal-acento"
@@ -27,29 +30,62 @@ function Dia({ dia, maior }: { dia: DiaDaAgenda; maior: number }) {
       <span
         className={cn(
           "relative",
-          dia.atrasado
-            ? "text-destructive"
-            : dia.quitado
-              ? "text-emerald-700"
-              : "text-muted-foreground",
+          cor(dia, "text-destructive", "text-emerald-700", "text-muted-foreground"),
         )}
       >
         {situacao(dia)}
       </span>
+    </>
+  );
+}
+
+type PropsDoDia = {
+  dia: DiaDaAgenda;
+  maior: number;
+  escolhido: boolean;
+  escolher: (data: string) => void;
+};
+
+function Dia({ dia, maior, escolhido, escolher }: PropsDoDia) {
+  return (
+    <li>
+      <button
+        type="button"
+        aria-pressed={escolhido}
+        aria-label={`${dataBr(dia.data)}: ${dinheiro(dia.abertoCentavos)}, ${situacao(dia)}`}
+        onClick={() => escolher(dia.data)}
+        className={cn(
+          "relative flex w-full flex-col gap-0.5 overflow-hidden rounded-md border p-2 text-left text-xs",
+          escolhido && "ring-2 ring-ring",
+          cor(dia, "border-destructive", "border-emerald-600", "border-border"),
+        )}
+      >
+        <Conteudo dia={dia} maior={maior} />
+      </button>
     </li>
   );
 }
 
 export function AgendaDoMes({ agenda }: { agenda: DiaDaAgenda[] }) {
+  const [escolhido, setEscolhido] = useState<string | null>(null);
   if (agenda.length === 0) {
     return <p className="text-sm text-muted-foreground">Nenhuma parcela vence neste mês.</p>;
   }
   const maior = Math.max(...agenda.map((d) => d.abertoCentavos));
   return (
-    <ul className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-8">
-      {agenda.map((dia) => (
-        <Dia key={dia.data} dia={dia} maior={maior} />
-      ))}
-    </ul>
+    <div className="flex flex-col gap-3">
+      <ul className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-8">
+        {agenda.map((dia) => (
+          <Dia
+            key={dia.data}
+            dia={dia}
+            maior={maior}
+            escolhido={dia.data === escolhido}
+            escolher={(data) => setEscolhido((atual) => (atual === data ? null : data))}
+          />
+        ))}
+      </ul>
+      {escolhido === null ? null : <ClientesDoDia dia={escolhido} />}
+    </div>
   );
 }
