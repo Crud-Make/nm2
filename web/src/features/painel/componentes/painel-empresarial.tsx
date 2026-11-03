@@ -1,0 +1,66 @@
+import { useState } from "react";
+
+import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+
+import { usePainelEmpresarial, type PainelEmpresarial, type Periodo } from "../api/painel";
+import { Cartoes } from "./cartoes";
+import { ComprovantesAConferir } from "./conferir";
+import { CurvaDaMeta } from "./curva";
+import { FunilDoPainel } from "./funil";
+import { ProximosSeteDias } from "./proximos";
+import { SaudacaoDoPainel, SeletorDePeriodo } from "./saudacao";
+
+function Esqueletos() {
+  return (
+    <Carregando rotulo="Carregando o painel">
+      <div className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Esqueleto className="h-28" />
+          <Esqueleto className="h-28" />
+          <Esqueleto className="h-28" />
+          <Esqueleto className="h-28" />
+        </div>
+        <Esqueleto className="h-64" />
+      </div>
+    </Carregando>
+  );
+}
+
+function Corpo({ dados }: { dados: PainelEmpresarial }) {
+  return (
+    <>
+      <Cartoes dados={dados} />
+      <CurvaDaMeta dados={dados} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <FunilDoPainel dados={dados} />
+        <ComprovantesAConferir dados={dados} />
+      </div>
+      <ProximosSeteDias dados={dados} />
+    </>
+  );
+}
+
+export function PainelEmpresarial() {
+  const [periodo, setPeriodo] = useState<Periodo>("semanal");
+  const consulta = usePainelEmpresarial(periodo);
+  return (
+    <main className="h-full min-w-0 space-y-5 overflow-y-auto p-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        {consulta.data !== undefined ? (
+          <SaudacaoDoPainel saudacao={consulta.data.saudacao} hoje={consulta.data.hoje} />
+        ) : consulta.isPending ? (
+          <Esqueleto className="h-12 w-72" />
+        ) : null}
+        <SeletorDePeriodo periodo={periodo} aoTrocar={setPeriodo} />
+      </header>
+      {consulta.isPending ? <Esqueletos /> : null}
+      {consulta.isError ? (
+        <EstadoErro
+          mensagem="Não deu para carregar o painel. Confira a conexão e tente de novo."
+          aoTentar={() => void consulta.refetch()}
+        />
+      ) : null}
+      {consulta.data !== undefined && !consulta.isError ? <Corpo dados={consulta.data} /> : null}
+    </main>
+  );
+}

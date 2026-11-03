@@ -2,8 +2,10 @@ import { createRoute } from "@tanstack/react-router";
 
 import { TelaDeBI } from "@/features/bi";
 import { TelaDeMarketing } from "@/features/marketing";
+import { MeuPainel } from "@/features/painel";
 
 import { autenticada } from "./rota-autenticada";
+import { useAmbiente } from "./use-ambiente";
 
 const marketing = createRoute({
   getParentRoute: () => autenticada,
@@ -30,4 +32,13 @@ const bi = createRoute({
   },
 });
 
-export const rotasDoEmpresarial = [marketing, bi] as const;
+const painel = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/dashboard",
+  component: function RotaDoPainel() {
+    const { ambiente } = useAmbiente();
+    return <MeuPainel ambiente={ambiente} />;
+  },
+});
+
+export const rotasDoEmpresarial = [marketing, bi, painel] as const;
