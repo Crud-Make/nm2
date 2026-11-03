@@ -48,6 +48,7 @@ var ferramentas = []ia.Ferramenta{
 	consultarProcessos,
 	consultarProximaAudiencia,
 	marcarPreparoAudiencia,
+	marcarItemBarema,
 	retornoAgendar,
 	retornoRemarcar,
 	retornoCancelar,

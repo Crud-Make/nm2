@@ -2,6 +2,7 @@ package controladoria
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
@@ -70,18 +71,25 @@ func TestBarema_AtendenteMarcaELe(t *testing.T) {
 	}
 }
 
-// Cenários 2, 4 e 28: a linha da carteira e o resumo contam os documentos; corpo e chave inválidos são 400.
+// Cenários 2, 4 e 28: a linha da carteira e o resumo contam os documentos; corpo e chave inválidos são 400, status fora da lista 422.
 func TestBarema_CarteiraEValidacao(t *testing.T) {
 	c := novoBarema(t)
 	item := itemDoBarema(c.barema(t, "a", c.pastaComBase(t, "a")), 0)
 	c.marcar(t, "a", item, "recebido")
-	for _, ruim := range []string{`{"status":"feito"}`, `{"status":"recebido","x":1}`} {
+	if st, _ := c.pedir(t, "a", http.MethodPatch, "/v1/itens-barema/"+item, `{"status":"feito"}`); st != http.StatusUnprocessableEntity {
+		t.Errorf("status fora da lista = %d, quero 422 (cenário 44)", st)
+	}
+	for _, ruim := range []string{`{"status":1}`, `{"status":"recebido","x":1}`} {
 		if st, _ := c.pedir(t, "a", http.MethodPatch, "/v1/itens-barema/"+item, ruim); st != http.StatusBadRequest {
 			t.Errorf("corpo %s = %d, quero 400", ruim, st)
 		}
 	}
 	if st, _ := c.pedir(t, "a", http.MethodPatch, "/v1/itens-barema/"+item, `{"status":"pendente"}`, "Idempotency-Key", "x"); st != http.StatusBadRequest {
 		t.Errorf("chave inválida = %d, quero 400", st)
+	}
+	grande := `{"status":"` + strings.Repeat("x", corpoMaxBarema) + `"}`
+	if st, _ := c.pedir(t, "a", http.MethodPatch, "/v1/itens-barema/"+item, grande); st != http.StatusRequestEntityTooLarge {
+		t.Errorf("PATCH grande = %d, quero 413", st)
 	}
 	_, l := c.pedir(t, "a", http.MethodGet, "/v1/clientes", "")
 	linha := l["itens"].([]any)[0].(map[string]any)["barema"].(map[string]any)

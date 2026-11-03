@@ -62,7 +62,7 @@ func marcarItemHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		if c.Status != statusItemPendente && c.Status != statusItemRecebido {
-			sessao.Problema(w, http.StatusBadRequest, tituloMarcarInvalido)
+			sessao.Problema(w, http.StatusUnprocessableEntity, tituloStatusItemInvalido)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())

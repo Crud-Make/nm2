@@ -15,7 +15,8 @@ const (
 	EventoItemBaremaRecebido = "cliente.item_barema_recebido.v1"
 	tituloItemNaoEncontrado  = "Item do barema não encontrado"
 	tituloAtribuirInvalido   = "Escolha um modelo de barema"
-	tituloMarcarInvalido     = "Status do item inválido: pendente ou recebido"
+	tituloMarcarInvalido     = "Dados do item inválidos"
+	tituloStatusItemInvalido = "Status do item inválido: pendente ou recebido"
 	corpoMaxBarema           = 1024
 	statusItemPendente       = "pendente"
 	statusItemRecebido       = "recebido"
