@@ -8458,7 +8458,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 1024 }
       x-externos: []
-      x-agente: { ferramenta: marcar_item_barema, autonomia: executar, descricao: "Marca um item do barema como recebido ou pendente quando o cliente entrega o documento na conversa (spec 031, decisão 13)", evento: cliente.item_barema_recebido.v1 }
+      x-agente: { ferramenta: marcar_item_barema, autonomia: executar, descricao: "Marca um item do barema como recebido quando o cliente entrega o documento na conversa; não volta item para pendente (spec 031, decisão 13)", evento: cliente.item_barema_recebido.v1 }
       requestBody:
         required: true
         content:

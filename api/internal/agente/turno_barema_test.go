@@ -46,6 +46,14 @@ func TestBarema_AgenteMarcaSoDoProprioEscritorio(t *testing.T) {
 	if c.contar(t, recebido, itemA) != 1 {
 		t.Fatal("o item não ficou recebido")
 	}
+	pendente := `{"itemId":"` + itemA.String() + `","status":"pendente"}`
+	if r := c.ferramenta(t, &execucao{tenant: c.tenant}, ferramentaMarcarItemBarema, pendente); !r.Erro ||
+		r.Conteudo != baremaEntradaRuim {
+		t.Fatalf("agente voltando item para pendente = %+v, quero recusa %q", r, baremaEntradaRuim)
+	}
+	if c.contar(t, recebido, itemA) != 1 {
+		t.Fatal("o agente voltou o item recebido para pendente")
+	}
 	if r := c.ferramenta(t, &execucao{tenant: c.tenant}, ferramentaMarcarItemBarema, `{"itemId":"x","status":"feito"}`); !r.Erro {
 		t.Fatalf("entrada ruim = %+v, quero recusa", r)
 	}
