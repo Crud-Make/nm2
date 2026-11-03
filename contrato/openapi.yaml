@@ -9587,7 +9587,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ler_painel_empresarial, autonomia: executar, descricao: "Responde à equipe quanto entrou no período, o atraso, os contatos novos e o funil com os mesmos números do painel", evento: painel.aberto.v1 }
+      x-agente: { ferramenta: ler_painel_empresarial, autonomia: executar, descricao: "Responde à equipe quanto entrou no período, o atraso, os contatos novos e o funil com os mesmos números do painel", evento: nenhum }
       parameters:
         - { name: periodo, in: query, schema: { type: string, enum: [mensal, semanal], default: mensal } }
       responses:
