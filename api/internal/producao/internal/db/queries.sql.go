@@ -11,6 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const apagarArtigosAlemDe = `-- name: ApagarArtigosAlemDe :exec
+DELETE FROM artigos_legislacao WHERE norma_id = $1 AND ordem >= $2::int
+`
+
+type ApagarArtigosAlemDeParams struct {
+	NormaID pgtype.UUID
+	Total   int32
+}
+
+// Artigo que sumiu da fonte (posição além do último lido) sai, para a contagem bater.
+func (q *Queries) ApagarArtigosAlemDe(ctx context.Context, arg ApagarArtigosAlemDeParams) error {
+	_, err := q.db.Exec(ctx, apagarArtigosAlemDe, arg.NormaID, arg.Total)
+	return err
+}
+
 const apagarDocumento = `-- name: ApagarDocumento :execrows
 DELETE FROM documentos_producao
 WHERE tenant_id = $1 AND id = $2
@@ -51,6 +66,53 @@ func (q *Queries) ApagarModelo(ctx context.Context, arg ApagarModeloParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const buscarArtigos = `-- name: BuscarArtigos :many
+WITH q AS (
+    SELECT to_tsquery('portuguese', replace(plainto_tsquery('portuguese', $3::text)::text, ' & ', ' | ')) AS consulta
+)
+SELECT a.numero, a.texto, n.apelido AS norma
+FROM artigos_legislacao a
+JOIN normas_legislacao n ON n.id = a.norma_id, q
+WHERE a.busca @@ q.consulta
+  AND ($1::text IS NULL OR n.apelido = $1)
+ORDER BY ts_rank_cd(a.busca, q.consulta, 2 | 32) DESC, n.ordem, a.ordem
+LIMIT $2::int
+`
+
+type BuscarArtigosParams struct {
+	Norma    pgtype.Text
+	Limite   int32
+	Pergunta string
+}
+
+type BuscarArtigosRow struct {
+	Numero string
+	Texto  string
+	Norma  string
+}
+
+// Até @limite artigos por texto em português (item 14): os radicais da pergunta em OU, os mais relevantes primeiro.
+// Sem palavra que sobre depois das vazias, a consulta é vazia e não devolve nada.
+func (q *Queries) BuscarArtigos(ctx context.Context, arg BuscarArtigosParams) ([]BuscarArtigosRow, error) {
+	rows, err := q.db.Query(ctx, buscarArtigos, arg.Norma, arg.Limite, arg.Pergunta)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BuscarArtigosRow
+	for rows.Next() {
+		var i BuscarArtigosRow
+		if err := rows.Scan(&i.Numero, &i.Texto, &i.Norma); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const buscarDocumento = `-- name: BuscarDocumento :one
@@ -376,6 +438,30 @@ func (q *Queries) GerarDocumento(ctx context.Context, arg GerarDocumentoParams) 
 	return i, err
 }
 
+const gravarArtigo = `-- name: GravarArtigo :exec
+INSERT INTO artigos_legislacao (norma_id, numero, ordem, texto)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (norma_id, numero, ordem) DO UPDATE SET texto = EXCLUDED.texto
+`
+
+type GravarArtigoParams struct {
+	NormaID pgtype.UUID
+	Numero  string
+	Ordem   int32
+	Texto   string
+}
+
+// Repetir a carga não duplica (item 18): o mesmo artigo na mesma posição só troca o texto.
+func (q *Queries) GravarArtigo(ctx context.Context, arg GravarArtigoParams) error {
+	_, err := q.db.Exec(ctx, gravarArtigo,
+		arg.NormaID,
+		arg.Numero,
+		arg.Ordem,
+		arg.Texto,
+	)
+	return err
+}
+
 const listarDocumentos = `-- name: ListarDocumentos :many
 SELECT d.id, d.modelo_id, d.tipo, d.nome, d.status, d.versao, d.cliente_id, c.nome AS cliente_nome,
        d.processo_id, p.numero_cnj AS processo_numero, d.movimentacao_id, d.autor_id, d.criado_em, d.atualizado_em
@@ -530,6 +616,91 @@ func (q *Queries) ListarModelos(ctx context.Context, arg ListarModelosParams) ([
 			&i.CriadoEm,
 			&i.AtualizadoEm,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarNormas = `-- name: ListarNormas :many
+
+SELECT id, apelido, nome_oficial, area, artigos_count, carregada_em
+FROM normas_legislacao
+ORDER BY ordem, apelido
+`
+
+type ListarNormasRow struct {
+	ID           pgtype.UUID
+	Apelido      string
+	NomeOficial  string
+	Area         pgtype.Text
+	ArtigosCount int32
+	CarregadaEm  pgtype.Timestamptz
+}
+
+// Legislação (spec 034-B): da plataforma, sem tenant_id (lei é pública; exceção declarada na 0094). Nada de cliente.
+func (q *Queries) ListarNormas(ctx context.Context) ([]ListarNormasRow, error) {
+	rows, err := q.db.Query(ctx, listarNormas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarNormasRow
+	for rows.Next() {
+		var i ListarNormasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Apelido,
+			&i.NomeOficial,
+			&i.Area,
+			&i.ArtigosCount,
+			&i.CarregadaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const marcarNormaCarregada = `-- name: MarcarNormaCarregada :exec
+UPDATE normas_legislacao
+SET artigos_count = (SELECT count(*) FROM artigos_legislacao WHERE norma_id = $1), carregada_em = now()
+WHERE id = $1
+`
+
+func (q *Queries) MarcarNormaCarregada(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, marcarNormaCarregada, id)
+	return err
+}
+
+const normasParaCarregar = `-- name: NormasParaCarregar :many
+SELECT id, apelido, url_fonte FROM normas_legislacao ORDER BY ordem, apelido
+`
+
+type NormasParaCarregarRow struct {
+	ID       pgtype.UUID
+	Apelido  string
+	UrlFonte string
+}
+
+func (q *Queries) NormasParaCarregar(ctx context.Context) ([]NormasParaCarregarRow, error) {
+	rows, err := q.db.Query(ctx, normasParaCarregar)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NormasParaCarregarRow
+	for rows.Next() {
+		var i NormasParaCarregarRow
+		if err := rows.Scan(&i.ID, &i.Apelido, &i.UrlFonte); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

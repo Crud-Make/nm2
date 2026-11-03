@@ -16,6 +16,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/temporeal"
+	"github.com/Crud-Make/nm2/api/internal/producao"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
@@ -41,5 +42,17 @@ func montarParecer(cfg config.Config, pool *pgxpool.Pool, modelo ia.Modelo) *fun
 		},
 	}, func(ctx context.Context, tenant pgtype.UUID) (string, error) {
 		return agente.CadastroDoAtendimento(ctx, pool, tenant)
+	})
+}
+
+// montarFundamentador liga a Fundamentação (spec 034-B) à chave da plataforma (025) e ao teto do mês (023).
+func montarFundamentador(cfg config.Config, pool *pgxpool.Pool, modelo ia.Modelo) *producao.Fundamentador {
+	return producao.NovoFundamentador(pool, modelo, producao.Teto{
+		Estourado: func(ctx context.Context, tenant pgtype.UUID) bool {
+			return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
+		},
+		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
+			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, centavos)
+		},
 	})
 }

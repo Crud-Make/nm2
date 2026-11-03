@@ -245,5 +245,7 @@ overrides:
       modelos_producao: ModeloProducao
       favoritos_producao: FavoritoProducao
       documentos_producao: DocumentoProducao
+      normas_legislacao: NormaLegislacao
+      artigos_legislacao: ArtigoLegislacao
       decisoes_orquestrador: DecisaoOrquestrador
       tarefas_observaco: ObservacaoTarefa
