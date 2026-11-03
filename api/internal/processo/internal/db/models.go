@@ -57,6 +57,20 @@ type ArquivoMinuta struct {
 	Sigiloso    bool
 }
 
+type AssinaturasCandidato struct {
+	ID              pgtype.UUID
+	TenantID        pgtype.UUID
+	CandidatoID     pgtype.UUID
+	MidiaID         pgtype.UUID
+	Mime            string
+	Analise         []byte
+	SituacaoAnalise string
+	Decisao         string
+	DecididoPor     pgtype.UUID
+	DecididoEm      pgtype.Timestamptz
+	CriadoEm        pgtype.Timestamptz
+}
+
 type Audiencia struct {
 	ID                   pgtype.UUID
 	TenantID             pgtype.UUID
@@ -135,6 +149,23 @@ type CanaisWhatsapp struct {
 	TokenGravadoEm  pgtype.Timestamptz
 	CaiuEm          pgtype.Timestamptz
 	NumeroExibido   pgtype.Text
+}
+
+type Candidato struct {
+	ID            pgtype.UUID
+	TenantID      pgtype.UUID
+	Nome          string
+	Email         pgtype.Text
+	WhatsappE164  string
+	Vaga          string
+	Notas         string
+	Status        string
+	DecididoPor   pgtype.UUID
+	DecididoEm    pgtype.Timestamptz
+	ResponsavelID pgtype.UUID
+	CriadoPor     pgtype.UUID
+	CriadoEm      pgtype.Timestamptz
+	AtualizadoEm  pgtype.Timestamptz
 }
 
 type ChatAnexo struct {
@@ -673,6 +704,16 @@ type LeiturasMovimentacao struct {
 	TokensSaida    int32
 	CustoCentavos  pgtype.Numeric
 	CriadaEm       pgtype.Timestamptz
+}
+
+type LinksCandidato struct {
+	ID          pgtype.UUID
+	TenantID    pgtype.UUID
+	CandidatoID pgtype.UUID
+	TokenHash   []byte
+	ExpiraEm    pgtype.Timestamptz
+	UsadoEm     pgtype.Timestamptz
+	CriadoEm    pgtype.Timestamptz
 }
 
 type LoteMinuta struct {
