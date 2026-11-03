@@ -1296,6 +1296,37 @@ components:
         responsavel: { $ref: "#/components/schemas/Responsavel" }
         concluidoEm: { type: string, format: date-time }
         observacao: { type: string }
+    StatusTestemunha:
+      type: string
+      enum: [nao_contatada, contatada, aguardando_confirmacao, confirmada, nao_podera_comparecer]
+    TestemunhaAudiencia:
+      description: ficha da testemunha (spec 033-B, cenários 15 e 16); o CPF só para a equipe
+      type: object
+      required: [id, audienciaId, nome, status, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        audienciaId: { type: string, format: uuid }
+        nome: { type: string }
+        cpf: { type: string }
+        telefone: { type: string }
+        endereco: { type: string }
+        email: { type: string }
+        relacaoComCliente: { type: string }
+        oQueConhece: { type: string }
+        disponibilidade: { type: string }
+        formaParticipacao: { type: string, enum: [presencial, videochamada, outro] }
+        status: { $ref: "#/components/schemas/StatusTestemunha" }
+        observacoes: { type: string }
+        criadoEm: { type: string, format: date-time }
+    ContatoTestemunha:
+      type: object
+      required: [id, tipo, resumo, autor, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string, enum: [whatsapp, ligacao, presencial, email, outro] }
+        resumo: { type: string }
+        autor: { $ref: "#/components/schemas/Responsavel" }
+        criadoEm: { type: string, format: date-time }
     AudienciaDetalhe:
       description: cabeçalho e aba Preparação de /audiencias/:id (spec 033, cenários 7 e 12)
       allOf:
@@ -8145,6 +8176,205 @@ paths:
         "204": { description: Removido }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/audiencias/{id}/testemunhas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarTestemunhasAudiencia
+      summary: Testemunhas da audiência em ordem de cadastro (spec 033-B, cenários 15 e 16)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      responses:
+        "200":
+          description: Testemunhas
+          content:
+            application/json:
+              schema: 
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/TestemunhaAudiencia" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarTestemunhaAudiencia
+      summary: Cadastra a testemunha; status padrão não contatada (spec 033-B, cenários 15, 16, 32 e 33)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      parameters:
+        - { name: Idempotency-Key, in: header, description: "a mesma chave devolve o mesmo registro (cenário 32)", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [nome]
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 200 }
+                cpf: { type: [string, "null"], maxLength: 20 }
+                telefone: { type: [string, "null"], maxLength: 30 }
+                endereco: { type: [string, "null"], maxLength: 300 }
+                email: { type: [string, "null"], maxLength: 200 }
+                relacaoComCliente: { type: [string, "null"], maxLength: 300 }
+                oQueConhece: { type: [string, "null"], maxLength: 2000 }
+                disponibilidade: { type: [string, "null"], maxLength: 300 }
+                formaParticipacao: { type: [string, "null"], enum: [presencial, videochamada, outro, null] }
+                status: { $ref: "#/components/schemas/StatusTestemunha" }
+                observacoes: { type: [string, "null"], maxLength: 2000 }
+            example: { nome: "João Pereira", telefone: "11999990000", formaParticipacao: "presencial" }
+      responses:
+        "201":
+          description: Testemunha criada (ou a já criada com a mesma chave)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TestemunhaAudiencia" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/testemunhas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarTestemunhaAudiencia
+      summary: Muda os campos enviados; null limpa; vale a última gravação (spec 033-B, cenários 16 e 35)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 200 }
+                cpf: { type: [string, "null"], maxLength: 20 }
+                telefone: { type: [string, "null"], maxLength: 30 }
+                endereco: { type: [string, "null"], maxLength: 300 }
+                email: { type: [string, "null"], maxLength: 200 }
+                relacaoComCliente: { type: [string, "null"], maxLength: 300 }
+                oQueConhece: { type: [string, "null"], maxLength: 2000 }
+                disponibilidade: { type: [string, "null"], maxLength: 300 }
+                formaParticipacao: { type: [string, "null"], enum: [presencial, videochamada, outro, null] }
+                status: { $ref: "#/components/schemas/StatusTestemunha" }
+                observacoes: { type: [string, "null"], maxLength: 2000 }
+            example: { status: "confirmada" }
+      responses:
+        "200":
+          description: Testemunha como ficou
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TestemunhaAudiencia" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: removerTestemunhaAudiencia
+      summary: Remove a testemunha e o histórico de contatos dela (spec 033-B, cenário 18)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      responses:
+        "204": { description: Removida }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/testemunhas/{id}/contatos:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarContatosTestemunha
+      summary: Histórico de contatos, do mais novo ao mais antigo (spec 033-B, cenário 17)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      responses:
+        "200":
+          description: Contatos
+          content:
+            application/json:
+              schema: 
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/ContatoTestemunha" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: registrarContatoTestemunha
+      summary: Acrescenta um contato com autor e hora; não se edita (spec 033-B, cenários 17 e 32)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      parameters:
+        - { name: Idempotency-Key, in: header, description: "a mesma chave devolve o mesmo registro (cenário 32)", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tipo, resumo]
+              properties:
+                tipo: { type: string, enum: [whatsapp, ligacao, presencial, email, outro] }
+                resumo: { type: string, minLength: 1, maxLength: 2000 }
+            example: { tipo: "ligacao", resumo: "Confirmou presença" }
+      responses:
+        "201":
+          description: Contato registrado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContatoTestemunha" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/usuarios:
     get:

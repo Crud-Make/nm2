@@ -25,7 +25,7 @@ const (
 // errCorpoGrande vira 413: corpo sem Content-Length que passou do limite na leitura.
 var errCorpoGrande = errors.New("corpo grande demais")
 
-// Rotas entrega as audiências e o barema (spec 033-A), protegidas por sessão, papel e limite por sessão.
+// Rotas entrega as audiências, o barema (spec 033-A) e as testemunhas (033-B), protegidas por sessão, papel e limite por sessão.
 func Rotas(v sessao.Validador, pool *pgxpool.Pool) []rota.Rota {
 	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
@@ -39,6 +39,12 @@ func Rotas(v sessao.Validador, pool *pgxpool.Pool) []rota.Rota {
 		{Metodo: http.MethodPost, Caminho: "/v1/audiencias/{id}/barema", Handler: limitarCorpo(corpoMaxItem, proteger(60, adicionarItemHTTP(pool)))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/itens-barema-audiencia/{id}", Handler: limitarCorpo(corpoMaxEditar, proteger(120, editarItemHTTP(pool)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/itens-barema-audiencia/{id}", Handler: proteger(60, removerItemHTTP(pool))},
+		{Metodo: http.MethodGet, Caminho: "/v1/audiencias/{id}/testemunhas", Handler: proteger(120, listarTestemunhasHTTP(pool))},
+		{Metodo: http.MethodPost, Caminho: "/v1/audiencias/{id}/testemunhas", Handler: limitarCorpo(corpoMaxTestemunha, proteger(60, criarTestemunhaHTTP(pool)))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/testemunhas/{id}", Handler: limitarCorpo(corpoMaxTestemunha, proteger(120, editarTestemunhaHTTP(pool)))},
+		{Metodo: http.MethodDelete, Caminho: "/v1/testemunhas/{id}", Handler: proteger(60, removerTestemunhaHTTP(pool))},
+		{Metodo: http.MethodGet, Caminho: "/v1/testemunhas/{id}/contatos", Handler: proteger(120, listarContatosHTTP(pool))},
+		{Metodo: http.MethodPost, Caminho: "/v1/testemunhas/{id}/contatos", Handler: limitarCorpo(corpoMaxContato, proteger(60, registrarContatoHTTP(pool)))},
 	}
 }
 
