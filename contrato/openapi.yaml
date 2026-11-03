@@ -1427,6 +1427,58 @@ components:
             mensagemSugerida: { type: string, description: "vazia = a tela mostra 'Sem mensagem sugerida. Escreva a sua.'" }
             quandoFalar: { type: string, enum: [agora, pode_esperar, nao_cobrar] }
             limitacao: { type: string }
+    StatusCandidato: { type: string, enum: [registrado, agendado, entrevistado, aprovado, rejeitado] }
+    AnaliseAssinatura:
+      type: object
+      description: Sugestão da IA (spec 048 regra 4); nunca decide sozinha
+      required: [situacao]
+      properties:
+        situacao: { type: string, enum: [pendente, pronta, nao_analisada, falhou], description: "nao_analisada = teto de gasto da IA (023)" }
+        nomeLegivel: { type: boolean }
+        nomeExtraido: { type: string }
+        assinaturaPresente: { type: boolean }
+        assinaturaAutentica: { type: boolean }
+        qualidadeImagem: { type: string }
+        confianca: { type: integer, minimum: 0, maximum: 100 }
+        observacoes: { type: string }
+    Candidato:
+      type: object
+      required: [id, nome, vaga, whatsapp, status, assinatura, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        email: { type: string }
+        whatsapp: { type: string, description: "E.164 +55" }
+        vaga: { type: string }
+        notas: { type: string }
+        status: { $ref: "#/components/schemas/StatusCandidato" }
+        assinatura: { type: string, enum: [pendente, aceita, recusada] }
+        fotoEnviada: { type: boolean }
+        criadoEm: { type: string, format: date-time }
+    CandidatoDetalhe:
+      allOf:
+        - { $ref: "#/components/schemas/Candidato" }
+        - type: object
+          properties:
+            analise: { $ref: "#/components/schemas/AnaliseAssinatura" }
+            fotoUrl: { type: string, description: "rota logada que serve a foto (só o tenant)" }
+            decididoEm: { type: string, format: date-time }
+            linkExpiraEm: { type: string, format: date-time }
+    CandidatoCriado:
+      allOf:
+        - { $ref: "#/components/schemas/Candidato" }
+        - type: object
+          required: [link, linkExpiraEm]
+          properties:
+            link: { type: string, description: "caminho /interview/{token}; só aparece aqui, uma vez" }
+            linkExpiraEm: { type: string, format: date-time }
+    CandidatoPublico:
+      type: object
+      required: [nome, vaga, fotoEnviada]
+      properties:
+        nome: { type: string }
+        vaga: { type: string }
+        fotoEnviada: { type: boolean }
   responses:
     Problema:
       description: Erro
@@ -9052,4 +9104,241 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "422": { description: "Mais de 500 parcelas no intervalo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/candidatos:
+    get:
+      operationId: listarCandidatos
+      summary: Candidatos do escritório, mais novos primeiro (spec 048 parte a)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, por-pagina-max: 50 }
+      x-externos: []
+      x-agente: { ferramenta: listar_candidatos, autonomia: executar, descricao: "Lista os candidatos a vaga, com filtro de status e busca por nome ou vaga", evento: nenhum }
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusCandidato" } }
+        - { name: busca, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Até 50 por página
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/Candidato" } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: cadastrarCandidato
+      summary: Cadastra o candidato e devolve o link público (válido 7 dias) uma única vez
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: { ferramenta: cadastrar_candidato, autonomia: executar, descricao: "Cadastra quem pediu vaga pelo WhatsApp (nome, vaga, WhatsApp) e devolve o link para enviar a foto do nome e da assinatura", evento: candidato.cadastrado.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, vaga, whatsapp]
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 120 }
+                vaga: { type: string, minLength: 1, maxLength: 120 }
+                whatsapp: { type: string, maxLength: 20, description: "Brasil com DDD; com ou sem +55" }
+                email: { type: string, maxLength: 254 }
+                notas: { type: string, maxLength: 2000 }
+            example: { nome: Candidato do Gate, vaga: Estagiário, whatsapp: "11999990000" }
+      responses:
+        "201":
+          description: Criado; link só aqui
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CandidatoCriado" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/candidatos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verCandidato
+      summary: O candidato com a sugestão da IA sobre a assinatura
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ver_candidato, autonomia: executar, descricao: "Mostra o candidato e a análise da assinatura feita pela IA", evento: nenhum }
+      responses:
+        "200":
+          description: O candidato
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CandidatoDetalhe" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/candidatos/{id}/foto:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: baixarFotoCandidato
+      summary: A foto do nome e da assinatura, só para quem está logado no tenant
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dado pessoal visto pela equipe; o agente lê a análise em ver_candidato
+      responses:
+        "200":
+          description: A imagem, com nosniff
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/candidatos/{id}/assinatura:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: decidirAssinatura
+      summary: A pessoa aceita ou recusa a assinatura; fecha o link público
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a IA nunca aprova a assinatura sozinha
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decisao]
+              properties:
+                decisao: { type: string, enum: [aceita, recusada] }
+            example: { decisao: aceita }
+      responses:
+        "200":
+          description: Decidido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CandidatoDetalhe" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Já decidida ou sem foto", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/candidatos/{id}/decisao:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: decidirCandidato
+      summary: Aprova ou rejeita o candidato; registra quem decidiu
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: contratar é decisão de pessoa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decisao]
+              properties:
+                decisao: { type: string, enum: [aprovado, rejeitado] }
+            example: { decisao: aprovado }
+      responses:
+        "200":
+          description: Decidido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CandidatoDetalhe" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Já decidido", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/publico/candidato/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      operationId: verCandidatoPublico
+      summary: Página do candidato (link vencido, usado, inexistente ou de outro tenant dão o mesmo 404)
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: token-url
+      x-limites: { rate-limit: "60/min por ip", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: rota pública do candidato
+      responses:
+        "200":
+          description: Dados mínimos para a página
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CandidatoPublico" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/publico/candidato/{token}/foto:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      operationId: enviarFotoCandidato
+      summary: O candidato envia a foto do nome e da assinatura; a análise da IA vai para a fila
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: token-url
+      x-limites: { rate-limit: "10/hora por ip", corpo-max: 8388608, tipos: "jpeg, png e heic, pelo conteúdo" }
+      x-externos: [provedor de IA (decisão 010), pela fila]
+      x-agente: nao
+      x-agente-motivo: rota pública do candidato
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [foto]
+              properties:
+                foto: { type: string, format: binary }
+      responses:
+        "202":
+          description: Recebido; análise na fila
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CandidatoPublico" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
