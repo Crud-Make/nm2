@@ -176,7 +176,14 @@ export function Conversa({ conversa, euId, aoVoltar }: Props) {
   const lida = useMarcarLida();
   const marcar = lida.mutate;
   const [detalhes, setDetalhes] = useState(false);
-  useEffect(() => marcar(conversa.id), [conversa.id, marcar]);
+  // O StrictMode roda o efeito duas vezes na montagem; a ref (preservada entre as duas
+  // execuções) garante um POST .../lida por abertura da conversa.
+  const marcada = useRef<string | null>(null);
+  useEffect(() => {
+    if (marcada.current === conversa.id) return;
+    marcada.current = conversa.id;
+    marcar(conversa.id);
+  }, [conversa.id, marcar]);
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
       <section
