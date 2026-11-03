@@ -45,12 +45,15 @@ type linkUtmJSON struct {
 
 func (m *Modulo) utmParaJSON(l LinkUtm) linkUtmJSON {
 	return linkUtmJSON{
-		ID: l.ID.String(), Codigo: l.Codigo, URL: m.urlPublica + "/track?l=" + l.Codigo,
+		ID: l.ID.String(), Codigo: l.Codigo, URL: m.URLDoLink(l.Codigo),
 		UtmSource: l.UtmSource, UtmMedium: l.UtmMedium.String, UtmCampaign: l.UtmCampaign.String,
 		UtmTerm: l.UtmTerm.String, UtmContent: l.UtmContent.String, WhatsApp: l.WhatsappE164,
 		Cliques: l.Cliques, CriadoEm: l.CriadoEm.Time,
 	}
 }
+
+// URLDoLink é a URL de rastreio para divulgar.
+func (m *Modulo) URLDoLink(codigo string) string { return m.urlPublica + "/track?l=" + codigo }
 
 func (m *Modulo) listarUtmHTTP(w http.ResponseWriter, r *http.Request) {
 	tenant, _ := sessao.TenantID(r.Context())
