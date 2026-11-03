@@ -8093,6 +8093,7 @@ paths:
     patch:
       operationId: editarModeloBarema
       summary: Troca o modelo inteiro e devolve com base; repetir deixa o mesmo estado; pastas que já copiaram não mudam (spec 031, cenários 24 e 26)
+      description: A Idempotency-Key é aceita e validada (uuid), mas não é guardada; o PATCH é idempotente por natureza, repetir o mesmo corpo deixa o mesmo estado.
       parameters:
         - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
       security: [{ sessao: [] }]
@@ -8123,6 +8124,7 @@ paths:
     delete:
       operationId: apagarModeloBarema
       summary: Apaga o modelo; o barema já copiado para as pastas fica; repetir responde 404 (spec 031, cenário 26)
+      description: A Idempotency-Key é aceita e validada (uuid), mas não é guardada; o DELETE é idempotente por natureza, repetir não apaga mais nada (responde 404).
       parameters:
         - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
       security: [{ sessao: [] }]

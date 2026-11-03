@@ -148,7 +148,8 @@ func TestModelos_TenantBNaoMexeNoA(t *testing.T) {
 	}
 }
 
-// Cenário 11: a pasta nova nasce com os itens do base, só uma vez, e só no escritório dela.
+// Cenário 11: a pasta nova nasce com os itens do base do próprio escritório, só uma vez; o B não copia o base do A
+// e criar pasta no B não grava linha no A.
 func TestModelos_PastaNovaCopiaOBase(t *testing.T) {
 	c := novoBarema(t)
 	chave := "0190a0b0-0000-7000-8000-000000000002"
@@ -157,10 +158,47 @@ func TestModelos_PastaNovaCopiaOBase(t *testing.T) {
 		t.Fatalf("criar pasta = %d %v", st, p)
 	}
 	c.pedir(t, "a", http.MethodPost, "/v1/clientes", `{"nome":"Maria","area":"civel"}`, "Idempotency-Key", chave)
-	var n, nb int
-	err := c.pool.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE tenant_id = $1 AND cliente_id = $2 AND modelo_nome = 'Documentação Básica'),
-		count(*) FILTER (WHERE tenant_id <> $1) FROM itens_barema`, c.tenant["a"], p["id"]).Scan(&n, &nb)
-	if err != nil || n != 4 || nb != 0 {
-		t.Fatalf("itens copiados = %d, de outro escritório = %d, %v", n, nb, err)
+	if n := c.itensDaPasta(t, "a", p["id"], "Documentação Básica"); n != 4 {
+		t.Fatalf("itens copiados no A = %d, quero 4", n)
 	}
+	baseA := c.modelos(t, "a")[0].(map[string]any)["id"].(string)
+	if st, e := c.pedir(t, "adma", http.MethodPatch, "/v1/modelos-barema/"+baseA, `{"nome":"Base do A","itens":["Só do A"]}`); st != http.StatusOK {
+		t.Fatalf("editar o base do A = %d %v", st, e)
+	}
+	antesA := c.itensDoTenant(t, "a")
+	st, pb := c.pedir(t, "b", http.MethodPost, "/v1/clientes", `{"nome":"João","area":"civel"}`, "Idempotency-Key", "0190a0b0-0000-7000-8000-000000000003")
+	if st != http.StatusCreated {
+		t.Fatalf("criar pasta no B = %d %v", st, pb)
+	}
+	if n := c.itensDaPasta(t, "b", pb["id"], "Documentação Básica"); n != 4 {
+		t.Errorf("itens do base do B na pasta do B = %d, quero 4", n)
+	}
+	var doA int
+	if err := c.pool.QueryRow(t.Context(), `SELECT count(*) FROM itens_barema WHERE tenant_id = $1
+		AND (modelo_nome = 'Base do A' OR rotulo = 'Só do A')`, c.tenant["b"]).Scan(&doA); err != nil || doA != 0 {
+		t.Errorf("pasta do B copiou o base do A: %d linhas, %v", doA, err)
+	}
+	if depois := c.itensDoTenant(t, "a"); depois != antesA {
+		t.Errorf("criar pasta no B mudou as linhas do A: %d -> %d", antesA, depois)
+	}
+}
+
+func (c carteira) itensDaPasta(t *testing.T, token string, cliente any, modelo string) int {
+	t.Helper()
+	var n int
+	err := c.pool.QueryRow(t.Context(), `SELECT count(*) FROM itens_barema WHERE tenant_id = $1 AND cliente_id = $2
+		AND modelo_nome = $3`, c.tenant[token], cliente, modelo).Scan(&n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func (c carteira) itensDoTenant(t *testing.T, token string) int {
+	t.Helper()
+	var n int
+	if err := c.pool.QueryRow(t.Context(), `SELECT count(*) FROM itens_barema WHERE tenant_id = $1`, c.tenant[token]).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
