@@ -25,7 +25,7 @@ func (m *Modulo) rotasAgendar(v sessao.Validador) []rota.Rota {
 	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/publico/agendar/{token}", Handler: publica(m.verLinkAgendamento)},
-		{Metodo: http.MethodPost, Caminho: "/v1/publico/agendar/{token}", Handler: publica(m.reservarAgendamento)},
+		{Metodo: http.MethodPost, Caminho: "/v1/publico/agendar/{token}", Handler: limitarCorpoPublico(publica(m.reservarAgendamento))},
 		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/link-agendamento", Handler: limitarCorpo(p(sessao.Atendente, 60, m.gerarLinkAgendamento))},
 		{Metodo: http.MethodGet, Caminho: "/v1/agenda/config", Handler: p(sessao.Atendente, 120, m.verConfigAgendamento)},
 		{Metodo: http.MethodPut, Caminho: "/v1/agenda/config", Handler: limitarCorpoPublico(p(sessao.Admin, 30, m.salvarConfigAgendamento))},
@@ -174,7 +174,7 @@ func lerCorpoAte(w http.ResponseWriter, r *http.Request, teto int64, destino any
 	return true
 }
 
-// limitarCorpoPublico dá 413 antes da sessão para corpo acima de 4 KB.
+// limitarCorpoPublico dá 413 antes da sessão e do JSON para corpo acima de 4 KB.
 func limitarCorpoPublico(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.ContentLength > corpoMaxPublico {

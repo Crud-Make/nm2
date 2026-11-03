@@ -14,10 +14,9 @@ import (
 const ferramentaLinkAgendamento = "gerar_link_agendamento"
 
 var gerarLinkAgendamento = ia.Ferramenta{
-	Nome: ferramentaLinkAgendamento,
-	Descricao: "Gera o link para o cliente marcar o atendimento sozinho; depois envie a url com responder_cliente " +
-		"(vale 3 dias, uso único)",
-	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
+	Nome:      ferramentaLinkAgendamento,
+	Descricao: "Gera o link para o cliente marcar o atendimento sozinho (vale 3 dias, uso único); envie a url com responder_cliente",
+	Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 }
 
 // gerarLink cria o link do contato da conversa; no ensaio devolve um link de exemplo, sem gravar.

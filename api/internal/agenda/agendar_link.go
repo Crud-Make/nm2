@@ -1,6 +1,7 @@
 package agenda
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -35,13 +36,6 @@ func (m *Modulo) LigarAgendamento(urlPublica string, fila *river.Client[pgx.Tx])
 // GerarLink cria o link de uso único do contato (vale 3 dias, regra 1); criadoPor é "ia" ou "usuario".
 // conversa é opcional: com ela, a reserva escreve a nota interna e confirma ao cliente ali.
 func (m *Modulo) GerarLink(ctx context.Context, tenant, contato, conversa pgtype.UUID, criadoPor string) (LinkGerado, error) {
-	c, err := m.VerConfigAgendamento(ctx, tenant)
-	if err != nil {
-		return LinkGerado{}, err
-	}
-	if c.Endereco == "" {
-		return LinkGerado{}, ErrSemEndereco
-	}
 	bruto := make([]byte, 32)
 	if _, err := rand.Read(bruto); err != nil {
 		return LinkGerado{}, fmt.Errorf("sortear token: %w", err)
@@ -49,18 +43,26 @@ func (m *Modulo) GerarLink(ctx context.Context, tenant, contato, conversa pgtype
 	token := base64.RawURLEncoding.EncodeToString(bruto)
 	hash := sha256.Sum256([]byte(token))
 	var l db.LinksAgendamento
-	err = pgx.BeginTxFunc(ctx, m.pool, pgx.TxOptions{}, func(tx pgx.Tx) error {
+	err := pgx.BeginTxFunc(ctx, m.pool, pgx.TxOptions{}, func(tx pgx.Tx) error {
+		var err error
 		l, err = db.New(tx).CriarLinkAgendamento(ctx, db.CriarLinkAgendamentoParams{
 			TenantID: tenant, TokenHash: hash[:], ContatoID: contato, ConversaID: conversa, CriadoPor: criadoPor,
 		})
 		if err != nil {
 			return err
 		}
+		// O endereço é conferido depois do insert: contato de outro escritório responde 404 antes do 409.
+		if c, err := lerConfig(ctx, db.New(tx), tenant); err != nil || c.Endereco == "" {
+			return cmp.Or(err, ErrSemEndereco)
+		}
 		return eventos.Publicar(ctx, tx, tenant, eventos.Evento{Nome: EventoLinkGerado, Chave: l.ID.String(),
-			Dados: eventos.Dados{"linkId": l.ID.String(), "criadoPor": criadoPor}})
+			Dados: eventos.Dados{"linkId": l.ID.String(), "contatoId": contato.String()}})
 	})
 	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23503" {
 		return LinkGerado{}, ErrNaoEncontrada // contato ou conversa de outro escritório: 404, nunca 403
+	}
+	if errors.Is(err, ErrSemEndereco) {
+		return LinkGerado{}, err
 	}
 	if err != nil {
 		return LinkGerado{}, fmt.Errorf("criar link de agendamento: %w", err)

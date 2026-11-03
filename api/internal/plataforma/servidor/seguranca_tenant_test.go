@@ -57,6 +57,8 @@ var fabricas = map[string]fabrica{
 	// Spec 036-B: classificar e palpitar contato do B dão 404 antes de ler o corpo.
 	"/v1/contatos/{id}/triagem":         contatoDoB,
 	"/v1/contatos/{id}/triagem/palpite": contatoDoB,
+	// Spec 047-A: link de agendamento para contato do B dá 404 antes do endereço.
+	"/v1/contatos/{id}/link-agendamento": contatoDoB,
 	// Spec 036-C: o parecer do contato do B dá 404 sem chamar o modelo.
 	"/v1/contatos/{id}/parecer": contatoDoB,
 	// Spec 037-B: editar e conferir conteúdo do B dão 404 antes de ler o corpo.

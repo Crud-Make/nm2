@@ -3476,7 +3476,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
       x-externos: []
-      x-agente: { ferramenta: gerar_link_agendamento, autonomia: executar, descricao: "Gera o link para o cliente marcar o atendimento sozinho e o envia na conversa", evento: agendamento.link_gerado.v1 }
+      x-agente: { ferramenta: gerar_link_agendamento, autonomia: executar, descricao: "Gera o link para o cliente marcar o atendimento sozinho (vale 3 dias, uso único); envie a url com responder_cliente", evento: agendamento.link_gerado.v1 }
       requestBody:
         required: false
         content:

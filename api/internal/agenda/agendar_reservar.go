@@ -103,7 +103,7 @@ func (m *Modulo) reservarNaTx(ctx context.Context, tx pgx.Tx, p reserva) (Horari
 	tarefaID, _, err := tarefa.CriarPeloAgente(ctx, tx, tenant, tarefa.Pedido{
 		Origem: tarefa.OrigemAgenteTarefas, ChaveOrigem: "agendamento:" + p.link.ID.String(),
 		Motivo: "O cliente marcou atendimento pelo link", Descricao: "Atendimento " + p.modalidade + " com " + p.link.PrimeiroNome + ", " + quando,
-		ResponsavelID: resp, Prazo: pgtype.Timestamptz{Time: h.Inicio, Valid: true}, Vinculos: tarefa.Vinculos{ClienteID: p.link.ContatoID},
+		ResponsavelID: resp, Prazo: pgtype.Timestamptz{Time: h.Inicio, Valid: true},
 	})
 	if err != nil {
 		return HorarioLink{}, fmt.Errorf("tarefa do atendimento: %w", err)
@@ -143,7 +143,7 @@ func gravarAtendimento(ctx context.Context, q *db.Queries, p reserva, h HorarioL
 // avisarReserva grava a nota interna (regra 7) e enfileira a confirmação; sem conversa, só o evento.
 func (m *Modulo) avisarReserva(ctx context.Context, tx pgx.Tx, p reserva, quando string) error {
 	err := eventos.Publicar(ctx, tx, p.link.TenantID, eventos.Evento{Nome: EventoAgendamentoMarcado, Chave: p.link.ID.String(),
-		Dados: eventos.Dados{"linkId": p.link.ID.String(), "modalidade": p.modalidade}})
+		Dados: eventos.Dados{"linkId": p.link.ID.String(), "contatoId": p.link.ContatoID.String()}})
 	if err != nil {
 		return fmt.Errorf("publicar %s: %w", EventoAgendamentoMarcado, err)
 	}
