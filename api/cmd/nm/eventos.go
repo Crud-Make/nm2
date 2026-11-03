@@ -8,6 +8,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
 	"github.com/Crud-Make/nm2/api/internal/audiencia"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/Crud-Make/nm2/api/internal/funil"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/processo"
@@ -16,6 +17,7 @@ import (
 
 // ligarEventos registra os jobs do barramento (spec 043), o Orquestrador (spec 044) e os agentes de Tarefas e de
 // Processos (spec 045), os assinantes em job; automações e webhook assinam na transação, no módulo que publica.
+// Também a limpeza de 30 dias dos pareceres do funil (spec 036).
 // Desligar um agente é tirar o Assinar dele (as tarefas já criadas ficam).
 func ligarEventos(workers *river.Workers, pool *pgxpool.Pool, conversas *conversa.Modulo) []*river.PeriodicJob {
 	river.AddWorker(workers, eventos.NewDistribuidor(pool))
@@ -23,11 +25,12 @@ func ligarEventos(workers *river.Workers, pool *pgxpool.Pool, conversas *convers
 	river.AddWorker(workers, eventos.NewLimpador(pool))
 	river.AddWorker(workers, orquestrador.NewLimpador(pool))
 	river.AddWorker(workers, tarefa.NewCobrador(pool))
+	river.AddWorker(workers, funil.NewLimpador(pool))
 	eventos.Assinar(conversa.EventoMensagemRecebida, orquestrador.NomeAssinante, orquestrador.New(pool, conversas).Propor)
 	agTarefas, agProcessos := tarefas.New(pool), processos.New(pool)
 	eventos.Assinar(audiencia.EventoCadastrada, tarefas.AssinanteAudiencia, agTarefas.AudienciaCadastrada)
 	eventos.Assinar(processo.EventoPrazoCriado, tarefas.AssinantePrazo, agTarefas.PrazoCriado)
 	eventos.Assinar(processo.EventoProcessoParado, processos.AssinanteParado, agProcessos.ProcessoParado)
 	eventos.Assinar(processo.EventoPrazoVencendo, processos.AssinanteVencendo, agProcessos.PrazoVencendo)
-	return []*river.PeriodicJob{eventos.LimpezaPeriodica(), orquestrador.LimpezaPeriodica(), tarefa.CobrancaPeriodica()}
+	return []*river.PeriodicJob{eventos.LimpezaPeriodica(), orquestrador.LimpezaPeriodica(), tarefa.CobrancaPeriodica(), funil.LimpezaPeriodica()}
 }
