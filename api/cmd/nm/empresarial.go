@@ -12,6 +12,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/financeiro"
 	"github.com/Crud-Make/nm2/api/internal/funil"
 	"github.com/Crud-Make/nm2/api/internal/marketing"
+	"github.com/Crud-Make/nm2/api/internal/painel"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
@@ -25,6 +26,7 @@ func rotasDoEmpresarial(usuarios *usuario.Modulo, pool *pgxpool.Pool, hub *tempo
 	rotas := financeiro.Rotas(usuarios.Validador(), pool)
 	rotas = append(rotas, funil.Rotas(usuarios.Validador(), pool)...)
 	rotas = append(rotas, funil.RotasParecer(usuarios.Validador(), parecer)...)
+	rotas = append(rotas, painel.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 	rotas = append(rotas, marketing.Rotas(usuarios.Validador(), pool)...)
 	rotas = append(rotas, chat.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 	return append(rotas, chat.RotasPainel(usuarios.Validador(), pool, usuarios.Nomes, usuarios.IDsDaEquipe, hub)...)
