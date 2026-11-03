@@ -8555,7 +8555,7 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     post:
       operationId: enviarAnexoCliente
-      summary: Guarda um arquivo na pasta (spec 031-D, cenário 29); o nome mostrado é o original; tipo pelos bytes
+      summary: Guarda um arquivo na pasta (spec 031-D, cenário 29); o nome mostrado é o original; tipo pelos bytes; repetir a Idempotency-Key devolve o mesmo anexo
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -8564,6 +8564,8 @@ paths:
       x-externos: []
       x-agente: nao
       x-agente-motivo: agente entra em parte seguinte, decisão pendente
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
       requestBody:
         required: true
         content:

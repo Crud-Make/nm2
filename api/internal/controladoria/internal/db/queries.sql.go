@@ -11,6 +11,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const anexoPorChave = `-- name: AnexoPorChave :one
+SELECT id FROM anexos_cliente WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type AnexoPorChaveParams struct {
+	TenantID          pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+func (q *Queries) AnexoPorChave(ctx context.Context, arg AnexoPorChaveParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, anexoPorChave, arg.TenantID, arg.ChaveIdempotencia)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const apagarAnexo = `-- name: ApagarAnexo :one
 DELETE FROM anexos_cliente WHERE tenant_id = $1 AND id = $2 RETURNING midia_id
 `
@@ -498,20 +514,22 @@ func (q *Queries) GravarItensModeloBarema(ctx context.Context, arg GravarItensMo
 }
 
 const inserirAnexo = `-- name: InserirAnexo :one
-INSERT INTO anexos_cliente (tenant_id, cliente_id, nome, midia_id, origem, enviado_por)
-SELECT c.tenant_id, c.id, $1, $2, $3, $4
+INSERT INTO anexos_cliente (tenant_id, cliente_id, nome, midia_id, origem, enviado_por, chave_idempotencia)
+SELECT c.tenant_id, c.id, $1, $2, $3, $4, $5
 FROM clientes c
-WHERE c.tenant_id = $5 AND c.id = $6 AND c.arquivado_em IS NULL
+WHERE c.tenant_id = $6 AND c.id = $7 AND c.arquivado_em IS NULL
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id, criado_em
 `
 
 type InserirAnexoParams struct {
-	Nome       string
-	MidiaID    pgtype.UUID
-	Origem     string
-	EnviadoPor pgtype.UUID
-	TenantID   pgtype.UUID
-	ClienteID  pgtype.UUID
+	Nome              string
+	MidiaID           pgtype.UUID
+	Origem            string
+	EnviadoPor        pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	TenantID          pgtype.UUID
+	ClienteID         pgtype.UUID
 }
 
 type InserirAnexoRow struct {
@@ -520,12 +538,14 @@ type InserirAnexoRow struct {
 }
 
 // Spec 031-D, cenário 29: só na pasta ativa do escritório; nenhuma linha volta se a pasta não for dele.
+// Repetir a chave não insere: nenhuma linha volta e quem chama busca o anexo pela chave.
 func (q *Queries) InserirAnexo(ctx context.Context, arg InserirAnexoParams) (InserirAnexoRow, error) {
 	row := q.db.QueryRow(ctx, inserirAnexo,
 		arg.Nome,
 		arg.MidiaID,
 		arg.Origem,
 		arg.EnviadoPor,
+		arg.ChaveIdempotencia,
 		arg.TenantID,
 		arg.ClienteID,
 	)

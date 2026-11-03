@@ -3,6 +3,7 @@ package controladoria
 import (
 	"bytes"
 	"crypto/rand"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -53,7 +54,7 @@ func novaPastaComAnexos(t *testing.T) pastaComAnexos {
 }
 
 // enviar faz o upload multipart; nomeArquivo é o nome declarado pelo navegador.
-func (p pastaComAnexos) enviar(t *testing.T, token, cliente, nomeArquivo string, dados []byte) (int, map[string]any) {
+func (p pastaComAnexos) enviar(t *testing.T, token, cliente, nomeArquivo string, dados []byte, cabecalhos ...string) (int, map[string]any) {
 	t.Helper()
 	var corpo bytes.Buffer
 	mw := multipart.NewWriter(&corpo)
@@ -67,7 +68,7 @@ func (p pastaComAnexos) enviar(t *testing.T, token, cliente, nomeArquivo string,
 	if err := mw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return p.pedir(t, token, http.MethodPost, "/v1/clientes/"+cliente+"/anexos", corpo.String(), "Content-Type", mw.FormDataContentType())
+	return p.pedir(t, token, http.MethodPost, "/v1/clientes/"+cliente+"/anexos", corpo.String(), append([]string{"Content-Type", mw.FormDataContentType()}, cabecalhos...)...)
 }
 
 func (p pastaComAnexos) anexoNovo(t *testing.T, token, cliente, nome string) string {
@@ -265,5 +266,80 @@ func TestAnexos_ApagarSoltaOItemEApagaAMidia(t *testing.T) {
 	}
 	if st, _ := p.pedir(t, "a", http.MethodDelete, "/v1/anexos-cliente/"+id, ""); st != http.StatusNotFound {
 		t.Errorf("apagar de novo = %d, quero 404", st)
+	}
+}
+
+// zeros é um leitor infinito de bytes zero, para o corpo real acima do limite.
+type zeros struct{}
+
+func (zeros) Read(b []byte) (int, error) { clear(b); return len(b), nil }
+
+// x-limites com corpo real, sem Content-Length: o MaxBytesReader corta a leitura e responde 413.
+func TestAnexos_CorpoRealAcimaDoLimite413(t *testing.T) {
+	p := novaPastaComAnexos(t)
+	cliente := p.criar(t, "a", `{"nome":"Maria","area":"civel"}`)
+	var inicio bytes.Buffer
+	mw := multipart.NewWriter(&inicio)
+	if _, err := mw.CreateFormFile("arquivo", "grande.pdf"); err != nil {
+		t.Fatal(err)
+	}
+	inicio.WriteString(pdfMinimo)
+	fim := "\r\n--" + mw.Boundary() + "--\r\n"
+	corpo := io.MultiReader(&inicio, io.LimitReader(zeros{}, corpoMaxAnexo+1), bytes.NewReader([]byte(fim)))
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/clientes/"+cliente+"/anexos", corpo)
+	r.Header.Set("Cookie", sessao.NomeCookie+"=a")
+	r.Header.Set("Content-Type", mw.FormDataContentType())
+	w := httptest.NewRecorder()
+	p.h.ServeHTTP(w, r)
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("corpo real acima do limite = %d, quero 413", w.Code)
+	}
+	if n := len(p.anexos(t, "a", cliente)); n != 0 {
+		t.Errorf("anexos depois do 413 = %d, quero 0", n)
+	}
+}
+
+// Enviar para a pasta de outro escritório é 404 e não deixa arquivo órfão no disco da mídia.
+func TestAnexos_PastaDeOutroNaoDeixaArquivo(t *testing.T) {
+	p := novaPastaComAnexos(t)
+	clienteA := p.criar(t, "a", `{"nome":"Maria","area":"civel"}`)
+	if st, _ := p.enviar(t, "b", clienteA, "x.pdf", []byte(pdfMinimo)); st != http.StatusNotFound {
+		t.Fatalf("B envia para a pasta do A = %d, quero 404", st)
+	}
+	var arquivos []string
+	err := filepath.WalkDir(p.dir, func(caminho string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			arquivos = append(arquivos, caminho)
+		}
+		return err
+	})
+	if err != nil || len(arquivos) != 0 {
+		t.Errorf("arquivos no disco depois do 404 = %v, %v; quero nenhum", arquivos, err)
+	}
+	var midias int
+	if err := p.pool.QueryRow(t.Context(), `SELECT count(*) FROM midias`).Scan(&midias); err != nil || midias != 0 {
+		t.Errorf("mídias depois do 404 = %d, %v", midias, err)
+	}
+}
+
+// A mesma Idempotency-Key devolve o mesmo anexo: uma linha e um arquivo.
+func TestAnexos_MesmaChaveUmAnexo(t *testing.T) {
+	p := novaPastaComAnexos(t)
+	cliente := p.criar(t, "a", `{"nome":"Maria","area":"civel"}`)
+	chave := "0190a0b0-0000-7000-8000-0000000000d1"
+	st1, r1 := p.enviar(t, "a", cliente, "rg.pdf", []byte(pdfMinimo), "Idempotency-Key", chave)
+	st2, r2 := p.enviar(t, "a", cliente, "rg.pdf", []byte(pdfMinimo), "Idempotency-Key", chave)
+	if st1 != http.StatusCreated || st2 != http.StatusCreated || r1["id"] != r2["id"] {
+		t.Fatalf("repetir a chave = %d %v, %d %v; quero o mesmo id", st1, r1, st2, r2)
+	}
+	if n := len(p.anexos(t, "a", cliente)); n != 1 {
+		t.Errorf("anexos depois de repetir = %d, quero 1", n)
+	}
+	var midias int
+	if err := p.pool.QueryRow(t.Context(), `SELECT count(*) FROM midias WHERE tenant_id = $1`, p.tenant["a"]).Scan(&midias); err != nil || midias != 1 {
+		t.Errorf("mídias depois de repetir = %d, %v; quero 1", midias, err)
+	}
+	if st, _ := p.enviar(t, "a", cliente, "rg.pdf", []byte(pdfMinimo), "Idempotency-Key", "nao-uuid"); st != http.StatusBadRequest {
+		t.Errorf("chave inválida = %d, quero 400", st)
 	}
 }

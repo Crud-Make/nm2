@@ -1,6 +1,7 @@
 package controladoria
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -18,14 +19,19 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// NovoAnexo é o arquivo enviado para a pasta.
+// NovoAnexo é o arquivo enviado para a pasta; Chave inválida (zero) = sem repetição protegida.
 type NovoAnexo struct {
 	Nome   string
 	Origem string
 	Dados  []byte
+	Chave  pgtype.UUID
 }
 
+// errChaveRepetida desfaz a transação quando outro envio com a mesma chave chegou antes.
+var errChaveRepetida = errors.New("idempotency-key repetida")
+
 // EnviarAnexo guarda o arquivo na pasta ativa do escritório (spec 031-D, cenário 29); o nome mostrado é o original.
+// A mesma chave devolve o anexo já criado. Qualquer erro depois de gravar o arquivo apaga o arquivo do disco.
 func EnviarAnexo(ctx context.Context, b Transacional, arq Arquivos, tenant, usuario, cliente pgtype.UUID, n NovoAnexo) (pgtype.UUID, error) {
 	if int64(len(n.Dados)) > anexoMaximo {
 		return pgtype.UUID{}, ErrAnexoGrande
@@ -34,28 +40,63 @@ func EnviarAnexo(ctx context.Context, b Transacional, arq Arquivos, tenant, usua
 	if !mimesAnexo[mime] {
 		return pgtype.UUID{}, ErrAnexoTipo
 	}
-	var id pgtype.UUID
+	if id, ok, err := anexoDaChave(ctx, b, tenant, n.Chave); err != nil || ok {
+		return id, err
+	}
+	var midiaID, id pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
-		midiaID, err := arq.GuardarAvulsa(ctx, tx, tenant, n.Dados, mime, n.Nome)
-		if err != nil {
+		var err error
+		if midiaID, err = arq.GuardarAvulsa(ctx, tx, tenant, n.Dados, mime, n.Nome); err != nil {
 			return fmt.Errorf("guardar arquivo: %w", err)
 		}
-		a, err := db.New(tx).InserirAnexo(ctx, db.InserirAnexoParams{TenantID: tenant, ClienteID: cliente, Nome: n.Nome,
-			MidiaID: midiaID, Origem: n.Origem, EnviadoPor: usuario})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrClienteNaoEncontrado
-		}
-		if err != nil {
-			return fmt.Errorf("inserir anexo: %w", err)
-		}
-		id = a.ID
-		return nil
+		id, err = inserirAnexo(ctx, tx, tenant, usuario, cliente, midiaID, n)
+		return err
 	})
+	if err != nil && midiaID.Valid {
+		if errRm := arq.RemoverArquivo(tenant, midiaID); errRm != nil {
+			slog.ErrorContext(ctx, "anexo_arquivo_orfao", "tenant_id", tenant.String(), "midia_id", midiaID.String(), "erro", errRm)
+		}
+	}
+	if errors.Is(err, errChaveRepetida) {
+		id, _, err = anexoDaChave(ctx, b, tenant, n.Chave)
+		return id, err
+	}
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
 	slog.InfoContext(ctx, "anexo_guardado", "tenant_id", tenant.String(), "cliente_id", cliente.String(), "anexo_id", id.String())
 	return id, nil
+}
+
+// anexoDaChave acha o anexo já criado com a chave; sem chave, não procura.
+func anexoDaChave(ctx context.Context, q db.DBTX, tenant, chave pgtype.UUID) (pgtype.UUID, bool, error) {
+	if !chave.Valid {
+		return pgtype.UUID{}, false, nil
+	}
+	id, err := db.New(q).AnexoPorChave(ctx, db.AnexoPorChaveParams{TenantID: tenant, ChaveIdempotencia: chave})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pgtype.UUID{}, false, nil
+	}
+	if err != nil {
+		return pgtype.UUID{}, false, fmt.Errorf("anexo pela chave: %w", err)
+	}
+	return id, true, nil
+}
+
+// inserirAnexo grava a linha; sem linha de volta, ou a chave já foi usada ou a pasta não é ativa deste escritório.
+func inserirAnexo(ctx context.Context, tx pgx.Tx, tenant, usuario, cliente, midiaID pgtype.UUID, n NovoAnexo) (pgtype.UUID, error) {
+	a, err := db.New(tx).InserirAnexo(ctx, db.InserirAnexoParams{TenantID: tenant, ClienteID: cliente, Nome: n.Nome,
+		MidiaID: midiaID, Origem: n.Origem, EnviadoPor: usuario, ChaveIdempotencia: n.Chave})
+	if errors.Is(err, pgx.ErrNoRows) {
+		if _, repetida, errChave := anexoDaChave(ctx, tx, tenant, n.Chave); errChave != nil || repetida {
+			return pgtype.UUID{}, cmp.Or(errChave, errChaveRepetida)
+		}
+		return pgtype.UUID{}, ErrClienteNaoEncontrado
+	}
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("inserir anexo: %w", err)
+	}
+	return a.ID, nil
 }
 
 func enviarAnexoHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
@@ -64,11 +105,17 @@ func enviarAnexoHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		var chave pgtype.UUID
+		if k := r.Header.Get("Idempotency-Key"); k != "" && chave.Scan(k) != nil {
+			sessao.Problema(w, http.StatusBadRequest, tituloChaveInvalida)
+			return
+		}
 		n, err := lerAnexo(r)
 		if err != nil {
 			recusarCorpo(w, err, "anexo invalido")
 			return
 		}
+		n.Chave = chave
 		quem, _ := sessao.Ler(r.Context())
 		id, err := EnviarAnexo(r.Context(), b, arq, quem.TenantID, quem.UsuarioID, cliente, n)
 		switch {
