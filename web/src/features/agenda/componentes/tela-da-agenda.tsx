@@ -1,6 +1,7 @@
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { ROTA_DE_CONECTAR, useAgenda } from "../api/agenda";
+import { ConfigDoAgendamento } from "./config-do-agendamento";
 import { EscolhaDoCalendario } from "./escolha-do-calendario";
 
 export type ResultadoDaConexao = "ok" | "erro";
@@ -8,7 +9,12 @@ export type ResultadoDaConexao = "ok" | "erro";
 const BOTAO_CONECTAR =
   "inline-flex h-9 pressionar items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
-export function TelaDaAgenda({ conexao }: { conexao: ResultadoDaConexao | undefined }) {
+interface Props {
+  conexao: ResultadoDaConexao | undefined;
+  admin: boolean;
+}
+
+export function TelaDaAgenda({ conexao, admin }: Props) {
   return (
     <div className="max-w-xl space-y-4">
       {conexao === "ok" && (
@@ -22,6 +28,7 @@ export function TelaDaAgenda({ conexao }: { conexao: ResultadoDaConexao | undefi
         </p>
       )}
       <Conteudo />
+      <ConfigDoAgendamento admin={admin} />
     </div>
   );
 }
