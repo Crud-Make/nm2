@@ -1,6 +1,6 @@
 -- Dono: audiencia (spec 033-A). Toda query filtra tenant_id. O % de preparo e o semáforo saem no Go das contagens
 -- daqui (cenários 8 e 9): o barema é contado por audiência num LATERAL, sem baixar os itens.
--- testemunhas_pendentes é 0 até a 033-B trazer a tabela.
+-- testemunhas_pendentes: nem confirmada nem "não poderá comparecer" (cenário 9, 033-B).
 
 -- name: CriarAudiencia :one
 -- Repetir o Idempotency-Key devolve a audiência já criada (cenários 5 e 32): o DO UPDATE sem mudança existe só para o
@@ -38,7 +38,9 @@ SELECT a.*, c.nome AS cliente_nome,
        p.numero_cnj AS processo_numero_cnj,
        adv.nome AS advogado_nome, col.nome AS colaborador_nome,
        b.total_itens, b.itens_feitos, b.cliente_ciente_pendente,
-       0::bigint AS testemunhas_pendentes,
+       (SELECT count(*) FROM testemunhas_audiencia t
+        WHERE t.tenant_id = a.tenant_id AND t.audiencia_id = a.id
+          AND t.status NOT IN ('confirmada', 'nao_podera_comparecer')) AS testemunhas_pendentes,
        count(*) OVER () AS total
 FROM audiencias a
 JOIN clientes c ON c.tenant_id = a.tenant_id AND c.id = a.cliente_id
@@ -68,7 +70,9 @@ LIMIT @limite OFFSET @deslocamento;
 
 -- name: LinhasDoResumo :many
 -- Números do topo (cenário 10): as agendadas de @desde em diante, uma linha por audiência só com as contagens.
-SELECT a.data_hora, b.total_itens, b.itens_feitos, b.cliente_ciente_pendente, 0::bigint AS testemunhas_pendentes
+SELECT a.data_hora, b.total_itens, b.itens_feitos, b.cliente_ciente_pendente, (SELECT count(*) FROM testemunhas_audiencia t
+        WHERE t.tenant_id = a.tenant_id AND t.audiencia_id = a.id
+          AND t.status NOT IN ('confirmada', 'nao_podera_comparecer')) AS testemunhas_pendentes
 FROM audiencias a
 CROSS JOIN LATERAL (
     SELECT count(*) AS total_itens,
@@ -88,7 +92,9 @@ SELECT a.*, c.nome AS cliente_nome,
        p.tribunal, p.vara, p.sistema, p.posicao_cliente,
        adv.nome AS advogado_nome, col.nome AS colaborador_nome,
        b.total_itens, b.itens_feitos, b.cliente_ciente_pendente,
-       0::bigint AS testemunhas_pendentes
+       (SELECT count(*) FROM testemunhas_audiencia t
+        WHERE t.tenant_id = a.tenant_id AND t.audiencia_id = a.id
+          AND t.status NOT IN ('confirmada', 'nao_podera_comparecer')) AS testemunhas_pendentes
 FROM audiencias a
 JOIN clientes c ON c.tenant_id = a.tenant_id AND c.id = a.cliente_id
 LEFT JOIN processos p ON p.tenant_id = a.tenant_id AND p.id = a.processo_id
@@ -196,3 +202,66 @@ JOIN itens_barema_audiencia i ON i.tenant_id = a.tenant_id AND i.audiencia_id = 
 WHERE a.tenant_id = @tenant_id AND a.cliente_id = @cliente_id AND a.status = 'agendada' AND a.data_hora >= now()
   AND i.rotulo = @rotulo AND i.status <> 'concluido'
 ORDER BY a.data_hora, a.id;
+
+-- name: CriarTestemunha :one
+-- 033-B, cenários 15 e 32: repetir o Idempotency-Key devolve a mesma testemunha (o DO UPDATE só faz o RETURNING trazer a linha).
+INSERT INTO testemunhas_audiencia (tenant_id, audiencia_id, nome, cpf, telefone, endereco, email, relacao_com_cliente,
+                                   o_que_conhece, disponibilidade, forma_participacao, status, observacoes,
+                                   chave_idempotencia, criado_por)
+VALUES (@tenant_id, @audiencia_id, @nome, sqlc.narg(cpf), sqlc.narg(telefone), sqlc.narg(endereco), sqlc.narg(email),
+        sqlc.narg(relacao_com_cliente), sqlc.narg(o_que_conhece), sqlc.narg(disponibilidade),
+        sqlc.narg(forma_participacao), @status, sqlc.narg(observacoes), sqlc.narg(chave_idempotencia), @criado_por)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
+    DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING *;
+
+-- name: ListarTestemunhas :many
+-- Aba Testemunhas, em ordem de cadastro; audiência de outro escritório lista vazio (o handler confere antes).
+SELECT * FROM testemunhas_audiencia
+WHERE tenant_id = @tenant_id AND audiencia_id = @audiencia_id
+ORDER BY criado_em, id;
+
+-- name: AudienciaExiste :one
+SELECT EXISTS (SELECT 1 FROM audiencias WHERE tenant_id = @tenant_id AND id = @id);
+
+-- name: TravarTestemunha :one
+-- PATCH: lê e trava a linha; vale a última gravação (cenário 35).
+SELECT * FROM testemunhas_audiencia WHERE tenant_id = @tenant_id AND id = @id FOR UPDATE;
+
+-- name: SalvarTestemunha :one
+UPDATE testemunhas_audiencia
+SET nome = @nome, cpf = sqlc.narg(cpf), telefone = sqlc.narg(telefone), endereco = sqlc.narg(endereco),
+    email = sqlc.narg(email), relacao_com_cliente = sqlc.narg(relacao_com_cliente),
+    o_que_conhece = sqlc.narg(o_que_conhece), disponibilidade = sqlc.narg(disponibilidade),
+    forma_participacao = sqlc.narg(forma_participacao), status = @status, observacoes = sqlc.narg(observacoes),
+    atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING *;
+
+-- name: RemoverTestemunha :one
+-- Cenário 18: o histórico de contatos sai junto (ON DELETE CASCADE).
+DELETE FROM testemunhas_audiencia WHERE tenant_id = @tenant_id AND id = @id RETURNING id;
+
+-- name: CriarContatoTestemunha :one
+-- Cenários 17 e 32: só INSERT; repetir o Idempotency-Key devolve o mesmo contato.
+WITH novo AS (
+    INSERT INTO contatos_testemunha (tenant_id, testemunha_id, tipo, resumo, chave_idempotencia, criado_por)
+    VALUES (@tenant_id, @testemunha_id, @tipo, @resumo, sqlc.narg(chave_idempotencia), @criado_por)
+    ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
+        DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+    RETURNING *
+)
+SELECT n.id, n.tipo, n.resumo, n.criado_em, n.criado_por, u.nome AS autor_nome
+FROM novo n
+JOIN usuarios u ON u.tenant_id = n.tenant_id AND u.id = n.criado_por;
+
+-- name: TestemunhaExiste :one
+SELECT EXISTS (SELECT 1 FROM testemunhas_audiencia WHERE tenant_id = @tenant_id AND id = @id);
+
+-- name: ListarContatosTestemunha :many
+-- Histórico do mais novo para o mais antigo, com o nome do autor num join.
+SELECT c.id, c.tipo, c.resumo, c.criado_em, c.criado_por, u.nome AS autor_nome
+FROM contatos_testemunha c
+JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.criado_por
+WHERE c.tenant_id = @tenant_id AND c.testemunha_id = @testemunha_id
+ORDER BY c.criado_em DESC, c.id DESC;

@@ -402,6 +402,17 @@ type ContatosFunil struct {
 	EtapaDesde        pgtype.Timestamptz
 }
 
+type ContatosTestemunha struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	TestemunhaID      pgtype.UUID
+	Tipo              string
+	Resumo            string
+	ChaveIdempotencia pgtype.Text
+	CriadoPor         pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+}
+
 type ConteudosMarketing struct {
 	TenantID              pgtype.UUID
 	ID                    pgtype.UUID
@@ -1145,6 +1156,27 @@ type Tenant struct {
 	ID       pgtype.UUID
 	Nome     string
 	CriadoEm pgtype.Timestamptz
+}
+
+type TestemunhasAudiencium struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	AudienciaID       pgtype.UUID
+	Nome              string
+	Cpf               pgtype.Text
+	Telefone          pgtype.Text
+	Endereco          pgtype.Text
+	Email             pgtype.Text
+	RelacaoComCliente pgtype.Text
+	OQueConhece       pgtype.Text
+	Disponibilidade   pgtype.Text
+	FormaParticipacao pgtype.Text
+	Status            string
+	Observacoes       pgtype.Text
+	ChaveIdempotencia pgtype.Text
+	CriadoPor         pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
 }
 
 type TetoIA struct {
