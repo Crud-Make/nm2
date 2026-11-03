@@ -212,7 +212,9 @@ ORDER BY l.criado_em DESC;
 
 -- name: LinkUtmPorCodigo :one
 -- Exceção ao filtro de tenant: rota pública /track, o tenant sai do codigo (UNIQUE global). Não devolve segredo.
-SELECT * FROM links_utm WHERE codigo = $1;
+SELECT sqlc.embed(l), t.nome AS nome_escritorio
+FROM links_utm l JOIN tenants t ON t.id = l.tenant_id
+WHERE l.codigo = $1;
 
 -- name: RegistrarCliqueUtm :exec
 INSERT INTO cliques_utm (tenant_id, link_id, ip_hash) VALUES ($1, $2, $3);
