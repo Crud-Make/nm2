@@ -1398,6 +1398,98 @@ components:
         contatoId: { type: string, format: uuid }
         triagem: { type: string, enum: [pendente, lead, nao_lead] }
         etapaId: { type: string, format: uuid, description: "só quando lead" }
+    PainelEmpresarial:
+      type: object
+      description: "Spec 049-A. Valores em centavos; nulo quando não há base (nada estimado)."
+      required: [periodo, inicio, fim, hoje, saudacao, entrou, comprovantes, contatosNovos, emAtraso, curva, funil, aConferir, proximosSeteDias]
+      properties:
+        periodo: { type: string, enum: [mensal, semanal] }
+        inicio: { type: string, format: date }
+        fim: { type: string, format: date }
+        hoje: { type: string, format: date, description: "o dia de hoje em America/Sao_Paulo" }
+        saudacao:
+          type: object
+          required: [cumprimento, primeiroNome, frases]
+          properties:
+            cumprimento: { type: string, enum: [Bom dia, Boa tarde, Boa noite] }
+            primeiroNome: { type: [string, "null"], description: "primeiro nome do usuário; nunca o e-mail" }
+            frases: { type: array, items: { type: string } }
+        entrou:
+          type: object
+          required: [centavos, variacao, fio]
+          properties:
+            centavos: { type: integer, format: int64 }
+            variacao: { type: [integer, "null"], format: int64, description: "% contra o período anterior; nulo se o anterior ≤ 0" }
+            fio: { type: array, description: "recebido dos 6 períodos até o atual, do mais antigo ao atual", items: { type: integer, format: int64 } }
+        comprovantes:
+          type: object
+          required: [total, conferidos, somaCentavos]
+          properties:
+            total: { type: integer, format: int64 }
+            conferidos: { type: integer, format: int64 }
+            somaCentavos: { type: integer, format: int64 }
+        contatosNovos:
+          type: object
+          required: [periodo, mes, semTriagem]
+          properties:
+            periodo: { type: integer, format: int64 }
+            mes: { type: integer, format: int64 }
+            semTriagem: { type: integer, format: int64 }
+        emAtraso:
+          type: object
+          required: [centavos, parcelas]
+          properties:
+            centavos: { type: integer, format: int64 }
+            parcelas: { type: integer, format: int64 }
+        curva:
+          type: object
+          required: [alvoCentavos, pctMeta, dias]
+          properties:
+            alvoCentavos: { type: [integer, "null"], format: int64 }
+            pctMeta: { type: [integer, "null"], format: int64, description: "round(recebido / alvo * 100); nulo sem meta" }
+            dias:
+              type: array
+              items:
+                type: object
+                required: [data, acumulado, anterior]
+                properties:
+                  data: { type: string, format: date }
+                  acumulado: { type: [integer, "null"], format: int64, description: "nulo nos dias depois de hoje" }
+                  anterior: { type: integer, format: int64, description: "acumulado do mesmo dia do período anterior" }
+        funil:
+          type: object
+          required: [emAndamento, etapas]
+          properties:
+            emAndamento: { type: integer, format: int64 }
+            etapas:
+              type: array
+              items:
+                type: object
+                required: [id, nome, quantidade]
+                properties:
+                  id: { type: string, format: uuid }
+                  nome: { type: string }
+                  quantidade: { type: integer, format: int64 }
+        aConferir:
+          type: array
+          items:
+            type: object
+            required: [id, cliente, valorCentavos, recebidoEm]
+            properties:
+              id: { type: string, format: uuid }
+              cliente: { type: string }
+              valorCentavos: { type: integer, format: int64 }
+              recebidoEm: { type: string, format: date-time }
+        proximosSeteDias:
+          type: array
+          description: "de hoje a hoje + 7, por dia de vencimento, só parcelas abertas"
+          items:
+            type: object
+            required: [data, centavos, parcelas]
+            properties:
+              data: { type: string, format: date }
+              centavos: { type: integer, format: int64 }
+              parcelas: { type: integer, format: int64 }
     ParecerContato:
       type: object
       required: [estado]
@@ -8921,6 +9013,31 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 049-A (Meu Painel, Empresarial): o servidor agrega; o front só formata. Leitura, sem tabela nova.
+  /v1/painel/empresarial:
+    get:
+      operationId: verPainelEmpresarial
+      summary: Cartões, curva até a meta, funil, comprovantes a conferir, próximos 7 dias e saudação do painel Empresarial (spec 049-A)
+      description: "Hoje, semana (segunda a domingo) e mês em America/Sao_Paulo. Recebido e atraso vêm da mesma conta do /v1/financeiro/painel. Meta e comprovantes ainda não têm tabela (038-C): alvoCentavos e pctMeta vêm nulos, comprovantes em 0 e aConferir vazio. Mesmos números para atendente e admin, só do tenant da sessão."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_painel_empresarial, autonomia: executar, descricao: "Responde à equipe quanto entrou no período, o atraso, os contatos novos e o funil com os mesmos números do painel", evento: nenhum }
+      parameters:
+        - { name: periodo, in: query, schema: { type: string, enum: [mensal, semanal], default: mensal } }
+      responses:
+        "200":
+          description: Painel Empresarial do período que contém hoje
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PainelEmpresarial" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
   # Spec 038-B (Financeiro): painel, agenda e recebíveis. Leitura; o PDF é gerado no servidor, sem dependência nova.
   /v1/financeiro/painel:
     get:
