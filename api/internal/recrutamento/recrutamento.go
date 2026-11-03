@@ -31,6 +31,8 @@ type Servico struct {
 	modelo ia.Modelo
 	teto   Teto
 	fila   *river.Client[pgx.Tx]
+	// convite por template (spec 048 parte c): ligado por LigarMensageiro
+	mensageiro Mensageiro
 }
 
 // New recebe o pool, a cifra da foto (dado pessoal) e o MIDIA_DIR (decisão 008).

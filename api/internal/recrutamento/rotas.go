@@ -18,7 +18,7 @@ const (
 	corpoFoto     = fotoMaxima + 64<<10
 )
 
-// Rotas devolve as rotas do contrato da spec 048 parte a.
+// Rotas devolve as rotas do contrato da spec 048 (partes a, b e c).
 func (s *Servico) Rotas(v sessao.Validador) []rota.Rota {
 	p := func(papel sessao.Papel, porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, papel, limite.Novo(porMinuto, time.Minute), h)
@@ -37,6 +37,8 @@ func (s *Servico) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/candidatos/{id}/foto", Handler: p(at, 60, s.fotoHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/candidatos/{id}/assinatura", Handler: cortar(corpoDecisao, p(at, 30, s.decidirHTTP(assinatura)))},
 		{Metodo: http.MethodPost, Caminho: "/v1/candidatos/{id}/decisao", Handler: cortar(corpoDecisao, p(adm, 30, s.decidirHTTP(candidato)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/candidatos/{id}/entrevistas", Handler: cortar(corpoAgendar, p(at, 30, s.agendarHTTP))},
+		{Metodo: http.MethodPost, Caminho: "/v1/entrevistas/{id}/convite", Handler: cortar(corpoConvite, p(at, 30, s.convidarHTTP))},
 		{Metodo: http.MethodGet, Caminho: "/v1/publico/candidato/{token}", Handler: sessao.LimitarPorIP(limite.Novo(60, time.Minute), s.verPublicoHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/publico/candidato/{token}/foto", Handler: sessao.LimitarPorIP(limite.Novo(10, time.Hour), cortar(corpoFoto, s.enviarFotoHTTP))},
 	}

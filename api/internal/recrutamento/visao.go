@@ -20,6 +20,7 @@ type Candidato struct {
 	Status      string    `json:"status"`
 	Assinatura  string    `json:"assinatura"`
 	FotoEnviada bool      `json:"fotoEnviada"`
+	NotaGeral   *float64  `json:"notaGeral,omitempty"`
 	CriadoEm    time.Time `json:"criadoEm"`
 }
 
@@ -29,6 +30,8 @@ type Detalhe struct {
 	Analise    *Analise   `json:"analise,omitempty"`
 	FotoURL    string     `json:"fotoUrl,omitempty"`
 	DecididoEm *time.Time `json:"decididoEm,omitempty"`
+	// Entrevistas vem mais recente primeiro, com o convite de cada uma (partes b e c).
+	Entrevistas []Entrevista `json:"entrevistas"`
 }
 
 // Analise é a sugestão da IA (regra 4); só leitura para a pessoa decidir.
