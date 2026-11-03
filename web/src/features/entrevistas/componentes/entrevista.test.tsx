@@ -30,6 +30,15 @@ const ENTREVISTA: Entrevista = {
   situacaoAvaliacao: "pendente",
   criadoEm: "2026-11-03T12:00:00Z",
 };
+const APROVADO = {
+  id: "t2",
+  nome: "convite_entrevista",
+  idioma: "pt_BR",
+  categoria: "utilidade" as const,
+  situacao: "aprovado" as const,
+  texto: "",
+  variaveis: [],
+};
 const problema = (status: number, title: string) =>
   HttpResponse.json(
     { status, title },
@@ -144,14 +153,26 @@ describe("convite", () => {
     expect(await screen.findByText("Crie o template convite_entrevista em Templates")).toBeTruthy();
   });
 
-  it("falhou mostra o motivo", async () => {
-    abrir({
+  it("falhou mostra o motivo e tentar de novo volta à fila", async () => {
+    let corpo: unknown;
+    const trocar = abrir({
       ...agendado,
       entrevistas: [
         { ...ENTREVISTA, convite: { situacao: "falhou", motivo: "credencial da Meta inválida" } },
       ],
     });
+    servidor.use(
+      http.get("*/v1/templates", () => HttpResponse.json({ itens: [APROVADO] })),
+      http.post("*/v1/entrevistas/:id/convite", async ({ request }) => {
+        corpo = await request.json();
+        trocar({ entrevistas: [{ ...ENTREVISTA, convite: { situacao: "na_fila" } }] });
+        return HttpResponse.json({ situacao: "na_fila" }, { status: 202 });
+      }),
+    );
     expect(await screen.findByText(/credencial da Meta inválida/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByText("Convite na fila de envio.")).toBeTruthy();
+    expect(corpo).toEqual({ template: "convite_entrevista" });
   });
 });
 
