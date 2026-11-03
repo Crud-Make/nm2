@@ -223,6 +223,7 @@ func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 		t.Fatal(err)
 	}
 	todas = append(todas, append(base.Rotas(usuarios.Validador()), biDoGate(pool).Rotas(usuarios.Validador())...)...)
+	todas = append(todas, rotasRecrutamento(t, pool, c, usuarios.Validador())...)
 	return append(todas, captacao.New(pool, c, "https://gate.invalid", nil).Rotas(usuarios.Validador())...)
 }
 

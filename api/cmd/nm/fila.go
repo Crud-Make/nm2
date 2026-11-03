@@ -20,6 +20,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/processo"
+	"github.com/Crud-Make/nm2/api/internal/recrutamento"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 )
 
@@ -39,6 +40,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	river.AddWorker(workers, minutas.NovoExtrator(m.arquivos))
 	river.AddWorker(workers, minutas.NewRevisor(m.minutas))
 	river.AddWorker(workers, conhecimento.NewIndexador(m.base))
+	river.AddWorker(workers, recrutamento.NovoAnalisador(m.recrutamento))
 	email, periodicos, err := ligarLeituraEmail(cfg, pool, workers)
 	if err != nil {
 		return nil, err
@@ -62,5 +64,6 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	m.minutas.LigarFila(fila)
 	m.agenda.LigarAgendamento(cfg.APIURLPublica, fila)
 	m.base.LigarFila(fila)
+	m.recrutamento.LigarFila(fila)
 	return fila, nil
 }
