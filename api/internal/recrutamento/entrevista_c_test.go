@@ -178,6 +178,20 @@ func TestConviteFalhaComMotivo(t *testing.T) {
 		AND motivo = 'Canal sem credencial da Meta; avise o administrador'`, ent); n != 1 {
 		t.Fatalf("convite falhou = %d", n)
 	}
+	// Pedir de novo reabre o que falhou e põe outro job; o envio sai e o motivo some.
+	m.falha = nil
+	if w := c.chamar(t, "a-atendente", http.MethodPost, "/v1/entrevistas/"+ent+"/convite", map[string]string{"template": "convite_entrevista"}); w.Code != http.StatusAccepted {
+		t.Fatalf("convidar de novo: %d", w.Code)
+	}
+	if n := c.contar(t, `SELECT count(*) FROM river_job WHERE kind = 'recrutamento.convidar_entrevista' AND args->>'entrevista_id' = $1`, ent); n != 2 {
+		t.Fatalf("jobs = %d, quero 2", n)
+	}
+	if err := w.Work(t.Context(), jobConvite(ent, tenant, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if n := c.contar(t, `SELECT count(*) FROM convites_entrevista WHERE entrevista_id = $1 AND situacao = 'enviado' AND motivo IS NULL`, ent); n != 1 || len(m.enviados) != 1 {
+		t.Fatalf("reenvio: enviado = %d, mensagens = %d", n, len(m.enviados))
+	}
 }
 
 func (c cenario) tenantDa(t *testing.T, entrevista string) pgtype.UUID {
