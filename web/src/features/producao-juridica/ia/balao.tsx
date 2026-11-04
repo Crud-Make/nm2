@@ -1,0 +1,38 @@
+import { useState } from "react";
+
+export interface Mensagem {
+  papel: "usuario" | "assistente";
+  texto: string;
+}
+
+export function Balao({ m }: { m: Mensagem }) {
+  const [copiado, setCopiado] = useState(false);
+  const meu = m.papel === "usuario";
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(m.texto);
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2000);
+    } catch {
+      setCopiado(false);
+    }
+  };
+  return (
+    <div className={`flex flex-col ${meu ? "items-end" : "items-start"}`}>
+      <div
+        className={`max-w-[76%] whitespace-pre-wrap break-words rounded-lg px-3.5 py-2.5 text-sm leading-relaxed ${meu ? "bg-primary text-primary-foreground" : "bg-muted"}`}
+      >
+        {m.texto}
+      </div>
+      {!meu && (
+        <button
+          type="button"
+          onClick={copiar}
+          className="mt-1 text-xs text-muted-foreground hover:text-foreground"
+        >
+          {copiado ? "Copiado" : "Copiar"}
+        </button>
+      )}
+    </div>
+  );
+}
