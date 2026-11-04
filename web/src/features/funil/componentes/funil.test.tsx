@@ -33,7 +33,10 @@ interface Pedido {
   chave: string | null;
 }
 
-const servidor = setupServer();
+// a triagem fica acima do quadro; aqui ela vem vazia (os casos dela estão em triagem-de-contatos.test.tsx)
+const servidor = setupServer(
+  http.get("*/v1/funil/triagem", () => HttpResponse.json({ itens: [], total: 0 })),
+);
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
