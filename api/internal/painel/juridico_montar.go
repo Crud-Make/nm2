@@ -49,12 +49,9 @@ func avisosDoPainel(lista []aviso.Aviso) []AvisoDoPainel {
 	return out
 }
 
-func idsParaNomes(quem sessao.Identidade, fatais []tarefa.Fatal, conc []tarefa.Concluidas, pet []producao.Peticoes,
+func idsParaNomes(quem sessao.Identidade, conc []tarefa.Concluidas, pet []producao.Peticoes,
 	ranking []tarefa.Pessoa) []pgtype.UUID {
 	ids := []pgtype.UUID{quem.UsuarioID}
-	for _, f := range fatais {
-		ids = append(ids, f.ResponsavelID)
-	}
 	for _, c := range conc {
 		ids = append(ids, c.UsuarioID)
 	}
@@ -67,8 +64,8 @@ func idsParaNomes(quem sessao.Identidade, fatais []tarefa.Fatal, conc []tarefa.C
 	return ids
 }
 
-// nomear põe os nomes: linhas da produtividade e, só para admin, responsável, ranking e top colaborador.
-func nomear(p *Juridico, m map[pgtype.UUID]string, admin bool, fatais []tarefa.Fatal,
+// nomear põe os nomes: linhas da produtividade e, só para admin, ranking e top colaborador.
+func nomear(p *Juridico, m map[pgtype.UUID]string, admin bool,
 	conc []tarefa.Concluidas, pet []producao.Peticoes, ranking []tarefa.Pessoa) {
 	p.Produtividade.PorPessoa = make([]ConcluidasDaPessoa, len(conc))
 	for i, c := range conc {
@@ -79,10 +76,8 @@ func nomear(p *Juridico, m map[pgtype.UUID]string, admin bool, fatais []tarefa.F
 		p.Produtividade.PeticoesPorPessoa[i] = TotalDaPessoa{Nome: m[x.AutorID], Total: x.Total}
 	}
 	if !admin {
-		p.PrazosFatais = prazos(fatais, nil)
 		return
 	}
-	p.PrazosFatais = prazos(fatais, m)
 	p.Produtividade.Ranking = make([]LinhaDoRanking, len(ranking))
 	for i, x := range ranking {
 		nome := m[x.UsuarioID]

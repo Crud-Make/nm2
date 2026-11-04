@@ -5,7 +5,6 @@ type Juridico struct {
 	Saudacao          string            `json:"saudacao"`
 	ProximaAudiencia  *ProximaAudiencia `json:"proximaAudiencia,omitempty"`
 	AudienciasHoje    []AudienciaHoje   `json:"audienciasHoje"`
-	PrazosFatais      []PrazoFatal      `json:"prazosFatais"`
 	AvisosAbertos     int64             `json:"avisosAbertos"`
 	ProcessosParados  *ProcessosParados `json:"processosParados,omitempty"`
 	Produtividade     *Produtividade    `json:"produtividade,omitempty"`
@@ -86,15 +85,6 @@ type AudienciaHoje struct {
 	ID     string `json:"id"`
 	Inicio string `json:"inicio"`
 	Titulo string `json:"titulo"`
-}
-
-// PrazoFatal é uma tarefa vencida ou a vencer em 48 h (item 10); responsável só para admin.
-type PrazoFatal struct {
-	TarefaID    string `json:"tarefaId"`
-	Titulo      string `json:"titulo"`
-	Prazo       string `json:"prazo"`
-	Vencido     bool   `json:"vencido"`
-	Responsavel string `json:"responsavel,omitempty"`
 }
 
 // ProcessosParados é a contagem e a lista dos parados há 30 dias ou mais (item 11).

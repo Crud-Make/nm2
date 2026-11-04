@@ -25,7 +25,7 @@ func VerJuridico(ctx context.Context, b Banco, nomes Nomes, quem sessao.Identida
 	if admin {
 		escopo = pgtype.UUID{}
 	}
-	p, fatais, resumo, err := lerBase(ctx, b, quem, escopo, agora, hoje)
+	p, resumo, err := lerBase(ctx, b, quem, escopo, agora, hoje)
 	if err != nil {
 		return Juridico{}, err
 	}
@@ -38,38 +38,34 @@ func VerJuridico(ctx context.Context, b Banco, nomes Nomes, quem sessao.Identida
 			return Juridico{}, err
 		}
 	}
-	m, err := nomes(ctx, quem.TenantID, idsParaNomes(quem, fatais, conc, pet, resumo.Ranking))
+	m, err := nomes(ctx, quem.TenantID, idsParaNomes(quem, conc, pet, resumo.Ranking))
 	if err != nil {
 		return Juridico{}, fmt.Errorf("nomes da equipe: %w", err)
 	}
 	p.Saudacao = saudar(agora, primeiraPalavra(m[quem.UsuarioID]))
-	nomear(&p, m, admin, fatais, conc, pet, resumo.Ranking)
+	nomear(&p, m, admin, conc, pet, resumo.Ranking)
 	return p, nil
 }
 
 // lerBase junta audiências, prazos fatais, avisos e o resumo das tarefas, que todo papel vê.
 func lerBase(ctx context.Context, b Banco, quem sessao.Identidade, escopo pgtype.UUID, agora, hoje time.Time) (
-	Juridico, []tarefa.Fatal, tarefa.ResumoDoPainel, error) {
+	Juridico, tarefa.ResumoDoPainel, error) {
 	var vazio tarefa.ResumoDoPainel
 	proxima, doDia, err := audiencia.ParaPainel(ctx, b, quem.TenantID, agora, hoje, hoje.AddDate(0, 0, 1))
 	if err != nil {
-		return Juridico{}, nil, vazio, err
-	}
-	fatais, err := tarefa.PrazosFatais(ctx, b, quem.TenantID, escopo, agora)
-	if err != nil {
-		return Juridico{}, nil, vazio, err
+		return Juridico{}, vazio, err
 	}
 	resumo, err := tarefa.ResumirParaPainel(ctx, b, quem.TenantID, escopo, agora, hoje)
 	if err != nil {
-		return Juridico{}, nil, vazio, err
+		return Juridico{}, vazio, err
 	}
 	abertos, err := aviso.Contar(ctx, b, quem.TenantID)
 	if err != nil {
-		return Juridico{}, nil, vazio, err
+		return Juridico{}, vazio, err
 	}
 	lista, err := aviso.Listar(ctx, b, quem, false, maxAvisos)
 	if err != nil {
-		return Juridico{}, nil, vazio, err
+		return Juridico{}, vazio, err
 	}
 	p := Juridico{AudienciasHoje: audienciasHoje(doDia), AvisosAbertos: abertos, Avisos: avisosDoPainel(lista),
 		Produtividade: &Produtividade{}}
@@ -78,7 +74,7 @@ func lerBase(ctx context.Context, b Banco, quem sessao.Identidade, escopo pgtype
 			DiasQueFaltam: diasEntre(hoje, instanteSP(proxima.Inicio.In(fusoSP))), Titulo: proxima.Titulo}
 	}
 	preencherTarefas(&p, resumo)
-	return p, fatais, resumo, nil
+	return p, resumo, nil
 }
 
 // lerProdutividade lê as concluídas do mês, as petições e as audiências realizadas no escopo da pessoa.
@@ -133,18 +129,6 @@ func audienciasHoje(doDia []audiencia.DoPainel) []AudienciaHoje {
 	out := make([]AudienciaHoje, len(doDia))
 	for i, a := range doDia {
 		out[i] = AudienciaHoje{ID: a.ID.String(), Inicio: a.Inicio.Format(time.RFC3339), Titulo: a.Titulo}
-	}
-	return out
-}
-
-// prazos converte as tarefas; com nomes (admin) cada uma leva o primeiro nome do responsável.
-func prazos(fatais []tarefa.Fatal, nomes map[pgtype.UUID]string) []PrazoFatal {
-	out := make([]PrazoFatal, len(fatais))
-	for i, f := range fatais {
-		out[i] = PrazoFatal{TarefaID: f.ID.String(), Titulo: f.Titulo, Prazo: f.Prazo.Format(time.RFC3339), Vencido: f.Vencido}
-		if n := primeiraPalavra(nomes[f.ResponsavelID]); n != nil {
-			out[i].Responsavel = *n
-		}
 	}
 	return out
 }

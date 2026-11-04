@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -26,8 +27,8 @@ func semearJuridico(t *testing.T, m mesa, e string) sessao.Identidade {
 		VALUES ($1, uuidv7()::text || '@teste.local', 'Bia Rocha', 'admin', 'x') RETURNING id`, at.TenantID)
 	tarefa := func(resp pgtype.UUID, prazo, status string) {
 		inserir(t, m.pool, `INSERT INTO tarefas (tenant_id, descricao, responsavel_id, prazo, status, origem, concluida_por, concluida_em)
-			VALUES ($1, 'Contestação', $2, $3::timestamptz, $4, 'pessoa',
-			        CASE WHEN $4 = 'concluida' THEN $2 END, CASE WHEN $4 = 'concluida' THEN $3::timestamptz END) RETURNING id`,
+			VALUES ($1, 'Contestação', $2::uuid, $3::timestamptz, $4::text, 'pessoa',
+			        CASE WHEN $4::text = 'concluida' THEN $2::uuid END, CASE WHEN $4::text = 'concluida' THEN $3::timestamptz END) RETURNING id`,
 			at.TenantID, resp, prazo, status)
 	}
 	tarefa(at.UsuarioID, "2026-10-14 10:00-03", "pendente")  // vencida, minha
@@ -57,9 +58,6 @@ func TestVerJuridico_Atendente(t *testing.T) {
 	if p.Saudacao != "Boa noite, Ana" {
 		t.Errorf("saudação = %q", p.Saudacao)
 	}
-	if len(p.PrazosFatais) != 2 || !p.PrazosFatais[0].Vencido || p.PrazosFatais[1].Vencido || p.PrazosFatais[0].Responsavel != "" {
-		t.Errorf("prazos = %+v (só as minhas, vencida e em 48 h, sem responsável)", p.PrazosFatais)
-	}
 	if len(p.AudienciasHoje) != 1 || p.ProximaAudiencia == nil || p.ProximaAudiencia.DiasQueFaltam != 1 ||
 		p.ProximaAudiencia.Titulo != "Conciliação" {
 		t.Errorf("hoje = %+v próxima = %+v", p.AudienciasHoje, p.ProximaAudiencia)
@@ -78,8 +76,8 @@ func TestVerJuridico_Admin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.PrazosFatais) != 3 {
-		t.Errorf("admin vê %d prazos, quero 3 (todos do tenant)", len(p.PrazosFatais))
+	if p.Contadores != (Contadores{Finalizadas: 1, Pendentes: 4, PrazoFatal: 3}) {
+		t.Errorf("admin vê %+v, quero as tarefas de todo o tenant", p.Contadores)
 	}
 	if pp := p.ProcessosParados; pp == nil || pp.Total != 1 || pp.Lista[0].DiasParado != 44 {
 		t.Errorf("parados = %+v", pp)
@@ -95,9 +93,9 @@ func TestVerJuridico_Admin(t *testing.T) {
 
 func TestPainelJuridico_Rota(t *testing.T) {
 	m := novaMesa(t)
-	for _, e := range []string{"a", "b", "b"} {
+	for i, e := range []string{"a", "b", "b"} {
 		inserir(t, m.pool, `INSERT INTO avisos (tenant_id, tipo, gravidade, titulo, corpo)
-			VALUES ($1, 'teste', 'atencao', 'Aviso', 'Corpo') RETURNING id`, m.sessoes[e].TenantID)
+			VALUES ($1, 'teste_' || $2::text, 'atencao', 'Aviso', 'Corpo') RETURNING id`, m.sessoes[e].TenantID, strconv.Itoa(i))
 	}
 	for _, c := range []struct {
 		token string

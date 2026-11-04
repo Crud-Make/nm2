@@ -644,57 +644,6 @@ func (q *Queries) MudarStatus(ctx context.Context, arg MudarStatusParams) (Mudar
 	return i, err
 }
 
-const prazosFatais = `-- name: PrazosFatais :many
-
-SELECT id, descricao, prazo, responsavel_id
-FROM tarefas
-WHERE tenant_id = $1 AND status <> 'concluida' AND prazo IS NOT NULL
-  AND prazo <= $2::timestamptz
-  AND ($3::uuid IS NULL OR responsavel_id = $3::uuid)
-ORDER BY prazo, id
-LIMIT 50
-`
-
-type PrazosFataisParams struct {
-	TenantID      pgtype.UUID
-	Limite        pgtype.Timestamptz
-	ResponsavelID pgtype.UUID
-}
-
-type PrazosFataisRow struct {
-	ID            pgtype.UUID
-	Descricao     string
-	Prazo         pgtype.Timestamptz
-	ResponsavelID pgtype.UUID
-}
-
-// Spec 049-B, item 10 (painel Jurídico): não concluídas com prazo vencido ou até o limite (agora + 48 h); responsavel
-// nulo traz as de todos (admin). Até 50, a mais urgente primeiro.
-func (q *Queries) PrazosFatais(ctx context.Context, arg PrazosFataisParams) ([]PrazosFataisRow, error) {
-	rows, err := q.db.Query(ctx, prazosFatais, arg.TenantID, arg.Limite, arg.ResponsavelID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []PrazosFataisRow
-	for rows.Next() {
-		var i PrazosFataisRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Descricao,
-			&i.Prazo,
-			&i.ResponsavelID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const subirPrioridade = `-- name: SubirPrioridade :execrows
 UPDATE tarefas SET prioridade = $1, atualizada_em = now()
 WHERE tenant_id = $2 AND id = $3 AND status = 'pendente'

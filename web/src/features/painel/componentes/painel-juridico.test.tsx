@@ -51,7 +51,6 @@ const atendente: PainelJuridico = {
     titulo: "Perícia",
   },
   audienciasHoje: [{ id: ID(2), inicio: "2026-11-03T17:30:00Z", titulo: "Conciliação" }],
-  prazosFatais: [],
   avisosAbertos: 1,
   contadores: { finalizadas: 5, pendentes: 2, prazoFatal: 1 },
   prazosDuasSemanas: dias,
