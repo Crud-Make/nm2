@@ -1421,6 +1421,36 @@ components:
         descricao: { type: string, maxLength: 2000 }
         palavrasChave: { type: string, maxLength: 500 }
         conteudo: { type: string, maxLength: 200000 }
+    NormaLegislacao:
+      type: object
+      required: [id, apelido, nomeOficial, artigos]
+      properties:
+        id: { type: string, format: uuid }
+        apelido: { type: string }
+        nomeOficial: { type: string }
+        area: { type: string }
+        artigos: { type: integer, description: "artigos gravados na última carga" }
+        carregadaEm: { type: string, format: date-time, description: "ausente: ainda não carregada" }
+    RespostaLegislacao:
+      type: object
+      required: [encontrouArtigos, artigos]
+      properties:
+        encontrouArtigos: { type: boolean }
+        artigos:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            required: [norma, numero, texto]
+            properties:
+              norma: { type: string }
+              numero: { type: string, description: "ex.: Art. 186" }
+              texto: { type: string }
+        resposta: { type: string, description: "resposta da IA ou o 'não encontrei'; ausente quando a IA não respondeu" }
+        motivoIA:
+          type: string
+          enum: [chave_invalida, sem_credito, limite, falha]
+          description: "por que a IA não respondeu; os artigos voltam assim mesmo (itens 17, 29 a 31)"
     DocumentoProducao:
       type: object
       description: documento gerado do modelo, já preenchido (spec 034, cenários 6 a 8)
@@ -9718,6 +9748,82 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   # Spec 036-A: funil de vendas.
+  /v1/legislacao/normas:
+    get:
+      operationId: listarNormasLegislacao
+      summary: Normas carregadas com o número de artigos e a data da carga (spec 034, item 12)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: nenhum
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "A DEFINIR 3 da spec 034: nesta migração só a equipe consulta a legislação"
+      responses:
+        "200":
+          description: Normas da plataforma (lei é pública, igual para todo escritório)
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/NormaLegislacao" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/legislacao/perguntas:
+    post:
+      operationId: perguntarLegislacao
+      summary: "Busca até 8 artigos e responde só com eles, citando norma e artigo (spec 034, itens 13 a 17); sem artigo, não chama a IA"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/min por sessao", corpo-max: 8192 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "A DEFINIR 3 da spec 034: nesta migração só a equipe consulta a legislação"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pergunta]
+              properties:
+                pergunta: { type: string, minLength: 4, maxLength: 1000 }
+                norma: { type: string, description: "apelido da norma para restringir a busca (ex.: CLT)" }
+      responses:
+        "200":
+          description: Artigos achados e a resposta; sem chave, IA fora ou teto, os artigos voltam com motivoIA
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RespostaLegislacao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/plataforma/legislacao/carga:
+    post:
+      operationId: carregarLegislacao
+      summary: "Enfileira o job legislacao.carregar, que baixa as normas do Planalto e grava por artigo; repetir não duplica (spec 034, item 18). Sessão de qualquer papel; quem não é dono da plataforma recebe 404"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: dono_plataforma
+      x-tenant: nenhum
+      x-limites: { rate-limit: "5/min por sessao", corpo-max: 0 }
+      x-externos: [planalto.gov.br]
+      x-agente: nao
+      x-agente-motivo: operação do dono da plataforma, não do atendimento
+      responses:
+        "202":
+          description: Carga de todas as normas na fila (uma por hora); na subida o job só baixa a norma que falta, e todo mês recarrega todas
+          content:
+            application/json:
+              schema: { type: object, required: [enfileirada], properties: { enfileirada: { type: boolean } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/etapas-funil:
     get:
       operationId: listarEtapasFunil
