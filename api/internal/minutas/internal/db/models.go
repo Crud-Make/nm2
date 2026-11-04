@@ -474,6 +474,18 @@ type Convite struct {
 	UsadoEm   pgtype.Timestamptz
 }
 
+type ConvitesEntrevistum struct {
+	ID             pgtype.UUID
+	TenantID       pgtype.UUID
+	EntrevistaID   pgtype.UUID
+	Template       string
+	MensagemIDMeta pgtype.Text
+	Situacao       string
+	Motivo         pgtype.Text
+	EnviadoEm      pgtype.Timestamptz
+	CriadoEm       pgtype.Timestamptz
+}
+
 type DecisaoOrquestrador struct {
 	TenantID   pgtype.UUID
 	ID         pgtype.UUID
@@ -540,6 +552,22 @@ type EntregasWebhook struct {
 	UltimoErro       pgtype.Text
 	CriadaEm         pgtype.Timestamptz
 	EntregueEm       pgtype.Timestamptz
+}
+
+type Entrevista struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	CandidatoID       pgtype.UUID
+	Inicio            pgtype.Timestamptz
+	Fim               pgtype.Timestamptz
+	LinkReuniao       string
+	TarefaID          pgtype.UUID
+	Transcricao       pgtype.Text
+	Avaliacao         []byte
+	NotaGeral         pgtype.Numeric
+	SituacaoAvaliacao string
+	CriadoPor         pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
 }
 
 type EscolhasDeAgente struct {

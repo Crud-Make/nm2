@@ -22,3 +22,15 @@ export function simNao(valor: boolean | undefined): string {
   if (valor === undefined) return "—";
   return valor ? "Sim" : "Não";
 }
+
+// Brasil sem horário de verão desde 2019: America/Sao_Paulo é sempre -03:00
+export function instante(data: string, hora: string): string {
+  return `${data}T${hora}:00-03:00`;
+}
+
+export function nota(valor: number | undefined): string {
+  if (valor === undefined) return "—";
+  return valor.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+}
+
+export const TRANSCRICAO_MAX = 204800;
