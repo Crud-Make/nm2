@@ -7,6 +7,7 @@ import { useCarteira, type FiltrosDaCarteira, type PastaDaCarteira } from "../ap
 import { ConfirmarApagar, MenuDaPasta } from "./apagar-pasta";
 import { BotaoDeFiltros, CampoDeBusca, contarFiltros, type Filtros } from "./filtros-da-carteira";
 import { Icone } from "./icones";
+import { GerenciarBaremas } from "./gerenciar-baremas";
 import { LinhaDaPasta, PastaNaGrade } from "./linha-da-pasta";
 import { NovaPastaDoCliente } from "./nova-pasta";
 import { NumerosDoTopo, type Foco } from "./numeros-do-topo";
@@ -66,11 +67,7 @@ export function TelaDaControladoria({ admin, aoAbrir }: PropsDaTela) {
           <CampoDeBusca valor={r.busca} aoMudar={r.mudarBusca} />
           <BotaoDeFiltros filtros={r.filtros} aoMudar={r.mudarFiltros} />
           <TrocaDeVisao visao={visao} aoTrocar={setVisao} />
-          {admin && (
-            <Button className="h-9 gap-1.5" onClick={() => setNovaPasta(true)}>
-              <Icone nome="mais" /> Nova Pasta
-            </Button>
-          )}
+          {admin && <AcoesDoAdmin aoNovaPasta={() => setNovaPasta(true)} />}
         </div>
         <NumerosDoTopo foco={r.foco} aoFocar={r.mudarFoco} />
       </header>
@@ -88,6 +85,28 @@ export function TelaDaControladoria({ admin, aoAbrir }: PropsDaTela) {
         <ConfirmarApagar pasta={paraApagar} aoFechar={() => setParaApagar(undefined)} />
       )}
     </main>
+  );
+}
+
+// botões do topo do NM ONE (ControladoriaPage.tsx:390-396), só para o admin
+function AcoesDoAdmin({ aoNovaPasta }: { aoNovaPasta: () => void }) {
+  const [baremas, setBaremas] = useState(false);
+  return (
+    <>
+      <Button
+        variante="contorno"
+        className="size-9 px-0"
+        aria-label="Gerenciar baremas"
+        title="Gerenciar baremas"
+        onClick={() => setBaremas(true)}
+      >
+        <Icone nome="prancheta" />
+      </Button>
+      <Button className="h-9 gap-1.5" onClick={aoNovaPasta}>
+        <Icone nome="mais" /> Nova Pasta
+      </Button>
+      {baremas && <GerenciarBaremas aoFechar={() => setBaremas(false)} />}
+    </>
   );
 }
 
