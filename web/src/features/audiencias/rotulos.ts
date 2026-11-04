@@ -60,3 +60,40 @@ export const CORES_DO_SEMAFORO: Record<
 export function corDoPreparo(preparo: number, senao = "text-primary") {
   return preparo === 100 ? "text-emerald-600 dark:text-emerald-400" : senao;
 }
+
+export type StatusTestemunha = components["schemas"]["StatusTestemunha"];
+export type FormaParticipacao = NonNullable<
+  components["schemas"]["TestemunhaAudiencia"]["formaParticipacao"]
+>;
+export type TipoContato = components["schemas"]["ContatoTestemunha"]["tipo"];
+
+// rótulos e cores do NM ONE (useTestemunhas.ts:8-22)
+export const STATUS_TESTEMUNHA: Record<StatusTestemunha, string> = {
+  nao_contatada: "Não contatada",
+  contatada: "Contatada",
+  aguardando_confirmacao: "Aguardando confirmação",
+  confirmada: "Confirmada",
+  nao_podera_comparecer: "Não poderá comparecer",
+};
+
+export const CORES_DA_TESTEMUNHA: Record<StatusTestemunha, Semaforo["cor"]> = {
+  nao_contatada: "amarelo",
+  contatada: "azul",
+  aguardando_confirmacao: "laranja",
+  confirmada: "verde",
+  nao_podera_comparecer: "vermelho",
+};
+
+export const FORMAS: Record<FormaParticipacao, string> = {
+  presencial: "Presencial",
+  videochamada: "Videochamada",
+  outro: "Outro",
+};
+
+export const TIPOS_DE_CONTATO: Record<TipoContato, string> = {
+  whatsapp: "WhatsApp",
+  ligacao: "Ligação",
+  presencial: "Presencial",
+  email: "E-mail",
+  outro: "Outro",
+};

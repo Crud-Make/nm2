@@ -15,6 +15,7 @@ import { DadosDaAudiencia } from "./dados-da-audiencia";
 import { Documentos } from "./documentos";
 import { Icone } from "./icones";
 import { PosAudiencia } from "./pos-audiencia";
+import { Testemunhas } from "./testemunhas";
 
 const ABAS = [
   { id: "preparacao", rotulo: "Preparação" },
@@ -68,12 +69,8 @@ function ConteudoDaAba({ aba, a }: { aba: Aba; a: AudienciaDetalhe }) {
   if (aba === "acordo") return <Acordo id={a.id} acordo={a.acordo} />;
   if (aba === "documentos") return <Documentos />;
   if (aba === "ia") return <AnaliseEIa tipo={a.tipo} />;
-  if (aba === "pos") return <PosAudiencia id={a.id} pos={a.posAudiencia} />;
-  return (
-    <p className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
-      Ainda não disponível.
-    </p>
-  );
+  if (aba === "testemunhas") return <Testemunhas audienciaId={a.id} />;
+  return <PosAudiencia id={a.id} pos={a.posAudiencia} />;
 }
 
 function Abas({ a }: { a: AudienciaDetalhe }) {
