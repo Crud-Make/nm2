@@ -8542,7 +8542,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 1000 }
       x-externos: []
-      x-agente: { ferramenta: consultar_recebimentos, autonomia: executar, descricao: "Lê os benefícios do INSS e RPV/precatórios aguardando, com valor e prazo, para responder à equipe", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório (valores de todos os clientes); o Turno do atendimento só age sobre o contato da conversa (PR #277); entra com o agente interno"
       parameters:
         - { name: tipo, in: query, schema: { type: string, enum: [administrativo, judicial] } }
         - { name: status, in: query, schema: { type: string, enum: [aguardando, pago, cancelado] } }
