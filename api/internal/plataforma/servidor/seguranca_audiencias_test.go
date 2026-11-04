@@ -4,6 +4,11 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Crud-Make/nm2/api/internal/audiencia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // audienciaDoB cria tenant, cliente e audiência do escritório B (spec 033-A, cenário 13).
@@ -31,4 +36,14 @@ func testemunhaDoB(t *testing.T, pool *pgxpool.Pool) string {
 	audiencia := audienciaDoB(t, pool)
 	return idDoB(t, pool, `INSERT INTO testemunhas_audiencia (tenant_id, audiencia_id, nome, criado_por)
 		SELECT tenant_id, id, 'testemunha B', criado_por FROM audiencias WHERE id = '`+audiencia+`' RETURNING id`)
+}
+
+// rotasPautas monta a importação de pauta (spec 033-D) com o MIDIA_DIR descartável do teste.
+func rotasPautas(t *testing.T, pool *pgxpool.Pool, c *cifra.Cifra, v sessao.Validador) []rota.Rota {
+	t.Helper()
+	p, err := audiencia.NovoPautas(pool, c, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.Rotas(v)
 }
