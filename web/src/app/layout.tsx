@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from "react";
 
 import type { Canal, Eu } from "@/api/tipos";
 import { useTempoReal } from "@/features/caixa-de-entrada";
+import { useNaoLidas } from "@/features/chat";
 
 import { Cabecalho } from "./cabecalho";
 import { MenuLateral } from "./menu-lateral";
@@ -13,6 +14,12 @@ interface Props {
   usuario: Eu;
   canal: Canal | undefined;
   children: ReactNode;
+}
+
+// número ao lado de cada item do menu, pelo id do catálogo
+function useContadores() {
+  const naoLidas = useNaoLidas();
+  return { chat: naoLidas.data ?? 0 };
 }
 
 export function Layout({ usuario, canal, children }: Props) {
@@ -39,6 +46,7 @@ export function Layout({ usuario, canal, children }: Props) {
         aoMudarTema={tema.mudar}
         aoSair={saida.sair}
         saindo={saida.saindo}
+        contadores={useContadores()}
       />
       <div
         data-canal={canal}
