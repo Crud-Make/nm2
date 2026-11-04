@@ -20,7 +20,7 @@ export function Balao({ m }: { m: Mensagem }) {
   return (
     <div className={`flex flex-col ${meu ? "items-end" : "items-start"}`}>
       <div
-        className={`max-w-[76%] whitespace-pre-wrap break-words rounded-lg px-3.5 py-2.5 text-sm leading-relaxed ${meu ? "bg-primary text-primary-foreground" : "bg-muted"}`}
+        className={`max-w-[76%] rounded-lg px-3.5 py-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap ${meu ? "bg-primary text-primary-foreground" : "bg-muted"}`}
       >
         {m.texto}
       </div>
