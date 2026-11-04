@@ -103,6 +103,7 @@ nucleo nega fix/n2 api/internal/plataforma/servidor/contrato_test.go
 nucleo nega feat/n3 api/sqlc.yaml
 nucleo passa feat/n4 api/cmd/nm/rotas_novo.go
 nucleo passa chore/nucleo-n5 api/cmd/nm/main.go
+nucleo nega refactor/n6 api/cmd/nm/main.go
 
 [ "$falhas" = 0 ] || { echo "$falhas caso(s) falharam"; exit 1; }
 echo "travas: todos os casos ok"
