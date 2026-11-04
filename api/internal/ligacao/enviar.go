@@ -23,12 +23,8 @@ func (s *Servico) Enviar(ctx context.Context, q sessao.Identidade, contato pgtyp
 	if _, ok := tipoAudio(audio); !ok {
 		return Detalhe{}, ErrInvalido
 	}
-	existe, err := s.q.ContatoDoTenant(ctx, db.ContatoDoTenantParams{ContatoID: contato, TenantID: q.TenantID})
-	if err != nil {
-		return Detalhe{}, fmt.Errorf("achar contato: %w", err)
-	}
-	if !existe {
-		return Detalhe{}, ErrNaoEncontrado
+	if err := s.conferirContato(ctx, q.TenantID, contato); err != nil {
+		return Detalhe{}, err
 	}
 	seg, err := s.duracao(ctx, audio)
 	if err != nil {

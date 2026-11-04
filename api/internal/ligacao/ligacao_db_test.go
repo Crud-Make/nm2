@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -70,11 +71,16 @@ func TestMarcarOuvindo_SoUmaVez(t *testing.T) {
 func TestLigacao_OutroTenantNaoLeNemMuda(t *testing.T) {
 	pool := testebanco.Pool(t)
 	a, usuarioA, contatoA := escritorio(t, pool)
-	b, usuarioB, _ := escritorio(t, pool)
+	b, usuarioB, contatoB := escritorio(t, pool)
 	q := db.New(pool)
 	l := nova(t, q, a, usuarioA, contatoA, "k1")
 
-	if outra := nova(t, q, b, usuarioB, contatoA, "k1"); outra.ID == l.ID {
+	_, err := q.CriarLigacao(t.Context(), db.CriarLigacaoParams{TenantID: b, ContatoID: contatoA, MidiaID: l.MidiaID,
+		EnviadoPor: usuarioB, ChaveIdempotencia: pgtype.Text{String: "k2", Valid: true}})
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != "23503" {
+		t.Fatalf("B criou ligação no contato de A: %v", err)
+	}
+	if outra := nova(t, q, b, usuarioB, contatoB, "k1"); outra.ID == l.ID {
 		t.Fatal("B recebeu a ligação de A pela mesma chave")
 	}
 	if _, err := q.VerLigacao(t.Context(), db.VerLigacaoParams{ID: l.ID, TenantID: b}); !errors.Is(err, pgx.ErrNoRows) {

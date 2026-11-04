@@ -31,6 +31,7 @@ func TestLigacoes_ParecerEReprocessar(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.conferirLeitura(t, l.ID)
+	c.semTarefas(t)
 	if w := c.chamar(t, "a-atendente", http.MethodPost, "/v1/ligacoes/"+l.ID+"/reprocessar"); w.Code != http.StatusAccepted {
 		t.Fatalf("reprocessar: %d %s", w.Code, w.Body)
 	}
@@ -67,6 +68,15 @@ func (c cenario) conferirLeitura(t *testing.T, id string) {
 	w = c.chamar(t, "a-atendente", http.MethodGet, "/v1/ligacoes/"+id+"/audio")
 	if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), ogg) || w.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("áudio: %d %q", w.Code, w.Header())
+	}
+}
+
+// semTarefas: a IA propõe; nada do parecer vira tarefa sozinho ("Agente integrado").
+func (c cenario) semTarefas(t *testing.T) {
+	t.Helper()
+	var tarefas int
+	if err := c.pool.QueryRow(t.Context(), `SELECT count(*) FROM tarefas`).Scan(&tarefas); err != nil || tarefas != 0 {
+		t.Fatalf("tarefas = %d (%v): o parecer só propõe, nada vira tarefa sozinho", tarefas, err)
 	}
 }
 

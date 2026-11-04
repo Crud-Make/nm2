@@ -53,6 +53,11 @@ func (s *Servico) enviarHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	quem, _ := sessao.Ler(r.Context())
+	if err := s.conferirContato(r.Context(), quem.TenantID, contato); err != nil {
+		falhar(w, r, err) // outro tenant: 404 antes de olhar chave e corpo (item 11)
+		return
+	}
 	var k pgtype.UUID
 	chave := r.Header.Get("Idempotency-Key")
 	if chave != "" && k.Scan(chave) != nil {
@@ -68,7 +73,6 @@ func (s *Servico) enviarHTTP(w http.ResponseWriter, r *http.Request) {
 		sessao.Problema(w, http.StatusBadRequest, "envie o campo audio")
 		return
 	}
-	quem, _ := sessao.Ler(r.Context())
 	d, err := s.Enviar(r.Context(), quem, contato, chave, audio)
 	if err != nil {
 		falhar(w, r, err)

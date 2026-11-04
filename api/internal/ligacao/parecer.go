@@ -51,7 +51,8 @@ func (s *Servico) escreverParecer(ctx context.Context, tenant pgtype.UUID, texto
 	case errors.Is(err, ia.ErrIndisponivel), errors.Is(err, context.DeadlineExceeded):
 		return Parecer{}, "", falhaIAFora
 	case err != nil:
-		slog.WarnContext(ctx, "ligacao: parecer recusado", "tenant_id", tenant.String(), "erro", err)
+		// Só a classe do erro: a mensagem do provedor pode repetir trecho da transcrição.
+		slog.WarnContext(ctx, "ligacao: parecer recusado", "tenant_id", tenant.String(), "recusado_por_politica", errors.Is(err, ia.ErrRecusado))
 		return Parecer{}, "", falhaFormato
 	}
 	p, ok := lerParecer(r.Texto)
