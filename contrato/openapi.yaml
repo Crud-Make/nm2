@@ -1481,6 +1481,85 @@ components:
         contatoId: { type: string, format: uuid }
         triagem: { type: string, enum: [pendente, lead, nao_lead] }
         etapaId: { type: string, format: uuid, description: "só quando lead" }
+    PainelJuridico:
+      type: object
+      required: [saudacao, audienciasHoje, prazosFatais, avisosAbertos]
+      properties:
+        saudacao: { type: string, description: "Bom dia/Boa tarde/Boa noite + primeiro nome, no fuso de São Paulo" }
+        proximaAudiencia:
+          type: object
+          description: ausente sem audiência futura
+          required: [id, inicio, diasQueFaltam]
+          properties:
+            id: { type: string, format: uuid }
+            inicio: { type: string, format: date-time }
+            diasQueFaltam: { type: integer, minimum: 0 }
+            titulo: { type: string }
+        audienciasHoje:
+          type: array
+          items:
+            type: object
+            required: [id, inicio]
+            properties:
+              id: { type: string, format: uuid }
+              inicio: { type: string, format: date-time }
+              titulo: { type: string }
+        prazosFatais:
+          type: array
+          description: "tarefas não concluídas com prazo vencido ou em até 48 h; só as minhas para atendente; até 50"
+          maxItems: 50
+          items:
+            type: object
+            required: [tarefaId, titulo, prazo, vencido]
+            properties:
+              tarefaId: { type: string, format: uuid }
+              titulo: { type: string }
+              prazo: { type: string, format: date-time }
+              vencido: { type: boolean }
+              responsavel: { type: string, description: "primeiro nome; só para admin" }
+        avisosAbertos: { type: integer, minimum: 0, description: "mesma conta do /v1/avisos/contagem" }
+        processosParados:
+          type: object
+          description: só para admin; sem movimentação há 30 dias ou mais
+          required: [total, lista]
+          properties:
+            total: { type: integer, minimum: 0 }
+            lista:
+              type: array
+              maxItems: 20
+              items:
+                type: object
+                required: [processoId, numero, diasParado]
+                properties:
+                  processoId: { type: string, format: uuid }
+                  numero: { type: string }
+                  diasParado: { type: integer, minimum: 30 }
+        produtividade:
+          type: object
+          description: "do mês em São Paulo; admin vê a equipe, atendente só a própria linha"
+          required: [porPessoa, audienciasRealizadas]
+          properties:
+            porPessoa:
+              type: array
+              items:
+                type: object
+                required: [usuarioId, nome, tarefasConcluidas]
+                properties:
+                  usuarioId: { type: string, format: uuid }
+                  nome: { type: string }
+                  tarefasConcluidas: { type: integer, minimum: 0 }
+            audienciasRealizadas: { type: integer, minimum: 0 }
+    Lembrete:
+      type: object
+      required: [id, paraUsuarioId, mensagem, status, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        paraUsuarioId: { type: string, format: uuid }
+        criadoPor: { type: string, description: "nome de quem criou" }
+        mensagem: { type: string }
+        status: { type: string, enum: [pendente, concluido] }
+        criadoEm: { type: string, format: date-time }
+        concluidoEm: { type: string, format: date-time }
     PainelEmpresarial:
       type: object
       description: "Spec 049-A. Valores em centavos; nulo quando não há base (nada estimado)."
@@ -9649,6 +9728,127 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PainelEmpresarial" }
         "401": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/painel/juridico:
+    get:
+      operationId: verPainelJuridico
+      summary: Próxima audiência, audiências de hoje, prazos fatais (48 h), avisos abertos e, só para admin, processos parados e produtividade da equipe (spec 049-B)
+      description: "Hoje em America/Sao_Paulo. Prazo fatal = tarefa não concluída com prazo vencido ou em até 48 h; o atendente vê só as próprias, o admin todas. processosParados e produtividadeEquipe vêm ausentes para quem não é admin (o servidor nem calcula)."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_painel_juridico, autonomia: executar, descricao: "Responde à pessoa se tem prazo fatal, qual a próxima audiência e, para admin, os processos parados, com os mesmos números do painel Jurídico", evento: nenhum }
+      responses:
+        "200":
+          description: Painel Jurídico de hoje
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PainelJuridico" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/lembretes:
+    get:
+      operationId: listarLembretes
+      summary: Meus lembretes (os que o admin deixou para mim), pendentes primeiro (spec 049-C)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: recado do admin para a pessoa; decisão humana (spec 049, Agente integrado)
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pendente, concluido] } }
+      responses:
+        "200":
+          description: Lembretes para mim (até 100)
+          content:
+            application/json:
+              schema: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/Lembrete" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+    post:
+      operationId: criarLembrete
+      summary: O admin deixa um lembrete para um colaborador ativo do mesmo tenant; repetir a Idempotency-Key devolve o mesmo
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: recado do admin para a pessoa; decisão humana (spec 049, Agente integrado)
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paraUsuarioId, mensagem]
+              additionalProperties: false
+              properties:
+                paraUsuarioId: { type: string, format: uuid }
+                mensagem: { type: string, minLength: 1, maxLength: 500 }
+            example: { paraUsuarioId: "0192f0a4-0000-7000-8000-000000000001", mensagem: "Ligar para a Dona Maria sobre a perícia" }
+      responses:
+        "201":
+          description: Criado (ou o já criado com esta Idempotency-Key)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Lembrete" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Mensagem vazia ou acima de 500, ou destinatário de outro tenant ou inativo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/lembretes/{id}/status:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: mudarStatusLembrete
+      summary: O destinatário marca o lembrete como concluído ou reabre; lembrete de outra pessoa dá 404
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: recado do admin para a pessoa; decisão humana (spec 049, Agente integrado)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              additionalProperties: false
+              properties:
+                status: { type: string, enum: [pendente, concluido] }
+            example: { status: concluido }
+      responses:
+        "200":
+          description: Status mudado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Lembrete" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
