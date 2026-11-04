@@ -40,7 +40,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/temporeal"
 	"github.com/Crud-Make/nm2/api/internal/processo"
-	"github.com/Crud-Make/nm2/api/internal/producao"
 	"github.com/Crud-Make/nm2/api/internal/recrutamento"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
@@ -212,8 +211,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, processo.Rotas(usuarios.Validador(), pool, fila)...)
 	rotas = append(rotas, contato.Rotas(usuarios.Validador(), pool)...)
 	rotas = append(rotas, append(controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes), controladoria.RotasAnexos(usuarios.Validador(), pool, e.midias)...)...)
-	rotas = append(rotas, append(producao.Rotas(usuarios.Validador(), pool, usuarios.Nomes),
-		producao.RotasLegislacao(usuarios.Validador(), pool, montarFundamentador(cfg, pool, m.modelo), producao.FilaDoRiver(fila))...)...)
+	rotas = append(rotas, rotasDaProducao(cfg, pool, fila, usuarios, m)...)
 	rotas = append(rotas, append(audiencia.Rotas(usuarios.Validador(), pool), m.pautas.Rotas(usuarios.Validador())...)...)
 	rotas = append(rotas, tarefa.Rotas(usuarios.Validador(), pool, tarefa.Donos{Nomes: usuarios.Nomes})...)
 	rotas = append(rotas, rotasDoEmpresarial(usuarios, pool, m.hub, montarParecer(cfg, pool, m.modelo))...)
