@@ -183,6 +183,26 @@ func (q *Queries) ContarParcelasPorVencimento(ctx context.Context, arg ContarPar
 	return count, err
 }
 
+const contarRecebimentos = `-- name: ContarRecebimentos :one
+SELECT count(*) FROM recebimentos
+WHERE tenant_id = $1
+  AND ($2::text IS NULL OR tipo = $2)
+  AND ($3::text IS NULL OR status = $3)
+`
+
+type ContarRecebimentosParams struct {
+	TenantID pgtype.UUID
+	Tipo     pgtype.Text
+	Status   pgtype.Text
+}
+
+func (q *Queries) ContarRecebimentos(ctx context.Context, arg ContarRecebimentosParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarRecebimentos, arg.TenantID, arg.Tipo, arg.Status)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const criarHonorario = `-- name: CriarHonorario :one
 
 INSERT INTO honorarios (tenant_id, contato_id, descricao, valor_total_centavos, forma, observacao, chave_idempotencia,
@@ -251,6 +271,84 @@ func (q *Queries) CriarParcelas(ctx context.Context, arg CriarParcelasParams) er
 		arg.Vencimentos,
 	)
 	return err
+}
+
+const criarRecebimento = `-- name: CriarRecebimento :one
+
+INSERT INTO recebimentos (tenant_id, tipo, tipo_pagamento, cliente_id, processo_id, numero_beneficio, tipo_beneficio,
+                          data_deferimento, data_prevista_pagamento, valor_mensal_centavos, valor_atrasados_centavos,
+                          numero_processo, tribunal, vara, data_expedicao, data_migracao_rpv, prazo_esperado_dias,
+                          valor_centavos, banco_responsavel, situacao_atual, responsavel_id, observacoes,
+                          chave_idempotencia, criado_por)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7, $8, $9,
+        $10, $11, $12,
+        $13, $14, $15, $16,
+        $17, $18, $19, $20,
+        $21, $22, $23, $24)
+ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING id
+`
+
+type CriarRecebimentoParams struct {
+	TenantID               pgtype.UUID
+	Tipo                   string
+	TipoPagamento          pgtype.Text
+	ClienteID              pgtype.UUID
+	ProcessoID             pgtype.UUID
+	NumeroBeneficio        pgtype.Text
+	TipoBeneficio          pgtype.Text
+	DataDeferimento        pgtype.Date
+	DataPrevistaPagamento  pgtype.Date
+	ValorMensalCentavos    pgtype.Int8
+	ValorAtrasadosCentavos pgtype.Int8
+	NumeroProcesso         pgtype.Text
+	Tribunal               pgtype.Text
+	Vara                   pgtype.Text
+	DataExpedicao          pgtype.Date
+	DataMigracaoRpv        pgtype.Date
+	PrazoEsperadoDias      int32
+	ValorCentavos          pgtype.Int8
+	BancoResponsavel       pgtype.Text
+	SituacaoAtual          pgtype.Text
+	ResponsavelID          pgtype.UUID
+	Observacoes            pgtype.Text
+	ChaveIdempotencia      pgtype.Text
+	CriadoPor              pgtype.UUID
+}
+
+// Spec 038-E. Recebimentos: benefício do INSS e RPV/precatório. Todas filtram tenant_id.
+// A mesma Idempotency-Key devolve o recebimento existente (o DO UPDATE sem mudança só faz o RETURNING trazer a linha).
+func (q *Queries) CriarRecebimento(ctx context.Context, arg CriarRecebimentoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarRecebimento,
+		arg.TenantID,
+		arg.Tipo,
+		arg.TipoPagamento,
+		arg.ClienteID,
+		arg.ProcessoID,
+		arg.NumeroBeneficio,
+		arg.TipoBeneficio,
+		arg.DataDeferimento,
+		arg.DataPrevistaPagamento,
+		arg.ValorMensalCentavos,
+		arg.ValorAtrasadosCentavos,
+		arg.NumeroProcesso,
+		arg.Tribunal,
+		arg.Vara,
+		arg.DataExpedicao,
+		arg.DataMigracaoRpv,
+		arg.PrazoEsperadoDias,
+		arg.ValorCentavos,
+		arg.BancoResponsavel,
+		arg.SituacaoAtual,
+		arg.ResponsavelID,
+		arg.Observacoes,
+		arg.ChaveIdempotencia,
+		arg.CriadoPor,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const emAbertoDoPainel = `-- name: EmAbertoDoPainel :one
@@ -428,6 +526,136 @@ func (q *Queries) ListarParcelas(ctx context.Context, arg ListarParcelasParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const listarRecebimentos = `-- name: ListarRecebimentos :many
+SELECT r.id, r.tipo, r.tipo_pagamento, r.cliente_id, r.processo_id, r.numero_beneficio, r.tipo_beneficio,
+       r.data_deferimento, r.data_prevista_pagamento, r.valor_mensal_centavos, r.valor_atrasados_centavos,
+       r.numero_processo, r.tribunal, r.vara, r.data_expedicao, r.data_migracao_rpv, r.prazo_esperado_dias,
+       r.valor_centavos, r.banco_responsavel, r.situacao_atual, r.status, r.observacoes, r.criado_em, r.atualizado_em,
+       c.nome AS cliente_nome, u.id AS responsavel_id, u.nome AS responsavel_nome
+FROM recebimentos r
+JOIN clientes c ON c.tenant_id = r.tenant_id AND c.id = r.cliente_id
+LEFT JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.responsavel_id
+WHERE r.tenant_id = $1
+  AND ($2::uuid IS NULL OR r.id = $2)
+  AND ($3::text IS NULL OR r.tipo = $3)
+  AND ($4::text IS NULL OR r.status = $4)
+ORDER BY r.data_prevista_pagamento NULLS LAST, r.criado_em DESC, r.id DESC
+LIMIT $5
+`
+
+type ListarRecebimentosParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	Tipo     pgtype.Text
+	Status   pgtype.Text
+	Limite   int32
+}
+
+type ListarRecebimentosRow struct {
+	ID                     pgtype.UUID
+	Tipo                   string
+	TipoPagamento          pgtype.Text
+	ClienteID              pgtype.UUID
+	ProcessoID             pgtype.UUID
+	NumeroBeneficio        pgtype.Text
+	TipoBeneficio          pgtype.Text
+	DataDeferimento        pgtype.Date
+	DataPrevistaPagamento  pgtype.Date
+	ValorMensalCentavos    pgtype.Int8
+	ValorAtrasadosCentavos pgtype.Int8
+	NumeroProcesso         pgtype.Text
+	Tribunal               pgtype.Text
+	Vara                   pgtype.Text
+	DataExpedicao          pgtype.Date
+	DataMigracaoRpv        pgtype.Date
+	PrazoEsperadoDias      int32
+	ValorCentavos          pgtype.Int8
+	BancoResponsavel       pgtype.Text
+	SituacaoAtual          pgtype.Text
+	Status                 string
+	Observacoes            pgtype.Text
+	CriadoEm               pgtype.Timestamptz
+	AtualizadoEm           pgtype.Timestamptz
+	ClienteNome            string
+	ResponsavelID          pgtype.UUID
+	ResponsavelNome        pgtype.Text
+}
+
+// Item 33: filtro por tipo e status; data prevista primeiro, sem data no fim. Nomes num join (spec 038, "Dados").
+func (q *Queries) ListarRecebimentos(ctx context.Context, arg ListarRecebimentosParams) ([]ListarRecebimentosRow, error) {
+	rows, err := q.db.Query(ctx, listarRecebimentos,
+		arg.TenantID,
+		arg.ID,
+		arg.Tipo,
+		arg.Status,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarRecebimentosRow
+	for rows.Next() {
+		var i ListarRecebimentosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tipo,
+			&i.TipoPagamento,
+			&i.ClienteID,
+			&i.ProcessoID,
+			&i.NumeroBeneficio,
+			&i.TipoBeneficio,
+			&i.DataDeferimento,
+			&i.DataPrevistaPagamento,
+			&i.ValorMensalCentavos,
+			&i.ValorAtrasadosCentavos,
+			&i.NumeroProcesso,
+			&i.Tribunal,
+			&i.Vara,
+			&i.DataExpedicao,
+			&i.DataMigracaoRpv,
+			&i.PrazoEsperadoDias,
+			&i.ValorCentavos,
+			&i.BancoResponsavel,
+			&i.SituacaoAtual,
+			&i.Status,
+			&i.Observacoes,
+			&i.CriadoEm,
+			&i.AtualizadoEm,
+			&i.ClienteNome,
+			&i.ResponsavelID,
+			&i.ResponsavelNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const mudarStatusRecebimento = `-- name: MudarStatusRecebimento :execrows
+UPDATE recebimentos SET status = $1, atualizado_em = now()
+WHERE tenant_id = $2 AND id = $3 AND status = 'aguardando'
+`
+
+type MudarStatusRecebimentoParams struct {
+	Status   string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Item 32: só sai de aguardando; pago e cancelado não voltam.
+func (q *Queries) MudarStatusRecebimento(ctx context.Context, arg MudarStatusRecebimentoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, mudarStatusRecebimento, arg.Status, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const parcelasEmAtraso = `-- name: ParcelasEmAtraso :one
@@ -685,6 +913,22 @@ func (q *Queries) SituacaoDaParcela(ctx context.Context, arg SituacaoDaParcelaPa
 	var situacao string
 	err := row.Scan(&situacao)
 	return situacao, err
+}
+
+const statusDoRecebimento = `-- name: StatusDoRecebimento :one
+SELECT status FROM recebimentos WHERE tenant_id = $1 AND id = $2
+`
+
+type StatusDoRecebimentoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) StatusDoRecebimento(ctx context.Context, arg StatusDoRecebimentoParams) (string, error) {
+	row := q.db.QueryRow(ctx, statusDoRecebimento, arg.TenantID, arg.ID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
 }
 
 const travarHonorario = `-- name: TravarHonorario :one

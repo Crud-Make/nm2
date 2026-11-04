@@ -1117,6 +1117,37 @@ type Proposta struct {
 	CriadaEm     pgtype.Timestamptz
 }
 
+type Recebimento struct {
+	TenantID               pgtype.UUID
+	ID                     pgtype.UUID
+	Tipo                   string
+	TipoPagamento          pgtype.Text
+	ClienteID              pgtype.UUID
+	ProcessoID             pgtype.UUID
+	NumeroBeneficio        pgtype.Text
+	TipoBeneficio          pgtype.Text
+	DataDeferimento        pgtype.Date
+	DataPrevistaPagamento  pgtype.Date
+	ValorMensalCentavos    pgtype.Int8
+	ValorAtrasadosCentavos pgtype.Int8
+	NumeroProcesso         pgtype.Text
+	Tribunal               pgtype.Text
+	Vara                   pgtype.Text
+	DataExpedicao          pgtype.Date
+	DataMigracaoRpv        pgtype.Date
+	PrazoEsperadoDias      int32
+	ValorCentavos          pgtype.Int8
+	BancoResponsavel       pgtype.Text
+	SituacaoAtual          pgtype.Text
+	Status                 string
+	ResponsavelID          pgtype.UUID
+	Observacoes            pgtype.Text
+	ChaveIdempotencia      pgtype.Text
+	CriadoPor              pgtype.UUID
+	CriadoEm               pgtype.Timestamptz
+	AtualizadoEm           pgtype.Timestamptz
+}
+
 type RegrasAutomacao struct {
 	ID            pgtype.UUID
 	TenantID      pgtype.UUID
