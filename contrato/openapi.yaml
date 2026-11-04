@@ -9282,7 +9282,7 @@ paths:
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
       x-agente: nao
-      x-agente-motivo: a spec 031 (decisão 13) dá ao agente só criar pasta e marcar item; ler o barema não entrou
+      x-agente-motivo: "decisão do Thiago (04/11/2026): a equipe marca o item na tela; o agente que marca item a partir do documento da conversa fica para uma parte seguinte, preso ao cliente da conversa"
       responses:
         "200":
           description: O barema da pasta
@@ -9305,7 +9305,7 @@ paths:
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
       x-externos: []
       x-agente: nao
-      x-agente-motivo: agente entra em parte seguinte, decisão pendente
+      x-agente-motivo: "decisão do Thiago (04/11/2026): a equipe marca o item na tela; o agente que marca item a partir do documento da conversa fica para uma parte seguinte, preso ao cliente da conversa"
       requestBody:
         required: true
         content:
@@ -9343,7 +9343,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 1024 }
       x-externos: []
-      x-agente: { ferramenta: marcar_item_barema, autonomia: executar, descricao: "Marca um item do barema como recebido quando o cliente entrega o documento na conversa; não volta item para pendente (spec 031, decisão 13)", evento: cliente.item_barema_recebido.v1 }
+      x-agente: nao
+      x-agente-motivo: "decisão do Thiago (04/11/2026): a equipe marca o item na tela; o agente que marca item a partir do documento da conversa fica para uma parte seguinte, preso ao cliente da conversa"
       requestBody:
         required: true
         content:

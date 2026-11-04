@@ -40,7 +40,7 @@ var marcarPreparoAudiencia = ia.Ferramenta{
 		`{"type":"string","enum":["` + audiencia.ItemClienteCiente + `","` + audiencia.ItemDataConfirmada + `"]}}}`),
 }
 
-// chamarAudiencia executa as duas ferramentas da audiência; os outros nomes seguem para a do barema.
+// chamarAudiencia executa as duas ferramentas da audiência; os outros nomes seguem para as da consulta.
 func (t *Turno) chamarAudiencia(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resultado, error) {
 	switch c.Nome {
 	case ferramentaProximaAudiencia:
@@ -48,7 +48,7 @@ func (t *Turno) chamarAudiencia(ctx context.Context, e *execucao, c ia.Chamada) 
 	case ferramentaPreparoAudiencia:
 		return t.marcarPreparo(ctx, e, c.Entrada)
 	}
-	return t.chamarBarema(ctx, e, c)
+	return t.chamarConsulta(ctx, e, c)
 }
 
 // lerProximaAudiencia devolve só data, hora, tipo e local ou link.
