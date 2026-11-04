@@ -47,10 +47,12 @@ type ContagemPrazos struct {
 	Abertos            int `json:"abertos"`
 }
 
-// ContagemProcessos não segue o período: parado é a regra da spec 026.
+// ContagemProcessos não segue o período: parado é a regra da spec 026; EmProducao conta peça em rascunho
+// ligada a movimentação (spec 034).
 type ContagemProcessos struct {
 	Parados     int `json:"parados"`
 	EmAndamento int `json:"emAndamento"`
+	EmProducao  int `json:"emProducao"`
 }
 
 // PontoDoDia é um dia do gráfico de área.
@@ -156,7 +158,8 @@ func montarPainel(b brutoPainel) Painel {
 		PorDia:      make([]PontoDoDia, 0, len(b.dias)),
 		PorTribunal: tribunaisDoPainel(b.tribunais),
 		PorTipo:     make([]FatiaDoTipo, 0, len(b.tipos)),
-		Processos:   ContagemProcessos{Parados: int(b.processos.Parados), EmAndamento: int(b.processos.EmAndamento)},
+		Processos: ContagemProcessos{Parados: int(b.processos.Parados), EmAndamento: int(b.processos.EmAndamento),
+			EmProducao: int(b.processos.EmProducao)},
 	}
 	for _, d := range b.dias {
 		p.PorDia = append(p.PorDia, PontoDoDia{Dia: d.Dia.Time.Format(time.DateOnly), Total: int(d.Total)})

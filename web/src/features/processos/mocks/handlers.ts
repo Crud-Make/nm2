@@ -209,7 +209,7 @@ function numerosDoPainel(periodo: string) {
     porDia: vazio ? [] : [{ dia: "2026-10-30", total: 2 }],
     porTribunal: vazio ? [] : [{ tribunal: "TJBA", total: 2 }],
     porTipo: vazio ? [] : [{ tipo: "intimacao", total: 2 }],
-    processos: { parados: 1, emAndamento: 8 },
+    processos: { parados: 1, emAndamento: 8, emProducao: 2 },
   };
 }
 

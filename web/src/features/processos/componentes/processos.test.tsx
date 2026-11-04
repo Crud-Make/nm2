@@ -24,6 +24,7 @@ function Tela({ inicial }: { inicial: BuscaDeProcessos }) {
       busca={busca}
       aoNavegar={setBusca}
       movimentacoes={<p>Lista de movimentações</p>}
+      aoManifestar={() => undefined}
     />
   );
 }

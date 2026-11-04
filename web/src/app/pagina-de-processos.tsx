@@ -7,11 +7,13 @@ export function PaginaDeProcessos(p: {
   busca: BuscaDeProcessos;
   aoNavegar: (busca: BuscaDeProcessos) => void;
 }) {
+  const navegar = useNavigate();
   return (
     <TelaDeProcessos
       busca={p.busca}
       aoNavegar={p.aoNavegar}
       movimentacoes={<MovimentacoesDaAba busca={p.busca} aoNavegar={p.aoNavegar} />}
+      aoManifestar={(origem) => void navegar({ to: "/producao-juridica", search: origem })}
     />
   );
 }

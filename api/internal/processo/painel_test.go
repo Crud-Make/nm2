@@ -179,3 +179,33 @@ func marcarPrazo(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, email, li
 		t.Fatal(err)
 	}
 }
+
+// Em produção conta só a peça em rascunho começada de uma movimentação, e só do escritório (042 cenário 8, 034 cenário 25).
+func TestPainel_EmProducaoEIsolamento(t *testing.T) {
+	pool := testebanco.Pool(t)
+	a, b := novoTenant(t, pool), novoTenant(t, pool)
+	agora := time.Date(2026, 6, 15, 15, 0, 0, 0, time.UTC)
+	mov := gravarMovimento(t, pool, a, "00000000000008050001", agora, "a-1")
+	movB := gravarMovimento(t, pool, b, "00000000000008050001", agora, "b-1")
+	gravarPeca(t, pool, a, &mov, "rascunho")
+	gravarPeca(t, pool, a, &mov, "finalizado")
+	gravarPeca(t, pool, a, nil, "rascunho")
+	gravarPeca(t, pool, b, &movB, "rascunho")
+	gravarPeca(t, pool, b, &movB, "rascunho")
+	p, err := LerPainel(t.Context(), pool, a, "tudo", agora)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Processos.EmProducao != 1 {
+		t.Errorf("em produção do A = %d, quer 1", p.Processos.EmProducao)
+	}
+}
+
+func gravarPeca(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, mov *pgtype.UUID, status string) {
+	t.Helper()
+	_, err := pool.Exec(t.Context(), `INSERT INTO documentos_producao (tenant_id, tipo, nome, movimentacao_id, conteudo, status)
+		VALUES ($1, 'peticao', 'Manifestação', $2, 'texto', $3)`, tenant, mov, status)
+	if err != nil {
+		t.Fatal(err)
+	}
+}

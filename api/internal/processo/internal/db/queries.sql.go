@@ -1832,7 +1832,11 @@ func (q *Queries) SomarPrazosDoPainel(ctx context.Context, arg SomarPrazosDoPain
 const somarProcessosDoPainel = `-- name: SomarProcessosDoPainel :one
 SELECT count(*) FILTER (WHERE p.situacao = 'ativo')::int AS em_andamento,
        count(*) FILTER (WHERE p.situacao = 'ativo' AND COALESCE(u.ultima,
-           (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date) < $1::date - 31)::int AS parados
+           (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date) < $1::date - 31)::int AS parados,
+       -- Em produção (042 cenário 8, 034 cenário 25): peça em rascunho começada a partir de uma movimentação.
+       (SELECT count(*) FROM documentos_producao d
+        WHERE d.tenant_id = $2 AND d.status = 'rascunho'
+          AND d.movimentacao_id IS NOT NULL)::int AS em_producao
 FROM processos p
 LEFT JOIN LATERAL (
     SELECT max(m.data_movimento)::date AS ultima FROM movimentacoes m
@@ -1848,13 +1852,14 @@ type SomarProcessosDoPainelParams struct {
 type SomarProcessosDoPainelRow struct {
 	EmAndamento int32
 	Parados     int32
+	EmProducao  int32
 }
 
 // Parado é a regra da 026: ativo sem movimentação há mais de 31 dias. Não segue o período do painel.
 func (q *Queries) SomarProcessosDoPainel(ctx context.Context, arg SomarProcessosDoPainelParams) (SomarProcessosDoPainelRow, error) {
 	row := q.db.QueryRow(ctx, somarProcessosDoPainel, arg.Hoje, arg.TenantID)
 	var i SomarProcessosDoPainelRow
-	err := row.Scan(&i.EmAndamento, &i.Parados)
+	err := row.Scan(&i.EmAndamento, &i.Parados, &i.EmProducao)
 	return i, err
 }
 

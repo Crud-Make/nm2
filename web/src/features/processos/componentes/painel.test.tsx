@@ -3,16 +3,18 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { http, HttpResponse, type RequestHandler } from "msw";
 import { setupServer } from "msw/node";
 import { useState } from "react";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { BuscaDeProcessos } from "../busca";
 import { criarHandlersDeProcessos } from "../mocks/handlers";
+import type { OrigemDaManifestacao } from "./prazos-e-audiencias";
 import { TelaDeProcessos } from "./tela-de-processos";
 
 const servidor = setupServer();
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
+const manifestar = vi.fn<(origem: OrigemDaManifestacao) => void>();
 
 function Tela({ inicial }: { inicial: BuscaDeProcessos }) {
   const [busca, setBusca] = useState(inicial);
@@ -21,6 +23,7 @@ function Tela({ inicial }: { inicial: BuscaDeProcessos }) {
       busca={busca}
       aoNavegar={setBusca}
       movimentacoes={<p>Lista de movimentações</p>}
+      aoManifestar={manifestar}
     />
   );
 }
@@ -41,6 +44,7 @@ describe("painel de processos", () => {
     expect(screen.getByRole("button", { name: "Painel", pressed: true })).toBeTruthy();
     expect(await screen.findByRole("button", { name: /Chegaram hoje\s*2/ })).toBeTruthy();
     expect(screen.getAllByText("ainda não disponível").length).toBeGreaterThan(0);
+    expect(screen.getByText("Em produção").nextSibling?.textContent).toBe("2");
   });
 
   it("a aba Processos continua com a lista e a ficha", async () => {
@@ -75,11 +79,14 @@ describe("painel de processos", () => {
     expect(screen.getByText("Todas as movimentações")).toBeTruthy();
   });
 
-  it("Prazos e audiências lista os prazos e esconde o que ainda não existe", async () => {
+  it("Prazos e audiências lista os prazos e começa a manifestação pela movimentação", async () => {
     montar();
     fireEvent.click(screen.getByRole("button", { name: "Prazos e audiências" }));
     expect(await screen.findByText("Prazos em aberto")).toBeTruthy();
-    expect(screen.getByText("Manifestação ainda não disponível")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Começar a manifestação" })[0]!);
+    expect(manifestar).toHaveBeenCalledWith(
+      expect.objectContaining({ movimentacao: expect.any(String), processo: expect.any(String) }),
+    );
     expect(screen.getByText("de 8 em andamento no escritório")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Abrir o processo" }));
     expect(await screen.findByRole("heading", { name: "Processos" })).toBeTruthy();
