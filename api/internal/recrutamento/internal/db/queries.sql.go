@@ -99,6 +99,39 @@ func (q *Queries) AcharCandidato(ctx context.Context, arg AcharCandidatoParams) 
 	return i, err
 }
 
+const acharCandidatoPorWhatsapp = `-- name: AcharCandidatoPorWhatsapp :one
+SELECT id, tenant_id, nome, email, whatsapp_e164, vaga, notas, status, decidido_por, decidido_em, responsavel_id, criado_por, criado_em, atualizado_em FROM candidatos WHERE tenant_id = $1 AND whatsapp_e164 = $2
+ORDER BY criado_em DESC, id DESC LIMIT 1
+`
+
+type AcharCandidatoPorWhatsappParams struct {
+	TenantID     pgtype.UUID
+	WhatsappE164 string
+}
+
+// O candidato que é o contato da conversa do agente; o mesmo número cadastrado duas vezes devolve o mais novo.
+func (q *Queries) AcharCandidatoPorWhatsapp(ctx context.Context, arg AcharCandidatoPorWhatsappParams) (Candidato, error) {
+	row := q.db.QueryRow(ctx, acharCandidatoPorWhatsapp, arg.TenantID, arg.WhatsappE164)
+	var i Candidato
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Nome,
+		&i.Email,
+		&i.WhatsappE164,
+		&i.Vaga,
+		&i.Notas,
+		&i.Status,
+		&i.DecididoPor,
+		&i.DecididoEm,
+		&i.ResponsavelID,
+		&i.CriadoPor,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
 const acharConvite = `-- name: AcharConvite :one
 SELECT id, tenant_id, entrevista_id, template, mensagem_id_meta, situacao, motivo, enviado_em, criado_em FROM convites_entrevista WHERE tenant_id = $1 AND entrevista_id = $2
 `

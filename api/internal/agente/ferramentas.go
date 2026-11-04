@@ -54,19 +54,10 @@ var ferramentas = []ia.Ferramenta{
 	consultaAbrir,
 	consultaAtualizar,
 	consultaFechar,
-	verTarefa,
-	listarTarefas,
-	listarCandidatos,
 	cadastrarCandidato,
-	verCandidato,
 	agendarEntrevista,
 	convidarEntrevista,
-	avaliarEntrevista,
 	gerarLinkAgendamento,
-	criarLinkUtm,
-	listarLinksUtm,
-	listarLigacoesDoContato,
-	verParecerLigacao,
 }
 
 // executar roda as chamadas na ordem; depois que o turno termina (passou, saiu da IA), as seguintes não rodam.

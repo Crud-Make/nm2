@@ -8,6 +8,11 @@ RETURNING *;
 -- name: AcharCandidato :one
 SELECT * FROM candidatos WHERE tenant_id = @tenant_id AND id = @id;
 
+-- name: AcharCandidatoPorWhatsapp :one
+-- O candidato que é o contato da conversa do agente; o mesmo número cadastrado duas vezes devolve o mais novo.
+SELECT * FROM candidatos WHERE tenant_id = @tenant_id AND whatsapp_e164 = @whatsapp_e164
+ORDER BY criado_em DESC, id DESC LIMIT 1;
+
 -- name: ListarCandidatos :many
 -- Busca sem diferença de caixa em nome e vaga; o % e o _ da busca chegam escapados pelo caso de uso.
 SELECT * FROM candidatos

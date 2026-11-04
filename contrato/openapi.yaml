@@ -3958,7 +3958,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: listar_ligacoes_do_contato, autonomia: executar, descricao: "Lista as ligações do contato com o estado e o resumo do parecer", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
       responses:
         "200":
           description: Ligações (até 50)
@@ -3981,7 +3982,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ver_parecer_ligacao, autonomia: executar, descricao: "Lê o parecer da ligação (o que o cliente queria, o que foi prometido, próximos passos) para sugerir uma tarefa que a pessoa aceita", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
       responses:
         "200":
           description: Ligação
@@ -5903,7 +5905,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: listar_links_utm, autonomia: executar, descricao: "Lista os links de campanha (UTM) do escritório com quantos cliques cada um teve", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
       responses:
         "200":
           description: Links
@@ -5921,7 +5924,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
       x-externos: []
-      x-agente: { ferramenta: criar_link_utm, autonomia: executar, descricao: "Gera um link de campanha (UTM) que leva ao WhatsApp do escritório e grava a origem de quem clicar", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
       requestBody:
         required: true
         content:
@@ -6458,7 +6462,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
       x-externos: []
-      x-agente: { ferramenta: listar_tarefas, autonomia: executar, descricao: "Lê as tarefas do escritório por responsável, cliente, processo ou audiência", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
       parameters:
         - { name: responsavel, in: query, description: "id do usuário ou 'eu'", schema: { type: string } }
         - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusTarefa" } }
@@ -6530,7 +6535,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ver_tarefa, autonomia: executar, descricao: "Lê uma tarefa do escritório pelo id", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
       responses:
         "200":
           description: A tarefa
@@ -10332,7 +10338,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, por-pagina-max: 50 }
       x-externos: []
-      x-agente: { ferramenta: listar_candidatos, autonomia: executar, descricao: "Lista os candidatos a vaga, com filtro de status e busca por nome ou vaga", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
       parameters:
         - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusCandidato" } }
         - { name: busca, in: query, schema: { type: string, maxLength: 100 } }
@@ -10359,7 +10366,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 8192 }
       x-externos: []
-      x-agente: { ferramenta: cadastrar_candidato, autonomia: executar, descricao: "Cadastra quem pediu vaga pelo WhatsApp (nome, vaga, WhatsApp) e devolve o link para enviar a foto do nome e da assinatura", evento: candidato.cadastrado.v1 }
+      x-agente: { ferramenta: cadastrar_candidato, autonomia: executar, descricao: "Cadastra o contato da conversa que pediu vaga (nome e vaga; o WhatsApp é o da conversa) e devolve o link para enviar a foto do nome e da assinatura", evento: candidato.cadastrado.v1 }
       requestBody:
         required: true
         content:
@@ -10397,7 +10404,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ver_candidato, autonomia: executar, descricao: "Mostra o candidato e a análise da assinatura feita pela IA", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
       responses:
         "200":
           description: O candidato
@@ -10517,7 +10525,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 2048 }
       x-externos: []
-      x-agente: { ferramenta: agendar_entrevista, autonomia: executar, descricao: "Marca a entrevista do candidato registrado no horário combinado, com o link da reunião (https)", evento: entrevista.agendada.v1 }
+      x-agente: { ferramenta: agendar_entrevista, autonomia: executar, descricao: "Marca a entrevista do candidato que é o contato da conversa, registrado, no horário combinado, com o link da reunião (https)", evento: entrevista.agendada.v1 }
       requestBody:
         required: true
         content:
@@ -10596,7 +10604,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "20/h por tenant", corpo-max: 0 }
       x-externos: [anthropic]
-      x-agente: { ferramenta: avaliar_entrevista, autonomia: executar, descricao: "Pede à IA a avaliação da entrevista transcrita e devolve as notas e a recomendação para a equipe decidir", evento: entrevista.avaliada.v1 }
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
       responses:
         "202":
           description: Na fila (situacaoAvaliacao pendente)
@@ -10623,7 +10632,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 512 }
       x-externos: [meta-whatsapp]
-      x-agente: { ferramenta: convidar_para_entrevista, autonomia: executar, descricao: "Envia ao candidato o convite da entrevista agendada pelo template aprovado (nunca texto livre)", evento: nenhum }
+      x-agente: { ferramenta: convidar_para_entrevista, autonomia: executar, descricao: "Envia ao candidato que é o contato da conversa o convite da última entrevista agendada pelo template aprovado (nunca texto livre)", evento: nenhum }
       requestBody:
         required: true
         content:

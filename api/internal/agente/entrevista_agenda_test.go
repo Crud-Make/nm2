@@ -13,6 +13,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
@@ -68,31 +69,55 @@ func TestTurno_AgendaEConvidaPorTemplate(t *testing.T) {
 	}
 	c.modelo = iateste.Novo(
 		iateste.Chamadas(
-			ia.Chamada{ID: "1", Nome: ferramentaAgendarEntrevista, Entrada: json.RawMessage(`{"candidatoId":"` + pelaRota.ID +
-				`","inicio":"2026-11-10T14:00:00-03:00","fim":"2026-11-10T14:30:00-03:00","linkReuniao":"https://meet.google.com/x"}`)},
-			ia.Chamada{ID: "2", Nome: ferramentaConvidarEntrevista, Entrada: json.RawMessage(`{"entrevistaId":"` + ent.ID + `","template":"convite_entrevista"}`)},
+			ia.Chamada{ID: "1", Nome: ferramentaAgendarEntrevista, Entrada: json.RawMessage(
+				`{"inicio":"2026-11-10T14:00:00-03:00","fim":"2026-11-10T14:30:00-03:00","linkReuniao":"https://meet.google.com/x"}`)},
+			ia.Chamada{ID: "2", Nome: ferramentaConvidarEntrevista, Entrada: json.RawMessage(`{"template":"convite_entrevista"}`)},
 		),
 		iateste.Chamadas(enviarTexto("3", "Entrevista marcada e convite enviado.")),
 		iateste.Texto(""),
 	)
 	c.turno.Modelo = c.modelo
-	conv := c.receber(t, "5511900000449", "pode marcar a entrevista do Caio amanhã às 14h")
+	conv := c.receber(t, "5575998760001", "pode marcar a minha entrevista amanhã às 14h")
 	if err := c.rodar(t, conv, 1); err != nil {
 		t.Fatal(err)
 	}
 	if n := c.contar(t, `SELECT count(*) FROM entrevistas e JOIN candidatos ca ON (ca.tenant_id, ca.id) = (e.tenant_id, e.candidato_id)
-		WHERE e.tenant_id = $1 AND e.criado_por IS NULL AND e.tarefa_id IS NOT NULL AND ca.status = 'agendado'`, c.tenant); n != 2 {
-		t.Fatalf("entrevistas do agente com tarefa = %d, quero 2", n)
+		WHERE e.tenant_id = $1 AND e.criado_por IS NULL AND e.tarefa_id IS NOT NULL AND ca.status = 'agendado' AND ca.id = $2`,
+		c.tenant, pelaRota.ID); n != 1 {
+		t.Fatalf("entrevistas do agente para o contato = %d, quero 1", n)
+	}
+	var minha string
+	if err := c.pool.QueryRow(t.Context(), `SELECT id::text FROM entrevistas WHERE candidato_id = $1`, pelaRota.ID).Scan(&minha); err != nil {
+		t.Fatal(err)
 	}
 	job := &river.Job[recrutamento.ConvidarArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 5},
-		Args: recrutamento.ConvidarArgs{TenantID: c.tenant.String(), EntrevistaID: ent.ID}}
+		Args: recrutamento.ConvidarArgs{TenantID: c.tenant.String(), EntrevistaID: minha}}
 	if err := recrutamento.NovoConvidador(rec).Work(t.Context(), job); err != nil {
 		t.Fatal(err)
 	}
-	if len(meta.enviados) != 1 || meta.enviados[0].Template != "convite_entrevista" {
-		t.Fatalf("convite pela ferramenta = %+v, quero o template", meta.enviados)
+	if len(meta.enviados) != 1 || meta.enviados[0].Template != "convite_entrevista" || meta.enviados[0].Whatsapp != "+5575998760001" {
+		t.Fatalf("convite pela ferramenta = %+v, quero o template ao próprio contato", meta.enviados)
 	}
+	outroNaoEDoContato(t, c, ent.ID)
 	decisaoNaoEDoAgente(t, rec, c.tenant, outro.ID)
+}
+
+// outroNaoEDoContato: um cliente de outro telefone pedindo para agendar ou convidar é recusado, e nada muda.
+func outroNaoEDoContato(t *testing.T, c *cenario, entOutro string) {
+	t.Helper()
+	conv := c.receber(t, "5511900000449", "marca a entrevista da Duda")
+	e := &execucao{tenant: c.tenant, conv: conv, c: conversa.Contexto{ContatoWhatsapp: "5511900000449"}}
+	for _, ch := range []struct{ nome, entrada string }{
+		{ferramentaAgendarEntrevista, `{"inicio":"2026-11-12T14:00:00-03:00","fim":"2026-11-12T14:30:00-03:00","linkReuniao":"https://meet.google.com/z"}`},
+		{ferramentaConvidarEntrevista, `{"template":"convite_entrevista"}`},
+	} {
+		if r := c.ferramenta(t, e, ch.nome, ch.entrada); !r.Erro || r.Conteudo != semCandidato {
+			t.Fatalf("%s de outro telefone = %+v, quero a recusa", ch.nome, r)
+		}
+	}
+	if n := c.contar(t, `SELECT count(*) FROM convites_entrevista WHERE entrevista_id = $1`, entOutro); n != 0 {
+		t.Fatalf("convites da entrevista alheia = %d, quero 0", n)
+	}
 }
 
 // decisaoNaoEDoAgente: contratar é de pessoa; com a credencial do agente (papel atendente) a rota responde 403.
