@@ -49,12 +49,6 @@ type Tarjador interface {
 	Devolver(texto string) string
 }
 
-// Teto é o gasto de IA do mês do escritório (spec 023), que mora no módulo agente.
-type Teto struct {
-	Estourado func(ctx context.Context, tenant pgtype.UUID) bool
-	Somar     func(ctx context.Context, tenant pgtype.UUID, centavos float64)
-}
-
 // IAJuridica é a conversa da tela com a IA (034-C); nada da conversa é guardado, só o custo (A DEFINIR 11).
 type IAJuridica struct {
 	Modelo   ia.Modelo

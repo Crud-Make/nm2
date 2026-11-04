@@ -37,11 +37,3 @@ func pedidoIAJuridica(p Pergunta, tarja Tarjador) ia.Pedido {
 	msgs = append(msgs, ia.Mensagem{Papel: ia.PapelUsuario, Texto: p.Pergunta})
 	return ia.Pedido{Modelo: ia.ModeloConversa, Estavel: instrucaoIAJuridica, Volatil: volatil, Mensagens: msgs, MaxTokens: 4096}
 }
-
-// cortar limita em caracteres (runas), não em bytes.
-func cortar(s string, maximo int) string {
-	if r := []rune(s); len(r) > maximo {
-		return string(r[:maximo])
-	}
-	return s
-}

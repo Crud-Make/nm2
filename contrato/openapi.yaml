@@ -1172,6 +1172,34 @@ components:
         tipoDemanda: { type: string }
         base: { type: boolean, description: "Documentação Básica, um por escritório" }
         itens: { type: array, items: { type: string } }
+    ProgressoBarema:
+      type: object
+      description: documentos recebidos/total da pasta (spec 031, cenários 2, 3 e 28); sem percentual = "sem barema", nunca 100%
+      required: [recebidos, total]
+      properties:
+        recebidos: { type: integer }
+        total: { type: integer }
+        percentual: { type: integer, minimum: 0, maximum: 100, description: "recebidos ÷ total arredondado; ausente quando total = 0" }
+    ItemBarema:
+      type: object
+      description: documento do checklist da pasta, retrato do modelo (spec 031-C, cenários 26 e 28)
+      required: [id, modelo, rotulo, ordem, status, atualizadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        modelo: { type: string, description: nome do modelo no momento da cópia }
+        rotulo: { type: string }
+        ordem: { type: integer }
+        status: { type: string, enum: [pendente, recebido] }
+        atualizadoPor: { type: string, format: uuid, description: usuário que marcou por último }
+        atualizadoEm: { type: string, format: date-time }
+    BaremaCliente:
+      description: o barema da pasta com o progresso
+      allOf:
+        - { $ref: "#/components/schemas/ProgressoBarema" }
+        - type: object
+          required: [itens]
+          properties:
+            itens: { type: array, items: { $ref: "#/components/schemas/ItemBarema" } }
     CorpoModeloBarema:
       type: object
       description: o modelo inteiro; no PATCH troca nome, área, tipo e itens (as pastas que já copiaram não mudam)
@@ -1199,10 +1227,11 @@ components:
     ClienteDaCarteira:
       type: object
       description: linha da carteira em /controladoria (spec 031, cenários 2 e 3)
-      required: [id, nome, area, status, processos]
+      required: [id, nome, area, status, processos, barema]
       properties:
         id: { type: string, format: uuid }
         nome: { type: string }
+        barema: { $ref: "#/components/schemas/ProgressoBarema" }
         cpfCnpj: { type: string, description: "só dígitos" }
         area: { $ref: "#/components/schemas/AreaCliente" }
         status: { $ref: "#/components/schemas/StatusCliente" }
@@ -1392,6 +1421,36 @@ components:
         descricao: { type: string, maxLength: 2000 }
         palavrasChave: { type: string, maxLength: 500 }
         conteudo: { type: string, maxLength: 200000 }
+    NormaLegislacao:
+      type: object
+      required: [id, apelido, nomeOficial, artigos]
+      properties:
+        id: { type: string, format: uuid }
+        apelido: { type: string }
+        nomeOficial: { type: string }
+        area: { type: string }
+        artigos: { type: integer, description: "artigos gravados na última carga" }
+        carregadaEm: { type: string, format: date-time, description: "ausente: ainda não carregada" }
+    RespostaLegislacao:
+      type: object
+      required: [encontrouArtigos, artigos]
+      properties:
+        encontrouArtigos: { type: boolean }
+        artigos:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            required: [norma, numero, texto]
+            properties:
+              norma: { type: string }
+              numero: { type: string, description: "ex.: Art. 186" }
+              texto: { type: string }
+        resposta: { type: string, description: "resposta da IA ou o 'não encontrei'; ausente quando a IA não respondeu" }
+        motivoIA:
+          type: string
+          enum: [chave_invalida, sem_credito, limite, falha]
+          description: "por que a IA não respondeu; os artigos voltam assim mesmo (itens 17, 29 a 31)"
     DocumentoProducao:
       type: object
       description: documento gerado do modelo, já preenchido (spec 034, cenários 6 a 8)
@@ -9025,15 +9084,16 @@ paths:
       x-agente-motivo: números da tela da equipe
       responses:
         "200":
-          description: Números do topo; documentos pendentes chegam com o barema (031-C), audiência e prazo fatal com os módulos donos
+          description: Números do topo; audiência e prazo fatal chegam com os módulos donos
           content:
             application/json:
               schema:
                 type: object
-                required: [total, ativas]
+                required: [total, ativas, documentosPendentes]
                 properties:
                   total: { type: integer }
                   ativas: { type: integer, description: status diferente de concluído }
+                  documentosPendentes: { type: integer, description: "soma dos itens de barema pendentes (spec 031, cenário 4)" }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clientes/{id}:
@@ -9238,6 +9298,101 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/barema:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verBaremaCliente
+      summary: Itens do barema da pasta com recebidos, total e percentual; total 0 = "sem barema" (spec 031, cenários 3 e 28)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "decisão do Thiago (04/11/2026): a equipe marca o item na tela; o agente que marca item a partir do documento da conversa fica para uma parte seguinte, preso ao cliente da conversa"
+      responses:
+        "200":
+          description: O barema da pasta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BaremaCliente" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: atribuirBaremaCliente
+      summary: Copia os itens do modelo para a pasta e devolve o barema; atribuir de novo não duplica (spec 031, cenários 26, 27 e 43)
+      description: A Idempotency-Key é aceita e validada (uuid), mas não é guardada; o UNIQUE dos itens torna a repetição segura por natureza.
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "decisão do Thiago (04/11/2026): a equipe marca o item na tela; o agente que marca item a partir do documento da conversa fica para uma parte seguinte, preso ao cliente da conversa"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [modeloId]
+              additionalProperties: false
+              properties:
+                modeloId: { type: string, format: uuid }
+            example: { modeloId: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c11" }
+      responses:
+        "200":
+          description: O barema da pasta depois da cópia
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BaremaCliente" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/itens-barema/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: marcarItemBarema
+      summary: Marca o item como pendente ou recebido guardando quem marcou; repetir o status não muda nada (spec 031, cenário 28)
+      description: A Idempotency-Key é aceita e validada (uuid), mas não é guardada; o PATCH é idempotente por natureza.
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "decisão do Thiago (04/11/2026): a equipe marca o item na tela; o agente que marca item a partir do documento da conversa fica para uma parte seguinte, preso ao cliente da conversa"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              additionalProperties: false
+              properties:
+                status: { type: string, enum: [pendente, recebido] }
+            example: { status: recebido }
+      responses:
+        "204": { description: Marcado }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clientes/{id}/contatos/{contatoId}:
     parameters:
@@ -9593,6 +9748,82 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   # Spec 036-A: funil de vendas.
+  /v1/legislacao/normas:
+    get:
+      operationId: listarNormasLegislacao
+      summary: Normas carregadas com o número de artigos e a data da carga (spec 034, item 12)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: nenhum
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "A DEFINIR 3 da spec 034: nesta migração só a equipe consulta a legislação"
+      responses:
+        "200":
+          description: Normas da plataforma (lei é pública, igual para todo escritório)
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/NormaLegislacao" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/legislacao/perguntas:
+    post:
+      operationId: perguntarLegislacao
+      summary: "Busca até 8 artigos e responde só com eles, citando norma e artigo (spec 034, itens 13 a 17); sem artigo, não chama a IA"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/min por sessao", corpo-max: 8192 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "A DEFINIR 3 da spec 034: nesta migração só a equipe consulta a legislação"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pergunta]
+              properties:
+                pergunta: { type: string, minLength: 4, maxLength: 1000 }
+                norma: { type: string, description: "apelido da norma para restringir a busca (ex.: CLT)" }
+      responses:
+        "200":
+          description: Artigos achados e a resposta; sem chave, IA fora ou teto, os artigos voltam com motivoIA
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RespostaLegislacao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/plataforma/legislacao/carga:
+    post:
+      operationId: carregarLegislacao
+      summary: "Enfileira o job legislacao.carregar, que baixa as normas do Planalto e grava por artigo; repetir não duplica (spec 034, item 18). Sessão de qualquer papel; quem não é dono da plataforma recebe 404"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: dono_plataforma
+      x-tenant: nenhum
+      x-limites: { rate-limit: "5/min por sessao", corpo-max: 0 }
+      x-externos: [planalto.gov.br]
+      x-agente: nao
+      x-agente-motivo: operação do dono da plataforma, não do atendimento
+      responses:
+        "202":
+          description: Carga de todas as normas na fila (uma por hora); na subida o job só baixa a norma que falta, e todo mês recarrega todas
+          content:
+            application/json:
+              schema: { type: object, required: [enfileirada], properties: { enfileirada: { type: boolean } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/ia-juridica/perguntar:
     post:
       operationId: perguntarIaJuridica
