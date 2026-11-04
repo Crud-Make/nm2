@@ -42,7 +42,7 @@ func semearJuridico(t *testing.T, m mesa, e string) sessao.Identidade {
 		inserir(t, m.pool, `INSERT INTO audiencias (tenant_id, cliente_id, tipo, data_hora, status, criado_por)
 			VALUES ($1, $2, 'conciliacao', $3::timestamptz, $4, $5) RETURNING id`, at.TenantID, cliente, a[0], a[1], admin)
 	}
-	inserir(t, m.pool, `INSERT INTO processos (tenant_id, numero_cnj, criado_em) VALUES ($1, '00000011220268260100', '2026-09-01') RETURNING id`, at.TenantID)
+	inserir(t, m.pool, `INSERT INTO processos (tenant_id, numero_cnj, criado_em) VALUES ($1, '00000011220268260100', '2026-09-01 12:00-03') RETURNING id`, at.TenantID)
 	inserir(t, m.pool, `INSERT INTO processos (tenant_id, numero_cnj) VALUES ($1, '00000022220268260100') RETURNING id`, at.TenantID)
 	return sessao.Identidade{TenantID: at.TenantID, UsuarioID: admin, Papel: sessao.Admin}
 }
