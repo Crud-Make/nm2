@@ -130,6 +130,9 @@ func salvarAcordoHTTP(b Banco) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		if !daSessao(w, r, b, id) {
+			return
+		}
 		var a Acordo
 		if err := lerCorpo(r, &a); err != nil {
 			recusarCorpo(w, err)
@@ -150,4 +153,18 @@ func salvarAcordoHTTP(b Banco) http.HandlerFunc {
 			responder(w, http.StatusOK, salvo)
 		}
 	}
+}
+
+// daSessao responde 404 à audiência de outro escritório antes de ler o corpo (gate entre tenants).
+func daSessao(w http.ResponseWriter, r *http.Request, b Banco, id pgtype.UUID) bool {
+	tenant, _ := sessao.TenantID(r.Context())
+	existe, err := db.New(b).AudienciaExiste(r.Context(), db.AudienciaExisteParams{TenantID: tenant, ID: id})
+	if err != nil {
+		falhar(w, r, "conferir audiência", err)
+		return false
+	}
+	if !existe {
+		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
+	}
+	return existe
 }

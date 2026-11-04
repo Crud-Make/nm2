@@ -23,7 +23,11 @@ const SISTEMAS = [
 export const PAUTA_RECEBIDA =
   "Pauta recebida! Cadastre as audiências manualmente por enquanto — a leitura automática por IA ainda não está ativa.";
 
-const mesAtual = () => new Date().toISOString().slice(0, 7);
+// Mês no fuso do navegador; toISOString é UTC e viraria o mês antes da hora.
+const mesAtual = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
 
 function Campos({ aoEscolher }: { aoEscolher: (f: File | null) => void }) {
   return (

@@ -77,6 +77,9 @@ func salvarPosAudienciaHTTP(b Banco) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		if !daSessao(w, r, b, id) {
+			return
+		}
 		var p PosAudiencia
 		if err := lerCorpo(r, &p); err != nil {
 			recusarCorpo(w, err)

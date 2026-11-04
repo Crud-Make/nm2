@@ -83,6 +83,8 @@ func (p *Pautas) gravar(tenant, arquivo pgtype.UUID, pdf []byte) error {
 		return fmt.Errorf("criar pasta: %w", err)
 	}
 	if err := p.raiz.WriteFile(caminhoPauta(tenant, arquivo), cifrado, 0o600); err != nil {
+		// Arquivo parcial (disco cheio) não fica para trás; o erro de remover não muda a resposta.
+		_ = p.raiz.Remove(caminhoPauta(tenant, arquivo))
 		return fmt.Errorf("gravar pauta: %w", err)
 	}
 	return nil
