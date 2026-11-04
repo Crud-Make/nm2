@@ -186,6 +186,7 @@ func TestSecurityGateEntreTenants(t *testing.T) {
 			continue
 		}
 		t.Run(op.Metodo+" "+op.Caminho, func(t *testing.T) {
+			t.Parallel()
 			h := New(pool, "dev", rotasDosModulos(t, pool)...)
 			doA := criarLogado(t, pool, h, sessao.Admin)
 			caminho := parametroDeCaminho.ReplaceAllString(op.Caminho, criar(t, pool))
