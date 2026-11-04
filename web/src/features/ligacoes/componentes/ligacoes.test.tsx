@@ -14,7 +14,12 @@ afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
 
 const CONTATO = "0199a1f0-0000-7000-8000-000000000001";
-const base = { contatoId: CONTATO, criadoEm: "2026-11-02T14:00:00Z", enviadoPor: "Ana", enviadoPorId: "u-ana" };
+const base = {
+  contatoId: CONTATO,
+  criadoEm: "2026-11-02T14:00:00Z",
+  enviadoPor: "Ana",
+  enviadoPorId: "u-ana",
+};
 const pronta: Ligacao = { ...base, id: "l1", estado: "pronto", resumo: "Pediu o andamento" };
 const falhou: Ligacao = { ...base, id: "l2", estado: "falhou", motivo: "o serviço não respondeu" };
 const ouvindo: Ligacao = { ...base, id: "l3", estado: "ouvindo" };
