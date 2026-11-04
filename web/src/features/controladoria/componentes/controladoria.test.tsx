@@ -23,6 +23,7 @@ function exemplo(n: number, extra: Partial<PastaDaCarteira> = {}): PastaDaCartei
     area: "previdenciario",
     status: "falta_documento",
     processos: 0,
+    barema: { recebidos: 0, total: 0 },
     ...extra,
   };
 }
