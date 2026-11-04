@@ -127,15 +127,17 @@ const concluidasPorPessoa = `-- name: ConcluidasPorPessoa :many
 SELECT concluida_por::uuid AS usuario_id, count(*) AS total
 FROM tarefas
 WHERE tenant_id = $1 AND status = 'concluida' AND concluida_por IS NOT NULL
-  AND concluida_em >= $2::timestamptz AND concluida_em < $3::timestamptz
+  AND ($2::uuid IS NULL OR concluida_por = $2::uuid)
+  AND concluida_em >= $3::timestamptz AND concluida_em < $4::timestamptz
 GROUP BY concluida_por
 ORDER BY total DESC, concluida_por
 `
 
 type ConcluidasPorPessoaParams struct {
-	TenantID pgtype.UUID
-	De       pgtype.Timestamptz
-	Ate      pgtype.Timestamptz
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	De        pgtype.Timestamptz
+	Ate       pgtype.Timestamptz
 }
 
 type ConcluidasPorPessoaRow struct {
@@ -145,7 +147,12 @@ type ConcluidasPorPessoaRow struct {
 
 // Spec 049-B, item 12: concluídas no intervalo [de, ate) por quem concluiu.
 func (q *Queries) ConcluidasPorPessoa(ctx context.Context, arg ConcluidasPorPessoaParams) ([]ConcluidasPorPessoaRow, error) {
-	rows, err := q.db.Query(ctx, concluidasPorPessoa, arg.TenantID, arg.De, arg.Ate)
+	rows, err := q.db.Query(ctx, concluidasPorPessoa,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.De,
+		arg.Ate,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -728,6 +735,58 @@ func (q *Queries) TarefaDoAgentePorChave(ctx context.Context, arg TarefaDoAgente
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const tarefasDoPainel = `-- name: TarefasDoPainel :many
+
+SELECT id, descricao, prazo, status, responsavel_id, concluida_em
+FROM tarefas
+WHERE tenant_id = $1
+  AND ($2::uuid IS NULL OR responsavel_id = $2::uuid)
+ORDER BY criada_em DESC, id DESC
+`
+
+type TarefasDoPainelParams struct {
+	TenantID      pgtype.UUID
+	ResponsavelID pgtype.UUID
+}
+
+type TarefasDoPainelRow struct {
+	ID            pgtype.UUID
+	Descricao     string
+	Prazo         pgtype.Timestamptz
+	Status        string
+	ResponsavelID pgtype.UUID
+	ConcluidaEm   pgtype.Timestamptz
+}
+
+// Spec 049-B, paridade com o NM ONE (PainelJuridico.tsx:63, useTarefas): as tarefas que o painel conta, do
+// responsável ou de todos (responsavel nulo, admin). Mais novas primeiro.
+func (q *Queries) TarefasDoPainel(ctx context.Context, arg TarefasDoPainelParams) ([]TarefasDoPainelRow, error) {
+	rows, err := q.db.Query(ctx, tarefasDoPainel, arg.TenantID, arg.ResponsavelID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasDoPainelRow
+	for rows.Next() {
+		var i TarefasDoPainelRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Descricao,
+			&i.Prazo,
+			&i.Status,
+			&i.ResponsavelID,
+			&i.ConcluidaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const travarChave = `-- name: TravarChave :exec

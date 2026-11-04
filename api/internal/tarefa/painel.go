@@ -43,10 +43,10 @@ type Concluidas struct {
 	Total     int64
 }
 
-// ConcluidasPorPessoa conta as concluídas em [de, ate) por quem concluiu, a mais produtiva primeiro.
-func ConcluidasPorPessoa(ctx context.Context, b Banco, tenant pgtype.UUID, de, ate time.Time) ([]Concluidas, error) {
+// ConcluidasPorPessoa conta (usuario zero: de todos) as concluídas em [de, ate) por quem concluiu, a mais produtiva primeiro.
+func ConcluidasPorPessoa(ctx context.Context, b Banco, tenant, usuario pgtype.UUID, de, ate time.Time) ([]Concluidas, error) {
 	linhas, err := db.New(b).ConcluidasPorPessoa(ctx, db.ConcluidasPorPessoaParams{
-		TenantID: tenant, De: pgtype.Timestamptz{Time: de, Valid: true}, Ate: pgtype.Timestamptz{Time: ate, Valid: true},
+		TenantID: tenant, UsuarioID: usuario, De: pgtype.Timestamptz{Time: de, Valid: true}, Ate: pgtype.Timestamptz{Time: ate, Valid: true},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("concluídas por pessoa: %w", err)

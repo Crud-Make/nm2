@@ -163,6 +163,17 @@ LIMIT 50;
 SELECT concluida_por::uuid AS usuario_id, count(*) AS total
 FROM tarefas
 WHERE tenant_id = sqlc.arg(tenant_id) AND status = 'concluida' AND concluida_por IS NOT NULL
+  AND (sqlc.narg(usuario_id)::uuid IS NULL OR concluida_por = sqlc.narg(usuario_id)::uuid)
   AND concluida_em >= sqlc.arg(de)::timestamptz AND concluida_em < sqlc.arg(ate)::timestamptz
 GROUP BY concluida_por
 ORDER BY total DESC, concluida_por;
+
+-- Spec 049-B, paridade com o NM ONE (PainelJuridico.tsx:63, useTarefas): as tarefas que o painel conta, do
+-- responsável ou de todos (responsavel nulo, admin). Mais novas primeiro.
+
+-- name: TarefasDoPainel :many
+SELECT id, descricao, prazo, status, responsavel_id, concluida_em
+FROM tarefas
+WHERE tenant_id = sqlc.arg(tenant_id)
+  AND (sqlc.narg(responsavel_id)::uuid IS NULL OR responsavel_id = sqlc.narg(responsavel_id)::uuid)
+ORDER BY criada_em DESC, id DESC;

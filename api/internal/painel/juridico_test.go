@@ -64,9 +64,10 @@ func TestVerJuridico_Atendente(t *testing.T) {
 		p.ProximaAudiencia.Titulo != "Conciliação" {
 		t.Errorf("hoje = %+v próxima = %+v", p.AudienciasHoje, p.ProximaAudiencia)
 	}
-	if p.ProcessosParados != nil || p.Produtividade != nil {
+	if p.ProcessosParados != nil || p.Escritorio != nil || p.Produtividade.Ranking != nil {
 		t.Error("campo de admin calculado para atendente")
 	}
+	conferirTarefasDoAtendente(t, p, m.sessoes["a"].UsuarioID.String())
 }
 
 func TestVerJuridico_Admin(t *testing.T) {
@@ -83,8 +84,12 @@ func TestVerJuridico_Admin(t *testing.T) {
 	if pp := p.ProcessosParados; pp == nil || pp.Total != 1 || pp.Lista[0].DiasParado != 44 {
 		t.Errorf("parados = %+v", pp)
 	}
-	if pr := p.Produtividade; pr == nil || pr.AudienciasRealizadas != 1 || len(pr.PorPessoa) != 1 || pr.PorPessoa[0].TarefasConcluidas != 1 {
+	if pr := p.Produtividade; pr.AudienciasRealizadas != 1 || len(pr.PorPessoa) != 1 || len(pr.Ranking) != 2 ||
+		pr.Ranking[0] != (LinhaDoRanking{Nome: "Ana Lima", Concluidas: 1, Total: 4}) {
 		t.Errorf("produtividade = %+v", pr)
+	}
+	if e := p.Escritorio; e == nil || e.ProcessosParados != 1 || e.AudienciasHoje != 1 || e.TopColaborador == nil {
+		t.Errorf("escritório = %+v", e)
 	}
 }
 
@@ -117,5 +122,21 @@ func TestPainelJuridico_Rota(t *testing.T) {
 		if p["avisosAbertos"] != 1.0 || strings.Contains(w.Body.String(), "processosParados") {
 			t.Errorf("corpo = %s (aviso de outro tenant ou campo de admin)", w.Body.String())
 		}
+	}
+}
+
+// conferirTarefasDoAtendente: só a minha linha da produtividade, os 3 cartões e os 14 dias (PainelJuridico.tsx).
+func conferirTarefasDoAtendente(t *testing.T, p Juridico, eu string) {
+	t.Helper()
+	if pr := p.Produtividade; len(pr.PorPessoa) != 1 || pr.PorPessoa[0].UsuarioID != eu ||
+		pr.PorPessoa[0].TarefasConcluidas != 1 || pr.AudienciasRealizadas != 1 {
+		t.Errorf("produtividade = %+v, quero só a minha linha", pr)
+	}
+	if p.Contadores != (Contadores{Finalizadas: 1, Pendentes: 3, PrazoFatal: 2}) || len(p.MinhasPendentes) != 3 || len(p.Tarefas) != 4 {
+		t.Errorf("contadores = %+v pendentes %d lista %d", p.Contadores, len(p.MinhasPendentes), len(p.Tarefas))
+	}
+	if d := p.PrazosDuasSemanas; len(d) != 14 || d[0].Data != "2026-10-15" || d[2] != (DiaDePrazos{Data: "2026-10-17", Fatais: 1}) ||
+		d[3].Comuns != 1 {
+		t.Errorf("14 dias = %+v", d)
 	}
 }

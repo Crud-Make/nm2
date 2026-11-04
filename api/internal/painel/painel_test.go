@@ -74,8 +74,10 @@ func novaMesa(t *testing.T) mesa {
 	m.nomes = func(_ context.Context, tenant pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error) {
 		out := map[pgtype.UUID]string{}
 		for _, id := range m.sessoes {
-			if id.TenantID == tenant && len(ids) == 1 && ids[0] == id.UsuarioID {
-				out[id.UsuarioID] = "Ana Lima"
+			for _, pedido := range ids {
+				if id.TenantID == tenant && pedido == id.UsuarioID {
+					out[id.UsuarioID] = "Ana Lima"
+				}
 			}
 		}
 		return out, nil

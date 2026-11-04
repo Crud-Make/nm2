@@ -105,3 +105,14 @@ RETURNING *;
 -- name: ApagarDocumento :execrows
 DELETE FROM documentos_producao
 WHERE tenant_id = @tenant_id AND id = @id;
+
+-- Spec 049-B, "Petições produzidas" (PainelJuridico.tsx:198-205): petições finalizadas por autor, do autor ou de todos
+-- (autor nulo, admin).
+
+-- name: PeticoesPorAutor :many
+SELECT autor_id::uuid AS autor_id, count(*) AS total
+FROM documentos_producao
+WHERE tenant_id = sqlc.arg(tenant_id) AND tipo = 'peticao' AND status = 'finalizado' AND autor_id IS NOT NULL
+  AND (sqlc.narg(autor_id)::uuid IS NULL OR autor_id = sqlc.narg(autor_id)::uuid)
+GROUP BY autor_id
+ORDER BY total DESC, autor_id;
