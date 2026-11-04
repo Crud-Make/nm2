@@ -10,10 +10,16 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/audiencia/internal/db"
 )
 
+// rotulos são os nomes dos 8 tipos como a tela de audiências mostra (web/src/features/audiencias/rotulos.ts).
+var rotulos = map[string]string{
+	"conciliacao": "Conciliação", "mediacao": "Mediação", "instrucao_julgamento": "Instrução e Julgamento",
+	"una": "Una", "inicial": "Inicial", "justificacao": "Justificação", "custodia": "Custódia", "outras": "Outras",
+}
+
 // DoPainel é uma audiência agendada como o painel Jurídico mostra (spec 049-B, item 9).
 type DoPainel struct {
 	ID     pgtype.UUID
-	Tipo   string
+	Titulo string
 	Inicio time.Time
 }
 
@@ -30,11 +36,11 @@ func ParaPainel(ctx context.Context, b Banco, tenant pgtype.UUID, agora, de, ate
 	}
 	var proxima *DoPainel
 	if len(prox) == 1 {
-		proxima = &DoPainel{ID: prox[0].ID, Tipo: prox[0].Tipo, Inicio: prox[0].DataHora.Time}
+		proxima = &DoPainel{ID: prox[0].ID, Titulo: rotulos[prox[0].Tipo], Inicio: prox[0].DataHora.Time}
 	}
 	hoje := make([]DoPainel, len(doDia))
 	for i, a := range doDia {
-		hoje[i] = DoPainel{ID: a.ID, Tipo: a.Tipo, Inicio: a.DataHora.Time}
+		hoje[i] = DoPainel{ID: a.ID, Titulo: rotulos[a.Tipo], Inicio: a.DataHora.Time}
 	}
 	return proxima, hoje, nil
 }

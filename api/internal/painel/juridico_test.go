@@ -60,7 +60,8 @@ func TestVerJuridico_Atendente(t *testing.T) {
 	if len(p.PrazosFatais) != 2 || !p.PrazosFatais[0].Vencido || p.PrazosFatais[1].Vencido || p.PrazosFatais[0].Responsavel != "" {
 		t.Errorf("prazos = %+v (só as minhas, vencida e em 48 h, sem responsável)", p.PrazosFatais)
 	}
-	if len(p.AudienciasHoje) != 1 || p.ProximaAudiencia == nil || p.ProximaAudiencia.DiasQueFaltam != 1 {
+	if len(p.AudienciasHoje) != 1 || p.ProximaAudiencia == nil || p.ProximaAudiencia.DiasQueFaltam != 1 ||
+		p.ProximaAudiencia.Titulo != "Conciliação" {
 		t.Errorf("hoje = %+v próxima = %+v", p.AudienciasHoje, p.ProximaAudiencia)
 	}
 	if p.ProcessosParados != nil || p.Produtividade != nil {

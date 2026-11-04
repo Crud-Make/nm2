@@ -42,7 +42,7 @@ func VerJuridico(ctx context.Context, b Banco, nomes Nomes, quem sessao.Identida
 	p := Juridico{Saudacao: saudar(agora, nome), AudienciasHoje: audienciasHoje(doDia), AvisosAbertos: avisos}
 	if proxima != nil {
 		p.ProximaAudiencia = &ProximaAudiencia{ID: proxima.ID.String(), Inicio: proxima.Inicio.Format(time.RFC3339),
-			DiasQueFaltam: diasEntre(hoje, instanteSP(proxima.Inicio.In(fusoSP))), Titulo: proxima.Tipo}
+			DiasQueFaltam: diasEntre(hoje, instanteSP(proxima.Inicio.In(fusoSP))), Titulo: proxima.Titulo}
 	}
 	if !admin {
 		p.PrazosFatais = prazos(fatais, nil)
@@ -108,7 +108,7 @@ func diasEntre(de, ate time.Time) int {
 func audienciasHoje(doDia []audiencia.DoPainel) []AudienciaHoje {
 	out := make([]AudienciaHoje, len(doDia))
 	for i, a := range doDia {
-		out[i] = AudienciaHoje{ID: a.ID.String(), Inicio: a.Inicio.Format(time.RFC3339), Titulo: a.Tipo}
+		out[i] = AudienciaHoje{ID: a.ID.String(), Inicio: a.Inicio.Format(time.RFC3339), Titulo: a.Titulo}
 	}
 	return out
 }
