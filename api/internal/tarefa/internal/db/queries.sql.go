@@ -122,6 +122,48 @@ func (q *Queries) BuscarTarefa(ctx context.Context, arg BuscarTarefaParams) (Bus
 	return i, err
 }
 
+const concluidasPorPessoa = `-- name: ConcluidasPorPessoa :many
+
+SELECT concluida_por::uuid AS usuario_id, count(*) AS total
+FROM tarefas
+WHERE tenant_id = $1 AND status = 'concluida' AND concluida_por IS NOT NULL
+  AND concluida_em >= $2::timestamptz AND concluida_em < $3::timestamptz
+GROUP BY concluida_por
+ORDER BY total DESC, concluida_por
+`
+
+type ConcluidasPorPessoaParams struct {
+	TenantID pgtype.UUID
+	De       pgtype.Timestamptz
+	Ate      pgtype.Timestamptz
+}
+
+type ConcluidasPorPessoaRow struct {
+	UsuarioID pgtype.UUID
+	Total     int64
+}
+
+// Spec 049-B, item 12: concluídas no intervalo [de, ate) por quem concluiu.
+func (q *Queries) ConcluidasPorPessoa(ctx context.Context, arg ConcluidasPorPessoaParams) ([]ConcluidasPorPessoaRow, error) {
+	rows, err := q.db.Query(ctx, concluidasPorPessoa, arg.TenantID, arg.De, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ConcluidasPorPessoaRow
+	for rows.Next() {
+		var i ConcluidasPorPessoaRow
+		if err := rows.Scan(&i.UsuarioID, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const contarTarefas = `-- name: ContarTarefas :one
 SELECT count(*) FROM tarefas t
 WHERE t.tenant_id = $1
@@ -593,6 +635,57 @@ func (q *Queries) MudarStatus(ctx context.Context, arg MudarStatusParams) (Mudar
 	var i MudarStatusRow
 	err := row.Scan(&i.ID, &i.Status)
 	return i, err
+}
+
+const prazosFatais = `-- name: PrazosFatais :many
+
+SELECT id, descricao, prazo, responsavel_id
+FROM tarefas
+WHERE tenant_id = $1 AND status <> 'concluida' AND prazo IS NOT NULL
+  AND prazo <= $2::timestamptz
+  AND ($3::uuid IS NULL OR responsavel_id = $3::uuid)
+ORDER BY prazo, id
+LIMIT 50
+`
+
+type PrazosFataisParams struct {
+	TenantID      pgtype.UUID
+	Limite        pgtype.Timestamptz
+	ResponsavelID pgtype.UUID
+}
+
+type PrazosFataisRow struct {
+	ID            pgtype.UUID
+	Descricao     string
+	Prazo         pgtype.Timestamptz
+	ResponsavelID pgtype.UUID
+}
+
+// Spec 049-B, item 10 (painel Jurídico): não concluídas com prazo vencido ou até o limite (agora + 48 h); responsavel
+// nulo traz as de todos (admin). Até 50, a mais urgente primeiro.
+func (q *Queries) PrazosFatais(ctx context.Context, arg PrazosFataisParams) ([]PrazosFataisRow, error) {
+	rows, err := q.db.Query(ctx, prazosFatais, arg.TenantID, arg.Limite, arg.ResponsavelID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PrazosFataisRow
+	for rows.Next() {
+		var i PrazosFataisRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Descricao,
+			&i.Prazo,
+			&i.ResponsavelID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const subirPrioridade = `-- name: SubirPrioridade :execrows

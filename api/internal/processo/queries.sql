@@ -485,3 +485,16 @@ FROM prazos pz
 JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
 WHERE pz.tenant_id = sqlc.arg(tenant_id) AND pz.id = sqlc.arg(id);
+
+-- Spec 049-B, item 11 (painel Jurídico, só admin): ativos sem movimentação há 30 dias ou mais, os mais parados primeiro,
+-- até 20; total conta todos. Mesma conta de dias_parado da lista (spec 026, cenário 4).
+
+-- name: ParadosDoPainel :many
+SELECT p.id, p.numero_cnj, (sqlc.arg(hoje)::date - u.ultima)::int AS dias_parado, count(*) OVER () AS total
+FROM processos p
+CROSS JOIN LATERAL (
+    SELECT COALESCE(max(m.data_movimento)::date, (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date) AS ultima
+    FROM movimentacoes m WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id) u
+WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.situacao = 'ativo' AND u.ultima <= sqlc.arg(hoje)::date - 30
+ORDER BY u.ultima, p.id
+LIMIT 20;

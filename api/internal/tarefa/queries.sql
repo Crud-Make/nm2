@@ -144,3 +144,25 @@ UPDATE tarefas t SET escalada_em = @hoje::date
 WHERE t.status <> 'concluida' AND t.prioridade = 'urgente' AND t.atualizada_em <= now() - interval '24 hours'
   AND (t.escalada_em IS NULL OR t.escalada_em < @hoje::date)
 RETURNING t.tenant_id, t.id, t.descricao;
+
+-- Spec 049-B, item 10 (painel Jurídico): não concluídas com prazo vencido ou até o limite (agora + 48 h); responsavel
+-- nulo traz as de todos (admin). Até 50, a mais urgente primeiro.
+
+-- name: PrazosFatais :many
+SELECT id, descricao, prazo, responsavel_id
+FROM tarefas
+WHERE tenant_id = sqlc.arg(tenant_id) AND status <> 'concluida' AND prazo IS NOT NULL
+  AND prazo <= sqlc.arg(limite)::timestamptz
+  AND (sqlc.narg(responsavel_id)::uuid IS NULL OR responsavel_id = sqlc.narg(responsavel_id)::uuid)
+ORDER BY prazo, id
+LIMIT 50;
+
+-- Spec 049-B, item 12: concluídas no intervalo [de, ate) por quem concluiu.
+
+-- name: ConcluidasPorPessoa :many
+SELECT concluida_por::uuid AS usuario_id, count(*) AS total
+FROM tarefas
+WHERE tenant_id = sqlc.arg(tenant_id) AND status = 'concluida' AND concluida_por IS NOT NULL
+  AND concluida_em >= sqlc.arg(de)::timestamptz AND concluida_em < sqlc.arg(ate)::timestamptz
+GROUP BY concluida_por
+ORDER BY total DESC, concluida_por;

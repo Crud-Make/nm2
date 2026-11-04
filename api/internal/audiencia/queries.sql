@@ -265,3 +265,24 @@ FROM contatos_testemunha c
 JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.criado_por
 WHERE c.tenant_id = @tenant_id AND c.testemunha_id = @testemunha_id
 ORDER BY c.criado_em DESC, c.id DESC;
+
+-- Spec 049-B, item 9 (painel Jurídico): a próxima agendada depois de agora e as agendadas de [de, ate) (hoje em SP).
+
+-- name: ProximaAgendada :many
+SELECT id, tipo, data_hora FROM audiencias
+WHERE tenant_id = sqlc.arg(tenant_id) AND status = 'agendada' AND data_hora > sqlc.arg(agora)::timestamptz
+ORDER BY data_hora, id
+LIMIT 1;
+
+-- name: AgendadasNoIntervalo :many
+SELECT id, tipo, data_hora FROM audiencias
+WHERE tenant_id = sqlc.arg(tenant_id) AND status = 'agendada'
+  AND data_hora >= sqlc.arg(de)::timestamptz AND data_hora < sqlc.arg(ate)::timestamptz
+ORDER BY data_hora, id;
+
+-- Spec 049-B, item 12: realizadas no intervalo [de, ate).
+
+-- name: ContarRealizadas :one
+SELECT count(*) FROM audiencias
+WHERE tenant_id = sqlc.arg(tenant_id) AND status = 'realizada'
+  AND data_hora >= sqlc.arg(de)::timestamptz AND data_hora < sqlc.arg(ate)::timestamptz;
