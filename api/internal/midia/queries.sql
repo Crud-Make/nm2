@@ -39,3 +39,12 @@ FROM midias
 WHERE tenant_id = sqlc.arg(tenant_id) AND estado = 'baixando'
 ORDER BY criada_em
 LIMIT sqlc.arg(limite);
+
+-- name: MidiaAvulsa :one
+-- A mídia sem mensagem (anexo da pasta, spec 031-D); as mesmas colunas da MidiaDaMensagem.
+SELECT id, mime, tamanho, nome_arquivo, legenda, voz, sha256, id_meta, estado, tentativas
+FROM midias
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND mensagem_id IS NULL;
+
+-- name: ApagarMidiaAvulsa :execrows
+DELETE FROM midias WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND mensagem_id IS NULL;

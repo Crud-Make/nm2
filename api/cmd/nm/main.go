@@ -209,7 +209,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, e.rotas(m.conversas, usuarios.Validador())...)
 	rotas = append(rotas, processo.Rotas(usuarios.Validador(), pool, fila)...)
 	rotas = append(rotas, contato.Rotas(usuarios.Validador(), pool)...)
-	rotas = append(rotas, controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
+	rotas = append(rotas, append(controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes), controladoria.RotasAnexos(usuarios.Validador(), pool, e.midias)...)...)
 	rotas = append(rotas, rotasDaProducao(cfg, pool, fila, usuarios, m)...)
 	rotas = append(rotas, audiencia.Rotas(usuarios.Validador(), pool)...)
 	rotas = append(rotas, tarefa.Rotas(usuarios.Validador(), pool, tarefa.Donos{Nomes: usuarios.Nomes})...)

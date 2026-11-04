@@ -128,6 +128,7 @@ func lerContrato(t *testing.T) []operacao {
 // rotasDoJuridico são as rotas dos módulos do Jurídico que só precisam do validador e do pool.
 func rotasDoJuridico(usuarios *usuario.Modulo, pool *pgxpool.Pool) []rota.Rota {
 	todas := controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes)
+	todas = append(todas, controladoria.RotasAnexos(usuarios.Validador(), pool, nil)...)
 	todas = append(todas, producao.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 	todas = append(todas, (&producao.IAJuridica{}).Rotas(usuarios.Validador())...)
 	todas = append(todas, producao.RotasLegislacao(usuarios.Validador(), pool, producao.NovoFundamentador(pool, nil, producao.Teto{}), nil)...)

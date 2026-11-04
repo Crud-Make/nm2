@@ -295,7 +295,7 @@ em `type: integer, format: int64` (centavos). **Toda rota declara `x-agente`** (
 | Confirmar / descartar | `POST /v1/comprovantes/{id}/confirmar` (`parcelaId` opcional), `POST /v1/comprovantes/{id}/descartar` | `nao`: dinheiro só se move por pessoa | RPC `confirmar_pagamento`, `descartar_pagamento` | D |
 | Prévia da cobrança | `GET /v1/parcelas/{id}/cobranca` (texto montado) | `sim`: leitura | `montarCobranca` | D |
 | Cobrar | `POST /v1/parcelas/{id}/cobrar` (`texto`) | `nao`: cobrança manual é da pessoa; a automática é o follow-up da 028 (cenário 29b) | `useEnviarCobranca` | D |
-| Recebimentos | `GET /v1/recebimentos?tipo&status` | `sim`: leitura | `useRecebimentos` | E |
+| Recebimentos | `GET /v1/recebimentos?tipo&status` | `nao`: dado interno do escritório; entra com o agente interno (PR #277) | `useRecebimentos` | E |
 | Gravar recebimento | `POST /v1/recebimentos`, `PATCH /v1/recebimentos/{id}` (status) | `nao`: lançamento e baixa de valor são de pessoa | `useCreateRecebimento`, `useUpdateRecebimentoStatus` | E |
 
 - **Ferramentas do agente:** Decidido: consultar parcelas do próprio cliente e registrar comprovante sim; baixar e
@@ -341,6 +341,21 @@ serve) antes de a 038-B começar. Sem a decisão, a 038-B não abre.
   por template aprovado; opt-out (008) bloqueia sempre.
 - **Custo da IA:** imagem por imagem a cada hora. Mitigação: teto da 023 e limite de 40 por rodada.
 - **Reverter:** cada parte é um PR; migration só para frente; reverter o front e deixar as tabelas.
+
+## Agente integrado
+
+- **Status:** aprovada pelo Thiago em 04/11/2026.
+- **Tipo (038-E, recebimentos):** sem agente até existir o agente interno.
+- **Por quê:** a lista de recebimentos traz valores, benefícios e RPV/precatórios de todos os clientes do escritório.
+  O único agente que existe é o Turno do atendimento, que só age sobre o contato da conversa (decisão do Thiago de
+  03/11, PR #277). Dar a ele `consultar_recebimentos` exporia dado de outros clientes a quem está no WhatsApp.
+- **Ferramentas:** nenhuma nesta parte. `GET /v1/recebimentos` fica com `x-agente: nao` e o motivo no contrato;
+  `POST` e `PATCH` seguem `nao` (lançamento e baixa de valor são de pessoa).
+- **O que o agente não pode fazer:** ler, lançar ou baixar recebimento.
+- **Quando entra:** na spec do agente interno do escritório, que ganha `consultar_recebimentos` (leitura, autonomia
+  executar) com o teste de isolamento de tenant.
+- **Teste que prova:** a cadeia de ferramentas do Turno não tem `consultar_recebimentos` (`ferramentas.go`), e o
+  inventário confere `x-agente: nao` com motivo na rota.
 
 ## Valor e medição
 
