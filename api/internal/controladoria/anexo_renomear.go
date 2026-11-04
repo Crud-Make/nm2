@@ -35,6 +35,11 @@ func renomearAnexoHTTP(b Banco) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		tenant, _ := sessao.TenantID(r.Context())
+		if err := anexoDoTenant(r.Context(), b, tenant, id); err != nil {
+			falharAnexo(w, r, err)
+			return
+		}
 		var corpo struct {
 			Nome string `json:"nome"`
 		}
@@ -42,7 +47,6 @@ func renomearAnexoHTTP(b Banco) http.HandlerFunc {
 			recusarCorpo(w, err, "corpo invalido")
 			return
 		}
-		tenant, _ := sessao.TenantID(r.Context())
 		err := RenomearAnexo(r.Context(), b, tenant, id, corpo.Nome)
 		switch {
 		case errors.Is(err, ErrNomeVazio):

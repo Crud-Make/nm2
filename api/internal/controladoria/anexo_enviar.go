@@ -126,13 +126,17 @@ func enviarAnexoHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
 			sessao.Problema(w, http.StatusBadRequest, tituloChaveInvalida)
 			return
 		}
+		quem, _ := sessao.Ler(r.Context())
+		if err := pastaDoTenant(r.Context(), b, quem.TenantID, cliente); err != nil {
+			falharAnexo(w, r, err)
+			return
+		}
 		n, err := lerAnexo(r)
 		if err != nil {
 			recusarCorpo(w, err, "anexo invalido")
 			return
 		}
 		n.Chave = chave
-		quem, _ := sessao.Ler(r.Context())
 		id, err := EnviarAnexo(r.Context(), b, arq, quem.TenantID, quem.UsuarioID, cliente, n)
 		switch {
 		case errors.Is(err, ErrClienteNaoEncontrado):
