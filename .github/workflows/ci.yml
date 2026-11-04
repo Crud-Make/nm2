@@ -39,6 +39,10 @@ jobs:
         run: bash scripts/limite-linhas.sh
       - name: Migration aplicada não muda
         run: bash scripts/trava-migration.sh "origin/${{ github.base_ref }}"
+      - name: Núcleo compartilhado só em chore/nucleo-* (decisão 020)
+        env:
+          BRANCH_DO_PR: ${{ github.head_ref }}
+        run: bash scripts/trava-nucleo.sh "$BRANCH_DO_PR" "origin/${{ github.base_ref }}"
       - name: Hooks das travas (casos de nega e passa)
         run: bash scripts/testa-travas.sh
       # Os hooks rodam no Mac do Thiago, que tem bash 3.2: o que quebra só nele tem que quebrar aqui também.
