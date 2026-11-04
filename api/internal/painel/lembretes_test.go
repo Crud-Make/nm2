@@ -66,7 +66,8 @@ func corpoCriar(para pgtype.UUID, msg string) string {
 func (m mesaLembretes) contar(t *testing.T) int {
 	t.Helper()
 	var n int
-	if err := m.pool.QueryRow(t.Context(), `SELECT count(*) FROM lembretes`).Scan(&n); err != nil {
+	if err := m.pool.QueryRow(t.Context(), `SELECT count(*) FROM lembretes WHERE tenant_id = $1`,
+		m.sessoes["admin"].TenantID).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n

@@ -1483,7 +1483,7 @@ components:
         etapaId: { type: string, format: uuid, description: "só quando lead" }
     PainelJuridico:
       type: object
-      required: [saudacao, audienciasHoje, prazosFatais, avisosAbertos, contadores, prazosDuasSemanas, minhasPendentes, tarefas, avisos, produtividade]
+      required: [saudacao, audienciasHoje, avisosAbertos, contadores, prazosDuasSemanas, minhasPendentes, tarefas, avisos, produtividade]
       properties:
         saudacao: { type: string, description: "Bom dia/Boa tarde/Boa noite + primeiro nome, no fuso de São Paulo" }
         proximaAudiencia:
@@ -1504,19 +1504,6 @@ components:
               id: { type: string, format: uuid }
               inicio: { type: string, format: date-time }
               titulo: { type: string }
-        prazosFatais:
-          type: array
-          description: "tarefas não concluídas com prazo vencido ou em até 48 h; só as minhas para atendente; até 50"
-          maxItems: 50
-          items:
-            type: object
-            required: [tarefaId, titulo, prazo, vencido]
-            properties:
-              tarefaId: { type: string, format: uuid }
-              titulo: { type: string }
-              prazo: { type: string, format: date-time }
-              vencido: { type: boolean }
-              responsavel: { type: string, description: "primeiro nome; só para admin" }
         avisosAbertos: { type: integer, minimum: 0, description: "mesma conta do /v1/avisos/contagem" }
         processosParados:
           type: object
@@ -9862,7 +9849,7 @@ paths:
     get:
       operationId: verPainelJuridico
       summary: Próxima audiência, audiências de hoje, prazos fatais (48 h), avisos abertos e, só para admin, processos parados e produtividade da equipe (spec 049-B)
-      description: "Hoje em America/Sao_Paulo. Prazo fatal = tarefa não concluída com prazo vencido ou em até 48 h; o atendente vê só as próprias, o admin todas. processosParados, escritorio, produtividade.ranking e responsavel vêm ausentes para quem não é admin (o servidor nem calcula); o atendente vê só a própria linha da produtividade."
+      description: "Hoje em America/Sao_Paulo. Prazo fatal = tarefa não concluída com prazo vencido ou em até 48 h; o atendente vê só as próprias, o admin todas. processosParados, escritorio e produtividade.ranking vêm ausentes para quem não é admin (o servidor nem calcula); o atendente vê só a própria linha da produtividade."
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -9911,7 +9898,7 @@ paths:
       x-auth: sessao
       x-papel: admin
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: recado do admin para a pessoa; decisão humana (spec 049, Agente integrado)

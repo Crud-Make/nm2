@@ -16,7 +16,7 @@ import (
 
 // corpo-max do contrato (x-limites) do POST e do PATCH dos lembretes.
 const (
-	corpoMaxCriar  = 1024
+	corpoMaxCriar  = 4096
 	corpoMaxStatus = 256
 )
 
