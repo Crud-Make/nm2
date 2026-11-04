@@ -79,3 +79,81 @@ UPDATE assinaturas_candidato
 SET decisao = @decisao, decidido_por = @decidido_por, decidido_em = now()
 WHERE tenant_id = @tenant_id AND candidato_id = @candidato_id AND decisao = 'pendente'
 RETURNING *;
+
+-- Spec 048 partes b e c.
+
+-- Muda o status só se ainda está num dos esperados (ex.: agendar de registrado ou agendado); sem linha → 409.
+-- name: MudarStatusCandidatoDe :one
+UPDATE candidatos SET status = @novo, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND status = ANY(@esperados::text[])
+RETURNING *;
+
+-- name: CriarEntrevista :one
+INSERT INTO entrevistas (tenant_id, candidato_id, inicio, fim, link_reuniao, tarefa_id, criado_por)
+VALUES (@tenant_id, @candidato_id, @inicio, @fim, @link_reuniao, sqlc.narg(tarefa_id), sqlc.narg(criado_por))
+RETURNING *;
+
+-- name: AcharEntrevista :one
+SELECT * FROM entrevistas WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ListarEntrevistasCandidato :many
+SELECT * FROM entrevistas WHERE tenant_id = @tenant_id AND candidato_id = @candidato_id
+ORDER BY inicio DESC, id DESC;
+
+-- Nova transcrição zera a avaliação: ela valia para o texto anterior.
+-- name: GravarTranscricao :one
+UPDATE entrevistas
+SET transcricao = @transcricao, avaliacao = NULL, nota_geral = NULL, situacao_avaliacao = 'pendente'
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING *;
+
+-- Pedido de avaliação: só com transcrição gravada; o job grava o resultado com GravarAvaliacao.
+-- name: MarcarAvaliacaoPendente :one
+UPDATE entrevistas SET avaliacao = NULL, nota_geral = NULL, situacao_avaliacao = 'pendente'
+WHERE tenant_id = @tenant_id AND id = @id AND transcricao IS NOT NULL
+RETURNING *;
+
+-- Resultado da IA (pronta com avaliação e nota; falhou com os dois nulos); depois de pronta não regrava (job roda duas vezes).
+-- name: GravarAvaliacao :one
+UPDATE entrevistas
+SET avaliacao = sqlc.narg(avaliacao), nota_geral = sqlc.narg(nota_geral), situacao_avaliacao = @situacao
+WHERE tenant_id = @tenant_id AND id = @id AND situacao_avaliacao IN ('pendente', 'falhou')
+RETURNING *;
+
+-- Nota da última avaliação pronta de cada candidato da página da lista (uma query, sem for).
+-- name: NotasCandidatos :many
+SELECT DISTINCT ON (candidato_id) candidato_id, nota_geral::numeric AS nota_geral FROM entrevistas
+WHERE tenant_id = @tenant_id AND candidato_id = ANY(@candidato_ids::uuid[]) AND situacao_avaliacao = 'pronta'
+ORDER BY candidato_id, inicio DESC, id DESC;
+
+-- Convite repetido não cria outro: sem linha, o caso de uso lê o existente com AcharConvite.
+-- name: CriarConvite :one
+INSERT INTO convites_entrevista (tenant_id, entrevista_id, template)
+VALUES (@tenant_id, @entrevista_id, @template)
+ON CONFLICT (tenant_id, entrevista_id) DO NOTHING
+RETURNING *;
+
+-- name: AcharConvite :one
+SELECT * FROM convites_entrevista WHERE tenant_id = @tenant_id AND entrevista_id = @entrevista_id;
+
+-- name: MarcarConviteEnviado :one
+UPDATE convites_entrevista SET situacao = 'enviado', mensagem_id_meta = @mensagem_id_meta, enviado_em = now(), motivo = NULL
+WHERE tenant_id = @tenant_id AND entrevista_id = @entrevista_id AND situacao = 'na_fila'
+RETURNING *;
+
+-- name: MarcarConviteFalhou :one
+UPDATE convites_entrevista SET situacao = 'falhou', motivo = @motivo
+WHERE tenant_id = @tenant_id AND entrevista_id = @entrevista_id AND situacao = 'na_fila'
+RETURNING *;
+
+-- Convites das entrevistas do candidato, para o detalhe sem uma query por entrevista.
+-- name: ListarConvitesCandidato :many
+SELECT ce.* FROM convites_entrevista ce
+JOIN entrevistas e ON e.tenant_id = ce.tenant_id AND e.id = ce.entrevista_id
+WHERE ce.tenant_id = @tenant_id AND e.candidato_id = @candidato_id;
+
+-- Convite que falhou volta à fila com o template do novo pedido; enviado ou na_fila não muda (cenário 16).
+-- name: ReabrirConvite :one
+UPDATE convites_entrevista SET situacao = 'na_fila', motivo = NULL, template = @template
+WHERE tenant_id = @tenant_id AND entrevista_id = @entrevista_id AND situacao = 'falhou'
+RETURNING *;

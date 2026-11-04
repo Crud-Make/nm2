@@ -1795,6 +1795,7 @@ components:
         status: { $ref: "#/components/schemas/StatusCandidato" }
         assinatura: { type: string, enum: [pendente, aceita, recusada] }
         fotoEnviada: { type: boolean }
+        notaGeral: { type: number, minimum: 0, maximum: 10, description: "da última avaliação pronta; ausente sem avaliação" }
         criadoEm: { type: string, format: date-time }
     CandidatoDetalhe:
       allOf:
@@ -1805,6 +1806,7 @@ components:
             fotoUrl: { type: string, description: "rota logada que serve a foto (só o tenant)" }
             decididoEm: { type: string, format: date-time }
             linkExpiraEm: { type: string, format: date-time }
+            entrevistas: { type: array, items: { $ref: "#/components/schemas/Entrevista" }, description: "mais recente primeiro" }
     CandidatoCriado:
       allOf:
         - { $ref: "#/components/schemas/Candidato" }
@@ -1813,6 +1815,43 @@ components:
           properties:
             link: { type: string, description: "caminho /interview/{token}; só aparece aqui, uma vez" }
             linkExpiraEm: { type: string, format: date-time }
+    AvaliacaoEntrevista:
+      type: object
+      description: Sugestão da IA (spec 048 regra 6); nunca decide sozinha
+      properties:
+        notaGeral: { type: number, minimum: 0, maximum: 10 }
+        comunicacao: { type: number, minimum: 0, maximum: 10 }
+        conhecimentoTecnico: { type: number, minimum: 0, maximum: 10 }
+        postura: { type: number, minimum: 0, maximum: 10 }
+        adequacaoVaga: { type: number, minimum: 0, maximum: 10 }
+        pontosFortes: { type: array, items: { type: string } }
+        pontosFracos: { type: array, items: { type: string } }
+        recomendacao: { type: string, enum: [contratar, considerar, nao_recomendado] }
+        resumo: { type: string }
+        perguntasNaoRespondidas: { type: array, items: { type: string } }
+    ConviteEntrevista:
+      type: object
+      required: [situacao]
+      properties:
+        situacao: { type: string, enum: [na_fila, enviado, falhou] }
+        motivo: { type: string, description: "só em falhou, sem dado pessoal" }
+        enviadoEm: { type: string, format: date-time }
+    Entrevista:
+      type: object
+      required: [id, candidatoId, inicio, fim, linkReuniao, temTranscricao, situacaoAvaliacao, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        candidatoId: { type: string, format: uuid }
+        inicio: { type: string, format: date-time }
+        fim: { type: string, format: date-time }
+        inicioPorExtenso: { type: string, description: "em America/Sao_Paulo, vindo do servidor" }
+        linkReuniao: { type: string }
+        tarefaId: { type: string, format: uuid }
+        temTranscricao: { type: boolean }
+        situacaoAvaliacao: { type: string, enum: [pendente, pronta, falhou], description: "pendente também antes de pedir a avaliação" }
+        avaliacao: { $ref: "#/components/schemas/AvaliacaoEntrevista" }
+        convite: { $ref: "#/components/schemas/ConviteEntrevista" }
+        criadoEm: { type: string, format: date-time }
     CandidatoPublico:
       type: object
       required: [nome, vaga, fotoEnviada]
@@ -10284,6 +10323,150 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409": { description: "Já decidido", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/candidatos/{id}/entrevistas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: agendarEntrevista
+      summary: Agenda a entrevista (link da reunião informado à mão) e cria a tarefa do responsável na mesma transação
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 2048 }
+      x-externos: []
+      x-agente: { ferramenta: agendar_entrevista, autonomia: executar, descricao: "Marca a entrevista do candidato registrado no horário combinado, com o link da reunião (https)", evento: entrevista.agendada.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inicio, fim, linkReuniao]
+              additionalProperties: false
+              properties:
+                inicio: { type: string, format: date-time }
+                fim: { type: string, format: date-time, description: "depois do início" }
+                linkReuniao: { type: string, maxLength: 500, pattern: "^https://" }
+            example: { inicio: "2026-11-10T14:00:00-03:00", fim: "2026-11-10T14:30:00-03:00", linkReuniao: "https://meet.google.com/abc-defg-hij" }
+      responses:
+        "201":
+          description: Agendada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entrevista" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Candidato não está registrado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/entrevistas/{id}/transcricao:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: gravarTranscricao
+      summary: Grava a transcrição (texto colado ou .txt/.vtt) e passa o candidato a entrevistado
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 212992 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o texto vem da pessoa que entrevistou
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transcricao]
+              additionalProperties: false
+              properties:
+                transcricao: { type: string, maxLength: 204800, description: "texto colado ou conteúdo do .txt/.vtt lido no navegador; vazio ou só espaços = 422" }
+            example: { transcricao: "Entrevistador: Conte da sua experiência..." }
+      responses:
+        "200":
+          description: Gravada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entrevista" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Candidato não está agendado nem entrevistado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/entrevistas/{id}/avaliacao:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: avaliarEntrevista
+      summary: Põe a avaliação da transcrição pela IA na fila (sugestão; não muda o status do candidato)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/h por tenant", corpo-max: 0 }
+      x-externos: [anthropic]
+      x-agente: { ferramenta: avaliar_entrevista, autonomia: executar, descricao: "Pede à IA a avaliação da entrevista transcrita e devolve as notas e a recomendação para a equipe decidir", evento: entrevista.avaliada.v1 }
+      responses:
+        "202":
+          description: Na fila (situacaoAvaliacao pendente)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entrevista" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Sem transcrição gravada", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/entrevistas/{id}/convite:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: convidarParaEntrevista
+      summary: Envia o convite por template da Meta (nome, data por extenso em America/Sao_Paulo, link); idempotente por entrevista
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 512 }
+      x-externos: [meta-whatsapp]
+      x-agente: { ferramenta: convidar_para_entrevista, autonomia: executar, descricao: "Envia ao candidato o convite da entrevista agendada pelo template aprovado (nunca texto livre)", evento: nenhum }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [template]
+              additionalProperties: false
+              properties:
+                template: { type: string, maxLength: 512, description: "nome de um template aprovado (spec 009) com 3 variáveis: nome, data por extenso, link" }
+            example: { template: convite_entrevista }
+      responses:
+        "202":
+          description: Convite na fila, ou já enviado antes para esta entrevista (mesma resposta, sem reenvio)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConviteEntrevista" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Template inexistente ou não aprovado; o detalhe orienta a criar o template (spec 009)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }

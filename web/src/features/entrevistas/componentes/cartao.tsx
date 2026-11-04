@@ -1,5 +1,6 @@
 import { cn } from "cn";
 
+import { nota } from "../formatacao";
 import type { Candidato } from "../rotulos";
 import { STATUS, classeDoStatus } from "../rotulos";
 
@@ -17,6 +18,11 @@ export function Cartao({ candidato, aoAbrir }: { candidato: Candidato; aoAbrir: 
         <span className="block truncate text-sm text-muted-foreground">{candidato.vaga}</span>
         <span className="block truncate text-xs text-muted-foreground">{contato}</span>
       </span>
+      {candidato.notaGeral !== undefined && (
+        <span className="shrink-0 text-sm tabular-nums" aria-label="Nota geral">
+          {nota(candidato.notaGeral)}
+        </span>
+      )}
       <span
         className={cn(
           "shrink-0 rounded-lg border px-2 py-0.5 text-xs",
