@@ -10428,7 +10428,7 @@ paths:
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
       x-externos: []
       x-agente: nao
-      x-agente-motivo: dado pessoal visto pela equipe; o agente lê a análise em ver_candidato
+      x-agente-motivo: dado pessoal visto só pela equipe
       responses:
         "200":
           description: A imagem, com nosniff
