@@ -8,6 +8,7 @@ import { diaDe, inicioDoDia, proximoMes, somarDias } from "../datas";
 import { FiltrosDasAudiencias, type Filtros, type Vista } from "./filtros-das-audiencias";
 import { Icone } from "./icones";
 import { ListaPorDia, ProximaAudiencia } from "./lista-por-dia";
+import { ImportarPauta, PAUTA_RECEBIDA } from "./importar-pauta";
 import { NovaAudiencia } from "./nova-audiencia";
 import { NumerosDoTopo } from "./numeros-do-topo";
 import { VistaDoMes } from "./vista-do-mes";
@@ -24,8 +25,24 @@ function periodo(vista: Vista, mes: string, dia?: string): Pick<FiltrosDaApi, "d
   return {};
 }
 
+type Janela = "nova" | "pauta";
+
+function Janelas(p: {
+  aberta?: Janela;
+  aoFechar: () => void;
+  aoConcluir: (aviso: string) => void;
+}) {
+  if (p.aberta === "pauta") {
+    return <ImportarPauta aoFechar={p.aoFechar} aoEnviar={() => p.aoConcluir(PAUTA_RECEBIDA)} />;
+  }
+  if (p.aberta === "nova") {
+    return <NovaAudiencia aoFechar={p.aoFechar} aoCadastrar={() => p.aoConcluir(CADASTRADA)} />;
+  }
+  return null;
+}
+
 function Cabecalho() {
-  const [novaAberta, setNovaAberta] = useState(false);
+  const [aberta, setAberta] = useState<Janela>();
   const [aviso, setAviso] = useState<string>();
   return (
     <header className="space-y-3">
@@ -37,10 +54,10 @@ function Cabecalho() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variante="contorno" disabled title="Importar pauta: ainda não disponível">
+          <Button variante="contorno" onClick={() => setAberta("pauta")}>
             Importar pauta
           </Button>
-          <Button className="gap-1.5" onClick={() => setNovaAberta(true)}>
+          <Button className="gap-1.5" onClick={() => setAberta("nova")}>
             <Icone nome="mais" /> Nova Audiência
           </Button>
         </div>
@@ -51,15 +68,14 @@ function Cabecalho() {
           {aviso}
         </p>
       )}
-      {novaAberta && (
-        <NovaAudiencia
-          aoFechar={() => setNovaAberta(false)}
-          aoCadastrar={() => {
-            setNovaAberta(false);
-            setAviso(CADASTRADA);
-          }}
-        />
-      )}
+      <Janelas
+        aberta={aberta}
+        aoFechar={() => setAberta(undefined)}
+        aoConcluir={(texto) => {
+          setAberta(undefined);
+          setAviso(texto);
+        }}
+      />
     </header>
   );
 }

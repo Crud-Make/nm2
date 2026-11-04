@@ -19,6 +19,20 @@ export const audienciaDeExemplo: AudienciaDaLista = {
 
 export const detalheDeExemplo: AudienciaDetalhe = {
   ...audienciaDeExemplo,
+  acordo: {
+    possuiProposta: null,
+    clienteAutorizaNegociacao: null,
+    valorMinimo: null,
+    valorMaximo: null,
+    observacoes: null,
+  },
+  posAudiencia: {
+    resultado: null,
+    houveAcordo: null,
+    proximaProvidencia: null,
+    prazoProximaProvidencia: null,
+    observacoes: null,
+  },
   barema: [
     {
       id: "0192b6a0-0000-7000-8000-0000000000b1",

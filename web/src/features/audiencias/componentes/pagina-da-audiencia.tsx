@@ -8,9 +8,13 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 import { useAudiencia } from "../api/audiencias";
 import { DATA_POR_EXTENSO } from "../datas";
 import { CORES_DO_SEMAFORO, TIPOS, corDoPreparo, type AudienciaDetalhe } from "../rotulos";
+import { Acordo } from "./acordo";
+import { AnaliseEIa } from "./analise-e-ia";
 import { Barema } from "./barema";
 import { DadosDaAudiencia } from "./dados-da-audiencia";
+import { Documentos } from "./documentos";
 import { Icone } from "./icones";
+import { PosAudiencia } from "./pos-audiencia";
 
 const ABAS = [
   { id: "preparacao", rotulo: "Preparação" },
@@ -59,6 +63,19 @@ function Cabecalho({ a }: { a: AudienciaDetalhe }) {
   );
 }
 
+function ConteudoDaAba({ aba, a }: { aba: Aba; a: AudienciaDetalhe }) {
+  if (aba === "preparacao") return <Barema a={a} />;
+  if (aba === "acordo") return <Acordo id={a.id} acordo={a.acordo} />;
+  if (aba === "documentos") return <Documentos />;
+  if (aba === "ia") return <AnaliseEIa tipo={a.tipo} />;
+  if (aba === "pos") return <PosAudiencia id={a.id} pos={a.posAudiencia} />;
+  return (
+    <p className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
+      Ainda não disponível.
+    </p>
+  );
+}
+
 function Abas({ a }: { a: AudienciaDetalhe }) {
   const [aba, setAba] = useState<Aba>("preparacao");
   return (
@@ -84,13 +101,7 @@ function Abas({ a }: { a: AudienciaDetalhe }) {
         ))}
       </div>
       <div role="tabpanel" className="pt-4">
-        {aba === "preparacao" ? (
-          <Barema a={a} />
-        ) : (
-          <p className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
-            Ainda não disponível.
-          </p>
-        )}
+        <ConteudoDaAba aba={aba} a={a} />
       </div>
     </div>
   );

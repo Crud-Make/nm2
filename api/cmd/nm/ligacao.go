@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/audiencia"
 	"github.com/Crud-Make/nm2/api/internal/ligacao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
@@ -20,10 +21,11 @@ import (
 
 // montarLigacao liga o parecer de ligação (spec 050): áudio cifrado no MIDIA_DIR (decisão 008), transcrição pela
 // chave da OpenAI da Central (decisão 018, spec 025), parecer pelo provedor do agente (decisão 010) no teto (spec 023).
-func montarLigacao(cfg config.Config, pool *pgxpool.Pool, modelo ia.Modelo, f *chaves.Fonte) (*ligacao.Servico, error) {
+// A pauta da audiência (spec 033-D) usa a mesma cifra e o mesmo MIDIA_DIR.
+func montarLigacao(cfg config.Config, pool *pgxpool.Pool, modelo ia.Modelo, f *chaves.Fonte) (*ligacao.Servico, *audiencia.Pautas, error) {
 	c, err := cifra.New(cfg.ChaveCifra)
 	if err != nil {
-		return nil, fmt.Errorf("cifra da ligação: %w", err)
+		return nil, nil, fmt.Errorf("cifra da ligação: %w", err)
 	}
 	// Sem Client.Timeout: o prazo é por chamada, pelo contexto (transcricao.PrazoChamada).
 	s, err := ligacao.New(pool, c, cfg.MidiaDir, ligacao.IA{
@@ -40,7 +42,11 @@ func montarLigacao(cfg config.Config, pool *pgxpool.Pool, modelo ia.Modelo, f *c
 		},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("montar ligação: %w", err)
+		return nil, nil, fmt.Errorf("montar ligação: %w", err)
 	}
-	return s, nil
+	p, err := audiencia.NovoPautas(pool, c, cfg.MidiaDir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("montar pautas: %w", err)
+	}
+	return s, p, nil
 }

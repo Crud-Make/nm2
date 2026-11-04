@@ -286,3 +286,54 @@ ORDER BY data_hora, id;
 SELECT count(*) FROM audiencias
 WHERE tenant_id = sqlc.arg(tenant_id) AND status = 'realizada'
   AND data_hora >= sqlc.arg(de)::timestamptz AND data_hora < sqlc.arg(ate)::timestamptz;
+
+-- name: SalvarAcordo :one
+-- Aba Acordo (033-C, itens 21 e 22): grava tudo o que veio; null é "não informado". O CHECK da 0114 segura mín ≤ máx.
+UPDATE audiencias SET
+    possui_proposta_acordo      = sqlc.narg(possui_proposta)::boolean,
+    cliente_autoriza_negociacao = sqlc.narg(cliente_autoriza)::boolean,
+    valor_minimo_acordo         = sqlc.narg(valor_minimo)::numeric,
+    valor_maximo_acordo         = sqlc.narg(valor_maximo)::numeric,
+    observacoes_acordo          = sqlc.narg(observacoes)::text,
+    atualizado_em               = now()
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING possui_proposta_acordo, cliente_autoriza_negociacao, valor_minimo_acordo, valor_maximo_acordo, observacoes_acordo;
+
+-- name: SalvarPosAudiencia :one
+-- Aba Pós-Audiência (033-C, item 23): não toca no status (A DEFINIR 2).
+UPDATE audiencias SET
+    resultado                 = sqlc.narg(resultado)::text,
+    houve_acordo              = sqlc.narg(houve_acordo)::boolean,
+    proxima_providencia       = sqlc.narg(proxima_providencia)::text,
+    prazo_proxima_providencia = sqlc.narg(prazo)::date,
+    observacoes_pos           = sqlc.narg(observacoes)::text,
+    atualizado_em             = now()
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING resultado, houve_acordo, proxima_providencia, prazo_proxima_providencia, observacoes_pos;
+
+-- name: CriarPauta :one
+-- Pauta importada (033-D, item 25). Repetir a chave devolve a já criada; arquivo_id diferente do enviado é repetição.
+INSERT INTO pautas_audiencia (tenant_id, sistema, mes_referencia, arquivo_id, nome_arquivo, tamanho,
+                              chave_idempotencia, enviada_por)
+VALUES (@tenant_id, @sistema, @mes_referencia, @arquivo_id, @nome_arquivo, @tamanho,
+        sqlc.narg(chave_idempotencia), @enviada_por)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
+    DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING id, arquivo_id;
+
+-- name: ListarPautas :many
+-- As 10 mais recentes do escritório, com quem enviou num join.
+SELECT p.id, p.sistema, p.mes_referencia, p.nome_arquivo, p.tamanho, p.status, p.enviada_por, p.criada_em,
+       u.nome AS enviada_por_nome
+FROM pautas_audiencia p
+JOIN usuarios u ON u.tenant_id = p.tenant_id AND u.id = p.enviada_por
+WHERE p.tenant_id = @tenant_id
+ORDER BY p.criada_em DESC, p.id DESC
+LIMIT 10;
+
+-- name: VerPauta :one
+SELECT p.id, p.sistema, p.mes_referencia, p.nome_arquivo, p.tamanho, p.status, p.enviada_por, p.criada_em,
+       u.nome AS enviada_por_nome
+FROM pautas_audiencia p
+JOIN usuarios u ON u.tenant_id = p.tenant_id AND u.id = p.enviada_por
+WHERE p.tenant_id = @tenant_id AND p.id = @id;
