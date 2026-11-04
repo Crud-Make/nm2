@@ -6,10 +6,16 @@ import { chaves } from "./chaves";
 
 const ROTA = "/v1/eventos";
 
-// o servidor manda {tipo, conversaId} (decisão 005: zod na borda do SSE)
+// o servidor manda {tipo, conversaId}; chat.digitando e chat.presenca trazem usuarioId
+// (decisões 005, zod na borda do SSE, e 016)
 const esquemaDoAviso = z
-  .object({ tipo: z.string(), conversaId: z.string().nullish() })
-  .refine((aviso) => aviso.tipo === "movimentacao.recebida.v1" || (aviso.conversaId ?? "") !== "");
+  .object({ tipo: z.string(), conversaId: z.string().nullish(), usuarioId: z.string().nullish() })
+  .refine(
+    (aviso) =>
+      aviso.tipo === "movimentacao.recebida.v1" ||
+      aviso.tipo === "chat.presenca" ||
+      (aviso.conversaId ?? "") !== "",
+  );
 
 type Aviso = z.infer<typeof esquemaDoAviso>;
 
@@ -24,7 +30,25 @@ function lerAviso(dado: unknown): Aviso | undefined {
   }
 }
 
+// presença e digitando não gravam nada: não há o que reler, só a marca na memória da tela.
+// As chaves são as do chat (["chat", ...]); a caixa não importa a feature do chat.
+function aplicarPresenca(queryClient: QueryClient, aviso: Aviso): boolean {
+  const usuario = aviso.usuarioId ?? "";
+  if (aviso.tipo === "chat.presenca") {
+    void queryClient.invalidateQueries({ queryKey: ["chat", "online"] });
+    return true;
+  }
+  if (aviso.tipo !== "chat.digitando") return false;
+  if (usuario === "" || aviso.conversaId == null) return true;
+  queryClient.setQueryData<Record<string, number>>(
+    ["chat", "digitando", aviso.conversaId],
+    (antes) => ({ ...antes, [usuario]: Date.now() }),
+  );
+  return true;
+}
+
 function aplicarAviso(queryClient: QueryClient, aviso: Aviso) {
+  if (aplicarPresenca(queryClient, aviso)) return;
   // decisão 016: a caixa ignora chat.*; o chat relê pela API e o aviso não traz texto
   if (aviso.tipo.startsWith("chat.")) {
     void queryClient.invalidateQueries({ queryKey: ["chat"] });
