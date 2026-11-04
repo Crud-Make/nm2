@@ -35,3 +35,15 @@ export function mensagemDaDecisao(erro: unknown): string {
   }
   return "Não foi possível registrar a decisão. Tente de novo.";
 }
+
+// title do Problem Details quando o servidor explica (409 do convite orienta a criar o template)
+export function mensagemDaAcao(erro: unknown, padrao: string): string {
+  if (
+    erro instanceof ErroDaApi &&
+    erro.titulo !== undefined &&
+    [403, 409, 413, 422, 429].includes(erro.status)
+  ) {
+    return erro.titulo;
+  }
+  return padrao;
+}
