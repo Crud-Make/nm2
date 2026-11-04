@@ -36,6 +36,9 @@ export function TriagemDeContatos({ aoVerConversa, aoAvisar }: Props) {
   }
   if (fila.isError) return <FalhaDaFila aoTentar={() => void fila.refetch()} />;
   const { itens, total } = fila.data;
+  // a fila encolheu (classificou o último da página): volta para a última página que existe
+  const ultima = Math.max(1, Math.ceil(total / POR_PAGINA));
+  if (!fila.isPlaceholderData && pagina > ultima) setPagina(ultima);
   return (
     <section aria-label="Triagem" className="flex flex-col gap-3 rounded-lg border bg-card p-3">
       <Resumo total={total} aberta={aberta} aoAlternar={() => setAberta((v) => !v)} />
