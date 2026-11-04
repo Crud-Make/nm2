@@ -24,6 +24,24 @@ function montar(admin: boolean) {
 
 const ID = (n: number) => `0199a1f0-0000-7000-8000-00000000000${n}`;
 
+const dias = Array.from({ length: 14 }, (_, i) => ({
+  data: `2026-11-${String(3 + i).padStart(2, "0")}`,
+  fatais: i === 0 ? 1 : 0,
+  comuns: i === 2 ? 2 : 0,
+}));
+
+const tarefa = (
+  n: number,
+  titulo: string,
+  status: "pendente" | "concluida",
+  prazoFatal = false,
+) => ({
+  tarefaId: ID(n),
+  titulo,
+  status,
+  prazoFatal,
+});
+
 const atendente: PainelJuridico = {
   saudacao: "Bom dia, Ana",
   proximaAudiencia: {
@@ -33,21 +51,31 @@ const atendente: PainelJuridico = {
     titulo: "Perícia",
   },
   audienciasHoje: [{ id: ID(2), inicio: "2026-11-03T17:30:00Z", titulo: "Conciliação" }],
-  prazosFatais: [
-    { tarefaId: ID(3), titulo: "Contestação", prazo: "2026-11-02T12:00:00Z", vencido: true },
-  ],
-  avisosAbertos: 4,
+  prazosFatais: [],
+  avisosAbertos: 1,
+  contadores: { finalizadas: 5, pendentes: 2, prazoFatal: 1 },
+  prazosDuasSemanas: dias,
+  minhasPendentes: [tarefa(3, "Contestação", "pendente", true)],
+  tarefas: [tarefa(3, "Contestação", "pendente", true), tarefa(7, "Recurso", "concluida")],
+  avisos: [{ id: ID(8), titulo: "Recesso forense", gravidade: "critico" }],
+  produtividade: {
+    porPessoa: [],
+    audienciasRealizadas: 3,
+    concluidasPorDia: [{ data: "2026-11-02", total: 4 }],
+    peticoesPorPessoa: [{ nome: "Ana", total: 2 }],
+  },
 };
 
 const admin: PainelJuridico = {
   ...atendente,
-  processosParados: {
-    total: 7,
-    lista: [{ processoId: ID(4), numero: "0001234-56.2026", diasParado: 41 }],
+  escritorio: {
+    processosParados: 7,
+    audienciasHoje: 1,
+    topColaborador: { nome: "Bruno", concluidas: 9, total: 10 },
   },
   produtividade: {
-    audienciasRealizadas: 3,
-    porPessoa: [{ usuarioId: ID(5), nome: "Bruno", tarefasConcluidas: 9 }],
+    ...atendente.produtividade,
+    ranking: [{ nome: "Bruno", concluidas: 9, total: 10 }],
   },
 };
 
@@ -68,36 +96,56 @@ function responder(corpo: PainelJuridico, lembretes: Lembrete[] = []) {
 }
 
 describe("Painel Jurídico", () => {
-  it("atendente vê audiência, prazos e avisos, sem parados nem produtividade", async () => {
+  it("atendente vê audiência, números, prazos, tarefas e avisos, sem o painel do escritório", async () => {
     responder(atendente);
     montar(false);
     expect(await screen.findByText("Bom dia, Ana")).toBeTruthy();
     expect(screen.getByText("em 2 dias")).toBeTruthy();
     expect(screen.getByText("Conciliação")).toBeTruthy();
+    expect(screen.getByText("Tarefas finalizadas")).toBeTruthy();
+    expect(screen.getByText("3 tarefas com prazo · 1 fatal")).toBeTruthy();
     expect(screen.getByText("Contestação")).toBeTruthy();
-    expect(screen.getByText("Vencido")).toBeTruthy();
-    expect(screen.getByText("4")).toBeTruthy();
-    expect(screen.queryByText("Processos parados")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Produtividade" })).toBeNull();
+    expect(screen.getByText("Recesso forense")).toBeTruthy();
+    expect(screen.queryByText("Visão do administrador")).toBeNull();
+    expect(screen.queryByText("Painel do Escritório")).toBeNull();
     expect(screen.queryByRole("button", { name: "Novo lembrete" })).toBeNull();
     expect(await screen.findByText("Nenhum lembrete para você.")).toBeTruthy();
   });
 
-  it("admin vê processos parados e a aba Produtividade", async () => {
+  it("cartão de número abre a Lista já filtrada", async () => {
+    responder(atendente);
+    montar(false);
+    fireEvent.click(await screen.findByRole("button", { name: /Tarefas finalizadas/ }));
+    expect(screen.getByRole("tab", { name: "Lista" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("Recurso")).toBeTruthy();
+    expect(screen.queryByText("Contestação")).toBeNull();
+  });
+
+  it("admin vê o selo, o painel do escritório e o ranking", async () => {
     responder(admin);
     montar(true);
-    expect(await screen.findByText("Processos parados")).toBeTruthy();
-    expect(screen.getByText("0001234-56.2026")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Produtividade" }));
-    expect(screen.getByText("Bruno")).toBeTruthy();
-    expect(screen.getByText("9 tarefas")).toBeTruthy();
+    expect(screen.getByText("Visão do administrador")).toBeTruthy();
+    expect(await screen.findByText("Painel do Escritório")).toBeTruthy();
+    expect(screen.getByText("Bruno (9/10)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Produtividade" }));
+    expect(screen.getByText("Petições produzidas")).toBeTruthy();
+    expect(screen.getByText("Ranking da equipe")).toBeTruthy();
+    expect(screen.getByText("9 concluídas")).toBeTruthy();
   });
 
   it("vazio diz que não há audiência nem prazo", async () => {
-    responder({ saudacao: "Boa noite", audienciasHoje: [], prazosFatais: [], avisosAbertos: 0 });
+    responder({
+      ...atendente,
+      proximaAudiencia: undefined,
+      audienciasHoje: [],
+      prazosDuasSemanas: dias.map((d) => ({ ...d, fatais: 0, comuns: 0 })),
+      minhasPendentes: [],
+      avisos: [],
+    });
     montar(false);
     expect(await screen.findByText("Nenhuma audiência marcada.")).toBeTruthy();
-    expect(screen.getByText("Nenhum prazo fatal.")).toBeTruthy();
+    expect(screen.getByText("Duas semanas sem prazo marcado. Nada vence por aqui.")).toBeTruthy();
+    expect(screen.getByText("Nenhuma tarefa pendente.")).toBeTruthy();
   });
 
   it("carregando mostra o esqueleto", () => {

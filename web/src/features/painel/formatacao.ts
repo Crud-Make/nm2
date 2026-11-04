@@ -229,3 +229,14 @@ export function diasQueFaltam(dias: number): string {
   if (dias === 1) return "amanhã";
   return `em ${dias} dias`;
 }
+
+// "AAAA-MM-DD" de um instante, no dia de São Paulo
+const DIA_SP = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
+export function diaEmSaoPaulo(instante: Date | string): string {
+  return DIA_SP.format(typeof instante === "string" ? new Date(instante) : instante);
+}
+
+export function diaCurto(iso: string): string {
+  const [, mes, dia] = iso.slice(0, 10).split("-");
+  return `${dia}/${mes}`;
+}
