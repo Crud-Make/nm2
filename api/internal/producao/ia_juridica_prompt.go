@@ -28,7 +28,8 @@ func pedidoIAJuridica(p Pergunta, tarja Tarjador) ia.Pedido {
 		if m.Papel == ia.PapelAssistente {
 			papel = ia.PapelAssistente
 		}
-		msgs = append(msgs, ia.Mensagem{Papel: papel, Texto: m.Texto})
+		// A fala da assistente volta com o dado real (Devolver); tarjar de novo para não vazar o anexo no turno seguinte.
+		msgs = append(msgs, ia.Mensagem{Papel: papel, Texto: tarja.Tarjar(m.Texto)})
 	}
 	var volatil string
 	if anexo := cortar(p.Anexo, maxAnexo); strings.TrimSpace(anexo) != "" {

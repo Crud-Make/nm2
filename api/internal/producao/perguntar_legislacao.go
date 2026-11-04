@@ -120,7 +120,7 @@ func (f *Fundamentador) responder(ctx context.Context, tenant pgtype.UUID, pergu
 	ctxIA, cancelar := context.WithTimeout(ctx, prazoFundamentar)
 	defer cancelar()
 	r, err := f.modelo.Conversar(ctxIA, pedidoFundamentacao(pergunta, artigos))
-	f.teto.Somar(ctx, tenant, r.Uso.CustoCentavos)
+	f.teto.Somar(context.WithoutCancel(ctx), tenant, r.Uso.CustoCentavos)
 	// Registro de uso sem texto (spec 034, "Dados"): só tokens e custo.
 	slog.InfoContext(ctx, "fundamentacao_uso_ia", "tenant_id", tenant.String(), "tokens_entrada", r.Uso.Entrada,
 		"tokens_saida", r.Uso.Saida, "custo_centavos", r.Uso.CustoCentavos, "ok", err == nil)

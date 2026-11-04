@@ -85,6 +85,18 @@ func TestIAJuridica_AnonimizaAnexoEDevolveTextoReal(t *testing.T) {
 	}
 }
 
+// A resposta anterior volta com o dado real; reenviada no histórico, sai tarjada de novo.
+func TestIAJuridica_HistoricoSaiTarjado(t *testing.T) {
+	c := novoCenarioIA(t, false, iateste.Texto("ok"))
+	corpo := `{"pergunta":"E o prazo?","historico":[{"papel":"assistente","texto":"O CPF 529.982.247-25 consta no anexo."}]}`
+	if status, m := c.perguntar(t, "a", corpo); status != http.StatusOK {
+		t.Fatalf("status %d, %v", status, m)
+	}
+	if txt := c.modelo.Pedidos()[0].Mensagens[0].Texto; strings.Contains(txt, "529.982.247-25") {
+		t.Fatalf("histórico saiu sem tarja: %q", txt)
+	}
+}
+
 func TestIAJuridica_PerguntaVaziaNaoChamaIA(t *testing.T) {
 	c := novoCenarioIA(t, false)
 	status, m := c.perguntar(t, "a", `{"pergunta":"   "}`)
