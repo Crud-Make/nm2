@@ -158,7 +158,7 @@ Rotas novas em `contrato/openapi.yaml`, todas `x-auth: sessao`, `x-tenant: sessa
 | Ligar/desligar contato | `PUT`/`DELETE /v1/clientes/{id}/contatos/{contatoId}` | `lead_id` | B |
 | Modelos de barema | `GET`/`POST /v1/modelos-barema`, `PATCH`/`DELETE /v1/modelos-barema/{id}` (`x-papel: admin` na escrita) | `useBaremaTemplates` e mutações | C |
 | Barema da pasta | `GET /v1/clientes/{id}/barema`, `POST /v1/clientes/{id}/barema` (modelo) | `useClienteBarema`, `useAtribuirBarema` | C |
-| Marcar item | `PATCH /v1/itens-barema/{id}` (`x-agente`) | `useToggleBaremaItem` | C |
+| Marcar item | `PATCH /v1/itens-barema/{id}` (sem agente: `x-agente: nao`, decisão do Thiago em 04/11) | `useToggleBaremaItem` | C |
 | Anexos | `GET`/`POST /v1/clientes/{id}/anexos` (multipart, opcional `itemBaremaId`), `PATCH`/`DELETE /v1/anexos-cliente/{id}`, `GET /v1/anexos-cliente/{id}/arquivo` | `useClienteAnexos`, `useGuardarDocumento`, bucket `cliente-anexos` | D |
 | Processos do cliente | `GET /v1/processos?cliente={id}` (filtro novo na rota da 026) | `useProcessos` + filtro na tela | E |
 
