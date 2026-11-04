@@ -13,12 +13,13 @@ import {
 import { FaixaDeDistribuicao } from "./faixa-de-distribuicao";
 import { Icone } from "./icones";
 import { PainelDoContato } from "./painel/painel-do-contato";
-import type { Template } from "./painel/template";
+import type { Ligacoes, Template } from "./painel/template";
 import { QuadroDoFunil } from "./quadro-do-funil";
 
 interface Props {
   aoVerConversa: (conversaId: string) => void;
   template: Template;
+  ligacoes: Ligacoes;
 }
 
 type Mover = ReturnType<typeof useMoverEtapa>;
@@ -36,7 +37,7 @@ interface AvisoErro {
 
 type Aviso = AvisoOk | AvisoErro;
 
-export function TelaDoFunil({ aoVerConversa, template }: Props) {
+export function TelaDoFunil({ aoVerConversa, template, ligacoes }: Props) {
   const [busca, setBusca] = useState("");
   const termo = useDeferredValue(busca.trim().slice(0, 100));
   const quadro = useQuadro(termo);
@@ -61,6 +62,7 @@ export function TelaDoFunil({ aoVerConversa, template }: Props) {
         colunas={quadro.data.colunas}
         contatoId={aberto}
         template={template}
+        ligacoes={ligacoes}
         aoFechar={() => setAberto(null)}
         aoMover={(cartao, para, rotulo) => {
           setAberto(null);
@@ -176,6 +178,7 @@ interface PropsDoPainel {
   colunas: ColunaFunil[];
   contatoId: string | null;
   template: Template;
+  ligacoes: Ligacoes;
   aoFechar: () => void;
   aoMover: (cartao: CartaoFunil, para: string, rotulo: string) => void;
 }
@@ -191,6 +194,7 @@ function Painel(p: PropsDoPainel): ReactNode {
     <PainelDoContato
       contato={{ ...cartao, etapaRotulo: coluna.etapa.rotulo }}
       template={p.template}
+      ligacoes={p.ligacoes}
       aoFechar={p.aoFechar}
       aoMover={(para, rotulo) => p.aoMover(cartao, para, rotulo)}
     />

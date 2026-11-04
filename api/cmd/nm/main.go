@@ -29,6 +29,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
+	"github.com/Crud-Make/nm2/api/internal/ligacao"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
@@ -150,6 +151,7 @@ type modulos struct {
 	chaves       *chaves.Modulo
 	chaveCPF     contato.ChaveCPF
 	recrutamento *recrutamento.Servico
+	ligacoes     *ligacao.Servico
 }
 
 func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
@@ -169,6 +171,9 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 		return modulos{}, err
 	}
 	if m.recrutamento, err = montarRecrutamento(cfg, pool, m.modelo); err != nil {
+		return modulos{}, err
+	}
+	if m.ligacoes, err = montarLigacao(cfg, pool, m.modelo, m.chaves.Fonte()); err != nil {
 		return modulos{}, err
 	}
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
@@ -227,7 +232,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, m.minutas.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.arquivos.Rotas(usuarios.Validador(), fila)...)
 	rotas = append(rotas, m.base.Rotas(usuarios.Validador())...)
-	rotas = append(rotas, m.recrutamento.Rotas(usuarios.Validador())...)
+	rotas = append(rotas, append(m.recrutamento.Rotas(usuarios.Validador()), m.ligacoes.Rotas(usuarios.Validador())...)...)
 	rotas = append(rotas, m.chaves.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, montarBI(cfg, pool, m.modelo).Rotas(usuarios.Validador())...)
 	return &http.Server{
