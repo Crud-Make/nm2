@@ -20,6 +20,7 @@ interface Opcoes {
   aoSair?: () => void;
   tema?: Tema;
   aoMudarTema?: (tema: Tema) => void;
+  contadores?: Partial<Record<string, number>>;
 }
 
 function montar({
@@ -29,6 +30,7 @@ function montar({
   aoSair = () => {},
   tema = "claro",
   aoMudarTema = () => {},
+  contadores,
 }: Opcoes = {}) {
   const raiz = createRootRoute({
     component: () => (
@@ -45,6 +47,7 @@ function montar({
           aoMudarTema={aoMudarTema}
           aoSair={aoSair}
           saindo={false}
+          contadores={contadores}
         />
         <Outlet />
       </>
@@ -83,6 +86,24 @@ beforeEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+describe("Selo de não lidas do Chat (spec 041, item 27)", () => {
+  it("mostra as não lidas no Chat e esconde o selo sem nenhuma", async () => {
+    localStorage.setItem(CHAVE_AMBIENTE, "empresarial");
+    montar({ contadores: { chat: 3 } });
+    const chat = await screen.findByRole("link", { name: "Chat, 3 mensagens novas" });
+    expect(chat.textContent).toContain("3");
+    cleanup();
+    montar({ contadores: { chat: 120 } });
+    expect(
+      await screen.findByRole("link", { name: "Chat, mais de 99 mensagens novas" }),
+    ).toBeTruthy();
+    expect(screen.getByText("99+")).toBeTruthy();
+    cleanup();
+    montar({ contadores: { chat: 0 } });
+    expect(await screen.findByRole("link", { name: "Chat" })).toBeTruthy();
+  });
 });
 
 describe("Menu lateral do NM ONE", () => {

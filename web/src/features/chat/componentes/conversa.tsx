@@ -74,7 +74,7 @@ function Anteriores(p: { ocupado: boolean; aoCarregar: () => void }) {
   );
 }
 
-function Historico({ id, euId }: { id: string; euId: string }) {
+export function Historico({ id, euId }: { id: string; euId: string }) {
   const q = useMensagens(id);
   const fim = useRef<HTMLDivElement>(null);
   const paginas = q.data?.pages;
@@ -144,7 +144,7 @@ function useEscrever(id: string) {
   return { texto, setTexto, enviar, aoTeclar, aoEnviar };
 }
 
-function Escrever({ id }: { id: string }) {
+export function Escrever({ id }: { id: string }) {
   const { texto, setTexto, enviar, aoTeclar, aoEnviar } = useEscrever(id);
   return (
     <form onSubmit={aoEnviar} className="border-t p-3">
