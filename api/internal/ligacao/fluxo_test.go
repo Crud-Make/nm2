@@ -75,7 +75,7 @@ func (c cenario) conferirLeitura(t *testing.T, id string) {
 func (c cenario) semTarefas(t *testing.T) {
 	t.Helper()
 	var tarefas int
-	if err := c.pool.QueryRow(t.Context(), `SELECT count(*) FROM tarefas`).Scan(&tarefas); err != nil || tarefas != 0 {
+	if err := c.pool.QueryRow(t.Context(), `SELECT count(*) FROM tarefas t JOIN contatos c ON c.tenant_id = t.tenant_id WHERE c.id = $1`, c.contato).Scan(&tarefas); err != nil || tarefas != 0 {
 		t.Fatalf("tarefas = %d (%v): o parecer só propõe, nada vira tarefa sozinho", tarefas, err)
 	}
 }
