@@ -8950,7 +8950,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 20971520, tipos: "pdf, pelo conteúdo" }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 21037056, tipos: "pdf, pelo conteúdo" }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "só a equipe mexe em acordo, resultado e pauta (spec 033, ferramentas do agente)"

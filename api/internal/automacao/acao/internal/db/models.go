@@ -86,22 +86,32 @@ type AtendimentosMarcado struct {
 }
 
 type Audiencia struct {
-	ID                   pgtype.UUID
-	TenantID             pgtype.UUID
-	ClienteID            pgtype.UUID
-	ProcessoID           pgtype.UUID
-	NumeroProcessoManual pgtype.Text
-	Tipo                 string
-	DataHora             pgtype.Timestamptz
-	Local                pgtype.Text
-	Link                 pgtype.Text
-	Status               string
-	AdvogadoID           pgtype.UUID
-	ColaboradorID        pgtype.UUID
-	ChaveIdempotencia    pgtype.Text
-	CriadoPor            pgtype.UUID
-	CriadoEm             pgtype.Timestamptz
-	AtualizadoEm         pgtype.Timestamptz
+	ID                        pgtype.UUID
+	TenantID                  pgtype.UUID
+	ClienteID                 pgtype.UUID
+	ProcessoID                pgtype.UUID
+	NumeroProcessoManual      pgtype.Text
+	Tipo                      string
+	DataHora                  pgtype.Timestamptz
+	Local                     pgtype.Text
+	Link                      pgtype.Text
+	Status                    string
+	AdvogadoID                pgtype.UUID
+	ColaboradorID             pgtype.UUID
+	ChaveIdempotencia         pgtype.Text
+	CriadoPor                 pgtype.UUID
+	CriadoEm                  pgtype.Timestamptz
+	AtualizadoEm              pgtype.Timestamptz
+	PossuiPropostaAcordo      pgtype.Bool
+	ClienteAutorizaNegociacao pgtype.Bool
+	ValorMinimoAcordo         pgtype.Numeric
+	ValorMaximoAcordo         pgtype.Numeric
+	ObservacoesAcordo         pgtype.Text
+	Resultado                 pgtype.Text
+	HouveAcordo               pgtype.Bool
+	ProximaProvidencia        pgtype.Text
+	PrazoProximaProvidencia   pgtype.Date
+	ObservacoesPos            pgtype.Text
 }
 
 type Aviso struct {
@@ -1034,6 +1044,20 @@ type PareceresContato struct {
 	TokensEntrada int32
 	TokensSaida   int32
 	CriadoEm      pgtype.Timestamptz
+}
+
+type PautasAudiencium struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	Sistema           string
+	MesReferencia     pgtype.Date
+	ArquivoID         pgtype.UUID
+	NomeArquivo       string
+	Tamanho           int64
+	Status            string
+	ChaveIdempotencia pgtype.Text
+	EnviadaPor        pgtype.UUID
+	CriadaEm          pgtype.Timestamptz
 }
 
 type PosVendaContato struct {
