@@ -106,6 +106,7 @@ describe("Menu lateral do NM ONE", () => {
     expect(screen.getByRole("button", { name: "Mudar para o tema escuro" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Conexões" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Funil de Vendas" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Recebimentos" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Equipe" })).toBeNull();
     for (const nome of escondidos) expect(screen.queryByText(nome)).toBeNull();
   });
@@ -119,6 +120,7 @@ describe("Menu lateral do NM ONE", () => {
     expect(screen.getByRole("link", { name: "Funil de Vendas" })).toBeTruthy();
     expect(screen.getByText("Comercial")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Financeiro" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Recebimentos" })).toBeNull();
     expect(screen.getByRole("link", { name: "Chat" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Equipe" })).toBeTruthy();
     expect(screen.getByText("Gestão")).toBeTruthy();
