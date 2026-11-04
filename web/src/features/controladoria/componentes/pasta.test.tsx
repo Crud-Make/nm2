@@ -34,7 +34,7 @@ function montar(handlers: HttpHandler[]) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDaPasta id={ID} aoVoltar={() => undefined} />
+      <TelaDaPasta id={ID} ligacoes={() => null} aoVoltar={() => undefined} />
     </QueryClientProvider>,
   );
 }

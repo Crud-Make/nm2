@@ -1,0 +1,60 @@
+import { useId, useState } from "react";
+
+import { Button } from "@/ui/button";
+import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+
+import { useLigacoesDoContato } from "../api/ligacoes";
+import { EnviarAudioDialog } from "./enviar-audio-dialog";
+import { ItemDaLigacao } from "./item-da-ligacao";
+
+export interface UsuarioDasLigacoes {
+  nome: string;
+  admin: boolean;
+}
+
+interface Props {
+  contatoId: string;
+  usuario: UsuarioDasLigacoes;
+}
+
+// o registro das ligações do contato, da mais nova para a mais velha (spec 050, item 10)
+export function HistoricoDeLigacoes({ contatoId, usuario }: Props) {
+  const consulta = useLigacoesDoContato(contatoId);
+  const [enviando, setEnviando] = useState(false);
+  const titulo = useId();
+  return (
+    <section aria-labelledby={titulo} className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h3 id={titulo} className="text-sm font-medium">
+          Ligações com este contato
+        </h3>
+        <Button variante="contorno" className="h-7 px-2 text-xs" onClick={() => setEnviando(true)}>
+          Enviar áudio da ligação
+        </Button>
+      </div>
+      {consulta.isPending ? (
+        <Carregando rotulo="Carregando as ligações">
+          <Esqueleto className="h-12 w-full" />
+        </Carregando>
+      ) : consulta.isError ? (
+        <EstadoErro
+          mensagem="Não consegui carregar as ligações."
+          aoTentar={() => void consulta.refetch()}
+        />
+      ) : consulta.data.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Nenhuma ligação registrada</p>
+      ) : (
+        <ul className="space-y-2">
+          {consulta.data.map((l) => (
+            <ItemDaLigacao
+              key={l.id}
+              ligacao={l}
+              podeApagar={usuario.admin || l.enviadoPor === usuario.nome}
+            />
+          ))}
+        </ul>
+      )}
+      {enviando && <EnviarAudioDialog contatoId={contatoId} aoFechar={() => setEnviando(false)} />}
+    </section>
+  );
+}
