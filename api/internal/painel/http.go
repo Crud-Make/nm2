@@ -17,11 +17,13 @@ import (
 // corpoMax é o corpo-max do POST do clique no contrato (x-limites: 256 bytes).
 const corpoMax = 256
 
-// Rotas entrega o Meu Painel Empresarial (spec 049-A) e o registro do clique em cartão, com sessão e limite do contrato.
+// Rotas entrega o Meu Painel Empresarial (049-A), o Jurídico (049-B) e o registro do clique em cartão, com sessão e limite do contrato.
 func Rotas(v sessao.Validador, b Banco, nomes Nomes) []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/painel/empresarial",
 			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), empresarialHTTP(b, nomes))},
+		{Metodo: http.MethodGet, Caminho: "/v1/painel/juridico",
+			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), juridicoHTTP(b, nomes))},
 		{Metodo: http.MethodPost, Caminho: "/v1/painel/cartao-clicado",
 			Handler: limitarCorpo(sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), cliqueHTTP(b)))},
 	}
@@ -46,6 +48,25 @@ func empresarialHTTP(b Banco, nomes Nomes) http.HandlerFunc {
 		}
 		// a medição não derruba a leitura: falhou, só registra no log
 		if err := registrar(r.Context(), b, quem, EventoAberto, eventos.Dados{"area": "empresarial", "periodo": periodo}); err != nil {
+			slog.WarnContext(r.Context(), "painel: evento aberto", "erro", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(p); err != nil {
+			slog.WarnContext(r.Context(), "painel: escrever resposta", "erro", err)
+		}
+	}
+}
+
+func juridicoHTTP(b Banco, nomes Nomes) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		quem, _ := sessao.Ler(r.Context())
+		p, err := VerJuridico(r.Context(), b, nomes, quem, time.Now())
+		if err != nil {
+			slog.ErrorContext(r.Context(), "painel: ver jurídico", "erro", err)
+			sessao.Problema(w, http.StatusServiceUnavailable, "Não foi possível carregar o painel agora")
+			return
+		}
+		if err := registrar(r.Context(), b, quem, EventoAberto, eventos.Dados{"area": "juridico"}); err != nil {
 			slog.WarnContext(r.Context(), "painel: evento aberto", "erro", err)
 		}
 		w.Header().Set("Content-Type", "application/json")
