@@ -642,7 +642,7 @@ type ListarNormasRow struct {
 	CarregadaEm  pgtype.Timestamptz
 }
 
-// Legislação (spec 034-B): da plataforma, sem tenant_id (lei é pública; exceção declarada na 0112). Nada de cliente.
+// Legislação (spec 034-B): da plataforma, sem tenant_id (lei é pública; exceção declarada na 0113). Nada de cliente.
 func (q *Queries) ListarNormas(ctx context.Context) ([]ListarNormasRow, error) {
 	rows, err := q.db.Query(ctx, listarNormas)
 	if err != nil {

@@ -106,7 +106,7 @@ RETURNING *;
 DELETE FROM documentos_producao
 WHERE tenant_id = @tenant_id AND id = @id;
 
--- Legislação (spec 034-B): da plataforma, sem tenant_id (lei é pública; exceção declarada na 0112). Nada de cliente.
+-- Legislação (spec 034-B): da plataforma, sem tenant_id (lei é pública; exceção declarada na 0113). Nada de cliente.
 
 -- name: ListarNormas :many
 SELECT id, apelido, nome_oficial, area, artigos_count, carregada_em
