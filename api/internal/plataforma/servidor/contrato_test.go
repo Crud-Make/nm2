@@ -10,42 +10,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
 	"github.com/Crud-Make/nm2/api/internal/agenda/google"
-	"github.com/Crud-Make/nm2/api/internal/agente"
-	"github.com/Crud-Make/nm2/api/internal/audiencia"
-	"github.com/Crud-Make/nm2/api/internal/automacao"
-	"github.com/Crud-Make/nm2/api/internal/automacao/acao"
-	"github.com/Crud-Make/nm2/api/internal/aviso"
-	"github.com/Crud-Make/nm2/api/internal/bi"
-	"github.com/Crud-Make/nm2/api/internal/calculo"
-	"github.com/Crud-Make/nm2/api/internal/captacao"
-	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
-	"github.com/Crud-Make/nm2/api/internal/chat"
-	"github.com/Crud-Make/nm2/api/internal/conexao"
-	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/contato"
-	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
-	"github.com/Crud-Make/nm2/api/internal/financeiro"
-	"github.com/Crud-Make/nm2/api/internal/funil"
-	"github.com/Crud-Make/nm2/api/internal/instagram"
-	"github.com/Crud-Make/nm2/api/internal/marketing"
 	"github.com/Crud-Make/nm2/api/internal/midia"
-	"github.com/Crud-Make/nm2/api/internal/minutas"
-	"github.com/Crud-Make/nm2/api/internal/orquestrador"
-	"github.com/Crud-Make/nm2/api/internal/painel"
-	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/temporeal"
-	"github.com/Crud-Make/nm2/api/internal/processo"
-	"github.com/Crud-Make/nm2/api/internal/producao"
-	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 )
@@ -125,123 +100,64 @@ func lerContrato(t *testing.T) []operacao {
 	return ops
 }
 
-// rotasDoJuridico são as rotas dos módulos do Jurídico que só precisam do validador e do pool.
-func rotasDoJuridico(usuarios *usuario.Modulo, pool *pgxpool.Pool) []rota.Rota {
-	todas := controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes)
-	todas = append(todas, controladoria.RotasAnexos(usuarios.Validador(), pool, nil)...)
-	todas = append(todas, producao.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
-	todas = append(todas, (&producao.IAJuridica{}).Rotas(usuarios.Validador())...)
-	todas = append(todas, producao.RotasLegislacao(usuarios.Validador(), pool, producao.NovoFundamentador(pool, nil, producao.Teto{}), nil)...)
-	todas = append(todas, audiencia.Rotas(usuarios.Validador(), pool)...)
-	todas = append(todas, tarefa.Rotas(usuarios.Validador(), pool, tarefa.Donos{Nomes: usuarios.Nomes})...)
-	todas = append(todas, processo.RotasConsulta(usuarios.Validador(), pool)...)
-	return append(todas, calculo.Rotas(usuarios.Validador(), pool)...)
+// baseDoGate são as peças que mais de um rotas_<modulo>_test.go usa; sem banco (nil), só a lista e os ataques sem
+// consulta valem. Sem enviadores nem Meta, Google ou Microsoft: nenhum ataque do gate sai da máquina.
+type baseDoGate struct {
+	pool      *pgxpool.Pool
+	usuarios  *usuario.Modulo
+	midias    *midia.Modulo
+	conversas *conversa.Modulo
+	cifra     *cifra.Cifra
+	chaveCPF  contato.ChaveCPF
+	agenda    *agenda.Modulo
+	wa        *whatsapp.Envio
+	templates *whatsapp.Templates
+	hub       *temporeal.Hub
 }
 
-// rotasDoEmpresarial são as rotas dos módulos do Empresarial (specs 036 a 041), à parte para rotasDosModulos caber
-// no limite de tamanho de função conforme os módulos chegam.
-func rotasDoEmpresarial(usuarios *usuario.Modulo, pool *pgxpool.Pool) []rota.Rota {
-	todas := financeiro.Rotas(usuarios.Validador(), pool)
-	todas = append(todas, funil.Rotas(usuarios.Validador(), pool)...)
-	todas = append(todas, funil.RotasParecer(usuarios.Validador(), funil.NovoParecerista(pool, nil, funil.Teto{}, nil))...)
-	todas = append(todas, marketing.Rotas(usuarios.Validador(), pool)...)
-	todas = append(todas, painel.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
-	todas = append(todas, painel.RotasLembretes(usuarios.Validador(), pool)...)
-	return append(todas, chat.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
+// registroDoGate espelha o registro de api/cmd/nm (decisão 020): cada rotas_<modulo>_test.go registra no init.
+var registroDoGate []func(t *testing.T, b baseDoGate) []rota.Rota
+
+func registrar(f func(t *testing.T, b baseDoGate) []rota.Rota) {
+	registroDoGate = append(registroDoGate, f)
 }
 
-// rotasDosModulos são as rotas de todos os módulos; sem banco (nil), só a lista e os ataques sem consulta valem.
-// Sem enviadores: nenhum ataque do gate chega a chamar a Meta.
+// rotasDosModulos são as rotas de todos os módulos, na ordem que for: o mux casa por método e caminho.
 func rotasDosModulos(t *testing.T, pool *pgxpool.Pool) []rota.Rota {
 	t.Helper()
-	segredo := []byte("segredo-do-gate")
-	todas := append(whatsapp.New(pool, nil, segredo).Rotas(), instagram.New(pool, nil, segredo, nil).Rotas()...)
-	usuarios := usuario.New(pool)
-	todas = append(todas, usuarios.Rotas()...)
-	midias, err := midia.New(pool, midia.Config{Dir: t.TempDir(), ChaveURL: bytes.Repeat([]byte("k"), 32), URLPublica: "https://gate.invalid"})
-	if err != nil {
-		t.Fatal(err)
+	b := montarBaseDoGate(t, pool)
+	var todas []rota.Rota
+	for _, montar := range registroDoGate {
+		todas = append(todas, montar(t, b)...)
 	}
-	conversas := conversa.New(pool, midias)
-	todas = append(todas, conversas.RotasCaixa(usuarios.Validador(), usuarios.Nomes)...)
-	todas = append(todas, conversas.RotasEnvio(usuarios.Validador(), nil)...)
-	todas = append(todas, processo.Rotas(usuarios.Validador(), pool, nil)...)
-	todas = append(todas, contato.Rotas(usuarios.Validador(), pool)...)
-	todas = append(todas, rotasDoJuridico(usuarios, pool)...)
-	chaveCPF, err := contato.NovaChaveCPF(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("c"), 32)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	todas = append(todas, contato.RotasCPF(usuarios.Validador(), pool, chaveCPF)...)
-	todas = append(todas, conversa.RotasCPF(usuarios.Validador(), pool, chaveCPF)...)
-	todas = append(todas, rotasDoEmpresarial(usuarios, pool)...)
+	return todas
+}
 
-	todas = append(todas, midias.Rotas(usuarios.Validador())...)
-	c, err := cifra.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32)))
-	if err != nil {
+func montarBaseDoGate(t *testing.T, pool *pgxpool.Pool) baseDoGate {
+	t.Helper()
+	b := baseDoGate{pool: pool, usuarios: usuario.New(pool)}
+	var err error
+	if b.midias, err = midia.New(pool, midia.Config{Dir: t.TempDir(), ChaveURL: bytes.Repeat([]byte("k"), 32), URLPublica: "https://gate.invalid"}); err != nil {
 		t.Fatal(err)
 	}
-	ag, err := agenda.New(pool, c, googleDoGate{}, []byte("chave-do-gate"))
-	if err != nil {
+	b.conversas = conversa.New(pool, b.midias)
+	if b.chaveCPF, err = contato.NovaChaveCPF(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("c"), 32))); err != nil {
 		t.Fatal(err)
 	}
-	todas = append(todas, ag.Rotas(usuarios.Validador())...)
-	// Sem Meta nem Microsoft: o gate não chega a conferir token nem a abrir login.
-	wa := whatsapp.NovoEnvio(pool, c, http.DefaultClient, "https://gate.invalid")
-	templates := whatsapp.NovoTemplates(pool, wa)
-	todas = append(todas, templates.Rotas(usuarios.Validador())...)
-	todas = append(todas, wa.Rotas(usuarios.Validador())...)
-	todas = append(todas, conversas.RotasEnvioTemplate(usuarios.Validador(), templates)...)
-	cx := conexao.New(conexao.Dependencias{
-		WhatsApp:  wa,
-		Instagram: instagram.NovoEnvio(pool, c, http.DefaultClient, "https://gate.invalid"),
-		Conversas: conversas, Email: processo.New(pool, c, nil), Agenda: ag,
-	})
-	todas = append(todas, cx.Rotas(usuarios.Validador())...)
+	if b.cifra, err = cifra.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32))); err != nil {
+		t.Fatal(err)
+	}
+	if b.agenda, err = agenda.New(pool, b.cifra, googleDoGate{}, []byte("chave-do-gate")); err != nil {
+		t.Fatal(err)
+	}
+	b.wa = whatsapp.NovoEnvio(pool, b.cifra, http.DefaultClient, "https://gate.invalid")
+	b.templates = whatsapp.NovoTemplates(pool, b.wa)
 	// Sem Rodar: o hub não conecta no banco; o gate só confere sessão e limite antes de o stream abrir.
-	hub, err := temporeal.New("postgres://gate.invalid/nm")
-	if err != nil {
+	if b.hub, err = temporeal.New("postgres://gate.invalid/nm"); err != nil {
 		t.Fatal(err)
 	}
-	todas = append(append(todas, hub.Rotas(t.Context(), usuarios.Validador())...), chat.RotasPainel(usuarios.Validador(), pool, usuarios.Nomes, usuarios.IDsDaEquipe, hub)...)
-	todas = append(todas, aviso.Rotas(usuarios.Validador(), pool)...)
-	todas = append(todas, orquestrador.New(pool, conversas).Rotas(usuarios.Validador())...)
-	todas = append(todas, chaves.New(pool, c, nil, http.DefaultClient).Rotas(usuarios.Validador())...)
-	todas = append(todas, webhook.New(pool, c, nil).Rotas(usuarios.Validador())...)
-	automacoes, err := automacao.New(pool, acao.New(pool, conversas), usuarios.Nomes)
-	if err != nil {
-		t.Fatal(err)
-	}
-	todas = append(todas, automacoes.Rotas(usuarios.Validador())...)
-	agentes := agente.New(agente.Montagem{Pool: pool, TemChaveIA: func(context.Context) bool { return true }, CanalConectado: semCanal, Nomes: usuarios.Nomes})
-	todas = append(todas, agentes.Rotas(usuarios.Validador())...)
-	todas = append(todas, agentes.RotasRetorno(usuarios.Validador(), nil)...)
-	todas = append(todas, agentes.RotasConsultaEquipe(usuarios.Validador(), nil)...)
-	todas = append(todas, agentes.RotasConsultaAgente(usuarios.Validador())...)
-	arquivos, err := minutas.NovoArquivos(pool, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	todas = append(todas, minutas.New(pool, nil, arquivos).Rotas(usuarios.Validador())...)
-	todas = append(todas, arquivos.Rotas(usuarios.Validador(), nil)...)
-	base, err := conhecimento.New(pool, nil, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	todas = append(todas, append(base.Rotas(usuarios.Validador()), biDoGate(pool).Rotas(usuarios.Validador())...)...)
-	todas = append(todas, rotasRecrutamento(t, pool, c, usuarios.Validador())...)
-	todas = append(todas, rotasLigacao(t, pool, c, usuarios.Validador())...)
-	todas = append(todas, rotasPautas(t, pool, c, usuarios.Validador())...)
-	return append(todas, captacao.New(pool, c, "https://gate.invalid", nil).Rotas(usuarios.Validador())...)
+	return b
 }
-
-// biDoGate tem o teto estourado: a leitura do BI nunca chega ao provedor no gate.
-func biDoGate(pool *pgxpool.Pool) *bi.Modulo {
-	return bi.New(pool, nil, bi.Teto{Estourado: func(context.Context, pgtype.UUID) bool { return true }})
-}
-
-// semCanal: o gate não conecta WhatsApp nem Instagram.
-func semCanal(context.Context, pgtype.UUID) (bool, error) { return false, nil }
 
 func rotasRegistradas(t *testing.T) []rota.Rota {
 	return append(rotas(bancoFalso{}, "dev"), rotasDosModulos(t, nil)...)

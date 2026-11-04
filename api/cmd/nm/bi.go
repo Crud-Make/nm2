@@ -11,7 +11,15 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/bi"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 )
+
+// Leitura da semana do BI (decisão 020).
+func init() {
+	registrar(func(d dependencias) []rota.Rota {
+		return montarBI(d.cfg, d.pool, d.m.modelo).Rotas(d.usuarios.Validador())
+	})
+}
 
 // montarBI liga a leitura da semana (spec 039-A) ao provedor do agente (decisão 010, chave da spec 025) e ao teto de
 // gasto do escritório (spec 023), que o módulo agente guarda.
