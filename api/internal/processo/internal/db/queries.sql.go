@@ -1361,6 +1361,57 @@ func (q *Queries) PainelPorTribunal(ctx context.Context, arg PainelPorTribunalPa
 	return items, nil
 }
 
+const paradosDoPainel = `-- name: ParadosDoPainel :many
+
+SELECT p.id, p.numero_cnj, ($1::date - u.ultima)::int AS dias_parado, count(*) OVER () AS total
+FROM processos p
+CROSS JOIN LATERAL (
+    SELECT COALESCE(max(m.data_movimento)::date, (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date) AS ultima
+    FROM movimentacoes m WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id) u
+WHERE p.tenant_id = $2 AND p.situacao = 'ativo' AND u.ultima <= $1::date - 30
+ORDER BY u.ultima, p.id
+LIMIT 20
+`
+
+type ParadosDoPainelParams struct {
+	Hoje     pgtype.Date
+	TenantID pgtype.UUID
+}
+
+type ParadosDoPainelRow struct {
+	ID         pgtype.UUID
+	NumeroCnj  string
+	DiasParado int32
+	Total      int64
+}
+
+// Spec 049-B, item 11 (painel Jurídico, só admin): ativos sem movimentação há 30 dias ou mais, os mais parados primeiro,
+// até 20; total conta todos. Mesma conta de dias_parado da lista (spec 026, cenário 4).
+func (q *Queries) ParadosDoPainel(ctx context.Context, arg ParadosDoPainelParams) ([]ParadosDoPainelRow, error) {
+	rows, err := q.db.Query(ctx, paradosDoPainel, arg.Hoje, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ParadosDoPainelRow
+	for rows.Next() {
+		var i ParadosDoPainelRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.NumeroCnj,
+			&i.DiasParado,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const prazoParaTarefa = `-- name: PrazoParaTarefa :one
 SELECT pz.id, pz.data_limite, pz.cumprido_em, m.id AS movimentacao_id, m.processo_id, p.numero_cnj,
        COALESCE(pz.criado_por, m.criado_por)::uuid AS responsavel_id

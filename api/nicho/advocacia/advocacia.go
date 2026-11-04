@@ -32,6 +32,11 @@ var (
 	//go:embed agente_criado.md
 	AgenteCriado string
 
+	// Ligacao é o público do parecer de ligação; o núcleo do prompt fica no módulo ligacao (spec 050, item 5).
+	//
+	//go:embed ligacao.md
+	Ligacao string
+
 	//go:embed palavras.txt
 	palavras string
 )

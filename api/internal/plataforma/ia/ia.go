@@ -43,12 +43,13 @@ type Pedido struct {
 	MaxTokens   int
 }
 
-// Mensagem é uma vez da conversa: texto, chamadas de ferramenta (assistente) ou resultados delas (usuario).
+// Mensagem é uma vez da conversa: texto, imagens, chamadas de ferramenta (assistente) ou resultados delas (usuario).
 type Mensagem struct {
 	Papel      string
 	Texto      string
 	Chamadas   []Chamada
 	Resultados []Resultado
+	Imagens    []Imagem        // só no papel usuario (ImagemAceita antes)
 	Bruto      json.RawMessage // resposta do assistente como o provedor devolveu; vai no lugar de Texto e Chamadas
 }
 

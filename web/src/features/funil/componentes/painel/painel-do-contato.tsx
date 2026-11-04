@@ -5,7 +5,7 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useParecer } from "../../api/parecer";
 import { ConteudoDoParecer } from "./conteudo-do-parecer";
-import type { Template } from "./template";
+import type { Ligacoes, Template } from "./template";
 
 export interface ContatoDoPainel {
   contatoId: string;
@@ -17,11 +17,18 @@ export interface ContatoDoPainel {
 interface Props {
   contato: ContatoDoPainel;
   template: Template;
+  ligacoes: Ligacoes;
   aoFechar: () => void;
   aoMover: (etapaId: string, rotulo: string) => void;
 }
 
-export function PainelDoContato({ contato, template, aoFechar, aoMover }: Props) {
+export function PainelDoContato({
+  contato,
+  template,
+  ligacoes: HistoricoDeLigacoes,
+  aoFechar,
+  aoMover,
+}: Props) {
   useEffect(() => {
     const aoTeclar = (evento: KeyboardEvent) => {
       if (evento.key === "Escape") aoFechar();
@@ -48,6 +55,9 @@ export function PainelDoContato({ contato, template, aoFechar, aoMover }: Props)
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Corpo contatoId={contato.contatoId} template={template} aoMover={aoMover} />
+        <div className="border-t p-4">
+          <HistoricoDeLigacoes contatoId={contato.contatoId} />
+        </div>
       </div>
     </aside>
   );

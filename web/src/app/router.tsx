@@ -26,8 +26,12 @@ import { TelaDoFunil } from "@/features/funil";
 import { ErroDaRota } from "./erro-da-rota";
 import { decisaoDaProposta, faixaDaConversa } from "./juntar-propostas";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
+import { agendar } from "./rota-agendar";
 import { autenticada, convite, login, raiz } from "./rota-autenticada";
+import { geradorUtm, track } from "./rota-captacao";
 import { rotasDoEmpresarial } from "./rotas-do-empresarial";
+import { entrevistaPublica, rotasDeEntrevistas } from "./rotas-de-entrevistas";
+import { LigacoesDoContato } from "./ligacoes-do-contato";
 import { rotasDoJuridico } from "./rotas-do-juridico";
 
 const inicio = createRoute({
@@ -106,7 +110,7 @@ const conexoes = createRoute({
         aberto={busca.conexao === undefined ? busca.aberto : "google_agenda"}
         aoAbrir={(aberto) => mudar({ aberto })}
         movimentacoes={movimentacoes}
-        agenda={<TelaDaAgenda conexao={busca.conexao} />}
+        agenda={<TelaDaAgenda conexao={busca.conexao} admin={admin} />}
         leads={<TelaDeFontes admin={admin} />}
         avisar={<TelaDeDestinos />}
         automacoes={<TelaDeAutomacoes />}
@@ -182,6 +186,7 @@ const funil = createRoute({
     return (
       <TelaDoFunil
         template={TemplateDoFunil}
+        ligacoes={LigacoesDoContato}
         aoVerConversa={(conversaId) =>
           void navegar({ to: "/caixa", search: { aba: "todas", conversa: conversaId } })
         }
@@ -223,8 +228,12 @@ export function criarRouter(queryClient: QueryClient) {
     routeTree: raiz.addChildren([
       login,
       convite,
+      entrevistaPublica,
+      agendar,
+      track,
       autenticada.addChildren([
         inicio,
+        geradorUtm,
         caixa,
         funil,
         chat,
@@ -239,6 +248,7 @@ export function criarRouter(queryClient: QueryClient) {
         agenda,
         ...rotasDoJuridico,
         ...rotasDoEmpresarial,
+        ...rotasDeEntrevistas,
       ]),
     ]),
     context: { queryClient },

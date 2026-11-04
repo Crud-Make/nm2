@@ -48,6 +48,10 @@ var fabricas = map[string]fabrica{
 	"/v1/audiencias/{id}":             audienciaDoB,
 	"/v1/audiencias/{id}/barema":      audienciaDoB,
 	"/v1/itens-barema-audiencia/{id}": itemBaremaDoB,
+	// Spec 033-B: testemunha e contatos do B dão 404 antes de ler o corpo.
+	"/v1/audiencias/{id}/testemunhas": audienciaDoB,
+	"/v1/testemunhas/{id}":            testemunhaDoB,
+	"/v1/testemunhas/{id}/contatos":   testemunhaDoB,
 	// Spec 045-A: tarefa do B dá 404 igual à inexistente, antes de ler o corpo.
 	"/v1/tarefas/{id}":             tarefaDoB,
 	"/v1/tarefas/{id}/status":      tarefaDoB,
@@ -57,6 +61,8 @@ var fabricas = map[string]fabrica{
 	// Spec 036-B: classificar e palpitar contato do B dão 404 antes de ler o corpo.
 	"/v1/contatos/{id}/triagem":         contatoDoB,
 	"/v1/contatos/{id}/triagem/palpite": contatoDoB,
+	// Spec 047-A: link de agendamento para contato do B dá 404 antes do endereço.
+	"/v1/contatos/{id}/link-agendamento": contatoDoB,
 	// Spec 036-C: o parecer do contato do B dá 404 sem chamar o modelo.
 	"/v1/contatos/{id}/parecer": contatoDoB,
 	// Spec 037-B: editar e conferir conteúdo do B dão 404 antes de ler o corpo.
@@ -115,7 +121,19 @@ var fabricas = map[string]fabrica{
 	"/v1/lotes/{id}":                      loteDoB,
 	"/v1/lotes/{id}/aprovar-molde":        loteDoB,
 	"/v1/modelos-peca/{id}":               modeloPecaDoB,
+	"/v1/candidatos/{id}":                 candidatoDoB,
+	"/v1/candidatos/{id}/foto":            candidatoDoB,
+	"/v1/candidatos/{id}/assinatura":      candidatoDoB,
+	"/v1/candidatos/{id}/decisao":         candidatoDoB,
+	"/v1/candidatos/{id}/entrevistas":     candidatoDoB,
+	"/v1/entrevistas/{id}/transcricao":    entrevistaDoB,
+	"/v1/entrevistas/{id}/avaliacao":      entrevistaDoB,
+	"/v1/entrevistas/{id}/convite":        entrevistaDoB,
 	"/v1/contatos/{id}/documentos-minuta": contatoDoB,
+	"/v1/contatos/{id}/ligacoes":          contatoDoB,
+	"/v1/ligacoes/{id}":                   ligacaoDoB,
+	"/v1/ligacoes/{id}/audio":             ligacaoDoB,
+	"/v1/ligacoes/{id}/reprocessar":       ligacaoDoB,
 	"/v1/documentos-minuta/{id}":          documentoMinutaDoB,
 	"/v1/revisoes/{id}":                   revisaoDoB,
 	"/v1/revisoes/{id}/tentar-de-novo":    revisaoDoB,
@@ -151,6 +169,10 @@ var fabricas = map[string]fabrica{
 	"/v1/parcelas/{id}/baixar":     parcelaDoB,
 	"/v1/parcelas/{id}/reabrir":    parcelaDoB,
 	"/v1/parcelas/{id}/cancelar":   parcelaDoB,
+	// Spec 031-C: editar ou apagar o modelo de barema do B dá 404 sem tocar nele.
+	"/v1/modelos-barema/{id}": modeloBaremaDoB,
+	// Spec 049-C: mudar o status de lembrete do B dá 404 sem tocar nele.
+	"/v1/lembretes/{id}/status": lembreteDoB,
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {
@@ -353,6 +375,12 @@ func automacaoDoB(t *testing.T, pool *pgxpool.Pool) string {
 	return idDoB(t, pool, `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id)
 		INSERT INTO regras_automacao (tenant_id, nome, gatilho, acoes)
 		SELECT id, 'regra B', 'mensagem.recebida', '[{"tipo":"deixar_nota","nota":"x"}]' FROM t RETURNING id`)
+}
+
+func modeloBaremaDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	return idDoB(t, pool, `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id)
+		INSERT INTO modelos_barema (tenant_id, nome) SELECT id, 'modelo B' FROM t RETURNING id`)
 }
 
 func clienteDoB(t *testing.T, pool *pgxpool.Pool) string {

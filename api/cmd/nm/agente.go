@@ -41,6 +41,7 @@ func montarAgentes(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*
 		Pool: pool, Modelo: m.modelo, Conversas: m.conversas, Agenda: m.agenda, Nicho: nichoAdvocacia(),
 		TetoPadraoDolares: cfg.IATetoMensalDolares,
 		Conhecimento:      baseDoAgente{m.base},
+		Recrutamento:      m.recrutamento,
 		ChaveCPF:          m.chaveCPF,
 	})
 	return turno, agente.New(agente.Montagem{

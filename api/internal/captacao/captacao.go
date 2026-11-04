@@ -28,9 +28,11 @@ type Modulo struct {
 	urlPublica string // API_URL_PUBLICA, sem barra no fim
 	enviador   Enviador
 	entradas   *limite.Contador // 60/min por fonte
+	cliques    *limite.Contador // 1 clique por IP por link a cada 30 min
 }
 
 // New recebe o pool, a cifra e o enviador de fora porque o main é o dono do ciclo de vida deles.
 func New(pool *pgxpool.Pool, c *cifra.Cifra, urlPublica string, e Enviador) *Modulo {
-	return &Modulo{pool: pool, cifra: c, urlPublica: urlPublica, enviador: e, entradas: limite.Novo(60, time.Minute)}
+	return &Modulo{pool: pool, cifra: c, urlPublica: urlPublica, enviador: e, entradas: limite.Novo(60, time.Minute),
+		cliques: limite.Novo(1, 30*time.Minute)}
 }
