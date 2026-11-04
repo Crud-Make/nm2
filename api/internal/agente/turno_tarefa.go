@@ -43,6 +43,8 @@ func (t *Turno) chamarTarefa(ctx context.Context, e *execucao, c ia.Chamada) (ia
 		return t.listarTarefas(ctx, e, c.Entrada)
 	case ferramentaListarCandidatos, ferramentaCadastrarCandidato, ferramentaVerCandidato:
 		return t.chamarCandidatos(ctx, e, c)
+	case ferramentaListarLigacoes, ferramentaVerParecerLigacao:
+		return t.chamarLigacoes(ctx, e, c)
 	case ferramentaAgendarEntrevista, ferramentaConvidarEntrevista:
 		return t.chamarEntrevistaAgenda(ctx, e, c)
 	case ferramentaAvaliarEntrevista:

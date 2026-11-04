@@ -1634,6 +1634,49 @@ components:
         status: { type: string, enum: [pendente, concluido] }
         criadoEm: { type: string, format: date-time }
         concluidoEm: { type: string, format: date-time }
+    Ligacao:
+      type: object
+      required: [id, contatoId, estado, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        contatoId: { type: string, format: uuid }
+        estado: { type: string, enum: [ouvindo, nao_gravada, pronto, falhou] }
+        motivo: { type: string, description: "em nao_gravada e falhou, sem dado pessoal" }
+        duracaoSegundos: { type: integer, minimum: 0 }
+        enviadoPor: { type: string, description: "nome de quem subiu" }
+        enviadoPorId: { type: string, format: uuid, description: "quem subiu; o front decide o botão Apagar (admin ou quem subiu)" }
+        resumo: { type: string, description: "parecer.resumo, quando pronto" }
+        criadoEm: { type: string, format: date-time }
+    ParecerLigacao:
+      type: object
+      description: "Formato do NM ONE (spec 050, item 4); a IA propõe, nada vira tarefa sozinho"
+      properties:
+        resumo: { type: string }
+        assunto: { type: string }
+        oQueOClienteQueria: { type: string }
+        oQueFoiPrometido:
+          type: array
+          items:
+            type: object
+            required: [oQue]
+            properties:
+              oQue: { type: string }
+              quando: { type: string }
+        documentosPendentes: { type: array, items: { type: string } }
+        prazosOuDatasCitados: { type: array, items: { type: string } }
+        valoresCitados: { type: array, items: { type: string } }
+        estadoDoCliente: { type: string }
+        precisaDeAtencao: { type: boolean }
+        proximoPassoSugerido: { type: string }
+        limitacao: { type: string }
+    LigacaoDetalhe:
+      allOf:
+        - { $ref: "#/components/schemas/Ligacao" }
+        - type: object
+          properties:
+            transcricao: { type: string }
+            parecer: { $ref: "#/components/schemas/ParecerLigacao" }
+            audioUrl: { type: string, description: "rota logada /v1/ligacoes/{id}/audio" }
     PainelEmpresarial:
       type: object
       description: "Spec 049-A. Valores em centavos; nulo quando não há base (nada estimado)."
@@ -3867,6 +3910,155 @@ paths:
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/ligacoes:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: enviarAudioLigacao
+      summary: Sobe o áudio da ligação feita pelo celular; a transcrição e o parecer vão para a fila (spec 050)
+      description: "mp3, m4a, ogg, opus, wav ou webm, até 25 MB, conferido pelo conteúdo. Repetir a Idempotency-Key devolve a mesma ligação."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 26279936 }
+      x-externos: [openai-whisper, anthropic]
+      x-agente: nao
+      x-agente-motivo: o áudio vem da pessoa que ligou pelo celular
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [audio]
+              properties:
+                audio: { type: string, format: binary }
+      responses:
+        "202":
+          description: Recebida; estado ouvindo e job na fila (ou a já recebida com esta Idempotency-Key)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ligacao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { description: "O áudio é grande demais (limite de 25 MB).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+    get:
+      operationId: listarLigacoesDoContato
+      summary: Histórico de ligações do contato, da mais nova para a mais velha
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: listar_ligacoes_do_contato, autonomia: executar, descricao: "Lista as ligações do contato com o estado e o resumo do parecer", evento: nenhum }
+      responses:
+        "200":
+          description: Ligações (até 50)
+          content:
+            application/json:
+              schema: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/Ligacao" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/ligacoes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verLigacao
+      summary: A ligação com a transcrição e o parecer
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ver_parecer_ligacao, autonomia: executar, descricao: "Lê o parecer da ligação (o que o cliente queria, o que foi prometido, próximos passos) para sugerir uma tarefa que a pessoa aceita", evento: nenhum }
+      responses:
+        "200":
+          description: Ligação
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LigacaoDetalhe" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+    delete:
+      operationId: apagarLigacao
+      summary: Apaga a ligação e o áudio; só o admin ou quem subiu
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: apagar registro é decisão de pessoa
+      responses:
+        "204": { description: Apagada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/ligacoes/{id}/audio:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: ouvirAudioLigacao
+      summary: Serve o áudio pela sessão do tenant (nosniff)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o áudio é para a pessoa ouvir; o agente lê o parecer
+      responses:
+        "200":
+          description: O arquivo de áudio
+          content:
+            audio/*:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/ligacoes/{id}/reprocessar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: reprocessarLigacao
+      summary: Gerar de novo; volta a ouvindo e enfileira um job (dois cliques, um job); com a transcrição guardada, refaz só o parecer
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: [openai-whisper, anthropic]
+      x-agente: nao
+      x-agente-motivo: o botão Gerar de novo é da pessoa
+      responses:
+        "202":
+          description: De volta a ouvindo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ligacao" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Já está ouvindo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
   /v1/contatos/{id}/link-agendamento:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }

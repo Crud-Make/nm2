@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { useState } from "react";
+import { useState, type ComponentType } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
@@ -24,12 +24,16 @@ const ABAS = [
 ] as const;
 type Aba = (typeof ABAS)[number];
 
+// o histórico de ligações vem de quem monta a tela (spec 050)
+export type Ligacoes = ComponentType<{ contatoId: string }>;
+
 interface Props {
   id: string;
+  ligacoes: Ligacoes;
   aoVoltar: () => void;
 }
 
-export function TelaDaPasta({ id, aoVoltar }: Props) {
+export function TelaDaPasta({ id, ligacoes, aoVoltar }: Props) {
   const pasta = usePasta(id);
   return (
     <main className="min-w-0 space-y-4 p-2 md:p-4">
@@ -54,13 +58,13 @@ export function TelaDaPasta({ id, aoVoltar }: Props) {
           />
         )
       ) : (
-        <ConteudoDaPasta pasta={pasta.data} />
+        <ConteudoDaPasta pasta={pasta.data} ligacoes={ligacoes} />
       )}
     </main>
   );
 }
 
-function ConteudoDaPasta({ pasta }: { pasta: Pasta }) {
+function ConteudoDaPasta({ pasta, ligacoes: Historico }: { pasta: Pasta; ligacoes: Ligacoes }) {
   const [aba, setAba] = useState<Aba>("Visão 360º");
   return (
     <>
@@ -85,10 +89,23 @@ function ConteudoDaPasta({ pasta }: { pasta: Pasta }) {
         ))}
       </div>
       <div role="tabpanel" aria-label={aba}>
-        {aba === "Visão 360º" && <Visao360 pasta={pasta} />}
+        {aba === "Visão 360º" && <AbaVisao360 pasta={pasta} ligacoes={Historico} />}
         {aba === "Dados Pessoais" && <DadosPessoais pasta={pasta} />}
         {aba !== "Visão 360º" && aba !== "Dados Pessoais" && <EstadoVazio titulo={AINDA_NAO} />}
       </div>
+    </>
+  );
+}
+
+function AbaVisao360({ pasta, ligacoes: Historico }: { pasta: Pasta; ligacoes: Ligacoes }) {
+  return (
+    <>
+      <Visao360 pasta={pasta} />
+      {pasta.contatos.map((c) => (
+        <div key={c.id} className="mt-4">
+          <Historico contatoId={c.id} />
+        </div>
+      ))}
     </>
   );
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/captacao"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/Crud-Make/nm2/api/internal/ligacao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/recrutamento"
 )
@@ -55,8 +56,10 @@ type Dependencias struct {
 	Agenda    *agenda.Modulo
 	// Recrutamento atende as ferramentas de candidato (spec 048); nil recusa.
 	Recrutamento *recrutamento.Servico
-	Captacao     *captacao.Modulo // links de campanha (spec 047-B1)
-	Nicho        Nicho            // as palavras do nicho entram no detector junto com as do escritório (cenário 32)
+	// Ligacoes atende a leitura do parecer de ligação (spec 050); nil recusa.
+	Ligacoes *ligacao.Servico
+	Captacao *captacao.Modulo // links de campanha (spec 047-B1)
+	Nicho    Nicho            // as palavras do nicho entram no detector junto com as do escritório (cenário 32)
 	// TetoPadraoDolares é o teto mensal da IA de quem não tem teto próprio; 0 = sem limite (spec 023).
 	TetoPadraoDolares float64
 	// Conhecimento é opcional: nil, a consulta à base nunca entra no turno.

@@ -797,6 +797,24 @@ type Lembrete struct {
 	ConcluidoEm       pgtype.Timestamptz
 }
 
+type Ligacao struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	ContatoID         pgtype.UUID
+	MidiaID           pgtype.UUID
+	EnviadoPor        pgtype.UUID
+	ChaveIdempotencia pgtype.Text
+	DuracaoSegundos   pgtype.Int4
+	Estado            string
+	Motivo            pgtype.Text
+	Transcricao       pgtype.Text
+	Parecer           []byte
+	Modelo            pgtype.Text
+	Tentativas        int32
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+}
+
 type LinksAgendamento struct {
 	TenantID      pgtype.UUID
 	ID            pgtype.UUID

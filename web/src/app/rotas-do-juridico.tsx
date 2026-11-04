@@ -9,6 +9,7 @@ import { TelaDeProducao, validarOrigemDaPeca } from "@/features/producao-juridic
 import { TelaDeCalculos } from "@/features/calculos";
 import { TelaDeTarefas, validarBuscaDeTarefas } from "@/features/tarefas";
 
+import { LigacoesDoContato } from "./ligacoes-do-contato";
 import { PaginaDeProcessos } from "./pagina-de-processos";
 import { autenticada } from "./rota-autenticada";
 
@@ -69,7 +70,14 @@ const pastaDoCliente = createRoute({
   component: function RotaPastaDoCliente() {
     const { id } = pastaDoCliente.useParams();
     const navegar = useNavigate();
-    return <TelaDaPasta key={id} id={id} aoVoltar={() => void navegar({ to: "/controladoria" })} />;
+    return (
+      <TelaDaPasta
+        key={id}
+        id={id}
+        ligacoes={LigacoesDoContato}
+        aoVoltar={() => void navegar({ to: "/controladoria" })}
+      />
+    );
   },
 });
 

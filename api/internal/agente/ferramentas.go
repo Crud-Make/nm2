@@ -65,6 +65,8 @@ var ferramentas = []ia.Ferramenta{
 	gerarLinkAgendamento,
 	criarLinkUtm,
 	listarLinksUtm,
+	listarLigacoesDoContato,
+	verParecerLigacao,
 }
 
 // executar roda as chamadas na ordem; depois que o turno termina (passou, saiu da IA), as seguintes não rodam.
