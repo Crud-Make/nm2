@@ -14,7 +14,7 @@ afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
 
 const CONTATO = "0199a1f0-0000-7000-8000-000000000001";
-const base = { contatoId: CONTATO, criadoEm: "2026-11-02T14:00:00Z", enviadoPor: "Ana" };
+const base = { contatoId: CONTATO, criadoEm: "2026-11-02T14:00:00Z", enviadoPor: "Ana", enviadoPorId: "u-ana" };
 const pronta: Ligacao = { ...base, id: "l1", estado: "pronto", resumo: "Pediu o andamento" };
 const falhou: Ligacao = { ...base, id: "l2", estado: "falhou", motivo: "o serviço não respondeu" };
 const ouvindo: Ligacao = { ...base, id: "l3", estado: "ouvindo" };
@@ -29,7 +29,7 @@ function lista(ligacoes: Ligacao[]) {
   return http.get("*/v1/contatos/:id/ligacoes", () => HttpResponse.json(ligacoes));
 }
 
-function montar(usuario = { nome: "Bia", admin: false }) {
+function montar(usuario = { id: "u-bia", admin: false }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
@@ -129,7 +129,7 @@ describe("ParecerDaLigacao e envio", () => {
         return HttpResponse.json({ title: "grande" }, { status: 413 });
       }),
     );
-    montar({ nome: "Ana", admin: true });
+    montar({ id: "u-ana", admin: true });
     fireEvent.click(await screen.findByRole("button", { name: "Enviar áudio da ligação" }));
     const arquivo = new File(["x"], "ligacao.mp3", { type: "audio/mpeg" });
     fireEvent.change(screen.getByLabelText("Arquivo de áudio"), { target: { files: [arquivo] } });

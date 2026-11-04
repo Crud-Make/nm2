@@ -8,7 +8,7 @@ import { EnviarAudioDialog } from "./enviar-audio-dialog";
 import { ItemDaLigacao } from "./item-da-ligacao";
 
 export interface UsuarioDasLigacoes {
-  nome: string;
+  id: string;
   admin: boolean;
 }
 
@@ -49,7 +49,7 @@ export function HistoricoDeLigacoes({ contatoId, usuario }: Props) {
             <ItemDaLigacao
               key={l.id}
               ligacao={l}
-              podeApagar={usuario.admin || l.enviadoPor === usuario.nome}
+              podeApagar={usuario.admin || l.enviadoPorId === usuario.id}
             />
           ))}
         </ul>

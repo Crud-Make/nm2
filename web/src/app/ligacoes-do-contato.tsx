@@ -10,7 +10,7 @@ export function LigacoesDoContato({ contatoId }: { contatoId: string }) {
   return (
     <HistoricoDeLigacoes
       contatoId={contatoId}
-      usuario={{ nome: usuario.nome, admin: usuario.papel === "admin" }}
+      usuario={{ id: usuario.id, admin: usuario.papel === "admin" }}
     />
   );
 }
