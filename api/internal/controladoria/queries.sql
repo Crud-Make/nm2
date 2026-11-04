@@ -9,6 +9,9 @@ SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia,
        (SELECT count(*) FROM clientes_contatos cc
             JOIN processos p ON p.tenant_id = cc.tenant_id AND p.contato_id = cc.contato_id
         WHERE cc.tenant_id = c.tenant_id AND cc.cliente_id = c.id)::bigint AS processos,
+       (SELECT count(*) FILTER (WHERE ib.status = 'recebido') FROM itens_barema ib
+        WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id)::bigint AS barema_recebidos,
+       (SELECT count(*) FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id)::bigint AS barema_total,
        count(*) OVER () AS total
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
@@ -27,12 +30,14 @@ ORDER BY c.nome, c.id
 LIMIT @limite OFFSET @deslocamento;
 
 -- name: ResumirClientes :one
--- Os números do topo numa query só (cenário 4). Documentos pendentes chegam com o barema (031-C); audiência e
--- prazo fatal, com os módulos donos.
+-- Os números do topo numa query só (cenário 4): documentos pendentes = itens pendentes das pastas não arquivadas;
+-- audiência e prazo fatal chegam com os módulos donos.
 SELECT count(*) AS total,
-       count(*) FILTER (WHERE status <> 'concluido') AS ativas
-FROM clientes
-WHERE tenant_id = @tenant_id AND arquivado_em IS NULL;
+       count(*) FILTER (WHERE c.status <> 'concluido') AS ativas,
+       coalesce(sum((SELECT count(*) FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id
+                     AND ib.status = 'pendente')), 0)::bigint AS documentos_pendentes
+FROM clientes c
+WHERE c.tenant_id = @tenant_id AND c.arquivado_em IS NULL;
 
 -- name: CriarCliente :one
 -- Pasta nova nasce em falta_documento (cenário 8). Repetir o Idempotency-Key devolve a pasta já criada (cenário 43):
@@ -185,3 +190,39 @@ FROM modelos_barema m
 LEFT JOIN itens_modelo_barema i ON i.tenant_id = m.tenant_id AND i.modelo_id = m.id
 WHERE m.tenant_id = @tenant_id AND m.id = @id
 GROUP BY m.id;
+
+-- Barema da pasta (spec 031-C, parte 2).
+
+-- name: ListarItensBarema :many
+-- Os itens da pasta em ordem de modelo e de item; quem chama já conferiu que a pasta é do tenant e não está arquivada.
+SELECT id, modelo_nome, rotulo, ordem, status, atualizado_por, atualizado_em
+FROM itens_barema
+WHERE tenant_id = @tenant_id AND cliente_id = @cliente_id
+ORDER BY modelo_nome, ordem, id;
+
+-- name: AtribuirModeloBarema :execrows
+-- Copia os itens do modelo para a pasta (retrato, cenário 26); atribuir de novo não duplica (cenário 27).
+-- Devolve as linhas novas: 0 = nada mudou e o evento não sai.
+INSERT INTO itens_barema (tenant_id, cliente_id, modelo_id, modelo_nome, rotulo, ordem)
+SELECT m.tenant_id, @cliente_id, m.id, m.nome, i.rotulo, i.ordem
+FROM modelos_barema m
+JOIN itens_modelo_barema i ON i.tenant_id = m.tenant_id AND i.modelo_id = m.id
+WHERE m.tenant_id = @tenant_id AND m.id = @modelo_id
+ON CONFLICT (tenant_id, cliente_id, modelo_id, ordem) DO NOTHING;
+
+-- name: MarcarItemBarema :one
+-- Marca pendente ou recebido guardando quem marcou (cenário 28). Item de outro tenant ou de pasta arquivada
+-- não volta (404). Marcar com o mesmo status não regrava e devolve mudou = false, para o evento sair só na troca.
+WITH alvo AS (
+    SELECT i.id, i.cliente_id, i.status AS antes
+    FROM itens_barema i
+    JOIN clientes c ON c.tenant_id = i.tenant_id AND c.id = i.cliente_id AND c.arquivado_em IS NULL
+    WHERE i.tenant_id = @tenant_id AND i.id = @id
+    FOR UPDATE OF i
+), mudou AS (
+    UPDATE itens_barema SET status = @status, atualizado_por = @usuario_id, atualizado_em = now()
+    FROM alvo
+    WHERE itens_barema.tenant_id = @tenant_id AND itens_barema.id = alvo.id AND alvo.antes <> @status
+    RETURNING itens_barema.id
+)
+SELECT alvo.cliente_id, EXISTS (SELECT 1 FROM mudou)::boolean AS mudou FROM alvo;

@@ -57,6 +57,15 @@ type ArquivoMinuta struct {
 	Sigiloso    bool
 }
 
+type ArtigoLegislacao struct {
+	ID      pgtype.UUID
+	NormaID pgtype.UUID
+	Numero  string
+	Ordem   int32
+	Texto   string
+	Busca   interface{}
+}
+
 type AssinaturasCandidato struct {
 	ID              pgtype.UUID
 	TenantID        pgtype.UUID
@@ -988,6 +997,17 @@ type Movimentaco struct {
 	Origem         string
 	DataMovimento  pgtype.Date
 	CriadoPor      pgtype.UUID
+}
+
+type NormaLegislacao struct {
+	ID           pgtype.UUID
+	Apelido      string
+	NomeOficial  string
+	UrlFonte     string
+	Area         pgtype.Text
+	Ordem        int32
+	ArtigosCount int32
+	CarregadaEm  pgtype.Timestamptz
 }
 
 type NotasConversa struct {

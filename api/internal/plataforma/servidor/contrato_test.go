@@ -129,6 +129,7 @@ func lerContrato(t *testing.T) []operacao {
 func rotasDoJuridico(usuarios *usuario.Modulo, pool *pgxpool.Pool) []rota.Rota {
 	todas := controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes)
 	todas = append(todas, producao.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
+	todas = append(todas, producao.RotasLegislacao(usuarios.Validador(), pool, producao.NovoFundamentador(pool, nil, producao.Teto{}), nil)...)
 	todas = append(todas, audiencia.Rotas(usuarios.Validador(), pool)...)
 	todas = append(todas, tarefa.Rotas(usuarios.Validador(), pool, tarefa.Donos{Nomes: usuarios.Nomes})...)
 	todas = append(todas, processo.RotasConsulta(usuarios.Validador(), pool)...)

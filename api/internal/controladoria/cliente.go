@@ -40,6 +40,7 @@ type ClienteDaCarteira struct {
 	Advogado   *Responsavel `json:"advogado,omitempty"`
 	Estagiario *Responsavel `json:"estagiario,omitempty"`
 	Processos  int64        `json:"processos"`
+	Barema     Progresso    `json:"barema"`
 }
 
 // responsavel monta o responsável só quando a pasta tem um.
