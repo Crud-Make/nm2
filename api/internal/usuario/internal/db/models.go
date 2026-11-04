@@ -57,6 +57,20 @@ type ArquivoMinuta struct {
 	Sigiloso    bool
 }
 
+type AssinaturasCandidato struct {
+	ID              pgtype.UUID
+	TenantID        pgtype.UUID
+	CandidatoID     pgtype.UUID
+	MidiaID         pgtype.UUID
+	Mime            string
+	Analise         []byte
+	SituacaoAnalise string
+	Decisao         string
+	DecididoPor     pgtype.UUID
+	DecididoEm      pgtype.Timestamptz
+	CriadoEm        pgtype.Timestamptz
+}
+
 type AtendimentosMarcado struct {
 	TenantID      pgtype.UUID
 	ID            pgtype.UUID
@@ -149,6 +163,23 @@ type CanaisWhatsapp struct {
 	TokenGravadoEm  pgtype.Timestamptz
 	CaiuEm          pgtype.Timestamptz
 	NumeroExibido   pgtype.Text
+}
+
+type Candidato struct {
+	ID            pgtype.UUID
+	TenantID      pgtype.UUID
+	Nome          string
+	Email         pgtype.Text
+	WhatsappE164  string
+	Vaga          string
+	Notas         string
+	Status        string
+	DecididoPor   pgtype.UUID
+	DecididoEm    pgtype.Timestamptz
+	ResponsavelID pgtype.UUID
+	CriadoPor     pgtype.UUID
+	CriadoEm      pgtype.Timestamptz
+	AtualizadoEm  pgtype.Timestamptz
 }
 
 type ChatAnexo struct {
@@ -271,6 +302,14 @@ type ClientesContato struct {
 	CriadoEm  pgtype.Timestamptz
 }
 
+type CliquesUtm struct {
+	ID        pgtype.UUID
+	TenantID  pgtype.UUID
+	LinkID    pgtype.UUID
+	IpHash    []byte
+	ClicadoEm pgtype.Timestamptz
+}
+
 type ConfigAgendamento struct {
 	TenantID            pgtype.UUID
 	Endereco            string
@@ -363,6 +402,17 @@ type ContatosFunil struct {
 	EtapaDesde        pgtype.Timestamptz
 }
 
+type ContatosTestemunha struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	TestemunhaID      pgtype.UUID
+	Tipo              string
+	Resumo            string
+	ChaveIdempotencia pgtype.Text
+	CriadoPor         pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+}
+
 type ConteudosMarketing struct {
 	TenantID              pgtype.UUID
 	ID                    pgtype.UUID
@@ -422,6 +472,18 @@ type Convite struct {
 	CriadoEm  pgtype.Timestamptz
 	ExpiraEm  pgtype.Timestamptz
 	UsadoEm   pgtype.Timestamptz
+}
+
+type ConvitesEntrevistum struct {
+	ID             pgtype.UUID
+	TenantID       pgtype.UUID
+	EntrevistaID   pgtype.UUID
+	Template       string
+	MensagemIDMeta pgtype.Text
+	Situacao       string
+	Motivo         pgtype.Text
+	EnviadoEm      pgtype.Timestamptz
+	CriadoEm       pgtype.Timestamptz
 }
 
 type DecisaoOrquestrador struct {
@@ -490,6 +552,22 @@ type EntregasWebhook struct {
 	UltimoErro       pgtype.Text
 	CriadaEm         pgtype.Timestamptz
 	EntregueEm       pgtype.Timestamptz
+}
+
+type Entrevista struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	CandidatoID       pgtype.UUID
+	Inicio            pgtype.Timestamptz
+	Fim               pgtype.Timestamptz
+	LinkReuniao       string
+	TarefaID          pgtype.UUID
+	Transcricao       pgtype.Text
+	Avaliacao         []byte
+	NotaGeral         pgtype.Numeric
+	SituacaoAvaliacao string
+	CriadoPor         pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
 }
 
 type EscolhasDeAgente struct {
@@ -707,6 +785,36 @@ type LeiturasMovimentacao struct {
 	CriadaEm       pgtype.Timestamptz
 }
 
+type Lembrete struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	ParaUsuarioID     pgtype.UUID
+	CriadoPor         pgtype.UUID
+	Mensagem          string
+	Status            string
+	ChaveIdempotencia pgtype.Text
+	CriadoEm          pgtype.Timestamptz
+	ConcluidoEm       pgtype.Timestamptz
+}
+
+type Ligacao struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	ContatoID         pgtype.UUID
+	MidiaID           pgtype.UUID
+	EnviadoPor        pgtype.UUID
+	ChaveIdempotencia pgtype.Text
+	DuracaoSegundos   pgtype.Int4
+	Estado            string
+	Motivo            pgtype.Text
+	Transcricao       pgtype.Text
+	Parecer           []byte
+	Modelo            pgtype.Text
+	Tentativas        int32
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+}
+
 type LinksAgendamento struct {
 	TenantID      pgtype.UUID
 	ID            pgtype.UUID
@@ -718,6 +826,30 @@ type LinksAgendamento struct {
 	ExpiraEm      pgtype.Timestamptz
 	UsadoEm       pgtype.Timestamptz
 	AtendimentoID pgtype.UUID
+}
+
+type LinksCandidato struct {
+	ID          pgtype.UUID
+	TenantID    pgtype.UUID
+	CandidatoID pgtype.UUID
+	TokenHash   []byte
+	ExpiraEm    pgtype.Timestamptz
+	UsadoEm     pgtype.Timestamptz
+	CriadoEm    pgtype.Timestamptz
+}
+
+type LinksUtm struct {
+	ID           pgtype.UUID
+	TenantID     pgtype.UUID
+	Codigo       string
+	UtmSource    string
+	UtmMedium    pgtype.Text
+	UtmCampaign  pgtype.Text
+	UtmTerm      pgtype.Text
+	UtmContent   pgtype.Text
+	WhatsappE164 string
+	CriadoPor    string
+	CriadoEm     pgtype.Timestamptz
 }
 
 type LoteMinuta struct {
@@ -865,6 +997,18 @@ type ObservacaoTarefa struct {
 	AutorID  pgtype.UUID
 	Texto    string
 	CriadaEm pgtype.Timestamptz
+}
+
+type OrigensContato struct {
+	TenantID    pgtype.UUID
+	ContatoID   pgtype.UUID
+	LinkID      pgtype.UUID
+	UtmSource   string
+	UtmMedium   pgtype.Text
+	UtmCampaign pgtype.Text
+	UtmTerm     pgtype.Text
+	UtmContent  pgtype.Text
+	CapturadoEm pgtype.Timestamptz
 }
 
 type ParcelasHonorario struct {
@@ -1070,6 +1214,27 @@ type Tenant struct {
 	ID       pgtype.UUID
 	Nome     string
 	CriadoEm pgtype.Timestamptz
+}
+
+type TestemunhasAudiencium struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	AudienciaID       pgtype.UUID
+	Nome              string
+	Cpf               pgtype.Text
+	Telefone          pgtype.Text
+	Endereco          pgtype.Text
+	Email             pgtype.Text
+	RelacaoComCliente pgtype.Text
+	OQueConhece       pgtype.Text
+	Disponibilidade   pgtype.Text
+	FormaParticipacao pgtype.Text
+	Status            string
+	Observacoes       pgtype.Text
+	ChaveIdempotencia pgtype.Text
+	CriadoPor         pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
 }
 
 type TetoIA struct {

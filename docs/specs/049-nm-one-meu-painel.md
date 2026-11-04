@@ -128,7 +128,7 @@ apareciam quando a conta era refeita em outro lugar (`src/lib/financeiroContas.t
 | Rota | `x-papel` | `x-agente` | Notas |
 |---|---|---|---|
 | `GET /v1/painel/empresarial?periodo=mensal\|semanal` | atendente | sim (leitura) | cartões, fios, curva, funil, a conferir, 7 dias, frases |
-| `GET /v1/painel/juridico` | atendente | sim (leitura) | campos de admin (`processosParados`, `produtividadeEquipe`) só para admin |
+| `GET /v1/painel/juridico` | atendente | sim (leitura) | campos de admin (`processosParados`, `produtividade`) só para admin |
 | `GET /v1/lembretes` | atendente | não | só os meus |
 | `POST /v1/lembretes` | admin | não | `Idempotency-Key`; `x-limites`: 500 caracteres |
 | `PATCH /v1/lembretes/{id}/status` | atendente | não | só o destinatário |

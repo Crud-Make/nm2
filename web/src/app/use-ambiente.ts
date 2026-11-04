@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export type Ambiente = "juridico" | "empresarial";
 
@@ -21,11 +21,20 @@ function gravarAmbiente(ambiente: Ambiente) {
   }
 }
 
+// o menu e o /dashboard são instâncias diferentes: a troca tem que chegar nas duas
+const ouvintes = new Set<(ambiente: Ambiente) => void>();
+
 export function useAmbiente() {
   const [ambiente, setAmbiente] = useState(lerAmbiente);
+  useEffect(() => {
+    ouvintes.add(setAmbiente);
+    return () => {
+      ouvintes.delete(setAmbiente);
+    };
+  }, []);
   const trocar = useCallback((novo: Ambiente) => {
     gravarAmbiente(novo);
-    setAmbiente(novo);
+    for (const ouvir of ouvintes) ouvir(novo);
   }, []);
   return { ambiente, trocar };
 }

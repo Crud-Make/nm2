@@ -13,6 +13,7 @@ export type Bloco =
   | "Agentes de IA"
   | "Configurações";
 
+const LINK_DO_PAINEL = linkOptions({ to: "/dashboard" });
 const LINK_DA_CAIXA = linkOptions({
   to: "/caixa",
   search: { aba: "fila" },
@@ -38,6 +39,7 @@ const LINK_DO_MARKETING = linkOptions({ to: "/marketing" });
 const LINK_DO_BI = linkOptions({ to: "/bi" });
 
 export type LinkDoMenu =
+  | typeof LINK_DO_PAINEL
   | typeof LINK_DA_CAIXA
   | typeof LINK_DO_CHAT
   | typeof LINK_DA_AGENDA
@@ -98,7 +100,10 @@ function item(
 // ordem do NM ONE; tela false some até o módulo existir (spec 032, cenário 4).
 // Agentes de IA é bloco próprio, nos dois ambientes, depois dos do ambiente (Thiago, 30/10)
 export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
-  item("painel", "Meu Painel", "ambos", "Começo do dia", "painel", false),
+  item("painel", "Meu Painel", "ambos", "Começo do dia", "painel", true, {
+    link: LINK_DO_PAINEL,
+    caminho: "/dashboard",
+  }),
   item("agenda", "Agenda", "ambos", "Começo do dia", "agenda", false, {
     link: LINK_DA_AGENDA,
     caminho: "/agenda",

@@ -55,8 +55,9 @@ var ferramentas = []ia.Ferramenta{
 	consultaAbrir,
 	consultaAtualizar,
 	consultaFechar,
-	verTarefa,
-	listarTarefas,
+	cadastrarCandidato,
+	agendarEntrevista,
+	convidarEntrevista,
 	gerarLinkAgendamento,
 }
 

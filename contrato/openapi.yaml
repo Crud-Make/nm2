@@ -9,6 +9,21 @@ components:
   securitySchemes:
     sessao: { type: apiKey, in: cookie, name: __Host-nm_sessao }
   schemas:
+    LinkUtm:
+      type: object
+      required: [id, codigo, url, utmSource, utmMedium, utmCampaign, whatsapp, cliques, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string }
+        url: { type: string, description: "URL de rastreio para divulgar (/track?l=<codigo>)" }
+        utmSource: { type: string }
+        utmMedium: { type: string }
+        utmCampaign: { type: string }
+        utmTerm: { type: string }
+        utmContent: { type: string }
+        whatsapp: { type: string, description: "E.164 +55" }
+        cliques: { type: integer }
+        criadoEm: { type: string, format: date-time }
     Problema:
       type: object
       description: Problem Details (RFC 9457), sem detalhe interno
@@ -1310,6 +1325,37 @@ components:
         responsavel: { $ref: "#/components/schemas/Responsavel" }
         concluidoEm: { type: string, format: date-time }
         observacao: { type: string }
+    StatusTestemunha:
+      type: string
+      enum: [nao_contatada, contatada, aguardando_confirmacao, confirmada, nao_podera_comparecer]
+    TestemunhaAudiencia:
+      description: ficha da testemunha (spec 033-B, cenários 15 e 16); o CPF só para a equipe
+      type: object
+      required: [id, audienciaId, nome, status, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        audienciaId: { type: string, format: uuid }
+        nome: { type: string }
+        cpf: { type: string }
+        telefone: { type: string }
+        endereco: { type: string }
+        email: { type: string }
+        relacaoComCliente: { type: string }
+        oQueConhece: { type: string }
+        disponibilidade: { type: string }
+        formaParticipacao: { type: string, enum: [presencial, videochamada, outro] }
+        status: { $ref: "#/components/schemas/StatusTestemunha" }
+        observacoes: { type: string }
+        criadoEm: { type: string, format: date-time }
+    ContatoTestemunha:
+      type: object
+      required: [id, tipo, resumo, autor, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string, enum: [whatsapp, ligacao, presencial, email, outro] }
+        resumo: { type: string }
+        autor: { $ref: "#/components/schemas/Responsavel" }
+        criadoEm: { type: string, format: date-time }
     AudienciaDetalhe:
       description: cabeçalho e aba Preparação de /audiencias/:id (spec 033, cenários 7 e 12)
       allOf:
@@ -1464,6 +1510,294 @@ components:
         contatoId: { type: string, format: uuid }
         triagem: { type: string, enum: [pendente, lead, nao_lead] }
         etapaId: { type: string, format: uuid, description: "só quando lead" }
+    PainelJuridico:
+      type: object
+      required: [saudacao, audienciasHoje, avisosAbertos, contadores, prazosDuasSemanas, minhasPendentes, tarefas, avisos, produtividade]
+      properties:
+        saudacao: { type: string, description: "Bom dia/Boa tarde/Boa noite + primeiro nome, no fuso de São Paulo" }
+        proximaAudiencia:
+          type: object
+          description: ausente sem audiência futura
+          required: [id, inicio, diasQueFaltam]
+          properties:
+            id: { type: string, format: uuid }
+            inicio: { type: string, format: date-time }
+            diasQueFaltam: { type: integer, minimum: 0 }
+            titulo: { type: string }
+        audienciasHoje:
+          type: array
+          items:
+            type: object
+            required: [id, inicio]
+            properties:
+              id: { type: string, format: uuid }
+              inicio: { type: string, format: date-time }
+              titulo: { type: string }
+        avisosAbertos: { type: integer, minimum: 0, description: "mesma conta do /v1/avisos/contagem" }
+        processosParados:
+          type: object
+          description: só para admin; sem movimentação há 30 dias ou mais
+          required: [total, lista]
+          properties:
+            total: { type: integer, minimum: 0 }
+            lista:
+              type: array
+              maxItems: 20
+              items:
+                type: object
+                required: [processoId, numero, diasParado]
+                properties:
+                  processoId: { type: string, format: uuid }
+                  numero: { type: string }
+                  diasParado: { type: integer, minimum: 30 }
+        produtividade:
+          type: object
+          description: "admin vê a equipe; atendente só a própria linha e sem ranking (PainelJuridico.tsx:174-207)"
+          required: [porPessoa, audienciasRealizadas, concluidasPorDia, peticoesPorPessoa]
+          properties:
+            porPessoa:
+              type: array
+              items:
+                type: object
+                required: [usuarioId, nome, tarefasConcluidas]
+                properties:
+                  usuarioId: { type: string, format: uuid }
+                  nome: { type: string }
+                  tarefasConcluidas: { type: integer, minimum: 0 }
+            audienciasRealizadas: { type: integer, minimum: 0, description: "do escritório inteiro, para todo papel" }
+            concluidasPorDia:
+              type: array
+              description: "os últimos 14 dias com tarefa concluída, em ordem de data"
+              maxItems: 14
+              items:
+                type: object
+                required: [data, total]
+                properties:
+                  data: { type: string, format: date }
+                  total: { type: integer, minimum: 0 }
+            peticoesPorPessoa:
+              type: array
+              description: "petições finalizadas por autor (módulo producao); atendente só as próprias"
+              items:
+                type: object
+                required: [nome, total]
+                properties:
+                  nome: { type: string }
+                  total: { type: integer, minimum: 0 }
+            ranking:
+              type: array
+              description: só para admin; concluídas e total atribuído por responsável
+              items: { $ref: "#/components/schemas/LinhaDoRankingJuridico" }
+        contadores:
+          type: object
+          description: "os 3 cartões do topo, no escopo da pessoa (todas para admin)"
+          required: [finalizadas, pendentes, prazoFatal]
+          properties:
+            finalizadas: { type: integer, minimum: 0 }
+            pendentes: { type: integer, minimum: 0 }
+            prazoFatal: { type: integer, minimum: 0 }
+        prazosDuasSemanas:
+          type: array
+          description: "14 dias a partir de hoje em São Paulo"
+          minItems: 14
+          maxItems: 14
+          items:
+            type: object
+            required: [data, fatais, comuns]
+            properties:
+              data: { type: string, format: date }
+              fatais: { type: integer, minimum: 0 }
+              comuns: { type: integer, minimum: 0 }
+        minhasPendentes:
+          type: array
+          maxItems: 6
+          items: { $ref: "#/components/schemas/TarefaDoPainelJuridico" }
+        tarefas:
+          type: array
+          description: "aba Lista: as tarefas do escopo, mais novas primeiro; o filtro é na tela"
+          maxItems: 200
+          items: { $ref: "#/components/schemas/TarefaDoPainelJuridico" }
+        avisos:
+          type: array
+          description: "os 5 avisos abertos mais novos (módulo aviso)"
+          maxItems: 5
+          items:
+            type: object
+            required: [id, titulo, gravidade]
+            properties:
+              id: { type: string, format: uuid }
+              titulo: { type: string }
+              gravidade: { type: string, enum: [informacao, atencao, critico] }
+        escritorio:
+          type: object
+          description: "cartão Painel do Escritório; só para admin"
+          required: [processosParados, audienciasHoje]
+          properties:
+            processosParados: { type: integer, minimum: 0 }
+            audienciasHoje: { type: integer, minimum: 0 }
+            topColaborador: { $ref: "#/components/schemas/LinhaDoRankingJuridico" }
+    TarefaDoPainelJuridico:
+      type: object
+      required: [tarefaId, titulo, status, prazoFatal]
+      properties:
+        tarefaId: { type: string, format: uuid }
+        titulo: { type: string }
+        prazo: { type: string, format: date-time }
+        status: { type: string, enum: [pendente, em_andamento, concluida] }
+        prazoFatal: { type: boolean }
+    LinhaDoRankingJuridico:
+      type: object
+      required: [nome, concluidas, total]
+      properties:
+        nome: { type: string }
+        concluidas: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0 }
+    Lembrete:
+      type: object
+      required: [id, paraUsuarioId, mensagem, status, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        paraUsuarioId: { type: string, format: uuid }
+        criadoPor: { type: string, description: "nome de quem criou" }
+        mensagem: { type: string }
+        status: { type: string, enum: [pendente, concluido] }
+        criadoEm: { type: string, format: date-time }
+        concluidoEm: { type: string, format: date-time }
+    Ligacao:
+      type: object
+      required: [id, contatoId, estado, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        contatoId: { type: string, format: uuid }
+        estado: { type: string, enum: [ouvindo, nao_gravada, pronto, falhou] }
+        motivo: { type: string, description: "em nao_gravada e falhou, sem dado pessoal" }
+        duracaoSegundos: { type: integer, minimum: 0 }
+        enviadoPor: { type: string, description: "nome de quem subiu" }
+        enviadoPorId: { type: string, format: uuid, description: "quem subiu; o front decide o botão Apagar (admin ou quem subiu)" }
+        resumo: { type: string, description: "parecer.resumo, quando pronto" }
+        criadoEm: { type: string, format: date-time }
+    ParecerLigacao:
+      type: object
+      description: "Formato do NM ONE (spec 050, item 4); a IA propõe, nada vira tarefa sozinho"
+      properties:
+        resumo: { type: string }
+        assunto: { type: string }
+        oQueOClienteQueria: { type: string }
+        oQueFoiPrometido:
+          type: array
+          items:
+            type: object
+            required: [oQue]
+            properties:
+              oQue: { type: string }
+              quando: { type: string }
+        documentosPendentes: { type: array, items: { type: string } }
+        prazosOuDatasCitados: { type: array, items: { type: string } }
+        valoresCitados: { type: array, items: { type: string } }
+        estadoDoCliente: { type: string }
+        precisaDeAtencao: { type: boolean }
+        proximoPassoSugerido: { type: string }
+        limitacao: { type: string }
+    LigacaoDetalhe:
+      allOf:
+        - { $ref: "#/components/schemas/Ligacao" }
+        - type: object
+          properties:
+            transcricao: { type: string }
+            parecer: { $ref: "#/components/schemas/ParecerLigacao" }
+            audioUrl: { type: string, description: "rota logada /v1/ligacoes/{id}/audio" }
+    PainelEmpresarial:
+      type: object
+      description: "Spec 049-A. Valores em centavos; nulo quando não há base (nada estimado)."
+      required: [periodo, inicio, fim, hoje, saudacao, entrou, comprovantes, contatosNovos, emAtraso, curva, funil, aConferir, proximosSeteDias]
+      properties:
+        periodo: { type: string, enum: [mensal, semanal] }
+        inicio: { type: string, format: date }
+        fim: { type: string, format: date }
+        hoje: { type: string, format: date, description: "o dia de hoje em America/Sao_Paulo" }
+        saudacao:
+          type: object
+          required: [cumprimento, primeiroNome, frases]
+          properties:
+            cumprimento: { type: string, enum: [Bom dia, Boa tarde, Boa noite] }
+            primeiroNome: { type: [string, "null"], description: "primeiro nome do usuário; nunca o e-mail" }
+            frases: { type: array, items: { type: string } }
+        entrou:
+          type: object
+          required: [centavos, variacao, fio]
+          properties:
+            centavos: { type: integer, format: int64 }
+            variacao: { type: [integer, "null"], format: int64, description: "% contra o período anterior; nulo se o anterior ≤ 0" }
+            fio: { type: array, description: "recebido dos 6 períodos até o atual, do mais antigo ao atual", items: { type: integer, format: int64 } }
+        comprovantes:
+          type: object
+          required: [total, conferidos, somaCentavos]
+          properties:
+            total: { type: integer, format: int64 }
+            conferidos: { type: integer, format: int64 }
+            somaCentavos: { type: integer, format: int64 }
+        contatosNovos:
+          type: object
+          required: [periodo, mes, semTriagem]
+          properties:
+            periodo: { type: integer, format: int64 }
+            mes: { type: integer, format: int64 }
+            semTriagem: { type: integer, format: int64 }
+        emAtraso:
+          type: object
+          required: [centavos, parcelas]
+          properties:
+            centavos: { type: integer, format: int64 }
+            parcelas: { type: integer, format: int64 }
+        curva:
+          type: object
+          required: [alvoCentavos, pctMeta, dias]
+          properties:
+            alvoCentavos: { type: [integer, "null"], format: int64 }
+            pctMeta: { type: [integer, "null"], format: int64, description: "round(recebido / alvo * 100); nulo sem meta" }
+            dias:
+              type: array
+              items:
+                type: object
+                required: [data, acumulado, anterior]
+                properties:
+                  data: { type: string, format: date }
+                  acumulado: { type: [integer, "null"], format: int64, description: "nulo nos dias depois de hoje" }
+                  anterior: { type: integer, format: int64, description: "acumulado do mesmo dia do período anterior" }
+        funil:
+          type: object
+          required: [emAndamento, etapas]
+          properties:
+            emAndamento: { type: integer, format: int64 }
+            etapas:
+              type: array
+              items:
+                type: object
+                required: [id, nome, quantidade]
+                properties:
+                  id: { type: string, format: uuid }
+                  nome: { type: string }
+                  quantidade: { type: integer, format: int64 }
+        aConferir:
+          type: array
+          items:
+            type: object
+            required: [id, cliente, valorCentavos, recebidoEm]
+            properties:
+              id: { type: string, format: uuid }
+              cliente: { type: string }
+              valorCentavos: { type: integer, format: int64 }
+              recebidoEm: { type: string, format: date-time }
+        proximosSeteDias:
+          type: array
+          description: "de hoje a hoje + 7, por dia de vencimento, só parcelas abertas"
+          items:
+            type: object
+            required: [data, centavos, parcelas]
+            properties:
+              data: { type: string, format: date }
+              centavos: { type: integer, format: int64 }
+              parcelas: { type: integer, format: int64 }
     ParecerContato:
       type: object
       required: [estado]
@@ -1493,6 +1827,97 @@ components:
             mensagemSugerida: { type: string, description: "vazia = a tela mostra 'Sem mensagem sugerida. Escreva a sua.'" }
             quandoFalar: { type: string, enum: [agora, pode_esperar, nao_cobrar] }
             limitacao: { type: string }
+    StatusCandidato: { type: string, enum: [registrado, agendado, entrevistado, aprovado, rejeitado] }
+    AnaliseAssinatura:
+      type: object
+      description: Sugestão da IA (spec 048 regra 4); nunca decide sozinha
+      required: [situacao]
+      properties:
+        situacao: { type: string, enum: [pendente, pronta, nao_analisada, falhou], description: "nao_analisada = teto de gasto da IA (023) ou formato não aceito pela IA (HEIC)" }
+        nomeLegivel: { type: boolean }
+        nomeExtraido: { type: string }
+        assinaturaPresente: { type: boolean }
+        assinaturaAutentica: { type: boolean }
+        qualidadeImagem: { type: string }
+        confianca: { type: integer, minimum: 0, maximum: 100 }
+        observacoes: { type: string }
+    Candidato:
+      type: object
+      required: [id, nome, vaga, whatsapp, status, assinatura, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        email: { type: string }
+        whatsapp: { type: string, description: "E.164 +55" }
+        vaga: { type: string }
+        notas: { type: string }
+        status: { $ref: "#/components/schemas/StatusCandidato" }
+        assinatura: { type: string, enum: [pendente, aceita, recusada] }
+        fotoEnviada: { type: boolean }
+        notaGeral: { type: number, minimum: 0, maximum: 10, description: "da última avaliação pronta; ausente sem avaliação" }
+        criadoEm: { type: string, format: date-time }
+    CandidatoDetalhe:
+      allOf:
+        - { $ref: "#/components/schemas/Candidato" }
+        - type: object
+          properties:
+            analise: { $ref: "#/components/schemas/AnaliseAssinatura" }
+            fotoUrl: { type: string, description: "rota logada que serve a foto (só o tenant)" }
+            decididoEm: { type: string, format: date-time }
+            linkExpiraEm: { type: string, format: date-time }
+            entrevistas: { type: array, items: { $ref: "#/components/schemas/Entrevista" }, description: "mais recente primeiro" }
+    CandidatoCriado:
+      allOf:
+        - { $ref: "#/components/schemas/Candidato" }
+        - type: object
+          required: [link, linkExpiraEm]
+          properties:
+            link: { type: string, description: "caminho /interview/{token}; só aparece aqui, uma vez" }
+            linkExpiraEm: { type: string, format: date-time }
+    AvaliacaoEntrevista:
+      type: object
+      description: Sugestão da IA (spec 048 regra 6); nunca decide sozinha
+      properties:
+        notaGeral: { type: number, minimum: 0, maximum: 10 }
+        comunicacao: { type: number, minimum: 0, maximum: 10 }
+        conhecimentoTecnico: { type: number, minimum: 0, maximum: 10 }
+        postura: { type: number, minimum: 0, maximum: 10 }
+        adequacaoVaga: { type: number, minimum: 0, maximum: 10 }
+        pontosFortes: { type: array, items: { type: string } }
+        pontosFracos: { type: array, items: { type: string } }
+        recomendacao: { type: string, enum: [contratar, considerar, nao_recomendado] }
+        resumo: { type: string }
+        perguntasNaoRespondidas: { type: array, items: { type: string } }
+    ConviteEntrevista:
+      type: object
+      required: [situacao]
+      properties:
+        situacao: { type: string, enum: [na_fila, enviado, falhou] }
+        motivo: { type: string, description: "só em falhou, sem dado pessoal" }
+        enviadoEm: { type: string, format: date-time }
+    Entrevista:
+      type: object
+      required: [id, candidatoId, inicio, fim, linkReuniao, temTranscricao, situacaoAvaliacao, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        candidatoId: { type: string, format: uuid }
+        inicio: { type: string, format: date-time }
+        fim: { type: string, format: date-time }
+        inicioPorExtenso: { type: string, description: "em America/Sao_Paulo, vindo do servidor" }
+        linkReuniao: { type: string }
+        tarefaId: { type: string, format: uuid }
+        temTranscricao: { type: boolean }
+        situacaoAvaliacao: { type: string, enum: [pendente, pronta, falhou], description: "pendente também antes de pedir a avaliação" }
+        avaliacao: { $ref: "#/components/schemas/AvaliacaoEntrevista" }
+        convite: { $ref: "#/components/schemas/ConviteEntrevista" }
+        criadoEm: { type: string, format: date-time }
+    CandidatoPublico:
+      type: object
+      required: [nome, vaga, fotoEnviada]
+      properties:
+        nome: { type: string }
+        vaga: { type: string }
+        fotoEnviada: { type: boolean }
   responses:
     Problema:
       description: Erro
@@ -3514,6 +3939,157 @@ paths:
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/ligacoes:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: enviarAudioLigacao
+      summary: Sobe o áudio da ligação feita pelo celular; a transcrição e o parecer vão para a fila (spec 050)
+      description: "mp3, m4a, ogg, opus, wav ou webm, até 25 MB, conferido pelo conteúdo. Repetir a Idempotency-Key devolve a mesma ligação."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 26279936 }
+      x-externos: [openai-whisper, anthropic]
+      x-agente: nao
+      x-agente-motivo: o áudio vem da pessoa que ligou pelo celular
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [audio]
+              properties:
+                audio: { type: string, format: binary }
+      responses:
+        "202":
+          description: Recebida; estado ouvindo e job na fila (ou a já recebida com esta Idempotency-Key)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ligacao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { description: "O áudio é grande demais (limite de 25 MB).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+    get:
+      operationId: listarLigacoesDoContato
+      summary: Histórico de ligações do contato, da mais nova para a mais velha
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
+      responses:
+        "200":
+          description: Ligações (até 50)
+          content:
+            application/json:
+              schema: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/Ligacao" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/ligacoes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verLigacao
+      summary: A ligação com a transcrição e o parecer
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
+      responses:
+        "200":
+          description: Ligação
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LigacaoDetalhe" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+    delete:
+      operationId: apagarLigacao
+      summary: Apaga a ligação e o áudio; só o admin ou quem subiu
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: apagar registro é decisão de pessoa
+      responses:
+        "204": { description: Apagada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/ligacoes/{id}/audio:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: ouvirAudioLigacao
+      summary: Serve o áudio pela sessão do tenant (nosniff)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o áudio é para a pessoa ouvir; o agente lê o parecer
+      responses:
+        "200":
+          description: O arquivo de áudio
+          content:
+            audio/*:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/ligacoes/{id}/reprocessar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: reprocessarLigacao
+      summary: Gerar de novo; volta a ouvindo e enfileira um job (dois cliques, um job); com a transcrição guardada, refaz só o parecer
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: [openai-whisper, anthropic]
+      x-agente: nao
+      x-agente-motivo: o botão Gerar de novo é da pessoa
+      responses:
+        "202":
+          description: De volta a ouvindo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ligacao" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Já está ouvindo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
   /v1/contatos/{id}/link-agendamento:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -5348,6 +5924,114 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/links-utm:
+    get:
+      operationId: listarLinksUtm
+      summary: Links de campanha do escritório, mais novo primeiro, com a contagem de cliques (spec 047-B1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
+      responses:
+        "200":
+          description: Links
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/LinkUtm" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarLinkUtm
+      summary: Gera um link de campanha com código curto (spec 047-B1, cenários 10-12)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [utmSource, utmMedium, utmCampaign, whatsapp]
+              properties:
+                utmSource: { type: string, minLength: 1, maxLength: 100 }
+                utmMedium: { type: string, minLength: 1, maxLength: 100 }
+                utmCampaign: { type: string, minLength: 1, maxLength: 100 }
+                utmTerm: { type: string, maxLength: 100 }
+                utmContent: { type: string, maxLength: 100 }
+                whatsapp: { type: string, description: "com ou sem +55; só Brasil" }
+            example: { utmSource: instagram, utmMedium: cpc, utmCampaign: trabalhista-nov, whatsapp: "(75) 99876-5432" }
+      responses:
+        "201":
+          description: Link gerado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkUtm" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/publico/track/{codigo}:
+    parameters:
+      - { name: codigo, in: path, required: true, schema: { type: string, minLength: 6, maxLength: 32 } }
+    get:
+      operationId: abrirTrack
+      summary: Abre o link de campanha, conta um clique (um por IP por link a cada 30 min) e devolve o nome do escritório (spec 047-B2, cenários 13 e 15)
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: token-url
+      x-limites: { rate-limit: "60/min por IP", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: rota pública de quem clica no anúncio
+      responses:
+        "200":
+          description: Link válido
+          content:
+            application/json:
+              schema: { type: object, required: [nomeEscritorio], properties: { nomeEscritorio: { type: string } } }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: enviarTrack
+      summary: Grava nome e WhatsApp como contato do escritório com a primeira origem e devolve o wa.me (spec 047-B2, cenários 14-17)
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: token-url
+      x-limites: { rate-limit: "10/h por IP", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: rota pública; o agente não cria contato pelo /track (spec 047, Agente integrado)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, whatsapp]
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 120 }
+                whatsapp: { type: string, description: "com ou sem +55; só Brasil" }
+            example: { nome: "Maria Souza", whatsapp: "(75) 99876-5432" }
+      responses:
+        "200":
+          description: Contato gravado; o navegador vai para o redirect
+          content:
+            application/json:
+              schema: { type: object, required: [redirect], properties: { redirect: { type: string, format: uri } } }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conexoes:
     get:
       operationId: listarConexoes
@@ -5807,7 +6491,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
       x-externos: []
-      x-agente: { ferramenta: listar_tarefas, autonomia: executar, descricao: "Lê as tarefas do escritório por responsável, cliente, processo ou audiência", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
       parameters:
         - { name: responsavel, in: query, description: "id do usuário ou 'eu'", schema: { type: string } }
         - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusTarefa" } }
@@ -5879,7 +6564,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ver_tarefa, autonomia: executar, descricao: "Lê uma tarefa do escritório pelo id", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
       responses:
         "200":
           description: A tarefa
@@ -7962,6 +8648,205 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/audiencias/{id}/testemunhas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarTestemunhasAudiencia
+      summary: Testemunhas da audiência em ordem de cadastro (spec 033-B, cenários 15 e 16)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      responses:
+        "200":
+          description: Testemunhas
+          content:
+            application/json:
+              schema: 
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/TestemunhaAudiencia" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarTestemunhaAudiencia
+      summary: Cadastra a testemunha; status padrão não contatada (spec 033-B, cenários 15, 16, 32 e 33)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      parameters:
+        - { name: Idempotency-Key, in: header, description: "a mesma chave devolve o mesmo registro (cenário 32)", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [nome]
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 200 }
+                cpf: { type: [string, "null"], maxLength: 20 }
+                telefone: { type: [string, "null"], maxLength: 30 }
+                endereco: { type: [string, "null"], maxLength: 300 }
+                email: { type: [string, "null"], maxLength: 200 }
+                relacaoComCliente: { type: [string, "null"], maxLength: 300 }
+                oQueConhece: { type: [string, "null"], maxLength: 2000 }
+                disponibilidade: { type: [string, "null"], maxLength: 300 }
+                formaParticipacao: { type: [string, "null"], enum: [presencial, videochamada, outro, null] }
+                status: { $ref: "#/components/schemas/StatusTestemunha" }
+                observacoes: { type: [string, "null"], maxLength: 2000 }
+            example: { nome: "João Pereira", telefone: "11999990000", formaParticipacao: "presencial" }
+      responses:
+        "201":
+          description: Testemunha criada (ou a já criada com a mesma chave)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TestemunhaAudiencia" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/testemunhas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarTestemunhaAudiencia
+      summary: Muda os campos enviados; null limpa; vale a última gravação (spec 033-B, cenários 16 e 35)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 200 }
+                cpf: { type: [string, "null"], maxLength: 20 }
+                telefone: { type: [string, "null"], maxLength: 30 }
+                endereco: { type: [string, "null"], maxLength: 300 }
+                email: { type: [string, "null"], maxLength: 200 }
+                relacaoComCliente: { type: [string, "null"], maxLength: 300 }
+                oQueConhece: { type: [string, "null"], maxLength: 2000 }
+                disponibilidade: { type: [string, "null"], maxLength: 300 }
+                formaParticipacao: { type: [string, "null"], enum: [presencial, videochamada, outro, null] }
+                status: { $ref: "#/components/schemas/StatusTestemunha" }
+                observacoes: { type: [string, "null"], maxLength: 2000 }
+            example: { status: "confirmada" }
+      responses:
+        "200":
+          description: Testemunha como ficou
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TestemunhaAudiencia" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: removerTestemunhaAudiencia
+      summary: Remove a testemunha e o histórico de contatos dela (spec 033-B, cenário 18)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      responses:
+        "204": { description: Removida }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/testemunhas/{id}/contatos:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarContatosTestemunha
+      summary: Histórico de contatos, do mais novo ao mais antigo (spec 033-B, cenário 17)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      responses:
+        "200":
+          description: Contatos
+          content:
+            application/json:
+              schema: 
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/ContatoTestemunha" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: registrarContatoTestemunha
+      summary: Acrescenta um contato com autor e hora; não se edita (spec 033-B, cenários 17 e 32)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      parameters:
+        - { name: Idempotency-Key, in: header, description: "a mesma chave devolve o mesmo registro (cenário 32)", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tipo, resumo]
+              properties:
+                tipo: { type: string, enum: [whatsapp, ligacao, presencial, email, outro] }
+                resumo: { type: string, minLength: 1, maxLength: 2000 }
+            example: { tipo: "ligacao", resumo: "Confirmou presença" }
+      responses:
+        "201":
+          description: Contato registrado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContatoTestemunha" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/usuarios:
     get:
       operationId: listarUsuarios
@@ -9256,6 +10141,185 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 049-A (Meu Painel, Empresarial): o servidor agrega; o front só formata. Leitura, sem tabela nova.
+  /v1/painel/empresarial:
+    get:
+      operationId: verPainelEmpresarial
+      summary: Cartões, curva até a meta, funil, comprovantes a conferir, próximos 7 dias e saudação do painel Empresarial (spec 049-A)
+      description: "Hoje, semana (segunda a domingo) e mês em America/Sao_Paulo. Recebido e atraso vêm da mesma conta do /v1/financeiro/painel. Meta e comprovantes ainda não têm tabela (038-C): alvoCentavos e pctMeta vêm nulos, comprovantes em 0 e aConferir vazio. Mesmos números para atendente e admin, só do tenant da sessão."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "números internos do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
+      parameters:
+        - { name: periodo, in: query, schema: { type: string, enum: [mensal, semanal], default: mensal } }
+      responses:
+        "200":
+          description: Painel Empresarial do período que contém hoje
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PainelEmpresarial" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/painel/juridico:
+    get:
+      operationId: verPainelJuridico
+      summary: Próxima audiência, audiências de hoje, prazos fatais (48 h), avisos abertos e, só para admin, processos parados e produtividade da equipe (spec 049-B)
+      description: "Hoje em America/Sao_Paulo. Prazo fatal = tarefa não concluída com prazo vencido ou em até 48 h; o atendente vê só as próprias, o admin todas. processosParados, escritorio e produtividade.ranking vêm ausentes para quem não é admin (o servidor nem calcula); o atendente vê só a própria linha da produtividade."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "números internos do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
+      responses:
+        "200":
+          description: Painel Jurídico de hoje
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PainelJuridico" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/lembretes:
+    get:
+      operationId: listarLembretes
+      summary: Meus lembretes (os que o admin deixou para mim), pendentes primeiro (spec 049-C)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: recado do admin para a pessoa; decisão humana (spec 049, Agente integrado)
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pendente, concluido] } }
+      responses:
+        "200":
+          description: Lembretes para mim (até 100)
+          content:
+            application/json:
+              schema: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/Lembrete" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+    post:
+      operationId: criarLembrete
+      summary: O admin deixa um lembrete para um colaborador ativo do mesmo tenant; repetir a Idempotency-Key devolve o mesmo
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: recado do admin para a pessoa; decisão humana (spec 049, Agente integrado)
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paraUsuarioId, mensagem]
+              additionalProperties: false
+              properties:
+                paraUsuarioId: { type: string, format: uuid }
+                mensagem: { type: string, minLength: 1, maxLength: 500 }
+            example: { paraUsuarioId: "0192f0a4-0000-7000-8000-000000000001", mensagem: "Ligar para a Dona Maria sobre a perícia" }
+      responses:
+        "201":
+          description: Criado (ou o já criado com esta Idempotency-Key)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Lembrete" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Mensagem vazia ou acima de 500, ou destinatário de outro tenant ou inativo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/lembretes/{id}/status:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: mudarStatusLembrete
+      summary: O destinatário marca o lembrete como concluído ou reabre; lembrete de outra pessoa dá 404
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: recado do admin para a pessoa; decisão humana (spec 049, Agente integrado)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              additionalProperties: false
+              properties:
+                status: { type: string, enum: [pendente, concluido] }
+            example: { status: concluido }
+      responses:
+        "200":
+          description: Status mudado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Lembrete" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/painel/cartao-clicado:
+    post:
+      operationId: registrarCartaoClicado
+      summary: Registra o clique num cartão do Meu Painel para a medição (spec 049, "Valor e medição"); sem dado pessoal
+      description: "Publica painel.cartao_clicado.v1 com o cartão. A tela chama ao clicar no cartão, sem esperar a resposta."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "Medição do clique da pessoa na tela (painel.cartao_clicado.v1); o agente não clica em cartão"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cartao]
+              additionalProperties: false
+              properties:
+                cartao: { type: string, enum: [entrou, comprovantes, contatos_novos, em_atraso] }
+      responses:
+        "204": { description: Registrado }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
   # Spec 038-B (Financeiro): painel, agenda e recebíveis. Leitura; o PDF é gerado no servidor, sem dependência nova.
   /v1/financeiro/painel:
     get:
@@ -9387,4 +10451,388 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "422": { description: "Mais de 500 parcelas no intervalo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/candidatos:
+    get:
+      operationId: listarCandidatos
+      summary: Candidatos do escritório, mais novos primeiro (spec 048 parte a)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, por-pagina-max: 50 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusCandidato" } }
+        - { name: busca, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Até 50 por página
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/Candidato" } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: cadastrarCandidato
+      summary: Cadastra o candidato e devolve o link público (válido 7 dias) uma única vez
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: { ferramenta: cadastrar_candidato, autonomia: executar, descricao: "Cadastra o contato da conversa que pediu vaga (nome e vaga; o WhatsApp é o da conversa) e devolve o link para enviar a foto do nome e da assinatura", evento: candidato.cadastrado.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, vaga, whatsapp]
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 120 }
+                vaga: { type: string, minLength: 1, maxLength: 120 }
+                whatsapp: { type: string, maxLength: 20, description: "Brasil com DDD; com ou sem +55" }
+                email: { type: string, maxLength: 254 }
+                notas: { type: string, maxLength: 2000 }
+            example: { nome: Candidato do Gate, vaga: Estagiário, whatsapp: "11999990000" }
+      responses:
+        "201":
+          description: Criado; link só aqui
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CandidatoCriado" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/candidatos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verCandidato
+      summary: O candidato com a sugestão da IA sobre a assinatura
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
+      responses:
+        "200":
+          description: O candidato
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CandidatoDetalhe" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/candidatos/{id}/foto:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: baixarFotoCandidato
+      summary: A foto do nome e da assinatura, só para quem está logado no tenant
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dado pessoal visto só pela equipe
+      responses:
+        "200":
+          description: A imagem, com nosniff
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/candidatos/{id}/assinatura:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: decidirAssinatura
+      summary: A pessoa aceita ou recusa a assinatura; fecha o link público
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a IA nunca aprova a assinatura sozinha
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decisao]
+              properties:
+                decisao: { type: string, enum: [aceita, recusada] }
+            example: { decisao: aceita }
+      responses:
+        "200":
+          description: Decidido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CandidatoDetalhe" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Já decidida ou sem foto", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/candidatos/{id}/decisao:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: decidirCandidato
+      summary: Aprova ou rejeita o candidato; registra quem decidiu
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: contratar é decisão de pessoa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decisao]
+              properties:
+                decisao: { type: string, enum: [aprovado, rejeitado] }
+            example: { decisao: aprovado }
+      responses:
+        "200":
+          description: Decidido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CandidatoDetalhe" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Já decidido", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/candidatos/{id}/entrevistas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: agendarEntrevista
+      summary: Agenda a entrevista (link da reunião informado à mão) e cria a tarefa do responsável na mesma transação
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 2048 }
+      x-externos: []
+      x-agente: { ferramenta: agendar_entrevista, autonomia: executar, descricao: "Marca a entrevista do candidato que é o contato da conversa, registrado, no horário combinado, com o link da reunião (https)", evento: entrevista.agendada.v1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inicio, fim, linkReuniao]
+              additionalProperties: false
+              properties:
+                inicio: { type: string, format: date-time }
+                fim: { type: string, format: date-time, description: "depois do início" }
+                linkReuniao: { type: string, maxLength: 500, pattern: "^https://" }
+            example: { inicio: "2026-11-10T14:00:00-03:00", fim: "2026-11-10T14:30:00-03:00", linkReuniao: "https://meet.google.com/abc-defg-hij" }
+      responses:
+        "201":
+          description: Agendada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entrevista" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Candidato não está registrado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/entrevistas/{id}/transcricao:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: gravarTranscricao
+      summary: Grava a transcrição (texto colado ou .txt/.vtt) e passa o candidato a entrevistado
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 212992 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o texto vem da pessoa que entrevistou
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transcricao]
+              additionalProperties: false
+              properties:
+                transcricao: { type: string, maxLength: 204800, description: "texto colado ou conteúdo do .txt/.vtt lido no navegador; vazio ou só espaços = 422" }
+            example: { transcricao: "Entrevistador: Conte da sua experiência..." }
+      responses:
+        "200":
+          description: Gravada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entrevista" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Candidato não está agendado nem entrevistado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/entrevistas/{id}/avaliacao:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: avaliarEntrevista
+      summary: Põe a avaliação da transcrição pela IA na fila (sugestão; não muda o status do candidato)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/h por tenant", corpo-max: 0 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
+      responses:
+        "202":
+          description: Na fila (situacaoAvaliacao pendente)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entrevista" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Sem transcrição gravada", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/entrevistas/{id}/convite:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: convidarParaEntrevista
+      summary: Envia o convite por template da Meta (nome, data por extenso em America/Sao_Paulo, link); idempotente por entrevista
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 512 }
+      x-externos: [meta-whatsapp]
+      x-agente: { ferramenta: convidar_para_entrevista, autonomia: executar, descricao: "Envia ao candidato que é o contato da conversa o convite da última entrevista agendada pelo template aprovado (nunca texto livre)", evento: nenhum }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [template]
+              additionalProperties: false
+              properties:
+                template: { type: string, maxLength: 512, description: "nome de um template aprovado (spec 009) com 3 variáveis: nome, data por extenso, link" }
+            example: { template: convite_entrevista }
+      responses:
+        "202":
+          description: Convite na fila, ou já enviado antes para esta entrevista (mesma resposta, sem reenvio)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConviteEntrevista" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Template inexistente ou não aprovado; o detalhe orienta a criar o template (spec 009)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/publico/candidato/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      operationId: verCandidatoPublico
+      summary: Página do candidato (link vencido, usado, inexistente ou de outro tenant dão o mesmo 404)
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: token-url
+      x-limites: { rate-limit: "60/min por ip", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: rota pública do candidato
+      responses:
+        "200":
+          description: Dados mínimos para a página
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CandidatoPublico" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/publico/candidato/{token}/foto:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      operationId: enviarFotoCandidato
+      summary: O candidato envia a foto do nome e da assinatura; a análise da IA vai para a fila
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: token-url
+      x-limites: { rate-limit: "10/hora por ip", corpo-max: 8454144, tipos: "jpeg, png e heic, pelo conteúdo; foto até 8 MB mais 64 KB de envelope multipart" }
+      x-externos: [provedor de IA (decisão 010), pela fila]
+      x-agente: nao
+      x-agente-motivo: rota pública do candidato
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [foto]
+              properties:
+                foto: { type: string, format: binary }
+      responses:
+        "202":
+          description: Recebido; análise na fila
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CandidatoPublico" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }

@@ -166,3 +166,21 @@ JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
 WHERE p.tenant_id = @tenant_id AND p.vencimento BETWEEN @de::date AND @ate::date
   AND (p.situacao = sqlc.narg(situacao)::text
        OR (sqlc.narg(situacao)::text IS NULL AND p.situacao <> 'cancelada' AND h.situacao <> 'cancelado'));
+
+-- Spec 049-A (Meu Painel): a curva e o atraso do painel Empresarial, com a mesma regra de cancelamento do 038-B.
+
+-- name: RecebidoPorDia :many
+-- Recebido por dia de pagamento em São Paulo, no intervalo [de, ate).
+SELECT (p.pago_em AT TIME ZONE 'America/Sao_Paulo')::date AS dia, sum(p.valor_centavos)::bigint AS centavos
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
+WHERE p.tenant_id = @tenant_id AND p.situacao = 'paga' AND p.pago_em >= @de AND p.pago_em < @ate
+GROUP BY 1
+ORDER BY 1;
+
+-- name: ParcelasEmAtraso :one
+-- Quantas parcelas abertas venceram antes de hoje em São Paulo (cartão "Em atraso").
+SELECT count(*)
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
+WHERE p.tenant_id = @tenant_id AND p.situacao = 'aberta' AND p.vencimento < @hoje::date;

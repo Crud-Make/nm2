@@ -24,8 +24,9 @@ type Contexto struct {
 	Canal           string
 	ContatoID       pgtype.UUID
 	ContatoNome     string
-	Bloqueado       bool // pediu para não receber mensagens (spec 008)
-	CanalCaiu       bool // o canal da conversa está desconectado ou sumiu (spec 018, cenário 3)
+	ContatoWhatsapp string // o número do contato no WhatsApp; vazio no Instagram
+	Bloqueado       bool   // pediu para não receber mensagens (spec 008)
+	CanalCaiu       bool   // o canal da conversa está desconectado ou sumiu (spec 018, cenário 3)
 	JanelaAberta    bool
 	Resumo          string
 	Compromissos    []string // nunca nil
@@ -82,11 +83,19 @@ func contextoDe(l db.ContextoDoAgenteRow) (Contexto, error) {
 	}
 	return Contexto{
 		Atendimento: l.Atendimento, Canal: l.Canal, ContatoID: l.ContatoID, ContatoNome: l.ContatoNome,
-		Bloqueado: l.Bloqueado, CanalCaiu: l.CanalCaiu, JanelaAberta: l.JanelaAbertaAte.Valid && l.JanelaAbertaAte.Time.After(time.Now()),
+		ContatoWhatsapp: whatsappDoContato(l.Canal, l.ContatoIDExterno), Bloqueado: l.Bloqueado, CanalCaiu: l.CanalCaiu, JanelaAberta: l.JanelaAbertaAte.Valid && l.JanelaAbertaAte.Time.After(time.Now()),
 		Resumo: l.Resumo, Compromissos: compromissos,
 		UltimaEntradaID: l.UltimaEntradaID, UltimaEntradaEm: l.UltimaEntradaEm.Time,
 		ultimaEntradaIDExterno: l.UltimaEntradaIDExterno.String, CanalWhatsappID: l.CanalWhatsappID, AgenteID: l.AgenteID,
 	}, nil
+}
+
+// whatsappDoContato: no WhatsApp o id externo do contato é o número dele; no Instagram não há número.
+func whatsappDoContato(canal, idExterno string) string {
+	if canal != "whatsapp" {
+		return ""
+	}
+	return idExterno
 }
 
 func mensagensDoContexto(ctx context.Context, q *db.Queries, tenant, conversa pgtype.UUID) ([]MensagemDoContexto, error) {

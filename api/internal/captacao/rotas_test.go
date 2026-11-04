@@ -75,8 +75,8 @@ func novoAmbiente(t *testing.T) ambiente {
 		}
 	}
 	v := sessoesFalsas{
-		"admin-a": {TenantID: a.tenantA, Papel: sessao.Admin}, "atend-a": {TenantID: a.tenantA, Papel: sessao.Atendente},
-		"admin-b": {TenantID: a.tenantB, Papel: sessao.Admin},
+		"admin-a": {TenantID: a.tenantA, Papel: sessao.Admin}, "atend-a": {TenantID: a.tenantA, Papel: sessao.Atendente, UsuarioID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}},
+		"admin-b": {TenantID: a.tenantB, Papel: sessao.Admin, UsuarioID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}},
 	}
 	m := New(pool, c, "https://api.exemplo", a.enviado)
 	a.h = servidor.New(nil, "dev", m.Rotas(v)...)
