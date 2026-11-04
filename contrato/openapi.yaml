@@ -1327,13 +1327,50 @@ components:
         resumo: { type: string }
         autor: { $ref: "#/components/schemas/Responsavel" }
         criadoEm: { type: string, format: date-time }
+    AcordoAudiencia:
+      description: aba Acordo (spec 033-C, itens 21 e 22); null é "não informado"
+      type: object
+      additionalProperties: false
+      required: [possuiProposta, clienteAutorizaNegociacao, valorMinimo, valorMaximo, observacoes]
+      properties:
+        possuiProposta: { type: [boolean, "null"] }
+        clienteAutorizaNegociacao: { type: [boolean, "null"] }
+        valorMinimo: { type: [number, "null"], minimum: 0, maximum: 999999999999.99, multipleOf: 0.01 }
+        valorMaximo: { type: [number, "null"], minimum: 0, maximum: 999999999999.99, multipleOf: 0.01, description: "não pode ser menor que o mínimo (422)" }
+        observacoes: { type: [string, "null"], maxLength: 4000 }
+    PosAudiencia:
+      description: aba Pós-Audiência (spec 033-C, item 23); salvar não muda o status da audiência
+      type: object
+      additionalProperties: false
+      required: [resultado, houveAcordo, proximaProvidencia, prazoProximaProvidencia, observacoes]
+      properties:
+        resultado: { type: [string, "null"], maxLength: 2000 }
+        houveAcordo: { type: [boolean, "null"] }
+        proximaProvidencia: { type: [string, "null"], maxLength: 2000 }
+        prazoProximaProvidencia: { type: [string, "null"], format: date }
+        observacoes: { type: [string, "null"], maxLength: 4000 }
+    PautaAudiencia:
+      description: pauta importada (spec 033-D, item 25); a leitura automática não está ativa
+      type: object
+      required: [id, sistema, mesReferencia, nomeArquivo, tamanho, status, enviadaPor, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        sistema: { type: string }
+        mesReferencia: { type: string, format: date, description: "sempre dia 1" }
+        nomeArquivo: { type: string }
+        tamanho: { type: integer, format: int64 }
+        status: { type: string, enum: [aguardando_leitura, processada] }
+        enviadaPor: { $ref: "#/components/schemas/Responsavel" }
+        criadaEm: { type: string, format: date-time }
     AudienciaDetalhe:
       description: cabeçalho e aba Preparação de /audiencias/:id (spec 033, cenários 7 e 12)
       allOf:
         - { $ref: "#/components/schemas/AudienciaDaLista" }
         - type: object
-          required: [barema]
+          required: [barema, acordo, posAudiencia]
           properties:
+            acordo: { $ref: "#/components/schemas/AcordoAudiencia" }
+            posAudiencia: { $ref: "#/components/schemas/PosAudiencia" }
             tribunal: { type: string }
             vara: { type: string }
             sistema: { type: string }
@@ -8817,6 +8854,133 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/audiencias/{id}/acordo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: salvarAcordoAudiencia
+      summary: Grava os dados do acordo; mínimo acima do máximo dá 422 (spec 033-C, itens 21 e 22)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "só a equipe mexe em acordo, resultado e pauta (spec 033, ferramentas do agente)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AcordoAudiencia" }
+            example: { possuiProposta: true, clienteAutorizaNegociacao: true, valorMinimo: 5000, valorMaximo: 12000.5, observacoes: null }
+      responses:
+        "200":
+          description: Como ficou
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AcordoAudiencia" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/audiencias/{id}/pos-audiencia:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: salvarPosAudiencia
+      summary: Grava o registro pós-audiência; o status não muda (spec 033-C, item 23)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "só a equipe mexe em acordo, resultado e pauta (spec 033, ferramentas do agente)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PosAudiencia" }
+            example: { resultado: "Acordo homologado", houveAcordo: true, proximaProvidencia: null, prazoProximaProvidencia: null, observacoes: null }
+      responses:
+        "200":
+          description: Como ficou
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PosAudiencia" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/pautas-audiencia:
+    get:
+      operationId: listarPautasAudiencia
+      summary: As 10 pautas mais recentes do escritório (spec 033-D, item 25)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "só a equipe mexe em acordo, resultado e pauta (spec 033, ferramentas do agente)"
+      responses:
+        "200":
+          description: Pautas, da mais nova para trás
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/PautaAudiencia" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: importarPautaAudiencia
+      summary: Guarda o PDF da pauta cifrado, em aguardando_leitura; repetir a Idempotency-Key devolve a mesma (spec 033-D, itens 25 e 26)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 20971520, tipos: "pdf, pelo conteúdo" }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "só a equipe mexe em acordo, resultado e pauta (spec 033, ferramentas do agente)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [sistema, mesReferencia, arquivo]
+              properties:
+                sistema: { type: string, minLength: 1, maxLength: 100 }
+                mesReferencia: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$", description: "AAAA-MM" }
+                arquivo: { type: string, format: binary, description: "PDF até 20 MB" }
+      responses:
+        "201":
+          description: Pauta guardada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PautaAudiencia" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Não é PDF, sistema vazio ou mês inválido
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/usuarios:
     get:
