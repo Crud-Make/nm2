@@ -1491,6 +1491,7 @@ components:
         motivo: { type: string, description: "em nao_gravada e falhou, sem dado pessoal" }
         duracaoSegundos: { type: integer, minimum: 0 }
         enviadoPor: { type: string, description: "nome de quem subiu" }
+        enviadoPorId: { type: string, format: uuid, description: "quem subiu; o front decide o botão Apagar (admin ou quem subiu)" }
         resumo: { type: string, description: "parecer.resumo, quando pronto" }
         criadoEm: { type: string, format: date-time }
     ParecerLigacao:
