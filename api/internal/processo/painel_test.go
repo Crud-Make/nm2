@@ -1,6 +1,7 @@
 package processo
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"testing"
@@ -32,7 +33,7 @@ func TestPainel_PeriodoFusoEIsolamento(t *testing.T) {
 		{"7", 1, 2, 1, 1, 1, 1, 1, 2, 2, 2, 0},
 		{"tudo", 1, 2, 1, 1, 2, 1, 1, 2, 3, 2, 1},
 	} {
-		p, err := LerPainel(t.Context(), pool, a, c.periodo, agora)
+		p, err := LerPainel(t.Context(), pool, semProducao, a, c.periodo, agora)
 		if err != nil {
 			t.Fatalf("periodo %s: %v", c.periodo, err)
 		}
@@ -40,14 +41,14 @@ func TestPainel_PeriodoFusoEIsolamento(t *testing.T) {
 			t.Errorf("periodo %s = %+v dias %d", c.periodo, p, len(p.PorDia))
 		}
 	}
-	tudo, err := LerPainel(t.Context(), pool, a, "tudo", agora)
+	tudo, err := LerPainel(t.Context(), pool, semProducao, a, "tudo", agora)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if tudo.Prazos.Abertos != 3 || tudo.Prazos.Proximos7 != 2 || tudo.Processos.EmAndamento != 3 || tudo.Processos.Parados != 1 {
 		t.Errorf("totais = prazos %+v processos %+v", tudo.Prazos, tudo.Processos)
 	}
-	doB, err := LerPainel(t.Context(), pool, b, "tudo", agora)
+	doB, err := LerPainel(t.Context(), pool, semProducao, b, "tudo", agora)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,32 +181,5 @@ func marcarPrazo(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, email, li
 	}
 }
 
-// Em produção conta só a peça em rascunho começada de uma movimentação, e só do escritório (042 cenário 8, 034 cenário 25).
-func TestPainel_EmProducaoEIsolamento(t *testing.T) {
-	pool := testebanco.Pool(t)
-	a, b := novoTenant(t, pool), novoTenant(t, pool)
-	agora := time.Date(2026, 6, 15, 15, 0, 0, 0, time.UTC)
-	mov := gravarMovimento(t, pool, a, "00000000000008050001", agora, "a-1")
-	movB := gravarMovimento(t, pool, b, "00000000000008050001", agora, "b-1")
-	gravarPeca(t, pool, a, &mov, "rascunho")
-	gravarPeca(t, pool, a, &mov, "finalizado")
-	gravarPeca(t, pool, a, nil, "rascunho")
-	gravarPeca(t, pool, b, &movB, "rascunho")
-	gravarPeca(t, pool, b, &movB, "rascunho")
-	p, err := LerPainel(t.Context(), pool, a, "tudo", agora)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if p.Processos.EmProducao != 1 {
-		t.Errorf("em produção do A = %d, quer 1", p.Processos.EmProducao)
-	}
-}
-
-func gravarPeca(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, mov *pgtype.UUID, status string) {
-	t.Helper()
-	_, err := pool.Exec(t.Context(), `INSERT INTO documentos_producao (tenant_id, tipo, nome, movimentacao_id, conteudo, status)
-		VALUES ($1, 'peticao', 'Manifestação', $2, 'texto', $3)`, tenant, mov, status)
-	if err != nil {
-		t.Fatal(err)
-	}
-}
+// semProducao: a contagem em produção é da produção (testada lá); aqui só o que o processo soma.
+func semProducao(context.Context, pgtype.UUID) (int, error) { return 0, nil }

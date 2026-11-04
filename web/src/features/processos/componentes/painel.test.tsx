@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { http, HttpResponse, type RequestHandler } from "msw";
 import { setupServer } from "msw/node";
 import { useState } from "react";
@@ -12,7 +12,10 @@ import { TelaDeProcessos } from "./tela-de-processos";
 
 const servidor = setupServer();
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
-afterEach(() => servidor.resetHandlers());
+afterEach(() => {
+  servidor.resetHandlers();
+  manifestar.mockClear();
+});
 afterAll(() => servidor.close());
 const manifestar = vi.fn<(origem: OrigemDaManifestacao) => void>();
 
@@ -44,7 +47,7 @@ describe("painel de processos", () => {
     expect(screen.getByRole("button", { name: "Painel", pressed: true })).toBeTruthy();
     expect(await screen.findByRole("button", { name: /Chegaram hoje\s*2/ })).toBeTruthy();
     expect(screen.getAllByText("ainda não disponível").length).toBeGreaterThan(0);
-    expect(screen.getByText("Em produção").nextSibling?.textContent).toBe("2");
+    expect(within(screen.getByRole("group", { name: "Em produção" })).getByText("2")).toBeTruthy();
   });
 
   it("a aba Processos continua com a lista e a ficha", async () => {

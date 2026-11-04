@@ -130,7 +130,7 @@ function Andou({ painel }: { painel: Painel }) {
 function Mini({ rotulo, valor }: { rotulo: string; valor: string }) {
   const numero = Number(valor);
   return (
-    <div className="rounded-lg bg-muted/45 px-3 py-2">
+    <div role="group" aria-label={rotulo} className="rounded-lg bg-muted/45 px-3 py-2">
       <p className="text-[10px] text-muted-foreground">{rotulo}</p>
       <p
         className={cn(

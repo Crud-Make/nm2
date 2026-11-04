@@ -412,11 +412,7 @@ WHERE pz.tenant_id = sqlc.arg(tenant_id);
 -- Parado é a regra da 026: ativo sem movimentação há mais de 31 dias. Não segue o período do painel.
 SELECT count(*) FILTER (WHERE p.situacao = 'ativo')::int AS em_andamento,
        count(*) FILTER (WHERE p.situacao = 'ativo' AND COALESCE(u.ultima,
-           (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date) < sqlc.arg(hoje)::date - 31)::int AS parados,
-       -- Em produção (042 cenário 8, 034 cenário 25): peça em rascunho começada a partir de uma movimentação.
-       (SELECT count(*) FROM documentos_producao d
-        WHERE d.tenant_id = sqlc.arg(tenant_id) AND d.status = 'rascunho'
-          AND d.movimentacao_id IS NOT NULL)::int AS em_producao
+           (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date) < sqlc.arg(hoje)::date - 31)::int AS parados
 FROM processos p
 LEFT JOIN LATERAL (
     SELECT max(m.data_movimento)::date AS ultima FROM movimentacoes m

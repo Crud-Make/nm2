@@ -78,8 +78,13 @@ type recorte struct {
 	tenant        pgtype.UUID
 }
 
+// ContadorDeProducao conta as peças em produção do escritório. Vem do módulo producao (dono da tabela), que já
+// importa processo; por isso entra por injeção e não por import (decisão 003).
+type ContadorDeProducao func(ctx context.Context, tenant pgtype.UUID) (int, error)
+
 // LerPainel soma o painel do escritório. periodo vazio vale 30 dias, o padrão da tela.
-func LerPainel(ctx context.Context, b Banco, tenant pgtype.UUID, periodo string, agora time.Time) (Painel, error) {
+func LerPainel(ctx context.Context, b Banco, contar ContadorDeProducao, tenant pgtype.UUID, periodo string,
+	agora time.Time) (Painel, error) {
 	hoje := HojeSP(agora)
 	de, ate, err := janelaDoPainel(periodo, hoje)
 	if err != nil {
@@ -88,6 +93,9 @@ func LerPainel(ctx context.Context, b Banco, tenant pgtype.UUID, periodo string,
 	bruto, err := buscarPainel(ctx, db.New(b), recorte{hoje: diaPG(hoje), de: de, ate: ate, tenant: tenant})
 	if err != nil {
 		return Painel{}, err
+	}
+	if bruto.emProducao, err = contar(ctx, tenant); err != nil {
+		return Painel{}, fmt.Errorf("em produção: %w", err)
 	}
 	return montarPainel(bruto), nil
 }
@@ -109,12 +117,13 @@ func janelaDoPainel(periodo string, hoje time.Time) (pgtype.Date, pgtype.Date, e
 }
 
 type brutoPainel struct {
-	mov       db.SomarMovimentacoesDoPainelRow
-	prazos    db.SomarPrazosDoPainelRow
-	processos db.SomarProcessosDoPainelRow
-	dias      []db.PainelPorDiaRow
-	tribunais []db.PainelPorTribunalRow
-	tipos     []db.PainelPorTipoRow
+	mov        db.SomarMovimentacoesDoPainelRow
+	prazos     db.SomarPrazosDoPainelRow
+	processos  db.SomarProcessosDoPainelRow
+	emProducao int
+	dias       []db.PainelPorDiaRow
+	tribunais  []db.PainelPorTribunalRow
+	tipos      []db.PainelPorTipoRow
 }
 
 func buscarPainel(ctx context.Context, q *db.Queries, r recorte) (brutoPainel, error) {
@@ -159,7 +168,7 @@ func montarPainel(b brutoPainel) Painel {
 		PorTribunal: tribunaisDoPainel(b.tribunais),
 		PorTipo:     make([]FatiaDoTipo, 0, len(b.tipos)),
 		Processos: ContagemProcessos{Parados: int(b.processos.Parados), EmAndamento: int(b.processos.EmAndamento),
-			EmProducao: int(b.processos.EmProducao)},
+			EmProducao: b.emProducao},
 	}
 	for _, d := range b.dias {
 		p.PorDia = append(p.PorDia, PontoDoDia{Dia: d.Dia.Time.Format(time.DateOnly), Total: int(d.Total)})
@@ -182,10 +191,10 @@ func tribunaisDoPainel(linhas []db.PainelPorTribunalRow) []Fatia {
 	return saida
 }
 
-func painelHTTP(pool Banco) http.HandlerFunc {
+func painelHTTP(pool Banco, contar ContadorDeProducao) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tenant, _ := sessao.TenantID(r.Context())
-		p, err := LerPainel(r.Context(), pool, tenant, r.URL.Query().Get("periodo"), time.Now())
+		p, err := LerPainel(r.Context(), pool, contar, tenant, r.URL.Query().Get("periodo"), time.Now())
 		if errors.Is(err, errFiltroInvalido) {
 			sessao.Problema(w, http.StatusBadRequest, "Período inválido: use hoje, 7, 30 ou tudo")
 			return
