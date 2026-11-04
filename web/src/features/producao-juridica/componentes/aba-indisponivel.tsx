@@ -1,4 +1,4 @@
-// Fundamentação (034-B) e IA Jurídica (034-C) ainda não estão no NM 2.0
+// Fundamentação (034-B) ainda não estão no NM 2.0
 export function AbaIndisponivel({ titulo }: { titulo: string }) {
   return (
     <div className="rounded-lg border border-dashed p-6">
