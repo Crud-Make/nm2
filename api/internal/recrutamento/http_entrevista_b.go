@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -109,11 +111,10 @@ func (s *Servico) gravarTranscricaoHTTP(w http.ResponseWriter, r *http.Request) 
 	escrever(w, http.StatusOK, e)
 }
 
+// avaliarEntrevistaHTTP deixa o id inválido chegar ao caso de uso: o limite do tenant conta antes do 404.
 func (s *Servico) avaliarEntrevistaHTTP(w http.ResponseWriter, r *http.Request) {
-	id, ok := idDoCaminho(w, r)
-	if !ok {
-		return
-	}
+	var id pgtype.UUID
+	_ = id.Scan(r.PathValue("id")) // id inválido fica !Valid e vira 404 depois do limite
 	tenant, _ := sessao.TenantID(r.Context())
 	e, err := s.PedirAvaliacao(r.Context(), tenant, id)
 	if espera, ok := errors.AsType[*ErrLimite](err); ok {

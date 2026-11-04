@@ -86,6 +86,9 @@ func (s *Servico) PedirAvaliacao(ctx context.Context, tenant, id pgtype.UUID) (E
 	if esgotado, espera := limiteAvaliacao.Tentar(tenant.String()); esgotado {
 		return Entrevista{}, &ErrLimite{Espera: espera}
 	}
+	if !id.Valid {
+		return Entrevista{}, ErrNaoEncontrado
+	}
 	var e db.Entrevista
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
