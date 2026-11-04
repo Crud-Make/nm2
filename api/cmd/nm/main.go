@@ -210,7 +210,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, e.rotas(m.conversas, usuarios.Validador())...)
 	rotas = append(rotas, processo.Rotas(usuarios.Validador(), pool, fila)...)
 	rotas = append(rotas, contato.Rotas(usuarios.Validador(), pool)...)
-	rotas = append(rotas, controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
+	rotas = append(rotas, append(controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes), controladoria.RotasAnexos(usuarios.Validador(), pool, e.midias)...)...)
 	rotas = append(rotas, append(producao.Rotas(usuarios.Validador(), pool, usuarios.Nomes),
 		producao.RotasLegislacao(usuarios.Validador(), pool, montarFundamentador(cfg, pool, m.modelo), producao.FilaDoRiver(fila))...)...)
 	rotas = append(rotas, audiencia.Rotas(usuarios.Validador(), pool)...)

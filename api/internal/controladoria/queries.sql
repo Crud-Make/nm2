@@ -191,6 +191,48 @@ LEFT JOIN itens_modelo_barema i ON i.tenant_id = m.tenant_id AND i.modelo_id = m
 WHERE m.tenant_id = @tenant_id AND m.id = @id
 GROUP BY m.id;
 
+-- name: InserirAnexo :one
+-- Spec 031-D, cenário 29: só na pasta ativa do escritório; nenhuma linha volta se a pasta não for dele.
+-- Repetir a chave na mesma pasta não insere (a chave vale por cliente): nenhuma linha volta e quem chama busca o anexo pela chave.
+INSERT INTO anexos_cliente (tenant_id, cliente_id, nome, midia_id, origem, enviado_por, chave_idempotencia)
+SELECT c.tenant_id, c.id, @nome, @midia_id, @origem, sqlc.narg(enviado_por), sqlc.narg(chave_idempotencia)
+FROM clientes c
+WHERE c.tenant_id = @tenant_id AND c.id = @cliente_id AND c.arquivado_em IS NULL
+ON CONFLICT (tenant_id, cliente_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING id, criado_em;
+
+-- name: AnexoPorChave :one
+SELECT id FROM anexos_cliente
+WHERE tenant_id = @tenant_id AND cliente_id = @cliente_id AND chave_idempotencia = @chave_idempotencia;
+
+-- name: PastaAtiva :one
+SELECT EXISTS (SELECT 1 FROM clientes WHERE tenant_id = @tenant_id AND id = @id AND arquivado_em IS NULL);
+
+-- name: ListarAnexos :many
+SELECT a.id, a.nome, a.origem, a.versao, a.criado_em, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
+       a.enviado_por, coalesce(u.nome, '')::text AS enviado_por_nome
+FROM anexos_cliente a
+JOIN midias m ON m.tenant_id = a.tenant_id AND m.id = a.midia_id
+LEFT JOIN usuarios u ON u.tenant_id = a.tenant_id AND u.id = a.enviado_por
+WHERE a.tenant_id = @tenant_id AND a.cliente_id = @cliente_id
+ORDER BY a.criado_em DESC, a.id DESC
+LIMIT 200;
+
+-- name: RenomearAnexo :execrows
+-- Cenário 30: troca só o nome mostrado.
+UPDATE anexos_cliente SET nome = @nome WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: MidiaDoAnexo :one
+SELECT midia_id FROM anexos_cliente WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ApagarAnexo :one
+DELETE FROM anexos_cliente WHERE tenant_id = @tenant_id AND id = @id RETURNING midia_id;
+
+-- name: SoltarItemDoAnexo :exec
+-- Cenário 32: item sem anexo volta a pendente (proposta aceita na spec, A DEFINIR 8).
+UPDATE itens_barema SET anexo_id = NULL, status = 'pendente', atualizado_em = now()
+WHERE tenant_id = @tenant_id AND anexo_id = @anexo_id;
+
 -- Barema da pasta (spec 031-C, parte 2).
 
 -- name: ListarItensBarema :many

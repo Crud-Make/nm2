@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const apagarMidiaAvulsa = `-- name: ApagarMidiaAvulsa :execrows
+DELETE FROM midias WHERE tenant_id = $1 AND id = $2 AND mensagem_id IS NULL
+`
+
+type ApagarMidiaAvulsaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ApagarMidiaAvulsa(ctx context.Context, arg ApagarMidiaAvulsaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarMidiaAvulsa, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const contarTentativa = `-- name: ContarTentativa :one
 UPDATE midias SET tentativas = tentativas + 1
 WHERE tenant_id = $1 AND id = $2 AND estado = 'baixando'
@@ -162,6 +179,49 @@ func (q *Queries) MarcarIndisponivel(ctx context.Context, arg MarcarIndisponivel
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const midiaAvulsa = `-- name: MidiaAvulsa :one
+SELECT id, mime, tamanho, nome_arquivo, legenda, voz, sha256, id_meta, estado, tentativas
+FROM midias
+WHERE tenant_id = $1 AND id = $2 AND mensagem_id IS NULL
+`
+
+type MidiaAvulsaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type MidiaAvulsaRow struct {
+	ID          pgtype.UUID
+	Mime        string
+	Tamanho     pgtype.Int8
+	NomeArquivo pgtype.Text
+	Legenda     string
+	Voz         bool
+	Sha256      pgtype.Text
+	IDMeta      pgtype.Text
+	Estado      string
+	Tentativas  int32
+}
+
+// A mídia sem mensagem (anexo da pasta, spec 031-D); as mesmas colunas da MidiaDaMensagem.
+func (q *Queries) MidiaAvulsa(ctx context.Context, arg MidiaAvulsaParams) (MidiaAvulsaRow, error) {
+	row := q.db.QueryRow(ctx, midiaAvulsa, arg.TenantID, arg.ID)
+	var i MidiaAvulsaRow
+	err := row.Scan(
+		&i.ID,
+		&i.Mime,
+		&i.Tamanho,
+		&i.NomeArquivo,
+		&i.Legenda,
+		&i.Voz,
+		&i.Sha256,
+		&i.IDMeta,
+		&i.Estado,
+		&i.Tentativas,
+	)
+	return i, err
 }
 
 const midiaDaMensagem = `-- name: MidiaDaMensagem :one

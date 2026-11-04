@@ -17,6 +17,7 @@ type armazem interface {
 	Fixar(tenant string, g gravado, id string) error
 	Descartar(tenant string, g gravado)
 	Abrir(tenant, id string) (*os.File, error)
+	Remover(tenant, id string) error
 	Pronto() error
 }
 
