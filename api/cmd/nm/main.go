@@ -152,6 +152,7 @@ type modulos struct {
 	chaveCPF     contato.ChaveCPF
 	recrutamento *recrutamento.Servico
 	ligacoes     *ligacao.Servico
+	pautas       *audiencia.Pautas
 }
 
 func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
@@ -173,7 +174,7 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 	if m.recrutamento, err = montarRecrutamento(cfg, pool, m.modelo); err != nil {
 		return modulos{}, err
 	}
-	if m.ligacoes, err = montarLigacao(cfg, pool, m.modelo, m.chaves.Fonte()); err != nil {
+	if m.ligacoes, m.pautas, err = montarLigacao(cfg, pool, m.modelo, m.chaves.Fonte()); err != nil {
 		return modulos{}, err
 	}
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
@@ -213,7 +214,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, append(controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes), controladoria.RotasAnexos(usuarios.Validador(), pool, e.midias)...)...)
 	rotas = append(rotas, append(producao.Rotas(usuarios.Validador(), pool, usuarios.Nomes),
 		producao.RotasLegislacao(usuarios.Validador(), pool, montarFundamentador(cfg, pool, m.modelo), producao.FilaDoRiver(fila))...)...)
-	rotas = append(rotas, audiencia.Rotas(usuarios.Validador(), pool)...)
+	rotas = append(rotas, append(audiencia.Rotas(usuarios.Validador(), pool), m.pautas.Rotas(usuarios.Validador())...)...)
 	rotas = append(rotas, tarefa.Rotas(usuarios.Validador(), pool, tarefa.Donos{Nomes: usuarios.Nomes})...)
 	rotas = append(rotas, rotasDoEmpresarial(usuarios, pool, m.hub, montarParecer(cfg, pool, m.modelo))...)
 	rotas = append(rotas, append(contato.RotasCPF(usuarios.Validador(), pool, m.chaveCPF), conversa.RotasCPF(usuarios.Validador(), pool, m.chaveCPF)...)...)
