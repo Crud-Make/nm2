@@ -144,3 +144,24 @@ UPDATE tarefas t SET escalada_em = @hoje::date
 WHERE t.status <> 'concluida' AND t.prioridade = 'urgente' AND t.atualizada_em <= now() - interval '24 hours'
   AND (t.escalada_em IS NULL OR t.escalada_em < @hoje::date)
 RETURNING t.tenant_id, t.id, t.descricao;
+
+-- Spec 049-B, item 12: concluídas no intervalo [de, ate) por quem concluiu.
+
+-- name: ConcluidasPorPessoa :many
+SELECT concluida_por::uuid AS usuario_id, count(*) AS total
+FROM tarefas
+WHERE tenant_id = sqlc.arg(tenant_id) AND status = 'concluida' AND concluida_por IS NOT NULL
+  AND (sqlc.narg(usuario_id)::uuid IS NULL OR concluida_por = sqlc.narg(usuario_id)::uuid)
+  AND concluida_em >= sqlc.arg(de)::timestamptz AND concluida_em < sqlc.arg(ate)::timestamptz
+GROUP BY concluida_por
+ORDER BY total DESC, concluida_por;
+
+-- Spec 049-B, paridade com o NM ONE (PainelJuridico.tsx:63, useTarefas): as tarefas que o painel conta, do
+-- responsável ou de todos (responsavel nulo, admin). Mais novas primeiro.
+
+-- name: TarefasDoPainel :many
+SELECT id, descricao, prazo, status, responsavel_id, concluida_em
+FROM tarefas
+WHERE tenant_id = sqlc.arg(tenant_id)
+  AND (sqlc.narg(responsavel_id)::uuid IS NULL OR responsavel_id = sqlc.narg(responsavel_id)::uuid)
+ORDER BY criada_em DESC, id DESC;

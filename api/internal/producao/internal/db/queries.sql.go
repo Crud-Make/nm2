@@ -540,6 +540,48 @@ func (q *Queries) ListarModelos(ctx context.Context, arg ListarModelosParams) ([
 	return items, nil
 }
 
+const peticoesPorAutor = `-- name: PeticoesPorAutor :many
+
+SELECT autor_id::uuid AS autor_id, count(*) AS total
+FROM documentos_producao
+WHERE tenant_id = $1 AND tipo = 'peticao' AND status = 'finalizado' AND autor_id IS NOT NULL
+  AND ($2::uuid IS NULL OR autor_id = $2::uuid)
+GROUP BY autor_id
+ORDER BY total DESC, autor_id
+`
+
+type PeticoesPorAutorParams struct {
+	TenantID pgtype.UUID
+	AutorID  pgtype.UUID
+}
+
+type PeticoesPorAutorRow struct {
+	AutorID pgtype.UUID
+	Total   int64
+}
+
+// Spec 049-B, "Petições produzidas" (PainelJuridico.tsx:198-205): petições finalizadas por autor, do autor ou de todos
+// (autor nulo, admin).
+func (q *Queries) PeticoesPorAutor(ctx context.Context, arg PeticoesPorAutorParams) ([]PeticoesPorAutorRow, error) {
+	rows, err := q.db.Query(ctx, peticoesPorAutor, arg.TenantID, arg.AutorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PeticoesPorAutorRow
+	for rows.Next() {
+		var i PeticoesPorAutorRow
+		if err := rows.Scan(&i.AutorID, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const salvarDocumento = `-- name: SalvarDocumento :one
 UPDATE documentos_producao
 SET nome = $1, conteudo = $2, status = $3, versao = versao + 1, atualizado_em = now()

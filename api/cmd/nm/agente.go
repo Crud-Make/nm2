@@ -38,9 +38,10 @@ func montarModelo(f *chaves.Fonte) ia.Modelo {
 // montarAgentes monta o turno e a tela Agente com a mesma instância do turno: o teste da tela roda o motor real.
 func montarAgentes(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*agente.Turno, *agente.Modulo) {
 	turno := agente.NewTurno(agente.Dependencias{
-		Pool: pool, Modelo: m.modelo, Conversas: m.conversas, Agenda: m.agenda, Captacao: m.captacao, Nicho: nichoAdvocacia(),
+		Pool: pool, Modelo: m.modelo, Conversas: m.conversas, Agenda: m.agenda, Nicho: nichoAdvocacia(),
 		TetoPadraoDolares: cfg.IATetoMensalDolares,
 		Conhecimento:      baseDoAgente{m.base},
+		Recrutamento:      m.recrutamento,
 		ChaveCPF:          m.chaveCPF,
 	})
 	return turno, agente.New(agente.Montagem{

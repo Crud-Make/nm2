@@ -46,6 +46,7 @@ type blocoAPI struct {
 	ToolUseID string          `json:"tool_use_id,omitempty"`
 	Content   string          `json:"content,omitempty"`
 	IsError   bool            `json:"is_error,omitempty"`
+	Source    *fonteImagem    `json:"source,omitempty"`
 }
 
 type corpoResposta struct {
@@ -112,11 +113,14 @@ func (m Mensagem) blocosAssistente() []blocoAPI {
 	return b
 }
 
-// blocosUsuario põe os resultados antes do texto: a API exige tool_result no começo da mensagem.
+// blocosUsuario põe os resultados, depois as imagens, antes do texto: a API exige tool_result no começo da mensagem.
 func (m Mensagem) blocosUsuario() []blocoAPI {
 	var b []blocoAPI
 	for _, r := range m.Resultados {
 		b = append(b, blocoAPI{Type: "tool_result", ToolUseID: r.ChamadaID, Content: r.Conteudo, IsError: r.Erro})
+	}
+	for _, i := range m.Imagens {
+		b = append(b, blocoImagem(i))
 	}
 	if m.Texto != "" {
 		b = append(b, blocoAPI{Type: "text", Text: m.Texto})

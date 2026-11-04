@@ -45,6 +45,45 @@ func (q *Queries) AdicionarItemBarema(ctx context.Context, arg AdicionarItemBare
 	return i, err
 }
 
+const agendadasNoIntervalo = `-- name: AgendadasNoIntervalo :many
+SELECT id, tipo, data_hora FROM audiencias
+WHERE tenant_id = $1 AND status = 'agendada'
+  AND data_hora >= $2::timestamptz AND data_hora < $3::timestamptz
+ORDER BY data_hora, id
+`
+
+type AgendadasNoIntervaloParams struct {
+	TenantID pgtype.UUID
+	De       pgtype.Timestamptz
+	Ate      pgtype.Timestamptz
+}
+
+type AgendadasNoIntervaloRow struct {
+	ID       pgtype.UUID
+	Tipo     string
+	DataHora pgtype.Timestamptz
+}
+
+func (q *Queries) AgendadasNoIntervalo(ctx context.Context, arg AgendadasNoIntervaloParams) ([]AgendadasNoIntervaloRow, error) {
+	rows, err := q.db.Query(ctx, agendadasNoIntervalo, arg.TenantID, arg.De, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgendadasNoIntervaloRow
+	for rows.Next() {
+		var i AgendadasNoIntervaloRow
+		if err := rows.Scan(&i.ID, &i.Tipo, &i.DataHora); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const agendadasSemItem = `-- name: AgendadasSemItem :many
 SELECT a.id, a.data_hora
 FROM audiencias a
@@ -86,6 +125,22 @@ func (q *Queries) AgendadasSemItem(ctx context.Context, arg AgendadasSemItemPara
 	return items, nil
 }
 
+const audienciaExiste = `-- name: AudienciaExiste :one
+SELECT EXISTS (SELECT 1 FROM audiencias WHERE tenant_id = $1 AND id = $2)
+`
+
+type AudienciaExisteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) AudienciaExiste(ctx context.Context, arg AudienciaExisteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, audienciaExiste, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const concluirItemPeloRotulo = `-- name: ConcluirItemPeloRotulo :one
 WITH alvo AS (
     SELECT i.id, i.status FROM itens_barema_audiencia i
@@ -117,6 +172,27 @@ func (q *Queries) ConcluirItemPeloRotulo(ctx context.Context, arg ConcluirItemPe
 	var i ConcluirItemPeloRotuloRow
 	err := row.Scan(&i.Achados, &i.Categoria)
 	return i, err
+}
+
+const contarRealizadas = `-- name: ContarRealizadas :one
+
+SELECT count(*) FROM audiencias
+WHERE tenant_id = $1 AND status = 'realizada'
+  AND data_hora >= $2::timestamptz AND data_hora < $3::timestamptz
+`
+
+type ContarRealizadasParams struct {
+	TenantID pgtype.UUID
+	De       pgtype.Timestamptz
+	Ate      pgtype.Timestamptz
+}
+
+// Spec 049-B, item 12: realizadas no intervalo [de, ate).
+func (q *Queries) ContarRealizadas(ctx context.Context, arg ContarRealizadasParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarRealizadas, arg.TenantID, arg.De, arg.Ate)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const criarAudiencia = `-- name: CriarAudiencia :one
@@ -168,7 +244,7 @@ type CriarAudienciaRow struct {
 
 // Dono: audiencia (spec 033-A). Toda query filtra tenant_id. O % de preparo e o semáforo saem no Go das contagens
 // daqui (cenários 8 e 9): o barema é contado por audiência num LATERAL, sem baixar os itens.
-// testemunhas_pendentes é 0 até a 033-B trazer a tabela.
+// testemunhas_pendentes: nem confirmada nem "não poderá comparecer" (cenário 9, 033-B).
 // Repetir o Idempotency-Key devolve a audiência já criada (cenários 5 e 32): o DO UPDATE sem mudança existe só para o
 // RETURNING trazer a linha; criada (xmax = 0) separa a nova da repetição, e só a nova ganha barema.
 func (q *Queries) CriarAudiencia(ctx context.Context, arg CriarAudienciaParams) (CriarAudienciaRow, error) {
@@ -209,6 +285,59 @@ func (q *Queries) CriarAudiencia(ctx context.Context, arg CriarAudienciaParams) 
 	return i, err
 }
 
+const criarContatoTestemunha = `-- name: CriarContatoTestemunha :one
+WITH novo AS (
+    INSERT INTO contatos_testemunha (tenant_id, testemunha_id, tipo, resumo, chave_idempotencia, criado_por)
+    VALUES ($1, $2, $3, $4, $5, $6)
+    ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
+        DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+    RETURNING id, tenant_id, testemunha_id, tipo, resumo, chave_idempotencia, criado_por, criado_em
+)
+SELECT n.id, n.tipo, n.resumo, n.criado_em, n.criado_por, u.nome AS autor_nome
+FROM novo n
+JOIN usuarios u ON u.tenant_id = n.tenant_id AND u.id = n.criado_por
+`
+
+type CriarContatoTestemunhaParams struct {
+	TenantID          pgtype.UUID
+	TestemunhaID      pgtype.UUID
+	Tipo              string
+	Resumo            string
+	ChaveIdempotencia pgtype.Text
+	CriadoPor         pgtype.UUID
+}
+
+type CriarContatoTestemunhaRow struct {
+	ID        pgtype.UUID
+	Tipo      string
+	Resumo    string
+	CriadoEm  pgtype.Timestamptz
+	CriadoPor pgtype.UUID
+	AutorNome string
+}
+
+// Cenários 17 e 32: só INSERT; repetir o Idempotency-Key devolve o mesmo contato.
+func (q *Queries) CriarContatoTestemunha(ctx context.Context, arg CriarContatoTestemunhaParams) (CriarContatoTestemunhaRow, error) {
+	row := q.db.QueryRow(ctx, criarContatoTestemunha,
+		arg.TenantID,
+		arg.TestemunhaID,
+		arg.Tipo,
+		arg.Resumo,
+		arg.ChaveIdempotencia,
+		arg.CriadoPor,
+	)
+	var i CriarContatoTestemunhaRow
+	err := row.Scan(
+		&i.ID,
+		&i.Tipo,
+		&i.Resumo,
+		&i.CriadoEm,
+		&i.CriadoPor,
+		&i.AutorNome,
+	)
+	return i, err
+}
+
 const criarItensBarema = `-- name: CriarItensBarema :execrows
 INSERT INTO itens_barema_audiencia (tenant_id, audiencia_id, categoria, rotulo, ordem)
 SELECT $1, $2, ($3::text[])[n], ($4::text[])[n], ($5::integer[])[n]
@@ -236,6 +365,79 @@ func (q *Queries) CriarItensBarema(ctx context.Context, arg CriarItensBaremaPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const criarTestemunha = `-- name: CriarTestemunha :one
+INSERT INTO testemunhas_audiencia (tenant_id, audiencia_id, nome, cpf, telefone, endereco, email, relacao_com_cliente,
+                                   o_que_conhece, disponibilidade, forma_participacao, status, observacoes,
+                                   chave_idempotencia, criado_por)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+        $8, $9, $10,
+        $11, $12, $13, $14, $15)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
+    DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING id, tenant_id, audiencia_id, nome, cpf, telefone, endereco, email, relacao_com_cliente, o_que_conhece, disponibilidade, forma_participacao, status, observacoes, chave_idempotencia, criado_por, criado_em, atualizado_em
+`
+
+type CriarTestemunhaParams struct {
+	TenantID          pgtype.UUID
+	AudienciaID       pgtype.UUID
+	Nome              string
+	Cpf               pgtype.Text
+	Telefone          pgtype.Text
+	Endereco          pgtype.Text
+	Email             pgtype.Text
+	RelacaoComCliente pgtype.Text
+	OQueConhece       pgtype.Text
+	Disponibilidade   pgtype.Text
+	FormaParticipacao pgtype.Text
+	Status            string
+	Observacoes       pgtype.Text
+	ChaveIdempotencia pgtype.Text
+	CriadoPor         pgtype.UUID
+}
+
+// 033-B, cenários 15 e 32: repetir o Idempotency-Key devolve a mesma testemunha (o DO UPDATE só faz o RETURNING trazer a linha).
+func (q *Queries) CriarTestemunha(ctx context.Context, arg CriarTestemunhaParams) (TestemunhasAudiencium, error) {
+	row := q.db.QueryRow(ctx, criarTestemunha,
+		arg.TenantID,
+		arg.AudienciaID,
+		arg.Nome,
+		arg.Cpf,
+		arg.Telefone,
+		arg.Endereco,
+		arg.Email,
+		arg.RelacaoComCliente,
+		arg.OQueConhece,
+		arg.Disponibilidade,
+		arg.FormaParticipacao,
+		arg.Status,
+		arg.Observacoes,
+		arg.ChaveIdempotencia,
+		arg.CriadoPor,
+	)
+	var i TestemunhasAudiencium
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.AudienciaID,
+		&i.Nome,
+		&i.Cpf,
+		&i.Telefone,
+		&i.Endereco,
+		&i.Email,
+		&i.RelacaoComCliente,
+		&i.OQueConhece,
+		&i.Disponibilidade,
+		&i.FormaParticipacao,
+		&i.Status,
+		&i.Observacoes,
+		&i.ChaveIdempotencia,
+		&i.CriadoPor,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
 }
 
 const editarAudiencia = `-- name: EditarAudiencia :one
@@ -292,7 +494,9 @@ func (q *Queries) EditarAudiencia(ctx context.Context, arg EditarAudienciaParams
 }
 
 const linhasDoResumo = `-- name: LinhasDoResumo :many
-SELECT a.data_hora, b.total_itens, b.itens_feitos, b.cliente_ciente_pendente, 0::bigint AS testemunhas_pendentes
+SELECT a.data_hora, b.total_itens, b.itens_feitos, b.cliente_ciente_pendente, (SELECT count(*) FROM testemunhas_audiencia t
+        WHERE t.tenant_id = a.tenant_id AND t.audiencia_id = a.id
+          AND t.status NOT IN ('confirmada', 'nao_podera_comparecer')) AS testemunhas_pendentes
 FROM audiencias a
 CROSS JOIN LATERAL (
     SELECT count(*) AS total_itens,
@@ -351,7 +555,9 @@ SELECT a.id, a.tenant_id, a.cliente_id, a.processo_id, a.numero_processo_manual,
        p.numero_cnj AS processo_numero_cnj,
        adv.nome AS advogado_nome, col.nome AS colaborador_nome,
        b.total_itens, b.itens_feitos, b.cliente_ciente_pendente,
-       0::bigint AS testemunhas_pendentes,
+       (SELECT count(*) FROM testemunhas_audiencia t
+        WHERE t.tenant_id = a.tenant_id AND t.audiencia_id = a.id
+          AND t.status NOT IN ('confirmada', 'nao_podera_comparecer')) AS testemunhas_pendentes,
        count(*) OVER () AS total
 FROM audiencias a
 JOIN clientes c ON c.tenant_id = a.tenant_id AND c.id = a.cliente_id
@@ -543,6 +749,107 @@ func (q *Queries) ListarBarema(ctx context.Context, arg ListarBaremaParams) ([]L
 	return items, nil
 }
 
+const listarContatosTestemunha = `-- name: ListarContatosTestemunha :many
+SELECT c.id, c.tipo, c.resumo, c.criado_em, c.criado_por, u.nome AS autor_nome
+FROM contatos_testemunha c
+JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.criado_por
+WHERE c.tenant_id = $1 AND c.testemunha_id = $2
+ORDER BY c.criado_em DESC, c.id DESC
+`
+
+type ListarContatosTestemunhaParams struct {
+	TenantID     pgtype.UUID
+	TestemunhaID pgtype.UUID
+}
+
+type ListarContatosTestemunhaRow struct {
+	ID        pgtype.UUID
+	Tipo      string
+	Resumo    string
+	CriadoEm  pgtype.Timestamptz
+	CriadoPor pgtype.UUID
+	AutorNome string
+}
+
+// Histórico do mais novo para o mais antigo, com o nome do autor num join.
+func (q *Queries) ListarContatosTestemunha(ctx context.Context, arg ListarContatosTestemunhaParams) ([]ListarContatosTestemunhaRow, error) {
+	rows, err := q.db.Query(ctx, listarContatosTestemunha, arg.TenantID, arg.TestemunhaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarContatosTestemunhaRow
+	for rows.Next() {
+		var i ListarContatosTestemunhaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tipo,
+			&i.Resumo,
+			&i.CriadoEm,
+			&i.CriadoPor,
+			&i.AutorNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarTestemunhas = `-- name: ListarTestemunhas :many
+SELECT id, tenant_id, audiencia_id, nome, cpf, telefone, endereco, email, relacao_com_cliente, o_que_conhece, disponibilidade, forma_participacao, status, observacoes, chave_idempotencia, criado_por, criado_em, atualizado_em FROM testemunhas_audiencia
+WHERE tenant_id = $1 AND audiencia_id = $2
+ORDER BY criado_em, id
+`
+
+type ListarTestemunhasParams struct {
+	TenantID    pgtype.UUID
+	AudienciaID pgtype.UUID
+}
+
+// Aba Testemunhas, em ordem de cadastro; audiência de outro escritório lista vazio (o handler confere antes).
+func (q *Queries) ListarTestemunhas(ctx context.Context, arg ListarTestemunhasParams) ([]TestemunhasAudiencium, error) {
+	rows, err := q.db.Query(ctx, listarTestemunhas, arg.TenantID, arg.AudienciaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TestemunhasAudiencium
+	for rows.Next() {
+		var i TestemunhasAudiencium
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.AudienciaID,
+			&i.Nome,
+			&i.Cpf,
+			&i.Telefone,
+			&i.Endereco,
+			&i.Email,
+			&i.RelacaoComCliente,
+			&i.OQueConhece,
+			&i.Disponibilidade,
+			&i.FormaParticipacao,
+			&i.Status,
+			&i.Observacoes,
+			&i.ChaveIdempotencia,
+			&i.CriadoPor,
+			&i.CriadoEm,
+			&i.AtualizadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const marcarItemBarema = `-- name: MarcarItemBarema :one
 UPDATE itens_barema_audiencia SET
     status         = $1::text,
@@ -645,6 +952,46 @@ func (q *Queries) ProcessoPorCNJ(ctx context.Context, arg ProcessoPorCNJParams) 
 	return i, err
 }
 
+const proximaAgendada = `-- name: ProximaAgendada :many
+
+SELECT id, tipo, data_hora FROM audiencias
+WHERE tenant_id = $1 AND status = 'agendada' AND data_hora > $2::timestamptz
+ORDER BY data_hora, id
+LIMIT 1
+`
+
+type ProximaAgendadaParams struct {
+	TenantID pgtype.UUID
+	Agora    pgtype.Timestamptz
+}
+
+type ProximaAgendadaRow struct {
+	ID       pgtype.UUID
+	Tipo     string
+	DataHora pgtype.Timestamptz
+}
+
+// Spec 049-B, item 9 (painel Jurídico): a próxima agendada depois de agora e as agendadas de [de, ate) (hoje em SP).
+func (q *Queries) ProximaAgendada(ctx context.Context, arg ProximaAgendadaParams) ([]ProximaAgendadaRow, error) {
+	rows, err := q.db.Query(ctx, proximaAgendada, arg.TenantID, arg.Agora)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProximaAgendadaRow
+	for rows.Next() {
+		var i ProximaAgendadaRow
+		if err := rows.Scan(&i.ID, &i.Tipo, &i.DataHora); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const proximaDaConversa = `-- name: ProximaDaConversa :one
 SELECT cc.cliente_id, a.id, COALESCE(a.tipo, '')::text AS tipo, a.data_hora, a.local, a.link
 FROM conversas cv
@@ -706,13 +1053,151 @@ func (q *Queries) RemoverItemBarema(ctx context.Context, arg RemoverItemBaremaPa
 	return id, err
 }
 
+const removerTestemunha = `-- name: RemoverTestemunha :one
+DELETE FROM testemunhas_audiencia WHERE tenant_id = $1 AND id = $2 RETURNING id
+`
+
+type RemoverTestemunhaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Cenário 18: o histórico de contatos sai junto (ON DELETE CASCADE).
+func (q *Queries) RemoverTestemunha(ctx context.Context, arg RemoverTestemunhaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, removerTestemunha, arg.TenantID, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const salvarTestemunha = `-- name: SalvarTestemunha :one
+UPDATE testemunhas_audiencia
+SET nome = $1, cpf = $2, telefone = $3, endereco = $4,
+    email = $5, relacao_com_cliente = $6,
+    o_que_conhece = $7, disponibilidade = $8,
+    forma_participacao = $9, status = $10, observacoes = $11,
+    atualizado_em = now()
+WHERE tenant_id = $12 AND id = $13
+RETURNING id, tenant_id, audiencia_id, nome, cpf, telefone, endereco, email, relacao_com_cliente, o_que_conhece, disponibilidade, forma_participacao, status, observacoes, chave_idempotencia, criado_por, criado_em, atualizado_em
+`
+
+type SalvarTestemunhaParams struct {
+	Nome              string
+	Cpf               pgtype.Text
+	Telefone          pgtype.Text
+	Endereco          pgtype.Text
+	Email             pgtype.Text
+	RelacaoComCliente pgtype.Text
+	OQueConhece       pgtype.Text
+	Disponibilidade   pgtype.Text
+	FormaParticipacao pgtype.Text
+	Status            string
+	Observacoes       pgtype.Text
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+}
+
+func (q *Queries) SalvarTestemunha(ctx context.Context, arg SalvarTestemunhaParams) (TestemunhasAudiencium, error) {
+	row := q.db.QueryRow(ctx, salvarTestemunha,
+		arg.Nome,
+		arg.Cpf,
+		arg.Telefone,
+		arg.Endereco,
+		arg.Email,
+		arg.RelacaoComCliente,
+		arg.OQueConhece,
+		arg.Disponibilidade,
+		arg.FormaParticipacao,
+		arg.Status,
+		arg.Observacoes,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i TestemunhasAudiencium
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.AudienciaID,
+		&i.Nome,
+		&i.Cpf,
+		&i.Telefone,
+		&i.Endereco,
+		&i.Email,
+		&i.RelacaoComCliente,
+		&i.OQueConhece,
+		&i.Disponibilidade,
+		&i.FormaParticipacao,
+		&i.Status,
+		&i.Observacoes,
+		&i.ChaveIdempotencia,
+		&i.CriadoPor,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const testemunhaExiste = `-- name: TestemunhaExiste :one
+SELECT EXISTS (SELECT 1 FROM testemunhas_audiencia WHERE tenant_id = $1 AND id = $2)
+`
+
+type TestemunhaExisteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) TestemunhaExiste(ctx context.Context, arg TestemunhaExisteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, testemunhaExiste, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const travarTestemunha = `-- name: TravarTestemunha :one
+SELECT id, tenant_id, audiencia_id, nome, cpf, telefone, endereco, email, relacao_com_cliente, o_que_conhece, disponibilidade, forma_participacao, status, observacoes, chave_idempotencia, criado_por, criado_em, atualizado_em FROM testemunhas_audiencia WHERE tenant_id = $1 AND id = $2 FOR UPDATE
+`
+
+type TravarTestemunhaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// PATCH: lê e trava a linha; vale a última gravação (cenário 35).
+func (q *Queries) TravarTestemunha(ctx context.Context, arg TravarTestemunhaParams) (TestemunhasAudiencium, error) {
+	row := q.db.QueryRow(ctx, travarTestemunha, arg.TenantID, arg.ID)
+	var i TestemunhasAudiencium
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.AudienciaID,
+		&i.Nome,
+		&i.Cpf,
+		&i.Telefone,
+		&i.Endereco,
+		&i.Email,
+		&i.RelacaoComCliente,
+		&i.OQueConhece,
+		&i.Disponibilidade,
+		&i.FormaParticipacao,
+		&i.Status,
+		&i.Observacoes,
+		&i.ChaveIdempotencia,
+		&i.CriadoPor,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
 const verAudiencia = `-- name: VerAudiencia :one
 SELECT a.id, a.tenant_id, a.cliente_id, a.processo_id, a.numero_processo_manual, a.tipo, a.data_hora, a.local, a.link, a.status, a.advogado_id, a.colaborador_id, a.chave_idempotencia, a.criado_por, a.criado_em, a.atualizado_em, c.nome AS cliente_nome,
        p.numero_cnj AS processo_numero_cnj,
        p.tribunal, p.vara, p.sistema, p.posicao_cliente,
        adv.nome AS advogado_nome, col.nome AS colaborador_nome,
        b.total_itens, b.itens_feitos, b.cliente_ciente_pendente,
-       0::bigint AS testemunhas_pendentes
+       (SELECT count(*) FROM testemunhas_audiencia t
+        WHERE t.tenant_id = a.tenant_id AND t.audiencia_id = a.id
+          AND t.status NOT IN ('confirmada', 'nao_podera_comparecer')) AS testemunhas_pendentes
 FROM audiencias a
 JOIN clientes c ON c.tenant_id = a.tenant_id AND c.id = a.cliente_id
 LEFT JOIN processos p ON p.tenant_id = a.tenant_id AND p.id = a.processo_id

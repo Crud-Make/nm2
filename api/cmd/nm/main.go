@@ -29,6 +29,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
+	"github.com/Crud-Make/nm2/api/internal/ligacao"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
@@ -40,6 +41,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/temporeal"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/producao"
+	"github.com/Crud-Make/nm2/api/internal/recrutamento"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
@@ -134,20 +136,22 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 
 // modulos são os módulos com rotas montados no servir, agrupados para montarServidor não crescer em parâmetros.
 type modulos struct {
-	conversas *conversa.Modulo
-	agenda    *agenda.Modulo
-	conexoes  *conexao.Modulo
-	captacao  *captacao.Modulo
-	automacao *automacao.Modulo
-	hub       *temporeal.Hub
-	agentes   *agente.Modulo
-	turno     *agente.Turno
-	modelo    ia.Modelo
-	minutas   *minutas.Modulo
-	arquivos  *minutas.Arquivos
-	base      *conhecimento.Servico
-	chaves    *chaves.Modulo
-	chaveCPF  contato.ChaveCPF
+	conversas    *conversa.Modulo
+	agenda       *agenda.Modulo
+	conexoes     *conexao.Modulo
+	captacao     *captacao.Modulo
+	automacao    *automacao.Modulo
+	hub          *temporeal.Hub
+	agentes      *agente.Modulo
+	turno        *agente.Turno
+	modelo       ia.Modelo
+	minutas      *minutas.Modulo
+	arquivos     *minutas.Arquivos
+	base         *conhecimento.Servico
+	chaves       *chaves.Modulo
+	chaveCPF     contato.ChaveCPF
+	recrutamento *recrutamento.Servico
+	ligacoes     *ligacao.Servico
 }
 
 func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
@@ -164,6 +168,12 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 	// O MinutoNM gera com a chave dele, da Central de chaves (spec 019, item 19; spec 025).
 	m.minutas = minutas.New(pool, ia.NovoAnthropic(m.chaves.Fonte().De(chaves.MinutoNM), &http.Client{}), m.arquivos)
 	if m.base, err = montarConhecimento(cfg, pool, m.chaves.Fonte()); err != nil {
+		return modulos{}, err
+	}
+	if m.recrutamento, err = montarRecrutamento(cfg, pool, m.modelo); err != nil {
+		return modulos{}, err
+	}
+	if m.ligacoes, err = montarLigacao(cfg, pool, m.modelo, m.chaves.Fonte()); err != nil {
 		return modulos{}, err
 	}
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
@@ -223,6 +233,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, m.minutas.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.arquivos.Rotas(usuarios.Validador(), fila)...)
 	rotas = append(rotas, m.base.Rotas(usuarios.Validador())...)
+	rotas = append(rotas, append(m.recrutamento.Rotas(usuarios.Validador()), m.ligacoes.Rotas(usuarios.Validador())...)...)
 	rotas = append(rotas, m.chaves.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, montarBI(cfg, pool, m.modelo).Rotas(usuarios.Validador())...)
 	return &http.Server{

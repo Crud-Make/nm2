@@ -15,7 +15,7 @@ const AGENTES = ["Agente", "Conhecimento", "Conexões", "Templates"];
 describe("blocos do menu", () => {
   it("no Jurídico mostra a caixa e as telas do Jurídico", () => {
     expect(resumo(blocosVisiveis("juridico", false))).toEqual([
-      { nome: "Começo do dia", itens: ["Caixa de entrada"] },
+      { nome: "Começo do dia", itens: ["Meu Painel", "Caixa de entrada"] },
       { nome: "Casos", itens: ["Controladoria", "Processos", "Audiências"] },
       { nome: "Trabalho técnico", itens: ["Produção Jurídica", "MinutoNM", "Cálculos"] },
       { nome: "Agentes de IA", itens: AGENTES },
@@ -24,7 +24,7 @@ describe("blocos do menu", () => {
 
   it("no Empresarial a caixa fica e os setores jurídicos somem", () => {
     expect(resumo(blocosVisiveis("empresarial", false))).toEqual([
-      { nome: "Começo do dia", itens: ["Caixa de entrada", "Chat"] },
+      { nome: "Começo do dia", itens: ["Meu Painel", "Caixa de entrada", "Chat"] },
       { nome: "Comercial", itens: ["Funil de Vendas", "Marketing e Vendas"] },
       { nome: "Gestão", itens: ["Financeiro", "Business Intelligence", "Equipe"] },
       { nome: "Agentes de IA", itens: AGENTES },
@@ -33,7 +33,7 @@ describe("blocos do menu", () => {
 
   it("guarda escondido o que ainda não tem tela", () => {
     const escondidos = ITENS_DO_MENU.filter((item) => !item.tela).map((item) => item.rotulo);
-    expect(escondidos).toEqual(["Meu Painel", "Agenda"]);
+    expect(escondidos).toEqual(["Agenda"]);
   });
 
   it("Chaves fica nas configurações e só para o dono", () => {
@@ -49,6 +49,7 @@ describe("blocos do menu", () => {
     expect(ambienteDaTela("/funil-vendas")).toBe("empresarial");
     expect(ambienteDaTela("/equipe")).toBe("empresarial");
     expect(ambienteDaTela("/financeiro")).toBe("empresarial");
+    expect(ambienteDaTela("/dashboard")).toBeNull();
     expect(ambienteDaTela("/caixa")).toBeNull();
     expect(ambienteDaTela("/agente")).toBeNull();
   });

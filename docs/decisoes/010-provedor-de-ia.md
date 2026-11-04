@@ -21,3 +21,4 @@
 - Trocar de provedor é trocar o pacote de `plataforma/`, não os módulos.
 - Sem a chave no env, o agente não liga: aviso na Central (spec 013), nunca silêncio (spec 018, cenário 12).
 - A chave nunca vai para log, commit ou chat (`rules/seguranca.md`).
+- Imagem (spec 048, assinatura): o pacote `plataforma/ia` manda a foto em base64 no mesmo `net/http`, sem dependência nova; só JPEG, PNG, GIF e WebP até 10 MB em base64 (https://platform.claude.com/docs/en/build-with-claude/vision). Fora disso (HEIC) não se envia nem se converte: a análise fica `nao_analisada`.

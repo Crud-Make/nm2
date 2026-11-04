@@ -16,6 +16,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
+	"github.com/Crud-Make/nm2/api/internal/ligacao"
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
@@ -39,6 +40,8 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	river.AddWorker(workers, minutas.NovoExtrator(m.arquivos))
 	river.AddWorker(workers, minutas.NewRevisor(m.minutas))
 	river.AddWorker(workers, conhecimento.NewIndexador(m.base))
+	ligarRecrutamento(workers, pool, e, m)
+	river.AddWorker(workers, ligacao.NovoOuvinte(m.ligacoes))
 	email, periodicos, err := ligarLeituraEmail(cfg, pool, workers)
 	if err != nil {
 		return nil, err
@@ -59,8 +62,15 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	if email != nil {
 		email.LigarFila(fila)
 	}
+	ligarNaFila(cfg, fila, m)
+	return fila, nil
+}
+
+// ligarNaFila entrega a fila aos módulos que enfileiram: o worker nasce antes do cliente do River.
+func ligarNaFila(cfg config.Config, fila *river.Client[pgx.Tx], m modulos) {
 	m.minutas.LigarFila(fila)
 	m.agenda.LigarAgendamento(cfg.APIURLPublica, fila)
 	m.base.LigarFila(fila)
-	return fila, nil
+	m.recrutamento.LigarFila(fila)
+	m.ligacoes.LigarFila(fila)
 }

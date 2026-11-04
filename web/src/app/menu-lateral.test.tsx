@@ -53,6 +53,7 @@ function montar({
   const tela = (path: string) => createRoute({ getParentRoute: () => raiz, path });
   const router = createRouter({
     routeTree: raiz.addChildren([
+      tela("/dashboard"),
       tela("/caixa"),
       tela("/chat"),
       tela("/processos"),
@@ -76,7 +77,7 @@ function montar({
   render(<RouterProvider router={router} />);
 }
 
-const escondidos = ["Meu Painel", "Agenda", "Business Intelligence"];
+const escondidos = ["Agenda", "Business Intelligence"];
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {

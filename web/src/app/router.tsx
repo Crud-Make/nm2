@@ -30,6 +30,8 @@ import { agendar } from "./rota-agendar";
 import { autenticada, convite, login, raiz } from "./rota-autenticada";
 import { geradorUtm, track } from "./rota-captacao";
 import { rotasDoEmpresarial } from "./rotas-do-empresarial";
+import { entrevistaPublica, rotasDeEntrevistas } from "./rotas-de-entrevistas";
+import { LigacoesDoContato } from "./ligacoes-do-contato";
 import { rotasDoJuridico } from "./rotas-do-juridico";
 
 const inicio = createRoute({
@@ -184,6 +186,7 @@ const funil = createRoute({
     return (
       <TelaDoFunil
         template={TemplateDoFunil}
+        ligacoes={LigacoesDoContato}
         aoVerConversa={(conversaId) =>
           void navegar({ to: "/caixa", search: { aba: "todas", conversa: conversaId } })
         }
@@ -225,6 +228,7 @@ export function criarRouter(queryClient: QueryClient) {
     routeTree: raiz.addChildren([
       login,
       convite,
+      entrevistaPublica,
       agendar,
       track,
       autenticada.addChildren([
@@ -244,6 +248,7 @@ export function criarRouter(queryClient: QueryClient) {
         agenda,
         ...rotasDoJuridico,
         ...rotasDoEmpresarial,
+        ...rotasDeEntrevistas,
       ]),
     ]),
     context: { queryClient },

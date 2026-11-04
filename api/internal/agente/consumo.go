@@ -22,8 +22,9 @@ const limiarDoAviso = 0.8
 const (
 	motivoLimite    = "O limite mensal do atendimento automático acabou"
 	tituloAviso80   = "O atendimento automático usou 80% do limite deste mês"
-	corpoAviso80    = "No limite, as conversas novas passam para a equipe até o mês virar."
-	corpoAvisoLimit = "As conversas novas passam para a equipe. As que já passaram não voltam sozinhas: " +
+	corpoAviso80    = "No limite, as conversas novas passam para a equipe e as análises da IA param até o mês virar."
+	corpoAvisoLimit = "As conversas novas passam para a equipe e as análises da IA (assinatura, entrevista, minuta, BI) param até o mês virar. " +
+		"As conversas que já passaram não voltam sozinhas: " +
 		"cada uma volta pelo \"Devolver\" na caixa."
 )
 
