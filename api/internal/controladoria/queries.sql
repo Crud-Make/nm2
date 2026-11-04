@@ -188,16 +188,17 @@ GROUP BY m.id;
 
 -- name: InserirAnexo :one
 -- Spec 031-D, cenário 29: só na pasta ativa do escritório; nenhuma linha volta se a pasta não for dele.
--- Repetir a chave não insere: nenhuma linha volta e quem chama busca o anexo pela chave.
+-- Repetir a chave na mesma pasta não insere (a chave vale por cliente): nenhuma linha volta e quem chama busca o anexo pela chave.
 INSERT INTO anexos_cliente (tenant_id, cliente_id, nome, midia_id, origem, enviado_por, chave_idempotencia)
 SELECT c.tenant_id, c.id, @nome, @midia_id, @origem, sqlc.narg(enviado_por), sqlc.narg(chave_idempotencia)
 FROM clientes c
 WHERE c.tenant_id = @tenant_id AND c.id = @cliente_id AND c.arquivado_em IS NULL
-ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+ON CONFLICT (tenant_id, cliente_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id, criado_em;
 
 -- name: AnexoPorChave :one
-SELECT id FROM anexos_cliente WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave_idempotencia;
+SELECT id FROM anexos_cliente
+WHERE tenant_id = @tenant_id AND cliente_id = @cliente_id AND chave_idempotencia = @chave_idempotencia;
 
 -- name: PastaAtiva :one
 SELECT EXISTS (SELECT 1 FROM clientes WHERE tenant_id = @tenant_id AND id = @id AND arquivado_em IS NULL);

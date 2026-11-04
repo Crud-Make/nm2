@@ -8646,7 +8646,7 @@ paths:
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
       x-agente: nao
-      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      x-agente-motivo: "mesclado sem agente (Thiago, 04/11); o agente entra numa parte seguinte, preso ao cliente da conversa" (spec 033, ferramentas do agente)
       responses:
         "200":
           description: Testemunhas
@@ -8670,7 +8670,7 @@ paths:
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 8192 }
       x-externos: []
       x-agente: nao
-      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      x-agente-motivo: "mesclado sem agente (Thiago, 04/11); o agente entra numa parte seguinte, preso ao cliente da conversa" (spec 033, ferramentas do agente)
       parameters:
         - { name: Idempotency-Key, in: header, description: "a mesma chave devolve o mesmo registro (cenário 32)", schema: { type: string, format: uuid } }
       requestBody:
@@ -8719,7 +8719,7 @@ paths:
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 8192 }
       x-externos: []
       x-agente: nao
-      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      x-agente-motivo: "mesclado sem agente (Thiago, 04/11); o agente entra numa parte seguinte, preso ao cliente da conversa" (spec 033, ferramentas do agente)
       requestBody:
         required: true
         content:
@@ -8762,7 +8762,7 @@ paths:
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
       x-externos: []
       x-agente: nao
-      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      x-agente-motivo: "mesclado sem agente (Thiago, 04/11); o agente entra numa parte seguinte, preso ao cliente da conversa" (spec 033, ferramentas do agente)
       responses:
         "204": { description: Removida }
         "401": { $ref: "#/components/responses/Problema" }
@@ -8781,7 +8781,7 @@ paths:
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
       x-agente: nao
-      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      x-agente-motivo: "mesclado sem agente (Thiago, 04/11); o agente entra numa parte seguinte, preso ao cliente da conversa" (spec 033, ferramentas do agente)
       responses:
         "200":
           description: Contatos
@@ -8805,7 +8805,7 @@ paths:
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
       x-externos: []
       x-agente: nao
-      x-agente-motivo: agente entra em parte seguinte, decisão pendente (spec 033, ferramentas do agente)
+      x-agente-motivo: "mesclado sem agente (Thiago, 04/11); o agente entra numa parte seguinte, preso ao cliente da conversa" (spec 033, ferramentas do agente)
       parameters:
         - { name: Idempotency-Key, in: header, description: "a mesma chave devolve o mesmo registro (cenário 32)", schema: { type: string, format: uuid } }
       requestBody:
@@ -9303,7 +9303,7 @@ paths:
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, itens-max: 200 }
       x-externos: []
       x-agente: nao
-      x-agente-motivo: agente entra em parte seguinte, decisão pendente
+      x-agente-motivo: "mesclado sem agente (Thiago, 04/11); o agente entra numa parte seguinte, preso ao cliente da conversa"
       responses:
         "200":
           description: Anexos da pasta
@@ -9327,7 +9327,7 @@ paths:
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 104923136, arquivo-max: 104857600, tipos: "pdf, jpeg, png, txt, doc, docx, xls, xlsx" }
       x-externos: []
       x-agente: nao
-      x-agente-motivo: agente entra em parte seguinte, decisão pendente
+      x-agente-motivo: "mesclado sem agente (Thiago, 04/11); o agente entra numa parte seguinte, preso ao cliente da conversa"
       parameters:
         - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
       requestBody:
@@ -9370,7 +9370,7 @@ paths:
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
       x-externos: []
       x-agente: nao
-      x-agente-motivo: agente entra em parte seguinte, decisão pendente
+      x-agente-motivo: "mesclado sem agente (Thiago, 04/11); o agente entra numa parte seguinte, preso ao cliente da conversa"
       requestBody:
         required: true
         content:
@@ -9419,7 +9419,7 @@ paths:
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
       x-agente: nao
-      x-agente-motivo: agente entra em parte seguinte, decisão pendente
+      x-agente-motivo: "mesclado sem agente (Thiago, 04/11); o agente entra numa parte seguinte, preso ao cliente da conversa"
       responses:
         "200":
           description: O arquivo, com Content-Type gravado, nosniff e sandbox

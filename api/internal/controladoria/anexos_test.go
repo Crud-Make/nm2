@@ -317,7 +317,7 @@ func TestAnexos_PastaDeOutroNaoDeixaArquivo(t *testing.T) {
 		t.Errorf("arquivos no disco depois do 404 = %v, %v; quero nenhum", arquivos, err)
 	}
 	var midias int
-	if err := p.pool.QueryRow(t.Context(), `SELECT count(*) FROM midias`).Scan(&midias); err != nil || midias != 0 {
+	if err := p.pool.QueryRow(t.Context(), `SELECT count(*) FROM midias WHERE tenant_id = $1`, p.tenant["b"]).Scan(&midias); err != nil || midias != 0 {
 		t.Errorf("mídias depois do 404 = %d, %v", midias, err)
 	}
 }

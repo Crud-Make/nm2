@@ -30,8 +30,12 @@ type NovoAnexo struct {
 // errChaveRepetida desfaz a transação quando outro envio com a mesma chave chegou antes.
 var errChaveRepetida = errors.New("idempotency-key repetida")
 
+// errChaveSumiu diz que o anexo da chave foi apagado entre o rollback e a releitura; nunca vira 201 com id vazio.
+var errChaveSumiu = errors.New("anexo da idempotency-key sumiu")
+
 // EnviarAnexo guarda o arquivo na pasta ativa do escritório (spec 031-D, cenário 29); o nome mostrado é o original.
-// A mesma chave devolve o anexo já criado. Qualquer erro depois de gravar o arquivo apaga o arquivo do disco.
+// A chave vale por cliente (Thiago, 04/11): a mesma chave na mesma pasta devolve o anexo já criado.
+// Se esse anexo some antes da releitura, tenta gravar de novo uma vez.
 func EnviarAnexo(ctx context.Context, b Transacional, arq Arquivos, tenant, usuario, cliente pgtype.UUID, n NovoAnexo) (pgtype.UUID, error) {
 	if int64(len(n.Dados)) > anexoMaximo {
 		return pgtype.UUID{}, ErrAnexoGrande
@@ -40,7 +44,20 @@ func EnviarAnexo(ctx context.Context, b Transacional, arq Arquivos, tenant, usua
 	if !mimesAnexo[mime] {
 		return pgtype.UUID{}, ErrAnexoTipo
 	}
-	if id, ok, err := anexoDaChave(ctx, b, tenant, n.Chave); err != nil || ok {
+	id, err := tentarAnexo(ctx, b, arq, tenant, usuario, cliente, mime, n)
+	if errors.Is(err, errChaveSumiu) {
+		id, err = tentarAnexo(ctx, b, arq, tenant, usuario, cliente, mime, n)
+	}
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	slog.InfoContext(ctx, "anexo_guardado", "tenant_id", tenant.String(), "cliente_id", cliente.String(), "anexo_id", id.String())
+	return id, nil
+}
+
+// tentarAnexo devolve o anexo da chave ou grava um novo; qualquer erro depois de gravar o arquivo apaga o arquivo do disco.
+func tentarAnexo(ctx context.Context, b Transacional, arq Arquivos, tenant, usuario, cliente pgtype.UUID, mime string, n NovoAnexo) (pgtype.UUID, error) {
+	if id, ok, err := anexoDaChave(ctx, b, tenant, cliente, n.Chave); err != nil || ok {
 		return id, err
 	}
 	var midiaID, id pgtype.UUID
@@ -57,23 +74,22 @@ func EnviarAnexo(ctx context.Context, b Transacional, arq Arquivos, tenant, usua
 			slog.ErrorContext(ctx, "anexo_arquivo_orfao", "tenant_id", tenant.String(), "midia_id", midiaID.String(), "erro", errRm)
 		}
 	}
-	if errors.Is(err, errChaveRepetida) {
-		id, _, err = anexoDaChave(ctx, b, tenant, n.Chave)
+	if !errors.Is(err, errChaveRepetida) {
 		return id, err
 	}
-	if err != nil {
-		return pgtype.UUID{}, err
+	id, ok, err := anexoDaChave(ctx, b, tenant, cliente, n.Chave)
+	if err == nil && !ok {
+		err = errChaveSumiu
 	}
-	slog.InfoContext(ctx, "anexo_guardado", "tenant_id", tenant.String(), "cliente_id", cliente.String(), "anexo_id", id.String())
-	return id, nil
+	return id, err
 }
 
-// anexoDaChave acha o anexo já criado com a chave; sem chave, não procura.
-func anexoDaChave(ctx context.Context, q db.DBTX, tenant, chave pgtype.UUID) (pgtype.UUID, bool, error) {
+// anexoDaChave acha o anexo já criado com a chave nesta pasta; sem chave, não procura.
+func anexoDaChave(ctx context.Context, q db.DBTX, tenant, cliente, chave pgtype.UUID) (pgtype.UUID, bool, error) {
 	if !chave.Valid {
 		return pgtype.UUID{}, false, nil
 	}
-	id, err := db.New(q).AnexoPorChave(ctx, db.AnexoPorChaveParams{TenantID: tenant, ChaveIdempotencia: chave})
+	id, err := db.New(q).AnexoPorChave(ctx, db.AnexoPorChaveParams{TenantID: tenant, ClienteID: cliente, ChaveIdempotencia: chave})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pgtype.UUID{}, false, nil
 	}
@@ -88,7 +104,7 @@ func inserirAnexo(ctx context.Context, tx pgx.Tx, tenant, usuario, cliente, midi
 	a, err := db.New(tx).InserirAnexo(ctx, db.InserirAnexoParams{TenantID: tenant, ClienteID: cliente, Nome: n.Nome,
 		MidiaID: midiaID, Origem: n.Origem, EnviadoPor: usuario, ChaveIdempotencia: n.Chave})
 	if errors.Is(err, pgx.ErrNoRows) {
-		if _, repetida, errChave := anexoDaChave(ctx, tx, tenant, n.Chave); errChave != nil || repetida {
+		if _, repetida, errChave := anexoDaChave(ctx, tx, tenant, cliente, n.Chave); errChave != nil || repetida {
 			return pgtype.UUID{}, cmp.Or(errChave, errChaveRepetida)
 		}
 		return pgtype.UUID{}, ErrClienteNaoEncontrado

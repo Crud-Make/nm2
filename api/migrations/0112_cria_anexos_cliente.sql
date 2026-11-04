@@ -3,7 +3,8 @@
 -- e midias ganha UNIQUE (tenant_id, id) para a chave estrangeira composta.
 -- A FK itens_barema.anexo_id -> anexos_cliente (coluna da 0092) está aqui; a exclusão do anexo solta o item
 -- (ON DELETE SET NULL) e a query volta o item a pendente.
--- chave_idempotencia: repetir o envio com a mesma Idempotency-Key devolve o anexo já criado.
+-- chave_idempotencia vale por cliente (Thiago, 04/11): a mesma Idempotency-Key na mesma pasta devolve o anexo já
+-- criado; em outra pasta cria normalmente.
 
 -- +goose Up
 ALTER TABLE midias ALTER COLUMN mensagem_id DROP NOT NULL;
@@ -30,7 +31,8 @@ CREATE INDEX idx_anexos_cliente_tenant_id_cliente_id ON anexos_cliente (tenant_i
 -- Cobre a FK (tenant_id, enviado_por) para o DELETE de usuário.
 CREATE INDEX idx_anexos_cliente_tenant_id_enviado_por ON anexos_cliente (tenant_id, enviado_por)
     WHERE enviado_por IS NOT NULL;
-CREATE UNIQUE INDEX uq_anexos_cliente_tenant_id_chave_idempotencia ON anexos_cliente (tenant_id, chave_idempotencia)
+CREATE UNIQUE INDEX uq_anexos_cliente_tenant_id_cliente_id_chave_idempotencia
+    ON anexos_cliente (tenant_id, cliente_id, chave_idempotencia)
     WHERE chave_idempotencia IS NOT NULL;
 ALTER TABLE itens_barema ADD CONSTRAINT itens_barema_tenant_id_anexo_id_fkey
     FOREIGN KEY (tenant_id, anexo_id) REFERENCES anexos_cliente (tenant_id, id) ON DELETE SET NULL (anexo_id);

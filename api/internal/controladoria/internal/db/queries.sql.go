@@ -12,16 +12,18 @@ import (
 )
 
 const anexoPorChave = `-- name: AnexoPorChave :one
-SELECT id FROM anexos_cliente WHERE tenant_id = $1 AND chave_idempotencia = $2
+SELECT id FROM anexos_cliente
+WHERE tenant_id = $1 AND cliente_id = $2 AND chave_idempotencia = $3
 `
 
 type AnexoPorChaveParams struct {
 	TenantID          pgtype.UUID
+	ClienteID         pgtype.UUID
 	ChaveIdempotencia pgtype.UUID
 }
 
 func (q *Queries) AnexoPorChave(ctx context.Context, arg AnexoPorChaveParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, anexoPorChave, arg.TenantID, arg.ChaveIdempotencia)
+	row := q.db.QueryRow(ctx, anexoPorChave, arg.TenantID, arg.ClienteID, arg.ChaveIdempotencia)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -518,7 +520,7 @@ INSERT INTO anexos_cliente (tenant_id, cliente_id, nome, midia_id, origem, envia
 SELECT c.tenant_id, c.id, $1, $2, $3, $4, $5
 FROM clientes c
 WHERE c.tenant_id = $6 AND c.id = $7 AND c.arquivado_em IS NULL
-ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+ON CONFLICT (tenant_id, cliente_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id, criado_em
 `
 
@@ -538,7 +540,7 @@ type InserirAnexoRow struct {
 }
 
 // Spec 031-D, cenário 29: só na pasta ativa do escritório; nenhuma linha volta se a pasta não for dele.
-// Repetir a chave não insere: nenhuma linha volta e quem chama busca o anexo pela chave.
+// Repetir a chave na mesma pasta não insere (a chave vale por cliente): nenhuma linha volta e quem chama busca o anexo pela chave.
 func (q *Queries) InserirAnexo(ctx context.Context, arg InserirAnexoParams) (InserirAnexoRow, error) {
 	row := q.db.QueryRow(ctx, inserirAnexo,
 		arg.Nome,

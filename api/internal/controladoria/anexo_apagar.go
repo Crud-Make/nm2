@@ -20,6 +20,10 @@ func ApagarAnexo(ctx context.Context, b Transacional, arq Arquivos, tenant, id p
 	var midiaID pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
+		// Solta antes de apagar: o ON DELETE SET NULL zeraria o anexo_id e o item ficaria "recebido".
+		if err := q.SoltarItemDoAnexo(ctx, db.SoltarItemDoAnexoParams{TenantID: tenant, AnexoID: id}); err != nil {
+			return fmt.Errorf("soltar item do barema: %w", err)
+		}
 		var err error
 		midiaID, err = q.ApagarAnexo(ctx, db.ApagarAnexoParams{TenantID: tenant, ID: id})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -27,9 +31,6 @@ func ApagarAnexo(ctx context.Context, b Transacional, arq Arquivos, tenant, id p
 		}
 		if err != nil {
 			return fmt.Errorf("apagar anexo: %w", err)
-		}
-		if err := q.SoltarItemDoAnexo(ctx, db.SoltarItemDoAnexoParams{TenantID: tenant, AnexoID: id}); err != nil {
-			return fmt.Errorf("soltar item do barema: %w", err)
 		}
 		return arq.ApagarAvulsa(ctx, tx, tenant, midiaID)
 	})

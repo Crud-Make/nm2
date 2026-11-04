@@ -39,6 +39,19 @@ type AgentesNumero struct {
 	CanalWhatsappID pgtype.UUID
 }
 
+type AnexosCliente struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	ClienteID         pgtype.UUID
+	Nome              string
+	MidiaID           pgtype.UUID
+	Origem            string
+	Versao            int32
+	EnviadoPor        pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+}
+
 type ArquivoMinuta struct {
 	ID          pgtype.UUID
 	TenantID    pgtype.UUID
