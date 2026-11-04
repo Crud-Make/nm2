@@ -642,7 +642,7 @@ type ListarNormasRow struct {
 	CarregadaEm  pgtype.Timestamptz
 }
 
-// Legislação (spec 034-B): da plataforma, sem tenant_id (lei é pública; exceção declarada na 0094). Nada de cliente.
+// Legislação (spec 034-B): da plataforma, sem tenant_id (lei é pública; exceção declarada na 0112). Nada de cliente.
 func (q *Queries) ListarNormas(ctx context.Context) ([]ListarNormasRow, error) {
 	rows, err := q.db.Query(ctx, listarNormas)
 	if err != nil {
@@ -701,6 +701,48 @@ func (q *Queries) NormasParaCarregar(ctx context.Context) ([]NormasParaCarregarR
 	for rows.Next() {
 		var i NormasParaCarregarRow
 		if err := rows.Scan(&i.ID, &i.Apelido, &i.UrlFonte); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const peticoesPorAutor = `-- name: PeticoesPorAutor :many
+
+SELECT autor_id::uuid AS autor_id, count(*) AS total
+FROM documentos_producao
+WHERE tenant_id = $1 AND tipo = 'peticao' AND status = 'finalizado' AND autor_id IS NOT NULL
+  AND ($2::uuid IS NULL OR autor_id = $2::uuid)
+GROUP BY autor_id
+ORDER BY total DESC, autor_id
+`
+
+type PeticoesPorAutorParams struct {
+	TenantID pgtype.UUID
+	AutorID  pgtype.UUID
+}
+
+type PeticoesPorAutorRow struct {
+	AutorID pgtype.UUID
+	Total   int64
+}
+
+// Spec 049-B, "Petições produzidas" (PainelJuridico.tsx:198-205): petições finalizadas por autor, do autor ou de todos
+// (autor nulo, admin).
+func (q *Queries) PeticoesPorAutor(ctx context.Context, arg PeticoesPorAutorParams) ([]PeticoesPorAutorRow, error) {
+	rows, err := q.db.Query(ctx, peticoesPorAutor, arg.TenantID, arg.AutorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PeticoesPorAutorRow
+	for rows.Next() {
+		var i PeticoesPorAutorRow
+		if err := rows.Scan(&i.AutorID, &i.Total); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

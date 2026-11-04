@@ -106,7 +106,7 @@ RETURNING *;
 DELETE FROM documentos_producao
 WHERE tenant_id = @tenant_id AND id = @id;
 
--- Legislação (spec 034-B): da plataforma, sem tenant_id (lei é pública; exceção declarada na 0094). Nada de cliente.
+-- Legislação (spec 034-B): da plataforma, sem tenant_id (lei é pública; exceção declarada na 0112). Nada de cliente.
 
 -- name: ListarNormas :many
 SELECT id, apelido, nome_oficial, area, artigos_count, carregada_em
@@ -144,3 +144,14 @@ DELETE FROM artigos_legislacao WHERE norma_id = @norma_id AND ordem >= @total::i
 UPDATE normas_legislacao
 SET artigos_count = (SELECT count(*) FROM artigos_legislacao WHERE norma_id = @id), carregada_em = now()
 WHERE id = @id;
+
+-- Spec 049-B, "Petições produzidas" (PainelJuridico.tsx:198-205): petições finalizadas por autor, do autor ou de todos
+-- (autor nulo, admin).
+
+-- name: PeticoesPorAutor :many
+SELECT autor_id::uuid AS autor_id, count(*) AS total
+FROM documentos_producao
+WHERE tenant_id = sqlc.arg(tenant_id) AND tipo = 'peticao' AND status = 'finalizado' AND autor_id IS NOT NULL
+  AND (sqlc.narg(autor_id)::uuid IS NULL OR autor_id = sqlc.narg(autor_id)::uuid)
+GROUP BY autor_id
+ORDER BY total DESC, autor_id;

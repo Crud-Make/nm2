@@ -63,6 +63,7 @@ function montar(aoMover = vi.fn(), aoFechar = vi.fn()) {
           etapaRotulo: "Lead novo",
         }}
         template={EscolherTemplate}
+        ligacoes={() => null}
         aoFechar={aoFechar}
         aoMover={aoMover}
       />

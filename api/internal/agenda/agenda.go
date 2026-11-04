@@ -8,7 +8,9 @@ import (
 	"time"
 	_ "time/tzdata" // o fuso do atendimento não pode depender do sistema do contêiner
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/agenda/google"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
@@ -78,6 +80,9 @@ type Modulo struct {
 	chave  []byte // assina o state do OAuth
 	fuso   *time.Location
 	agora  func() time.Time
+	// urlPublica e fila servem o link de agendamento (spec 047); ligados por LigarAgendamento.
+	urlPublica string
+	fila       *river.Client[pgx.Tx]
 }
 
 // New recebe o Google por interface; chaveState assina o state do OAuth.

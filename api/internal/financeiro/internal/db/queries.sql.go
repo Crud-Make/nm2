@@ -430,6 +430,26 @@ func (q *Queries) ListarParcelas(ctx context.Context, arg ListarParcelasParams) 
 	return items, nil
 }
 
+const parcelasEmAtraso = `-- name: ParcelasEmAtraso :one
+SELECT count(*)
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
+WHERE p.tenant_id = $1 AND p.situacao = 'aberta' AND p.vencimento < $2::date
+`
+
+type ParcelasEmAtrasoParams struct {
+	TenantID pgtype.UUID
+	Hoje     pgtype.Date
+}
+
+// Quantas parcelas abertas venceram antes de hoje em São Paulo (cartão "Em atraso").
+func (q *Queries) ParcelasEmAtraso(ctx context.Context, arg ParcelasEmAtrasoParams) (int64, error) {
+	row := q.db.QueryRow(ctx, parcelasEmAtraso, arg.TenantID, arg.Hoje)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const parcelasPorVencimento = `-- name: ParcelasPorVencimento :many
 SELECT p.id, p.honorario_id, p.numero, p.valor_centavos, p.vencimento, p.situacao, p.pago_em,
        h.descricao, c.id AS contato_id, c.nome AS contato_nome, c.canal AS contato_canal, c.id_externo AS contato_id_externo
@@ -548,6 +568,49 @@ type RecalcularSituacaoParams struct {
 func (q *Queries) RecalcularSituacao(ctx context.Context, arg RecalcularSituacaoParams) error {
 	_, err := q.db.Exec(ctx, recalcularSituacao, arg.TenantID, arg.ID)
 	return err
+}
+
+const recebidoPorDia = `-- name: RecebidoPorDia :many
+
+SELECT (p.pago_em AT TIME ZONE 'America/Sao_Paulo')::date AS dia, sum(p.valor_centavos)::bigint AS centavos
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
+WHERE p.tenant_id = $1 AND p.situacao = 'paga' AND p.pago_em >= $2 AND p.pago_em < $3
+GROUP BY 1
+ORDER BY 1
+`
+
+type RecebidoPorDiaParams struct {
+	TenantID pgtype.UUID
+	De       pgtype.Timestamptz
+	Ate      pgtype.Timestamptz
+}
+
+type RecebidoPorDiaRow struct {
+	Dia      pgtype.Date
+	Centavos int64
+}
+
+// Spec 049-A (Meu Painel): a curva e o atraso do painel Empresarial, com a mesma regra de cancelamento do 038-B.
+// Recebido por dia de pagamento em São Paulo, no intervalo [de, ate).
+func (q *Queries) RecebidoPorDia(ctx context.Context, arg RecebidoPorDiaParams) ([]RecebidoPorDiaRow, error) {
+	rows, err := q.db.Query(ctx, recebidoPorDia, arg.TenantID, arg.De, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RecebidoPorDiaRow
+	for rows.Next() {
+		var i RecebidoPorDiaRow
+		if err := rows.Scan(&i.Dia, &i.Centavos); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const serieDoPainel = `-- name: SerieDoPainel :many

@@ -29,6 +29,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
+	"github.com/Crud-Make/nm2/api/internal/ligacao"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
@@ -40,6 +41,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/temporeal"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/producao"
+	"github.com/Crud-Make/nm2/api/internal/recrutamento"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
@@ -134,20 +136,22 @@ func servir(ctx context.Context, cfg config.Config) (err error) {
 
 // modulos são os módulos com rotas montados no servir, agrupados para montarServidor não crescer em parâmetros.
 type modulos struct {
-	conversas *conversa.Modulo
-	agenda    *agenda.Modulo
-	conexoes  *conexao.Modulo
-	captacao  *captacao.Modulo
-	automacao *automacao.Modulo
-	hub       *temporeal.Hub
-	agentes   *agente.Modulo
-	turno     *agente.Turno
-	modelo    ia.Modelo
-	minutas   *minutas.Modulo
-	arquivos  *minutas.Arquivos
-	base      *conhecimento.Servico
-	chaves    *chaves.Modulo
-	chaveCPF  contato.ChaveCPF
+	conversas    *conversa.Modulo
+	agenda       *agenda.Modulo
+	conexoes     *conexao.Modulo
+	captacao     *captacao.Modulo
+	automacao    *automacao.Modulo
+	hub          *temporeal.Hub
+	agentes      *agente.Modulo
+	turno        *agente.Turno
+	modelo       ia.Modelo
+	minutas      *minutas.Modulo
+	arquivos     *minutas.Arquivos
+	base         *conhecimento.Servico
+	chaves       *chaves.Modulo
+	chaveCPF     contato.ChaveCPF
+	recrutamento *recrutamento.Servico
+	ligacoes     *ligacao.Servico
 }
 
 func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
@@ -166,19 +170,25 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 	if m.base, err = montarConhecimento(cfg, pool, m.chaves.Fonte()); err != nil {
 		return modulos{}, err
 	}
+	if m.recrutamento, err = montarRecrutamento(cfg, pool, m.modelo); err != nil {
+		return modulos{}, err
+	}
+	if m.ligacoes, err = montarLigacao(cfg, pool, m.modelo, m.chaves.Fonte()); err != nil {
+		return modulos{}, err
+	}
 	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
 		return modulos{}, err
 	}
 	if m.chaveCPF, err = montarChaveCPF(cfg); err != nil {
 		return modulos{}, err
 	}
+	if m.captacao, err = montarCaptacao(cfg, pool, m.conversas); err != nil {
+		return modulos{}, err
+	}
 	m.turno, m.agentes = montarAgentes(cfg, pool, e, m)
 	m.conversas.QuandoAssumir(agente.CancelarAoAssumir)     // assumir cancela o retorno agendado (spec 028, cenário 10)
 	m.conversas.QuandoPassar(agente.FecharConsultaAoPassar) // passar ao humano fecha a consulta aberta (spec 021)
 	if m.conexoes, err = montarConexoes(cfg, pool, e, m.conversas, m.agenda); err != nil {
-		return modulos{}, err
-	}
-	if m.captacao, err = montarCaptacao(cfg, pool, m.conversas); err != nil {
 		return modulos{}, err
 	}
 	if m.automacao, err = montarAutomacao(pool, m.conversas); err != nil {
@@ -201,13 +211,12 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, processo.Rotas(usuarios.Validador(), pool, fila)...)
 	rotas = append(rotas, contato.Rotas(usuarios.Validador(), pool)...)
 	rotas = append(rotas, controladoria.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
-	rotas = append(rotas, producao.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
-	rotas = append(rotas, producao.RotasLegislacao(usuarios.Validador(), pool, montarFundamentador(cfg, pool, m.modelo), producao.FilaDoRiver(fila))...)
+	rotas = append(rotas, append(producao.Rotas(usuarios.Validador(), pool, usuarios.Nomes),
+		producao.RotasLegislacao(usuarios.Validador(), pool, montarFundamentador(cfg, pool, m.modelo), producao.FilaDoRiver(fila))...)...)
 	rotas = append(rotas, audiencia.Rotas(usuarios.Validador(), pool)...)
 	rotas = append(rotas, tarefa.Rotas(usuarios.Validador(), pool, tarefa.Donos{Nomes: usuarios.Nomes})...)
 	rotas = append(rotas, rotasDoEmpresarial(usuarios, pool, m.hub, montarParecer(cfg, pool, m.modelo))...)
-	rotas = append(rotas, contato.RotasCPF(usuarios.Validador(), pool, m.chaveCPF)...)
-	rotas = append(rotas, conversa.RotasCPF(usuarios.Validador(), pool, m.chaveCPF)...)
+	rotas = append(rotas, append(contato.RotasCPF(usuarios.Validador(), pool, m.chaveCPF), conversa.RotasCPF(usuarios.Validador(), pool, m.chaveCPF)...)...)
 	rotas = append(rotas, processo.RotasConsulta(usuarios.Validador(), pool)...)
 	rotas = append(rotas, calculo.Rotas(usuarios.Validador(), pool)...)
 	rotas = append(rotas, m.agenda.Rotas(usuarios.Validador())...)
@@ -223,6 +232,7 @@ func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	rotas = append(rotas, m.minutas.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, m.arquivos.Rotas(usuarios.Validador(), fila)...)
 	rotas = append(rotas, m.base.Rotas(usuarios.Validador())...)
+	rotas = append(rotas, append(m.recrutamento.Rotas(usuarios.Validador()), m.ligacoes.Rotas(usuarios.Validador())...)...)
 	rotas = append(rotas, m.chaves.Rotas(usuarios.Validador())...)
 	rotas = append(rotas, montarBI(cfg, pool, m.modelo).Rotas(usuarios.Validador())...)
 	return &http.Server{
