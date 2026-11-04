@@ -236,6 +236,14 @@ sql:
         sql_package: pgx/v5
   - engine: postgresql
     schema: migrations
+    queries: internal/painel/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/painel/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
     queries: internal/ligacao/queries.sql
     gen:
       go:

@@ -37,7 +37,8 @@ const painel = createRoute({
   path: "/dashboard",
   component: function RotaDoPainel() {
     const { ambiente } = useAmbiente();
-    return <MeuPainel ambiente={ambiente} />;
+    const { usuario } = painel.useRouteContext();
+    return <MeuPainel ambiente={ambiente} admin={usuario.papel === "admin"} />;
   },
 });
 

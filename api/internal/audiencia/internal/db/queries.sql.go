@@ -45,6 +45,45 @@ func (q *Queries) AdicionarItemBarema(ctx context.Context, arg AdicionarItemBare
 	return i, err
 }
 
+const agendadasNoIntervalo = `-- name: AgendadasNoIntervalo :many
+SELECT id, tipo, data_hora FROM audiencias
+WHERE tenant_id = $1 AND status = 'agendada'
+  AND data_hora >= $2::timestamptz AND data_hora < $3::timestamptz
+ORDER BY data_hora, id
+`
+
+type AgendadasNoIntervaloParams struct {
+	TenantID pgtype.UUID
+	De       pgtype.Timestamptz
+	Ate      pgtype.Timestamptz
+}
+
+type AgendadasNoIntervaloRow struct {
+	ID       pgtype.UUID
+	Tipo     string
+	DataHora pgtype.Timestamptz
+}
+
+func (q *Queries) AgendadasNoIntervalo(ctx context.Context, arg AgendadasNoIntervaloParams) ([]AgendadasNoIntervaloRow, error) {
+	rows, err := q.db.Query(ctx, agendadasNoIntervalo, arg.TenantID, arg.De, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgendadasNoIntervaloRow
+	for rows.Next() {
+		var i AgendadasNoIntervaloRow
+		if err := rows.Scan(&i.ID, &i.Tipo, &i.DataHora); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const agendadasSemItem = `-- name: AgendadasSemItem :many
 SELECT a.id, a.data_hora
 FROM audiencias a
@@ -133,6 +172,27 @@ func (q *Queries) ConcluirItemPeloRotulo(ctx context.Context, arg ConcluirItemPe
 	var i ConcluirItemPeloRotuloRow
 	err := row.Scan(&i.Achados, &i.Categoria)
 	return i, err
+}
+
+const contarRealizadas = `-- name: ContarRealizadas :one
+
+SELECT count(*) FROM audiencias
+WHERE tenant_id = $1 AND status = 'realizada'
+  AND data_hora >= $2::timestamptz AND data_hora < $3::timestamptz
+`
+
+type ContarRealizadasParams struct {
+	TenantID pgtype.UUID
+	De       pgtype.Timestamptz
+	Ate      pgtype.Timestamptz
+}
+
+// Spec 049-B, item 12: realizadas no intervalo [de, ate).
+func (q *Queries) ContarRealizadas(ctx context.Context, arg ContarRealizadasParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarRealizadas, arg.TenantID, arg.De, arg.Ate)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const criarAudiencia = `-- name: CriarAudiencia :one
@@ -890,6 +950,46 @@ func (q *Queries) ProcessoPorCNJ(ctx context.Context, arg ProcessoPorCNJParams) 
 	var i ProcessoPorCNJRow
 	err := row.Scan(&i.ID, &i.PosicaoCliente)
 	return i, err
+}
+
+const proximaAgendada = `-- name: ProximaAgendada :many
+
+SELECT id, tipo, data_hora FROM audiencias
+WHERE tenant_id = $1 AND status = 'agendada' AND data_hora > $2::timestamptz
+ORDER BY data_hora, id
+LIMIT 1
+`
+
+type ProximaAgendadaParams struct {
+	TenantID pgtype.UUID
+	Agora    pgtype.Timestamptz
+}
+
+type ProximaAgendadaRow struct {
+	ID       pgtype.UUID
+	Tipo     string
+	DataHora pgtype.Timestamptz
+}
+
+// Spec 049-B, item 9 (painel Jurídico): a próxima agendada depois de agora e as agendadas de [de, ate) (hoje em SP).
+func (q *Queries) ProximaAgendada(ctx context.Context, arg ProximaAgendadaParams) ([]ProximaAgendadaRow, error) {
+	rows, err := q.db.Query(ctx, proximaAgendada, arg.TenantID, arg.Agora)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProximaAgendadaRow
+	for rows.Next() {
+		var i ProximaAgendadaRow
+		if err := rows.Scan(&i.ID, &i.Tipo, &i.DataHora); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const proximaDaConversa = `-- name: ProximaDaConversa :one

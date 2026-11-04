@@ -202,3 +202,41 @@ export function desenharCurva(
     max,
   };
 }
+
+const HORA_SP = new Intl.DateTimeFormat("pt-BR", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "America/Sao_Paulo",
+});
+const DIA_HORA_SP = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "America/Sao_Paulo",
+});
+
+export function hora(iso: string): string {
+  return HORA_SP.format(new Date(iso));
+}
+
+export function diaEHora(iso: string): string {
+  return DIA_HORA_SP.format(new Date(iso));
+}
+
+export function diasQueFaltam(dias: number): string {
+  if (dias === 0) return "hoje";
+  if (dias === 1) return "amanhã";
+  return `em ${dias} dias`;
+}
+
+// "AAAA-MM-DD" de um instante, no dia de São Paulo
+const DIA_SP = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
+export function diaEmSaoPaulo(instante: Date | string): string {
+  return DIA_SP.format(typeof instante === "string" ? new Date(instante) : instante);
+}
+
+export function diaCurto(iso: string): string {
+  const [, mes, dia] = iso.slice(0, 10).split("-");
+  return `${dia}/${mes}`;
+}

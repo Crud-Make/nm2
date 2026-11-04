@@ -65,7 +65,6 @@ var ferramentas = []ia.Ferramenta{
 	gerarLinkAgendamento,
 	criarLinkUtm,
 	listarLinksUtm,
-	lerPainelEmpresarial,
 	listarLigacoesDoContato,
 	verParecerLigacao,
 }

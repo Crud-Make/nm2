@@ -785,6 +785,18 @@ type LeiturasMovimentacao struct {
 	CriadaEm       pgtype.Timestamptz
 }
 
+type Lembrete struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	ParaUsuarioID     pgtype.UUID
+	CriadoPor         pgtype.UUID
+	Mensagem          string
+	Status            string
+	ChaveIdempotencia pgtype.Text
+	CriadoEm          pgtype.Timestamptz
+	ConcluidoEm       pgtype.Timestamptz
+}
+
 type Ligacao struct {
 	ID                pgtype.UUID
 	TenantID          pgtype.UUID

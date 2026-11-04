@@ -27,6 +27,7 @@ func rotasDoEmpresarial(usuarios *usuario.Modulo, pool *pgxpool.Pool, hub *tempo
 	rotas = append(rotas, funil.Rotas(usuarios.Validador(), pool)...)
 	rotas = append(rotas, funil.RotasParecer(usuarios.Validador(), parecer)...)
 	rotas = append(rotas, painel.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
+	rotas = append(rotas, painel.RotasLembretes(usuarios.Validador(), pool)...)
 	rotas = append(rotas, marketing.Rotas(usuarios.Validador(), pool)...)
 	rotas = append(rotas, chat.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 	return append(rotas, chat.RotasPainel(usuarios.Validador(), pool, usuarios.Nomes, usuarios.IDsDaEquipe, hub)...)

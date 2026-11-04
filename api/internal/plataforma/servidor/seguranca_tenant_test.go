@@ -171,6 +171,8 @@ var fabricas = map[string]fabrica{
 	"/v1/parcelas/{id}/cancelar":   parcelaDoB,
 	// Spec 031-C: editar ou apagar o modelo de barema do B dá 404 sem tocar nele.
 	"/v1/modelos-barema/{id}": modeloBaremaDoB,
+	// Spec 049-C: mudar o status de lembrete do B dá 404 sem tocar nele.
+	"/v1/lembretes/{id}/status": lembreteDoB,
 }
 
 func TestSecurityGateEntreTenants(t *testing.T) {

@@ -143,6 +143,7 @@ func rotasDoEmpresarial(usuarios *usuario.Modulo, pool *pgxpool.Pool) []rota.Rot
 	todas = append(todas, funil.RotasParecer(usuarios.Validador(), funil.NovoParecerista(pool, nil, funil.Teto{}, nil))...)
 	todas = append(todas, marketing.Rotas(usuarios.Validador(), pool)...)
 	todas = append(todas, painel.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
+	todas = append(todas, painel.RotasLembretes(usuarios.Validador(), pool)...)
 	return append(todas, chat.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 }
 
