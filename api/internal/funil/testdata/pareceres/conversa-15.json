@@ -1,0 +1,16 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "Já mandei todos os documentos, e agora?"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Recebemos sim, obrigado. Estamos conferindo."
+  },
+  {
+   "direcao": "entrada",
+   "texto": "Quanto eu vou receber de atrasado?"
+  }
+ ]
+}

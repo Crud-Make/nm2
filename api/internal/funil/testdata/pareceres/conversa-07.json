@@ -1,0 +1,16 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "Fiz perícia e o médico disse que eu posso trabalhar mas eu não consigo, tenho hérnia de disco"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Entendo. O senhor tem laudos e exames recentes?"
+  },
+  {
+   "direcao": "entrada",
+   "texto": "Tenho ressonância de março e o laudo do ortopedista."
+  }
+ ]
+}
