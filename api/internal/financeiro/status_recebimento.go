@@ -37,6 +37,18 @@ func MudarStatusRecebimento(ctx context.Context, b Banco, tenant, id pgtype.UUID
 	return VerRecebimento(ctx, b, tenant, id, time.Now())
 }
 
+// recebimentoDoTenant dá 404 ao recebimento de outro escritório antes de ler o corpo (gate entre tenants).
+func recebimentoDoTenant(ctx context.Context, b Banco, tenant, id pgtype.UUID) error {
+	_, err := db.New(b).StatusDoRecebimento(ctx, db.StatusDoRecebimentoParams{TenantID: tenant, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrRecebimentoNaoEncontrado
+	}
+	if err != nil {
+		return fmt.Errorf("conferir recebimento: %w", err)
+	}
+	return nil
+}
+
 type corpoStatus struct {
 	Status string `json:"status"`
 }
@@ -51,6 +63,11 @@ func mudarStatusRecebimentoHTTP(b Banco) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		tenant, _ := sessao.TenantID(r.Context())
+		if err := recebimentoDoTenant(r.Context(), b, tenant, id); err != nil {
+			falhar(w, r, "conferir recebimento", err)
+			return
+		}
 		var c corpoStatus
 		if err := lerCorpo(r, &c); err != nil {
 			recusarCorpo(w, err)
@@ -60,7 +77,6 @@ func mudarStatusRecebimentoHTTP(b Banco) http.HandlerFunc {
 			sessao.Problema(w, http.StatusUnprocessableEntity, "Status deve ser pago ou cancelado")
 			return
 		}
-		tenant, _ := sessao.TenantID(r.Context())
 		rec, err := MudarStatusRecebimento(r.Context(), b, tenant, id, c.Status)
 		if err != nil {
 			falhar(w, r, "mudar status do recebimento", err)
