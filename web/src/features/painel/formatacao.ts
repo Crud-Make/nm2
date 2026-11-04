@@ -202,3 +202,30 @@ export function desenharCurva(
     max,
   };
 }
+
+const HORA_SP = new Intl.DateTimeFormat("pt-BR", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "America/Sao_Paulo",
+});
+const DIA_HORA_SP = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "America/Sao_Paulo",
+});
+
+export function hora(iso: string): string {
+  return HORA_SP.format(new Date(iso));
+}
+
+export function diaEHora(iso: string): string {
+  return DIA_HORA_SP.format(new Date(iso));
+}
+
+export function diasQueFaltam(dias: number): string {
+  if (dias === 0) return "hoje";
+  if (dias === 1) return "amanhã";
+  return `em ${dias} dias`;
+}

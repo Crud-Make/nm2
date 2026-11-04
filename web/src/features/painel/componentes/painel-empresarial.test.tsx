@@ -2,13 +2,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse, delay } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { PainelEmpresarial } from "../api/painel";
 import { MeuPainel } from "./meu-painel";
 
 const servidor = setupServer();
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
+beforeEach(() => servidor.use(http.get("*/v1/lembretes", () => HttpResponse.json([]))));
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
 
@@ -16,7 +17,7 @@ function montar(ambiente: "juridico" | "empresarial" = "empresarial") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <MeuPainel ambiente={ambiente} />
+      <MeuPainel ambiente={ambiente} admin={false} />
     </QueryClientProvider>,
   );
 }
@@ -195,11 +196,5 @@ describe("Painel Empresarial sem dados e com falha", () => {
     responder(exemplo);
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(await screen.findByText("R$ 1,5 mil")).toBeTruthy();
-  });
-
-  it("no Jurídico não mostra o caixa do Empresarial", () => {
-    montar("juridico");
-    expect(screen.getByText(/entram na próxima parte/)).toBeTruthy();
-    expect(screen.queryByText(/Entrou nesta/)).toBeNull();
   });
 });

@@ -7,6 +7,7 @@ import { Cartoes } from "./cartoes";
 import { ComprovantesAConferir } from "./conferir";
 import { CurvaDaMeta } from "./curva";
 import { FunilDoPainel } from "./funil";
+import { LembretesCard } from "./lembretes";
 import { ProximosSeteDias } from "./proximos";
 import { SaudacaoDoPainel, SeletorDePeriodo } from "./saudacao";
 
@@ -26,7 +27,7 @@ function Esqueletos() {
   );
 }
 
-function Corpo({ dados }: { dados: PainelEmpresarial }) {
+function Corpo({ dados, admin }: { dados: PainelEmpresarial; admin: boolean }) {
   return (
     <>
       <Cartoes dados={dados} />
@@ -36,11 +37,12 @@ function Corpo({ dados }: { dados: PainelEmpresarial }) {
         <ComprovantesAConferir dados={dados} />
       </div>
       <ProximosSeteDias dados={dados} />
+      <LembretesCard admin={admin} />
     </>
   );
 }
 
-export function PainelEmpresarial() {
+export function PainelEmpresarial({ admin }: { admin: boolean }) {
   const [periodo, setPeriodo] = useState<Periodo>("semanal");
   const consulta = usePainelEmpresarial(periodo);
   return (
@@ -60,7 +62,9 @@ export function PainelEmpresarial() {
           aoTentar={() => void consulta.refetch()}
         />
       ) : null}
-      {consulta.data !== undefined && !consulta.isError ? <Corpo dados={consulta.data} /> : null}
+      {consulta.data !== undefined && !consulta.isError ? (
+        <Corpo dados={consulta.data} admin={admin} />
+      ) : null}
     </main>
   );
 }
