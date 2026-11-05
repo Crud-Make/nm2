@@ -1,6 +1,6 @@
 # 056 — MinutoNM 2: paridade com o plano pago do MinutaIA (e fechar a 019)
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 05/11/2026 ("aprovado a 056"), com as propostas dos A DEFINIR
 - **Base:** spec 019 (MinutoNM, aprovada), decisões 011 (ler PDF, editor, exportar), 008 (mídia), 010 (IA), 018
   (transcrição), 013/025 (chaves), 023 (teto de gasto); spec 054 (acervo de legislação do agente), 035 (cálculos).
 - **Referência funcional:** estudo do MinutaIA no app logado, 05/11/2026 (`~/craft-estudos/minutaia-2026-11-05/`:
