@@ -406,3 +406,59 @@ ClickUp cancelado (resposta do Thiago).
 8. **Sprints ao acabar:** perguntar na primeira vez para onde vão as abertas, depois lembrar. Proposta: sim.
 9. **Limite de execuções de automação por plano do NM:** sem limite no início. Proposta: sim.
 10. **Nome no menu:** "ClickNM". Proposta: sim (Thiago, 05/11).
+
+## 055-A1 — contrato e dados fixados (orquestradora, 05/11/2026)
+
+A parte A foi dividida: **A1** = itens 1, 3, 4, 5, 6, 7 e o cenário 69 (hierarquia, status com grupos, herança com
+mapa, templates, Entrada, tarefa ligada a lista e status); **A2** = itens 2, 8 e 9 (funções ligáveis, arquivar,
+lixeira, duplicar, salvar espaço/lista como template).
+
+**Rotas** (contrato, `/v1/clicknm/*`): `GET arvore`, `POST espacos`, `PATCH espacos/{id}`, `POST espacos/{id}/pastas`,
+`PATCH pastas/{id}`, `POST listas`, `PATCH listas/{id}`, `GET listas/{id}/tarefas`, `GET|PUT {espacos|pastas|listas}/{id}/status`,
+`GET|POST modelos-status`, `PUT tarefas/{id}/lugar`. A `Tarefa` da 045 ganha `listaId` e `statusId`.
+
+**Migration `0125_cria_clicknm_hierarquia.sql`** (dono: `tarefa`; tudo `tenant_id` primeiro, FK composta):
+- `espacos` (`id`, `nome` 1–100, `cor` `^#[0-9a-f]{6}$` padrão `#6b7280`, `icone` ≤ 40, `privado` bool, `padrao` bool,
+  `ordem` text, `criado_por`, `criado_em`, `atualizado_em`); `UNIQUE (tenant_id) WHERE padrao`; índice `(tenant_id, ordem)`.
+- `espacos_membros` (`espaco_id`, `usuario_id`; PK `(tenant_id, espaco_id, usuario_id)`; cascade nos dois).
+- `pastas` (`id`, `espaco_id` cascade, `nome`, `cor`, `ordem` text, `status_proprios` bool, datas);
+  `UNIQUE (tenant_id, espaco_id, id)` para a FK da lista.
+- `listas` (`id`, `espaco_id` cascade, `pasta_id` nulo, `nome`, `cor`, `ordem` text, `status_proprios` bool,
+  `entrada` bool, datas); FK `(tenant_id, espaco_id, pasta_id) → pastas (tenant_id, espaco_id, id)` (pasta do mesmo espaço,
+  garantido pelo banco); `UNIQUE (tenant_id) WHERE entrada`; índice `(tenant_id, espaco_id, pasta_id, ordem)`.
+- `status_tarefa` (`id`, dono em **três colunas nulas** `espaco_id | pasta_id | lista_id` + `modelo_id`, com
+  `CHECK (num_nonnulls(espaco_id, pasta_id, lista_id, modelo_id) = 1)`, `nome` 1–40, `cor`, `grupo`
+  `nao_iniciado|ativo|fechado`, `ordem` int ≥ 0, `criado_em`); nome único por dono sem diferenciar maiúscula
+  (índice único em `lower(nome)` por dono); FK de cada dono com cascade.
+- `modelos_status` (`id`, `nome` 1–60 único por tenant, `de_fabrica` bool, `criado_em`) + função
+  `semear_modelos_status(tenant)` com os 4 de fábrica (A DEFINIR 4):
+  **Simples** (A fazer · Em andamento · Concluído), **Kanban** (Backlog · A fazer · Em andamento · Revisão · Concluído),
+  **Jurídico** (A fazer · Em andamento · Revisão · Protocolado · Concluído; Protocolado é `ativo`),
+  **Atendimento** (Novo · Em atendimento · Aguardando cliente · Resolvido). Primeiro de cada = `nao_iniciado`,
+  último = `fechado`, o resto `ativo`.
+- `tarefas` **ALTER**: `lista_id` e `status_id` nulos (FK composta; lista `ON DELETE SET NULL (lista_id)`; status
+  `RESTRICT`, porque status só sai pelo mapa); índice `(tenant_id, lista_id, status_id)`. Sem reescrever a tabela.
+
+**Regras de negócio que o back garante** (testes por cenário):
+- Status em vigor: lista própria → pasta própria → espaço. Espaço sempre tem os próprios.
+- `PUT .../status` numa transação: valida (≥ 1 `nao_iniciado`, ≥ 1 `fechado`, nome único), aplica o mapa às tarefas
+  afetadas (todas as listas que herdam daquele nó), apaga os status que saíram e grava. Status com tarefa sem mapa → 422
+  com os ids que faltam. Trocar de próprio para herdado = mesmo mapa.
+- `PUT tarefas/{id}/lugar`: o status tem que valer na lista de destino (senão 422); grava `status` (grupo → valor da 045:
+  `nao_iniciado`→`pendente`, `ativo`→`em_andamento`, `fechado`→`concluida`, com `concluida_por/em` como a 045);
+  publica `tarefa.status_mudou.v1` (`tarefaId`, `listaId`, `deStatusId`, `paraStatusId`, `grupo`) e, se mudou de lista,
+  `tarefa.movida.v1` (`tarefaId`, `deListaId`, `paraListaId`); concluir pela 045 (`PUT /v1/tarefas/{id}/status`)
+  passa a escolher o primeiro status do grupo correspondente na lista da tarefa. Chave `grupo` entra no `dadoPermitido`.
+- **Primeira execução** (cenário 69): na primeira leitura da árvore (com trava por tenant, idempotente) cria o espaço
+  padrão **"Equipe"** com o template Simples e a lista **"Entrada"**; todas as tarefas sem lista vão para a Entrada com
+  o status do grupo equivalente ao `status` atual. Tarefa criada depois pela 045 sem lista também cai na Entrada.
+- Espaço privado: só membros, admin e gestor veem e mexem; para os outros é 404 (não 403).
+- Ordem: índice fracionário em texto (chave entre a anterior e a seguinte; sem renumerar ninguém), helper em Go sem
+  dependência; `posicao.depoisDeId` de outro nó/irmão errado = 422.
+- Tempo real: `pg_notify('conversas', …)` com `tipo: 'clicknm.mudou.v1'` e `listaId`/`espacoId`; o `Aviso` do hub leva
+  esses ids, e o front invalida `["clicknm"]`.
+
+**Front (A1)**: item **ClickNM** no menu (grupo Operação, ou o mais próximo do catálogo do menu), barra da árvore
+(espaços → pastas → listas, criar/editar pelos gestores), página da lista com as tarefas agrupadas por status (mudar o
+status por um seletor, que chama `PUT tarefas/{id}/lugar`), editor de status do nó (próprios/herdar, grupos, cores,
+ordem, mapa quando algum some, aplicar template, salvar como template). Quadro, filtros e o resto das visualizações são da 055-D.
