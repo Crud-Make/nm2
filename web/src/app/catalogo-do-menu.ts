@@ -37,6 +37,7 @@ const LINK_DA_EQUIPE = linkOptions({ to: "/equipe" });
 const LINK_DO_FINANCEIRO = linkOptions({ to: "/financeiro" });
 const LINK_DO_MARKETING = linkOptions({ to: "/marketing" });
 const LINK_DO_BI = linkOptions({ to: "/bi" });
+const LINK_DO_CLICKNM = linkOptions({ to: "/clicknm" });
 
 export type LinkDoMenu =
   | typeof LINK_DO_PAINEL
@@ -58,7 +59,8 @@ export type LinkDoMenu =
   | typeof LINK_DA_EQUIPE
   | typeof LINK_DO_FINANCEIRO
   | typeof LINK_DO_MARKETING
-  | typeof LINK_DO_BI;
+  | typeof LINK_DO_BI
+  | typeof LINK_DO_CLICKNM;
 
 export interface ItemDoMenu {
   id: string;
@@ -147,6 +149,11 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
   item("marketing", "Marketing e Vendas", "empresarial", "Comercial", "marketing", true, {
     link: LINK_DO_MARKETING,
     caminho: "/marketing",
+  }),
+  // tarefas da equipe valem nos dois ambientes (spec 055)
+  item("clicknm", "ClickNM", "ambos", "Gestão", "clicknm", true, {
+    link: LINK_DO_CLICKNM,
+    caminho: "/clicknm",
   }),
   item("financeiro", "Financeiro", "empresarial", "Gestão", "financeiro", true, {
     link: LINK_DO_FINANCEIRO,

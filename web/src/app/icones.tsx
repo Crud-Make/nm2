@@ -114,6 +114,7 @@ export const ICONE = {
     p("M8 18h.01"),
   ],
   funil: [p("M6 5v11"), p("M12 5v6"), p("M18 5v14")],
+  clicknm: [p("m3 7 2 2 4-4"), p("m3 17 2 2 4-4"), p("M13 6h8"), p("M13 12h8"), p("M13 18h8")],
   marketing: [p("m3 11 18-5v12L3 14v-3z"), p("M11.6 16.8a3 3 0 1 1-5.8-1.6")],
   financeiro: [
     p(

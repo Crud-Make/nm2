@@ -7,13 +7,14 @@ import { chaves } from "./chaves";
 const ROTA = "/v1/eventos";
 
 // o servidor manda {tipo, conversaId}; chat.digitando e chat.presenca trazem usuarioId
-// (decisões 005, zod na borda do SSE, e 016)
+// (decisões 005, zod na borda do SSE, e 016); clicknm.mudou.v1 traz listaId/espacoId (spec 055)
 const esquemaDoAviso = z
   .object({ tipo: z.string(), conversaId: z.string().nullish(), usuarioId: z.string().nullish() })
   .refine(
     (aviso) =>
       aviso.tipo === "movimentacao.recebida.v1" ||
       aviso.tipo === "chat.presenca" ||
+      aviso.tipo === "clicknm.mudou.v1" ||
       (aviso.conversaId ?? "") !== "",
   );
 
@@ -52,6 +53,11 @@ function aplicarAviso(queryClient: QueryClient, aviso: Aviso) {
   // decisão 016: a caixa ignora chat.*; o chat relê pela API e o aviso não traz texto
   if (aviso.tipo.startsWith("chat.")) {
     void queryClient.invalidateQueries({ queryKey: ["chat"] });
+    return;
+  }
+  // a caixa não importa a feature do ClickNM: a chave ["clicknm"] é o prefixo de todas as dela
+  if (aviso.tipo === "clicknm.mudou.v1") {
+    void queryClient.invalidateQueries({ queryKey: ["clicknm"] });
     return;
   }
   if (aviso.tipo === "movimentacao.recebida.v1") {
