@@ -11430,7 +11430,14 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
-        "422": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: "Status inválidos, ou mapa faltando: `faltam` traz os ids dos status com tarefa sem destino"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Problema" }
+                  - { type: object, properties: { faltam: { type: array, items: { type: string, format: uuid } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clicknm/modelos-status:
     get:
