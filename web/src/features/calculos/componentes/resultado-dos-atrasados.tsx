@@ -3,11 +3,14 @@ import { useState } from "react";
 
 import { Button } from "@/ui/button";
 
-import type { ResultadoDeAtrasados } from "../api/calculos";
+import type { EntradaDeAtrasados, ResultadoDeAtrasados } from "../api/calculos";
 import { dinheiro, mesBr } from "../formatacao";
+import { BaixarMemoria } from "./baixar-memoria";
 import { Destaque } from "./campos";
 
-export function ResultadoDosAtrasados({ resultado: r }: { resultado: ResultadoDeAtrasados }) {
+type Props = { entrada: EntradaDeAtrasados; resultado: ResultadoDeAtrasados };
+
+export function ResultadoDosAtrasados({ entrada, resultado: r }: Props) {
   return (
     <div className="space-y-3 rounded-lg border bg-card p-4">
       <Total resultado={r} />
@@ -23,6 +26,8 @@ export function ResultadoDosAtrasados({ resultado: r }: { resultado: ResultadoDe
       ))}
 
       <Criterios resultado={r} />
+
+      <BaixarMemoria entrada={entrada} resultado={r} />
     </div>
   );
 }

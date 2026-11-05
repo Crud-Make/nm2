@@ -91,3 +91,13 @@ export function useIndices() {
     queryFn: async () => exigir(await cliente.GET("/v1/calculos/indices"), "ver índices").series,
   });
 }
+
+// o nome do escritório vai no cabeçalho da memória de cálculo (spec 035, item 13)
+export function useEscritorio() {
+  return useQuery({
+    queryKey: ["calculos", "escritorio"],
+    staleTime: Infinity,
+    queryFn: async () => exigir(await cliente.GET("/v1/eu"), "ler sessão"),
+    select: (eu) => eu.escritorio.nome,
+  });
+}

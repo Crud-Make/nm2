@@ -36,7 +36,9 @@ export function AtrasadosPrevidenciarios() {
           {f.calculo.isPending ? "Calculando..." : "Calcular atrasados"}
         </Button>
       </div>
-      {f.calculo.data !== undefined && <ResultadoDosAtrasados resultado={f.calculo.data} />}
+      {f.calculo.data !== undefined && f.calculo.variables !== undefined && (
+        <ResultadoDosAtrasados entrada={f.calculo.variables} resultado={f.calculo.data} />
+      )}
     </div>
   );
 }
