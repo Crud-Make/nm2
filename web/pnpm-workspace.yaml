@@ -4,3 +4,5 @@ minimumReleaseAge: 20160
 allowBuilds:
   # o postinstall do msw só copia o service worker do navegador; os testes usam o msw/node
   msw: false
+  # o postinstall do core-js (vem do jspdf) só imprime um aviso de doação; não compila nada
+  core-js: false
