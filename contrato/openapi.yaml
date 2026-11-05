@@ -930,7 +930,17 @@ components:
             texto: { type: string }
             autorId: { type: string, format: uuid }
         mencionados: { type: array, items: { type: string, format: uuid }, description: "conferidos no servidor contra os participantes (item 11)" }
+        reacoes:
+          type: array
+          description: "spec 041-B, item 14: o servidor sempre manda (vazio quando não há); por emoji, na ordem da primeira reação"
+          items: { $ref: "#/components/schemas/ReacaoChat" }
         criadaEm: { type: string, format: date-time }
+    ReacaoChat:
+      type: object
+      required: [emoji, usuarioIds]
+      properties:
+        emoji: { type: string, enum: ["👍", "❤️", "😂", "👏", "⚠️", "✅", "👀"] }
+        usuarioIds: { type: array, items: { type: string, format: uuid }, description: "quem reagiu, na ordem em que reagiu" }
     # Spec 041-A: fim do bloco do chat.
     ObservacaoTarefa:
       type: object
@@ -1546,6 +1556,7 @@ components:
         id: { type: string, format: uuid }
         nome: { type: string }
         papel: { type: string, enum: [admin, gestor, atendente] }
+        email: { type: string, description: "spec 041, Pessoas da equipe: o servidor sempre manda; só para o avatar do chat" }
     Convite:
       type: object
       required: [id, email, papel, expiraEm]
@@ -2596,6 +2607,44 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/chat/mensagens/{id}/reacoes/{emoji}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: emoji, in: path, required: true, schema: { type: string, enum: ["👍", "❤️", "😂", "👏", "⚠️", "✅", "👀"] }, description: "um dos 7 rápidos; outro dá 422" }
+    put:
+      operationId: reagirMensagemChat
+      summary: Põe a reação de quem pediu; repetir não muda nada; avisa chat.reacao na transação; não participante 404 (spec 041, itens 14 e 23)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
+      responses:
+        "204": { description: Reação posta (ou já estava) }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: tirarReacaoChat
+      summary: Tira a reação de quem pediu; sem reação não muda nada; avisa chat.reacao na transação; não participante 404 (spec 041, item 14)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
+      responses:
+        "204": { description: Reação tirada (ou não havia) }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   # Spec 041-A: fim do bloco do chat.

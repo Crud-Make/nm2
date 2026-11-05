@@ -104,6 +104,26 @@ func (q *Queries) Avisar(ctx context.Context, arg AvisarParams) error {
 	return err
 }
 
+const conversaDaMensagem = `-- name: ConversaDaMensagem :one
+SELECT m.conversa_id FROM chat_mensagens m
+JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = $1
+WHERE m.tenant_id = $2 AND m.id = $3
+`
+
+type ConversaDaMensagemParams struct {
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+// Item 14: a mensagem só é achada por quem participa da conversa dela; de outro tenant ou de fora, nenhuma linha (404).
+func (q *Queries) ConversaDaMensagem(ctx context.Context, arg ConversaDaMensagemParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, conversaDaMensagem, arg.UsuarioID, arg.TenantID, arg.ID)
+	var conversa_id pgtype.UUID
+	err := row.Scan(&conversa_id)
+	return conversa_id, err
+}
+
 const conversasDoUsuario = `-- name: ConversasDoUsuario :many
 SELECT c.id, c.tipo, c.nome, c.descricao, c.publico, c.prioridade, c.cliente_id, c.processo_id, c.encerra_em,
        c.criada_em, c.atualizada_em, p.silenciado, p.admin,
@@ -472,6 +492,72 @@ func (q *Queries) ParticipantesDaConversa(ctx context.Context, arg Participantes
 	return items, nil
 }
 
+const reacoesDasMensagens = `-- name: ReacoesDasMensagens :many
+SELECT mensagem_id, emoji, array_agg(usuario_id ORDER BY criada_em, usuario_id)::uuid[] AS usuarios
+FROM chat_reacoes
+WHERE tenant_id = $1 AND mensagem_id = ANY($2::uuid[])
+GROUP BY mensagem_id, emoji
+ORDER BY mensagem_id, min(criada_em), emoji
+`
+
+type ReacoesDasMensagensParams struct {
+	TenantID  pgtype.UUID
+	Mensagens []pgtype.UUID
+}
+
+type ReacoesDasMensagensRow struct {
+	MensagemID pgtype.UUID
+	Emoji      string
+	Usuarios   []pgtype.UUID
+}
+
+// As reações da página de mensagens, por emoji na ordem da primeira; quem reagiu na ordem em que reagiu.
+func (q *Queries) ReacoesDasMensagens(ctx context.Context, arg ReacoesDasMensagensParams) ([]ReacoesDasMensagensRow, error) {
+	rows, err := q.db.Query(ctx, reacoesDasMensagens, arg.TenantID, arg.Mensagens)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReacoesDasMensagensRow
+	for rows.Next() {
+		var i ReacoesDasMensagensRow
+		if err := rows.Scan(&i.MensagemID, &i.Emoji, &i.Usuarios); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reagir = `-- name: Reagir :execrows
+INSERT INTO chat_reacoes (tenant_id, mensagem_id, usuario_id, emoji) VALUES ($1, $2, $3, $4)
+ON CONFLICT DO NOTHING
+`
+
+type ReagirParams struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+	UsuarioID  pgtype.UUID
+	Emoji      string
+}
+
+// Item 14: uma por pessoa, emoji e mensagem (PK da 0081); repetir não grava de novo (PUT idempotente).
+func (q *Queries) Reagir(ctx context.Context, arg ReagirParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reagir,
+		arg.TenantID,
+		arg.MensagemID,
+		arg.UsuarioID,
+		arg.Emoji,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const sairDaConversa = `-- name: SairDaConversa :execrows
 DELETE FROM chat_participantes WHERE tenant_id = $1 AND conversa_id = $2 AND usuario_id = $3
 `
@@ -550,6 +636,31 @@ func (q *Queries) TipoDaConversa(ctx context.Context, arg TipoDaConversaParams) 
 	var tipo string
 	err := row.Scan(&tipo)
 	return tipo, err
+}
+
+const tirarReacao = `-- name: TirarReacao :execrows
+DELETE FROM chat_reacoes
+WHERE tenant_id = $1 AND mensagem_id = $2 AND usuario_id = $3 AND emoji = $4
+`
+
+type TirarReacaoParams struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+	UsuarioID  pgtype.UUID
+	Emoji      string
+}
+
+func (q *Queries) TirarReacao(ctx context.Context, arg TirarReacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, tirarReacao,
+		arg.TenantID,
+		arg.MensagemID,
+		arg.UsuarioID,
+		arg.Emoji,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const tocarConversa = `-- name: TocarConversa :exec

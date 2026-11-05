@@ -48,7 +48,8 @@ SELECT id, nome FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND id = ANY
 
 -- name: ListarEquipe :many
 -- Responsáveis que a Controladoria oferece (spec 031): só quem ainda entra no sistema.
-SELECT id, nome, papel FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND ativo ORDER BY nome, id;
+-- O e-mail é do avatar do chat (spec 041, "Pessoas da equipe").
+SELECT id, nome, papel, email FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND ativo ORDER BY nome, id;
 
 -- name: EmailTemConta :one
 -- Sem tenant de propósito: o e-mail é único no sistema todo (spec 002); convite para e-mail com conta dá 409.

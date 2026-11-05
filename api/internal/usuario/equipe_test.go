@@ -2,8 +2,10 @@ package usuario
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -12,7 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
-// GET /v1/usuarios: só a equipe ativa do escritório da sessão, por nome, sem e-mail (spec 031).
+// GET /v1/usuarios: só a equipe ativa do escritório da sessão, por nome (spec 031), com o e-mail do avatar (spec 041).
 func TestEquipe_SoDoTenantAtivosPorNome(t *testing.T) {
 	pool := testebanco.Pool(t)
 	m := New(pool)
@@ -47,7 +49,7 @@ func TestEquipe_SoDoTenantAtivosPorNome(t *testing.T) {
 		t.Fatalf("equipe = %d %s", w.Code, w.Body)
 	}
 	if saida.Itens[0]["nome"] != "Beatriz" || saida.Itens[0]["papel"] != "gestor" || saida.Itens[1]["nome"] != "Zeca" ||
-		saida.Itens[0]["email"] != nil {
+		!strings.HasSuffix(fmt.Sprint(saida.Itens[0]["email"]), "@teste.local") {
 		t.Errorf("equipe = %v", saida.Itens)
 	}
 }
