@@ -24,6 +24,10 @@ func EditarLista(ctx context.Context, b Transacional, quem sessao.Identidade, id
 	var espaco pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
+		// a troca de pasta conta as tarefas da lista: nenhuma entra por um lugar no meio
+		if err := travarArvore(ctx, q, quem.TenantID); err != nil {
+			return err
+		}
 		l, err := listaVisivel(ctx, q, quem, id)
 		if err != nil {
 			return err

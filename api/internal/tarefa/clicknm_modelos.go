@@ -30,10 +30,14 @@ func ListarModelos(ctx context.Context, b Transacional, tenant pgtype.UUID) ([]M
 	var rows []db.ListarModelosStatusRow
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
+		var err error
+		if rows, err = q.ListarModelosStatus(ctx, tenant); err != nil || len(rows) > 0 {
+			return err
+		}
+		// só o tenant sem nenhum template paga a semeadura
 		if err := q.SemearModelosStatus(ctx, tenant); err != nil {
 			return fmt.Errorf("semear modelos: %w", err)
 		}
-		var err error
 		rows, err = q.ListarModelosStatus(ctx, tenant)
 		return err
 	})

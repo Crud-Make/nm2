@@ -40,6 +40,10 @@ func AjustarStatus(ctx context.Context, b Transacional, quem sessao.Identidade, 
 	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23505" {
 		return ConjuntoStatus{}, regra422(tituloNomeStatus)
 	}
+	// o RESTRICT barrou apagar um status que ganhou tarefa depois da conferência: corrida, não pedido inválido
+	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23503" && pe.ConstraintName == "tarefas_status_fk" {
+		return ConjuntoStatus{}, &ErrRegraClickNM{Status: http.StatusConflict, Titulo: "Os status mudaram ao mesmo tempo; tente de novo"}
+	}
 	if err != nil {
 		return ConjuntoStatus{}, err
 	}
@@ -47,6 +51,10 @@ func AjustarStatus(ctx context.Context, b Transacional, quem sessao.Identidade, 
 }
 
 func carregarAjuste(ctx context.Context, q *db.Queries, quem sessao.Identidade, tipo string, id pgtype.UUID, p PedidoStatus) (ajuste, error) {
+	// trava antes de ler antigos e herdeiras: um lugar ou outro ajuste no meio não muda o que foi lido
+	if err := travarArvore(ctx, q, quem.TenantID); err != nil {
+		return ajuste{}, err
+	}
 	n, err := carregarNo(ctx, q, quem, tipo, id)
 	if err != nil {
 		return ajuste{}, err

@@ -169,7 +169,8 @@ ALTER TABLE tarefas
     ADD COLUMN lista_id uuid,
     ADD COLUMN status_id uuid,
     ADD FOREIGN KEY (tenant_id, lista_id) REFERENCES listas (tenant_id, id) ON DELETE SET NULL (lista_id),
-    ADD FOREIGN KEY (tenant_id, status_id) REFERENCES status_tarefa (tenant_id, id) ON DELETE RESTRICT;
+    ADD CONSTRAINT tarefas_status_fk FOREIGN KEY (tenant_id, status_id) REFERENCES status_tarefa (tenant_id, id)
+        ON DELETE RESTRICT;
 CREATE INDEX idx_tarefas_lista_status ON tarefas (tenant_id, lista_id, status_id);
 -- Sem este, apagar um status (o RESTRICT) varreria tarefas.
 CREATE INDEX idx_tarefas_status_id ON tarefas (tenant_id, status_id) WHERE status_id IS NOT NULL;

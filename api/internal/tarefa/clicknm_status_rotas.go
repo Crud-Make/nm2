@@ -61,8 +61,13 @@ func verStatusHTTP(b Transacional) http.HandlerFunc {
 	}
 }
 
+// O PUT é idempotente pela semântica: o mesmo corpo dá o mesmo resultado (o mesmo lugar não publica de novo); a
+// Idempotency-Key só tem o formato conferido, sem tabela.
 func ajustarStatusHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := chaveValidaOuRecusa(w, r); !ok {
+			return
+		}
 		tipo, id, ok := donoDoCaminho(w, r)
 		if !ok {
 			return
@@ -120,8 +125,13 @@ func salvarModeloHTTP(b Transacional) http.HandlerFunc {
 	}
 }
 
+// O PUT é idempotente pela semântica: o mesmo corpo dá o mesmo resultado (o mesmo lugar não publica de novo); a
+// Idempotency-Key só tem o formato conferido, sem tabela.
 func lugarHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := chaveValidaOuRecusa(w, r); !ok {
+			return
+		}
 		id, ok := tarefaDoCaminho(w, r, b)
 		if !ok {
 			return

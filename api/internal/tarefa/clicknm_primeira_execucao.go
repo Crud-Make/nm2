@@ -30,8 +30,8 @@ func PrimeiraExecucao(ctx context.Context, b Transacional, tenant pgtype.UUID) e
 }
 
 func semear(ctx context.Context, q *db.Queries, tenant pgtype.UUID) error {
-	if err := q.TravarArvore(ctx, tenant); err != nil {
-		return fmt.Errorf("travar árvore: %w", err)
+	if err := travarArvore(ctx, q, tenant); err != nil {
+		return err
 	}
 	if err := q.SemearModelosStatus(ctx, tenant); err != nil {
 		return fmt.Errorf("semear modelos: %w", err)
@@ -92,6 +92,10 @@ func copiarModelo(ctx context.Context, q *db.Queries, tenant, espaco, modelo pgt
 // a primeira execução a leva depois.
 func entrarNaEntrada(ctx context.Context, tx pgx.Tx, tenant, tarefa pgtype.UUID) error {
 	q := db.New(tx)
+	// a mesma trava da primeira execução: a tarefa criada durante ela vê a Entrada depois do commit
+	if err := travarArvore(ctx, q, tenant); err != nil {
+		return err
+	}
 	e, err := q.BuscarEntrada(ctx, tenant)
 	if semLinha(err) {
 		return nil

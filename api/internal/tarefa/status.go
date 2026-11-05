@@ -25,6 +25,10 @@ var ErrTransicao = errors.New("transição de status não permitida")
 func MudarStatus(ctx context.Context, b Transacional, quem sessao.Identidade, id pgtype.UUID, status string) (Tarefa, error) {
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
+		// a árvore antes da linha da tarefa, como no PUT .../lugar (acertarStatusDaLista grava o lugar)
+		if err := travarArvore(ctx, q, quem.TenantID); err != nil {
+			return err
+		}
 		_, err := q.MudarStatus(ctx, db.MudarStatusParams{TenantID: quem.TenantID, ID: id, Status: status, UsuarioID: quem.UsuarioID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return semMudanca(ctx, tx, quem.TenantID, id, status)

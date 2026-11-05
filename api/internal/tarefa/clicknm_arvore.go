@@ -2,11 +2,9 @@ package tarefa
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -129,32 +127,6 @@ func listaDe(l db.ListarListasDosEspacosRow) ListaClickNM {
 	}
 }
 
-// espacoUnico relê um espaço já montado (resposta do POST e do PATCH).
-func espacoUnico(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype.UUID) (EspacoClickNM, error) {
-	es, err := montarArvore(ctx, q, quem, id)
-	if err != nil {
-		return EspacoClickNM{}, err
-	}
-	if len(es) == 0 {
-		return EspacoClickNM{}, ErrNoNaoEncontrado
-	}
-	return es[0], nil
-}
-
-// acharLista procura a lista na árvore do espaço (resposta do POST e do PATCH de lista).
-func acharLista(e EspacoClickNM, id string) (ListaClickNM, error) {
-	todas := e.Listas
-	for _, p := range e.Pastas {
-		todas = append(todas, p.Listas...)
-	}
-	for _, l := range todas {
-		if l.ID == id {
-			return l, nil
-		}
-	}
-	return ListaClickNM{}, ErrNoNaoEncontrado
-}
-
 func arvoreHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		quem, _ := sessao.Ler(r.Context())
@@ -166,6 +138,3 @@ func arvoreHTTP(b Transacional) http.HandlerFunc {
 		responder(w, http.StatusOK, map[string]any{"espacos": es})
 	}
 }
-
-// semLinha trata o INSERT ... DO NOTHING sem linha de volta como "já existia".
-func semLinha(err error) bool { return errors.Is(err, pgx.ErrNoRows) }

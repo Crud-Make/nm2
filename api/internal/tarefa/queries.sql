@@ -213,7 +213,7 @@ LIMIT 1;
 -- espaço. Grupo → status da 045: nao_iniciado → pendente, ativo → em_andamento, fechado → concluida.
 
 -- name: TravarArvore :exec
--- Primeira execução (cenário 69): serializa a criação do espaço padrão e da Entrada no tenant.
+-- Serializa as escritas do ClickNM no tenant: primeira execução (cenário 69), status, lugar e troca de pasta.
 SELECT pg_advisory_xact_lock(hashtextextended('clicknm|' || sqlc.arg(tenant_id)::uuid::text, 0));
 
 -- name: SemearModelosStatus :exec
@@ -558,14 +558,14 @@ RETURNING id;
 SELECT id, nome FROM modelos_status WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave;
 
 -- name: TarefasDaLista :many
--- Página de 200 (limite do Go) de um status da lista.
+-- Página de 200 (limite do Go) da lista: só os status dados, na ordem em que vêm (a dos status em vigor).
 SELECT t.*, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
        (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
 LEFT JOIN usuarios c ON c.tenant_id = t.tenant_id AND c.id = t.concluida_por
-WHERE t.tenant_id = @tenant_id AND t.lista_id = @lista_id AND t.status_id = @status_id
-ORDER BY t.prazo ASC NULLS LAST, t.criada_em DESC, t.id
+WHERE t.tenant_id = @tenant_id AND t.lista_id = @lista_id AND t.status_id = ANY(@status_ids::uuid[])
+ORDER BY array_position(@status_ids::uuid[], t.status_id), t.prazo ASC NULLS LAST, t.criada_em DESC, t.id
 LIMIT @limite OFFSET @deslocamento;
 
 -- name: ContarTarefasDaLista :many

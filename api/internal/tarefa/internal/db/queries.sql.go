@@ -2112,15 +2112,15 @@ SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, 
 FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
 LEFT JOIN usuarios c ON c.tenant_id = t.tenant_id AND c.id = t.concluida_por
-WHERE t.tenant_id = $1 AND t.lista_id = $2 AND t.status_id = $3
-ORDER BY t.prazo ASC NULLS LAST, t.criada_em DESC, t.id
+WHERE t.tenant_id = $1 AND t.lista_id = $2 AND t.status_id = ANY($3::uuid[])
+ORDER BY array_position($3::uuid[], t.status_id), t.prazo ASC NULLS LAST, t.criada_em DESC, t.id
 LIMIT $5 OFFSET $4
 `
 
 type TarefasDaListaParams struct {
 	TenantID     pgtype.UUID
 	ListaID      pgtype.UUID
-	StatusID     pgtype.UUID
+	StatusIds    []pgtype.UUID
 	Deslocamento int32
 	Limite       int32
 }
@@ -2161,12 +2161,12 @@ type TarefasDaListaRow struct {
 	Fatal            bool
 }
 
-// Página de 200 (limite do Go) de um status da lista.
+// Página de 200 (limite do Go) da lista: só os status dados, na ordem em que vêm (a dos status em vigor).
 func (q *Queries) TarefasDaLista(ctx context.Context, arg TarefasDaListaParams) ([]TarefasDaListaRow, error) {
 	rows, err := q.db.Query(ctx, tarefasDaLista,
 		arg.TenantID,
 		arg.ListaID,
-		arg.StatusID,
+		arg.StatusIds,
 		arg.Deslocamento,
 		arg.Limite,
 	)
@@ -2283,7 +2283,7 @@ SELECT pg_advisory_xact_lock(hashtextextended('clicknm|' || $1::uuid::text, 0))
 // ordem é o índice fracionário (COLLATE "C"); a chave nova vem do Go, entre a anterior e a seguinte.
 // Status em vigor de uma lista: os dela se status_proprios, senão os da pasta se a pasta tem próprios, senão os do
 // espaço. Grupo → status da 045: nao_iniciado → pendente, ativo → em_andamento, fechado → concluida.
-// Primeira execução (cenário 69): serializa a criação do espaço padrão e da Entrada no tenant.
+// Serializa as escritas do ClickNM no tenant: primeira execução (cenário 69), status, lugar e troca de pasta.
 func (q *Queries) TravarArvore(ctx context.Context, tenantID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, travarArvore, tenantID)
 	return err

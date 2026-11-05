@@ -41,30 +41,18 @@ func TarefasDaListaClickNM(ctx context.Context, b Banco, quem sessao.Identidade,
 		total[c.StatusID] = c.Total
 	}
 	saida := PaginaDaLista{Status: conjuntoDe(quem.TenantID, l, sts), Tarefas: []ItemDaLista{}}
-	ini, fim := int64(pagina-1)*porPaginaLista, int64(pagina)*porPaginaLista
-	var corrido int64
+	var ids []pgtype.UUID
+	var soma int64
 	for _, s := range sts {
-		if s.Grupo == GrupoFechado && !fechadas {
-			continue
+		if s.Grupo != GrupoFechado || fechadas {
+			ids, soma = append(ids, s.ID), soma+total[s.ID]
 		}
-		de, ate := max(ini, corrido), min(fim, corrido+total[s.ID])
-		if ate > de {
-			if err := paginaDoStatus(ctx, q, quem.TenantID, id, s.ID, de-corrido, ate-de, &saida); err != nil {
-				return saida, err
-			}
-		}
-		corrido += total[s.ID]
 	}
-	saida.TemMais = corrido > fim
-	return saida, nil
-}
-
-func paginaDoStatus(ctx context.Context, q *db.Queries, tenant, lista, status pgtype.UUID, desloc, n int64, saida *PaginaDaLista) error {
-	ts, err := q.TarefasDaLista(ctx, db.TarefasDaListaParams{
-		TenantID: tenant, ListaID: lista, StatusID: status, Deslocamento: int32(desloc), Limite: int32(n), //nolint:gosec // até 200 × página do int
+	ts, err := q.TarefasDaLista(ctx, db.TarefasDaListaParams{TenantID: quem.TenantID, ListaID: id, StatusIds: ids,
+		Deslocamento: int32((pagina - 1) * porPaginaLista), Limite: porPaginaLista, //nolint:gosec // página até 1.000.000 × 200 cabe
 	})
 	if err != nil {
-		return fmt.Errorf("tarefas da lista: %w", err)
+		return saida, fmt.Errorf("tarefas da lista: %w", err)
 	}
 	for _, t := range ts {
 		saida.Tarefas = append(saida.Tarefas, ItemDaLista{
@@ -73,7 +61,8 @@ func paginaDoStatus(ctx context.Context, q *db.Queries, tenant, lista, status pg
 			Prazo: instante(t.Prazo), Fatal: t.Fatal,
 		})
 	}
-	return nil
+	saida.TemMais = soma > int64(pagina)*porPaginaLista
+	return saida, nil
 }
 
 // conjuntoDe diz de quem são os status em vigor: lista própria → pasta própria → espaço.

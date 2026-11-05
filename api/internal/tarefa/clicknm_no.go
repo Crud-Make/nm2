@@ -86,6 +86,15 @@ func listaVisivel(ctx context.Context, q *db.Queries, quem sessao.Identidade, id
 	return l, nil
 }
 
+// travarArvore serializa as escritas do ClickNM no tenant até o fim da transação (status, lugar, troca de pasta e
+// primeira execução): quem trava a árvore faz isso antes de travar qualquer linha, para não cruzar travas.
+func travarArvore(ctx context.Context, q *db.Queries, tenant pgtype.UUID) error {
+	if err := q.TravarArvore(ctx, tenant); err != nil {
+		return fmt.Errorf("travar árvore: %w", err)
+	}
+	return nil
+}
+
 // avisarClickNM manda o clicknm.mudou.v1 na transação de quem escreveu: sai no commit, junto com a mudança.
 func avisarClickNM(ctx context.Context, q *db.Queries, tenant, espacoID, listaID pgtype.UUID) error {
 	err := q.AvisarClickNM(ctx, db.AvisarClickNMParams{TenantID: tenant, EspacoID: espacoID, ListaID: listaID})
@@ -143,3 +152,32 @@ func problemaRegra(w http.ResponseWriter, e *ErrRegraClickNM) {
 	w.WriteHeader(e.Status)
 	_ = json.NewEncoder(w).Encode(corpo) // cliente que já foi embora
 }
+
+// espacoUnico relê um espaço já montado (resposta do POST e do PATCH).
+func espacoUnico(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype.UUID) (EspacoClickNM, error) {
+	es, err := montarArvore(ctx, q, quem, id)
+	if err != nil {
+		return EspacoClickNM{}, err
+	}
+	if len(es) == 0 {
+		return EspacoClickNM{}, ErrNoNaoEncontrado
+	}
+	return es[0], nil
+}
+
+// acharLista procura a lista na árvore do espaço (resposta do POST e do PATCH de lista).
+func acharLista(e EspacoClickNM, id string) (ListaClickNM, error) {
+	todas := e.Listas
+	for _, p := range e.Pastas {
+		todas = append(todas, p.Listas...)
+	}
+	for _, l := range todas {
+		if l.ID == id {
+			return l, nil
+		}
+	}
+	return ListaClickNM{}, ErrNoNaoEncontrado
+}
+
+// semLinha trata o INSERT ... DO NOTHING sem linha de volta como "já existia".
+func semLinha(err error) bool { return errors.Is(err, pgx.ErrNoRows) }

@@ -63,6 +63,10 @@ func mudarLugar(ctx context.Context, b Transacional, quem sessao.Identidade, id,
 
 func lugarNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, id, statusID, listaID pgtype.UUID) (pgtype.UUID, error) {
 	q := db.New(tx)
+	// a árvore antes da linha: o destino conferido não perde o status nem troca de dono até o commit
+	if err := travarArvore(ctx, q, quem.TenantID); err != nil {
+		return pgtype.UUID{}, err
+	}
 	atual, err := travarTarefa(ctx, q, quem.TenantID, id)
 	if err != nil {
 		return pgtype.UUID{}, err
