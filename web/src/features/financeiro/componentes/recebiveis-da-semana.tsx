@@ -55,7 +55,7 @@ function Conteudo({ segunda, domingo }: { segunda: string; domingo: string }) {
       />
     );
   }
-  const { itens, total } = consulta.data;
+  const { itens } = consulta.data;
   if (itens.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -67,11 +67,6 @@ function Conteudo({ segunda, domingo }: { segunda: string; domingo: string }) {
     <div className="flex flex-col gap-3">
       <Totais itens={itens} />
       <TabelaDaSemana itens={itens} />
-      {total > itens.length ? (
-        <p className="text-xs text-muted-foreground">
-          Mostrando {itens.length} de {total}; o PDF traz todas.
-        </p>
-      ) : null}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { diaDaSemana } from "../semana";
 export function totaisDaSemana(itens: readonly Recebivel[]) {
   const t = { previsto: 0, recebido: 0, emAberto: 0 };
   for (const p of itens) {
+    if (p.situacao === "cancelada") continue;
     t.previsto += p.valorCentavos;
     if (p.situacao === "paga") t.recebido += p.valorCentavos;
     else t.emAberto += p.valorCentavos;

@@ -67,6 +67,24 @@ describe("RecebiveisDaSemana", () => {
     await waitFor(() => expect(pedidos).toContain(`${somarDias(seg, -7)}|${somarDias(seg, -1)}`));
   });
 
+  it("semana com mais de 50 parcelas busca todas as páginas e soma tudo", async () => {
+    const todas = Array.from({ length: 80 }, (_, i) =>
+      parcela({ contato: { id: crypto.randomUUID(), nome: `Cliente ${i}` } }),
+    );
+    const paginas: string[] = [];
+    servidor.use(
+      http.get("*/v1/parcelas", ({ request }) => {
+        const pagina = Number(new URL(request.url).searchParams.get("pagina") ?? "1");
+        paginas.push(String(pagina));
+        return HttpResponse.json({ itens: todas.slice((pagina - 1) * 50, pagina * 50), total: 80 });
+      }),
+    );
+    montar();
+    expect(await screen.findByText("Cliente 79")).toBeTruthy();
+    expect(paginas).toEqual(["1", "2"]);
+    expect(screen.getAllByText("R$ 8.000,00")).toHaveLength(2);
+  });
+
   it("semana vazia avisa e erro tenta de novo", async () => {
     servidor.use(http.get("*/v1/parcelas", () => new HttpResponse(null, { status: 503 })));
     montar();
@@ -115,6 +133,15 @@ describe("contas da semana e do gráfico", () => {
 
   it("totais separam recebido de em aberto", () => {
     expect(totaisDaSemana(itens)).toEqual({ previsto: 30000, recebido: 20000, emAberto: 10000 });
+  });
+
+  it("totais deixam a parcela cancelada fora", () => {
+    const comCancelada = [...itens, parcela({ situacao: "cancelada", valorCentavos: 100000 })];
+    expect(totaisDaSemana(comCancelada)).toEqual({
+      previsto: 30000,
+      recebido: 20000,
+      emAberto: 10000,
+    });
   });
 
   it("gráfico: o maior valor encosta no topo e zero na base", () => {
