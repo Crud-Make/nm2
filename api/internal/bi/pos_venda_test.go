@@ -54,9 +54,8 @@ func TestPosVenda_QuemEntraEJanelaComTenant(t *testing.T) {
 	if len(p.SemNascimento) != 1 || p.SemNascimento[0].Nome != "Duda" || p.ClientesNaBase != 3 {
 		t.Errorf("sem nascimento = %+v, base = %d", p.SemNascimento, p.ClientesNaBase)
 	}
-	if p.Beneficio != nil || p.Marcos != nil {
-		t.Errorf("benefício e marco devem vir null")
-	}
+	confereBeneficio(t, p, "Ana:pasta_encerrada", "Duda:pasta_encerrada")
+	confereMarcos(t, p)
 	if st := m.pedir(t, "a", http.MethodGet, "/v1/bi/pos-venda?janela=60", "", &p); st != http.StatusOK || len(p.Aniversarios) != 2 {
 		t.Errorf("janela 60 = %d, %d aniversários, quero 2", st, len(p.Aniversarios))
 	}
