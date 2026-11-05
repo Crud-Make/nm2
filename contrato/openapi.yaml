@@ -499,10 +499,11 @@ components:
               total: { type: integer, minimum: 0 }
         processos:
           type: object
-          required: [parados, emAndamento]
+          required: [parados, emAndamento, emProducao]
           properties:
             parados: { type: integer, minimum: 0 }
             emAndamento: { type: integer, minimum: 0 }
+            emProducao: { type: integer, minimum: 0, description: "peças em rascunho começadas de uma movimentação (034)" }
     PrazoEmAberto:
       type: object
       required: [id, movimentacaoId, processoId, numeroCnj, dataLimite, dias, corrido]
