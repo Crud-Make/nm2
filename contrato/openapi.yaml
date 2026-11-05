@@ -9,6 +9,39 @@ components:
   securitySchemes:
     sessao: { type: apiKey, in: cookie, name: __Host-nm_sessao }
   schemas:
+    PropostaDocumentoInss:
+      type: object
+      required: [reconhecido, tipoDoDocumento, nome, cpf, nb, especie, der, dib, rmiCentavos, dataDaDecisao, resultado, motivoDoIndeferimento, protocolo, trechos, observacao]
+      properties:
+        reconhecido: { type: boolean, description: "false quando não é documento do INSS; o porquê vem em observacao" }
+        tipoDoDocumento: { type: [string, "null"] }
+        nome: { type: [string, "null"] }
+        cpf: { type: [string, "null"], description: "só dígitos" }
+        nb: { type: [string, "null"] }
+        especie: { type: [string, "null"] }
+        der: { type: [string, "null"], description: "AAAA-MM-DD" }
+        dib: { type: [string, "null"], description: "AAAA-MM-DD" }
+        rmiCentavos: { type: [integer, "null"], format: int64 }
+        dataDaDecisao: { type: [string, "null"], description: "AAAA-MM-DD" }
+        resultado: { type: [string, "null"] }
+        motivoDoIndeferimento: { type: [string, "null"] }
+        protocolo: { type: [string, "null"] }
+        trechos:
+          type: object
+          required: [der, rmi, especie]
+          properties:
+            der: { type: [string, "null"] }
+            rmi: { type: [string, "null"] }
+            especie: { type: [string, "null"] }
+        observacao: { type: [string, "null"] }
+    ProblemaLeituraInss:
+      type: object
+      required: [status, title]
+      properties:
+        status: { type: integer }
+        title: { type: string }
+        detail: { type: string }
+        motivo: { type: string, enum: [sem-chave, chave-invalida, sem-credito, limite, falha] }
     LinkUtm:
       type: object
       required: [id, codigo, url, utmSource, utmMedium, utmCampaign, whatsapp, cliques, criadoEm]
@@ -5208,6 +5241,45 @@ paths:
                   series: { type: array, items: { type: object, required: [indice, ultimoMes, importadoEm], properties: { indice: { type: string, enum: [inpc, selic, poupanca, salario_minimo] }, ultimoMes: { type: string, description: "AAAA-MM" }, importadoEm: { type: string, format: date-time } } } }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/calculos/documentos-inss/leitura:
+    post:
+      operationId: lerDocumentoInss
+      summary: Lê carta de concessão, comunicado ou extrato do INSS (PDF inteiro ou foto) e devolve a proposta com os trechos; nada é gravado nem logado (spec 035, itens 14 a 17)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 10551296, arquivo-max: 10485760, tipos: "pdf, jpeg, png, webp, gif", teto: "gasto de IA do mês (spec 023)" }
+      x-externos: [anthropic]
+      x-agente: { ferramenta: ler_documento_inss, autonomia: sugerir, descricao: "Lê um documento do INSS e propõe DER, DIB, RMI e espécie com o trecho de onde tirou; nenhum campo é gravado sem uma pessoa", evento: nenhum }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties:
+                arquivo: { type: string, format: binary, description: "PDF até 10 MB ou foto (JPEG, PNG, WebP, GIF) no limite do provedor; o tipo sai dos bytes" }
+      responses:
+        "200":
+          description: A proposta; campo que não está no documento volta nulo (C3); RMI em centavos, zero vira nulo e CPF só dígitos (C5)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PropostaDocumentoInss" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Arquivo vazio, de outro tipo ou acima de 10 MB; ou a IA não leu por chave, crédito ou limite (C6), com o motivo
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemaLeituraInss" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: O provedor falhou ou respondeu fora do formato
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemaLeituraInss" }
   /v1/processos/{id}/contato:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }

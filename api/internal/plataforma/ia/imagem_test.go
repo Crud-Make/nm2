@@ -41,3 +41,16 @@ func TestMontar_ImagemAntesDoTexto(t *testing.T) {
 		t.Fatalf("conteúdo: %s", bruto)
 	}
 }
+
+func TestMontar_PDFViraDocumento(t *testing.T) {
+	c, err := montar(Pedido{Modelo: ModeloRapido, MaxTokens: 10, Mensagens: []Mensagem{{
+		Papel: PapelUsuario, Texto: "leia", Imagens: []Imagem{{Tipo: TipoPDF, Dados: []byte("abc")}},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bruto := string(c.Messages[0].Content)
+	if !strings.Contains(bruto, `{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"YWJj"}}`) {
+		t.Errorf("bloco do PDF: %s", bruto)
+	}
+}
