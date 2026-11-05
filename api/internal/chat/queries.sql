@@ -3,7 +3,7 @@
 -- Não lidas contadas no banco, por conversa e sem janela: mensagens de outra pessoa depois da minha ultima_leitura_em.
 -- Grupo passado do encerra_em conta como arquivado, sem job e sem escrita.
 SELECT c.id, c.tipo, c.nome, c.descricao, c.publico, c.prioridade, c.cliente_id, c.processo_id, c.encerra_em,
-       c.criada_em, c.atualizada_em, p.silenciado, p.admin,
+       c.criada_em, c.atualizada_em, p.silenciado, p.admin, (c.capa_midia IS NOT NULL)::boolean AS tem_capa,
        (c.arquivada_em IS NOT NULL OR coalesce(c.encerra_em <= now(), false))::boolean AS arquivada,
        o.usuario_id AS outro_usuario_id,
        n.nao_lidas,
@@ -170,3 +170,14 @@ FROM chat_reacoes
 WHERE tenant_id = @tenant_id AND mensagem_id = ANY(@mensagens::uuid[])
 GROUP BY mensagem_id, emoji
 ORDER BY mensagem_id, min(criada_em), emoji;
+
+-- name: CapaDaConversa :one
+-- Itens 8 e 9: a capa de uma conversa em que o usuário participa; de outro tenant ou de fora, nenhuma linha (404).
+-- O FOR UPDATE segura a linha até o commit: duas trocas ao mesmo tempo não deixam a capa velha sem dono.
+SELECT c.tipo, c.capa_midia FROM chat_conversas c
+JOIN chat_participantes p ON p.tenant_id = c.tenant_id AND p.conversa_id = c.id AND p.usuario_id = @usuario_id
+WHERE c.tenant_id = @tenant_id AND c.id = @id
+FOR UPDATE OF c;
+
+-- name: GravarCapa :exec
+UPDATE chat_conversas SET capa_midia = @capa_midia, atualizada_em = now() WHERE tenant_id = @tenant_id AND id = @id;

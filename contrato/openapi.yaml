@@ -888,6 +888,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         tipo: { type: string, enum: [direta, grupo, canal] }
+        temCapa: { type: boolean, description: "grupo ou canal com capa; a imagem sai por GET /v1/chat/conversas/{id}/capa (spec 041, item 9)" }
         nome: { type: string, description: "nome exibido: na direta, o do outro participante (\"Colaborador\" sem nome)" }
         descricao: { type: string }
         publico: { type: boolean, description: "só canal; a lista mostra só onde a pessoa participa (item 10)" }
@@ -2517,6 +2518,62 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 041-B: capa do grupo ou do canal (itens 8 e 9).
+  /v1/chat/conversas/{id}/capa:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: trocarCapaChat
+      summary: Troca a capa do grupo ou do canal; só imagem (jpeg ou png pelos bytes), até 3 MB; direta 422; não participante 404; avisa chat.conversa na transação (spec 041, itens 8 e 9)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 3211264, arquivo-max: 3145728, tipos: "jpeg, png" }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties:
+                arquivo: { type: string, format: binary }
+      responses:
+        "200":
+          description: A conversa com a capa nova
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversaChat" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    get:
+      operationId: verCapaChat
+      summary: A imagem da capa pela sessão, sem link público; sem capa ou não participante 404 (spec 041, item 9; decisão 008)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
+      responses:
+        "200":
+          description: A imagem, com Content-Type gravado e nosniff
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/chat/conversas/{id}/lida:
     parameters:

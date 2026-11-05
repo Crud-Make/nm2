@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
@@ -51,6 +52,11 @@ func novaMesa(t *testing.T) mesa {
 		s[p[0]] = sessao.Identidade{TenantID: tenants[p[2]], UsuarioID: m.usuario[p[0]], Papel: sessao.Atendente}
 	}
 	painel := RotasPainel(s, pool, nomesDoBanco(pool), equipeDoBanco(pool), m.presenca) // spec 041-C
+	arq, err := midia.New(pool, midia.Config{Dir: t.TempDir(), ChaveURL: []byte("chave-de-teste-da-midia"), URLPublica: "http://teste"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	painel = append(painel, RotasCapa(s, pool, nomesDoBanco(pool), arq)...) // spec 041-B
 	m.h = servidor.New(pool, "teste", append(Rotas(s, pool, nomesDoBanco(pool)), painel...)...)
 	return m
 }

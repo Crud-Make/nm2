@@ -104,6 +104,33 @@ func (q *Queries) Avisar(ctx context.Context, arg AvisarParams) error {
 	return err
 }
 
+const capaDaConversa = `-- name: CapaDaConversa :one
+SELECT c.tipo, c.capa_midia FROM chat_conversas c
+JOIN chat_participantes p ON p.tenant_id = c.tenant_id AND p.conversa_id = c.id AND p.usuario_id = $1
+WHERE c.tenant_id = $2 AND c.id = $3
+FOR UPDATE OF c
+`
+
+type CapaDaConversaParams struct {
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+type CapaDaConversaRow struct {
+	Tipo      string
+	CapaMidia pgtype.Text
+}
+
+// Itens 8 e 9: a capa de uma conversa em que o usuário participa; de outro tenant ou de fora, nenhuma linha (404).
+// O FOR UPDATE segura a linha até o commit: duas trocas ao mesmo tempo não deixam a capa velha sem dono.
+func (q *Queries) CapaDaConversa(ctx context.Context, arg CapaDaConversaParams) (CapaDaConversaRow, error) {
+	row := q.db.QueryRow(ctx, capaDaConversa, arg.UsuarioID, arg.TenantID, arg.ID)
+	var i CapaDaConversaRow
+	err := row.Scan(&i.Tipo, &i.CapaMidia)
+	return i, err
+}
+
 const conversaDaMensagem = `-- name: ConversaDaMensagem :one
 SELECT m.conversa_id FROM chat_mensagens m
 JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = $1
@@ -126,7 +153,7 @@ func (q *Queries) ConversaDaMensagem(ctx context.Context, arg ConversaDaMensagem
 
 const conversasDoUsuario = `-- name: ConversasDoUsuario :many
 SELECT c.id, c.tipo, c.nome, c.descricao, c.publico, c.prioridade, c.cliente_id, c.processo_id, c.encerra_em,
-       c.criada_em, c.atualizada_em, p.silenciado, p.admin,
+       c.criada_em, c.atualizada_em, p.silenciado, p.admin, (c.capa_midia IS NOT NULL)::boolean AS tem_capa,
        (c.arquivada_em IS NOT NULL OR coalesce(c.encerra_em <= now(), false))::boolean AS arquivada,
        o.usuario_id AS outro_usuario_id,
        n.nao_lidas,
@@ -177,6 +204,7 @@ type ConversasDoUsuarioRow struct {
 	AtualizadaEm   pgtype.Timestamptz
 	Silenciado     bool
 	Admin          bool
+	TemCapa        bool
 	Arquivada      bool
 	OutroUsuarioID pgtype.UUID
 	NaoLidas       int64
@@ -213,6 +241,7 @@ func (q *Queries) ConversasDoUsuario(ctx context.Context, arg ConversasDoUsuario
 			&i.AtualizadaEm,
 			&i.Silenciado,
 			&i.Admin,
+			&i.TemCapa,
 			&i.Arquivada,
 			&i.OutroUsuarioID,
 			&i.NaoLidas,
@@ -269,6 +298,21 @@ func (q *Queries) CriarConversa(ctx context.Context, arg CriarConversaParams) (p
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const gravarCapa = `-- name: GravarCapa :exec
+UPDATE chat_conversas SET capa_midia = $1, atualizada_em = now() WHERE tenant_id = $2 AND id = $3
+`
+
+type GravarCapaParams struct {
+	CapaMidia pgtype.Text
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+func (q *Queries) GravarCapa(ctx context.Context, arg GravarCapaParams) error {
+	_, err := q.db.Exec(ctx, gravarCapa, arg.CapaMidia, arg.TenantID, arg.ID)
+	return err
 }
 
 const gravarMensagem = `-- name: GravarMensagem :one
