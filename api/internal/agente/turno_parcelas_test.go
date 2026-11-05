@@ -33,7 +33,7 @@ func (c *cenario) comCPF(t *testing.T, conv pgtype.UUID, confirmado, bloqueado b
 		              cpf_confirmado_ate = CASE WHEN $2 THEN now() + interval '1 day' END,
 		              cpf_bloqueado_ate = CASE WHEN $3 THEN now() + interval '1 day' END
 		            WHERE id = $1 RETURNING tenant_id, contato_id)
-		UPDATE contatos ct SET cpf_hash = decode(repeat('ab', 32), 'hex'), cpf_final = '4725'
+		UPDATE contatos ct SET cpf_hash = decode(repeat('ab', 32), 'hex'), cpf_final = '47'
 		FROM cv WHERE ct.tenant_id = cv.tenant_id AND ct.id = cv.contato_id`, conv, confirmado, bloqueado)
 	if err != nil {
 		t.Fatalf("dar cpf: %v", err)
