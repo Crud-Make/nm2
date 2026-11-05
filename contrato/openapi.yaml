@@ -11504,7 +11504,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
       x-externos: []
-      x-agente: { ferramenta: consultar_parcelas, autonomia: executar, descricao: "Lista as parcelas por vencimento e situação; o follow-up acha as vencidas por aqui", evento: nenhum }
+      x-agente: { ferramenta: consultar_parcelas, autonomia: executar, descricao: "Lê as parcelas em aberto do cliente desta conversa (parcela, valor, vencimento e situação), depois do CPF confirmado; nunca dá baixa nem cobra", evento: nenhum }
       parameters:
         - { name: venceDe, in: query, required: true, schema: { type: string, format: date } }
         - { name: venceAte, in: query, required: true, description: "até 62 dias depois de venceDe", schema: { type: string, format: date } }

@@ -395,3 +395,14 @@ RETURNING pago_em;
 -- A imagem só pela sessão do escritório: a mensagem de origem, se a mídia ainda existe.
 SELECT mensagem_id, (midia_id IS NOT NULL)::boolean AS tem_imagem
 FROM comprovantes WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ParcelasDoContato :many
+-- 038-D, ferramenta consultar_parcelas: as parcelas em aberto do contato da conversa, sem observação nem quem baixou.
+SELECT p.numero, p.valor_centavos, p.vencimento,
+       (SELECT count(*) FROM parcelas_honorario t
+        WHERE t.tenant_id = p.tenant_id AND t.honorario_id = p.honorario_id)::int AS total_parcelas
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
+WHERE p.tenant_id = @tenant_id AND h.contato_id = @contato_id AND p.situacao = 'aberta' AND h.situacao = 'ativo'
+ORDER BY p.vencimento, p.numero
+LIMIT 20;

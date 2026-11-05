@@ -19,7 +19,7 @@ func (m mesa) comprovante(t *testing.T, escritorio string, valor int64) string {
 	t.Helper()
 	tenant, contato := m.tenant[escritorio], m.contato[escritorio]
 	conv := m.inserir(t, `INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em)
-		VALUES ($1, $2, 'whatsapp', now()) ON CONFLICT (tenant_id, contato_id, canal) DO UPDATE SET canal = EXCLUDED.canal
+		VALUES ($1, $2, 'whatsapp', now()) ON CONFLICT ON CONSTRAINT conversas_tenant_id_contato_id_canal_numero_key DO UPDATE SET canal = EXCLUDED.canal
 		RETURNING id`, tenant, contato)
 	msg := m.inserir(t, `INSERT INTO mensagens (tenant_id, conversa_id, canal, id_externo, direcao, tipo, conteudo, status, enviada_em)
 		VALUES ($1, $2, 'whatsapp', uuidv7()::text, 'entrada', 'image', '{}', 'recebida', now()) RETURNING id`, tenant, conv)
