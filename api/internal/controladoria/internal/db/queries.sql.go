@@ -690,11 +690,16 @@ WHERE c.tenant_id = $1
   AND ($4::uuid IS NULL OR c.advogado_id = $4)
   AND ($5::uuid IS NULL OR c.estagiario_id = $5)
   AND (NOT $6::boolean OR c.status <> 'concluido')
-  AND ($7::text IS NULL
+  AND (NOT $7::boolean OR EXISTS (SELECT 1 FROM audiencias a WHERE a.tenant_id = c.tenant_id
+                                               AND a.cliente_id = c.id AND a.status = 'agendada'))
+  AND (NOT $8::boolean OR EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
+                                                AND t.status <> 'concluida' AND t.prazo IS NOT NULL
+                                                AND t.prazo <= now() + interval '48 hours'))
+  AND ($9::text IS NULL
        OR strpos(lower(concat_ws(' ', c.nome, c.cpf_cnpj, c.telefone, c.email, c.numero_contrato,
-                                 c.palavras_chave)), lower($7)) > 0)
+                                 c.palavras_chave)), lower($9)) > 0)
 ORDER BY c.nome, c.id
-LIMIT $9 OFFSET $8
+LIMIT $11 OFFSET $10
 `
 
 type ListarClientesParams struct {
@@ -704,6 +709,8 @@ type ListarClientesParams struct {
 	AdvogadoID    pgtype.UUID
 	EstagiarioID  pgtype.UUID
 	SomenteAtivas bool
+	ComAudiencia  bool
+	ComPrazoFatal bool
 	Busca         pgtype.Text
 	Deslocamento  int32
 	Limite        int32
@@ -737,6 +744,8 @@ func (q *Queries) ListarClientes(ctx context.Context, arg ListarClientesParams) 
 		arg.AdvogadoID,
 		arg.EstagiarioID,
 		arg.SomenteAtivas,
+		arg.ComAudiencia,
+		arg.ComPrazoFatal,
 		arg.Busca,
 		arg.Deslocamento,
 		arg.Limite,
@@ -1013,7 +1022,12 @@ const resumirClientes = `-- name: ResumirClientes :one
 SELECT count(*) AS total,
        count(*) FILTER (WHERE c.status <> 'concluido') AS ativas,
        coalesce(sum((SELECT count(*) FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id
-                     AND ib.status = 'pendente')), 0)::bigint AS documentos_pendentes
+                     AND ib.status = 'pendente')), 0)::bigint AS documentos_pendentes,
+       count(*) FILTER (WHERE EXISTS (SELECT 1 FROM audiencias a WHERE a.tenant_id = c.tenant_id AND a.cliente_id = c.id
+                                      AND a.status = 'agendada')) AS audiencia_marcada,
+       count(*) FILTER (WHERE EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
+                                      AND t.status <> 'concluida' AND t.prazo IS NOT NULL
+                                      AND t.prazo <= now() + interval '48 hours')) AS prazos_fatais
 FROM clientes c
 WHERE c.tenant_id = $1 AND c.arquivado_em IS NULL
 `
@@ -1022,14 +1036,23 @@ type ResumirClientesRow struct {
 	Total               int64
 	Ativas              int64
 	DocumentosPendentes int64
+	AudienciaMarcada    int64
+	PrazosFatais        int64
 }
 
 // Os números do topo numa query só (cenário 4): documentos pendentes = itens pendentes das pastas não arquivadas;
-// audiência e prazo fatal chegam com os módulos donos.
+// audiência marcada = pasta com audiência agendada; prazos fatais = pasta com tarefa fatal em aberto (regra da 045-A:
+// não concluída e prazo até 48 h à frente ou vencido).
 func (q *Queries) ResumirClientes(ctx context.Context, tenantID pgtype.UUID) (ResumirClientesRow, error) {
 	row := q.db.QueryRow(ctx, resumirClientes, tenantID)
 	var i ResumirClientesRow
-	err := row.Scan(&i.Total, &i.Ativas, &i.DocumentosPendentes)
+	err := row.Scan(
+		&i.Total,
+		&i.Ativas,
+		&i.DocumentosPendentes,
+		&i.AudienciaMarcada,
+		&i.PrazosFatais,
+	)
 	return i, err
 }
 

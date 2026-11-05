@@ -26,6 +26,8 @@ type Filtros struct {
 	Busca, Area, Status  string
 	Advogado, Estagiario pgtype.UUID
 	SomenteAtivas        bool
+	ComAudiencia         bool
+	ComPrazoFatal        bool
 	Pagina, PorPagina    int32
 }
 
@@ -41,7 +43,8 @@ type Pagina struct {
 func Listar(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtros) (Pagina, error) {
 	linhas, err := db.New(b).ListarClientes(ctx, db.ListarClientesParams{
 		TenantID: tenantID, Area: textoOuNulo(f.Area), Status: textoOuNulo(f.Status), AdvogadoID: f.Advogado,
-		EstagiarioID: f.Estagiario, SomenteAtivas: f.SomenteAtivas, Busca: textoOuNulo(termoDeBusca(f.Busca)),
+		EstagiarioID: f.Estagiario, SomenteAtivas: f.SomenteAtivas,
+		ComAudiencia: f.ComAudiencia, ComPrazoFatal: f.ComPrazoFatal, Busca: textoOuNulo(termoDeBusca(f.Busca)),
 		Limite: f.PorPagina, Deslocamento: (f.Pagina - 1) * f.PorPagina,
 	})
 	if err != nil {
@@ -84,6 +87,10 @@ func filtrosDaURL(r *http.Request) (Filtros, bool) {
 	case "":
 	case "ativas":
 		f.SomenteAtivas = true
+	case "audiencia":
+		f.ComAudiencia = true
+	case "prazo":
+		f.ComPrazoFatal = true
 	default:
 		ok = false
 	}
