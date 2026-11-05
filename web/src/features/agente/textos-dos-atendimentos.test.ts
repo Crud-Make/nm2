@@ -13,18 +13,29 @@ const VETOS = [
   "nega_automatico",
   "promessa_de_retorno",
 ];
-// ferramentas: api/internal/agente/ferramentas.go e conhecimento.go (ferramenta*)
+// ferramentas: espelho de ferramentasConhecidas (api/internal/agente/ferramentas.go:145), o mesmo
+// conjunto de permitidasNoTurno (ferramentas_permitidas_test.go); ferramenta nova lá entra aqui
 const FERRAMENTAS = [
   "responder_cliente",
   "passar_ao_humano",
   "ler_horarios_livres",
   "marcar_reuniao",
-  "consultar_conhecimento",
   "confirmar_cpf",
   "consultar_processos",
+  "consultar_proxima_audiencia",
+  "marcar_item_preparo_audiencia",
   "agendar_retorno",
   "remarcar_retorno",
   "cancelar_retorno",
+  "consultar_equipe",
+  "atualizar_consulta",
+  "fechar_consulta",
+  "cadastrar_candidato",
+  "agendar_entrevista",
+  "convidar_para_entrevista",
+  "gerar_link_agendamento",
+  "consultar_conhecimento",
+  "trocar_de_agente",
 ];
 
 describe("textos dos atendimentos", () => {
