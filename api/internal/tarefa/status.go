@@ -32,6 +32,9 @@ func MudarStatus(ctx context.Context, b Transacional, quem sessao.Identidade, id
 		if err != nil {
 			return fmt.Errorf("mudar status: %w", err)
 		}
+		if err := acertarStatusDaLista(ctx, q, quem, id, status); err != nil {
+			return err
+		}
 		if status != "concluida" {
 			return nil
 		}
@@ -44,6 +47,31 @@ func MudarStatus(ctx context.Context, b Transacional, quem sessao.Identidade, id
 		return Tarefa{}, err
 	}
 	return Ver(ctx, b, quem.TenantID, id)
+}
+
+// acertarStatusDaLista põe a tarefa no primeiro status em vigor do grupo equivalente na lista dela (spec 055);
+// sem lista, ou sem status do grupo, não mexe.
+func acertarStatusDaLista(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype.UUID, status string) error {
+	atual, err := q.TravarLugarTarefa(ctx, db.TravarLugarTarefaParams{TenantID: quem.TenantID, ID: id})
+	if err != nil || !atual.ListaID.Valid {
+		return wrapSe(err, "travar tarefa")
+	}
+	primeiro, err := q.PrimeiroStatusDoGrupo(ctx, db.PrimeiroStatusDoGrupoParams{TenantID: quem.TenantID, ListaID: atual.ListaID, Grupo: grupoDoStatus[status]})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("primeiro status do grupo: %w", err)
+	}
+	_, err = q.GravarLugarTarefa(ctx, db.GravarLugarTarefaParams{ListaID: atual.ListaID, UsuarioID: quem.UsuarioID, TenantID: quem.TenantID, ID: id, StatusID: primeiro})
+	return wrapSe(err, "acertar status da lista")
+}
+
+func wrapSe(err error, onde string) error {
+	if err != nil {
+		return fmt.Errorf("%s: %w", onde, err)
+	}
+	return nil
 }
 
 // semMudanca separa a tarefa inexistente, o mesmo status (sem erro) e a transição barrada.
