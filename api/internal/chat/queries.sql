@@ -147,3 +147,26 @@ INSERT INTO chat_conversas (tenant_id, tipo, nome, descricao, cliente_id, da_pas
 VALUES (@tenant_id, 'grupo', @nome, @descricao, @cliente_id, true, @criado_por)
 ON CONFLICT (tenant_id, cliente_id) WHERE da_pasta DO UPDATE SET da_pasta = EXCLUDED.da_pasta
 RETURNING id, (xmax = 0)::boolean AS criada;
+
+-- name: ConversaDaMensagem :one
+-- Item 14: a mensagem só é achada por quem participa da conversa dela; de outro tenant ou de fora, nenhuma linha (404).
+SELECT m.conversa_id FROM chat_mensagens m
+JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = @usuario_id
+WHERE m.tenant_id = @tenant_id AND m.id = @id;
+
+-- name: Reagir :execrows
+-- Item 14: uma por pessoa, emoji e mensagem (PK da 0081); repetir não grava de novo (PUT idempotente).
+INSERT INTO chat_reacoes (tenant_id, mensagem_id, usuario_id, emoji) VALUES (@tenant_id, @mensagem_id, @usuario_id, @emoji)
+ON CONFLICT DO NOTHING;
+
+-- name: TirarReacao :execrows
+DELETE FROM chat_reacoes
+WHERE tenant_id = @tenant_id AND mensagem_id = @mensagem_id AND usuario_id = @usuario_id AND emoji = @emoji;
+
+-- name: ReacoesDasMensagens :many
+-- As reações da página de mensagens, por emoji na ordem da primeira; quem reagiu na ordem em que reagiu.
+SELECT mensagem_id, emoji, array_agg(usuario_id ORDER BY criada_em, usuario_id)::uuid[] AS usuarios
+FROM chat_reacoes
+WHERE tenant_id = @tenant_id AND mensagem_id = ANY(@mensagens::uuid[])
+GROUP BY mensagem_id, emoji
+ORDER BY mensagem_id, min(criada_em), emoji;

@@ -23,10 +23,12 @@ const (
 
 const tituloNaoEncontrada = "Conversa não encontrada"
 
+const caminhoReacao = "/v1/chat/mensagens/{id}/reacoes/{emoji}"
+
 // errCorpoGrande vira 413: corpo sem Content-Length que passou do limite na leitura.
 var errCorpoGrande = errors.New("corpo grande demais")
 
-// Rotas entrega a conversa de texto do chat (spec 041-A), com sessão, papel e o limite por sessão do contrato.
+// Rotas entrega a conversa de texto do chat (spec 041-A) e as reações (041-B), com sessão, papel e o limite por sessão do contrato.
 func Rotas(v sessao.Validador, b Transacional, nomes Nomes) []rota.Rota {
 	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
@@ -39,6 +41,8 @@ func Rotas(v sessao.Validador, b Transacional, nomes Nomes) []rota.Rota {
 		{Metodo: http.MethodPost, Caminho: "/v1/chat/conversas/{id}/lida", Handler: proteger(120, lidaHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/chat/conversas/{id}/mensagens", Handler: proteger(120, mensagensHTTP(b, nomes))},
 		{Metodo: http.MethodPost, Caminho: "/v1/chat/conversas/{id}/mensagens", Handler: limitarCorpo(corpoMaxMensagem, proteger(60, enviarHTTP(b, nomes)))},
+		{Metodo: http.MethodPut, Caminho: caminhoReacao, Handler: proteger(120, reagirHTTP(b, false))}, // spec 041-B, item 14
+		{Metodo: http.MethodDelete, Caminho: caminhoReacao, Handler: proteger(120, reagirHTTP(b, true))},
 	}
 }
 

@@ -260,16 +260,18 @@ func (q *Queries) EmailTemConta(ctx context.Context, email string) (bool, error)
 }
 
 const listarEquipe = `-- name: ListarEquipe :many
-SELECT id, nome, papel FROM usuarios WHERE tenant_id = $1 AND ativo ORDER BY nome, id
+SELECT id, nome, papel, email FROM usuarios WHERE tenant_id = $1 AND ativo ORDER BY nome, id
 `
 
 type ListarEquipeRow struct {
 	ID    pgtype.UUID
 	Nome  string
 	Papel string
+	Email string
 }
 
 // Responsáveis que a Controladoria oferece (spec 031): só quem ainda entra no sistema.
+// O e-mail é do avatar do chat (spec 041, "Pessoas da equipe").
 func (q *Queries) ListarEquipe(ctx context.Context, tenantID pgtype.UUID) ([]ListarEquipeRow, error) {
 	rows, err := q.db.Query(ctx, listarEquipe, tenantID)
 	if err != nil {
@@ -279,7 +281,12 @@ func (q *Queries) ListarEquipe(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 	var items []ListarEquipeRow
 	for rows.Next() {
 		var i ListarEquipeRow
-		if err := rows.Scan(&i.ID, &i.Nome, &i.Papel); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Papel,
+			&i.Email,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
