@@ -27,16 +27,18 @@ describe("ações de documento no topo (spec 031-D, como o NM ONE AppLayout.tsx:
     expect(rotulos).toEqual(["Escanear documento", "Converter documento"]);
   });
 
-  it("Escanear abre o scanner", () => {
+  it("Escanear abre o painel e Abrir o scanner abre a janela", () => {
     montar();
     fireEvent.click(screen.getByRole("button", { name: "Escanear documento" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Abrir o scanner/ }));
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(screen.getByRole("dialog").textContent).toMatch(/Escanear documento/);
   });
 
-  it("Converter abre o conversor", () => {
+  it("Converter abre o painel e Imagem para PDF abre o conversor", () => {
     montar();
     fireEvent.click(screen.getByRole("button", { name: "Converter documento" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Imagem para PDF/ }));
     expect(screen.getByRole("dialog").textContent).toMatch(/Imagem para PDF/);
   });
 
