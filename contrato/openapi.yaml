@@ -11510,7 +11510,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 512 }
       x-externos: []
-      x-agente: { ferramenta: mudar_status_tarefa, autonomia: executar, descricao: "Muda o status nomeado de uma tarefa (e, se pedir, a lista dela); só tarefa criada pelo agente ou com regra escrita", evento: tarefa.status_mudou.v1 }
+      x-agente: nao
+      x-agente-motivo: "a rota é da pessoa; o agente de Tarefas muda o lugar só das tarefas que ele criou, por dentro do módulo (MudarLugarPeloAgente); ferramenta do agente aguarda o agente interno da equipe (Thiago, 05/11/2026)"
       parameters:
         - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
       requestBody:
