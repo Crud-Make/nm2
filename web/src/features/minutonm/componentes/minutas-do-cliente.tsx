@@ -8,7 +8,7 @@ interface Props {
   aoAbrir: (minutaId: string) => void;
 }
 
-// aba "MinutoNM" da ficha do cliente: minutas dele, documentos do processo e o pedido
+// /minutonm?contato=: as minutas do cliente, os documentos do processo e o pedido
 export function MinutasDoCliente({ contatoId, aoAbrir }: Props) {
   return (
     <div className="space-y-8 p-4">
