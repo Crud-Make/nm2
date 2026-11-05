@@ -61,6 +61,21 @@ export function criarHandlersDeConexoes({
     }),
     http.put("*/v1/conexoes/whatsapp/token", trocar("whatsapp", conexoes, latencia)),
     http.put("*/v1/conexoes/instagram/token", trocar("instagram", conexoes, latencia)),
+    http.post("*/v1/conexoes/whatsapp/numeros", async ({ request }) => {
+      await delay(latencia);
+      const { phoneNumberId } = (await request.json()) as { phoneNumberId: string };
+      if (phoneNumberId === "999999") {
+        return HttpResponse.json({ status: 409, title: "numero ja conectado" }, { status: 409 });
+      }
+      return HttpResponse.json(
+        {
+          numeroExibido: "+55 11 4000-0000",
+          webhookCaminho: "/webhooks/whatsapp/CAMINHOSECRETO",
+          verifyToken: "VERIFYSECRETO",
+        },
+        { status: 201 },
+      );
+    }),
     http.post("*/v1/conexoes/outlook", () => HttpResponse.json(aguardando)),
     http.get("*/v1/conexoes/outlook", () => HttpResponse.json(passos.shift() ?? aguardando)),
   ];

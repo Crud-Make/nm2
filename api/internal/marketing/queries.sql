@@ -72,6 +72,7 @@ SELECT c.id AS contato_id,
        (CASE WHEN i.id IS NOT NULL THEN 'indicacao' WHEN o.origem IS NOT NULL THEN 'link' ELSE 'direto' END)::text AS grupo,
        (CASE WHEN i.id IS NOT NULL THEN COALESCE(NULLIF(ind.nome, ''), i.indicador_nome, '')
              ELSE COALESCE(o.origem, '') END)::text AS detalhe,
+       i.indicador_contato_id AS detalhe_contato_id,
        (cc.contato_id IS NOT NULL)::boolean AS fechou
 FROM contatos c
 LEFT JOIN indicacoes i ON i.tenant_id = c.tenant_id AND i.indicado_contato_id = c.id

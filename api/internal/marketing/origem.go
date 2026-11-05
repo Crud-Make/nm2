@@ -23,8 +23,9 @@ const GrupoDireto = "direto"
 
 // DetalheOrigem é o indicador ou a fonte dentro do grupo.
 type DetalheOrigem struct {
-	Nome     string `json:"nome"`
-	Contatos int    `json:"contatos"`
+	Nome      string `json:"nome"`
+	Contatos  int    `json:"contatos"`
+	ContatoID string `json:"contatoId,omitempty"` // o indicador, quando é contato do sistema (037-C)
 }
 
 // GrupoOrigem é um grupo do "De onde vêm" (cenário 4); só aparece grupo com contatos.
@@ -67,7 +68,7 @@ func OrigemDosContatos(ctx context.Context, b Banco, tenant pgtype.UUID, dias in
 		g.Fecharam += btoi(l.Fechou)
 		g.ParadosLeadNovo += btoi(parados[l.ContatoID])
 		if l.Detalhe != "" {
-			g.Detalhes = somarDetalhe(g.Detalhes, l.Detalhe)
+			g.Detalhes = somarDetalhe(g.Detalhes, l.Detalhe, idDoContato(l.DetalheContatoID))
 		}
 	}
 	for _, g := range por {
@@ -112,12 +113,20 @@ func paradosEmLeadNovo(ctx context.Context, b Banco, tenant pgtype.UUID, linhas 
 	return parados, nil
 }
 
-func somarDetalhe(d []DetalheOrigem, nome string) []DetalheOrigem {
-	if i := slices.IndexFunc(d, func(x DetalheOrigem) bool { return x.Nome == nome }); i >= 0 {
+// somarDetalhe junta por nome e contato: dois indicadores com o mesmo nome não se misturam.
+func somarDetalhe(d []DetalheOrigem, nome, contatoID string) []DetalheOrigem {
+	if i := slices.IndexFunc(d, func(x DetalheOrigem) bool { return x.Nome == nome && x.ContatoID == contatoID }); i >= 0 {
 		d[i].Contatos++
 		return d
 	}
-	return append(d, DetalheOrigem{Nome: nome, Contatos: 1})
+	return append(d, DetalheOrigem{Nome: nome, Contatos: 1, ContatoID: contatoID})
+}
+
+func idDoContato(id pgtype.UUID) string {
+	if !id.Valid {
+		return ""
+	}
+	return id.String()
 }
 
 func btoi(b bool) int {

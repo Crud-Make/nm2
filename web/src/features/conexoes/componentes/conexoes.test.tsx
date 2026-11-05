@@ -77,4 +77,34 @@ describe("TelaDeConexoes", () => {
     montar(true, "outlook");
     expect(await screen.findByText("lista de movimentações")).toBeTruthy();
   });
+
+  it("Conectar número: repetido avisa; aceito mostra o webhook uma vez", async () => {
+    servidor.use(...criarHandlersDeConexoes());
+    montar(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Conectar número" }));
+    fireEvent.change(screen.getByLabelText("ID da conta WhatsApp Business"), {
+      target: { value: "102290129340398" },
+    });
+    fireEvent.change(screen.getByLabelText("ID do número"), { target: { value: "999999" } });
+    const token = screen.getByLabelText("Token de sistema");
+    expect(token.getAttribute("type")).toBe("password");
+    fireEvent.change(token, { target: { value: "EAAGtokendesistema" } });
+    fireEvent.click(screen.getByRole("button", { name: "Conectar" }));
+    expect(await screen.findByText("Este número já está conectado.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("ID do número"), {
+      target: { value: "106540352242922" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Conectar" }));
+    expect(await screen.findByText("VERIFYSECRETO")).toBeTruthy();
+    expect(screen.getByText(/\/webhooks\/whatsapp\/CAMINHOSECRETO$/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Já configurei" }));
+    await waitFor(() => expect(screen.queryByText("VERIFYSECRETO")).toBeNull());
+  });
+
+  it("quem não é admin não vê Conectar número", async () => {
+    servidor.use(...criarHandlersDeConexoes());
+    montar(false);
+    await screen.findByRole("region", { name: "WhatsApp" });
+    expect(screen.queryByRole("button", { name: "Conectar número" })).toBeNull();
+  });
 });

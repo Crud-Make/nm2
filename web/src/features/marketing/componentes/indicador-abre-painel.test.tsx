@@ -73,3 +73,52 @@ describe("037-C: indicador abre o painel do contato", () => {
     expect(screen.queryByRole("button", { name: "Sindicato Rural" })).toBeNull();
   });
 });
+
+describe("037-C: De onde vêm abre o painel do indicador", () => {
+  it("detalhe com contatoId abre; nome livre e fonte não", async () => {
+    servidor.use(
+      http.get("*/v1/conteudos-marketing", () => HttpResponse.json({ itens: [], total: 0 })),
+      http.get("*/v1/marketing/origem", () =>
+        HttpResponse.json({
+          dias: 90,
+          total: 3,
+          chegouDireto: 0,
+          grupos: [
+            {
+              grupo: "indicacao",
+              contatos: 2,
+              fecharam: 1,
+              paradosLeadNovo: 0,
+              detalhes: [
+                { nome: "Ana Souza", contatos: 1, contatoId: ANA },
+                { nome: "Dona Cida", contatos: 1 },
+              ],
+            },
+            {
+              grupo: "link",
+              contatos: 1,
+              fecharam: 0,
+              paradosLeadNovo: 0,
+              detalhes: [{ nome: "Site do escritório", contatos: 1 }],
+            },
+          ],
+        }),
+      ),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TelaDeMarketing
+          euId="0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c09"
+          admin={false}
+          painel={Painel}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "De onde vêm" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ana Souza" }));
+    expect(screen.getByRole("dialog", { name: "painel" }).textContent).toContain(ANA);
+    expect(screen.queryByRole("button", { name: "Dona Cida" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Site do escritório" })).toBeNull();
+  });
+});

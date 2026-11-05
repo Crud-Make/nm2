@@ -54,3 +54,22 @@ export function useSituacaoDoOutlook(ativo: boolean) {
     },
   });
 }
+
+export interface PedidoDoNumero {
+  wabaId: string;
+  phoneNumberId: string;
+  token: string;
+}
+
+// cadastro manual do número oficial (spec 030, item 16); o token vai só no corpo e nunca volta
+export function useConectarNumero() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: PedidoDoNumero) =>
+      exigir(
+        await cliente.POST("/v1/conexoes/whatsapp/numeros", { body }),
+        "conectar número do WhatsApp",
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.lista }),
+  });
+}

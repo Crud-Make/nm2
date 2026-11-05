@@ -28,6 +28,40 @@ func (q *Queries) ApagarTemplate(ctx context.Context, arg ApagarTemplateParams) 
 	return result.RowsAffected(), nil
 }
 
+const cadastrarCanal = `-- name: CadastrarCanal :one
+INSERT INTO canais_whatsapp (tenant_id, waba_id, phone_number_id, token_hash, verify_token_hash, numero_exibido,
+                             token_cifrado, token_gravado_em)
+VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+ON CONFLICT (phone_number_id) DO NOTHING
+RETURNING id
+`
+
+type CadastrarCanalParams struct {
+	TenantID        pgtype.UUID
+	WabaID          string
+	PhoneNumberID   string
+	TokenHash       []byte
+	VerifyTokenHash []byte
+	NumeroExibido   pgtype.Text
+	TokenCifrado    []byte
+}
+
+// Cadastro manual do número (spec 030, decisão de 05/11): número já conectado em qualquer escritório não entra de novo.
+func (q *Queries) CadastrarCanal(ctx context.Context, arg CadastrarCanalParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, cadastrarCanal,
+		arg.TenantID,
+		arg.WabaID,
+		arg.PhoneNumberID,
+		arg.TokenHash,
+		arg.VerifyTokenHash,
+		arg.NumeroExibido,
+		arg.TokenCifrado,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const canaisComToken = `-- name: CanaisComToken :many
 SELECT DISTINCT ON (tenant_id) tenant_id, waba_id
 FROM canais_whatsapp
