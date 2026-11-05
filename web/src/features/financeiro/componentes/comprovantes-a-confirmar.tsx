@@ -42,7 +42,7 @@ function Rodape(p: {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <p className="text-[11px] text-muted-foreground">
-        A IA só lê o comprovante — nunca dá baixa sozinha. Confira a imagem antes de confirmar.
+        A leitura é automática; a baixa só acontece quando você confirma. Confira a imagem antes.
       </p>
       {p.mostrarBotao ? (
         <Button variante="fantasma" className="ml-auto h-8 text-xs" onClick={p.alternar}>
@@ -116,8 +116,8 @@ function Conteudo({ aoDecidir }: { aoDecidir: (a: string) => void }) {
       <div className="space-y-1 rounded-lg bg-muted/40 p-4">
         <p className="text-sm">Nada esperando decisão.</p>
         <p className="text-xs text-muted-foreground">
-          Quando um cliente mandar um comprovante no WhatsApp, a IA lê o valor e a data e o
-          comprovante aparece aqui para você confirmar.
+          Quando um cliente mandar um comprovante no WhatsApp, o valor e a data são lidos
+          automaticamente e o comprovante aparece aqui para você confirmar.
         </p>
       </div>
     );

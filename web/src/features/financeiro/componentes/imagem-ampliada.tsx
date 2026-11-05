@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/ui/button";
 
@@ -18,7 +18,30 @@ function useUrlLocal(arquivo: Blob | undefined) {
   return url;
 }
 
+// Escape fecha, o Tab fica no "Fechar" e o foco volta para a miniatura ao sair
+function useDialogo(aoFechar: () => void) {
+  const fechar = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const antes = document.activeElement;
+    fechar.current?.focus();
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === "Escape") aoFechar();
+      if (e.key === "Tab") {
+        e.preventDefault();
+        fechar.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", tecla);
+    return () => {
+      document.removeEventListener("keydown", tecla);
+      if (antes instanceof HTMLElement) antes.focus();
+    };
+  }, [aoFechar]);
+  return fechar;
+}
+
 function Ampliada({ url, aoFechar }: { url: string; aoFechar: () => void }) {
+  const fechar = useDialogo(aoFechar);
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onClick={aoFechar}>
       <div
@@ -33,7 +56,7 @@ function Ampliada({ url, aoFechar }: { url: string; aoFechar: () => void }) {
           alt="Comprovante"
           className="max-h-[80vh] w-full rounded-md object-contain"
         />
-        <Button variante="contorno" className="h-8 self-end" onClick={aoFechar}>
+        <Button ref={fechar} variante="contorno" className="h-8 self-end" onClick={aoFechar}>
           Fechar
         </Button>
       </div>
@@ -46,6 +69,7 @@ export function ImagemAmpliada({ id, temImagem }: { id: string; temImagem: boole
   const imagem = useImagemDoComprovante(id, temImagem);
   const url = useUrlLocal(imagem.data);
   const [aberta, setAberta] = useState(false);
+  const aoFechar = useCallback(() => setAberta(false), []);
 
   if (!temImagem || imagem.isError || url === undefined) {
     const rotulo = !temImagem || imagem.isError ? "Sem imagem" : "Carregando a imagem";
@@ -70,7 +94,7 @@ export function ImagemAmpliada({ id, temImagem }: { id: string; temImagem: boole
       >
         <img src={url} alt="" className="size-full object-cover" />
       </button>
-      {aberta ? <Ampliada url={url} aoFechar={() => setAberta(false)} /> : null}
+      {aberta ? <Ampliada url={url} aoFechar={aoFechar} /> : null}
     </>
   );
 }

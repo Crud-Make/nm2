@@ -117,11 +117,13 @@ function Falha({ erro }: { erro: Error | null }) {
   );
 }
 
-type PropsAcoes = { c: Comprovante; escolha: string; aoDecidir: (a: string) => void };
+type Mutacoes = {
+  confirmar: ReturnType<typeof useConfirmarComprovante>;
+  descartar: ReturnType<typeof useDescartarComprovante>;
+};
+type PropsAcoes = Mutacoes & { c: Comprovante; escolha: string; aoDecidir: (a: string) => void };
 
-function Acoes({ c, escolha, aoDecidir }: PropsAcoes) {
-  const confirmar = useConfirmarComprovante();
-  const descartar = useDescartarComprovante();
+function Acoes({ c, escolha, aoDecidir, confirmar, descartar }: PropsAcoes) {
   const ocupado = confirmar.isPending || descartar.isPending;
   const aoConfirmar = () =>
     confirmar.mutate(
@@ -157,6 +159,9 @@ export function LinhaDoComprovante({
   aoDecidir: (a: string) => void;
 }) {
   const [escolha, setEscolha] = useState(c.sugestao?.parcelaId ?? AVULSO);
+  const confirmar = useConfirmarComprovante();
+  const descartar = useDescartarComprovante();
+  const ocupado = confirmar.isPending || descartar.isPending;
   const leitura = c.confianca === "alta" ? null : `leitura ${c.confianca}`;
   const data = c.pagoEm === undefined ? "—" : dataBr(c.pagoEm);
   return (
@@ -167,8 +172,14 @@ export function LinhaDoComprovante({
         {leitura !== null ? <p className="text-[11px] text-atencao">{leitura}</p> : null}
       </div>
       <p className="hidden text-right text-sm font-semibold tabular-nums lg:block">{valor(c)}</p>
-      <Parcela c={c} escolha={escolha} mudar={setEscolha} ocupado={false} />
-      <Acoes c={c} escolha={escolha} aoDecidir={aoDecidir} />
+      <Parcela c={c} escolha={escolha} mudar={setEscolha} ocupado={ocupado} />
+      <Acoes
+        c={c}
+        escolha={escolha}
+        aoDecidir={aoDecidir}
+        confirmar={confirmar}
+        descartar={descartar}
+      />
     </li>
   );
 }
