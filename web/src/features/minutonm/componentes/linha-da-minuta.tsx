@@ -66,9 +66,9 @@ function AcoesDaMinuta({ minuta, aoAbrir, aoAbrirLote }: Omit<Props, "mostrarCli
           Ver lote
         </Button>
       )}
-      {minuta.estado === "pronta" && (
+      {(minuta.estado === "pronta" || minuta.estado === "aguardando_roteiro") && (
         <Button variante="contorno" className="h-8" onClick={() => aoAbrir(minuta.id)}>
-          Abrir minuta
+          {minuta.estado === "pronta" ? "Abrir minuta" : "Ver roteiro"}
         </Button>
       )}
       {minuta.estado === "falhou" && (
@@ -81,7 +81,7 @@ function AcoesDaMinuta({ minuta, aoAbrir, aoAbrirLote }: Omit<Props, "mostrarCli
           {tentar.isPending ? "Pedindo…" : "Tentar de novo"}
         </Button>
       )}
-      {(minuta.estado === "pronta" || minuta.estado === "falhou") && (
+      {minuta.estado !== "gerando" && minuta.estado !== "descartada" && (
         <Descartar minutaId={minuta.id} />
       )}
       {minuta.estado !== "gerando" && <ApagarMinuta minutaId={minuta.id} />}
