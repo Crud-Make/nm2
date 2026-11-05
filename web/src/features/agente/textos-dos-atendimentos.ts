@@ -45,7 +45,7 @@ const VETOS: Record<string, { nome: string; frase: string }> = {
 export const nomeDoVeto = (codigo: string) => VETOS[codigo]?.nome ?? codigo;
 export const fraseDoVeto = (codigo: string) => VETOS[codigo]?.frase ?? codigo;
 
-// ferramentas do atendimento (api/internal/agente/ferramentas.go, conhecimento.go, turno_processos.go e retorno_ferramentas.go)
+// ferramentas do atendimento: todas as de ferramentasConhecidas (api/internal/agente/ferramentas.go:145)
 const FERRAMENTAS: Record<string, string> = {
   responder_cliente: "Responder o cliente",
   passar_ao_humano: "Passar ao advogado",
@@ -57,6 +57,16 @@ const FERRAMENTAS: Record<string, string> = {
   agendar_retorno: "Agendou o retorno",
   remarcar_retorno: "Remarcou o retorno",
   cancelar_retorno: "Cancelou o retorno",
+  consultar_equipe: "Consultou a equipe",
+  atualizar_consulta: "Atualizou a consulta",
+  fechar_consulta: "Fechou a consulta",
+  trocar_de_agente: "Passou a outro agente",
+  consultar_proxima_audiencia: "Consultou a próxima audiência",
+  marcar_item_preparo_audiencia: "Marcou item do preparo da audiência",
+  gerar_link_agendamento: "Gerou o link de agendamento",
+  cadastrar_candidato: "Cadastrou o candidato",
+  agendar_entrevista: "Agendou a entrevista",
+  convidar_para_entrevista: "Convidou para a entrevista",
 };
 export const nomeDaFerramenta = (nome: string) => FERRAMENTAS[nome] ?? nome;
 
