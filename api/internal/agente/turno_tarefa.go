@@ -15,6 +15,8 @@ func (t *Turno) chamarTarefa(ctx context.Context, e *execucao, c ia.Chamada) (ia
 		return t.chamarEntrevistaAgenda(ctx, e, c)
 	case ferramentaLinkAgendamento:
 		return t.gerarLink(ctx, e)
+	case ferramentaParcelas:
+		return t.lerParcelas(ctx, e)
 	}
 	return t.chamarAudiencia(ctx, e, c)
 }
