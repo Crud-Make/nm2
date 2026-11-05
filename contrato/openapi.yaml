@@ -3869,6 +3869,41 @@ paths:
         "409": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agentes/{papel}/modo-assistido:
+    parameters:
+      - { name: papel, in: path, required: true, schema: { type: string, description: "papel do sistema ou id de agente criado (spec 029)", pattern: "^(atendimento|operador|leitor_movimentacoes|aviso_cliente|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$" } }
+    put:
+      operationId: definirModoAssistidoAgente
+      summary: Liga ou desliga o modo assistido; ligado, responder_cliente vira rascunho pendente (spec 053, cenário 1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente não se reconfigura
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [modoAssistido]
+              additionalProperties: false
+              properties:
+                modoAssistido: { type: boolean }
+      responses:
+        "200":
+          description: Papel com o estado novo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Agente" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/agentes/{papel}/rascunho:
     parameters:
       - { name: papel, in: path, required: true, schema: { type: string, description: "papel do sistema ou id de agente criado (spec 029)", pattern: "^(atendimento|operador|leitor_movimentacoes|aviso_cliente|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$" } }
