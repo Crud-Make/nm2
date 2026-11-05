@@ -8,6 +8,7 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 import { usePasta, type Pasta } from "../api/pasta";
 import { AbaAnexosEBarema } from "./aba-anexos-e-barema";
 import { AbaFinanceiro } from "./aba-financeiro";
+import { AbaMinutoNM } from "./aba-minutonm";
 import { AbaProcessos } from "./aba-processos";
 import { AbaProducaoJuridica } from "./aba-producao-juridica";
 import { AbaWhatsApp } from "./aba-whatsapp";
@@ -26,6 +27,7 @@ const ABAS = [
   "Agenda",
   "Financeiro",
   "WhatsApp",
+  "MinutoNM",
 ] as const;
 type Aba = (typeof ABAS)[number];
 const LIGADAS = new Set<Aba>([
@@ -36,18 +38,23 @@ const LIGADAS = new Set<Aba>([
   "Processos",
   "Financeiro",
   "WhatsApp",
+  "MinutoNM",
 ]);
 
-// o histórico de ligações vem de quem monta a tela (spec 050)
-export type Ligacoes = ComponentType<{ contatoId: string }>;
+// o que é de outra feature vem de quem monta a tela: ligações (spec 050) e minutas (spec 019)
+type DoContato = ComponentType<{ contatoId: string }>;
 
-interface Props {
+interface DaRota {
+  ligacoes: DoContato;
+  minutas: DoContato;
+}
+
+interface Props extends DaRota {
   id: string;
-  ligacoes: Ligacoes;
   aoVoltar: () => void;
 }
 
-export function TelaDaPasta({ id, ligacoes, aoVoltar }: Props) {
+export function TelaDaPasta({ id, ligacoes, minutas, aoVoltar }: Props) {
   const pasta = usePasta(id);
   return (
     <main className="min-w-0 space-y-4 p-2 md:p-4">
@@ -72,13 +79,13 @@ export function TelaDaPasta({ id, ligacoes, aoVoltar }: Props) {
           />
         )
       ) : (
-        <ConteudoDaPasta pasta={pasta.data} ligacoes={ligacoes} />
+        <ConteudoDaPasta pasta={pasta.data} ligacoes={ligacoes} minutas={minutas} />
       )}
     </main>
   );
 }
 
-function ConteudoDaPasta({ pasta, ligacoes: Historico }: { pasta: Pasta; ligacoes: Ligacoes }) {
+function ConteudoDaPasta({ pasta, ligacoes, minutas }: DaRota & { pasta: Pasta }) {
   const [aba, setAba] = useState<Aba>("Visão 360º");
   return (
     <>
@@ -103,20 +110,21 @@ function ConteudoDaPasta({ pasta, ligacoes: Historico }: { pasta: Pasta; ligacoe
         ))}
       </div>
       <div role="tabpanel" aria-label={aba}>
-        {aba === "Visão 360º" && <AbaVisao360 pasta={pasta} ligacoes={Historico} />}
+        {aba === "Visão 360º" && <AbaVisao360 pasta={pasta} ligacoes={ligacoes} />}
         {aba === "Dados Pessoais" && <DadosPessoais pasta={pasta} />}
         {aba === "Anexos & Barema" && <AbaAnexosEBarema pastaId={pasta.id} />}
         {aba === "Produção Jurídica" && <AbaProducaoJuridica pasta={pasta} />}
         {aba === "Processos" && <AbaProcessos pasta={pasta} />}
         {aba === "Financeiro" && <AbaFinanceiro pastaId={pasta.id} />}
         {aba === "WhatsApp" && <AbaWhatsApp pasta={pasta} />}
+        {aba === "MinutoNM" && <AbaMinutoNM pasta={pasta} minutas={minutas} />}
         {!LIGADAS.has(aba) && <EstadoVazio titulo={AINDA_NAO} />}
       </div>
     </>
   );
 }
 
-function AbaVisao360({ pasta, ligacoes: Historico }: { pasta: Pasta; ligacoes: Ligacoes }) {
+function AbaVisao360({ pasta, ligacoes: Historico }: { pasta: Pasta; ligacoes: DoContato }) {
   return (
     <>
       <Visao360 pasta={pasta} />

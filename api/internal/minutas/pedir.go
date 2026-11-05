@@ -13,9 +13,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
 )
 
-// EventoPedida sai quando a minuta nasce (não na repetição da chave); só ids, nunca o texto.
-const EventoPedida = "minuta.pedida.v1"
-
 // Limites do pedido, como no contrato.
 const (
 	maxTitulo     = 160
@@ -76,13 +73,16 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 		if !criada.Criada {
 			return nil
 		}
-		return m.agendar(ctx, tx, p.TenantID, criada.ID)
+		if err := m.agendar(ctx, tx, p.TenantID, criada.ID); err != nil {
+			return err
+		}
+		return publicar(ctx, tx, p.TenantID, EventoPedida, criada.ID.String(), daMinuta(criada.ID, p.ContatoID))
 	})
 	if err != nil {
 		return Minuta{}, err
 	}
 	if criada.Criada {
-		slog.InfoContext(ctx, EventoPedida, "tenant_id", p.TenantID.String(), "minuta_id", criada.ID.String(),
+		slog.InfoContext(ctx, string(EventoPedida), "tenant_id", p.TenantID.String(), "minuta_id", criada.ID.String(),
 			"documentos", len(p.DocumentoIDs), "com_modelo", p.ModeloID.Valid, "pelo_agente", !p.CriadaPor.Valid)
 	}
 	saida := deDB(daCriada(criada))

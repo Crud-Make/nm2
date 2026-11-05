@@ -11,6 +11,7 @@ import { TelaDeRecebimentos } from "@/features/recebimentos";
 import { TelaDeTarefas, validarBuscaDeTarefas } from "@/features/tarefas";
 
 import { LigacoesDoContato } from "./ligacoes-do-contato";
+import { MinutasDoContato } from "./minutas-do-contato";
 import { PaginaDeProcessos } from "./pagina-de-processos";
 import { autenticada } from "./rota-autenticada";
 
@@ -76,6 +77,7 @@ const pastaDoCliente = createRoute({
         key={id}
         id={id}
         ligacoes={LigacoesDoContato}
+        minutas={MinutasDoContato}
         aoVoltar={() => void navegar({ to: "/controladoria" })}
       />
     );
