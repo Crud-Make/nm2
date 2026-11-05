@@ -37,8 +37,9 @@ function variacao(percentual: number | null): string | undefined {
 
 export function NumerosDoPainel({ painel }: { painel: PainelFinanceiro }) {
   const clientes = painel.atrasadoClientes;
+  const meta = painel.meta;
   return (
-    <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+    <dl className={`grid grid-cols-2 gap-4 ${meta === null ? "sm:grid-cols-4" : "sm:grid-cols-5"}`}>
       <Numero
         rotulo="Recebido"
         valor={painel.recebidoCentavos}
@@ -54,6 +55,17 @@ export function NumerosDoPainel({ painel }: { painel: PainelFinanceiro }) {
           clientes > 0 ? `${clientes} ${clientes === 1 ? "cliente" : "clientes"}` : undefined
         }
       />
+      {meta !== null && (
+        <Numero
+          rotulo="Falta para a meta"
+          valor={meta.faltaCentavos}
+          detalhe={
+            meta.faltaPorDiaUtilCentavos === null
+              ? undefined
+              : `cerca de ${dinheiro(meta.faltaPorDiaUtilCentavos)} por dia útil`
+          }
+        />
+      )}
     </dl>
   );
 }
