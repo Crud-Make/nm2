@@ -74,7 +74,9 @@ UPDATE tarefas t SET
     responsavel_id = CASE WHEN @mudar_responsavel::boolean THEN sqlc.narg(responsavel_id) ELSE t.responsavel_id END,
     prazo          = CASE WHEN @mudar_prazo::boolean THEN sqlc.narg(prazo) ELSE t.prazo END,
     tipo           = coalesce(sqlc.narg(tipo), t.tipo),
-    duracao_min    = coalesce(sqlc.narg(duracao_min), t.duracao_min),
+    -- Spec 051, decisão 2: início novo numa tarefa sem duração ganha a duração padrão do caso de uso (duracaoPadrao, como no POST).
+    duracao_min    = coalesce(sqlc.narg(duracao_min), t.duracao_min,
+                              CASE WHEN sqlc.narg(inicio)::timestamptz IS NOT NULL THEN @duracao_padrao::int END),
     inicio         = CASE WHEN @mudar_inicio::boolean THEN sqlc.narg(inicio) ELSE t.inicio END,
     contato_id     = CASE WHEN @mudar_contato::boolean THEN sqlc.narg(contato_id) ELSE t.contato_id END,
     link_reuniao   = CASE WHEN @mudar_link::boolean THEN sqlc.narg(link_reuniao) ELSE t.link_reuniao END,

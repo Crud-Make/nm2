@@ -77,7 +77,7 @@ func Editar(ctx context.Context, b Transacional, d Donos, tenant pgtype.UUID, p 
 			return Tarefa{}, err
 		}
 	}
-	p.TenantID = tenant
+	p.TenantID, p.DuracaoPadrao = tenant, duracaoPadrao
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		r, err := db.New(tx).EditarTarefa(ctx, p)
 		if errors.Is(err, pgx.ErrNoRows) {

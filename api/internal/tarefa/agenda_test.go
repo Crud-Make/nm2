@@ -1,6 +1,7 @@
 package tarefa
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -57,6 +58,14 @@ func TestAgenda_EditarEvento(t *testing.T) {
 	if st, _ := m.pedir(t, "b", http.MethodPatch, "/v1/tarefas/"+id, `{"tipo":"reuniao"}`); st != http.StatusNotFound {
 		t.Errorf("B edita evento do A = %d, quero 404", st)
 	}
+	semHora := m.nova(t, "a", `{"descricao":"Sem hora"}`)
+	if st, d := m.pedir(t, "a", http.MethodPatch, "/v1/tarefas/"+semHora, `{"inicio":"`+time.Now().UTC().Format(time.RFC3339)+`"}`); st != http.StatusOK || d["duracaoMin"] != float64(30) {
+		t.Errorf("início sem duração no PATCH = %d %v, quero 30 min (decisão 2)", st, d)
+	}
+	contatoB := m.inserir(t, `INSERT INTO contatos (tenant_id, canal, id_externo) VALUES ($1, 'whatsapp', '5511999990001') RETURNING id`, m.tenant["b"])
+	if st, _ := m.pedir(t, "a", http.MethodPatch, "/v1/tarefas/"+semHora, `{"contatoId":"`+contatoB.String()+`"}`); st != http.StatusNotFound {
+		t.Errorf("PATCH com contato do B = %d, quero 404", st)
+	}
 }
 
 // Cenário de falha "dado inválido" e isolamento: duração, tipo e contato de outro escritório.
@@ -104,21 +113,52 @@ func TestJanelas(t *testing.T) {
 	}
 }
 
-// Agente integrado: o agente marca ligação com hora, mas nunca audiência.
+// expedienteDas10 aceita só o evento que começa às 10h (no fuso de quem chama); a regra real é da agenda.
+type expedienteDas10 struct{}
+
+func (expedienteDas10) NoExpediente(_ context.Context, _ pgx.Tx, _ pgtype.UUID, inicio time.Time, _ int) (bool, error) {
+	return inicio.Hour() == 10, nil
+}
+
+// Agente integrado: o agente marca ligação amanhã às 10h, mas nunca audiência nem fora do horário de atendimento.
 func TestCriarPeloAgente_Evento(t *testing.T) {
 	m := novaMesa(t)
 	ctx := t.Context()
-	inicio := pgtype.Timestamptz{Time: time.Now().Add(24 * time.Hour), Valid: true}
+	amanha := time.Now().Add(24 * time.Hour)
+	inicio := pgtype.Timestamptz{Time: time.Date(amanha.Year(), amanha.Month(), amanha.Day(), 10, 0, 0, 0, time.Local), Valid: true}
 	p := Pedido{Origem: OrigemAgenteTarefas, ChaveOrigem: "ligacao:1", Motivo: "Cliente pediu retorno", Descricao: "Ligar para a cliente",
-		Evento: Evento{Tipo: pgtype.Text{String: "ligacao", Valid: true}, Inicio: inicio}}
+		Evento: Evento{Tipo: pgtype.Text{String: "ligacao", Valid: true}, Inicio: inicio}, Expediente: expedienteDas10{}}
 	var id pgtype.UUID
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) (err error) { id, _, err = CriarPeloAgente(ctx, tx, m.tenant["a"], p); return err })
-	if tr, errVer := Ver(ctx, m.pool, m.tenant["a"], id); err != nil || errVer != nil || tr.Tipo != "ligacao" || tr.Inicio == nil {
+	if tr, errVer := Ver(ctx, m.pool, m.tenant["a"], id); err != nil || errVer != nil || tr.Tipo != "ligacao" || tr.Inicio == nil || tr.DuracaoMin == nil || *tr.DuracaoMin != 30 {
 		t.Fatalf("agente marca ligação = %v %v %+v", err, errVer, tr)
+	}
+	for nome, c := range map[string]struct {
+		p    Pedido
+		erro error
+	}{"3h da manhã": {comInicio(p, "fora:1", 3), ErrForaDoExpediente}, "sem expediente": {semExpediente(p, "fora:2"), ErrSemExpediente}} {
+		err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error { _, _, err := CriarPeloAgente(ctx, tx, m.tenant["a"], c.p); return err })
+		if !errors.Is(err, c.erro) || !errors.Is(err, ErrPedidoInvalido) {
+			t.Errorf("agente marca %s = %v, quero %v", nome, err, c.erro)
+		}
+	}
+	var n int
+	if err := m.pool.QueryRow(ctx, `SELECT count(*) FROM tarefas WHERE chave_origem LIKE 'fora:%'`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("tarefas fora do horário gravadas = %d %v, quero 0", n, err)
 	}
 	p.ChaveOrigem, p.Tipo = "audiencia:1", pgtype.Text{String: "audiencia", Valid: true}
 	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error { _, _, err := CriarPeloAgente(ctx, tx, m.tenant["a"], p); return err })
 	if !errors.Is(err, ErrPedidoInvalido) {
 		t.Errorf("agente marca audiência = %v, quero ErrPedidoInvalido", err)
 	}
+}
+
+func comInicio(p Pedido, chave string, hora int) Pedido {
+	p.ChaveOrigem, p.Inicio.Time = chave, time.Date(p.Inicio.Time.Year(), p.Inicio.Time.Month(), p.Inicio.Time.Day(), hora, 0, 0, 0, time.Local)
+	return p
+}
+
+func semExpediente(p Pedido, chave string) Pedido {
+	p.ChaveOrigem, p.Expediente = chave, nil
+	return p
 }
