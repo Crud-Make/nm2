@@ -23,6 +23,8 @@ func metaDoB(t *testing.T, pool *pgxpool.Pool) string {
 
 func tarefaDeMetaDoB(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
-	return idDoB(t, pool, `WITH m AS (`+metaDoBSQL+`tenant_id, id)
+	return idDoB(t, pool, `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id),
+		m AS (INSERT INTO metas_financeiras (tenant_id, periodo, inicio, valor_alvo_centavos)
+			SELECT id, 'mensal', '2026-11-01', 100000 FROM t RETURNING tenant_id, id)
 		INSERT INTO tarefas_meta (tenant_id, meta_id, descricao) SELECT tenant_id, id, 'ligar' FROM m RETURNING id`)
 }
