@@ -1,1 +1,1 @@
-export { TelaDeDocumentos } from "./componentes/tela-de-documentos";
+export { AcoesDeDocumentoNoTopo } from "./componentes/acoes-no-topo";
