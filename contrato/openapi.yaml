@@ -1319,7 +1319,11 @@ components:
         titulo: { type: string, minLength: 1, maxLength: 160 }
         instrucao: { type: string, maxLength: 4000 }
         documentoIds: { type: array, items: { type: string, format: uuid } }
-        estado: { type: string, enum: [gerando, pronta, falhou, descartada] }
+        estado: { type: string, enum: [gerando, aguardando_roteiro, pronta, falhou, descartada], description: "aguardando_roteiro = geração Planejada esperando o advogado aprovar o roteiro (spec 056, item 9)" }
+        esforco: { $ref: "#/components/schemas/EsforcoMinuta" }
+        tamanho: { $ref: "#/components/schemas/TamanhoMinuta" }
+        planejamento: { type: string, enum: [instantanea, planejada] }
+        roteiroAprovadoEm: { type: string, format: date-time, description: "só na Planejada, depois de aprovar" }
         motivoFalha: { type: string }
         versaoAtual: { type: integer, description: "0 enquanto gerando" }
         conteudo: { type: object, additionalProperties: true, description: "documento do TipTap da versão atual; só no GET /v1/minutas/{id}" }
@@ -1337,6 +1341,34 @@ components:
         sigilosa: { type: boolean, description: "só quem criou e o admin a veem; nomes de terceiros tarjados (item 15)" }
         criadaEm: { type: string, format: date-time }
         atualizadaEm: { type: string, format: date-time }
+    EsforcoMinuta:
+      type: string
+      enum: [rapido, equilibrado, profundo]
+      default: equilibrado
+      description: "spec 056, item 7: rapido = claude-haiku-5-5 effort low; equilibrado = claude-sonnet-5-5 effort medium; profundo = claude-sonnet-5-5 effort high (pensa mais)"
+    TamanhoMinuta:
+      type: string
+      enum: [curto, longo]
+      default: longo
+      description: "spec 056, item 8: curto = direto, sem cortar tese; longo = mais desenvolvido"
+    ItemRoteiro:
+      type: object
+      required: [id, tipo, titulo]
+      additionalProperties: false
+      properties:
+        id: { type: string, minLength: 1, maxLength: 40, description: "estável dentro do roteiro" }
+        tipo: { type: string, enum: [secao, tese, pedido, fonte] }
+        titulo: { type: string, minLength: 1, maxLength: 300 }
+        detalhe: { type: string, maxLength: 2000 }
+    Roteiro:
+      type: object
+      description: "plano da geração Planejada (spec 056, item 9): seções, teses, pedidos e o que usa do contexto"
+      required: [minutaId, versao, itens]
+      properties:
+        minutaId: { type: string, format: uuid }
+        versao: { type: integer, minimum: 1, description: "sobe a cada edição; aprovar exige a versão vista (409 se mudou)" }
+        itens: { type: array, maxItems: 60, items: { $ref: "#/components/schemas/ItemRoteiro" } }
+        aprovadoEm: { type: string, format: date-time }
     HabilidadeUsada:
       type: object
       required: [nome, origem]
@@ -8018,6 +8050,9 @@ paths:
                 documentoIds: { type: array, maxItems: 20, items: { type: string, format: uuid } }
                 chaveIdempotencia: { type: string, format: uuid }
                 sigilosa: { type: boolean, description: "segredo de justiça; vira verdadeira sozinha se algum documento é sigiloso" }
+                esforco: { $ref: "#/components/schemas/EsforcoMinuta" }
+                tamanho: { $ref: "#/components/schemas/TamanhoMinuta" }
+                planejamento: { type: string, enum: [instantanea, planejada], default: instantanea, description: "planejada = a IA mostra o roteiro e espera aprovar antes de escrever (spec 056, item 9)" }
             example: { contatoId: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10", titulo: "Petição inicial", instrucao: "Ação de cobrança", documentoIds: [], chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c11" }
       responses:
         "202":
@@ -8195,6 +8230,94 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/roteiro:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verRoteiroMinuta
+      summary: Roteiro da geração Planejada; 404 se a minuta é Instantânea ou o roteiro ainda não ficou pronto (spec 056, item 9)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 056)"
+      responses:
+        "200":
+          description: Roteiro
+          content: { application/json: { schema: { $ref: "#/components/schemas/Roteiro" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: editarRoteiroMinuta
+      summary: O advogado edita, corta ou reordena itens do roteiro antes de aprovar; só em aguardando_roteiro; versão diferente da atual = 409 (spec 056, item 9)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 056)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [versao, itens]
+              additionalProperties: false
+              properties:
+                versao: { type: integer, minimum: 1, description: "a versão que a pessoa viu" }
+                itens: { type: array, minItems: 1, maxItems: 60, items: { $ref: "#/components/schemas/ItemRoteiro" } }
+      responses:
+        "200":
+          description: Roteiro gravado (versão nova)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Roteiro" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/roteiro/aprovar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: aprovarRoteiroMinuta
+      summary: Aprova o roteiro na versão vista e a geração continua (redação); repetir depois de aprovado dá o mesmo resultado; versão velha = 409 (spec 056, item 9; evento minuta.roteiro_aprovado.v1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 056)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [versao], additionalProperties: false, properties: { versao: { type: integer, minimum: 1 } } }
+      responses:
+        "200":
+          description: Aprovado; a minuta volta a gerando
+          content: { application/json: { schema: { $ref: "#/components/schemas/Minuta" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/minutas/{id}/descartar:
     parameters:

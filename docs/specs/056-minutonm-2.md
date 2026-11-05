@@ -248,3 +248,48 @@ Painel 056-G; eventos por tipo; resposta do Thiago sobre o cancelamento.
 7. **Biblioteca compartilhada:** compartilhar com a equipe inteira ou com pessoas; quem compartilha escolhe "ver" ou
    "ver e editar". Proposta: sim.
 8. **Planejada abandonada:** fica aguardando, sem gerar sozinha. Proposta: sim.
+
+## 056-A1 — contrato e dados fixados (orquestradora, 05/11/2026)
+
+A parte A foi dividida: **A1** = itens 7, 8, 9 e 10 (esforço, tamanho, Instantânea/Planejada com roteiro, "sem
+contexto"); **A2** = item 6 (modos Chat e Análise).
+
+**A DEFINIR 2, ajustado à API atual** (skill `claude-api`, tabela "Thinking & Effort", consultada em 05/11/2026): no
+`claude-sonnet-5-5` o raciocínio é adaptativo e sempre ligado, e `budget_tokens` dá 400; a profundidade se controla com
+`output_config.effort` (`low` a `max`; no Sonnet 5.5 o padrão é `high`, no Haiku 5.5 é `medium`). Mesmo sentido do
+aprovado: **Rápido** = `claude-haiku-5-5` + `effort: low`; **Equilibrado** = `claude-sonnet-5-5` + `effort: medium`;
+**Profundo** = `claude-sonnet-5-5` + `effort: high`. O pacote `plataforma/ia` ganha o campo de esforço no `Pedido`
+(`output_config.effort`; nada de `temperature`, que já dá 400 na versão da API em uso). Teto de saída da etapa de redação
+no Profundo: 32k (as outras seguem 4k/4k/16k); acima do prazo de 120 s do `ia.Anthropic`, a etapa falha com o motivo e
+"tentar de novo" (como hoje).
+
+**Rotas** (contrato): `POST /v1/minutas` ganha `esforco` (padrão `equilibrado`), `tamanho` (padrão `longo`) e
+`planejamento` (padrão `instantanea`); `Minuta` ganha esses campos, `roteiroAprovadoEm` e o estado `aguardando_roteiro`;
+novas `GET|PUT /v1/minutas/{id}/roteiro` e `POST /v1/minutas/{id}/roteiro/aprovar`. Todas `x-agente: nao` (Thiago, 05/11).
+
+**Migration `0126_minutas_planejada.sql`** (dono: `minutas`; a 0125 é do ClickNM): `minutas` ALTER `esforco` text
+NOT NULL DEFAULT 'equilibrado' CHECK (rapido|equilibrado|profundo), `tamanho` text NOT NULL DEFAULT 'longo' CHECK
+(curto|longo), `planejamento` text NOT NULL DEFAULT 'instantanea' CHECK (instantanea|planejada), `roteiro` jsonb nulo,
+`roteiro_versao` int NOT NULL DEFAULT 0, `roteiro_aprovado_em` timestamptz nulo; troca o CHECK de `estado` para incluir
+`aguardando_roteiro` (DROP + ADD da constraint, `NOT VALID` + `VALIDATE` para não travar a tabela). Default constante:
+o ALTER não reescreve a tabela.
+
+**Regras que o back garante** (testes por cenário):
+- **Instantânea:** igual a hoje (fatos → estrutura → redação), com o modelo/esforço do item 7 e o tamanho do item 8
+  (instrução de extensão na etapa de redação: Curto = direto, sem cortar tese; Longo = desenvolvido).
+- **Planejada:** o job faz fatos → estrutura e grava o **roteiro** (itens `secao|tese|pedido|fonte`, a partir da
+  estrutura), `roteiro_versao = 1`, estado `aguardando_roteiro`, e abre aviso **"Roteiro pronto para aprovar"** na Central
+  (não em minuta sigilosa nem de lote, como o `minuta_pronta`). `PUT .../roteiro` só em `aguardando_roteiro`, exige a
+  versão atual (409 se mudou), sobe a versão. `POST .../roteiro/aprovar` com a versão vista: grava `roteiro_aprovado_em`,
+  volta a `gerando`, enfileira só a **redação** seguindo o roteiro aprovado; repetir depois de aprovado = mesmo resultado;
+  publica `minuta.roteiro_aprovado.v1` (só ids). A redação registra em "Veio de" que seguiu o roteiro.
+- **Abandonada** (cenário 33): sem aprovar, fica `aguardando_roteiro` (não gera sozinha); descartar e apagar funcionam
+  nesse estado.
+- Lote: segue Instantâneo (a Planejada é só para minuta avulsa; lote com `planejada` → 422).
+- Custo: tokens e custo das etapas somam na minuta como hoje, com o modelo de cada etapa.
+
+**Front (A1):** na caixa de pedir minuta, seletores **Esforço** (Rápido, Equilibrado, Profundo, com a frase de cada um)
+e **Tamanho** (Curto, Longo), e **Instantânea / Planejada**; pedir **sem nenhum documento** pede confirmação ("a minuta
+sai genérica; continuar?") com "não avisar de novo hoje" (guardado no navegador). Minuta em `aguardando_roteiro` abre a
+tela do **roteiro**: lista editável (editar título/detalhe, cortar, reordenar, acrescentar item), salvar (409 → recarrega
+e avisa) e **Aprovar e escrever**. O rótulo do aviso novo na Central. Sem import entre features.
