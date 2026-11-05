@@ -16,6 +16,7 @@ export interface EstadoDoPapel {
   papel: Papel;
   cadastro?: CadastroDoMock;
   ligado: boolean;
+  modoAssistido?: boolean;
   palavrasDoNicho: string[];
   // a mais nova primeiro, como a API devolve
   versoes: VersaoAgente[];
@@ -125,6 +126,7 @@ export function montarAgente(estado: EstadoDoPapel, semCanal: boolean): Agente {
     papel: estado.papel,
     ...estado.cadastro,
     ligado: estado.ligado,
+    modoAssistido: estado.modoAssistido === true,
     versaoPublicada: publicada.numero,
     publicada,
     palavrasDoNicho: estado.palavrasDoNicho,
