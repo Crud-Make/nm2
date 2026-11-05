@@ -23,6 +23,11 @@ WHERE c.tenant_id = @tenant_id
   AND (sqlc.narg(advogado_id)::uuid IS NULL OR c.advogado_id = sqlc.narg(advogado_id))
   AND (sqlc.narg(estagiario_id)::uuid IS NULL OR c.estagiario_id = sqlc.narg(estagiario_id))
   AND (NOT @somente_ativas::boolean OR c.status <> 'concluido')
+  AND (NOT @com_audiencia::boolean OR EXISTS (SELECT 1 FROM audiencias a WHERE a.tenant_id = c.tenant_id
+                                               AND a.cliente_id = c.id AND a.status = 'agendada'))
+  AND (NOT @com_prazo_fatal::boolean OR EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
+                                                AND t.status <> 'concluida' AND t.prazo IS NOT NULL
+                                                AND t.prazo <= now() + interval '48 hours'))
   AND (sqlc.narg(busca)::text IS NULL
        OR strpos(lower(concat_ws(' ', c.nome, c.cpf_cnpj, c.telefone, c.email, c.numero_contrato,
                                  c.palavras_chave)), lower(sqlc.narg(busca))) > 0)
@@ -31,11 +36,17 @@ LIMIT @limite OFFSET @deslocamento;
 
 -- name: ResumirClientes :one
 -- Os números do topo numa query só (cenário 4): documentos pendentes = itens pendentes das pastas não arquivadas;
--- audiência e prazo fatal chegam com os módulos donos.
+-- audiência marcada = pasta com audiência agendada; prazos fatais = pasta com tarefa fatal em aberto (regra da 045-A:
+-- não concluída e prazo até 48 h à frente ou vencido).
 SELECT count(*) AS total,
        count(*) FILTER (WHERE c.status <> 'concluido') AS ativas,
        coalesce(sum((SELECT count(*) FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id
-                     AND ib.status = 'pendente')), 0)::bigint AS documentos_pendentes
+                     AND ib.status = 'pendente')), 0)::bigint AS documentos_pendentes,
+       count(*) FILTER (WHERE EXISTS (SELECT 1 FROM audiencias a WHERE a.tenant_id = c.tenant_id AND a.cliente_id = c.id
+                                      AND a.status = 'agendada')) AS audiencia_marcada,
+       count(*) FILTER (WHERE EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
+                                      AND t.status <> 'concluida' AND t.prazo IS NOT NULL
+                                      AND t.prazo <= now() + interval '48 hours')) AS prazos_fatais
 FROM clientes c
 WHERE c.tenant_id = @tenant_id AND c.arquivado_em IS NULL;
 

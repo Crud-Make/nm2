@@ -18,6 +18,9 @@ type ResumoAtendimentos struct {
 	Respondeu, Passou, Filtrado, Falhou int
 	Vetos                               []Contagem
 	Ferramentas                         []UsoDeFerramenta
+	// Spec 052: nil = sem base de cálculo no período (cenário 4), nunca 0.
+	PrimeiraRespostaMedia, PrimeiraRespostaMediana *float64
+	ConhecimentoPctBom                             *float64
 }
 
 // Contagem é quantas vezes um veto barrou.
@@ -34,7 +37,7 @@ type UsoDeFerramenta struct {
 }
 
 // ResumirAtendimentos agrega os turnos do escritório dos últimos 30 dias, só os do agente quando ele vem (spec 029);
-// vazio, tudo zero (cenário 13). O relógio é o do consumo, o mesmo que o teste troca.
+// vazio, as contagens zero e as medidas da spec 052 ausentes (cenário 13). O relógio é o do consumo, o mesmo que o teste troca.
 func (m *Modulo) ResumirAtendimentos(ctx context.Context, tenant, agente pgtype.UUID) (ResumoAtendimentos, error) {
 	desde := pgtype.Timestamptz{Time: m.consumo.agora().AddDate(0, 0, -diasDoResumo), Valid: true}
 	q := db.New(m.pool)
@@ -60,5 +63,28 @@ func (m *Modulo) ResumirAtendimentos(ctx context.Context, tenant, agente pgtype.
 	for _, f := range ferramentas {
 		r.Ferramentas = append(r.Ferramentas, UsoDeFerramenta{Nome: f.Nome, Vezes: int(f.Vezes), Falhas: int(f.Falhas)})
 	}
-	return r, nil
+	return r, m.medirResumo(ctx, q, &r, tenant, agente, desde)
+}
+
+// medirResumo põe a 1ª resposta e o acerto do material (spec 052, cenários 1, 2 e 4); sem base, o campo fica nil.
+func (m *Modulo) medirResumo(ctx context.Context, q *db.Queries, r *ResumoAtendimentos, tenant, agente pgtype.UUID, desde pgtype.Timestamptz) error {
+	p, err := q.PrimeiraRespostaDoResumo(ctx, db.PrimeiraRespostaDoResumoParams{TenantID: tenant, Desde: desde, Agente: agente})
+	if err != nil {
+		return fmt.Errorf("primeira resposta do resumo: %w", err)
+	}
+	if p.Respondidos > 0 {
+		r.PrimeiraRespostaMedia, r.PrimeiraRespostaMediana = &p.Media, &p.Mediana
+	}
+	if m.acerto == nil {
+		return nil
+	}
+	total, boas, err := m.acerto(ctx, tenant, agente, desde.Time)
+	if err != nil {
+		return err
+	}
+	if total > 0 {
+		pct := 100 * float64(boas) / float64(total)
+		r.ConhecimentoPctBom = &pct
+	}
+	return nil
 }

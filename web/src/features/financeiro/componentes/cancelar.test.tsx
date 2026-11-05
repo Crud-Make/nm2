@@ -43,7 +43,7 @@ function montar(admin: boolean, atual: { h: Honorario }) {
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDoFinanceiro admin={admin} />
+      <TelaDoFinanceiro admin={admin} euId="u-1" />
     </QueryClientProvider>,
   );
 }

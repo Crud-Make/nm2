@@ -49,6 +49,38 @@ func (q *Queries) AbrirVersao(ctx context.Context, arg AbrirVersaoParams) (Verso
 	return i, err
 }
 
+const acertoDasConsultas = `-- name: AcertoDasConsultas :one
+SELECT count(*) AS total, count(*) FILTER (WHERE c.melhor_nota >= $1::real) AS boas
+FROM consultas_conhecimento c
+WHERE c.tenant_id = $2 AND c.criada_em >= $3::timestamptz
+  AND ($4::uuid IS NULL OR c.agente_id = $4::uuid)
+`
+
+type AcertoDasConsultasParams struct {
+	Limiar   float32
+	TenantID pgtype.UUID
+	Desde    pgtype.Timestamptz
+	AgenteID pgtype.UUID
+}
+
+type AcertoDasConsultasRow struct {
+	Total int64
+	Boas  int64
+}
+
+// Spec 052, cenário 2: consultas gravadas (o ensaio não grava) desde a data e quantas tiveram a melhor nota no limiar.
+func (q *Queries) AcertoDasConsultas(ctx context.Context, arg AcertoDasConsultasParams) (AcertoDasConsultasRow, error) {
+	row := q.db.QueryRow(ctx, acertoDasConsultas,
+		arg.Limiar,
+		arg.TenantID,
+		arg.Desde,
+		arg.AgenteID,
+	)
+	var i AcertoDasConsultasRow
+	err := row.Scan(&i.Total, &i.Boas)
+	return i, err
+}
+
 const arquivarFonte = `-- name: ArquivarFonte :execrows
 UPDATE fontes_conhecimento SET estado = 'arquivada', atualizada_em = now()
 WHERE tenant_id = $1 AND id = $2 AND estado <> 'arquivada'

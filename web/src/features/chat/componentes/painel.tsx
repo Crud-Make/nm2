@@ -12,6 +12,8 @@ import {
 } from "../api/painel";
 import { textoDoErro } from "../formatacao";
 import { pessoasDaEquipe, type Pessoa } from "../pessoas";
+import { ArquivosEnviados } from "./arquivos-enviados";
+import { TrocarCapa } from "./capa";
 
 const DATA = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",
@@ -169,7 +171,11 @@ function Participantes({ id }: { id: string }) {
 export function Painel(p: { conversa: ConversaChat; euId: string; aoFechar: () => void }) {
   const { conversa } = p;
   return (
-    <aside aria-label="Detalhes da conversa" className="w-full space-y-4 border-l p-4 md:w-72">
+    <aside
+      aria-label="Detalhes da conversa"
+      className="w-full space-y-4 overflow-y-auto border-l p-4 md:w-72"
+    >
+      {conversa.tipo !== "direta" && <TrocarCapa conversa={conversa} />}
       {conversa.descricao && <p className="text-sm">{conversa.descricao}</p>}
       {conversa.encerraEm && (
         <p className="text-xs text-muted-foreground">
@@ -179,6 +185,7 @@ export function Painel(p: { conversa: ConversaChat; euId: string; aoFechar: () =
       )}
       <Participantes id={conversa.id} />
       {conversa.tipo !== "direta" && <Adicionar id={conversa.id} euId={p.euId} />}
+      <ArquivosEnviados id={conversa.id} />
       <Silenciar conversa={conversa} />
       <Saidas id={conversa.id} aoFechar={p.aoFechar} />
     </aside>

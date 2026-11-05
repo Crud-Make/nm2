@@ -46,6 +46,7 @@ const versao = (numero: number, status: VersaoAgente["status"], texto: string) =
   instrucoes: texto,
   palavras: [],
   criadaEm: "2026-10-20T13:00:00Z",
+  vetosPorTipo: [],
   ...(status !== "rascunho" && { publicadaEm: "2026-10-20T13:00:00Z", publicadaPor: "Ana" }),
 });
 

@@ -9,6 +9,39 @@ components:
   securitySchemes:
     sessao: { type: apiKey, in: cookie, name: __Host-nm_sessao }
   schemas:
+    PropostaDocumentoInss:
+      type: object
+      required: [reconhecido, tipoDoDocumento, nome, cpf, nb, especie, der, dib, rmiCentavos, dataDaDecisao, resultado, motivoDoIndeferimento, protocolo, trechos, observacao]
+      properties:
+        reconhecido: { type: boolean, description: "false quando não é documento do INSS; o porquê vem em observacao" }
+        tipoDoDocumento: { type: [string, "null"] }
+        nome: { type: [string, "null"] }
+        cpf: { type: [string, "null"], description: "só dígitos" }
+        nb: { type: [string, "null"] }
+        especie: { type: [string, "null"] }
+        der: { type: [string, "null"], description: "AAAA-MM-DD" }
+        dib: { type: [string, "null"], description: "AAAA-MM-DD" }
+        rmiCentavos: { type: [integer, "null"], format: int64 }
+        dataDaDecisao: { type: [string, "null"], description: "AAAA-MM-DD" }
+        resultado: { type: [string, "null"] }
+        motivoDoIndeferimento: { type: [string, "null"] }
+        protocolo: { type: [string, "null"] }
+        trechos:
+          type: object
+          required: [der, rmi, especie]
+          properties:
+            der: { type: [string, "null"] }
+            rmi: { type: [string, "null"] }
+            especie: { type: [string, "null"] }
+        observacao: { type: [string, "null"] }
+    ProblemaLeituraInss:
+      type: object
+      required: [status, title]
+      properties:
+        status: { type: integer }
+        title: { type: string }
+        detail: { type: string }
+        motivo: { type: string, enum: [sem-chave, chave-invalida, sem-credito, limite, falha] }
     LinkUtm:
       type: object
       required: [id, codigo, url, utmSource, utmMedium, utmCampaign, whatsapp, cliques, criadoEm]
@@ -142,7 +175,7 @@ components:
         instagram: { type: boolean }
     VersaoAgente:
       type: object
-      required: [numero, status, instrucoes, palavras, criadaEm]
+      required: [numero, status, instrucoes, palavras, criadaEm, vetosPorTipo]
       properties:
         numero: { type: integer, minimum: 1 }
         status: { type: string, enum: [rascunho, publicada, superada] }
@@ -152,6 +185,15 @@ components:
         criadaPor: { type: string, description: "nome de quem criou; ausente na versão que o sistema criou" }
         publicadaEm: { type: string, format: date-time }
         publicadaPor: { type: string, description: "nome de quem publicou; ausente no rascunho e na versão 1 do sistema" }
+        vetosPorTipo:
+          type: array
+          description: "vetos dos atendimentos desta versão, mais comum primeiro; [] sem veto (spec 052, cenário 3)"
+          items:
+            type: object
+            required: [codigo, vezes]
+            properties:
+              codigo: { type: string }
+              vezes: { type: integer, minimum: 1 }
     UsoDoMes:
       type: object
       required: [mes, percentual, bloqueado]
@@ -227,6 +269,9 @@ components:
               nome: { type: string }
               vezes: { type: integer, minimum: 1 }
               falhas: { type: integer, minimum: 0 }
+        primeiraRespostaMedioSegundos: { type: number, minimum: 0, description: "média do início do atendimento até a resposta, nos que responderam; ausente sem nenhum (spec 052)" }
+        primeiraRespostaMedianaSegundos: { type: number, minimum: 0, description: "mediana, como a média; ausente sem nenhum" }
+        conhecimentoPctBom: { type: number, minimum: 0, maximum: 100, description: "% das consultas ao material com melhor nota no limite da busca (0,40); ausente sem consulta no período" }
     TesteAgente:
       type: object
       required: [respostas, vetos, ferramentas, tokensEntrada, tokensSaida, custoCentavos]
@@ -708,8 +753,39 @@ components:
               dias: { type: integer }
               idade: { type: integer }
               ocasiao: { type: string }
-        beneficio: { type: "null", description: "depende dos recebimentos (038); null até a parte dele" }
-        marcos: { type: "null", description: "depende dos recebimentos (038); null até a parte dele" }
+        beneficio:
+          type: array
+          description: "acompanhamento do benefício, uma vez por semestre; mais antigo contato primeiro (spec 039, item 16)"
+          items:
+            type: object
+            required: [clienteId, nome, contatoId, origem, tipoBeneficio, valorMensalCentavos, desde, ultimoContato, ocasiao]
+            properties:
+              clienteId: { type: string, format: uuid }
+              nome: { type: string }
+              contatoId: { type: [string, "null"], format: uuid }
+              origem: { type: string, enum: [beneficio, pasta_encerrada], description: "benefício deferido nos recebimentos ou só pasta concluída" }
+              tipoBeneficio: { type: [string, "null"] }
+              valorMensalCentavos: { type: [integer, "null"], format: int64 }
+              desde: { type: [string, "null"], format: date, description: "data de deferimento" }
+              ultimoContato: { type: [string, "null"], format: date-time, description: "maior entre a última mensagem e o último registro" }
+              ocasiao: { type: string, description: "beneficio:AAAA-S1|S2" }
+        marcos:
+          type: array
+          description: "aniversário da concessão (1 ano ou mais) até a janela, olhando 7 dias para trás (spec 039, item 17)"
+          items:
+            type: object
+            required: [clienteId, nome, contatoId, recebimentoId, tipoBeneficio, desde, data, dias, anos, ocasiao]
+            properties:
+              clienteId: { type: string, format: uuid }
+              nome: { type: string }
+              contatoId: { type: [string, "null"], format: uuid }
+              recebimentoId: { type: string, format: uuid }
+              tipoBeneficio: { type: [string, "null"] }
+              desde: { type: string, format: date, description: "data de deferimento" }
+              data: { type: string, format: date }
+              dias: { type: integer, description: "negativo quando o marco foi nos últimos 7 dias" }
+              anos: { type: integer, minimum: 1 }
+              ocasiao: { type: string, description: "marco:<recebimento>:<anos>" }
         semNascimento:
           type: array
           items:
@@ -5177,6 +5253,45 @@ paths:
                   series: { type: array, items: { type: object, required: [indice, ultimoMes, importadoEm], properties: { indice: { type: string, enum: [inpc, selic, poupanca, salario_minimo] }, ultimoMes: { type: string, description: "AAAA-MM" }, importadoEm: { type: string, format: date-time } } } }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/calculos/documentos-inss/leitura:
+    post:
+      operationId: lerDocumentoInss
+      summary: Lê carta de concessão, comunicado ou extrato do INSS (PDF inteiro ou foto) e devolve a proposta com os trechos; nada é gravado nem logado (spec 035, itens 14 a 17)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 10551296, arquivo-max: 10485760, tipos: "pdf, jpeg, png, webp, gif", teto: "gasto de IA do mês (spec 023)" }
+      x-externos: [anthropic]
+      x-agente: { ferramenta: ler_documento_inss, autonomia: sugerir, descricao: "Lê um documento do INSS e propõe DER, DIB, RMI e espécie com o trecho de onde tirou; nenhum campo é gravado sem uma pessoa", evento: nenhum }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties:
+                arquivo: { type: string, format: binary, description: "PDF até 10 MB ou foto (JPEG, PNG, WebP, GIF) no limite do provedor; o tipo sai dos bytes" }
+      responses:
+        "200":
+          description: A proposta; campo que não está no documento volta nulo (C3); RMI em centavos, zero vira nulo e CPF só dígitos (C5)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PropostaDocumentoInss" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Arquivo vazio, de outro tipo ou acima de 10 MB; ou a IA não leu por chave, crédito ou limite (C6), com o motivo
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemaLeituraInss" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: O provedor falhou ou respondeu fora do formato
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemaLeituraInss" }
   /v1/processos/{id}/contato:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -9494,7 +9609,7 @@ paths:
         - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusCliente" } }
         - { name: advogado, in: query, schema: { type: string, format: uuid } }
         - { name: estagiario, in: query, schema: { type: string, format: uuid } }
-        - { name: foco, in: query, description: "número do topo clicado: ativas = status diferente de concluído", schema: { type: string, enum: [ativas] } }
+        - { name: foco, in: query, description: "número do topo clicado: ativas = status diferente de concluído; audiencia = com audiência agendada; prazo = com tarefa de prazo fatal em aberto (spec 031, cenário 4)", schema: { type: string, enum: [ativas, audiencia, prazo] } }
         - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: porPagina, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 12 } }
       responses:
@@ -9569,16 +9684,18 @@ paths:
       x-agente-motivo: números da tela da equipe
       responses:
         "200":
-          description: Números do topo; audiência e prazo fatal chegam com os módulos donos
+          description: Números do topo
           content:
             application/json:
               schema:
                 type: object
-                required: [total, ativas, documentosPendentes]
+                required: [total, ativas, documentosPendentes, audienciaMarcada, prazosFatais]
                 properties:
                   total: { type: integer }
                   ativas: { type: integer, description: status diferente de concluído }
                   documentosPendentes: { type: integer, description: "soma dos itens de barema pendentes (spec 031, cenário 4)" }
+                  audienciaMarcada: { type: integer, description: "pastas com audiência agendada (spec 031, cenário 4)" }
+                  prazosFatais: { type: integer, description: "pastas com tarefa não concluída e prazo até 48 h à frente ou vencido (spec 045-A)" }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clientes/{id}:

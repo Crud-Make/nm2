@@ -261,6 +261,30 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.iniciado_em >= sqlc.arg(desde)::ti
 GROUP BY e.codigo
 ORDER BY vezes DESC, codigo;
 
+-- name: PrimeiraRespostaDoResumo :one
+-- Spec 052, cenário 1: do início do turno até a resposta, nos que responderam; sem nenhum, respondidos 0 e
+-- média e mediana 0, que o caso de uso não mostra.
+SELECT count(*) AS respondidos,
+       COALESCE(avg(extract(epoch FROM t.terminado_em - t.iniciado_em)), 0)::float8 AS media,
+       COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM t.terminado_em - t.iniciado_em)), 0)::float8 AS mediana
+FROM turnos_agente t
+WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.iniciado_em >= sqlc.arg(desde)::timestamptz
+  AND t.resultado = 'respondeu' AND t.terminado_em IS NOT NULL
+  AND (sqlc.narg(agente)::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM versoes_agente v
+       WHERE v.tenant_id = t.tenant_id AND v.id = t.versao_id AND v.agente_id = sqlc.narg(agente)::uuid));
+
+-- name: VetosPorVersao :many
+-- Spec 052, cenário 3: vetos dos turnos de cada versão, o mais comum primeiro; agente nulo = todos do tenant.
+SELECT v.agente_id, v.numero, e.codigo::text AS codigo, count(*) AS vezes
+FROM turnos_agente t
+JOIN versoes_agente v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id,
+     jsonb_array_elements_text(t.vetos) AS e (codigo)
+WHERE t.tenant_id = sqlc.arg(tenant_id)
+  AND (sqlc.narg(agente)::uuid IS NULL OR v.agente_id = sqlc.narg(agente)::uuid)
+GROUP BY v.agente_id, v.numero, e.codigo
+ORDER BY vezes DESC, codigo;
+
 -- name: FerramentasDoResumo :many
 -- Cenário 1: cada chamada conta uma vez em vezes; falhas = as vezes em que a mesma ferramenta devolveu erro ao modelo.
 WITH t AS (

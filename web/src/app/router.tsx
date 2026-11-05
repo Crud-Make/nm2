@@ -209,7 +209,7 @@ const financeiro = createRoute({
   path: "/financeiro",
   component: function RotaFinanceiro() {
     const { usuario } = financeiro.useRouteContext();
-    return <TelaDoFinanceiro admin={usuario.papel === "admin"} />;
+    return <TelaDoFinanceiro admin={usuario.papel === "admin"} euId={usuario.id} />;
   },
 });
 

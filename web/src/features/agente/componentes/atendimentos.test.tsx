@@ -104,6 +104,41 @@ describe("Aba Atendimentos: abas e resumo", () => {
   });
 });
 
+// spec 052, cenários 1, 2 e 4: 1ª resposta, acerto do material e o fallback "sem dado"
+describe("Resumo: 1ª resposta e acerto da base de conhecimento", () => {
+  it("mostra o tempo médio e a mediana até a 1ª resposta", async () => {
+    servidor.use(...criarHandlersDoAgente());
+    montar();
+    const resumo = await screen.findByRole("region", { name: "Últimos 30 dias" });
+    expect(within(resumo).getByText("Tempo até a 1ª resposta")).toBeTruthy();
+    expect(within(resumo).getByText("42 s")).toBeTruthy();
+    expect(within(resumo).getByText("mediana 38 s")).toBeTruthy();
+  });
+
+  it("mostra o acerto da base de conhecimento em %", async () => {
+    servidor.use(...criarHandlersDoAgente());
+    montar();
+    const resumo = await screen.findByRole("region", { name: "Últimos 30 dias" });
+    expect(within(resumo).getByText("Acerto da base de conhecimento")).toBeTruthy();
+    expect(within(resumo).getByText("75%")).toBeTruthy();
+  });
+
+  it("sem 1ª resposta nem consulta ao material no período, mostra 'sem dado'", async () => {
+    const resumo = {
+      dias: 30,
+      total: 1,
+      porResultado: { respondeu: 1, passou: 0, filtrado: 0, falhou: 0 },
+      vetos: [],
+      ferramentas: [],
+    };
+    servidor.use(...criarHandlersDosAtendimentos({ resumo }), ...criarHandlersDoAgente());
+    montar();
+    const regiao = await screen.findByRole("region", { name: "Últimos 30 dias" });
+    expect(within(regiao).getAllByText("sem dado")).toHaveLength(2);
+    expect(within(regiao).queryByText(/mediana/)).toBeNull();
+  });
+});
+
 describe("Lista de atendimentos", () => {
   it("lista mostra resultado, motivo, versão, vetos e contato removido", async () => {
     servidor.use(...criarHandlersDoAgente());

@@ -43,12 +43,12 @@ type ContatoFeito struct {
 	RegistradoEm  time.Time `json:"registradoEm"`
 }
 
-// PainelPosVenda é a aba "Pós-venda". Benefício e marco dependem dos recebimentos (038) e vêm null até a parte deles.
+// PainelPosVenda é a aba "Pós-venda"; benefício e marco leem os recebimentos (038).
 type PainelPosVenda struct {
 	Janela         int                    `json:"janela"`
 	Aniversarios   []Aniversario          `json:"aniversarios"`
-	Beneficio      []struct{}             `json:"beneficio"`
-	Marcos         []struct{}             `json:"marcos"`
+	Beneficio      []Beneficio            `json:"beneficio"`
+	Marcos         []Marco                `json:"marcos"`
 	SemNascimento  []ClienteSemNascimento `json:"semNascimento"`
 	JaFalamos      []ContatoFeito         `json:"jaFalamos"`
 	Contatos30d    int64                  `json:"contatos30Dias"`
@@ -74,6 +74,12 @@ func (m *Modulo) PosVenda(ctx context.Context, tenant pgtype.UUID, janela int) (
 		}
 	}
 	if p.Aniversarios, err = m.semRegistrados(ctx, q, tenant, p.Aniversarios); err != nil {
+		return PainelPosVenda{}, err
+	}
+	if p.Beneficio, err = beneficios(ctx, q, tenant, hoje); err != nil {
+		return PainelPosVenda{}, err
+	}
+	if p.Marcos, err = marcos(ctx, q, tenant, hoje, janela); err != nil {
 		return PainelPosVenda{}, err
 	}
 	if p.JaFalamos, err = ultimosContatos(ctx, q, tenant); err != nil {
@@ -106,10 +112,7 @@ func aniversarioNaJanela(c db.ClientesDoPosVendaRow, hoje time.Time, janela int)
 		ClienteID: c.ID.String(), Nome: c.Nome, Data: data.Format(time.DateOnly), Dias: dias,
 		Idade: data.Year() - nasc.Year(), Ocasiao: "aniversario:" + strconv.Itoa(data.Year()),
 	}
-	if c.ContatoID.Valid {
-		id := c.ContatoID.String()
-		a.ContatoID = &id
-	}
+	a.ContatoID = uuidOpcional(c.ContatoID)
 	return a, true
 }
 
@@ -126,17 +129,9 @@ func (m *Modulo) semRegistrados(ctx context.Context, q *db.Queries, tenant pgtyp
 	if len(as) == 0 {
 		return as, nil
 	}
-	ocasioes := make([]string, 0, len(as))
-	for _, a := range as {
-		ocasioes = append(ocasioes, a.Ocasiao)
-	}
-	feitas, err := q.OcasioesRegistradas(ctx, db.OcasioesRegistradasParams{TenantID: tenant, Ocasioes: ocasioes})
+	ja, err := registradas(ctx, q, tenant, as, func(a Aniversario) string { return a.Ocasiao })
 	if err != nil {
-		return nil, fmt.Errorf("ocasiões registradas: %w", err)
-	}
-	ja := make(map[string]bool, len(feitas))
-	for _, f := range feitas {
-		ja[f.ClienteID.String()+"|"+f.Ocasiao] = true
+		return nil, err
 	}
 	out := as[:0]
 	for _, a := range as {

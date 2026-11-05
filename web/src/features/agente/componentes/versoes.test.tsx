@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { VersaoAgente } from "../api/agentes";
 import { estadoInicial } from "../mocks/estado";
 import { criarHandlersDoAgente } from "../mocks/handlers";
+import { Comparacao } from "./comparacao-de-versoes";
 import { HistoricoDoPapel } from "./historico-do-papel";
 import { VersaoDasInstrucoes } from "./versao-das-instrucoes";
 
@@ -30,6 +31,7 @@ const versao = (numero: number, extra: Partial<VersaoAgente>): VersaoAgente => (
   instrucoes: "",
   palavras: [],
   criadaEm: "2026-10-01T12:00:00Z",
+  vetosPorTipo: [],
   ...extra,
 });
 
@@ -94,6 +96,41 @@ describe("Comparar com a anterior", () => {
     const [nova] = await abrirHistorico();
     fireEvent.click(within(nova).getByRole("button", { name: "Comparar com a anterior" }));
     expect(screen.getByText("Palavras do escritório: sem mudança.")).toBeTruthy();
+  });
+});
+
+// spec 052, cenário 3: contagem de veto por tipo, por versão, lado a lado
+describe("Vetos desta versão vs. da anterior", () => {
+  it("mostra a contagem por tipo, versão recente primeiro na ordem das colunas", () => {
+    const anterior = versao(1, { vetosPorTipo: [{ codigo: "promessa_juridica", vezes: 2 }] });
+    const atual = versao(2, {
+      vetosPorTipo: [
+        { codigo: "promessa_juridica", vezes: 1 },
+        { codigo: "repeticao", vezes: 3 },
+      ],
+    });
+    montar(<Comparacao anterior={anterior} versao={atual} />);
+    expect(screen.getByText("Vetos desta versão vs. da anterior")).toBeTruthy();
+    const linhaPromessa = screen.getByRole("row", { name: /prometia resultado/ });
+    expect(
+      within(linhaPromessa)
+        .getAllByRole("cell")
+        .map((c) => c.textContent),
+    ).toEqual(["2", "1"]);
+    const linhaRepeticao = screen.getByRole("row", { name: /repetiu/ });
+    expect(
+      within(linhaRepeticao)
+        .getAllByRole("cell")
+        .map((c) => c.textContent),
+    ).toEqual(["0", "3"]);
+  });
+
+  it("nenhuma versão teve veto: não mostra a tabela", () => {
+    const anterior = versao(1, { vetosPorTipo: [] });
+    const atual = versao(2, { vetosPorTipo: [] });
+    montar(<Comparacao anterior={anterior} versao={atual} />);
+    expect(screen.queryByText("Vetos desta versão vs. da anterior")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
   });
 });
 
