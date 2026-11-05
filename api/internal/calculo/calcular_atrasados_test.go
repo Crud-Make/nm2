@@ -254,3 +254,31 @@ func TestCalcularAtrasados_PeriodoLongo(t *testing.T) {
 		t.Errorf("planilha longa levou %v", d)
 	}
 }
+
+// Itens 8 e 9 da spec 035 (juros), números fechados à mão no comentário de cada linha.
+func TestJuros_Itens8e9(t *testing.T) {
+	zero := seriesFixas("0", "0", "0.5", "1412")
+	misto := seriesFixas("0.5", "1", "0.5", "1412")
+	casos := []struct {
+		nome        string
+		e           EntradaAtrasados
+		s           Series
+		corr, juros int64
+	}{
+		// Item 8: parcela 09/2021 vence 01/10/2021. INPC de nov = 1,005 → base 1005,00; SELIC dez e jan = 1,0201
+		// → corrigido 1025,2005 (correção 25,20). Citação 20/09: juros de out, nov e dez/2021 = 3 × 0,5% = 1,5%
+		// sobre 1005,00 = 15,075 → 15,08. Com a base do NM ONE (1025,2005) daria 15,38.
+		{"item 8 base corrigida até 30/11/2021", citado(atrasados("2021-09-05", "2022-01-15"), "2021-09-20"), misto, 2520, 1508},
+		// Item 9: parcela 04/2021, citação 30/06/2021 conta junho inteiro: jun a dez = 7 × 0,5% = 3,5% de 1000,00 = 35,00.
+		{"item 9 mês da citação inteiro", citado(atrasados("2021-04-05", "2022-01-15"), "2021-06-30"), zero, 0, 3500},
+		// Item 9, contraprova: citação 01/07/2021, jul a dez = 6 × 0,5% = 3% = 30,00.
+		{"item 9 citação no mês seguinte", citado(atrasados("2021-04-05", "2022-01-15"), "2021-07-01"), zero, 0, 3000},
+	}
+	for _, c := range casos {
+		comp := c.e.DIB.Format("2006-01")
+		p := parcelaDe(t, calcular(t, c.e, c.s), comp)
+		if p.CorrecaoCentavos != c.corr || p.JurosCentavos != c.juros {
+			t.Errorf("%s: correção %d, juros %d; quero %d e %d", c.nome, p.CorrecaoCentavos, p.JurosCentavos, c.corr, c.juros)
+		}
+	}
+}
