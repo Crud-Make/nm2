@@ -11,4 +11,5 @@ export const chaves = {
   clientes: (busca: string) => ["producao", "clientes", busca] as const,
   pasta: (id: string) => ["producao", "pasta", id] as const,
   processos: (busca: string) => ["producao", "processos", busca] as const,
+  normas: ["producao", "legislacao", "normas"] as const,
 };
