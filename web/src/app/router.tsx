@@ -33,6 +33,7 @@ import { rotasDoEmpresarial } from "./rotas-do-empresarial";
 import { entrevistaPublica, rotasDeEntrevistas } from "./rotas-de-entrevistas";
 import { LigacoesDoContato } from "./ligacoes-do-contato";
 import { rotasDoJuridico } from "./rotas-do-juridico";
+import { rotasDoClickNM } from "./rotas-do-clicknm";
 
 const inicio = createRoute({
   getParentRoute: () => autenticada,
@@ -249,6 +250,7 @@ export function criarRouter(queryClient: QueryClient) {
         ...rotasDoJuridico,
         ...rotasDoEmpresarial,
         ...rotasDeEntrevistas,
+        ...rotasDoClickNM,
       ]),
     ]),
     context: { queryClient },

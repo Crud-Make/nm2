@@ -240,3 +240,18 @@ describe("useTempoReal sem EventSource", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("useTempoReal no ClickNM", () => {
+  beforeEach(() => {
+    EventSourceFalso.abertos = [];
+    vi.stubGlobal("EventSource", EventSourceFalso);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("mudança no ClickNM relê só as consultas do ClickNM", () => {
+    const { fonte, chaves } = montar();
+    fonte.abrir();
+    fonte.avisar(JSON.stringify({ tipo: "clicknm.mudou.v1", listaId: "l1", espacoId: "e1" }));
+    expect(chaves()).toEqual([["clicknm"]]);
+  });
+});
