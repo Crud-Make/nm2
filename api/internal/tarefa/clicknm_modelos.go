@@ -51,7 +51,7 @@ func ListarModelos(ctx context.Context, b Transacional, tenant pgtype.UUID) ([]M
 	return modelos, nil
 }
 
-// SalvarModelo grava os status em vigor no nó como template novo; nome repetido é ErrRegraStatus (422).
+// SalvarModelo grava os status em vigor no nó como template novo; nome repetido é 422.
 func SalvarModelo(ctx context.Context, b Transacional, quem sessao.Identidade, nome, tipo string, donoID pgtype.UUID) (ModeloStatus, error) {
 	nome = strings.TrimSpace(nome)
 	if nome == "" || utf8.RuneCountInString(nome) > 60 {
@@ -60,7 +60,7 @@ func SalvarModelo(ctx context.Context, b Transacional, quem sessao.Identidade, n
 	m := ModeloStatus{Nome: nome}
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		n, err := carregarNo(ctx, q, leitorDa(quem), tipo, donoID)
+		n, err := carregarNo(ctx, q, quem, tipo, donoID)
 		if err != nil {
 			return err
 		}
@@ -70,7 +70,7 @@ func SalvarModelo(ctx context.Context, b Transacional, quem sessao.Identidade, n
 		}
 		id, err := q.CriarModeloStatus(ctx, db.CriarModeloStatusParams{TenantID: quem.TenantID, Nome: nome})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return &ErrRegraStatus{Titulo: tituloModeloRepetido}
+			return regra422(tituloModeloRepetido)
 		}
 		if err != nil {
 			return fmt.Errorf("criar modelo: %w", err)

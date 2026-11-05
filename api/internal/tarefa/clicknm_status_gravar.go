@@ -20,7 +20,7 @@ func (a ajuste) gravar(ctx context.Context) ([]StatusLista, error) {
 		var id pgtype.UUID
 		if s.ID != "" {
 			if err := id.Scan(s.ID); err != nil {
-				return nil, &ErrRegraStatus{Titulo: tituloStatusAlheio}
+				return nil, regra422(tituloStatusAlheio)
 			}
 		}
 		p.Ids = append(p.Ids, id)

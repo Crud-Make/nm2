@@ -13,7 +13,10 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-const tituloTrocaDeStatus = "Mover a lista muda os status dela; ajuste os status antes"
+const (
+	tituloTrocaDeStatus  = "Mover a lista muda os status dela"
+	detalheTrocaDeStatus = "A lista tem tarefas e herda os status da pasta: ajuste os status antes de trocá-la de pasta"
+)
 
 // EditarLista muda nome, cor, pasta (no mesmo espaço) e posição. Mudar de pasta sem próprios que troca o dono dos
 // status com tarefa na lista é 409: os status dela deixariam de valer.
@@ -91,7 +94,7 @@ func trocaDePasta(ctx context.Context, q *db.Queries, quem sessao.Identidade, l 
 		return fmt.Errorf("contar tarefas da lista: %w", err)
 	}
 	if len(n) > 0 {
-		return &ErrRegraClickNM{Status: http.StatusConflict, Titulo: tituloTrocaDeStatus}
+		return &ErrRegraClickNM{Status: http.StatusConflict, Titulo: tituloTrocaDeStatus, Detalhe: detalheTrocaDeStatus}
 	}
 	return nil
 }

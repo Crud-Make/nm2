@@ -1,12 +1,9 @@
 package tarefa
 
 import (
-	"encoding/json"
-	"errors"
 	"net/http"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
@@ -38,18 +35,19 @@ func RotasClickNMStatus(v sessao.Validador, b Transacional) []rota.Rota {
 	}
 }
 
-func noDoCaminho(w http.ResponseWriter, r *http.Request) (string, pgtype.UUID, bool) {
+// donoDoCaminho lê o {donoTipo} e o {id}; um ou outro inválido é 404, como o inexistente.
+func donoDoCaminho(w http.ResponseWriter, r *http.Request) (string, pgtype.UUID, bool) {
 	tipo, ok := tipoDoCaminho[r.PathValue("donoTipo")]
-	id, okID := idDoCaminho(w, r)
+	id, okID := noDoCaminho(w, r)
 	if okID && !ok {
-		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
+		sessao.Problema(w, http.StatusNotFound, tituloNoNaoEncontrado)
 	}
 	return tipo, id, ok && okID
 }
 
 func verStatusHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tipo, id, ok := noDoCaminho(w, r)
+		tipo, id, ok := donoDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -65,7 +63,7 @@ func verStatusHTTP(b Transacional) http.HandlerFunc {
 
 func ajustarStatusHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tipo, id, ok := noDoCaminho(w, r)
+		tipo, id, ok := donoDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -140,31 +138,4 @@ func lugarHTTP(b Transacional) http.HandlerFunc {
 		}
 		responder(w, http.StatusOK, t)
 	}
-}
-
-// falharClickNM responde 422 da regra (com faltam), 400 do pedido, 409 da corrida e cai no falhar do módulo.
-func falharClickNM(w http.ResponseWriter, r *http.Request, onde string, err error) {
-	if e, ok := errors.AsType[*ErrRegraStatus](err); ok {
-		problema422(w, e)
-		return
-	}
-	if errors.Is(err, ErrPedidoInvalido) {
-		sessao.Problema(w, http.StatusBadRequest, "Dados inválidos")
-		return
-	}
-	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && (pe.Code == "40001" || pe.Code == "40P01") {
-		sessao.Problema(w, http.StatusConflict, "A tarefa mudou ao mesmo tempo; tente de novo")
-		return
-	}
-	falhar(w, r, onde, err)
-}
-
-func problema422(w http.ResponseWriter, e *ErrRegraStatus) {
-	corpo := map[string]any{"type": "about:blank", "title": e.Titulo, "status": http.StatusUnprocessableEntity}
-	if len(e.Faltam) > 0 {
-		corpo["faltam"] = e.Faltam
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(http.StatusUnprocessableEntity)
-	_ = json.NewEncoder(w).Encode(corpo) // cliente que já foi embora
 }
