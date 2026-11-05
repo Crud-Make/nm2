@@ -20,6 +20,9 @@ var ErrPedidoInvalido = errors.New("pedido de tarefa do agente inválido")
 // ErrPedidoInvalido, e nada é gravado.
 var ErrForaDoExpediente = fmt.Errorf("%w: fora do horário de atendimento", ErrPedidoInvalido)
 
+// ErrSemExpediente é o pedido com hora sem a conferência do expediente ligada: erro de quem chama, não do horário.
+var ErrSemExpediente = fmt.Errorf("%w: conferência do expediente não ligada", ErrPedidoInvalido)
+
 // Expediente confere o horário de atendimento do escritório; a agenda (spec 047) é a dona e implementa.
 type Expediente interface {
 	NoExpediente(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, inicio time.Time, duracaoMin int) (bool, error)
@@ -83,7 +86,7 @@ func noExpediente(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, p Pedido) 
 		return nil
 	}
 	if p.Expediente == nil {
-		return ErrForaDoExpediente
+		return ErrSemExpediente
 	}
 	cabe, err := p.Expediente.NoExpediente(ctx, tx, tenant, p.Inicio.Time, int(p.DuracaoMin.Int32))
 	if err != nil {

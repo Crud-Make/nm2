@@ -133,10 +133,13 @@ func TestCriarPeloAgente_Evento(t *testing.T) {
 	if tr, errVer := Ver(ctx, m.pool, m.tenant["a"], id); err != nil || errVer != nil || tr.Tipo != "ligacao" || tr.Inicio == nil || tr.DuracaoMin == nil || *tr.DuracaoMin != 30 {
 		t.Fatalf("agente marca ligação = %v %v %+v", err, errVer, tr)
 	}
-	for nome, fora := range map[string]Pedido{"3h da manhã": comInicio(p, "fora:1", 3), "sem expediente": semExpediente(p, "fora:2")} {
-		err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error { _, _, err := CriarPeloAgente(ctx, tx, m.tenant["a"], fora); return err })
-		if !errors.Is(err, ErrForaDoExpediente) || !errors.Is(err, ErrPedidoInvalido) {
-			t.Errorf("agente marca %s = %v, quero ErrForaDoExpediente", nome, err)
+	for nome, c := range map[string]struct {
+		p    Pedido
+		erro error
+	}{"3h da manhã": {comInicio(p, "fora:1", 3), ErrForaDoExpediente}, "sem expediente": {semExpediente(p, "fora:2"), ErrSemExpediente}} {
+		err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error { _, _, err := CriarPeloAgente(ctx, tx, m.tenant["a"], c.p); return err })
+		if !errors.Is(err, c.erro) || !errors.Is(err, ErrPedidoInvalido) {
+			t.Errorf("agente marca %s = %v, quero %v", nome, err, c.erro)
 		}
 	}
 	var n int

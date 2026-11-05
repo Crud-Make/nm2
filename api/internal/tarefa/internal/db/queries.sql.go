@@ -351,15 +351,15 @@ UPDATE tarefas t SET
     responsavel_id = CASE WHEN $4::boolean THEN $5 ELSE t.responsavel_id END,
     prazo          = CASE WHEN $6::boolean THEN $7 ELSE t.prazo END,
     tipo           = coalesce($8, t.tipo),
-    -- Spec 051, decisão 2: início novo numa tarefa sem duração ganha os 30 min padrão (como no POST).
+    -- Spec 051, decisão 2: início novo numa tarefa sem duração ganha a duração padrão do caso de uso (duracaoPadrao, como no POST).
     duracao_min    = coalesce($9, t.duracao_min,
-                              CASE WHEN $10::timestamptz IS NOT NULL THEN 30 END),
-    inicio         = CASE WHEN $11::boolean THEN $10 ELSE t.inicio END,
-    contato_id     = CASE WHEN $12::boolean THEN $13 ELSE t.contato_id END,
-    link_reuniao   = CASE WHEN $14::boolean THEN $15 ELSE t.link_reuniao END,
+                              CASE WHEN $10::timestamptz IS NOT NULL THEN $11::int END),
+    inicio         = CASE WHEN $12::boolean THEN $10 ELSE t.inicio END,
+    contato_id     = CASE WHEN $13::boolean THEN $14 ELSE t.contato_id END,
+    link_reuniao   = CASE WHEN $15::boolean THEN $16 ELSE t.link_reuniao END,
     atualizada_em  = now()
 FROM (SELECT a.tenant_id, a.id, a.responsavel_id FROM tarefas a
-      WHERE a.tenant_id = $16 AND a.id = $17 FOR UPDATE) antes
+      WHERE a.tenant_id = $17 AND a.id = $18 FOR UPDATE) antes
 WHERE t.tenant_id = antes.tenant_id AND t.id = antes.id
 RETURNING t.id, antes.responsavel_id AS responsavel_anterior, t.responsavel_id
 `
@@ -375,6 +375,7 @@ type EditarTarefaParams struct {
 	Tipo             pgtype.Text
 	DuracaoMin       pgtype.Int4
 	Inicio           pgtype.Timestamptz
+	DuracaoPadrao    int32
 	MudarInicio      bool
 	MudarContato     bool
 	ContatoID        pgtype.UUID
@@ -404,6 +405,7 @@ func (q *Queries) EditarTarefa(ctx context.Context, arg EditarTarefaParams) (Edi
 		arg.Tipo,
 		arg.DuracaoMin,
 		arg.Inicio,
+		arg.DuracaoPadrao,
 		arg.MudarInicio,
 		arg.MudarContato,
 		arg.ContatoID,
