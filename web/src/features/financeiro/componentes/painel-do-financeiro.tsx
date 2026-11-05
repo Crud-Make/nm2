@@ -7,6 +7,7 @@ import { usePainelFinanceiro, type Periodo } from "../api/painel";
 import { dataBr } from "../formatacao";
 import { AgendaDoMes } from "./agenda-do-mes";
 import { NumerosDoPainel } from "./numeros-do-painel";
+import { RecebiveisDaSemana } from "./recebiveis-da-semana";
 import { SerieDoPainel } from "./serie-do-painel";
 
 const PERIODOS: { valor: Periodo; rotulo: string }[] = [
@@ -71,6 +72,7 @@ function Conteudo({ periodo }: { periodo: Periodo }) {
         <h3 className="text-sm font-medium">Entrou e previsto</h3>
         <SerieDoPainel serie={dados.serie} />
       </section>
+      <RecebiveisDaSemana />
     </div>
   );
 }

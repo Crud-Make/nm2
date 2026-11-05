@@ -2,12 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { painelVazio } from "../mocks/painel";
+import { painelVazio, semanaVazia } from "../mocks/painel";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 
 import { TelaDoFinanceiro } from "./tela-do-financeiro";
 
-const servidor = setupServer(painelVazio);
+const servidor = setupServer(painelVazio, semanaVazia);
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());

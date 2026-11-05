@@ -20,3 +20,8 @@ export const painelZerado: PainelFinanceiro = {
 export const painelVazio = http.get("*/v1/financeiro/painel", () =>
   HttpResponse.json(painelZerado),
 );
+
+// recebíveis da semana sem parcela, montados junto com o painel
+export const semanaVazia = http.get("*/v1/parcelas", () =>
+  HttpResponse.json({ itens: [], total: 0 }),
+);

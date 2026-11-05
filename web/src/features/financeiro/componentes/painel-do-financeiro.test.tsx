@@ -54,6 +54,7 @@ function responder(corpo: PainelFinanceiro, periodos: string[] = []) {
       periodos.push(new URL(request.url).searchParams.get("periodo") ?? "");
       return HttpResponse.json(corpo);
     }),
+    http.get("*/v1/parcelas", () => HttpResponse.json({ itens: [], total: 0 })),
   );
 }
 
