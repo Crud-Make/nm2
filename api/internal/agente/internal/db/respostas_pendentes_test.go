@@ -104,8 +104,8 @@ func TestRascunhoIsoladoPorTenant(t *testing.T) {
 	if n, err := q.MarcarTurnoRespondido(t.Context(), db.MarcarTurnoRespondidoParams{TenantID: b, ID: r.TurnoID}); err != nil || n != 0 {
 		t.Fatalf("B marca o turno do A: %d %v", n, err)
 	}
-	if _, err := q.DefinirModoAssistido(t.Context(), db.DefinirModoAssistidoParams{TenantID: b, Papel: "atendimento", ModoAssistido: true}); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("B sem papel liga o modo: %v", err)
+	if _, err := q.DefinirModoAssistido(t.Context(), db.DefinirModoAssistidoParams{TenantID: b, ID: r.ID, ModoAssistido: true}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("B liga o modo com id alheio: %v", err)
 	}
 }
 

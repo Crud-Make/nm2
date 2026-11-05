@@ -693,19 +693,19 @@ func (q *Queries) CriarRascunhoPendente(ctx context.Context, arg CriarRascunhoPe
 
 const definirModoAssistido = `-- name: DefinirModoAssistido :one
 UPDATE agentes SET modo_assistido = $1
-WHERE tenant_id = $2 AND papel = $3
+WHERE tenant_id = $2 AND id = $3
 RETURNING modo_assistido
 `
 
 type DefinirModoAssistidoParams struct {
 	ModoAssistido bool
 	TenantID      pgtype.UUID
-	Papel         string
+	ID            pgtype.UUID
 }
 
-// Spec 053, cenário 8: liga ou desliga para todo o atendimento do papel; sem linha, o papel não existe (404).
+// Spec 053, cenário 8: liga ou desliga para todo o atendimento do agente; sem linha, não é agente do tenant (404).
 func (q *Queries) DefinirModoAssistido(ctx context.Context, arg DefinirModoAssistidoParams) (bool, error) {
-	row := q.db.QueryRow(ctx, definirModoAssistido, arg.ModoAssistido, arg.TenantID, arg.Papel)
+	row := q.db.QueryRow(ctx, definirModoAssistido, arg.ModoAssistido, arg.TenantID, arg.ID)
 	var modo_assistido bool
 	err := row.Scan(&modo_assistido)
 	return modo_assistido, err

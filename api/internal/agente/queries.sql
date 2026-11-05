@@ -593,9 +593,9 @@ VALUES (sqlc.arg(tenant_id), sqlc.arg(conversa_id), sqlc.arg(turno_id), sqlc.nar
 ON CONFLICT (tenant_id, turno_id) DO NOTHING;
 
 -- name: DefinirModoAssistido :one
--- Spec 053, cenário 8: liga ou desliga para todo o atendimento do papel; sem linha, o papel não existe (404).
+-- Spec 053, cenário 8: liga ou desliga para todo o atendimento do agente; sem linha, não é agente do tenant (404).
 UPDATE agentes SET modo_assistido = @modo_assistido
-WHERE tenant_id = @tenant_id AND papel = @papel
+WHERE tenant_id = @tenant_id AND id = @id
 RETURNING modo_assistido;
 
 -- name: DescartarPendenteDaConversa :execrows
