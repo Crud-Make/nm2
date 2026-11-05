@@ -17,7 +17,7 @@ import (
 var qualificacao = []string{"cliente_cpf_cnpj", "cliente_rg", "cliente_endereco", "cliente_cep", "cliente_estado_civil", "cliente_profissao"}
 
 // valoresDaPasta lê cliente e processo com o tenant da sessão e monta o valor de cada marcador (spec 034, cenário 5).
-// processo_vara e testemunhas_lista não têm origem no NM 2.0 e ficam [marcador].
+// processo_vara e testemunhas_lista vêm da audiência (valoresDaAudiencia); sem ela ficam [marcador].
 func valoresDaPasta(ctx context.Context, b Banco, nomes Nomes, tenantID pgtype.UUID, p Pedido, agora time.Time) (map[string]string, error) {
 	v := map[string]string{"data_hoje": DataPorExtenso(processo.HojeSP(agora))}
 	advogado := p.AutorID

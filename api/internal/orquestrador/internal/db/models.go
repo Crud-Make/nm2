@@ -601,6 +601,7 @@ type DocumentoProducao struct {
 	ChaveIdempotencia pgtype.Text
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
+	AudienciaID       pgtype.UUID
 }
 
 type EntregasWebhook struct {

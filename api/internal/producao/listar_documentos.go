@@ -13,12 +13,12 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/producao/internal/db"
 )
 
-// FiltrosDocumentos são os da URL; Tipo vazio = as duas abas.
+// FiltrosDocumentos são os da URL; Tipo vazio = as duas abas. AudienciaID lista os da aba Documentos da audiência.
 type FiltrosDocumentos struct {
-	Tipo      string
-	ClienteID pgtype.UUID
-	Cursor    string
-	PorPagina int32
+	Tipo                   string
+	ClienteID, AudienciaID pgtype.UUID
+	Cursor                 string
+	PorPagina              int32
 }
 
 // PaginaDocumentos é a resposta da lista; ProximoCursor vazio na última página.
@@ -34,7 +34,7 @@ func ListarDocumentos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filt
 		return PaginaDocumentos{}, err
 	}
 	linhas, err := db.New(b).ListarDocumentos(ctx, db.ListarDocumentosParams{
-		TenantID: tenantID, Tipo: textoOuNulo(f.Tipo), ClienteID: f.ClienteID,
+		TenantID: tenantID, Tipo: textoOuNulo(f.Tipo), ClienteID: f.ClienteID, AudienciaID: f.AudienciaID,
 		CursorAtualizadoEm: em, CursorID: id, Limite: f.PorPagina + 1,
 	})
 	if err != nil {
@@ -49,7 +49,8 @@ func ListarDocumentos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filt
 		}
 		d := Documento{
 			ID: l.ID.String(), ModeloID: idOuVazio(l.ModeloID), Tipo: l.Tipo, Nome: l.Nome, Status: l.Status,
-			Versao: l.Versao, MovimentacaoID: idOuVazio(l.MovimentacaoID), CriadoEm: l.CriadoEm.Time, AtualizadoEm: l.AtualizadoEm.Time,
+			Versao: l.Versao, MovimentacaoID: idOuVazio(l.MovimentacaoID), AudienciaID: idOuVazio(l.AudienciaID),
+			CriadoEm: l.CriadoEm.Time, AtualizadoEm: l.AtualizadoEm.Time,
 		}
 		ligacoes(&d, l.ClienteID, l.ClienteNome, l.ProcessoID, l.ProcessoNumero)
 		p.Itens = append(p.Itens, d)
@@ -61,7 +62,8 @@ func ListarDocumentos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filt
 func filtrosDaURL(r *http.Request) (FiltrosDocumentos, bool) {
 	u := r.URL.Query()
 	f := FiltrosDocumentos{Tipo: u.Get("tipo"), Cursor: u.Get("cursor"), PorPagina: 20}
-	if (f.Tipo != "" && !tipos[f.Tipo]) || len(f.Cursor) > 200 || !uuidOpcional(u.Get("clienteId"), &f.ClienteID) {
+	if (f.Tipo != "" && !tipos[f.Tipo]) || len(f.Cursor) > 200 || !uuidOpcional(u.Get("clienteId"), &f.ClienteID) ||
+		!uuidOpcional(u.Get("audienciaId"), &f.AudienciaID) {
 		return f, false
 	}
 	if s := u.Get("porPagina"); s != "" {
