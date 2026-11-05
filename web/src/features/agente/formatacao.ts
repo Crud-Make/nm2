@@ -58,6 +58,21 @@ export const contarCaracteres = (texto: string) => Array.from(texto).length;
 const numero = new Intl.NumberFormat("pt-BR");
 export const formatarNumero = (valor: number) => numero.format(valor);
 
+// sem base de cálculo no período o servidor omite o campo: a tela diz "sem dado", nunca 0 (spec 052)
+export const SEM_DADO = "sem dado";
+
+export function formatarSegundos(valor: number | undefined): string {
+  if (valor === undefined) return SEM_DADO;
+  const total = Math.round(valor);
+  if (total < 60) return `${total} s`;
+  const minutos = Math.floor(total / 60);
+  const resto = total % 60;
+  return resto === 0 ? `${numero.format(minutos)} min` : `${numero.format(minutos)} min ${resto} s`;
+}
+
+export const formatarPercentual = (valor: number | undefined): string =>
+  valor === undefined ? SEM_DADO : `${Math.round(valor)}%`;
+
 const dataHora = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
   month: "2-digit",

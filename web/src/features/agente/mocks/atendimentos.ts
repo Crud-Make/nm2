@@ -57,6 +57,10 @@ export const RESUMO_DE_EXEMPLO: ResumoAtendimentos = {
     { nome: "responder_cliente", vezes: 1, falhas: 0 },
     { nome: "passar_ao_humano", vezes: 1, falhas: 0 },
   ],
+  // spec 052, cenários 1 e 2: números de exemplo com cara de exemplo, não redondos
+  primeiraRespostaMedioSegundos: 42,
+  primeiraRespostaMedianaSegundos: 38,
+  conhecimentoPctBom: 75,
 };
 
 // a lista não leva as mensagens: só o detalhe
