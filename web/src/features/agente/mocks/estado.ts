@@ -150,7 +150,14 @@ export function salvarRascunho(
   }
   const criadaEm = new Date().toISOString();
   const numero = proximoNumero(estado);
-  estado.versoes.unshift({ numero, status: "rascunho", criadaEm, criadaPor: quem, vetosPorTipo: [], ...corpo });
+  estado.versoes.unshift({
+    numero,
+    status: "rascunho",
+    criadaEm,
+    criadaPor: quem,
+    vetosPorTipo: [],
+    ...corpo,
+  });
 }
 
 // publica o rascunho: a anterior vira superada (o servidor faz isso numa transação)
