@@ -9,9 +9,9 @@
  * escurece. Tudo no navegador, pixel a pixel, sem mandar a foto para fora.
  */
 
-import { aplicarFiltro, contexto } from "./filtro";
+import { aplicarFiltro, contexto, type FiltroDoScanner } from "./filtro";
 
-export type FiltroDoScanner = "documento" | "colorido" | "pb";
+export type { FiltroDoScanner };
 export type Rotacao = 0 | 90 | 180 | 270;
 
 /**

@@ -1,4 +1,4 @@
-import type { FiltroDoScanner } from "./imagem";
+export type FiltroDoScanner = "documento" | "colorido" | "pb";
 
 /** Leitura de vetor com índice já conferido pelo laço. */
 const ler = (a: ArrayLike<number>, i: number): number => a[i] ?? 0;
