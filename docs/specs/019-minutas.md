@@ -52,6 +52,8 @@ Funções do plano Individual I trazidas como padrão proposto (o Thiago corta o
     o documento la"). O MinutoNM é um sistema à parte, ligado ao fluxo do NM 2.0: o caso do cliente chega pronto, mas
     **quem pede a minuta é sempre o advogado**. O agente de atendimento não gera minuta, nem sozinho nem por ferramenta;
     continua só lendo (modelos, documentos, minutas) para responder sobre o andamento.
+    **Atualização (Thiago, 05/11/2026: "essa feature não vai ser usada por agentes, somente pra criar as coisas lá com IA,
+    documentos"):** nenhum agente lê o MinutoNM; as rotas de leitura passam a `x-agente: nao` (fechamento na spec 056, parte 0).
 19. **Chave de IA própria** (Thiago, 26/10/2026: "o minuta vai ter api separada pra gerar os documentos", resposta
     "Chave de IA própria"). A geração, a sugestão e o lote usam `MINUTAS_ANTHROPIC_API_KEY`, separada da chave do agente
     de atendimento (`ANTHROPIC_API_KEY`, decisão 010), para medir e limitar o custo à parte. Sem ela, a minuta fica

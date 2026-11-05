@@ -7806,7 +7806,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ler_modelos_peca, autonomia: executar, descricao: "Lista os modelos de peça do escritório para escolher o da minuta", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 019, item 11)"
       responses:
         "200":
           description: Modelos ativos, o mais novo primeiro
@@ -7915,7 +7916,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ler_documentos_minuta, autonomia: executar, descricao: "Lista os PDFs do processo do cliente e se o texto já foi lido", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 019, item 11)"
       responses:
         "200":
           description: Documentos, o mais novo primeiro
@@ -7971,7 +7973,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: listar_minutas, autonomia: executar, descricao: "Lista as minutas do cliente ou do escritório, com o estado", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 019, item 11)"
       parameters:
         - { name: contatoId, in: query, schema: { type: string, format: uuid } }
         - { name: cursor, in: query, description: opaco, devolvido em proximoCursor, schema: { type: string } }
@@ -8045,7 +8048,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ler_minuta, autonomia: executar, descricao: "Lê a minuta e o conteúdo da versão atual", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 019, item 11)"
       responses:
         "200":
           description: Minuta
@@ -8327,7 +8331,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ler_habilidades, autonomia: executar, descricao: "Lê as orientações do escritório que entram nas minutas", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 019, item 11)"
       responses:
         "200":
           description: Lista
@@ -8528,7 +8533,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ler_lote, autonomia: executar, descricao: "Lê o lote de minutas e o estado de cada uma", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 019, item 11)"
       responses:
         "200":
           description: Lote
