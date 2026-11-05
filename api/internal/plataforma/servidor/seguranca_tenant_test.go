@@ -91,10 +91,13 @@ var fabricas = map[string]fabrica{
 	"/v1/conversas/{id}/retorno":          conversaDoB,
 	"/v1/conversas/{id}/retorno/cancelar": conversaDoB,
 	// Consulta à equipe do B: listar, abrir, responder, atualizar e fechar dão 404 antes de olhar o corpo (spec 021).
-	"/v1/conversas/{id}/consultas": conversaDoB,
-	"/v1/consultas/{id}/responder": consultaDoB,
-	"/v1/consultas/{id}/atualizar": consultaDoB,
-	"/v1/consultas/{id}/fechar":    consultaDoB,
+	// Spec 053: o rascunho do agente na conversa do B dá 404 antes de ler o corpo ou enviar.
+	"/v1/conversas/{id}/rascunho-do-agente":        conversaDoB,
+	"/v1/conversas/{id}/rascunho-do-agente/enviar": conversaDoB,
+	"/v1/conversas/{id}/consultas":                 conversaDoB,
+	"/v1/consultas/{id}/responder":                 consultaDoB,
+	"/v1/consultas/{id}/atualizar":                 consultaDoB,
+	"/v1/consultas/{id}/fechar":                    consultaDoB,
 	// Template do B: apagar dá 404 antes de chamar a Meta; enviar template em conversa do B dá 404 antes do corpo.
 	"/v1/templates/{id}":                    templateDoB,
 	"/v1/conversas/{id}/mensagens/template": conversaDoB,
@@ -157,6 +160,7 @@ var fabricas = map[string]fabrica{
 	"/v1/agentes/{papel}/arquivar":                  agenteCriadoDoB,
 	"/v1/agentes/{papel}/numeros":                   agenteCriadoDoB,
 	"/v1/agentes/{papel}/ligado":                    agenteCriadoDoB,
+	"/v1/agentes/{papel}/modo-assistido":            agenteCriadoDoB,
 	"/v1/agentes/{papel}/testar":                    agenteCriadoDoB,
 	"/v1/agentes/{papel}/rascunho":                  agenteCriadoDoB,
 	"/v1/agentes/{papel}/publicar":                  agenteCriadoDoB,
