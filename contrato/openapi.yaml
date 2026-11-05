@@ -1268,7 +1268,7 @@ components:
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente, tarefa_fatal, tarefa_urgente_parada] }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente, tarefa_fatal, tarefa_urgente_parada, minuta_pronta] }
         gravidade: { type: string, enum: [informacao, atencao, critico] }
         titulo: { type: string }
         corpo: { type: string }
