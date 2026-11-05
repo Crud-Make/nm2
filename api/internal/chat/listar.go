@@ -29,6 +29,7 @@ type Conversa struct {
 	Silenciado     bool            `json:"silenciado"`
 	Admin          bool            `json:"admin"`
 	NaoLidas       int64           `json:"naoLidas"`
+	TemCapa        bool            `json:"temCapa"`
 	UltimaMensagem *UltimaMensagem `json:"ultimaMensagem,omitempty"`
 	CriadaEm       time.Time       `json:"criadaEm"`
 	AtualizadaEm   time.Time       `json:"atualizadaEm"`
@@ -99,7 +100,8 @@ func conversaDe(l db.ConversasDoUsuarioRow, nomeDoOutro string) Conversa {
 		ID: l.ID.String(), Tipo: l.Tipo, Nome: nomeExibido(l.Tipo, l.Nome.String, nomeDoOutro), Descricao: l.Descricao.String,
 		Publico: l.Publico, Prioridade: l.Prioridade, ClienteID: idOuVazio(l.ClienteID), ProcessoID: idOuVazio(l.ProcessoID),
 		OutroUsuarioID: idOuVazio(l.OutroUsuarioID), EncerraEm: instante(l.EncerraEm), Arquivada: l.Arquivada,
-		Silenciado: l.Silenciado, Admin: l.Admin, NaoLidas: l.NaoLidas, CriadaEm: l.CriadaEm.Time, AtualizadaEm: l.AtualizadaEm.Time,
+		Silenciado: l.Silenciado, Admin: l.Admin, NaoLidas: l.NaoLidas, TemCapa: l.TemCapa,
+		CriadaEm: l.CriadaEm.Time, AtualizadaEm: l.AtualizadaEm.Time,
 	}
 	if l.UltimaID.Valid {
 		c.UltimaMensagem = &UltimaMensagem{ID: l.UltimaID.String(), Texto: l.UltimaTexto, Tipo: l.UltimaTipo,
