@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -60,3 +61,12 @@ func converterVoz(ctx context.Context, canal string, entrada []byte) ([]byte, st
 	}
 	return convertido, saida.mime, nil
 }
+
+// ConverterVoz passa a gravação do navegador para m4a/aac, que toca em todo navegador (spec 041, item 12).
+// Roda fora de transação: o ffmpeg leva segundos e tem o próprio prazo (tempoConversao).
+func (m *Modulo) ConverterVoz(ctx context.Context, dados []byte) ([]byte, string, error) {
+	return converterVoz(ctx, CanalInstagram, dados)
+}
+
+// EhGravacao diz se o tipo detectado é um contêiner que o navegador grava (webm, mp4, ogg, wav, mp3).
+func EhGravacao(mime string) bool { return slices.Contains(entradasVoz, mime) }

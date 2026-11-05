@@ -71,6 +71,75 @@ func (q *Queries) AbrirDireta(ctx context.Context, arg AbrirDiretaParams) (Abrir
 	return i, err
 }
 
+const anexoDoParticipante = `-- name: AnexoDoParticipante :one
+SELECT a.caminho FROM chat_anexos a
+JOIN chat_mensagens m ON m.tenant_id = a.tenant_id AND m.id = a.mensagem_id
+JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = $1
+WHERE a.tenant_id = $2 AND a.id = $3
+`
+
+type AnexoDoParticipanteParams struct {
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+// Baixar anexo: só quem participa da conversa da mensagem acha a linha; de fora ou de outro tenant, 404.
+func (q *Queries) AnexoDoParticipante(ctx context.Context, arg AnexoDoParticipanteParams) (string, error) {
+	row := q.db.QueryRow(ctx, anexoDoParticipante, arg.UsuarioID, arg.TenantID, arg.ID)
+	var caminho string
+	err := row.Scan(&caminho)
+	return caminho, err
+}
+
+const anexosDasMensagens = `-- name: AnexosDasMensagens :many
+SELECT id, mensagem_id, nome_arquivo, mime, tamanho, duracao_segundos FROM chat_anexos
+WHERE tenant_id = $1 AND mensagem_id = ANY($2::uuid[])
+ORDER BY mensagem_id, criado_em, id
+`
+
+type AnexosDasMensagensParams struct {
+	TenantID  pgtype.UUID
+	Mensagens []pgtype.UUID
+}
+
+type AnexosDasMensagensRow struct {
+	ID              pgtype.UUID
+	MensagemID      pgtype.UUID
+	NomeArquivo     string
+	Mime            string
+	Tamanho         int64
+	DuracaoSegundos pgtype.Int4
+}
+
+// Os anexos da página de mensagens numa consulta só, pelo índice (tenant_id, mensagem_id).
+func (q *Queries) AnexosDasMensagens(ctx context.Context, arg AnexosDasMensagensParams) ([]AnexosDasMensagensRow, error) {
+	rows, err := q.db.Query(ctx, anexosDasMensagens, arg.TenantID, arg.Mensagens)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AnexosDasMensagensRow
+	for rows.Next() {
+		var i AnexosDasMensagensRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MensagemID,
+			&i.NomeArquivo,
+			&i.Mime,
+			&i.Tamanho,
+			&i.DuracaoSegundos,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const arquivarConversa = `-- name: ArquivarConversa :exec
 UPDATE chat_conversas SET arquivada_em = coalesce(arquivada_em, now()), atualizada_em = now()
 WHERE tenant_id = $1 AND id = $2
@@ -300,6 +369,37 @@ func (q *Queries) CriarConversa(ctx context.Context, arg CriarConversaParams) (p
 	return id, err
 }
 
+const gravarAnexo = `-- name: GravarAnexo :exec
+INSERT INTO chat_anexos (tenant_id, mensagem_id, caminho, nome_arquivo, mime, tamanho, duracao_segundos, sha256)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type GravarAnexoParams struct {
+	TenantID        pgtype.UUID
+	MensagemID      pgtype.UUID
+	Caminho         string
+	NomeArquivo     string
+	Mime            string
+	Tamanho         int64
+	DuracaoSegundos pgtype.Int4
+	Sha256          string
+}
+
+// Item 12: o arquivo fica no midia (caminho = id da mídia avulsa); aqui só os metadados, na transação da mensagem.
+func (q *Queries) GravarAnexo(ctx context.Context, arg GravarAnexoParams) error {
+	_, err := q.db.Exec(ctx, gravarAnexo,
+		arg.TenantID,
+		arg.MensagemID,
+		arg.Caminho,
+		arg.NomeArquivo,
+		arg.Mime,
+		arg.Tamanho,
+		arg.DuracaoSegundos,
+		arg.Sha256,
+	)
+	return err
+}
+
 const gravarCapa = `-- name: GravarCapa :exec
 UPDATE chat_conversas SET capa_midia = $1, atualizada_em = now() WHERE tenant_id = $2 AND id = $3
 `
@@ -317,8 +417,8 @@ func (q *Queries) GravarCapa(ctx context.Context, arg GravarCapaParams) error {
 
 const gravarMensagem = `-- name: GravarMensagem :one
 INSERT INTO chat_mensagens (tenant_id, conversa_id, autor_id, texto, tipo, resposta_a_id, mencionados, id_cliente)
-VALUES ($1, $2, $3, $4, 'texto', $5, $6::uuid[],
-        $7)
+VALUES ($1, $2, $3, $4, $5, $6, $7::uuid[],
+        $8)
 ON CONFLICT (tenant_id, autor_id, id_cliente) DO UPDATE SET id_cliente = EXCLUDED.id_cliente
 RETURNING id, conversa_id, (xmax = 0)::boolean AS criada
 `
@@ -328,6 +428,7 @@ type GravarMensagemParams struct {
 	ConversaID  pgtype.UUID
 	AutorID     pgtype.UUID
 	Texto       string
+	Tipo        string
 	RespostaAID pgtype.UUID
 	Mencionados []pgtype.UUID
 	IDCliente   pgtype.UUID
@@ -346,6 +447,7 @@ func (q *Queries) GravarMensagem(ctx context.Context, arg GravarMensagemParams) 
 		arg.ConversaID,
 		arg.AutorID,
 		arg.Texto,
+		arg.Tipo,
 		arg.RespostaAID,
 		arg.Mencionados,
 		arg.IDCliente,

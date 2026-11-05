@@ -83,7 +83,7 @@ ON CONFLICT DO NOTHING;
 -- name: GravarMensagem :one
 -- Repetição: o mesmo (autor, id_cliente) devolve a mensagem já gravada; criada separa a nova (cenário "Repetição").
 INSERT INTO chat_mensagens (tenant_id, conversa_id, autor_id, texto, tipo, resposta_a_id, mencionados, id_cliente)
-VALUES (@tenant_id, @conversa_id, @autor_id, @texto, 'texto', sqlc.narg(resposta_a_id), @mencionados::uuid[],
+VALUES (@tenant_id, @conversa_id, @autor_id, @texto, @tipo, sqlc.narg(resposta_a_id), @mencionados::uuid[],
         @id_cliente)
 ON CONFLICT (tenant_id, autor_id, id_cliente) DO UPDATE SET id_cliente = EXCLUDED.id_cliente
 RETURNING id, conversa_id, (xmax = 0)::boolean AS criada;
@@ -181,3 +181,21 @@ FOR UPDATE OF c;
 
 -- name: GravarCapa :exec
 UPDATE chat_conversas SET capa_midia = @capa_midia, atualizada_em = now() WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: GravarAnexo :exec
+-- Item 12: o arquivo fica no midia (caminho = id da mídia avulsa); aqui só os metadados, na transação da mensagem.
+INSERT INTO chat_anexos (tenant_id, mensagem_id, caminho, nome_arquivo, mime, tamanho, duracao_segundos, sha256)
+VALUES (@tenant_id, @mensagem_id, @caminho, @nome_arquivo, @mime, @tamanho, sqlc.narg(duracao_segundos), @sha256);
+
+-- name: AnexosDasMensagens :many
+-- Os anexos da página de mensagens numa consulta só, pelo índice (tenant_id, mensagem_id).
+SELECT id, mensagem_id, nome_arquivo, mime, tamanho, duracao_segundos FROM chat_anexos
+WHERE tenant_id = @tenant_id AND mensagem_id = ANY(@mensagens::uuid[])
+ORDER BY mensagem_id, criado_em, id;
+
+-- name: AnexoDoParticipante :one
+-- Baixar anexo: só quem participa da conversa da mensagem acha a linha; de fora ou de outro tenant, 404.
+SELECT a.caminho FROM chat_anexos a
+JOIN chat_mensagens m ON m.tenant_id = a.tenant_id AND m.id = a.mensagem_id
+JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = @usuario_id
+WHERE a.tenant_id = @tenant_id AND a.id = @id;

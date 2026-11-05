@@ -57,6 +57,7 @@ func novaMesa(t *testing.T) mesa {
 		t.Fatal(err)
 	}
 	painel = append(painel, RotasCapa(s, pool, nomesDoBanco(pool), arq)...) // spec 041-B
+	painel = append(painel, RotasAnexo(s, pool, nomesDoBanco(pool), arq)...)
 	m.h = servidor.New(pool, "teste", append(Rotas(s, pool, nomesDoBanco(pool)), painel...)...)
 	return m
 }
