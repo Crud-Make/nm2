@@ -131,3 +131,10 @@ SELECT f.tenant_id, sqlc.arg(para)::uuid, f.fonte_id
 FROM fontes_agente f
 WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.agente_id = sqlc.arg(de)::uuid
 ON CONFLICT DO NOTHING;
+
+-- name: AcertoDasConsultas :one
+-- Spec 052, cenário 2: consultas gravadas (o ensaio não grava) desde a data e quantas tiveram a melhor nota no limiar.
+SELECT count(*) AS total, count(*) FILTER (WHERE c.melhor_nota >= sqlc.arg(limiar)::real) AS boas
+FROM consultas_conhecimento c
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.criada_em >= sqlc.arg(desde)::timestamptz
+  AND (sqlc.narg(agente_id)::uuid IS NULL OR c.agente_id = sqlc.narg(agente_id)::uuid);
