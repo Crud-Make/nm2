@@ -1,6 +1,8 @@
 import { cn } from "cn";
 
 import { chaveDoAgente, useLigarAgente, type Agente } from "../api/agentes";
+import { Chave } from "./chave";
+import { ModoAssistido } from "./modo-assistido";
 import { formatarDataHora, identificacao, mensagemDoErro } from "../formatacao";
 
 interface Props {
@@ -28,11 +30,14 @@ export function LinhaDoPapel({ agente, admin, semLeitor }: Props) {
         )}
         <SituacaoDasVersoes agente={agente} />
       </div>
-      {admin ? (
-        <Interruptor agente={agente} idDoNome={idDoNome} travado={travado} />
-      ) : (
-        <Estado ligado={agente.ligado} />
-      )}
+      <div className="flex flex-col items-end gap-3">
+        {admin ? (
+          <Interruptor agente={agente} idDoNome={idDoNome} travado={travado} />
+        ) : (
+          <Estado ligado={agente.ligado} />
+        )}
+        {agente.papel === "atendimento" && <ModoAssistido agente={agente} admin={admin} />}
+      </div>
     </div>
   );
 }
@@ -93,37 +98,5 @@ function Interruptor({ agente, idDoNome, travado }: PropsDoInterruptor) {
         </p>
       )}
     </div>
-  );
-}
-
-interface PropsDaChave {
-  ligado: boolean;
-  idDoNome: string;
-  bloqueado: boolean;
-  aoTrocar: () => void;
-}
-
-function Chave({ ligado, idDoNome, bloqueado, aoTrocar }: PropsDaChave) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={ligado}
-      aria-labelledby={idDoNome}
-      disabled={bloqueado}
-      onClick={aoTrocar}
-      className={cn(
-        "relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60",
-        ligado ? "bg-canal-acento" : "bg-muted-foreground/40",
-      )}
-    >
-      <span
-        aria-hidden
-        className={cn(
-          "absolute top-0.5 left-0.5 size-5 rounded-full bg-card transition-transform", // unslop-ignore: botão do interruptor é redondo por natureza
-          ligado && "translate-x-5",
-        )}
-      />
-    </button>
   );
 }

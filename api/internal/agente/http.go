@@ -78,6 +78,8 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), m.listarHTTP)},
 		{Metodo: http.MethodPut, Caminho: "/v1/agentes/{papel}/ligado",
 			Handler: limitarCorpo(corpoMaxLigado, sessao.Proteger(v, sessao.Admin, limite.Novo(30, time.Minute), m.ligarHTTP))},
+		{Metodo: http.MethodPut, Caminho: "/v1/agentes/{papel}/modo-assistido",
+			Handler: limitarCorpo(corpoMaxModoAssistido, sessao.Proteger(v, sessao.Admin, limite.Novo(30, time.Minute), m.modoAssistidoHTTP))},
 		{Metodo: http.MethodPut, Caminho: "/v1/agentes/{papel}/rascunho",
 			Handler: limitarCorpo(corpoMaxRascunho, sessao.Proteger(v, sessao.Admin, limite.Novo(60, time.Minute), m.salvarRascunhoHTTP))},
 		{Metodo: http.MethodPost, Caminho: "/v1/agentes/{papel}/publicar",

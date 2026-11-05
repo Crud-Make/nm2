@@ -22,7 +22,7 @@ JOIN novos n ON n.agente_id = c.id;
 -- Papéis do sistema e agentes criados (spec 029): sistema primeiro, depois os criados ativos e os arquivados por último.
 -- nome, assunto e exemplos só vêm nos criados; numeros = os de agentes_numeros (vale quando todos_os_numeros é falso).
 SELECT a.id, a.papel, a.ligado, v.numero AS versao_publicada, a.nome, a.assunto, a.exemplos, a.arquivado_em,
-       a.todos_os_numeros, a.atende_instagram,
+       a.todos_os_numeros, a.atende_instagram, a.modo_assistido,
        ARRAY(SELECT n.canal_whatsapp_id FROM agentes_numeros n
              WHERE n.tenant_id = a.tenant_id AND n.agente_id = a.id
              ORDER BY n.canal_whatsapp_id)::uuid[] AS numeros
@@ -45,7 +45,7 @@ RETURNING a.ligado, (antes.ligado <> a.ligado)::bool AS mudou;
 
 -- name: LerPapelParaTurno :one
 -- O que o turno usa: se está ligado e a versão publicada. Sem linha de volta: o papel não existe no tenant.
-SELECT a.ligado, v.id AS versao_id, v.numero AS versao, v.instrucoes, v.palavras_passagem
+SELECT a.ligado, a.modo_assistido, v.id AS versao_id, v.numero AS versao, v.instrucoes, v.palavras_passagem
 FROM agentes a
 JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.id = a.versao_publicada_id
 WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.papel = sqlc.arg(papel);
@@ -601,7 +601,7 @@ ORDER BY lower(a.nome), a.id;
 
 -- name: LerCriadoParaTurno :one
 -- O que o turno do agente escolhido usa (cenário 13), como LerPapelParaTurno. Sem linha de volta: não é criado do tenant.
-SELECT a.ligado, (a.arquivado_em IS NOT NULL)::bool AS arquivado, a.nome::text AS nome, v.id AS versao_id,
+SELECT a.ligado, a.modo_assistido, (a.arquivado_em IS NOT NULL)::bool AS arquivado, a.nome::text AS nome, v.id AS versao_id,
        v.numero AS versao, v.instrucoes, v.palavras_passagem
 FROM agentes a
 JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.id = a.versao_publicada_id
@@ -615,3 +615,56 @@ INSERT INTO escolhas_de_agente (tenant_id, conversa_id, turno_id, agente_id, con
 VALUES (sqlc.arg(tenant_id), sqlc.arg(conversa_id), sqlc.arg(turno_id), sqlc.narg(agente_id), sqlc.narg(confianca),
         sqlc.arg(resultado))
 ON CONFLICT (tenant_id, turno_id) DO NOTHING;
+
+-- name: DefinirModoAssistido :one
+-- Spec 053, cenário 8: liga ou desliga para todo o atendimento do agente; sem linha, não é agente do tenant (404).
+UPDATE agentes SET modo_assistido = @modo_assistido
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING modo_assistido;
+
+-- name: DescartarPendenteDaConversa :execrows
+-- Spec 053, cenário 6: a mensagem nova do cliente descarta o pendente antigo antes do turno novo criar o dele.
+UPDATE respostas_pendentes SET estado = 'descartada', decidido_em = now()
+WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND estado = 'pendente';
+
+-- name: CriarRascunhoPendente :one
+-- Spec 053, cenários 1 e 6: sem linha de volta, a conversa já tem um pendente ou o turno já gravou o dele.
+INSERT INTO respostas_pendentes (tenant_id, conversa_id, turno_id, texto_original)
+VALUES (@tenant_id, @conversa_id, @turno_id, @texto_original)
+ON CONFLICT DO NOTHING
+RETURNING *;
+
+-- name: VerRascunhoPendente :one
+SELECT * FROM respostas_pendentes
+WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND estado = 'pendente';
+
+-- name: EditarRascunho :one
+-- Spec 053, cenário 3: só o pendente; sem linha, já decidido (409) ou não existe (404).
+UPDATE respostas_pendentes SET texto_editado = @texto_editado
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'pendente'
+RETURNING *;
+
+-- name: MarcarRascunhoEnviado :one
+-- Spec 053, cenário 2: o update condicional decide o duplo clique; sem linha, outro já decidiu.
+UPDATE respostas_pendentes
+SET estado = CASE WHEN texto_editado IS NULL THEN 'enviada' ELSE 'editada_e_enviada' END,
+    decidido_por_id = @decidido_por_id, decidido_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'pendente'
+RETURNING *;
+
+-- name: DescartarRascunho :one
+-- Spec 053, cenário 4: nada é enviado; sem linha, outro já decidiu.
+UPDATE respostas_pendentes SET estado = 'descartada', decidido_por_id = @decidido_por_id, decidido_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'pendente'
+RETURNING *;
+
+-- name: RascunhosPendentesVencidos :many
+-- Exceção ao filtro de tenant: job periódico de todos os escritórios (spec 053, cenário 5); não devolve segredo.
+SELECT id, tenant_id, conversa_id, criado_em FROM respostas_pendentes
+WHERE estado = 'pendente' AND criado_em < @antes
+ORDER BY criado_em;
+
+-- name: MarcarTurnoRespondido :execrows
+-- Spec 053, cenário 2: o turno represado vira respondido no envio; 0 linhas = não estava aguardando ou não é do tenant.
+UPDATE turnos_agente SET resultado = 'respondeu'
+WHERE tenant_id = @tenant_id AND id = @id AND resultado = 'aguardando_aprovacao';

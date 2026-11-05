@@ -156,6 +156,9 @@ components:
         bloqueioPublicar:
           type: string
           description: "primeiro motivo que impede publicar (spec 018, cenário 29); ausente quando pode publicar"
+        modoAssistido:
+          type: boolean
+          description: "ligado: responder_cliente vira rascunho pendente em vez de enviar direto (spec 053)"
     AgenteNovo:
       type: object
       additionalProperties: false
@@ -1213,6 +1216,20 @@ components:
         decididaEm: { type: string, format: date-time }
         motivoRecusa: { type: string }
         criadaEm: { type: string, format: date-time }
+    RascunhoDoAgente:
+      type: object
+      description: "resposta do agente represada pelo modo assistido, até a equipe decidir (spec 053)"
+      required: [id, conversaId, turnoId, textoOriginal, estado, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        conversaId: { type: string, format: uuid }
+        turnoId: { type: string, format: uuid }
+        textoOriginal: { type: string, description: "até 3 mensagens, uma por linha, na ordem que o agente geraria" }
+        textoEditado: { type: string, description: "ausente até alguém editar; o enviado é este quando presente" }
+        estado: { type: string, enum: [pendente, enviada, editada_e_enviada, descartada] }
+        decididoPor: { $ref: "#/components/schemas/Responsavel" }
+        decididoEm: { type: string, format: date-time }
+        criadoEm: { type: string, format: date-time }
     Aviso:
       type: object
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
@@ -3928,6 +3945,41 @@ paths:
         "409": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agentes/{papel}/modo-assistido:
+    parameters:
+      - { name: papel, in: path, required: true, schema: { type: string, description: "papel do sistema ou id de agente criado (spec 029)", pattern: "^(atendimento|operador|leitor_movimentacoes|aviso_cliente|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$" } }
+    put:
+      operationId: definirModoAssistidoAgente
+      summary: Liga ou desliga o modo assistido; ligado, responder_cliente vira rascunho pendente (spec 053, cenário 1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente não se reconfigura
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [modoAssistido]
+              additionalProperties: false
+              properties:
+                modoAssistido: { type: boolean }
+      responses:
+        "200":
+          description: Papel com o estado novo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Agente" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/agentes/{papel}/rascunho:
     parameters:
       - { name: papel, in: path, required: true, schema: { type: string, description: "papel do sistema ou id de agente criado (spec 029)", pattern: "^(atendimento|operador|leitor_movimentacoes|aviso_cliente|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$" } }
@@ -4877,6 +4929,105 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/rascunho-do-agente:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verRascunhoDoAgente
+      summary: O rascunho pendente do modo assistido, se houver (spec 053, cenário 1); sem rascunho, 204
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "240/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o rascunho nasce do próprio turno, não de uma ferramenta chamada à parte
+      responses:
+        "200":
+          description: Rascunho pendente
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RascunhoDoAgente" }
+        "204": { description: Sem rascunho pendente }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    patch:
+      operationId: editarRascunhoDoAgente
+      summary: Muda o texto do rascunho antes de enviar; o enviado passa a ser este (spec 053, cenário 3)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: é a equipe revisando o que o agente escreveu
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [texto], properties: { texto: { type: string, minLength: 1, maxLength: 4096 } } }
+      responses:
+        "200":
+          description: Rascunho editado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RascunhoDoAgente" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: descartarRascunhoDoAgente
+      summary: Descarta o rascunho; o turno fica sem resposta, como hoje com o agente desligado (spec 053, cenário 4)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: é a equipe decidindo não enviar
+      responses:
+        "200":
+          description: Descartado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RascunhoDoAgente" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/rascunho-do-agente/enviar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: enviarRascunhoDoAgente
+      summary: Envia o rascunho (o editado, se houver, senão o original) pela mesma rota de envio da conversa (spec 053, cenário 2)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: [meta-whatsapp, meta-instagram]
+      x-agente: nao
+      x-agente-motivo: é a equipe aprovando o que o agente escreveu
+      responses:
+        "200":
+          description: Enviado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RascunhoDoAgente" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Rascunho já decidido, ou janela de 24h fechada (title diz qual)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conversas/{id}/consultas:
     parameters:
