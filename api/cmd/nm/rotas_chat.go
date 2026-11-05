@@ -10,4 +10,8 @@ func init() {
 	registrar(func(d dependencias) []rota.Rota {
 		return chat.RotasCapa(d.usuarios.Validador(), d.pool, d.usuarios.Nomes, d.e.midias)
 	})
+	// Arquivo e áudio na mensagem (spec 041-B, item 12): o áudio vira m4a pela mídia, antes da transação.
+	registrar(func(d dependencias) []rota.Rota {
+		return chat.RotasAnexo(d.usuarios.Validador(), d.pool, d.usuarios.Nomes, d.e.midias)
+	})
 }

@@ -935,7 +935,20 @@ components:
           type: array
           description: "spec 041-B, item 14: o servidor sempre manda (vazio quando não há); por emoji, na ordem da primeira reação"
           items: { $ref: "#/components/schemas/ReacaoChat" }
+        anexos:
+          type: array
+          description: "spec 041-B, item 12: o servidor sempre manda (vazio quando não há)"
+          items: { $ref: "#/components/schemas/AnexoChat" }
         criadaEm: { type: string, format: date-time }
+    AnexoChat:
+      type: object
+      required: [id, nomeArquivo, mime, tamanho]
+      properties:
+        id: { type: string, format: uuid, description: "baixa em GET /v1/chat/anexos/{id}" }
+        nomeArquivo: { type: string }
+        mime: { type: string, description: "tipo detectado pelos bytes; áudio sempre audio/mp4 (m4a)" }
+        tamanho: { type: integer, format: int64 }
+        duracaoSegundos: { type: integer, description: "só no áudio" }
     ReacaoChat:
       type: object
       required: [emoji, usuarioIds]
@@ -2665,6 +2678,73 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/chat/conversas/{id}/mensagens/anexo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: enviarAnexoChat
+      summary: Envia arquivo (até 25 MB, tipo real detectado) ou áudio gravado (duracaoSegundos até 600, convertido para m4a/aac); mesmo idCliente devolve a mesma mensagem (200); não participante 404; avisa chat.mensagem na transação (spec 041, item 12)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 26279936, arquivo-max: 26214400, audio-max: "600 s" }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo, idCliente]
+              properties:
+                arquivo: { type: string, format: binary }
+                idCliente: { type: string, format: uuid, description: "UUID da tela; repetir devolve a mensagem já gravada" }
+                texto: { type: string, maxLength: 4000 }
+                respostaAId: { type: string, format: uuid }
+                duracaoSegundos: { type: integer, minimum: 0, maximum: 600, description: "presente = áudio gravado no navegador" }
+      responses:
+        "200":
+          description: Repetição do mesmo idCliente
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MensagemChat" }
+        "201":
+          description: Mensagem com o anexo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MensagemChat" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/chat/anexos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: baixarAnexoChat
+      summary: O arquivo do anexo pela sessão, com o tipo gravado e nosniff; documento sai como download; não participante 404 (spec 041, item 12; decisão 008)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
+      responses:
+        "200":
+          description: O arquivo
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/chat/mensagens/{id}/reacoes/{emoji}:
     parameters:

@@ -27,6 +27,7 @@ type Mensagem struct {
 	RespostaA   *Citada   `json:"respostaA,omitempty"`
 	Mencionados []string  `json:"mencionados"`
 	Reacoes     []Reacao  `json:"reacoes"`
+	Anexos      []Anexo   `json:"anexos"`
 	CriadaEm    time.Time `json:"criadaEm"`
 }
 
@@ -74,10 +75,15 @@ func LerMensagens(ctx context.Context, b Banco, nomes Nomes, tenant, conversa, a
 	if err != nil {
 		return PaginaMensagens{}, err
 	}
+	anexos, err := anexosDe(ctx, b, tenant, idsDe(linhas))
+	if err != nil {
+		return PaginaMensagens{}, err
+	}
 	p.Itens = make([]Mensagem, 0, len(linhas))
 	for _, l := range slices.Backward(linhas) {
 		m := mensagemDe(conversa, l, achados[l.AutorID])
 		m.Reacoes = append(m.Reacoes, reacoes[l.ID]...)
+		m.Anexos = append(m.Anexos, anexos[l.ID]...)
 		p.Itens = append(p.Itens, m)
 	}
 	return p, nil
@@ -85,11 +91,7 @@ func LerMensagens(ctx context.Context, b Banco, nomes Nomes, tenant, conversa, a
 
 // reacoesDe lê numa consulta só as reações da página, por mensagem.
 func reacoesDe(ctx context.Context, b Banco, tenant pgtype.UUID, linhas []db.ListarMensagensRow) (map[pgtype.UUID][]Reacao, error) {
-	ids := make([]pgtype.UUID, 0, len(linhas))
-	for _, l := range linhas {
-		ids = append(ids, l.ID)
-	}
-	rs, err := db.New(b).ReacoesDasMensagens(ctx, db.ReacoesDasMensagensParams{TenantID: tenant, Mensagens: ids})
+	rs, err := db.New(b).ReacoesDasMensagens(ctx, db.ReacoesDasMensagensParams{TenantID: tenant, Mensagens: idsDe(linhas)})
 	if err != nil {
 		return nil, fmt.Errorf("reações das mensagens: %w", err)
 	}
@@ -104,9 +106,17 @@ func reacoesDe(ctx context.Context, b Banco, tenant pgtype.UUID, linhas []db.Lis
 	return por, nil
 }
 
+func idsDe(linhas []db.ListarMensagensRow) []pgtype.UUID {
+	ids := make([]pgtype.UUID, 0, len(linhas))
+	for _, l := range linhas {
+		ids = append(ids, l.ID)
+	}
+	return ids
+}
+
 func mensagemDe(conversa pgtype.UUID, l db.ListarMensagensRow, autor string) Mensagem {
 	m := Mensagem{ID: l.ID.String(), ConversaID: conversa.String(), AutorID: idOuVazio(l.AutorID), AutorNome: autor,
-		Texto: l.Texto, Tipo: l.Tipo, Mencionados: make([]string, 0, len(l.Mencionados)), Reacoes: []Reacao{}, CriadaEm: l.CriadaEm.Time}
+		Texto: l.Texto, Tipo: l.Tipo, Mencionados: make([]string, 0, len(l.Mencionados)), Reacoes: []Reacao{}, Anexos: []Anexo{}, CriadaEm: l.CriadaEm.Time}
 	for _, id := range l.Mencionados {
 		m.Mencionados = append(m.Mencionados, id.String())
 	}
