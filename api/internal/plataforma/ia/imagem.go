@@ -8,9 +8,13 @@ var tiposImagem = map[string]bool{"image/jpeg": true, "image/png": true, "image/
 
 const imagemMaxBase64 = 10 << 20
 
-// Imagem vai numa Mensagem do usuario, antes do texto.
+// TipoPDF vai como bloco document, com o PDF inteiro (https://platform.claude.com/docs/en/build-with-claude/pdf-support,
+// "base64": type document, source base64, media_type application/pdf; pedido até 128 MB).
+const TipoPDF = "application/pdf"
+
+// Imagem vai numa Mensagem do usuario, antes do texto; com Tipo TipoPDF vira documento.
 type Imagem struct {
-	Tipo  string // media type, ex.: image/png
+	Tipo  string // media type, ex.: image/png ou application/pdf
 	Dados []byte
 }
 
@@ -26,7 +30,11 @@ type fonteImagem struct {
 }
 
 func blocoImagem(i Imagem) blocoAPI {
-	return blocoAPI{Type: "image", Source: &fonteImagem{
+	tipo := "image"
+	if i.Tipo == TipoPDF {
+		tipo = "document"
+	}
+	return blocoAPI{Type: tipo, Source: &fonteImagem{
 		Type: "base64", MediaType: i.Tipo, Data: base64.StdEncoding.EncodeToString(i.Dados),
 	}}
 }
