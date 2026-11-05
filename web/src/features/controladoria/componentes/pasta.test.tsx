@@ -29,8 +29,17 @@ function exemplo(extra: Partial<Pasta> = {}): Pasta {
   };
 }
 
+// a Visão 360º abre junto e lê barema, anexos e tarefas da pasta
+const daVisao = [
+  http.get("*/v1/clientes/:id/barema", () =>
+    HttpResponse.json({ recebidos: 0, total: 0, itens: [] }),
+  ),
+  http.get("*/v1/clientes/:id/anexos", () => HttpResponse.json({ itens: [] })),
+  http.get("*/v1/tarefas", () => HttpResponse.json({ itens: [], total: 0 })),
+];
+
 function montar(handlers: HttpHandler[]) {
-  servidor.use(...handlers);
+  servidor.use(...handlers, ...daVisao);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
