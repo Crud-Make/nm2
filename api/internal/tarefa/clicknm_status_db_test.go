@@ -106,7 +106,7 @@ func TestStatusHerdaDoEspacoEDaPastaPropria(t *testing.T) {
 	c := novoClickNM(t, pool)
 	simples := []string{"A fazer", "Em andamento", "Concluído"}
 	conferirDono(t, pool, c, noLista, c.lista, noEspaco, c.espaco, simples...)
-	pasta, err := db.New(pool).CriarPasta(ctx, db.CriarPastaParams{TenantID: c.tenant, EspacoID: c.espaco, Nome: "Casos", Ordem: "a0"})
+	pasta, err := db.New(pool).CriarPasta(ctx, db.CriarPastaParams{TenantID: c.tenant, EspacoID: c.espaco, Nome: "Casos", Ordem: "a"})
 	if err != nil {
 		t.Fatal(err)
 	}

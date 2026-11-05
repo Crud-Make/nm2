@@ -29,10 +29,10 @@ func novoClickNM(t *testing.T, pool *pgxpool.Pool) clicknm {
 		t.Fatal(err)
 	}
 	var err error
-	if c.espaco, err = q.CriarEspacoPadrao(ctx, db.CriarEspacoPadraoParams{TenantID: c.tenant, Nome: "Equipe", Ordem: "a0"}); err != nil {
+	if c.espaco, err = q.CriarEspacoPadrao(ctx, db.CriarEspacoPadraoParams{TenantID: c.tenant, Nome: "Equipe", Ordem: "a"}); err != nil {
 		t.Fatal(err)
 	}
-	if c.lista, err = q.CriarListaEntrada(ctx, db.CriarListaEntradaParams{TenantID: c.tenant, EspacoID: c.espaco, Nome: "Entrada", Ordem: "a0"}); err != nil {
+	if c.lista, err = q.CriarListaEntrada(ctx, db.CriarListaEntradaParams{TenantID: c.tenant, EspacoID: c.espaco, Nome: "Entrada", Ordem: "a"}); err != nil {
 		t.Fatal(err)
 	}
 	var ids []pgtype.UUID

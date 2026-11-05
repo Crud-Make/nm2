@@ -129,14 +129,14 @@ func TestStatusELugarTenantANaoVeNemMexeEmB(t *testing.T) {
 	a, b := novoClickNM(t, pool), novoClickNM(t, pool)
 	stB := statusPorNome(t, pool, b, noEspaco, b.espaco)
 	tarefaB := naEntrada(t, pool, b, db.CriarTarefaParams{})
-	if _, err := VerStatus(ctx, pool, a.quem(), noLista, b.lista); !errors.Is(err, ErrNaoEncontrada) {
+	if _, err := VerStatus(ctx, pool, a.quem(), noLista, b.lista); !errors.Is(err, ErrNoNaoEncontrado) {
 		t.Fatalf("A leu os status da lista de B: %v", err)
 	}
-	if _, err := VerStatus(ctx, pool, a.quem(), noEspaco, b.espaco); !errors.Is(err, ErrNaoEncontrada) {
+	if _, err := VerStatus(ctx, pool, a.quem(), noEspaco, b.espaco); !errors.Is(err, ErrNoNaoEncontrado) {
 		t.Fatalf("A leu os status do espaço de B: %v", err)
 	}
 	novos := []EntradaStatus{{Nome: "X", Cor: "#aabbcc", Grupo: GrupoNaoIniciado}, {Nome: "Y", Cor: "#112233", Grupo: GrupoFechado}}
-	if _, err := AjustarStatus(ctx, pool, a.quem(), noEspaco, b.espaco, proprios(novos)); !errors.Is(err, ErrNaoEncontrada) {
+	if _, err := AjustarStatus(ctx, pool, a.quem(), noEspaco, b.espaco, proprios(novos)); !errors.Is(err, ErrNoNaoEncontrado) {
 		t.Fatalf("A ajustou os status de B: %v", err)
 	}
 	if _, err := MudarLugar(ctx, pool, a.quem(), tarefaB, uuidDe(t, stB["Concluído"]), pgtype.UUID{}); !errors.Is(err, ErrNaoEncontrada) {
@@ -145,7 +145,7 @@ func TestStatusELugarTenantANaoVeNemMexeEmB(t *testing.T) {
 	if _, err := MudarLugarPeloAgente(ctx, pool, a.tenant, tarefaB, uuidDe(t, stB["Concluído"]), pgtype.UUID{}); !errors.Is(err, ErrNaoEncontrada) {
 		t.Fatalf("o agente de A mudou a tarefa de B: %v", err)
 	}
-	if _, err := SalvarModelo(ctx, pool, a.quem(), "Copiado", noEspaco, b.espaco, pgtype.UUID{}); !errors.Is(err, ErrNaoEncontrada) {
+	if _, err := SalvarModelo(ctx, pool, a.quem(), "Copiado", noEspaco, b.espaco, pgtype.UUID{}); !errors.Is(err, ErrNoNaoEncontrado) {
 		t.Fatalf("A copiou os status de B para um template: %v", err)
 	}
 	stA := statusPorNome(t, pool, a, noEspaco, a.espaco)

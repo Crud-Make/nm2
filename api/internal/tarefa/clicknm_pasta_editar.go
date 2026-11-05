@@ -44,7 +44,7 @@ func EditarPasta(ctx context.Context, b Transacional, quem sessao.Identidade, id
 
 func editarPastaHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := noDoCaminho(w, r)
+		id, ok := noVisivel(w, r, b, noPasta)
 		if !ok {
 			return
 		}

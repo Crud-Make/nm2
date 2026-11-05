@@ -68,7 +68,7 @@ func ajustarStatusHTTP(b Transacional) http.HandlerFunc {
 		if _, ok := chaveValidaOuRecusa(w, r); !ok {
 			return
 		}
-		tipo, id, ok := donoDoCaminho(w, r)
+		tipo, id, ok := donoVisivel(w, r, b)
 		if !ok {
 			return
 		}

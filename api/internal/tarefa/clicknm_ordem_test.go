@@ -1,6 +1,7 @@
 package tarefa
 
 import (
+	"errors"
 	"math/rand/v2"
 	"slices"
 	"testing"
@@ -52,5 +53,15 @@ func TestChaveEntre_SempreNoFimCresceDevagar(t *testing.T) {
 	}
 	if len(ultima) > 40 {
 		t.Fatalf("chave longa demais depois de 1000 no fim: %d", len(ultima))
+	}
+}
+
+// Reproduz o CI do PR #351: a semente "a0" (zero no fim) gravada pelos testes era recusada ao pôr o 2º item no fim.
+func TestChaveEntre_ZeroNoFimNaoSegueNoFim(t *testing.T) {
+	if _, err := ChaveEntre("a0", ""); !errors.Is(err, ErrOrdem) {
+		t.Fatalf("depois de \"a0\" = %v, quero ErrOrdem", err)
+	}
+	if c, err := ChaveEntre("a", ""); err != nil || c <= "a" {
+		t.Fatalf("depois de \"a\" = %q %v", c, err)
 	}
 }

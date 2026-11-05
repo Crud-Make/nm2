@@ -85,7 +85,7 @@ func lerCorpoPasta(w http.ResponseWriter, r *http.Request, criar bool) (corpoPas
 
 func criarPastaHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		espaco, ok := noDoCaminho(w, r)
+		espaco, ok := noVisivel(w, r, b, noEspaco)
 		if !ok {
 			return
 		}

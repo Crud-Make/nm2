@@ -105,7 +105,7 @@ func trocaDePasta(ctx context.Context, q *db.Queries, quem sessao.Identidade, l 
 
 func editarListaHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := noDoCaminho(w, r)
+		id, ok := noVisivel(w, r, b, noLista)
 		if !ok {
 			return
 		}

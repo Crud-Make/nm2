@@ -25,7 +25,7 @@ func init() {
 }
 
 const espacoDoBSQL = `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id),
-	e AS (INSERT INTO espacos (tenant_id, nome, ordem) SELECT id, 'Espaço B', 'a0' FROM t RETURNING tenant_id, id)`
+	e AS (INSERT INTO espacos (tenant_id, nome, ordem) SELECT id, 'Espaço B', 'a' FROM t RETURNING tenant_id, id)`
 
 func espacoClickNMDoB(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
@@ -35,11 +35,11 @@ func espacoClickNMDoB(t *testing.T, pool *pgxpool.Pool) string {
 func pastaClickNMDoB(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	return idDoB(t, pool, espacoDoBSQL+`
-	INSERT INTO pastas (tenant_id, espaco_id, nome, ordem) SELECT tenant_id, id, 'Pasta B', 'a0' FROM e RETURNING id`)
+	INSERT INTO pastas (tenant_id, espaco_id, nome, ordem) SELECT tenant_id, id, 'Pasta B', 'a' FROM e RETURNING id`)
 }
 
 func listaClickNMDoB(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	return idDoB(t, pool, espacoDoBSQL+`
-	INSERT INTO listas (tenant_id, espaco_id, nome, ordem) SELECT tenant_id, id, 'Lista B', 'a0' FROM e RETURNING id`)
+	INSERT INTO listas (tenant_id, espaco_id, nome, ordem) SELECT tenant_id, id, 'Lista B', 'a' FROM e RETURNING id`)
 }
