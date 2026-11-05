@@ -965,6 +965,18 @@ components:
         concluida: { type: boolean }
         concluidaEm: { type: [string, "null"], format: date-time }
         ordem: { type: integer }
+    CobrancaParcela:
+      type: object
+      required: [texto, pixCadastrado, contatoBloqueado]
+      properties:
+        texto: { type: string }
+        pixCadastrado: { type: boolean, description: "false: o texto sai sem as linhas do PIX (cenário 37)" }
+        contatoBloqueado: { type: boolean, description: "true: o envio dá 422 (opt-out, item 29a)" }
+    CobrancaEnviada:
+      type: object
+      required: [cobradoEm]
+      properties:
+        cobradoEm: { type: string, format: date-time }
     ConfigFinanceiro:
       type: object
       required: [escritorioNome, pixTipo, pixChave, pixFavorecido, pixBanco, modeloCobranca, modeloPadrao, atualizadoEm]
@@ -10696,6 +10708,69 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "409": { description: "Parcela paga ou honorário cancelado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 038-D: prévia e envio da cobrança pelo WhatsApp oficial.
+  /v1/parcelas/{id}/cobranca:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verCobrancaParcela
+      summary: Texto da cobrança montado com os marcadores e o PIX do escritório, para a pessoa editar; nada é enviado (spec 038, item 28)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ver_cobranca_parcela, autonomia: executar, descricao: "Monta o texto da cobrança de uma parcela (leitura; não envia)", evento: nenhum }
+      responses:
+        "200":
+          description: Texto montado; linha com marcador sem dado sai inteira
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CobrancaParcela" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/parcelas/{id}/cobrar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cobrarParcela
+      summary: Envia a cobrança pela Meta oficial (texto na janela de 24 h, template lembrete_pagamento fora dela) e grava cobradoEm (spec 038, itens 28 a 29a)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384, texto-max: "4096 caracteres" }
+      x-externos: [meta-whatsapp]
+      x-agente: nao
+      x-agente-motivo: cobrança manual é da pessoa; a automática é o follow-up da 028 (spec 038, Contrato e decisão 9)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [texto, chaveIdempotencia]
+              properties:
+                texto: { type: string, minLength: 1, maxLength: 4096 }
+                chaveIdempotencia: { type: string, format: uuid }
+            example: { texto: "Olá, Maria! A parcela 2 de 5 vence hoje.", chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10" }
+      responses:
+        "200":
+          description: Cobrança aceita pela Meta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CobrancaEnviada" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Parcela paga ou cancelada", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Contato com opt-out, sem conversa no WhatsApp, ou janela fechada sem o template aprovado; nada é enviado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "502": { description: "A Meta recusou ou não respondeu", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
   # Spec 036-B: triagem.
   /v1/funil/triagem:
     get:

@@ -31,6 +31,7 @@ type mesa struct {
 	h                        http.Handler
 	pool                     *pgxpool.Pool
 	tenant, contato, cliente map[string]pgtype.UUID
+	carteiro                 *carteiroFalso // a Meta da cobrança (038-D)
 }
 
 // novaMesa monta as rotas com os escritórios a e b; cada um tem atendente (a, b), admin (a-admin, b-admin),
@@ -38,7 +39,8 @@ type mesa struct {
 func novaMesa(t *testing.T) mesa {
 	t.Helper()
 	pool := testebanco.Pool(t)
-	m := mesa{pool: pool, tenant: map[string]pgtype.UUID{}, contato: map[string]pgtype.UUID{}, cliente: map[string]pgtype.UUID{}}
+	m := mesa{pool: pool, tenant: map[string]pgtype.UUID{}, contato: map[string]pgtype.UUID{}, cliente: map[string]pgtype.UUID{},
+		carteiro: &carteiroFalso{}}
 	s := sessoesFalsas{}
 	for _, e := range []string{"a", "b"} {
 		m.tenant[e] = m.inserir(t, `INSERT INTO tenants (nome) VALUES ('Escritório') RETURNING id`)
@@ -53,7 +55,7 @@ func novaMesa(t *testing.T) mesa {
 		m.inserir(t, `INSERT INTO clientes_contatos (tenant_id, cliente_id, contato_id) VALUES ($1, $2, $3) RETURNING cliente_id`,
 			m.tenant[e], m.cliente[e], m.contato[e])
 	}
-	m.h = servidor.New(pool, "teste", Rotas(s, pool)...)
+	m.h = servidor.New(pool, "teste", append(Rotas(s, pool), RotasCobranca(s, pool, m.carteiro)...)...)
 	return m
 }
 
