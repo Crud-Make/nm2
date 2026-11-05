@@ -13,6 +13,14 @@ const (
 	ModeloRapido   = "claude-haiku-5-5"
 )
 
+// Esforços do Pedido (output_config.effort). No Sonnet 5.5 e no Haiku 5.5 o raciocínio é adaptativo: o esforço é o
+// único botão de profundidade (budget_tokens e temperature dão 400).
+const (
+	EsforcoBaixo = "low"
+	EsforcoMedio = "medium"
+	EsforcoAlto  = "high"
+)
+
 // Papéis de Mensagem.
 const (
 	PapelUsuario    = "usuario"
@@ -41,6 +49,7 @@ type Pedido struct {
 	Mensagens   []Mensagem
 	Ferramentas []Ferramenta
 	MaxTokens   int
+	Esforco     string // output_config.effort (EsforcoBaixo, EsforcoMedio, EsforcoAlto); vazio = padrão do modelo
 }
 
 // Mensagem é uma vez da conversa: texto, imagens, chamadas de ferramenta (assistente) ou resultados delas (usuario).

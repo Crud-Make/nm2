@@ -30,6 +30,7 @@ var alvos = map[Tipo]alvo{
 	WebhookPausado:     {"/conexoes?aberto=avisar", "Abrir Conexões", sessao.Admin},
 	MinutaFalhou:       {"/minutonm", "Abrir minuta", sessao.Atendente},
 	MinutaPronta:       {"/minutas", "Abrir minuta", sessao.Atendente},
+	RoteiroPronto:      {"/minutas", "Aprovar roteiro", sessao.Atendente},
 	AutomacaoFalhando:  {"/conexoes?aberto=automacoes", "Abrir Automações", sessao.Admin},
 	AgenteLimite:       {"/agente", "Abrir Agente", sessao.Atendente},
 	// Spec 026: a ficha do processo; o template de movimentação se cria em Templates.
@@ -89,7 +90,7 @@ func daRef(t Tipo) string {
 		return "?proposta="
 	case t == MinutaFalhou:
 		return "?contato="
-	case t == MinutaPronta:
+	case t == MinutaPronta, t == RoteiroPronto:
 		return "/"
 	}
 	return ""

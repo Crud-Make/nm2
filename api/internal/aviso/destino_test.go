@@ -102,3 +102,12 @@ func TestDestino_MinutaProntaAbreOEditor(t *testing.T) {
 		t.Errorf("destino = %+v, quero /minutas/%s", d, ref.String())
 	}
 }
+
+// Spec 056, item 9: dado o aviso "Roteiro pronto para aprovar", quando a equipe abre, então o botão leva à minuta.
+func TestDestino_RoteiroProntoAbreAMinuta(t *testing.T) {
+	ref := pgtype.UUID{Valid: true, Bytes: [16]byte{8}}
+	d := destino(RoteiroPronto, ref, "Roteiro pronto para aprovar", sessao.Identidade{Papel: sessao.Atendente})
+	if d.Rota != "/minutas/"+ref.String() || d.SemPermissao || !RoteiroPronto.valido() {
+		t.Errorf("destino = %+v, quero /minutas/%s", d, ref.String())
+	}
+}
