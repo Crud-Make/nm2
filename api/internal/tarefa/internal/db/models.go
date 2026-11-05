@@ -342,6 +342,25 @@ type CliquesUtm struct {
 	ClicadoEm pgtype.Timestamptz
 }
 
+type Comprovante struct {
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+	ContatoID     pgtype.UUID
+	MensagemID    pgtype.UUID
+	ValorCentavos pgtype.Int8
+	PagoEm        pgtype.Date
+	Banco         pgtype.Text
+	Pagador       pgtype.Text
+	MidiaID       pgtype.UUID
+	ParcelaID     pgtype.UUID
+	Motivo        pgtype.Text
+	Confianca     string
+	Situacao      string
+	DecididoPor   pgtype.UUID
+	DecididoEm    pgtype.Timestamptz
+	RecebidoEm    pgtype.Timestamptz
+}
+
 type ConfigAgendamento struct {
 	TenantID            pgtype.UUID
 	Endereco            string
@@ -810,6 +829,13 @@ type ItensModeloBarema struct {
 	ModeloID pgtype.UUID
 	Rotulo   string
 	Ordem    int32
+}
+
+type LeiturasComprovante struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+	LidaEm     pgtype.Timestamptz
+	Resultado  string
 }
 
 type LeiturasMovimentacao struct {

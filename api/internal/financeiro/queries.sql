@@ -337,6 +337,65 @@ UPDATE parcelas_honorario SET cobrado_em = now()
 WHERE tenant_id = @tenant_id AND id = @id
 RETURNING cobrado_em;
 
+-- name: ListarComprovantes :many
+-- Item 25: a sugestão é recalculada na leitura (o comprovante costuma chegar antes do honorário): a parcela aberta do
+-- mesmo contato com valor igual em centavos; senão a mais antiga em aberto. Até 100, do mais recente.
+SELECT c.id, c.contato_id, COALESCE(ct.nome, '')::text AS contato_nome, c.mensagem_id, c.valor_centavos, c.pago_em,
+       c.banco, c.pagador, (c.midia_id IS NOT NULL)::boolean AS tem_imagem, c.parcela_id, c.motivo, c.confianca, c.situacao,
+       c.decidido_em, c.recebido_em,
+       s.id AS sugerida_id, s.honorario_id AS sugerida_honorario_id, COALESCE(s.descricao, '')::text AS sugerida_descricao,
+       COALESCE(s.numero, 0)::integer AS sugerida_numero, COALESCE(s.valor_centavos, 0)::bigint AS sugerida_valor_centavos, s.vencimento AS sugerida_vencimento,
+       COALESCE(s.valor_igual, false)::boolean AS sugerida_valor_igual
+FROM comprovantes c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+LEFT JOIN LATERAL (
+    SELECT p.id, p.honorario_id, h.descricao, p.numero, p.valor_centavos, p.vencimento,
+           p.valor_centavos = c.valor_centavos AS valor_igual
+    FROM parcelas_honorario p
+    JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
+    WHERE p.tenant_id = c.tenant_id AND h.contato_id = c.contato_id AND p.situacao = 'aberta' AND h.situacao <> 'cancelado'
+    ORDER BY (p.valor_centavos = c.valor_centavos) IS TRUE DESC, p.vencimento, p.numero
+    LIMIT 1
+) s ON c.situacao = 'novo'
+WHERE c.tenant_id = @tenant_id AND c.situacao = @situacao
+ORDER BY c.recebido_em DESC, c.id DESC
+LIMIT 100;
+
+-- name: SugestaoDoComprovante :one
+-- Item 26: sem parcela escolhida, confirmar usa a mesma sugestão da lista.
+SELECT p.id
+FROM comprovantes c
+JOIN honorarios h ON h.tenant_id = c.tenant_id AND h.contato_id = c.contato_id AND h.situacao <> 'cancelado'
+JOIN parcelas_honorario p ON p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta'
+WHERE c.tenant_id = @tenant_id AND c.id = @id
+ORDER BY (p.valor_centavos = c.valor_centavos) IS TRUE DESC, p.vencimento, p.numero
+LIMIT 1;
+
+-- name: ParcelaExiste :one
+SELECT EXISTS (SELECT 1 FROM parcelas_honorario WHERE tenant_id = @tenant_id AND id = @id);
+
+-- name: DecidirComprovante :one
+-- Itens 26 e 27: só o novo; sem linha é 409 (já decidido) ou 404 (não existe), quem chama separa.
+UPDATE comprovantes
+SET situacao = @situacao, parcela_id = sqlc.narg(parcela_id), decidido_por = @decidido_por, decidido_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND situacao = 'novo'
+RETURNING pago_em;
+
+-- name: ComprovanteExiste :one
+SELECT EXISTS (SELECT 1 FROM comprovantes WHERE tenant_id = @tenant_id AND id = @id);
+
+-- name: BaixarParcelaDoComprovante :one
+-- Item 26: a baixa vale pela data do comprovante (ou agora, se ilegível); só a parcela aberta.
+UPDATE parcelas_honorario
+SET situacao = 'paga', pago_em = COALESCE(sqlc.narg(pago_em)::date::timestamptz, now()), baixado_por = @baixado_por
+WHERE tenant_id = @tenant_id AND id = @id AND situacao = 'aberta'
+RETURNING pago_em;
+
+-- name: ImagemDoComprovante :one
+-- A imagem só pela sessão do escritório: a mensagem de origem, se a mídia ainda existe.
+SELECT mensagem_id, (midia_id IS NOT NULL)::boolean AS tem_imagem
+FROM comprovantes WHERE tenant_id = @tenant_id AND id = @id;
+
 -- name: ParcelasDoContato :many
 -- 038-D, ferramenta consultar_parcelas: as parcelas em aberto do contato da conversa, sem observação nem quem baixou.
 SELECT p.numero, p.valor_centavos, p.vencimento,

@@ -26,6 +26,11 @@ func (m *Modulo) Baixar(w http.ResponseWriter, r *http.Request) {
 	m.servir(w, r, tenant, mensagem, r.URL.Query().Get("baixar") == "true")
 }
 
+// ServirDaMensagem serve a mídia da mensagem a outro módulo que já conferiu o recurso pedido (o comprovante, spec 038-D).
+func (m *Modulo) ServirDaMensagem(w http.ResponseWriter, r *http.Request, tenant, mensagem pgtype.UUID) {
+	m.servir(w, r, tenant, mensagem, false)
+}
+
 // servir responde com o arquivo; Range e If-None-Match ficam com o http.ServeContent (player de áudio e vídeo).
 func (m *Modulo) servir(w http.ResponseWriter, r *http.Request, tenant, mensagem pgtype.UUID, anexo bool) {
 	md, err := db.New(m.pool).MidiaDaMensagem(r.Context(), db.MidiaDaMensagemParams{TenantID: tenant, MensagemID: mensagem})

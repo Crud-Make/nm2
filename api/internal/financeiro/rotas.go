@@ -115,6 +115,7 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 		ErrParcelaNaoEncontrada:     "Parcela não encontrada",
 		ErrContatoNaoEncontrado:     "Contato não encontrado",
 		ErrRecebimentoNaoEncontrado: "Recebimento não encontrado",
+		ErrComprovanteNaoEncontrado: "Comprovante não encontrado",
 	} {
 		if errors.Is(err, alvo) {
 			sessao.Problema(w, http.StatusNotFound, titulo)
