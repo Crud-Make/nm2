@@ -357,6 +357,11 @@ aceitar o aviso de tarefa e invalidar `["tarefas"]`.
   1 vez; "cria uma tarefa pra Ana até sexta" no chat → 1 tarefa com responsável Ana e prazo sexta; automação "status
   mudou para Revisão → acionar agente" → 1 execução, e a ação do agente não dispara a mesma regra de novo (fonte).
 
+**Atualização (Thiago, 05/11/2026, na 055-A1): "esperar o agente da equipe".** Pela regra de 03/11, o agente que fala com
+o cliente não usa ferramenta com dado interno da equipe. Até existir o agente interno da equipe, as ferramentas de leitura
+do ClickNM (`listar_listas`, `listar_tarefas_da_lista`, `ver_status_da_lista`) ficam `x-agente: nao` com esse motivo; o
+agente de Tarefas (045-B, regras sem IA) muda o lugar só das tarefas que ele criou (`MudarLugarPeloAgente`).
+
 ## Riscos
 
 - **Escopo enorme:** dividido em 12 partes; cada uma entrega sozinha. Corte proposto para cancelar o ClickUp:

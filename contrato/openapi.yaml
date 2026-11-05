@@ -11088,7 +11088,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
       x-externos: []
-      x-agente: { ferramenta: listar_listas, autonomia: executar, descricao: "Lê os espaços, pastas e listas de tarefas do escritório, para saber onde criar ou mover uma tarefa", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
       responses:
         "200":
           description: Árvore
@@ -11340,7 +11341,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
       x-externos: []
-      x-agente: { ferramenta: listar_tarefas_da_lista, autonomia: executar, descricao: "Lê as tarefas de uma lista do ClickNM com o status de cada uma", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
       parameters:
         - { name: incluirFechadas, in: query, schema: { type: boolean, default: false } }
         - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
@@ -11372,7 +11374,8 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ver_status_da_lista, autonomia: executar, descricao: "Lê os status que valem numa lista (ou pasta, ou espaço), com o grupo de cada um", evento: nenhum }
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
       responses:
         "200":
           description: Status
