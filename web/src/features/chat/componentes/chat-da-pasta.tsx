@@ -5,7 +5,7 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 import { useEquipe } from "../api/chat";
 import { useMarcarLida } from "../api/mensagens";
 import { useConversaDaPasta } from "../api/pasta";
-import { Escrever, Historico } from "./conversa";
+import { Mensagens } from "./conversa";
 
 function Cabecalho() {
   const equipe = useEquipe();
@@ -31,12 +31,7 @@ function Aberta({ id, euId }: { id: string; euId: string }) {
     marcada.current = id;
     marcar(id);
   }, [id, marcar]);
-  return (
-    <>
-      <Historico key={id} id={id} euId={euId} />
-      <Escrever key={`e-${id}`} id={id} />
-    </>
-  );
+  return <Mensagens key={id} id={id} euId={euId} />;
 }
 
 // conversa da equipe sobre a pasta do cliente (spec 041, item 26; NM ONE ChatDaPasta.tsx)

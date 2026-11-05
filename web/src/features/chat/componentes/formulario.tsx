@@ -4,10 +4,12 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
+import { enviarCapa } from "../api/anexos";
 import { useCriarConversa, type ConversaChat } from "../api/chat";
 import { montarCorpo } from "../corpo";
 import { textoDoErro } from "../formatacao";
 import type { Pessoa } from "../pessoas";
+import { CampoDaCapa } from "./capa";
 
 const CAMPO = "mt-1.5";
 
@@ -146,6 +148,12 @@ function NomeEDescricao({ grupo }: { grupo: boolean }) {
   );
 }
 
+// a capa vai depois de criar (PUT .../capa); se falhar, a conversa abre e troca-se pelo painel
+function comCapa(conversa: ConversaChat, capa: File | undefined): Promise<ConversaChat> {
+  if (capa === undefined) return Promise.resolve(conversa);
+  return enviarCapa(conversa.id, capa).catch(() => conversa);
+}
+
 function useFormulario(p: {
   tipo: "grupo" | "canal";
   pessoas: Pessoa[];
@@ -155,6 +163,7 @@ function useFormulario(p: {
   const [publico, setPublico] = useState(true);
   const [temporario, setTemporario] = useState(false);
   const [erro, setErro] = useState<string>();
+  const [capa, setCapa] = useState<File>();
   const enviar = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const corpo = montarCorpo(
@@ -168,7 +177,7 @@ function useFormulario(p: {
       return;
     }
     criar.mutate(corpo, {
-      onSuccess: (conversa) => p.aoCriar(conversa),
+      onSuccess: (conversa) => void comCapa(conversa, capa).then(p.aoCriar),
       onError: (falha) =>
         setErro(textoDoErro(falha, "Não foi possível criar a conversa. Tente de novo.")),
     });
@@ -180,6 +189,7 @@ function useFormulario(p: {
     temporario,
     setTemporario,
     erro,
+    setCapa,
     enviar,
     ocupado: criar.isPending,
   };
@@ -208,6 +218,7 @@ export function Formulario(p: {
   return (
     <form className="space-y-3" onSubmit={f.enviar}>
       <NomeEDescricao grupo={f.grupo} />
+      <CampoDaCapa aoEscolher={f.setCapa} />
       {f.grupo ? (
         <CamposDoGrupo
           pessoas={p.pessoas}
