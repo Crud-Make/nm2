@@ -56,10 +56,17 @@ func TestParcelas_SoAsAbertasDoCliente(t *testing.T) {
 	if itens[0].Parcela != "2 de 3" || itens[0].Valor != "R$ 1.500,00" || !strings.HasPrefix(itens[0].Situacao, "venceu em") {
 		t.Errorf("primeira = %+v, quero a vencida 2 de 3", itens[0])
 	}
-	for _, proibido := range []string{"sigilosa", "id", "4725"} {
-		if strings.Contains(r.Conteudo, proibido) {
-			t.Errorf("as parcelas levam %q ao modelo: %s", proibido, r.Conteudo)
+	var crus []map[string]any
+	if err := json.Unmarshal([]byte(r.Conteudo), &crus); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range crus {
+		if len(item) != 4 || item["parcela"] == nil || item["valor"] == nil || item["vencimento"] == nil || item["situacao"] == nil {
+			t.Errorf("item = %v, quero só parcela, valor, vencimento e situacao", item)
 		}
+	}
+	if strings.Contains(r.Conteudo, "sigilosa") {
+		t.Errorf("a descrição do honorário vai ao modelo: %s", r.Conteudo)
 	}
 }
 
