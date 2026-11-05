@@ -31,6 +31,7 @@ type Agente struct {
 	ArquivadoEm       pgtype.Timestamptz
 	TodosOsNumeros    bool
 	AtendeInstagram   bool
+	ModoAssistido     bool
 }
 
 type AgentesNumero struct {
@@ -1246,6 +1247,19 @@ type RegrasAutomacao struct {
 	AlteradaPor   pgtype.UUID
 	AlteradaEm    pgtype.Timestamptz
 	CriadaEm      pgtype.Timestamptz
+}
+
+type RespostasPendente struct {
+	ID            pgtype.UUID
+	TenantID      pgtype.UUID
+	ConversaID    pgtype.UUID
+	TurnoID       pgtype.UUID
+	TextoOriginal string
+	TextoEditado  pgtype.Text
+	Estado        string
+	DecididoPorID pgtype.UUID
+	DecididoEm    pgtype.Timestamptz
+	CriadoEm      pgtype.Timestamptz
 }
 
 type Retorno struct {
