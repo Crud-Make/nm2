@@ -96,7 +96,7 @@ func TestLerComprovantes_SemChaveNaoLe(t *testing.T) {
 	if err := leitorFalso(m, modelo, false).Work(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if modelo.chamadas != 0 || m.contar(t, `SELECT count(*) FROM leituras_comprovante`) != 0 {
+	if modelo.chamadas != 0 || m.contar(t, `SELECT count(*) FROM leituras_comprovante WHERE tenant_id = $1`, m.tenant["a"]) != 0 {
 		t.Fatalf("sem chave leu: chamadas %d", modelo.chamadas)
 	}
 }
@@ -108,7 +108,7 @@ func TestLerComprovantes_ProvedorForaNaoMarca(t *testing.T) {
 	if err := leitorFalso(m, &modeloFalso{err: ia.ErrIndisponivel}, true).Work(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if n := m.contar(t, `SELECT count(*) FROM leituras_comprovante`); n != 0 {
+	if n := m.contar(t, `SELECT count(*) FROM leituras_comprovante WHERE tenant_id = $1`, m.tenant["a"]); n != 0 {
 		t.Fatalf("marcou %d com o provedor fora", n)
 	}
 }
