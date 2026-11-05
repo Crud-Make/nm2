@@ -1,7 +1,7 @@
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useResumoDosAtendimentos, type ResumoAtendimentos } from "../api/atendimentos";
-import { formatarNumero } from "../formatacao";
+import { formatarNumero, formatarPercentual, formatarSegundos } from "../formatacao";
 import {
   FILTROS_DE_RESULTADO,
   formatarParte,
@@ -57,6 +57,7 @@ function Numeros({ resumo }: { resumo: ResumoAtendimentos }) {
             parte={formatarParte(resumo.porResultado[resultado], resumo.total)}
           />
         ))}
+        <Qualidade resumo={resumo} />
       </dl>
       <div className="grid gap-5 sm:grid-cols-2">
         <Ranking
@@ -80,6 +81,24 @@ function Numeros({ resumo }: { resumo: ResumoAtendimentos }) {
         />
       </div>
     </div>
+  );
+}
+
+// sem base no período o campo vem ausente e a tela diz "sem dado" (spec 052, cenários 1, 2 e 4)
+function Qualidade({ resumo }: { resumo: ResumoAtendimentos }) {
+  const mediana = resumo.primeiraRespostaMedianaSegundos;
+  return (
+    <>
+      <Numero
+        rotulo="Tempo até a 1ª resposta"
+        valor={formatarSegundos(resumo.primeiraRespostaMedioSegundos)}
+        parte={mediana === undefined ? undefined : `mediana ${formatarSegundos(mediana)}`}
+      />
+      <Numero
+        rotulo="Acerto da base de conhecimento"
+        valor={formatarPercentual(resumo.conhecimentoPctBom)}
+      />
+    </>
   );
 }
 
