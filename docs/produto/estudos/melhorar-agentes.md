@@ -1,67 +1,55 @@
-# O que falta para melhorar os agentes de IA (29/10/2026)
+# O que falta para melhorar os agentes de IA (atualizado 05/11/2026)
 
-Pergunta do Thiago (29/10): "o que já temos pronto, o que podemos melhorar nos agentes de IA?".
-Cruzamento das specs 018, 020, 021, 022, 023, 024 e 026 (partes D a F) com a `main` em `e976be0` (depois do PR #138).
-Fonte: dois `Explore` só leitura e conferência direta; o nm-connect já foi estudado em `agentes.md` (25/10), não repetido.
-Caminhos: `A` = `api/internal/agente/`, `P` = `api/internal/processo/`, `C` = `api/internal/conhecimento/`.
+Pergunta do Thiago (05/11): "sinto que a feature de agentes está incompleta". Reconferência do diagnóstico de
+29/10/2026 contra a `main` em `6738d73a` (depois do PR #278): das 20 lacunas antigas, 11 já foram corrigidas, 1 ficou
+obsoleta (020 foi substituída pela 029) e 8 continuam abertas, parciais, mais 3 lacunas novas notadas na reconferência.
+Fonte: um `Explore` só leitura com `arquivo:linha` para cada veredito.
 
-## O que já está pronto
+## O que já foi corrigido desde 29/10 (não é mais lacuna)
 
-| Spec | O que faz | Cenários com código e teste |
-|---|---|---|
-| 018 Atendimento + Operador | Responde pelo WhatsApp/Instagram, agrupa rajada, vetos, passa à equipe, tela Agente com versões e Testar | 24 de 33 (os 9 restantes são parciais, nenhum ausente) |
-| 022 Base de conhecimento | Material do escritório indexado (pgvector) e consultado pelo agente | 13 de 19 |
-| 023 Teto de gasto | Gasto do mês, aviso em 80% e no teto, passa à equipe no teto | 10 de 12 |
-| 024 Atendimentos | Lista e detalhe dos turnos, resumo de 30 dias, comparar versões | 12 de 13 |
-| 026 D, E, F | Consulta do processo pelo WhatsApp com CPF, Leitor das movimentações, Aviso ao cliente | 22 de 30 |
-| 020 Agentes por área | — | **nada implementado** (spec aprovada em 25/10) |
-| 021 Consulta à equipe | — | **nada implementado** (spec aprovada em 25/10) |
-
-Do estudo de 25/10 (parte 3), já feitas: base de conhecimento, ver por que o agente disse aquilo (024), teto (023).
-Faltam: modo assistido e tirar o travessão longo antes de enviar.
+1 (prompt cita o material), 2 (veto de honorário usa a tabela), 3 (leitor recusado vira "a conferir"),
+5 (papel desligado/teto não descarta mais, `JobSnooze` até religar), 7 ("nada bate" avisa a Central),
+8 (avisos `ocr_indisponivel`/`conhecimento_sem_chave` têm destino), 10 (Testar não suja mais a métrica, `ensaio`),
+11 (mapa de veto não duplica mais, fonte única em `textos-dos-atendimentos.ts`), 14 ("decisão" não vai mais ao
+cliente, só sentença/acórdão), 16 (consulta à equipe, spec 021, implementada), 20 (follow-up pelo agente, spec 028,
+implementada). 17 (agentes por área, spec 020) ficou **obsoleta**: substituída pela spec 029 (criar agentes), já
+implementada.
 
 ## Recomendadas (maior impacto por menor custo primeiro)
 
-1. **O agente não sabe que tem a base de conhecimento.** As regras da plataforma mandam usar "só o que está nas
-   instruções, na conversa, no resumo e nas notas" (`A/instrucoes/plataforma.md:8-9`) e nem elas nem o nicho citam o
-   material; a ferramenta existe (`A/conhecimento.go:36`), mas o texto empurra o modelo a não usá-la. O veto de
-   honorários "fora da tabela" não recebe a tabela (`A/vetos_classificador.go:52-54`). Pequena.
-2. **Nenhum trabalho perdido calado.** Leitor, Aviso e Fechador abandonam o job sem aviso na Central: IA recusou o
-   conteúdo (`A/leitor.go:71`, `A/operador.go:97`), tentativas esgotadas (`A/leitor.go:74`, `A/aviso_cliente.go:107`,
-   `A/operador.go:92`; não há `ErrorHandler` do River em `api/cmd/nm/fila.go:45`), papel desligado ou no teto descarta a
-   movimentação para sempre (`A/leitor.go:56`, `A/aviso_cliente.go:51`). Resultado: movimentação nunca lida, cliente
-   nunca avisado, ninguém sabe. Pequena a média (um aviso por tipo + "a conferir" quando o Leitor não lê).
-3. **Avisos e tela com ponta solta.** `ocr_indisponivel` e `conhecimento_sem_chave` sem destino: o admin vê "Sem
-   permissão" (`api/internal/aviso/destino.go:23-58`); a aba Atendimentos mostra `confirmar_cpf` e
-   `consultar_processos` com o código cru (`web/src/features/agente/textos-dos-atendimentos.ts:25-31`); o Testar grava
-   consulta de conhecimento como se fosse atendimento real e suja a métrica (`A/conhecimento.go:58-75` sem `e.ensaio`).
-   Pequena (`feature-pequena`).
-4. **Consulta à equipe (spec 021, aprovada):** o agente tira a dúvida com a equipe sem largar o cliente, em vez de
-   passar a conversa ou prometer "vou verificar". Entrega grande (tabelas, ferramenta, tela).
-5. **Agentes por área (spec 020, aprovada):** Trabalhista, Família, Previdenciário com instruções próprias e roteador.
-   Entrega grande; o ganho depende de quantas áreas o escritório atende de fato (A DEFINIR).
+1. **Fechador cancela calado.** `api/internal/agente/operador.go:96-98`: chave recusada, recusa da IA ou JSON
+   inválido cancelam o job sem nenhum aviso na Central, e as 5 tentativas esgotadas por outro erro também não avisam
+   (sem `ultimaTentativa`, diferente do padrão já usado em `leitor.go` e `aviso_cliente.go`). Minuta ou parecer que
+   devia ser fechado nunca fecha e ninguém sabe. Alto impacto, pequena (generalizar o padrão que já existe).
+2. **Bloqueio/opt-out nunca avisa a equipe.** `api/internal/agente/aviso_cliente.go:105-107`: contato bloqueado só
+   loga e sai; a leitura nunca é marcada como avisada, fica pendente para sempre sem sinal na Central nem na ficha.
+   Médio impacto, pequena.
+3. **Ferramentas novas sem rótulo na aba Atendimentos.** `web/src/features/agente/textos-dos-atendimentos.ts:48-61`
+   cobre só 4 arquivos de ferramenta; faltam `consultar_equipe`/`atualizar_consulta`/`fechar_consulta`,
+   `trocar_de_agente`, `consultar_proxima_audiencia`/`marcar_item_preparo_audiencia`, `gerar_link_agendamento`,
+   `cadastrar_candidato`/`agendar_entrevista`/`convidar_para_entrevista` — caem no nome técnico cru. O teste é
+   hardcoded e não bate contra o registro real (`ferramentasConhecidas`, `ferramentas.go:145`), então uma ferramenta
+   nova pode entrar sem rótulo e sem o teste pegar. Médio impacto (cara de robô na tela), pequena.
+4. **Métricas prometidas sem tela.** Tempo até a 1ª resposta, acerto da base de conhecimento e veto por versão
+   continuam só como dado gravado (`conhecimento/buscar.go:60-69`, `resumo_atendimentos.go:46-50`), sem agregação
+   nem tela — não dá para provar o valor dos agentes para o escritório. Médio impacto, spec pequena a média.
+5. **Modo assistido não existe.** A decisão 007 prevê `autonomia: sugerir`, mas nenhuma rota do contrato usa; é
+   tudo `executar` ou `com-aprovacao`. Sem opção para o escritório que ainda não confia no agente sozinho. Médio
+   impacto, spec nova (maior: fluxo de aprovação na tela).
 
-## Todas as lacunas
+## Todas as lacunas (abertas e parciais)
 
 | # | Lacuna | Tipo | Evidência | Impacto | Custo |
 |---|---|---|---|---|---|
-| 1 | Prompt não cita a base de conhecimento | Não cumpre a spec (022, 13) | `A/instrucoes/plataforma.md:8-9`; nicho sem menção | Alto: o material do escritório pode não ser usado | pequena |
-| 2 | Veto de honorários sem a tabela | Não cumpre a spec (018, 19) | `A/vetos_classificador.go:52-54`, prompt linha 17 | Médio: promessa de valor depende do palpite do modelo | pequena |
-| 3 | Leitor: IA recusou → sem leitura e sem "a conferir" | Falha sem tratamento | `A/leitor.go:71-72` | Alto: movimentação some | pequena |
-| 4 | Jobs esgotados sem aviso (Leitor, Aviso, Fechador) | Falha sem tratamento | `api/cmd/nm/fila.go:45`, `A/leitor.go:74`, `A/aviso_cliente.go:107`, `A/operador.go:92-98` | Alto | pequena a média |
-| 5 | Papel desligado/no teto descarta para sempre | Falha sem tratamento | `A/leitor.go:56-58`, `A/aviso_cliente.go:51-54` | Alto: ligar depois não recupera | média (reler pendentes ao ligar) |
-| 6 | Aviso bloqueado/opt-out silencioso | Falha sem tratamento | `A/aviso_cliente.go:89-91` | Baixo (cenário 35 diz não enviar; falta só a equipe saber) | pequena |
-| 7 | 29a "nada bate" sem aviso na Central | Não cumpre a spec (026, 29a) | `A/leitor_cliente.go:35-36` | Médio | pequena (perguntado ao Thiago em 29/10) |
-| 8 | Avisos sem destino | Tela | `api/internal/aviso/destino.go:23-58` | Médio | pequena |
-| 9 | Nomes das ferramentas novas crus na aba Atendimentos | Tela | `web/src/features/agente/textos-dos-atendimentos.ts:25-31` | Baixo | pequena |
-| 10 | Testar suja a métrica do conhecimento | Não cumpre a spec (022, 17) | `A/conhecimento.go:58-75` | Baixo | pequena |
-| 11 | Mapa de vetos duplicado no front | Manutenção | `painel-de-teste.tsx:11-18`, `textos-dos-atendimentos.ts:19-26` | Baixo | pequena |
-| 12 | Link "Atendimentos" some no celular e recarrega a página | Tela | `cabecalho-da-conversa.tsx:62-68` | Baixo | pequena |
-| 13 | Métricas prometidas só como log, sem consulta nem tela | Valor e medição | eventos em `A/turno_fechar.go:97`, `C/buscar.go:66`, `A/consumo.go:177`; 0 testes | Médio: não dá para provar o valor (1ª resposta, acerto, veto por versão) | spec nova |
-| 14 | "Decisão de mérito" (tipo `decisao`) vai ao cliente | Desvio registrado (026, 32) | `P/leitura.go:122` só `sentenca`, `acordao` | Médio: tutela ou julgamento parcial chega pelo robô | A DEFINIR com o Thiago |
-| 15 | Testes faltando: rajada de 8 s, cortes do contexto, digitando, opt-out sem turno, 10 passos, 17/20/22/36 da 026 | Sem teste | relatório dos Explore | Baixo a médio (regressão) | pequena |
-| 16 | Consulta à equipe | Spec aprovada não feita (021) | grep sem resultado | Alto | entrega grande |
-| 17 | Agentes por área | Spec aprovada não feita (020) | `api/migrations/0050:9` sem papel `area` | A DEFINIR | entrega grande |
-| 18 | Modo assistido (autonomia `sugerir`, decisão 007) | Ideia (estudo 25/10, item 27) | fora do escopo da 018 | Médio: escritório que ainda não confia | spec nova |
-| 19 | Tirar o travessão longo antes de enviar | Ideia (estudo 25/10, item 70) | nada em `A/` | Baixo a médio (cara de IA) | pequena |
-| 20 | Follow-up pelo agente | Ideia (estudo 25/10, item 26; `rules/produto.md`) | fora do escopo da 018 | Alto (zero trabalho manual de follow-up) | spec nova |
+| 1 | Fechador (Operador) cancela calado em erro | Falha sem tratamento | `agente/operador.go:96-98` | Alto | pequena |
+| 2 | Bloqueio/opt-out não avisa a equipe nem marca lida | Falha sem tratamento | `agente/aviso_cliente.go:105-107` | Médio | pequena |
+| 3 | Ferramentas novas sem rótulo + teste não bate com o registro real | Tela + processo | `agente/textos-dos-atendimentos.ts:48-61`, teste hardcoded vs. `ferramentas.go:145` | Médio | pequena |
+| 4 | Link "Atendimentos" some no celular e recarrega (sem `Link` do router) | Tela | `caixa-de-entrada/.../cabecalho-da-conversa.tsx:71-81` | Baixo | pequena |
+| 5 | Métricas (1ª resposta, acerto do conhecimento, veto por versão) sem tela | Valor e medição | `conhecimento/buscar.go:60-69`, `resumo_atendimentos.go:46-50`, `comparacao-de-versoes.tsx:1-18` | Médio | spec pequena/média |
+| 6 | Testes faltando: rajada de 8s exata, limite de 10 passos, cenário 17 (vários processos) | Sem teste | `agente/turno.go:25-26`, `turno_laco.go:62`, `turno_processos_test.go` | Baixo a médio (regressão) | pequena |
+| 7 | Modo assistido (autonomia `sugerir`, decisão 007) nunca usado | Ideia / fora do escopo da 018 | `decisoes/007-integracao-agentica.md:18,32`, nenhum uso em `contrato/openapi.yaml` nem `agente/` | Médio | spec nova (grande) |
+| 8 | Travessão longo não é limpo antes de enviar ao cliente | Cara de IA | nada em `agente/turno_responder.go` nem `instrucoes/*.md` | Baixo | pequena |
+
+## Obsoleta (não é mais lacuna)
+
+Agentes por área (spec 020) — substituída pela spec 029 (criar agentes), já implementada e mesclada.
