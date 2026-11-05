@@ -182,4 +182,6 @@ func marcarPrazo(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, email, li
 }
 
 // semProducao: a contagem em produção é da produção (testada lá); aqui só o que o processo soma.
-func semProducao(context.Context, pgtype.UUID) (int, error) { return 0, nil }
+func semProducao(context.Context, pgtype.UUID, pgtype.Date, pgtype.Date) (Producao, error) {
+	return Producao{}, nil
+}

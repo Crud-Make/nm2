@@ -20,11 +20,13 @@ import (
 )
 
 // NovoAnexo é o arquivo enviado para a pasta; Chave inválida (zero) = sem repetição protegida.
+// Item, quando vem, é o item do barema que o arquivo comprova (cenário 33).
 type NovoAnexo struct {
 	Nome   string
 	Origem string
 	Dados  []byte
 	Chave  pgtype.UUID
+	Item   pgtype.UUID
 }
 
 // errChaveRepetida desfaz a transação quando outro envio com a mesma chave chegou antes.
@@ -66,8 +68,10 @@ func tentarAnexo(ctx context.Context, b Transacional, arq Arquivos, tenant, usua
 		if midiaID, err = arq.GuardarAvulsa(ctx, tx, tenant, n.Dados, mime, n.Nome); err != nil {
 			return fmt.Errorf("guardar arquivo: %w", err)
 		}
-		id, err = inserirAnexo(ctx, tx, tenant, usuario, cliente, midiaID, n)
-		return err
+		if id, err = inserirAnexo(ctx, tx, tenant, usuario, cliente, midiaID, n); err != nil {
+			return err
+		}
+		return ligarItemAoAnexo(ctx, tx, tenant, usuario, cliente, n.Item, id)
 	})
 	if err != nil && midiaID.Valid {
 		if errRm := arq.RemoverArquivo(tenant, midiaID); errRm != nil {
@@ -141,6 +145,8 @@ func enviarAnexoHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
 		switch {
 		case errors.Is(err, ErrClienteNaoEncontrado):
 			sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrado)
+		case errors.Is(err, ErrItemDeOutraPasta):
+			sessao.Problema(w, http.StatusUnprocessableEntity, "O item do barema não é desta pasta")
 		case errors.Is(err, ErrAnexoGrande):
 			sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
 		case errors.Is(err, ErrAnexoTipo):
@@ -153,7 +159,7 @@ func enviarAnexoHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
 	}
 }
 
-// lerAnexo lê o multipart: arquivo (obrigatório), origem e nome (opcionais).
+// lerAnexo lê o multipart: arquivo (obrigatório), origem, nome e itemBaremaId (opcionais).
 func lerAnexo(r *http.Request) (NovoAnexo, error) {
 	f, cab, err := r.FormFile("arquivo")
 	if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
@@ -176,6 +182,9 @@ func lerAnexo(r *http.Request) (NovoAnexo, error) {
 	}
 	if n.Nome == "" || len(n.Nome) > 255 || !origensAnexo[n.Origem] || len(dados) == 0 {
 		return NovoAnexo{}, errors.New("anexo incompleto")
+	}
+	if item := r.FormValue("itemBaremaId"); item != "" && n.Item.Scan(item) != nil {
+		return NovoAnexo{}, errors.New("itemBaremaId inválido")
 	}
 	return n, nil
 }

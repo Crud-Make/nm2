@@ -602,6 +602,7 @@ type DocumentoProducao struct {
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
 	AudienciaID       pgtype.UUID
+	ProtocoladaEm     pgtype.Timestamptz
 }
 
 type EntregasWebhook struct {

@@ -47,12 +47,13 @@ type ContagemPrazos struct {
 	Abertos            int `json:"abertos"`
 }
 
-// ContagemProcessos não segue o período: parado é a regra da spec 026; EmProducao conta peça em rascunho
-// ligada a movimentação (spec 034).
+// ContagemProcessos não segue o período, menos Protocoladas: parado é a regra da spec 026; EmProducao conta peça em
+// rascunho ligada a movimentação (spec 034); Protocoladas, as peças protocoladas no período (decisão de 05/11, 034).
 type ContagemProcessos struct {
-	Parados     int `json:"parados"`
-	EmAndamento int `json:"emAndamento"`
-	EmProducao  int `json:"emProducao"`
+	Parados      int `json:"parados"`
+	EmAndamento  int `json:"emAndamento"`
+	EmProducao   int `json:"emProducao"`
+	Protocoladas int `json:"protocoladas"`
 }
 
 // PontoDoDia é um dia do gráfico de área.
@@ -78,9 +79,14 @@ type recorte struct {
 	tenant        pgtype.UUID
 }
 
-// ContadorDeProducao conta as peças em produção do escritório. Vem do módulo producao (dono da tabela), que já
-// importa processo; por isso entra por injeção e não por import (decisão 003).
-type ContadorDeProducao func(ctx context.Context, tenant pgtype.UUID) (int, error)
+// Producao são as contagens que o painel pede à produção jurídica.
+type Producao struct {
+	EmProducao, Protocoladas int
+}
+
+// ContadorDeProducao conta as peças do escritório (em produção e protocoladas entre de e ate). Vem do módulo producao
+// (dono da tabela), que já importa processo; por isso entra por injeção e não por import (decisão 003).
+type ContadorDeProducao func(ctx context.Context, tenant pgtype.UUID, de, ate pgtype.Date) (Producao, error)
 
 // LerPainel soma o painel do escritório. periodo vazio vale 30 dias, o padrão da tela.
 func LerPainel(ctx context.Context, b Banco, contar ContadorDeProducao, tenant pgtype.UUID, periodo string,
@@ -94,8 +100,8 @@ func LerPainel(ctx context.Context, b Banco, contar ContadorDeProducao, tenant p
 	if err != nil {
 		return Painel{}, err
 	}
-	if bruto.emProducao, err = contar(ctx, tenant); err != nil {
-		return Painel{}, fmt.Errorf("em produção: %w", err)
+	if bruto.producao, err = contar(ctx, tenant, de, ate); err != nil {
+		return Painel{}, fmt.Errorf("produção: %w", err)
 	}
 	return montarPainel(bruto), nil
 }
@@ -117,13 +123,13 @@ func janelaDoPainel(periodo string, hoje time.Time) (pgtype.Date, pgtype.Date, e
 }
 
 type brutoPainel struct {
-	mov        db.SomarMovimentacoesDoPainelRow
-	prazos     db.SomarPrazosDoPainelRow
-	processos  db.SomarProcessosDoPainelRow
-	emProducao int
-	dias       []db.PainelPorDiaRow
-	tribunais  []db.PainelPorTribunalRow
-	tipos      []db.PainelPorTipoRow
+	mov       db.SomarMovimentacoesDoPainelRow
+	prazos    db.SomarPrazosDoPainelRow
+	processos db.SomarProcessosDoPainelRow
+	producao  Producao
+	dias      []db.PainelPorDiaRow
+	tribunais []db.PainelPorTribunalRow
+	tipos     []db.PainelPorTipoRow
 }
 
 func buscarPainel(ctx context.Context, q *db.Queries, r recorte) (brutoPainel, error) {
@@ -168,7 +174,7 @@ func montarPainel(b brutoPainel) Painel {
 		PorTribunal: tribunaisDoPainel(b.tribunais),
 		PorTipo:     make([]FatiaDoTipo, 0, len(b.tipos)),
 		Processos: ContagemProcessos{Parados: int(b.processos.Parados), EmAndamento: int(b.processos.EmAndamento),
-			EmProducao: b.emProducao},
+			EmProducao: b.producao.EmProducao, Protocoladas: b.producao.Protocoladas},
 	}
 	for _, d := range b.dias {
 		p.PorDia = append(p.PorDia, PontoDoDia{Dia: d.Dia.Time.Format(time.DateOnly), Total: int(d.Total)})

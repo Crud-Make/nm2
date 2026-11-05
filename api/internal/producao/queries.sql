@@ -99,7 +99,9 @@ WHERE d.tenant_id = @tenant_id AND d.id = @id;
 -- Update condicional pela versão (cenário 34): sem linha com o documento existente = versão velha, 409.
 -- Finalizado continua editável (A DEFINIR 7).
 UPDATE documentos_producao
-SET nome = @nome, conteudo = @conteudo, status = @status, versao = versao + 1, atualizado_em = now()
+SET nome = @nome, conteudo = @conteudo, status = @status, versao = versao + 1, atualizado_em = now(),
+    -- Decisão de 05/11 (034): protocolada guarda a data da transição; sair de protocolada a apaga.
+    protocolada_em = CASE WHEN @status = 'protocolada' THEN coalesce(protocolada_em, now()) END
 WHERE tenant_id = @tenant_id AND id = @id AND versao = @versao
 RETURNING *;
 
@@ -164,3 +166,13 @@ ORDER BY total DESC, autor_id;
 SELECT count(*)::int AS total
 FROM documentos_producao
 WHERE tenant_id = sqlc.arg(tenant_id) AND status = 'rascunho' AND movimentacao_id IS NOT NULL;
+
+-- Decisão de 05/11 (034) / spec 042 cenário 8, "Protocoladas" do painel: peças protocoladas no período do painel
+-- (dia de São Paulo); de e ate nulos = tudo.
+
+-- name: ContarProtocoladas :one
+SELECT count(*)::int AS total
+FROM documentos_producao
+WHERE tenant_id = sqlc.arg(tenant_id) AND status = 'protocolada'
+  AND (sqlc.narg(de)::date IS NULL OR (protocolada_em AT TIME ZONE 'America/Sao_Paulo')::date >= sqlc.narg(de)::date)
+  AND (sqlc.narg(ate)::date IS NULL OR (protocolada_em AT TIME ZONE 'America/Sao_Paulo')::date <= sqlc.narg(ate)::date);

@@ -116,7 +116,7 @@ func (q *Queries) BuscarArtigos(ctx context.Context, arg BuscarArtigosParams) ([
 }
 
 const buscarDocumento = `-- name: BuscarDocumento :one
-SELECT d.id, d.tenant_id, d.modelo_id, d.tipo, d.nome, d.cliente_id, d.processo_id, d.movimentacao_id, d.conteudo, d.status, d.versao, d.autor_id, d.chave_idempotencia, d.criado_em, d.atualizado_em, d.audiencia_id, c.nome AS cliente_nome, p.numero_cnj AS processo_numero
+SELECT d.id, d.tenant_id, d.modelo_id, d.tipo, d.nome, d.cliente_id, d.processo_id, d.movimentacao_id, d.conteudo, d.status, d.versao, d.autor_id, d.chave_idempotencia, d.criado_em, d.atualizado_em, d.audiencia_id, d.protocolada_em, c.nome AS cliente_nome, p.numero_cnj AS processo_numero
 FROM documentos_producao d
 LEFT JOIN clientes c ON c.tenant_id = d.tenant_id AND c.id = d.cliente_id
 LEFT JOIN processos p ON p.tenant_id = d.tenant_id AND p.id = d.processo_id
@@ -145,6 +145,7 @@ type BuscarDocumentoRow struct {
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
 	AudienciaID       pgtype.UUID
+	ProtocoladaEm     pgtype.Timestamptz
 	ClienteNome       pgtype.Text
 	ProcessoNumero    pgtype.Text
 }
@@ -169,6 +170,7 @@ func (q *Queries) BuscarDocumento(ctx context.Context, arg BuscarDocumentoParams
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 		&i.AudienciaID,
+		&i.ProtocoladaEm,
 		&i.ClienteNome,
 		&i.ProcessoNumero,
 	)
@@ -216,6 +218,30 @@ WHERE tenant_id = $1 AND status = 'rascunho' AND movimentacao_id IS NOT NULL
 // movimentação. Fica aqui, no dono da tabela; o painel do `processo` recebe a contagem por função (decisão 003).
 func (q *Queries) ContarEmProducao(ctx context.Context, tenantID pgtype.UUID) (int32, error) {
 	row := q.db.QueryRow(ctx, contarEmProducao, tenantID)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const contarProtocoladas = `-- name: ContarProtocoladas :one
+
+SELECT count(*)::int AS total
+FROM documentos_producao
+WHERE tenant_id = $1 AND status = 'protocolada'
+  AND ($2::date IS NULL OR (protocolada_em AT TIME ZONE 'America/Sao_Paulo')::date >= $2::date)
+  AND ($3::date IS NULL OR (protocolada_em AT TIME ZONE 'America/Sao_Paulo')::date <= $3::date)
+`
+
+type ContarProtocoladasParams struct {
+	TenantID pgtype.UUID
+	De       pgtype.Date
+	Ate      pgtype.Date
+}
+
+// Decisão de 05/11 (034) / spec 042 cenário 8, "Protocoladas" do painel: peças protocoladas no período do painel
+// (dia de São Paulo); de e ate nulos = tudo.
+func (q *Queries) ContarProtocoladas(ctx context.Context, arg ContarProtocoladasParams) (int32, error) {
+	row := q.db.QueryRow(ctx, contarProtocoladas, arg.TenantID, arg.De, arg.Ate)
 	var total int32
 	err := row.Scan(&total)
 	return total, err
@@ -386,7 +412,7 @@ FROM modelos_producao m
 WHERE m.tenant_id = $8 AND m.id = $9
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
     DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
-RETURNING id, tenant_id, modelo_id, tipo, nome, cliente_id, processo_id, movimentacao_id, conteudo, status, versao, autor_id, chave_idempotencia, criado_em, atualizado_em, audiencia_id, (xmax = 0)::boolean AS criado
+RETURNING id, tenant_id, modelo_id, tipo, nome, cliente_id, processo_id, movimentacao_id, conteudo, status, versao, autor_id, chave_idempotencia, criado_em, atualizado_em, audiencia_id, protocolada_em, (xmax = 0)::boolean AS criado
 `
 
 type GerarDocumentoParams struct {
@@ -418,6 +444,7 @@ type GerarDocumentoRow struct {
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
 	AudienciaID       pgtype.UUID
+	ProtocoladaEm     pgtype.Timestamptz
 	Criado            bool
 }
 
@@ -455,6 +482,7 @@ func (q *Queries) GerarDocumento(ctx context.Context, arg GerarDocumentoParams) 
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 		&i.AudienciaID,
+		&i.ProtocoladaEm,
 		&i.Criado,
 	)
 	return i, err
@@ -782,9 +810,11 @@ func (q *Queries) PeticoesPorAutor(ctx context.Context, arg PeticoesPorAutorPara
 
 const salvarDocumento = `-- name: SalvarDocumento :one
 UPDATE documentos_producao
-SET nome = $1, conteudo = $2, status = $3, versao = versao + 1, atualizado_em = now()
+SET nome = $1, conteudo = $2, status = $3, versao = versao + 1, atualizado_em = now(),
+    -- Decisão de 05/11 (034): protocolada guarda a data da transição; sair de protocolada a apaga.
+    protocolada_em = CASE WHEN $3 = 'protocolada' THEN coalesce(protocolada_em, now()) END
 WHERE tenant_id = $4 AND id = $5 AND versao = $6
-RETURNING id, tenant_id, modelo_id, tipo, nome, cliente_id, processo_id, movimentacao_id, conteudo, status, versao, autor_id, chave_idempotencia, criado_em, atualizado_em, audiencia_id
+RETURNING id, tenant_id, modelo_id, tipo, nome, cliente_id, processo_id, movimentacao_id, conteudo, status, versao, autor_id, chave_idempotencia, criado_em, atualizado_em, audiencia_id, protocolada_em
 `
 
 type SalvarDocumentoParams struct {
@@ -825,6 +855,7 @@ func (q *Queries) SalvarDocumento(ctx context.Context, arg SalvarDocumentoParams
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 		&i.AudienciaID,
+		&i.ProtocoladaEm,
 	)
 	return i, err
 }

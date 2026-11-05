@@ -39,7 +39,24 @@ func ContarEmProducao(ctx context.Context, b Banco, tenant pgtype.UUID) (int, er
 	return int(total), nil
 }
 
-// ContadorDoPainel liga ContarEmProducao ao painel de processos.
+// ContarProtocoladas é o "Protocoladas" do painel (042 cenário 8, decisão de 05/11 na 034): peças protocoladas
+// no período; de e ate inválidos = tudo.
+func ContarProtocoladas(ctx context.Context, b Banco, tenant pgtype.UUID, de, ate pgtype.Date) (int, error) {
+	total, err := db.New(b).ContarProtocoladas(ctx, db.ContarProtocoladasParams{TenantID: tenant, De: de, Ate: ate})
+	if err != nil {
+		return 0, fmt.Errorf("contar protocoladas: %w", err)
+	}
+	return int(total), nil
+}
+
+// ContadorDoPainel liga as contagens da produção ao painel de processos.
 func ContadorDoPainel(b Banco) processo.ContadorDeProducao {
-	return func(ctx context.Context, tenant pgtype.UUID) (int, error) { return ContarEmProducao(ctx, b, tenant) }
+	return func(ctx context.Context, tenant pgtype.UUID, de, ate pgtype.Date) (processo.Producao, error) {
+		em, err := ContarEmProducao(ctx, b, tenant)
+		if err != nil {
+			return processo.Producao{}, err
+		}
+		prot, err := ContarProtocoladas(ctx, b, tenant, de, ate)
+		return processo.Producao{EmProducao: em, Protocoladas: prot}, err
+	}
 }

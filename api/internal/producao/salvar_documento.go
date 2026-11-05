@@ -19,7 +19,12 @@ import (
 // EventoDocumentoFinalizado sai quando o documento passa de rascunho a finalizado, só com ids.
 const EventoDocumentoFinalizado = "documento_producao.finalizado.v1"
 
-var statusDocumento = map[string]bool{"rascunho": true, "finalizado": true}
+// EventoDocumentoProtocolado sai quando a peça passa a protocolada (decisão de 05/11 na spec 034), só com ids.
+const EventoDocumentoProtocolado = "documento_producao.protocolado.v1"
+
+const statusProtocolada = "protocolada"
+
+var statusDocumento = map[string]bool{"rascunho": true, "finalizado": true, statusProtocolada: true}
 
 // Edicao é o que o editor salva; Versao é a que a tela abriu.
 type Edicao struct {
@@ -28,11 +33,15 @@ type Edicao struct {
 }
 
 // SalvarDocumento grava se ninguém salvou antes; versão velha = ErrVersaoVelha (spec 034, cenários 8 e 34).
-// Finalizado continua editável: o status é só marcação.
+// Finalizado continua editável: o status é só marcação. Protocolada vem só de finalizado (ou já protocolada) e grava
+// a data da transição (decisão de 05/11 na spec 034).
 func SalvarDocumento(ctx context.Context, b Banco, tenantID, id pgtype.UUID, e Edicao) (Documento, error) {
 	antes, err := VerDocumento(ctx, b, tenantID, id)
 	if err != nil {
 		return Documento{}, err
+	}
+	if e.Status == statusProtocolada && antes.Status == "rascunho" {
+		return Documento{}, ErrProtocolarSemFinalizar
 	}
 	_, err = db.New(b).SalvarDocumento(ctx, db.SalvarDocumentoParams{
 		TenantID: tenantID, ID: id, Nome: e.Nome, Conteudo: e.Conteudo, Status: e.Status, Versao: e.Versao,
@@ -43,8 +52,9 @@ func SalvarDocumento(ctx context.Context, b Banco, tenantID, id pgtype.UUID, e E
 	if err != nil {
 		return Documento{}, fmt.Errorf("salvar documento: %w", err)
 	}
-	if antes.Status != "finalizado" && e.Status == "finalizado" {
-		slog.InfoContext(ctx, EventoDocumentoFinalizado, "tenant_id", tenantID.String(), "documento_id", id.String())
+	evento := map[string]string{"finalizado": EventoDocumentoFinalizado, statusProtocolada: EventoDocumentoProtocolado}[e.Status]
+	if antes.Status != e.Status && evento != "" {
+		slog.InfoContext(ctx, evento, "tenant_id", tenantID.String(), "documento_id", id.String())
 	}
 	return VerDocumento(ctx, b, tenantID, id)
 }
@@ -65,7 +75,7 @@ func (c corpoSalvar) edicao() (Edicao, int, string) {
 	case e.Nome == "":
 		return e, http.StatusUnprocessableEntity, tituloNomeVazio
 	case !statusDocumento[e.Status]:
-		return e, http.StatusUnprocessableEntity, "Status inválido: use rascunho ou finalizado"
+		return e, http.StatusUnprocessableEntity, "Status inválido: use rascunho, finalizado ou protocolada"
 	}
 	return e, 0, ""
 }
@@ -93,6 +103,8 @@ func salvarDocumentoHTTP(b Banco) http.HandlerFunc {
 			sessao.Problema(w, http.StatusNotFound, "Documento não encontrado")
 		case errors.Is(err, ErrVersaoVelha):
 			sessao.Problema(w, http.StatusConflict, "O documento mudou, recarregue")
+		case errors.Is(err, ErrProtocolarSemFinalizar):
+			sessao.Problema(w, http.StatusUnprocessableEntity, "Finalize a peça antes de protocolar")
 		case err != nil:
 			falhar(w, r, "salvar documento", err)
 		default:

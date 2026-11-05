@@ -610,6 +610,41 @@ func (q *Queries) LigarContato(ctx context.Context, arg LigarContatoParams) (int
 	return achados, err
 }
 
+const ligarItemAoAnexo = `-- name: LigarItemAoAnexo :one
+WITH alvo AS (
+    SELECT b.id, b.status AS antes FROM itens_barema b
+    WHERE b.tenant_id = $3 AND b.id = $4 AND b.cliente_id = $5
+    FOR UPDATE OF b
+)
+UPDATE itens_barema i SET status = 'recebido', anexo_id = $1, atualizado_por = $2, atualizado_em = now()
+FROM alvo
+WHERE i.tenant_id = $3 AND i.id = alvo.id
+RETURNING alvo.antes
+`
+
+type LigarItemAoAnexoParams struct {
+	AnexoID   pgtype.UUID
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	ItemID    pgtype.UUID
+	ClienteID pgtype.UUID
+}
+
+// Cenário 33: guardar e marcar numa operação. O item tem de ser desta pasta; volta o status de antes para o evento
+// de recebido sair só na troca. Sem linha = item de outra pasta ou de outro escritório.
+func (q *Queries) LigarItemAoAnexo(ctx context.Context, arg LigarItemAoAnexoParams) (string, error) {
+	row := q.db.QueryRow(ctx, ligarItemAoAnexo,
+		arg.AnexoID,
+		arg.UsuarioID,
+		arg.TenantID,
+		arg.ItemID,
+		arg.ClienteID,
+	)
+	var antes string
+	err := row.Scan(&antes)
+	return antes, err
+}
+
 const listarAnexos = `-- name: ListarAnexos :many
 SELECT a.id, a.nome, a.origem, a.versao, a.criado_em, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
        a.enviado_por, coalesce(u.nome, '')::text AS enviado_por_nome

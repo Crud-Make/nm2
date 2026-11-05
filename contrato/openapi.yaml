@@ -547,11 +547,12 @@ components:
               total: { type: integer, minimum: 0 }
         processos:
           type: object
-          required: [parados, emAndamento, emProducao]
+          required: [parados, emAndamento, emProducao, protocoladas]
           properties:
             parados: { type: integer, minimum: 0 }
             emAndamento: { type: integer, minimum: 0 }
             emProducao: { type: integer, minimum: 0, description: "peças em rascunho começadas de uma movimentação (034)" }
+            protocoladas: { type: integer, minimum: 0, description: "peças protocoladas no período, pela data da transição (decisão de 05/11 na 034)" }
     PrazoEmAberto:
       type: object
       required: [id, movimentacaoId, processoId, numeroCnj, dataLimite, dias, corrido]
@@ -1705,8 +1706,8 @@ components:
       enum: [peticao, documento]
     StatusDocumentoProducao:
       type: string
-      description: só marcação; finalizado continua editável (spec 034, cenário 8)
-      enum: [rascunho, finalizado]
+      description: "só marcação; finalizado continua editável (spec 034, cenário 8); protocolada só a partir de finalizado (decisão de 05/11)"
+      enum: [rascunho, finalizado, protocolada]
     ModeloProducao:
       type: object
       description: modelo de texto com {{marcadores}} (spec 034, cenários 1 a 3)
@@ -1787,6 +1788,7 @@ components:
             numero: { type: string, description: CNJ com máscara }
         movimentacaoId: { type: string, format: uuid, description: "movimentação de origem; ausente quando a peça não veio de uma" }
         audienciaId: { type: string, format: uuid, description: "audiência do documento (rol de testemunhas); ausente quando não veio de uma" }
+        protocoladaEm: { type: string, format: date-time, description: "quando passou a protocolada; ausente nos outros status (abrir pelo id)" }
         marcadoresFaltando: { type: integer, description: "só na criação: quantos [marcador] ficaram" }
         criadoEm: { type: string, format: date-time }
         atualizadoEm: { type: string, format: date-time }
@@ -10296,6 +10298,7 @@ paths:
                 arquivo: { type: string, format: binary }
                 nome: { type: string, minLength: 1, maxLength: 255, description: "ausente, o nome original do arquivo" }
                 origem: { type: string, enum: [upload, scanner, celular, whatsapp], default: upload }
+                itemBaremaId: { type: string, format: uuid, description: "item do barema desta pasta que o arquivo comprova; vira recebido com o anexo na mesma operação (cenário 33)" }
       responses:
         "201":
           description: Anexo guardado
@@ -10311,6 +10314,7 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "415": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/anexos-cliente/{id}:
     parameters:
@@ -10684,7 +10688,7 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "409": { description: "O documento mudou, recarregue", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "413": { $ref: "#/components/responses/Problema" }
-        "422": { description: "Nome vazio ou status inválido; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "422": { description: "Nome vazio, status inválido ou protocolar sem finalizar; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     delete:
       operationId: apagarDocumentoProducao

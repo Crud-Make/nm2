@@ -111,3 +111,25 @@ func TestProducao_TenantBNaoAlcancaA(t *testing.T) {
 		t.Errorf("B listou documentos do A: %v", p)
 	}
 }
+
+// Decisão de 05/11 (034): protocolada só depois de finalizado, com a data da transição; voltar apaga a data.
+func TestProducao_Protocolar(t *testing.T) {
+	e := novosEscritorios(t)
+	_, d := e.pedir(t, "a", http.MethodPost, "/v1/documentos-producao", `{"modeloId":"`+e.modelo(t, "a", "M", "x")+`"}`)
+	url := "/v1/documentos-producao/" + d["id"].(string)
+	if st, _ := e.pedir(t, "a", http.MethodPut, url, `{"nome":"Peça","conteudo":"x","status":"protocolada","versao":1}`); st != http.StatusUnprocessableEntity {
+		t.Errorf("protocolar rascunho = %d, quero 422", st)
+	}
+	e.pedir(t, "a", http.MethodPut, url, `{"nome":"Peça","conteudo":"x","status":"finalizado","versao":1}`)
+	st, p := e.pedir(t, "a", http.MethodPut, url, `{"nome":"Peça","conteudo":"x","status":"protocolada","versao":2}`)
+	if st != http.StatusOK || p["status"] != "protocolada" || p["protocoladaEm"] == nil {
+		t.Fatalf("protocolar finalizada = %d %v", st, p)
+	}
+	st, p = e.pedir(t, "a", http.MethodPut, url, `{"nome":"Peça","conteudo":"x","status":"finalizado","versao":3}`)
+	if st != http.StatusOK || p["protocoladaEm"] != nil {
+		t.Errorf("voltar a finalizado = %d %v, quero sem protocoladaEm", st, p)
+	}
+	if st, _ := e.pedir(t, "b", http.MethodPut, url, `{"nome":"Peça","conteudo":"x","status":"protocolada","versao":4}`); st != http.StatusNotFound {
+		t.Errorf("outro escritório protocolar = %d, quero 404", st)
+	}
+}

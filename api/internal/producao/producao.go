@@ -27,6 +27,7 @@ var (
 	ErrAudienciaNaoEncontrada    = errors.New("audiência não encontrada")
 	ErrSoAutorOuAdmin            = errors.New("só o autor ou um admin apaga o modelo")
 	ErrVersaoVelha               = errors.New("o documento mudou")
+	ErrProtocolarSemFinalizar    = errors.New("só peça finalizada é protocolada")
 	ErrCursorInvalido            = errors.New("cursor inválido")
 )
 
@@ -73,6 +74,7 @@ type Documento struct {
 	Processo           *ProcessoDoDocumento `json:"processo,omitempty"`
 	MovimentacaoID     string               `json:"movimentacaoId,omitempty"`
 	AudienciaID        string               `json:"audienciaId,omitempty"`
+	ProtocoladaEm      *time.Time           `json:"protocoladaEm,omitempty"`
 	MarcadoresFaltando *int                 `json:"marcadoresFaltando,omitempty"`
 	CriadoEm           time.Time            `json:"criadoEm"`
 	AtualizadoEm       time.Time            `json:"atualizadoEm"`
