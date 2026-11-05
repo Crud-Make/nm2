@@ -24,6 +24,7 @@ function montar() {
 
 const painel: PainelFinanceiro = {
   periodo: "mensal",
+  meta: null,
   inicio: "2026-11-01",
   fim: "2026-11-30",
   recebidoCentavos: 150000,

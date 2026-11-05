@@ -25,9 +25,8 @@ func (m *Modulo) AbrirTrack(ctx context.Context, codigo, ip string) (string, err
 	}
 	if esgotado, _ := m.cliques.Tentar(link.ID.String() + "|" + ip); !esgotado {
 		h := sha256.Sum256([]byte(ip))
-		err = db.New(m.pool).RegistrarCliqueUtm(ctx, db.RegistrarCliqueUtmParams{TenantID: link.TenantID, LinkID: link.ID, IpHash: h[:]})
-		if err != nil {
-			return "", fmt.Errorf("registrar clique: %w", err)
+		if err = m.registrarClique(ctx, link, h[:]); err != nil {
+			return "", err
 		}
 	}
 	return nome, nil
@@ -55,6 +54,9 @@ func (m *Modulo) EnviarTrack(ctx context.Context, codigo, nome, whatsapp string)
 	contatoID, err := contato.Garantir(ctx, tx, contato.Dados{TenantID: link.TenantID, Canal: "whatsapp", IDExterno: fone, Nome: nome})
 	if err == nil {
 		_, err = db.New(tx).GravarOrigemContato(ctx, db.GravarOrigemContatoParams{ContatoID: contatoID, TenantID: link.TenantID, LinkID: link.ID})
+	}
+	if err == nil {
+		err = emitirContatoCapturado(ctx, tx, link, contatoID)
 	}
 	if err = commitar(ctx, tx, err); err != nil {
 		return "", fmt.Errorf("gravar contato do track: %w", err)

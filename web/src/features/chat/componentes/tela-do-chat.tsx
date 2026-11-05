@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { useConversas, useNaoLidas, type ConversaChat, type FiltroChat } from "../api/chat";
+import { useConversas, type ConversaChat, type FiltroChat } from "../api/chat";
+import { useNaoLidas } from "../api/nao-lidas";
 import { Conversa } from "./conversa";
 import { Lista } from "./lista";
 import { NovaConversa } from "./nova-conversa";

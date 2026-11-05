@@ -1,0 +1,16 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "Sou do CRAS, tenho uma senhora idosa que precisa de ajuda com BPC"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Olá! Obrigado pelo contato. Ela mora sozinha?"
+  },
+  {
+   "direcao": "entrada",
+   "texto": "Mora com um neto, sem renda."
+  }
+ ]
+}

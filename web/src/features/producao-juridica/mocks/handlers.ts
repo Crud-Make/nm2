@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 
+import type { NormaLegislacao, RespostaLegislacao } from "../api/legislacao";
 import type { DocumentoProducao, ModeloProducao } from "../api/tipos";
 
 const AGORA = "2026-10-30T12:00:00Z";
@@ -36,15 +37,27 @@ export function documentoDeExemplo(extra: Partial<DocumentoProducao> = {}): Docu
   };
 }
 
+export const NORMA_DE_EXEMPLO: NormaLegislacao = {
+  id: "00000000-0000-4000-8000-000000000e01",
+  apelido: "CC",
+  nomeOficial: "Código Civil",
+  artigos: 2046,
+  carregadaEm: AGORA,
+};
+
 interface Opcoes {
   modelos?: ModeloProducao[];
   documentos?: DocumentoProducao[];
+  normas?: NormaLegislacao[];
+  resposta?: RespostaLegislacao;
 }
 
 // estado em memória: favoritar e salvar mudam o que a próxima leitura devolve
 export function criarHandlersDaProducao({
   modelos = [modeloDeExemplo()],
   documentos = [],
+  normas = [NORMA_DE_EXEMPLO],
+  resposta = { encontrouArtigos: false, artigos: [] },
 }: Opcoes = {}) {
   const lista = [...modelos];
   const docs = [...documentos];
@@ -72,5 +85,7 @@ export function criarHandlersDaProducao({
       HttpResponse.json({ itens: [], total: 0, pagina: 1, porPagina: 50 }),
     ),
     http.get("*/v1/processos", () => HttpResponse.json({ itens: [] })),
+    http.get("*/v1/legislacao/normas", () => HttpResponse.json({ itens: normas })),
+    http.post("*/v1/legislacao/perguntas", () => HttpResponse.json(resposta)),
   ];
 }

@@ -120,15 +120,11 @@ jobs:
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
-  # Dividido em duas partes paralelas: o pacote plataforma/servidor (gates de segurança, o mais lento) e o resto.
-  go-test-parte:
+  # Um job só: dividido em duas partes (#286) não ganhou tempo e cobrava os minutos em dobro (as duas compilam tudo).
+  go-test:
     needs: mudou
     if: needs.mudou.outputs.go == 'true'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        parte: [servidor, resto]
     services:
       postgres:
         image: pgvector/pgvector:0.8.1-pg18
@@ -157,35 +153,23 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-test-${{ matrix.parte }}-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-${{ github.sha }}
+          key: go-test-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-${{ github.sha }}
           restore-keys: |
-            go-test-${{ matrix.parte }}-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-
             go-test-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-
+            go-test-servidor-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-
       # Extração do MinutoNM (decisão 011): o teste de PDF e de OCR roda aqui, nunca pulado.
       - name: poppler e tesseract
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-por
       # No PR, pacote sem mudança reaproveita o resultado do go test; na main roda tudo de novo (-count=1).
       - name: go test -race (Postgres de verdade)
-        env:
-          PACOTES: ${{ matrix.parte == 'servidor' && './internal/plataforma/servidor' || '' }}
-        run: |
-          [ -n "$PACOTES" ] || PACOTES="$(go list ./... | grep -v '/internal/plataforma/servidor$')"
-          go test -race ${{ github.event_name == 'push' && '-count=1' || '' }} $PACOTES
+        run: go test -race ${{ github.event_name == 'push' && '-count=1' || '' }} ./...
       - if: github.event_name == 'push'
         uses: actions/cache/save@v4
         with:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-test-${{ matrix.parte }}-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-${{ github.sha }}
-
-  # A proteção da main exige o check "go-test": junta as partes (pulado quando o Go não mudou).
-  go-test:
-    needs: go-test-parte
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - run: '[[ "${{ needs.go-test-parte.result }}" =~ ^(success|skipped)$ ]]'
+          key: go-test-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-${{ github.sha }}
 
   web:
     needs: mudou

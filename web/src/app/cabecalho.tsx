@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 
 import { Sino } from "@/features/avisos";
+import { AcoesDeDocumentoNoTopo } from "@/features/documentos";
 import { useNavigate } from "@tanstack/react-router";
 
 import { IconePainel } from "./icones";
@@ -28,6 +29,9 @@ export function Cabecalho({ refDoBotao, menuExpandido, aoAlternarMenu }: Props) 
         <IconePainel aberto={menuExpandido} />
       </button>
       <div className="ml-auto flex items-center gap-1">
+        <AcoesDeDocumentoNoTopo
+          aoAbrirPasta={(id) => void navegar({ to: "/controladoria/$id", params: { id } })}
+        />
         <Sino aoAbrir={() => void navegar({ to: "/avisos" })} />
       </div>
     </header>

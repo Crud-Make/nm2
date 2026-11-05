@@ -1,0 +1,16 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "Quero saber do meu processo, já faz 2 anos"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Olá! Pode me passar seu nome completo?"
+  },
+  {
+   "direcao": "entrada",
+   "texto": "Já passei mês passado, ninguém responde, to cansada de esperar."
+  }
+ ]
+}

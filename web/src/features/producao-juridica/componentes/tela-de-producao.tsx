@@ -5,8 +5,8 @@ import { Input } from "@/ui/input";
 
 import type { ModeloProducao, TipoProducao } from "../api/tipos";
 import type { OrigemDaPeca } from "../origem";
-import { AbaIndisponivel } from "./aba-indisponivel";
 import { AbaIaJuridica } from "../ia/aba-ia-juridica";
+import { AbaFundamentacao } from "./aba-fundamentacao";
 import { EditorDoDocumento } from "./editor-do-documento";
 import { FormularioDoModelo } from "./formulario-do-modelo";
 import { FaixaDaMovimentacao } from "./faixa-da-movimentacao";
@@ -61,7 +61,7 @@ export function TelaDeProducao({ origem = {}, aoLimparOrigem }: Props) {
         <div role="tabpanel" className="pt-4">
           {aba === "peticoes" && galeria("peticao")}
           {aba === "documentos" && galeria("documento")}
-          {aba === "fundamentacao" && <AbaIndisponivel titulo="Fundamentação" />}
+          {aba === "fundamentacao" && <AbaFundamentacao />}
           {aba === "ia" && <AbaIaJuridica />}
         </div>
       </div>

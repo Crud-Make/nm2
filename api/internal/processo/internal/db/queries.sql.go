@@ -1062,11 +1062,14 @@ WHERE p.tenant_id = $2
        AND COALESCE(u.ultima, (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date) < $1::date - 31))
   AND ($5::uuid IS NULL OR p.contato_id = $5::uuid)
   AND (NOT $6::bool OR p.contato_id IS NULL)
-  AND ($7::text IS NULL OR p.parte_contraria ILIKE '%' || $7::text || '%'
-       OR ($8::text IS NOT NULL AND p.numero_cnj LIKE '%' || $8::text || '%'))
-  AND (p.criado_em, p.id) < ($9::timestamptz, $10::uuid)
+  AND ($7::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM clientes_contatos cc
+       WHERE cc.tenant_id = p.tenant_id AND cc.cliente_id = $7::uuid AND cc.contato_id = p.contato_id))
+  AND ($8::text IS NULL OR p.parte_contraria ILIKE '%' || $8::text || '%'
+       OR ($9::text IS NOT NULL AND p.numero_cnj LIKE '%' || $9::text || '%'))
+  AND (p.criado_em, p.id) < ($10::timestamptz, $11::uuid)
 ORDER BY p.criado_em DESC, p.id DESC
-LIMIT $11
+LIMIT $12
 `
 
 type ListarProcessosParams struct {
@@ -1076,6 +1079,7 @@ type ListarProcessosParams struct {
 	SoParados    bool
 	ContatoID    pgtype.UUID
 	SoSemCliente bool
+	ClienteID    pgtype.UUID
 	Busca        pgtype.Text
 	Digitos      pgtype.Text
 	CursorEm     pgtype.Timestamptz
@@ -1101,6 +1105,7 @@ type ListarProcessosRow struct {
 // Spec 026, parte A (equipe). hoje é o dia de São Paulo, calculado no Go (um lugar só); dias_parado conta da última
 // movimentação real (a maior data_movimento) ou, sem nenhuma, do cadastro (cenário 4).
 // Sem cursor, a tela manda ('infinity', uuid máximo). digitos: a busca só com os dígitos, para o número.
+// cliente_id: os processos dos contatos ligados à pasta (spec 031, cenário 36), sempre no mesmo tenant.
 func (q *Queries) ListarProcessos(ctx context.Context, arg ListarProcessosParams) ([]ListarProcessosRow, error) {
 	rows, err := q.db.Query(ctx, listarProcessos,
 		arg.Hoje,
@@ -1109,6 +1114,7 @@ func (q *Queries) ListarProcessos(ctx context.Context, arg ListarProcessosParams
 		arg.SoParados,
 		arg.ContatoID,
 		arg.SoSemCliente,
+		arg.ClienteID,
 		arg.Busca,
 		arg.Digitos,
 		arg.CursorEm,

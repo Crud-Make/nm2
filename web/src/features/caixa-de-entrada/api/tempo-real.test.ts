@@ -53,7 +53,7 @@ function montar() {
   const fonte = EventSourceFalso.abertos[0];
   if (!fonte) throw new Error("nenhum EventSource aberto");
   const chaves = () => invalidadas.mock.calls.map(([filtro]) => filtro?.queryKey);
-  return { hook, fonte, chaves };
+  return { hook, fonte, chaves, queryClient };
 }
 
 describe("useTempoReal", () => {
@@ -88,6 +88,23 @@ describe("useTempoReal", () => {
     fonte.avisar(JSON.stringify({ tipo: "chat.mensagem", conversaId: "c-1" }));
     fonte.avisar(JSON.stringify({ tipo: "chat.conversa", conversaId: "c-1" }));
     expect(chaves()).toEqual([["chat"], ["chat"]]);
+  });
+
+  it("chat.digitando marca quem digita na conversa, sem reler nada", () => {
+    const { fonte, chaves, queryClient } = montar();
+    fonte.abrir();
+    fonte.avisar(JSON.stringify({ tipo: "chat.digitando", conversaId: "c-1", usuarioId: "u-ana" }));
+    expect(chaves()).toEqual([]);
+    expect(queryClient.getQueryData(["chat", "digitando", "c-1"])).toEqual({
+      "u-ana": expect.any(Number),
+    });
+  });
+
+  it("chat.presenca, sem conversaId, relê só quem está online", () => {
+    const { fonte, chaves } = montar();
+    fonte.abrir();
+    fonte.avisar(JSON.stringify({ tipo: "chat.presenca", usuarioId: "u-ana" }));
+    expect(chaves()).toEqual([["chat", "online"]]);
   });
 
   it("movimentação nova relê o painel e a lista, sem abrir outra conexão", () => {

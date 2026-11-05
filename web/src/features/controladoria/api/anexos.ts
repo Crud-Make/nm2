@@ -1,0 +1,119 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { cliente } from "@/api/cliente";
+import { ErroDaApi, exigir } from "@/api/erro";
+import type { components } from "@/api/esquema";
+
+export type Anexo = components["schemas"]["AnexoCliente"];
+export type OrigemAnexo = Anexo["origem"];
+
+const chave = (pastaId: string) => ["controladoria", "anexos", pastaId] as const;
+const idempotencia = () => ({ "Idempotency-Key": crypto.randomUUID() });
+
+function useRedesenhar(pastaId: string) {
+  const queryClient = useQueryClient();
+  return () => void queryClient.invalidateQueries({ queryKey: chave(pastaId) });
+}
+
+// apagar solta o item do barema ligado (cenário 32): o barema e a carteira redesenham também
+function useRedesenharTudo(pastaId: string) {
+  const queryClient = useQueryClient();
+  const redesenhar = useRedesenhar(pastaId);
+  return () => {
+    redesenhar();
+    void queryClient.invalidateQueries({
+      queryKey: ["controladoria", "barema", pastaId],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ["controladoria", "carteira"],
+    });
+  };
+}
+
+export function useAnexos(pastaId: string) {
+  return useQuery({
+    queryKey: chave(pastaId),
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/clientes/{id}/anexos", {
+          params: { path: { id: pastaId } },
+        }),
+        "listar anexos",
+      ).itens,
+  });
+}
+
+export function useEnviarAnexo(pastaId: string) {
+  const redesenhar = useRedesenhar(pastaId);
+  return useMutation({
+    mutationFn: async ({ arquivo, origem }: { arquivo: File; origem: OrigemAnexo }) =>
+      exigir(
+        await cliente.POST("/v1/clientes/{id}/anexos", {
+          params: { path: { id: pastaId }, header: idempotencia() },
+          body: { arquivo, origem },
+          bodySerializer: (corpo) => {
+            const dados = new FormData();
+            dados.append("arquivo", corpo.arquivo);
+            dados.append("origem", corpo.origem ?? "upload");
+            return dados;
+          },
+        }),
+        "enviar anexo",
+      ),
+    onSuccess: redesenhar,
+  });
+}
+
+export function useRenomearAnexo(pastaId: string) {
+  const redesenhar = useRedesenhar(pastaId);
+  return useMutation({
+    mutationFn: async ({ id, nome }: { id: string; nome: string }) => {
+      const { response, error } = await cliente.PATCH("/v1/anexos-cliente/{id}", {
+        params: { path: { id } },
+        body: { nome },
+      });
+      if (!response.ok) throw new ErroDaApi(response.status, error?.title, "renomear anexo");
+    },
+    onSuccess: redesenhar,
+  });
+}
+
+export function useApagarAnexo(pastaId: string) {
+  const redesenhar = useRedesenharTudo(pastaId);
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { response, error } = await cliente.DELETE("/v1/anexos-cliente/{id}", {
+        params: { path: { id } },
+      });
+      if (!response.ok) throw new ErroDaApi(response.status, error?.title, "apagar anexo");
+    },
+    onSuccess: redesenhar,
+  });
+}
+
+// pela sessão, sem link público (cenário 31). A aba nasce no clique, antes do await,
+// senão o Safari e o bloqueador de pop-up a descartam; o arquivo entra nela depois.
+export function useAbrirAnexo() {
+  const mutacao = useMutation({
+    mutationFn: async ({ id, aba }: { id: string; aba: Window | null }) => {
+      if (aba === null) throw new ErroDaApi(0, undefined, "abrir anexo");
+      const { data, response } = await cliente.GET("/v1/anexos-cliente/{id}/arquivo", {
+        params: { path: { id } },
+        parseAs: "blob",
+      });
+      if (!response.ok || data === undefined) {
+        aba.close();
+        throw new ErroDaApi(response.status, undefined, "abrir anexo");
+      }
+      const url = URL.createObjectURL(data);
+      aba.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    },
+  });
+  const abrir = (id: string) => {
+    const aba = window.open("", "_blank");
+    if (aba !== null) aba.opener = null;
+    mutacao.mutate({ id, aba });
+  };
+  return { abrir, isError: mutacao.isError };
+}

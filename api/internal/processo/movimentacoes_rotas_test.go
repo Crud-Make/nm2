@@ -44,7 +44,7 @@ func novaCaixa(t *testing.T, pool *pgxpool.Pool, tokens map[string]pgtype.UUID) 
 	for token, tenant := range tokens {
 		s[token] = sessao.Identidade{TenantID: tenant, UsuarioID: novoUsuario(t, pool, tenant), Papel: sessao.Atendente}
 	}
-	rotas := append(Rotas(s, pool, filaDeTeste(t, pool)), contato.Rotas(s, pool)...)
+	rotas := append(Rotas(s, pool, filaDeTeste(t, pool), semProducao), contato.Rotas(s, pool)...)
 	return caixa{h: servidor.New(pool, "teste", rotas...), pool: pool}
 }
 

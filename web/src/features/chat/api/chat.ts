@@ -34,13 +34,6 @@ export function useConversas(filtro: FiltroChat, busca: string) {
   });
 }
 
-export function useNaoLidas() {
-  return useQuery({
-    queryKey: chaves.naoLidas,
-    queryFn: async () => exigir(await cliente.GET("/v1/chat/nao-lidas"), "contar não lidas").total,
-  });
-}
-
 export function useEquipe() {
   return useQuery({
     queryKey: chaves.equipe,

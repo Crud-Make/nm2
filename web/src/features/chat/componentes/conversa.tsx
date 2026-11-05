@@ -6,8 +6,10 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import type { ConversaChat } from "../api/chat";
 import { useEnviarTexto, useMarcarLida, useMensagens, type MensagemChat } from "../api/mensagens";
+import { useAvisarDigitando } from "../api/presenca";
 import { horaDaMensagem, separadorDoDia, textoDoErro } from "../formatacao";
 import { Painel } from "./painel";
+import { Subtitulo } from "./subtitulo";
 
 interface Props {
   conversa: ConversaChat;
@@ -74,7 +76,7 @@ function Anteriores(p: { ocupado: boolean; aoCarregar: () => void }) {
   );
 }
 
-function Historico({ id, euId }: { id: string; euId: string }) {
+export function Historico({ id, euId }: { id: string; euId: string }) {
   const q = useMensagens(id);
   const fim = useRef<HTMLDivElement>(null);
   const paginas = q.data?.pages;
@@ -116,6 +118,7 @@ function Historico({ id, euId }: { id: string; euId: string }) {
 function useEscrever(id: string) {
   const [texto, setTexto] = useState("");
   const enviar = useEnviarTexto(id);
+  const avisar = useAvisarDigitando(id);
   // o mesmo texto reenviado depois de falha leva o mesmo idCliente: o servidor não duplica
   const pendente = useRef<{ texto: string; idCliente: string }>(undefined);
   function mandar() {
@@ -141,11 +144,15 @@ function useEscrever(id: string) {
     e.preventDefault();
     mandar();
   }
-  return { texto, setTexto, enviar, aoTeclar, aoEnviar };
+  function escrever(novo: string) {
+    setTexto(novo);
+    if (novo.trim() !== "") avisar();
+  }
+  return { texto, escrever, enviar, aoTeclar, aoEnviar };
 }
 
-function Escrever({ id }: { id: string }) {
-  const { texto, setTexto, enviar, aoTeclar, aoEnviar } = useEscrever(id);
+export function Escrever({ id }: { id: string }) {
+  const { texto, escrever, enviar, aoTeclar, aoEnviar } = useEscrever(id);
   return (
     <form onSubmit={aoEnviar} className="border-t p-3">
       {enviar.isError && (
@@ -159,7 +166,7 @@ function Escrever({ id }: { id: string }) {
           rows={1}
           maxLength={4000}
           value={texto}
-          onChange={(e) => setTexto(e.target.value)}
+          onChange={(e) => escrever(e.target.value)}
           onKeyDown={aoTeclar}
           placeholder="Escreva uma mensagem..."
           className="max-h-32 min-h-9 flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm"
@@ -169,6 +176,15 @@ function Escrever({ id }: { id: string }) {
         </Button>
       </div>
     </form>
+  );
+}
+
+function Titulo(p: { conversa: ConversaChat; euId: string }) {
+  return (
+    <div className="min-w-0 flex-1">
+      <h2 className="truncate text-sm font-semibold">{p.conversa.nome}</h2>
+      <Subtitulo conversa={p.conversa} euId={p.euId} />
+    </div>
   );
 }
 
@@ -194,7 +210,7 @@ export function Conversa({ conversa, euId, aoVoltar }: Props) {
           <Button variante="contorno" className="h-7 text-xs md:hidden" onClick={aoVoltar}>
             Voltar
           </Button>
-          <h2 className="flex-1 truncate text-sm font-semibold">{conversa.nome}</h2>
+          <Titulo conversa={conversa} euId={euId} />
           <Button
             variante="contorno"
             className="h-7 text-xs"

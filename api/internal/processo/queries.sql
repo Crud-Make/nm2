@@ -122,6 +122,7 @@ WHERE c.tenant_id = $1 AND c.provedor = $2;
 
 -- name: ListarProcessos :many
 -- Sem cursor, a tela manda ('infinity', uuid máximo). digitos: a busca só com os dígitos, para o número.
+-- cliente_id: os processos dos contatos ligados à pasta (spec 031, cenário 36), sempre no mesmo tenant.
 SELECT p.id, p.numero_cnj, p.contato_id, p.ligado_por, p.area, p.parte_contraria, p.situacao, p.segredo_justica,
        p.criado_em, u.ultima AS ultima_movimentacao, pr.proximo AS proximo_prazo,
        (sqlc.arg(hoje)::date - COALESCE(u.ultima, (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date))::int AS dias_parado
@@ -139,6 +140,9 @@ WHERE p.tenant_id = sqlc.arg(tenant_id)
        AND COALESCE(u.ultima, (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date) < sqlc.arg(hoje)::date - 31))
   AND (sqlc.narg(contato_id)::uuid IS NULL OR p.contato_id = sqlc.narg(contato_id)::uuid)
   AND (NOT sqlc.arg(so_sem_cliente)::bool OR p.contato_id IS NULL)
+  AND (sqlc.narg(cliente_id)::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM clientes_contatos cc
+       WHERE cc.tenant_id = p.tenant_id AND cc.cliente_id = sqlc.narg(cliente_id)::uuid AND cc.contato_id = p.contato_id))
   AND (sqlc.narg(busca)::text IS NULL OR p.parte_contraria ILIKE '%' || sqlc.narg(busca)::text || '%'
        OR (sqlc.narg(digitos)::text IS NOT NULL AND p.numero_cnj LIKE '%' || sqlc.narg(digitos)::text || '%'))
   AND (p.criado_em, p.id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
