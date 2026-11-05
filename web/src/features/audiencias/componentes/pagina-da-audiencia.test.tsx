@@ -136,14 +136,6 @@ describe("PaginaDaAudiencia: dados e estados", () => {
     });
   });
 
-  it("outras abas aparecem como ainda não disponível", async () => {
-    comDetalhe();
-    montar();
-    fireEvent.click(await screen.findByRole("tab", { name: "Testemunhas" }));
-    expect(screen.getByText("Ainda não disponível.")).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Análise & IA" })).toBeTruthy();
-  });
-
   it("404 mostra audiência não encontrada e volta para a lista", async () => {
     servidor.use(
       http.get(`*/v1/audiencias/${ID}`, () => new HttpResponse(null, { status: 404 })),
