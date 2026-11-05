@@ -52,6 +52,8 @@ Funções do plano Individual I trazidas como padrão proposto (o Thiago corta o
     o documento la"). O MinutoNM é um sistema à parte, ligado ao fluxo do NM 2.0: o caso do cliente chega pronto, mas
     **quem pede a minuta é sempre o advogado**. O agente de atendimento não gera minuta, nem sozinho nem por ferramenta;
     continua só lendo (modelos, documentos, minutas) para responder sobre o andamento.
+    **Atualização (Thiago, 05/11/2026: "essa feature não vai ser usada por agentes, somente pra criar as coisas lá com IA,
+    documentos"):** nenhum agente lê o MinutoNM; as rotas de leitura passam a `x-agente: nao` (fechamento na spec 056, parte 0).
 19. **Chave de IA própria** (Thiago, 26/10/2026: "o minuta vai ter api separada pra gerar os documentos", resposta
     "Chave de IA própria"). A geração, a sugestão e o lote usam `MINUTAS_ANTHROPIC_API_KEY`, separada da chave do agente
     de atendimento (`ANTHROPIC_API_KEY`, decisão 010), para medir e limitar o custo à parte. Sem ela, a minuta fica
@@ -136,14 +138,14 @@ Todas `x-auth: sessao`, `x-tenant: sessao`, `x-papel: atendente` (exceto timbrad
 
 | Rota | O que faz | `x-agente` | `x-externos` |
 |---|---|---|---|
-| `GET /v1/modelos-peca` | lista os modelos ativos | `ler_modelos_peca`, executar | — |
+| `GET /v1/modelos-peca` | lista os modelos ativos | `nao` (era `ler_modelos_peca`; Thiago, 05/11/2026: sem agentes no MinutoNM) | — |
 | `POST /v1/modelos-peca` (multipart: `arquivo` .docx/.pdf até 20 MB, `nome`) | sobe modelo e extrai o texto | não (o advogado escolhe o modelo) | — |
 | `DELETE /v1/modelos-peca/{id}` | desativa | não | — |
-| `GET /v1/contatos/{id}/documentos-minuta` | PDFs do processo do contato, com estado | `ler_documentos_minuta`, executar | — |
+| `GET /v1/contatos/{id}/documentos-minuta` | PDFs do processo do contato, com estado | `nao` (era `ler_documentos_minuta`; Thiago, 05/11/2026: sem agentes no MinutoNM) | — |
 | `POST /v1/contatos/{id}/documentos-minuta` (multipart: `arquivo` PDF até 100 MB) | sobe e extrai em segundo plano (`pdftotext`, depois `tesseract`) | não | — |
-| `GET /v1/minutas?contatoId=&cursor=` | lista (do contato ou do escritório) | `listar_minutas`, executar | — |
+| `GET /v1/minutas?contatoId=&cursor=` | lista (do contato ou do escritório) | `nao` (era `listar_minutas`; Thiago, 05/11/2026: sem agentes no MinutoNM) | — |
 | `POST /v1/minutas` (`contatoId`, `modeloId?`, `titulo`, `instrucao`, `documentoIds[]`, `chaveIdempotencia`) | 202, estado `gerando`; repetir a chave devolve a mesma | não (Thiago, 26/10: "aonde o dr aciona"); evento `minuta.pedida.v1` | `anthropic` |
-| `GET /v1/minutas/{id}` | minuta com o conteúdo da versão atual | `ler_minuta`, executar | — |
+| `GET /v1/minutas/{id}` | minuta com o conteúdo da versão atual | `nao` (era `ler_minuta`; Thiago, 05/11/2026: sem agentes no MinutoNM) | — |
 | `PUT /v1/minutas/{id}/conteudo` (`conteudo`, `versaoBase`) | nova versão; 409 se `versaoBase` velha | não (só o advogado edita) | — |
 | `GET /v1/minutas/{id}/versoes` e `GET /v1/minutas/{id}/versoes/{numero}` | histórico | não | — |
 | `POST /v1/minutas/{id}/tentar-de-novo` | só de `falhou`; volta a `gerando` | não | `anthropic` |
@@ -187,12 +189,12 @@ OCR fora do servidor: binário ausente (`pdftotext`, `pdftoppm`, `tesseract`) n�
 |---|---|---|
 | `GET /v1/estilo`, `POST /v1/estilo` (multipart `.docx`/PDF até 20 MB) | peças do próprio advogado e se o estilo está ativo (≥ 3) | não (é do advogado) |
 | `DELETE /v1/estilo/{id}` | tira a peça do estilo | não |
-| `GET /v1/habilidades`, `POST /v1/habilidades` | lista e cria as orientações | `ler_habilidades`, executar |
+| `GET /v1/habilidades`, `POST /v1/habilidades` | lista e cria as orientações | `nao` (era `ler_habilidades`; Thiago, 05/11/2026: sem agentes no MinutoNM) |
 | `PUT /v1/habilidades/{id}`, `DELETE /v1/habilidades/{id}` | edita e desativa | não |
 | `PATCH /v1/modelos-peca/{id}` (`orientacao`) | orientação do modelo | não |
 | `POST /v1/minutas/{id}/sugestao` (`trecho` até 8.000, `acao` `reescrever`/`resumir`/`fortalecer`) | devolve o texto sugerido; nada é gravado | não (o advogado aceita ou recusa) |
 | `POST /v1/lotes` (`contatoIds` 2–50, `modeloId?`, `titulo`, `instrucao`, `chaveIdempotencia`) | cria o lote e gera o molde | não (o advogado aprova o molde) |
-| `GET /v1/lotes/{id}` | lote com as minutas e os estados | `ler_lote`, executar |
+| `GET /v1/lotes/{id}` | lote com as minutas e os estados | `nao` (era `ler_lote`; Thiago, 05/11/2026: sem agentes no MinutoNM) |
 | `POST /v1/lotes/{id}/aprovar-molde` | só com o molde `pronta`; gera os demais | não |
 
 `Minuta` na API ganha `etapa`, `estilo`, `habilidades` (`[{id, nome}]`, inclusive a do modelo) e `loteId`.

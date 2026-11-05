@@ -15,9 +15,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
-// EventoGerada sai do job quando a versão 1 é gravada; só ids, tokens e custo.
-const EventoGerada = "minuta.gerada.v1"
-
 // Motivos dos erros da IA, como o advogado lê na minuta.
 var motivosIA = []struct {
 	err    error
@@ -91,10 +88,13 @@ func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, con
 			return fmt.Errorf("gravar versão 1: %w", err)
 		}
 		concluiu = true
-		return fecharLote(ctx, q, tenant, loteID)
+		if err := fecharLote(ctx, q, tenant, loteID); err != nil {
+			return err
+		}
+		return anunciarPronta(ctx, tx, tenant, minutaID)
 	})
 	if err == nil && concluiu {
-		slog.InfoContext(ctx, EventoGerada, "tenant_id", tenant.String(), "minuta_id", minutaID.String(),
+		slog.InfoContext(ctx, string(EventoGerada), "tenant_id", tenant.String(), "minuta_id", minutaID.String(),
 			"modelo", uso.Modelo, "tokens_entrada", entrada, "tokens_saida", uso.Saida, "custo_centavos", uso.CustoCentavos)
 	}
 	return err

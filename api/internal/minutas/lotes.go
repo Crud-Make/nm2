@@ -27,12 +27,6 @@ const (
 	LoteGerando         = "gerando"
 )
 
-// EventoLotePedido sai quando o lote nasce; EventoMoldeAprovado quando os demais entram na fila. Só ids.
-const (
-	EventoLotePedido    = "minuta.lote_pedido.v1"
-	EventoMoldeAprovado = "minuta.molde_aprovado.v1"
-)
-
 // Lote é o schema Lote do contrato; as minutas vêm sem conteúdo, o molde primeiro.
 type Lote struct {
 	ID            string    `json:"id"`
@@ -82,13 +76,13 @@ func (m *Modulo) PedirLote(ctx context.Context, p PedidoLote) (Lote, error) {
 		if _, err := q.LigarMolde(ctx, db.LigarMoldeParams{TenantID: p.TenantID, LoteID: lote.ID, MoldeMinutaID: molde}); err != nil {
 			return fmt.Errorf("ligar molde: %w", err)
 		}
-		return nil
+		return publicar(ctx, tx, p.TenantID, EventoLotePedido, lote.ID.String(), daLote(lote.ID, molde))
 	})
 	if err != nil {
 		return Lote{}, err
 	}
 	if lote.Criado {
-		slog.InfoContext(ctx, EventoLotePedido, "tenant_id", p.TenantID.String(), "lote_id", lote.ID.String(), "contatos", len(p.ContatoIDs))
+		slog.InfoContext(ctx, string(EventoLotePedido), "tenant_id", p.TenantID.String(), "lote_id", lote.ID.String(), "contatos", len(p.ContatoIDs))
 	}
 	return m.VerLote(ctx, p.TenantID, lote.ID)
 }
@@ -166,7 +160,7 @@ func (m *Modulo) AprovarMolde(ctx context.Context, tenant, id pgtype.UUID) (Lote
 				return err
 			}
 		}
-		return nil
+		return publicar(ctx, tx, tenant, EventoMoldeAprovado, id.String(), daLote(id, l.MoldeMinutaID))
 	})
 	if errors.Is(err, ErrEstado) {
 		// Quem aprovou junto já passou o lote para gerando: o mesmo resultado; senão o molde não está pronta.
@@ -177,7 +171,7 @@ func (m *Modulo) AprovarMolde(ctx context.Context, tenant, id pgtype.UUID) (Lote
 	if err != nil {
 		return Lote{}, err
 	}
-	slog.InfoContext(ctx, EventoMoldeAprovado, "tenant_id", tenant.String(), "lote_id", id.String(), "minutas", len(novas))
+	slog.InfoContext(ctx, string(EventoMoldeAprovado), "tenant_id", tenant.String(), "lote_id", id.String(), "minutas", len(novas))
 	return m.VerLote(ctx, tenant, id)
 }
 

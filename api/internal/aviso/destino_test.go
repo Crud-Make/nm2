@@ -93,3 +93,12 @@ func TestDestino_ConsultaEquipeAbreAConversa(t *testing.T) {
 		}
 	}
 }
+
+// Spec 019: dado o aviso "Minuta pronta", quando a equipe abre, então o botão leva ao editor da minuta.
+func TestDestino_MinutaProntaAbreOEditor(t *testing.T) {
+	ref := pgtype.UUID{Valid: true, Bytes: [16]byte{7}}
+	d := destino(MinutaPronta, ref, "Minuta pronta", sessao.Identidade{Papel: sessao.Atendente})
+	if d.Rota != "/minutas/"+ref.String() || d.Rotulo != "Abrir minuta" || d.SemPermissao {
+		t.Errorf("destino = %+v, quero /minutas/%s", d, ref.String())
+	}
+}
