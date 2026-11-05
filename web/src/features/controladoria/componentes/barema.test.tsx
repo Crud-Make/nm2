@@ -40,10 +40,12 @@ const barema = (status: "pendente" | "recebido"): BaremaDaPasta => ({
   itens: [item(status)],
 });
 
+// a aba também lista os anexos (031-D), aqui sempre vazios
+const semAnexos = http.get("*/v1/clientes/:id/anexos", () => HttpResponse.json({ itens: [] }));
 const listarModelos = http.get("*/v1/modelos-barema", () => HttpResponse.json({ modelos }));
 
 function montar(no: ReactNode, handlers: HttpHandler[]) {
-  servidor.use(...handlers);
+  servidor.use(semAnexos, ...handlers);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={queryClient}>{no}</QueryClientProvider>);
 }

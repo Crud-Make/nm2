@@ -4,8 +4,9 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useBaremaDaPasta, type BaremaDaPasta } from "../api/barema";
 import { BaremaDaPastaCartao } from "./barema-da-pasta";
+import { ListaDeAnexos } from "./lista-de-anexos";
 
-// aba "Anexos & Barema" do NM ONE (ClientePastaPage.tsx:380-436); os anexos entram na 031-D
+// aba "Anexos & Barema" do NM ONE (ClientePastaPage.tsx:380-436)
 export function AbaAnexosEBarema({ pastaId }: { pastaId: string }) {
   const barema = useBaremaDaPasta(pastaId);
   if (barema.isPending) {
@@ -29,6 +30,7 @@ export function AbaAnexosEBarema({ pastaId }: { pastaId: string }) {
       <Documentacao barema={barema.data} />
       <div className="grid gap-4 lg:grid-cols-2">
         <BaremaDaPastaCartao pastaId={pastaId} barema={barema.data} />
+        <ListaDeAnexos pastaId={pastaId} />
       </div>
     </div>
   );
