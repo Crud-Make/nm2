@@ -96,6 +96,8 @@ const servidor = setupServer(
     HttpResponse.json({ total: conversas.reduce((soma, c) => soma + c.naoLidas, 0) }),
   ),
   http.get("*/v1/chat/conversas", lerLista),
+  http.get("*/v1/chat/online", () => HttpResponse.json({ usuarioIds: [ANA] })),
+  http.post("*/v1/chat/conversas/:id/digitando", () => new HttpResponse(null, { status: 204 })),
   http.get("*/v1/chat/conversas/:id/mensagens", ({ params }) =>
     HttpResponse.json({ itens: mensagens.filter((m) => m.conversaId === params.id) }),
   ),
