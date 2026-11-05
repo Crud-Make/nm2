@@ -78,6 +78,7 @@ type Tarefa struct {
 	DuracaoMin     *int32       `json:"duracaoMin,omitempty"`
 	ContatoID      string       `json:"contatoId,omitempty"`
 	LinkReuniao    string       `json:"linkReuniao,omitempty"`
+	TestemunhaID   string       `json:"testemunhaId,omitempty"`
 }
 
 // tarefaDe monta o schema da linha; o fatal vem do banco (cenário 3).
@@ -90,7 +91,7 @@ func tarefaDe(l db.BuscarTarefaRow) Tarefa {
 		ConcluidaPor: responsavel(l.ConcluidaPor, l.ConcluidaPorNome), ConcluidaEm: instante(l.ConcluidaEm),
 		CriadaEm: l.CriadaEm.Time, AtualizadaEm: l.AtualizadaEm.Time,
 		Tipo: l.Tipo, Inicio: instante(l.Inicio), DuracaoMin: minutos(l.DuracaoMin), ContatoID: idOuVazio(l.ContatoID),
-		LinkReuniao: l.LinkReuniao.String,
+		LinkReuniao: l.LinkReuniao.String, TestemunhaID: idOuVazio(l.TestemunhaID),
 	}
 }
 

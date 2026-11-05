@@ -48,7 +48,7 @@ func (q *Queries) ApagarTarefa(ctx context.Context, arg ApagarTarefaParams) (int
 }
 
 const buscarTarefa = `-- name: BuscarTarefa :one
-SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
+SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, t.testemunha_id, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
        (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
@@ -89,6 +89,7 @@ type BuscarTarefaRow struct {
 	DuracaoMin       pgtype.Int4
 	ContatoID        pgtype.UUID
 	LinkReuniao      pgtype.Text
+	TestemunhaID     pgtype.UUID
 	ResponsavelNome  pgtype.Text
 	ConcluidaPorNome pgtype.Text
 	Fatal            bool
@@ -125,6 +126,7 @@ func (q *Queries) BuscarTarefa(ctx context.Context, arg BuscarTarefaParams) (Bus
 		&i.DuracaoMin,
 		&i.ContatoID,
 		&i.LinkReuniao,
+		&i.TestemunhaID,
 		&i.ResponsavelNome,
 		&i.ConcluidaPorNome,
 		&i.Fatal,
@@ -276,11 +278,16 @@ const criarTarefa = `-- name: CriarTarefa :one
 
 INSERT INTO tarefas (tenant_id, descricao, responsavel_id, prioridade, prazo, precisa_ajuda, cliente_id, processo_id,
                      audiencia_id, movimentacao_id, origem, motivo, chave_origem, criada_por, tipo, inicio, duracao_min,
-                     contato_id, link_reuniao)
+                     contato_id, link_reuniao, testemunha_id)
 VALUES ($1, $2, $3, $4, $5, $6,
-        $7, $8, $9, $10, $11,
-        $12, $13, $14, coalesce($15::text, 'tarefa'), $16,
-        $17, $18, $19)
+        coalesce($7::uuid, (SELECT cc.cliente_id FROM clientes_contatos cc
+                                               WHERE cc.tenant_id = $1 AND cc.contato_id = $8)),
+        $9,
+        coalesce($10::uuid, (SELECT ta.audiencia_id FROM testemunhas_audiencia ta
+                                                 WHERE ta.tenant_id = $1 AND ta.id = $11)),
+        $12, $13,
+        $14, $15, $16, coalesce($17::text, 'tarefa'), $18,
+        $19, $8, $20, $11)
 ON CONFLICT (tenant_id, origem, chave_origem) DO UPDATE SET chave_origem = EXCLUDED.chave_origem
 RETURNING id, (xmax = 0)::boolean AS criada
 `
@@ -293,8 +300,10 @@ type CriarTarefaParams struct {
 	Prazo          pgtype.Timestamptz
 	PrecisaAjuda   bool
 	ClienteID      pgtype.UUID
+	ContatoID      pgtype.UUID
 	ProcessoID     pgtype.UUID
 	AudienciaID    pgtype.UUID
+	TestemunhaID   pgtype.UUID
 	MovimentacaoID pgtype.UUID
 	Origem         string
 	Motivo         pgtype.Text
@@ -303,7 +312,6 @@ type CriarTarefaParams struct {
 	Tipo           pgtype.Text
 	Inicio         pgtype.Timestamptz
 	DuracaoMin     pgtype.Int4
-	ContatoID      pgtype.UUID
 	LinkReuniao    pgtype.Text
 }
 
@@ -316,6 +324,7 @@ type CriarTarefaRow struct {
 // timestamptz, então a comparação com now() vale em qualquer fuso, inclusive São Paulo.
 // Cenários 6 e 17: a mesma (origem, chave_origem) devolve a tarefa existente. O DO UPDATE sem mudança existe só para o
 // RETURNING trazer a linha; criada (xmax = 0) separa a nova da repetição (só a nova publica tarefa.criada.v1).
+// Sem cliente, o do contato (spec 050, a tarefa do parecer nasce na pasta); sem audiência, a da testemunha (spec 033).
 func (q *Queries) CriarTarefa(ctx context.Context, arg CriarTarefaParams) (CriarTarefaRow, error) {
 	row := q.db.QueryRow(ctx, criarTarefa,
 		arg.TenantID,
@@ -325,8 +334,10 @@ func (q *Queries) CriarTarefa(ctx context.Context, arg CriarTarefaParams) (Criar
 		arg.Prazo,
 		arg.PrecisaAjuda,
 		arg.ClienteID,
+		arg.ContatoID,
 		arg.ProcessoID,
 		arg.AudienciaID,
+		arg.TestemunhaID,
 		arg.MovimentacaoID,
 		arg.Origem,
 		arg.Motivo,
@@ -335,7 +346,6 @@ func (q *Queries) CriarTarefa(ctx context.Context, arg CriarTarefaParams) (Criar
 		arg.Tipo,
 		arg.Inicio,
 		arg.DuracaoMin,
-		arg.ContatoID,
 		arg.LinkReuniao,
 	)
 	var i CriarTarefaRow
@@ -464,7 +474,7 @@ func (q *Queries) ListarObservacoes(ctx context.Context, arg ListarObservacoesPa
 }
 
 const listarTarefas = `-- name: ListarTarefas :many
-SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
+SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, t.testemunha_id, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
        (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
@@ -528,6 +538,7 @@ type ListarTarefasRow struct {
 	DuracaoMin       pgtype.Int4
 	ContatoID        pgtype.UUID
 	LinkReuniao      pgtype.Text
+	TestemunhaID     pgtype.UUID
 	ResponsavelNome  pgtype.Text
 	ConcluidaPorNome pgtype.Text
 	Fatal            bool
@@ -584,6 +595,7 @@ func (q *Queries) ListarTarefas(ctx context.Context, arg ListarTarefasParams) ([
 			&i.DuracaoMin,
 			&i.ContatoID,
 			&i.LinkReuniao,
+			&i.TestemunhaID,
 			&i.ResponsavelNome,
 			&i.ConcluidaPorNome,
 			&i.Fatal,

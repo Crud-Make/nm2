@@ -4,13 +4,19 @@
 -- name: CriarTarefa :one
 -- Cenários 6 e 17: a mesma (origem, chave_origem) devolve a tarefa existente. O DO UPDATE sem mudança existe só para o
 -- RETURNING trazer a linha; criada (xmax = 0) separa a nova da repetição (só a nova publica tarefa.criada.v1).
+-- Sem cliente, o do contato (spec 050, a tarefa do parecer nasce na pasta); sem audiência, a da testemunha (spec 033).
 INSERT INTO tarefas (tenant_id, descricao, responsavel_id, prioridade, prazo, precisa_ajuda, cliente_id, processo_id,
                      audiencia_id, movimentacao_id, origem, motivo, chave_origem, criada_por, tipo, inicio, duracao_min,
-                     contato_id, link_reuniao)
+                     contato_id, link_reuniao, testemunha_id)
 VALUES (@tenant_id, @descricao, sqlc.narg(responsavel_id), @prioridade, sqlc.narg(prazo), @precisa_ajuda,
-        sqlc.narg(cliente_id), sqlc.narg(processo_id), sqlc.narg(audiencia_id), sqlc.narg(movimentacao_id), @origem,
+        coalesce(sqlc.narg(cliente_id)::uuid, (SELECT cc.cliente_id FROM clientes_contatos cc
+                                               WHERE cc.tenant_id = @tenant_id AND cc.contato_id = sqlc.narg(contato_id))),
+        sqlc.narg(processo_id),
+        coalesce(sqlc.narg(audiencia_id)::uuid, (SELECT ta.audiencia_id FROM testemunhas_audiencia ta
+                                                 WHERE ta.tenant_id = @tenant_id AND ta.id = sqlc.narg(testemunha_id))),
+        sqlc.narg(movimentacao_id), @origem,
         sqlc.narg(motivo), sqlc.narg(chave_origem), sqlc.narg(criada_por), coalesce(sqlc.narg(tipo)::text, 'tarefa'), sqlc.narg(inicio),
-        sqlc.narg(duracao_min), sqlc.narg(contato_id), sqlc.narg(link_reuniao))
+        sqlc.narg(duracao_min), sqlc.narg(contato_id), sqlc.narg(link_reuniao), sqlc.narg(testemunha_id))
 ON CONFLICT (tenant_id, origem, chave_origem) DO UPDATE SET chave_origem = EXCLUDED.chave_origem
 RETURNING id, (xmax = 0)::boolean AS criada;
 

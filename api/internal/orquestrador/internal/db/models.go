@@ -1350,6 +1350,7 @@ type Tarefa struct {
 	DuracaoMin     pgtype.Int4
 	ContatoID      pgtype.UUID
 	LinkReuniao    pgtype.Text
+	TestemunhaID   pgtype.UUID
 }
 
 type TarefasMetum struct {

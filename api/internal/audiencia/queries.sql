@@ -59,6 +59,7 @@ WHERE a.tenant_id = @tenant_id
   AND (sqlc.narg(tipo)::text IS NULL OR a.tipo = sqlc.narg(tipo))
   AND (sqlc.narg(status)::text IS NULL OR a.status = sqlc.narg(status))
   AND (sqlc.narg(advogado_id)::uuid IS NULL OR a.advogado_id = sqlc.narg(advogado_id))
+  AND (sqlc.narg(cliente_id)::uuid IS NULL OR a.cliente_id = sqlc.narg(cliente_id))
   AND (NOT @proximas::boolean OR (a.status = 'agendada' AND a.data_hora >= now()))
   AND (NOT @pendencias::boolean OR b.itens_feitos < b.total_itens OR b.total_itens = 0)
   AND (sqlc.narg(de)::timestamptz IS NULL OR a.data_hora >= sqlc.narg(de))

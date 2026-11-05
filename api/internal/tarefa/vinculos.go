@@ -22,6 +22,7 @@ const (
 	tituloAudiencia    = "Audiência não encontrada"
 	tituloMovimentacao = "Movimentação não encontrada"
 	tituloContato      = "Contato não encontrado"
+	tituloTestemunha   = "Testemunha não encontrada"
 )
 
 // ErrVinculo é o vínculo inexistente ou de outro escritório; vira 404 com o título.
@@ -33,6 +34,7 @@ func (e *ErrVinculo) Error() string { return "vínculo fora do escritório: " + 
 var colunasFK = []struct{ coluna, titulo string }{
 	{"responsavel_id", tituloResponsavel}, {"cliente_id", tituloCliente}, {"processo_id", tituloProcesso},
 	{"audiencia_id", tituloAudiencia}, {"movimentacao_id", tituloMovimentacao}, {"contato_id", tituloContato},
+	{"testemunha_id", tituloTestemunha},
 }
 
 // vinculoDaFK traduz a violação de FK (23503) no vínculo que faltou; outro erro volta como veio.
@@ -57,9 +59,10 @@ type Donos struct {
 	Nomes Nomes
 }
 
-// Vinculos são os ids opcionais que a tarefa aponta.
+// Vinculos são os ids opcionais que a tarefa aponta. A testemunha não tem conferência prévia: a FK composta da 0123
+// barra a de outro escritório e vinculoDaFK devolve o 404 (spec 033, item 20).
 type Vinculos struct {
-	ClienteID, ProcessoID, AudienciaID, MovimentacaoID pgtype.UUID
+	ClienteID, ProcessoID, AudienciaID, MovimentacaoID, TestemunhaID pgtype.UUID
 }
 
 // conferirResponsavel confere que o usuário é do tenant; id inválido (sem responsável) passa.
