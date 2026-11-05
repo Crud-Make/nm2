@@ -853,6 +853,25 @@ func (q *Queries) ListarRecebimentos(ctx context.Context, arg ListarRecebimentos
 	return items, nil
 }
 
+const marcarCobrada = `-- name: MarcarCobrada :one
+UPDATE parcelas_honorario SET cobrado_em = now()
+WHERE tenant_id = $1 AND id = $2
+RETURNING cobrado_em
+`
+
+type MarcarCobradaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Item 28: o envio aceito grava quando a parcela foi cobrada.
+func (q *Queries) MarcarCobrada(ctx context.Context, arg MarcarCobradaParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, marcarCobrada, arg.TenantID, arg.ID)
+	var cobrado_em pgtype.Timestamptz
+	err := row.Scan(&cobrado_em)
+	return cobrado_em, err
+}
+
 const marcarTarefa = `-- name: MarcarTarefa :one
 UPDATE tarefas_meta SET concluida = $1,
        concluida_em = CASE WHEN NOT $1 THEN NULL ELSE coalesce(concluida_em, now()) END
@@ -929,6 +948,62 @@ func (q *Queries) MudarStatusRecebimento(ctx context.Context, arg MudarStatusRec
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const parcelaParaCobrar = `-- name: ParcelaParaCobrar :one
+SELECT p.id, p.numero, p.valor_centavos, p.vencimento, p.situacao,
+       (SELECT count(*) FROM parcelas_honorario t
+        WHERE t.tenant_id = p.tenant_id AND t.honorario_id = p.honorario_id)::int AS total_parcelas,
+       c.id AS contato_id, c.nome AS contato_nome, (c.bloqueado_em IS NOT NULL)::bool AS bloqueado,
+       cv.id AS conversa_id
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
+JOIN contatos c ON c.tenant_id = h.tenant_id AND c.id = h.contato_id
+LEFT JOIN LATERAL (
+    SELECT x.id FROM conversas x
+    WHERE x.tenant_id = c.tenant_id AND x.contato_id = c.id AND x.canal = 'whatsapp'
+    ORDER BY x.ultima_mensagem_em DESC, x.id DESC LIMIT 1
+) cv ON true
+WHERE p.tenant_id = $1 AND p.id = $2
+`
+
+type ParcelaParaCobrarParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type ParcelaParaCobrarRow struct {
+	ID            pgtype.UUID
+	Numero        int32
+	ValorCentavos int64
+	Vencimento    pgtype.Date
+	Situacao      string
+	TotalParcelas int32
+	ContatoID     pgtype.UUID
+	ContatoNome   string
+	Bloqueado     bool
+	ConversaID    pgtype.UUID
+}
+
+// Item 28: a parcela com o que monta a cobrança e o que decide o envio (opt-out do contato, conversa do WhatsApp).
+// Contato com dois números do escritório tem duas conversas (0046): vale a de mensagem mais recente, para a prévia
+// e o envio escolherem a mesma.
+func (q *Queries) ParcelaParaCobrar(ctx context.Context, arg ParcelaParaCobrarParams) (ParcelaParaCobrarRow, error) {
+	row := q.db.QueryRow(ctx, parcelaParaCobrar, arg.TenantID, arg.ID)
+	var i ParcelaParaCobrarRow
+	err := row.Scan(
+		&i.ID,
+		&i.Numero,
+		&i.ValorCentavos,
+		&i.Vencimento,
+		&i.Situacao,
+		&i.TotalParcelas,
+		&i.ContatoID,
+		&i.ContatoNome,
+		&i.Bloqueado,
+		&i.ConversaID,
+	)
+	return i, err
 }
 
 const parcelasEmAtraso = `-- name: ParcelasEmAtraso :one

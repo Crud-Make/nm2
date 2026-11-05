@@ -311,3 +311,28 @@ ON CONFLICT (tenant_id) DO UPDATE SET escritorio_nome = EXCLUDED.escritorio_nome
     pix_chave = EXCLUDED.pix_chave, pix_favorecido = EXCLUDED.pix_favorecido, pix_banco = EXCLUDED.pix_banco,
     modelo_cobranca = EXCLUDED.modelo_cobranca, atualizado_por = EXCLUDED.atualizado_por, atualizado_em = now()
 RETURNING atualizado_em;
+
+-- name: ParcelaParaCobrar :one
+-- Item 28: a parcela com o que monta a cobrança e o que decide o envio (opt-out do contato, conversa do WhatsApp).
+SELECT p.id, p.numero, p.valor_centavos, p.vencimento, p.situacao,
+       (SELECT count(*) FROM parcelas_honorario t
+        WHERE t.tenant_id = p.tenant_id AND t.honorario_id = p.honorario_id)::int AS total_parcelas,
+       c.id AS contato_id, c.nome AS contato_nome, (c.bloqueado_em IS NOT NULL)::bool AS bloqueado,
+       cv.id AS conversa_id
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
+JOIN contatos c ON c.tenant_id = h.tenant_id AND c.id = h.contato_id
+-- Contato com dois números do escritório tem duas conversas (0046): vale a de mensagem mais recente, para a prévia
+-- e o envio escolherem a mesma.
+LEFT JOIN LATERAL (
+    SELECT x.id FROM conversas x
+    WHERE x.tenant_id = c.tenant_id AND x.contato_id = c.id AND x.canal = 'whatsapp'
+    ORDER BY x.ultima_mensagem_em DESC, x.id DESC LIMIT 1
+) cv ON true
+WHERE p.tenant_id = @tenant_id AND p.id = @id;
+
+-- name: MarcarCobrada :one
+-- Item 28: o envio aceito grava quando a parcela foi cobrada.
+UPDATE parcelas_honorario SET cobrado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING cobrado_em;
