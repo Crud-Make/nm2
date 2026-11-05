@@ -923,7 +923,13 @@ components:
               detalhes:
                 type: array
                 description: "nome do indicador ou da fonte, do maior para o menor; vazio em direto"
-                items: { type: object, required: [nome, contatos], properties: { nome: { type: string }, contatos: { type: integer } } }
+                items:
+                  type: object
+                  required: [nome, contatos]
+                  properties:
+                    nome: { type: string }
+                    contatos: { type: integer }
+                    contatoId: { type: string, format: uuid, description: "o indicador, quando é um contato do sistema (037-C); ausente em nome livre e em fonte" }
     IndicadorRanking:
       type: object
       description: uma linha de "Quem indica o escritório" (spec 037-A, cenário 8)
@@ -6783,6 +6789,58 @@ paths:
         "413": { $ref: "#/components/responses/Problema" }
         "422":
           description: Token inválido ou de outra conta; nada gravado
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/conexoes/whatsapp/numeros:
+    post:
+      operationId: conectarNumeroWhatsapp
+      summary: "Cadastro manual do número oficial (spec 030, item 16): o servidor confere na Graph API que o número é da conta e grava o token cifrado; não registra o número na Meta"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 4096 }
+      x-externos: [meta-whatsapp]
+      x-agente: nao
+      x-agente-motivo: credencial humana
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [wabaId, phoneNumberId, token]
+              properties:
+                wabaId: { type: string, pattern: "^[0-9]{5,32}$", description: "id da conta WhatsApp Business (WABA)" }
+                phoneNumberId: { type: string, pattern: "^[0-9]{5,32}$", description: "id do número na Cloud API" }
+                token: { type: string, minLength: 20, maxLength: 1024, description: "token de sistema da Meta; nunca volta" }
+            example: { wabaId: "102290129340398", phoneNumberId: "106540352242922", token: "troque-pelo-token-de-sistema-da-meta" }
+      responses:
+        "201":
+          description: Número conectado; o caminho e o verify token do webhook voltam só aqui, uma vez
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [numeroExibido, webhookCaminho, verifyToken]
+                properties:
+                  numeroExibido: { type: string, description: "como a Meta mostra o número; vazio se ela não mandou" }
+                  webhookCaminho: { type: string, description: "caminho do webhook (/webhooks/whatsapp/<token>) para configurar no app da Meta" }
+                  verifyToken: { type: string, description: "verify token do webhook para o app da Meta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Número já conectado, neste ou noutro escritório; nada gravado
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Token recusado ou número fora da conta; nada gravado
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }

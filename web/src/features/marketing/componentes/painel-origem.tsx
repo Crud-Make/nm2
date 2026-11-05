@@ -44,7 +44,27 @@ function PontoCego(p: { origem: Origem; aoRegistrar: () => void }) {
   );
 }
 
-function Grupo({ grupo }: { grupo: Origem["grupos"][number] }) {
+type Detalhe = Origem["grupos"][number]["detalhes"][number];
+
+// indicador que é contato abre o painel dele; nome livre e fonte não abrem (spec 037-C)
+function NomeDoDetalhe(p: { d: Detalhe; aoAbrir?: (contatoId: string) => void }) {
+  const { aoAbrir } = p;
+  const id = p.d.contatoId;
+  if (aoAbrir === undefined || id === undefined)
+    return <span className="truncate">{p.d.nome}</span>;
+  return (
+    <button
+      type="button"
+      onClick={() => aoAbrir(id)}
+      className="truncate text-left underline-offset-2 hover:underline"
+    >
+      {p.d.nome}
+    </button>
+  );
+}
+
+function Grupo(p: { grupo: Origem["grupos"][number]; aoAbrir?: (contatoId: string) => void }) {
+  const { grupo } = p;
   return (
     <li className="rounded-lg border p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -62,8 +82,8 @@ function Grupo({ grupo }: { grupo: Origem["grupos"][number] }) {
       ) : (
         <ul className="mt-2 space-y-0.5 text-xs text-muted-foreground">
           {grupo.detalhes.map((d) => (
-            <li key={d.nome} className="flex justify-between gap-2">
-              <span className="truncate">{d.nome}</span>
+            <li key={`${d.contatoId ?? ""}-${d.nome}`} className="flex justify-between gap-2">
+              <NomeDoDetalhe d={d} aoAbrir={p.aoAbrir} />
               <span className="tabular-nums">{d.contatos}</span>
             </li>
           ))}
@@ -73,7 +93,11 @@ function Grupo({ grupo }: { grupo: Origem["grupos"][number] }) {
   );
 }
 
-export function PainelOrigem({ aoRegistrar }: { aoRegistrar: () => void }) {
+export function PainelOrigem(p: {
+  aoRegistrar: () => void;
+  aoAbrirContato?: (contatoId: string) => void;
+}) {
+  const { aoRegistrar } = p;
   const [dias, setDias] = useState<Dias>(90);
   const origem = useOrigem(dias);
   return (
@@ -98,7 +122,7 @@ export function PainelOrigem({ aoRegistrar }: { aoRegistrar: () => void }) {
           <PontoCego origem={origem.data} aoRegistrar={aoRegistrar} />
           <ul className="space-y-2">
             {origem.data.grupos.map((g) => (
-              <Grupo key={g.grupo} grupo={g} />
+              <Grupo key={g.grupo} grupo={g} aoAbrir={p.aoAbrirContato} />
             ))}
           </ul>
         </>

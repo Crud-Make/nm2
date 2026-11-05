@@ -76,7 +76,10 @@ export function TelaDeMarketing(p: { euId: string; admin: boolean; painel?: Pain
             <AvisoDaEtica />
           </>
         ) : aba === "origem" ? (
-          <PainelOrigem aoRegistrar={() => setRegistrando(true)} />
+          <PainelOrigem
+            aoRegistrar={() => setRegistrando(true)}
+            aoAbrirContato={Painel === undefined ? undefined : setContato}
+          />
         ) : (
           <PainelIndicacoes aoAbrirContato={Painel === undefined ? undefined : setContato} />
         )}

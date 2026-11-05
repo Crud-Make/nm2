@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/ui/button";
 
 import { dataEHora, NOMES, type Conexao } from "../formatacao";
+import { ConectarNumero } from "./conectar-numero";
 import { ConectarOutlook } from "./conectar-outlook";
 import { Selo } from "./selo";
 import { TrocaDeToken } from "./troca-de-token";
@@ -18,7 +19,7 @@ interface Props {
   conteudo: ReactNode;
 }
 
-type Painel = "token" | "outlook" | undefined;
+type Painel = "token" | "numero" | "outlook" | undefined;
 
 // uma linha da tabela de Conexões; o que a ação abre ocupa a largura toda, embaixo
 export function Cartao({ conexao, admin, aberto, aoAlternar, conteudo }: Props) {
@@ -73,6 +74,13 @@ function PainelAberto({ conexao, painel, aoFechar }: PropsDoPainel) {
       </div>
     );
   }
+  if (painel === "numero") {
+    return (
+      <div className="mt-4 max-w-md">
+        <ConectarNumero aoFechar={aoFechar} />
+      </div>
+    );
+  }
   if (painel === "outlook") {
     return (
       <div className="mt-4">
@@ -95,10 +103,15 @@ interface PropsDaAcao {
 function Acao({ conexao, admin, aberto, painel, aoPainel, aoAlternar }: PropsDaAcao) {
   const { tipo, situacao } = conexao;
   if ((tipo === "whatsapp" || tipo === "instagram") && admin) {
-    if (painel === "token") return null;
+    if (painel !== undefined) return null;
     return (
       <div className="flex items-center gap-3">
         {tipo === "whatsapp" && <LinkDosTemplates />}
+        {tipo === "whatsapp" && (
+          <Button variante="contorno" onClick={() => aoPainel("numero")}>
+            Conectar número
+          </Button>
+        )}
         <Button variante="contorno" onClick={() => aoPainel("token")}>
           Trocar token
         </Button>

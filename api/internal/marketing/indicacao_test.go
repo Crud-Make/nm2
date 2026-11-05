@@ -174,3 +174,26 @@ func TestIndicacoesIsolamentoDeTenant(t *testing.T) {
 		t.Fatal("B publicou indicação")
 	}
 }
+
+// 037-C: o detalhe da indicação traz o contatoId quando o indicador é contato; nome livre não traz.
+func TestOrigemContatoDoIndicador(t *testing.T) {
+	m := mesaComOrigem(t)
+	pedro := m.contato(t, "ana", "Seu Pedro", "")
+	indicado := m.contato(t, "ana", "Lia", "")
+	if st, d := m.indicar(t, "ana", `{"indicadoContatoId":"`+indicado+`","indicadorContatoId":"`+pedro+`"}`); st != http.StatusCreated {
+		t.Fatalf("indicar = %d %v", st, d)
+	}
+	_, o := m.pedir(t, "ana", http.MethodGet, "/v1/marketing/origem?dias=30", "")
+	ids := map[string]any{}
+	for _, g := range o["grupos"].([]any) {
+		if g.(map[string]any)["grupo"] != "indicacao" {
+			continue
+		}
+		for _, d := range g.(map[string]any)["detalhes"].([]any) {
+			ids[d.(map[string]any)["nome"].(string)] = d.(map[string]any)["contatoId"]
+		}
+	}
+	if ids["Seu Pedro"] != pedro || ids["Dona Cida"] != nil {
+		t.Errorf("contatoId dos detalhes = %v", ids)
+	}
+}

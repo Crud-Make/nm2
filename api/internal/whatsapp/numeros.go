@@ -25,6 +25,7 @@ type Numero struct {
 func (e *Envio) Rotas(v sessao.Validador) []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/whatsapp/numeros", Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), e.numerosHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/conexoes/whatsapp/numeros", Handler: limitarCorpoNumero(sessao.Proteger(v, sessao.Admin, limite.Novo(10, time.Minute), e.conectarNumeroHTTP))},
 	}
 }
 

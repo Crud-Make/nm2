@@ -108,3 +108,11 @@ DELETE FROM templates_whatsapp WHERE tenant_id = $1 AND id = $2;
 SELECT COALESCE(max(sincronizado_em), 'epoch'::timestamptz)::timestamptz AS em
 FROM templates_whatsapp
 WHERE tenant_id = $1;
+
+-- name: CadastrarCanal :one
+-- Cadastro manual do número (spec 030, decisão de 05/11): número já conectado em qualquer escritório não entra de novo.
+INSERT INTO canais_whatsapp (tenant_id, waba_id, phone_number_id, token_hash, verify_token_hash, numero_exibido,
+                             token_cifrado, token_gravado_em)
+VALUES (@tenant_id, @waba_id, @phone_number_id, @token_hash, @verify_token_hash, @numero_exibido, @token_cifrado, now())
+ON CONFLICT (phone_number_id) DO NOTHING
+RETURNING id;
