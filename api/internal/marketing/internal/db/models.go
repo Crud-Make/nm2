@@ -360,6 +360,18 @@ type ConfigAgendamento struct {
 	AtualizadoEm        pgtype.Timestamptz
 }
 
+type ConfigFinanceiro struct {
+	TenantID       pgtype.UUID
+	EscritorioNome pgtype.Text
+	PixTipo        pgtype.Text
+	PixChave       pgtype.Text
+	PixFavorecido  pgtype.Text
+	PixBanco       pgtype.Text
+	ModeloCobranca pgtype.Text
+	AtualizadoPor  pgtype.UUID
+	AtualizadoEm   pgtype.Timestamptz
+}
+
 type Consulta struct {
 	ID              pgtype.UUID
 	TenantID        pgtype.UUID
@@ -919,6 +931,17 @@ type Mensagen struct {
 	DaAutomacao       bool
 }
 
+type MetasFinanceira struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	Periodo           string
+	Inicio            pgtype.Date
+	ValorAlvoCentavos int64
+	Observacao        pgtype.Text
+	CriadoPor         pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+}
+
 type Midia struct {
 	ID          pgtype.UUID
 	TenantID    pgtype.UUID
@@ -1281,6 +1304,18 @@ type Tarefa struct {
 	AtualizadaEm   pgtype.Timestamptz
 	CobradaEm      pgtype.Date
 	EscaladaEm     pgtype.Date
+}
+
+type TarefasMetum struct {
+	TenantID              pgtype.UUID
+	ID                    pgtype.UUID
+	MetaID                pgtype.UUID
+	ResponsavelID         pgtype.UUID
+	Descricao             string
+	ValorEsperadoCentavos pgtype.Int8
+	Concluida             bool
+	ConcluidaEm           pgtype.Timestamptz
+	Ordem                 int32
 }
 
 type TemplatesWhatsapp struct {

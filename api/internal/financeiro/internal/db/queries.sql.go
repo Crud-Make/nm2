@@ -62,6 +62,73 @@ func (q *Queries) AgendaDoMes(ctx context.Context, arg AgendaDoMesParams) ([]Age
 	return items, nil
 }
 
+const apagarMeta = `-- name: ApagarMeta :execrows
+DELETE FROM metas_financeiras WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarMetaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ApagarMeta(ctx context.Context, arg ApagarMetaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarMeta, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarTarefasForaDaLista = `-- name: ApagarTarefasForaDaLista :exec
+DELETE FROM tarefas_meta
+WHERE tenant_id = $1 AND meta_id = $2 AND NOT (id = ANY($3::uuid[]))
+`
+
+type ApagarTarefasForaDaListaParams struct {
+	TenantID pgtype.UUID
+	MetaID   pgtype.UUID
+	Manter   []pgtype.UUID
+}
+
+// Item 19: a tarefa que saiu da lista é apagada.
+func (q *Queries) ApagarTarefasForaDaLista(ctx context.Context, arg ApagarTarefasForaDaListaParams) error {
+	_, err := q.db.Exec(ctx, apagarTarefasForaDaLista, arg.TenantID, arg.MetaID, arg.Manter)
+	return err
+}
+
+const atualizarTarefa = `-- name: AtualizarTarefa :execrows
+UPDATE tarefas_meta SET responsavel_id = $1, descricao = $2,
+       valor_esperado_centavos = $3, ordem = $4
+WHERE tenant_id = $5 AND meta_id = $6 AND id = $7
+`
+
+type AtualizarTarefaParams struct {
+	ResponsavelID         pgtype.UUID
+	Descricao             string
+	ValorEsperadoCentavos pgtype.Int8
+	Ordem                 int32
+	TenantID              pgtype.UUID
+	MetaID                pgtype.UUID
+	ID                    pgtype.UUID
+}
+
+// Item 19: a que já existia é atualizada sem perder concluida.
+func (q *Queries) AtualizarTarefa(ctx context.Context, arg AtualizarTarefaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, atualizarTarefa,
+		arg.ResponsavelID,
+		arg.Descricao,
+		arg.ValorEsperadoCentavos,
+		arg.Ordem,
+		arg.TenantID,
+		arg.MetaID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const baixarParcela = `-- name: BaixarParcela :one
 UPDATE parcelas_honorario SET situacao = 'paga', pago_em = now(), baixado_por = $1
 WHERE tenant_id = $2 AND id = $3 AND situacao = 'aberta'
@@ -351,6 +418,32 @@ func (q *Queries) CriarRecebimento(ctx context.Context, arg CriarRecebimentoPara
 	return id, err
 }
 
+const criarTarefa = `-- name: CriarTarefa :exec
+INSERT INTO tarefas_meta (tenant_id, meta_id, responsavel_id, descricao, valor_esperado_centavos, ordem)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type CriarTarefaParams struct {
+	TenantID              pgtype.UUID
+	MetaID                pgtype.UUID
+	ResponsavelID         pgtype.UUID
+	Descricao             string
+	ValorEsperadoCentavos pgtype.Int8
+	Ordem                 int32
+}
+
+func (q *Queries) CriarTarefa(ctx context.Context, arg CriarTarefaParams) error {
+	_, err := q.db.Exec(ctx, criarTarefa,
+		arg.TenantID,
+		arg.MetaID,
+		arg.ResponsavelID,
+		arg.Descricao,
+		arg.ValorEsperadoCentavos,
+		arg.Ordem,
+	)
+	return err
+}
+
 const emAbertoDoPainel = `-- name: EmAbertoDoPainel :one
 SELECT coalesce(sum(p.valor_centavos) FILTER (WHERE p.vencimento >= $1::date AND p.vencimento <= $2::date), 0)::bigint AS proximos_sete_dias_centavos,
        coalesce(sum(p.valor_centavos) FILTER (WHERE p.vencimento < $1::date), 0)::bigint AS atrasado_centavos,
@@ -378,6 +471,77 @@ func (q *Queries) EmAbertoDoPainel(ctx context.Context, arg EmAbertoDoPainelPara
 	var i EmAbertoDoPainelRow
 	err := row.Scan(&i.ProximosSeteDiasCentavos, &i.AtrasadoCentavos, &i.AtrasadoClientes)
 	return i, err
+}
+
+const gravarConfigFinanceiro = `-- name: GravarConfigFinanceiro :one
+INSERT INTO config_financeiro (tenant_id, escritorio_nome, pix_tipo, pix_chave, pix_favorecido, pix_banco,
+                               modelo_cobranca, atualizado_por, atualizado_em)
+VALUES ($1, $2, $3, $4, $5,
+        $6, $7, $8, now())
+ON CONFLICT (tenant_id) DO UPDATE SET escritorio_nome = EXCLUDED.escritorio_nome, pix_tipo = EXCLUDED.pix_tipo,
+    pix_chave = EXCLUDED.pix_chave, pix_favorecido = EXCLUDED.pix_favorecido, pix_banco = EXCLUDED.pix_banco,
+    modelo_cobranca = EXCLUDED.modelo_cobranca, atualizado_por = EXCLUDED.atualizado_por, atualizado_em = now()
+RETURNING atualizado_em
+`
+
+type GravarConfigFinanceiroParams struct {
+	TenantID       pgtype.UUID
+	EscritorioNome pgtype.Text
+	PixTipo        pgtype.Text
+	PixChave       pgtype.Text
+	PixFavorecido  pgtype.Text
+	PixBanco       pgtype.Text
+	ModeloCobranca pgtype.Text
+	AtualizadoPor  pgtype.UUID
+}
+
+// Item 22: um registro por escritório.
+func (q *Queries) GravarConfigFinanceiro(ctx context.Context, arg GravarConfigFinanceiroParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, gravarConfigFinanceiro,
+		arg.TenantID,
+		arg.EscritorioNome,
+		arg.PixTipo,
+		arg.PixChave,
+		arg.PixFavorecido,
+		arg.PixBanco,
+		arg.ModeloCobranca,
+		arg.AtualizadoPor,
+	)
+	var atualizado_em pgtype.Timestamptz
+	err := row.Scan(&atualizado_em)
+	return atualizado_em, err
+}
+
+const gravarMeta = `-- name: GravarMeta :one
+INSERT INTO metas_financeiras (tenant_id, periodo, inicio, valor_alvo_centavos, observacao, criado_por)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (tenant_id, periodo, inicio)
+DO UPDATE SET valor_alvo_centavos = EXCLUDED.valor_alvo_centavos, observacao = EXCLUDED.observacao
+RETURNING id
+`
+
+type GravarMetaParams struct {
+	TenantID          pgtype.UUID
+	Periodo           string
+	Inicio            pgtype.Date
+	ValorAlvoCentavos int64
+	Observacao        pgtype.Text
+	CriadoPor         pgtype.UUID
+}
+
+// Item 18: uma por período e início; redefinir substitui (ON CONFLICT), não duplica.
+func (q *Queries) GravarMeta(ctx context.Context, arg GravarMetaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, gravarMeta,
+		arg.TenantID,
+		arg.Periodo,
+		arg.Inicio,
+		arg.ValorAlvoCentavos,
+		arg.Observacao,
+		arg.CriadoPor,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const listarHonorarios = `-- name: ListarHonorarios :many
@@ -458,6 +622,57 @@ func (q *Queries) ListarHonorarios(ctx context.Context, arg ListarHonorariosPara
 			&i.ClienteID,
 			&i.CriadoPorID,
 			&i.CriadoPorNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarMetas = `-- name: ListarMetas :many
+
+SELECT m.id, m.periodo, m.inicio, m.valor_alvo_centavos, m.observacao, m.criado_em
+FROM metas_financeiras m
+WHERE m.tenant_id = $1 AND ($2::text IS NULL OR m.periodo = $2)
+ORDER BY m.inicio DESC, m.id DESC
+LIMIT 100
+`
+
+type ListarMetasParams struct {
+	TenantID pgtype.UUID
+	Periodo  pgtype.Text
+}
+
+type ListarMetasRow struct {
+	ID                pgtype.UUID
+	Periodo           string
+	Inicio            pgtype.Date
+	ValorAlvoCentavos int64
+	Observacao        pgtype.Text
+	CriadoEm          pgtype.Timestamptz
+}
+
+// Spec 038-C: meta do período, tarefas da equipe, PIX e modelo da cobrança.
+func (q *Queries) ListarMetas(ctx context.Context, arg ListarMetasParams) ([]ListarMetasRow, error) {
+	rows, err := q.db.Query(ctx, listarMetas, arg.TenantID, arg.Periodo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarMetasRow
+	for rows.Next() {
+		var i ListarMetasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Periodo,
+			&i.Inicio,
+			&i.ValorAlvoCentavos,
+			&i.Observacao,
+			&i.CriadoEm,
 		); err != nil {
 			return nil, err
 		}
@@ -636,6 +851,64 @@ func (q *Queries) ListarRecebimentos(ctx context.Context, arg ListarRecebimentos
 		return nil, err
 	}
 	return items, nil
+}
+
+const marcarTarefa = `-- name: MarcarTarefa :one
+UPDATE tarefas_meta SET concluida = $1,
+       concluida_em = CASE WHEN NOT $1 THEN NULL ELSE coalesce(concluida_em, now()) END
+WHERE tenant_id = $2 AND id = $3 AND ($4::boolean OR responsavel_id = $5)
+RETURNING concluida, concluida_em
+`
+
+type MarcarTarefaParams struct {
+	Concluida bool
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	Admin     bool
+	UsuarioID pgtype.UUID
+}
+
+type MarcarTarefaRow struct {
+	Concluida   bool
+	ConcluidaEm pgtype.Timestamptz
+}
+
+// Item 20: só concluida muda; concluida_em guarda a primeira vez e zera ao desmarcar.
+// A permissão vai no WHERE (decisão 003): troca de responsável no meio não deixa o antigo marcar.
+func (q *Queries) MarcarTarefa(ctx context.Context, arg MarcarTarefaParams) (MarcarTarefaRow, error) {
+	row := q.db.QueryRow(ctx, marcarTarefa,
+		arg.Concluida,
+		arg.TenantID,
+		arg.ID,
+		arg.Admin,
+		arg.UsuarioID,
+	)
+	var i MarcarTarefaRow
+	err := row.Scan(&i.Concluida, &i.ConcluidaEm)
+	return i, err
+}
+
+const metaDoPeriodo = `-- name: MetaDoPeriodo :one
+SELECT id, valor_alvo_centavos FROM metas_financeiras
+WHERE tenant_id = $1 AND periodo = $2 AND inicio = $3
+`
+
+type MetaDoPeriodoParams struct {
+	TenantID pgtype.UUID
+	Periodo  string
+	Inicio   pgtype.Date
+}
+
+type MetaDoPeriodoRow struct {
+	ID                pgtype.UUID
+	ValorAlvoCentavos int64
+}
+
+func (q *Queries) MetaDoPeriodo(ctx context.Context, arg MetaDoPeriodoParams) (MetaDoPeriodoRow, error) {
+	row := q.db.QueryRow(ctx, metaDoPeriodo, arg.TenantID, arg.Periodo, arg.Inicio)
+	var i MetaDoPeriodoRow
+	err := row.Scan(&i.ID, &i.ValorAlvoCentavos)
+	return i, err
 }
 
 const mudarStatusRecebimento = `-- name: MudarStatusRecebimento :execrows
@@ -931,6 +1204,79 @@ func (q *Queries) StatusDoRecebimento(ctx context.Context, arg StatusDoRecebimen
 	return status, err
 }
 
+const tarefaExiste = `-- name: TarefaExiste :one
+SELECT EXISTS (SELECT 1 FROM tarefas_meta WHERE tenant_id = $1 AND id = $2)
+`
+
+type TarefaExisteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Só depois de a marca não pegar nenhuma linha: separa 404 de 403.
+func (q *Queries) TarefaExiste(ctx context.Context, arg TarefaExisteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, tarefaExiste, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const tarefasDasMetas = `-- name: TarefasDasMetas :many
+SELECT t.id, t.meta_id, t.responsavel_id, u.nome AS responsavel_nome, t.descricao, t.valor_esperado_centavos,
+       t.concluida, t.concluida_em, t.ordem
+FROM tarefas_meta t
+LEFT JOIN usuarios u ON u.tenant_id = t.tenant_id AND u.id = t.responsavel_id
+WHERE t.tenant_id = $1 AND t.meta_id = ANY($2::uuid[])
+ORDER BY t.meta_id, t.ordem, t.id
+`
+
+type TarefasDasMetasParams struct {
+	TenantID pgtype.UUID
+	Metas    []pgtype.UUID
+}
+
+type TarefasDasMetasRow struct {
+	ID                    pgtype.UUID
+	MetaID                pgtype.UUID
+	ResponsavelID         pgtype.UUID
+	ResponsavelNome       pgtype.Text
+	Descricao             string
+	ValorEsperadoCentavos pgtype.Int8
+	Concluida             bool
+	ConcluidaEm           pgtype.Timestamptz
+	Ordem                 int32
+}
+
+func (q *Queries) TarefasDasMetas(ctx context.Context, arg TarefasDasMetasParams) ([]TarefasDasMetasRow, error) {
+	rows, err := q.db.Query(ctx, tarefasDasMetas, arg.TenantID, arg.Metas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasDasMetasRow
+	for rows.Next() {
+		var i TarefasDasMetasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MetaID,
+			&i.ResponsavelID,
+			&i.ResponsavelNome,
+			&i.Descricao,
+			&i.ValorEsperadoCentavos,
+			&i.Concluida,
+			&i.ConcluidaEm,
+			&i.Ordem,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const travarHonorario = `-- name: TravarHonorario :one
 SELECT situacao FROM honorarios WHERE tenant_id = $1 AND id = $2 FOR UPDATE
 `
@@ -971,5 +1317,52 @@ func (q *Queries) TravarHonorarioDaParcela(ctx context.Context, arg TravarHonora
 	row := q.db.QueryRow(ctx, travarHonorarioDaParcela, arg.TenantID, arg.ParcelaID)
 	var i TravarHonorarioDaParcelaRow
 	err := row.Scan(&i.ID, &i.Situacao)
+	return i, err
+}
+
+const usuariosDoTenant = `-- name: UsuariosDoTenant :one
+SELECT count(*) FROM usuarios WHERE tenant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type UsuariosDoTenantParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+// Quantos dos ids são usuários do escritório (responsável de outro tenant vira 422).
+func (q *Queries) UsuariosDoTenant(ctx context.Context, arg UsuariosDoTenantParams) (int64, error) {
+	row := q.db.QueryRow(ctx, usuariosDoTenant, arg.TenantID, arg.Ids)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const verConfigFinanceiro = `-- name: VerConfigFinanceiro :one
+SELECT escritorio_nome, pix_tipo, pix_chave, pix_favorecido, pix_banco, modelo_cobranca, atualizado_em
+FROM config_financeiro WHERE tenant_id = $1
+`
+
+type VerConfigFinanceiroRow struct {
+	EscritorioNome pgtype.Text
+	PixTipo        pgtype.Text
+	PixChave       pgtype.Text
+	PixFavorecido  pgtype.Text
+	PixBanco       pgtype.Text
+	ModeloCobranca pgtype.Text
+	AtualizadoEm   pgtype.Timestamptz
+}
+
+func (q *Queries) VerConfigFinanceiro(ctx context.Context, tenantID pgtype.UUID) (VerConfigFinanceiroRow, error) {
+	row := q.db.QueryRow(ctx, verConfigFinanceiro, tenantID)
+	var i VerConfigFinanceiroRow
+	err := row.Scan(
+		&i.EscritorioNome,
+		&i.PixTipo,
+		&i.PixChave,
+		&i.PixFavorecido,
+		&i.PixBanco,
+		&i.ModeloCobranca,
+		&i.AtualizadoEm,
+	)
 	return i, err
 }

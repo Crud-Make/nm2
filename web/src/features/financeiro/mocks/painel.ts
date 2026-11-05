@@ -15,6 +15,7 @@ export const painelZerado: PainelFinanceiro = {
   atrasadoClientes: 0,
   agenda: [],
   serie: [],
+  meta: null,
 };
 
 export const painelVazio = http.get("*/v1/financeiro/painel", () =>

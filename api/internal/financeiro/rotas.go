@@ -20,7 +20,7 @@ const corpoMax = 16384
 // errCorpoGrande vira 413: corpo sem Content-Length que passou do limite na leitura.
 var errCorpoGrande = errors.New("corpo grande demais")
 
-// Rotas entrega os honorários e as parcelas (spec 038-A), o painel (038-B) e os recebimentos (038-E), com sessão, papel e o limite por sessão do contrato.
+// Rotas entrega os honorários e as parcelas (spec 038-A), o painel (038-B), metas e PIX (038-C) e os recebimentos (038-E), com sessão, papel e o limite por sessão do contrato.
 func Rotas(v sessao.Validador, b Transacional) []rota.Rota {
 	proteger := func(papel sessao.Papel, porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, papel, limite.Novo(porMinuto, time.Minute), h)
@@ -37,6 +37,12 @@ func Rotas(v sessao.Validador, b Transacional) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/parcelas/pdf", Handler: proteger(sessao.Atendente, 30, recebiveisPDFHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/recebimentos", Handler: proteger(sessao.Atendente, 120, listarRecebimentosHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/recebimentos", Handler: limitarCorpo(proteger(sessao.Atendente, 30, criarRecebimentoHTTP(b)))},
+		{Metodo: http.MethodGet, Caminho: "/v1/metas-financeiras", Handler: proteger(sessao.Atendente, 120, listarMetasHTTP(b))},
+		{Metodo: http.MethodPut, Caminho: "/v1/metas-financeiras", Handler: limitarCorpo(proteger(sessao.Admin, 30, salvarMetaHTTP(b)))},
+		{Metodo: http.MethodDelete, Caminho: "/v1/metas-financeiras/{id}", Handler: proteger(sessao.Admin, 30, apagarMetaHTTP(b))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/tarefas-meta/{id}", Handler: limitarCorpo(proteger(sessao.Atendente, 60, marcarTarefaHTTP(b)))},
+		{Metodo: http.MethodGet, Caminho: "/v1/financeiro/config", Handler: proteger(sessao.Atendente, 120, verConfigHTTP(b))},
+		{Metodo: http.MethodPut, Caminho: "/v1/financeiro/config", Handler: limitarCorpo(proteger(sessao.Admin, 30, salvarConfigHTTP(b)))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/recebimentos/{id}", Handler: limitarCorpo(proteger(sessao.Atendente, 30, mudarStatusRecebimentoHTTP(b)))},
 	}
 }
@@ -93,6 +99,9 @@ func responder(w http.ResponseWriter, status int, corpo any) {
 
 // falhar responde ao erro do caso de uso: 404 do inexistente, 409 da situação, 500 sem detalhe no resto.
 func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
+	if erroDa038C(w, err) {
+		return
+	}
 	if s, ok := errors.AsType[*ErrSituacao](err); ok {
 		sessao.Problema(w, http.StatusConflict, s.Titulo)
 		return
