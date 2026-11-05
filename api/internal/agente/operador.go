@@ -16,18 +16,14 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
 // Tetos do que o modelo devolve, para a ficha não receber texto sem fim.
-const (
-	maxResumo       = 2000
-	maxCompromissos = 10
-	maxCompromisso  = 200
-	maxNome         = 80
-)
+const maxResumo, maxCompromissos, maxCompromisso, maxNome = 2000, 10, 200, 80
 
 // formatoFechamento fica no fim do sistema estável: o formato da saída não depende do escritório.
 const formatoFechamento = `
@@ -89,18 +85,15 @@ func (f *Fechador) Work(ctx context.Context, job *river.Job[FechamentoArgs]) err
 		return river.JobCancel(err)
 	}
 	if err != nil {
-		return fmt.Errorf("contexto do fechamento: %w", err)
+		return f.falhou(ctx, tenant, conv, ultimaTentativa(job.JobRow), fmt.Errorf("contexto do fechamento: %w", err))
 	}
 	fe, uso, err := f.perguntar(ctx, pedidoDoFechamento(papel.Instrucoes, c))
 	f.consumo.somar(ctx, tenant, uso.CustoCentavos)
-	if errors.Is(err, ia.ErrChaveRecusada) || errors.Is(err, ia.ErrRecusado) || errors.Is(err, errJSONInvalido) {
-		return river.JobCancel(err)
+	if err == nil {
+		err = f.gravar(ctx, tenant, conv, c.ContatoID, fe)
 	}
 	if err != nil {
-		return err
-	}
-	if err := f.gravar(ctx, tenant, conv, c.ContatoID, fe); err != nil {
-		return err
+		return f.falhou(ctx, tenant, conv, ultimaTentativa(job.JobRow), err)
 	}
 	slog.InfoContext(ctx, "agente.fechamento.concluido", "tenant_id", job.Args.TenantID, "conversa_id", job.Args.ConversaID,
 		"modelo", uso.Modelo, "tokens_entrada", uso.Entrada, "tokens_saida", uso.Saida, "custo_centavos", uso.CustoCentavos)
@@ -121,6 +114,35 @@ func (f *Fechador) podeFechar(ctx context.Context, tenant pgtype.UUID) (db.LerPa
 		return papel, false, nil
 	}
 	return papel, true, nil
+}
+
+// falhou cancela o que não adianta repetir e, aí ou na última tentativa, abre aviso crítico (spec 051); sem aviso, repete.
+func (f *Fechador) falhou(ctx context.Context, tenant, conv pgtype.UUID, ultima bool, err error) error {
+	definitiva := errors.Is(err, ia.ErrChaveRecusada) || errors.Is(err, ia.ErrRecusado) || errors.Is(err, errJSONInvalido)
+	if !definitiva && !ultima {
+		return err
+	}
+	if e := aviso.Abrir(ctx, f.pool, avisoDoFechamento(tenant, conv, err, definitiva)); e != nil {
+		return errors.Join(err, fmt.Errorf("aviso do fechamento: %w", e))
+	}
+	if definitiva {
+		return river.JobCancel(err)
+	}
+	return err
+}
+
+// avisoDoFechamento: chave recusada é do escritório inteiro (o mesmo aviso do Leitor); o resto é da conversa.
+func avisoDoFechamento(tenant, conv pgtype.UUID, err error, definitiva bool) aviso.Novo {
+	n := aviso.Novo{TenantID: tenant, Tipo: aviso.AgenteFalhou, Gravidade: aviso.Critico, RefTipo: "conversa", RefID: conv,
+		Titulo: "Resumo da conversa não foi gerado", Corpo: "O agente não escreveu o resumo nem os compromissos. Confira a conversa."}
+	switch {
+	case errors.Is(err, ia.ErrChaveRecusada):
+		n.RefTipo, n.RefID, n.Titulo = "", pgtype.UUID{}, aviso.TituloChaveIARecusada
+		n.Corpo = "O fechamento das conversas parou: resumo e compromissos ficam sem atualizar até a chave ser trocada."
+	case !definitiva:
+		n.Titulo, n.Corpo = "O fechamento da conversa não terminou", "As 5 tentativas falharam; o resumo não foi gravado."
+	}
+	return n
 }
 
 var errJSONInvalido = errors.New("fechamento: o modelo não devolveu o JSON pedido")
