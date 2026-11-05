@@ -135,7 +135,7 @@ func (m *Modulo) lerAtuais(ctx context.Context, q *db.Queries, tenant pgtype.UUI
 
 // agenteDaLinha monta o agente sem as versões; cadastro e números só no criado.
 func (m *Modulo) agenteDaLinha(p db.ListarPapeisRow) Agente {
-	a := Agente{ID: p.ID, Papel: p.Papel, Ligado: p.Ligado, PalavrasDoNicho: m.palavrasDoNicho(p.Papel),
+	a := Agente{ID: p.ID, Papel: p.Papel, Ligado: p.Ligado, ModoAssistido: p.ModoAssistido, PalavrasDoNicho: m.palavrasDoNicho(p.Papel),
 		ArquivadoEm: p.ArquivadoEm.Time}
 	if p.Papel == PapelCriado {
 		a.Cadastro = Cadastro{Nome: p.Nome.String, Assunto: p.Assunto.String, Exemplos: p.Exemplos}

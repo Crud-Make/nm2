@@ -98,7 +98,8 @@ func (t *Turno) lerCriado(ctx context.Context, tenant, agente pgtype.UUID) (db.L
 	if err != nil {
 		return db.LerPapelParaTurnoRow{}, false, fmt.Errorf("ler agente criado do turno: %w", err)
 	}
-	p := db.LerPapelParaTurnoRow{Ligado: l.Ligado, VersaoID: l.VersaoID, Versao: l.Versao, Instrucoes: l.Instrucoes, PalavrasPassagem: l.PalavrasPassagem}
+	p := db.LerPapelParaTurnoRow{Ligado: l.Ligado, ModoAssistido: l.ModoAssistido, VersaoID: l.VersaoID,
+		Versao: l.Versao, Instrucoes: l.Instrucoes, PalavrasPassagem: l.PalavrasPassagem}
 	return p, l.Ligado && !l.Arquivado, nil
 }
 

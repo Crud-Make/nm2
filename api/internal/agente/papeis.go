@@ -64,6 +64,7 @@ type Agente struct {
 	Numeros          Numeros  // só no criado
 	ArquivadoEm      time.Time
 	Ligado           bool
+	ModoAssistido    bool // responder_cliente vira rascunho pendente (spec 053)
 	Publicada        Versao
 	Rascunho         *Versao // nil quando não há
 	PalavrasDoNicho  []string
