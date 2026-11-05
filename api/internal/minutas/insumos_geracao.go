@@ -100,7 +100,12 @@ func (m *Modulo) lerMolde(ctx context.Context, mi db.Minuta) (string, bool, erro
 	}
 	var b strings.Builder
 	textoDoNo(&b, doc)
-	return reMarcador.ReplaceAllString(novoAnonimizadorSigiloso(ficha.Nome).tarjar(b.String()), parteDoMolde), true, nil
+	return tarjarMolde(b.String(), ficha.Nome), true, nil
+}
+
+// tarjarMolde troca o cliente do molde, os terceiros e o que os padrões pegam por [PARTE DO MOLDE].
+func tarjarMolde(texto, cliente string) string {
+	return reMarcador.ReplaceAllString(novoAnonimizadorSigiloso(cliente).tarjar(texto), parteDoMolde)
 }
 
 // textoDoNo achata o documento do TipTap em texto, um bloco por linha.

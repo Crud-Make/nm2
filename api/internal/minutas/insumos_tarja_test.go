@@ -64,3 +64,22 @@ func TestPecaDeEstiloComTerceiroNaoChegaAIA(t *testing.T) {
 		t.Errorf("redação sem os trechos do estilo: %q", v)
 	}
 }
+
+// Dado o molde do lote com o nome de um terceiro, quando vira estrutura e passa pela tarja da minuta, então o
+// insumo da IA não leva o nome e traz [PARTE DO MOLDE] no lugar.
+func TestMoldeDoLoteTarjaTerceiro(t *testing.T) {
+	molde := tarjarMolde("DOS FATOS\nO autor José Pereira Lima move ação contra Carlos Nunes, CPF 111.444.777-35.", "José Pereira Lima")
+	b := brutos{caso: "## Pedido\nRevisional.", estrutura: molde, origemEstrutura: "o molde do lote"}
+	c, err := b.tarjar(false, nomeCliente)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, nome := range []string{"Carlos", "Nunes", "José", "111.444"} {
+		if strings.Contains(c.estrutura, nome) {
+			t.Errorf("estrutura à IA com %q: %q", nome, c.estrutura)
+		}
+	}
+	if strings.Count(c.estrutura, parteDoMolde) != 3 || strings.Contains(c.anon.devolver(c.estrutura), "Carlos") {
+		t.Errorf("estrutura sem os três [PARTE DO MOLDE] ou o devolver trouxe o terceiro: %q", c.estrutura)
+	}
+}
