@@ -24,6 +24,7 @@ var (
 	ErrClienteNaoEncontrado      = errors.New("cliente não encontrado")
 	ErrProcessoNaoEncontrado     = errors.New("processo não encontrado")
 	ErrMovimentacaoNaoEncontrada = errors.New("movimentação não encontrada")
+	ErrAudienciaNaoEncontrada    = errors.New("audiência não encontrada")
 	ErrSoAutorOuAdmin            = errors.New("só o autor ou um admin apaga o modelo")
 	ErrVersaoVelha               = errors.New("o documento mudou")
 	ErrCursorInvalido            = errors.New("cursor inválido")
@@ -71,6 +72,7 @@ type Documento struct {
 	Cliente            *Pessoa              `json:"cliente,omitempty"`
 	Processo           *ProcessoDoDocumento `json:"processo,omitempty"`
 	MovimentacaoID     string               `json:"movimentacaoId,omitempty"`
+	AudienciaID        string               `json:"audienciaId,omitempty"`
 	MarcadoresFaltando *int                 `json:"marcadoresFaltando,omitempty"`
 	CriadoEm           time.Time            `json:"criadoEm"`
 	AtualizadoEm       time.Time            `json:"atualizadoEm"`

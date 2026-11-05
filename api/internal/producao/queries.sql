@@ -60,10 +60,10 @@ WHERE tenant_id = @tenant_id AND modelo_id = @modelo_id AND usuario_id = @usuari
 -- O documento nasce do modelo do mesmo escritório, com o conteúdo já preenchido pelo caso de uso, em rascunho
 -- (comportamento 6). Modelo de outro escritório: sem linha. Repetir o Idempotency-Key devolve o mesmo documento;
 -- o DO UPDATE sem mudança existe só para o RETURNING trazer a linha existente.
-INSERT INTO documentos_producao (tenant_id, modelo_id, tipo, nome, cliente_id, processo_id, movimentacao_id, conteudo,
-                                 autor_id, chave_idempotencia)
+INSERT INTO documentos_producao (tenant_id, modelo_id, tipo, nome, cliente_id, processo_id, movimentacao_id,
+                                 audiencia_id, conteudo, autor_id, chave_idempotencia)
 SELECT m.tenant_id, m.id, m.tipo, m.nome, sqlc.narg(cliente_id), sqlc.narg(processo_id), sqlc.narg(movimentacao_id),
-       @conteudo, @autor_id, sqlc.narg(chave_idempotencia)
+       sqlc.narg(audiencia_id), @conteudo, @autor_id, sqlc.narg(chave_idempotencia)
 FROM modelos_producao m
 WHERE m.tenant_id = @tenant_id AND m.id = @modelo_id
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
@@ -75,13 +75,14 @@ RETURNING *, (xmax = 0)::boolean AS criado;
 -- Recentes por atualizado_em desc com cliente e número do processo num join (comportamento 7). Cursor
 -- (atualizado_em, id) do último item da página anterior.
 SELECT d.id, d.modelo_id, d.tipo, d.nome, d.status, d.versao, d.cliente_id, c.nome AS cliente_nome,
-       d.processo_id, p.numero_cnj AS processo_numero, d.movimentacao_id, d.autor_id, d.criado_em, d.atualizado_em
+       d.processo_id, p.numero_cnj AS processo_numero, d.movimentacao_id, d.audiencia_id, d.autor_id, d.criado_em, d.atualizado_em
 FROM documentos_producao d
 LEFT JOIN clientes c ON c.tenant_id = d.tenant_id AND c.id = d.cliente_id
 LEFT JOIN processos p ON p.tenant_id = d.tenant_id AND p.id = d.processo_id
 WHERE d.tenant_id = @tenant_id
   AND (sqlc.narg(tipo)::text IS NULL OR d.tipo = sqlc.narg(tipo))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR d.cliente_id = sqlc.narg(cliente_id))
+  AND (sqlc.narg(audiencia_id)::uuid IS NULL OR d.audiencia_id = sqlc.narg(audiencia_id))
   AND (sqlc.narg(cursor_atualizado_em)::timestamptz IS NULL
        OR (d.atualizado_em, d.id) < (sqlc.narg(cursor_atualizado_em), sqlc.narg(cursor_id)::uuid))
 ORDER BY d.atualizado_em DESC, d.id DESC

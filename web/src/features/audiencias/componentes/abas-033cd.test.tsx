@@ -89,20 +89,79 @@ describe("abas da 033-C/D", () => {
     expect(await screen.findByText("Registro pós-audiência salvo!")).toBeTruthy();
   });
 
-  it("documentos: botões desligados com motivo e lista vazia", async () => {
-    await abrirAba("Documentos");
-    for (const nome of ["Gerar Rol de Testemunhas", "Criar tarefa para protocolo"]) {
-      const b = screen.getByRole("button", { name: nome });
-      expect(b.hasAttribute("disabled")).toBe(true);
-      expect(b.getAttribute("title")).toBeTruthy();
-    }
-    expect(screen.getByText("Nenhum documento vinculado a esta audiência")).toBeTruthy();
-  });
-
   it("análise: só cartões Fase 2, sem o de testemunha na conciliação", async () => {
     await abrirAba("Análise & IA");
     expect(screen.getAllByText("Fase 2").length).toBe(4);
     expect(screen.queryByText("Relatório de Reunião com Testemunha")).toBeNull();
+  });
+});
+
+describe("aba Documentos (rol de testemunhas)", () => {
+  it("documentos: sem modelo do rol o botão fica desligado e a lista vazia", async () => {
+    servidor.use(
+      http.get("*/v1/documentos-producao", () => HttpResponse.json({ itens: [] })),
+      http.get("*/v1/modelos-producao", () => HttpResponse.json({ itens: [] })),
+    );
+    await abrirAba("Documentos");
+    expect(await screen.findByText("Nenhum documento vinculado a esta audiência")).toBeTruthy();
+    const rol = screen.getByRole("button", { name: "Gerar Rol de Testemunhas" });
+    await waitFor(() => expect(rol.getAttribute("title")).toMatch(/Rol de Testemunhas/));
+    expect(rol.hasAttribute("disabled")).toBe(true);
+    const tarefa = screen.getByRole("button", { name: "Criar tarefa para protocolo" });
+    expect(tarefa.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("documentos: gera o rol ligado à audiência e lista o documento", async () => {
+    let corpo: unknown;
+    let filtro: string | null = null;
+    const doc = {
+      id: "0190a000-0000-7000-8000-0000000000d1",
+      tipo: "documento",
+      nome: "Rol de Testemunhas",
+      conteudo: "",
+      status: "rascunho",
+      versao: 1,
+      audienciaId: ID,
+      criadoEm: "2026-11-05T12:00:00Z",
+      atualizadoEm: "2026-11-05T12:00:00Z",
+    };
+    let itens: unknown[] = [];
+    servidor.use(
+      http.get("*/v1/documentos-producao", ({ request }) => {
+        filtro = new URL(request.url).searchParams.get("audienciaId");
+        return HttpResponse.json({ itens });
+      }),
+      http.get("*/v1/modelos-producao", () =>
+        HttpResponse.json({ itens: [{ id: "m1", nome: "Rol de Testemunhas" }] }),
+      ),
+      http.post("*/v1/documentos-producao", async ({ request }) => {
+        corpo = await request.json();
+        itens = [doc];
+        return HttpResponse.json(doc, { status: 201 });
+      }),
+    );
+    await abrirAba("Documentos");
+    const rol = screen.getByRole("button", { name: "Gerar Rol de Testemunhas" });
+    await waitFor(() => expect(rol.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(rol);
+    expect(await screen.findByText(/Rol de testemunhas gerado/)).toBeTruthy();
+    expect(await screen.findByText("Rol de Testemunhas")).toBeTruthy();
+    expect(filtro).toBe(ID);
+    expect(corpo).toEqual({
+      modeloId: "m1",
+      clienteId: detalheDeExemplo.cliente.id,
+      processoId: detalheDeExemplo.processoId,
+      audienciaId: ID,
+    });
+  });
+
+  it("documentos: falha ao listar mostra o erro com tentar de novo", async () => {
+    servidor.use(
+      http.get("*/v1/documentos-producao", () => new HttpResponse(null, { status: 500 })),
+      http.get("*/v1/modelos-producao", () => HttpResponse.json({ itens: [] })),
+    );
+    await abrirAba("Documentos");
+    expect(await screen.findByText(/Não foi possível carregar os documentos/)).toBeTruthy();
   });
 });
 
