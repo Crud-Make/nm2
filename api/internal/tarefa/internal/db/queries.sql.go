@@ -135,7 +135,15 @@ func (q *Queries) AplicarMapaStatus(ctx context.Context, arg AplicarMapaStatusPa
 const avisarClickNM = `-- name: AvisarClickNM :exec
 SELECT pg_notify('conversas', json_build_object(
            'tenantId', $1::uuid, 'tipo', 'clicknm.mudou.v1',
-           'espacoId', $2::uuid, 'listaId', $3::uuid)::text)
+           'espacoId', CASE WHEN v.publico THEN $2::uuid END,
+           'listaId', CASE WHEN v.publico THEN $3::uuid END)::text)
+FROM (SELECT EXISTS (
+          SELECT 1 FROM espacos e
+          WHERE e.tenant_id = $1::uuid AND NOT e.privado
+            AND e.id = coalesce($2::uuid,
+                                (SELECT l.espaco_id FROM listas l
+                                 WHERE l.tenant_id = $1::uuid AND l.id = $3::uuid))
+      ) AS publico) v
 `
 
 type AvisarClickNMParams struct {
@@ -144,7 +152,8 @@ type AvisarClickNMParams struct {
 	ListaID  pgtype.UUID
 }
 
-// A tela invalida ["clicknm"] (spec 055-A1). O aviso leva só ids.
+// A tela invalida ["clicknm"] (spec 055-A1). O aviso vai a todo o tenant: leva os ids só quando o espaço (o dado
+// ou o da lista) é público e existe; privado, apagado ou não achado sai sem ids, para não vazar o privado.
 func (q *Queries) AvisarClickNM(ctx context.Context, arg AvisarClickNMParams) error {
 	_, err := q.db.Exec(ctx, avisarClickNM, arg.TenantID, arg.EspacoID, arg.ListaID)
 	return err

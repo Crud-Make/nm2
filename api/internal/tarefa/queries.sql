@@ -599,7 +599,16 @@ WHERE t.tenant_id = @tenant_id AND t.id = @id AND s.tenant_id = @tenant_id AND s
 RETURNING t.id, t.lista_id, t.status_id, t.status, s.grupo;
 
 -- name: AvisarClickNM :exec
--- A tela invalida ["clicknm"] (spec 055-A1). O aviso leva só ids.
+-- A tela invalida ["clicknm"] (spec 055-A1). O aviso vai a todo o tenant: leva os ids só quando o espaço (o dado
+-- ou o da lista) é público e existe; privado, apagado ou não achado sai sem ids, para não vazar o privado.
 SELECT pg_notify('conversas', json_build_object(
            'tenantId', sqlc.arg(tenant_id)::uuid, 'tipo', 'clicknm.mudou.v1',
-           'espacoId', sqlc.narg(espaco_id)::uuid, 'listaId', sqlc.narg(lista_id)::uuid)::text);
+           'espacoId', CASE WHEN v.publico THEN sqlc.narg(espaco_id)::uuid END,
+           'listaId', CASE WHEN v.publico THEN sqlc.narg(lista_id)::uuid END)::text)
+FROM (SELECT EXISTS (
+          SELECT 1 FROM espacos e
+          WHERE e.tenant_id = sqlc.arg(tenant_id)::uuid AND NOT e.privado
+            AND e.id = coalesce(sqlc.narg(espaco_id)::uuid,
+                                (SELECT l.espaco_id FROM listas l
+                                 WHERE l.tenant_id = sqlc.arg(tenant_id)::uuid AND l.id = sqlc.narg(lista_id)::uuid))
+      ) AS publico) v;

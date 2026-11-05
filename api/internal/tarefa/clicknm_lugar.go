@@ -63,28 +63,51 @@ func mudarLugar(ctx context.Context, b Transacional, quem sessao.Identidade, id,
 
 func lugarNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, id, statusID, listaID pgtype.UUID) (pgtype.UUID, error) {
 	q := db.New(tx)
-	atual, err := q.TravarLugarTarefa(ctx, db.TravarLugarTarefaParams{TenantID: quem.TenantID, ID: id})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return pgtype.UUID{}, ErrNaoEncontrada
-	}
+	atual, err := travarTarefa(ctx, q, quem.TenantID, id)
 	if err != nil {
-		return pgtype.UUID{}, fmt.Errorf("travar tarefa: %w", err)
+		return pgtype.UUID{}, err
+	}
+	// a origem tem a mesma regra do destino: tarefa em lista privada que a pessoa não vê é 404 (não sai do privado)
+	if atual.ListaID.Valid {
+		if _, err := carregarNo(ctx, q, quem, noLista, atual.ListaID); err != nil {
+			return pgtype.UUID{}, err
+		}
 	}
 	if !listaID.Valid {
 		listaID = atual.ListaID
 	}
 	lista, err := conferirDestino(ctx, q, quem, listaID, statusID)
-	if err != nil || (atual.ListaID == listaID && atual.StatusID == statusID) {
+	if err != nil {
 		return statusID, err
 	}
-	novo, err := q.GravarLugarTarefa(ctx, db.GravarLugarTarefaParams{ListaID: listaID, UsuarioID: quem.UsuarioID, TenantID: quem.TenantID, ID: id, StatusID: statusID})
+	return statusID, gravarLugar(ctx, tx, quem, atual, listaID, statusID, lista.espacoID)
+}
+
+func travarTarefa(ctx context.Context, q *db.Queries, tenant, id pgtype.UUID) (db.TravarLugarTarefaRow, error) {
+	atual, err := q.TravarLugarTarefa(ctx, db.TravarLugarTarefaParams{TenantID: tenant, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return atual, ErrNaoEncontrada
+	}
 	if err != nil {
-		return pgtype.UUID{}, fmt.Errorf("gravar lugar: %w", err)
+		return atual, fmt.Errorf("travar tarefa: %w", err)
+	}
+	return atual, nil
+}
+
+// gravarLugar grava lista e status já conferidos, publica os eventos e avisa a tela; o mesmo lugar não faz nada.
+func gravarLugar(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, atual db.TravarLugarTarefaRow, listaID, statusID, espacoID pgtype.UUID) error {
+	if atual.ListaID == listaID && atual.StatusID == statusID {
+		return nil
+	}
+	q := db.New(tx)
+	novo, err := q.GravarLugarTarefa(ctx, db.GravarLugarTarefaParams{ListaID: listaID, UsuarioID: quem.UsuarioID, TenantID: quem.TenantID, ID: atual.ID, StatusID: statusID})
+	if err != nil {
+		return fmt.Errorf("gravar lugar: %w", err)
 	}
 	if err := publicarLugar(ctx, tx, quem, atual, novo); err != nil {
-		return pgtype.UUID{}, err
+		return err
 	}
-	return statusID, avisarClickNM(ctx, q, quem.TenantID, lista.espacoID, listaID)
+	return avisarClickNM(ctx, q, quem.TenantID, espacoID, listaID)
 }
 
 // conferirDestino lê a lista (privada que a pessoa não vê = 404) e exige que o status valha nela (422).
