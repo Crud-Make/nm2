@@ -21,10 +21,11 @@ func (m *Modulo) Descartar(ctx context.Context, q Quem, id pgtype.UUID) (Minuta,
 	}
 	var n int64
 	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
-		if n, err = db.New(tx).DescartarMinuta(ctx, db.DescartarMinutaParams{TenantID: tenant, ID: id}); err != nil {
-			return fmt.Errorf("descartar minuta: %w", err)
+		linhas, errTx := db.New(tx).DescartarMinuta(ctx, db.DescartarMinutaParams{TenantID: tenant, ID: id})
+		if errTx != nil {
+			return fmt.Errorf("descartar minuta: %w", errTx)
 		}
-		if n == 0 {
+		if n = linhas; n == 0 {
 			return nil
 		}
 		return publicar(ctx, tx, tenant, EventoDescartada, id.String(), daMinuta(id, l.ContatoID))

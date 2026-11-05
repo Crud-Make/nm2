@@ -27,11 +27,31 @@ func TestEventosEAvisoDaMinutaPronta(t *testing.T) {
 		t.Errorf("minuta.gerada.v1 = %d, quero 1", n)
 	}
 	if n := e.contar(t, `SELECT count(*) FROM avisos WHERE tenant_id = $1 AND tipo = 'minuta_pronta' AND ref_tipo = 'minuta'
-		AND ref_id = $2::uuid`, e.a.tenant, m.ID); n != 1 {
+		AND ref_id = $2::uuid AND corpo LIKE '"Petição inicial"%'`, e.a.tenant, m.ID); n != 1 {
 		t.Errorf("avisos minuta_pronta = %d, quero 1", n)
 	}
 	if n := e.contar(t, `SELECT count(*) FROM avisos WHERE tenant_id = $1`, e.b.tenant); n != 0 {
 		t.Errorf("aviso no outro escritório: %d", n)
+	}
+}
+
+func (e ambiente) avisosProntos(t *testing.T) int {
+	t.Helper()
+	return e.contar(t, `SELECT count(*) FROM avisos WHERE tenant_id = $1 AND tipo = 'minuta_pronta'`, e.a.tenant)
+}
+
+// Dado uma minuta sigilosa, quando a geração termina, então nenhum aviso abre (o aviso é do escritório todo, item 15),
+// mas o evento sai.
+func TestMinutaSigilosaProntaNaoAbreAviso(t *testing.T) {
+	e := novoAmbiente(t, redacao("Minuta")...)
+	m := e.pedir(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c65")
+	e.exec(t, "UPDATE minutas SET sigilosa = true WHERE id = $1", m.ID)
+	e.gerar(t, m.ID)
+	if n := e.avisosProntos(t); n != 0 {
+		t.Errorf("avisos minuta_pronta de sigilosa = %d, quero 0", n)
+	}
+	if n := e.eventos(t, "minuta.gerada.v1", m.ID); n != 1 {
+		t.Errorf("minuta.gerada.v1 = %d, quero 1", n)
 	}
 }
 
@@ -72,7 +92,8 @@ func TestEventoDeApagar(t *testing.T) {
 	}
 }
 
-// Dado um lote, quando é pedido duas vezes e o molde aprovado duas vezes, então lote_pedido e molde_aprovado saem uma vez.
+// Dado um lote, quando é pedido duas vezes e o molde aprovado duas vezes, então lote_pedido e molde_aprovado saem uma
+// vez; o molde pronto não abre aviso (o lote tem a tela própria).
 func TestEventosDoLote(t *testing.T) {
 	e := novoAmbiente(t, redacao("Molde")...)
 	outro := novoContato(t, e, e.a.tenant)
@@ -81,6 +102,9 @@ func TestEventosDoLote(t *testing.T) {
 	l := e.lote(t, "POST", "/v1/lotes", corpo, http.StatusAccepted)
 	e.lote(t, "POST", "/v1/lotes", corpo, http.StatusAccepted)
 	e.gerar(t, l.MoldeMinutaID)
+	if n := e.avisosProntos(t); n != 0 {
+		t.Errorf("avisos minuta_pronta do lote = %d, quero 0", n)
+	}
 	for range 2 {
 		e.lote(t, "POST", "/v1/lotes/"+l.ID+"/aprovar-molde", "", http.StatusAccepted)
 	}

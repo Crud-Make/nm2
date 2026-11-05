@@ -23,7 +23,8 @@ func novoAnonimizadorSigiloso(fichas ...string) *anonimizador {
 	return a
 }
 
-// tarjarComPessoas é o tarjarGuardado com os nomes de terceiros ligados só neste texto.
+// tarjarComPessoas é o tarjarGuardado com os nomes de terceiros ligados só neste texto. Liga e desliga o campo pessoas
+// com defer: o anonimizador é de uma geração só e não pode ser usado por duas goroutines.
 func (a *anonimizador) tarjarComPessoas(texto, origem string) (string, error) {
 	antes := a.pessoas
 	a.pessoas = true
