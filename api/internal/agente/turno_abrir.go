@@ -22,6 +22,8 @@ const (
 	resultadoPassou    = "passou"
 	resultadoFiltrado  = "filtrado"
 	resultadoFalhou    = "falhou"
+	// resultadoAguardando: modo assistido; vira respondeu quando a equipe envia o rascunho (spec 053).
+	resultadoAguardando = "aguardando_aprovacao"
 )
 
 // execucao é o estado de um turno aberto: o que o modelo viu, o que saiu e o que barrou.
@@ -44,6 +46,7 @@ type execucao struct {
 	motivo              motivo
 	ensaio              bool                  // o teste da tela (cenário 31): todo efeito de chamar e passar confere ensaio
 	respostas           []string              // no ensaio, o que responder_cliente teria enviado
+	represadas          []string              // no modo assistido, o que espera a equipe aprovar (spec 053)
 	material            []string              // trechos do material consultados no turno, que o veto de promessa vê (spec 027)
 	fila                *river.Client[pgx.Tx] // agenda o disparo do retorno; nil no ensaio
 	retorno             *Retorno              // o retorno vivo, que o modelo vê no contexto (spec 028, cenário 9)

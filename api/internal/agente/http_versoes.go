@@ -35,6 +35,7 @@ type agenteJSON struct {
 	Rascunho         *versaoJSON  `json:"rascunho,omitempty"`
 	PalavrasDoNicho  []string     `json:"palavrasDoNicho"`
 	BloqueioPublicar string       `json:"bloqueioPublicar,omitempty"`
+	ModoAssistido    bool         `json:"modoAssistido"`
 }
 
 func versaoParaJSON(v Versao) versaoJSON {
@@ -48,7 +49,8 @@ func versaoParaJSON(v Versao) versaoJSON {
 
 func paraJSON(a Agente) agenteJSON {
 	j := agenteJSON{Papel: a.Papel, Ligado: a.Ligado, VersaoPublicada: a.Publicada.Numero,
-		Publicada: versaoParaJSON(a.Publicada), PalavrasDoNicho: a.PalavrasDoNicho, BloqueioPublicar: a.BloqueioPublicar}
+		Publicada: versaoParaJSON(a.Publicada), PalavrasDoNicho: a.PalavrasDoNicho, BloqueioPublicar: a.BloqueioPublicar,
+		ModoAssistido: a.ModoAssistido}
 	if a.Rascunho != nil {
 		r := versaoParaJSON(*a.Rascunho)
 		j.Rascunho = &r

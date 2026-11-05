@@ -34,6 +34,9 @@ func (t *Turno) responder(ctx context.Context, e *execucao, texto string) (ia.Re
 	if e.ensaio {
 		return e.guardar(texto), nil
 	}
+	if e.papel.ModoAssistido {
+		return e.represar(texto), nil
+	}
 	return t.enviar(ctx, e, texto)
 }
 

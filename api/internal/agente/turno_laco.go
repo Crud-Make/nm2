@@ -43,6 +43,8 @@ func (t *Turno) conduzir(ctx context.Context, e *execucao) error {
 	case e.enviadas == 0:
 		// Nunca sem resposta: o modelo calou mesmo depois da correção.
 		return t.passar(ctx, e, fimMudo)
+	case len(e.represadas) > 0:
+		return t.guardarResposta(ctx, e)
 	}
 	e.encerrar(resultadoRespondeu, fimRespondeu)
 	return nil
