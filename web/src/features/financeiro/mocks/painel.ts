@@ -26,3 +26,8 @@ export const painelVazio = http.get("*/v1/financeiro/painel", () =>
 export const semanaVazia = http.get("*/v1/parcelas", () =>
   HttpResponse.json({ itens: [], total: 0 }),
 );
+
+// nenhum comprovante a confirmar, para os testes da tela que não olham essa lista
+export const comprovantesVazios = http.get("*/v1/comprovantes", () =>
+  HttpResponse.json({ itens: [] }),
+);
