@@ -18,6 +18,7 @@ const versao: Agente["publicada"] = {
   instrucoes: "Instruções de exemplo",
   palavras: [],
   criadaEm: "2026-10-01T12:00:00Z",
+  vetosPorTipo: [],
 };
 
 function agente(papel: Agente["papel"], extra: Partial<Agente> = {}): Agente {

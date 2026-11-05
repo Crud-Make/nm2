@@ -31,6 +31,7 @@ const versaoDoSistema = (instrucoes: string): VersaoAgente => ({
   palavras: [],
   criadaEm: "2026-10-01T12:00:00Z",
   publicadaEm: "2026-10-01T12:00:00Z",
+  vetosPorTipo: [],
 });
 
 // escritório novo: os papéis desligados, versão 1 do sistema (spec 018, cenário 26)
@@ -149,7 +150,7 @@ export function salvarRascunho(
   }
   const criadaEm = new Date().toISOString();
   const numero = proximoNumero(estado);
-  estado.versoes.unshift({ numero, status: "rascunho", criadaEm, criadaPor: quem, ...corpo });
+  estado.versoes.unshift({ numero, status: "rascunho", criadaEm, criadaPor: quem, vetosPorTipo: [], ...corpo });
 }
 
 // publica o rascunho: a anterior vira superada (o servidor faz isso numa transação)
