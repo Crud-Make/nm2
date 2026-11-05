@@ -5,6 +5,7 @@ import { Button } from "@/ui/button";
 import { mascaraDeData, textoDoFaltando } from "../formatacao";
 import { Cabecalho, Campo, Interruptor, Recuado } from "./campos";
 import { IndicesUsados } from "./indices-usados";
+import { LerDocumentoDoInss } from "./ler-documento-inss";
 import { ResultadoDosAtrasados } from "./resultado-dos-atrasados";
 import {
   useFormularioDosAtrasados,
@@ -27,6 +28,7 @@ export function AtrasadosPrevidenciarios() {
           subtitulo="A planilha que vai anexada à inicial, com o enquadramento em RPV"
         />
         <IndicesUsados />
+        <LerDocumentoDoInss aoConfirmar={f.preencher} />
         <EscolhaDoMomento f={f} />
         <DadosDoCalculo f={f} />
         <ErroGeral f={f} />
