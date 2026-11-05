@@ -647,6 +647,26 @@ type EscolhasDeAgente struct {
 	CriadaEm   pgtype.Timestamptz
 }
 
+type Espaco struct {
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	Nome         string
+	Cor          string
+	Icone        pgtype.Text
+	Privado      bool
+	Padrao       bool
+	Ordem        string
+	CriadoPor    pgtype.UUID
+	CriadoEm     pgtype.Timestamptz
+	AtualizadoEm pgtype.Timestamptz
+}
+
+type EspacosMembro struct {
+	TenantID  pgtype.UUID
+	EspacoID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
 type EtapasFunil struct {
 	TenantID  pgtype.UUID
 	ID        pgtype.UUID
@@ -925,6 +945,20 @@ type LinksUtm struct {
 	CriadoEm     pgtype.Timestamptz
 }
 
+type Lista struct {
+	TenantID       pgtype.UUID
+	ID             pgtype.UUID
+	EspacoID       pgtype.UUID
+	PastaID        pgtype.UUID
+	Nome           string
+	Cor            string
+	Ordem          string
+	StatusProprios bool
+	Entrada        bool
+	CriadoEm       pgtype.Timestamptz
+	AtualizadoEm   pgtype.Timestamptz
+}
+
 type LoteMinuta struct {
 	ID                pgtype.UUID
 	TenantID          pgtype.UUID
@@ -1049,6 +1083,14 @@ type ModelosPeca struct {
 	Orientacao string
 }
 
+type ModelosStatus struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	Nome      string
+	DeFabrica bool
+	CriadoEm  pgtype.Timestamptz
+}
+
 type Movimentaco struct {
 	ID             pgtype.UUID
 	TenantID       pgtype.UUID
@@ -1129,6 +1171,18 @@ type PareceresContato struct {
 	TokensEntrada int32
 	TokensSaida   int32
 	CriadoEm      pgtype.Timestamptz
+}
+
+type Pasta struct {
+	TenantID       pgtype.UUID
+	ID             pgtype.UUID
+	EspacoID       pgtype.UUID
+	Nome           string
+	Cor            string
+	Ordem          string
+	StatusProprios bool
+	CriadoEm       pgtype.Timestamptz
+	AtualizadoEm   pgtype.Timestamptz
 }
 
 type PautasAudiencium struct {
@@ -1323,6 +1377,22 @@ type Sesso struct {
 	Ip               string
 }
 
+type StatusTarefa struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	EspacoID  pgtype.UUID
+	PastaID   pgtype.UUID
+	ListaID   pgtype.UUID
+	ModeloID  pgtype.UUID
+	Dono      pgtype.UUID
+	Nome      string
+	NomeChave string
+	Cor       string
+	Grupo     string
+	Ordem     int32
+	CriadoEm  pgtype.Timestamptz
+}
+
 type Tarefa struct {
 	TenantID       pgtype.UUID
 	ID             pgtype.UUID
@@ -1352,6 +1422,8 @@ type Tarefa struct {
 	ContatoID      pgtype.UUID
 	LinkReuniao    pgtype.Text
 	TestemunhaID   pgtype.UUID
+	ListaID        pgtype.UUID
+	StatusID       pgtype.UUID
 }
 
 type TarefasMetum struct {
