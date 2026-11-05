@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { FERRAMENTAS_DO_TURNO } from "./ferramentas-do-turno.gerado";
 import { fraseDoVeto, nomeDaFerramenta, nomeDoVeto } from "./textos-dos-atendimentos";
 
 // códigos de verdade do servidor; quem acrescentar um lá acrescenta aqui e o texto de produto
@@ -13,19 +14,6 @@ const VETOS = [
   "nega_automatico",
   "promessa_de_retorno",
 ];
-// ferramentas: api/internal/agente/ferramentas.go e conhecimento.go (ferramenta*)
-const FERRAMENTAS = [
-  "responder_cliente",
-  "passar_ao_humano",
-  "ler_horarios_livres",
-  "marcar_reuniao",
-  "consultar_conhecimento",
-  "confirmar_cpf",
-  "consultar_processos",
-  "agendar_retorno",
-  "remarcar_retorno",
-  "cancelar_retorno",
-];
 
 describe("textos dos atendimentos", () => {
   it.each(VETOS)("o veto %s tem nome curto e frase de produto", (codigo) => {
@@ -38,7 +26,13 @@ describe("textos dos atendimentos", () => {
     expect(nomeDaFerramenta("consultar_processos")).toBe("Consultou o processo");
   });
 
-  it.each(FERRAMENTAS)("a ferramenta %s tem nome de produto", (nome) => {
+  // gerado a partir do registro real do backend (spec 051, cenário 5): ferramenta nova sem rótulo falha
+  // citando o próprio nome, em vez de uma lista fixa que não vê o que entrou lá.
+  it("a lista gerada do Turno não está vazia (scripts/gera-ferramentas-do-turno.mjs rodou)", () => {
+    expect(FERRAMENTAS_DO_TURNO.length).toBeGreaterThan(10);
+  });
+
+  it.each(FERRAMENTAS_DO_TURNO)("a ferramenta %s tem nome de produto", (nome) => {
     expect(nomeDaFerramenta(nome)).not.toBe(nome);
   });
 

@@ -2,14 +2,17 @@ package agente
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 )
@@ -48,7 +51,12 @@ func ligarOperador(t *testing.T, m *Modulo, tenant pgtype.UUID) {
 
 func fechar(t *testing.T, f *Fechador, c conversaDeTeste) error {
 	t.Helper()
-	job := &river.Job[FechamentoArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 5},
+	return fecharNaTentativa(t, f, c, 1)
+}
+
+func fecharNaTentativa(t *testing.T, f *Fechador, c conversaDeTeste, tentativa int) error {
+	t.Helper()
+	job := &river.Job[FechamentoArgs]{JobRow: &rivertype.JobRow{Attempt: tentativa, MaxAttempts: 5},
 		Args: FechamentoArgs{TenantID: c.tenant.String(), ConversaID: c.conversa.String()}}
 	return f.Work(t.Context(), job)
 }
@@ -160,5 +168,80 @@ func TestFechamentoOutroTenant(t *testing.T) {
 	}
 	if resumo, _, nome := c.ficha(t, a.pool); resumo != "" || nome != "" {
 		t.Errorf("ficha de A mexida: %q %q", resumo, nome)
+	}
+}
+
+// avisosDoFechamento lista os avisos críticos de falha do agente no escritório, como "ref|título".
+func avisosDoFechamento(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID) []string {
+	t.Helper()
+	linhas, err := pool.Query(t.Context(), `SELECT coalesce(ref_id::text, '') || '|' || titulo FROM avisos
+		WHERE tenant_id = $1 AND tipo = 'agente_falhou' AND gravidade = 'critico' ORDER BY titulo`, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := pgx.CollectRows(linhas, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// Spec 051, cenário 1: o erro que não adianta repetir cancela o job e abre aviso crítico; a chave é do escritório.
+func TestFechamentoCanceladoAbreAviso(t *testing.T) {
+	casos := []struct {
+		nome       string
+		modelo     *iateste.Falso
+		titulo     string
+		daConversa bool
+	}{
+		{"chave recusada", iateste.Novo(iateste.Falha(ia.ErrChaveRecusada)), aviso.TituloChaveIARecusada, false},
+		{"conteúdo recusado", iateste.Novo(iateste.Falha(ia.ErrRecusado)), "Resumo da conversa não foi gerado", true},
+		{"JSON inválido", iateste.Novo(iateste.Texto("nada"), iateste.Texto("ainda nada")), "Resumo da conversa não foi gerado", true},
+	}
+	for _, tc := range casos {
+		t.Run(tc.nome, func(t *testing.T) {
+			a := novoAmbiente(t)
+			ligarOperador(t, a.m, a.tenantA)
+			c := novaConversa(t, a.pool, a.tenantA, "")
+			var cancelado *river.JobCancelError
+			if err := fechar(t, NewFechador(a.pool, tc.modelo, 0), c); !errors.As(err, &cancelado) {
+				t.Fatalf("err = %v, quero cancelar", err)
+			}
+			ref := ""
+			if tc.daConversa {
+				ref = c.conversa.String()
+			}
+			if got := avisosDoFechamento(t, a.pool, a.tenantA); !slices.Equal(got, []string{ref + "|" + tc.titulo}) {
+				t.Errorf("avisos = %q", got)
+			}
+			if got := avisosDoFechamento(t, a.pool, a.tenantB); len(got) != 0 {
+				t.Errorf("aviso vazou para o outro escritório: %q", got)
+			}
+		})
+	}
+}
+
+// Spec 051, cenário 2: erro passageiro repete calado; na 5ª tentativa abre "o fechamento não terminou".
+func TestFechamentoUltimaTentativaAbreAviso(t *testing.T) {
+	a := novoAmbiente(t)
+	ligarOperador(t, a.m, a.tenantA)
+	c := novaConversa(t, a.pool, a.tenantA, "")
+	var cancelado *river.JobCancelError
+	for tentativa := 1; tentativa <= 4; tentativa++ {
+		err := fecharNaTentativa(t, NewFechador(a.pool, iateste.Novo(iateste.Falha(ia.ErrIndisponivel)), 0), c, tentativa)
+		if err == nil || errors.As(err, &cancelado) {
+			t.Fatalf("tentativa %d = %v, quero repetir", tentativa, err)
+		}
+	}
+	if got := avisosDoFechamento(t, a.pool, a.tenantA); len(got) != 0 {
+		t.Fatalf("aviso antes da última tentativa: %q", got)
+	}
+	err := fecharNaTentativa(t, NewFechador(a.pool, iateste.Novo(iateste.Falha(ia.ErrIndisponivel)), 0), c, 5)
+	if err == nil || errors.As(err, &cancelado) {
+		t.Errorf("última tentativa = %v, quero o erro devolvido", err)
+	}
+	want := []string{c.conversa.String() + "|O fechamento da conversa não terminou"}
+	if got := avisosDoFechamento(t, a.pool, a.tenantA); !slices.Equal(got, want) {
+		t.Errorf("avisos = %q, quero %q", got, want)
 	}
 }

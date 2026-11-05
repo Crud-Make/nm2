@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "gerar:api": "node scripts/gerar-api.mjs",
+    "gerar:ferramentas": "node scripts/gera-ferramentas-do-turno.mjs",
     "dev": "vite",
     "dev:mock": "vite --mode mock",
     "build": "vite build",

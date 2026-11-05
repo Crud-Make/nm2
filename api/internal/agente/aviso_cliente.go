@@ -104,7 +104,7 @@ func (a *AvisoCliente) avisar(ctx context.Context, tenant pgtype.UUID, p process
 	err := contato.ConferirBloqueio(ctx, a.pool, tenant, p.ContatoID, pgtype.UUID{}, false)
 	if errors.Is(err, contato.ErrBloqueado) {
 		slog.InfoContext(ctx, "agente.aviso.pulado", "tenant_id", tenant.String(), "motivo", "bloqueado")
-		return nil
+		return a.avisarPorFora(ctx, tenant, p)
 	}
 	if err != nil {
 		return fmt.Errorf("conferir bloqueio: %w", err)
@@ -127,6 +127,23 @@ func (a *AvisoCliente) avisar(ctx context.Context, tenant pgtype.UUID, p process
 	ctxDesfazer, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoGravar)
 	defer cancelar()
 	return errors.Join(err, processo.DesmarcarAvisadas(ctxDesfazer, a.pool, tenant, marcadas))
+}
+
+// avisarPorFora fecha a leitura do contato bloqueado ou em opt-out (spec 051, cenário 3): marca como avisada, para não
+// ficar pendente para sempre, e pede à equipe que avise por outro meio (informativo, não crítico).
+func (a *AvisoCliente) avisarPorFora(ctx context.Context, tenant pgtype.UUID, p processo.ParaAvisar) error {
+	if _, err := processo.MarcarAvisadas(ctx, a.pool, tenant, p.Leituras()); err != nil {
+		return fmt.Errorf("marcar avisadas do bloqueado: %w", err)
+	}
+	err := aviso.Abrir(ctx, a.pool, aviso.Novo{
+		TenantID: tenant, Tipo: aviso.FalarComCliente, Gravidade: aviso.Atencao, RefTipo: "processo", RefID: p.ProcessoID,
+		Titulo: "Avise por fora: novidade no processo final " + p.NumeroFinal(),
+		Corpo:  "O cliente está em opt-out ou bloqueado e não recebe mensagem automática; avise por outro meio.",
+	})
+	if err != nil {
+		return fmt.Errorf("aviso do bloqueado: %w", err)
+	}
+	return nil
 }
 
 // conversaDoContato abre (ou acha) a conversa do contato no canal dele, como a de um lead.
