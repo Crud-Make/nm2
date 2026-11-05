@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { useCalcularAtrasados, type EntradaDeAtrasados } from "../api/calculos";
+import type { CamposLidos } from "./use-leitura-do-documento";
+import { useCalcularAtrasados, type EntradaDeAtrasados, type ErroDoCalculo } from "../api/calculos";
 import { hojeBr, paraCentavos, paraIso } from "../formatacao";
 
 export type Momento = "inicial" | "em_curso";
@@ -80,6 +81,11 @@ function textosIniciais(): Textos {
   };
 }
 
+function erroDoCampo(campo: NomeDoCampo, local: Erro | null, servidor: ErroDoCalculo | null) {
+  if (local?.campo === campo) return local.mensagem;
+  return servidor?.campo === campo ? servidor.message : undefined;
+}
+
 export function useFormularioDosAtrasados() {
   const [momento, setMomento] = useState<Momento>("inicial");
   const [textos, setTextos] = useState<Textos>(textosIniciais);
@@ -98,13 +104,14 @@ export function useFormularioDosAtrasados() {
   };
   const mudarTexto = (campo: NomeDoCampo, valor: string) =>
     setTextos((t) => ({ ...t, [campo]: valor }));
+  // C9: só sobrescreve o que veio do documento; o resultado antigo deixa de valer
+  const preencher = (lidos: CamposLidos) => {
+    setTextos((t) => ({ ...t, ...lidos }));
+    setErroLocal(null);
+    calculo.reset();
+  };
   const servidor = calculo.error;
-  const erroDo = (campo: NomeDoCampo) =>
-    erroLocal?.campo === campo
-      ? erroLocal.mensagem
-      : servidor?.campo === campo
-        ? servidor.message
-        : undefined;
+  const erroDo = (campo: NomeDoCampo) => erroDoCampo(campo, erroLocal, servidor);
   const ehDoCampo = servidor?.campo !== undefined && servidor.campo in textos;
 
   return {
@@ -112,6 +119,7 @@ export function useFormularioDosAtrasados() {
     setMomento,
     textos,
     mudarTexto,
+    preencher,
     chaves,
     setChaves,
     calcular,
