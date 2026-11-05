@@ -1,6 +1,6 @@
 # 035 — NM ONE: Cálculos (`/calculos`)
 
-- **Status:** aprovada pelo Thiago em 30/10/2026 (aceitas as propostas padrão de todos os A DEFINIR). Ressalva: a base dos juros (A DEFINIR) é confirmada por um advogado do escritório antes do código dessa regra.
+- **Status:** aprovada pelo Thiago em 30/10/2026 (aceitas as propostas padrão de todos os A DEFINIR). Juros (itens 8 e 9) seguidos por ordem do Thiago em 05/11/2026.
 
 Raspagem: `docs/produto/raspagem/calculos.md` (NM ONE `5fc32e5`, 29/10/2026). Todo `arquivo:linha` sem pasta é do
 clone do NM ONE. Regra, não código: nada do NM ONE é copiado.
@@ -225,3 +225,5 @@ Casos de tabela no Go por regra (A1–A16, B1–B11, C5) e um eval de leitura co
 1. **Índices e cálculos no Go:** migration, job do Bacen, calendário único, prazo e atrasados com testes de tabela.
 2. **Leitura de documento:** rota de leitura, provedor, teto e chave.
 3. **Tela:** `web/src/features/calculos/` igual ao NM ONE, captura lado a lado.
+
+- **Juros (itens 8 e 9), 05/11/2026:** seguida a proposta por ordem do Thiago, sem a confirmação do advogado; o teste TestJuros_Itens8e9 prova a regra.
