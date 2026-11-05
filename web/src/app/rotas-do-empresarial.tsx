@@ -1,9 +1,12 @@
 import { createRoute } from "@tanstack/react-router";
 
 import { TelaDeBI } from "@/features/bi";
+import { TemplateDaConversa } from "@/features/caixa-de-entrada";
+import { PainelPorContato } from "@/features/funil";
 import { TelaDeMarketing } from "@/features/marketing";
 import { MeuPainel } from "@/features/painel";
 
+import { LigacoesDoContato } from "./ligacoes-do-contato";
 import { autenticada } from "./rota-autenticada";
 import { useAmbiente } from "./use-ambiente";
 
@@ -12,9 +15,25 @@ const marketing = createRoute({
   path: "/marketing",
   component: function RotaMarketing() {
     const { usuario } = marketing.useRouteContext();
-    return <TelaDeMarketing euId={usuario.id} admin={usuario.papel === "admin"} />;
+    return (
+      <TelaDeMarketing
+        euId={usuario.id}
+        admin={usuario.papel === "admin"}
+        painel={PainelDoIndicador}
+      />
+    );
   },
 });
+
+// marketing não importa funil: a rota junta o ranking ao painel do contato (spec 037-C)
+function TemplateDoIndicador(p: { conversaId: string; aoFechar: () => void }) {
+  const { usuario } = marketing.useRouteContext();
+  return <TemplateDaConversa {...p} autorNome={usuario.nome} />;
+}
+
+function PainelDoIndicador(p: { contatoId: string; aoFechar: () => void }) {
+  return <PainelPorContato {...p} template={TemplateDoIndicador} ligacoes={LigacoesDoContato} />;
+}
 
 const bi = createRoute({
   getParentRoute: () => autenticada,
