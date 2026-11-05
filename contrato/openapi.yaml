@@ -11188,6 +11188,7 @@ paths:
         content:
           application/json:
             schema: { type: object, required: [concluida], additionalProperties: false, properties: { concluida: { type: boolean } } }
+            example: { concluida: true }
       responses:
         "200":
           description: Tarefa marcada; concluidaEm guarda a primeira vez e zera ao desmarcar
