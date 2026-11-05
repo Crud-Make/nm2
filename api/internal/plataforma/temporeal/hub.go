@@ -20,12 +20,15 @@ const (
 )
 
 // Aviso diz que algo mudou numa conversa; não carrega conteúdo nem dado pessoal.
-// UsuarioID só vem em chat.digitando e chat.presenca (decisão 016).
+// UsuarioID só vem em chat.digitando e chat.presenca (decisão 016); ListaID e EspacoID só em clicknm.mudou.v1
+// (spec 055).
 type Aviso struct {
 	TenantID   pgtype.UUID `json:"tenantId"`
 	ConversaID pgtype.UUID `json:"conversaId,omitzero"`
 	Tipo       string      `json:"tipo"`
 	UsuarioID  pgtype.UUID `json:"usuarioId,omitzero"`
+	ListaID    pgtype.UUID `json:"listaId,omitzero"`
+	EspacoID   pgtype.UUID `json:"espacoId,omitzero"`
 }
 
 // Hub segura a única conexão do LISTEN; tela aberta nunca ocupa conexão do pool (decisão 001).
