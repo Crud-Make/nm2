@@ -2,9 +2,9 @@ package tarefa
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
@@ -23,16 +23,24 @@ var ErrNoNaoEncontrado = errors.New("item do ClickNM não encontrado")
 
 const tituloNoNaoEncontrado = "Item não encontrado"
 
-// ErrRegraClickNM é a recusa de regra com o status (422 ou 409) e o título do problema.
+// ErrRegraClickNM é a recusa de regra com o status (422 ou 409), o título, o detail (opcional) e, no ajuste de
+// status, os status com tarefa sem destino (faltam).
 type ErrRegraClickNM struct {
-	Status int
-	Titulo string
+	Status  int
+	Titulo  string
+	Detalhe string
+	Faltam  []string
 }
 
 func (e *ErrRegraClickNM) Error() string { return e.Titulo }
 
 func regra422(titulo string) error {
 	return &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: titulo}
+}
+
+// identidadeDoAgente é como o agente lê o ClickNM: sem usuário e vendo todo espaço do tenant.
+func identidadeDoAgente(tenant pgtype.UUID) sessao.Identidade {
+	return sessao.Identidade{TenantID: tenant, Papel: sessao.Admin}
 }
 
 // podeVerPrivado: admin e gestor veem todos os espaços; os outros só os públicos e os de que são membros.
@@ -97,21 +105,41 @@ func noDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
 	return id, true
 }
 
-// falharClickNM responde ao erro do caso de uso: regra com o status dela, 404 do nó, 422 de referência de outro
-// tenant (FK composta) e 500 sem detalhe no resto.
+// falharClickNM responde ao erro do caso de uso: regra com o status dela, 404 do nó, 400 do pedido, 422 de
+// referência de outro tenant (FK composta), 409 da corrida e cai no falhar do módulo no resto.
 func falharClickNM(w http.ResponseWriter, r *http.Request, onde string, err error) {
 	if e, ok := errors.AsType[*ErrRegraClickNM](err); ok {
-		sessao.Problema(w, e.Status, e.Titulo)
+		problemaRegra(w, e)
 		return
 	}
 	if errors.Is(err, ErrNoNaoEncontrado) {
 		sessao.Problema(w, http.StatusNotFound, tituloNoNaoEncontrado)
 		return
 	}
-	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23503" {
-		sessao.Problema(w, http.StatusUnprocessableEntity, "Referência inválida")
+	if errors.Is(err, ErrPedidoInvalido) {
+		sessao.Problema(w, http.StatusBadRequest, "Dados inválidos")
 		return
 	}
-	slog.ErrorContext(r.Context(), "clicknm: "+onde, "erro", err)
-	sessao.Problema(w, http.StatusInternalServerError, "erro interno")
+	pe, _ := errors.AsType[*pgconn.PgError](err)
+	switch {
+	case pe != nil && pe.Code == "23503":
+		sessao.Problema(w, http.StatusUnprocessableEntity, "Referência inválida")
+	case pe != nil && (pe.Code == "40001" || pe.Code == "40P01"):
+		sessao.Problema(w, http.StatusConflict, "A tarefa mudou ao mesmo tempo; tente de novo")
+	default:
+		falhar(w, r, "clicknm: "+onde, err)
+	}
+}
+
+func problemaRegra(w http.ResponseWriter, e *ErrRegraClickNM) {
+	corpo := map[string]any{"type": "about:blank", "title": e.Titulo, "status": e.Status}
+	if e.Detalhe != "" {
+		corpo["detail"] = e.Detalhe
+	}
+	if len(e.Faltam) > 0 {
+		corpo["faltam"] = e.Faltam
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(e.Status)
+	_ = json.NewEncoder(w).Encode(corpo) // cliente que já foi embora
 }

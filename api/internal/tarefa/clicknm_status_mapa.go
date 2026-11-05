@@ -6,14 +6,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// ErrRegraStatus é a regra do PUT .../status que vira 422; Faltam leva os status com tarefa sem destino.
-type ErrRegraStatus struct {
-	Titulo string
-	Faltam []string
-}
-
-func (e *ErrRegraStatus) Error() string { return e.Titulo }
-
 // Títulos de 422 do ajuste além dos da validação do conjunto.
 const (
 	tituloEspacoHerda   = "O espaço não herda status"
@@ -79,7 +71,7 @@ func resolverMapa(saem []string, mapa map[string]string, destinos []StatusLista)
 		}
 		var d, p pgtype.UUID
 		if !porID[alvo] || d.Scan(id) != nil || p.Scan(alvo) != nil {
-			return nil, nil, &ErrRegraStatus{Titulo: tituloDestinoMapa}
+			return nil, nil, regra422(tituloDestinoMapa)
 		}
 		de, para = append(de, d), append(para, p)
 	}

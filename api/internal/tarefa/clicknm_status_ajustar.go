@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"net/http"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -36,7 +38,7 @@ func AjustarStatus(ctx context.Context, b Transacional, quem sessao.Identidade, 
 		return a.aplicar(ctx)
 	})
 	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23505" {
-		return ConjuntoStatus{}, &ErrRegraStatus{Titulo: tituloNomeStatus}
+		return ConjuntoStatus{}, regra422(tituloNomeStatus)
 	}
 	if err != nil {
 		return ConjuntoStatus{}, err
@@ -45,16 +47,16 @@ func AjustarStatus(ctx context.Context, b Transacional, quem sessao.Identidade, 
 }
 
 func carregarAjuste(ctx context.Context, q *db.Queries, quem sessao.Identidade, tipo string, id pgtype.UUID, p PedidoStatus) (ajuste, error) {
-	n, err := carregarNo(ctx, q, leitorDa(quem), tipo, id)
+	n, err := carregarNo(ctx, q, quem, tipo, id)
 	if err != nil {
 		return ajuste{}, err
 	}
 	a := ajuste{q: q, quem: quem, no: n, proprios: *p.Proprios, pedido: p}
 	if !a.proprios && n.tipo == noEspaco {
-		return ajuste{}, &ErrRegraStatus{Titulo: tituloEspacoHerda}
+		return ajuste{}, regra422(tituloEspacoHerda)
 	}
 	if t := validarConjunto(p.Status); a.proprios && t != "" {
-		return ajuste{}, &ErrRegraStatus{Titulo: t}
+		return ajuste{}, regra422(t)
 	}
 	if a.antigos, err = statusDoDono(ctx, q, quem.TenantID, n.donoID); err != nil {
 		return ajuste{}, err
@@ -97,7 +99,7 @@ func (a ajuste) aplicar(ctx context.Context) error {
 	if err := a.marcarProprios(ctx); err != nil {
 		return err
 	}
-	return avisar(ctx, a.q, t, a.no.espacoID, listaDoNo(a.no))
+	return avisarClickNM(ctx, a.q, t, a.no.espacoID, listaDoNo(a.no))
 }
 
 // ficam são os status que seguem valendo; id pedido que não é próprio do nó é 422.
@@ -118,7 +120,7 @@ func (a ajuste) ficam() (map[string]bool, error) {
 	}
 	for _, s := range a.pedido.Status {
 		if s.ID != "" && !meus[s.ID] {
-			return nil, &ErrRegraStatus{Titulo: tituloStatusAlheio}
+			return nil, regra422(tituloStatusAlheio)
 		}
 		ficam[s.ID] = s.ID != ""
 	}
@@ -139,7 +141,7 @@ func (a ajuste) conferirMapa(ctx context.Context, saem []string, mapa map[string
 		comTarefa[r.StatusID.String()] = r.Total > 0
 	}
 	if faltam := faltamNoMapa(saem, comTarefa, mapa); len(faltam) > 0 {
-		return &ErrRegraStatus{Titulo: tituloMapaFaltando, Faltam: faltam}
+		return &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: tituloMapaFaltando, Faltam: faltam}
 	}
 	return nil
 }
@@ -150,13 +152,6 @@ func statusDoDono(ctx context.Context, q *db.Queries, tenant, dono pgtype.UUID) 
 		return nil, fmt.Errorf("status do dono: %w", err)
 	}
 	return statusDe(rows), nil
-}
-
-func avisar(ctx context.Context, q *db.Queries, tenant, espaco, lista pgtype.UUID) error {
-	if err := q.AvisarClickNM(ctx, db.AvisarClickNMParams{TenantID: tenant, EspacoID: espaco, ListaID: lista}); err != nil {
-		return fmt.Errorf("avisar clicknm: %w", err)
-	}
-	return nil
 }
 
 func listaDoNo(n noStatus) pgtype.UUID {

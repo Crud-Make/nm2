@@ -14,8 +14,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// NoLugar é a tarefa como aparece na lista do ClickNM (contrato TarefaNaLista).
-type NoLugar struct {
+// ItemDaLista é a tarefa como aparece na lista do ClickNM (contrato TarefaNaLista).
+type ItemDaLista struct {
 	ID          string       `json:"id"`
 	Descricao   string       `json:"descricao"`
 	StatusID    string       `json:"statusId"`
@@ -26,44 +26,44 @@ type NoLugar struct {
 }
 
 // MudarLugar põe a tarefa num status (e numa lista, se dada): o status tem que valer na lista de destino (422).
-func MudarLugar(ctx context.Context, b Transacional, quem sessao.Identidade, id, statusID, listaID pgtype.UUID) (NoLugar, error) {
-	return mudarLugar(ctx, b, leitorDa(quem), id, statusID, listaID)
+func MudarLugar(ctx context.Context, b Transacional, quem sessao.Identidade, id, statusID, listaID pgtype.UUID) (ItemDaLista, error) {
+	return mudarLugar(ctx, b, quem, id, statusID, listaID)
 }
 
 // MudarLugarPeloAgente é o mudar_status_tarefa do agente: só tarefa de origem agente (a de pessoa é ErrNaoDoAgente).
-func MudarLugarPeloAgente(ctx context.Context, b Transacional, tenant, id, statusID, listaID pgtype.UUID) (NoLugar, error) {
+func MudarLugarPeloAgente(ctx context.Context, b Transacional, tenant, id, statusID, listaID pgtype.UUID) (ItemDaLista, error) {
 	t, err := Ver(ctx, b, tenant, id)
 	if err != nil {
-		return NoLugar{}, err
+		return ItemDaLista{}, err
 	}
 	if !origensDeAgente[t.Origem] {
-		return NoLugar{}, ErrNaoDoAgente
+		return ItemDaLista{}, ErrNaoDoAgente
 	}
-	return mudarLugar(ctx, b, leitor{tenant: tenant, veTodos: true}, id, statusID, listaID)
+	return mudarLugar(ctx, b, identidadeDoAgente(tenant), id, statusID, listaID)
 }
 
-func mudarLugar(ctx context.Context, b Transacional, l leitor, id, statusID, listaID pgtype.UUID) (NoLugar, error) {
+func mudarLugar(ctx context.Context, b Transacional, quem sessao.Identidade, id, statusID, listaID pgtype.UUID) (ItemDaLista, error) {
 	var statusFinal pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		var err error
-		statusFinal, err = lugarNaTransacao(ctx, tx, l, id, statusID, listaID)
+		statusFinal, err = lugarNaTransacao(ctx, tx, quem, id, statusID, listaID)
 		return err
 	})
 	if err != nil {
-		return NoLugar{}, err
+		return ItemDaLista{}, err
 	}
-	t, err := Ver(ctx, b, l.tenant, id)
+	t, err := Ver(ctx, b, quem.TenantID, id)
 	if err != nil {
-		return NoLugar{}, err
+		return ItemDaLista{}, err
 	}
 	fatal := t.Status != "concluida" && t.Prazo != nil && !t.Prazo.After(time.Now().Add(48*time.Hour))
-	return NoLugar{ID: t.ID, Descricao: t.Descricao, StatusID: statusFinal.String(), Responsavel: t.Responsavel,
+	return ItemDaLista{ID: t.ID, Descricao: t.Descricao, StatusID: statusFinal.String(), Responsavel: t.Responsavel,
 		Prioridade: t.Prioridade, Prazo: t.Prazo, Fatal: fatal}, nil
 }
 
-func lugarNaTransacao(ctx context.Context, tx pgx.Tx, l leitor, id, statusID, listaID pgtype.UUID) (pgtype.UUID, error) {
+func lugarNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, id, statusID, listaID pgtype.UUID) (pgtype.UUID, error) {
 	q := db.New(tx)
-	atual, err := q.TravarLugarTarefa(ctx, db.TravarLugarTarefaParams{TenantID: l.tenant, ID: id})
+	atual, err := q.TravarLugarTarefa(ctx, db.TravarLugarTarefaParams{TenantID: quem.TenantID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pgtype.UUID{}, ErrNaoEncontrada
 	}
@@ -73,30 +73,30 @@ func lugarNaTransacao(ctx context.Context, tx pgx.Tx, l leitor, id, statusID, li
 	if !listaID.Valid {
 		listaID = atual.ListaID
 	}
-	lista, err := conferirDestino(ctx, q, l, listaID, statusID)
+	lista, err := conferirDestino(ctx, q, quem, listaID, statusID)
 	if err != nil || (atual.ListaID == listaID && atual.StatusID == statusID) {
 		return statusID, err
 	}
-	novo, err := q.GravarLugarTarefa(ctx, db.GravarLugarTarefaParams{ListaID: listaID, UsuarioID: l.usuario, TenantID: l.tenant, ID: id, StatusID: statusID})
+	novo, err := q.GravarLugarTarefa(ctx, db.GravarLugarTarefaParams{ListaID: listaID, UsuarioID: quem.UsuarioID, TenantID: quem.TenantID, ID: id, StatusID: statusID})
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("gravar lugar: %w", err)
 	}
-	if err := publicarLugar(ctx, tx, l, atual, novo); err != nil {
+	if err := publicarLugar(ctx, tx, quem, atual, novo); err != nil {
 		return pgtype.UUID{}, err
 	}
-	return statusID, avisar(ctx, q, l.tenant, lista.espacoID, listaID)
+	return statusID, avisarClickNM(ctx, q, quem.TenantID, lista.espacoID, listaID)
 }
 
-// conferirDestino lê a lista (privada que o leitor não vê = 404) e exige que o status valha nela (422).
-func conferirDestino(ctx context.Context, q *db.Queries, l leitor, listaID, statusID pgtype.UUID) (noStatus, error) {
+// conferirDestino lê a lista (privada que a pessoa não vê = 404) e exige que o status valha nela (422).
+func conferirDestino(ctx context.Context, q *db.Queries, quem sessao.Identidade, listaID, statusID pgtype.UUID) (noStatus, error) {
 	if !listaID.Valid {
-		return noStatus{}, &ErrRegraStatus{Titulo: tituloStatusNaLista}
+		return noStatus{}, regra422(tituloStatusNaLista)
 	}
-	lista, err := carregarNo(ctx, q, l, noLista, listaID)
+	lista, err := carregarNo(ctx, q, quem, noLista, listaID)
 	if err != nil {
 		return noStatus{}, err
 	}
-	vigor, err := q.StatusEmVigorDaLista(ctx, db.StatusEmVigorDaListaParams{TenantID: l.tenant, ListaID: listaID})
+	vigor, err := q.StatusEmVigorDaLista(ctx, db.StatusEmVigorDaListaParams{TenantID: quem.TenantID, ListaID: listaID})
 	if err != nil {
 		return noStatus{}, fmt.Errorf("status em vigor: %w", err)
 	}
@@ -105,11 +105,11 @@ func conferirDestino(ctx context.Context, q *db.Queries, l leitor, listaID, stat
 			return lista, nil
 		}
 	}
-	return noStatus{}, &ErrRegraStatus{Titulo: tituloStatusNaLista}
+	return noStatus{}, regra422(tituloStatusNaLista)
 }
 
 // publicarLugar publica status_mudou, movida (se trocou de lista) e concluida (se entrou no fechado), na transação.
-func publicarLugar(ctx context.Context, tx pgx.Tx, l leitor, atual db.TravarLugarTarefaRow, novo db.GravarLugarTarefaRow) error {
+func publicarLugar(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, atual db.TravarLugarTarefaRow, novo db.GravarLugarTarefaRow) error {
 	instante := time.Now().UTC().Format(time.RFC3339Nano)
 	id := novo.ID.String()
 	evs := []eventos.Evento{}
@@ -123,11 +123,11 @@ func publicarLugar(ctx context.Context, tx pgx.Tx, l leitor, atual db.TravarLuga
 		evs = append(evs, eventos.Evento{Nome: EventoMovida, Chave: id + "|lista|" + instante, Dados: d})
 	}
 	if novo.Status == "concluida" && atual.Status != "concluida" {
-		d := eventos.Dados{"tarefaId": id}.ComID("concluidaPorId", l.usuario)
+		d := eventos.Dados{"tarefaId": id}.ComID("concluidaPorId", quem.UsuarioID)
 		evs = append(evs, eventos.Evento{Nome: EventoConcluida, Chave: id + "|" + instante, Dados: d})
 	}
 	for _, e := range evs {
-		if err := eventos.Publicar(ctx, tx, l.tenant, e); err != nil {
+		if err := eventos.Publicar(ctx, tx, quem.TenantID, e); err != nil {
 			return fmt.Errorf("publicar %s: %w", e.Nome, err)
 		}
 	}

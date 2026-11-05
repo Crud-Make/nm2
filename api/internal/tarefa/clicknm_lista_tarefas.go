@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -15,36 +14,12 @@ import (
 
 const porPaginaLista = 200
 
-type (
-	itemStatusLista struct {
-		ID    string `json:"id"`
-		Nome  string `json:"nome"`
-		Cor   string `json:"cor"`
-		Grupo string `json:"grupo"`
-		Ordem int32  `json:"ordem"`
-	}
-	conjuntoEmVigor struct {
-		Herdado  bool              `json:"herdado"`
-		DonoTipo string            `json:"donoTipo"`
-		DonoID   string            `json:"donoId"`
-		Itens    []itemStatusLista `json:"itens"`
-	}
-	tarefaNaLista struct {
-		ID          string       `json:"id"`
-		Descricao   string       `json:"descricao"`
-		StatusID    string       `json:"statusId"`
-		Responsavel *Responsavel `json:"responsavel,omitempty"`
-		Prioridade  string       `json:"prioridade"`
-		Prazo       *time.Time   `json:"prazo,omitempty"`
-		Fatal       bool         `json:"fatal"`
-	}
-	// PaginaDaLista é a resposta do GET listas/{id}/tarefas.
-	PaginaDaLista struct {
-		Status  conjuntoEmVigor `json:"status"`
-		Tarefas []tarefaNaLista `json:"tarefas"`
-		TemMais bool            `json:"temMais"`
-	}
-)
+// PaginaDaLista é a resposta do GET listas/{id}/tarefas.
+type PaginaDaLista struct {
+	Status  ConjuntoStatus `json:"status"`
+	Tarefas []ItemDaLista  `json:"tarefas"`
+	TemMais bool           `json:"temMais"`
+}
 
 // TarefasDaListaClickNM devolve as tarefas na ordem dos status em vigor, 200 por página; fechadas só se pedidas.
 func TarefasDaListaClickNM(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID, fechadas bool, pagina int) (PaginaDaLista, error) {
@@ -65,7 +40,7 @@ func TarefasDaListaClickNM(ctx context.Context, b Banco, quem sessao.Identidade,
 	for _, c := range contas {
 		total[c.StatusID] = c.Total
 	}
-	saida := PaginaDaLista{Status: conjuntoDe(l, sts), Tarefas: []tarefaNaLista{}}
+	saida := PaginaDaLista{Status: conjuntoDe(quem.TenantID, l, sts), Tarefas: []ItemDaLista{}}
 	ini, fim := int64(pagina-1)*porPaginaLista, int64(pagina)*porPaginaLista
 	var corrido int64
 	for _, s := range sts {
@@ -92,7 +67,7 @@ func paginaDoStatus(ctx context.Context, q *db.Queries, tenant, lista, status pg
 		return fmt.Errorf("tarefas da lista: %w", err)
 	}
 	for _, t := range ts {
-		saida.Tarefas = append(saida.Tarefas, tarefaNaLista{
+		saida.Tarefas = append(saida.Tarefas, ItemDaLista{
 			ID: t.ID.String(), Descricao: t.Descricao, StatusID: t.StatusID.String(),
 			Responsavel: responsavel(t.ResponsavelID, t.ResponsavelNome), Prioridade: t.Prioridade,
 			Prazo: instante(t.Prazo), Fatal: t.Fatal,
@@ -102,16 +77,11 @@ func paginaDoStatus(ctx context.Context, q *db.Queries, tenant, lista, status pg
 }
 
 // conjuntoDe diz de quem são os status em vigor: lista própria → pasta própria → espaço.
-func conjuntoDe(l db.BuscarListaRow, sts []db.StatusEmVigorDaListaRow) conjuntoEmVigor {
-	c := conjuntoEmVigor{Herdado: true, DonoTipo: "espaco", DonoID: l.EspacoID.String(), Itens: []itemStatusLista{}}
-	switch {
-	case l.StatusProprios:
-		c.Herdado, c.DonoTipo, c.DonoID = false, "lista", l.ID.String()
-	case l.PastaPropria:
-		c.DonoTipo, c.DonoID = "pasta", l.PastaID.String()
-	}
+func conjuntoDe(tenant pgtype.UUID, l db.BuscarListaRow, sts []db.StatusEmVigorDaListaRow) ConjuntoStatus {
+	n := noDaLista(tenant, l)
+	c := ConjuntoStatus{Herdado: n.donoTipo != noLista, DonoTipo: n.donoTipo, DonoID: n.donoID.String(), Itens: []StatusLista{}}
 	for _, s := range sts {
-		c.Itens = append(c.Itens, itemStatusLista{ID: s.ID.String(), Nome: s.Nome, Cor: s.Cor, Grupo: s.Grupo, Ordem: s.Ordem})
+		c.Itens = append(c.Itens, StatusLista{ID: s.ID.String(), Nome: s.Nome, Cor: s.Cor, Grupo: s.Grupo, Ordem: s.Ordem})
 	}
 	return c
 }
