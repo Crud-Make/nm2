@@ -149,6 +149,33 @@ func (q *Queries) BaixarParcela(ctx context.Context, arg BaixarParcelaParams) (p
 	return pago_em, err
 }
 
+const baixarParcelaDoComprovante = `-- name: BaixarParcelaDoComprovante :one
+UPDATE parcelas_honorario
+SET situacao = 'paga', pago_em = COALESCE($1::date::timestamptz, now()), baixado_por = $2
+WHERE tenant_id = $3 AND id = $4 AND situacao = 'aberta'
+RETURNING pago_em
+`
+
+type BaixarParcelaDoComprovanteParams struct {
+	PagoEm     pgtype.Date
+	BaixadoPor pgtype.UUID
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Item 26: a baixa vale pela data do comprovante (ou agora, se ilegível); só a parcela aberta.
+func (q *Queries) BaixarParcelaDoComprovante(ctx context.Context, arg BaixarParcelaDoComprovanteParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, baixarParcelaDoComprovante,
+		arg.PagoEm,
+		arg.BaixadoPor,
+		arg.TenantID,
+		arg.ID,
+	)
+	var pago_em pgtype.Timestamptz
+	err := row.Scan(&pago_em)
+	return pago_em, err
+}
+
 const cancelarHonorario = `-- name: CancelarHonorario :exec
 WITH h AS (
     UPDATE honorarios hc SET situacao = 'cancelado'
@@ -188,6 +215,22 @@ func (q *Queries) CancelarParcela(ctx context.Context, arg CancelarParcelaParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const comprovanteExiste = `-- name: ComprovanteExiste :one
+SELECT EXISTS (SELECT 1 FROM comprovantes WHERE tenant_id = $1 AND id = $2)
+`
+
+type ComprovanteExisteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ComprovanteExiste(ctx context.Context, arg ComprovanteExisteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, comprovanteExiste, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const contarHonorarios = `-- name: ContarHonorarios :one
@@ -444,6 +487,35 @@ func (q *Queries) CriarTarefa(ctx context.Context, arg CriarTarefaParams) error 
 	return err
 }
 
+const decidirComprovante = `-- name: DecidirComprovante :one
+UPDATE comprovantes
+SET situacao = $1, parcela_id = $2, decidido_por = $3, decidido_em = now()
+WHERE tenant_id = $4 AND id = $5 AND situacao = 'novo'
+RETURNING pago_em
+`
+
+type DecidirComprovanteParams struct {
+	Situacao    string
+	ParcelaID   pgtype.UUID
+	DecididoPor pgtype.UUID
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+}
+
+// Itens 26 e 27: só o novo; sem linha é 409 (já decidido) ou 404 (não existe), quem chama separa.
+func (q *Queries) DecidirComprovante(ctx context.Context, arg DecidirComprovanteParams) (pgtype.Date, error) {
+	row := q.db.QueryRow(ctx, decidirComprovante,
+		arg.Situacao,
+		arg.ParcelaID,
+		arg.DecididoPor,
+		arg.TenantID,
+		arg.ID,
+	)
+	var pago_em pgtype.Date
+	err := row.Scan(&pago_em)
+	return pago_em, err
+}
+
 const emAbertoDoPainel = `-- name: EmAbertoDoPainel :one
 SELECT coalesce(sum(p.valor_centavos) FILTER (WHERE p.vencimento >= $1::date AND p.vencimento <= $2::date), 0)::bigint AS proximos_sete_dias_centavos,
        coalesce(sum(p.valor_centavos) FILTER (WHERE p.vencimento < $1::date), 0)::bigint AS atrasado_centavos,
@@ -542,6 +614,127 @@ func (q *Queries) GravarMeta(ctx context.Context, arg GravarMetaParams) (pgtype.
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const imagemDoComprovante = `-- name: ImagemDoComprovante :one
+SELECT mensagem_id, (midia_id IS NOT NULL)::boolean AS tem_imagem
+FROM comprovantes WHERE tenant_id = $1 AND id = $2
+`
+
+type ImagemDoComprovanteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type ImagemDoComprovanteRow struct {
+	MensagemID pgtype.UUID
+	TemImagem  bool
+}
+
+// A imagem só pela sessão do escritório: a mensagem de origem, se a mídia ainda existe.
+func (q *Queries) ImagemDoComprovante(ctx context.Context, arg ImagemDoComprovanteParams) (ImagemDoComprovanteRow, error) {
+	row := q.db.QueryRow(ctx, imagemDoComprovante, arg.TenantID, arg.ID)
+	var i ImagemDoComprovanteRow
+	err := row.Scan(&i.MensagemID, &i.TemImagem)
+	return i, err
+}
+
+const listarComprovantes = `-- name: ListarComprovantes :many
+SELECT c.id, c.contato_id, COALESCE(ct.nome, '')::text AS contato_nome, c.mensagem_id, c.valor_centavos, c.pago_em,
+       c.banco, c.pagador, (c.midia_id IS NOT NULL)::boolean AS tem_imagem, c.parcela_id, c.motivo, c.confianca, c.situacao,
+       c.decidido_em, c.recebido_em,
+       s.id AS sugerida_id, s.honorario_id AS sugerida_honorario_id, COALESCE(s.descricao, '')::text AS sugerida_descricao,
+       COALESCE(s.numero, 0)::integer AS sugerida_numero, COALESCE(s.valor_centavos, 0)::bigint AS sugerida_valor_centavos, s.vencimento AS sugerida_vencimento,
+       COALESCE(s.valor_igual, false)::boolean AS sugerida_valor_igual
+FROM comprovantes c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+LEFT JOIN LATERAL (
+    SELECT p.id, p.honorario_id, h.descricao, p.numero, p.valor_centavos, p.vencimento,
+           p.valor_centavos = c.valor_centavos AS valor_igual
+    FROM parcelas_honorario p
+    JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
+    WHERE p.tenant_id = c.tenant_id AND h.contato_id = c.contato_id AND p.situacao = 'aberta' AND h.situacao <> 'cancelado'
+    ORDER BY (p.valor_centavos = c.valor_centavos) IS TRUE DESC, p.vencimento, p.numero
+    LIMIT 1
+) s ON c.situacao = 'novo'
+WHERE c.tenant_id = $1 AND c.situacao = $2
+ORDER BY c.recebido_em DESC, c.id DESC
+LIMIT 100
+`
+
+type ListarComprovantesParams struct {
+	TenantID pgtype.UUID
+	Situacao string
+}
+
+type ListarComprovantesRow struct {
+	ID                    pgtype.UUID
+	ContatoID             pgtype.UUID
+	ContatoNome           string
+	MensagemID            pgtype.UUID
+	ValorCentavos         pgtype.Int8
+	PagoEm                pgtype.Date
+	Banco                 pgtype.Text
+	Pagador               pgtype.Text
+	TemImagem             bool
+	ParcelaID             pgtype.UUID
+	Motivo                pgtype.Text
+	Confianca             string
+	Situacao              string
+	DecididoEm            pgtype.Timestamptz
+	RecebidoEm            pgtype.Timestamptz
+	SugeridaID            pgtype.UUID
+	SugeridaHonorarioID   pgtype.UUID
+	SugeridaDescricao     string
+	SugeridaNumero        int32
+	SugeridaValorCentavos int64
+	SugeridaVencimento    pgtype.Date
+	SugeridaValorIgual    bool
+}
+
+// Item 25: a sugestão é recalculada na leitura (o comprovante costuma chegar antes do honorário): a parcela aberta do
+// mesmo contato com valor igual em centavos; senão a mais antiga em aberto. Até 100, do mais recente.
+func (q *Queries) ListarComprovantes(ctx context.Context, arg ListarComprovantesParams) ([]ListarComprovantesRow, error) {
+	rows, err := q.db.Query(ctx, listarComprovantes, arg.TenantID, arg.Situacao)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarComprovantesRow
+	for rows.Next() {
+		var i ListarComprovantesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ContatoID,
+			&i.ContatoNome,
+			&i.MensagemID,
+			&i.ValorCentavos,
+			&i.PagoEm,
+			&i.Banco,
+			&i.Pagador,
+			&i.TemImagem,
+			&i.ParcelaID,
+			&i.Motivo,
+			&i.Confianca,
+			&i.Situacao,
+			&i.DecididoEm,
+			&i.RecebidoEm,
+			&i.SugeridaID,
+			&i.SugeridaHonorarioID,
+			&i.SugeridaDescricao,
+			&i.SugeridaNumero,
+			&i.SugeridaValorCentavos,
+			&i.SugeridaVencimento,
+			&i.SugeridaValorIgual,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listarHonorarios = `-- name: ListarHonorarios :many
@@ -950,6 +1143,22 @@ func (q *Queries) MudarStatusRecebimento(ctx context.Context, arg MudarStatusRec
 	return result.RowsAffected(), nil
 }
 
+const parcelaExiste = `-- name: ParcelaExiste :one
+SELECT EXISTS (SELECT 1 FROM parcelas_honorario WHERE tenant_id = $1 AND id = $2)
+`
+
+type ParcelaExisteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ParcelaExiste(ctx context.Context, arg ParcelaExisteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, parcelaExiste, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const parcelaParaCobrar = `-- name: ParcelaParaCobrar :one
 SELECT p.id, p.numero, p.valor_centavos, p.vencimento, p.situacao,
        (SELECT count(*) FROM parcelas_honorario t
@@ -1277,6 +1486,29 @@ func (q *Queries) StatusDoRecebimento(ctx context.Context, arg StatusDoRecebimen
 	var status string
 	err := row.Scan(&status)
 	return status, err
+}
+
+const sugestaoDoComprovante = `-- name: SugestaoDoComprovante :one
+SELECT p.id
+FROM comprovantes c
+JOIN honorarios h ON h.tenant_id = c.tenant_id AND h.contato_id = c.contato_id AND h.situacao <> 'cancelado'
+JOIN parcelas_honorario p ON p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta'
+WHERE c.tenant_id = $1 AND c.id = $2
+ORDER BY (p.valor_centavos = c.valor_centavos) IS TRUE DESC, p.vencimento, p.numero
+LIMIT 1
+`
+
+type SugestaoDoComprovanteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Item 26: sem parcela escolhida, confirmar usa a mesma sugestão da lista.
+func (q *Queries) SugestaoDoComprovante(ctx context.Context, arg SugestaoDoComprovanteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, sugestaoDoComprovante, arg.TenantID, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const tarefaExiste = `-- name: TarefaExiste :one

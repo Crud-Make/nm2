@@ -1044,6 +1044,45 @@ components:
         criadoPor: { $ref: "#/components/schemas/Responsavel" }
         criadoEm: { type: string, format: date-time }
         parcelas: { type: array, items: { $ref: "#/components/schemas/ParcelaHonorario" }, description: "vazia no êxito" }
+    SugestaoParcela:
+      type: object
+      description: Parcela aberta do mesmo contato que o confirmar baixa sem outra escolha; recalculada a cada leitura (spec 038, item 25)
+      required: [parcelaId, honorarioId, descricao, numero, valorCentavos, vencimento]
+      properties:
+        parcelaId: { type: string, format: uuid }
+        honorarioId: { type: string, format: uuid }
+        descricao: { type: string }
+        numero: { type: integer, format: int32 }
+        valorCentavos: { type: integer, format: int64 }
+        vencimento: { type: string, format: date }
+    Comprovante:
+      type: object
+      description: Comprovante lido de uma imagem recebida; a IA nunca dá baixa, uma pessoa confirma ou descarta (spec 038, itens 24 a 27)
+      required: [id, contato, mensagemId, temImagem, confianca, situacao, recebidoEm]
+      properties:
+        id: { type: string, format: uuid }
+        contato: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } } }
+        mensagemId: { type: string, format: uuid }
+        valorCentavos: { type: integer, format: int64, description: "ausente se ilegível" }
+        pagoEm: { type: string, format: date }
+        banco: { type: string }
+        pagador: { type: string }
+        temImagem: { type: boolean, description: "false quando a mídia já não existe" }
+        confianca: { type: string, enum: [alta, media, baixa] }
+        situacao: { type: string, enum: [novo, confirmado, descartado] }
+        motivo: { type: string, description: "o que a leitura notou na imagem" }
+        parcelaId: { type: string, format: uuid, description: "a parcela baixada na confirmação" }
+        decididoEm: { type: string, format: date-time }
+        recebidoEm: { type: string, format: date-time }
+        sugestao: { $ref: "#/components/schemas/SugestaoParcela" }
+        motivoSugestao: { type: string, description: "por que esta parcela, ou que confirmar registra como recebimento avulso; só no novo" }
+    DecisaoComprovante:
+      type: object
+      required: [id, situacao]
+      properties:
+        id: { type: string, format: uuid }
+        situacao: { type: string, enum: [confirmado, descartado] }
+        parcelaId: { type: string, format: uuid, description: "a parcela baixada; ausente no avulso e no descarte" }
     ParcelaHonorario:
       type: object
       required: [id, numero, valorCentavos, vencimento, situacao, vencida]
@@ -10634,6 +10673,117 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409": { description: "Honorário quitado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/comprovantes:
+    get:
+      operationId: listarComprovantes
+      summary: Comprovantes da situação pedida (padrão novo), do mais recente; o novo traz a parcela sugerida e o motivo (spec 038, item 25)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 100 }
+      x-externos: []
+      x-agente: { ferramenta: consultar_comprovantes, autonomia: executar, descricao: "Lista os comprovantes a confirmar com a parcela sugerida; leitura da equipe, fora do atendimento ao cliente", evento: nenhum }
+      parameters:
+        - { name: situacao, in: query, schema: { type: string, enum: [novo, confirmado, descartado], default: novo } }
+      responses:
+        "200":
+          description: Até 100 comprovantes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/Comprovante" } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/comprovantes/{id}/imagem:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: imagemDoComprovante
+      summary: A imagem do comprovante, só pela sessão do escritório, sem link público (spec 038-D)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: imagem com dado bancário só para pessoa na tela (spec 038, Contrato)
+      responses:
+        "200":
+          description: O arquivo da imagem, com o tipo dele
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Mídia ainda baixando ou indisponível", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/comprovantes/{id}/confirmar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: confirmarComprovante
+      summary: Confirma o comprovante novo e baixa a parcela escolhida ou a sugerida com a data do comprovante; sem parcela aberta, recebimento avulso. Uma transação (spec 038, item 26)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dinheiro só se move por pessoa (spec 038, Contrato)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                parcelaId: { type: string, format: uuid, description: "outra parcela no lugar da sugerida" }
+            example: {}
+      responses:
+        "200":
+          description: Confirmado; com parcela, publica parcela.baixada.v1 (origem comprovante)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DecisaoComprovante" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Este pagamento já foi decidido, a parcela já não está em aberto ou o honorário foi cancelado; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Parcela escolhida fora do escritório", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/comprovantes/{id}/descartar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: descartarComprovante
+      summary: Descarta o comprovante novo ("não era daquilo, ou não era comprovante"); nada é baixado (spec 038, item 27)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dinheiro só se move por pessoa (spec 038, Contrato)
+      responses:
+        "200":
+          description: Descartado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DecisaoComprovante" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Este pagamento já foi decidido", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/parcelas/{id}/baixar:
     parameters:

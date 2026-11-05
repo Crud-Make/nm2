@@ -55,7 +55,7 @@ func novaMesa(t *testing.T) mesa {
 		m.inserir(t, `INSERT INTO clientes_contatos (tenant_id, cliente_id, contato_id) VALUES ($1, $2, $3) RETURNING cliente_id`,
 			m.tenant[e], m.cliente[e], m.contato[e])
 	}
-	m.h = servidor.New(pool, "teste", append(Rotas(s, pool), RotasCobranca(s, pool, m.carteiro)...)...)
+	m.h = servidor.New(pool, "teste", append(append(Rotas(s, pool), RotasCobranca(s, pool, m.carteiro)...), RotasComprovantes(s, pool, imagensFalsas{})...)...)
 	return m
 }
 
