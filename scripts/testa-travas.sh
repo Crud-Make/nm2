@@ -86,5 +86,24 @@ migracao="$(git -C "$raiz" ls-tree --name-only origin/main api/migrations/ 2>/de
 confere nega "editar $migracao (já na main)" trava-migration.sh "$(jq -nc --arg f "$raiz/$migracao" '{tool_input:{file_path:$f}}')"
 confere passa "criar migration nova" trava-migration.sh "$(jq -nc --arg f "$raiz/api/migrations/99999999999999_nova.sql" '{tool_input:{file_path:$f}}')"
 
+# Trava do núcleo (decisão 020): roda no repositório descartável, com um commit por branch.
+nucleo() { # <esperado nega|passa> <branch> <arquivo>
+  local obtido=passa
+  git -C "$repo" switch -q main
+  git -C "$repo" switch -q -C "$2"
+  mkdir -p "$repo/$(dirname "$3")"
+  echo "// $2" >>"$repo/$3"
+  git -C "$repo" add -A
+  git -C "$repo" -c user.name=t -c user.email=t@t commit -q -m "$2"
+  (cd "$repo" && bash "$raiz/scripts/trava-nucleo.sh" "$2" main >/dev/null 2>&1) || obtido=nega
+  if [ "$obtido" = "$1" ]; then echo "ok    [$2] $3"; else echo "FALHA [$2] $3 (esperado $1, veio $obtido)"; falhas=$((falhas + 1)); fi
+}
+nucleo nega feat/n1 api/cmd/nm/main.go
+nucleo nega fix/n2 api/internal/plataforma/servidor/contrato_test.go
+nucleo nega feat/n3 api/sqlc.yaml
+nucleo passa feat/n4 api/cmd/nm/rotas_novo.go
+nucleo passa chore/nucleo-n5 api/cmd/nm/main.go
+nucleo nega refactor/n6 api/cmd/nm/main.go
+
 [ "$falhas" = 0 ] || { echo "$falhas caso(s) falharam"; exit 1; }
 echo "travas: todos os casos ok"

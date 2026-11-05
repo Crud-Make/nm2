@@ -25,6 +25,8 @@ interface Props {
   aoMudarTema: (tema: Tema) => void;
   aoSair: () => void;
   saindo: boolean;
+  // número ao lado do item, pelo id do catálogo (o Chat mostra as não lidas, spec 041 item 27)
+  contadores?: Partial<Record<string, number>>;
 }
 
 function classeDoMenu(recolhido: boolean, gavetaAberta: boolean) {
@@ -71,7 +73,12 @@ function Miolo({ ambiente, trocar, caminho, ...props }: MioloProps) {
   return (
     <>
       <Topo ambiente={ambiente} recolhido={props.recolhido} trocar={trocar} />
-      <Lista blocos={blocos} recolhido={props.recolhido} aoEscolher={props.aoFecharGaveta} />
+      <Lista
+        blocos={blocos}
+        recolhido={props.recolhido}
+        contadores={props.contadores ?? {}}
+        aoEscolher={props.aoFecharGaveta}
+      />
       <div className={cn("p-3", props.recolhido && "md:px-2")}>
         <RodapeDoMenu {...props} configAtiva={configAtiva} aoEscolher={props.aoFecharGaveta} />
       </div>
@@ -101,10 +108,12 @@ function Topo({
 function Lista({
   blocos,
   recolhido,
+  contadores,
   aoEscolher,
 }: {
   blocos: ReturnType<typeof blocosVisiveis>;
   recolhido: boolean;
+  contadores: Partial<Record<string, number>>;
   aoEscolher: () => void;
 }) {
   return (
@@ -115,6 +124,7 @@ function Lista({
           bloco={bloco}
           recolhido={recolhido}
           primeiro={indice === 0}
+          contadores={contadores}
           aoEscolher={aoEscolher}
         />
       ))}

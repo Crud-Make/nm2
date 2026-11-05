@@ -35,6 +35,11 @@ func montarIAJuridica(cfg config.Config, pool *pgxpool.Pool, m modulos) *produca
 	}
 }
 
+// Produção Jurídica (decisão 020).
+func init() {
+	registrar(func(d dependencias) []rota.Rota { return rotasDaProducao(d.cfg, d.pool, d.fila, d.usuarios, d.m) })
+}
+
 // rotasDaProducao junta a Produção Jurídica (034-A), a fundamentação (034-B) e a IA Jurídica (034-C).
 func rotasDaProducao(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], usuarios *usuario.Modulo, m modulos) []rota.Rota {
 	v := usuarios.Validador()

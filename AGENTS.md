@@ -28,7 +28,8 @@ O CI valida o resultado integrado. **Nenhum agente declara sucesso só porque ge
 - **Banco:** PostgreSQL (fonte da verdade) + pgvector quando houver busca semântica. Sem Supabase/BaaS.
 - **Redis:** só o efêmero. **Infra:** Docker, GitHub Actions; `/healthz`, `/readyz`, SIGTERM gracioso, config por env.
 
-Pastas: `api/internal/<módulo>/` (Go; queries do sqlc em `<módulo>/internal/db/`, só o dono importa),
+Pastas: `api/internal/<módulo>/` (Go; queries do sqlc em `<módulo>/internal/db/`, só o dono importa; rotas registradas em
+`api/cmd/nm/rotas_<modulo>.go`, nunca no `main.go`, [020](docs/decisoes/020-registro-de-rotas-por-arquivo.md)),
 `web/src/features/<feature>/` (uma feature não importa outra), `contrato/` (OpenAPI), `nicho/<nome>/` por nicho.
 Nomes: domínio em pt-BR sem acento, tabela no plural em `snake_case`, JSON em `camelCase`, evento `entidade.fato.vN`,
 um arquivo por caso de uso ([004](docs/decisoes/004-padroes-de-escrita.md)).

@@ -10,11 +10,13 @@ import {
   type CartaoFunil,
   type ColunaFunil,
 } from "../api/funil";
+import { textoDoErroDaTriagem, textoDoResultado, useClassificar } from "../api/triagem";
 import { FaixaDeDistribuicao } from "./faixa-de-distribuicao";
 import { Icone } from "./icones";
 import { PainelDoContato } from "./painel/painel-do-contato";
 import type { Ligacoes, Template } from "./painel/template";
 import { QuadroDoFunil } from "./quadro-do-funil";
+import { TriagemDeContatos } from "./triagem-de-contatos";
 
 interface Props {
   aoVerConversa: (conversaId: string) => void;
@@ -27,7 +29,8 @@ type Mover = ReturnType<typeof useMoverEtapa>;
 interface AvisoOk {
   tipo: "ok";
   texto: string;
-  aoDesfazer: () => void;
+  // classificar não tem volta: a primeira decisão vale (spec 036, item 20)
+  aoDesfazer?: () => void;
 }
 
 interface AvisoErro {
@@ -42,6 +45,7 @@ export function TelaDoFunil({ aoVerConversa, template, ligacoes }: Props) {
   const termo = useDeferredValue(busca.trim().slice(0, 100));
   const quadro = useQuadro(termo);
   const mover = useMoverEtapa();
+  const classificar = useClassificar();
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
   if (quadro.isPending) return <CarregandoFunil />;
@@ -50,13 +54,14 @@ export function TelaDoFunil({ aoVerConversa, template, ligacoes }: Props) {
   }
   return (
     <main className="flex h-full min-w-0 flex-col gap-4 overflow-auto p-4">
-      <Cabecalho busca={busca} aoBuscar={setBusca} />
+      <Topo busca={busca} aoBuscar={setBusca} aoVer={aoVerConversa} aoAvisar={setAviso} />
       <FaixaDeDistribuicao colunas={quadro.data.colunas} />
       <QuadroDoFunil
         colunas={quadro.data.colunas}
         aoMover={(cartao, para, rotulo) => gravar(mover, cartao, para, rotulo, setAviso)}
         aoVerConversa={aoVerConversa}
         aoAbrir={(cartao) => setAberto(cartao.contatoId)}
+        aoNaoLead={(cartao) => tirar(classificar, cartao, setAviso)}
       />
       <Painel
         colunas={quadro.data.colunas}
@@ -90,6 +95,21 @@ function gravar(
   });
 }
 
+function tirar(
+  classificar: ReturnType<typeof useClassificar>,
+  cartao: CartaoFunil,
+  setAviso: (aviso: Aviso | null) => void,
+) {
+  const nome = cartao.nome !== "" ? cartao.nome : cartao.telefone;
+  classificar.mutate(
+    { contatoId: cartao.contatoId, decisao: "nao_lead" },
+    {
+      onSuccess: (valeu) => setAviso(textoDoResultado(nome, "nao_lead", valeu)),
+      onError: (erro) => setAviso({ tipo: "erro", texto: textoDoErroDaTriagem(erro) }),
+    },
+  );
+}
+
 function pedido(contatoId: string, de: string, para: string) {
   return { contatoId, de, para, chave: crypto.randomUUID() };
 }
@@ -110,6 +130,21 @@ function avisoDeOk(
         onError: (erro) => setAviso({ tipo: "erro", texto: textoDoMover(erro) }),
       }),
   };
+}
+
+// a triagem fica acima do quadro (spec 036, item 15)
+function Topo(p: {
+  busca: string;
+  aoBuscar: (valor: string) => void;
+  aoVer: (conversaId: string) => void;
+  aoAvisar: (aviso: Aviso) => void;
+}) {
+  return (
+    <>
+      <Cabecalho busca={p.busca} aoBuscar={p.aoBuscar} />
+      <TriagemDeContatos aoVerConversa={p.aoVer} aoAvisar={p.aoAvisar} />
+    </>
+  );
 }
 
 function Cabecalho({ busca, aoBuscar }: { busca: string; aoBuscar: (valor: string) => void }) {
@@ -157,7 +192,7 @@ function AvisoDeMover(p: { aviso: Aviso; pendente: boolean; aoFechar: () => void
       className="fixed bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-lg border bg-card px-3 py-2 text-sm shadow-flutuante"
     >
       <span className={erro ? "text-destructive" : undefined}>{p.aviso.texto}</span>
-      {p.aviso.tipo === "ok" && (
+      {p.aviso.tipo === "ok" && p.aviso.aoDesfazer !== undefined && (
         <button
           type="button"
           disabled={p.pendente}

@@ -21,8 +21,14 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
-// rotasDoEmpresarial são as rotas dos módulos do Empresarial (specs 036 a 041), à parte para montarServidor
-// caber no limite de tamanho de função conforme os módulos chegam.
+// Empresarial: financeiro, funil, painel, marketing e chat (decisão 020).
+func init() {
+	registrar(func(d dependencias) []rota.Rota {
+		return rotasDoEmpresarial(d.usuarios, d.pool, d.m.hub, montarParecer(d.cfg, d.pool, d.m.modelo))
+	})
+}
+
+// rotasDoEmpresarial são as rotas dos módulos do Empresarial (specs 036 a 041).
 func rotasDoEmpresarial(usuarios *usuario.Modulo, pool *pgxpool.Pool, hub *temporeal.Hub, parecer *funil.Parecerista) []rota.Rota {
 	rotas := financeiro.Rotas(usuarios.Validador(), pool)
 	rotas = append(rotas, funil.Rotas(usuarios.Validador(), pool)...)

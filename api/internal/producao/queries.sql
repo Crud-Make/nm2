@@ -155,3 +155,11 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND tipo = 'peticao' AND status = 'finaliz
   AND (sqlc.narg(autor_id)::uuid IS NULL OR autor_id = sqlc.narg(autor_id)::uuid)
 GROUP BY autor_id
 ORDER BY total DESC, autor_id;
+
+-- Spec 042 cenário 8 / 034 cenário 25, "Em produção" do painel de processos: peça em rascunho começada de uma
+-- movimentação. Fica aqui, no dono da tabela; o painel do `processo` recebe a contagem por função (decisão 003).
+
+-- name: ContarEmProducao :one
+SELECT count(*)::int AS total
+FROM documentos_producao
+WHERE tenant_id = sqlc.arg(tenant_id) AND status = 'rascunho' AND movimentacao_id IS NOT NULL;

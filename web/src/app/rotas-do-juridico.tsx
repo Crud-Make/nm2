@@ -7,6 +7,7 @@ import { TelaDaControladoria, TelaDaPasta } from "@/features/controladoria";
 import { PaginaDaAudiencia, TelaDeAudiencias } from "@/features/audiencias";
 import { TelaDeProducao, validarOrigemDaPeca } from "@/features/producao-juridica";
 import { TelaDeCalculos } from "@/features/calculos";
+import { TelaDeRecebimentos } from "@/features/recebimentos";
 import { TelaDeTarefas, validarBuscaDeTarefas } from "@/features/tarefas";
 
 import { LigacoesDoContato } from "./ligacoes-do-contato";
@@ -123,6 +124,13 @@ const calculos = createRoute({
   component: TelaDeCalculos,
 });
 
+// fora do menu, como no NM ONE (spec 038, critério 36)
+const recebimentos = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/recebimentos",
+  component: TelaDeRecebimentos,
+});
+
 // ?aberto=<id> abre a tarefa; os avisos da Central usam /tarefas?aberto=<id>
 const tarefas = createRoute({
   getParentRoute: () => autenticada,
@@ -145,5 +153,6 @@ export const rotasDoJuridico = [
   audiencia,
   producao,
   calculos,
+  recebimentos,
   tarefas,
 ] as const;
