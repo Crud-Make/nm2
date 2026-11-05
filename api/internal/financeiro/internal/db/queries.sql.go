@@ -1006,6 +1006,55 @@ func (q *Queries) ParcelaParaCobrar(ctx context.Context, arg ParcelaParaCobrarPa
 	return i, err
 }
 
+const parcelasDoContato = `-- name: ParcelasDoContato :many
+SELECT p.numero, p.valor_centavos, p.vencimento,
+       (SELECT count(*) FROM parcelas_honorario t
+        WHERE t.tenant_id = p.tenant_id AND t.honorario_id = p.honorario_id)::int AS total_parcelas
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
+WHERE p.tenant_id = $1 AND h.contato_id = $2 AND p.situacao = 'aberta' AND h.situacao = 'ativo'
+ORDER BY p.vencimento, p.numero
+LIMIT 20
+`
+
+type ParcelasDoContatoParams struct {
+	TenantID  pgtype.UUID
+	ContatoID pgtype.UUID
+}
+
+type ParcelasDoContatoRow struct {
+	Numero        int32
+	ValorCentavos int64
+	Vencimento    pgtype.Date
+	TotalParcelas int32
+}
+
+// 038-D, ferramenta consultar_parcelas: as parcelas em aberto do contato da conversa, sem observação nem quem baixou.
+func (q *Queries) ParcelasDoContato(ctx context.Context, arg ParcelasDoContatoParams) ([]ParcelasDoContatoRow, error) {
+	rows, err := q.db.Query(ctx, parcelasDoContato, arg.TenantID, arg.ContatoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ParcelasDoContatoRow
+	for rows.Next() {
+		var i ParcelasDoContatoRow
+		if err := rows.Scan(
+			&i.Numero,
+			&i.ValorCentavos,
+			&i.Vencimento,
+			&i.TotalParcelas,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const parcelasEmAtraso = `-- name: ParcelasEmAtraso :one
 SELECT count(*)
 FROM parcelas_honorario p

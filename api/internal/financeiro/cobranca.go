@@ -65,10 +65,7 @@ func semDado(linha string, valores map[string]string) bool {
 }
 
 func valoresDaCobranca(d DadosCobranca, hoje time.Time) map[string]string {
-	parcela := "única"
-	if d.Total > 1 {
-		parcela = fmt.Sprintf("%d de %d", d.Numero, d.Total)
-	}
+	parcela := rotuloDaParcela(d.Numero, d.Total)
 	escritorio := aparado(d.Config.EscritorioNome)
 	if escritorio == "" {
 		escritorio = "escritório"
@@ -153,4 +150,12 @@ func verCobrancaHTTP(b Banco) http.HandlerFunc {
 		}
 		responder(w, http.StatusOK, c)
 	}
+}
+
+// rotuloDaParcela é "2 de 5", ou "única" quando o honorário tem uma parcela só.
+func rotuloDaParcela(numero, total int32) string {
+	if total > 1 {
+		return fmt.Sprintf("%d de %d", numero, total)
+	}
+	return "única"
 }
