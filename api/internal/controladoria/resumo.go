@@ -11,11 +11,13 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// Resumo são os números do topo da carteira (cenário 4), com os documentos pendentes do barema.
+// Resumo são os números do topo da carteira (cenário 4): pastas, documentos pendentes, audiência marcada e prazo fatal.
 type Resumo struct {
 	Total               int64 `json:"total"`
 	Ativas              int64 `json:"ativas"`
 	DocumentosPendentes int64 `json:"documentosPendentes"`
+	AudienciaMarcada    int64 `json:"audienciaMarcada"`
+	PrazosFatais        int64 `json:"prazosFatais"`
 }
 
 // Resumir conta as pastas do tenant numa consulta só.
@@ -24,7 +26,10 @@ func Resumir(ctx context.Context, b Banco, tenantID pgtype.UUID) (Resumo, error)
 	if err != nil {
 		return Resumo{}, fmt.Errorf("resumir clientes: %w", err)
 	}
-	return Resumo{Total: r.Total, Ativas: r.Ativas, DocumentosPendentes: r.DocumentosPendentes}, nil
+	return Resumo{
+		Total: r.Total, Ativas: r.Ativas, DocumentosPendentes: r.DocumentosPendentes,
+		AudienciaMarcada: r.AudienciaMarcada, PrazosFatais: r.PrazosFatais,
+	}, nil
 }
 
 func resumoHTTP(b Banco) http.HandlerFunc {

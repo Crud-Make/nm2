@@ -9609,7 +9609,7 @@ paths:
         - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusCliente" } }
         - { name: advogado, in: query, schema: { type: string, format: uuid } }
         - { name: estagiario, in: query, schema: { type: string, format: uuid } }
-        - { name: foco, in: query, description: "número do topo clicado: ativas = status diferente de concluído", schema: { type: string, enum: [ativas] } }
+        - { name: foco, in: query, description: "número do topo clicado: ativas = status diferente de concluído; audiencia = com audiência agendada; prazo = com tarefa de prazo fatal em aberto (spec 031, cenário 4)", schema: { type: string, enum: [ativas, audiencia, prazo] } }
         - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: porPagina, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 12 } }
       responses:
@@ -9684,16 +9684,18 @@ paths:
       x-agente-motivo: números da tela da equipe
       responses:
         "200":
-          description: Números do topo; audiência e prazo fatal chegam com os módulos donos
+          description: Números do topo
           content:
             application/json:
               schema:
                 type: object
-                required: [total, ativas, documentosPendentes]
+                required: [total, ativas, documentosPendentes, audienciaMarcada, prazosFatais]
                 properties:
                   total: { type: integer }
                   ativas: { type: integer, description: status diferente de concluído }
                   documentosPendentes: { type: integer, description: "soma dos itens de barema pendentes (spec 031, cenário 4)" }
+                  audienciaMarcada: { type: integer, description: "pastas com audiência agendada (spec 031, cenário 4)" }
+                  prazosFatais: { type: integer, description: "pastas com tarefa não concluída e prazo até 48 h à frente ou vencido (spec 045-A)" }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clientes/{id}:
