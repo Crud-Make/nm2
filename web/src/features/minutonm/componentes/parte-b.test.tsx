@@ -74,6 +74,7 @@ describe("PedirMinuta", () => {
     fireEvent.click(screen.getByRole("button", { name: "Seguir para o modelo" }));
     fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Inicial" } });
     fireEvent.click(screen.getByRole("button", { name: "Gerar minuta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar sem documentos" }));
     expect(await screen.findByText(/Montando a estrutura pelo modelo/)).toBeTruthy();
     await waitFor(() => expect(aoAbrir).toHaveBeenCalledWith(id), { timeout: 6000 });
   }, 8000);

@@ -4,11 +4,13 @@ import { Label } from "@/ui/label";
 
 import { useModelos } from "../api/arquivos";
 import { mensagemDoPedido } from "../formatacao";
+import { EscolhaDaGeracao, type OpcoesDaGeracao } from "./opcoes-da-geracao";
 
 export interface CamposDoPedido {
   titulo: string;
   instrucao: string;
   modeloId: string;
+  opcoes: OpcoesDaGeracao;
 }
 
 interface Props {
@@ -38,6 +40,10 @@ export function PassoModelo({ campos, aoMudar, pedindo, erro, aoVoltar, aoGerar 
       <CampoDeInstrucao
         valor={campos.instrucao}
         aoMudar={(instrucao) => aoMudar({ ...campos, instrucao })}
+      />
+      <EscolhaDaGeracao
+        valor={campos.opcoes}
+        aoMudar={(opcoes) => aoMudar({ ...campos, opcoes })}
       />
       {erro !== null && (
         <p role="alert" className="text-sm text-destructive">

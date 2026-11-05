@@ -7,6 +7,7 @@ const BOLINHA = "size-2 shrink-0 rounded-full"; // unslop-ignore: ponto de 8px d
 
 const PONTO: Record<Minuta["estado"], string> = {
   gerando: "bg-atencao animate-pulse",
+  aguardando_roteiro: "bg-atencao",
   pronta: "bg-canal-acento",
   falhou: "bg-destructive",
   descartada: "bg-muted-foreground/50",
