@@ -229,7 +229,7 @@ func TestCarregarLegislacao_JaCarregadaNaoBaixa(t *testing.T) {
 		t.Fatal(err)
 	}
 	contador := &transporteContado{}
-	if err := CarregarLegislacao(t.Context(), pool, Fonte{Client: &http.Client{Transport: contador}}, false); err != nil {
+	if err := CarregarLegislacao(t.Context(), pool, Fonte{Client: &http.Client{Transport: contador}}, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if contador.pedidos != 0 {
@@ -238,7 +238,7 @@ func TestCarregarLegislacao_JaCarregadaNaoBaixa(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `UPDATE normas_legislacao SET carregada_em = NULL WHERE apelido = 'Código Civil'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := CarregarLegislacao(t.Context(), pool, Fonte{Client: &http.Client{Transport: contador}}, false); err != nil {
+	if err := CarregarLegislacao(t.Context(), pool, Fonte{Client: &http.Client{Transport: contador}}, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if contador.pedidos != 1 {

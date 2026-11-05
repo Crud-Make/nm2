@@ -37,6 +37,9 @@ type NormaCarregada struct {
 	Area        string     `json:"area,omitempty"`
 	Artigos     int32      `json:"artigos"`
 	CarregadaEm *time.Time `json:"carregadaEm,omitempty"`
+	// Spec 054: quantos artigos já têm embedding e o motivo da última carga que falhou.
+	TrechosComEmbedding int32  `json:"trechosComEmbedding"`
+	ErroCarga           string `json:"erroCarga,omitempty"`
 }
 
 // RotasLegislacao entrega a Fundamentação (spec 034-B): normas, pergunta e a carga pelo dono da plataforma.
@@ -60,7 +63,8 @@ func listarNormasHTTP(banco Banco) http.HandlerFunc {
 		}
 		itens := make([]NormaCarregada, 0, len(linhas))
 		for _, l := range linhas {
-			n := NormaCarregada{ID: l.ID.String(), Apelido: l.Apelido, NomeOficial: l.NomeOficial, Area: l.Area.String, Artigos: l.ArtigosCount}
+			n := NormaCarregada{ID: l.ID.String(), Apelido: l.Apelido, NomeOficial: l.NomeOficial, Area: l.Area.String, Artigos: l.ArtigosCount,
+				TrechosComEmbedding: l.ComEmbedding, ErroCarga: l.ErroCarga.String}
 			if l.CarregadaEm.Valid {
 				n.CarregadaEm = &l.CarregadaEm.Time
 			}

@@ -42,6 +42,7 @@ export const NORMA_DE_EXEMPLO: NormaLegislacao = {
   apelido: "CC",
   nomeOficial: "Código Civil",
   artigos: 2046,
+  trechosComEmbedding: 2046,
   carregadaEm: AGORA,
 };
 

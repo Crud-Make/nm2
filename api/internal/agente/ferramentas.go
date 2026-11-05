@@ -106,8 +106,8 @@ func (t *Turno) chamar(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resul
 			return recusa("Informe o início no formato date-time."), nil
 		}
 		return t.marcar(ctx, e, in.Inicio)
-	case ferramentaConhecimento:
-		return t.consultar(ctx, e, c.Entrada)
+	case ferramentaConhecimento, ferramentaLegislacao:
+		return t.consultarFonte(ctx, e, c)
 	case ferramentaConfirmarCPF:
 		return t.confirmar(ctx, e, c.Entrada)
 	case ferramentaProcessos:
@@ -143,7 +143,7 @@ func (t *Turno) marcar(ctx context.Context, e *execucao, inicio time.Time) (ia.R
 }
 
 // ferramentasConhecidas são todas as que o modelo pode chamar, montadas uma vez.
-var ferramentasConhecidas = slices.Concat(ferramentas, []ia.Ferramenta{consultarConhecimento, trocarDeAgente})
+var ferramentasConhecidas = slices.Concat(ferramentas, []ia.Ferramenta{consultarConhecimento, buscarLegislacao, trocarDeAgente})
 
 // nomeConhecido: o nome vem do modelo; fora da lista, o registro e o log levam só "desconhecida".
 func nomeConhecido(nome string) string {

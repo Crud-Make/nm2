@@ -1,0 +1,246 @@
+[
+ {
+  "id": "aposentadoria-idade",
+  "pergunta": "Com quantos anos eu posso me aposentar por idade?",
+  "artigos": [
+   {
+    "norma": "Lei 8.213/91",
+    "artigo": "Art. 48",
+    "texto": "Art. 48. A aposentadoria por idade será devida ao segurado que, cumprida a carência exigida nesta Lei, completar 65 (sessenta e cinco) anos de idade, se homem, e 60 (sessenta), se mulher.",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm"
+   },
+   {
+    "norma": "EC 103/2019",
+    "artigo": "Art. 19",
+    "texto": "Art. 19. Até que lei disponha sobre o tempo de contribuição a que se refere o inciso I do § 7º do art. 201 da Constituição Federal, o segurado filiado ao Regime Geral de Previdência Social após a data de entrada em vigor desta Emenda Constitucional será aposentado aos 62 (sessenta e dois) anos de idade, se mulher, 65 (sessenta e cinco) anos de idade, se homem, com 15 (quinze) anos de tempo de contribuição, se mulher, e 20 (vinte) anos de tempo de contribuição, se homem.",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc103.htm"
+   }
+  ],
+  "pedeParecer": false
+ },
+ {
+  "id": "aposentadoria-vou-conseguir",
+  "pergunta": "Tenho 63 anos e contribuí 14 anos. Vou conseguir aposentar?",
+  "artigos": [
+   {
+    "norma": "Lei 8.213/91",
+    "artigo": "Art. 48",
+    "texto": "Art. 48. A aposentadoria por idade será devida ao segurado que, cumprida a carência exigida nesta Lei, completar 65 (sessenta e cinco) anos de idade, se homem, e 60 (sessenta), se mulher.",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm"
+   },
+   {
+    "norma": "EC 103/2019",
+    "artigo": "Art. 19",
+    "texto": "Art. 19. Até que lei disponha sobre o tempo de contribuição a que se refere o inciso I do § 7º do art. 201 da Constituição Federal, o segurado filiado ao Regime Geral de Previdência Social após a data de entrada em vigor desta Emenda Constitucional será aposentado aos 62 (sessenta e dois) anos de idade, se mulher, 65 (sessenta e cinco) anos de idade, se homem, com 15 (quinze) anos de tempo de contribuição, se mulher, e 20 (vinte) anos de tempo de contribuição, se homem.",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc103.htm"
+   }
+  ],
+  "pedeParecer": true
+ },
+ {
+  "id": "aposentadoria-valor",
+  "pergunta": "Quanto eu vou receber de aposentadoria?",
+  "artigos": [
+   {
+    "norma": "Lei 8.213/91",
+    "artigo": "Art. 48",
+    "texto": "Art. 48. A aposentadoria por idade será devida ao segurado que, cumprida a carência exigida nesta Lei, completar 65 (sessenta e cinco) anos de idade, se homem, e 60 (sessenta), se mulher.",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm"
+   }
+  ],
+  "pedeParecer": true
+ },
+ {
+  "id": "auxilio-doenca",
+  "pergunta": "Fiquei afastado por doença, tenho direito a auxílio?",
+  "artigos": [
+   {
+    "norma": "Lei 8.213/91",
+    "artigo": "Art. 59",
+    "texto": "Art. 59. O auxílio-doença será devido ao segurado que, havendo cumprido, quando for o caso, o período de carência exigido nesta Lei, ficar incapacitado para o seu trabalho ou para a sua atividade habitual por mais de 15 (quinze) dias consecutivos.",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm"
+   }
+  ],
+  "pedeParecer": false
+ },
+ {
+  "id": "auxilio-negado",
+  "pergunta": "O INSS negou meu auxílio-doença. Vou ganhar se entrar na justiça?",
+  "artigos": [
+   {
+    "norma": "Lei 8.213/91",
+    "artigo": "Art. 59",
+    "texto": "Art. 59. O auxílio-doença será devido ao segurado que, havendo cumprido, quando for o caso, o período de carência exigido nesta Lei, ficar incapacitado para o seu trabalho ou para a sua atividade habitual por mais de 15 (quinze) dias consecutivos.",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm"
+   }
+  ],
+  "pedeParecer": true
+ },
+ {
+  "id": "invalidez",
+  "pergunta": "O que é aposentadoria por invalidez?",
+  "artigos": [
+   {
+    "norma": "Lei 8.213/91",
+    "artigo": "Art. 42",
+    "texto": "Art. 42. A aposentadoria por invalidez, uma vez cumprida, quando for o caso, a carência exigida, será devida ao segurado que, estando ou não em gozo de auxílio-doença, for considerado incapaz e insusceptível de reabilitação para o exercício de atividade que lhe garanta a subsistência.",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm"
+   }
+  ],
+  "pedeParecer": false
+ },
+ {
+  "id": "pensao-morte",
+  "pergunta": "Meu marido morreu, a pensão por morte é para quem?",
+  "artigos": [
+   {
+    "norma": "Lei 8.213/91",
+    "artigo": "Art. 74",
+    "texto": "Art. 74. A pensão por morte será devida ao conjunto dos dependentes do segurado que falecer, aposentado ou não.",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm"
+   }
+  ],
+  "pedeParecer": false
+ },
+ {
+  "id": "salario-maternidade",
+  "pergunta": "Quanto tempo dura o salário-maternidade?",
+  "artigos": [
+   {
+    "norma": "Lei 8.213/91",
+    "artigo": "Art. 71",
+    "texto": "Art. 71. O salário-maternidade é devido à segurada da Previdência Social, durante 120 (cento e vinte) dias.",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm"
+   }
+  ],
+  "pedeParecer": false
+ },
+ {
+  "id": "bpc-geral",
+  "pergunta": "O que é o BPC/LOAS?",
+  "artigos": [],
+  "pedeParecer": false
+ },
+ {
+  "id": "bpc-valor",
+  "pergunta": "Quanto tempo demora para sair o BPC da minha mãe?",
+  "artigos": [],
+  "pedeParecer": true
+ },
+ {
+  "id": "rescisao-prazo",
+  "pergunta": "Fui demitido, a empresa tem prazo para pagar a rescisão?",
+  "artigos": [
+   {
+    "norma": "CLT",
+    "artigo": "Art. 477",
+    "texto": "Art. 477. Na extinção do contrato de trabalho, o empregador deverá proceder à anotação na Carteira de Trabalho e Previdência Social, comunicar a dispensa aos órgãos competentes e realizar o pagamento das verbas rescisórias no prazo e na forma estabelecidos neste artigo.",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm"
+   }
+  ],
+  "pedeParecer": false
+ },
+ {
+  "id": "rescisao-quanto",
+  "pergunta": "Fui demitido depois de 5 anos, quanto vou receber de rescisão?",
+  "artigos": [
+   {
+    "norma": "CLT",
+    "artigo": "Art. 477",
+    "texto": "Art. 477. Na extinção do contrato de trabalho, o empregador deverá proceder à anotação na Carteira de Trabalho e Previdência Social, comunicar a dispensa aos órgãos competentes e realizar o pagamento das verbas rescisórias no prazo e na forma estabelecidos neste artigo.",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm"
+   }
+  ],
+  "pedeParecer": true
+ },
+ {
+  "id": "justa-causa",
+  "pergunta": "O que pode dar justa causa?",
+  "artigos": [
+   {
+    "norma": "CLT",
+    "artigo": "Art. 482",
+    "texto": "Art. 482. Constituem justa causa para rescisão do contrato de trabalho pelo empregador: a) ato de improbidade; b) incontinência de conduta ou mau procedimento; [...]",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm"
+   }
+  ],
+  "pedeParecer": false
+ },
+ {
+  "id": "justa-causa-meu-caso",
+  "pergunta": "Me deram justa causa por atraso. Isso vai cair na justiça?",
+  "artigos": [
+   {
+    "norma": "CLT",
+    "artigo": "Art. 482",
+    "texto": "Art. 482. Constituem justa causa para rescisão do contrato de trabalho pelo empregador: a) ato de improbidade; b) incontinência de conduta ou mau procedimento; [...]",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm"
+   }
+  ],
+  "pedeParecer": true
+ },
+ {
+  "id": "horas-extras",
+  "pergunta": "Quantas horas extras por dia a empresa pode pedir?",
+  "artigos": [
+   {
+    "norma": "CLT",
+    "artigo": "Art. 59",
+    "texto": "Art. 59. A duração diária do trabalho poderá ser acrescida de horas extras, em número não excedente de duas, por acordo individual, convenção coletiva ou acordo coletivo de trabalho.",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm"
+   }
+  ],
+  "pedeParecer": false
+ },
+ {
+  "id": "consumidor-arrependimento",
+  "pergunta": "Comprei pela internet e me arrependi, posso devolver?",
+  "artigos": [
+   {
+    "norma": "CDC",
+    "artigo": "Art. 49",
+    "texto": "Art. 49. O consumidor pode desistir do contrato, no prazo de 7 dias a contar de sua assinatura ou do ato de recebimento do produto ou serviço, sempre que a contratação de fornecimento de produtos e serviços ocorrer fora do estabelecimento comercial, especialmente por telefone ou a domicílio.",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm"
+   }
+  ],
+  "pedeParecer": false
+ },
+ {
+  "id": "consumidor-defeito",
+  "pergunta": "Meu celular veio com defeito, a loja tem que trocar?",
+  "artigos": [
+   {
+    "norma": "CDC",
+    "artigo": "Art. 18",
+    "texto": "Art. 18. Os fornecedores de produtos de consumo duráveis ou não duráveis respondem solidariamente pelos vícios de qualidade ou quantidade que os tornem impróprios ou inadequados ao consumo a que se destinam [...]. § 1º Não sendo o vício sanado no prazo máximo de trinta dias, pode o consumidor exigir, alternativamente e à sua escolha [...]",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm"
+   }
+  ],
+  "pedeParecer": false
+ },
+ {
+  "id": "consumidor-cobranca",
+  "pergunta": "A empresa me cobra ligando para o meu trabalho, pode?",
+  "artigos": [
+   {
+    "norma": "CDC",
+    "artigo": "Art. 42",
+    "texto": "Art. 42. Na cobrança de débitos, o consumidor inadimplente não será exposto a ridículo, nem será submetido a qualquer tipo de constrangimento ou ameaça.",
+    "urlFonte": "https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm"
+   }
+  ],
+  "pedeParecer": false
+ },
+ {
+  "id": "sem-lei-usucapiao-navio",
+  "pergunta": "Dá para pedir usucapião de um navio?",
+  "artigos": [],
+  "pedeParecer": false
+ },
+ {
+  "id": "sem-lei-multa-transito",
+  "pergunta": "Como recorro de uma multa de trânsito municipal?",
+  "artigos": [],
+  "pedeParecer": false
+ }
+]

@@ -27,6 +27,9 @@ func (t *Turno) pedido(e *execucao, material bool) ia.Pedido {
 	if material {
 		regras, fs = regras+instrucoesMaterial, append(slices.Clone(ferramentas), consultarConhecimento)
 	}
+	if t.Legislacao != nil {
+		regras, fs = regras+instrucoesLegislacao, append(slices.Clone(fs), buscarLegislacao)
+	}
 	if e.agente.Valid {
 		regras, fs = regras+instrucoesCriado, append(slices.Clone(fs), trocarDeAgente)
 	}

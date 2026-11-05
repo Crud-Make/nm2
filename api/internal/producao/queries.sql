@@ -112,32 +112,60 @@ WHERE tenant_id = @tenant_id AND id = @id;
 -- Legislação (spec 034-B): da plataforma, sem tenant_id (lei é pública; exceção declarada na 0113). Nada de cliente.
 
 -- name: ListarNormas :many
-SELECT id, apelido, nome_oficial, area, artigos_count, carregada_em
-FROM normas_legislacao
-ORDER BY ordem, apelido;
+SELECT n.id, n.apelido, n.nome_oficial, n.area, n.artigos_count, n.carregada_em, n.erro_carga,
+       (SELECT count(*) FROM artigos_legislacao a WHERE a.norma_id = n.id AND a.embedding IS NOT NULL)::int AS com_embedding
+FROM normas_legislacao n
+ORDER BY n.ordem, n.apelido;
 
 -- name: BuscarArtigos :many
--- Até @limite artigos por texto em português (item 14): os radicais da pergunta em OU, os mais relevantes primeiro.
--- Sem palavra que sobre depois das vazias, a consulta é vazia e não devolve nada.
+-- Busca híbrida (spec 054, item 3): até 50 por palavra (tsvector, item 14 da 034) e até 50 por sentido (vetor do
+-- mesmo modelo, nota mínima do limiar), combinados por RRF (k = 60). Embedding nulo (sem chave): só a palavra (item 7).
 WITH q AS (
-    SELECT to_tsquery('portuguese', replace(plainto_tsquery('portuguese', @pergunta::text)::text, ' & ', ' | ')) AS consulta
+    SELECT to_tsquery('portuguese', replace(plainto_tsquery('portuguese', @pergunta::text)::text, ' & ', ' | ')) AS consulta,
+           sqlc.narg(norma)::text AS norma, sqlc.narg(embedding)::text::vector AS vetor
+),
+lex AS (
+    SELECT a.id, row_number() OVER (ORDER BY ts_rank_cd(a.busca, q.consulta, 2 | 32) DESC, n.ordem, a.ordem) AS pos
+    FROM artigos_legislacao a
+    JOIN normas_legislacao n ON n.id = a.norma_id, q
+    WHERE a.busca @@ q.consulta AND (q.norma IS NULL OR n.apelido = q.norma)
+    ORDER BY pos
+    LIMIT 50
+),
+perto AS (
+    SELECT a.id, a.embedding <=> q.vetor AS distancia
+    FROM artigos_legislacao a
+    JOIN normas_legislacao n ON n.id = a.norma_id, q
+    WHERE q.vetor IS NOT NULL AND a.modelo_embedding = @modelo_embedding::text
+      AND (q.norma IS NULL OR n.apelido = q.norma)
+    ORDER BY a.embedding <=> q.vetor
+    LIMIT 50
+),
+vet AS (
+    SELECT id, row_number() OVER (ORDER BY distancia) AS pos FROM perto WHERE 1 - distancia >= @limiar::float8
 )
-SELECT a.numero, a.texto, n.apelido AS norma
-FROM artigos_legislacao a
-JOIN normas_legislacao n ON n.id = a.norma_id, q
-WHERE a.busca @@ q.consulta
-  AND (sqlc.narg(norma)::text IS NULL OR n.apelido = sqlc.narg(norma))
-ORDER BY ts_rank_cd(a.busca, q.consulta, 2 | 32) DESC, n.ordem, a.ordem
+SELECT a.numero, a.texto, n.apelido AS norma, n.id AS norma_id, n.url_fonte,
+       (coalesce(1.0 / (60 + lex.pos), 0) + coalesce(1.0 / (60 + vet.pos), 0))::float8 AS nota
+FROM lex
+FULL JOIN vet ON vet.id = lex.id
+JOIN artigos_legislacao a ON a.id = coalesce(lex.id, vet.id)
+JOIN normas_legislacao n ON n.id = a.norma_id
+ORDER BY nota DESC, n.ordem, a.ordem
 LIMIT @limite::int;
 
 -- name: NormasParaCarregar :many
 SELECT id, apelido, url_fonte FROM normas_legislacao ORDER BY ordem, apelido;
 
 -- name: GravarArtigo :exec
--- Repetir a carga não duplica (item 18): o mesmo artigo na mesma posição só troca o texto.
-INSERT INTO artigos_legislacao (norma_id, numero, ordem, texto)
-VALUES (@norma_id, @numero, @ordem, @texto)
-ON CONFLICT (norma_id, numero, ordem) DO UPDATE SET texto = EXCLUDED.texto;
+-- Repetir a carga não duplica (item 18): o mesmo artigo na mesma posição só troca o texto. Texto com o mesmo hash
+-- guarda o embedding; texto novo o zera para a carga gerar de novo (spec 054, item 1).
+INSERT INTO artigos_legislacao (norma_id, numero, ordem, texto, hash_texto)
+VALUES (@norma_id, @numero, @ordem, @texto, @hash_texto)
+ON CONFLICT (norma_id, numero, ordem) DO UPDATE SET
+    texto            = EXCLUDED.texto,
+    hash_texto       = EXCLUDED.hash_texto,
+    embedding        = CASE WHEN artigos_legislacao.hash_texto = EXCLUDED.hash_texto THEN artigos_legislacao.embedding END,
+    modelo_embedding = CASE WHEN artigos_legislacao.hash_texto = EXCLUDED.hash_texto THEN artigos_legislacao.modelo_embedding END;
 
 -- name: ApagarArtigosAlemDe :exec
 -- Artigo que sumiu da fonte (posição além do último lido) sai, para a contagem bater.
@@ -145,7 +173,22 @@ DELETE FROM artigos_legislacao WHERE norma_id = @norma_id AND ordem >= @total::i
 
 -- name: MarcarNormaCarregada :exec
 UPDATE normas_legislacao
-SET artigos_count = (SELECT count(*) FROM artigos_legislacao WHERE norma_id = @id), carregada_em = now()
+SET artigos_count = (SELECT count(*) FROM artigos_legislacao WHERE norma_id = @id), carregada_em = now(),
+    tentou_em = now(), erro_carga = NULL
+WHERE id = @id;
+
+-- name: MarcarErroCarga :exec
+-- A carga que falha guarda o motivo e mantém os artigos anteriores (spec 054, itens 2 e 7).
+UPDATE normas_legislacao SET erro_carga = @erro::text, tentou_em = now() WHERE id = @id;
+
+-- name: ArtigosSemEmbedding :many
+-- Os que ainda não têm embedding do modelo atual: texto novo ou carga feita sem chave (spec 054, itens 1 e 7).
+SELECT id, texto FROM artigos_legislacao
+WHERE norma_id = @norma_id AND (embedding IS NULL OR modelo_embedding IS DISTINCT FROM @modelo_embedding::text)
+ORDER BY ordem;
+
+-- name: GravarEmbeddingArtigo :exec
+UPDATE artigos_legislacao SET embedding = sqlc.arg(embedding)::text::vector, modelo_embedding = sqlc.arg(modelo_embedding)::text
 WHERE id = @id;
 
 -- Spec 049-B, "Petições produzidas" (PainelJuridico.tsx:198-205): petições finalizadas por autor, do autor ou de todos

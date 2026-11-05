@@ -15,6 +15,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
+	"github.com/Crud-Make/nm2/api/internal/producao"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 	"github.com/Crud-Make/nm2/api/nicho/advocacia"
@@ -41,6 +42,7 @@ func montarAgentes(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*
 		Pool: pool, Modelo: m.modelo, Conversas: m.conversas, Agenda: m.agenda, Nicho: nichoAdvocacia(),
 		TetoPadraoDolares: cfg.IATetoMensalDolares,
 		Conhecimento:      baseDoAgente{m.base},
+		Legislacao:        leiDoAgente{producao.NovoAcervo(pool, embedderDaPlataforma(m.chaves.Fonte()))},
 		Recrutamento:      m.recrutamento,
 		ChaveCPF:          m.chaveCPF,
 	})

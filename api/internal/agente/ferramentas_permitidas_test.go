@@ -15,7 +15,7 @@ var permitidasNoTurno = []string{
 	"consultar_equipe", "atualizar_consulta", "fechar_consulta",
 	"cadastrar_candidato", "agendar_entrevista", "convidar_para_entrevista", "gerar_link_agendamento",
 	"consultar_parcelas",
-	"consultar_conhecimento", "trocar_de_agente",
+	"consultar_conhecimento", "buscar_legislacao", "trocar_de_agente", // a lei é pública (spec 054)
 }
 
 func TestFerramentasDoTurno_SoAsPermitidas(t *testing.T) {

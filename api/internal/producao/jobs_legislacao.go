@@ -28,21 +28,22 @@ type Carregador struct {
 	river.WorkerDefaults[CarregarLegislacaoArgs]
 	pool  *pgxpool.Pool
 	fonte Fonte
+	emb   Embedder
 }
 
-// NovoCarregador liga o worker ao banco e à fonte oficial.
-func NovoCarregador(pool *pgxpool.Pool, f Fonte) *Carregador {
-	return &Carregador{pool: pool, fonte: f}
+// NovoCarregador liga o worker ao banco, à fonte oficial e ao embedding com a chave da plataforma (spec 054, Q5).
+func NovoCarregador(pool *pgxpool.Pool, f Fonte, emb Embedder) *Carregador {
+	return &Carregador{pool: pool, fonte: f, emb: emb}
 }
 
 // Work atende a interface do River; a norma que falha volta com a espera crescente do River.
 func (w *Carregador) Work(ctx context.Context, job *river.Job[CarregarLegislacaoArgs]) error {
-	return CarregarLegislacao(ctx, w.pool, w.fonte, job.Args.Todas)
+	return CarregarLegislacao(ctx, w.pool, w.fonte, w.emb, job.Args.Todas)
 }
 
-// Timeout cobre as 10 normas, cada uma com até 60 s de download.
+// Timeout cobre as 13 normas, cada uma com até 60 s de download e os lotes de embedding.
 func (w *Carregador) Timeout(*river.Job[CarregarLegislacaoArgs]) time.Duration {
-	return 15 * time.Minute
+	return 30 * time.Minute
 }
 
 // CargasPeriodicas agenda a carga: na subida só a norma que falta; uma vez por mês, todas (spec 034-B, item 18, A DEFINIR 10).

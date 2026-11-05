@@ -59,6 +59,8 @@ type Dependencias struct {
 	TetoPadraoDolares float64
 	// Conhecimento é opcional: nil, a consulta à base nunca entra no turno.
 	Conhecimento Conhecimento
+	// Legislacao é opcional: nil, a busca na lei nunca entra no turno (spec 054).
+	Legislacao Legislacao
 	// ChaveCPF confere o CPF na consulta do processo (spec 026); a zero desliga e a consulta passa à equipe.
 	ChaveCPF contato.ChaveCPF
 }

@@ -72,12 +72,15 @@ type ArquivoMinuta struct {
 }
 
 type ArtigoLegislacao struct {
-	ID      pgtype.UUID
-	NormaID pgtype.UUID
-	Numero  string
-	Ordem   int32
-	Texto   string
-	Busca   interface{}
+	ID              pgtype.UUID
+	NormaID         pgtype.UUID
+	Numero          string
+	Ordem           int32
+	Texto           string
+	Busca           interface{}
+	Embedding       interface{}
+	HashTexto       pgtype.Text
+	ModeloEmbedding pgtype.Text
 }
 
 type AssinaturasCandidato struct {
@@ -1073,6 +1076,8 @@ type NormaLegislacao struct {
 	Ordem        int32
 	ArtigosCount int32
 	CarregadaEm  pgtype.Timestamptz
+	ErroCarga    pgtype.Text
+	TentouEm     pgtype.Timestamptz
 }
 
 type NotasConversa struct {
