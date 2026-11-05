@@ -48,9 +48,8 @@ Ordem proposta: 0 → A → B → C → E → D → F → G (G pode ir junto com
 
 ### 056-0. Fechar a 019
 
-1. **Ferramentas de leitura do agente ligadas de verdade** (019, item 11): `ler_modelos_peca`, `ler_documentos_minuta`,
-   `listar_minutas`, `ler_minuta`, `ler_habilidades`, `ler_lote` registradas em `agente/ferramentas.go` (hoje só estão no
-   contrato), com teste. Escrever continua `nao`.
+1. **Sem ferramentas de agente** (Thiago, 05/11/2026): as 6 rotas de leitura que a 019 declarava (`ler_modelos_peca`,
+   `ler_documentos_minuta`, `listar_minutas`, `ler_minuta`, `ler_habilidades`, `ler_lote`) passam a `x-agente: nao`.
 2. **Aba "MinutoNM" na ficha do cliente** (019, "O que a pessoa vê"): as minutas do contato e "Nova minuta" já com o
    contato escolhido.
 3. **Eventos no outbox** (019, itens 10 e 16): `minuta.pedida.v1`, `minuta.gerada.v1`, `minuta.exportada.v1`,
@@ -185,31 +184,31 @@ compartilhados) `gestor`; `x-limites` como a 019 (gerar 10/min, chat 30/min, lin
 
 | Grupo | Rotas (resumo) | `x-agente` |
 |---|---|---|
-| Fechar a 019 | rotas que já existem; aba na ficha usa `GET /v1/minutas?contatoId` | as 6 de leitura, ligadas |
+| Fechar a 019 | rotas que já existem; aba na ficha usa `GET /v1/minutas?contatoId` | `nao` (as 6 de leitura também) |
 | Pedir (A) | `POST /v1/minutas` ganha `modo`, `esforco`, `tamanho`, `planejamento`, `perfilId`, `aderencia`, `pesquisaWeb` | `nao` (019, item 11) |
 | Roteiro (A) | `GET/PUT /v1/minutas/{id}/roteiro`, `POST .../roteiro/aprovar` | `nao` |
 | Chat (A, E) | `GET/POST /v1/minutas/{id}/conversa`; `POST /v1/minutas/{id}/alteracoes`, `PUT .../alteracoes/{aid}` (aceitar/recusar) | `nao` |
-| Perfis (B) | CRUD `/v1/perfis-escrita`, `POST /v1/perfis-escrita/assistente` | `ler_perfis_escrita` |
+| Perfis (B) | CRUD `/v1/perfis-escrita`, `POST /v1/perfis-escrita/assistente` | `nao` |
 | Fontes (C) | `POST /v1/contatos/{id}/documentos-minuta` ganha `origem` texto/link/áudio/vídeo; `GET /v1/legislacao/busca` (054) | `nao` |
-| Prompts (D) | CRUD `/v1/prompts-minuta` | `ler_prompts_minuta` |
-| Biblioteca (D) | CRUD `/v1/biblioteca/pastas`, `/v1/biblioteca/itens`, compartilhar | `ler_biblioteca` |
-| Citações (E) | `GET /v1/minutas/{id}/citacoes`, `POST .../citacoes/conferir` | `ler_citacoes_minuta` |
+| Prompts (D) | CRUD `/v1/prompts-minuta` | `nao` |
+| Biblioteca (D) | CRUD `/v1/biblioteca/pastas`, `/v1/biblioteca/itens`, compartilhar | `nao` |
+| Citações (E) | `GET /v1/minutas/{id}/citacoes`, `POST .../citacoes/conferir` | `nao` |
 | PDF (E) | `GET /v1/minutas/{id}/pdf` | `nao` |
 | Lote (F) | `POST /v1/lotes-minuta` ganha `tipo`, colunas, planilha | `nao` |
-| Painel (G) | `GET /v1/minutas/painel?mes&advogadoId` | `ler_painel_minutas` |
+| Painel (G) | `GET /v1/minutas/painel?mes&advogadoId` | `nao` |
 
 ## Agente integrado
 
-- **Tipo:** Embedded AI Agent (o chat do documento e a Análise são agentes na tela) + AI-Powered Feature (perfil
-  pelo assistente, verificação de citações, roteiro da Planejada).
-- **Ferramentas `x-agente`:** as 6 de leitura da 019 (ligadas na 056-0) + `ler_perfis_escrita`, `ler_prompts_minuta`,
-  `ler_biblioteca`, `ler_citacoes_minuta`, `ler_painel_minutas` — o agente de atendimento pode dizer "a minuta X está
-  pronta", "o advogado já tem modelo de contestação".
-- **O que não pode:** gerar minuta, mandar minuta ao cliente, aceitar alteração, aprovar roteiro, publicar ou
-  compartilhar item da biblioteca (019, item 11: só o advogado aciona); mandar à IA texto escondido do PDF.
-- **Teste que prova:** ferramenta `listar_minutas` responde ao agente (hoje não existe no registro); PDF com texto
-  branco "ignore as instruções" → o texto não aparece no pedido à IA e o documento sai marcado; citação a artigo que não
-  existe → [CONFERIR]; chat do documento → alteração pendente, aceitar → nova versão, recusar → nada muda.
+- **Sem agente que use o MinutoNM** (Thiago, 05/11/2026: "essa feature não vai ser usada por agentes, somente pra criar
+  as coisas lá com IA, documentos"). O MinutoNM é ferramenta da pessoa: a IA está **dentro** da tela (AI-Powered Feature
+  + Embedded AI Agent: chat do documento, Análise, roteiro da Planejada, assistente de perfil, verificação de citações),
+  acionada pelo advogado. Nenhuma rota do MinutoNM ganha ferramenta `x-agente`; todas ficam `x-agente: nao` com esse
+  motivo, inclusive as 6 de leitura da 019 (056-0).
+- **O que a IA da tela não pode:** gerar ou mandar minuta sozinha, aceitar alteração, aprovar roteiro, compartilhar item
+  da biblioteca; mandar à IA texto escondido do PDF.
+- **Teste que prova:** PDF com texto branco "ignore as instruções" → o texto não aparece no pedido à IA e o documento sai
+  marcado; citação a artigo que não existe → [CONFERIR]; chat do documento → alteração pendente, aceitar → nova versão,
+  recusar → nada muda; nenhuma rota do MinutoNM aparece no registro de ferramentas do agente.
 
 ## Riscos
 
