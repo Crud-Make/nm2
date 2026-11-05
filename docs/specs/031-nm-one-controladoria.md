@@ -225,3 +225,9 @@ Pastas com barema 100% por semana e tempo entre criar a pasta e o último item r
 11. Aviso de edição simultânea (46) → **proposta:** não.
 12. Chat da pasta (Fora do escopo) → **proposta:** próximo módulo, logo depois.
 13. Ferramentas do agente (Contrato) → **proposta:** criar pasta e marcar item sim; mudar status não.
+
+
+## Decisões de 05/11/2026 (Thiago: "segue com as propostas padrão nas decisões")
+
+- **Aba Agenda da pasta (031-E):** sem endpoint novo de compromissos: `GET /v1/tarefas` e `GET /v1/audiencias` ganham o filtro `cliente=<id da pasta>` e a aba junta as duas listas em ordem de data.
+- **Guardar e marcar (031-D, cenários 32 e 33):** o `POST /v1/clientes/{id}/anexos` aceita `itemBaremaId` opcional e o item guarda o `anexoId`; apagar o anexo volta o item a pendente.

@@ -215,3 +215,8 @@ Audiências que chegam ao dia com 100% de preparo ÷ audiências realizadas, por
 8. Tribunal, vara, sistema e posição do cliente em `processos` → **proposta:** 4 colunas nulas nesta spec.
 9. Cliente da audiência com processo → **proposta:** sugerido pelo contato do processo; a audiência guarda o seu.
 10. Ferramentas do agente → **proposta:** consultar a próxima audiência do cliente e marcar "cliente ciente" e "data confirmada"; o resto só a equipe.
+
+
+## Decisões de 05/11/2026 (Thiago: "segue com as propostas padrão nas decisões")
+
+- **Agendar orientação (item 20):** vira tarefa ligada à testemunha: `tarefas.testemunha_id` (FK composta com tenant, migration nova) e `testemunhaId` no `POST /v1/tarefas`; o botão do cartão da testemunha abre a criação de tarefa já preenchida.
