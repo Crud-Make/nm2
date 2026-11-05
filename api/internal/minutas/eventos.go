@@ -20,6 +20,8 @@ var (
 	EventoApagada       = eventos.Declarar("minuta.apagada.v1")
 	EventoLotePedido    = eventos.Declarar("minuta.lote_pedido.v1")
 	EventoMoldeAprovado = eventos.Declarar("minuta.molde_aprovado.v1")
+	// EventoRoteiroAprovado: o advogado aprovou o roteiro da Planejada e a redação começou (spec 056, item 9).
+	EventoRoteiroAprovado = eventos.Declarar("minuta.roteiro_aprovado.v1")
 )
 
 // publicar grava o evento na transação do caso de uso.
