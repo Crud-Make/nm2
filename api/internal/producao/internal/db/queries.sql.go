@@ -203,6 +203,22 @@ func (q *Queries) BuscarModelo(ctx context.Context, arg BuscarModeloParams) (Mod
 	return i, err
 }
 
+const contarEmProducao = `-- name: ContarEmProducao :one
+
+SELECT count(*)::int AS total
+FROM documentos_producao
+WHERE tenant_id = $1 AND status = 'rascunho' AND movimentacao_id IS NOT NULL
+`
+
+// Spec 042 cenário 8 / 034 cenário 25, "Em produção" do painel de processos: peça em rascunho começada de uma
+// movimentação. Fica aqui, no dono da tabela; o painel do `processo` recebe a contagem por função (decisão 003).
+func (q *Queries) ContarEmProducao(ctx context.Context, tenantID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, contarEmProducao, tenantID)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
 const criarModelo = `-- name: CriarModelo :one
 INSERT INTO modelos_producao (tenant_id, tipo, area, categoria, nome, descricao, palavras_chave, conteudo, autor_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7,

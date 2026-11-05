@@ -1,0 +1,16 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "Vocês garantem que eu ganho o BPC do meu filho?"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Olá! Pode contar um pouco sobre a situação dele?"
+  },
+  {
+   "direcao": "entrada",
+   "texto": "Ele tem autismo, 8 anos, a renda aqui em casa é só a minha de diarista."
+  }
+ ]
+}

@@ -31,8 +31,8 @@ const (
 var errCorpoGrande = errors.New("corpo grande demais")
 
 // Rotas entrega as rotas da equipe (spec 004, parte B, e spec 026, partes A a C), protegidas por sessão, papel e
-// limite por sessão. A fila enfileira o Leitor na transação da movimentação manual.
-func Rotas(v sessao.Validador, pool *pgxpool.Pool, fila *river.Client[pgx.Tx]) []rota.Rota {
+// limite por sessão. A fila enfileira o Leitor na transação da movimentação manual; contar vem da produção (painel).
+func Rotas(v sessao.Validador, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], contar ContadorDeProducao) []rota.Rota {
 	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
 	}
@@ -44,7 +44,7 @@ func Rotas(v sessao.Validador, pool *pgxpool.Pool, fila *river.Client[pgx.Tx]) [
 		{Metodo: http.MethodGet, Caminho: "/v1/movimentacoes/{id}", Handler: proteger(240, verHTTP(pool))},
 		{Metodo: http.MethodPut, Caminho: "/v1/processos/{id}/contato", Handler: com(corpoMaxLigar, 60, ligarHTTP(pool, fila))},
 		{Metodo: http.MethodGet, Caminho: "/v1/processos", Handler: proteger(120, listarProcessosHTTP(pool))},
-		{Metodo: http.MethodGet, Caminho: "/v1/processos/painel", Handler: proteger(120, painelHTTP(pool))},
+		{Metodo: http.MethodGet, Caminho: "/v1/processos/painel", Handler: proteger(120, painelHTTP(pool, contar))},
 		{Metodo: http.MethodGet, Caminho: "/v1/processos/prazos", Handler: proteger(120, prazosHTTP(pool))},
 		{Metodo: http.MethodPost, Caminho: "/v1/processos", Handler: com(corpoMaxCadastrar, 60, cadastrarHTTP(pool))},
 		{Metodo: http.MethodGet, Caminho: "/v1/processos/{id}", Handler: proteger(120, verProcessoHTTP(pool))},

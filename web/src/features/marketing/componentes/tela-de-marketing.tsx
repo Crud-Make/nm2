@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ComponentType } from "react";
 
 import { Button } from "@/ui/button";
 
@@ -52,9 +52,14 @@ function AvisoDaEtica() {
   );
 }
 
-export function TelaDeMarketing(p: { euId: string; admin: boolean }) {
+// quem monta a tela entrega o painel do contato da 036 (spec 037-C)
+export type PainelDoContato = ComponentType<{ contatoId: string; aoFechar: () => void }>;
+
+export function TelaDeMarketing(p: { euId: string; admin: boolean; painel?: PainelDoContato }) {
   const [aba, setAba] = useState<Aba>("conteudo");
   const [registrando, setRegistrando] = useState(false);
+  const [contato, setContato] = useState<string | null>(null);
+  const Painel = p.painel;
   return (
     <main className="min-w-0 space-y-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -73,9 +78,12 @@ export function TelaDeMarketing(p: { euId: string; admin: boolean }) {
         ) : aba === "origem" ? (
           <PainelOrigem aoRegistrar={() => setRegistrando(true)} />
         ) : (
-          <PainelIndicacoes />
+          <PainelIndicacoes aoAbrirContato={Painel === undefined ? undefined : setContato} />
         )}
       </div>
+      {Painel !== undefined && contato !== null && (
+        <Painel contatoId={contato} aoFechar={() => setContato(null)} />
+      )}
       {registrando && <RegistrarIndicacao aoFechar={() => setRegistrando(false)} />}
     </main>
   );

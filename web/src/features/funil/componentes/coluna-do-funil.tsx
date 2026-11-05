@@ -23,6 +23,7 @@ interface Props {
   aoMover: (cartao: CartaoFunil, etapaId: string, rotulo: string) => void;
   aoVerConversa: (conversaId: string) => void;
   aoAbrir: (cartao: CartaoFunil) => void;
+  aoNaoLead: (cartao: CartaoFunil) => void;
 }
 
 export function ColunaDoFunil(p: Props) {
@@ -60,6 +61,7 @@ export function ColunaDoFunil(p: Props) {
         aoMover={p.aoMover}
         aoVerConversa={p.aoVerConversa}
         aoAbrir={p.aoAbrir}
+        aoNaoLead={p.aoNaoLead}
       />
     </section>
   );
@@ -117,6 +119,7 @@ function Lista(p: Omit<Props, "indice" | "alvo" | "aoSobre" | "aoSoltar"> & { al
           aoMover={(etapaId, rotulo) => p.aoMover(cartao, etapaId, rotulo)}
           aoVerConversa={verConversa(cartao, p.aoVerConversa)}
           aoAbrir={() => p.aoAbrir(cartao)}
+          aoNaoLead={() => p.aoNaoLead(cartao)}
         />
       ))}
     </div>

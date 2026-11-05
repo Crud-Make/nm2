@@ -1,6 +1,7 @@
 package processo
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"testing"
@@ -32,7 +33,7 @@ func TestPainel_PeriodoFusoEIsolamento(t *testing.T) {
 		{"7", 1, 2, 1, 1, 1, 1, 1, 2, 2, 2, 0},
 		{"tudo", 1, 2, 1, 1, 2, 1, 1, 2, 3, 2, 1},
 	} {
-		p, err := LerPainel(t.Context(), pool, a, c.periodo, agora)
+		p, err := LerPainel(t.Context(), pool, semProducao, a, c.periodo, agora)
 		if err != nil {
 			t.Fatalf("periodo %s: %v", c.periodo, err)
 		}
@@ -40,14 +41,14 @@ func TestPainel_PeriodoFusoEIsolamento(t *testing.T) {
 			t.Errorf("periodo %s = %+v dias %d", c.periodo, p, len(p.PorDia))
 		}
 	}
-	tudo, err := LerPainel(t.Context(), pool, a, "tudo", agora)
+	tudo, err := LerPainel(t.Context(), pool, semProducao, a, "tudo", agora)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if tudo.Prazos.Abertos != 3 || tudo.Prazos.Proximos7 != 2 || tudo.Processos.EmAndamento != 3 || tudo.Processos.Parados != 1 {
 		t.Errorf("totais = prazos %+v processos %+v", tudo.Prazos, tudo.Processos)
 	}
-	doB, err := LerPainel(t.Context(), pool, b, "tudo", agora)
+	doB, err := LerPainel(t.Context(), pool, semProducao, b, "tudo", agora)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,3 +180,6 @@ func marcarPrazo(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, email, li
 		t.Fatal(err)
 	}
 }
+
+// semProducao: a contagem em produção é da produção (testada lá); aqui só o que o processo soma.
+func semProducao(context.Context, pgtype.UUID) (int, error) { return 0, nil }

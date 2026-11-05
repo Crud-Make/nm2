@@ -91,3 +91,27 @@ export function useApagarLigacao() {
     onSuccess: recarregar,
   });
 }
+
+// promessa da ligação vira tarefa só quando a pessoa aceita (spec 050, Agente integrado; spec 045)
+export function useCriarTarefaDaPromessa() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      descricao,
+      prazo,
+      chave,
+    }: {
+      descricao: string;
+      prazo?: string;
+      chave: string;
+    }) =>
+      exigir(
+        await cliente.POST("/v1/tarefas", {
+          body: { descricao, prazo },
+          params: { header: { "Idempotency-Key": chave } },
+        }),
+        "criar tarefa",
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tarefas"] }),
+  });
+}

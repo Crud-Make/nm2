@@ -1,0 +1,16 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "Vocês atendem em Feira de Santana?"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Atendemos sim, também por aqui pelo WhatsApp."
+  },
+  {
+   "direcao": "entrada",
+   "texto": "Ótimo, quero ver a aposentadoria da minha tia."
+  }
+ ]
+}

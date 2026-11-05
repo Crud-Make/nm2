@@ -20,6 +20,7 @@ interface Props {
   aoMover: (etapaId: string, rotulo: string) => void;
   aoVerConversa?: () => void;
   aoAbrir: () => void;
+  aoNaoLead: () => void;
 }
 
 export function CartaoDoLead(p: Props) {
@@ -53,7 +54,7 @@ export function CartaoDoLead(p: Props) {
           responsavel={p.cartao.responsavel?.nome}
         />
       </button>
-      <Acoes nome={nome} outras={p.outras} aoMover={p.aoMover} aoVer={p.aoVerConversa} />
+      <Acoes {...p} nome={nome} />
     </article>
   );
 }
@@ -96,7 +97,8 @@ function Acoes(p: {
   nome: string;
   outras: EtapaDoMenu[];
   aoMover: (etapaId: string, rotulo: string) => void;
-  aoVer?: () => void;
+  aoVerConversa?: () => void;
+  aoNaoLead: () => void;
 }) {
   const [aberto, setAberto] = useState(false);
   const fechar = (acao: () => void) => () => {
@@ -108,13 +110,14 @@ function Acoes(p: {
       className="absolute top-1.5 right-1.5 flex items-center rounded-md bg-card opacity-0 group-hover:opacity-100 focus-within:opacity-100 max-sm:opacity-100"
       onBlur={(evento) => fecharSeSaiu(evento, () => setAberto(false))}
     >
-      {p.aoVer !== undefined && <BotaoVer nome={p.nome} aoVer={p.aoVer} />}
+      {p.aoVerConversa !== undefined && <BotaoVer nome={p.nome} aoVer={p.aoVerConversa} />}
       <BotaoDoMenu nome={p.nome} aberto={aberto} aoAlternar={() => setAberto((v) => !v)} />
       {aberto && (
         <Menu
           outras={p.outras}
-          aoVer={p.aoVer === undefined ? undefined : fechar(p.aoVer)}
+          aoVer={p.aoVerConversa === undefined ? undefined : fechar(p.aoVerConversa)}
           aoMover={(id, rotulo) => fechar(() => p.aoMover(id, rotulo))()}
+          aoNaoLead={fechar(p.aoNaoLead)}
         />
       )}
     </div>
@@ -163,6 +166,7 @@ function Menu(p: {
   outras: EtapaDoMenu[];
   aoMover: (etapaId: string, rotulo: string) => void;
   aoVer?: () => void;
+  aoNaoLead: () => void;
 }) {
   return (
     <div
@@ -177,6 +181,8 @@ function Menu(p: {
           aoClicar={() => p.aoMover(etapa.id, etapa.rotulo)}
         />
       ))}
+      {/* não apaga nada: a conversa fica na caixa (spec 036, item 17) */}
+      <Item rotulo="Não é lead" aoClicar={p.aoNaoLead} />
     </div>
   );
 }

@@ -12,6 +12,13 @@ import type { TipoDeMovimentacao } from "../tipos";
 
 type Prazo = components["schemas"]["PrazoEmAberto"];
 type Painel = components["schemas"]["PainelProcessos"];
+/** Origem da peça na Produção jurídica (034 cenário 25); quem navega é a página, não a feature. */
+export interface OrigemDaManifestacao {
+  movimentacao: string;
+  processo: string;
+  numero: string;
+}
+type AoManifestar = (origem: OrigemDaManifestacao) => void;
 
 const TIPOS = new Set([
   "decisao",
@@ -24,7 +31,10 @@ const TIPOS = new Set([
   "outro",
 ]);
 
-export function PrazosEAudiencias(p: { aoNavegar: (m: Partial<BuscaDeProcessos>) => void }) {
+export function PrazosEAudiencias(p: {
+  aoNavegar: (m: Partial<BuscaDeProcessos>) => void;
+  aoManifestar: AoManifestar;
+}) {
   const painel = usePainel("tudo");
   const lista = usePrazosEmAberto();
   if (painel.isPending || lista.isPending) return <Esqueleto className="h-40" />;
@@ -39,13 +49,21 @@ export function PrazosEAudiencias(p: { aoNavegar: (m: Partial<BuscaDeProcessos>)
       />
     );
   }
-  return <Corpo painel={painel.data} itens={lista.data.itens} aoNavegar={p.aoNavegar} />;
+  return (
+    <Corpo
+      painel={painel.data}
+      itens={lista.data.itens}
+      aoNavegar={p.aoNavegar}
+      aoManifestar={p.aoManifestar}
+    />
+  );
 }
 
 function Corpo(p: {
   painel: Painel;
   itens: Prazo[];
   aoNavegar: (m: Partial<BuscaDeProcessos>) => void;
+  aoManifestar: AoManifestar;
 }) {
   const irLista = () =>
     p.aoNavegar({ area: "movimentacoes", leitura: undefined, prazo: undefined });
@@ -56,6 +74,7 @@ function Corpo(p: {
         itens={p.itens}
         total={p.painel.prazos.abertos}
         aoAbrir={(id) => p.aoNavegar({ area: "processos", aberto: id, novo: undefined })}
+        aoManifestar={p.aoManifestar}
       />
     </div>
   );
@@ -134,10 +153,12 @@ function Lista({
   itens,
   total,
   aoAbrir,
+  aoManifestar,
 }: {
   itens: Prazo[];
   total: number;
   aoAbrir: (id: string) => void;
+  aoManifestar: AoManifestar;
 }) {
   return (
     <section className="overflow-hidden rounded-xl border">
@@ -154,14 +175,28 @@ function Lista({
         </EstadoVazio>
       ) : (
         itens.map((prazo) => (
-          <Linha key={prazo.id} prazo={prazo} aoAbrir={() => aoAbrir(prazo.processoId)} />
+          <Linha
+            key={prazo.id}
+            prazo={prazo}
+            aoAbrir={() => aoAbrir(prazo.processoId)}
+            aoManifestar={() => aoManifestar(origemDoPrazo(prazo))}
+          />
         ))
       )}
     </section>
   );
 }
 
-function Linha({ prazo, aoAbrir }: { prazo: Prazo; aoAbrir: () => void }) {
+function origemDoPrazo(prazo: Prazo): OrigemDaManifestacao {
+  return {
+    movimentacao: prazo.movimentacaoId,
+    processo: prazo.processoId,
+    numero: prazo.numeroCnj,
+  };
+}
+
+function Linha(p: { prazo: Prazo; aoAbrir: () => void; aoManifestar: () => void }) {
+  const { prazo } = p;
   const titulo = prazo.resumoEquipe || nomeDoTipo(prazo.tipo) || "Providência a definir";
   return (
     <div className="flex items-center gap-3 border-b px-4 py-3 last:border-b-0">
@@ -176,8 +211,10 @@ function Linha({ prazo, aoAbrir }: { prazo: Prazo; aoAbrir: () => void }) {
         {dataBr(prazo.dataLimite)} · {prazo.dias}d {prazo.corrido ? "corridos" : "úteis"}
       </p>
       <Cumprir id={prazo.id} />
-      <span className="text-[11px] text-muted-foreground">Manifestação ainda não disponível</span>
-      <Button variante="fantasma" className="h-8 px-2" onClick={aoAbrir}>
+      <Button variante="contorno" className="h-8" onClick={p.aoManifestar}>
+        Começar a manifestação
+      </Button>
+      <Button variante="fantasma" className="h-8 px-2" onClick={p.aoAbrir}>
         Abrir o processo
       </Button>
     </div>

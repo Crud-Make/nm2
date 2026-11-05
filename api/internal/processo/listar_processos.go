@@ -25,6 +25,7 @@ type Filtro struct {
 	Situacao     string
 	SoParados    bool
 	ContatoID    pgtype.UUID
+	ClienteID    pgtype.UUID // pasta da controladoria (spec 031-E)
 	SoSemCliente bool
 	Busca        string
 	Depois       string
@@ -47,6 +48,7 @@ func ListarProcessos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 	}
 	p := db.ListarProcessosParams{
 		Hoje: diaPG(HojeSP(time.Now())), TenantID: tenantID, SoParados: f.SoParados, ContatoID: f.ContatoID,
+		ClienteID:    f.ClienteID,
 		SoSemCliente: f.SoSemCliente, CursorEm: em, CursorID: id, Limite: porPagina + 1, // a sobra diz se há próxima
 		Situacao: pgtype.Text{String: f.Situacao, Valid: f.Situacao != ""},
 		Busca:    pgtype.Text{String: escaparLike.Replace(f.Busca), Valid: f.Busca != ""},
@@ -91,6 +93,9 @@ func filtroDaURL(q url.Values) (Filtro, error) {
 		return Filtro{}, errFiltroInvalido
 	}
 	if c := q.Get("contato"); c != "" && f.ContatoID.Scan(c) != nil {
+		return Filtro{}, errFiltroInvalido
+	}
+	if c := q.Get("cliente"); c != "" && f.ClienteID.Scan(c) != nil {
 		return Filtro{}, errFiltroInvalido
 	}
 	return f, nil

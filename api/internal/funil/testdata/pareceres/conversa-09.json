@@ -1,0 +1,16 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "Me falaram que tem revisão da vida toda, eu tenho direito?"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Olá! O senhor se aposentou em que ano?"
+  },
+  {
+   "direcao": "entrada",
+   "texto": "Em 2015."
+  }
+ ]
+}

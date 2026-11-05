@@ -1,0 +1,20 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "Me negaram o auxílio acidente, quebrei a perna no trabalho"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Sinto muito. Teve CAT emitida pela empresa?"
+  },
+  {
+   "direcao": "entrada",
+   "texto": "A empresa não quis fazer CAT."
+  },
+  {
+   "direcao": "saida",
+   "texto": "Tenho o boletim do hospital."
+  }
+ ]
+}

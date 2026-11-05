@@ -16,7 +16,7 @@ import (
 func init() {
 	registrar(func(t *testing.T, b baseDoGate) []rota.Rota {
 		v, pool := b.usuarios.Validador(), b.pool
-		todas := processo.Rotas(v, pool, nil)
+		todas := processo.Rotas(v, pool, nil, producao.ContadorDoPainel(pool))
 		todas = append(todas, controladoria.Rotas(v, pool, b.usuarios.Nomes)...)
 		todas = append(todas, controladoria.RotasAnexos(v, pool, nil)...)
 		todas = append(todas, producao.Rotas(v, pool, b.usuarios.Nomes)...)
