@@ -1,0 +1,11 @@
+import type { DonoTipo } from "./tipos";
+
+// tudo sob ["clicknm"]: o aviso clicknm.mudou.v1 do tempo real invalida esse prefixo
+export const chaves = {
+  raiz: ["clicknm"] as const,
+  arvore: ["clicknm", "arvore"] as const,
+  modelos: ["clicknm", "modelos"] as const,
+  equipe: ["clicknm", "equipe"] as const,
+  tarefas: (listaId: string) => ["clicknm", "tarefas", listaId] as const,
+  status: (donoTipo: DonoTipo, id: string) => ["clicknm", "status", donoTipo, id] as const,
+};
