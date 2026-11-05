@@ -639,6 +639,67 @@ func (q *Queries) ImagemDoComprovante(ctx context.Context, arg ImagemDoComprovan
 	return i, err
 }
 
+const imagensParaLer = `-- name: ImagensParaLer :many
+SELECT tenant_id, mensagem_id, contato_id, midia_id, mime, tamanho, enviada_em
+FROM (
+    SELECT m.tenant_id, m.id AS mensagem_id, cv.contato_id, md.id AS midia_id, md.mime, COALESCE(md.tamanho, 0)::bigint AS tamanho,
+           m.enviada_em, row_number() OVER (PARTITION BY m.tenant_id ORDER BY m.enviada_em DESC) AS ordem
+    FROM mensagens m
+    JOIN conversas cv ON cv.tenant_id = m.tenant_id AND cv.id = m.conversa_id
+    JOIN midias md ON md.tenant_id = m.tenant_id AND md.mensagem_id = m.id
+    LEFT JOIN leituras_comprovante l ON l.tenant_id = m.tenant_id AND l.mensagem_id = m.id
+    WHERE m.direcao = 'entrada' AND md.estado = 'disponivel' AND md.mime LIKE 'image/%' AND l.mensagem_id IS NULL
+) x
+WHERE ordem <= $1::bigint
+ORDER BY enviada_em DESC
+LIMIT $2
+`
+
+type ImagensParaLerParams struct {
+	PorTenant int64
+	Teto      int32
+}
+
+type ImagensParaLerRow struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+	ContatoID  pgtype.UUID
+	MidiaID    pgtype.UUID
+	Mime       string
+	Tamanho    int64
+	EnviadaEm  pgtype.Timestamptz
+}
+
+// 038-D, item 23: imagens recebidas com arquivo e ainda não lidas, as mais novas primeiro, até @por_tenant por
+// escritório e @teto no total. Só lê mensagens e midias; a marca de lida fica em leituras_comprovante.
+func (q *Queries) ImagensParaLer(ctx context.Context, arg ImagensParaLerParams) ([]ImagensParaLerRow, error) {
+	rows, err := q.db.Query(ctx, imagensParaLer, arg.PorTenant, arg.Teto)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ImagensParaLerRow
+	for rows.Next() {
+		var i ImagensParaLerRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.MensagemID,
+			&i.ContatoID,
+			&i.MidiaID,
+			&i.Mime,
+			&i.Tamanho,
+			&i.EnviadaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarComprovantes = `-- name: ListarComprovantes :many
 SELECT c.id, c.contato_id, COALESCE(ct.nome, '')::text AS contato_nome, c.mensagem_id, c.valor_centavos, c.pago_em,
        c.banco, c.pagador, (c.midia_id IS NOT NULL)::boolean AS tem_imagem, c.parcela_id, c.motivo, c.confianca, c.situacao,
@@ -1065,6 +1126,24 @@ func (q *Queries) MarcarCobrada(ctx context.Context, arg MarcarCobradaParams) (p
 	return cobrado_em, err
 }
 
+const marcarImagemLida = `-- name: MarcarImagemLida :exec
+INSERT INTO leituras_comprovante (tenant_id, mensagem_id, resultado)
+VALUES ($1, $2, $3)
+ON CONFLICT DO NOTHING
+`
+
+type MarcarImagemLidaParams struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+	Resultado  string
+}
+
+// Item 24: a imagem é lida uma vez só; repetir não muda nada.
+func (q *Queries) MarcarImagemLida(ctx context.Context, arg MarcarImagemLidaParams) error {
+	_, err := q.db.Exec(ctx, marcarImagemLida, arg.TenantID, arg.MensagemID, arg.Resultado)
+	return err
+}
+
 const marcarTarefa = `-- name: MarcarTarefa :one
 UPDATE tarefas_meta SET concluida = $1,
        concluida_em = CASE WHEN NOT $1 THEN NULL ELSE coalesce(concluida_em, now()) END
@@ -1445,6 +1524,46 @@ func (q *Queries) RecebidoPorDia(ctx context.Context, arg RecebidoPorDiaParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const registrarComprovante = `-- name: RegistrarComprovante :exec
+INSERT INTO comprovantes (tenant_id, contato_id, mensagem_id, valor_centavos, pago_em, banco, pagador, midia_id, motivo,
+                          confianca, recebido_em)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7, $8, $9, $10, $11)
+ON CONFLICT (tenant_id, mensagem_id) DO NOTHING
+`
+
+type RegistrarComprovanteParams struct {
+	TenantID      pgtype.UUID
+	ContatoID     pgtype.UUID
+	MensagemID    pgtype.UUID
+	ValorCentavos pgtype.Int8
+	PagoEm        pgtype.Date
+	Banco         pgtype.Text
+	Pagador       pgtype.Text
+	MidiaID       pgtype.UUID
+	Motivo        pgtype.Text
+	Confianca     string
+	RecebidoEm    pgtype.Timestamptz
+}
+
+// Item 24: entra como 'novo' (a IA nunca dá baixa), um por mensagem; a parcela é sugerida na leitura da lista.
+func (q *Queries) RegistrarComprovante(ctx context.Context, arg RegistrarComprovanteParams) error {
+	_, err := q.db.Exec(ctx, registrarComprovante,
+		arg.TenantID,
+		arg.ContatoID,
+		arg.MensagemID,
+		arg.ValorCentavos,
+		arg.PagoEm,
+		arg.Banco,
+		arg.Pagador,
+		arg.MidiaID,
+		arg.Motivo,
+		arg.Confianca,
+		arg.RecebidoEm,
+	)
+	return err
 }
 
 const serieDoPainel = `-- name: SerieDoPainel :many

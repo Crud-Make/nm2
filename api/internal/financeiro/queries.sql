@@ -406,3 +406,34 @@ JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
 WHERE p.tenant_id = @tenant_id AND h.contato_id = @contato_id AND p.situacao = 'aberta' AND h.situacao = 'ativo'
 ORDER BY p.vencimento, p.numero
 LIMIT 20;
+
+-- name: ImagensParaLer :many
+-- 038-D, item 23: imagens recebidas com arquivo e ainda não lidas, as mais novas primeiro, até @por_tenant por
+-- escritório e @teto no total. Só lê mensagens e midias; a marca de lida fica em leituras_comprovante.
+SELECT tenant_id, mensagem_id, contato_id, midia_id, mime, tamanho, enviada_em
+FROM (
+    SELECT m.tenant_id, m.id AS mensagem_id, cv.contato_id, md.id AS midia_id, md.mime, COALESCE(md.tamanho, 0)::bigint AS tamanho,
+           m.enviada_em, row_number() OVER (PARTITION BY m.tenant_id ORDER BY m.enviada_em DESC) AS ordem
+    FROM mensagens m
+    JOIN conversas cv ON cv.tenant_id = m.tenant_id AND cv.id = m.conversa_id
+    JOIN midias md ON md.tenant_id = m.tenant_id AND md.mensagem_id = m.id
+    LEFT JOIN leituras_comprovante l ON l.tenant_id = m.tenant_id AND l.mensagem_id = m.id
+    WHERE m.direcao = 'entrada' AND md.estado = 'disponivel' AND md.mime LIKE 'image/%' AND l.mensagem_id IS NULL
+) x
+WHERE ordem <= @por_tenant::bigint
+ORDER BY enviada_em DESC
+LIMIT @teto;
+
+-- name: MarcarImagemLida :exec
+-- Item 24: a imagem é lida uma vez só; repetir não muda nada.
+INSERT INTO leituras_comprovante (tenant_id, mensagem_id, resultado)
+VALUES (@tenant_id, @mensagem_id, @resultado)
+ON CONFLICT DO NOTHING;
+
+-- name: RegistrarComprovante :exec
+-- Item 24: entra como 'novo' (a IA nunca dá baixa), um por mensagem; a parcela é sugerida na leitura da lista.
+INSERT INTO comprovantes (tenant_id, contato_id, mensagem_id, valor_centavos, pago_em, banco, pagador, midia_id, motivo,
+                          confianca, recebido_em)
+VALUES (@tenant_id, @contato_id, @mensagem_id, sqlc.narg(valor_centavos), sqlc.narg(pago_em), sqlc.narg(banco),
+        sqlc.narg(pagador), @midia_id, sqlc.narg(motivo), @confianca, @recebido_em)
+ON CONFLICT (tenant_id, mensagem_id) DO NOTHING;
