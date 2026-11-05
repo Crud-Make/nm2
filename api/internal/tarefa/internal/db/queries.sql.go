@@ -351,8 +351,10 @@ UPDATE tarefas t SET
     responsavel_id = CASE WHEN $4::boolean THEN $5 ELSE t.responsavel_id END,
     prazo          = CASE WHEN $6::boolean THEN $7 ELSE t.prazo END,
     tipo           = coalesce($8, t.tipo),
-    duracao_min    = coalesce($9, t.duracao_min),
-    inicio         = CASE WHEN $10::boolean THEN $11 ELSE t.inicio END,
+    -- Spec 051, decisão 2: início novo numa tarefa sem duração ganha os 30 min padrão (como no POST).
+    duracao_min    = coalesce($9, t.duracao_min,
+                              CASE WHEN $10::timestamptz IS NOT NULL THEN 30 END),
+    inicio         = CASE WHEN $11::boolean THEN $10 ELSE t.inicio END,
     contato_id     = CASE WHEN $12::boolean THEN $13 ELSE t.contato_id END,
     link_reuniao   = CASE WHEN $14::boolean THEN $15 ELSE t.link_reuniao END,
     atualizada_em  = now()
@@ -372,8 +374,8 @@ type EditarTarefaParams struct {
 	Prazo            pgtype.Timestamptz
 	Tipo             pgtype.Text
 	DuracaoMin       pgtype.Int4
-	MudarInicio      bool
 	Inicio           pgtype.Timestamptz
+	MudarInicio      bool
 	MudarContato     bool
 	ContatoID        pgtype.UUID
 	MudarLink        bool
@@ -401,8 +403,8 @@ func (q *Queries) EditarTarefa(ctx context.Context, arg EditarTarefaParams) (Edi
 		arg.Prazo,
 		arg.Tipo,
 		arg.DuracaoMin,
-		arg.MudarInicio,
 		arg.Inicio,
+		arg.MudarInicio,
 		arg.MudarContato,
 		arg.ContatoID,
 		arg.MudarLink,
