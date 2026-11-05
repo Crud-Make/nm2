@@ -124,6 +124,7 @@ WHERE ct.tenant_id = $1 AND (f.triagem IS NULL OR f.triagem = 'pendente')
 
 -- name: Classificar :one
 -- Itens 16 e 20: a linha nasce na decisão; a que já foi decidida não muda (0 linhas → lê o estado atual).
+-- Item 17: a exceção é o "Não é lead" do cartão, que tira do funil quem já é lead.
 -- "lead" entra na etapa lead_novo (ou na primeira ligada, se o escritório a desligou).
 INSERT INTO contatos_funil (tenant_id, contato_id, triagem, triado_por, triado_pelo_sistema, triado_em, motivo,
                             etapa_id, etapa_desde)
@@ -141,6 +142,7 @@ SET triagem = excluded.triagem, triado_por = excluded.triado_por, triado_pelo_si
     triado_em = excluded.triado_em, motivo = excluded.motivo, etapa_id = excluded.etapa_id,
     etapa_desde = excluded.etapa_desde
 WHERE contatos_funil.triagem = 'pendente'
+   OR (contatos_funil.triagem = 'lead' AND excluded.triagem = 'nao_lead')
 RETURNING triagem, etapa_id;
 
 -- name: Palpitar :execrows

@@ -64,7 +64,7 @@ func TestTriagem_Fila(t *testing.T) {
 	}
 }
 
-// Itens 16, 17 e 20, cenário 36: é lead entra em Lead novo; repetir não troca; não é lead sai; motivo longo é 422.
+// Itens 16 e 20, cenário 36: é lead entra em Lead novo; repetir não troca; não é lead sai; motivo longo é 422.
 func TestTriagem_Classificar(t *testing.T) {
 	m := novaMesa(t)
 	ana := m.conversando(t, "a", "Ana", "5511999990001", "quero abrir um caso")
@@ -73,7 +73,7 @@ func TestTriagem_Classificar(t *testing.T) {
 	if st != http.StatusOK || d["triagem"] != "lead" || d["etapaId"] != m.etapa(t, "a", "lead_novo") {
 		t.Fatalf("é lead = %d %v", st, d)
 	}
-	if st, d := m.pedir(t, "a", http.MethodPost, "/v1/contatos/"+ana+"/triagem", `{"decisao":"nao_lead"}`); st != http.StatusOK || d["triagem"] != "lead" {
+	if st, d := m.pedir(t, "a", http.MethodPost, "/v1/contatos/"+ana+"/triagem", `{"decisao":"lead"}`); st != http.StatusOK || d["triagem"] != "lead" {
 		t.Errorf("repetir = %d %v, quero a primeira decisão", st, d)
 	}
 	corpo := `{"decisao":"nao_lead","motivo":"` + strings.Repeat("m", 501) + `"}`
@@ -94,6 +94,28 @@ func TestTriagem_Classificar(t *testing.T) {
 	}
 	if c := m.colunas(t, "a", ""); c["lead_novo"][0].(float64) != 1 {
 		t.Errorf("quadro = %v, quero Ana em Lead novo", c)
+	}
+}
+
+// Item 17: "Não é lead" no cartão tira do funil quem já é lead; depois disso a decisão não volta pela triagem (item 20).
+func TestTriagem_NaoELeadNoCartao(t *testing.T) {
+	m := novaMesa(t)
+	ana := m.conversando(t, "a", "Ana", "5511999990001", "quero abrir um caso")
+	if st, _ := m.pedir(t, "a", http.MethodPost, "/v1/contatos/"+ana+"/triagem", `{"decisao":"lead"}`); st != http.StatusOK {
+		t.Fatalf("é lead = %d", st)
+	}
+	st, d := m.pedir(t, "a", http.MethodPost, "/v1/contatos/"+ana+"/triagem", `{"decisao":"nao_lead","motivo":"fornecedor"}`)
+	if st != http.StatusOK || d["triagem"] != "nao_lead" || d["etapaId"] != nil {
+		t.Fatalf("não é lead no cartão = %d %v, quero fora do funil", st, d)
+	}
+	if st, d := m.pedir(t, "a", http.MethodPost, "/v1/contatos/"+ana+"/triagem", `{"decisao":"lead"}`); st != http.StatusOK || d["triagem"] != "nao_lead" {
+		t.Errorf("é lead depois = %d %v, quero a decisão que vale", st, d)
+	}
+	if c := m.colunas(t, "a", ""); c["lead_novo"][0].(float64) != 0 {
+		t.Errorf("quadro = %v, quero Ana fora do funil", c)
+	}
+	if total, _ := m.fila(t, "a"); total != 0 {
+		t.Errorf("fila = %v, quero 0: não volta para a triagem", total)
 	}
 }
 
