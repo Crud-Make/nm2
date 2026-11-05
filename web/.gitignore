@@ -1,3 +1,4 @@
 node_modules/
 dist/
 src/api/esquema.d.ts
+src/features/agente/ferramentas-do-turno.gerado.ts
