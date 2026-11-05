@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { useState, type ReactNode } from "react";
 
 import type { Parecer } from "../api/ligacoes";
+import { SugerirTarefa } from "./sugerir-tarefa";
 
 // ordem do NM ONE (ParecerDaLigacao.tsx): o que compromete a leitura, o que foi prometido, o resto
 interface Props {
@@ -26,6 +27,7 @@ export function ParecerDaLigacao({ parecer, transcricao }: Props) {
               <li key={i} className="text-sm">
                 {p.oQue}
                 {p.quando && <span className="text-muted-foreground"> · {p.quando}</span>}
+                <SugerirTarefa promessa={p.oQue} />
               </li>
             ))}
           </ul>

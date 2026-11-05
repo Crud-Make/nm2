@@ -1,0 +1,16 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "[áudio]"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Olá! Não consegui ouvir o áudio, pode escrever?"
+  },
+  {
+   "direcao": "entrada",
+   "texto": "Desculpa, é que meu auxílio doença foi cortado."
+  }
+ ]
+}

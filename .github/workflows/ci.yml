@@ -39,6 +39,10 @@ jobs:
         run: bash scripts/limite-linhas.sh
       - name: Migration aplicada não muda
         run: bash scripts/trava-migration.sh "origin/${{ github.base_ref }}"
+      - name: Núcleo compartilhado só em chore/nucleo-* (decisão 020)
+        env:
+          BRANCH_DO_PR: ${{ github.head_ref }}
+        run: bash scripts/trava-nucleo.sh "$BRANCH_DO_PR" "origin/${{ github.base_ref }}"
       - name: Hooks das travas (casos de nega e passa)
         run: bash scripts/testa-travas.sh
       # Os hooks rodam no Mac do Thiago, que tem bash 3.2: o que quebra só nele tem que quebrar aqui também.
@@ -116,6 +120,7 @@ jobs:
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
+  # Um job só: dividido em duas partes (#286) não ganhou tempo e cobrava os minutos em dobro (as duas compilam tudo).
   go-test:
     needs: mudou
     if: needs.mudou.outputs.go == 'true'
@@ -141,9 +146,9 @@ jobs:
           go-version-file: api/go.mod
           cache: false
       # Cache próprio: o do setup-go tem a chave só do go.sum, divide-a com go-lint e go-vuln e nunca mais salva depois
-      # do primeiro acerto, então o -race recompilava tudo (~80 s). A chave por commit salva a cada rodada; a restauração
-      # pega a mais recente do mesmo go.sum.
-      - uses: actions/cache@v4
+      # do primeiro acerto, então o -race recompilava tudo (~80 s). A restauração pega a mais recente do mesmo go.sum.
+      # Só o push da main salva (1,1 GB, ~45 s): o PR restaura o da main e não paga o envio.
+      - uses: actions/cache/restore@v4
         with:
           path: |
             ~/go/pkg/mod
@@ -151,13 +156,20 @@ jobs:
           key: go-test-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-${{ github.sha }}
           restore-keys: |
             go-test-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-
-            go-test-${{ runner.os }}-
+            go-test-servidor-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-
       # Extração do MinutoNM (decisão 011): o teste de PDF e de OCR roda aqui, nunca pulado.
       - name: poppler e tesseract
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-por
       # No PR, pacote sem mudança reaproveita o resultado do go test; na main roda tudo de novo (-count=1).
       - name: go test -race (Postgres de verdade)
         run: go test -race ${{ github.event_name == 'push' && '-count=1' || '' }} ./...
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-test-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-${{ github.sha }}
 
   web:
     needs: mudou

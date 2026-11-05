@@ -17,11 +17,18 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/temporeal"
+	"github.com/Crud-Make/nm2/api/internal/producao"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
-// rotasDoEmpresarial são as rotas dos módulos do Empresarial (specs 036 a 041), à parte para montarServidor
-// caber no limite de tamanho de função conforme os módulos chegam.
+// Empresarial: financeiro, funil, painel, marketing e chat (decisão 020).
+func init() {
+	registrar(func(d dependencias) []rota.Rota {
+		return rotasDoEmpresarial(d.usuarios, d.pool, d.m.hub, montarParecer(d.cfg, d.pool, d.m.modelo))
+	})
+}
+
+// rotasDoEmpresarial são as rotas dos módulos do Empresarial (specs 036 a 041).
 func rotasDoEmpresarial(usuarios *usuario.Modulo, pool *pgxpool.Pool, hub *temporeal.Hub, parecer *funil.Parecerista) []rota.Rota {
 	rotas := financeiro.Rotas(usuarios.Validador(), pool)
 	rotas = append(rotas, funil.Rotas(usuarios.Validador(), pool)...)
@@ -44,5 +51,17 @@ func montarParecer(cfg config.Config, pool *pgxpool.Pool, modelo ia.Modelo) *fun
 		},
 	}, func(ctx context.Context, tenant pgtype.UUID) (string, error) {
 		return agente.CadastroDoAtendimento(ctx, pool, tenant)
+	})
+}
+
+// montarFundamentador liga a Fundamentação (spec 034-B) à chave da plataforma (025) e ao teto do mês (023).
+func montarFundamentador(cfg config.Config, pool *pgxpool.Pool, modelo ia.Modelo) *producao.Fundamentador {
+	return producao.NovoFundamentador(pool, modelo, producao.Teto{
+		Estourado: func(ctx context.Context, tenant pgtype.UUID) bool {
+			return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
+		},
+		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
+			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, centavos)
+		},
 	})
 }

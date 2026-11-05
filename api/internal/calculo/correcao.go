@@ -88,7 +88,6 @@ func (c *conta) corrigir(valor int64, venc time.Time) (correcao, juros int64) {
 	return centavos(corrigido) - valor, c.juros(baseDosJuros(v, fatorINPC), venc)
 }
 
-// base dos juros: proposta da spec 035, a confirmar com o advogado
 // baseDosJuros é o valor corrigido só pelo INPC até 30/11/2021: a SELIC de depois já embute juros (spec 035, item 8).
 func baseDosJuros(valor, fatorINPC *big.Rat) *big.Rat {
 	return produto(valor, fatorINPC)

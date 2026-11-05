@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { PainelPosVenda } from "./painel-pos-venda";
 import { type Navegacao, PainelSemana } from "./painel-semana";
 
 const ABAS = [
@@ -28,16 +29,7 @@ export function TelaDeBI(p: Navegacao) {
           </button>
         ))}
       </div>
-      <div role="tabpanel">
-        {aba === "semana" ? (
-          <PainelSemana {...p} />
-        ) : (
-          <div className="rounded-lg border border-dashed p-6">
-            <p className="text-sm font-medium">Pós-venda</p>
-            <p className="mt-1 text-sm text-muted-foreground">Ainda não disponível.</p>
-          </div>
-        )}
-      </div>
+      <div role="tabpanel">{aba === "semana" ? <PainelSemana {...p} /> : <PainelPosVenda />}</div>
     </main>
   );
 }

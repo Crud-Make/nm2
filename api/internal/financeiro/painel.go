@@ -2,10 +2,12 @@ package financeiro
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/financeiro/internal/db"
@@ -13,7 +15,7 @@ import (
 )
 
 // Painel é a resposta de GET /v1/financeiro/painel (itens 10 a 17): cartões, agenda do mês e série vêm da
-// mesma conta. A meta e o "falta para a meta" chegam com a 038-C (tabela metas_financeiras).
+// mesma conta, com a meta do período e o que falta por dia útil (038-C, itens 18 e 21).
 type Painel struct {
 	Periodo            string        `json:"periodo"`
 	Inicio             string        `json:"inicio"`
@@ -26,6 +28,15 @@ type Painel struct {
 	AtrasadoClientes   int64         `json:"atrasadoClientes"`
 	Agenda             []DiaDaAgenda `json:"agenda"`
 	Serie              []PontoSerie  `json:"serie"`
+	Meta               *MetaDoPainel `json:"meta"`
+}
+
+// MetaDoPainel é a meta do período no painel; nula se não há meta (item 21).
+type MetaDoPainel struct {
+	ID                      string `json:"id"`
+	ValorAlvoCentavos       int64  `json:"valorAlvoCentavos"`
+	FaltaCentavos           int64  `json:"faltaCentavos"`
+	FaltaPorDiaUtilCentavos *int64 `json:"faltaPorDiaUtilCentavos"`
 }
 
 // DiaDaAgenda é um dia do mês com parcela (item 14): atrasado se sobra aberta antes de hoje; quitado se tudo pago.
@@ -64,7 +75,11 @@ func VerPainel(ctx context.Context, b Banco, tenant pgtype.UUID, periodo string,
 		return Painel{}, err
 	}
 	corrente, antes := serie[len(serie)-1], serie[len(serie)-2]
-	return Painel{
+	meta, err := metaDoPainel(ctx, q, tenant, periodo, atual, corrente.EntrouCentavos, hoje)
+	if err != nil {
+		return Painel{}, err
+	}
+	return Painel{Meta: meta,
 		Periodo: periodo, Inicio: corrente.Inicio, Fim: corrente.Fim,
 		RecebidoCentavos: corrente.EntrouCentavos, PrevistoCentavos: corrente.PrevistoCentavos,
 		VariacaoPercentual: variacaoPercentual(corrente.EntrouCentavos, antes.EntrouCentavos),
@@ -106,6 +121,20 @@ func agendaDoMes(ctx context.Context, q *db.Queries, tenant pgtype.UUID, mes Int
 			Quitado: l.Abertas == 0 && l.Pagas > 0}
 	}
 	return agenda, nil
+}
+
+// metaDoPainel lê a meta do período e calcula o que falta com o mesmo recebido do cartão (item 17).
+func metaDoPainel(ctx context.Context, q *db.Queries, tenant pgtype.UUID, periodo string, atual Intervalo, recebido int64, hoje time.Time) (*MetaDoPainel, error) {
+	m, err := q.MetaDoPeriodo(ctx, db.MetaDoPeriodoParams{TenantID: tenant, Periodo: periodo, Inicio: dia(atual.Inicio)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // sem meta no período: o contrato manda null
+	}
+	if err != nil {
+		return nil, fmt.Errorf("meta do período: %w", err)
+	}
+	falta := max(m.ValorAlvoCentavos-recebido, 0)
+	return &MetaDoPainel{ID: m.ID.String(), ValorAlvoCentavos: m.ValorAlvoCentavos, FaltaCentavos: falta,
+		FaltaPorDiaUtilCentavos: faltaPorDiaUtil(falta, atual, hoje)}, nil
 }
 
 func dia(t time.Time) pgtype.Date { return pgtype.Date{Time: t, Valid: true} }

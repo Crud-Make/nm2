@@ -10,7 +10,7 @@ import { FichaDoProcesso } from "./ficha";
 import { FiltrosDeProcessos } from "./filtros";
 import { ListaDeProcessos } from "./lista";
 import { PainelDeMovimentacoes } from "./painel-de-movimentacoes";
-import { PrazosEAudiencias } from "./prazos-e-audiencias";
+import { PrazosEAudiencias, type OrigemDaManifestacao } from "./prazos-e-audiencias";
 import { Trilho } from "./trilho";
 
 interface Props {
@@ -22,6 +22,7 @@ export function TelaDeProcessos(p: {
   busca: BuscaDeProcessos;
   aoNavegar: (busca: BuscaDeProcessos) => void;
   movimentacoes: ReactNode;
+  aoManifestar: (origem: OrigemDaManifestacao) => void;
 }) {
   const { busca } = p;
   const aoMudar = (mudanca: Partial<BuscaDeProcessos>) => p.aoNavegar({ ...busca, ...mudanca });
@@ -38,7 +39,7 @@ export function TelaDeProcessos(p: {
       {area === "movimentacoes" && (
         <AbaDeMovimentacoes busca={busca}>{p.movimentacoes}</AbaDeMovimentacoes>
       )}
-      {area === "prazos" && <PrazosEAudiencias aoNavegar={aoMudar} />}
+      {area === "prazos" && <PrazosEAudiencias aoNavegar={aoMudar} aoManifestar={p.aoManifestar} />}
     </main>
   );
 }

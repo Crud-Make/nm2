@@ -232,3 +232,8 @@ Pelos eventos: documentos gerados por semana e marcadores faltando por documento
 11. Guardar a conversa da IA Jurídica → **proposta:** não; só tokens e custo.
 12. Documento aberto no contexto da IA → **proposta:** não, como a tela de hoje.
 13. Edição simultânea do documento → **proposta:** 409 com "recarregue".
+
+
+## Decisões de 05/11/2026 (Thiago: "segue com as propostas padrão nas decisões")
+
+- **Protocolada:** a peça ganha o status `protocolada`, depois de `finalizado`, com a data `protocolada_em` gravada na transição (migration nova altera o CHECK; nunca editar a 0072). O cartão "Protocoladas" do painel da 042 conta esse status no período, e o "Protocolar" da linha da carteira (031-A/B) faz a transição.

@@ -1,22 +1,47 @@
+import { useState } from "react";
+
+import { Button } from "@/ui/button";
 import { Carregando, Esqueleto } from "@/ui/estado";
 
 import { type Recebivel, useAbertasDoDia } from "../api/recebiveis";
 import { dataBr, dinheiro } from "../formatacao";
+import { CobrarPeloWhatsApp } from "./cobrar-pelo-whatsapp";
 
 function Cliente({ p }: { p: Recebivel }) {
   const telefone = p.contato.telefone === undefined ? "" : ` · ${p.contato.telefone}`;
+  const [cobrando, setCobrando] = useState(false);
   return (
-    <li className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2">
-      <span className="flex flex-col">
-        <span className="font-medium">{p.contato.nome}</span>
-        <span className="text-xs text-muted-foreground">
-          {p.descricao} · parcela {p.numero}
-          {telefone}
+    <li className="flex flex-col gap-2 px-3 py-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="flex flex-col">
+          <span className="font-medium">{p.contato.nome}</span>
+          <span className="text-xs text-muted-foreground">
+            {p.descricao} · parcela {p.numero}
+            {telefone}
+          </span>
         </span>
-      </span>
-      <span className={p.vencida ? "text-destructive tabular-nums" : "tabular-nums"}>
-        {dinheiro(p.valorCentavos)}
-      </span>
+        <span className="flex items-baseline gap-2">
+          <span className={p.vencida ? "text-destructive tabular-nums" : "tabular-nums"}>
+            {dinheiro(p.valorCentavos)}
+          </span>
+          {!cobrando ? (
+            <Button
+              variante="contorno"
+              className="h-7 px-2 text-xs"
+              onClick={() => setCobrando(true)}
+            >
+              Cobrar pelo WhatsApp
+            </Button>
+          ) : null}
+        </span>
+      </div>
+      {cobrando ? (
+        <CobrarPeloWhatsApp
+          parcelaId={p.id}
+          nome={p.contato.nome}
+          aoFechar={() => setCobrando(false)}
+        />
+      ) : null}
     </li>
   );
 }

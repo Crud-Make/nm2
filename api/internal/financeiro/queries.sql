@@ -167,6 +167,55 @@ WHERE p.tenant_id = @tenant_id AND p.vencimento BETWEEN @de::date AND @ate::date
   AND (p.situacao = sqlc.narg(situacao)::text
        OR (sqlc.narg(situacao)::text IS NULL AND p.situacao <> 'cancelada' AND h.situacao <> 'cancelado'));
 
+-- Spec 038-E. Recebimentos: benefício do INSS e RPV/precatório. Todas filtram tenant_id.
+
+-- name: CriarRecebimento :one
+-- A mesma Idempotency-Key devolve o recebimento existente (o DO UPDATE sem mudança só faz o RETURNING trazer a linha).
+INSERT INTO recebimentos (tenant_id, tipo, tipo_pagamento, cliente_id, processo_id, numero_beneficio, tipo_beneficio,
+                          data_deferimento, data_prevista_pagamento, valor_mensal_centavos, valor_atrasados_centavos,
+                          numero_processo, tribunal, vara, data_expedicao, data_migracao_rpv, prazo_esperado_dias,
+                          valor_centavos, banco_responsavel, situacao_atual, responsavel_id, observacoes,
+                          chave_idempotencia, criado_por)
+VALUES (@tenant_id, @tipo, sqlc.narg(tipo_pagamento), @cliente_id, sqlc.narg(processo_id), sqlc.narg(numero_beneficio),
+        sqlc.narg(tipo_beneficio), sqlc.narg(data_deferimento), sqlc.narg(data_prevista_pagamento),
+        sqlc.narg(valor_mensal_centavos), sqlc.narg(valor_atrasados_centavos), sqlc.narg(numero_processo),
+        sqlc.narg(tribunal), sqlc.narg(vara), sqlc.narg(data_expedicao), sqlc.narg(data_migracao_rpv),
+        @prazo_esperado_dias, sqlc.narg(valor_centavos), sqlc.narg(banco_responsavel), sqlc.narg(situacao_atual),
+        sqlc.narg(responsavel_id), sqlc.narg(observacoes), sqlc.narg(chave_idempotencia), @criado_por)
+ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING id;
+
+-- name: ListarRecebimentos :many
+-- Item 33: filtro por tipo e status; data prevista primeiro, sem data no fim. Nomes num join (spec 038, "Dados").
+SELECT r.id, r.tipo, r.tipo_pagamento, r.cliente_id, r.processo_id, r.numero_beneficio, r.tipo_beneficio,
+       r.data_deferimento, r.data_prevista_pagamento, r.valor_mensal_centavos, r.valor_atrasados_centavos,
+       r.numero_processo, r.tribunal, r.vara, r.data_expedicao, r.data_migracao_rpv, r.prazo_esperado_dias,
+       r.valor_centavos, r.banco_responsavel, r.situacao_atual, r.status, r.observacoes, r.criado_em, r.atualizado_em,
+       c.nome AS cliente_nome, u.id AS responsavel_id, u.nome AS responsavel_nome
+FROM recebimentos r
+JOIN clientes c ON c.tenant_id = r.tenant_id AND c.id = r.cliente_id
+LEFT JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.responsavel_id
+WHERE r.tenant_id = @tenant_id
+  AND (sqlc.narg(id)::uuid IS NULL OR r.id = sqlc.narg(id))
+  AND (sqlc.narg(tipo)::text IS NULL OR r.tipo = sqlc.narg(tipo))
+  AND (sqlc.narg(status)::text IS NULL OR r.status = sqlc.narg(status))
+ORDER BY r.data_prevista_pagamento NULLS LAST, r.criado_em DESC, r.id DESC
+LIMIT @limite;
+
+-- name: ContarRecebimentos :one
+SELECT count(*) FROM recebimentos
+WHERE tenant_id = @tenant_id
+  AND (sqlc.narg(tipo)::text IS NULL OR tipo = sqlc.narg(tipo))
+  AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status));
+
+-- name: MudarStatusRecebimento :execrows
+-- Item 32: só sai de aguardando; pago e cancelado não voltam.
+UPDATE recebimentos SET status = @status, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND status = 'aguardando';
+
+-- name: StatusDoRecebimento :one
+SELECT status FROM recebimentos WHERE tenant_id = @tenant_id AND id = @id;
+
 -- Spec 049-A (Meu Painel): a curva e o atraso do painel Empresarial, com a mesma regra de cancelamento do 038-B.
 
 -- name: RecebidoPorDia :many
@@ -184,3 +233,176 @@ SELECT count(*)
 FROM parcelas_honorario p
 JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
 WHERE p.tenant_id = @tenant_id AND p.situacao = 'aberta' AND p.vencimento < @hoje::date;
+
+-- Spec 038-C: meta do período, tarefas da equipe, PIX e modelo da cobrança.
+
+-- name: ListarMetas :many
+SELECT m.id, m.periodo, m.inicio, m.valor_alvo_centavos, m.observacao, m.criado_em
+FROM metas_financeiras m
+WHERE m.tenant_id = @tenant_id AND (sqlc.narg(periodo)::text IS NULL OR m.periodo = sqlc.narg(periodo))
+ORDER BY m.inicio DESC, m.id DESC
+LIMIT 100;
+
+-- name: TarefasDasMetas :many
+SELECT t.id, t.meta_id, t.responsavel_id, u.nome AS responsavel_nome, t.descricao, t.valor_esperado_centavos,
+       t.concluida, t.concluida_em, t.ordem
+FROM tarefas_meta t
+LEFT JOIN usuarios u ON u.tenant_id = t.tenant_id AND u.id = t.responsavel_id
+WHERE t.tenant_id = @tenant_id AND t.meta_id = ANY(@metas::uuid[])
+ORDER BY t.meta_id, t.ordem, t.id;
+
+-- name: MetaDoPeriodo :one
+SELECT id, valor_alvo_centavos FROM metas_financeiras
+WHERE tenant_id = @tenant_id AND periodo = @periodo AND inicio = @inicio;
+
+-- name: GravarMeta :one
+-- Item 18: uma por período e início; redefinir substitui (ON CONFLICT), não duplica.
+INSERT INTO metas_financeiras (tenant_id, periodo, inicio, valor_alvo_centavos, observacao, criado_por)
+VALUES (@tenant_id, @periodo, @inicio, @valor_alvo_centavos, sqlc.narg(observacao), @criado_por)
+ON CONFLICT (tenant_id, periodo, inicio)
+DO UPDATE SET valor_alvo_centavos = EXCLUDED.valor_alvo_centavos, observacao = EXCLUDED.observacao
+RETURNING id;
+
+-- name: ApagarTarefasForaDaLista :exec
+-- Item 19: a tarefa que saiu da lista é apagada.
+DELETE FROM tarefas_meta
+WHERE tenant_id = @tenant_id AND meta_id = @meta_id AND NOT (id = ANY(@manter::uuid[]));
+
+-- name: AtualizarTarefa :execrows
+-- Item 19: a que já existia é atualizada sem perder concluida.
+UPDATE tarefas_meta SET responsavel_id = sqlc.narg(responsavel_id), descricao = @descricao,
+       valor_esperado_centavos = sqlc.narg(valor_esperado_centavos), ordem = @ordem
+WHERE tenant_id = @tenant_id AND meta_id = @meta_id AND id = @id;
+
+-- name: CriarTarefa :exec
+INSERT INTO tarefas_meta (tenant_id, meta_id, responsavel_id, descricao, valor_esperado_centavos, ordem)
+VALUES (@tenant_id, @meta_id, sqlc.narg(responsavel_id), @descricao, sqlc.narg(valor_esperado_centavos), @ordem);
+
+-- name: UsuariosDoTenant :one
+-- Quantos dos ids são usuários do escritório (responsável de outro tenant vira 422).
+SELECT count(*) FROM usuarios WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]);
+
+-- name: ApagarMeta :execrows
+DELETE FROM metas_financeiras WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: TarefaExiste :one
+-- Só depois de a marca não pegar nenhuma linha: separa 404 de 403.
+SELECT EXISTS (SELECT 1 FROM tarefas_meta WHERE tenant_id = @tenant_id AND id = @id);
+
+-- name: MarcarTarefa :one
+-- Item 20: só concluida muda; concluida_em guarda a primeira vez e zera ao desmarcar.
+-- A permissão vai no WHERE (decisão 003): troca de responsável no meio não deixa o antigo marcar.
+UPDATE tarefas_meta SET concluida = @concluida,
+       concluida_em = CASE WHEN NOT @concluida THEN NULL ELSE coalesce(concluida_em, now()) END
+WHERE tenant_id = @tenant_id AND id = @id AND (@admin::boolean OR responsavel_id = @usuario_id)
+RETURNING concluida, concluida_em;
+
+-- name: VerConfigFinanceiro :one
+SELECT escritorio_nome, pix_tipo, pix_chave, pix_favorecido, pix_banco, modelo_cobranca, atualizado_em
+FROM config_financeiro WHERE tenant_id = @tenant_id;
+
+-- name: GravarConfigFinanceiro :one
+-- Item 22: um registro por escritório.
+INSERT INTO config_financeiro (tenant_id, escritorio_nome, pix_tipo, pix_chave, pix_favorecido, pix_banco,
+                               modelo_cobranca, atualizado_por, atualizado_em)
+VALUES (@tenant_id, sqlc.narg(escritorio_nome), sqlc.narg(pix_tipo), sqlc.narg(pix_chave), sqlc.narg(pix_favorecido),
+        sqlc.narg(pix_banco), sqlc.narg(modelo_cobranca), @atualizado_por, now())
+ON CONFLICT (tenant_id) DO UPDATE SET escritorio_nome = EXCLUDED.escritorio_nome, pix_tipo = EXCLUDED.pix_tipo,
+    pix_chave = EXCLUDED.pix_chave, pix_favorecido = EXCLUDED.pix_favorecido, pix_banco = EXCLUDED.pix_banco,
+    modelo_cobranca = EXCLUDED.modelo_cobranca, atualizado_por = EXCLUDED.atualizado_por, atualizado_em = now()
+RETURNING atualizado_em;
+
+-- name: ParcelaParaCobrar :one
+-- Item 28: a parcela com o que monta a cobrança e o que decide o envio (opt-out do contato, conversa do WhatsApp).
+SELECT p.id, p.numero, p.valor_centavos, p.vencimento, p.situacao,
+       (SELECT count(*) FROM parcelas_honorario t
+        WHERE t.tenant_id = p.tenant_id AND t.honorario_id = p.honorario_id)::int AS total_parcelas,
+       c.id AS contato_id, c.nome AS contato_nome, (c.bloqueado_em IS NOT NULL)::bool AS bloqueado,
+       cv.id AS conversa_id
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
+JOIN contatos c ON c.tenant_id = h.tenant_id AND c.id = h.contato_id
+-- Contato com dois números do escritório tem duas conversas (0046): vale a de mensagem mais recente, para a prévia
+-- e o envio escolherem a mesma.
+LEFT JOIN LATERAL (
+    SELECT x.id FROM conversas x
+    WHERE x.tenant_id = c.tenant_id AND x.contato_id = c.id AND x.canal = 'whatsapp'
+    ORDER BY x.ultima_mensagem_em DESC, x.id DESC LIMIT 1
+) cv ON true
+WHERE p.tenant_id = @tenant_id AND p.id = @id;
+
+-- name: MarcarCobrada :one
+-- Item 28: o envio aceito grava quando a parcela foi cobrada.
+UPDATE parcelas_honorario SET cobrado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING cobrado_em;
+
+-- name: ListarComprovantes :many
+-- Item 25: a sugestão é recalculada na leitura (o comprovante costuma chegar antes do honorário): a parcela aberta do
+-- mesmo contato com valor igual em centavos; senão a mais antiga em aberto. Até 100, do mais recente.
+SELECT c.id, c.contato_id, COALESCE(ct.nome, '')::text AS contato_nome, c.mensagem_id, c.valor_centavos, c.pago_em,
+       c.banco, c.pagador, (c.midia_id IS NOT NULL)::boolean AS tem_imagem, c.parcela_id, c.motivo, c.confianca, c.situacao,
+       c.decidido_em, c.recebido_em,
+       s.id AS sugerida_id, s.honorario_id AS sugerida_honorario_id, COALESCE(s.descricao, '')::text AS sugerida_descricao,
+       COALESCE(s.numero, 0)::integer AS sugerida_numero, COALESCE(s.valor_centavos, 0)::bigint AS sugerida_valor_centavos, s.vencimento AS sugerida_vencimento,
+       COALESCE(s.valor_igual, false)::boolean AS sugerida_valor_igual
+FROM comprovantes c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+LEFT JOIN LATERAL (
+    SELECT p.id, p.honorario_id, h.descricao, p.numero, p.valor_centavos, p.vencimento,
+           p.valor_centavos = c.valor_centavos AS valor_igual
+    FROM parcelas_honorario p
+    JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
+    WHERE p.tenant_id = c.tenant_id AND h.contato_id = c.contato_id AND p.situacao = 'aberta' AND h.situacao <> 'cancelado'
+    ORDER BY (p.valor_centavos = c.valor_centavos) IS TRUE DESC, p.vencimento, p.numero
+    LIMIT 1
+) s ON c.situacao = 'novo'
+WHERE c.tenant_id = @tenant_id AND c.situacao = @situacao
+ORDER BY c.recebido_em DESC, c.id DESC
+LIMIT 100;
+
+-- name: SugestaoDoComprovante :one
+-- Item 26: sem parcela escolhida, confirmar usa a mesma sugestão da lista.
+SELECT p.id
+FROM comprovantes c
+JOIN honorarios h ON h.tenant_id = c.tenant_id AND h.contato_id = c.contato_id AND h.situacao <> 'cancelado'
+JOIN parcelas_honorario p ON p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta'
+WHERE c.tenant_id = @tenant_id AND c.id = @id
+ORDER BY (p.valor_centavos = c.valor_centavos) IS TRUE DESC, p.vencimento, p.numero
+LIMIT 1;
+
+-- name: ParcelaExiste :one
+SELECT EXISTS (SELECT 1 FROM parcelas_honorario WHERE tenant_id = @tenant_id AND id = @id);
+
+-- name: DecidirComprovante :one
+-- Itens 26 e 27: só o novo; sem linha é 409 (já decidido) ou 404 (não existe), quem chama separa.
+UPDATE comprovantes
+SET situacao = @situacao, parcela_id = sqlc.narg(parcela_id), decidido_por = @decidido_por, decidido_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND situacao = 'novo'
+RETURNING pago_em;
+
+-- name: ComprovanteExiste :one
+SELECT EXISTS (SELECT 1 FROM comprovantes WHERE tenant_id = @tenant_id AND id = @id);
+
+-- name: BaixarParcelaDoComprovante :one
+-- Item 26: a baixa vale pela data do comprovante (ou agora, se ilegível); só a parcela aberta.
+UPDATE parcelas_honorario
+SET situacao = 'paga', pago_em = COALESCE(sqlc.narg(pago_em)::date::timestamptz, now()), baixado_por = @baixado_por
+WHERE tenant_id = @tenant_id AND id = @id AND situacao = 'aberta'
+RETURNING pago_em;
+
+-- name: ImagemDoComprovante :one
+-- A imagem só pela sessão do escritório: a mensagem de origem, se a mídia ainda existe.
+SELECT mensagem_id, (midia_id IS NOT NULL)::boolean AS tem_imagem
+FROM comprovantes WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ParcelasDoContato :many
+-- 038-D, ferramenta consultar_parcelas: as parcelas em aberto do contato da conversa, sem observação nem quem baixou.
+SELECT p.numero, p.valor_centavos, p.vencimento,
+       (SELECT count(*) FROM parcelas_honorario t
+        WHERE t.tenant_id = p.tenant_id AND t.honorario_id = p.honorario_id)::int AS total_parcelas
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
+WHERE p.tenant_id = @tenant_id AND h.contato_id = @contato_id AND p.situacao = 'aberta' AND h.situacao = 'ativo'
+ORDER BY p.vencimento, p.numero
+LIMIT 20;

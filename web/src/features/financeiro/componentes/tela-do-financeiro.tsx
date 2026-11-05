@@ -1,3 +1,4 @@
+import { ComprovantesAConfirmar } from "./comprovantes-a-confirmar";
 import { ListaDeHonorarios } from "./lista-de-honorarios";
 import { PainelDoFinanceiro } from "./painel-do-financeiro";
 
@@ -9,6 +10,7 @@ export function TelaDoFinanceiro({ admin }: { admin: boolean }) {
         <p className="text-sm text-muted-foreground">Honorários e parcelas</p>
       </header>
       <PainelDoFinanceiro />
+      <ComprovantesAConfirmar />
       <ListaDeHonorarios admin={admin} />
     </main>
   );

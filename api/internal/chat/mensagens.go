@@ -26,7 +26,15 @@ type Mensagem struct {
 	Tipo        string    `json:"tipo"`
 	RespostaA   *Citada   `json:"respostaA,omitempty"`
 	Mencionados []string  `json:"mencionados"`
+	Reacoes     []Reacao  `json:"reacoes"`
+	Anexos      []Anexo   `json:"anexos"`
 	CriadaEm    time.Time `json:"criadaEm"`
+}
+
+// Reacao é o schema ReacaoChat: o emoji e quem reagiu, na ordem em que reagiu (item 14).
+type Reacao struct {
+	Emoji      string   `json:"emoji"`
+	UsuarioIDs []string `json:"usuarioIds"`
 }
 
 // Citada é a mensagem respondida, com o texto e o autor (item 13).
@@ -63,16 +71,52 @@ func LerMensagens(ctx context.Context, b Banco, nomes Nomes, tenant, conversa, a
 	if err != nil {
 		return PaginaMensagens{}, fmt.Errorf("nomes dos autores: %w", err)
 	}
+	reacoes, err := reacoesDe(ctx, b, tenant, linhas)
+	if err != nil {
+		return PaginaMensagens{}, err
+	}
+	anexos, err := anexosDe(ctx, b, tenant, idsDe(linhas))
+	if err != nil {
+		return PaginaMensagens{}, err
+	}
 	p.Itens = make([]Mensagem, 0, len(linhas))
 	for _, l := range slices.Backward(linhas) {
-		p.Itens = append(p.Itens, mensagemDe(conversa, l, achados[l.AutorID]))
+		m := mensagemDe(conversa, l, achados[l.AutorID])
+		m.Reacoes = append(m.Reacoes, reacoes[l.ID]...)
+		m.Anexos = append(m.Anexos, anexos[l.ID]...)
+		p.Itens = append(p.Itens, m)
 	}
 	return p, nil
 }
 
+// reacoesDe lê numa consulta só as reações da página, por mensagem.
+func reacoesDe(ctx context.Context, b Banco, tenant pgtype.UUID, linhas []db.ListarMensagensRow) (map[pgtype.UUID][]Reacao, error) {
+	rs, err := db.New(b).ReacoesDasMensagens(ctx, db.ReacoesDasMensagensParams{TenantID: tenant, Mensagens: idsDe(linhas)})
+	if err != nil {
+		return nil, fmt.Errorf("reações das mensagens: %w", err)
+	}
+	por := make(map[pgtype.UUID][]Reacao, len(rs))
+	for _, r := range rs {
+		quem := make([]string, 0, len(r.Usuarios))
+		for _, u := range r.Usuarios {
+			quem = append(quem, u.String())
+		}
+		por[r.MensagemID] = append(por[r.MensagemID], Reacao{Emoji: r.Emoji, UsuarioIDs: quem})
+	}
+	return por, nil
+}
+
+func idsDe(linhas []db.ListarMensagensRow) []pgtype.UUID {
+	ids := make([]pgtype.UUID, 0, len(linhas))
+	for _, l := range linhas {
+		ids = append(ids, l.ID)
+	}
+	return ids
+}
+
 func mensagemDe(conversa pgtype.UUID, l db.ListarMensagensRow, autor string) Mensagem {
 	m := Mensagem{ID: l.ID.String(), ConversaID: conversa.String(), AutorID: idOuVazio(l.AutorID), AutorNome: autor,
-		Texto: l.Texto, Tipo: l.Tipo, Mencionados: make([]string, 0, len(l.Mencionados)), CriadaEm: l.CriadaEm.Time}
+		Texto: l.Texto, Tipo: l.Tipo, Mencionados: make([]string, 0, len(l.Mencionados)), Reacoes: []Reacao{}, Anexos: []Anexo{}, CriadaEm: l.CriadaEm.Time}
 	for _, id := range l.Mencionados {
 		m.Mencionados = append(m.Mencionados, id.String())
 	}

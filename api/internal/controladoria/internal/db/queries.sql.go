@@ -11,6 +11,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const anexoPorChave = `-- name: AnexoPorChave :one
+SELECT id FROM anexos_cliente
+WHERE tenant_id = $1 AND cliente_id = $2 AND chave_idempotencia = $3
+`
+
+type AnexoPorChaveParams struct {
+	TenantID          pgtype.UUID
+	ClienteID         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+func (q *Queries) AnexoPorChave(ctx context.Context, arg AnexoPorChaveParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, anexoPorChave, arg.TenantID, arg.ClienteID, arg.ChaveIdempotencia)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const apagarAnexo = `-- name: ApagarAnexo :one
+DELETE FROM anexos_cliente WHERE tenant_id = $1 AND id = $2 RETURNING midia_id
+`
+
+type ApagarAnexoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ApagarAnexo(ctx context.Context, arg ApagarAnexoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, apagarAnexo, arg.TenantID, arg.ID)
+	var midia_id pgtype.UUID
+	err := row.Scan(&midia_id)
+	return midia_id, err
+}
+
 const apagarItensModeloBarema = `-- name: ApagarItensModeloBarema :exec
 DELETE FROM itens_modelo_barema WHERE tenant_id = $1 AND modelo_id = $2
 `
@@ -58,6 +92,31 @@ type ArquivarClienteParams struct {
 // Excluir pasta = arquivar (decisão 12). Update condicional: arquivar de novo não muda nada e devolve 0.
 func (q *Queries) ArquivarCliente(ctx context.Context, arg ArquivarClienteParams) (int64, error) {
 	result, err := q.db.Exec(ctx, arquivarCliente, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const atribuirModeloBarema = `-- name: AtribuirModeloBarema :execrows
+INSERT INTO itens_barema (tenant_id, cliente_id, modelo_id, modelo_nome, rotulo, ordem)
+SELECT m.tenant_id, $1, m.id, m.nome, i.rotulo, i.ordem
+FROM modelos_barema m
+JOIN itens_modelo_barema i ON i.tenant_id = m.tenant_id AND i.modelo_id = m.id
+WHERE m.tenant_id = $2 AND m.id = $3
+ON CONFLICT (tenant_id, cliente_id, modelo_id, ordem) DO NOTHING
+`
+
+type AtribuirModeloBaremaParams struct {
+	ClienteID pgtype.UUID
+	TenantID  pgtype.UUID
+	ModeloID  pgtype.UUID
+}
+
+// Copia os itens do modelo para a pasta (retrato, cenário 26); atribuir de novo não duplica (cenário 27).
+// Devolve as linhas novas: 0 = nada mudou e o evento não sai.
+func (q *Queries) AtribuirModeloBarema(ctx context.Context, arg AtribuirModeloBaremaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, atribuirModeloBarema, arg.ClienteID, arg.TenantID, arg.ModeloID)
 	if err != nil {
 		return 0, err
 	}
@@ -481,6 +540,47 @@ func (q *Queries) GravarItensModeloBarema(ctx context.Context, arg GravarItensMo
 	return err
 }
 
+const inserirAnexo = `-- name: InserirAnexo :one
+INSERT INTO anexos_cliente (tenant_id, cliente_id, nome, midia_id, origem, enviado_por, chave_idempotencia)
+SELECT c.tenant_id, c.id, $1, $2, $3, $4, $5
+FROM clientes c
+WHERE c.tenant_id = $6 AND c.id = $7 AND c.arquivado_em IS NULL
+ON CONFLICT (tenant_id, cliente_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING id, criado_em
+`
+
+type InserirAnexoParams struct {
+	Nome              string
+	MidiaID           pgtype.UUID
+	Origem            string
+	EnviadoPor        pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	TenantID          pgtype.UUID
+	ClienteID         pgtype.UUID
+}
+
+type InserirAnexoRow struct {
+	ID       pgtype.UUID
+	CriadoEm pgtype.Timestamptz
+}
+
+// Spec 031-D, cenário 29: só na pasta ativa do escritório; nenhuma linha volta se a pasta não for dele.
+// Repetir a chave na mesma pasta não insere (a chave vale por cliente): nenhuma linha volta e quem chama busca o anexo pela chave.
+func (q *Queries) InserirAnexo(ctx context.Context, arg InserirAnexoParams) (InserirAnexoRow, error) {
+	row := q.db.QueryRow(ctx, inserirAnexo,
+		arg.Nome,
+		arg.MidiaID,
+		arg.Origem,
+		arg.EnviadoPor,
+		arg.ChaveIdempotencia,
+		arg.TenantID,
+		arg.ClienteID,
+	)
+	var i InserirAnexoRow
+	err := row.Scan(&i.ID, &i.CriadoEm)
+	return i, err
+}
+
 const ligarContato = `-- name: LigarContato :one
 WITH alvo AS (
     SELECT c.id AS cliente_id, ct.id AS contato_id
@@ -510,6 +610,64 @@ func (q *Queries) LigarContato(ctx context.Context, arg LigarContatoParams) (int
 	return achados, err
 }
 
+const listarAnexos = `-- name: ListarAnexos :many
+SELECT a.id, a.nome, a.origem, a.versao, a.criado_em, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
+       a.enviado_por, coalesce(u.nome, '')::text AS enviado_por_nome
+FROM anexos_cliente a
+JOIN midias m ON m.tenant_id = a.tenant_id AND m.id = a.midia_id
+LEFT JOIN usuarios u ON u.tenant_id = a.tenant_id AND u.id = a.enviado_por
+WHERE a.tenant_id = $1 AND a.cliente_id = $2
+ORDER BY a.criado_em DESC, a.id DESC
+LIMIT 200
+`
+
+type ListarAnexosParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+}
+
+type ListarAnexosRow struct {
+	ID             pgtype.UUID
+	Nome           string
+	Origem         string
+	Versao         int32
+	CriadoEm       pgtype.Timestamptz
+	Mime           string
+	Tamanho        int64
+	EnviadoPor     pgtype.UUID
+	EnviadoPorNome string
+}
+
+func (q *Queries) ListarAnexos(ctx context.Context, arg ListarAnexosParams) ([]ListarAnexosRow, error) {
+	rows, err := q.db.Query(ctx, listarAnexos, arg.TenantID, arg.ClienteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarAnexosRow
+	for rows.Next() {
+		var i ListarAnexosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Origem,
+			&i.Versao,
+			&i.CriadoEm,
+			&i.Mime,
+			&i.Tamanho,
+			&i.EnviadoPor,
+			&i.EnviadoPorNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarClientes = `-- name: ListarClientes :many
 
 SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia,
@@ -518,6 +676,9 @@ SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia,
        (SELECT count(*) FROM clientes_contatos cc
             JOIN processos p ON p.tenant_id = cc.tenant_id AND p.contato_id = cc.contato_id
         WHERE cc.tenant_id = c.tenant_id AND cc.cliente_id = c.id)::bigint AS processos,
+       (SELECT count(*) FILTER (WHERE ib.status = 'recebido') FROM itens_barema ib
+        WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id)::bigint AS barema_recebidos,
+       (SELECT count(*) FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id)::bigint AS barema_total,
        count(*) OVER () AS total
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
@@ -549,18 +710,20 @@ type ListarClientesParams struct {
 }
 
 type ListarClientesRow struct {
-	ID             pgtype.UUID
-	Nome           string
-	CpfCnpj        pgtype.Text
-	Area           pgtype.Text
-	Status         string
-	Urgencia       string
-	AdvogadoID     pgtype.UUID
-	AdvogadoNome   pgtype.Text
-	EstagiarioID   pgtype.UUID
-	EstagiarioNome pgtype.Text
-	Processos      int64
-	Total          int64
+	ID              pgtype.UUID
+	Nome            string
+	CpfCnpj         pgtype.Text
+	Area            pgtype.Text
+	Status          string
+	Urgencia        string
+	AdvogadoID      pgtype.UUID
+	AdvogadoNome    pgtype.Text
+	EstagiarioID    pgtype.UUID
+	EstagiarioNome  pgtype.Text
+	Processos       int64
+	BaremaRecebidos int64
+	BaremaTotal     int64
+	Total           int64
 }
 
 // Dono: controladoria (spec 031-A). Toda query filtra tenant_id; pasta arquivada não aparece em nenhuma leitura.
@@ -597,6 +760,8 @@ func (q *Queries) ListarClientes(ctx context.Context, arg ListarClientesParams) 
 			&i.EstagiarioID,
 			&i.EstagiarioNome,
 			&i.Processos,
+			&i.BaremaRecebidos,
+			&i.BaremaTotal,
 			&i.Total,
 		); err != nil {
 			return nil, err
@@ -639,6 +804,59 @@ func (q *Queries) ListarContatosDaPasta(ctx context.Context, arg ListarContatosD
 	for rows.Next() {
 		var i ListarContatosDaPastaRow
 		if err := rows.Scan(&i.ID, &i.Nome, &i.Canal); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarItensBarema = `-- name: ListarItensBarema :many
+
+SELECT id, modelo_nome, rotulo, ordem, status, atualizado_por, atualizado_em
+FROM itens_barema
+WHERE tenant_id = $1 AND cliente_id = $2
+ORDER BY modelo_nome, ordem, id
+`
+
+type ListarItensBaremaParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+}
+
+type ListarItensBaremaRow struct {
+	ID            pgtype.UUID
+	ModeloNome    string
+	Rotulo        string
+	Ordem         int32
+	Status        string
+	AtualizadoPor pgtype.UUID
+	AtualizadoEm  pgtype.Timestamptz
+}
+
+// Barema da pasta (spec 031-C, parte 2).
+// Os itens da pasta em ordem de modelo e de item; quem chama já conferiu que a pasta é do tenant e não está arquivada.
+func (q *Queries) ListarItensBarema(ctx context.Context, arg ListarItensBaremaParams) ([]ListarItensBaremaRow, error) {
+	rows, err := q.db.Query(ctx, listarItensBarema, arg.TenantID, arg.ClienteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarItensBaremaRow
+	for rows.Next() {
+		var i ListarItensBaremaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ModeloNome,
+			&i.Rotulo,
+			&i.Ordem,
+			&i.Status,
+			&i.AtualizadoPor,
+			&i.AtualizadoEm,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -698,25 +916,137 @@ func (q *Queries) ListarModelosBarema(ctx context.Context, tenantID pgtype.UUID)
 	return items, nil
 }
 
+const marcarItemBarema = `-- name: MarcarItemBarema :one
+WITH alvo AS (
+    SELECT i.id, i.cliente_id, i.status AS antes
+    FROM itens_barema i
+    JOIN clientes c ON c.tenant_id = i.tenant_id AND c.id = i.cliente_id AND c.arquivado_em IS NULL
+    WHERE i.tenant_id = $1 AND i.id = $2
+    FOR UPDATE OF i
+), mudou AS (
+    UPDATE itens_barema SET status = $3, atualizado_por = $4, atualizado_em = now()
+    FROM alvo
+    WHERE itens_barema.tenant_id = $1 AND itens_barema.id = alvo.id AND alvo.antes <> $3
+    RETURNING itens_barema.id
+)
+SELECT alvo.cliente_id, EXISTS (SELECT 1 FROM mudou)::boolean AS mudou FROM alvo
+`
+
+type MarcarItemBaremaParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	Status    string
+	UsuarioID pgtype.UUID
+}
+
+type MarcarItemBaremaRow struct {
+	ClienteID pgtype.UUID
+	Mudou     bool
+}
+
+// Marca pendente ou recebido guardando quem marcou (cenário 28). Item de outro tenant ou de pasta arquivada
+// não volta (404). Marcar com o mesmo status não regrava e devolve mudou = false, para o evento sair só na troca.
+func (q *Queries) MarcarItemBarema(ctx context.Context, arg MarcarItemBaremaParams) (MarcarItemBaremaRow, error) {
+	row := q.db.QueryRow(ctx, marcarItemBarema,
+		arg.TenantID,
+		arg.ID,
+		arg.Status,
+		arg.UsuarioID,
+	)
+	var i MarcarItemBaremaRow
+	err := row.Scan(&i.ClienteID, &i.Mudou)
+	return i, err
+}
+
+const midiaDoAnexo = `-- name: MidiaDoAnexo :one
+SELECT midia_id FROM anexos_cliente WHERE tenant_id = $1 AND id = $2
+`
+
+type MidiaDoAnexoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) MidiaDoAnexo(ctx context.Context, arg MidiaDoAnexoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, midiaDoAnexo, arg.TenantID, arg.ID)
+	var midia_id pgtype.UUID
+	err := row.Scan(&midia_id)
+	return midia_id, err
+}
+
+const pastaAtiva = `-- name: PastaAtiva :one
+SELECT EXISTS (SELECT 1 FROM clientes WHERE tenant_id = $1 AND id = $2 AND arquivado_em IS NULL)
+`
+
+type PastaAtivaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) PastaAtiva(ctx context.Context, arg PastaAtivaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, pastaAtiva, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const renomearAnexo = `-- name: RenomearAnexo :execrows
+UPDATE anexos_cliente SET nome = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type RenomearAnexoParams struct {
+	Nome     string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Cenário 30: troca só o nome mostrado.
+func (q *Queries) RenomearAnexo(ctx context.Context, arg RenomearAnexoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renomearAnexo, arg.Nome, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const resumirClientes = `-- name: ResumirClientes :one
 SELECT count(*) AS total,
-       count(*) FILTER (WHERE status <> 'concluido') AS ativas
-FROM clientes
-WHERE tenant_id = $1 AND arquivado_em IS NULL
+       count(*) FILTER (WHERE c.status <> 'concluido') AS ativas,
+       coalesce(sum((SELECT count(*) FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id
+                     AND ib.status = 'pendente')), 0)::bigint AS documentos_pendentes
+FROM clientes c
+WHERE c.tenant_id = $1 AND c.arquivado_em IS NULL
 `
 
 type ResumirClientesRow struct {
-	Total  int64
-	Ativas int64
+	Total               int64
+	Ativas              int64
+	DocumentosPendentes int64
 }
 
-// Os números do topo numa query só (cenário 4). Documentos pendentes chegam com o barema (031-C); audiência e
-// prazo fatal, com os módulos donos.
+// Os números do topo numa query só (cenário 4): documentos pendentes = itens pendentes das pastas não arquivadas;
+// audiência e prazo fatal chegam com os módulos donos.
 func (q *Queries) ResumirClientes(ctx context.Context, tenantID pgtype.UUID) (ResumirClientesRow, error) {
 	row := q.db.QueryRow(ctx, resumirClientes, tenantID)
 	var i ResumirClientesRow
-	err := row.Scan(&i.Total, &i.Ativas)
+	err := row.Scan(&i.Total, &i.Ativas, &i.DocumentosPendentes)
 	return i, err
+}
+
+const soltarItemDoAnexo = `-- name: SoltarItemDoAnexo :exec
+UPDATE itens_barema SET anexo_id = NULL, status = 'pendente', atualizado_em = now()
+WHERE tenant_id = $1 AND anexo_id = $2
+`
+
+type SoltarItemDoAnexoParams struct {
+	TenantID pgtype.UUID
+	AnexoID  pgtype.UUID
+}
+
+// Cenário 32: item sem anexo volta a pendente (proposta aceita na spec, A DEFINIR 8).
+func (q *Queries) SoltarItemDoAnexo(ctx context.Context, arg SoltarItemDoAnexoParams) error {
+	_, err := q.db.Exec(ctx, soltarItemDoAnexo, arg.TenantID, arg.AnexoID)
+	return err
 }
 
 const verPasta = `-- name: VerPasta :one

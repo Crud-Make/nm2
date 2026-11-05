@@ -106,6 +106,45 @@ RETURNING *;
 DELETE FROM documentos_producao
 WHERE tenant_id = @tenant_id AND id = @id;
 
+-- Legislação (spec 034-B): da plataforma, sem tenant_id (lei é pública; exceção declarada na 0113). Nada de cliente.
+
+-- name: ListarNormas :many
+SELECT id, apelido, nome_oficial, area, artigos_count, carregada_em
+FROM normas_legislacao
+ORDER BY ordem, apelido;
+
+-- name: BuscarArtigos :many
+-- Até @limite artigos por texto em português (item 14): os radicais da pergunta em OU, os mais relevantes primeiro.
+-- Sem palavra que sobre depois das vazias, a consulta é vazia e não devolve nada.
+WITH q AS (
+    SELECT to_tsquery('portuguese', replace(plainto_tsquery('portuguese', @pergunta::text)::text, ' & ', ' | ')) AS consulta
+)
+SELECT a.numero, a.texto, n.apelido AS norma
+FROM artigos_legislacao a
+JOIN normas_legislacao n ON n.id = a.norma_id, q
+WHERE a.busca @@ q.consulta
+  AND (sqlc.narg(norma)::text IS NULL OR n.apelido = sqlc.narg(norma))
+ORDER BY ts_rank_cd(a.busca, q.consulta, 2 | 32) DESC, n.ordem, a.ordem
+LIMIT @limite::int;
+
+-- name: NormasParaCarregar :many
+SELECT id, apelido, url_fonte FROM normas_legislacao ORDER BY ordem, apelido;
+
+-- name: GravarArtigo :exec
+-- Repetir a carga não duplica (item 18): o mesmo artigo na mesma posição só troca o texto.
+INSERT INTO artigos_legislacao (norma_id, numero, ordem, texto)
+VALUES (@norma_id, @numero, @ordem, @texto)
+ON CONFLICT (norma_id, numero, ordem) DO UPDATE SET texto = EXCLUDED.texto;
+
+-- name: ApagarArtigosAlemDe :exec
+-- Artigo que sumiu da fonte (posição além do último lido) sai, para a contagem bater.
+DELETE FROM artigos_legislacao WHERE norma_id = @norma_id AND ordem >= @total::int;
+
+-- name: MarcarNormaCarregada :exec
+UPDATE normas_legislacao
+SET artigos_count = (SELECT count(*) FROM artigos_legislacao WHERE norma_id = @id), carregada_em = now()
+WHERE id = @id;
+
 -- Spec 049-B, "Petições produzidas" (PainelJuridico.tsx:198-205): petições finalizadas por autor, do autor ou de todos
 -- (autor nulo, admin).
 
@@ -116,3 +155,11 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND tipo = 'peticao' AND status = 'finaliz
   AND (sqlc.narg(autor_id)::uuid IS NULL OR autor_id = sqlc.narg(autor_id)::uuid)
 GROUP BY autor_id
 ORDER BY total DESC, autor_id;
+
+-- Spec 042 cenário 8 / 034 cenário 25, "Em produção" do painel de processos: peça em rascunho começada de uma
+-- movimentação. Fica aqui, no dono da tabela; o painel do `processo` recebe a contagem por função (decisão 003).
+
+-- name: ContarEmProducao :one
+SELECT count(*)::int AS total
+FROM documentos_producao
+WHERE tenant_id = sqlc.arg(tenant_id) AND status = 'rascunho' AND movimentacao_id IS NOT NULL;

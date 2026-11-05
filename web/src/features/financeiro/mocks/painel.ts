@@ -15,8 +15,19 @@ export const painelZerado: PainelFinanceiro = {
   atrasadoClientes: 0,
   agenda: [],
   serie: [],
+  meta: null,
 };
 
 export const painelVazio = http.get("*/v1/financeiro/painel", () =>
   HttpResponse.json(painelZerado),
+);
+
+// recebíveis da semana sem parcela, montados junto com o painel
+export const semanaVazia = http.get("*/v1/parcelas", () =>
+  HttpResponse.json({ itens: [], total: 0 }),
+);
+
+// nenhum comprovante a confirmar, para os testes da tela que não olham essa lista
+export const comprovantesVazios = http.get("*/v1/comprovantes", () =>
+  HttpResponse.json({ itens: [] }),
 );

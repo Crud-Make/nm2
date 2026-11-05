@@ -24,6 +24,7 @@ function montar() {
 
 const painel: PainelFinanceiro = {
   periodo: "mensal",
+  meta: null,
   inicio: "2026-11-01",
   fim: "2026-11-30",
   recebidoCentavos: 150000,
@@ -54,6 +55,7 @@ function responder(corpo: PainelFinanceiro, periodos: string[] = []) {
       periodos.push(new URL(request.url).searchParams.get("periodo") ?? "");
       return HttpResponse.json(corpo);
     }),
+    http.get("*/v1/parcelas", () => HttpResponse.json({ itens: [], total: 0 })),
   );
 }
 

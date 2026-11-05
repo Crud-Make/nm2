@@ -17,11 +17,13 @@ import (
 // Detalhe é o cabeçalho e a aba Preparação (schema AudienciaDetalhe).
 type Detalhe struct {
 	Audiencia
-	Tribunal       string `json:"tribunal,omitempty"`
-	Vara           string `json:"vara,omitempty"`
-	Sistema        string `json:"sistema,omitempty"`
-	PosicaoCliente string `json:"posicaoCliente,omitempty"`
-	Barema         []Item `json:"barema"`
+	Tribunal       string       `json:"tribunal,omitempty"`
+	Vara           string       `json:"vara,omitempty"`
+	Sistema        string       `json:"sistema,omitempty"`
+	PosicaoCliente string       `json:"posicaoCliente,omitempty"`
+	Barema         []Item       `json:"barema"`
+	Acordo         Acordo       `json:"acordo"`
+	PosAudiencia   PosAudiencia `json:"posAudiencia"`
 }
 
 // Item é um passo do barema (schema ItemBaremaAudiencia).
@@ -60,6 +62,9 @@ func Ver(ctx context.Context, b Banco, tenantID, id pgtype.UUID) (Detalhe, error
 		}.audiencia(time.Now()),
 		Tribunal: l.Tribunal.String, Vara: l.Vara.String, Sistema: l.Sistema.String, PosicaoCliente: l.PosicaoCliente.String,
 		Barema: make([]Item, 0, len(itens)),
+		Acordo: Acordo{ptrBool(l.PossuiPropostaAcordo), ptrBool(l.ClienteAutorizaNegociacao), l.ValorMinimoAcordo,
+			l.ValorMaximoAcordo, ptrTexto(l.ObservacoesAcordo)},
+		PosAudiencia: posAudiencia(l.Resultado, l.HouveAcordo, l.ProximaProvidencia, l.PrazoProximaProvidencia, l.ObservacoesPos),
 	}
 	for _, i := range itens {
 		d.Barema = append(d.Barema, item(db.VerItemBaremaRow(i)))

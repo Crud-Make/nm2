@@ -71,6 +71,75 @@ func (q *Queries) AbrirDireta(ctx context.Context, arg AbrirDiretaParams) (Abrir
 	return i, err
 }
 
+const anexoDoParticipante = `-- name: AnexoDoParticipante :one
+SELECT a.caminho FROM chat_anexos a
+JOIN chat_mensagens m ON m.tenant_id = a.tenant_id AND m.id = a.mensagem_id
+JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = $1
+WHERE a.tenant_id = $2 AND a.id = $3
+`
+
+type AnexoDoParticipanteParams struct {
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+// Baixar anexo: só quem participa da conversa da mensagem acha a linha; de fora ou de outro tenant, 404.
+func (q *Queries) AnexoDoParticipante(ctx context.Context, arg AnexoDoParticipanteParams) (string, error) {
+	row := q.db.QueryRow(ctx, anexoDoParticipante, arg.UsuarioID, arg.TenantID, arg.ID)
+	var caminho string
+	err := row.Scan(&caminho)
+	return caminho, err
+}
+
+const anexosDasMensagens = `-- name: AnexosDasMensagens :many
+SELECT id, mensagem_id, nome_arquivo, mime, tamanho, duracao_segundos FROM chat_anexos
+WHERE tenant_id = $1 AND mensagem_id = ANY($2::uuid[])
+ORDER BY mensagem_id, criado_em, id
+`
+
+type AnexosDasMensagensParams struct {
+	TenantID  pgtype.UUID
+	Mensagens []pgtype.UUID
+}
+
+type AnexosDasMensagensRow struct {
+	ID              pgtype.UUID
+	MensagemID      pgtype.UUID
+	NomeArquivo     string
+	Mime            string
+	Tamanho         int64
+	DuracaoSegundos pgtype.Int4
+}
+
+// Os anexos da página de mensagens numa consulta só, pelo índice (tenant_id, mensagem_id).
+func (q *Queries) AnexosDasMensagens(ctx context.Context, arg AnexosDasMensagensParams) ([]AnexosDasMensagensRow, error) {
+	rows, err := q.db.Query(ctx, anexosDasMensagens, arg.TenantID, arg.Mensagens)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AnexosDasMensagensRow
+	for rows.Next() {
+		var i AnexosDasMensagensRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MensagemID,
+			&i.NomeArquivo,
+			&i.Mime,
+			&i.Tamanho,
+			&i.DuracaoSegundos,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const arquivarConversa = `-- name: ArquivarConversa :exec
 UPDATE chat_conversas SET arquivada_em = coalesce(arquivada_em, now()), atualizada_em = now()
 WHERE tenant_id = $1 AND id = $2
@@ -104,9 +173,56 @@ func (q *Queries) Avisar(ctx context.Context, arg AvisarParams) error {
 	return err
 }
 
+const capaDaConversa = `-- name: CapaDaConversa :one
+SELECT c.tipo, c.capa_midia FROM chat_conversas c
+JOIN chat_participantes p ON p.tenant_id = c.tenant_id AND p.conversa_id = c.id AND p.usuario_id = $1
+WHERE c.tenant_id = $2 AND c.id = $3
+FOR UPDATE OF c
+`
+
+type CapaDaConversaParams struct {
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+type CapaDaConversaRow struct {
+	Tipo      string
+	CapaMidia pgtype.Text
+}
+
+// Itens 8 e 9: a capa de uma conversa em que o usuário participa; de outro tenant ou de fora, nenhuma linha (404).
+// O FOR UPDATE segura a linha até o commit: duas trocas ao mesmo tempo não deixam a capa velha sem dono.
+func (q *Queries) CapaDaConversa(ctx context.Context, arg CapaDaConversaParams) (CapaDaConversaRow, error) {
+	row := q.db.QueryRow(ctx, capaDaConversa, arg.UsuarioID, arg.TenantID, arg.ID)
+	var i CapaDaConversaRow
+	err := row.Scan(&i.Tipo, &i.CapaMidia)
+	return i, err
+}
+
+const conversaDaMensagem = `-- name: ConversaDaMensagem :one
+SELECT m.conversa_id FROM chat_mensagens m
+JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = $1
+WHERE m.tenant_id = $2 AND m.id = $3
+`
+
+type ConversaDaMensagemParams struct {
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+// Item 14: a mensagem só é achada por quem participa da conversa dela; de outro tenant ou de fora, nenhuma linha (404).
+func (q *Queries) ConversaDaMensagem(ctx context.Context, arg ConversaDaMensagemParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, conversaDaMensagem, arg.UsuarioID, arg.TenantID, arg.ID)
+	var conversa_id pgtype.UUID
+	err := row.Scan(&conversa_id)
+	return conversa_id, err
+}
+
 const conversasDoUsuario = `-- name: ConversasDoUsuario :many
 SELECT c.id, c.tipo, c.nome, c.descricao, c.publico, c.prioridade, c.cliente_id, c.processo_id, c.encerra_em,
-       c.criada_em, c.atualizada_em, p.silenciado, p.admin,
+       c.criada_em, c.atualizada_em, p.silenciado, p.admin, (c.capa_midia IS NOT NULL)::boolean AS tem_capa,
        (c.arquivada_em IS NOT NULL OR coalesce(c.encerra_em <= now(), false))::boolean AS arquivada,
        o.usuario_id AS outro_usuario_id,
        n.nao_lidas,
@@ -157,6 +273,7 @@ type ConversasDoUsuarioRow struct {
 	AtualizadaEm   pgtype.Timestamptz
 	Silenciado     bool
 	Admin          bool
+	TemCapa        bool
 	Arquivada      bool
 	OutroUsuarioID pgtype.UUID
 	NaoLidas       int64
@@ -193,6 +310,7 @@ func (q *Queries) ConversasDoUsuario(ctx context.Context, arg ConversasDoUsuario
 			&i.AtualizadaEm,
 			&i.Silenciado,
 			&i.Admin,
+			&i.TemCapa,
 			&i.Arquivada,
 			&i.OutroUsuarioID,
 			&i.NaoLidas,
@@ -251,10 +369,56 @@ func (q *Queries) CriarConversa(ctx context.Context, arg CriarConversaParams) (p
 	return id, err
 }
 
+const gravarAnexo = `-- name: GravarAnexo :exec
+INSERT INTO chat_anexos (tenant_id, mensagem_id, caminho, nome_arquivo, mime, tamanho, duracao_segundos, sha256)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type GravarAnexoParams struct {
+	TenantID        pgtype.UUID
+	MensagemID      pgtype.UUID
+	Caminho         string
+	NomeArquivo     string
+	Mime            string
+	Tamanho         int64
+	DuracaoSegundos pgtype.Int4
+	Sha256          string
+}
+
+// Item 12: o arquivo fica no midia (caminho = id da mídia avulsa); aqui só os metadados, na transação da mensagem.
+func (q *Queries) GravarAnexo(ctx context.Context, arg GravarAnexoParams) error {
+	_, err := q.db.Exec(ctx, gravarAnexo,
+		arg.TenantID,
+		arg.MensagemID,
+		arg.Caminho,
+		arg.NomeArquivo,
+		arg.Mime,
+		arg.Tamanho,
+		arg.DuracaoSegundos,
+		arg.Sha256,
+	)
+	return err
+}
+
+const gravarCapa = `-- name: GravarCapa :exec
+UPDATE chat_conversas SET capa_midia = $1, atualizada_em = now() WHERE tenant_id = $2 AND id = $3
+`
+
+type GravarCapaParams struct {
+	CapaMidia pgtype.Text
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+func (q *Queries) GravarCapa(ctx context.Context, arg GravarCapaParams) error {
+	_, err := q.db.Exec(ctx, gravarCapa, arg.CapaMidia, arg.TenantID, arg.ID)
+	return err
+}
+
 const gravarMensagem = `-- name: GravarMensagem :one
 INSERT INTO chat_mensagens (tenant_id, conversa_id, autor_id, texto, tipo, resposta_a_id, mencionados, id_cliente)
-VALUES ($1, $2, $3, $4, 'texto', $5, $6::uuid[],
-        $7)
+VALUES ($1, $2, $3, $4, $5, $6, $7::uuid[],
+        $8)
 ON CONFLICT (tenant_id, autor_id, id_cliente) DO UPDATE SET id_cliente = EXCLUDED.id_cliente
 RETURNING id, conversa_id, (xmax = 0)::boolean AS criada
 `
@@ -264,6 +428,7 @@ type GravarMensagemParams struct {
 	ConversaID  pgtype.UUID
 	AutorID     pgtype.UUID
 	Texto       string
+	Tipo        string
 	RespostaAID pgtype.UUID
 	Mencionados []pgtype.UUID
 	IDCliente   pgtype.UUID
@@ -282,6 +447,7 @@ func (q *Queries) GravarMensagem(ctx context.Context, arg GravarMensagemParams) 
 		arg.ConversaID,
 		arg.AutorID,
 		arg.Texto,
+		arg.Tipo,
 		arg.RespostaAID,
 		arg.Mencionados,
 		arg.IDCliente,
@@ -472,6 +638,72 @@ func (q *Queries) ParticipantesDaConversa(ctx context.Context, arg Participantes
 	return items, nil
 }
 
+const reacoesDasMensagens = `-- name: ReacoesDasMensagens :many
+SELECT mensagem_id, emoji, array_agg(usuario_id ORDER BY criada_em, usuario_id)::uuid[] AS usuarios
+FROM chat_reacoes
+WHERE tenant_id = $1 AND mensagem_id = ANY($2::uuid[])
+GROUP BY mensagem_id, emoji
+ORDER BY mensagem_id, min(criada_em), emoji
+`
+
+type ReacoesDasMensagensParams struct {
+	TenantID  pgtype.UUID
+	Mensagens []pgtype.UUID
+}
+
+type ReacoesDasMensagensRow struct {
+	MensagemID pgtype.UUID
+	Emoji      string
+	Usuarios   []pgtype.UUID
+}
+
+// As reações da página de mensagens, por emoji na ordem da primeira; quem reagiu na ordem em que reagiu.
+func (q *Queries) ReacoesDasMensagens(ctx context.Context, arg ReacoesDasMensagensParams) ([]ReacoesDasMensagensRow, error) {
+	rows, err := q.db.Query(ctx, reacoesDasMensagens, arg.TenantID, arg.Mensagens)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReacoesDasMensagensRow
+	for rows.Next() {
+		var i ReacoesDasMensagensRow
+		if err := rows.Scan(&i.MensagemID, &i.Emoji, &i.Usuarios); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reagir = `-- name: Reagir :execrows
+INSERT INTO chat_reacoes (tenant_id, mensagem_id, usuario_id, emoji) VALUES ($1, $2, $3, $4)
+ON CONFLICT DO NOTHING
+`
+
+type ReagirParams struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+	UsuarioID  pgtype.UUID
+	Emoji      string
+}
+
+// Item 14: uma por pessoa, emoji e mensagem (PK da 0081); repetir não grava de novo (PUT idempotente).
+func (q *Queries) Reagir(ctx context.Context, arg ReagirParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reagir,
+		arg.TenantID,
+		arg.MensagemID,
+		arg.UsuarioID,
+		arg.Emoji,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const sairDaConversa = `-- name: SairDaConversa :execrows
 DELETE FROM chat_participantes WHERE tenant_id = $1 AND conversa_id = $2 AND usuario_id = $3
 `
@@ -550,6 +782,31 @@ func (q *Queries) TipoDaConversa(ctx context.Context, arg TipoDaConversaParams) 
 	var tipo string
 	err := row.Scan(&tipo)
 	return tipo, err
+}
+
+const tirarReacao = `-- name: TirarReacao :execrows
+DELETE FROM chat_reacoes
+WHERE tenant_id = $1 AND mensagem_id = $2 AND usuario_id = $3 AND emoji = $4
+`
+
+type TirarReacaoParams struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+	UsuarioID  pgtype.UUID
+	Emoji      string
+}
+
+func (q *Queries) TirarReacao(ctx context.Context, arg TirarReacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, tirarReacao,
+		arg.TenantID,
+		arg.MensagemID,
+		arg.UsuarioID,
+		arg.Emoji,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const tocarConversa = `-- name: TocarConversa :exec

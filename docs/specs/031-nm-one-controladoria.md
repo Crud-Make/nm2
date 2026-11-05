@@ -158,7 +158,7 @@ Rotas novas em `contrato/openapi.yaml`, todas `x-auth: sessao`, `x-tenant: sessa
 | Ligar/desligar contato | `PUT`/`DELETE /v1/clientes/{id}/contatos/{contatoId}` | `lead_id` | B |
 | Modelos de barema | `GET`/`POST /v1/modelos-barema`, `PATCH`/`DELETE /v1/modelos-barema/{id}` (`x-papel: admin` na escrita) | `useBaremaTemplates` e mutações | C |
 | Barema da pasta | `GET /v1/clientes/{id}/barema`, `POST /v1/clientes/{id}/barema` (modelo) | `useClienteBarema`, `useAtribuirBarema` | C |
-| Marcar item | `PATCH /v1/itens-barema/{id}` (`x-agente`) | `useToggleBaremaItem` | C |
+| Marcar item | `PATCH /v1/itens-barema/{id}` (sem agente: `x-agente: nao`, decisão do Thiago em 04/11) | `useToggleBaremaItem` | C |
 | Anexos | `GET`/`POST /v1/clientes/{id}/anexos` (multipart, opcional `itemBaremaId`), `PATCH`/`DELETE /v1/anexos-cliente/{id}`, `GET /v1/anexos-cliente/{id}/arquivo` | `useClienteAnexos`, `useGuardarDocumento`, bucket `cliente-anexos` | D |
 | Processos do cliente | `GET /v1/processos?cliente={id}` (filtro novo na rota da 026) | `useProcessos` + filtro na tela | E |
 
@@ -225,3 +225,9 @@ Pastas com barema 100% por semana e tempo entre criar a pasta e o último item r
 11. Aviso de edição simultânea (46) → **proposta:** não.
 12. Chat da pasta (Fora do escopo) → **proposta:** próximo módulo, logo depois.
 13. Ferramentas do agente (Contrato) → **proposta:** criar pasta e marcar item sim; mudar status não.
+
+
+## Decisões de 05/11/2026 (Thiago: "segue com as propostas padrão nas decisões")
+
+- **Aba Agenda da pasta (031-E):** sem endpoint novo de compromissos: `GET /v1/tarefas` e `GET /v1/audiencias` ganham o filtro `cliente=<id da pasta>` e a aba junta as duas listas em ordem de data.
+- **Guardar e marcar (031-D, cenários 32 e 33):** o `POST /v1/clientes/{id}/anexos` aceita `itemBaremaId` opcional e o item guarda o `anexoId`; apagar o anexo volta o item a pendente.

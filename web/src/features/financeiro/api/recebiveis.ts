@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
@@ -24,6 +24,42 @@ export function useAbertasDoDia(dia: string | null) {
           },
         }),
         "listar os clientes do dia",
+      ),
+  });
+}
+
+// abertas e pagas que vencem de segunda a domingo (spec 038, critério 15);
+// sem `situacao` o servidor já deixa a cancelada fora (api/internal/financeiro/queries.sql)
+export function useRecebiveisDaSemana(segunda: string, domingo: string) {
+  return useQuery({
+    queryKey: ["financeiro", "recebiveis-da-semana", segunda] as const,
+    // o contrato pagina de 50 em 50; os totais da semana precisam de todas as páginas
+    queryFn: async () => {
+      const itens: Recebivel[] = [];
+      for (let pagina = 1; ; pagina++) {
+        const r = exigir(
+          await cliente.GET("/v1/parcelas", {
+            params: { query: { venceDe: segunda, venceAte: domingo, pagina } },
+          }),
+          "listar os recebíveis da semana",
+        );
+        itens.push(...r.itens);
+        if (r.itens.length === 0 || itens.length >= r.total) return { itens, total: r.total };
+      }
+    },
+  });
+}
+
+// o PDF é gerado no servidor (api/internal/financeiro/recebiveis_pdf.go)
+export function useBaixarRecebiveisPdf() {
+  return useMutation({
+    mutationFn: async ({ segunda, domingo }: { segunda: string; domingo: string }) =>
+      exigir(
+        await cliente.GET("/v1/parcelas/pdf", {
+          params: { query: { venceDe: segunda, venceAte: domingo } },
+          parseAs: "blob",
+        }),
+        "baixar o PDF dos recebíveis",
       ),
   });
 }

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { PastaDaCarteira } from "../api/clientes";
 import { AREAS, formatarDocumento, iniciais } from "../estilos";
 import { Icone } from "./icones";
+import { ProximaProvidencia } from "./proxima-providencia";
 import { TrocaDeStatus } from "./troca-de-status";
 
 // o nome abre a pasta (031-B)
@@ -95,6 +96,7 @@ export function LinhaDaPasta({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: Re
         )}
       </span>
       <span className="flex-1 lg:hidden" />
+      <ProximaProvidencia pasta={pasta} />
       <ChipDocumentos />
       <Responsaveis pasta={pasta} />
       <span className="shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">

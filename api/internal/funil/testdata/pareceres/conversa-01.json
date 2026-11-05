@@ -1,0 +1,16 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "Boa tarde, minha aposentadoria foi negada pelo INSS, o que eu faço?"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Boa tarde! Sinto muito. A senhora tem a carta de indeferimento?"
+  },
+  {
+   "direcao": "entrada",
+   "texto": "Tenho sim, chegou semana passada."
+  }
+ ]
+}

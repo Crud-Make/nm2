@@ -20,6 +20,7 @@ interface Opcoes {
   aoSair?: () => void;
   tema?: Tema;
   aoMudarTema?: (tema: Tema) => void;
+  contadores?: Partial<Record<string, number>>;
 }
 
 function montar({
@@ -29,6 +30,7 @@ function montar({
   aoSair = () => {},
   tema = "claro",
   aoMudarTema = () => {},
+  contadores,
 }: Opcoes = {}) {
   const raiz = createRootRoute({
     component: () => (
@@ -45,6 +47,7 @@ function montar({
           aoMudarTema={aoMudarTema}
           aoSair={aoSair}
           saindo={false}
+          contadores={contadores}
         />
         <Outlet />
       </>
@@ -85,6 +88,24 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("Selo de não lidas do Chat (spec 041, item 27)", () => {
+  it("mostra as não lidas no Chat e esconde o selo sem nenhuma", async () => {
+    localStorage.setItem(CHAVE_AMBIENTE, "empresarial");
+    montar({ contadores: { chat: 3 } });
+    const chat = await screen.findByRole("link", { name: "Chat, 3 mensagens novas" });
+    expect(chat.textContent).toContain("3");
+    cleanup();
+    montar({ contadores: { chat: 120 } });
+    expect(
+      await screen.findByRole("link", { name: "Chat, mais de 99 mensagens novas" }),
+    ).toBeTruthy();
+    expect(screen.getByText("99+")).toBeTruthy();
+    cleanup();
+    montar({ contadores: { chat: 0 } });
+    expect(await screen.findByRole("link", { name: "Chat" })).toBeTruthy();
+  });
+});
+
 describe("Menu lateral do NM ONE", () => {
   it("mostra a marca, o Jurídico e os blocos com tela", async () => {
     montar();
@@ -106,6 +127,7 @@ describe("Menu lateral do NM ONE", () => {
     expect(screen.getByRole("button", { name: "Mudar para o tema escuro" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Conexões" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Funil de Vendas" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Recebimentos" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Equipe" })).toBeNull();
     for (const nome of escondidos) expect(screen.queryByText(nome)).toBeNull();
   });
@@ -119,6 +141,7 @@ describe("Menu lateral do NM ONE", () => {
     expect(screen.getByRole("link", { name: "Funil de Vendas" })).toBeTruthy();
     expect(screen.getByText("Comercial")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Financeiro" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Recebimentos" })).toBeNull();
     expect(screen.getByRole("link", { name: "Chat" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Equipe" })).toBeTruthy();
     expect(screen.getByText("Gestão")).toBeTruthy();

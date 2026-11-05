@@ -1,0 +1,16 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "Me aposentei por invalidez e me chamaram pra pente fino"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Olá! Quando é a perícia?"
+  },
+  {
+   "direcao": "entrada",
+   "texto": "Dia 20 do mês que vem, to com medo de perder."
+  }
+ ]
+}

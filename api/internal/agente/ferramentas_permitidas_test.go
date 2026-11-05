@@ -14,6 +14,7 @@ var permitidasNoTurno = []string{
 	"agendar_retorno", "remarcar_retorno", "cancelar_retorno",
 	"consultar_equipe", "atualizar_consulta", "fechar_consulta",
 	"cadastrar_candidato", "agendar_entrevista", "convidar_para_entrevista", "gerar_link_agendamento",
+	"consultar_parcelas",
 	"consultar_conhecimento", "trocar_de_agente",
 }
 

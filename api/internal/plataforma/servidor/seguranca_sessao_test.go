@@ -2,15 +2,19 @@ package servidor
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/argon2"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
@@ -119,6 +123,11 @@ func criarLogado(t *testing.T, pool *pgxpool.Pool, h http.Handler, papel sessao.
 	if err := usuario.Criar(t.Context(), pool, tenantID, novo); err != nil {
 		t.Fatal(err)
 	}
+	// Hash barato no lugar do de produção: o login lê os parâmetros do próprio hash, e o argon2 de 19 MiB sob -race
+	// em cada login do gate pesava a maior parte do tempo do pacote.
+	if _, err := pool.Exec(t.Context(), "UPDATE usuarios SET senha_hash = $1 WHERE email = $2", hashBaratoDoGate(), u.email); err != nil {
+		t.Fatal(err)
+	}
 	u.cookie = logar(t, h, u.email)
 	return u
 }
@@ -147,3 +156,11 @@ func pedirCom(t *testing.T, h http.Handler, op operacao, cookie *http.Cookie, co
 	h.ServeHTTP(resp, req)
 	return resp
 }
+
+// hashBaratoDoGate é o hash da senhaDoGate em argon2id com o custo mínimo (8 KiB, 1 iteração), no formato PHC.
+var hashBaratoDoGate = sync.OnceValue(func() string {
+	sal := []byte("sal-fixo-do-gate")
+	chave := argon2.IDKey([]byte(senhaDoGate), sal, 1, 8, 1, 32)
+	b64 := base64.RawStdEncoding
+	return fmt.Sprintf("$argon2id$v=%d$m=8,t=1,p=1$%s$%s", argon2.Version, b64.EncodeToString(sal), b64.EncodeToString(chave))
+})

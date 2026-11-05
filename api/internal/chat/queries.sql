@@ -3,7 +3,7 @@
 -- Não lidas contadas no banco, por conversa e sem janela: mensagens de outra pessoa depois da minha ultima_leitura_em.
 -- Grupo passado do encerra_em conta como arquivado, sem job e sem escrita.
 SELECT c.id, c.tipo, c.nome, c.descricao, c.publico, c.prioridade, c.cliente_id, c.processo_id, c.encerra_em,
-       c.criada_em, c.atualizada_em, p.silenciado, p.admin,
+       c.criada_em, c.atualizada_em, p.silenciado, p.admin, (c.capa_midia IS NOT NULL)::boolean AS tem_capa,
        (c.arquivada_em IS NOT NULL OR coalesce(c.encerra_em <= now(), false))::boolean AS arquivada,
        o.usuario_id AS outro_usuario_id,
        n.nao_lidas,
@@ -83,7 +83,7 @@ ON CONFLICT DO NOTHING;
 -- name: GravarMensagem :one
 -- Repetição: o mesmo (autor, id_cliente) devolve a mensagem já gravada; criada separa a nova (cenário "Repetição").
 INSERT INTO chat_mensagens (tenant_id, conversa_id, autor_id, texto, tipo, resposta_a_id, mencionados, id_cliente)
-VALUES (@tenant_id, @conversa_id, @autor_id, @texto, 'texto', sqlc.narg(resposta_a_id), @mencionados::uuid[],
+VALUES (@tenant_id, @conversa_id, @autor_id, @texto, @tipo, sqlc.narg(resposta_a_id), @mencionados::uuid[],
         @id_cliente)
 ON CONFLICT (tenant_id, autor_id, id_cliente) DO UPDATE SET id_cliente = EXCLUDED.id_cliente
 RETURNING id, conversa_id, (xmax = 0)::boolean AS criada;
@@ -147,3 +147,55 @@ INSERT INTO chat_conversas (tenant_id, tipo, nome, descricao, cliente_id, da_pas
 VALUES (@tenant_id, 'grupo', @nome, @descricao, @cliente_id, true, @criado_por)
 ON CONFLICT (tenant_id, cliente_id) WHERE da_pasta DO UPDATE SET da_pasta = EXCLUDED.da_pasta
 RETURNING id, (xmax = 0)::boolean AS criada;
+
+-- name: ConversaDaMensagem :one
+-- Item 14: a mensagem só é achada por quem participa da conversa dela; de outro tenant ou de fora, nenhuma linha (404).
+SELECT m.conversa_id FROM chat_mensagens m
+JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = @usuario_id
+WHERE m.tenant_id = @tenant_id AND m.id = @id;
+
+-- name: Reagir :execrows
+-- Item 14: uma por pessoa, emoji e mensagem (PK da 0081); repetir não grava de novo (PUT idempotente).
+INSERT INTO chat_reacoes (tenant_id, mensagem_id, usuario_id, emoji) VALUES (@tenant_id, @mensagem_id, @usuario_id, @emoji)
+ON CONFLICT DO NOTHING;
+
+-- name: TirarReacao :execrows
+DELETE FROM chat_reacoes
+WHERE tenant_id = @tenant_id AND mensagem_id = @mensagem_id AND usuario_id = @usuario_id AND emoji = @emoji;
+
+-- name: ReacoesDasMensagens :many
+-- As reações da página de mensagens, por emoji na ordem da primeira; quem reagiu na ordem em que reagiu.
+SELECT mensagem_id, emoji, array_agg(usuario_id ORDER BY criada_em, usuario_id)::uuid[] AS usuarios
+FROM chat_reacoes
+WHERE tenant_id = @tenant_id AND mensagem_id = ANY(@mensagens::uuid[])
+GROUP BY mensagem_id, emoji
+ORDER BY mensagem_id, min(criada_em), emoji;
+
+-- name: CapaDaConversa :one
+-- Itens 8 e 9: a capa de uma conversa em que o usuário participa; de outro tenant ou de fora, nenhuma linha (404).
+-- O FOR UPDATE segura a linha até o commit: duas trocas ao mesmo tempo não deixam a capa velha sem dono.
+SELECT c.tipo, c.capa_midia FROM chat_conversas c
+JOIN chat_participantes p ON p.tenant_id = c.tenant_id AND p.conversa_id = c.id AND p.usuario_id = @usuario_id
+WHERE c.tenant_id = @tenant_id AND c.id = @id
+FOR UPDATE OF c;
+
+-- name: GravarCapa :exec
+UPDATE chat_conversas SET capa_midia = @capa_midia, atualizada_em = now() WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: GravarAnexo :exec
+-- Item 12: o arquivo fica no midia (caminho = id da mídia avulsa); aqui só os metadados, na transação da mensagem.
+INSERT INTO chat_anexos (tenant_id, mensagem_id, caminho, nome_arquivo, mime, tamanho, duracao_segundos, sha256)
+VALUES (@tenant_id, @mensagem_id, @caminho, @nome_arquivo, @mime, @tamanho, sqlc.narg(duracao_segundos), @sha256);
+
+-- name: AnexosDasMensagens :many
+-- Os anexos da página de mensagens numa consulta só, pelo índice (tenant_id, mensagem_id).
+SELECT id, mensagem_id, nome_arquivo, mime, tamanho, duracao_segundos FROM chat_anexos
+WHERE tenant_id = @tenant_id AND mensagem_id = ANY(@mensagens::uuid[])
+ORDER BY mensagem_id, criado_em, id;
+
+-- name: AnexoDoParticipante :one
+-- Baixar anexo: só quem participa da conversa da mensagem acha a linha; de fora ou de outro tenant, 404.
+SELECT a.caminho FROM chat_anexos a
+JOIN chat_mensagens m ON m.tenant_id = a.tenant_id AND m.id = a.mensagem_id
+JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = @usuario_id
+WHERE a.tenant_id = @tenant_id AND a.id = @id;

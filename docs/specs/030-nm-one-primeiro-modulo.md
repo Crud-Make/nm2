@@ -121,3 +121,8 @@ Aceitas as propostas padrão:
 4. **Agente de `/settings`:** mapeamento proposto para `/v1/agentes` aprovado (item 19), a ser confirmado campo a campo antes do código.
 5. **Template da janela de 24 horas:** fica fora deste módulo (item 12).
 6. **`CustosPlataforma`, `ConsumoDaIA`, `WavoipSettings` e `IntegrationSettings`:** fora desta fase.
+
+
+## Decisões de 05/11/2026 (Thiago: "segue com as propostas padrão nas decisões")
+
+- **Conectar número novo (item 16):** cadastro manual primeiro: o admin informa o id da conta WhatsApp Business (WABA), o id do número e o token de sistema; o servidor confere na Graph API antes de gravar e grava o token cifrado (`plataforma/cifra`). O Embedded Signup fica para depois, porque exige configurar o app da Meta como Tech Provider. Registrar o número na Meta continua só com o ok do Thiago.

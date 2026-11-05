@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 
+import type { ContatoTestemunha, Testemunha } from "../api/testemunhas";
 import type { AudienciaDaLista, AudienciaDetalhe } from "../rotulos";
 
 // exemplos dos testes; nomes com cara de exemplo (rules/telas.md)
@@ -19,6 +20,20 @@ export const audienciaDeExemplo: AudienciaDaLista = {
 
 export const detalheDeExemplo: AudienciaDetalhe = {
   ...audienciaDeExemplo,
+  acordo: {
+    possuiProposta: null,
+    clienteAutorizaNegociacao: null,
+    valorMinimo: null,
+    valorMaximo: null,
+    observacoes: null,
+  },
+  posAudiencia: {
+    resultado: null,
+    houveAcordo: null,
+    proximaProvidencia: null,
+    prazoProximaProvidencia: null,
+    observacoes: null,
+  },
   barema: [
     {
       id: "0192b6a0-0000-7000-8000-0000000000b1",
@@ -86,3 +101,21 @@ export function handlersBasicos(itens: AudienciaDaLista[] = [audienciaDeExemplo]
     ),
   ];
 }
+
+export const testemunhaDeExemplo: Testemunha = {
+  id: "0192b6a0-0000-7000-8000-0000000000d1",
+  audienciaId: audienciaDeExemplo.id,
+  nome: "Testemunha Exemplo",
+  telefone: "11900000000",
+  relacaoComCliente: "Ex-colega de trabalho",
+  status: "nao_contatada",
+  criadoEm: "2026-11-01T12:00:00Z",
+};
+
+export const contatoDeExemplo: ContatoTestemunha = {
+  id: "0192b6a0-0000-7000-8000-0000000000e1",
+  tipo: "ligacao",
+  resumo: "Atendeu e pediu retorno amanhã",
+  autor: { id: "u1", nome: "Advogada Exemplo" },
+  criadoEm: "2026-11-02T14:30:00Z",
+};

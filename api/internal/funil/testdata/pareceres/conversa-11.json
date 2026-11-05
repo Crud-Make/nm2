@@ -1,0 +1,16 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "Minha esposa é trabalhadora rural e ficou grávida, tem salário maternidade?"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Olá! Parabéns. Ela tem algum documento como agricultora?"
+  },
+  {
+   "direcao": "entrada",
+   "texto": "Tem a declaração do sindicato e o CAF."
+  }
+ ]
+}
