@@ -639,14 +639,15 @@ WHERE a.tenant_id = $1
   AND ($2::text IS NULL OR a.tipo = $2)
   AND ($3::text IS NULL OR a.status = $3)
   AND ($4::uuid IS NULL OR a.advogado_id = $4)
-  AND (NOT $5::boolean OR (a.status = 'agendada' AND a.data_hora >= now()))
-  AND (NOT $6::boolean OR b.itens_feitos < b.total_itens OR b.total_itens = 0)
-  AND ($7::timestamptz IS NULL OR a.data_hora >= $7)
-  AND ($8::timestamptz IS NULL OR a.data_hora < $8)
-  AND ($9::text IS NULL
-       OR strpos(lower(concat_ws(' ', c.nome, p.numero_cnj, a.numero_processo_manual)), lower($9)) > 0)
+  AND ($5::uuid IS NULL OR a.cliente_id = $5)
+  AND (NOT $6::boolean OR (a.status = 'agendada' AND a.data_hora >= now()))
+  AND (NOT $7::boolean OR b.itens_feitos < b.total_itens OR b.total_itens = 0)
+  AND ($8::timestamptz IS NULL OR a.data_hora >= $8)
+  AND ($9::timestamptz IS NULL OR a.data_hora < $9)
+  AND ($10::text IS NULL
+       OR strpos(lower(concat_ws(' ', c.nome, p.numero_cnj, a.numero_processo_manual)), lower($10)) > 0)
 ORDER BY a.data_hora, a.id
-LIMIT $11 OFFSET $10
+LIMIT $12 OFFSET $11
 `
 
 type ListarAudienciasParams struct {
@@ -654,6 +655,7 @@ type ListarAudienciasParams struct {
 	Tipo         pgtype.Text
 	Status       pgtype.Text
 	AdvogadoID   pgtype.UUID
+	ClienteID    pgtype.UUID
 	Proximas     bool
 	Pendencias   bool
 	De           pgtype.Timestamptz
@@ -710,6 +712,7 @@ func (q *Queries) ListarAudiencias(ctx context.Context, arg ListarAudienciasPara
 		arg.Tipo,
 		arg.Status,
 		arg.AdvogadoID,
+		arg.ClienteID,
 		arg.Proximas,
 		arg.Pendencias,
 		arg.De,

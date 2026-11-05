@@ -43,7 +43,7 @@ func Criar(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade,
 	p := db.CriarTarefaParams{
 		TenantID: quem.TenantID, Descricao: n.Descricao, ResponsavelID: n.ResponsavelID, Prioridade: n.Prioridade,
 		Prazo: n.Prazo, ClienteID: n.ClienteID, ProcessoID: n.ProcessoID, AudienciaID: n.AudienciaID,
-		MovimentacaoID: n.MovimentacaoID, Origem: OrigemPessoa, ChaveOrigem: textoOuNulo(n.Chave), CriadaPor: quem.UsuarioID,
+		MovimentacaoID: n.MovimentacaoID, TestemunhaID: n.TestemunhaID, Origem: OrigemPessoa, ChaveOrigem: textoOuNulo(n.Chave), CriadaPor: quem.UsuarioID,
 	}
 	comEvento(&p, n.Evento)
 	var id pgtype.UUID
@@ -67,6 +67,7 @@ type corpoCriar struct {
 	ProcessoID     *string `json:"processoId"`
 	AudienciaID    *string `json:"audienciaId"`
 	MovimentacaoID *string `json:"movimentacaoId"`
+	TestemunhaID   *string `json:"testemunhaId"`
 	corpoEvento
 }
 
@@ -75,7 +76,7 @@ func (c corpoCriar) nova() (Nova, int, string) {
 	n := Nova{Descricao: strings.TrimSpace(c.Descricao), Prioridade: "media"}
 	if !uuidOpcional(c.ResponsavelID, &n.ResponsavelID) || !uuidOpcional(c.ClienteID, &n.ClienteID) ||
 		!uuidOpcional(c.ProcessoID, &n.ProcessoID) || !uuidOpcional(c.AudienciaID, &n.AudienciaID) ||
-		!uuidOpcional(c.MovimentacaoID, &n.MovimentacaoID) {
+		!uuidOpcional(c.MovimentacaoID, &n.MovimentacaoID) || !uuidOpcional(c.TestemunhaID, &n.TestemunhaID) {
 		return n, http.StatusBadRequest, "Dados da tarefa inválidos"
 	}
 	if titulo := descricaoInvalida(n.Descricao); titulo != "" {

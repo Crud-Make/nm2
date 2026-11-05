@@ -60,6 +60,7 @@ func filtrosDaURL(r *http.Request) (db.ListarAudienciasParams, int32, bool) {
 	ok := utf8.RuneCountInString(f.Busca.String) <= buscaMax && (!f.Tipo.Valid || tipos[f.Tipo.String]) &&
 		(!f.Status.Valid || status[f.Status.String])
 	ok = ok && (q.Get("advogado") == "" || f.AdvogadoID.Scan(q.Get("advogado")) == nil)
+	ok = ok && (q.Get("clienteId") == "" || f.ClienteID.Scan(q.Get("clienteId")) == nil)
 	ok = ok && booleano(q.Get("proximas"), true, &f.Proximas) && booleano(q.Get("pendencias"), false, &f.Pendencias)
 	ok = ok && instante(q.Get("de"), &f.De) && instante(q.Get("ate"), &f.Ate)
 	return f, pagina, ok && inteiro(q.Get("pagina"), 1<<20, &pagina) && inteiro(q.Get("porPagina"), porPaginaMax, &f.Limite)

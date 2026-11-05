@@ -964,6 +964,7 @@ components:
         duracaoMin: { type: integer, minimum: 15, maximum: 120 }
         contatoId: { type: string, format: uuid, description: "com quem vai ser" }
         linkReuniao: { type: string }
+        testemunhaId: { type: string, format: uuid, description: "orientação da testemunha (spec 033, item 20)" }
     TipoEvento:
       type: string
       enum: [tarefa, ligacao, reuniao, compromisso, audiencia]
@@ -7245,8 +7246,9 @@ paths:
                 tipo: { $ref: "#/components/schemas/TipoEvento" }
                 inicio: { type: string, format: date-time }
                 duracaoMin: { type: integer, minimum: 15, maximum: 120, description: "padrão 30 quando há início" }
-                contatoId: { type: string, format: uuid }
+                contatoId: { type: string, format: uuid, description: "sem clienteId, a tarefa nasce na pasta do cliente do contato (spec 050)" }
                 linkReuniao: { type: string, minLength: 1, maxLength: 500 }
+                testemunhaId: { type: string, format: uuid, description: "agendar orientação (spec 033, item 20); sem audienciaId, vale a da testemunha" }
       responses:
         "201":
           description: Criada (ou a já criada com esta chave)
@@ -7255,7 +7257,7 @@ paths:
               schema: { $ref: "#/components/schemas/Tarefa" }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
-        "404": { description: "Responsável, cliente, processo, audiência, movimentação ou contato fora do escritório; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "404": { description: "Responsável, cliente, processo, audiência, movimentação, contato ou testemunha fora do escritório; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
@@ -9115,6 +9117,7 @@ paths:
         - { name: tipo, in: query, schema: { $ref: "#/components/schemas/TipoAudiencia" } }
         - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusAudiencia" } }
         - { name: advogado, in: query, schema: { type: string, format: uuid } }
+        - { name: clienteId, in: query, description: "só as da pasta do cliente (aba Agenda, spec 031-E)", schema: { type: string, format: uuid } }
         - { name: proximas, in: query, description: "só agendadas de agora em diante", schema: { type: boolean, default: true } }
         - { name: pendencias, in: query, description: "só preparo abaixo de 100%", schema: { type: boolean, default: false } }
         - { name: busca, in: query, description: "nome do cliente ou número do processo, sem diferença de maiúscula", schema: { type: string, maxLength: 100 } }
