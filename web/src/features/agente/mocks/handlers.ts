@@ -81,6 +81,17 @@ function rotasDoRascunho(ctx: Contexto) {
       alvo.ligado = ligado;
       return responder(ctx, alvo);
     }),
+    http.put("*/v1/agentes/:papel/modo-assistido", async ({ params, request }) => {
+      await delay(ctx.latencia);
+      const corpo = await request.json();
+      const alvo = achar(ctx, params.papel);
+      if (typeof corpo !== "object" || corpo === null || !("modoAssistido" in corpo)) {
+        return problema(400, "Pedido inválido");
+      }
+      if (alvo === undefined) return problema(400, "Pedido inválido");
+      alvo.modoAssistido = corpo.modoAssistido === true;
+      return responder(ctx, alvo);
+    }),
     http.put("*/v1/agentes/:papel/rascunho", async ({ params, request }) => {
       await delay(ctx.latencia);
       const corpo = corpoDoRascunho(await request.json());

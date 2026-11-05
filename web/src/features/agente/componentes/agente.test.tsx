@@ -48,6 +48,7 @@ describe("TelaDoAgente", () => {
     const nomes = screen.getAllByRole("switch").map((s) => s.getAttribute("aria-labelledby"));
     expect(nomes).toEqual([
       "papel-atendimento",
+      "modo-assistido-atendimento",
       "papel-operador",
       "papel-leitor_movimentacoes",
       "papel-aviso_cliente",
@@ -108,7 +109,8 @@ describe("TelaDoAgente", () => {
     );
     montar(false);
     expect(await screen.findByText("Ligado")).toBeTruthy();
-    expect(screen.getAllByText("Desligado")).toHaveLength(3);
+    // os 3 papéis desligados e o modo assistido do Atendimento
+    expect(screen.getAllByText("Desligado")).toHaveLength(4);
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.getByText(/Só um admin liga, desliga ou muda/)).toBeTruthy();
   });

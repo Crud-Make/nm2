@@ -67,6 +67,22 @@ export function useLigarAgente(papel: ChaveDoAgente) {
   });
 }
 
+// modo assistido: a resposta ao cliente vira rascunho para a equipe aprovar (spec 053)
+export function useModoAssistido(papel: ChaveDoAgente) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (modoAssistido: boolean) =>
+      exigir(
+        await cliente.PUT("/v1/agentes/{papel}/modo-assistido", {
+          params: { path: { papel } },
+          body: { modoAssistido },
+        }),
+        "mudar modo assistido",
+      ),
+    onSuccess: (novo) => trocarNaLista(queryClient, novo),
+  });
+}
+
 export interface Rascunho {
   instrucoes: string;
   palavras: string[];

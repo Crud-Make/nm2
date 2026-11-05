@@ -19,6 +19,7 @@ import { handlersDeMidia } from "./midias";
 import { handlersDeNotas } from "./notas";
 import { handlersDeOptOut } from "./optout";
 import { handlersDeResumo } from "./resumo";
+import { handlersDeRascunho } from "./rascunho-do-agente";
 import { handlersDeRetorno } from "./retorno";
 import { handlersDeTemplate } from "./templates";
 
@@ -186,6 +187,7 @@ export function criarHandlersDaCaixa({ eu, latencia = 0 }: Opcoes) {
     ...handlersDeNotas({ eu, latencia }),
     ...handlersDeResumo({ latencia }),
     ...handlersDeRetorno({ latencia }),
+    ...handlersDeRascunho({ latencia }),
     ...handlersDeConsulta({ consultas, conversas, eu, latencia }),
     ...handlersDeAgentes({ latencia }),
   ];
