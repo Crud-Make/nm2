@@ -115,6 +115,35 @@ describe("CobrarPeloWhatsApp com falha", () => {
     ).toBeTruthy();
   });
 
+  it("reenvio depois de 502 repete a chave; depois de 422 ou texto novo, troca", async () => {
+    previa();
+    const chaves: string[] = [];
+    const status = [502, 422, 502];
+    servidor.use(
+      http.post(COBRAR, async ({ request }) => {
+        const corpo = (await request.json()) as { chaveIdempotencia: string };
+        chaves.push(corpo.chaveIdempotencia);
+        return HttpResponse.json({ title: "falha" }, { status: status[chaves.length - 1] ?? 502 });
+      }),
+    );
+    montar();
+    const caixa = await screen.findByRole("textbox");
+    const botao = screen.getByRole("button", { name: "Enviar pelo WhatsApp" });
+    const enviar = async (n: number) => {
+      fireEvent.click(botao);
+      await vi.waitFor(() => expect(chaves).toHaveLength(n));
+      await vi.waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    };
+    await enviar(1);
+    await enviar(2);
+    expect(chaves[1]).toBe(chaves[0]);
+    await enviar(3);
+    expect(chaves[2]).not.toBe(chaves[1]);
+    fireEvent.change(caixa, { target: { value: "Outro texto" } });
+    await enviar(4);
+    expect(chaves[3]).not.toBe(chaves[2]);
+  });
+
   it("erro ao montar mostra tentar de novo", async () => {
     servidor.use(http.get(ROTA, () => HttpResponse.json({}, { status: 500 })));
     montar();

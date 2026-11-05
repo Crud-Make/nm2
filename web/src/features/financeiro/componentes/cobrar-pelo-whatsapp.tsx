@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+
+import { ErroDaApi } from "@/api/erro";
 
 import { Button } from "@/ui/button";
 import { Carregando, Esqueleto } from "@/ui/estado";
@@ -51,21 +53,28 @@ function Texto(p: { id: string; valor: string; pronto: string; mudar: (t: string
   );
 }
 
-// a chave de idempotência só muda depois de uma falha, para o reenvio não duplicar
+// a mesma chave vale para o mesmo texto: falha de rede ou 5xx pode ter chegado à Meta, então o
+// reenvio repete a chave e o servidor não duplica; só texto novo ou 4xx definitivo gera chave nova
+function falhaDefinitiva(falha: unknown) {
+  return falha instanceof ErroDaApi && falha.status >= 400 && falha.status < 500;
+}
+
 function useEnvio(parcelaId: string) {
   const cobrar = useCobrar(parcelaId);
-  const [chave, setChave] = useState(() => crypto.randomUUID());
+  const ultimo = useRef<{ texto: string; chave: string } | undefined>(undefined);
   const [erro, setErro] = useState<string>();
   const [enviada, setEnviada] = useState(false);
-  const enviar = (texto: string) => {
+  const enviar = (bruto: string) => {
+    const texto = bruto.trim();
+    if (ultimo.current?.texto !== texto) ultimo.current = { texto, chave: crypto.randomUUID() };
     setErro(undefined);
     cobrar.mutate(
-      { texto: texto.trim(), chaveIdempotencia: chave },
+      { texto, chaveIdempotencia: ultimo.current.chave },
       {
         onSuccess: () => setEnviada(true),
         onError: (falha) => {
           setErro(mensagemDoErro(falha, FALHA));
-          setChave(crypto.randomUUID());
+          if (falhaDefinitiva(falha)) ultimo.current = undefined;
         },
       },
     );
