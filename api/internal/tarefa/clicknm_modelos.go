@@ -51,8 +51,9 @@ func ListarModelos(ctx context.Context, b Transacional, tenant pgtype.UUID) ([]M
 	return modelos, nil
 }
 
-// SalvarModelo grava os status em vigor no nó como template novo; nome repetido é 422.
-func SalvarModelo(ctx context.Context, b Transacional, quem sessao.Identidade, nome, tipo string, donoID pgtype.UUID) (ModeloStatus, error) {
+// SalvarModelo grava os status em vigor no nó como template novo; nome repetido é 422 e a mesma chave (nula = sem
+// repetição protegida) devolve o template já salvo.
+func SalvarModelo(ctx context.Context, b Transacional, quem sessao.Identidade, nome, tipo string, donoID, chave pgtype.UUID) (ModeloStatus, error) {
 	nome = strings.TrimSpace(nome)
 	if nome == "" || utf8.RuneCountInString(nome) > 60 {
 		return ModeloStatus{}, ErrPedidoInvalido
@@ -68,9 +69,9 @@ func SalvarModelo(ctx context.Context, b Transacional, quem sessao.Identidade, n
 		if err != nil {
 			return fmt.Errorf("status do dono: %w", err)
 		}
-		id, err := q.CriarModeloStatus(ctx, db.CriarModeloStatusParams{TenantID: quem.TenantID, Nome: nome})
+		id, err := q.CriarModeloStatus(ctx, db.CriarModeloStatusParams{TenantID: quem.TenantID, Nome: nome, Chave: chave})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return regra422(tituloModeloRepetido)
+			return modeloRepetido(ctx, q, quem.TenantID, chave, &m)
 		}
 		if err != nil {
 			return fmt.Errorf("criar modelo: %w", err)
@@ -80,6 +81,26 @@ func SalvarModelo(ctx context.Context, b Transacional, quem sessao.Identidade, n
 		return err
 	})
 	return m, err
+}
+
+// modeloRepetido devolve em m o template que a chave já salvou; sem ele, o conflito foi o nome (422).
+func modeloRepetido(ctx context.Context, q *db.Queries, tenant, chave pgtype.UUID, m *ModeloStatus) error {
+	if !chave.Valid {
+		return regra422(tituloModeloRepetido)
+	}
+	r, err := q.ModeloPorChave(ctx, db.ModeloPorChaveParams{TenantID: tenant, Chave: chave})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return regra422(tituloModeloRepetido)
+	}
+	if err != nil {
+		return fmt.Errorf("modelo por chave: %w", err)
+	}
+	rows, err := q.StatusDoDono(ctx, db.StatusDoDonoParams{TenantID: tenant, Dono: r.ID})
+	if err != nil {
+		return fmt.Errorf("status do modelo: %w", err)
+	}
+	m.ID, m.Nome, m.Itens = r.ID.String(), r.Nome, statusDe(rows)
+	return nil
 }
 
 func copiarParaModelo(ctx context.Context, q *db.Queries, tenant, modelo pgtype.UUID, vigor []db.StatusDoDonoRow) ([]StatusLista, error) {

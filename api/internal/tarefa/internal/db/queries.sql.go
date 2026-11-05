@@ -567,9 +567,10 @@ func (q *Queries) ContarTarefasPorStatus(ctx context.Context, arg ContarTarefasP
 }
 
 const criarEspaco = `-- name: CriarEspaco :one
-INSERT INTO espacos (tenant_id, nome, cor, icone, privado, ordem, criado_por)
+INSERT INTO espacos (tenant_id, nome, cor, icone, privado, ordem, criado_por, chave_idempotencia)
 VALUES ($1, $2, coalesce($3::text, '#6b7280'), $4, $5, $6,
-        $7)
+        $7, $8)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id
 `
 
@@ -581,8 +582,10 @@ type CriarEspacoParams struct {
 	Privado   bool
 	Ordem     string
 	CriadoPor pgtype.UUID
+	Chave     pgtype.UUID
 }
 
+// Sem linha: a Idempotency-Key já criou um espaço (EspacoPorChave o devolve).
 func (q *Queries) CriarEspaco(ctx context.Context, arg CriarEspacoParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, criarEspaco,
 		arg.TenantID,
@@ -592,6 +595,7 @@ func (q *Queries) CriarEspaco(ctx context.Context, arg CriarEspacoParams) (pgtyp
 		arg.Privado,
 		arg.Ordem,
 		arg.CriadoPor,
+		arg.Chave,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -626,8 +630,10 @@ func (q *Queries) CriarEspacoPadrao(ctx context.Context, arg CriarEspacoPadraoPa
 }
 
 const criarLista = `-- name: CriarLista :one
-INSERT INTO listas (tenant_id, espaco_id, pasta_id, nome, cor, ordem)
-VALUES ($1, $2, $3, $4, coalesce($5::text, '#6b7280'), $6)
+INSERT INTO listas (tenant_id, espaco_id, pasta_id, nome, cor, ordem, chave_idempotencia)
+VALUES ($1, $2, $3, $4, coalesce($5::text, '#6b7280'), $6,
+        $7)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id
 `
 
@@ -638,9 +644,11 @@ type CriarListaParams struct {
 	Nome     string
 	Cor      pgtype.Text
 	Ordem    string
+	Chave    pgtype.UUID
 }
 
-// Pasta de outro espaço ou tenant falha na FK composta (23503).
+// Pasta de outro espaço ou tenant falha na FK composta (23503). Sem linha: a Idempotency-Key já criou uma
+// (ListaPorChave).
 func (q *Queries) CriarLista(ctx context.Context, arg CriarListaParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, criarLista,
 		arg.TenantID,
@@ -649,6 +657,7 @@ func (q *Queries) CriarLista(ctx context.Context, arg CriarListaParams) (pgtype.
 		arg.Nome,
 		arg.Cor,
 		arg.Ordem,
+		arg.Chave,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -683,20 +692,22 @@ func (q *Queries) CriarListaEntrada(ctx context.Context, arg CriarListaEntradaPa
 }
 
 const criarModeloStatus = `-- name: CriarModeloStatus :one
-INSERT INTO modelos_status (tenant_id, nome)
-VALUES ($1, $2)
-ON CONFLICT (tenant_id, nome) DO NOTHING
+INSERT INTO modelos_status (tenant_id, nome, chave_idempotencia)
+VALUES ($1, $2, $3)
+ON CONFLICT DO NOTHING
 RETURNING id
 `
 
 type CriarModeloStatusParams struct {
 	TenantID pgtype.UUID
 	Nome     string
+	Chave    pgtype.UUID
 }
 
-// Sem linha: já há template com esse nome. Os status entram pela GravarStatusDoDono com modelo_id.
+// Sem linha: já há template com esse nome ou com essa Idempotency-Key (ModeloPorChave separa os dois). Os status
+// entram pela GravarStatusDoDono com modelo_id.
 func (q *Queries) CriarModeloStatus(ctx context.Context, arg CriarModeloStatusParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, criarModeloStatus, arg.TenantID, arg.Nome)
+	row := q.db.QueryRow(ctx, criarModeloStatus, arg.TenantID, arg.Nome, arg.Chave)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -748,8 +759,9 @@ func (q *Queries) CriarObservacao(ctx context.Context, arg CriarObservacaoParams
 }
 
 const criarPasta = `-- name: CriarPasta :one
-INSERT INTO pastas (tenant_id, espaco_id, nome, cor, ordem)
-VALUES ($1, $2, $3, coalesce($4::text, '#6b7280'), $5)
+INSERT INTO pastas (tenant_id, espaco_id, nome, cor, ordem, chave_idempotencia)
+VALUES ($1, $2, $3, coalesce($4::text, '#6b7280'), $5, $6)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id
 `
 
@@ -759,9 +771,10 @@ type CriarPastaParams struct {
 	Nome     string
 	Cor      pgtype.Text
 	Ordem    string
+	Chave    pgtype.UUID
 }
 
-// Espaço de outro tenant falha na FK composta (23503).
+// Espaço de outro tenant falha na FK composta (23503). Sem linha: a Idempotency-Key já criou uma (PastaPorChave).
 func (q *Queries) CriarPasta(ctx context.Context, arg CriarPastaParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, criarPasta,
 		arg.TenantID,
@@ -769,6 +782,7 @@ func (q *Queries) CriarPasta(ctx context.Context, arg CriarPastaParams) (pgtype.
 		arg.Nome,
 		arg.Cor,
 		arg.Ordem,
+		arg.Chave,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -1047,6 +1061,22 @@ func (q *Queries) EditarTarefa(ctx context.Context, arg EditarTarefaParams) (Edi
 	return i, err
 }
 
+const espacoPorChave = `-- name: EspacoPorChave :one
+SELECT id FROM espacos WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type EspacoPorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+func (q *Queries) EspacoPorChave(ctx context.Context, arg EspacoPorChaveParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, espacoPorChave, arg.TenantID, arg.Chave)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const gravarLugarTarefa = `-- name: GravarLugarTarefa :one
 UPDATE tarefas t SET
     lista_id      = $1,
@@ -1163,6 +1193,27 @@ func (q *Queries) GravarStatusDoDono(ctx context.Context, arg GravarStatusDoDono
 		return nil, err
 	}
 	return items, nil
+}
+
+const listaPorChave = `-- name: ListaPorChave :one
+SELECT id, espaco_id FROM listas WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type ListaPorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+type ListaPorChaveRow struct {
+	ID       pgtype.UUID
+	EspacoID pgtype.UUID
+}
+
+func (q *Queries) ListaPorChave(ctx context.Context, arg ListaPorChaveParams) (ListaPorChaveRow, error) {
+	row := q.db.QueryRow(ctx, listaPorChave, arg.TenantID, arg.Chave)
+	var i ListaPorChaveRow
+	err := row.Scan(&i.ID, &i.EspacoID)
+	return i, err
 }
 
 const listarEspacosVisiveis = `-- name: ListarEspacosVisiveis :many
@@ -1693,6 +1744,27 @@ func (q *Queries) MarcarEscalada(ctx context.Context, hoje pgtype.Date) ([]Marca
 	return items, nil
 }
 
+const modeloPorChave = `-- name: ModeloPorChave :one
+SELECT id, nome FROM modelos_status WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type ModeloPorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+type ModeloPorChaveRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+func (q *Queries) ModeloPorChave(ctx context.Context, arg ModeloPorChaveParams) (ModeloPorChaveRow, error) {
+	row := q.db.QueryRow(ctx, modeloPorChave, arg.TenantID, arg.Chave)
+	var i ModeloPorChaveRow
+	err := row.Scan(&i.ID, &i.Nome)
+	return i, err
+}
+
 const moverTarefasSemListaParaEntrada = `-- name: MoverTarefasSemListaParaEntrada :execrows
 WITH l AS (
     SELECT l.id, l.espaco_id, l.pasta_id, l.status_proprios, coalesce(p.status_proprios, false) AS pasta_propria
@@ -1805,6 +1877,27 @@ func (q *Queries) NumerosDaAgenda(ctx context.Context, arg NumerosDaAgendaParams
 	)
 	var i NumerosDaAgendaRow
 	err := row.Scan(&i.Hoje, &i.ReunioesSemana, &i.Atrasadas)
+	return i, err
+}
+
+const pastaPorChave = `-- name: PastaPorChave :one
+SELECT id, espaco_id FROM pastas WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type PastaPorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+type PastaPorChaveRow struct {
+	ID       pgtype.UUID
+	EspacoID pgtype.UUID
+}
+
+func (q *Queries) PastaPorChave(ctx context.Context, arg PastaPorChaveParams) (PastaPorChaveRow, error) {
+	row := q.db.QueryRow(ctx, pastaPorChave, arg.TenantID, arg.Chave)
+	var i PastaPorChaveRow
+	err := row.Scan(&i.ID, &i.EspacoID)
 	return i, err
 }
 

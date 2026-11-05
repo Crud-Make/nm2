@@ -96,6 +96,10 @@ func listarModelosHTTP(b Transacional) http.HandlerFunc {
 
 func salvarModeloHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		chave, ok := chaveValidaOuRecusa(w, r)
+		if !ok {
+			return
+		}
 		var c struct {
 			Nome     string      `json:"nome"`
 			DonoTipo string      `json:"donoTipo"`
@@ -107,7 +111,7 @@ func salvarModeloHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
-		m, err := SalvarModelo(r.Context(), b, quem, c.Nome, c.DonoTipo, c.DonoID)
+		m, err := SalvarModelo(r.Context(), b, quem, c.Nome, c.DonoTipo, c.DonoID, chave)
 		if err != nil {
 			falharClickNM(w, r, "salvar modelo", err)
 			return

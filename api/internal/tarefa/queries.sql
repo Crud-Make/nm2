@@ -319,10 +319,15 @@ LEFT JOIN pastas p ON p.tenant_id = l.tenant_id AND p.id = l.pasta_id
 WHERE l.tenant_id = @tenant_id AND l.id = @id;
 
 -- name: CriarEspaco :one
-INSERT INTO espacos (tenant_id, nome, cor, icone, privado, ordem, criado_por)
+-- Sem linha: a Idempotency-Key já criou um espaço (EspacoPorChave o devolve).
+INSERT INTO espacos (tenant_id, nome, cor, icone, privado, ordem, criado_por, chave_idempotencia)
 VALUES (@tenant_id, @nome, coalesce(sqlc.narg(cor)::text, '#6b7280'), sqlc.narg(icone), @privado, @ordem,
-        sqlc.narg(criado_por))
+        sqlc.narg(criado_por), sqlc.narg(chave))
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id;
+
+-- name: EspacoPorChave :one
+SELECT id FROM espacos WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave;
 
 -- name: EditarEspaco :one
 -- Campo nulo = não muda; mudar_icone = true grava o ícone, mesmo nulo.
@@ -347,10 +352,14 @@ SELECT @tenant_id, @espaco_id, u FROM unnest(@usuario_ids::uuid[]) AS u
 ON CONFLICT DO NOTHING;
 
 -- name: CriarPasta :one
--- Espaço de outro tenant falha na FK composta (23503).
-INSERT INTO pastas (tenant_id, espaco_id, nome, cor, ordem)
-VALUES (@tenant_id, @espaco_id, @nome, coalesce(sqlc.narg(cor)::text, '#6b7280'), @ordem)
+-- Espaço de outro tenant falha na FK composta (23503). Sem linha: a Idempotency-Key já criou uma (PastaPorChave).
+INSERT INTO pastas (tenant_id, espaco_id, nome, cor, ordem, chave_idempotencia)
+VALUES (@tenant_id, @espaco_id, @nome, coalesce(sqlc.narg(cor)::text, '#6b7280'), @ordem, sqlc.narg(chave))
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id;
+
+-- name: PastaPorChave :one
+SELECT id, espaco_id FROM pastas WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave;
 
 -- name: EditarPasta :one
 UPDATE pastas SET
@@ -363,10 +372,16 @@ WHERE tenant_id = @tenant_id AND id = @id
 RETURNING id;
 
 -- name: CriarLista :one
--- Pasta de outro espaço ou tenant falha na FK composta (23503).
-INSERT INTO listas (tenant_id, espaco_id, pasta_id, nome, cor, ordem)
-VALUES (@tenant_id, @espaco_id, sqlc.narg(pasta_id), @nome, coalesce(sqlc.narg(cor)::text, '#6b7280'), @ordem)
+-- Pasta de outro espaço ou tenant falha na FK composta (23503). Sem linha: a Idempotency-Key já criou uma
+-- (ListaPorChave).
+INSERT INTO listas (tenant_id, espaco_id, pasta_id, nome, cor, ordem, chave_idempotencia)
+VALUES (@tenant_id, @espaco_id, sqlc.narg(pasta_id), @nome, coalesce(sqlc.narg(cor)::text, '#6b7280'), @ordem,
+        sqlc.narg(chave))
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id;
+
+-- name: ListaPorChave :one
+SELECT id, espaco_id FROM listas WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave;
 
 -- name: EditarLista :one
 -- mudar_lugar = true grava espaco_id e pasta_id (pasta nula = raiz do espaço).
@@ -532,11 +547,15 @@ WHERE m.tenant_id = @tenant_id
 ORDER BY m.de_fabrica DESC, m.nome, s.ordem, s.id;
 
 -- name: CriarModeloStatus :one
--- Sem linha: já há template com esse nome. Os status entram pela GravarStatusDoDono com modelo_id.
-INSERT INTO modelos_status (tenant_id, nome)
-VALUES (@tenant_id, @nome)
-ON CONFLICT (tenant_id, nome) DO NOTHING
+-- Sem linha: já há template com esse nome ou com essa Idempotency-Key (ModeloPorChave separa os dois). Os status
+-- entram pela GravarStatusDoDono com modelo_id.
+INSERT INTO modelos_status (tenant_id, nome, chave_idempotencia)
+VALUES (@tenant_id, @nome, sqlc.narg(chave))
+ON CONFLICT DO NOTHING
 RETURNING id;
+
+-- name: ModeloPorChave :one
+SELECT id, nome FROM modelos_status WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave;
 
 -- name: TarefasDaLista :many
 -- Página de 200 (limite do Go) de um status da lista.

@@ -145,7 +145,7 @@ func TestStatusELugarTenantANaoVeNemMexeEmB(t *testing.T) {
 	if _, err := MudarLugarPeloAgente(ctx, pool, a.tenant, tarefaB, uuidDe(t, stB["Concluído"]), pgtype.UUID{}); !errors.Is(err, ErrNaoEncontrada) {
 		t.Fatalf("o agente de A mudou a tarefa de B: %v", err)
 	}
-	if _, err := SalvarModelo(ctx, pool, a.quem(), "Copiado", noEspaco, b.espaco); !errors.Is(err, ErrNaoEncontrada) {
+	if _, err := SalvarModelo(ctx, pool, a.quem(), "Copiado", noEspaco, b.espaco, pgtype.UUID{}); !errors.Is(err, ErrNaoEncontrada) {
 		t.Fatalf("A copiou os status de B para um template: %v", err)
 	}
 	stA := statusPorNome(t, pool, a, noEspaco, a.espaco)

@@ -2,6 +2,7 @@ package tarefa
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -32,6 +33,8 @@ type corpoEspaco struct {
 	Membros        []string `json:"membros"`
 	ModeloStatusID *string  `json:"modeloStatusId"`
 	Posicao        *Posicao `json:"posicao"`
+	// Chave é a Idempotency-Key do POST (nula = sem repetição protegida).
+	Chave pgtype.UUID `json:"-"`
 }
 
 // conferirNomeCor devolve o título do 422 do nome ou da cor dados (ausentes passam).
@@ -77,7 +80,8 @@ func membrosDe(ids []string, criador pgtype.UUID) ([]pgtype.UUID, error) {
 	return saida, nil
 }
 
-// CriarEspaco cria o espaço no fim da ordem com os status do template (ausente = Simples).
+// CriarEspaco cria o espaço no fim da ordem com os status do template (ausente = Simples); a mesma chave devolve o
+// já criado sem copiar status nem avisar de novo.
 func CriarEspaco(ctx context.Context, b Transacional, quem sessao.Identidade, c corpoEspaco) (EspacoClickNM, error) {
 	var modelo pgtype.UUID
 	if c.ModeloStatusID != nil && modelo.Scan(*c.ModeloStatusID) != nil {
@@ -105,8 +109,11 @@ func gravarEspaco(ctx context.Context, q *db.Queries, quem sessao.Identidade, c 
 	}
 	id, err := q.CriarEspaco(ctx, db.CriarEspacoParams{
 		TenantID: quem.TenantID, Nome: *c.Nome, Cor: textoDe(c.Cor), Icone: textoDe(c.Icone),
-		Privado: *c.Privado, Ordem: ordem, CriadoPor: quem.UsuarioID,
+		Privado: *c.Privado, Ordem: ordem, CriadoPor: quem.UsuarioID, Chave: c.Chave,
 	})
+	if errors.Is(err, pgx.ErrNoRows) && c.Chave.Valid {
+		return q.EspacoPorChave(ctx, db.EspacoPorChaveParams{TenantID: quem.TenantID, Chave: c.Chave})
+	}
 	if err != nil {
 		return id, fmt.Errorf("criar espaço: %w", err)
 	}
@@ -140,19 +147,20 @@ func textoDe(s *string) pgtype.Text {
 	return pgtype.Text{String: *s, Valid: true}
 }
 
-// chaveValidaOuRecusa recusa com 400 a Idempotency-Key fora do formato do contrato.
-func chaveValidaOuRecusa(w http.ResponseWriter, r *http.Request) bool {
+// chaveValidaOuRecusa lê a Idempotency-Key (ausente = nula) e recusa com 400 a fora do formato do contrato.
+func chaveValidaOuRecusa(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
 	var chave pgtype.UUID
 	if h := r.Header.Get("Idempotency-Key"); h != "" && chave.Scan(h) != nil {
 		sessao.Problema(w, http.StatusBadRequest, tituloChave)
-		return false
+		return chave, false
 	}
-	return true
+	return chave, true
 }
 
 func criarEspacoHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !chaveValidaOuRecusa(w, r) {
+		chave, ok := chaveValidaOuRecusa(w, r)
+		if !ok {
 			return
 		}
 		var c corpoEspaco
@@ -164,6 +172,7 @@ func criarEspacoHTTP(b Transacional) http.HandlerFunc {
 			sessao.Problema(w, http.StatusUnprocessableEntity, t)
 			return
 		}
+		c.Chave = chave
 		quem, _ := sessao.Ler(r.Context())
 		e, err := CriarEspaco(r.Context(), b, quem, c)
 		if err != nil {

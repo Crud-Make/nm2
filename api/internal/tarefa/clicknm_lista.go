@@ -3,6 +3,7 @@ package tarefa
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -23,6 +24,8 @@ type corpoLista struct {
 	Nome     *string         `json:"nome"`
 	Cor      *string         `json:"cor"`
 	Posicao  *Posicao        `json:"posicao"`
+	// Chave é a Idempotency-Key do POST (nula = sem repetição protegida).
+	Chave pgtype.UUID `json:"-"`
 }
 
 // pasta lê o pastaId: veio (mudar), o id (inválido = raiz do espaço, no null) e se o formato é bom.
@@ -53,7 +56,8 @@ func pastaDoEspaco(ctx context.Context, q *db.Queries, quem sessao.Identidade, e
 	return nil
 }
 
-// CriarLista cria a lista no fim do espaço ou da pasta; ela herda os status.
+// CriarLista cria a lista no fim do espaço ou da pasta; ela herda os status. A mesma chave devolve a já criada sem
+// avisar de novo.
 func CriarLista(ctx context.Context, b Transacional, quem sessao.Identidade, espaco, pasta pgtype.UUID, c corpoLista) (ListaClickNM, error) {
 	var id pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
@@ -70,7 +74,14 @@ func CriarLista(ctx context.Context, b Transacional, quem sessao.Identidade, esp
 		}
 		id, err = q.CriarLista(ctx, db.CriarListaParams{
 			TenantID: quem.TenantID, EspacoID: espaco, PastaID: pasta, Nome: *c.Nome, Cor: textoDe(c.Cor), Ordem: ordem,
+			Chave: c.Chave,
 		})
+		if errors.Is(err, pgx.ErrNoRows) && c.Chave.Valid {
+			var l db.ListaPorChaveRow
+			l, err = q.ListaPorChave(ctx, db.ListaPorChaveParams{TenantID: quem.TenantID, Chave: c.Chave})
+			id, espaco = l.ID, l.EspacoID
+			return err
+		}
 		if err != nil {
 			return fmt.Errorf("criar lista: %w", err)
 		}
@@ -92,15 +103,16 @@ func listaUnica(ctx context.Context, q *db.Queries, quem sessao.Identidade, espa
 
 func criarListaHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !chaveValidaOuRecusa(w, r) {
+		chave, ok := chaveValidaOuRecusa(w, r)
+		if !ok {
 			return
 		}
 		var c corpoLista
 		var espaco pgtype.UUID
 		err := lerCorpo(r, &c)
-		mudar, pasta, ok := c.pasta()
+		mudar, pasta, okPasta := c.pasta()
 		if err != nil || c.EspacoID == nil || espaco.Scan(*c.EspacoID) != nil || c.Nome == nil || c.Posicao != nil ||
-			!ok || (mudar && !pasta.Valid) {
+			!okPasta || (mudar && !pasta.Valid) {
 			recusarCorpo(w, err)
 			return
 		}
@@ -108,6 +120,7 @@ func criarListaHTTP(b Transacional) http.HandlerFunc {
 			sessao.Problema(w, http.StatusUnprocessableEntity, t)
 			return
 		}
+		c.Chave = chave
 		quem, _ := sessao.Ler(r.Context())
 		l, err := CriarLista(r.Context(), b, quem, espaco, pasta, c)
 		if err != nil {

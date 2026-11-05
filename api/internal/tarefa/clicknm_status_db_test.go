@@ -67,7 +67,7 @@ func lugarDe(t *testing.T, pool *pgxpool.Pool, c clicknm, id pgtype.UUID) db.Tra
 
 func regra(t *testing.T, err error, titulo string) {
 	t.Helper()
-	if e, ok := errors.AsType[*ErrRegraStatus](err); !ok || e.Titulo != titulo {
+	if e, ok := errors.AsType[*ErrRegraClickNM](err); !ok || e.Titulo != titulo {
 		t.Fatalf("esperado 422 %q, veio %v", titulo, err)
 	}
 }
@@ -134,7 +134,7 @@ func TestAjustarStatusExigeMapaELevaAsTarefas(t *testing.T) {
 	ficam := []EntradaStatus{{ID: st["A fazer"], Nome: "A fazer", Cor: "#aabbcc", Grupo: GrupoNaoIniciado},
 		{ID: st["Concluído"], Nome: "Concluído", Cor: "#112233", Grupo: GrupoFechado}}
 	_, err := AjustarStatus(ctx, pool, c.quem(), noEspaco, c.espaco, proprios(ficam))
-	e, ok := errors.AsType[*ErrRegraStatus](err)
+	e, ok := errors.AsType[*ErrRegraClickNM](err)
 	if !ok || e.Titulo != tituloMapaFaltando || !slices.Equal(e.Faltam, []string{st["Em andamento"]}) {
 		t.Fatalf("esperado 422 com faltam [%s], veio %v", st["Em andamento"], err)
 	}
@@ -201,12 +201,12 @@ func TestModelosSemeiamUmaVezENomeRepetido(t *testing.T) {
 	if !slices.Equal(ids[0], ids[1]) {
 		t.Fatalf("a segunda leitura semeou de novo: %v %v", ids[0], ids[1])
 	}
-	m, err := SalvarModelo(ctx, pool, c.quem(), "Meu fluxo", noEspaco, c.espaco)
+	m, err := SalvarModelo(ctx, pool, c.quem(), "Meu fluxo", noEspaco, c.espaco, pgtype.UUID{})
 	if err != nil || m.DeFabrica || len(m.Itens) != 3 {
 		t.Fatalf("salvar template: %+v %v", m, err)
 	}
-	_, err = SalvarModelo(ctx, pool, c.quem(), "Meu fluxo", noEspaco, c.espaco)
+	_, err = SalvarModelo(ctx, pool, c.quem(), "Meu fluxo", noEspaco, c.espaco, pgtype.UUID{})
 	regra(t, err, tituloModeloRepetido)
-	_, err = SalvarModelo(ctx, pool, c.quem(), "Simples", noEspaco, c.espaco)
+	_, err = SalvarModelo(ctx, pool, c.quem(), "Simples", noEspaco, c.espaco, pgtype.UUID{})
 	regra(t, err, tituloModeloRepetido)
 }

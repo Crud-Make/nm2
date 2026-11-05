@@ -5,6 +5,7 @@
 -- status_tarefa tem um dono só (espaço, pasta, lista ou template); dono e nome_chave são gerados para a unicidade
 -- do nome sem diferenciar maiúscula ser uma constraint adiável: trocar o nome de dois status na mesma transação
 -- não esbarra no meio do caminho.
+-- chave_idempotencia (decisão 003): o POST repetido com a mesma Idempotency-Key devolve o item já criado.
 -- tarefas ganha colunas nulas sem default (sem reescrever a tabela). O status da tarefa sai só pelo mapa (RESTRICT).
 
 -- +goose Up
@@ -18,6 +19,7 @@ CREATE TABLE espacos (
     padrao        boolean     NOT NULL DEFAULT false,
     ordem         text        COLLATE "C" NOT NULL CHECK (ordem <> ''),
     criado_por    uuid,
+    chave_idempotencia uuid,
     criado_em     timestamptz NOT NULL DEFAULT now(),
     atualizado_em timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, id),
@@ -25,6 +27,8 @@ CREATE TABLE espacos (
 );
 CREATE UNIQUE INDEX idx_espacos_padrao ON espacos (tenant_id) WHERE padrao;
 CREATE INDEX idx_espacos_ordem ON espacos (tenant_id, ordem);
+CREATE UNIQUE INDEX idx_espacos_chave_idempotencia ON espacos (tenant_id, chave_idempotencia)
+    WHERE chave_idempotencia IS NOT NULL;
 
 CREATE TABLE espacos_membros (
     tenant_id  uuid NOT NULL REFERENCES tenants (id),
@@ -45,6 +49,7 @@ CREATE TABLE pastas (
     cor             text        NOT NULL DEFAULT '#6b7280' CHECK (cor ~ '^#[0-9a-f]{6}$'),
     ordem           text        COLLATE "C" NOT NULL CHECK (ordem <> ''),
     status_proprios boolean     NOT NULL DEFAULT false,
+    chave_idempotencia uuid,
     criado_em       timestamptz NOT NULL DEFAULT now(),
     atualizado_em   timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, id),
@@ -52,6 +57,8 @@ CREATE TABLE pastas (
     FOREIGN KEY (tenant_id, espaco_id) REFERENCES espacos (tenant_id, id) ON DELETE CASCADE
 );
 CREATE INDEX idx_pastas_ordem ON pastas (tenant_id, espaco_id, ordem);
+CREATE UNIQUE INDEX idx_pastas_chave_idempotencia ON pastas (tenant_id, chave_idempotencia)
+    WHERE chave_idempotencia IS NOT NULL;
 
 CREATE TABLE listas (
     tenant_id       uuid        NOT NULL REFERENCES tenants (id),
@@ -63,6 +70,7 @@ CREATE TABLE listas (
     ordem           text        COLLATE "C" NOT NULL CHECK (ordem <> ''),
     status_proprios boolean     NOT NULL DEFAULT false,
     entrada         boolean     NOT NULL DEFAULT false,
+    chave_idempotencia uuid,
     criado_em       timestamptz NOT NULL DEFAULT now(),
     atualizado_em   timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, id),
@@ -72,16 +80,21 @@ CREATE TABLE listas (
 );
 CREATE UNIQUE INDEX idx_listas_entrada ON listas (tenant_id) WHERE entrada;
 CREATE INDEX idx_listas_ordem ON listas (tenant_id, espaco_id, pasta_id, ordem);
+CREATE UNIQUE INDEX idx_listas_chave_idempotencia ON listas (tenant_id, chave_idempotencia)
+    WHERE chave_idempotencia IS NOT NULL;
 
 CREATE TABLE modelos_status (
     tenant_id  uuid        NOT NULL REFERENCES tenants (id),
     id         uuid        NOT NULL DEFAULT uuidv7(),
     nome       text        NOT NULL CHECK (char_length(btrim(nome)) BETWEEN 1 AND 60),
     de_fabrica boolean     NOT NULL DEFAULT false,
+    chave_idempotencia uuid,
     criado_em  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, id),
     UNIQUE (tenant_id, nome)
 );
+CREATE UNIQUE INDEX idx_modelos_status_chave_idempotencia ON modelos_status (tenant_id, chave_idempotencia)
+    WHERE chave_idempotencia IS NOT NULL;
 
 CREATE TABLE status_tarefa (
     tenant_id  uuid        NOT NULL REFERENCES tenants (id),

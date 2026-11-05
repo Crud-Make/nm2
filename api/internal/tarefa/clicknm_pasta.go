@@ -2,6 +2,7 @@ package tarefa
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -18,9 +19,12 @@ type corpoPasta struct {
 	Nome    *string  `json:"nome"`
 	Cor     *string  `json:"cor"`
 	Posicao *Posicao `json:"posicao"`
+	// Chave é a Idempotency-Key do POST (nula = sem repetição protegida).
+	Chave pgtype.UUID `json:"-"`
 }
 
-// CriarPasta cria a pasta no fim do espaço; ela herda os status dele.
+// CriarPasta cria a pasta no fim do espaço; ela herda os status dele. A mesma chave devolve a já criada sem avisar de
+// novo.
 func CriarPasta(ctx context.Context, b Transacional, quem sessao.Identidade, espaco pgtype.UUID, c corpoPasta) (PastaClickNM, error) {
 	var id pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
@@ -33,8 +37,14 @@ func CriarPasta(ctx context.Context, b Transacional, quem sessao.Identidade, esp
 			return err
 		}
 		id, err = q.CriarPasta(ctx, db.CriarPastaParams{
-			TenantID: quem.TenantID, EspacoID: espaco, Nome: *c.Nome, Cor: textoDe(c.Cor), Ordem: ordem,
+			TenantID: quem.TenantID, EspacoID: espaco, Nome: *c.Nome, Cor: textoDe(c.Cor), Ordem: ordem, Chave: c.Chave,
 		})
+		if errors.Is(err, pgx.ErrNoRows) && c.Chave.Valid {
+			var p db.PastaPorChaveRow
+			p, err = q.PastaPorChave(ctx, db.PastaPorChaveParams{TenantID: quem.TenantID, Chave: c.Chave})
+			id, espaco = p.ID, p.EspacoID
+			return err
+		}
 		if err != nil {
 			return fmt.Errorf("criar pasta: %w", err)
 		}
@@ -105,13 +115,18 @@ func lerCorpoPasta(w http.ResponseWriter, r *http.Request, criar bool) (corpoPas
 func criarPastaHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		espaco, ok := noDoCaminho(w, r)
-		if !ok || !chaveValidaOuRecusa(w, r) {
+		if !ok {
+			return
+		}
+		chave, ok := chaveValidaOuRecusa(w, r)
+		if !ok {
 			return
 		}
 		c, ok := lerCorpoPasta(w, r, true)
 		if !ok {
 			return
 		}
+		c.Chave = chave
 		quem, _ := sessao.Ler(r.Context())
 		p, err := CriarPasta(r.Context(), b, quem, espaco, c)
 		if err != nil {

@@ -648,17 +648,18 @@ type EscolhasDeAgente struct {
 }
 
 type Espaco struct {
-	TenantID     pgtype.UUID
-	ID           pgtype.UUID
-	Nome         string
-	Cor          string
-	Icone        pgtype.Text
-	Privado      bool
-	Padrao       bool
-	Ordem        string
-	CriadoPor    pgtype.UUID
-	CriadoEm     pgtype.Timestamptz
-	AtualizadoEm pgtype.Timestamptz
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	Nome              string
+	Cor               string
+	Icone             pgtype.Text
+	Privado           bool
+	Padrao            bool
+	Ordem             string
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
 }
 
 type EspacosMembro struct {
@@ -946,17 +947,18 @@ type LinksUtm struct {
 }
 
 type Lista struct {
-	TenantID       pgtype.UUID
-	ID             pgtype.UUID
-	EspacoID       pgtype.UUID
-	PastaID        pgtype.UUID
-	Nome           string
-	Cor            string
-	Ordem          string
-	StatusProprios bool
-	Entrada        bool
-	CriadoEm       pgtype.Timestamptz
-	AtualizadoEm   pgtype.Timestamptz
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	EspacoID          pgtype.UUID
+	PastaID           pgtype.UUID
+	Nome              string
+	Cor               string
+	Ordem             string
+	StatusProprios    bool
+	Entrada           bool
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
 }
 
 type LoteMinuta struct {
@@ -1084,11 +1086,12 @@ type ModelosPeca struct {
 }
 
 type ModelosStatus struct {
-	TenantID  pgtype.UUID
-	ID        pgtype.UUID
-	Nome      string
-	DeFabrica bool
-	CriadoEm  pgtype.Timestamptz
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	Nome              string
+	DeFabrica         bool
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
 }
 
 type Movimentaco struct {
@@ -1174,15 +1177,16 @@ type PareceresContato struct {
 }
 
 type Pasta struct {
-	TenantID       pgtype.UUID
-	ID             pgtype.UUID
-	EspacoID       pgtype.UUID
-	Nome           string
-	Cor            string
-	Ordem          string
-	StatusProprios bool
-	CriadoEm       pgtype.Timestamptz
-	AtualizadoEm   pgtype.Timestamptz
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	EspacoID          pgtype.UUID
+	Nome              string
+	Cor               string
+	Ordem             string
+	StatusProprios    bool
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
 }
 
 type PautasAudiencium struct {
