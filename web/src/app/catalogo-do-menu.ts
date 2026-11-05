@@ -27,6 +27,7 @@ const LINK_DAS_AUDIENCIAS = linkOptions({ to: "/audiencias" });
 const LINK_DA_PRODUCAO = linkOptions({ to: "/producao-juridica" });
 const LINK_DO_MINUTONM = linkOptions({ to: "/minutonm" });
 const LINK_DOS_CALCULOS = linkOptions({ to: "/calculos" });
+const LINK_DOS_DOCUMENTOS = linkOptions({ to: "/documentos" });
 const LINK_DO_FUNIL = linkOptions({ to: "/funil-vendas" });
 const LINK_DO_AGENTE = linkOptions({ to: "/agente" });
 const LINK_DO_CONHECIMENTO = linkOptions({ to: "/conhecimento" });
@@ -49,6 +50,7 @@ export type LinkDoMenu =
   | typeof LINK_DA_PRODUCAO
   | typeof LINK_DO_MINUTONM
   | typeof LINK_DOS_CALCULOS
+  | typeof LINK_DOS_DOCUMENTOS
   | typeof LINK_DO_FUNIL
   | typeof LINK_DO_AGENTE
   | typeof LINK_DO_CONHECIMENTO
@@ -139,6 +141,11 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
   item("calculos", "Cálculos", "juridico", "Trabalho técnico", "calculos", true, {
     link: LINK_DOS_CALCULOS,
     caminho: "/calculos",
+  }),
+  // no NM ONE o scanner e o conversor abrem pelo topo (AppLayout.tsx:43); aqui ganham tela própria
+  item("documentos", "Documentos", "juridico", "Trabalho técnico", "documentos", true, {
+    link: LINK_DOS_DOCUMENTOS,
+    caminho: "/documentos",
   }),
   item("funil", "Funil de Vendas", "empresarial", "Comercial", "funil", true, {
     link: LINK_DO_FUNIL,

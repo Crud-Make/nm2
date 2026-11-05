@@ -94,6 +94,7 @@ export const ICONE = {
     circ("16", "16", "6"),
   ],
   producao: ARQUIVO,
+  documentos: [p("M3 7V3h4M17 3h4v4M21 17v4h-4M7 21H3v-4M7 12h10")],
   minutonm: [
     p("M12.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v9.5"),
     p("M14 2v4a2 2 0 0 0 2 2h4"),

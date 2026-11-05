@@ -7,6 +7,7 @@ import { TelaDaControladoria, TelaDaPasta } from "@/features/controladoria";
 import { PaginaDaAudiencia, TelaDeAudiencias } from "@/features/audiencias";
 import { TelaDeProducao, validarOrigemDaPeca } from "@/features/producao-juridica";
 import { TelaDeCalculos } from "@/features/calculos";
+import { TelaDeDocumentos } from "@/features/documentos";
 import { TelaDeRecebimentos } from "@/features/recebimentos";
 import { TelaDeTarefas, validarBuscaDeTarefas } from "@/features/tarefas";
 
@@ -124,6 +125,20 @@ const calculos = createRoute({
   component: TelaDeCalculos,
 });
 
+// scanner e conversor com "Guardar na pasta" (spec 031-D, cenários 33 e 34)
+const documentos = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/documentos",
+  component: function RotaDocumentos() {
+    const navegar = useNavigate();
+    return (
+      <TelaDeDocumentos
+        aoAbrirPasta={(id) => void navegar({ to: "/controladoria/$id", params: { id } })}
+      />
+    );
+  },
+});
+
 // fora do menu, como no NM ONE (spec 038, critério 36)
 const recebimentos = createRoute({
   getParentRoute: () => autenticada,
@@ -153,6 +168,7 @@ export const rotasDoJuridico = [
   audiencia,
   producao,
   calculos,
+  documentos,
   recebimentos,
   tarefas,
 ] as const;
