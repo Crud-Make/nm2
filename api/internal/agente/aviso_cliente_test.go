@@ -198,6 +198,13 @@ func TestAviso_BloqueadoEVetado(t *testing.T) {
 	if err := c.avisar(t, c.montar(), c.tenant, mov); err != nil || len(c.meta.enviados()) != 0 {
 		t.Fatalf("bloqueado: erro %v, enviados %q", err, c.meta.enviados())
 	}
+	// Spec 051, cenário 3: a leitura fecha e a equipe recebe aviso informativo para avisar por fora.
+	atencao := c.contar(t, `SELECT count(*) FROM avisos WHERE tenant_id = $1 AND tipo = 'falar_com_cliente'
+		AND gravidade = 'atencao' AND ref_tipo = 'processo' AND ref_id = $2`, c.tenant, c.proc)
+	criticos := c.contar(t, `SELECT count(*) FROM avisos WHERE tenant_id = $1 AND gravidade = 'critico'`, c.tenant)
+	if c.avisadas(t) != 1 || atencao != 1 || criticos != 0 {
+		t.Errorf("bloqueado: avisadas %d, avisos atencao %d, criticos %d", c.avisadas(t), atencao, criticos)
+	}
 	v := novoCenarioAviso(t, true)
 	v.classificadorDe = `{"promessaJuridica": true, "negaSerAutomatico": false}`
 	if err := v.avisar(t, v.montar(), v.tenant, v.lida(t, "decisao", "Vamos ganhar a causa.")); err != nil {
