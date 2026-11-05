@@ -73,6 +73,11 @@ type Tarefa struct {
 	ConcluidaEm    *time.Time   `json:"concluidaEm,omitempty"`
 	CriadaEm       time.Time    `json:"criadaEm"`
 	AtualizadaEm   time.Time    `json:"atualizadaEm"`
+	Tipo           string       `json:"tipo"`
+	Inicio         *time.Time   `json:"inicio,omitempty"`
+	DuracaoMin     *int32       `json:"duracaoMin,omitempty"`
+	ContatoID      string       `json:"contatoId,omitempty"`
+	LinkReuniao    string       `json:"linkReuniao,omitempty"`
 }
 
 // tarefaDe monta o schema da linha; o fatal vem do banco (cenário 3).
@@ -84,6 +89,8 @@ func tarefaDe(l db.BuscarTarefaRow) Tarefa {
 		MovimentacaoID: idOuVazio(l.MovimentacaoID), Origem: l.Origem, Motivo: l.Motivo.String,
 		ConcluidaPor: responsavel(l.ConcluidaPor, l.ConcluidaPorNome), ConcluidaEm: instante(l.ConcluidaEm),
 		CriadaEm: l.CriadaEm.Time, AtualizadaEm: l.AtualizadaEm.Time,
+		Tipo: l.Tipo, Inicio: instante(l.Inicio), DuracaoMin: minutos(l.DuracaoMin), ContatoID: idOuVazio(l.ContatoID),
+		LinkReuniao: l.LinkReuniao.String,
 	}
 }
 
@@ -99,6 +106,13 @@ func instante(t pgtype.Timestamptz) *time.Time {
 		return nil
 	}
 	return &t.Time
+}
+
+func minutos(n pgtype.Int4) *int32 {
+	if !n.Valid {
+		return nil
+	}
+	return &n.Int32
 }
 
 func idOuVazio(id pgtype.UUID) string {

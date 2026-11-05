@@ -22,6 +22,7 @@ type Pedido struct {
 	ResponsavelID               pgtype.UUID
 	Prazo                       pgtype.Timestamptz
 	Vinculos
+	Evento
 }
 
 // CriarPeloAgente grava a tarefa do agente na transação de quem chamou (o assinante do barramento, 045-B).
@@ -34,17 +35,19 @@ func CriarPeloAgente(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, p Pedid
 		p.Prioridade = "media"
 	}
 	if !origensDeAgente[p.Origem] || p.ChaveOrigem == "" || p.Motivo == "" || temNUL(p.Motivo) || temNUL(p.ChaveOrigem) || descricaoInvalida(p.Descricao) != "" ||
-		!prioridades[p.Prioridade] {
+		!prioridades[p.Prioridade] || !eventoDoAgente(p.Evento) {
 		return pgtype.UUID{}, false, ErrPedidoInvalido
 	}
 	if id, err = doFato(ctx, tx, tenant, p.ChaveOrigem); err != nil || id.Valid {
 		return id, false, err
 	}
-	id, criada, err = gravar(ctx, tx, db.CriarTarefaParams{
+	g := db.CriarTarefaParams{
 		TenantID: tenant, Descricao: p.Descricao, ResponsavelID: p.ResponsavelID, Prioridade: p.Prioridade, Prazo: p.Prazo,
 		ClienteID: p.ClienteID, ProcessoID: p.ProcessoID, AudienciaID: p.AudienciaID, MovimentacaoID: p.MovimentacaoID,
 		Origem: p.Origem, Motivo: textoOuNulo(p.Motivo), ChaveOrigem: textoOuNulo(p.ChaveOrigem),
-	})
+	}
+	comEvento(&g, p.Evento)
+	id, criada, err = gravar(ctx, tx, g)
 	if err != nil {
 		return pgtype.UUID{}, false, fmt.Errorf("tarefa do agente: %w", err)
 	}

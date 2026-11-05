@@ -5,10 +5,12 @@
 -- Cenários 6 e 17: a mesma (origem, chave_origem) devolve a tarefa existente. O DO UPDATE sem mudança existe só para o
 -- RETURNING trazer a linha; criada (xmax = 0) separa a nova da repetição (só a nova publica tarefa.criada.v1).
 INSERT INTO tarefas (tenant_id, descricao, responsavel_id, prioridade, prazo, precisa_ajuda, cliente_id, processo_id,
-                     audiencia_id, movimentacao_id, origem, motivo, chave_origem, criada_por)
+                     audiencia_id, movimentacao_id, origem, motivo, chave_origem, criada_por, tipo, inicio, duracao_min,
+                     contato_id, link_reuniao)
 VALUES (@tenant_id, @descricao, sqlc.narg(responsavel_id), @prioridade, sqlc.narg(prazo), @precisa_ajuda,
         sqlc.narg(cliente_id), sqlc.narg(processo_id), sqlc.narg(audiencia_id), sqlc.narg(movimentacao_id), @origem,
-        sqlc.narg(motivo), sqlc.narg(chave_origem), sqlc.narg(criada_por))
+        sqlc.narg(motivo), sqlc.narg(chave_origem), sqlc.narg(criada_por), coalesce(sqlc.narg(tipo)::text, 'tarefa'), sqlc.narg(inicio),
+        sqlc.narg(duracao_min), sqlc.narg(contato_id), sqlc.narg(link_reuniao))
 ON CONFLICT (tenant_id, origem, chave_origem) DO UPDATE SET chave_origem = EXCLUDED.chave_origem
 RETURNING id, (xmax = 0)::boolean AS criada;
 
@@ -35,6 +37,9 @@ WHERE t.tenant_id = @tenant_id
   AND (sqlc.narg(audiencia_id)::uuid IS NULL OR t.audiencia_id = sqlc.narg(audiencia_id))
   AND (sqlc.narg(fatal)::boolean IS NULL
        OR sqlc.narg(fatal) = (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'))
+  AND (sqlc.narg(tipo)::text IS NULL OR t.tipo = sqlc.narg(tipo))
+  AND (sqlc.narg(de)::timestamptz IS NULL OR t.inicio >= sqlc.narg(de))
+  AND (sqlc.narg(ate)::timestamptz IS NULL OR t.inicio < sqlc.narg(ate))
 ORDER BY (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours') DESC,
          t.prazo ASC NULLS LAST, t.criada_em DESC, t.id
 LIMIT @limite OFFSET @deslocamento;
@@ -48,7 +53,10 @@ WHERE t.tenant_id = @tenant_id
   AND (sqlc.narg(processo_id)::uuid IS NULL OR t.processo_id = sqlc.narg(processo_id))
   AND (sqlc.narg(audiencia_id)::uuid IS NULL OR t.audiencia_id = sqlc.narg(audiencia_id))
   AND (sqlc.narg(fatal)::boolean IS NULL
-       OR sqlc.narg(fatal) = (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'));
+       OR sqlc.narg(fatal) = (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'))
+  AND (sqlc.narg(tipo)::text IS NULL OR t.tipo = sqlc.narg(tipo))
+  AND (sqlc.narg(de)::timestamptz IS NULL OR t.inicio >= sqlc.narg(de))
+  AND (sqlc.narg(ate)::timestamptz IS NULL OR t.inicio < sqlc.narg(ate));
 
 -- name: EditarTarefa :one
 -- Campo nulo = não muda. Responsável e prazo aceitam null explícito: mudar_* = true grava o valor, mesmo nulo.
@@ -59,6 +67,11 @@ UPDATE tarefas t SET
     precisa_ajuda  = coalesce(sqlc.narg(precisa_ajuda), t.precisa_ajuda),
     responsavel_id = CASE WHEN @mudar_responsavel::boolean THEN sqlc.narg(responsavel_id) ELSE t.responsavel_id END,
     prazo          = CASE WHEN @mudar_prazo::boolean THEN sqlc.narg(prazo) ELSE t.prazo END,
+    tipo           = coalesce(sqlc.narg(tipo), t.tipo),
+    duracao_min    = coalesce(sqlc.narg(duracao_min), t.duracao_min),
+    inicio         = CASE WHEN @mudar_inicio::boolean THEN sqlc.narg(inicio) ELSE t.inicio END,
+    contato_id     = CASE WHEN @mudar_contato::boolean THEN sqlc.narg(contato_id) ELSE t.contato_id END,
+    link_reuniao   = CASE WHEN @mudar_link::boolean THEN sqlc.narg(link_reuniao) ELSE t.link_reuniao END,
     atualizada_em  = now()
 FROM (SELECT a.tenant_id, a.id, a.responsavel_id FROM tarefas a
       WHERE a.tenant_id = @tenant_id AND a.id = @id FOR UPDATE) antes
@@ -165,3 +178,23 @@ FROM tarefas
 WHERE tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(responsavel_id)::uuid IS NULL OR responsavel_id = sqlc.narg(responsavel_id)::uuid)
 ORDER BY criada_em DESC, id DESC;
+
+-- Spec 051-A, decisão 3: os números da agenda. As janelas [hoje_de, hoje_ate) e [semana_de, semana_ate) vêm do Go
+-- no fuso de São Paulo. Atrasada: não concluída com prazo (ou, sem prazo, o início) já passado.
+
+-- name: NumerosDaAgenda :one
+SELECT
+    count(*) FILTER (WHERE inicio >= sqlc.arg(hoje_de)::timestamptz AND inicio < sqlc.arg(hoje_ate)::timestamptz)
+        AS hoje,
+    count(*) FILTER (WHERE tipo = 'reuniao' AND inicio >= sqlc.arg(semana_de)::timestamptz
+                       AND inicio < sqlc.arg(semana_ate)::timestamptz) AS reunioes_semana,
+    count(*) FILTER (WHERE status <> 'concluida' AND coalesce(prazo, inicio) < now()) AS atrasadas
+FROM tarefas
+WHERE tenant_id = sqlc.arg(tenant_id);
+
+-- name: ProximaReuniao :one
+SELECT id, descricao, inicio::timestamptz AS inicio
+FROM tarefas
+WHERE tenant_id = @tenant_id AND tipo = 'reuniao' AND status <> 'concluida' AND inicio >= now()
+ORDER BY inicio, id
+LIMIT 1;
