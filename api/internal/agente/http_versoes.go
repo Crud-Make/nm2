@@ -19,6 +19,7 @@ type versaoJSON struct {
 	CriadaPor    string     `json:"criadaPor,omitempty"`
 	PublicadaEm  *time.Time `json:"publicadaEm,omitempty"`
 	PublicadaPor string     `json:"publicadaPor,omitempty"`
+	VetosPorTipo []Contagem `json:"vetosPorTipo"`
 }
 
 type agenteJSON struct {
@@ -39,7 +40,10 @@ type agenteJSON struct {
 
 func versaoParaJSON(v Versao) versaoJSON {
 	j := versaoJSON{Numero: v.Numero, Status: v.Status, Instrucoes: v.Instrucoes, Palavras: v.Palavras,
-		CriadaEm: v.CriadaEm, CriadaPor: v.CriadaPor, PublicadaPor: v.PublicadaPor}
+		CriadaEm: v.CriadaEm, CriadaPor: v.CriadaPor, PublicadaPor: v.PublicadaPor, VetosPorTipo: v.VetosPorTipo}
+	if j.VetosPorTipo == nil {
+		j.VetosPorTipo = []Contagem{}
+	}
 	if !v.PublicadaEm.IsZero() {
 		j.PublicadaEm = &v.PublicadaEm
 	}

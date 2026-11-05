@@ -1688,6 +1688,39 @@ func (q *Queries) MudarLigado(ctx context.Context, arg MudarLigadoParams) (Mudar
 	return i, err
 }
 
+const primeiraRespostaDoResumo = `-- name: PrimeiraRespostaDoResumo :one
+SELECT count(*) AS respondidos,
+       COALESCE(avg(extract(epoch FROM t.terminado_em - t.iniciado_em)), 0)::float8 AS media,
+       COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM t.terminado_em - t.iniciado_em)), 0)::float8 AS mediana
+FROM turnos_agente t
+WHERE t.tenant_id = $1 AND t.iniciado_em >= $2::timestamptz
+  AND t.resultado = 'respondeu' AND t.terminado_em IS NOT NULL
+  AND ($3::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM versoes_agente v
+       WHERE v.tenant_id = t.tenant_id AND v.id = t.versao_id AND v.agente_id = $3::uuid))
+`
+
+type PrimeiraRespostaDoResumoParams struct {
+	TenantID pgtype.UUID
+	Desde    pgtype.Timestamptz
+	Agente   pgtype.UUID
+}
+
+type PrimeiraRespostaDoResumoRow struct {
+	Respondidos int64
+	Media       float64
+	Mediana     float64
+}
+
+// Spec 052, cenário 1: do início do turno até a resposta, nos que responderam; sem nenhum, respondidos 0 e
+// média e mediana 0, que o caso de uso não mostra.
+func (q *Queries) PrimeiraRespostaDoResumo(ctx context.Context, arg PrimeiraRespostaDoResumoParams) (PrimeiraRespostaDoResumoRow, error) {
+	row := q.db.QueryRow(ctx, primeiraRespostaDoResumo, arg.TenantID, arg.Desde, arg.Agente)
+	var i PrimeiraRespostaDoResumoRow
+	err := row.Scan(&i.Respondidos, &i.Media, &i.Mediana)
+	return i, err
+}
+
 const publicarRascunho = `-- name: PublicarRascunho :one
 WITH publicada AS (
     UPDATE versoes_agente
@@ -2224,6 +2257,55 @@ func (q *Queries) VetosDoResumo(ctx context.Context, arg VetosDoResumoParams) ([
 	for rows.Next() {
 		var i VetosDoResumoRow
 		if err := rows.Scan(&i.Codigo, &i.Vezes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const vetosPorVersao = `-- name: VetosPorVersao :many
+SELECT v.agente_id, v.numero, e.codigo::text AS codigo, count(*) AS vezes
+FROM turnos_agente t
+JOIN versoes_agente v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id,
+     jsonb_array_elements_text(t.vetos) AS e (codigo)
+WHERE t.tenant_id = $1
+  AND ($2::uuid IS NULL OR v.agente_id = $2::uuid)
+GROUP BY v.agente_id, v.numero, e.codigo
+ORDER BY vezes DESC, codigo
+`
+
+type VetosPorVersaoParams struct {
+	TenantID pgtype.UUID
+	Agente   pgtype.UUID
+}
+
+type VetosPorVersaoRow struct {
+	AgenteID pgtype.UUID
+	Numero   int32
+	Codigo   string
+	Vezes    int64
+}
+
+// Spec 052, cenário 3: vetos dos turnos de cada versão, o mais comum primeiro; agente nulo = todos do tenant.
+func (q *Queries) VetosPorVersao(ctx context.Context, arg VetosPorVersaoParams) ([]VetosPorVersaoRow, error) {
+	rows, err := q.db.Query(ctx, vetosPorVersao, arg.TenantID, arg.Agente)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VetosPorVersaoRow
+	for rows.Next() {
+		var i VetosPorVersaoRow
+		if err := rows.Scan(
+			&i.AgenteID,
+			&i.Numero,
+			&i.Codigo,
+			&i.Vezes,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

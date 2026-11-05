@@ -142,7 +142,7 @@ components:
         instagram: { type: boolean }
     VersaoAgente:
       type: object
-      required: [numero, status, instrucoes, palavras, criadaEm]
+      required: [numero, status, instrucoes, palavras, criadaEm, vetosPorTipo]
       properties:
         numero: { type: integer, minimum: 1 }
         status: { type: string, enum: [rascunho, publicada, superada] }
@@ -152,6 +152,15 @@ components:
         criadaPor: { type: string, description: "nome de quem criou; ausente na versão que o sistema criou" }
         publicadaEm: { type: string, format: date-time }
         publicadaPor: { type: string, description: "nome de quem publicou; ausente no rascunho e na versão 1 do sistema" }
+        vetosPorTipo:
+          type: array
+          description: "vetos dos atendimentos desta versão, mais comum primeiro; [] sem veto (spec 052, cenário 3)"
+          items:
+            type: object
+            required: [codigo, vezes]
+            properties:
+              codigo: { type: string }
+              vezes: { type: integer, minimum: 1 }
     UsoDoMes:
       type: object
       required: [mes, percentual, bloqueado]
@@ -227,6 +236,9 @@ components:
               nome: { type: string }
               vezes: { type: integer, minimum: 1 }
               falhas: { type: integer, minimum: 0 }
+        primeiraRespostaMedioSegundos: { type: number, minimum: 0, description: "média do início do atendimento até a resposta, nos que responderam; ausente sem nenhum (spec 052)" }
+        primeiraRespostaMedianaSegundos: { type: number, minimum: 0, description: "mediana, como a média; ausente sem nenhum" }
+        conhecimentoPctBom: { type: number, minimum: 0, maximum: 100, description: "% das consultas ao material com melhor nota no limite da busca (0,40); ausente sem consulta no período" }
     TesteAgente:
       type: object
       required: [respostas, vetos, ferramentas, tokensEntrada, tokensSaida, custoCentavos]

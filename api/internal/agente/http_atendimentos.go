@@ -105,8 +105,16 @@ func (m *Modulo) resumoAtendimentosHTTP(w http.ResponseWriter, r *http.Request) 
 		falharAtendimentos(w, r, "resumo dos atendimentos", err)
 		return
 	}
-	responder(w, http.StatusOK, map[string]any{"dias": s.Dias, "total": s.Total, "vetos": s.Vetos, "ferramentas": s.Ferramentas,
-		"porResultado": map[string]int{"respondeu": s.Respondeu, "passou": s.Passou, "filtrado": s.Filtrado, "falhou": s.Falhou}})
+	corpo := map[string]any{"dias": s.Dias, "total": s.Total, "vetos": s.Vetos, "ferramentas": s.Ferramentas,
+		"porResultado": map[string]int{"respondeu": s.Respondeu, "passou": s.Passou, "filtrado": s.Filtrado, "falhou": s.Falhou}}
+	// Sem base de cálculo, o campo some: a tela mostra "sem dado", nunca 0 (spec 052, cenário 4).
+	for nome, v := range map[string]*float64{"primeiraRespostaMedioSegundos": s.PrimeiraRespostaMedia,
+		"primeiraRespostaMedianaSegundos": s.PrimeiraRespostaMediana, "conhecimentoPctBom": s.ConhecimentoPctBom} {
+		if v != nil {
+			corpo[nome] = *v
+		}
+	}
+	responder(w, http.StatusOK, corpo)
 }
 
 func atendimentoParaJSON(a Atendimento) atendimentoJSON {

@@ -33,6 +33,9 @@ type NomesDeUsuarios func(ctx context.Context, tenant pgtype.UUID, ids []pgtype.
 // TemChave diz se há chave da IA em uso agora; perguntada a cada uso, porque a chave troca pela tela (spec 025).
 type TemChave func(ctx context.Context) bool
 
+// AcertoDoMaterial conta as consultas ao material desde a data e quantas tiveram resposta boa (módulo conhecimento).
+type AcertoDoMaterial func(ctx context.Context, tenant, agente pgtype.UUID, desde time.Time) (total, boas int64, err error)
+
 // Montagem é o que o Modulo recebe do main, dono de tudo isso.
 type Montagem struct {
 	Pool           *pgxpool.Pool
@@ -43,7 +46,8 @@ type Montagem struct {
 	Nomes          NomesDeUsuarios
 	// TetoPadraoDolares é o mesmo do turno: o uso do mês e o teste conferem o teto (spec 023).
 	TetoPadraoDolares float64
-	CopiarMaterial    CopiarMaterial // o duplicar copia as fontes do agente (spec 029, cenário 5)
+	CopiarMaterial    CopiarMaterial   // o duplicar copia as fontes do agente (spec 029, cenário 5)
+	AcertoDoMaterial  AcertoDoMaterial // nil: o resumo sai sem o acerto do material (spec 052, cenário 2)
 }
 
 // Modulo é a porta das rotas de configuração dos agentes; o main o monta.
@@ -56,6 +60,7 @@ type Modulo struct {
 	nomes          NomesDeUsuarios
 	consumo        consumo
 	copiarMaterial CopiarMaterial
+	acerto         AcertoDoMaterial
 	agora          func() time.Time
 }
 
@@ -63,7 +68,7 @@ type Modulo struct {
 func New(mt Montagem) *Modulo {
 	return &Modulo{pool: mt.Pool, nicho: mt.Nicho, temChaveIA: mt.TemChaveIA, turno: mt.Turno,
 		canalConectado: mt.CanalConectado, nomes: mt.Nomes, consumo: novoConsumo(mt.Pool, mt.TetoPadraoDolares),
-		copiarMaterial: mt.CopiarMaterial, agora: time.Now}
+		copiarMaterial: mt.CopiarMaterial, acerto: mt.AcertoDoMaterial, agora: time.Now}
 }
 
 // Rotas devolve as rotas da tela Agente; o x-limites de cada uma está no contrato.

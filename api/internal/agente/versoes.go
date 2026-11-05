@@ -22,6 +22,7 @@ type Versao struct {
 	PublicadaEm  time.Time // zero no rascunho
 	CriadaPor    string    // nome; "" na versão que o sistema criou
 	PublicadaPor string
+	VetosPorTipo []Contagem // dos atendimentos desta versão, o mais comum primeiro (spec 052, cenário 3)
 	criadaPorID  pgtype.UUID
 	publicouID   pgtype.UUID
 }
@@ -58,6 +59,13 @@ func (m *Modulo) Listar(ctx context.Context, tenant pgtype.UUID) ([]Agente, erro
 	ps := make([]*Agente, len(as))
 	for i := range as {
 		ps[i] = &as[i]
+	}
+	alvo := map[versaoDoAgente]*Versao{}
+	for _, a := range ps {
+		alvo[versaoDoAgente{a.ID, a.Publicada.Numero}] = &a.Publicada
+	}
+	if err := m.preencherVetos(ctx, tenant, pgtype.UUID{}, alvo); err != nil {
+		return nil, err
 	}
 	return as, m.preencherNomes(ctx, tenant, versoesDe(ps...))
 }
