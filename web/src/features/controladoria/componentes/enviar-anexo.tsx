@@ -44,6 +44,7 @@ export function EnviarAnexo({ pastaId, aoFechar }: { pastaId: string; aoFechar: 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
       <form
+        onKeyDown={(e) => e.key === "Escape" && aoFechar()}
         role="dialog"
         aria-modal="true"
         aria-labelledby="titulo-anexar"
@@ -83,6 +84,7 @@ function Campos(p: {
       <label className="block space-y-1.5">
         <span className="text-xs text-muted-foreground">Origem</span>
         <select
+          autoFocus
           value={origem}
           onChange={(e) =>
             aoTrocar(ORIGENS.find((o) => o.valor === e.target.value)?.valor ?? "upload")

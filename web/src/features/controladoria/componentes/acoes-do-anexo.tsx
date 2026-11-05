@@ -99,6 +99,7 @@ export function ConfirmarApagarAnexo({ pastaId, anexo, aoFechar }: Props) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
       <div
+        onKeyDown={(e) => e.key === "Escape" && aoFechar()}
         role="dialog"
         aria-modal="true"
         aria-labelledby="titulo-apagar-anexo"
@@ -117,7 +118,7 @@ export function ConfirmarApagarAnexo({ pastaId, anexo, aoFechar }: Props) {
           </p>
         )}
         <div className="flex justify-end gap-2 pt-2">
-          <Button variante="contorno" onClick={aoFechar}>
+          <Button variante="contorno" autoFocus onClick={aoFechar}>
             Cancelar
           </Button>
           <Button

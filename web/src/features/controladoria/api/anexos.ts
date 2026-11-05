@@ -10,11 +10,17 @@ export type OrigemAnexo = Anexo["origem"];
 const chave = (pastaId: string) => ["controladoria", "anexos", pastaId] as const;
 const idempotencia = () => ({ "Idempotency-Key": crypto.randomUUID() });
 
-// apagar solta o item do barema ligado (cenário 32): a aba e a carteira redesenham
 function useRedesenhar(pastaId: string) {
   const queryClient = useQueryClient();
+  return () => void queryClient.invalidateQueries({ queryKey: chave(pastaId) });
+}
+
+// apagar solta o item do barema ligado (cenário 32): o barema e a carteira redesenham também
+function useRedesenharTudo(pastaId: string) {
+  const queryClient = useQueryClient();
+  const redesenhar = useRedesenhar(pastaId);
   return () => {
-    void queryClient.invalidateQueries({ queryKey: chave(pastaId) });
+    redesenhar();
     void queryClient.invalidateQueries({
       queryKey: ["controladoria", "barema", pastaId],
     });
@@ -73,7 +79,7 @@ export function useRenomearAnexo(pastaId: string) {
 }
 
 export function useApagarAnexo(pastaId: string) {
-  const redesenhar = useRedesenhar(pastaId);
+  const redesenhar = useRedesenharTudo(pastaId);
   return useMutation({
     mutationFn: async (id: string) => {
       const { response, error } = await cliente.DELETE("/v1/anexos-cliente/{id}", {
@@ -85,19 +91,29 @@ export function useApagarAnexo(pastaId: string) {
   });
 }
 
-// pela sessão, sem link público (cenário 31): baixa o arquivo e abre numa aba nova
+// pela sessão, sem link público (cenário 31). A aba nasce no clique, antes do await,
+// senão o Safari e o bloqueador de pop-up a descartam; o arquivo entra nela depois.
 export function useAbrirAnexo() {
-  return useMutation({
-    mutationFn: async (id: string) => {
+  const mutacao = useMutation({
+    mutationFn: async ({ id, aba }: { id: string; aba: Window | null }) => {
+      if (aba === null) throw new ErroDaApi(0, undefined, "abrir anexo");
       const { data, response } = await cliente.GET("/v1/anexos-cliente/{id}/arquivo", {
         params: { path: { id } },
         parseAs: "blob",
       });
-      if (!response.ok || data === undefined)
+      if (!response.ok || data === undefined) {
+        aba.close();
         throw new ErroDaApi(response.status, undefined, "abrir anexo");
+      }
       const url = URL.createObjectURL(data);
-      window.open(url, "_blank", "noopener");
+      aba.location.href = url;
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     },
   });
+  const abrir = (id: string) => {
+    const aba = window.open("", "_blank");
+    if (aba !== null) aba.opener = null;
+    mutacao.mutate({ id, aba });
+  };
+  return { abrir, isError: mutacao.isError };
 }

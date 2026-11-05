@@ -78,7 +78,7 @@ function LinhaDoAnexo({ pastaId, anexo }: { pastaId: string; anexo: Anexo }) {
       </div>
       <BotoesDoAnexo
         nome={anexo.nome}
-        aoAbrir={() => abrir.mutate(anexo.id)}
+        aoAbrir={() => abrir.abrir(anexo.id)}
         aoRenomear={() => setModo("renomear")}
         aoApagar={() => setModo("apagar")}
       />

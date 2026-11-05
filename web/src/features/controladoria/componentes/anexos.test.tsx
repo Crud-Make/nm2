@@ -12,6 +12,7 @@ beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   servidor.resetHandlers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 afterAll(() => servidor.close());
 
@@ -126,7 +127,9 @@ describe("ações do anexo", () => {
   });
 
   it("abrir busca o arquivo pela rota autenticada (cenário 31)", async () => {
-    const abrir = vi.spyOn(window, "open").mockReturnValue(null);
+    const aba = { opener: {}, location: { href: "" }, close: vi.fn() };
+    const abrir = vi.fn(() => aba);
+    vi.stubGlobal("open", abrir);
     URL.createObjectURL = vi.fn(() => "blob:anexo");
     URL.revokeObjectURL = vi.fn();
     montar([
@@ -134,16 +137,22 @@ describe("ações do anexo", () => {
       http.get("*/v1/anexos-cliente/:id/arquivo", () => new HttpResponse(new Blob(["pdf"]))),
     ]);
     fireEvent.click(await screen.findByRole("button", { name: "Abrir RG frente.pdf" }));
-    await waitFor(() => expect(abrir).toHaveBeenCalledWith("blob:anexo", "_blank", "noopener"));
+    // a aba abre no próprio clique, antes do download, e recebe o arquivo depois
+    expect(abrir).toHaveBeenCalledWith("", "_blank");
+    expect(aba.opener).toBeNull();
+    await waitFor(() => expect(aba.location.href).toBe("blob:anexo"));
   });
 
   it("arquivo que não abre (outro escritório, 404) avisa (cenário 35)", async () => {
+    const aba = { opener: {}, location: { href: "" }, close: vi.fn() };
+    vi.stubGlobal("open", () => aba);
     montar([
       listar([rg]),
       http.get("*/v1/anexos-cliente/:id/arquivo", () => new HttpResponse(null, { status: 404 })),
     ]);
     fireEvent.click(await screen.findByRole("button", { name: "Abrir RG frente.pdf" }));
     expect(await screen.findByText("Não foi possível abrir o arquivo.")).toBeTruthy();
+    expect(aba.close).toHaveBeenCalled();
   });
 
   it("apagar pede confirmação e tira o anexo da lista (cenário 32)", async () => {
