@@ -19,6 +19,9 @@ import (
 // tarefasMax é o maxItems das tarefas no contrato.
 const tarefasMax = 50
 
+// observacaoMax é o maxLength de observacao no contrato e no CHECK da 0117.
+const observacaoMax = 2000
+
 // NovaMeta é o corpo de PUT /v1/metas-financeiras: a meta e a lista de tarefas como ficou na tela.
 type NovaMeta struct {
 	Periodo           string       `json:"periodo"`
@@ -77,6 +80,8 @@ func validarMeta(m NovaMeta) (time.Time, error) {
 		return time.Time{}, &ErrValidacao{"Data de início inválida"}
 	case m.ValorAlvoCentavos <= 0:
 		return time.Time{}, &ErrValidacao{"O valor da meta precisa ser maior que zero"}
+	case m.Observacao != nil && len([]rune(*m.Observacao)) > observacaoMax:
+		return time.Time{}, &ErrValidacao{"Observação longa demais"}
 	case len(m.Tarefas) > tarefasMax:
 		return time.Time{}, &ErrValidacao{"Tarefas demais"}
 	}

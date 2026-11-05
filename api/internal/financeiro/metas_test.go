@@ -75,6 +75,10 @@ func TestSalvarMeta_NaoAdmin403EInvalido422(t *testing.T) {
 	if st, _ := m.pedir(t, "a-admin", http.MethodPut, "/v1/metas-financeiras", `{"periodo":"mensal","inicio":"2026-11-01","valorAlvoCentavos":0,"tarefas":[]}`); st != http.StatusUnprocessableEntity {
 		t.Errorf("valor zero = %d, quero 422", st)
 	}
+	longa := `{"periodo":"mensal","inicio":"2026-11-01","valorAlvoCentavos":1,"observacao":"` + strings.Repeat("é", 2001) + `","tarefas":[]}`
+	if st, _ := m.pedir(t, "a-admin", http.MethodPut, "/v1/metas-financeiras", longa); st != http.StatusUnprocessableEntity {
+		t.Errorf("observação de 2001 = %d, quero 422", st)
+	}
 	// responsável de outro escritório
 	corpo := strings.Replace(metaNov, "RESP", m.atendente(t, "b").String(), 1)
 	if st, _ := m.pedir(t, "a-admin", http.MethodPut, "/v1/metas-financeiras", corpo); st != http.StatusUnprocessableEntity {
@@ -94,6 +98,12 @@ func TestMarcarTarefa_SoResponsavelOuAdmin(t *testing.T) {
 	}
 	if st, d := m.pedir(t, "a-admin", http.MethodPatch, "/v1/tarefas-meta/"+semDono, `{"concluida":false}`); st != http.StatusOK || d["concluidaEm"] != nil {
 		t.Errorf("desmarcar = %d %v, quero concluidaEm nulo", st, d)
+	}
+	// A permissão está no UPDATE: o antigo responsável não marca depois de perder a tarefa.
+	dele := ts[0]["id"].(string)
+	m.meta(t, "a", `{"periodo":"mensal","inicio":"2026-11-01","valorAlvoCentavos":500000,"tarefas":[{"id":"`+dele+`","descricao":"Cobrar"}]}`)
+	if st, _ := m.pedir(t, "a", http.MethodPatch, "/v1/tarefas-meta/"+dele, `{"concluida":true}`); st != http.StatusForbidden {
+		t.Errorf("antigo responsável = %d, quero 403", st)
 	}
 }
 

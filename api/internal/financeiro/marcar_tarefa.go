@@ -16,19 +16,17 @@ import (
 // MarcarTarefa muda só concluida (item 20): o responsável ou um admin marca; tarefa sem dono, só admin.
 func MarcarTarefa(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID, concluida bool) (Tarefa, error) {
 	q := db.New(b)
-	dono, err := q.ResponsavelDaTarefa(ctx, db.ResponsavelDaTarefaParams{TenantID: quem.TenantID, ID: id})
+	l, err := q.MarcarTarefa(ctx, db.MarcarTarefaParams{TenantID: quem.TenantID, ID: id, Concluida: concluida,
+		Admin: quem.Papel.Alcanca(sessao.Admin), UsuarioID: quem.UsuarioID})
 	if errors.Is(err, pgx.ErrNoRows) {
+		existe, err := q.TarefaExiste(ctx, db.TarefaExisteParams{TenantID: quem.TenantID, ID: id})
+		if err != nil {
+			return Tarefa{}, fmt.Errorf("tarefa existe: %w", err)
+		}
+		if existe {
+			return Tarefa{}, ErrSoResponsavel
+		}
 		return Tarefa{}, ErrTarefaNaoEncontrada
-	}
-	if err != nil {
-		return Tarefa{}, fmt.Errorf("responsável da tarefa: %w", err)
-	}
-	if !quem.Papel.Alcanca(sessao.Admin) && (!dono.Valid || dono != quem.UsuarioID) {
-		return Tarefa{}, ErrSoResponsavel
-	}
-	l, err := q.MarcarTarefa(ctx, db.MarcarTarefaParams{TenantID: quem.TenantID, ID: id, Concluida: concluida})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Tarefa{}, ErrTarefaNaoEncontrada // apagada entre a leitura e a marca
 	}
 	if err != nil {
 		return Tarefa{}, fmt.Errorf("marcar tarefa: %w", err)

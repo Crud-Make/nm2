@@ -856,7 +856,7 @@ func (q *Queries) ListarRecebimentos(ctx context.Context, arg ListarRecebimentos
 const marcarTarefa = `-- name: MarcarTarefa :one
 UPDATE tarefas_meta SET concluida = $1,
        concluida_em = CASE WHEN NOT $1 THEN NULL ELSE coalesce(concluida_em, now()) END
-WHERE tenant_id = $2 AND id = $3
+WHERE tenant_id = $2 AND id = $3 AND ($4::boolean OR responsavel_id = $5)
 RETURNING concluida, concluida_em
 `
 
@@ -864,6 +864,8 @@ type MarcarTarefaParams struct {
 	Concluida bool
 	TenantID  pgtype.UUID
 	ID        pgtype.UUID
+	Admin     bool
+	UsuarioID pgtype.UUID
 }
 
 type MarcarTarefaRow struct {
@@ -872,8 +874,15 @@ type MarcarTarefaRow struct {
 }
 
 // Item 20: só concluida muda; concluida_em guarda a primeira vez e zera ao desmarcar.
+// A permissão vai no WHERE (decisão 003): troca de responsável no meio não deixa o antigo marcar.
 func (q *Queries) MarcarTarefa(ctx context.Context, arg MarcarTarefaParams) (MarcarTarefaRow, error) {
-	row := q.db.QueryRow(ctx, marcarTarefa, arg.Concluida, arg.TenantID, arg.ID)
+	row := q.db.QueryRow(ctx, marcarTarefa,
+		arg.Concluida,
+		arg.TenantID,
+		arg.ID,
+		arg.Admin,
+		arg.UsuarioID,
+	)
 	var i MarcarTarefaRow
 	err := row.Scan(&i.Concluida, &i.ConcluidaEm)
 	return i, err
@@ -1105,22 +1114,6 @@ func (q *Queries) RecebidoPorDia(ctx context.Context, arg RecebidoPorDiaParams) 
 	return items, nil
 }
 
-const responsavelDaTarefa = `-- name: ResponsavelDaTarefa :one
-SELECT responsavel_id FROM tarefas_meta WHERE tenant_id = $1 AND id = $2
-`
-
-type ResponsavelDaTarefaParams struct {
-	TenantID pgtype.UUID
-	ID       pgtype.UUID
-}
-
-func (q *Queries) ResponsavelDaTarefa(ctx context.Context, arg ResponsavelDaTarefaParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, responsavelDaTarefa, arg.TenantID, arg.ID)
-	var responsavel_id pgtype.UUID
-	err := row.Scan(&responsavel_id)
-	return responsavel_id, err
-}
-
 const serieDoPainel = `-- name: SerieDoPainel :many
 
 SELECT s.ordem::int AS ordem,
@@ -1209,6 +1202,23 @@ func (q *Queries) StatusDoRecebimento(ctx context.Context, arg StatusDoRecebimen
 	var status string
 	err := row.Scan(&status)
 	return status, err
+}
+
+const tarefaExiste = `-- name: TarefaExiste :one
+SELECT EXISTS (SELECT 1 FROM tarefas_meta WHERE tenant_id = $1 AND id = $2)
+`
+
+type TarefaExisteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Só depois de a marca não pegar nenhuma linha: separa 404 de 403.
+func (q *Queries) TarefaExiste(ctx context.Context, arg TarefaExisteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, tarefaExiste, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const tarefasDasMetas = `-- name: TarefasDasMetas :many

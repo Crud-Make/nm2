@@ -285,14 +285,16 @@ SELECT count(*) FROM usuarios WHERE tenant_id = @tenant_id AND id = ANY(@ids::uu
 -- name: ApagarMeta :execrows
 DELETE FROM metas_financeiras WHERE tenant_id = @tenant_id AND id = @id;
 
--- name: ResponsavelDaTarefa :one
-SELECT responsavel_id FROM tarefas_meta WHERE tenant_id = @tenant_id AND id = @id;
+-- name: TarefaExiste :one
+-- Só depois de a marca não pegar nenhuma linha: separa 404 de 403.
+SELECT EXISTS (SELECT 1 FROM tarefas_meta WHERE tenant_id = @tenant_id AND id = @id);
 
 -- name: MarcarTarefa :one
 -- Item 20: só concluida muda; concluida_em guarda a primeira vez e zera ao desmarcar.
+-- A permissão vai no WHERE (decisão 003): troca de responsável no meio não deixa o antigo marcar.
 UPDATE tarefas_meta SET concluida = @concluida,
        concluida_em = CASE WHEN NOT @concluida THEN NULL ELSE coalesce(concluida_em, now()) END
-WHERE tenant_id = @tenant_id AND id = @id
+WHERE tenant_id = @tenant_id AND id = @id AND (@admin::boolean OR responsavel_id = @usuario_id)
 RETURNING concluida, concluida_em;
 
 -- name: VerConfigFinanceiro :one
