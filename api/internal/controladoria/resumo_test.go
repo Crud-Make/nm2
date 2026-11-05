@@ -17,8 +17,9 @@ func (c carteira) audiencia(t *testing.T, token, cliente, status string) {
 
 func (c carteira) tarefa(t *testing.T, token, cliente, prazo, status string) {
 	t.Helper()
-	c.inserir(t, `INSERT INTO tarefas (tenant_id, descricao, prazo, status, cliente_id, origem)
-		VALUES ($1, 'Prazo', now() + $2::interval, $3, $4, 'pessoa') RETURNING id`, c.tenant[token], prazo, status, cliente)
+	c.inserir(t, `INSERT INTO tarefas (tenant_id, descricao, prazo, status, cliente_id, origem, concluida_em)
+		VALUES ($1, 'Prazo', now() + $2::interval, $3, $4, 'pessoa', CASE WHEN $3 = 'concluida' THEN now() END)
+		RETURNING id`, c.tenant[token], prazo, status, cliente)
 }
 
 func TestResumo_AudienciaEPrazoFatal(t *testing.T) {
