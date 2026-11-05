@@ -21,10 +21,6 @@ export function tamanhoLegivel(bytes: number): string {
   return `${mb.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
 }
 
-export function nomeSemExtensao(nome: string): string {
-  return nome.replace(/\.[^./\\]+$/, "");
-}
-
 /** "Documento escaneado 16-09-2026 14h32" */
 export function nomeComData(prefixo: string, d = new Date()): string {
   const dois = (n: number) => String(n).padStart(2, "0");

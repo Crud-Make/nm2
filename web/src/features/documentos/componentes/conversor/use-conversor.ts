@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { nomeComData, trocarDeLugar } from "../../lib/conversores/arquivo";
 import { imagensDeArquivosParaPdf } from "../../lib/conversores/imagens-para-pdf";
@@ -20,6 +20,7 @@ export function useConversor() {
   const [progresso, setProgresso] = useState(0);
   const [erro, setErro] = useState<string>();
   const [resultado, setResultado] = useState<Resultado | null>(null);
+  useLiberarAoFechar(imagens);
 
   const limpar = () => {
     imagens.forEach((i) => URL.revokeObjectURL(i.url));
@@ -56,6 +57,8 @@ export function useConversor() {
   };
 }
 
+const ACEITOS = ["image/jpeg", "image/png", "image/webp"];
+
 type Lista = (f: (a: Imagem[]) => Imagem[]) => void;
 
 function acoesDaLista(
@@ -65,10 +68,10 @@ function acoesDaLista(
 ) {
   const receber = (lista: File[]) => {
     if (!lista.length) return;
-    const validas = lista.filter((a) => a.type.startsWith("image/"));
+    const validas = lista.filter((a) => ACEITOS.includes(a.type));
     if (!validas.length) {
       setErro(
-        'Esse arquivo não é imagem (JPG ou PNG). Para "Imagem para PDF", escolha um arquivo imagem (JPG ou PNG).',
+        'Esse arquivo não é imagem JPG, PNG ou WEBP. Para "Imagem para PDF", escolha uma imagem nesses formatos.',
       );
       return;
     }
@@ -88,6 +91,15 @@ function acoesDaLista(
       return a.filter((_, k) => k !== i);
     });
   return { receber, mover, tirar };
+}
+
+// Fechar a janela com imagens escolhidas libera as miniaturas.
+function useLiberarAoFechar(imagens: Imagem[]) {
+  const vivas = useRef<Imagem[]>([]);
+  useEffect(() => {
+    vivas.current = imagens;
+  }, [imagens]);
+  useEffect(() => () => vivas.current.forEach((i) => URL.revokeObjectURL(i.url)), []);
 }
 
 export type Conversor = ReturnType<typeof useConversor>;

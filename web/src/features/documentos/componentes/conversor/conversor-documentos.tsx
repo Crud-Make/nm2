@@ -27,7 +27,7 @@ export function ConversorDocumentos({ aoFechar, guardar }: Props) {
   return (
     <Janela
       titulo="Imagem para PDF"
-      subtitulo="Junta fotos JPG ou PNG num PDF só"
+      subtitulo="Junta fotos JPG, PNG ou WEBP num PDF só"
       aoFechar={aoFechar}
     >
       <CampoDeImagens inputRef={inputRef} aoReceber={conversor.receber} />
@@ -96,10 +96,7 @@ function Acoes({ conversor }: { conversor: Conversor }) {
           {pct > 0 && <span className="text-muted-foreground tabular-nums">{pct}%</span>}
         </div>
         <div className="h-1.5 overflow-hidden rounded-sm bg-muted">
-          <div
-            className="h-full rounded-sm bg-primary"
-            style={{ width: `${Math.max(8, pct)}%` }}
-          />
+          <div className="h-full rounded-sm bg-primary" style={{ width: `${Math.max(8, pct)}%` }} />
         </div>
       </div>
     );

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ConversorDocumentos } from "./componentes/conversor/conversor-documentos";
 import { EscanerDocumento } from "./componentes/escaner/escaner-documento";
-import { nomeComData, nomeSemExtensao, tamanhoLegivel } from "./lib/conversores/arquivo";
+import { nomeComData, tamanhoLegivel } from "./lib/conversores/arquivo";
 import { imagensParaPdf } from "./lib/conversores/pdf-de-imagens";
 
 vi.mock("./lib/conversores/imagens-para-pdf", () => ({
@@ -46,11 +46,10 @@ describe("pdf de imagens", () => {
 });
 
 describe("utilidades de arquivo", () => {
-  it("formata tamanho, nome sem extensão e nome com data", () => {
+  it("formata tamanho e nome com data", () => {
     expect(tamanhoLegivel(500)).toBe("500 B");
     expect(tamanhoLegivel(2048)).toBe("2 KB");
     expect(tamanhoLegivel(2.4 * 1024 * 1024)).toBe("2,4 MB");
-    expect(nomeSemExtensao("laudo.final.pdf")).toBe("laudo.final");
     expect(nomeComData("Documento escaneado", new Date(2026, 8, 16, 14, 32))).toBe(
       "Documento escaneado 16-09-2026 14h32",
     );
