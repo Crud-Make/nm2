@@ -8,7 +8,9 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 import { usePasta, type Pasta } from "../api/pasta";
 import { AbaAnexosEBarema } from "./aba-anexos-e-barema";
 import { AbaFinanceiro } from "./aba-financeiro";
+import { AbaProcessos } from "./aba-processos";
 import { AbaProducaoJuridica } from "./aba-producao-juridica";
+import { AbaWhatsApp } from "./aba-whatsapp";
 import { CabecalhoDaDemanda } from "./cabecalho-da-demanda";
 import { DadosPessoais } from "./dados-pessoais";
 import { Icone } from "./icones";
@@ -31,7 +33,9 @@ const LIGADAS = new Set<Aba>([
   "Dados Pessoais",
   "Anexos & Barema",
   "Produção Jurídica",
+  "Processos",
   "Financeiro",
+  "WhatsApp",
 ]);
 
 // o histórico de ligações vem de quem monta a tela (spec 050)
@@ -103,7 +107,9 @@ function ConteudoDaPasta({ pasta, ligacoes: Historico }: { pasta: Pasta; ligacoe
         {aba === "Dados Pessoais" && <DadosPessoais pasta={pasta} />}
         {aba === "Anexos & Barema" && <AbaAnexosEBarema pastaId={pasta.id} />}
         {aba === "Produção Jurídica" && <AbaProducaoJuridica pasta={pasta} />}
+        {aba === "Processos" && <AbaProcessos pasta={pasta} />}
         {aba === "Financeiro" && <AbaFinanceiro pastaId={pasta.id} />}
+        {aba === "WhatsApp" && <AbaWhatsApp pasta={pasta} />}
         {!LIGADAS.has(aba) && <EstadoVazio titulo={AINDA_NAO} />}
       </div>
     </>
