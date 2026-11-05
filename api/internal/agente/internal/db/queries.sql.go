@@ -653,6 +653,64 @@ func (q *Queries) CriarAgente(ctx context.Context, arg CriarAgenteParams) (pgtyp
 	return id, err
 }
 
+const criarRascunhoPendente = `-- name: CriarRascunhoPendente :one
+INSERT INTO respostas_pendentes (tenant_id, conversa_id, turno_id, texto_original)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT DO NOTHING
+RETURNING id, tenant_id, conversa_id, turno_id, texto_original, texto_editado, estado, decidido_por_id, decidido_em, criado_em
+`
+
+type CriarRascunhoPendenteParams struct {
+	TenantID      pgtype.UUID
+	ConversaID    pgtype.UUID
+	TurnoID       pgtype.UUID
+	TextoOriginal string
+}
+
+// Spec 053, cenários 1 e 6: sem linha de volta, a conversa já tem um pendente ou o turno já gravou o dele.
+func (q *Queries) CriarRascunhoPendente(ctx context.Context, arg CriarRascunhoPendenteParams) (RespostasPendente, error) {
+	row := q.db.QueryRow(ctx, criarRascunhoPendente,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.TurnoID,
+		arg.TextoOriginal,
+	)
+	var i RespostasPendente
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.TurnoID,
+		&i.TextoOriginal,
+		&i.TextoEditado,
+		&i.Estado,
+		&i.DecididoPorID,
+		&i.DecididoEm,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const definirModoAssistido = `-- name: DefinirModoAssistido :one
+UPDATE agentes SET modo_assistido = $1
+WHERE tenant_id = $2 AND papel = $3
+RETURNING modo_assistido
+`
+
+type DefinirModoAssistidoParams struct {
+	ModoAssistido bool
+	TenantID      pgtype.UUID
+	Papel         string
+}
+
+// Spec 053, cenário 8: liga ou desliga para todo o atendimento do papel; sem linha, o papel não existe (404).
+func (q *Queries) DefinirModoAssistido(ctx context.Context, arg DefinirModoAssistidoParams) (bool, error) {
+	row := q.db.QueryRow(ctx, definirModoAssistido, arg.ModoAssistido, arg.TenantID, arg.Papel)
+	var modo_assistido bool
+	err := row.Scan(&modo_assistido)
+	return modo_assistido, err
+}
+
 const definirOndeAtende = `-- name: DefinirOndeAtende :exec
 UPDATE agentes SET todos_os_numeros = $1, atende_instagram = $2
 WHERE tenant_id = $3 AND id = $4
@@ -691,6 +749,56 @@ type DefinirTetoParams struct {
 func (q *Queries) DefinirTeto(ctx context.Context, arg DefinirTetoParams) error {
 	_, err := q.db.Exec(ctx, definirTeto, arg.TenantID, arg.TetoCentavos)
 	return err
+}
+
+const descartarPendenteDaConversa = `-- name: DescartarPendenteDaConversa :execrows
+UPDATE respostas_pendentes SET estado = 'descartada', decidido_em = now()
+WHERE tenant_id = $1 AND conversa_id = $2 AND estado = 'pendente'
+`
+
+type DescartarPendenteDaConversaParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+// Spec 053, cenário 6: a mensagem nova do cliente descarta o pendente antigo antes do turno novo criar o dele.
+func (q *Queries) DescartarPendenteDaConversa(ctx context.Context, arg DescartarPendenteDaConversaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, descartarPendenteDaConversa, arg.TenantID, arg.ConversaID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const descartarRascunho = `-- name: DescartarRascunho :one
+UPDATE respostas_pendentes SET estado = 'descartada', decidido_por_id = $1, decidido_em = now()
+WHERE tenant_id = $2 AND id = $3 AND estado = 'pendente'
+RETURNING id, tenant_id, conversa_id, turno_id, texto_original, texto_editado, estado, decidido_por_id, decidido_em, criado_em
+`
+
+type DescartarRascunhoParams struct {
+	DecididoPorID pgtype.UUID
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+}
+
+// Spec 053, cenário 4: nada é enviado; sem linha, outro já decidiu.
+func (q *Queries) DescartarRascunho(ctx context.Context, arg DescartarRascunhoParams) (RespostasPendente, error) {
+	row := q.db.QueryRow(ctx, descartarRascunho, arg.DecididoPorID, arg.TenantID, arg.ID)
+	var i RespostasPendente
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.TurnoID,
+		&i.TextoOriginal,
+		&i.TextoEditado,
+		&i.Estado,
+		&i.DecididoPorID,
+		&i.DecididoEm,
+		&i.CriadoEm,
+	)
+	return i, err
 }
 
 const destravarConversa = `-- name: DestravarConversa :exec
@@ -793,6 +901,37 @@ func (q *Queries) EditarCadastro(ctx context.Context, arg EditarCadastroParams) 
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const editarRascunho = `-- name: EditarRascunho :one
+UPDATE respostas_pendentes SET texto_editado = $1
+WHERE tenant_id = $2 AND id = $3 AND estado = 'pendente'
+RETURNING id, tenant_id, conversa_id, turno_id, texto_original, texto_editado, estado, decidido_por_id, decidido_em, criado_em
+`
+
+type EditarRascunhoParams struct {
+	TextoEditado pgtype.Text
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+}
+
+// Spec 053, cenário 3: só o pendente; sem linha, já decidido (409) ou não existe (404).
+func (q *Queries) EditarRascunho(ctx context.Context, arg EditarRascunhoParams) (RespostasPendente, error) {
+	row := q.db.QueryRow(ctx, editarRascunho, arg.TextoEditado, arg.TenantID, arg.ID)
+	var i RespostasPendente
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.TurnoID,
+		&i.TextoOriginal,
+		&i.TextoEditado,
+		&i.Estado,
+		&i.DecididoPorID,
+		&i.DecididoEm,
+		&i.CriadoEm,
+	)
+	return i, err
 }
 
 const fecharConsulta = `-- name: FecharConsulta :one
@@ -1133,7 +1272,7 @@ func (q *Queries) LerAtendimento(ctx context.Context, arg LerAtendimentoParams) 
 }
 
 const lerCriadoParaTurno = `-- name: LerCriadoParaTurno :one
-SELECT a.ligado, (a.arquivado_em IS NOT NULL)::bool AS arquivado, a.nome::text AS nome, v.id AS versao_id,
+SELECT a.ligado, a.modo_assistido, (a.arquivado_em IS NOT NULL)::bool AS arquivado, a.nome::text AS nome, v.id AS versao_id,
        v.numero AS versao, v.instrucoes, v.palavras_passagem
 FROM agentes a
 JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.id = a.versao_publicada_id
@@ -1147,6 +1286,7 @@ type LerCriadoParaTurnoParams struct {
 
 type LerCriadoParaTurnoRow struct {
 	Ligado           bool
+	ModoAssistido    bool
 	Arquivado        bool
 	Nome             string
 	VersaoID         pgtype.UUID
@@ -1161,6 +1301,7 @@ func (q *Queries) LerCriadoParaTurno(ctx context.Context, arg LerCriadoParaTurno
 	var i LerCriadoParaTurnoRow
 	err := row.Scan(
 		&i.Ligado,
+		&i.ModoAssistido,
 		&i.Arquivado,
 		&i.Nome,
 		&i.VersaoID,
@@ -1172,7 +1313,7 @@ func (q *Queries) LerCriadoParaTurno(ctx context.Context, arg LerCriadoParaTurno
 }
 
 const lerPapelParaTurno = `-- name: LerPapelParaTurno :one
-SELECT a.ligado, v.id AS versao_id, v.numero AS versao, v.instrucoes, v.palavras_passagem
+SELECT a.ligado, a.modo_assistido, v.id AS versao_id, v.numero AS versao, v.instrucoes, v.palavras_passagem
 FROM agentes a
 JOIN versoes_agente v ON v.tenant_id = a.tenant_id AND v.id = a.versao_publicada_id
 WHERE a.tenant_id = $1 AND a.papel = $2
@@ -1185,6 +1326,7 @@ type LerPapelParaTurnoParams struct {
 
 type LerPapelParaTurnoRow struct {
 	Ligado           bool
+	ModoAssistido    bool
 	VersaoID         pgtype.UUID
 	Versao           int32
 	Instrucoes       string
@@ -1197,6 +1339,7 @@ func (q *Queries) LerPapelParaTurno(ctx context.Context, arg LerPapelParaTurnoPa
 	var i LerPapelParaTurnoRow
 	err := row.Scan(
 		&i.Ligado,
+		&i.ModoAssistido,
 		&i.VersaoID,
 		&i.Versao,
 		&i.Instrucoes,
@@ -1473,7 +1616,7 @@ func (q *Queries) ListarEventosDasConsultas(ctx context.Context, arg ListarEvent
 
 const listarPapeis = `-- name: ListarPapeis :many
 SELECT a.id, a.papel, a.ligado, v.numero AS versao_publicada, a.nome, a.assunto, a.exemplos, a.arquivado_em,
-       a.todos_os_numeros, a.atende_instagram,
+       a.todos_os_numeros, a.atende_instagram, a.modo_assistido,
        ARRAY(SELECT n.canal_whatsapp_id FROM agentes_numeros n
              WHERE n.tenant_id = a.tenant_id AND n.agente_id = a.id
              ORDER BY n.canal_whatsapp_id)::uuid[] AS numeros
@@ -1494,6 +1637,7 @@ type ListarPapeisRow struct {
 	ArquivadoEm     pgtype.Timestamptz
 	TodosOsNumeros  bool
 	AtendeInstagram bool
+	ModoAssistido   bool
 	Numeros         []pgtype.UUID
 }
 
@@ -1519,6 +1663,7 @@ func (q *Queries) ListarPapeis(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 			&i.ArquivadoEm,
 			&i.TodosOsNumeros,
 			&i.AtendeInstagram,
+			&i.ModoAssistido,
 			&i.Numeros,
 		); err != nil {
 			return nil, err
@@ -1623,6 +1768,39 @@ func (q *Queries) MarcarAvisoTeto(ctx context.Context, arg MarcarAvisoTetoParams
 	return result.RowsAffected(), nil
 }
 
+const marcarRascunhoEnviado = `-- name: MarcarRascunhoEnviado :one
+UPDATE respostas_pendentes
+SET estado = CASE WHEN texto_editado IS NULL THEN 'enviada' ELSE 'editada_e_enviada' END,
+    decidido_por_id = $1, decidido_em = now()
+WHERE tenant_id = $2 AND id = $3 AND estado = 'pendente'
+RETURNING id, tenant_id, conversa_id, turno_id, texto_original, texto_editado, estado, decidido_por_id, decidido_em, criado_em
+`
+
+type MarcarRascunhoEnviadoParams struct {
+	DecididoPorID pgtype.UUID
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+}
+
+// Spec 053, cenário 2: o update condicional decide o duplo clique; sem linha, outro já decidiu.
+func (q *Queries) MarcarRascunhoEnviado(ctx context.Context, arg MarcarRascunhoEnviadoParams) (RespostasPendente, error) {
+	row := q.db.QueryRow(ctx, marcarRascunhoEnviado, arg.DecididoPorID, arg.TenantID, arg.ID)
+	var i RespostasPendente
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.TurnoID,
+		&i.TextoOriginal,
+		&i.TextoEditado,
+		&i.Estado,
+		&i.DecididoPorID,
+		&i.DecididoEm,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const marcarRetornoDisparado = `-- name: MarcarRetornoDisparado :one
 UPDATE retornos
 SET disparado_em = now(), atualizado_em = now()
@@ -1655,6 +1833,25 @@ func (q *Queries) MarcarRetornoDisparado(ctx context.Context, arg MarcarRetornoD
 		&i.AtualizadoEm,
 	)
 	return i, err
+}
+
+const marcarTurnoRespondido = `-- name: MarcarTurnoRespondido :execrows
+UPDATE turnos_agente SET resultado = 'respondeu'
+WHERE tenant_id = $1 AND id = $2 AND resultado = 'aguardando_aprovacao'
+`
+
+type MarcarTurnoRespondidoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Spec 053, cenário 2: o turno represado vira respondido no envio; 0 linhas = não estava aguardando ou não é do tenant.
+func (q *Queries) MarcarTurnoRespondido(ctx context.Context, arg MarcarTurnoRespondidoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, marcarTurnoRespondido, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const mudarLigado = `-- name: MudarLigado :one
@@ -1718,6 +1915,45 @@ func (q *Queries) PublicarRascunho(ctx context.Context, arg PublicarRascunhoPara
 	var numero int32
 	err := row.Scan(&numero)
 	return numero, err
+}
+
+const rascunhosPendentesVencidos = `-- name: RascunhosPendentesVencidos :many
+SELECT id, tenant_id, conversa_id, criado_em FROM respostas_pendentes
+WHERE estado = 'pendente' AND criado_em < $1
+ORDER BY criado_em
+`
+
+type RascunhosPendentesVencidosRow struct {
+	ID         pgtype.UUID
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	CriadoEm   pgtype.Timestamptz
+}
+
+// Exceção ao filtro de tenant: job periódico de todos os escritórios (spec 053, cenário 5); não devolve segredo.
+func (q *Queries) RascunhosPendentesVencidos(ctx context.Context, antes pgtype.Timestamptz) ([]RascunhosPendentesVencidosRow, error) {
+	rows, err := q.db.Query(ctx, rascunhosPendentesVencidos, antes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RascunhosPendentesVencidosRow
+	for rows.Next() {
+		var i RascunhosPendentesVencidosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ConversaID,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const remarcarRetorno = `-- name: RemarcarRetorno :one
@@ -2125,6 +2361,34 @@ func (q *Queries) VerEventoConsulta(ctx context.Context, arg VerEventoConsultaPa
 		&i.Titulo,
 		&i.Falta,
 		&i.Status,
+	)
+	return i, err
+}
+
+const verRascunhoPendente = `-- name: VerRascunhoPendente :one
+SELECT id, tenant_id, conversa_id, turno_id, texto_original, texto_editado, estado, decidido_por_id, decidido_em, criado_em FROM respostas_pendentes
+WHERE tenant_id = $1 AND conversa_id = $2 AND estado = 'pendente'
+`
+
+type VerRascunhoPendenteParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+func (q *Queries) VerRascunhoPendente(ctx context.Context, arg VerRascunhoPendenteParams) (RespostasPendente, error) {
+	row := q.db.QueryRow(ctx, verRascunhoPendente, arg.TenantID, arg.ConversaID)
+	var i RespostasPendente
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ConversaID,
+		&i.TurnoID,
+		&i.TextoOriginal,
+		&i.TextoEditado,
+		&i.Estado,
+		&i.DecididoPorID,
+		&i.DecididoEm,
+		&i.CriadoEm,
 	)
 	return i, err
 }
