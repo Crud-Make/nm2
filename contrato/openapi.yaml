@@ -4937,7 +4937,7 @@ paths:
   /v1/processos:
     get:
       operationId: listarProcessos
-      summary: Processos do escritório com filtros (spec 026, cenários 1-4 e 10)
+      summary: Processos do escritório com filtros (spec 026, cenários 1-4 e 10; spec 031, cenário 36)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -4950,6 +4950,7 @@ paths:
         - { name: situacao, in: query, schema: { type: string, enum: [ativo, suspenso, arquivado] } }
         - { name: parado, in: query, description: "true = ativos sem movimentação há mais de 31 dias", schema: { type: boolean } }
         - { name: contato, in: query, schema: { type: string, format: uuid } }
+        - { name: cliente, in: query, description: "id da pasta (spec 031): os processos dos contatos ligados a ela", schema: { type: string, format: uuid } }
         - { name: semCliente, in: query, schema: { type: boolean } }
         - { name: busca, in: query, description: "parte do número ou da parte contrária", schema: { type: string, maxLength: 100 } }
         - { name: depois, in: query, schema: { type: string, maxLength: 200 } }
