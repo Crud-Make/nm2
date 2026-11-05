@@ -941,6 +941,42 @@ components:
         autor: { $ref: "#/components/schemas/Responsavel" }
         criadaEm: { type: string, format: date-time }
     # Spec 038-E (Recebimentos): benefício do INSS (administrativo) e RPV/precatório (judicial), em centavos.
+    MetaFinanceira:
+      type: object
+      required: [id, periodo, inicio, valorAlvoCentavos, observacao, tarefas]
+      properties:
+        id: { type: string, format: uuid }
+        periodo: { type: string, enum: [mensal, semanal] }
+        inicio: { type: string, format: date, description: "dia 1 do mês ou a segunda-feira" }
+        valorAlvoCentavos: { type: integer, format: int64 }
+        observacao: { type: [string, "null"] }
+        tarefas: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/TarefaMeta" } }
+    TarefaMeta:
+      type: object
+      required: [id, responsavel, descricao, valorEsperadoCentavos, concluida, concluidaEm, ordem]
+      properties:
+        id: { type: string, format: uuid }
+        responsavel:
+          type: [object, "null"]
+          required: [id, nome]
+          properties: { id: { type: string, format: uuid }, nome: { type: string } }
+        descricao: { type: string }
+        valorEsperadoCentavos: { type: [integer, "null"], format: int64 }
+        concluida: { type: boolean }
+        concluidaEm: { type: [string, "null"], format: date-time }
+        ordem: { type: integer }
+    ConfigFinanceiro:
+      type: object
+      required: [escritorioNome, pixTipo, pixChave, pixFavorecido, pixBanco, modeloCobranca, modeloPadrao, atualizadoEm]
+      properties:
+        escritorioNome: { type: [string, "null"] }
+        pixTipo: { type: [string, "null"], enum: [CNPJ, CPF, E-mail, Telefone, "Chave aleatória", null] }
+        pixChave: { type: [string, "null"] }
+        pixFavorecido: { type: [string, "null"] }
+        pixBanco: { type: [string, "null"] }
+        modeloCobranca: { type: [string, "null"], description: "nulo = usa modeloPadrao" }
+        modeloPadrao: { type: string, description: "marcadores {nome}, {escritorio}, {parcela}, {valor}, {situacao}, {pix_tipo}, {pix_chave}, {favorecido}, {banco}" }
+        atualizadoEm: { type: [string, "null"], format: date-time }
     Recebimento:
       type: object
       required: [id, tipo, cliente, prazoEsperadoDias, status, valorAguardandoCentavos, diasParaPagamento, criadoEm, atualizadoEm]
@@ -10967,7 +11003,7 @@ paths:
     get:
       operationId: verPainelFinanceiro
       summary: Os números do período, a agenda do mês e a série entrou × previsto, da mesma conta (spec 038, itens 10 a 17)
-      description: "Parcela cancelada e de honorário cancelado ficam fora. Recebido pela data do pagamento em America/Sao_Paulo; previsto pelo vencimento, pago ou não. Próximos 7 dias e atrasado contam de hoje. A meta chega com a 038-C."
+      description: "Parcela cancelada e de honorário cancelado ficam fora. Recebido pela data do pagamento em America/Sao_Paulo; previsto pelo vencimento, pago ou não. Próximos 7 dias e atrasado contam de hoje. A meta do período vem em meta (038-C); falta usa o mesmo recebido do cartão."
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -10985,7 +11021,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [periodo, inicio, fim, recebidoCentavos, previstoCentavos, variacaoPercentual, proximosSeteDiasCentavos, atrasadoCentavos, atrasadoClientes, agenda, serie]
+                required: [periodo, inicio, fim, recebidoCentavos, previstoCentavos, variacaoPercentual, proximosSeteDiasCentavos, atrasadoCentavos, atrasadoClientes, agenda, serie, meta]
                 properties:
                   periodo: { type: string, enum: [mensal, semanal] }
                   inicio: { type: string, format: date }
@@ -11020,8 +11056,216 @@ paths:
                         fim: { type: string, format: date }
                         entrouCentavos: { type: integer, format: int64 }
                         previstoCentavos: { type: integer, format: int64 }
+                  meta:
+                    type: [object, "null"]
+                    description: "meta do período (038-C); null sem meta"
+                    required: [id, valorAlvoCentavos, faltaCentavos, faltaPorDiaUtilCentavos]
+                    properties:
+                      id: { type: string, format: uuid }
+                      valorAlvoCentavos: { type: integer, format: int64 }
+                      faltaCentavos: { type: integer, format: int64, description: "alvo − recebido, nunca negativo" }
+                      faltaPorDiaUtilCentavos: { type: [integer, "null"], format: int64, description: "falta ÷ dias úteis (seg–sex) de hoje ao fim, contando hoje, arredondado para cima; null sem dia útil (item 21)" }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 038-C (Financeiro): meta do período, tarefas da equipe, PIX e modelo da cobrança.
+  /v1/metas-financeiras:
+    get:
+      operationId: listarMetasFinanceiras
+      summary: Metas do escritório, mais novas primeiro, com as tarefas da equipe em ordem (spec 038, itens 18 e 19)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 100 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
+      parameters:
+        - { name: periodo, in: query, schema: { type: string, enum: [mensal, semanal] } }
+      responses:
+        "200":
+          description: Metas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/MetaFinanceira" } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: salvarMetaFinanceira
+      summary: Grava a meta do período (uma por período e início) e a lista de tarefas como ficou na tela, numa transação (spec 038, itens 18 e 19)
+      description: "inicio é qualquer dia do período; grava o primeiro dia (dia 1 ou a segunda-feira). Tarefa com id é atualizada sem perder a marca; a que saiu da lista é apagada."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: meta é decisão do dono do escritório (spec 038, Contrato)
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [periodo, inicio, valorAlvoCentavos, tarefas]
+              additionalProperties: false
+              properties:
+                periodo: { type: string, enum: [mensal, semanal] }
+                inicio: { type: string, format: date }
+                valorAlvoCentavos: { type: integer, format: int64, minimum: 1 }
+                observacao: { type: [string, "null"], maxLength: 2000 }
+                tarefas:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [descricao]
+                    additionalProperties: false
+                    properties:
+                      id: { type: [string, "null"], format: uuid, description: "a tarefa que já existia nesta meta" }
+                      responsavelId: { type: [string, "null"], format: uuid }
+                      descricao: { type: string, minLength: 1, maxLength: 500 }
+                      valorEsperadoCentavos: { type: [integer, "null"], format: int64, minimum: 0 }
+      responses:
+        "200":
+          description: Meta gravada com as tarefas
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MetaFinanceira" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Período, início, valor, tarefa de outra meta ou responsável fora do escritório", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/metas-financeiras/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: apagarMetaFinanceira
+      summary: Apaga a meta com as tarefas (spec 038-C)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: meta é decisão do dono do escritório (spec 038, Contrato)
+      responses:
+        "204": { description: Apagada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas-meta/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: marcarTarefaMeta
+      summary: Marca ou desmarca a tarefa; só concluida muda. Responsável ou admin; tarefa sem dono, só admin (spec 038, item 20)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a tarefa é de uma pessoa da equipe (spec 038, Contrato)
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [concluida], additionalProperties: false, properties: { concluida: { type: boolean } } }
+      responses:
+        "200":
+          description: Tarefa marcada; concluidaEm guarda a primeira vez e zera ao desmarcar
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, concluida, concluidaEm]
+                properties:
+                  id: { type: string, format: uuid }
+                  concluida: { type: boolean }
+                  concluidaEm: { type: [string, "null"], format: date-time }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { description: "só o responsável ou o administrador marca esta tarefa", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/financeiro/config:
+    get:
+      operationId: verConfigFinanceiro
+      summary: Dados do PIX e modelo da cobrança do escritório; nunca gravado vem tudo nulo (spec 038, item 22)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente recebe o texto pronto da cobrança, não lê a configuração (spec 038, Contrato)
+      responses:
+        "200":
+          description: Configuração
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigFinanceiro" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: salvarConfigFinanceiro
+      summary: Grava o PIX e o modelo da cobrança; modelo igual ao padrão grava nulo (spec 038, item 22)
+      description: "A chave PIX de recebimento é dado público do escritório (vai no texto da cobrança), gravada em texto puro."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração do escritório (spec 038, Contrato)
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                escritorioNome: { type: [string, "null"], maxLength: 200 }
+                pixTipo: { type: [string, "null"], enum: [CNPJ, CPF, E-mail, Telefone, "Chave aleatória", null] }
+                pixChave: { type: [string, "null"], maxLength: 200 }
+                pixFavorecido: { type: [string, "null"], maxLength: 200 }
+                pixBanco: { type: [string, "null"], maxLength: 200 }
+                modeloCobranca: { type: [string, "null"], maxLength: 4000 }
+      responses:
+        "200":
+          description: Configuração gravada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigFinanceiro" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/parcelas:
     get:

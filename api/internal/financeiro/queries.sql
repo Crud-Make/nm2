@@ -233,3 +233,79 @@ SELECT count(*)
 FROM parcelas_honorario p
 JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
 WHERE p.tenant_id = @tenant_id AND p.situacao = 'aberta' AND p.vencimento < @hoje::date;
+
+-- Spec 038-C: meta do período, tarefas da equipe, PIX e modelo da cobrança.
+
+-- name: ListarMetas :many
+SELECT m.id, m.periodo, m.inicio, m.valor_alvo_centavos, m.observacao, m.criado_em
+FROM metas_financeiras m
+WHERE m.tenant_id = @tenant_id AND (sqlc.narg(periodo)::text IS NULL OR m.periodo = sqlc.narg(periodo))
+ORDER BY m.inicio DESC, m.id DESC
+LIMIT 100;
+
+-- name: TarefasDasMetas :many
+SELECT t.id, t.meta_id, t.responsavel_id, u.nome AS responsavel_nome, t.descricao, t.valor_esperado_centavos,
+       t.concluida, t.concluida_em, t.ordem
+FROM tarefas_meta t
+LEFT JOIN usuarios u ON u.tenant_id = t.tenant_id AND u.id = t.responsavel_id
+WHERE t.tenant_id = @tenant_id AND t.meta_id = ANY(@metas::uuid[])
+ORDER BY t.meta_id, t.ordem, t.id;
+
+-- name: MetaDoPeriodo :one
+SELECT id, valor_alvo_centavos FROM metas_financeiras
+WHERE tenant_id = @tenant_id AND periodo = @periodo AND inicio = @inicio;
+
+-- name: GravarMeta :one
+-- Item 18: uma por período e início; redefinir substitui (ON CONFLICT), não duplica.
+INSERT INTO metas_financeiras (tenant_id, periodo, inicio, valor_alvo_centavos, observacao, criado_por)
+VALUES (@tenant_id, @periodo, @inicio, @valor_alvo_centavos, sqlc.narg(observacao), @criado_por)
+ON CONFLICT (tenant_id, periodo, inicio)
+DO UPDATE SET valor_alvo_centavos = EXCLUDED.valor_alvo_centavos, observacao = EXCLUDED.observacao
+RETURNING id;
+
+-- name: ApagarTarefasForaDaLista :exec
+-- Item 19: a tarefa que saiu da lista é apagada.
+DELETE FROM tarefas_meta
+WHERE tenant_id = @tenant_id AND meta_id = @meta_id AND NOT (id = ANY(@manter::uuid[]));
+
+-- name: AtualizarTarefa :execrows
+-- Item 19: a que já existia é atualizada sem perder concluida.
+UPDATE tarefas_meta SET responsavel_id = sqlc.narg(responsavel_id), descricao = @descricao,
+       valor_esperado_centavos = sqlc.narg(valor_esperado_centavos), ordem = @ordem
+WHERE tenant_id = @tenant_id AND meta_id = @meta_id AND id = @id;
+
+-- name: CriarTarefa :exec
+INSERT INTO tarefas_meta (tenant_id, meta_id, responsavel_id, descricao, valor_esperado_centavos, ordem)
+VALUES (@tenant_id, @meta_id, sqlc.narg(responsavel_id), @descricao, sqlc.narg(valor_esperado_centavos), @ordem);
+
+-- name: UsuariosDoTenant :one
+-- Quantos dos ids são usuários do escritório (responsável de outro tenant vira 422).
+SELECT count(*) FROM usuarios WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]);
+
+-- name: ApagarMeta :execrows
+DELETE FROM metas_financeiras WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ResponsavelDaTarefa :one
+SELECT responsavel_id FROM tarefas_meta WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: MarcarTarefa :one
+-- Item 20: só concluida muda; concluida_em guarda a primeira vez e zera ao desmarcar.
+UPDATE tarefas_meta SET concluida = @concluida,
+       concluida_em = CASE WHEN NOT @concluida THEN NULL ELSE coalesce(concluida_em, now()) END
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING concluida, concluida_em;
+
+-- name: VerConfigFinanceiro :one
+SELECT escritorio_nome, pix_tipo, pix_chave, pix_favorecido, pix_banco, modelo_cobranca, atualizado_em
+FROM config_financeiro WHERE tenant_id = @tenant_id;
+
+-- name: GravarConfigFinanceiro :one
+-- Item 22: um registro por escritório.
+INSERT INTO config_financeiro (tenant_id, escritorio_nome, pix_tipo, pix_chave, pix_favorecido, pix_banco,
+                               modelo_cobranca, atualizado_por, atualizado_em)
+VALUES (@tenant_id, sqlc.narg(escritorio_nome), sqlc.narg(pix_tipo), sqlc.narg(pix_chave), sqlc.narg(pix_favorecido),
+        sqlc.narg(pix_banco), sqlc.narg(modelo_cobranca), @atualizado_por, now())
+ON CONFLICT (tenant_id) DO UPDATE SET escritorio_nome = EXCLUDED.escritorio_nome, pix_tipo = EXCLUDED.pix_tipo,
+    pix_chave = EXCLUDED.pix_chave, pix_favorecido = EXCLUDED.pix_favorecido, pix_banco = EXCLUDED.pix_banco,
+    modelo_cobranca = EXCLUDED.modelo_cobranca, atualizado_por = EXCLUDED.atualizado_por, atualizado_em = now()
+RETURNING atualizado_em;
