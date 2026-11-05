@@ -1,0 +1,20 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "Meu pai faleceu e minha mãe não recebe pensão ainda"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Meus sentimentos. Ele era aposentado?"
+  },
+  {
+   "direcao": "entrada",
+   "texto": "Era sim, aposentado por idade."
+  },
+  {
+   "direcao": "saida",
+   "texto": "Ela foi no INSS e mandaram esperar."
+  }
+ ]
+}

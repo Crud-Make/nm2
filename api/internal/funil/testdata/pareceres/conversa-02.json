@@ -1,0 +1,16 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "Oi, trabalhei 20 anos na roça, tenho direito a aposentar?"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Olá! Tem algum documento da época, como declaração do sindicato?"
+  },
+  {
+   "direcao": "entrada",
+   "texto": "Tenho a carteirinha do sindicato e umas notas de venda de feijão."
+  }
+ ]
+}

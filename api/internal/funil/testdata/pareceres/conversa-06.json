@@ -1,0 +1,12 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "Bom dia"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Bom dia! Como podemos ajudar?"
+  }
+ ]
+}

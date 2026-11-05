@@ -1,0 +1,16 @@
+{
+ "mensagens": [
+  {
+   "direcao": "entrada",
+   "texto": "Oi, vi o anúncio de vocês"
+  },
+  {
+   "direcao": "saida",
+   "texto": "Olá! Em que podemos ajudar?"
+  },
+  {
+   "direcao": "entrada",
+   "texto": "Queria saber se tenho direito a alguma coisa, trabalhei de carteira assinada 12 anos e agora to desempregado."
+  }
+ ]
+}
