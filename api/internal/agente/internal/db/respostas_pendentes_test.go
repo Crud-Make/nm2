@@ -50,13 +50,18 @@ func TestUmRascunhoPendentePorConversa(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatalf("mensagem nova descarta o antigo: %d %v", n, err)
 	}
-	if _, err := q.CriarRascunhoPendente(t.Context(), db.CriarRascunhoPendenteParams{
-		TenantID: a, ConversaID: r.ConversaID, TurnoID: turno, TextoOriginal: "outro",
-	}); err != nil {
-		t.Fatalf("descartado o antigo, o turno novo cria o dele: %v", err)
-	}
 	if _, err := q.VerRascunhoPendente(t.Context(), db.VerRascunhoPendenteParams{TenantID: a, ConversaID: r.ConversaID}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("descartado ainda pendente: %v", err)
+	}
+	novo, err := q.CriarRascunhoPendente(t.Context(), db.CriarRascunhoPendenteParams{
+		TenantID: a, ConversaID: r.ConversaID, TurnoID: turno, TextoOriginal: "outro",
+	})
+	if err != nil {
+		t.Fatalf("descartado o antigo, o turno novo cria o dele: %v", err)
+	}
+	pendente, err := q.VerRascunhoPendente(t.Context(), db.VerRascunhoPendenteParams{TenantID: a, ConversaID: r.ConversaID})
+	if err != nil || pendente.ID != novo.ID || pendente.TextoOriginal != "outro" {
+		t.Fatalf("o pendente é o do turno novo: %+v %v", pendente, err)
 	}
 }
 
