@@ -159,6 +159,31 @@ describe("decidir na triagem", () => {
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
     await waitFor(() => expect(paginas).toContain("2"));
   });
+
+  it("volta para a página que existe quando a fila encolhe", async () => {
+    const paginas: (string | null)[] = [];
+    let total = 51;
+    servidor.use(
+      http.get("*/v1/funil/triagem", ({ request }) => {
+        const pagina = new URL(request.url).searchParams.get("pagina");
+        paginas.push(pagina);
+        const itens = pagina === "2" && total <= 50 ? [] : contatos();
+        return HttpResponse.json({ itens, total });
+      }),
+      http.post("*/v1/contatos/:id/triagem", () => {
+        total = 50;
+        return HttpResponse.json({ contatoId: MARIA, triagem: "lead", etapaId: CONVERSA });
+      }),
+    );
+    montar();
+    await abrir("51 contatos");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByText("2 de 2")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "É lead" })[0]!);
+    expect(await screen.findByText("50 contatos esperando triagem")).toBeTruthy();
+    await waitFor(() => expect(paginas.at(-1)).toBe("1"));
+    expect(await screen.findByText("Maria Exemplo")).toBeTruthy();
+  });
 });
 
 describe("não é lead no cartão", () => {
