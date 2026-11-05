@@ -708,8 +708,39 @@ components:
               dias: { type: integer }
               idade: { type: integer }
               ocasiao: { type: string }
-        beneficio: { type: "null", description: "depende dos recebimentos (038); null até a parte dele" }
-        marcos: { type: "null", description: "depende dos recebimentos (038); null até a parte dele" }
+        beneficio:
+          type: array
+          description: "acompanhamento do benefício, uma vez por semestre; mais antigo contato primeiro (spec 039, item 16)"
+          items:
+            type: object
+            required: [clienteId, nome, contatoId, origem, tipoBeneficio, valorMensalCentavos, desde, ultimoContato, ocasiao]
+            properties:
+              clienteId: { type: string, format: uuid }
+              nome: { type: string }
+              contatoId: { type: [string, "null"], format: uuid }
+              origem: { type: string, enum: [beneficio, pasta_encerrada], description: "benefício deferido nos recebimentos ou só pasta concluída" }
+              tipoBeneficio: { type: [string, "null"] }
+              valorMensalCentavos: { type: [integer, "null"], format: int64 }
+              desde: { type: [string, "null"], format: date, description: "data de deferimento" }
+              ultimoContato: { type: [string, "null"], format: date-time, description: "maior entre a última mensagem e o último registro" }
+              ocasiao: { type: string, description: "beneficio:AAAA-S1|S2" }
+        marcos:
+          type: array
+          description: "aniversário da concessão (1 ano ou mais) até a janela, olhando 7 dias para trás (spec 039, item 17)"
+          items:
+            type: object
+            required: [clienteId, nome, contatoId, recebimentoId, tipoBeneficio, desde, data, dias, anos, ocasiao]
+            properties:
+              clienteId: { type: string, format: uuid }
+              nome: { type: string }
+              contatoId: { type: [string, "null"], format: uuid }
+              recebimentoId: { type: string, format: uuid }
+              tipoBeneficio: { type: [string, "null"] }
+              desde: { type: string, format: date, description: "data de deferimento" }
+              data: { type: string, format: date }
+              dias: { type: integer, description: "negativo quando o marco foi nos últimos 7 dias" }
+              anos: { type: integer, minimum: 1 }
+              ocasiao: { type: string, description: "marco:<recebimento>:<anos>" }
         semNascimento:
           type: array
           items:

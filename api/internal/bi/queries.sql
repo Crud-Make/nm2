@@ -97,3 +97,65 @@ INSERT INTO pos_venda_contatos (tenant_id, cliente_id, motivo, ocasiao, canal, o
 VALUES (sqlc.arg(tenant_id), sqlc.arg(cliente_id), sqlc.arg(motivo), sqlc.arg(ocasiao), sqlc.arg(canal),
         sqlc.narg(observacao), sqlc.arg(registrado_por))
 RETURNING id, registrado_em;
+
+-- name: BeneficiosDoPosVenda :many
+-- Spec 039-D, item 16. Leitura declarada de recebimentos (dono: financeiro), mensagens e conversas (dono: conversa), além
+-- da base do item 13. Entra quem tem benefício deferido não cancelado ou pasta concluída; some quem já tem a ocasião do
+-- semestre registrada. Último contato = maior entre a última mensagem dos contatos da pasta e o último registro.
+WITH base AS (
+  SELECT c.tenant_id, c.id, c.nome, c.status,
+         (SELECT cc.contato_id FROM clientes_contatos cc
+          WHERE cc.tenant_id = c.tenant_id AND cc.cliente_id = c.id ORDER BY cc.criado_em LIMIT 1)::uuid AS contato_id
+  FROM clientes c
+  WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.arquivado_em IS NULL
+    AND c.status NOT IN ('falta_documento', 'em_andamento', 'pronto_para_protocolo')
+    AND NOT EXISTS (
+      SELECT 1 FROM clientes_contatos cc
+      JOIN processos p ON p.tenant_id = cc.tenant_id AND p.contato_id = cc.contato_id
+      WHERE cc.tenant_id = c.tenant_id AND cc.cliente_id = c.id AND p.situacao = 'ativo')
+)
+SELECT b.id, b.nome, b.contato_id,
+       (r.id IS NOT NULL)::boolean AS tem_beneficio,
+       r.tipo_beneficio,
+       r.valor_mensal_centavos,
+       r.data_deferimento AS desde,
+       GREATEST(
+         (SELECT max(m.enviada_em) FROM mensagens m
+          JOIN conversas cv ON cv.tenant_id = m.tenant_id AND cv.id = m.conversa_id
+          JOIN clientes_contatos cc ON cc.tenant_id = cv.tenant_id AND cc.contato_id = cv.contato_id
+          WHERE m.tenant_id = b.tenant_id AND cc.cliente_id = b.id),
+         (SELECT max(pv.registrado_em) FROM pos_venda_contatos pv
+          WHERE pv.tenant_id = b.tenant_id AND pv.cliente_id = b.id)
+       )::timestamptz AS ultimo_contato
+FROM base b
+LEFT JOIN LATERAL (
+  SELECT rp.id, rp.tipo_beneficio, rp.valor_mensal_centavos, rp.data_deferimento
+  FROM recebimentos rp
+  WHERE rp.tenant_id = b.tenant_id AND rp.cliente_id = b.id AND rp.tipo = 'administrativo'
+    AND rp.data_deferimento IS NOT NULL AND rp.status <> 'cancelado'
+  ORDER BY rp.data_deferimento DESC
+  LIMIT 1
+) r ON TRUE
+WHERE (r.id IS NOT NULL OR b.status = 'concluido')
+  AND NOT EXISTS (
+    SELECT 1 FROM pos_venda_contatos pv
+    WHERE pv.tenant_id = b.tenant_id AND pv.cliente_id = b.id AND pv.ocasiao = sqlc.arg(ocasiao))
+ORDER BY ultimo_contato ASC NULLS FIRST, b.nome, b.id;
+
+-- name: ConcessoesDoPosVenda :many
+-- Spec 039-D, item 17: cada benefício deferido não cancelado de quem está na base do item 13; o marco sai no Go.
+SELECT c.id, c.nome,
+       (SELECT cc.contato_id FROM clientes_contatos cc
+        WHERE cc.tenant_id = c.tenant_id AND cc.cliente_id = c.id ORDER BY cc.criado_em LIMIT 1)::uuid AS contato_id,
+       r.id AS recebimento_id, r.tipo_beneficio, r.data_deferimento
+FROM recebimentos r
+JOIN clientes c ON c.tenant_id = r.tenant_id AND c.id = r.cliente_id
+WHERE r.tenant_id = sqlc.arg(tenant_id) AND r.tipo = 'administrativo'
+  AND r.data_deferimento IS NOT NULL AND r.status <> 'cancelado'
+  AND c.arquivado_em IS NULL
+  AND c.status NOT IN ('falta_documento', 'em_andamento', 'pronto_para_protocolo')
+  AND NOT EXISTS (
+    SELECT 1 FROM clientes_contatos cc
+    JOIN processos p ON p.tenant_id = cc.tenant_id AND p.contato_id = cc.contato_id
+    WHERE cc.tenant_id = c.tenant_id AND cc.cliente_id = c.id AND p.situacao = 'ativo')
+ORDER BY c.nome, r.id;
