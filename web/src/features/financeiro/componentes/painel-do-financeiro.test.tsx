@@ -17,7 +17,7 @@ function montar() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <PainelDoFinanceiro />
+      <PainelDoFinanceiro admin={false} euId="u-1" />
     </QueryClientProvider>,
   );
 }

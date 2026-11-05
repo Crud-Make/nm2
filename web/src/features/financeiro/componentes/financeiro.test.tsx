@@ -19,7 +19,7 @@ function montar() {
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDoFinanceiro admin={false} />
+      <TelaDoFinanceiro admin={false} euId="u-1" />
     </QueryClientProvider>,
   );
 }
