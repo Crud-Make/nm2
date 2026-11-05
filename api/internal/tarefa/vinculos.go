@@ -21,6 +21,7 @@ const (
 	tituloProcesso     = "Processo não encontrado"
 	tituloAudiencia    = "Audiência não encontrada"
 	tituloMovimentacao = "Movimentação não encontrada"
+	tituloContato      = "Contato não encontrado"
 )
 
 // ErrVinculo é o vínculo inexistente ou de outro escritório; vira 404 com o título.
@@ -31,7 +32,7 @@ func (e *ErrVinculo) Error() string { return "vínculo fora do escritório: " + 
 // colunasFK ligam a coluna da FK composta da 0075 ao título do 404: o vínculo apagado entre a conferência e a gravação.
 var colunasFK = []struct{ coluna, titulo string }{
 	{"responsavel_id", tituloResponsavel}, {"cliente_id", tituloCliente}, {"processo_id", tituloProcesso},
-	{"audiencia_id", tituloAudiencia}, {"movimentacao_id", tituloMovimentacao},
+	{"audiencia_id", tituloAudiencia}, {"movimentacao_id", tituloMovimentacao}, {"contato_id", tituloContato},
 }
 
 // vinculoDaFK traduz a violação de FK (23503) no vínculo que faltou; outro erro volta como veio.

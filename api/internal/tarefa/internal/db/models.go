@@ -1345,6 +1345,11 @@ type Tarefa struct {
 	AtualizadaEm   pgtype.Timestamptz
 	CobradaEm      pgtype.Date
 	EscaladaEm     pgtype.Date
+	Tipo           string
+	Inicio         pgtype.Timestamptz
+	DuracaoMin     pgtype.Int4
+	ContatoID      pgtype.UUID
+	LinkReuniao    pgtype.Text
 }
 
 type TarefasMetum struct {

@@ -29,6 +29,7 @@ type Nova struct {
 	ResponsavelID                pgtype.UUID
 	Prazo                        pgtype.Timestamptz
 	Vinculos
+	Evento
 }
 
 // Criar confere responsável e vínculos nos módulos donos e grava; a mesma chave devolve a já criada (cenários 1 e 6).
@@ -44,6 +45,7 @@ func Criar(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade,
 		Prazo: n.Prazo, ClienteID: n.ClienteID, ProcessoID: n.ProcessoID, AudienciaID: n.AudienciaID,
 		MovimentacaoID: n.MovimentacaoID, Origem: OrigemPessoa, ChaveOrigem: textoOuNulo(n.Chave), CriadaPor: quem.UsuarioID,
 	}
+	comEvento(&p, n.Evento)
 	var id pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		var err error
@@ -65,6 +67,7 @@ type corpoCriar struct {
 	ProcessoID     *string `json:"processoId"`
 	AudienciaID    *string `json:"audienciaId"`
 	MovimentacaoID *string `json:"movimentacaoId"`
+	corpoEvento
 }
 
 // nova devolve a tarefa conferida ou o status e o título do erro (400 formato, 422 regra).
@@ -87,7 +90,10 @@ func (c corpoCriar) nova() (Nova, int, string) {
 	if c.Prazo != nil && !prazoDe(*c.Prazo, &n.Prazo) {
 		return n, http.StatusUnprocessableEntity, tituloPrazo
 	}
-	return n, 0, ""
+	var st int
+	var titulo string
+	n.Evento, st, titulo = c.evento()
+	return n, st, titulo
 }
 
 func descricaoInvalida(s string) string {

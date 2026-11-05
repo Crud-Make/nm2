@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -24,8 +25,9 @@ type Pagina struct {
 // Filtros da lista (GET /v1/tarefas e ferramenta listar_tarefas); campo inválido (Valid false) não filtra.
 type Filtros struct {
 	ResponsavelID, ClienteID, ProcessoID, AudienciaID pgtype.UUID
-	Status                                            pgtype.Text
+	Status, Tipo                                      pgtype.Text
 	Fatal                                             pgtype.Bool
+	De, Ate                                           pgtype.Timestamptz
 }
 
 // StatusValido diz se o status está no contrato.
@@ -34,10 +36,10 @@ func StatusValido(s string) bool { return statusValidos[s] }
 // Listar filtra no servidor, fatais primeiro e depois por prazo (cenários 3 e 4).
 func Listar(ctx context.Context, b Banco, tenant pgtype.UUID, fl Filtros, pagina int32) (Pagina, error) {
 	f := db.ListarTarefasParams{TenantID: tenant, ResponsavelID: fl.ResponsavelID, Status: fl.Status, ClienteID: fl.ClienteID,
-		ProcessoID: fl.ProcessoID, AudienciaID: fl.AudienciaID, Fatal: fl.Fatal, Limite: porPagina, Deslocamento: (pagina - 1) * porPagina}
+		ProcessoID: fl.ProcessoID, AudienciaID: fl.AudienciaID, Fatal: fl.Fatal, Tipo: fl.Tipo, De: fl.De, Ate: fl.Ate, Limite: porPagina, Deslocamento: (pagina - 1) * porPagina}
 	q := db.New(b)
 	total, err := q.ContarTarefas(ctx, db.ContarTarefasParams{TenantID: tenant, ResponsavelID: f.ResponsavelID, Status: f.Status,
-		ClienteID: f.ClienteID, ProcessoID: f.ProcessoID, AudienciaID: f.AudienciaID, Fatal: f.Fatal})
+		ClienteID: f.ClienteID, ProcessoID: f.ProcessoID, AudienciaID: f.AudienciaID, Fatal: f.Fatal, Tipo: f.Tipo, De: f.De, Ate: f.Ate})
 	if err != nil {
 		return Pagina{}, fmt.Errorf("contar tarefas: %w", err)
 	}
@@ -70,6 +72,7 @@ func filtrosDaURL(r *http.Request, eu pgtype.UUID) (Filtros, int32, bool) {
 		v, err := strconv.ParseBool(s)
 		f.Fatal, ok = pgtype.Bool{Bool: v, Valid: true}, ok && err == nil
 	}
+	ok = ok && agendaDaURL(q, &f)
 	pagina := int64(1)
 	if s := q.Get("pagina"); s != "" {
 		var err error
@@ -77,6 +80,20 @@ func filtrosDaURL(r *http.Request, eu pgtype.UUID) (Filtros, int32, bool) {
 		ok = ok && err == nil && pagina >= 1 && pagina <= 1<<20
 	}
 	return f, int32(pagina), ok
+}
+
+// agendaDaURL lê o período e o tipo da agenda (spec 051-A); valor fora do contrato devolve false.
+func agendaDaURL(q url.Values, f *Filtros) bool {
+	ok := periodoDaURL(q.Get("de"), &f.De) && periodoDaURL(q.Get("ate"), &f.Ate)
+	if s := q.Get("tipo"); s != "" {
+		f.Tipo, ok = pgtype.Text{String: s, Valid: true}, ok && tiposDeEvento[s]
+	}
+	return ok
+}
+
+// periodoDaURL lê de/ate (date-time) do período da agenda; vazio não filtra.
+func periodoDaURL(s string, destino *pgtype.Timestamptz) bool {
+	return s == "" || prazoDe(s, destino)
 }
 
 func uuidDaURL(s string, destino *pgtype.UUID) bool {

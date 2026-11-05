@@ -959,6 +959,31 @@ components:
         concluidaEm: { type: string, format: date-time }
         criadaEm: { type: string, format: date-time }
         atualizadaEm: { type: string, format: date-time }
+        tipo: { $ref: "#/components/schemas/TipoEvento" }
+        inicio: { type: string, format: date-time, description: "hora do evento na agenda (spec 051); ausente = tarefa sem hora" }
+        duracaoMin: { type: integer, minimum: 15, maximum: 120 }
+        contatoId: { type: string, format: uuid, description: "com quem vai ser" }
+        linkReuniao: { type: string }
+    TipoEvento:
+      type: string
+      enum: [tarefa, ligacao, reuniao, compromisso, audiencia]
+      description: tipo do evento da agenda (spec 051, decisão 2); a tarefa sem tipo é tarefa
+    NumerosDaAgenda:
+      type: object
+      description: faixa de números da agenda, no fuso de São Paulo, semana de domingo a sábado (spec 051, cenário 3)
+      required: [hoje, reunioesSemana, atrasadas]
+      properties:
+        hoje: { type: integer, description: "eventos com início hoje" }
+        reunioesSemana: { type: integer }
+        atrasadas: { type: integer, description: "não concluídas com prazo (ou, sem prazo, início) já passado" }
+        proximaReuniao:
+          type: object
+          description: ausente quando não há reunião marcada
+          required: [id, titulo, inicio]
+          properties:
+            id: { type: string, format: uuid }
+            titulo: { type: string }
+            inicio: { type: string, format: date-time }
     # Spec 041-A (chat da equipe): início do bloco do chat.
     ConversaChat:
       type: object
@@ -4649,6 +4674,25 @@ paths:
               schema: { $ref: "#/components/schemas/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agenda/numeros:
+    get:
+      operationId: verNumerosDaAgenda
+      summary: Faixa de números da agenda (spec 051, cenário 3 e decisão 3)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ver_numeros_da_agenda, autonomia: executar, descricao: "Diz quantos eventos há hoje, as reuniões da semana, as tarefas atrasadas e a próxima reunião", evento: nenhum }
+      responses:
+        "200":
+          description: Números do escritório
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NumerosDaAgenda" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/agenda/config:
     get:
       operationId: verConfigAgendamento
@@ -7155,6 +7199,9 @@ paths:
         - { name: processoId, in: query, schema: { type: string, format: uuid } }
         - { name: audienciaId, in: query, schema: { type: string, format: uuid } }
         - { name: fatal, in: query, schema: { type: boolean } }
+        - { name: tipo, in: query, schema: { $ref: "#/components/schemas/TipoEvento" } }
+        - { name: de, in: query, description: "início a partir de (inclusive); só eventos com início", schema: { type: string, format: date-time } }
+        - { name: ate, in: query, description: "início antes de (exclusive)", schema: { type: string, format: date-time } }
         - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
       responses:
         "200":
@@ -7195,6 +7242,11 @@ paths:
                 processoId: { type: string, format: uuid }
                 audienciaId: { type: string, format: uuid }
                 movimentacaoId: { type: string, format: uuid }
+                tipo: { $ref: "#/components/schemas/TipoEvento" }
+                inicio: { type: string, format: date-time }
+                duracaoMin: { type: integer, minimum: 15, maximum: 120, description: "padrão 30 quando há início" }
+                contatoId: { type: string, format: uuid }
+                linkReuniao: { type: string, minLength: 1, maxLength: 500 }
       responses:
         "201":
           description: Criada (ou a já criada com esta chave)
@@ -7203,7 +7255,7 @@ paths:
               schema: { $ref: "#/components/schemas/Tarefa" }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
-        "404": { description: "Responsável, cliente, processo, audiência ou movimentação fora do escritório; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "404": { description: "Responsável, cliente, processo, audiência, movimentação ou contato fora do escritório; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
@@ -7255,6 +7307,11 @@ paths:
                 prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
                 prazo: { type: [string, "null"], format: date-time, description: "null tira o prazo" }
                 precisaAjuda: { type: boolean }
+                tipo: { $ref: "#/components/schemas/TipoEvento" }
+                inicio: { type: [string, "null"], format: date-time, description: "null tira da grade" }
+                duracaoMin: { type: integer, minimum: 15, maximum: 120 }
+                contatoId: { type: [string, "null"], format: uuid }
+                linkReuniao: { type: [string, "null"], minLength: 1, maxLength: 500 }
       responses:
         "200":
           description: Tarefa atualizada; responsável novo publica tarefa.atribuida.v1

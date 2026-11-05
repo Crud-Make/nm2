@@ -37,11 +37,13 @@ type corpoEditar struct {
 	Prioridade    *string  `json:"prioridade"`
 	Prazo         opcional `json:"prazo"`
 	PrecisaAjuda  *bool    `json:"precisaAjuda"`
+	corpoEditarEvento
 }
 
 // mudanca monta a edição ou devolve o status e o título do erro (400 formato, 422 regra).
 func (c corpoEditar) mudanca(p *db.EditarTarefaParams) (int, string) {
-	vazio := c.Descricao == nil && !c.ResponsavelID.presente && c.Prioridade == nil && !c.Prazo.presente && c.PrecisaAjuda == nil
+	vazio := c.Descricao == nil && !c.ResponsavelID.presente && c.Prioridade == nil && !c.Prazo.presente && c.PrecisaAjuda == nil &&
+		c.vazio()
 	if vazio || !uuidOpcional(c.ResponsavelID.valor, &p.ResponsavelID) {
 		return http.StatusBadRequest, "Dados da tarefa inválidos"
 	}
@@ -65,7 +67,7 @@ func (c corpoEditar) mudanca(p *db.EditarTarefaParams) (int, string) {
 	if c.Prazo.valor != nil && !prazoDe(*c.Prazo.valor, &p.Prazo) {
 		return http.StatusUnprocessableEntity, tituloPrazo
 	}
-	return 0, ""
+	return c.aplicar(p)
 }
 
 // Editar muda os campos presentes; responsável novo publica tarefa.atribuida.v1 na mesma transação (item 7).

@@ -48,7 +48,7 @@ func (q *Queries) ApagarTarefa(ctx context.Context, arg ApagarTarefaParams) (int
 }
 
 const buscarTarefa = `-- name: BuscarTarefa :one
-SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
+SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
        (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
@@ -84,6 +84,11 @@ type BuscarTarefaRow struct {
 	AtualizadaEm     pgtype.Timestamptz
 	CobradaEm        pgtype.Date
 	EscaladaEm       pgtype.Date
+	Tipo             string
+	Inicio           pgtype.Timestamptz
+	DuracaoMin       pgtype.Int4
+	ContatoID        pgtype.UUID
+	LinkReuniao      pgtype.Text
 	ResponsavelNome  pgtype.Text
 	ConcluidaPorNome pgtype.Text
 	Fatal            bool
@@ -115,6 +120,11 @@ func (q *Queries) BuscarTarefa(ctx context.Context, arg BuscarTarefaParams) (Bus
 		&i.AtualizadaEm,
 		&i.CobradaEm,
 		&i.EscaladaEm,
+		&i.Tipo,
+		&i.Inicio,
+		&i.DuracaoMin,
+		&i.ContatoID,
+		&i.LinkReuniao,
 		&i.ResponsavelNome,
 		&i.ConcluidaPorNome,
 		&i.Fatal,
@@ -181,6 +191,9 @@ WHERE t.tenant_id = $1
   AND ($6::uuid IS NULL OR t.audiencia_id = $6)
   AND ($7::boolean IS NULL
        OR $7 = (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'))
+  AND ($8::text IS NULL OR t.tipo = $8)
+  AND ($9::timestamptz IS NULL OR t.inicio >= $9)
+  AND ($10::timestamptz IS NULL OR t.inicio < $10)
 `
 
 type ContarTarefasParams struct {
@@ -191,6 +204,9 @@ type ContarTarefasParams struct {
 	ProcessoID    pgtype.UUID
 	AudienciaID   pgtype.UUID
 	Fatal         pgtype.Bool
+	Tipo          pgtype.Text
+	De            pgtype.Timestamptz
+	Ate           pgtype.Timestamptz
 }
 
 func (q *Queries) ContarTarefas(ctx context.Context, arg ContarTarefasParams) (int64, error) {
@@ -202,6 +218,9 @@ func (q *Queries) ContarTarefas(ctx context.Context, arg ContarTarefasParams) (i
 		arg.ProcessoID,
 		arg.AudienciaID,
 		arg.Fatal,
+		arg.Tipo,
+		arg.De,
+		arg.Ate,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -256,10 +275,12 @@ func (q *Queries) CriarObservacao(ctx context.Context, arg CriarObservacaoParams
 const criarTarefa = `-- name: CriarTarefa :one
 
 INSERT INTO tarefas (tenant_id, descricao, responsavel_id, prioridade, prazo, precisa_ajuda, cliente_id, processo_id,
-                     audiencia_id, movimentacao_id, origem, motivo, chave_origem, criada_por)
+                     audiencia_id, movimentacao_id, origem, motivo, chave_origem, criada_por, tipo, inicio, duracao_min,
+                     contato_id, link_reuniao)
 VALUES ($1, $2, $3, $4, $5, $6,
         $7, $8, $9, $10, $11,
-        $12, $13, $14)
+        $12, $13, $14, coalesce($15::text, 'tarefa'), $16,
+        $17, $18, $19)
 ON CONFLICT (tenant_id, origem, chave_origem) DO UPDATE SET chave_origem = EXCLUDED.chave_origem
 RETURNING id, (xmax = 0)::boolean AS criada
 `
@@ -279,6 +300,11 @@ type CriarTarefaParams struct {
 	Motivo         pgtype.Text
 	ChaveOrigem    pgtype.Text
 	CriadaPor      pgtype.UUID
+	Tipo           pgtype.Text
+	Inicio         pgtype.Timestamptz
+	DuracaoMin     pgtype.Int4
+	ContatoID      pgtype.UUID
+	LinkReuniao    pgtype.Text
 }
 
 type CriarTarefaRow struct {
@@ -306,6 +332,11 @@ func (q *Queries) CriarTarefa(ctx context.Context, arg CriarTarefaParams) (Criar
 		arg.Motivo,
 		arg.ChaveOrigem,
 		arg.CriadaPor,
+		arg.Tipo,
+		arg.Inicio,
+		arg.DuracaoMin,
+		arg.ContatoID,
+		arg.LinkReuniao,
 	)
 	var i CriarTarefaRow
 	err := row.Scan(&i.ID, &i.Criada)
@@ -319,9 +350,14 @@ UPDATE tarefas t SET
     precisa_ajuda  = coalesce($3, t.precisa_ajuda),
     responsavel_id = CASE WHEN $4::boolean THEN $5 ELSE t.responsavel_id END,
     prazo          = CASE WHEN $6::boolean THEN $7 ELSE t.prazo END,
+    tipo           = coalesce($8, t.tipo),
+    duracao_min    = coalesce($9, t.duracao_min),
+    inicio         = CASE WHEN $10::boolean THEN $11 ELSE t.inicio END,
+    contato_id     = CASE WHEN $12::boolean THEN $13 ELSE t.contato_id END,
+    link_reuniao   = CASE WHEN $14::boolean THEN $15 ELSE t.link_reuniao END,
     atualizada_em  = now()
 FROM (SELECT a.tenant_id, a.id, a.responsavel_id FROM tarefas a
-      WHERE a.tenant_id = $8 AND a.id = $9 FOR UPDATE) antes
+      WHERE a.tenant_id = $16 AND a.id = $17 FOR UPDATE) antes
 WHERE t.tenant_id = antes.tenant_id AND t.id = antes.id
 RETURNING t.id, antes.responsavel_id AS responsavel_anterior, t.responsavel_id
 `
@@ -334,6 +370,14 @@ type EditarTarefaParams struct {
 	ResponsavelID    pgtype.UUID
 	MudarPrazo       bool
 	Prazo            pgtype.Timestamptz
+	Tipo             pgtype.Text
+	DuracaoMin       pgtype.Int4
+	MudarInicio      bool
+	Inicio           pgtype.Timestamptz
+	MudarContato     bool
+	ContatoID        pgtype.UUID
+	MudarLink        bool
+	LinkReuniao      pgtype.Text
 	TenantID         pgtype.UUID
 	ID               pgtype.UUID
 }
@@ -355,6 +399,14 @@ func (q *Queries) EditarTarefa(ctx context.Context, arg EditarTarefaParams) (Edi
 		arg.ResponsavelID,
 		arg.MudarPrazo,
 		arg.Prazo,
+		arg.Tipo,
+		arg.DuracaoMin,
+		arg.MudarInicio,
+		arg.Inicio,
+		arg.MudarContato,
+		arg.ContatoID,
+		arg.MudarLink,
+		arg.LinkReuniao,
 		arg.TenantID,
 		arg.ID,
 	)
@@ -412,7 +464,7 @@ func (q *Queries) ListarObservacoes(ctx context.Context, arg ListarObservacoesPa
 }
 
 const listarTarefas = `-- name: ListarTarefas :many
-SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
+SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
        (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
@@ -425,9 +477,12 @@ WHERE t.tenant_id = $1
   AND ($6::uuid IS NULL OR t.audiencia_id = $6)
   AND ($7::boolean IS NULL
        OR $7 = (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'))
+  AND ($8::text IS NULL OR t.tipo = $8)
+  AND ($9::timestamptz IS NULL OR t.inicio >= $9)
+  AND ($10::timestamptz IS NULL OR t.inicio < $10)
 ORDER BY (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours') DESC,
          t.prazo ASC NULLS LAST, t.criada_em DESC, t.id
-LIMIT $9 OFFSET $8
+LIMIT $12 OFFSET $11
 `
 
 type ListarTarefasParams struct {
@@ -438,6 +493,9 @@ type ListarTarefasParams struct {
 	ProcessoID    pgtype.UUID
 	AudienciaID   pgtype.UUID
 	Fatal         pgtype.Bool
+	Tipo          pgtype.Text
+	De            pgtype.Timestamptz
+	Ate           pgtype.Timestamptz
 	Deslocamento  int32
 	Limite        int32
 }
@@ -465,6 +523,11 @@ type ListarTarefasRow struct {
 	AtualizadaEm     pgtype.Timestamptz
 	CobradaEm        pgtype.Date
 	EscaladaEm       pgtype.Date
+	Tipo             string
+	Inicio           pgtype.Timestamptz
+	DuracaoMin       pgtype.Int4
+	ContatoID        pgtype.UUID
+	LinkReuniao      pgtype.Text
 	ResponsavelNome  pgtype.Text
 	ConcluidaPorNome pgtype.Text
 	Fatal            bool
@@ -480,6 +543,9 @@ func (q *Queries) ListarTarefas(ctx context.Context, arg ListarTarefasParams) ([
 		arg.ProcessoID,
 		arg.AudienciaID,
 		arg.Fatal,
+		arg.Tipo,
+		arg.De,
+		arg.Ate,
 		arg.Deslocamento,
 		arg.Limite,
 	)
@@ -513,6 +579,11 @@ func (q *Queries) ListarTarefas(ctx context.Context, arg ListarTarefasParams) ([
 			&i.AtualizadaEm,
 			&i.CobradaEm,
 			&i.EscaladaEm,
+			&i.Tipo,
+			&i.Inicio,
+			&i.DuracaoMin,
+			&i.ContatoID,
+			&i.LinkReuniao,
 			&i.ResponsavelNome,
 			&i.ConcluidaPorNome,
 			&i.Fatal,
@@ -641,6 +712,68 @@ func (q *Queries) MudarStatus(ctx context.Context, arg MudarStatusParams) (Mudar
 	)
 	var i MudarStatusRow
 	err := row.Scan(&i.ID, &i.Status)
+	return i, err
+}
+
+const numerosDaAgenda = `-- name: NumerosDaAgenda :one
+
+SELECT
+    count(*) FILTER (WHERE inicio >= $1::timestamptz AND inicio < $2::timestamptz)
+        AS hoje,
+    count(*) FILTER (WHERE tipo = 'reuniao' AND inicio >= $3::timestamptz
+                       AND inicio < $4::timestamptz) AS reunioes_semana,
+    count(*) FILTER (WHERE status <> 'concluida' AND coalesce(prazo, inicio) < now()) AS atrasadas
+FROM tarefas
+WHERE tenant_id = $5
+`
+
+type NumerosDaAgendaParams struct {
+	HojeDe    pgtype.Timestamptz
+	HojeAte   pgtype.Timestamptz
+	SemanaDe  pgtype.Timestamptz
+	SemanaAte pgtype.Timestamptz
+	TenantID  pgtype.UUID
+}
+
+type NumerosDaAgendaRow struct {
+	Hoje           int64
+	ReunioesSemana int64
+	Atrasadas      int64
+}
+
+// Spec 051-A, decisão 3: os números da agenda. As janelas [hoje_de, hoje_ate) e [semana_de, semana_ate) vêm do Go
+// no fuso de São Paulo. Atrasada: não concluída com prazo (ou, sem prazo, o início) já passado.
+func (q *Queries) NumerosDaAgenda(ctx context.Context, arg NumerosDaAgendaParams) (NumerosDaAgendaRow, error) {
+	row := q.db.QueryRow(ctx, numerosDaAgenda,
+		arg.HojeDe,
+		arg.HojeAte,
+		arg.SemanaDe,
+		arg.SemanaAte,
+		arg.TenantID,
+	)
+	var i NumerosDaAgendaRow
+	err := row.Scan(&i.Hoje, &i.ReunioesSemana, &i.Atrasadas)
+	return i, err
+}
+
+const proximaReuniao = `-- name: ProximaReuniao :one
+SELECT id, descricao, inicio::timestamptz AS inicio
+FROM tarefas
+WHERE tenant_id = $1 AND tipo = 'reuniao' AND status <> 'concluida' AND inicio >= now()
+ORDER BY inicio, id
+LIMIT 1
+`
+
+type ProximaReuniaoRow struct {
+	ID        pgtype.UUID
+	Descricao string
+	Inicio    pgtype.Timestamptz
+}
+
+func (q *Queries) ProximaReuniao(ctx context.Context, tenantID pgtype.UUID) (ProximaReuniaoRow, error) {
+	row := q.db.QueryRow(ctx, proximaReuniao, tenantID)
+	var i ProximaReuniaoRow
+	err := row.Scan(&i.ID, &i.Descricao, &i.Inicio)
 	return i, err
 }
 
