@@ -1,13 +1,14 @@
 import { cn } from "cn";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
-import type { ConversaChat } from "../api/chat";
-import { useEnviarTexto, useMarcarLida, useMensagens, type MensagemChat } from "../api/mensagens";
-import { useAvisarDigitando } from "../api/presenca";
-import { horaDaMensagem, separadorDoDia, textoDoErro } from "../formatacao";
+import { useEquipe, type ConversaChat } from "../api/chat";
+import { useMarcarLida, useMensagens, type MensagemChat } from "../api/mensagens";
+import { separadorDoDia } from "../formatacao";
+import { Bolha } from "./bolha";
+import { Composer } from "./composer";
 import { Painel } from "./painel";
 import { Subtitulo } from "./subtitulo";
 
@@ -17,31 +18,14 @@ interface Props {
   aoVoltar: () => void;
 }
 
-function Balao({ m, minha }: { m: MensagemChat; minha: boolean }) {
-  return (
-    <li className={cn("flex", minha ? "justify-end" : "justify-start")}>
-      <div
-        className={cn(
-          "max-w-[75%] rounded-lg px-3 py-2 text-sm",
-          minha ? "bg-primary text-primary-foreground" : "bg-muted",
-        )}
-      >
-        {!minha && <p className="text-xs font-medium">{m.autorNome ?? "Colaborador"}</p>}
-        {m.respostaA && (
-          <p className="mb-1 border-l-2 pl-2 text-xs opacity-80">{m.respostaA.texto}</p>
-        )}
-        <p className="break-words whitespace-pre-wrap">
-          {m.tipo === "texto" ? m.texto : m.tipo === "audio" ? "Mensagem de voz" : "Arquivo"}
-        </p>
-        <p className="mt-0.5 text-right text-[10px] tabular-nums opacity-70">
-          {horaDaMensagem(m.criadaEm)}
-        </p>
-      </div>
-    </li>
-  );
-}
-
-function Linhas({ mensagens, euId }: { mensagens: MensagemChat[]; euId: string }) {
+function Linhas(p: {
+  mensagens: MensagemChat[];
+  euId: string;
+  aoResponder: (m: MensagemChat) => void;
+}) {
+  const { mensagens } = p;
+  const equipe = useEquipe();
+  const nomeDe = (id: string) => equipe.data?.find((u) => u.id === id)?.nome ?? "Colaborador";
   return (
     <ul className="space-y-1.5">
       {mensagens.map((m, i) => {
@@ -54,7 +38,13 @@ function Linhas({ mensagens, euId }: { mensagens: MensagemChat[]; euId: string }
               {dia}
             </li>
           ),
-          <Balao key={m.id} m={m} minha={m.autorId === euId} />,
+          <Bolha
+            key={m.id}
+            m={m}
+            euId={p.euId}
+            nomeDe={nomeDe}
+            aoResponder={() => p.aoResponder(m)}
+          />,
         ];
       })}
     </ul>
@@ -76,11 +66,12 @@ function Anteriores(p: { ocupado: boolean; aoCarregar: () => void }) {
   );
 }
 
-export function Historico({ id, euId }: { id: string; euId: string }) {
+function Historico(p: { id: string; euId: string; aoResponder: (m: MensagemChat) => void }) {
+  const { id } = p;
   const q = useMensagens(id);
   const fim = useRef<HTMLDivElement>(null);
   const paginas = q.data?.pages;
-  const mensagens = paginas ? paginas.toReversed().flatMap((p) => p.itens) : [];
+  const mensagens = paginas ? paginas.toReversed().flatMap((pg) => pg.itens) : [];
   const ultima = mensagens.at(-1)?.id;
   useEffect(() => {
     if (ultima !== undefined) fim.current?.scrollIntoView?.();
@@ -109,73 +100,25 @@ export function Historico({ id, euId }: { id: string; euId: string }) {
       {q.hasNextPage && (
         <Anteriores ocupado={q.isFetchingNextPage} aoCarregar={() => void q.fetchNextPage()} />
       )}
-      <Linhas mensagens={mensagens} euId={euId} />
+      <Linhas mensagens={mensagens} euId={p.euId} aoResponder={p.aoResponder} />
       <div ref={fim} />
     </div>
   );
 }
 
-function useEscrever(id: string) {
-  const [texto, setTexto] = useState("");
-  const enviar = useEnviarTexto(id);
-  const avisar = useAvisarDigitando(id);
-  // o mesmo texto reenviado depois de falha leva o mesmo idCliente: o servidor não duplica
-  const pendente = useRef<{ texto: string; idCliente: string }>(undefined);
-  function mandar() {
-    const limpo = texto.trim();
-    if (limpo === "" || enviar.isPending) return;
-    if (pendente.current?.texto !== limpo) {
-      pendente.current = { texto: limpo, idCliente: crypto.randomUUID() };
-    }
-    enviar.mutate(pendente.current, {
-      onSuccess: () => {
-        pendente.current = undefined;
-        setTexto("");
-      },
-    });
-  }
-  function aoTeclar(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      mandar();
-    }
-  }
-  function aoEnviar(e: FormEvent) {
-    e.preventDefault();
-    mandar();
-  }
-  function escrever(novo: string) {
-    setTexto(novo);
-    if (novo.trim() !== "") avisar();
-  }
-  return { texto, escrever, enviar, aoTeclar, aoEnviar };
-}
-
-export function Escrever({ id }: { id: string }) {
-  const { texto, escrever, enviar, aoTeclar, aoEnviar } = useEscrever(id);
+// histórico e composer juntos: "Responder" na bolha preenche a citação do composer (item 13)
+export function Mensagens({ id, euId }: { id: string; euId: string }) {
+  const [resposta, setResposta] = useState<MensagemChat>();
   return (
-    <form onSubmit={aoEnviar} className="border-t p-3">
-      {enviar.isError && (
-        <p role="alert" className="mb-2 text-xs text-destructive">
-          {textoDoErro(enviar.error, "A mensagem não foi enviada. Tente de novo.")}
-        </p>
-      )}
-      <div className="flex items-end gap-2">
-        <textarea
-          aria-label="Mensagem"
-          rows={1}
-          maxLength={4000}
-          value={texto}
-          onChange={(e) => escrever(e.target.value)}
-          onKeyDown={aoTeclar}
-          placeholder="Escreva uma mensagem..."
-          className="max-h-32 min-h-9 flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm"
-        />
-        <Button type="submit" className="h-9" disabled={texto.trim() === "" || enviar.isPending}>
-          Enviar mensagem
-        </Button>
-      </div>
-    </form>
+    <>
+      <Historico key={id} id={id} euId={euId} aoResponder={setResposta} />
+      <Composer
+        key={`e-${id}`}
+        id={id}
+        resposta={resposta}
+        aoLimparResposta={() => setResposta(undefined)}
+      />
+    </>
   );
 }
 
@@ -220,8 +163,7 @@ export function Conversa({ conversa, euId, aoVoltar }: Props) {
             Detalhes
           </Button>
         </header>
-        <Historico key={conversa.id} id={conversa.id} euId={euId} />
-        <Escrever key={`e-${conversa.id}`} id={conversa.id} />
+        <Mensagens key={conversa.id} id={conversa.id} euId={euId} />
       </section>
       {detalhes && <Painel key={conversa.id} conversa={conversa} euId={euId} aoFechar={aoVoltar} />}
     </div>

@@ -8,7 +8,7 @@ import { chaves } from "./chat";
 
 export type MensagemChat = components["schemas"]["MensagemChat"];
 
-const chaveMensagens = (id: string) => ["chat", "mensagens", id] as const;
+export const chaveMensagens = (id: string) => ["chat", "mensagens", id] as const;
 
 function releLista(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: chaves.listas });
@@ -47,7 +47,7 @@ export function useMarcarLida() {
 export function useEnviarTexto(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (corpo: { texto: string; idCliente: string }) =>
+    mutationFn: async (corpo: { texto: string; idCliente: string; respostaAId?: string }) =>
       exigir(
         await cliente.POST("/v1/chat/conversas/{id}/mensagens", {
           params: { path: { id } },
