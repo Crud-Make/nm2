@@ -66,7 +66,8 @@ func TestChat_Capa(t *testing.T) {
 		t.Errorf("ver capa = %d (%d bytes)", st, len(corpo))
 	}
 	var midias int
-	if err := m.pool.QueryRow(t.Context(), `SELECT count(*) FROM midias`).Scan(&midias); err != nil || midias != 1 {
+	if err := m.pool.QueryRow(t.Context(), `SELECT count(*) FROM midias WHERE tenant_id = (SELECT tenant_id FROM usuarios WHERE id = $1)`,
+		m.usuario["ana"]).Scan(&midias); err != nil || midias != 1 {
 		t.Errorf("mídias = %d (%v), quero 1: a capa velha sai", midias, err)
 	}
 }
