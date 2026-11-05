@@ -35,16 +35,9 @@ func (c cobradorFinanceiro) Cobrar(ctx context.Context, p financeiro.PedidoCobra
 	if err != nil {
 		return fmt.Errorf("ver conversa da cobrança: %w", err)
 	}
-	envio := conversa.EnvioAutomacao{TenantID: p.TenantID, ConversaID: p.ConversaID, Chave: p.Chave, Texto: p.Texto}
-	if !conv.JanelaAbertaAte.After(time.Now()) {
-		modelo, ok, err := c.template(ctx, p.TenantID)
-		if err != nil {
-			return fmt.Errorf("template da cobrança: %w", err)
-		}
-		if !ok || !modelo.Suportado {
-			return financeiro.ErrSemTemplate
-		}
-		envio.Template = &conversa.PedidoTemplate{Modelo: modelo, Valores: p.Valores}
+	envio, err := envioDaCobranca(ctx, p, conv.JanelaAbertaAte, time.Now(), c.template)
+	if err != nil {
+		return err
 	}
 	item, err := c.conversas.EnviarDaAutomacao(ctx, envio)
 	switch {
@@ -56,4 +49,22 @@ func (c cobradorFinanceiro) Cobrar(ctx context.Context, p financeiro.PedidoCobra
 		return fmt.Errorf("%w: %s", financeiro.ErrMetaRecusou, item.ErroMotivo)
 	}
 	return nil
+}
+
+// envioDaCobranca decide o formato (item 29): janela de 24 h aberta manda o texto; fechada (ou nunca aberta) exige o
+// template aprovado, senão ErrSemTemplate.
+func envioDaCobranca(ctx context.Context, p financeiro.PedidoCobranca, janela, agora time.Time, template agente.TemplateDoAviso) (conversa.EnvioAutomacao, error) {
+	envio := conversa.EnvioAutomacao{TenantID: p.TenantID, ConversaID: p.ConversaID, Chave: p.Chave, Texto: p.Texto}
+	if janela.After(agora) {
+		return envio, nil
+	}
+	modelo, ok, err := template(ctx, p.TenantID)
+	if err != nil {
+		return conversa.EnvioAutomacao{}, fmt.Errorf("template da cobrança: %w", err)
+	}
+	if !ok || !modelo.Suportado {
+		return conversa.EnvioAutomacao{}, financeiro.ErrSemTemplate
+	}
+	envio.Template = &conversa.PedidoTemplate{Modelo: modelo, Valores: p.Valores}
+	return envio, nil
 }

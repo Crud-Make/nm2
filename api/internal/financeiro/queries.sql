@@ -322,7 +322,13 @@ SELECT p.id, p.numero, p.valor_centavos, p.vencimento, p.situacao,
 FROM parcelas_honorario p
 JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
 JOIN contatos c ON c.tenant_id = h.tenant_id AND c.id = h.contato_id
-LEFT JOIN conversas cv ON cv.tenant_id = c.tenant_id AND cv.contato_id = c.id AND cv.canal = 'whatsapp'
+-- Contato com dois números do escritório tem duas conversas (0046): vale a de mensagem mais recente, para a prévia
+-- e o envio escolherem a mesma.
+LEFT JOIN LATERAL (
+    SELECT x.id FROM conversas x
+    WHERE x.tenant_id = c.tenant_id AND x.contato_id = c.id AND x.canal = 'whatsapp'
+    ORDER BY x.ultima_mensagem_em DESC, x.id DESC LIMIT 1
+) cv ON true
 WHERE p.tenant_id = @tenant_id AND p.id = @id;
 
 -- name: MarcarCobrada :one
