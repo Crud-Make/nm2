@@ -1011,6 +1011,12 @@ type Minuta struct {
 	LoteID               pgtype.UUID
 	UsouOrientacaoModelo bool
 	Sigilosa             bool
+	Esforco              string
+	Tamanho              string
+	Planejamento         string
+	Roteiro              []byte
+	RoteiroVersao        int32
+	RoteiroAprovadoEm    pgtype.Timestamptz
 }
 
 type ModeloProducao struct {

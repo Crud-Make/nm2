@@ -74,9 +74,9 @@ WITH docs AS (
     FOR SHARE
 ), resumo AS (SELECT count(*) AS achados, coalesce(bool_or(sigiloso), false) AS algum_sigiloso FROM docs)
 INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por,
-    lote_id, sigilosa)
+    lote_id, sigilosa, esforco, tamanho, planejamento)
 SELECT @tenant_id, @contato_id, sqlc.narg(modelo_id), @titulo, @instrucao, @documento_ids::uuid[], @chave_idempotencia,
-    sqlc.narg(criada_por), sqlc.narg(lote_id), @sigilosa::boolean OR resumo.algum_sigiloso
+    sqlc.narg(criada_por), sqlc.narg(lote_id), @sigilosa::boolean OR resumo.algum_sigiloso, @esforco, @tamanho, @planejamento
 FROM resumo
 WHERE resumo.achados = (SELECT count(DISTINCT d) FROM unnest(@documento_ids::uuid[]) AS d)
 ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
@@ -109,6 +109,37 @@ UPDATE minutas SET estado = 'pronta', etapa = NULL, versao_atual = 1, tokens_ent
     custo_centavos = @custo_centavos, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando'
 RETURNING versao_atual;
+
+-- name: GravarRoteiro :one
+-- Planejada, depois de fatos e estrutura: gerando -> aguardando_roteiro com o roteiro na versão 1 e o uso das etapas até
+-- aqui. Só antes da aprovação; sem linha: não estava gerando (o job rodou de novo ou a minuta foi descartada).
+UPDATE minutas SET estado = 'aguardando_roteiro', etapa = NULL, roteiro = @roteiro, roteiro_versao = 1,
+    tokens_entrada = @tokens_entrada, tokens_saida = @tokens_saida, custo_centavos = @custo_centavos, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando' AND planejamento = 'planejada'
+  AND roteiro_aprovado_em IS NULL
+RETURNING roteiro_versao;
+
+-- name: EditarRoteiro :one
+-- Salvar o roteiro: só em aguardando_roteiro e só se ninguém salvou depois da versão vista; sobe a versão.
+-- Sem linha: não achou, não está esperando o roteiro ou a versão mudou (409).
+UPDATE minutas SET roteiro = @roteiro, roteiro_versao = roteiro_versao + 1, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'aguardando_roteiro' AND roteiro_versao = @roteiro_versao
+RETURNING *;
+
+-- name: AprovarRoteiro :one
+-- aguardando_roteiro -> gerando com a versão vista; aprovada_agora = true só na primeira vez (o back enfileira a redação
+-- na mesma transação). Repetir depois de aprovado com a mesma versão devolve a minuta com aprovada_agora = false.
+-- Sem linha: não achou, versão diferente ou estado que não aceita aprovar (o back distingue com AcharMinuta).
+WITH aprovada AS (
+    UPDATE minutas u SET estado = 'gerando', roteiro_aprovado_em = now(), atualizada_em = now()
+    WHERE u.tenant_id = @tenant_id AND u.id = @id AND u.estado = 'aguardando_roteiro' AND u.roteiro_versao = @roteiro_versao
+    RETURNING u.*
+)
+SELECT aprovada.*, true AS aprovada_agora FROM aprovada
+UNION ALL
+SELECT m.*, false AS aprovada_agora FROM minutas m
+WHERE m.tenant_id = @tenant_id AND m.id = @id AND m.roteiro_aprovado_em IS NOT NULL AND m.roteiro_versao = @roteiro_versao
+  AND NOT EXISTS (SELECT 1 FROM aprovada);
 
 -- name: FalharMinuta :execrows
 UPDATE minutas SET estado = 'falhou', etapa = NULL, motivo_falha = @motivo_falha, tokens_entrada = @tokens_entrada,
