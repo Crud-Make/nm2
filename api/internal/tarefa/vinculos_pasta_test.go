@@ -30,8 +30,8 @@ func TestCriar_OrientacaoDaTestemunha(t *testing.T) {
 	testemunha := map[string]string{}
 	audiencia := map[string]string{}
 	for _, k := range []string{"a", "b"} {
-		aud := m.inserir(t, `INSERT INTO audiencias (tenant_id, cliente_id, tipo, data_hora) VALUES ($1, $2, 'una', now() + interval '3 days') RETURNING id`,
-			m.tenant[k], m.pcli[k])
+		aud := m.inserir(t, `INSERT INTO audiencias (tenant_id, cliente_id, tipo, data_hora, criado_por) VALUES ($1, $2, 'una', now() + interval '3 days', $3) RETURNING id`,
+			m.tenant[k], m.pcli[k], m.usuario[k])
 		audiencia[k] = aud.String()
 		testemunha[k] = m.inserir(t, `INSERT INTO testemunhas_audiencia (tenant_id, audiencia_id, nome, criado_por) VALUES ($1, $2, 'João', $3) RETURNING id`,
 			m.tenant[k], aud, m.usuario[k]).String()
