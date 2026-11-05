@@ -76,8 +76,8 @@ func cortar(s string, n int) string {
 // cliente nunca volta ao texto desta minuta.
 const parteDoMolde = "[PARTE DO MOLDE]"
 
-// lerMolde devolve a versão atual da minuta aprovada como molde do lote (item 9), sem o nome do cliente dela e o que
-// os padrões pegam; nome de terceiro no molde passa (parte d, item 14).
+// lerMolde devolve a versão atual da minuta aprovada como molde do lote (item 9), sem o nome do cliente dela, os nomes
+// de terceiros e o que os padrões pegam.
 // Só acha molde em lote já aprovado; antes disso (ou fora de lote) a estrutura é a do modelo.
 func (m *Modulo) lerMolde(ctx context.Context, mi db.Minuta) (string, bool, error) {
 	if !mi.LoteID.Valid {
@@ -100,7 +100,7 @@ func (m *Modulo) lerMolde(ctx context.Context, mi db.Minuta) (string, bool, erro
 	}
 	var b strings.Builder
 	textoDoNo(&b, doc)
-	return reMarcador.ReplaceAllString(novoAnonimizador(ficha.Nome).tarjar(b.String()), parteDoMolde), true, nil
+	return reMarcador.ReplaceAllString(novoAnonimizadorSigiloso(ficha.Nome).tarjar(b.String()), parteDoMolde), true, nil
 }
 
 // textoDoNo achata o documento do TipTap em texto, um bloco por linha.

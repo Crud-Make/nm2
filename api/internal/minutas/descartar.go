@@ -6,30 +6,38 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
 )
 
-// EventoDescartada sai uma vez por minuta; descartar de novo devolve o mesmo resultado sem evento.
-const EventoDescartada = "minuta.descartada.v1"
-
 // Descartar põe a minuta em descartada; de outro tenant ou sigilosa alheia dá ErrNaoEncontrada.
 func (m *Modulo) Descartar(ctx context.Context, q Quem, id pgtype.UUID) (Minuta, error) {
 	tenant := q.TenantID
-	if _, err := m.acharPara(ctx, q, id); err != nil {
+	l, err := m.acharPara(ctx, q, id)
+	if err != nil {
 		return Minuta{}, err
 	}
-	n, err := db.New(m.pool).DescartarMinuta(ctx, db.DescartarMinutaParams{TenantID: tenant, ID: id})
+	var n int64
+	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		if n, err = db.New(tx).DescartarMinuta(ctx, db.DescartarMinutaParams{TenantID: tenant, ID: id}); err != nil {
+			return fmt.Errorf("descartar minuta: %w", err)
+		}
+		if n == 0 {
+			return nil
+		}
+		return publicar(ctx, tx, tenant, EventoDescartada, id.String(), daMinuta(id, l.ContatoID))
+	})
 	if err != nil {
-		return Minuta{}, fmt.Errorf("descartar minuta: %w", err)
+		return Minuta{}, err
 	}
 	mi, err := m.Ver(ctx, q, id)
 	if err != nil {
 		return Minuta{}, err
 	}
 	if n > 0 {
-		slog.InfoContext(ctx, EventoDescartada, "tenant_id", tenant.String(), "minuta_id", id.String(), "versao_atual", mi.VersaoAtual)
+		slog.InfoContext(ctx, string(EventoDescartada), "tenant_id", tenant.String(), "minuta_id", id.String(), "versao_atual", mi.VersaoAtual)
 	}
 	return mi, nil
 }
