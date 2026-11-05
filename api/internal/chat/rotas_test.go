@@ -52,7 +52,7 @@ func novaMesa(t *testing.T) mesa {
 		s[p[0]] = sessao.Identidade{TenantID: tenants[p[2]], UsuarioID: m.usuario[p[0]], Papel: sessao.Atendente}
 	}
 	painel := RotasPainel(s, pool, nomesDoBanco(pool), equipeDoBanco(pool), m.presenca) // spec 041-C
-	arq, err := midia.New(pool, midia.Config{Dir: t.TempDir(), ChaveURL: []byte("chave-de-teste-da-midia"), URLPublica: "http://teste"})
+	arq, err := midia.New(pool, midia.Config{Dir: t.TempDir(), ChaveURL: []byte("chave-de-teste-da-midia-32-bytes"), URLPublica: "http://teste"})
 	if err != nil {
 		t.Fatal(err)
 	}
