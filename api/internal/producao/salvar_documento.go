@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -12,15 +11,22 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/producao/internal/db"
 )
 
-// EventoDocumentoFinalizado sai quando o documento passa de rascunho a finalizado, só com ids.
-const EventoDocumentoFinalizado = "documento_producao.finalizado.v1"
+// Eventos da troca de status, só com ids, publicados na transação do salvar (decisão 007; protocolada: 05/11, spec 034).
+var (
+	EventoDocumentoFinalizado  = eventos.Declarar("documento_producao.finalizado.v1")
+	EventoDocumentoProtocolado = eventos.Declarar("documento_producao.protocolado.v1")
+)
 
-// EventoDocumentoProtocolado sai quando a peça passa a protocolada (decisão de 05/11 na spec 034), só com ids.
-const EventoDocumentoProtocolado = "documento_producao.protocolado.v1"
+// BancoComTransacao é o pool (ou uma transação): o salvar publica o evento junto do UPDATE.
+type BancoComTransacao interface {
+	Banco
+	eventos.Iniciador
+}
 
 const statusProtocolada = "protocolada"
 
@@ -35,7 +41,7 @@ type Edicao struct {
 // SalvarDocumento grava se ninguém salvou antes; versão velha = ErrVersaoVelha (spec 034, cenários 8 e 34).
 // Finalizado continua editável: o status é só marcação. Protocolada vem só de finalizado (ou já protocolada) e grava
 // a data da transição (decisão de 05/11 na spec 034).
-func SalvarDocumento(ctx context.Context, b Banco, tenantID, id pgtype.UUID, e Edicao) (Documento, error) {
+func SalvarDocumento(ctx context.Context, b BancoComTransacao, tenantID, id pgtype.UUID, e Edicao) (Documento, error) {
 	antes, err := VerDocumento(ctx, b, tenantID, id)
 	if err != nil {
 		return Documento{}, err
@@ -43,20 +49,29 @@ func SalvarDocumento(ctx context.Context, b Banco, tenantID, id pgtype.UUID, e E
 	if e.Status == statusProtocolada && antes.Status == "rascunho" {
 		return Documento{}, ErrProtocolarSemFinalizar
 	}
-	_, err = db.New(b).SalvarDocumento(ctx, db.SalvarDocumentoParams{
+	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error { return gravarEdicao(ctx, tx, tenantID, id, antes.Status, e) })
+	if err != nil {
+		return Documento{}, err
+	}
+	return VerDocumento(ctx, b, tenantID, id)
+}
+
+func gravarEdicao(ctx context.Context, tx pgx.Tx, tenantID, id pgtype.UUID, statusAntes string, e Edicao) error {
+	_, err := db.New(tx).SalvarDocumento(ctx, db.SalvarDocumentoParams{
 		TenantID: tenantID, ID: id, Nome: e.Nome, Conteudo: e.Conteudo, Status: e.Status, Versao: e.Versao,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Documento{}, ErrVersaoVelha
+		return ErrVersaoVelha
 	}
 	if err != nil {
-		return Documento{}, fmt.Errorf("salvar documento: %w", err)
+		return fmt.Errorf("salvar documento: %w", err)
 	}
-	evento := map[string]string{"finalizado": EventoDocumentoFinalizado, statusProtocolada: EventoDocumentoProtocolado}[e.Status]
-	if antes.Status != e.Status && evento != "" {
-		slog.InfoContext(ctx, evento, "tenant_id", tenantID.String(), "documento_id", id.String())
+	evento := map[string]eventos.Nome{"finalizado": EventoDocumentoFinalizado, statusProtocolada: EventoDocumentoProtocolado}[e.Status]
+	if statusAntes == e.Status || evento == "" {
+		return nil
 	}
-	return VerDocumento(ctx, b, tenantID, id)
+	return eventos.Publicar(ctx, tx, tenantID, eventos.Evento{Nome: evento, Chave: fmt.Sprintf("%s:%d", id.String(), e.Versao),
+		Dados: eventos.Dados{"documentoId": id.String()}})
 }
 
 type corpoSalvar struct {
@@ -80,7 +95,7 @@ func (c corpoSalvar) edicao() (Edicao, int, string) {
 	return e, 0, ""
 }
 
-func salvarDocumentoHTTP(b Banco) http.HandlerFunc {
+func salvarDocumentoHTTP(b BancoComTransacao) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := idDoCaminho(w, r)
 		if !ok {

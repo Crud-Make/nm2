@@ -121,7 +121,7 @@ function Andou({ painel }: { painel: Painel }) {
     <div className="grid grid-cols-2 gap-2">
       <Mini rotulo="Analisadas" valor={String(painel.leitura.analisadas)} />
       <Mini rotulo="Em produção" valor={String(painel.processos.emProducao)} />
-      <Mini rotulo="Protocoladas" valor="ainda não disponível" />
+      <Mini rotulo="Protocoladas" valor={String(painel.processos.protocoladas)} />
       <Mini rotulo="Prazos abertos" valor={String(painel.prazos.abertos)} />
     </div>
   );

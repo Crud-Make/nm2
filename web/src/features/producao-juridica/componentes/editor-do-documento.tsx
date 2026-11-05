@@ -177,6 +177,16 @@ function Acoes({ documento: d, salvando, gravar, aoFechar }: AcoesProps) {
         >
           {finalizado ? "Voltar para rascunho" : "Marcar como finalizado"}
         </Button>
+        {finalizado && (
+          <Button
+            variante="contorno"
+            className="h-8"
+            disabled={salvando}
+            onClick={() => gravar("protocolada")}
+          >
+            Marcar como protocolada
+          </Button>
+        )}
         <Button className="h-8" disabled={salvando} onClick={() => gravar(d.status)}>
           Salvar
         </Button>
