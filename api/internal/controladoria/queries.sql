@@ -244,6 +244,19 @@ DELETE FROM anexos_cliente WHERE tenant_id = @tenant_id AND id = @id RETURNING m
 UPDATE itens_barema SET anexo_id = NULL, status = 'pendente', atualizado_em = now()
 WHERE tenant_id = @tenant_id AND anexo_id = @anexo_id;
 
+-- name: LigarItemAoAnexo :one
+-- Cenário 33: guardar e marcar numa operação. O item tem de ser desta pasta; volta o status de antes para o evento
+-- de recebido sair só na troca. Sem linha = item de outra pasta ou de outro escritório.
+WITH alvo AS (
+    SELECT b.id, b.status AS antes FROM itens_barema b
+    WHERE b.tenant_id = @tenant_id AND b.id = sqlc.arg(item_id) AND b.cliente_id = @cliente_id
+    FOR UPDATE OF b
+)
+UPDATE itens_barema i SET status = 'recebido', anexo_id = @anexo_id, atualizado_por = @usuario_id, atualizado_em = now()
+FROM alvo
+WHERE i.tenant_id = @tenant_id AND i.id = alvo.id
+RETURNING alvo.antes;
+
 -- Barema da pasta (spec 031-C, parte 2).
 
 -- name: ListarItensBarema :many

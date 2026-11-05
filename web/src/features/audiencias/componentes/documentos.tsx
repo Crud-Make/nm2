@@ -98,7 +98,11 @@ function Aviso(p: { gerado: boolean; falhou: boolean; modeloFalhou: boolean }) {
   );
 }
 
-const STATUS = { rascunho: "Rascunho", finalizado: "Finalizado" } as const;
+const STATUS = {
+  rascunho: "Rascunho",
+  finalizado: "Finalizado",
+  protocolada: "Protocolada",
+} as const;
 
 function Lista({ audienciaId }: { audienciaId: string }) {
   const documentos = useDocumentosDaAudiencia(audienciaId);
