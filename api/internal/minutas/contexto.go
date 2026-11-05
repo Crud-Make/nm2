@@ -116,11 +116,13 @@ func escreverCaso(mi db.Minuta, nome string, resumos []string, docs []db.ListarT
 	return b.String()
 }
 
+// tarjarTodos tarja orientações e peças de estilo também com os nomes de terceiros: vêm de outros casos e o advogado
+// não as revê a cada minuta. O mesmo anonimizador numera os marcadores, então o devolver os desfaz na resposta.
 func tarjarTodos(anon *anonimizador, textos []string, origem string) ([]string, error) {
 	out := make([]string, len(textos))
 	for i, t := range textos {
 		var err error
-		if out[i], err = anon.tarjarGuardado(t, origem); err != nil {
+		if out[i], err = anon.tarjarComPessoas(t, origem); err != nil {
 			return nil, motivoFalha(err.Error())
 		}
 	}

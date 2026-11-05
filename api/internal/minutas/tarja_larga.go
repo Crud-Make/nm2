@@ -23,6 +23,14 @@ func novoAnonimizadorSigiloso(fichas ...string) *anonimizador {
 	return a
 }
 
+// tarjarComPessoas é o tarjarGuardado com os nomes de terceiros ligados só neste texto.
+func (a *anonimizador) tarjarComPessoas(texto, origem string) (string, error) {
+	antes := a.pessoas
+	a.pessoas = true
+	defer func() { a.pessoas = antes }()
+	return a.tarjarGuardado(texto, origem)
+}
+
 func (a *anonimizador) trocarTodos(texto, tipo string, re *regexp.Regexp) string {
 	return re.ReplaceAllStringFunc(texto, func(s string) string { return a.marcador(tipo, s) })
 }

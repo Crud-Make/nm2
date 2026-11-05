@@ -15,9 +15,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
 )
 
-// EventoExportada é a métrica principal da spec (minutas exportadas por mês); só ids e a versão.
-const EventoExportada = "minuta.exportada.v1"
-
 // ExportarDocx devolve o .docx da versão atual com o timbrado; fora de pronta dá ErrEstado.
 func (m *Modulo) ExportarDocx(ctx context.Context, q Quem, id pgtype.UUID) ([]byte, error) {
 	tenant := q.TenantID
@@ -40,7 +37,14 @@ func (m *Modulo) ExportarDocx(ctx context.Context, q Quem, id pgtype.UUID) ([]by
 	if err != nil {
 		return nil, err
 	}
-	slog.InfoContext(ctx, EventoExportada, "tenant_id", tenant.String(), "minuta_id", id.String(),
+	// A chave é a versão: baixar de novo a mesma versão não conta outra exportação.
+	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		return publicar(ctx, tx, tenant, EventoExportada, fmt.Sprintf("%s:v%d", id, mi.VersaoAtual), daMinuta(id, contatoDe(mi)))
+	})
+	if err != nil {
+		return nil, err
+	}
+	slog.InfoContext(ctx, string(EventoExportada), "tenant_id", tenant.String(), "minuta_id", id.String(),
 		"versao", mi.VersaoAtual, "com_timbrado", t != nil)
 	return arquivo, nil
 }

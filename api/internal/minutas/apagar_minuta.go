@@ -13,9 +13,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
 )
 
-// EventoApagada sai uma vez por minuta apagada; só ids.
-const EventoApagada = "minuta.apagada.v1"
-
 // ErrMolde é apagar a minuta molde de um lote: vira 409.
 var ErrMolde = errors.New("minutas: molde de lote")
 
@@ -32,7 +29,7 @@ func (m *Modulo) Apagar(ctx context.Context, quem Quem, id pgtype.UUID) error {
 	if !quem.Admin && l.CriadaPor != quem.UsuarioID {
 		return ErrNaoEncontrada
 	}
-	orfaos, err := m.apagarNoBanco(ctx, quem.TenantID, id)
+	orfaos, err := m.apagarNoBanco(ctx, quem.TenantID, l)
 	if err != nil {
 		return err
 	}
@@ -42,12 +39,13 @@ func (m *Modulo) Apagar(ctx context.Context, quem Quem, id pgtype.UUID) error {
 			slog.WarnContext(ctx, "minutas: apagar pdf do disco", "arquivo_id", o.ID.String(), "erro", err)
 		}
 	}
-	slog.InfoContext(ctx, EventoApagada, "tenant_id", quem.TenantID.String(), "minuta_id", id.String(), "documentos_apagados", len(orfaos))
+	slog.InfoContext(ctx, string(EventoApagada), "tenant_id", quem.TenantID.String(), "minuta_id", id.String(), "documentos_apagados", len(orfaos))
 	return nil
 }
 
 // apagarNoBanco apaga numa transação e devolve os PDFs que ficaram órfãos; molde ou gerando não apaga nada (409).
-func (m *Modulo) apagarNoBanco(ctx context.Context, tenant, id pgtype.UUID) ([]db.ApagarDocumentosOrfaosRow, error) {
+func (m *Modulo) apagarNoBanco(ctx context.Context, tenant pgtype.UUID, l db.Minuta) ([]db.ApagarDocumentosOrfaosRow, error) {
+	id := l.ID
 	var orfaos []db.ApagarDocumentosOrfaosRow
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -72,7 +70,7 @@ func (m *Modulo) apagarNoBanco(ctx context.Context, tenant, id pgtype.UUID) ([]d
 		if err != nil {
 			return fmt.Errorf("apagar documentos órfãos: %w", err)
 		}
-		return nil
+		return publicar(ctx, tx, tenant, EventoApagada, id.String(), daMinuta(id, l.ContatoID))
 	})
 	return orfaos, err
 }
