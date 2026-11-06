@@ -40,7 +40,8 @@ func Relacionar(ctx context.Context, b Transacional, quem sessao.Identidade, tar
 	return VerTarefaCompleta(ctx, b, quem, tarefa)
 }
 
-// Desrelacionar desfaz a relação; não existir não é erro.
+// Desrelacionar desfaz a relação; não existir não é erro. Com a outra numa tarefa que a pessoa não vê, a transação
+// volta e é 404, como no relacionar.
 func Desrelacionar(ctx context.Context, b Transacional, quem sessao.Identidade, tarefa, outra pgtype.UUID) error {
 	return eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		n, err := db.New(tx).ApagarRelacao(ctx, db.ApagarRelacaoParams{TenantID: quem.TenantID, TarefaID: tarefa, OutraID: outra})
@@ -49,6 +50,9 @@ func Desrelacionar(ctx context.Context, b Transacional, quem sessao.Identidade, 
 		}
 		if n == 0 {
 			return nil
+		}
+		if _, err := tarefaVisivel(ctx, tx, quem, outra); err != nil {
+			return err
 		}
 		ref, err := refDe(ctx, tx, quem.TenantID, outra)
 		if err != nil {

@@ -48,8 +48,7 @@ func CriarComentario(ctx context.Context, b Transacional, d Donos, quem sessao.I
 		}
 		return verComentario(ctx, b, d, quem, id)
 	}
-	nomes, err := conferirEquipe(ctx, d, quem.TenantID, n.Mencionados, n.AtribuidoA)
-	if err != nil {
+	if err := conferirEquipe(ctx, d, quem.TenantID, n.Mencionados, n.AtribuidoA); err != nil {
 		return ComentarioTarefa{}, err
 	}
 	var id pgtype.UUID
@@ -58,8 +57,8 @@ func CriarComentario(ctx context.Context, b Transacional, d Donos, quem sessao.I
 		if err != nil {
 			return err
 		}
-		aviso := avisoDoComentario{tarefa: tarefa, comentario: id, nomes: nomes}
-		return publicarComentario(ctx, tx, quem, acesso, aviso, n.Mencionados, n.AtribuidoA)
+		m := avisosAMexer{mencao: len(n.Mencionados) > 0, atribuicao: n.AtribuidoA.Valid}
+		return publicarComentario(ctx, tx, quem, acesso, tarefa, id, m)
 	})
 	if errors.Is(err, errChaveRepetidaComentario) {
 		id, _, err = comentarioDaChave(ctx, b, quem.TenantID, tarefa, n.Chave)
@@ -102,13 +101,13 @@ func gravarComentario(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, ta
 }
 
 // publicarComentario publica tarefa.comentada.v1, abre os avisos e manda o clicknm.mudou.v1 da lista.
-func publicarComentario(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, acesso db.AcessoDaTarefaRow, a avisoDoComentario, mencionados []pgtype.UUID, atribuido pgtype.UUID) error {
-	dados := eventos.Dados{"tarefaId": a.tarefa.String(), "comentarioId": a.comentario.String()}
-	ev := eventos.Evento{Nome: EventoComentada, Chave: a.comentario.String(), Dados: dados}
+func publicarComentario(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, acesso db.AcessoDaTarefaRow, tarefa, comentario pgtype.UUID, m avisosAMexer) error {
+	dados := eventos.Dados{"tarefaId": tarefa.String(), "comentarioId": comentario.String()}
+	ev := eventos.Evento{Nome: EventoComentada, Chave: comentario.String(), Dados: dados}
 	if err := eventos.Publicar(ctx, tx, quem.TenantID, ev); err != nil {
 		return fmt.Errorf("publicar tarefa comentada: %w", err)
 	}
-	if err := avisarComentario(ctx, tx, quem.TenantID, a, mencionados, atribuido); err != nil {
+	if err := avisarComentario(ctx, tx, quem.TenantID, tarefa, m); err != nil {
 		return err
 	}
 	return avisarListaDaTarefa(ctx, tx, quem.TenantID, acesso)
@@ -136,21 +135,21 @@ func comentarioDaChave(ctx context.Context, b Banco, tenant, tarefa, chave pgtyp
 	return id, true, nil
 }
 
-// conferirEquipe confere que mencionados e atribuído são da equipe (422) e devolve os nomes, para o aviso.
-func conferirEquipe(ctx context.Context, d Donos, tenant pgtype.UUID, mencionados []pgtype.UUID, atribuido pgtype.UUID) (map[pgtype.UUID]string, error) {
+// conferirEquipe confere que mencionados e atribuído são da equipe (422).
+func conferirEquipe(ctx context.Context, d Donos, tenant pgtype.UUID, mencionados []pgtype.UUID, atribuido pgtype.UUID) error {
 	nomes, err := d.Nomes(ctx, tenant, validos(append(append([]pgtype.UUID{}, mencionados...), atribuido)))
 	if err != nil {
-		return nil, fmt.Errorf("conferir equipe: %w", err)
+		return fmt.Errorf("conferir equipe: %w", err)
 	}
 	for _, m := range mencionados {
 		if _, ok := nomes[m]; !ok {
-			return nil, recusaDoCampo("Mencionado não é da equipe", "mencionados")
+			return recusaDoCampo("Mencionado não é da equipe", "mencionados")
 		}
 	}
 	if _, ok := nomes[atribuido]; atribuido.Valid && !ok {
-		return nil, recusaDoCampo("Atribuído não é da equipe", "atribuidoA")
+		return recusaDoCampo("Atribuído não é da equipe", "atribuidoA")
 	}
-	return nomes, nil
+	return nil
 }
 
 func semNulo(ids []pgtype.UUID) []pgtype.UUID {

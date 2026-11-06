@@ -22,7 +22,7 @@ type EdicaoComentario struct {
 	Resolvido      *bool
 }
 
-// EditarComentario aplica a edição; menção nova ou atribuição troca o aviso na Central (sem duplicar o aberto).
+// EditarComentario aplica a edição; mudar menções, atribuição ou resolvido refaz o aviso da tarefa na Central.
 func EditarComentario(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, id pgtype.UUID, e EdicaoComentario) (ComentarioTarefa, error) {
 	c, err := comentarioVisivel(ctx, b, quem, id)
 	if err != nil {
@@ -31,16 +31,15 @@ func EditarComentario(ctx context.Context, b Transacional, d Donos, quem sessao.
 	if (e.Texto.Valid || e.Mencionados != nil) && c.AutorID != quem.UsuarioID {
 		return ComentarioTarefa{}, ErrSoAutor
 	}
-	nomes, err := conferirEquipe(ctx, d, quem.TenantID, e.Mencionados, e.AtribuidoA)
-	if err != nil {
+	if err := conferirEquipe(ctx, d, quem.TenantID, e.Mencionados, e.AtribuidoA); err != nil {
 		return ComentarioTarefa{}, err
 	}
 	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		if err := gravarEdicaoComentario(ctx, tx, quem, id, e); err != nil {
 			return err
 		}
-		a := avisoDoComentario{tarefa: c.TarefaID, comentario: id, nomes: nomes}
-		if err := avisarComentario(ctx, tx, quem.TenantID, a, e.Mencionados, e.AtribuidoA); err != nil {
+		m := avisosAMexer{mencao: e.Mencionados != nil, atribuicao: e.MudarAtribuido || e.Resolvido != nil}
+		if err := avisarComentario(ctx, tx, quem.TenantID, c.TarefaID, m); err != nil {
 			return err
 		}
 		acesso, err := tarefaVisivel(ctx, tx, quem, c.TarefaID)

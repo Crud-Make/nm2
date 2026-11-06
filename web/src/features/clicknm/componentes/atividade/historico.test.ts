@@ -41,6 +41,15 @@ describe("fraseDoHistorico", () => {
     );
   });
 
+  it("lista e tarefa de espaço privado sem acesso não mostram nome", () => {
+    expect(fraseDoHistorico(linha("listaId", { semAcesso: true }, "y"), nomes)).toBe(
+      "Ana Exemplo mudou a lista de (sem acesso) para (removido)",
+    );
+    expect(fraseDoHistorico(linha("esperaPor", undefined, { semAcesso: true }), nomes)).toBe(
+      "Ana Exemplo marcou que esta tarefa espera por outra tarefa",
+    );
+  });
+
   it("prazo no formato brasileiro e campo tirado", () => {
     expect(fraseDoHistorico(linha("prazo", undefined, "2026-11-10T20:00:00Z"), nomes)).toBe(
       "Ana Exemplo definiu o prazo como 10/11/2026 17:00",

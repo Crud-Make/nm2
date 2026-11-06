@@ -96,6 +96,57 @@ func (q *Queries) AcessoDaTarefa(ctx context.Context, arg AcessoDaTarefaParams) 
 	return i, err
 }
 
+const acessoDasRefs = `-- name: AcessoDasRefs :many
+SELECT t.id, coalesce(e.privado, false)::boolean AS espaco_privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = t.tenant_id AND m.espaco_id = l.espaco_id AND m.usuario_id = $1)::boolean AS membro
+FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE t.tenant_id = $2 AND t.id = ANY($3::uuid[])
+UNION ALL
+SELECT l.id, e.privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = l.tenant_id AND m.espaco_id = l.espaco_id AND m.usuario_id = $1)::boolean
+FROM listas l
+JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE l.tenant_id = $2 AND l.id = ANY($3::uuid[])
+`
+
+type AcessoDasRefsParams struct {
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	Ids       []pgtype.UUID
+}
+
+type AcessoDasRefsRow struct {
+	ID            pgtype.UUID
+	EspacoPrivado bool
+	Membro        bool
+}
+
+// As tarefas e listas citadas numa página da Atividade, com o espaço de cada uma, numa ida só: o Go decide com a regra
+// da AcessoDaTarefa (055-A1). O id que não volta é de outro tenant ou foi apagado.
+func (q *Queries) AcessoDasRefs(ctx context.Context, arg AcessoDasRefsParams) ([]AcessoDasRefsRow, error) {
+	rows, err := q.db.Query(ctx, acessoDasRefs, arg.UsuarioID, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AcessoDasRefsRow
+	for rows.Next() {
+		var i AcessoDasRefsRow
+		if err := rows.Scan(&i.ID, &i.EspacoPrivado, &i.Membro); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const anexoPorChave = `-- name: AnexoPorChave :one
 SELECT id FROM tarefas_anexos
 WHERE tenant_id = $1 AND tarefa_id = $2 AND chave_idempotencia = $3
@@ -3711,6 +3762,52 @@ func (q *Queries) NiveisAbaixo(ctx context.Context, arg NiveisAbaixoParams) (int
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const nomesDosAvisosDeComentario = `-- name: NomesDosAvisosDeComentario :many
+SELECT x.tipo::text AS tipo, u.nome
+FROM (SELECT 'mencao' AS tipo, m.id AS usuario_id
+      FROM tarefas_comentarios c CROSS JOIN unnest(c.mencionados) AS m(id)
+      WHERE c.tenant_id = $1 AND c.tarefa_id = $2
+      UNION
+      SELECT 'atribuido', c.atribuido_a
+      FROM tarefas_comentarios c
+      WHERE c.tenant_id = $1 AND c.tarefa_id = $2 AND c.atribuido_a IS NOT NULL
+        AND c.resolvido_em IS NULL) x
+JOIN usuarios u ON u.tenant_id = $1 AND u.id = x.usuario_id
+ORDER BY x.tipo, u.nome, u.id
+`
+
+type NomesDosAvisosDeComentarioParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type NomesDosAvisosDeComentarioRow struct {
+	Tipo string
+	Nome string
+}
+
+// Os nomes dos avisos de comentário da tarefa (055-B, item 15): 'mencao' = os mencionados de todos os comentários,
+// 'atribuido' = os atribuídos dos ainda não resolvidos; distintos e na ordem do nome, para o título ser estável.
+func (q *Queries) NomesDosAvisosDeComentario(ctx context.Context, arg NomesDosAvisosDeComentarioParams) ([]NomesDosAvisosDeComentarioRow, error) {
+	rows, err := q.db.Query(ctx, nomesDosAvisosDeComentario, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NomesDosAvisosDeComentarioRow
+	for rows.Next() {
+		var i NomesDosAvisosDeComentarioRow
+		if err := rows.Scan(&i.Tipo, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const numerosDaAgenda = `-- name: NumerosDaAgenda :one

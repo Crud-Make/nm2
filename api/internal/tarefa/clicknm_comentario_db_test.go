@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
@@ -123,6 +124,60 @@ func TestEditarMencaoTrocaOAvisoSemDuplicar(t *testing.T) {
 	}
 }
 
+// atendenteChamado é o atendenteNovo com outro nome, para o título do aviso distinguir as pessoas.
+func atendenteChamado(t *testing.T, pool *pgxpool.Pool, e escritorio, nome string) sessao.Identidade {
+	t.Helper()
+	q := atendenteNovo(t, pool, e)
+	if _, err := pool.Exec(t.Context(), `UPDATE usuarios SET nome = $3 WHERE tenant_id = $1 AND id = $2`, e.tenant, q.UsuarioID, nome); err != nil {
+		t.Fatal(err)
+	}
+	return q
+}
+
+func TestMencaoNovaNaoApagaAAnterior(t *testing.T) {
+	pool := testebanco.Pool(t)
+	ctx := t.Context()
+	c := novoClickNM(t, pool)
+	d := equipeDoPool(pool)
+	tarefa := naEntrada(t, pool, c, db.CriarTarefaParams{})
+	bia, ana := atendenteChamado(t, pool, c.escritorio, "Bia"), atendenteChamado(t, pool, c.escritorio, "Ana")
+	for _, quem := range []sessao.Identidade{bia, ana} {
+		n := NovoComentario{Texto: "Veja", Mencionados: []pgtype.UUID{quem.UsuarioID}, AtribuidoA: quem.UsuarioID}
+		if _, err := CriarComentario(ctx, pool, d, c.quem(), tarefa, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if av := avisosAbertos(t, pool, c.tenant, "tarefa_mencao", tarefa); len(av) != 1 || av[0] != "Menção num comentário: Ana, Bia" {
+		t.Fatalf("a menção da Ana apagou a da Bia: %v, quer um aviso aberto com os dois", av)
+	}
+	if av := avisosAbertos(t, pool, c.tenant, "tarefa_comentario_atribuido", tarefa); len(av) != 1 || av[0] != "Comentário atribuído a Ana, Bia" {
+		t.Fatalf("a atribuição da Ana apagou a da Bia: %v", av)
+	}
+}
+
+func TestResolverOAtribuidoResolveOAviso(t *testing.T) {
+	pool := testebanco.Pool(t)
+	ctx := t.Context()
+	c := novoClickNM(t, pool)
+	d := equipeDoPool(pool)
+	tarefa := naEntrada(t, pool, c, db.CriarTarefaParams{})
+	bia := atendenteChamado(t, pool, c.escritorio, "Bia")
+	com, err := CriarComentario(ctx, pool, d, c.quem(), tarefa, NovoComentario{Texto: "Faça", AtribuidoA: bia.UsuarioID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if av := avisosAbertos(t, pool, c.tenant, "tarefa_comentario_atribuido", tarefa); len(av) != 1 || av[0] != "Comentário atribuído a Bia" {
+		t.Fatalf("atribuir devia avisar: %v", av)
+	}
+	sim := true
+	if _, err := EditarComentario(ctx, pool, d, bia, uuidDe(t, com.ID), EdicaoComentario{Resolvido: &sim}); err != nil {
+		t.Fatal(err)
+	}
+	if av := avisosAbertos(t, pool, c.tenant, "tarefa_comentario_atribuido", tarefa); len(av) != 0 {
+		t.Fatalf("sem atribuído aberto o aviso de atribuição devia ser resolvido: %v", av)
+	}
+}
+
 func TestComentarioSoOAutorMudaOTexto(t *testing.T) {
 	pool := testebanco.Pool(t)
 	ctx := t.Context()
@@ -145,9 +200,6 @@ func TestComentarioSoOAutorMudaOTexto(t *testing.T) {
 	got, err := EditarComentario(ctx, pool, d, bia, id, EdicaoComentario{MudarAtribuido: true, AtribuidoA: bia.UsuarioID, Resolvido: &sim})
 	if err != nil || got.AtribuidoA == nil || got.ResolvidoPor == nil || got.ResolvidoPor.ID != bia.UsuarioID.String() {
 		t.Fatalf("atribuir e resolver são livres: %+v %v", got, err)
-	}
-	if av := avisosAbertos(t, pool, c.tenant, "tarefa_comentario_atribuido", tarefa); len(av) != 1 {
-		t.Fatalf("atribuir devia avisar: %v", av)
 	}
 	got, err = EditarComentario(ctx, pool, d, c.quem(), id, EdicaoComentario{Texto: pgtype.Text{String: "Corrigido", Valid: true}})
 	if err != nil || got.Texto != "Corrigido" || got.EditadoEm == nil {

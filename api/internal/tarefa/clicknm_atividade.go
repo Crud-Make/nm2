@@ -59,6 +59,9 @@ func Atividade(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, ta
 		return PaginaAtividade{}, fmt.Errorf("atividade da tarefa: %w", err)
 	}
 	ls, temMais := cortarPagina(ls)
+	if err := mascararRefs(ctx, b, quem, ls); err != nil {
+		return PaginaAtividade{}, err
+	}
 	var cs []db.ComentariosDaTarefaRow
 	for _, l := range ls {
 		if l.Tipo == "comentario" {

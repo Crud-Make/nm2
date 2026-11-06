@@ -61,7 +61,8 @@ func LigarDependencia(ctx context.Context, b Transacional, quem sessao.Identidad
 	return VerTarefaCompleta(ctx, b, quem, tarefa)
 }
 
-// DesligarDependencia apaga a dependência nos dois sentidos; não existir não é erro.
+// DesligarDependencia apaga a dependência nos dois sentidos; não existir não é erro. Com a outra ponta numa tarefa que
+// a pessoa não vê, a transação volta e é 404, como no ligar.
 func DesligarDependencia(ctx context.Context, b Transacional, quem sessao.Identidade, tarefa, outra pgtype.UUID) error {
 	return eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -72,6 +73,9 @@ func DesligarDependencia(ctx context.Context, b Transacional, quem sessao.Identi
 			}
 			if n == 0 {
 				continue
+			}
+			if _, err := tarefaVisivel(ctx, tx, quem, outra); err != nil {
+				return err
 			}
 			if err := historicoDaDependencia(ctx, tx, quem, dep, false); err != nil {
 				return err

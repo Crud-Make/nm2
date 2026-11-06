@@ -41,6 +41,10 @@ func ApagarComentario(ctx context.Context, b Transacional, arq Arquivos, quem se
 				return fmt.Errorf("apagar mídia do comentário: %w", err)
 			}
 		}
+		m := avisosAMexer{mencao: len(c.Mencionados) > 0, atribuicao: c.AtribuidoA.Valid && !c.ResolvidoEm.Valid}
+		if err := avisarComentario(ctx, tx, quem.TenantID, c.TarefaID, m); err != nil {
+			return err
+		}
 		acesso, err := tarefaVisivel(ctx, tx, quem, c.TarefaID)
 		if err != nil {
 			return err

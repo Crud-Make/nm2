@@ -71,6 +71,7 @@ function texto(campo: string, v: unknown, nomes: Nomes): string {
     return v.length === 0 ? "ninguém" : v.map((i) => texto(campo, i, nomes)).join(", ");
   if (typeof v === "boolean") return v ? "sim" : "não";
   if (typeof v === "number") return campo.endsWith("Min") ? `${v} min` : String(v);
+  if (typeof v === "object" && "semAcesso" in v) return "(sem acesso)";
   if (typeof v !== "string") return "—";
   const quem = RESOLVE[campo];
   if (quem !== undefined) return nomes[quem](v) ?? "(removido)";
@@ -85,7 +86,8 @@ function nomeDaOutra(v: unknown): string {
   return "outra tarefa";
 }
 
-// dependência e relação: o back-b2 grava {id, descricao} da outra tarefa
+// dependência e relação: o back grava {id, descricao} da outra tarefa; a de espaço privado que a pessoa não vê vem
+// {semAcesso: true}, sem nome, e vira "outra tarefa"
 function ligacao(campo: string, h: Historico): string | undefined {
   const ligou = h.depois !== undefined && h.depois !== null;
   const outra = nomeDaOutra(ligou ? h.depois : h.antes);

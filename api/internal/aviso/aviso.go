@@ -58,8 +58,8 @@ const (
 	// admin); RefID = id da tarefa.
 	TarefaFatal  Tipo = "tarefa_fatal"
 	TarefaParada Tipo = "tarefa_urgente_parada"
-	// Spec 055-B, item 15: menção e atribuição num comentário de tarefa; RefID = id do comentário, um aviso por
-	// comentário e tipo, com os nomes no título (a Central é do escritório, spec 013).
+	// Spec 055-B, item 15: menção e atribuição num comentário de tarefa; RefID = id da tarefa, um aviso aberto por
+	// tarefa e tipo, com os nomes de todos os comentários dela no título e o corpo neutro (a Central é do escritório).
 	TarefaMencao              Tipo = "tarefa_mencao"
 	TarefaComentarioAtribuido Tipo = "tarefa_comentario_atribuido"
 )

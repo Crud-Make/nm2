@@ -60,15 +60,20 @@ func relacionadasDaTarefa(ctx context.Context, b Banco, quem sessao.Identidade, 
 	return itensVisiveis(ctx, b, quem, ls)
 }
 
+// itensVisiveis confere o acesso das ligadas numa query só (AcessoDasRefs) e deixa de fora as que a pessoa não vê.
 func itensVisiveis(ctx context.Context, b Banco, quem sessao.Identidade, ls []db.EsperaPorRow) ([]ItemDaLista, error) {
+	ids := make([]pgtype.UUID, 0, len(ls))
+	for _, l := range ls {
+		ids = append(ids, l.ID)
+	}
+	vistos, err := refsVisiveis(ctx, b, quem, ids)
+	if err != nil {
+		return nil, err
+	}
 	itens := []ItemDaLista{}
 	for _, l := range ls {
-		_, err := tarefaVisivel(ctx, b, quem, l.ID)
-		if errors.Is(err, ErrNaoEncontrada) {
+		if !vistos[l.ID] {
 			continue
-		}
-		if err != nil {
-			return nil, err
 		}
 		itens = append(itens, ItemDaLista{ID: l.ID.String(), Descricao: l.Descricao, StatusID: idOuVazio(l.StatusID),
 			Responsavel: responsavel(l.ResponsavelID, l.ResponsavelNome), Prioridade: l.Prioridade, Prazo: instante(l.Prazo), Fatal: l.Fatal})

@@ -672,6 +672,24 @@ LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
 LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
 WHERE t.tenant_id = @tenant_id AND t.id = @id;
 
+-- name: AcessoDasRefs :many
+-- As tarefas e listas citadas numa página da Atividade, com o espaço de cada uma, numa ida só: o Go decide com a regra
+-- da AcessoDaTarefa (055-A1). O id que não volta é de outro tenant ou foi apagado.
+SELECT t.id, coalesce(e.privado, false)::boolean AS espaco_privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = t.tenant_id AND m.espaco_id = l.espaco_id AND m.usuario_id = @usuario_id)::boolean AS membro
+FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE t.tenant_id = @tenant_id AND t.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT l.id, e.privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = l.tenant_id AND m.espaco_id = l.espaco_id AND m.usuario_id = @usuario_id)::boolean
+FROM listas l
+JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE l.tenant_id = @tenant_id AND l.id = ANY(@ids::uuid[]);
+
 -- Tipos de tarefa do tenant (item 20). Os de sistema são o tipo da 0122 e não estão aqui.
 
 -- name: ListarTiposTarefa :many
@@ -1092,6 +1110,21 @@ VALUES (@tenant_id, @tarefa_id,
         sqlc.narg(autor_id), @texto, @mencionados::uuid[], sqlc.narg(atribuido_a), sqlc.narg(chave_idempotencia))
 ON CONFLICT (tenant_id, tarefa_id, chave_idempotencia) DO NOTHING
 RETURNING id, pai_id, criado_em;
+
+-- name: NomesDosAvisosDeComentario :many
+-- Os nomes dos avisos de comentário da tarefa (055-B, item 15): 'mencao' = os mencionados de todos os comentários,
+-- 'atribuido' = os atribuídos dos ainda não resolvidos; distintos e na ordem do nome, para o título ser estável.
+SELECT x.tipo::text AS tipo, u.nome
+FROM (SELECT 'mencao' AS tipo, m.id AS usuario_id
+      FROM tarefas_comentarios c CROSS JOIN unnest(c.mencionados) AS m(id)
+      WHERE c.tenant_id = @tenant_id AND c.tarefa_id = @tarefa_id
+      UNION
+      SELECT 'atribuido', c.atribuido_a
+      FROM tarefas_comentarios c
+      WHERE c.tenant_id = @tenant_id AND c.tarefa_id = @tarefa_id AND c.atribuido_a IS NOT NULL
+        AND c.resolvido_em IS NULL) x
+JOIN usuarios u ON u.tenant_id = @tenant_id AND u.id = x.usuario_id
+ORDER BY x.tipo, u.nome, u.id;
 
 -- name: ComentarioPorChave :one
 SELECT id FROM tarefas_comentarios

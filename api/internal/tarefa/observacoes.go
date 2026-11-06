@@ -9,9 +9,11 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
@@ -51,18 +53,32 @@ func ListarObservacoes(ctx context.Context, b Banco, quem sessao.Identidade, tar
 	return obs, nil
 }
 
-// CriarObservacao acrescenta a observação (um comentário de cima, sem menção) com o autor da sessão; a FK composta
-// recusa tarefa de outro escritório e o espaço privado vale como nas rotas do ClickNM.
-func CriarObservacao(ctx context.Context, b Banco, quem sessao.Identidade, tarefa pgtype.UUID, texto string) (Observacao, error) {
+// CriarObservacao acrescenta a observação (um comentário de cima, sem menção) com o autor da sessão e publica
+// tarefa.comentada.v1 na mesma transação, como o comentário; a FK composta recusa tarefa de outro escritório e o espaço
+// privado vale como nas rotas do ClickNM.
+func CriarObservacao(ctx context.Context, b Transacional, quem sessao.Identidade, tarefa pgtype.UUID, texto string) (Observacao, error) {
 	if _, err := tarefaVisivel(ctx, b, quem, tarefa); err != nil {
 		return Observacao{}, err
 	}
-	r, err := db.New(b).CriarObservacao(ctx, db.CriarObservacaoParams{TenantID: quem.TenantID, TarefaID: tarefa, AutorID: quem.UsuarioID, Texto: texto})
-	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
-		return Observacao{}, ErrNaoEncontrada
-	}
+	var r db.CriarObservacaoRow
+	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+		var err error
+		r, err = db.New(tx).CriarObservacao(ctx, db.CriarObservacaoParams{TenantID: quem.TenantID, TarefaID: tarefa, AutorID: quem.UsuarioID, Texto: texto})
+		if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
+			return ErrNaoEncontrada
+		}
+		if err != nil {
+			return fmt.Errorf("criar observação: %w", err)
+		}
+		dados := eventos.Dados{"tarefaId": tarefa.String(), "comentarioId": r.ID.String()}
+		ev := eventos.Evento{Nome: EventoComentada, Chave: r.ID.String(), Dados: dados}
+		if err := eventos.Publicar(ctx, tx, quem.TenantID, ev); err != nil {
+			return fmt.Errorf("publicar tarefa comentada: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return Observacao{}, fmt.Errorf("criar observação: %w", err)
+		return Observacao{}, err
 	}
 	return observacaoDe(db.ListarObservacoesRow(r)), nil
 }
@@ -83,7 +99,7 @@ func listarObservacoesHTTP(b Banco) http.HandlerFunc {
 	}
 }
 
-func criarObservacaoHTTP(b Banco) http.HandlerFunc {
+func criarObservacaoHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := tarefaVisivelDoCaminho(w, r, b)
 		if !ok {
