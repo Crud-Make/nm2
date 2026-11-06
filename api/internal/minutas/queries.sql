@@ -91,16 +91,18 @@ UPDATE modelos_peca SET ativo = false WHERE tenant_id = @tenant_id AND id = @id 
 -- sigilosa: pedida pelo advogado ou, sozinha, quando algum documento escolhido é sigiloso.
 -- Chat nasce pronta, sem versão (a conversa não tem documento); os outros modos nascem gerando.
 -- Perfil apagado entre a conferência e o INSERT: 23503 em minutas_perfil_fk.
+-- artigos: a lista {norma, numero} que o back já conferiu no acervo, ou nulo sem legislação escolhida.
 WITH docs AS (
     SELECT a.sigiloso FROM arquivos_minuta a
     WHERE a.tenant_id = @tenant_id AND a.id = ANY(@documento_ids::uuid[])
     FOR SHARE
 ), resumo AS (SELECT count(*) AS achados, coalesce(bool_or(sigiloso), false) AS algum_sigiloso FROM docs)
 INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por,
-    lote_id, sigilosa, esforco, tamanho, planejamento, modo, origem_id, perfil_id, aderencia, estado)
+    lote_id, sigilosa, esforco, tamanho, planejamento, modo, origem_id, perfil_id, aderencia, artigos, pesquisa_web, estado)
 SELECT @tenant_id, @contato_id, sqlc.narg(modelo_id), @titulo, @instrucao, @documento_ids::uuid[], @chave_idempotencia,
     sqlc.narg(criada_por), sqlc.narg(lote_id), @sigilosa::boolean OR resumo.algum_sigiloso, @esforco, @tamanho, @planejamento,
-    @modo, sqlc.narg(origem_id), sqlc.narg(perfil_id), @aderencia, CASE WHEN @modo = 'chat' THEN 'pronta' ELSE 'gerando' END
+    @modo, sqlc.narg(origem_id), sqlc.narg(perfil_id), @aderencia, sqlc.narg(artigos),
+    @pesquisa_web, CASE WHEN @modo = 'chat' THEN 'pronta' ELSE 'gerando' END
 FROM resumo
 WHERE resumo.achados = (SELECT count(DISTINCT d) FROM unnest(@documento_ids::uuid[]) AS d)
 ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
@@ -143,6 +145,13 @@ RETURNING versao_atual;
 -- molde ou não estava gerando (o job rodou de novo ou a minuta foi descartada).
 UPDATE minutas SET molde_alteracoes = @molde_alteracoes, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando' AND aderencia = 'molde';
+
+-- name: GravarPesquisaWeb :execrows
+-- Pesquisa web: as fontes citadas pela redação (lista {url, titulo, trecho}, sem url repetida) e se a busca ficou
+-- indisponível, na mesma transação e antes de ConcluirMinuta. Sem linha: não pediu pesquisa web ou não estava gerando
+-- (o job rodou de novo ou a minuta foi descartada).
+UPDATE minutas SET fontes = sqlc.narg(fontes), pesquisa_web_indisponivel = @pesquisa_web_indisponivel, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando' AND pesquisa_web;
 
 -- name: GravarRoteiro :one
 -- Planejada, depois de fatos e estrutura: gerando -> aguardando_roteiro com o roteiro na versão 1 e o uso das etapas até

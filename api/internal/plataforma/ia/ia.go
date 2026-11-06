@@ -34,6 +34,8 @@ var (
 	ErrIndisponivel = errors.New("ia: provedor indisponível")
 	// ErrRecusado é o modelo recusando o pedido por política; a Resposta volta com o Uso para gravar o custo.
 	ErrRecusado = errors.New("ia: o modelo recusou o pedido")
+	// ErrPesquisaWebDesligada é o 400 da conta com a pesquisa web desligada pelo administrador (decisão 022).
+	ErrPesquisaWebDesligada = errors.New("ia: pesquisa web desligada na conta")
 )
 
 // Modelo é a fronteira com o provedor de IA.
@@ -50,6 +52,7 @@ type Pedido struct {
 	Ferramentas []Ferramenta
 	MaxTokens   int
 	Esforco     string // output_config.effort (EsforcoBaixo, EsforcoMedio, EsforcoAlto); vazio = padrão do modelo
+	PesquisaWeb bool   // liga a ferramenta de servidor web_search (decisão 022)
 }
 
 // Mensagem é uma vez da conversa: texto, imagens, chamadas de ferramenta (assistente) ou resultados delas (usuario).
@@ -89,6 +92,9 @@ type Resposta struct {
 	Chamadas []Chamada
 	Uso      Uso
 	Bruto    json.RawMessage // o raciocínio do modelo precisa voltar intacto entre as chamadas de ferramenta
+	Citacoes []Citacao       // web_search_result_location, na ordem do texto
+	// BuscaFalhou é algum web_search_tool_result_error (200 da API): a resposta segue sem aquela busca.
+	BuscaFalhou bool
 }
 
 // Mensagem é a resposta como entrada da próxima chamada do mesmo turno, com o raciocínio preservado.
@@ -103,5 +109,6 @@ type Uso struct {
 	Saida         int
 	CacheLida     int
 	CacheEscrita  int
+	BuscasWeb     int // usage.server_tool_use.web_search_requests
 	CustoCentavos float64
 }

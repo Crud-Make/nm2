@@ -31,6 +31,8 @@ type contextoGeracao struct {
 	estrutura string
 	insumos   insumos
 	anon      *anonimizador
+	// legislacao são os artigos escolhidos (spec 056, item 18), fora da tarja: lei é pública.
+	legislacao string
 }
 
 // montarContexto lê ficha, resumos, modelo (ou molde do lote), documentos e insumos, e anonimiza tudo antes de sair
@@ -64,7 +66,12 @@ func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGera
 	if len(b.caso)+len(b.estrutura) > maxCharsContexto {
 		return contextoGeracao{}, motivoContextoGrande
 	}
-	return b.tarjar(mi.Sigilosa, nome)
+	c, err := b.tarjar(mi.Sigilosa, nome)
+	if err != nil {
+		return c, err
+	}
+	c.legislacao, err = m.legislacaoDa(ctx, mi)
+	return c, err
 }
 
 // lerCliente devolve o nome do cliente e o histórico: os resumos das conversas e, na minuta que veio de um chat ou de

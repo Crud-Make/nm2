@@ -10,6 +10,8 @@ type preco struct {
 
 // Escrita no cache de 5 minutos custa 1,25x a entrada e leitura 0,1x (skill claude-api, prompt-caching.md).
 const (
+	// centavosPorBusca é US$ 10 por 1.000 buscas (página da ferramenta web search, "Usage and pricing").
+	centavosPorBusca  = 1.0
 	fatorCacheEscrita = 1.25
 	fatorCacheLida    = 0.1
 )
@@ -33,5 +35,5 @@ func custoCentavos(u Uso) (float64, bool) {
 		float64(u.CacheEscrita)*entrada*fatorCacheEscrita +
 		float64(u.CacheLida)*entrada*fatorCacheLida +
 		float64(u.Saida)*saida) / 1_000_000
-	return dolares * 100, true
+	return dolares*100 + float64(u.BuscasWeb)*centavosPorBusca, true
 }
