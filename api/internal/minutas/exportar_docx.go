@@ -33,14 +33,7 @@ func (m *Modulo) ExportarDocx(ctx context.Context, q Quem, id pgtype.UUID) ([]by
 	if err != nil {
 		return nil, err
 	}
-	// A chave é a versão: baixar de novo a mesma versão não conta outra exportação.
-	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
-		return publicar(ctx, tx, tenant, EventoExportada, fmt.Sprintf("%s:v%d", id, mi.VersaoAtual), daMinuta(id, contatoDe(mi)))
-	})
-	if err != nil {
-		return nil, err
-	}
-	if err := m.marcarExportada(ctx, tenant, id); err != nil {
+	if err := m.marcarExportada(ctx, tenant, mi); err != nil {
 		return nil, err
 	}
 	slog.InfoContext(ctx, string(EventoExportada), "tenant_id", tenant.String(), "minuta_id", id.String(),

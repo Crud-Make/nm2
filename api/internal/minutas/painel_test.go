@@ -147,7 +147,7 @@ func (p painelTeste) pedirPainel(t *testing.T, cookie, consulta string, quero in
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/minutas/painel"+consulta, nil)
 	if cookie != "" {
-		req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: cookie})
+		req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: cookie, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	}
 	resp := httptest.NewRecorder()
 	p.h.ServeHTTP(resp, req)
@@ -255,7 +255,7 @@ func TestPainelBordaDoMesEmSaoPaulo(t *testing.T) {
 func TestPainelNaoCaiNaRotaDoID(t *testing.T) {
 	p := novoPainel(t)
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/minutas/painel", nil)
-	req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: "gil"})
+	req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: "gil", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	resp := httptest.NewRecorder()
 	p.h.ServeHTTP(resp, req)
 	if resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"planoReferencia":100`) {

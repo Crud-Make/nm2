@@ -54,8 +54,8 @@ type PainelMinutas struct {
 // usoLido é a linha do banco: a soma e a contagem das prontas dão a média ponderada do total.
 type usoLido struct {
 	UsoDoAdvogado
-	prontas  int
-	somaSeg  float64
+	prontas int
+	somaSeg float64
 }
 
 // Painel conta o uso do mês por quem criou; o atendente só vê a própria linha.
@@ -84,14 +84,14 @@ func montarPainel(mes string, linhas []usoLido) PainelMinutas {
 	for _, l := range linhas {
 		l.TempoMedioSeg = media(l.somaSeg, l.prontas)
 		out.Advogados = append(out.Advogados, l.UsoDoAdvogado)
-		somar(&out.Total, l.PainelUso)
+		somarUso(&out.Total, l.PainelUso)
 		prontas, soma = prontas+l.prontas, soma+l.somaSeg
 	}
 	out.Total.TempoMedioSeg = media(soma, prontas)
 	return out
 }
 
-func somar(total *PainelUso, u PainelUso) {
+func somarUso(total *PainelUso, u PainelUso) {
 	total.Minutas += u.Minutas
 	total.Chats += u.Chats
 	total.Analises += u.Analises

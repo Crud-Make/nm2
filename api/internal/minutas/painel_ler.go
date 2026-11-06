@@ -5,10 +5,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
-	"github.com/Crud-Make/nm2/api/internal/usuario"
+	usuarios "github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
 // lerUso soma o uso por pessoa em [inicio, fim); advogado inválido é todos do escritório.
@@ -26,7 +27,7 @@ func (m *Modulo) lerUso(ctx context.Context, tenant, advogado pgtype.UUID, inici
 	for _, l := range linhas {
 		ids = append(ids, l.UsuarioID)
 	}
-	nomes, err := usuario.New(m.pool).Nomes(ctx, tenant, ids)
+	nomes, err := usuarios.New(m.pool).Nomes(ctx, tenant, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -43,12 +44,22 @@ func (m *Modulo) lerUso(ctx context.Context, tenant, advogado pgtype.UUID, inici
 	return out, nil
 }
 
-// marcarExportada grava a primeira exportação (.docx ou PDF); as seguintes não mudam a data.
-func (m *Modulo) marcarExportada(ctx context.Context, tenant, minuta pgtype.UUID) error {
-	if _, err := db.New(m.pool).MarcarExportada(ctx, db.MarcarExportadaParams{TenantID: tenant, ID: minuta}); err != nil {
-		return fmt.Errorf("marcar exportada: %w", err)
+// marcarExportada publica minuta.exportada.v1 e grava a primeira exportação (.docx ou PDF) na mesma transação; a chave
+// do evento é a versão e exportada_em só muda quando nula, então baixar de novo não conta outra.
+func (m *Modulo) marcarExportada(ctx context.Context, tenant pgtype.UUID, mi Minuta) error {
+	var id pgtype.UUID
+	if err := id.Scan(mi.ID); err != nil {
+		return fmt.Errorf("id da minuta: %w", err)
 	}
-	return nil
+	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		if err := publicar(ctx, tx, tenant, EventoExportada, fmt.Sprintf("%s:v%d", id, mi.VersaoAtual), daMinuta(id, contatoDe(mi))); err != nil {
+			return err
+		}
+		if _, err := db.New(tx).MarcarExportada(ctx, db.MarcarExportadaParams{TenantID: tenant, ID: id}); err != nil {
+			return fmt.Errorf("marcar exportada: %w", err)
+		}
+		return nil
+	})
 }
 
 func emFloat(n pgtype.Numeric) float64 {
