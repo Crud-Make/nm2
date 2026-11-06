@@ -140,6 +140,16 @@ func TestBibliotecaCompartilharVerEEditarHerdado(t *testing.T) {
 	if st := e.compartilhar(t, "c", "/v1/biblioteca/pastas/"+id, ""); st != http.StatusForbidden {
 		t.Errorf("colega compartilhar = %d, quero 403", st)
 	}
+}
+
+// Dado a pasta compartilhada com o colega, quando o dono abre o compartilhar, então vê a lista de hoje; o colega, 403.
+func TestBibliotecaVerCompartilhamentosSoDono(t *testing.T) {
+	e := novaEstante(t)
+	id := e.pasta(t, "a", "Contratos", "")
+	lista := `{"com":"usuario","usuarioId":"` + e.colega.String() + `","permissao":"editar"}`
+	if st := e.compartilhar(t, "a", "/v1/biblioteca/pastas/"+id, lista); st != http.StatusOK {
+		t.Fatalf("compartilhar = %d", st)
+	}
 	if st, _ := e.json(t, "c", http.MethodGet, "/v1/biblioteca/pastas/"+id+"/compartilhamentos", ""); st != http.StatusForbidden {
 		t.Errorf("colega ver compartilhamentos = %d, quero 403", st)
 	}
