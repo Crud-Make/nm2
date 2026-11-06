@@ -210,7 +210,7 @@ func (q *Queries) AcharMinuta(ctx context.Context, arg AcharMinutaParams) (Minut
 }
 
 const acharModelo = `-- name: AcharModelo :one
-SELECT m.id, m.nome, m.arquivo_id, m.ativo, m.orientacao, a.estado, a.texto
+SELECT m.id, m.nome, m.arquivo_id, m.ativo, m.orientacao, a.estado, a.texto, a.mime
 FROM modelos_peca m
 JOIN arquivos_minuta a ON a.tenant_id = m.tenant_id AND a.id = m.arquivo_id
 WHERE m.tenant_id = $1 AND m.id = $2
@@ -229,6 +229,7 @@ type AcharModeloRow struct {
 	Orientacao string
 	Estado     string
 	Texto      string
+	Mime       string
 }
 
 func (q *Queries) AcharModelo(ctx context.Context, arg AcharModeloParams) (AcharModeloRow, error) {
@@ -242,6 +243,7 @@ func (q *Queries) AcharModelo(ctx context.Context, arg AcharModeloParams) (Achar
 		&i.Orientacao,
 		&i.Estado,
 		&i.Texto,
+		&i.Mime,
 	)
 	return i, err
 }
