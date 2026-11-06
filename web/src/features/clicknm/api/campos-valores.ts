@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { ErroDaApi } from "@/api/erro";
@@ -45,7 +45,12 @@ function exigirNoCampo<T>(r: Resposta<T>, operacao: string): T {
 }
 
 export function useCamposDaLista(listaId: string) {
-  return useQuery({
+  return useQuery(camposDaLista(listaId));
+}
+
+// também para juntar os campos das listas de um espaço, pasta ou do escritório (055-D)
+export function camposDaLista(listaId: string) {
+  return queryOptions({
     queryKey: chaves.camposDaLista(listaId),
     queryFn: async () => {
       const r = await cliente.GET("/v1/clicknm/listas/{id}/campos", {
