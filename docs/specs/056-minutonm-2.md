@@ -348,3 +348,44 @@ enquanto `respondendo`, com nova consulta a cada 2 s, falha com o motivo e "mand
 **Gerar minuta com esta conversa**. Análise esconde Instantânea/Planejada; o resultado abre no editor como a minuta, com
 **Gerar minuta com esta análise**. "Gerar minuta com …" abre a caixa no modo Minuta com o mesmo cliente, documentos e
 modelo e o `origemId`. A lista mostra o modo (Chat, Análise) e o "Veio de". Sem import entre features.
+
+## 056-B1 — contrato e dados fixados (orquestradora, 05/11/2026)
+
+A parte B foi dividida: **B1** = itens 11 e 12 (perfis de escrita e assistente de perfil); **B2** = itens 13 e 14
+(aderência Flexível/Rigoroso/Molde). Padrão proposto dentro do aprovado.
+
+**Rotas** (contrato): `GET|POST /v1/perfis-escrita`, `GET|PUT|DELETE /v1/perfis-escrita/{id}`,
+`POST /v1/perfis-escrita/assistente`; `POST /v1/minutas` ganha `perfilId`; `Minuta` ganha `perfilId`, `perfilNome` e
+`estilo: perfil`. Todas `x-agente: nao` (Thiago, 05/11). O lote não ganha perfil (segue o estilo automático).
+
+**Migration `0128_perfis_escrita.sql`** (dono: `minutas`):
+- `perfis_escrita`: `id`, `tenant_id`, `dono_id` (FK composta para `usuarios`), `nome` (1 a 80), `campos jsonb`
+  (objeto), `chave_idempotencia` uuid, `criado_em`, `atualizado_em`; `UNIQUE (tenant_id, id)`,
+  `UNIQUE (tenant_id, dono_id, nome)`, `UNIQUE (tenant_id, dono_id, chave_idempotencia)`.
+- `perfis_escrita_pecas`: `tenant_id`, `perfil_id`, `arquivo_id`, `posicao`; PK `(tenant_id, perfil_id, arquivo_id)`;
+  FKs compostas para `perfis_escrita` e `arquivos_minuta`, as duas ON DELETE CASCADE (apagar a peça de estilo a tira do
+  perfil); no máximo 10 por perfil (o back garante).
+- `minutas` ALTER: `perfil_id` uuid nulo, FK `(tenant_id, perfil_id) REFERENCES perfis_escrita (tenant_id, id)
+  ON DELETE SET NULL (perfil_id)`, `NOT VALID` + `VALIDATE`, e índice parcial `CONCURRENTLY` em `(tenant_id, perfil_id)`.
+
+**Regras que o back garante** (testes por cenário):
+- **Dono:** o perfil é só de quem criou (nem o admin vê o dos outros); de outra pessoa ou de outro tenant → 404.
+  Nome repetido do mesmo dono → 409. `campos` validados como o contrato (enum, tamanhos, listas). `pecaIds` só arquivos
+  `tipo = estilo` do próprio dono (senão 422); ordem guardada. `PUT` troca tudo (as peças inclusive); `POST` com a mesma
+  chave devolve o mesmo perfil.
+- **Geração com perfil** (`perfilId` em minuta ou análise; no chat → 422; de outra pessoa → 404): a redação recebe a seção
+  "Perfil de escrita" (tom, formalidade, extensão, estrutura, expressões a usar e a evitar) e os trechos das peças do
+  perfil (prontas; as que ainda extraem ou ilegíveis ficam de fora), tarjados como as peças de estilo de hoje, **no lugar**
+  do estilo automático; `estilo = perfil`. Sem perfil: igual à 019 (próprio com 3+ peças, senão neutro). O tamanho
+  pedido (item 8) vale sobre a extensão do perfil.
+- **Perfil apagado:** a minuta fica com `perfil_id` nulo; geração em andamento cujo perfil sumiu segue como "sem perfil".
+- **Assistente** (síncrono, como a sugestão): 3 a 10 peças de estilo prontas do próprio advogado (senão 422 com o
+  motivo); a IA (`claude-sonnet-5-5`, esforço médio, saída até 2k em JSON) lê os trechos tarjados e devolve `CamposPerfil`
+  validado (fora do esquema → 503 "a IA não propôs um perfil válido; tente de novo"); IA fora / sem chave → 503 como a
+  sugestão. Nada é gravado; custo registrado como o da sugestão.
+
+**Front (B1):** tela **Perfis de escrita** no MinutoNM (lista, criar, editar, apagar com confirmação), com os campos do
+perfil e a escolha das peças de exemplo entre as de "Meu estilo" (enviar peça nova lá mesmo); **Criar com IA**: escolher
+3 a 10 peças → a proposta preenche o formulário para ajustar e salvar. Na caixa de pedir minuta/análise, o seletor
+**Perfil** ("Sem perfil" padrão); no chat não aparece. O "Veio de" mostra "Perfil: <nome>". Vazio: "Nenhum perfil ainda"
+com a ação de criar.
