@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -16,7 +15,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// EventoAtualizada sai em toda escrita que mudou campo da tarefa: o id e os campos separados por vírgula (spec 055-B).
+// EventoAtualizada sai em toda escrita que mudou campo da tarefa: o id nos dados e os nomes dos campos no Extra, que
+// não vai para a tabela de eventos (só id e enum lá, cenário 2) (spec 055-B).
 var EventoAtualizada = eventos.Declarar("tarefa.atualizada.v1")
 
 // travarLinha trava a tarefa até o fim da transação: é o "antes" do histórico.
@@ -48,7 +48,7 @@ func registrarEscrita(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, an
 	}
 	id := antes.ID.String()
 	ev := eventos.Evento{Nome: EventoAtualizada, Chave: id + "|atualizada|" + time.Now().UTC().Format(time.RFC3339Nano),
-		Dados: eventos.Dados{"tarefaId": id, "campos": strings.Join(campos, ",")}}
+		Dados: eventos.Dados{"tarefaId": id}, Extra: campos}
 	if err := eventos.Publicar(ctx, tx, quem.TenantID, ev); err != nil {
 		return fmt.Errorf("publicar tarefa atualizada: %w", err)
 	}
