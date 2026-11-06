@@ -77,9 +77,15 @@ export function Exportar({ minutaId, titulo }: { minutaId: string; titulo: strin
         </p>
       )}
       {pdf.isError && (
-        <p role="alert" className="max-w-[360px] text-right text-xs text-destructive">
-          {erroDoPdf(pdf.error)}
-        </p>
+        <div className="flex max-w-[360px] flex-col items-end gap-1">
+          <p role="alert" className="text-right text-xs text-destructive">
+            {erroDoPdf(pdf.error)}
+          </p>
+          {/* reserva enquanto o servidor não converte (sem LibreOffice): a impressão do navegador da 011 */}
+          <Button variante="fantasma" className="h-7 text-xs" onClick={() => window.print()}>
+            Imprimir como PDF pelo navegador
+          </Button>
+        </div>
       )}
     </div>
   );

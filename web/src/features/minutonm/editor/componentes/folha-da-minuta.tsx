@@ -90,7 +90,7 @@ export function FolhaDaMinuta(p: { minuta: Minuta; editor: Editor; salvamento: S
       ) : (
         <Edicao minuta={minuta} editor={editor} s={p.salvamento} />
       )}
-      <div className="documento-minuta mx-auto max-w-[760px] px-8 py-6">
+      <div className="folha-para-imprimir documento-minuta mx-auto max-w-[760px] px-8 py-6">
         {typeof timbrado.data === "string" && (
           <img
             src={timbrado.data}
