@@ -118,13 +118,26 @@ func EditarTipo(ctx context.Context, b Banco, tenant, id pgtype.UUID, nome *stri
 	if n == 0 {
 		return TipoTarefa{}, ErrNoNaoEncontrado
 	}
+	return umTipo(ctx, b, tenant, id)
+}
+
+// umTipo acha o tipo entre os do escritório (até 20); o de outro tenant é ErrNoNaoEncontrado.
+func umTipo(ctx context.Context, b Banco, tenant, id pgtype.UUID) (TipoTarefa, error) {
 	ts, err := ListarTipos(ctx, b, tenant)
+	if err != nil {
+		return TipoTarefa{}, err
+	}
 	for _, t := range ts {
 		if t.ID == id.String() {
-			return t, err
+			return t, nil
 		}
 	}
-	return TipoTarefa{}, err
+	return TipoTarefa{}, ErrNoNaoEncontrado
+}
+
+func tipoExiste(ctx context.Context, b Banco, tenant, id pgtype.UUID) error {
+	_, err := umTipo(ctx, b, tenant, id)
+	return err
 }
 
 // ApagarTipo apaga o tipo; as tarefas dele ficam com tipo_id nulo e voltam a ser tarefa.

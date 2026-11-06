@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 type corpoTag struct {
@@ -32,12 +33,16 @@ func criarTagHTTP(b Transacional) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		quem, _ := sessao.Ler(r.Context())
+		if _, err := espacoVisivel(r.Context(), db.New(b), quem, id); err != nil {
+			responderOuFalhar(w, r, "ver espaço", 0, nil, err)
+			return
+		}
 		var c corpoTag
 		if err := lerCorpo(r, &c); err != nil || c.Nome == nil || c.Cor == nil {
 			recusarCorpo(w, err)
 			return
 		}
-		quem, _ := sessao.Ler(r.Context())
 		t, err := CriarTag(r.Context(), b, quem, id, *c.Nome, *c.Cor)
 		responderOuFalhar(w, r, "criar tag", http.StatusCreated, t, err)
 	}
@@ -49,12 +54,16 @@ func editarTagHTTP(b Banco) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		quem, _ := sessao.Ler(r.Context())
+		if _, err := tagVisivel(r.Context(), db.New(b), quem, id); err != nil {
+			responderOuFalhar(w, r, "ver tag", 0, nil, err)
+			return
+		}
 		var c corpoTag
 		if err := lerCorpo(r, &c); err != nil || (c.Nome == nil && c.Cor == nil) {
 			recusarCorpo(w, err)
 			return
 		}
-		quem, _ := sessao.Ler(r.Context())
 		t, err := EditarTag(r.Context(), b, quem, id, c.Nome, c.Cor)
 		responderOuFalhar(w, r, "editar tag", http.StatusOK, t, err)
 	}
@@ -104,6 +113,11 @@ func editarTipoHTTP(b Banco) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		tenant, _ := sessao.TenantID(r.Context())
+		if err := tipoExiste(r.Context(), b, tenant, id); err != nil {
+			responderOuFalhar(w, r, "ver tipo", 0, nil, err)
+			return
+		}
 		var c struct {
 			Nome  *string  `json:"nome"`
 			Icone opcional `json:"icone"`
@@ -112,7 +126,6 @@ func editarTipoHTTP(b Banco) http.HandlerFunc {
 			recusarCorpo(w, err)
 			return
 		}
-		tenant, _ := sessao.TenantID(r.Context())
 		t, err := EditarTipo(r.Context(), b, tenant, id, c.Nome, c.Icone.presente, c.Icone.valor)
 		responderOuFalhar(w, r, "editar tipo", http.StatusOK, t, err)
 	}

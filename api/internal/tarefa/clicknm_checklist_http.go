@@ -40,6 +40,11 @@ func editarChecklistHTTP(b Transacional) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		quem, _ := sessao.Ler(r.Context())
+		if _, err := checklistVisivel(r.Context(), b, quem, id); err != nil {
+			responderOuFalhar(w, r, "ver checklist", 0, nil, err)
+			return
+		}
 		var c struct {
 			Nome    *string  `json:"nome"`
 			Posicao *Posicao `json:"posicao"`
@@ -48,7 +53,6 @@ func editarChecklistHTTP(b Transacional) http.HandlerFunc {
 			recusarCorpo(w, err)
 			return
 		}
-		quem, _ := sessao.Ler(r.Context())
 		ck, err := EditarChecklist(r.Context(), b, quem, id, c.Nome, c.Posicao)
 		responderOuFalhar(w, r, "editar checklist", http.StatusOK, ck, err)
 	}
@@ -74,6 +78,11 @@ func criarItemHTTP(b Transacional) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		quem, _ := sessao.Ler(r.Context())
+		if _, err := checklistVisivel(r.Context(), b, quem, id); err != nil {
+			responderOuFalhar(w, r, "ver checklist", 0, nil, err)
+			return
+		}
 		var c struct {
 			Texto         string      `json:"texto"`
 			PaiID         pgtype.UUID `json:"paiId"`
@@ -84,7 +93,6 @@ func criarItemHTTP(b Transacional) http.HandlerFunc {
 			recusarCorpo(w, err)
 			return
 		}
-		quem, _ := sessao.Ler(r.Context())
 		it, err := CriarItem(r.Context(), b, quem, id, NovoItem{c.Texto, c.PaiID, c.ResponsavelID, c.Posicao})
 		responderOuFalhar(w, r, "criar item", http.StatusCreated, it, err)
 	}
@@ -94,6 +102,11 @@ func editarItemHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := idDoChecklist(w, r)
 		if !ok {
+			return
+		}
+		quem, _ := sessao.Ler(r.Context())
+		if _, err := itemVisivel(r.Context(), b, quem, id); err != nil {
+			responderOuFalhar(w, r, "ver item", 0, nil, err)
 			return
 		}
 		var c struct {
@@ -110,7 +123,6 @@ func editarItemHTTP(b Transacional) http.HandlerFunc {
 			recusarCorpo(w, err)
 			return
 		}
-		quem, _ := sessao.Ler(r.Context())
 		it, err := EditarItem(r.Context(), b, quem, id, e)
 		responderOuFalhar(w, r, "editar item", http.StatusOK, it, err)
 	}
