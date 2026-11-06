@@ -1,0 +1,17 @@
+{"fields":[
+ {"id":"cf-texto","name":"Nº do processo","type":"short_text","type_config":{},"date_created":"1730000000000","hide_from_guests":false,"required":false},
+ {"id":"cf-textolongo","name":"Resumo","type":"text","type_config":{},"date_created":"1730000000000","hide_from_guests":false,"required":false},
+ {"id":"cf-numero","name":"Volume","type":"number","type_config":{},"date_created":"1730000000000","hide_from_guests":false,"required":false},
+ {"id":"cf-moeda","name":"Valor da causa","type":"currency","type_config":{"precision":2,"currency_type":"BRL","default":null},"date_created":"1730000000000","hide_from_guests":false,"required":true},
+ {"id":"cf-data","name":"Audiência","type":"date","type_config":{},"date_created":"1730000000000","hide_from_guests":false,"required":false},
+ {"id":"cf-dropdown","name":"Vara","type":"drop_down","type_config":{"default":0,"placeholder":null,"options":[{"id":"op-1","name":"1ª Vara Cível","color":"#ff7800","orderindex":0},{"id":"op-2","name":"2ª Vara Cível","color":null,"orderindex":1}]},"date_created":"1730000000000","hide_from_guests":false,"required":false},
+ {"id":"cf-labels","name":"Áreas","type":"labels","type_config":{"options":[{"id":"lb-1","label":"Cível","color":"#04A9F4"},{"id":"lb-2","label":"Trabalhista","color":"#3082B7"}]},"date_created":"1730000000000","hide_from_guests":false,"required":false},
+ {"id":"cf-caixa","name":"Liminar","type":"checkbox","type_config":{},"date_created":"1730000000000","hide_from_guests":false,"required":false},
+ {"id":"cf-email","name":"E-mail do cliente","type":"email","type_config":{},"date_created":"1730000000000","hide_from_guests":false,"required":false},
+ {"id":"cf-pessoas","name":"Revisor","type":"users","type_config":{"single_user":false,"include_groups":false,"include_guests":true,"include_team_members":true},"date_created":"1730000000000","hide_from_guests":false,"required":false},
+ {"id":"cf-arquivos","name":"Procuração","type":"attachment","type_config":{},"date_created":"1730000000000","hide_from_guests":false,"required":false},
+ {"id":"cf-avaliacao","name":"Chance","type":"emoji","type_config":{"code_point":"2b50","count":5},"date_created":"1730000000000","hide_from_guests":false,"required":false},
+ {"id":"cf-progresso","name":"Andamento","type":"manual_progress","type_config":{"start":0,"end":100},"date_created":"1730000000000","hide_from_guests":false,"required":false},
+ {"id":"cf-formula","name":"Honorários","type":"formula","type_config":{"formula":"field(\"cf-moeda\") * 0.2","version":"1","reset_at":1730000000000,"is_dynamic":false,"return_types":["number"],"calculation_state":"ready"},"date_created":"1730000000000","hide_from_guests":false,"required":false},
+ {"id":"cf-relacao","name":"Processo relacionado","type":"tasks","type_config":{},"date_created":"1730000000000","hide_from_guests":false,"required":false},
+ {"id":"cf-botao","name":"Gerar petição","type":"button","type_config":{},"date_created":"1730000000000","hide_from_guests":false,"required":false}]}

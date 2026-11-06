@@ -1,0 +1,4 @@
+{"lists":[{"id":"9102","name":"Entrada","orderindex":1,"content":"","status":null,"priority":null,"assignee":null,"task_count":1,"due_date":null,"start_date":null,
+ "folder":{"id":"8002","name":"hidden","hidden":true,"access":true},"space":{"id":"7001","name":"Jurídico","access":true},"archived":false,"override_statuses":true,
+ "statuses":[{"id":"p9102_ab","status":"aberta","type":"open","orderindex":0,"color":"#d3d3d3"},{"id":"p9102_fe","status":"fechada","type":"closed","orderindex":1,"color":"#6bc950"}],
+ "permission_level":"create"}]}

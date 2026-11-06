@@ -1,0 +1,8 @@
+{"spaces":[{"id":"7001","name":"Jurídico","private":true,"color":"#4169e1","avatar":null,"admin_can_manage":true,"archived":false,
+ "members":[{"user":{"id":101,"username":"Ana Souza","email":"ana@escritorio.test","color":"#ff0000","profilePicture":null,"initials":"AS"}},
+            {"user":{"id":102,"username":"Bruno Lima","email":"bruno@escritorio.test","color":"#00ff00","profilePicture":null,"initials":"BL"}}],
+ "statuses":[{"id":"p7001_aF","status":"a fazer","type":"open","orderindex":0,"color":"#d3d3d3"},
+             {"id":"p7001_eA","status":"em andamento","type":"custom","orderindex":1,"color":"#4194f6"},
+             {"id":"p7001_cO","status":"concluído","type":"closed","orderindex":2,"color":"#6bc950"}],
+ "multiple_assignees":true,
+ "features":{"due_dates":{"enabled":true,"start_date":true,"remap_due_dates":false,"remap_closed_due_date":false},"time_tracking":{"enabled":true},"tags":{"enabled":true},"time_estimates":{"enabled":true},"checklists":{"enabled":true},"custom_fields":{"enabled":true},"remap_dependencies":{"enabled":true},"dependency_warning":{"enabled":true},"portfolios":{"enabled":false},"points":{"enabled":true}}}]}
