@@ -16,10 +16,10 @@ import (
 )
 
 // Relacionar liga duas tarefas sem bloqueio (o par fica uma vez, a < b); repetir não duplica nem grava histórico.
-func Relacionar(ctx context.Context, b Transacional, quem sessao.Identidade, tarefa, outra pgtype.UUID) (TarefaCompleta, error) {
+func Relacionar(ctx context.Context, b Transacional, quem sessao.Identidade, tarefa, outra pgtype.UUID) (Ficha, error) {
 	ref, err := outraVisivel(ctx, b, quem, outra, "tarefaId")
 	if err != nil {
-		return TarefaCompleta{}, err
+		return Ficha{}, err
 	}
 	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		n, err := db.New(tx).CriarRelacao(ctx, db.CriarRelacaoParams{TenantID: quem.TenantID, TarefaID: tarefa, OutraID: outra})
@@ -35,7 +35,7 @@ func Relacionar(ctx context.Context, b Transacional, quem sessao.Identidade, tar
 		return historicoDaRelacao(ctx, tx, quem, tarefa, ref, true)
 	})
 	if err != nil {
-		return TarefaCompleta{}, err
+		return Ficha{}, err
 	}
 	return VerTarefaCompleta(ctx, b, quem, tarefa)
 }
