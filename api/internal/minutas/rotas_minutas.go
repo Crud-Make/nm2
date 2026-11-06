@@ -62,7 +62,7 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/lotes/{id}", Handler: proteger(120, m.verLoteHTTP)},
 		{Metodo: http.MethodGet, Caminho: "/v1/lotes/{id}/planilha", Handler: proteger(30, m.planilhaLoteHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/lotes/{id}/aprovar-molde", Handler: proteger(30, m.aprovarMoldeHTTP)},
-	}, m.rotasEditor(v)...)
+	}, append(m.rotasEditor(v), m.rotasMalaDireta(v)...)...)
 }
 
 // limitarCorpo recusa com 413 o corpo declarado grande antes da sessão; o MaxBytesReader pega o que mente no tamanho.
