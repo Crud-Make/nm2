@@ -27,7 +27,6 @@ const (
 const (
 	MotivoSemChave   = "sem_chave"
 	MotivoSemCredito = "sem_credito"
-	MotivoFalha      = "falha"
 )
 
 // ErrPerguntaCurta vira 422 sem chamar a IA (ia-busca/index.ts:137).

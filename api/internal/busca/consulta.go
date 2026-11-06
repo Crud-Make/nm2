@@ -10,7 +10,8 @@ import (
 )
 
 // sqlBusca lê, só para leitura e sempre pelo tenant, contatos, processos, mensagens e tarefas (spec 056, Dados).
-// Fica fora do sqlc porque o api/sqlc.yaml é do núcleo (decisão 020); a forma segue rules/banco.md.
+// Exceção de leitura às tabelas de outros módulos (spec 056, Riscos): fora do sqlc porque o api/sqlc.yaml é do núcleo
+// (decisão 020); renomear coluna dessas tabelas só quebra aqui no teste de banco.
 const sqlBusca = `
 (SELECT 'contato' AS tipo, c.id::text, c.nome AS titulo, c.nome || ' ' || c.id_externo AS texto,
         NULL::text AS ref_id, c.criado_em AS quando

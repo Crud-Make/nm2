@@ -62,9 +62,6 @@ func termosDaBusca(q string) []string {
 
 // limitar corta em maxTermos e junta os dígitos do termo (o CNJ é gravado só com números).
 func limitar(termos []string) []string {
-	if len(termos) > maxTermos {
-		termos = termos[:maxTermos]
-	}
 	for _, t := range termos {
 		d := strings.Map(func(r rune) rune {
 			if unicode.IsDigit(r) {
@@ -75,6 +72,9 @@ func limitar(termos []string) []string {
 		if len(d) >= 4 && d != t {
 			termos = append(termos, d)
 		}
+	}
+	if len(termos) > maxTermos {
+		termos = termos[:maxTermos]
 	}
 	return termos
 }

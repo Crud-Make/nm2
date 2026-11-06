@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
@@ -41,6 +40,12 @@ func (b *Busca) textoHTTP(w http.ResponseWriter, r *http.Request) {
 	responder(w, map[string]any{"resultados": rs})
 }
 
+type problemaIA struct {
+	Status int    `json:"status"`
+	Title  string `json:"title"`
+	Motivo string `json:"motivo"`
+}
+
 type pedidoIA struct {
 	Pergunta  string     `json:"pergunta"`
 	Historico []Anterior `json:"historico"`
@@ -71,7 +76,7 @@ func (s *Investigador) investigarHTTP(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &eia):
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = w.Write([]byte(`{"status":503,"title":"A IA não respondeu","motivo":` + strconv.Quote(eia.Motivo) + `}`))
+		_ = json.NewEncoder(w).Encode(problemaIA{Status: http.StatusServiceUnavailable, Title: "A IA não respondeu", Motivo: eia.Motivo}) // cliente que foi embora não é erro
 	case err != nil:
 		falhar(w, r, err)
 	default:
