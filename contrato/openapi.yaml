@@ -8360,7 +8360,7 @@ paths:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     get:
-      operationId: verConversa
+      operationId: verConversaMinuta
       summary: "Mensagens do chat (modo chat); outro modo devolve a lista vazia"
       security: [{ sessao: [] }]
       x-auth: sessao
@@ -8380,7 +8380,7 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     post:
-      operationId: enviarMensagemConversa
+      operationId: enviarMensagemConversaMinuta
       summary: "Manda uma mensagem no chat; a resposta da IA roda em segundo plano (job minutas.responder, evento minuta.chat.v1 ao responder)"
       security: [{ sessao: [] }]
       x-auth: sessao
