@@ -46,28 +46,49 @@ type Pedido struct {
 	DocumentoIDs []pgtype.UUID
 	Chave        pgtype.UUID
 	CriadaPor    pgtype.UUID
+	Admin        bool // quem pede é admin: vê a origem sigilosa de outro advogado
 	Sigilosa     bool // a query também a liga sozinha quando algum documento é sigiloso
 	Esforco      string
 	Tamanho      string
 	Planejamento string
+	Modo         string
+	OrigemID     pgtype.UUID
 }
 
-// Pedir grava a minuta em gerando e agenda o job na mesma transação; a mesma chave devolve a minuta que já existe.
+// Pedir grava a minuta e, na mesma transação, agenda a geração (minuta, análise) ou abre a conversa (chat); a mesma
+// chave devolve a minuta que já existe.
 func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
-	o := opcoes{esforco: p.Esforco, tamanho: p.Tamanho, planejamento: p.Planejamento}.comPadroes()
-	if err := validarPedido(p); err != nil || !o.validas() {
+	modo, o := modoComPadroes(p.Modo, opcoes{esforco: p.Esforco, tamanho: p.Tamanho, planejamento: p.Planejamento})
+	if err := validarPedido(p); err != nil || !o.validas() || !modoValido(p, modo, o) {
 		return Minuta{}, ErrPedidoInvalido
 	}
+	p.Modo, p.Esforco, p.Tamanho, p.Planejamento = modo, o.esforco, o.tamanho, o.planejamento
 	nome, err := m.conferirPedido(ctx, p)
 	if err != nil {
 		return Minuta{}, err
 	}
+	criada, err := m.gravarPedido(ctx, p)
+	if err != nil {
+		return Minuta{}, err
+	}
+	if criada.Criada {
+		slog.InfoContext(ctx, "minuta.pedida", "tenant_id", p.TenantID.String(), "minuta_id", criada.ID.String(), "modo", modo,
+			"documentos", len(p.DocumentoIDs), "com_modelo", p.ModeloID.Valid, "com_origem", p.OrigemID.Valid, "pelo_agente", !p.CriadaPor.Valid)
+	}
+	saida := deDB(daCriada(criada))
+	saida.ContatoNome = nome
+	return saida, nil
+}
+
+// gravarPedido cria a minuta e começa o modo dela na mesma transação: ou os dois, ou nenhum.
+func (m *Modulo) gravarPedido(ctx context.Context, p Pedido) (db.CriarMinutaRow, error) {
 	var criada db.CriarMinutaRow
-	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		var err error
 		criada, err = db.New(tx).CriarMinuta(ctx, db.CriarMinutaParams{
 			TenantID: p.TenantID, ContatoID: p.ContatoID, ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao,
 			DocumentoIds: p.DocumentoIDs, ChaveIdempotencia: p.Chave, CriadaPor: p.CriadaPor, Sigilosa: p.Sigilosa,
-			Esforco: o.esforco, Tamanho: o.tamanho, Planejamento: o.planejamento,
+			Esforco: p.Esforco, Tamanho: p.Tamanho, Planejamento: p.Planejamento, Modo: p.Modo, OrigemID: p.OrigemID,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrDocumentoSumiu
@@ -78,21 +99,23 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 		if !criada.Criada {
 			return nil
 		}
-		if err := m.agendar(ctx, tx, p.TenantID, criada.ID); err != nil {
-			return err
-		}
-		return publicar(ctx, tx, p.TenantID, EventoPedida, criada.ID.String(), daMinuta(criada.ID, p.ContatoID))
+		return m.comecar(ctx, tx, p, criada.ID)
 	})
-	if err != nil {
-		return Minuta{}, err
+	return criada, err
+}
+
+// comecar abre a conversa do chat ou agenda a geração; minuta.pedida.v1 é só do modo minuta.
+func (m *Modulo) comecar(ctx context.Context, tx pgx.Tx, p Pedido, id pgtype.UUID) error {
+	if p.Modo == ModoChat {
+		return m.abrirConversa(ctx, tx, p, id)
 	}
-	if criada.Criada {
-		slog.InfoContext(ctx, string(EventoPedida), "tenant_id", p.TenantID.String(), "minuta_id", criada.ID.String(),
-			"documentos", len(p.DocumentoIDs), "com_modelo", p.ModeloID.Valid, "pelo_agente", !p.CriadaPor.Valid)
+	if err := m.agendar(ctx, tx, p.TenantID, id); err != nil {
+		return err
 	}
-	saida := deDB(daCriada(criada))
-	saida.ContatoNome = nome
-	return saida, nil
+	if p.Modo != ModoMinuta {
+		return nil
+	}
+	return publicar(ctx, tx, p.TenantID, EventoPedida, id.String(), daMinuta(id, p.ContatoID))
 }
 
 // daCriada tira o campo Criada da linha do INSERT, que fora isso é a minuta inteira.
@@ -103,6 +126,7 @@ func daCriada(r db.CriarMinutaRow) db.Minuta {
 		ChaveIdempotencia: r.ChaveIdempotencia, VersaoAtual: r.VersaoAtual, TokensEntrada: r.TokensEntrada,
 		TokensSaida: r.TokensSaida, CustoCentavos: r.CustoCentavos, CriadaPor: r.CriadaPor, CriadaEm: r.CriadaEm,
 		AtualizadaEm: r.AtualizadaEm, Sigilosa: r.Sigilosa, Esforco: r.Esforco, Tamanho: r.Tamanho, Planejamento: r.Planejamento,
+		Modo: r.Modo, OrigemID: r.OrigemID,
 		Roteiro: r.Roteiro, RoteiroVersao: r.RoteiroVersao, RoteiroAprovadoEm: r.RoteiroAprovadoEm,
 	}
 }

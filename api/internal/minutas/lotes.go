@@ -128,7 +128,7 @@ func (m *Modulo) criarDoLote(ctx context.Context, tx pgx.Tx, tenant, lote, conta
 	mi, err := db.New(tx).CriarMinuta(ctx, db.CriarMinutaParams{
 		TenantID: tenant, ContatoID: contatoID, ModeloID: modelo, Titulo: titulo, Instrucao: instrucao,
 		DocumentoIds: []pgtype.UUID{}, ChaveIdempotencia: chave, CriadaPor: por, LoteID: lote,
-		Esforco: EsforcoEquilibrado, Tamanho: TamanhoLongo, Planejamento: PlanejamentoInstantanea, // lote segue Instantâneo (056-A1)
+		Esforco: EsforcoEquilibrado, Tamanho: TamanhoLongo, Planejamento: PlanejamentoInstantanea, Modo: ModoMinuta, // lote segue Instantâneo (056-A1) e minuta (056-A2)
 	})
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("criar minuta do lote: %w", err)
