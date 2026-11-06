@@ -50,7 +50,8 @@ export function formatarTamanho(bytes: number): string {
 export function mensagemDoPedido(erro: unknown): string {
   if (ehStatus(erro, 409))
     return "Algum documento marcado ainda está sendo lido ou não pôde ser lido. Desmarque ou espere.";
-  if (ehStatus(erro, 404)) return "A conversa ou análise de origem não está mais disponível.";
+  if (ehStatus(erro, 404))
+    return "A conversa ou análise de origem, ou o perfil escolhido, não está mais disponível.";
   if (ehStatus(erro, 422))
     return "A conversa ou análise de origem precisa ser deste cliente e não pode estar descartada.";
   if (ehStatus(erro, 429)) return "Muitos pedidos seguidos. Espere um minuto e peça de novo.";
@@ -78,3 +79,13 @@ export const NOMES_DO_MODO: Record<Modo, string> = {
 
 // a minuta antiga (antes da 056-A2) não traz o modo: é minuta
 export const modoDe = (minuta: { modo?: Modo }): Modo => minuta.modo ?? "minuta";
+
+// o estilo que a geração seguiu; perfil apagado depois perde o nome
+export function textoDoEstilo(minuta: Pick<Minuta, "estilo" | "perfilNome">): string | undefined {
+  if (minuta.estilo === "proprio") return "Estilo: seu";
+  if (minuta.estilo === "neutro") return "Estilo neutro (envie 3 peças suas)";
+  if (minuta.estilo === "perfil") {
+    return minuta.perfilNome === undefined ? "Perfil apagado" : `Perfil: ${minuta.perfilNome}`;
+  }
+  return undefined;
+}
