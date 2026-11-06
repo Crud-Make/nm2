@@ -76,10 +76,10 @@ WITH docs AS (
     FOR SHARE
 ), resumo AS (SELECT count(*) AS achados, coalesce(bool_or(sigiloso), false) AS algum_sigiloso FROM docs)
 INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por,
-    lote_id, sigilosa, esforco, tamanho, planejamento, modo, origem_id, perfil_id, estado)
+    lote_id, sigilosa, esforco, tamanho, planejamento, modo, origem_id, perfil_id, aderencia, estado)
 SELECT @tenant_id, @contato_id, sqlc.narg(modelo_id), @titulo, @instrucao, @documento_ids::uuid[], @chave_idempotencia,
     sqlc.narg(criada_por), sqlc.narg(lote_id), @sigilosa::boolean OR resumo.algum_sigiloso, @esforco, @tamanho, @planejamento,
-    @modo, sqlc.narg(origem_id), sqlc.narg(perfil_id), CASE WHEN @modo = 'chat' THEN 'pronta' ELSE 'gerando' END
+    @modo, sqlc.narg(origem_id), sqlc.narg(perfil_id), @aderencia, CASE WHEN @modo = 'chat' THEN 'pronta' ELSE 'gerando' END
 FROM resumo
 WHERE resumo.achados = (SELECT count(DISTINCT d) FROM unnest(@documento_ids::uuid[]) AS d)
 ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
@@ -116,6 +116,12 @@ UPDATE minutas SET estado = 'pronta', etapa = NULL, versao_atual = 1, tokens_ent
     custo_centavos = @custo_centavos, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando'
 RETURNING versao_atual;
+
+-- name: GravarAlteracoesMolde :execrows
+-- Molde: a lista das trocas aplicadas no .docx do modelo, na mesma transação e antes de ConcluirMinuta. Sem linha: não é
+-- molde ou não estava gerando (o job rodou de novo ou a minuta foi descartada).
+UPDATE minutas SET molde_alteracoes = @molde_alteracoes, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando' AND aderencia = 'molde';
 
 -- name: GravarRoteiro :one
 -- Planejada, depois de fatos e estrutura: gerando -> aguardando_roteiro com o roteiro na versão 1 e o uso das etapas até

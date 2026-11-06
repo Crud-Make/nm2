@@ -1081,6 +1081,8 @@ type Minuta struct {
 	Modo                 string
 	OrigemID             pgtype.UUID
 	PerfilID             pgtype.UUID
+	Aderencia            string
+	MoldeAlteracoes      []byte
 }
 
 type ModeloProducao struct {
