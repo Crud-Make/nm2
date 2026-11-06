@@ -51,6 +51,57 @@ func (w *Gerador) Work(ctx context.Context, job *river.Job[GerarArgs]) error {
 	return err
 }
 
+// prazoGerar é o teto do job de geração: até três etapas (fatos, estrutura, redação), cada uma com o prazo da IA, e a
+// folga; o padrão do River (1 min) cortava a redação longa no meio e a minuta ia para nova tentativa.
+const prazoGerar = 3*ia.PrazoChamada + 30*time.Second
+
+// Timeout dá ao job as três chamadas à IA mais a folga.
+func (*Gerador) Timeout(*river.Job[GerarArgs]) time.Duration { return prazoGerar }
+
+// ResponderArgs é o job que escreve a resposta do chat (spec 056, item 6); MensagemID é a resposta em respondendo.
+type ResponderArgs struct {
+	TenantID   string `json:"tenant_id"`
+	MinutaID   string `json:"minuta_id"`
+	MensagemID string `json:"mensagem_id"`
+}
+
+// Kind identifica o job no River; mudar o nome órfã os jobs já na fila.
+func (ResponderArgs) Kind() string { return "minutas.responder" }
+
+// InsertOpts limita as tentativas como na geração.
+func (ResponderArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: tentativasGerar}
+}
+
+// Respondedor é o worker do job minutas.responder.
+type Respondedor struct {
+	river.WorkerDefaults[ResponderArgs]
+	modulo *Modulo
+}
+
+// NewRespondedor liga o worker ao módulo.
+func NewRespondedor(m *Modulo) *Respondedor { return &Respondedor{modulo: m} }
+
+// prazoResponder é o teto do job: a chamada à IA (ia.PrazoChamada) e a folga para ler o contexto e gravar; o padrão
+// do River (1 min) cortaria a resposta antes do prazo da IA.
+const prazoResponder = ia.PrazoChamada + 30*time.Second
+
+// Timeout dá ao job o prazo da IA mais a folga.
+func (*Respondedor) Timeout(*river.Job[ResponderArgs]) time.Duration { return prazoResponder }
+
+// Work responde; na última tentativa, o erro que sobrou vira falhou para a conversa não ficar presa em respondendo.
+func (w *Respondedor) Work(ctx context.Context, job *river.Job[ResponderArgs]) error {
+	var tenant, minuta, mensagem pgtype.UUID
+	if tenant.Scan(job.Args.TenantID) != nil || minuta.Scan(job.Args.MinutaID) != nil || mensagem.Scan(job.Args.MensagemID) != nil {
+		return river.JobCancel(errors.New("minutas.responder: ids inválidos"))
+	}
+	err := w.modulo.Responder(ctx, tenant, minuta, mensagem)
+	if err != nil && job.Attempt >= job.MaxAttempts {
+		return w.modulo.falharResposta(ctx, tenant, minuta, mensagem, motivoRespostaInterno, ia.Uso{})
+	}
+	return err
+}
+
 // RevisarArgs é o job que revisa a peça (item 17); UsuarioID é quem enviou, o único que vê a revisão.
 type RevisarArgs struct {
 	TenantID  string `json:"tenant_id"`

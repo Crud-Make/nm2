@@ -13,8 +13,9 @@ import (
 )
 
 // conferirPedido barra antes de gravar o contato, o modelo ou o documento de outro tenant (404) e o documento que
-// não está pronto (409): a minuta não nasce com contexto faltando. Devolve o nome do contato para a resposta.
-func (m *Modulo) conferirPedido(ctx context.Context, p Pedido) (string, error) {
+// não está pronto (409): a minuta não nasce com contexto faltando. Devolve o nome do contato para a resposta; a origem
+// sigilosa liga o sigilo do pedido.
+func (m *Modulo) conferirPedido(ctx context.Context, p *Pedido) (string, error) {
 	nomes, err := contato.Nomes(ctx, m.pool, p.TenantID, []pgtype.UUID{p.ContatoID})
 	if err != nil {
 		return "", err
@@ -24,6 +25,9 @@ func (m *Modulo) conferirPedido(ctx context.Context, p Pedido) (string, error) {
 		return "", ErrNaoEncontrada
 	}
 	if err := m.conferirModelo(ctx, p.TenantID, p.ModeloID); err != nil {
+		return "", err
+	}
+	if err := m.conferirOrigem(ctx, p); err != nil {
 		return "", err
 	}
 	return nome, m.conferirDocumentos(ctx, p.TenantID, p.ContatoID, p.DocumentoIDs)

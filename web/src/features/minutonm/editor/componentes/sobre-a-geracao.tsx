@@ -1,17 +1,33 @@
+import { modoDe } from "../../formatacao";
 import type { Minuta } from "../api/minuta";
 
-const ETAPAS: Record<NonNullable<Minuta["etapa"]>, string> = {
-  fatos: "Lendo os documentos e separando os fatos do caso",
-  estrutura: "Montando a estrutura da peça pelo modelo",
-  redacao: "Redigindo o texto da peça",
+type Etapa = NonNullable<Minuta["etapa"]>;
+
+const FATOS = "Lendo os documentos e separando os fatos do caso";
+
+// a minuta faz fatos → estrutura → redação; a análise, fatos → parecer (na etapa de redação)
+const PASSOS: Record<"minuta" | "analise", [Etapa, string][]> = {
+  minuta: [
+    ["fatos", FATOS],
+    ["estrutura", "Montando a estrutura da peça pelo modelo"],
+    ["redacao", "Redigindo o texto da peça"],
+  ],
+  analise: [
+    ["fatos", FATOS],
+    ["redacao", "Escrevendo o parecer"],
+  ],
 };
 
-export function EtapaDaGeracao({ etapa }: { etapa: Minuta["etapa"] }) {
+export function EtapaDaGeracao({ minuta }: { minuta: Pick<Minuta, "modo" | "etapa"> }) {
+  const { etapa } = minuta;
   if (etapa === undefined) return <>Ela abre aqui sozinha quando ficar pronta.</>;
-  const ordem = Object.keys(ETAPAS).indexOf(etapa) + 1;
+  const passos = PASSOS[modoDe(minuta) === "analise" ? "analise" : "minuta"];
+  const ordem = passos.findIndex(([e]) => e === etapa);
+  const passo = passos[ordem];
+  if (passo === undefined) return <>Ela abre aqui sozinha quando ficar pronta.</>;
   return (
     <span aria-live="polite">
-      Passo {ordem} de 3: {ETAPAS[etapa]}. Ela abre aqui sozinha quando ficar pronta.
+      Passo {ordem + 1} de {passos.length}: {passo[1]}. Ela abre aqui sozinha quando ficar pronta.
     </span>
   );
 }

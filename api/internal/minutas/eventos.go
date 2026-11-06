@@ -22,6 +22,10 @@ var (
 	EventoMoldeAprovado = eventos.Declarar("minuta.molde_aprovado.v1")
 	// EventoRoteiroAprovado: o advogado aprovou o roteiro da Planejada e a redação começou (spec 056, item 9).
 	EventoRoteiroAprovado = eventos.Declarar("minuta.roteiro_aprovado.v1")
+	// EventoAnalise: a análise ficou pronta; sai no lugar do minuta.gerada.v1 (spec 056, item 6).
+	EventoAnalise = eventos.Declarar("minuta.analise.v1")
+	// EventoChat: a IA respondeu uma mensagem do chat; a chave é a resposta (spec 056, item 6).
+	EventoChat = eventos.Declarar("minuta.chat.v1")
 )
 
 // publicar grava o evento na transação do caso de uso.

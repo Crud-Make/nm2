@@ -25,7 +25,17 @@ var motivosIA = []struct {
 	{ia.ErrRecusado, "O modelo de IA recusou escrever esta minuta; reveja a instrução e tente de novo."},
 }
 
-// Gerar escreve a versão 1 em três etapas (item 12); minuta fora de gerando (job repetido, descartada) não faz nada. Erro devolvido é do
+// motivoIA traduz o erro da IA no motivo que o advogado lê; outro erro (ou nenhum) devolve falso.
+func motivoIA(err error) (motivoFalha, bool) {
+	for _, e := range motivosIA {
+		if errors.Is(err, e.err) {
+			return e.motivo, true
+		}
+	}
+	return "", false
+}
+
+// Gerar escreve a versão 1 em três etapas (item 12; a análise em duas, spec 056); minuta fora de gerando (job repetido, descartada) não faz nada. Erro devolvido é do
 // banco: o River tenta de novo e, na última tentativa, o worker chama falhar.
 func (m *Modulo) Gerar(ctx context.Context, tenant, minutaID pgtype.UUID) error {
 	mi, err := db.New(m.pool).AcharMinuta(ctx, db.AcharMinutaParams{TenantID: tenant, ID: minutaID})
@@ -52,7 +62,11 @@ func (m *Modulo) Gerar(ctx context.Context, tenant, minutaID pgtype.UUID) error 
 	if err != nil {
 		return err
 	}
-	g, uso, err := m.etapas(ctx, tenant, minutaID, c, pl)
+	etapas := m.etapas
+	if mi.Modo == ModoAnalise {
+		etapas = m.analisar
+	}
+	g, uso, err := etapas(ctx, tenant, minutaID, c, pl)
 	if err == nil && pl.planejada && pl.aprovado == nil {
 		return m.aguardarRoteiro(ctx, tenant, minutaID, c, g.roteiro, uso)
 	}
@@ -106,7 +120,7 @@ func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, con
 		return anunciarPronta(ctx, tx, tenant, minutaID)
 	})
 	if err == nil && concluiu {
-		slog.InfoContext(ctx, string(EventoGerada), "tenant_id", tenant.String(), "minuta_id", minutaID.String(),
+		slog.InfoContext(ctx, "minuta.pronta", "tenant_id", tenant.String(), "minuta_id", minutaID.String(),
 			"modelo", uso.Modelo, "tokens_entrada", entrada, "tokens_saida", uso.Saida, "custo_centavos", uso.CustoCentavos)
 	}
 	return err

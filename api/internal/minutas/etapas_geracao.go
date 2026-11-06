@@ -134,10 +134,8 @@ func (m *Modulo) etapa(ctx context.Context, tenant, minutaID pgtype.UUID, etapa 
 	}
 	r, err := m.modelo.Conversar(ctx, p)
 	*uso = somar(*uso, r.Uso)
-	for _, e := range motivosIA {
-		if errors.Is(err, e.err) {
-			return "", motivoFalha(fmt.Sprintf("%s (etapa: %s)", e.motivo, rotuloEtapa[etapa]))
-		}
+	if motivo, ok := motivoIA(err); ok {
+		return "", motivoFalha(fmt.Sprintf("%s (etapa: %s)", motivo, rotuloEtapa[etapa]))
 	}
 	if err != nil {
 		return "", fmt.Errorf("chamar modelo na etapa %s: %w", etapa, err)

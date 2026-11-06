@@ -74,6 +74,8 @@ type Minuta struct {
 	Esforco         string            `json:"esforco,omitempty"`
 	Tamanho         string            `json:"tamanho,omitempty"`
 	Planejamento    string            `json:"planejamento,omitempty"`
+	Modo            string            `json:"modo"`
+	OrigemID        string            `json:"origemId,omitempty"`
 	RoteiroAprovado *time.Time        `json:"roteiroAprovadoEm,omitempty"`
 	CriadaEm        time.Time         `json:"criadaEm"`
 	AtualizadaEm    time.Time         `json:"atualizadaEm"`
@@ -100,7 +102,10 @@ func deDB(r db.Minuta) Minuta {
 		m.LoteID = r.LoteID.String()
 	}
 	m.Etapa, m.Estilo = r.Etapa.String, r.Estilo.String
-	m.Esforco, m.Tamanho, m.Planejamento = r.Esforco, r.Tamanho, r.Planejamento
+	m.Esforco, m.Tamanho, m.Planejamento, m.Modo = r.Esforco, r.Tamanho, r.Planejamento, r.Modo
+	if r.OrigemID.Valid {
+		m.OrigemID = r.OrigemID.String()
+	}
 	if r.RoteiroAprovadoEm.Valid {
 		m.RoteiroAprovado = &r.RoteiroAprovadoEm.Time
 	}
