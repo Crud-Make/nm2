@@ -2,15 +2,17 @@
 
 -- name: CriarArquivo :one
 -- Mesmo sha256 no mesmo contato e tipo devolve o arquivo que já existe; o que ficou ilegível volta a extraindo
--- (reenviar é tentar ler de novo). origem, titulo e url só no documento do processo e só na linha nova: a repetida
--- fica como nasceu.
+-- (reenviar é tentar ler de novo, e a transcrição recomeça do zero). origem, titulo e url só no documento do processo
+-- e só na linha nova: a repetida fica como nasceu.
 INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por, origem, titulo,
     url)
 VALUES (@tenant_id, sqlc.narg(contato_id), @tipo, @nome_arquivo, @mime, @tamanho, @sha256, @criado_por,
     sqlc.narg(origem), sqlc.narg(titulo), sqlc.narg(url))
 ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo NOT IN ('estilo', 'revisao') DO UPDATE SET
     estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
-    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END
+    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END,
+    texto = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.texto END,
+    partes_transcritas = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 0 ELSE arquivos_minuta.partes_transcritas END
 RETURNING *;
 
 -- name: TrocarTimbrado :one
@@ -39,6 +41,13 @@ RETURNING *;
 -- A duração que o ffprobe leu, antes de transcrever; só no áudio ou vídeo ainda em extraindo (o job repetido regrava a
 -- mesma). Sem linha: não achou ou já terminou.
 UPDATE arquivos_minuta SET duracao_seg = @duracao_seg
+WHERE tenant_id = @tenant_id AND id = @id AND origem IN ('audio', 'video') AND estado = 'extraindo'
+RETURNING *;
+
+-- name: GravarParteTranscrita :one
+-- Depois de cada parte de 10 min: o texto parcial acumulado e quantas partes já foram feitas, para o job repetido
+-- retomar dali (lê com AcharArquivo). Só no áudio ou vídeo em extraindo; sem linha: não achou ou já terminou.
+UPDATE arquivos_minuta SET texto = @texto, partes_transcritas = @partes_transcritas
 WHERE tenant_id = @tenant_id AND id = @id AND origem IN ('audio', 'video') AND estado = 'extraindo'
 RETURNING *;
 

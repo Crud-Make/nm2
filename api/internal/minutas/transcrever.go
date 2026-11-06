@@ -5,9 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,6 +23,7 @@ const (
 	motivoTeto        = "teto de gasto da IA do mês atingido"
 	motivoSemChave    = "a chave da OpenAI não está configurada ou foi recusada; confira na Central de chaves"
 	motivoTranscricao = "o serviço de transcrição falhou; envie de novo"
+	motivoSemDuracao  = "não foi possível ler a duração"
 )
 
 // Transcritor é o provedor de transcrição (plataforma/transcricao); o teste usa um falso.
@@ -65,19 +63,23 @@ func NovoTranscrevedor(a *Arquivos, t Transcritor, teto Teto) *Transcrevedor {
 	return &Transcrevedor{a: a, t: t, teto: teto, maximo: (2 * time.Hour).Seconds()}
 }
 
-// Timeout cobre 2 h de áudio: silencedetect, conversão e 12 partes, cada uma com o prazo do provedor.
-func (*Transcrevedor) Timeout(*river.Job[TranscreverArgs]) time.Duration { return 3 * time.Hour }
+// prazoTranscrever cobre 2 h de áudio: o ffprobe, a decodificação do silencedetect, a conversão e as 12 partes, cada
+// uma com o prazo do provedor, mais a folga para gravar.
+const prazoTranscrever = tempoSondar + 2*tempoDecodificar + 12*transcricao.PrazoChamada + 5*time.Minute
 
-// Work transcreve; o arquivo original sai do disco quando o documento termina (pronto ou ilegível).
+// Timeout dá ao job o pior caso de 2 h de áudio.
+func (*Transcrevedor) Timeout(*river.Job[TranscreverArgs]) time.Duration { return prazoTranscrever }
+
+// Work transcreve; o arquivo original sai do disco quando o documento termina (pronto ou ilegível) ou já terminou.
 func (w *Transcrevedor) Work(ctx context.Context, job *river.Job[TranscreverArgs]) error {
 	var tenant, id pgtype.UUID
 	if tenant.Scan(job.Args.TenantID) != nil || id.Scan(job.Args.ArquivoID) != nil {
-		return river.JobCancel(errors.New("ids do job inválidos"))
+		return river.JobCancel(errors.New("ids do job inválidos")) // sem ids válidos não há caminho de arquivo a apagar
 	}
 	q := db.New(w.a.pool)
 	arq, err := q.AcharArquivo(ctx, db.AcharArquivoParams{TenantID: tenant, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && arq.Estado != arqExtraindo) {
-		return nil
+		return w.a.disco.apagar(tenant.String(), id.String())
 	}
 	if err != nil {
 		return fmt.Errorf("buscar arquivo: %w", err)
@@ -101,81 +103,50 @@ func ilegivelPor(motivo string) extracao { return extracao{estado: arqIlegivel, 
 // transcrever lê a mídia fora de transação: ffmpeg, ffprobe e o provedor são chamadas externas.
 func (w *Transcrevedor) transcrever(ctx context.Context, q *db.Queries, arq db.ArquivoMinuta) (extracao, error) {
 	caminho := w.a.disco.caminho(arq.TenantID.String(), arq.ID.String())
-	s, err := sondar(ctx, caminho)
-	if err != nil {
-		return extracao{}, err
-	}
-	_, err = q.GravarDuracao(ctx, db.GravarDuracaoParams{DuracaoSeg: pgtype.Int4{Int32: int32(s.segundos), Valid: true}, TenantID: arq.TenantID, ID: arq.ID})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return extracao{}, fmt.Errorf("gravar duração: %w", err)
-	}
-	if motivo, err := w.barrar(ctx, arq.TenantID, caminho, s); motivo != "" || err != nil {
+	motivo, err := w.barrar(ctx, q, arq, caminho)
+	if motivo != "" || err != nil {
 		return ilegivelPor(motivo), err
 	}
-	return w.transcreverPartes(ctx, arq.TenantID, caminho)
+	return w.transcreverPartes(ctx, q, arq, caminho)
 }
 
-// barrar devolve o motivo do ilegível que não chama o provedor (cenário 32, sem custo), ou vazio para seguir.
-func (w *Transcrevedor) barrar(ctx context.Context, tenant pgtype.UUID, caminho string, s sondagem) (string, error) {
-	switch {
-	case s.segundos > w.maximo:
-		return motivoLongo, nil
-	case !s.audio:
+// barrar devolve o motivo do ilegível que não chama o provedor (cenário 32, sem custo), ou vazio para seguir; a
+// duração do cabeçalho vale, e sem ela (N/A) vale a decodificada, nunca o silêncio presumido.
+func (w *Transcrevedor) barrar(ctx context.Context, q *db.Queries, arq db.ArquivoMinuta, caminho string) (string, error) {
+	s, err := sondar(ctx, caminho)
+	if err != nil {
+		return "", err
+	}
+	if !s.audio {
 		return motivoSemAudio, nil
 	}
-	silencio, err := soSilencio(ctx, caminho, s.segundos)
+	if s.segundos > w.maximo {
+		return motivoLongo, gravarDuracao(ctx, q, arq, s.segundos)
+	}
+	d, err := decodificar(ctx, caminho, w.maximo+1)
+	if err != nil {
+		return "", err
+	}
+	segundos := s.segundos
+	if segundos == 0 {
+		segundos = d.segundos
+	}
 	switch {
-	case err != nil:
-		return "", err
-	case silencio:
-		return motivoSemFala, nil
-	case w.teto.Estourado(ctx, tenant):
-		return motivoTeto, nil
+	case segundos <= 0:
+		return motivoSemDuracao, nil
+	case segundos > w.maximo:
+		return motivoLongo, gravarDuracao(ctx, q, arq, segundos)
+	case d.silencio >= segundos-1:
+		return motivoSemFala, gravarDuracao(ctx, q, arq, segundos)
 	}
-	return "", nil
+	return "", gravarDuracao(ctx, q, arq, segundos)
 }
 
-// transcreverPartes manda parte por parte, soma o custo e junta o texto na ordem.
-func (w *Transcrevedor) transcreverPartes(ctx context.Context, tenant pgtype.UUID, caminho string) (extracao, error) {
-	pasta, err := os.MkdirTemp("", "nm-minuta-midia-")
-	if err != nil {
-		return extracao{}, fmt.Errorf("pasta temporária: %w", err)
+// gravarDuracao guarda os segundos inteiros; sem linha, o documento já terminou e o job para no marcar.
+func gravarDuracao(ctx context.Context, q *db.Queries, arq db.ArquivoMinuta, segundos float64) error {
+	_, err := q.GravarDuracao(ctx, db.GravarDuracaoParams{DuracaoSeg: pgtype.Int4{Int32: int32(segundos), Valid: true}, TenantID: arq.TenantID, ID: arq.ID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("gravar duração: %w", err)
 	}
-	defer os.RemoveAll(pasta) //nolint:errcheck // limpeza do temporário
-	partes, err := partir(ctx, caminho, pasta)
-	if err != nil {
-		return extracao{}, err
-	}
-	textos := make([]string, 0, len(partes))
-	for _, p := range partes {
-		texto, err := w.transcreverParte(ctx, tenant, p)
-		if errors.Is(err, transcricao.ErrSemChave) {
-			return ilegivelPor(motivoSemChave), nil
-		}
-		if err != nil {
-			return extracao{}, err
-		}
-		if texto != "" {
-			textos = append(textos, texto)
-		}
-	}
-	if len(textos) == 0 {
-		return ilegivelPor(motivoSemFala), nil
-	}
-	return extracao{estado: arqPronto, texto: strings.Join(textos, "\n\n")}, nil
-}
-
-func (w *Transcrevedor) transcreverParte(ctx context.Context, tenant pgtype.UUID, parte string) (string, error) {
-	audio, err := lerParte(parte)
-	if err != nil {
-		return "", err
-	}
-	ctx, cancelar := context.WithTimeout(ctx, transcricao.PrazoChamada)
-	defer cancelar()
-	r, err := w.t.Transcrever(ctx, filepath.Base(parte), audio)
-	if err != nil {
-		return "", fmt.Errorf("transcrever parte: %w", err)
-	}
-	w.teto.Somar(ctx, tenant, r.CustoCentavos)
-	return strings.TrimSpace(r.Texto), nil
+	return nil
 }
