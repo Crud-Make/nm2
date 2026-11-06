@@ -1043,7 +1043,7 @@ JOIN tarefas t ON t.tenant_id = r.tenant_id
 WHERE r.tenant_id = @tenant_id AND (r.tarefa_a_id = @tarefa_id OR r.tarefa_b_id = @tarefa_id)
 ORDER BY t.id;
 
--- Comentários (item 15). Editar e apagar só pelo autor (autor_id no WHERE; sem linha = não é dele ou não existe).
+-- Comentários (item 15). Editar texto e apagar só pelo autor (autor_id no WHERE; sem linha = não é dele ou não existe).
 
 -- name: ComentariosDaTarefa :many
 -- Os da tarefa (com as respostas), mais antigos primeiro; a tela monta a thread pelo pai_id.
@@ -1091,9 +1091,12 @@ WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND chave_idempotencia =
 UPDATE tarefas_comentarios SET
     texto       = coalesce(sqlc.narg(texto), texto),
     mencionados = coalesce(sqlc.narg(mencionados)::uuid[], mencionados),
-    atribuido_a = CASE WHEN @mudar_atribuido::boolean THEN sqlc.narg(atribuido_a) ELSE atribuido_a END,
     editado_em  = CASE WHEN sqlc.narg(texto)::text IS NOT NULL THEN now() ELSE editado_em END
 WHERE tenant_id = @tenant_id AND id = @id AND autor_id = @autor_id;
+
+-- name: AtribuirComentario :execrows
+-- Quem vê a tarefa atribui (ou tira, com nulo); não é só o autor.
+UPDATE tarefas_comentarios SET atribuido_a = sqlc.narg(atribuido_a) WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: ResolverComentario :execrows
 -- resolvido = true grava quem e quando (já resolvido mantém); false reabre.

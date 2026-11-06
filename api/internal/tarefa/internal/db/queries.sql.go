@@ -489,6 +489,25 @@ func (q *Queries) AtividadeDaTarefa(ctx context.Context, arg AtividadeDaTarefaPa
 	return items, nil
 }
 
+const atribuirComentario = `-- name: AtribuirComentario :execrows
+UPDATE tarefas_comentarios SET atribuido_a = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type AtribuirComentarioParams struct {
+	AtribuidoA pgtype.UUID
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Quem vê a tarefa atribui (ou tira, com nulo); não é só o autor.
+func (q *Queries) AtribuirComentario(ctx context.Context, arg AtribuirComentarioParams) (int64, error) {
+	result, err := q.db.Exec(ctx, atribuirComentario, arg.AtribuidoA, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const avisarClickNM = `-- name: AvisarClickNM :exec
 SELECT pg_notify('conversas', json_build_object(
            'tenantId', $1::uuid, 'tipo', 'clicknm.mudou.v1',
@@ -1093,7 +1112,7 @@ type ComentariosDaTarefaRow struct {
 	CriadoEm     pgtype.Timestamptz
 }
 
-// Comentários (item 15). Editar e apagar só pelo autor (autor_id no WHERE; sem linha = não é dele ou não existe).
+// Comentários (item 15). Editar texto e apagar só pelo autor (autor_id no WHERE; sem linha = não é dele ou não existe).
 // Os da tarefa (com as respostas), mais antigos primeiro; a tela monta a thread pelo pai_id.
 func (q *Queries) ComentariosDaTarefa(ctx context.Context, arg ComentariosDaTarefaParams) ([]ComentariosDaTarefaRow, error) {
 	rows, err := q.db.Query(ctx, comentariosDaTarefa, arg.TenantID, arg.TarefaID)
@@ -2137,27 +2156,22 @@ const editarComentario = `-- name: EditarComentario :execrows
 UPDATE tarefas_comentarios SET
     texto       = coalesce($1, texto),
     mencionados = coalesce($2::uuid[], mencionados),
-    atribuido_a = CASE WHEN $3::boolean THEN $4 ELSE atribuido_a END,
     editado_em  = CASE WHEN $1::text IS NOT NULL THEN now() ELSE editado_em END
-WHERE tenant_id = $5 AND id = $6 AND autor_id = $7
+WHERE tenant_id = $3 AND id = $4 AND autor_id = $5
 `
 
 type EditarComentarioParams struct {
-	Texto          pgtype.Text
-	Mencionados    []pgtype.UUID
-	MudarAtribuido bool
-	AtribuidoA     pgtype.UUID
-	TenantID       pgtype.UUID
-	ID             pgtype.UUID
-	AutorID        pgtype.UUID
+	Texto       pgtype.Text
+	Mencionados []pgtype.UUID
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+	AutorID     pgtype.UUID
 }
 
 func (q *Queries) EditarComentario(ctx context.Context, arg EditarComentarioParams) (int64, error) {
 	result, err := q.db.Exec(ctx, editarComentario,
 		arg.Texto,
 		arg.Mencionados,
-		arg.MudarAtribuido,
-		arg.AtribuidoA,
 		arg.TenantID,
 		arg.ID,
 		arg.AutorID,
