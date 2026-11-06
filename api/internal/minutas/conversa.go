@@ -30,7 +30,9 @@ type MensagemConversa struct {
 	Texto       string    `json:"texto"`
 	Estado      string    `json:"estado"`
 	MotivoFalha string    `json:"motivoFalha,omitempty"`
-	CriadaEm    time.Time `json:"criadaEm"`
+	// Alteracoes são as mudanças que a resposta do chat do documento propôs (item 22).
+	Alteracoes []AlteracaoMinuta `json:"alteracoes,omitempty"`
+	CriadaEm   time.Time         `json:"criadaEm"`
 }
 
 // Conversa é o chat da minuta, da mensagem mais antiga para a mais nova.
@@ -40,8 +42,8 @@ type Conversa struct {
 	Respondendo bool               `json:"respondendo"`
 }
 
-// VerConversa devolve o chat; minuta de outro modo não tem conversa e volta vazia; de outro tenant ou sigilosa alheia
-// dá ErrNaoEncontrada.
+// VerConversa devolve o chat, ou o chat do documento com as alterações de cada resposta; sem conversa, vazia; de outro
+// tenant ou sigilosa alheia dá ErrNaoEncontrada.
 func (m *Modulo) VerConversa(ctx context.Context, q Quem, id pgtype.UUID) (Conversa, error) {
 	l, err := m.acharPara(ctx, q, id)
 	if err != nil {
@@ -51,7 +53,11 @@ func (m *Modulo) VerConversa(ctx context.Context, q Quem, id pgtype.UUID) (Conve
 	if err != nil {
 		return Conversa{}, err
 	}
-	return conversaDe(id, msgs), nil
+	alteracoes, err := m.alteracoesPorMensagem(ctx, l)
+	if err != nil {
+		return Conversa{}, err
+	}
+	return conversaDe(id, msgs, alteracoes), nil
 }
 
 // mensagensDa lista as mensagens da conversa da minuta; sem conversa, nenhuma.
@@ -71,11 +77,12 @@ func (m *Modulo) mensagensDa(ctx context.Context, mi db.Minuta) ([]db.MensagensC
 	return msgs, nil
 }
 
-func conversaDe(id pgtype.UUID, msgs []db.MensagensConversaMinutum) Conversa {
+func conversaDe(id pgtype.UUID, msgs []db.MensagensConversaMinutum, alteracoes map[pgtype.UUID][]AlteracaoMinuta) Conversa {
 	c := Conversa{MinutaID: id.String(), Mensagens: make([]MensagemConversa, 0, len(msgs))}
 	for _, x := range msgs {
 		c.Mensagens = append(c.Mensagens, MensagemConversa{
-			ID: x.ID.String(), Papel: x.Papel, Texto: x.Texto, Estado: x.Estado, MotivoFalha: x.MotivoFalha, CriadaEm: x.CriadaEm.Time,
+			ID: x.ID.String(), Papel: x.Papel, Texto: x.Texto, Estado: x.Estado, MotivoFalha: x.MotivoFalha,
+			Alteracoes: alteracoes[x.ID], CriadaEm: x.CriadaEm.Time,
 		})
 		c.Respondendo = c.Respondendo || x.Estado == MensagemRespondendo
 	}
