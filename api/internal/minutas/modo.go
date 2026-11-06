@@ -35,12 +35,16 @@ func modoComPadroes(modo string, o opcoes) (string, opcoes) {
 	return modo, o.comPadroes()
 }
 
-// modoValido confere o modo e o que só o modo minuta aceita: Planejada e origem; o chat exige a primeira mensagem.
+// modoValido confere o modo e o que só o modo minuta aceita: Planejada e origem; o chat não leva perfil e exige a
+// primeira mensagem.
 func modoValido(p Pedido, modo string, o opcoes) bool {
 	if !slices.Contains([]string{ModoMinuta, ModoChat, ModoAnalise}, modo) {
 		return false
 	}
 	if modo != ModoMinuta && (o.planejamento == PlanejamentoPlanejada || p.OrigemID.Valid) {
+		return false
+	}
+	if modo == ModoChat && p.PerfilID.Valid {
 		return false
 	}
 	return modo != ModoChat || strings.TrimSpace(p.Instrucao) != ""

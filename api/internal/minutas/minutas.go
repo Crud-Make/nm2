@@ -68,6 +68,8 @@ type Minuta struct {
 	CriadaPorAgente bool              `json:"criadaPorAgente"`
 	Etapa           string            `json:"etapa,omitempty"`
 	Estilo          string            `json:"estilo,omitempty"`
+	PerfilID        string            `json:"perfilId,omitempty"`
+	PerfilNome      string            `json:"perfilNome,omitempty"`
 	Habilidades     []HabilidadeUsada `json:"habilidades,omitempty"`
 	LoteID          string            `json:"loteId,omitempty"`
 	Sigilosa        bool              `json:"sigilosa"`
@@ -105,6 +107,9 @@ func deDB(r db.Minuta) Minuta {
 	m.Esforco, m.Tamanho, m.Planejamento, m.Modo = r.Esforco, r.Tamanho, r.Planejamento, r.Modo
 	if r.OrigemID.Valid {
 		m.OrigemID = r.OrigemID.String()
+	}
+	if r.PerfilID.Valid {
+		m.PerfilID = r.PerfilID.String()
 	}
 	if r.RoteiroAprovadoEm.Valid {
 		m.RoteiroAprovado = &r.RoteiroAprovadoEm.Time

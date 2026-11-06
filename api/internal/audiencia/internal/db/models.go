@@ -1080,6 +1080,7 @@ type Minuta struct {
 	RoteiroAprovadoEm    pgtype.Timestamptz
 	Modo                 string
 	OrigemID             pgtype.UUID
+	PerfilID             pgtype.UUID
 }
 
 type ModeloProducao struct {
@@ -1234,6 +1235,24 @@ type PautasAudiencium struct {
 	ChaveIdempotencia pgtype.Text
 	EnviadaPor        pgtype.UUID
 	CriadaEm          pgtype.Timestamptz
+}
+
+type PerfisEscritaPeca struct {
+	TenantID  pgtype.UUID
+	PerfilID  pgtype.UUID
+	ArquivoID pgtype.UUID
+	Posicao   int32
+}
+
+type PerfisEscritum struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	DonoID            pgtype.UUID
+	Nome              string
+	Campos            []byte
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
 }
 
 type PosVendaContato struct {

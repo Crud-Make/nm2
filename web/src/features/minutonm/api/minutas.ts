@@ -5,6 +5,7 @@ import { ErroDaApi, exigir } from "@/api/erro";
 import type { components, paths } from "@/api/esquema";
 
 import { chaves } from "./chaves";
+import { perfilSumiu } from "./perfis";
 
 type Pagina = paths["/v1/minutas"]["get"]["responses"]["200"]["content"]["application/json"];
 export type Minuta = Pagina["itens"][number];
@@ -43,12 +44,17 @@ function useInvalidarMinutas() {
     );
 }
 
+// perfil apagado em outra aba: relê os perfis para o seletor voltar a "Sem perfil"
 export function useGerarMinuta() {
   const invalidar = useInvalidarMinutas();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (body: PedidoDeMinuta) =>
       exigir(await cliente.POST("/v1/minutas", { body }), "gerar minuta"),
     onSuccess: invalidar,
+    onError: (erro) => {
+      if (perfilSumiu(erro)) void queryClient.invalidateQueries({ queryKey: chaves.perfis });
+    },
   });
 }
 
