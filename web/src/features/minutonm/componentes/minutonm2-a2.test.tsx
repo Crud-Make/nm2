@@ -248,6 +248,86 @@ describe("tela da conversa", () => {
   });
 });
 
+describe("conversa: descartada, chave e mandar de novo", () => {
+  it("409 de conversa descartada em outra aba relê a minuta e a caixa some", async () => {
+    let leiturasDaMinuta = 0;
+    servirConversa([conversa({ estado: "respondida", texto: "Ok." })]);
+    servidor.use(
+      http.get("*/v1/minutas/:id", () => {
+        leiturasDaMinuta += 1;
+        return HttpResponse.json(
+          minuta({ estado: leiturasDaMinuta === 1 ? "pronta" : "descartada" }),
+        );
+      }),
+      http.post("*/v1/minutas/:id/conversa", () =>
+        HttpResponse.json({ status: 409, title: "estado" }, { status: 409 }),
+      ),
+    );
+    montar(<EditorDaMinuta minutaId={ID} />);
+    fireEvent.change(await screen.findByLabelText("Mensagem"), {
+      target: { value: "E a audiência?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Mandar mensagem" }));
+    expect(await screen.findByText(/Conversa descartada; não recebe/)).toBeTruthy();
+    expect(leiturasDaMinuta).toBe(2);
+    expect(screen.getByText(/Recarregamos a conversa/)).toBeTruthy();
+    expect(screen.queryByLabelText("Mensagem")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Gerar minuta com esta conversa" })).toBeNull();
+  });
+
+  it("texto editado depois de queda de conexão vai com chave nova; o mesmo texto reusa", async () => {
+    servirConversa([conversa({ estado: "respondida", texto: "Ok." })]);
+    const chaves: string[] = [];
+    servidor.use(
+      http.post("*/v1/minutas/:id/conversa", async ({ request }) => {
+        const corpo = await request.json();
+        if (typeof corpo === "object" && corpo !== null && "chaveIdempotencia" in corpo) {
+          chaves.push(String(corpo.chaveIdempotencia));
+        }
+        return HttpResponse.error();
+      }),
+    );
+    montar(<EditorDaMinuta minutaId={ID} />);
+    const caixa = await screen.findByLabelText("Mensagem");
+    const mandar = async (texto: string, total: number) => {
+      fireEvent.change(caixa, { target: { value: texto } });
+      fireEvent.click(screen.getByRole("button", { name: "Mandar mensagem" }));
+      await waitFor(() => expect(chaves).toHaveLength(total));
+      await screen.findByText(/Confira a conexão/);
+    };
+    await mandar("E a audiência?", 1);
+    await mandar("E a audiência?", 2);
+    await mandar("E o prazo?", 3);
+    const [a, b, c] = chaves;
+    expect(a).toBe(b);
+    expect(c).not.toBe(a);
+  });
+
+  it("Mandar de novo só na última resposta que falhou", async () => {
+    const falha = (motivo: string) =>
+      mensagem({ papel: "assistente", texto: "", estado: "falhou", motivoFalha: motivo });
+    servidor.use(
+      http.get("*/v1/minutas/:id", () => HttpResponse.json(minuta({}))),
+      http.get("*/v1/minutas/:id/conversa", () =>
+        HttpResponse.json({
+          minutaId: ID,
+          respondendo: false,
+          mensagens: [
+            pergunta,
+            falha("Primeira falha"),
+            mensagem({ texto: "De novo" }),
+            falha("Segunda falha"),
+          ],
+        }),
+      ),
+    );
+    montar(<EditorDaMinuta minutaId={ID} />);
+    expect(await screen.findByText("Segunda falha")).toBeTruthy();
+    expect(screen.getByText("Primeira falha")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Mandar de novo" })).toHaveLength(1);
+  });
+});
+
 describe("lista e editor da análise", () => {
   it("a lista mostra o modo e o Veio de", async () => {
     const daConversa = minuta({ id: ORIGEM, titulo: "Prazos do caso" });

@@ -5,7 +5,7 @@ import { Button } from "@/ui/button";
 
 import { useEnviarMensagem, useRecarregarConversa } from "../api/conversa";
 
-const novaChave = () => crypto.randomUUID();
+const novaChave = (): string => crypto.randomUUID();
 
 // 409: a resposta anterior ainda está sendo escrita ou a conversa foi descartada em outra tela
 function avisoDoErro(erro: unknown): string {
@@ -18,23 +18,31 @@ function avisoDoErro(erro: unknown): string {
   return "Não foi possível mandar a mensagem. Confira a conexão e mande de novo.";
 }
 
-// a chave vale para uma mensagem: repetir após queda de conexão reusa; resposta do servidor troca
+interface Pendente {
+  texto: string;
+  chave: string;
+}
+
+// a chave vale para uma mensagem: repetir o mesmo texto após queda de conexão reusa;
+// texto diferente ou resposta do servidor troca (senão o servidor devolve a conversa antiga sem o texto novo)
 export function useMandarMensagem(minutaId: string) {
   const enviar = useEnviarMensagem(minutaId);
   const recarregar = useRecarregarConversa(minutaId);
-  const [chave, setChave] = useState(novaChave);
+  const [pendente, setPendente] = useState<Pendente | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const mandar = (texto: string, aoMandar?: () => void) => {
     setAviso(null);
+    const chave = pendente?.texto === texto ? pendente.chave : novaChave();
+    setPendente({ texto, chave });
     enviar.mutate(
       { texto, chaveIdempotencia: chave },
       {
         onSuccess: () => {
-          setChave(novaChave());
+          setPendente(null);
           aoMandar?.();
         },
         onError: (erro) => {
-          if (erro instanceof ErroDaApi) setChave(novaChave());
+          if (erro instanceof ErroDaApi) setPendente(null);
           if (ehStatus(erro, 409)) void recarregar();
           setAviso(avisoDoErro(erro));
         },

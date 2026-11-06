@@ -4,6 +4,8 @@ import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
 import type { components } from "@/api/esquema";
 
+import { chaves } from "./chaves";
+
 export type MensagemConversa = components["schemas"]["MensagemConversa"];
 
 const INTERVALO_RESPONDENDO_MS = 2000;
@@ -40,12 +42,13 @@ export function useEnviarMensagem(minutaId: string) {
   });
 }
 
-// o 409 diz que a conversa mudou fora desta tela: relê a conversa e a minuta (descartada em outra aba)
+// o 409 diz que a conversa mudou fora desta tela: relê a conversa e a minuta (descartada em outra aba),
+// na chave do MinutoNM e na do editor, que é quem mostra a conversa (como no useRecarregarRoteiro)
 export function useRecarregarConversa(minutaId: string) {
   const queryClient = useQueryClient();
   return () =>
     Promise.all(
-      [chaveDaConversa(minutaId), ["minutas", minutaId]].map((queryKey) =>
+      [chaveDaConversa(minutaId), chaves.minuta(minutaId), ["minutas", minutaId]].map((queryKey) =>
         queryClient.invalidateQueries({ queryKey }),
       ),
     );

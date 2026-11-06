@@ -56,9 +56,7 @@ function Conversa({ minutaId, descartada }: { minutaId: string; descartada: bool
         aoMandarDeNovo={podeRepetir ? (texto) => envio.mandar(texto) : undefined}
       />
       {descartada ? (
-        <p className="text-sm text-muted-foreground">
-          Conversa descartada; não recebe mensagem nova.
-        </p>
+        <Descartada aviso={envio.aviso} />
       ) : (
         <CaixaDaConversa
           respondendo={respondendo}
@@ -68,6 +66,20 @@ function Conversa({ minutaId, descartada }: { minutaId: string; descartada: bool
         />
       )}
     </>
+  );
+}
+
+// descartada em outra aba: o aviso do 409 fica, a caixa some
+function Descartada({ aviso }: { aviso: string | null }) {
+  return (
+    <div className="space-y-1 text-sm">
+      {aviso !== null && (
+        <p role="alert" className="text-destructive">
+          {aviso}
+        </p>
+      )}
+      <p className="text-muted-foreground">Conversa descartada; não recebe mensagem nova.</p>
+    </div>
   );
 }
 
@@ -88,6 +100,8 @@ function Mensagens(p: {
 }) {
   const { mensagens, aoMandarDeNovo } = p;
   if (mensagens.length === 0) return <EstadoVazio titulo="Nenhuma mensagem nesta conversa" />;
+  // só a última falha ganha "Mandar de novo"; as antigas ficam com o motivo
+  const ultimaFalha = mensagens.findLastIndex((m) => m.estado === "falhou");
   return (
     <ol aria-label="Mensagens" className="space-y-3.5">
       {mensagens.map((m, i) => (
@@ -95,7 +109,7 @@ function Mensagens(p: {
           key={m.id}
           mensagem={m}
           aoMandarDeNovo={
-            aoMandarDeNovo === undefined
+            aoMandarDeNovo === undefined || i !== ultimaFalha
               ? undefined
               : () => aoMandarDeNovo(perguntaAntes(mensagens, i))
           }
