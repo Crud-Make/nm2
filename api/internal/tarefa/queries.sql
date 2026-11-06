@@ -991,17 +991,23 @@ DELETE FROM tarefas_dependencias WHERE tenant_id = @tenant_id AND tarefa_id = @t
 
 -- name: EsperaPor :many
 -- As tarefas pelas quais esta espera.
-SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo
+SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo, t.prioridade, t.responsavel_id,
+       r.nome AS responsavel_nome,
+       (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas_dependencias d
 JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.espera_por_id
+LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
 WHERE d.tenant_id = @tenant_id AND d.tarefa_id = @tarefa_id
 ORDER BY t.prazo ASC NULLS LAST, t.id;
 
 -- name: Bloqueia :many
 -- As tarefas que esperam por esta.
-SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo
+SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo, t.prioridade, t.responsavel_id,
+       r.nome AS responsavel_nome,
+       (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas_dependencias d
 JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.tarefa_id
+LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
 WHERE d.tenant_id = @tenant_id AND d.espera_por_id = @tarefa_id
 ORDER BY t.prazo ASC NULLS LAST, t.id;
 
@@ -1036,14 +1042,17 @@ WHERE tenant_id = @tenant_id AND tarefa_a_id = least(@tarefa_id::uuid, @outra_id
   AND tarefa_b_id = greatest(@tarefa_id::uuid, @outra_id::uuid);
 
 -- name: Relacionadas :many
-SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo
-FROM tarefas_relacoes r
-JOIN tarefas t ON t.tenant_id = r.tenant_id
- AND t.id = CASE WHEN r.tarefa_a_id = @tarefa_id THEN r.tarefa_b_id ELSE r.tarefa_a_id END
-WHERE r.tenant_id = @tenant_id AND (r.tarefa_a_id = @tarefa_id OR r.tarefa_b_id = @tarefa_id)
+SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo, t.prioridade, t.responsavel_id,
+       r.nome AS responsavel_nome,
+       (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
+FROM tarefas_relacoes rel
+JOIN tarefas t ON t.tenant_id = rel.tenant_id
+ AND t.id = CASE WHEN rel.tarefa_a_id = @tarefa_id THEN rel.tarefa_b_id ELSE rel.tarefa_a_id END
+LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
+WHERE rel.tenant_id = @tenant_id AND (rel.tarefa_a_id = @tarefa_id OR rel.tarefa_b_id = @tarefa_id)
 ORDER BY t.id;
 
--- Comentários (item 15). Editar e apagar só pelo autor (autor_id no WHERE; sem linha = não é dele ou não existe).
+-- Comentários (item 15). Editar texto e apagar só pelo autor (autor_id no WHERE; sem linha = não é dele ou não existe).
 
 -- name: ComentariosDaTarefa :many
 -- Os da tarefa (com as respostas), mais antigos primeiro; a tela monta a thread pelo pai_id.
@@ -1091,9 +1100,12 @@ WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND chave_idempotencia =
 UPDATE tarefas_comentarios SET
     texto       = coalesce(sqlc.narg(texto), texto),
     mencionados = coalesce(sqlc.narg(mencionados)::uuid[], mencionados),
-    atribuido_a = CASE WHEN @mudar_atribuido::boolean THEN sqlc.narg(atribuido_a) ELSE atribuido_a END,
     editado_em  = CASE WHEN sqlc.narg(texto)::text IS NOT NULL THEN now() ELSE editado_em END
 WHERE tenant_id = @tenant_id AND id = @id AND autor_id = @autor_id;
+
+-- name: AtribuirComentario :execrows
+-- Quem vê a tarefa atribui (ou tira, com nulo); não é só o autor.
+UPDATE tarefas_comentarios SET atribuido_a = sqlc.narg(atribuido_a) WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: ResolverComentario :execrows
 -- resolvido = true grava quem e quando (já resolvido mantém); false reabre.

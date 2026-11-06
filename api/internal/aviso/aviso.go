@@ -58,12 +58,17 @@ const (
 	// admin); RefID = id da tarefa.
 	TarefaFatal  Tipo = "tarefa_fatal"
 	TarefaParada Tipo = "tarefa_urgente_parada"
+	// Spec 055-B, item 15: menção e atribuição num comentário de tarefa; RefID = id do comentário, um aviso por
+	// comentário e tipo, com os nomes no título (a Central é do escritório, spec 013).
+	TarefaMencao              Tipo = "tarefa_mencao"
+	TarefaComentarioAtribuido Tipo = "tarefa_comentario_atribuido"
 )
 
 var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, AgenteFalhou,
 	AgenteLimite, WebhookPausado, AutomacaoFalhando, MinutaFalhou, MinutaPronta, RoteiroPronto, OcrIndisponivel,
 	ConhecimentoSemChave, PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso,
-	AvisoSemTemplate, ConsultaEquipe, PropostaDoAgente, TarefaFatal, TarefaParada}
+	AvisoSemTemplate, ConsultaEquipe, PropostaDoAgente, TarefaFatal, TarefaParada, TarefaMencao,
+	TarefaComentarioAtribuido}
 
 func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
 
