@@ -1358,6 +1358,92 @@ components:
             null = sem valor.
         calculado: { type: boolean, description: "formula, progresso fora do manual e votacao: não aceitam PUT" }
     # Spec 055-C: fim do bloco.
+    # Spec 055-K (importar do ClickUp): início do bloco.
+    EstadoImportacao:
+      type: string
+      enum: [na_fila, rodando, concluida, falhou]
+      description: "uma ativa (na_fila ou rodando) por escritório (spec 055, item 62)"
+    WorkspaceClickUp:
+      type: object
+      required: [id, nome, membros]
+      properties:
+        id: { type: string, maxLength: 64, description: "id do team no ClickUp" }
+        nome: { type: string }
+        membros: { type: integer, minimum: 0 }
+    ContagemImportacao:
+      type: object
+      required: [feitos, total]
+      properties:
+        feitos: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0, description: "o que se sabe até a fase atual; cresce enquanto a importação lê o ClickUp" }
+    ProgressoImportacao:
+      type: object
+      required: [fase, tipos]
+      properties:
+        fase: { type: string, enum: [estrutura, campos, tarefas, ligacoes, comentarios, fim], description: "fases na ordem do job (spec 055, item 62)" }
+        tipos:
+          type: object
+          description: "por tipo do mapa (espaco, pasta, lista, status, campo, tag, tarefa, checklist, comentario, anexo…)"
+          additionalProperties: { $ref: "#/components/schemas/ContagemImportacao" }
+    FalhaImportacao:
+      type: object
+      required: [tipo, idExterno, motivo]
+      properties:
+        tipo: { type: string }
+        idExterno: { type: string }
+        nome: { type: string }
+        motivo: { type: string, description: "texto curto para a pessoa (ex.: anexo acima de 25 MB)" }
+    RelatorioImportacao:
+      type: object
+      required: [contagens, falhas, pessoasSemPar, camposSemPar, automacoes, aindaNaoImportado]
+      properties:
+        contagens:
+          type: object
+          description: "por tipo: quantos o NM criou e quantos atualizou (rodar de novo atualiza pelo mapa)"
+          additionalProperties:
+            type: object
+            required: [importados, atualizados]
+            properties:
+              importados: { type: integer, minimum: 0 }
+              atualizados: { type: integer, minimum: 0 }
+        falhas: { type: array, maxItems: 1000, items: { $ref: "#/components/schemas/FalhaImportacao" }, description: "até 1000; as outras só contam" }
+        falhasTotal: { type: integer, minimum: 0 }
+        pessoasSemPar:
+          type: array
+          maxItems: 500
+          description: "no ClickUp sem e-mail igual na equipe: ficam fora de responsáveis e observadores"
+          items: { type: object, required: [nome], properties: { nome: { type: string }, email: { type: string } } }
+        camposSemPar:
+          type: array
+          maxItems: 500
+          description: "campos do ClickUp de tipo sem par no NM (botão, IA…): não criados"
+          items: { type: object, required: [nome, tipo], properties: { nome: { type: string }, tipo: { type: string } } }
+        automacoes: { type: array, maxItems: 500, items: { type: string }, description: "nomes das automações para recriar (055-E)" }
+        aindaNaoImportado:
+          type: object
+          description: "o que o ClickNM ainda não tem (tempo lançado: 055-G; metas: 055-H); rodar de novo depois traz"
+          required: [tempoLancado, metas]
+          properties:
+            tempoLancado: { type: integer, minimum: 0 }
+            metas: { type: integer, minimum: 0 }
+    Importacao:
+      type: object
+      description: "importação do ClickUp; o token nunca volta, só temToken (spec 055-K)"
+      required: [id, fonte, workspaceId, workspaceNome, estado, temToken, progresso, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        fonte: { type: string, enum: [clickup] }
+        workspaceId: { type: string }
+        workspaceNome: { type: string }
+        estado: { $ref: "#/components/schemas/EstadoImportacao" }
+        motivo: { type: string, enum: [token_invalido, clickup_fora, falha], description: "só quando falhou" }
+        temToken: { type: boolean, description: "false depois de apagar o token: não roda de novo sem um novo" }
+        progresso: { $ref: "#/components/schemas/ProgressoImportacao" }
+        relatorio: { $ref: "#/components/schemas/RelatorioImportacao" }
+        criadaEm: { type: string, format: date-time }
+        iniciadaEm: { type: string, format: date-time }
+        concluidaEm: { type: string, format: date-time }
+    # Spec 055-K: fim do bloco.
     # Spec 038-E (Recebimentos): benefício do INSS (administrativo) e RPV/precatório (judicial), em centavos.
     MetaFinanceira:
       type: object
@@ -1550,7 +1636,7 @@ components:
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente, tarefa_fatal, tarefa_urgente_parada, minuta_pronta, roteiro_pronto] }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente, tarefa_fatal, tarefa_urgente_parada, minuta_pronta, roteiro_pronto, importacao_falhou] }
         gravidade: { type: string, enum: [informacao, atencao, critico] }
         titulo: { type: string }
         corpo: { type: string }
@@ -14933,6 +15019,174 @@ paths:
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   # Spec 055-C: fim do bloco de rotas.
+  # Spec 055-K (importar do ClickUp): início do bloco de rotas.
+  /v1/clicknm/importacoes/workspaces:
+    post:
+      operationId: listarWorkspacesClickUp
+      summary: "Confere o token pessoal do ClickUp e lista os workspaces; não guarda nada; token recusado = 422 token_invalido (spec 055, item 60)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 1024, lista-max: 100 }
+      x-externos: [clickup]
+      x-agente: nao
+      x-agente-motivo: "o agente nunca importa (spec 055, Agente integrado)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              additionalProperties: false
+              properties:
+                token: { type: string, minLength: 1, maxLength: 200, description: "token pessoal pk_… (Configurações → Apps → API Token); nunca volta em resposta" }
+      responses:
+        "200":
+          description: Workspaces que o token vê
+          content: { application/json: { schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/WorkspaceClickUp" } } } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "token_invalido: o ClickUp recusou o token", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "502": { description: "clickup_fora: o ClickUp não respondeu", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+  /v1/clicknm/importacoes:
+    get:
+      operationId: listarImportacoes
+      summary: "Importações do escritório, mais nova primeiro (spec 055-K)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o agente nunca importa (spec 055, Agente integrado)"
+      responses:
+        "200":
+          description: Até 50
+          content: { application/json: { schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/Importacao" } } } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarImportacao
+      summary: "Guarda o token cifrado, cria a importação e põe o job na fila (202); já há uma ativa = 409; ao terminar publica importacao.concluida.v1, ao falhar abre o aviso importacao_falhou (spec 055, itens 60 a 63)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "5/min por sessao", corpo-max: 1024 }
+      x-externos: [clickup]
+      x-agente: nao
+      x-agente-motivo: "o agente nunca importa (spec 055, Agente integrado)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, workspaceId]
+              additionalProperties: false
+              properties:
+                token: { type: string, minLength: 1, maxLength: 200, description: "token pessoal pk_…; guardado cifrado, nunca volta" }
+                workspaceId: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "202":
+          description: Na fila (ou a já criada com esta chave)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Importacao" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Já há uma importação na fila ou rodando neste escritório", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "token_invalido ou workspace que o token não vê", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "502": { description: "clickup_fora: o ClickUp não respondeu ao conferir o token", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+  /v1/clicknm/importacoes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verImportacao
+      summary: "Progresso e relatório; a tela relê a cada 3 s enquanto roda (spec 055-K)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o agente nunca importa (spec 055, Agente integrado)"
+      responses:
+        "200":
+          description: A importação
+          content: { application/json: { schema: { $ref: "#/components/schemas/Importacao" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/importacoes/{id}/retomar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: retomarImportacao
+      summary: "Falhou: retoma do cursor; concluída: roda de novo do início e atualiza pelo mapa; token novo opcional (sem token guardado é obrigatório); outra ativa = 409 (spec 055, itens 62 e 63)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "5/min por sessao", corpo-max: 1024 }
+      x-externos: [clickup]
+      x-agente: nao
+      x-agente-motivo: "o agente nunca importa (spec 055, Agente integrado)"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                token: { type: string, minLength: 1, maxLength: 200, description: "token pessoal pk_… novo; ausente = usa o guardado" }
+      responses:
+        "202":
+          description: Na fila de novo (repetir com ela já na fila devolve a mesma)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Importacao" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Outra importação ativa no escritório", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "token_invalido, ou sem token guardado e sem token novo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "502": { description: "clickup_fora: o ClickUp não respondeu ao conferir o token novo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+  /v1/clicknm/importacoes/{id}/token:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: apagarTokenImportacao
+      summary: "Apaga o token guardado; a importação rodando para no próximo passo e fica falhou/token_invalido; repetir = 204 (spec 055-K)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o agente nunca importa (spec 055, Agente integrado)"
+      responses:
+        "204": { description: Token apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 055-K: fim do bloco de rotas.
   /v1/funil:
     get:
       operationId: verQuadroFunil
