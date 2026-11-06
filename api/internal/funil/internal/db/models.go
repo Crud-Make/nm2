@@ -236,21 +236,22 @@ type BloqueiosContato struct {
 }
 
 type Campo struct {
-	TenantID     pgtype.UUID
-	ID           pgtype.UUID
-	Nome         string
-	Tipo         string
-	Config       []byte
-	Descricao    pgtype.Text
-	Obrigatorio  bool
-	EspacoID     pgtype.UUID
-	PastaID      pgtype.UUID
-	ListaID      pgtype.UUID
-	Ordem        pgtype.Text
-	ApagadoEm    pgtype.Timestamptz
-	CriadoPor    pgtype.UUID
-	CriadoEm     pgtype.Timestamptz
-	AtualizadoEm pgtype.Timestamptz
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	Nome              string
+	Tipo              string
+	Config            []byte
+	Descricao         pgtype.Text
+	Obrigatorio       bool
+	EspacoID          pgtype.UUID
+	PastaID           pgtype.UUID
+	ListaID           pgtype.UUID
+	Ordem             pgtype.Text
+	ApagadoEm         pgtype.Timestamptz
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
 }
 
 type CamposLista struct {
