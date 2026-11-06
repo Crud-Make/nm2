@@ -8,6 +8,8 @@ import { chaveDaAcao, type Acao } from "./acoes";
 import { BarraDaArvore } from "./barra-da-arvore";
 import { CadastroDeTags } from "./cadastros/cadastro-de-tags";
 import { CadastroDeTipos } from "./cadastros/cadastro-de-tipos";
+import { CamposDaLista } from "./config-campos/campos-da-lista";
+import { GerenciadorDeCampos } from "./config-campos/gerenciador-de-campos";
 import { EditorDeStatus } from "./editor-de-status";
 import { FormularioDoNo } from "./formulario-do-no";
 import { PaginaDaLista } from "./pagina-da-lista";
@@ -91,14 +93,16 @@ function Principal(
     aoAgir: (acao: Acao | undefined) => void;
   },
 ) {
-  const fechar = () => p.aoAgir(undefined);
-  if (p.acao?.tipo === "status")
-    return <EditorDeStatus key={chaveDaAcao(p.acao)} no={p.acao.no} aoFechar={fechar} />;
-  if (p.acao?.tipo === "tags")
-    return <CadastroDeTags key={chaveDaAcao(p.acao)} espaco={p.acao.espaco} aoFechar={fechar} />;
-  if (p.acao?.tipo === "tipos") return <CadastroDeTipos aoFechar={fechar} />;
-  if (p.acao !== undefined)
-    return <FormularioDoNo key={chaveDaAcao(p.acao)} acao={p.acao} aoFechar={fechar} />;
+  if (p.acao !== undefined) {
+    return (
+      <Configuracao
+        key={chaveDaAcao(p.acao)}
+        acao={p.acao}
+        espacos={p.espacos}
+        aoFechar={() => p.aoAgir(undefined)}
+      />
+    );
+  }
   const listas = todasAsListas(p.espacos);
   const lista = listas.find((l) => l.id === p.listaId);
   if (lista === undefined) {
@@ -115,6 +119,21 @@ function Principal(
       tarefaAberta={p.tarefaId}
       aoAbrirTarefa={p.aoAbrirTarefa}
       aoEditarStatus={() => p.aoAgir({ tipo: "status", no: { tipo: "lista", lista } })}
+      aoCampos={() => p.aoAgir({ tipo: "campos-da-lista", lista })}
     />
   );
+}
+
+// o painel do gestor que toma o lugar da lista; a key remonta ao trocar de nó
+function Configuracao(p: { acao: Acao; espacos: Espaco[]; aoFechar: () => void }) {
+  const { acao, aoFechar } = p;
+  if (acao.tipo === "status") return <EditorDeStatus no={acao.no} aoFechar={aoFechar} />;
+  if (acao.tipo === "tags") return <CadastroDeTags espaco={acao.espaco} aoFechar={aoFechar} />;
+  if (acao.tipo === "tipos") return <CadastroDeTipos aoFechar={aoFechar} />;
+  if (acao.tipo === "campos")
+    return <GerenciadorDeCampos espacos={p.espacos} aoFechar={aoFechar} />;
+  if (acao.tipo === "campos-da-lista") {
+    return <CamposDaLista lista={acao.lista} espacos={p.espacos} aoFechar={aoFechar} />;
+  }
+  return <FormularioDoNo acao={acao} aoFechar={aoFechar} />;
 }
