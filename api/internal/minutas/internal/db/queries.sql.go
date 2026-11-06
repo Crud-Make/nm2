@@ -1887,46 +1887,33 @@ func (q *Queries) CriarRevisao(ctx context.Context, arg CriarRevisaoParams) (Cri
 	return i, err
 }
 
-const decidirAlteracao = `-- name: DecidirAlteracao :one
+const decidirAlteracoes = `-- name: DecidirAlteracoes :execrows
 UPDATE alteracoes_minuta AS al SET estado = $1, decidida_por = $2, decidida_em = now()
 FROM minutas m
-WHERE al.tenant_id = $3 AND al.id = $4 AND al.estado = 'pendente'
+WHERE al.tenant_id = $3 AND al.id = ANY($4::uuid[]) AND al.estado = 'pendente'
     AND m.tenant_id = al.tenant_id AND m.id = al.minuta_id AND ($1 <> 'aceita' OR al.versao_base = m.versao_atual)
-RETURNING al.id, al.tenant_id, al.minuta_id, al.mensagem_id, al.versao_base, al.paragrafo, al.antes, al.depois, al.estado, al.decidida_por, al.decidida_em, al.criada_em
 `
 
-type DecidirAlteracaoParams struct {
+type DecidirAlteracoesParams struct {
 	Estado      string
 	DecididaPor pgtype.UUID
 	TenantID    pgtype.UUID
-	ID          pgtype.UUID
+	Ids         []pgtype.UUID
 }
 
-// pendente -> aceita ou recusada, uma vez só. Aceitar exige que a versão base ainda seja a atual da minuta. Sem linha:
-// já decidida, vencida ou a versão mudou (o back vence com VencerAlteracoesAntigas).
-func (q *Queries) DecidirAlteracao(ctx context.Context, arg DecidirAlteracaoParams) (AlteracoesMinutum, error) {
-	row := q.db.QueryRow(ctx, decidirAlteracao,
+// pendente -> aceita ou recusada, uma vez só, as travadas numa ida. Aceitar exige que a versão base ainda seja a atual
+// da minuta. Linha a menos: já decidida, vencida ou a versão mudou (o back vence com VencerAlteracoesAntigas).
+func (q *Queries) DecidirAlteracoes(ctx context.Context, arg DecidirAlteracoesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, decidirAlteracoes,
 		arg.Estado,
 		arg.DecididaPor,
 		arg.TenantID,
-		arg.ID,
+		arg.Ids,
 	)
-	var i AlteracoesMinutum
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.MinutaID,
-		&i.MensagemID,
-		&i.VersaoBase,
-		&i.Paragrafo,
-		&i.Antes,
-		&i.Depois,
-		&i.Estado,
-		&i.DecididaPor,
-		&i.DecididaEm,
-		&i.CriadaEm,
-	)
-	return i, err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const desativarHabilidade = `-- name: DesativarHabilidade :execrows
@@ -4517,20 +4504,20 @@ func (q *Queries) ReabrirLote(ctx context.Context, arg ReabrirLoteParams) (int64
 	return result.RowsAffected(), nil
 }
 
-const rebasearAlteracao = `-- name: RebasearAlteracao :execrows
+const rebasearAlteracoes = `-- name: RebasearAlteracoes :execrows
 UPDATE alteracoes_minuta SET versao_base = $1
-WHERE tenant_id = $2 AND id = $3 AND estado = 'pendente'
+WHERE tenant_id = $2 AND id = ANY($3::uuid[]) AND estado = 'pendente'
 `
 
-type RebasearAlteracaoParams struct {
+type RebasearAlteracoesParams struct {
 	VersaoBase int32
 	TenantID   pgtype.UUID
-	ID         pgtype.UUID
+	Ids        []pgtype.UUID
 }
 
-// A pendente cujo trecho não mudou passa a valer sobre a versão nova.
-func (q *Queries) RebasearAlteracao(ctx context.Context, arg RebasearAlteracaoParams) (int64, error) {
-	result, err := q.db.Exec(ctx, rebasearAlteracao, arg.VersaoBase, arg.TenantID, arg.ID)
+// As pendentes cujo trecho não mudou passam a valer sobre a versão nova, numa ida.
+func (q *Queries) RebasearAlteracoes(ctx context.Context, arg RebasearAlteracoesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, rebasearAlteracoes, arg.VersaoBase, arg.TenantID, arg.Ids)
 	if err != nil {
 		return 0, err
 	}

@@ -121,3 +121,20 @@ func TestConferirCitacoesMarcaOQueNaoConfere(t *testing.T) {
 		t.Errorf("conferir de novo duplicou a marca: %q", textoDoBloco(*b[1]))
 	}
 }
+
+// Regressão: a citação a conferir repetida em outro parágrafo ganha [CONFERIR] nos dois e entra uma vez na lista.
+func TestConferirCitacoesMarcaARepetidaEmTodoBloco(t *testing.T) {
+	doc := docDe(paragrafo(`Viola o art. 999 do Código Civil.`), paragrafo(`De novo, o art. 999 do Código Civil.`))
+	cs, err := conferirCitacoes(t.Context(), nil, doc, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cs) != 1 || cs[0].estado != CitacaoConferir {
+		t.Errorf("citações = %+v, quero uma a conferir", cs)
+	}
+	for i, b := range blocosDeTexto(doc) {
+		if !strings.Contains(textoDoBloco(*b), "art. 999 do Código Civil "+marcaConferir) {
+			t.Errorf("bloco %d sem a marca: %q", i, textoDoBloco(*b))
+		}
+	}
+}

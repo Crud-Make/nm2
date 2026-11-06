@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
 // aplicarPropostas troca os trechos em ordem na versão atual e grava uma versão só, como o salvar; as aceitas são
@@ -39,11 +40,14 @@ func aplicarPropostas(ctx context.Context, tx pgx.Tx, quem Quem, mi db.Minuta, a
 	if err != nil {
 		return 0, 0, err
 	}
+	lote := make([]eventos.Lancamento, 0, len(aceitas))
 	for _, a := range aceitas {
 		dados := daMinuta(mi.ID, mi.ContatoID).ComID("alteracaoId", a.ID)
-		if err := publicar(ctx, tx, mi.TenantID, EventoAlteracaoAceita, a.ID.String(), dados); err != nil {
-			return 0, 0, err
-		}
+		lote = append(lote, eventos.Lancamento{TenantID: mi.TenantID,
+			Evento: eventos.Evento{Nome: EventoAlteracaoAceita, Chave: a.ID.String(), Dados: dados}})
+	}
+	if err := eventos.PublicarLote(ctx, tx, lote); err != nil {
+		return 0, 0, fmt.Errorf("publicar %s: %w", EventoAlteracaoAceita, err)
 	}
 	return len(aceitas), numero, rebasear(ctx, q, mi, blocos, numero)
 }
@@ -74,12 +78,15 @@ func rebasear(ctx context.Context, q *db.Queries, mi db.Minuta, blocos []*No, nu
 	if err != nil {
 		return fmt.Errorf("listar pendentes: %w", err)
 	}
+	var ids []pgtype.UUID
 	for _, a := range resto {
-		if !alteracaoValida(blocos, alteracaoProposta{Paragrafo: int(a.Paragrafo), Antes: a.Antes, Depois: a.Depois}) {
-			continue
+		if alteracaoValida(blocos, alteracaoProposta{Paragrafo: int(a.Paragrafo), Antes: a.Antes, Depois: a.Depois}) {
+			ids = append(ids, a.ID)
 		}
-		if _, err := q.RebasearAlteracao(ctx, db.RebasearAlteracaoParams{TenantID: mi.TenantID, ID: a.ID, VersaoBase: numero}); err != nil {
-			return fmt.Errorf("rebasear alteração: %w", err)
+	}
+	if len(ids) > 0 {
+		if _, err := q.RebasearAlteracoes(ctx, db.RebasearAlteracoesParams{TenantID: mi.TenantID, Ids: ids, VersaoBase: numero}); err != nil {
+			return fmt.Errorf("rebasear alterações: %w", err)
 		}
 	}
 	return vencerAntigas(ctx, q, mi.TenantID, mi.ID, numero)
@@ -93,12 +100,22 @@ func vencerAntigas(ctx context.Context, q *db.Queries, tenant, minutaID pgtype.U
 	return nil
 }
 
-// decidirVarias aceita ou recusa as alterações travadas na transação.
+// decidirVarias aceita ou recusa numa ida as alterações (de uma minuta) travadas na transação; a que não muda, como
+// antes no :one, é pgx.ErrNoRows.
 func decidirVarias(ctx context.Context, q *db.Queries, quem Quem, alts []db.AlteracoesMinutum, estado string) error {
+	if len(alts) == 0 {
+		return nil
+	}
+	ids := make([]pgtype.UUID, 0, len(alts))
 	for _, a := range alts {
-		if _, err := q.DecidirAlteracao(ctx, db.DecidirAlteracaoParams{TenantID: a.TenantID, ID: a.ID, Estado: estado, DecididaPor: quem.UsuarioID}); err != nil {
-			return fmt.Errorf("decidir alteração: %w", err)
-		}
+		ids = append(ids, a.ID)
+	}
+	n, err := q.DecidirAlteracoes(ctx, db.DecidirAlteracoesParams{TenantID: alts[0].TenantID, Ids: ids, Estado: estado, DecididaPor: quem.UsuarioID})
+	if err == nil && n != int64(len(ids)) {
+		err = pgx.ErrNoRows
+	}
+	if err != nil {
+		return fmt.Errorf("decidir alterações: %w", err)
 	}
 	return nil
 }

@@ -62,3 +62,12 @@ func TestExportarPDF_SegundoAoMesmoTempoDa503(t *testing.T) {
 		t.Fatalf("pdf sem sessão = %d, quero 401", r.Code)
 	}
 }
+
+// Segurança: o soffice não herda o ambiente do servidor (chaves, URL do banco); só PATH e o HOME temporário.
+func TestAmbienteSofficeSoPathEHome(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://segredo")
+	env := ambienteSoffice("/tmp/x")
+	if len(env) != 2 || !strings.HasPrefix(env[0], "PATH=") || env[1] != "HOME=/tmp/x" {
+		t.Errorf("ambiente do soffice = %v", env)
+	}
+}
