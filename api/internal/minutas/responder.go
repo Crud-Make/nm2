@@ -20,6 +20,9 @@ const maxTokensChat = 4000
 // motivoRespostaInterno: o erro de banco sobrou depois das tentativas; o advogado manda de novo.
 const motivoRespostaInterno motivoFalha = "Erro interno ao responder; mande a mensagem de novo."
 
+// motivoConversaDescartada: o advogado descartou a conversa antes de a resposta começar; a IA não é chamada.
+const motivoConversaDescartada motivoFalha = "A conversa foi descartada."
+
 // instrucoesChat é a regra do chat: as mesmas regras de citação da redação (spec 019, item 6), sem documento.
 const instrucoesChat = `Você conversa com um advogado brasileiro sobre o caso do cliente dele, usando só o contexto abaixo.
 Regras:
@@ -52,15 +55,10 @@ func (m *Modulo) Responder(ctx context.Context, tenant, minutaID, mensagemID pgt
 	if err != nil {
 		return fmt.Errorf("achar minuta: %w", err)
 	}
-	msgs, err := q.ListarMensagensConversa(ctx, db.ListarMensagensConversaParams{TenantID: tenant, ConversaID: r.ConversaID})
-	if err != nil {
-		return fmt.Errorf("listar mensagens: %w", err)
+	if mi.Estado == EstadoDescartada {
+		return m.falharResposta(ctx, tenant, minutaID, mensagemID, motivoConversaDescartada, ia.Uso{})
 	}
-	c, err := m.montarContexto(ctx, mi)
-	var p ia.Pedido
-	if err == nil {
-		p, err = pedidoChat(c, mi.Tamanho, msgs, mensagemID)
-	}
+	c, p, err := m.prepararChat(ctx, mi, r)
 	if motivo, ok := errors.AsType[motivoFalha](err); ok {
 		return m.falharResposta(ctx, tenant, minutaID, mensagemID, motivo, ia.Uso{})
 	}
@@ -75,6 +73,20 @@ func (m *Modulo) Responder(ctx context.Context, tenant, minutaID, mensagemID pgt
 		return fmt.Errorf("chamar modelo no chat: %w", err)
 	}
 	return m.gravarResposta(ctx, mi, mensagemID, c.anon.devolver(resp.Texto), resp.Uso)
+}
+
+// prepararChat lê a conversa e monta o contexto e a chamada; a falha da tarja ou do contexto vem como motivoFalha.
+func (m *Modulo) prepararChat(ctx context.Context, mi db.Minuta, r db.MensagensConversaMinutum) (contextoGeracao, ia.Pedido, error) {
+	msgs, err := db.New(m.pool).ListarMensagensConversa(ctx, db.ListarMensagensConversaParams{TenantID: mi.TenantID, ConversaID: r.ConversaID})
+	if err != nil {
+		return contextoGeracao{}, ia.Pedido{}, fmt.Errorf("listar mensagens: %w", err)
+	}
+	c, err := m.montarContexto(ctx, mi)
+	if err != nil {
+		return contextoGeracao{}, ia.Pedido{}, err
+	}
+	p, err := pedidoChat(c, mi.Tamanho, msgs, r.ID)
+	return c, p, err
 }
 
 // pedidoChat monta a chamada: o contexto tarjado no sistema, os pares respondidos e a mensagem nova, também tarjados.

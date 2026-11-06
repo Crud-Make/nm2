@@ -2,11 +2,14 @@ package minutas
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
@@ -227,5 +230,57 @@ func TestChatSemDocumento(t *testing.T) {
 	}
 	if n := e.contar(t, `SELECT count(*) FROM conversas_minuta WHERE minuta_id = $1`, m.ID); n != 0 {
 		t.Errorf("conversa sobrou depois de apagar: %d", n)
+	}
+}
+
+// Spec 056-A2: o chat sigiloso de outro advogado não aparece (404 no GET e no POST), como a minuta.
+func TestChatSigilosoAlheio(t *testing.T) {
+	e := novoAmbiente(t)
+	m := e.pedirChat(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2ea040", nil)
+	e.exec(t, "UPDATE minutas SET sigilosa = true, criada_por = NULL WHERE id = $1", m.ID)
+	e.conversa(t, m.ID, "sessao-a", http.StatusNotFound)
+	e.mandar(t, m.ID, "Oi", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2ea041", http.StatusNotFound)
+}
+
+// Spec 056-A2: o erro que sobra na última tentativa do job vira falhou com o motivo; antes disso o River tenta de novo
+// e a resposta segue respondendo.
+func TestRespondedorUltimaTentativa(t *testing.T) {
+	e := novoAmbiente(t, iateste.Falha(errors.New("rede caiu")), iateste.Falha(errors.New("rede caiu")))
+	m := e.pedirChat(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2ea050", nil)
+	resposta := e.conversa(t, m.ID, "sessao-a", http.StatusOK).Mensagens[1]
+	job := func(tentativa int) *river.Job[ResponderArgs] {
+		return &river.Job[ResponderArgs]{JobRow: &rivertype.JobRow{Attempt: tentativa, MaxAttempts: tentativasGerar},
+			Args: ResponderArgs{TenantID: e.a.tenant.String(), MinutaID: m.ID, MensagemID: resposta.ID}}
+	}
+	w := NewRespondedor(e.m)
+	if err := w.Work(t.Context(), job(1)); err == nil {
+		t.Fatal("primeira tentativa engoliu o erro")
+	}
+	if c := e.conversa(t, m.ID, "sessao-a", http.StatusOK); !c.Respondendo {
+		t.Fatalf("saiu de respondendo antes da última tentativa: %+v", c)
+	}
+	if err := w.Work(t.Context(), job(tentativasGerar)); err != nil {
+		t.Fatalf("última tentativa: %v", err)
+	}
+	c := e.conversa(t, m.ID, "sessao-a", http.StatusOK)
+	if f := c.Mensagens[1]; c.Respondendo || f.Estado != MensagemFalhou || f.MotivoFalha != string(motivoRespostaInterno) {
+		t.Fatalf("última tentativa = %+v", c)
+	}
+}
+
+// Spec 056-A2: a conversa descartada antes de a resposta começar não chama a IA nem publica minuta.chat.v1.
+func TestChatDescartadoNaoResponde(t *testing.T) {
+	e := novoAmbiente(t)
+	m := e.pedirChat(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2ea060", nil)
+	if r := e.chamar(t, http.MethodPost, "/v1/minutas/"+m.ID+"/descartar", "sessao-a", ""); r.Code != http.StatusOK {
+		t.Fatalf("descartar = %d", r.Code)
+	}
+	e.responderChat(t, m.ID)
+	c := e.conversa(t, m.ID, "sessao-a", http.StatusOK)
+	if f := c.Mensagens[1]; c.Respondendo || f.Estado != MensagemFalhou || !strings.Contains(f.MotivoFalha, "descartada") {
+		t.Fatalf("resposta da descartada = %+v", c)
+	}
+	if len(e.falso.Pedidos()) != 0 || e.contar(t, `SELECT count(*) FROM eventos WHERE nome = 'minuta.chat.v1' AND tenant_id = $1`, e.a.tenant) != 0 {
+		t.Error("a descartada chamou a IA ou publicou minuta.chat.v1")
 	}
 }
