@@ -54,25 +54,26 @@ type AnexosCliente struct {
 }
 
 type ArquivoMinuta struct {
-	ID          pgtype.UUID
-	TenantID    pgtype.UUID
-	ContatoID   pgtype.UUID
-	Tipo        string
-	NomeArquivo string
-	Mime        string
-	Tamanho     int64
-	Sha256      string
-	Paginas     int32
-	Texto       string
-	Estado      string
-	Motivo      string
-	CriadoPor   pgtype.UUID
-	CriadoEm    pgtype.Timestamptz
-	Sigiloso    bool
-	Origem      pgtype.Text
-	Titulo      pgtype.Text
-	Url         pgtype.Text
-	DuracaoSeg  pgtype.Int4
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	ContatoID         pgtype.UUID
+	Tipo              string
+	NomeArquivo       string
+	Mime              string
+	Tamanho           int64
+	Sha256            string
+	Paginas           int32
+	Texto             string
+	Estado            string
+	Motivo            string
+	CriadoPor         pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	Sigiloso          bool
+	Origem            pgtype.Text
+	Titulo            pgtype.Text
+	Url               pgtype.Text
+	DuracaoSeg        pgtype.Int4
+	PartesTranscritas int32
 }
 
 type ArtigoLegislacao struct {
