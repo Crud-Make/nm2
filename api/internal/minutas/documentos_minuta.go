@@ -32,6 +32,7 @@ func (a *Arquivos) listarDocumentos(w http.ResponseWriter, r *http.Request) {
 			ID: l.ID, ContatoID: contatoID, Tipo: tipoProcesso, NomeArquivo: l.NomeArquivo, Mime: l.Mime,
 			Tamanho: l.Tamanho, Paginas: l.Paginas, Estado: l.Estado, Motivo: l.Motivo, Sigiloso: l.Sigiloso,
 			Origem: l.Origem, Titulo: l.Titulo, Url: l.Url, DuracaoSeg: l.DuracaoSeg, CriadoEm: l.CriadoEm,
+			TextoEscondido: l.TextoEscondido, TrechoEscondido: l.TrechoEscondido,
 		}))
 	}
 	escreverJSONArquivos(w, http.StatusOK, map[string]any{"itens": itens})

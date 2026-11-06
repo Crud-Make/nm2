@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -41,6 +42,8 @@ type Modulo struct {
 	fila     *river.Client[pgx.Tx]
 	// lerArtigos lê o acervo de legislação do producao (LigarLegislacao).
 	lerArtigos LeitorArtigos
+	// pdfEmCurso guarda o tenant com conversão para PDF em andamento: uma por vez por escritório (decisão 023).
+	pdfEmCurso sync.Map
 }
 
 // New recebe o pool de fora porque o main é o dono do ciclo de vida dele; arquivos lê o timbrado do disco.

@@ -14,21 +14,24 @@ import (
 
 // arquivoJSON é o schema ArquivoMinuta do contrato; o texto extraído nunca sai na API.
 type arquivoJSON struct {
-	ID          string    `json:"id"`
-	ContatoID   string    `json:"contatoId,omitempty"`
-	Tipo        string    `json:"tipo"`
-	NomeArquivo string    `json:"nomeArquivo"`
-	Mime        string    `json:"mime"`
-	Tamanho     int64     `json:"tamanho"`
-	Paginas     *int32    `json:"paginas,omitempty"`
-	Estado      string    `json:"estado"`
-	Motivo      string    `json:"motivo,omitempty"`
-	Sigiloso    bool      `json:"sigiloso"`
-	Origem      string    `json:"origem,omitempty"`
-	Titulo      string    `json:"titulo,omitempty"`
-	URL         string    `json:"url,omitempty"`
-	DuracaoSeg  *int32    `json:"duracaoSeg,omitempty"`
-	CriadoEm    time.Time `json:"criadoEm"`
+	ID          string `json:"id"`
+	ContatoID   string `json:"contatoId,omitempty"`
+	Tipo        string `json:"tipo"`
+	NomeArquivo string `json:"nomeArquivo"`
+	Mime        string `json:"mime"`
+	Tamanho     int64  `json:"tamanho"`
+	Paginas     *int32 `json:"paginas,omitempty"`
+	Estado      string `json:"estado"`
+	Motivo      string `json:"motivo,omitempty"`
+	Sigiloso    bool   `json:"sigiloso"`
+	// TextoEscondido e TrechoEscondido: o PDF tinha texto invisível ou dirigido à IA (spec 056, item 24).
+	TextoEscondido  bool      `json:"textoEscondido"`
+	TrechoEscondido string    `json:"trechoEscondido,omitempty"`
+	Origem          string    `json:"origem,omitempty"`
+	Titulo          string    `json:"titulo,omitempty"`
+	URL             string    `json:"url,omitempty"`
+	DuracaoSeg      *int32    `json:"duracaoSeg,omitempty"`
+	CriadoEm        time.Time `json:"criadoEm"`
 }
 
 // paraJSON: páginas só depois da extração; origem, título e url só no documento do processo.
@@ -36,7 +39,7 @@ func paraJSON(a db.ArquivoMinuta) arquivoJSON {
 	j := arquivoJSON{
 		ID: a.ID.String(), Tipo: a.Tipo, NomeArquivo: a.NomeArquivo, Mime: a.Mime, Tamanho: a.Tamanho,
 		Estado: a.Estado, Motivo: a.Motivo, Sigiloso: a.Sigiloso, Origem: a.Origem.String, Titulo: a.Titulo.String,
-		URL: a.Url.String, CriadoEm: a.CriadoEm.Time,
+		URL: a.Url.String, CriadoEm: a.CriadoEm.Time, TextoEscondido: a.TextoEscondido, TrechoEscondido: a.TrechoEscondido.String,
 	}
 	if a.ContatoID.Valid {
 		j.ContatoID = a.ContatoID.String()

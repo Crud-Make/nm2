@@ -18,31 +18,55 @@ import (
 
 // ExportarDocx devolve o .docx da versão atual com o timbrado; fora de pronta dá ErrEstado.
 func (m *Modulo) ExportarDocx(ctx context.Context, q Quem, id pgtype.UUID) ([]byte, error) {
-	tenant := q.TenantID
+	mi, arquivo, comTimbrado, err := m.docxDaVersao(ctx, q, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.registrarExportacao(ctx, q.TenantID, id, mi, formatoDocx, comTimbrado); err != nil {
+		return nil, err
+	}
+	return arquivo, nil
+}
+
+// Formatos do evento minuta.exportada.v1.
+const (
+	formatoDocx = "docx"
+	formatoPDF  = "pdf"
+)
+
+// docxDaVersao monta o .docx da versão atual, o mesmo do download e do PDF; modo chat ou fora de pronta é erro.
+func (m *Modulo) docxDaVersao(ctx context.Context, q Quem, id pgtype.UUID) (Minuta, []byte, bool, error) {
 	mi, err := m.Ver(ctx, q, id)
 	if err != nil {
-		return nil, err
+		return Minuta{}, nil, false, err
 	}
 	if mi.Modo == ModoChat {
-		return nil, ErrSemDocumento
+		return Minuta{}, nil, false, ErrSemDocumento
 	}
 	if mi.Estado != EstadoPronta {
-		return nil, ErrEstado
+		return Minuta{}, nil, false, ErrEstado
 	}
-	arquivo, comTimbrado, err := m.arquivoDocx(ctx, tenant, mi)
-	if err != nil {
-		return nil, err
+	arquivo, comTimbrado, err := m.arquivoDocx(ctx, q.TenantID, mi)
+	return mi, arquivo, comTimbrado, err
+}
+
+// registrarExportacao publica minuta.exportada.v1; a chave é a versão e o formato, para baixar de novo não contar outra.
+func (m *Modulo) registrarExportacao(ctx context.Context, tenant, id pgtype.UUID, mi Minuta, formato string, comTimbrado bool) error {
+	chave := fmt.Sprintf("%s:v%d", id, mi.VersaoAtual)
+	if formato != formatoDocx {
+		chave += ":" + formato
 	}
-	// A chave é a versão: baixar de novo a mesma versão não conta outra exportação.
-	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
-		return publicar(ctx, tx, tenant, EventoExportada, fmt.Sprintf("%s:v%d", id, mi.VersaoAtual), daMinuta(id, contatoDe(mi)))
+	dados := daMinuta(id, contatoDe(mi))
+	dados["formato"] = formato
+	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		return publicar(ctx, tx, tenant, EventoExportada, chave, dados)
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	slog.InfoContext(ctx, string(EventoExportada), "tenant_id", tenant.String(), "minuta_id", id.String(),
-		"versao", mi.VersaoAtual, "com_timbrado", comTimbrado, "aderencia", mi.Aderencia)
-	return arquivo, nil
+		"versao", mi.VersaoAtual, "formato", formato, "com_timbrado", comTimbrado, "aderencia", mi.Aderencia)
+	return nil
 }
 
 // arquivoDocx: o Molde ainda na versão 1 sai do .docx do modelo com as trocas reaplicadas (formatação intacta, sem
@@ -95,20 +119,25 @@ func (m *Modulo) exportarDocxHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	arquivo, err := m.ExportarDocx(r.Context(), quemDe(r), id)
-	switch {
-	case errors.Is(err, ErrModeloSumiu):
-		sessao.Problema(w, http.StatusConflict, "o modelo .docx do Molde nao existe mais")
-		return
-	case errors.Is(err, errDocxNaoAbre):
-		sessao.Problema(w, http.StatusConflict, "o modelo .docx do Molde nao abre")
-		return
-	case err != nil:
-		responderErro(w, r, "exportar docx", err)
+	if err != nil {
+		responderExportacao(w, r, "exportar docx", err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 	w.Header().Set("Content-Disposition", `attachment; filename="minuta-`+id.String()+`.docx"`)
 	if _, err := w.Write(arquivo); err != nil {
 		slog.WarnContext(r.Context(), "minutas: escrever docx", "erro", err)
+	}
+}
+
+// responderExportacao traduz o Molde sem .docx em 409; o resto segue o responderErro.
+func responderExportacao(w http.ResponseWriter, r *http.Request, onde string, err error) {
+	switch {
+	case errors.Is(err, ErrModeloSumiu):
+		sessao.Problema(w, http.StatusConflict, "o modelo .docx do Molde nao existe mais")
+	case errors.Is(err, errDocxNaoAbre):
+		sessao.Problema(w, http.StatusConflict, "o modelo .docx do Molde nao abre")
+	default:
+		responderErro(w, r, onde, err)
 	}
 }

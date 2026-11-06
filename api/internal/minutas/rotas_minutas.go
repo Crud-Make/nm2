@@ -26,7 +26,7 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
 	}
-	return []rota.Rota{
+	rotas := []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/minutas", Handler: proteger(120, m.listarHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/minutas", Handler: limitarCorpo(corpoMaxPedir, proteger(10, m.pedirHTTP))},
 		{Metodo: http.MethodGet, Caminho: "/v1/minutas/{id}", Handler: proteger(120, m.verHTTP)},
@@ -61,6 +61,7 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/lotes/{id}", Handler: proteger(120, m.verLoteHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/lotes/{id}/aprovar-molde", Handler: proteger(30, m.aprovarMoldeHTTP)},
 	}
+	return append(rotas, m.rotasPromptsPDF(proteger)...)
 }
 
 // limitarCorpo recusa com 413 o corpo declarado grande antes da sessão; o MaxBytesReader pega o que mente no tamanho.
