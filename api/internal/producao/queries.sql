@@ -130,6 +130,15 @@ WHERE a.busca @@ q.consulta
 ORDER BY ts_rank_cd(a.busca, q.consulta, 2 | 32) DESC, n.ordem, a.ordem
 LIMIT @limite::int;
 
+-- name: ArtigosEscolhidos :many
+-- Os textos dos artigos escolhidos para o contexto da minuta, pares (norma, numero) paralelos na ordem do pedido; o
+-- mesmo número em mais de uma posição da norma volta uma linha por posição. Par que não está no acervo não volta.
+SELECT n.apelido AS norma, a.numero, a.texto
+FROM unnest(@normas::text[]) WITH ORDINALITY AS p (norma, pos)
+JOIN normas_legislacao n ON n.apelido = p.norma
+JOIN artigos_legislacao a ON a.norma_id = n.id AND a.numero = (@numeros::text[])[p.pos]
+ORDER BY p.pos, a.ordem;
+
 -- name: NormasParaCarregar :many
 SELECT id, apelido, url_fonte FROM normas_legislacao ORDER BY ordem, apelido;
 

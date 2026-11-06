@@ -68,6 +68,47 @@ func (q *Queries) ApagarModelo(ctx context.Context, arg ApagarModeloParams) (int
 	return result.RowsAffected(), nil
 }
 
+const artigosEscolhidos = `-- name: ArtigosEscolhidos :many
+SELECT n.apelido AS norma, a.numero, a.texto
+FROM unnest($1::text[]) WITH ORDINALITY AS p (norma, pos)
+JOIN normas_legislacao n ON n.apelido = p.norma
+JOIN artigos_legislacao a ON a.norma_id = n.id AND a.numero = ($2::text[])[p.pos]
+ORDER BY p.pos, a.ordem
+`
+
+type ArtigosEscolhidosParams struct {
+	Normas  []string
+	Numeros []string
+}
+
+type ArtigosEscolhidosRow struct {
+	Norma  string
+	Numero string
+	Texto  string
+}
+
+// Os textos dos artigos escolhidos para o contexto da minuta, pares (norma, numero) paralelos na ordem do pedido; o
+// mesmo número em mais de uma posição da norma volta uma linha por posição. Par que não está no acervo não volta.
+func (q *Queries) ArtigosEscolhidos(ctx context.Context, arg ArtigosEscolhidosParams) ([]ArtigosEscolhidosRow, error) {
+	rows, err := q.db.Query(ctx, artigosEscolhidos, arg.Normas, arg.Numeros)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ArtigosEscolhidosRow
+	for rows.Next() {
+		var i ArtigosEscolhidosRow
+		if err := rows.Scan(&i.Norma, &i.Numero, &i.Texto); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const buscarArtigos = `-- name: BuscarArtigos :many
 WITH q AS (
     SELECT to_tsquery('portuguese', replace(plainto_tsquery('portuguese', $3::text)::text, ' & ', ' | ')) AS consulta
