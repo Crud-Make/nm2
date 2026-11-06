@@ -13,6 +13,7 @@ const VAZIO: CamposDoPedido = {
   instrucao: "",
   modeloId: "",
   modo: "minuta",
+  perfilId: "",
   opcoes: OPCOES_PADRAO,
 };
 const novaChave = () => crypto.randomUUID();
@@ -32,9 +33,10 @@ function corpoDoPedido(
 ) {
   const modelo = campos.modeloId === "" ? {} : { modeloId: campos.modeloId };
   const daOrigem = origem === undefined ? {} : { origemId: origem.id };
-  const { titulo, instrucao, modo, opcoes } = campos;
+  const { titulo, instrucao, modo, perfilId, opcoes } = campos;
+  const perfil = perfilId === "" || modo === "chat" ? {} : { perfilId };
   const pedido = { contatoId, titulo: titulo.trim(), instrucao, sigilosa, modo, ...opcoes };
-  return { ...pedido, ...modelo, ...daOrigem };
+  return { ...pedido, ...modelo, ...daOrigem, ...perfil };
 }
 
 const camposDaOrigem = (origem?: Minuta): CamposDoPedido =>

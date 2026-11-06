@@ -6,6 +6,7 @@ export const chaves = {
   documentos: (contatoId: string) => ["minutonm", "documentos", contatoId] as const,
   timbrado: ["minutonm", "timbrado"] as const,
   estilo: ["minutonm", "estilo"] as const,
+  perfis: ["minutonm", "perfis"] as const,
   habilidades: ["minutonm", "habilidades"] as const,
   lote: (id: string) => ["minutonm", "lote", id] as const,
   revisoes: ["minutonm", "revisoes"] as const,

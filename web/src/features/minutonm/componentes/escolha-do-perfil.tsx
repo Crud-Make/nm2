@@ -1,0 +1,39 @@
+import { Label } from "@/ui/label";
+
+import { usePerfis } from "../api/perfis";
+
+// seletor Perfil da caixa (minuta e análise; no chat não aparece): "Sem perfil" segue o estilo automático
+export function EscolhaDoPerfil({
+  valor,
+  aoMudar,
+}: {
+  valor: string;
+  aoMudar: (id: string) => void;
+}) {
+  const perfis = usePerfis();
+  return (
+    <div className="space-y-1">
+      <Label htmlFor="perfil-da-minuta">Perfil</Label>
+      <select
+        id="perfil-da-minuta"
+        className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
+        value={valor}
+        disabled={!perfis.isSuccess}
+        onChange={(e) => aoMudar(e.target.value)}
+      >
+        <option value="">
+          {perfis.isPending
+            ? "Lendo os perfis…"
+            : perfis.isError
+              ? "Não foi possível ler os perfis"
+              : "Sem perfil"}
+        </option>
+        {perfis.data?.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.nome}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}

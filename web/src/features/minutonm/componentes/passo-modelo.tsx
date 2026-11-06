@@ -5,6 +5,7 @@ import { Label } from "@/ui/label";
 import { useModelos } from "../api/arquivos";
 import type { Minuta, Modo } from "../api/minutas";
 import { mensagemDoPedido } from "../formatacao";
+import { EscolhaDoPerfil } from "./escolha-do-perfil";
 import { EscolhaDoModo, VeioDe } from "./modo-da-minuta";
 import { EscolhaDaGeracao, opcoesDoModo, type OpcoesDaGeracao } from "./opcoes-da-geracao";
 
@@ -13,6 +14,8 @@ export interface CamposDoPedido {
   instrucao: string;
   modeloId: string;
   modo: Modo;
+  // "" = sem perfil; no chat não vale
+  perfilId: string;
   opcoes: OpcoesDaGeracao;
 }
 
@@ -48,10 +51,7 @@ export function PassoModelo({ origem, campos, aoMudar, pedindo, erro, aoVoltar, 
       }}
     >
       <ModoOuOrigem origem={origem} campos={campos} aoMudar={aoMudar} />
-      <EscolhaDoModelo
-        valor={campos.modeloId}
-        aoMudar={(modeloId) => aoMudar({ ...campos, modeloId })}
-      />
+      <ModeloEPerfil campos={campos} aoMudar={aoMudar} />
       <CampoDoTitulo valor={campos.titulo} aoMudar={(titulo) => aoMudar({ ...campos, titulo })} />
       <CampoDeInstrucao
         valor={campos.instrucao}
@@ -89,8 +89,33 @@ function ModoOuOrigem({ origem, campos, aoMudar }: Pick<Props, "origem" | "campo
   return (
     <EscolhaDoModo
       valor={campos.modo}
-      aoMudar={(modo) => aoMudar({ ...campos, modo, opcoes: opcoesDoModo(modo) })}
+      aoMudar={(modo) =>
+        aoMudar({
+          ...campos,
+          modo,
+          opcoes: opcoesDoModo(modo),
+          perfilId: modo === "chat" ? "" : campos.perfilId,
+        })
+      }
     />
+  );
+}
+
+// o perfil vale para minuta e análise; no chat não aparece
+function ModeloEPerfil({ campos, aoMudar }: Pick<Props, "campos" | "aoMudar">) {
+  return (
+    <>
+      <EscolhaDoModelo
+        valor={campos.modeloId}
+        aoMudar={(modeloId) => aoMudar({ ...campos, modeloId })}
+      />
+      {campos.modo !== "chat" && (
+        <EscolhaDoPerfil
+          valor={campos.perfilId}
+          aoMudar={(perfilId) => aoMudar({ ...campos, perfilId })}
+        />
+      )}
+    </>
   );
 }
 

@@ -1,4 +1,4 @@
-import { modoDe } from "../../formatacao";
+import { modoDe, textoDoEstilo } from "../../formatacao";
 import type { Minuta } from "../api/minuta";
 
 type Etapa = NonNullable<Minuta["etapa"]>;
@@ -32,13 +32,13 @@ export function EtapaDaGeracao({ minuta }: { minuta: Pick<Minuta, "modo" | "etap
   );
 }
 
-// o que entrou na geração: estilo do advogado e as orientações aplicadas
+// o que entrou na geração: estilo ou perfil do advogado e as orientações aplicadas
 export function SobreAGeracao({ minuta }: { minuta: Minuta }) {
   const habilidades = minuta.habilidades ?? [];
+  const estilo = textoDoEstilo(minuta);
   return (
     <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-muted-foreground">
-      {minuta.estilo === "proprio" && <span>Estilo: seu</span>}
-      {minuta.estilo === "neutro" && <span>Estilo neutro (envie 3 peças suas)</span>}
+      {estilo !== undefined && <span>{estilo}</span>}
       {habilidades.length > 0 && (
         <span>
           Orientações usadas:{" "}
