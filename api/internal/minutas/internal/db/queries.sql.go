@@ -163,7 +163,7 @@ func (q *Queries) AcharMensagem(ctx context.Context, arg AcharMensagemParams) (M
 }
 
 const acharMinuta = `-- name: AcharMinuta :one
-SELECT id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, esforco, tamanho, planejamento, roteiro, roteiro_versao, roteiro_aprovado_em, modo, origem_id, perfil_id, aderencia, molde_alteracoes FROM minutas WHERE tenant_id = $1 AND id = $2
+SELECT id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, esforco, tamanho, planejamento, roteiro, roteiro_versao, roteiro_aprovado_em, modo, origem_id, perfil_id, aderencia, molde_alteracoes, artigos, pesquisa_web, pesquisa_web_indisponivel, fontes FROM minutas WHERE tenant_id = $1 AND id = $2
 `
 
 type AcharMinutaParams struct {
@@ -209,12 +209,16 @@ func (q *Queries) AcharMinuta(ctx context.Context, arg AcharMinutaParams) (Minut
 		&i.PerfilID,
 		&i.Aderencia,
 		&i.MoldeAlteracoes,
+		&i.Artigos,
+		&i.PesquisaWeb,
+		&i.PesquisaWebIndisponivel,
+		&i.Fontes,
 	)
 	return i, err
 }
 
 const acharMinutaPorChave = `-- name: AcharMinutaPorChave :one
-SELECT id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, esforco, tamanho, planejamento, roteiro, roteiro_versao, roteiro_aprovado_em, modo, origem_id, perfil_id, aderencia, molde_alteracoes FROM minutas WHERE tenant_id = $1 AND chave_idempotencia = $2
+SELECT id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, esforco, tamanho, planejamento, roteiro, roteiro_versao, roteiro_aprovado_em, modo, origem_id, perfil_id, aderencia, molde_alteracoes, artigos, pesquisa_web, pesquisa_web_indisponivel, fontes FROM minutas WHERE tenant_id = $1 AND chave_idempotencia = $2
 `
 
 type AcharMinutaPorChaveParams struct {
@@ -261,6 +265,10 @@ func (q *Queries) AcharMinutaPorChave(ctx context.Context, arg AcharMinutaPorCha
 		&i.PerfilID,
 		&i.Aderencia,
 		&i.MoldeAlteracoes,
+		&i.Artigos,
+		&i.PesquisaWeb,
+		&i.PesquisaWebIndisponivel,
+		&i.Fontes,
 	)
 	return i, err
 }
@@ -604,11 +612,11 @@ const aprovarRoteiro = `-- name: AprovarRoteiro :one
 WITH aprovada AS (
     UPDATE minutas u SET estado = 'gerando', roteiro_aprovado_em = now(), atualizada_em = now()
     WHERE u.tenant_id = $1 AND u.id = $2 AND u.estado = 'aguardando_roteiro' AND u.roteiro_versao = $3
-    RETURNING u.id, u.tenant_id, u.contato_id, u.modelo_id, u.titulo, u.instrucao, u.documento_ids, u.estado, u.motivo_falha, u.chave_idempotencia, u.versao_atual, u.tokens_entrada, u.tokens_saida, u.custo_centavos, u.criada_por, u.criada_em, u.atualizada_em, u.etapa, u.estilo, u.habilidade_ids, u.lote_id, u.usou_orientacao_modelo, u.sigilosa, u.esforco, u.tamanho, u.planejamento, u.roteiro, u.roteiro_versao, u.roteiro_aprovado_em, u.modo, u.origem_id, u.perfil_id, u.aderencia, u.molde_alteracoes
+    RETURNING u.id, u.tenant_id, u.contato_id, u.modelo_id, u.titulo, u.instrucao, u.documento_ids, u.estado, u.motivo_falha, u.chave_idempotencia, u.versao_atual, u.tokens_entrada, u.tokens_saida, u.custo_centavos, u.criada_por, u.criada_em, u.atualizada_em, u.etapa, u.estilo, u.habilidade_ids, u.lote_id, u.usou_orientacao_modelo, u.sigilosa, u.esforco, u.tamanho, u.planejamento, u.roteiro, u.roteiro_versao, u.roteiro_aprovado_em, u.modo, u.origem_id, u.perfil_id, u.aderencia, u.molde_alteracoes, u.artigos, u.pesquisa_web, u.pesquisa_web_indisponivel, u.fontes
 )
-SELECT aprovada.id, aprovada.tenant_id, aprovada.contato_id, aprovada.modelo_id, aprovada.titulo, aprovada.instrucao, aprovada.documento_ids, aprovada.estado, aprovada.motivo_falha, aprovada.chave_idempotencia, aprovada.versao_atual, aprovada.tokens_entrada, aprovada.tokens_saida, aprovada.custo_centavos, aprovada.criada_por, aprovada.criada_em, aprovada.atualizada_em, aprovada.etapa, aprovada.estilo, aprovada.habilidade_ids, aprovada.lote_id, aprovada.usou_orientacao_modelo, aprovada.sigilosa, aprovada.esforco, aprovada.tamanho, aprovada.planejamento, aprovada.roteiro, aprovada.roteiro_versao, aprovada.roteiro_aprovado_em, aprovada.modo, aprovada.origem_id, aprovada.perfil_id, aprovada.aderencia, aprovada.molde_alteracoes, true AS aprovada_agora FROM aprovada
+SELECT aprovada.id, aprovada.tenant_id, aprovada.contato_id, aprovada.modelo_id, aprovada.titulo, aprovada.instrucao, aprovada.documento_ids, aprovada.estado, aprovada.motivo_falha, aprovada.chave_idempotencia, aprovada.versao_atual, aprovada.tokens_entrada, aprovada.tokens_saida, aprovada.custo_centavos, aprovada.criada_por, aprovada.criada_em, aprovada.atualizada_em, aprovada.etapa, aprovada.estilo, aprovada.habilidade_ids, aprovada.lote_id, aprovada.usou_orientacao_modelo, aprovada.sigilosa, aprovada.esforco, aprovada.tamanho, aprovada.planejamento, aprovada.roteiro, aprovada.roteiro_versao, aprovada.roteiro_aprovado_em, aprovada.modo, aprovada.origem_id, aprovada.perfil_id, aprovada.aderencia, aprovada.molde_alteracoes, aprovada.artigos, aprovada.pesquisa_web, aprovada.pesquisa_web_indisponivel, aprovada.fontes, true AS aprovada_agora FROM aprovada
 UNION ALL
-SELECT m.id, m.tenant_id, m.contato_id, m.modelo_id, m.titulo, m.instrucao, m.documento_ids, m.estado, m.motivo_falha, m.chave_idempotencia, m.versao_atual, m.tokens_entrada, m.tokens_saida, m.custo_centavos, m.criada_por, m.criada_em, m.atualizada_em, m.etapa, m.estilo, m.habilidade_ids, m.lote_id, m.usou_orientacao_modelo, m.sigilosa, m.esforco, m.tamanho, m.planejamento, m.roteiro, m.roteiro_versao, m.roteiro_aprovado_em, m.modo, m.origem_id, m.perfil_id, m.aderencia, m.molde_alteracoes, false AS aprovada_agora FROM minutas m
+SELECT m.id, m.tenant_id, m.contato_id, m.modelo_id, m.titulo, m.instrucao, m.documento_ids, m.estado, m.motivo_falha, m.chave_idempotencia, m.versao_atual, m.tokens_entrada, m.tokens_saida, m.custo_centavos, m.criada_por, m.criada_em, m.atualizada_em, m.etapa, m.estilo, m.habilidade_ids, m.lote_id, m.usou_orientacao_modelo, m.sigilosa, m.esforco, m.tamanho, m.planejamento, m.roteiro, m.roteiro_versao, m.roteiro_aprovado_em, m.modo, m.origem_id, m.perfil_id, m.aderencia, m.molde_alteracoes, m.artigos, m.pesquisa_web, m.pesquisa_web_indisponivel, m.fontes, false AS aprovada_agora FROM minutas m
 WHERE m.tenant_id = $1 AND m.id = $2 AND m.roteiro_aprovado_em IS NOT NULL AND m.roteiro_versao = $3
   AND NOT EXISTS (SELECT 1 FROM aprovada)
 `
@@ -620,41 +628,45 @@ type AprovarRoteiroParams struct {
 }
 
 type AprovarRoteiroRow struct {
-	ID                   pgtype.UUID
-	TenantID             pgtype.UUID
-	ContatoID            pgtype.UUID
-	ModeloID             pgtype.UUID
-	Titulo               string
-	Instrucao            string
-	DocumentoIds         []pgtype.UUID
-	Estado               string
-	MotivoFalha          string
-	ChaveIdempotencia    pgtype.UUID
-	VersaoAtual          int32
-	TokensEntrada        int32
-	TokensSaida          int32
-	CustoCentavos        pgtype.Numeric
-	CriadaPor            pgtype.UUID
-	CriadaEm             pgtype.Timestamptz
-	AtualizadaEm         pgtype.Timestamptz
-	Etapa                pgtype.Text
-	Estilo               pgtype.Text
-	HabilidadeIds        []pgtype.UUID
-	LoteID               pgtype.UUID
-	UsouOrientacaoModelo bool
-	Sigilosa             bool
-	Esforco              string
-	Tamanho              string
-	Planejamento         string
-	Roteiro              []byte
-	RoteiroVersao        int32
-	RoteiroAprovadoEm    pgtype.Timestamptz
-	Modo                 string
-	OrigemID             pgtype.UUID
-	PerfilID             pgtype.UUID
-	Aderencia            string
-	MoldeAlteracoes      []byte
-	AprovadaAgora        bool
+	ID                      pgtype.UUID
+	TenantID                pgtype.UUID
+	ContatoID               pgtype.UUID
+	ModeloID                pgtype.UUID
+	Titulo                  string
+	Instrucao               string
+	DocumentoIds            []pgtype.UUID
+	Estado                  string
+	MotivoFalha             string
+	ChaveIdempotencia       pgtype.UUID
+	VersaoAtual             int32
+	TokensEntrada           int32
+	TokensSaida             int32
+	CustoCentavos           pgtype.Numeric
+	CriadaPor               pgtype.UUID
+	CriadaEm                pgtype.Timestamptz
+	AtualizadaEm            pgtype.Timestamptz
+	Etapa                   pgtype.Text
+	Estilo                  pgtype.Text
+	HabilidadeIds           []pgtype.UUID
+	LoteID                  pgtype.UUID
+	UsouOrientacaoModelo    bool
+	Sigilosa                bool
+	Esforco                 string
+	Tamanho                 string
+	Planejamento            string
+	Roteiro                 []byte
+	RoteiroVersao           int32
+	RoteiroAprovadoEm       pgtype.Timestamptz
+	Modo                    string
+	OrigemID                pgtype.UUID
+	PerfilID                pgtype.UUID
+	Aderencia               string
+	MoldeAlteracoes         []byte
+	Artigos                 []byte
+	PesquisaWeb             bool
+	PesquisaWebIndisponivel bool
+	Fontes                  []byte
+	AprovadaAgora           bool
 }
 
 // aguardando_roteiro -> gerando com a versão vista; aprovada_agora = true só na primeira vez (o back enfileira a redação
@@ -698,6 +710,10 @@ func (q *Queries) AprovarRoteiro(ctx context.Context, arg AprovarRoteiroParams) 
 		&i.PerfilID,
 		&i.Aderencia,
 		&i.MoldeAlteracoes,
+		&i.Artigos,
+		&i.PesquisaWeb,
+		&i.PesquisaWebIndisponivel,
+		&i.Fontes,
 		&i.AprovadaAgora,
 	)
 	return i, err
@@ -1022,14 +1038,15 @@ WITH docs AS (
     FOR SHARE
 ), resumo AS (SELECT count(*) AS achados, coalesce(bool_or(sigiloso), false) AS algum_sigiloso FROM docs)
 INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por,
-    lote_id, sigilosa, esforco, tamanho, planejamento, modo, origem_id, perfil_id, aderencia, estado)
+    lote_id, sigilosa, esforco, tamanho, planejamento, modo, origem_id, perfil_id, aderencia, artigos, pesquisa_web, estado)
 SELECT $1, $2, $3, $4, $5, $6::uuid[], $7,
     $8, $9, $10::boolean OR resumo.algum_sigiloso, $11, $12, $13,
-    $14, $15, $16, $17, CASE WHEN $14 = 'chat' THEN 'pronta' ELSE 'gerando' END
+    $14, $15, $16, $17, $18,
+    $19, CASE WHEN $14 = 'chat' THEN 'pronta' ELSE 'gerando' END
 FROM resumo
 WHERE resumo.achados = (SELECT count(DISTINCT d) FROM unnest($6::uuid[]) AS d)
 ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
-RETURNING id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, esforco, tamanho, planejamento, roteiro, roteiro_versao, roteiro_aprovado_em, modo, origem_id, perfil_id, aderencia, molde_alteracoes, (xmax = 0)::boolean AS criada
+RETURNING id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, esforco, tamanho, planejamento, roteiro, roteiro_versao, roteiro_aprovado_em, modo, origem_id, perfil_id, aderencia, molde_alteracoes, artigos, pesquisa_web, pesquisa_web_indisponivel, fontes, (xmax = 0)::boolean AS criada
 `
 
 type CriarMinutaParams struct {
@@ -1050,44 +1067,50 @@ type CriarMinutaParams struct {
 	OrigemID          pgtype.UUID
 	PerfilID          pgtype.UUID
 	Aderencia         string
+	Artigos           []byte
+	PesquisaWeb       bool
 }
 
 type CriarMinutaRow struct {
-	ID                   pgtype.UUID
-	TenantID             pgtype.UUID
-	ContatoID            pgtype.UUID
-	ModeloID             pgtype.UUID
-	Titulo               string
-	Instrucao            string
-	DocumentoIds         []pgtype.UUID
-	Estado               string
-	MotivoFalha          string
-	ChaveIdempotencia    pgtype.UUID
-	VersaoAtual          int32
-	TokensEntrada        int32
-	TokensSaida          int32
-	CustoCentavos        pgtype.Numeric
-	CriadaPor            pgtype.UUID
-	CriadaEm             pgtype.Timestamptz
-	AtualizadaEm         pgtype.Timestamptz
-	Etapa                pgtype.Text
-	Estilo               pgtype.Text
-	HabilidadeIds        []pgtype.UUID
-	LoteID               pgtype.UUID
-	UsouOrientacaoModelo bool
-	Sigilosa             bool
-	Esforco              string
-	Tamanho              string
-	Planejamento         string
-	Roteiro              []byte
-	RoteiroVersao        int32
-	RoteiroAprovadoEm    pgtype.Timestamptz
-	Modo                 string
-	OrigemID             pgtype.UUID
-	PerfilID             pgtype.UUID
-	Aderencia            string
-	MoldeAlteracoes      []byte
-	Criada               bool
+	ID                      pgtype.UUID
+	TenantID                pgtype.UUID
+	ContatoID               pgtype.UUID
+	ModeloID                pgtype.UUID
+	Titulo                  string
+	Instrucao               string
+	DocumentoIds            []pgtype.UUID
+	Estado                  string
+	MotivoFalha             string
+	ChaveIdempotencia       pgtype.UUID
+	VersaoAtual             int32
+	TokensEntrada           int32
+	TokensSaida             int32
+	CustoCentavos           pgtype.Numeric
+	CriadaPor               pgtype.UUID
+	CriadaEm                pgtype.Timestamptz
+	AtualizadaEm            pgtype.Timestamptz
+	Etapa                   pgtype.Text
+	Estilo                  pgtype.Text
+	HabilidadeIds           []pgtype.UUID
+	LoteID                  pgtype.UUID
+	UsouOrientacaoModelo    bool
+	Sigilosa                bool
+	Esforco                 string
+	Tamanho                 string
+	Planejamento            string
+	Roteiro                 []byte
+	RoteiroVersao           int32
+	RoteiroAprovadoEm       pgtype.Timestamptz
+	Modo                    string
+	OrigemID                pgtype.UUID
+	PerfilID                pgtype.UUID
+	Aderencia               string
+	MoldeAlteracoes         []byte
+	Artigos                 []byte
+	PesquisaWeb             bool
+	PesquisaWebIndisponivel bool
+	Fontes                  []byte
+	Criada                  bool
 }
 
 // Mesma chave de idempotência devolve a minuta que já existe; criada indica se nasceu agora.
@@ -1096,6 +1119,7 @@ type CriarMinutaRow struct {
 // sigilosa: pedida pelo advogado ou, sozinha, quando algum documento escolhido é sigiloso.
 // Chat nasce pronta, sem versão (a conversa não tem documento); os outros modos nascem gerando.
 // Perfil apagado entre a conferência e o INSERT: 23503 em minutas_perfil_fk.
+// artigos: a lista {norma, numero} que o back já conferiu no acervo, ou nulo sem legislação escolhida.
 func (q *Queries) CriarMinuta(ctx context.Context, arg CriarMinutaParams) (CriarMinutaRow, error) {
 	row := q.db.QueryRow(ctx, criarMinuta,
 		arg.TenantID,
@@ -1115,6 +1139,8 @@ func (q *Queries) CriarMinuta(ctx context.Context, arg CriarMinutaParams) (Criar
 		arg.OrigemID,
 		arg.PerfilID,
 		arg.Aderencia,
+		arg.Artigos,
+		arg.PesquisaWeb,
 	)
 	var i CriarMinutaRow
 	err := row.Scan(
@@ -1152,6 +1178,10 @@ func (q *Queries) CriarMinuta(ctx context.Context, arg CriarMinutaParams) (Criar
 		&i.PerfilID,
 		&i.Aderencia,
 		&i.MoldeAlteracoes,
+		&i.Artigos,
+		&i.PesquisaWeb,
+		&i.PesquisaWebIndisponivel,
+		&i.Fontes,
 		&i.Criada,
 	)
 	return i, err
@@ -1560,7 +1590,7 @@ func (q *Queries) EditarPerfilEscrita(ctx context.Context, arg EditarPerfilEscri
 const editarRoteiro = `-- name: EditarRoteiro :one
 UPDATE minutas SET roteiro = $1, roteiro_versao = roteiro_versao + 1, atualizada_em = now()
 WHERE tenant_id = $2 AND id = $3 AND estado = 'aguardando_roteiro' AND roteiro_versao = $4
-RETURNING id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, esforco, tamanho, planejamento, roteiro, roteiro_versao, roteiro_aprovado_em, modo, origem_id, perfil_id, aderencia, molde_alteracoes
+RETURNING id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, esforco, tamanho, planejamento, roteiro, roteiro_versao, roteiro_aprovado_em, modo, origem_id, perfil_id, aderencia, molde_alteracoes, artigos, pesquisa_web, pesquisa_web_indisponivel, fontes
 `
 
 type EditarRoteiroParams struct {
@@ -1615,6 +1645,10 @@ func (q *Queries) EditarRoteiro(ctx context.Context, arg EditarRoteiroParams) (M
 		&i.PerfilID,
 		&i.Aderencia,
 		&i.MoldeAlteracoes,
+		&i.Artigos,
+		&i.PesquisaWeb,
+		&i.PesquisaWebIndisponivel,
+		&i.Fontes,
 	)
 	return i, err
 }
@@ -1793,6 +1827,34 @@ func (q *Queries) GravarInsumosMinuta(ctx context.Context, arg GravarInsumosMinu
 		arg.Estilo,
 		arg.HabilidadeIds,
 		arg.UsouOrientacaoModelo,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const gravarPesquisaWeb = `-- name: GravarPesquisaWeb :execrows
+UPDATE minutas SET fontes = $1, pesquisa_web_indisponivel = $2, atualizada_em = now()
+WHERE tenant_id = $3 AND id = $4 AND estado = 'gerando' AND pesquisa_web
+`
+
+type GravarPesquisaWebParams struct {
+	Fontes                  []byte
+	PesquisaWebIndisponivel bool
+	TenantID                pgtype.UUID
+	ID                      pgtype.UUID
+}
+
+// Pesquisa web: as fontes citadas pela redação (lista {url, titulo, trecho}, sem url repetida) e se a busca ficou
+// indisponível, na mesma transação e antes de ConcluirMinuta. Sem linha: não pediu pesquisa web ou não estava gerando
+// (o job rodou de novo ou a minuta foi descartada).
+func (q *Queries) GravarPesquisaWeb(ctx context.Context, arg GravarPesquisaWebParams) (int64, error) {
+	result, err := q.db.Exec(ctx, gravarPesquisaWeb,
+		arg.Fontes,
+		arg.PesquisaWebIndisponivel,
 		arg.TenantID,
 		arg.ID,
 	)
@@ -2224,7 +2286,7 @@ func (q *Queries) ListarMensagensConversa(ctx context.Context, arg ListarMensage
 }
 
 const listarMinutas = `-- name: ListarMinutas :many
-SELECT id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, esforco, tamanho, planejamento, roteiro, roteiro_versao, roteiro_aprovado_em, modo, origem_id, perfil_id, aderencia, molde_alteracoes FROM minutas
+SELECT id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, esforco, tamanho, planejamento, roteiro, roteiro_versao, roteiro_aprovado_em, modo, origem_id, perfil_id, aderencia, molde_alteracoes, artigos, pesquisa_web, pesquisa_web_indisponivel, fontes FROM minutas
 WHERE tenant_id = $1
   AND (NOT sigilosa OR $2::boolean OR criada_por = $3::uuid)
   AND ($4::timestamptz IS NULL OR (criada_em, id) < ($4, $5::uuid))
@@ -2292,6 +2354,10 @@ func (q *Queries) ListarMinutas(ctx context.Context, arg ListarMinutasParams) ([
 			&i.PerfilID,
 			&i.Aderencia,
 			&i.MoldeAlteracoes,
+			&i.Artigos,
+			&i.PesquisaWeb,
+			&i.PesquisaWebIndisponivel,
+			&i.Fontes,
 		); err != nil {
 			return nil, err
 		}
@@ -2304,7 +2370,7 @@ func (q *Queries) ListarMinutas(ctx context.Context, arg ListarMinutasParams) ([
 }
 
 const listarMinutasContato = `-- name: ListarMinutasContato :many
-SELECT id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, esforco, tamanho, planejamento, roteiro, roteiro_versao, roteiro_aprovado_em, modo, origem_id, perfil_id, aderencia, molde_alteracoes FROM minutas
+SELECT id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, esforco, tamanho, planejamento, roteiro, roteiro_versao, roteiro_aprovado_em, modo, origem_id, perfil_id, aderencia, molde_alteracoes, artigos, pesquisa_web, pesquisa_web_indisponivel, fontes FROM minutas
 WHERE tenant_id = $1 AND contato_id = $2
   AND (NOT sigilosa OR $3::boolean OR criada_por = $4::uuid)
   AND ($5::timestamptz IS NULL OR (criada_em, id) < ($5, $6::uuid))
@@ -2376,6 +2442,10 @@ func (q *Queries) ListarMinutasContato(ctx context.Context, arg ListarMinutasCon
 			&i.PerfilID,
 			&i.Aderencia,
 			&i.MoldeAlteracoes,
+			&i.Artigos,
+			&i.PesquisaWeb,
+			&i.PesquisaWebIndisponivel,
+			&i.Fontes,
 		); err != nil {
 			return nil, err
 		}
@@ -2388,7 +2458,7 @@ func (q *Queries) ListarMinutasContato(ctx context.Context, arg ListarMinutasCon
 }
 
 const listarMinutasLote = `-- name: ListarMinutasLote :many
-SELECT m.id, m.tenant_id, m.contato_id, m.modelo_id, m.titulo, m.instrucao, m.documento_ids, m.estado, m.motivo_falha, m.chave_idempotencia, m.versao_atual, m.tokens_entrada, m.tokens_saida, m.custo_centavos, m.criada_por, m.criada_em, m.atualizada_em, m.etapa, m.estilo, m.habilidade_ids, m.lote_id, m.usou_orientacao_modelo, m.sigilosa, m.esforco, m.tamanho, m.planejamento, m.roteiro, m.roteiro_versao, m.roteiro_aprovado_em, m.modo, m.origem_id, m.perfil_id, m.aderencia, m.molde_alteracoes FROM minutas m
+SELECT m.id, m.tenant_id, m.contato_id, m.modelo_id, m.titulo, m.instrucao, m.documento_ids, m.estado, m.motivo_falha, m.chave_idempotencia, m.versao_atual, m.tokens_entrada, m.tokens_saida, m.custo_centavos, m.criada_por, m.criada_em, m.atualizada_em, m.etapa, m.estilo, m.habilidade_ids, m.lote_id, m.usou_orientacao_modelo, m.sigilosa, m.esforco, m.tamanho, m.planejamento, m.roteiro, m.roteiro_versao, m.roteiro_aprovado_em, m.modo, m.origem_id, m.perfil_id, m.aderencia, m.molde_alteracoes, m.artigos, m.pesquisa_web, m.pesquisa_web_indisponivel, m.fontes FROM minutas m
 JOIN lotes_minuta l ON l.tenant_id = m.tenant_id AND l.id = m.lote_id
 WHERE m.tenant_id = $1 AND m.lote_id = $2
 ORDER BY (m.id = l.molde_minuta_id) DESC, m.criada_em, m.id
@@ -2444,6 +2514,10 @@ func (q *Queries) ListarMinutasLote(ctx context.Context, arg ListarMinutasLotePa
 			&i.PerfilID,
 			&i.Aderencia,
 			&i.MoldeAlteracoes,
+			&i.Artigos,
+			&i.PesquisaWeb,
+			&i.PesquisaWebIndisponivel,
+			&i.Fontes,
 		); err != nil {
 			return nil, err
 		}
@@ -3116,7 +3190,7 @@ func (q *Queries) ResponderMensagem(ctx context.Context, arg ResponderMensagemPa
 const retomarMinuta = `-- name: RetomarMinuta :one
 UPDATE minutas SET estado = 'gerando', motivo_falha = '', atualizada_em = now()
 WHERE tenant_id = $1 AND id = $2 AND estado = 'falhou'
-RETURNING id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, esforco, tamanho, planejamento, roteiro, roteiro_versao, roteiro_aprovado_em, modo, origem_id, perfil_id, aderencia, molde_alteracoes
+RETURNING id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, esforco, tamanho, planejamento, roteiro, roteiro_versao, roteiro_aprovado_em, modo, origem_id, perfil_id, aderencia, molde_alteracoes, artigos, pesquisa_web, pesquisa_web_indisponivel, fontes
 `
 
 type RetomarMinutaParams struct {
@@ -3163,6 +3237,10 @@ func (q *Queries) RetomarMinuta(ctx context.Context, arg RetomarMinutaParams) (M
 		&i.PerfilID,
 		&i.Aderencia,
 		&i.MoldeAlteracoes,
+		&i.Artigos,
+		&i.PesquisaWeb,
+		&i.PesquisaWebIndisponivel,
+		&i.Fontes,
 	)
 	return i, err
 }
