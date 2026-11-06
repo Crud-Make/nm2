@@ -2,7 +2,7 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useDocumentos, type DocumentoDoProcesso } from "../api/arquivos";
-import { ESTADOS_DO_DOCUMENTO } from "../formatacao";
+import { estadoDoDocumento } from "../formatacao";
 
 interface Props {
   contatoId: string;
@@ -88,7 +88,7 @@ function Marcaveis({ documentos, marcados, aoMudar }: PropsMarcaveis) {
           {d.titulo ?? d.nomeArquivo}
           {d.sigiloso === true && <span className="text-muted-foreground">· sigiloso</span>}
           {d.estado !== "pronto" && (
-            <span className="text-muted-foreground">· {ESTADOS_DO_DOCUMENTO[d.estado]}</span>
+            <span className="text-muted-foreground">· {estadoDoDocumento(d)}</span>
           )}
         </label>
       ))}

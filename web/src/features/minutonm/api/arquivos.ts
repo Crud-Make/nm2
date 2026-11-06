@@ -87,6 +87,28 @@ export function useSubirDocumento(contatoId: string) {
   });
 }
 
+// áudio ou vídeo vai como o PDF (multipart) e volta em extraindo: a transcrição roda em segundo plano
+export function useEnviarMidia(contatoId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ arquivo, titulo }: { arquivo: File; titulo: string }) =>
+      exigirComDetalhe(
+        await cliente.POST("/v1/contatos/{id}/documentos-minuta/midia", {
+          params: { path: { id: contatoId } },
+          body: titulo === "" ? { arquivo } : { arquivo, titulo },
+          bodySerializer: (corpo) =>
+            formulario(
+              corpo.titulo === undefined
+                ? { arquivo: corpo.arquivo }
+                : { arquivo: corpo.arquivo, titulo: corpo.titulo },
+            ),
+        }),
+        "enviar áudio ou vídeo",
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
+  });
+}
+
 interface TextoColado {
   titulo: string;
   texto: string;
@@ -153,7 +175,7 @@ export function useTrocarTimbrado() {
   });
 }
 
-// o advogado marca o documento do processo (PDF, texto ou link) como sigiloso (segredo de justiça)
+// o advogado marca o documento do processo (PDF, texto, link, áudio ou vídeo) como sigiloso (segredo de justiça)
 export function useMarcarSigilo(contatoId: string) {
   const queryClient = useQueryClient();
   return useMutation({
