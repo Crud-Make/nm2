@@ -153,7 +153,7 @@ export function useTrocarTimbrado() {
   });
 }
 
-// o advogado marca o PDF do processo como sigiloso (segredo de justiça)
+// o advogado marca o documento do processo (PDF, texto ou link) como sigiloso (segredo de justiça)
 export function useMarcarSigilo(contatoId: string) {
   const queryClient = useQueryClient();
   return useMutation({
