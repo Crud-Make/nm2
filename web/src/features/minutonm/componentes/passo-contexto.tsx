@@ -2,7 +2,9 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useDocumentos, type DocumentoDoProcesso } from "../api/arquivos";
+import type { ArtigoEscolhido } from "../api/legislacao";
 import { estadoDoDocumento } from "../formatacao";
+import { LegislacaoDoPedido } from "./legislacao-do-pedido";
 
 interface Props {
   contatoId: string;
@@ -13,8 +15,13 @@ interface Props {
   aoSeguir: () => void;
 }
 
-// ficha e resumo da conversa entram sozinhos; aqui o advogado só escolhe os documentos prontos (PDF, texto ou link)
-export function PassoContexto({ aoSeguir, ...props }: Props) {
+interface PropsDoPasso extends Props {
+  artigos: ArtigoEscolhido[];
+  aoMudarArtigos: (artigos: ArtigoEscolhido[]) => void;
+}
+
+// ficha e resumo da conversa entram sozinhos; aqui o advogado escolhe os documentos prontos e a legislação
+export function PassoContexto({ aoSeguir, artigos, aoMudarArtigos, ...props }: PropsDoPasso) {
   return (
     <div className="space-y-3">
       <p className="text-sm">
@@ -22,6 +29,7 @@ export function PassoContexto({ aoSeguir, ...props }: Props) {
         processo que a peça deve usar.
       </p>
       <Documentos {...props} />
+      <LegislacaoDoPedido escolhidos={artigos} aoMudar={aoMudarArtigos} />
       <Button onClick={aoSeguir}>Seguir para o modelo</Button>
     </div>
   );

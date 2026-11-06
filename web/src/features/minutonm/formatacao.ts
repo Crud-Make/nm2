@@ -83,9 +83,25 @@ function mensagemDaAderencia(erro: unknown): string | undefined {
   return undefined;
 }
 
+const ARTIGO_FORA = "artigo fora do acervo: ";
+
+// 422 da legislação e da pesquisa web (spec 056-C3): o título diz o primeiro artigo que faltou
+function mensagemDaLegislacao(erro: unknown): string | undefined {
+  const titulo = tituloDe(erro);
+  if (titulo?.startsWith(ARTIGO_FORA) === true)
+    return `${titulo.slice(ARTIGO_FORA.length)} não está no acervo de legislação. Tire-o do contexto e peça de novo.`;
+  if (titulo === "pesquisa web não se aplica ao chat nem ao Molde")
+    return "A pesquisa na web vale só na minuta e na análise, fora do Molde.";
+  if (titulo === "artigos de legislação não se aplicam ao Molde")
+    return "O Molde não usa legislação. Tire os artigos do contexto ou escolha outra aderência.";
+  return undefined;
+}
+
 // erro do POST /v1/minutas: o 409 diz que algum documento não está pronto; o 422, aderência ou origem inválida
 export function mensagemDoPedido(erro: unknown): string {
-  const aderencia = ehStatus(erro, 422) ? mensagemDaAderencia(erro) : undefined;
+  const aderencia = ehStatus(erro, 422)
+    ? (mensagemDaLegislacao(erro) ?? mensagemDaAderencia(erro))
+    : undefined;
   if (aderencia !== undefined) return aderencia;
   if (ehStatus(erro, 409))
     return "Algum documento marcado ainda está sendo lido ou não pôde ser lido. Desmarque ou espere.";
@@ -144,3 +160,12 @@ export function textoDaAderencia(
   if (minuta.aderencia === undefined) return undefined;
   return `Aderência: ${NOMES_DA_ADERENCIA[minuta.aderencia]}`;
 }
+
+// os artigos de legislação que entraram no contexto da geração
+export function textoDosArtigos(minuta: Pick<Minuta, "artigos">): string | undefined {
+  const artigos = minuta.artigos ?? [];
+  if (artigos.length === 0) return undefined;
+  return `Legislação: ${artigos.map((a) => `${a.norma} ${a.numero}`).join(", ")}`;
+}
+
+export const PESQUISA_WEB_INDISPONIVEL = "Pesquisa web indisponível: saiu sem consultar a internet";

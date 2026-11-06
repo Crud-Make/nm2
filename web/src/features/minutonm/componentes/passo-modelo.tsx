@@ -36,6 +36,8 @@ function podePedir({ titulo, instrucao, modo }: CamposDoPedido): boolean {
 interface Props {
   origem: Minuta | undefined;
   campos: CamposDoPedido;
+  // há artigos de legislação no contexto (o Molde não os usa)
+  comLegislacao: boolean;
   aoMudar: (campos: CamposDoPedido) => void;
   pedindo: boolean;
   erro: unknown;
@@ -43,7 +45,8 @@ interface Props {
   aoGerar: () => void;
 }
 
-export function PassoModelo({ origem, campos, aoMudar, pedindo, erro, aoVoltar, aoGerar }: Props) {
+export function PassoModelo({ origem, campos, comLegislacao, aoMudar, ...props }: Props) {
+  const { pedindo, erro, aoVoltar, aoGerar } = props;
   const pode = podePedir(campos) && !pedindo;
   return (
     <form
@@ -60,12 +63,7 @@ export function PassoModelo({ origem, campos, aoMudar, pedindo, erro, aoVoltar, 
         valor={campos.instrucao}
         aoMudar={(instrucao) => aoMudar({ ...campos, instrucao })}
       />
-      <EscolhaDaGeracao
-        modo={campos.modo}
-        planejavel={campos.modo === "minuta" && campos.aderencia !== "molde"}
-        valor={campos.opcoes}
-        aoMudar={(opcoes) => aoMudar({ ...campos, opcoes })}
-      />
+      <OpcoesDoPedido campos={campos} comLegislacao={comLegislacao} aoMudar={aoMudar} />
       {erro !== null && <ErroDoPedido erro={erro} />}
       <div className="flex gap-2">
         <Button variante="contorno" onClick={aoVoltar}>
@@ -76,6 +74,31 @@ export function PassoModelo({ origem, campos, aoMudar, pedindo, erro, aoVoltar, 
         </Button>
       </div>
     </form>
+  );
+}
+
+// a Planejada só na minuta e a pesquisa web na minuta e na análise; nenhuma das duas no Molde
+function OpcoesDoPedido({
+  campos,
+  comLegislacao,
+  aoMudar,
+}: Pick<Props, "campos" | "comLegislacao" | "aoMudar">) {
+  const molde = campos.aderencia === "molde";
+  return (
+    <>
+      <EscolhaDaGeracao
+        modo={campos.modo}
+        planejavel={campos.modo === "minuta" && !molde}
+        pesquisavel={campos.modo !== "chat" && !molde}
+        valor={campos.opcoes}
+        aoMudar={(opcoes) => aoMudar({ ...campos, opcoes })}
+      />
+      {molde && comLegislacao && (
+        <p className="text-sm text-muted-foreground">
+          O Molde só troca os dados do caso: a legislação escolhida não entra.
+        </p>
+      )}
+    </>
   );
 }
 
@@ -140,10 +163,11 @@ function ModeloEPerfil({ campos, aoMudar }: Pick<Props, "campos" | "aoMudar">) {
   );
 }
 
-// o Molde é sempre Instantânea (spec 056-B2)
+// o Molde é sempre Instantânea e sem pesquisa web (spec 056-B2 e C3)
 function comAderencia(campos: CamposDoPedido, aderencia: Aderencia): CamposDoPedido {
   if (aderencia !== "molde") return { ...campos, aderencia };
-  return { ...campos, aderencia, opcoes: { ...campos.opcoes, planejamento: "instantanea" } };
+  const opcoes = { ...campos.opcoes, planejamento: "instantanea" as const, pesquisaWeb: false };
+  return { ...campos, aderencia, opcoes };
 }
 
 export function EscolhaDoModelo({
