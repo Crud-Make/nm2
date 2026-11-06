@@ -23,6 +23,8 @@ type extracao struct {
 	texto   string
 	paginas int32
 	motivo  string
+	// trechoEscondido é o começo do texto invisível ou dirigido à IA que saiu do texto (spec 056, item 24).
+	trechoEscondido string
 }
 
 // falhaComando é o binário que rodou e saiu com erro: o arquivo é que não serve (não adianta repetir).
@@ -51,6 +53,11 @@ func lerPDF(ctx context.Context, caminho string) (extracao, error) {
 	if paginas > paginasMaximo {
 		return extracao{estado: arqGrande, paginas: int32(paginas), motivo: fmt.Sprintf("%d páginas; o limite é %d", paginas, paginasMaximo)}, nil //nolint:gosec // até 2000
 	}
+	return textoDoPDF(ctx, caminho, paginas)
+}
+
+// textoDoPDF: pdftotext sem o texto escondido; texto vazio é PDF digitalizado e vai para o OCR página a página.
+func textoDoPDF(ctx context.Context, caminho string, paginas int) (extracao, error) {
 	texto, err := rodar(ctx, "pdftotext", "-enc", "UTF-8", caminho, "-")
 	if falha, ok := errors.AsType[*falhaComando](err); ok {
 		return ilegivel(falha), nil
@@ -58,12 +65,27 @@ func lerPDF(ctx context.Context, caminho string) (extracao, error) {
 	if err != nil {
 		return extracao{}, err
 	}
+	var invisiveis []string
 	if len(bytes.TrimSpace(texto)) == 0 {
 		if texto, err = ocr(ctx, caminho, paginas); err != nil {
 			return extracao{}, err
 		}
+	} else if invisiveis, err = lerInvisiveis(ctx, caminho); err != nil {
+		return extracao{}, err
 	}
-	return comTexto(string(texto), int32(paginas)), nil //nolint:gosec // até 2000
+	limpo, retirados := semEscondido(string(texto), invisiveis)
+	r := comTexto(limpo, int32(paginas)) //nolint:gosec // até 2000
+	r.trechoEscondido = trechoOculto(retirados)
+	return r, nil
+}
+
+// lerInvisiveis pede ao pdftohtml a cor, o tamanho e a posição de cada trecho (zoom 1: em pontos).
+func lerInvisiveis(ctx context.Context, caminho string) ([]string, error) {
+	bruto, err := rodar(ctx, "pdftohtml", "-xml", "-i", "-zoom", "1", "-q", "-stdout", caminho)
+	if err != nil {
+		return nil, err
+	}
+	return trechosInvisiveis(bruto)
 }
 
 // ocr renderiza cada página com o pdftoppm e lê com o tesseract em português.
