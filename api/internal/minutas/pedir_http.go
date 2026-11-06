@@ -26,6 +26,7 @@ type corpoPedido struct {
 	Aderencia         string            `json:"aderencia"`
 	Artigos           []ArtigoEscolhido `json:"artigos"`
 	PesquisaWeb       bool              `json:"pesquisaWeb"`
+	BibliotecaItemIDs []string          `json:"bibliotecaItemIds"`
 }
 
 func (m *Modulo) pedirHTTP(w http.ResponseWriter, r *http.Request) {
@@ -88,5 +89,7 @@ func (c corpoPedido) pedido(tenant, usuario pgtype.UUID) (Pedido, bool) {
 		}
 		p.DocumentoIDs = append(p.DocumentoIDs, d)
 	}
-	return p, true
+	var ok bool
+	p.BibliotecaItemIDs, ok = lerIDs(c.BibliotecaItemIDs)
+	return p, ok
 }

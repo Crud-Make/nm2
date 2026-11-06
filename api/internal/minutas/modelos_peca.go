@@ -102,7 +102,7 @@ func (a *Arquivos) criarModelo(fila *river.Client[pgx.Tx]) http.HandlerFunc {
 			if m, err = q.CriarModelo(r.Context(), db.CriarModeloParams{TenantID: quem.TenantID, Nome: nome, ArquivoID: arq.ID}); err != nil {
 				return fmt.Errorf("criar modelo: %w", err)
 			}
-			return nil
+			return modeloNaBiblioteca(r.Context(), q, m)
 		})
 		if err != nil {
 			erroInternoArquivo(w, r, "guardar modelo", err)

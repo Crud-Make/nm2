@@ -30,6 +30,7 @@ func init() {
 		}
 		todas = append(todas, minutas.New(pool, nil, arquivos).Rotas(v)...)
 		todas = append(todas, arquivos.Rotas(v, nil)...)
+		todas = append(todas, arquivos.RotasBiblioteca(v, nil)...)
 		base, err := conhecimento.New(pool, nil, t.TempDir())
 		if err != nil {
 			t.Fatal(err)
