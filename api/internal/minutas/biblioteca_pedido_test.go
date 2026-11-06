@@ -65,7 +65,7 @@ func TestBibliotecaNoPedidoSoItemVisivelEPronto(t *testing.T) {
 func TestBibliotecaNoContextoComATarja(t *testing.T) {
 	e := novoAmbiente(t, redacao("Minuta")...)
 	item := e.itemDocumento(t, e.a, arqPronto, "Cláusula penal de dez por cento. Devedor CPF "+cpfCliente+".")
-	resp := e.pedirComBiblioteca(t, item)
+	resp := e.pedirComBiblioteca(t, item, item) // regressão: o repetido não derruba a geração
 	var m Minuta
 	if err := json.NewDecoder(resp.Body).Decode(&m); err != nil || resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("pedir = %d %v", resp.StatusCode, err)

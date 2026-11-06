@@ -8,7 +8,20 @@ INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, ta
     url)
 VALUES (@tenant_id, sqlc.narg(contato_id), @tipo, @nome_arquivo, @mime, @tamanho, @sha256, @criado_por,
     sqlc.narg(origem), sqlc.narg(titulo), sqlc.narg(url))
-ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo NOT IN ('estilo', 'revisao', 'planilha') DO UPDATE SET
+ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo NOT IN ('estilo', 'revisao', 'biblioteca', 'planilha') DO UPDATE SET
+    estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
+    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END,
+    texto = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.texto END,
+    partes_transcritas = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 0 ELSE arquivos_minuta.partes_transcritas END
+RETURNING *;
+
+-- name: CriarArquivoBiblioteca :one
+-- Igual ao CriarArquivo, mas a Biblioteca deduplica por quem enviou: o item só aceita o arquivo de quem o criou.
+INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por, origem, titulo,
+    url)
+VALUES (@tenant_id, sqlc.narg(contato_id), @tipo, @nome_arquivo, @mime, @tamanho, @sha256, @criado_por,
+    sqlc.narg(origem), sqlc.narg(titulo), sqlc.narg(url))
+ON CONFLICT (tenant_id, criado_por, sha256) WHERE tipo = 'biblioteca' DO UPDATE SET
     estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
     motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END,
     texto = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.texto END,
@@ -580,14 +593,13 @@ LIMIT 500;
 -- name: AcharAlteracaoParaDecidir :one
 SELECT * FROM alteracoes_minuta WHERE tenant_id = @tenant_id AND minuta_id = @minuta_id AND id = @id FOR UPDATE;
 
--- name: DecidirAlteracao :one
--- pendente -> aceita ou recusada, uma vez só. Aceitar exige que a versão base ainda seja a atual da minuta. Sem linha:
--- já decidida, vencida ou a versão mudou (o back vence com VencerAlteracoesAntigas).
+-- name: DecidirAlteracoes :execrows
+-- pendente -> aceita ou recusada, uma vez só, as travadas numa ida. Aceitar exige que a versão base ainda seja a atual
+-- da minuta. Linha a menos: já decidida, vencida ou a versão mudou (o back vence com VencerAlteracoesAntigas).
 UPDATE alteracoes_minuta AS al SET estado = @estado, decidida_por = sqlc.narg(decidida_por), decidida_em = now()
 FROM minutas m
-WHERE al.tenant_id = @tenant_id AND al.id = @id AND al.estado = 'pendente'
-    AND m.tenant_id = al.tenant_id AND m.id = al.minuta_id AND (@estado <> 'aceita' OR al.versao_base = m.versao_atual)
-RETURNING al.*;
+WHERE al.tenant_id = @tenant_id AND al.id = ANY(@ids::uuid[]) AND al.estado = 'pendente'
+    AND m.tenant_id = al.tenant_id AND m.id = al.minuta_id AND (@estado <> 'aceita' OR al.versao_base = m.versao_atual);
 
 -- name: ListarPendentesDaVersao :many
 SELECT * FROM alteracoes_minuta
@@ -595,10 +607,10 @@ WHERE tenant_id = @tenant_id AND minuta_id = @minuta_id AND versao_base = @versa
 ORDER BY paragrafo, criada_em, id
 FOR UPDATE;
 
--- name: RebasearAlteracao :execrows
--- A pendente cujo trecho não mudou passa a valer sobre a versão nova.
+-- name: RebasearAlteracoes :execrows
+-- As pendentes cujo trecho não mudou passam a valer sobre a versão nova, numa ida.
 UPDATE alteracoes_minuta SET versao_base = @versao_base
-WHERE tenant_id = @tenant_id AND id = @id AND estado = 'pendente';
+WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND estado = 'pendente';
 
 -- name: VencerAlteracoesAntigas :execrows
 -- As pendentes de versão anterior à atual não podem mais ser aceitas.
@@ -697,6 +709,13 @@ DELETE FROM biblioteca_compartilhamentos WHERE tenant_id = @tenant_id AND pasta_
 
 -- name: ApagarCompartilhamentosItem :exec
 DELETE FROM biblioteca_compartilhamentos WHERE tenant_id = @tenant_id AND item_id = @item_id;
+
+-- name: ListarCompartilhamentos :many
+-- Com quem a pasta ou o item está compartilhado hoje (a equipe primeiro).
+SELECT usuario_id, permissao FROM biblioteca_compartilhamentos
+WHERE tenant_id = @tenant_id
+    AND (pasta_id = sqlc.narg(pasta_id)::uuid OR item_id = sqlc.narg(item_id)::uuid)
+ORDER BY usuario_id NULLS FIRST;
 
 -- name: InserirCompartilhamentos :execrows
 -- Os compartilhamentos de uma pasta ou de um item, em lote; usuario_id nulo = com a equipe. Usuário de outro tenant ou

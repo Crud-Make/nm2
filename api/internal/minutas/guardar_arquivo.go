@@ -28,7 +28,7 @@ func (a *Arquivos) guardarArquivo(ctx context.Context, fila *river.Client[pgx.Tx
 	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		var err error
-		if arq, err = q.CriarArquivo(ctx, p); err != nil {
+		if arq, err = criarArquivo(ctx, q, p); err != nil {
 			return fmt.Errorf("gravar arquivo: %w", err)
 		}
 		if fixado, err = a.fixarEEnfileirar(ctx, tx, fila, arq, t); err != nil {
@@ -118,4 +118,12 @@ func enfileirarExtracao(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.T
 func violouFK(err error) bool {
 	pg, ok := errors.AsType[*pgconn.PgError](err)
 	return ok && pg.Code == "23503"
+}
+
+// criarArquivo grava pela deduplicação do tipo: a Biblioteca por quem enviou, os outros pelo contato.
+func criarArquivo(ctx context.Context, q *db.Queries, p db.CriarArquivoParams) (db.ArquivoMinuta, error) {
+	if p.Tipo == tipoBiblioteca {
+		return q.CriarArquivoBiblioteca(ctx, db.CriarArquivoBibliotecaParams(p))
+	}
+	return q.CriarArquivo(ctx, p)
 }

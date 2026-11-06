@@ -137,8 +137,32 @@ func TestBibliotecaCompartilharVerEEditarHerdado(t *testing.T) {
 	if st, _ := e.json(t, "c", http.MethodDelete, "/v1/biblioteca/pastas/"+sub, ""); st != http.StatusForbidden {
 		t.Errorf("colega apagar = %d, quero 403", st)
 	}
+	e.soDonoCompartilha(t, id)
+}
+
+// soDonoCompartilha: o colega com editar não compartilha nem vê a lista; o dono vê só o colega.
+func (e estante) soDonoCompartilha(t *testing.T, id string) {
+	t.Helper()
 	if st := e.compartilhar(t, "c", "/v1/biblioteca/pastas/"+id, ""); st != http.StatusForbidden {
 		t.Errorf("colega compartilhar = %d, quero 403", st)
+	}
+}
+
+// Dado a pasta compartilhada com o colega, quando o dono abre o compartilhar, então vê a lista de hoje; o colega, 403.
+func TestBibliotecaVerCompartilhamentosSoDono(t *testing.T) {
+	e := novaEstante(t)
+	id := e.pasta(t, "a", "Contratos", "")
+	lista := `{"com":"usuario","usuarioId":"` + e.colega.String() + `","permissao":"editar"}`
+	if st := e.compartilhar(t, "a", "/v1/biblioteca/pastas/"+id, lista); st != http.StatusOK {
+		t.Fatalf("compartilhar = %d", st)
+	}
+	if st, _ := e.json(t, "c", http.MethodGet, "/v1/biblioteca/pastas/"+id+"/compartilhamentos", ""); st != http.StatusForbidden {
+		t.Errorf("colega ver compartilhamentos = %d, quero 403", st)
+	}
+	st, s := e.json(t, "a", http.MethodGet, "/v1/biblioteca/pastas/"+id+"/compartilhamentos", "")
+	l, _ := s["compartilhamentos"].([]any)
+	if st != http.StatusOK || len(l) != 1 || l[0].(map[string]any)["usuarioId"] != e.colega.String() {
+		t.Errorf("dono ver compartilhamentos = %d %v, quero só o colega", st, s)
 	}
 }
 
@@ -217,5 +241,47 @@ func TestBibliotecaModeloNovoNaPastaDoEscritorio(t *testing.T) {
 	}
 	if _, s := e.json(t, "b", http.MethodGet, "/v1/biblioteca/itens?tipo=modelo", ""); len(s["itens"].([]any)) != 0 {
 		t.Errorf("outro escritório vê o modelo: %v", s)
+	}
+}
+
+// Regressão: o colega que vê o item lê o arquivoId, mas não cria item próprio com ele (viraria dono e o descompartilhar
+// não o tiraria); o dono cria.
+func TestBibliotecaItemSoComArquivoQueEnviou(t *testing.T) {
+	e := novaEstante(t)
+	doA := (ambiente{pool: e.pool}).uuid(t, `INSERT INTO arquivos_minuta (tenant_id, tipo, nome_arquivo, mime, tamanho, sha256,
+		estado, criado_por) VALUES ($1, 'biblioteca', 'peca.pdf', 'application/pdf', 1, uuidv7()::text, 'pronto', $2)
+		RETURNING id`, e.a.tenant, e.a.usuario)
+	item := func(token, pasta string) int {
+		st, _ := e.json(t, token, http.MethodPost, "/v1/biblioteca/itens", `{"pastaId":"`+pasta+`","tipo":"documento",
+			"nome":"Doc","arquivoId":"`+doA.String()+`","chaveIdempotencia":"`+novaChave(t)+`"}`)
+		return st
+	}
+	if st := item("c", e.pasta(t, "c", "Minhas", "")); st != http.StatusNotFound {
+		t.Errorf("colega com o arquivo do A = %d, quero 404", st)
+	}
+	if st := item("a", e.pasta(t, "a", "Contratos", "")); st != http.StatusCreated {
+		t.Errorf("dono com o próprio arquivo = %d, quero 201", st)
+	}
+}
+
+// Dado o mesmo arquivo enviado à Biblioteca por dois advogados, então cada um fica com o seu (e pode pô-lo num item);
+// o mesmo advogado reenviando recebe o mesmo arquivo.
+func TestBibliotecaArquivoDeduplicaPorQuemEnviou(t *testing.T) {
+	e := novaEstante(t)
+	q := db.New(e.pool)
+	enviar := func(quem pgtype.UUID) pgtype.UUID {
+		arq, err := criarArquivo(t.Context(), q, db.CriarArquivoParams{TenantID: e.a.tenant, Tipo: tipoBiblioteca,
+			NomeArquivo: "peca.pdf", Mime: "application/pdf", Tamanho: 1, Sha256: "mesmo-conteudo", CriadoPor: quem})
+		if err != nil {
+			t.Fatalf("criarArquivo: %v", err)
+		}
+		return arq.ID
+	}
+	doA, doColega := enviar(e.a.usuario), enviar(e.colega)
+	if doA == doColega {
+		t.Errorf("o colega recebeu o arquivo do A")
+	}
+	if deNovo := enviar(e.a.usuario); deNovo != doA {
+		t.Errorf("o A reenviando ganhou outro arquivo")
 	}
 }

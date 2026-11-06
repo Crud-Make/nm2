@@ -1,7 +1,6 @@
 package db_test
 
 import (
-	"errors"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -63,26 +62,45 @@ func TestAlteracoesTenantEDecisao(t *testing.T) {
 	if l, _ := q.ListarAlteracoesMinuta(t.Context(), db.ListarAlteracoesMinutaParams{TenantID: b.tenant, MinutaID: m.ID}); len(l) != 0 {
 		t.Errorf("tenant B leu %d alterações do A", len(l))
 	}
-	if _, err := q.DecidirAlteracao(t.Context(), db.DecidirAlteracaoParams{Estado: "aceita", TenantID: b.tenant, ID: as[0].ID}); !errors.Is(err, pgx.ErrNoRows) {
-		t.Errorf("tenant B decidiu alteração do A: %v", err)
+	decidir := func(estado string, tenant pgtype.UUID, ids ...pgtype.UUID) int64 {
+		t.Helper()
+		n, err := q.DecidirAlteracoes(t.Context(), db.DecidirAlteracoesParams{Estado: estado, DecididaPor: a.usuario, TenantID: tenant, Ids: ids})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
 	}
-	d, err := q.DecidirAlteracao(t.Context(), db.DecidirAlteracaoParams{Estado: "recusada", DecididaPor: a.usuario,
-		TenantID: a.tenant, ID: as[0].ID})
-	if err != nil || d.Estado != "recusada" || !d.DecididaEm.Valid {
-		t.Fatalf("recusar: %+v %v", d, err)
+	if n := decidir("aceita", b.tenant, as[0].ID); n != 0 {
+		t.Errorf("tenant B decidiu %d alterações do A", n)
 	}
-	if _, err := q.DecidirAlteracao(t.Context(), db.DecidirAlteracaoParams{Estado: "aceita", TenantID: a.tenant, ID: as[0].ID}); !errors.Is(err, pgx.ErrNoRows) {
-		t.Errorf("decidir duas vezes mudou: %v", err)
+	if n := decidir("recusada", a.tenant, as[0].ID); n != 1 {
+		t.Fatalf("recusar mudou %d", n)
 	}
-	// A versão mudou: aceitar não passa e a pendente vence.
+	ls, _ := q.ListarAlteracoesMinuta(t.Context(), db.ListarAlteracoesMinutaParams{TenantID: a.tenant, MinutaID: m.ID})
+	for _, d := range ls {
+		if d.ID == as[0].ID && (d.Estado != "recusada" || !d.DecididaEm.Valid) {
+			t.Errorf("recusada: %+v", d)
+		}
+	}
+	if n := decidir("aceita", a.tenant, as[0].ID, as[1].ID); n != 1 {
+		t.Errorf("lote mudou %d, quero só a pendente", n)
+	}
+	versaoMudouVence(t, tx, q, a, m, msg)
+}
+
+// versaoMudouVence: com a versão da minuta mudada, aceitar não passa e as pendentes vencem.
+func versaoMudouVence(t *testing.T, tx pgx.Tx, q *db.Queries, a escritorio, m db.CriarMinutaRow, msg pgtype.UUID) {
+	t.Helper()
+	as := inserirAlteracoes(t, q, a, m, msg)
 	if _, err := tx.Exec(t.Context(), `UPDATE minutas SET versao_atual = 2 WHERE id = $1`, m.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.DecidirAlteracao(t.Context(), db.DecidirAlteracaoParams{Estado: "aceita", TenantID: a.tenant, ID: as[1].ID}); !errors.Is(err, pgx.ErrNoRows) {
-		t.Errorf("aceitou sobre versão antiga: %v", err)
+	n, err := q.DecidirAlteracoes(t.Context(), db.DecidirAlteracoesParams{Estado: "aceita", TenantID: a.tenant, Ids: []pgtype.UUID{as[1].ID}})
+	if err != nil || n != 0 {
+		t.Errorf("aceitou sobre versão antiga: %d %v", n, err)
 	}
-	n, err := q.VencerAlteracoesAntigas(t.Context(), db.VencerAlteracoesAntigasParams{TenantID: a.tenant, MinutaID: m.ID, VersaoAtual: 2})
-	if err != nil || n != 1 {
+	n, err = q.VencerAlteracoesAntigas(t.Context(), db.VencerAlteracoesAntigasParams{TenantID: a.tenant, MinutaID: m.ID, VersaoAtual: 2})
+	if err != nil || n != 2 {
 		t.Errorf("vencer: %d %v", n, err)
 	}
 }

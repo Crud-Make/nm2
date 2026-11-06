@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Alteracao } from "../api/alteracoes";
 import type { Citacao } from "../api/citacoes";
@@ -261,5 +261,8 @@ describe("citações e PDF", () => {
       "Outro PDF do escritório está sendo gerado agora",
     );
     expect(screen.getByRole("button", { name: "Baixar .docx" })).toBeTruthy();
+    const imprimir = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Imprimir como PDF pelo navegador" }));
+    expect(imprimir).toHaveBeenCalled();
   });
 });

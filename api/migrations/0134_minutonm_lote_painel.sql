@@ -22,7 +22,8 @@ ALTER TABLE arquivos_minuta
 ALTER TABLE arquivos_minuta VALIDATE CONSTRAINT arquivos_minuta_tipo_check;
 ALTER TABLE arquivos_minuta VALIDATE CONSTRAINT arquivos_minuta_planilha_check;
 CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS uq_arquivos_minuta_conteudo_novo
-    ON arquivos_minuta (tenant_id, contato_id, tipo, sha256) NULLS NOT DISTINCT WHERE tipo NOT IN ('estilo', 'revisao', 'planilha');
+    ON arquivos_minuta (tenant_id, contato_id, tipo, sha256) NULLS NOT DISTINCT
+    WHERE tipo NOT IN ('estilo', 'revisao', 'biblioteca', 'planilha');
 DROP INDEX CONCURRENTLY IF EXISTS uq_arquivos_minuta_conteudo;
 ALTER INDEX IF EXISTS uq_arquivos_minuta_conteudo_novo RENAME TO uq_arquivos_minuta_conteudo;
 CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS uq_arquivos_minuta_planilha
@@ -106,7 +107,8 @@ ALTER TABLE lotes_minuta
 DELETE FROM arquivos_minuta WHERE tipo = 'planilha';
 DROP INDEX CONCURRENTLY IF EXISTS uq_arquivos_minuta_planilha;
 CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS uq_arquivos_minuta_conteudo_velho
-    ON arquivos_minuta (tenant_id, contato_id, tipo, sha256) NULLS NOT DISTINCT WHERE tipo NOT IN ('estilo', 'revisao');
+    ON arquivos_minuta (tenant_id, contato_id, tipo, sha256) NULLS NOT DISTINCT
+    WHERE tipo NOT IN ('estilo', 'revisao', 'biblioteca');
 DROP INDEX CONCURRENTLY IF EXISTS uq_arquivos_minuta_conteudo;
 ALTER INDEX IF EXISTS uq_arquivos_minuta_conteudo_velho RENAME TO uq_arquivos_minuta_conteudo;
 ALTER TABLE arquivos_minuta

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
@@ -42,24 +41,6 @@ func (m *Modulo) lerUso(ctx context.Context, tenant, advogado pgtype.UUID, inici
 		})
 	}
 	return out, nil
-}
-
-// marcarExportada publica minuta.exportada.v1 e grava a primeira exportação (.docx ou PDF) na mesma transação; a chave
-// do evento é a versão e exportada_em só muda quando nula, então baixar de novo não conta outra.
-func (m *Modulo) marcarExportada(ctx context.Context, tenant pgtype.UUID, mi Minuta) error {
-	var id pgtype.UUID
-	if err := id.Scan(mi.ID); err != nil {
-		return fmt.Errorf("id da minuta: %w", err)
-	}
-	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
-		if err := publicar(ctx, tx, tenant, EventoExportada, fmt.Sprintf("%s:v%d", id, mi.VersaoAtual), daMinuta(id, contatoDe(mi))); err != nil {
-			return err
-		}
-		if _, err := db.New(tx).MarcarExportada(ctx, db.MarcarExportadaParams{TenantID: tenant, ID: id}); err != nil {
-			return fmt.Errorf("marcar exportada: %w", err)
-		}
-		return nil
-	})
 }
 
 func emFloat(n pgtype.Numeric) float64 {

@@ -22,4 +22,6 @@ export const chaves = {
   equipe: ["minutonm", "equipe"] as const,
   painel: (mes?: string, advogadoId?: string) =>
     ["minutonm", "painel", mes ?? "corrente", advogadoId ?? "todos"] as const,
+  compartilhamentos: (alvo: "pasta" | "item", id: string) =>
+    ["minutonm", "biblioteca", "compartilhamentos", alvo, id] as const,
 };

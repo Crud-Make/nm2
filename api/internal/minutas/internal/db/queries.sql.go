@@ -1164,7 +1164,7 @@ INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, ta
     url)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
     $9, $10, $11)
-ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo NOT IN ('estilo', 'revisao', 'planilha') DO UPDATE SET
+ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo NOT IN ('estilo', 'revisao', 'biblioteca', 'planilha') DO UPDATE SET
     estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
     motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END,
     texto = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.texto END,
@@ -1192,6 +1192,77 @@ type CriarArquivoParams struct {
 // e só na linha nova: a repetida fica como nasceu.
 func (q *Queries) CriarArquivo(ctx context.Context, arg CriarArquivoParams) (ArquivoMinuta, error) {
 	row := q.db.QueryRow(ctx, criarArquivo,
+		arg.TenantID,
+		arg.ContatoID,
+		arg.Tipo,
+		arg.NomeArquivo,
+		arg.Mime,
+		arg.Tamanho,
+		arg.Sha256,
+		arg.CriadoPor,
+		arg.Origem,
+		arg.Titulo,
+		arg.Url,
+	)
+	var i ArquivoMinuta
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ContatoID,
+		&i.Tipo,
+		&i.NomeArquivo,
+		&i.Mime,
+		&i.Tamanho,
+		&i.Sha256,
+		&i.Paginas,
+		&i.Texto,
+		&i.Estado,
+		&i.Motivo,
+		&i.CriadoPor,
+		&i.CriadoEm,
+		&i.Sigiloso,
+		&i.Origem,
+		&i.Titulo,
+		&i.Url,
+		&i.DuracaoSeg,
+		&i.PartesTranscritas,
+		&i.TextoEscondido,
+		&i.TrechoEscondido,
+		&i.Planilha,
+	)
+	return i, err
+}
+
+const criarArquivoBiblioteca = `-- name: CriarArquivoBiblioteca :one
+INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por, origem, titulo,
+    url)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+    $9, $10, $11)
+ON CONFLICT (tenant_id, criado_por, sha256) WHERE tipo = 'biblioteca' DO UPDATE SET
+    estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
+    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END,
+    texto = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.texto END,
+    partes_transcritas = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 0 ELSE arquivos_minuta.partes_transcritas END
+RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg, partes_transcritas, texto_escondido, trecho_escondido, planilha
+`
+
+type CriarArquivoBibliotecaParams struct {
+	TenantID    pgtype.UUID
+	ContatoID   pgtype.UUID
+	Tipo        string
+	NomeArquivo string
+	Mime        string
+	Tamanho     int64
+	Sha256      string
+	CriadoPor   pgtype.UUID
+	Origem      pgtype.Text
+	Titulo      pgtype.Text
+	Url         pgtype.Text
+}
+
+// Igual ao CriarArquivo, mas a Biblioteca deduplica por quem enviou: o item só aceita o arquivo de quem o criou.
+func (q *Queries) CriarArquivoBiblioteca(ctx context.Context, arg CriarArquivoBibliotecaParams) (ArquivoMinuta, error) {
+	row := q.db.QueryRow(ctx, criarArquivoBiblioteca,
 		arg.TenantID,
 		arg.ContatoID,
 		arg.Tipo,
@@ -2054,46 +2125,33 @@ func (q *Queries) CriarRevisao(ctx context.Context, arg CriarRevisaoParams) (Cri
 	return i, err
 }
 
-const decidirAlteracao = `-- name: DecidirAlteracao :one
+const decidirAlteracoes = `-- name: DecidirAlteracoes :execrows
 UPDATE alteracoes_minuta AS al SET estado = $1, decidida_por = $2, decidida_em = now()
 FROM minutas m
-WHERE al.tenant_id = $3 AND al.id = $4 AND al.estado = 'pendente'
+WHERE al.tenant_id = $3 AND al.id = ANY($4::uuid[]) AND al.estado = 'pendente'
     AND m.tenant_id = al.tenant_id AND m.id = al.minuta_id AND ($1 <> 'aceita' OR al.versao_base = m.versao_atual)
-RETURNING al.id, al.tenant_id, al.minuta_id, al.mensagem_id, al.versao_base, al.paragrafo, al.antes, al.depois, al.estado, al.decidida_por, al.decidida_em, al.criada_em
 `
 
-type DecidirAlteracaoParams struct {
+type DecidirAlteracoesParams struct {
 	Estado      string
 	DecididaPor pgtype.UUID
 	TenantID    pgtype.UUID
-	ID          pgtype.UUID
+	Ids         []pgtype.UUID
 }
 
-// pendente -> aceita ou recusada, uma vez só. Aceitar exige que a versão base ainda seja a atual da minuta. Sem linha:
-// já decidida, vencida ou a versão mudou (o back vence com VencerAlteracoesAntigas).
-func (q *Queries) DecidirAlteracao(ctx context.Context, arg DecidirAlteracaoParams) (AlteracoesMinutum, error) {
-	row := q.db.QueryRow(ctx, decidirAlteracao,
+// pendente -> aceita ou recusada, uma vez só, as travadas numa ida. Aceitar exige que a versão base ainda seja a atual
+// da minuta. Linha a menos: já decidida, vencida ou a versão mudou (o back vence com VencerAlteracoesAntigas).
+func (q *Queries) DecidirAlteracoes(ctx context.Context, arg DecidirAlteracoesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, decidirAlteracoes,
 		arg.Estado,
 		arg.DecididaPor,
 		arg.TenantID,
-		arg.ID,
+		arg.Ids,
 	)
-	var i AlteracoesMinutum
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.MinutaID,
-		&i.MensagemID,
-		&i.VersaoBase,
-		&i.Paragrafo,
-		&i.Antes,
-		&i.Depois,
-		&i.Estado,
-		&i.DecididaPor,
-		&i.DecididaEm,
-		&i.CriadaEm,
-	)
-	return i, err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const desativarHabilidade = `-- name: DesativarHabilidade :execrows
@@ -3199,6 +3257,45 @@ func (q *Queries) ListarCitacoesDaVersao(ctx context.Context, arg ListarCitacoes
 			&i.Motivo,
 			&i.CriadaEm,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarCompartilhamentos = `-- name: ListarCompartilhamentos :many
+SELECT usuario_id, permissao FROM biblioteca_compartilhamentos
+WHERE tenant_id = $1
+    AND (pasta_id = $2::uuid OR item_id = $3::uuid)
+ORDER BY usuario_id NULLS FIRST
+`
+
+type ListarCompartilhamentosParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+	ItemID   pgtype.UUID
+}
+
+type ListarCompartilhamentosRow struct {
+	UsuarioID pgtype.UUID
+	Permissao string
+}
+
+// Com quem a pasta ou o item está compartilhado hoje (a equipe primeiro).
+func (q *Queries) ListarCompartilhamentos(ctx context.Context, arg ListarCompartilhamentosParams) ([]ListarCompartilhamentosRow, error) {
+	rows, err := q.db.Query(ctx, listarCompartilhamentos, arg.TenantID, arg.PastaID, arg.ItemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarCompartilhamentosRow
+	for rows.Next() {
+		var i ListarCompartilhamentosRow
+		if err := rows.Scan(&i.UsuarioID, &i.Permissao); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -4894,20 +4991,20 @@ func (q *Queries) ReabrirLote(ctx context.Context, arg ReabrirLoteParams) (int64
 	return result.RowsAffected(), nil
 }
 
-const rebasearAlteracao = `-- name: RebasearAlteracao :execrows
+const rebasearAlteracoes = `-- name: RebasearAlteracoes :execrows
 UPDATE alteracoes_minuta SET versao_base = $1
-WHERE tenant_id = $2 AND id = $3 AND estado = 'pendente'
+WHERE tenant_id = $2 AND id = ANY($3::uuid[]) AND estado = 'pendente'
 `
 
-type RebasearAlteracaoParams struct {
+type RebasearAlteracoesParams struct {
 	VersaoBase int32
 	TenantID   pgtype.UUID
-	ID         pgtype.UUID
+	Ids        []pgtype.UUID
 }
 
-// A pendente cujo trecho não mudou passa a valer sobre a versão nova.
-func (q *Queries) RebasearAlteracao(ctx context.Context, arg RebasearAlteracaoParams) (int64, error) {
-	result, err := q.db.Exec(ctx, rebasearAlteracao, arg.VersaoBase, arg.TenantID, arg.ID)
+// As pendentes cujo trecho não mudou passam a valer sobre a versão nova, numa ida.
+func (q *Queries) RebasearAlteracoes(ctx context.Context, arg RebasearAlteracoesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, rebasearAlteracoes, arg.VersaoBase, arg.TenantID, arg.Ids)
 	if err != nil {
 		return 0, err
 	}
