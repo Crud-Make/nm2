@@ -9,8 +9,15 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// RotasIA entrega a leitura do processo pela IA (spec 055, parte A): sessão, papel e 10 por minuto, só no clique.
+// corpoDoProtocolo cabe 24 mil caracteres de até 4 bytes, mais o nome e o JSON (spec 055-B).
+const corpoDoProtocolo = 100_000
+
+// RotasIA entrega a leitura do processo e do protocolo pela IA (spec 055): sessão, papel e 10 por minuto, só no clique.
 func RotasIA(v sessao.Validador, b Banco, a *Assistente) []rota.Rota {
-	h := sessao.Proteger(v, sessao.Atendente, limite.Novo(10, time.Minute), insightsHTTP(b, a))
-	return []rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/processos/{id}/insights-ia", Handler: limitarCorpo(0, h)}}
+	ins := sessao.Proteger(v, sessao.Atendente, limite.Novo(10, time.Minute), insightsHTTP(b, a))
+	prot := sessao.Proteger(v, sessao.Atendente, limite.Novo(10, time.Minute), protocoloHTTP(a))
+	return []rota.Rota{
+		{Metodo: http.MethodPost, Caminho: "/v1/processos/{id}/insights-ia", Handler: limitarCorpo(0, ins)},
+		{Metodo: http.MethodPost, Caminho: "/v1/processos/protocolo-ia", Handler: limitarCorpo(corpoDoProtocolo, prot)},
+	}
 }

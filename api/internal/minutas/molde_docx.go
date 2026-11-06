@@ -15,22 +15,31 @@ var errDocxNaoAbre = errors.New("o modelo .docx não abre")
 
 const parteDocumento = "word/document.xml"
 
-// textoW é um w:t do document.xml: onde o conteúdo fica nos bytes ([ini, fim)), se a tag guarda os espaços das pontas
-// (preserva) e o texto já decodificado.
+// Prefixos do WordprocessingML e do OMML (equação); a:t e outros t de fora do Word não são texto do parágrafo.
+const (
+	prefixoW = "w"
+	prefixoM = "m"
+)
+
+// textoW é um pedaço do parágrafo: um w:t (com a tag em [tag, ini), o conteúdo em [ini, fim) e o texto original) ou
+// um separador (w:tab, w:br), que entra no texto mas não se troca.
 type textoW struct {
-	ini, fim int
-	preserva bool
-	texto    string
-	mudou    bool
+	tag, ini, fim int
+	preserva      bool
+	sep           bool
+	texto         string
+	novo          string
+	mudou         bool
 }
 
-// paragrafoMolde é um w:p do corpo, na ordem do documento; travado = de tabela, com campo ou caixa de texto.
+// paragrafoMolde é um w:p, na ordem do documento; travado = de tabela, aninhado, com campo, caixa de texto ou equação.
 type paragrafoMolde struct {
 	numero  int
 	travado bool
 	ts      []*textoW
 }
 
+// texto é o texto original do parágrafo, separadores incluídos.
 func (p *paragrafoMolde) texto() string {
 	var b strings.Builder
 	for _, t := range p.ts {
@@ -39,14 +48,13 @@ func (p *paragrafoMolde) texto() string {
 	return b.String()
 }
 
-// leitorMolde percorre o XML guardando os offsets; tabela e caixa de texto contam em profundidade.
+// leitorMolde percorre o XML guardando os offsets; tabela, caixa de texto e propriedades contam em profundidade.
 type leitorMolde struct {
-	pilha   []*paragrafoMolde
-	todos   []*paragrafoMolde
-	tabela  int
-	caixa   int
-	atual   *textoW
-	abertos int // o RawToken não confere o fechamento: XML cortado no meio chega ao EOF com elemento aberto
+	pilha                      []*paragrafoMolde
+	todos                      []*paragrafoMolde
+	tabela, caixa, propriedade int
+	atual                      *textoW
+	abertos                    int // o RawToken não confere o fechamento: XML cortado chega ao EOF com elemento aberto
 }
 
 // lerParagrafosMolde lê os parágrafos de word/document.xml sem reserializar nada.
@@ -65,10 +73,10 @@ func lerParagrafosMolde(doc []byte) ([]*paragrafoMolde, error) {
 		switch t := tok.(type) {
 		case xml.StartElement:
 			l.abertos++
-			l.abrir(t, int(dec.InputOffset()))
+			l.abrir(t, antes, int(dec.InputOffset()))
 		case xml.EndElement:
 			l.abertos--
-			l.fechar(t.Name.Local, antes)
+			l.fechar(t.Name, antes)
 		case xml.CharData:
 			if l.atual != nil {
 				l.atual.texto += string(t)
@@ -77,10 +85,17 @@ func lerParagrafosMolde(doc []byte) ([]*paragrafoMolde, error) {
 	}
 }
 
-func (l *leitorMolde) abrir(e xml.StartElement, depois int) {
+func (l *leitorMolde) abrir(e xml.StartElement, antes, depois int) {
+	if e.Name.Space == prefixoM && (e.Name.Local == "oMath" || e.Name.Local == "oMathPara") {
+		l.travarPilha()
+	}
+	if e.Name.Space != prefixoW {
+		return
+	}
 	switch e.Name.Local {
 	case "p":
-		p := &paragrafoMolde{numero: len(l.todos) + 1, travado: l.tabela > 0 || l.caixa > 0}
+		p := &paragrafoMolde{numero: len(l.todos) + 1, travado: l.tabela > 0 || l.caixa > 0 || len(l.pilha) > 0}
+		l.travarPilha() // w:p dentro de w:p só existe em caixa de texto ou XML fora do padrão
 		l.pilha = append(l.pilha, p)
 		l.todos = append(l.todos, p)
 	case "tbl":
@@ -90,17 +105,23 @@ func (l *leitorMolde) abrir(e xml.StartElement, depois int) {
 		l.travarPilha()
 	case "fldSimple", "fldChar", "instrText":
 		l.travarPilha()
+	case "pPr":
+		l.propriedade++
+	case "tab", "br", "cr":
+		l.separar(e.Name.Local)
 	case "t":
 		if len(l.pilha) > 0 {
-			l.atual = &textoW{ini: depois, fim: depois, preserva: preservaEspacos(e)}
-			topo := l.pilha[len(l.pilha)-1]
-			topo.ts = append(topo.ts, l.atual)
+			l.atual = &textoW{tag: antes, ini: depois, fim: depois, preserva: preservaEspacos(e)}
+			l.topo().ts = append(l.topo().ts, l.atual)
 		}
 	}
 }
 
-func (l *leitorMolde) fechar(nome string, antes int) {
-	switch nome {
+func (l *leitorMolde) fechar(n xml.Name, antes int) {
+	if n.Space != prefixoW {
+		return
+	}
+	switch n.Local {
 	case "p":
 		if len(l.pilha) > 0 {
 			l.pilha = l.pilha[:len(l.pilha)-1]
@@ -109,6 +130,8 @@ func (l *leitorMolde) fechar(nome string, antes int) {
 		l.tabela--
 	case "txbxContent":
 		l.caixa--
+	case "pPr":
+		l.propriedade--
 	case "t":
 		if l.atual != nil {
 			l.atual.fim = max(antes, l.atual.ini)
@@ -117,69 +140,25 @@ func (l *leitorMolde) fechar(nome string, antes int) {
 	}
 }
 
-// travarPilha: campo ou caixa de texto trava o parágrafo onde está e os que o contêm.
+func (l *leitorMolde) topo() *paragrafoMolde { return l.pilha[len(l.pilha)-1] }
+
+// separar registra w:tab e w:br do texto; o w:tab das paradas de tabulação (dentro de w:pPr) não é texto.
+func (l *leitorMolde) separar(nome string) {
+	if len(l.pilha) == 0 || l.propriedade > 0 || l.atual != nil {
+		return
+	}
+	s := "\n"
+	if nome == "tab" {
+		s = "\t"
+	}
+	l.topo().ts = append(l.topo().ts, &textoW{sep: true, texto: s})
+}
+
+// travarPilha: campo, caixa de texto, equação ou parágrafo aninhado trava o parágrafo onde está e os que o contêm.
 func (l *leitorMolde) travarPilha() {
 	for _, p := range l.pilha {
 		p.travado = true
 	}
-}
-
-// trocar aplica uma troca no parágrafo: o primeiro w:t do trecho recebe o texto novo, os seguintes perdem só o pedaço
-// do trecho. Falso = não dá com segurança (travado, trecho não achado ou só em w:t vazio).
-func (p *paragrafoMolde) trocar(trecho, novo string) bool {
-	texto := p.texto()
-	ini := strings.Index(texto, trecho)
-	if p.travado || trecho == "" || ini < 0 {
-		return false
-	}
-	fim, pos := ini+len(trecho), 0
-	primeiro := true
-	for _, t := range p.ts {
-		a, b := max(ini-pos, 0), min(fim-pos, len(t.texto))
-		pos += len(t.texto)
-		if a >= b {
-			continue
-		}
-		meio := ""
-		if primeiro {
-			meio, primeiro = novo, false
-		}
-		t.texto, t.mudou = t.texto[:a]+meio+t.texto[b:], true
-	}
-	return !primeiro
-}
-
-// escreverMolde devolve o document.xml com só o conteúdo dos w:t trocados reescrito; o resto, byte a byte.
-func escreverMolde(doc []byte, ps []*paragrafoMolde) []byte {
-	var out bytes.Buffer
-	pos := 0
-	for _, p := range ps {
-		for _, t := range p.ts {
-			if !t.mudou {
-				continue
-			}
-			if t.preserva || strings.TrimSpace(t.texto) == t.texto {
-				out.Write(doc[pos:t.ini])
-			} else {
-				out.Write(doc[pos : t.ini-1]) // a tag de abertura sem o ">": o Word comeria o espaço da ponta
-				out.WriteString(` xml:space="preserve">`)
-			}
-			_ = xml.EscapeText(&out, []byte(t.texto)) // bytes.Buffer nunca falha ao escrever
-			pos = t.fim
-		}
-	}
-	out.Write(doc[pos:])
-	return out.Bytes()
-}
-
-// preservaEspacos diz se o w:t já tem xml:space="preserve".
-func preservaEspacos(e xml.StartElement) bool {
-	for _, a := range e.Attr {
-		if a.Name.Space == "xml" && a.Name.Local == "space" && a.Value == "preserve" {
-			return true
-		}
-	}
-	return false
 }
 
 // abrirMolde lê o document.xml do .docx; zip ou XML que não abre é errDocxNaoAbre.
