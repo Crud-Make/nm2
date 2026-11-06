@@ -5,6 +5,7 @@ import { ErroDaApi, exigir } from "@/api/erro";
 import type { paths } from "@/api/esquema";
 
 import { chaves } from "./chaves";
+import { exigirComDetalhe } from "./problema";
 
 type ListaDeDocumentos =
   paths["/v1/contatos/{id}/documentos-minuta"]["get"]["responses"]["200"]["content"]["application/json"];
@@ -81,6 +82,44 @@ export function useSubirDocumento(contatoId: string) {
           bodySerializer: (corpo) => formulario({ arquivo: corpo.arquivo }),
         }),
         "subir documento",
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
+  });
+}
+
+interface TextoColado {
+  titulo: string;
+  texto: string;
+  chaveIdempotencia: string;
+}
+
+// texto colado vira documento pronto na hora; 422 traz o motivo no detail
+export function useColarTexto(contatoId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: TextoColado) =>
+      exigirComDetalhe(
+        await cliente.POST("/v1/contatos/{id}/documentos-minuta/texto", {
+          params: { path: { id: contatoId } },
+          body,
+        }),
+        "colar texto",
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
+  });
+}
+
+// o servidor baixa a página ou o PDF na hora (até 15 s); 422 traz o motivo no detail
+export function useBaixarLink(contatoId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { url: string; chaveIdempotencia: string }) =>
+      exigirComDetalhe(
+        await cliente.POST("/v1/contatos/{id}/documentos-minuta/link", {
+          params: { path: { id: contatoId } },
+          body,
+        }),
+        "baixar link",
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
   });
