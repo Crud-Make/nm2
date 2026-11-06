@@ -937,6 +937,36 @@ type Honorario struct {
 	CriadoEm           pgtype.Timestamptz
 }
 
+type Importaco struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	Fonte             string
+	WorkspaceID       string
+	WorkspaceNome     string
+	TokenCifrado      []byte
+	Estado            string
+	Motivo            pgtype.Text
+	Cursor            []byte
+	Progresso         []byte
+	Relatorio         []byte
+	CriadaPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	IniciadaEm        pgtype.Timestamptz
+	ConcluidaEm       pgtype.Timestamptz
+	CriadaEm          pgtype.Timestamptz
+	AtualizadaEm      pgtype.Timestamptz
+}
+
+type ImportacoesMapa struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	Tipo         string
+	IDExterno    string
+	IDInterno    pgtype.UUID
+	ImportacaoID pgtype.UUID
+	AtualizadoEm pgtype.Timestamptz
+}
+
 type Indicaco struct {
 	TenantID             pgtype.UUID
 	ID                   pgtype.UUID
