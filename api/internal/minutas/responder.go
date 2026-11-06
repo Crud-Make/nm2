@@ -70,6 +70,10 @@ func (m *Modulo) Responder(ctx context.Context, tenant, minutaID, mensagemID pgt
 		return m.falharResposta(ctx, tenant, minutaID, mensagemID, motivoConversaDescartada, ia.Uso{})
 	}
 	c, p, err := m.prepararChat(ctx, mi, r)
+	var doc *No // chat do documento (item 22): a minuta ou análise pronta
+	if err == nil && mi.Modo != ModoChat {
+		doc, err = m.juntarDocumento(ctx, mi, c, &p)
+	}
 	if motivo, ok := errors.AsType[motivoFalha](err); ok {
 		if motivo == motivoContextoGrande {
 			motivo = motivoConversaGrande
@@ -80,11 +84,12 @@ func (m *Modulo) Responder(ctx context.Context, tenant, minutaID, mensagemID pgt
 		return err
 	}
 	resp, err := m.modelo.Conversar(ctx, p) // fora de transação; o ia.Anthropic põe o prazo de 120 s
-	return m.fecharResposta(ctx, mi, mensagemID, c, resp, err)
+	return m.fecharResposta(ctx, mi, mensagemID, c, doc, resp, err)
 }
 
-// fecharResposta trata o que a IA devolveu: erro conhecido ou texto vazio vira falhou; o resto vira respondida.
-func (m *Modulo) fecharResposta(ctx context.Context, mi db.Minuta, mensagemID pgtype.UUID, c contextoGeracao, resp ia.Resposta, err error) error {
+// fecharResposta trata o que a IA devolveu: erro conhecido ou texto vazio vira falhou; o resto vira respondida, com as
+// alterações propostas quando há documento.
+func (m *Modulo) fecharResposta(ctx context.Context, mi db.Minuta, mensagemID pgtype.UUID, c contextoGeracao, doc *No, resp ia.Resposta, err error) error {
 	if motivo, ok := motivoIA(err); ok {
 		return m.falharResposta(ctx, mi.TenantID, mi.ID, mensagemID, motivo, resp.Uso)
 	}
@@ -94,7 +99,11 @@ func (m *Modulo) fecharResposta(ctx context.Context, mi db.Minuta, mensagemID pg
 	if strings.TrimSpace(resp.Texto) == "" {
 		return m.falharResposta(ctx, mi.TenantID, mi.ID, mensagemID, motivoRespostaVazia, resp.Uso)
 	}
-	return m.gravarResposta(ctx, mi, mensagemID, c.anon.devolver(resp.Texto), resp.Uso)
+	if doc == nil {
+		return m.gravarResposta(ctx, mi, mensagemID, c.anon.devolver(resp.Texto), resp.Uso, nil)
+	}
+	texto, alteracoes := lerRespostaDocumento(c.anon, doc, resp.Texto)
+	return m.gravarResposta(ctx, mi, mensagemID, texto, resp.Uso, alteracoes)
 }
 
 // prepararChat lê a conversa e monta o contexto e a chamada; a falha da tarja ou do contexto vem como motivoFalha.
@@ -166,9 +175,9 @@ func perguntaDe(msgs []db.MensagensConversaMinutum, respostaID pgtype.UUID) stri
 	return pergunta
 }
 
-// gravarResposta põe a resposta em respondida, soma tokens e custo na minuta e publica minuta.chat.v1 (só ids), numa
-// transação; a chave do evento é a resposta, então o retry não repete.
-func (m *Modulo) gravarResposta(ctx context.Context, mi db.Minuta, mensagemID pgtype.UUID, texto string, uso ia.Uso) error {
+// gravarResposta põe a resposta em respondida com as alterações propostas, soma tokens e custo na minuta e publica
+// minuta.chat.v1 (só ids), numa transação; a chave do evento é a resposta, então o retry não repete.
+func (m *Modulo) gravarResposta(ctx context.Context, mi db.Minuta, mensagemID pgtype.UUID, texto string, uso ia.Uso, alteracoes []alteracaoProposta) error {
 	entrada, saida := int32(uso.Entrada+uso.CacheLida+uso.CacheEscrita), int32(uso.Saida) //nolint:gosec // tokens de uma chamada cabem em int32
 	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -183,6 +192,9 @@ func (m *Modulo) gravarResposta(ctx context.Context, mi db.Minuta, mensagemID pg
 			return nil
 		}
 		if err := somarNaMinuta(ctx, q, mi.TenantID, mi.ID, entrada, saida, uso.CustoCentavos); err != nil {
+			return err
+		}
+		if err := gravarAlteracoes(ctx, q, mi, mensagemID, alteracoes); err != nil {
 			return err
 		}
 		slog.InfoContext(ctx, string(EventoChat), "tenant_id", mi.TenantID.String(), "minuta_id", mi.ID.String(),

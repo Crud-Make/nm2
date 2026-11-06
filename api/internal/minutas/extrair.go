@@ -78,6 +78,14 @@ func (e *Extrator) extrair(ctx context.Context, arq db.ArquivoMinuta) (extracao,
 
 // marcarArquivo grava o resultado da extração ou da transcrição; sem linha, outro job já marcou.
 func marcarArquivo(ctx context.Context, q *db.Queries, arq db.ArquivoMinuta, r extracao) error {
+	// Marca antes de sair de extraindo: se a extração falhar no meio, o job repetido regrava a mesma marca.
+	if r.trechoEscondido != "" {
+		if _, err := q.MarcarTextoEscondido(ctx, db.MarcarTextoEscondidoParams{
+			TrechoEscondido: r.trechoEscondido, TenantID: arq.TenantID, ID: arq.ID,
+		}); err != nil {
+			return fmt.Errorf("marcar texto escondido: %w", err)
+		}
+	}
 	_, err := q.MarcarExtracao(ctx, db.MarcarExtracaoParams{
 		Estado: r.estado, Texto: r.texto, Paginas: r.paginas, Motivo: r.motivo, TenantID: arq.TenantID, ID: arq.ID,
 	})
@@ -85,7 +93,7 @@ func marcarArquivo(ctx context.Context, q *db.Queries, arq db.ArquivoMinuta, r e
 		return fmt.Errorf("marcar extração: %w", err)
 	}
 	slog.InfoContext(ctx, "arquivo extraido", "tenant_id", arq.TenantID.String(), "arquivo_id", arq.ID.String(),
-		"estado", r.estado, "paginas", r.paginas)
+		"estado", r.estado, "paginas", r.paginas, "texto_escondido", r.trechoEscondido != "")
 	return nil
 }
 

@@ -69,7 +69,7 @@ func (m *Modulo) Gerar(ctx context.Context, tenant, minutaID pgtype.UUID) error 
 	if err == nil && pl.planejada && pl.aprovado == nil {
 		return m.aguardarRoteiro(ctx, tenant, minutaID, c, g.roteiro, uso)
 	}
-	return m.terminar(ctx, mi, somar(usoAnterior(mi, pl), uso), err, versaoDoTexto(c, g.texto, pl.web))
+	return m.terminar(ctx, mi, somar(usoAnterior(mi, pl), uso), err, m.versaoDoTexto(ctx, c, g.texto, pl.web))
 }
 
 // versaoNova é o que a geração grava: o documento do TipTap e, no Molde, a lista de alterações.
@@ -77,6 +77,7 @@ type versaoNova struct {
 	conteudo   []byte
 	alteracoes []byte
 	web        *pesquisa // fontes e aviso da pesquisa web, gravados antes de concluir
+	citacoes   []citacaoConferida
 }
 
 // terminar trata o fim das etapas: falha da IA vira falhou, descartada no meio não grava, o resto vira a versão 1.
@@ -97,14 +98,20 @@ func (m *Modulo) terminar(ctx context.Context, mi db.Minuta, uso ia.Uso, err err
 	return m.concluir(ctx, mi.TenantID, mi.ID, v, uso)
 }
 
-// versaoDoTexto é a versão da redação: o Markdown da IA, com os marcadores desfeitos, vira o documento do TipTap.
-func versaoDoTexto(c contextoGeracao, texto string, web *pesquisa) func() (versaoNova, error) {
+// versaoDoTexto é a versão da redação: o Markdown da IA, com os marcadores desfeitos, vira o documento do TipTap, com
+// as citações conferidas e o [CONFERIR] no que o acervo não confirma (item 23).
+func (m *Modulo) versaoDoTexto(ctx context.Context, c contextoGeracao, texto string, web *pesquisa) func() (versaoNova, error) {
 	return func() (versaoNova, error) {
-		conteudo, err := json.Marshal(documento(c.anon.devolver(texto)))
+		doc := documento(c.anon.devolver(texto))
+		citacoes, err := conferirCitacoes(ctx, m.lerArtigos, &doc, contextoDasCitacoes(c))
+		if err != nil {
+			return versaoNova{}, err
+		}
+		conteudo, err := json.Marshal(doc)
 		if err != nil {
 			return versaoNova{}, fmt.Errorf("codificar documento: %w", err)
 		}
-		return versaoNova{conteudo: conteudo, web: web}, nil
+		return versaoNova{conteudo: conteudo, web: web, citacoes: citacoes}, nil
 	}
 }
 
@@ -162,7 +169,7 @@ func gravarVersao(ctx context.Context, q *db.Queries, tenant, minutaID pgtype.UU
 	if _, err := q.InserirVersao(ctx, db.InserirVersaoParams{TenantID: tenant, MinutaID: minutaID, Numero: numero, Conteudo: v.conteudo}); err != nil {
 		return false, fmt.Errorf("gravar versão 1: %w", err)
 	}
-	return true, nil
+	return true, gravarCitacoes(ctx, q, tenant, minutaID, numero, v.citacoes)
 }
 
 // falhar põe a minuta em falhou com o motivo e abre o aviso na Central na mesma transação (spec 013).

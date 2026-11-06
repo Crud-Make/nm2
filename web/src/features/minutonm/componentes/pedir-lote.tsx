@@ -4,8 +4,9 @@ import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
 
 import { usePedirLote, type ContatoAchado } from "../api/lotes";
+import { CampoDeInstrucao } from "./campo-de-instrucao";
 import { EscolhaDeClientes } from "./escolha-de-clientes";
-import { CampoDeInstrucao, CampoDoTitulo, EscolhaDoModelo } from "./passo-modelo";
+import { CampoDoTitulo, EscolhaDoModelo } from "./passo-modelo";
 
 function mensagemDoLote(erro: unknown): string {
   if (ehStatus(erro, 429)) return "Muitos lotes seguidos. Espere um minuto e peça de novo.";

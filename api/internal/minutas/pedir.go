@@ -57,11 +57,14 @@ type Pedido struct {
 	Aderencia    string            // flexivel, rigoroso ou molde (spec 056, item 13); vazio vira rigoroso
 	Artigos      []ArtigoEscolhido // do acervo de legislação (spec 056, item 18)
 	PesquisaWeb  bool              // só minuta e análise, fora do Molde (spec 056, item 19)
+	// BibliotecaItemIDs são documentos e peças da Biblioteca que entram no contexto (spec 056, item 21).
+	BibliotecaItemIDs []pgtype.UUID
 }
 
 // Pedir grava a minuta e, na mesma transação, agenda a geração (minuta, análise) ou abre a conversa (chat); a mesma
 // chave devolve a minuta que já existe, antes de conferir de novo o que pode ter mudado (o perfil apagado, por exemplo).
 func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
+	p.BibliotecaItemIDs = idsUnicos(p.BibliotecaItemIDs) // o repetido faria a geração falhar com "documento tirado"
 	modo, o := modoComPadroes(p.Modo, opcoes{esforco: p.Esforco, tamanho: p.Tamanho, planejamento: p.Planejamento})
 	if err := validarPedido(p); err != nil || !o.validas() || !modoValido(p, modo, o) || !aderenciaValida(p, modo, o) {
 		return Minuta{}, ErrPedidoInvalido
@@ -107,7 +110,7 @@ func (m *Modulo) gravarPedido(ctx context.Context, p Pedido, artigos []byte) (db
 			TenantID: p.TenantID, ContatoID: p.ContatoID, ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao,
 			DocumentoIds: p.DocumentoIDs, ChaveIdempotencia: p.Chave, CriadaPor: p.CriadaPor, Sigilosa: p.Sigilosa,
 			Esforco: p.Esforco, Tamanho: p.Tamanho, Planejamento: p.Planejamento, Modo: p.Modo, OrigemID: p.OrigemID, PerfilID: p.PerfilID, Aderencia: p.Aderencia,
-			Artigos: artigos, PesquisaWeb: p.PesquisaWeb,
+			Artigos: artigos, PesquisaWeb: p.PesquisaWeb, BibliotecaItemIds: p.BibliotecaItemIDs,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrDocumentoSumiu
@@ -153,11 +156,25 @@ func daCriada(r db.CriarMinutaRow) db.Minuta {
 
 func validarPedido(p Pedido) error {
 	n := utf8.RuneCountInString(p.Titulo)
-	if n < 1 || n > maxTitulo || utf8.RuneCountInString(p.Instrucao) > maxInstrucao || len(p.DocumentoIDs) > maxDocumentos {
+	if n < 1 || n > maxTitulo || utf8.RuneCountInString(p.Instrucao) > maxInstrucao || len(p.DocumentoIDs) > maxDocumentos ||
+		len(p.BibliotecaItemIDs) > maxDocumentos {
 		return ErrPedidoInvalido
 	}
 	if !p.Chave.Valid || !p.ContatoID.Valid {
 		return ErrPedidoInvalido
 	}
 	return nil
+}
+
+// idsUnicos tira os ids repetidos, na ordem em que vieram.
+func idsUnicos(ids []pgtype.UUID) []pgtype.UUID {
+	vistos := make(map[pgtype.UUID]bool, len(ids))
+	saida := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		if !vistos[id] {
+			vistos[id] = true
+			saida = append(saida, id)
+		}
+	}
+	return saida
 }

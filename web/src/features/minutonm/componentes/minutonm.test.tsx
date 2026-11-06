@@ -58,7 +58,7 @@ describe("TelaDoMinutoNM", () => {
       ...daTela,
     );
     const aoAbrir = vi.fn();
-    montar(<TelaDoMinutoNM admin={false} aoAbrir={aoAbrir} />);
+    montar(<TelaDoMinutoNM admin={false} gestor={false} aoAbrir={aoAbrir} />);
     fireEvent.click(await screen.findByRole("button", { name: "Abrir minuta" }));
     expect(aoAbrir).toHaveBeenCalledWith(pronta.id);
     expect(screen.getByText("Cliente de exemplo")).toBeTruthy();
@@ -79,7 +79,7 @@ describe("TelaDoMinutoNM", () => {
       }),
       ...daTela,
     );
-    montar(<TelaDoMinutoNM admin={false} aoAbrir={() => {}} />);
+    montar(<TelaDoMinutoNM admin={false} gestor={false} aoAbrir={() => {}} />);
     expect(await screen.findByText("Provedor fora do ar")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     await waitFor(() => expect(pedidos).toBe(1));
@@ -97,7 +97,7 @@ describe("TelaDoMinutoNM", () => {
       }),
       ...daTela,
     );
-    montar(<TelaDoMinutoNM admin={false} aoAbrir={() => {}} />);
+    montar(<TelaDoMinutoNM admin={false} gestor={false} aoAbrir={() => {}} />);
     expect(await screen.findByText("Gerando")).toBeTruthy();
     expect(
       await screen.findByRole("button", { name: "Abrir minuta" }, { timeout: 6000 }),
@@ -110,7 +110,7 @@ describe("TelaDoMinutoNM", () => {
       ...daTela,
       semTimbrado,
     );
-    montar(<TelaDoMinutoNM admin aoAbrir={() => {}} />);
+    montar(<TelaDoMinutoNM admin gestor aoAbrir={() => {}} />);
     expect(await screen.findByText("Nenhuma minuta ainda")).toBeTruthy();
     expect(await screen.findByText("O escritório ainda não tem timbrado.")).toBeTruthy();
     expect(screen.getByText("Nenhum modelo enviado")).toBeTruthy();
@@ -121,7 +121,7 @@ describe("TelaDoMinutoNM", () => {
       http.get("*/v1/minutas", () => HttpResponse.json({}, { status: 500 })),
       ...daTela,
     );
-    montar(<TelaDoMinutoNM admin={false} aoAbrir={() => {}} />);
+    montar(<TelaDoMinutoNM admin={false} gestor={false} aoAbrir={() => {}} />);
     expect(await screen.findByText("Não foi possível ler as minutas.")).toBeTruthy();
   });
 });

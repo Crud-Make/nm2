@@ -1315,6 +1315,8 @@ components:
         sigiloso: { type: boolean, description: "PDF do processo em segredo de justiça (spec 019, item 15)" }
         origem: { type: string, enum: [pdf, texto, link, audio, video], description: "só no documento do processo: de onde veio (spec 056, itens 15 a 17); ausente nos outros tipos" }
         duracaoSeg: { type: integer, minimum: 0, description: "só em audio e video: duração lida do arquivo" }
+        textoEscondido: { type: boolean, description: "spec 056, item 24: o PDF tinha texto invisível ou instrução dirigida à IA; esse texto não vai para a geração" }
+        trechoEscondido: { type: string, maxLength: 500, description: "começo do texto escondido, para o advogado ver" }
         titulo: { type: string, maxLength: 160, description: "título do texto colado ou da página do link" }
         url: { type: string, maxLength: 2048, description: "só na origem link: o endereço pedido" }
         criadoEm: { type: string, format: date-time }
@@ -1388,6 +1390,7 @@ components:
         texto: { type: string, description: "vazio na resposta enquanto respondendo ou se falhou" }
         estado: { type: string, enum: [enviada, respondendo, respondida, falhou], description: "enviada = mensagem do advogado; as outras são da resposta da IA" }
         motivoFalha: { type: string, description: "só em falhou" }
+        alteracoes: { type: array, items: { $ref: "#/components/schemas/AlteracaoMinuta" }, description: "chat do documento: as mudanças que esta resposta propôs" }
         criadaEm: { type: string, format: date-time }
     Conversa:
       type: object
@@ -1469,6 +1472,84 @@ components:
         url: { type: string, maxLength: 2048 }
         titulo: { type: string, maxLength: 500 }
         trecho: { type: string, maxLength: 150, description: "o trecho citado (cited_text)" }
+    AlteracaoMinuta:
+      type: object
+      description: "mudança proposta pelo chat do documento (spec 056, item 22), como o controle de alterações do Word"
+      required: [id, mensagemId, versaoBase, antes, depois, estado, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        mensagemId: { type: string, format: uuid, description: "resposta do chat que propôs" }
+        versaoBase: { type: integer, minimum: 1, description: "versão sobre a qual foi proposta; aceitar exige que ainda seja a atual" }
+        paragrafo: { type: integer, minimum: 1, description: "parágrafo do documento onde está o trecho" }
+        antes: { type: string, maxLength: 20000, description: "trecho removido (vazio = só inserção)" }
+        depois: { type: string, maxLength: 20000, description: "trecho inserido (vazio = só remoção)" }
+        estado: { type: string, enum: [pendente, aceita, recusada, vencida], description: "vencida = a versão mudou antes da decisão" }
+        criadaEm: { type: string, format: date-time }
+    Citacao:
+      type: object
+      required: [id, versao, texto, estado]
+      properties:
+        id: { type: string, format: uuid }
+        versao: { type: integer, minimum: 1 }
+        texto: { type: string, maxLength: 500, description: "a citação como está na minuta" }
+        tipo: { type: string, enum: [lei, jurisprudencia] }
+        norma: { type: string, description: "apelido da norma achada no acervo" }
+        numero: { type: string }
+        estado: { type: string, enum: [conferida, conferir], description: "conferida = existe no acervo (e o texto citado bate); conferir = virou [CONFERIR]" }
+        motivo: { type: string, description: "por que ficou para conferir" }
+    PromptMinuta:
+      type: object
+      required: [id, nome, texto, modo, escopo, meu, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string, minLength: 1, maxLength: 80 }
+        texto: { type: string, minLength: 1, maxLength: 4000 }
+        modo: { $ref: "#/components/schemas/ModoMinuta" }
+        escopo: { type: string, enum: [meu, compartilhado, escritorio], description: "meu = só eu; compartilhado = meu e a equipe vê; escritorio = do escritório (gestor cria)" }
+        meu: { type: boolean, description: "quem pede pode editar e apagar" }
+        criadoEm: { type: string, format: date-time }
+    PromptMinutaEntrada:
+      type: object
+      required: [nome, texto, modo, escopo]
+      additionalProperties: false
+      properties:
+        nome: { type: string, minLength: 1, maxLength: 80 }
+        texto: { type: string, minLength: 1, maxLength: 4000 }
+        modo: { $ref: "#/components/schemas/ModoMinuta" }
+        escopo: { type: string, enum: [meu, compartilhado, escritorio], description: "escritorio só com papel gestor (senão 403)" }
+    PastaBiblioteca:
+      type: object
+      required: [id, nome, meu, permissao, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        paiId: { type: string, format: uuid, description: "ausente = raiz" }
+        nome: { type: string, minLength: 1, maxLength: 120 }
+        meu: { type: boolean }
+        permissao: { type: string, enum: [dono, editar, ver] }
+        criadaEm: { type: string, format: date-time }
+    ItemBiblioteca:
+      type: object
+      required: [id, pastaId, tipo, nome, permissao, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        pastaId: { type: string, format: uuid }
+        tipo: { type: string, enum: [documento, modelo, prompt, legislacao, peca] }
+        nome: { type: string, minLength: 1, maxLength: 160 }
+        arquivoId: { type: string, format: uuid, description: "documento e peca: o arquivo (texto extraído como o do processo)" }
+        modeloId: { type: string, format: uuid, description: "tipo modelo" }
+        promptId: { type: string, format: uuid, description: "tipo prompt" }
+        artigo: { $ref: "#/components/schemas/ArtigoEscolhido" }
+        estado: { type: string, enum: [extraindo, pronto, ilegivel, grande_demais], description: "documento e peca" }
+        permissao: { type: string, enum: [dono, editar, ver] }
+        criadoEm: { type: string, format: date-time }
+    Compartilhamento:
+      type: object
+      required: [com, permissao]
+      additionalProperties: false
+      properties:
+        com: { type: string, enum: [equipe, usuario] }
+        usuarioId: { type: string, format: uuid, description: "obrigatório quando com = usuario" }
+        permissao: { type: string, enum: [ver, editar] }
     AderenciaModelo:
       type: string
       enum: [flexivel, rigoroso, molde]
@@ -8471,6 +8552,7 @@ paths:
                 planejamento: { type: string, enum: [instantanea, planejada], default: instantanea, description: "planejada = a IA mostra o roteiro e espera aprovar antes de escrever (spec 056, item 9); só no modo minuta (chat ou analise com planejada → 422)" }
                 modo: { $ref: "#/components/schemas/ModoMinuta" }
                 aderencia: { $ref: "#/components/schemas/AderenciaModelo" }
+                bibliotecaItemIds: { type: array, maxItems: 20, items: { type: string, format: uuid }, description: "itens \"@\" da Biblioteca tipo documento ou peca que entram no contexto como os documentos do processo (spec 056, item 21); modelo, prompt e legislação a tela resolve em modeloId, instrucao e artigos" }
                 artigos: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/ArtigoEscolhido" }, description: "artigos do acervo de legislação postos no contexto (spec 056, item 18); a minuta cita só estes como conferidos" }
                 pesquisaWeb: { type: boolean, default: false, description: "a IA pode pesquisar na web na redação (spec 056, item 19; decisão 022); minuta e análise; no chat → 422" }
                 perfilId: { type: string, format: uuid, description: "perfil de escrita do próprio advogado (spec 056, item 11), no modo minuta ou analise; ausente = sem perfil (estilo automático da 019); de outra pessoa → 404; no chat → 422" }
@@ -8668,7 +8750,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     get:
       operationId: verConversaMinuta
-      summary: "Mensagens do chat (modo chat); outro modo devolve a lista vazia"
+      summary: "Mensagens do chat: do modo chat, ou o chat do documento de uma minuta ou análise (spec 056, item 22), com as alterações propostas"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -8688,7 +8770,7 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     post:
       operationId: enviarMensagemConversaMinuta
-      summary: "Manda uma mensagem no chat; a resposta da IA roda em segundo plano (job minutas.responder, evento minuta.chat.v1 ao responder)"
+      summary: "Manda uma mensagem no chat (modo chat) ou no chat do documento (minuta/análise pronta, spec 056, item 22: a resposta propõe alterações marcadas); a resposta roda em segundo plano (job minutas.responder, evento minuta.chat.v1)"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -8719,12 +8801,198 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409":
-          description: "Resposta anterior ainda respondendo, ou conversa descartada"
+          description: "Resposta anterior ainda respondendo, conversa descartada, ou minuta que não está pronta"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/alteracoes:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarAlteracoesMinuta
+      summary: "Alterações propostas pelo chat do documento, da mais nova para trás"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: "Alterações"
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/AlteracaoMinuta" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/alteracoes/{aid}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: aid, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: decidirAlteracaoMinuta
+      summary: "Aceita (grava versão nova) ou recusa (nada muda) uma alteração; repetir a mesma decisão dá o mesmo resultado (evento minuta.alteracao_aceita.v1 ao aceitar)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [decisao], additionalProperties: false, properties: { decisao: { type: string, enum: [aceitar, recusar] } } }
+            example: { decisao: aceitar }
+      responses:
+        "200":
+          description: "A alteração decidida e a versão atual da minuta"
+          content:
+            application/json:
+              schema: { type: object, required: [alteracao, versaoAtual], properties: { alteracao: { $ref: "#/components/schemas/AlteracaoMinuta" }, versaoAtual: { type: integer } } }
+        "409":
+          description: "A versão mudou depois da proposta (a alteração fica vencida), ou já foi decidida de outro jeito"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/alteracoes/decidir-todas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: decidirTodasAlteracoesMinuta
+      summary: "Aceita ou recusa de uma vez todas as pendentes da versão atual (aceitar todas grava uma versão só)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [decisao], additionalProperties: false, properties: { decisao: { type: string, enum: [aceitar, recusar] } } }
+            example: { decisao: aceitar }
+      responses:
+        "200":
+          description: "Quantas foram decididas e a versão atual"
+          content:
+            application/json:
+              schema: { type: object, required: [decididas, versaoAtual], properties: { decididas: { type: integer }, versaoAtual: { type: integer } } }
+        "409":
+          description: "Minuta não está pronta"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/citacoes:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarCitacoesMinuta
+      summary: "Citações da versão atual e o que a verificação achou (spec 056, item 23)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: "Citações"
+          content:
+            application/json:
+              schema: { type: object, required: [versao, itens], properties: { versao: { type: integer }, itens: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/Citacao" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/citacoes/conferir:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: conferirCitacoesMinuta
+      summary: "Confere as citações da versão atual contra o acervo; o que não achar vira [CONFERIR] numa versão nova (a geração já faz isso sozinha ao terminar)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [versaoBase], additionalProperties: false, properties: { versaoBase: { type: integer, minimum: 1 } } }
+            example: { versaoBase: 1 }
+      responses:
+        "200":
+          description: "Citações conferidas e a versão atual"
+          content:
+            application/json:
+              schema: { type: object, required: [versaoAtual, itens], properties: { versaoAtual: { type: integer }, itens: { type: array, items: { $ref: "#/components/schemas/Citacao" } } } }
+        "409":
+          description: "versaoBase não é a atual, ou a minuta não está pronta, ou é do modo chat"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/pdf:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: exportarMinutaPdf
+      summary: "O PDF da versão atual, convertido no servidor do mesmo .docx do download (decisão 023; evento minuta.exportada.v1)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "409":
+          description: "Minuta não está pronta ou é do modo chat"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "503":
+          description: "Não foi possível gerar o PDF agora (conversão passou de 60 s ou outra do escritório em andamento); o .docx continua disponível"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/minutas/{id}/roteiro:
     parameters:
@@ -9048,6 +9316,451 @@ paths:
         "204": { description: "Apagado; repetir dá 404" }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/prompts-minuta:
+    get:
+      operationId: listarPromptsMinuta
+      summary: "Prompts que o advogado pode usar no '/': os seus, os compartilhados pela equipe e os do escritório"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: "Prompts"
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/PromptMinuta" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarPromptMinuta
+      summary: "Salva um prompt (spec 056, item 20); escopo escritorio só gestor"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { allOf: [ { $ref: "#/components/schemas/PromptMinutaEntrada" }, { type: object, required: [chaveIdempotencia], properties: { chaveIdempotencia: { type: string, format: uuid } } } ] }
+      responses:
+        "201":
+          description: "Prompt criado; repetir a chave devolve o mesmo"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PromptMinuta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/prompts-minuta/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: editarPromptMinuta
+      summary: "Edita o prompt (o dono; do escritório, o gestor)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PromptMinutaEntrada" }
+      responses:
+        "200":
+          description: "Prompt"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PromptMinuta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarPromptMinuta
+      summary: "Apaga o prompt (o dono; do escritório, o gestor)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      responses:
+        "204": { description: "Apagado; repetir dá 404" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/biblioteca/pastas:
+    get:
+      operationId: listarPastasBiblioteca
+      summary: "Pastas da Biblioteca que o advogado vê (suas e as compartilhadas com ele)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: "Pastas"
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 1000, items: { $ref: "#/components/schemas/PastaBiblioteca" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarPastaBiblioteca
+      summary: "Cria uma pasta (spec 056, item 21)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [nome, chaveIdempotencia], additionalProperties: false, properties: { nome: { type: string, minLength: 1, maxLength: 120 }, paiId: { type: string, format: uuid }, chaveIdempotencia: { type: string, format: uuid } } }
+      responses:
+        "201":
+          description: "Pasta criada; repetir a chave devolve a mesma"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PastaBiblioteca" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/biblioteca/pastas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: editarPastaBiblioteca
+      summary: "Renomeia ou move a pasta (dono ou quem pode editar)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [nome], additionalProperties: false, properties: { nome: { type: string, minLength: 1, maxLength: 120 }, paiId: { type: string, format: uuid } } }
+      responses:
+        "200":
+          description: "Pasta"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PastaBiblioteca" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarPastaBiblioteca
+      summary: "Apaga a pasta vazia (só o dono)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      responses:
+        "204": { description: "Apagada" }
+        "409":
+          description: "A pasta não está vazia"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/biblioteca/pastas/{id}/compartilhamentos:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verCompartilhamentosPastaBiblioteca
+      summary: "Com quem a pasta está compartilhada hoje; só o dono (para a tela não apagar o que já existe ao gravar)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: "Compartilhamentos de hoje"
+          content:
+            application/json:
+              schema: { type: object, required: [compartilhamentos], properties: { compartilhamentos: { type: array, items: { $ref: "#/components/schemas/Compartilhamento" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: compartilharPastaBiblioteca
+      summary: "Troca com quem a pasta é compartilhada (lista vazia = só o dono); só o dono"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [compartilhamentos], additionalProperties: false, properties: { compartilhamentos: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/Compartilhamento" } } } }
+      responses:
+        "200":
+          description: "Compartilhamentos gravados"
+          content:
+            application/json:
+              schema: { type: object, required: [compartilhamentos], properties: { compartilhamentos: { type: array, items: { $ref: "#/components/schemas/Compartilhamento" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/biblioteca/itens:
+    get:
+      operationId: listarItensBiblioteca
+      summary: "Itens da Biblioteca: de uma pasta, ou busca por nome e tipo para o '@'"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      parameters:
+        - { name: pastaId, in: query, schema: { type: string, format: uuid } }
+        - { name: q, in: query, schema: { type: string, maxLength: 120 } }
+        - { name: tipo, in: query, schema: { type: string, enum: [documento, modelo, prompt, legislacao, peca] } }
+      responses:
+        "200":
+          description: "Itens"
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/ItemBiblioteca" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarItemBiblioteca
+      summary: "Põe um item na pasta: documento/peça já enviado (arquivoId), modelo, prompt ou artigo da legislação"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [pastaId, tipo, nome, chaveIdempotencia], additionalProperties: false, properties: { pastaId: { type: string, format: uuid }, tipo: { type: string, enum: [documento, modelo, prompt, legislacao, peca] }, nome: { type: string, minLength: 1, maxLength: 160 }, arquivoId: { type: string, format: uuid }, modeloId: { type: string, format: uuid }, promptId: { type: string, format: uuid }, artigo: { $ref: "#/components/schemas/ArtigoEscolhido" }, chaveIdempotencia: { type: string, format: uuid } } }
+      responses:
+        "201":
+          description: "Item criado; repetir a chave devolve o mesmo"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ItemBiblioteca" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/biblioteca/itens/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: editarItemBiblioteca
+      summary: "Renomeia ou move o item (dono ou quem pode editar a pasta)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [nome, pastaId], additionalProperties: false, properties: { nome: { type: string, minLength: 1, maxLength: 160 }, pastaId: { type: string, format: uuid } } }
+      responses:
+        "200":
+          description: "Item"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ItemBiblioteca" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarItemBiblioteca
+      summary: "Tira o item da Biblioteca (o modelo, o prompt e o arquivo continuam onde estão)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      responses:
+        "204": { description: "Apagado" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/biblioteca/itens/{id}/compartilhamentos:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verCompartilhamentosItemBiblioteca
+      summary: "Com quem o item está compartilhado hoje; só o dono (para a tela não apagar o que já existe ao gravar)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: "Compartilhamentos de hoje"
+          content:
+            application/json:
+              schema: { type: object, required: [compartilhamentos], properties: { compartilhamentos: { type: array, items: { $ref: "#/components/schemas/Compartilhamento" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: compartilharItemBiblioteca
+      summary: "Troca com quem a item é compartilhada (lista vazia = só o dono); só o dono"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [compartilhamentos], additionalProperties: false, properties: { compartilhamentos: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/Compartilhamento" } } } }
+      responses:
+        "200":
+          description: "Compartilhamentos gravados"
+          content:
+            application/json:
+              schema: { type: object, required: [compartilhamentos], properties: { compartilhamentos: { type: array, items: { $ref: "#/components/schemas/Compartilhamento" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/biblioteca/documentos:
+    post:
+      operationId: enviarDocumentoBiblioteca
+      summary: "Sobe um documento ou peça pronta (PDF ou .docx) para a Biblioteca; o texto sai em segundo plano como o do processo"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 104857600 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties:
+                arquivo: { type: string, format: binary }
+      responses:
+        "201":
+          description: "Arquivo em extraindo; use o id em criarItemBiblioteca"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArquivoMinuta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/estilo:
     get:

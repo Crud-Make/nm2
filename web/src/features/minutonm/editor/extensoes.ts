@@ -1,6 +1,7 @@
 import { TableKit } from "@tiptap/extension-table";
 import StarterKit from "@tiptap/starter-kit";
 
+import { AlteracoesMarcadas } from "./alteracoes-marcadas";
 import { Comentario } from "./comentario";
 import { MarcacaoConferir } from "./marcacao-conferir";
 
@@ -19,4 +20,5 @@ export const extensoes = [
   TableKit.configure({ table: { resizable: false } }),
   Comentario,
   MarcacaoConferir,
+  AlteracoesMarcadas,
 ];

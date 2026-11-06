@@ -1,5 +1,5 @@
-import { useEditor } from "@tiptap/react";
-import { useState } from "react";
+import { useEditor, type Editor } from "@tiptap/react";
+import { useState, type ReactNode } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
@@ -18,8 +18,10 @@ import { Exportar } from "./exportar";
 import { FolhaDaMinuta } from "./folha-da-minuta";
 import { HistoricoDeVersoes } from "./historico-de-versoes";
 import { OQueMudou } from "./o-que-mudou";
+import { PainelLateral, type Aba } from "./painel-lateral";
 import { EtapaDaGeracao, SobreAGeracao } from "./sobre-a-geracao";
 import { Sugestao } from "./sugestao";
+import { useSalvar, type Salvamento } from "./use-salvar";
 
 function Cabecalho({
   minuta,
@@ -53,40 +55,85 @@ function Cabecalho({
   );
 }
 
+function Revisao(p: { minuta: Minuta; editor: Editor; historico: boolean }) {
+  const { minuta, editor } = p;
+  return (
+    <>
+      {minuta.aderencia === "molde" && <OQueMudou minuta={minuta} />}
+      {minuta.estado !== "descartada" && <Sugestao editor={editor} minutaId={minuta.id} />}
+      <Comentarios editor={editor} />
+      {p.historico && (
+        <section aria-label="Histórico de versões">
+          <HistoricoDeVersoes minutaId={minuta.id} />
+        </section>
+      )}
+    </>
+  );
+}
+
+// descartada não conversa nem confere: fica só a revisão
+function Lateral(p: {
+  minuta: Minuta;
+  editor: Editor;
+  salvamento: Salvamento;
+  revisao: ReactNode;
+  aba: Aba;
+  aoTrocar: (aba: Aba) => void;
+}) {
+  if (p.minuta.estado === "descartada") {
+    return (
+      <aside aria-label="Revisão" className="space-y-4 rounded-xl border border-border bg-card p-3">
+        {p.revisao}
+      </aside>
+    );
+  }
+  return (
+    <PainelLateral
+      minutaId={p.minuta.id}
+      editor={p.editor}
+      salvamento={p.salvamento}
+      revisao={p.revisao}
+      aba={p.aba}
+      aoTrocar={p.aoTrocar}
+    />
+  );
+}
+
 function MinutaPronta({ minuta }: { minuta: Minuta }) {
   const [historico, setHistorico] = useState(false);
+  const [aba, setAba] = useState<Aba>("revisao");
   const descartada = minuta.estado === "descartada";
   const editor = useEditor({
     extensions: extensoes,
     content: minuta.conteudo ?? "",
     editable: !descartada,
   });
+  const salvamento = useSalvar(minuta, editor);
+  const revisao = <Revisao minuta={minuta} editor={editor} historico={historico} />;
   return (
-    <div className="mx-auto max-w-[1100px] space-y-3 p-4">
+    <div className="mx-auto max-w-[1160px] space-y-3 p-4">
       <Cabecalho
         minuta={minuta}
         historico={historico}
-        aoAlternar={() => setHistorico(!historico)}
+        aoAlternar={() => {
+          setHistorico(!historico);
+          setAba("revisao");
+        }}
       />
       <p className="border-l-2 border-atencao bg-atencao-fundo px-3 py-1.5 text-sm text-atencao">
         Confira nomes de terceiros antes de usar. Trechos marcados com [CONFERIR] precisam de
         pesquisa.
       </p>
-      <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
-        <FolhaDaMinuta minuta={minuta} editor={editor} />
-        <aside
-          aria-label="Revisão"
-          className="space-y-4 rounded-xl border border-border bg-card p-3"
-        >
-          {minuta.aderencia === "molde" && <OQueMudou minuta={minuta} />}
-          {!descartada && <Sugestao editor={editor} minutaId={minuta.id} />}
-          <Comentarios editor={editor} />
-          {historico && (
-            <section aria-label="Histórico de versões">
-              <HistoricoDeVersoes minutaId={minuta.id} />
-            </section>
-          )}
-        </aside>
+      <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
+        <FolhaDaMinuta minuta={minuta} editor={editor} salvamento={salvamento} />
+        <Lateral
+          minuta={minuta}
+          editor={editor}
+          salvamento={salvamento}
+          revisao={revisao}
+          aba={aba}
+          aoTrocar={setAba}
+        />
       </div>
     </div>
   );

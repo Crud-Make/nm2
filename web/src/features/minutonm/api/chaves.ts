@@ -13,4 +13,13 @@ export const chaves = {
   contatos: (busca: string) => ["minutonm", "contatos", busca] as const,
   normas: ["minutonm", "normas"] as const,
   artigos: (q: string, norma: string) => ["minutonm", "artigos", q, norma] as const,
+  prompts: ["minutonm", "prompts"] as const,
+  biblioteca: ["minutonm", "biblioteca"] as const,
+  pastas: ["minutonm", "biblioteca", "pastas"] as const,
+  itensDaPasta: (pastaId: string) => ["minutonm", "biblioteca", "itens", pastaId] as const,
+  buscaNaBiblioteca: (q: string, tipo: string) =>
+    ["minutonm", "biblioteca", "busca", q, tipo] as const,
+  equipe: ["minutonm", "equipe"] as const,
+  compartilhamentos: (alvo: "pasta" | "item", id: string) =>
+    ["minutonm", "biblioteca", "compartilhamentos", alvo, id] as const,
 };

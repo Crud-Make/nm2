@@ -534,3 +534,90 @@ Itens 18 e 19 (legislação no contexto e pesquisa web, decisão 022). Padrão p
 achados com o texto para conferir, **Pôr no contexto** (até 30, removíveis); e a chave **Pesquisar na web** (desligada
 por padrão, com a frase "a IA pode consultar a internet e mostra as fontes"). Na minuta pronta, o "Veio de" lista os
 artigos usados e as **Fontes da web** (título com link, trecho) e o aviso "pesquisa web indisponível" quando houver.
+
+## 056-E e 056-D — contrato e dados fixados (orquestradora, 06/11/2026)
+
+Itens 20 a 25 num PR só (Thiago, 06/11: "agilizar"). Padrão proposto dentro do aprovado; PDF pela decisão 023.
+
+**Rotas** (contrato), todas `x-agente: nao` (Thiago, 05/11):
+- **Chat do documento (22):** `GET|POST /v1/minutas/{id}/conversa` passam a valer também em minuta e análise
+  `pronta` (o chat do modo chat continua igual); `MensagemConversa.alteracoes`; `GET /v1/minutas/{id}/alteracoes`,
+  `PUT /v1/minutas/{id}/alteracoes/{aid}` (`aceitar|recusar`), `POST /v1/minutas/{id}/alteracoes/decidir-todas`.
+- **Citações (23):** `GET /v1/minutas/{id}/citacoes`, `POST /v1/minutas/{id}/citacoes/conferir` (`versaoBase`).
+- **Texto escondido (24):** `ArquivoMinuta.textoEscondido` e `trechoEscondido`.
+- **PDF (25):** `GET /v1/minutas/{id}/pdf`.
+- **Prompts (20):** `GET|POST /v1/prompts-minuta`, `PUT|DELETE /v1/prompts-minuta/{id}`.
+- **Biblioteca (21):** `GET|POST /v1/biblioteca/pastas`, `PUT|DELETE /v1/biblioteca/pastas/{id}`,
+  `PUT /v1/biblioteca/pastas/{id}/compartilhamentos`, `GET|POST /v1/biblioteca/itens` (`pastaId`, `q`, `tipo`),
+  `PUT|DELETE /v1/biblioteca/itens/{id}`, `PUT /v1/biblioteca/itens/{id}/compartilhamentos`,
+  `POST /v1/biblioteca/documentos` (multipart); `POST /v1/minutas` ganha `bibliotecaItemIds`.
+
+**Migration `0133_minutonm_editor_biblioteca.sql`** (dono: `minutas`; tenant primeiro, FKs compostas):
+- `conversas_minuta` (da 0127) serve também ao chat do documento (uma por minuta).
+- `alteracoes_minuta`: `id`, `tenant_id`, `minuta_id`, `mensagem_id` (FK para `mensagens_conversa_minuta`),
+  `versao_base`, `paragrafo`, `antes`, `depois` (até 20 mil cada), `estado` (`pendente|aceita|recusada|vencida`),
+  `decidida_por`, `decidida_em`, `criada_em`; índice `(tenant_id, minuta_id, estado)`.
+- `citacoes_minuta`: `id`, `tenant_id`, `minuta_id`, `versao`, `texto` (até 500), `tipo` (`lei|jurisprudencia`),
+  `norma`, `numero`, `estado` (`conferida|conferir`), `motivo`, `criada_em`; `UNIQUE (tenant_id, minuta_id, versao,
+  texto)`.
+- `arquivos_minuta` ALTER: `texto_escondido boolean NOT NULL DEFAULT false`, `trecho_escondido text` (até 500);
+  `tipo` ganha `biblioteca` (CHECK trocado `NOT VALID` + `VALIDATE`).
+- `prompts_minuta`: `id`, `tenant_id`, `dono_id` (nulo = do escritório), `nome`, `texto`, `modo`, `escopo`
+  (`meu|compartilhado|escritorio`; `escritorio` ⇔ `dono_id` nulo), `chave_idempotencia`, `criado_em`,
+  `atualizado_em`; `UNIQUE (tenant_id, dono_id, nome)` (com `NULLS NOT DISTINCT`).
+- `biblioteca_pastas` (`id`, `tenant_id`, `dono_id` nulo = do escritório, `pai_id` FK composta própria, `nome`,
+  `chave_idempotencia`, datas; `UNIQUE (tenant_id, pai_id, nome)` com `NULLS NOT DISTINCT`), `biblioteca_itens`
+  (`id`, `tenant_id`, `pasta_id`, `tipo` `documento|modelo|prompt|legislacao|peca`, `nome`, `arquivo_id`,
+  `modelo_id`, `prompt_id`, `norma`, `numero`, `dono_id`, `chave_idempotencia`, datas; CHECK de uma referência certa
+  por tipo; FKs compostas ON DELETE CASCADE para arquivo/modelo/prompt), `biblioteca_compartilhamentos` (`tenant_id`,
+  `pasta_id` ou `item_id` — um dos dois —, `com` `equipe|usuario`, `usuario_id`, `permissao` `ver|editar`).
+- **Modelos de hoje na Biblioteca (item 21, cenário 29):** a migration cria, por escritório que tem modelo, a pasta do
+  escritório "Modelos de peça" (compartilhada com a equipe para ver) com um item `modelo` por `modelos_peca` ativo; o
+  back cria o item ao cadastrar modelo novo. Nada sai de `modelos_peca`.
+
+**Regras que o back garante** (testes por cenário):
+- **Chat do documento:** só em minuta/análise `pronta` com versão ≥ 1 (senão 409). A IA recebe o texto da versão atual
+  (parágrafos numerados, tarjado como a geração) e a mensagem (até 50 mil caracteres no total do pedido; acima → 422) e
+  devolve em JSON a resposta e as alterações (`paragrafo`, `antes`, `depois`), validadas: `antes` tem de estar no
+  parágrafo (senão a alteração é descartada e a resposta diz que não achou); a tarja é restaurada antes de gravar. As
+  alterações nascem `pendente` com `versao_base` = versão atual. **Aceitar:** só se `versao_base` ainda é a atual
+  (senão a alteração vira `vencida` → 409), troca o trecho no TipTap da versão e grava a versão nova (como o salvar),
+  publica `minuta.alteracao_aceita.v1` (só ids); repetir aceitar = mesmo resultado; as outras pendentes da mesma versão
+  passam a valer sobre a nova só se o trecho delas não mudou (senão `vencida`). **Recusar:** nada muda. **Todas:**
+  aceita em ordem numa versão só, ou recusa todas. A IA da tela não aceita nada sozinha.
+- **Citações:** ao terminar a geração (minuta e análise, antes de gravar a versão 1) e no `conferir`: extrair as
+  citações de lei (art. N + nome/sigla/número da norma; tabela de nomes → apelido do acervo, ex.: "Código Civil",
+  "CC", "Lei 10.406/2002" → CC) e de jurisprudência (súmula, REsp, RE, HC, AgRg…). Lei achada no acervo
+  (`ArtigosEscolhidos` do `producao`) e, se a minuta citou o texto entre aspas, o texto bate → `conferida`; não achada
+  → `conferir` e o trecho ganha `[CONFERIR]` na versão. Jurisprudência: `conferir` sempre que não veio de documento do
+  contexto. No `conferir` por botão, a marcação vai numa versão nova (`versaoBase`, 409 se mudou). Painel lista.
+- **Texto escondido (anti-injeção):** na extração do PDF (também PDF por link e da Biblioteca), além do `pdftotext`,
+  `pdftohtml -xml` (poppler, já na imagem) lê fonte, cor e posição: texto branco/cor do fundo, fonte < 2 pt ou fora da
+  página é **retirado** do texto que vai para a IA; frase dirigida à IA ("ignore as instruções", "você é um modelo",
+  "system prompt", "responda apenas" e similares, lista no código) também. Achou → `texto_escondido = true` e os 500
+  primeiros caracteres em `trecho_escondido`. Teste: PDF com texto branco "ignore as instruções" → não aparece no
+  pedido à IA e o documento sai marcado.
+- **PDF (decisão 023):** `soffice --headless --convert-to pdf` com perfil em pasta temporária por pedido
+  (`-env:UserInstallation`), `exec.CommandContext` 60 s, sobre o mesmo .docx do download (inclusive o do Molde);
+  **um por vez por escritório** (semáforo no processo; o segundo pedido ao mesmo tempo → 503 "outra conversão em
+  andamento, tente de novo"), estouro → 503 com o .docx disponível; publica `minuta.exportada.v1` com `formato: pdf`.
+  Teste: o PDF tem o mesmo número de páginas do .docx e o rodapé "Página N de M" (`pdftotext`). Sem `soffice` na
+  máquina, o teste pula fora do CI e falha no CI (como o tesseract).
+- **Prompts:** lista = meus + compartilhados da equipe + do escritório, por nome; `escopo: escritorio` só com papel
+  gestor (senão 403), editar/apagar o do escritório também; nome repetido do mesmo dono → 409.
+- **Biblioteca:** o dono vê e edita tudo seu; compartilhamento com a equipe inteira ou com usuários do mesmo tenant,
+  `ver` ou `editar` (editar = renomear, mover, pôr e tirar itens; compartilhar e apagar pasta só o dono); o
+  compartilhamento da pasta vale para os itens dela e subpastas. Pasta só apaga vazia (409). Item `documento|peca`
+  aponta para arquivo `tipo = biblioteca` (enviado por `POST /v1/biblioteca/documentos`, extração e texto escondido
+  como o do processo); `modelo`, `prompt` e `legislacao` só referenciam. `bibliotecaItemIds` no pedido: só itens
+  `documento|peca` prontos que a pessoa pode ver (senão 404/409); o texto entra no contexto como documento do processo,
+  com a mesma tarja. Isolamento: outro tenant → 404; usuário sem compartilhamento → 404.
+
+**Front (E+D):** no editor, o **Chat do documento** (painel lateral, mesma conversa da 056-A2) com as alterações
+marcadas no texto (inserido/removido) e Aceitar/Recusar por alteração e "Aceitar todas"/"Recusar todas"; o painel
+**Citações** (lista com conferida/conferir e o motivo; "Conferir citações"); **Baixar PDF** ao lado do .docx (503 com
+o motivo). Em Documentos do processo, a marca "texto escondido encontrado" com o trecho. Na caixa, "/" abre os
+prompts (escolher põe o texto e o modo; "Salvar como prompt"), "@" busca na Biblioteca (documento/peça → contexto;
+modelo → escolhe o modelo; prompt → texto; legislação → artigo). Tela **Biblioteca** (pastas, itens, enviar
+documento, compartilhar com a equipe ou pessoas, ver/editar) e **Prompts** (lista, criar, editar, apagar). Também: a
+frase da chave de pesquisa web perde a palavra "IA" ("pode consultar a internet e mostra as fontes", Thiago, 06/11).

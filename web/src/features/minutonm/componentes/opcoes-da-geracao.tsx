@@ -116,7 +116,7 @@ function ChaveDaPesquisa(p: { ligada: boolean; aoMudar: (ligada: boolean) => voi
       <span>
         <span className="block font-medium">Pesquisar na web</span>
         <span className="block text-muted-foreground">
-          A IA pode consultar a internet e mostra as fontes.
+          Pode consultar a internet e mostra as fontes.
         </span>
       </span>
     </label>

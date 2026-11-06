@@ -42,30 +42,6 @@
   padding: 0 2px;
 }
 
-/* "Salvar como PDF": só a folha com o timbrado sai na impressão */
-@media print {
-  body * {
-    visibility: hidden;
-  }
-  .folha-para-imprimir,
-  .folha-para-imprimir * {
-    visibility: visible;
-  }
-  .folha-para-imprimir {
-    position: absolute;
-    inset: 0 auto auto 0;
-    width: 100%;
-    border: 0;
-    padding: 0;
-    background: #fff;
-    color: #000;
-  }
-  .marcacao-conferir {
-    background: none;
-    color: inherit;
-  }
-}
-
 /* tabelas da peça */
 .documento-minuta table {
   width: 100%;
@@ -91,7 +67,7 @@
   background: var(--muted);
 }
 
-/* comentário do advogado: grifo discreto na tela, some na impressão */
+/* comentário do advogado: grifo discreto na tela */
 .comentario {
   border-bottom: 2px solid var(--atencao);
 }
@@ -100,20 +76,57 @@
   color: var(--foreground);
 }
 
-/* "Página N de M" no rodapé de cada folha impressa */
-@page {
-  margin: 2cm 2cm 2.2cm;
-  @bottom-center {
-    content: "Página " counter(page) " de " counter(pages);
-    font-size: 10pt;
-  }
+/* alteração proposta pelo chat do documento, como o controle de alterações do Word */
+.alteracao-removida {
+  color: var(--destructive);
+  text-decoration: line-through;
 }
+.alteracao-inserida {
+  color: var(--canal-acento-texto);
+  text-decoration: underline;
+}
+
+/* "Imprimir como PDF pelo navegador" (reserva do PDF do servidor): só a folha com o timbrado sai */
 @media print {
+  body * {
+    visibility: hidden;
+  }
+  .folha-para-imprimir,
+  .folha-para-imprimir * {
+    visibility: visible;
+  }
+  .folha-para-imprimir {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    border: 0;
+    padding: 0;
+    background: #fff;
+    color: #000;
+  }
+  .marcacao-conferir,
+  .alteracao-removida {
+    background: none;
+    color: inherit;
+    text-decoration: none;
+  }
+  .alteracao-inserida {
+    display: none;
+  }
   .comentario {
     border: 0;
   }
   .documento-minuta th,
   .documento-minuta td {
     border-color: #000;
+  }
+}
+
+/* "Página N de M" no rodapé de cada folha impressa */
+@page {
+  margin: 2cm 2cm 2.2cm;
+  @bottom-center {
+    content: "Página " counter(page) " de " counter(pages);
+    font-size: 10pt;
   }
 }
