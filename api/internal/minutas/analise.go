@@ -32,6 +32,9 @@ func (m *Modulo) analisar(ctx context.Context, tenant, minutaID pgtype.UUID, c c
 	secao(&r, "Contexto do caso", c.caso)
 	secao(&r, "Fatos extraídos", fatos)
 	secao(&r, regraLegislacao, c.legislacao)
+	if len(c.perguntas) > 0 {
+		secao(&r, "Perguntas da tabela do lote", perguntasColunas(c.perguntas))
+	}
 	p := pl.pedido(instrucoesParecer+"\n"+instrucaoTamanho(pl.tamanho), orientacoes(c.insumos), pl.perfil.maxRedacao, r.String())
 	texto, err := m.etapaWeb(ctx, tenant, minutaID, &uso, p, pl.web)
 	return gerado{texto: texto}, uso, err

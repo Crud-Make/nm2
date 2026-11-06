@@ -78,6 +78,7 @@ type versaoNova struct {
 	alteracoes []byte
 	web        *pesquisa // fontes e aviso da pesquisa web, gravados antes de concluir
 	citacoes   []citacaoConferida
+	valores    []byte // respostas das colunas da análise em lote (spec 056, item 26)
 }
 
 // terminar trata o fim das etapas: falha da IA vira falhou, descartada no meio não grava, o resto vira a versão 1.
@@ -102,6 +103,10 @@ func (m *Modulo) terminar(ctx context.Context, mi db.Minuta, uso ia.Uso, err err
 // as citações conferidas e o [CONFERIR] no que o acervo não confirma (item 23).
 func (m *Modulo) versaoDoTexto(ctx context.Context, c contextoGeracao, texto string, web *pesquisa) func() (versaoNova, error) {
 	return func() (versaoNova, error) {
+		texto, valores, err := colunasDaResposta(c, texto)
+		if err != nil {
+			return versaoNova{}, err
+		}
 		doc := documento(c.anon.devolver(texto))
 		citacoes, err := conferirCitacoes(ctx, m.lerArtigos, &doc, contextoDasCitacoes(c))
 		if err != nil {
@@ -111,7 +116,7 @@ func (m *Modulo) versaoDoTexto(ctx context.Context, c contextoGeracao, texto str
 		if err != nil {
 			return versaoNova{}, fmt.Errorf("codificar documento: %w", err)
 		}
-		return versaoNova{conteudo: conteudo, web: web, citacoes: citacoes}, nil
+		return versaoNova{conteudo: conteudo, web: web, citacoes: citacoes, valores: valores}, nil
 	}
 }
 
@@ -150,6 +155,9 @@ func gravarVersao(ctx context.Context, q *db.Queries, tenant, minutaID pgtype.UU
 		if n == 0 {
 			return false, nil
 		}
+	}
+	if ok, err := gravarValores(ctx, q, tenant, minutaID, v.valores); err != nil || !ok {
+		return false, err
 	}
 	if v.web != nil {
 		if ok, err := gravarPesquisa(ctx, q, tenant, minutaID, v.web); err != nil || !ok {
@@ -204,33 +212,6 @@ func (m *Modulo) falhar(ctx context.Context, tenant, minutaID pgtype.UUID, motiv
 			Corpo: "A geração da minuta parou. Abra a minuta para ver o motivo e tentar de novo.", RefTipo: "contato", RefID: mi.ContatoID,
 		})
 	})
-}
-
-// travarLote trava a linha do lote da minuta (se houver) antes de ela sair de gerando: duas minutas do mesmo lote
-// terminando juntas esperam uma pela outra, e a segunda vê a primeira já fora de gerando.
-func travarLote(ctx context.Context, q *db.Queries, tenant, minutaID pgtype.UUID) (pgtype.UUID, error) {
-	mi, err := q.AcharMinuta(ctx, db.AcharMinutaParams{TenantID: tenant, ID: minutaID})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !mi.LoteID.Valid) {
-		return pgtype.UUID{}, nil
-	}
-	if err != nil {
-		return pgtype.UUID{}, fmt.Errorf("achar minuta: %w", err)
-	}
-	if _, err := q.TravarLote(ctx, db.TravarLoteParams{TenantID: tenant, ID: mi.LoteID}); err != nil {
-		return pgtype.UUID{}, fmt.Errorf("travar lote: %w", err)
-	}
-	return mi.LoteID, nil
-}
-
-// fecharLote põe o lote em concluido quando nenhuma minuta dele está mais em gerando (a query confere).
-func fecharLote(ctx context.Context, q *db.Queries, tenant, loteID pgtype.UUID) error {
-	if !loteID.Valid {
-		return nil
-	}
-	if _, err := q.ConcluirLote(ctx, db.ConcluirLoteParams{TenantID: tenant, ID: loteID}); err != nil {
-		return fmt.Errorf("concluir lote: %w", err)
-	}
-	return nil
 }
 
 // etapasDo escolhe as etapas do modo: a análise tem as dela.

@@ -33,11 +33,17 @@ type contextoGeracao struct {
 	anon      *anonimizador
 	// legislacao são os artigos escolhidos (spec 056, item 18), fora da tarja: lei é pública.
 	legislacao string
+	// colunas da análise em lote (spec 056, item 26) e as mesmas perguntas tarjadas, como vão para a IA.
+	colunas, perguntas []string
 }
 
 // montarContexto lê ficha, resumos, modelo (ou molde do lote), documentos e insumos, e anonimiza tudo antes de sair
 // do servidor (item 7). O molde do lote já chega sem os dados do cliente dele.
 func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGeracao, error) {
+	colunas, err := m.colunasDoLote(ctx, mi)
+	if err != nil {
+		return contextoGeracao{}, err
+	}
 	nome, hist, err := m.lerCliente(ctx, mi)
 	if err != nil {
 		return contextoGeracao{}, err
@@ -70,6 +76,7 @@ func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGera
 	if err != nil {
 		return c, err
 	}
+	c.colunas, c.perguntas = colunas, perguntasTarjadas(c.anon, colunas)
 	c.legislacao, err = m.legislacaoDa(ctx, mi)
 	return c, err
 }
