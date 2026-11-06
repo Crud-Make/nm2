@@ -6,11 +6,15 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 import { useMudarStatusDaTarefa, useTarefasDaLista, type PaginaDaLista } from "../api/tarefas";
 import type { Lista, Status } from "../api/tipos";
 import { agruparTarefas, type GrupoDaLista } from "../regras";
+import { TEXTO_DO_AVISO } from "../rotulos";
 import { LinhaDaTarefa } from "./linha-da-tarefa";
+import { BarraDeLote } from "./lote/barra-de-lote";
 
 interface Props {
   lista: Lista;
+  listas: readonly Lista[];
   podeConfigurar: boolean;
+  tarefaAberta: string | undefined;
   aoAbrirTarefa: (id: string) => void;
   aoEditarStatus: () => void;
 }
@@ -75,36 +79,43 @@ function Conteudo(
   }
   return (
     <>
-      <Grupos listaId={p.lista.id} dados={consulta.data} aoAbrirTarefa={p.aoAbrirTarefa} />
+      <Grupos {...p} dados={consulta.data} />
       <Paginacao pagina={p.pagina} temMais={consulta.data.temMais} aoPaginar={p.aoPaginar} />
     </>
   );
 }
 
-function Grupos({
-  listaId,
-  dados,
-  aoAbrirTarefa,
-}: {
-  listaId: string;
-  dados: PaginaDaLista;
-  aoAbrirTarefa: (id: string) => void;
-}) {
-  const mudar = useMudarStatusDaTarefa(listaId);
-  const status = dados.status.itens;
+function alternar(ids: readonly string[], id: string) {
+  return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+}
+
+function Grupos(p: Props & { dados: PaginaDaLista }) {
+  const mudar = useMudarStatusDaTarefa(p.lista.id);
+  const [selecionadas, setSelecionadas] = useState<string[]>([]);
+  const status = p.dados.status.itens;
+  const nomes = new Map(p.dados.tarefas.map((t) => [t.id, t.descricao]));
   return (
     <div className="flex flex-col gap-4">
-      {mudar.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          Não foi possível mudar o status; a tarefa voltou para onde estava.
-        </p>
+      <ResultadoDaMudanca mudar={mudar} />
+      {selecionadas.length > 0 && (
+        <BarraDeLote
+          ids={selecionadas}
+          nomes={nomes}
+          lista={p.lista}
+          listas={p.listas}
+          status={status}
+          aoLimpar={() => setSelecionadas([])}
+        />
       )}
-      {agruparTarefas(status, dados.tarefas).map((grupo) => (
+      {agruparTarefas(status, p.dados.tarefas).map((grupo) => (
         <BlocoDoStatus
           key={grupo.status.id}
           grupo={grupo}
           status={status}
-          aoAbrirTarefa={aoAbrirTarefa}
+          tarefaAberta={p.tarefaAberta}
+          selecionadas={selecionadas}
+          aoSelecionar={(id) => setSelecionadas((s) => alternar(s, id))}
+          aoAbrirTarefa={p.aoAbrirTarefa}
           aoMudar={(tarefaId, statusId) => mudar.mutate({ tarefaId, statusId })}
         />
       ))}
@@ -112,14 +123,33 @@ function Grupos({
   );
 }
 
+// fechar avisa e não bloqueia; no erro, a tarefa já voltou ao grupo de antes
+function ResultadoDaMudanca({ mudar }: { mudar: ReturnType<typeof useMudarStatusDaTarefa> }) {
+  if (mudar.isError) {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        Não foi possível mudar o status; a tarefa voltou para onde estava.
+      </p>
+    );
+  }
+  return (mudar.data?.avisos ?? []).map((a) => (
+    <p key={a} role="status" className="text-sm text-atencao">
+      {mudar.data?.descricao}: {TEXTO_DO_AVISO[a]}
+    </p>
+  ));
+}
+
 interface BlocoProps {
   grupo: GrupoDaLista;
   status: Status[];
+  tarefaAberta: string | undefined;
+  selecionadas: readonly string[];
+  aoSelecionar: (id: string) => void;
   aoAbrirTarefa: (id: string) => void;
   aoMudar: (tarefaId: string, statusId: string) => void;
 }
 
-function BlocoDoStatus({ grupo, status, aoAbrirTarefa, aoMudar }: BlocoProps) {
+function BlocoDoStatus({ grupo, status, aoAbrirTarefa, aoMudar, ...p }: BlocoProps) {
   const { status: s, tarefas } = grupo;
   return (
     <section aria-label={s.nome}>
@@ -134,6 +164,9 @@ function BlocoDoStatus({ grupo, status, aoAbrirTarefa, aoMudar }: BlocoProps) {
             key={t.id}
             tarefa={t}
             status={status}
+            aberta={t.id === p.tarefaAberta}
+            selecionada={p.selecionadas.includes(t.id)}
+            aoSelecionar={() => p.aoSelecionar(t.id)}
             aoAbrir={() => aoAbrirTarefa(t.id)}
             aoMudarStatus={(statusId) => aoMudar(t.id, statusId)}
           />

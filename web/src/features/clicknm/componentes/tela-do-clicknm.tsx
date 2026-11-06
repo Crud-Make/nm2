@@ -6,15 +6,20 @@ import { useArvore } from "../api/arvore";
 import type { Espaco, Lista } from "../api/tipos";
 import { chaveDaAcao, type Acao } from "./acoes";
 import { BarraDaArvore } from "./barra-da-arvore";
+import { CadastroDeTags } from "./cadastros/cadastro-de-tags";
+import { CadastroDeTipos } from "./cadastros/cadastro-de-tipos";
 import { EditorDeStatus } from "./editor-de-status";
 import { FormularioDoNo } from "./formulario-do-no";
 import { PaginaDaLista } from "./pagina-da-lista";
+import { PainelDaTarefa } from "./painel/painel-da-tarefa";
 
 interface Props {
   listaId: string | undefined;
+  tarefaId: string | undefined;
   podeConfigurar: boolean;
   aoAbrirLista: (id: string) => void;
-  aoAbrirTarefa: (id: string) => void;
+  // undefined fecha o painel da tarefa
+  aoAbrirTarefa: (id: string | undefined) => void;
 }
 
 function todasAsListas(espacos: readonly Espaco[]): Lista[] {
@@ -52,9 +57,9 @@ export function TelaDoClickNM(p: Props) {
     <div className="flex h-full min-h-0 gap-4 p-4">
       <aside className="w-64 shrink-0 overflow-y-auto border-r pr-3">
         <BarraDaArvore
+          {...p}
           espacos={arvore.data}
           listaAberta={p.listaId}
-          podeConfigurar={p.podeConfigurar}
           aoAbrirLista={abrirLista}
           aoAgir={setAcao}
         />
@@ -62,7 +67,20 @@ export function TelaDoClickNM(p: Props) {
       <main className="min-w-0 flex-1 overflow-y-auto">
         <Principal {...p} espacos={arvore.data} acao={acao} aoAgir={setAcao} />
       </main>
+      <Painel {...p} />
     </div>
+  );
+}
+
+function Painel({ tarefaId, aoAbrirTarefa }: Props) {
+  if (tarefaId === undefined) return null;
+  return (
+    <PainelDaTarefa
+      key={tarefaId}
+      tarefaId={tarefaId}
+      aoAbrirTarefa={aoAbrirTarefa}
+      aoFechar={() => aoAbrirTarefa(undefined)}
+    />
   );
 }
 
@@ -76,6 +94,9 @@ function Principal(
   const fechar = () => p.aoAgir(undefined);
   if (p.acao?.tipo === "status")
     return <EditorDeStatus key={chaveDaAcao(p.acao)} no={p.acao.no} aoFechar={fechar} />;
+  if (p.acao?.tipo === "tags")
+    return <CadastroDeTags key={chaveDaAcao(p.acao)} espaco={p.acao.espaco} aoFechar={fechar} />;
+  if (p.acao?.tipo === "tipos") return <CadastroDeTipos aoFechar={fechar} />;
   if (p.acao !== undefined)
     return <FormularioDoNo key={chaveDaAcao(p.acao)} acao={p.acao} aoFechar={fechar} />;
   const listas = todasAsListas(p.espacos);
@@ -89,7 +110,9 @@ function Principal(
     <PaginaDaLista
       key={lista.id}
       lista={lista}
+      listas={listas}
       podeConfigurar={p.podeConfigurar}
+      tarefaAberta={p.tarefaId}
       aoAbrirTarefa={p.aoAbrirTarefa}
       aoEditarStatus={() => p.aoAgir({ tipo: "status", no: { tipo: "lista", lista } })}
     />

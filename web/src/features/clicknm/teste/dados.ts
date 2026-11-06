@@ -1,4 +1,4 @@
-import type { Espaco, Lista, Status, TarefaNaLista } from "../api/tipos";
+import type { Espaco, Lista, Status, TarefaCompleta, TarefaNaLista } from "../api/tipos";
 
 // exemplos com cara de exemplo, só para os testes
 export const ESPACO = "e0000000-0000-4000-8000-000000000001";
@@ -9,6 +9,10 @@ export const A_FAZER = "50000000-0000-4000-8000-000000000001";
 export const ANDAMENTO = "50000000-0000-4000-8000-000000000002";
 export const FEITO = "50000000-0000-4000-8000-000000000003";
 export const TAREFA = "70000000-0000-4000-8000-000000000001";
+export const TAREFA_2 = "70000000-0000-4000-8000-000000000002";
+export const PESSOA = "90000000-0000-4000-8000-000000000001";
+export const CHECKLIST = "c0000000-0000-4000-8000-000000000001";
+export const ITEM = "c1000000-0000-4000-8000-000000000001";
 
 export function status(id: string, nome: string, grupo: Status["grupo"], ordem = 0): Status {
   return { id, nome, cor: "#6b7280", grupo, ordem };
@@ -58,4 +62,31 @@ export function espaco(extra?: Partial<Espaco>): Espaco {
 
 export function tarefa(id: string, descricao: string, statusId: string): TarefaNaLista {
   return { id, descricao, statusId, prioridade: "media", fatal: false };
+}
+
+export function ficha(extra?: Partial<TarefaCompleta>): TarefaCompleta {
+  return {
+    id: TAREFA,
+    descricao: "Tarefa de exemplo",
+    prioridade: "media",
+    status: "pendente",
+    precisaAjuda: false,
+    fatal: false,
+    origem: "pessoa",
+    criadaEm: "2026-11-01T12:00:00Z",
+    atualizadaEm: "2026-11-01T12:00:00Z",
+    listaId: LISTA,
+    statusId: A_FAZER,
+    responsaveis: [],
+    observadores: [],
+    tags: [],
+    subtarefasDiretas: [],
+    checklists: [],
+    esperaPor: [],
+    bloqueia: [],
+    relacionadas: [],
+    anexos: [],
+    tempoEmStatus: [],
+    ...extra,
+  };
 }

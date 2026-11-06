@@ -22,3 +22,17 @@ export type No =
   | { tipo: "lista"; lista: Lista };
 
 export const ROTA_DO_DONO = { espaco: "espacos", pasta: "pastas", lista: "listas" } as const;
+
+export type TarefaCompleta = Esquemas["TarefaCompleta"];
+export type Checklist = Esquemas["Checklist"];
+export type ItemChecklist = Esquemas["ItemChecklist"];
+export type Tag = Esquemas["TagTarefa"];
+export type TipoTarefa = Esquemas["TipoTarefa"];
+export type TipoEvento = Esquemas["TipoEvento"];
+export type Prioridade = Esquemas["PrioridadeTarefa"];
+export type DescricaoRica = Esquemas["DescricaoRica"];
+export type Bloco = DescricaoRica["blocos"][number];
+export type Recorrencia = Esquemas["RecorrenciaTarefa"];
+export type Aviso = Esquemas["AvisoTarefa"];
+export type ResultadoLote = Esquemas["ResultadoLote"];
+export type Pessoa = Esquemas["Responsavel"];

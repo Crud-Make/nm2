@@ -7,5 +7,8 @@ export const chaves = {
   modelos: ["clicknm", "modelos"] as const,
   equipe: ["clicknm", "equipe"] as const,
   tarefas: (listaId: string) => ["clicknm", "tarefas", listaId] as const,
+  tarefa: (id: string) => ["clicknm", "tarefa", id] as const,
   status: (donoTipo: DonoTipo, id: string) => ["clicknm", "status", donoTipo, id] as const,
+  tags: (espacoId: string) => ["clicknm", "tags", espacoId] as const,
+  tiposTarefa: ["clicknm", "tipos-tarefa"] as const,
 };

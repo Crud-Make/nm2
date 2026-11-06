@@ -23,7 +23,16 @@ export function BarraDaArvore(p: Props) {
         <BlocoDoEspaco {...p} key={espaco.id} espaco={espaco} irmaos={ids} arrastar={arrastar} />
       ))}
       {p.podeConfigurar && (
-        <Acionar rotulo="Criar espaço" aoClicar={() => p.aoAgir({ tipo: "novo-espaco" })} />
+        <div className="flex flex-col">
+          <Acionar rotulo="Criar espaço" aoClicar={() => p.aoAgir({ tipo: "novo-espaco" })} />
+          <button
+            type="button"
+            onClick={() => p.aoAgir({ tipo: "tipos" })}
+            className="h-7 rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-pairar hover:text-foreground"
+          >
+            Tipos de tarefa
+          </button>
+        </div>
       )}
     </nav>
   );
@@ -41,6 +50,7 @@ function BlocoDoEspaco(p: Props & { espaco: Espaco; irmaos: string[]; arrastar: 
         podeConfigurar={p.podeConfigurar}
         aoEditar={() => p.aoAgir({ tipo: "editar", no: { tipo: "espaco", espaco } })}
         aoStatus={() => p.aoAgir({ tipo: "status", no: { tipo: "espaco", espaco } })}
+        aoTags={() => p.aoAgir({ tipo: "tags", espaco })}
       />
       <ul className="ml-2 flex flex-col">
         {espaco.pastas.map((pasta) => (
@@ -148,6 +158,7 @@ interface CabecalhoProps {
   podeConfigurar: boolean;
   aoEditar: () => void;
   aoStatus: () => void;
+  aoTags?: () => void;
 }
 
 function Cabecalho(p: CabecalhoProps) {
@@ -162,25 +173,21 @@ function Cabecalho(p: CabecalhoProps) {
       {p.privado && <Cadeado />}
       {p.podeConfigurar && (
         <span className="flex gap-1 text-xs font-normal text-muted-foreground">
-          <button
-            type="button"
-            className="hover:text-foreground"
-            onClick={p.aoEditar}
-            aria-label={`Editar ${p.nome}`}
-          >
-            Editar
-          </button>
-          <button
-            type="button"
-            className="hover:text-foreground"
-            onClick={p.aoStatus}
-            aria-label={`Status de ${p.nome}`}
-          >
-            Status
-          </button>
+          <AcaoDoNo rotulo="Editar" nome={p.nome} aoClicar={p.aoEditar} />
+          <AcaoDoNo rotulo="Status" nome={p.nome} aoClicar={p.aoStatus} />
+          {p.aoTags !== undefined && <AcaoDoNo rotulo="Tags" nome={p.nome} aoClicar={p.aoTags} />}
         </span>
       )}
     </div>
+  );
+}
+
+function AcaoDoNo(p: { rotulo: string; nome: string; aoClicar: () => void }) {
+  const alvo = p.rotulo === "Editar" ? `Editar ${p.nome}` : `${p.rotulo} de ${p.nome}`;
+  return (
+    <button type="button" className="hover:text-foreground" onClick={p.aoClicar} aria-label={alvo}>
+      {p.rotulo}
+    </button>
   );
 }
 

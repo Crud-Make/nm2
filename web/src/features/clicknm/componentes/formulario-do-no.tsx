@@ -1,16 +1,15 @@
 import { useState, type FormEvent } from "react";
 
-import { ErroDaApi } from "@/api/erro";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
 import { useCriarEspaco, useCriarLista, useCriarPasta, useEditarNo } from "../api/arvore";
 import type { Espaco } from "../api/tipos";
 import type { Acao } from "./acoes";
-import { ErroPerto } from "./erro-perto";
+import { ErroPerto, mensagemDoErro } from "./erro-perto";
 import { MembrosDoEspaco } from "./membros-do-espaco";
 
-type AcaoDeFormulario = Exclude<Acao, { tipo: "status" }>;
+type AcaoDeFormulario = Exclude<Acao, { tipo: "status" | "tags" | "tipos" }>;
 
 const COR_PADRAO = "#6b7280";
 
@@ -31,11 +30,6 @@ function inicial(acao: AcaoDeFormulario) {
 
 function ehEspaco(acao: AcaoDeFormulario) {
   return acao.tipo === "novo-espaco" || (acao.tipo === "editar" && acao.no.tipo === "espaco");
-}
-
-function mensagem(erro: Error) {
-  if (erro instanceof ErroDaApi && erro.titulo !== undefined) return erro.titulo;
-  return "Não foi possível gravar. Confira a conexão e tente de novo.";
 }
 
 function useGravar(acao: AcaoDeFormulario) {
@@ -88,7 +82,7 @@ export function FormularioDoNo({
     const nome = dados.nome.trim();
     if (nome === "" || nome.length > 100) return setErro("O nome precisa ter de 1 a 100 letras");
     setErro(undefined);
-    gravar({ ...dados, nome }, { onSuccess: aoFechar, onError: (e) => setErro(mensagem(e)) });
+    gravar({ ...dados, nome }, { onSuccess: aoFechar, onError: (e) => setErro(mensagemDoErro(e)) });
   };
   const mudar = (parte: Partial<Dados>) => setDados((antes) => ({ ...antes, ...parte }));
   return (

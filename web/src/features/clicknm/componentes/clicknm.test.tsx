@@ -25,6 +25,7 @@ function montar(
     <QueryClientProvider client={queryClient}>
       <TelaDoClickNM
         listaId={extra?.listaId}
+        tarefaId={undefined}
         podeConfigurar={extra?.podeConfigurar ?? false}
         aoAbrirLista={vi.fn()}
         aoAbrirTarefa={aoAbrirTarefa}
@@ -71,7 +72,7 @@ describe("página da lista", () => {
       }),
     );
 
-  it("agrupa por status e abre a tarefa na tela de Tarefas", async () => {
+  it("agrupa por status e pede para abrir a tarefa no painel", async () => {
     const { aoAbrirTarefa } = montar([arvore(), tarefas()], { listaId: LISTA });
     const grupo = await screen.findByRole("region", { name: "A fazer" });
     fireEvent.click(within(grupo).getByRole("button", { name: "Protocolar petição" }));
