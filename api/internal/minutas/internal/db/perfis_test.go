@@ -184,7 +184,7 @@ func TestApagarPerfilZeraMinuta(t *testing.T) {
 	p := novoPerfil(t, q, a.tenant, a.usuario, "Contestação")
 	chave := novaChave()
 	m, err := q.CriarMinuta(ctx, db.CriarMinutaParams{
-		Esforco: "equilibrado", Tamanho: "longo", Planejamento: "instantanea", Modo: "minuta", PerfilID: p.ID,
+		Esforco: "equilibrado", Tamanho: "longo", Planejamento: "instantanea", Modo: "minuta", Aderencia: "rigoroso", PerfilID: p.ID,
 		TenantID: a.tenant, ContatoID: a.contato, Titulo: "Inicial", DocumentoIds: []pgtype.UUID{},
 		ChaveIdempotencia: chave, CriadaPor: a.usuario,
 	})

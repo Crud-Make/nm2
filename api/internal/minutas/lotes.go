@@ -106,7 +106,7 @@ func (m *Modulo) conferirLote(ctx context.Context, p PedidoLote) error {
 	if len(nomes) != n {
 		return ErrNaoEncontrada
 	}
-	return m.conferirModelo(ctx, p.TenantID, p.ModeloID)
+	return m.conferirModelo(ctx, p.TenantID, p.ModeloID, AderenciaRigoroso)
 }
 
 func semRepetidos(ids []pgtype.UUID) bool {
@@ -128,7 +128,7 @@ func (m *Modulo) criarDoLote(ctx context.Context, tx pgx.Tx, tenant, lote, conta
 	mi, err := db.New(tx).CriarMinuta(ctx, db.CriarMinutaParams{
 		TenantID: tenant, ContatoID: contatoID, ModeloID: modelo, Titulo: titulo, Instrucao: instrucao,
 		DocumentoIds: []pgtype.UUID{}, ChaveIdempotencia: chave, CriadaPor: por, LoteID: lote,
-		Esforco: EsforcoEquilibrado, Tamanho: TamanhoLongo, Planejamento: PlanejamentoInstantanea, Modo: ModoMinuta, // lote segue Instantâneo (056-A1) e minuta (056-A2)
+		Esforco: EsforcoEquilibrado, Tamanho: TamanhoLongo, Planejamento: PlanejamentoInstantanea, Modo: ModoMinuta, Aderencia: AderenciaRigoroso, // lote segue Instantâneo (056-A1), minuta (056-A2) e rigoroso (056-B2)
 	})
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("criar minuta do lote: %w", err)

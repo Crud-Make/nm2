@@ -28,15 +28,7 @@ func (m *Modulo) ExportarDocx(ctx context.Context, q Quem, id pgtype.UUID) ([]by
 	if mi.Estado != EstadoPronta {
 		return nil, ErrEstado
 	}
-	var doc No
-	if err := json.Unmarshal(mi.Conteudo, &doc); err != nil {
-		return nil, fmt.Errorf("ler conteúdo: %w", err)
-	}
-	t, err := m.timbrado(ctx, tenant)
-	if err != nil {
-		return nil, err
-	}
-	arquivo, err := gerarDocx(doc, t)
+	arquivo, comTimbrado, err := m.arquivoDocx(ctx, tenant, mi)
 	if err != nil {
 		return nil, err
 	}
@@ -48,8 +40,31 @@ func (m *Modulo) ExportarDocx(ctx context.Context, q Quem, id pgtype.UUID) ([]by
 		return nil, err
 	}
 	slog.InfoContext(ctx, string(EventoExportada), "tenant_id", tenant.String(), "minuta_id", id.String(),
-		"versao", mi.VersaoAtual, "com_timbrado", t != nil)
+		"versao", mi.VersaoAtual, "com_timbrado", comTimbrado, "aderencia", mi.Aderencia)
 	return arquivo, nil
+}
+
+// arquivoDocx: o Molde ainda na versão 1 sai do .docx do modelo com as trocas reaplicadas (formatação intacta, sem
+// timbrado); depois do editor, e nas outras aderências, sai do documento do TipTap com o timbrado.
+func (m *Modulo) arquivoDocx(ctx context.Context, tenant pgtype.UUID, mi Minuta) ([]byte, bool, error) {
+	if mi.Aderencia == AderenciaMolde && mi.VersaoAtual == 1 {
+		var modeloID pgtype.UUID
+		if err := modeloID.Scan(mi.ModeloID); err != nil {
+			return nil, false, fmt.Errorf("modelo do molde: %w", err)
+		}
+		arquivo, err := m.docxDoMolde(ctx, tenant, modeloID, mi.AlteracoesMolde)
+		return arquivo, false, err
+	}
+	var doc No
+	if err := json.Unmarshal(mi.Conteudo, &doc); err != nil {
+		return nil, false, fmt.Errorf("ler conteúdo: %w", err)
+	}
+	t, err := m.timbrado(ctx, tenant)
+	if err != nil {
+		return nil, false, err
+	}
+	arquivo, err := gerarDocx(doc, t)
+	return arquivo, t != nil, err
 }
 
 // timbrado lê a imagem do disco (decisão 008); sem timbrado cadastrado, nil.

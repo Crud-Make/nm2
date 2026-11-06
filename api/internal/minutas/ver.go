@@ -2,6 +2,7 @@ package minutas
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -21,6 +22,11 @@ func (m *Modulo) Ver(ctx context.Context, q Quem, id pgtype.UUID) (Minuta, error
 		return Minuta{}, err
 	}
 	mi := deDB(l)
+	if l.MoldeAlteracoes != nil {
+		if err := json.Unmarshal(l.MoldeAlteracoes, &mi.AlteracoesMolde); err != nil {
+			return Minuta{}, fmt.Errorf("ler alterações do molde: %w", err)
+		}
+	}
 	if l.VersaoAtual > 0 {
 		v, err := db.New(m.pool).AcharVersao(ctx, db.AcharVersaoParams{TenantID: tenant, MinutaID: id, Numero: l.VersaoAtual})
 		if err != nil {

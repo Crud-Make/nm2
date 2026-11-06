@@ -62,19 +62,24 @@ func (m *Modulo) Gerar(ctx context.Context, tenant, minutaID pgtype.UUID) error 
 	if err != nil {
 		return err
 	}
-	etapas := m.etapas
-	if mi.Modo == ModoAnalise {
-		etapas = m.analisar
+	if mi.Aderencia == AderenciaMolde {
+		return m.gerarMolde(ctx, mi, c, pl)
 	}
-	g, uso, err := etapas(ctx, tenant, minutaID, c, pl)
+	g, uso, err := m.etapasDo(mi)(ctx, tenant, minutaID, c, pl)
 	if err == nil && pl.planejada && pl.aprovado == nil {
 		return m.aguardarRoteiro(ctx, tenant, minutaID, c, g.roteiro, uso)
 	}
-	return m.terminar(ctx, mi, c, g.texto, somar(usoAnterior(mi, pl), uso), err)
+	return m.terminar(ctx, mi, somar(usoAnterior(mi, pl), uso), err, versaoDoTexto(c, g.texto))
+}
+
+// versaoNova é o que a geração grava: o documento do TipTap e, no Molde, a lista de alterações.
+type versaoNova struct {
+	conteudo   []byte
+	alteracoes []byte
 }
 
 // terminar trata o fim das etapas: falha da IA vira falhou, descartada no meio não grava, o resto vira a versão 1.
-func (m *Modulo) terminar(ctx context.Context, mi db.Minuta, c contextoGeracao, texto string, uso ia.Uso, err error) error {
+func (m *Modulo) terminar(ctx context.Context, mi db.Minuta, uso ia.Uso, err error, versao func() (versaoNova, error)) error {
 	if motivo, ok := errors.AsType[motivoFalha](err); ok {
 		return m.falhar(ctx, mi.TenantID, mi.ID, motivo, uso)
 	}
@@ -84,14 +89,25 @@ func (m *Modulo) terminar(ctx context.Context, mi db.Minuta, c contextoGeracao, 
 	if err != nil {
 		return err
 	}
-	conteudo, err := json.Marshal(documento(c.anon.devolver(texto)))
+	v, err := versao()
 	if err != nil {
-		return fmt.Errorf("codificar documento: %w", err)
+		return err
 	}
-	return m.concluir(ctx, mi.TenantID, mi.ID, conteudo, uso)
+	return m.concluir(ctx, mi.TenantID, mi.ID, v, uso)
 }
 
-func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, conteudo []byte, uso ia.Uso) error {
+// versaoDoTexto é a versão da redação: o Markdown da IA, com os marcadores desfeitos, vira o documento do TipTap.
+func versaoDoTexto(c contextoGeracao, texto string) func() (versaoNova, error) {
+	return func() (versaoNova, error) {
+		conteudo, err := json.Marshal(documento(c.anon.devolver(texto)))
+		if err != nil {
+			return versaoNova{}, fmt.Errorf("codificar documento: %w", err)
+		}
+		return versaoNova{conteudo: conteudo}, nil
+	}
+}
+
+func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, v versaoNova, uso ia.Uso) error {
 	entrada := int32(uso.Entrada + uso.CacheLida + uso.CacheEscrita) //nolint:gosec // tokens de uma chamada cabem em int32
 	concluiu := false
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
@@ -100,20 +116,9 @@ func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, con
 		if err != nil {
 			return err
 		}
-		numero, err := q.ConcluirMinuta(ctx, db.ConcluirMinutaParams{
-			TokensEntrada: entrada, TokensSaida: int32(uso.Saida), CustoCentavos: numerico(uso.CustoCentavos), //nolint:gosec // idem
-			TenantID: tenant, ID: minutaID,
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil // descartada enquanto gerava: a resposta não vira versão
+		if concluiu, err = gravarVersao(ctx, q, tenant, minutaID, v, uso); err != nil || !concluiu {
+			return err
 		}
-		if err != nil {
-			return fmt.Errorf("concluir minuta: %w", err)
-		}
-		if _, err := q.InserirVersao(ctx, db.InserirVersaoParams{TenantID: tenant, MinutaID: minutaID, Numero: numero, Conteudo: conteudo}); err != nil {
-			return fmt.Errorf("gravar versão 1: %w", err)
-		}
-		concluiu = true
 		if err := fecharLote(ctx, q, tenant, loteID); err != nil {
 			return err
 		}
@@ -124,6 +129,34 @@ func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, con
 			"modelo", uso.Modelo, "tokens_entrada", entrada, "tokens_saida", uso.Saida, "custo_centavos", uso.CustoCentavos)
 	}
 	return err
+}
+
+// gravarVersao grava as alterações do Molde (antes de sair de gerando), conclui a minuta e insere a versão 1; falso
+// = descartada enquanto gerava (ou o job repetido): a resposta não vira versão.
+func gravarVersao(ctx context.Context, q *db.Queries, tenant, minutaID pgtype.UUID, v versaoNova, uso ia.Uso) (bool, error) {
+	if v.alteracoes != nil {
+		n, err := q.GravarAlteracoesMolde(ctx, db.GravarAlteracoesMoldeParams{MoldeAlteracoes: v.alteracoes, TenantID: tenant, ID: minutaID})
+		if err != nil {
+			return false, fmt.Errorf("gravar alterações do molde: %w", err)
+		}
+		if n == 0 {
+			return false, nil
+		}
+	}
+	numero, err := q.ConcluirMinuta(ctx, db.ConcluirMinutaParams{
+		TokensEntrada: int32(uso.Entrada + uso.CacheLida + uso.CacheEscrita), TokensSaida: int32(uso.Saida), //nolint:gosec // tokens de uma chamada cabem em int32
+		CustoCentavos: numerico(uso.CustoCentavos), TenantID: tenant, ID: minutaID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("concluir minuta: %w", err)
+	}
+	if _, err := q.InserirVersao(ctx, db.InserirVersaoParams{TenantID: tenant, MinutaID: minutaID, Numero: numero, Conteudo: v.conteudo}); err != nil {
+		return false, fmt.Errorf("gravar versão 1: %w", err)
+	}
+	return true, nil
 }
 
 // falhar põe a minuta em falhou com o motivo e abre o aviso na Central na mesma transação (spec 013).
@@ -185,4 +218,12 @@ func fecharLote(ctx context.Context, q *db.Queries, tenant, loteID pgtype.UUID) 
 		return fmt.Errorf("concluir lote: %w", err)
 	}
 	return nil
+}
+
+// etapasDo escolhe as etapas do modo: a análise tem as dela.
+func (m *Modulo) etapasDo(mi db.Minuta) func(context.Context, pgtype.UUID, pgtype.UUID, contextoGeracao, plano) (gerado, ia.Uso, error) {
+	if mi.Modo == ModoAnalise {
+		return m.analisar
+	}
+	return m.etapas
 }
