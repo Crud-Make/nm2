@@ -4,6 +4,8 @@ import { cliente } from "@/api/cliente";
 import { ErroDaApi, exigir } from "@/api/erro";
 import type { components, paths } from "@/api/esquema";
 
+import { detalheDe, ErroComDetalhe } from "../../api/problema";
+
 export type Minuta =
   paths["/v1/minutas/{id}"]["get"]["responses"]["200"]["content"]["application/json"];
 export type Conteudo =
@@ -96,6 +98,27 @@ export function useBaixarDocx(id: string) {
         parseAs: "blob",
       });
       return exigir(resultado, "baixar docx");
+    },
+  });
+}
+
+// o servidor diz o motivo no title (503: outra conversão em andamento ou passou do tempo)
+function motivoDe(erro: unknown): string | undefined {
+  if (typeof erro !== "object" || erro === null || !("title" in erro)) return detalheDe(erro);
+  return detalheDe(erro) ?? (typeof erro.title === "string" ? erro.title : undefined);
+}
+
+export function useBaixarPdf(id: string) {
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await cliente.GET("/v1/minutas/{id}/pdf", {
+        params: { path: { id } },
+        parseAs: "blob",
+      });
+      if (!response.ok || data === undefined) {
+        throw new ErroComDetalhe(response.status, motivoDe(error), "baixar pdf");
+      }
+      return data;
     },
   });
 }

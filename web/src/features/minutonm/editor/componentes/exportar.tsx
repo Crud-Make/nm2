@@ -1,41 +1,84 @@
+import type { UseMutationResult } from "@tanstack/react-query";
+
+import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
 
-import { useBaixarDocx } from "../api/minuta";
+import { detalheDoErro } from "../../api/problema";
+import { useBaixarDocx, useBaixarPdf } from "../api/minuta";
 
-function nomeDoArquivo(titulo: string): string {
-  return `${titulo.replace(/[\\/:*?"<>|]/g, "").trim() || "minuta"}.docx`;
+function nomeDoArquivo(titulo: string, extensao: string): string {
+  return `${titulo.replace(/[\\/:*?"<>|]/g, "").trim() || "minuta"}.${extensao}`;
+}
+
+function salvarArquivo(arquivo: Blob, nome: string) {
+  const url = URL.createObjectURL(arquivo);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = nome;
+  link.click();
+  // o navegador precisa do endereço até começar a baixar
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// o motivo do servidor vem sem acento; a tela diz o mesmo com as palavras do escritório
+function erroDoPdf(erro: Error): string {
+  if (ehStatus(erro, 409)) {
+    return "A minuta não está pronta para virar PDF ou o modelo .docx dela não abre.";
+  }
+  if (ehStatus(erro, 429)) return "Muitos PDFs seguidos. Espere um minuto.";
+  if (ehStatus(erro, 503) && detalheDoErro(erro)?.includes("andamento") === true) {
+    return "Outro PDF do escritório está sendo gerado agora. Tente de novo em instantes.";
+  }
+  return "Não deu para gerar o PDF agora. Tente de novo; o .docx continua disponível ao lado.";
+}
+
+function BotaoDeBaixar(p: {
+  baixar: UseMutationResult<Blob, Error, void>;
+  nome: string;
+  rotulo: string;
+  gerando: string;
+}) {
+  return (
+    <Button
+      variante="contorno"
+      className="h-8"
+      disabled={p.baixar.isPending}
+      onClick={() =>
+        p.baixar.mutate(undefined, { onSuccess: (arquivo) => salvarArquivo(arquivo, p.nome) })
+      }
+    >
+      {p.baixar.isPending ? p.gerando : p.rotulo}
+    </Button>
+  );
 }
 
 export function Exportar({ minutaId, titulo }: { minutaId: string; titulo: string }) {
   const docx = useBaixarDocx(minutaId);
-
-  function baixar() {
-    docx.mutate(undefined, {
-      onSuccess: (arquivo) => {
-        const url = URL.createObjectURL(arquivo);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = nomeDoArquivo(titulo);
-        link.click();
-        // o navegador precisa do endereço até começar a baixar
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      },
-    });
-  }
-
+  const pdf = useBaixarPdf(minutaId);
   return (
     <div className="flex flex-col items-end gap-1">
       <div className="flex gap-2">
-        <Button variante="contorno" className="h-8" disabled={docx.isPending} onClick={baixar}>
-          {docx.isPending ? "Gerando .docx" : "Baixar .docx"}
-        </Button>
-        <Button variante="contorno" className="h-8" onClick={() => window.print()}>
-          Salvar como PDF
-        </Button>
+        <BotaoDeBaixar
+          baixar={docx}
+          nome={nomeDoArquivo(titulo, "docx")}
+          rotulo="Baixar .docx"
+          gerando="Gerando .docx"
+        />
+        <BotaoDeBaixar
+          baixar={pdf}
+          nome={nomeDoArquivo(titulo, "pdf")}
+          rotulo="Baixar PDF"
+          gerando="Gerando PDF"
+        />
       </div>
       {docx.isError && (
         <p role="alert" className="text-xs text-destructive">
           Não deu para gerar o .docx. Tente de novo em instantes.
+        </p>
+      )}
+      {pdf.isError && (
+        <p role="alert" className="max-w-[360px] text-right text-xs text-destructive">
+          {erroDoPdf(pdf.error)}
         </p>
       )}
     </div>

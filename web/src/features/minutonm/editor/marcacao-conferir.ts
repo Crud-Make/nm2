@@ -3,7 +3,8 @@ import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { Extension } from "@tiptap/react";
 
-const MARCACAO = /\[CONFERIR:[^\]]*\]/g;
+// "[CONFERIR: motivo]" da geração e "[CONFERIR]" da conferência de citações
+const MARCACAO = /\[CONFERIR(?::[^\]]*)?\]/g;
 
 // só destaca na tela: a marcação continua texto comum no documento e no .docx
 function decorar(doc: NoDoProseMirror): DecorationSet {
