@@ -65,21 +65,6 @@ type Vinculos struct {
 	ClienteID, ProcessoID, AudienciaID, MovimentacaoID, TestemunhaID pgtype.UUID
 }
 
-// conferirResponsavel confere que o usuário é do tenant; id inválido (sem responsável) passa.
-func (d Donos) conferirResponsavel(ctx context.Context, tenant, id pgtype.UUID) error {
-	if !id.Valid {
-		return nil
-	}
-	nomes, err := d.Nomes(ctx, tenant, []pgtype.UUID{id})
-	if err != nil {
-		return fmt.Errorf("conferir responsável: %w", err)
-	}
-	if _, ok := nomes[id]; !ok {
-		return &ErrVinculo{tituloResponsavel}
-	}
-	return nil
-}
-
 // conferir pergunta a cada módulo dono se o id é do tenant, pela função exportada de leitura dele.
 func (v Vinculos) conferir(ctx context.Context, b Banco, tenant pgtype.UUID) error {
 	checagens := []struct {
