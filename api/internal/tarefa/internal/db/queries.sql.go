@@ -536,9 +536,12 @@ func (q *Queries) AvisarClickNM(ctx context.Context, arg AvisarClickNMParams) er
 }
 
 const bloqueia = `-- name: Bloqueia :many
-SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo
+SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo, t.prioridade, t.responsavel_id,
+       r.nome AS responsavel_nome,
+       (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas_dependencias d
 JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.tarefa_id
+LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
 WHERE d.tenant_id = $1 AND d.espera_por_id = $2
 ORDER BY t.prazo ASC NULLS LAST, t.id
 `
@@ -549,12 +552,16 @@ type BloqueiaParams struct {
 }
 
 type BloqueiaRow struct {
-	ID        pgtype.UUID
-	Descricao string
-	Status    string
-	StatusID  pgtype.UUID
-	ListaID   pgtype.UUID
-	Prazo     pgtype.Timestamptz
+	ID              pgtype.UUID
+	Descricao       string
+	Status          string
+	StatusID        pgtype.UUID
+	ListaID         pgtype.UUID
+	Prazo           pgtype.Timestamptz
+	Prioridade      string
+	ResponsavelID   pgtype.UUID
+	ResponsavelNome pgtype.Text
+	Fatal           bool
 }
 
 // As tarefas que esperam por esta.
@@ -574,6 +581,10 @@ func (q *Queries) Bloqueia(ctx context.Context, arg BloqueiaParams) ([]BloqueiaR
 			&i.StatusID,
 			&i.ListaID,
 			&i.Prazo,
+			&i.Prioridade,
+			&i.ResponsavelID,
+			&i.ResponsavelNome,
+			&i.Fatal,
 		); err != nil {
 			return nil, err
 		}
@@ -2565,9 +2576,12 @@ func (q *Queries) EspacoPorChave(ctx context.Context, arg EspacoPorChaveParams) 
 }
 
 const esperaPor = `-- name: EsperaPor :many
-SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo
+SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo, t.prioridade, t.responsavel_id,
+       r.nome AS responsavel_nome,
+       (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas_dependencias d
 JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.espera_por_id
+LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
 WHERE d.tenant_id = $1 AND d.tarefa_id = $2
 ORDER BY t.prazo ASC NULLS LAST, t.id
 `
@@ -2578,12 +2592,16 @@ type EsperaPorParams struct {
 }
 
 type EsperaPorRow struct {
-	ID        pgtype.UUID
-	Descricao string
-	Status    string
-	StatusID  pgtype.UUID
-	ListaID   pgtype.UUID
-	Prazo     pgtype.Timestamptz
+	ID              pgtype.UUID
+	Descricao       string
+	Status          string
+	StatusID        pgtype.UUID
+	ListaID         pgtype.UUID
+	Prazo           pgtype.Timestamptz
+	Prioridade      string
+	ResponsavelID   pgtype.UUID
+	ResponsavelNome pgtype.Text
+	Fatal           bool
 }
 
 // As tarefas pelas quais esta espera.
@@ -2603,6 +2621,10 @@ func (q *Queries) EsperaPor(ctx context.Context, arg EsperaPorParams) ([]EsperaP
 			&i.StatusID,
 			&i.ListaID,
 			&i.Prazo,
+			&i.Prioridade,
+			&i.ResponsavelID,
+			&i.ResponsavelNome,
+			&i.Fatal,
 		); err != nil {
 			return nil, err
 		}
@@ -3962,11 +3984,14 @@ func (q *Queries) ReagirComentario(ctx context.Context, arg ReagirComentarioPara
 }
 
 const relacionadas = `-- name: Relacionadas :many
-SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo
-FROM tarefas_relacoes r
-JOIN tarefas t ON t.tenant_id = r.tenant_id
- AND t.id = CASE WHEN r.tarefa_a_id = $1 THEN r.tarefa_b_id ELSE r.tarefa_a_id END
-WHERE r.tenant_id = $2 AND (r.tarefa_a_id = $1 OR r.tarefa_b_id = $1)
+SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo, t.prioridade, t.responsavel_id,
+       r.nome AS responsavel_nome,
+       (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
+FROM tarefas_relacoes rel
+JOIN tarefas t ON t.tenant_id = rel.tenant_id
+ AND t.id = CASE WHEN rel.tarefa_a_id = $1 THEN rel.tarefa_b_id ELSE rel.tarefa_a_id END
+LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
+WHERE rel.tenant_id = $2 AND (rel.tarefa_a_id = $1 OR rel.tarefa_b_id = $1)
 ORDER BY t.id
 `
 
@@ -3976,12 +4001,16 @@ type RelacionadasParams struct {
 }
 
 type RelacionadasRow struct {
-	ID        pgtype.UUID
-	Descricao string
-	Status    string
-	StatusID  pgtype.UUID
-	ListaID   pgtype.UUID
-	Prazo     pgtype.Timestamptz
+	ID              pgtype.UUID
+	Descricao       string
+	Status          string
+	StatusID        pgtype.UUID
+	ListaID         pgtype.UUID
+	Prazo           pgtype.Timestamptz
+	Prioridade      string
+	ResponsavelID   pgtype.UUID
+	ResponsavelNome pgtype.Text
+	Fatal           bool
 }
 
 func (q *Queries) Relacionadas(ctx context.Context, arg RelacionadasParams) ([]RelacionadasRow, error) {
@@ -4000,6 +4029,10 @@ func (q *Queries) Relacionadas(ctx context.Context, arg RelacionadasParams) ([]R
 			&i.StatusID,
 			&i.ListaID,
 			&i.Prazo,
+			&i.Prioridade,
+			&i.ResponsavelID,
+			&i.ResponsavelNome,
+			&i.Fatal,
 		); err != nil {
 			return nil, err
 		}
