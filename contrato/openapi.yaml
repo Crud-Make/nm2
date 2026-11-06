@@ -8275,7 +8275,7 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409":
-          description: "versaoBase não é a atual, ou a minuta não está pronta"
+          description: "versaoBase não é a atual, ou a minuta não está pronta; ou minuta do modo chat (conversa não tem documento, spec 056-A2)"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
@@ -8303,6 +8303,11 @@ paths:
               schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/VersaoMinuta" } } } }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Minuta do modo chat: conversa não tem documento (spec 056-A2)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/minutas/{id}/versoes/{numero}:
     parameters:
@@ -8327,6 +8332,11 @@ paths:
               schema: { $ref: "#/components/schemas/VersaoMinuta" }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Minuta do modo chat: conversa não tem documento (spec 056-A2)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/minutas/{id}/tentar-de-novo:
     parameters:
@@ -8351,7 +8361,7 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409":
-          description: A minuta não está em falhou
+          description: "A minuta não está em falhou; ou minuta do modo chat (conversa não tem documento, spec 056-A2)"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
@@ -8439,6 +8449,11 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/Roteiro" } } }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Minuta do modo chat: conversa não tem documento (spec 056-A2)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     put:
       operationId: editarRoteiroMinuta
@@ -8553,7 +8568,7 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409":
-          description: A minuta não está pronta
+          description: "A minuta não está pronta; ou minuta do modo chat (conversa não tem documento, spec 056-A2)"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
@@ -8782,7 +8797,7 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409":
-          description: A minuta não está pronta
+          description: "A minuta não está pronta; ou minuta do modo chat (conversa não tem documento, spec 056-A2)"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
