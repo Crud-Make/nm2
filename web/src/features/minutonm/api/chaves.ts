@@ -20,4 +20,6 @@ export const chaves = {
   buscaNaBiblioteca: (q: string, tipo: string) =>
     ["minutonm", "biblioteca", "busca", q, tipo] as const,
   equipe: ["minutonm", "equipe"] as const,
+  painel: (mes?: string, advogadoId?: string) =>
+    ["minutonm", "painel", mes ?? "corrente", advogadoId ?? "todos"] as const,
 };

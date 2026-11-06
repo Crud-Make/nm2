@@ -11,6 +11,7 @@ import { RevisarPeca } from "./revisar-peca";
 import { TelaDaBiblioteca } from "./tela-da-biblioteca";
 import { TelaDePrompts } from "./tela-de-prompts";
 import { TelaDoLote } from "./tela-do-lote";
+import { TelaDoPainel } from "./tela-do-painel";
 import { Timbrado } from "./timbrado";
 
 interface Props {
@@ -21,8 +22,8 @@ interface Props {
 }
 
 // tela do menu Jurídico: minutas, lote, estilo, orientações, modelos e timbrado; perfis, revisão,
-// Biblioteca e prompts em abas
-type Aba = "minutas" | "perfis" | "revisar" | "biblioteca" | "prompts";
+// Biblioteca, prompts e painel de uso em abas
+type Aba = "minutas" | "perfis" | "revisar" | "biblioteca" | "prompts" | "painel";
 
 function Abas({ atual, aoMudar }: { atual: Aba; aoMudar: (aba: Aba) => void }) {
   const abas: { aba: Aba; rotulo: string }[] = [
@@ -31,6 +32,7 @@ function Abas({ atual, aoMudar }: { atual: Aba; aoMudar: (aba: Aba) => void }) {
     { aba: "revisar", rotulo: "Revisar peça" },
     { aba: "biblioteca", rotulo: "Biblioteca" },
     { aba: "prompts", rotulo: "Prompts" },
+    { aba: "painel", rotulo: "Painel" },
   ];
   return (
     <div role="tablist" className="flex gap-4 overflow-x-auto border-b border-border">
@@ -77,6 +79,7 @@ export function TelaDoMinutoNM({ admin, gestor, aoAbrir }: Props) {
       {aba === "revisar" && <RevisarPeca />}
       {aba === "biblioteca" && <TelaDaBiblioteca />}
       {aba === "prompts" && <TelaDePrompts gestor={gestor} />}
+      {aba === "painel" && <TelaDoPainel gestor={gestor} aoPedirMinuta={() => setAba("minutas")} />}
     </main>
   );
 }
