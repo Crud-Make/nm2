@@ -597,3 +597,101 @@ equipe"):
   resolver e reação, mais o histórico, com filtro).
 - A lista ganha a seleção múltipla com a barra de ações em lote.
 - A tela do gestor ganha os cadastros de tags (no espaço) e de tipos.
+
+## 055-C — contrato e dados fixados (orquestradora, 06/11/2026)
+
+Itens 24 a 27 e o cenário 71 (campo do tipo errado). **Dois tipos ficam para a parte que traz o que eles usam:**
+**Botão** vai para a 055-E, porque dispara automação, e **Preenchido por IA** vai para a 055-L, porque é o agente do ClickNM
+e usa o teto da 023. **Escondido de convidados** fica fora, porque o NM não tem convidado externo ("Fora do escopo:
+portal do cliente"). A **lixeira** do campo apagado é um `apagado_em` com "Restaurar"; a limpeza depois de 30 dias
+entra com a lixeira da A2.
+
+**Onde o campo vale** (item 24):
+- **Campo de nível:** o campo pode ser do espaço, da pasta ou da lista, e vale nesse nó e em tudo abaixo dele.
+- **Campo do escritório:** pode também não ter dono (`dono` = escritório). Esse campo só aparece onde alguém o
+  acrescentou ("Adicionar existente"), e o gerenciador central lista todos.
+- **Adicionar existente:** põe qualquer campo do escritório numa lista (`campos_listas`).
+- **Campos em vigor numa lista:** os do escritório acrescentados a ela, mais os do espaço, da pasta e da própria lista,
+  mais os acrescentados de outro nó. Cada um vem com a origem (`espaco|pasta|lista|adicionado`).
+- **Tarefa que muda de lista:** guarda os valores, mas só mostra os campos em vigor na lista nova.
+
+**Tipos e valor** (`valor` em JSON, conferido no back por tipo; valor inválido → 422 com `campoId`):
+
+| tipo | `config` | `valor` |
+|---|---|---|
+| `texto` | — | string 1–2000 |
+| `texto_longo` | — | string 1–100000 |
+| `numero` | `casas` 0–8 | número |
+| `moeda` | `moeda` (padrão `BRL`) | inteiro em centavos |
+| `data` | — | `{ "data": date-time, "comHora": bool }` |
+| `lista_suspensa` | `opcoes[{ id, nome 1–60, cor }]` até 200 | id de uma opção |
+| `etiquetas` | `opcoes` (como acima) | ids de opção, até 50, sem repetir |
+| `caixa` | — | bool |
+| `email` | — | e-mail válido, até 254 |
+| `telefone` | — | `+` e 8 a 15 dígitos |
+| `url` | — | `http`/`https`, até 2000 |
+| `pessoas` | `varias` bool | ids de usuários da equipe (até 50; 1 se não `varias`) |
+| `arquivos` | — | ids de anexos **da própria tarefa** (`tarefas_anexos`), até 20 |
+| `avaliacao` | `maximo` 1–5 (padrão 5) | inteiro 0–`maximo` |
+| `progresso` | `modo` `manual\|subtarefas\|checklist` | `manual`: inteiro 0–100. Nos outros modos é calculado e não aceita escrita (422) |
+| `local` | — | `{ "endereco": 1–500, "lat"?, "lng"? }` |
+| `formula` | `expressao` até 500 | sempre calculado; não aceita escrita |
+| `relacao` | `listaId?`, que restringe | ids de tarefas visíveis (até 50; da `listaId` quando há) |
+| `votacao` | — | calculado: quem votou; escreve-se pela rota de voto |
+
+- **Fórmula:**
+  - aceita números, `+ - * /`, parênteses e `{<id do campo>}`;
+  - o campo citado tem que ser `numero`, `moeda`, `avaliacao` ou `progresso`, nunca outra fórmula (sem ciclo);
+  - a fórmula é conferida ao criar e ao editar (422 com o erro) e calculada ao ler;
+  - campo vazio ou divisão por zero dá `null`;
+  - o analisador é escrito em Go, sem dependência nova, e não usa `eval`.
+- **Opção apagada** de lista suspensa ou etiquetas: o valor que a usava é limpo na mesma transação, com uma linha no
+  histórico.
+- **Obrigatório** (item 26): `obrigatorio` é do campo. Criar tarefa numa lista onde um campo obrigatório está em vigor
+  sem mandar o valor dele → 422 com os `campoId` que faltam. A subtarefa herda essa regra; a importação (K) e o agente
+  ficam de fora dela.
+- **Apagar** (item 27): campo sem valores sai na hora (vai para a lixeira). Campo com valores pede `?confirmar=true`;
+  sem isso, responde 409 com `valores` (a contagem). Campo na lixeira some das listas e da ficha, mas guarda os valores
+  e volta com eles pelo "Restaurar".
+- **Histórico:** cada escrita de valor grava `campo = "campo:<id>"` com o antes e o depois, e publica
+  `tarefa.atualizada.v1`.
+
+**Migration `0136_clicknm_campos.sql`** (dono `tarefa`; `tenant_id` primeiro, FK composta, só CREATE/ALTER):
+- `campos`:
+  - `id`, `nome` 1–100, `tipo` (CHECK com os 19 tipos da tabela), `config jsonb NOT NULL DEFAULT '{}'`,
+    `descricao` ≤ 500, `obrigatorio bool`, `espaco_id | pasta_id | lista_id` nulos (cascade) com
+    `CHECK (num_nonnulls(espaco_id, pasta_id, lista_id) <= 1)`, `ordem text`, `apagado_em`, `criado_por`, `criado_em`,
+    `atualizado_em`;
+  - índices `(tenant_id, espaco_id)`, `(tenant_id, pasta_id)` e `(tenant_id, lista_id)`;
+  - nome único em `lower(nome)` por dono, entre os não apagados.
+- `campos_listas`: `(tenant_id, campo_id, lista_id)` PK, `ordem text`, `criado_em`, cascade nos dois lados.
+- `tarefas_campos_valores`: `(tenant_id, tarefa_id, campo_id)` PK, `valor jsonb NOT NULL`, `atualizado_por`,
+  `atualizado_em`, cascade nos dois lados, índice `(tenant_id, campo_id)`.
+- `campos_votos`: `(tenant_id, campo_id, tarefa_id, usuario_id)` PK, `criado_em`, cascade.
+
+**Rotas** (os campos são configurados pelo gestor; os valores e o voto, pelo atendente; `x-agente: nao`, pelo mesmo
+motivo da A1):
+- **Gerenciador:**
+  - `GET /v1/clicknm/campos`: o gerenciador central, com filtro `apagados` e com onde cada campo é usado;
+  - `POST /v1/clicknm/campos`, com `dono { tipo: escritorio|espaco|pasta|lista, id? }`;
+  - `PATCH` e `DELETE /v1/clicknm/campos/{id}` (`?confirmar=true`; o tipo não muda);
+  - `POST /v1/clicknm/campos/{id}/restaurar`.
+- **Campos da lista:**
+  - `GET /v1/clicknm/listas/{id}/campos`: os em vigor, com a origem;
+  - `PUT` e `DELETE /v1/clicknm/listas/{id}/campos/{campoId}`: "Adicionar existente" e tirar; tirar um campo herdado
+    → 422.
+- **Valores:**
+  - `PUT` e `DELETE /v1/tarefas/{id}/campos/{campoId}` (`{ valor }`) devolvem o `ValorCampo`;
+  - `POST` e `DELETE /v1/tarefas/{id}/campos/{campoId}/voto`.
+- **Na tarefa:**
+  - `TarefaCompleta` ganha `campos: ValorCampo[]`, com `{ campoId, valor, calculado bool }` de todo campo em vigor na
+    lista da tarefa; os calculados (`formula`, `progresso` automático e `votacao`) vêm prontos;
+  - `POST /v1/tarefas` ganha `campos: [{ campoId, valor }]`.
+
+**Front (C):**
+- **Painel lateral:** ganha a seção **Campos**, com o editor de cada tipo (o calculado é só leitura, e a votação tem o
+  botão "Votar").
+- **Gerenciador central:** a tela **Campos** do gestor, onde ele cria em qualquer nível, edita, apaga com confirmação
+  e restaura da lixeira.
+- **Campos da lista:** lista os campos com a origem, permite "Adicionar existente" e "Criar campo nesta lista".
+- **Criar tarefa:** pede os campos obrigatórios da lista.
