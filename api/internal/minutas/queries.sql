@@ -29,13 +29,22 @@ SELECT * FROM arquivos_minuta WHERE tenant_id = @tenant_id AND tipo = 'timbrado'
 SELECT * FROM arquivos_minuta WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: MarcarExtracao :one
--- Só sai de extraindo uma vez: o job repetido não sobrescreve.
+-- Só sai de extraindo uma vez: o job repetido não sobrescreve. Serve à extração do PDF e à transcrição do áudio e do
+-- vídeo (pronto com o texto e paginas = 0; ilegivel com o motivo).
 UPDATE arquivos_minuta SET estado = @estado, texto = @texto, paginas = @paginas, motivo = @motivo
 WHERE tenant_id = @tenant_id AND id = @id AND estado = 'extraindo'
 RETURNING *;
 
+-- name: GravarDuracao :one
+-- A duração que o ffprobe leu, antes de transcrever; só no áudio ou vídeo ainda em extraindo (o job repetido regrava a
+-- mesma). Sem linha: não achou ou já terminou.
+UPDATE arquivos_minuta SET duracao_seg = @duracao_seg
+WHERE tenant_id = @tenant_id AND id = @id AND origem IN ('audio', 'video') AND estado = 'extraindo'
+RETURNING *;
+
 -- name: ListarDocumentosContato :many
-SELECT id, nome_arquivo, mime, tamanho, paginas, estado, motivo, sigiloso, criado_por, criado_em, origem, titulo, url
+SELECT id, nome_arquivo, mime, tamanho, paginas, estado, motivo, sigiloso, criado_por, criado_em, origem, titulo, url,
+    duracao_seg
 FROM arquivos_minuta
 WHERE tenant_id = @tenant_id AND contato_id = @contato_id AND tipo = 'processo'
 ORDER BY criado_em DESC, id DESC;

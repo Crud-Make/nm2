@@ -72,6 +72,7 @@ type ArquivoMinuta struct {
 	Origem      pgtype.Text
 	Titulo      pgtype.Text
 	Url         pgtype.Text
+	DuracaoSeg  pgtype.Int4
 }
 
 type ArtigoLegislacao struct {
