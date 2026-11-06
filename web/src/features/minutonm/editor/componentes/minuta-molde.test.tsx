@@ -14,6 +14,7 @@ afterAll(() => servidor.close());
 
 const ID = "6f0c6c1e-0000-4000-8000-000000000001";
 const AVISO = "Salvar no editor tira a formatação do modelo do .docx.";
+const VERSAO_SALVA = /A lista do que mudou vale para a versão gerada/;
 
 function minuta(extra: Partial<Minuta> = {}): Minuta {
   return {
@@ -107,5 +108,17 @@ describe("minuta Molde no editor", () => {
     expect(await screen.findByText(AVISO)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Salvar minuta" }));
     await waitFor(() => expect(screen.queryByText(AVISO)).toBeNull());
+    expect(screen.getByText(VERSAO_SALVA)).toBeTruthy();
+    expect(screen.queryByText("Autor: [NOME]")).toBeNull();
+  });
+
+  it("aberta já na versão 2 mostra só o aviso, sem a lista nem o aviso de salvar", async () => {
+    servir(minuta({ versaoAtual: 2 }));
+    montar();
+    expect(await screen.findByText(VERSAO_SALVA)).toBeTruthy();
+    expect(screen.queryByText("Autor: [NOME]")).toBeNull();
+    digitar();
+    await screen.findByText("Alterações não salvas");
+    expect(screen.queryByText(AVISO)).toBeNull();
   });
 });

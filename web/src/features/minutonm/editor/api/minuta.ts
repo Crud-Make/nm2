@@ -37,7 +37,13 @@ export function useSalvarConteudo(id: string) {
         await cliente.PUT("/v1/minutas/{id}/conteudo", { params: { path: { id } }, body }),
         "salvar minuta",
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.versoes(id) }),
+    // a versão nova vale já na tela (ex.: o Molde perde a formatação do modelo depois de salvar)
+    onSuccess: (nova) => {
+      queryClient.setQueryData<Minuta>(chaves.minuta(id), (antiga) =>
+        antiga === undefined ? antiga : { ...antiga, versaoAtual: nova.versaoAtual },
+      );
+      return queryClient.invalidateQueries({ queryKey: chaves.versoes(id) });
+    },
   });
 }
 

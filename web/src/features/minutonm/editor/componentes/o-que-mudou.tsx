@@ -3,7 +3,20 @@ import { cn } from "cn";
 import type { AlteracaoMolde, Minuta } from "../api/minuta";
 
 // minuta Molde: o que a geração trocou no .docx do modelo, na ordem do documento (spec 056, item 13)
+// depois de salvar no editor (versão 2+), a lista não descreve mais o texto: fica só o aviso
 export function OQueMudou({ minuta }: { minuta: Minuta }) {
+  if (minuta.versaoAtual > 1) {
+    return (
+      <p role="note" className="text-sm text-atencao">
+        A lista do que mudou vale para a versão gerada; o .docx agora sai sem a formatação do
+        modelo.
+      </p>
+    );
+  }
+  return <ListaDoQueMudou minuta={minuta} />;
+}
+
+function ListaDoQueMudou({ minuta }: { minuta: Minuta }) {
   const alteracoes = minuta.alteracoesMolde ?? [];
   const conferir = alteracoes.filter((a) => a.conferir).length;
   return (
