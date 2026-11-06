@@ -52,7 +52,7 @@ func planilhaCSV(colunas []string, linhas []LinhaLote) ([]byte, error) {
 			registro = append(registro, l.Valores[c])
 		}
 		situacao := situacaoLinha[l.Estado]
-		if l.Motivo != "" {
+		if l.Estado == EstadoFalhou && l.Motivo != "" {
 			situacao += ": " + l.Motivo
 		}
 		if err := w.Write(protegerCelulas(append(registro, situacao))); err != nil {

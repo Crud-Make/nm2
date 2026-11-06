@@ -91,6 +91,7 @@ type ArquivoMinuta struct {
 	PartesTranscritas int32
 	TextoEscondido    bool
 	TrechoEscondido   pgtype.Text
+	Planilha          []byte
 }
 
 type ArtigoLegislacao struct {
@@ -1055,6 +1056,10 @@ type LoteMinuta struct {
 	ChaveIdempotencia pgtype.UUID
 	CriadoPor         pgtype.UUID
 	CriadoEm          pgtype.Timestamptz
+	Tipo              string
+	Colunas           []string
+	PlanilhaID        pgtype.UUID
+	Linhas            []byte
 }
 
 type Mensagen struct {
@@ -1163,6 +1168,8 @@ type Minuta struct {
 	PesquisaWebIndisponivel bool
 	Fontes                  []byte
 	BibliotecaItemIds       []pgtype.UUID
+	ValoresColunas          []byte
+	ExportadaEm             pgtype.Timestamptz
 }
 
 type ModeloProducao struct {

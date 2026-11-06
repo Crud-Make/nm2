@@ -12,8 +12,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
 )
 
-// motivoSemDocumento é a Análise de lote de um contato sem documento pronto no processo (spec 056, item 26).
-const motivoSemDocumento motivoFalha = "Sem documento lido: o processo deste contato não tem documento pronto para analisar."
+// motivoSemDocumento é a Análise de lote sem documento pronto (spec 056, item 26), o mesmo da CriarMinutasAnaliseLote.
+const motivoSemDocumento motivoFalha = "sem documento lido"
 
 // colunasDoLote devolve as colunas da Análise de um lote de análise (nil fora dele); sem documento a geração falha.
 func (m *Modulo) colunasDoLote(ctx context.Context, mi db.Minuta) ([]string, error) {

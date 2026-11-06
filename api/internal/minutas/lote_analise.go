@@ -2,8 +2,6 @@ package minutas
 
 import (
 	"context"
-	"crypto/rand"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -22,8 +20,8 @@ const (
 	maxNomeColuna     = 40
 )
 
-// pedirLoteAnalise grava o lote e uma Análise por contato, com os documentos prontos do processo dele, e agenda todas
-// na mesma transação; a mesma chave devolve o lote que existe.
+// pedirLoteAnalise grava o lote e uma Análise por contato (com os documentos prontos do processo dele; sem documento
+// ela nasce falhou "sem documento lido") e agenda as que geram, na mesma transação; a mesma chave devolve o lote.
 func (m *Modulo) pedirLoteAnalise(ctx context.Context, p PedidoLote) (Lote, error) {
 	if err := m.conferirLoteAnalise(ctx, p); err != nil {
 		return Lote{}, err
@@ -33,8 +31,8 @@ func (m *Modulo) pedirLoteAnalise(ctx context.Context, p PedidoLote) (Lote, erro
 		var err error
 		q := db.New(tx)
 		lote, err = q.CriarLote(ctx, db.CriarLoteParams{
-			TenantID: p.TenantID, ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao, ContatoIds: p.ContatoIDs,
-			ChaveIdempotencia: p.Chave, CriadoPor: p.CriadoPor, Tipo: TipoLoteAnalise, Colunas: p.Colunas,
+			TenantID: p.TenantID, Tipo: TipoLoteAnalise, Titulo: p.Titulo, Instrucao: p.Instrucao, ContatoIds: p.ContatoIDs,
+			Colunas: p.Colunas, ChaveIdempotencia: p.Chave, CriadoPor: p.CriadoPor,
 		})
 		if err != nil {
 			return fmt.Errorf("criar lote: %w", err)
@@ -42,10 +40,8 @@ func (m *Modulo) pedirLoteAnalise(ctx context.Context, p PedidoLote) (Lote, erro
 		if !lote.Criado {
 			return nil
 		}
-		for _, c := range p.ContatoIDs {
-			if err := m.criarAnaliseDoLote(ctx, tx, p, lote.ID, c); err != nil {
-				return err
-			}
+		if err := m.criarAnalisesDoLote(ctx, tx, p.TenantID, lote.ID); err != nil {
+			return err
 		}
 		d := daLote(lote.ID, pgtype.UUID{})
 		d["tipo"] = TipoLoteAnalise
@@ -61,13 +57,13 @@ func (m *Modulo) pedirLoteAnalise(ctx context.Context, p PedidoLote) (Lote, erro
 	return m.VerLote(ctx, p.TenantID, lote.ID)
 }
 
-// conferirLoteAnalise: contatos, colunas, instrução e planejamento fora do limite (422); contato ou modelo fora do
-// tenant (404); modelo não pronto (409).
+// conferirLoteAnalise: contatos, colunas, instrução, planejamento, modelo ou planilha fora do pedido (422); contato
+// fora do tenant (404).
 func (m *Modulo) conferirLoteAnalise(ctx context.Context, p PedidoLote) error {
 	n := len(p.ContatoIDs)
 	planejamentoOk := p.Planejamento == "" || p.Planejamento == PlanejamentoInstantanea
 	if n < minContatosLote || n > maxContatosLote || !semRepetidos(p.ContatoIDs) || !planejamentoOk ||
-		!colunasValidas(p.Colunas) || strings.TrimSpace(p.Instrucao) == "" || p.PlanilhaID.Valid {
+		!colunasValidas(p.Colunas) || strings.TrimSpace(p.Instrucao) == "" || p.PlanilhaID.Valid || p.ModeloID.Valid {
 		return ErrPedidoInvalido
 	}
 	if err := validarPedido(Pedido{Titulo: p.Titulo, Instrucao: p.Instrucao, Chave: p.Chave, ContatoID: p.ContatoIDs[0]}); err != nil {
@@ -80,7 +76,7 @@ func (m *Modulo) conferirLoteAnalise(ctx context.Context, p PedidoLote) error {
 	if len(nomes) != n {
 		return ErrNaoEncontrada
 	}
-	return m.conferirModelo(ctx, p.TenantID, p.ModeloID, AderenciaRigoroso)
+	return nil
 }
 
 // colunasValidas: 1 a 10, cada uma com 1 a 40 caracteres sem espaço nas pontas, sem repetir (ignorando maiúscula).
@@ -100,34 +96,20 @@ func colunasValidas(colunas []string) bool {
 	return true
 }
 
-// criarAnaliseDoLote grava a Análise do contato com os documentos prontos do processo (os mais novos, até o limite do
-// pedido) e agenda a geração; sem documento pronto ela nasce assim e a geração falha com "sem documento lido".
-func (m *Modulo) criarAnaliseDoLote(ctx context.Context, tx pgx.Tx, p PedidoLote, lote, contatoID pgtype.UUID) error {
+// criarAnalisesDoLote cria as Análises num INSERT, agenda as que geram e fecha o lote se todas nasceram falhas.
+func (m *Modulo) criarAnalisesDoLote(ctx context.Context, tx pgx.Tx, tenant, lote pgtype.UUID) error {
 	q := db.New(tx)
-	docs, err := q.ListarDocumentosContato(ctx, db.ListarDocumentosContatoParams{TenantID: p.TenantID, ContatoID: contatoID})
+	criadas, err := q.CriarMinutasAnaliseLote(ctx, db.CriarMinutasAnaliseLoteParams{TenantID: tenant, LoteID: lote})
 	if err != nil {
-		return fmt.Errorf("documentos do contato: %w", err)
+		return fmt.Errorf("criar análises do lote: %w", err)
 	}
-	ids := make([]pgtype.UUID, 0, maxDocumentos)
-	for _, d := range docs {
-		if d.Estado == arqPronto && len(ids) < maxDocumentos {
-			ids = append(ids, d.ID)
+	for _, c := range criadas {
+		if c.Estado != EstadoGerando {
+			continue
+		}
+		if err := m.agendar(ctx, tx, tenant, c.ID); err != nil {
+			return err
 		}
 	}
-	// A idempotência é a do lote; cada minuta dele leva uma chave própria só para a coluna única.
-	chave := pgtype.UUID{Valid: true}
-	_, _ = rand.Read(chave.Bytes[:]) // crypto/rand.Read nunca falha (documentado)
-	o := opcoes{}.comPadroes()
-	mi, err := q.CriarMinuta(ctx, db.CriarMinutaParams{
-		TenantID: p.TenantID, ContatoID: contatoID, ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao,
-		DocumentoIds: ids, ChaveIdempotencia: chave, CriadaPor: p.CriadoPor, LoteID: lote,
-		Esforco: o.esforco, Tamanho: o.tamanho, Planejamento: o.planejamento, Modo: ModoAnalise, Aderencia: AderenciaRigoroso,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrDocumentoSumiu
-	}
-	if err != nil {
-		return fmt.Errorf("criar análise do lote: %w", err)
-	}
-	return m.agendar(ctx, tx, p.TenantID, mi.ID)
+	return fecharLote(ctx, q, tenant, lote)
 }

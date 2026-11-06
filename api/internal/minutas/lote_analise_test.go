@@ -2,6 +2,7 @@ package minutas
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -35,7 +36,7 @@ func corpoLoteAnalise(chave string, contatos []pgtype.UUID, extra map[string]any
 }
 
 // Spec 056, item 26: uma Análise por contato, as colunas saem do bloco JSON (marcadores desfeitos, coluna faltando
-// vazia), o contato sem documento falha com "sem documento lido" e o lote conclui quando todas terminam.
+// vazia), o contato sem documento nasce falhou "sem documento lido" e o lote conclui quando todas terminam.
 func TestLoteAnaliseGeraEPreencheColunas(t *testing.T) {
 	longa := strings.Repeat("x", 600)
 	e := novoAmbiente(t,
@@ -50,20 +51,19 @@ func TestLoteAnaliseGeraEPreencheColunas(t *testing.T) {
 	if de := e.lote(t, "POST", "/v1/lotes", corpo, http.StatusAccepted); de.ID != l.ID {
 		t.Fatalf("mesma chave criou outro lote")
 	}
-	if l.Tipo != TipoLoteAnalise || l.Estado != LoteGerando || len(l.Minutas) != 3 || len(l.Linhas) != 3 || e.jobsGerar(t) != 3 {
+	if l.Tipo != TipoLoteAnalise || l.Estado != LoteGerando || len(l.Minutas) != 3 || len(l.Linhas) != 3 || e.jobsGerar(t) != 2 {
 		t.Fatalf("lote de análise = %+v (jobs %d)", l, e.jobsGerar(t))
 	}
 	for i, li := range l.Linhas {
-		if li.Numero != i+1 || li.Estado != EstadoGerando || len(li.Valores) != 2 || l.Minutas[i].Modo != ModoAnalise {
+		if li.Numero != i+1 || li.Estado != []string{EstadoGerando, EstadoGerando, EstadoFalhou}[i] || len(li.Valores) != 2 || l.Minutas[i].Modo != ModoAnalise {
 			t.Fatalf("linha %d = %+v", i, li)
 		}
 	}
 	e.gerar(t, l.Linhas[0].MinutaID)
-	e.gerar(t, l.Linhas[1].MinutaID)
 	if l = e.lote(t, "GET", "/v1/lotes/"+l.ID, "", http.StatusOK); l.Estado != LoteGerando {
 		t.Fatalf("lote concluiu antes da última: %s", l.Estado)
 	}
-	e.gerar(t, l.Linhas[2].MinutaID)
+	e.gerar(t, l.Linhas[1].MinutaID)
 	l = e.lote(t, "GET", "/v1/lotes/"+l.ID, "", http.StatusOK)
 	conferirLinhasAnalise(t, e, l)
 }
@@ -77,12 +77,18 @@ func conferirLinhasAnalise(t *testing.T, e ambiente, l Lote) {
 	if um.Valores["Risco"] != "Alto para "+nomeCliente || len([]rune(um.Valores["Prazo"])) != maxRespostaColuna {
 		t.Errorf("valores da 1ª = %+v", um.Valores)
 	}
-	if dois.Valores["Risco"] != "" || dois.Valores["Prazo"] != "" || !strings.Contains(tres.Motivo, "Sem documento lido") {
+	if dois.Valores["Risco"] != "" || dois.Valores["Prazo"] != "" || tres.Motivo != string(motivoSemDocumento) {
 		t.Errorf("2ª = %+v, 3ª = %+v", dois, tres)
 	}
 	if v := e.ver(t, um.MinutaID); strings.Contains(string(v.Conteudo), "colunas") || !strings.Contains(string(v.Conteudo), "Caso bom") {
 		t.Errorf("o bloco ficou no texto da análise: %s", v.Conteudo)
 	}
+	conferirPerguntas(t, e)
+}
+
+// conferirPerguntas: o parecer leva as perguntas das colunas e o formato do bloco; o contato sem documento não chama a IA.
+func conferirPerguntas(t *testing.T, e ambiente) {
+	t.Helper()
 	pedidos := e.falso.Pedidos()
 	if len(pedidos) != 4 {
 		t.Fatalf("pedidos à IA = %d, quero 4 (o sem documento não chama)", len(pedidos))
@@ -111,10 +117,16 @@ func TestLoteAnaliseValidacao(t *testing.T) {
 		"planejada":         {"planejamento": PlanejamentoPlanejada},
 		"colunas na minuta": {"tipo": TipoLoteMinuta},
 		"tipo estranho":     {"tipo": "outro"},
+		"com modelo":        {"modeloId": "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e9a09"},
 	}
 	for nome, extra := range casos {
-		if r := e.chamar(t, "POST", "/v1/lotes", "sessao-a", corpoLoteAnalise("0192b6a0-7c1e-7e4f-9a55-3b9d1f2e9a02", dois, extra)); r.Code != http.StatusUnprocessableEntity {
-			t.Errorf("%s = %d %s", nome, r.Code, r.Body)
+		var c corpoLote
+		if err := json.Unmarshal([]byte(corpoLoteAnalise("0192b6a0-7c1e-7e4f-9a55-3b9d1f2e9a02", dois, extra)), &c); err != nil {
+			t.Fatal(err)
+		}
+		p, ok := c.pedido(e.a.tenant, e.a.usuario)
+		if _, err := e.m.PedirLote(t.Context(), p); !ok || !errors.Is(err, ErrPedidoInvalido) {
+			t.Errorf("%s = %v", nome, err)
 		}
 	}
 	um := corpoLoteAnalise("0192b6a0-7c1e-7e4f-9a55-3b9d1f2e9a03", []pgtype.UUID{e.a.contato}, nil)
@@ -133,6 +145,8 @@ func TestLoteAnaliseValidacao(t *testing.T) {
 func TestPlanilhaLoteAnalise(t *testing.T) {
 	e := novoAmbiente(t)
 	outro := novoContato(t, e, e.a.tenant)
+	e.docDe(t, e.a.tenant, e.a.contato, e.a.usuario, "Contrato")
+	e.docDe(t, e.a.tenant, outro, e.a.usuario, "Contrato")
 	l := e.lote(t, "POST", "/v1/lotes", corpoLoteAnalise("0192b6a0-7c1e-7e4f-9a55-3b9d1f2e9a05", []pgtype.UUID{e.a.contato, outro}, nil), http.StatusAccepted)
 	e.exec(t, `UPDATE minutas SET estado = 'pronta', valores_colunas = '{"Risco": "=HYPERLINK(\"x\")", "Prazo": "15; dias"}' WHERE id = $1`, l.Linhas[0].MinutaID)
 	r := e.chamar(t, "GET", "/v1/lotes/"+l.ID+"/planilha", "sessao-a", "")
