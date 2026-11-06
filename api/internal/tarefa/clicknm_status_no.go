@@ -74,6 +74,16 @@ type StatusLista struct {
 	Cor   string `json:"cor"`
 	Grupo string `json:"grupo"`
 	Ordem int32  `json:"ordem"`
+	// LimiteAndamento é o limite do quadro (spec 055-D, item 23); ausente = sem limite.
+	LimiteAndamento *int32 `json:"limiteAndamento,omitempty"`
+}
+
+// limiteDe traduz o limite_andamento nulo para ausente.
+func limiteDe(l pgtype.Int4) *int32 {
+	if !l.Valid {
+		return nil
+	}
+	return &l.Int32
 }
 
 // ConjuntoStatus são os status que valem num nó (contrato ConjuntoStatus).
@@ -87,7 +97,8 @@ type ConjuntoStatus struct {
 func statusDe(rows []db.StatusDoDonoRow) []StatusLista {
 	itens := make([]StatusLista, 0, len(rows))
 	for _, s := range rows {
-		itens = append(itens, StatusLista{ID: s.ID.String(), Nome: s.Nome, Cor: s.Cor, Grupo: s.Grupo, Ordem: s.Ordem})
+		itens = append(itens, StatusLista{ID: s.ID.String(), Nome: s.Nome, Cor: s.Cor, Grupo: s.Grupo, Ordem: s.Ordem,
+			LimiteAndamento: limiteDe(s.LimiteAndamento)})
 	}
 	return itens
 }

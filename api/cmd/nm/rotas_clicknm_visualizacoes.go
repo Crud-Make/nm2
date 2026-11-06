@@ -1,0 +1,13 @@
+package main
+
+import (
+	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
+)
+
+// Visualizações salvas do ClickNM, Lista e Quadro (spec 055-D, decisão 020).
+func init() {
+	registrar(func(d dependencias) []rota.Rota {
+		return tarefa.RotasClickNMVisualizacoes(d.usuarios.Validador(), d.pool)
+	})
+}

@@ -3,11 +3,8 @@ package tarefa
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
-
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
@@ -156,50 +153,6 @@ func (c *conferencia) campo(caminho, item string, id *string) (string, error) {
 	}
 	cc, err := c.lerCampo(caminho+".campoId", id)
 	return cc.tipo, err
-}
-
-func (c *conferencia) lerCampo(caminho string, id *string) (campoDaConfig, error) {
-	var uid pgtype.UUID
-	if uid.Scan(*id) != nil {
-		return campoDaConfig{}, erroConfig(caminho, "Campo não encontrado")
-	}
-	*id = uid.String()
-	if cc, ok := c.campos[*id]; ok {
-		return cc, nil
-	}
-	linha, err := buscarCampo(c.ctx, c.q, c.quem.TenantID, uid, false)
-	if err == nil {
-		err = c.donoDoCampoVisivel(linha)
-	}
-	if errors.Is(err, ErrNoNaoEncontrado) {
-		return campoDaConfig{}, erroConfig(caminho, "Campo não encontrado")
-	}
-	if err != nil {
-		return campoDaConfig{}, err
-	}
-	p, err := campoDe(linha)
-	if err != nil {
-		return campoDaConfig{}, err
-	}
-	c.campos[*id] = campoDaConfig{tipo: p.Tipo, cfg: p.Config}
-	return c.campos[*id], nil
-}
-
-// donoDoCampoVisivel: o campo de espaço privado sem acesso é como o inexistente.
-func (c *conferencia) donoDoCampoVisivel(l db.Campo) error {
-	tipo, id := noEspaco, l.EspacoID
-	switch {
-	case l.PastaID.Valid:
-		tipo, id = noPasta, l.PastaID
-	case l.ListaID.Valid:
-		tipo, id = noLista, l.ListaID
-	case !l.EspacoID.Valid:
-		return nil
-	}
-	if _, err := carregarNo(c.ctx, c.q, c.quem, tipo, id); err != nil {
-		return fmt.Errorf("dono do campo: %w", err)
-	}
-	return nil
 }
 
 func (c *conferencia) agrupar(a *AgrupamentoVisualizacao) error {
