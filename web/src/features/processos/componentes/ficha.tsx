@@ -7,6 +7,7 @@ import { DIAS_PARA_PARADO, dataBr, formatarCnj, rotuloDaSituacao } from "../form
 import type { FichaProcesso } from "../tipos";
 import { ClienteDoProcesso } from "./cliente-do-processo";
 import { DadosDoProcesso } from "./dados-do-processo";
+import { InsightsIa } from "./insights-ia";
 import { LinhaDoTempo } from "./linha-do-tempo";
 
 interface Props {
@@ -44,6 +45,7 @@ export function FichaDoProcesso({ id, aviso, aoVoltar }: Props) {
       <Cabecalho ficha={f} />
       <ClienteDoProcesso ficha={f} />
       <DadosDoProcesso processo={f} />
+      <InsightsIa processoId={f.id} />
       <LinhaDoTempo processoId={f.id} itens={f.linhaDoTempo} />
     </article>
   );

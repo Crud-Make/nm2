@@ -2402,7 +2402,67 @@ components:
         nome: { type: string }
         vaga: { type: string }
         fotoEnviada: { type: boolean }
+    InsightsDoProcesso:
+      type: object
+      additionalProperties: false
+      required: [situacao, nivelAtencao, oQueAUltimaMovimentacaoExige, prazoAparente, cabeCeleridade, justificativaCeleridade, sugestoes, observacaoFinal, diasParado, geradoEm]
+      properties:
+        situacao: { type: string }
+        nivelAtencao: { type: string, enum: [alta, media, baixa] }
+        oQueAUltimaMovimentacaoExige: { type: [string, "null"] }
+        prazoAparente: { type: [string, "null"], description: "só quando alguma movimentação menciona prazo" }
+        cabeCeleridade: { type: boolean }
+        justificativaCeleridade: { type: [string, "null"] }
+        sugestoes:
+          type: array
+          maxItems: 4
+          items:
+            type: object
+            additionalProperties: false
+            required: [titulo, detalhe, urgencia, tipo]
+            properties:
+              titulo: { type: string }
+              detalhe: { type: string }
+              urgencia: { type: string, enum: [alta, media, baixa] }
+              tipo: { type: string, enum: [providencia, prazo, celeridade, acompanhamento] }
+        observacaoFinal: { type: [string, "null"] }
+        diasParado: { type: integer }
+        geradoEm: { type: string, format: date-time }
+    PreparoDaAudiencia:
+      type: object
+      additionalProperties: false
+      required: [modo, titulo, paragrafos, blocos, aviso, geradoEm]
+      properties:
+        modo: { type: string, enum: [resumo, perguntas] }
+        titulo: { type: string }
+        paragrafos: { type: array, items: { type: string } }
+        blocos:
+          type: array
+          maxItems: 4
+          items:
+            type: object
+            additionalProperties: false
+            required: [titulo, itens]
+            properties:
+              titulo: { type: string }
+              itens: { type: array, items: { type: string } }
+        aviso: { type: [string, "null"] }
+        geradoEm: { type: string, format: date-time }
   responses:
+    IaSemResposta055:
+      description: "A IA não respondeu; a tela mostra o aviso do motivo e o botão de tentar de novo (spec 055)"
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [status, title, motivo]
+            properties:
+              status: { type: integer }
+              title: { type: string }
+              motivo:
+                type: string
+                enum: [sem_chave, sem_credito, chave_invalida, limite, resposta_invalida, falha]
+                description: "sem_chave: IA não conectada; sem_credito: teto do mês (spec 023) ou crédito do provedor; chave_invalida: chave recusada; limite: provedor sobrecarregado; resposta_invalida: JSON fora do formato; falha: timeout de 60 s ou erro"
     Problema:
       description: Erro
       content:
@@ -11141,6 +11201,68 @@ paths:
                     type: string
                     enum: [sem_chave, sem_credito, chave_invalida, limite, falha]
                     description: "sem_chave: IA não conectada; sem_credito: teto do mês (spec 023) ou crédito do provedor; chave_invalida: chave recusada; limite: provedor sobrecarregado; falha: timeout de 30 s ou erro"
+  /v1/processos/{id}/insights-ia:
+    post:
+      operationId: analisarProcessoComIa
+      summary: A IA lê o processo e as movimentações registradas e sugere o que fazer; nada é gravado, só o custo (spec 055, parte A)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "análise que a pessoa pede no clique da ficha (Embedded AI Agent, spec 055); só sugere, quem decide é o advogado"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Leitura do processo pela IA
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InsightsDoProcesso" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/IaSemResposta055" }
+  /v1/audiencias/{id}/preparo-ia:
+    post:
+      operationId: prepararAudienciaComIa
+      summary: A IA prepara a audiência (resumo do caso ou perguntas por destinatário); rascunho para o advogado, nada é gravado (spec 055, parte B)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 256 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "preparo que a pessoa pede no clique da aba da audiência (Embedded AI Agent, spec 055); rascunho, a palavra final é do advogado"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [modo]
+              properties:
+                modo: { type: string, enum: [resumo, perguntas] }
+      responses:
+        "200":
+          description: Preparo da audiência pela IA
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PreparoDaAudiencia" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/IaSemResposta055" }
   /v1/etapas-funil:
     get:
       operationId: listarEtapasFunil
