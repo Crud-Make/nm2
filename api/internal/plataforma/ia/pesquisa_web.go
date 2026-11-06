@@ -34,34 +34,48 @@ type blocoLido struct {
 	} `json:"citations"`
 }
 
-// textoDaResposta junta os textos. Com busca, o texto vem picado em blocos (cada um com as suas citações) que formam
-// uma frase só, então eles se juntam sem separador, e o que vem antes da última busca é a fala da IA sobre buscar.
+// textoDaResposta junta os textos. Com busca, o texto vem picado em blocos seguidos (cada um com as suas citações) que
+// formam uma frase só e se juntam sem separador; blocos separados por uma busca viram parágrafos.
 func textoDaResposta(blocos []blocoLido) (string, []Citacao, bool) {
-	inicio, falhou := 0, false
-	for i, b := range blocos {
+	busca, falhou := false, false
+	for _, b := range blocos {
 		if b.Type == "web_search_tool_result" {
-			inicio = i + 1
+			busca = true
 			falhou = falhou || buscaComErro(b.Content)
 		}
 	}
-	separador := "\n"
-	if inicio > 0 {
-		separador = ""
-	}
-	var textos []string
+	var texto strings.Builder
 	var citacoes []Citacao
-	for _, b := range blocos[inicio:] {
+	anteriorTexto := false
+	for _, b := range blocos {
 		if b.Type != "text" {
+			anteriorTexto = anteriorTexto && !busca
 			continue
 		}
-		textos = append(textos, b.Text)
+		if texto.Len() > 0 {
+			texto.WriteString(separador(busca, anteriorTexto))
+		}
+		texto.WriteString(b.Text)
+		anteriorTexto = true
 		for _, c := range b.Citations {
 			if c.Type == "web_search_result_location" {
 				citacoes = append(citacoes, Citacao{URL: c.URL, Titulo: c.Title, Trecho: c.CitedText})
 			}
 		}
 	}
-	return strings.Join(textos, separador), citacoes, falhou
+	return texto.String(), citacoes, falhou
+}
+
+// separador: sem busca, "\n" como sempre; com busca, nada na continuação e parágrafo depois de uma busca.
+func separador(busca, continuacao bool) string {
+	switch {
+	case !busca:
+		return "\n"
+	case continuacao:
+		return ""
+	default:
+		return "\n\n"
+	}
 }
 
 // buscaComErro: no erro, content é um objeto web_search_tool_result_error em vez da lista de resultados.
@@ -72,8 +86,9 @@ func buscaComErro(content json.RawMessage) bool {
 	return json.Unmarshal(content, &e) == nil && e.Type == "web_search_tool_result_error"
 }
 
-// pesquisaWebDesligada reconhece o 400 invalid_request_error que diz que a pesquisa web não está habilitada.
+// pesquisaWebDesligada reconhece o 400 invalid_request_error que fala da pesquisa web (desligada na conta, ferramenta
+// recusada): quem pediu refaz sem ela.
 func pesquisaWebDesligada(tipo, mensagem string) bool {
 	m := strings.ToLower(mensagem)
-	return tipo == "invalid_request_error" && strings.Contains(m, "web search") && strings.Contains(m, "not enabled")
+	return tipo == "invalid_request_error" && (strings.Contains(m, "web search") || strings.Contains(m, "web_search"))
 }

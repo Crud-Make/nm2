@@ -93,6 +93,8 @@ type Resposta struct {
 	Uso      Uso
 	Bruto    json.RawMessage // o raciocínio do modelo precisa voltar intacto entre as chamadas de ferramenta
 	Citacoes []Citacao       // web_search_result_location, na ordem do texto
+	// Parada é o stop_reason da última volta (end_turn, max_tokens, pause_turn...): quem chama decide se o texto basta.
+	Parada string
 	// BuscaFalhou é algum web_search_tool_result_error (200 da API): a resposta segue sem aquela busca.
 	BuscaFalhou bool
 }

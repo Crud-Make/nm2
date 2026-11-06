@@ -162,7 +162,7 @@ func ler(modelo string, c corpoResposta) (Resposta, error) {
 	if err := json.Unmarshal(c.Content, &blocos); err != nil {
 		return Resposta{}, fmt.Errorf("ia: ler conteúdo: %w", err)
 	}
-	r := Resposta{Bruto: c.Content, Uso: Uso{
+	r := Resposta{Bruto: c.Content, Parada: c.StopReason, Uso: Uso{
 		Modelo: modelo, Entrada: c.Usage.Input, Saida: c.Usage.Output,
 		CacheLida: c.Usage.CacheRead, CacheEscrita: c.Usage.CacheCreate, BuscasWeb: c.Usage.Servidor.BuscasWeb,
 	}}

@@ -59,6 +59,26 @@ func cortarRunas(s string, n int) string {
 	return s
 }
 
+// motivoCortada e motivoVazia: a minuta nunca conclui com o texto cortado ou sem texto.
+const (
+	motivoCortada = "A IA parou antes de terminar o texto; tente de novo ou peça um tamanho menor."
+	motivoVazia   = "A IA não devolveu texto; tente de novo."
+)
+
+// regraBusca vai no sistema da etapa com pesquisa: o texto entra inteiro no documento.
+const regraBusca = "\n- Não narre as buscas; escreva só o documento."
+
+// respostaIncompleta: parada no teto de tokens ou no pause_turn que não terminou, ou texto vazio.
+func respostaIncompleta(r ia.Resposta) (string, bool) {
+	switch {
+	case r.Parada == "max_tokens" || r.Parada == "pause_turn":
+		return motivoCortada, true
+	case strings.TrimSpace(r.Texto) == "":
+		return motivoVazia, true
+	}
+	return "", false
+}
+
 // etapaWeb é a etapa de redação (ou do parecer) com a ferramenta web_search; sem pesquisa pedida, é a etapa comum.
 // A conta com a busca desligada (400) refaz sem a ferramenta; o erro de uma busca (200) segue sem ela; os dois marcam
 // a pesquisa como indisponível.
@@ -66,7 +86,7 @@ func (m *Modulo) etapaWeb(ctx context.Context, tenant, minutaID pgtype.UUID, uso
 	if web == nil {
 		return m.etapa(ctx, tenant, minutaID, EtapaRedacao, uso, p)
 	}
-	p.PesquisaWeb = true
+	p.PesquisaWeb, p.Estavel = true, p.Estavel+regraBusca
 	r, err := m.etapaResposta(ctx, tenant, minutaID, EtapaRedacao, uso, p)
 	if errors.Is(err, ia.ErrPesquisaWebDesligada) {
 		web.indisponivel, p.PesquisaWeb = true, false

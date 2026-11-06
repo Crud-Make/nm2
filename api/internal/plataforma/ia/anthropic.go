@@ -52,19 +52,24 @@ func (a *Anthropic) Conversar(ctx context.Context, p Pedido) (Resposta, error) {
 	if p.MaxTokens <= 0 {
 		return Resposta{}, errors.New("ia: MaxTokens precisa ser positivo")
 	}
-	corpo, err := montar(p)
-	if err != nil {
-		return Resposta{}, err
-	}
-	bruto, err := json.Marshal(corpo)
-	if err != nil {
-		return Resposta{}, fmt.Errorf("ia: codificar pedido: %w", err)
-	}
-	resposta, err := a.enviar(ctx, chave, bruto)
+	resposta, err := a.continuar(ctx, chave, p)
 	if err != nil {
 		return Resposta{}, err
 	}
 	return ler(p.Modelo, resposta)
+}
+
+// chamar monta, codifica e envia um pedido só.
+func (a *Anthropic) chamar(ctx context.Context, chave string, p Pedido) (corpoResposta, error) {
+	corpo, err := montar(p)
+	if err != nil {
+		return corpoResposta{}, err
+	}
+	bruto, err := json.Marshal(corpo)
+	if err != nil {
+		return corpoResposta{}, fmt.Errorf("ia: codificar pedido: %w", err)
+	}
+	return a.enviar(ctx, chave, bruto)
 }
 
 func (a *Anthropic) enviar(ctx context.Context, chave string, corpo []byte) (corpoResposta, error) {

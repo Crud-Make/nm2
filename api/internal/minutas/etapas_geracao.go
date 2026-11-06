@@ -161,6 +161,9 @@ func (m *Modulo) etapaResposta(ctx context.Context, tenant, minutaID pgtype.UUID
 	if err != nil {
 		return ia.Resposta{}, fmt.Errorf("chamar modelo na etapa %s: %w", etapa, err)
 	}
+	if motivo, ok := respostaIncompleta(r); ok {
+		return ia.Resposta{}, motivoFalha(fmt.Sprintf("%s (etapa: %s)", motivo, rotuloEtapa[etapa]))
+	}
 	return r, nil
 }
 

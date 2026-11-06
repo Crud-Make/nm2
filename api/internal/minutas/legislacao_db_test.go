@@ -74,9 +74,9 @@ func conferirSecaoLegislacao(t *testing.T, red string) {
 }
 
 func TestPesquisaWebDesligadaRefazSemAFerramenta(t *testing.T) {
-	passos := redacao("# PETIÇÃO")
+	passos := redacao("# PETIÇÃO") // a análise usa fatos e o parecer: a estrutura fica de fora
 	desligada := iateste.Passo{Erro: fmt.Errorf("chamar: %w", ia.ErrPesquisaWebDesligada)}
-	e := novoAmbiente(t, append(passos[:2:2], desligada, passos[2])...)
+	e := novoAmbiente(t, passos[0], desligada, passos[2])
 	_, m := e.pedirLegislacao(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c72", map[string]any{"pesquisaWeb": true, "modo": "analise"})
 	e.gerar(t, m.ID)
 	ps := e.falso.Pedidos()
@@ -115,5 +115,25 @@ func TestPedidoComLegislacao422(t *testing.T) {
 	}
 	if n := e.contar(t, "SELECT count(*) FROM minutas WHERE tenant_id = $1", e.a.tenant); n != 0 {
 		t.Errorf("gravou %d minutas recusadas", n)
+	}
+}
+
+func TestRedacaoCortadaFalhaSemConcluir(t *testing.T) {
+	e := novoAmbiente(t, etapasAte(ia.Resposta{Texto: "# PETIÇÃO pela met", Parada: "max_tokens"})...)
+	_, m := e.pedirLegislacao(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c76", map[string]any{"pesquisaWeb": true})
+	e.gerar(t, m.ID)
+	if f := e.ver(t, m.ID); f.Estado != EstadoFalhou || !strings.Contains(f.MotivoFalha, "parou antes de terminar") || f.VersaoAtual != 0 {
+		t.Errorf("minuta = %+v; quero falhou com o motivo e sem versão", f)
+	}
+}
+
+func TestMesmaChaveComOutrosArtigosDevolveAAntiga(t *testing.T) {
+	e := novoAmbiente(t)
+	e.m.LigarLegislacao(acervoFalso)
+	chave := "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c77"
+	_, primeira := e.pedirLegislacao(t, chave, map[string]any{"artigos": []map[string]string{{"norma": "CC", "numero": "Art. 186"}}})
+	code, segunda := e.pedirLegislacao(t, chave, map[string]any{"artigos": []map[string]string{{"norma": "CC", "numero": "Art. 999"}}})
+	if code != http.StatusAccepted || segunda.ID != primeira.ID || len(segunda.Artigos) != 1 || segunda.Artigos[0].Numero != "Art. 186" {
+		t.Errorf("repetição = %d %+v; quero a minuta antiga com os artigos dela", code, segunda)
 	}
 }
