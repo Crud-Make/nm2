@@ -15,11 +15,12 @@ type corpoLote struct {
 	Titulo            string   `json:"titulo"`
 	Instrucao         string   `json:"instrucao"`
 	ChaveIdempotencia string   `json:"chaveIdempotencia"`
+	Planejamento      string   `json:"planejamento"`
 }
 
 // pedido converte os ids do corpo; id malformado é 400.
 func (c corpoLote) pedido(tenant, usuario pgtype.UUID) (PedidoLote, bool) {
-	p := PedidoLote{TenantID: tenant, CriadoPor: usuario, Titulo: c.Titulo, Instrucao: c.Instrucao}
+	p := PedidoLote{TenantID: tenant, CriadoPor: usuario, Titulo: c.Titulo, Instrucao: c.Instrucao, Planejamento: c.Planejamento}
 	if p.Chave.Scan(c.ChaveIdempotencia) != nil || (c.ModeloID != "" && p.ModeloID.Scan(c.ModeloID) != nil) {
 		return PedidoLote{}, false
 	}

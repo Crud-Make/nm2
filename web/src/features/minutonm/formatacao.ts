@@ -5,6 +5,7 @@ import type { Minuta } from "./api/minutas";
 
 export const ESTADOS_DA_MINUTA: Record<Minuta["estado"], string> = {
   gerando: "Gerando",
+  aguardando_roteiro: "Aguardando roteiro",
   pronta: "Pronta para revisão",
   falhou: "Não gerada",
   descartada: "Descartada",

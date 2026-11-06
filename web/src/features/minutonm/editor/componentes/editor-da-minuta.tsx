@@ -6,6 +6,7 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { MarcaSigilosa } from "../../componentes/marca-sigilosa";
+import { TelaDoRoteiro } from "../../componentes/tela-do-roteiro";
 import { useMinuta, type Minuta } from "../api/minuta";
 import "../editor.css";
 import { extensoes } from "../extensoes";
@@ -110,6 +111,7 @@ export function EditorDaMinuta({ minutaId }: { minutaId: string }) {
       </EstadoVazio>
     );
   }
+  if (minuta.data.estado === "aguardando_roteiro") return <RoteiroDaMinuta minutaId={minutaId} />;
   if (minuta.data.estado === "falhou") {
     return (
       <EstadoVazio titulo="A geração desta minuta falhou">
@@ -118,4 +120,13 @@ export function EditorDaMinuta({ minutaId }: { minutaId: string }) {
     );
   }
   return <MinutaPronta minuta={minuta.data} />;
+}
+
+// geração Planejada: antes de escrever, a pessoa aprova o roteiro (spec 056, item 9)
+function RoteiroDaMinuta({ minutaId }: { minutaId: string }) {
+  return (
+    <div className="mx-auto max-w-[760px] p-4">
+      <TelaDoRoteiro minutaId={minutaId} />
+    </div>
+  );
 }

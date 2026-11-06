@@ -48,9 +48,21 @@ func (m *Modulo) Gerar(ctx context.Context, tenant, minutaID pgtype.UUID) error 
 	}); err != nil {
 		return fmt.Errorf("gravar estilo e habilidades: %w", err)
 	}
-	texto, uso, err := m.etapas(ctx, tenant, minutaID, c)
+	pl, err := planoDe(mi)
+	if err != nil {
+		return err
+	}
+	g, uso, err := m.etapas(ctx, tenant, minutaID, c, pl)
+	if err == nil && pl.planejada && pl.aprovado == nil {
+		return m.aguardarRoteiro(ctx, tenant, minutaID, c, g.roteiro, uso)
+	}
+	return m.terminar(ctx, mi, c, g.texto, somar(usoAnterior(mi, pl), uso), err)
+}
+
+// terminar trata o fim das etapas: falha da IA vira falhou, descartada no meio não grava, o resto vira a versão 1.
+func (m *Modulo) terminar(ctx context.Context, mi db.Minuta, c contextoGeracao, texto string, uso ia.Uso, err error) error {
 	if motivo, ok := errors.AsType[motivoFalha](err); ok {
-		return m.falhar(ctx, tenant, minutaID, motivo, uso)
+		return m.falhar(ctx, mi.TenantID, mi.ID, motivo, uso)
 	}
 	if errors.Is(err, errParou) {
 		return nil
@@ -62,7 +74,7 @@ func (m *Modulo) Gerar(ctx context.Context, tenant, minutaID pgtype.UUID) error 
 	if err != nil {
 		return fmt.Errorf("codificar documento: %w", err)
 	}
-	return m.concluir(ctx, tenant, minutaID, conteudo, uso)
+	return m.concluir(ctx, mi.TenantID, mi.ID, conteudo, uso)
 }
 
 func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, conteudo []byte, uso ia.Uso) error {

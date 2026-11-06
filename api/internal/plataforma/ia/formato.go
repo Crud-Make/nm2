@@ -14,6 +14,12 @@ type corpoPedido struct {
 	System    []blocoTexto    `json:"system,omitempty"`
 	Messages  []mensagemAPI   `json:"messages"`
 	Tools     []ferramentaAPI `json:"tools,omitempty"`
+	Output    *configSaida    `json:"output_config,omitempty"`
+}
+
+// configSaida é o output_config da Messages API; nele vai o esforço (raciocínio adaptativo, sem budget_tokens).
+type configSaida struct {
+	Effort string `json:"effort"`
 }
 
 type blocoTexto struct {
@@ -65,6 +71,9 @@ var errMensagemVazia = errors.New("ia: mensagem sem conteúdo")
 // montar traduz o Pedido; o ponto de cache fica no fim do Estavel, então ferramentas e instruções entram no cache.
 func montar(p Pedido) (corpoPedido, error) {
 	c := corpoPedido{Model: p.Modelo, MaxTokens: p.MaxTokens}
+	if p.Esforco != "" {
+		c.Output = &configSaida{Effort: p.Esforco}
+	}
 	if p.Estavel != "" {
 		c.System = append(c.System, blocoTexto{Type: "text", Text: p.Estavel, CacheControl: &cacheControl{Type: "ephemeral"}})
 	}

@@ -48,6 +48,8 @@ type PedidoLote struct {
 	Instrucao  string
 	Chave      pgtype.UUID
 	CriadoPor  pgtype.UUID
+	// Planejamento: o lote segue Instantâneo; pedir planejada é 422 (056-A1).
+	Planejamento string
 }
 
 // PedirLote grava o lote e a minuta molde e agenda só ela, numa transação; a mesma chave devolve o lote que existe.
@@ -90,7 +92,8 @@ func (m *Modulo) PedirLote(ctx context.Context, p PedidoLote) (Lote, error) {
 // conferirLote barra antes de gravar: limites (422), contato ou modelo fora do tenant (404), modelo não pronto (409).
 func (m *Modulo) conferirLote(ctx context.Context, p PedidoLote) error {
 	n := len(p.ContatoIDs)
-	if n < minContatosLote || n > maxContatosLote || !semRepetidos(p.ContatoIDs) {
+	planejamentoOk := p.Planejamento == "" || p.Planejamento == PlanejamentoInstantanea
+	if n < minContatosLote || n > maxContatosLote || !semRepetidos(p.ContatoIDs) || !planejamentoOk {
 		return ErrPedidoInvalido
 	}
 	if err := validarPedido(Pedido{Titulo: p.Titulo, Instrucao: p.Instrucao, Chave: p.Chave, ContatoID: p.ContatoIDs[0]}); err != nil {
@@ -125,6 +128,7 @@ func (m *Modulo) criarDoLote(ctx context.Context, tx pgx.Tx, tenant, lote, conta
 	mi, err := db.New(tx).CriarMinuta(ctx, db.CriarMinutaParams{
 		TenantID: tenant, ContatoID: contatoID, ModeloID: modelo, Titulo: titulo, Instrucao: instrucao,
 		DocumentoIds: []pgtype.UUID{}, ChaveIdempotencia: chave, CriadaPor: por, LoteID: lote,
+		Esforco: EsforcoEquilibrado, Tamanho: TamanhoLongo, Planejamento: PlanejamentoInstantanea, // lote segue Instantâneo (056-A1)
 	})
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("criar minuta do lote: %w", err)
