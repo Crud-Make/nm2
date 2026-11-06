@@ -5,9 +5,11 @@
 -- Cenários 6 e 17: a mesma (origem, chave_origem) devolve a tarefa existente. O DO UPDATE sem mudança existe só para o
 -- RETURNING trazer a linha; criada (xmax = 0) separa a nova da repetição (só a nova publica tarefa.criada.v1).
 -- Sem cliente, o do contato (spec 050, a tarefa do parecer nasce na pasta); sem audiência, a da testemunha (spec 033).
+-- Spec 055-B: lista, status, pai, tipo do tenant e os campos do ClickNM (prazo_com_hora sem valor = true).
 INSERT INTO tarefas (tenant_id, descricao, responsavel_id, prioridade, prazo, precisa_ajuda, cliente_id, processo_id,
                      audiencia_id, movimentacao_id, origem, motivo, chave_origem, criada_por, tipo, inicio, duracao_min,
-                     contato_id, link_reuniao, testemunha_id)
+                     contato_id, link_reuniao, testemunha_id, lista_id, status_id, tarefa_pai_id, tipo_id,
+                     descricao_rica, prazo_com_hora, estimativa_min, pontos, ordem, recorrencia)
 VALUES (@tenant_id, @descricao, sqlc.narg(responsavel_id), @prioridade, sqlc.narg(prazo), @precisa_ajuda,
         coalesce(sqlc.narg(cliente_id)::uuid, (SELECT cc.cliente_id FROM clientes_contatos cc
                                                WHERE cc.tenant_id = @tenant_id AND cc.contato_id = sqlc.narg(contato_id))),
@@ -16,7 +18,10 @@ VALUES (@tenant_id, @descricao, sqlc.narg(responsavel_id), @prioridade, sqlc.nar
                                                  WHERE ta.tenant_id = @tenant_id AND ta.id = sqlc.narg(testemunha_id))),
         sqlc.narg(movimentacao_id), @origem,
         sqlc.narg(motivo), sqlc.narg(chave_origem), sqlc.narg(criada_por), coalesce(sqlc.narg(tipo)::text, 'tarefa'), sqlc.narg(inicio),
-        sqlc.narg(duracao_min), sqlc.narg(contato_id), sqlc.narg(link_reuniao), sqlc.narg(testemunha_id))
+        sqlc.narg(duracao_min), sqlc.narg(contato_id), sqlc.narg(link_reuniao), sqlc.narg(testemunha_id),
+        sqlc.narg(lista_id), sqlc.narg(status_id), sqlc.narg(tarefa_pai_id), sqlc.narg(tipo_id), sqlc.narg(descricao_rica),
+        coalesce(sqlc.narg(prazo_com_hora)::boolean, true), sqlc.narg(estimativa_min), sqlc.narg(pontos), sqlc.narg(ordem),
+        sqlc.narg(recorrencia))
 ON CONFLICT (tenant_id, origem, chave_origem) DO UPDATE SET chave_origem = EXCLUDED.chave_origem
 RETURNING id, (xmax = 0)::boolean AS criada;
 
@@ -46,6 +51,14 @@ WHERE t.tenant_id = @tenant_id
   AND (sqlc.narg(tipo)::text IS NULL OR t.tipo = sqlc.narg(tipo))
   AND (sqlc.narg(de)::timestamptz IS NULL OR t.inicio >= sqlc.narg(de))
   AND (sqlc.narg(ate)::timestamptz IS NULL OR t.inicio < sqlc.narg(ate))
+  -- Spec 055-B: tarefa de espaço privado só para membros ou quem vê todos (admin e gestor, decidido no Go).
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)))
 ORDER BY (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours') DESC,
          t.prazo ASC NULLS LAST, t.criada_em DESC, t.id
 LIMIT @limite OFFSET @deslocamento;
@@ -62,11 +75,20 @@ WHERE t.tenant_id = @tenant_id
        OR sqlc.narg(fatal) = (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'))
   AND (sqlc.narg(tipo)::text IS NULL OR t.tipo = sqlc.narg(tipo))
   AND (sqlc.narg(de)::timestamptz IS NULL OR t.inicio >= sqlc.narg(de))
-  AND (sqlc.narg(ate)::timestamptz IS NULL OR t.inicio < sqlc.narg(ate));
+  AND (sqlc.narg(ate)::timestamptz IS NULL OR t.inicio < sqlc.narg(ate))
+  -- Spec 055-B: tarefa de espaço privado só para membros ou quem vê todos (admin e gestor, decidido no Go).
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)));
 
 -- name: EditarTarefa :one
 -- Campo nulo = não muda. Responsável e prazo aceitam null explícito: mudar_* = true grava o valor, mesmo nulo.
 -- responsavel_anterior vem da linha travada (FOR UPDATE) para o caso de uso decidir o tarefa.atribuida.v1.
+-- Spec 055-B: os campos do ClickNM seguem a mesma regra (nulo = não muda; mudar_* grava, mesmo nulo).
 UPDATE tarefas t SET
     descricao      = coalesce(sqlc.narg(descricao), t.descricao),
     prioridade     = coalesce(sqlc.narg(prioridade), t.prioridade),
@@ -80,6 +102,17 @@ UPDATE tarefas t SET
     inicio         = CASE WHEN @mudar_inicio::boolean THEN sqlc.narg(inicio) ELSE t.inicio END,
     contato_id     = CASE WHEN @mudar_contato::boolean THEN sqlc.narg(contato_id) ELSE t.contato_id END,
     link_reuniao   = CASE WHEN @mudar_link::boolean THEN sqlc.narg(link_reuniao) ELSE t.link_reuniao END,
+    tarefa_pai_id  = CASE WHEN @mudar_pai::boolean THEN sqlc.narg(tarefa_pai_id) ELSE t.tarefa_pai_id END,
+    tipo_id        = CASE WHEN @mudar_tipo_id::boolean THEN sqlc.narg(tipo_id) ELSE t.tipo_id END,
+    descricao_rica = CASE WHEN @mudar_descricao_rica::boolean THEN sqlc.narg(descricao_rica) ELSE t.descricao_rica END,
+    prazo_com_hora = coalesce(sqlc.narg(prazo_com_hora), t.prazo_com_hora),
+    estimativa_min = CASE WHEN @mudar_estimativa::boolean THEN sqlc.narg(estimativa_min) ELSE t.estimativa_min END,
+    pontos         = CASE WHEN @mudar_pontos::boolean THEN sqlc.narg(pontos) ELSE t.pontos END,
+    ordem          = coalesce(sqlc.narg(ordem), t.ordem),
+    recorrencia    = CASE WHEN @mudar_recorrencia::boolean THEN sqlc.narg(recorrencia) ELSE t.recorrencia END,
+    arquivada_em   = CASE WHEN @mudar_arquivada::boolean
+                          THEN CASE WHEN @arquivada::boolean THEN coalesce(t.arquivada_em, now()) END
+                          ELSE t.arquivada_em END,
     atualizada_em  = now()
 FROM (SELECT a.tenant_id, a.id, a.responsavel_id FROM tarefas a
       WHERE a.tenant_id = @tenant_id AND a.id = @id FOR UPDATE) antes
@@ -101,20 +134,22 @@ RETURNING id, status;
 -- name: ApagarTarefa :execrows
 DELETE FROM tarefas WHERE tenant_id = @tenant_id AND id = @id;
 
+-- Spec 055-B: as observações da 045 leem e gravam os comentários (tarefas_observacoes fica parada).
+
 -- name: ListarObservacoes :many
-SELECT o.id, o.texto, o.autor_id, a.nome AS autor_nome, o.criada_em
-FROM tarefas_observacoes o
+SELECT o.id, o.texto, o.autor_id, a.nome AS autor_nome, o.criado_em AS criada_em
+FROM tarefas_comentarios o
 LEFT JOIN usuarios a ON a.tenant_id = o.tenant_id AND a.id = o.autor_id
 WHERE o.tenant_id = @tenant_id AND o.tarefa_id = @tarefa_id
-ORDER BY o.criada_em, o.id
+ORDER BY o.criado_em, o.id
 LIMIT 100;
 
 -- name: CriarObservacao :one
 -- Tarefa de outro tenant falha na FK composta (23503).
 WITH nova AS (
-    INSERT INTO tarefas_observacoes (tenant_id, tarefa_id, autor_id, texto)
+    INSERT INTO tarefas_comentarios (tenant_id, tarefa_id, autor_id, texto)
     VALUES (@tenant_id, @tarefa_id, sqlc.narg(autor_id), @texto)
-    RETURNING id, tenant_id, texto, autor_id, criada_em
+    RETURNING id, tenant_id, texto, autor_id, criado_em AS criada_em
 )
 SELECT nova.id, nova.texto, nova.autor_id, a.nome AS autor_nome, nova.criada_em
 FROM nova
@@ -558,21 +593,24 @@ RETURNING id;
 SELECT id, nome FROM modelos_status WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave;
 
 -- name: TarefasDaLista :many
--- Página de 200 (limite do Go) da lista: só os status dados, na ordem em que vêm (a dos status em vigor).
+-- Página de 200 (limite do Go) da lista: só os status dados, na ordem em que vêm (a dos status em vigor); dentro do
+-- status, a ordem manual (spec 055-B, item 19; sem ordem vai para o fim). Arquivada não aparece.
 SELECT t.*, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
        (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
 LEFT JOIN usuarios c ON c.tenant_id = t.tenant_id AND c.id = t.concluida_por
 WHERE t.tenant_id = @tenant_id AND t.lista_id = @lista_id AND t.status_id = ANY(@status_ids::uuid[])
-ORDER BY array_position(@status_ids::uuid[], t.status_id), t.prazo ASC NULLS LAST, t.criada_em DESC, t.id
+  AND t.arquivada_em IS NULL
+ORDER BY array_position(@status_ids::uuid[], t.status_id), t.ordem ASC NULLS LAST, t.prazo ASC NULLS LAST,
+         t.criada_em DESC, t.id
 LIMIT @limite OFFSET @deslocamento;
 
 -- name: ContarTarefasDaLista :many
--- Total por status da lista (o cabeçalho de cada grupo).
+-- Total por status da lista (o cabeçalho de cada grupo), sem as arquivadas.
 SELECT status_id::uuid AS status_id, count(*) AS total
 FROM tarefas
-WHERE tenant_id = @tenant_id AND lista_id = @lista_id AND status_id IS NOT NULL
+WHERE tenant_id = @tenant_id AND lista_id = @lista_id AND status_id IS NOT NULL AND arquivada_em IS NULL
 GROUP BY status_id;
 
 -- name: TravarLugarTarefa :one
@@ -588,6 +626,7 @@ FOR UPDATE;
 UPDATE tarefas t SET
     lista_id      = @lista_id,
     status_id     = s.id,
+    ordem         = coalesce(sqlc.narg(ordem), t.ordem),
     status        = CASE s.grupo WHEN 'nao_iniciado' THEN 'pendente' WHEN 'ativo' THEN 'em_andamento' ELSE 'concluida' END,
     concluida_por = CASE WHEN s.grupo <> 'fechado' THEN NULL WHEN t.status = 'concluida' THEN t.concluida_por
                          ELSE sqlc.narg(usuario_id)::uuid END,
@@ -612,3 +651,586 @@ FROM (SELECT EXISTS (
                                 (SELECT l.espaco_id FROM listas l
                                  WHERE l.tenant_id = sqlc.arg(tenant_id)::uuid AND l.id = sqlc.narg(lista_id)::uuid))
       ) AS publico) v;
+
+-- Spec 055-B (ClickNM, tarefa completa). Todas filtram tenant_id; usuário, tag, tarefa ou mídia de outro tenant
+-- falha na FK composta (23503). Os limites e as regras de negócio (níveis, ciclo, 20 tipos) são do Go; aqui só o que
+-- o banco garante sozinho.
+
+-- name: TravarTarefa :one
+-- A linha travada até o fim da transação: o "antes" do histórico e a dependência sem corrida (ciclo checado com a
+-- tarefa travada).
+SELECT * FROM tarefas WHERE tenant_id = @tenant_id AND id = @id FOR UPDATE;
+
+-- name: AcessoDaTarefa :one
+-- Espaço privado (055-A1): 404 para quem não é membro, admin ou gestor (decidido no Go). Tarefa sem lista não tem
+-- espaço (espaco_privado falso).
+SELECT t.id, t.lista_id, l.espaco_id, coalesce(e.privado, false)::boolean AS espaco_privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = t.tenant_id AND m.espaco_id = l.espaco_id AND m.usuario_id = @usuario_id)::boolean AS membro
+FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE t.tenant_id = @tenant_id AND t.id = @id;
+
+-- Tipos de tarefa do tenant (item 20). Os de sistema são o tipo da 0122 e não estão aqui.
+
+-- name: ListarTiposTarefa :many
+SELECT id, nome, icone, criado_em FROM tipos_tarefa WHERE tenant_id = @tenant_id ORDER BY lower(nome), id;
+
+-- name: CriarTipoTarefa :one
+-- Sem linha: nome repetido ou já há @limite tipos (o Go segura a TravarArvore e separa os dois pela ContarTiposTarefa).
+INSERT INTO tipos_tarefa (tenant_id, nome, icone)
+SELECT @tenant_id, @nome, sqlc.narg(icone)
+WHERE (SELECT count(*) FROM tipos_tarefa WHERE tenant_id = @tenant_id) < @limite::int
+ON CONFLICT DO NOTHING
+RETURNING id;
+
+-- name: ContarTiposTarefa :one
+SELECT count(*) FROM tipos_tarefa WHERE tenant_id = @tenant_id;
+
+-- name: EditarTipoTarefa :execrows
+-- Nome repetido: 23505.
+UPDATE tipos_tarefa SET
+    nome  = coalesce(sqlc.narg(nome), nome),
+    icone = CASE WHEN @mudar_icone::boolean THEN sqlc.narg(icone) ELSE icone END
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ApagarTipoTarefa :execrows
+-- As tarefas do tipo ficam com tipo_id nulo (SET NULL).
+DELETE FROM tipos_tarefa WHERE tenant_id = @tenant_id AND id = @id;
+
+-- Responsáveis e observadores: a lista passa a ser exatamente a dada. tarefas.responsavel_id (o primeiro) é gravado
+-- pelo Go na mesma transação, pela EditarTarefa.
+
+-- name: TrocarResponsaveis :exec
+WITH fora AS (
+    DELETE FROM tarefas_responsaveis
+    WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND usuario_id <> ALL(@usuario_ids::uuid[])
+)
+INSERT INTO tarefas_responsaveis (tenant_id, tarefa_id, usuario_id)
+SELECT @tenant_id, @tarefa_id, u FROM unnest(@usuario_ids::uuid[]) AS u
+ON CONFLICT DO NOTHING;
+
+-- name: TrocarObservadores :exec
+WITH fora AS (
+    DELETE FROM tarefas_observadores
+    WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND usuario_id <> ALL(@usuario_ids::uuid[])
+)
+INSERT INTO tarefas_observadores (tenant_id, tarefa_id, usuario_id)
+SELECT @tenant_id, @tarefa_id, u FROM unnest(@usuario_ids::uuid[]) AS u
+ON CONFLICT DO NOTHING;
+
+-- name: ResponsaveisDasTarefas :many
+-- O primeiro de cada tarefa é o tarefas.responsavel_id; os outros na ordem em que entraram.
+SELECT r.tarefa_id, r.usuario_id, u.nome
+FROM tarefas_responsaveis r
+JOIN tarefas t ON t.tenant_id = r.tenant_id AND t.id = r.tarefa_id
+JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.usuario_id
+WHERE r.tenant_id = @tenant_id AND r.tarefa_id = ANY(@tarefa_ids::uuid[])
+ORDER BY r.tarefa_id, (r.usuario_id = t.responsavel_id) DESC, r.criado_em, r.usuario_id;
+
+-- name: ObservadoresDasTarefas :many
+SELECT o.tarefa_id, o.usuario_id, u.nome
+FROM tarefas_observadores o
+JOIN usuarios u ON u.tenant_id = o.tenant_id AND u.id = o.usuario_id
+WHERE o.tenant_id = @tenant_id AND o.tarefa_id = ANY(@tarefa_ids::uuid[])
+ORDER BY o.tarefa_id, o.criado_em, o.usuario_id;
+
+-- Tags por espaço (item 10).
+
+-- name: ListarTagsDoEspaco :many
+SELECT id, nome, cor FROM tags_tarefa WHERE tenant_id = @tenant_id AND espaco_id = @espaco_id ORDER BY lower(nome), id;
+
+-- name: BuscarTag :one
+SELECT id, espaco_id, nome, cor FROM tags_tarefa WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: CriarTag :one
+-- Sem linha: nome repetido no espaço ou já há @limite tags nele (o Go segura a TravarArvore e separa os dois pela
+-- ContarTagsDoEspaco).
+INSERT INTO tags_tarefa (tenant_id, espaco_id, nome, cor)
+SELECT @tenant_id, @espaco_id, @nome, coalesce(sqlc.narg(cor)::text, '#6b7280')
+WHERE (SELECT count(*) FROM tags_tarefa WHERE tenant_id = @tenant_id AND espaco_id = @espaco_id) < @limite::int
+ON CONFLICT DO NOTHING
+RETURNING id;
+
+-- name: ContarTagsDoEspaco :one
+SELECT count(*) FROM tags_tarefa WHERE tenant_id = @tenant_id AND espaco_id = @espaco_id;
+
+-- name: EditarTag :execrows
+-- Nome repetido no espaço: 23505.
+UPDATE tags_tarefa SET nome = coalesce(sqlc.narg(nome), nome), cor = coalesce(sqlc.narg(cor), cor)
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ApagarTag :execrows
+DELETE FROM tags_tarefa WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: TagsForaDoEspacoDaTarefa :many
+-- As tags dadas que não são do espaço da lista da tarefa (422 com os ids).
+SELECT u.id::uuid AS tag_id
+FROM unnest(@tag_ids::uuid[]) AS u (id)
+WHERE NOT EXISTS (
+    SELECT 1 FROM tags_tarefa g
+    JOIN listas l ON l.tenant_id = g.tenant_id AND l.espaco_id = g.espaco_id
+    JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.lista_id = l.id
+    WHERE g.tenant_id = @tenant_id AND g.id = u.id AND t.id = @tarefa_id);
+
+-- name: TrocarTagsTarefa :exec
+WITH fora AS (
+    DELETE FROM tarefas_tags
+    WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND tag_id <> ALL(@tag_ids::uuid[])
+)
+INSERT INTO tarefas_tags (tenant_id, tarefa_id, tag_id)
+SELECT @tenant_id, @tarefa_id, g FROM unnest(@tag_ids::uuid[]) AS g
+ON CONFLICT DO NOTHING;
+
+-- name: TagsDasTarefas :many
+SELECT tt.tarefa_id, g.id, g.nome, g.cor
+FROM tarefas_tags tt
+JOIN tags_tarefa g ON g.tenant_id = tt.tenant_id AND g.id = tt.tag_id
+WHERE tt.tenant_id = @tenant_id AND tt.tarefa_id = ANY(@tarefa_ids::uuid[])
+ORDER BY tt.tarefa_id, lower(g.nome), g.id;
+
+-- Ordem manual da tarefa (item 19): irmãs são as da mesma lista e status. Mesma regra dos vizinhos da A1; tarefa sem
+-- ordem não serve de referência (achou falso).
+
+-- name: VizinhosTarefa :one
+WITH ref AS (SELECT ordem FROM tarefas
+             WHERE tenant_id = @tenant_id AND lista_id = @lista_id AND status_id = @status_id
+               AND id = sqlc.narg(depois_de_id) AND ordem IS NOT NULL)
+SELECT coalesce((SELECT ordem FROM ref), '')::text AS anterior,
+       coalesce((SELECT min(t.ordem) FROM tarefas t
+                 WHERE t.tenant_id = @tenant_id AND t.lista_id = @lista_id AND t.status_id = @status_id
+                   AND t.id IS DISTINCT FROM sqlc.narg(mover_id)::uuid
+                   AND t.ordem > coalesce((SELECT ordem FROM ref), '')), '')::text AS seguinte,
+       (sqlc.narg(depois_de_id)::uuid IS NULL OR EXISTS (SELECT 1 FROM ref))::boolean AS achou;
+
+-- name: UltimaOrdemTarefa :one
+SELECT coalesce(max(ordem), '')::text AS ordem
+FROM tarefas
+WHERE tenant_id = @tenant_id AND lista_id = @lista_id AND status_id = @status_id;
+
+-- Subtarefas (item 11): tarefa com tarefa_pai_id.
+
+-- name: SubtarefasDiretas :many
+SELECT t.*, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
+       (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
+FROM tarefas t
+LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
+LEFT JOIN usuarios c ON c.tenant_id = t.tenant_id AND c.id = t.concluida_por
+WHERE t.tenant_id = @tenant_id AND t.tarefa_pai_id = @tarefa_pai_id
+ORDER BY t.ordem ASC NULLS LAST, t.criada_em, t.id;
+
+-- name: ContarSubtarefas :many
+-- Filhas diretas de cada pai: total e fechadas (status concluida).
+SELECT tarefa_pai_id::uuid AS tarefa_pai_id, count(*) AS total, count(*) FILTER (WHERE status = 'concluida') AS fechadas
+FROM tarefas
+WHERE tenant_id = @tenant_id AND tarefa_pai_id = ANY(@tarefa_ids::uuid[])
+GROUP BY tarefa_pai_id;
+
+-- name: ProfundidadeTarefa :one
+-- Nível do nó: 1 = sem pai. O UNION descarta o nó repetido, então termina mesmo num laço.
+WITH RECURSIVE acima (id, pai) AS (
+    SELECT t.id, t.tarefa_pai_id FROM tarefas t WHERE t.tenant_id = @tenant_id AND t.id = sqlc.arg(id)::uuid
+    UNION
+    SELECT t.id, t.tarefa_pai_id FROM tarefas t JOIN acima a ON t.id = a.pai WHERE t.tenant_id = @tenant_id
+)
+SELECT count(*)::int FROM acima;
+
+-- name: NiveisAbaixo :one
+-- Quantos níveis há abaixo do nó (0 = sem filhas): mover uma subárvore soma isso à profundidade do novo pai.
+WITH RECURSIVE abaixo (id, nivel) AS (
+    SELECT t.id, 1 FROM tarefas t WHERE t.tenant_id = @tenant_id AND t.tarefa_pai_id = sqlc.arg(id)::uuid
+    UNION
+    SELECT t.id, a.nivel + 1 FROM tarefas t JOIN abaixo a ON t.tarefa_pai_id = a.id
+    WHERE t.tenant_id = @tenant_id AND a.nivel < 100
+)
+SELECT coalesce(max(nivel), 0)::int FROM abaixo;
+
+-- name: EhDescendente :one
+-- Verdadeiro se @tarefa_id é @ancestral_id ou está abaixo dele: virar filha de si mesma ou de uma descendente (422).
+WITH RECURSIVE acima (id, pai) AS (
+    SELECT t.id, t.tarefa_pai_id FROM tarefas t WHERE t.tenant_id = @tenant_id AND t.id = sqlc.arg(tarefa_id)::uuid
+    UNION
+    SELECT t.id, t.tarefa_pai_id FROM tarefas t JOIN acima a ON t.id = a.pai WHERE t.tenant_id = @tenant_id
+)
+SELECT EXISTS (SELECT 1 FROM acima WHERE id = sqlc.arg(ancestral_id)::uuid)::boolean;
+
+-- name: TemSubtarefaAberta :one
+-- Aviso "subtarefas_abertas" ao fechar a pai.
+SELECT EXISTS (SELECT 1 FROM tarefas
+               WHERE tenant_id = @tenant_id AND tarefa_pai_id = @id AND status <> 'concluida')::boolean;
+
+-- Checklists (item 12). Item com pai é de um nível só: CriarItemChecklist e EditarItemChecklist só gravam com pai
+-- de primeiro nível (e, ao mudar o pai, só item sem filhos); sem linha = 422 (o 404 vem antes, pela BuscarItemChecklist).
+
+-- name: ChecklistsDaTarefa :many
+SELECT id, nome, ordem FROM checklists WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id ORDER BY ordem, id;
+
+-- name: ItensDaTarefa :many
+-- Todos os itens dos checklists da tarefa: primeiro nível e, abaixo de cada um, os filhos (pai_id), na ordem.
+SELECT i.id, i.checklist_id, i.pai_id, i.texto, i.responsavel_id, u.nome AS responsavel_nome, i.feito_em, i.feito_por,
+       i.ordem
+FROM checklist_itens i
+JOIN checklists c ON c.tenant_id = i.tenant_id AND c.id = i.checklist_id
+LEFT JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.responsavel_id
+WHERE i.tenant_id = @tenant_id AND c.tarefa_id = @tarefa_id
+ORDER BY i.checklist_id, i.pai_id NULLS FIRST, i.ordem, i.id;
+
+-- name: ContarChecklist :many
+-- checklist {total, feitos} de cada tarefa.
+SELECT c.tarefa_id, count(*) AS total, count(*) FILTER (WHERE i.feito_em IS NOT NULL) AS feitos
+FROM checklist_itens i
+JOIN checklists c ON c.tenant_id = i.tenant_id AND c.id = i.checklist_id
+WHERE i.tenant_id = @tenant_id AND c.tarefa_id = ANY(@tarefa_ids::uuid[])
+GROUP BY c.tarefa_id;
+
+-- name: BuscarChecklist :one
+SELECT id, tarefa_id, nome, ordem FROM checklists WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: CriarChecklist :one
+INSERT INTO checklists (tenant_id, tarefa_id, nome, ordem)
+VALUES (@tenant_id, @tarefa_id, @nome, @ordem)
+RETURNING id;
+
+-- name: EditarChecklist :execrows
+UPDATE checklists SET nome = coalesce(sqlc.narg(nome), nome), ordem = coalesce(sqlc.narg(ordem), ordem)
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ApagarChecklist :execrows
+DELETE FROM checklists WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: BuscarItemChecklist :one
+SELECT i.id, i.checklist_id, c.tarefa_id, i.pai_id, i.feito_em
+FROM checklist_itens i
+JOIN checklists c ON c.tenant_id = i.tenant_id AND c.id = i.checklist_id
+WHERE i.tenant_id = @tenant_id AND i.id = @id;
+
+-- name: CriarItemChecklist :one
+-- Pai de outro checklist falha na FK (23503); pai que já tem pai não grava (sem linha).
+INSERT INTO checklist_itens (tenant_id, checklist_id, pai_id, texto, responsavel_id, ordem)
+SELECT @tenant_id, @checklist_id, sqlc.narg(pai_id), @texto, sqlc.narg(responsavel_id), @ordem
+WHERE sqlc.narg(pai_id)::uuid IS NULL
+   OR EXISTS (SELECT 1 FROM checklist_itens p
+              WHERE p.tenant_id = @tenant_id AND p.id = sqlc.narg(pai_id) AND p.pai_id IS NULL)
+RETURNING id;
+
+-- name: EditarItemChecklist :execrows
+-- feito = true marca quem e quando (já feito mantém); false limpa. mudar_pai grava o pai, mesmo nulo.
+UPDATE checklist_itens i SET
+    texto          = coalesce(sqlc.narg(texto), i.texto),
+    responsavel_id = CASE WHEN @mudar_responsavel::boolean THEN sqlc.narg(responsavel_id) ELSE i.responsavel_id END,
+    feito_em       = CASE sqlc.narg(feito)::boolean WHEN true THEN coalesce(i.feito_em, now()) WHEN false THEN NULL
+                          ELSE i.feito_em END,
+    feito_por      = CASE sqlc.narg(feito)::boolean WHEN true THEN coalesce(i.feito_por, sqlc.narg(usuario_id)::uuid)
+                          WHEN false THEN NULL ELSE i.feito_por END,
+    pai_id         = CASE WHEN @mudar_pai::boolean THEN sqlc.narg(pai_id) ELSE i.pai_id END,
+    ordem          = coalesce(sqlc.narg(ordem), i.ordem)
+WHERE i.tenant_id = @tenant_id AND i.id = sqlc.arg(id)::uuid
+  AND (NOT @mudar_pai::boolean OR sqlc.narg(pai_id)::uuid IS NULL
+       OR (EXISTS (SELECT 1 FROM checklist_itens p
+                   WHERE p.tenant_id = @tenant_id AND p.id = sqlc.narg(pai_id) AND p.pai_id IS NULL AND p.id <> i.id)
+           AND NOT EXISTS (SELECT 1 FROM checklist_itens f WHERE f.tenant_id = @tenant_id AND f.pai_id = i.id)));
+
+-- name: ApagarItemChecklist :execrows
+-- Os filhos vão junto (cascade).
+DELETE FROM checklist_itens WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: VizinhosChecklist :one
+-- Irmãos: os checklists da tarefa.
+WITH ref AS (SELECT ordem FROM checklists
+             WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND id = sqlc.narg(depois_de_id))
+SELECT coalesce((SELECT ordem FROM ref), '')::text AS anterior,
+       coalesce((SELECT min(c.ordem) FROM checklists c
+                 WHERE c.tenant_id = @tenant_id AND c.tarefa_id = @tarefa_id
+                   AND c.id IS DISTINCT FROM sqlc.narg(mover_id)::uuid
+                   AND c.ordem > coalesce((SELECT ordem FROM ref), '')), '')::text AS seguinte,
+       (sqlc.narg(depois_de_id)::uuid IS NULL OR EXISTS (SELECT 1 FROM ref))::boolean AS achou;
+
+-- name: VizinhosItemChecklist :one
+-- Irmãos: os itens do checklist com o mesmo pai (nulo = primeiro nível).
+WITH ref AS (SELECT ordem FROM checklist_itens
+             WHERE tenant_id = @tenant_id AND checklist_id = @checklist_id
+               AND pai_id IS NOT DISTINCT FROM sqlc.narg(pai_id)::uuid AND id = sqlc.narg(depois_de_id))
+SELECT coalesce((SELECT ordem FROM ref), '')::text AS anterior,
+       coalesce((SELECT min(i.ordem) FROM checklist_itens i
+                 WHERE i.tenant_id = @tenant_id AND i.checklist_id = @checklist_id
+                   AND i.pai_id IS NOT DISTINCT FROM sqlc.narg(pai_id)::uuid
+                   AND i.id IS DISTINCT FROM sqlc.narg(mover_id)::uuid
+                   AND i.ordem > coalesce((SELECT ordem FROM ref), '')), '')::text AS seguinte,
+       (sqlc.narg(depois_de_id)::uuid IS NULL OR EXISTS (SELECT 1 FROM ref))::boolean AS achou;
+
+-- name: UltimaOrdemChecklist :one
+SELECT coalesce(max(ordem), '')::text AS ordem FROM checklists WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id;
+
+-- name: UltimaOrdemItemChecklist :one
+SELECT coalesce(max(ordem), '')::text AS ordem
+FROM checklist_itens
+WHERE tenant_id = @tenant_id AND checklist_id = @checklist_id AND pai_id IS NOT DISTINCT FROM sqlc.narg(pai_id)::uuid;
+
+-- Dependências (item 13): tarefa_id espera por espera_por_id. Consigo mesma falha no CHECK (23514).
+
+-- name: DependenciaFariaCiclo :one
+-- Gravar "tarefa espera por espera_por" fecha um ciclo se espera_por já espera (direta ou indiretamente) pela tarefa.
+-- Rodar com a tarefa travada (TravarTarefa), na transação que grava.
+WITH RECURSIVE alcance (id) AS (
+    SELECT @espera_por_id::uuid
+    UNION
+    SELECT d.espera_por_id FROM tarefas_dependencias d JOIN alcance a ON d.tarefa_id = a.id
+    WHERE d.tenant_id = @tenant_id
+)
+SELECT EXISTS (SELECT 1 FROM alcance WHERE id = @tarefa_id::uuid)::boolean;
+
+-- name: CriarDependencia :execrows
+-- 0 = já existia.
+INSERT INTO tarefas_dependencias (tenant_id, tarefa_id, espera_por_id)
+VALUES (@tenant_id, @tarefa_id, @espera_por_id)
+ON CONFLICT DO NOTHING;
+
+-- name: ApagarDependencia :execrows
+DELETE FROM tarefas_dependencias WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND espera_por_id = @espera_por_id;
+
+-- name: EsperaPor :many
+-- As tarefas pelas quais esta espera.
+SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo
+FROM tarefas_dependencias d
+JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.espera_por_id
+WHERE d.tenant_id = @tenant_id AND d.tarefa_id = @tarefa_id
+ORDER BY t.prazo ASC NULLS LAST, t.id;
+
+-- name: Bloqueia :many
+-- As tarefas que esperam por esta.
+SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo
+FROM tarefas_dependencias d
+JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.tarefa_id
+WHERE d.tenant_id = @tenant_id AND d.espera_por_id = @tarefa_id
+ORDER BY t.prazo ASC NULLS LAST, t.id;
+
+-- name: EsperaPorAberta :one
+-- Aviso "dependencia_aberta" ao fechar a tarefa.
+SELECT EXISTS (SELECT 1 FROM tarefas_dependencias d
+               JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.espera_por_id
+               WHERE d.tenant_id = @tenant_id AND d.tarefa_id = @tarefa_id AND t.status <> 'concluida')::boolean;
+
+-- name: DesbloqueadasAoFechar :many
+-- Ao fechar @tarefa_id: as que esperavam por ela e não esperam por mais nenhuma aberta (tarefa.desbloqueada.v1).
+SELECT d.tarefa_id
+FROM tarefas_dependencias d
+WHERE d.tenant_id = @tenant_id AND d.espera_por_id = @tarefa_id
+  AND NOT EXISTS (SELECT 1 FROM tarefas_dependencias o
+                  JOIN tarefas t ON t.tenant_id = o.tenant_id AND t.id = o.espera_por_id
+                  WHERE o.tenant_id = @tenant_id AND o.tarefa_id = d.tarefa_id AND o.espera_por_id <> @tarefa_id
+                    AND t.status <> 'concluida')
+ORDER BY d.tarefa_id;
+
+-- Relações (item 14): o par é guardado uma vez, com a < b. Consigo mesma falha no CHECK (23514).
+
+-- name: CriarRelacao :execrows
+-- 0 = já existia.
+INSERT INTO tarefas_relacoes (tenant_id, tarefa_a_id, tarefa_b_id)
+VALUES (@tenant_id, least(@tarefa_id::uuid, @outra_id::uuid), greatest(@tarefa_id::uuid, @outra_id::uuid))
+ON CONFLICT DO NOTHING;
+
+-- name: ApagarRelacao :execrows
+DELETE FROM tarefas_relacoes
+WHERE tenant_id = @tenant_id AND tarefa_a_id = least(@tarefa_id::uuid, @outra_id::uuid)
+  AND tarefa_b_id = greatest(@tarefa_id::uuid, @outra_id::uuid);
+
+-- name: Relacionadas :many
+SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo
+FROM tarefas_relacoes r
+JOIN tarefas t ON t.tenant_id = r.tenant_id
+ AND t.id = CASE WHEN r.tarefa_a_id = @tarefa_id THEN r.tarefa_b_id ELSE r.tarefa_a_id END
+WHERE r.tenant_id = @tenant_id AND (r.tarefa_a_id = @tarefa_id OR r.tarefa_b_id = @tarefa_id)
+ORDER BY t.id;
+
+-- Comentários (item 15). Editar e apagar só pelo autor (autor_id no WHERE; sem linha = não é dele ou não existe).
+
+-- name: ComentariosDaTarefa :many
+-- Os da tarefa (com as respostas), mais antigos primeiro; a tela monta a thread pelo pai_id.
+SELECT c.id, c.pai_id, c.autor_id, a.nome AS autor_nome, c.texto, c.mencionados, c.atribuido_a,
+       c.resolvido_em, c.resolvido_por, c.editado_em, c.criado_em
+FROM tarefas_comentarios c
+LEFT JOIN usuarios a ON a.tenant_id = c.tenant_id AND a.id = c.autor_id
+WHERE c.tenant_id = @tenant_id AND c.tarefa_id = @tarefa_id
+ORDER BY c.criado_em, c.id
+LIMIT 500;
+
+-- name: RespostasDoComentario :many
+SELECT c.id, c.pai_id, c.autor_id, a.nome AS autor_nome, c.texto, c.mencionados, c.atribuido_a,
+       c.resolvido_em, c.resolvido_por, c.editado_em, c.criado_em
+FROM tarefas_comentarios c
+LEFT JOIN usuarios a ON a.tenant_id = c.tenant_id AND a.id = c.autor_id
+WHERE c.tenant_id = @tenant_id AND c.pai_id = @pai_id
+ORDER BY c.criado_em, c.id;
+
+-- name: BuscarComentario :one
+-- As colunas da ComentariosDaTarefa e, no fim, a tarefa.
+SELECT c.id, c.pai_id, c.autor_id, a.nome AS autor_nome, c.texto, c.mencionados, c.atribuido_a,
+       c.resolvido_em, c.resolvido_por, c.editado_em, c.criado_em, c.tarefa_id
+FROM tarefas_comentarios c
+LEFT JOIN usuarios a ON a.tenant_id = c.tenant_id AND a.id = c.autor_id
+WHERE c.tenant_id = @tenant_id AND c.id = @id;
+
+-- name: CriarComentario :one
+-- A resposta à resposta vira resposta ao pai dela (um nível). Pai de outra tarefa falha na FK (23503). Sem linha: a
+-- Idempotency-Key já criou um nesta tarefa (ComentarioPorChave o devolve).
+INSERT INTO tarefas_comentarios (tenant_id, tarefa_id, pai_id, autor_id, texto, mencionados, atribuido_a,
+                                 chave_idempotencia)
+VALUES (@tenant_id, @tarefa_id,
+        coalesce((SELECT p.pai_id FROM tarefas_comentarios p
+                  WHERE p.tenant_id = @tenant_id AND p.id = sqlc.narg(pai_id)::uuid), sqlc.narg(pai_id)::uuid),
+        sqlc.narg(autor_id), @texto, @mencionados::uuid[], sqlc.narg(atribuido_a), sqlc.narg(chave_idempotencia))
+ON CONFLICT (tenant_id, tarefa_id, chave_idempotencia) DO NOTHING
+RETURNING id, pai_id, criado_em;
+
+-- name: ComentarioPorChave :one
+SELECT id FROM tarefas_comentarios
+WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND chave_idempotencia = @chave_idempotencia;
+
+-- name: EditarComentario :execrows
+UPDATE tarefas_comentarios SET
+    texto       = coalesce(sqlc.narg(texto), texto),
+    mencionados = coalesce(sqlc.narg(mencionados)::uuid[], mencionados),
+    atribuido_a = CASE WHEN @mudar_atribuido::boolean THEN sqlc.narg(atribuido_a) ELSE atribuido_a END,
+    editado_em  = CASE WHEN sqlc.narg(texto)::text IS NOT NULL THEN now() ELSE editado_em END
+WHERE tenant_id = @tenant_id AND id = @id AND autor_id = @autor_id;
+
+-- name: ResolverComentario :execrows
+-- resolvido = true grava quem e quando (já resolvido mantém); false reabre.
+UPDATE tarefas_comentarios SET
+    resolvido_em  = CASE WHEN @resolvido::boolean THEN coalesce(resolvido_em, now()) END,
+    resolvido_por = CASE WHEN @resolvido::boolean THEN coalesce(resolvido_por, sqlc.narg(usuario_id)::uuid) END
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ApagarComentario :execrows
+-- As respostas, reações e anexos do comentário vão junto (cascade).
+DELETE FROM tarefas_comentarios WHERE tenant_id = @tenant_id AND id = @id AND autor_id = @autor_id;
+
+-- name: ReagirComentario :execrows
+-- 0 = já tinha reagido com esse emoji. Emoji fora da lista: 23514.
+INSERT INTO tarefas_comentarios_reacoes (tenant_id, comentario_id, usuario_id, emoji)
+VALUES (@tenant_id, @comentario_id, @usuario_id, @emoji)
+ON CONFLICT DO NOTHING;
+
+-- name: TirarReacao :execrows
+DELETE FROM tarefas_comentarios_reacoes
+WHERE tenant_id = @tenant_id AND comentario_id = @comentario_id AND usuario_id = @usuario_id AND emoji = @emoji;
+
+-- name: ReacoesDaTarefa :many
+-- Por comentário e emoji: quem reagiu.
+SELECT r.comentario_id, r.emoji, array_agg(r.usuario_id ORDER BY r.criado_em, r.usuario_id)::uuid[] AS usuarios
+FROM tarefas_comentarios_reacoes r
+JOIN tarefas_comentarios c ON c.tenant_id = r.tenant_id AND c.id = r.comentario_id
+WHERE r.tenant_id = @tenant_id AND c.tarefa_id = @tarefa_id
+GROUP BY r.comentario_id, r.emoji
+ORDER BY r.comentario_id, min(r.criado_em), r.emoji;
+
+-- Anexos (item 16): o arquivo é a mídia (decisão 008); a mesma mídia não vira dois anexos (UNIQUE midia_id).
+
+-- name: CriarAnexo :one
+-- Comentário de outra tarefa falha na FK (23503). Sem linha: a Idempotency-Key já criou um nesta tarefa
+-- (AnexoPorChave o devolve).
+INSERT INTO tarefas_anexos (tenant_id, tarefa_id, comentario_id, midia_id, nome, enviado_por, chave_idempotencia)
+VALUES (@tenant_id, @tarefa_id, sqlc.narg(comentario_id), @midia_id, @nome, sqlc.narg(enviado_por),
+        sqlc.narg(chave_idempotencia))
+ON CONFLICT (tenant_id, tarefa_id, chave_idempotencia) DO NOTHING
+RETURNING id, criado_em;
+
+-- name: AnexoPorChave :one
+SELECT id FROM tarefas_anexos
+WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND chave_idempotencia = @chave_idempotencia;
+
+-- name: LigarAnexosAoComentario :execrows
+-- anexoIds[] do POST de comentário: só anexos da tarefa ainda soltos.
+UPDATE tarefas_anexos SET comentario_id = @comentario_id
+WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND id = ANY(@anexo_ids::uuid[]) AND comentario_id IS NULL;
+
+-- name: AnexosDaTarefa :many
+SELECT a.id, a.comentario_id, a.midia_id, a.nome, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
+       a.enviado_por, coalesce(u.nome, '')::text AS enviado_por_nome, a.criado_em
+FROM tarefas_anexos a
+JOIN midias m ON m.tenant_id = a.tenant_id AND m.id = a.midia_id
+LEFT JOIN usuarios u ON u.tenant_id = a.tenant_id AND u.id = a.enviado_por
+WHERE a.tenant_id = @tenant_id AND a.tarefa_id = @tarefa_id
+ORDER BY a.criado_em, a.id;
+
+-- name: BuscarAnexo :one
+SELECT a.id, a.tarefa_id, a.comentario_id, a.midia_id, a.nome, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
+       a.enviado_por
+FROM tarefas_anexos a
+JOIN midias m ON m.tenant_id = a.tenant_id AND m.id = a.midia_id
+WHERE a.tenant_id = @tenant_id AND a.id = @id;
+
+-- name: ApagarAnexo :one
+DELETE FROM tarefas_anexos WHERE tenant_id = @tenant_id AND id = @id RETURNING midia_id, tarefa_id;
+
+-- Recorrência (item 21): a próxima nasce da anterior com origem 'recorrencia' e chave_origem = id da anterior; o
+-- UNIQUE (tenant_id, origem, chave_origem) garante uma só por ciclo. O status_id vem da PrimeiroStatusDoGrupo.
+
+-- name: CriarRecorrencia :one
+-- Copia da anterior o que é dela; responsável e descrição rica só quando marcados (nulos = não copia). Sem linha: o
+-- ciclo já gerou a próxima.
+INSERT INTO tarefas (tenant_id, descricao, responsavel_id, prioridade, prazo, precisa_ajuda, cliente_id, processo_id,
+                     audiencia_id, movimentacao_id, origem, motivo, chave_origem, criada_por, tipo, inicio, duracao_min,
+                     contato_id, link_reuniao, testemunha_id, lista_id, status_id, tarefa_pai_id, tipo_id,
+                     descricao_rica, prazo_com_hora, estimativa_min, pontos, ordem, recorrencia)
+SELECT a.tenant_id, a.descricao, sqlc.narg(responsavel_id), a.prioridade, sqlc.narg(prazo), a.precisa_ajuda,
+       a.cliente_id, a.processo_id, a.audiencia_id, a.movimentacao_id, 'recorrencia', @motivo, a.id::text,
+       sqlc.narg(criada_por), a.tipo, sqlc.narg(inicio), a.duracao_min, a.contato_id, a.link_reuniao, a.testemunha_id,
+       a.lista_id, @status_id, a.tarefa_pai_id, a.tipo_id, sqlc.narg(descricao_rica), a.prazo_com_hora,
+       a.estimativa_min, a.pontos, sqlc.narg(ordem), a.recorrencia
+FROM tarefas a
+WHERE a.tenant_id = @tenant_id AND a.id = @anterior_id
+ON CONFLICT (tenant_id, origem, chave_origem) DO NOTHING
+RETURNING id;
+
+-- name: ReabrirRecorrencia :execrows
+-- acao "reabrir": a mesma tarefa volta a não iniciada com as datas do ciclo novo.
+UPDATE tarefas SET
+    status        = 'pendente',
+    status_id     = @status_id,
+    concluida_em  = NULL,
+    concluida_por = NULL,
+    prazo         = sqlc.narg(prazo),
+    inicio        = sqlc.narg(inicio),
+    atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- Histórico (item 17): uma linha por campo mudado, na transação da escrita. campo = nome do campo no contrato
+-- (statusId, responsaveis, prazo, listaId…).
+
+-- name: InserirHistorico :execrows
+-- campos[i], antes[i] e depois[i] formam uma linha; todas com o mesmo autor, fonte e hora.
+INSERT INTO tarefas_historico (tenant_id, tarefa_id, campo, antes, depois, autor_id, fonte)
+SELECT @tenant_id, @tarefa_id, h.campo, h.antes, h.depois, sqlc.narg(autor_id), @fonte
+FROM (SELECT unnest(@campos::text[]) AS campo, unnest(@antes::jsonb[]) AS antes,
+             unnest(@depois::jsonb[]) AS depois) AS h;
+
+-- name: HistoricoDoStatus :many
+-- As trocas de status da tarefa, mais antigas primeiro (tempo em status, item 18).
+SELECT antes, depois, em
+FROM tarefas_historico
+WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND campo = 'statusId'
+ORDER BY em, id;
+
+-- name: AtividadeDaTarefa :many
+-- Comentários e histórico juntos, do mais novo para o mais velho; filtro tudo|comentarios|historico. Cursor: o (em,
+-- id) da última linha da página anterior (antes_em nulo = primeira página).
+SELECT x.tipo, x.id, x.em, x.autor_id, a.nome AS autor_nome, x.texto, x.pai_id, x.mencionados, x.atribuido_a,
+       x.resolvido_em, x.resolvido_por, x.editado_em, x.campo, x.antes, x.depois, x.fonte
+FROM (
+    SELECT 'comentario'::text AS tipo, c.id, c.criado_em AS em, c.autor_id, c.texto, c.pai_id, c.mencionados,
+           c.atribuido_a, c.resolvido_em, c.resolvido_por, c.editado_em,
+           NULL::text AS campo, NULL::jsonb AS antes, NULL::jsonb AS depois, NULL::text AS fonte
+    FROM tarefas_comentarios c
+    WHERE c.tenant_id = @tenant_id AND c.tarefa_id = @tarefa_id AND @filtro::text IN ('tudo', 'comentarios')
+    UNION ALL
+    SELECT 'historico'::text, h.id, h.em, h.autor_id, NULL::text, NULL::uuid, NULL::uuid[], NULL::uuid,
+           NULL::timestamptz, NULL::uuid, NULL::timestamptz, h.campo, h.antes, h.depois, h.fonte
+    FROM tarefas_historico h
+    WHERE h.tenant_id = @tenant_id AND h.tarefa_id = @tarefa_id AND @filtro::text IN ('tudo', 'historico')
+) x
+LEFT JOIN usuarios a ON a.tenant_id = @tenant_id AND a.id = x.autor_id
+WHERE sqlc.narg(antes_em)::timestamptz IS NULL OR (x.em, x.id) < (sqlc.narg(antes_em)::timestamptz, sqlc.narg(antes_id)::uuid)
+ORDER BY x.em DESC, x.id DESC
+LIMIT @limite;
