@@ -79,7 +79,7 @@ func TestTarefaCompletaChecks(t *testing.T) {
 		Tipo: pgtype.Text{String: "ligacao", Valid: true}, TipoID: tipo}); codigoPg(err) != "23514" {
 		t.Fatalf("tipo_id com tipo de agenda entrou: %v", err)
 	}
-	criar(t, q, e, db.CriarTarefaParams{TipoID: tipo})                                   // tipo 'tarefa' (padrão) com tipo_id vale
+	criar(t, q, e, db.CriarTarefaParams{TipoID: tipo})                                    // tipo 'tarefa' (padrão) com tipo_id vale
 	criar(t, q, e, db.CriarTarefaParams{Tipo: pgtype.Text{String: "marco", Valid: true}}) // tipo novo da 0135
 
 	id := criar(t, q, e, db.CriarTarefaParams{}).ID
@@ -115,9 +115,9 @@ func TestDependenciaFariaCiclo(t *testing.T) {
 		}
 	}
 	casos := []struct {
-		nome          string
+		nome           string
 		tarefa, espera pgtype.UUID
-		ciclo         bool
+		ciclo          bool
 	}{
 		{"c espera por a fecha o ciclo de três", tc, ta, true},
 		{"c espera por b fecha o ciclo de dois", tc, tb, true},

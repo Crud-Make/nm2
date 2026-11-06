@@ -7,8 +7,8 @@ import (
 )
 
 const (
-	sqlTarefaCom = `INSERT INTO tarefas (tenant_id, descricao, origem, responsavel_id) VALUES ($1, 'T', 'pessoa', $2) RETURNING id`
-	sqlTarefaSem = `INSERT INTO tarefas (tenant_id, descricao, origem) VALUES ($1, 'T', 'pessoa') RETURNING id`
+	sqlTarefaCom  = `INSERT INTO tarefas (tenant_id, descricao, origem, responsavel_id) VALUES ($1, 'T', 'pessoa', $2) RETURNING id`
+	sqlTarefaSem  = `INSERT INTO tarefas (tenant_id, descricao, origem) VALUES ($1, 'T', 'pessoa') RETURNING id`
 	sqlObservacao = `INSERT INTO tarefas_observacoes (tenant_id, tarefa_id, autor_id, texto, criada_em)
                      VALUES ($1, $2, $3, $4, '2026-10-01T12:00:00Z') RETURNING id`
 )
