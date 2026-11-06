@@ -25,12 +25,19 @@ var ErrTransicao = errors.New("transição de status não permitida")
 func MudarStatus(ctx context.Context, b Transacional, quem sessao.Identidade, id pgtype.UUID, status string) (Tarefa, error) {
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
+		// a árvore antes da linha da tarefa, como no PUT .../lugar (acertarStatusDaLista grava o lugar)
+		if err := travarArvore(ctx, q, quem.TenantID); err != nil {
+			return err
+		}
 		_, err := q.MudarStatus(ctx, db.MudarStatusParams{TenantID: quem.TenantID, ID: id, Status: status, UsuarioID: quem.UsuarioID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return semMudanca(ctx, tx, quem.TenantID, id, status)
 		}
 		if err != nil {
 			return fmt.Errorf("mudar status: %w", err)
+		}
+		if err := acertarStatusDaLista(ctx, tx, quem, id, status); err != nil {
+			return err
 		}
 		if status != "concluida" {
 			return nil
@@ -44,6 +51,25 @@ func MudarStatus(ctx context.Context, b Transacional, quem sessao.Identidade, id
 		return Tarefa{}, err
 	}
 	return Ver(ctx, b, quem.TenantID, id)
+}
+
+// acertarStatusDaLista põe a tarefa no primeiro status em vigor do grupo equivalente na lista dela (spec 055),
+// publicando status_mudou e avisando a tela como o PUT .../lugar; sem lista, ou sem status do grupo, não mexe. A
+// lista não muda: a 045 não tira a tarefa do espaço em que está.
+func acertarStatusDaLista(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, id pgtype.UUID, status string) error {
+	q := db.New(tx)
+	atual, err := travarTarefa(ctx, q, quem.TenantID, id)
+	if err != nil || !atual.ListaID.Valid {
+		return err
+	}
+	primeiro, err := q.PrimeiroStatusDoGrupo(ctx, db.PrimeiroStatusDoGrupoParams{TenantID: quem.TenantID, ListaID: atual.ListaID, Grupo: grupoDoStatus[status]})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("primeiro status do grupo: %w", err)
+	}
+	return gravarLugar(ctx, tx, quem, atual, atual.ListaID, primeiro, pgtype.UUID{})
 }
 
 // semMudanca separa a tarefa inexistente, o mesmo status (sem erro) e a transição barrada.

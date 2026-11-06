@@ -32,5 +32,8 @@ func gravar(ctx context.Context, tx pgx.Tx, p db.CriarTarefaParams) (pgtype.UUID
 	if err != nil {
 		return pgtype.UUID{}, false, fmt.Errorf("publicar tarefa criada: %w", err)
 	}
+	if err := entrarNaEntrada(ctx, tx, p.TenantID, r.ID); err != nil {
+		return pgtype.UUID{}, false, err
+	}
 	return r.ID, true, nil
 }

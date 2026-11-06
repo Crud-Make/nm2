@@ -972,6 +972,8 @@ components:
         contatoId: { type: string, format: uuid, description: "com quem vai ser" }
         linkReuniao: { type: string }
         testemunhaId: { type: string, format: uuid, description: "orientação da testemunha (spec 033, item 20)" }
+        listaId: { type: string, format: uuid, description: "lista do ClickNM (spec 055, item 7); sem lista cai na Entrada" }
+        statusId: { type: string, format: uuid, description: "status nomeado do ClickNM; o grupo dele é o status acima (spec 055, item 4)" }
     TipoEvento:
       type: string
       enum: [tarefa, ligacao, reuniao, compromisso, audiencia]
@@ -1843,6 +1845,102 @@ components:
         ordem: { type: integer, minimum: 0 }
         ativa: { type: boolean, description: "desligada sai do quadro sem tirar o contato dela" }
         propria: { type: boolean, description: "criada pelo escritório (não é de fábrica)" }
+    GrupoStatus:
+      type: string
+      enum: [nao_iniciado, ativo, fechado]
+      description: "grupo fixo do status (spec 055, item 3); a lógica usa só o grupo: nao_iniciado = pendente, ativo = em_andamento, fechado = concluida da 045"
+    StatusLista:
+      type: object
+      description: status nomeado de um espaço, pasta ou lista (spec 055, itens 3 a 5)
+      required: [id, nome, cor, grupo, ordem]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string, minLength: 1, maxLength: 40 }
+        cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+        grupo: { $ref: "#/components/schemas/GrupoStatus" }
+        ordem: { type: integer, minimum: 0, description: "ordem dentro do grupo" }
+    ConjuntoStatus:
+      type: object
+      description: status que valem num nó; herdado = vêm do pai (pasta → espaço, lista → pasta ou espaço)
+      required: [herdado, donoTipo, donoId, itens]
+      properties:
+        herdado: { type: boolean, description: "sempre false no espaço" }
+        donoTipo: { type: string, enum: [espaco, pasta, lista], description: "de quem são os status em vigor" }
+        donoId: { type: string, format: uuid }
+        itens: { type: array, items: { $ref: "#/components/schemas/StatusLista" } }
+    EntradaStatus:
+      type: object
+      required: [nome, cor, grupo]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: "status que já existe neste nó; ausente = novo" }
+        nome: { type: string, minLength: 1, maxLength: 40 }
+        cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+        grupo: { $ref: "#/components/schemas/GrupoStatus" }
+    ModeloStatus:
+      type: object
+      description: template de status (spec 055, item 6); de fábrica Simples, Kanban, Jurídico, Atendimento
+      required: [id, nome, deFabrica, itens]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string, minLength: 1, maxLength: 60 }
+        deFabrica: { type: boolean }
+        itens: { type: array, items: { $ref: "#/components/schemas/StatusLista" } }
+    ListaClickNM:
+      type: object
+      description: lista de tarefas (spec 055, item 1)
+      required: [id, espacoId, nome, cor, entrada, statusProprios, abertas]
+      properties:
+        id: { type: string, format: uuid }
+        espacoId: { type: string, format: uuid }
+        pastaId: { type: string, format: uuid, description: "ausente = lista direto no espaço" }
+        nome: { type: string, minLength: 1, maxLength: 100 }
+        cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+        entrada: { type: boolean, description: "a lista Entrada do espaço padrão, onde caem as tarefas sem lista (item 7)" }
+        statusProprios: { type: boolean }
+        abertas: { type: integer, minimum: 0, description: "tarefas fora do grupo fechado" }
+    PastaClickNM:
+      type: object
+      required: [id, espacoId, nome, cor, statusProprios, listas]
+      properties:
+        id: { type: string, format: uuid }
+        espacoId: { type: string, format: uuid }
+        nome: { type: string, minLength: 1, maxLength: 100 }
+        cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+        statusProprios: { type: boolean }
+        listas: { type: array, items: { $ref: "#/components/schemas/ListaClickNM" } }
+    EspacoClickNM:
+      type: object
+      description: espaço (spec 055, item 1); privado = só os membros, o admin e o gestor veem
+      required: [id, nome, cor, privado, padrao, membros, pastas, listas]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string, minLength: 1, maxLength: 100 }
+        cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+        icone: { type: string, maxLength: 40 }
+        privado: { type: boolean }
+        padrao: { type: boolean, description: "o espaço criado na primeira execução, dono da lista Entrada" }
+        membros: { type: array, items: { type: string, format: uuid }, description: "usuários do espaço privado; vazio no da equipe" }
+        pastas: { type: array, items: { $ref: "#/components/schemas/PastaClickNM" } }
+        listas: { type: array, description: "listas fora de pasta", items: { $ref: "#/components/schemas/ListaClickNM" } }
+    TarefaNaLista:
+      type: object
+      description: tarefa como aparece na lista do ClickNM (a tarefa completa é a Tarefa da 045)
+      required: [id, descricao, statusId, prioridade, fatal]
+      properties:
+        id: { type: string, format: uuid }
+        descricao: { type: string }
+        statusId: { type: string, format: uuid }
+        responsavel: { $ref: "#/components/schemas/Responsavel" }
+        prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
+        prazo: { type: string, format: date-time }
+        fatal: { type: boolean }
+    PosicaoClickNM:
+      type: object
+      description: "onde o item fica na ordem manual; depoisDeId ausente = primeiro (índice fracionário, item 19)"
+      additionalProperties: false
+      properties:
+        depoisDeId: { type: string, format: uuid }
     CartaoFunil:
       type: object
       description: lead no quadro (spec 036, item 5); sem foto no NM 2.0, o cartão usa as iniciais
@@ -11106,6 +11204,464 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/arvore:
+    get:
+      operationId: verArvoreClickNM
+      summary: Espaços, pastas e listas que a pessoa vê, na ordem, com as tarefas abertas de cada lista; na primeira vez cria o espaço padrão com a lista Entrada (spec 055, itens 1 e 7, cenário 69)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "200":
+          description: Árvore
+          content:
+            application/json:
+              schema: { type: object, required: [espacos], properties: { espacos: { type: array, items: { $ref: "#/components/schemas/EspacoClickNM" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/espacos:
+    post:
+      operationId: criarEspacoClickNM
+      summary: Cria um espaço com os status de um template (padrão Simples) e entra no fim da ordem (spec 055, itens 1 e 6)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório (A DEFINIR 5: quem configura é o gestor); o agente só lê a árvore"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, cor, privado]
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 100 }
+                cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+                icone: { type: string, maxLength: 40 }
+                privado: { type: boolean }
+                membros: { type: array, maxItems: 200, items: { type: string, format: uuid }, description: "só no privado; quem cria entra sempre" }
+                modeloStatusId: { type: string, format: uuid, description: "ausente = template Simples" }
+      responses:
+        "201":
+          description: Espaço criado
+          content: { application/json: { schema: { $ref: "#/components/schemas/EspacoClickNM" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/espacos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarEspacoClickNM
+      summary: Muda nome, cor, ícone, privado, membros e a posição do espaço (spec 055, item 1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório; o agente só lê a árvore"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 100 }
+                cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+                icone: { type: string, maxLength: 40 }
+                privado: { type: boolean }
+                membros: { type: array, maxItems: 200, items: { type: string, format: uuid } }
+                posicao: { $ref: "#/components/schemas/PosicaoClickNM" }
+      responses:
+        "200":
+          description: Espaço
+          content: { application/json: { schema: { $ref: "#/components/schemas/EspacoClickNM" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/espacos/{id}/pastas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: criarPastaClickNM
+      summary: Cria uma pasta no espaço, herdando os status dele, no fim da ordem (spec 055, item 1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório; o agente só lê a árvore"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome]
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 100 }
+                cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+      responses:
+        "201":
+          description: Pasta criada
+          content: { application/json: { schema: { $ref: "#/components/schemas/PastaClickNM" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/pastas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarPastaClickNM
+      summary: Muda nome, cor e a posição da pasta dentro do espaço (spec 055, item 1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório; o agente só lê a árvore"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 100 }
+                cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+                posicao: { $ref: "#/components/schemas/PosicaoClickNM" }
+      responses:
+        "200":
+          description: Pasta
+          content: { application/json: { schema: { $ref: "#/components/schemas/PastaClickNM" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/listas:
+    post:
+      operationId: criarListaClickNM
+      summary: Cria uma lista no espaço (ou numa pasta dele), herdando os status, no fim da ordem (spec 055, item 1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório; o agente só lê a árvore"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [espacoId, nome]
+              additionalProperties: false
+              properties:
+                espacoId: { type: string, format: uuid }
+                pastaId: { type: string, format: uuid, description: "tem que ser do mesmo espaço; outro = 422" }
+                nome: { type: string, minLength: 1, maxLength: 100 }
+                cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+      responses:
+        "201":
+          description: Lista criada
+          content: { application/json: { schema: { $ref: "#/components/schemas/ListaClickNM" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/listas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarListaClickNM
+      summary: Muda nome, cor, a pasta (no mesmo espaço; pastaId nulo tira da pasta) e a posição da lista (spec 055, item 1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório; o agente só lê a árvore"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 100 }
+                cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+                pastaId: { type: [string, "null"], format: uuid, description: "null = tira da pasta" }
+                posicao: { $ref: "#/components/schemas/PosicaoClickNM" }
+      responses:
+        "200":
+          description: Lista
+          content: { application/json: { schema: { $ref: "#/components/schemas/ListaClickNM" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/listas/{id}/tarefas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarTarefasDaLista
+      summary: Tarefas da lista agrupadas pelos status em vigor, na ordem dos status, até 200 por página; fechadas só com incluirFechadas (spec 055, itens 3 e 4)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      parameters:
+        - { name: incluirFechadas, in: query, schema: { type: boolean, default: false } }
+        - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Tarefas por status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, tarefas, temMais]
+                properties:
+                  status: { $ref: "#/components/schemas/ConjuntoStatus" }
+                  tarefas: { type: array, items: { $ref: "#/components/schemas/TarefaNaLista" } }
+                  temMais: { type: boolean }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/{donoTipo}/{id}/status:
+    parameters:
+      - { name: donoTipo, in: path, required: true, schema: { type: string, enum: [espacos, pastas, listas] } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verStatusClickNM
+      summary: Status em vigor no espaço, pasta ou lista, e se são herdados (spec 055, itens 3 e 5)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "200":
+          description: Status
+          content: { application/json: { schema: { $ref: "#/components/schemas/ConjuntoStatus" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: ajustarStatusClickNM
+      summary: "Grava os status do nó: próprios (lista inteira, ordem = posição) ou herdar do pai; status que somem e têm tarefa exigem o mapa para um status que fica (spec 055, itens 3 a 5)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório; o agente lê os status e muda o status das tarefas"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [proprios]
+              additionalProperties: false
+              properties:
+                proprios: { type: boolean, description: "false = herdar do pai (no espaço = 422)" }
+                status:
+                  type: array
+                  maxItems: 50
+                  description: "obrigatório com proprios; ao menos um nao_iniciado e um fechado; nome único sem diferenciar maiúscula"
+                  items: { $ref: "#/components/schemas/EntradaStatus" }
+                mapa:
+                  type: array
+                  maxItems: 50
+                  description: "para onde vão as tarefas de cada status que deixa de valer; faltar um com tarefa = 422 com a lista dos que faltam"
+                  items:
+                    type: object
+                    required: [deStatusId]
+                    description: "um dos dois: paraStatusId (status que fica) ou paraNome (status novo desta gravação)"
+                    additionalProperties: false
+                    properties:
+                      deStatusId: { type: string, format: uuid }
+                      paraStatusId: { type: string, format: uuid, description: "status que fica" }
+                      paraNome: { type: string, minLength: 1, maxLength: 40 }
+      responses:
+        "200":
+          description: Status gravados
+          content: { application/json: { schema: { $ref: "#/components/schemas/ConjuntoStatus" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: "Status inválidos, ou mapa faltando: `faltam` traz os ids dos status com tarefa sem destino"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Problema" }
+                  - { type: object, properties: { faltam: { type: array, items: { type: string, format: uuid } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/modelos-status:
+    get:
+      operationId: listarModelosStatus
+      summary: Templates de status do escritório; sem nenhum, nascem os 4 de fábrica (spec 055, item 6, A DEFINIR 4)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "só serve à tela de configuração"
+      responses:
+        "200":
+          description: Templates
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/ModeloStatus" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: salvarModeloStatus
+      summary: Salva os status em vigor num espaço, pasta ou lista como template novo (spec 055, item 6)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, donoTipo, donoId]
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 60, description: "único no escritório; repetido = 422" }
+                donoTipo: { type: string, enum: [espaco, pasta, lista] }
+                donoId: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Template salvo
+          content: { application/json: { schema: { $ref: "#/components/schemas/ModeloStatus" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/tarefas/{id}/lugar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: mudarLugarTarefa
+      summary: "Põe a tarefa num status (e numa lista): o status tem que valer na lista de destino; o grupo dele vira o status da 045 (pendente, em_andamento, concluida) com o mesmo histórico, eventos e conclusão da 045 (spec 055, itens 3 e 4)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 512 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "a rota é da pessoa; o agente de Tarefas muda o lugar só das tarefas que ele criou, por dentro do módulo (MudarLugarPeloAgente); ferramenta do agente aguarda o agente interno da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [statusId]
+              additionalProperties: false
+              properties:
+                statusId: { type: string, format: uuid }
+                listaId: { type: string, format: uuid, description: "ausente = fica na lista atual" }
+      responses:
+        "200":
+          description: Tarefa no lugar novo
+          content: { application/json: { schema: { $ref: "#/components/schemas/TarefaNaLista" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }

@@ -193,7 +193,9 @@ func TestSecurityGateEntreTenants(t *testing.T) {
 			t.Parallel()
 			h := New(pool, "dev", rotasDosModulos(t, pool)...)
 			doA := criarLogado(t, pool, h, sessao.Admin)
-			caminho := parametroDeCaminho.ReplaceAllString(op.Caminho, criar(t, pool))
+			// o {donoTipo} do ClickNM é um tipo, não um id: a fábrica dele cria uma lista
+			caminho := strings.Replace(op.Caminho, "{donoTipo}", "listas", 1)
+			caminho = parametroDeCaminho.ReplaceAllString(caminho, criar(t, pool))
 			req := httptest.NewRequestWithContext(t.Context(), op.Metodo, caminho, bytes.NewReader(op.exemplo(t)))
 			req.AddCookie(doA.cookie)
 			resp := httptest.NewRecorder()
