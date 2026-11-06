@@ -32,11 +32,13 @@ type textoW struct {
 	mudou         bool
 }
 
-// paragrafoMolde é um w:p, na ordem do documento; travado = de tabela, aninhado, com campo, caixa de texto ou equação.
+// paragrafoMolde é um w:p, na ordem do documento; travado = de tabela, aninhado, com campo, caixa de texto ou equação;
+// inseguro = travado por tudo isso menos a tabela (a mala direta troca campo em tabela).
 type paragrafoMolde struct {
-	numero  int
-	travado bool
-	ts      []*textoW
+	numero   int
+	travado  bool
+	inseguro bool
+	ts       []*textoW
 }
 
 // texto é o texto original do parágrafo, separadores incluídos.
@@ -94,7 +96,8 @@ func (l *leitorMolde) abrir(e xml.StartElement, antes, depois int) {
 	}
 	switch e.Name.Local {
 	case "p":
-		p := &paragrafoMolde{numero: len(l.todos) + 1, travado: l.tabela > 0 || l.caixa > 0 || len(l.pilha) > 0}
+		inseguro := l.caixa > 0 || len(l.pilha) > 0
+		p := &paragrafoMolde{numero: len(l.todos) + 1, travado: l.tabela > 0 || inseguro, inseguro: inseguro}
 		l.travarPilha() // w:p dentro de w:p só existe em caixa de texto ou XML fora do padrão
 		l.pilha = append(l.pilha, p)
 		l.todos = append(l.todos, p)
@@ -157,7 +160,7 @@ func (l *leitorMolde) separar(nome string) {
 // travarPilha: campo, caixa de texto, equação ou parágrafo aninhado trava o parágrafo onde está e os que o contêm.
 func (l *leitorMolde) travarPilha() {
 	for _, p := range l.pilha {
-		p.travado = true
+		p.travado, p.inseguro = true, true
 	}
 }
 

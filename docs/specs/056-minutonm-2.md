@@ -621,3 +621,57 @@ prompts (escolher põe o texto e o modo; "Salvar como prompt"), "@" busca na Bib
 modelo → escolhe o modelo; prompt → texto; legislação → artigo). Tela **Biblioteca** (pastas, itens, enviar
 documento, compartilhar com a equipe ou pessoas, ver/editar) e **Prompts** (lista, criar, editar, apagar). Também: a
 frase da chave de pesquisa web perde a palavra "IA" ("pode consultar a internet e mostra as fontes", Thiago, 06/11).
+
+## 056-F e 056-G — contrato e dados fixados (orquestradora, 06/11/2026)
+
+Contrato em `contrato/openapi.yaml`: `POST /v1/lotes` ganha `tipo`, `colunas`, `planilhaId` (e `contatoIds`/`instrucao` deixam
+de ser obrigatórios no schema; a regra por tipo é do servidor, 422); `Lote` ganha `tipo`, `colunas`, `planilha`, `linhas`;
+schemas novos `PlanilhaLote`, `LinhaLote`, `PainelUso`, `PainelMinutas`; rotas novas `POST /v1/lotes/planilhas`,
+`GET /v1/lotes/{id}/planilha`, `GET /v1/lotes/{id}/documentos`, `GET /v1/lotes/{id}/linhas/{numero}/docx`,
+`GET /v1/minutas/painel`. Todas `x-agente: nao` (Thiago, 05/11). Planilha: decisão 024.
+
+**Migration `0134_minutonm_lote_painel.sql`** (só `ALTER`, sem tabela nova; CHECK novo `NOT VALID` + `VALIDATE`):
+- `lotes_minuta`: `tipo text NOT NULL DEFAULT 'minuta' CHECK (tipo IN ('minuta','analise','mala_direta'))`;
+  `colunas text[] NOT NULL DEFAULT '{}'` (até 10 na análise; na mala direta, as da planilha, até 50);
+  `planilha_id uuid` (FK composta para `arquivos_minuta`); `linhas jsonb` (só mala direta: `[{numero, estado, motivo, valores}]`,
+  calculado ao criar); o CHECK de `contato_ids` passa a `tipo = 'mala_direta' AND cardinality = 0 OR cardinality BETWEEN 2 AND 50`;
+  `estado` aceita os mesmos três (mala direta nasce `concluido`; análise nasce `gerando` e vira `concluido` quando todas
+  terminam, prontas ou falhas).
+- `arquivos_minuta.tipo` aceita `planilha` (dono `criado_por`, sem contato, sem extração de texto: `estado = pronto` na hora,
+  colunas e linhas lidas e guardadas em `planilha jsonb`: `{colunas, linhas: [[...]]}`).
+- `minutas`: `valores_colunas jsonb` (análise de lote: coluna → resposta, até 500 caracteres cada) e `exportada_em
+  timestamptz` (primeiro .docx ou PDF baixado; backfill pelos eventos `minuta.exportada.v1` que ainda existem).
+- Índices para o painel: `minutas (tenant_id, criada_por, criada_em)` e `mensagens_conversa_minuta` / `revisoes_peca` pelo
+  mesmo par se não houver.
+
+**Análise em lote (item 26):** `tipo = analise`, 2 a 50 contatos, `colunas` 1 a 10, `instrucao` obrigatória; sem molde: cria
+uma minuta `modo = analise` por contato (os documentos prontos do processo dele, como a Análise avulsa da A2; contato sem
+documento pronto → a linha falha com "sem documento lido"), na mesma transação, e enfileira as gerações. O pedido à IA da
+análise ganha, no fim, as perguntas das colunas e pede, depois do texto, um bloco JSON `{"colunas": {"<coluna>": "<resposta
+curta>"}}`; o bloco sai do texto da Análise e vai para `valores_colunas` (coluna faltando → vazio; resposta cortada em 500).
+Custo por minuta como hoje. `GET /v1/lotes/{id}` devolve `linhas` (uma por contato, na ordem). `GET .../planilha` exporta em CSV
+(decisão 024): `Contato;<coluna 1>;…;Situação`. Lote de outro usuário do mesmo escritório: visível como hoje (o lote é do
+escritório, 019). Tarja: as respostas passam pelo desfazer da tarja como o texto da Análise.
+
+**Mala direta (item 27):** `POST /v1/lotes/planilhas` lê e guarda a planilha (decisão 024). `tipo = mala_direta` com `modeloId`
+(o .docx do modelo de peça) e `planilhaId` do próprio usuário (de outro usuário → 404); sem IA, sem custo, sem contato.
+Ao criar: acha os `{{campo}}` do .docx; campo que não é coluna da planilha → 422 com os nomes (nada gerado); para cada linha,
+célula vazia num campo usado → a linha fica `erro` "a coluna X está vazia"; troca impossível com segurança → `erro`
+"o campo {{X}} está partido de um jeito que não dá para trocar"; as outras `pronta`. Grava `linhas` e nasce `concluido`.
+Os .docx são gerados na hora do download (determinísticos, a partir do modelo + valores): `GET .../linhas/{n}/docx` e
+`GET .../documentos` (.zip, nome do arquivo `NNN-<valor da 1ª coluna, sem caracteres proibidos>.docx`). Evento
+`minuta.lote_pedido.v1` igual aos outros tipos (só ids e tipo).
+
+**Painel (056-G, item 28):** `GET /v1/minutas/painel?mes&advogadoId`. Mês em America/Sao_Paulo (padrão o corrente). Conta, por
+`criada_por`: minutas `modo = minuta` criadas no mês (inclui as de lote), chats, análises, descartadas (estado), exportadas
+(`exportada_em` no mês), revisões (`revisoes_peca` no mês), custo (soma de `custo_centavos` das minutas criadas no mês + das
+mensagens de conversa + das revisões do mês) e tempo médio (criação → versão 1 das minutas prontas). Atendente: só a própria
+linha (outro `advogadoId` → 403); gestor e admin: todos, ou um com `advogadoId`. `planoReferencia = 100`. Sem tabela nova; lê só
+tabelas do módulo `minutas`.
+
+**Front:** na aba Lote, escolher o tipo (Minuta com molde, Análise em lote, Mala direta). Análise: contatos + colunas (chips,
+até 10) + instrução; tabela com uma linha por contato e uma coluna por pergunta, estado de cada uma, abrir a Análise, "Baixar
+planilha". Mala direta: escolher o modelo, subir a planilha, ver colunas e amostra, avisar os campos do modelo que não estão
+na planilha (o 422), gerar; tabela das linhas com erro marcado, "Baixar .docx" da linha e "Baixar todos (.zip)". Aba Painel:
+mês (anterior/próximo), cartões do total, "você usou X de 100 minutas do plano do MinutaIA", tabela por advogado (gestor) ou
+só a própria (atendente); vazios do cenário 29.

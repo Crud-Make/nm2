@@ -50,7 +50,8 @@ func (m *Modulo) docxDaVersao(ctx context.Context, q Quem, id pgtype.UUID) (Minu
 	return mi, arquivo, comTimbrado, err
 }
 
-// registrarExportacao publica minuta.exportada.v1; a chave é a versão e o formato, para baixar de novo não contar outra.
+// registrarExportacao publica minuta.exportada.v1 e grava a primeira exportação (.docx ou PDF) na mesma transação; a
+// chave é a versão e o formato e exportada_em só muda quando nula, para baixar de novo não contar outra.
 func (m *Modulo) registrarExportacao(ctx context.Context, tenant, id pgtype.UUID, mi Minuta, formato string, comTimbrado bool) error {
 	chave := fmt.Sprintf("%s:v%d", id, mi.VersaoAtual)
 	if formato != formatoDocx {
@@ -59,7 +60,13 @@ func (m *Modulo) registrarExportacao(ctx context.Context, tenant, id pgtype.UUID
 	dados := daMinuta(id, contatoDe(mi))
 	dados["formato"] = formato
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
-		return publicar(ctx, tx, tenant, EventoExportada, chave, dados)
+		if err := publicar(ctx, tx, tenant, EventoExportada, chave, dados); err != nil {
+			return err
+		}
+		if _, err := db.New(tx).MarcarExportada(ctx, db.MarcarExportadaParams{TenantID: tenant, ID: id}); err != nil {
+			return fmt.Errorf("marcar exportada: %w", err)
+		}
+		return nil
 	})
 	if err != nil {
 		return err

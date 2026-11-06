@@ -16,12 +16,17 @@ type corpoLote struct {
 	Instrucao         string   `json:"instrucao"`
 	ChaveIdempotencia string   `json:"chaveIdempotencia"`
 	Planejamento      string   `json:"planejamento"`
+	Tipo              string   `json:"tipo"`
+	Colunas           []string `json:"colunas"`
+	PlanilhaID        string   `json:"planilhaId"`
 }
 
 // pedido converte os ids do corpo; id malformado é 400.
 func (c corpoLote) pedido(tenant, usuario pgtype.UUID) (PedidoLote, bool) {
-	p := PedidoLote{TenantID: tenant, CriadoPor: usuario, Titulo: c.Titulo, Instrucao: c.Instrucao, Planejamento: c.Planejamento}
-	if p.Chave.Scan(c.ChaveIdempotencia) != nil || (c.ModeloID != "" && p.ModeloID.Scan(c.ModeloID) != nil) {
+	p := PedidoLote{TenantID: tenant, CriadoPor: usuario, Titulo: c.Titulo, Instrucao: c.Instrucao, Planejamento: c.Planejamento,
+		Tipo: c.Tipo, Colunas: c.Colunas}
+	if p.Chave.Scan(c.ChaveIdempotencia) != nil || (c.ModeloID != "" && p.ModeloID.Scan(c.ModeloID) != nil) ||
+		(c.PlanilhaID != "" && p.PlanilhaID.Scan(c.PlanilhaID) != nil) {
 		return PedidoLote{}, false
 	}
 	for _, s := range c.ContatoIDs {
@@ -39,6 +44,10 @@ func (m *Modulo) pedirLoteHTTP(w http.ResponseWriter, r *http.Request) {
 	if !lerJSON(w, r, &c) {
 		return
 	}
+	if c.Tipo == TipoLoteMalaDireta {
+		m.pedirLoteMalaDiretaHTTP(w, r, c)
+		return
+	}
 	id := identidade(r)
 	p, ok := c.pedido(id.TenantID, id.UsuarioID)
 	if !ok {
@@ -51,7 +60,9 @@ func (m *Modulo) pedirLoteHTTP(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &naoPronto):
 		problemaComDetalhe(w, http.StatusConflict, "modelo nao pronto", "documento "+naoPronto.ID.String()+" em "+naoPronto.Estado)
 	case errors.Is(err, ErrPedidoInvalido):
-		sessao.Problema(w, http.StatusUnprocessableEntity, "contatos, titulo ou instrucao fora do limite")
+		sessao.Problema(w, http.StatusUnprocessableEntity, "contatos, colunas, titulo ou instrucao fora do limite")
+	case errors.Is(err, ErrDocumentoSumiu):
+		sessao.Problema(w, http.StatusUnprocessableEntity, "documento nao existe mais")
 	case errors.Is(err, ErrNaoEncontrada):
 		sessao.Problema(w, http.StatusNotFound, "contato ou modelo nao encontrado")
 	case err != nil:
@@ -66,7 +77,7 @@ func (m *Modulo) verLoteHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	lote, err := m.VerLote(r.Context(), identidade(r).TenantID, id)
+	lote, err := m.VerLote(r.Context(), quemDe(r), id)
 	m.responderLote(w, r, http.StatusOK, lote, err)
 }
 
@@ -75,7 +86,7 @@ func (m *Modulo) aprovarMoldeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	lote, err := m.AprovarMolde(r.Context(), identidade(r).TenantID, id)
+	lote, err := m.AprovarMolde(r.Context(), quemDe(r), id)
 	m.responderLote(w, r, http.StatusAccepted, lote, err)
 }
 

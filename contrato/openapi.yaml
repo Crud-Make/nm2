@@ -1595,16 +1595,72 @@ components:
         pecaIds: { type: array, maxItems: 10, items: { type: string, format: uuid }, description: "peças de estilo do próprio advogado; de outra pessoa ou inexistente → 422" }
     Lote:
       type: object
-      required: [id, titulo, instrucao, estado, moldeMinutaId, minutas, criadoEm]
+      required: [id, tipo, titulo, instrucao, estado, minutas, criadoEm]
       properties:
         id: { type: string, format: uuid }
+        tipo: { type: string, enum: [minuta, analise, mala_direta], description: "minuta = lote com molde (019); analise = uma Análise por contato com as colunas (spec 056, item 26); mala_direta = um documento por linha da planilha, sem IA (item 27)" }
+        colunas: { type: array, maxItems: 10, items: { type: string, minLength: 1, maxLength: 40 }, description: "só na analise: o que cada Análise responde (ex.: risco, prazo, valor da causa); na mala_direta, as colunas da planilha" }
+        planilha: { $ref: "#/components/schemas/PlanilhaLote" }
+        linhas: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/LinhaLote" }, description: "analise: uma por contato, na ordem do pedido; mala_direta: uma por linha da planilha; ausente no lote minuta" }
         modeloId: { type: string, format: uuid }
         titulo: { type: string, minLength: 1, maxLength: 160 }
         instrucao: { type: string, maxLength: 4000 }
         estado: { type: string, enum: [aguardando_molde, gerando, concluido] }
-        moldeMinutaId: { type: string, format: uuid }
-        minutas: { type: array, items: { $ref: "#/components/schemas/Minuta" }, description: "sem o conteúdo; o molde primeiro" }
+        moldeMinutaId: { type: string, format: uuid, description: "só no lote minuta" }
+        minutas: { type: array, items: { $ref: "#/components/schemas/Minuta" }, description: "sem o conteúdo; o molde primeiro; na mala_direta, vazio" }
         criadoEm: { type: string, format: date-time }
+    PlanilhaLote:
+      type: object
+      description: "planilha da mala direta (CSV ou XLSX, primeira aba; spec 056, item 27); a primeira linha são os nomes das colunas"
+      required: [id, nomeArquivo, colunas, linhas, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        nomeArquivo: { type: string }
+        colunas: { type: array, minItems: 1, maxItems: 50, items: { type: string, minLength: 1, maxLength: 80 } }
+        linhas: { type: integer, minimum: 1, maximum: 200, description: "linhas de destinatário (sem o cabeçalho)" }
+        amostra: { type: array, maxItems: 3, items: { type: object, additionalProperties: { type: string } }, description: "as 3 primeiras linhas, coluna → valor, para conferir antes de gerar" }
+        criadoEm: { type: string, format: date-time }
+    LinhaLote:
+      type: object
+      required: [numero, estado, valores]
+      properties:
+        numero: { type: integer, minimum: 1, description: "analise: posição do contato no pedido; mala_direta: linha da planilha sem o cabeçalho" }
+        contatoId: { type: string, format: uuid, description: "só na analise" }
+        contatoNome: { type: string, description: "só na analise" }
+        minutaId: { type: string, format: uuid, description: "só na analise: a Análise desse contato" }
+        estado: { type: string, enum: [gerando, pronta, falhou, erro], description: "analise: o da Análise; mala_direta: pronta ou erro (coluna vazia ou faltando, item 36)" }
+        motivo: { type: string, description: "falhou ou erro: frase de gente (ex.: a coluna cpf está vazia)" }
+        valores: { type: object, additionalProperties: { type: string, maxLength: 500 }, description: "analise: coluna → resposta da Análise (vazio enquanto gera); mala_direta: coluna → valor da planilha" }
+    PainelUso:
+      type: object
+      required: [minutas, chats, analises, exportadas, descartadas, revisoes, custoCentavos]
+      properties:
+        minutas: { type: integer, minimum: 0, description: "minutas (modo minuta) pedidas no mês, prontas ou não" }
+        chats: { type: integer, minimum: 0 }
+        analises: { type: integer, minimum: 0 }
+        exportadas: { type: integer, minimum: 0, description: "minutas com .docx ou PDF baixado pela primeira vez no mês" }
+        descartadas: { type: integer, minimum: 0 }
+        revisoes: { type: integer, minimum: 0, description: "revisões de peça pedidas" }
+        custoCentavos: { type: number, minimum: 0, description: "custo de IA do mês: geração, chat, análise, revisão, transcrição e pesquisa web" }
+        tempoMedioSeg: { type: integer, minimum: 0, description: "média do pedido até a minuta ficar pronta; ausente sem minuta pronta" }
+    PainelMinutas:
+      type: object
+      required: [mes, planoReferencia, total, advogados]
+      properties:
+        mes: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+        planoReferencia: { type: integer, description: "100 = minutas por mês do plano pago do MinutaIA, para \"você usou X do que pagava lá\" (spec 056, item 28)" }
+        total: { $ref: "#/components/schemas/PainelUso" }
+        advogados:
+          type: array
+          description: "um por pessoa com uso no mês, do maior custo para o menor; o atendente só vê a própria linha"
+          items:
+            allOf:
+              - { $ref: "#/components/schemas/PainelUso" }
+              - type: object
+                required: [advogadoId, nome]
+                properties:
+                  advogadoId: { type: string, format: uuid }
+                  nome: { type: string }
     Revisao:
       type: object
       required: [id, arquivo, estado, apontamentos, criadoEm]
@@ -10016,18 +10072,21 @@ paths:
           application/json:
             schema:
               type: object
-              required: [contatoIds, titulo, instrucao, chaveIdempotencia]
+              required: [titulo, chaveIdempotencia]
               properties:
-                contatoIds: { type: array, minItems: 2, maxItems: 50, uniqueItems: true, items: { type: string, format: uuid } }
-                modeloId: { type: string, format: uuid }
+                tipo: { type: string, enum: [minuta, analise, mala_direta], default: minuta, description: "spec 056-F" }
+                contatoIds: { type: array, minItems: 2, maxItems: 50, uniqueItems: true, items: { type: string, format: uuid }, description: "obrigatório em minuta e analise; na mala_direta não vai (422)" }
+                modeloId: { type: string, format: uuid, description: "obrigatório na mala_direta: o .docx com os campos {{coluna}}" }
+                colunas: { type: array, minItems: 1, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 40 }, description: "obrigatório na analise; fora dela, 422" }
+                planilhaId: { type: string, format: uuid, description: "obrigatório na mala_direta: de enviarPlanilhaLote" }
                 titulo: { type: string, minLength: 1, maxLength: 160 }
-                instrucao: { type: string, maxLength: 4000 }
+                instrucao: { type: string, maxLength: 4000, description: "obrigatório em minuta e analise; ignorado na mala_direta" }
                 chaveIdempotencia: { type: string, format: uuid }
                 planejamento: { type: string, enum: [instantanea, planejada], default: instantanea, description: "lote só gera Instantânea; planejada = 422 (spec 056-A1)" }
             example: { contatoIds: ["0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c12"], titulo: "Revisional", instrucao: "Mesmo pedido para todos", chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c11" }
       responses:
         "202":
-          description: Lote aguardando o molde
+          description: "Lote minuta aguardando o molde; analise já gerando; mala_direta já concluido (sem IA)"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Lote" }
@@ -10036,6 +10095,152 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/lotes/planilhas:
+    post:
+      operationId: enviarPlanilhaLote
+      summary: "Sobe a planilha da mala direta (CSV ou XLSX, até 2 MB e 200 linhas) e devolve as colunas e uma amostra"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 2097152 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties:
+                arquivo: { type: string, format: binary }
+      responses:
+        "201":
+          description: Planilha lida
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlanilhaLote" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: "Não é CSV nem XLSX, não abre, sem cabeçalho, coluna repetida ou sem nome, nenhuma linha ou mais de 200"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/lotes/{id}/planilha:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: exportarPlanilhaLote
+      summary: "A tabela da análise em lote em CSV (UTF-8 com BOM, separador ;): contato e uma coluna por pergunta"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: O arquivo, com Content-Disposition attachment
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: O lote não é de análise
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/lotes/{id}/documentos:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: exportarDocumentosLote
+      summary: "Os .docx da mala direta num .zip, um por linha pronta (as linhas com erro ficam de fora)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: O .zip, com Content-Disposition attachment
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "O lote não é de mala direta, ou nenhuma linha ficou pronta"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/lotes/{id}/linhas/{numero}/docx:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: numero, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 200 } }
+    get:
+      operationId: exportarLinhaLoteDocx
+      summary: "O .docx de uma linha da mala direta"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: O arquivo, com Content-Disposition attachment
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "O lote não é de mala direta, ou a linha está com erro"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/painel:
+    get:
+      operationId: verPainelMinutas
+      summary: "Uso do MinutoNM no mês, por advogado (spec 056-G); o atendente só vê o próprio uso"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      parameters:
+        - { name: mes, in: query, required: false, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }, description: "padrão: o mês corrente (America/Sao_Paulo)" }
+        - { name: advogadoId, in: query, required: false, schema: { type: string, format: uuid }, description: "só gestor ou admin; o atendente pedindo outra pessoa recebe 403" }
+      responses:
+        "200":
+          description: Painel do mês
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PainelMinutas" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/lotes/{id}:
     parameters:

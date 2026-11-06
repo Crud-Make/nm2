@@ -8,7 +8,7 @@ INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, ta
     url)
 VALUES (@tenant_id, sqlc.narg(contato_id), @tipo, @nome_arquivo, @mime, @tamanho, @sha256, @criado_por,
     sqlc.narg(origem), sqlc.narg(titulo), sqlc.narg(url))
-ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo NOT IN ('estilo', 'revisao', 'biblioteca') DO UPDATE SET
+ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo NOT IN ('estilo', 'revisao', 'biblioteca', 'planilha') DO UPDATE SET
     estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
     motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END,
     texto = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.texto END,
@@ -309,9 +309,14 @@ RETURNING m.id, m.nome, m.arquivo_id, m.orientacao, m.criado_em, a.estado, a.nom
     a.paginas;
 
 -- name: CriarLote :one
--- Mesma chave devolve o lote que já existe; criado indica se nasceu agora. contato_ids[1] é o molde.
-INSERT INTO lotes_minuta (tenant_id, modelo_id, titulo, instrucao, contato_ids, chave_idempotencia, criado_por)
-VALUES (@tenant_id, sqlc.narg(modelo_id), @titulo, @instrucao, @contato_ids::uuid[], @chave_idempotencia, @criado_por)
+-- Mesma chave devolve o lote que já existe; criado indica se nasceu agora. minuta: contato_ids[1] é o molde e nasce
+-- aguardando_molde; analise nasce gerando (CriarMinutasAnaliseLote na mesma transação); mala_direta nasce concluido, com
+-- a planilha e as linhas calculadas pelo back.
+INSERT INTO lotes_minuta (tenant_id, tipo, modelo_id, titulo, instrucao, contato_ids, colunas, planilha_id, linhas,
+    chave_idempotencia, criado_por, estado)
+VALUES (@tenant_id, @tipo, sqlc.narg(modelo_id), @titulo, @instrucao, @contato_ids::uuid[], coalesce(sqlc.narg(colunas)::text[], '{}'),
+    sqlc.narg(planilha_id), sqlc.narg(linhas), @chave_idempotencia, @criado_por,
+    CASE @tipo::text WHEN 'analise' THEN 'gerando' WHEN 'mala_direta' THEN 'concluido' ELSE 'aguardando_molde' END)
 ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
 RETURNING *, (xmax = 0)::boolean AS criado;
 
@@ -799,3 +804,111 @@ FROM biblioteca_itens i
 JOIN arquivos_minuta a ON a.tenant_id = i.tenant_id AND a.id = i.arquivo_id
 WHERE i.tenant_id = @tenant_id AND i.id = ANY(@ids::uuid[]) AND i.tipo IN ('documento', 'peca') AND a.estado = 'pronto'
 ORDER BY array_position(@ids::uuid[], i.id);
+
+-- name: CriarMinutasAnaliseLote :many
+-- Análise em lote: uma minuta modo analise por contato, com os documentos prontos do processo dele, num só INSERT na
+-- transação de CriarLote. Contato sem documento pronto nasce falhou "sem documento lido" (o back só enfileira as gerando
+-- e chama ConcluirLote em seguida, que fecha o lote se nenhuma ficou gerando). Os documentos ficam travados (FOR SHARE),
+-- como no CriarMinuta. Repetir não duplica (uq_minutas_lote_contato) e devolve só as que nasceram agora.
+WITH contatos AS (
+    SELECT l.tenant_id, l.id AS lote_id, l.titulo, l.instrucao, l.criado_por, c.contato_id, c.numero
+    FROM lotes_minuta l, unnest(l.contato_ids) WITH ORDINALITY AS c (contato_id, numero)
+    WHERE l.tenant_id = @tenant_id AND l.id = @lote_id AND l.tipo = 'analise' AND l.estado = 'gerando'
+), docs AS (
+    SELECT a.contato_id, a.id, a.sigiloso, a.criado_em FROM arquivos_minuta a
+    WHERE a.tenant_id = @tenant_id AND a.tipo = 'processo' AND a.estado = 'pronto'
+      AND a.contato_id IN (SELECT contato_id FROM contatos)
+    FOR SHARE
+), por_contato AS (
+    SELECT contato_id, array_agg(id ORDER BY criado_em, id) AS ids, bool_or(sigiloso) AS sigiloso FROM docs GROUP BY contato_id
+)
+INSERT INTO minutas (tenant_id, contato_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por, lote_id,
+    sigilosa, modo, estado, motivo_falha)
+SELECT c.tenant_id, c.contato_id, c.titulo, c.instrucao, coalesce(d.ids, '{}'), uuidv7(), c.criado_por, c.lote_id,
+    coalesce(d.sigiloso, false), 'analise', CASE WHEN d.ids IS NULL THEN 'falhou' ELSE 'gerando' END,
+    CASE WHEN d.ids IS NULL THEN 'sem documento lido' ELSE '' END
+FROM contatos c
+LEFT JOIN por_contato d ON d.contato_id = c.contato_id
+ORDER BY c.numero
+ON CONFLICT (tenant_id, lote_id, contato_id) WHERE lote_id IS NOT NULL DO NOTHING
+RETURNING id, contato_id, estado;
+
+-- name: ListarLinhasAnalise :many
+-- Uma linha por contato do lote de análise, na ordem do pedido (numero começa em 1). O nome do contato vem do contato.Nomes.
+SELECT c.numero::integer AS numero, m.id AS minuta_id, m.contato_id, m.estado, m.motivo_falha, m.valores_colunas
+FROM lotes_minuta l
+CROSS JOIN LATERAL unnest(l.contato_ids) WITH ORDINALITY AS c (contato_id, numero)
+JOIN minutas m ON m.tenant_id = l.tenant_id AND m.lote_id = l.id AND m.contato_id = c.contato_id
+WHERE l.tenant_id = @tenant_id AND l.id = @lote_id AND l.tipo = 'analise'
+ORDER BY c.numero;
+
+-- name: GravarValoresColunas :execrows
+-- Respostas das colunas (coluna → resposta); na transação do concluir, antes de ConcluirMinuta. Sem linha: não está gerando.
+UPDATE minutas SET valores_colunas = @valores_colunas, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando';
+
+-- name: GuardarPlanilha :one
+-- A planilha da mala direta já lida (decisão 024): nasce pronta, sem contato, com {colunas, linhas} em planilha. O mesmo
+-- arquivo do mesmo usuário é a mesma planilha (devolve a que já existe, como nasceu).
+INSERT INTO arquivos_minuta (tenant_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por, estado, planilha)
+VALUES (@tenant_id, 'planilha', @nome_arquivo, @mime, @tamanho, @sha256, @criado_por, 'pronto', @planilha)
+ON CONFLICT (tenant_id, criado_por, sha256) WHERE tipo = 'planilha' DO UPDATE SET sha256 = EXCLUDED.sha256
+RETURNING id, nome_arquivo, planilha, criado_em;
+
+-- name: AcharPlanilha :one
+-- Só a do próprio usuário: a de outro usuário não aparece (404).
+SELECT id, nome_arquivo, planilha, criado_em FROM arquivos_minuta
+WHERE tenant_id = @tenant_id AND id = @id AND tipo = 'planilha' AND criado_por = @criado_por;
+
+-- name: AcharPlanilhaDoLote :one
+-- A planilha de um lote de mala direta, para quem vê o lote (o lote é do escritório).
+SELECT a.id, a.nome_arquivo, a.planilha, a.criado_em FROM lotes_minuta l
+JOIN arquivos_minuta a ON a.tenant_id = l.tenant_id AND a.id = l.planilha_id
+WHERE l.tenant_id = @tenant_id AND l.id = @lote_id;
+
+-- name: MarcarExportada :execrows
+-- Primeiro .docx ou PDF baixado; os seguintes não mudam a data.
+UPDATE minutas SET exportada_em = now() WHERE tenant_id = @tenant_id AND id = @id AND exportada_em IS NULL;
+
+-- name: PainelUso :many
+-- Uso do MinutoNM por pessoa em [inicio, fim) (o back calcula o mês em America/Sao_Paulo); usuario_id nulo = todos.
+-- Minutas, chats, análises e descartadas pelas criadas no período; exportadas pela exportada_em; revisões pela criação.
+-- O custo das mensagens do chat já está somado na minuta: o da minuta entra sem ele e cada mensagem entra no mês em que
+-- nasceu, com o dono da minuta. Tempo: da criação à versão 1, só das minutas (modo minuta) com versão 1; o back divide
+-- tempo_soma_seg por tempo_minutas. O nome vem do usuario.Nomes. Do maior custo para o menor.
+WITH partes AS (
+    SELECT m.criada_por AS usuario_id, (m.modo = 'minuta')::integer AS minutas, (m.modo = 'chat')::integer AS chats,
+        (m.modo = 'analise')::integer AS analises, (m.estado = 'descartada')::integer AS descartadas, 0 AS exportadas,
+        0 AS revisoes, m.custo_centavos - coalesce(conv.custo, 0) AS custo,
+        CASE WHEN m.modo = 'minuta' THEN extract(epoch FROM v.criada_em - m.criada_em) END AS segundos
+    FROM minutas m
+    LEFT JOIN versoes_minuta v ON v.tenant_id = m.tenant_id AND v.minuta_id = m.id AND v.numero = 1
+    LEFT JOIN LATERAL (
+        SELECT sum(mc.custo_centavos) AS custo FROM conversas_minuta c
+        JOIN mensagens_conversa_minuta mc ON mc.tenant_id = c.tenant_id AND mc.conversa_id = c.id
+        WHERE c.tenant_id = m.tenant_id AND c.minuta_id = m.id
+    ) conv ON true
+    WHERE m.tenant_id = @tenant_id AND m.criada_em >= @inicio AND m.criada_em < @fim AND m.criada_por IS NOT NULL
+      AND (sqlc.narg(usuario_id)::uuid IS NULL OR m.criada_por = sqlc.narg(usuario_id))
+    UNION ALL
+    SELECT m.criada_por, 0, 0, 0, 0, 1, 0, 0, NULL FROM minutas m
+    WHERE m.tenant_id = @tenant_id AND m.exportada_em >= @inicio AND m.exportada_em < @fim AND m.criada_por IS NOT NULL
+      AND (sqlc.narg(usuario_id)::uuid IS NULL OR m.criada_por = sqlc.narg(usuario_id))
+    UNION ALL
+    SELECT m.criada_por, 0, 0, 0, 0, 0, 0, mc.custo_centavos, NULL FROM mensagens_conversa_minuta mc
+    JOIN conversas_minuta c ON c.tenant_id = mc.tenant_id AND c.id = mc.conversa_id
+    JOIN minutas m ON m.tenant_id = c.tenant_id AND m.id = c.minuta_id
+    WHERE mc.tenant_id = @tenant_id AND mc.criada_em >= @inicio AND mc.criada_em < @fim AND m.criada_por IS NOT NULL
+      AND (sqlc.narg(usuario_id)::uuid IS NULL OR m.criada_por = sqlc.narg(usuario_id))
+    UNION ALL
+    SELECT r.criado_por, 0, 0, 0, 0, 0, 1, r.custo_centavos, NULL FROM revisoes_peca r
+    WHERE r.tenant_id = @tenant_id AND r.criado_em >= @inicio AND r.criado_em < @fim
+      AND (sqlc.narg(usuario_id)::uuid IS NULL OR r.criado_por = sqlc.narg(usuario_id))
+)
+SELECT usuario_id::uuid AS usuario_id, sum(minutas)::integer AS minutas, sum(chats)::integer AS chats,
+    sum(analises)::integer AS analises, sum(descartadas)::integer AS descartadas, sum(exportadas)::integer AS exportadas,
+    sum(revisoes)::integer AS revisoes, sum(custo)::numeric AS custo_centavos,
+    coalesce(sum(segundos), 0)::bigint AS tempo_soma_seg, count(segundos)::integer AS tempo_minutas
+FROM partes
+GROUP BY usuario_id
+ORDER BY sum(custo) DESC, usuario_id;

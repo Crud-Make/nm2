@@ -37,7 +37,7 @@ func prepararLote(t *testing.T) (*db.Queries, escritorio, escritorio, pgtype.UUI
 func criarLote(t *testing.T, q *db.Queries, a escritorio, outro pgtype.UUID) (db.CriarLoteRow, db.CriarMinutaRow) {
 	t.Helper()
 	ctx := t.Context()
-	l, err := q.CriarLote(ctx, db.CriarLoteParams{TenantID: a.tenant, Titulo: "Lote", ContatoIds: []pgtype.UUID{a.contato, outro},
+	l, err := q.CriarLote(ctx, db.CriarLoteParams{TenantID: a.tenant, Tipo: "minuta", Titulo: "Lote", ContatoIds: []pgtype.UUID{a.contato, outro},
 		ChaveIdempotencia: uuid(10), CriadoPor: a.usuario})
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestLoteIdempotente(t *testing.T) {
 	q, a, _, outro, _ := prepararLote(t)
 	ctx := t.Context()
 	l, _ := criarLote(t, q, a, outro)
-	if deNovo, err := q.CriarLote(ctx, db.CriarLoteParams{TenantID: a.tenant, Titulo: "Lote", ContatoIds: []pgtype.UUID{a.contato, outro},
+	if deNovo, err := q.CriarLote(ctx, db.CriarLoteParams{TenantID: a.tenant, Tipo: "minuta", Titulo: "Lote", ContatoIds: []pgtype.UUID{a.contato, outro},
 		ChaveIdempotencia: uuid(10), CriadoPor: a.usuario}); err != nil || deNovo.Criado || deNovo.ID != l.ID {
 		t.Fatalf("mesma chave devolve o mesmo lote: %+v %v", deNovo, err)
 	}
