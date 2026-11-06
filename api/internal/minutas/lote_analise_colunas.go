@@ -28,7 +28,7 @@ func perguntasColunas(perguntas []string) string {
 
 // separarColunas tira do texto da IA o último bloco {"colunas": {...}} e devolve o texto sem ele e as respostas por
 // coluna: chave comparada com a pergunta tarjada (ou a coluna) sem maiúscula, marcadores desfeitos, cortada em 500;
-// coluna sem resposta (ou bloco que não abre) fica vazia.
+// coluna sem resposta fica vazia; o bloco que não decodifica (truncado) sai do texto mesmo assim, com os valores vazios.
 func separarColunas(texto string, colunas, perguntas []string, devolver func(string) string) (string, map[string]string) {
 	valores := make(map[string]string, len(colunas))
 	for _, c := range colunas {
@@ -43,7 +43,7 @@ func separarColunas(texto string, colunas, perguntas []string, devolver func(str
 		Colunas map[string]any `json:"colunas"`
 	}
 	if json.NewDecoder(strings.NewReader(texto[inicio:])).Decode(&bloco) != nil {
-		return texto, valores
+		return semCerca(texto[:inicio]), valores // bloco truncado: sai do texto mesmo assim, sem valores
 	}
 	for i, c := range colunas {
 		valores[c] = cortarRunas(strings.TrimSpace(devolver(respostaDe(bloco.Colunas, perguntas[i], c))), maxRespostaColuna)

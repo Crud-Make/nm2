@@ -24,8 +24,8 @@ const bomUTF8 = "\ufeff"
 var situacaoLinha = map[string]string{EstadoGerando: "Gerando", EstadoPronta: "Pronta", EstadoFalhou: "Falhou"}
 
 // ExportarPlanilhaLote exporta a tabela da análise em lote em CSV: Contato;<colunas>;Situação (decisão 024).
-func (m *Modulo) ExportarPlanilhaLote(ctx context.Context, tenant, id pgtype.UUID) ([]byte, error) {
-	l, err := m.VerLote(ctx, tenant, id)
+func (m *Modulo) ExportarPlanilhaLote(ctx context.Context, q Quem, id pgtype.UUID) ([]byte, error) {
+	l, err := m.VerLote(ctx, q, id)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +52,7 @@ func planilhaCSV(colunas []string, linhas []LinhaLote) ([]byte, error) {
 			registro = append(registro, l.Valores[c])
 		}
 		situacao := situacaoLinha[l.Estado]
-		if l.Estado == EstadoFalhou && l.Motivo != "" {
+		if l.Motivo != "" && (l.Estado == EstadoFalhou || l.Motivo == motivoSigilosa) {
 			situacao += ": " + l.Motivo
 		}
 		if err := w.Write(protegerCelulas(append(registro, situacao))); err != nil {
@@ -81,7 +81,7 @@ func (m *Modulo) planilhaLoteHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	csv, err := m.ExportarPlanilhaLote(r.Context(), identidade(r).TenantID, id)
+	csv, err := m.ExportarPlanilhaLote(r.Context(), quemDe(r), id)
 	switch {
 	case errors.Is(err, ErrNaoEncontrada):
 		sessao.Problema(w, http.StatusNotFound, "lote nao encontrado")

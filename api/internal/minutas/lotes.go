@@ -113,7 +113,7 @@ func (m *Modulo) pedirLoteMinuta(ctx context.Context, p PedidoLote) (Lote, error
 	if lote.Criado {
 		slog.InfoContext(ctx, string(EventoLotePedido), "tenant_id", p.TenantID.String(), "lote_id", lote.ID.String(), "contatos", len(p.ContatoIDs))
 	}
-	return m.VerLote(ctx, p.TenantID, lote.ID)
+	return m.VerLote(ctx, Quem{TenantID: p.TenantID, UsuarioID: p.CriadoPor}, lote.ID)
 }
 
 // conferirLote barra antes de gravar: limites (422), contato ou modelo fora do tenant (404), modelo não pronto (409).
@@ -165,13 +165,14 @@ func (m *Modulo) criarDoLote(ctx context.Context, tx pgx.Tx, tenant, lote, conta
 
 // AprovarMolde só anda com o molde pronta (senão ErrEstado): cria e agenda as minutas dos demais contatos.
 // Repetir com o lote já gerando devolve o lote sem criar nada.
-func (m *Modulo) AprovarMolde(ctx context.Context, tenant, id pgtype.UUID) (Lote, error) {
+func (m *Modulo) AprovarMolde(ctx context.Context, quem Quem, id pgtype.UUID) (Lote, error) {
+	tenant := quem.TenantID
 	l, err := m.acharLote(ctx, tenant, id)
 	if err != nil {
 		return Lote{}, err
 	}
 	if l.Estado != LoteAguardandoMolde {
-		return m.VerLote(ctx, tenant, id)
+		return m.VerLote(ctx, quem, id)
 	}
 	var novas []pgtype.UUID
 	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
@@ -196,14 +197,14 @@ func (m *Modulo) AprovarMolde(ctx context.Context, tenant, id pgtype.UUID) (Lote
 	if errors.Is(err, ErrEstado) {
 		// Quem aprovou junto já passou o lote para gerando: o mesmo resultado; senão o molde não está pronta.
 		if atual, errAchar := m.acharLote(ctx, tenant, id); errAchar == nil && atual.Estado != LoteAguardandoMolde {
-			return m.VerLote(ctx, tenant, id)
+			return m.VerLote(ctx, quem, id)
 		}
 	}
 	if err != nil {
 		return Lote{}, err
 	}
 	slog.InfoContext(ctx, string(EventoMoldeAprovado), "tenant_id", tenant.String(), "lote_id", id.String(), "minutas", len(novas))
-	return m.VerLote(ctx, tenant, id)
+	return m.VerLote(ctx, quem, id)
 }
 
 func (m *Modulo) acharLote(ctx context.Context, tenant, id pgtype.UUID) (db.LoteMinuta, error) {

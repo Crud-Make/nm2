@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -58,14 +59,18 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/perfis-escrita/{id}", Handler: proteger(120, m.verPerfilHTTP)},
 		{Metodo: http.MethodPut, Caminho: "/v1/perfis-escrita/{id}", Handler: limitarCorpo(corpoMaxPerfil, proteger(30, m.editarPerfilHTTP))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/perfis-escrita/{id}", Handler: proteger(30, m.apagarPerfilHTTP)},
+	}
+	return slices.Concat(rotas, m.rotasLotes(proteger), m.rotasEditor(v), m.rotasMalaDireta(v), m.rotasPromptsPDF(proteger))
+}
+
+// rotasLotes: o lote de minutas e a análise em lote (a mala direta tem as próprias).
+func (m *Modulo) rotasLotes(proteger func(int, http.HandlerFunc) http.HandlerFunc) []rota.Rota {
+	return []rota.Rota{
 		{Metodo: http.MethodPost, Caminho: "/v1/lotes", Handler: limitarCorpo(corpoMaxPedir, proteger(5, m.pedirLoteHTTP))},
 		{Metodo: http.MethodGet, Caminho: "/v1/lotes/{id}", Handler: proteger(120, m.verLoteHTTP)},
 		{Metodo: http.MethodGet, Caminho: "/v1/lotes/{id}/planilha", Handler: proteger(30, m.planilhaLoteHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/lotes/{id}/aprovar-molde", Handler: proteger(30, m.aprovarMoldeHTTP)},
 	}
-	rotas = append(rotas, m.rotasEditor(v)...)
-	rotas = append(rotas, m.rotasMalaDireta(v)...)
-	return append(rotas, m.rotasPromptsPDF(proteger)...)
 }
 
 // limitarCorpo recusa com 413 o corpo declarado grande antes da sessão; o MaxBytesReader pega o que mente no tamanho.

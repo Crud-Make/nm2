@@ -12,6 +12,9 @@ import (
 // motivoDescartada é a linha da Análise que o advogado descartou: o contrato só tem gerando, pronta, falhou e erro.
 const motivoDescartada = "a análise foi descartada"
 
+// motivoSigilosa é a linha da Análise sigilosa que quem pede não vê (a mesma regra do GET /v1/minutas/{id}).
+const motivoSigilosa = "análise sigilosa"
+
 // LinhaLote é o schema LinhaLote do contrato: na análise, um contato; na mala direta, uma linha da planilha.
 type LinhaLote struct {
 	Numero      int               `json:"numero"`
@@ -24,8 +27,8 @@ type LinhaLote struct {
 }
 
 // linhasAnalise monta uma linha por Análise (na ordem do pedido): o número é a posição do contato, os valores as
-// respostas gravadas (coluna sem resposta, ou ainda gerando, fica vazia).
-func linhasAnalise(colunas []string, contatos []pgtype.UUID, linhas []db.Minuta, minutas []Minuta) []LinhaLote {
+// respostas gravadas (coluna sem resposta, ou ainda gerando, fica vazia); a sigilosa que q não vê sai sem valores.
+func linhasAnalise(q Quem, colunas []string, contatos []pgtype.UUID, linhas []db.Minuta, minutas []Minuta) []LinhaLote {
 	out := make([]LinhaLote, 0, len(linhas))
 	for i, l := range linhas {
 		mi := minutas[i]
@@ -35,6 +38,9 @@ func linhasAnalise(colunas []string, contatos []pgtype.UUID, linhas []db.Minuta,
 		}
 		if linha.Estado == EstadoDescartada {
 			linha.Estado, linha.Motivo = EstadoFalhou, motivoDescartada
+		}
+		if !q.ve(l) {
+			linha.Motivo, linha.Valores = motivoSigilosa, valoresGravados(colunas, nil)
 		}
 		out = append(out, linha)
 	}

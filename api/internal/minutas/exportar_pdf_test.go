@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Decisão 023: o PDF sai do mesmo .docx, com o rodapé "Página N de M" em cada página, e publica o evento com o formato.
@@ -69,5 +71,32 @@ func TestAmbienteSofficeSoPathEHome(t *testing.T) {
 	env := ambienteSoffice("/tmp/x")
 	if len(env) != 2 || !strings.HasPrefix(env[0], "PATH=") || env[1] != "HOME=/tmp/x" {
 		t.Errorf("ambiente do soffice = %v", env)
+	}
+}
+
+// O PDF também marca exportada_em, na mesma transação do evento (sem o soffice, direto no registrarExportacao).
+func TestRegistrarExportacaoPDFMarcaExportada(t *testing.T) {
+	e := novoAmbiente(t, redacao("Minuta")...)
+	m := e.pedir(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e9103")
+	e.gerar(t, m.ID)
+	q := Quem{TenantID: e.a.tenant, UsuarioID: e.a.usuario}
+	var id pgtype.UUID
+	_ = id.Scan(m.ID)
+	mi, err := e.m.Ver(t.Context(), q, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.registrarExportacao(t.Context(), e.a.tenant, id, mi, formatoPDF, false); err != nil {
+		t.Fatal(err)
+	}
+	var marcada bool
+	if err := e.pool.QueryRow(t.Context(), "SELECT exportada_em IS NOT NULL FROM minutas WHERE id = $1", m.ID).Scan(&marcada); err != nil {
+		t.Fatal(err)
+	}
+	if !marcada {
+		t.Error("o PDF não marcou exportada_em")
+	}
+	if n := e.eventos(t, "minuta.exportada.v1", m.ID+":v1:pdf"); n != 1 {
+		t.Errorf("minuta.exportada.v1 do pdf = %d, quero 1", n)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -54,7 +55,7 @@ func (m *Modulo) pedirLoteAnalise(ctx context.Context, p PedidoLote) (Lote, erro
 		slog.InfoContext(ctx, string(EventoLotePedido), "tenant_id", p.TenantID.String(), "lote_id", lote.ID.String(),
 			"tipo", TipoLoteAnalise, "contatos", len(p.ContatoIDs), "colunas", len(p.Colunas))
 	}
-	return m.VerLote(ctx, p.TenantID, lote.ID)
+	return m.VerLote(ctx, Quem{TenantID: p.TenantID, UsuarioID: p.CriadoPor}, lote.ID)
 }
 
 // conferirLoteAnalise: contatos, colunas, instrução, planejamento, modelo ou planilha fora do pedido (422); contato
@@ -79,7 +80,8 @@ func (m *Modulo) conferirLoteAnalise(ctx context.Context, p PedidoLote) error {
 	return nil
 }
 
-// colunasValidas: 1 a 10, cada uma com 1 a 40 caracteres sem espaço nas pontas, sem repetir (ignorando maiúscula).
+// colunasValidas: 1 a 10, cada uma com 1 a 40 caracteres sem espaço nas pontas nem caractere de controle, sem repetir
+// (ignorando maiúscula).
 func colunasValidas(colunas []string) bool {
 	if len(colunas) < 1 || len(colunas) > maxColunasAnalise {
 		return false
@@ -88,7 +90,7 @@ func colunasValidas(colunas []string) bool {
 	for _, c := range colunas {
 		n := utf8.RuneCountInString(c)
 		chave := strings.ToLower(c)
-		if c != strings.TrimSpace(c) || n < 1 || n > maxNomeColuna || vistas[chave] {
+		if c != strings.TrimSpace(c) || n < 1 || n > maxNomeColuna || vistas[chave] || strings.ContainsFunc(c, unicode.IsControl) {
 			return false
 		}
 		vistas[chave] = true

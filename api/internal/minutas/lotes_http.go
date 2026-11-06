@@ -77,7 +77,7 @@ func (m *Modulo) verLoteHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	lote, err := m.VerLote(r.Context(), identidade(r).TenantID, id)
+	lote, err := m.VerLote(r.Context(), quemDe(r), id)
 	m.responderLote(w, r, http.StatusOK, lote, err)
 }
 
@@ -86,7 +86,7 @@ func (m *Modulo) aprovarMoldeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	lote, err := m.AprovarMolde(r.Context(), identidade(r).TenantID, id)
+	lote, err := m.AprovarMolde(r.Context(), quemDe(r), id)
 	m.responderLote(w, r, http.StatusAccepted, lote, err)
 }
 

@@ -11,8 +11,10 @@ import (
 )
 
 // VerLote devolve o lote com as minutas (sem conteúdo; o molde primeiro, na análise na ordem do pedido) e, na análise
-// e na mala direta, as linhas; de outro tenant dá ErrNaoEncontrada.
-func (m *Modulo) VerLote(ctx context.Context, tenant, id pgtype.UUID) (Lote, error) {
+// e na mala direta, as linhas; de outro tenant dá ErrNaoEncontrada. Na análise, os valores da minuta sigilosa que quem
+// pede não vê saem vazios.
+func (m *Modulo) VerLote(ctx context.Context, q Quem, id pgtype.UUID) (Lote, error) {
+	tenant := q.TenantID
 	l, err := m.acharLote(ctx, tenant, id)
 	if err != nil {
 		return Lote{}, err
@@ -40,7 +42,7 @@ func (m *Modulo) VerLote(ctx context.Context, tenant, id pgtype.UUID) (Lote, err
 	}
 	switch l.Tipo {
 	case TipoLoteAnalise:
-		saida.Colunas, saida.Linhas = l.Colunas, linhasAnalise(l.Colunas, l.ContatoIds, linhas, saida.Minutas)
+		saida.Colunas, saida.Linhas = l.Colunas, linhasAnalise(q, l.Colunas, l.ContatoIds, linhas, saida.Minutas)
 	case TipoLoteMalaDireta:
 		if err := m.completarLoteMalaDireta(ctx, l, &saida); err != nil {
 			return Lote{}, err

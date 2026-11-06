@@ -18,11 +18,17 @@ interface Resultado {
   response: Response;
 }
 
-// o nome vem do Content-Disposition; sem ele, o nome padrão da tela
-function nomeDaResposta(response: Response, padrao: string): string {
+// o nome vem do Content-Disposition; sem ele (ou com o filename* mal codificado), o nome padrão da tela
+export function nomeDaResposta(response: Response, padrao: string): string {
   const cabecalho = response.headers.get("Content-Disposition") ?? "";
   const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(cabecalho)?.[1];
-  if (utf8 !== undefined) return decodeURIComponent(utf8);
+  if (utf8 !== undefined) {
+    try {
+      return decodeURIComponent(utf8);
+    } catch {
+      return padrao;
+    }
+  }
   return /filename="?([^";]+)"?/i.exec(cabecalho)?.[1] ?? padrao;
 }
 

@@ -78,7 +78,7 @@ func (m *Modulo) PedirLoteMalaDireta(ctx context.Context, p PedidoMalaDireta) (L
 		slog.InfoContext(ctx, string(EventoLotePedido), "tenant_id", p.TenantID.String(), "lote_id", lote.ID.String(),
 			"tipo", TipoLoteMalaDireta, "linhas", len(linhas), "com_erro", contarErros(linhas))
 	}
-	return m.VerLote(ctx, p.TenantID, lote.ID)
+	return m.VerLote(ctx, Quem{TenantID: p.TenantID, UsuarioID: p.CriadoPor}, lote.ID)
 }
 
 // planejarMala confere o modelo (.docx do tenant) e a planilha (do próprio usuário) e calcula as linhas.

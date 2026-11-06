@@ -113,6 +113,8 @@ func TestLoteAnaliseValidacao(t *testing.T) {
 		"onze colunas":      {"colunas": onze},
 		"coluna repetida":   {"colunas": []string{"Risco", "risco"}},
 		"coluna longa":      {"colunas": []string{strings.Repeat("a", 41)}},
+		"coluna com quebra": {"colunas": []string{"Ris\nco"}},
+		"coluna com tab":    {"colunas": []string{"Ris\tco"}},
 		"sem instrucao":     {"instrucao": "  "},
 		"planejada":         {"planejamento": PlanejamentoPlanejada},
 		"colunas na minuta": {"tipo": TipoLoteMinuta},
@@ -128,6 +130,10 @@ func TestLoteAnaliseValidacao(t *testing.T) {
 		if _, err := e.m.PedirLote(t.Context(), p); !ok || !errors.Is(err, ErrPedidoInvalido) {
 			t.Errorf("%s = %v", nome, err)
 		}
+	}
+	controle := corpoLoteAnalise("0192b6a0-7c1e-7e4f-9a55-3b9d1f2e9a07", dois, map[string]any{"colunas": []string{"Ris\nco"}})
+	if r := e.chamar(t, "POST", "/v1/lotes", "sessao-a", controle); r.Code != http.StatusUnprocessableEntity {
+		t.Errorf("coluna com quebra de linha = %d", r.Code)
 	}
 	um := corpoLoteAnalise("0192b6a0-7c1e-7e4f-9a55-3b9d1f2e9a03", []pgtype.UUID{e.a.contato}, nil)
 	if r := e.chamar(t, "POST", "/v1/lotes", "sessao-a", um); r.Code != http.StatusUnprocessableEntity {
@@ -183,7 +189,7 @@ func TestSepararColunas(t *testing.T) {
 		t.Errorf("separar = %q %+v", texto, v)
 	}
 	texto, v = separarColunas("# A\n\n{\"colunas\": {quebrado", colunas, colunas, devolver)
-	if texto != "# A\n\n{\"colunas\": {quebrado" || v["Risco"] != "" || len(v) != 2 {
+	if texto != "# A" || v["Risco"] != "" || len(v) != 2 {
 		t.Errorf("bloco quebrado = %q %+v", texto, v)
 	}
 	if c := protegerCelulas([]string{"-1", "+a", "@b", "\tc", "ok", ""}); strings.Join(c, "|") != "'-1|'+a|'@b|'\tc|ok|" {
