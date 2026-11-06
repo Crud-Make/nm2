@@ -164,6 +164,7 @@ func conferirRecusas(t *testing.T, casos map[string]string) {
 	bc.arq.link = novoBaixadorLink(soLoopback)
 	s := site(t, map[string]http.HandlerFunc{
 		"/vazia":  responde("text/html", `<html><body><nav>Só menu</nav></body></html>`),
+		"/titulo": responde("text/html", `<title>a&#1;b</title><p>texto</p>`),
 		"/imagem": responde("image/png", "\x89PNG\r\n\x1a\n"),
 		"/falso":  responde("application/pdf", "<html>não é pdf</html>"),
 		"/grande": responde("text/html", strings.Repeat("a", maximoLink+1)),
@@ -181,7 +182,8 @@ func conferirRecusas(t *testing.T, casos map[string]string) {
 }
 
 func TestDocumentos_LinkSemTextoOuTipoErrado422(t *testing.T) {
-	conferirRecusas(t, map[string]string{"/vazia": "Página sem texto", "/imagem": "Tipo de link não aceito", "/falso": "Tipo de link não aceito"})
+	conferirRecusas(t, map[string]string{"/vazia": "Página sem texto", "/imagem": "Tipo de link não aceito", "/falso": "Tipo de link não aceito",
+		"/titulo": "Título inválido"})
 }
 
 func TestDocumentos_LinkGrandeForaDoArOuInterno422(t *testing.T) {

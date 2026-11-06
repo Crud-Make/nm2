@@ -50,15 +50,14 @@ func (a *Arquivos) guardarTextoPronto(ctx context.Context, quem sessao.Identidad
 		return db.ArquivoMinuta{}, err
 	}
 	var arq db.ArquivoMinuta
+	var fixado bool
 	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		if arq, err = q.CriarArquivo(ctx, paramsDocumento(quem, d, mimeTexto, t)); err != nil {
 			return fmt.Errorf("gravar documento: %w", err)
 		}
-		if !a.disco.existe(arq.TenantID.String(), arq.ID.String()) {
-			if err := a.disco.fixar(t, arq.ID.String()); err != nil {
-				return err
-			}
+		if fixado, err = a.fixarNovo(t, arq); err != nil {
+			return err
 		}
 		if arq.Estado != arqExtraindo {
 			return nil
@@ -69,6 +68,7 @@ func (a *Arquivos) guardarTextoPronto(ctx context.Context, quem sessao.Identidad
 		}
 		return nil
 	})
+	a.desfazerFixado(ctx, fixado, arq, err)
 	a.disco.descartar(t)
 	if violouFK(err) {
 		return db.ArquivoMinuta{}, errContatoAlheio
@@ -96,11 +96,17 @@ func validarTextoColado(titulo, texto string) (string, error) {
 	if strings.TrimSpace(texto) == "" || strings.ContainsRune(texto, 0) {
 		return "", errTextoVazio
 	}
+	if temControle(titulo) {
+		return "", errTituloInvalido
+	}
 	return titulo, nil
 }
 
-// errTextoForaDoTamanho: título de 1 a 160 caracteres e texto até 600 mil.
-var errTextoForaDoTamanho = errors.New("texto fora do tamanho")
+// Recusas do texto colado: título de 1 a 160 caracteres, texto até 600 mil, título sem caractere de controle.
+var (
+	errTextoForaDoTamanho = errors.New("texto fora do tamanho")
+	errTituloInvalido     = errors.New("título com caractere de controle")
+)
 
 // colarTexto é o POST /v1/contatos/{id}/documentos-minuta/texto.
 func (a *Arquivos) colarTexto(w http.ResponseWriter, r *http.Request) {
@@ -120,6 +126,9 @@ func (a *Arquivos) colarTexto(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, errTextoVazio):
 		recusarArquivo(w, "Texto vazio", "cole um texto com conteúdo; só espaços ou caractere nulo não valem")
+		return
+	case errors.Is(err, errTituloInvalido):
+		recusarArquivo(w, "Título inválido", "o título não pode ter caractere de controle")
 		return
 	case err != nil:
 		recusarArquivo(w, "Texto fora do tamanho", "o título vai de 1 a 160 caracteres e o texto até 600 mil")
