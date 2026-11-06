@@ -1289,10 +1289,10 @@ components:
       description: "tipos da 055-C (item 25); Botão vem com a 055-E e Preenchido por IA com a 055-L"
     OpcaoCampo:
       type: object
-      required: [id, nome, cor]
+      required: [nome, cor]
       additionalProperties: false
       properties:
-        id: { type: string, format: uuid, description: "ausente ao criar a opção: o servidor gera; mandar o id mantém a opção (os valores que a usam ficam)" }
+        id: { type: string, format: uuid, description: "a resposta sempre traz; ausente ao criar a opção: o servidor gera; mandar o id mantém a opção (os valores que a usam ficam)" }
         nome: { type: string, minLength: 1, maxLength: 60 }
         cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
     ConfigCampo:
