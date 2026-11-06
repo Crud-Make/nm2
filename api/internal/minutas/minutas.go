@@ -39,6 +39,8 @@ type Modulo struct {
 	modelo   ia.Modelo
 	arquivos *Arquivos
 	fila     *river.Client[pgx.Tx]
+	// lerArtigos lê o acervo de legislação do producao (LigarLegislacao).
+	lerArtigos LeitorArtigos
 }
 
 // New recebe o pool de fora porque o main é o dono do ciclo de vida dele; arquivos lê o timbrado do disco.
@@ -51,38 +53,42 @@ func (m *Modulo) LigarFila(fila *river.Client[pgx.Tx]) { m.fila = fila }
 
 // Minuta é a minuta como sai na API.
 type Minuta struct {
-	ID              string            `json:"id"`
-	ContatoID       string            `json:"contatoId"`
-	ContatoNome     string            `json:"contatoNome,omitempty"`
-	ModeloID        string            `json:"modeloId,omitempty"`
-	Titulo          string            `json:"titulo"`
-	Instrucao       string            `json:"instrucao"`
-	DocumentoIDs    []string          `json:"documentoIds"`
-	Estado          string            `json:"estado"`
-	MotivoFalha     string            `json:"motivoFalha,omitempty"`
-	VersaoAtual     int32             `json:"versaoAtual"`
-	Conteudo        json.RawMessage   `json:"conteudo,omitempty"`
-	TokensEntrada   int32             `json:"tokensEntrada"`
-	TokensSaida     int32             `json:"tokensSaida"`
-	CustoCentavos   float64           `json:"custoCentavos"`
-	CriadaPorAgente bool              `json:"criadaPorAgente"`
-	Etapa           string            `json:"etapa,omitempty"`
-	Estilo          string            `json:"estilo,omitempty"`
-	PerfilID        string            `json:"perfilId,omitempty"`
-	PerfilNome      string            `json:"perfilNome,omitempty"`
-	Habilidades     []HabilidadeUsada `json:"habilidades,omitempty"`
-	LoteID          string            `json:"loteId,omitempty"`
-	Sigilosa        bool              `json:"sigilosa"`
-	Esforco         string            `json:"esforco,omitempty"`
-	Tamanho         string            `json:"tamanho,omitempty"`
-	Planejamento    string            `json:"planejamento,omitempty"`
-	Modo            string            `json:"modo"`
-	Aderencia       string            `json:"aderencia,omitempty"`
-	AlteracoesMolde []AlteracaoMolde  `json:"alteracoesMolde,omitempty"`
-	OrigemID        string            `json:"origemId,omitempty"`
-	RoteiroAprovado *time.Time        `json:"roteiroAprovadoEm,omitempty"`
-	CriadaEm        time.Time         `json:"criadaEm"`
-	AtualizadaEm    time.Time         `json:"atualizadaEm"`
+	ID                      string            `json:"id"`
+	ContatoID               string            `json:"contatoId"`
+	ContatoNome             string            `json:"contatoNome,omitempty"`
+	ModeloID                string            `json:"modeloId,omitempty"`
+	Titulo                  string            `json:"titulo"`
+	Instrucao               string            `json:"instrucao"`
+	DocumentoIDs            []string          `json:"documentoIds"`
+	Estado                  string            `json:"estado"`
+	MotivoFalha             string            `json:"motivoFalha,omitempty"`
+	VersaoAtual             int32             `json:"versaoAtual"`
+	Conteudo                json.RawMessage   `json:"conteudo,omitempty"`
+	TokensEntrada           int32             `json:"tokensEntrada"`
+	TokensSaida             int32             `json:"tokensSaida"`
+	CustoCentavos           float64           `json:"custoCentavos"`
+	CriadaPorAgente         bool              `json:"criadaPorAgente"`
+	Etapa                   string            `json:"etapa,omitempty"`
+	Estilo                  string            `json:"estilo,omitempty"`
+	PerfilID                string            `json:"perfilId,omitempty"`
+	PerfilNome              string            `json:"perfilNome,omitempty"`
+	Habilidades             []HabilidadeUsada `json:"habilidades,omitempty"`
+	LoteID                  string            `json:"loteId,omitempty"`
+	Sigilosa                bool              `json:"sigilosa"`
+	Esforco                 string            `json:"esforco,omitempty"`
+	Tamanho                 string            `json:"tamanho,omitempty"`
+	Planejamento            string            `json:"planejamento,omitempty"`
+	Modo                    string            `json:"modo"`
+	Aderencia               string            `json:"aderencia,omitempty"`
+	AlteracoesMolde         []AlteracaoMolde  `json:"alteracoesMolde,omitempty"`
+	OrigemID                string            `json:"origemId,omitempty"`
+	RoteiroAprovado         *time.Time        `json:"roteiroAprovadoEm,omitempty"`
+	Artigos                 []ArtigoEscolhido `json:"artigos,omitempty"`
+	PesquisaWeb             bool              `json:"pesquisaWeb"`
+	PesquisaWebIndisponivel bool              `json:"pesquisaWebIndisponivel"`
+	Fontes                  []FonteWeb        `json:"fontes,omitempty"`
+	CriadaEm                time.Time         `json:"criadaEm"`
+	AtualizadaEm            time.Time         `json:"atualizadaEm"`
 }
 
 // HabilidadeUsada é a orientação que entrou na geração: do escritório (com id) ou a do modelo.
@@ -122,6 +128,7 @@ func deDB(r db.Minuta) Minuta {
 	if f, err := r.CustoCentavos.Float64Value(); err == nil && f.Valid {
 		m.CustoCentavos = f.Float64
 	}
+	legislacaoDe(&m, r)
 	return m
 }
 

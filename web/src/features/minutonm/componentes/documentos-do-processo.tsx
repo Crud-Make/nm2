@@ -10,9 +10,15 @@ import {
   useSubirDocumento,
   type DocumentoDoProcesso,
 } from "../api/arquivos";
-import { ESTADOS_DO_DOCUMENTO, formatarTamanho, ORIGENS_DO_DOCUMENTO } from "../formatacao";
+import {
+  estadoDoDocumento,
+  formatarDuracao,
+  formatarTamanho,
+  ORIGENS_DO_DOCUMENTO,
+} from "../formatacao";
 import { AdicionarLink } from "./adicionar-link";
 import { ColarTexto } from "./colar-texto";
+import { EnviarMidia } from "./enviar-midia";
 import { EscolherArquivo } from "./escolher-arquivo";
 
 const LIMITE_PROCESSO = 100 * 1024 * 1024;
@@ -26,13 +32,14 @@ export function DocumentosDoProcesso({ contatoId }: { contatoId: string }) {
   );
 }
 
-type Aberto = "texto" | "link" | null;
+type Aberto = "texto" | "link" | "midia" | null;
 const ORIGENS_NOVAS = [
   ["texto", "Colar texto"],
   ["link", "Adicionar link"],
+  ["midia", "Enviar áudio ou vídeo"],
 ] as const;
 
-// além do PDF, o advogado cola um texto ou dá um link (spec 056, itens 15 e 16)
+// além do PDF, o advogado cola um texto, dá um link ou envia áudio ou vídeo (spec 056, itens 15 a 17)
 function SubirDocumento({ contatoId }: { contatoId: string }) {
   const pdf = useSubirPdf(contatoId);
   const [aberto, setAberto] = useState<Aberto>(null);
@@ -64,6 +71,7 @@ function SubirDocumento({ contatoId }: { contatoId: string }) {
       </div>
       {aberto === "texto" && <ColarTexto contatoId={contatoId} aoTerminar={fechar} />}
       {aberto === "link" && <AdicionarLink contatoId={contatoId} aoTerminar={fechar} />}
+      {aberto === "midia" && <EnviarMidia contatoId={contatoId} aoTerminar={fechar} />}
       {pdf.aviso !== null && (
         <p role="alert" className="text-sm text-destructive">
           {pdf.aviso}
@@ -107,7 +115,8 @@ function ListaDosDocumentos({ contatoId }: { contatoId: string }) {
   if (consulta.data.length === 0) {
     return (
       <EstadoVazio titulo="Nenhum documento deste cliente">
-        Suba o PDF do processo, cole um texto ou adicione um link para a minuta usar.
+        Suba o PDF do processo, cole um texto, adicione um link ou envie áudio ou vídeo para a
+        minuta usar.
       </EstadoVazio>
     );
   }
@@ -133,6 +142,7 @@ function LinhaDoDocumento({ documento, contatoId }: PropsDaLinha) {
       <p className="text-sm text-muted-foreground tabular-nums">
         {formatarTamanho(documento.tamanho)}
         {documento.paginas === undefined ? "" : ` · ${documento.paginas} pág.`}
+        {documento.duracaoSeg === undefined ? "" : ` · ${formatarDuracao(documento.duracaoSeg)}`}
       </p>
       <p
         className={cn(
@@ -141,7 +151,7 @@ function LinhaDoDocumento({ documento, contatoId }: PropsDaLinha) {
           documento.estado === "extraindo" && "text-muted-foreground",
         )}
       >
-        {ESTADOS_DO_DOCUMENTO[documento.estado]}
+        {estadoDoDocumento(documento)}
       </p>
       <Sigiloso documento={documento} contatoId={contatoId} />
       {problema && documento.motivo !== undefined && (
@@ -174,7 +184,7 @@ function Identificacao({ documento }: { documento: DocumentoDoProcesso }) {
   );
 }
 
-// segredo de justiça: a minuta que usar este documento (PDF, texto ou link) esconde nomes de terceiros da IA
+// segredo de justiça: a minuta que usar este documento (PDF, texto, link, áudio ou vídeo) esconde nomes de terceiros da IA
 function Sigiloso({ documento, contatoId }: PropsDaLinha) {
   const marcar = useMarcarSigilo(contatoId);
   return (

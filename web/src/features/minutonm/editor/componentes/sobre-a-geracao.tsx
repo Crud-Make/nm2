@@ -1,5 +1,12 @@
-import { modoDe, textoDaAderencia, textoDoEstilo } from "../../formatacao";
+import {
+  modoDe,
+  PESQUISA_WEB_INDISPONIVEL,
+  textoDaAderencia,
+  textoDoEstilo,
+  textoDosArtigos,
+} from "../../formatacao";
 import type { Minuta } from "../api/minuta";
+import { FontesDaWeb } from "./fontes-da-web";
 
 type Etapa = NonNullable<Minuta["etapa"]>;
 
@@ -32,11 +39,24 @@ export function EtapaDaGeracao({ minuta }: { minuta: Pick<Minuta, "modo" | "etap
   );
 }
 
-// o que entrou na geração: estilo ou perfil do advogado, a aderência ao modelo e as orientações aplicadas
+// o que entrou na geração: estilo ou perfil, aderência, orientações, legislação e fontes da web
 export function SobreAGeracao({ minuta }: { minuta: Minuta }) {
+  return (
+    <div className="space-y-1">
+      <OQueEntrou minuta={minuta} />
+      {minuta.pesquisaWebIndisponivel === true && (
+        <p className="text-xs text-atencao">{PESQUISA_WEB_INDISPONIVEL}</p>
+      )}
+      <FontesDaWeb fontes={minuta.fontes ?? []} />
+    </div>
+  );
+}
+
+function OQueEntrou({ minuta }: { minuta: Minuta }) {
   const habilidades = minuta.habilidades ?? [];
   const estilo = textoDoEstilo(minuta);
   const aderencia = textoDaAderencia(minuta);
+  const artigos = textoDosArtigos(minuta);
   return (
     <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-muted-foreground">
       {estilo !== undefined && <span>{estilo}</span>}
@@ -49,6 +69,7 @@ export function SobreAGeracao({ minuta }: { minuta: Minuta }) {
             .join(", ")}
         </span>
       )}
+      {artigos !== undefined && <span>{artigos}</span>}
     </div>
   );
 }

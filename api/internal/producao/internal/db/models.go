@@ -54,24 +54,26 @@ type AnexosCliente struct {
 }
 
 type ArquivoMinuta struct {
-	ID          pgtype.UUID
-	TenantID    pgtype.UUID
-	ContatoID   pgtype.UUID
-	Tipo        string
-	NomeArquivo string
-	Mime        string
-	Tamanho     int64
-	Sha256      string
-	Paginas     int32
-	Texto       string
-	Estado      string
-	Motivo      string
-	CriadoPor   pgtype.UUID
-	CriadoEm    pgtype.Timestamptz
-	Sigiloso    bool
-	Origem      pgtype.Text
-	Titulo      pgtype.Text
-	Url         pgtype.Text
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	ContatoID         pgtype.UUID
+	Tipo              string
+	NomeArquivo       string
+	Mime              string
+	Tamanho           int64
+	Sha256            string
+	Paginas           int32
+	Texto             string
+	Estado            string
+	Motivo            string
+	CriadoPor         pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	Sigiloso          bool
+	Origem            pgtype.Text
+	Titulo            pgtype.Text
+	Url               pgtype.Text
+	DuracaoSeg        pgtype.Int4
+	PartesTranscritas int32
 }
 
 type ArtigoLegislacao struct {
@@ -1052,40 +1054,44 @@ type Midia struct {
 }
 
 type Minuta struct {
-	ID                   pgtype.UUID
-	TenantID             pgtype.UUID
-	ContatoID            pgtype.UUID
-	ModeloID             pgtype.UUID
-	Titulo               string
-	Instrucao            string
-	DocumentoIds         []pgtype.UUID
-	Estado               string
-	MotivoFalha          string
-	ChaveIdempotencia    pgtype.UUID
-	VersaoAtual          int32
-	TokensEntrada        int32
-	TokensSaida          int32
-	CustoCentavos        pgtype.Numeric
-	CriadaPor            pgtype.UUID
-	CriadaEm             pgtype.Timestamptz
-	AtualizadaEm         pgtype.Timestamptz
-	Etapa                pgtype.Text
-	Estilo               pgtype.Text
-	HabilidadeIds        []pgtype.UUID
-	LoteID               pgtype.UUID
-	UsouOrientacaoModelo bool
-	Sigilosa             bool
-	Esforco              string
-	Tamanho              string
-	Planejamento         string
-	Roteiro              []byte
-	RoteiroVersao        int32
-	RoteiroAprovadoEm    pgtype.Timestamptz
-	Modo                 string
-	OrigemID             pgtype.UUID
-	PerfilID             pgtype.UUID
-	Aderencia            string
-	MoldeAlteracoes      []byte
+	ID                      pgtype.UUID
+	TenantID                pgtype.UUID
+	ContatoID               pgtype.UUID
+	ModeloID                pgtype.UUID
+	Titulo                  string
+	Instrucao               string
+	DocumentoIds            []pgtype.UUID
+	Estado                  string
+	MotivoFalha             string
+	ChaveIdempotencia       pgtype.UUID
+	VersaoAtual             int32
+	TokensEntrada           int32
+	TokensSaida             int32
+	CustoCentavos           pgtype.Numeric
+	CriadaPor               pgtype.UUID
+	CriadaEm                pgtype.Timestamptz
+	AtualizadaEm            pgtype.Timestamptz
+	Etapa                   pgtype.Text
+	Estilo                  pgtype.Text
+	HabilidadeIds           []pgtype.UUID
+	LoteID                  pgtype.UUID
+	UsouOrientacaoModelo    bool
+	Sigilosa                bool
+	Esforco                 string
+	Tamanho                 string
+	Planejamento            string
+	Roteiro                 []byte
+	RoteiroVersao           int32
+	RoteiroAprovadoEm       pgtype.Timestamptz
+	Modo                    string
+	OrigemID                pgtype.UUID
+	PerfilID                pgtype.UUID
+	Aderencia               string
+	MoldeAlteracoes         []byte
+	Artigos                 []byte
+	PesquisaWeb             bool
+	PesquisaWebIndisponivel bool
+	Fontes                  []byte
 }
 
 type ModeloProducao struct {

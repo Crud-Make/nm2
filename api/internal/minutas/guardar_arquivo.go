@@ -101,8 +101,12 @@ func (a *Arquivos) guardarTimbrado(ctx context.Context, p db.TrocarTimbradoParam
 var unicoEnquantoNaFila = []rivertype.JobState{rivertype.JobStateAvailable, rivertype.JobStatePending,
 	rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled}
 
+// enfileirarExtracao: áudio e vídeo vão para a transcrição; o resto, para a leitura do PDF ou do .docx.
 func enfileirarExtracao(ctx context.Context, tx pgx.Tx, fila *river.Client[pgx.Tx], arq db.ArquivoMinuta) error {
-	args := ExtrairArgs{TenantID: arq.TenantID.String(), ArquivoID: arq.ID.String()}
+	var args river.JobArgs = ExtrairArgs{TenantID: arq.TenantID.String(), ArquivoID: arq.ID.String()}
+	if arq.Origem.String == origemAudio || arq.Origem.String == origemVideo {
+		args = TranscreverArgs{TenantID: arq.TenantID.String(), ArquivoID: arq.ID.String()}
+	}
 	opts := &river.InsertOpts{UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: unicoEnquantoNaFila}}
 	if _, err := fila.InsertTx(ctx, tx, args, opts); err != nil {
 		return fmt.Errorf("enfileirar extração: %w", err)

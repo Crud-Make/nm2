@@ -2,15 +2,17 @@
 
 -- name: CriarArquivo :one
 -- Mesmo sha256 no mesmo contato e tipo devolve o arquivo que já existe; o que ficou ilegível volta a extraindo
--- (reenviar é tentar ler de novo). origem, titulo e url só no documento do processo e só na linha nova: a repetida
--- fica como nasceu.
+-- (reenviar é tentar ler de novo, e a transcrição recomeça do zero). origem, titulo e url só no documento do processo
+-- e só na linha nova: a repetida fica como nasceu.
 INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por, origem, titulo,
     url)
 VALUES (@tenant_id, sqlc.narg(contato_id), @tipo, @nome_arquivo, @mime, @tamanho, @sha256, @criado_por,
     sqlc.narg(origem), sqlc.narg(titulo), sqlc.narg(url))
 ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo NOT IN ('estilo', 'revisao') DO UPDATE SET
     estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
-    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END
+    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END,
+    texto = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.texto END,
+    partes_transcritas = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 0 ELSE arquivos_minuta.partes_transcritas END
 RETURNING *;
 
 -- name: TrocarTimbrado :one
@@ -29,13 +31,29 @@ SELECT * FROM arquivos_minuta WHERE tenant_id = @tenant_id AND tipo = 'timbrado'
 SELECT * FROM arquivos_minuta WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: MarcarExtracao :one
--- Só sai de extraindo uma vez: o job repetido não sobrescreve.
+-- Só sai de extraindo uma vez: o job repetido não sobrescreve. Serve à extração do PDF e à transcrição do áudio e do
+-- vídeo (pronto com o texto e paginas = 0; ilegivel com o motivo).
 UPDATE arquivos_minuta SET estado = @estado, texto = @texto, paginas = @paginas, motivo = @motivo
 WHERE tenant_id = @tenant_id AND id = @id AND estado = 'extraindo'
 RETURNING *;
 
+-- name: GravarDuracao :one
+-- A duração que o ffprobe leu, antes de transcrever; só no áudio ou vídeo ainda em extraindo (o job repetido regrava a
+-- mesma). Sem linha: não achou ou já terminou.
+UPDATE arquivos_minuta SET duracao_seg = @duracao_seg
+WHERE tenant_id = @tenant_id AND id = @id AND origem IN ('audio', 'video') AND estado = 'extraindo'
+RETURNING *;
+
+-- name: GravarParteTranscrita :one
+-- Depois de cada parte de 10 min: o texto parcial acumulado e quantas partes já foram feitas, para o job repetido
+-- retomar dali (lê com AcharArquivo). Só no áudio ou vídeo em extraindo; sem linha: não achou ou já terminou.
+UPDATE arquivos_minuta SET texto = @texto, partes_transcritas = @partes_transcritas
+WHERE tenant_id = @tenant_id AND id = @id AND origem IN ('audio', 'video') AND estado = 'extraindo'
+RETURNING *;
+
 -- name: ListarDocumentosContato :many
-SELECT id, nome_arquivo, mime, tamanho, paginas, estado, motivo, sigiloso, criado_por, criado_em, origem, titulo, url
+SELECT id, nome_arquivo, mime, tamanho, paginas, estado, motivo, sigiloso, criado_por, criado_em, origem, titulo, url,
+    duracao_seg
 FROM arquivos_minuta
 WHERE tenant_id = @tenant_id AND contato_id = @contato_id AND tipo = 'processo'
 ORDER BY criado_em DESC, id DESC;
@@ -73,16 +91,18 @@ UPDATE modelos_peca SET ativo = false WHERE tenant_id = @tenant_id AND id = @id 
 -- sigilosa: pedida pelo advogado ou, sozinha, quando algum documento escolhido é sigiloso.
 -- Chat nasce pronta, sem versão (a conversa não tem documento); os outros modos nascem gerando.
 -- Perfil apagado entre a conferência e o INSERT: 23503 em minutas_perfil_fk.
+-- artigos: a lista {norma, numero} que o back já conferiu no acervo, ou nulo sem legislação escolhida.
 WITH docs AS (
     SELECT a.sigiloso FROM arquivos_minuta a
     WHERE a.tenant_id = @tenant_id AND a.id = ANY(@documento_ids::uuid[])
     FOR SHARE
 ), resumo AS (SELECT count(*) AS achados, coalesce(bool_or(sigiloso), false) AS algum_sigiloso FROM docs)
 INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por,
-    lote_id, sigilosa, esforco, tamanho, planejamento, modo, origem_id, perfil_id, aderencia, estado)
+    lote_id, sigilosa, esforco, tamanho, planejamento, modo, origem_id, perfil_id, aderencia, artigos, pesquisa_web, estado)
 SELECT @tenant_id, @contato_id, sqlc.narg(modelo_id), @titulo, @instrucao, @documento_ids::uuid[], @chave_idempotencia,
     sqlc.narg(criada_por), sqlc.narg(lote_id), @sigilosa::boolean OR resumo.algum_sigiloso, @esforco, @tamanho, @planejamento,
-    @modo, sqlc.narg(origem_id), sqlc.narg(perfil_id), @aderencia, CASE WHEN @modo = 'chat' THEN 'pronta' ELSE 'gerando' END
+    @modo, sqlc.narg(origem_id), sqlc.narg(perfil_id), @aderencia, sqlc.narg(artigos),
+    @pesquisa_web, CASE WHEN @modo = 'chat' THEN 'pronta' ELSE 'gerando' END
 FROM resumo
 WHERE resumo.achados = (SELECT count(DISTINCT d) FROM unnest(@documento_ids::uuid[]) AS d)
 ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
@@ -125,6 +145,13 @@ RETURNING versao_atual;
 -- molde ou não estava gerando (o job rodou de novo ou a minuta foi descartada).
 UPDATE minutas SET molde_alteracoes = @molde_alteracoes, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando' AND aderencia = 'molde';
+
+-- name: GravarPesquisaWeb :execrows
+-- Pesquisa web: as fontes citadas pela redação (lista {url, titulo, trecho}, sem url repetida) e se a busca ficou
+-- indisponível, na mesma transação e antes de ConcluirMinuta. Sem linha: não pediu pesquisa web ou não estava gerando
+-- (o job rodou de novo ou a minuta foi descartada).
+UPDATE minutas SET fontes = sqlc.narg(fontes), pesquisa_web_indisponivel = @pesquisa_web_indisponivel, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando' AND pesquisa_web;
 
 -- name: GravarRoteiro :one
 -- Planejada, depois de fatos e estrutura: gerando -> aguardando_roteiro com o roteiro na versão 1 e o uso das etapas até

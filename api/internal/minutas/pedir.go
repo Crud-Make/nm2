@@ -53,8 +53,10 @@ type Pedido struct {
 	Planejamento string
 	Modo         string
 	OrigemID     pgtype.UUID
-	PerfilID     pgtype.UUID // só minuta ou análise, do próprio advogado (spec 056, item 11)
-	Aderencia    string      // flexivel, rigoroso ou molde (spec 056, item 13); vazio vira rigoroso
+	PerfilID     pgtype.UUID       // só minuta ou análise, do próprio advogado (spec 056, item 11)
+	Aderencia    string            // flexivel, rigoroso ou molde (spec 056, item 13); vazio vira rigoroso
+	Artigos      []ArtigoEscolhido // do acervo de legislação (spec 056, item 18)
+	PesquisaWeb  bool              // só minuta e análise, fora do Molde (spec 056, item 19)
 }
 
 // Pedir grava a minuta e, na mesma transação, agenda a geração (minuta, análise) ou abre a conversa (chat); a mesma
@@ -66,6 +68,9 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 	}
 	p.Modo, p.Esforco, p.Tamanho, p.Planejamento = modo, o.esforco, o.tamanho, o.planejamento
 	p.Aderencia = aderenciaComPadrao(p.Aderencia)
+	if err := legislacaoValida(p, modo); err != nil {
+		return Minuta{}, err
+	}
 	if ja, achou, err := m.jaPedida(ctx, p); achou || err != nil {
 		return ja, err
 	}
@@ -77,7 +82,10 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 	if err != nil {
 		return Minuta{}, err
 	}
-	criada, err := m.gravarPedido(ctx, p)
+	if _, err := m.conferirArtigos(ctx, p.Artigos); err != nil {
+		return Minuta{}, err
+	}
+	criada, err := m.gravarPedido(ctx, p, artigosJSON(p.Artigos))
 	if err != nil {
 		return Minuta{}, err
 	}
@@ -91,7 +99,7 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 }
 
 // gravarPedido cria a minuta e começa o modo dela na mesma transação: ou os dois, ou nenhum.
-func (m *Modulo) gravarPedido(ctx context.Context, p Pedido) (db.CriarMinutaRow, error) {
+func (m *Modulo) gravarPedido(ctx context.Context, p Pedido, artigos []byte) (db.CriarMinutaRow, error) {
 	var criada db.CriarMinutaRow
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		var err error
@@ -99,6 +107,7 @@ func (m *Modulo) gravarPedido(ctx context.Context, p Pedido) (db.CriarMinutaRow,
 			TenantID: p.TenantID, ContatoID: p.ContatoID, ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao,
 			DocumentoIds: p.DocumentoIDs, ChaveIdempotencia: p.Chave, CriadaPor: p.CriadaPor, Sigilosa: p.Sigilosa,
 			Esforco: p.Esforco, Tamanho: p.Tamanho, Planejamento: p.Planejamento, Modo: p.Modo, OrigemID: p.OrigemID, PerfilID: p.PerfilID, Aderencia: p.Aderencia,
+			Artigos: artigos, PesquisaWeb: p.PesquisaWeb,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrDocumentoSumiu
@@ -138,6 +147,7 @@ func daCriada(r db.CriarMinutaRow) db.Minuta {
 		AtualizadaEm: r.AtualizadaEm, Sigilosa: r.Sigilosa, Esforco: r.Esforco, Tamanho: r.Tamanho, Planejamento: r.Planejamento,
 		Modo: r.Modo, OrigemID: r.OrigemID, PerfilID: r.PerfilID, Aderencia: r.Aderencia, MoldeAlteracoes: r.MoldeAlteracoes,
 		Roteiro: r.Roteiro, RoteiroVersao: r.RoteiroVersao, RoteiroAprovadoEm: r.RoteiroAprovadoEm,
+		Artigos: r.Artigos, PesquisaWeb: r.PesquisaWeb, PesquisaWebIndisponivel: r.PesquisaWebIndisponivel, Fontes: r.Fontes,
 	}
 }
 

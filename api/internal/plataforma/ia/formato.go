@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 )
 
 // Formato da Messages API (skill claude-api, curl/examples.md: tool use e cache_control no system).
@@ -37,10 +36,13 @@ type mensagemAPI struct {
 	Content json.RawMessage `json:"content"`
 }
 
+// ferramentaAPI é a ferramenta do cliente (name, description, input_schema) ou a de servidor (type, name, max_uses).
 type ferramentaAPI struct {
+	Type        string          `json:"type,omitempty"`
 	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	InputSchema json.RawMessage `json:"input_schema"`
+	Description string          `json:"description,omitempty"`
+	InputSchema json.RawMessage `json:"input_schema,omitempty"`
+	MaxUses     int             `json:"max_uses,omitempty"`
 }
 
 type blocoAPI struct {
@@ -63,6 +65,9 @@ type corpoResposta struct {
 		Output      int `json:"output_tokens"`
 		CacheRead   int `json:"cache_read_input_tokens"`
 		CacheCreate int `json:"cache_creation_input_tokens"`
+		Servidor    struct {
+			BuscasWeb int `json:"web_search_requests"`
+		} `json:"server_tool_use"`
 	} `json:"usage"`
 }
 
@@ -82,6 +87,9 @@ func montar(p Pedido) (corpoPedido, error) {
 	}
 	for _, f := range p.Ferramentas {
 		c.Tools = append(c.Tools, ferramentaAPI{Name: f.Nome, Description: f.Descricao, InputSchema: f.Esquema})
+	}
+	if p.PesquisaWeb {
+		c.Tools = append(c.Tools, ferramentaPesquisaWeb)
 	}
 	for i, m := range p.Mensagens {
 		api, err := mensagem(m)
@@ -148,26 +156,22 @@ func conteudo(papel string, blocos []blocoAPI) (mensagemAPI, error) {
 	return mensagemAPI{Role: papel, Content: bruto}, nil
 }
 
-// ler extrai texto e chamadas; blocos de raciocínio ficam só no Bruto, que volta intacto na próxima chamada.
+// ler extrai texto, chamadas e citações; blocos de raciocínio e de busca ficam só no Bruto, que volta intacto.
 func ler(modelo string, c corpoResposta) (Resposta, error) {
-	var blocos []blocoAPI
+	var blocos []blocoLido
 	if err := json.Unmarshal(c.Content, &blocos); err != nil {
 		return Resposta{}, fmt.Errorf("ia: ler conteúdo: %w", err)
 	}
-	r := Resposta{Bruto: c.Content, Uso: Uso{
+	r := Resposta{Bruto: c.Content, Parada: c.StopReason, Uso: Uso{
 		Modelo: modelo, Entrada: c.Usage.Input, Saida: c.Usage.Output,
-		CacheLida: c.Usage.CacheRead, CacheEscrita: c.Usage.CacheCreate,
+		CacheLida: c.Usage.CacheRead, CacheEscrita: c.Usage.CacheCreate, BuscasWeb: c.Usage.Servidor.BuscasWeb,
 	}}
-	var textos []string
 	for _, b := range blocos {
-		switch b.Type {
-		case "text":
-			textos = append(textos, b.Text)
-		case "tool_use":
+		if b.Type == "tool_use" {
 			r.Chamadas = append(r.Chamadas, Chamada{ID: b.ID, Nome: b.Name, Entrada: b.Input})
 		}
 	}
-	r.Texto = strings.Join(textos, "\n")
+	r.Texto, r.Citacoes, r.BuscaFalhou = textoDaResposta(blocos)
 	r.Uso.CustoCentavos, _ = custoCentavos(r.Uso)
 	if c.StopReason == "refusal" {
 		return r, ErrRecusado

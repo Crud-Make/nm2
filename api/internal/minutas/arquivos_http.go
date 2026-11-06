@@ -27,6 +27,7 @@ type arquivoJSON struct {
 	Origem      string    `json:"origem,omitempty"`
 	Titulo      string    `json:"titulo,omitempty"`
 	URL         string    `json:"url,omitempty"`
+	DuracaoSeg  *int32    `json:"duracaoSeg,omitempty"`
 	CriadoEm    time.Time `json:"criadoEm"`
 }
 
@@ -42,6 +43,9 @@ func paraJSON(a db.ArquivoMinuta) arquivoJSON {
 	}
 	if a.Estado != arqExtraindo {
 		j.Paginas = &a.Paginas
+	}
+	if a.DuracaoSeg.Valid {
+		j.DuracaoSeg = &a.DuracaoSeg.Int32
 	}
 	return j
 }

@@ -10,18 +10,20 @@ export interface OpcoesDaGeracao {
   esforco: Esforco;
   tamanho: Tamanho;
   planejamento: Planejamento;
+  pesquisaWeb: boolean;
 }
 
 export const OPCOES_PADRAO: OpcoesDaGeracao = {
   esforco: "equilibrado",
   tamanho: "longo",
   planejamento: "instantanea",
+  pesquisaWeb: false,
 };
 
 // trocar o modo volta às opções padrão dele: o Chat fica em Rápido e Curto (spec 056, itens 7 e 8);
 // Chat e Análise são sempre Instantânea
 export function opcoesDoModo(modo: Modo): OpcoesDaGeracao {
-  if (modo === "chat") return { esforco: "rapido", tamanho: "curto", planejamento: "instantanea" };
+  if (modo === "chat") return { ...OPCOES_PADRAO, esforco: "rapido", tamanho: "curto" };
   return OPCOES_PADRAO;
 }
 
@@ -51,19 +53,23 @@ const PLANEJAMENTOS: Opcao<Planejamento>[] = [
   },
 ];
 
-// esforço, tamanho e Instantânea/Planejada do pedido (spec 056, itens 7 a 9);
-// a Planejada só vale na minuta e não no Molde (item 13)
+interface PropsDaGeracao {
+  modo: Modo;
+  planejavel: boolean;
+  pesquisavel: boolean;
+  valor: OpcoesDaGeracao;
+  aoMudar: (opcoes: OpcoesDaGeracao) => void;
+}
+
+// esforço, tamanho, Instantânea/Planejada e pesquisa web do pedido (spec 056, itens 7 a 9 e 19);
+// a Planejada só vale na minuta e não no Molde (item 13); a pesquisa, na minuta e na análise fora do Molde
 export function EscolhaDaGeracao({
   modo,
   planejavel,
+  pesquisavel,
   valor,
   aoMudar,
-}: {
-  modo: Modo;
-  planejavel: boolean;
-  valor: OpcoesDaGeracao;
-  aoMudar: (opcoes: OpcoesDaGeracao) => void;
-}) {
+}: PropsDaGeracao) {
   return (
     <div className="space-y-3">
       <EscolhaDoEsforco
@@ -87,7 +93,33 @@ export function EscolhaDaGeracao({
           aoMudar={(planejamento) => aoMudar({ ...valor, planejamento })}
         />
       )}
+      {pesquisavel && (
+        <ChaveDaPesquisa
+          ligada={valor.pesquisaWeb}
+          aoMudar={(pesquisaWeb) => aoMudar({ ...valor, pesquisaWeb })}
+        />
+      )}
     </div>
+  );
+}
+
+function ChaveDaPesquisa(p: { ligada: boolean; aoMudar: (ligada: boolean) => void }) {
+  return (
+    <label className="flex items-start gap-2 text-sm">
+      <input
+        type="checkbox"
+        role="switch"
+        className="mt-1"
+        checked={p.ligada}
+        onChange={(e) => p.aoMudar(e.target.checked)}
+      />
+      <span>
+        <span className="block font-medium">Pesquisar na web</span>
+        <span className="block text-muted-foreground">
+          A IA pode consultar a internet e mostra as fontes.
+        </span>
+      </span>
+    </label>
   );
 }
 

@@ -468,3 +468,69 @@ migration; CHECKs `NOT VALID` + `VALIDATE`. Mesma unicidade de hoje (`sha256` do
 **Front (C1):** em "Documentos do processo", além de **Enviar PDF**: **Colar texto** (título + área de texto, com a
 contagem de caracteres) e **Adicionar link** (campo de endereço, "baixando…" enquanto espera, 422 com o motivo). A lista
 mostra a origem (PDF, Texto, Link com o endereço) e o título.
+
+## 056-C2 — contrato e dados fixados (orquestradora, 05/11/2026)
+
+Item 17 e cenário 32 (áudio e vídeo). Padrão proposto dentro do aprovado; sem peça nova: transcrição pelo pacote
+`plataforma/transcricao` (decisão 018, `whisper-1`) e `ffmpeg`/`ffprobe` da imagem (decisão 008).
+
+**Rotas** (contrato): `POST /v1/contatos/{id}/documentos-minuta/midia` (multipart: `arquivo`, `titulo` opcional), como o
+PDF; `ArquivoMinuta.origem` ganha `audio` e `video`, e `duracaoSeg`. `x-agente: nao` (Thiago, 05/11).
+
+**Migration `0131_documentos_minuta_midia.sql`** (dono: `minutas`): troca o CHECK de `arquivos_minuta.origem` para
+incluir `audio` e `video` (DROP + ADD `NOT VALID` + `VALIDATE`) e cria `duracao_seg` integer nulo (CHECK `>= 0`).
+
+**Regras que o back garante** (testes por cenário, com `ffmpeg` de verdade e transcrição falsa):
+- **Envio:** até 1 GB; tipo pelo conteúdo (mp3, m4a/mp4, ogg/opus, wav, webm, mov; outro → 422); `origem = video` se
+  o arquivo tem trilha de vídeo, senão `audio`; mesmo arquivo no mesmo contato (sha256) devolve o mesmo documento.
+  Grava em `extraindo` e enfileira o job `minutas.transcrever` (River, como a extração do PDF).
+- **Job:** `ffprobe` lê a duração (grava `duracao_seg`); acima de **2 h** → `ilegivel` "áudio longo demais (máximo
+  2 h)"; sem trilha de áudio → `ilegivel` "o arquivo não tem áudio"; `ffmpeg silencedetect` acusa só silêncio →
+  `ilegivel` "não há fala no áudio" — os três **sem chamar a transcrição** (cenário 32, sem custo). Teto de gasto da IA
+  do mês estourado (spec 023, mesmo `Teto` injetado dos outros módulos) → `ilegivel` "teto de gasto da IA do mês
+  atingido"; sem a chave da OpenAI → `ilegivel` com o motivo da Central de chaves. Senão: `ffmpeg` tira o áudio mono 16
+  kHz em opus baixo em **partes de 10 min** (cada uma bem abaixo dos 25 MB do Whisper), transcreve parte por parte,
+  junta o texto na ordem e grava como o texto do documento (`pronto`, páginas ausentes); transcrição vazia →
+  `ilegivel` "não há fala no áudio". Custo (`centavosPorMinuto` × minutos) somado ao gasto da IA do escritório.
+  Falha do provedor em uma parte → nova tentativa do job (River); na última, `ilegivel` com o motivo.
+- **Arquivo original:** fica no disco só até o job terminar (sucesso ou `ilegivel`) e é apagado; o documento guarda o
+  texto e a duração (spec: "vira documento com o texto e a duração"). Sigilo e tarja como o PDF.
+- O texto entra na geração, no chat e na análise como o do PDF.
+
+**Front (C2):** em "Documentos do processo", **Enviar áudio ou vídeo** (aceita os tipos acima, até 1 GB, com título
+opcional); na lista, a origem (Áudio, Vídeo), a duração (`1 h 12 min`) e "transcrevendo…" enquanto `extraindo` (nova
+consulta como a extração do PDF); `ilegivel` mostra o motivo.
+
+## 056-C3 — contrato e dados fixados (orquestradora, 06/11/2026)
+
+Itens 18 e 19 (legislação no contexto e pesquisa web, decisão 022). Padrão proposto dentro do aprovado.
+
+**Rotas** (contrato): `GET /v1/legislacao/busca?q&norma` (dono: módulo `producao`, que tem o acervo
+`normas_legislacao`/`artigos_legislacao` da spec 034, base da 054; usa a `BuscarArtigos` que já existe, até 20);
+`POST /v1/minutas` ganha `artigos` (até 30 `{norma, numero}`) e `pesquisaWeb`; `Minuta` ganha `artigos`,
+`pesquisaWeb`, `pesquisaWebIndisponivel` e `fontes`. Todas `x-agente: nao` (Thiago, 05/11).
+
+**Migration `0132_minutas_legislacao_web.sql`** (dono: `minutas`): `minutas` ALTER `artigos jsonb` nulo (lista),
+`pesquisa_web boolean NOT NULL DEFAULT false`, `pesquisa_web_indisponivel boolean NOT NULL DEFAULT false`,
+`fontes jsonb` nulo (lista); CHECKs de lista `NOT VALID` + `VALIDATE`.
+
+**Regras que o back garante** (testes por cenário):
+- **Legislação:** no pedido, cada `{norma, numero}` tem de existir no acervo (senão 422 com o artigo que faltou); o
+  módulo `minutas` lê os textos por uma interface injetada em `cmd/nm` (o `producao` exporta a leitura; `minutas` não
+  importa o `db` dele). A redação recebe a seção "Legislação escolhida" com os textos e a regra: cita como conferido
+  só o que está ali; outra lei ou artigo citado vai com [CONFERIR] (019, item 6). Vale em minuta e análise; no chat
+  entra no contexto da conversa do mesmo jeito. Lei é pública: não passa pela tarja.
+- **Pesquisa web** (decisão 022): `pesquisaWeb = true` só em minuta e análise (chat → 422). Só a etapa de **redação**
+  (na análise, a do parecer) leva a ferramenta de servidor `web_search_20250305` com `max_uses: 5`; o pacote
+  `plataforma/ia` ganha no `Pedido` o pedido da ferramenta e na resposta as citações `web_search_result_location`
+  (`url`, `title`, `cited_text`) e `usage.server_tool_use.web_search_requests` (conferir o formato na doc oficial da
+  Messages API, nunca de memória). As citações viram `fontes` (sem repetir url); o texto sai sem marcas de citação.
+  Custo: US$ 10 por 1.000 buscas somado ao custo da minuta. `web_search_tool_result_error` (200) ou 400 da conta com a
+  busca desligada → a redação segue/refaz sem a ferramenta, `pesquisa_web_indisponivel = true`, e a tela avisa
+  "pesquisa web indisponível". O que vai para a busca sai do contexto já tarjado (a IA monta a consulta).
+- Molde: `pesquisaWeb` e `artigos` não se aplicam às trocas (o Molde só troca dados do caso) → 422 com aderência molde.
+
+**Front (C3):** na caixa de pedir (minuta e análise), **Legislação**: busca por palavras (e norma), lista dos artigos
+achados com o texto para conferir, **Pôr no contexto** (até 30, removíveis); e a chave **Pesquisar na web** (desligada
+por padrão, com a frase "a IA pode consultar a internet e mostra as fontes"). Na minuta pronta, o "Veio de" lista os
+artigos usados e as **Fontes da web** (título com link, trecho) e o aviso "pesquisa web indisponível" quando houver.

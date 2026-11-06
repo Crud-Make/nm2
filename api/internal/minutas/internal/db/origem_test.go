@@ -35,7 +35,7 @@ func TestOrigemSoNoProcessoEComValorConhecido(t *testing.T) {
 	comprido := processo(texto("link"))
 	comprido.Url = texto("https://x.com/" + strings.Repeat("a", 2035))
 	for nome, p := range map[string]db.CriarArquivoParams{
-		"processo sem origem": processo(pgtype.Text{}), "origem desconhecida": processo(texto("audio")),
+		"processo sem origem": processo(pgtype.Text{}), "origem desconhecida": processo(texto("youtube")),
 		"modelo com origem": modelo, "titulo acima de 160": longo, "url acima de 2048": comprido,
 	} {
 		sp, err := tx.Begin(ctx)
@@ -48,7 +48,7 @@ func TestOrigemSoNoProcessoEComValorConhecido(t *testing.T) {
 		}
 		_ = sp.Rollback(ctx)
 	}
-	for _, origem := range []string{"pdf", "texto", "link"} {
+	for _, origem := range []string{"pdf", "texto", "link", "audio", "video"} {
 		p := processo(texto(origem))
 		p.Sha256 = origem
 		if _, err := db.New(tx).CriarArquivo(ctx, p); err != nil {
