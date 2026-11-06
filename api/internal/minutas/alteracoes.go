@@ -19,7 +19,7 @@ const (
 	AlteracaoVencida  = "vencida"
 )
 
-// EventoAlteracaoAceita: o advogado aceitou uma alteração do chat do documento; a chave é a alteração (spec 056, item 22).
+// EventoAlteracaoAceita sai quando o advogado aceita uma alteração do chat do documento; a chave é a alteração (spec 056, item 22).
 var EventoAlteracaoAceita = eventos.Declarar("minuta.alteracao_aceita.v1")
 
 // AlteracaoMinuta é a alteração como sai na API.
@@ -48,13 +48,16 @@ func alteracaoDe(a db.AlteracoesMinutum, versaoAtual int32) AlteracaoMinuta {
 
 // gravarAlteracoes grava as propostas da resposta como pendentes sobre a versão lida, na transação da resposta.
 func gravarAlteracoes(ctx context.Context, q *db.Queries, mi db.Minuta, mensagemID pgtype.UUID, alteracoes []alteracaoProposta) error {
+	if len(alteracoes) == 0 {
+		return nil
+	}
+	p := db.InserirAlteracoesParams{TenantID: mi.TenantID, MinutaID: mi.ID, MensagemID: mensagemID, VersaoBase: mi.VersaoAtual}
 	for _, a := range alteracoes {
-		if _, err := q.InserirAlteracao(ctx, db.InserirAlteracaoParams{
-			TenantID: mi.TenantID, MinutaID: mi.ID, MensagemID: mensagemID, VersaoBase: mi.VersaoAtual,
-			Paragrafo: int32(a.Paragrafo), Antes: a.Antes, Depois: a.Depois, //nolint:gosec // validado contra o número de parágrafos
-		}); err != nil {
-			return fmt.Errorf("gravar alteração: %w", err)
-		}
+		p.Paragrafos = append(p.Paragrafos, int32(a.Paragrafo)) //nolint:gosec // validado contra o número de parágrafos
+		p.Antes, p.Depois = append(p.Antes, a.Antes), append(p.Depois, a.Depois)
+	}
+	if _, err := q.InserirAlteracoes(ctx, p); err != nil {
+		return fmt.Errorf("gravar alterações: %w", err)
 	}
 	return nil
 }
@@ -95,8 +98,8 @@ func (m *Modulo) alteracoesPorMensagem(ctx context.Context, mi db.Minuta) (map[p
 		return nil, err
 	}
 	por := map[pgtype.UUID][]AlteracaoMinuta{}
-	for i := len(linhas) - 1; i >= 0; i-- { // da mais antiga para a mais nova, como a conversa
-		por[linhas[i].MensagemID] = append(por[linhas[i].MensagemID], alteracaoDe(linhas[i], mi.VersaoAtual))
+	for _, a := range linhas { // as de uma resposta nascem juntas e saem na ordem em que a IA propôs
+		por[a.MensagemID] = append(por[a.MensagemID], alteracaoDe(a, mi.VersaoAtual))
 	}
 	return por, nil
 }

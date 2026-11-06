@@ -36,13 +36,16 @@ func contextoDasCitacoes(c contextoGeracao) string {
 
 // gravarCitacoes grava as citações da versão na transação dela; a mesma citação repetida não duplica.
 func gravarCitacoes(ctx context.Context, q *db.Queries, tenant, minutaID pgtype.UUID, versao int32, cs []citacaoConferida) error {
+	if len(cs) == 0 {
+		return nil
+	}
+	p := db.InserirCitacoesParams{TenantID: tenant, MinutaID: minutaID, Versao: versao}
 	for _, c := range cs {
-		if err := q.InserirCitacao(ctx, db.InserirCitacaoParams{
-			TenantID: tenant, MinutaID: minutaID, Versao: versao, Texto: c.texto, Tipo: c.tipo,
-			Norma: c.norma, Numero: c.numero, Estado: c.estado, Motivo: c.motivo,
-		}); err != nil {
-			return fmt.Errorf("gravar citação: %w", err)
-		}
+		p.Textos, p.Tipos, p.Normas = append(p.Textos, c.texto), append(p.Tipos, c.tipo), append(p.Normas, c.norma)
+		p.Numeros, p.Estados, p.Motivos = append(p.Numeros, c.numero), append(p.Estados, c.estado), append(p.Motivos, c.motivo)
+	}
+	if _, err := q.InserirCitacoes(ctx, p); err != nil {
+		return fmt.Errorf("gravar citações: %w", err)
 	}
 	return nil
 }

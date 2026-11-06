@@ -25,11 +25,11 @@ const (
 
 // MensagemConversa é uma mensagem do chat como sai na API.
 type MensagemConversa struct {
-	ID          string    `json:"id"`
-	Papel       string    `json:"papel"`
-	Texto       string    `json:"texto"`
-	Estado      string    `json:"estado"`
-	MotivoFalha string    `json:"motivoFalha,omitempty"`
+	ID          string `json:"id"`
+	Papel       string `json:"papel"`
+	Texto       string `json:"texto"`
+	Estado      string `json:"estado"`
+	MotivoFalha string `json:"motivoFalha,omitempty"`
 	// Alteracoes são as mudanças que a resposta do chat do documento propôs (item 22).
 	Alteracoes []AlteracaoMinuta `json:"alteracoes,omitempty"`
 	CriadaEm   time.Time         `json:"criadaEm"`

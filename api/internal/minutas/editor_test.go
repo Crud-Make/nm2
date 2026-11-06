@@ -117,7 +117,7 @@ func TestConferirCitacoesMarcaOQueNaoConfere(t *testing.T) {
 	if !strings.Contains(textoDoBloco(*b[1]), "art. 999 do Código Civil [CONFERIR]") || strings.Contains(textoDoBloco(*b[0]), marcaConferir) {
 		t.Errorf("marcação errada: %q / %q", textoDoBloco(*b[0]), textoDoBloco(*b[1]))
 	}
-	if _, err := conferirCitacoes(t.Context(), ler, doc, ""); err != nil || strings.Count(textoDoBloco(*b[1]), marcaConferir) != 2 {
+	if _, err := conferirCitacoes(t.Context(), ler, doc, "documento do processo cita a súmula 1 do stf"); err != nil || strings.Count(textoDoBloco(*b[1]), marcaConferir) != 2 {
 		t.Errorf("conferir de novo duplicou a marca: %q", textoDoBloco(*b[1]))
 	}
 }

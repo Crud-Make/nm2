@@ -2,6 +2,7 @@ package minutas
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -24,12 +25,12 @@ func blocosDeTexto(n *No) []*No {
 func textoDoBloco(b No) string {
 	var s strings.Builder
 	for _, n := range b.Content {
-		s.WriteString(textoDoNo(n))
+		s.WriteString(textoDoTrecho(n))
 	}
 	return s.String()
 }
 
-func textoDoNo(n No) string {
+func textoDoTrecho(n No) string {
 	if n.Type == "hardBreak" {
 		return "\n"
 	}
@@ -61,7 +62,7 @@ func trocarNoBloco(b *No, antes, depois string) bool {
 	pos, inserido := 0, false
 	for _, n := range b.Content {
 		a := pos
-		pos += len(textoDoNo(n))
+		pos += len(textoDoTrecho(n))
 		novo = appendPedaco(novo, n, 0, min(pos, ini)-a)
 		if !inserido && pos > ini {
 			novo = appendTexto(novo, depois, n.Marks...)
@@ -72,8 +73,21 @@ func trocarNoBloco(b *No, antes, depois string) bool {
 	if !inserido {
 		novo = appendTexto(novo, depois)
 	}
-	b.Content = novo
+	b.Content = juntarTrechos(novo)
 	return true
+}
+
+// juntarTrechos junta os textos vizinhos com a mesma formatação, para a troca não picar o parágrafo.
+func juntarTrechos(nos []No) []No {
+	var saida []No
+	for _, n := range nos {
+		if k := len(saida) - 1; k >= 0 && n.Type == "text" && saida[k].Type == "text" && slices.Equal(saida[k].Marks, n.Marks) {
+			saida[k].Text += n.Text
+			continue
+		}
+		saida = append(saida, n)
+	}
+	return saida
 }
 
 // appendPedaco põe o pedaço [de, ate) do nó; a quebra de linha (tamanho 1) vai inteira ou não vai.

@@ -58,11 +58,13 @@ func (m *Modulo) DecidirAlteracao(ctx context.Context, quem Quem, id, aid pgtype
 			return ErrAlteracaoDecidida
 		case decisao == DecisaoRecusar:
 			return decidirVarias(ctx, db.New(tx), quem, []db.AlteracoesMinutum{a}, AlteracaoRecusada)
-		case mi.Estado != EstadoPronta || a.VersaoBase != mi.VersaoAtual:
+		case mi.Estado != EstadoPronta:
+			return ErrEstado
+		case a.VersaoBase != mi.VersaoAtual:
 			vencida = true // grava a vencida e responde 409 depois do commit
-			return decidirVarias(ctx, db.New(tx), quem, []db.AlteracoesMinutum{a}, AlteracaoVencida)
+			return vencerAntigas(ctx, db.New(tx), mi.TenantID, mi.ID, mi.VersaoAtual)
 		}
-		_, versao, err = aplicarAlteracoes(ctx, tx, quem, mi, []db.AlteracoesMinutum{a})
+		_, versao, err = aplicarPropostas(ctx, tx, quem, mi, []db.AlteracoesMinutum{a})
 		return err
 	})
 	if err == nil && vencida {
@@ -115,8 +117,8 @@ func (m *Modulo) DecidirTodas(ctx context.Context, quem Quem, id pgtype.UUID, de
 			return ErrEstado
 		}
 		versao = mi.VersaoAtual
-		if _, err := q.VencerAlteracoesAntigas(ctx, db.VencerAlteracoesAntigasParams{TenantID: mi.TenantID, MinutaID: mi.ID, VersaoAtual: mi.VersaoAtual}); err != nil {
-			return fmt.Errorf("vencer alterações: %w", err)
+		if err := vencerAntigas(ctx, q, mi.TenantID, mi.ID, mi.VersaoAtual); err != nil {
+			return err
 		}
 		pendentes, err := q.ListarPendentesDaVersao(ctx, db.ListarPendentesDaVersaoParams{TenantID: mi.TenantID, MinutaID: mi.ID, VersaoBase: mi.VersaoAtual})
 		if err != nil {
@@ -126,7 +128,7 @@ func (m *Modulo) DecidirTodas(ctx context.Context, quem Quem, id pgtype.UUID, de
 			n = len(pendentes)
 			return decidirVarias(ctx, q, quem, pendentes, AlteracaoRecusada)
 		}
-		n, versao, err = aplicarAlteracoes(ctx, tx, quem, mi, pendentes)
+		n, versao, err = aplicarPropostas(ctx, tx, quem, mi, pendentes)
 		return err
 	})
 	return n, versao, err
