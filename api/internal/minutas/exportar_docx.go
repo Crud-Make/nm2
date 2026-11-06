@@ -40,6 +40,9 @@ func (m *Modulo) ExportarDocx(ctx context.Context, q Quem, id pgtype.UUID) ([]by
 	if err != nil {
 		return nil, err
 	}
+	if err := m.marcarExportada(ctx, tenant, id); err != nil {
+		return nil, err
+	}
 	slog.InfoContext(ctx, string(EventoExportada), "tenant_id", tenant.String(), "minuta_id", id.String(),
 		"versao", mi.VersaoAtual, "com_timbrado", comTimbrado, "aderencia", mi.Aderencia)
 	return arquivo, nil
