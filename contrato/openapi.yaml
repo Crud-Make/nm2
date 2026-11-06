@@ -8851,6 +8851,7 @@ paths:
         content:
           application/json:
             schema: { type: object, required: [decisao], additionalProperties: false, properties: { decisao: { type: string, enum: [aceitar, recusar] } } }
+            example: { decisao: aceitar }
       responses:
         "200":
           description: "A alteração decidida e a versão atual da minuta"
@@ -8886,6 +8887,7 @@ paths:
         content:
           application/json:
             schema: { type: object, required: [decisao], additionalProperties: false, properties: { decisao: { type: string, enum: [aceitar, recusar] } } }
+            example: { decisao: aceitar }
       responses:
         "200":
           description: "Quantas foram decididas e a versão atual"
@@ -8943,6 +8945,7 @@ paths:
         content:
           application/json:
             schema: { type: object, required: [versaoBase], additionalProperties: false, properties: { versaoBase: { type: integer, minimum: 1 } } }
+            example: { versaoBase: 1 }
       responses:
         "200":
           description: "Citações conferidas e a versão atual"
