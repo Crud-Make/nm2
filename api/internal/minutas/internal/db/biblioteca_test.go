@@ -33,7 +33,6 @@ func novoItemLegislacao(t *testing.T, q *db.Queries, e escritorio, pasta, dono p
 	return id
 }
 
-
 func permissaoItem(t *testing.T, q *db.Queries, e escritorio, usuario, item pgtype.UUID) string {
 	t.Helper()
 	r, err := q.PermissaoItemBiblioteca(t.Context(), db.PermissaoItemBibliotecaParams{TenantID: e.tenant, UsuarioID: usuario, ID: item})

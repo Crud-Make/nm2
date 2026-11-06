@@ -174,7 +174,10 @@ func TestPromptsEscritorioEMeus(t *testing.T) {
 			t.Errorf("%s: 23505, veio %q", nome, cod)
 		}
 	}
-	if cod := violacao(t, tx, func(q *db.Queries) error { _, err := criarPrompt(t, q, a, a.usuario, "X", "escritorio", 32); return err }); cod != "23514" {
+	if cod := violacao(t, tx, func(q *db.Queries) error {
+		_, err := criarPrompt(t, q, a, a.usuario, "X", "escritorio", 32)
+		return err
+	}); cod != "23514" {
 		t.Errorf("escritório com dono: 23514, veio %q", cod)
 	}
 	if n, _ := q.ApagarPromptMinuta(t.Context(), db.ApagarPromptMinutaParams{TenantID: b.tenant, ID: l[0].ID}); n != 0 {
