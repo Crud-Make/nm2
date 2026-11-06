@@ -179,13 +179,14 @@ func TestPerfilNomeEChave(t *testing.T) {
 }
 
 func TestApagarPerfilZeraMinuta(t *testing.T) {
-	q, a, _ := preparar(t)
+	q, a, b := preparar(t)
 	ctx := t.Context()
 	p := novoPerfil(t, q, a.tenant, a.usuario, "Contestação")
+	chave := novaChave()
 	m, err := q.CriarMinuta(ctx, db.CriarMinutaParams{
 		Esforco: "equilibrado", Tamanho: "longo", Planejamento: "instantanea", Modo: "minuta", PerfilID: p.ID,
 		TenantID: a.tenant, ContatoID: a.contato, Titulo: "Inicial", DocumentoIds: []pgtype.UUID{},
-		ChaveIdempotencia: novaChave(), CriadaPor: a.usuario,
+		ChaveIdempotencia: chave, CriadaPor: a.usuario,
 	})
 	if err != nil || m.PerfilID != p.ID {
 		t.Fatalf("a minuta devia nascer com o perfil: %v %v", m.PerfilID, err)
@@ -200,5 +201,11 @@ func TestApagarPerfilZeraMinuta(t *testing.T) {
 	depois, err := q.AcharMinuta(ctx, db.AcharMinutaParams{TenantID: a.tenant, ID: m.ID})
 	if err != nil || depois.PerfilID.Valid {
 		t.Fatalf("a minuta devia ficar sem perfil: %v %v", depois.PerfilID, err)
+	}
+	if achada, err := q.AcharMinutaPorChave(ctx, db.AcharMinutaPorChaveParams{TenantID: a.tenant, ChaveIdempotencia: chave}); err != nil || achada.ID != m.ID {
+		t.Errorf("a mesma chave devia achar a minuta: %v %v", achada.ID, err)
+	}
+	if _, err := q.AcharMinutaPorChave(ctx, db.AcharMinutaPorChaveParams{TenantID: b.tenant, ChaveIdempotencia: chave}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("tenant B achou a minuta pela chave: %v", err)
 	}
 }
