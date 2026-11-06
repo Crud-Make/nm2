@@ -456,8 +456,10 @@ migration; CHECKs `NOT VALID` + `VALIDATE`. Mesma unicidade de hoje (`sha256` do
   CGNAT e o resto da lista do `captacao/webhook/endereco.go` (mesma regra, checada no `Dialer.Control` para não cair em
   DNS rebinding); até 20 MB lidos (acima → 422 "grande demais"). `text/html` → título (`<title>`) e texto principal
   (`<main>` ou `<article>` se houver, senão `<body>`, sem `script`, `style`, `nav`, `header`, `footer`, `aside`,
-  `form`), com o leitor de XML da stdlib em modo HTML (`Strict = false`, `xml.HTMLAutoClose`, `xml.HTMLEntity`), sem
-  dependência nova; texto vazio → 422 "a página não tem texto"; vira documento `origem = link`, `pronto`.
+  `form`), com um leitor de tags tolerante próprio (HTML real tem tag sobrando; o `encoding/xml` para no primeiro erro e
+  cortava o texto — revisão, 05/11/2026) e as entidades pelo `html.UnescapeString` da stdlib, sem dependência nova;
+  Windows-1252/Latin-1 quando não é UTF-8; texto vazio → 422 "a página não tem texto"; vira documento `origem = link`,
+  `pronto`.
   `application/pdf` → grava como PDF (`origem = link`) e segue a extração de hoje (`extraindo` → pdftotext/tesseract).
   Outro tipo → 422. Erro de rede, DNS, 4xx/5xx do site → 422 com o motivo. Nada é gravado nos 422 (cenário 31).
   A mesma URL baixada de novo dá o mesmo documento se o conteúdo for igual (sha256).
