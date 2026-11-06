@@ -57,11 +57,18 @@ export function mensagemDoPedido(erro: unknown): string {
   return "Não foi possível fazer o pedido. Tente de novo em instantes.";
 }
 
-export const ETAPAS_DA_GERACAO: Record<NonNullable<Minuta["etapa"]>, string> = {
+const ETAPAS_DA_GERACAO: Record<NonNullable<Minuta["etapa"]>, string> = {
   fatos: "Extraindo os fatos do caso",
   estrutura: "Montando a estrutura pelo modelo",
   redacao: "Redigindo a peça",
 };
+
+// a análise faz fatos → parecer, sem estrutura; o parecer vem na etapa de redação
+export function textoDaEtapa(minuta: Pick<Minuta, "modo" | "etapa">): string | undefined {
+  if (minuta.etapa === undefined) return undefined;
+  if (modoDe(minuta) === "analise" && minuta.etapa === "redacao") return "Escrevendo o parecer";
+  return ETAPAS_DA_GERACAO[minuta.etapa];
+}
 
 export const NOMES_DO_MODO: Record<Modo, string> = {
   minuta: "Minuta",

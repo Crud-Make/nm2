@@ -112,7 +112,7 @@ export function EditorDaMinuta({ minutaId }: { minutaId: string }) {
   if (minuta.data.estado === "gerando") {
     return (
       <EstadoVazio titulo={`A ${nome} está sendo gerada`}>
-        <EtapaDaGeracao etapa={minuta.data.etapa} />
+        <EtapaDaGeracao minuta={minuta.data} />
       </EstadoVazio>
     );
   }
