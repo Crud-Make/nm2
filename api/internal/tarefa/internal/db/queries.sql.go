@@ -2854,10 +2854,11 @@ func (q *Queries) InserirHistorico(ctx context.Context, arg InserirHistoricoPara
 
 const itensDaTarefa = `-- name: ItensDaTarefa :many
 SELECT i.id, i.checklist_id, i.pai_id, i.texto, i.responsavel_id, u.nome AS responsavel_nome, i.feito_em, i.feito_por,
-       i.ordem
+       f.nome AS feito_por_nome, i.ordem
 FROM checklist_itens i
 JOIN checklists c ON c.tenant_id = i.tenant_id AND c.id = i.checklist_id
 LEFT JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.responsavel_id
+LEFT JOIN usuarios f ON f.tenant_id = i.tenant_id AND f.id = i.feito_por
 WHERE i.tenant_id = $1 AND c.tarefa_id = $2
 ORDER BY i.checklist_id, i.pai_id NULLS FIRST, i.ordem, i.id
 `
@@ -2876,6 +2877,7 @@ type ItensDaTarefaRow struct {
 	ResponsavelNome pgtype.Text
 	FeitoEm         pgtype.Timestamptz
 	FeitoPor        pgtype.UUID
+	FeitoPorNome    pgtype.Text
 	Ordem           string
 }
 
@@ -2898,6 +2900,7 @@ func (q *Queries) ItensDaTarefa(ctx context.Context, arg ItensDaTarefaParams) ([
 			&i.ResponsavelNome,
 			&i.FeitoEm,
 			&i.FeitoPor,
+			&i.FeitoPorNome,
 			&i.Ordem,
 		); err != nil {
 			return nil, err
