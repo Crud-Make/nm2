@@ -500,3 +500,37 @@ incluir `audio` e `video` (DROP + ADD `NOT VALID` + `VALIDATE`) e cria `duracao_
 **Front (C2):** em "Documentos do processo", **Enviar áudio ou vídeo** (aceita os tipos acima, até 1 GB, com título
 opcional); na lista, a origem (Áudio, Vídeo), a duração (`1 h 12 min`) e "transcrevendo…" enquanto `extraindo` (nova
 consulta como a extração do PDF); `ilegivel` mostra o motivo.
+
+## 056-C3 — contrato e dados fixados (orquestradora, 06/11/2026)
+
+Itens 18 e 19 (legislação no contexto e pesquisa web, decisão 022). Padrão proposto dentro do aprovado.
+
+**Rotas** (contrato): `GET /v1/legislacao/busca?q&norma` (dono: módulo `producao`, que tem o acervo
+`normas_legislacao`/`artigos_legislacao` da spec 034, base da 054; usa a `BuscarArtigos` que já existe, até 20);
+`POST /v1/minutas` ganha `artigos` (até 30 `{norma, numero}`) e `pesquisaWeb`; `Minuta` ganha `artigos`,
+`pesquisaWeb`, `pesquisaWebIndisponivel` e `fontes`. Todas `x-agente: nao` (Thiago, 05/11).
+
+**Migration `0132_minutas_legislacao_web.sql`** (dono: `minutas`): `minutas` ALTER `artigos jsonb` nulo (lista),
+`pesquisa_web boolean NOT NULL DEFAULT false`, `pesquisa_web_indisponivel boolean NOT NULL DEFAULT false`,
+`fontes jsonb` nulo (lista); CHECKs de lista `NOT VALID` + `VALIDATE`.
+
+**Regras que o back garante** (testes por cenário):
+- **Legislação:** no pedido, cada `{norma, numero}` tem de existir no acervo (senão 422 com o artigo que faltou); o
+  módulo `minutas` lê os textos por uma interface injetada em `cmd/nm` (o `producao` exporta a leitura; `minutas` não
+  importa o `db` dele). A redação recebe a seção "Legislação escolhida" com os textos e a regra: cita como conferido
+  só o que está ali; outra lei ou artigo citado vai com [CONFERIR] (019, item 6). Vale em minuta e análise; no chat
+  entra no contexto da conversa do mesmo jeito. Lei é pública: não passa pela tarja.
+- **Pesquisa web** (decisão 022): `pesquisaWeb = true` só em minuta e análise (chat → 422). Só a etapa de **redação**
+  (na análise, a do parecer) leva a ferramenta de servidor `web_search_20250305` com `max_uses: 5`; o pacote
+  `plataforma/ia` ganha no `Pedido` o pedido da ferramenta e na resposta as citações `web_search_result_location`
+  (`url`, `title`, `cited_text`) e `usage.server_tool_use.web_search_requests` (conferir o formato na doc oficial da
+  Messages API, nunca de memória). As citações viram `fontes` (sem repetir url); o texto sai sem marcas de citação.
+  Custo: US$ 10 por 1.000 buscas somado ao custo da minuta. `web_search_tool_result_error` (200) ou 400 da conta com a
+  busca desligada → a redação segue/refaz sem a ferramenta, `pesquisa_web_indisponivel = true`, e a tela avisa
+  "pesquisa web indisponível". O que vai para a busca sai do contexto já tarjado (a IA monta a consulta).
+- Molde: `pesquisaWeb` e `artigos` não se aplicam às trocas (o Molde só troca dados do caso) → 422 com aderência molde.
+
+**Front (C3):** na caixa de pedir (minuta e análise), **Legislação**: busca por palavras (e norma), lista dos artigos
+achados com o texto para conferir, **Pôr no contexto** (até 30, removíveis); e a chave **Pesquisar na web** (desligada
+por padrão, com a frase "a IA pode consultar a internet e mostra as fontes"). Na minuta pronta, o "Veio de" lista os
+artigos usados e as **Fontes da web** (título com link, trecho) e o aviso "pesquisa web indisponível" quando houver.
