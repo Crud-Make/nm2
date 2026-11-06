@@ -7,17 +7,19 @@ import (
 )
 
 type corpoSubtarefa struct {
-	Descricao      string         `json:"descricao"`
-	ResponsavelIDs *[]string      `json:"responsavelIds"`
-	Prazo          *string        `json:"prazo"`
-	Prioridade     *string        `json:"prioridade"`
-	DescricaoRica  *DescricaoRica `json:"descricaoRica"`
+	Descricao      string            `json:"descricao"`
+	ResponsavelIDs *[]string         `json:"responsavelIds"`
+	Prazo          *string           `json:"prazo"`
+	Prioridade     *string           `json:"prioridade"`
+	DescricaoRica  *DescricaoRica    `json:"descricaoRica"`
+	Campos         *[]corpoValorNovo `json:"campos"`
 }
 
 // nova monta a subtarefa com o mesmo conferidor do POST /v1/tarefas; o pai é o {id} do caminho.
 func (c corpoSubtarefa) nova(pai string) (Nova, int, string) {
 	cc := corpoCriar{Descricao: c.Descricao, Prioridade: c.Prioridade, Prazo: c.Prazo,
-		corpoCriarClickNM: corpoCriarClickNM{ResponsavelIDs: c.ResponsavelIDs, DescricaoRica: c.DescricaoRica, TarefaPaiID: &pai}}
+		corpoCriarClickNM: corpoCriarClickNM{ResponsavelIDs: c.ResponsavelIDs, DescricaoRica: c.DescricaoRica, TarefaPaiID: &pai,
+			Campos: c.Campos}}
 	return cc.nova()
 }
 

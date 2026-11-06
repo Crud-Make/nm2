@@ -169,3 +169,41 @@ func TestCriarTarefaComCampoObrigatorio(t *testing.T) {
 		t.Fatalf("subtarefa sem o obrigatório: faltam = %v", f)
 	}
 }
+
+// A cobrança é só do ClickNM: sem lista explícita (tela da 045) não cobra; arquivos nunca é cobrado na criação; a rota
+// de subtarefa grava os campos[].
+func TestObrigatorioSoNoClickNMSemArquivosESubtarefaComCampos(t *testing.T) {
+	pool := testebanco.Pool(t)
+	c := novoClickNM(t, pool)
+	d, ctx := equipeDoPool(pool), t.Context()
+	obrigatorio := campoDoEspaco(t, pool, c, "Processo", tipoCampoTexto, `{}`, true)
+	campoDoEspaco(t, pool, c, "Peças", tipoCampoArquivos, `{}`, true)
+	pela045, err := Criar(ctx, pool, d, c.quem(), Nova{Descricao: "Ligar", Prioridade: "media"})
+	if err != nil || pela045.ListaID != c.lista.String() {
+		t.Fatalf("tarefa sem lista explícita foi cobrada ou fora da Entrada: %+v %v", pela045.ListaID, err)
+	}
+	pai := tarefaNaEntrada(t, pool, c, Nova{NovaClickNM: NovaClickNM{Campos: []valorNovo{{CampoID: obrigatorio, Valor: []byte(`"0001"`)}}}})
+	sem, st, titulo := corpoSubtarefa{Descricao: "Subpasso"}.nova(pai.String())
+	if titulo != "" {
+		t.Fatalf("corpo da subtarefa: %d %s", st, titulo)
+	}
+	if _, err := Criar(ctx, pool, d, c.quem(), sem); !ehRegra(err, http.StatusUnprocessableEntity) {
+		t.Fatalf("subtarefa sem o obrigatório: quero 422, veio %v", err)
+	}
+	campos := []corpoValorNovo{{CampoID: obrigatorio.String(), Valor: []byte(`"0002"`)}}
+	com, _, titulo := corpoSubtarefa{Descricao: "Subpasso", Campos: &campos}.nova(pai.String())
+	if titulo != "" {
+		t.Fatal(titulo)
+	}
+	sub, err := Criar(ctx, pool, d, c.quem(), com)
+	if err != nil {
+		t.Fatalf("subtarefa com o obrigatório (arquivos não cobrado): %v", err)
+	}
+	f, err := VerTarefaCompleta(ctx, pool, c.quem(), uuidDe(t, sub.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := valorNaFichaDe(t, f, obrigatorio); v != `"0002"` {
+		t.Fatalf("valor da subtarefa = %s", v)
+	}
+}

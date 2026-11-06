@@ -106,7 +106,7 @@ func criarNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Identidade, 
 	if err := aplicarListas(ctx, tx, quem.TenantID, id, c.Listas); err != nil {
 		return id, err
 	}
-	if err := gravarCamposDaNova(ctx, tx, d, quem, id, l.ListaID, c.Campos); err != nil {
+	if err := gravarCamposDaNova(ctx, tx, d, quem, id, l.ListaID, c.Campos, c.ListaID.Valid || c.TarefaPaiID.Valid); err != nil {
 		return id, err
 	}
 	if !l.ListaID.Valid {

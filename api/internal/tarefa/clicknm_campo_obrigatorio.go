@@ -13,8 +13,9 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Campos na criação da tarefa (spec 055-C, item 26): os valores mandados no POST /v1/tarefas e o obrigatório em vigor
-// na lista de destino; a subtarefa segue a mesma regra. O agente (CriarPeloAgente) não passa por aqui.
+// Campos na criação da tarefa (spec 055-C, item 26): os valores mandados no POST /v1/tarefas e na subtarefa, e o
+// obrigatório em vigor na lista de destino, cobrado só na criação do ClickNM (lista ou pai explícitos). A tarefa sem
+// lista (tela da 045, Entrada automática), o agente (CriarPeloAgente) e a importação não são cobrados.
 
 const (
 	tituloCampoForaDaLista = "Campo não vale nesta lista"
@@ -52,8 +53,8 @@ func valoresDoCorpo(cs *[]corpoValorNovo) ([]valorNovo, bool) {
 }
 
 // gravarCamposDaNova confere e grava os valores da tarefa recém-criada, na transação da criação: campo fora de vigor
-// ou valor inválido é 422 com o campoId; obrigatório sem valor é 422 com os que faltam.
-func gravarCamposDaNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Identidade, tarefa, lista pgtype.UUID, vs []valorNovo) error {
+// ou valor inválido é 422 com o campoId; com cobrar, obrigatório sem valor é 422 com os que faltam.
+func gravarCamposDaNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Identidade, tarefa, lista pgtype.UUID, vs []valorNovo, cobrar bool) error {
 	q := db.New(tx)
 	cs, err := camposEmVigor(ctx, q, quem, lista)
 	if err != nil {
@@ -82,14 +83,17 @@ func gravarCamposDaNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Ide
 		}
 		preenchidos[c.ID] = true
 	}
+	if !cobrar {
+		return nil
+	}
 	return faltamObrigatorios(cs, preenchidos)
 }
 
-// faltamObrigatorios: o calculado não entra, porque não aceita valor.
+// faltamObrigatorios: o calculado não entra, porque não aceita valor, nem arquivos, porque a tarefa nova não tem anexo.
 func faltamObrigatorios(cs []CampoEmVigor, preenchidos map[string]bool) error {
 	var faltam []string
 	for _, c := range cs {
-		if c.Obrigatorio && !preenchidos[c.ID] && !calculado(c.CampoPersonalizado) {
+		if c.Obrigatorio && !preenchidos[c.ID] && !calculado(c.CampoPersonalizado) && c.Tipo != tipoCampoArquivos {
 			faltam = append(faltam, c.ID)
 		}
 	}
