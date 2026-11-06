@@ -13,10 +13,12 @@ export const MAXIMO_DO_LOTE = 50;
 interface Props {
   escolhidos: ContatoAchado[];
   aoMudar: (contatos: ContatoAchado[]) => void;
+  // só o lote com molde marca o primeiro cliente
+  comMolde?: boolean;
 }
 
-// busca pelo nome e junta os clientes do lote; o primeiro escolhido é o molde
-export function EscolhaDeClientes({ escolhidos, aoMudar }: Props) {
+// busca pelo nome e junta os clientes do lote; no lote com molde, o primeiro escolhido é o molde
+export function EscolhaDeClientes({ escolhidos, aoMudar, comMolde = true }: Props) {
   const [busca, setBusca] = useState("");
   const achados = useBuscarContatos(busca);
   const cheio = escolhidos.length >= MAXIMO_DO_LOTE;
@@ -38,12 +40,12 @@ export function EscolhaDeClientes({ escolhidos, aoMudar }: Props) {
         livres={cheio ? [] : livres}
         aoIncluir={(c) => aoMudar([...escolhidos, c])}
       />
-      <Escolhidos escolhidos={escolhidos} aoMudar={aoMudar} />
+      <Escolhidos escolhidos={escolhidos} aoMudar={aoMudar} comMolde={comMolde} />
     </div>
   );
 }
 
-function Escolhidos({ escolhidos, aoMudar }: Props) {
+function Escolhidos({ escolhidos, aoMudar, comMolde }: Props) {
   if (escolhidos.length === 0) return null;
   return (
     <ol className="space-y-1 text-sm">
@@ -51,7 +53,9 @@ function Escolhidos({ escolhidos, aoMudar }: Props) {
         <li key={c.id} className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate">
             {c.nome}
-            {i === 0 && <span className="text-muted-foreground"> · molde</span>}
+            {comMolde === true && i === 0 && (
+              <span className="text-muted-foreground"> · molde</span>
+            )}
           </span>
           <Button
             variante="fantasma"

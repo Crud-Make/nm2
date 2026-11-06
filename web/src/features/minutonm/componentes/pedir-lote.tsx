@@ -38,16 +38,13 @@ export function PedirLote({ aoCriar }: { aoCriar: (loteId: string) => void }) {
   const p = useLote(aoCriar);
   return (
     <form
-      aria-labelledby="titulo-lote"
+      aria-label="Minuta com molde"
       className="max-w-2xl space-y-3"
       onSubmit={(evento) => {
         evento.preventDefault();
         if (p.pode) p.enviar();
       }}
     >
-      <h2 id="titulo-lote" className="text-base font-semibold">
-        Gerar em lote
-      </h2>
       <p className="text-sm text-muted-foreground">
         A minuta do primeiro cliente sai antes. Depois que você aprova, ela vira o molde dos demais.
       </p>
