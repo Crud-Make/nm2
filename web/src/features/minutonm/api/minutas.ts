@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { cliente } from "@/api/cliente";
 import { ErroDaApi, exigir } from "@/api/erro";
-import type { paths } from "@/api/esquema";
+import type { components, paths } from "@/api/esquema";
 
 import { chaves } from "./chaves";
 
@@ -10,6 +10,8 @@ type Pagina = paths["/v1/minutas"]["get"]["responses"]["200"]["content"]["applic
 export type Minuta = Pagina["itens"][number];
 export type PedidoDeMinuta =
   paths["/v1/minutas"]["post"]["requestBody"]["content"]["application/json"];
+
+export type Modo = components["schemas"]["ModoMinuta"];
 
 const INTERVALO_GERANDO_MS = 4000;
 

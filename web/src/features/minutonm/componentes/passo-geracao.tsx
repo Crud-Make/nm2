@@ -4,7 +4,7 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useMinuta, useTentarDeNovo, type Minuta } from "../api/minutas";
-import { ETAPAS_DA_GERACAO } from "../formatacao";
+import { ETAPAS_DA_GERACAO, modoDe, NOMES_DO_MODO } from "../formatacao";
 import { TelaDoRoteiro } from "./tela-do-roteiro";
 
 interface Props {
@@ -13,7 +13,7 @@ interface Props {
   aoPedirOutra: () => void;
 }
 
-// mostra a etapa atual; pronta, abre o editor sozinha
+// mostra a etapa atual; pronta, abre o editor sozinha (o Chat já nasce pronto e abre a conversa)
 export function PassoGeracao({ minutaId, aoAbrir, aoPedirOutra }: Props) {
   const consulta = useMinuta(minutaId);
   const pronta = consulta.data?.estado === "pronta";
@@ -41,9 +41,7 @@ export function PassoGeracao({ minutaId, aoAbrir, aoPedirOutra }: Props) {
     return <FalhaNaGeracao minuta={minuta} aoPedirOutra={aoPedirOutra} />;
   }
   if (minuta.estado === "aguardando_roteiro") return <TelaDoRoteiro minutaId={minuta.id} />;
-  if (minuta.estado === "pronta") {
-    return <p className="text-sm">Minuta pronta. Abrindo o editor…</p>;
-  }
+  if (minuta.estado === "pronta") return <Abrindo minuta={minuta} />;
   return (
     <p role="status" className="text-sm">
       <span className="font-medium">{minuta.titulo}</span>:{" "}
@@ -52,11 +50,22 @@ export function PassoGeracao({ minutaId, aoAbrir, aoPedirOutra }: Props) {
   );
 }
 
+function Abrindo({ minuta }: { minuta: Minuta }) {
+  const modo = modoDe(minuta);
+  return (
+    <p className="text-sm">
+      {modo === "chat" ? "Abrindo a conversa…" : `${NOMES_DO_MODO[modo]} pronta. Abrindo o editor…`}
+    </p>
+  );
+}
+
 function FalhaNaGeracao({ minuta, aoPedirOutra }: { minuta: Minuta; aoPedirOutra: () => void }) {
   const tentar = useTentarDeNovo();
   return (
     <div role="alert" className="space-y-2">
-      <p className="text-sm font-medium text-destructive">Minuta não gerada</p>
+      <p className="text-sm font-medium text-destructive">
+        {NOMES_DO_MODO[modoDe(minuta)]} não gerada
+      </p>
       {minuta.motivoFalha !== undefined && (
         <p className="text-sm text-destructive">{minuta.motivoFalha}</p>
       )}
