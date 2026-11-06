@@ -65,7 +65,7 @@ type DonoCampo struct {
 
 // UsosCampo é onde o campo é usado (só no gerenciador central).
 type UsosCampo struct {
-	Listas int `json:"listas"`
+	Listas  int64 `json:"listas"`
 	Valores int64 `json:"valores"`
 }
 

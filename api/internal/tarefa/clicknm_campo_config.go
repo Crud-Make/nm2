@@ -39,32 +39,39 @@ func conferirConfig(ctx context.Context, q *db.Queries, quem sessao.Identidade, 
 		}
 	}
 	switch tipo {
-	case tipoCampoNumero:
-		if c.Casas != nil && (*c.Casas < 0 || *c.Casas > 8) {
-			return c, regra422("Casas devem ser de 0 a 8")
-		}
-	case tipoCampoMoeda:
-		return padraoTexto(c, &c.Moeda, "BRL", padraoMoeda.MatchString(c.Moeda), "Moeda inválida")
 	case tipoCampoListaSuspensa, tipoCampoEtiquetas:
 		ops, err := conferirOpcoes(c.Opcoes, anterior)
 		c.Opcoes = ops
 		return c, err
-	case tipoCampoPessoas:
-		c.Varias = padraoDe(c.Varias, false)
-	case tipoCampoAvaliacao:
-		c.Maximo = padraoDe(c.Maximo, 5)
-		if *c.Maximo < 1 || *c.Maximo > 5 {
-			return c, regra422("Máximo da avaliação deve ser de 1 a 5")
-		}
-	case tipoCampoProgresso:
-		ok := c.Modo == "manual" || c.Modo == "subtarefas" || c.Modo == "checklist"
-		return padraoTexto(c, &c.Modo, "manual", ok, "Modo do progresso inválido")
 	case tipoCampoFormula:
 		return c, conferirExpressao(ctx, q, quem, c.Expressao)
 	case tipoCampoRelacao:
 		return c, conferirListaDaRelacao(ctx, q, quem, c.ListaID)
 	}
-	return c, nil
+	return c, conferirSimples(tipo, &c)
+}
+
+// conferirSimples confere e preenche os padrões dos tipos sem consulta ao banco.
+func conferirSimples(tipo string, c *ConfigCampo) error {
+	switch tipo {
+	case tipoCampoNumero:
+		if c.Casas != nil && (*c.Casas < 0 || *c.Casas > 8) {
+			return regra422("Casas devem ser de 0 a 8")
+		}
+	case tipoCampoMoeda:
+		return padraoTexto(&c.Moeda, "BRL", padraoMoeda.MatchString(c.Moeda), "Moeda inválida")
+	case tipoCampoPessoas:
+		c.Varias = padraoDe(c.Varias, false)
+	case tipoCampoAvaliacao:
+		c.Maximo = padraoDe(c.Maximo, 5)
+		if *c.Maximo < 1 || *c.Maximo > 5 {
+			return regra422("Máximo da avaliação deve ser de 1 a 5")
+		}
+	case tipoCampoProgresso:
+		ok := c.Modo == "manual" || c.Modo == "subtarefas" || c.Modo == "checklist"
+		return padraoTexto(&c.Modo, "manual", ok, "Modo do progresso inválido")
+	}
+	return nil
 }
 
 // presentes lista as chaves que vieram na config.
@@ -94,15 +101,15 @@ func padraoDe[T any](v *T, padrao T) *T {
 }
 
 // padraoTexto preenche o texto ausente com o padrão; o que veio tem que ser válido.
-func padraoTexto(c ConfigCampo, campo *string, padrao string, valido bool, titulo string) (ConfigCampo, error) {
+func padraoTexto(campo *string, padrao string, valido bool, titulo string) error {
 	if *campo == "" {
 		*campo = padrao
-		return c, nil
+		return nil
 	}
 	if !valido {
-		return c, regra422(titulo)
+		return regra422(titulo)
 	}
-	return c, nil
+	return nil
 }
 
 // conferirOpcoes confere nome e cor, mantém o id da opção que já existia e gera o da nova.
