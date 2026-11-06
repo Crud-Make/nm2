@@ -23,7 +23,25 @@ export const ORIGENS_DO_DOCUMENTO: Record<NonNullable<DocumentoDoProcesso["orige
   pdf: "PDF",
   texto: "Texto",
   link: "Link",
+  audio: "Áudio",
+  video: "Vídeo",
 };
+
+// áudio e vídeo em extração estão sendo transcritos, não lidos
+export function estadoDoDocumento(d: Pick<DocumentoDoProcesso, "estado" | "origem">): string {
+  const midia = d.origem === "audio" || d.origem === "video";
+  return midia && d.estado === "extraindo" ? "Transcrevendo…" : ESTADOS_DO_DOCUMENTO[d.estado];
+}
+
+// "1 h 12 min", "2 h", "8 min"; abaixo de um minuto, "menos de 1 min"
+export function formatarDuracao(segundos: number): string {
+  const minutos = Math.floor(segundos / 60);
+  if (minutos === 0) return "menos de 1 min";
+  const horas = Math.floor(minutos / 60);
+  const resto = minutos % 60;
+  if (horas === 0) return `${resto} min`;
+  return resto === 0 ? `${horas} h` : `${horas} h ${resto} min`;
+}
 
 const dataHora = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
