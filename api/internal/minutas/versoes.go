@@ -26,7 +26,7 @@ type Versao struct {
 
 // ListarVersoes devolve o histórico, da mais nova para trás; de outro tenant ou sigilosa alheia dá ErrNaoEncontrada.
 func (m *Modulo) ListarVersoes(ctx context.Context, q Quem, id pgtype.UUID) ([]Versao, error) {
-	if _, err := m.acharPara(ctx, q, id); err != nil {
+	if _, err := m.acharDocumento(ctx, q, id); err != nil {
 		return nil, err
 	}
 	linhas, err := db.New(m.pool).ListarVersoes(ctx, db.ListarVersoesParams{TenantID: q.TenantID, MinutaID: id})
@@ -42,7 +42,7 @@ func (m *Modulo) ListarVersoes(ctx context.Context, q Quem, id pgtype.UUID) ([]V
 
 // VerVersao devolve uma versão com o conteúdo; de outro tenant, sigilosa alheia ou número que não existe dá ErrNaoEncontrada.
 func (m *Modulo) VerVersao(ctx context.Context, q Quem, id pgtype.UUID, numero int32) (Versao, error) {
-	if _, err := m.acharPara(ctx, q, id); err != nil {
+	if _, err := m.acharDocumento(ctx, q, id); err != nil {
 		return Versao{}, err
 	}
 	v, err := db.New(m.pool).AcharVersao(ctx, db.AcharVersaoParams{TenantID: q.TenantID, MinutaID: id, Numero: numero})

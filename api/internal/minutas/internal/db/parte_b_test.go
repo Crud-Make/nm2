@@ -43,7 +43,7 @@ func criarLote(t *testing.T, q *db.Queries, a escritorio, outro pgtype.UUID) (db
 		t.Fatal(err)
 	}
 	m, err := q.CriarMinuta(ctx, db.CriarMinutaParams{
-		Esforco: "equilibrado", Tamanho: "longo", Planejamento: "instantanea", TenantID: a.tenant, ContatoID: a.contato, Titulo: "Lote",
+		Esforco: "equilibrado", Tamanho: "longo", Planejamento: "instantanea", Modo: "minuta", TenantID: a.tenant, ContatoID: a.contato, Titulo: "Lote",
 		DocumentoIds: []pgtype.UUID{}, ChaveIdempotencia: uuid(11), CriadaPor: a.usuario, LoteID: l.ID})
 	if err != nil {
 		t.Fatal(err)

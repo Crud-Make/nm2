@@ -2,14 +2,17 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { cliente } from "@/api/cliente";
 import { ErroDaApi, exigir } from "@/api/erro";
-import type { paths } from "@/api/esquema";
+import type { components, paths } from "@/api/esquema";
 
 import { chaves } from "./chaves";
+import { perfilSumiu } from "./perfis";
 
 type Pagina = paths["/v1/minutas"]["get"]["responses"]["200"]["content"]["application/json"];
 export type Minuta = Pagina["itens"][number];
 export type PedidoDeMinuta =
   paths["/v1/minutas"]["post"]["requestBody"]["content"]["application/json"];
+
+export type Modo = components["schemas"]["ModoMinuta"];
 
 const INTERVALO_GERANDO_MS = 4000;
 
@@ -41,12 +44,17 @@ function useInvalidarMinutas() {
     );
 }
 
+// perfil apagado em outra aba: relê os perfis para o seletor voltar a "Sem perfil"
 export function useGerarMinuta() {
   const invalidar = useInvalidarMinutas();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (body: PedidoDeMinuta) =>
       exigir(await cliente.POST("/v1/minutas", { body }), "gerar minuta"),
     onSuccess: invalidar,
+    onError: (erro) => {
+      if (perfilSumiu(erro)) void queryClient.invalidateQueries({ queryKey: chaves.perfis });
+    },
   });
 }
 

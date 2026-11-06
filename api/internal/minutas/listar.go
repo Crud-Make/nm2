@@ -53,19 +53,24 @@ func (m *Modulo) Listar(ctx context.Context, quem Quem, contatoID pgtype.UUID, c
 	return p, m.preencher(ctx, tenant, linhas, &p)
 }
 
-// preencher põe o nome do contato numa consulta só, para a lista do escritório.
+// preencher põe o nome do contato e o do perfil numa consulta só cada, para a lista do escritório.
 func (m *Modulo) preencher(ctx context.Context, tenant pgtype.UUID, linhas []db.Minuta, p *Pagina) error {
-	ids := make([]pgtype.UUID, 0, len(linhas))
+	ids, perfilIDs := make([]pgtype.UUID, 0, len(linhas)), make([]pgtype.UUID, 0, len(linhas))
 	for _, l := range linhas {
 		ids = append(ids, l.ContatoID)
+		perfilIDs = append(perfilIDs, idsValidos(l.PerfilID)...)
 	}
 	nomes, err := contato.Nomes(ctx, m.pool, tenant, ids)
 	if err != nil {
 		return err
 	}
+	perfis, err := m.nomesDosPerfis(ctx, tenant, perfilIDs)
+	if err != nil {
+		return err
+	}
 	for _, l := range linhas {
 		mi := deDB(l)
-		mi.ContatoNome = nomes[l.ContatoID]
+		mi.ContatoNome, mi.PerfilNome = nomes[l.ContatoID], perfis[l.PerfilID]
 		p.Itens = append(p.Itens, mi)
 	}
 	return nil

@@ -67,7 +67,7 @@ function Pecas({ estilo }: { estilo: Estilo }) {
   );
 }
 
-function EnviarPeca() {
+export function EnviarPeca() {
   const enviar = useEnviarPeca();
   const [grande, setGrande] = useState(false);
   return (

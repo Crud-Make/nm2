@@ -1322,6 +1322,8 @@ components:
         instrucao: { type: string, maxLength: 4000 }
         documentoIds: { type: array, items: { type: string, format: uuid } }
         estado: { type: string, enum: [gerando, aguardando_roteiro, pronta, falhou, descartada], description: "aguardando_roteiro = geração Planejada esperando o advogado aprovar o roteiro (spec 056, item 9)" }
+        modo: { $ref: "#/components/schemas/ModoMinuta" }
+        origemId: { type: string, format: uuid, description: "conversa (chat) ou análise de onde esta minuta saiu (\"Gerar minuta com esta conversa/análise\", spec 056, item 6); ausente se não veio de uma ou se a origem foi apagada" }
         esforco: { $ref: "#/components/schemas/EsforcoMinuta" }
         tamanho: { $ref: "#/components/schemas/TamanhoMinuta" }
         planejamento: { type: string, enum: [instantanea, planejada] }
@@ -1334,7 +1336,9 @@ components:
         custoCentavos: { type: number }
         criadaPorAgente: { type: boolean }
         etapa: { type: string, enum: [fatos, estrutura, redacao], description: "só enquanto gerando" }
-        estilo: { type: string, enum: [proprio, neutro], description: "ausente até a geração terminar" }
+        estilo: { type: string, enum: [proprio, neutro, perfil], description: "ausente até a geração terminar; perfil = seguiu o perfil de escrita (perfilId)" }
+        perfilId: { type: string, format: uuid, description: "perfil de escrita usado (spec 056, item 11); ausente = sem perfil ou perfil apagado" }
+        perfilNome: { type: string, description: "nome do perfil usado, para o \"Veio de\"" }
         habilidades:
           type: array
           description: "orientações que entraram na geração (do escritório e do modelo)"
@@ -1343,6 +1347,29 @@ components:
         sigilosa: { type: boolean, description: "só quem criou e o admin a veem; nomes de terceiros tarjados (item 15)" }
         criadaEm: { type: string, format: date-time }
         atualizadaEm: { type: string, format: date-time }
+    ModoMinuta:
+      type: string
+      enum: [minuta, chat, analise]
+      default: minuta
+      description: "spec 056, item 6: minuta = documento (o de hoje); chat = conversa com a IA no mesmo contexto, sem documento (versaoAtual fica 0); analise = parecer estruturado (resumo, pontos fortes e fracos, riscos, prazos citados, próximos passos) como documento"
+    MensagemConversa:
+      type: object
+      required: [id, papel, texto, estado, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        papel: { type: string, enum: [usuario, assistente] }
+        texto: { type: string, description: "vazio na resposta enquanto respondendo ou se falhou" }
+        estado: { type: string, enum: [enviada, respondendo, respondida, falhou], description: "enviada = mensagem do advogado; as outras são da resposta da IA" }
+        motivoFalha: { type: string, description: "só em falhou" }
+        criadaEm: { type: string, format: date-time }
+    Conversa:
+      type: object
+      description: "conversa do modo Chat (spec 056, item 6), da mais antiga para a mais nova"
+      required: [minutaId, mensagens, respondendo]
+      properties:
+        minutaId: { type: string, format: uuid }
+        mensagens: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/MensagemConversa" } }
+        respondendo: { type: boolean, description: "uma resposta da IA ainda está sendo escrita; enviar outra mensagem dá 409" }
     EsforcoMinuta:
       type: string
       enum: [rapido, equilibrado, profundo]
@@ -1394,6 +1421,36 @@ components:
         ativo: { type: boolean, description: "true com 3 ou mais peças prontas" }
         minimo: { type: integer, description: "peças prontas para o estilo valer (3)" }
         pecas: { type: array, items: { $ref: "#/components/schemas/ArquivoMinuta" } }
+    CamposPerfil:
+      type: object
+      description: "como o advogado escreve (spec 056, item 11)"
+      required: [tom, formalidade, extensao]
+      additionalProperties: false
+      properties:
+        tom: { type: string, minLength: 1, maxLength: 300, description: "ex.: firme e técnico, sem adjetivos" }
+        formalidade: { type: string, enum: [formal, equilibrada, simples] }
+        extensao: { type: string, enum: [concisa, media, detalhada] }
+        estrutura: { type: string, maxLength: 2000, description: "estrutura preferida da peça (tópicos, ordem)" }
+        usar: { type: array, maxItems: 30, items: { type: string, minLength: 1, maxLength: 120 }, description: "expressões a usar" }
+        evitar: { type: array, maxItems: 30, items: { type: string, minLength: 1, maxLength: 120 }, description: "expressões a evitar" }
+    PerfilEscrita:
+      type: object
+      required: [id, nome, campos, pecaIds, criadoEm, atualizadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string, minLength: 1, maxLength: 80 }
+        campos: { $ref: "#/components/schemas/CamposPerfil" }
+        pecaIds: { type: array, maxItems: 10, items: { type: string, format: uuid }, description: "peças de exemplo: arquivos de estilo do próprio advogado (GET /v1/estilo)" }
+        criadoEm: { type: string, format: date-time }
+        atualizadoEm: { type: string, format: date-time }
+    PerfilEscritaEntrada:
+      type: object
+      required: [nome, campos]
+      additionalProperties: false
+      properties:
+        nome: { type: string, minLength: 1, maxLength: 80 }
+        campos: { $ref: "#/components/schemas/CamposPerfil" }
+        pecaIds: { type: array, maxItems: 10, items: { type: string, format: uuid }, description: "peças de estilo do próprio advogado; de outra pessoa ou inexistente → 422" }
     Lote:
       type: object
       required: [id, titulo, instrucao, estado, moldeMinutaId, minutas, criadoEm]
@@ -8199,7 +8256,7 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     post:
       operationId: pedirMinuta
-      summary: Pede a minuta; a geração roda em segundo plano (job minutas.gerar)
+      summary: "Pede a minuta ou a análise (geração em segundo plano, job minutas.gerar) ou abre o chat com a instrução como primeira mensagem (resposta pelo job minutas.responder; a minuta já nasce pronta, com versaoAtual 0)"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -8225,7 +8282,10 @@ paths:
                 sigilosa: { type: boolean, description: "segredo de justiça; vira verdadeira sozinha se algum documento é sigiloso" }
                 esforco: { $ref: "#/components/schemas/EsforcoMinuta" }
                 tamanho: { $ref: "#/components/schemas/TamanhoMinuta" }
-                planejamento: { type: string, enum: [instantanea, planejada], default: instantanea, description: "planejada = a IA mostra o roteiro e espera aprovar antes de escrever (spec 056, item 9)" }
+                planejamento: { type: string, enum: [instantanea, planejada], default: instantanea, description: "planejada = a IA mostra o roteiro e espera aprovar antes de escrever (spec 056, item 9); só no modo minuta (chat ou analise com planejada → 422)" }
+                modo: { $ref: "#/components/schemas/ModoMinuta" }
+                perfilId: { type: string, format: uuid, description: "perfil de escrita do próprio advogado (spec 056, item 11), no modo minuta ou analise; ausente = sem perfil (estilo automático da 019); de outra pessoa → 404; no chat → 422" }
+                origemId: { type: string, format: uuid, description: "só no modo minuta: chat ou análise do mesmo contato que entra no contexto (\"Gerar minuta com esta conversa/análise\"); outra origem → 422, não visível → 404" }
             example: { contatoId: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10", titulo: "Petição inicial", instrucao: "Ação de cobrança", documentoIds: [], chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c11" }
       responses:
         "202":
@@ -8323,7 +8383,7 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409":
-          description: "versaoBase não é a atual, ou a minuta não está pronta"
+          description: "versaoBase não é a atual, ou a minuta não está pronta; ou minuta do modo chat (conversa não tem documento, spec 056-A2)"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
@@ -8351,6 +8411,11 @@ paths:
               schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/VersaoMinuta" } } } }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Minuta do modo chat: conversa não tem documento (spec 056-A2)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/minutas/{id}/versoes/{numero}:
     parameters:
@@ -8375,6 +8440,11 @@ paths:
               schema: { $ref: "#/components/schemas/VersaoMinuta" }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Minuta do modo chat: conversa não tem documento (spec 056-A2)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/minutas/{id}/tentar-de-novo:
     parameters:
@@ -8399,10 +8469,73 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409":
-          description: A minuta não está em falhou
+          description: "A minuta não está em falhou; ou minuta do modo chat (conversa não tem documento, spec 056-A2)"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/conversa:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verConversaMinuta
+      summary: "Mensagens do chat (modo chat); outro modo devolve a lista vazia"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 056, Agente integrado)"
+      responses:
+        "200":
+          description: Conversa
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversa" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: enviarMensagemConversaMinuta
+      summary: "Manda uma mensagem no chat; a resposta da IA roda em segundo plano (job minutas.responder, evento minuta.chat.v1 ao responder)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "quem conversa é o advogado, na tela (Thiago, 05/11/2026; spec 056, Agente integrado)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [texto, chaveIdempotencia]
+              additionalProperties: false
+              properties:
+                texto: { type: string, minLength: 1, maxLength: 4000 }
+                chaveIdempotencia: { type: string, format: uuid }
+            example: { texto: "Quais prazos aparecem nos documentos?", chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c12" }
+      responses:
+        "202":
+          description: "Mensagem gravada e resposta respondendo; repetir a chave devolve a mesma conversa sem mensagem nova"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversa" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Resposta anterior ainda respondendo, ou conversa descartada"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/minutas/{id}/roteiro:
     parameters:
@@ -8424,6 +8557,11 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/Roteiro" } } }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Minuta do modo chat: conversa não tem documento (spec 056-A2)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     put:
       operationId: editarRoteiroMinuta
@@ -8538,10 +8676,189 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409":
-          description: A minuta não está pronta
+          description: "A minuta não está pronta; ou minuta do modo chat (conversa não tem documento, spec 056-A2)"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/perfis-escrita:
+    get:
+      operationId: listarPerfisEscrita
+      summary: Perfis de escrita do próprio advogado, por nome
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o perfil é de cada advogado e o MinutoNM não é usado por agentes (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Perfis
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/PerfilEscrita" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarPerfilEscrita
+      summary: Cria um perfil de escrita do advogado da sessão
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 32768 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o perfil é de cada advogado e o MinutoNM não é usado por agentes (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/PerfilEscritaEntrada" }
+                - type: object
+                  required: [chaveIdempotencia]
+                  properties:
+                    chaveIdempotencia: { type: string, format: uuid }
+            example: { nome: "Contestação trabalhista", campos: { tom: "firme e técnico", formalidade: formal, extensao: media }, pecaIds: [], chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c20" }
+      responses:
+        "201":
+          description: "Perfil criado; repetir a chave devolve o mesmo"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PerfilEscrita" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Já existe perfil seu com esse nome
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/perfis-escrita/assistente:
+    post:
+      operationId: proporPerfilEscrita
+      summary: "Assistente de perfil (spec 056, item 12): a IA lê de 3 a 10 peças do advogado e propõe os campos; nada é gravado"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "5/min por sessao", corpo-max: 4096 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "o perfil é de cada advogado e o MinutoNM não é usado por agentes (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pecaIds]
+              additionalProperties: false
+              properties:
+                pecaIds: { type: array, minItems: 3, maxItems: 10, items: { type: string, format: uuid }, description: "peças de estilo prontas do próprio advogado" }
+            example: { pecaIds: ["0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c21", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c22", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c23"] }
+      responses:
+        "200":
+          description: Proposta para o advogado ajustar e salvar
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CamposPerfil" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: "Menos de 3 ou mais de 10 peças, peça de outra pessoa, ainda extraindo ou ilegível (detail diz qual)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: Provedor de IA fora, lento ou sem chave (detail diz qual)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+  /v1/perfis-escrita/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verPerfilEscrita
+      summary: Um perfil do próprio advogado
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o perfil é de cada advogado e o MinutoNM não é usado por agentes (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Perfil
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PerfilEscrita" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: editarPerfilEscrita
+      summary: Troca nome, campos e peças do perfil (repetir o mesmo corpo dá o mesmo resultado)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 32768 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o perfil é de cada advogado e o MinutoNM não é usado por agentes (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PerfilEscritaEntrada" }
+            example: { nome: "Recursos", campos: { tom: "técnico", formalidade: formal, extensao: detalhada }, pecaIds: [] }
+      responses:
+        "200":
+          description: Perfil editado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PerfilEscrita" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Já existe perfil seu com esse nome
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarPerfilEscrita
+      summary: "Apaga o perfil (as minutas que o usaram ficam, sem perfilId); as peças de estilo continuam"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o perfil é de cada advogado e o MinutoNM não é usado por agentes (Thiago, 05/11/2026)"
+      responses:
+        "204": { description: "Apagado; repetir dá 404" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/estilo:
     get:
@@ -8767,7 +9084,7 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409":
-          description: A minuta não está pronta
+          description: "A minuta não está pronta; ou minuta do modo chat (conversa não tem documento, spec 056-A2)"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }

@@ -39,7 +39,7 @@ func roteiroDe(l db.Minuta) (Roteiro, error) {
 
 // VerRoteiro devolve o roteiro; de outro tenant ou sigilosa alheia dá ErrNaoEncontrada.
 func (m *Modulo) VerRoteiro(ctx context.Context, q Quem, id pgtype.UUID) (Roteiro, error) {
-	l, err := m.acharPara(ctx, q, id)
+	l, err := m.acharDocumento(ctx, q, id)
 	if err != nil {
 		return Roteiro{}, err
 	}
@@ -51,7 +51,7 @@ func (m *Modulo) EditarRoteiro(ctx context.Context, q Quem, id pgtype.UUID, vers
 	if err := validarRoteiro(itens); err != nil {
 		return Roteiro{}, err
 	}
-	if _, err := m.acharPara(ctx, q, id); err != nil {
+	if _, err := m.acharDocumento(ctx, q, id); err != nil {
 		return Roteiro{}, err
 	}
 	bruto, err := json.Marshal(itens)
@@ -71,7 +71,7 @@ func (m *Modulo) EditarRoteiro(ctx context.Context, q Quem, id pgtype.UUID, vers
 // AprovarRoteiro aprova na versão vista, volta a minuta a gerando e enfileira só a redação, com o evento na mesma
 // transação; repetir na mesma versão depois de aprovado devolve a minuta sem enfileirar de novo.
 func (m *Modulo) AprovarRoteiro(ctx context.Context, q Quem, id pgtype.UUID, versao int32) (Minuta, error) {
-	if _, err := m.acharPara(ctx, q, id); err != nil {
+	if _, err := m.acharDocumento(ctx, q, id); err != nil {
 		return Minuta{}, err
 	}
 	agora := false

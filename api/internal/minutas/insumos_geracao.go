@@ -14,10 +14,12 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
 )
 
-// Estilo da minuta (item 4): próprio com 3 ou mais peças do advogado prontas; senão neutro.
+// Estilo da minuta (item 4): o perfil de escrita escolhido (spec 056, item 11); sem ele, próprio com 3 ou mais peças
+// do advogado prontas; senão neutro.
 const (
 	EstiloProprio  = "proprio"
 	EstiloNeutro   = "neutro"
+	EstiloPerfil   = "perfil"
 	pecasEstiloMin = 3
 	charsPorTrecho = 6000
 )
@@ -28,6 +30,7 @@ type insumos struct {
 	habilidadeIDs    []pgtype.UUID
 	orientacaoModelo bool
 	estilo           string
+	perfil           string // seção "Perfil de escrita", só com estilo perfil
 	trechosEstilo    []string
 }
 
@@ -50,6 +53,9 @@ func (m *Modulo) lerInsumos(ctx context.Context, mi db.Minuta, orientacaoModelo 
 	if !mi.CriadaPor.Valid {
 		return in, nil
 	}
+	if usou, err := m.lerPerfil(ctx, mi, &in); usou || err != nil {
+		return in, err
+	}
 	pecas, err := q.ListarTextosEstilo(ctx, db.ListarTextosEstiloParams{TenantID: mi.TenantID, CriadoPor: mi.CriadaPor})
 	if err != nil {
 		return insumos{}, fmt.Errorf("peças de estilo: %w", err)
@@ -62,6 +68,36 @@ func (m *Modulo) lerInsumos(ctx context.Context, mi db.Minuta, orientacaoModelo 
 		in.trechosEstilo = append(in.trechosEstilo, cortar(p, charsPorTrecho))
 	}
 	return in, nil
+}
+
+// lerPerfil põe o perfil de escrita da minuta no lugar do estilo automático; o perfil apagado (ou nenhum) devolve
+// falso e a geração segue sem perfil.
+func (m *Modulo) lerPerfil(ctx context.Context, mi db.Minuta, in *insumos) (bool, error) {
+	if !mi.PerfilID.Valid {
+		return false, nil
+	}
+	q := db.New(m.pool)
+	r, err := q.AcharPerfilEscrita(ctx, db.AcharPerfilEscritaParams{TenantID: mi.TenantID, ID: mi.PerfilID, DonoID: mi.CriadaPor})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("achar perfil: %w", err)
+	}
+	campos, err := lerCampos(r.Campos)
+	if err != nil {
+		return false, fmt.Errorf("ler campos do perfil %s: %w", r.ID.String(), err)
+	}
+	// Só as peças prontas: a que ainda extrai ou ficou ilegível fica de fora.
+	textos, err := q.ListarTextosPecasPerfil(ctx, db.ListarTextosPecasPerfilParams{TenantID: mi.TenantID, PerfilID: mi.PerfilID})
+	if err != nil {
+		return false, fmt.Errorf("peças do perfil: %w", err)
+	}
+	in.estilo, in.perfil = EstiloPerfil, textoPerfil(campos)
+	for _, t := range textos {
+		in.trechosEstilo = append(in.trechosEstilo, cortar(t, charsPorTrecho))
+	}
+	return true, nil
 }
 
 // cortar devolve o começo do texto sem partir uma letra no meio.
