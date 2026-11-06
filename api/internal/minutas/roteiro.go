@@ -72,7 +72,9 @@ func validarRoteiro(itens []ItemRoteiro) error {
 	for _, it := range itens {
 		n := utf8.RuneCountInString(it.ID)
 		t := utf8.RuneCountInString(it.Titulo)
-		if n < 1 || n > maxIDItemRoteiro || vistos[it.ID] || !slices.Contains(tiposItemRoteiro, it.Tipo) ||
+		// Marcador no roteiro (inventado pelo modelo ou digitado) viraria dado real errado na redação.
+		marcador := reMarcador.MatchString(it.Titulo) || reMarcador.MatchString(it.Detalhe)
+		if marcador || n < 1 || n > maxIDItemRoteiro || vistos[it.ID] || !slices.Contains(tiposItemRoteiro, it.Tipo) ||
 			t < 1 || t > maxTituloRoteiro || utf8.RuneCountInString(it.Detalhe) > maxDetalheRoteiro {
 			return ErrRoteiroInvalido
 		}
