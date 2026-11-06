@@ -1607,3 +1607,46 @@ ON CONFLICT DO NOTHING;
 
 -- name: BuscarMinhasTarefas :one
 SELECT * FROM visualizacoes WHERE tenant_id = @tenant_id AND criada_por = @usuario_id AND minhas;
+
+-- Spec 055-D, consulta das tarefas (decisão 025): os campos pedidos nas colunas ou no cartão de uma página, numa
+-- query cada (sem N+1).
+
+-- name: CamposPorIds :many
+-- Os campos pedidos fora da lixeira; id de outro tenant não volta.
+SELECT id, tipo, config FROM campos WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND apagado_em IS NULL;
+
+-- name: CamposEmVigorDasListas :many
+-- Os pares (lista, campo) em vigor nas listas dadas, com a regra da CamposEmVigorDaLista (espaço, pasta, a própria
+-- lista e os acrescentados; fora da lixeira), só entre os campo_ids pedidos.
+WITH no AS (
+    SELECT l.id AS lista_id, l.espaco_id, l.pasta_id
+    FROM listas l
+    WHERE l.tenant_id = @tenant_id AND l.id = ANY(@lista_ids::uuid[])
+), em_vigor AS (
+    SELECT no.lista_id, c.id AS campo_id FROM campos c JOIN no ON c.espaco_id = no.espaco_id
+    WHERE c.tenant_id = @tenant_id AND c.id = ANY(@campo_ids::uuid[]) AND c.apagado_em IS NULL
+    UNION
+    SELECT no.lista_id, c.id FROM campos c JOIN no ON c.pasta_id = no.pasta_id
+    WHERE c.tenant_id = @tenant_id AND c.id = ANY(@campo_ids::uuid[]) AND c.apagado_em IS NULL
+    UNION
+    SELECT no.lista_id, c.id FROM campos c JOIN no ON c.lista_id = no.lista_id
+    WHERE c.tenant_id = @tenant_id AND c.id = ANY(@campo_ids::uuid[]) AND c.apagado_em IS NULL
+    UNION
+    SELECT cl.lista_id, cl.campo_id
+    FROM campos_listas cl
+    JOIN campos c ON c.tenant_id = cl.tenant_id AND c.id = cl.campo_id AND c.apagado_em IS NULL
+    WHERE cl.tenant_id = @tenant_id AND cl.lista_id = ANY(@lista_ids::uuid[]) AND cl.campo_id = ANY(@campo_ids::uuid[])
+)
+SELECT em_vigor.lista_id::uuid AS lista_id, em_vigor.campo_id::uuid AS campo_id FROM em_vigor;
+
+-- name: ValoresDasTarefas :many
+SELECT tarefa_id, campo_id, valor
+FROM tarefas_campos_valores
+WHERE tenant_id = @tenant_id AND tarefa_id = ANY(@tarefa_ids::uuid[]) AND campo_id = ANY(@campo_ids::uuid[]);
+
+-- name: VotosDasTarefas :many
+-- Por tarefa e campo de votação: quem votou, na ordem do voto.
+SELECT tarefa_id, campo_id, array_agg(usuario_id ORDER BY criado_em, usuario_id)::uuid[] AS usuarios
+FROM campos_votos
+WHERE tenant_id = @tenant_id AND tarefa_id = ANY(@tarefa_ids::uuid[]) AND campo_id = ANY(@campo_ids::uuid[])
+GROUP BY tarefa_id, campo_id;
