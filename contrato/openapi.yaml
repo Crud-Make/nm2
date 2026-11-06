@@ -2381,6 +2381,7 @@ components:
         cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
         grupo: { $ref: "#/components/schemas/GrupoStatus" }
         ordem: { type: integer, minimum: 0, description: "ordem dentro do grupo" }
+        limiteAndamento: { type: integer, minimum: 1, maximum: 999, description: "limite de tarefas no status (spec 055, item 23); ausente = sem limite; o quadro mostra o estouro e não bloqueia" }
     ConjuntoStatus:
       type: object
       description: status que valem num nó; herdado = vêm do pai (pasta → espaço, lista → pasta ou espaço)
@@ -2399,6 +2400,7 @@ components:
         nome: { type: string, minLength: 1, maxLength: 40 }
         cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
         grupo: { $ref: "#/components/schemas/GrupoStatus" }
+        limiteAndamento: { type: integer, minimum: 1, maximum: 999, description: "spec 055, item 23; ausente = sem limite" }
     ModeloStatus:
       type: object
       description: template de status (spec 055, item 6); de fábrica Simples, Kanban, Jurídico, Atendimento
@@ -2457,7 +2459,146 @@ components:
         prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
         prazo: { type: string, format: date-time }
         fatal: { type: boolean }
+        listaId: { type: string, format: uuid, description: "spec 055-D: a consulta sempre manda" }
+        tarefaPaiId: { type: string, format: uuid }
+        responsaveis: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/Responsavel" }, description: "spec 055-D: na consulta, todos; o primeiro é o responsavel" }
+        tags: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/TagTarefa" } }
+        inicio: { type: string, format: date-time }
+        prazoComHora: { type: boolean }
+        tipo: { $ref: "#/components/schemas/TipoEvento" }
+        tipoId: { type: string, format: uuid }
+        subtarefas:
+          type: object
+          required: [total, fechadas]
+          properties:
+            total: { type: integer }
+            fechadas: { type: integer }
+        checklist:
+          type: object
+          required: [total, feitos]
+          properties:
+            total: { type: integer }
+            feitos: { type: integer }
+        ordem: { type: string, description: "índice fracionário da ordem manual (item 19)" }
+        campos: { type: array, maxItems: 38, items: { $ref: "#/components/schemas/ValorCampo" }, description: "spec 055-D: só os campos pedidos nas colunas ou no cartão, com a máscara de relação da 055-C" }
         avisos: { type: array, items: { $ref: "#/components/schemas/AvisoTarefa" }, description: "só na resposta de mudar o lugar para um status fechado (spec 055, itens 11 e 13)" }
+    # Spec 055-D (ClickNM): visualizações Lista e Quadro e a consulta das tarefas.
+    TipoVisualizacao:
+      type: string
+      enum: [lista, quadro]
+      description: "tipo da visualização (spec 055, item 28); Calendário, Gantt e Tabela chegam na D2"
+    DonoVisualizacao:
+      type: object
+      description: "onde a visualização fica; escritorio = Todas as tarefas (e a Minhas tarefas); id obrigatório fora do escritório (conferido no back, 422)"
+      required: [tipo]
+      additionalProperties: false
+      properties:
+        tipo: { type: string, enum: [escritorio, espaco, pasta, lista] }
+        id: { type: string, format: uuid }
+    AgrupamentoVisualizacao:
+      type: object
+      description: "agrupar por (item 29); campo só lista_suspensa, etiquetas, pessoas ou caixa; prazo agrupa em atrasada, hoje, esta semana, depois e sem prazo (fuso de São Paulo)"
+      required: [tipo]
+      additionalProperties: false
+      properties:
+        tipo: { type: string, enum: [status, responsavel, prioridade, tag, prazo, campo, nenhum] }
+        campoId: { type: string, format: uuid, description: "obrigatório com tipo campo" }
+    OrdenacaoVisualizacao:
+      type: object
+      required: [campo, direcao]
+      additionalProperties: false
+      properties:
+        campo: { type: string, enum: [ordem, prazo, inicio, prioridade, criadaEm, atualizadaEm, nome, campo] }
+        campoId: { type: string, format: uuid, description: "obrigatório com campo = campo" }
+        direcao: { type: string, enum: [asc, desc] }
+    CondicaoFiltro:
+      type: object
+      description: "uma condição do filtro (item 29); o operador tem que servir para o campo (no campo personalizado, para o tipo dele), senão 422 com o caminho"
+      required: [campo, operador]
+      additionalProperties: false
+      properties:
+        campo: { type: string, enum: [status, grupo, responsavel, prioridade, tag, prazo, inicio, tipo, tipoId, criadaPor, tarefaPai, lista, campo] }
+        campoId: { type: string, format: uuid, description: "obrigatório com campo = campo" }
+        operador: { type: string, enum: [e, nao_e, contem, nao_contem, vazio, nao_vazio, antes, depois, entre, hoje, atrasada, esta_semana, maior, menor] }
+        valores:
+          type: array
+          maxItems: 50
+          description: "ids, enums, datas (date-time) ou números conforme o campo; responsavel aceita \"eu\" (resolvido no servidor); vazio, nao_vazio, hoje, atrasada e esta_semana não levam valor; entre leva dois"
+          items: {}
+    FiltrosVisualizacao:
+      type: object
+      required: [ligacao, condicoes]
+      additionalProperties: false
+      properties:
+        ligacao: { type: string, enum: [e, ou] }
+        condicoes: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/CondicaoFiltro" } }
+    ColunaVisualizacao:
+      type: object
+      description: coluna da Lista (item 29)
+      required: [campo]
+      additionalProperties: false
+      properties:
+        campo: { type: string, enum: [status, responsaveis, prioridade, prazo, inicio, tags, tipo, estimativa, pontos, subtarefas, checklist, lista, criadaEm, atualizadaEm, campo] }
+        campoId: { type: string, format: uuid, description: "obrigatório com campo = campo" }
+        fixa: { type: boolean, description: "padrão false" }
+        largura: { type: integer, minimum: 60, maximum: 800 }
+    CartaoVisualizacao:
+      type: object
+      description: cartão do Quadro (item 31)
+      additionalProperties: false
+      properties:
+        tamanho: { type: string, enum: [pequeno, medio, grande], description: "padrão medio" }
+        campos: { type: array, maxItems: 8, items: { $ref: "#/components/schemas/ColunaVisualizacao" }, description: "o que aparece no cartão (fixa e largura são ignoradas)" }
+        recolherVazias: { type: boolean, description: "padrão false" }
+    ConfigVisualizacao:
+      type: object
+      description: "configuração salva da visualização (item 29), validada no back (422 com o caminho do erro); sem ordenarPor vale a ordem manual"
+      additionalProperties: false
+      properties:
+        agruparPor: { $ref: "#/components/schemas/AgrupamentoVisualizacao" }
+        ordenarPor: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/OrdenacaoVisualizacao" } }
+        filtros: { $ref: "#/components/schemas/FiltrosVisualizacao" }
+        incluirFechadas: { type: boolean, description: "padrão false" }
+        incluirSubtarefas: { type: boolean, description: "padrão false" }
+        subtarefas: { type: string, enum: [recolhidas, expandidas, como_linhas], description: "padrão recolhidas" }
+        colunas: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/ColunaVisualizacao" }, description: "só na Lista" }
+        cartao: { $ref: "#/components/schemas/CartaoVisualizacao" }
+    Visualizacao:
+      type: object
+      description: visualização salva de um nó ou do escritório (spec 055, itens 28 a 30)
+      required: [id, tipo, nome, dono, config, privada, protegida, fixada, padrao, salvarSozinho, minhas, podeEditar, criadaEm, atualizadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { $ref: "#/components/schemas/TipoVisualizacao" }
+        nome: { type: string, minLength: 1, maxLength: 60 }
+        dono: { $ref: "#/components/schemas/DonoVisualizacao" }
+        config: { $ref: "#/components/schemas/ConfigVisualizacao" }
+        privada: { type: boolean, description: "só quem criou vê; para os outros é 404" }
+        protegida: { type: boolean, description: "só quem criou (ou admin/gestor, quando é da equipe) edita e apaga; os outros 403" }
+        fixada: { type: boolean }
+        padrao: { type: boolean, description: "a que abre no nó; uma por nó e tipo de dono" }
+        salvarSozinho: { type: boolean, description: "de quem criou: grava a config sem o botão Salvar" }
+        minhas: { type: boolean, description: "a Minhas tarefas desta pessoa (dono escritório, filtro responsavel = eu)" }
+        podeEditar: { type: boolean, description: "calculado para quem pediu (protegida e papel)" }
+        criadaPor: { $ref: "#/components/schemas/Responsavel" }
+        criadaEm: { type: string, format: date-time }
+        atualizadaEm: { type: string, format: date-time }
+    GrupoConsulta:
+      type: object
+      required: [chave, rotulo, total, tarefas]
+      properties:
+        chave: { type: string, description: "statusId no grupo de status; id da pessoa, prioridade, id da tag, faixa do prazo (atrasada|hoje|esta_semana|depois|sem_prazo) ou id/valor da opção; \"vazio\" = sem valor; \"todas\" sem agrupamento" }
+        rotulo: { type: string, description: "nome do status, da pessoa, da tag ou da opção; vazio quando a tela traduz (prioridade, prazo)" }
+        cor: { type: string, pattern: "^#[0-9a-f]{6}$", description: "do status, da tag ou da opção" }
+        limiteAndamento: { type: integer, minimum: 1, maximum: 999, description: "só no grupo de status com limite (item 23); o quadro mostra o estouro e não bloqueia" }
+        total: { type: integer, description: "tarefas no grupo, todas as páginas" }
+        tarefas: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/TarefaNaLista" } }
+    ResultadoConsulta:
+      type: object
+      required: [grupos, total]
+      properties:
+        grupos: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/GrupoConsulta" } }
+        total: { type: integer, description: "tarefas que passam no filtro" }
     PosicaoClickNM:
       type: object
       description: "onde o item fica na ordem manual; depoisDeId ausente = primeiro (índice fracionário, item 19)"
@@ -16481,4 +16622,165 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 055-D (ClickNM): visualizações Lista e Quadro e a consulta das tarefas.
+  /v1/clicknm/visualizacoes:
+    get:
+      operationId: listarVisualizacoes
+      summary: "Visualizações que a pessoa vê no nó (ou no escritório), fixadas primeiro; a primeira leitura cria as padrão da lista (Lista e Quadro) e a Minhas tarefas, com trava e idempotente (spec 055, itens 28 e 30)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: donoTipo, in: query, required: true, schema: { type: string, enum: [escritorio, espaco, pasta, lista] } }
+        - { name: donoId, in: query, description: "obrigatório fora do escritório (400)", schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Até 200; as privadas de outra pessoa não vêm
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/Visualizacao" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Nó fora do escritório ou de espaço privado sem acesso", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarVisualizacao
+      summary: "Cria a visualização no nó; padrao = true tira a padrão anterior do nó na mesma transação; config inválida = 422 com o caminho do erro no detail (spec 055, itens 28 a 30)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 32768 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tipo, nome, dono]
+              additionalProperties: false
+              properties:
+                tipo: { $ref: "#/components/schemas/TipoVisualizacao" }
+                nome: { type: string, minLength: 1, maxLength: 60 }
+                dono: { $ref: "#/components/schemas/DonoVisualizacao" }
+                config: { $ref: "#/components/schemas/ConfigVisualizacao" }
+                privada: { type: boolean, description: "padrão false" }
+                protegida: { type: boolean, description: "padrão false" }
+                fixada: { type: boolean, description: "padrão false" }
+                padrao: { type: boolean, description: "padrão false; privada não pode ser padrão (422)" }
+                salvarSozinho: { type: boolean, description: "padrão false" }
+      responses:
+        "201":
+          description: Criada (ou a já criada com esta chave)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Visualizacao" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Nó fora do escritório ou de espaço privado sem acesso", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Config inválida; o detail traz o caminho (ex.: filtros.condicoes[2].operador)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/visualizacoes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarVisualizacao
+      summary: "Muda nome, config, privada, protegida, fixada, padrão ou salvar sozinho; protegida de outra pessoa = 403; privada de outra pessoa = 404; o tipo e o dono não mudam (spec 055, itens 29 e 30)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 32768 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 60 }
+                config: { $ref: "#/components/schemas/ConfigVisualizacao" }
+                privada: { type: boolean, description: "só quem criou muda" }
+                protegida: { type: boolean, description: "só quem criou muda" }
+                fixada: { type: boolean }
+                padrao: { type: boolean }
+                salvarSozinho: { type: boolean, description: "só quem criou muda" }
+      responses:
+        "200":
+          description: Visualização atualizada
+          content: { application/json: { schema: { $ref: "#/components/schemas/Visualizacao" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Config inválida; o detail traz o caminho", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarVisualizacao
+      summary: "Apaga a visualização; protegida de outra pessoa = 403; a Minhas tarefas e a única padrão do nó não se apagam (422) (spec 055, item 30)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "204": { description: Apagada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/consulta-tarefas:
+    post:
+      operationId: consultarTarefasClickNM
+      summary: "Tarefas do nó filtradas, agrupadas e ordenadas no servidor pela config (salva ou ainda não salva); sem grupo, até 50 por grupo com o total; com grupo, só aquele grupo, até 200 por página; espaço privado e tenant são filtro fixo (spec 055, itens 29, 31 e 35; decisão 025)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 32768, lista-max: 200 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dono, config]
+              additionalProperties: false
+              properties:
+                dono: { $ref: "#/components/schemas/DonoVisualizacao" }
+                config: { $ref: "#/components/schemas/ConfigVisualizacao" }
+                grupo: { type: string, maxLength: 100, description: "chave do grupo para paginar só ele" }
+                pagina: { type: integer, minimum: 1, description: "padrão 1; com grupo, 200 por página; sem grupo, só a 1" }
+      responses:
+        "200":
+          description: Grupos com as tarefas
+          content: { application/json: { schema: { $ref: "#/components/schemas/ResultadoConsulta" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Nó fora do escritório ou de espaço privado sem acesso", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Config inválida; o detail traz o caminho", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
