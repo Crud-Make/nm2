@@ -282,7 +282,7 @@ o ALTER não reescreve a tabela.
   (não em minuta sigilosa nem de lote, como o `minuta_pronta`). `PUT .../roteiro` só em `aguardando_roteiro`, exige a
   versão atual (409 se mudou), sobe a versão. `POST .../roteiro/aprovar` com a versão vista: grava `roteiro_aprovado_em`,
   volta a `gerando`, enfileira só a **redação** seguindo o roteiro aprovado; repetir depois de aprovado = mesmo resultado;
-  publica `minuta.roteiro_aprovado.v1` (só ids). A redação registra em "Veio de" que seguiu o roteiro.
+  publica `minuta.roteiro_aprovado.v1` (só ids). O "Veio de" da redação Planejada é o `roteiroAprovadoEm` da `Minuta` (a tela mostra "seguiu o roteiro aprovado em …"); sem campo novo (QA, 05/11/2026).
 - **Abandonada** (cenário 33): sem aprovar, fica `aguardando_roteiro` (não gera sozinha); descartar e apagar funcionam
   nesse estado.
 - Lote: segue Instantâneo (a Planejada é só para minuta avulsa; lote com `planejada` → 422).

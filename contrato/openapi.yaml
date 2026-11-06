@@ -8729,6 +8729,7 @@ paths:
                 titulo: { type: string, minLength: 1, maxLength: 160 }
                 instrucao: { type: string, maxLength: 4000 }
                 chaveIdempotencia: { type: string, format: uuid }
+                planejamento: { type: string, enum: [instantanea, planejada], default: instantanea, description: "lote só gera Instantânea; planejada = 422 (spec 056-A1)" }
             example: { contatoIds: ["0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c12"], titulo: "Revisional", instrucao: "Mesmo pedido para todos", chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c11" }
       responses:
         "202":
