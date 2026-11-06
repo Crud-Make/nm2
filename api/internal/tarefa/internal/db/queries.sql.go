@@ -839,7 +839,7 @@ func (q *Queries) BuscarAnexo(ctx context.Context, arg BuscarAnexoParams) (Busca
 }
 
 const buscarCampo = `-- name: BuscarCampo :one
-SELECT tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, criado_em, atualizado_em FROM campos WHERE tenant_id = $1 AND id = $2
+SELECT tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, chave_idempotencia, criado_em, atualizado_em FROM campos WHERE tenant_id = $1 AND id = $2
 `
 
 type BuscarCampoParams struct {
@@ -865,6 +865,7 @@ func (q *Queries) BuscarCampo(ctx context.Context, arg BuscarCampoParams) (Campo
 		&i.Ordem,
 		&i.ApagadoEm,
 		&i.CriadoPor,
+		&i.ChaveIdempotencia,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 	)
@@ -1272,6 +1273,39 @@ func (q *Queries) BuscarTarefa(ctx context.Context, arg BuscarTarefaParams) (Bus
 	return i, err
 }
 
+const campoPorChave = `-- name: CampoPorChave :one
+SELECT tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, chave_idempotencia, criado_em, atualizado_em FROM campos WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type CampoPorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+func (q *Queries) CampoPorChave(ctx context.Context, arg CampoPorChaveParams) (Campo, error) {
+	row := q.db.QueryRow(ctx, campoPorChave, arg.TenantID, arg.Chave)
+	var i Campo
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Nome,
+		&i.Tipo,
+		&i.Config,
+		&i.Descricao,
+		&i.Obrigatorio,
+		&i.EspacoID,
+		&i.PastaID,
+		&i.ListaID,
+		&i.Ordem,
+		&i.ApagadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
 const camposEmVigorDaLista = `-- name: CamposEmVigorDaLista :many
 WITH no AS (
     SELECT l.id AS lista_id, l.espaco_id, l.pasta_id FROM listas l WHERE l.tenant_id = $1 AND l.id = $2
@@ -1287,7 +1321,7 @@ WITH no AS (
 ), um AS (
     SELECT DISTINCT ON (ev.campo_id) ev.campo_id, ev.nivel, ev.ordem FROM em_vigor ev ORDER BY ev.campo_id, ev.nivel
 )
-SELECT c.id, c.nome, c.tipo, c.config, c.descricao, c.obrigatorio,
+SELECT c.id, c.nome, c.tipo, c.config, c.descricao, c.obrigatorio, c.espaco_id, c.pasta_id, c.lista_id,
        (CASE um.nivel WHEN 1 THEN 'espaco' WHEN 2 THEN 'pasta' WHEN 3 THEN 'lista' ELSE 'adicionado' END)::text AS origem
 FROM um
 JOIN campos c ON c.tenant_id = $1 AND c.id = um.campo_id
@@ -1307,6 +1341,9 @@ type CamposEmVigorDaListaRow struct {
 	Config      []byte
 	Descricao   pgtype.Text
 	Obrigatorio bool
+	EspacoID    pgtype.UUID
+	PastaID     pgtype.UUID
+	ListaID     pgtype.UUID
 	Origem      string
 }
 
@@ -1329,6 +1366,9 @@ func (q *Queries) CamposEmVigorDaLista(ctx context.Context, arg CamposEmVigorDaL
 			&i.Config,
 			&i.Descricao,
 			&i.Obrigatorio,
+			&i.EspacoID,
+			&i.PastaID,
+			&i.ListaID,
 			&i.Origem,
 		); err != nil {
 			return nil, err
@@ -1811,10 +1851,11 @@ func (q *Queries) CriarAnexo(ctx context.Context, arg CriarAnexoParams) (CriarAn
 const criarCampo = `-- name: CriarCampo :one
 
 INSERT INTO campos (tenant_id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem,
-                    criado_por)
+                    criado_por, chave_idempotencia)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-        $8, $9, $10, $11)
-RETURNING tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, criado_em, atualizado_em
+        $8, $9, $10, $11, $12)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, chave_idempotencia, criado_em, atualizado_em
 `
 
 type CriarCampoParams struct {
@@ -1829,12 +1870,14 @@ type CriarCampoParams struct {
 	ListaID     pgtype.UUID
 	Ordem       pgtype.Text
 	CriadoPor   pgtype.UUID
+	Chave       pgtype.UUID
 }
 
 // Spec 055-C (ClickNM, campos personalizados). Todas filtram tenant_id; dono, lista, tarefa ou usuário de outro tenant
 // falha na FK composta (23503); nome repetido no dono entre os não apagados, 23505. O valor é conferido por tipo no Go;
 // aqui só o que o banco garante sozinho. Usuário da equipe: Donos.Nomes (como os mencionados da 055-B).
-// Dono: no máximo um de espaco_id, pasta_id, lista_id (nenhum = campo do escritório).
+// Dono: no máximo um de espaco_id, pasta_id, lista_id (nenhum = campo do escritório). Sem linha: a Idempotency-Key
+// já criou um (CampoPorChave o devolve).
 func (q *Queries) CriarCampo(ctx context.Context, arg CriarCampoParams) (Campo, error) {
 	row := q.db.QueryRow(ctx, criarCampo,
 		arg.TenantID,
@@ -1848,6 +1891,7 @@ func (q *Queries) CriarCampo(ctx context.Context, arg CriarCampoParams) (Campo, 
 		arg.ListaID,
 		arg.Ordem,
 		arg.CriadoPor,
+		arg.Chave,
 	)
 	var i Campo
 	err := row.Scan(
@@ -1864,6 +1908,7 @@ func (q *Queries) CriarCampo(ctx context.Context, arg CriarCampoParams) (Campo, 
 		&i.Ordem,
 		&i.ApagadoEm,
 		&i.CriadoPor,
+		&i.ChaveIdempotencia,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 	)
@@ -2554,7 +2599,7 @@ UPDATE campos SET
     ordem         = coalesce($6, ordem),
     atualizado_em = now()
 WHERE tenant_id = $7 AND id = $8 AND apagado_em IS NULL
-RETURNING tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, criado_em, atualizado_em
+RETURNING tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, chave_idempotencia, criado_em, atualizado_em
 `
 
 type EditarCampoParams struct {
@@ -2596,6 +2641,7 @@ func (q *Queries) EditarCampo(ctx context.Context, arg EditarCampoParams) (Campo
 		&i.Ordem,
 		&i.ApagadoEm,
 		&i.CriadoPor,
+		&i.ChaveIdempotencia,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 	)
@@ -3532,10 +3578,9 @@ func (q *Queries) ListaPorChave(ctx context.Context, arg ListaPorChaveParams) (L
 
 const listarCampos = `-- name: ListarCampos :many
 SELECT c.id, c.nome, c.tipo, c.config, c.descricao, c.obrigatorio, c.espaco_id, c.pasta_id, c.lista_id,
-       coalesce(e.nome, p.nome, l.nome, '')::text AS dono_nome, c.ordem, c.apagado_em, c.criado_por, c.criado_em,
-       c.atualizado_em,
-       coalesce((SELECT array_agg(cl.lista_id ORDER BY cl.criado_em, cl.lista_id) FROM campos_listas cl
-                 WHERE cl.tenant_id = c.tenant_id AND cl.campo_id = c.id), '{}')::uuid[] AS listas
+       coalesce(e.nome, p.nome, l.nome, '')::text AS dono_nome, c.ordem, c.apagado_em, c.criado_em, c.atualizado_em,
+       (SELECT count(*) FROM campos_listas cl WHERE cl.tenant_id = c.tenant_id AND cl.campo_id = c.id) AS listas,
+       (SELECT count(*) FROM tarefas_campos_valores v WHERE v.tenant_id = c.tenant_id AND v.campo_id = c.id) AS valores
 FROM campos c
 LEFT JOIN espacos e ON e.tenant_id = c.tenant_id AND e.id = c.espaco_id
 LEFT JOIN pastas p ON p.tenant_id = c.tenant_id AND p.id = c.pasta_id
@@ -3562,14 +3607,14 @@ type ListarCamposRow struct {
 	DonoNome     string
 	Ordem        pgtype.Text
 	ApagadoEm    pgtype.Timestamptz
-	CriadoPor    pgtype.UUID
 	CriadoEm     pgtype.Timestamptz
 	AtualizadoEm pgtype.Timestamptz
-	Listas       []pgtype.UUID
+	Listas       int64
+	Valores      int64
 }
 
 // O gerenciador central: os fora da lixeira (apagados = false) ou os da lixeira (true), com onde cada um é usado: o
-// dono (nulo = escritório, com dono_nome vazio) com o nome e as listas a que foi acrescentado.
+// dono (os três nulos = escritório; dono_nome vazio), as listas a que foi acrescentado e as tarefas com valor.
 func (q *Queries) ListarCampos(ctx context.Context, arg ListarCamposParams) ([]ListarCamposRow, error) {
 	rows, err := q.db.Query(ctx, listarCampos, arg.TenantID, arg.Apagados)
 	if err != nil {
@@ -3592,10 +3637,10 @@ func (q *Queries) ListarCampos(ctx context.Context, arg ListarCamposParams) ([]L
 			&i.DonoNome,
 			&i.Ordem,
 			&i.ApagadoEm,
-			&i.CriadoPor,
 			&i.CriadoEm,
 			&i.AtualizadoEm,
 			&i.Listas,
+			&i.Valores,
 		); err != nil {
 			return nil, err
 		}
@@ -4910,7 +4955,7 @@ func (q *Queries) RespostasDoComentario(ctx context.Context, arg RespostasDoCome
 const restaurarCampo = `-- name: RestaurarCampo :one
 UPDATE campos SET apagado_em = NULL, atualizado_em = now()
 WHERE tenant_id = $1 AND id = $2 AND apagado_em IS NOT NULL
-RETURNING tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, criado_em, atualizado_em
+RETURNING tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, chave_idempotencia, criado_em, atualizado_em
 `
 
 type RestaurarCampoParams struct {
@@ -4936,6 +4981,7 @@ func (q *Queries) RestaurarCampo(ctx context.Context, arg RestaurarCampoParams) 
 		&i.Ordem,
 		&i.ApagadoEm,
 		&i.CriadoPor,
+		&i.ChaveIdempotencia,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 	)
@@ -5565,7 +5611,7 @@ func (q *Queries) TravarArvore(ctx context.Context, tenantID pgtype.UUID) error 
 }
 
 const travarCampo = `-- name: TravarCampo :one
-SELECT tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, criado_em, atualizado_em FROM campos WHERE tenant_id = $1 AND id = $2 AND apagado_em IS NULL FOR UPDATE
+SELECT tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, chave_idempotencia, criado_em, atualizado_em FROM campos WHERE tenant_id = $1 AND id = $2 AND apagado_em IS NULL FOR UPDATE
 `
 
 type TravarCampoParams struct {
@@ -5591,6 +5637,7 @@ func (q *Queries) TravarCampo(ctx context.Context, arg TravarCampoParams) (Campo
 		&i.Ordem,
 		&i.ApagadoEm,
 		&i.CriadoPor,
+		&i.ChaveIdempotencia,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 	)

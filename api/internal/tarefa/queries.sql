@@ -1286,12 +1286,17 @@ LIMIT @limite;
 -- aqui só o que o banco garante sozinho. Usuário da equipe: Donos.Nomes (como os mencionados da 055-B).
 
 -- name: CriarCampo :one
--- Dono: no máximo um de espaco_id, pasta_id, lista_id (nenhum = campo do escritório).
+-- Dono: no máximo um de espaco_id, pasta_id, lista_id (nenhum = campo do escritório). Sem linha: a Idempotency-Key
+-- já criou um (CampoPorChave o devolve).
 INSERT INTO campos (tenant_id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem,
-                    criado_por)
+                    criado_por, chave_idempotencia)
 VALUES (@tenant_id, @nome, @tipo, @config, sqlc.narg(descricao), @obrigatorio, sqlc.narg(espaco_id),
-        sqlc.narg(pasta_id), sqlc.narg(lista_id), sqlc.narg(ordem), sqlc.narg(criado_por))
+        sqlc.narg(pasta_id), sqlc.narg(lista_id), sqlc.narg(ordem), sqlc.narg(criado_por), sqlc.narg(chave))
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING *;
+
+-- name: CampoPorChave :one
+SELECT * FROM campos WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave;
 
 -- name: BuscarCampo :one
 -- Também o da lixeira (Restaurar e o 404 decidem no Go pelo apagado_em).
@@ -1330,12 +1335,11 @@ RETURNING *;
 
 -- name: ListarCampos :many
 -- O gerenciador central: os fora da lixeira (apagados = false) ou os da lixeira (true), com onde cada um é usado: o
--- dono (nulo = escritório, com dono_nome vazio) com o nome e as listas a que foi acrescentado.
+-- dono (os três nulos = escritório; dono_nome vazio), as listas a que foi acrescentado e as tarefas com valor.
 SELECT c.id, c.nome, c.tipo, c.config, c.descricao, c.obrigatorio, c.espaco_id, c.pasta_id, c.lista_id,
-       coalesce(e.nome, p.nome, l.nome, '')::text AS dono_nome, c.ordem, c.apagado_em, c.criado_por, c.criado_em,
-       c.atualizado_em,
-       coalesce((SELECT array_agg(cl.lista_id ORDER BY cl.criado_em, cl.lista_id) FROM campos_listas cl
-                 WHERE cl.tenant_id = c.tenant_id AND cl.campo_id = c.id), '{}')::uuid[] AS listas
+       coalesce(e.nome, p.nome, l.nome, '')::text AS dono_nome, c.ordem, c.apagado_em, c.criado_em, c.atualizado_em,
+       (SELECT count(*) FROM campos_listas cl WHERE cl.tenant_id = c.tenant_id AND cl.campo_id = c.id) AS listas,
+       (SELECT count(*) FROM tarefas_campos_valores v WHERE v.tenant_id = c.tenant_id AND v.campo_id = c.id) AS valores
 FROM campos c
 LEFT JOIN espacos e ON e.tenant_id = c.tenant_id AND e.id = c.espaco_id
 LEFT JOIN pastas p ON p.tenant_id = c.tenant_id AND p.id = c.pasta_id
@@ -1361,7 +1365,7 @@ WITH no AS (
 ), um AS (
     SELECT DISTINCT ON (ev.campo_id) ev.campo_id, ev.nivel, ev.ordem FROM em_vigor ev ORDER BY ev.campo_id, ev.nivel
 )
-SELECT c.id, c.nome, c.tipo, c.config, c.descricao, c.obrigatorio,
+SELECT c.id, c.nome, c.tipo, c.config, c.descricao, c.obrigatorio, c.espaco_id, c.pasta_id, c.lista_id,
        (CASE um.nivel WHEN 1 THEN 'espaco' WHEN 2 THEN 'pasta' WHEN 3 THEN 'lista' ELSE 'adicionado' END)::text AS origem
 FROM um
 JOIN campos c ON c.tenant_id = @tenant_id AND c.id = um.campo_id

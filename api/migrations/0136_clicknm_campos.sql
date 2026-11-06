@@ -3,7 +3,8 @@
 -- numa lista (campos_listas). O valor de cada tarefa é JSON conferido no back por tipo; a votação guarda quem votou.
 -- Lixeira: apagado_em (Restaurar zera); o campo na lixeira guarda os valores. O nome é único por dono sem diferenciar
 -- maiúscula, só entre os não apagados; o campo do escritório não tem dono, por isso o índice trata os nulos como
--- iguais (NULLS NOT DISTINCT, indexes-unique.md:15). Tudo com tenant_id primeiro e FK composta; tabelas novas, sem
+-- iguais (NULLS NOT DISTINCT, indexes-unique.md:15). chave_idempotencia (decisão 003): o POST repetido com a mesma
+-- Idempotency-Key devolve o campo já criado (como espacos, 0125). Tudo com tenant_id primeiro e FK composta; tabelas novas, sem
 -- tocar nas que existem.
 
 -- +goose Up
@@ -24,6 +25,7 @@ CREATE TABLE campos (
     ordem         text        COLLATE "C" CHECK (ordem <> ''),
     apagado_em    timestamptz,
     criado_por    uuid,
+    chave_idempotencia uuid,
     criado_em     timestamptz NOT NULL DEFAULT now(),
     atualizado_em timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, id),
@@ -39,6 +41,8 @@ CREATE INDEX idx_campos_pasta ON campos (tenant_id, pasta_id) WHERE pasta_id IS 
 CREATE INDEX idx_campos_lista ON campos (tenant_id, lista_id) WHERE lista_id IS NOT NULL;
 CREATE UNIQUE INDEX uq_campos_nome ON campos (tenant_id, (coalesce(espaco_id, pasta_id, lista_id)), lower(nome))
     NULLS NOT DISTINCT WHERE apagado_em IS NULL;
+CREATE UNIQUE INDEX idx_campos_chave_idempotencia ON campos (tenant_id, chave_idempotencia)
+    WHERE chave_idempotencia IS NOT NULL;
 
 CREATE TABLE campos_listas (
     tenant_id uuid        NOT NULL REFERENCES tenants (id),
