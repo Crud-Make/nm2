@@ -113,6 +113,11 @@ func prepararHTTP(b Banco, a *processo.Assistente) http.HandlerFunc {
 			return
 		}
 		tenant, _ := sessao.TenantID(r.Context())
+		// Audiência de outro tenant dá 404 antes de ler o corpo (Security Gate).
+		if _, err := Ver(r.Context(), b, tenant, id); err != nil {
+			responderPreparo(w, r, Preparo{}, err)
+			return
+		}
 		var corpo struct {
 			Modo string `json:"modo"`
 		}
