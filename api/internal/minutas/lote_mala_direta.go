@@ -27,15 +27,17 @@ var (
 // CamposFaltando é o 422 do modelo com campo que não é coluna da planilha: nada é gerado.
 type CamposFaltando []string
 
-func (c CamposFaltando) Error() string { return "minutas: campos fora da planilha: " + strings.Join(c, ", ") }
+func (c CamposFaltando) Error() string {
+	return "minutas: campos fora da planilha: " + strings.Join(c, ", ")
+}
 
 // PedidoMalaDireta é o lote de um documento por linha da planilha: sem contato, sem IA e sem custo (spec 056, item 27).
 type PedidoMalaDireta struct {
-	TenantID, CriadoPor     pgtype.UUID
-	ModeloID, PlanilhaID    pgtype.UUID
-	Chave                   pgtype.UUID
-	Titulo                  string
-	ContatoIDs, ComColunas  bool // vieram no corpo: na mala direta é 422
+	TenantID, CriadoPor    pgtype.UUID
+	ModeloID, PlanilhaID   pgtype.UUID
+	Chave                  pgtype.UUID
+	Titulo                 string
+	ContatoIDs, ComColunas bool // vieram no corpo: na mala direta é 422
 }
 
 // PedirLoteMalaDireta acha os {{campo}} do modelo, calcula as linhas e grava o lote já concluido; a mesma chave devolve
@@ -53,11 +55,11 @@ func (m *Modulo) PedirLoteMalaDireta(ctx context.Context, p PedidoMalaDireta) (L
 	if err != nil {
 		return Lote{}, fmt.Errorf("codificar linhas da mala direta: %w", err)
 	}
-	var lote db.CriarLoteMalaDiretaRow
+	var lote db.CriarLoteRow
 	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
-		lote, err = db.New(tx).CriarLoteMalaDireta(ctx, db.CriarLoteMalaDiretaParams{
-			TenantID: p.TenantID, ModeloID: p.ModeloID, Titulo: p.Titulo, ChaveIdempotencia: p.Chave, CriadoPor: p.CriadoPor,
-			Colunas: pl.Colunas, PlanilhaID: p.PlanilhaID, Linhas: codificadas,
+		lote, err = db.New(tx).CriarLote(ctx, db.CriarLoteParams{
+			TenantID: p.TenantID, Tipo: TipoLoteMalaDireta, ModeloID: p.ModeloID, Titulo: p.Titulo, ContatoIds: []pgtype.UUID{},
+			Colunas: pl.Colunas, PlanilhaID: p.PlanilhaID, Linhas: codificadas, ChaveIdempotencia: p.Chave, CriadoPor: p.CriadoPor,
 		})
 		if err != nil {
 			return fmt.Errorf("criar lote de mala direta: %w", err)

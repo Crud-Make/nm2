@@ -6,12 +6,27 @@ import (
 	"mime"
 	"net/http"
 	"strconv"
+	"time"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // mimeZip é o .zip com os .docx da mala direta.
 const mimeZip = "application/zip"
+
+// rotasMalaDireta são a planilha e os downloads da mala direta (spec 056, item 27); o pedido é o POST /v1/lotes.
+func (m *Modulo) rotasMalaDireta(v sessao.Validador) []rota.Rota {
+	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
+		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
+	}
+	return []rota.Rota{
+		{Metodo: http.MethodPost, Caminho: "/v1/lotes/planilhas", Handler: cortarCorpo(envioPlanilha.maximo, proteger(10, m.enviarPlanilhaHTTP))},
+		{Metodo: http.MethodGet, Caminho: "/v1/lotes/{id}/documentos", Handler: proteger(10, m.exportarDocumentosMalaHTTP)},
+		{Metodo: http.MethodGet, Caminho: "/v1/lotes/{id}/linhas/{numero}/docx", Handler: proteger(60, m.exportarLinhaMalaHTTP)},
+	}
+}
 
 func (m *Modulo) exportarLinhaMalaHTTP(w http.ResponseWriter, r *http.Request) {
 	id, ok := idDoCaminho(w, r)

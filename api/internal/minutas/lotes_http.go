@@ -16,6 +16,9 @@ type corpoLote struct {
 	Instrucao         string   `json:"instrucao"`
 	ChaveIdempotencia string   `json:"chaveIdempotencia"`
 	Planejamento      string   `json:"planejamento"`
+	Tipo              string   `json:"tipo"`
+	Colunas           []string `json:"colunas"`
+	PlanilhaID        string   `json:"planilhaId"`
 }
 
 // pedido converte os ids do corpo; id malformado é 400.
@@ -37,6 +40,10 @@ func (c corpoLote) pedido(tenant, usuario pgtype.UUID) (PedidoLote, bool) {
 func (m *Modulo) pedirLoteHTTP(w http.ResponseWriter, r *http.Request) {
 	var c corpoLote
 	if !lerJSON(w, r, &c) {
+		return
+	}
+	if c.Tipo == TipoLoteMalaDireta {
+		m.pedirLoteMalaDiretaHTTP(w, r, c)
 		return
 	}
 	id := identidade(r)

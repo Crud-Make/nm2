@@ -18,7 +18,7 @@ func (m *Modulo) completarLoteMalaDireta(ctx context.Context, l db.LoteMinuta, s
 	if err := json.Unmarshal(l.Linhas, &saida.Linhas); err != nil {
 		return fmt.Errorf("ler linhas da mala direta: %w", err)
 	}
-	arq, err := db.New(m.pool).AcharArquivo(ctx, db.AcharArquivoParams{TenantID: l.TenantID, ID: l.PlanilhaID})
+	arq, err := db.New(m.pool).AcharPlanilhaDoLote(ctx, db.AcharPlanilhaDoLoteParams{TenantID: l.TenantID, LoteID: l.ID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -29,7 +29,7 @@ func (m *Modulo) completarLoteMalaDireta(ctx context.Context, l db.LoteMinuta, s
 	if err := json.Unmarshal(arq.Planilha, &pl); err != nil {
 		return fmt.Errorf("ler planilha do lote: %w", err)
 	}
-	p := planilhaJSON(arq, pl)
+	p := planilhaJSON(db.AcharPlanilhaRow(arq), pl)
 	saida.Planilha = &p
 	return nil
 }

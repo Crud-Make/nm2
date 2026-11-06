@@ -89,7 +89,7 @@ func TestDocxDaLinhaPreservaRunsEResto(t *testing.T) {
 	partes := partesZip(t, b)
 	got := partes[parteDocumento]
 	for _, quero := range []string{
-		`<w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Ao Sr. Ana &amp; Cia</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>, </w:t>`,
+		`<w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Ao Sr. Ana &amp; Cia</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">, </w:t>`,
 		`<w:t>CPF: 123</w:t>`, `<w:t>Ana &amp; Cia e Ana &amp; Cia</w:t>`, `<w:t>Atenciosamente</w:t>`,
 	} {
 		if !strings.Contains(got, quero) {

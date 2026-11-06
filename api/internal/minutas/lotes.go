@@ -29,14 +29,18 @@ const (
 
 // Lote é o schema Lote do contrato; as minutas vêm sem conteúdo, o molde primeiro.
 type Lote struct {
-	ID            string    `json:"id"`
-	ModeloID      string    `json:"modeloId,omitempty"`
-	Titulo        string    `json:"titulo"`
-	Instrucao     string    `json:"instrucao"`
-	Estado        string    `json:"estado"`
-	MoldeMinutaID string    `json:"moldeMinutaId"`
-	Minutas       []Minuta  `json:"minutas"`
-	CriadoEm      time.Time `json:"criadoEm"`
+	ID            string        `json:"id"`
+	ModeloID      string        `json:"modeloId,omitempty"`
+	Titulo        string        `json:"titulo"`
+	Instrucao     string        `json:"instrucao"`
+	Estado        string        `json:"estado"`
+	MoldeMinutaID string        `json:"moldeMinutaId"`
+	Tipo          string        `json:"tipo"`
+	Colunas       []string      `json:"colunas,omitempty"`
+	Planilha      *PlanilhaLote `json:"planilha,omitempty"`
+	Linhas        []LinhaLote   `json:"linhas,omitempty"`
+	Minutas       []Minuta      `json:"minutas"`
+	CriadoEm      time.Time     `json:"criadoEm"`
 }
 
 // PedidoLote é o mesmo pedido para vários contatos; o primeiro vira o molde.
@@ -213,6 +217,12 @@ func (m *Modulo) VerLote(ctx context.Context, tenant, id pgtype.UUID) (Lote, err
 	}
 	if l.ModeloID.Valid {
 		saida.ModeloID = l.ModeloID.String()
+	}
+	saida.Tipo = l.Tipo
+	if l.Tipo == TipoLoteMalaDireta {
+		if err := m.completarLoteMalaDireta(ctx, l, &saida); err != nil {
+			return Lote{}, err
+		}
 	}
 	return saida, nil
 }

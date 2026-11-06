@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -30,7 +31,7 @@ func (e ambiente) subirPlanilha(t *testing.T, cookie, nome string, dados []byte)
 	_ = mw.Close()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/lotes/planilhas", &b)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
-	req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: cookie})
+	req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: cookie, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	resp := httptest.NewRecorder()
 	e.h.ServeHTTP(resp, req)
 	return resp
@@ -52,6 +53,12 @@ func (e ambiente) planilha(t *testing.T, nome string, dados []byte) PlanilhaLote
 // pedirMala faz o POST /v1/lotes de mala direta com os campos dados por cima do pedido padrão.
 func (e ambiente) pedirMala(t *testing.T, modelo, planilha string, extra map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
+	return e.pedirMalaComo(t, "sessao-a", modelo, planilha, extra)
+}
+
+// pedirMalaComo é o pedirMala com outra sessão: o POST /v1/lotes aceita 5 por minuto por sessão.
+func (e ambiente) pedirMalaComo(t *testing.T, cookie, modelo, planilha string, extra map[string]any) *httptest.ResponseRecorder {
+	t.Helper()
 	c := map[string]any{"tipo": "mala_direta", "modeloId": modelo, "planilhaId": planilha, "titulo": "Notificação",
 		"chaveIdempotencia": "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c99"}
 	for k, v := range extra {
@@ -62,7 +69,7 @@ func (e ambiente) pedirMala(t *testing.T, modelo, planilha string, extra map[str
 		c[k] = v
 	}
 	corpo, _ := json.Marshal(c)
-	return e.chamar(t, http.MethodPost, "/v1/lotes", "sessao-a", string(corpo))
+	return e.chamar(t, http.MethodPost, "/v1/lotes", cookie, string(corpo))
 }
 
 func (e ambiente) loteMalaPronto(t *testing.T, dados []byte, nome string) Lote {
@@ -92,13 +99,7 @@ func TestMalaDiretaCSVDaPlanilhaAoZip(t *testing.T) {
 	}
 	var l Lote
 	_ = json.Unmarshal(resp.Body.Bytes(), &l)
-	if l.Tipo != TipoLoteMalaDireta || l.Estado != LoteConcluido || len(l.Linhas) != 3 || len(l.Minutas) != 0 || l.Planilha == nil {
-		t.Fatalf("lote = %+v", l)
-	}
-	// Cenário 36: a linha com a coluna usada vazia sai com erro, as outras seguem.
-	if l.Linhas[0].Estado != EstadoPronta || l.Linhas[1].Estado != linhaErro || l.Linhas[1].Motivo != "a coluna Número CPF está vazia" || l.Linhas[2].Estado != EstadoPronta {
-		t.Errorf("linhas = %+v", l.Linhas)
-	}
+	conferirLinhasCSV(t, l)
 	if de2 := e.pedirMala(t, modelo, p.ID, nil); !strings.Contains(de2.Body.String(), l.ID) {
 		t.Errorf("mesma chave não devolveu o mesmo lote: %s", de2.Body)
 	}
@@ -109,6 +110,18 @@ func TestMalaDiretaCSVDaPlanilhaAoZip(t *testing.T) {
 		t.Errorf("a mala direta criou %d minutas", n)
 	}
 	e.conferirDownloads(t, l.ID)
+}
+
+// conferirLinhasCSV: nasce concluido, sem minutas; cenário 36, a linha com a coluna usada vazia sai com erro e as
+// outras seguem.
+func conferirLinhasCSV(t *testing.T, l Lote) {
+	t.Helper()
+	if l.Tipo != TipoLoteMalaDireta || l.Estado != LoteConcluido || len(l.Linhas) != 3 || len(l.Minutas) != 0 || l.Planilha == nil {
+		t.Fatalf("lote = %+v", l)
+	}
+	if l.Linhas[0].Estado != EstadoPronta || l.Linhas[1].Estado != linhaErro || l.Linhas[1].Motivo != "a coluna Número CPF está vazia" || l.Linhas[2].Estado != EstadoPronta {
+		t.Errorf("linhas = %+v", l.Linhas)
+	}
 }
 
 func (e ambiente) conferirDownloads(t *testing.T, lote string) {
@@ -170,27 +183,33 @@ func TestMalaDiretaRecusas(t *testing.T) {
 	p := e.planilha(t, "c.csv", []byte(csvMala)).ID
 	so := e.planilha(t, "so-cpf.csv", []byte("cpf;obs\n1;2\n")).ID
 	casos := map[string]struct {
-		modelo, planilha string
-		extra            map[string]any
-		status           int
-		trecho           string
+		cookie, modelo, planilha string
+		extra                    map[string]any
+		status                   int
+		trecho                   string
 	}{
-		"campo fora":     {modelo, so, nil, 422, "nome, Número CPF"},
-		"contatos":       {modelo, p, map[string]any{"contatoIds": []string{e.a.contato.String(), e.b.contato.String()}}, 422, ""},
-		"colunas":        {modelo, p, map[string]any{"colunas": []string{"x"}}, 422, ""},
-		"sem planilha":   {modelo, p, map[string]any{"planilhaId": nil}, 422, ""},
-		"sem modelo":     {modelo, p, map[string]any{"modeloId": nil}, 422, ""},
-		"modelo pdf":     {pdf, p, nil, 422, ".docx"},
-		"planilha ruim":  {modelo, "zz", nil, 400, ""},
-		"planilha não existe": {modelo, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c00", nil, 404, ""},
+		"campo fora":      {"sessao-a", modelo, so, nil, 422, "nome, Número CPF"},
+		"contatos":        {"sessao-a", modelo, p, map[string]any{"contatoIds": []string{e.a.contato.String(), e.b.contato.String()}}, 422, ""},
+		"colunas":         {"sessao-a", modelo, p, map[string]any{"colunas": []string{"x"}}, 422, ""},
+		"sem planilha":    {"sessao-a", modelo, p, map[string]any{"planilhaId": nil}, 422, ""},
+		"modelo pdf":      {"sessao-a", pdf, p, nil, 422, ".docx"},
+		"sem modelo":      {"sessao-b", modelo, p, map[string]any{"modeloId": nil}, 422, ""},
+		"planilha ruim":   {"sessao-b", modelo, "zz", nil, 400, ""},
+		"modelo de outro": {"sessao-b", modelo, p, nil, 404, ""},
 	}
 	for nome, c := range casos {
 		t.Run(nome, func(t *testing.T) {
-			r := e.pedirMala(t, c.modelo, c.planilha, c.extra)
+			r := e.pedirMalaComo(t, c.cookie, c.modelo, c.planilha, c.extra)
 			if r.Code != c.status || !strings.Contains(r.Body.String(), c.trecho) {
 				t.Errorf("= %d %s, quero %d com %q", r.Code, r.Body, c.status, c.trecho)
 			}
 		})
+	}
+	// Planilha que não existe com o modelo certo: direto no caso de uso, sem gastar o limite da rota.
+	_, err := e.m.PedirLoteMalaDireta(t.Context(), PedidoMalaDireta{TenantID: e.a.tenant, CriadoPor: e.a.usuario,
+		ModeloID: e.uuid(t, `SELECT $1::uuid`, modelo), PlanilhaID: e.uuid(t, `SELECT uuidv7()`), Chave: e.uuid(t, `SELECT uuidv7()`), Titulo: "x"})
+	if !errors.Is(err, ErrNaoEncontrada) {
+		t.Errorf("planilha que não existe = %v, quero ErrNaoEncontrada", err)
 	}
 	for nome, dados := range map[string]string{"repetida": "a;A\n1;2\n", "sem linhas": "a;b\n", "pdf": "%PDF-1.4"} {
 		if r := e.subirPlanilha(t, "sessao-a", nome+".csv", []byte(dados)); r.Code != http.StatusUnprocessableEntity {

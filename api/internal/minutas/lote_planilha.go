@@ -12,8 +12,6 @@ import (
 	"path"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -41,7 +39,7 @@ type PlanilhaLote struct {
 }
 
 // planilhaJSON monta a resposta a partir do que ficou guardado.
-func planilhaJSON(arq db.ArquivoMinuta, pl planilhaLida) PlanilhaLote {
+func planilhaJSON(arq db.AcharPlanilhaRow, pl planilhaLida) PlanilhaLote {
 	p := PlanilhaLote{ID: arq.ID.String(), NomeArquivo: arq.NomeArquivo, Colunas: pl.Colunas, Linhas: len(pl.Linhas),
 		Amostra: []map[string]string{}, CriadoEm: arq.CriadoEm.Time}
 	for _, l := range pl.Linhas[:min(len(pl.Linhas), maxAmostraPlanilha)] {
@@ -74,34 +72,26 @@ func (m *Modulo) enviarPlanilhaHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// guardarPlanilha lê o temporário e grava a linha com o resultado lido; o arquivo fica no disco como os outros.
-// Mesmo sha256 do mesmo usuário devolve a planilha que já existe.
-func (a *Arquivos) guardarPlanilha(ctx context.Context, quem sessao.Identidade, rec recebido) (db.ArquivoMinuta, planilhaLida, error) {
+// guardarPlanilha lê o temporário e grava a linha com o resultado lido; o que fica é a leitura, então o arquivo cru
+// não vai para o disco. Mesmo sha256 do mesmo usuário devolve a planilha que já existe.
+func (a *Arquivos) guardarPlanilha(ctx context.Context, quem sessao.Identidade, rec recebido) (db.AcharPlanilhaRow, planilhaLida, error) {
+	defer a.disco.descartar(rec.temp)
 	pl, mime, err := a.lerTemporarioPlanilha(rec.temp)
 	if err != nil {
-		a.disco.descartar(rec.temp)
-		return db.ArquivoMinuta{}, planilhaLida{}, err
+		return db.AcharPlanilhaRow{}, planilhaLida{}, err
 	}
 	lida, err := json.Marshal(pl)
 	if err != nil {
-		a.disco.descartar(rec.temp)
-		return db.ArquivoMinuta{}, planilhaLida{}, fmt.Errorf("codificar planilha: %w", err)
+		return db.AcharPlanilhaRow{}, planilhaLida{}, fmt.Errorf("codificar planilha: %w", err)
 	}
-	var arq db.ArquivoMinuta
-	var fixado bool
-	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
-		if arq, err = db.New(tx).CriarPlanilha(ctx, db.CriarPlanilhaParams{
-			TenantID: quem.TenantID, NomeArquivo: rec.nome, Mime: mime, Tamanho: rec.temp.tamanho,
-			Sha256: rec.temp.soma, CriadoPor: quem.UsuarioID, Planilha: lida,
-		}); err != nil {
-			return fmt.Errorf("gravar planilha: %w", err)
-		}
-		fixado, err = a.fixarNovo(rec.temp, arq)
-		return err
+	arq, err := db.New(a.pool).GuardarPlanilha(ctx, db.GuardarPlanilhaParams{
+		TenantID: quem.TenantID, NomeArquivo: rec.nome, Mime: mime, Tamanho: rec.temp.tamanho,
+		Sha256: rec.temp.soma, CriadoPor: quem.UsuarioID, Planilha: lida,
 	})
-	a.desfazerFixado(ctx, fixado, arq, err)
-	a.disco.descartar(rec.temp)
-	return arq, pl, err
+	if err != nil {
+		return db.AcharPlanilhaRow{}, planilhaLida{}, fmt.Errorf("gravar planilha: %w", err)
+	}
+	return db.AcharPlanilhaRow(arq), pl, nil
 }
 
 // lerTemporarioPlanilha lê o arquivo recebido (até 2 MB, cabe na memória), a planilha dele e o mime pelo conteúdo.
