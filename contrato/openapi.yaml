@@ -1315,7 +1315,7 @@ components:
       description: "onde o campo nasce (item 24): escritorio aparece só onde foi acrescentado; espaco, pasta e lista valem para baixo"
       properties:
         tipo: { type: string, enum: [escritorio, espaco, pasta, lista] }
-        id: { type: string, format: uuid, description: "obrigatório fora de escritorio" }
+        id: { type: string, format: uuid, description: "obrigatório fora de escritorio; some quando o nó é de espaço privado que a pessoa não vê" }
     CampoPersonalizado:
       type: object
       required: [id, nome, tipo, config, obrigatorio, dono]
@@ -1353,7 +1353,8 @@ components:
             JSON conforme o tipo (spec 055-C): texto/texto_longo/email/telefone/url = string; numero = número;
             moeda = inteiro em centavos; data = {data, comHora}; lista_suspensa = id da opção; etiquetas = ids de opção;
             caixa = bool; pessoas = ids de usuários; arquivos = ids de anexos da tarefa; avaliacao e progresso = inteiro;
-            local = {endereco, lat?, lng?}; relacao = ids de tarefas; formula = número ou null; votacao = ids de quem votou.
+            local = {endereco, lat?, lng?}; relacao = ids de tarefas, com {semAcesso: true} no lugar da tarefa de espaço
+            privado que a pessoa não vê (o PUT dela guarda essas); formula = número ou null; votacao = ids de quem votou.
             null = sem valor.
         calculado: { type: boolean, description: "formula, progresso fora do manual e votacao: não aceitam PUT" }
     # Spec 055-C: fim do bloco.

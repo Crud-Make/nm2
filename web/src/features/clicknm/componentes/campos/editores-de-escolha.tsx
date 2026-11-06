@@ -3,7 +3,7 @@ import { useTarefasDaLista } from "../../api/tarefas";
 import { ErroPerto } from "../erro-perto";
 import { EscolhaMultipla } from "../escolha-multipla";
 import { ESTILO_DA_ENTRADA, type EditorProps } from "./tipos";
-import { comoIds, comoTexto } from "./valores";
+import { comoIds, comoTexto, ocultasEm } from "./valores";
 
 // lista vazia limpa o campo: o contrato não guarda [] como valor
 const idsOuNada = (ids: string[]) => (ids.length === 0 ? null : ids);
@@ -145,13 +145,23 @@ export function EditorRelacao({ campo, valor, aoGravar, contexto }: EditorProps)
   const fora = ids
     .filter((id) => !daLista.some((t) => t.id === id))
     .map((id) => ({ id, nome: "Tarefa fechada ou em outra página" }));
+  const ocultas = ocultasEm(valor);
   return (
-    <EscolhaMultipla
-      rotulo={campo.nome}
-      opcoes={[...fora, ...daLista]}
-      escolhidos={ids}
-      vazio="Nenhuma tarefa"
-      aoMudar={(escolhidos) => aoGravar(idsOuNada(escolhidos))}
-    />
+    <div>
+      <EscolhaMultipla
+        rotulo={campo.nome}
+        opcoes={[...fora, ...daLista]}
+        escolhidos={ids}
+        vazio="Nenhuma tarefa"
+        aoMudar={(escolhidos) => aoGravar(idsOuNada(escolhidos))}
+      />
+      {ocultas > 0 && (
+        <p className="px-2 text-[12px] text-muted-foreground">
+          {ocultas === 1
+            ? "Mais 1 tarefa de um espaço privado, que você não vê"
+            : `Mais ${ocultas} tarefas de um espaço privado, que você não vê`}
+        </p>
+      )}
+    </div>
   );
 }

@@ -31,8 +31,7 @@ func buscarCampo(ctx context.Context, q *db.Queries, tenant, id pgtype.UUID, naL
 	return c, nil
 }
 
-// ApagarCampo põe o campo na lixeira guardando os valores; com valores e sem confirmar, ErrCampoComValores. O que já
-// está na lixeira passa sem mudar.
+// ApagarCampo põe o campo na lixeira com os valores; com valores e sem confirmar, ErrCampoComValores; na lixeira, nada.
 func ApagarCampo(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID, confirmar bool) error {
 	q := db.New(b)
 	c, err := buscarCampo(ctx, q, quem.TenantID, id, true)
@@ -110,8 +109,7 @@ func problemaValores(w http.ResponseWriter, valores int64) {
 	})
 }
 
-// O POST é idempotente pela semântica (restaurar de novo devolve o mesmo campo); a Idempotency-Key só tem o formato
-// conferido, sem tabela.
+// O POST é idempotente pela semântica (restaurar de novo devolve o mesmo campo); a Idempotency-Key só tem o formato.
 func restaurarCampoHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := chaveValidaOuRecusa(w, r); !ok {

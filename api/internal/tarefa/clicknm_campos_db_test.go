@@ -12,8 +12,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Spec 055-C contra o Postgres: isolamento de tenant nas tabelas dos campos, os CHECKs e o nome único da 0136, os
-// campos em vigor numa lista e a limpeza da opção removida.
+// Spec 055-C contra o Postgres: tenant, CHECKs e nome único da 0136, campos em vigor e limpeza da opção removida.
 
 // arvoreCampos: espaço com uma pasta, a lista1 na pasta e a lista2 na raiz do espaço.
 type arvoreCampos struct {

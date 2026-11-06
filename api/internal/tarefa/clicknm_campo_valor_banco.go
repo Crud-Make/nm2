@@ -11,8 +11,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// valorConferido devolve o JSON a gravar (nil = limpar) ou o 422 com o campoId: o formato pelo tipo e, nos ids, o que o
-// banco confere (pessoas da equipe, anexos da própria tarefa, tarefas visíveis da listaId).
+// valorConferido devolve o JSON a gravar (nil = limpar) ou o 422 com o campoId; os ids o banco confere.
 func valorConferido(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, tarefa pgtype.UUID, c CampoPersonalizado, bruto []byte) ([]byte, error) {
 	if calculado(c) {
 		return nil, regraCampo(c.ID, tituloCampoCalculado)

@@ -8,6 +8,12 @@ export const comoNumero = (v: unknown) =>
 export const comoIds = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 
+// relação: a tarefa de espaço privado que a pessoa não vê vem {semAcesso: true}; o servidor a guarda ao regravar
+export const ocultasEm = (v: unknown): number =>
+  Array.isArray(v)
+    ? v.filter((x) => typeof x === "object" && x !== null && "semAcesso" in x).length
+    : 0;
+
 export interface ValorData {
   data: string;
   comHora: boolean;

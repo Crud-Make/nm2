@@ -13,9 +13,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Campos na criação da tarefa (spec 055-C, item 26): os valores mandados no POST /v1/tarefas e na subtarefa, e o
-// obrigatório em vigor na lista de destino, cobrado só na criação do ClickNM (lista ou pai explícitos). A tarefa sem
-// lista (tela da 045, Entrada automática), o agente (CriarPeloAgente) e a importação não são cobrados.
+// O obrigatório (055-C, item 26) só é cobrado com lista ou pai explícitos: a tela da 045, o agente e a importação não.
 
 const (
 	tituloCampoForaDaLista = "Campo não vale nesta lista"
@@ -52,8 +50,7 @@ func valoresDoCorpo(cs *[]corpoValorNovo) ([]valorNovo, bool) {
 	return vs, true
 }
 
-// gravarCamposDaNova confere e grava os valores da tarefa recém-criada, na transação da criação: campo fora de vigor
-// ou valor inválido é 422 com o campoId; com cobrar, obrigatório sem valor é 422 com os que faltam.
+// gravarCamposDaNova confere e grava os valores na transação da criação; com cobrar, obrigatório sem valor é 422.
 func gravarCamposDaNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Identidade, tarefa, lista pgtype.UUID, vs []valorNovo, cobrar bool) error {
 	q := db.New(tx)
 	cs, err := camposEmVigor(ctx, q, quem, lista)

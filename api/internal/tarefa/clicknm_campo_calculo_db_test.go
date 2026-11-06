@@ -11,8 +11,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Spec 055-C contra o Postgres: fórmula, progresso automático e votação prontos na ficha, voto idempotente e o
-// obrigatório na criação (tarefa e subtarefa).
+// Spec 055-C contra o Postgres: calculados na ficha, voto idempotente e obrigatório na criação (tarefa e subtarefa).
 
 // valorNaFichaDe devolve o valor do campo na ficha, como texto JSON ("null" sem valor).
 func valorNaFichaDe(t *testing.T, f Ficha, campo pgtype.UUID) (string, bool) {
@@ -170,8 +169,7 @@ func TestCriarTarefaComCampoObrigatorio(t *testing.T) {
 	}
 }
 
-// A cobrança é só do ClickNM: sem lista explícita (tela da 045) não cobra; arquivos nunca é cobrado na criação; a rota
-// de subtarefa grava os campos[].
+// Sem lista explícita (tela da 045) não cobra; arquivos nunca é cobrado na criação; a subtarefa grava os campos[].
 func TestObrigatorioSoNoClickNMSemArquivosESubtarefaComCampos(t *testing.T) {
 	pool := testebanco.Pool(t)
 	c := novoClickNM(t, pool)

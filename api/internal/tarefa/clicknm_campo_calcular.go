@@ -11,10 +11,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Os campos da ficha (TarefaCompleta.campos, spec 055-C): um por campo em vigor na lista da tarefa, na ordem da lista,
-// com os calculados prontos (fórmula, progresso pelas subtarefas ou pelo checklist, votação).
-
-// camposDaFicha monta os valores; o gravado de campo fora de vigor fica guardado e não aparece.
+// camposDaFicha monta um valor por campo em vigor, com os calculados prontos; o gravado fora de vigor não aparece.
 func camposDaFicha(ctx context.Context, b Banco, quem sessao.Identidade, t Tarefa) ([]ValorCampo, error) {
 	q := db.New(b)
 	cs, err := camposEmVigor(ctx, q, quem, mustUUID(t.ListaID))
@@ -36,10 +33,12 @@ func camposDaFicha(ctx context.Context, b Banco, quem sessao.Identidade, t Taref
 	}
 	numeros := numerosDosCampos(cs, gravados, t)
 	out := make([]ValorCampo, 0, len(cs))
+	relacoes := map[string]bool{}
 	for _, c := range cs {
 		out = append(out, valorNaFicha(c.CampoPersonalizado, gravados, votos, numeros, t))
+		relacoes[c.ID] = c.Tipo == tipoCampoRelacao
 	}
-	return out, nil
+	return out, mascararRelacoes(ctx, b, quem, out, relacoes)
 }
 
 func valorNaFicha(c CampoPersonalizado, gravados map[string][]byte, votos map[string][]pgtype.UUID, numeros map[pgtype.UUID]*float64, t Tarefa) ValorCampo {

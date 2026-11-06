@@ -16,8 +16,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Conferência da config por tipo (spec 055-C, tabela de tipos): propriedade fora do tipo é 422, e a config volta com
-// os padrões preenchidos e os ids das opções novas gerados aqui.
+// Config por tipo (spec 055-C): propriedade fora do tipo é 422; volta com os padrões e os ids das opções novas.
 
 var padraoMoeda = regexp.MustCompile(`^[A-Z]{3}$`)
 

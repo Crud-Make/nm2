@@ -111,6 +111,19 @@ SELECT l.id, e.privado,
 FROM listas l
 JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
 WHERE l.tenant_id = $2 AND l.id = ANY($3::uuid[])
+UNION ALL
+SELECT p.id, e.privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = p.tenant_id AND m.espaco_id = p.espaco_id AND m.usuario_id = $1)::boolean
+FROM pastas p
+JOIN espacos e ON e.tenant_id = p.tenant_id AND e.id = p.espaco_id
+WHERE p.tenant_id = $2 AND p.id = ANY($3::uuid[])
+UNION ALL
+SELECT e.id, e.privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $1)::boolean
+FROM espacos e
+WHERE e.tenant_id = $2 AND e.id = ANY($3::uuid[])
 `
 
 type AcessoDasRefsParams struct {
@@ -125,8 +138,8 @@ type AcessoDasRefsRow struct {
 	Membro        bool
 }
 
-// As tarefas e listas citadas numa página da Atividade, com o espaço de cada uma, numa ida só: o Go decide com a regra
-// da AcessoDaTarefa (055-A1). O id que não volta é de outro tenant ou foi apagado.
+// As tarefas, listas, pastas e espaços citados (Atividade, valor de relação, dono do campo), com o espaço de cada um,
+// numa ida só: o Go decide com a regra da AcessoDaTarefa (055-A1). O id que não volta é de outro tenant ou foi apagado.
 func (q *Queries) AcessoDasRefs(ctx context.Context, arg AcessoDasRefsParams) ([]AcessoDasRefsRow, error) {
 	rows, err := q.db.Query(ctx, acessoDasRefs, arg.UsuarioID, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -1304,6 +1317,36 @@ func (q *Queries) CampoPorChave(ctx context.Context, arg CampoPorChaveParams) (C
 		&i.AtualizadoEm,
 	)
 	return i, err
+}
+
+const camposDeRelacao = `-- name: CamposDeRelacao :many
+SELECT id FROM campos WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND tipo = 'relacao'
+`
+
+type CamposDeRelacaoParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+// Dos campos citados numa página da Atividade, os do tipo relacao (mesmo na lixeira): o valor deles cita tarefas.
+func (q *Queries) CamposDeRelacao(ctx context.Context, arg CamposDeRelacaoParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, camposDeRelacao, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const camposEmVigorDaLista = `-- name: CamposEmVigorDaLista :many

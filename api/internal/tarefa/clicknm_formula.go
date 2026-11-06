@@ -10,8 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// Fórmula do campo personalizado (spec 055-C): números, + - * /, parênteses e {<id do campo>}. Analisada em Go,
-// sem eval: a árvore é montada uma vez e calculada a cada leitura.
+// Fórmula do campo (spec 055-C): números, + - * /, parênteses e {<id do campo>}, analisada em Go, sem eval.
 
 const tituloFormula = "Fórmula inválida"
 
@@ -159,8 +158,7 @@ func (f formula) citados() []pgtype.UUID {
 	return ids
 }
 
-// calcular devolve o resultado, ou nil quando um campo citado está vazio, há divisão por zero ou o resultado não é
-// um número finito.
+// calcular devolve o resultado, ou nil com campo citado vazio, divisão por zero ou resultado não finito.
 func (f formula) calcular(valores map[pgtype.UUID]*float64) *float64 {
 	v, ok := f.raiz.valor(valores)
 	if !ok || math.IsInf(v, 0) || math.IsNaN(v) {

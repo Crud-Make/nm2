@@ -76,7 +76,7 @@ func limparCampoHTTP(b Transacional, d Donos) http.HandlerFunc {
 }
 
 // votarCampoHTTP: o voto é idempotente pela chave primária; a Idempotency-Key só é conferida no formato.
-func votarCampoHTTP(b Banco, votar bool) http.HandlerFunc {
+func votarCampoHTTP(b Transacional, votar bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := chaveValidaOuRecusa(w, r); !ok {
 			return

@@ -15,8 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// Valor do campo personalizado por tipo (spec 055-C, tabela "Tipos e valor"): o JSON que chega vira o JSON gravado ou
-// o 422 com o campoId. Aqui só o formato; o que depende do banco fica em clicknm_campo_valor_banco.go.
+// Formato do valor por tipo (spec 055-C, "Tipos e valor"); o que depende do banco fica em clicknm_campo_valor_banco.go.
 
 const (
 	tituloValorCampo     = "Valor inválido para o campo"
@@ -26,8 +25,7 @@ const (
 
 var telefoneValido = regexp.MustCompile(`^\+[0-9]{8,15}$`)
 
-// conferidor devolve o valor normalizado; nil com ok = limpar (lista de ids vazia), []pgtype.UUID = ids a conferir no
-// banco.
+// conferidor devolve o valor normalizado; nil com ok = limpar, []pgtype.UUID = ids a conferir no banco.
 type conferidor func(cfg ConfigCampo, bruto []byte) (valor any, ok bool)
 
 var conferidores = map[string]conferidor{
@@ -36,7 +34,7 @@ var conferidores = map[string]conferidor{
 	tipoCampoEtiquetas: etiquetasValidas, tipoCampoCaixa: caixaValida, tipoCampoEmail: emailValido,
 	tipoCampoTelefone: telefoneOk, tipoCampoURL: urlValida, tipoCampoPessoas: pessoasValidas,
 	tipoCampoArquivos: idsAte(20), tipoCampoAvaliacao: avaliacaoValida, tipoCampoProgresso: progressoManual,
-	tipoCampoLocal: localValido, tipoCampoRelacao: idsAte(50),
+	tipoCampoLocal: localValido, tipoCampoRelacao: idsAte(maxRelacao),
 }
 
 // calculado: fórmula, votação e progresso fora do manual vêm prontos e não aceitam escrita.

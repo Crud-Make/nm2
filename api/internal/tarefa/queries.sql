@@ -673,8 +673,8 @@ LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
 WHERE t.tenant_id = @tenant_id AND t.id = @id;
 
 -- name: AcessoDasRefs :many
--- As tarefas e listas citadas numa página da Atividade, com o espaço de cada uma, numa ida só: o Go decide com a regra
--- da AcessoDaTarefa (055-A1). O id que não volta é de outro tenant ou foi apagado.
+-- As tarefas, listas, pastas e espaços citados (Atividade, valor de relação, dono do campo), com o espaço de cada um,
+-- numa ida só: o Go decide com a regra da AcessoDaTarefa (055-A1). O id que não volta é de outro tenant ou foi apagado.
 SELECT t.id, coalesce(e.privado, false)::boolean AS espaco_privado,
        EXISTS (SELECT 1 FROM espacos_membros m
                WHERE m.tenant_id = t.tenant_id AND m.espaco_id = l.espaco_id AND m.usuario_id = @usuario_id)::boolean AS membro
@@ -688,7 +688,20 @@ SELECT l.id, e.privado,
                WHERE m.tenant_id = l.tenant_id AND m.espaco_id = l.espaco_id AND m.usuario_id = @usuario_id)::boolean
 FROM listas l
 JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
-WHERE l.tenant_id = @tenant_id AND l.id = ANY(@ids::uuid[]);
+WHERE l.tenant_id = @tenant_id AND l.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT p.id, e.privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = p.tenant_id AND m.espaco_id = p.espaco_id AND m.usuario_id = @usuario_id)::boolean
+FROM pastas p
+JOIN espacos e ON e.tenant_id = p.tenant_id AND e.id = p.espaco_id
+WHERE p.tenant_id = @tenant_id AND p.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT e.id, e.privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = @usuario_id)::boolean
+FROM espacos e
+WHERE e.tenant_id = @tenant_id AND e.id = ANY(@ids::uuid[]);
 
 -- Tipos de tarefa do tenant (item 20). Os de sistema são o tipo da 0122 e não estão aqui.
 
@@ -1452,6 +1465,10 @@ SELECT campo_id, array_agg(usuario_id ORDER BY criado_em, usuario_id)::uuid[] AS
 FROM campos_votos
 WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id
 GROUP BY campo_id;
+
+-- name: CamposDeRelacao :many
+-- Dos campos citados numa página da Atividade, os do tipo relacao (mesmo na lixeira): o valor deles cita tarefas.
+SELECT id FROM campos WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND tipo = 'relacao';
 
 -- name: AnexosDaTarefaEntre :many
 -- Valor do tipo arquivos: dos ids dados, os que são anexos desta tarefa.

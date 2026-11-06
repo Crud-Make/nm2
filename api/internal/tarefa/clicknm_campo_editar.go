@@ -28,8 +28,7 @@ func (c corpoEditarCampo) vazio() bool {
 	return c.Nome == nil && c.Config == nil && !c.Descricao.presente && c.Obrigatorio == nil
 }
 
-// EditarCampo edita o campo fora da lixeira; a opção que sai limpa os valores que a usavam, com histórico e
-// tarefa.atualizada.v1, na mesma transação.
+// EditarCampo edita o campo fora da lixeira; a opção que sai limpa os valores, com histórico e evento, na mesma transação.
 func EditarCampo(ctx context.Context, b Transacional, quem sessao.Identidade, id pgtype.UUID, c corpoEditarCampo) (CampoPersonalizado, error) {
 	var linha db.Campo
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
@@ -87,7 +86,7 @@ func configNova(ctx context.Context, q *db.Queries, quem sessao.Identidade, ante
 	return bruta, removidas(velha.Opcoes, nova.Opcoes), nil
 }
 
-// limparOpcoes limpa os valores que usavam as opções que saíram (a query grava o histórico) e avisa cada tarefa.
+// limparOpcoes limpa os valores que usavam as opções que saíram (a query grava o histórico) e avisa as tarefas num lote.
 func limparOpcoes(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, campo pgtype.UUID, saiu []string) error {
 	if len(saiu) == 0 {
 		return nil
@@ -98,15 +97,16 @@ func limparOpcoes(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, campo 
 	if err != nil {
 		return fmt.Errorf("limpar opções removidas: %w", err)
 	}
-	nome := "campo:" + campo.String()
+	nome := prefixoCampo + campo.String()
 	agora := time.Now().UTC().Format(time.RFC3339Nano)
+	lote := make([]eventos.Lancamento, 0, len(linhas))
 	for _, l := range linhas {
 		id := l.TarefaID.String()
-		ev := eventos.Evento{Nome: EventoAtualizada, Chave: id + "|atualizada|" + agora,
-			Dados: eventos.Dados{"tarefaId": id}, Extra: []string{nome}}
-		if err := eventos.Publicar(ctx, tx, quem.TenantID, ev); err != nil {
-			return fmt.Errorf("publicar tarefa atualizada: %w", err)
-		}
+		lote = append(lote, eventos.Lancamento{TenantID: quem.TenantID, Evento: eventos.Evento{Nome: EventoAtualizada,
+			Chave: id + "|atualizada|" + agora, Dados: eventos.Dados{"tarefaId": id}, Extra: []string{nome}}})
+	}
+	if err := eventos.PublicarLote(ctx, tx, lote); err != nil {
+		return fmt.Errorf("publicar tarefas atualizadas: %w", err)
 	}
 	return nil
 }

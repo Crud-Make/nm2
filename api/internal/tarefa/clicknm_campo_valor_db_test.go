@@ -14,8 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Spec 055-C contra o Postgres: valor por tipo com o que o banco confere, histórico e evento, campo fora de vigor,
-// calculados na ficha, voto, obrigatório na criação, tenant e espaço privado.
+// Spec 055-C contra o Postgres: valor por tipo, histórico e evento, fora de vigor, tenant e espaço privado.
 
 // tarefaNaEntrada cria a tarefa na lista Entrada do ClickNM pelo caso de uso.
 func tarefaNaEntrada(t *testing.T, pool *pgxpool.Pool, c clicknm, n Nova) pgtype.UUID {

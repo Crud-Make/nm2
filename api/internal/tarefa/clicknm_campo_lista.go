@@ -59,8 +59,7 @@ func emVigorOuVazio(c *CampoEmVigor) CampoEmVigor {
 	return *c
 }
 
-// TirarCampoDaLista tira o campo acrescentado; o herdado do espaço, da pasta ou da própria lista é 422. Os valores
-// ficam guardados.
+// TirarCampoDaLista tira o campo acrescentado (o herdado é 422); os valores ficam guardados.
 func TirarCampoDaLista(ctx context.Context, b Banco, quem sessao.Identidade, lista, campo pgtype.UUID) error {
 	q := db.New(b)
 	if _, err := buscarCampo(ctx, q, quem.TenantID, campo, true); err != nil {

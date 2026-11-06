@@ -5,16 +5,18 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 const tituloNaoEVotacao = "O campo não é de votação"
 
-// VotarCampo dá (votar) ou tira o voto da pessoa no campo de votação; repetir não muda nada. Devolve quem votou.
-func VotarCampo(ctx context.Context, b Banco, quem sessao.Identidade, tarefa, campo pgtype.UUID, votar bool) (ValorCampo, error) {
+// VotarCampo dá (votar) ou tira o voto da pessoa; repetir não muda nada. O voto grava o histórico e publica o evento.
+func VotarCampo(ctx context.Context, b Transacional, quem sessao.Identidade, tarefa, campo pgtype.UUID, votar bool) (ValorCampo, error) {
 	c, err := campoDaTarefa(ctx, b, quem, tarefa, campo)
 	if err != nil {
 		return ValorCampo{}, err
@@ -22,21 +24,43 @@ func VotarCampo(ctx context.Context, b Banco, quem sessao.Identidade, tarefa, ca
 	if c.Tipo != tipoCampoVotacao {
 		return ValorCampo{}, regraCampo(c.ID, tituloNaoEVotacao)
 	}
-	q := db.New(b)
+	var v ValorCampo
+	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+		var err error
+		v, err = gravarVoto(ctx, tx, quem, tarefa, campo, votar)
+		return err
+	})
+	return v, err
+}
+
+// gravarVoto trava a tarefa (quem votou antes, sem corrida) e grava o histórico "campo:<id>" com quem votou.
+func gravarVoto(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tarefa, campo pgtype.UUID, votar bool) (ValorCampo, error) {
+	linha, err := travarLinha(ctx, tx, quem.TenantID, tarefa)
+	if err != nil {
+		return ValorCampo{}, err
+	}
+	q := db.New(tx)
+	antes, err := votosDaTarefa(ctx, q, quem.TenantID, tarefa)
+	if err != nil {
+		return ValorCampo{}, err
+	}
 	p := db.VotarParams{TenantID: quem.TenantID, CampoID: campo, TarefaID: tarefa, UsuarioID: quem.UsuarioID}
+	var n int64
 	if votar {
-		_, err = q.Votar(ctx, p)
+		n, err = q.Votar(ctx, p)
 	} else {
-		_, err = q.Desvotar(ctx, db.DesvotarParams(p))
+		n, err = q.Desvotar(ctx, db.DesvotarParams(p))
 	}
 	if err != nil {
 		return ValorCampo{}, fmt.Errorf("votar no campo: %w", err)
 	}
-	votos, err := votosDaTarefa(ctx, q, quem.TenantID, tarefa)
-	if err != nil {
-		return ValorCampo{}, err
+	depois, err := votosDaTarefa(ctx, q, quem.TenantID, tarefa)
+	if err != nil || n == 0 {
+		return valorDosVotos(campo.String(), depois), err
 	}
-	return valorDosVotos(c.ID, votos), nil
+	id := campo.String()
+	m := Mudanca{Campo: prefixoCampo + id, Antes: antes[id], Depois: depois[id]}
+	return valorDosVotos(id, depois), registrarEscrita(ctx, tx, quem, linha, m)
 }
 
 // votosDaTarefa: quem votou em cada campo de votação da tarefa, na ordem do voto.

@@ -13,8 +13,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Spec 055-C, parte C1, pelas rotas: o atendente não configura (403), o espaço privado e o campo do B dão 404 e o
-// apagar sem confirmar responde 409 com a contagem.
+// Spec 055-C (C1) pelas rotas: atendente não configura (403), privado e campo do B são 404, apagar sem confirmar 409.
 
 func pedirCampos(t *testing.T, h http.Handler, token, metodo, caminho, corpo string) (int, map[string]any) {
 	t.Helper()

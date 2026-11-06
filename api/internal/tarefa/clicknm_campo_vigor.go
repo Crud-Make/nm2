@@ -11,8 +11,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// camposEmVigor devolve os campos que valem na lista, com a origem, na ordem da lista. Não confere a visibilidade da
-// lista (quem chama já conferiu); sem lista, nenhum campo.
+// camposEmVigor devolve os campos da lista com a origem, na ordem; quem chama já conferiu a visibilidade da lista.
 func camposEmVigor(ctx context.Context, q *db.Queries, quem sessao.Identidade, listaID pgtype.UUID) ([]CampoEmVigor, error) {
 	saida := []CampoEmVigor{}
 	if !listaID.Valid {
@@ -41,7 +40,34 @@ func ListarCamposDaLista(ctx context.Context, b Banco, quem sessao.Identidade, l
 	if _, err := listaVisivel(ctx, q, quem, listaID); err != nil {
 		return nil, err
 	}
-	return camposEmVigor(ctx, q, quem, listaID)
+	cs, err := camposEmVigor(ctx, q, quem, listaID)
+	if err != nil {
+		return nil, err
+	}
+	return cs, semDonoInvisivel(ctx, b, quem, cs)
+}
+
+// semDonoInvisivel tira o id do dono (espaço, pasta ou lista) que fica em espaço privado que a pessoa não vê.
+func semDonoInvisivel(ctx context.Context, b Banco, quem sessao.Identidade, cs []CampoEmVigor) error {
+	if podeVerPrivado(quem.Papel) {
+		return nil
+	}
+	var ids []pgtype.UUID
+	for _, c := range cs {
+		if c.Dono.ID != "" {
+			ids = append(ids, mustUUID(c.Dono.ID))
+		}
+	}
+	vistos, err := refsVisiveis(ctx, b, quem, ids)
+	if err != nil {
+		return err
+	}
+	for i := range cs {
+		if cs[i].Dono.ID != "" && !vistos[mustUUID(cs[i].Dono.ID)] {
+			cs[i].Dono.ID = ""
+		}
+	}
+	return nil
 }
 
 func listarCamposDaListaHTTP(b Banco) http.HandlerFunc {

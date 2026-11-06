@@ -12,8 +12,7 @@ import (
 // corpoMaxCampo é o corpo-max do POST e do PATCH do campo no contrato.
 const corpoMaxCampo = 32768
 
-// RotasClickNMCampos entrega a configuração dos campos personalizados (spec 055-C, parte C1): o gestor configura, o
-// atendente lê os campos em vigor na lista.
+// RotasClickNMCampos entrega a configuração dos campos (spec 055-C): o gestor configura, o atendente lê os em vigor.
 func RotasClickNMCampos(v sessao.Validador, b Transacional) []rota.Rota {
 	proteger := func(minimo sessao.Papel, porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, minimo, limite.Novo(porMinuto, time.Minute), h)

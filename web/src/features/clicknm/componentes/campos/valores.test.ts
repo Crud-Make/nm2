@@ -7,6 +7,7 @@ import {
   comoLocal,
   formatarMoeda,
   lerNumeroBr,
+  ocultasEm,
   telefoneLimpo,
 } from "./valores";
 
@@ -38,5 +39,14 @@ describe("valores dos campos", () => {
     expect(comoLocal({ endereco: "Rua de exemplo, 1", lat: 1 })).toEqual({
       endereco: "Rua de exemplo, 1",
     });
+  });
+});
+
+describe("relação com tarefa de espaço privado", () => {
+  it("conta as ocultas e comoIds fica só com as que a pessoa vê", () => {
+    const valor = ["t1", { semAcesso: true }, { semAcesso: true }];
+    expect(ocultasEm(valor)).toBe(2);
+    expect(comoIds(valor)).toEqual(["t1"]);
+    expect(ocultasEm(null)).toBe(0);
   });
 });
