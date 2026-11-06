@@ -60,7 +60,7 @@ func (m *Modulo) ProporPerfil(ctx context.Context, q Quem, ids []pgtype.UUID) (C
 	if err != nil {
 		return CamposPerfil{}, fmt.Errorf("chamar modelo no assistente de perfil: %w", err)
 	}
-	campos, err := lerCampos([]byte(objetoJSON(r.Texto)))
+	campos, err := lerProposta([]byte(objetoJSON(r.Texto)))
 	if err != nil {
 		slog.WarnContext(ctx, "minutas: assistente de perfil fora do esquema", "tenant_id", q.TenantID.String())
 		return CamposPerfil{}, ErrIAFora{Motivo: motivoPerfilInvalido}

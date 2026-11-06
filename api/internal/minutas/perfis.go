@@ -34,13 +34,19 @@ var (
 	ErrPerfilNaoEncontrado = errors.New("minutas: perfil não encontrado")
 )
 
-// PecaInvalida é a peça escolhida que não é de estilo do advogado ou (no assistente) não está pronta: vira 422.
+// PecaInvalida é a peça escolhida que não é de estilo do advogado, foi apagada no meio (sem ID) ou, no assistente,
+// não está pronta: vira 422.
 type PecaInvalida struct {
 	ID     pgtype.UUID
 	Motivo string
 }
 
-func (e PecaInvalida) Error() string { return "peça " + e.ID.String() + " " + e.Motivo }
+func (e PecaInvalida) Error() string {
+	if !e.ID.Valid {
+		return "uma peça escolhida " + e.Motivo
+	}
+	return "peça " + e.ID.String() + " " + e.Motivo
+}
 
 // CamposPerfil é como o advogado escreve.
 type CamposPerfil struct {
@@ -74,17 +80,38 @@ func lerCampos(bruto []byte) (CamposPerfil, error) {
 	var c CamposPerfil
 	d := json.NewDecoder(bytes.NewReader(bruto))
 	d.DisallowUnknownFields()
-	if err := d.Decode(&c); err != nil || d.More() {
+	if err := d.Decode(&c); err != nil || d.More() || !c.validos() {
 		return CamposPerfil{}, ErrPerfilInvalido
 	}
+	return c, nil
+}
+
+// lerProposta é o lerCampos da resposta da IA: ignora campo a mais, descarta expressão vazia e corta a longa (e a
+// lista longa); o resto do esquema continua valendo.
+func lerProposta(bruto []byte) (CamposPerfil, error) {
+	var c CamposPerfil
+	if err := json.Unmarshal(bruto, &c); err != nil {
+		return CamposPerfil{}, ErrPerfilInvalido
+	}
+	c.Usar, c.Evitar = apararExpressoes(c.Usar), apararExpressoes(c.Evitar)
 	if !c.validos() {
 		return CamposPerfil{}, ErrPerfilInvalido
 	}
 	return c, nil
 }
 
+func apararExpressoes(lista []string) []string {
+	var out []string
+	for _, s := range lista {
+		if r := []rune(strings.TrimSpace(s)); len(r) > 0 && len(out) < maxExpressoes {
+			out = append(out, strings.TrimSpace(string(r[:min(len(r), maxExpressao)])))
+		}
+	}
+	return out
+}
+
 func (c CamposPerfil) validos() bool {
-	if strings.TrimSpace(c.Tom) == "" || utf8.RuneCountInString(c.Tom) > maxTom || utf8.RuneCountInString(c.Estrutura) > maxEstrutura {
+	if strings.TrimSpace(c.Tom) == "" || !textoLimpo(c.Tom, maxTom) || !textoLimpo(c.Estrutura, maxEstrutura) {
 		return false
 	}
 	if !slices.Contains([]string{"formal", "equilibrada", "simples"}, c.Formalidade) ||
@@ -99,17 +126,21 @@ func expressoesValidas(lista []string) bool {
 		return false
 	}
 	for _, s := range lista {
-		if strings.TrimSpace(s) == "" || utf8.RuneCountInString(s) > maxExpressao {
+		if strings.TrimSpace(s) == "" || !textoLimpo(s, maxExpressao) {
 			return false
 		}
 	}
 	return true
 }
 
-// valida confere nome e peças (sem repetir, até 10); os campos já vêm conferidos pelo lerCampos.
+// textoLimpo barra o UTF-8 inválido e o byte NUL, que o Postgres recusa (seria 500), e o texto acima do limite.
+func textoLimpo(s string, maximo int) bool {
+	return utf8.ValidString(s) && !strings.ContainsRune(s, 0) && utf8.RuneCountInString(s) <= maximo
+}
+
+// valida confere nome (já sem espaço nas pontas), campos e peças (sem repetir, até 10).
 func (e EntradaPerfil) valida() bool {
-	n := utf8.RuneCountInString(e.Nome)
-	if strings.TrimSpace(e.Nome) == "" || n > maxNomePerfil || len(e.PecaIDs) > maxPecasPerfil || !e.Campos.validos() {
+	if e.Nome == "" || !textoLimpo(e.Nome, maxNomePerfil) || len(e.PecaIDs) > maxPecasPerfil || !e.Campos.validos() {
 		return false
 	}
 	return semRepetir(e.PecaIDs)

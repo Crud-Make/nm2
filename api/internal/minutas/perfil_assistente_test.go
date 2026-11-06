@@ -101,8 +101,7 @@ func TestAssistenteSemIAOuForaDoEsquema503(t *testing.T) {
 		"sem chave":    iateste.Falha(ia.ErrChaveRecusada),
 		"não é JSON":   iateste.Texto("O advogado escreve de forma técnica."),
 		"enum fora":    iateste.Texto(`{"tom": "x", "formalidade": "barroca", "extensao": "media"}`),
-		"campo a mais": iateste.Texto(`{"tom": "x", "formalidade": "formal", "extensao": "media", "nota": 10}`),
-		"lista grande": iateste.Texto(`{"tom": "x", "formalidade": "formal", "extensao": "media", "usar": ["` + strings.Repeat(`a", "`, 31) + `a"]}`),
+		"sem tom":      iateste.Texto(`{"formalidade": "formal", "extensao": "media"}`),
 	}
 	for nome, passo := range casos {
 		t.Run(nome, func(t *testing.T) {
@@ -112,5 +111,33 @@ func TestAssistenteSemIAOuForaDoEsquema503(t *testing.T) {
 				t.Errorf("503 sem o motivo: %s", corpo)
 			}
 		})
+	}
+}
+
+// A IA que manda campo a mais, expressão vazia, longa ou lista longa não derruba a proposta: o extra sai, a vazia
+// some, a longa é cortada em 120 e a lista em 30.
+func TestAssistenteAparaAPropostaDaIA(t *testing.T) {
+	longa := strings.Repeat("é", 130)
+	muitas := `"x"` + strings.Repeat(`, "x"`, 34)
+	e := novoAmbiente(t, iateste.Texto(`{"tom": "seco", "formalidade": "simples", "extensao": "concisa", "nota": 10,
+		"usar": ["  ", "`+longa+`", "data venia"], "evitar": [`+muitas+`]}`))
+	c, corpo := e.propor(t, e.pecasProntas(t, 3), http.StatusOK)
+	if len(c.Usar) != 2 || c.Usar[0] != strings.Repeat("é", maxExpressao) || c.Usar[1] != "data venia" || len(c.Evitar) != maxExpressoes {
+		t.Errorf("proposta aparada = %s", corpo)
+	}
+	if strings.Contains(corpo, "nota") {
+		t.Errorf("campo a mais voltou: %s", corpo)
+	}
+}
+
+// Dado pessoal que a tarja não pega (CPF com dígito errado) numa peça barra o assistente com 422, sem chamar a IA.
+func TestAssistenteComDadoPessoalSobrando422(t *testing.T) {
+	e := novoAmbiente(t)
+	ids := append(e.pecasProntas(t, 2), e.estiloDe(t, e.a, e.a.usuario, "pronto", "CPF 123.456.789-00 do réu."))
+	if _, corpo := e.propor(t, ids, http.StatusUnprocessableEntity); !strings.Contains(corpo, "sobrou dado pessoal") {
+		t.Errorf("422 sem o motivo: %s", corpo)
+	}
+	if n := len(e.falso.Pedidos()); n != 0 {
+		t.Errorf("a IA foi chamada %d vezes com dado pessoal", n)
 	}
 }
