@@ -15,7 +15,7 @@ func TestBuscaNaoCruzaTenant(t *testing.T) {
 		var id pgtype.UUID
 		if err := pool.QueryRow(t.Context(), `WITH t AS (INSERT INTO tenants (nome) VALUES ('Escritório') RETURNING id),
 			c AS (INSERT INTO contatos (tenant_id, canal, id_externo, nome) SELECT id, 'whatsapp', '5571999', $1 FROM t RETURNING tenant_id)
-			INSERT INTO tarefas (tenant_id, descricao) SELECT tenant_id, 'ligar para ' || $1 FROM c RETURNING tenant_id`, nome).Scan(&id); err != nil {
+			INSERT INTO tarefas (tenant_id, descricao, origem) SELECT tenant_id, 'ligar para ' || $1, 'pessoa' FROM c RETURNING tenant_id`, nome).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		return id
