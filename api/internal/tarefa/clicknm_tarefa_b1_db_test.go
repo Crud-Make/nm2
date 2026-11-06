@@ -76,10 +76,19 @@ func TestTarefaNovaComCamposDoClickNM(t *testing.T) {
 	if len(tf.Observadores) != 1 || len(tf.Tags) != 1 || tf.Tags[0].Nome != "Urgente" || tf.StatusID != st["Em andamento"] {
 		t.Errorf("observadores %v, tags %v, status %s", tf.Observadores, tf.Tags, tf.StatusID)
 	}
+	conferirCamposNovos(t, tf)
+}
+
+func conferirCamposNovos(t *testing.T, tf Tarefa) {
+	t.Helper()
 	if tf.EstimativaMin == nil || *tf.EstimativaMin != 90 || tf.Pontos == nil || *tf.Pontos != 3 || !tf.PrazoComHora || len(tf.DescricaoRica) == 0 {
 		t.Errorf("campos = %+v", tf)
 	}
-	// tag de outro espaço da lista é 422 e nada fica gravado
+}
+
+func TestTagDeOutroEspacoE422(t *testing.T) {
+	pool := testebanco.Pool(t)
+	c := novoClickNM(t, pool)
 	outro, _, _ := privado(t, pool, c)
 	tagFora, err := CriarTag(t.Context(), pool, c.quem(), outro, "Sigilo", "#000000")
 	if err != nil {

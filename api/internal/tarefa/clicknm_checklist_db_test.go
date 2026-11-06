@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
@@ -22,8 +23,11 @@ func TestChecklistUmNivelOrdemEFeito(t *testing.T) {
 	tf := novaB1(t, pool, c, Nova{Descricao: "Contestação"})
 	id := uuidDe(t, tf.ID)
 	ck, err := CriarChecklist(t.Context(), pool, c.quem(), id, " Passos ", []string{"Ler", "Escrever"})
-	if err != nil || ck.Nome != "Passos" || len(ck.Itens) != 2 || ck.Itens[0].Texto != "Ler" || ck.Itens[0].Ordem >= ck.Itens[1].Ordem {
-		t.Fatalf("checklist = %+v %v", ck, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ck.Nome != "Passos" || len(ck.Itens) != 2 || ck.Itens[0].Texto != "Ler" || ck.Itens[0].Ordem >= ck.Itens[1].Ordem {
+		t.Fatalf("checklist = %+v", ck)
 	}
 	ckID, ler := uuidDe(t, ck.ID), uuidDe(t, ck.Itens[0].ID)
 	filho, err := CriarItem(t.Context(), pool, c.quem(), ckID, NovoItem{Texto: "Inicial", PaiID: ler})
@@ -39,15 +43,20 @@ func TestChecklistUmNivelOrdemEFeito(t *testing.T) {
 	if err != nil || !primeiro.Feito || primeiro.FeitoPor == nil || primeiro.FeitoPor.Nome != "Dra. Ana" || primeiro.Ordem >= ck.Itens[0].Ordem {
 		t.Errorf("mover para o início e marcar feito = %+v %v", primeiro, err)
 	}
-	f, err := VerTarefaCompleta(t.Context(), pool, c.quem(), id)
-	if err != nil || len(f.Checklists) != 1 || f.Checklist.Total != 3 || f.Checklist.Feitos != 1 || f.Checklists[0].Itens[0].Texto != "Escrever" {
-		t.Errorf("ficha = %+v %+v %v", f.Checklist, f.Checklists, err)
-	}
+	conferirFichaDoChecklist(t, pool, c, id)
 	if err := ApagarChecklist(t.Context(), pool, c.quem(), ckID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := EditarItem(t.Context(), pool, c.quem(), ler, EdicaoItem{Feito: ptr(true)}); !errors.Is(err, ErrChecklistNaoEncontrado) {
 		t.Errorf("item do checklist apagado = %v, quero 404", err)
+	}
+}
+
+func conferirFichaDoChecklist(t *testing.T, pool *pgxpool.Pool, c clicknm, id pgtype.UUID) {
+	t.Helper()
+	f, err := VerTarefaCompleta(t.Context(), pool, c.quem(), id)
+	if err != nil || len(f.Checklists) != 1 || f.Checklist.Total != 3 || f.Checklist.Feitos != 1 || f.Checklists[0].Itens[0].Texto != "Escrever" {
+		t.Errorf("ficha = %+v %+v %v", f.Checklist, f.Checklists, err)
 	}
 }
 
