@@ -33,6 +33,7 @@ func (a *Arquivos) Rotas(v sessao.Validador, fila *river.Client[pgx.Tx]) []rota.
 		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/documentos-minuta", Handler: cortarCorpo(envioProcesso.maximo, escrever(sessao.Atendente, a.enviarDocumento(fila)))},
 		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/documentos-minuta/texto", Handler: limitarCorpo(corpoMaxTexto, escrever(sessao.Atendente, a.colarTexto))},
 		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/documentos-minuta/link", Handler: limitarCorpo(corpoMaxLink, sessao.Proteger(v, sessao.Atendente, limite.Novo(5, time.Minute), a.baixarLinkHTTP(fila)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/documentos-minuta/midia", Handler: cortarCorpo(envioMidia.maximo, sessao.Proteger(v, sessao.Atendente, limite.Novo(5, time.Minute), a.enviarMidia(fila)))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/documentos-minuta/{id}", Handler: limitarCorpo(corpoMaxSigilo, escrever(sessao.Atendente, a.marcarSigilo))},
 		{Metodo: http.MethodGet, Caminho: "/v1/timbrado", Handler: ler(a.verTimbrado)},
 		{Metodo: http.MethodPut, Caminho: "/v1/timbrado", Handler: cortarCorpo(envioTimbrado.maximo, escrever(sessao.Admin, a.trocarTimbrado))},
