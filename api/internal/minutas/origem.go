@@ -16,8 +16,9 @@ import (
 var ErrOrigemInvalida = errors.New("minutas: origem inválida")
 
 // conferirOrigem barra a origem que o pedido não pode usar (spec 056, item 6): invisível a quem pede é 404, como a
-// de outro tenant; de outro contato, de outro modo ou descartada é 422.
-func (m *Modulo) conferirOrigem(ctx context.Context, p Pedido) error {
+// de outro tenant; de outro contato, de outro modo ou descartada é 422. A minuta que sai de origem sigilosa nasce
+// sigilosa: herda quem a vê e a tarja larga (item 15).
+func (m *Modulo) conferirOrigem(ctx context.Context, p *Pedido) error {
 	if !p.OrigemID.Valid {
 		return nil
 	}
@@ -28,6 +29,7 @@ func (m *Modulo) conferirOrigem(ctx context.Context, p Pedido) error {
 	if o.ContatoID != p.ContatoID || (o.Modo != ModoChat && o.Modo != ModoAnalise) || o.Estado == EstadoDescartada {
 		return ErrOrigemInvalida
 	}
+	p.Sigilosa = p.Sigilosa || o.Sigilosa
 	return nil
 }
 

@@ -63,7 +63,7 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 		return Minuta{}, ErrPedidoInvalido
 	}
 	p.Modo, p.Esforco, p.Tamanho, p.Planejamento = modo, o.esforco, o.tamanho, o.planejamento
-	nome, err := m.conferirPedido(ctx, p)
+	nome, err := m.conferirPedido(ctx, &p)
 	if err != nil {
 		return Minuta{}, err
 	}
