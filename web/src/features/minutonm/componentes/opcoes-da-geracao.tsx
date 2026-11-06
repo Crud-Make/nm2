@@ -1,6 +1,6 @@
 import { cn } from "cn";
 
-import type { PedidoDeMinuta } from "../api/minutas";
+import type { Modo, PedidoDeMinuta } from "../api/minutas";
 
 export type Esforco = NonNullable<PedidoDeMinuta["esforco"]>;
 export type Tamanho = NonNullable<PedidoDeMinuta["tamanho"]>;
@@ -17,6 +17,13 @@ export const OPCOES_PADRAO: OpcoesDaGeracao = {
   tamanho: "longo",
   planejamento: "instantanea",
 };
+
+// trocar o modo volta às opções padrão dele: o Chat fica em Rápido e Curto (spec 056, itens 7 e 8);
+// Chat e Análise são sempre Instantânea
+export function opcoesDoModo(modo: Modo): OpcoesDaGeracao {
+  if (modo === "chat") return { esforco: "rapido", tamanho: "curto", planejamento: "instantanea" };
+  return OPCOES_PADRAO;
+}
 
 interface Opcao<T extends string> {
   valor: T;
@@ -46,18 +53,18 @@ const PLANEJAMENTOS: Opcao<Planejamento>[] = [
 
 // esforço, tamanho e Instantânea/Planejada do pedido (spec 056, itens 7 a 9)
 export function EscolhaDaGeracao({
+  modo,
   valor,
   aoMudar,
 }: {
+  modo: Modo;
   valor: OpcoesDaGeracao;
   aoMudar: (opcoes: OpcoesDaGeracao) => void;
 }) {
   return (
     <div className="space-y-3">
-      <Grupo
-        nome="esforco"
-        legenda="Esforço"
-        opcoes={ESFORCOS}
+      <EscolhaDoEsforco
+        modo={modo}
         atual={valor.esforco}
         aoMudar={(esforco) => aoMudar({ ...valor, esforco })}
       />
@@ -68,18 +75,34 @@ export function EscolhaDaGeracao({
         atual={valor.tamanho}
         aoMudar={(tamanho) => aoMudar({ ...valor, tamanho })}
       />
-      <Grupo
-        nome="planejamento"
-        legenda="Como gerar"
-        opcoes={PLANEJAMENTOS}
-        atual={valor.planejamento}
-        aoMudar={(planejamento) => aoMudar({ ...valor, planejamento })}
-      />
+      {modo === "minuta" && (
+        <Grupo
+          nome="planejamento"
+          legenda="Como gerar"
+          opcoes={PLANEJAMENTOS}
+          atual={valor.planejamento}
+          aoMudar={(planejamento) => aoMudar({ ...valor, planejamento })}
+        />
+      )}
     </div>
   );
 }
 
-function Grupo<T extends string>(p: {
+// no Chat o esforço fica em Rápido (item 7): mostra, sem escolha
+function EscolhaDoEsforco(p: { modo: Modo; atual: Esforco; aoMudar: (esforco: Esforco) => void }) {
+  if (p.modo === "chat") {
+    return (
+      <p className="text-sm">
+        <span className="font-medium">Esforço:</span> Rápido
+      </p>
+    );
+  }
+  return (
+    <Grupo nome="esforco" legenda="Esforço" opcoes={ESFORCOS} atual={p.atual} aoMudar={p.aoMudar} />
+  );
+}
+
+export function Grupo<T extends string>(p: {
   nome: string;
   legenda: string;
   opcoes: Opcao<T>[];

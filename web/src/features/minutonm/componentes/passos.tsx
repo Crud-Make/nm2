@@ -1,5 +1,7 @@
 import { cn } from "cn";
 
+import type { Modo } from "../api/minutas";
+
 export type Passo = "contexto" | "modelo" | "geracao";
 
 const PASSOS: { id: Passo | "editor"; rotulo: string }[] = [
@@ -9,8 +11,8 @@ const PASSOS: { id: Passo | "editor"; rotulo: string }[] = [
   { id: "editor", rotulo: "Editor" },
 ];
 
-// o caminho do pedido, igual ao MinutaIA (spec 019, item 18)
-export function Passos({ atual }: { atual: Passo }) {
+// o caminho do pedido, igual ao MinutaIA (spec 019, item 18); no Chat termina na conversa
+export function Passos({ atual, modo }: { atual: Passo; modo: Modo }) {
   const indice = PASSOS.findIndex((p) => p.id === atual);
   return (
     <div className="space-y-2">
@@ -25,7 +27,7 @@ export function Passos({ atual }: { atual: Passo }) {
               i < indice && "line-through decoration-muted-foreground/50",
             )}
           >
-            {i + 1}. {p.rotulo}
+            {i + 1}. {p.id === "editor" && modo === "chat" ? "Conversa" : p.rotulo}
           </li>
         ))}
       </ol>

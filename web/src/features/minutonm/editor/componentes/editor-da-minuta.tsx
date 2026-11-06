@@ -6,7 +6,10 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { MarcaSigilosa } from "../../componentes/marca-sigilosa";
+import { GerarMinutaComOrigem } from "../../componentes/modo-da-minuta";
+import { TelaDaConversa } from "../../componentes/tela-da-conversa";
 import { TelaDoRoteiro } from "../../componentes/tela-do-roteiro";
+import { modoDe, NOMES_DO_MODO } from "../../formatacao";
 import { useMinuta, type Minuta } from "../api/minuta";
 import "../editor.css";
 import { extensoes } from "../extensoes";
@@ -38,7 +41,8 @@ function Cabecalho({
         </p>
         <SobreAGeracao minuta={minuta} />
       </div>
-      <div className="flex items-start gap-2">
+      <div className="flex flex-wrap items-start gap-2">
+        <GerarMinutaComOrigem minuta={minuta} />
         <Button variante="fantasma" className="h-8" aria-pressed={historico} onClick={aoAlternar}>
           {historico ? "Fechar histórico" : "Ver histórico"}
         </Button>
@@ -104,9 +108,10 @@ export function EditorDaMinuta({ minutaId }: { minutaId: string }) {
       <EstadoErro mensagem="Não deu para abrir a minuta." aoTentar={() => void minuta.refetch()} />
     );
   }
+  const nome = NOMES_DO_MODO[modoDe(minuta.data)].toLowerCase();
   if (minuta.data.estado === "gerando") {
     return (
-      <EstadoVazio titulo="A minuta está sendo gerada">
+      <EstadoVazio titulo={`A ${nome} está sendo gerada`}>
         <EtapaDaGeracao etapa={minuta.data.etapa} />
       </EstadoVazio>
     );
@@ -114,11 +119,13 @@ export function EditorDaMinuta({ minutaId }: { minutaId: string }) {
   if (minuta.data.estado === "aguardando_roteiro") return <RoteiroDaMinuta minutaId={minutaId} />;
   if (minuta.data.estado === "falhou") {
     return (
-      <EstadoVazio titulo="A geração desta minuta falhou">
+      <EstadoVazio titulo={`A geração desta ${nome} falhou`}>
         {minuta.data.motivoFalha ?? "Peça de novo pela lista de minutas do cliente."}
       </EstadoVazio>
     );
   }
+  // Chat não tem documento: abre a conversa, sem editor nem exportar
+  if (modoDe(minuta.data) === "chat") return <TelaDaConversa minuta={minuta.data} />;
   return <MinutaPronta minuta={minuta.data} />;
 }
 
