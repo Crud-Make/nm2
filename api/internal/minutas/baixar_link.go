@@ -39,12 +39,13 @@ type baixado struct {
 // baixadorLink faz o GET; controle roda em cada conexão (o teste troca para aceitar o httptest em 127.0.0.1).
 type baixadorLink struct {
 	cliente *http.Client
+	prazo   time.Duration // 15 s; o teste encurta
 }
 
 func novoBaixadorLink(controle func(network, address string, c syscall.RawConn) error) *baixadorLink {
 	d := &net.Dialer{Timeout: 5 * time.Second, Control: controle}
-	t := &http.Transport{DialContext: d.DialContext, TLSHandshakeTimeout: 5 * time.Second}
-	return &baixadorLink{cliente: &http.Client{Transport: t, Timeout: prazoLink, CheckRedirect: seguirRedirecionamento}}
+	t := &http.Transport{DialContext: d.DialContext, TLSHandshakeTimeout: 5 * time.Second, DisableKeepAlives: true}
+	return &baixadorLink{cliente: &http.Client{Transport: t, CheckRedirect: seguirRedirecionamento}, prazo: prazoLink}
 }
 
 // seguirRedirecionamento: cada salto passa pela mesma regra da URL; a discagem barra o IP.
@@ -64,7 +65,7 @@ func (b *baixadorLink) baixar(ctx context.Context, bruta string) (baixado, error
 	if err != nil || !urlAceita(u) {
 		return baixado{}, recusarLink("Link não aceito", "use um endereço http ou https completo, sem usuário e senha")
 	}
-	ctx, cancelar := context.WithTimeout(ctx, prazoLink)
+	ctx, cancelar := context.WithTimeout(ctx, b.prazo)
 	defer cancelar()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {

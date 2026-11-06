@@ -22,6 +22,9 @@ import (
 // corpoMaxLink é o x-limites do POST .../documentos-minuta/link.
 const corpoMaxLink = 8192
 
+// errTituloDoLink: título da página (ou nome do arquivo no endereço) com NUL ou caractere de controle.
+var errTituloDoLink = recusarLink("Título inválido", "o título da página tem caractere de controle")
+
 // baixarLink baixa a página ou o PDF e guarda como documento do processo: página vira texto pronto na hora, PDF segue
 // para a extração de hoje. Link recusado (rede interna, fora do ar, tipo, tamanho, sem texto) não grava nada.
 func (a *Arquivos) baixarLink(ctx context.Context, fila *river.Client[pgx.Tx], quem sessao.Identidade, d documentoPronto) (db.ArquivoMinuta, error) {
@@ -40,15 +43,21 @@ func (a *Arquivos) baixarLink(ctx context.Context, fila *river.Client[pgx.Tx], q
 		return db.ArquivoMinuta{}, recusarLink("Link grande demais", "a página é grande demais")
 	}
 	d.titulo, d.texto = tituloDoLink(p.titulo, d.url), p.texto
+	if temControle(d.titulo) {
+		return db.ArquivoMinuta{}, errTituloDoLink
+	}
 	return a.guardarTextoPronto(ctx, quem, d)
 }
 
 func (a *Arquivos) guardarPDFDoLink(ctx context.Context, fila *river.Client[pgx.Tx], quem sessao.Identidade, d documentoPronto, pdf []byte) (db.ArquivoMinuta, error) {
+	d.titulo = tituloDoLink("", d.url)
+	if temControle(d.titulo) {
+		return db.ArquivoMinuta{}, errTituloDoLink
+	}
 	t, err := a.disco.gravar(quem.TenantID.String(), bytes.NewReader(pdf))
 	if err != nil {
 		return db.ArquivoMinuta{}, err
 	}
-	d.titulo = tituloDoLink("", d.url)
 	return a.guardarArquivo(ctx, fila, paramsDocumento(quem, d, mimePDF, t), t, nil)
 }
 

@@ -1,10 +1,8 @@
 package minutas
 
 import (
-	"bytes"
-	"encoding/xml"
+	"html"
 	"strings"
-	"unicode/utf8"
 )
 
 // paginaLida é o que sai da página: o <title> e o texto principal.
@@ -19,33 +17,34 @@ var ignorados = map[string]bool{"script": true, "style": true, "nav": true, "hea
 
 // blocos quebram a linha no texto, para os parágrafos não se colarem.
 var blocos = map[string]bool{"p": true, "div": true, "br": true, "li": true, "tr": true, "h1": true, "h2": true,
-	"h3": true, "h4": true, "h5": true, "h6": true, "section": true, "blockquote": true, "pre": true, "table": true}
+	"h3": true, "h4": true, "h5": true, "h6": true, "section": true, "blockquote": true, "pre": true, "table": true,
+	"main": true, "article": true, "body": true}
 
-// leitorHTML junta o texto da página inteira e, à parte, o de <main>/<article>, que vence quando existe.
+// leitorHTML varre as tags sem exigir HTML bem formado: tag sobrando ou faltando não corta o texto.
+// Junta o texto da página inteira e, à parte, o de <main>/<article>, que vence quando existe.
 type leitorHTML struct {
-	pilha     []string
-	ignorando int
-	principal int
-	noTitulo  bool
-	titulo    strings.Builder
-	corpo     strings.Builder
-	destaque  strings.Builder
+	abertos     map[string]int // ignorados e principais abertos, por nome; fechamento sem abertura não conta
+	ignorando   int
+	principal   int
+	noTitulo    bool
+	tituloFeito bool
+	titulo      strings.Builder
+	corpo       strings.Builder
+	destaque    strings.Builder
 }
 
-// lerPaginaHTML usa o leitor de XML da stdlib em modo HTML; página quebrada vale até onde deu para ler.
+// lerPaginaHTML lê a página inteira, as entidades pelo html.UnescapeString da stdlib.
 func lerPaginaHTML(corpo []byte) paginaLida {
-	if !utf8.Valid(corpo) {
-		corpo = deLatin1(corpo) // página antiga em ISO-8859-1 / Windows-1252, comum nos sites brasileiros
-	}
-	d := xml.NewDecoder(bytes.NewReader(tirarBrutos(corpo)))
-	d.Strict, d.AutoClose, d.Entity = false, xml.HTMLAutoClose, xml.HTMLEntity
-	l := &leitorHTML{}
-	for {
-		tok, err := d.Token()
-		if err != nil {
-			break // io.EOF ou HTML que nem o modo tolerante lê: fica o que já saiu
+	s := paraUTF8(corpo)
+	l := &leitorHTML{abertos: map[string]int{}}
+	for s != "" {
+		i := strings.IndexByte(s, '<')
+		if i < 0 {
+			l.escrever(s)
+			break
 		}
-		l.ler(tok)
+		l.escrever(s[:i])
+		s = l.tag(s[i:])
 	}
 	texto := l.destaque.String()
 	if strings.TrimSpace(texto) == "" {
@@ -54,25 +53,50 @@ func lerPaginaHTML(corpo []byte) paginaLida {
 	return paginaLida{titulo: strings.Join(strings.Fields(l.titulo.String()), " "), texto: arrumarTexto(texto)}
 }
 
-func (l *leitorHTML) ler(tok xml.Token) {
-	switch t := tok.(type) {
-	case xml.StartElement:
-		l.abrir(strings.ToLower(t.Name.Local))
-	case xml.EndElement:
-		l.fechar(strings.ToLower(t.Name.Local))
-	case xml.CharData:
-		l.escrever(string(t))
+// tag consome a tag (ou comentário) no começo de s e devolve o resto; "<" que não abre tag é texto.
+func (l *leitorHTML) tag(s string) string {
+	switch {
+	case strings.HasPrefix(s, "<!--"):
+		return depoisDe(s[4:], "-->")
+	case strings.HasPrefix(s, "<!") || strings.HasPrefix(s, "<?"):
+		return depoisDe(s, ">")
 	}
+	inicio := 1
+	fecha := strings.HasPrefix(s, "</")
+	if fecha {
+		inicio = 2
+	}
+	nome := nomeDaTag(s[inicio:])
+	if nome == "" {
+		l.escrever("<")
+		return s[1:]
+	}
+	resto := fimDaTag(s[inicio+len(nome):])
+	nome = strings.ToLower(nome)
+	switch {
+	case fecha:
+		l.fechar(nome)
+	case nome == "script" || nome == "style":
+		return depoisDoFechamento(resto, nome) // conteúdo bruto: o "<" do JavaScript não é tag
+	default:
+		l.abrir(nome)
+	}
+	return resto
 }
 
 func (l *leitorHTML) abrir(nome string) {
-	l.pilha = append(l.pilha, nome)
 	switch {
 	case nome == "title":
-		l.noTitulo = true
+		l.noTitulo = l.abertos["svg"] == 0 && !l.tituloFeito
+	case nome == "body":
+		l.fimDoTitulo()
+		l.ignorando -= l.abertos["head"]
+		l.abertos["head"] = 0
 	case ignorados[nome]:
+		l.abertos[nome]++
 		l.ignorando++
 	case nome == "main" || nome == "article":
+		l.abertos[nome]++
 		l.principal++
 	}
 	if blocos[nome] {
@@ -80,35 +104,31 @@ func (l *leitorHTML) abrir(nome string) {
 	}
 }
 
-// fechar desempilha até o elemento aberto; fim sem começo é ignorado.
 func (l *leitorHTML) fechar(nome string) {
-	for i := len(l.pilha) - 1; i >= 0; i-- {
-		if l.pilha[i] != nome {
-			continue
-		}
-		for _, n := range l.pilha[i:] {
-			l.sair(n)
-		}
-		l.pilha = l.pilha[:i]
-		return
+	if nome == "title" || nome == "head" {
+		l.fimDoTitulo()
 	}
-}
-
-func (l *leitorHTML) sair(nome string) {
-	switch {
-	case nome == "title":
-		l.noTitulo = false
-	case ignorados[nome]:
-		l.ignorando--
-	case nome == "main" || nome == "article":
-		l.principal--
+	if l.abertos[nome] > 0 {
+		l.abertos[nome]--
+		if ignorados[nome] {
+			l.ignorando--
+		} else {
+			l.principal--
+		}
 	}
 	if blocos[nome] {
 		l.escrever("\n")
 	}
 }
 
+// fimDoTitulo: o título é o primeiro <title> com texto; o que vem depois é corpo ou é ignorado.
+func (l *leitorHTML) fimDoTitulo() {
+	l.noTitulo = false
+	l.tituloFeito = strings.TrimSpace(l.titulo.String()) != ""
+}
+
 func (l *leitorHTML) escrever(s string) {
+	s = html.UnescapeString(s)
 	if l.noTitulo {
 		l.titulo.WriteString(s)
 		return
@@ -122,59 +142,59 @@ func (l *leitorHTML) escrever(s string) {
 	}
 }
 
-// tirarBrutos apaga o conteúdo de <script> e <style> antes do parser: o "<" do JavaScript não é tag.
-func tirarBrutos(corpo []byte) []byte {
-	for _, tag := range []string{"script", "style"} {
-		corpo = tirarBloco(corpo, "<"+tag, "</"+tag+">")
+// nomeDaTag lê o nome inteiro (letra e depois letra, dígito, "-", ":" ou "_"): <styled-x> não é <style>.
+func nomeDaTag(s string) string {
+	i := 0
+	for i < len(s) && (letraASCII(s[i]) || (i > 0 && (s[i] >= '0' && s[i] <= '9' || strings.IndexByte("-:_", s[i]) >= 0))) {
+		i++
 	}
-	return corpo
+	return s[:i]
 }
 
-func tirarBloco(corpo []byte, abre, fecha string) []byte {
-	var saida []byte
-	baixo := minusculasASCII(corpo)
-	for {
-		i := bytes.Index(baixo, []byte(abre))
-		if i < 0 {
-			return append(saida, corpo...)
+func letraASCII(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' }
+
+// fimDaTag pula os atributos até o ">", respeitando aspas só logo depois do "=" (como o navegador).
+func fimDaTag(s string) string {
+	var aspas, anterior byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case aspas != 0:
+			if c == aspas {
+				aspas = 0
+			}
+		case (c == '"' || c == '\'') && anterior == '=':
+			aspas = c
+		case c == '>':
+			return s[i+1:]
 		}
-		j := bytes.Index(baixo[i:], []byte(fecha))
-		saida = append(saida, corpo[:i]...)
+		if c != ' ' && c != '\t' && c != '\n' && c != '\r' {
+			anterior = c
+		}
+	}
+	return ""
+}
+
+// depoisDe devolve o que vem depois de fim; sem fim, a página acabou.
+func depoisDe(s, fim string) string {
+	if i := strings.Index(s, fim); i >= 0 {
+		return s[i+len(fim):]
+	}
+	return ""
+}
+
+// depoisDoFechamento acha o </nome> (maiúscula ou minúscula, com o nome inteiro) e devolve o resto depois do ">".
+func depoisDoFechamento(s, nome string) string {
+	baixo := minusculasASCII(s)
+	for i := 0; ; {
+		j := strings.Index(baixo[i:], "</"+nome)
 		if j < 0 {
-			return saida
+			return ""
 		}
-		corpo, baixo = corpo[i+j+len(fecha):], baixo[i+j+len(fecha):]
-	}
-}
-
-// minusculasASCII mantém o tamanho em bytes (o bytes.ToLower pode mudar o de runas fora do ASCII).
-func minusculasASCII(b []byte) []byte {
-	saida := make([]byte, len(b))
-	for i, c := range b {
-		if 'A' <= c && c <= 'Z' {
-			c += 'a' - 'A'
+		fim := i + j + 2 + len(nome)
+		if fim >= len(s) || nomeDaTag("a"+s[fim:fim+1]) == "a" {
+			return fimDaTag(s[fim:])
 		}
-		saida[i] = c
+		i = fim
 	}
-	return saida
-}
-
-// deLatin1 converte byte a byte: em Latin-1 cada byte é a runa de mesmo número.
-func deLatin1(b []byte) []byte {
-	var s strings.Builder
-	for _, c := range b {
-		s.WriteRune(rune(c))
-	}
-	return []byte(s.String())
-}
-
-// arrumarTexto junta os espaços de cada linha e tira as linhas vazias seguidas.
-func arrumarTexto(texto string) string {
-	var linhas []string
-	for linha := range strings.SplitSeq(texto, "\n") {
-		if l := strings.Join(strings.Fields(linha), " "); l != "" {
-			linhas = append(linhas, l)
-		}
-	}
-	return strings.Join(linhas, "\n")
 }
