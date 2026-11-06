@@ -55,7 +55,7 @@ WHERE m.tenant_id = @tenant_id AND m.ativo
 ORDER BY m.criado_em DESC, m.id DESC;
 
 -- name: AcharModelo :one
-SELECT m.id, m.nome, m.arquivo_id, m.ativo, m.orientacao, a.estado, a.texto
+SELECT m.id, m.nome, m.arquivo_id, m.ativo, m.orientacao, a.estado, a.texto, a.mime
 FROM modelos_peca m
 JOIN arquivos_minuta a ON a.tenant_id = m.tenant_id AND a.id = m.arquivo_id
 WHERE m.tenant_id = @tenant_id AND m.id = @id;

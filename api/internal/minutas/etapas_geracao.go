@@ -37,6 +37,12 @@ const instrucoesEstrutura = `Você monta o esqueleto de uma peça jurídica bras
 em cada seção. Com modelo de peça, siga a estrutura dele; sem modelo, a estrutura usual da peça pedida. Não redija a peça.
 ` + regraMarcadores
 
+// instrucoesEstruturaFlexivel: na aderência Flexível a estrutura sai do caso e do pedido; o modelo dá só o estilo.
+const instrucoesEstruturaFlexivel = `Você monta o esqueleto de uma peça jurídica brasileira: seções, pedidos e fecho, com uma linha dizendo o que vai
+em cada seção. Monte a estrutura a partir do caso e do pedido; o modelo de peça do escritório é só referência de estilo
+(tom, vocabulário, forma), não de estrutura. Não redija a peça.
+` + regraMarcadores
+
 // instrucoesMinuta é a regra da redação (item 6: citação nunca inventada).
 const instrucoesMinuta = `Você redige minutas de peças jurídicas brasileiras para um advogado revisar antes de assinar.
 Regras:
@@ -59,6 +65,7 @@ type plano struct {
 	perfil    perfil
 	tamanho   string
 	planejada bool
+	flexivel  bool          // aderência Flexível: o modelo é só referência de estilo (spec 056, item 13)
 	aprovado  []ItemRoteiro // roteiro aprovado: a geração pula fatos e estrutura e só redige
 }
 
@@ -109,8 +116,12 @@ func (m *Modulo) planejar(ctx context.Context, tenant, minutaID pgtype.UUID, c c
 	var e strings.Builder
 	secao(&e, "Pedido e caso", c.caso)
 	secao(&e, "Fatos extraídos", fatos)
-	secao(&e, "Modelo de peça do escritório", c.estrutura)
-	estrutura, err := m.etapa(ctx, tenant, minutaID, EtapaEstrutura, uso, pl.pedido(instrucoesEstrutura, "", maxTokensRoteiro, e.String()))
+	instrucoes, titulo := instrucoesEstrutura, "Modelo de peça do escritório"
+	if pl.flexivel {
+		instrucoes, titulo = instrucoesEstruturaFlexivel, "Modelo de peça do escritório (só referência de estilo)"
+	}
+	secao(&e, titulo, c.estrutura)
+	estrutura, err := m.etapa(ctx, tenant, minutaID, EtapaEstrutura, uso, pl.pedido(instrucoes, "", maxTokensRoteiro, e.String()))
 	return fatos, estrutura, err
 }
 
