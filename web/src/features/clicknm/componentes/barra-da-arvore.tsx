@@ -2,13 +2,15 @@ import { cn } from "cn";
 
 import type { Espaco, Lista, Pasta } from "../api/tipos";
 import type { Acao } from "./acoes";
+import type { Aberto } from "./no-aberto";
+import { Acionar, Cabecalho } from "./partes-da-arvore";
 import { useArrasto, type PropsDeArraste } from "./use-arrasto";
 
 interface Props {
   espacos: Espaco[];
-  listaAberta: string | undefined;
+  aberto: Aberto | undefined;
   podeConfigurar: boolean;
-  aoAbrirLista: (id: string) => void;
+  aoAbrir: (aberto: Aberto) => void;
   aoAgir: (acao: Acao) => void;
 }
 
@@ -19,6 +21,10 @@ export function BarraDaArvore(p: Props) {
   const ids = p.espacos.map((e) => e.id);
   return (
     <nav aria-label="Espaços" className="flex flex-col gap-3 text-[13px]">
+      <ul className="flex flex-col">
+        <Atalho {...p} tipo="tudo" nome="Todas as tarefas" />
+        <Atalho {...p} tipo="minhas" nome="Minhas tarefas" />
+      </ul>
       {p.espacos.map((espaco) => (
         <BlocoDoEspaco {...p} key={espaco.id} espaco={espaco} irmaos={ids} arrastar={arrastar} />
       ))}
@@ -54,6 +60,8 @@ function BlocoDoEspaco(p: Props & { espaco: Espaco; irmaos: string[]; arrastar: 
         nome={espaco.nome}
         cor={espaco.cor}
         privado={espaco.privado}
+        aberto={ehAberto(p.aberto, "espaco", espaco.id)}
+        aoAbrir={() => p.aoAbrir({ tipo: "espaco", id: espaco.id })}
         podeConfigurar={p.podeConfigurar}
         aoEditar={() => p.aoAgir({ tipo: "editar", no: { tipo: "espaco", espaco } })}
         aoStatus={() => p.aoAgir({ tipo: "status", no: { tipo: "espaco", espaco } })}
@@ -90,6 +98,8 @@ function ItemDaPasta(p: Props & { pasta: Pasta; irmaos: string[]; arrastar: Arra
         nome={pasta.nome}
         cor={pasta.cor}
         privado={false}
+        aberto={ehAberto(p.aberto, "pasta", pasta.id)}
+        aoAbrir={() => p.aoAbrir({ tipo: "pasta", id: pasta.id })}
         podeConfigurar={p.podeConfigurar}
         aoEditar={() => p.aoAgir({ tipo: "editar", no })}
         aoStatus={() => p.aoAgir({ tipo: "status", no })}
@@ -117,9 +127,9 @@ function Listas(p: Props & { listas: Lista[]; arrastar: Arrastar }) {
     <LinhaDaLista
       key={lista.id}
       lista={lista}
-      aberta={lista.id === p.listaAberta}
+      aberta={ehAberto(p.aberto, "lista", lista.id)}
       arraste={p.arrastar("lista", lista.id, ids)}
-      aoAbrir={() => p.aoAbrirLista(lista.id)}
+      aoAbrir={() => p.aoAbrir({ tipo: "lista", id: lista.id })}
     />
   ));
 }
@@ -158,71 +168,26 @@ function LinhaDaLista(p: {
   );
 }
 
-interface CabecalhoProps {
-  nome: string;
-  cor: string;
-  privado: boolean;
-  podeConfigurar: boolean;
-  aoEditar: () => void;
-  aoStatus: () => void;
-  aoTags?: () => void;
+function ehAberto(aberto: Aberto | undefined, tipo: Aberto["tipo"], id?: string) {
+  if (aberto?.tipo !== tipo) return false;
+  return !("id" in aberto) || aberto.id === id;
 }
 
-function Cabecalho(p: CabecalhoProps) {
+function Atalho(p: Props & { tipo: "tudo" | "minhas"; nome: string }) {
+  const aberta = ehAberto(p.aberto, p.tipo);
   return (
-    <div className="group flex h-8 items-center gap-2 px-2 font-medium">
-      <span
-        aria-hidden
-        className="size-2.5 shrink-0 rounded-sm"
-        style={{ backgroundColor: p.cor }}
-      />
-      <span className="min-w-0 flex-1 truncate">{p.nome}</span>
-      {p.privado && <Cadeado />}
-      {p.podeConfigurar && (
-        <span className="flex gap-1 text-xs font-normal text-muted-foreground">
-          <AcaoDoNo rotulo="Editar" nome={p.nome} aoClicar={p.aoEditar} />
-          <AcaoDoNo rotulo="Status" nome={p.nome} aoClicar={p.aoStatus} />
-          {p.aoTags !== undefined && <AcaoDoNo rotulo="Tags" nome={p.nome} aoClicar={p.aoTags} />}
-        </span>
-      )}
-    </div>
-  );
-}
-
-function AcaoDoNo(p: { rotulo: string; nome: string; aoClicar: () => void }) {
-  const alvo = p.rotulo === "Editar" ? `Editar ${p.nome}` : `${p.rotulo} de ${p.nome}`;
-  return (
-    <button type="button" className="hover:text-foreground" onClick={p.aoClicar} aria-label={alvo}>
-      {p.rotulo}
-    </button>
-  );
-}
-
-function Cadeado() {
-  return (
-    <svg
-      role="img"
-      aria-label="Privado"
-      viewBox="0 0 24 24"
-      className="size-3.5 text-muted-foreground"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-    >
-      <rect x="5" y="11" width="14" height="10" rx="2" />
-      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-    </svg>
-  );
-}
-
-function Acionar({ rotulo, aoClicar }: { rotulo: string; aoClicar: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={aoClicar}
-      className="h-7 rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-pairar hover:text-foreground"
-    >
-      + {rotulo}
-    </button>
+    <li>
+      <button
+        type="button"
+        onClick={() => p.aoAbrir({ tipo: p.tipo })}
+        aria-current={aberta ? "page" : undefined}
+        className={cn(
+          "flex h-8 w-full items-center rounded-md px-2 text-left text-texto-2 hover:bg-pairar",
+          aberta && "bg-muted font-medium text-foreground",
+        )}
+      >
+        {p.nome}
+      </button>
+    </li>
   );
 }

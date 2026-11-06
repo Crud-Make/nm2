@@ -13,6 +13,8 @@ import type { Nomes } from "../lista/celula";
 export interface DadosDoNo {
   listas: Lista[];
   status: Status[];
+  // os status que valem em cada lista: o seletor de status da linha só oferece esses
+  statusDaLista: ReadonlyMap<string, Status[]>;
   equipe: Membro[];
   tags: Tag[];
   campos: Campo[];
@@ -51,10 +53,11 @@ const mapa = <T extends { id: string; nome: string }>(itens: readonly T[]) =>
 export function useDadosDoNo(dono: DonoVisualizacao): DadosDoNo {
   const espacos = useArvore().data ?? [];
   const listas = listasDoDono(espacos, dono);
-  const status = useQueries({
+  const statusDaLista = useQueries({
     queries: listas.map((l) => statusDoNo("lista", l.id)),
-    combine: (r) => unicos(r.map((q) => q.data?.itens)),
+    combine: (r) => new Map(listas.map((l, i) => [l.id, r[i]?.data?.itens ?? []])),
   });
+  const status = unicos([...statusDaLista.values()]);
   const campos = useQueries({
     queries: listas.map((l) => camposDaLista(l.id)),
     combine: (r) => unicos<Campo>(r.map((q) => q.data)),
@@ -69,5 +72,5 @@ export function useDadosDoNo(dono: DonoVisualizacao): DadosDoNo {
     tipos: mapa(tipos),
     campos: new Map(campos.map((c) => [c.id, c])),
   };
-  return { listas, status, equipe, tags, campos, tipos, nomes };
+  return { listas, status, statusDaLista, equipe, tags, campos, tipos, nomes };
 }

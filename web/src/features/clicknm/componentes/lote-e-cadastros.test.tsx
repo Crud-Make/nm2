@@ -4,7 +4,8 @@ import { http, HttpResponse, type RequestHandler } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { A_FAZER, ESPACO, LISTA, STATUS, TAREFA, TAREFA_2, espaco, tarefa } from "../teste/dados";
+import { A_FAZER, ESPACO, LISTA, TAREFA, TAREFA_2, espaco, tarefa } from "../teste/dados";
+import { apoio, consulta, grupo, visualizacoes } from "../teste/visualizacao";
 import { TelaDoClickNM } from "./tela-do-clicknm";
 
 const servidor = setupServer();
@@ -12,7 +13,6 @@ beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
 
-const conjunto = { herdado: true, donoTipo: "espaco", donoId: "x", itens: STATUS };
 const arvore = http.get("*/v1/clicknm/arvore", () => HttpResponse.json({ espacos: [espaco()] }));
 
 function montar(handlers: RequestHandler[], listaId?: string) {
@@ -21,10 +21,13 @@ function montar(handlers: RequestHandler[], listaId?: string) {
   render(
     <QueryClientProvider client={queryClient}>
       <TelaDoClickNM
-        listaId={listaId}
+        aberto={listaId === undefined ? undefined : { tipo: "lista", id: listaId }}
+        visId={undefined}
         tarefaId={undefined}
         podeConfigurar
-        aoAbrirLista={vi.fn()}
+        linkDe={() => ""}
+        aoAbrir={vi.fn()}
+        aoTrocarVis={vi.fn()}
         aoAbrirTarefa={vi.fn()}
       />
     </QueryClientProvider>,
@@ -32,16 +35,16 @@ function montar(handlers: RequestHandler[], listaId?: string) {
 }
 
 describe("ações em lote", () => {
-  const tarefas = http.get("*/v1/clicknm/listas/:id/tarefas", () =>
-    HttpResponse.json({
-      status: conjunto,
-      tarefas: [
+  const tarefas = [
+    visualizacoes(),
+    consulta([
+      grupo(A_FAZER, "A fazer", [
         tarefa(TAREFA, "Protocolar petição", A_FAZER),
         tarefa(TAREFA_2, "Juntar procuração", A_FAZER),
-      ],
-      temMais: false,
-    }),
-  );
+      ]),
+    ]),
+    ...apoio,
+  ];
 
   it("aplica a prioridade às selecionadas e diz, item a item, o que não deu", async () => {
     const corpos: unknown[] = [];
@@ -54,8 +57,10 @@ describe("ações em lote", () => {
         ],
       });
     });
-    montar([tarefas, lote], LISTA);
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Selecionar Protocolar petição" }));
+    montar([...tarefas, lote], LISTA);
+    // primeiro teste do arquivo: a árvore, a visualização e a consulta carregam em sequência
+    const nome = { name: "Selecionar Protocolar petição" };
+    fireEvent.click(await screen.findByRole("checkbox", nome, { timeout: 3000 }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Selecionar Juntar procuração" }));
     const barra = screen.getByRole("region", { name: "Ações em lote" });
     expect(within(barra).getByText("2 selecionadas")).toBeTruthy();
@@ -73,7 +78,7 @@ describe("ações em lote", () => {
 
   it("apagar pede confirmação antes de mandar", async () => {
     const lote = vi.fn(() => HttpResponse.json({ itens: [{ id: TAREFA, ok: true }] }));
-    montar([tarefas, http.post("*/v1/tarefas/lote", lote)], LISTA);
+    montar([...tarefas, http.post("*/v1/tarefas/lote", lote)], LISTA);
     fireEvent.click(await screen.findByRole("checkbox", { name: "Selecionar Protocolar petição" }));
     const barra = screen.getByRole("region", { name: "Ações em lote" });
     fireEvent.change(within(barra).getByRole("combobox", { name: "Ação" }), {
