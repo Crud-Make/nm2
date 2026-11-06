@@ -55,6 +55,9 @@ var fabricas = map[string]fabrica{
 	// Spec 033-C: acordo e pós da audiência do B dão 404.
 	"/v1/audiencias/{id}/acordo":        audienciaDoB,
 	"/v1/audiencias/{id}/pos-audiencia": audienciaDoB,
+	// Spec 055: a IA do processo e da audiência do B dá 404 antes de chamar a IA.
+	"/v1/processos/{id}/insights-ia": processoDoB,
+	"/v1/audiencias/{id}/preparo-ia": audienciaDoB,
 	// Spec 045-A: tarefa do B dá 404 igual à inexistente, antes de ler o corpo.
 	"/v1/tarefas/{id}":             tarefaDoB,
 	"/v1/tarefas/{id}/status":      tarefaDoB,

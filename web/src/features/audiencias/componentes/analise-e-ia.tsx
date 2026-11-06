@@ -1,5 +1,6 @@
 import type { TipoAudiencia } from "../rotulos";
 import { CartaoFaseDois } from "./fase-dois";
+import { PreparoIa } from "./preparo-ia";
 
 // spec 033, cenário 28: só os cartões "Fase 2" do NM ONE (AnaliseIaTab.tsx), sem chamada nenhuma
 const COM_TESTEMUNHAS: TipoAudiencia[] = ["instrucao_julgamento", "una", "justificacao"];
@@ -33,14 +34,15 @@ const REUNIAO = {
     "Quando a orientação acontecer por um canal integrado, a IA pode gerar um relatório automático (assuntos tratados, pontos relevantes, pendências) e salvar direto na ficha da testemunha.",
 };
 
-export function AnaliseEIa({ tipo }: { tipo: TipoAudiencia }) {
+export function AnaliseEIa({ id, tipo }: { id: string; tipo: TipoAudiencia }) {
   const cartoes = COM_TESTEMUNHAS.includes(tipo) ? [...CARTOES, REUNIAO] : CARTOES;
   return (
     <div className="space-y-4">
+      <PreparoIa audienciaId={id} />
       <p className="rounded-md border px-3 py-2.5 text-xs text-muted-foreground">
-        Esta aba é um apoio à preparação, não um substituto do advogado. A IA do sistema já está
-        ativa; estas telas ainda não foram construídas. Quando forem, cada item aqui vai analisar o
-        processo de verdade — sempre para revisão e validação antes de usar em audiência.
+        Esta aba é um apoio à preparação, não um substituto do advogado. O preparo acima já
+        funciona; os cartões abaixo ainda não foram construídos. Tudo é para revisão e validação
+        antes de usar em audiência.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         {cartoes.map((c) => (
