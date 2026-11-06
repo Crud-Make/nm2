@@ -1345,7 +1345,8 @@ LEFT JOIN espacos e ON e.tenant_id = c.tenant_id AND e.id = c.espaco_id
 LEFT JOIN pastas p ON p.tenant_id = c.tenant_id AND p.id = c.pasta_id
 LEFT JOIN listas l ON l.tenant_id = c.tenant_id AND l.id = c.lista_id
 WHERE c.tenant_id = @tenant_id AND (c.apagado_em IS NOT NULL) = @apagados::boolean
-ORDER BY lower(c.nome), c.id;
+ORDER BY lower(c.nome), c.id
+LIMIT 1000;
 
 -- name: CamposEmVigorDaLista :many
 -- Os do espaço, da pasta e da própria lista, mais os acrescentados (campos_listas), sem os da lixeira. Um campo herdado
@@ -1370,7 +1371,8 @@ SELECT c.id, c.nome, c.tipo, c.config, c.descricao, c.obrigatorio, c.espaco_id, 
 FROM um
 JOIN campos c ON c.tenant_id = @tenant_id AND c.id = um.campo_id
 WHERE c.apagado_em IS NULL
-ORDER BY um.nivel, um.ordem NULLS LAST, c.criado_em, c.id;
+ORDER BY um.nivel, um.ordem NULLS LAST, c.criado_em, c.id
+LIMIT 500;
 
 -- name: AdicionarCampoNaLista :execrows
 -- "Adicionar existente". 0 = já estava na lista (o PUT repetido dá o mesmo resultado).
