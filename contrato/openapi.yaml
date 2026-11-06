@@ -1313,7 +1313,8 @@ components:
         estado: { type: string, enum: [extraindo, pronto, ilegivel, grande_demais] }
         motivo: { type: string, description: "por que ficou ilegivel ou grande_demais" }
         sigiloso: { type: boolean, description: "PDF do processo em segredo de justiça (spec 019, item 15)" }
-        origem: { type: string, enum: [pdf, texto, link], description: "só no documento do processo: de onde veio (spec 056, itens 15 e 16); ausente nos outros tipos" }
+        origem: { type: string, enum: [pdf, texto, link, audio, video], description: "só no documento do processo: de onde veio (spec 056, itens 15 a 17); ausente nos outros tipos" }
+        duracaoSeg: { type: integer, minimum: 0, description: "só em audio e video: duração lida do arquivo" }
         titulo: { type: string, maxLength: 160, description: "título do texto colado ou da página do link" }
         url: { type: string, maxLength: 2048, description: "só na origem link: o endereço pedido" }
         criadoEm: { type: string, format: date-time }
@@ -8341,6 +8342,46 @@ paths:
         "413": { $ref: "#/components/responses/Problema" }
         "422":
           description: "Link inválido, privado ou da rede interna, inacessível, grande demais, sem texto ou de tipo que não é página nem PDF (detail diz qual; nada é gravado, cenário 31)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/documentos-minuta/midia:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: enviarMidiaDocumentoMinuta
+      summary: "Sobe áudio ou vídeo do processo (spec 056, item 17); a transcrição sai em segundo plano (ffmpeg + Whisper, decisões 008 e 018) e vira o texto do documento"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "5/min por sessao", corpo-max: 1073741824, duracao-max: "2 h", tipos: "mp3, m4a/mp4, ogg/opus, wav, webm, mov, pelo conteúdo" }
+      x-externos: [openai-whisper]
+      x-agente: nao
+      x-agente-motivo: "o advogado põe a gravação no contexto; o MinutoNM não é usado por agentes (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties:
+                arquivo: { type: string, format: binary }
+                titulo: { type: string, maxLength: 160 }
+      responses:
+        "201":
+          description: "Gravado em extraindo (transcrevendo); o mesmo arquivo de novo no mesmo contato devolve o que já existe"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArquivoMinuta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Não é áudio nem vídeo
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }

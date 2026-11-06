@@ -465,3 +465,35 @@ migration; CHECKs `NOT VALID` + `VALIDATE`. Mesma unicidade de hoje (`sha256` do
 **Front (C1):** em "Documentos do processo", além de **Enviar PDF**: **Colar texto** (título + área de texto, com a
 contagem de caracteres) e **Adicionar link** (campo de endereço, "baixando…" enquanto espera, 422 com o motivo). A lista
 mostra a origem (PDF, Texto, Link com o endereço) e o título.
+
+## 056-C2 — contrato e dados fixados (orquestradora, 05/11/2026)
+
+Item 17 e cenário 32 (áudio e vídeo). Padrão proposto dentro do aprovado; sem peça nova: transcrição pelo pacote
+`plataforma/transcricao` (decisão 018, `whisper-1`) e `ffmpeg`/`ffprobe` da imagem (decisão 008).
+
+**Rotas** (contrato): `POST /v1/contatos/{id}/documentos-minuta/midia` (multipart: `arquivo`, `titulo` opcional), como o
+PDF; `ArquivoMinuta.origem` ganha `audio` e `video`, e `duracaoSeg`. `x-agente: nao` (Thiago, 05/11).
+
+**Migration `0131_documentos_minuta_midia.sql`** (dono: `minutas`): troca o CHECK de `arquivos_minuta.origem` para
+incluir `audio` e `video` (DROP + ADD `NOT VALID` + `VALIDATE`) e cria `duracao_seg` integer nulo (CHECK `>= 0`).
+
+**Regras que o back garante** (testes por cenário, com `ffmpeg` de verdade e transcrição falsa):
+- **Envio:** até 1 GB; tipo pelo conteúdo (mp3, m4a/mp4, ogg/opus, wav, webm, mov; outro → 422); `origem = video` se
+  o arquivo tem trilha de vídeo, senão `audio`; mesmo arquivo no mesmo contato (sha256) devolve o mesmo documento.
+  Grava em `extraindo` e enfileira o job `minutas.transcrever` (River, como a extração do PDF).
+- **Job:** `ffprobe` lê a duração (grava `duracao_seg`); acima de **2 h** → `ilegivel` "áudio longo demais (máximo
+  2 h)"; sem trilha de áudio → `ilegivel` "o arquivo não tem áudio"; `ffmpeg silencedetect` acusa só silêncio →
+  `ilegivel` "não há fala no áudio" — os três **sem chamar a transcrição** (cenário 32, sem custo). Teto de gasto da IA
+  do mês estourado (spec 023, mesmo `Teto` injetado dos outros módulos) → `ilegivel` "teto de gasto da IA do mês
+  atingido"; sem a chave da OpenAI → `ilegivel` com o motivo da Central de chaves. Senão: `ffmpeg` tira o áudio mono 16
+  kHz em opus baixo em **partes de 10 min** (cada uma bem abaixo dos 25 MB do Whisper), transcreve parte por parte,
+  junta o texto na ordem e grava como o texto do documento (`pronto`, páginas ausentes); transcrição vazia →
+  `ilegivel` "não há fala no áudio". Custo (`centavosPorMinuto` × minutos) somado ao gasto da IA do escritório.
+  Falha do provedor em uma parte → nova tentativa do job (River); na última, `ilegivel` com o motivo.
+- **Arquivo original:** fica no disco só até o job terminar (sucesso ou `ilegivel`) e é apagado; o documento guarda o
+  texto e a duração (spec: "vira documento com o texto e a duração"). Sigilo e tarja como o PDF.
+- O texto entra na geração, no chat e na análise como o do PDF.
+
+**Front (C2):** em "Documentos do processo", **Enviar áudio ou vídeo** (aceita os tipos acima, até 1 GB, com título
+opcional); na lista, a origem (Áudio, Vídeo), a duração (`1 h 12 min`) e "transcrevendo…" enquanto `extraindo` (nova
+consulta como a extração do PDF); `ilegivel` mostra o motivo.
