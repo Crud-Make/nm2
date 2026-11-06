@@ -44,6 +44,7 @@ func novoEscritorio(t *testing.T, tx pgx.Tx) escritorio {
 func novaMinuta(t *testing.T, q *db.Queries, e escritorio, chave pgtype.UUID) db.CriarMinutaRow {
 	t.Helper()
 	m, err := q.CriarMinuta(t.Context(), db.CriarMinutaParams{
+		Esforco: "equilibrado", Tamanho: "longo", Planejamento: "instantanea",
 		TenantID: e.tenant, ContatoID: e.contato, Titulo: "Inicial", DocumentoIds: []pgtype.UUID{},
 		ChaveIdempotencia: chave, CriadaPor: e.usuario,
 	})
