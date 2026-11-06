@@ -4,7 +4,7 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useMinuta, useTentarDeNovo, type Minuta } from "../api/minutas";
-import { ETAPAS_DA_GERACAO, modoDe, NOMES_DO_MODO } from "../formatacao";
+import { modoDe, NOMES_DO_MODO, textoDaEtapa } from "../formatacao";
 import { TelaDoRoteiro } from "./tela-do-roteiro";
 
 interface Props {
@@ -45,7 +45,7 @@ export function PassoGeracao({ minutaId, aoAbrir, aoPedirOutra }: Props) {
   return (
     <p role="status" className="text-sm">
       <span className="font-medium">{minuta.titulo}</span>:{" "}
-      {minuta.etapa === undefined ? "Na fila para gerar" : ETAPAS_DA_GERACAO[minuta.etapa]}…
+      {textoDaEtapa(minuta) ?? "Na fila para gerar"}…
     </p>
   );
 }

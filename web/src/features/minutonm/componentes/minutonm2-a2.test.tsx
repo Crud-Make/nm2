@@ -279,4 +279,15 @@ describe("lista e editor da análise", () => {
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Baixar .docx" })).toBeTruthy();
   });
+
+  it("Análise gerando mostra 2 passos: fatos e parecer", async () => {
+    servidor.use(
+      http.get("*/v1/minutas/:id", () =>
+        HttpResponse.json(minuta({ modo: "analise", estado: "gerando", etapa: "redacao" })),
+      ),
+    );
+    montar(<EditorDaMinuta minutaId={ID} />);
+    expect(await screen.findByText("A análise está sendo gerada")).toBeTruthy();
+    expect(screen.getByText(/Passo 2 de 2: Escrevendo o parecer/)).toBeTruthy();
+  });
 });
