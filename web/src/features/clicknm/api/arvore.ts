@@ -1,9 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
 
 import { chaves } from "./chaves";
+import { chaveNova, useReler } from "./comum";
 import type { Posicao } from "./tipos";
 
 export interface DadosDoEspaco {
@@ -35,10 +36,6 @@ export function useEquipe() {
     queryKey: chaves.equipe,
     queryFn: async () => exigir(await cliente.GET("/v1/usuarios"), "listar equipe").itens,
   });
-}
-
-function chaveNova() {
-  return { "Idempotency-Key": crypto.randomUUID() };
 }
 
 const criar = {
@@ -88,11 +85,6 @@ async function editar(edicao: Edicao) {
     body: edicao.corpo,
   });
   return exigir(r, "editar lista");
-}
-
-function useReler() {
-  const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: chaves.raiz });
 }
 
 export function useCriarEspaco() {
