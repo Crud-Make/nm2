@@ -74,7 +74,16 @@ describe("sigilo", () => {
       http.get("*/v1/contatos/:id/documentos-minuta", () => HttpResponse.json({ itens: [doc] })),
     );
     const props = { contatoId: CONTATO, aoMudar: () => {}, aoMudarSigilo: () => {} };
-    montar(<PassoContexto {...props} marcados={[doc.id]} sigilosa={false} aoSeguir={() => {}} />);
+    const legislacao = { artigos: [], aoMudarArtigos: () => {} };
+    montar(
+      <PassoContexto
+        {...props}
+        {...legislacao}
+        marcados={[doc.id]}
+        sigilosa={false}
+        aoSeguir={() => {}}
+      />,
+    );
     const chave = await screen.findByRole("checkbox", { name: "Segredo de justiça" });
     expect(chave).toHaveProperty("checked", true);
     expect(chave).toHaveProperty("disabled", true);
