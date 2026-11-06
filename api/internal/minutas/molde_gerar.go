@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -27,10 +28,22 @@ Responda só com JSON, sem texto em volta: {"trocas":[{"paragrafo":1,"trecho":".
 - Sem troca necessária: {"trocas":[]}.
 ` + regraMarcadores
 
+// ErrModeloSumiu é o modelo do Molde (ou o arquivo dele) que não existe mais: a geração falha e o export dá 409.
+var ErrModeloSumiu = errors.New("minutas: o modelo .docx do Molde não existe mais")
+
+// moldagem é o resultado das trocas: as alterações e, por parágrafo, as edições da versão.
+type moldagem struct {
+	alts   []AlteracaoMolde
+	versao map[int][]edicao
+}
+
 // gerarMolde é a geração do Molde: fatos, depois as trocas sobre o .docx do modelo; a versão 1 é o texto do documento
 // novo e a lista das alterações (o .docx sai do modelo, no export).
 func (m *Modulo) gerarMolde(ctx context.Context, mi db.Minuta, c contextoGeracao, pl plano) error {
 	arquivo, err := m.docxDoModelo(ctx, mi.TenantID, mi.ModeloID)
+	if errors.Is(err, ErrModeloSumiu) {
+		err = motivoFalha("O modelo de peça escolhido não existe mais.")
+	}
 	if err != nil {
 		return m.terminar(ctx, mi, ia.Uso{}, err, nil)
 	}
@@ -41,13 +54,13 @@ func (m *Modulo) gerarMolde(ctx context.Context, mi db.Minuta, c contextoGeracao
 	if err != nil {
 		return err
 	}
-	alts, uso, err := m.trocasMolde(ctx, mi, c, pl, ps)
+	r, uso, err := m.trocasMolde(ctx, mi, c, pl, ps)
 	return m.terminar(ctx, mi, uso, err, func() (versaoNova, error) {
-		conteudo, err := json.Marshal(documentoMolde(ps, alts))
+		conteudo, err := json.Marshal(documentoMolde(ps, r.versao))
 		if err != nil {
 			return versaoNova{}, fmt.Errorf("codificar documento do molde: %w", err)
 		}
-		lista, err := json.Marshal(alts)
+		lista, err := json.Marshal(r.alts)
 		if err != nil {
 			return versaoNova{}, fmt.Errorf("codificar alterações do molde: %w", err)
 		}
@@ -57,11 +70,11 @@ func (m *Modulo) gerarMolde(ctx context.Context, mi db.Minuta, c contextoGeracao
 
 // trocasMolde extrai os fatos e pede as trocas com os parágrafos tarjados; a tarja sai do trecho e do novo antes de
 // aplicar.
-func (m *Modulo) trocasMolde(ctx context.Context, mi db.Minuta, c contextoGeracao, pl plano, ps []*paragrafoMolde) ([]AlteracaoMolde, ia.Uso, error) {
+func (m *Modulo) trocasMolde(ctx context.Context, mi db.Minuta, c contextoGeracao, pl plano, ps []*paragrafoMolde) (moldagem, ia.Uso, error) {
 	var uso ia.Uso
 	fatos, err := m.etapa(ctx, mi.TenantID, mi.ID, EtapaFatos, &uso, pl.pedido(instrucoesFatos, "", maxTokensRoteiro, c.caso))
 	if err != nil {
-		return nil, uso, err
+		return moldagem{}, uso, err
 	}
 	lista, err := listarParagrafos(ps, func(s string) (string, error) {
 		t, err := c.anon.tarjarGuardado(s, "o modelo .docx")
@@ -71,7 +84,7 @@ func (m *Modulo) trocasMolde(ctx context.Context, mi db.Minuta, c contextoGeraca
 		return t, nil
 	})
 	if err != nil {
-		return nil, uso, err
+		return moldagem{}, uso, err
 	}
 	var r strings.Builder
 	secao(&r, "Pedido e caso", c.caso)
@@ -79,25 +92,29 @@ func (m *Modulo) trocasMolde(ctx context.Context, mi db.Minuta, c contextoGeraca
 	secao(&r, "Parágrafos do modelo", lista)
 	resposta, err := m.etapa(ctx, mi.TenantID, mi.ID, EtapaRedacao, &uso, pl.pedido(instrucoesMolde, "", pl.perfil.maxRedacao, r.String()))
 	if err != nil {
-		return nil, uso, err
+		return moldagem{}, uso, err
 	}
 	trocas, err := lerTrocas(resposta)
 	if err != nil {
-		return nil, uso, err
+		return moldagem{}, uso, err
 	}
-	return aplicarTrocas(ps, trocas, c.anon.devolver), uso, nil
+	alts, versao := aplicarTrocas(ps, trocas, c.anon.devolver)
+	return moldagem{alts: alts, versao: versao}, uso, nil
 }
 
 // docxDoModelo lê o arquivo do modelo, mesmo desativado (o arquivo continua guardado).
 func (m *Modulo) docxDoModelo(ctx context.Context, tenant, modeloID pgtype.UUID) ([]byte, error) {
 	mod, err := db.New(m.pool).AcharModelo(ctx, db.AcharModeloParams{TenantID: tenant, ID: modeloID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, motivoFalha("O modelo de peça escolhido não existe mais.")
+		return nil, ErrModeloSumiu
 	}
 	if err != nil {
 		return nil, fmt.Errorf("achar modelo: %w", err)
 	}
 	f, err := m.arquivos.AbrirArquivo(tenant.String(), mod.ArquivoID.String())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrModeloSumiu
+	}
 	if err != nil {
 		return nil, fmt.Errorf("abrir modelo: %w", err)
 	}
@@ -109,7 +126,8 @@ func (m *Modulo) docxDoModelo(ctx context.Context, tenant, modeloID pgtype.UUID)
 	return b, nil
 }
 
-// docxDoMolde reabre o .docx do modelo e reaplica as alterações guardadas; o resto do arquivo sai como está.
+// docxDoMolde reabre o .docx do modelo e reaplica as alterações guardadas, com a mesma conta da geração; o resto do
+// arquivo sai como está.
 func (m *Modulo) docxDoMolde(ctx context.Context, tenant, modeloID pgtype.UUID, alts []AlteracaoMolde) ([]byte, error) {
 	arquivo, err := m.docxDoModelo(ctx, tenant, modeloID)
 	if err != nil {
@@ -117,12 +135,8 @@ func (m *Modulo) docxDoMolde(ctx context.Context, tenant, modeloID pgtype.UUID, 
 	}
 	z, doc, ps, err := abrirMolde(arquivo)
 	if err != nil {
-		return nil, fmt.Errorf("abrir molde: %w", err)
+		return nil, err
 	}
-	for _, a := range alts {
-		if !a.Conferir {
-			trocarNo(ps, a)
-		}
-	}
+	aplicarAlteracoes(ps, alts)
 	return regravarDocx(z, escreverMolde(doc, ps))
 }
