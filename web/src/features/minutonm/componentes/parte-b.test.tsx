@@ -169,6 +169,7 @@ describe("Lote", () => {
   function lote(molde: Minuta, demais: Minuta[]): Lote {
     return {
       id: crypto.randomUUID(),
+      tipo: "minuta",
       titulo: "Revisional",
       instrucao: "",
       estado: "aguardando_molde",

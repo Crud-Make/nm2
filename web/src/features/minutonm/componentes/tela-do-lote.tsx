@@ -1,14 +1,38 @@
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-import { useAprovarMolde, useLote, type Lote } from "../api/lotes";
+import { useAprovarMolde, useLote, type Lote, type TipoDeLote } from "../api/lotes";
 import { LinhaDaMinuta } from "./linha-da-minuta";
+import { TabelaDaAnalise } from "./tabela-da-analise";
+import { TabelaDaMalaDireta } from "./tabela-da-mala-direta";
 
 const ESTADOS_DO_LOTE: Record<Lote["estado"], string> = {
   aguardando_molde: "Esperando você aprovar o molde",
   gerando: "Gerando as demais minutas",
   concluido: "Concluído",
 };
+
+const GERANDO: Record<TipoDeLote, string> = {
+  minuta: "Gerando as demais minutas",
+  analise: "Gerando as análises",
+  mala_direta: "Gerando os documentos",
+};
+
+const NOME_DO_TIPO: Record<TipoDeLote, string> = {
+  minuta: "Lote",
+  analise: "Análise em lote",
+  mala_direta: "Mala direta",
+};
+
+function resumoDoLote(lote: Lote): string {
+  const estado = lote.estado === "gerando" ? GERANDO[lote.tipo] : ESTADOS_DO_LOTE[lote.estado];
+  if (lote.tipo === "mala_direta") {
+    const n = lote.linhas?.length ?? 0;
+    return `${estado} · ${n} ${n === 1 ? "linha" : "linhas"}`;
+  }
+  const n = lote.tipo === "analise" ? (lote.linhas?.length ?? 0) : lote.minutas.length;
+  return `${estado} · ${n} clientes`;
+}
 
 interface Props {
   loteId: string;
@@ -39,20 +63,28 @@ export function TelaDoLote({ loteId, aoAbrir, aoVoltar }: Props) {
   );
 }
 
-// o molde vem primeiro; os demais só geram depois do aceite
 function ConteudoDoLote({ lote, aoAbrir }: { lote: Lote; aoAbrir: (id: string) => void }) {
-  const molde = lote.minutas.find((m) => m.id === lote.moldeMinutaId);
-  const demais = lote.minutas.filter((m) => m.id !== lote.moldeMinutaId);
   return (
     <>
       <div>
         <h1 id="titulo-do-lote" className="text-lg font-semibold">
-          Lote: {lote.titulo}
+          {NOME_DO_TIPO[lote.tipo]}: {lote.titulo}
         </h1>
-        <p className="text-sm text-muted-foreground">
-          {ESTADOS_DO_LOTE[lote.estado]} · {lote.minutas.length} clientes
-        </p>
+        <p className="text-sm text-muted-foreground">{resumoDoLote(lote)}</p>
       </div>
+      {lote.tipo === "analise" && <TabelaDaAnalise lote={lote} aoAbrir={aoAbrir} />}
+      {lote.tipo === "mala_direta" && <TabelaDaMalaDireta lote={lote} />}
+      {lote.tipo === "minuta" && <LoteComMolde lote={lote} aoAbrir={aoAbrir} />}
+    </>
+  );
+}
+
+// o molde vem primeiro; os demais só geram depois do aceite
+function LoteComMolde({ lote, aoAbrir }: { lote: Lote; aoAbrir: (id: string) => void }) {
+  const molde = lote.minutas.find((m) => m.id === lote.moldeMinutaId);
+  const demais = lote.minutas.filter((m) => m.id !== lote.moldeMinutaId);
+  return (
+    <>
       <h2 className="text-base font-semibold">Molde</h2>
       <ul className="divide-y border-y">
         {molde !== undefined && <LinhaDaMinuta minuta={molde} mostrarCliente aoAbrir={aoAbrir} />}
