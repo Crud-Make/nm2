@@ -57,13 +57,16 @@ type Pedido struct {
 }
 
 // Pedir grava a minuta e, na mesma transação, agenda a geração (minuta, análise) ou abre a conversa (chat); a mesma
-// chave devolve a minuta que já existe.
+// chave devolve a minuta que já existe, antes de conferir de novo o que pode ter mudado (o perfil apagado, por exemplo).
 func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 	modo, o := modoComPadroes(p.Modo, opcoes{esforco: p.Esforco, tamanho: p.Tamanho, planejamento: p.Planejamento})
 	if err := validarPedido(p); err != nil || !o.validas() || !modoValido(p, modo, o) {
 		return Minuta{}, ErrPedidoInvalido
 	}
 	p.Modo, p.Esforco, p.Tamanho, p.Planejamento = modo, o.esforco, o.tamanho, o.planejamento
+	if ja, achou, err := m.jaPedida(ctx, p); achou || err != nil {
+		return ja, err
+	}
 	nome, err := m.conferirPedido(ctx, &p)
 	if err != nil {
 		return Minuta{}, err

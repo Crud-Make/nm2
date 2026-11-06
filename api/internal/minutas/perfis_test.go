@@ -2,6 +2,7 @@ package minutas
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -169,5 +170,50 @@ func TestPerfilPutTrocaTudoEApagar(t *testing.T) {
 	}
 	if n := e.contar(t, "SELECT count(*) FROM arquivos_minuta WHERE id = ANY($1::uuid[])", []pgtype.UUID{p1, p2}); n != 2 {
 		t.Errorf("apagar o perfil levou as peças de estilo: sobraram %d", n)
+	}
+}
+
+// Mais de 10 peças é 422 no POST e no PUT; o nome repetido é 409 pelo HTTP também depois de tirar os espaços.
+func TestPerfilOnzePecasENomeRepetido(t *testing.T) {
+	e := novoAmbiente(t)
+	onze := make([]pgtype.UUID, 0, 11)
+	for range 11 {
+		onze = append(onze, e.estiloDe(t, e.a, e.a.usuario, "pronto", "p"))
+	}
+	e.criarPerfil(t, "sessao-a", corpoPerfilTeste("Onze", camposValidos, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2eb040", onze...), http.StatusUnprocessableEntity)
+	p := e.criarPerfil(t, "sessao-a", corpoPerfilTeste("  Recursos  ", camposValidos, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2eb041", onze[:10]...), http.StatusCreated)
+	if p.Nome != "Recursos" || len(p.PecaIDs) != 10 {
+		t.Errorf("perfil = nome %q, %d peças", p.Nome, len(p.PecaIDs))
+	}
+	if resp := e.chamar(t, http.MethodPut, "/v1/perfis-escrita/"+p.ID, "sessao-a", corpoPerfilTeste("Recursos", camposValidos, "", onze...)); resp.Code != http.StatusUnprocessableEntity {
+		t.Errorf("PUT com 11 peças = %d, quero 422", resp.Code)
+	}
+	e.criarPerfil(t, "sessao-a", corpoPerfilTeste("Recursos ", camposValidos, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2eb042"), http.StatusConflict)
+	e.criarPerfil(t, "sessao-a", corpoPerfilTeste("   ", camposValidos, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2eb043"), http.StatusUnprocessableEntity)
+}
+
+// Byte NUL em qualquer texto do perfil é 422, nunca o 500 do Postgres; o UTF-8 inválido também (na entrada do caso de uso).
+func TestPerfilComNULOuUTF8Invalido422(t *testing.T) {
+	e := novoAmbiente(t)
+	casos := map[string]string{
+		"nome":      corpoPerfilTeste(`a\u0000b`, camposValidos, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2eb050"),
+		"tom":       corpoPerfilTeste("P", `{"tom": "a\u0000", "formalidade": "formal", "extensao": "media"}`, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2eb051"),
+		"estrutura": corpoPerfilTeste("P", `{"tom": "a", "estrutura": "\u0000", "formalidade": "formal", "extensao": "media"}`, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2eb052"),
+		"usar":      corpoPerfilTeste("P", `{"tom": "a", "usar": ["x\u0000"], "formalidade": "formal", "extensao": "media"}`, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2eb053"),
+		"evitar":    corpoPerfilTeste("P", `{"tom": "a", "evitar": ["\u0000"], "formalidade": "formal", "extensao": "media"}`, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2eb054"),
+	}
+	for nome, corpo := range casos {
+		t.Run(nome, func(t *testing.T) {
+			e.criarPerfil(t, "sessao-a", strings.ReplaceAll(corpo, `\\u0000`, `\u0000`), http.StatusUnprocessableEntity)
+		})
+	}
+	quem := Quem{TenantID: e.a.tenant, UsuarioID: e.a.usuario}
+	invalido := EntradaPerfil{Nome: "P\xff", Campos: CamposPerfil{Tom: "a", Formalidade: "formal", Extensao: "media"}}
+	if _, err := e.m.CriarPerfil(t.Context(), quem, invalido, e.uuid(t, "SELECT uuidv7()")); !errors.Is(err, ErrPerfilInvalido) {
+		t.Errorf("nome com UTF-8 inválido = %v, quero ErrPerfilInvalido", err)
+	}
+	invalido.Nome, invalido.Campos.Usar = "P", []string{"\xff"}
+	if _, err := e.m.CriarPerfil(t.Context(), quem, invalido, e.uuid(t, "SELECT uuidv7()")); !errors.Is(err, ErrPerfilInvalido) {
+		t.Errorf("expressão com UTF-8 inválido = %v, quero ErrPerfilInvalido", err)
 	}
 }

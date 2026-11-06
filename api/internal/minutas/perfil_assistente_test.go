@@ -97,11 +97,11 @@ func TestAssistenteRecusaPecasForaDaRegra(t *testing.T) {
 
 func TestAssistenteSemIAOuForaDoEsquema503(t *testing.T) {
 	casos := map[string]iateste.Passo{
-		"fora do ar":   iateste.Falha(ia.ErrIndisponivel),
-		"sem chave":    iateste.Falha(ia.ErrChaveRecusada),
-		"não é JSON":   iateste.Texto("O advogado escreve de forma técnica."),
-		"enum fora":    iateste.Texto(`{"tom": "x", "formalidade": "barroca", "extensao": "media"}`),
-		"sem tom":      iateste.Texto(`{"formalidade": "formal", "extensao": "media"}`),
+		"fora do ar": iateste.Falha(ia.ErrIndisponivel),
+		"sem chave":  iateste.Falha(ia.ErrChaveRecusada),
+		"não é JSON": iateste.Texto("O advogado escreve de forma técnica."),
+		"enum fora":  iateste.Texto(`{"tom": "x", "formalidade": "barroca", "extensao": "media"}`),
+		"sem tom":    iateste.Texto(`{"formalidade": "formal", "extensao": "media"}`),
 	}
 	for nome, passo := range casos {
 		t.Run(nome, func(t *testing.T) {
