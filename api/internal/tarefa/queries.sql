@@ -480,13 +480,14 @@ WHERE tenant_id = @tenant_id AND espaco_id = @espaco_id AND pasta_id IS NOT DIST
 
 -- name: StatusDoDono :many
 -- Os status gravados num dono (espaço, pasta, lista ou template). O dono em vigor da lista vem da BuscarLista.
-SELECT id, nome, cor, grupo, ordem
+-- limite_andamento nulo = sem limite (spec 055-D, item 23).
+SELECT id, nome, cor, grupo, ordem, limite_andamento
 FROM status_tarefa
 WHERE tenant_id = @tenant_id AND dono = @dono
 ORDER BY ordem, id;
 
 -- name: StatusEmVigorDaLista :many
-SELECT s.id, s.nome, s.cor, s.grupo, s.ordem
+SELECT s.id, s.nome, s.cor, s.grupo, s.ordem, s.limite_andamento
 FROM listas l
 LEFT JOIN pastas p ON p.tenant_id = l.tenant_id AND p.id = l.pasta_id
 JOIN status_tarefa s ON s.tenant_id = l.tenant_id
@@ -528,13 +529,17 @@ GROUP BY status_id;
 -- name: GravarStatusDoDono :many
 -- Grava os status do dono (exatamente um de espaco_id, pasta_id, lista_id, modelo_id): id nulo cria, id do mesmo dono
 -- atualiza, id de outro dono não volta. A unicidade do nome é conferida no commit (troca de nomes na mesma transação).
-INSERT INTO status_tarefa (tenant_id, id, espaco_id, pasta_id, lista_id, modelo_id, nome, cor, grupo, ordem)
+-- Spec 055-D: limites[i] = 0 grava sem limite (nulo); limites vazio = todos sem limite. Fora de 1–999: 23514.
+INSERT INTO status_tarefa (tenant_id, id, espaco_id, pasta_id, lista_id, modelo_id, nome, cor, grupo, ordem,
+                           limite_andamento)
 SELECT @tenant_id, coalesce(s.id, uuidv7()), sqlc.narg(espaco_id), sqlc.narg(pasta_id), sqlc.narg(lista_id),
-       sqlc.narg(modelo_id), s.nome, s.cor, s.grupo, s.ordem
+       sqlc.narg(modelo_id), s.nome, s.cor, s.grupo, s.ordem, nullif(s.limite, 0)
 FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@nomes::text[]) AS nome, unnest(@cores::text[]) AS cor,
-             unnest(@grupos::text[]) AS grupo, unnest(@ordens::int[]) AS ordem) AS s
+             unnest(@grupos::text[]) AS grupo, unnest(@ordens::int[]) AS ordem,
+             unnest(@limites::int[]) AS limite) AS s
 ON CONFLICT (tenant_id, id) DO UPDATE SET
-    nome = EXCLUDED.nome, cor = EXCLUDED.cor, grupo = EXCLUDED.grupo, ordem = EXCLUDED.ordem
+    nome = EXCLUDED.nome, cor = EXCLUDED.cor, grupo = EXCLUDED.grupo, ordem = EXCLUDED.ordem,
+    limite_andamento = EXCLUDED.limite_andamento
 WHERE status_tarefa.espaco_id IS NOT DISTINCT FROM EXCLUDED.espaco_id
   AND status_tarefa.pasta_id IS NOT DISTINCT FROM EXCLUDED.pasta_id
   AND status_tarefa.lista_id IS NOT DISTINCT FROM EXCLUDED.lista_id
@@ -575,7 +580,8 @@ WHERE t.tenant_id = @tenant_id AND t.lista_id = ANY(@lista_ids::uuid[])
 
 -- name: ListarModelosStatus :many
 -- Uma linha por status de cada template.
-SELECT m.id AS modelo_id, m.nome AS modelo_nome, m.de_fabrica, s.id, s.nome, s.cor, s.grupo, s.ordem
+SELECT m.id AS modelo_id, m.nome AS modelo_nome, m.de_fabrica, s.id, s.nome, s.cor, s.grupo, s.ordem,
+       s.limite_andamento
 FROM modelos_status m
 JOIN status_tarefa s ON s.tenant_id = m.tenant_id AND s.modelo_id = m.id
 WHERE m.tenant_id = @tenant_id
@@ -1484,3 +1490,120 @@ FROM tarefas t
 LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
 LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
 WHERE t.tenant_id = @tenant_id AND t.id = ANY(@ids::uuid[]);
+
+-- Spec 055-D (ClickNM, visualizações Lista e Quadro). Todas filtram tenant_id; nó ou usuário de outro tenant falha na
+-- FK composta (23503). O dono vem em espaco_id, pasta_id ou lista_id (no máximo um; os três nulos = escritório). A
+-- config é validada no Go; a consulta das tarefas é o montador da decisão 025, fora do sqlc. Privada de outra pessoa
+-- não volta (404); protegida só o criador mexe, ou admin e gestor (ve_todos) quando é da equipe (403, decidido no Go
+-- pela BuscarVisualizacao quando a escrita volta sem linha).
+
+-- name: ListarVisualizacoes :many
+-- As do nó que a pessoa vê: a privada só para quem criou. Fixadas primeiro; depois a ordem manual (as padrões da
+-- lista nascem sem ordem e vêm antes) e a criação.
+SELECT v.*
+FROM visualizacoes v
+WHERE v.tenant_id = @tenant_id
+  AND (NOT v.privada OR v.criada_por = @usuario_id)
+  AND (v.espaco_id = sqlc.narg(espaco_id)::uuid OR v.pasta_id = sqlc.narg(pasta_id)::uuid
+       OR v.lista_id = sqlc.narg(lista_id)::uuid
+       OR (sqlc.narg(espaco_id)::uuid IS NULL AND sqlc.narg(pasta_id)::uuid IS NULL AND sqlc.narg(lista_id)::uuid IS NULL
+           AND v.espaco_id IS NULL AND v.pasta_id IS NULL AND v.lista_id IS NULL))
+ORDER BY v.fixada DESC, v.ordem ASC NULLS FIRST, v.criado_em, v.id
+LIMIT 200;
+
+-- name: BuscarVisualizacao :one
+-- Sem linha: não existe, é de outro tenant ou é privada de outra pessoa (404).
+SELECT * FROM visualizacoes
+WHERE tenant_id = @tenant_id AND id = @id AND (NOT privada OR criada_por = @usuario_id);
+
+-- name: UltimaOrdemVisualizacao :one
+-- A maior ordem do nó (a nova vai depois, pela ChaveEntre); vazio = nenhuma com ordem.
+SELECT coalesce(max(ordem), '')::text AS ordem
+FROM visualizacoes
+WHERE tenant_id = @tenant_id AND espaco_id IS NOT DISTINCT FROM sqlc.narg(espaco_id)::uuid
+  AND pasta_id IS NOT DISTINCT FROM sqlc.narg(pasta_id)::uuid AND lista_id IS NOT DISTINCT FROM sqlc.narg(lista_id)::uuid;
+
+-- name: CriarVisualizacao :one
+-- Nasce sem padrão (a padrão é trocada pela TrocarPadraoVisualizacao). Sem linha: a Idempotency-Key já criou uma
+-- (VisualizacaoPorChave a devolve).
+INSERT INTO visualizacoes (tenant_id, tipo, nome, espaco_id, pasta_id, lista_id, config, privada, protegida, fixada,
+                           salvar_sozinho, criada_por, ordem, chave_idempotencia)
+VALUES (@tenant_id, @tipo, @nome, sqlc.narg(espaco_id), sqlc.narg(pasta_id), sqlc.narg(lista_id), @config, @privada,
+        @protegida, @fixada, @salvar_sozinho, @criada_por, sqlc.narg(ordem), sqlc.narg(chave))
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING *;
+
+-- name: VisualizacaoPorChave :one
+SELECT * FROM visualizacoes WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave;
+
+-- name: EditarVisualizacao :one
+-- Campo nulo = não muda; o tipo, o dono, a padrão e a "Minhas tarefas" não mudam por aqui. Update condicional: sem
+-- linha = não existe, privada de outra pessoa (404) ou protegida sem permissão (403).
+UPDATE visualizacoes SET
+    nome           = coalesce(sqlc.narg(nome), nome),
+    config         = coalesce(sqlc.narg(config), config),
+    privada        = coalesce(sqlc.narg(privada), privada),
+    protegida      = coalesce(sqlc.narg(protegida), protegida),
+    fixada         = coalesce(sqlc.narg(fixada), fixada),
+    salvar_sozinho = coalesce(sqlc.narg(salvar_sozinho), salvar_sozinho),
+    ordem          = coalesce(sqlc.narg(ordem), ordem),
+    atualizado_em  = now()
+WHERE tenant_id = @tenant_id AND id = @id
+  AND (NOT privada OR criada_por = @usuario_id)
+  AND (NOT protegida OR criada_por = @usuario_id OR (@ve_todos::boolean AND NOT privada))
+RETURNING *;
+
+-- name: ApagarVisualizacao :execrows
+-- 0 = não existe, privada de outra pessoa (404) ou protegida sem permissão (403).
+DELETE FROM visualizacoes
+WHERE tenant_id = @tenant_id AND id = @id
+  AND (NOT privada OR criada_por = @usuario_id)
+  AND (NOT protegida OR criada_por = @usuario_id OR (@ve_todos::boolean AND NOT privada));
+
+-- name: TrocarPadraoVisualizacao :one
+-- padrao = true marca esta e tira a padrão anterior do mesmo nó no mesmo comando (o CTE roda antes, porque o
+-- UPDATE o lê); false só tira. Mesma permissão da EditarVisualizacao; sem linha = 404 ou 403. Duas trocas ao mesmo
+-- tempo no nó: a segunda pode dar 23505 (uq_visualizacoes_padrao).
+WITH alvo AS (
+    SELECT a.id, a.espaco_id, a.pasta_id, a.lista_id
+    FROM visualizacoes a
+    WHERE a.tenant_id = @tenant_id AND a.id = @id
+      AND (NOT a.privada OR a.criada_por = @usuario_id)
+      AND (NOT a.protegida OR a.criada_por = @usuario_id OR (@ve_todos::boolean AND NOT a.privada))
+    FOR UPDATE
+), tirada AS (
+    UPDATE visualizacoes o SET padrao = false, atualizado_em = now()
+    FROM alvo
+    WHERE @padrao::boolean AND o.tenant_id = @tenant_id AND o.padrao AND o.id <> alvo.id
+      AND o.espaco_id IS NOT DISTINCT FROM alvo.espaco_id AND o.pasta_id IS NOT DISTINCT FROM alvo.pasta_id
+      AND o.lista_id IS NOT DISTINCT FROM alvo.lista_id
+    RETURNING o.id
+)
+UPDATE visualizacoes v SET padrao = @padrao::boolean, atualizado_em = now()
+FROM alvo
+WHERE v.tenant_id = @tenant_id AND v.id = alvo.id AND (SELECT count(*) FROM tirada) >= 0
+RETURNING v.*;
+
+-- name: CriarVisualizacoesPadrao :execrows
+-- Primeira leitura (spec 055-D, item 28): cada lista dada sem nenhuma visualização ganha a "Lista" (padrão) e o
+-- "Quadro". Idempotente e sem corrida: a chave de idempotência sai do tipo e do id da lista, e o ON CONFLICT pula a
+-- repetida. Lista de outro tenant é ignorada. Apagar todas as da lista faz as duas voltarem na próxima leitura.
+INSERT INTO visualizacoes (tenant_id, tipo, nome, lista_id, config, padrao, chave_idempotencia)
+SELECT l.tenant_id, p.tipo, p.nome, l.id, p.config, p.padrao,
+       md5('clicknm.visualizacao|' || p.tipo || '|' || l.id::text)::uuid
+FROM listas l
+CROSS JOIN (VALUES ('lista', 'Lista', @config_lista::jsonb, true),
+                   ('quadro', 'Quadro', @config_quadro::jsonb, false)) AS p (tipo, nome, config, padrao)
+WHERE l.tenant_id = @tenant_id AND l.id = ANY(@lista_ids::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM visualizacoes v WHERE v.tenant_id = l.tenant_id AND v.lista_id = l.id)
+ON CONFLICT DO NOTHING;
+
+-- name: CriarMinhasTarefas :exec
+-- A "Minhas tarefas" do usuário (do escritório, privada), criada na primeira leitura; a config traz o filtro
+-- responsavel = eu. Repetir não faz nada (uq_visualizacoes_minhas).
+INSERT INTO visualizacoes (tenant_id, tipo, nome, config, privada, minhas, criada_por)
+VALUES (@tenant_id, 'lista', 'Minhas tarefas', @config, true, true, @usuario_id)
+ON CONFLICT DO NOTHING;
+
+-- name: BuscarMinhasTarefas :one
+SELECT * FROM visualizacoes WHERE tenant_id = @tenant_id AND criada_por = @usuario_id AND minhas;
