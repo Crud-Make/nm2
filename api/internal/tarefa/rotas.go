@@ -17,6 +17,7 @@ import (
 // corpo-max das escritas no contrato.
 const (
 	corpoMaxEscrita = 4096
+	corpoMaxTarefa  = 262144 // a descrição rica (spec 055-B)
 	corpoMaxStatus  = 1024
 )
 
@@ -30,9 +31,9 @@ func Rotas(v sessao.Validador, b Transacional, d Donos) []rota.Rota {
 	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/tarefas", Handler: proteger(120, listarHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: "/v1/tarefas", Handler: limitarCorpo(corpoMaxEscrita, proteger(30, criarHTTP(b, d)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/tarefas", Handler: limitarCorpo(corpoMaxTarefa, proteger(30, criarHTTP(b, d)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/tarefas/{id}", Handler: proteger(120, verHTTP(b))},
-		{Metodo: http.MethodPatch, Caminho: "/v1/tarefas/{id}", Handler: limitarCorpo(corpoMaxEscrita, proteger(30, editarHTTP(b, d)))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/tarefas/{id}", Handler: limitarCorpo(corpoMaxTarefa, proteger(30, editarHTTP(b, d)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/tarefas/{id}", Handler: proteger(30, apagarHTTP(b))},
 		{Metodo: http.MethodPut, Caminho: "/v1/tarefas/{id}/status", Handler: limitarCorpo(corpoMaxStatus, proteger(30, statusHTTP(b)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/agenda/numeros", Handler: proteger(120, numerosHTTP(b))},
@@ -83,14 +84,15 @@ func idDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
 	return id, true
 }
 
-// tarefaDoCaminho lê o {id} e confere que a tarefa é do tenant antes de ler o corpo: a do B é 404, nunca 400.
+// tarefaDoCaminho lê o {id} e confere, antes de ler o corpo, que a tarefa é do tenant e que a pessoa vê o espaço dela
+// (055-A1): a do B ou a do espaço privado é 404, nunca 400.
 func tarefaDoCaminho(w http.ResponseWriter, r *http.Request, b Banco) (pgtype.UUID, bool) {
 	id, ok := idDoCaminho(w, r)
 	if !ok {
 		return id, false
 	}
-	tenant, _ := sessao.TenantID(r.Context())
-	if _, err := Ver(r.Context(), b, tenant, id); err != nil {
+	quem, _ := sessao.Ler(r.Context())
+	if _, err := tarefaVisivel(r.Context(), b, quem, id); err != nil {
 		falhar(w, r, "ver tarefa", err)
 		return id, false
 	}

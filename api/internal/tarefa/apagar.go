@@ -25,7 +25,7 @@ func Apagar(ctx context.Context, b Banco, tenant, id pgtype.UUID) error {
 
 func apagarHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := idDoCaminho(w, r)
+		id, ok := tarefaDoCaminho(w, r, b)
 		if !ok {
 			return
 		}

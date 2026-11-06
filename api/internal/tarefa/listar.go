@@ -51,6 +51,9 @@ func Listar(ctx context.Context, b Banco, tenant pgtype.UUID, fl Filtros, pagina
 	for _, l := range linhas {
 		p.Itens = append(p.Itens, tarefaDe(db.BuscarTarefaRow(l)))
 	}
+	if err := completar(ctx, b, tenant, p.Itens); err != nil {
+		return Pagina{}, err
+	}
 	return p, nil
 }
 
