@@ -42,6 +42,10 @@ function servir(m: Minuta) {
   servidor.use(
     http.get("*/v1/minutas/:id", () => HttpResponse.json(m)),
     http.get("*/v1/timbrado", () => new HttpResponse(null, { status: 404 })),
+    http.get("*/v1/minutas/:id/conversa", () =>
+      HttpResponse.json({ minutaId: m.id, mensagens: [], respondendo: false }),
+    ),
+    http.get("*/v1/minutas/:id/alteracoes", () => HttpResponse.json({ itens: [] })),
   );
 }
 

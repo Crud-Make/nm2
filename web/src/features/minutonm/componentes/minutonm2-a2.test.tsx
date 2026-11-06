@@ -353,6 +353,10 @@ describe("lista e editor da análise", () => {
         HttpResponse.json(minuta({ modo: "analise", versaoAtual: 1, conteudo })),
       ),
       http.get("*/v1/timbrado", () => new HttpResponse(null, { status: 404 })),
+      http.get("*/v1/minutas/:id/conversa", () =>
+        HttpResponse.json({ minutaId: ID, mensagens: [], respondendo: false }),
+      ),
+      http.get("*/v1/minutas/:id/alteracoes", () => HttpResponse.json({ itens: [] })),
     );
     montar(<EditorDaMinuta minutaId={ID} />);
     expect(
