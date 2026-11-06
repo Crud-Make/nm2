@@ -5,6 +5,7 @@ import { useMinutas, type Minuta } from "../api/minutas";
 import { formatarDataHora } from "../formatacao";
 import { EstadoDaMinuta } from "./estado-da-minuta";
 import { MarcaSigilosa } from "./marca-sigilosa";
+import { MarcaDoModo, VeioDe } from "./modo-da-minuta";
 
 interface Props {
   contatoId: string;
@@ -94,7 +95,9 @@ function Linha({ minuta, aoAbrir }: { minuta: Minuta; aoAbrir: (id: string) => v
         >
           {minuta.titulo}
         </button>
+        <MarcaDoModo minuta={minuta} />
         {minuta.sigilosa === true && <MarcaSigilosa />}
+        {minuta.origemId !== undefined && <VeioDe origemId={minuta.origemId} />}
       </div>
       <EstadoDaMinuta estado={minuta.estado} />
       <p className="text-sm text-muted-foreground tabular-nums md:text-right">

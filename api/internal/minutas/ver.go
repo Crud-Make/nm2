@@ -33,6 +33,11 @@ func (m *Modulo) Ver(ctx context.Context, q Quem, id pgtype.UUID) (Minuta, error
 		return Minuta{}, err
 	}
 	mi.ContatoNome = nomes[l.ContatoID]
+	perfis, err := m.nomesDosPerfis(ctx, tenant, idsValidos(l.PerfilID))
+	if err != nil {
+		return Minuta{}, err
+	}
+	mi.PerfilNome = perfis[l.PerfilID]
 	mi.Habilidades, err = m.habilidadesUsadas(ctx, l)
 	return mi, err
 }

@@ -293,3 +293,99 @@ e **Tamanho** (Curto, Longo), e **Instantânea / Planejada**; pedir **sem nenhum
 sai genérica; continuar?") com "não avisar de novo hoje" (guardado no navegador). Minuta em `aguardando_roteiro` abre a
 tela do **roteiro**: lista editável (editar título/detalhe, cortar, reordenar, acrescentar item), salvar (409 → recarrega
 e avisa) e **Aprovar e escrever**. O rótulo do aviso novo na Central. Sem import entre features.
+
+## 056-A2 — contrato e dados fixados (orquestradora, 05/11/2026)
+
+Item 6 (modos **Chat** e **Análise**). Padrão proposto dentro do aprovado; a seção "Dados" e a "API" já previam `modo`,
+`conversas_minuta`, `mensagens_conversa_minuta` e `GET/POST /v1/minutas/{id}/conversa`.
+
+**Rotas** (contrato): `POST /v1/minutas` ganha `modo` (`minuta|chat|analise`, padrão `minuta`) e `origemId`; `Minuta`
+ganha `modo` e `origemId`; novas `GET|POST /v1/minutas/{id}/conversa` (schemas `Conversa` e `MensagemConversa`). Todas
+`x-agente: nao` (Thiago, 05/11). `POST /v1/lotes` não muda (lote segue modo minuta; análise em lote é a 056-F).
+
+**Migration `0127_minutas_chat_analise.sql`** (dono: `minutas`):
+- `minutas` ALTER: `modo` text NOT NULL DEFAULT 'minuta' CHECK (minuta|chat|analise); `origem_id` uuid nulo com FK
+  `(tenant_id, origem_id) REFERENCES minutas (tenant_id, id) ON DELETE SET NULL (origem_id)` (apagar a conversa não apaga
+  a minuta que saiu dela). CHECK e FK `NOT VALID` + `VALIDATE` em comandos separados, como a 0126.
+- `conversas_minuta`: `id`, `tenant_id`, `minuta_id`, `criada_em`; `UNIQUE (tenant_id, id)`, `UNIQUE (tenant_id, minuta_id)`
+  (uma conversa por minuta; a parte E reusa para o chat do documento), FK composta para `minutas` ON DELETE CASCADE.
+- `mensagens_conversa_minuta`: `id`, `tenant_id`, `conversa_id`, `papel` (usuario|assistente), `texto` (até 60 mil
+  caracteres), `estado` (enviada|respondendo|respondida|falhou; `enviada` só com `usuario`, as outras só com `assistente`),
+  `motivo_falha`, `tokens_entrada`, `tokens_saida`, `custo_centavos`, `modelo`, `chave_idempotencia` (só na do usuário;
+  `UNIQUE (tenant_id, conversa_id, chave_idempotencia)`), `criada_por` (FK composta para `usuarios`), `criada_em`,
+  `atualizada_em`; FK composta para `conversas_minuta` ON DELETE CASCADE; índice `(tenant_id, conversa_id, criada_em)`;
+  índice parcial único `(tenant_id, conversa_id) WHERE estado = 'respondendo'` (uma resposta por vez, também na corrida).
+
+**Regras que o back garante** (testes por cenário):
+- **Chat:** `POST /v1/minutas` com `modo: chat` exige `instrucao` não vazia (é a 1ª mensagem; vazia → 422), `planejamento`
+  instantânea (planejada → 422); o esforço fica **Rápido** (item 7, qualquer valor pedido é trocado) e o tamanho padrão
+  **Curto** (item 8). A minuta nasce `pronta` com `versaoAtual 0` e sem aviso na Central; grava a conversa, a mensagem do
+  usuário (`enviada`) e a resposta (`respondendo`) e enfileira o job `minutas.responder` (River, como o `minutas.gerar`).
+- **Responder:** mesmo contexto da geração (`montarContexto`: caso, documentos, modelo, orientações, com a **mesma tarja e a
+  mesma restauração** da 019 — a mensagem do advogado também passa pela tarja), o histórico só com os pares respondidos, e
+  a mensagem nova; resposta como texto (sem documento), até 4k de saída; instrução de sistema com as regras de citação da
+  019 ([CONFERIR] no que não está no contexto). Termina `respondida` (soma tokens e custo na mensagem e na minuta, publica
+  `minuta.chat.v1` só com ids) ou `falhou` com o motivo da 019 (IA fora / sem chave); falha não trava a conversa.
+- **Mandar mensagem** (`POST .../conversa`): só no modo chat (outro modo → 422, o chat do documento é a parte E); minuta
+  descartada → 409; resposta ainda `respondendo` → 409; conversa com 200 mensagens → 422 "conversa cheia, gere a minuta";
+  mesma `chaveIdempotencia` → 202 com a mesma conversa, sem mensagem nova. Visibilidade igual à da minuta (sigilosa: só quem
+  criou e o admin; senão 404).
+- **Análise:** `modo: analise` aceita esforço e tamanho como a minuta, `planejamento` planejada → 422. O job `minutas.gerar`
+  faz **fatos → parecer** (sem a etapa de estrutura) e grava o parecer como versão 1, com as seções Resumo, Pontos fortes,
+  Pontos fracos, Riscos, Prazos citados e Próximos passos, as mesmas regras de citação e a mesma tarja; termina como a
+  minuta (`pronta`, aviso `minuta_pronta`, exportar .docx), mas publica `minuta.analise.v1` no lugar de `minuta.gerada.v1`.
+  `minuta.pedida.v1` segue só no modo minuta.
+- **Virar minuta** (`origemId`, só com `modo: minuta`): a origem tem de ser do mesmo contato, modo chat ou análise e não
+  descartada (senão 422) e visível a quem pede (senão 404); o contexto da geração ganha a seção "Conversa anterior" (pares
+  respondidos) ou "Análise anterior" (texto da versão atual), tarjada como o resto. A tela mostra "Veio de: conversa/análise
+  de …" pelo `origemId`.
+- **Chat não tem documento:** em minuta `modo: chat`, as rotas que leem ou mudam versão (`conteudo`, `versoes`, `docx`,
+  `sugestao`, revisão, `tentar-de-novo`, `roteiro`) → 409 "conversa não tem documento"; descartar e apagar funcionam.
+
+**Front (A2):** a caixa ganha a escolha **Minuta | Chat | Análise**. Chat esconde Esforço (mostra "Rápido") e
+Instantânea/Planejada, Tamanho começa em Curto, e enviar abre a **tela da conversa** (mensagens, caixa de texto, "escrevendo…"
+enquanto `respondendo`, com nova consulta a cada 2 s, falha com o motivo e "mandar de novo", 409 → recarrega e avisa) com
+**Gerar minuta com esta conversa**. Análise esconde Instantânea/Planejada; o resultado abre no editor como a minuta, com
+**Gerar minuta com esta análise**. "Gerar minuta com …" abre a caixa no modo Minuta com o mesmo cliente, documentos e
+modelo e o `origemId`. A lista mostra o modo (Chat, Análise) e o "Veio de". Sem import entre features.
+
+## 056-B1 — contrato e dados fixados (orquestradora, 05/11/2026)
+
+A parte B foi dividida: **B1** = itens 11 e 12 (perfis de escrita e assistente de perfil); **B2** = itens 13 e 14
+(aderência Flexível/Rigoroso/Molde). Padrão proposto dentro do aprovado.
+
+**Rotas** (contrato): `GET|POST /v1/perfis-escrita`, `GET|PUT|DELETE /v1/perfis-escrita/{id}`,
+`POST /v1/perfis-escrita/assistente`; `POST /v1/minutas` ganha `perfilId`; `Minuta` ganha `perfilId`, `perfilNome` e
+`estilo: perfil`. Todas `x-agente: nao` (Thiago, 05/11). O lote não ganha perfil (segue o estilo automático).
+
+**Migration `0128_perfis_escrita.sql`** (dono: `minutas`):
+- `perfis_escrita`: `id`, `tenant_id`, `dono_id` (FK composta para `usuarios`), `nome` (1 a 80), `campos jsonb`
+  (objeto), `chave_idempotencia` uuid, `criado_em`, `atualizado_em`; `UNIQUE (tenant_id, id)`,
+  `UNIQUE (tenant_id, dono_id, nome)`, `UNIQUE (tenant_id, dono_id, chave_idempotencia)`.
+- `perfis_escrita_pecas`: `tenant_id`, `perfil_id`, `arquivo_id`, `posicao`; PK `(tenant_id, perfil_id, arquivo_id)`;
+  FKs compostas para `perfis_escrita` e `arquivos_minuta`, as duas ON DELETE CASCADE (apagar a peça de estilo a tira do
+  perfil); no máximo 10 por perfil (o back garante).
+- `minutas` ALTER: `perfil_id` uuid nulo, FK `(tenant_id, perfil_id) REFERENCES perfis_escrita (tenant_id, id)
+  ON DELETE SET NULL (perfil_id)`, `NOT VALID` + `VALIDATE`, e índice parcial `CONCURRENTLY` em `(tenant_id, perfil_id)`.
+
+**Regras que o back garante** (testes por cenário):
+- **Dono:** o perfil é só de quem criou (nem o admin vê o dos outros); de outra pessoa ou de outro tenant → 404.
+  Nome repetido do mesmo dono → 409. `campos` validados como o contrato (enum, tamanhos, listas). `pecaIds` só arquivos
+  `tipo = estilo` do próprio dono (senão 422); ordem guardada. `PUT` troca tudo (as peças inclusive); `POST` com a mesma
+  chave devolve o mesmo perfil.
+- **Geração com perfil** (`perfilId` em minuta ou análise; no chat → 422; de outra pessoa → 404): a redação recebe a seção
+  "Perfil de escrita" (tom, formalidade, extensão, estrutura, expressões a usar e a evitar) e os trechos das peças do
+  perfil (prontas; as que ainda extraem ou ilegíveis ficam de fora), tarjados como as peças de estilo de hoje, **no lugar**
+  do estilo automático; `estilo = perfil`. Sem perfil: igual à 019 (próprio com 3+ peças, senão neutro). O tamanho
+  pedido (item 8) vale sobre a extensão do perfil.
+- **Perfil apagado:** a minuta fica com `perfil_id` nulo; geração em andamento cujo perfil sumiu segue como "sem perfil".
+- **Assistente** (síncrono, como a sugestão): 3 a 10 peças de estilo prontas do próprio advogado (senão 422 com o
+  motivo); a IA (`claude-sonnet-5-5`, esforço médio, saída até 2k em JSON) lê os trechos tarjados e devolve `CamposPerfil`
+  validado (fora do esquema → 503 "a IA não propôs um perfil válido; tente de novo"); IA fora / sem chave → 503 como a
+  sugestão. Nada é gravado; custo registrado como o da sugestão.
+
+**Front (B1):** tela **Perfis de escrita** no MinutoNM (lista, criar, editar, apagar com confirmação), com os campos do
+perfil e a escolha das peças de exemplo entre as de "Meu estilo" (enviar peça nova lá mesmo); **Criar com IA**: escolher
+3 a 10 peças → a proposta preenche o formulário para ajustar e salvar. Na caixa de pedir minuta/análise, o seletor
+**Perfil** ("Sem perfil" padrão); no chat não aparece. O "Veio de" mostra "Perfil: <nome>". Vazio: "Nenhum perfil ainda"
+com a ação de criar.

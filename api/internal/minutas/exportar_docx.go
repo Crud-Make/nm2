@@ -22,6 +22,9 @@ func (m *Modulo) ExportarDocx(ctx context.Context, q Quem, id pgtype.UUID) ([]by
 	if err != nil {
 		return nil, err
 	}
+	if mi.Modo == ModoChat {
+		return nil, ErrSemDocumento
+	}
 	if mi.Estado != EstadoPronta {
 		return nil, ErrEstado
 	}

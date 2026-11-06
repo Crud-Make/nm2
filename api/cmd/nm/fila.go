@@ -37,9 +37,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	river.AddWorker(workers, webhook.NewLimpador(pool))
 	ligarAgentes(cfg, workers, pool, e, m)
 	river.AddWorker(workers, agenda.NovaConfirmadora(pool, confirmadorAgenda{pool: pool, conversas: m.conversas, templates: e.templates}))
-	river.AddWorker(workers, minutas.NewGerador(m.minutas))
-	river.AddWorker(workers, minutas.NovoExtrator(m.arquivos))
-	river.AddWorker(workers, minutas.NewRevisor(m.minutas))
+	ligarMinutas(workers, m)
 	river.AddWorker(workers, conhecimento.NewIndexador(m.base))
 	ligarRecrutamento(workers, pool, e, m)
 	river.AddWorker(workers, ligacao.NovoOuvinte(m.ligacoes))
@@ -67,6 +65,14 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	}
 	ligarNaFila(cfg, fila, m)
 	return fila, nil
+}
+
+// ligarMinutas registra os jobs do MinutoNM: geração, extração, revisão e a resposta do chat (spec 056-A2).
+func ligarMinutas(workers *river.Workers, m modulos) {
+	river.AddWorker(workers, minutas.NewGerador(m.minutas))
+	river.AddWorker(workers, minutas.NovoExtrator(m.arquivos))
+	river.AddWorker(workers, minutas.NewRevisor(m.minutas))
+	river.AddWorker(workers, minutas.NewRespondedor(m.minutas))
 }
 
 // ligarNaFila entrega a fila aos módulos que enfileiram: o worker nasce antes do cliente do River.

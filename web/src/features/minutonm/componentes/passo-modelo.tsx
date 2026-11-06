@@ -3,17 +3,35 @@ import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
 import { useModelos } from "../api/arquivos";
+import type { Minuta, Modo } from "../api/minutas";
 import { mensagemDoPedido } from "../formatacao";
-import { EscolhaDaGeracao, type OpcoesDaGeracao } from "./opcoes-da-geracao";
+import { EscolhaDoPerfil } from "./escolha-do-perfil";
+import { EscolhaDoModo, VeioDe } from "./modo-da-minuta";
+import { EscolhaDaGeracao, opcoesDoModo, type OpcoesDaGeracao } from "./opcoes-da-geracao";
 
 export interface CamposDoPedido {
   titulo: string;
   instrucao: string;
   modeloId: string;
+  modo: Modo;
+  // "" = sem perfil; no chat não vale
+  perfilId: string;
   opcoes: OpcoesDaGeracao;
 }
 
+const ENVIAR: Record<Modo, string> = {
+  minuta: "Gerar minuta",
+  chat: "Abrir conversa",
+  analise: "Gerar análise",
+};
+
+// no Chat a instrução é a primeira mensagem: sem ela, não abre
+function podePedir({ titulo, instrucao, modo }: CamposDoPedido): boolean {
+  return titulo.trim() !== "" && (modo !== "chat" || instrucao.trim() !== "");
+}
+
 interface Props {
+  origem: Minuta | undefined;
   campos: CamposDoPedido;
   aoMudar: (campos: CamposDoPedido) => void;
   pedindo: boolean;
@@ -22,8 +40,8 @@ interface Props {
   aoGerar: () => void;
 }
 
-export function PassoModelo({ campos, aoMudar, pedindo, erro, aoVoltar, aoGerar }: Props) {
-  const pode = campos.titulo.trim() !== "" && !pedindo;
+export function PassoModelo({ origem, campos, aoMudar, pedindo, erro, aoVoltar, aoGerar }: Props) {
+  const pode = podePedir(campos) && !pedindo;
   return (
     <form
       className="space-y-3"
@@ -32,33 +50,72 @@ export function PassoModelo({ campos, aoMudar, pedindo, erro, aoVoltar, aoGerar 
         if (pode) aoGerar();
       }}
     >
-      <EscolhaDoModelo
-        valor={campos.modeloId}
-        aoMudar={(modeloId) => aoMudar({ ...campos, modeloId })}
-      />
+      <ModoOuOrigem origem={origem} campos={campos} aoMudar={aoMudar} />
+      <ModeloEPerfil campos={campos} aoMudar={aoMudar} />
       <CampoDoTitulo valor={campos.titulo} aoMudar={(titulo) => aoMudar({ ...campos, titulo })} />
       <CampoDeInstrucao
         valor={campos.instrucao}
         aoMudar={(instrucao) => aoMudar({ ...campos, instrucao })}
       />
       <EscolhaDaGeracao
+        modo={campos.modo}
         valor={campos.opcoes}
         aoMudar={(opcoes) => aoMudar({ ...campos, opcoes })}
       />
-      {erro !== null && (
-        <p role="alert" className="text-sm text-destructive">
-          {mensagemDoPedido(erro)}
-        </p>
-      )}
+      {erro !== null && <ErroDoPedido erro={erro} />}
       <div className="flex gap-2">
         <Button variante="contorno" onClick={aoVoltar}>
           Voltar ao contexto
         </Button>
         <Button type="submit" disabled={!pode}>
-          {pedindo ? "Pedindo…" : "Gerar minuta"}
+          {pedindo ? "Pedindo…" : ENVIAR[campos.modo]}
         </Button>
       </div>
     </form>
+  );
+}
+
+function ErroDoPedido({ erro }: { erro: unknown }) {
+  return (
+    <p role="alert" className="text-sm text-destructive">
+      {mensagemDoPedido(erro)}
+    </p>
+  );
+}
+
+// com origem, o pedido é sempre Minuta (origemId só vale no modo minuta)
+function ModoOuOrigem({ origem, campos, aoMudar }: Pick<Props, "origem" | "campos" | "aoMudar">) {
+  if (origem !== undefined) return <VeioDe origemId={origem.id} />;
+  return (
+    <EscolhaDoModo
+      valor={campos.modo}
+      aoMudar={(modo) =>
+        aoMudar({
+          ...campos,
+          modo,
+          opcoes: opcoesDoModo(modo),
+          perfilId: modo === "chat" ? "" : campos.perfilId,
+        })
+      }
+    />
+  );
+}
+
+// o perfil vale para minuta e análise; no chat não aparece
+function ModeloEPerfil({ campos, aoMudar }: Pick<Props, "campos" | "aoMudar">) {
+  return (
+    <>
+      <EscolhaDoModelo
+        valor={campos.modeloId}
+        aoMudar={(modeloId) => aoMudar({ ...campos, modeloId })}
+      />
+      {campos.modo !== "chat" && (
+        <EscolhaDoPerfil
+          valor={campos.perfilId}
+          aoMudar={(perfilId) => aoMudar({ ...campos, perfilId })}
+        />
+      )}
+    </>
   );
 }
 

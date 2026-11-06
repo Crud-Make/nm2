@@ -18,7 +18,7 @@ import (
 // De outro tenant ou sigilosa alheia dá ErrNaoEncontrada antes do 409.
 func (m *Modulo) Salvar(ctx context.Context, quem Quem, id pgtype.UUID, conteudo json.RawMessage, versaoBase int32) (Minuta, error) {
 	tenant := quem.TenantID
-	if _, err := m.acharPara(ctx, quem, id); err != nil {
+	if _, err := m.acharDocumento(ctx, quem, id); err != nil {
 		return Minuta{}, err
 	}
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {

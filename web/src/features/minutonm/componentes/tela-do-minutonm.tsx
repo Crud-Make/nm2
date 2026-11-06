@@ -6,6 +6,7 @@ import { MeuEstilo } from "./meu-estilo";
 import { ModelosDePeca } from "./modelos-de-peca";
 import { Orientacoes } from "./orientacoes";
 import { PedirLote } from "./pedir-lote";
+import { PerfisDeEscrita } from "./perfis-de-escrita";
 import { RevisarPeca } from "./revisar-peca";
 import { TelaDoLote } from "./tela-do-lote";
 import { Timbrado } from "./timbrado";
@@ -15,12 +16,13 @@ interface Props {
   aoAbrir: (minutaId: string) => void;
 }
 
-// tela do menu Jurídico: minutas, lote, estilo, orientações, modelos e timbrado
-type Aba = "minutas" | "revisar";
+// tela do menu Jurídico: minutas, lote, estilo, orientações, modelos e timbrado; perfis e revisão em abas
+type Aba = "minutas" | "perfis" | "revisar";
 
 function Abas({ atual, aoMudar }: { atual: Aba; aoMudar: (aba: Aba) => void }) {
   const abas: { aba: Aba; rotulo: string }[] = [
     { aba: "minutas", rotulo: "Minutas" },
+    { aba: "perfis", rotulo: "Perfis de escrita" },
     { aba: "revisar", rotulo: "Revisar peça" },
   ];
   return (
@@ -63,11 +65,9 @@ export function TelaDoMinutoNM({ admin, aoAbrir }: Props) {
         </h1>
         <Abas atual={aba} aoMudar={setAba} />
       </section>
-      {aba === "revisar" ? (
-        <RevisarPeca />
-      ) : (
-        <Minutas admin={admin} aoAbrir={aoAbrir} aoAbrirLote={setLoteId} />
-      )}
+      {aba === "minutas" && <Minutas admin={admin} aoAbrir={aoAbrir} aoAbrirLote={setLoteId} />}
+      {aba === "perfis" && <PerfisDeEscrita />}
+      {aba === "revisar" && <RevisarPeca />}
     </main>
   );
 }
