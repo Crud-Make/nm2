@@ -1,6 +1,8 @@
+import { useCallback } from "react";
+
 import { createRoute, useNavigate } from "@tanstack/react-router";
 
-import { TelaDoClickNM } from "@/features/clicknm";
+import { AbrirTarefa, TelaDoClickNM } from "@/features/clicknm";
 
 import { autenticada } from "./rota-autenticada";
 
@@ -51,4 +53,25 @@ const listaDoClicknm = createRoute({
   },
 });
 
-export const rotasDoClickNM = [clicknm, listaDoClicknm] as const;
+// o link dos avisos de comentário: /clicknm/tarefas/<id> vira a lista da tarefa com o painel aberto
+const tarefaDoClicknm = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/clicknm/tarefas/$tarefaId",
+  component: function RotaDaTarefa() {
+    const { tarefaId } = tarefaDoClicknm.useParams();
+    const navegar = useNavigate();
+    const aoAchar = useCallback(
+      (listaId: string, id: string) =>
+        void navegar({
+          to: "/clicknm/listas/$listaId",
+          params: { listaId },
+          search: { tarefa: id },
+          replace: true,
+        }),
+      [navegar],
+    );
+    return <AbrirTarefa tarefaId={tarefaId} aoAchar={aoAchar} />;
+  },
+});
+
+export const rotasDoClickNM = [clicknm, listaDoClicknm, tarefaDoClicknm] as const;

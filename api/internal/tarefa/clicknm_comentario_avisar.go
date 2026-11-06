@@ -11,9 +11,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/aviso"
 )
 
-// refComentario é o ref_tipo dos avisos de comentário: o ref_id é o comentário (um aviso por comentário e tipo).
-const refComentario = "tarefa_comentario"
-
 // avisoDoComentario é o que os avisos de menção e atribuição precisam: a tarefa, o comentário e os nomes da equipe.
 type avisoDoComentario struct {
 	tarefa, comentario pgtype.UUID
@@ -30,7 +27,7 @@ func avisarComentario(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, a avis
 	if err != nil {
 		return err
 	}
-	novo := aviso.Novo{TenantID: tenant, Gravidade: aviso.Informacao, Corpo: t.Descricao, RefTipo: refComentario, RefID: a.comentario}
+	novo := aviso.Novo{TenantID: tenant, Gravidade: aviso.Informacao, Corpo: t.Descricao, RefTipo: "tarefa", RefID: a.tarefa}
 	if len(mencionados) > 0 {
 		novo.Tipo, novo.Titulo = aviso.TarefaMencao, "Menção num comentário: "+a.nomesDe(mencionados)
 		if err := aviso.Trocar(ctx, tx, novo); err != nil {

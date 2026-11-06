@@ -45,8 +45,8 @@ var alvos = map[Tipo]alvo{
 	TarefaFatal:           {"/tarefas", "Abrir tarefa", sessao.Atendente},
 	TarefaParada:          {"/tarefas", "Abrir tarefa", sessao.Admin},
 	// Spec 055-B: o ClickNM abre a tarefa do comentário.
-	TarefaMencao:              {"/clicknm", "Abrir tarefa", sessao.Atendente},
-	TarefaComentarioAtribuido: {"/clicknm", "Abrir tarefa", sessao.Atendente},
+	TarefaMencao:              {"/clicknm/tarefas", "Abrir tarefa", sessao.Atendente},
+	TarefaComentarioAtribuido: {"/clicknm/tarefas", "Abrir tarefa", sessao.Atendente},
 }
 
 // naConversa são os tipos cuja referência é a conversa: o botão abre a conversa na caixa.
@@ -55,8 +55,8 @@ var naConversa = []Tipo{ConversaAguardando, AgenteFalhou, ConsultaEquipe}
 // naTarefa são os tipos cuja referência é a tarefa: o botão abre a tarefa.
 var naTarefa = []Tipo{TarefaFatal, TarefaParada}
 
-// noComentario são os tipos cuja referência é o comentário de uma tarefa: o ClickNM abre a tarefa dele.
-var noComentario = []Tipo{TarefaMencao, TarefaComentarioAtribuido}
+// noClickNM são os avisos de comentário (menção e atribuição): a referência é a tarefa, aberta no painel do ClickNM.
+var noClickNM = []Tipo{TarefaMencao, TarefaComentarioAtribuido}
 
 // naFicha são os tipos cuja referência é o processo: o botão abre a ficha dele.
 var naFicha = []Tipo{PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso}
@@ -92,8 +92,8 @@ func daRef(t Tipo) string {
 		return "?conversa="
 	case slices.Contains(naFicha, t), slices.Contains(naTarefa, t):
 		return "?aberto="
-	case slices.Contains(noComentario, t):
-		return "?comentario="
+	case slices.Contains(noClickNM, t):
+		return "/"
 	case t == PropostaDoAgente:
 		return "?proposta="
 	case t == MinutaFalhou:

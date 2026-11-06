@@ -47,7 +47,6 @@ ALTER TABLE tarefas
     ADD CONSTRAINT tarefas_inicio_prazo_check CHECK (inicio IS NULL OR prazo IS NULL OR inicio <= prazo) NOT VALID;
 ALTER TABLE tarefas VALIDATE CONSTRAINT tarefas_tipo_check;
 ALTER TABLE tarefas VALIDATE CONSTRAINT tarefas_origem_check;
-ALTER TABLE tarefas VALIDATE CONSTRAINT tarefas_inicio_prazo_check;
 -- Filhas diretas e o cascade ao apagar a pai.
 CREATE INDEX idx_tarefas_pai ON tarefas (tenant_id, tarefa_pai_id);
 -- Sem este, apagar um tipo (o SET NULL) varreria tarefas.

@@ -38,11 +38,11 @@ func paraLista(t *testing.T, pool *pgxpool.Pool, c clicknm, tarefa, lista, statu
 	}
 }
 
-// avisosAbertos lista os títulos dos avisos abertos do tipo para o comentário.
-func avisosAbertos(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, tipo string, comentario string) []string {
+// avisosAbertos lista os títulos dos avisos abertos do tipo para a tarefa (a referência dos avisos de comentário).
+func avisosAbertos(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, tipo string, tarefa pgtype.UUID) []string {
 	t.Helper()
 	rows, err := pool.Query(t.Context(), `SELECT titulo FROM avisos WHERE tenant_id = $1 AND tipo = $2 AND ref_id = $3::uuid AND status = 'aberto'`,
-		tenant, tipo, comentario)
+		tenant, tipo, tarefa)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestComentarioRespostaMencaoEAviso(t *testing.T) {
 	if n := testebanco.Eventos(t, pool, c.tenant, "tarefa.comentada.v1"); n != 1 {
 		t.Fatalf("tarefa.comentada.v1 = %d, quer 1", n)
 	}
-	if av := avisosAbertos(t, pool, c.tenant, "tarefa_mencao", pai.ID); len(av) != 1 || av[0] != "Menção num comentário: Bia" {
+	if av := avisosAbertos(t, pool, c.tenant, "tarefa_mencao", tarefa); len(av) != 1 || av[0] != "Menção num comentário: Bia" {
 		t.Fatalf("aviso de menção = %v", av)
 	}
 	r1, err := CriarComentario(ctx, pool, d, bia, tarefa, NovoComentario{Texto: "Resposta", PaiID: uuidDe(t, pai.ID)})
@@ -118,7 +118,7 @@ func TestEditarMencaoTrocaOAvisoSemDuplicar(t *testing.T) {
 	if _, err := EditarComentario(ctx, pool, d, c.quem(), uuidDe(t, pai.ID), e); err != nil {
 		t.Fatal(err)
 	}
-	if av := avisosAbertos(t, pool, c.tenant, "tarefa_mencao", pai.ID); len(av) != 1 || av[0] != "Menção num comentário: Bia, Bia" {
+	if av := avisosAbertos(t, pool, c.tenant, "tarefa_mencao", tarefa); len(av) != 1 || av[0] != "Menção num comentário: Bia, Bia" {
 		t.Fatalf("aviso depois de editar = %v, quer um só com os dois nomes", av)
 	}
 }
@@ -146,7 +146,7 @@ func TestComentarioSoOAutorMudaOTexto(t *testing.T) {
 	if err != nil || got.AtribuidoA == nil || got.ResolvidoPor == nil || got.ResolvidoPor.ID != bia.UsuarioID.String() {
 		t.Fatalf("atribuir e resolver são livres: %+v %v", got, err)
 	}
-	if av := avisosAbertos(t, pool, c.tenant, "tarefa_comentario_atribuido", com.ID); len(av) != 1 {
+	if av := avisosAbertos(t, pool, c.tenant, "tarefa_comentario_atribuido", tarefa); len(av) != 1 {
 		t.Fatalf("atribuir devia avisar: %v", av)
 	}
 	got, err = EditarComentario(ctx, pool, d, c.quem(), id, EdicaoComentario{Texto: pgtype.Text{String: "Corrigido", Valid: true}})
