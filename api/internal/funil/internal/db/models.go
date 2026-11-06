@@ -235,6 +235,40 @@ type BloqueiosContato struct {
 	CriadoEm   pgtype.Timestamptz
 }
 
+type Campo struct {
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	Nome         string
+	Tipo         string
+	Config       []byte
+	Descricao    pgtype.Text
+	Obrigatorio  bool
+	EspacoID     pgtype.UUID
+	PastaID      pgtype.UUID
+	ListaID      pgtype.UUID
+	Ordem        pgtype.Text
+	ApagadoEm    pgtype.Timestamptz
+	CriadoPor    pgtype.UUID
+	CriadoEm     pgtype.Timestamptz
+	AtualizadoEm pgtype.Timestamptz
+}
+
+type CamposLista struct {
+	TenantID pgtype.UUID
+	CampoID  pgtype.UUID
+	ListaID  pgtype.UUID
+	Ordem    pgtype.Text
+	CriadoEm pgtype.Timestamptz
+}
+
+type CamposVoto struct {
+	TenantID  pgtype.UUID
+	CampoID   pgtype.UUID
+	TarefaID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	CriadoEm  pgtype.Timestamptz
+}
+
 type CanaisInstagram struct {
 	ID             pgtype.UUID
 	TenantID       pgtype.UUID
@@ -1634,6 +1668,15 @@ type TarefasAnexo struct {
 	EnviadoPor        pgtype.UUID
 	ChaveIdempotencia pgtype.UUID
 	CriadoEm          pgtype.Timestamptz
+}
+
+type TarefasCamposValore struct {
+	TenantID      pgtype.UUID
+	TarefaID      pgtype.UUID
+	CampoID       pgtype.UUID
+	Valor         []byte
+	AtualizadoPor pgtype.UUID
+	AtualizadoEm  pgtype.Timestamptz
 }
 
 type TarefasComentario struct {
