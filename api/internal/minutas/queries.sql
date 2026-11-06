@@ -2,9 +2,12 @@
 
 -- name: CriarArquivo :one
 -- Mesmo sha256 no mesmo contato e tipo devolve o arquivo que já existe; o que ficou ilegível volta a extraindo
--- (reenviar é tentar ler de novo).
-INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)
-VALUES (@tenant_id, sqlc.narg(contato_id), @tipo, @nome_arquivo, @mime, @tamanho, @sha256, @criado_por)
+-- (reenviar é tentar ler de novo). origem, titulo e url só no documento do processo e só na linha nova: a repetida
+-- fica como nasceu.
+INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por, origem, titulo,
+    url)
+VALUES (@tenant_id, sqlc.narg(contato_id), @tipo, @nome_arquivo, @mime, @tamanho, @sha256, @criado_por,
+    sqlc.narg(origem), sqlc.narg(titulo), sqlc.narg(url))
 ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo NOT IN ('estilo', 'revisao') DO UPDATE SET
     estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
     motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END
@@ -32,7 +35,7 @@ WHERE tenant_id = @tenant_id AND id = @id AND estado = 'extraindo'
 RETURNING *;
 
 -- name: ListarDocumentosContato :many
-SELECT id, nome_arquivo, mime, tamanho, paginas, estado, motivo, sigiloso, criado_por, criado_em
+SELECT id, nome_arquivo, mime, tamanho, paginas, estado, motivo, sigiloso, criado_por, criado_em, origem, titulo, url
 FROM arquivos_minuta
 WHERE tenant_id = @tenant_id AND contato_id = @contato_id AND tipo = 'processo'
 ORDER BY criado_em DESC, id DESC;

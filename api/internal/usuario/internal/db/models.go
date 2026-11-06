@@ -69,6 +69,9 @@ type ArquivoMinuta struct {
 	CriadoPor   pgtype.UUID
 	CriadoEm    pgtype.Timestamptz
 	Sigiloso    bool
+	Origem      pgtype.Text
+	Titulo      pgtype.Text
+	Url         pgtype.Text
 }
 
 type ArtigoLegislacao struct {

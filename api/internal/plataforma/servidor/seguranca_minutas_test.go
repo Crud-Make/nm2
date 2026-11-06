@@ -105,8 +105,8 @@ func documentoMinutaDoB(t *testing.T, pool *pgxpool.Pool) string {
 			SELECT id, uuidv7()::text || '@b.com', 'B', 'admin', 'h' FROM tn RETURNING tenant_id, id),
 		ct AS (INSERT INTO contatos (tenant_id, canal, id_externo, nome) SELECT id, 'whatsapp', '5500000000002', 'B' FROM tn
 			RETURNING id)
-		INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)
-		SELECT us.tenant_id, ct.id, 'processo', 'p.pdf', 'application/pdf', 1, 's', us.id FROM us, ct RETURNING id`).Scan(&id)
+		INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, origem, nome_arquivo, mime, tamanho, sha256, criado_por)
+		SELECT us.tenant_id, ct.id, 'processo', 'pdf', 'p.pdf', 'application/pdf', 1, 's', us.id FROM us, ct RETURNING id`).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
