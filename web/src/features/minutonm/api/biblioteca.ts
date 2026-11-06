@@ -155,6 +155,21 @@ export function useCompartilhar() {
   });
 }
 
+// com quem está compartilhado hoje, para a tela partir disso (o PUT troca a lista inteira)
+export function useCompartilhamentos(alvo: "pasta" | "item", id: string) {
+  return useQuery({
+    queryKey: chaves.compartilhamentos(alvo, id),
+    queryFn: async () => {
+      const params = { path: { id } };
+      const resposta =
+        alvo === "pasta"
+          ? await cliente.GET("/v1/biblioteca/pastas/{id}/compartilhamentos", { params })
+          : await cliente.GET("/v1/biblioteca/itens/{id}/compartilhamentos", { params });
+      return exigirComDetalhe(resposta, "ler compartilhamento").compartilhamentos;
+    },
+  });
+}
+
 // as pessoas do escritório, para compartilhar com alguém
 export function useEquipe() {
   return useQuery({

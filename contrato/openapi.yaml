@@ -9520,6 +9520,27 @@ paths:
   /v1/biblioteca/pastas/{id}/compartilhamentos:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verCompartilhamentosPastaBiblioteca
+      summary: "Com quem a pasta está compartilhada hoje; só o dono (para a tela não apagar o que já existe ao gravar)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: "Compartilhamentos de hoje"
+          content:
+            application/json:
+              schema: { type: object, required: [compartilhamentos], properties: { compartilhamentos: { type: array, items: { $ref: "#/components/schemas/Compartilhamento" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
     put:
       operationId: compartilharPastaBiblioteca
       summary: "Troca com quem a pasta é compartilhada (lista vazia = só o dono); só o dono"
@@ -9656,6 +9677,27 @@ paths:
   /v1/biblioteca/itens/{id}/compartilhamentos:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verCompartilhamentosItemBiblioteca
+      summary: "Com quem o item está compartilhado hoje; só o dono (para a tela não apagar o que já existe ao gravar)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: "Compartilhamentos de hoje"
+          content:
+            application/json:
+              schema: { type: object, required: [compartilhamentos], properties: { compartilhamentos: { type: array, items: { $ref: "#/components/schemas/Compartilhamento" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
     put:
       operationId: compartilharItemBiblioteca
       summary: "Troca com quem a item é compartilhada (lista vazia = só o dono); só o dono"

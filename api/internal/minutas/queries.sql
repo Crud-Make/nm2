@@ -693,6 +693,13 @@ DELETE FROM biblioteca_compartilhamentos WHERE tenant_id = @tenant_id AND pasta_
 -- name: ApagarCompartilhamentosItem :exec
 DELETE FROM biblioteca_compartilhamentos WHERE tenant_id = @tenant_id AND item_id = @item_id;
 
+-- name: ListarCompartilhamentos :many
+-- Com quem a pasta ou o item está compartilhado hoje (a equipe primeiro).
+SELECT usuario_id, permissao FROM biblioteca_compartilhamentos
+WHERE tenant_id = @tenant_id
+    AND (pasta_id = sqlc.narg(pasta_id)::uuid OR item_id = sqlc.narg(item_id)::uuid)
+ORDER BY usuario_id NULLS FIRST;
+
 -- name: InserirCompartilhamentos :execrows
 -- Os compartilhamentos de uma pasta ou de um item, em lote; usuario_id nulo = com a equipe. Usuário de outro tenant ou
 -- inexistente: 23503. O mesmo alvo repetido fica o primeiro.

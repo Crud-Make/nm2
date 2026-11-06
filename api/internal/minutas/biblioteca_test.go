@@ -140,6 +140,14 @@ func TestBibliotecaCompartilharVerEEditarHerdado(t *testing.T) {
 	if st := e.compartilhar(t, "c", "/v1/biblioteca/pastas/"+id, ""); st != http.StatusForbidden {
 		t.Errorf("colega compartilhar = %d, quero 403", st)
 	}
+	if st, _ := e.json(t, "c", http.MethodGet, "/v1/biblioteca/pastas/"+id+"/compartilhamentos", ""); st != http.StatusForbidden {
+		t.Errorf("colega ver compartilhamentos = %d, quero 403", st)
+	}
+	st, s := e.json(t, "a", http.MethodGet, "/v1/biblioteca/pastas/"+id+"/compartilhamentos", "")
+	l, _ := s["compartilhamentos"].([]any)
+	if st != http.StatusOK || len(l) != 1 || l[0].(map[string]any)["usuarioId"] != e.colega.String() {
+		t.Errorf("dono ver compartilhamentos = %d %v, quero só o colega", st, s)
+	}
 }
 
 // Dado uma pasta com item, quando o dono a apaga, então 409; vazia, 204. Nome repetido no mesmo lugar é 409 e a mesma

@@ -2,7 +2,12 @@ import { useState } from "react";
 
 import { Button } from "@/ui/button";
 
-import { useCompartilhar, useEquipe, type Compartilhamento } from "../api/biblioteca";
+import {
+  useCompartilhamentos,
+  useCompartilhar,
+  useEquipe,
+  type Compartilhamento,
+} from "../api/biblioteca";
 import { mensagemDaBiblioteca } from "../formatacao-da-biblioteca";
 
 type Permissao = Compartilhamento["permissao"] | "";
@@ -29,18 +34,44 @@ function listaDe(equipe: Permissao, pessoas: Record<string, Permissao>): Compart
 }
 
 // com a equipe inteira ou com pessoas do escritório, ver ou ver e editar; vale para o que está dentro da pasta
-export function Compartilhar({ alvo, id, nome, aoTerminar }: Props) {
+export function Compartilhar(p: Props) {
+  const atual = useCompartilhamentos(p.alvo, p.id);
+  if (atual.isPending) {
+    return <p className="text-sm text-muted-foreground">Lendo o compartilhamento de hoje…</p>;
+  }
+  if (atual.isError) {
+    return (
+      <div className="space-y-2">
+        <p role="alert" className="text-sm text-destructive">
+          {mensagemDaBiblioteca(atual.error, "ler o compartilhamento")}
+        </p>
+        <Button variante="fantasma" onClick={p.aoTerminar}>
+          Fechar
+        </Button>
+      </div>
+    );
+  }
+  return <Formulario {...p} atual={atual.data} />;
+}
+
+function Formulario({ alvo, id, nome, aoTerminar, atual }: Props & { atual: Compartilhamento[] }) {
   const compartilhar = useCompartilhar();
-  const [equipe, setEquipe] = useState<Permissao>("");
-  const [pessoas, setPessoas] = useState<Record<string, Permissao>>({});
+  const [equipe, setEquipe] = useState<Permissao>(
+    atual.find((c) => c.com === "equipe")?.permissao ?? "",
+  );
+  const [pessoas, setPessoas] = useState<Record<string, Permissao>>(() =>
+    Object.fromEntries(
+      atual.flatMap((c): [string, Permissao][] =>
+        c.com === "usuario" && c.usuarioId ? [[c.usuarioId, c.permissao]] : [],
+      ),
+    ),
+  );
   const gravar = () =>
     compartilhar.mutate({ alvo, id, lista: listaDe(equipe, pessoas) }, { onSuccess: aoTerminar });
   return (
     <fieldset className="space-y-3 rounded-lg border border-border p-3">
       <legend className="px-1 text-sm font-medium">Compartilhar {nome}</legend>
-      <p className="text-sm text-muted-foreground">
-        Gravar troca o compartilhamento de hoje por este. Sem ninguém marcado, só você vê.
-      </p>
+      <p className="text-sm text-muted-foreground">Sem ninguém marcado, só você vê.</p>
       <Permissoes rotulo="Equipe inteira" valor={equipe} aoMudar={setEquipe} />
       <Pessoas pessoas={pessoas} aoMudar={setPessoas} />
       {compartilhar.isError && (

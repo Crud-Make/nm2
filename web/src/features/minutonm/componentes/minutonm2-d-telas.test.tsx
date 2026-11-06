@@ -173,6 +173,11 @@ function servirBiblioteca(pastas: PastaBiblioteca[], itens: ItemBiblioteca[] = [
       pedidos.push({ rota: "itens", corpo: await corpo(request) });
       return HttpResponse.json(ITEM, { status: 201 });
     }),
+    http.get("*/v1/biblioteca/pastas/:id/compartilhamentos", () =>
+      HttpResponse.json({
+        compartilhamentos: [{ com: "usuario", usuarioId: "u-1", permissao: "editar" }],
+      }),
+    ),
     http.put("*/v1/biblioteca/pastas/:id/compartilhamentos", async ({ request }) => {
       const recebido = await corpo(request);
       pedidos.push({ rota: "compartilhar", corpo: recebido });
@@ -226,16 +231,15 @@ describe("Biblioteca", () => {
     });
   });
 
-  it("compartilha com a equipe para ver e com uma pessoa para editar", async () => {
+  it("parte do compartilhamento de hoje e acrescenta a equipe para ver", async () => {
     const pedidos = servirBiblioteca([PASTA]);
     fireEvent.click(await screen.findByRole("button", { name: "Família" }));
     fireEvent.click(await screen.findByRole("button", { name: "Compartilhar pasta" }));
-    fireEvent.change(screen.getByLabelText("Permissão de Equipe inteira"), {
+    fireEvent.change(await screen.findByLabelText("Permissão de Equipe inteira"), {
       target: { value: "ver" },
     });
-    fireEvent.change(await screen.findByLabelText("Permissão de Marina Souza"), {
-      target: { value: "editar" },
-    });
+    const marina = await screen.findByLabelText<HTMLSelectElement>("Permissão de Marina Souza");
+    expect(marina.value).toBe("editar");
     fireEvent.click(screen.getByRole("button", { name: "Gravar compartilhamento" }));
     await waitFor(() =>
       expect(pedidos[0]?.corpo).toEqual({

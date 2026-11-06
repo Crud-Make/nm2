@@ -2972,6 +2972,45 @@ func (q *Queries) ListarCitacoesDaVersao(ctx context.Context, arg ListarCitacoes
 	return items, nil
 }
 
+const listarCompartilhamentos = `-- name: ListarCompartilhamentos :many
+SELECT usuario_id, permissao FROM biblioteca_compartilhamentos
+WHERE tenant_id = $1
+    AND (pasta_id = $2::uuid OR item_id = $3::uuid)
+ORDER BY usuario_id NULLS FIRST
+`
+
+type ListarCompartilhamentosParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+	ItemID   pgtype.UUID
+}
+
+type ListarCompartilhamentosRow struct {
+	UsuarioID pgtype.UUID
+	Permissao string
+}
+
+// Com quem a pasta ou o item está compartilhado hoje (a equipe primeiro).
+func (q *Queries) ListarCompartilhamentos(ctx context.Context, arg ListarCompartilhamentosParams) ([]ListarCompartilhamentosRow, error) {
+	rows, err := q.db.Query(ctx, listarCompartilhamentos, arg.TenantID, arg.PastaID, arg.ItemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarCompartilhamentosRow
+	for rows.Next() {
+		var i ListarCompartilhamentosRow
+		if err := rows.Scan(&i.UsuarioID, &i.Permissao); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarDocumentosContato = `-- name: ListarDocumentosContato :many
 SELECT id, nome_arquivo, mime, tamanho, paginas, estado, motivo, sigiloso, criado_por, criado_em, origem, titulo, url,
     duracao_seg, texto_escondido, trecho_escondido
