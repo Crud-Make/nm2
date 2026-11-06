@@ -83,18 +83,6 @@ func TestComentarioRespostaMencaoEAviso(t *testing.T) {
 	if err != nil || r2.PaiID != pai.ID {
 		t.Fatalf("a resposta à resposta devia ir para o pai: %+v %v", r2, err)
 	}
-	// editar acrescentando um mencionado troca o aviso aberto, sem duplicar
-	nova := atendenteNovo(t, pool, c.escritorio)
-	e := EdicaoComentario{Mencionados: []pgtype.UUID{bia.UsuarioID, nova.UsuarioID}}
-	if _, err := EditarComentario(ctx, pool, d, c.quem(), uuidDe(t, pai.ID), e); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := EditarComentario(ctx, pool, d, c.quem(), uuidDe(t, pai.ID), e); err != nil {
-		t.Fatal(err)
-	}
-	if av := avisosAbertos(t, pool, c.tenant, "tarefa_mencao", pai.ID); len(av) != 1 || av[0] != "Menção num comentário: Bia, Bia" {
-		t.Fatalf("aviso depois de editar = %v, quer um só com os dois nomes", av)
-	}
 	topo, err := ListarComentarios(ctx, pool, d, c.quem(), tarefa, pgtype.UUID{})
 	if err != nil || len(topo) != 1 || topo[0].Respostas == nil || *topo[0].Respostas != 2 {
 		t.Fatalf("lista de cima = %+v %v, quer o pai com 2 respostas", topo, err)
@@ -107,6 +95,31 @@ func TestComentarioRespostaMencaoEAviso(t *testing.T) {
 	_, err = CriarComentario(ctx, pool, d, c.quem(), tarefa, NovoComentario{Texto: "x", Mencionados: []pgtype.UUID{fora}})
 	if !ehRegra(err, 422) {
 		t.Fatalf("mencionado fora da equipe devia dar 422: %v", err)
+	}
+}
+
+func TestEditarMencaoTrocaOAvisoSemDuplicar(t *testing.T) {
+	pool := testebanco.Pool(t)
+	ctx := t.Context()
+	c := novoClickNM(t, pool)
+	d := equipeDoPool(pool)
+	tarefa := naEntrada(t, pool, c, db.CriarTarefaParams{})
+	bia := atendenteNovo(t, pool, c.escritorio)
+	pai, err := CriarComentario(ctx, pool, d, c.quem(), tarefa, NovoComentario{Texto: "Começo", Mencionados: []pgtype.UUID{bia.UsuarioID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// editar (duas vezes) acrescentando um mencionado troca o aviso aberto, sem duplicar
+	nova := atendenteNovo(t, pool, c.escritorio)
+	e := EdicaoComentario{Mencionados: []pgtype.UUID{bia.UsuarioID, nova.UsuarioID}}
+	if _, err := EditarComentario(ctx, pool, d, c.quem(), uuidDe(t, pai.ID), e); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EditarComentario(ctx, pool, d, c.quem(), uuidDe(t, pai.ID), e); err != nil {
+		t.Fatal(err)
+	}
+	if av := avisosAbertos(t, pool, c.tenant, "tarefa_mencao", pai.ID); len(av) != 1 || av[0] != "Menção num comentário: Bia, Bia" {
+		t.Fatalf("aviso depois de editar = %v, quer um só com os dois nomes", av)
 	}
 }
 

@@ -1228,8 +1228,8 @@ ORDER BY em, id;
 
 -- name: AtividadeDaTarefa :many
 -- Comentários e histórico juntos, do mais novo para o mais velho; filtro tudo|comentarios|historico. Cursor: o (em,
--- id) da última linha da página anterior (antes_em nulo = primeira página).
-SELECT x.tipo, x.id, x.em, x.autor_id, a.nome AS autor_nome, x.texto, x.pai_id, x.mencionados, x.atribuido_a,
+-- id) da última linha da página anterior (antes_em nulo = primeira página). No histórico, texto vem vazio.
+SELECT x.tipo, x.id, x.em, x.autor_id, a.nome AS autor_nome, coalesce(x.texto, '')::text AS texto, x.pai_id, x.mencionados, x.atribuido_a,
        x.resolvido_em, x.resolvido_por, x.editado_em, x.campo, x.antes, x.depois, x.fonte
 FROM (
     SELECT 'comentario'::text AS tipo, c.id, c.criado_em AS em, c.autor_id, c.texto, c.pai_id, c.mencionados,
