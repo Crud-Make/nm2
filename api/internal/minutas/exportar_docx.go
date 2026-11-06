@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // ExportarDocx devolve o .docx da versão atual com o timbrado; fora de pronta dá ErrEstado.
@@ -49,8 +50,8 @@ func (m *Modulo) ExportarDocx(ctx context.Context, q Quem, id pgtype.UUID) ([]by
 func (m *Modulo) arquivoDocx(ctx context.Context, tenant pgtype.UUID, mi Minuta) ([]byte, bool, error) {
 	if mi.Aderencia == AderenciaMolde && mi.VersaoAtual == 1 {
 		var modeloID pgtype.UUID
-		if err := modeloID.Scan(mi.ModeloID); err != nil {
-			return nil, false, fmt.Errorf("modelo do molde: %w", err)
+		if mi.ModeloID == "" || modeloID.Scan(mi.ModeloID) != nil {
+			return nil, false, ErrModeloSumiu
 		}
 		arquivo, err := m.docxDoMolde(ctx, tenant, modeloID, mi.AlteracoesMolde)
 		return arquivo, false, err
@@ -94,7 +95,14 @@ func (m *Modulo) exportarDocxHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	arquivo, err := m.ExportarDocx(r.Context(), quemDe(r), id)
-	if err != nil {
+	switch {
+	case errors.Is(err, ErrModeloSumiu):
+		sessao.Problema(w, http.StatusConflict, "o modelo .docx do Molde nao existe mais")
+		return
+	case errors.Is(err, errDocxNaoAbre):
+		sessao.Problema(w, http.StatusConflict, "o modelo .docx do Molde nao abre")
+		return
+	case err != nil:
 		responderErro(w, r, "exportar docx", err)
 		return
 	}

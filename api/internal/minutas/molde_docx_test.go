@@ -68,19 +68,34 @@ func partesZip(t *testing.T, arquivo []byte) map[string]string {
 
 func semTarja(s string) string { return s }
 
-// moldar aplica as trocas e devolve as alterações e as partes do .docx novo.
+// moldado é o resultado de aplicar as trocas num .docx de teste.
+type moldado struct {
+	alts   []AlteracaoMolde
+	ps     []*paragrafoMolde
+	versao map[int][]edicao
+	partes map[string]string
+}
+
+// moldarEm aplica as trocas no .docx com o document.xml dado.
+func moldarEm(t *testing.T, doc string, trocas ...trocaIA) moldado {
+	t.Helper()
+	z, xmlDoc, ps, err := abrirMolde(zipMolde(t, doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	alts, versao := aplicarTrocas(ps, trocas, semTarja)
+	novo, err := regravarDocx(z, escreverMolde(xmlDoc, ps))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return moldado{alts: alts, ps: ps, versao: versao, partes: partesZip(t, novo)}
+}
+
+// moldar aplica as trocas no docMolde e devolve as alterações e as partes do .docx novo.
 func moldar(t *testing.T, trocas ...trocaIA) ([]AlteracaoMolde, map[string]string) {
 	t.Helper()
-	z, doc, ps, err := abrirMolde(zipMolde(t, docMolde))
-	if err != nil {
-		t.Fatal(err)
-	}
-	alts := aplicarTrocas(ps, trocas, semTarja)
-	novo, err := regravarDocx(z, escreverMolde(doc, ps))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return alts, partesZip(t, novo)
+	r := moldarEm(t, docMolde, trocas...)
+	return r.alts, r.partes
 }
 
 func TestParagrafosDoMolde(t *testing.T) {
@@ -134,12 +149,13 @@ func TestEspacoNaPontaGanhaPreserve(t *testing.T) {
 }
 
 func TestTrocaInseguraViraConferirSemMudarOArquivo(t *testing.T) {
-	alts, partes := moldar(t,
+	r := moldarEm(t, docMolde,
 		trocaIA{Paragrafo: 3, Trecho: "Célula", Novo: "Outra"},
 		trocaIA{Paragrafo: 1, Trecho: "não existe", Novo: "x"},
 		trocaIA{Paragrafo: 5, Trecho: "1", Novo: "2"},
 		trocaIA{Paragrafo: 99, Trecho: "Data", Novo: "x"},
 	)
+	alts, partes := r.alts, r.partes
 	if partes[parteDocumento] != docMolde || partes["word/styles.xml"] != estilosMolde {
 		t.Errorf("arquivo mudou com troca insegura:\n%s", partes[parteDocumento])
 	}
@@ -148,8 +164,7 @@ func TestTrocaInseguraViraConferirSemMudarOArquivo(t *testing.T) {
 			t.Errorf("troca insegura sem conferir: %+v", a)
 		}
 	}
-	_, _, ps, _ := abrirMolde(zipMolde(t, docMolde))
-	doc := documentoMolde(ps, alts)
+	doc := documentoMolde(r.ps, r.versao)
 	if got := doc.Content[2].Content[0].Text; got != "[CONFERIR: Célula]" {
 		t.Errorf("parágrafo da tabela na versão = %q", got)
 	}
@@ -178,11 +193,11 @@ func TestDocxCorrompidoNaoAbre(t *testing.T) {
 }
 
 func TestLerTrocas(t *testing.T) {
-	trocas, err := lerTrocas("```json\n{\"trocas\":[{\"paragrafo\":1,\"trecho\":\"a\",\"novo\":\"b\"}]}\n```")
+	trocas, err := lerTrocas("Seguem as trocas:\n```json\n{\"trocas\":[{\"paragrafo\":1,\"trecho\":\"a\",\"novo\":\"b\",\"motivo\":\"x\"}]}\n```\nPronto.")
 	if err != nil || len(trocas) != 1 || trocas[0].Novo != "b" {
 		t.Errorf("trocas = %+v, %v", trocas, err)
 	}
-	for _, ruim := range []string{"não é json", `{"trocas":[{"paragrafo":"1"}]}`, `{"outra":1}`} {
+	for _, ruim := range []string{"não é json", `{"trocas":[{"paragrafo":"1"}]}`, `{"outra":1}`, "{sem fim"} {
 		if _, err := lerTrocas(ruim); !errors.Is(err, motivoTrocasInvalidas) {
 			t.Errorf("%s: err = %v", ruim, err)
 		}
