@@ -68,7 +68,7 @@ function ConteudoDaAba({ aba, a }: { aba: Aba; a: AudienciaDetalhe }) {
   if (aba === "preparacao") return <Barema a={a} />;
   if (aba === "acordo") return <Acordo id={a.id} acordo={a.acordo} />;
   if (aba === "documentos") return <Documentos a={a} />;
-  if (aba === "ia") return <AnaliseEIa tipo={a.tipo} />;
+  if (aba === "ia") return <AnaliseEIa id={a.id} tipo={a.tipo} />;
   if (aba === "testemunhas") return <Testemunhas audienciaId={a.id} />;
   return <PosAudiencia id={a.id} pos={a.posAudiencia} />;
 }
