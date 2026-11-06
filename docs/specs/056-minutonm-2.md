@@ -440,11 +440,10 @@ A parte C foi dividida: **C1** = itens 15 e 16 e cenário 31 (texto colado e lin
 `multipart/form-data` com o arquivo, cada origem nova ganha a sua sub-rota JSON (mesmo resultado, contrato mais claro).
 `ArquivoMinuta` ganha `origem` (`pdf|texto|link`), `titulo` e `url`. Todas `x-agente: nao` (Thiago, 05/11).
 
-**Migration `0130_documentos_minuta_origem.sql`** (dono: `minutas`): `arquivos_minuta` ALTER `origem` text nulo CHECK
-(pdf|texto|link) — só nos `tipo = processo`, as linhas que já existem ficam `pdf` (UPDATE em lotes não precisa: DEFAULT
-constante 'pdf' com CHECK `tipo = 'processo' OR origem IS NULL` não serve às outras; então coluna nula + `UPDATE ... WHERE
-tipo = 'processo'` na própria migration, que a tabela é pequena), `titulo` text nulo (até 160), `url` text nulo (até
-2048); CHECKs `NOT VALID` + `VALIDATE`. Mesma unicidade de hoje (`sha256` do conteúdo por contato).
+**Migration `0130_documentos_minuta_origem.sql`** (dono: `minutas`): `arquivos_minuta` ALTER `origem` text nulo
+(CHECK: `origem IN ('pdf','texto','link')`, e não nula só quando `tipo = 'processo'`), `titulo` text nulo (até 160),
+`url` text nulo (até 2048); as linhas de `tipo = 'processo'` que já existem recebem `origem = 'pdf'` na própria
+migration; CHECKs `NOT VALID` + `VALIDATE`. Mesma unicidade de hoje (`sha256` do conteúdo por contato).
 
 **Regras que o back garante** (testes por cenário):
 - **Texto colado:** `titulo` e `texto` (1 a 600 mil caracteres, o teto de hoje; só espaços ou byte nulo → 422) viram um
