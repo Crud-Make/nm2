@@ -1256,7 +1256,7 @@ components:
       allOf:
         - { $ref: "#/components/schemas/Tarefa" }
         - type: object
-          required: [subtarefasDiretas, checklists, esperaPor, bloqueia, relacionadas, anexos, tempoEmStatus]
+          required: [subtarefasDiretas, checklists, esperaPor, bloqueia, relacionadas, anexos, tempoEmStatus, campos]
           properties:
             subtarefasDiretas: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/TarefaNaLista" } }
             checklists: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/Checklist" } }
@@ -1265,6 +1265,7 @@ components:
             relacionadas: { type: array, items: { $ref: "#/components/schemas/TarefaNaLista" } }
             anexos: { type: array, items: { $ref: "#/components/schemas/AnexoTarefa" }, description: "os da tarefa, sem os dos comentários" }
             tempoEmStatus: { type: array, items: { $ref: "#/components/schemas/TempoEmStatus" } }
+            campos: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/ValorCampo" }, description: "um por campo em vigor na lista da tarefa, na ordem da lista; os calculados vêm prontos (spec 055-C)" }
     ResultadoLote:
       type: object
       required: [itens]
@@ -1281,6 +1282,81 @@ components:
               erro: { type: string, enum: [nao_encontrada, invalido, conflito], description: "só quando ok é falso" }
               novaId: { type: string, format: uuid, description: "só no duplicar" }
     # Spec 055-B: fim do bloco.
+    # Spec 055-C (campos personalizados): início do bloco.
+    TipoCampo:
+      type: string
+      enum: [texto, texto_longo, numero, moeda, data, lista_suspensa, etiquetas, caixa, email, telefone, url, pessoas, arquivos, avaliacao, progresso, local, formula, relacao, votacao]
+      description: "tipos da 055-C (item 25); Botão vem com a 055-E e Preenchido por IA com a 055-L"
+    OpcaoCampo:
+      type: object
+      required: [id, nome, cor]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: "ausente ao criar a opção: o servidor gera; mandar o id mantém a opção (os valores que a usam ficam)" }
+        nome: { type: string, minLength: 1, maxLength: 60 }
+        cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+    ConfigCampo:
+      type: object
+      description: "config por tipo (spec 055-C, tabela de tipos); propriedade que não é do tipo = 422"
+      additionalProperties: false
+      properties:
+        casas: { type: integer, minimum: 0, maximum: 8, description: "numero" }
+        moeda: { type: string, pattern: "^[A-Z]{3}$", default: BRL, description: "moeda" }
+        opcoes: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/OpcaoCampo" }, description: "lista_suspensa e etiquetas; opção que sai limpa os valores que a usavam" }
+        varias: { type: boolean, default: false, description: "pessoas: mais de uma" }
+        maximo: { type: integer, minimum: 1, maximum: 5, default: 5, description: "avaliacao" }
+        modo: { type: string, enum: [manual, subtarefas, checklist], default: manual, description: "progresso; fora do manual é calculado" }
+        expressao: { type: string, minLength: 1, maxLength: 500, description: "formula: números, + - * /, parênteses e {<id do campo>} de numero, moeda, avaliacao ou progresso" }
+        listaId: { type: string, format: uuid, description: "relacao: só tarefas desta lista" }
+    DonoCampo:
+      type: object
+      required: [tipo]
+      additionalProperties: false
+      description: "onde o campo nasce (item 24): escritorio aparece só onde foi acrescentado; espaco, pasta e lista valem para baixo"
+      properties:
+        tipo: { type: string, enum: [escritorio, espaco, pasta, lista] }
+        id: { type: string, format: uuid, description: "obrigatório fora de escritorio" }
+    CampoPersonalizado:
+      type: object
+      required: [id, nome, tipo, config, obrigatorio, dono]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        tipo: { $ref: "#/components/schemas/TipoCampo" }
+        config: { $ref: "#/components/schemas/ConfigCampo" }
+        descricao: { type: string }
+        obrigatorio: { type: boolean, description: "criar tarefa onde o campo vale sem o valor = 422 (item 26)" }
+        dono: { $ref: "#/components/schemas/DonoCampo" }
+        apagadoEm: { type: string, format: date-time, description: "na lixeira: some das listas e da ficha, guarda os valores" }
+        usos:
+          type: object
+          description: "só no gerenciador central (GET /v1/clicknm/campos)"
+          required: [listas, valores]
+          properties:
+            listas: { type: integer, description: "listas onde o campo foi acrescentado" }
+            valores: { type: integer, description: "tarefas com valor" }
+    CampoEmVigor:
+      description: "campo que vale numa lista, com a origem (spec 055-C)"
+      allOf:
+        - { $ref: "#/components/schemas/CampoPersonalizado" }
+        - type: object
+          required: [origem]
+          properties:
+            origem: { type: string, enum: [espaco, pasta, lista, adicionado], description: "adicionado = acrescentado à lista (Adicionar existente); só esse pode ser tirado da lista" }
+    ValorCampo:
+      type: object
+      required: [campoId, valor, calculado]
+      properties:
+        campoId: { type: string, format: uuid }
+        valor:
+          description: >-
+            JSON conforme o tipo (spec 055-C): texto/texto_longo/email/telefone/url = string; numero = número;
+            moeda = inteiro em centavos; data = {data, comHora}; lista_suspensa = id da opção; etiquetas = ids de opção;
+            caixa = bool; pessoas = ids de usuários; arquivos = ids de anexos da tarefa; avaliacao e progresso = inteiro;
+            local = {endereco, lat?, lng?}; relacao = ids de tarefas; formula = número ou null; votacao = ids de quem votou.
+            null = sem valor.
+        calculado: { type: boolean, description: "formula, progresso fora do manual e votacao: não aceitam PUT" }
+    # Spec 055-C: fim do bloco.
     # Spec 038-E (Recebimentos): benefício do INSS (administrativo) e RPV/precatório (judicial), em centavos.
     MetaFinanceira:
       type: object
@@ -7972,6 +8048,17 @@ paths:
                 estimativaMin: { type: integer, minimum: 1, maximum: 100000 }
                 pontos: { type: integer, minimum: 0, maximum: 1000 }
                 recorrencia: { $ref: "#/components/schemas/RecorrenciaTarefa" }
+                campos:
+                  type: array
+                  maxItems: 500
+                  description: "valores dos campos em vigor na lista (spec 055-C); faltar obrigatório = 422 com `faltam`"
+                  items:
+                    type: object
+                    required: [campoId, valor]
+                    additionalProperties: false
+                    properties:
+                      campoId: { type: string, format: uuid }
+                      valor: { description: "JSON do tipo (ValorCampo)" }
       responses:
         "201":
           description: Criada (ou a já criada com esta chave)
@@ -7982,7 +8069,17 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { description: "Responsável, cliente, processo, audiência, movimentação, contato ou testemunha fora do escritório; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "413": { $ref: "#/components/responses/Problema" }
-        "422": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: "Dado inválido; num campo personalizado, `campoId` diz qual; campos obrigatórios da lista sem valor vêm em `faltam` (spec 055-C)"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Problema" }
+                  - type: object
+                    properties:
+                      campoId: { type: string, format: uuid }
+                      faltam: { type: array, items: { type: string, format: uuid } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/tarefas/{id}:
     parameters:
@@ -8050,7 +8147,7 @@ paths:
                 arquivada: { type: boolean }
       responses:
         "200":
-          description: Tarefa atualizada; responsável novo publica tarefa.atribuida.v1
+          description: "Tarefa atualizada; publica tarefa.atualizada.v1 (tarefaId; os campos mudados vão no histórico) e, com responsável novo, tarefa.atribuida.v1"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Tarefa" }
@@ -8096,7 +8193,7 @@ paths:
             schema: { type: object, required: [status], additionalProperties: false, properties: { status: { $ref: "#/components/schemas/StatusTarefa" } } }
       responses:
         "200":
-          description: Status mudado (repetir o mesmo status devolve a tarefa sem mudar)
+          description: "Status mudado (repetir o mesmo status devolve a tarefa sem mudar); fechar publica tarefa.desbloqueada.v1 (tarefaId) para cada tarefa que só esperava por esta"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Tarefa" }
@@ -13972,7 +14069,7 @@ paths:
                 posicao: { $ref: "#/components/schemas/PosicaoClickNM", description: "ordem manual dentro do status (spec 055, item 19); ausente = fim" }
       responses:
         "200":
-          description: Tarefa no lugar novo
+          description: "Tarefa no lugar novo; fechar publica tarefa.desbloqueada.v1 (tarefaId) para cada tarefa que só esperava por esta"
           content: { application/json: { schema: { $ref: "#/components/schemas/TarefaNaLista" } } }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
@@ -14501,6 +14598,329 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 055-C (campos personalizados): início do bloco de rotas.
+  /v1/clicknm/campos:
+    get:
+      operationId: listarCamposPersonalizados
+      summary: "Gerenciador central: todos os campos do escritório com os usos (spec 055, item 24)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0, lista-max: 1000 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório (A DEFINIR 5: quem configura é o gestor); esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: apagados, in: query, description: "true = só os da lixeira", schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: Até 1000, por nome
+          content: { application/json: { schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 1000, items: { $ref: "#/components/schemas/CampoPersonalizado" } } } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarCampoPersonalizado
+      summary: "Cria o campo num nível; nome repetido no mesmo dono = 409; config fora do tipo ou fórmula inválida = 422 (spec 055, itens 24 a 26)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 32768 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório (A DEFINIR 5: quem configura é o gestor); esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, tipo, dono]
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 100 }
+                tipo: { $ref: "#/components/schemas/TipoCampo" }
+                config: { $ref: "#/components/schemas/ConfigCampo" }
+                descricao: { type: string, maxLength: 500 }
+                obrigatorio: { type: boolean, default: false }
+                dono: { $ref: "#/components/schemas/DonoCampo" }
+      responses:
+        "201":
+          description: Campo criado (ou o já criado com esta chave)
+          content: { application/json: { schema: { $ref: "#/components/schemas/CampoPersonalizado" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Espaço, pasta ou lista do dono fora do escritório ou privado sem acesso", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/campos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarCampoPersonalizado
+      summary: "Edita nome, config, descrição ou obrigatório; o tipo e o dono não mudam; opção que sai limpa os valores que a usavam (spec 055-C)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 32768 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório (A DEFINIR 5: quem configura é o gestor); esperar o agente da equipe (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 100 }
+                config: { $ref: "#/components/schemas/ConfigCampo" }
+                descricao: { type: [string, "null"], maxLength: 500 }
+                obrigatorio: { type: boolean }
+      responses:
+        "200":
+          description: Campo
+          content: { application/json: { schema: { $ref: "#/components/schemas/CampoPersonalizado" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarCampoPersonalizado
+      summary: "Põe o campo na lixeira; com valores pede confirmar=true, senão 409 com a contagem (spec 055, item 27)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o agente nunca apaga campo (spec 055, Agente integrado); esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: confirmar, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "204": { description: Na lixeira (repetir no que já está na lixeira também é 204) }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "O campo tem valores e não veio confirmar=true: `valores` traz quantas tarefas"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Problema" }
+                  - { type: object, required: [valores], properties: { valores: { type: integer } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/campos/{id}/restaurar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: restaurarCampoPersonalizado
+      summary: "Tira da lixeira, com os valores; nome que já voltou a existir no dono = 409 (spec 055, item 27)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório (A DEFINIR 5: quem configura é o gestor); esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Campo restaurado (restaurar o que não está na lixeira devolve o campo sem mudar)
+          content: { application/json: { schema: { $ref: "#/components/schemas/CampoPersonalizado" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/listas/{id}/campos:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarCamposDaLista
+      summary: "Campos em vigor na lista, com a origem: espaço, pasta, a própria lista e os acrescentados (spec 055, item 24)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 500 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: esperar o agente da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "200":
+          description: Até 500, na ordem
+          content: { application/json: { schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/CampoEmVigor" } } } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/listas/{id}/campos/{campoId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: campoId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: acrescentarCampoNaLista
+      summary: "Adicionar existente: põe o campo na lista; já em vigor nela devolve o mesmo (spec 055, item 24)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório (A DEFINIR 5: quem configura é o gestor); esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Campo em vigor na lista
+          content: { application/json: { schema: { $ref: "#/components/schemas/CampoEmVigor" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: tirarCampoDaLista
+      summary: "Tira da lista o campo acrescentado; campo herdado = 422; os valores ficam guardados (spec 055, item 24)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório (A DEFINIR 5: quem configura é o gestor); esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "204": { description: Tirado (ou já não estava acrescentado) }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/campos/{campoId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: campoId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: preencherCampoTarefa
+      summary: "Grava o valor do campo na tarefa; conferido pelo tipo, com histórico; publica tarefa.atualizada.v1 (spec 055, itens 25 e 27, cenário 71)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 262144 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: esperar o agente da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055); a ferramenta preencher_campo vem com a 055-L"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [valor]
+              additionalProperties: false
+              properties:
+                valor: { description: "JSON do tipo (ValorCampo); null limpa" }
+      responses:
+        "200":
+          description: Valor gravado (o mesmo valor devolve sem gravar histórico)
+          content: { application/json: { schema: { $ref: "#/components/schemas/ValorCampo" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Tarefa ou campo fora do escritório, privado sem acesso, ou campo que não vale na lista da tarefa", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: "Valor inválido para o tipo, ou campo calculado: `campoId` diz qual"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Problema" }
+                  - { type: object, properties: { campoId: { type: string, format: uuid } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: limparCampoTarefa
+      summary: "Limpa o valor (como PUT com null); campo obrigatório pode ficar vazio depois de criada (spec 055-C)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: esperar o agente da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "204": { description: Limpo (ou já estava vazio) }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/campos/{campoId}/voto:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: campoId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: votarCampoTarefa
+      summary: "Vota no campo de votação (um voto por pessoa; repetir não muda) (spec 055, item 25)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o voto é da pessoa; esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Votos atuais
+          content: { application/json: { schema: { $ref: "#/components/schemas/ValorCampo" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "422": { description: "O campo não é de votação", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: tirarVotoCampoTarefa
+      summary: "Tira o próprio voto (sem voto também é 200) (spec 055, item 25)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o voto é da pessoa; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Votos atuais
+          content: { application/json: { schema: { $ref: "#/components/schemas/ValorCampo" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 055-C: fim do bloco de rotas.
   /v1/funil:
     get:
       operationId: verQuadroFunil

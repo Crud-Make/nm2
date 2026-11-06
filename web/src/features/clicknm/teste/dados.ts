@@ -87,6 +87,7 @@ export function ficha(extra?: Partial<TarefaCompleta>): TarefaCompleta {
     relacionadas: [],
     anexos: [],
     tempoEmStatus: [],
+    campos: [],
     ...extra,
   };
 }
