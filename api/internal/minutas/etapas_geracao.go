@@ -147,12 +147,15 @@ func usuario(texto string) []ia.Mensagem {
 	return []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: texto}}
 }
 
-// orientacoes junta habilidades, orientação do modelo e trechos do estilo do advogado, já tarjados com os nomes de
-// terceiros (tarjarTodos).
+// orientacoes junta habilidades, orientação do modelo, o perfil de escrita e os trechos do estilo do advogado, já
+// tarjados com os nomes de terceiros (tarjarTodos).
 func orientacoes(in insumos) string {
 	var b strings.Builder
 	secao(&b, "Orientações do escritório", strings.Join(in.orientacoes, "\n"))
-	if in.estilo == EstiloProprio {
+	if in.estilo == EstiloPerfil {
+		secao(&b, "Perfil de escrita", in.perfil)
+	}
+	if in.estilo != EstiloNeutro {
 		secao(&b, "Peças do advogado: siga o vocabulário e a forma delas, não o conteúdo", strings.Join(in.trechosEstilo, "\n\n---\n\n"))
 	}
 	return b.String()

@@ -121,6 +121,9 @@ func (b brutos) tarjar(sigilosa bool, nome string) (contextoGeracao, error) {
 	if c.insumos.trechosEstilo, err = tarjarTodos(anon, b.in.trechosEstilo, "as peças de estilo"); err != nil {
 		return contextoGeracao{}, err
 	}
+	if c.insumos.perfil, err = anon.tarjarComPessoas(b.in.perfil, "o perfil de escrita"); err != nil {
+		return contextoGeracao{}, motivoFalha(err.Error())
+	}
 	return c, nil
 }
 

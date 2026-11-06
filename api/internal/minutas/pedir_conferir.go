@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/contato"
@@ -80,4 +81,33 @@ func (m *Modulo) agendar(ctx context.Context, tx pgx.Tx, tenant, minuta pgtype.U
 		return fmt.Errorf("agendar geração: %w", err)
 	}
 	return nil
+}
+
+// constraintPerfilMinuta é a FK de minutas para perfis_escrita (migration 0128).
+const constraintPerfilMinuta = "minutas_perfil_fk"
+
+// conferirPerfil barra o perfil de outra pessoa ou de outro tenant (404) e devolve o nome para o "Veio de".
+func (m *Modulo) conferirPerfil(ctx context.Context, p Pedido) (string, error) {
+	if !p.PerfilID.Valid {
+		return "", nil
+	}
+	if !p.CriadaPor.Valid {
+		return "", ErrPerfilNaoEncontrado // o perfil é de um advogado; o agente não tem
+	}
+	r, err := db.New(m.pool).AcharPerfilEscrita(ctx, db.AcharPerfilEscritaParams{TenantID: p.TenantID, ID: p.PerfilID, DonoID: p.CriadaPor})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrPerfilNaoEncontrado
+	}
+	if err != nil {
+		return "", fmt.Errorf("achar perfil: %w", err)
+	}
+	return r.Nome, nil
+}
+
+// erroDaMinuta traduz o perfil apagado entre a conferência e o INSERT em ErrPerfilNaoEncontrado.
+func erroDaMinuta(err error) error {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == constraintPerfilMinuta {
+		return ErrPerfilNaoEncontrado
+	}
+	return fmt.Errorf("criar minuta: %w", err)
 }

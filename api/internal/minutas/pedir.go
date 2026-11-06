@@ -53,6 +53,7 @@ type Pedido struct {
 	Planejamento string
 	Modo         string
 	OrigemID     pgtype.UUID
+	PerfilID     pgtype.UUID // só minuta ou análise, do próprio advogado (spec 056, item 11)
 }
 
 // Pedir grava a minuta e, na mesma transação, agenda a geração (minuta, análise) ou abre a conversa (chat); a mesma
@@ -67,16 +68,20 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 	if err != nil {
 		return Minuta{}, err
 	}
+	perfilNome, err := m.conferirPerfil(ctx, p)
+	if err != nil {
+		return Minuta{}, err
+	}
 	criada, err := m.gravarPedido(ctx, p)
 	if err != nil {
 		return Minuta{}, err
 	}
 	if criada.Criada {
 		slog.InfoContext(ctx, "minuta.pedida", "tenant_id", p.TenantID.String(), "minuta_id", criada.ID.String(), "modo", modo,
-			"documentos", len(p.DocumentoIDs), "com_modelo", p.ModeloID.Valid, "com_origem", p.OrigemID.Valid, "pelo_agente", !p.CriadaPor.Valid)
+			"documentos", len(p.DocumentoIDs), "com_modelo", p.ModeloID.Valid, "com_origem", p.OrigemID.Valid, "com_perfil", p.PerfilID.Valid, "pelo_agente", !p.CriadaPor.Valid)
 	}
 	saida := deDB(daCriada(criada))
-	saida.ContatoNome = nome
+	saida.ContatoNome, saida.PerfilNome = nome, perfilNome
 	return saida, nil
 }
 
@@ -88,13 +93,13 @@ func (m *Modulo) gravarPedido(ctx context.Context, p Pedido) (db.CriarMinutaRow,
 		criada, err = db.New(tx).CriarMinuta(ctx, db.CriarMinutaParams{
 			TenantID: p.TenantID, ContatoID: p.ContatoID, ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao,
 			DocumentoIds: p.DocumentoIDs, ChaveIdempotencia: p.Chave, CriadaPor: p.CriadaPor, Sigilosa: p.Sigilosa,
-			Esforco: p.Esforco, Tamanho: p.Tamanho, Planejamento: p.Planejamento, Modo: p.Modo, OrigemID: p.OrigemID,
+			Esforco: p.Esforco, Tamanho: p.Tamanho, Planejamento: p.Planejamento, Modo: p.Modo, OrigemID: p.OrigemID, PerfilID: p.PerfilID,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrDocumentoSumiu
 		}
 		if err != nil {
-			return fmt.Errorf("criar minuta: %w", err)
+			return erroDaMinuta(err)
 		}
 		if !criada.Criada {
 			return nil
@@ -126,7 +131,7 @@ func daCriada(r db.CriarMinutaRow) db.Minuta {
 		ChaveIdempotencia: r.ChaveIdempotencia, VersaoAtual: r.VersaoAtual, TokensEntrada: r.TokensEntrada,
 		TokensSaida: r.TokensSaida, CustoCentavos: r.CustoCentavos, CriadaPor: r.CriadaPor, CriadaEm: r.CriadaEm,
 		AtualizadaEm: r.AtualizadaEm, Sigilosa: r.Sigilosa, Esforco: r.Esforco, Tamanho: r.Tamanho, Planejamento: r.Planejamento,
-		Modo: r.Modo, OrigemID: r.OrigemID,
+		Modo: r.Modo, OrigemID: r.OrigemID, PerfilID: r.PerfilID,
 		Roteiro: r.Roteiro, RoteiroVersao: r.RoteiroVersao, RoteiroAprovadoEm: r.RoteiroAprovadoEm,
 	}
 }
