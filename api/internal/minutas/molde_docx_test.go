@@ -118,7 +118,16 @@ func TestTrocaDentroDeUmRunMudaSoOTrecho(t *testing.T) {
 func TestTrocaQueAtravessaRunsGuardaAFormatacaoDoPrimeiro(t *testing.T) {
 	_, partes := moldar(t, trocaIA{Paragrafo: 1, Trecho: "Autor: Fulano", Novo: "Requerente: Beltrano"})
 	quero := strings.NewReplacer(`<w:t xml:space="preserve">Autor: </w:t>`, `<w:t xml:space="preserve">Requerente: Beltrano</w:t>`,
-		`<w:t>Fulano de Tal</w:t>`, `<w:t> de Tal</w:t>`).Replace(docMolde)
+		`<w:t>Fulano de Tal</w:t>`, `<w:t xml:space="preserve"> de Tal</w:t>`).Replace(docMolde)
+	if partes[parteDocumento] != quero {
+		t.Errorf("document.xml =\n%s\nquero\n%s", partes[parteDocumento], quero)
+	}
+}
+
+func TestEspacoNaPontaGanhaPreserve(t *testing.T) {
+	_, partes := moldar(t, trocaIA{Paragrafo: 1, Trecho: "Fulano de Tal", Novo: "Beltrano "}, trocaIA{Paragrafo: 4, Trecho: "Data: ", Novo: " "})
+	quero := strings.NewReplacer(`<w:t>Fulano de Tal</w:t>`, `<w:t xml:space="preserve">Beltrano </w:t>`,
+		`<w:t>Data: 01/01/2020</w:t>`, `<w:t xml:space="preserve"> 01/01/2020</w:t>`).Replace(docMolde)
 	if partes[parteDocumento] != quero {
 		t.Errorf("document.xml =\n%s\nquero\n%s", partes[parteDocumento], quero)
 	}

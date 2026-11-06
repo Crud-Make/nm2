@@ -15,9 +15,11 @@ var errDocxNaoAbre = errors.New("o modelo .docx não abre")
 
 const parteDocumento = "word/document.xml"
 
-// textoW é um w:t do document.xml: onde o conteúdo dele fica nos bytes ([ini, fim)) e o texto já decodificado.
+// textoW é um w:t do document.xml: onde o conteúdo fica nos bytes ([ini, fim)), se a tag guarda os espaços das pontas
+// (preserva) e o texto já decodificado.
 type textoW struct {
 	ini, fim int
+	preserva bool
 	texto    string
 	mudou    bool
 }
@@ -63,7 +65,7 @@ func lerParagrafosMolde(doc []byte) ([]*paragrafoMolde, error) {
 		switch t := tok.(type) {
 		case xml.StartElement:
 			l.abertos++
-			l.abrir(t.Name.Local, int(dec.InputOffset()))
+			l.abrir(t, int(dec.InputOffset()))
 		case xml.EndElement:
 			l.abertos--
 			l.fechar(t.Name.Local, antes)
@@ -75,8 +77,8 @@ func lerParagrafosMolde(doc []byte) ([]*paragrafoMolde, error) {
 	}
 }
 
-func (l *leitorMolde) abrir(nome string, depois int) {
-	switch nome {
+func (l *leitorMolde) abrir(e xml.StartElement, depois int) {
+	switch e.Name.Local {
 	case "p":
 		p := &paragrafoMolde{numero: len(l.todos) + 1, travado: l.tabela > 0 || l.caixa > 0}
 		l.pilha = append(l.pilha, p)
@@ -90,7 +92,7 @@ func (l *leitorMolde) abrir(nome string, depois int) {
 		l.travarPilha()
 	case "t":
 		if len(l.pilha) > 0 {
-			l.atual = &textoW{ini: depois, fim: depois}
+			l.atual = &textoW{ini: depois, fim: depois, preserva: preservaEspacos(e)}
 			topo := l.pilha[len(l.pilha)-1]
 			topo.ts = append(topo.ts, l.atual)
 		}
@@ -156,13 +158,28 @@ func escreverMolde(doc []byte, ps []*paragrafoMolde) []byte {
 			if !t.mudou {
 				continue
 			}
-			out.Write(doc[pos:t.ini])
+			if t.preserva || strings.TrimSpace(t.texto) == t.texto {
+				out.Write(doc[pos:t.ini])
+			} else {
+				out.Write(doc[pos : t.ini-1]) // a tag de abertura sem o ">": o Word comeria o espaço da ponta
+				out.WriteString(` xml:space="preserve">`)
+			}
 			_ = xml.EscapeText(&out, []byte(t.texto)) // bytes.Buffer nunca falha ao escrever
 			pos = t.fim
 		}
 	}
 	out.Write(doc[pos:])
 	return out.Bytes()
+}
+
+// preservaEspacos diz se o w:t já tem xml:space="preserve".
+func preservaEspacos(e xml.StartElement) bool {
+	for _, a := range e.Attr {
+		if a.Name.Space == "xml" && a.Name.Local == "space" && a.Value == "preserve" {
+			return true
+		}
+	}
+	return false
 }
 
 // abrirMolde lê o document.xml do .docx; zip ou XML que não abre é errDocxNaoAbre.
