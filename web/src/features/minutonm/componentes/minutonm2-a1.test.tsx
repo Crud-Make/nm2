@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { Minuta } from "../api/minutas";
 import type { Roteiro } from "../api/roteiro";
+import { PassoGeracao } from "./passo-geracao";
 import { PedirMinuta } from "./pedir-minuta";
 import { TelaDoRoteiro } from "./tela-do-roteiro";
 
@@ -165,5 +166,26 @@ describe("TelaDoRoteiro", () => {
     montar(<TelaDoRoteiro minutaId={ID} />);
     fireEvent.click(await screen.findByRole("button", { name: "Aprovar e escrever" }));
     await waitFor(() => expect(corpo).toEqual({ versao: 4 }));
+  });
+});
+
+describe("roteiro aprovado em outra aba", () => {
+  it("409 de roteiro já aprovado em outra aba relê a minuta e volta à geração", async () => {
+    let leituras = 0;
+    servidor.use(
+      http.get("*/v1/minutas/:id", () => {
+        leituras += 1;
+        const estado = leituras === 1 ? ("aguardando_roteiro" as const) : ("gerando" as const);
+        return HttpResponse.json(minuta({ estado, etapa: "redacao" }));
+      }),
+      http.get("*/v1/minutas/:id/roteiro", () => HttpResponse.json(roteiro(2, ["Fatos"]))),
+      http.post("*/v1/minutas/:id/roteiro/aprovar", () =>
+        HttpResponse.json({ status: 409, title: "estado" }, { status: 409 }),
+      ),
+    );
+    montar(<PassoGeracao minutaId={ID} aoAbrir={() => {}} aoPedirOutra={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Aprovar e escrever" }));
+    expect(await screen.findByText(/Redigindo a peça/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Aprovar e escrever" })).toBeNull();
   });
 });

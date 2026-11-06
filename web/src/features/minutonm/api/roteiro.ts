@@ -59,3 +59,15 @@ export function useAprovarRoteiro(minutaId: string) {
     },
   });
 }
+
+// 409: o roteiro mudou ou a minuta já saiu de aguardando_roteiro (aprovada em outra aba);
+// relê o roteiro e a minuta (aqui e no editor) para a tela seguir o estado real
+export function useRecarregarRoteiro(minutaId: string) {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all(
+      [chaveDoRoteiro(minutaId), chaves.minuta(minutaId), ["minutas", minutaId]].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
+    );
+}

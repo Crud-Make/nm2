@@ -6,6 +6,7 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import {
   useAprovarRoteiro,
+  useRecarregarRoteiro,
   useRoteiro,
   useSalvarRoteiro,
   type ItemDoRoteiro,
@@ -15,10 +16,21 @@ import { ListaDoRoteiro } from "./lista-do-roteiro";
 
 const MUDOU = "O roteiro mudou, recarregamos. Confira e salve de novo.";
 
+// 409 (outra aba editou ou aprovou): avisa e relê roteiro e minuta
+function useAvisoDeMudanca(minutaId: string) {
+  const recarregar = useRecarregarRoteiro(minutaId);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const aoMudarVersao = () => {
+    setAviso(MUDOU);
+    void recarregar();
+  };
+  return { aviso, aoMudarVersao };
+}
+
 // geração Planejada: a pessoa ajusta o roteiro e aprova; aprovado, a geração segue (spec 056, item 9)
 export function TelaDoRoteiro({ minutaId }: { minutaId: string }) {
   const consulta = useRoteiro(minutaId);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const { aviso, aoMudarVersao } = useAvisoDeMudanca(minutaId);
   if (consulta.isPending) {
     return (
       <Carregando rotulo="Lendo o roteiro">
@@ -48,10 +60,7 @@ export function TelaDoRoteiro({ minutaId }: { minutaId: string }) {
         key={consulta.data.versao}
         minutaId={minutaId}
         roteiro={consulta.data}
-        aoMudarVersao={() => {
-          setAviso(MUDOU);
-          void consulta.refetch();
-        }}
+        aoMudarVersao={aoMudarVersao}
       />
     </section>
   );
