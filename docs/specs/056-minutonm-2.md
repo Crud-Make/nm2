@@ -389,3 +389,43 @@ perfil e a escolha das peças de exemplo entre as de "Meu estilo" (enviar peça 
 3 a 10 peças → a proposta preenche o formulário para ajustar e salvar. Na caixa de pedir minuta/análise, o seletor
 **Perfil** ("Sem perfil" padrão); no chat não aparece. O "Veio de" mostra "Perfil: <nome>". Vazio: "Nenhum perfil ainda"
 com a ação de criar.
+
+## 056-B2 — contrato e dados fixados (orquestradora, 05/11/2026)
+
+Itens 13 e 14 (aderência ao modelo). Padrão proposto dentro do aprovado; sem dependência nova (o .docx já é lido e
+escrito só com a stdlib, `archive/zip` + `encoding/xml`, decisão 011).
+
+**Rotas** (contrato): `POST /v1/minutas` ganha `aderencia` (`flexivel|rigoroso|molde`, padrão `rigoroso`); `Minuta`
+ganha `aderencia` e, no `GET /v1/minutas/{id}`, `alteracoesMolde` (schema `AlteracaoMolde`). Nenhuma rota nova; o
+`GET /v1/minutas/{id}/docx` muda de comportamento no Molde (abaixo). Lote não muda (segue rigoroso).
+
+**Migration `0129_minutas_aderencia.sql`** (dono: `minutas`): `minutas` ALTER `aderencia` text NOT NULL DEFAULT
+'rigoroso' CHECK (flexivel|rigoroso|molde) e `molde_alteracoes jsonb` nulo (lista de alterações); CHECK `NOT VALID` +
+`VALIDATE`, como a 0127.
+
+**Regras que o back garante** (testes por cenário):
+- **Quando vale:** só no modo minuta; chat ou análise com aderência diferente de `rigoroso` → 422. `molde` exige
+  `modeloId` com arquivo .docx (PDF → 422 "o Molde precisa do modelo em .docx", item 14) e `planejamento` instantânea
+  (planejada → 422).
+- **Rigoroso:** igual a hoje (a estrutura segue o modelo). **Flexível:** a etapa de estrutura recebe o modelo como
+  referência de estilo e monta a estrutura a partir do caso e do pedido.
+- **Molde:** fatos → **trocas**: a IA recebe os parágrafos do corpo do .docx do modelo, numerados e tarjados (fora das
+  tabelas; parágrafo de tabela, campo ou caixa de texto vai marcado "não alterar"), e devolve em JSON só as trocas
+  necessárias (`paragrafo`, `trecho` original, `novo`) para o caso (partes, fatos, valores, datas, pedidos). O back
+  restaura a tarja no `novo` e aplica cada troca no XML: o trecho achado dentro de um parágrafo troca o texto dos `w:t`
+  que ele ocupa — o primeiro recebe o texto novo com a formatação dele, os seguintes perdem só o pedaço do trecho —, e o
+  resto do arquivo fica byte a byte igual. Troca que não dá para aplicar com segurança (trecho não achado, parágrafo de
+  tabela/campo, número fora do corpo) não muda o arquivo e entra com `conferir = true` e o trecho original marcado
+  `[CONFERIR]` na versão. O resultado grava a **versão 1** (TipTap com o texto do documento novo, para ver e buscar) e a
+  lista em `molde_alteracoes`; `estado`, aviso e eventos como a minuta de hoje.
+- **.docx do Molde:** enquanto `versaoAtual = 1`, o `GET .../docx` reabre o .docx do modelo e reaplica as trocas
+  guardadas (mesmo resultado, a formatação do modelo intacta, sem timbrado por cima). Depois que o advogado salva uma
+  versão no editor (`versaoAtual > 1`), o .docx sai pelo caminho de hoje (timbrado, sem a formatação do modelo). Modelo
+  desativado não impede: o arquivo continua guardado.
+- `.docx` que não abre (zip ou XML corrompido) → a geração falha com "o modelo .docx não abre" (cenário 34).
+
+**Front (B2):** no passo **Modelo**, a escolha **Aderência**: Flexível ("o modelo é só referência de estilo"),
+Rigoroso (padrão, "segue a estrutura do modelo") e Molde ("muda só o necessário e mantém a formatação do .docx"; só com
+modelo .docx, e aí some a Planejada); sem modelo, a escolha não aparece. Minuta Molde abre no editor com o painel
+**O que mudou** (parágrafo, antes → depois; "conferir" em destaque) e, ao editar, o aviso "salvar no editor tira a
+formatação do modelo do .docx". O "Veio de" mostra a aderência.
