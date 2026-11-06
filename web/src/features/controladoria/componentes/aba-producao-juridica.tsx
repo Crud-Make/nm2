@@ -6,6 +6,7 @@ import { dataCurta } from "./formatos";
 
 const ESTADO: Record<Minuta["estado"], { rotulo: string; classe: string }> = {
   gerando: { rotulo: "Gerando", classe: "text-muted-foreground" },
+  aguardando_roteiro: { rotulo: "Aguardando roteiro", classe: "text-muted-foreground" },
   pronta: { rotulo: "Pronta", classe: "text-foreground" },
   falhou: { rotulo: "Falhou", classe: "text-destructive" },
   descartada: { rotulo: "Descartada", classe: "text-muted-foreground line-through" },

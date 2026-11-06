@@ -13,9 +13,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
 )
 
-// EventoPedida sai quando a minuta nasce (não na repetição da chave); só ids, nunca o texto.
-const EventoPedida = "minuta.pedida.v1"
-
 // Limites do pedido, como no contrato.
 const (
 	maxTitulo     = 160
@@ -50,12 +47,16 @@ type Pedido struct {
 	Chave        pgtype.UUID
 	CriadaPor    pgtype.UUID
 	Sigilosa     bool // a query também a liga sozinha quando algum documento é sigiloso
+	Esforco      string
+	Tamanho      string
+	Planejamento string
 }
 
 // Pedir grava a minuta em gerando e agenda o job na mesma transação; a mesma chave devolve a minuta que já existe.
 func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
-	if err := validarPedido(p); err != nil {
-		return Minuta{}, err
+	o := opcoes{esforco: p.Esforco, tamanho: p.Tamanho, planejamento: p.Planejamento}.comPadroes()
+	if err := validarPedido(p); err != nil || !o.validas() {
+		return Minuta{}, ErrPedidoInvalido
 	}
 	nome, err := m.conferirPedido(ctx, p)
 	if err != nil {
@@ -66,6 +67,7 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 		criada, err = db.New(tx).CriarMinuta(ctx, db.CriarMinutaParams{
 			TenantID: p.TenantID, ContatoID: p.ContatoID, ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao,
 			DocumentoIds: p.DocumentoIDs, ChaveIdempotencia: p.Chave, CriadaPor: p.CriadaPor, Sigilosa: p.Sigilosa,
+			Esforco: o.esforco, Tamanho: o.tamanho, Planejamento: o.planejamento,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrDocumentoSumiu
@@ -76,13 +78,16 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 		if !criada.Criada {
 			return nil
 		}
-		return m.agendar(ctx, tx, p.TenantID, criada.ID)
+		if err := m.agendar(ctx, tx, p.TenantID, criada.ID); err != nil {
+			return err
+		}
+		return publicar(ctx, tx, p.TenantID, EventoPedida, criada.ID.String(), daMinuta(criada.ID, p.ContatoID))
 	})
 	if err != nil {
 		return Minuta{}, err
 	}
 	if criada.Criada {
-		slog.InfoContext(ctx, EventoPedida, "tenant_id", p.TenantID.String(), "minuta_id", criada.ID.String(),
+		slog.InfoContext(ctx, string(EventoPedida), "tenant_id", p.TenantID.String(), "minuta_id", criada.ID.String(),
 			"documentos", len(p.DocumentoIDs), "com_modelo", p.ModeloID.Valid, "pelo_agente", !p.CriadaPor.Valid)
 	}
 	saida := deDB(daCriada(criada))
@@ -97,7 +102,8 @@ func daCriada(r db.CriarMinutaRow) db.Minuta {
 		Instrucao: r.Instrucao, DocumentoIds: r.DocumentoIds, Estado: r.Estado, MotivoFalha: r.MotivoFalha,
 		ChaveIdempotencia: r.ChaveIdempotencia, VersaoAtual: r.VersaoAtual, TokensEntrada: r.TokensEntrada,
 		TokensSaida: r.TokensSaida, CustoCentavos: r.CustoCentavos, CriadaPor: r.CriadaPor, CriadaEm: r.CriadaEm,
-		AtualizadaEm: r.AtualizadaEm, Sigilosa: r.Sigilosa,
+		AtualizadaEm: r.AtualizadaEm, Sigilosa: r.Sigilosa, Esforco: r.Esforco, Tamanho: r.Tamanho, Planejamento: r.Planejamento,
+		Roteiro: r.Roteiro, RoteiroVersao: r.RoteiroVersao, RoteiroAprovadoEm: r.RoteiroAprovadoEm,
 	}
 }
 

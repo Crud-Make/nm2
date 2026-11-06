@@ -1,0 +1,469 @@
+# 055 — ClickNM: gestão das tarefas da equipe do escritório
+
+- **Status:** aprovada pelo Thiago em 05/11/2026 ("aprovado"), com as propostas dos A DEFINIR
+- **Base:** spec 045 (módulo `tarefa`, agentes de Tarefas e de Processos), 018 (automações), 043 (barramento),
+  013 (Central de avisos), 040 (equipe), 051 (agenda e expediente), 023 (teto de gasto da IA); decisões 001 (outbox e
+  SSE), 003 (idempotência e consistência), 007 (`x-agente`), 017 (sistema agêntico integrado).
+- **Referência funcional:** estudo do ClickUp no app logado, 05/11/2026
+  (`~/craft-estudos/clickup-2026-11-05/arquitetura-app.md`, seções 1–25, com prints e chamadas de API).
+  Copiamos **o comportamento** (estrutura, regras, fluxos); nome, visual e textos são do NM (`rules/telas.md`).
+- **nm-connect:** não tem gestão de tarefas da equipe; nada a herdar (consultar `consultor-nm-connect` antes de aprovar).
+- **O que já existe e é reaproveitado** (mapa de 05/11/2026):
+  - `tarefas` (0075, 0076, 0122, 0123): já tem `tipo` de agenda (`tarefa|ligacao|reuniao|compromisso|audiencia`),
+    início/duração, vínculos (cliente, processo, audiência, movimentação, contato, testemunha) e `tarefas_observacoes`.
+  - Barramento `eventos.Publicar` + `Declarar` (043), SSE por `pg_notify('conversas', …)` e o `EventSource` único do
+    front (`web/src/features/caixa-de-entrada/api/tempo-real.ts`).
+  - Padrão de etapas do funil (`etapas_funil`, `ajustar_etapas.go`, `mover.go` com 409 na corrida) → status por lista.
+  - Quadro do funil no front (`web/src/features/funil/componentes/quadro-do-funil.tsx`, arrastar nativo do HTML5).
+  - `midias` como depósito genérico de arquivo (0116), padrão `anexos_cliente`.
+  - `fontes_de_lead` com token público (011) → padrão do formulário público.
+  - `config_agendamento` + `agenda.NoExpediente` (047/051) → dias úteis do Gantt, recorrência e reagendamento.
+  - Central de avisos (`aviso.Abrir`), agente de Tarefas e cobrança diária (045-B).
+  - Motor de automação (018): o pipeline (disparar → execução única → executar com retentativa, progresso, adiamento,
+    trava de laço `eventos.PorRegra`, log, aviso de falha) serve; **o alvo hoje é só conversa** (ver 055-E).
+
+## Definição do dono
+
+- **Quem usa:** a equipe do escritório (todo tenant; feature do produto).
+- **Por quê (Thiago, 05/11/2026):** "preciso encerrar meu plano pago [do ClickUp], então preciso dele no NM".
+  Usa o ClickUp para a **gestão das tarefas da equipe do escritório**.
+- **A ideia:** "as funções têm que ser igualzinho" ao ClickUp. Recursos que não pode perder: **listas + kanban +
+  status próprios; campos personalizados + subtarefas; automações + forms; tempo, metas e dashboards.**
+- **Nome:** ClickNM (Thiago, 05/11/2026).
+- **O que a pessoa vê:** menu "ClickNM" com Espaços → Pastas → Listas; cada lista com abas de visualização
+  (Lista, Quadro, Calendário, Gantt, Tabela, Formulário, Painel); a tarefa abre num painel com tudo dela.
+
+## Problema
+
+O escritório paga o ClickUp só para organizar o trabalho da equipe, fora do NM. As tarefas que o NM já cria sozinho
+(prazo, audiência, processo parado — spec 045) ficam num lugar e o resto do trabalho em outro; ninguém vê tudo junto,
+e o agente não enxerga nem mexe no que está no ClickUp. Custo direto: a assinatura por pessoa.
+
+## Princípio de desenho
+
+1. **Um só objeto tarefa.** O ClickNM amplia a tabela `tarefas` da 045 (não cria outra). A tarefa que o agente cria
+   do prazo cai numa lista do ClickNM e aparece em todas as visualizações.
+2. **Tudo é visualização.** Lista, quadro, calendário, gantt, tabela, formulário e painel são tipos de uma mesma
+   entidade `visualizacao` presa a um nó (espaço, pasta ou lista), com a configuração salva (filtro, agrupamento,
+   ordem, colunas). Tela nova = tipo novo, não módulo novo (estudo, seção 17).
+3. **Herança com opção de sobrescrever.** Status, campos e automações definidos no espaço valem para as pastas e
+   listas de baixo; a lista pode "usar os próprios" (estudo, seção 12).
+4. **Tudo é evento.** Cada mudança grava histórico e publica evento no outbox; o histórico alimenta a atividade da
+   tarefa, o tempo em cada status, as automações e o tempo real (SSE).
+5. **O agente usa as mesmas ações da tela** (`x-agente`), e as ações do motor de automação são as ferramentas dele.
+
+## Divisão em partes
+
+| Parte | O que entra | Equivale no ClickUp |
+|---|---|---|
+| **055-A** | Hierarquia (espaços, pastas, listas), status personalizados com grupos, herança, templates de status | Space/Folder/List, Statuses |
+| **055-B** | Tarefa completa: subtarefas aninhadas, vários responsáveis, observadores, tags, checklists, dependências e relações, anexos, comentários com resposta, descrição rica, histórico/atividade, ordem manual, tipos de tarefa, recorrência | Task |
+| **055-C** | Campos personalizados (todos os tipos) por nível | Custom Fields |
+| **055-D** | Visualizações: Lista, Quadro, Calendário, Gantt, Tabela; filtro, agrupamento, ordem, colunas, salvar, privada, padrão | Views |
+| **055-E** | Automações de tarefa no motor da 018: gatilhos, condições e ações do ClickUp | Automations |
+| **055-F** | Formulários públicos que criam tarefa | Forms |
+| **055-G** | Controle de tempo: cronômetro, lançamento manual, faturável, estimativa, tempo em status | Time tracking |
+| **055-H** | Metas e alvos | Goals |
+| **055-I** | Painéis (dashboards) com cards e resumo por IA | Dashboards |
+| **055-J** | Sprints (pasta de sprints, pontos, previsão) | Sprints |
+| **055-K** | Importar do ClickUp (para cancelar o plano sem perder nada) | Import |
+| **055-L** | Agente do ClickNM (triagem, resumo, relatório) e ferramentas | Brain / Super Agents |
+
+Ordem proposta: A → B → C → D (Lista e Quadro primeiro) → K → E → G → F → I → H → J → L. A K logo depois do
+básico porque é ela que permite cancelar o ClickUp.
+
+## Comportamento esperado
+
+### 055-A. Hierarquia e status
+
+1. **Espaço** (nome 1–100, cor, ícone, privado ou da equipe, membros) → **Pasta** (opcional) → **Lista**. Lista pode
+   ficar direto no espaço, sem pasta. Tudo com ordem manual na barra lateral.
+2. Cada nó guarda: status, campos personalizados, automações e **funções ligadas** (equivalente às ClickApps:
+   prioridade, tags, vários responsáveis, subtarefas aninhadas, tempo, estimativa, pontos de sprint, sprints,
+   tempo em status, limite de tarefas em andamento). Função tem dependência declarada (ligar sprints liga estimativa).
+3. **Status personalizados** em **três grupos fixos**: *Não iniciado*, *Ativo*, *Fechado*. Cada grupo tem 1..N status
+   com nome (1–40), cor e ordem; *Não iniciado* e *Fechado* têm pelo menos 1. Os nomes são livres; a lógica do sistema
+   usa só o grupo.
+4. **Compatibilidade com a 045:** a coluna `status` da tarefa vira o **grupo** (`pendente` = Não iniciado,
+   `em_andamento` = Ativo, `concluida` = Fechado) e a tarefa ganha `status_id` (o status nomeado). Tudo que a 045 faz
+   (prazo fatal, cobrança, agentes) continua igual, olhando o grupo.
+5. **Herança:** lista e pasta mostram "Herdar do espaço" ou "Usar status próprios". Trocar de próprio para herdado
+   pede o **mapa** de cada status antigo para um do pai, e move as tarefas numa transação.
+6. **Templates de status:** prontos (Simples, Kanban, Jurídico, Atendimento — padrão proposto) e "salvar como template".
+7. Tarefas sem lista (as que a 045 já criou e as dos agentes sem regra de destino) ficam na lista
+   **"Entrada" do espaço padrão** do tenant, criada na primeira execução.
+8. Arquivar e apagar espaço, pasta ou lista: arquivar esconde e mantém; apagar só vazio ou com confirmação, vai para
+   a **lixeira** por 30 dias (padrão proposto) e volta de lá.
+9. Duplicar espaço, pasta ou lista (com ou sem tarefas) e **salvar como template**.
+
+### 055-B. Tarefa completa
+
+10. Campos da tarefa além dos da 045 (o `tipo` de agenda da 0122 continua: ligação, reunião etc. são tipos
+    de sistema e entram na lista de tipos do item 20): `nome` (1–500; a `descricao` da 045 vira o nome), descrição rica (blocos com id,
+    até 100 mil caracteres), lista dona, **listas extras** (a mesma tarefa em várias listas), tipo, status nomeado,
+    **vários responsáveis**, observadores, tags (por espaço), data de início e prazo (com ou sem hora), estimativa,
+    pontos, ordem manual, recorrência.
+11. **Subtarefa = tarefa com `tarefa_pai_id`** (mesma tabela, mesmos campos). Aninhamento até 7 níveis (padrão
+    proposto). Fechar a pai com subtarefa aberta avisa ("Aviso de incompleta", função ligável) e não bloqueia.
+12. **Checklists**: vários por tarefa, itens com texto, responsável e feito; itens aninhados até 1 nível; reordenar.
+13. **Dependências**: "esta bloqueia" / "esta espera por". Função "Aviso de dependência": fechar tarefa que espera por
+    outra aberta avisa. Função "Reagendar dependentes": mudar o prazo de uma move as que esperam por ela, pulando dias
+    não úteis do expediente (051). Ciclo de dependência → 422.
+14. **Relações**: ligar tarefa a tarefa (sem bloqueio) e tarefa a doc/registro do NM (cliente, processo, audiência,
+    movimentação — os vínculos da 045 continuam).
+15. **Comentários com resposta em thread** (as `tarefas_observacoes` da 045 viram comentários; nada se perde),
+    menção a pessoa (`@`) que avisa na Central, reação, anexo; comentário pode ser **atribuído** a alguém e resolvido.
+16. **Anexos** na tarefa e no comentário (decisão 008 de mídia).
+17. **Histórico**: toda mudança (status, responsável, prazo, campo, lista, dependência, checklist, subtarefa) vira uma
+    linha com quem, quando, antes e depois. A aba Atividade mostra comentários e histórico juntos, filtráveis.
+18. **Tempo em cada status** calculado do histórico (base do SLA e da coluna "tempo no status").
+19. **Ordem manual** por índice fracionário (texto ordenável): mover uma tarefa reescreve só ela.
+20. **Tipos de tarefa** por tenant: os de sistema que já existem (Tarefa, Ligação, Reunião, Compromisso, Audiência —
+    0122, continuam com a regra de agenda) + Marco, Resposta de formulário + os que o tenant criar (nome e ícone; até
+    20). Tipo muda o ícone e quais campos aparecem. Tipo de sistema não se apaga.
+21. **Recorrência**: diária, semanal (dias), mensal (dia), anual, ou "X dias depois de fechar"; ao fechar cria a
+    próxima (ou reabre a mesma — opção), copiando o que estiver marcado. Uma só por tarefa por ciclo (idempotente).
+22. **Ações em lote**: selecionar várias e mudar status, responsável, prazo, prioridade, tags, lista; mover, duplicar,
+    arquivar, apagar. A API recebe `ids[]` (até 100) e responde por item.
+23. **Limite de tarefas em andamento** por status (função ligável): mostra o estouro no quadro, não bloqueia
+    (padrão proposto).
+
+### 055-C. Campos personalizados
+
+24. Criados num nível (espaço, pasta, lista, ou do tenant) e herdados para baixo; "Adicionar existente" reusa um campo
+    em outra lista. Gerenciador central de campos do tenant.
+25. Tipos (paridade com o ClickUp): Texto, Texto longo, Número, Moeda, Data, Lista suspensa (opções com cor),
+    Etiquetas (várias), Caixa de seleção, E-mail, Telefone, URL, Pessoas, Arquivos, Avaliação (1–5), Progresso
+    (manual ou automático pelas subtarefas/checklist), Local, Fórmula, Botão (dispara automação), Relação (tarefas de
+    outra lista), Votação, Preenchido por IA (prompt; usa o provedor da decisão 010 e o teto da 023).
+26. Campo pode ser obrigatório na criação (padrão proposto: opcional) e escondido de convidados.
+27. Valor inválido para o tipo → 422 com o campo. Apagar campo com valores pede confirmação e vai para a lixeira.
+
+### 055-D. Visualizações
+
+28. Tipos: **Lista**, **Quadro** (kanban), **Calendário**, **Gantt**, **Tabela**, **Formulário** (055-F),
+    **Painel** (055-I). Presa a um nó (espaço, pasta, lista) ou ao tenant ("Todas as tarefas", "Minhas tarefas").
+29. Configuração salva: agrupar por (status, responsável, prioridade, tag, prazo, campo), ordenar por campos, filtros
+    (campo, operador, valores; E/OU; incluir fechadas; incluir subtarefas), colunas visíveis e fixas, subtarefas
+    (recolhidas, expandidas, como linhas). Mudou e não salvou → botão "Salvar visualização" (ou "Salvar sozinho").
+30. Visualização privada, protegida (só o dono edita), fixada e padrão do nó. Copiar link.
+31. **Quadro**: colunas = status do grupo escolhido; arrastar muda o status (com o mesmo histórico e eventos);
+    cartão com tamanho e campos configuráveis; recolher colunas vazias; limite de andamento (item 23).
+32. **Calendário**: por início/prazo; arrastar muda as datas; dia, semana, mês.
+33. **Gantt**: barras de início a prazo, dependências como setas, linha de hoje, dias não úteis do expediente (051)
+    hachurados, arrastar move e reagenda dependentes (item 13), exportar imagem/PDF.
+34. **Tabela**: planilha com edição em linha, numeração, cálculo por coluna (soma, média, contagem).
+35. Tudo filtrado e paginado no servidor (até 200 por página nas visualizações; a 045 segue com 50).
+
+### 055-E. Automações (no motor da spec 018)
+
+**Pré-requisito (refatoração do motor, parte 055-E0):** hoje a regra só mira conversa — `disparar.go:34` sai sem
+`Fato.ConversaID`, `executar` carrega a conversa, `acao.Contexto` tem `ConversaID/ContatoID`,
+`execucoes_automacao.conversa_id` é FK obrigatória, condições só conhecem campos da conversa
+(`CamposDoGatilho`, `validar.go:31`), os gatilhos são um `CHECK` fixo na `regras_automacao` e a janela de envio é
+8–20 h fixa (`horario.go`). A 055-E0 generaliza o alvo para **entidade** (`tipo` + `id`: conversa ou tarefa), deixa
+`conversa_id` nula e acrescenta `tarefa_id`, faz os campos de condição dependerem do gatilho, troca o `CHECK` por
+migration nova, aceita condições OU (já listado como futuro na 018, `018-automacoes.md:87-93`) e mantém as regras de
+conversa funcionando igual (testes da 018 rodam de novo). O `switch` de ações ganha as ações de tarefa.
+
+36. Regra = 1 gatilho → até 15 condições → até 6 ações, num nó (espaço, pasta, lista), para tarefas, subtarefas ou
+    ambas, com **fontes** (pessoa, agente, automação, formulário, importação, API, recorrência) para não entrar em laço.
+37. **Gatilhos de tarefa** (paridade com o ClickUp, 29): criada, atualizada, status mudou, prioridade mudou,
+    responsável adicionado/removido, tag adicionada/removida, campo mudou, botão clicado, tipo mudou, nome mudou,
+    prazo/início mudou, chegou o prazo, chegou o início, agenda/recorrente ("Toda segunda 8 h"), comentário
+    adicionado, checklists concluídos, subtarefas concluídas, desbloqueada, relação adicionada, entrou/foi movida
+    para a lista, tempo lançado, data atual, webhook recebido.
+38. **Condições** (22): responsável, campo mudado, criada via, data atual, campo, tipo, prazo, observador, prioridade,
+    agenda, status, tag, nome contém, estimativa, **tempo no status**, condição por IA.
+39. **Ações**: mudar status, responsáveis, prioridade, datas, campo, tags, observadores; mover/adicionar a lista;
+    mandar para a sprint atual; criar tarefa/subtarefa/lista; aplicar template; arquivar; apagar; duplicar; comentar;
+    avisar na Central; **mandar WhatsApp** (template Meta, spec 009) para o contato vinculado; chamar webhook
+    (spec 017); **acionar o agente** com instrução (055-L).
+40. Catálogo de gatilhos/condições/ações é **dado** (chave, rótulo, esquema JSON dos parâmetros e variáveis); a tela do
+    construtor é gerada dele. Limite de execuções por mês por plano do tenant (padrão proposto: sem limite no início).
+41. Atalhos: "Automatizar status" no menu do grupo de status; sugestões de automação na lista.
+
+### 055-F. Formulários
+
+42. Formulário é visualização de uma lista (token público como as `fontes_de_lead` da 011); templates (Pedido, Triagem de demanda, Feedback, Solicitação interna,
+    Candidato) ou do zero. Abas Montar / Configurar / Pré-visualizar.
+43. Perguntas: Texto curto, Texto longo, Datas, Escolha única, Várias escolhas, Contato, Pessoas, Arquivo, Número,
+    Assinatura, Bloco de informação; pergunta pode gravar direto num **campo da tarefa** ou num campo personalizado.
+    Lógica condicional (mostrar pergunta se…). Uma página ou uma por página; capa, tema, cores.
+44. Ao enviar: **cria tarefa na lista X**, com responsável, template e as respostas nos campos (e opcionalmente na
+    descrição); redirecionar para URL; texto do botão; reenviar; captcha; esconder a marca.
+45. **Nasce despublicado** (diferente do ClickUp, que nasce publicado — padrão proposto por segurança); link público
+    só ao publicar; despublicar corta na hora. Limite de envios por IP (`x-limites`).
+46. Envio cria a tarefa com fonte `formulario` (dispara automações, item 36).
+
+### 055-G. Controle de tempo
+
+47. Cronômetro na tarefa: **um ativo por pessoa** (iniciar outro para o anterior); aparece no topo do app.
+48. Lançamento manual em texto livre ("1h 15m", "90m", "1,5h") → calcula o intervalo terminando agora (editável);
+    notas, tags, **faturável**; lançar para outra pessoa (gestor).
+49. Total na tarefa com e sem subtarefas (soma automática das subtarefas — função ligável).
+50. **Estimativa** por tarefa (e por responsável) e soma nas subtarefas.
+51. Folha de horas por pessoa e semana; exportar CSV.
+
+### 055-H. Metas
+
+52. Meta (fora da hierarquia, número sequencial por tenant), pasta de metas, dono(s), acesso (equipe ou privada),
+    prazo, descrição. Progresso = média dos alvos.
+53. Alvos: **Número** (início → alvo, unidade), **Sim/Não**, **Moeda**, **Tarefas** (% concluído das tarefas ou de uma
+    lista escolhida, atualiza sozinho pelos eventos).
+54. Relação com as metas financeiras que já existem (0117: `metas_financeiras` + `tarefas_meta`, que é um segundo
+    mini-modelo de tarefa): **A DEFINIR** (ver lista no fim).
+
+### 055-I. Painéis
+
+55. Painel é visualização (de um nó ou do tenant). Já nasce com o modelo simples: **resumo do momento escrito pela IA**,
+    contadores (sem responsável, em andamento, concluídas), carga por status, tarefas por responsável, concluídas na
+    semana, vencendo/atrasadas, atividade recente.
+56. Cards: lista de tarefas, cálculo (soma/média de campo), gráfico (barras, linhas, pizza, bateria), carga por
+    status/responsável/prioridade/tag, tempo lançado, sprints (burndown, velocidade), metas, texto, discussão, link.
+    Cada card com filtro próprio, atualizar, tela cheia.
+57. Filtro global, atualização sozinha e **relatório agendado** (manda o painel por e-mail na hora marcada).
+
+### 055-J. Sprints
+
+58. Função "Sprints" num espaço cria a **pasta de sprints**: cada sprint é uma **lista** com início e fim, nome por
+    modelo (`Sprint {N} ({INICIO} – {FIM})`), duração (1–4 semanas), dia de início, dias não úteis (051), medida de
+    esforço (estimativa ou pontos), painel por sprint (opção), previsão travada à mão ou no início.
+59. Ao acabar, a sprint fecha sozinha e as abertas passam para a próxima (padrão proposto: perguntar na primeira vez,
+    depois lembrar). Ação de automação "mandar para a sprint atual".
+
+### 055-K. Importar do ClickUp
+
+60. Tela "Importar do ClickUp": a pessoa cola o **token pessoal da API do ClickUp** (fica na Central de chaves, spec
+    025, cifrado) e escolhe o workspace.
+61. Importa: espaços, pastas, listas, status (com grupos), campos e valores, tarefas e subtarefas, responsáveis
+    (casando por e-mail com a equipe; quem não casa fica sem responsável e listado), tags, checklists, dependências,
+    comentários, anexos (cópia), tempo lançado, metas. Não importa: automações (lista para a pessoa recriar),
+    visualizações (recria Lista e Quadro padrão), docs.
+62. Roda em segundo plano (job River), com progresso na tela e relatório final (quantos de cada, o que falhou e por
+    quê). **Idempotente**: rodar de novo atualiza pelo id do ClickUp (`origem_externa`), não duplica.
+63. Limite de taxa do ClickUp respeitado (espera e retoma); token inválido → para com aviso; queda no meio → retoma de
+    onde parou.
+
+### 055-L. Agente do ClickNM
+
+64. **Triagem** (como o "Task Triage"): tarefa nova sem responsável/prioridade → o agente propõe responsável,
+    prioridade, prazo e lista pelo histórico e pela carga da equipe; com regra escrita, aplica; sem regra, propõe.
+65. **Resumo e relatório**: resumo diário/semanal por lista ou pessoa (o card de IA do painel e o relatório agendado).
+66. **Cobrança** já existe (045-B): passa a valer para todas as tarefas do ClickNM, não só as do jurídico.
+67. **Criar pela conversa**: no chat do NM e no WhatsApp interno, "cria uma tarefa pra Ana revisar o contrato até
+    sexta" → tarefa criada com o que foi dito (fonte `agente`), com confirmação quando faltar dado.
+68. Ação de automação "acionar o agente" com instrução por gatilho, sob o teto de gasto (023).
+
+### Cenários de falha (padrão proposto)
+
+69. **Primeira execução:** cria o espaço padrão com a lista "Entrada" e o template de status Simples; as tarefas da 045
+    entram nela; nenhuma tarefa existente muda de status.
+70. **Repetição/idempotência:** toda escrita aceita `Idempotency-Key`; recorrência, importação e automação têm chave
+    por fato; lote responde por item.
+71. **Dado inválido:** status de outra lista, campo do tipo errado, ciclo de dependência, aninhamento acima do limite,
+    data de início depois do prazo → 422 com o campo.
+72. **Corrida:** dois arrastando a mesma tarefa → a última escrita vale por campo (versão por linha, decisão 003), o
+    outro recebe a atualização por SSE; reordenar não renumera ninguém.
+73. **Responsável sai da equipe:** some dos responsáveis, a tarefa sem ninguém aparece para o gestor (como a 045).
+74. **IA fora:** sem resumo/triagem/campo de IA; nada mais muda.
+75. **ClickUp fora ou token expirado** (055-K): para, avisa, retoma depois.
+76. **Formulário com spam:** limite por IP + captcha; envio acima do limite → 429 sem criar tarefa.
+
+## Fora do escopo
+
+- Whiteboard, Mapa mental, Clips (gravação de tela), SyncUp (chamadas), Docs/wiki próprios, Chat do ClickUp (o NM já
+  tem chat, spec 041), Inbox do ClickUp (a Central da 013 cumpre o papel).
+- Carga de trabalho (Workload) e Linha do tempo (Timeline) — pagos no ClickUp; ficam para depois do básico.
+- Integrações com outros apps (Slack, GitHub, HubSpot…) e servidores MCP de terceiros.
+- Portal do cliente / convidados externos vendo tarefas.
+- Aplicativo de celular próprio (a SPA responde no celular).
+
+## Dados
+
+Módulo dono: `tarefa` (amplia). Tabelas novas (todas com `tenant_id` primeiro na PK e nos índices, FK composta, como
+a 045). Migrations novas só com `ALTER`/`CREATE` (trava de migration).
+
+- `espacos`, `pastas`, `listas` (nome, cor, ícone, ordem texto, arquivado_em, apagado_em, privado, `herda_status`,
+  `funcoes jsonb`), `membros_espaco` (acesso por espaço/lista: ver, comentar, editar, total). Não existe tabela de
+  equipe/setor hoje (só `usuarios.papel` admin > gestor > atendente); o espaço com membros cumpre esse papel.
+- `status_conjuntos` (dono = espaço/pasta/lista ou template) e `status` (conjunto, nome, cor, grupo
+  `nao_iniciado|ativo|fechado`, ordem).
+- `tarefas` (ALTER): `lista_id`, `status_id`, `tarefa_pai_id`, `tipo_id`, `nome` (migra de `descricao`),
+  `descricao_rica jsonb`, `inicio`, `prazo_com_hora`, `estimativa_min`, `pontos`, `ordem text`, `recorrencia jsonb`,
+  `arquivada_em`, `apagada_em`, `origem_externa` (id do ClickUp), `versao int`. Índices:
+  `(tenant_id, lista_id, status_id, ordem)`, `(tenant_id, tarefa_pai_id)`, `(tenant_id, prazo)`,
+  `UNIQUE (tenant_id, origem_externa)`.
+- `tarefas_listas` (listas extras), `tarefas_responsaveis`, `tarefas_observadores`, `tags` + `tarefas_tags`,
+  `checklists` + `checklist_itens`, `tarefas_dependencias` (bloqueia/espera; sem ciclo — checado na transação),
+  `tarefas_relacoes`, `tarefas_comentarios` (migra `tarefas_observacoes`; `pai_id`, `atribuido_a`, `resolvido_em`),
+  `tarefas_anexos`, `tarefas_historico` (campo, antes, depois, autor, fonte, em; particionável por mês).
+- `tipos_tarefa`, `campos` (tipo, config jsonb, dono = nível) + `campos_listas` (onde aparece) +
+  `tarefas_campos_valores` (valor jsonb tipado; índice por `(tenant_id, campo_id)`).
+- `visualizacoes` (tipo, dono = nó ou tenant, config jsonb, privada, protegida, padrão, dono_usuario).
+- `formularios` (visualização, config, publicado_em, slug público) + `formularios_envios` (para limite e auditoria).
+- `tempo_lancamentos` (tarefa, usuário, início, fim, duração, faturável, notas, tags; `UNIQUE` parcial: um aberto por
+  usuário).
+- `metas`, `metas_pastas`, `metas_alvos` (tipo, início, atual, alvo, unidade, lista/tarefas ligadas).
+- `paineis_cards` (visualização, tipo, config, posição).
+- `sprints` (lista, início, fim, número, previsão_travada_em).
+- `importacoes` (fonte `clickup`, estado, progresso jsonb, relatório, cursor para retomar).
+- Automações: tabelas da 018; o ClickNM só registra gatilhos, condições e ações novos.
+
+Idempotência e corrida: `Idempotency-Key` em toda escrita; chave por fato em recorrência (tarefa, ciclo), importação
+(`origem_externa`), formulário (envio), automação (execução por evento); versão por linha nas edições concorrentes;
+ordem fracionária; um cronômetro aberto por usuário garantido por índice único parcial.
+
+## API
+
+`x-auth: sessao`, `x-tenant: sessao`; `x-papel`: atendente para tarefas, gestor para espaço/campos/automações/
+importação (padrão proposto); formulário público `x-auth: nenhum` com `x-limites` por IP e captcha.
+Prefixo `/v1/clicknm/` para o que é novo; `/v1/tarefas` da 045 continua (ganha os campos novos).
+
+| Grupo | Rotas (resumo) | `x-agente` |
+|---|---|---|
+| Hierarquia | CRUD `espacos`, `pastas`, `listas`; mover; duplicar; arquivar; lixeira | `listar_listas` |
+| Status | `GET/PUT .../{no}/status` (herdar ou próprios, mapa), templates | `nao` |
+| Tarefas | `GET /v1/tarefas` (filtros novos), `POST`, `PATCH`, `PUT status`, **`POST /v1/tarefas/lote`**, mover, duplicar | `criar_tarefa`, `atualizar_tarefa`, `mudar_status`, `listar_tarefas`, `ver_tarefa` |
+| Subtarefas, checklists, dependências, relações | sob `/v1/tarefas/{id}/...` | `criar_subtarefa`, `marcar_item_checklist` |
+| Comentários | `GET/POST /v1/tarefas/{id}/comentarios`, responder, resolver | `comentar_tarefa` |
+| Campos | CRUD `campos`, `PUT /v1/tarefas/{id}/campos/{campo}` | `preencher_campo` |
+| Visualizações | CRUD `visualizacoes`, `GET .../{id}/tarefas` (aplica a config) | `nao` |
+| Formulários | CRUD, publicar/despublicar; público `POST /f/{slug}` | `nao` |
+| Tempo | iniciar/parar cronômetro, lançamentos, folha | `lancar_tempo` (só com regra) |
+| Metas | CRUD metas e alvos | `atualizar_alvo` (só alvo Número/Sim-Não com regra) |
+| Painéis | cards, relatório agendado | `resumir_lista` |
+| Importação | `POST /v1/clicknm/importacoes`, `GET` progresso | `nao` |
+
+Eventos novos (barramento 043, sem dado pessoal): `tarefa.atualizada.v1` (campos mudados), `tarefa.status_mudou.v1`,
+`tarefa.movida.v1`, `tarefa.comentada.v1`, `tarefa.desbloqueada.v1`, `tarefa.prazo_chegou.v1`, `tempo.lancado.v1`,
+`formulario.enviado.v1`, `importacao.concluida.v1`. Chaves de enum novas no payload (`status`, `grupo`, `fonte`)
+entram no mapa `dadoPermitido` (`eventos.go:85-100`). SSE: `pg_notify` com `tipo: 'tarefa.mudou.v1'` e `listaId`
+(o `Aviso` do hub hoje só leva `conversaId` — `hub.go:24` ganha o id genérico) e o refine do zod do front passa a
+aceitar o aviso de tarefa e invalidar `["tarefas"]`.
+
+**Contrato atual a reconciliar:** a 045 aprovou `listar_tarefas` e `ver_tarefa` (02/11), mas o `openapi.yaml`
+(`7244-7480`) ainda tem `x-agente: nao` nessas rotas; a 055 corrige junto.
+
+## Agente integrado
+
+- **Tipo:** Multi-Agent Feature — agente de Tarefas da 045 (cobrança, criação por regra) + **agente do ClickNM**
+  (triagem, resumo, criar pela conversa) + automações acionando o agente (Agentic Workflow).
+- **Ferramentas `x-agente`:** as da tabela da API.
+- **O que não pode:** apagar tarefa, espaço, lista ou campo; mudar status/campos/automações de configuração; publicar
+  formulário; importar; mexer em tarefa privada de outra pessoa; mudar responsável de tarefa criada por pessoa sem
+  regra escrita; lançar tempo por alguém sem regra; passar do teto de gasto (023).
+- **Teste que prova:** tarefa nova sem responsável → proposta de triagem com motivo (sem regra) ou aplicada (com regra),
+  1 vez; "cria uma tarefa pra Ana até sexta" no chat → 1 tarefa com responsável Ana e prazo sexta; automação "status
+  mudou para Revisão → acionar agente" → 1 execução, e a ação do agente não dispara a mesma regra de novo (fonte).
+
+**Atualização (Thiago, 05/11/2026, na 055-A1): "esperar o agente da equipe".** Pela regra de 03/11, o agente que fala com
+o cliente não usa ferramenta com dado interno da equipe. Até existir o agente interno da equipe, as ferramentas de leitura
+do ClickNM (`listar_listas`, `listar_tarefas_da_lista`, `ver_status_da_lista`) ficam `x-agente: nao` com esse motivo; o
+agente de Tarefas (045-B, regras sem IA) muda o lugar só das tarefas que ele criou (`MudarLugarPeloAgente`).
+
+## Riscos
+
+- **Escopo enorme:** dividido em 12 partes; cada uma entrega sozinha. Corte proposto para cancelar o ClickUp:
+  A + B + C + D (Lista, Quadro) + K. O resto vem depois.
+- **Mexer na `tarefas` da 045:** colunas novas nulas (ALTER sem reescrever a tabela); `status` vira grupo sem mudar
+  valor; testes da 045 rodam de novo; volta atrás = desligar o menu (dados ficam).
+- **Desempenho do histórico e dos valores de campo:** índices por `tenant_id` primeiro; histórico particionável.
+- **Formulário público:** superfície de ataque nova → despublicado por padrão, limite por IP, captcha, Security Gate.
+- **Importação:** token de terceiro guardado → Central de chaves (025), cifrado, apagável; importação só por gestor.
+- **Dependência nova** (editor rico, gráficos no front): cada uma pede decisão escrita (regra "peça nova").
+  Arrastar-e-soltar usa o nativo do HTML5 como o funil (sem biblioteca); o quadro sai de `features/funil` para
+  `web/src/ui` porque uma feature não importa outra (decisão 005).
+- **Refatorar o motor de automação (055-E0)** mexe nas regras de conversa que já rodam → testes da 018 de novo,
+  migração dos dados de `execucoes_automacao` sem perda, e entrega separada antes das ações de tarefa.
+
+## Valor e medição
+
+- **Trabalho manual eliminado:** manter duas ferramentas (NM + ClickUp) e copiar tarefa de uma para outra; criar à mão a
+  tarefa que nasce de formulário, recorrência ou automação; montar relatório da equipe.
+- **Loop de valor:** chega o trabalho (agente, formulário, automação, pessoa) → cai na lista certa com dono e prazo →
+  a equipe executa no quadro → painel e resumo mostram o resultado → histórico guarda tudo.
+- **Hipótese:** se o ClickNM tem as funções que o escritório usa no ClickUp e importa tudo de lá, o escritório cancela
+  o ClickUp em até 30 dias sem perder tarefa.
+- **Métrica principal:** escritório com ClickUp cancelado e 100% das tarefas ativas no ClickNM.
+- **Proteção:** tarefas criadas por semana não caem depois da troca; tempo até abrir a lista < 1 s (p95).
+- **Eventos:** os da API (sem dado pessoal) + `clicknm.visualizacao_aberta.v1` (tipo).
+- **Linha de base:** tarefas por semana no ClickUp (vem na importação). **Comparar em:** 30 dias.
+
+## Como medir
+
+Contagem de tarefas por origem/fonte e status; importação (quantos itens, falhas); uso por tipo de visualização;
+ClickUp cancelado (resposta do Thiago).
+
+## A DEFINIR (padrão proposto)
+
+1. **Corte para cancelar o ClickUp:** A + B + C + D (Lista e Quadro) + K. Proposta: sim. Automações (E, que exige
+   a refatoração E0) vêm logo depois, se o escritório usa muitas regras no ClickUp hoje.
+2. **Formulário nasce despublicado** (o ClickUp nasce publicado). Proposta: despublicado.
+3. **Metas do ClickNM × metas financeiras (0117):** separadas, e o alvo "Número" pode ler um indicador financeiro
+   depois. Proposta: separadas agora.
+4. **Templates de status prontos:** Simples, Kanban, Jurídico (A fazer → Em andamento → Revisão → Protocolado →
+   Concluído), Atendimento. Proposta: esses quatro.
+5. **Quem configura** (espaço, status, campos, automações, importação): papel gestor; atendente cria e edita tarefas.
+   Proposta: sim.
+6. **Lixeira:** 30 dias. Proposta: sim.
+7. **Subtarefas aninhadas:** até 7 níveis. Proposta: sim.
+8. **Sprints ao acabar:** perguntar na primeira vez para onde vão as abertas, depois lembrar. Proposta: sim.
+9. **Limite de execuções de automação por plano do NM:** sem limite no início. Proposta: sim.
+10. **Nome no menu:** "ClickNM". Proposta: sim (Thiago, 05/11).
+
+## 055-A1 — contrato e dados fixados (orquestradora, 05/11/2026)
+
+A parte A foi dividida: **A1** = itens 1, 3, 4, 5, 6, 7 e o cenário 69 (hierarquia, status com grupos, herança com
+mapa, templates, Entrada, tarefa ligada a lista e status); **A2** = itens 2, 8 e 9 (funções ligáveis, arquivar,
+lixeira, duplicar, salvar espaço/lista como template).
+
+**Rotas** (contrato, `/v1/clicknm/*`): `GET arvore`, `POST espacos`, `PATCH espacos/{id}`, `POST espacos/{id}/pastas`,
+`PATCH pastas/{id}`, `POST listas`, `PATCH listas/{id}`, `GET listas/{id}/tarefas`, `GET|PUT {espacos|pastas|listas}/{id}/status`,
+`GET|POST modelos-status`, `PUT tarefas/{id}/lugar`. A `Tarefa` da 045 ganha `listaId` e `statusId`.
+
+**Migration `0125_cria_clicknm_hierarquia.sql`** (dono: `tarefa`; tudo `tenant_id` primeiro, FK composta):
+- `espacos` (`id`, `nome` 1–100, `cor` `^#[0-9a-f]{6}$` padrão `#6b7280`, `icone` ≤ 40, `privado` bool, `padrao` bool,
+  `ordem` text, `criado_por`, `criado_em`, `atualizado_em`); `UNIQUE (tenant_id) WHERE padrao`; índice `(tenant_id, ordem)`.
+- `espacos_membros` (`espaco_id`, `usuario_id`; PK `(tenant_id, espaco_id, usuario_id)`; cascade nos dois).
+- `pastas` (`id`, `espaco_id` cascade, `nome`, `cor`, `ordem` text, `status_proprios` bool, datas);
+  `UNIQUE (tenant_id, espaco_id, id)` para a FK da lista.
+- `listas` (`id`, `espaco_id` cascade, `pasta_id` nulo, `nome`, `cor`, `ordem` text, `status_proprios` bool,
+  `entrada` bool, datas); FK `(tenant_id, espaco_id, pasta_id) → pastas (tenant_id, espaco_id, id)` (pasta do mesmo espaço,
+  garantido pelo banco); `UNIQUE (tenant_id) WHERE entrada`; índice `(tenant_id, espaco_id, pasta_id, ordem)`.
+- `status_tarefa` (`id`, dono em **três colunas nulas** `espaco_id | pasta_id | lista_id` + `modelo_id`, com
+  `CHECK (num_nonnulls(espaco_id, pasta_id, lista_id, modelo_id) = 1)`, `nome` 1–40, `cor`, `grupo`
+  `nao_iniciado|ativo|fechado`, `ordem` int ≥ 0, `criado_em`); nome único por dono sem diferenciar maiúscula
+  (índice único em `lower(nome)` por dono); FK de cada dono com cascade.
+- `modelos_status` (`id`, `nome` 1–60 único por tenant, `de_fabrica` bool, `criado_em`) + função
+  `semear_modelos_status(tenant)` com os 4 de fábrica (A DEFINIR 4):
+  **Simples** (A fazer · Em andamento · Concluído), **Kanban** (Backlog · A fazer · Em andamento · Revisão · Concluído),
+  **Jurídico** (A fazer · Em andamento · Revisão · Protocolado · Concluído; Protocolado é `ativo`),
+  **Atendimento** (Novo · Em atendimento · Aguardando cliente · Resolvido). Primeiro de cada = `nao_iniciado`,
+  último = `fechado`, o resto `ativo`.
+- `tarefas` **ALTER**: `lista_id` e `status_id` nulos (FK composta; lista `ON DELETE SET NULL (lista_id)`; status
+  `RESTRICT`, porque status só sai pelo mapa); índice `(tenant_id, lista_id, status_id)`. Sem reescrever a tabela.
+
+**Regras de negócio que o back garante** (testes por cenário):
+- Status em vigor: lista própria → pasta própria → espaço. Espaço sempre tem os próprios.
+- `PUT .../status` numa transação: valida (≥ 1 `nao_iniciado`, ≥ 1 `fechado`, nome único), aplica o mapa às tarefas
+  afetadas (todas as listas que herdam daquele nó), apaga os status que saíram e grava. Status com tarefa sem mapa → 422
+  com os ids que faltam. Trocar de próprio para herdado = mesmo mapa.
+- `PUT tarefas/{id}/lugar`: o status tem que valer na lista de destino (senão 422); grava `status` (grupo → valor da 045:
+  `nao_iniciado`→`pendente`, `ativo`→`em_andamento`, `fechado`→`concluida`, com `concluida_por/em` como a 045);
+  publica `tarefa.status_mudou.v1` (`tarefaId`, `listaId`, `deStatusId`, `paraStatusId`, `grupo`) e, se mudou de lista,
+  `tarefa.movida.v1` (`tarefaId`, `deListaId`, `paraListaId`); concluir pela 045 (`PUT /v1/tarefas/{id}/status`)
+  passa a escolher o primeiro status do grupo correspondente na lista da tarefa. Chave `grupo` entra no `dadoPermitido`.
+- **Primeira execução** (cenário 69): na primeira leitura da árvore (com trava por tenant, idempotente) cria o espaço
+  padrão **"Equipe"** com o template Simples e a lista **"Entrada"**; todas as tarefas sem lista vão para a Entrada com
+  o status do grupo equivalente ao `status` atual. Tarefa criada depois pela 045 sem lista também cai na Entrada.
+- Espaço privado: só membros, admin e gestor veem e mexem; para os outros é 404 (não 403).
+- Ordem: índice fracionário em texto (chave entre a anterior e a seguinte; sem renumerar ninguém), helper em Go sem
+  dependência; `posicao.depoisDeId` de outro nó/irmão errado = 422.
+- Tempo real: `pg_notify('conversas', …)` com `tipo: 'clicknm.mudou.v1'` e `listaId`/`espacoId`; o `Aviso` do hub leva
+  esses ids, e o front invalida `["clicknm"]`.
+
+**Front (A1)**: item **ClickNM** no menu (grupo Operação, ou o mais próximo do catálogo do menu), barra da árvore
+(espaços → pastas → listas, criar/editar pelos gestores), página da lista com as tarefas agrupadas por status (mudar o
+status por um seletor, que chama `PUT tarefas/{id}/lugar`), editor de status do nó (próprios/herdar, grupos, cores,
+ordem, mapa quando algum some, aplicar template, salvar como template). Quadro, filtros e o resto das visualizações são da 055-D.

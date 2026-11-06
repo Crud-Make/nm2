@@ -54,33 +54,70 @@ var rotuloEtapa = map[string]string{EtapaFatos: "extração dos fatos", EtapaEst
 // errParou: a minuta saiu de gerando no meio (descartada); a geração para sem gravar nada.
 var errParou = errors.New("minuta saiu de gerando")
 
-// etapas roda as três chamadas, gravando a etapa antes de cada; devolve a redação e o uso somado.
-func (m *Modulo) etapas(ctx context.Context, tenant, minutaID pgtype.UUID, c contextoGeracao) (string, ia.Uso, error) {
+// plano é como a geração roda: o perfil do esforço, o tamanho e, na Planejada, o roteiro (spec 056, itens 7 a 9).
+type plano struct {
+	perfil    perfil
+	tamanho   string
+	planejada bool
+	aprovado  []ItemRoteiro // roteiro aprovado: a geração pula fatos e estrutura e só redige
+}
+
+// pedido monta a chamada com o modelo e o esforço do perfil.
+func (pl plano) pedido(estavel, volatil string, maxTokens int, texto string) ia.Pedido {
+	return ia.Pedido{
+		Modelo: pl.perfil.modelo, Esforco: pl.perfil.esforco, Estavel: estavel, Volatil: volatil, MaxTokens: maxTokens,
+		Mensagens: usuario(texto),
+	}
+}
+
+// gerado é a redação ou, na Planejada antes de aprovar, o roteiro (ainda com os marcadores).
+type gerado struct {
+	texto   string
+	roteiro string
+}
+
+// etapas roda fatos, estrutura e a redação (ou o roteiro, na Planejada), gravando a etapa antes de cada chamada.
+func (m *Modulo) etapas(ctx context.Context, tenant, minutaID pgtype.UUID, c contextoGeracao, pl plano) (gerado, ia.Uso, error) {
 	var uso ia.Uso
-	fatos, err := m.etapa(ctx, tenant, minutaID, EtapaFatos, &uso, ia.Pedido{
-		Estavel: instrucoesFatos, MaxTokens: maxTokensRoteiro, Mensagens: usuario(c.caso),
-	})
+	var r strings.Builder
+	secao(&r, "Contexto do caso", c.caso)
+	if pl.aprovado != nil {
+		secao(&r, "Roteiro aprovado pelo advogado: siga estes itens, nesta ordem", c.anon.tarjar(textoRoteiro(pl.aprovado)))
+		texto, err := m.redigir(ctx, tenant, minutaID, c, pl, &uso, r.String())
+		return gerado{texto: texto}, uso, err
+	}
+	fatos, estrutura, err := m.planejar(ctx, tenant, minutaID, c, pl, &uso)
 	if err != nil {
-		return "", uso, err
+		return gerado{}, uso, err
+	}
+	secao(&r, "Fatos extraídos", fatos)
+	secao(&r, "Estrutura da peça", estrutura)
+	if pl.planejada {
+		roteiro, err := m.etapa(ctx, tenant, minutaID, EtapaEstrutura, &uso, pl.pedido(instrucoesRoteiro, "", maxTokensMinuta, r.String()))
+		return gerado{roteiro: roteiro}, uso, err
+	}
+	texto, err := m.redigir(ctx, tenant, minutaID, c, pl, &uso, r.String())
+	return gerado{texto: texto}, uso, err
+}
+
+// planejar extrai os fatos e monta a estrutura da peça.
+func (m *Modulo) planejar(ctx context.Context, tenant, minutaID pgtype.UUID, c contextoGeracao, pl plano, uso *ia.Uso) (string, string, error) {
+	fatos, err := m.etapa(ctx, tenant, minutaID, EtapaFatos, uso, pl.pedido(instrucoesFatos, "", maxTokensRoteiro, c.caso))
+	if err != nil {
+		return "", "", err
 	}
 	var e strings.Builder
 	secao(&e, "Pedido e caso", c.caso)
 	secao(&e, "Fatos extraídos", fatos)
 	secao(&e, "Modelo de peça do escritório", c.estrutura)
-	estrutura, err := m.etapa(ctx, tenant, minutaID, EtapaEstrutura, &uso, ia.Pedido{
-		Estavel: instrucoesEstrutura, MaxTokens: maxTokensRoteiro, Mensagens: usuario(e.String()),
-	})
-	if err != nil {
-		return "", uso, err
-	}
-	var r strings.Builder
-	secao(&r, "Contexto do caso", c.caso)
-	secao(&r, "Fatos extraídos", fatos)
-	secao(&r, "Estrutura da peça", estrutura)
-	texto, err := m.etapa(ctx, tenant, minutaID, EtapaRedacao, &uso, ia.Pedido{
-		Estavel: instrucoesMinuta, Volatil: orientacoes(c.insumos), MaxTokens: maxTokensMinuta, Mensagens: usuario(r.String()),
-	})
-	return texto, uso, err
+	estrutura, err := m.etapa(ctx, tenant, minutaID, EtapaEstrutura, uso, pl.pedido(instrucoesEstrutura, "", maxTokensRoteiro, e.String()))
+	return fatos, estrutura, err
+}
+
+// redigir escreve a minuta com a regra de extensão do tamanho (item 8) e o teto do esforço.
+func (m *Modulo) redigir(ctx context.Context, tenant, minutaID pgtype.UUID, c contextoGeracao, pl plano, uso *ia.Uso, texto string) (string, error) {
+	p := pl.pedido(instrucoesMinuta+"\n"+instrucaoTamanho(pl.tamanho), orientacoes(c.insumos), pl.perfil.maxRedacao, texto)
+	return m.etapa(ctx, tenant, minutaID, EtapaRedacao, uso, p)
 }
 
 // etapa grava a etapa e chama o modelo fora de transação (o ia.Anthropic põe o prazo de 120 s); a falha da IA vira
@@ -95,7 +132,6 @@ func (m *Modulo) etapa(ctx context.Context, tenant, minutaID pgtype.UUID, etapa 
 	if n == 0 {
 		return "", errParou
 	}
-	p.Modelo = ia.ModeloConversa
 	r, err := m.modelo.Conversar(ctx, p)
 	*uso = somar(*uso, r.Uso)
 	for _, e := range motivosIA {
@@ -113,8 +149,8 @@ func usuario(texto string) []ia.Mensagem {
 	return []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: texto}}
 }
 
-// orientacoes junta habilidades, orientação do modelo e trechos do estilo do advogado. A tarja cobre só o nome do
-// cliente e o que os padrões pegam (CPF, e-mail, telefone, CEP); nome de terceiro nessas peças passa (parte d, item 14).
+// orientacoes junta habilidades, orientação do modelo e trechos do estilo do advogado, já tarjados com os nomes de
+// terceiros (tarjarTodos).
 func orientacoes(in insumos) string {
 	var b strings.Builder
 	secao(&b, "Orientações do escritório", strings.Join(in.orientacoes, "\n"))

@@ -35,6 +35,10 @@ const (
 	AutomacaoFalhando Tipo = "automacao_falhando"
 	// MinutaFalhou: a geração da minuta parou (provedor de IA fora, sem chave ou recusou; spec 019).
 	MinutaFalhou Tipo = "minuta_falhou"
+	// MinutaPronta: a geração terminou e a minuta espera revisão (spec 019); RefID = id da minuta.
+	MinutaPronta Tipo = "minuta_pronta"
+	// RoteiroPronto: a geração Planejada parou no roteiro e espera o advogado aprovar (spec 056); RefID = id da minuta.
+	RoteiroPronto Tipo = "roteiro_pronto"
 	// OcrIndisponivel: o servidor está sem o poppler ou o tesseract e não lê PDF (spec 019).
 	OcrIndisponivel Tipo = "ocr_indisponivel"
 	// ConhecimentoSemChave: a base de conhecimento não indexa sem OPENAI_API_KEY válida (spec 022, cenário 9).
@@ -57,7 +61,7 @@ const (
 )
 
 var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, AgenteFalhou,
-	AgenteLimite, WebhookPausado, AutomacaoFalhando, MinutaFalhou, OcrIndisponivel,
+	AgenteLimite, WebhookPausado, AutomacaoFalhando, MinutaFalhou, MinutaPronta, RoteiroPronto, OcrIndisponivel,
 	ConhecimentoSemChave, PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso,
 	AvisoSemTemplate, ConsultaEquipe, PropostaDoAgente, TarefaFatal, TarefaParada}
 

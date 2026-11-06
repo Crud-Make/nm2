@@ -10,6 +10,8 @@ export const nomeDoTipo: Record<Aviso["tipo"], string> = {
   agente_limite: "Limite do atendimento automático",
   webhook_pausado: "Aviso a outro sistema pausado",
   minuta_falhou: "Minuta não gerada",
+  minuta_pronta: "Minuta pronta",
+  roteiro_pronto: "Roteiro pronto para aprovar",
   automacao_falhando: "Automação falhando",
   ocr_indisponivel: "Leitor de PDF fora do ar",
   conhecimento_sem_chave: "Base de conhecimento sem chave",

@@ -71,6 +71,10 @@ type Minuta struct {
 	Habilidades     []HabilidadeUsada `json:"habilidades,omitempty"`
 	LoteID          string            `json:"loteId,omitempty"`
 	Sigilosa        bool              `json:"sigilosa"`
+	Esforco         string            `json:"esforco,omitempty"`
+	Tamanho         string            `json:"tamanho,omitempty"`
+	Planejamento    string            `json:"planejamento,omitempty"`
+	RoteiroAprovado *time.Time        `json:"roteiroAprovadoEm,omitempty"`
 	CriadaEm        time.Time         `json:"criadaEm"`
 	AtualizadaEm    time.Time         `json:"atualizadaEm"`
 }
@@ -96,6 +100,10 @@ func deDB(r db.Minuta) Minuta {
 		m.LoteID = r.LoteID.String()
 	}
 	m.Etapa, m.Estilo = r.Etapa.String, r.Estilo.String
+	m.Esforco, m.Tamanho, m.Planejamento = r.Esforco, r.Tamanho, r.Planejamento
+	if r.RoteiroAprovadoEm.Valid {
+		m.RoteiroAprovado = &r.RoteiroAprovadoEm.Time
+	}
 	for _, id := range r.DocumentoIds {
 		m.DocumentoIDs = append(m.DocumentoIDs, id.String())
 	}

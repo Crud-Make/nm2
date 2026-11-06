@@ -93,7 +93,7 @@ function Tabela(p: PropsDaTabela) {
       {p.maisPaginas && (
         <div className="py-3 text-center">
           <Button variante="contorno" disabled={p.lendoMais} onClick={p.aoPedirMais}>
-            {p.lendoMais ? "Lendo…" : "Mostrar mais p.minutas"}
+            {p.lendoMais ? "Lendo…" : "Mostrar mais minutas"}
           </Button>
         </div>
       )}

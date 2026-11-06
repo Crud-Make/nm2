@@ -221,3 +221,33 @@ func TestConversar_EntregaOStatusAoChaveiro(t *testing.T) {
 		t.Errorf("status entregue ao chaveiro = %d, quero 401", got)
 	}
 }
+
+func TestConversar_MandaOEsforcoSoQuandoPedido(t *testing.T) {
+	casos := map[string]string{"": "", EsforcoBaixo: "low", EsforcoMedio: "medium", EsforcoAlto: "high"}
+	for esforco, quero := range casos {
+		var corpo map[string]any
+		a := servidor(t, http.StatusOK, respostaComFerramenta, func(_ *http.Request, lido []byte) {
+			_ = json.Unmarshal(lido, &corpo)
+		})
+		p := pedidoSimples()
+		p.Esforco = esforco
+		if _, err := a.Conversar(context.Background(), p); err != nil {
+			t.Fatal(err)
+		}
+		for _, proibido := range []string{"temperature", "thinking"} {
+			if _, tem := corpo[proibido]; tem {
+				t.Errorf("esforço %q: corpo mandou %s", esforco, proibido)
+			}
+		}
+		cfg, tem := corpo["output_config"].(map[string]any)
+		if quero == "" {
+			if tem {
+				t.Errorf("sem esforço mandou output_config = %v", cfg)
+			}
+			continue
+		}
+		if !tem || cfg["effort"] != quero {
+			t.Errorf("esforço %q: output_config = %v, quero effort %s", esforco, corpo["output_config"], quero)
+		}
+	}
+}

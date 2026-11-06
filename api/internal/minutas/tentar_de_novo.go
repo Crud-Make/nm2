@@ -39,7 +39,7 @@ func (m *Modulo) TentarDeNovo(ctx context.Context, quem Quem, id pgtype.UUID) (M
 	if err != nil {
 		return Minuta{}, err
 	}
-	slog.InfoContext(ctx, EventoPedida, "tenant_id", tenant.String(), "minuta_id", id.String(), "de_novo", true)
+	slog.InfoContext(ctx, string(EventoPedida), "tenant_id", tenant.String(), "minuta_id", id.String(), "de_novo", true)
 	return m.Ver(ctx, quem, id)
 }
 

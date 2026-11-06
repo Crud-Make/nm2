@@ -43,7 +43,12 @@ function montar(handlers: HttpHandler[]) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDaPasta id={ID} ligacoes={() => null} aoVoltar={() => undefined} />
+      <TelaDaPasta
+        id={ID}
+        ligacoes={() => null}
+        minutas={({ contatoId }) => <p>minutas de {contatoId}</p>}
+        aoVoltar={() => undefined}
+      />
     </QueryClientProvider>,
   );
 }
@@ -65,6 +70,7 @@ describe("pasta do cliente", () => {
       "Agenda",
       "Financeiro",
       "WhatsApp",
+      "MinutoNM",
     ]);
     fireEvent.click(screen.getByRole("tab", { name: "Agenda" }));
     expect(screen.getByText("Ainda não disponível nesta versão")).toBeTruthy();
@@ -77,6 +83,18 @@ describe("pasta do cliente", () => {
       ),
     ]);
     expect(await screen.findByText("Pasta não encontrada")).toBeTruthy();
+  });
+
+  it("a aba MinutoNM mostra as minutas de cada contato ligado, vindas da rota", async () => {
+    montar([verPasta(exemplo({ contatos: [{ id: CONTATO, nome: "Maria", canal: "whatsapp" }] }))]);
+    fireEvent.click(await screen.findByRole("tab", { name: "MinutoNM" }));
+    expect(screen.getByText(`minutas de ${CONTATO}`)).toBeTruthy();
+  });
+
+  it("a aba MinutoNM sem contato ligado diz o que fazer", async () => {
+    montar([verPasta(exemplo())]);
+    fireEvent.click(await screen.findByRole("tab", { name: "MinutoNM" }));
+    expect(screen.getByText("Nenhum contato ligado")).toBeTruthy();
   });
 });
 

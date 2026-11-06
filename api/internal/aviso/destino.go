@@ -29,6 +29,8 @@ var alvos = map[Tipo]alvo{
 	AgenteFalhou:       {"/caixa", "Abrir conversa", sessao.Atendente},
 	WebhookPausado:     {"/conexoes?aberto=avisar", "Abrir Conexões", sessao.Admin},
 	MinutaFalhou:       {"/minutonm", "Abrir minuta", sessao.Atendente},
+	MinutaPronta:       {"/minutas", "Abrir minuta", sessao.Atendente},
+	RoteiroPronto:      {"/minutas", "Aprovar roteiro", sessao.Atendente},
 	AutomacaoFalhando:  {"/conexoes?aberto=automacoes", "Abrir Automações", sessao.Admin},
 	AgenteLimite:       {"/agente", "Abrir Agente", sessao.Atendente},
 	// Spec 026: a ficha do processo; o template de movimentação se cria em Templates.
@@ -71,22 +73,27 @@ func destino(t Tipo, ref pgtype.UUID, titulo string, quem sessao.Identidade) Des
 		return Destino{Rotulo: "Sem permissão", SemPermissao: true}
 	}
 	rota := a.rota
-	if slices.Contains(naConversa, t) && ref.Valid {
-		rota += "?conversa=" + ref.String()
-	}
-	if slices.Contains(naFicha, t) && ref.Valid {
-		rota += "?aberto=" + ref.String()
-	}
-	if slices.Contains(naTarefa, t) && ref.Valid {
-		rota += "?aberto=" + ref.String()
-	}
-	if t == PropostaDoAgente && ref.Valid {
-		rota += "?proposta=" + ref.String()
-	}
-	if t == MinutaFalhou && ref.Valid {
-		rota += "?contato=" + ref.String()
+	if sep := daRef(t); sep != "" && ref.Valid {
+		rota += sep + ref.String()
 	}
 	return Destino{Rota: rota, Rotulo: a.rotulo}
+}
+
+// daRef é o que liga a rota ao id da referência; vazio quando a tela não abre pela referência.
+func daRef(t Tipo) string {
+	switch {
+	case slices.Contains(naConversa, t):
+		return "?conversa="
+	case slices.Contains(naFicha, t), slices.Contains(naTarefa, t):
+		return "?aberto="
+	case t == PropostaDoAgente:
+		return "?proposta="
+	case t == MinutaFalhou:
+		return "?contato="
+	case t == MinutaPronta, t == RoteiroPronto:
+		return "/"
+	}
+	return ""
 }
 
 // daPlataforma resolve os avisos que só a plataforma resolve: chave leva o dono a Chaves, o resto mostra o suporte.

@@ -5,6 +5,7 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useMinuta, useTentarDeNovo, type Minuta } from "../api/minutas";
 import { ETAPAS_DA_GERACAO } from "../formatacao";
+import { TelaDoRoteiro } from "./tela-do-roteiro";
 
 interface Props {
   minutaId: string;
@@ -39,6 +40,7 @@ export function PassoGeracao({ minutaId, aoAbrir, aoPedirOutra }: Props) {
   if (minuta.estado === "falhou") {
     return <FalhaNaGeracao minuta={minuta} aoPedirOutra={aoPedirOutra} />;
   }
+  if (minuta.estado === "aguardando_roteiro") return <TelaDoRoteiro minutaId={minuta.id} />;
   if (minuta.estado === "pronta") {
     return <p className="text-sm">Minuta pronta. Abrindo o editor…</p>;
   }
