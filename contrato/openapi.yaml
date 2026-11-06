@@ -8663,7 +8663,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     get:
       operationId: exportarMinutaDocx
-      summary: O .docx da versão atual com o timbrado (evento minuta.exportada.v1)
+      summary: "O .docx da versão atual com o timbrado; na minuta Molde ainda na versão 1, o .docx do modelo com as trocas, na formatação dele e sem timbrado (evento minuta.exportada.v1)"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
