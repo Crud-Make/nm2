@@ -1,4 +1,4 @@
-import type { Espaco, No } from "../api/tipos";
+import type { Espaco, Lista, No } from "../api/tipos";
 
 // o que o painel da direita mostra no lugar da lista
 export type Acao =
@@ -8,7 +8,9 @@ export type Acao =
   | { tipo: "editar"; no: No }
   | { tipo: "status"; no: No }
   | { tipo: "tags"; espaco: Espaco }
-  | { tipo: "tipos" };
+  | { tipo: "tipos" }
+  | { tipo: "campos" }
+  | { tipo: "campos-da-lista"; lista: Lista };
 
 export function idDoNo(no: No): string {
   if (no.tipo === "espaco") return no.espaco.id;
@@ -26,6 +28,9 @@ export function nomeDoNo(no: No): string {
 export function chaveDaAcao(acao: Acao): string {
   if (acao.tipo === "editar" || acao.tipo === "status") return `${acao.tipo}:${idDoNo(acao.no)}`;
   if (acao.tipo === "tags") return `tags:${acao.espaco.id}`;
-  if (acao.tipo === "novo-espaco" || acao.tipo === "tipos") return acao.tipo;
+  if (acao.tipo === "campos-da-lista") return `campos-da-lista:${acao.lista.id}`;
+  if (acao.tipo === "novo-espaco" || acao.tipo === "tipos" || acao.tipo === "campos") {
+    return acao.tipo;
+  }
   return `${acao.tipo}:${acao.espacoId}:${acao.tipo === "nova-lista" ? (acao.pastaId ?? "") : ""}`;
 }
