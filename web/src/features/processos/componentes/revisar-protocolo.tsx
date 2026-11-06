@@ -92,7 +92,10 @@ export function RevisarProtocolo({ lido, aoGravar, aoOutro, aoCancelar }: Props)
       <CampoCliente cliente={r.cliente} aoMudar={r.setCliente} />
       <CamposDoProcesso campos={r.campos} />
       <CamposDaMovimentacao mov={r.mov} aoMudar={(m) => r.setMov({ ...r.mov, ...m })} />
-      <ErroDoFormulario erro={r.confirmar.error} padrao="Não foi possível gravar. Tente de novo." />
+      <ErroDoFormulario
+        erro={r.confirmar.error}
+        padrao="Não foi possível gravar. Tente de novo: se o processo já foi cadastrado, só a movimentação é refeita."
+      />
       <div className="flex flex-wrap justify-between gap-2">
         <Button variante="fantasma" onClick={aoOutro}>
           Outro arquivo

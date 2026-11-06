@@ -5,8 +5,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -24,8 +24,6 @@ const (
 	tituloSemTexto      = "Não foi possível ler texto neste PDF. Se ele for escaneado, cadastre os dados à mão."
 	tituloProtocoloRuim = "Dados do protocolo inválidos"
 )
-
-var dataISO = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
 // ErrSemTexto é o PDF sem texto legível (escaneado): 422 sem chamar a IA.
 var ErrSemTexto = errors.New("protocolo sem texto")
@@ -104,7 +102,7 @@ func (a *Assistente) LerProtocolo(ctx context.Context, tenant pgtype.UUID, texto
 
 // normalizarProtocolo é a blindagem do NM ONE (index.ts:129-133): data fora do formato sai, lista nunca é nula.
 func normalizarProtocolo(d protocoloDaIA) ProtocoloLido {
-	if d.DataProtocolo != nil && !dataISO.MatchString(*d.DataProtocolo) {
+	if d.DataProtocolo != nil && !dataValida(*d.DataProtocolo) {
 		d.DataProtocolo = nil
 	}
 	prov := make([]string, 0, len(d.Providencias))
@@ -156,4 +154,10 @@ func protocoloHTTP(a *Assistente) http.HandlerFunc {
 			responder(w, lido)
 		}
 	}
+}
+
+// dataValida confere o dia de verdade (2026-13-45 sai), não só o formato.
+func dataValida(s string) bool {
+	_, err := time.Parse(time.DateOnly, s)
+	return err == nil
 }

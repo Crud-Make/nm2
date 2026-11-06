@@ -87,7 +87,7 @@ function AreaDeProcessos({ busca, aoMudar }: Props) {
         aoProtocolo={() => setProtocolo(true)}
         aoCadastrar={() => mudar({ novo: 1, aberto: undefined, area: "processos" })}
       />
-      <FiltrosDeProcessos busca={busca} aoMudar={aoMudar} />
+      <FiltrosDeProcessos busca={busca} aoMudar={mudar} />
       <div className="grid min-h-0 flex-1 overflow-hidden rounded-xl border bg-card md:grid-cols-[minmax(22rem,30rem)_1fr]">
         <div className={cn("min-h-0 border-r", painelAberto && "hidden md:block")}>
           <ListaDeProcessos

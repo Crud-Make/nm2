@@ -44,7 +44,7 @@ func TestLerProtocoloRespostaInvalida(t *testing.T) {
 
 func TestLerProtocoloBlindagem(t *testing.T) {
 	resposta := `{"numero_processo":"0001234-56.2024.8.05.0001","autor":"Fulano","reu":null,
-		"data_protocolo":"03/11/2026","providencias":[" Contestar ",""],"confianca":"total"}`
+		"data_protocolo":"2026-13-45","providencias":[" Contestar ",""],"confianca":"total"}`
 	a, f, _ := assistenteFalso(true, false, iateste.Texto(resposta))
 	l, err := a.LerProtocolo(context.Background(), pgtype.UUID{}, textoDoProtocolo, "")
 	if err != nil {
