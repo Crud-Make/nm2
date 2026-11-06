@@ -15,11 +15,11 @@ import (
 
 // EdicaoComentario é o PATCH: texto e menções só pelo autor; atribuir e resolver por quem vê a tarefa.
 type EdicaoComentario struct {
-	Texto         pgtype.Text
-	Mencionados   []pgtype.UUID // nil = não muda
+	Texto          pgtype.Text
+	Mencionados    []pgtype.UUID // nil = não muda
 	MudarAtribuido bool
-	AtribuidoA    pgtype.UUID
-	Resolvido     *bool
+	AtribuidoA     pgtype.UUID
+	Resolvido      *bool
 }
 
 // EditarComentario aplica a edição; menção nova ou atribuição troca o aviso na Central (sem duplicar o aberto).
