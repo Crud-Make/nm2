@@ -69,16 +69,17 @@ UPDATE modelos_peca SET ativo = false WHERE tenant_id = @tenant_id AND id = @id 
 -- minuta. Sem linha: algum documento não existe mais (apagado com outra minuta) e nada é criado.
 -- sigilosa: pedida pelo advogado ou, sozinha, quando algum documento escolhido é sigiloso.
 -- Chat nasce pronta, sem versão (a conversa não tem documento); os outros modos nascem gerando.
+-- Perfil apagado entre a conferência e o INSERT: 23503 em minutas_perfil_fk.
 WITH docs AS (
     SELECT a.sigiloso FROM arquivos_minuta a
     WHERE a.tenant_id = @tenant_id AND a.id = ANY(@documento_ids::uuid[])
     FOR SHARE
 ), resumo AS (SELECT count(*) AS achados, coalesce(bool_or(sigiloso), false) AS algum_sigiloso FROM docs)
 INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por,
-    lote_id, sigilosa, esforco, tamanho, planejamento, modo, origem_id, estado)
+    lote_id, sigilosa, esforco, tamanho, planejamento, modo, origem_id, perfil_id, estado)
 SELECT @tenant_id, @contato_id, sqlc.narg(modelo_id), @titulo, @instrucao, @documento_ids::uuid[], @chave_idempotencia,
     sqlc.narg(criada_por), sqlc.narg(lote_id), @sigilosa::boolean OR resumo.algum_sigiloso, @esforco, @tamanho, @planejamento,
-    @modo, sqlc.narg(origem_id), CASE WHEN @modo = 'chat' THEN 'pronta' ELSE 'gerando' END
+    @modo, sqlc.narg(origem_id), sqlc.narg(perfil_id), CASE WHEN @modo = 'chat' THEN 'pronta' ELSE 'gerando' END
 FROM resumo
 WHERE resumo.achados = (SELECT count(DISTINCT d) FROM unnest(@documento_ids::uuid[]) AS d)
 ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
@@ -440,3 +441,67 @@ WHERE tenant_id = @tenant_id AND id = @id AND estado = 'respondendo';
 UPDATE mensagens_conversa_minuta SET estado = 'falhou', motivo_falha = @motivo_falha, tokens_entrada = @tokens_entrada,
     tokens_saida = @tokens_saida, custo_centavos = @custo_centavos, modelo = @modelo, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado = 'respondendo';
+
+-- name: CriarPerfilEscrita :one
+-- Mesma chave do mesmo dono devolve o perfil que já existe; criado indica se nasceu agora.
+-- Nome repetido do mesmo dono: 23505 em perfis_escrita_nome_unico.
+INSERT INTO perfis_escrita (tenant_id, dono_id, nome, campos, chave_idempotencia)
+VALUES (@tenant_id, @dono_id, @nome, @campos, @chave_idempotencia)
+ON CONFLICT (tenant_id, dono_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING *, (xmax = 0)::boolean AS criado;
+
+-- name: AcharPerfilEscrita :one
+-- Só o dono vê o perfil (nem o admin vê o dos outros).
+SELECT * FROM perfis_escrita WHERE tenant_id = @tenant_id AND id = @id AND dono_id = @dono_id;
+
+-- name: ListarPerfisEscrita :many
+SELECT * FROM perfis_escrita
+WHERE tenant_id = @tenant_id AND dono_id = @dono_id
+ORDER BY nome, id
+LIMIT 100;
+
+-- name: EditarPerfilEscrita :one
+-- Sem linha: não achou ou é de outra pessoa (404). Nome repetido do mesmo dono: 23505 em perfis_escrita_nome_unico.
+UPDATE perfis_escrita SET nome = @nome, campos = @campos, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND dono_id = @dono_id
+RETURNING *;
+
+-- name: ApagarPerfilEscrita :execrows
+-- As peças saem em cascata e as minutas que o usaram ficam com perfil_id nulo.
+DELETE FROM perfis_escrita WHERE tenant_id = @tenant_id AND id = @id AND dono_id = @dono_id;
+
+-- name: ApagarPecasPerfil :exec
+-- Trocar as peças: na mesma transação, antes de InserirPecasPerfil.
+DELETE FROM perfis_escrita_pecas WHERE tenant_id = @tenant_id AND perfil_id = @perfil_id;
+
+-- name: InserirPecasPerfil :execrows
+-- As peças na ordem dada (posição 1 em diante), só as de estilo do dono: menos linhas que ids = alguma não serve (422).
+INSERT INTO perfis_escrita_pecas (tenant_id, perfil_id, arquivo_id, posicao)
+SELECT @tenant_id, @perfil_id, a.id, o.posicao
+FROM unnest(@arquivo_ids::uuid[]) WITH ORDINALITY AS o (id, posicao)
+JOIN arquivos_minuta a ON a.tenant_id = @tenant_id AND a.id = o.id AND a.tipo = 'estilo' AND a.criado_por = @dono_id;
+
+-- name: ListarPecasDePerfis :many
+-- As peças dos perfis dados (já conferidos do dono), em ordem.
+SELECT perfil_id, arquivo_id FROM perfis_escrita_pecas
+WHERE tenant_id = @tenant_id AND perfil_id = ANY(@perfil_ids::uuid[])
+ORDER BY perfil_id, posicao;
+
+-- name: ListarTextosPecasPerfil :many
+-- Os textos das peças prontas do perfil, para a geração; as que ainda extraem ou ficaram ilegíveis ficam de fora.
+SELECT a.texto FROM perfis_escrita_pecas pp
+JOIN perfis_escrita p ON p.tenant_id = pp.tenant_id AND p.id = pp.perfil_id
+JOIN arquivos_minuta a ON a.tenant_id = pp.tenant_id AND a.id = pp.arquivo_id
+WHERE pp.tenant_id = @tenant_id AND pp.perfil_id = @perfil_id
+  AND a.tipo = 'estilo' AND a.criado_por = p.dono_id AND a.estado = 'pronto'
+ORDER BY pp.posicao;
+
+-- name: ListarPecasEstiloPorIds :many
+-- As peças de estilo do advogado entre os ids dados, com o estado (o assistente só usa as prontas).
+SELECT id, estado, texto FROM arquivos_minuta
+WHERE tenant_id = @tenant_id AND tipo = 'estilo' AND criado_por = @criado_por AND id = ANY(@ids::uuid[])
+ORDER BY criado_em, id;
+
+-- name: NomesPerfis :many
+-- O nome dos perfis das minutas mostradas (perfilNome); quem vê a minuta vê o nome do perfil que ela usou.
+SELECT id, nome FROM perfis_escrita WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]);
