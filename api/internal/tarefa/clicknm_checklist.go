@@ -15,6 +15,8 @@ import (
 // ErrChecklistNaoEncontrado vira 404: o checklist ou o item não existe, é de outro tenant ou de tarefa que a pessoa não vê.
 var ErrChecklistNaoEncontrado = errors.New("checklist não encontrado")
 
+const tituloChecklistNaoEncontrado = "Checklist não encontrado"
+
 // Checklist é o schema Checklist, com os itens na ordem (primeiro nível e, abaixo de cada um, os filhos).
 type Checklist struct {
 	ID       string          `json:"id"`
