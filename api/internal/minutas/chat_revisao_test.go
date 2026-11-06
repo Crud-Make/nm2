@@ -35,6 +35,9 @@ func TestRespondedorPrazoEFalhaComContextoVencido(t *testing.T) {
 	if (&Respondedor{}).Timeout(nil) <= ia.PrazoChamada {
 		t.Fatal("o prazo do job corta a chamada da IA")
 	}
+	if (&Gerador{}).Timeout(nil) <= 3*ia.PrazoChamada {
+		t.Fatal("o prazo do job de geração corta as três etapas da IA")
+	}
 	e := novoAmbiente(t)
 	m := e.pedirChat(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2ea210", nil)
 	resposta := e.conversa(t, m.ID, "sessao-a", http.StatusOK).Mensagens[1]

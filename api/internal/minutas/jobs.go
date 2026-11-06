@@ -51,6 +51,13 @@ func (w *Gerador) Work(ctx context.Context, job *river.Job[GerarArgs]) error {
 	return err
 }
 
+// prazoGerar é o teto do job de geração: até três etapas (fatos, estrutura, redação), cada uma com o prazo da IA, e a
+// folga; o padrão do River (1 min) cortava a redação longa no meio e a minuta ia para nova tentativa.
+const prazoGerar = 3*ia.PrazoChamada + 30*time.Second
+
+// Timeout dá ao job as três chamadas à IA mais a folga.
+func (*Gerador) Timeout(*river.Job[GerarArgs]) time.Duration { return prazoGerar }
+
 // ResponderArgs é o job que escreve a resposta do chat (spec 056, item 6); MensagemID é a resposta em respondendo.
 type ResponderArgs struct {
 	TenantID   string `json:"tenant_id"`
