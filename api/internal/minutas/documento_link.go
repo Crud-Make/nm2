@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -34,6 +35,9 @@ func (a *Arquivos) baixarLink(ctx context.Context, fila *river.Client[pgx.Tx], q
 	p := lerPaginaHTML(b.corpo)
 	if p.texto == "" {
 		return db.ArquivoMinuta{}, recusarLink("Página sem texto", "a página não tem texto")
+	}
+	if utf8.RuneCountInString(p.texto) > textoMaximo {
+		return db.ArquivoMinuta{}, recusarLink("Link grande demais", "a página é grande demais")
 	}
 	d.titulo, d.texto = tituloDoLink(p.titulo, d.url), p.texto
 	return a.guardarTextoPronto(ctx, quem, d)

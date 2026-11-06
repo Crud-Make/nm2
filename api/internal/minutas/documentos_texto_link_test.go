@@ -167,6 +167,7 @@ func conferirRecusas(t *testing.T, casos map[string]string) {
 		"/imagem": responde("image/png", "\x89PNG\r\n\x1a\n"),
 		"/falso":  responde("application/pdf", "<html>não é pdf</html>"),
 		"/grande": responde("text/html", strings.Repeat("a", maximoLink+1)),
+		"/longa":  responde("text/html", "<p>"+strings.Repeat("a", textoMaximo+1)+"</p>"),
 		"/interno": func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "http://10.0.0.1/", http.StatusFound)
 		},
@@ -184,7 +185,8 @@ func TestDocumentos_LinkSemTextoOuTipoErrado422(t *testing.T) {
 }
 
 func TestDocumentos_LinkGrandeForaDoArOuInterno422(t *testing.T) {
-	conferirRecusas(t, map[string]string{"/grande": "Link grande demais", "/sumiu": "Link inacessível", "/interno": "Link não aceito"})
+	conferirRecusas(t, map[string]string{"/grande": "Link grande demais", "/sumiu": "Link inacessível", "/interno": "Link não aceito",
+		"/longa": "Link grande demais"})
 }
 
 func TestDocumentos_LinkForaDoHTTP422(t *testing.T) {
