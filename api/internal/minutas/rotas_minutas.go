@@ -71,8 +71,6 @@ func (m *Modulo) rotasLotes(proteger func(int, http.HandlerFunc) http.HandlerFun
 		{Metodo: http.MethodGet, Caminho: "/v1/lotes/{id}/planilha", Handler: proteger(30, m.planilhaLoteHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/lotes/{id}/aprovar-molde", Handler: proteger(30, m.aprovarMoldeHTTP)},
 	}
-	rotas = append(rotas, m.rotasEditor(v)...)
-	return append(rotas, m.rotasPromptsPDF(proteger)...)
 }
 
 // limitarCorpo recusa com 413 o corpo declarado grande antes da sessão; o MaxBytesReader pega o que mente no tamanho.
