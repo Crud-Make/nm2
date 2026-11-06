@@ -2974,7 +2974,7 @@ func (q *Queries) ListarCitacoesDaVersao(ctx context.Context, arg ListarCitacoes
 
 const listarDocumentosContato = `-- name: ListarDocumentosContato :many
 SELECT id, nome_arquivo, mime, tamanho, paginas, estado, motivo, sigiloso, criado_por, criado_em, origem, titulo, url,
-    duracao_seg
+    duracao_seg, texto_escondido, trecho_escondido
 FROM arquivos_minuta
 WHERE tenant_id = $1 AND contato_id = $2 AND tipo = 'processo'
 ORDER BY criado_em DESC, id DESC
@@ -2986,20 +2986,22 @@ type ListarDocumentosContatoParams struct {
 }
 
 type ListarDocumentosContatoRow struct {
-	ID          pgtype.UUID
-	NomeArquivo string
-	Mime        string
-	Tamanho     int64
-	Paginas     int32
-	Estado      string
-	Motivo      string
-	Sigiloso    bool
-	CriadoPor   pgtype.UUID
-	CriadoEm    pgtype.Timestamptz
-	Origem      pgtype.Text
-	Titulo      pgtype.Text
-	Url         pgtype.Text
-	DuracaoSeg  pgtype.Int4
+	ID              pgtype.UUID
+	NomeArquivo     string
+	Mime            string
+	Tamanho         int64
+	Paginas         int32
+	Estado          string
+	Motivo          string
+	Sigiloso        bool
+	CriadoPor       pgtype.UUID
+	CriadoEm        pgtype.Timestamptz
+	Origem          pgtype.Text
+	Titulo          pgtype.Text
+	Url             pgtype.Text
+	DuracaoSeg      pgtype.Int4
+	TextoEscondido  bool
+	TrechoEscondido pgtype.Text
 }
 
 func (q *Queries) ListarDocumentosContato(ctx context.Context, arg ListarDocumentosContatoParams) ([]ListarDocumentosContatoRow, error) {
@@ -3026,6 +3028,8 @@ func (q *Queries) ListarDocumentosContato(ctx context.Context, arg ListarDocumen
 			&i.Titulo,
 			&i.Url,
 			&i.DuracaoSeg,
+			&i.TextoEscondido,
+			&i.TrechoEscondido,
 		); err != nil {
 			return nil, err
 		}
