@@ -88,6 +88,10 @@ RETURNING *, (xmax = 0)::boolean AS criada;
 -- name: AcharMinuta :one
 SELECT * FROM minutas WHERE tenant_id = @tenant_id AND id = @id;
 
+-- name: AcharMinutaPorChave :one
+-- Repetir o pedido com a mesma chave devolve a minuta, mesmo que o perfil tenha sido apagado depois.
+SELECT * FROM minutas WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave_idempotencia;
+
 -- name: ListarMinutasContato :many
 -- Sigilosa só aparece para quem criou ou para o admin (as duas listas).
 -- Cursor (criada_em, id) da última linha da página anterior; nulos na primeira página.

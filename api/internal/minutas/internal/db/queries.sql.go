@@ -207,6 +207,56 @@ func (q *Queries) AcharMinuta(ctx context.Context, arg AcharMinutaParams) (Minut
 	return i, err
 }
 
+const acharMinutaPorChave = `-- name: AcharMinutaPorChave :one
+SELECT id, tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, estado, motivo_falha, chave_idempotencia, versao_atual, tokens_entrada, tokens_saida, custo_centavos, criada_por, criada_em, atualizada_em, etapa, estilo, habilidade_ids, lote_id, usou_orientacao_modelo, sigilosa, esforco, tamanho, planejamento, roteiro, roteiro_versao, roteiro_aprovado_em, modo, origem_id, perfil_id FROM minutas WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type AcharMinutaPorChaveParams struct {
+	TenantID          pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+// Repetir o pedido com a mesma chave devolve a minuta, mesmo que o perfil tenha sido apagado depois.
+func (q *Queries) AcharMinutaPorChave(ctx context.Context, arg AcharMinutaPorChaveParams) (Minuta, error) {
+	row := q.db.QueryRow(ctx, acharMinutaPorChave, arg.TenantID, arg.ChaveIdempotencia)
+	var i Minuta
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ContatoID,
+		&i.ModeloID,
+		&i.Titulo,
+		&i.Instrucao,
+		&i.DocumentoIds,
+		&i.Estado,
+		&i.MotivoFalha,
+		&i.ChaveIdempotencia,
+		&i.VersaoAtual,
+		&i.TokensEntrada,
+		&i.TokensSaida,
+		&i.CustoCentavos,
+		&i.CriadaPor,
+		&i.CriadaEm,
+		&i.AtualizadaEm,
+		&i.Etapa,
+		&i.Estilo,
+		&i.HabilidadeIds,
+		&i.LoteID,
+		&i.UsouOrientacaoModelo,
+		&i.Sigilosa,
+		&i.Esforco,
+		&i.Tamanho,
+		&i.Planejamento,
+		&i.Roteiro,
+		&i.RoteiroVersao,
+		&i.RoteiroAprovadoEm,
+		&i.Modo,
+		&i.OrigemID,
+		&i.PerfilID,
+	)
+	return i, err
+}
+
 const acharModelo = `-- name: AcharModelo :one
 SELECT m.id, m.nome, m.arquivo_id, m.ativo, m.orientacao, a.estado, a.texto
 FROM modelos_peca m

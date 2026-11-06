@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -14,14 +15,16 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
 )
 
-// Constraint do nome repetido do mesmo dono (migration 0128).
+// Constraint do nome repetido do mesmo dono (migration 0128) e os códigos do Postgres que o perfil trata.
 const (
 	constraintNomePerfil = "perfis_escrita_nome_unico"
 	codigoUnico          = "23505"
+	codigoFK             = "23503"
 )
 
 // CriarPerfil grava o perfil do advogado com as peças na ordem; a mesma chave devolve o perfil que já existe.
 func (m *Modulo) CriarPerfil(ctx context.Context, q Quem, e EntradaPerfil, chave pgtype.UUID) (PerfilEscrita, error) {
+	e.Nome = strings.TrimSpace(e.Nome)
 	if !e.valida() || !chave.Valid {
 		return PerfilEscrita{}, ErrPerfilInvalido
 	}
@@ -54,6 +57,7 @@ func (m *Modulo) CriarPerfil(ctx context.Context, q Quem, e EntradaPerfil, chave
 
 // EditarPerfil troca nome, campos e peças (todas) do perfil do próprio advogado.
 func (m *Modulo) EditarPerfil(ctx context.Context, q Quem, id pgtype.UUID, e EntradaPerfil) (PerfilEscrita, error) {
+	e.Nome = strings.TrimSpace(e.Nome)
 	if !e.valida() {
 		return PerfilEscrita{}, ErrPerfilInvalido
 	}
@@ -92,6 +96,9 @@ func inserirPecas(ctx context.Context, qs *db.Queries, q Quem, perfil pgtype.UUI
 	n, err := qs.InserirPecasPerfil(ctx, db.InserirPecasPerfilParams{
 		TenantID: q.TenantID, PerfilID: perfil, ArquivoIds: ids, DonoID: q.UsuarioID,
 	})
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == codigoFK {
+		return PecaInvalida{Motivo: "foi apagada"} // apagada enquanto o perfil gravava
+	}
 	if err != nil {
 		return fmt.Errorf("gravar peças do perfil: %w", err)
 	}

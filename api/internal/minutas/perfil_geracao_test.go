@@ -118,3 +118,34 @@ func TestPerfilSemUsoNaoMudaGeracao(t *testing.T) {
 		t.Errorf("sem perfilId = %+v", v)
 	}
 }
+
+// Nome de pessoa digitado no tom ou nas expressões do perfil é tarjado antes de chegar à IA.
+func TestPerfilComNomeDePessoaTarjado(t *testing.T) {
+	e := novoAmbiente(t, redacao("Minuta")...)
+	campos := `{"tom": "como escreve ` + terceiroPerfil + `", "formalidade": "formal", "extensao": "media",
+		"usar": ["conforme ` + terceiroPerfil + `"]}`
+	p := e.criarPerfil(t, "sessao-a", corpoPerfilTeste("Com nome", campos, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2eb160"), http.StatusCreated)
+	m := e.pedirCom(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2eb161", map[string]any{"perfilId": p.ID})
+	e.gerar(t, m.ID)
+	v := e.falso.Pedidos()[2].Volatil
+	if strings.Contains(v, terceiroPerfil) || !strings.Contains(v, "Tom: como escreve [") {
+		t.Errorf("nome do perfil chegou à IA sem tarja: %s", v)
+	}
+}
+
+// Repetir o pedido com a mesma chave devolve a minuta já criada, mesmo com o perfil apagado depois.
+func TestPedidoRepetidoComPerfilApagado(t *testing.T) {
+	e := novoAmbiente(t)
+	p := e.criarPerfil(t, "sessao-a", corpoPerfilTeste("Vai sumir", camposValidos, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2eb170"), http.StatusCreated)
+	extra := map[string]any{"perfilId": p.ID}
+	primeira := e.pedirCom(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2eb171", extra)
+	if resp := e.chamar(t, http.MethodDelete, "/v1/perfis-escrita/"+p.ID, "sessao-a", ""); resp.Code != http.StatusNoContent {
+		t.Fatalf("apagar = %d", resp.Code)
+	}
+	if de := e.pedirCom(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2eb171", extra); de.ID != primeira.ID || de.PerfilID != "" || de.ContatoNome != nomeCliente {
+		t.Errorf("repetido = %+v, quero a minuta %s sem perfil", de, primeira.ID)
+	}
+	if n := e.contar(t, "SELECT count(*) FROM minutas WHERE tenant_id = $1", e.a.tenant); n != 1 {
+		t.Errorf("minutas = %d, quero 1", n)
+	}
+}

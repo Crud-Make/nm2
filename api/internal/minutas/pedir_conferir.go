@@ -111,3 +111,25 @@ func erroDaMinuta(err error) error {
 	}
 	return fmt.Errorf("criar minuta: %w", err)
 }
+
+// jaPedida acha a minuta da mesma chave; a CriarMinuta também a devolveria, mas só depois das conferências.
+func (m *Modulo) jaPedida(ctx context.Context, p Pedido) (Minuta, bool, error) {
+	l, err := db.New(m.pool).AcharMinutaPorChave(ctx, db.AcharMinutaPorChaveParams{TenantID: p.TenantID, ChaveIdempotencia: p.Chave})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Minuta{}, false, nil
+	}
+	if err != nil {
+		return Minuta{}, false, fmt.Errorf("achar minuta pela chave: %w", err)
+	}
+	nomes, err := contato.Nomes(ctx, m.pool, p.TenantID, []pgtype.UUID{l.ContatoID})
+	if err != nil {
+		return Minuta{}, false, err
+	}
+	perfis, err := m.nomesDosPerfis(ctx, p.TenantID, idsValidos(l.PerfilID))
+	if err != nil {
+		return Minuta{}, false, err
+	}
+	mi := deDB(l)
+	mi.ContatoNome, mi.PerfilNome = nomes[l.ContatoID], perfis[l.PerfilID]
+	return mi, true, nil
+}
