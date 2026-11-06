@@ -75,6 +75,10 @@ func TestCarregar_SemChaveGravaSemEmbeddingEAvisa(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `UPDATE normas_legislacao SET carregada_em = now() WHERE apelido <> 'Código Civil'`); err != nil {
 		t.Fatal(err)
 	}
+	// A tabela é da plataforma (sem tenant): outro teste pode ter embedado o Código Civil antes.
+	if _, err := pool.Exec(t.Context(), `DELETE FROM artigos_legislacao WHERE norma_id = (SELECT id FROM normas_legislacao WHERE apelido = 'Código Civil')`); err != nil {
+		t.Fatal(err)
+	}
 	if err := CarregarLegislacao(t.Context(), pool, Fonte{Client: &http.Client{Transport: &transporteContado{}}}, nil, false); err != nil {
 		t.Fatal(err)
 	}
