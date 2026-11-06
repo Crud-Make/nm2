@@ -1280,3 +1280,190 @@ LEFT JOIN usuarios a ON a.tenant_id = @tenant_id AND a.id = x.autor_id
 WHERE sqlc.narg(antes_em)::timestamptz IS NULL OR (x.em, x.id) < (sqlc.narg(antes_em)::timestamptz, sqlc.narg(antes_id)::uuid)
 ORDER BY x.em DESC, x.id DESC
 LIMIT @limite;
+
+-- Spec 055-C (ClickNM, campos personalizados). Todas filtram tenant_id; dono, lista, tarefa ou usuário de outro tenant
+-- falha na FK composta (23503); nome repetido no dono entre os não apagados, 23505. O valor é conferido por tipo no Go;
+-- aqui só o que o banco garante sozinho. Usuário da equipe: Donos.Nomes (como os mencionados da 055-B).
+
+-- name: CriarCampo :one
+-- Dono: no máximo um de espaco_id, pasta_id, lista_id (nenhum = campo do escritório). Sem linha: a Idempotency-Key
+-- já criou um (CampoPorChave o devolve).
+INSERT INTO campos (tenant_id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem,
+                    criado_por, chave_idempotencia)
+VALUES (@tenant_id, @nome, @tipo, @config, sqlc.narg(descricao), @obrigatorio, sqlc.narg(espaco_id),
+        sqlc.narg(pasta_id), sqlc.narg(lista_id), sqlc.narg(ordem), sqlc.narg(criado_por), sqlc.narg(chave))
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING *;
+
+-- name: CampoPorChave :one
+SELECT * FROM campos WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave;
+
+-- name: BuscarCampo :one
+-- Também o da lixeira (Restaurar e o 404 decidem no Go pelo apagado_em).
+SELECT * FROM campos WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: TravarCampo :one
+-- A linha travada até o fim da transação: a config de antes (opções removidas) sem corrida com outra edição.
+SELECT * FROM campos WHERE tenant_id = @tenant_id AND id = @id AND apagado_em IS NULL FOR UPDATE;
+
+-- name: EditarCampo :one
+-- Campo nulo = não muda; mudar_descricao = true grava a descrição, mesmo nula. O tipo e o dono não mudam. Sem linha:
+-- não existe ou está na lixeira.
+UPDATE campos SET
+    nome          = coalesce(sqlc.narg(nome), nome),
+    config        = coalesce(sqlc.narg(config), config),
+    descricao     = CASE WHEN @mudar_descricao::boolean THEN sqlc.narg(descricao) ELSE descricao END,
+    obrigatorio   = coalesce(sqlc.narg(obrigatorio), obrigatorio),
+    ordem         = coalesce(sqlc.narg(ordem), ordem),
+    atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND apagado_em IS NULL
+RETURNING *;
+
+-- name: ApagarCampo :execrows
+-- Vai para a lixeira guardando os valores. Sem confirmar, só apaga o campo sem valores (update condicional); 0 = não
+-- existe, já está na lixeira ou tem valores (o 409 conta pela ContarValoresDoCampo).
+UPDATE campos c SET apagado_em = now(), atualizado_em = now()
+WHERE c.tenant_id = @tenant_id AND c.id = @id AND c.apagado_em IS NULL
+  AND (@confirmar::boolean
+       OR NOT EXISTS (SELECT 1 FROM tarefas_campos_valores v WHERE v.tenant_id = c.tenant_id AND v.campo_id = c.id));
+
+-- name: RestaurarCampo :one
+-- Volta com os valores. Sem linha: não existe ou não está na lixeira; outro campo com o mesmo nome no dono: 23505.
+UPDATE campos SET apagado_em = NULL, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND apagado_em IS NOT NULL
+RETURNING *;
+
+-- name: ListarCampos :many
+-- O gerenciador central: os fora da lixeira (apagados = false) ou os da lixeira (true), com onde cada um é usado: o
+-- dono (os três nulos = escritório; dono_nome vazio), as listas a que foi acrescentado e as tarefas com valor.
+SELECT c.id, c.nome, c.tipo, c.config, c.descricao, c.obrigatorio, c.espaco_id, c.pasta_id, c.lista_id,
+       coalesce(e.nome, p.nome, l.nome, '')::text AS dono_nome, c.ordem, c.apagado_em, c.criado_em, c.atualizado_em,
+       (SELECT count(*) FROM campos_listas cl WHERE cl.tenant_id = c.tenant_id AND cl.campo_id = c.id) AS listas,
+       (SELECT count(*) FROM tarefas_campos_valores v WHERE v.tenant_id = c.tenant_id AND v.campo_id = c.id) AS valores
+FROM campos c
+LEFT JOIN espacos e ON e.tenant_id = c.tenant_id AND e.id = c.espaco_id
+LEFT JOIN pastas p ON p.tenant_id = c.tenant_id AND p.id = c.pasta_id
+LEFT JOIN listas l ON l.tenant_id = c.tenant_id AND l.id = c.lista_id
+WHERE c.tenant_id = @tenant_id AND (c.apagado_em IS NOT NULL) = @apagados::boolean
+ORDER BY lower(c.nome), c.id
+LIMIT 1000;
+
+-- name: CamposEmVigorDaLista :many
+-- Os do espaço, da pasta e da própria lista, mais os acrescentados (campos_listas), sem os da lixeira. Um campo herdado
+-- que também foi acrescentado vem uma vez, com a origem herdada (tirá-lo da lista é 422). Ordem: espaço, pasta, lista,
+-- acrescentados; dentro de cada um, a ordem do campo (ou a da lista, no acrescentado) e a criação.
+WITH no AS (
+    SELECT l.id AS lista_id, l.espaco_id, l.pasta_id FROM listas l WHERE l.tenant_id = @tenant_id AND l.id = @lista_id
+), em_vigor AS (
+    SELECT c.id AS campo_id, 1 AS nivel, c.ordem FROM campos c JOIN no ON c.espaco_id = no.espaco_id
+    WHERE c.tenant_id = @tenant_id
+    UNION ALL
+    SELECT c.id, 2, c.ordem FROM campos c JOIN no ON c.pasta_id = no.pasta_id WHERE c.tenant_id = @tenant_id
+    UNION ALL
+    SELECT c.id, 3, c.ordem FROM campos c JOIN no ON c.lista_id = no.lista_id WHERE c.tenant_id = @tenant_id
+    UNION ALL
+    SELECT cl.campo_id, 4, cl.ordem FROM campos_listas cl WHERE cl.tenant_id = @tenant_id AND cl.lista_id = @lista_id
+), um AS (
+    SELECT DISTINCT ON (ev.campo_id) ev.campo_id, ev.nivel, ev.ordem FROM em_vigor ev ORDER BY ev.campo_id, ev.nivel
+)
+SELECT c.id, c.nome, c.tipo, c.config, c.descricao, c.obrigatorio, c.espaco_id, c.pasta_id, c.lista_id,
+       (CASE um.nivel WHEN 1 THEN 'espaco' WHEN 2 THEN 'pasta' WHEN 3 THEN 'lista' ELSE 'adicionado' END)::text AS origem
+FROM um
+JOIN campos c ON c.tenant_id = @tenant_id AND c.id = um.campo_id
+WHERE c.apagado_em IS NULL
+ORDER BY um.nivel, um.ordem NULLS LAST, c.criado_em, c.id
+LIMIT 500;
+
+-- name: AdicionarCampoNaLista :execrows
+-- "Adicionar existente". 0 = já estava na lista (o PUT repetido dá o mesmo resultado).
+INSERT INTO campos_listas (tenant_id, campo_id, lista_id, ordem)
+VALUES (@tenant_id, @campo_id, @lista_id, sqlc.narg(ordem))
+ON CONFLICT DO NOTHING;
+
+-- name: TirarCampoDaLista :execrows
+-- 0 = não estava acrescentado (o herdado não sai por aqui: 422 no Go pela origem).
+DELETE FROM campos_listas WHERE tenant_id = @tenant_id AND campo_id = @campo_id AND lista_id = @lista_id;
+
+-- name: GravarValorCampo :one
+-- Upsert do valor; antes = o valor anterior (nulo = não tinha), para o histórico. A tarefa está travada
+-- (TravarTarefa), então o antes não corre com outra escrita.
+WITH anterior AS (
+    SELECT valor FROM tarefas_campos_valores
+    WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND campo_id = @campo_id
+)
+INSERT INTO tarefas_campos_valores (tenant_id, tarefa_id, campo_id, valor, atualizado_por)
+VALUES (@tenant_id, @tarefa_id, @campo_id, @valor, sqlc.narg(atualizado_por))
+ON CONFLICT (tenant_id, tarefa_id, campo_id) DO UPDATE
+    SET valor = excluded.valor, atualizado_por = excluded.atualizado_por, atualizado_em = now()
+RETURNING valor, atualizado_em, (SELECT valor FROM anterior) AS antes;
+
+-- name: ApagarValorCampo :one
+-- Devolve o valor apagado (o antes do histórico). Sem linha: não tinha valor.
+DELETE FROM tarefas_campos_valores
+WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND campo_id = @campo_id
+RETURNING valor;
+
+-- name: ValoresDaTarefa :many
+-- Todos os valores gravados; o Go mostra só os dos campos em vigor na lista da tarefa.
+SELECT campo_id, valor, atualizado_por, atualizado_em
+FROM tarefas_campos_valores
+WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id;
+
+-- name: ContarValoresDoCampo :one
+SELECT count(*) FROM tarefas_campos_valores WHERE tenant_id = @tenant_id AND campo_id = @campo_id;
+
+-- name: LimparOpcoesRemovidas :many
+-- Opções apagadas de lista_suspensa (valor = id da opção) ou etiquetas (valor = ids): a etiqueta removida sai do
+-- array, e o valor que fica vazio (ou a lista suspensa com a opção) é apagado. Uma linha no histórico por tarefa
+-- (campo "campo:<id>"), na mesma transação; devolve as tarefas afetadas para o evento.
+WITH alvo AS (
+    SELECT v.tarefa_id, v.valor AS antes,
+           nullif(CASE WHEN jsonb_typeof(v.valor) = 'array' THEN v.valor - @opcoes::text[] END, '[]'::jsonb)::jsonb AS depois
+    FROM tarefas_campos_valores v
+    WHERE v.tenant_id = @tenant_id AND v.campo_id = @campo_id AND v.valor ?| @opcoes::text[]
+    FOR UPDATE
+), apagados AS (
+    DELETE FROM tarefas_campos_valores v USING alvo a
+    WHERE v.tenant_id = @tenant_id AND v.campo_id = @campo_id AND v.tarefa_id = a.tarefa_id AND a.depois IS NULL
+), mudados AS (
+    UPDATE tarefas_campos_valores v SET valor = a.depois, atualizado_por = sqlc.narg(autor_id), atualizado_em = now()
+    FROM alvo a
+    WHERE v.tenant_id = @tenant_id AND v.campo_id = @campo_id AND v.tarefa_id = a.tarefa_id AND a.depois IS NOT NULL
+), historico AS (
+    INSERT INTO tarefas_historico (tenant_id, tarefa_id, campo, antes, depois, autor_id, fonte)
+    SELECT @tenant_id, a.tarefa_id, 'campo:' || sqlc.arg(campo_id)::uuid::text, a.antes, a.depois, sqlc.narg(autor_id), @fonte
+    FROM alvo a
+)
+SELECT a.tarefa_id, a.antes, a.depois FROM alvo a ORDER BY a.tarefa_id;
+
+-- name: Votar :execrows
+-- 0 = já tinha votado.
+INSERT INTO campos_votos (tenant_id, campo_id, tarefa_id, usuario_id)
+VALUES (@tenant_id, @campo_id, @tarefa_id, @usuario_id)
+ON CONFLICT DO NOTHING;
+
+-- name: Desvotar :execrows
+DELETE FROM campos_votos
+WHERE tenant_id = @tenant_id AND campo_id = @campo_id AND tarefa_id = @tarefa_id AND usuario_id = @usuario_id;
+
+-- name: QuemVotou :many
+-- Por campo de votação da tarefa: quem votou, na ordem do voto.
+SELECT campo_id, array_agg(usuario_id ORDER BY criado_em, usuario_id)::uuid[] AS usuarios
+FROM campos_votos
+WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id
+GROUP BY campo_id;
+
+-- name: AnexosDaTarefaEntre :many
+-- Valor do tipo arquivos: dos ids dados, os que são anexos desta tarefa.
+SELECT id FROM tarefas_anexos WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND id = ANY(@ids::uuid[]);
+
+-- name: AcessoDasTarefas :many
+-- Valor do tipo relacao: as tarefas dadas com a lista e o espaço, para o Go aplicar a regra da AcessoDaTarefa (055-A1)
+-- e a listaId da config. O id que não volta é de outro tenant ou foi apagado.
+SELECT t.id, t.lista_id, coalesce(e.privado, false)::boolean AS espaco_privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = t.tenant_id AND m.espaco_id = l.espaco_id AND m.usuario_id = @usuario_id)::boolean AS membro
+FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE t.tenant_id = @tenant_id AND t.id = ANY(@ids::uuid[]);
