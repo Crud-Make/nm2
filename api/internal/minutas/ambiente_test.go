@@ -96,8 +96,9 @@ func novoEscritorio(t *testing.T, pool *pgxpool.Pool) escritorio {
 func (e ambiente) documento(t *testing.T, esc escritorio, estado, texto string) pgtype.UUID {
 	t.Helper()
 	var id pgtype.UUID
-	err := e.pool.QueryRow(t.Context(), `INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho,
-		sha256, estado, texto, criado_por) VALUES ($1, $2, 'processo', 'processo.pdf', 'application/pdf', 1, uuidv7()::text, $3, $4, $5)
+	err := e.pool.QueryRow(t.Context(), `INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, origem, nome_arquivo, mime,
+		tamanho, sha256, estado, texto, criado_por) VALUES ($1, $2, 'processo', 'pdf', 'processo.pdf', 'application/pdf', 1,
+		uuidv7()::text, $3, $4, $5)
 		RETURNING id`, esc.tenant, esc.contato, estado, texto, esc.usuario).Scan(&id)
 	if err != nil {
 		t.Fatal(err)

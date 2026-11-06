@@ -13,7 +13,7 @@ interface Props {
   aoSeguir: () => void;
 }
 
-// ficha e resumo da conversa entram sozinhos; aqui o advogado só escolhe os PDFs prontos
+// ficha e resumo da conversa entram sozinhos; aqui o advogado só escolhe os documentos prontos (PDF, texto ou link)
 export function PassoContexto({ aoSeguir, ...props }: Props) {
   return (
     <div className="space-y-3">
@@ -48,7 +48,8 @@ function Documentos({ contatoId, ...props }: Omit<Props, "aoSeguir">) {
     return (
       <>
         <EstadoVazio titulo="Nenhum documento do processo">
-          A minuta usa só a ficha e a conversa. Suba o PDF abaixo para incluir o processo.
+          A minuta usa só a ficha e a conversa. Suba o PDF, cole um texto ou adicione um link abaixo
+          para incluir o processo.
         </EstadoVazio>
         <SegredoDeJustica {...props} travada={false} />
       </>
@@ -84,7 +85,7 @@ function Marcaveis({ documentos, marcados, aoMudar }: PropsMarcaveis) {
             checked={marcados.includes(d.id)}
             onChange={(e) => alternar(d.id, e.target.checked)}
           />
-          {d.nomeArquivo}
+          {d.titulo ?? d.nomeArquivo}
           {d.sigiloso === true && <span className="text-muted-foreground">· sigiloso</span>}
           {d.estado !== "pronto" && (
             <span className="text-muted-foreground">· {ESTADOS_DO_DOCUMENTO[d.estado]}</span>

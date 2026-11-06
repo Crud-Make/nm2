@@ -429,3 +429,42 @@ Rigoroso (padrão, "segue a estrutura do modelo") e Molde ("muda só o necessár
 modelo .docx, e aí some a Planejada); sem modelo, a escolha não aparece. Minuta Molde abre no editor com o painel
 **O que mudou** (parágrafo, antes → depois; "conferir" em destaque) e, ao editar, o aviso "salvar no editor tira a
 formatação do modelo do .docx". O "Veio de" mostra a aderência.
+
+## 056-C1 — contrato e dados fixados (orquestradora, 05/11/2026)
+
+A parte C foi dividida: **C1** = itens 15 e 16 e cenário 31 (texto colado e link); **C2** = item 17 e cenário 32
+(áudio e vídeo); **C3** = itens 18 e 19 (legislação e pesquisa web, decisão 022). Padrão proposto dentro do aprovado.
+
+**Rotas** (contrato): `POST /v1/contatos/{id}/documentos-minuta/texto` e `POST /v1/contatos/{id}/documentos-minuta/link`
+(JSON). A seção "API" previa o `POST /v1/contatos/{id}/documentos-minuta` "ganha origem"; como aquela rota é
+`multipart/form-data` com o arquivo, cada origem nova ganha a sua sub-rota JSON (mesmo resultado, contrato mais claro).
+`ArquivoMinuta` ganha `origem` (`pdf|texto|link`), `titulo` e `url`. Todas `x-agente: nao` (Thiago, 05/11).
+
+**Migration `0130_documentos_minuta_origem.sql`** (dono: `minutas`): `arquivos_minuta` ALTER `origem` text nulo
+(CHECK: `origem IN ('pdf','texto','link')`, e não nula só quando `tipo = 'processo'`), `titulo` text nulo (até 160),
+`url` text nulo (até 2048); as linhas de `tipo = 'processo'` que já existem recebem `origem = 'pdf'` na própria
+migration; CHECKs `NOT VALID` + `VALIDATE`. Mesma unicidade de hoje (`sha256` do conteúdo por contato).
+
+**Regras que o back garante** (testes por cenário):
+- **Texto colado:** `titulo` e `texto` (1 a 600 mil caracteres, o teto de hoje; só espaços ou byte nulo → 422) viram um
+  documento do processo `origem = texto`, estado `pronto` na hora, guardado como `text/plain; charset=utf-8` em disco
+  como os outros arquivos; sigilo e tarja como o PDF (019). O mesmo texto de novo no mesmo contato (sha256) devolve o
+  mesmo documento. A repetição é pelo conteúdo (sha256), como no PDF: a `chaveIdempotencia` é exigida, mas não é
+  guardada; reenviar o mesmo conteúdo com a mesma chave devolve o mesmo documento (QA, 05/11/2026).
+- **Link** (síncrono, até 15 s no total): só `http`/`https`, sem usuário na URL, porta 80/443 ou a do esquema; o host
+  resolvido e **cada conexão** (inclusive depois de redirecionamento, até 5) barram loopback, privado, link-local,
+  CGNAT e o resto da lista do `captacao/webhook/endereco.go` (mesma regra, checada no `Dialer.Control` para não cair em
+  DNS rebinding); até 20 MB lidos (acima → 422 "grande demais"). `text/html` → título (`<title>`) e texto principal
+  (`<main>` ou `<article>` se houver, senão `<body>`, sem `script`, `style`, `nav`, `header`, `footer`, `aside`,
+  `form`), com um leitor de tags tolerante próprio (HTML real tem tag sobrando; o `encoding/xml` para no primeiro erro e
+  cortava o texto — revisão, 05/11/2026) e as entidades pelo `html.UnescapeString` da stdlib, sem dependência nova;
+  Windows-1252/Latin-1 quando não é UTF-8; texto vazio → 422 "a página não tem texto"; vira documento `origem = link`,
+  `pronto`.
+  `application/pdf` → grava como PDF (`origem = link`) e segue a extração de hoje (`extraindo` → pdftotext/tesseract).
+  Outro tipo → 422. Erro de rede, DNS, 4xx/5xx do site → 422 com o motivo. Nada é gravado nos 422 (cenário 31).
+  A mesma URL baixada de novo dá o mesmo documento se o conteúdo for igual (sha256).
+- Os dois aparecem no `GET .../documentos-minuta` e entram na geração, no chat e na análise como o PDF de hoje.
+
+**Front (C1):** em "Documentos do processo", além de **Enviar PDF**: **Colar texto** (título + área de texto, com a
+contagem de caracteres) e **Adicionar link** (campo de endereço, "baixando…" enquanto espera, 422 com o motivo). A lista
+mostra a origem (PDF, Texto, Link com o endereço) e o título.

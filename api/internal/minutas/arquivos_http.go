@@ -24,14 +24,18 @@ type arquivoJSON struct {
 	Estado      string    `json:"estado"`
 	Motivo      string    `json:"motivo,omitempty"`
 	Sigiloso    bool      `json:"sigiloso"`
+	Origem      string    `json:"origem,omitempty"`
+	Titulo      string    `json:"titulo,omitempty"`
+	URL         string    `json:"url,omitempty"`
 	CriadoEm    time.Time `json:"criadoEm"`
 }
 
-// paraJSON: páginas só depois da extração.
+// paraJSON: páginas só depois da extração; origem, título e url só no documento do processo.
 func paraJSON(a db.ArquivoMinuta) arquivoJSON {
 	j := arquivoJSON{
 		ID: a.ID.String(), Tipo: a.Tipo, NomeArquivo: a.NomeArquivo, Mime: a.Mime, Tamanho: a.Tamanho,
-		Estado: a.Estado, Motivo: a.Motivo, Sigiloso: a.Sigiloso, CriadoEm: a.CriadoEm.Time,
+		Estado: a.Estado, Motivo: a.Motivo, Sigiloso: a.Sigiloso, Origem: a.Origem.String, Titulo: a.Titulo.String,
+		URL: a.Url.String, CriadoEm: a.CriadoEm.Time,
 	}
 	if a.ContatoID.Valid {
 		j.ContatoID = a.ContatoID.String()

@@ -60,7 +60,7 @@ func TestTenantNaoLeOutro(t *testing.T) {
 	q, a, b := preparar(t)
 	ctx := t.Context()
 	arq, err := q.CriarArquivo(ctx, db.CriarArquivoParams{TenantID: a.tenant, ContatoID: a.contato, Tipo: "processo",
-		NomeArquivo: "p.pdf", Mime: "application/pdf", Tamanho: 1, Sha256: "s", CriadoPor: a.usuario})
+		Origem: origemPDF, NomeArquivo: "p.pdf", Mime: "application/pdf", Tamanho: 1, Sha256: "s", CriadoPor: a.usuario})
 	if err != nil {
 		t.Fatal(err)
 	}

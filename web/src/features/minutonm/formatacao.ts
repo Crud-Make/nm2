@@ -19,6 +19,12 @@ export const ESTADOS_DO_DOCUMENTO: Record<DocumentoDoProcesso["estado"], string>
   grande_demais: "Grande demais",
 };
 
+export const ORIGENS_DO_DOCUMENTO: Record<NonNullable<DocumentoDoProcesso["origem"]>, string> = {
+  pdf: "PDF",
+  texto: "Texto",
+  link: "Link",
+};
+
 const dataHora = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
   month: "2-digit",

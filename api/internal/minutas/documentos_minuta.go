@@ -1,7 +1,6 @@
 package minutas
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
@@ -31,7 +30,8 @@ func (a *Arquivos) listarDocumentos(w http.ResponseWriter, r *http.Request) {
 	for _, l := range linhas {
 		itens = append(itens, paraJSON(db.ArquivoMinuta{
 			ID: l.ID, ContatoID: contatoID, Tipo: tipoProcesso, NomeArquivo: l.NomeArquivo, Mime: l.Mime,
-			Tamanho: l.Tamanho, Paginas: l.Paginas, Estado: l.Estado, Motivo: l.Motivo, Sigiloso: l.Sigiloso, CriadoEm: l.CriadoEm,
+			Tamanho: l.Tamanho, Paginas: l.Paginas, Estado: l.Estado, Motivo: l.Motivo, Sigiloso: l.Sigiloso,
+			Origem: l.Origem, Titulo: l.Titulo, Url: l.Url, CriadoEm: l.CriadoEm,
 		}))
 	}
 	escreverJSONArquivos(w, http.StatusOK, map[string]any{"itens": itens})
@@ -52,16 +52,9 @@ func (a *Arquivos) enviarDocumento(fila *river.Client[pgx.Tx]) http.HandlerFunc 
 		arq, err := a.guardarArquivo(r.Context(), fila, db.CriarArquivoParams{
 			TenantID: quem.TenantID, ContatoID: contatoID, Tipo: tipoProcesso, NomeArquivo: rec.nome, Mime: rec.mime,
 			Tamanho: rec.temp.tamanho, Sha256: rec.temp.soma, CriadoPor: quem.UsuarioID,
+			Origem: pgtype.Text{String: origemPDF, Valid: true},
 		}, rec.temp, nil)
-		if errors.Is(err, errContatoAlheio) {
-			sessao.Problema(w, http.StatusNotFound, "contato nao encontrado")
-			return
-		}
-		if err != nil {
-			erroInternoArquivo(w, r, "guardar documento", err)
-			return
-		}
-		escreverJSONArquivos(w, http.StatusCreated, paraJSON(arq))
+		responderDocumento(w, r, arq, err)
 	}
 }
 

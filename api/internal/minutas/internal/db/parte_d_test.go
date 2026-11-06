@@ -16,7 +16,7 @@ var zero = pgtype.Numeric{Int: big.NewInt(0), Valid: true}
 func novoProcesso(t *testing.T, q *db.Queries, e escritorio, sha string) db.ArquivoMinuta {
 	t.Helper()
 	a, err := q.CriarArquivo(t.Context(), db.CriarArquivoParams{TenantID: e.tenant, ContatoID: e.contato, Tipo: "processo",
-		NomeArquivo: "p.pdf", Mime: "application/pdf", Tamanho: 1, Sha256: sha, CriadoPor: e.usuario})
+		Origem: origemPDF, NomeArquivo: "p.pdf", Mime: "application/pdf", Tamanho: 1, Sha256: sha, CriadoPor: e.usuario})
 	if err != nil {
 		t.Fatal(err)
 	}

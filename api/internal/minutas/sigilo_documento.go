@@ -17,8 +17,8 @@ import (
 // corpoMaxSigilo é o x-limites do PATCH /v1/documentos-minuta/{id}.
 const corpoMaxSigilo = 1024
 
-// MarcarSigilo marca ou desmarca o PDF do processo como sigiloso (item 15); só quem o enviou ou o admin.
-// Outro tipo, outro tenant ou PDF de outro advogado dá ErrNaoEncontrada (não revela que existe).
+// MarcarSigilo marca ou desmarca o documento do processo como sigiloso (item 15); só quem o enviou ou o admin.
+// Outro tipo, outro tenant ou documento de outro advogado dá ErrNaoEncontrada (não revela que existe).
 func (a *Arquivos) MarcarSigilo(ctx context.Context, quem Quem, id pgtype.UUID, sigiloso bool) (db.ArquivoMinuta, error) {
 	tenant := quem.TenantID
 	q := db.New(a.pool)
