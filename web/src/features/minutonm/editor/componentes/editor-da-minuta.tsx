@@ -17,6 +17,7 @@ import { Comentarios } from "./comentarios";
 import { Exportar } from "./exportar";
 import { FolhaDaMinuta } from "./folha-da-minuta";
 import { HistoricoDeVersoes } from "./historico-de-versoes";
+import { OQueMudou } from "./o-que-mudou";
 import { EtapaDaGeracao, SobreAGeracao } from "./sobre-a-geracao";
 import { Sugestao } from "./sugestao";
 
@@ -77,6 +78,7 @@ function MinutaPronta({ minuta }: { minuta: Minuta }) {
           aria-label="Revisão"
           className="space-y-4 rounded-xl border border-border bg-card p-3"
         >
+          {minuta.aderencia === "molde" && <OQueMudou minuta={minuta} />}
           {!descartada && <Sugestao editor={editor} minutaId={minuta.id} />}
           <Comentarios editor={editor} />
           {historico && (

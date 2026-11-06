@@ -51,13 +51,16 @@ const PLANEJAMENTOS: Opcao<Planejamento>[] = [
   },
 ];
 
-// esforço, tamanho e Instantânea/Planejada do pedido (spec 056, itens 7 a 9)
+// esforço, tamanho e Instantânea/Planejada do pedido (spec 056, itens 7 a 9);
+// a Planejada só vale na minuta e não no Molde (item 13)
 export function EscolhaDaGeracao({
   modo,
+  planejavel,
   valor,
   aoMudar,
 }: {
   modo: Modo;
+  planejavel: boolean;
   valor: OpcoesDaGeracao;
   aoMudar: (opcoes: OpcoesDaGeracao) => void;
 }) {
@@ -75,7 +78,7 @@ export function EscolhaDaGeracao({
         atual={valor.tamanho}
         aoMudar={(tamanho) => aoMudar({ ...valor, tamanho })}
       />
-      {modo === "minuta" && (
+      {planejavel && (
         <Grupo
           nome="planejamento"
           legenda="Como gerar"

@@ -1,4 +1,4 @@
-import { modoDe, textoDoEstilo } from "../../formatacao";
+import { modoDe, textoDaAderencia, textoDoEstilo } from "../../formatacao";
 import type { Minuta } from "../api/minuta";
 
 type Etapa = NonNullable<Minuta["etapa"]>;
@@ -32,13 +32,15 @@ export function EtapaDaGeracao({ minuta }: { minuta: Pick<Minuta, "modo" | "etap
   );
 }
 
-// o que entrou na geração: estilo ou perfil do advogado e as orientações aplicadas
+// o que entrou na geração: estilo ou perfil do advogado, a aderência ao modelo e as orientações aplicadas
 export function SobreAGeracao({ minuta }: { minuta: Minuta }) {
   const habilidades = minuta.habilidades ?? [];
   const estilo = textoDoEstilo(minuta);
+  const aderencia = textoDaAderencia(minuta);
   return (
     <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-muted-foreground">
       {estilo !== undefined && <span>{estilo}</span>}
+      {aderencia !== undefined && <span>{aderencia}</span>}
       {habilidades.length > 0 && (
         <span>
           Orientações usadas:{" "}

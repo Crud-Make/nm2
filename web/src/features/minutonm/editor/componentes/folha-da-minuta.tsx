@@ -46,6 +46,10 @@ function SituacaoDoSalvamento({
   return null;
 }
 
+// o .docx da minuta Molde sai do modelo, com a formatação dele, até a primeira versão salva no editor
+const mantemFormatacao = (minuta: Minuta, salvoEm: Date | null) =>
+  minuta.aderencia === "molde" && minuta.versaoAtual === 1 && salvoEm === null;
+
 function Edicao({ minuta, editor }: { minuta: Minuta; editor: Editor }) {
   const [sujo, setSujo] = useState(false);
   const s = useSalvar(minuta, editor);
@@ -63,6 +67,11 @@ function Edicao({ minuta, editor }: { minuta: Minuta; editor: Editor }) {
           aoRecarregar={() => void s.recarregarBase()}
           recarregando={s.recarregando}
         />
+      )}
+      {sujo && mantemFormatacao(minuta, s.salvoEm) && (
+        <p role="note" className="border-b border-border px-4 py-2 text-sm text-atencao">
+          Salvar no editor tira a formatação do modelo do .docx.
+        </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
         <BarraDeFormatacao editor={editor} />
