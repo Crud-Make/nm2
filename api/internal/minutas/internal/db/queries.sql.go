@@ -12,7 +12,7 @@ import (
 )
 
 const acharArquivo = `-- name: AcharArquivo :one
-SELECT id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg FROM arquivos_minuta WHERE tenant_id = $1 AND id = $2
+SELECT id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg, partes_transcritas FROM arquivos_minuta WHERE tenant_id = $1 AND id = $2
 `
 
 type AcharArquivoParams struct {
@@ -43,6 +43,7 @@ func (q *Queries) AcharArquivo(ctx context.Context, arg AcharArquivoParams) (Arq
 		&i.Titulo,
 		&i.Url,
 		&i.DuracaoSeg,
+		&i.PartesTranscritas,
 	)
 	return i, err
 }
@@ -357,7 +358,7 @@ func (q *Queries) AcharPerfilEscrita(ctx context.Context, arg AcharPerfilEscrita
 }
 
 const acharRevisao = `-- name: AcharRevisao :one
-SELECT r.id, r.tenant_id, r.arquivo_id, r.estado, r.motivo, r.apontamentos, r.tokens_entrada, r.tokens_saida, r.custo_centavos, r.chave_idempotencia, r.criado_por, r.criado_em, a.id, a.tenant_id, a.contato_id, a.tipo, a.nome_arquivo, a.mime, a.tamanho, a.sha256, a.paginas, a.texto, a.estado, a.motivo, a.criado_por, a.criado_em, a.sigiloso, a.origem, a.titulo, a.url, a.duracao_seg FROM revisoes_peca r
+SELECT r.id, r.tenant_id, r.arquivo_id, r.estado, r.motivo, r.apontamentos, r.tokens_entrada, r.tokens_saida, r.custo_centavos, r.chave_idempotencia, r.criado_por, r.criado_em, a.id, a.tenant_id, a.contato_id, a.tipo, a.nome_arquivo, a.mime, a.tamanho, a.sha256, a.paginas, a.texto, a.estado, a.motivo, a.criado_por, a.criado_em, a.sigiloso, a.origem, a.titulo, a.url, a.duracao_seg, a.partes_transcritas FROM revisoes_peca r
 JOIN arquivos_minuta a ON a.tenant_id = r.tenant_id AND a.id = r.arquivo_id
 WHERE r.tenant_id = $1 AND r.id = $2 AND r.criado_por = $3
 `
@@ -409,12 +410,13 @@ func (q *Queries) AcharRevisao(ctx context.Context, arg AcharRevisaoParams) (Ach
 		&i.ArquivoMinuta.Titulo,
 		&i.ArquivoMinuta.Url,
 		&i.ArquivoMinuta.DuracaoSeg,
+		&i.ArquivoMinuta.PartesTranscritas,
 	)
 	return i, err
 }
 
 const acharTimbrado = `-- name: AcharTimbrado :one
-SELECT id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg FROM arquivos_minuta WHERE tenant_id = $1 AND tipo = 'timbrado'
+SELECT id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg, partes_transcritas FROM arquivos_minuta WHERE tenant_id = $1 AND tipo = 'timbrado'
 `
 
 func (q *Queries) AcharTimbrado(ctx context.Context, tenantID pgtype.UUID) (ArquivoMinuta, error) {
@@ -440,6 +442,7 @@ func (q *Queries) AcharTimbrado(ctx context.Context, tenantID pgtype.UUID) (Arqu
 		&i.Titulo,
 		&i.Url,
 		&i.DuracaoSeg,
+		&i.PartesTranscritas,
 	)
 	return i, err
 }
@@ -844,8 +847,10 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
     $9, $10, $11)
 ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo NOT IN ('estilo', 'revisao') DO UPDATE SET
     estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
-    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END
-RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg
+    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END,
+    texto = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.texto END,
+    partes_transcritas = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 0 ELSE arquivos_minuta.partes_transcritas END
+RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg, partes_transcritas
 `
 
 type CriarArquivoParams struct {
@@ -864,8 +869,8 @@ type CriarArquivoParams struct {
 
 // Queries do módulo minutas (spec 019). Toda query filtra tenant_id.
 // Mesmo sha256 no mesmo contato e tipo devolve o arquivo que já existe; o que ficou ilegível volta a extraindo
-// (reenviar é tentar ler de novo). origem, titulo e url só no documento do processo e só na linha nova: a repetida
-// fica como nasceu.
+// (reenviar é tentar ler de novo, e a transcrição recomeça do zero). origem, titulo e url só no documento do processo
+// e só na linha nova: a repetida fica como nasceu.
 func (q *Queries) CriarArquivo(ctx context.Context, arg CriarArquivoParams) (ArquivoMinuta, error) {
 	row := q.db.QueryRow(ctx, criarArquivo,
 		arg.TenantID,
@@ -901,6 +906,7 @@ func (q *Queries) CriarArquivo(ctx context.Context, arg CriarArquivoParams) (Arq
 		&i.Titulo,
 		&i.Url,
 		&i.DuracaoSeg,
+		&i.PartesTranscritas,
 	)
 	return i, err
 }
@@ -1225,7 +1231,7 @@ VALUES ($1, 'estilo', $2, $3, $4, $5, $6)
 ON CONFLICT (tenant_id, criado_por, sha256) WHERE tipo = 'estilo' DO UPDATE SET
     estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
     motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END
-RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg
+RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg, partes_transcritas
 `
 
 type CriarPecaEstiloParams struct {
@@ -1268,6 +1274,7 @@ func (q *Queries) CriarPecaEstilo(ctx context.Context, arg CriarPecaEstiloParams
 		&i.Titulo,
 		&i.Url,
 		&i.DuracaoSeg,
+		&i.PartesTranscritas,
 	)
 	return i, err
 }
@@ -1278,7 +1285,7 @@ VALUES ($1, 'revisao', $2, $3, $4, $5, $6)
 ON CONFLICT (tenant_id, criado_por, sha256) WHERE tipo = 'revisao' DO UPDATE SET
     estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
     motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END
-RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg
+RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg, partes_transcritas
 `
 
 type CriarPecaRevisaoParams struct {
@@ -1321,6 +1328,7 @@ func (q *Queries) CriarPecaRevisao(ctx context.Context, arg CriarPecaRevisaoPara
 		&i.Titulo,
 		&i.Url,
 		&i.DuracaoSeg,
+		&i.PartesTranscritas,
 	)
 	return i, err
 }
@@ -1736,7 +1744,7 @@ func (q *Queries) GravarAlteracoesMolde(ctx context.Context, arg GravarAlteracoe
 const gravarDuracao = `-- name: GravarDuracao :one
 UPDATE arquivos_minuta SET duracao_seg = $1
 WHERE tenant_id = $2 AND id = $3 AND origem IN ('audio', 'video') AND estado = 'extraindo'
-RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg
+RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg, partes_transcritas
 `
 
 type GravarDuracaoParams struct {
@@ -1770,6 +1778,7 @@ func (q *Queries) GravarDuracao(ctx context.Context, arg GravarDuracaoParams) (A
 		&i.Titulo,
 		&i.Url,
 		&i.DuracaoSeg,
+		&i.PartesTranscritas,
 	)
 	return i, err
 }
@@ -1800,6 +1809,54 @@ func (q *Queries) GravarInsumosMinuta(ctx context.Context, arg GravarInsumosMinu
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const gravarParteTranscrita = `-- name: GravarParteTranscrita :one
+UPDATE arquivos_minuta SET texto = $1, partes_transcritas = $2
+WHERE tenant_id = $3 AND id = $4 AND origem IN ('audio', 'video') AND estado = 'extraindo'
+RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg, partes_transcritas
+`
+
+type GravarParteTranscritaParams struct {
+	Texto             string
+	PartesTranscritas int32
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+}
+
+// Depois de cada parte de 10 min: o texto parcial acumulado e quantas partes já foram feitas, para o job repetido
+// retomar dali (lê com AcharArquivo). Só no áudio ou vídeo em extraindo; sem linha: não achou ou já terminou.
+func (q *Queries) GravarParteTranscrita(ctx context.Context, arg GravarParteTranscritaParams) (ArquivoMinuta, error) {
+	row := q.db.QueryRow(ctx, gravarParteTranscrita,
+		arg.Texto,
+		arg.PartesTranscritas,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i ArquivoMinuta
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ContatoID,
+		&i.Tipo,
+		&i.NomeArquivo,
+		&i.Mime,
+		&i.Tamanho,
+		&i.Sha256,
+		&i.Paginas,
+		&i.Texto,
+		&i.Estado,
+		&i.Motivo,
+		&i.CriadoPor,
+		&i.CriadoEm,
+		&i.Sigiloso,
+		&i.Origem,
+		&i.Titulo,
+		&i.Url,
+		&i.DuracaoSeg,
+		&i.PartesTranscritas,
+	)
+	return i, err
 }
 
 const gravarRoteiro = `-- name: GravarRoteiro :one
@@ -2064,7 +2121,7 @@ func (q *Queries) ListarDocumentosContato(ctx context.Context, arg ListarDocumen
 }
 
 const listarEstilo = `-- name: ListarEstilo :many
-SELECT id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg FROM arquivos_minuta
+SELECT id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg, partes_transcritas FROM arquivos_minuta
 WHERE tenant_id = $1 AND tipo = 'estilo' AND criado_por = $2
 ORDER BY criado_em DESC, id DESC
 `
@@ -2103,6 +2160,7 @@ func (q *Queries) ListarEstilo(ctx context.Context, arg ListarEstiloParams) ([]A
 			&i.Titulo,
 			&i.Url,
 			&i.DuracaoSeg,
+			&i.PartesTranscritas,
 		); err != nil {
 			return nil, err
 		}
@@ -2627,7 +2685,7 @@ func (q *Queries) ListarPerfisEscrita(ctx context.Context, arg ListarPerfisEscri
 }
 
 const listarRevisoes = `-- name: ListarRevisoes :many
-SELECT r.id, r.tenant_id, r.arquivo_id, r.estado, r.motivo, r.apontamentos, r.tokens_entrada, r.tokens_saida, r.custo_centavos, r.chave_idempotencia, r.criado_por, r.criado_em, a.id, a.tenant_id, a.contato_id, a.tipo, a.nome_arquivo, a.mime, a.tamanho, a.sha256, a.paginas, a.texto, a.estado, a.motivo, a.criado_por, a.criado_em, a.sigiloso, a.origem, a.titulo, a.url, a.duracao_seg FROM revisoes_peca r
+SELECT r.id, r.tenant_id, r.arquivo_id, r.estado, r.motivo, r.apontamentos, r.tokens_entrada, r.tokens_saida, r.custo_centavos, r.chave_idempotencia, r.criado_por, r.criado_em, a.id, a.tenant_id, a.contato_id, a.tipo, a.nome_arquivo, a.mime, a.tamanho, a.sha256, a.paginas, a.texto, a.estado, a.motivo, a.criado_por, a.criado_em, a.sigiloso, a.origem, a.titulo, a.url, a.duracao_seg, a.partes_transcritas FROM revisoes_peca r
 JOIN arquivos_minuta a ON a.tenant_id = r.tenant_id AND a.id = r.arquivo_id
 WHERE r.tenant_id = $1 AND r.criado_por = $2
 ORDER BY r.criado_em DESC, r.id DESC
@@ -2687,6 +2745,7 @@ func (q *Queries) ListarRevisoes(ctx context.Context, arg ListarRevisoesParams) 
 			&i.ArquivoMinuta.Titulo,
 			&i.ArquivoMinuta.Url,
 			&i.ArquivoMinuta.DuracaoSeg,
+			&i.ArquivoMinuta.PartesTranscritas,
 		); err != nil {
 			return nil, err
 		}
@@ -2870,7 +2929,7 @@ func (q *Queries) MarcarEtapa(ctx context.Context, arg MarcarEtapaParams) (int64
 const marcarExtracao = `-- name: MarcarExtracao :one
 UPDATE arquivos_minuta SET estado = $1, texto = $2, paginas = $3, motivo = $4
 WHERE tenant_id = $5 AND id = $6 AND estado = 'extraindo'
-RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg
+RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg, partes_transcritas
 `
 
 type MarcarExtracaoParams struct {
@@ -2914,6 +2973,7 @@ func (q *Queries) MarcarExtracao(ctx context.Context, arg MarcarExtracaoParams) 
 		&i.Titulo,
 		&i.Url,
 		&i.DuracaoSeg,
+		&i.PartesTranscritas,
 	)
 	return i, err
 }
@@ -2942,7 +3002,7 @@ func (q *Queries) MarcarLoteGerando(ctx context.Context, arg MarcarLoteGerandoPa
 const marcarSigiloDocumento = `-- name: MarcarSigiloDocumento :one
 UPDATE arquivos_minuta SET sigiloso = $1
 WHERE tenant_id = $2 AND id = $3 AND tipo = 'processo'
-RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg
+RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg, partes_transcritas
 `
 
 type MarcarSigiloDocumentoParams struct {
@@ -2975,6 +3035,7 @@ func (q *Queries) MarcarSigiloDocumento(ctx context.Context, arg MarcarSigiloDoc
 		&i.Titulo,
 		&i.Url,
 		&i.DuracaoSeg,
+		&i.PartesTranscritas,
 	)
 	return i, err
 }
@@ -3270,7 +3331,7 @@ VALUES ($1, 'timbrado', $2, $3, $4, $5, $6)
 ON CONFLICT (tenant_id) WHERE tipo = 'timbrado' DO UPDATE SET
     nome_arquivo = EXCLUDED.nome_arquivo, mime = EXCLUDED.mime, tamanho = EXCLUDED.tamanho, sha256 = EXCLUDED.sha256,
     paginas = 0, texto = '', estado = 'extraindo', motivo = '', criado_por = EXCLUDED.criado_por, criado_em = now()
-RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg
+RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg, partes_transcritas
 `
 
 type TrocarTimbradoParams struct {
@@ -3313,6 +3374,7 @@ func (q *Queries) TrocarTimbrado(ctx context.Context, arg TrocarTimbradoParams) 
 		&i.Titulo,
 		&i.Url,
 		&i.DuracaoSeg,
+		&i.PartesTranscritas,
 	)
 	return i, err
 }

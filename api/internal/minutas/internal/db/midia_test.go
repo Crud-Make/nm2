@@ -69,3 +69,47 @@ func TestDuracaoSoEmMidia(t *testing.T) {
 		t.Errorf("PDF ganhou duração: %v", err)
 	}
 }
+
+func TestParteTranscritaRetomaEReenvioZera(t *testing.T) {
+	q, a, b := preparar(t)
+	ctx := t.Context()
+	arq := novaMidia(t, q, a, "audio")
+	parte := func(e escritorio, texto string, n int32) (db.ArquivoMinuta, error) {
+		return q.GravarParteTranscrita(ctx, db.GravarParteTranscritaParams{Texto: texto, PartesTranscritas: n,
+			TenantID: e.tenant, ID: arq.ID})
+	}
+	if _, err := parte(b, "alheio", 1); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("tenant B gravou parte no arquivo de A: %v", err)
+	}
+	if _, err := parte(a, "Bom dia.", 1); err != nil {
+		t.Fatal(err)
+	}
+	lido, err := q.AcharArquivo(ctx, db.AcharArquivoParams{TenantID: a.tenant, ID: arq.ID})
+	if err != nil || lido.PartesTranscritas != 1 || lido.Texto != "Bom dia." {
+		t.Fatalf("o job relê o parcial e o contador: %+v %v", lido, err)
+	}
+	if _, err := q.MarcarExtracao(ctx, db.MarcarExtracaoParams{Estado: "ilegivel", Motivo: "falhou", TenantID: a.tenant,
+		ID: arq.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parte(a, "tarde", 2); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("parte gravada fora de extraindo: %v", err)
+	}
+	reenvio := novaMidia(t, q, a, "audio")
+	if reenvio.ID != arq.ID || reenvio.Estado != "extraindo" || reenvio.PartesTranscritas != 0 || reenvio.Texto != "" {
+		t.Errorf("reenvio do ilegível recomeça do zero: %+v", reenvio)
+	}
+}
+
+func TestPartesTranscritasNegativaBarra(t *testing.T) {
+	tx, a, _ := prepararTx(t)
+	arq := novaMidia(t, db.New(tx), a, "video")
+	codigo := violacao(t, tx, func(q *db.Queries) error {
+		_, err := q.GravarParteTranscrita(t.Context(), db.GravarParteTranscritaParams{PartesTranscritas: -1,
+			TenantID: a.tenant, ID: arq.ID})
+		return err
+	})
+	if codigo != "23514" {
+		t.Errorf("contador negativo: esperava CHECK (23514), veio %q", codigo)
+	}
+}
