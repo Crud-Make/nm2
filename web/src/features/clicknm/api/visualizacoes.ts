@@ -87,7 +87,7 @@ export function useApagarVisualizacao() {
   });
 }
 
-async function consultar(
+export async function consultarTarefas(
   dono: DonoVisualizacao,
   config: ConfigVisualizacao,
   grupo?: string,
@@ -103,7 +103,7 @@ async function consultar(
 export function useConsultaTarefas(dono: DonoVisualizacao, config: ConfigVisualizacao) {
   return useQuery({
     queryKey: chaves.consulta(dono, config),
-    queryFn: () => consultar(dono, config),
+    queryFn: () => consultarTarefas(dono, config),
     placeholderData: keepPreviousData,
   });
 }
@@ -119,7 +119,7 @@ export function useMaisDoGrupo(
 ) {
   return useInfiniteQuery({
     queryKey: [...chaves.consulta(dono, config), "grupo", grupo],
-    queryFn: ({ pageParam }) => consultar(dono, config, grupo, pageParam),
+    queryFn: ({ pageParam }) => consultarTarefas(dono, config, grupo, pageParam),
     initialPageParam: 1,
     getNextPageParam: (ultima, paginas) =>
       (ultima.grupos[0]?.tarefas.length ?? 0) < POR_PAGINA_DO_GRUPO
