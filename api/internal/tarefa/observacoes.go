@@ -34,12 +34,13 @@ func observacaoDe(r db.ListarObservacoesRow) Observacao {
 	return Observacao{ID: r.ID.String(), Texto: r.Texto, Autor: a, CriadaEm: r.CriadaEm.Time}
 }
 
-// ListarObservacoes devolve as observações da tarefa, mais antigas primeiro; tarefa de outro escritório é ErrNaoEncontrada.
-func ListarObservacoes(ctx context.Context, b Banco, tenant, tarefa pgtype.UUID) ([]Observacao, error) {
-	if _, err := Ver(ctx, b, tenant, tarefa); err != nil {
+// ListarObservacoes devolve as observações da tarefa, mais antigas primeiro: desde a 055-B são os comentários
+// (tarefas_comentarios, com os mesmos ids). Tarefa de outro escritório ou de espaço privado sem acesso é ErrNaoEncontrada.
+func ListarObservacoes(ctx context.Context, b Banco, quem sessao.Identidade, tarefa pgtype.UUID) ([]Observacao, error) {
+	if _, err := tarefaVisivel(ctx, b, quem, tarefa); err != nil {
 		return nil, err
 	}
-	linhas, err := db.New(b).ListarObservacoes(ctx, db.ListarObservacoesParams{TenantID: tenant, TarefaID: tarefa})
+	linhas, err := db.New(b).ListarObservacoes(ctx, db.ListarObservacoesParams{TenantID: quem.TenantID, TarefaID: tarefa})
 	if err != nil {
 		return nil, fmt.Errorf("listar observações: %w", err)
 	}
@@ -50,8 +51,12 @@ func ListarObservacoes(ctx context.Context, b Banco, tenant, tarefa pgtype.UUID)
 	return obs, nil
 }
 
-// CriarObservacao acrescenta a observação com o autor da sessão; a FK composta recusa tarefa de outro escritório.
+// CriarObservacao acrescenta a observação (um comentário de cima, sem menção) com o autor da sessão; a FK composta
+// recusa tarefa de outro escritório e o espaço privado vale como nas rotas do ClickNM.
 func CriarObservacao(ctx context.Context, b Banco, quem sessao.Identidade, tarefa pgtype.UUID, texto string) (Observacao, error) {
+	if _, err := tarefaVisivel(ctx, b, quem, tarefa); err != nil {
+		return Observacao{}, err
+	}
 	r, err := db.New(b).CriarObservacao(ctx, db.CriarObservacaoParams{TenantID: quem.TenantID, TarefaID: tarefa, AutorID: quem.UsuarioID, Texto: texto})
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
 		return Observacao{}, ErrNaoEncontrada
@@ -68,8 +73,8 @@ func listarObservacoesHTTP(b Banco) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		tenant, _ := sessao.TenantID(r.Context())
-		obs, err := ListarObservacoes(r.Context(), b, tenant, id)
+		quem, _ := sessao.Ler(r.Context())
+		obs, err := ListarObservacoes(r.Context(), b, quem, id)
 		if err != nil {
 			falhar(w, r, "listar observações", err)
 			return
@@ -80,7 +85,7 @@ func listarObservacoesHTTP(b Banco) http.HandlerFunc {
 
 func criarObservacaoHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := tarefaDoCaminho(w, r, b)
+		id, ok := tarefaVisivelDoCaminho(w, r, b)
 		if !ok {
 			return
 		}
