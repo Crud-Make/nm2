@@ -17,6 +17,9 @@ import (
 // maxCharsContexto: teto do contexto, a 4 caracteres por token na conta de bolso.
 const maxCharsContexto = 600_000
 
+// motivoContextoGrande: caso e estrutura passaram do teto; no chat vira motivoConversaGrande.
+const motivoContextoGrande motivoFalha = "O contexto passou do limite do modelo; escolha menos documentos."
+
 // motivoFalha é a falha que o advogado entende e resolve; vai para a minuta e para o aviso, sem dado pessoal.
 type motivoFalha string
 
@@ -59,7 +62,7 @@ func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGera
 		b.estrutura, b.origemEstrutura = mol, "o molde do lote"
 	}
 	if len(b.caso)+len(b.estrutura) > maxCharsContexto {
-		return contextoGeracao{}, motivoFalha("O contexto passou do limite do modelo; escolha menos documentos.")
+		return contextoGeracao{}, motivoContextoGrande
 	}
 	return b.tarjar(mi.Sigilosa, nome)
 }

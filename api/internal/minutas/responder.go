@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -19,6 +20,16 @@ const maxTokensChat = 4000
 
 // motivoRespostaInterno: o erro de banco sobrou depois das tentativas; o advogado manda de novo.
 const motivoRespostaInterno motivoFalha = "Erro interno ao responder; mande a mensagem de novo."
+
+// motivoRespostaVazia: a IA devolveu só espaço; respondida vazia pareceria resposta.
+const motivoRespostaVazia motivoFalha = "A IA não respondeu; mande a mensagem de novo."
+
+// motivoConversaGrande: o contexto mais a conversa passaram do teto do modelo; a saída é gerar a minuta.
+const motivoConversaGrande motivoFalha = "A conversa ficou grande demais; gere a minuta com esta conversa."
+
+// prazoGravarFalha: a falha grava num contexto próprio, para a resposta não ficar presa em respondendo quando o do job
+// já venceu.
+const prazoGravarFalha = 5 * time.Second
 
 // motivoConversaDescartada: o advogado descartou a conversa antes de a resposta começar; a IA não é chamada.
 const motivoConversaDescartada motivoFalha = "A conversa foi descartada."
@@ -60,17 +71,28 @@ func (m *Modulo) Responder(ctx context.Context, tenant, minutaID, mensagemID pgt
 	}
 	c, p, err := m.prepararChat(ctx, mi, r)
 	if motivo, ok := errors.AsType[motivoFalha](err); ok {
+		if motivo == motivoContextoGrande {
+			motivo = motivoConversaGrande
+		}
 		return m.falharResposta(ctx, tenant, minutaID, mensagemID, motivo, ia.Uso{})
 	}
 	if err != nil {
 		return err
 	}
 	resp, err := m.modelo.Conversar(ctx, p) // fora de transação; o ia.Anthropic põe o prazo de 120 s
+	return m.fecharResposta(ctx, mi, mensagemID, c, resp, err)
+}
+
+// fecharResposta trata o que a IA devolveu: erro conhecido ou texto vazio vira falhou; o resto vira respondida.
+func (m *Modulo) fecharResposta(ctx context.Context, mi db.Minuta, mensagemID pgtype.UUID, c contextoGeracao, resp ia.Resposta, err error) error {
 	if motivo, ok := motivoIA(err); ok {
-		return m.falharResposta(ctx, tenant, minutaID, mensagemID, motivo, resp.Uso)
+		return m.falharResposta(ctx, mi.TenantID, mi.ID, mensagemID, motivo, resp.Uso)
 	}
 	if err != nil {
 		return fmt.Errorf("chamar modelo no chat: %w", err)
+	}
+	if strings.TrimSpace(resp.Texto) == "" {
+		return m.falharResposta(ctx, mi.TenantID, mi.ID, mensagemID, motivoRespostaVazia, resp.Uso)
 	}
 	return m.gravarResposta(ctx, mi, mensagemID, c.anon.devolver(resp.Texto), resp.Uso)
 }
@@ -97,20 +119,36 @@ func pedidoChat(c contextoGeracao, tamanho string, msgs []db.MensagensConversaMi
 	sistema.WriteString(c.caso)
 	secao(&sistema, "Modelo de peça do escritório", c.estrutura)
 	sistema.WriteString(orientacoes(c.insumos))
-	var hist []ia.Mensagem
-	for _, p := range paresRespondidos(msgs) {
-		hist = append(hist, ia.Mensagem{Papel: ia.PapelUsuario, Texto: p.pergunta}, ia.Mensagem{Papel: ia.PapelAssistente, Texto: p.resposta})
+	hist := historicoTarjado(c.anon, paresRespondidos(msgs))
+	nova, err := c.anon.tarjarGuardado(perguntaDe(msgs, respostaID), "a mensagem do advogado")
+	if err != nil {
+		return ia.Pedido{}, motivoFalha(err.Error())
 	}
-	hist = append(hist, ia.Mensagem{Papel: ia.PapelUsuario, Texto: perguntaDe(msgs, respostaID)})
-	for i := range hist {
-		t, err := c.anon.tarjarGuardado(hist[i].Texto, "a conversa")
-		if err != nil {
-			return ia.Pedido{}, motivoFalha(err.Error())
-		}
-		hist[i].Texto = t
+	hist = append(hist, ia.Mensagem{Papel: ia.PapelUsuario, Texto: nova})
+	total := sistema.Len()
+	for _, h := range hist {
+		total += len(h.Texto)
+	}
+	if total > maxCharsContexto {
+		return ia.Pedido{}, motivoConversaGrande
 	}
 	pf := perfilDe(EsforcoRapido)
 	return ia.Pedido{Modelo: pf.modelo, Esforco: pf.esforco, Estavel: sistema.String(), MaxTokens: maxTokensChat, Mensagens: hist}, nil
+}
+
+// historicoTarjado tarja cada par; o par que a guarda barra (dado pessoal sobrou) sai do histórico em vez de derrubar a
+// conversa inteira.
+func historicoTarjado(anon *anonimizador, pares []par) []ia.Mensagem {
+	var hist []ia.Mensagem
+	for _, p := range pares {
+		pergunta, err1 := anon.tarjarGuardado(p.pergunta, "a conversa")
+		resposta, err2 := anon.tarjarGuardado(p.resposta, "a conversa")
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		hist = append(hist, ia.Mensagem{Papel: ia.PapelUsuario, Texto: pergunta}, ia.Mensagem{Papel: ia.PapelAssistente, Texto: resposta})
+	}
+	return hist
 }
 
 // perguntaDe é a mensagem do advogado logo antes da resposta.
@@ -155,6 +193,8 @@ func (m *Modulo) gravarResposta(ctx context.Context, mi db.Minuta, mensagemID pg
 
 // falharResposta põe a resposta em falhou com o motivo (a conversa segue: o advogado manda de novo) e soma o gasto.
 func (m *Modulo) falharResposta(ctx context.Context, tenant, minutaID, mensagemID pgtype.UUID, motivo motivoFalha, uso ia.Uso) error {
+	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoGravarFalha)
+	defer cancelar()
 	entrada, saida := int32(uso.Entrada+uso.CacheLida+uso.CacheEscrita), int32(uso.Saida) //nolint:gosec // tokens de uma chamada cabem em int32
 	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)

@@ -75,6 +75,13 @@ type Respondedor struct {
 // NewRespondedor liga o worker ao módulo.
 func NewRespondedor(m *Modulo) *Respondedor { return &Respondedor{modulo: m} }
 
+// prazoResponder é o teto do job: a chamada à IA (ia.PrazoChamada) e a folga para ler o contexto e gravar; o padrão
+// do River (1 min) cortaria a resposta antes do prazo da IA.
+const prazoResponder = ia.PrazoChamada + 30*time.Second
+
+// Timeout dá ao job o prazo da IA mais a folga.
+func (*Respondedor) Timeout(*river.Job[ResponderArgs]) time.Duration { return prazoResponder }
+
 // Work responde; na última tentativa, o erro que sobrou vira falhou para a conversa não ficar presa em respondendo.
 func (w *Respondedor) Work(ctx context.Context, job *river.Job[ResponderArgs]) error {
 	var tenant, minuta, mensagem pgtype.UUID
