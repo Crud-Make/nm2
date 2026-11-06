@@ -575,14 +575,13 @@ LIMIT 500;
 -- name: AcharAlteracaoParaDecidir :one
 SELECT * FROM alteracoes_minuta WHERE tenant_id = @tenant_id AND minuta_id = @minuta_id AND id = @id FOR UPDATE;
 
--- name: DecidirAlteracao :one
--- pendente -> aceita ou recusada, uma vez só. Aceitar exige que a versão base ainda seja a atual da minuta. Sem linha:
--- já decidida, vencida ou a versão mudou (o back vence com VencerAlteracoesAntigas).
+-- name: DecidirAlteracoes :execrows
+-- pendente -> aceita ou recusada, uma vez só, as travadas numa ida. Aceitar exige que a versão base ainda seja a atual
+-- da minuta. Linha a menos: já decidida, vencida ou a versão mudou (o back vence com VencerAlteracoesAntigas).
 UPDATE alteracoes_minuta AS al SET estado = @estado, decidida_por = sqlc.narg(decidida_por), decidida_em = now()
 FROM minutas m
-WHERE al.tenant_id = @tenant_id AND al.id = @id AND al.estado = 'pendente'
-    AND m.tenant_id = al.tenant_id AND m.id = al.minuta_id AND (@estado <> 'aceita' OR al.versao_base = m.versao_atual)
-RETURNING al.*;
+WHERE al.tenant_id = @tenant_id AND al.id = ANY(@ids::uuid[]) AND al.estado = 'pendente'
+    AND m.tenant_id = al.tenant_id AND m.id = al.minuta_id AND (@estado <> 'aceita' OR al.versao_base = m.versao_atual);
 
 -- name: ListarPendentesDaVersao :many
 SELECT * FROM alteracoes_minuta
@@ -590,10 +589,10 @@ WHERE tenant_id = @tenant_id AND minuta_id = @minuta_id AND versao_base = @versa
 ORDER BY paragrafo, criada_em, id
 FOR UPDATE;
 
--- name: RebasearAlteracao :execrows
--- A pendente cujo trecho não mudou passa a valer sobre a versão nova.
+-- name: RebasearAlteracoes :execrows
+-- As pendentes cujo trecho não mudou passam a valer sobre a versão nova, numa ida.
 UPDATE alteracoes_minuta SET versao_base = @versao_base
-WHERE tenant_id = @tenant_id AND id = @id AND estado = 'pendente';
+WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND estado = 'pendente';
 
 -- name: VencerAlteracoesAntigas :execrows
 -- As pendentes de versão anterior à atual não podem mais ser aceitas.

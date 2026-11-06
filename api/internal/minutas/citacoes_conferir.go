@@ -53,15 +53,14 @@ func conferirCitacoes(ctx context.Context, ler LeitorArtigos, doc *No, contexto 
 	for _, b := range blocos {
 		for _, c := range porBloco[b] {
 			c.texto = string([]rune(c.texto)[:min(len([]rune(c.texto)), maxTextoCitacao)])
-			if vistas[c.texto] {
-				continue
-			}
-			vistas[c.texto] = true
 			r := decidir(c, acervo, ctxNorm)
 			if r.estado == CitacaoConferir {
-				marcarConferir(b, c.texto)
+				marcarConferir(b, c.texto) // em todo bloco onde aparece; só a lista de citacoes_minuta deduplica
 			}
-			saida = append(saida, r)
+			if !vistas[c.texto] {
+				vistas[c.texto] = true
+				saida = append(saida, r)
+			}
 		}
 	}
 	return saida, nil

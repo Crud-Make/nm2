@@ -73,8 +73,11 @@ func textoDoPDF(ctx context.Context, caminho string, paginas int) (extracao, err
 	} else if invisiveis, err = lerInvisiveis(ctx, caminho); err != nil {
 		return extracao{}, err
 	}
-	limpo, retirados := semEscondido(string(texto), invisiveis)
+	limpo, retirados, separou := semEscondido(string(texto), invisiveis)
 	r := comTexto(limpo, int32(paginas)) //nolint:gosec // até 2000
+	if !separou {
+		r = extracao{estado: arqIlegivel, paginas: int32(paginas), motivo: motivoEscondidoInseparavel} //nolint:gosec // até 2000
+	}
 	r.trechoEscondido = trechoOculto(retirados)
 	return r, nil
 }

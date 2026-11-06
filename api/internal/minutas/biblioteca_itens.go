@@ -98,14 +98,15 @@ func (a *Arquivos) criarItem(w http.ResponseWriter, r *http.Request) {
 	a.responderItem(w, r, id, http.StatusCreated)
 }
 
-// arquivoDaBiblioteca: documento e peça só apontam para arquivo enviado pela Biblioteca; o do processo não entra.
+// arquivoDaBiblioteca: documento e peça só apontam para arquivo que quem cria enviou pela Biblioteca; o do processo e
+// o de outro advogado (lido de um item compartilhado) não entram, senão o colega viraria dono e burlaria o descompartilhar.
 func (a *Arquivos) arquivoDaBiblioteca(w http.ResponseWriter, r *http.Request, id pgtype.UUID) bool {
 	if !id.Valid {
 		return true
 	}
-	tenant, _ := sessao.TenantID(r.Context())
-	arq, err := db.New(a.pool).AcharArquivo(r.Context(), db.AcharArquivoParams{TenantID: tenant, ID: id})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && arq.Tipo != tipoBiblioteca) {
+	quem, _ := sessao.Ler(r.Context())
+	arq, err := db.New(a.pool).AcharArquivo(r.Context(), db.AcharArquivoParams{TenantID: quem.TenantID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (arq.Tipo != tipoBiblioteca || arq.CriadoPor != quem.UsuarioID)) {
 		sessao.Problema(w, http.StatusNotFound, "arquivo nao encontrado")
 		return false
 	}

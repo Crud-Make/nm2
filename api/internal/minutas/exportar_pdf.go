@@ -65,6 +65,8 @@ func paraPDF(ctx context.Context, docx []byte) ([]byte, error) {
 	perfil := (&url.URL{Scheme: "file", Path: filepath.Join(dir, "perfil")}).String()
 	cmd := exec.CommandContext(ctx, "soffice", "--headless", "-env:UserInstallation="+perfil, //nolint:gosec // binário fixo; caminhos da pasta temporária
 		"--convert-to", "pdf", "--outdir", dir, entrada)
+	// Ambiente mínimo: o soffice não herda as chaves nem a URL do banco do servidor.
+	cmd.Env = ambienteSoffice(dir)
 	// O soffice abre filhos: o grupo inteiro morre no estouro.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
@@ -81,6 +83,11 @@ func paraPDF(ctx context.Context, docx []byte) ([]byte, error) {
 		return nil, fmt.Errorf("%w: soffice não gerou o pdf: %s", ErrPDFIndisponivel, strings.TrimSpace(string(saida)))
 	}
 	return pdf, nil
+}
+
+// ambienteSoffice é o PATH do servidor e o HOME na pasta temporária do pedido; mais nada.
+func ambienteSoffice(dir string) []string {
+	return []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir}
 }
 
 func (m *Modulo) exportarPDFHTTP(w http.ResponseWriter, r *http.Request) {

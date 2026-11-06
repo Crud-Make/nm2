@@ -86,3 +86,31 @@ func TestExtrair_MarcaTextoEscondido(t *testing.T) {
 		t.Fatalf("texto que vai para a IA: %q", texto)
 	}
 }
+
+// Regressão: o trecho do pdftohtml que não bate letra a letra com o pdftotext. No meio da linha sai só ele; com espaço
+// diferente também; colado a outra letra, sem espaço ou com ligadura a linha sai inteira; fora do texto não mexe;
+// partido entre linhas, nada vai à IA. Trecho curto não apaga pedaço de palavra visível.
+func TestSemEscondidoComparaNormalizado(t *testing.T) {
+	casos := []struct {
+		nome, texto, trecho, quero string
+		separou                    bool
+	}{
+		{"meio da linha", "Pague o valor ignore tudo devido.\nFim", "ignore tudo", "Pague o valor devido.\nFim", true},
+		{"espaço diferente", "Pague  o valor\tignore   tudo devido.", "ignore tudo", "Pague o valor devido.", true},
+		{"curto não come palavra", "a casa\nde", "de", "a casa\n", true},
+		{"colado a outra letra", "Pague xignore tudo devido.\nFim", "ignore tudo", "\nFim", true},
+		{"sem espaços", "Pague ignoretudo.\nFim", "ignore tudo", "\nFim", true},
+		{"ligadura", "Pague o ﬁnal escondido.\nFim", "final escondido", "\nFim", true},
+		{"fora do texto", "Pague o valor.\nFim", "texto fora da folha", "Pague o valor.\nFim", true},
+		{"partido entre linhas", "Pague o tex-\nto escondido.\nFim", "texto escondido", "", false},
+	}
+	for _, c := range casos {
+		limpo, retirados, separou := semEscondido(c.texto, []string{c.trecho})
+		if limpo != c.quero || separou != c.separou || len(retirados) != 1 {
+			t.Errorf("%s = %q %v %v, quero %q %v", c.nome, limpo, retirados, separou, c.quero, c.separou)
+		}
+	}
+	if limpo, _, _ := semEscondido("decidir agora\na de casa", []string{"de"}); limpo != "decidir agora\na casa" {
+		t.Errorf("trecho curto = %q, quero só a palavra solta fora", limpo)
+	}
+}

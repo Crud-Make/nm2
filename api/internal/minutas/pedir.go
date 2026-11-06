@@ -64,6 +64,7 @@ type Pedido struct {
 // Pedir grava a minuta e, na mesma transação, agenda a geração (minuta, análise) ou abre a conversa (chat); a mesma
 // chave devolve a minuta que já existe, antes de conferir de novo o que pode ter mudado (o perfil apagado, por exemplo).
 func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
+	p.BibliotecaItemIDs = idsUnicos(p.BibliotecaItemIDs) // o repetido faria a geração falhar com "documento tirado"
 	modo, o := modoComPadroes(p.Modo, opcoes{esforco: p.Esforco, tamanho: p.Tamanho, planejamento: p.Planejamento})
 	if err := validarPedido(p); err != nil || !o.validas() || !modoValido(p, modo, o) || !aderenciaValida(p, modo, o) {
 		return Minuta{}, ErrPedidoInvalido
@@ -163,4 +164,17 @@ func validarPedido(p Pedido) error {
 		return ErrPedidoInvalido
 	}
 	return nil
+}
+
+// idsUnicos tira os ids repetidos, na ordem em que vieram.
+func idsUnicos(ids []pgtype.UUID) []pgtype.UUID {
+	vistos := make(map[pgtype.UUID]bool, len(ids))
+	saida := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		if !vistos[id] {
+			vistos[id] = true
+			saida = append(saida, id)
+		}
+	}
+	return saida
 }
