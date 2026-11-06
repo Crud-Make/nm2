@@ -53,7 +53,7 @@ RETURNING *;
 
 -- name: ListarDocumentosContato :many
 SELECT id, nome_arquivo, mime, tamanho, paginas, estado, motivo, sigiloso, criado_por, criado_em, origem, titulo, url,
-    duracao_seg, texto_escondido, trecho_escondido
+    duracao_seg
 FROM arquivos_minuta
 WHERE tenant_id = @tenant_id AND contato_id = @contato_id AND tipo = 'processo'
 ORDER BY criado_em DESC, id DESC;

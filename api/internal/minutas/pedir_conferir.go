@@ -31,6 +31,9 @@ func (m *Modulo) conferirPedido(ctx context.Context, p *Pedido) (string, error) 
 	if err := m.conferirOrigem(ctx, p); err != nil {
 		return "", err
 	}
+	if err := m.conferirBiblioteca(ctx, p); err != nil {
+		return "", err
+	}
 	return nome, m.conferirDocumentos(ctx, p.TenantID, p.ContatoID, p.DocumentoIDs)
 }
 

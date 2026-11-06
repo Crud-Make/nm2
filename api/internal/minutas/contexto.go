@@ -184,10 +184,11 @@ func (m *Modulo) lerModelo(ctx context.Context, mi db.Minuta) (db.AcharModeloRow
 	return mod, nil
 }
 
-// textosDocumentos só segue com todos os escolhidos prontos: não gera com contexto faltando.
+// textosDocumentos só segue com todos os escolhidos prontos, os do processo e os da Biblioteca: não gera com
+// contexto faltando.
 func (m *Modulo) textosDocumentos(ctx context.Context, mi db.Minuta) ([]db.ListarTextosDocumentosRow, error) {
 	if len(mi.DocumentoIds) == 0 {
-		return nil, nil
+		return m.textosBiblioteca(ctx, mi)
 	}
 	docs, err := db.New(m.pool).ListarTextosDocumentos(ctx, db.ListarTextosDocumentosParams{
 		TenantID: mi.TenantID, ContatoID: mi.ContatoID, Ids: mi.DocumentoIds,
@@ -204,7 +205,8 @@ func (m *Modulo) textosDocumentos(ctx context.Context, mi db.Minuta) ([]db.Lista
 			return nil, m.motivoDocumento(ctx, mi, id)
 		}
 	}
-	return docs, nil
+	bib, err := m.textosBiblioteca(ctx, mi)
+	return append(docs, bib...), err
 }
 
 // motivoDocumento diz qual arquivo barrou a geração e por quê.
