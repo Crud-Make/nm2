@@ -263,3 +263,25 @@ func TestBibliotecaItemSoComArquivoQueEnviou(t *testing.T) {
 		t.Errorf("dono com o próprio arquivo = %d, quero 201", st)
 	}
 }
+
+// Dado o mesmo arquivo enviado à Biblioteca por dois advogados, então cada um fica com o seu (e pode pô-lo num item);
+// o mesmo advogado reenviando recebe o mesmo arquivo.
+func TestBibliotecaArquivoDeduplicaPorQuemEnviou(t *testing.T) {
+	e := novaEstante(t)
+	q := db.New(e.pool)
+	enviar := func(quem pgtype.UUID) pgtype.UUID {
+		arq, err := criarArquivo(t.Context(), q, db.CriarArquivoParams{TenantID: e.a.tenant, Tipo: tipoBiblioteca,
+			NomeArquivo: "peca.pdf", Mime: "application/pdf", Tamanho: 1, Sha256: "mesmo-conteudo", CriadoPor: quem})
+		if err != nil {
+			t.Fatalf("criarArquivo: %v", err)
+		}
+		return arq.ID
+	}
+	doA, doColega := enviar(e.a.usuario), enviar(e.colega)
+	if doA == doColega {
+		t.Errorf("o colega recebeu o arquivo do A")
+	}
+	if deNovo := enviar(e.a.usuario); deNovo != doA {
+		t.Errorf("o A reenviando ganhou outro arquivo")
+	}
+}

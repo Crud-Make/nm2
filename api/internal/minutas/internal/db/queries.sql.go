@@ -1085,7 +1085,7 @@ INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, ta
     url)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
     $9, $10, $11)
-ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo NOT IN ('estilo', 'revisao') DO UPDATE SET
+ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo NOT IN ('estilo', 'revisao', 'biblioteca') DO UPDATE SET
     estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
     motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END,
     texto = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.texto END,
@@ -1113,6 +1113,76 @@ type CriarArquivoParams struct {
 // e só na linha nova: a repetida fica como nasceu.
 func (q *Queries) CriarArquivo(ctx context.Context, arg CriarArquivoParams) (ArquivoMinuta, error) {
 	row := q.db.QueryRow(ctx, criarArquivo,
+		arg.TenantID,
+		arg.ContatoID,
+		arg.Tipo,
+		arg.NomeArquivo,
+		arg.Mime,
+		arg.Tamanho,
+		arg.Sha256,
+		arg.CriadoPor,
+		arg.Origem,
+		arg.Titulo,
+		arg.Url,
+	)
+	var i ArquivoMinuta
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ContatoID,
+		&i.Tipo,
+		&i.NomeArquivo,
+		&i.Mime,
+		&i.Tamanho,
+		&i.Sha256,
+		&i.Paginas,
+		&i.Texto,
+		&i.Estado,
+		&i.Motivo,
+		&i.CriadoPor,
+		&i.CriadoEm,
+		&i.Sigiloso,
+		&i.Origem,
+		&i.Titulo,
+		&i.Url,
+		&i.DuracaoSeg,
+		&i.PartesTranscritas,
+		&i.TextoEscondido,
+		&i.TrechoEscondido,
+	)
+	return i, err
+}
+
+const criarArquivoBiblioteca = `-- name: CriarArquivoBiblioteca :one
+INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por, origem, titulo,
+    url)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+    $9, $10, $11)
+ON CONFLICT (tenant_id, criado_por, sha256) WHERE tipo = 'biblioteca' DO UPDATE SET
+    estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
+    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END,
+    texto = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.texto END,
+    partes_transcritas = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 0 ELSE arquivos_minuta.partes_transcritas END
+RETURNING id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg, partes_transcritas, texto_escondido, trecho_escondido
+`
+
+type CriarArquivoBibliotecaParams struct {
+	TenantID    pgtype.UUID
+	ContatoID   pgtype.UUID
+	Tipo        string
+	NomeArquivo string
+	Mime        string
+	Tamanho     int64
+	Sha256      string
+	CriadoPor   pgtype.UUID
+	Origem      pgtype.Text
+	Titulo      pgtype.Text
+	Url         pgtype.Text
+}
+
+// Igual ao CriarArquivo, mas a Biblioteca deduplica por quem enviou: o item só aceita o arquivo de quem o criou.
+func (q *Queries) CriarArquivoBiblioteca(ctx context.Context, arg CriarArquivoBibliotecaParams) (ArquivoMinuta, error) {
+	row := q.db.QueryRow(ctx, criarArquivoBiblioteca,
 		arg.TenantID,
 		arg.ContatoID,
 		arg.Tipo,

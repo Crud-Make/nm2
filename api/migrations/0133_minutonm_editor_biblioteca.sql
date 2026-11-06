@@ -57,6 +57,13 @@ ALTER TABLE arquivos_minuta
     ADD CONSTRAINT arquivos_minuta_trecho_escondido_check CHECK (char_length(trecho_escondido) <= 500) NOT VALID;
 ALTER TABLE arquivos_minuta VALIDATE CONSTRAINT arquivos_minuta_tipo_check;
 ALTER TABLE arquivos_minuta VALIDATE CONSTRAINT arquivos_minuta_trecho_escondido_check;
+-- O documento da Biblioteca deduplica por quem enviou (o item só aceita o arquivo de quem o criou), não pelo escritório.
+CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS uq_arquivos_minuta_conteudo_novo
+    ON arquivos_minuta (tenant_id, contato_id, tipo, sha256) NULLS NOT DISTINCT WHERE tipo NOT IN ('estilo', 'revisao', 'biblioteca');
+DROP INDEX CONCURRENTLY IF EXISTS uq_arquivos_minuta_conteudo;
+ALTER INDEX IF EXISTS uq_arquivos_minuta_conteudo_novo RENAME TO uq_arquivos_minuta_conteudo;
+CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS uq_arquivos_minuta_biblioteca
+    ON arquivos_minuta (tenant_id, criado_por, sha256) WHERE tipo = 'biblioteca';
 
 -- Itens "@" da Biblioteca (documento e peca) que o pedido põe no contexto; o job lê na geração.
 ALTER TABLE minutas
@@ -237,6 +244,12 @@ DROP TABLE IF EXISTS prompts_minuta;
 ALTER TABLE minutas
     DROP CONSTRAINT IF EXISTS minutas_biblioteca_item_ids_check,
     DROP COLUMN IF EXISTS biblioteca_item_ids;
+DELETE FROM arquivos_minuta WHERE tipo = 'biblioteca';
+DROP INDEX CONCURRENTLY IF EXISTS uq_arquivos_minuta_biblioteca;
+CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS uq_arquivos_minuta_conteudo_velho
+    ON arquivos_minuta (tenant_id, contato_id, tipo, sha256) NULLS NOT DISTINCT WHERE tipo NOT IN ('estilo', 'revisao');
+DROP INDEX CONCURRENTLY IF EXISTS uq_arquivos_minuta_conteudo;
+ALTER INDEX IF EXISTS uq_arquivos_minuta_conteudo_velho RENAME TO uq_arquivos_minuta_conteudo;
 ALTER TABLE arquivos_minuta
     DROP CONSTRAINT IF EXISTS arquivos_minuta_trecho_escondido_check,
     DROP CONSTRAINT IF EXISTS arquivos_minuta_tipo_check,
