@@ -467,3 +467,133 @@ lixeira, duplicar, salvar espaço/lista como template).
 (espaços → pastas → listas, criar/editar pelos gestores), página da lista com as tarefas agrupadas por status (mudar o
 status por um seletor, que chama `PUT tarefas/{id}/lugar`), editor de status do nó (próprios/herdar, grupos, cores,
 ordem, mapa quando algum some, aplicar template, salvar como template). Quadro, filtros e o resto das visualizações são da 055-D.
+
+## 055-B — contrato e dados fixados (orquestradora, 06/11/2026)
+
+Itens 10 a 22 e os cenários 70 a 73 que tocam a tarefa. Ficam fora da B: o **limite de tarefas em andamento** (item 23)
+vai para o quadro da 055-D, e **"Reagendar dependentes"** (item 13) vai para a A2, porque é função ligável e nasce
+desligada. Os avisos de "incompleta" (item 11) e de "dependência" (item 13) ficam sempre ligados até a A2 trazer as
+funções; eles avisam e não bloqueiam.
+
+**Decisões de forma** (para não quebrar a 045):
+- A coluna `descricao` continua e **é o nome da tarefa** (1–500); no contrato segue `descricao`. A descrição rica é a
+  coluna nova `descricao_rica jsonb` (`descricaoRica`): `{ "blocos": [{ "id", "tipo", "texto" }] }`, com `tipo` em
+  `paragrafo|titulo|lista|lista_numerada|citacao|codigo`, até 500 blocos, `texto` até 10 mil caracteres e 100 mil no
+  total. É um editor de blocos sem dependência nova (a regra "peça nova" vale para um editor rico de terceiros).
+- **Vários responsáveis:** `tarefas_responsaveis` guarda todos. `tarefas.responsavel_id` continua sendo o **primeiro** da
+  lista, e é ele que a cobrança e o painel da 045 usam. O back mantém os dois juntos na mesma transação. A migration
+  copia o `responsavel_id` de hoje para a tabela.
+- **Tipos** (item 20): o `tipo` da 0122 ganha `marco` e `resposta_formulario`. Os tipos que o tenant cria (até 20, nome e
+  ícone) ficam em `tipos_tarefa`, e a tarefa aponta para eles por `tipo_id`, com `tipo = 'tarefa'`.
+- **Comentários** (item 15): a tabela nova `tarefas_comentarios` recebe uma cópia das `tarefas_observacoes`, com os
+  mesmos ids. As rotas de observações da 045 passam a ler e gravar comentários, e a tabela velha fica parada (a trava de
+  migration não deixa apagá-la).
+- **Recorrência** (item 21): a próxima tarefa nasce com `origem = 'recorrencia'`, `chave_origem = <id da anterior>` e
+  `motivo` "Repete <regra>". O `UNIQUE (tenant_id, origem, chave_origem)` que já existe garante uma só por ciclo.
+- **Histórico** (item 17): uma linha por campo mudado. Tempo em status (item 18) = soma das janelas entre as linhas de
+  `campo = 'status_id'`, calculada no back ao ler a tarefa.
+
+**Migration `0135_clicknm_tarefa_completa.sql`** (dono `tarefa`; `tenant_id` primeiro, FK composta, só CREATE/ALTER):
+- `tarefas` ALTER:
+  - `tarefa_pai_id` (FK para tarefas, cascade);
+  - `tipo_id` (FK para `tipos_tarefa`, `SET NULL (tipo_id)`), com `CHECK (tipo_id IS NULL OR tipo = 'tarefa')`;
+  - `descricao_rica jsonb`, `prazo_com_hora bool NOT NULL DEFAULT true`, `estimativa_min int` (1–100000),
+    `pontos int` (0–1000), `ordem text`, `recorrencia jsonb`, `arquivada_em timestamptz`;
+  - `CHECK (inicio IS NULL OR prazo IS NULL OR inicio <= prazo)`, adicionado `NOT VALID` e validado em seguida;
+  - o CHECK de `tipo` ganha `marco` e `resposta_formulario`, e o de `origem` ganha `recorrencia`;
+  - índices `(tenant_id, tarefa_pai_id)` e `(tenant_id, lista_id, status_id, ordem)`; este último troca o
+    `(tenant_id, lista_id, status_id)` da 0125.
+- `tipos_tarefa`: `id`, `nome` 1–40 (único em `lower(nome)` por tenant), `icone` ≤ 40, `criado_em`.
+- `tarefas_responsaveis` e `tarefas_observadores`: `(tenant_id, tarefa_id, usuario_id)` PK, `criado_em`, cascade nos dois
+  lados; índice `(tenant_id, usuario_id)`.
+- `tags_tarefa`: `id`, `espaco_id` (cascade), `nome` 1–40 (único em `lower(nome)` por espaço), `cor`, `criado_em`.
+  `tarefas_tags`: `(tenant_id, tarefa_id, tag_id)` PK, cascade.
+- `checklists`: `id`, `tarefa_id` (cascade), `nome` 1–200, `ordem` text, `criado_em`.
+- `checklist_itens`: `id`, `checklist_id` (cascade), `pai_id` (item do mesmo checklist, cascade; um nível só, o back
+  confere), `texto` 1–500, `responsavel_id` (`SET NULL`), `feito_em`, `feito_por`, `ordem` text, `criado_em`.
+- `tarefas_dependencias`: `(tenant_id, tarefa_id, espera_por_id)` PK, `CHECK (tarefa_id <> espera_por_id)`, cascade nos
+  dois lados, índice `(tenant_id, espera_por_id)`. O ciclo é checado no back, dentro da transação, com trava na tarefa.
+- `tarefas_relacoes`: `(tenant_id, tarefa_a_id, tarefa_b_id)` PK, `CHECK (tarefa_a_id < tarefa_b_id)`, cascade.
+- `tarefas_comentarios`: `id`, `tarefa_id` (cascade), `pai_id` (comentário da mesma tarefa, cascade; a resposta é de um
+  nível), `autor_id`, `texto` 1–10000, `mencionados uuid[] NOT NULL DEFAULT '{}'`, `atribuido_a`, `resolvido_em`,
+  `resolvido_por`, `editado_em`, `criado_em`; índice `(tenant_id, tarefa_id, criado_em)`. Mais `INSERT … SELECT` das
+  observações.
+- `tarefas_comentarios_reacoes`: `(tenant_id, comentario_id, usuario_id, emoji)` PK, com os emojis do chat (0081).
+- `tarefas_anexos`: `id`, `tarefa_id` (cascade), `comentario_id` (cascade), `midia_id` (`UNIQUE (tenant_id, midia_id)`),
+  `nome`, `enviado_por`, `criado_em`; segue o padrão do `anexos_cliente` (0116).
+- `tarefas_historico`: `id`, `tarefa_id` (cascade), `campo` text, `antes jsonb`, `depois jsonb`, `autor_id`, `fonte`
+  `pessoa|agente|automacao|sistema`, `em`; índice `(tenant_id, tarefa_id, em)`.
+
+**Regras do back** (teste por cenário):
+- **Subtarefa:**
+  - nasce na lista da pai, com o primeiro status `nao_iniciado` dela;
+  - mais de 7 níveis → 422 `tarefaPaiId`; virar filha de si mesma ou de uma descendente → 422;
+  - fechar a pai com filha aberta responde 200 com `avisos: ["subtarefas_abertas"]`.
+- **Dependência:**
+  - ciclo → 422 `esperaPorId`;
+  - fechar uma tarefa que espera por outra aberta → `avisos: ["dependencia_aberta"]`;
+  - fechar a última de quem a outra esperava publica `tarefa.desbloqueada.v1`.
+- **Checklist:** item com `paiId` de um item que já tem pai → 422; a ordem usa o mesmo índice fracionário da A1
+  (`ChaveEntre`).
+- **Comentário:**
+  - `mencionados` é conferido contra a equipe e abre aviso na Central para cada mencionado (013);
+  - `atribuidoA` avisa a pessoa; resolver grava quem e quando;
+  - editar e apagar só pelo autor; a resposta à resposta vira resposta ao pai.
+- **Histórico:**
+  - toda escrita da tarefa (inclusive a da 045 e a do agente) grava as linhas na mesma transação;
+  - a `fonte` vem de quem chamou;
+  - `GET atividade` junta comentários e histórico, do mais novo para o mais velho, com o cursor `antesDe`.
+- **Recorrência:**
+  - `{ "tipo": "diaria|semanal|mensal|anual|depois_de_fechar", "intervalo": 1-365, "dias": [0-6], "dia": 1-31,
+    "acao": "nova|reabrir", "copiar": ["descricaoRica","responsaveis","tags","checklists","subtarefas"] }`;
+  - ao fechar a tarefa, calcula o próximo prazo a partir do prazo dela (ou da data de fechar, no `depois_de_fechar`);
+  - em seguida cria a nova (ou reabre a mesma), na mesma transação.
+- **Lote:**
+  - `POST /v1/tarefas/lote` recebe `{ ids (1–100), acao, valor }`, com `acao` em
+    `status|responsaveis|prazo|prioridade|tags|lista|duplicar|arquivar|apagar`;
+  - cada item roda na sua transação, e a resposta é `{ itens: [{ id, ok, erro? }] }`;
+  - tarefa de espaço privado sem acesso dá `erro: "nao_encontrada"`.
+- **Acesso:** toda rota da tarefa respeita o espaço privado da A1 (404 para quem não é membro, admin ou gestor).
+- **Eventos novos** (sem dado pessoal):
+  - `tarefa.atualizada.v1` (`tarefaId`, `campos[]`), `tarefa.comentada.v1` (`tarefaId`, `comentarioId`) e
+    `tarefa.desbloqueada.v1` (`tarefaId`);
+  - SSE pelo `clicknm.mudou.v1` da A1, com `listaId`.
+
+**Rotas** (`x-papel` atendente; tipos e tags pelo gestor; `x-agente: nao`, pelo mesmo motivo da A1: "esperar o agente da
+equipe"):
+- **Tarefa:**
+  - `Tarefa` ganha `tarefaPaiId`, `tipoId`, `descricaoRica`, `responsaveis[]`, `observadores[]`, `tags[]`,
+    `prazoComHora`, `estimativaMin`, `pontos`, `recorrencia`, `arquivadaEm`, `subtarefas {total, fechadas}` e
+    `checklist {total, feitos}`;
+  - `POST` e `PATCH /v1/tarefas` aceitam esses campos, com `responsavelIds[]`, `observadorIds[]` e `tagIds[]`; o
+    `corpo-max` sobe para 256 KiB por causa da descrição rica;
+  - `PUT /v1/tarefas/{id}/status` e `PUT /v1/clicknm/tarefas/{id}/lugar` passam a devolver `avisos[]`.
+- **Ficha:** `GET /v1/clicknm/tarefas/{id}` devolve `TarefaCompleta` = a `Tarefa` + `subtarefas[]` (as filhas diretas,
+  como `TarefaNaLista`) + `checklists[]` (com os itens) + `esperaPor[]` + `bloqueia[]` + `relacionadas[]` + `anexos[]` +
+  `tempoEmStatus[]`.
+- **Subtarefa e duplicar:** `POST /v1/tarefas/{id}/subtarefas` e `POST /v1/tarefas/{id}/duplicar` (com `subtarefas` e
+  `checklists` bool).
+- **Checklist:**
+  - `POST /v1/tarefas/{id}/checklists`;
+  - `PATCH` e `DELETE /v1/clicknm/checklists/{id}`; `POST /v1/clicknm/checklists/{id}/itens`;
+  - `PATCH` e `DELETE /v1/clicknm/checklist-itens/{id}`, com `texto`, `responsavelId`, `feito`, `paiId` e `posicao`.
+- **Dependência e relação:** `POST` e `DELETE /v1/tarefas/{id}/dependencias[/{outraId}]` (`{ esperaPorId }` ou
+  `{ bloqueiaId }`) e `POST` e `DELETE /v1/tarefas/{id}/relacoes[/{outraId}]`.
+- **Comentário:**
+  - `GET` e `POST /v1/tarefas/{id}/comentarios`, com `paiId`, `texto`, `mencionados[]`, `atribuidoA` e `anexoIds[]`;
+  - `PATCH` e `DELETE /v1/clicknm/comentarios/{id}`; `PUT` e `DELETE /v1/clicknm/comentarios/{id}/reacoes/{emoji}`.
+- **Anexo:** `POST /v1/tarefas/{id}/anexos` (multipart; 25 MB, como o chat), `GET` e `DELETE /v1/clicknm/anexos/{id}`.
+- **Atividade:** `GET /v1/tarefas/{id}/atividade?filtro=tudo|comentarios|historico&antesDe=`.
+- **Cadastros do gestor:**
+  - `GET` e `POST /v1/clicknm/espacos/{id}/tags`; `PATCH` e `DELETE /v1/clicknm/tags/{id}`;
+  - `GET` e `POST /v1/clicknm/tipos-tarefa`; `PATCH` e `DELETE /v1/clicknm/tipos-tarefa/{id}`; o tipo de sistema não
+    está nessa tabela, então nunca se apaga.
+- **Lote:** `POST /v1/tarefas/lote`.
+
+**Front (B):**
+- A tarefa abre num **painel lateral** a partir da lista do ClickNM. Ele mostra nome, status, responsáveis, observadores,
+  tags, datas, estimativa, pontos, tipo e recorrência; depois a descrição em blocos, as subtarefas (criar e abrir), os
+  checklists, as dependências e relações, os anexos e a aba Atividade (comentários com resposta, menção, atribuir,
+  resolver e reação, mais o histórico, com filtro).
+- A lista ganha a seleção múltipla com a barra de ações em lote.
+- A tela do gestor ganha os cadastros de tags (no espaço) e de tipos.
