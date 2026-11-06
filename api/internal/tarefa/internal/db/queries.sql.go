@@ -4629,6 +4629,7 @@ SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boo
        progresso, iniciada_em, concluida_em, criada_em
 FROM importacoes WHERE tenant_id = $1
 ORDER BY criada_em DESC, id DESC
+LIMIT 50
 `
 
 type ListarImportacoesRow struct {
@@ -5664,6 +5665,38 @@ func (q *Queries) ProximaReuniao(ctx context.Context, tenantID pgtype.UUID) (Pro
 	return i, err
 }
 
+const proximoDoMapa = `-- name: ProximoDoMapa :one
+SELECT id_externo, id_interno FROM importacoes_mapa
+WHERE tenant_id = $1 AND fonte = $2 AND tipo = $3 AND id_externo > $4::text
+ORDER BY id_externo
+LIMIT 1
+`
+
+type ProximoDoMapaParams struct {
+	TenantID pgtype.UUID
+	Fonte    string
+	Tipo     string
+	Depois   string
+}
+
+type ProximoDoMapaRow struct {
+	IDExterno string
+	IDInterno pgtype.UUID
+}
+
+// Percorre os importados de um tipo pelo cursor do job: o primeiro id externo depois de @depois (vazio = do início).
+func (q *Queries) ProximoDoMapa(ctx context.Context, arg ProximoDoMapaParams) (ProximoDoMapaRow, error) {
+	row := q.db.QueryRow(ctx, proximoDoMapa,
+		arg.TenantID,
+		arg.Fonte,
+		arg.Tipo,
+		arg.Depois,
+	)
+	var i ProximoDoMapaRow
+	err := row.Scan(&i.IDExterno, &i.IDInterno)
+	return i, err
+}
+
 const quemVotou = `-- name: QuemVotou :many
 SELECT campo_id, array_agg(usuario_id ORDER BY criado_em, usuario_id)::uuid[] AS usuarios
 FROM campos_votos
@@ -6035,21 +6068,27 @@ const retomarImportacao = `-- name: RetomarImportacao :execrows
 UPDATE importacoes SET
     estado        = 'na_fila',
     motivo        = NULL,
+    token_cifrado = coalesce($1, token_cifrado),
     cursor        = CASE WHEN estado = 'concluida' THEN NULL ELSE cursor END,
+    progresso     = CASE WHEN estado = 'concluida' THEN '{}' ELSE progresso END,
+    relatorio     = CASE WHEN estado = 'concluida' THEN NULL ELSE relatorio END,
     concluida_em  = NULL,
     atualizada_em = now()
-WHERE tenant_id = $1 AND id = $2 AND estado IN ('concluida', 'falhou') AND token_cifrado IS NOT NULL
+WHERE tenant_id = $2 AND id = $3 AND estado IN ('concluida', 'falhou')
+  AND coalesce($1, token_cifrado) IS NOT NULL
 `
 
 type RetomarImportacaoParams struct {
-	TenantID pgtype.UUID
-	ID       pgtype.UUID
+	TokenCifrado []byte
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
 }
 
-// Retomar (concluida ou falhou → na_fila): a concluida começa do início (cursor nulo); a que falhou segue do cursor.
-// 0 = não está parada ou não tem token. Outra ativa no tenant: 23505 em uq_importacoes_ativa (409).
+// Retomar (concluida ou falhou → na_fila), com token novo opcional: a concluida começa do início (cursor, progresso e
+// relatório zerados); a que falhou segue do cursor. 0 = não está parada ou ficaria sem token. Outra ativa no tenant:
+// 23505 em uq_importacoes_ativa (409).
 func (q *Queries) RetomarImportacao(ctx context.Context, arg RetomarImportacaoParams) (int64, error) {
-	result, err := q.db.Exec(ctx, retomarImportacao, arg.TenantID, arg.ID)
+	result, err := q.db.Exec(ctx, retomarImportacao, arg.TokenCifrado, arg.TenantID, arg.ID)
 	if err != nil {
 		return 0, err
 	}

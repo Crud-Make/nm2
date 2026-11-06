@@ -1514,7 +1514,8 @@ FROM importacoes WHERE tenant_id = @tenant_id AND id = @id;
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
        progresso, iniciada_em, concluida_em, criada_em
 FROM importacoes WHERE tenant_id = @tenant_id
-ORDER BY criada_em DESC, id DESC;
+ORDER BY criada_em DESC, id DESC
+LIMIT 50;
 
 -- name: TravarImportacao :one
 -- O job abre cada lote por aqui: trava a linha até o commit, passa para rodando e devolve o token e o cursor. Sem
@@ -1533,15 +1534,20 @@ UPDATE importacoes SET
 WHERE tenant_id = @tenant_id AND id = @id AND estado = ANY(@de::text[]);
 
 -- name: RetomarImportacao :execrows
--- Retomar (concluida ou falhou → na_fila): a concluida começa do início (cursor nulo); a que falhou segue do cursor.
--- 0 = não está parada ou não tem token. Outra ativa no tenant: 23505 em uq_importacoes_ativa (409).
+-- Retomar (concluida ou falhou → na_fila), com token novo opcional: a concluida começa do início (cursor, progresso e
+-- relatório zerados); a que falhou segue do cursor. 0 = não está parada ou ficaria sem token. Outra ativa no tenant:
+-- 23505 em uq_importacoes_ativa (409).
 UPDATE importacoes SET
     estado        = 'na_fila',
     motivo        = NULL,
+    token_cifrado = coalesce(sqlc.narg(token_cifrado), token_cifrado),
     cursor        = CASE WHEN estado = 'concluida' THEN NULL ELSE cursor END,
+    progresso     = CASE WHEN estado = 'concluida' THEN '{}' ELSE progresso END,
+    relatorio     = CASE WHEN estado = 'concluida' THEN NULL ELSE relatorio END,
     concluida_em  = NULL,
     atualizada_em = now()
-WHERE tenant_id = @tenant_id AND id = @id AND estado IN ('concluida', 'falhou') AND token_cifrado IS NOT NULL;
+WHERE tenant_id = @tenant_id AND id = @id AND estado IN ('concluida', 'falhou')
+  AND coalesce(sqlc.narg(token_cifrado), token_cifrado) IS NOT NULL;
 
 -- name: GravarCursorImportacao :execrows
 -- Na mesma transação dos dados do lote; 0 = a importação não está rodando.
@@ -1550,11 +1556,6 @@ WHERE tenant_id = @tenant_id AND id = @id AND estado = 'rodando';
 
 -- name: GravarRelatorioImportacao :execrows
 UPDATE importacoes SET relatorio = @relatorio, atualizada_em = now()
-WHERE tenant_id = @tenant_id AND id = @id;
-
--- name: TrocarTokenImportacao :execrows
--- O token novo do Retomar; 0 = não existe neste tenant.
-UPDATE importacoes SET token_cifrado = @token_cifrado, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: ApagarTokenImportacao :execrows
@@ -1566,6 +1567,13 @@ WHERE tenant_id = @tenant_id AND id = @id;
 -- ainda não foi importado.
 SELECT id_externo, id_interno FROM importacoes_mapa
 WHERE tenant_id = @tenant_id AND fonte = @fonte AND tipo = @tipo AND id_externo = ANY(@ids_externos::text[]);
+
+-- name: ProximoDoMapa :one
+-- Percorre os importados de um tipo pelo cursor do job: o primeiro id externo depois de @depois (vazio = do início).
+SELECT id_externo, id_interno FROM importacoes_mapa
+WHERE tenant_id = @tenant_id AND fonte = @fonte AND tipo = @tipo AND id_externo > @depois::text
+ORDER BY id_externo
+LIMIT 1;
 
 -- name: GravarMapa :exec
 -- Upsert em lote (ids_externos[i] → ids_internos[i]), para os tipos sem Importar* própria: status, opcao, anexo.
