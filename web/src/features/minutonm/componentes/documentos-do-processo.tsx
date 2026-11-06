@@ -20,6 +20,7 @@ import { AdicionarLink } from "./adicionar-link";
 import { ColarTexto } from "./colar-texto";
 import { EnviarMidia } from "./enviar-midia";
 import { EscolherArquivo } from "./escolher-arquivo";
+import { TextoEscondido } from "./texto-escondido";
 
 const LIMITE_PROCESSO = 100 * 1024 * 1024;
 
@@ -154,6 +155,7 @@ function LinhaDoDocumento({ documento, contatoId }: PropsDaLinha) {
         {estadoDoDocumento(documento)}
       </p>
       <Sigiloso documento={documento} contatoId={contatoId} />
+      <TextoEscondido documento={documento} />
       {problema && documento.motivo !== undefined && (
         <p className="w-full text-sm text-destructive">{documento.motivo}</p>
       )}
