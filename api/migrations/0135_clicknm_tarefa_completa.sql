@@ -8,6 +8,8 @@
 -- tarefas_responsaveis. tarefas_observacoes é copiada para tarefas_comentarios com os mesmos ids e fica parada.
 -- Comentário-pai, item-pai do checklist e comentário do anexo são da mesma tarefa (ou checklist): FK com a tarefa
 -- (ou o checklist) na chave, garantido pelo banco.
+-- chave_idempotencia (decisão 003): o POST de comentário ou anexo repetido com a mesma Idempotency-Key na mesma tarefa
+-- devolve o já criado; sem chave fica NULL, e NULLs não colidem no UNIQUE.
 
 -- +goose Up
 CREATE TABLE tipos_tarefa (
@@ -174,9 +176,11 @@ CREATE TABLE tarefas_comentarios (
     resolvido_em  timestamptz,
     resolvido_por uuid,
     editado_em    timestamptz,
+    chave_idempotencia uuid,
     criado_em     timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, id),
     UNIQUE (tenant_id, tarefa_id, id),
+    UNIQUE (tenant_id, tarefa_id, chave_idempotencia),
     FOREIGN KEY (tenant_id, tarefa_id) REFERENCES tarefas (tenant_id, id) ON DELETE CASCADE,
     FOREIGN KEY (tenant_id, tarefa_id, pai_id) REFERENCES tarefas_comentarios (tenant_id, tarefa_id, id)
         ON DELETE CASCADE,
@@ -209,9 +213,11 @@ CREATE TABLE tarefas_anexos (
     midia_id      uuid        NOT NULL,
     nome          text        NOT NULL CHECK (btrim(nome) <> ''),
     enviado_por   uuid,
+    chave_idempotencia uuid,
     criado_em     timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, id),
     UNIQUE (tenant_id, midia_id),
+    UNIQUE (tenant_id, tarefa_id, chave_idempotencia),
     FOREIGN KEY (tenant_id, tarefa_id) REFERENCES tarefas (tenant_id, id) ON DELETE CASCADE,
     FOREIGN KEY (tenant_id, tarefa_id, comentario_id) REFERENCES tarefas_comentarios (tenant_id, tarefa_id, id)
         ON DELETE CASCADE,

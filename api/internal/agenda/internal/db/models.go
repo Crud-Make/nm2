@@ -1625,29 +1625,31 @@ type Tarefa struct {
 }
 
 type TarefasAnexo struct {
-	TenantID     pgtype.UUID
-	ID           pgtype.UUID
-	TarefaID     pgtype.UUID
-	ComentarioID pgtype.UUID
-	MidiaID      pgtype.UUID
-	Nome         string
-	EnviadoPor   pgtype.UUID
-	CriadoEm     pgtype.Timestamptz
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	TarefaID          pgtype.UUID
+	ComentarioID      pgtype.UUID
+	MidiaID           pgtype.UUID
+	Nome              string
+	EnviadoPor        pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
 }
 
 type TarefasComentario struct {
-	TenantID     pgtype.UUID
-	ID           pgtype.UUID
-	TarefaID     pgtype.UUID
-	PaiID        pgtype.UUID
-	AutorID      pgtype.UUID
-	Texto        string
-	Mencionados  []pgtype.UUID
-	AtribuidoA   pgtype.UUID
-	ResolvidoEm  pgtype.Timestamptz
-	ResolvidoPor pgtype.UUID
-	EditadoEm    pgtype.Timestamptz
-	CriadoEm     pgtype.Timestamptz
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	TarefaID          pgtype.UUID
+	PaiID             pgtype.UUID
+	AutorID           pgtype.UUID
+	Texto             string
+	Mencionados       []pgtype.UUID
+	AtribuidoA        pgtype.UUID
+	ResolvidoEm       pgtype.Timestamptz
+	ResolvidoPor      pgtype.UUID
+	EditadoEm         pgtype.Timestamptz
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
 }
 
 type TarefasComentariosReaco struct {

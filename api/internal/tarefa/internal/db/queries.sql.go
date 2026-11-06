@@ -96,6 +96,24 @@ func (q *Queries) AcessoDaTarefa(ctx context.Context, arg AcessoDaTarefaParams) 
 	return i, err
 }
 
+const anexoPorChave = `-- name: AnexoPorChave :one
+SELECT id FROM tarefas_anexos
+WHERE tenant_id = $1 AND tarefa_id = $2 AND chave_idempotencia = $3
+`
+
+type AnexoPorChaveParams struct {
+	TenantID          pgtype.UUID
+	TarefaID          pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+func (q *Queries) AnexoPorChave(ctx context.Context, arg AnexoPorChaveParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, anexoPorChave, arg.TenantID, arg.TarefaID, arg.ChaveIdempotencia)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const anexosDaTarefa = `-- name: AnexosDaTarefa :many
 SELECT a.id, a.comentario_id, a.midia_id, a.nome, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
        a.enviado_por, coalesce(u.nome, '')::text AS enviado_por_nome, a.criado_em
@@ -377,14 +395,17 @@ func (q *Queries) AplicarMapaStatus(ctx context.Context, arg AplicarMapaStatusPa
 }
 
 const atividadeDaTarefa = `-- name: AtividadeDaTarefa :many
-SELECT x.tipo, x.id, x.em, x.autor_id, a.nome AS autor_nome, x.texto, x.pai_id, x.campo, x.antes, x.depois, x.fonte
+SELECT x.tipo, x.id, x.em, x.autor_id, a.nome AS autor_nome, x.texto, x.pai_id, x.mencionados, x.atribuido_a,
+       x.resolvido_em, x.resolvido_por, x.editado_em, x.campo, x.antes, x.depois, x.fonte
 FROM (
-    SELECT 'comentario'::text AS tipo, c.id, c.criado_em AS em, c.autor_id, c.texto, c.pai_id,
+    SELECT 'comentario'::text AS tipo, c.id, c.criado_em AS em, c.autor_id, c.texto, c.pai_id, c.mencionados,
+           c.atribuido_a, c.resolvido_em, c.resolvido_por, c.editado_em,
            NULL::text AS campo, NULL::jsonb AS antes, NULL::jsonb AS depois, NULL::text AS fonte
     FROM tarefas_comentarios c
     WHERE c.tenant_id = $1 AND c.tarefa_id = $2 AND $3::text IN ('tudo', 'comentarios')
     UNION ALL
-    SELECT 'historico'::text, h.id, h.em, h.autor_id, NULL::text, NULL::uuid, h.campo, h.antes, h.depois, h.fonte
+    SELECT 'historico'::text, h.id, h.em, h.autor_id, NULL::text, NULL::uuid, NULL::uuid[], NULL::uuid,
+           NULL::timestamptz, NULL::uuid, NULL::timestamptz, h.campo, h.antes, h.depois, h.fonte
     FROM tarefas_historico h
     WHERE h.tenant_id = $1 AND h.tarefa_id = $2 AND $3::text IN ('tudo', 'historico')
 ) x
@@ -404,17 +425,22 @@ type AtividadeDaTarefaParams struct {
 }
 
 type AtividadeDaTarefaRow struct {
-	Tipo      string
-	ID        pgtype.UUID
-	Em        pgtype.Timestamptz
-	AutorID   pgtype.UUID
-	AutorNome pgtype.Text
-	Texto     string
-	PaiID     pgtype.UUID
-	Campo     pgtype.Text
-	Antes     []byte
-	Depois    []byte
-	Fonte     pgtype.Text
+	Tipo         string
+	ID           pgtype.UUID
+	Em           pgtype.Timestamptz
+	AutorID      pgtype.UUID
+	AutorNome    pgtype.Text
+	Texto        string
+	PaiID        pgtype.UUID
+	Mencionados  []pgtype.UUID
+	AtribuidoA   pgtype.UUID
+	ResolvidoEm  pgtype.Timestamptz
+	ResolvidoPor pgtype.UUID
+	EditadoEm    pgtype.Timestamptz
+	Campo        pgtype.Text
+	Antes        []byte
+	Depois       []byte
+	Fonte        pgtype.Text
 }
 
 // Comentários e histórico juntos, do mais novo para o mais velho; filtro tudo|comentarios|historico. Cursor: o (em,
@@ -443,6 +469,11 @@ func (q *Queries) AtividadeDaTarefa(ctx context.Context, arg AtividadeDaTarefaPa
 			&i.AutorNome,
 			&i.Texto,
 			&i.PaiID,
+			&i.Mencionados,
+			&i.AtribuidoA,
+			&i.ResolvidoEm,
+			&i.ResolvidoPor,
+			&i.EditadoEm,
 			&i.Campo,
 			&i.Antes,
 			&i.Depois,
@@ -536,7 +567,8 @@ func (q *Queries) Bloqueia(ctx context.Context, arg BloqueiaParams) ([]BloqueiaR
 }
 
 const buscarAnexo = `-- name: BuscarAnexo :one
-SELECT a.id, a.tarefa_id, a.comentario_id, a.midia_id, a.nome, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho
+SELECT a.id, a.tarefa_id, a.comentario_id, a.midia_id, a.nome, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
+       a.enviado_por
 FROM tarefas_anexos a
 JOIN midias m ON m.tenant_id = a.tenant_id AND m.id = a.midia_id
 WHERE a.tenant_id = $1 AND a.id = $2
@@ -555,6 +587,7 @@ type BuscarAnexoRow struct {
 	Nome         string
 	Mime         string
 	Tamanho      int64
+	EnviadoPor   pgtype.UUID
 }
 
 func (q *Queries) BuscarAnexo(ctx context.Context, arg BuscarAnexoParams) (BuscarAnexoRow, error) {
@@ -568,6 +601,7 @@ func (q *Queries) BuscarAnexo(ctx context.Context, arg BuscarAnexoParams) (Busca
 		&i.Nome,
 		&i.Mime,
 		&i.Tamanho,
+		&i.EnviadoPor,
 	)
 	return i, err
 }
@@ -601,9 +635,11 @@ func (q *Queries) BuscarChecklist(ctx context.Context, arg BuscarChecklistParams
 }
 
 const buscarComentario = `-- name: BuscarComentario :one
-SELECT id, tarefa_id, pai_id, autor_id, atribuido_a, resolvido_em
-FROM tarefas_comentarios
-WHERE tenant_id = $1 AND id = $2
+SELECT c.id, c.pai_id, c.autor_id, a.nome AS autor_nome, c.texto, c.mencionados, c.atribuido_a,
+       c.resolvido_em, c.resolvido_por, c.editado_em, c.criado_em, c.tarefa_id
+FROM tarefas_comentarios c
+LEFT JOIN usuarios a ON a.tenant_id = c.tenant_id AND a.id = c.autor_id
+WHERE c.tenant_id = $1 AND c.id = $2
 `
 
 type BuscarComentarioParams struct {
@@ -612,24 +648,37 @@ type BuscarComentarioParams struct {
 }
 
 type BuscarComentarioRow struct {
-	ID          pgtype.UUID
-	TarefaID    pgtype.UUID
-	PaiID       pgtype.UUID
-	AutorID     pgtype.UUID
-	AtribuidoA  pgtype.UUID
-	ResolvidoEm pgtype.Timestamptz
+	ID           pgtype.UUID
+	PaiID        pgtype.UUID
+	AutorID      pgtype.UUID
+	AutorNome    pgtype.Text
+	Texto        string
+	Mencionados  []pgtype.UUID
+	AtribuidoA   pgtype.UUID
+	ResolvidoEm  pgtype.Timestamptz
+	ResolvidoPor pgtype.UUID
+	EditadoEm    pgtype.Timestamptz
+	CriadoEm     pgtype.Timestamptz
+	TarefaID     pgtype.UUID
 }
 
+// As colunas da ComentariosDaTarefa e, no fim, a tarefa.
 func (q *Queries) BuscarComentario(ctx context.Context, arg BuscarComentarioParams) (BuscarComentarioRow, error) {
 	row := q.db.QueryRow(ctx, buscarComentario, arg.TenantID, arg.ID)
 	var i BuscarComentarioRow
 	err := row.Scan(
 		&i.ID,
-		&i.TarefaID,
 		&i.PaiID,
 		&i.AutorID,
+		&i.AutorNome,
+		&i.Texto,
+		&i.Mencionados,
 		&i.AtribuidoA,
 		&i.ResolvidoEm,
+		&i.ResolvidoPor,
+		&i.EditadoEm,
+		&i.CriadoEm,
+		&i.TarefaID,
 	)
 	return i, err
 }
@@ -996,6 +1045,24 @@ func (q *Queries) ChecklistsDaTarefa(ctx context.Context, arg ChecklistsDaTarefa
 	return items, nil
 }
 
+const comentarioPorChave = `-- name: ComentarioPorChave :one
+SELECT id FROM tarefas_comentarios
+WHERE tenant_id = $1 AND tarefa_id = $2 AND chave_idempotencia = $3
+`
+
+type ComentarioPorChaveParams struct {
+	TenantID          pgtype.UUID
+	TarefaID          pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+func (q *Queries) ComentarioPorChave(ctx context.Context, arg ComentarioPorChaveParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, comentarioPorChave, arg.TenantID, arg.TarefaID, arg.ChaveIdempotencia)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const comentariosDaTarefa = `-- name: ComentariosDaTarefa :many
 
 SELECT c.id, c.pai_id, c.autor_id, a.nome AS autor_nome, c.texto, c.mencionados, c.atribuido_a,
@@ -1188,6 +1255,22 @@ func (q *Queries) ContarSubtarefas(ctx context.Context, arg ContarSubtarefasPara
 	return items, nil
 }
 
+const contarTagsDoEspaco = `-- name: ContarTagsDoEspaco :one
+SELECT count(*) FROM tags_tarefa WHERE tenant_id = $1 AND espaco_id = $2
+`
+
+type ContarTagsDoEspacoParams struct {
+	TenantID pgtype.UUID
+	EspacoID pgtype.UUID
+}
+
+func (q *Queries) ContarTagsDoEspaco(ctx context.Context, arg ContarTagsDoEspacoParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarTagsDoEspaco, arg.TenantID, arg.EspacoID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const contarTarefas = `-- name: ContarTarefas :one
 SELECT count(*) FROM tarefas t
 WHERE t.tenant_id = $1
@@ -1201,6 +1284,14 @@ WHERE t.tenant_id = $1
   AND ($8::text IS NULL OR t.tipo = $8)
   AND ($9::timestamptz IS NULL OR t.inicio >= $9)
   AND ($10::timestamptz IS NULL OR t.inicio < $10)
+  -- Spec 055-B: tarefa de espaço privado só para membros ou quem vê todos (admin e gestor, decidido no Go).
+  AND (t.lista_id IS NULL OR $11::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $12::uuid)))
 `
 
 type ContarTarefasParams struct {
@@ -1214,6 +1305,8 @@ type ContarTarefasParams struct {
 	Tipo          pgtype.Text
 	De            pgtype.Timestamptz
 	Ate           pgtype.Timestamptz
+	VePrivado     bool
+	UsuarioID     pgtype.UUID
 }
 
 func (q *Queries) ContarTarefas(ctx context.Context, arg ContarTarefasParams) (int64, error) {
@@ -1228,6 +1321,8 @@ func (q *Queries) ContarTarefas(ctx context.Context, arg ContarTarefasParams) (i
 		arg.Tipo,
 		arg.De,
 		arg.Ate,
+		arg.VePrivado,
+		arg.UsuarioID,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -1323,18 +1418,21 @@ func (q *Queries) ContarTiposTarefa(ctx context.Context, tenantID pgtype.UUID) (
 
 const criarAnexo = `-- name: CriarAnexo :one
 
-INSERT INTO tarefas_anexos (tenant_id, tarefa_id, comentario_id, midia_id, nome, enviado_por)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO tarefas_anexos (tenant_id, tarefa_id, comentario_id, midia_id, nome, enviado_por, chave_idempotencia)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7)
+ON CONFLICT (tenant_id, tarefa_id, chave_idempotencia) DO NOTHING
 RETURNING id, criado_em
 `
 
 type CriarAnexoParams struct {
-	TenantID     pgtype.UUID
-	TarefaID     pgtype.UUID
-	ComentarioID pgtype.UUID
-	MidiaID      pgtype.UUID
-	Nome         string
-	EnviadoPor   pgtype.UUID
+	TenantID          pgtype.UUID
+	TarefaID          pgtype.UUID
+	ComentarioID      pgtype.UUID
+	MidiaID           pgtype.UUID
+	Nome              string
+	EnviadoPor        pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
 }
 
 type CriarAnexoRow struct {
@@ -1343,7 +1441,8 @@ type CriarAnexoRow struct {
 }
 
 // Anexos (item 16): o arquivo é a mídia (decisão 008); a mesma mídia não vira dois anexos (UNIQUE midia_id).
-// Comentário de outra tarefa falha na FK (23503).
+// Comentário de outra tarefa falha na FK (23503). Sem linha: a Idempotency-Key já criou um nesta tarefa
+// (AnexoPorChave o devolve).
 func (q *Queries) CriarAnexo(ctx context.Context, arg CriarAnexoParams) (CriarAnexoRow, error) {
 	row := q.db.QueryRow(ctx, criarAnexo,
 		arg.TenantID,
@@ -1352,6 +1451,7 @@ func (q *Queries) CriarAnexo(ctx context.Context, arg CriarAnexoParams) (CriarAn
 		arg.MidiaID,
 		arg.Nome,
 		arg.EnviadoPor,
+		arg.ChaveIdempotencia,
 	)
 	var i CriarAnexoRow
 	err := row.Scan(&i.ID, &i.CriadoEm)
@@ -1384,22 +1484,25 @@ func (q *Queries) CriarChecklist(ctx context.Context, arg CriarChecklistParams) 
 }
 
 const criarComentario = `-- name: CriarComentario :one
-INSERT INTO tarefas_comentarios (tenant_id, tarefa_id, pai_id, autor_id, texto, mencionados, atribuido_a)
+INSERT INTO tarefas_comentarios (tenant_id, tarefa_id, pai_id, autor_id, texto, mencionados, atribuido_a,
+                                 chave_idempotencia)
 VALUES ($1, $2,
         coalesce((SELECT p.pai_id FROM tarefas_comentarios p
                   WHERE p.tenant_id = $1 AND p.id = $3::uuid), $3::uuid),
-        $4, $5, $6::uuid[], $7)
+        $4, $5, $6::uuid[], $7, $8)
+ON CONFLICT (tenant_id, tarefa_id, chave_idempotencia) DO NOTHING
 RETURNING id, pai_id, criado_em
 `
 
 type CriarComentarioParams struct {
-	TenantID    pgtype.UUID
-	TarefaID    pgtype.UUID
-	PaiID       pgtype.UUID
-	AutorID     pgtype.UUID
-	Texto       string
-	Mencionados []pgtype.UUID
-	AtribuidoA  pgtype.UUID
+	TenantID          pgtype.UUID
+	TarefaID          pgtype.UUID
+	PaiID             pgtype.UUID
+	AutorID           pgtype.UUID
+	Texto             string
+	Mencionados       []pgtype.UUID
+	AtribuidoA        pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
 }
 
 type CriarComentarioRow struct {
@@ -1408,7 +1511,8 @@ type CriarComentarioRow struct {
 	CriadoEm pgtype.Timestamptz
 }
 
-// A resposta à resposta vira resposta ao pai dela (um nível). Pai de outra tarefa falha na FK (23503).
+// A resposta à resposta vira resposta ao pai dela (um nível). Pai de outra tarefa falha na FK (23503). Sem linha: a
+// Idempotency-Key já criou um nesta tarefa (ComentarioPorChave o devolve).
 func (q *Queries) CriarComentario(ctx context.Context, arg CriarComentarioParams) (CriarComentarioRow, error) {
 	row := q.db.QueryRow(ctx, criarComentario,
 		arg.TenantID,
@@ -1418,6 +1522,7 @@ func (q *Queries) CriarComentario(ctx context.Context, arg CriarComentarioParams
 		arg.Texto,
 		arg.Mencionados,
 		arg.AtribuidoA,
+		arg.ChaveIdempotencia,
 	)
 	var i CriarComentarioRow
 	err := row.Scan(&i.ID, &i.PaiID, &i.CriadoEm)
@@ -1701,6 +1806,58 @@ func (q *Queries) CriarPasta(ctx context.Context, arg CriarPastaParams) (pgtype.
 	return id, err
 }
 
+const criarRecorrencia = `-- name: CriarRecorrencia :one
+
+INSERT INTO tarefas (tenant_id, descricao, responsavel_id, prioridade, prazo, precisa_ajuda, cliente_id, processo_id,
+                     audiencia_id, movimentacao_id, origem, motivo, chave_origem, criada_por, tipo, inicio, duracao_min,
+                     contato_id, link_reuniao, testemunha_id, lista_id, status_id, tarefa_pai_id, tipo_id,
+                     descricao_rica, prazo_com_hora, estimativa_min, pontos, ordem, recorrencia)
+SELECT a.tenant_id, a.descricao, $1, a.prioridade, $2, a.precisa_ajuda,
+       a.cliente_id, a.processo_id, a.audiencia_id, a.movimentacao_id, 'recorrencia', $3, a.id::text,
+       $4, a.tipo, $5, a.duracao_min, a.contato_id, a.link_reuniao, a.testemunha_id,
+       a.lista_id, $6, a.tarefa_pai_id, a.tipo_id, $7, a.prazo_com_hora,
+       a.estimativa_min, a.pontos, $8, a.recorrencia
+FROM tarefas a
+WHERE a.tenant_id = $9 AND a.id = $10
+ON CONFLICT (tenant_id, origem, chave_origem) DO NOTHING
+RETURNING id
+`
+
+type CriarRecorrenciaParams struct {
+	ResponsavelID pgtype.UUID
+	Prazo         pgtype.Timestamptz
+	Motivo        pgtype.Text
+	CriadaPor     pgtype.UUID
+	Inicio        pgtype.Timestamptz
+	StatusID      pgtype.UUID
+	DescricaoRica []byte
+	Ordem         pgtype.Text
+	TenantID      pgtype.UUID
+	AnteriorID    pgtype.UUID
+}
+
+// Recorrência (item 21): a próxima nasce da anterior com origem 'recorrencia' e chave_origem = id da anterior; o
+// UNIQUE (tenant_id, origem, chave_origem) garante uma só por ciclo. O status_id vem da PrimeiroStatusDoGrupo.
+// Copia da anterior o que é dela; responsável e descrição rica só quando marcados (nulos = não copia). Sem linha: o
+// ciclo já gerou a próxima.
+func (q *Queries) CriarRecorrencia(ctx context.Context, arg CriarRecorrenciaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarRecorrencia,
+		arg.ResponsavelID,
+		arg.Prazo,
+		arg.Motivo,
+		arg.CriadaPor,
+		arg.Inicio,
+		arg.StatusID,
+		arg.DescricaoRica,
+		arg.Ordem,
+		arg.TenantID,
+		arg.AnteriorID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const criarRelacao = `-- name: CriarRelacao :execrows
 
 INSERT INTO tarefas_relacoes (tenant_id, tarefa_a_id, tarefa_b_id)
@@ -1726,7 +1883,8 @@ func (q *Queries) CriarRelacao(ctx context.Context, arg CriarRelacaoParams) (int
 
 const criarTag = `-- name: CriarTag :one
 INSERT INTO tags_tarefa (tenant_id, espaco_id, nome, cor)
-VALUES ($1, $2, $3, coalesce($4::text, '#6b7280'))
+SELECT $1, $2, $3, coalesce($4::text, '#6b7280')
+WHERE (SELECT count(*) FROM tags_tarefa WHERE tenant_id = $1 AND espaco_id = $2) < $5::int
 ON CONFLICT DO NOTHING
 RETURNING id
 `
@@ -1736,15 +1894,18 @@ type CriarTagParams struct {
 	EspacoID pgtype.UUID
 	Nome     string
 	Cor      pgtype.Text
+	Limite   int32
 }
 
-// Sem linha: já há tag com esse nome no espaço.
+// Sem linha: nome repetido no espaço ou já há @limite tags nele (o Go segura a TravarArvore e separa os dois pela
+// ContarTagsDoEspaco).
 func (q *Queries) CriarTag(ctx context.Context, arg CriarTagParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, criarTag,
 		arg.TenantID,
 		arg.EspacoID,
 		arg.Nome,
 		arg.Cor,
+		arg.Limite,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -2462,19 +2623,21 @@ const gravarLugarTarefa = `-- name: GravarLugarTarefa :one
 UPDATE tarefas t SET
     lista_id      = $1,
     status_id     = s.id,
+    ordem         = coalesce($2, t.ordem),
     status        = CASE s.grupo WHEN 'nao_iniciado' THEN 'pendente' WHEN 'ativo' THEN 'em_andamento' ELSE 'concluida' END,
     concluida_por = CASE WHEN s.grupo <> 'fechado' THEN NULL WHEN t.status = 'concluida' THEN t.concluida_por
-                         ELSE $2::uuid END,
+                         ELSE $3::uuid END,
     concluida_em  = CASE WHEN s.grupo <> 'fechado' THEN NULL WHEN t.status = 'concluida' THEN t.concluida_em
                          ELSE now() END,
     atualizada_em = now()
 FROM status_tarefa s
-WHERE t.tenant_id = $3 AND t.id = $4 AND s.tenant_id = $3 AND s.id = $5
+WHERE t.tenant_id = $4 AND t.id = $5 AND s.tenant_id = $4 AND s.id = $6
 RETURNING t.id, t.lista_id, t.status_id, t.status, s.grupo
 `
 
 type GravarLugarTarefaParams struct {
 	ListaID   pgtype.UUID
+	Ordem     pgtype.Text
 	UsuarioID pgtype.UUID
 	TenantID  pgtype.UUID
 	ID        pgtype.UUID
@@ -2494,6 +2657,7 @@ type GravarLugarTarefaRow struct {
 func (q *Queries) GravarLugarTarefa(ctx context.Context, arg GravarLugarTarefaParams) (GravarLugarTarefaRow, error) {
 	row := q.db.QueryRow(ctx, gravarLugarTarefa,
 		arg.ListaID,
+		arg.Ordem,
 		arg.UsuarioID,
 		arg.TenantID,
 		arg.ID,
@@ -3076,9 +3240,17 @@ WHERE t.tenant_id = $1
   AND ($8::text IS NULL OR t.tipo = $8)
   AND ($9::timestamptz IS NULL OR t.inicio >= $9)
   AND ($10::timestamptz IS NULL OR t.inicio < $10)
+  -- Spec 055-B: tarefa de espaço privado só para membros ou quem vê todos (admin e gestor, decidido no Go).
+  AND (t.lista_id IS NULL OR $11::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $12::uuid)))
 ORDER BY (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours') DESC,
          t.prazo ASC NULLS LAST, t.criada_em DESC, t.id
-LIMIT $12 OFFSET $11
+LIMIT $14 OFFSET $13
 `
 
 type ListarTarefasParams struct {
@@ -3092,6 +3264,8 @@ type ListarTarefasParams struct {
 	Tipo          pgtype.Text
 	De            pgtype.Timestamptz
 	Ate           pgtype.Timestamptz
+	VePrivado     bool
+	UsuarioID     pgtype.UUID
 	Deslocamento  int32
 	Limite        int32
 }
@@ -3154,6 +3328,8 @@ func (q *Queries) ListarTarefas(ctx context.Context, arg ListarTarefasParams) ([
 		arg.Tipo,
 		arg.De,
 		arg.Ate,
+		arg.VePrivado,
+		arg.UsuarioID,
 		arg.Deslocamento,
 		arg.Limite,
 	)
@@ -3666,6 +3842,41 @@ func (q *Queries) ProximaReuniao(ctx context.Context, tenantID pgtype.UUID) (Pro
 	var i ProximaReuniaoRow
 	err := row.Scan(&i.ID, &i.Descricao, &i.Inicio)
 	return i, err
+}
+
+const reabrirRecorrencia = `-- name: ReabrirRecorrencia :execrows
+UPDATE tarefas SET
+    status        = 'pendente',
+    status_id     = $1,
+    concluida_em  = NULL,
+    concluida_por = NULL,
+    prazo         = $2,
+    inicio        = $3,
+    atualizada_em = now()
+WHERE tenant_id = $4 AND id = $5
+`
+
+type ReabrirRecorrenciaParams struct {
+	StatusID pgtype.UUID
+	Prazo    pgtype.Timestamptz
+	Inicio   pgtype.Timestamptz
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// acao "reabrir": a mesma tarefa volta a não iniciada com as datas do ciclo novo.
+func (q *Queries) ReabrirRecorrencia(ctx context.Context, arg ReabrirRecorrenciaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reabrirRecorrencia,
+		arg.StatusID,
+		arg.Prazo,
+		arg.Inicio,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const reacoesDaTarefa = `-- name: ReacoesDaTarefa :many
