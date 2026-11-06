@@ -68,15 +68,17 @@ UPDATE modelos_peca SET ativo = false WHERE tenant_id = @tenant_id AND id = @id 
 -- Os documentos escolhidos ficam travados (FOR SHARE) até o commit, para ApagarDocumentosOrfaos esperar por esta
 -- minuta. Sem linha: algum documento não existe mais (apagado com outra minuta) e nada é criado.
 -- sigilosa: pedida pelo advogado ou, sozinha, quando algum documento escolhido é sigiloso.
+-- Chat nasce pronta, sem versão (a conversa não tem documento); os outros modos nascem gerando.
 WITH docs AS (
     SELECT a.sigiloso FROM arquivos_minuta a
     WHERE a.tenant_id = @tenant_id AND a.id = ANY(@documento_ids::uuid[])
     FOR SHARE
 ), resumo AS (SELECT count(*) AS achados, coalesce(bool_or(sigiloso), false) AS algum_sigiloso FROM docs)
 INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por,
-    lote_id, sigilosa, esforco, tamanho, planejamento)
+    lote_id, sigilosa, esforco, tamanho, planejamento, modo, origem_id, estado)
 SELECT @tenant_id, @contato_id, sqlc.narg(modelo_id), @titulo, @instrucao, @documento_ids::uuid[], @chave_idempotencia,
-    sqlc.narg(criada_por), sqlc.narg(lote_id), @sigilosa::boolean OR resumo.algum_sigiloso, @esforco, @tamanho, @planejamento
+    sqlc.narg(criada_por), sqlc.narg(lote_id), @sigilosa::boolean OR resumo.algum_sigiloso, @esforco, @tamanho, @planejamento,
+    @modo, sqlc.narg(origem_id), CASE WHEN @modo = 'chat' THEN 'pronta' ELSE 'gerando' END
 FROM resumo
 WHERE resumo.achados = (SELECT count(DISTINCT d) FROM unnest(@documento_ids::uuid[]) AS d)
 ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
@@ -392,3 +394,49 @@ WHERE tenant_id = @tenant_id AND id = @id AND estado = 'revisando';
 UPDATE revisoes_peca SET estado = 'revisando', motivo = ''
 WHERE tenant_id = @tenant_id AND id = @id AND criado_por = @criado_por AND estado = 'falhou'
 RETURNING *;
+
+-- name: CriarConversa :one
+-- Uma conversa por minuta: repetir devolve a que já existe.
+INSERT INTO conversas_minuta (tenant_id, minuta_id) VALUES (@tenant_id, @minuta_id)
+ON CONFLICT (tenant_id, minuta_id) DO UPDATE SET minuta_id = EXCLUDED.minuta_id
+RETURNING *;
+
+-- name: AcharConversaDaMinuta :one
+SELECT * FROM conversas_minuta WHERE tenant_id = @tenant_id AND minuta_id = @minuta_id;
+
+-- name: InserirMensagemUsuario :one
+-- Sem linha: a mesma chave já gravou esta mensagem (repetição, nada novo).
+INSERT INTO mensagens_conversa_minuta (tenant_id, conversa_id, papel, texto, estado, chave_idempotencia, criada_por)
+VALUES (@tenant_id, @conversa_id, 'usuario', @texto, 'enviada', @chave_idempotencia, sqlc.narg(criada_por))
+ON CONFLICT (tenant_id, conversa_id, chave_idempotencia) DO NOTHING
+RETURNING *;
+
+-- name: InserirResposta :one
+-- A resposta nasce respondendo; já havendo uma, o índice parcial único barra com 23505 (também na corrida).
+INSERT INTO mensagens_conversa_minuta (tenant_id, conversa_id, papel, estado)
+VALUES (@tenant_id, @conversa_id, 'assistente', 'respondendo')
+RETURNING *;
+
+-- name: ListarMensagensConversa :many
+-- Em ordem: a mensagem e a resposta gravadas na mesma transação têm o mesmo criada_em e desempatam pelo id (uuidv7).
+SELECT * FROM mensagens_conversa_minuta
+WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id
+ORDER BY criada_em, id;
+
+-- name: ContarMensagensConversa :one
+SELECT count(*) FROM mensagens_conversa_minuta WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id;
+
+-- name: AcharMensagem :one
+SELECT * FROM mensagens_conversa_minuta WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ResponderMensagem :execrows
+-- respondendo -> respondida, uma vez só: o job repetido não sobrescreve.
+UPDATE mensagens_conversa_minuta SET estado = 'respondida', texto = @texto, tokens_entrada = @tokens_entrada,
+    tokens_saida = @tokens_saida, custo_centavos = @custo_centavos, modelo = @modelo, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'respondendo';
+
+-- name: FalharMensagem :execrows
+-- respondendo -> falhou com o motivo e o uso que houve; libera a conversa para a próxima mensagem.
+UPDATE mensagens_conversa_minuta SET estado = 'falhou', motivo_falha = @motivo_falha, tokens_entrada = @tokens_entrada,
+    tokens_saida = @tokens_saida, custo_centavos = @custo_centavos, modelo = @modelo, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'respondendo';
