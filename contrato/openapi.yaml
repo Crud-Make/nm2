@@ -1322,6 +1322,8 @@ components:
         instrucao: { type: string, maxLength: 4000 }
         documentoIds: { type: array, items: { type: string, format: uuid } }
         estado: { type: string, enum: [gerando, aguardando_roteiro, pronta, falhou, descartada], description: "aguardando_roteiro = geração Planejada esperando o advogado aprovar o roteiro (spec 056, item 9)" }
+        modo: { $ref: "#/components/schemas/ModoMinuta" }
+        origemId: { type: string, format: uuid, description: "conversa (chat) ou análise de onde esta minuta saiu (\"Gerar minuta com esta conversa/análise\", spec 056, item 6); ausente se não veio de uma ou se a origem foi apagada" }
         esforco: { $ref: "#/components/schemas/EsforcoMinuta" }
         tamanho: { $ref: "#/components/schemas/TamanhoMinuta" }
         planejamento: { type: string, enum: [instantanea, planejada] }
@@ -1343,6 +1345,29 @@ components:
         sigilosa: { type: boolean, description: "só quem criou e o admin a veem; nomes de terceiros tarjados (item 15)" }
         criadaEm: { type: string, format: date-time }
         atualizadaEm: { type: string, format: date-time }
+    ModoMinuta:
+      type: string
+      enum: [minuta, chat, analise]
+      default: minuta
+      description: "spec 056, item 6: minuta = documento (o de hoje); chat = conversa com a IA no mesmo contexto, sem documento (versaoAtual fica 0); analise = parecer estruturado (resumo, pontos fortes e fracos, riscos, prazos citados, próximos passos) como documento"
+    MensagemConversa:
+      type: object
+      required: [id, papel, texto, estado, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        papel: { type: string, enum: [usuario, assistente] }
+        texto: { type: string, description: "vazio na resposta enquanto respondendo ou se falhou" }
+        estado: { type: string, enum: [enviada, respondendo, respondida, falhou], description: "enviada = mensagem do advogado; as outras são da resposta da IA" }
+        motivoFalha: { type: string, description: "só em falhou" }
+        criadaEm: { type: string, format: date-time }
+    Conversa:
+      type: object
+      description: "conversa do modo Chat (spec 056, item 6), da mais antiga para a mais nova"
+      required: [minutaId, mensagens, respondendo]
+      properties:
+        minutaId: { type: string, format: uuid }
+        mensagens: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/MensagemConversa" } }
+        respondendo: { type: boolean, description: "uma resposta da IA ainda está sendo escrita; enviar outra mensagem dá 409" }
     EsforcoMinuta:
       type: string
       enum: [rapido, equilibrado, profundo]
@@ -8124,7 +8149,7 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     post:
       operationId: pedirMinuta
-      summary: Pede a minuta; a geração roda em segundo plano (job minutas.gerar)
+      summary: "Pede a minuta ou a análise (geração em segundo plano, job minutas.gerar) ou abre o chat com a instrução como primeira mensagem (resposta pelo job minutas.responder; a minuta já nasce pronta, com versaoAtual 0)"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -8150,7 +8175,9 @@ paths:
                 sigilosa: { type: boolean, description: "segredo de justiça; vira verdadeira sozinha se algum documento é sigiloso" }
                 esforco: { $ref: "#/components/schemas/EsforcoMinuta" }
                 tamanho: { $ref: "#/components/schemas/TamanhoMinuta" }
-                planejamento: { type: string, enum: [instantanea, planejada], default: instantanea, description: "planejada = a IA mostra o roteiro e espera aprovar antes de escrever (spec 056, item 9)" }
+                planejamento: { type: string, enum: [instantanea, planejada], default: instantanea, description: "planejada = a IA mostra o roteiro e espera aprovar antes de escrever (spec 056, item 9); só no modo minuta (chat ou analise com planejada → 422)" }
+                modo: { $ref: "#/components/schemas/ModoMinuta" }
+                origemId: { type: string, format: uuid, description: "só no modo minuta: chat ou análise do mesmo contato que entra no contexto (\"Gerar minuta com esta conversa/análise\"); outra origem → 422, não visível → 404" }
             example: { contatoId: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10", titulo: "Petição inicial", instrucao: "Ação de cobrança", documentoIds: [], chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c11" }
       responses:
         "202":
@@ -8328,6 +8355,69 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/{id}/conversa:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verConversa
+      summary: "Mensagens do chat (modo chat); outro modo devolve a lista vazia"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 056, Agente integrado)"
+      responses:
+        "200":
+          description: Conversa
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversa" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: enviarMensagemConversa
+      summary: "Manda uma mensagem no chat; a resposta da IA roda em segundo plano (job minutas.responder, evento minuta.chat.v1 ao responder)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "quem conversa é o advogado, na tela (Thiago, 05/11/2026; spec 056, Agente integrado)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [texto, chaveIdempotencia]
+              additionalProperties: false
+              properties:
+                texto: { type: string, minLength: 1, maxLength: 4000 }
+                chaveIdempotencia: { type: string, format: uuid }
+            example: { texto: "Quais prazos aparecem nos documentos?", chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c12" }
+      responses:
+        "202":
+          description: "Mensagem gravada e resposta respondendo; repetir a chave devolve a mesma conversa sem mensagem nova"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversa" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "Resposta anterior ainda respondendo, ou conversa descartada"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/minutas/{id}/roteiro:
     parameters:
