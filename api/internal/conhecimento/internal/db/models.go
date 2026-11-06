@@ -348,6 +348,28 @@ type ChavesPlataforma struct {
 	TrocadaEm  pgtype.Timestamptz
 }
 
+type Checklist struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	TarefaID pgtype.UUID
+	Nome     string
+	Ordem    string
+	CriadoEm pgtype.Timestamptz
+}
+
+type ChecklistIten struct {
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+	ChecklistID   pgtype.UUID
+	PaiID         pgtype.UUID
+	Texto         string
+	ResponsavelID pgtype.UUID
+	FeitoEm       pgtype.Timestamptz
+	FeitoPor      pgtype.UUID
+	Ordem         string
+	CriadoEm      pgtype.Timestamptz
+}
+
 type ChegadasDeLead struct {
 	ID         pgtype.UUID
 	TenantID   pgtype.UUID
@@ -1551,6 +1573,15 @@ type StatusTarefa struct {
 	CriadoEm  pgtype.Timestamptz
 }
 
+type TagsTarefa struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	EspacoID pgtype.UUID
+	Nome     string
+	Cor      string
+	CriadoEm pgtype.Timestamptz
+}
+
 type Tarefa struct {
 	TenantID       pgtype.UUID
 	ID             pgtype.UUID
@@ -1582,6 +1613,70 @@ type Tarefa struct {
 	TestemunhaID   pgtype.UUID
 	ListaID        pgtype.UUID
 	StatusID       pgtype.UUID
+	TarefaPaiID    pgtype.UUID
+	TipoID         pgtype.UUID
+	DescricaoRica  []byte
+	PrazoComHora   bool
+	EstimativaMin  pgtype.Int4
+	Pontos         pgtype.Int4
+	Ordem          pgtype.Text
+	Recorrencia    []byte
+	ArquivadaEm    pgtype.Timestamptz
+}
+
+type TarefasAnexo struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	TarefaID          pgtype.UUID
+	ComentarioID      pgtype.UUID
+	MidiaID           pgtype.UUID
+	Nome              string
+	EnviadoPor        pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+}
+
+type TarefasComentario struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	TarefaID          pgtype.UUID
+	PaiID             pgtype.UUID
+	AutorID           pgtype.UUID
+	Texto             string
+	Mencionados       []pgtype.UUID
+	AtribuidoA        pgtype.UUID
+	ResolvidoEm       pgtype.Timestamptz
+	ResolvidoPor      pgtype.UUID
+	EditadoEm         pgtype.Timestamptz
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+}
+
+type TarefasComentariosReaco struct {
+	TenantID     pgtype.UUID
+	ComentarioID pgtype.UUID
+	UsuarioID    pgtype.UUID
+	Emoji        string
+	CriadoEm     pgtype.Timestamptz
+}
+
+type TarefasDependencia struct {
+	TenantID    pgtype.UUID
+	TarefaID    pgtype.UUID
+	EsperaPorID pgtype.UUID
+	CriadoEm    pgtype.Timestamptz
+}
+
+type TarefasHistorico struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	TarefaID pgtype.UUID
+	Campo    string
+	Antes    []byte
+	Depois   []byte
+	AutorID  pgtype.UUID
+	Fonte    string
+	Em       pgtype.Timestamptz
 }
 
 type TarefasMetum struct {
@@ -1594,6 +1689,33 @@ type TarefasMetum struct {
 	Concluida             bool
 	ConcluidaEm           pgtype.Timestamptz
 	Ordem                 int32
+}
+
+type TarefasObservadore struct {
+	TenantID  pgtype.UUID
+	TarefaID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	CriadoEm  pgtype.Timestamptz
+}
+
+type TarefasRelaco struct {
+	TenantID  pgtype.UUID
+	TarefaAID pgtype.UUID
+	TarefaBID pgtype.UUID
+	CriadoEm  pgtype.Timestamptz
+}
+
+type TarefasResponsavei struct {
+	TenantID  pgtype.UUID
+	TarefaID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	CriadoEm  pgtype.Timestamptz
+}
+
+type TarefasTag struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+	TagID    pgtype.UUID
 }
 
 type TemplatesWhatsapp struct {
@@ -1641,6 +1763,14 @@ type TestemunhasAudiencium struct {
 type TetoIA struct {
 	TenantID     pgtype.UUID
 	TetoCentavos pgtype.Numeric
+}
+
+type TiposTarefa struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	Nome     string
+	Icone    pgtype.Text
+	CriadoEm pgtype.Timestamptz
 }
 
 type TravasTurno struct {

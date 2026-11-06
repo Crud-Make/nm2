@@ -139,13 +139,14 @@ func lugarHTTP(b Transacional) http.HandlerFunc {
 		var c struct {
 			StatusID pgtype.UUID `json:"statusId"`
 			ListaID  pgtype.UUID `json:"listaId"`
+			Posicao  *Posicao    `json:"posicao"`
 		}
 		if err := lerCorpo(r, &c); err != nil || !c.StatusID.Valid {
 			recusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
-		t, err := MudarLugar(r.Context(), b, quem, id, c.StatusID, c.ListaID)
+		t, err := mudarLugar(r.Context(), b, quem, id, c.StatusID, c.ListaID, c.Posicao)
 		if err != nil {
 			falharClickNM(w, r, "mudar lugar", err)
 			return

@@ -107,8 +107,11 @@ func TestMudarLugarDaListaPrivadaE404ParaNaoMembro(t *testing.T) {
 	if l := lugarDe(t, pool, c, tarefa); l.ListaID != lista || l.StatusID.String() != st["A fazer"] {
 		t.Fatalf("a tarefa saiu do privado: %+v", l)
 	}
-	// a 045 continua mudando o status, mas a tarefa fica na lista privada
-	if _, err := MudarStatus(ctx, pool, fora, tarefa, "concluida"); err != nil {
+	// a 045 também respeita o privado (spec 055-B, "Acesso"): o não membro leva 404; o gestor conclui sem tirar do privado
+	if _, err := MudarStatus(ctx, pool, fora, tarefa, "concluida"); !errors.Is(err, ErrNaoEncontrada) {
+		t.Fatalf("não membro mudou o status pela 045: %v, quer 404", err)
+	}
+	if _, err := MudarStatus(ctx, pool, gestorDe(c.escritorio), tarefa, "concluida"); err != nil {
 		t.Fatal(err)
 	}
 	if l := lugarDe(t, pool, c, tarefa); l.ListaID != lista || l.StatusID.String() != st["Concluído"] {

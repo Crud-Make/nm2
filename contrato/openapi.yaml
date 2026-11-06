@@ -987,6 +987,32 @@ components:
         testemunhaId: { type: string, format: uuid, description: "orientação da testemunha (spec 033, item 20)" }
         listaId: { type: string, format: uuid, description: "lista do ClickNM (spec 055, item 7); sem lista cai na Entrada" }
         statusId: { type: string, format: uuid, description: "status nomeado do ClickNM; o grupo dele é o status acima (spec 055, item 4)" }
+        tarefaPaiId: { type: string, format: uuid, description: "presente = subtarefa (spec 055, item 11)" }
+        tipoId: { type: string, format: uuid, description: "tipo criado pelo escritório; presente só com tipo = tarefa (spec 055, item 20)" }
+        descricaoRica: { $ref: "#/components/schemas/DescricaoRica" }
+        responsaveis: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/Responsavel" }, description: "todos os responsáveis; o primeiro é o responsavel acima (spec 055, item 10)" }
+        observadores: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/Responsavel" } }
+        tags: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/TagTarefa" } }
+        prazoComHora: { type: boolean, description: "falso = o prazo vale o dia todo" }
+        estimativaMin: { type: integer, minimum: 1, maximum: 100000 }
+        pontos: { type: integer, minimum: 0, maximum: 1000 }
+        recorrencia: { $ref: "#/components/schemas/RecorrenciaTarefa" }
+        arquivadaEm: { type: string, format: date-time }
+        subtarefas:
+          type: object
+          description: contagem das filhas diretas
+          required: [total, fechadas]
+          properties:
+            total: { type: integer }
+            fechadas: { type: integer }
+        checklist:
+          type: object
+          description: contagem dos itens de todos os checklists
+          required: [total, feitos]
+          properties:
+            total: { type: integer }
+            feitos: { type: integer }
+        avisos: { type: array, items: { $ref: "#/components/schemas/AvisoTarefa" }, description: "só na resposta de fechar: avisa e não bloqueia (spec 055, itens 11 e 13)" }
     TipoEvento:
       type: string
       enum: [tarefa, ligacao, reuniao, compromisso, audiencia]
@@ -1091,6 +1117,170 @@ components:
         texto: { type: string }
         autor: { $ref: "#/components/schemas/Responsavel" }
         criadaEm: { type: string, format: date-time }
+    # Spec 055-B (ClickNM, tarefa completa): início do bloco.
+    AvisoTarefa:
+      type: string
+      enum: [subtarefas_abertas, dependencia_aberta]
+      description: "fechar com filha aberta ou esperando por tarefa aberta avisa e não bloqueia (spec 055, itens 11 e 13)"
+    DescricaoRica:
+      type: object
+      description: "descrição em blocos, até 100 mil caracteres somados (spec 055, item 10)"
+      required: [blocos]
+      additionalProperties: false
+      properties:
+        blocos:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [id, tipo, texto]
+            additionalProperties: false
+            properties:
+              id: { type: string, minLength: 1, maxLength: 40, description: "id estável do bloco, gerado pela tela" }
+              tipo: { type: string, enum: [paragrafo, titulo, lista, lista_numerada, citacao, codigo] }
+              texto: { type: string, maxLength: 10000 }
+    RecorrenciaTarefa:
+      type: object
+      description: "ao fechar, cria a próxima (ou reabre a mesma); uma só por ciclo (spec 055, item 21)"
+      required: [tipo, intervalo, acao]
+      additionalProperties: false
+      properties:
+        tipo: { type: string, enum: [diaria, semanal, mensal, anual, depois_de_fechar] }
+        intervalo: { type: integer, minimum: 1, maximum: 365, description: "a cada N dias, semanas, meses ou anos; no depois_de_fechar, N dias" }
+        dias: { type: array, maxItems: 7, uniqueItems: true, items: { type: integer, minimum: 0, maximum: 6 }, description: "só semanal; 0 = domingo" }
+        dia: { type: integer, minimum: 1, maximum: 31, description: "só mensal; mês sem o dia usa o último" }
+        acao: { type: string, enum: [nova, reabrir] }
+        copiar:
+          type: array
+          uniqueItems: true
+          items: { type: string, enum: [descricaoRica, responsaveis, tags, checklists, subtarefas] }
+    TagTarefa:
+      type: object
+      required: [id, espacoId, nome, cor]
+      properties:
+        id: { type: string, format: uuid }
+        espacoId: { type: string, format: uuid }
+        nome: { type: string }
+        cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+    TipoTarefa:
+      type: object
+      description: "tipo criado pelo escritório, até 20 (spec 055, item 20); os de sistema são o TipoEvento"
+      required: [id, nome]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        icone: { type: string }
+    ItemChecklist:
+      type: object
+      required: [id, checklistId, texto, feito, ordem]
+      properties:
+        id: { type: string, format: uuid }
+        checklistId: { type: string, format: uuid }
+        paiId: { type: string, format: uuid, description: "item de cima; um nível só (spec 055, item 12)" }
+        texto: { type: string }
+        responsavel: { $ref: "#/components/schemas/Responsavel" }
+        feito: { type: boolean }
+        feitoEm: { type: string, format: date-time }
+        feitoPor: { $ref: "#/components/schemas/Responsavel" }
+        ordem: { type: string, description: "índice fracionário" }
+    Checklist:
+      type: object
+      required: [id, tarefaId, nome, ordem, itens]
+      properties:
+        id: { type: string, format: uuid }
+        tarefaId: { type: string, format: uuid }
+        nome: { type: string }
+        ordem: { type: string }
+        itens: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/ItemChecklist" } }
+    AnexoTarefa:
+      type: object
+      required: [id, tarefaId, nome, mime, tamanho, criadoEm]
+      properties:
+        id: { type: string, format: uuid, description: "baixa em GET /v1/clicknm/anexos/{id}" }
+        tarefaId: { type: string, format: uuid }
+        comentarioId: { type: string, format: uuid }
+        nome: { type: string }
+        mime: { type: string, description: "tipo detectado pelos bytes" }
+        tamanho: { type: integer, format: int64 }
+        enviadoPor: { $ref: "#/components/schemas/Responsavel" }
+        criadoEm: { type: string, format: date-time }
+    ComentarioTarefa:
+      type: object
+      description: "comentário com resposta de um nível, menção, atribuição e reação (spec 055, item 15)"
+      required: [id, tarefaId, texto, mencionados, reacoes, anexos, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        tarefaId: { type: string, format: uuid }
+        paiId: { type: string, format: uuid, description: "presente = resposta" }
+        autor: { $ref: "#/components/schemas/Responsavel" }
+        texto: { type: string }
+        mencionados: { type: array, items: { type: string, format: uuid } }
+        atribuidoA: { $ref: "#/components/schemas/Responsavel" }
+        resolvidoEm: { type: string, format: date-time }
+        resolvidoPor: { $ref: "#/components/schemas/Responsavel" }
+        editadoEm: { type: string, format: date-time }
+        reacoes: { type: array, items: { $ref: "#/components/schemas/ReacaoChat" }, description: "por emoji, os do chat" }
+        anexos: { type: array, items: { $ref: "#/components/schemas/AnexoTarefa" } }
+        respostas: { type: integer, description: "quantas respostas; só no comentário de cima" }
+        criadoEm: { type: string, format: date-time }
+    HistoricoTarefa:
+      type: object
+      description: "uma mudança de campo (spec 055, item 17)"
+      required: [id, campo, fonte, em]
+      properties:
+        id: { type: string, format: uuid }
+        campo: { type: string, description: "nome do campo como no contrato (statusId, responsaveis, prazo, listaId…)" }
+        antes: { description: "valor antes; ausente = vazio" }
+        depois: { description: "valor depois; ausente = vazio" }
+        autor: { $ref: "#/components/schemas/Responsavel" }
+        fonte: { type: string, enum: [pessoa, agente, automacao, sistema] }
+        em: { type: string, format: date-time }
+    ItemAtividade:
+      type: object
+      description: "um comentário ou uma mudança, do mais novo para o mais velho"
+      required: [tipo, em]
+      properties:
+        tipo: { type: string, enum: [comentario, historico] }
+        em: { type: string, format: date-time }
+        comentario: { $ref: "#/components/schemas/ComentarioTarefa" }
+        historico: { $ref: "#/components/schemas/HistoricoTarefa" }
+    TempoEmStatus:
+      type: object
+      description: "tempo somado em cada status, calculado do histórico (spec 055, item 18)"
+      required: [statusId, segundos]
+      properties:
+        statusId: { type: string, format: uuid }
+        segundos: { type: integer, format: int64 }
+    TarefaCompleta:
+      description: "ficha da tarefa no painel do ClickNM (spec 055-B)"
+      allOf:
+        - { $ref: "#/components/schemas/Tarefa" }
+        - type: object
+          required: [subtarefasDiretas, checklists, esperaPor, bloqueia, relacionadas, anexos, tempoEmStatus]
+          properties:
+            subtarefasDiretas: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/TarefaNaLista" } }
+            checklists: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/Checklist" } }
+            esperaPor: { type: array, items: { $ref: "#/components/schemas/TarefaNaLista" } }
+            bloqueia: { type: array, items: { $ref: "#/components/schemas/TarefaNaLista" } }
+            relacionadas: { type: array, items: { $ref: "#/components/schemas/TarefaNaLista" } }
+            anexos: { type: array, items: { $ref: "#/components/schemas/AnexoTarefa" }, description: "os da tarefa, sem os dos comentários" }
+            tempoEmStatus: { type: array, items: { $ref: "#/components/schemas/TempoEmStatus" } }
+    ResultadoLote:
+      type: object
+      required: [itens]
+      properties:
+        itens:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [id, ok]
+            properties:
+              id: { type: string, format: uuid }
+              ok: { type: boolean }
+              erro: { type: string, enum: [nao_encontrada, invalido, conflito], description: "só quando ok é falso" }
+              novaId: { type: string, format: uuid, description: "só no duplicar" }
+    # Spec 055-B: fim do bloco.
     # Spec 038-E (Recebimentos): benefício do INSS (administrativo) e RPV/precatório (judicial), em centavos.
     MetaFinanceira:
       type: object
@@ -2190,6 +2380,7 @@ components:
         prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
         prazo: { type: string, format: date-time }
         fatal: { type: boolean }
+        avisos: { type: array, items: { $ref: "#/components/schemas/AvisoTarefa" }, description: "só na resposta de mudar o lugar para um status fechado (spec 055, itens 11 e 13)" }
     PosicaoClickNM:
       type: object
       description: "onde o item fica na ordem manual; depoisDeId ausente = primeiro (índice fracionário, item 19)"
@@ -7735,12 +7926,12 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     post:
       operationId: criarTarefa
-      summary: Cria a tarefa; repetir a Idempotency-Key devolve a mesma (spec 045, cenários 1 e 6)
+      summary: Cria a tarefa; repetir a Idempotency-Key devolve a mesma (spec 045, cenários 1 e 6; spec 055-B, item 10)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 262144 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "os agentes de Tarefas e de Processos criam por regra escrita dentro do módulo (tarefa.CriarPeloAgente, com origem, motivo e chave do fato; spec 045-B/C), nunca por esta rota"
@@ -7769,6 +7960,18 @@ paths:
                 contatoId: { type: string, format: uuid, description: "sem clienteId, a tarefa nasce na pasta do cliente do contato (spec 050)" }
                 linkReuniao: { type: string, minLength: 1, maxLength: 500 }
                 testemunhaId: { type: string, format: uuid, description: "agendar orientação (spec 033, item 20); sem audienciaId, vale a da testemunha" }
+                listaId: { type: string, format: uuid, description: "ausente = Entrada (spec 055, item 7)" }
+                statusId: { type: string, format: uuid, description: "tem que valer na lista; ausente = primeiro não iniciado" }
+                tarefaPaiId: { type: string, format: uuid, description: "cria como subtarefa, na lista da pai; acima de 7 níveis = 422" }
+                tipoId: { type: string, format: uuid, description: "só com tipo tarefa (ou sem tipo)" }
+                descricaoRica: { $ref: "#/components/schemas/DescricaoRica" }
+                responsavelIds: { type: array, maxItems: 20, uniqueItems: true, items: { type: string, format: uuid }, description: "o primeiro vira o responsavelId; não mandar os dois" }
+                observadorIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string, format: uuid } }
+                tagIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string, format: uuid }, description: "tags do espaço da lista" }
+                prazoComHora: { type: boolean, default: true }
+                estimativaMin: { type: integer, minimum: 1, maximum: 100000 }
+                pontos: { type: integer, minimum: 0, maximum: 1000 }
+                recorrencia: { $ref: "#/components/schemas/RecorrenciaTarefa" }
       responses:
         "201":
           description: Criada (ou a já criada com esta chave)
@@ -7806,12 +8009,12 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     patch:
       operationId: editarTarefa
-      summary: Edita descrição, responsável, prioridade, prazo ou "precisa de ajuda" (spec 045, cenário 1)
+      summary: Edita os campos da tarefa; cada campo mudado vira uma linha do histórico (spec 045, cenário 1; spec 055-B, itens 10 e 17)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 262144 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: o agente cria e conclui; editar e reatribuir é da equipe (spec 045, Agente integrado)
@@ -7834,6 +8037,17 @@ paths:
                 duracaoMin: { type: integer, minimum: 15, maximum: 120 }
                 contatoId: { type: [string, "null"], format: uuid }
                 linkReuniao: { type: [string, "null"], minLength: 1, maxLength: 500 }
+                tarefaPaiId: { type: [string, "null"], format: uuid, description: "vira subtarefa de outra (ou null: volta a ser de cima); ciclo ou mais de 7 níveis = 422" }
+                tipoId: { type: [string, "null"], format: uuid }
+                descricaoRica: { oneOf: [{ $ref: "#/components/schemas/DescricaoRica" }, { type: "null" }] }
+                responsavelIds: { type: array, maxItems: 20, uniqueItems: true, items: { type: string, format: uuid }, description: "troca a lista inteira; vazia tira todos; não mandar junto com responsavelId" }
+                observadorIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string, format: uuid } }
+                tagIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string, format: uuid } }
+                prazoComHora: { type: boolean }
+                estimativaMin: { type: [integer, "null"], minimum: 1, maximum: 100000 }
+                pontos: { type: [integer, "null"], minimum: 0, maximum: 1000 }
+                recorrencia: { oneOf: [{ $ref: "#/components/schemas/RecorrenciaTarefa" }, { type: "null" }] }
+                arquivada: { type: boolean }
       responses:
         "200":
           description: Tarefa atualizada; responsável novo publica tarefa.atribuida.v1
@@ -7867,7 +8081,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     put:
       operationId: mudarStatusTarefa
-      summary: Muda o status; concluir grava quem e quando, reabrir volta a pendente (spec 045, cenário 2)
+      summary: Muda o status; concluir grava quem e quando, reabrir volta a pendente (spec 045, cenário 2); fechar devolve avisos[] (spec 055, itens 11 e 13)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -7941,6 +8155,390 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/lote:
+    post:
+      operationId: loteTarefas
+      summary: "Aplica uma ação a até 100 tarefas; cada uma na sua transação, resposta por item; sem acesso = nao_encontrada (spec 055, item 22)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids, acao]
+              additionalProperties: false
+              properties:
+                ids: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid } }
+                acao: { type: string, enum: [status, responsaveis, prazo, prioridade, tags, lista, duplicar, arquivar, apagar] }
+                statusId: { type: string, format: uuid, description: "acao status (tem que valer na lista de cada uma) e acao lista (status na lista nova)" }
+                responsavelIds: { type: array, maxItems: 20, uniqueItems: true, items: { type: string, format: uuid }, description: "acao responsaveis: troca a lista" }
+                prazo: { type: [string, "null"], format: date-time, description: "acao prazo; null tira" }
+                prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
+                tagIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string, format: uuid }, description: "acao tags: acrescenta" }
+                listaId: { type: string, format: uuid, description: "acao lista" }
+      responses:
+        "200":
+          description: Resultado por item
+          content: { application/json: { schema: { $ref: "#/components/schemas/ResultadoLote" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/subtarefas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: criarSubtarefa
+      summary: "Cria a subtarefa na lista da pai, no primeiro status não iniciado; acima de 7 níveis = 422 (spec 055, item 11)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 262144 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [descricao]
+              additionalProperties: false
+              properties:
+                descricao: { type: string, minLength: 1, maxLength: 500 }
+                responsavelIds: { type: array, maxItems: 20, uniqueItems: true, items: { type: string, format: uuid } }
+                prazo: { type: string, format: date-time }
+                prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
+                descricaoRica: { $ref: "#/components/schemas/DescricaoRica" }
+      responses:
+        "201":
+          description: Subtarefa criada (ou a já criada com esta chave)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Tarefa" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/duplicar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: duplicarTarefa
+      summary: "Cria uma cópia na mesma lista, no primeiro status não iniciado, com nome \"(cópia)\" (spec 055, item 22)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                subtarefas: { type: boolean, default: false }
+                checklists: { type: boolean, default: true }
+      responses:
+        "201":
+          description: A cópia
+          content: { application/json: { schema: { $ref: "#/components/schemas/Tarefa" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/checklists:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: criarChecklist
+      summary: "Cria um checklist no fim da tarefa (spec 055, item 12)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome]
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 200 }
+                itens: { type: array, maxItems: 100, items: { type: string, minLength: 1, maxLength: 500 }, description: "itens já na criação, na ordem" }
+      responses:
+        "201":
+          description: Checklist criado
+          content: { application/json: { schema: { $ref: "#/components/schemas/Checklist" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/dependencias:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: criarDependenciaTarefa
+      summary: "Liga \"esta espera por\" ou \"esta bloqueia\"; ciclo = 422; repetir não duplica (spec 055, item 13)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 512 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              maxProperties: 1
+              properties:
+                esperaPorId: { type: string, format: uuid }
+                bloqueiaId: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Ligada
+          content: { application/json: { schema: { $ref: "#/components/schemas/TarefaCompleta" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/dependencias/{outraId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: outraId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: apagarDependenciaTarefa
+      summary: "Desliga a dependência nos dois sentidos; não existir também dá 204 (spec 055, item 13)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "204": { description: Desligada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/relacoes:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: criarRelacaoTarefa
+      summary: "Relaciona duas tarefas, sem bloqueio; repetir não duplica (spec 055, item 14)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 512 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tarefaId]
+              additionalProperties: false
+              properties:
+                tarefaId: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Relacionada
+          content: { application/json: { schema: { $ref: "#/components/schemas/TarefaCompleta" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/relacoes/{outraId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: outraId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: apagarRelacaoTarefa
+      summary: "Desfaz a relação; não existir também dá 204 (spec 055, item 14)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "204": { description: Desfeita }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/comentarios:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarComentariosTarefa
+      summary: "Comentários de cima, mais antigos primeiro, com as respostas de cada um (spec 055, item 15)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      parameters:
+        - { name: paiId, in: query, description: "presente = só as respostas deste", schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Até 200
+          content: { application/json: { schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/ComentarioTarefa" } } } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarComentarioTarefa
+      summary: "Comenta ou responde; menção e atribuição avisam na Central; resposta à resposta vira resposta ao pai; publica tarefa.comentada.v1 (spec 055, item 15)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [texto]
+              additionalProperties: false
+              properties:
+                texto: { type: string, minLength: 1, maxLength: 10000 }
+                paiId: { type: string, format: uuid }
+                mencionados: { type: array, maxItems: 50, uniqueItems: true, items: { type: string, format: uuid }, description: "conferidos contra a equipe" }
+                atribuidoA: { type: string, format: uuid }
+                anexoIds: { type: array, maxItems: 10, uniqueItems: true, items: { type: string, format: uuid }, description: "anexos já enviados à tarefa e ainda sem comentário" }
+      responses:
+        "201":
+          description: Comentário criado (ou o já criado com esta chave)
+          content: { application/json: { schema: { $ref: "#/components/schemas/ComentarioTarefa" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/anexos:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: enviarAnexoTarefa
+      summary: "Envia arquivo até 25 MB (tipo real detectado) para a tarefa ou um comentário dela (spec 055, item 16; decisão 008)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 26279936 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties:
+                arquivo: { type: string, format: binary }
+                comentarioId: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Anexo gravado (ou o já gravado com esta chave)
+          content: { application/json: { schema: { $ref: "#/components/schemas/AnexoTarefa" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/atividade:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarAtividadeTarefa
+      summary: "Comentários e histórico juntos, do mais novo para o mais velho, 50 por vez (spec 055, item 17)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      parameters:
+        - { name: filtro, in: query, schema: { type: string, enum: [tudo, comentarios, historico], default: tudo } }
+        - { name: antesDe, in: query, description: "cursor: o em do último item recebido", schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: Até 50; temMais diz se há mais antigos
+          content: { application/json: { schema: { type: object, required: [itens, temMais], properties: { itens: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/ItemAtividade" } }, temMais: { type: boolean } } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/propostas:
     get:
@@ -13349,7 +13947,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     put:
       operationId: mudarLugarTarefa
-      summary: "Põe a tarefa num status (e numa lista): o status tem que valer na lista de destino; o grupo dele vira o status da 045 (pendente, em_andamento, concluida) com o mesmo histórico, eventos e conclusão da 045 (spec 055, itens 3 e 4)"
+      summary: "Põe a tarefa num status (e numa lista): o status tem que valer na lista de destino; o grupo dele vira o status da 045 (pendente, em_andamento, concluida) com o mesmo histórico, eventos e conclusão da 045 (spec 055, itens 3 e 4); fechar devolve avisos[] (itens 11 e 13)"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -13371,6 +13969,7 @@ paths:
               properties:
                 statusId: { type: string, format: uuid }
                 listaId: { type: string, format: uuid, description: "ausente = fica na lista atual" }
+                posicao: { $ref: "#/components/schemas/PosicaoClickNM", description: "ordem manual dentro do status (spec 055, item 19); ausente = fim" }
       responses:
         "200":
           description: Tarefa no lugar novo
@@ -13381,6 +13980,526 @@ paths:
         "409": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/tarefas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verTarefaCompleta
+      summary: "Ficha da tarefa: campos, subtarefas, checklists, dependências, relações, anexos e tempo em cada status (spec 055-B)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "200":
+          description: A ficha
+          content: { application/json: { schema: { $ref: "#/components/schemas/TarefaCompleta" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/checklists/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarChecklist
+      summary: "Renomeia ou move o checklist (spec 055, item 12)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 200 }
+                posicao: { $ref: "#/components/schemas/PosicaoClickNM" }
+      responses:
+        "200":
+          description: Checklist
+          content: { application/json: { schema: { $ref: "#/components/schemas/Checklist" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarChecklist
+      summary: "Apaga o checklist e os itens (spec 055, item 12)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "204": { description: Apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/checklists/{id}/itens:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: criarItemChecklist
+      summary: "Acrescenta um item (no fim ou na posição); paiId de item que já tem pai = 422 (spec 055, item 12)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 2048 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [texto]
+              additionalProperties: false
+              properties:
+                texto: { type: string, minLength: 1, maxLength: 500 }
+                paiId: { type: string, format: uuid }
+                responsavelId: { type: string, format: uuid }
+                posicao: { $ref: "#/components/schemas/PosicaoClickNM" }
+      responses:
+        "201":
+          description: Item criado
+          content: { application/json: { schema: { $ref: "#/components/schemas/ItemChecklist" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/checklist-itens/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarItemChecklist
+      summary: "Muda texto, responsável, feito, pai ou posição do item (spec 055, item 12)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 2048 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                texto: { type: string, minLength: 1, maxLength: 500 }
+                responsavelId: { type: [string, "null"], format: uuid }
+                feito: { type: boolean }
+                paiId: { type: [string, "null"], format: uuid, description: "null = sobe para o primeiro nível" }
+                posicao: { $ref: "#/components/schemas/PosicaoClickNM" }
+      responses:
+        "200":
+          description: Item
+          content: { application/json: { schema: { $ref: "#/components/schemas/ItemChecklist" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarItemChecklist
+      summary: "Apaga o item e os de baixo (spec 055, item 12)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "204": { description: Apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/comentarios/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarComentarioTarefa
+      summary: "Texto só pelo autor (grava editadoEm); atribuir e resolver por quem vê a tarefa (spec 055, item 15)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                texto: { type: string, minLength: 1, maxLength: 10000 }
+                mencionados: { type: array, maxItems: 50, uniqueItems: true, items: { type: string, format: uuid } }
+                atribuidoA: { type: [string, "null"], format: uuid }
+                resolvido: { type: boolean }
+      responses:
+        "200":
+          description: Comentário
+          content: { application/json: { schema: { $ref: "#/components/schemas/ComentarioTarefa" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarComentarioTarefa
+      summary: "Apaga só pelo autor, com as respostas e anexos dele (spec 055, item 15)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "204": { description: Apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/comentarios/{id}/reacoes/{emoji}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: emoji, in: path, required: true, schema: { type: string, enum: ["👍", "❤️", "😂", "👏", "⚠️", "✅", "👀"] }, description: "um dos 7 do chat; outro dá 422" }
+    put:
+      operationId: reagirComentarioTarefa
+      summary: "Põe a reação de quem pediu; repetir não muda nada (spec 055, item 15)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "200":
+          description: Comentário
+          content: { application/json: { schema: { $ref: "#/components/schemas/ComentarioTarefa" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: tirarReacaoComentarioTarefa
+      summary: "Tira a reação de quem pediu (spec 055, item 15)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "200":
+          description: Comentário
+          content: { application/json: { schema: { $ref: "#/components/schemas/ComentarioTarefa" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/anexos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: baixarAnexoTarefa
+      summary: "O arquivo pela sessão, com o tipo gravado e nosniff; documento sai como download (spec 055, item 16; decisão 008)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "200":
+          description: O arquivo
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarAnexoTarefa
+      summary: "Apaga o anexo; só quem enviou, gestor ou admin (spec 055, item 16)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "204": { description: Apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/espacos/{id}/tags:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarTagsEspaco
+      summary: "Tags do espaço por nome (spec 055, item 10)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 500 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "200":
+          description: Até 500
+          content: { application/json: { schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/TagTarefa" } } } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarTagEspaco
+      summary: "Cria a tag; nome repetido no espaço (sem diferenciar maiúscula) = 409 (spec 055, item 10)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório (A DEFINIR 5: quem configura é o gestor); aguarda o agente interno da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, cor]
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 40 }
+                cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+      responses:
+        "201":
+          description: Tag criada
+          content: { application/json: { schema: { $ref: "#/components/schemas/TagTarefa" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/tags/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarTagTarefa
+      summary: "Renomeia ou troca a cor (spec 055, item 10)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório (A DEFINIR 5: quem configura é o gestor); aguarda o agente interno da equipe (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 40 }
+                cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+      responses:
+        "200":
+          description: Tag
+          content: { application/json: { schema: { $ref: "#/components/schemas/TagTarefa" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarTagTarefa
+      summary: "Apaga a tag e tira das tarefas (spec 055, item 10)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório (A DEFINIR 5: quem configura é o gestor); aguarda o agente interno da equipe (Thiago, 05/11/2026)"
+      responses:
+        "204": { description: Apagada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/tipos-tarefa:
+    get:
+      operationId: listarTiposTarefa
+      summary: "Tipos criados pelo escritório (os de sistema são o TipoEvento) (spec 055, item 20)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 20 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "200":
+          description: Até 20
+          content: { application/json: { schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/TipoTarefa" } } } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarTipoTarefa
+      summary: "Cria um tipo; acima de 20 = 422; nome repetido = 409 (spec 055, item 20)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório (A DEFINIR 5: quem configura é o gestor); aguarda o agente interno da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome]
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 40 }
+                icone: { type: string, maxLength: 40 }
+      responses:
+        "201":
+          description: Tipo criado
+          content: { application/json: { schema: { $ref: "#/components/schemas/TipoTarefa" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/tipos-tarefa/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarTipoTarefa
+      summary: "Renomeia ou troca o ícone (spec 055, item 20)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório (A DEFINIR 5: quem configura é o gestor); aguarda o agente interno da equipe (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 40 }
+                icone: { type: [string, "null"], maxLength: 40 }
+      responses:
+        "200":
+          description: Tipo
+          content: { application/json: { schema: { $ref: "#/components/schemas/TipoTarefa" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarTipoTarefa
+      summary: "Apaga o tipo; as tarefas dele voltam a ser tarefa (spec 055, item 20)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório (A DEFINIR 5: quem configura é o gestor); aguarda o agente interno da equipe (Thiago, 05/11/2026)"
+      responses:
+        "204": { description: Apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/funil:
     get:
