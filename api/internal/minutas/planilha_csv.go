@@ -8,15 +8,12 @@ import (
 	"strings"
 )
 
-// bomUTF8 é a marca que o Excel põe no começo do "CSV UTF-8".
-var bomUTF8 = []byte{0xEF, 0xBB, 0xBF}
-
 // lerCSV lê as linhas não vazias; byte nulo ou cabeça de PDF não é texto, então não é CSV.
 func lerCSV(b []byte) ([][]string, error) {
 	if bytes.IndexByte(b, 0) >= 0 || bytes.HasPrefix(b, []byte("%PDF-")) {
 		return nil, errPlanilhaTipo
 	}
-	texto := paraUTF8(bytes.TrimPrefix(b, bomUTF8))
+	texto := paraUTF8(bytes.TrimPrefix(b, []byte(bomUTF8)))
 	r := csv.NewReader(strings.NewReader(texto))
 	r.Comma = separadorCSV(texto)
 	r.FieldsPerRecord = -1

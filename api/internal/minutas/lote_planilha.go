@@ -3,111 +3,96 @@ package minutas
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/csv"
 	"errors"
 	"fmt"
-	"io"
-	"log/slog"
 	"net/http"
-	"path"
-	"time"
+	"strings"
 
-	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// envioPlanilha: até 2 MB, qualquer tipo na entrada; a leitura decide se é CSV ou XLSX (decisão 024).
-var envioPlanilha = envioArquivo{maximo: maxBytesPlanilha}
+// ErrLoteNaoAnalise é a planilha pedida de um lote que não é de análise: vira 409.
+var ErrLoteNaoAnalise = errors.New("minutas: o lote não é de análise")
 
-// maxAmostraPlanilha são as linhas que a tela mostra para conferir antes de gerar.
-const maxAmostraPlanilha = 3
+// bomUTF8 faz o Excel em pt-BR abrir o CSV como UTF-8 (decisão 024).
+const bomUTF8 = "\ufeff"
 
-// Mimes da planilha, decididos pelo conteúdo.
-const (
-	mimeCSV  = "text/csv"
-	mimeXLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-)
+// situacaoLinha é a última coluna da planilha, como o advogado lê.
+var situacaoLinha = map[string]string{EstadoGerando: "Gerando", EstadoPronta: "Pronta", EstadoFalhou: "Falhou"}
 
-// PlanilhaLote é o schema PlanilhaLote do contrato.
-type PlanilhaLote struct {
-	ID          string              `json:"id"`
-	NomeArquivo string              `json:"nomeArquivo"`
-	Colunas     []string            `json:"colunas"`
-	Linhas      int                 `json:"linhas"`
-	Amostra     []map[string]string `json:"amostra"`
-	CriadoEm    time.Time           `json:"criadoEm"`
-}
-
-// planilhaJSON monta a resposta a partir do que ficou guardado.
-func planilhaJSON(arq db.AcharPlanilhaRow, pl planilhaLida) PlanilhaLote {
-	p := PlanilhaLote{ID: arq.ID.String(), NomeArquivo: arq.NomeArquivo, Colunas: pl.Colunas, Linhas: len(pl.Linhas),
-		Amostra: []map[string]string{}, CriadoEm: arq.CriadoEm.Time}
-	for _, l := range pl.Linhas[:min(len(pl.Linhas), maxAmostraPlanilha)] {
-		v := make(map[string]string, len(pl.Colunas))
-		for i, c := range pl.Colunas {
-			v[c] = l[i]
-		}
-		p.Amostra = append(p.Amostra, v)
+// ExportarPlanilhaLote exporta a tabela da análise em lote em CSV: Contato;<colunas>;Situação (decisão 024).
+func (m *Modulo) ExportarPlanilhaLote(ctx context.Context, tenant, id pgtype.UUID) ([]byte, error) {
+	l, err := m.VerLote(ctx, tenant, id)
+	if err != nil {
+		return nil, err
 	}
-	return p
+	if l.Tipo != TipoLoteAnalise {
+		return nil, ErrLoteNaoAnalise
+	}
+	return planilhaCSV(l.Colunas, l.Linhas)
 }
 
-func (m *Modulo) enviarPlanilhaHTTP(w http.ResponseWriter, r *http.Request) {
-	quem := identidade(r)
-	rec, ok := m.arquivos.receberArquivo(w, r, quem.TenantID.String(), envioPlanilha)
+// planilhaCSV escreve o CSV UTF-8 com BOM e ';', com cada célula protegida contra fórmula.
+func planilhaCSV(colunas []string, linhas []LinhaLote) ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteString(bomUTF8)
+	w := csv.NewWriter(&b)
+	w.Comma, w.UseCRLF = ';', true
+	registro := append(append([]string{"Contato"}, colunas...), "Situação")
+	if err := w.Write(protegerCelulas(registro)); err != nil {
+		return nil, fmt.Errorf("escrever cabeçalho da planilha: %w", err)
+	}
+	for _, l := range linhas {
+		registro = registro[:0]
+		registro = append(registro, l.ContatoNome)
+		for _, c := range colunas {
+			registro = append(registro, l.Valores[c])
+		}
+		situacao := situacaoLinha[l.Estado]
+		if l.Estado == EstadoFalhou && l.Motivo != "" {
+			situacao += ": " + l.Motivo
+		}
+		if err := w.Write(protegerCelulas(append(registro, situacao))); err != nil {
+			return nil, fmt.Errorf("escrever linha da planilha: %w", err)
+		}
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return nil, fmt.Errorf("fechar planilha: %w", err)
+	}
+	return b.Bytes(), nil
+}
+
+// protegerCelulas põe ' na frente da célula que começa com =, +, -, @, tab ou CR (injeção de fórmula, decisão 024).
+func protegerCelulas(celulas []string) []string {
+	for i, c := range celulas {
+		if c != "" && strings.ContainsRune("=+-@\t\r", rune(c[0])) {
+			celulas[i] = "'" + c
+		}
+	}
+	return celulas
+}
+
+func (m *Modulo) planilhaLoteHTTP(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDoCaminho(w, r)
 	if !ok {
 		return
 	}
-	arq, pl, err := m.arquivos.guardarPlanilha(r.Context(), quem, rec)
-	var inv planilhaInvalida
+	csv, err := m.ExportarPlanilhaLote(r.Context(), identidade(r).TenantID, id)
 	switch {
-	case errors.As(err, &inv):
-		recusarArquivo(w, "Planilha não serve", string(inv))
+	case errors.Is(err, ErrNaoEncontrada):
+		sessao.Problema(w, http.StatusNotFound, "lote nao encontrado")
+	case errors.Is(err, ErrLoteNaoAnalise):
+		problemaComDetalhe(w, http.StatusConflict, "lote nao e de analise", "so o lote de analise tem planilha")
 	case err != nil:
-		erroInternoArquivo(w, r, "guardar planilha", err)
+		responderErro(w, r, "planilha do lote", err)
 	default:
-		slog.InfoContext(r.Context(), "minutas: planilha da mala direta lida", "tenant_id", quem.TenantID.String(),
-			"arquivo_id", arq.ID.String(), "linhas", len(pl.Linhas), "colunas", len(pl.Colunas))
-		escreverJSONArquivos(w, http.StatusCreated, planilhaJSON(arq, pl))
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="analise-lote-`+id.String()+`.csv"`)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(csv) // o cliente que caiu no meio não tem a quem avisar
 	}
-}
-
-// guardarPlanilha lê o temporário e grava a linha com o resultado lido; o que fica é a leitura, então o arquivo cru
-// não vai para o disco. Mesmo sha256 do mesmo usuário devolve a planilha que já existe.
-func (a *Arquivos) guardarPlanilha(ctx context.Context, quem sessao.Identidade, rec recebido) (db.AcharPlanilhaRow, planilhaLida, error) {
-	defer a.disco.descartar(rec.temp)
-	pl, mime, err := a.lerTemporarioPlanilha(rec.temp)
-	if err != nil {
-		return db.AcharPlanilhaRow{}, planilhaLida{}, err
-	}
-	lida, err := json.Marshal(pl)
-	if err != nil {
-		return db.AcharPlanilhaRow{}, planilhaLida{}, fmt.Errorf("codificar planilha: %w", err)
-	}
-	arq, err := db.New(a.pool).GuardarPlanilha(ctx, db.GuardarPlanilhaParams{
-		TenantID: quem.TenantID, NomeArquivo: rec.nome, Mime: mime, Tamanho: rec.temp.tamanho,
-		Sha256: rec.temp.soma, CriadoPor: quem.UsuarioID, Planilha: lida,
-	})
-	if err != nil {
-		return db.AcharPlanilhaRow{}, planilhaLida{}, fmt.Errorf("gravar planilha: %w", err)
-	}
-	return db.AcharPlanilhaRow(arq), pl, nil
-}
-
-// lerTemporarioPlanilha lê o arquivo recebido (até 2 MB, cabe na memória), a planilha dele e o mime pelo conteúdo.
-func (a *Arquivos) lerTemporarioPlanilha(t temporario) (planilhaLida, string, error) {
-	f, err := a.disco.raiz.Open(path.Join(t.pasta, t.nome))
-	if err != nil {
-		return planilhaLida{}, "", fmt.Errorf("abrir planilha recebida: %w", err)
-	}
-	defer f.Close() //nolint:errcheck // só leitura
-	b, err := io.ReadAll(io.LimitReader(f, maxBytesPlanilha+1))
-	if err != nil {
-		return planilhaLida{}, "", fmt.Errorf("ler planilha recebida: %w", err)
-	}
-	pl, err := lerPlanilha(b)
-	if bytes.HasPrefix(b, []byte("PK\x03\x04")) {
-		return pl, mimeXLSX, err
-	}
-	return pl, mimeCSV, err
 }

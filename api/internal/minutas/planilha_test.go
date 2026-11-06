@@ -52,7 +52,7 @@ func TestLerPlanilhaCSV(t *testing.T) {
 		colunas []string
 		linhas  [][]string
 	}{
-		"ponto e vírgula com BOM":             {append(bomUTF8, []byte("Nome;CPF\r\nAna;123\r\n;\r\nBia;456\r\n")...), []string{"Nome", "CPF"}, [][]string{{"Ana", "123"}, {"Bia", "456"}}},
+		"ponto e vírgula com BOM":             {append([]byte(bomUTF8), []byte("Nome;CPF\r\nAna;123\r\n;\r\nBia;456\r\n")...), []string{"Nome", "CPF"}, [][]string{{"Ana", "123"}, {"Bia", "456"}}},
 		"vírgula e aspas":                     {[]byte("nome,endereco\n\"Ana\",\"Rua A, 1\"\n"), []string{"nome", "endereco"}, [][]string{{"Ana", "Rua A, 1"}}},
 		"tab":                                 {[]byte("a\tb\n1\t2\n"), []string{"a", "b"}, [][]string{{"1", "2"}}},
 		"Windows-1252":                        {[]byte("Nome;Situa\xe7\xe3o\nJo\xe3o;\x93ok\x94\n"), []string{"Nome", "Situação"}, [][]string{{"João", "“ok”"}}},

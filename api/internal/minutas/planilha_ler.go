@@ -14,7 +14,7 @@ const (
 	maxLinhasPlanilha  = 200
 	maxColunasPlanilha = 50
 	maxCelulaPlanilha  = 500
-	maxNomeColuna      = 80
+	maxNomeColunaPlan  = 80
 )
 
 // planilhaLida é o que fica guardado em arquivos_minuta.planilha: o cabeçalho e as linhas, já do tamanho dele.
@@ -104,7 +104,7 @@ func montarPlanilha(linhas [][]string) (planilhaLida, error) {
 func cabecalho(linha []string) ([]string, error) {
 	nomes := make([]string, len(linha))
 	for i, n := range linha {
-		nomes[i] = cortarRunas(strings.TrimSpace(n), maxNomeColuna)
+		nomes[i] = cortarRunas(strings.TrimSpace(n), maxNomeColunaPlan)
 	}
 	for len(nomes) > 0 && nomes[len(nomes)-1] == "" {
 		nomes = nomes[:len(nomes)-1]

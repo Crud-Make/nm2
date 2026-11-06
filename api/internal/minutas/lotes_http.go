@@ -23,8 +23,10 @@ type corpoLote struct {
 
 // pedido converte os ids do corpo; id malformado é 400.
 func (c corpoLote) pedido(tenant, usuario pgtype.UUID) (PedidoLote, bool) {
-	p := PedidoLote{TenantID: tenant, CriadoPor: usuario, Titulo: c.Titulo, Instrucao: c.Instrucao, Planejamento: c.Planejamento}
-	if p.Chave.Scan(c.ChaveIdempotencia) != nil || (c.ModeloID != "" && p.ModeloID.Scan(c.ModeloID) != nil) {
+	p := PedidoLote{TenantID: tenant, CriadoPor: usuario, Titulo: c.Titulo, Instrucao: c.Instrucao, Planejamento: c.Planejamento,
+		Tipo: c.Tipo, Colunas: c.Colunas}
+	if p.Chave.Scan(c.ChaveIdempotencia) != nil || (c.ModeloID != "" && p.ModeloID.Scan(c.ModeloID) != nil) ||
+		(c.PlanilhaID != "" && p.PlanilhaID.Scan(c.PlanilhaID) != nil) {
 		return PedidoLote{}, false
 	}
 	for _, s := range c.ContatoIDs {
@@ -58,7 +60,9 @@ func (m *Modulo) pedirLoteHTTP(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &naoPronto):
 		problemaComDetalhe(w, http.StatusConflict, "modelo nao pronto", "documento "+naoPronto.ID.String()+" em "+naoPronto.Estado)
 	case errors.Is(err, ErrPedidoInvalido):
-		sessao.Problema(w, http.StatusUnprocessableEntity, "contatos, titulo ou instrucao fora do limite")
+		sessao.Problema(w, http.StatusUnprocessableEntity, "contatos, colunas, titulo ou instrucao fora do limite")
+	case errors.Is(err, ErrDocumentoSumiu):
+		sessao.Problema(w, http.StatusUnprocessableEntity, "documento nao existe mais")
 	case errors.Is(err, ErrNaoEncontrada):
 		sessao.Problema(w, http.StatusNotFound, "contato ou modelo nao encontrado")
 	case err != nil:
