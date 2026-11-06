@@ -8323,6 +8323,17 @@ paths:
                 prazo: { type: string, format: date-time }
                 prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
                 descricaoRica: { $ref: "#/components/schemas/DescricaoRica" }
+                campos:
+                  type: array
+                  maxItems: 500
+                  description: "valores dos campos em vigor na lista (spec 055-C); faltar obrigatório = 422 com `faltam`"
+                  items:
+                    type: object
+                    required: [campoId, valor]
+                    additionalProperties: false
+                    properties:
+                      campoId: { type: string, format: uuid }
+                      valor: { description: "JSON do tipo (ValorCampo)" }
       responses:
         "201":
           description: Subtarefa criada (ou a já criada com esta chave)
