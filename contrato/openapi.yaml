@@ -2402,6 +2402,21 @@ components:
         nome: { type: string }
         vaga: { type: string }
         fotoEnviada: { type: boolean }
+    ProtocoloLido:
+      type: object
+      additionalProperties: false
+      description: "Campos do comprovante que o NM 2.0 guarda; null é o que a IA não achou escrito (spec 055-B)"
+      required: [numeroCnj, area, parteContraria, dataProtocolo, tipoMovimentacao, resumo, providencias, confianca, observacoes]
+      properties:
+        numeroCnj: { type: [string, "null"] }
+        area: { type: [string, "null"] }
+        parteContraria: { type: [string, "null"] }
+        dataProtocolo: { type: [string, "null"], format: date }
+        tipoMovimentacao: { type: [string, "null"] }
+        resumo: { type: [string, "null"] }
+        providencias: { type: array, items: { type: string } }
+        confianca: { type: string, enum: [alta, media, baixa] }
+        observacoes: { type: [string, "null"] }
     InsightsDoProcesso:
       type: object
       additionalProperties: false
@@ -11224,6 +11239,41 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/IaSemResposta055" }
+  /v1/processos/protocolo-ia:
+    post:
+      operationId: lerProtocoloComIa
+      summary: A IA lê o texto do comprovante de protocolo e propõe os campos do processo e da movimentação; nada é gravado (spec 055-B)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 100000 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "leitura que a pessoa pede ao enviar o comprovante (Embedded AI Agent, spec 055-B); a IA propõe e a pessoa confirma antes de gravar"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [texto]
+              properties:
+                texto: { type: string, maxLength: 24000, description: "texto extraído do PDF no navegador" }
+                nomeArquivo: { type: string, maxLength: 200 }
+      responses:
+        "200":
+          description: Campos que a IA achou no comprovante
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProtocoloLido" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/IaSemResposta055" }
   /v1/audiencias/{id}/preparo-ia:

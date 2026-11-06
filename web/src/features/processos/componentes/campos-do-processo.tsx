@@ -8,7 +8,9 @@ import type { Processo, Situacao } from "../tipos";
 import { SELECAO } from "./estilo";
 
 // área, parte contrária, situação e segredo: os mesmos no cadastro e na edição da ficha
-export function useCamposDoProcesso(inicial?: Processo) {
+export function useCamposDoProcesso(
+  inicial?: Partial<Pick<Processo, "area" | "parteContraria" | "situacao" | "segredoJustica">>,
+) {
   const [area, setArea] = useState(inicial?.area ?? "");
   const [parteContraria, setParteContraria] = useState(inicial?.parteContraria ?? "");
   const [situacao, setSituacao] = useState<Situacao>(inicial?.situacao ?? "ativo");

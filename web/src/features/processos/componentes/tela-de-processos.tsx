@@ -10,6 +10,7 @@ import { FichaDoProcesso } from "./ficha";
 import { FiltrosDeProcessos } from "./filtros";
 import { ListaDeProcessos } from "./lista";
 import { PainelDeMovimentacoes } from "./painel-de-movimentacoes";
+import { ProtocoloInteligente } from "./protocolo-inteligente";
 import { PrazosEAudiencias, type OrigemDaManifestacao } from "./prazos-e-audiencias";
 import { Trilho } from "./trilho";
 
@@ -59,16 +60,33 @@ function AbaDeMovimentacoes({ busca, children }: { busca: BuscaDeProcessos; chil
   );
 }
 
+function Cabecalho(p: { aoProtocolo: () => void; aoCadastrar: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 px-2">
+      <h1 className="text-lg font-semibold">Processos</h1>
+      <div className="flex gap-2">
+        <Button variante="contorno" onClick={p.aoProtocolo}>
+          Protocolo inteligente
+        </Button>
+        <Button onClick={p.aoCadastrar}>Cadastrar processo</Button>
+      </div>
+    </div>
+  );
+}
+
 function AreaDeProcessos({ busca, aoMudar }: Props) {
-  const painelAberto = busca.novo === 1 || busca.aberto !== undefined;
+  const [protocolo, setProtocolo] = useState(false);
+  const mudar = (mudanca: Partial<BuscaDeProcessos>) => {
+    setProtocolo(false);
+    aoMudar(mudanca);
+  };
+  const painelAberto = protocolo || busca.novo === 1 || busca.aberto !== undefined;
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-2">
-        <h1 className="text-lg font-semibold">Processos</h1>
-        <Button onClick={() => aoMudar({ novo: 1, aberto: undefined, area: "processos" })}>
-          Cadastrar processo
-        </Button>
-      </div>
+      <Cabecalho
+        aoProtocolo={() => setProtocolo(true)}
+        aoCadastrar={() => mudar({ novo: 1, aberto: undefined, area: "processos" })}
+      />
       <FiltrosDeProcessos busca={busca} aoMudar={aoMudar} />
       <div className="grid min-h-0 flex-1 overflow-hidden rounded-xl border bg-card md:grid-cols-[minmax(22rem,30rem)_1fr]">
         <div className={cn("min-h-0 border-r", painelAberto && "hidden md:block")}>
@@ -80,31 +98,35 @@ function AreaDeProcessos({ busca, aoMudar }: Props) {
               busca: busca.busca,
             }}
             aberto={busca.aberto}
-            aoAbrir={(aberto) => aoMudar({ aberto, novo: undefined })}
+            aoAbrir={(aberto) => mudar({ aberto, novo: undefined })}
           />
         </div>
         <div className={cn("min-h-0", !painelAberto && "hidden md:block")}>
-          <Painel busca={busca} aoMudar={aoMudar} />
+          <Painel
+            busca={busca}
+            aoMudar={mudar}
+            protocolo={protocolo}
+            aoFecharProtocolo={() => setProtocolo(false)}
+          />
         </div>
       </div>
     </>
   );
 }
 
+type PainelProps = Props & { protocolo: boolean; aoFecharProtocolo: () => void };
+
 // número repetido abre o existente (cenário 1); a ficha diz que ele já estava cadastrado
-function Painel({ busca, aoMudar }: Props) {
+function Painel({ busca, aoMudar, protocolo, aoFecharProtocolo }: PainelProps) {
   const [jaExistia, setJaExistia] = useState<string>();
   const fechar = () => aoMudar({ novo: undefined, aberto: undefined });
+  const abrir = (aberto: string, existia: boolean) => {
+    setJaExistia(existia ? aberto : undefined);
+    aoMudar({ aberto, novo: undefined });
+  };
+  if (protocolo) return <ProtocoloInteligente aoGravar={abrir} aoCancelar={aoFecharProtocolo} />;
   if (busca.novo === 1) {
-    return (
-      <CadastroDeProcesso
-        aoCadastrar={(aberto, existia) => {
-          setJaExistia(existia ? aberto : undefined);
-          aoMudar({ aberto, novo: undefined });
-        }}
-        aoCancelar={fechar}
-      />
-    );
+    return <CadastroDeProcesso aoCadastrar={abrir} aoCancelar={fechar} />;
   }
   if (busca.aberto === undefined) return <EstadoVazio titulo="Escolha um processo na lista" />;
   return (
