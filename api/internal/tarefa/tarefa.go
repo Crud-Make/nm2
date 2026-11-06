@@ -113,7 +113,7 @@ func tarefaDe(l db.BuscarTarefaRow) Tarefa {
 		ListaID: idOuVazio(l.ListaID), StatusID: idOuVazio(l.StatusID), TarefaPaiID: idOuVazio(l.TarefaPaiID),
 		TipoID: idOuVazio(l.TipoID), DescricaoRica: l.DescricaoRica, PrazoComHora: l.PrazoComHora,
 		EstimativaMin: minutos(l.EstimativaMin), Pontos: minutos(l.Pontos), Recorrencia: l.Recorrencia,
-		ArquivadaEm: instante(l.ArquivadaEm),
+		ArquivadaEm:  instante(l.ArquivadaEm),
 		Responsaveis: []Responsavel{}, Observadores: []Responsavel{}, Tags: []TagTarefa{},
 	}
 }

@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -38,13 +36,21 @@ type corpoEditar struct {
 	Prazo         opcional `json:"prazo"`
 	PrecisaAjuda  *bool    `json:"precisaAjuda"`
 	corpoEditarEvento
+	corpoEditarClickNM
+}
+
+// Edicao é o PATCH conferido: as colunas (nulo = não muda) e as listas (nil = não muda).
+type Edicao struct {
+	Campos db.EditarTarefaParams
+	Listas
 }
 
 // mudanca monta a edição ou devolve o status e o título do erro (400 formato, 422 regra).
-func (c corpoEditar) mudanca(p *db.EditarTarefaParams) (int, string) {
+func (c corpoEditar) mudanca(e *Edicao) (int, string) {
+	p := &e.Campos
 	vazio := c.Descricao == nil && !c.ResponsavelID.presente && c.Prioridade == nil && !c.Prazo.presente && c.PrecisaAjuda == nil &&
-		c.vazio()
-	if vazio || !uuidOpcional(c.ResponsavelID.valor, &p.ResponsavelID) {
+		c.corpoEditarEvento.vazio() && c.corpoEditarClickNM.vazio()
+	if vazio || !uuidOpcional(c.ResponsavelID.valor, &p.ResponsavelID) || (c.ResponsavelID.presente && c.ResponsavelIDs != nil) {
 		return http.StatusBadRequest, "Dados da tarefa inválidos"
 	}
 	p.MudarResponsavel, p.MudarPrazo = c.ResponsavelID.presente, c.Prazo.presente
@@ -67,40 +73,34 @@ func (c corpoEditar) mudanca(p *db.EditarTarefaParams) (int, string) {
 	if c.Prazo.valor != nil && !prazoDe(*c.Prazo.valor, &p.Prazo) {
 		return http.StatusUnprocessableEntity, tituloPrazo
 	}
-	return c.aplicar(p)
+	if st, titulo := c.corpoEditarEvento.aplicar(p); titulo != "" {
+		return st, titulo
+	}
+	var st int
+	var titulo string
+	if e.Listas, st, titulo = c.corpoEditarClickNM.aplicar(p); titulo != "" {
+		return st, titulo
+	}
+	if e.ResponsavelIDs != nil {
+		p.MudarResponsavel, p.ResponsavelID = true, primeiroDe(e.ResponsavelIDs)
+	}
+	return 0, ""
 }
 
-// Editar muda os campos presentes; responsável novo publica tarefa.atribuida.v1 na mesma transação (item 7).
-func Editar(ctx context.Context, b Transacional, d Donos, tenant pgtype.UUID, p db.EditarTarefaParams) (Tarefa, error) {
-	if p.MudarResponsavel {
-		if err := d.conferirResponsavel(ctx, tenant, p.ResponsavelID); err != nil {
-			return Tarefa{}, err
-		}
+// Editar muda os campos presentes na transação: confere pai, datas e tipo, grava as listas, o histórico e o
+// tarefa.atualizada.v1; responsável novo publica tarefa.atribuida.v1 (item 7; spec 055-B, itens 10 e 17).
+func Editar(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, id pgtype.UUID, e Edicao) (Tarefa, error) {
+	if err := d.conferirPessoas(ctx, quem.TenantID, []pgtype.UUID{e.Campos.ResponsavelID}, e.ResponsavelIDs, e.ObservadorIDs); err != nil {
+		return Tarefa{}, err
 	}
-	p.TenantID, p.DuracaoPadrao = tenant, duracaoPadrao
+	e.Campos.TenantID, e.Campos.ID, e.Campos.DuracaoPadrao = quem.TenantID, id, duracaoPadrao
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
-		r, err := db.New(tx).EditarTarefa(ctx, p)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNaoEncontrada
-		}
-		if v, ok := errors.AsType[*ErrVinculo](vinculoDaFK(err)); ok {
-			return v
-		}
-		if err != nil {
-			return fmt.Errorf("editar tarefa: %w", err)
-		}
-		if !r.ResponsavelID.Valid || r.ResponsavelID == r.ResponsavelAnterior {
-			return nil
-		}
-		// a chave leva o anterior e o novo: devolver a quem já teve a tarefa é outra atribuição
-		chave := r.ID.String() + "|" + idOuVazio(r.ResponsavelAnterior) + "|" + r.ResponsavelID.String()
-		dados := eventos.Dados{"tarefaId": r.ID.String(), "responsavelId": r.ResponsavelID.String()}
-		return eventos.Publicar(ctx, tx, tenant, eventos.Evento{Nome: EventoAtribuida, Chave: chave, Dados: dados})
+		return editarNaTransacao(ctx, tx, quem, e)
 	})
 	if err != nil {
 		return Tarefa{}, err
 	}
-	return Ver(ctx, b, tenant, p.ID)
+	return Ver(ctx, b, quem.TenantID, id)
 }
 
 func editarHTTP(b Transacional, d Donos) http.HandlerFunc {
@@ -114,13 +114,13 @@ func editarHTTP(b Transacional, d Donos) http.HandlerFunc {
 			recusarCorpo(w, err)
 			return
 		}
-		p := db.EditarTarefaParams{ID: id}
-		if st, titulo := c.mudanca(&p); titulo != "" {
+		var e Edicao
+		if st, titulo := c.mudanca(&e); titulo != "" {
 			sessao.Problema(w, st, titulo)
 			return
 		}
-		tenant, _ := sessao.TenantID(r.Context())
-		t, err := Editar(r.Context(), b, d, tenant, p)
+		quem, _ := sessao.Ler(r.Context())
+		t, err := Editar(r.Context(), b, d, quem, id, e)
 		if err != nil {
 			falhar(w, r, "editar tarefa", err)
 			return

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
@@ -107,7 +108,8 @@ func responder(w http.ResponseWriter, status int, corpo any) {
 	}
 }
 
-// falhar responde ao erro do caso de uso: 404 com o título do vínculo, 422 de regra, 500 sem detalhe no resto.
+// falhar responde ao erro do caso de uso: 404 com o título do vínculo, 422 de regra (a do ClickNM e o CHECK que
+// escapou da conferência), 500 sem detalhe no resto.
 func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 	if v, ok := errors.AsType[*ErrVinculo](err); ok {
 		sessao.Problema(w, http.StatusNotFound, v.Titulo)
@@ -115,6 +117,14 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 	}
 	if errors.Is(err, ErrNaoEncontrada) {
 		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
+		return
+	}
+	if e, ok := errors.AsType[*ErrRegraClickNM](err); ok {
+		problemaRegra(w, e)
+		return
+	}
+	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23514" {
+		sessao.Problema(w, http.StatusUnprocessableEntity, "Dados da tarefa fora da regra")
 		return
 	}
 	slog.ErrorContext(r.Context(), "tarefa: "+onde, "erro", err)

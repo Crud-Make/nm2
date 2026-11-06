@@ -51,11 +51,18 @@ func SubirPrioridade(ctx context.Context, tx pgx.Tx, tenant, id pgtype.UUID, pri
 	if !prioridades[prioridade] {
 		return false, ErrPedidoInvalido
 	}
+	antes, err := travarLinha(ctx, tx, tenant, id)
+	if err != nil {
+		return false, err
+	}
 	n, err := db.New(tx).SubirPrioridade(ctx, db.SubirPrioridadeParams{TenantID: tenant, ID: id, Prioridade: prioridade})
 	if err != nil {
 		return false, fmt.Errorf("subir prioridade: %w", err)
 	}
-	return n == 1, nil
+	if n == 0 {
+		return false, nil
+	}
+	return true, registrarEscrita(ctx, tx, identidadeDoAgente(tenant), antes)
 }
 
 // AbertaDoAgente diz se há tarefa de agente ainda aberta cuja chave começa pelo prefixo (item 13).

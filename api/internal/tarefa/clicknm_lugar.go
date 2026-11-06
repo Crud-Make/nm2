@@ -23,11 +23,12 @@ type ItemDaLista struct {
 	Prioridade  string       `json:"prioridade"`
 	Prazo       *time.Time   `json:"prazo,omitempty"`
 	Fatal       bool         `json:"fatal"`
+	Avisos      []string     `json:"avisos,omitempty"`
 }
 
 // MudarLugar põe a tarefa num status (e numa lista, se dada): o status tem que valer na lista de destino (422).
 func MudarLugar(ctx context.Context, b Transacional, quem sessao.Identidade, id, statusID, listaID pgtype.UUID) (ItemDaLista, error) {
-	return mudarLugar(ctx, b, quem, id, statusID, listaID)
+	return mudarLugar(ctx, b, quem, id, statusID, listaID, nil)
 }
 
 // MudarLugarPeloAgente é o mudar_status_tarefa do agente: só tarefa de origem agente (a de pessoa é ErrNaoDoAgente).
@@ -39,14 +40,15 @@ func MudarLugarPeloAgente(ctx context.Context, b Transacional, tenant, id, statu
 	if !origensDeAgente[t.Origem] {
 		return ItemDaLista{}, ErrNaoDoAgente
 	}
-	return mudarLugar(ctx, b, identidadeDoAgente(tenant), id, statusID, listaID)
+	return mudarLugar(ctx, b, identidadeDoAgente(tenant), id, statusID, listaID, nil)
 }
 
-func mudarLugar(ctx context.Context, b Transacional, quem sessao.Identidade, id, statusID, listaID pgtype.UUID) (ItemDaLista, error) {
-	var statusFinal pgtype.UUID
+// mudarLugar grava o lugar (e a ordem manual, com posição) e devolve a tarefa como na lista, com os avisos de fechar.
+func mudarLugar(ctx context.Context, b Transacional, quem sessao.Identidade, id, statusID, listaID pgtype.UUID, pos *Posicao) (ItemDaLista, error) {
+	var avisos []string
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		var err error
-		statusFinal, err = lugarNaTransacao(ctx, tx, quem, id, statusID, listaID)
+		avisos, err = lugarNaTransacao(ctx, tx, quem, id, statusID, listaID, pos)
 		return err
 	})
 	if err != nil {
@@ -57,34 +59,78 @@ func mudarLugar(ctx context.Context, b Transacional, quem sessao.Identidade, id,
 		return ItemDaLista{}, err
 	}
 	fatal := t.Status != "concluida" && t.Prazo != nil && !t.Prazo.After(time.Now().Add(48*time.Hour))
-	return ItemDaLista{ID: t.ID, Descricao: t.Descricao, StatusID: statusFinal.String(), Responsavel: t.Responsavel,
-		Prioridade: t.Prioridade, Prazo: t.Prazo, Fatal: fatal}, nil
+	return ItemDaLista{ID: t.ID, Descricao: t.Descricao, StatusID: statusID.String(), Responsavel: t.Responsavel,
+		Prioridade: t.Prioridade, Prazo: t.Prazo, Fatal: fatal, Avisos: avisos}, nil
 }
 
-func lugarNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, id, statusID, listaID pgtype.UUID) (pgtype.UUID, error) {
+func lugarNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, id, statusID, listaID pgtype.UUID, pos *Posicao) ([]string, error) {
 	q := db.New(tx)
 	// a árvore antes da linha: o destino conferido não perde o status nem troca de dono até o commit
 	if err := travarArvore(ctx, q, quem.TenantID); err != nil {
-		return pgtype.UUID{}, err
+		return nil, err
 	}
-	atual, err := travarTarefa(ctx, q, quem.TenantID, id)
+	antes, err := travarLinha(ctx, tx, quem.TenantID, id)
 	if err != nil {
-		return pgtype.UUID{}, err
+		return nil, err
 	}
 	// a origem tem a mesma regra do destino: tarefa em lista privada que a pessoa não vê é 404 (não sai do privado)
-	if atual.ListaID.Valid {
-		if _, err := carregarNo(ctx, q, quem, noLista, atual.ListaID); err != nil {
-			return pgtype.UUID{}, err
+	if antes.ListaID.Valid {
+		if _, err := carregarNo(ctx, q, quem, noLista, antes.ListaID); err != nil {
+			return nil, err
 		}
 	}
 	if !listaID.Valid {
-		listaID = atual.ListaID
+		listaID = antes.ListaID
 	}
 	lista, err := conferirDestino(ctx, q, quem, listaID, statusID)
 	if err != nil {
-		return statusID, err
+		return nil, err
 	}
-	return statusID, gravarLugar(ctx, tx, quem, atual, listaID, statusID, lista.espacoID)
+	atual := db.TravarLugarTarefaRow{ID: antes.ID, ListaID: antes.ListaID, StatusID: antes.StatusID, Status: antes.Status}
+	ordem, err := ordemNoLugar(ctx, q, quem.TenantID, atual, listaID, statusID, pos)
+	if err != nil {
+		return nil, err
+	}
+	if err := gravarLugar(ctx, tx, quem, atual, lugarNovo{listaID, statusID, lista.espacoID, ordem}); err != nil {
+		return nil, err
+	}
+	return depoisDaEscrita(ctx, tx, quem, antes)
+}
+
+// depoisDaEscrita grava o histórico e, se a escrita fechou a tarefa, roda o aoFechar e devolve os avisos.
+func depoisDaEscrita(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, antes db.Tarefa) ([]string, error) {
+	if err := registrarEscrita(ctx, tx, quem, antes); err != nil {
+		return nil, err
+	}
+	depois, err := travarLinha(ctx, tx, quem.TenantID, antes.ID)
+	if err != nil || !fechou(antes.Status, depois.Status) {
+		return nil, err
+	}
+	return aoFechar(ctx, tx, quem, antes.ID)
+}
+
+// ordemNoLugar: com posição, entre os vizinhos do status de destino (422 se a referência não é irmã); sem posição,
+// no fim quando muda de lugar; no mesmo lugar sem posição, não mexe.
+func ordemNoLugar(ctx context.Context, q *db.Queries, tenant pgtype.UUID, atual db.TravarLugarTarefaRow, lista, status pgtype.UUID, pos *Posicao) (pgtype.Text, error) {
+	var ordem string
+	var err error
+	switch {
+	case pos != nil:
+		ref, errRef := pos.referencia()
+		if errRef != nil {
+			return pgtype.Text{}, errRef
+		}
+		v, errV := q.VizinhosTarefa(ctx, db.VizinhosTarefaParams{TenantID: tenant, ListaID: lista, StatusID: status, MoverID: atual.ID, DepoisDeID: ref})
+		if errV != nil {
+			return pgtype.Text{}, fmt.Errorf("vizinhos da tarefa: %w", errV)
+		}
+		ordem, err = chaveVizinhos(v.Anterior, v.Seguinte, v.Achou)
+	case atual.ListaID != lista || atual.StatusID != status:
+		ordem, err = noFim(q.UltimaOrdemTarefa(ctx, db.UltimaOrdemTarefaParams{TenantID: tenant, ListaID: lista, StatusID: status}))
+	default:
+		return pgtype.Text{}, nil
+	}
+	return pgtype.Text{String: ordem, Valid: err == nil}, err
 }
 
 func travarTarefa(ctx context.Context, q *db.Queries, tenant, id pgtype.UUID) (db.TravarLugarTarefaRow, error) {
@@ -98,20 +144,27 @@ func travarTarefa(ctx context.Context, q *db.Queries, tenant, id pgtype.UUID) (d
 	return atual, nil
 }
 
-// gravarLugar grava lista e status já conferidos, publica os eventos e avisa a tela; o mesmo lugar não faz nada.
-func gravarLugar(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, atual db.TravarLugarTarefaRow, listaID, statusID, espacoID pgtype.UUID) error {
-	if atual.ListaID == listaID && atual.StatusID == statusID {
+// lugarNovo é o destino já conferido; ordem inválida = não mexe na ordem.
+type lugarNovo struct {
+	listaID, statusID, espacoID pgtype.UUID
+	ordem                       pgtype.Text
+}
+
+// gravarLugar grava lista, status e ordem já conferidos, publica os eventos e avisa a tela; o mesmo lugar sem ordem
+// nova não faz nada.
+func gravarLugar(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, atual db.TravarLugarTarefaRow, n lugarNovo) error {
+	if atual.ListaID == n.listaID && atual.StatusID == n.statusID && !n.ordem.Valid {
 		return nil
 	}
 	q := db.New(tx)
-	novo, err := q.GravarLugarTarefa(ctx, db.GravarLugarTarefaParams{ListaID: listaID, UsuarioID: quem.UsuarioID, TenantID: quem.TenantID, ID: atual.ID, StatusID: statusID})
+	novo, err := q.GravarLugarTarefa(ctx, db.GravarLugarTarefaParams{ListaID: n.listaID, Ordem: n.ordem, UsuarioID: quem.UsuarioID, TenantID: quem.TenantID, ID: atual.ID, StatusID: n.statusID})
 	if err != nil {
 		return fmt.Errorf("gravar lugar: %w", err)
 	}
 	if err := publicarLugar(ctx, tx, quem, atual, novo); err != nil {
 		return err
 	}
-	return avisarClickNM(ctx, q, quem.TenantID, espacoID, listaID)
+	return avisarClickNM(ctx, q, quem.TenantID, n.espacoID, n.listaID)
 }
 
 // conferirDestino lê a lista (privada que a pessoa não vê = 404) e exige que o status valha nela (422).

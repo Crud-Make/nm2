@@ -19,17 +19,17 @@ const (
 
 // Limites da descrição rica (contrato DescricaoRica).
 const (
-	maxBlocos      = 500
-	maxTextoBloco  = 10000
-	maxTextoTotal  = 100000
-	maxIDBloco     = 40
+	maxBlocos     = 500
+	maxTextoBloco = 10000
+	maxTextoTotal = 100000
+	maxIDBloco    = 40
 )
 
 var (
-	tiposDeBloco       = []string{"paragrafo", "titulo", "lista", "lista_numerada", "citacao", "codigo"}
-	tiposRecorrencia   = []string{"diaria", "semanal", "mensal", "anual", "depois_de_fechar"}
-	acoesRecorrencia   = []string{"nova", "reabrir"}
-	copiasRecorrencia  = []string{"descricaoRica", "responsaveis", "tags", "checklists", "subtarefas"}
+	tiposDeBloco      = []string{"paragrafo", "titulo", "lista", "lista_numerada", "citacao", "codigo"}
+	tiposRecorrencia  = []string{"diaria", "semanal", "mensal", "anual", "depois_de_fechar"}
+	acoesRecorrencia  = []string{"nova", "reabrir"}
+	copiasRecorrencia = []string{"descricaoRica", "responsaveis", "tags", "checklists", "subtarefas"}
 )
 
 // DescricaoRica é o schema DescricaoRica: blocos de texto com tipo.

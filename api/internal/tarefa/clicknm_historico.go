@@ -42,11 +42,7 @@ func fonteDe(quem sessao.Identidade) Fonte {
 func gravarHistorico(ctx context.Context, tx db.DBTX, tenant, tarefa, autor pgtype.UUID, fonte Fonte, ms ...Mudanca) error {
 	p := db.InserirHistoricoParams{TenantID: tenant, TarefaID: tarefa, AutorID: autor, Fonte: string(fonte)}
 	for _, m := range ms {
-		antes, err := jsonOuNulo(m.Antes)
-		if err != nil {
-			return err
-		}
-		depois, err := jsonOuNulo(m.Depois)
+		antes, depois, err := m.valores()
 		if err != nil {
 			return err
 		}
@@ -64,14 +60,28 @@ func gravarHistorico(ctx context.Context, tx db.DBTX, tenant, tarefa, autor pgty
 	return nil
 }
 
-// jsonOuNulo devolve nil (NULL no banco) para o vazio: nil, ponteiro nulo, texto vazio e id inválido.
+// valores devolve o JSON de antes e depois; nil (NULL no banco) é o vazio: nil, ponteiro nulo, texto vazio, id inválido.
+func (m Mudanca) valores() ([]byte, []byte, error) {
+	antes, err := jsonOuNulo(m.Antes)
+	if err != nil {
+		return nil, nil, err
+	}
+	depois, err := jsonOuNulo(m.Depois)
+	return antes, depois, err
+}
+
+func (m Mudanca) diferente() (bool, error) {
+	antes, depois, err := m.valores()
+	return err == nil && !bytes.Equal(antes, depois), err
+}
+
 func jsonOuNulo(v any) ([]byte, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return nil, fmt.Errorf("histórico: %w", err)
 	}
 	switch string(b) {
-	case "null", `""`:
+	case "null", `""`, "[]":
 		return nil, nil
 	}
 	return b, nil
