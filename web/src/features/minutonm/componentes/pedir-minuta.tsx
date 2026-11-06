@@ -1,12 +1,14 @@
 import { useState } from "react";
 
+import type { ItemBiblioteca } from "../api/biblioteca";
 import type { ArtigoEscolhido } from "../api/legislacao";
 import { useGerarMinuta, type Minuta } from "../api/minutas";
 import { avisoSemDocumentosLigado, ConfirmarSemDocumentos } from "./confirmar-sem-documentos";
+import type { CamposDoPedido } from "./campos-do-pedido";
 import { OPCOES_PADRAO } from "./opcoes-da-geracao";
 import { PassoContexto } from "./passo-contexto";
 import { PassoGeracao } from "./passo-geracao";
-import { PassoModelo, type CamposDoPedido } from "./passo-modelo";
+import { PassoModelo } from "./passo-modelo";
 import { Passos, type Passo } from "./passos";
 
 const VAZIO: CamposDoPedido = {
@@ -30,6 +32,8 @@ interface Props {
 interface Contexto {
   sigilosa: boolean;
   artigos: ArtigoEscolhido[];
+  // documentos e peças prontas que o "@" pôs no contexto
+  daBiblioteca: ItemBiblioteca[];
   origem?: Minuta;
 }
 
@@ -42,8 +46,10 @@ function legislacaoEWeb(campos: CamposDoPedido, artigos: ArtigoEscolhido[], mold
 }
 
 function corpoDoPedido(contatoId: string, campos: CamposDoPedido, contexto: Contexto) {
-  const { sigilosa, artigos, origem } = contexto;
+  const { sigilosa, artigos, daBiblioteca, origem } = contexto;
   const modelo = campos.modeloId === "" ? {} : { modeloId: campos.modeloId };
+  const biblioteca =
+    daBiblioteca.length === 0 ? {} : { bibliotecaItemIds: daBiblioteca.map((i) => i.id) };
   const daOrigem = origem === undefined ? {} : { origemId: origem.id };
   const { titulo, instrucao, modo, perfilId, aderencia } = campos;
   const { esforco, tamanho, planejamento } = campos.opcoes;
@@ -52,7 +58,7 @@ function corpoDoPedido(contatoId: string, campos: CamposDoPedido, contexto: Cont
   const molde = comAderencia.aderencia === "molde";
   const opcoes = { esforco, tamanho, planejamento, ...legislacaoEWeb(campos, artigos, molde) };
   const pedido = { contatoId, titulo: titulo.trim(), instrucao, sigilosa, modo, ...opcoes };
-  return { ...pedido, ...modelo, ...daOrigem, ...perfil, ...comAderencia };
+  return { ...pedido, ...modelo, ...daOrigem, ...perfil, ...comAderencia, ...biblioteca };
 }
 
 const camposDaOrigem = (origem?: Minuta): CamposDoPedido =>
@@ -62,13 +68,25 @@ const camposDaOrigem = (origem?: Minuta): CamposDoPedido =>
 function useContexto(inicial?: Minuta) {
   const [marcados, setMarcados] = useState<string[]>(inicial?.documentoIds ?? []);
   const [artigos, setArtigos] = useState<ArtigoEscolhido[]>([]);
+  const [daBiblioteca, setDaBiblioteca] = useState<ItemBiblioteca[]>([]);
   const [sigilosa, setSigilosa] = useState(inicial?.sigilosa === true);
   const limpar = () => {
     setMarcados([]);
     setArtigos([]);
+    setDaBiblioteca([]);
     setSigilosa(false);
   };
-  return { marcados, setMarcados, artigos, setArtigos, sigilosa, setSigilosa, limpar };
+  const biblioteca = { daBiblioteca, setDaBiblioteca };
+  return {
+    marcados,
+    setMarcados,
+    artigos,
+    setArtigos,
+    sigilosa,
+    setSigilosa,
+    limpar,
+    ...biblioteca,
+  };
 }
 
 // Contexto → Modelo → Geração → Editor; a chave vale para um pedido (repetir após erro reusa)
@@ -77,7 +95,7 @@ function usePedido(contatoId: string, inicial?: Minuta) {
   const [origem, setOrigem] = useState(inicial);
   const [passo, setPasso] = useState<Passo>("contexto");
   const { limpar, ...escolhas } = useContexto(inicial);
-  const { marcados, artigos, sigilosa } = escolhas;
+  const { marcados, artigos, sigilosa, daBiblioteca } = escolhas;
   const [campos, setCampos] = useState(() => camposDaOrigem(inicial));
   const [chave, setChave] = useState(novaChave);
   const [minutaId, setMinutaId] = useState<string | null>(null);
@@ -93,7 +111,7 @@ function usePedido(contatoId: string, inicial?: Minuta) {
   };
   const enviar = () => {
     setConfirmando(false);
-    const pedido = corpoDoPedido(contatoId, campos, { sigilosa, artigos, origem });
+    const pedido = corpoDoPedido(contatoId, campos, { sigilosa, artigos, daBiblioteca, origem });
     gerar.mutate(
       { ...pedido, documentoIds: marcados, chaveIdempotencia: chave },
       {
@@ -105,8 +123,9 @@ function usePedido(contatoId: string, inicial?: Minuta) {
     );
   };
   // sem nenhum documento, confirma antes (a menos que tenha silenciado hoje)
+  const semDocumentos = marcados.length === 0 && daBiblioteca.length === 0;
   const pedir = () =>
-    marcados.length === 0 && avisoSemDocumentosLigado() ? setConfirmando(true) : enviar();
+    semDocumentos && avisoSemDocumentosLigado() ? setConfirmando(true) : enviar();
   const contexto = { ...escolhas, campos, setCampos };
   const confirmacao = { confirmando, setConfirmando, pedir, enviar };
   return { gerar, origem, passo, setPasso, minutaId, recomecar, ...confirmacao, ...contexto };
@@ -158,6 +177,12 @@ function PassoDoModelo({ p }: { p: ReturnType<typeof usePedido> }) {
       origem={p.origem}
       campos={p.campos}
       comLegislacao={p.artigos.length > 0}
+      contexto={{
+        itens: p.daBiblioteca,
+        aoMudarItens: p.setDaBiblioteca,
+        artigos: p.artigos,
+        aoMudarArtigos: p.setArtigos,
+      }}
       aoMudar={p.setCampos}
       pedindo={p.gerar.isPending}
       erro={p.gerar.error}

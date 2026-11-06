@@ -3,24 +3,15 @@ import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
 import { useModelos } from "../api/arquivos";
-import type { Aderencia, Minuta, Modo } from "../api/minutas";
+import type { Minuta, Modo } from "../api/minutas";
 import { mensagemDoPedido } from "../formatacao";
-import { aderenciaDoModelo, EscolhaDaAderencia } from "./escolha-da-aderencia";
+import { CaixaDaInstrucao } from "./caixa-da-instrucao";
+import { comAderencia, comModelo, comModo, type CamposDoPedido } from "./campos-do-pedido";
+import { EscolhaDaAderencia } from "./escolha-da-aderencia";
 import { EscolhaDoPerfil } from "./escolha-do-perfil";
 import { EscolhaDoModo, VeioDe } from "./modo-da-minuta";
-import { EscolhaDaGeracao, opcoesDoModo, type OpcoesDaGeracao } from "./opcoes-da-geracao";
-
-export interface CamposDoPedido {
-  titulo: string;
-  instrucao: string;
-  modeloId: string;
-  modo: Modo;
-  // "" = sem perfil; no chat não vale
-  perfilId: string;
-  // só vale na minuta com modelo; fora disso o pedido não manda (o back usa Rigoroso)
-  aderencia: Aderencia;
-  opcoes: OpcoesDaGeracao;
-}
+import { EscolhaDaGeracao } from "./opcoes-da-geracao";
+import type { ContextoDaCaixa } from "./usar-na-caixa";
 
 const ENVIAR: Record<Modo, string> = {
   minuta: "Gerar minuta",
@@ -38,6 +29,8 @@ interface Props {
   campos: CamposDoPedido;
   // há artigos de legislação no contexto (o Molde não os usa)
   comLegislacao: boolean;
+  // o que o "@" da caixa pôs no contexto
+  contexto: ContextoDaCaixa;
   aoMudar: (campos: CamposDoPedido) => void;
   pedindo: boolean;
   erro: unknown;
@@ -46,7 +39,7 @@ interface Props {
 }
 
 export function PassoModelo({ origem, campos, comLegislacao, aoMudar, ...props }: Props) {
-  const { pedindo, erro, aoVoltar, aoGerar } = props;
+  const { contexto, pedindo, erro, aoVoltar, aoGerar } = props;
   const pode = podePedir(campos) && !pedindo;
   return (
     <form
@@ -59,9 +52,11 @@ export function PassoModelo({ origem, campos, comLegislacao, aoMudar, ...props }
       <ModoOuOrigem origem={origem} campos={campos} aoMudar={aoMudar} />
       <ModeloEPerfil campos={campos} aoMudar={aoMudar} />
       <CampoDoTitulo valor={campos.titulo} aoMudar={(titulo) => aoMudar({ ...campos, titulo })} />
-      <CampoDeInstrucao
-        valor={campos.instrucao}
-        aoMudar={(instrucao) => aoMudar({ ...campos, instrucao })}
+      <CaixaDaInstrucao
+        campos={campos}
+        trocaModo={origem === undefined}
+        contexto={contexto}
+        aoMudar={aoMudar}
       />
       <OpcoesDoPedido campos={campos} comLegislacao={comLegislacao} aoMudar={aoMudar} />
       {erro !== null && <ErroDoPedido erro={erro} />}
@@ -113,20 +108,7 @@ function ErroDoPedido({ erro }: { erro: unknown }) {
 // com origem, o pedido é sempre Minuta (origemId só vale no modo minuta)
 function ModoOuOrigem({ origem, campos, aoMudar }: Pick<Props, "origem" | "campos" | "aoMudar">) {
   if (origem !== undefined) return <VeioDe origemId={origem.id} />;
-  return (
-    <EscolhaDoModo
-      valor={campos.modo}
-      aoMudar={(modo) =>
-        aoMudar({
-          ...campos,
-          modo,
-          opcoes: opcoesDoModo(modo),
-          perfilId: modo === "chat" ? "" : campos.perfilId,
-          aderencia: "rigoroso",
-        })
-      }
-    />
-  );
+  return <EscolhaDoModo valor={campos.modo} aoMudar={(modo) => aoMudar(comModo(campos, modo))} />;
 }
 
 // a aderência só aparece na minuta com modelo; o perfil vale para minuta e análise (no chat não aparece)
@@ -138,13 +120,7 @@ function ModeloEPerfil({ campos, aoMudar }: Pick<Props, "campos" | "aoMudar">) {
     <>
       <EscolhaDoModelo
         valor={campos.modeloId}
-        aoMudar={(modeloId) =>
-          aoMudar({
-            ...campos,
-            modeloId,
-            aderencia: aderenciaDoModelo(doModelo(modeloId), campos.aderencia),
-          })
-        }
+        aoMudar={(modeloId) => aoMudar(comModelo(campos, doModelo(modeloId), modeloId))}
       />
       {campos.modo === "minuta" && modelo !== undefined && (
         <EscolhaDaAderencia
@@ -161,13 +137,6 @@ function ModeloEPerfil({ campos, aoMudar }: Pick<Props, "campos" | "aoMudar">) {
       )}
     </>
   );
-}
-
-// o Molde é sempre Instantânea e sem pesquisa web (spec 056-B2 e C3)
-function comAderencia(campos: CamposDoPedido, aderencia: Aderencia): CamposDoPedido {
-  if (aderencia !== "molde") return { ...campos, aderencia };
-  const opcoes = { ...campos.opcoes, planejamento: "instantanea" as const, pesquisaWeb: false };
-  return { ...campos, aderencia, opcoes };
 }
 
 export function EscolhaDoModelo({
@@ -201,29 +170,6 @@ export function EscolhaDoModelo({
           </option>
         ))}
       </select>
-    </div>
-  );
-}
-
-export function CampoDeInstrucao({
-  valor,
-  aoMudar,
-}: {
-  valor: string;
-  aoMudar: (v: string) => void;
-}) {
-  return (
-    <div className="space-y-1">
-      <Label htmlFor="instrucao-da-minuta">Instrução</Label>
-      <textarea
-        id="instrucao-da-minuta"
-        maxLength={4000}
-        rows={4}
-        placeholder="O que a peça pede e o que destacar do caso"
-        className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
-        value={valor}
-        onChange={(e) => aoMudar(e.target.value)}
-      />
     </div>
   );
 }

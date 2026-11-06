@@ -195,7 +195,7 @@ describe("Pesquisar na web", () => {
     await irAoModelo();
     const chave = screen.getByRole("switch", { name: /Pesquisar na web/ });
     expect(chave).toHaveProperty("checked", false);
-    expect(screen.getByText("A IA pode consultar a internet e mostra as fontes.")).toBeTruthy();
+    expect(screen.getByText("Pode consultar a internet e mostra as fontes.")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /^Análise/ }));
     fireEvent.click(screen.getByRole("switch", { name: /Pesquisar na web/ }));
     gerar("Gerar análise");
