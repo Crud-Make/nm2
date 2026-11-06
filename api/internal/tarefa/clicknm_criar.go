@@ -20,31 +20,34 @@ type NovaClickNM struct {
 	PrazoComHora                           pgtype.Bool
 	EstimativaMin, Pontos                  pgtype.Int4
 	Listas
+	Campos []valorNovo
 }
 
 type corpoCriarClickNM struct {
-	ListaID        *string        `json:"listaId"`
-	StatusID       *string        `json:"statusId"`
-	TarefaPaiID    *string        `json:"tarefaPaiId"`
-	TipoID         *string        `json:"tipoId"`
-	DescricaoRica  *DescricaoRica `json:"descricaoRica"`
-	ResponsavelIDs *[]string      `json:"responsavelIds"`
-	ObservadorIDs  *[]string      `json:"observadorIds"`
-	TagIDs         *[]string      `json:"tagIds"`
-	PrazoComHora   *bool          `json:"prazoComHora"`
-	EstimativaMin  *int32         `json:"estimativaMin"`
-	Pontos         *int32         `json:"pontos"`
-	Recorrencia    *Recorrencia   `json:"recorrencia"`
+	ListaID        *string           `json:"listaId"`
+	StatusID       *string           `json:"statusId"`
+	TarefaPaiID    *string           `json:"tarefaPaiId"`
+	TipoID         *string           `json:"tipoId"`
+	DescricaoRica  *DescricaoRica    `json:"descricaoRica"`
+	ResponsavelIDs *[]string         `json:"responsavelIds"`
+	ObservadorIDs  *[]string         `json:"observadorIds"`
+	TagIDs         *[]string         `json:"tagIds"`
+	PrazoComHora   *bool             `json:"prazoComHora"`
+	EstimativaMin  *int32            `json:"estimativaMin"`
+	Pontos         *int32            `json:"pontos"`
+	Recorrencia    *Recorrencia      `json:"recorrencia"`
+	Campos         *[]corpoValorNovo `json:"campos"`
 }
 
 // clicknm confere os campos novos; devolve o status e o título do erro (400 formato, 422 regra).
 func (c corpoCriarClickNM) clicknm() (NovaClickNM, int, string) {
 	var n NovaClickNM
-	var ok [3]bool
+	var ok [4]bool
 	n.ResponsavelIDs, ok[0] = idsDoCorpo(c.ResponsavelIDs, 20)
 	n.ObservadorIDs, ok[1] = idsDoCorpo(c.ObservadorIDs, 50)
 	n.TagIDs, ok[2] = idsDoCorpo(c.TagIDs, 50)
-	if !ok[0] || !ok[1] || !ok[2] || !uuidOpcional(c.ListaID, &n.ListaID) || !uuidOpcional(c.StatusID, &n.StatusID) ||
+	n.Campos, ok[3] = valoresDoCorpo(c.Campos)
+	if !ok[0] || !ok[1] || !ok[2] || !ok[3] || !uuidOpcional(c.ListaID, &n.ListaID) || !uuidOpcional(c.StatusID, &n.StatusID) ||
 		!uuidOpcional(c.TarefaPaiID, &n.TarefaPaiID) || !uuidOpcional(c.TipoID, &n.TipoID) {
 		return n, http.StatusBadRequest, "Dados da tarefa inválidos"
 	}
@@ -87,9 +90,9 @@ func conferirDatasETipo(inicio, prazo pgtype.Timestamptz, tipo pgtype.Text, tipo
 	return ""
 }
 
-// criarNova grava a tarefa com os campos do ClickNM na transação: o lugar (lista, status e ordem), a tarefa e as
-// listas; a chave repetida devolve a já criada sem mexer em nada (cenário 6).
-func criarNova(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.CriarTarefaParams, c NovaClickNM) (pgtype.UUID, error) {
+// criarNova grava a tarefa com os campos do ClickNM na transação: o lugar (lista, status e ordem), a tarefa, as
+// listas e os campos personalizados (055-C); a chave repetida devolve a já criada sem mexer em nada (cenário 6).
+func criarNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Identidade, p db.CriarTarefaParams, c NovaClickNM) (pgtype.UUID, error) {
 	l, err := lugarDaNova(ctx, tx, quem, c.TarefaPaiID, c.ListaID, c.StatusID)
 	if err != nil {
 		return pgtype.UUID{}, err
@@ -101,6 +104,9 @@ func criarNova(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.Cria
 		return id, err
 	}
 	if err := aplicarListas(ctx, tx, quem.TenantID, id, c.Listas); err != nil {
+		return id, err
+	}
+	if err := gravarCamposDaNova(ctx, tx, d, quem, id, l.ListaID, c.Campos); err != nil {
 		return id, err
 	}
 	if !l.ListaID.Valid {

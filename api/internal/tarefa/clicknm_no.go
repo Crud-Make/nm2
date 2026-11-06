@@ -23,13 +23,14 @@ var ErrNoNaoEncontrado = errors.New("item do ClickNM não encontrado")
 
 const tituloNoNaoEncontrado = "Item não encontrado"
 
-// ErrRegraClickNM é a recusa de regra com o status (422 ou 409), o título, o detail (opcional) e, no ajuste de
-// status, os status com tarefa sem destino (faltam).
+// ErrRegraClickNM é a recusa de regra com o status (422 ou 409), o título, o detail (opcional), os itens que faltam
+// (status sem destino no ajuste, campos obrigatórios na criação) e o campo personalizado recusado (055-C).
 type ErrRegraClickNM struct {
 	Status  int
 	Titulo  string
 	Detalhe string
 	Faltam  []string
+	CampoID string
 }
 
 func (e *ErrRegraClickNM) Error() string { return e.Titulo }
@@ -147,6 +148,9 @@ func problemaRegra(w http.ResponseWriter, e *ErrRegraClickNM) {
 	}
 	if len(e.Faltam) > 0 {
 		corpo["faltam"] = e.Faltam
+	}
+	if e.CampoID != "" {
+		corpo["campoId"] = e.CampoID
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(e.Status)

@@ -50,7 +50,7 @@ func Criar(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade,
 	var id pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		var err error
-		id, err = criarNova(ctx, tx, quem, p, n.NovaClickNM)
+		id, err = criarNova(ctx, tx, d, quem, p, n.NovaClickNM)
 		return err
 	})
 	if err != nil {
