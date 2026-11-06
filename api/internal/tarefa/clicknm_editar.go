@@ -16,50 +16,59 @@ import (
 
 // editarNaTransacao trava a linha (o "antes" do histórico), confere as regras contra ela e grava.
 func editarNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, e Edicao) error {
-	p := e.Campos
-	// trocar o pai trava a árvore antes da linha (como o lugar): duas trocas cruzadas não fecham um ciclo
-	if p.MudarPai {
-		if err := travarArvore(ctx, db.New(tx), quem.TenantID); err != nil {
-			return err
-		}
-	}
-	if _, err := tarefaVisivel(ctx, tx, quem, p.ID); err != nil {
-		return err
-	}
-	antes, err := travarLinha(ctx, tx, quem.TenantID, p.ID)
+	antes, err := travarParaEditar(ctx, tx, quem, e.Campos)
 	if err != nil {
 		return err
 	}
-	if err := conferirEdicao(ctx, tx, quem, antes, p); err != nil {
+	extras, err := gravarComListas(ctx, tx, quem, antes, e)
+	if err != nil {
 		return err
 	}
-	q := db.New(tx)
-	mexeListas := !e.Listas.vazia() || p.MudarResponsavel
+	if err := registrarEscrita(ctx, tx, quem, antes, extras...); err != nil {
+		return err
+	}
+	return avisarSeNaLista(ctx, db.New(tx), quem.TenantID, antes.ListaID)
+}
+
+// travarParaEditar confere o acesso, trava a linha e confere a edição contra ela; trocar o pai trava a árvore antes
+// da linha (como o lugar): duas trocas cruzadas não fecham um ciclo.
+func travarParaEditar(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.EditarTarefaParams) (db.Tarefa, error) {
+	if p.MudarPai {
+		if err := travarArvore(ctx, db.New(tx), quem.TenantID); err != nil {
+			return db.Tarefa{}, err
+		}
+	}
+	if _, err := tarefaVisivel(ctx, tx, quem, p.ID); err != nil {
+		return db.Tarefa{}, err
+	}
+	antes, err := travarLinha(ctx, tx, quem.TenantID, p.ID)
+	if err != nil {
+		return antes, err
+	}
+	return antes, conferirEdicao(ctx, tx, quem, antes, p)
+}
+
+// gravarComListas grava as colunas e as listas; devolve as mudanças das listas para o histórico.
+func gravarComListas(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, antes db.Tarefa, e Edicao) ([]Mudanca, error) {
+	p, q := e.Campos, db.New(tx)
+	mexeListas := !e.vazia() || p.MudarResponsavel
 	var resp, obs, tags []string
+	var err error
 	if mexeListas {
 		if resp, obs, tags, err = listasDaTarefa(ctx, q, quem.TenantID, p.ID); err != nil {
-			return err
+			return nil, err
 		}
 		if p.MudarResponsavel && e.ResponsavelIDs == nil {
 			e.ResponsavelIDs = trocarPrincipal(resp, antes.ResponsavelID, p.ResponsavelID)
 		}
 	}
 	if err := gravarEdicao(ctx, tx, quem.TenantID, p); err != nil {
-		return err
+		return nil, err
 	}
-	if err := aplicarListas(ctx, tx, quem.TenantID, p.ID, e.Listas); err != nil {
-		return err
+	if err := aplicarListas(ctx, tx, quem.TenantID, p.ID, e.Listas); err != nil || !mexeListas {
+		return nil, err
 	}
-	var extras []Mudanca
-	if mexeListas {
-		if extras, err = mudancasDasListas(ctx, q, quem.TenantID, p.ID, resp, obs, tags); err != nil {
-			return err
-		}
-	}
-	if err := registrarEscrita(ctx, tx, quem, antes, extras...); err != nil {
-		return err
-	}
-	return avisarSeNaLista(ctx, q, quem.TenantID, antes.ListaID)
+	return mudancasDasListas(ctx, q, quem.TenantID, p.ID, resp, obs, tags)
 }
 
 // conferirEdicao: pai sem ciclo e em até 7 níveis; início até o prazo e tipo do escritório só no tipo tarefa (422).

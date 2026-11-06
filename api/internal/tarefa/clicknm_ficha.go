@@ -13,8 +13,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// TarefaCompleta é a ficha do painel do ClickNM (schema TarefaCompleta, spec 055-B).
-type TarefaCompleta struct {
+// Ficha é a tarefa completa do painel do ClickNM (schema TarefaCompleta, spec 055-B).
+type Ficha struct {
 	Tarefa
 	SubtarefasDiretas []ItemDaLista   `json:"subtarefasDiretas"`
 	Checklists        []Checklist     `json:"checklists"`
@@ -33,15 +33,15 @@ type TempoEmStatus struct {
 
 // VerTarefaCompleta monta a ficha; tarefa de espaço privado sem acesso é ErrNaoEncontrada. As ligadas que a pessoa não
 // vê ficam de fora (dependenciasDaTarefa e relacionadasDaTarefa).
-func VerTarefaCompleta(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (TarefaCompleta, error) {
+func VerTarefaCompleta(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (Ficha, error) {
 	if _, err := tarefaVisivel(ctx, b, quem, id); err != nil {
-		return TarefaCompleta{}, err
+		return Ficha{}, err
 	}
 	t, err := Ver(ctx, b, quem.TenantID, id)
 	if err != nil {
-		return TarefaCompleta{}, err
+		return Ficha{}, err
 	}
-	f := TarefaCompleta{Tarefa: t}
+	f := Ficha{Tarefa: t}
 	if f.SubtarefasDiretas, err = subtarefasDiretas(ctx, b, quem.TenantID, id); err != nil {
 		return f, err
 	}
@@ -74,15 +74,23 @@ func subtarefasDiretas(ctx context.Context, b Banco, tenant, id pgtype.UUID) ([]
 	return out, nil
 }
 
-// tempoEmStatus soma as janelas entre as trocas de statusId: a primeira começa na criação, a última vai até agora.
+// tempoEmStatus soma as janelas entre as trocas de statusId do histórico.
 func tempoEmStatus(ctx context.Context, b Banco, tenant pgtype.UUID, t Tarefa, agora time.Time) ([]TempoEmStatus, error) {
 	ls, err := db.New(b).HistoricoDoStatus(ctx, db.HistoricoDoStatusParams{TenantID: tenant, TarefaID: mustUUID(t.ID)})
 	if err != nil {
 		return nil, fmt.Errorf("histórico do status: %w", err)
 	}
+	return somarJanelas(t, len(ls), func(i int) (string, string, time.Time) {
+		return textoDoJSON(ls[i].Antes), textoDoJSON(ls[i].Depois), ls[i].Em.Time
+	}, agora), nil
+}
+
+// somarJanelas: a primeira janela começa na criação, no status de antes da primeira troca (ou no atual, sem troca);
+// a última vai até agora. A ordem da resposta é a do primeiro uso de cada status.
+func somarJanelas(t Tarefa, n int, linha func(int) (antes, depois string, em time.Time), agora time.Time) []TempoEmStatus {
 	atual, desde := t.StatusID, t.CriadaEm
-	if len(ls) > 0 {
-		atual = textoDoJSON(ls[0].Antes)
+	if n > 0 {
+		atual, _, _ = linha(0)
 	}
 	soma, ordem := map[string]int64{}, []string{}
 	somar := func(status string, ate time.Time) {
@@ -94,16 +102,17 @@ func tempoEmStatus(ctx context.Context, b Banco, tenant pgtype.UUID, t Tarefa, a
 		}
 		soma[status] += int64(ate.Sub(desde).Seconds())
 	}
-	for _, l := range ls {
-		somar(atual, l.Em.Time)
-		atual, desde = textoDoJSON(l.Depois), l.Em.Time
+	for i := range n {
+		_, depois, em := linha(i)
+		somar(atual, em)
+		atual, desde = depois, em
 	}
 	somar(atual, agora)
 	out := make([]TempoEmStatus, 0, len(ordem))
 	for _, s := range ordem {
 		out = append(out, TempoEmStatus{StatusID: s, Segundos: max(soma[s], 0)})
 	}
-	return out, nil
+	return out
 }
 
 // textoDoJSON lê o id gravado como string JSON no histórico; vazio ou outro formato = sem status.

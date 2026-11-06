@@ -23,11 +23,16 @@ func (l Listas) vazia() bool {
 	return l.ResponsavelIDs == nil && l.ObservadorIDs == nil && l.TagIDs == nil
 }
 
-// conferirPessoas confere de uma vez que os usuários são do tenant (404 do responsável, como na 045).
+// conferirPessoas confere de uma vez que os usuários são do tenant (404 do responsável, como na 045); id inválido
+// (sem responsável) passa.
 func (d Donos) conferirPessoas(ctx context.Context, tenant pgtype.UUID, ids ...[]pgtype.UUID) error {
 	var todos []pgtype.UUID
 	for _, l := range ids {
-		todos = append(todos, l...)
+		for _, id := range l {
+			if id.Valid {
+				todos = append(todos, id)
+			}
+		}
 	}
 	if len(todos) == 0 {
 		return nil

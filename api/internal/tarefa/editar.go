@@ -53,6 +53,25 @@ func (c corpoEditar) mudanca(e *Edicao) (int, string) {
 	if vazio || !uuidOpcional(c.ResponsavelID.valor, &p.ResponsavelID) || (c.ResponsavelID.presente && c.ResponsavelIDs != nil) {
 		return http.StatusBadRequest, "Dados da tarefa inválidos"
 	}
+	if st, titulo := c.basico(p); titulo != "" {
+		return st, titulo
+	}
+	if st, titulo := c.corpoEditarEvento.aplicar(p); titulo != "" {
+		return st, titulo
+	}
+	var st int
+	var titulo string
+	if e.Listas, st, titulo = c.corpoEditarClickNM.aplicar(p); titulo != "" {
+		return st, titulo
+	}
+	if e.ResponsavelIDs != nil {
+		p.MudarResponsavel, p.ResponsavelID = true, primeiroDe(e.ResponsavelIDs)
+	}
+	return 0, ""
+}
+
+// basico são os campos da 045: descrição, prioridade, prazo, responsável e "precisa de ajuda".
+func (c corpoEditar) basico(p *db.EditarTarefaParams) (int, string) {
 	p.MudarResponsavel, p.MudarPrazo = c.ResponsavelID.presente, c.Prazo.presente
 	if c.PrecisaAjuda != nil {
 		p.PrecisaAjuda = pgtype.Bool{Bool: *c.PrecisaAjuda, Valid: true}
@@ -72,17 +91,6 @@ func (c corpoEditar) mudanca(e *Edicao) (int, string) {
 	}
 	if c.Prazo.valor != nil && !prazoDe(*c.Prazo.valor, &p.Prazo) {
 		return http.StatusUnprocessableEntity, tituloPrazo
-	}
-	if st, titulo := c.corpoEditarEvento.aplicar(p); titulo != "" {
-		return st, titulo
-	}
-	var st int
-	var titulo string
-	if e.Listas, st, titulo = c.corpoEditarClickNM.aplicar(p); titulo != "" {
-		return st, titulo
-	}
-	if e.ResponsavelIDs != nil {
-		p.MudarResponsavel, p.ResponsavelID = true, primeiroDe(e.ResponsavelIDs)
 	}
 	return 0, ""
 }
