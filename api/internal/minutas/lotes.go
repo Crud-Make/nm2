@@ -62,7 +62,7 @@ func (m *Modulo) PedirLote(ctx context.Context, p PedidoLote) (Lote, error) {
 		var err error
 		q := db.New(tx)
 		lote, err = q.CriarLote(ctx, db.CriarLoteParams{
-			TenantID: p.TenantID, ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao,
+			TenantID: p.TenantID, Tipo: "minuta", ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao,
 			ContatoIds: p.ContatoIDs, ChaveIdempotencia: p.Chave, CriadoPor: p.CriadoPor,
 		})
 		if err != nil {
