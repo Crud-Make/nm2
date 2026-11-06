@@ -19,12 +19,12 @@ type Lancamento struct {
 }
 
 // PublicarLote é o Publicar de muitos eventos numa ida ao banco para gravar e outra para os jobs, na transação do
-// caso de uso. Os repetidos não fazem nada; um inválido recusa o lote inteiro. Sem Extra: é para fato só com ids.
+// caso de uso. Os repetidos não fazem nada; um inválido recusa o lote inteiro.
 func PublicarLote(ctx context.Context, tx pgx.Tx, ls []Lancamento) error {
 	if len(ls) == 0 {
 		return nil
 	}
-	p, dados, err := paramsDoLote(ls)
+	p, evs, err := paramsDoLote(ls)
 	if err != nil {
 		return err
 	}
@@ -34,7 +34,8 @@ func PublicarLote(ctx context.Context, tx pgx.Tx, ls []Lancamento) error {
 	}
 	jobs := make([]river.JobArgs, 0, len(novos))
 	for _, n := range novos {
-		r := Recebido{TenantID: n.TenantID, ID: n.ID, Nome: Nome(n.Nome), Chave: n.Chave, Dados: dados[n.TenantID.String()+"|"+n.Nome+"|"+n.Chave], CriadoEm: n.CriadoEm.Time}
+		e := evs[n.TenantID.String()+"|"+n.Nome+"|"+n.Chave]
+		r := Recebido{TenantID: n.TenantID, ID: n.ID, Nome: Nome(n.Nome), Chave: n.Chave, Dados: e.Dados, CriadoEm: n.CriadoEm.Time, Extra: e.Extra}
 		if err := rodarNaTransacao(ctx, tx, r); err != nil {
 			return err
 		}
@@ -46,9 +47,9 @@ func PublicarLote(ctx context.Context, tx pgx.Tx, ls []Lancamento) error {
 	return enfileirar(ctx, tx, jobs...)
 }
 
-func paramsDoLote(ls []Lancamento) (db.PublicarEventosParams, map[string]Dados, error) {
+func paramsDoLote(ls []Lancamento) (db.PublicarEventosParams, map[string]Evento, error) {
 	var p db.PublicarEventosParams
-	dados := make(map[string]Dados, len(ls))
+	evs := make(map[string]Evento, len(ls))
 	for _, l := range ls {
 		if err := validar(l.Evento); err != nil {
 			return p, nil, err
@@ -61,7 +62,7 @@ func paramsDoLote(ls []Lancamento) (db.PublicarEventosParams, map[string]Dados, 
 		p.Nomes = append(p.Nomes, string(l.Evento.Nome))
 		p.Chaves = append(p.Chaves, l.Evento.Chave)
 		p.Dados = append(p.Dados, b)
-		dados[l.TenantID.String()+"|"+string(l.Evento.Nome)+"|"+l.Evento.Chave] = l.Evento.Dados
+		evs[l.TenantID.String()+"|"+string(l.Evento.Nome)+"|"+l.Evento.Chave] = l.Evento
 	}
-	return p, dados, nil
+	return p, evs, nil
 }

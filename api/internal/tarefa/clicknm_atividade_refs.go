@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -18,15 +19,19 @@ var semAcesso = json.RawMessage(`{"semAcesso":true}`)
 var camposComRef = map[string]bool{campoEsperaPor: true, campoBloqueia: true, campoRelacionadas: true,
 	"tarefaPaiId": true, "listaId": true}
 
-// mascararRefs troca, nas linhas de histórico da página, a tarefa ou lista que a pessoa não vê; os ids da página são
-// conferidos numa query só.
+// mascararRefs troca a tarefa ou lista invisível no histórico da página (também no campo de relação), numa query só.
 func mascararRefs(ctx context.Context, b Banco, quem sessao.Identidade, ls []db.AtividadeDaTarefaRow) error {
 	if podeVerPrivado(quem.Papel) {
 		return nil
 	}
+	relacoes, err := camposDeRelacao(ctx, b, quem.TenantID, ls)
+	if err != nil {
+		return err
+	}
+	comRef := func(campo string) bool { return camposComRef[campo] || relacoes[campo] }
 	var ids []pgtype.UUID
 	for _, l := range ls {
-		if camposComRef[l.Campo.String] {
+		if comRef(l.Campo.String) {
 			ids = append(ids, idsDaRef(l.Antes, l.Depois)...)
 		}
 	}
@@ -35,11 +40,34 @@ func mascararRefs(ctx context.Context, b Banco, quem sessao.Identidade, ls []db.
 		return err
 	}
 	for i := range ls {
-		if camposComRef[ls[i].Campo.String] {
+		if comRef(ls[i].Campo.String) {
 			ls[i].Antes, ls[i].Depois = mascarar(ls[i].Antes, vistos), mascarar(ls[i].Depois, vistos)
 		}
 	}
 	return nil
+}
+
+// camposDeRelacao diz quais linhas "campo:<id>" da página são de campo do tipo relação, numa query só.
+func camposDeRelacao(ctx context.Context, b Banco, tenant pgtype.UUID, ls []db.AtividadeDaTarefaRow) (map[string]bool, error) {
+	var ids []pgtype.UUID
+	for _, l := range ls {
+		var id pgtype.UUID
+		if s, ok := strings.CutPrefix(l.Campo.String, prefixoCampo); ok && id.Scan(s) == nil {
+			ids = append(ids, id)
+		}
+	}
+	relacoes := map[string]bool{}
+	if len(ids) == 0 {
+		return relacoes, nil
+	}
+	rs, err := db.New(b).CamposDeRelacao(ctx, db.CamposDeRelacaoParams{TenantID: tenant, Ids: ids})
+	if err != nil {
+		return nil, fmt.Errorf("campos de relação: %w", err)
+	}
+	for _, id := range rs {
+		relacoes[prefixoCampo+id.String()] = true
+	}
+	return relacoes, nil
 }
 
 // refsVisiveis diz quais das tarefas e listas a pessoa vê, numa query só; admin e gestor veem todo espaço do tenant.
@@ -61,7 +89,20 @@ func refsVisiveis(ctx context.Context, b Banco, quem sessao.Identidade, ids []pg
 func idsDaRef(vs ...[]byte) []pgtype.UUID {
 	var ids []pgtype.UUID
 	for _, v := range vs {
-		if id, ok := idDaRef(v); ok {
+		ids = append(ids, idsDoValor(v)...)
+	}
+	return ids
+}
+
+// idsDoValor lê os ids do valor: a lista de ids da relação ou o id de uma referência só.
+func idsDoValor(v []byte) []pgtype.UUID {
+	var lista []json.RawMessage
+	if json.Unmarshal(v, &lista) != nil {
+		lista = []json.RawMessage{v}
+	}
+	var ids []pgtype.UUID
+	for _, item := range lista {
+		if id, ok := idDaRef(item); ok {
 			ids = append(ids, id)
 		}
 	}
@@ -82,7 +123,23 @@ func idDaRef(v []byte) (pgtype.UUID, bool) {
 	return id, id.Scan(s) == nil
 }
 
+// mascarar troca a referência invisível por semAcesso; na lista da relação, item a item.
 func mascarar(v []byte, vistos map[pgtype.UUID]bool) []byte {
+	var lista []json.RawMessage
+	if json.Unmarshal(v, &lista) != nil {
+		return mascararUm(v, vistos)
+	}
+	for i := range lista {
+		lista[i] = mascararUm(lista[i], vistos)
+	}
+	j, err := json.Marshal(lista)
+	if err != nil {
+		return semAcesso
+	}
+	return j
+}
+
+func mascararUm(v []byte, vistos map[pgtype.UUID]bool) []byte {
 	if id, ok := idDaRef(v); ok && !vistos[id] {
 		return semAcesso
 	}

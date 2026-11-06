@@ -32,6 +32,13 @@ export function BarraDaArvore(p: Props) {
           >
             Tipos de tarefa
           </button>
+          <button
+            type="button"
+            onClick={() => p.aoAgir({ tipo: "campos" })}
+            className="h-7 rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-pairar hover:text-foreground"
+          >
+            Campos
+          </button>
         </div>
       )}
     </nav>

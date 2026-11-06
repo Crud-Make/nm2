@@ -1,5 +1,7 @@
 import type { Historico } from "../../api/atividade";
+import type { CampoEmVigor } from "../../api/campos-valores";
 import { dataHora, soData } from "./formato";
+import { acaoDoCampo, PREFIXO_CAMPO } from "./historico-campo";
 
 // o histórico grava ids (o nome muda, o histórico não); a tela resolve com o que já tem
 export interface Nomes {
@@ -8,6 +10,7 @@ export interface Nomes {
   lista: (id: string) => string | undefined;
   tipo: (id: string) => string | undefined;
   tag: (id: string) => string | undefined;
+  campo: (id: string) => CampoEmVigor | undefined;
 }
 
 const ROTULO: Record<string, string> = {
@@ -53,7 +56,7 @@ const PALAVRA: Record<string, string> = {
 };
 
 // campos que guardam id: quem resolve o nome de cada um
-const RESOLVE: Record<string, keyof Nomes> = {
+const RESOLVE: Record<string, Exclude<keyof Nomes, "campo">> = {
   statusId: "status",
   listaId: "lista",
   tipoId: "tipo",
@@ -103,6 +106,9 @@ function ligacao(campo: string, h: Historico): string | undefined {
 const vazio = (v: unknown) => v === undefined || v === null || (Array.isArray(v) && v.length === 0);
 
 function acao(h: Historico, nomes: Nomes): string {
+  if (h.campo.startsWith(PREFIXO_CAMPO)) {
+    return acaoDoCampo(h, nomes.campo(h.campo.slice(PREFIXO_CAMPO.length)), nomes.pessoa);
+  }
   const daLigacao = ligacao(h.campo, h);
   if (daLigacao !== undefined) return daLigacao;
   const rotulo = ROTULO[h.campo] ?? `o campo ${h.campo}`;

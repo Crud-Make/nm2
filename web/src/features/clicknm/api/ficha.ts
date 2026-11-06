@@ -9,8 +9,6 @@ import { chaveNova, useReler } from "./comum";
 
 export type EdicaoDaTarefa =
   paths["/v1/tarefas/{id}"]["patch"]["requestBody"]["content"]["application/json"];
-export type NovaSubtarefa =
-  paths["/v1/tarefas/{id}/subtarefas"]["post"]["requestBody"]["content"]["application/json"];
 
 export function useFicha(id: string) {
   return useQuery({
@@ -46,19 +44,5 @@ export function usePorNoStatus(id: string) {
         "mudar o status da tarefa",
       ),
     onSettled: useReler(),
-  });
-}
-
-export function useCriarSubtarefa(paiId: string) {
-  return useMutation({
-    mutationFn: async (corpo: NovaSubtarefa) =>
-      exigir(
-        await cliente.POST("/v1/tarefas/{id}/subtarefas", {
-          params: { path: { id: paiId }, header: chaveNova() },
-          body: corpo,
-        }),
-        "criar subtarefa",
-      ),
-    onSuccess: useReler(),
   });
 }

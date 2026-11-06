@@ -17,6 +17,7 @@ interface Props {
   tarefaAberta: string | undefined;
   aoAbrirTarefa: (id: string) => void;
   aoEditarStatus: () => void;
+  aoCampos: () => void;
 }
 
 export function PaginaDaLista(p: Props) {
@@ -41,6 +42,11 @@ export function PaginaDaLista(p: Props) {
         {p.podeConfigurar && (
           <Button variante="contorno" className="h-8" onClick={p.aoEditarStatus}>
             Editar status da lista
+          </Button>
+        )}
+        {p.podeConfigurar && (
+          <Button variante="contorno" className="h-8" onClick={p.aoCampos}>
+            Campos
           </Button>
         )}
       </header>

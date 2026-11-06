@@ -1,19 +1,15 @@
-import { useState, type FormEvent } from "react";
-
-import { Button } from "@/ui/button";
-
-import { useCriarSubtarefa } from "../../api/ficha";
 import type { TarefaCompleta, TarefaNaLista } from "../../api/tipos";
 import { formatarData } from "../../datas";
-import { ErroPerto, mensagemDoErro } from "../erro-perto";
+import { NovaSubtarefa } from "../campos/nova-subtarefa";
 
 interface Props {
   tarefa: TarefaCompleta;
+  listaId: string;
   aoAbrirTarefa: (id: string) => void;
 }
 
 // abrir a subtarefa troca o painel; ela mostra as suas próprias, e assim por diante (até 7 níveis)
-export function SubtarefasDaTarefa({ tarefa, aoAbrirTarefa }: Props) {
+export function SubtarefasDaTarefa({ tarefa, listaId, aoAbrirTarefa }: Props) {
   const subtarefas = tarefa.subtarefasDiretas;
   return (
     <section aria-label="Subtarefas" className="flex flex-col gap-2">
@@ -29,7 +25,7 @@ export function SubtarefasDaTarefa({ tarefa, aoAbrirTarefa }: Props) {
           ))}
         </ul>
       )}
-      <NovaSubtarefa paiId={tarefa.id} />
+      <NovaSubtarefa paiId={tarefa.id} listaId={listaId} />
     </section>
   );
 }
@@ -57,34 +53,5 @@ function LinhaDaSubtarefa({
         {formatarData(subtarefa.prazo, false)}
       </span>
     </li>
-  );
-}
-
-function NovaSubtarefa({ paiId }: { paiId: string }) {
-  const [nome, setNome] = useState("");
-  const criar = useCriarSubtarefa(paiId);
-  const enviar = (evento: FormEvent<HTMLFormElement>) => {
-    evento.preventDefault();
-    const descricao = nome.trim();
-    if (descricao === "") return;
-    criar.mutate({ descricao }, { onSuccess: () => setNome("") });
-  };
-  return (
-    <form onSubmit={enviar} className="flex flex-col gap-1">
-      <div className="flex gap-2">
-        <input
-          aria-label="Nome da subtarefa"
-          value={nome}
-          maxLength={500}
-          placeholder="Nome da subtarefa"
-          onChange={(e) => setNome(e.target.value)}
-          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-card px-2 text-[13px]"
-        />
-        <Button type="submit" variante="contorno" className="h-8" disabled={criar.isPending}>
-          Criar subtarefa
-        </Button>
-      </div>
-      <ErroPerto texto={mensagemDoErro(criar.error)} />
-    </form>
   );
 }
