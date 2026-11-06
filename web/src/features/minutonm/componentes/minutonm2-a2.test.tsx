@@ -92,6 +92,7 @@ function capturarPedido(extra: Parameters<typeof servidor.use> = []) {
     ...extra,
     http.get("*/v1/contatos/:id/documentos-minuta", () => HttpResponse.json(vazio)),
     http.get("*/v1/modelos-peca", () => HttpResponse.json(vazio)),
+    http.get("*/v1/perfis-escrita", () => HttpResponse.json(vazio)),
     http.get("*/v1/minutas/:id", () => HttpResponse.json(minuta({ estado: "gerando" }))),
     http.post("*/v1/minutas", async ({ request }) => {
       const recebido = await request.json();

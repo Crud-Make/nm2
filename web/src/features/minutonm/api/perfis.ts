@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
-import { exigir } from "@/api/erro";
+import { ErroDaApi, exigir } from "@/api/erro";
 import type { components } from "@/api/esquema";
 
 import { chaves } from "./chaves";
@@ -39,7 +39,7 @@ export function useSalvarPerfil() {
         "editar perfil",
       );
     },
-    onSuccess: invalidar,
+    onSettled: invalidar,
   });
 }
 
@@ -52,7 +52,7 @@ export function useApagarPerfil() {
       });
       if (!response.ok) throw new ErroComDetalhe(response.status, undefined, "apagar perfil");
     },
-    onSuccess: invalidar,
+    onSettled: invalidar,
   });
 }
 
@@ -66,3 +66,7 @@ export function useProporPerfil() {
       ),
   });
 }
+
+// 404 do POST /v1/minutas com title "perfil nao encontrado": o perfil escolhido foi apagado
+export const perfilSumiu = (erro: unknown): boolean =>
+  erro instanceof ErroDaApi && erro.status === 404 && erro.titulo === "perfil nao encontrado";

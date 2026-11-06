@@ -59,6 +59,7 @@ describe("PedirMinuta", () => {
     servidor.use(
       http.get("*/v1/contatos/:id/documentos-minuta", () => HttpResponse.json(vazio)),
       http.get("*/v1/modelos-peca", () => HttpResponse.json(vazio)),
+      http.get("*/v1/perfis-escrita", () => HttpResponse.json(vazio)),
       http.post("*/v1/minutas", () =>
         HttpResponse.json(minuta({ id, estado: "gerando" }), { status: 202 }),
       ),
