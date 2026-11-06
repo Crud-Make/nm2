@@ -157,9 +157,10 @@ jobs:
           restore-keys: |
             go-test-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-
             go-test-servidor-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-
-      # Extração do MinutoNM (decisão 011) e áudio/vídeo (decisão 008, spec 056-C2): PDF, OCR e ffmpeg rodam aqui, nunca pulados.
-      - name: poppler, tesseract e ffmpeg
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-por ffmpeg
+      # Extração do MinutoNM (decisão 011), áudio/vídeo (decisão 008, spec 056-C2) e PDF no servidor (decisão 023): PDF, OCR,
+      # ffmpeg e LibreOffice rodam aqui, nunca pulados.
+      - name: poppler, tesseract, ffmpeg e LibreOffice
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-por ffmpeg libreoffice-writer-nogui fonts-liberation
       # No PR, pacote sem mudança reaproveita o resultado do go test; na main roda tudo de novo (-count=1).
       - name: go test -race (Postgres de verdade)
         run: go test -race ${{ github.event_name == 'push' && '-count=1' || '' }} ./...
