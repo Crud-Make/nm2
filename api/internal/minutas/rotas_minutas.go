@@ -29,6 +29,7 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 	return append([]rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/minutas", Handler: proteger(120, m.listarHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/minutas", Handler: limitarCorpo(corpoMaxPedir, proteger(10, m.pedirHTTP))},
+		{Metodo: http.MethodGet, Caminho: "/v1/minutas/painel", Handler: proteger(60, m.verPainelHTTP)},
 		{Metodo: http.MethodGet, Caminho: "/v1/minutas/{id}", Handler: proteger(120, m.verHTTP)},
 		{Metodo: http.MethodDelete, Caminho: "/v1/minutas/{id}", Handler: proteger(30, m.apagarHTTP)},
 		{Metodo: http.MethodPut, Caminho: "/v1/minutas/{id}/conteudo", Handler: limitarCorpo(corpoMaxSalvar, proteger(30, m.salvarHTTP))},
