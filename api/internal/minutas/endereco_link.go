@@ -16,10 +16,13 @@ var errIPProibido = errors.New("endereço aponta para a rede interna")
 // errPortaProibida: só 80 e 443, inclusive depois de redirecionamento.
 var errPortaProibida = errors.New("porta não permitida")
 
-// faixasProibidas completa o que o netip não classifica: CGNAT (inclui a tailnet), benchmark, NAT64, 6to4, Teredo e 0.0.0.0/8;
+// faixasProibidas completa o que o netip não classifica: CGNAT (inclui a tailnet), benchmark, IPv4 compatível (::/96),
+// descarte (100::/64), NAT64, 6to4, Teredo e 0.0.0.0/8;
 // os túneis IPv6 embutem um IPv4 qualquer, inclusive interno.
 var faixasProibidas = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("::/96"),
+	netip.MustParsePrefix("100::/64"),
 	netip.MustParsePrefix("100.64.0.0/10"),
 	netip.MustParsePrefix("192.0.0.0/24"),
 	netip.MustParsePrefix("198.18.0.0/15"),

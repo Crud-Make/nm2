@@ -88,13 +88,16 @@ func (a *Arquivos) tirarEstilo(w http.ResponseWriter, r *http.Request) {
 // do mesmo advogado devolve a peça que já existe.
 func (a *Arquivos) guardarEstilo(ctx context.Context, fila *river.Client[pgx.Tx], p db.CriarPecaEstiloParams, t temporario) (db.ArquivoMinuta, error) {
 	var arq db.ArquivoMinuta
+	var fixado bool
 	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		var err error
 		if arq, err = db.New(tx).CriarPecaEstilo(ctx, p); err != nil {
 			return fmt.Errorf("gravar peça de estilo: %w", err)
 		}
-		return a.fixarEEnfileirar(ctx, tx, fila, arq, t)
+		fixado, err = a.fixarEEnfileirar(ctx, tx, fila, arq, t)
+		return err
 	})
+	a.desfazerFixado(ctx, fixado, arq, err)
 	a.disco.descartar(t) // depois do fixar já não existe; no repetido ou na falha, sobra e sai aqui
 	return arq, err
 }
