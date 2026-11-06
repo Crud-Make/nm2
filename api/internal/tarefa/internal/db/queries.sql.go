@@ -395,7 +395,7 @@ func (q *Queries) AplicarMapaStatus(ctx context.Context, arg AplicarMapaStatusPa
 }
 
 const atividadeDaTarefa = `-- name: AtividadeDaTarefa :many
-SELECT x.tipo, x.id, x.em, x.autor_id, a.nome AS autor_nome, x.texto, x.pai_id, x.mencionados, x.atribuido_a,
+SELECT x.tipo, x.id, x.em, x.autor_id, a.nome AS autor_nome, coalesce(x.texto, '')::text AS texto, x.pai_id, x.mencionados, x.atribuido_a,
        x.resolvido_em, x.resolvido_por, x.editado_em, x.campo, x.antes, x.depois, x.fonte
 FROM (
     SELECT 'comentario'::text AS tipo, c.id, c.criado_em AS em, c.autor_id, c.texto, c.pai_id, c.mencionados,
@@ -444,7 +444,7 @@ type AtividadeDaTarefaRow struct {
 }
 
 // Comentários e histórico juntos, do mais novo para o mais velho; filtro tudo|comentarios|historico. Cursor: o (em,
-// id) da última linha da página anterior (antes_em nulo = primeira página).
+// id) da última linha da página anterior (antes_em nulo = primeira página). No histórico, texto vem vazio.
 func (q *Queries) AtividadeDaTarefa(ctx context.Context, arg AtividadeDaTarefaParams) ([]AtividadeDaTarefaRow, error) {
 	rows, err := q.db.Query(ctx, atividadeDaTarefa,
 		arg.TenantID,
