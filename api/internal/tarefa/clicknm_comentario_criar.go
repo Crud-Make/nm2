@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -166,5 +167,77 @@ func recusaDoCampo(titulo, campo string) error {
 
 func textoComentarioValido(s string) bool {
 	n := utf8.RuneCountInString(s)
-	return n >= 1 && n <= textoComentarioMax && !temNUL(s)
+	return strings.TrimSpace(s) != "" && n >= 1 && n <= textoComentarioMax && !temNUL(s)
+}
+
+type corpoComentario struct {
+	Texto       *string  `json:"texto"`
+	PaiID       *string  `json:"paiId"`
+	Mencionados []string `json:"mencionados"`
+	AtribuidoA  *string  `json:"atribuidoA"`
+	AnexoIDs    []string `json:"anexoIds"`
+}
+
+// novo confere o formato do corpo (400) e o texto (422).
+func (c corpoComentario) novo() (NovoComentario, int) {
+	var n NovoComentario
+	var ok1, ok2 bool
+	n.Mencionados, ok1 = uuidsUnicos(c.Mencionados, mencionadosMax)
+	n.AnexoIDs, ok2 = uuidsUnicos(c.AnexoIDs, anexosPorComentario)
+	if c.Texto == nil || !ok1 || !ok2 || !uuidOpcional(c.PaiID, &n.PaiID) || !uuidOpcional(c.AtribuidoA, &n.AtribuidoA) {
+		return n, http.StatusBadRequest
+	}
+	if n.Texto = *c.Texto; !textoComentarioValido(n.Texto) {
+		return n, http.StatusUnprocessableEntity
+	}
+	return n, 0
+}
+
+// uuidsUnicos lê a lista de ids (uniqueItems e maxItems do contrato); ausente é lista vazia.
+func uuidsUnicos(ss []string, maximo int) ([]pgtype.UUID, bool) {
+	if len(ss) > maximo {
+		return nil, false
+	}
+	ids := make([]pgtype.UUID, 0, len(ss))
+	vistos := map[pgtype.UUID]bool{}
+	for _, s := range ss {
+		var id pgtype.UUID
+		if id.Scan(s) != nil || vistos[id] {
+			return nil, false
+		}
+		vistos[id] = true
+		ids = append(ids, id)
+	}
+	return ids, true
+}
+
+func criarComentarioHTTP(b Transacional, d Donos) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := tarefaVisivelDoCaminho(w, r, b)
+		if !ok {
+			return
+		}
+		chave, ok := chaveValidaOuRecusa(w, r)
+		if !ok {
+			return
+		}
+		var c corpoComentario
+		if err := lerCorpo(r, &c); err != nil {
+			recusarCorpo(w, err)
+			return
+		}
+		n, status := c.novo()
+		if status != 0 {
+			sessao.Problema(w, status, "Comentário deve ter de 1 a 10000 caracteres")
+			return
+		}
+		n.Chave = chave
+		quem, _ := sessao.Ler(r.Context())
+		com, err := CriarComentario(r.Context(), b, d, quem, id, n)
+		if err != nil {
+			falharConversa(w, r, "criar comentário", err)
+			return
+		}
+		responder(w, http.StatusCreated, com)
+	}
 }
