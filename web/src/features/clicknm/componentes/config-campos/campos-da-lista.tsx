@@ -2,12 +2,8 @@ import { useState } from "react";
 
 import { Button } from "@/ui/button";
 
-import {
-  useCamposDaListaConfig,
-  useCamposDoEscritorio,
-  useEscritasDeCampo,
-  type CampoEmVigor,
-} from "../../api/campos";
+import { useCamposDaLista } from "../../api/campos-valores";
+import { useCamposDoEscritorio, useEscritasDeCampo, type CampoEmVigor } from "../../api/campos";
 import type { Espaco, Lista } from "../../api/tipos";
 import { CabecalhoDoCadastro, ListaDoCadastro } from "../cadastros/partes-do-cadastro";
 import { ErroPerto, mensagemDoErro } from "../erro-perto";
@@ -22,7 +18,7 @@ interface Props {
 
 // os campos em vigor na lista, com a origem; só o acrescentado sai desta lista
 export function CamposDaLista(p: Props) {
-  const emVigor = useCamposDaListaConfig(p.lista.id);
+  const emVigor = useCamposDaLista(p.lista.id);
   const escritas = useEscritasDeCampo();
   const erro = escritas.acrescentar.error ?? escritas.tirar.error;
   return (

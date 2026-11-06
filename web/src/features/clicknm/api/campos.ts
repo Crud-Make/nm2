@@ -32,18 +32,6 @@ export function useCamposDoEscritorio(apagados: boolean) {
   });
 }
 
-export function useCamposDaListaConfig(listaId: string) {
-  return useQuery({
-    queryKey: chaves.camposDaLista(listaId),
-    queryFn: async () => {
-      const r = await cliente.GET("/v1/clicknm/listas/{id}/campos", {
-        params: { path: { id: listaId } },
-      });
-      return exigir(r, "ver os campos da lista").itens;
-    },
-  });
-}
-
 // o 422 da configuração diz o motivo no detail (a fórmula inválida, a opção desconhecida)
 function comMotivo<T>(r: { data?: T; error?: unknown; response: Response }, operacao: string): T {
   const e = r.error;
