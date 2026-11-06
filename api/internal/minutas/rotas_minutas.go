@@ -35,6 +35,8 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/minutas/{id}/versoes", Handler: proteger(120, m.listarVersoesHTTP)},
 		{Metodo: http.MethodGet, Caminho: "/v1/minutas/{id}/versoes/{numero}", Handler: proteger(120, m.verVersaoHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/minutas/{id}/tentar-de-novo", Handler: proteger(30, m.tentarDeNovoHTTP)},
+		{Metodo: http.MethodGet, Caminho: "/v1/minutas/{id}/conversa", Handler: proteger(120, m.verConversaHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/minutas/{id}/conversa", Handler: limitarCorpo(corpoMaxMensagem, proteger(30, m.enviarMensagemHTTP))},
 		{Metodo: http.MethodGet, Caminho: "/v1/minutas/{id}/roteiro", Handler: proteger(120, m.verRoteiroHTTP)},
 		{Metodo: http.MethodPut, Caminho: "/v1/minutas/{id}/roteiro", Handler: limitarCorpo(corpoMaxRoteiro, proteger(30, m.editarRoteiroHTTP))},
 		{Metodo: http.MethodPost, Caminho: "/v1/minutas/{id}/roteiro/aprovar", Handler: limitarCorpo(corpoMaxAprovar, proteger(30, m.aprovarRoteiroHTTP))},
@@ -49,6 +51,12 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodPost, Caminho: "/v1/habilidades", Handler: limitarCorpo(corpoMaxPedir, proteger(30, m.criarHabilidadeHTTP))},
 		{Metodo: http.MethodPut, Caminho: "/v1/habilidades/{id}", Handler: limitarCorpo(corpoMaxPedir, proteger(30, m.editarHabilidadeHTTP))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/habilidades/{id}", Handler: proteger(30, m.desativarHabilidadeHTTP)},
+		{Metodo: http.MethodGet, Caminho: "/v1/perfis-escrita", Handler: proteger(120, m.listarPerfisHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/perfis-escrita", Handler: limitarCorpo(corpoMaxPerfil, proteger(30, m.criarPerfilHTTP))},
+		{Metodo: http.MethodPost, Caminho: "/v1/perfis-escrita/assistente", Handler: limitarCorpo(corpoMaxAssistente, proteger(5, m.proporPerfilHTTP))},
+		{Metodo: http.MethodGet, Caminho: "/v1/perfis-escrita/{id}", Handler: proteger(120, m.verPerfilHTTP)},
+		{Metodo: http.MethodPut, Caminho: "/v1/perfis-escrita/{id}", Handler: limitarCorpo(corpoMaxPerfil, proteger(30, m.editarPerfilHTTP))},
+		{Metodo: http.MethodDelete, Caminho: "/v1/perfis-escrita/{id}", Handler: proteger(30, m.apagarPerfilHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/lotes", Handler: limitarCorpo(corpoMaxPedir, proteger(5, m.pedirLoteHTTP))},
 		{Metodo: http.MethodGet, Caminho: "/v1/lotes/{id}", Handler: proteger(120, m.verLoteHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/lotes/{id}/aprovar-molde", Handler: proteger(30, m.aprovarMoldeHTTP)},
@@ -112,6 +120,10 @@ func responderErro(w http.ResponseWriter, r *http.Request, onde string, err erro
 		sessao.Problema(w, http.StatusNotFound, "minuta nao encontrada")
 	case errors.Is(err, ErrVersaoVelha):
 		sessao.Problema(w, http.StatusConflict, "a minuta mudou desde a versao base")
+	case errors.Is(err, ErrSemDocumento):
+		sessao.Problema(w, http.StatusConflict, "conversa nao tem documento")
+	case errors.Is(err, ErrRespondendo):
+		sessao.Problema(w, http.StatusConflict, "a resposta anterior ainda esta sendo escrita")
 	case errors.Is(err, ErrEstado):
 		sessao.Problema(w, http.StatusConflict, "o estado da minuta nao permite")
 	default:

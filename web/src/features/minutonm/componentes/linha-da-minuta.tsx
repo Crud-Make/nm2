@@ -2,12 +2,19 @@ import { useState } from "react";
 
 import { Button } from "@/ui/button";
 
-import { useDescartarMinuta, useTentarDeNovo, type Minuta } from "../api/minutas";
-import { formatarCusto, formatarDataHora } from "../formatacao";
+import { useDescartarMinuta, useTentarDeNovo, type Minuta, type Modo } from "../api/minutas";
+import { formatarCusto, formatarDataHora, modoDe } from "../formatacao";
 import { ApagarMinuta } from "./apagar-minuta";
 import { DetalheDaGeracao } from "./detalhe-da-geracao";
 import { EstadoDaMinuta } from "./estado-da-minuta";
 import { MarcaSigilosa } from "./marca-sigilosa";
+import { MarcaDoModo, VeioDe } from "./modo-da-minuta";
+
+const ABRIR: Record<Modo, string> = {
+  minuta: "Abrir minuta",
+  chat: "Abrir conversa",
+  analise: "Abrir análise",
+};
 
 export const COLUNAS =
   "grid gap-x-6 gap-y-1 md:grid-cols-[minmax(0,1fr)_minmax(0,12rem)_9rem_6rem_11rem] md:items-center";
@@ -36,7 +43,9 @@ export function LinhaDaMinuta({ minuta, mostrarCliente, aoAbrir, aoAbrirLote }: 
           ) : (
             <p className="truncate font-medium">{minuta.titulo}</p>
           )}
+          <MarcaDoModo minuta={minuta} />
           {minuta.sigilosa === true && <MarcaSigilosa />}
+          {minuta.origemId !== undefined && <VeioDe origemId={minuta.origemId} />}
           {mostrarCliente && minuta.contatoNome !== undefined && (
             <p className="truncate text-sm text-muted-foreground">{minuta.contatoNome}</p>
           )}
@@ -68,7 +77,7 @@ function AcoesDaMinuta({ minuta, aoAbrir, aoAbrirLote }: Omit<Props, "mostrarCli
       )}
       {(minuta.estado === "pronta" || minuta.estado === "aguardando_roteiro") && (
         <Button variante="contorno" className="h-8" onClick={() => aoAbrir(minuta.id)}>
-          {minuta.estado === "pronta" ? "Abrir minuta" : "Ver roteiro"}
+          {minuta.estado === "pronta" ? ABRIR[modoDe(minuta)] : "Ver roteiro"}
         </Button>
       )}
       {minuta.estado === "falhou" && (

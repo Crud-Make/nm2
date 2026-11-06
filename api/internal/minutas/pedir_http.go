@@ -20,6 +20,9 @@ type corpoPedido struct {
 	Esforco           string   `json:"esforco"`
 	Tamanho           string   `json:"tamanho"`
 	Planejamento      string   `json:"planejamento"`
+	Modo              string   `json:"modo"`
+	OrigemID          string   `json:"origemId"`
+	PerfilID          string   `json:"perfilId"`
 }
 
 func (m *Modulo) pedirHTTP(w http.ResponseWriter, r *http.Request) {
@@ -29,6 +32,7 @@ func (m *Modulo) pedirHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	id := identidade(r)
 	p, ok := c.pedido(id.TenantID, id.UsuarioID)
+	p.Admin = id.Papel == sessao.Admin
 	if !ok {
 		sessao.Problema(w, http.StatusBadRequest, "pedido invalido")
 		return
@@ -41,7 +45,11 @@ func (m *Modulo) pedirHTTP(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrDocumentoSumiu):
 		problemaComDetalhe(w, http.StatusUnprocessableEntity, "documento nao existe", "documento não existe mais")
 	case errors.Is(err, ErrPedidoInvalido):
-		sessao.Problema(w, http.StatusUnprocessableEntity, "titulo, instrucao ou documentos fora do limite")
+		sessao.Problema(w, http.StatusUnprocessableEntity, "titulo, instrucao, documentos, modo ou perfil fora do limite")
+	case errors.Is(err, ErrPerfilNaoEncontrado):
+		sessao.Problema(w, http.StatusNotFound, "perfil nao encontrado")
+	case errors.Is(err, ErrOrigemInvalida):
+		sessao.Problema(w, http.StatusUnprocessableEntity, "origem precisa ser chat ou analise do mesmo cliente")
 	case err != nil:
 		responderErro(w, r, "pedir minuta", err)
 	default:
@@ -52,11 +60,12 @@ func (m *Modulo) pedirHTTP(w http.ResponseWriter, r *http.Request) {
 // pedido converte os ids do corpo; id malformado é 400.
 func (c corpoPedido) pedido(tenant, usuario pgtype.UUID) (Pedido, bool) {
 	p := Pedido{TenantID: tenant, CriadaPor: usuario, Titulo: c.Titulo, Instrucao: c.Instrucao, DocumentoIDs: []pgtype.UUID{},
-		Sigilosa: c.Sigilosa, Esforco: c.Esforco, Tamanho: c.Tamanho, Planejamento: c.Planejamento}
+		Sigilosa: c.Sigilosa, Esforco: c.Esforco, Tamanho: c.Tamanho, Planejamento: c.Planejamento, Modo: c.Modo}
 	if p.ContatoID.Scan(c.ContatoID) != nil || p.Chave.Scan(c.ChaveIdempotencia) != nil {
 		return Pedido{}, false
 	}
-	if c.ModeloID != "" && p.ModeloID.Scan(c.ModeloID) != nil {
+	if (c.ModeloID != "" && p.ModeloID.Scan(c.ModeloID) != nil) || (c.OrigemID != "" && p.OrigemID.Scan(c.OrigemID) != nil) ||
+		(c.PerfilID != "" && p.PerfilID.Scan(c.PerfilID) != nil) {
 		return Pedido{}, false
 	}
 	for _, s := range c.DocumentoIDs {

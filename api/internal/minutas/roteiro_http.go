@@ -86,7 +86,7 @@ func (m *Modulo) minutaVisivel(w http.ResponseWriter, r *http.Request) (pgtype.U
 	if !ok {
 		return id, false
 	}
-	if _, err := m.acharPara(r.Context(), quemDe(r), id); err != nil {
+	if _, err := m.acharDocumento(r.Context(), quemDe(r), id); err != nil {
 		responderErro(w, r, "achar minuta do roteiro", err)
 		return id, false
 	}

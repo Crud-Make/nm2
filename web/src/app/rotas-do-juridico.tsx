@@ -27,17 +27,22 @@ const processos = createRoute({
   },
 });
 
-// ?contato=<id> abre a aba do cliente; sem ele, a tela do escritório
+const textoDaBusca = (valor: unknown) =>
+  typeof valor === "string" && valor !== "" ? valor : undefined;
+
+// ?contato=<id> abre a aba do cliente; sem ele, a tela do escritório.
+// ?origem=<id> abre o pedido com a conversa ou análise de onde a minuta sai (spec 056, item 6)
 const minutonm = createRoute({
   getParentRoute: () => autenticada,
   path: "/minutonm",
-  validateSearch: (busca: Record<string, unknown>): { contato?: string } => ({
-    contato: typeof busca.contato === "string" && busca.contato !== "" ? busca.contato : undefined,
+  validateSearch: (busca: Record<string, unknown>): { contato?: string; origem?: string } => ({
+    contato: textoDaBusca(busca.contato),
+    origem: textoDaBusca(busca.origem),
   }),
   component: function RotaMinutoNM() {
-    const { contato } = minutonm.useSearch();
+    const { contato, origem } = minutonm.useSearch();
     const { usuario } = minutonm.useRouteContext();
-    return <PaginaDoMinutoNM contato={contato} admin={usuario.papel === "admin"} />;
+    return <PaginaDoMinutoNM contato={contato} origem={origem} admin={usuario.papel === "admin"} />;
   },
 });
 
