@@ -1327,6 +1327,7 @@ FROM um
 JOIN campos c ON c.tenant_id = $1 AND c.id = um.campo_id
 WHERE c.apagado_em IS NULL
 ORDER BY um.nivel, um.ordem NULLS LAST, c.criado_em, c.id
+LIMIT 500
 `
 
 type CamposEmVigorDaListaParams struct {
@@ -3587,6 +3588,7 @@ LEFT JOIN pastas p ON p.tenant_id = c.tenant_id AND p.id = c.pasta_id
 LEFT JOIN listas l ON l.tenant_id = c.tenant_id AND l.id = c.lista_id
 WHERE c.tenant_id = $1 AND (c.apagado_em IS NOT NULL) = $2::boolean
 ORDER BY lower(c.nome), c.id
+LIMIT 1000
 `
 
 type ListarCamposParams struct {
