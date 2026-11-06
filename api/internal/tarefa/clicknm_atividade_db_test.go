@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
@@ -32,6 +33,20 @@ func TestAtividadePaginaSemCortarOInstante(t *testing.T) {
 	if _, err := CriarComentario(ctx, pool, d, c.quem(), tarefa, NovoComentario{Texto: "O mais novo"}); err != nil {
 		t.Fatal(err)
 	}
+	vistos := percorrerAtividade(t, pool, d, c, tarefa)
+	if len(vistos) != 56 {
+		t.Fatalf("viu %d itens, quer 56 (1 comentário e 55 mudanças)", len(vistos))
+	}
+	p, err := Atividade(ctx, pool, d, c.quem(), tarefa, "comentarios", pgtype.Timestamptz{})
+	if err != nil || len(p.Itens) != 1 || p.TemMais {
+		t.Fatalf("filtro comentarios = %d %v", len(p.Itens), err)
+	}
+}
+
+// percorrerAtividade lê todas as páginas pelo cursor e falha se um item vier repetido.
+func percorrerAtividade(t *testing.T, pool *pgxpool.Pool, d Donos, c clicknm, tarefa pgtype.UUID) map[string]bool {
+	t.Helper()
+	ctx := t.Context()
 	vistos := map[string]bool{}
 	var antes pgtype.Timestamptz
 	for pagina := 1; ; pagina++ {
@@ -57,11 +72,5 @@ func TestAtividadePaginaSemCortarOInstante(t *testing.T) {
 		}
 		antes = pgtype.Timestamptz{Time: p.Itens[len(p.Itens)-1].Em, Valid: true}
 	}
-	if len(vistos) != 56 {
-		t.Fatalf("viu %d itens, quer 56 (1 comentário e 55 mudanças)", len(vistos))
-	}
-	p, err := Atividade(ctx, pool, d, c.quem(), tarefa, "comentarios", pgtype.Timestamptz{})
-	if err != nil || len(p.Itens) != 1 || p.TemMais {
-		t.Fatalf("filtro comentarios = %d %v", len(p.Itens), err)
-	}
+	return vistos
 }

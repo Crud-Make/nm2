@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -15,13 +16,40 @@ import (
 // Spec 055-B, item 16, contra o Postgres: tipo pelos bytes, chave repetida, anexo no comentário, só quem enviou
 // (ou o gestor) apaga, e o comentário apagado leva os anexos.
 
-func TestAnexoEnviarLigarEApagar(t *testing.T) {
-	pool := testebanco.Pool(t)
-	ctx := t.Context()
+func midiaDeTeste(t *testing.T, pool *pgxpool.Pool) *midia.Modulo {
+	t.Helper()
 	arq, err := midia.New(pool, midia.Config{Dir: t.TempDir(), ChaveURL: []byte("chave-de-teste-da-midia-32-bytes"), URLPublica: "http://teste"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	return arq
+}
+
+func TestAnexoSoQuemEnviouOuGestorApaga(t *testing.T) {
+	pool := testebanco.Pool(t)
+	ctx := t.Context()
+	arq := midiaDeTeste(t, pool)
+	c := novoClickNM(t, pool)
+	tarefa := naEntrada(t, pool, c, db.CriarTarefaParams{})
+	bia := atendenteNovo(t, pool, c.escritorio)
+	solto, err := EnviarAnexo(ctx, pool, arq, bia, tarefa, NovoAnexo{Nome: "nota.txt", Dados: []byte("texto simples")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outra := atendenteNovo(t, pool, c.escritorio)
+	if err := ApagarAnexo(ctx, pool, arq, outra, uuidDe(t, solto.ID)); !errors.Is(err, ErrSemPermissaoAnexo) {
+		t.Fatalf("quem não enviou apagou: %v", err)
+	}
+	gestor := sessao.Identidade{TenantID: c.tenant, UsuarioID: outra.UsuarioID, Papel: sessao.Gestor}
+	if err := ApagarAnexo(ctx, pool, arq, gestor, uuidDe(t, solto.ID)); err != nil {
+		t.Fatalf("o gestor apaga: %v", err)
+	}
+}
+
+func TestAnexoEnviarLigarEApagar(t *testing.T) {
+	pool := testebanco.Pool(t)
+	ctx := t.Context()
+	arq := midiaDeTeste(t, pool)
 	c := novoClickNM(t, pool)
 	d := equipeDoPool(pool)
 	tarefa := naEntrada(t, pool, c, db.CriarTarefaParams{})
@@ -45,18 +73,6 @@ func TestAnexoEnviarLigarEApagar(t *testing.T) {
 	_, err = CriarComentario(ctx, pool, d, bia, tarefa, NovoComentario{Texto: "De novo", AnexoIDs: []pgtype.UUID{uuidDe(t, a1.ID)}})
 	if campoDoDetalhe(err) != "anexoIds" {
 		t.Fatalf("anexo já ligado a outro comentário é 422 anexoIds: %v", err)
-	}
-	solto, err := EnviarAnexo(ctx, pool, arq, bia, tarefa, NovoAnexo{Nome: "nota.txt", Dados: []byte("texto simples")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	outra := atendenteNovo(t, pool, c.escritorio)
-	if err := ApagarAnexo(ctx, pool, arq, outra, uuidDe(t, solto.ID)); !errors.Is(err, ErrSemPermissaoAnexo) {
-		t.Fatalf("quem não enviou apagou: %v", err)
-	}
-	gestor := sessao.Identidade{TenantID: c.tenant, UsuarioID: outra.UsuarioID, Papel: sessao.Gestor}
-	if err := ApagarAnexo(ctx, pool, arq, gestor, uuidDe(t, solto.ID)); err != nil {
-		t.Fatalf("o gestor apaga: %v", err)
 	}
 	if err := ApagarComentario(ctx, pool, arq, bia, uuidDe(t, com.ID)); err != nil {
 		t.Fatal(err)
