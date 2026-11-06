@@ -23,13 +23,13 @@ type Dependencia struct {
 
 // LigarDependencia grava a dependência com a árvore e a tarefa que espera travadas, para o ciclo ser conferido sem
 // corrida (ciclo = 422 no campo do corpo); repetir não duplica. Cada ponta ganha a linha de histórico dela.
-func LigarDependencia(ctx context.Context, b Transacional, quem sessao.Identidade, tarefa pgtype.UUID, dep Dependencia) (TarefaCompleta, error) {
+func LigarDependencia(ctx context.Context, b Transacional, quem sessao.Identidade, tarefa pgtype.UUID, dep Dependencia) (Ficha, error) {
 	outra := dep.EsperaPor
 	if outra == tarefa {
 		outra = dep.Espera
 	}
 	if _, err := outraVisivel(ctx, b, quem, outra, dep.Campo); err != nil {
-		return TarefaCompleta{}, err
+		return Ficha{}, err
 	}
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -56,7 +56,7 @@ func LigarDependencia(ctx context.Context, b Transacional, quem sessao.Identidad
 		return historicoDaDependencia(ctx, tx, quem, dep, true)
 	})
 	if err != nil {
-		return TarefaCompleta{}, err
+		return Ficha{}, err
 	}
 	return VerTarefaCompleta(ctx, b, quem, tarefa)
 }
