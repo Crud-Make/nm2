@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+
 import { Label } from "@/ui/label";
 
 import { usePerfis } from "../api/perfis";
@@ -11,6 +13,11 @@ export function EscolhaDoPerfil({
   aoMudar: (id: string) => void;
 }) {
   const perfis = usePerfis();
+  // perfil apagado (aqui ou em outra aba) some da lista: a escolha volta a "Sem perfil"
+  const sumiu = perfis.isSuccess && valor !== "" && !perfis.data.some((p) => p.id === valor);
+  useEffect(() => {
+    if (sumiu) aoMudar("");
+  }, [sumiu, aoMudar]);
   return (
     <div className="space-y-1">
       <Label htmlFor="perfil-da-minuta">Perfil</Label>
