@@ -449,7 +449,8 @@ migration; CHECKs `NOT VALID` + `VALIDATE`. Mesma unicidade de hoje (`sha256` do
 - **Texto colado:** `titulo` e `texto` (1 a 600 mil caracteres, o teto de hoje; só espaços ou byte nulo → 422) viram um
   documento do processo `origem = texto`, estado `pronto` na hora, guardado como `text/plain; charset=utf-8` em disco
   como os outros arquivos; sigilo e tarja como o PDF (019). O mesmo texto de novo no mesmo contato (sha256) devolve o
-  mesmo documento; a mesma `chaveIdempotencia` também.
+  mesmo documento. A repetição é pelo conteúdo (sha256), como no PDF: a `chaveIdempotencia` é exigida, mas não é
+  guardada; reenviar o mesmo conteúdo com a mesma chave devolve o mesmo documento (QA, 05/11/2026).
 - **Link** (síncrono, até 15 s no total): só `http`/`https`, sem usuário na URL, porta 80/443 ou a do esquema; o host
   resolvido e **cada conexão** (inclusive depois de redirecionamento, até 5) barram loopback, privado, link-local,
   CGNAT e o resto da lista do `captacao/webhook/endereco.go` (mesma regra, checada no `Dialer.Control` para não cair em
