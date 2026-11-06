@@ -10,7 +10,13 @@ import { useChaveDoPedido } from "./chave-do-pedido";
 import { FormularioDeOrigem } from "./formulario-de-origem";
 
 const LIMITE_TEXTO = 600_000;
+const LIMITE_TITULO = 160;
 const numero = new Intl.NumberFormat("pt-BR");
+
+// conta e corta por caractere (code point), como o servidor, e não por unidade UTF-16
+const caracteres = (valor: string): number => [...valor].length;
+const cortar = (valor: string, limite: number): string =>
+  caracteres(valor) > limite ? [...valor].slice(0, limite).join("") : valor;
 const AREA =
   "w-full rounded-lg border border-input bg-card px-3 py-2 text-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none";
 
@@ -49,9 +55,8 @@ export function ColarTexto({ contatoId, aoTerminar }: Props) {
         <Label htmlFor="texto-titulo">Título</Label>
         <Input
           id="texto-titulo"
-          maxLength={160}
           value={titulo}
-          onChange={(e) => setTitulo(e.target.value)}
+          onChange={(e) => setTitulo(cortar(e.target.value, LIMITE_TITULO))}
         />
       </div>
       <CampoDoTexto texto={texto} aoMudar={setTexto} />
@@ -66,13 +71,12 @@ function CampoDoTexto({ texto, aoMudar }: { texto: string; aoMudar: (texto: stri
       <textarea
         id="texto-colado"
         rows={8}
-        maxLength={LIMITE_TEXTO}
         className={AREA}
         value={texto}
-        onChange={(e) => aoMudar(e.target.value)}
+        onChange={(e) => aoMudar(cortar(e.target.value, LIMITE_TEXTO))}
       />
       <p className="text-right text-xs text-muted-foreground tabular-nums">
-        {numero.format(texto.length)} de {numero.format(LIMITE_TEXTO)} caracteres
+        {numero.format(caracteres(texto))} de {numero.format(LIMITE_TEXTO)} caracteres
       </p>
     </div>
   );

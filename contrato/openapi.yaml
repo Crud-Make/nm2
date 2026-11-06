@@ -8299,7 +8299,7 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422":
-          description: "Texto vazio só de espaços, ou com byte nulo"
+          description: "Título vazio ou acima de 160; texto vazio, só de espaços, com byte nulo ou acima de 600 mil caracteres"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }

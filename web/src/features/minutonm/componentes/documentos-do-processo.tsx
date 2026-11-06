@@ -174,7 +174,7 @@ function Identificacao({ documento }: { documento: DocumentoDoProcesso }) {
   );
 }
 
-// segredo de justiça: a minuta que usar este PDF esconde nomes de terceiros da IA
+// segredo de justiça: a minuta que usar este documento (PDF, texto ou link) esconde nomes de terceiros da IA
 function Sigiloso({ documento, contatoId }: PropsDaLinha) {
   const marcar = useMarcarSigilo(contatoId);
   return (

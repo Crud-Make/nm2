@@ -101,6 +101,17 @@ describe("Colar texto", () => {
     await waitFor(() => expect(corpos).toHaveLength(2));
     expect(corpos[1]?.chaveIdempotencia).toBe(corpos[0]?.chaveIdempotencia);
   });
+
+  it("conta e corta por caractere, não por unidade UTF-16", async () => {
+    servir([], "texto", () => HttpResponse.json(documento({}), { status: 201 }));
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Colar texto" }));
+    fireEvent.change(screen.getByLabelText("Texto"), { target: { value: "§𝄞😀" } });
+    expect(screen.getByText("3 de 600.000 caracteres")).toBeTruthy();
+    const titulo = screen.getByLabelText("Título");
+    fireEvent.change(titulo, { target: { value: "😀".repeat(161) } });
+    expect(titulo).toHaveProperty("value", "😀".repeat(160));
+  });
 });
 
 describe("Adicionar link", () => {
