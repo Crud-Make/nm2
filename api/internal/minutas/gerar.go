@@ -120,7 +120,7 @@ func (m *Modulo) concluir(ctx context.Context, tenant, minutaID pgtype.UUID, con
 		return anunciarPronta(ctx, tx, tenant, minutaID)
 	})
 	if err == nil && concluiu {
-		slog.InfoContext(ctx, string(EventoGerada), "tenant_id", tenant.String(), "minuta_id", minutaID.String(),
+		slog.InfoContext(ctx, "minuta.pronta", "tenant_id", tenant.String(), "minuta_id", minutaID.String(),
 			"modelo", uso.Modelo, "tokens_entrada", entrada, "tokens_saida", uso.Saida, "custo_centavos", uso.CustoCentavos)
 	}
 	return err

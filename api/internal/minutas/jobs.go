@@ -62,7 +62,9 @@ type ResponderArgs struct {
 func (ResponderArgs) Kind() string { return "minutas.responder" }
 
 // InsertOpts limita as tentativas como na geração.
-func (ResponderArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: tentativasGerar} }
+func (ResponderArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: tentativasGerar}
+}
 
 // Respondedor é o worker do job minutas.responder.
 type Respondedor struct {

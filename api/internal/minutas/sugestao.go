@@ -46,7 +46,7 @@ func (e ErrIAFora) Error() string { return "minutas: ia fora: " + e.Motivo }
 // Dado pessoal que sobra depois da tarja não sai: ErrDadoPessoalSobrou (422).
 func (m *Modulo) Sugerir(ctx context.Context, q Quem, id pgtype.UUID, trecho, acao string) (string, error) {
 	tenant := q.TenantID
-	mi, err := m.acharPara(ctx, q, id)
+	mi, err := m.acharDocumento(ctx, q, id)
 	if err != nil {
 		return "", err
 	}

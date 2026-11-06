@@ -15,13 +15,12 @@ import (
 
 // Papéis e estados das mensagens do chat (spec 056, item 6), como no contrato.
 const (
-	PapelUsuario     = "usuario"
-	PapelAssistente  = "assistente"
-	MensagemEnviada  = "enviada"
-	MensagemRespondendo  = "respondendo"
-	MensagemRespondida   = "respondida"
-	MensagemFalhou   = "falhou"
-	maxMensagensChat = 200
+	PapelUsuario        = "usuario"
+	MensagemEnviada     = "enviada"
+	MensagemRespondendo = "respondendo"
+	MensagemRespondida  = "respondida"
+	MensagemFalhou      = "falhou"
+	maxMensagensChat    = 200
 )
 
 // MensagemConversa é uma mensagem do chat como sai na API.

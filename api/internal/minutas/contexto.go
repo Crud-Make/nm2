@@ -33,11 +33,7 @@ type contextoGeracao struct {
 // montarContexto lê ficha, resumos, modelo (ou molde do lote), documentos e insumos, e anonimiza tudo antes de sair
 // do servidor (item 7). O molde do lote já chega sem os dados do cliente dele.
 func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGeracao, error) {
-	ficha, err := contato.LerFicha(ctx, m.pool, mi.TenantID, mi.ContatoID)
-	if err != nil {
-		return contextoGeracao{}, err
-	}
-	resumos, err := conversa.ResumosDoContato(ctx, m.pool, mi.TenantID, mi.ContatoID)
+	nome, hist, err := m.lerCliente(ctx, mi)
 	if err != nil {
 		return contextoGeracao{}, err
 	}
@@ -57,7 +53,7 @@ func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGera
 	if err != nil {
 		return contextoGeracao{}, err
 	}
-	b := brutos{caso: escreverCaso(mi, ficha.Nome, resumos, docs), estrutura: modelo.Texto, docs: docs, in: in,
+	b := brutos{caso: escreverCaso(mi, nome, hist, docs), estrutura: modelo.Texto, docs: docs, in: in,
 		origemEstrutura: "o modelo " + modelo.Nome}
 	if temMolde {
 		b.estrutura, b.origemEstrutura = mol, "o molde do lote"
@@ -65,7 +61,28 @@ func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGera
 	if len(b.caso)+len(b.estrutura) > maxCharsContexto {
 		return contextoGeracao{}, motivoFalha("O contexto passou do limite do modelo; escolha menos documentos.")
 	}
-	return b.tarjar(mi.Sigilosa, ficha.Nome)
+	return b.tarjar(mi.Sigilosa, nome)
+}
+
+// lerCliente devolve o nome do cliente e o histórico: os resumos das conversas e, na minuta que veio de um chat ou de
+// uma análise, a seção da origem (spec 056, item 6).
+func (m *Modulo) lerCliente(ctx context.Context, mi db.Minuta) (string, historico, error) {
+	ficha, err := contato.LerFicha(ctx, m.pool, mi.TenantID, mi.ContatoID)
+	if err != nil {
+		return "", historico{}, err
+	}
+	resumos, err := conversa.ResumosDoContato(ctx, m.pool, mi.TenantID, mi.ContatoID)
+	if err != nil {
+		return "", historico{}, err
+	}
+	origem, err := m.textoOrigem(ctx, mi)
+	return ficha.Nome, historico{resumos: resumos, origem: origem}, err
+}
+
+// historico é o que o caso já tem além do pedido e dos documentos, ainda com os dados reais.
+type historico struct {
+	resumos []string
+	origem  string
 }
 
 // brutos é o contexto ainda com os dados reais; origemEstrutura é como o motivo nomeia o modelo ou o molde.
@@ -105,11 +122,12 @@ func (b brutos) tarjar(sigilosa bool, nome string) (contextoGeracao, error) {
 }
 
 // escreverCaso é o pedido, o cliente, os resumos e os documentos, ainda com os dados reais.
-func escreverCaso(mi db.Minuta, nome string, resumos []string, docs []db.ListarTextosDocumentosRow) string {
+func escreverCaso(mi db.Minuta, nome string, h historico, docs []db.ListarTextosDocumentosRow) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Pedido\nTítulo: %s\nInstrução do advogado: %s\n", mi.Titulo, mi.Instrucao)
 	fmt.Fprintf(&b, "\n## Cliente\nNome: %s\n", nome)
-	secao(&b, "Resumo das conversas com o cliente", strings.Join(resumos, "\n\n"))
+	secao(&b, "Resumo das conversas com o cliente", strings.Join(h.resumos, "\n\n"))
+	b.WriteString(h.origem)
 	for i, d := range docs {
 		secao(&b, fmt.Sprintf("Documento %d do processo", i+1), d.Texto)
 	}

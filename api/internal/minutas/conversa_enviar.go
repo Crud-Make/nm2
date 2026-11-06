@@ -18,10 +18,10 @@ import (
 )
 
 const (
-	maxTextoMensagem   = 4000
-	corpoMaxMensagem   = 16 << 10
-	codigoViolaUnico   = "23505"
-	indiceRespondendo  = "uq_mensagens_conversa_minuta_respondendo"
+	maxTextoMensagem  = 4000
+	corpoMaxMensagem  = 16 << 10
+	codigoViolaUnico  = "23505"
+	indiceRespondendo = "uq_mensagens_conversa_minuta_respondendo"
 )
 
 var (
