@@ -74,6 +74,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 // ligarMinutas registra os jobs do MinutoNM: geração, extração, transcrição, revisão e a resposta do chat (spec 056);
 // a transcrição usa a chave da OpenAI da Central (decisão 018, spec 025) dentro do teto de gasto (spec 023).
 func ligarMinutas(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool, m modulos) {
+	m.minutas.LigarLegislacao(leitorArtigos(pool))
 	river.AddWorker(workers, minutas.NewGerador(m.minutas))
 	river.AddWorker(workers, minutas.NovoExtrator(m.arquivos))
 	// Sem Client.Timeout: o prazo é por parte, pelo contexto (transcricao.PrazoChamada).

@@ -3,7 +3,10 @@ package minutas
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
 // Spec 056-C3: pesquisa web só em minuta e análise fora do Molde; artigos fora do Molde e só do acervo.
@@ -43,5 +46,13 @@ func TestConferirArtigos_AcusaOQueFaltou(t *testing.T) {
 	var fora ArtigoForaDoAcervo
 	if !errors.As(err, &fora) || fora.Error() != "artigo fora do acervo: CC Art. 999" {
 		t.Errorf("erro = %v, quero artigo fora do acervo: CC Art. 999", err)
+	}
+}
+
+func TestPesquisaSomar_SemURLRepetidaECortada(t *testing.T) {
+	var w pesquisa
+	w.somar([]ia.Citacao{{URL: "https://a", Titulo: "A", Trecho: strings.Repeat("é", 200)}, {URL: "https://a", Titulo: "A2"}, {URL: ""}, {URL: "https://b", Titulo: "B"}})
+	if len(w.fontes) != 2 || w.fontes[1].URL != "https://b" || len([]rune(w.fontes[0].Trecho)) != maxTrechoFonte {
+		t.Errorf("fontes = %+v", w.fontes)
 	}
 }

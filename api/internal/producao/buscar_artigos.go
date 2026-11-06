@@ -56,3 +56,20 @@ func buscarArtigosHTTP(banco Banco) http.HandlerFunc {
 		responder(w, http.StatusOK, map[string]any{"itens": itens})
 	}
 }
+
+// LerArtigos devolve o texto dos pares (norma, número) pedidos, na ordem do pedido; o par que o acervo não tem não
+// volta. É a leitura que o MinutoNM usa para pôr a legislação no contexto (spec 056, item 18).
+func LerArtigos(ctx context.Context, banco Banco, normas, numeros []string) ([]ArtigoLegislacao, error) {
+	if len(normas) != len(numeros) {
+		return nil, fmt.Errorf("ler artigos: %d normas para %d números", len(normas), len(numeros))
+	}
+	linhas, err := db.New(banco).ArtigosEscolhidos(ctx, db.ArtigosEscolhidosParams{Normas: normas, Numeros: numeros})
+	if err != nil {
+		return nil, fmt.Errorf("ler artigos escolhidos: %w", err)
+	}
+	itens := make([]ArtigoLegislacao, 0, len(linhas))
+	for _, l := range linhas {
+		itens = append(itens, ArtigoLegislacao{Norma: l.Norma, Numero: l.Numero, Texto: l.Texto})
+	}
+	return itens, nil
+}

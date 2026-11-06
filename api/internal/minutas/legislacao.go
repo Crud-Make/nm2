@@ -2,6 +2,7 @@ package minutas
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 )
@@ -60,6 +61,15 @@ func legislacaoValida(p Pedido, modo string) error {
 		}
 	}
 	return nil
+}
+
+// artigosJSON é a lista gravada em minutas.artigos; sem artigo, nulo.
+func artigosJSON(a []ArtigoEscolhido) []byte {
+	if len(a) == 0 {
+		return nil
+	}
+	b, _ := json.Marshal(a) // lista de strings sempre codifica
+	return b
 }
 
 // conferirArtigos lê os textos e acusa o primeiro artigo pedido que o acervo não tem.

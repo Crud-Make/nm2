@@ -69,13 +69,14 @@ func (m *Modulo) Gerar(ctx context.Context, tenant, minutaID pgtype.UUID) error 
 	if err == nil && pl.planejada && pl.aprovado == nil {
 		return m.aguardarRoteiro(ctx, tenant, minutaID, c, g.roteiro, uso)
 	}
-	return m.terminar(ctx, mi, somar(usoAnterior(mi, pl), uso), err, versaoDoTexto(c, g.texto))
+	return m.terminar(ctx, mi, somar(usoAnterior(mi, pl), uso), err, versaoDoTexto(c, g.texto, pl.web))
 }
 
 // versaoNova é o que a geração grava: o documento do TipTap e, no Molde, a lista de alterações.
 type versaoNova struct {
 	conteudo   []byte
 	alteracoes []byte
+	web        *pesquisa // fontes e aviso da pesquisa web, gravados antes de concluir
 }
 
 // terminar trata o fim das etapas: falha da IA vira falhou, descartada no meio não grava, o resto vira a versão 1.
@@ -97,13 +98,13 @@ func (m *Modulo) terminar(ctx context.Context, mi db.Minuta, uso ia.Uso, err err
 }
 
 // versaoDoTexto é a versão da redação: o Markdown da IA, com os marcadores desfeitos, vira o documento do TipTap.
-func versaoDoTexto(c contextoGeracao, texto string) func() (versaoNova, error) {
+func versaoDoTexto(c contextoGeracao, texto string, web *pesquisa) func() (versaoNova, error) {
 	return func() (versaoNova, error) {
 		conteudo, err := json.Marshal(documento(c.anon.devolver(texto)))
 		if err != nil {
 			return versaoNova{}, fmt.Errorf("codificar documento: %w", err)
 		}
-		return versaoNova{conteudo: conteudo}, nil
+		return versaoNova{conteudo: conteudo, web: web}, nil
 	}
 }
 
@@ -141,6 +142,11 @@ func gravarVersao(ctx context.Context, q *db.Queries, tenant, minutaID pgtype.UU
 		}
 		if n == 0 {
 			return false, nil
+		}
+	}
+	if v.web != nil {
+		if ok, err := gravarPesquisa(ctx, q, tenant, minutaID, v.web); err != nil || !ok {
+			return false, err
 		}
 	}
 	numero, err := q.ConcluirMinuta(ctx, db.ConcluirMinutaParams{

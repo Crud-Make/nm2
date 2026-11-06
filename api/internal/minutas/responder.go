@@ -118,6 +118,7 @@ func pedidoChat(c contextoGeracao, tamanho string, msgs []db.MensagensConversaMi
 	sistema.WriteString(instrucoesChat + "\n" + instrucaoTamanhoChat(tamanho) + "\n")
 	sistema.WriteString(c.caso)
 	secao(&sistema, "Modelo de peça do escritório", c.estrutura)
+	secao(&sistema, regraLegislacao, c.legislacao)
 	sistema.WriteString(orientacoes(c.insumos))
 	hist := historicoTarjado(c.anon, paresRespondidos(msgs))
 	nova, err := c.anon.tarjarGuardado(perguntaDe(msgs, respostaID), "a mensagem do advogado")

@@ -31,7 +31,8 @@ func (m *Modulo) analisar(ctx context.Context, tenant, minutaID pgtype.UUID, c c
 	var r strings.Builder
 	secao(&r, "Contexto do caso", c.caso)
 	secao(&r, "Fatos extraídos", fatos)
+	secao(&r, regraLegislacao, c.legislacao)
 	p := pl.pedido(instrucoesParecer+"\n"+instrucaoTamanho(pl.tamanho), orientacoes(c.insumos), pl.perfil.maxRedacao, r.String())
-	texto, err := m.etapa(ctx, tenant, minutaID, EtapaRedacao, &uso, p)
+	texto, err := m.etapaWeb(ctx, tenant, minutaID, &uso, p, pl.web)
 	return gerado{texto: texto}, uso, err
 }

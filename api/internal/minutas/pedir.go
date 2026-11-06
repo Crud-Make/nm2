@@ -85,7 +85,7 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 	if _, err := m.conferirArtigos(ctx, p.Artigos); err != nil {
 		return Minuta{}, err
 	}
-	criada, err := m.gravarPedido(ctx, p)
+	criada, err := m.gravarPedido(ctx, p, artigosJSON(p.Artigos))
 	if err != nil {
 		return Minuta{}, err
 	}
@@ -99,7 +99,7 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 }
 
 // gravarPedido cria a minuta e começa o modo dela na mesma transação: ou os dois, ou nenhum.
-func (m *Modulo) gravarPedido(ctx context.Context, p Pedido) (db.CriarMinutaRow, error) {
+func (m *Modulo) gravarPedido(ctx context.Context, p Pedido, artigos []byte) (db.CriarMinutaRow, error) {
 	var criada db.CriarMinutaRow
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		var err error
@@ -107,6 +107,7 @@ func (m *Modulo) gravarPedido(ctx context.Context, p Pedido) (db.CriarMinutaRow,
 			TenantID: p.TenantID, ContatoID: p.ContatoID, ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao,
 			DocumentoIds: p.DocumentoIDs, ChaveIdempotencia: p.Chave, CriadaPor: p.CriadaPor, Sigilosa: p.Sigilosa,
 			Esforco: p.Esforco, Tamanho: p.Tamanho, Planejamento: p.Planejamento, Modo: p.Modo, OrigemID: p.OrigemID, PerfilID: p.PerfilID, Aderencia: p.Aderencia,
+			Artigos: artigos, PesquisaWeb: p.PesquisaWeb,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrDocumentoSumiu
@@ -146,6 +147,7 @@ func daCriada(r db.CriarMinutaRow) db.Minuta {
 		AtualizadaEm: r.AtualizadaEm, Sigilosa: r.Sigilosa, Esforco: r.Esforco, Tamanho: r.Tamanho, Planejamento: r.Planejamento,
 		Modo: r.Modo, OrigemID: r.OrigemID, PerfilID: r.PerfilID, Aderencia: r.Aderencia, MoldeAlteracoes: r.MoldeAlteracoes,
 		Roteiro: r.Roteiro, RoteiroVersao: r.RoteiroVersao, RoteiroAprovadoEm: r.RoteiroAprovadoEm,
+		Artigos: r.Artigos, PesquisaWeb: r.PesquisaWeb, PesquisaWebIndisponivel: r.PesquisaWebIndisponivel, Fontes: r.Fontes,
 	}
 }
 
