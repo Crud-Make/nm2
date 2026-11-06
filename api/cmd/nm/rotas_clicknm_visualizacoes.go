@@ -8,6 +8,6 @@ import (
 // Visualizações salvas do ClickNM, Lista e Quadro (spec 055-D, decisão 020).
 func init() {
 	registrar(func(d dependencias) []rota.Rota {
-		return tarefa.RotasClickNMVisualizacoes(d.usuarios.Validador(), d.pool)
+		return tarefa.RotasClickNMVisualizacoes(d.usuarios.Validador(), d.pool, tarefa.Donos{Nomes: d.usuarios.Nomes})
 	})
 }

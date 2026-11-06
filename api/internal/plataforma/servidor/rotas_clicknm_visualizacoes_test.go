@@ -13,7 +13,7 @@ import (
 // ler o corpo.
 func init() {
 	registrar(func(_ *testing.T, b baseDoGate) []rota.Rota {
-		return tarefa.RotasClickNMVisualizacoes(b.usuarios.Validador(), b.pool)
+		return tarefa.RotasClickNMVisualizacoes(b.usuarios.Validador(), b.pool, tarefa.Donos{Nomes: b.usuarios.Nomes})
 	})
 	fabricas["/v1/clicknm/visualizacoes/{id}"] = visualizacaoDoB
 }

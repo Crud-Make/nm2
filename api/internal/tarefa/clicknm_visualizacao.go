@@ -29,6 +29,7 @@ type Visualizacao struct {
 	SalvarSozinho bool               `json:"salvarSozinho"`
 	Minhas        bool               `json:"minhas"`
 	PodeEditar    bool               `json:"podeEditar"`
+	CriadaPor     *Responsavel       `json:"criadaPor,omitempty"`
 	CriadaEm      time.Time          `json:"criadaEm"`
 	AtualizadaEm  time.Time          `json:"atualizadaEm"`
 }
@@ -170,4 +171,41 @@ func trocarPadrao(ctx context.Context, q *db.Queries, quem sessao.Identidade, id
 		return v, fmt.Errorf("trocar padrão: %w", err)
 	}
 	return v, nil
+}
+
+// visualizacoesDe monta a resposta com o nome de quem criou, numa chamada só ao módulo usuario para a página toda;
+// a de fábrica (sem criador) e a de usuário apagado vêm sem criadaPor.
+func visualizacoesDe(ctx context.Context, d Donos, quem sessao.Identidade, rows []db.Visualizaco) ([]Visualizacao, error) {
+	ids := make([]pgtype.UUID, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.CriadaPor)
+	}
+	nomes := map[pgtype.UUID]string{}
+	if d.Nomes != nil {
+		var err error
+		if nomes, err = d.Nomes(ctx, quem.TenantID, validos(ids)); err != nil {
+			return nil, fmt.Errorf("nomes de quem criou as visualizações: %w", err)
+		}
+	}
+	saida := make([]Visualizacao, 0, len(rows))
+	for _, r := range rows {
+		v, err := visualizacaoDe(r, quem)
+		if err != nil {
+			return nil, err
+		}
+		if nome, ok := nomes[r.CriadaPor]; ok {
+			v.CriadaPor = &Responsavel{ID: r.CriadaPor.String(), Nome: nome}
+		}
+		saida = append(saida, v)
+	}
+	return saida, nil
+}
+
+// umaVisualizacao é a resposta do POST e do PATCH.
+func umaVisualizacao(ctx context.Context, d Donos, quem sessao.Identidade, r db.Visualizaco) (Visualizacao, error) {
+	vs, err := visualizacoesDe(ctx, d, quem, []db.Visualizaco{r})
+	if err != nil {
+		return Visualizacao{}, err
+	}
+	return vs[0], nil
 }

@@ -34,7 +34,7 @@ func nomeVisualizacao(nome string) (string, bool) {
 
 // CriarVisualizacao cria a visualização no nó; padrão tira a anterior na mesma transação e a mesma Idempotency-Key
 // devolve a já criada.
-func CriarVisualizacao(ctx context.Context, b Transacional, quem sessao.Identidade, n NovaVisualizacao, chave pgtype.UUID) (Visualizacao, error) {
+func CriarVisualizacao(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, n NovaVisualizacao, chave pgtype.UUID) (Visualizacao, error) {
 	nome, ok := nomeVisualizacao(n.Nome)
 	if !ok || !tiposVisualizacao[n.Tipo] || n.Dono == nil {
 		return Visualizacao{}, ErrPedidoInvalido
@@ -52,7 +52,7 @@ func CriarVisualizacao(ctx context.Context, b Transacional, quem sessao.Identida
 	if err != nil {
 		return Visualizacao{}, err
 	}
-	return visualizacaoDe(v, quem)
+	return umaVisualizacao(ctx, d, quem, v)
 }
 
 func criarVisualizacao(ctx context.Context, q *db.Queries, quem sessao.Identidade, n NovaVisualizacao, chave pgtype.UUID) (db.Visualizaco, error) {

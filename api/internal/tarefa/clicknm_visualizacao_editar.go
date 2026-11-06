@@ -42,7 +42,7 @@ func valorOu(novo *bool, atual bool) bool {
 
 // EditarVisualizacao muda a visualização; a privada de outra pessoa é 404, sem permissão é 403, privada não é padrão
 // e a padrão só sai marcando outra.
-func EditarVisualizacao(ctx context.Context, b Transacional, quem sessao.Identidade, id pgtype.UUID, e EdicaoVisualizacao) (Visualizacao, error) {
+func EditarVisualizacao(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, id pgtype.UUID, e EdicaoVisualizacao) (Visualizacao, error) {
 	if e.vazia() {
 		return Visualizacao{}, ErrPedidoInvalido
 	}
@@ -55,7 +55,7 @@ func EditarVisualizacao(ctx context.Context, b Transacional, quem sessao.Identid
 	if err != nil {
 		return Visualizacao{}, err
 	}
-	return visualizacaoDe(v, quem)
+	return umaVisualizacao(ctx, d, quem, v)
 }
 
 func editarVisualizacao(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype.UUID, e EdicaoVisualizacao) (db.Visualizaco, error) {

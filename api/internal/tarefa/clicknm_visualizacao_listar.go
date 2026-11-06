@@ -23,7 +23,7 @@ var (
 // ListarVisualizacoes devolve as visualizações que a pessoa vê no nó, fixadas primeiro. Na primeira leitura, a lista
 // sem nenhuma ganha a Lista (padrão) e o Quadro, e o escritório ganha a Minhas tarefas da pessoa; a Minhas tarefas e
 // a padrão não se apagam, então o que foi apagado de propósito não volta.
-func ListarVisualizacoes(ctx context.Context, b Transacional, quem sessao.Identidade, d DonoVisualizacao) ([]Visualizacao, error) {
+func ListarVisualizacoes(ctx context.Context, b Transacional, dn Donos, quem sessao.Identidade, d DonoVisualizacao) ([]Visualizacao, error) {
 	q := db.New(b)
 	dono, err := resolverDono(ctx, q, quem, d)
 	if err != nil {
@@ -43,15 +43,7 @@ func ListarVisualizacoes(ctx context.Context, b Transacional, quem sessao.Identi
 			return nil, fmt.Errorf("listar visualizações: %w", err)
 		}
 	}
-	saida := make([]Visualizacao, 0, len(rows))
-	for _, r := range rows {
-		v, err := visualizacaoDe(r, quem)
-		if err != nil {
-			return nil, err
-		}
-		saida = append(saida, v)
-	}
-	return saida, nil
+	return visualizacoesDe(ctx, dn, quem, rows)
 }
 
 // faltaPrimeira: a lista sem nenhuma visualização ou o escritório sem a Minhas tarefas desta pessoa.

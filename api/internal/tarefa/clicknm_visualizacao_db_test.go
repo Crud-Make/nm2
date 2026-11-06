@@ -31,7 +31,7 @@ func donoLista(id pgtype.UUID) DonoVisualizacao {
 
 func listar(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, d DonoVisualizacao) []Visualizacao {
 	t.Helper()
-	vs, err := ListarVisualizacoes(t.Context(), pool, quem, d)
+	vs, err := ListarVisualizacoes(t.Context(), pool, equipeDoPool(pool), quem, d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func listar(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, d DonoVisu
 
 func criarVis(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, n NovaVisualizacao) Visualizacao {
 	t.Helper()
-	v, err := CriarVisualizacao(t.Context(), pool, quem, n, pgtype.UUID{})
+	v, err := CriarVisualizacao(t.Context(), pool, equipeDoPool(pool), quem, n, pgtype.UUID{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestVisualizacaoPrivadaSoParaQuemCriou(t *testing.T) {
 	ctx := t.Context()
 	ana := pessoa(t, pool, c.tenant, sessao.Atendente)
 	dono := donoLista(c.lista)
-	_, err := CriarVisualizacao(ctx, pool, ana, NovaVisualizacao{Tipo: "lista", Nome: "Minha", Dono: &dono, Privada: true, Padrao: true}, pgtype.UUID{})
+	_, err := CriarVisualizacao(ctx, pool, equipeDoPool(pool), ana, NovaVisualizacao{Tipo: "lista", Nome: "Minha", Dono: &dono, Privada: true, Padrao: true}, pgtype.UUID{})
 	regra(t, err, tituloPrivadaPadrao)
 	v := criarVis(t, pool, ana, NovaVisualizacao{Tipo: "lista", Nome: "Minha", Dono: &dono, Privada: true})
 	for _, x := range listar(t, pool, c.quem(), dono) {
@@ -106,13 +106,13 @@ func TestVisualizacaoPrivadaSoParaQuemCriou(t *testing.T) {
 		}
 	}
 	id := uuidDe(t, v.ID)
-	_, err = EditarVisualizacao(ctx, pool, c.quem(), id, EdicaoVisualizacao{Nome: ptr("Minha agora")})
+	_, err = EditarVisualizacao(ctx, pool, equipeDoPool(pool), c.quem(), id, EdicaoVisualizacao{Nome: ptr("Minha agora")})
 	naoEncontrado(t, err)
 	naoEncontrado(t, ApagarVisualizacao(ctx, pool, c.quem(), id))
-	_, err = EditarVisualizacao(ctx, pool, ana, id, EdicaoVisualizacao{Padrao: ptr(true)})
+	_, err = EditarVisualizacao(ctx, pool, equipeDoPool(pool), ana, id, EdicaoVisualizacao{Padrao: ptr(true)})
 	regra(t, err, tituloPrivadaPadrao)
 	padrao := listar(t, pool, ana, dono)[0]
-	_, err = EditarVisualizacao(ctx, pool, c.quem(), uuidDe(t, padrao.ID), EdicaoVisualizacao{Privada: ptr(true)})
+	_, err = EditarVisualizacao(ctx, pool, equipeDoPool(pool), c.quem(), uuidDe(t, padrao.ID), EdicaoVisualizacao{Privada: ptr(true)})
 	statusDoErro(t, err, http.StatusForbidden) // a Lista de fábrica não tem criador: privada só quem criou
 }
 
@@ -125,20 +125,26 @@ func TestVisualizacaoProtegidaDaEquipe(t *testing.T) {
 	dono := donoLista(c.lista)
 	v := criarVis(t, pool, ana, NovaVisualizacao{Tipo: "quadro", Nome: "Da Ana", Dono: &dono, Protegida: true})
 	id := uuidDe(t, v.ID)
+	if v.CriadaPor == nil || v.CriadaPor.ID != ana.UsuarioID.String() || v.CriadaPor.Nome != "Pessoa" {
+		t.Fatalf("o POST devolve quem criou: %+v", v.CriadaPor)
+	}
 	for _, x := range listar(t, pool, bia, dono) {
-		if x.ID == v.ID && x.PodeEditar {
-			t.Fatal("podeEditar da protegida de outra pessoa tem que ser false para a atendente")
+		if x.ID == v.ID && (x.PodeEditar || x.CriadaPor == nil || x.CriadaPor.ID != ana.UsuarioID.String()) {
+			t.Fatalf("a listagem traz quem criou e podeEditar false para a atendente: %+v", x)
+		}
+		if x.ID != v.ID && x.CriadaPor != nil {
+			t.Fatalf("a de fábrica não tem criador: %+v", x)
 		}
 	}
-	_, err := EditarVisualizacao(ctx, pool, bia, id, EdicaoVisualizacao{Nome: ptr("Da Bia")})
+	_, err := EditarVisualizacao(ctx, pool, equipeDoPool(pool), bia, id, EdicaoVisualizacao{Nome: ptr("Da Bia")})
 	statusDoErro(t, err, http.StatusForbidden)
 	statusDoErro(t, ApagarVisualizacao(ctx, pool, bia, id), http.StatusForbidden)
-	if _, err := EditarVisualizacao(ctx, pool, c.quem(), id, EdicaoVisualizacao{Nome: ptr("Do admin"), Fixada: ptr(true)}); err != nil {
+	if _, err := EditarVisualizacao(ctx, pool, equipeDoPool(pool), c.quem(), id, EdicaoVisualizacao{Nome: ptr("Do admin"), Fixada: ptr(true)}); err != nil {
 		t.Fatalf("o admin mexe na protegida da equipe: %v", err)
 	}
-	_, err = EditarVisualizacao(ctx, pool, c.quem(), id, EdicaoVisualizacao{SalvarSozinho: ptr(true)})
+	_, err = EditarVisualizacao(ctx, pool, equipeDoPool(pool), c.quem(), id, EdicaoVisualizacao{SalvarSozinho: ptr(true)})
 	statusDoErro(t, err, http.StatusForbidden)
-	if _, err := EditarVisualizacao(ctx, pool, ana, id, EdicaoVisualizacao{Protegida: ptr(false), SalvarSozinho: ptr(true)}); err != nil {
+	if _, err := EditarVisualizacao(ctx, pool, equipeDoPool(pool), ana, id, EdicaoVisualizacao{Protegida: ptr(false), SalvarSozinho: ptr(true)}); err != nil {
 		t.Fatalf("quem criou muda protegida e salvar sozinho: %v", err)
 	}
 	if err := ApagarVisualizacao(ctx, pool, bia, id); err != nil {
@@ -165,13 +171,13 @@ func TestVisualizacaoTrocaDaPadrao(t *testing.T) {
 	if padroes != 1 {
 		t.Fatalf("uma padrão por nó, veio %d", padroes)
 	}
-	_, err := EditarVisualizacao(ctx, pool, c.quem(), uuidDe(t, nova.ID), EdicaoVisualizacao{Padrao: ptr(false)})
+	_, err := EditarVisualizacao(ctx, pool, equipeDoPool(pool), c.quem(), uuidDe(t, nova.ID), EdicaoVisualizacao{Padrao: ptr(false)})
 	regra(t, err, tituloPadraoSemOutra)
 	var wg sync.WaitGroup
 	erros := make([]error, 2)
 	for i, id := range []string{antiga.ID, nova.ID} {
 		wg.Go(func() {
-			_, erros[i] = EditarVisualizacao(ctx, pool, c.quem(), uuidDe(t, id), EdicaoVisualizacao{Padrao: ptr(true)})
+			_, erros[i] = EditarVisualizacao(ctx, pool, equipeDoPool(pool), c.quem(), uuidDe(t, id), EdicaoVisualizacao{Padrao: ptr(true)})
 		})
 	}
 	wg.Wait()
@@ -219,7 +225,7 @@ func TestVisualizacaoConfigInvalida(t *testing.T) {
 	}
 	dono := donoLista(c.lista)
 	for caminho, cfg := range casos {
-		_, err := CriarVisualizacao(t.Context(), pool, c.quem(), NovaVisualizacao{Tipo: "lista", Nome: "X", Dono: &dono, Config: &cfg}, pgtype.UUID{})
+		_, err := CriarVisualizacao(t.Context(), pool, equipeDoPool(pool), c.quem(), NovaVisualizacao{Tipo: "lista", Nome: "X", Dono: &dono, Config: &cfg}, pgtype.UUID{})
 		if e, ok := errors.AsType[*ErrRegraClickNM](err); !ok || e.Status != http.StatusUnprocessableEntity || e.Detalhe != caminho {
 			t.Errorf("%s: esperado 422 com o caminho, veio %v", caminho, err)
 		}
