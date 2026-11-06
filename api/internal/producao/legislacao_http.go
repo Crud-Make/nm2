@@ -46,6 +46,7 @@ func RotasLegislacao(v sessao.Validador, banco Banco, f *Fundamentador, enfileir
 	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/legislacao/normas", Handler: proteger(120, listarNormasHTTP(banco))},
+		{Metodo: http.MethodGet, Caminho: "/v1/legislacao/busca", Handler: proteger(60, buscarArtigosHTTP(banco))},
 		{Metodo: http.MethodPost, Caminho: "/v1/legislacao/perguntas", Handler: limitarCorpo(corpoMaxPergunta, proteger(20, perguntarHTTP(f)))},
 		{Metodo: http.MethodPost, Caminho: "/v1/plataforma/legislacao/carga", Handler: limitarCorpo(0, proteger(5, soDonoPlataforma(cargaHTTP(enfileirar))))},
 	}

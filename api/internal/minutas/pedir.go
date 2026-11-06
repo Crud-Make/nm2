@@ -53,8 +53,10 @@ type Pedido struct {
 	Planejamento string
 	Modo         string
 	OrigemID     pgtype.UUID
-	PerfilID     pgtype.UUID // só minuta ou análise, do próprio advogado (spec 056, item 11)
-	Aderencia    string      // flexivel, rigoroso ou molde (spec 056, item 13); vazio vira rigoroso
+	PerfilID     pgtype.UUID       // só minuta ou análise, do próprio advogado (spec 056, item 11)
+	Aderencia    string            // flexivel, rigoroso ou molde (spec 056, item 13); vazio vira rigoroso
+	Artigos      []ArtigoEscolhido // do acervo de legislação (spec 056, item 18)
+	PesquisaWeb  bool              // só minuta e análise, fora do Molde (spec 056, item 19)
 }
 
 // Pedir grava a minuta e, na mesma transação, agenda a geração (minuta, análise) ou abre a conversa (chat); a mesma
@@ -66,6 +68,9 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 	}
 	p.Modo, p.Esforco, p.Tamanho, p.Planejamento = modo, o.esforco, o.tamanho, o.planejamento
 	p.Aderencia = aderenciaComPadrao(p.Aderencia)
+	if err := legislacaoValida(p, modo); err != nil {
+		return Minuta{}, err
+	}
 	if ja, achou, err := m.jaPedida(ctx, p); achou || err != nil {
 		return ja, err
 	}
@@ -75,6 +80,9 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 	}
 	perfilNome, err := m.conferirPerfil(ctx, p)
 	if err != nil {
+		return Minuta{}, err
+	}
+	if _, err := m.conferirArtigos(ctx, p.Artigos); err != nil {
 		return Minuta{}, err
 	}
 	criada, err := m.gravarPedido(ctx, p)

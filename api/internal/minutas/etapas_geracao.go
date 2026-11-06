@@ -178,6 +178,6 @@ func somar(a, b ia.Uso) ia.Uso {
 	}
 	return ia.Uso{
 		Modelo: b.Modelo, Entrada: a.Entrada + b.Entrada, Saida: a.Saida + b.Saida, CacheLida: a.CacheLida + b.CacheLida,
-		CacheEscrita: a.CacheEscrita + b.CacheEscrita, CustoCentavos: a.CustoCentavos + b.CustoCentavos,
+		CacheEscrita: a.CacheEscrita + b.CacheEscrita, BuscasWeb: a.BuscasWeb + b.BuscasWeb, CustoCentavos: a.CustoCentavos + b.CustoCentavos,
 	}
 }

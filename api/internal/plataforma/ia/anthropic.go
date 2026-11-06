@@ -115,6 +115,8 @@ func erroDoStatus(status int, corpo []byte) error {
 		return fmt.Errorf("%w: %w", ErrChaveRecusada, detalhe)
 	case status == http.StatusRequestTimeout, status == http.StatusTooManyRequests, status >= 500:
 		return fmt.Errorf("%w: %w", ErrIndisponivel, detalhe)
+	case status == http.StatusBadRequest && pesquisaWebDesligada(e.Error.Type, e.Error.Message):
+		return fmt.Errorf("%w: %w", ErrPesquisaWebDesligada, detalhe)
 	default:
 		return fmt.Errorf("ia: pedido recusado pela API: %w", detalhe)
 	}

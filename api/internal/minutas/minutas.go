@@ -39,6 +39,8 @@ type Modulo struct {
 	modelo   ia.Modelo
 	arquivos *Arquivos
 	fila     *river.Client[pgx.Tx]
+	// lerArtigos lê o acervo de legislação do producao (LigarLegislacao).
+	lerArtigos LeitorArtigos
 }
 
 // New recebe o pool de fora porque o main é o dono do ciclo de vida dele; arquivos lê o timbrado do disco.
