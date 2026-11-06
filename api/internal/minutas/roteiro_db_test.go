@@ -15,7 +15,7 @@ func minutaPlanejada(t *testing.T, q *db.Queries, e escritorio) pgtype.UUID {
 	t.Helper()
 	m, err := q.CriarMinuta(t.Context(), db.CriarMinutaParams{TenantID: e.tenant, ContatoID: e.contato, Titulo: "Inicial",
 		DocumentoIds: []pgtype.UUID{}, ChaveIdempotencia: pgtype.UUID{Bytes: [16]byte{1}, Valid: true},
-		Esforco: "profundo", Tamanho: "curto", Planejamento: "planejada", Modo: ModoMinuta})
+		Esforco: "profundo", Tamanho: "curto", Planejamento: "planejada", Modo: ModoMinuta, Aderencia: AderenciaRigoroso})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,7 @@ export type PedidoDeMinuta =
   paths["/v1/minutas"]["post"]["requestBody"]["content"]["application/json"];
 
 export type Modo = components["schemas"]["ModoMinuta"];
+export type Aderencia = components["schemas"]["AderenciaModelo"];
 
 const INTERVALO_GERANDO_MS = 4000;
 
