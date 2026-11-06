@@ -10,6 +10,7 @@ export type Conteudo =
   paths["/v1/minutas/{id}/conteudo"]["put"]["requestBody"]["content"]["application/json"]["conteudo"];
 
 export type Versao = components["schemas"]["VersaoMinuta"];
+export type AlteracaoMolde = components["schemas"]["AlteracaoMolde"];
 
 const chaves = {
   minuta: (id: string) => ["minutas", id] as const,

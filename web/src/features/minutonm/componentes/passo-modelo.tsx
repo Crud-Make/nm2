@@ -3,8 +3,9 @@ import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
 import { useModelos } from "../api/arquivos";
-import type { Minuta, Modo } from "../api/minutas";
+import type { Aderencia, Minuta, Modo } from "../api/minutas";
 import { mensagemDoPedido } from "../formatacao";
+import { aderenciaDoModelo, EscolhaDaAderencia } from "./escolha-da-aderencia";
 import { EscolhaDoPerfil } from "./escolha-do-perfil";
 import { EscolhaDoModo, VeioDe } from "./modo-da-minuta";
 import { EscolhaDaGeracao, opcoesDoModo, type OpcoesDaGeracao } from "./opcoes-da-geracao";
@@ -16,6 +17,8 @@ export interface CamposDoPedido {
   modo: Modo;
   // "" = sem perfil; no chat não vale
   perfilId: string;
+  // só vale na minuta com modelo; fora disso o pedido não manda (o back usa Rigoroso)
+  aderencia: Aderencia;
   opcoes: OpcoesDaGeracao;
 }
 
@@ -59,6 +62,7 @@ export function PassoModelo({ origem, campos, aoMudar, pedindo, erro, aoVoltar, 
       />
       <EscolhaDaGeracao
         modo={campos.modo}
+        planejavel={campos.modo === "minuta" && campos.aderencia !== "molde"}
         valor={campos.opcoes}
         aoMudar={(opcoes) => aoMudar({ ...campos, opcoes })}
       />
@@ -95,20 +99,37 @@ function ModoOuOrigem({ origem, campos, aoMudar }: Pick<Props, "origem" | "campo
           modo,
           opcoes: opcoesDoModo(modo),
           perfilId: modo === "chat" ? "" : campos.perfilId,
+          aderencia: "rigoroso",
         })
       }
     />
   );
 }
 
-// o perfil vale para minuta e análise; no chat não aparece
+// a aderência só aparece na minuta com modelo; o perfil vale para minuta e análise (no chat não aparece)
 function ModeloEPerfil({ campos, aoMudar }: Pick<Props, "campos" | "aoMudar">) {
+  const modelos = useModelos();
+  const doModelo = (id: string) => modelos.data?.find((m) => m.id === id);
+  const modelo = doModelo(campos.modeloId);
   return (
     <>
       <EscolhaDoModelo
         valor={campos.modeloId}
-        aoMudar={(modeloId) => aoMudar({ ...campos, modeloId })}
+        aoMudar={(modeloId) =>
+          aoMudar({
+            ...campos,
+            modeloId,
+            aderencia: aderenciaDoModelo(doModelo(modeloId), campos.aderencia),
+          })
+        }
       />
+      {campos.modo === "minuta" && modelo !== undefined && (
+        <EscolhaDaAderencia
+          modelo={modelo}
+          valor={campos.aderencia}
+          aoMudar={(aderencia) => aoMudar(comAderencia(campos, aderencia))}
+        />
+      )}
       {campos.modo !== "chat" && (
         <EscolhaDoPerfil
           valor={campos.perfilId}
@@ -117,6 +138,12 @@ function ModeloEPerfil({ campos, aoMudar }: Pick<Props, "campos" | "aoMudar">) {
       )}
     </>
   );
+}
+
+// o Molde é sempre Instantânea (spec 056-B2)
+function comAderencia(campos: CamposDoPedido, aderencia: Aderencia): CamposDoPedido {
+  if (aderencia !== "molde") return { ...campos, aderencia };
+  return { ...campos, aderencia, opcoes: { ...campos.opcoes, planejamento: "instantanea" } };
 }
 
 export function EscolhaDoModelo({

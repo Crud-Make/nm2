@@ -1,7 +1,7 @@
-import { ehStatus } from "@/api/erro";
+import { ehStatus, ErroDaApi } from "@/api/erro";
 
 import type { DocumentoDoProcesso } from "./api/arquivos";
-import type { Minuta, Modo } from "./api/minutas";
+import type { Aderencia, Minuta, Modo } from "./api/minutas";
 import { perfilSumiu } from "./api/perfis";
 
 export const ESTADOS_DA_MINUTA: Record<Minuta["estado"], string> = {
@@ -47,8 +47,22 @@ export function formatarTamanho(bytes: number): string {
     : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-// erro do POST /v1/minutas: o 409 diz que algum documento não está pronto; o 422, origem inválida
+const tituloDe = (erro: unknown) => (erro instanceof ErroDaApi ? erro.titulo : undefined);
+
+// 422 da aderência (spec 056, item 14): Molde com modelo PDF, ou aderência que não vale para o pedido
+function mensagemDaAderencia(erro: unknown): string | undefined {
+  const titulo = tituloDe(erro);
+  if (titulo === "o Molde precisa do modelo em .docx")
+    return "O Molde precisa do modelo em .docx. Escolha outro modelo ou a aderência Rigoroso.";
+  if (titulo?.includes("aderencia") === true)
+    return "A aderência não vale para este pedido: o Molde precisa de modelo .docx e geração Instantânea.";
+  return undefined;
+}
+
+// erro do POST /v1/minutas: o 409 diz que algum documento não está pronto; o 422, aderência ou origem inválida
 export function mensagemDoPedido(erro: unknown): string {
+  const aderencia = ehStatus(erro, 422) ? mensagemDaAderencia(erro) : undefined;
+  if (aderencia !== undefined) return aderencia;
   if (ehStatus(erro, 409))
     return "Algum documento marcado ainda está sendo lido ou não pôde ser lido. Desmarque ou espere.";
   if (perfilSumiu(erro))
@@ -90,4 +104,19 @@ export function textoDoEstilo(minuta: Pick<Minuta, "estilo" | "perfilNome">): st
     return minuta.perfilNome === undefined ? "Perfil apagado" : `Perfil: ${minuta.perfilNome}`;
   }
   return undefined;
+}
+
+export const NOMES_DA_ADERENCIA: Record<Aderencia, string> = {
+  flexivel: "Flexível",
+  rigoroso: "Rigoroso",
+  molde: "Molde",
+};
+
+// a aderência só diz algo na minuta feita com modelo
+export function textoDaAderencia(
+  minuta: Pick<Minuta, "modo" | "modeloId" | "aderencia">,
+): string | undefined {
+  if (modoDe(minuta) !== "minuta" || minuta.modeloId === undefined) return undefined;
+  if (minuta.aderencia === undefined) return undefined;
+  return `Aderência: ${NOMES_DA_ADERENCIA[minuta.aderencia]}`;
 }
