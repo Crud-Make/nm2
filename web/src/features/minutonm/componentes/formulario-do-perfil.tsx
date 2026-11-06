@@ -5,6 +5,7 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
+import { useEstilo } from "../api/estilo";
 import { useSalvarPerfil } from "../api/perfis";
 import { detalheDoErro } from "../api/problema";
 import { Grupo } from "./opcoes-da-geracao";
@@ -54,12 +55,20 @@ interface Props {
   aoTerminar: () => void;
 }
 
+// peça tirada de Meu estilo depois de escolhida não vai no PUT (seria 422)
+function usePecasVivas(ids: string[]): string[] {
+  const estilo = useEstilo();
+  if (!estilo.isSuccess) return ids;
+  return ids.filter((id) => estilo.data.pecas.some((p) => p.id === id));
+}
+
 type Mudar = (parcial: Partial<Rascunho>) => void;
 
 // criar ou editar: nome, como escreve e as peças de exemplo (spec 056, item 11)
 export function FormularioDoPerfil({ perfilId, inicial, aoTerminar }: Props) {
   const salvar = useSalvarPerfil();
   const [r, setR] = useState(inicial);
+  const vivas = usePecasVivas(r.pecaIds);
   const [chave] = useState(() => crypto.randomUUID());
   const problema = problemaDoRascunho(r);
   const mudar: Mudar = (parcial) => setR({ ...r, ...parcial });
@@ -70,7 +79,11 @@ export function FormularioDoPerfil({ perfilId, inicial, aoTerminar }: Props) {
       onSubmit={(evento) => {
         evento.preventDefault();
         if (problema !== undefined) return;
-        const pedido = { id: perfilId, entrada: entradaDoRascunho(r), chave };
+        const pedido = {
+          id: perfilId,
+          entrada: entradaDoRascunho({ ...r, pecaIds: vivas }),
+          chave,
+        };
         salvar.mutate(pedido, { onSuccess: aoTerminar });
       }}
     >
@@ -84,7 +97,7 @@ export function FormularioDoPerfil({ perfilId, inicial, aoTerminar }: Props) {
       <ComoEscreve r={r} mudar={mudar} />
       <PecasDoPerfil
         legenda="Peças de exemplo (até 10, de Meu estilo)"
-        marcados={r.pecaIds}
+        marcados={vivas}
         aoMudar={(pecaIds) => mudar({ pecaIds })}
       />
       <Rodape problema={problema} salvar={salvar} aoCancelar={aoTerminar} />

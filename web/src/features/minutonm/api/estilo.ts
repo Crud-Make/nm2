@@ -44,6 +44,12 @@ export function useTirarPeca() {
       const { response } = await cliente.DELETE("/v1/estilo/{id}", { params: { path: { id } } });
       if (!response.ok) throw new ErroDaApi(response.status, undefined, "tirar peça");
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.estilo }),
+    // a peça tirada sai também dos perfis que a usavam
+    onSuccess: () =>
+      Promise.all(
+        [chaves.estilo, chaves.perfis].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
   });
 }
