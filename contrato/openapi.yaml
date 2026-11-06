@@ -1301,11 +1301,11 @@ components:
       additionalProperties: false
       properties:
         casas: { type: integer, minimum: 0, maximum: 8, description: "numero" }
-        moeda: { type: string, pattern: "^[A-Z]{3}$", default: BRL, description: "moeda" }
+        moeda: { type: string, pattern: "^[A-Z]{3}$", description: "moeda; padrão BRL" }
         opcoes: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/OpcaoCampo" }, description: "lista_suspensa e etiquetas; opção que sai limpa os valores que a usavam" }
-        varias: { type: boolean, default: false, description: "pessoas: mais de uma" }
-        maximo: { type: integer, minimum: 1, maximum: 5, default: 5, description: "avaliacao" }
-        modo: { type: string, enum: [manual, subtarefas, checklist], default: manual, description: "progresso; fora do manual é calculado" }
+        varias: { type: boolean, description: "pessoas: mais de uma; padrão false" }
+        maximo: { type: integer, minimum: 1, maximum: 5, description: "avaliacao; padrão 5" }
+        modo: { type: string, enum: [manual, subtarefas, checklist], description: "progresso; padrão manual; fora do manual é calculado" }
         expressao: { type: string, minLength: 1, maxLength: 500, description: "formula: números, + - * /, parênteses e {<id do campo>} de numero, moeda, avaliacao ou progresso" }
         listaId: { type: string, format: uuid, description: "relacao: só tarefas desta lista" }
     DonoCampo:
