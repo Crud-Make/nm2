@@ -85,6 +85,10 @@ func falharERetomar(t *testing.T, q *db.Queries, tenant, primeira pgtype.UUID) {
 	if n, err := q.RetomarImportacao(ctx, db.RetomarImportacaoParams{TenantID: a.tenant, ID: primeira}); err != nil || n != 0 {
 		t.Fatalf("retomar sem token: %d (%v), queria 0", n, err)
 	}
+	// Com token novo e a concluída fora: volta para a fila.
+	if n, err := q.RetomarImportacao(ctx, db.RetomarImportacaoParams{TenantID: a.tenant, ID: primeira, TokenCifrado: []byte("novo")}); err != nil || n != 1 {
+		t.Fatalf("retomar com token novo: %d (%v)", n, err)
+	}
 }
 
 func TestImportacaoTenantANaoVeB(t *testing.T) {
@@ -109,8 +113,8 @@ func TestImportacaoTenantANaoVeB(t *testing.T) {
 		"apagar token": func() (int64, error) {
 			return q.ApagarTokenImportacao(ctx, db.ApagarTokenImportacaoParams{TenantID: a.tenant, ID: idB})
 		},
-		"trocar token": func() (int64, error) {
-			return q.TrocarTokenImportacao(ctx, db.TrocarTokenImportacaoParams{TenantID: a.tenant, ID: idB, TokenCifrado: []byte("x")})
+		"retomar": func() (int64, error) {
+			return q.RetomarImportacao(ctx, db.RetomarImportacaoParams{TenantID: a.tenant, ID: idB, TokenCifrado: []byte("x")})
 		},
 		"mudar estado": func() (int64, error) {
 			return q.MudarEstadoImportacao(ctx, db.MudarEstadoImportacaoParams{TenantID: a.tenant, ID: idB,
@@ -124,17 +128,28 @@ func TestImportacaoTenantANaoVeB(t *testing.T) {
 			t.Errorf("A conseguiu %s na de B: %d (%v)", nome, n, err)
 		}
 	}
-	// O mapa de B não aparece para A.
-	if err := q.GravarMapa(ctx, db.GravarMapaParams{TenantID: b.tenant, Fonte: "clickup", Tipo: "status", ImportacaoID: idB,
-		IdsExternos: []string{"s1"}, IdsInternos: []pgtype.UUID{b.usuario}}); err != nil {
+	mapaDeBNaoApareceParaA(t, q, a.tenant, b.tenant, idB, b.usuario)
+}
+
+func mapaDeBNaoApareceParaA(t *testing.T, q *db.Queries, a, b, idB, interno pgtype.UUID) {
+	t.Helper()
+	ctx := t.Context()
+	if err := q.GravarMapa(ctx, db.GravarMapaParams{TenantID: b, Fonte: "clickup", Tipo: "status", ImportacaoID: idB,
+		IdsExternos: []string{"s1"}, IdsInternos: []pgtype.UUID{interno}}); err != nil {
 		t.Fatal(err)
 	}
-	if m, err := q.MapaDosExternos(ctx, db.MapaDosExternosParams{TenantID: a.tenant, Fonte: "clickup", Tipo: "status",
+	if m, err := q.MapaDosExternos(ctx, db.MapaDosExternosParams{TenantID: a, Fonte: "clickup", Tipo: "status",
 		IdsExternos: []string{"s1"}}); err != nil || len(m) != 0 {
 		t.Errorf("A viu o mapa de B: %v (%v)", m, err)
 	}
+	if _, err := q.ProximoDoMapa(ctx, db.ProximoDoMapaParams{TenantID: a, Fonte: "clickup", Tipo: "status"}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("A percorreu o mapa de B: %v", err)
+	}
+	if p, err := q.ProximoDoMapa(ctx, db.ProximoDoMapaParams{TenantID: b, Fonte: "clickup", Tipo: "status"}); err != nil || p.IDExterno != "s1" {
+		t.Errorf("B percorrer o seu mapa: %v (%v)", p, err)
+	}
 	// O job da B ainda a vê.
-	if r, err := q.TravarImportacao(ctx, db.TravarImportacaoParams{TenantID: b.tenant, ID: idB}); err != nil || string(r.TokenCifrado) != "cifrado" {
+	if r, err := q.TravarImportacao(ctx, db.TravarImportacaoParams{TenantID: b, ID: idB}); err != nil || string(r.TokenCifrado) != "cifrado" {
 		t.Errorf("B travar a sua: %v", err)
 	}
 }
