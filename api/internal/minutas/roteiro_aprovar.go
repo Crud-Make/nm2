@@ -88,16 +88,27 @@ func (m *Modulo) AprovarRoteiro(ctx context.Context, q Quem, id pgtype.UUID, ver
 		}
 		return publicar(ctx, tx, q.TenantID, EventoRoteiroAprovado, id.String(), daMinuta(id, l.ContatoID))
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Minuta{}, m.porQueNaoMudou(ctx, q, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !agora) {
+		return m.jaAprovada(ctx, q, id, versao)
 	}
 	if err != nil {
 		return Minuta{}, fmt.Errorf("aprovar roteiro: %w", err)
 	}
-	if agora {
-		slog.InfoContext(ctx, string(EventoRoteiroAprovado), "tenant_id", q.TenantID.String(), "minuta_id", id.String(), "versao", versao)
-	}
+	slog.InfoContext(ctx, string(EventoRoteiroAprovado), "tenant_id", q.TenantID.String(), "minuta_id", id.String(), "versao", versao)
 	return m.Ver(ctx, q, id)
+}
+
+// jaAprovada relê a minuta depois do lock: aprovada na mesma versão (inclusive por um pedido simultâneo) devolve a
+// minuta, como a primeira aprovação; descartada ou outra versão é 409.
+func (m *Modulo) jaAprovada(ctx context.Context, q Quem, id pgtype.UUID, versao int32) (Minuta, error) {
+	l, err := m.acharPara(ctx, q, id)
+	if err != nil {
+		return Minuta{}, err
+	}
+	if l.RoteiroAprovadoEm.Valid && l.RoteiroVersao == versao && l.Estado != EstadoDescartada {
+		return m.Ver(ctx, q, id)
+	}
+	return Minuta{}, m.porQueNaoMudou(ctx, q, id)
 }
 
 // porQueNaoMudou distingue o 409 da edição ou aprovação recusada: fora de aguardando_roteiro é estado, senão versão.

@@ -57,7 +57,7 @@ func TestLerRoteiroGerado(t *testing.T) {
 	if txt := textoRoteiro(itens); !strings.Contains(txt, "- Seção: Dos fatos de Maria") || !strings.Contains(txt, "Pedido: Pagamento — aluguéis") {
 		t.Errorf("texto do roteiro = %q", txt)
 	}
-	for _, ruim := range []string{"sem json", `[]`, `[{"tipo":"capitulo","titulo":"x"}]`, `[{"tipo":"tese","titulo":""}]`} {
+	for _, ruim := range []string{"sem json", `[]`, `[{"tipo":"tese","titulo":"Dívida de [NOME_0009]"}]`, `[{"tipo":"capitulo","titulo":"x"}]`, `[{"tipo":"tese","titulo":""}]`} {
 		if _, err := lerRoteiroGerado(ruim, devolver); !errors.Is(err, motivoRoteiroIlegivel) {
 			t.Errorf("%q: err = %v, quero motivo de roteiro ilegível", ruim, err)
 		}
@@ -71,7 +71,7 @@ func TestValidarRoteiroDoAdvogado(t *testing.T) {
 	}
 	longo := strings.Repeat("x", maxTituloRoteiro+1)
 	for _, ruim := range [][]ItemRoteiro{nil, {{ID: "a", Tipo: "tese", Titulo: "x"}, {ID: "a", Tipo: "tese", Titulo: "y"}},
-		{{ID: "", Tipo: "tese", Titulo: "x"}}, {{ID: "a", Tipo: "tese", Titulo: longo}}, make([]ItemRoteiro, maxItensRoteiro+1)} {
+		{{ID: "", Tipo: "tese", Titulo: "x"}}, {{ID: "a", Tipo: "tese", Titulo: "x", Detalhe: "de [CPF_0001]"}}, {{ID: "a", Tipo: "tese", Titulo: longo}}, make([]ItemRoteiro, maxItensRoteiro+1)} {
 		if !errors.Is(validarRoteiro(ruim), ErrRoteiroInvalido) {
 			t.Errorf("%d itens: passou", len(ruim))
 		}
