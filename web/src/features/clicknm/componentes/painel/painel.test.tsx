@@ -32,6 +32,7 @@ const base = [
   ),
   http.get("*/v1/clicknm/espacos/:id/tags", () => HttpResponse.json({ itens: [] })),
   http.get("*/v1/clicknm/tipos-tarefa", () => HttpResponse.json({ itens: [] })),
+  http.get("*/v1/clicknm/listas/:id/campos", () => HttpResponse.json({ itens: [] })),
   http.get("*/v1/clicknm/listas/:id/status", () =>
     HttpResponse.json({ herdado: true, donoTipo: "espaco", donoId: "x", itens: STATUS }),
   ),
@@ -125,7 +126,7 @@ describe("partes da ficha", () => {
   });
 
   it("cria subtarefa e abre a que já existe", async () => {
-    const { corpos, handler } = gravando("post", "*/v1/tarefas/:id/subtarefas");
+    const { corpos, handler } = gravando("post", "*/v1/tarefas");
     const { aoAbrirTarefa } = montar(
       ficha({ subtarefasDiretas: [tarefa(TAREFA_2, "Juntar documentos", A_FAZER)] }),
       [handler],
@@ -136,7 +137,11 @@ describe("partes da ficha", () => {
       target: { value: "Ligar para o cliente" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Criar subtarefa" }));
-    await waitFor(() => expect(corpos).toEqual([{ descricao: "Ligar para o cliente" }]));
+    await waitFor(() =>
+      expect(corpos).toEqual([
+        { descricao: "Ligar para o cliente", tarefaPaiId: TAREFA, campos: [] },
+      ]),
+    );
   });
 
   it("marca o item do checklist como feito", async () => {

@@ -11,4 +11,6 @@ export const chaves = {
   status: (donoTipo: DonoTipo, id: string) => ["clicknm", "status", donoTipo, id] as const,
   tags: (espacoId: string) => ["clicknm", "tags", espacoId] as const,
   tiposTarefa: ["clicknm", "tipos-tarefa"] as const,
+  campos: ["clicknm", "campos"] as const,
+  camposDaLista: (listaId: string) => ["clicknm", "campos-da-lista", listaId] as const,
 };
