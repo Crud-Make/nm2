@@ -9,6 +9,19 @@ components:
   securitySchemes:
     sessao: { type: apiKey, in: cookie, name: __Host-nm_sessao }
   schemas:
+    ResultadoDaBusca:
+      type: object
+      additionalProperties: false
+      required: [tipo, id, titulo, trecho, refId, quando]
+      properties:
+        tipo: { type: string, enum: [contato, processo, mensagem, tarefa] }
+        id: { type: string, format: uuid }
+        titulo: { type: string }
+        trecho: { type: string, description: "até 220 caracteres em volta do termo achado" }
+        refId: { type: [string, "null"], format: uuid, description: "contato dono do processo ou da mensagem" }
+        quando: { type: [string, "null"], format: date-time }
+        numero: { type: integer, description: "número com que a IA citou este trecho: [3]" }
+        porQueImporta: { type: string, description: "o que a IA disse sobre este achado" }
     PropostaDocumentoInss:
       type: object
       required: [reconhecido, tipoDoDocumento, nome, cpf, nb, especie, der, dib, rmiCentavos, dataDaDecisao, resultado, motivoDoIndeferimento, protocolo, trechos, observacao]
@@ -11141,6 +11154,102 @@ paths:
                     type: string
                     enum: [sem_chave, sem_credito, chave_invalida, limite, falha]
                     description: "sem_chave: IA não conectada; sem_credito: teto do mês (spec 023) ou crédito do provedor; chave_invalida: chave recusada; limite: provedor sobrecarregado; falha: timeout de 30 s ou erro"
+  /v1/busca:
+    get:
+      operationId: buscarNaPlataforma
+      summary: Busca por texto em contatos, processos, mensagens e tarefas do escritório, 4 por tipo (spec 056, itens 1-4)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "lê conversas de todos os clientes; o agente do atendimento fala com um cliente só e não pode ver os outros (spec 056, Agente integrado)"
+      parameters:
+        - { name: q, in: query, required: true, description: "2 a 600 caracteres; fora disso 400", schema: { type: string, minLength: 2, maxLength: 600 } }
+      responses:
+        "200":
+          description: Resultados, até 4 por tipo, mais recentes primeiro
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [resultados]
+                properties:
+                  resultados: { type: array, items: { $ref: "#/components/schemas/ResultadoDaBusca" } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/busca/ia:
+    post:
+      operationId: investigarComIa
+      summary: Pesquisa com IA - a pergunta vira termos, o banco procura e a IA escreve a resposta citando os trechos (spec 056, itens 5-11)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 16384 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "a própria rota é o agente embutido da tela (Embedded AI Agent); o agente do atendimento não pode ler conversas de outros clientes (spec 056)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pergunta]
+              properties:
+                pergunta: { type: string, maxLength: 600, description: "menos de 2 caracteres recebe 422 sem chamar a IA" }
+                historico:
+                  type: array
+                  maxItems: 3
+                  description: "as perguntas anteriores da mesma investigação, mais antiga primeiro"
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [pergunta, resposta]
+                    properties:
+                      pergunta: { type: string, maxLength: 600 }
+                      resposta: { type: string, maxLength: 4000 }
+      responses:
+        "200":
+          description: Resposta com citações [n]; os achados vêm primeiro, com numero e porQueImporta
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [termos, resposta, naoEncontrei, buscarTambem, resultados]
+                properties:
+                  termos: { type: array, items: { type: string } }
+                  resposta: { type: string }
+                  naoEncontrei: { type: [string, "null"] }
+                  buscarTambem: { type: array, maxItems: 3, items: { type: string } }
+                  resultados: { type: array, items: { $ref: "#/components/schemas/ResultadoDaBusca" } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: "Pergunta curta: title \"Escreva o que você quer investigar.\""
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: "A IA não respondeu; a tela segue com a busca por texto"
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [status, title, motivo]
+                properties:
+                  status: { type: integer }
+                  title: { type: string }
+                  motivo: { type: string, enum: [sem_chave, sem_credito], description: "sem_chave: IA não conectada; sem_credito: teto do mês (spec 023)" }
   /v1/etapas-funil:
     get:
       operationId: listarEtapasFunil
