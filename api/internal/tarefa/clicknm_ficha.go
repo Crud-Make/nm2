@@ -24,6 +24,7 @@ type Ficha struct {
 	Anexos            []AnexoTarefa   `json:"anexos"`
 	TempoEmStatus     []TempoEmStatus `json:"tempoEmStatus"`
 	Campos            []ValorCampo    `json:"campos"`
+	Tempo             TempoDaTarefa   `json:"tempo"`
 }
 
 // TempoEmStatus é o tempo somado num status, do histórico (spec 055, item 18).
@@ -61,7 +62,10 @@ func VerTarefaCompleta(ctx context.Context, b Banco, quem sessao.Identidade, id 
 	if f.TempoEmStatus, err = tempoEmStatus(ctx, b, quem.TenantID, t, time.Now()); err != nil {
 		return f, err
 	}
-	f.Campos, err = camposDaFicha(ctx, b, quem, t)
+	if f.Campos, err = camposDaFicha(ctx, b, quem, t); err != nil {
+		return f, err
+	}
+	f.Tempo, err = tempoDaTarefa(ctx, b, quem.TenantID, id, t.Responsaveis)
 	return f, err
 }
 

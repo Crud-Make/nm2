@@ -9,6 +9,7 @@ import type { TarefaCompleta } from "../../api/tipos";
 import { AnexosDaTarefa } from "../anexos/anexos-da-tarefa";
 import { AtividadeDaTarefa } from "../atividade/atividade-da-tarefa";
 import { SecaoCampos } from "../campos/secao-campos";
+import { SecaoTempo } from "../tempo/secao-tempo";
 import { CabecalhoDaTarefa } from "./cabecalho-da-tarefa";
 import { CamposDaTarefa } from "./campos-da-tarefa";
 import { ChecklistsDaTarefa } from "./checklists-da-tarefa";
@@ -112,6 +113,7 @@ function Detalhes(p: FichaProps) {
       <DescricaoEmBlocos key={`descricao:${tarefa.id}`} tarefa={tarefa} />
       <SubtarefasDaTarefa tarefa={tarefa} listaId={p.listaId} aoAbrirTarefa={p.aoAbrirTarefa} />
       <ChecklistsDaTarefa tarefa={tarefa} />
+      <SecaoTempo tarefa={tarefa} />
       <LigacoesDaTarefa tarefa={tarefa} aoAbrirTarefa={p.aoAbrirTarefa} />
       <AnexosDaTarefa tarefaId={tarefa.id} anexos={tarefa.anexos} />
     </>

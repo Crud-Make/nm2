@@ -2,7 +2,14 @@ import { ehStatus } from "@/api/erro";
 
 import type { EstadoImportacao, Fase, Motivo } from "../../api/importacoes";
 
-export const FASES: readonly Fase[] = ["estrutura", "campos", "tarefas", "ligacoes", "comentarios"];
+export const FASES: readonly Fase[] = [
+  "estrutura",
+  "campos",
+  "tarefas",
+  "ligacoes",
+  "comentarios",
+  "tempo",
+];
 
 export const ROTULO_DA_FASE: Record<Fase, string> = {
   estrutura: "Espaços, pastas e listas",
@@ -10,6 +17,7 @@ export const ROTULO_DA_FASE: Record<Fase, string> = {
   tarefas: "Tarefas",
   ligacoes: "Dependências e relações",
   comentarios: "Comentários e anexos",
+  tempo: "Tempo lançado",
   fim: "Terminando",
 };
 

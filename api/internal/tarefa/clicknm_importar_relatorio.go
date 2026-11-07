@@ -32,10 +32,9 @@ type campoSemPar struct {
 	Tipo string `json:"tipo"`
 }
 
-// aindaNaoImportado conta o que o ClickNM ainda não tem (055-G e 055-H).
+// aindaNaoImportado conta o que o ClickNM ainda não tem (metas, 055-H); o tempo lançado entra desde a 055-G.
 type aindaNaoImportado struct {
-	TempoLancado int `json:"tempoLancado"`
-	Metas        int `json:"metas"`
+	Metas int `json:"metas"`
 }
 
 // relatorioImportacao é o RelatorioImportacao do contrato, gravado a cada passo junto do cursor.

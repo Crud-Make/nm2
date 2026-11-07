@@ -1299,7 +1299,7 @@ components:
       allOf:
         - { $ref: "#/components/schemas/Tarefa" }
         - type: object
-          required: [subtarefasDiretas, checklists, esperaPor, bloqueia, relacionadas, anexos, tempoEmStatus, campos]
+          required: [subtarefasDiretas, checklists, esperaPor, bloqueia, relacionadas, anexos, tempoEmStatus, campos, tempo]
           properties:
             subtarefasDiretas: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/TarefaNaLista" } }
             checklists: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/Checklist" } }
@@ -1309,6 +1309,78 @@ components:
             anexos: { type: array, items: { $ref: "#/components/schemas/AnexoTarefa" }, description: "os da tarefa, sem os dos comentários" }
             tempoEmStatus: { type: array, items: { $ref: "#/components/schemas/TempoEmStatus" } }
             campos: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/ValorCampo" }, description: "um por campo em vigor na lista da tarefa, na ordem da lista; os calculados vêm prontos (spec 055-C)" }
+            tempo: { $ref: "#/components/schemas/TempoDaTarefa" }
+    # Spec 055-G (controle de tempo): início do bloco de schemas.
+    LancamentoTempo:
+      type: object
+      description: "tempo lançado numa tarefa; sem fim nem duracaoSeg = cronômetro ativo (spec 055, itens 47 e 48)"
+      required: [id, tarefaId, usuario, inicio, faturavel, tags, origem, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        tarefaId: { type: string, format: uuid }
+        usuario: { $ref: "#/components/schemas/Responsavel" }
+        inicio: { type: string, format: date-time }
+        fim: { type: string, format: date-time, description: "ausente enquanto o cronômetro corre" }
+        duracaoSeg: { type: integer, minimum: 60, maximum: 86400, description: "ausente enquanto o cronômetro corre" }
+        faturavel: { type: boolean }
+        notas: { type: string, maxLength: 1000 }
+        tags: { type: array, maxItems: 10, items: { type: string, minLength: 1, maxLength: 40 } }
+        origem: { type: string, enum: [pessoa, importacao] }
+        criadoPor: { $ref: "#/components/schemas/Responsavel" }
+        criadoEm: { type: string, format: date-time }
+    Cronometro:
+      type: object
+      description: "o cronômetro ativo da pessoa, mostrado no topo do app (spec 055, item 47)"
+      required: [lancamentoId, inicio, tarefa]
+      properties:
+        lancamentoId: { type: string, format: uuid }
+        inicio: { type: string, format: date-time }
+        tarefa:
+          type: object
+          required: [id, descricao]
+          properties:
+            id: { type: string, format: uuid }
+            descricao: { type: string }
+            listaId: { type: string, format: uuid }
+    EstimativaPorPessoa:
+      type: object
+      required: [usuarioId, lancadoSeg]
+      properties:
+        usuarioId: { type: string, format: uuid }
+        lancadoSeg: { type: integer, minimum: 0, description: "tempo lançado pela pessoa nesta tarefa, sem subtarefas" }
+        estimativaMin: { type: integer, minimum: 1, maximum: 100000, description: "ausente sem estimativa da pessoa" }
+    TempoDaTarefa:
+      type: object
+      description: "totais da tarefa; com subtarefas soma as descendentes (até 7 níveis) (spec 055, itens 49 e 50)"
+      required: [lancadoSeg, lancadoComSubtarefasSeg, porPessoa]
+      properties:
+        lancadoSeg: { type: integer, minimum: 0 }
+        lancadoComSubtarefasSeg: { type: integer, minimum: 0 }
+        estimativaMin: { type: integer, minimum: 1, description: "a estimativa geral da tarefa (055-B); ausente sem estimativa" }
+        estimativaComSubtarefasMin: { type: integer, minimum: 0, description: "a da tarefa mais a das descendentes; ausente se nenhuma tem" }
+        porPessoa: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/EstimativaPorPessoa" }, description: "responsáveis e quem lançou tempo" }
+    FolhaDeHoras:
+      type: object
+      description: "semana de segunda a domingo no fuso de São Paulo; só tarefas que quem pede vê (spec 055, item 51)"
+      required: [semana, usuario, dias, linhas, totaisPorDia, totalSeg, totalFaturavelSeg]
+      properties:
+        semana: { type: string, format: date, description: "a segunda-feira da semana" }
+        usuario: { $ref: "#/components/schemas/Responsavel" }
+        dias: { type: array, minItems: 7, maxItems: 7, items: { type: string, format: date } }
+        linhas:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [tarefa, segundosPorDia, totalSeg]
+            properties:
+              tarefa: { type: object, required: [id, descricao], properties: { id: { type: string, format: uuid }, descricao: { type: string }, listaId: { type: string, format: uuid } } }
+              segundosPorDia: { type: array, minItems: 7, maxItems: 7, items: { type: integer, minimum: 0 } }
+              totalSeg: { type: integer, minimum: 0 }
+        totaisPorDia: { type: array, minItems: 7, maxItems: 7, items: { type: integer, minimum: 0 } }
+        totalSeg: { type: integer, minimum: 0 }
+        totalFaturavelSeg: { type: integer, minimum: 0 }
+    # Spec 055-G: fim do bloco de schemas.
     ResultadoLote:
       type: object
       required: [itens]
@@ -1423,7 +1495,7 @@ components:
       type: object
       required: [fase, tipos]
       properties:
-        fase: { type: string, enum: [estrutura, campos, tarefas, ligacoes, comentarios, fim], description: "fases na ordem do job (spec 055, item 62)" }
+        fase: { type: string, enum: [estrutura, campos, tarefas, ligacoes, comentarios, tempo, fim], description: "fases na ordem do job (spec 055, item 62; tempo da 055-G)" }
         tipos:
           type: object
           description: "por tipo do mapa (espaco, pasta, lista, status, campo, tag, tarefa, checklist, comentario, anexo…)"
@@ -1464,10 +1536,9 @@ components:
         automacoes: { type: array, maxItems: 500, items: { type: string }, description: "nomes das automações para recriar (055-E)" }
         aindaNaoImportado:
           type: object
-          description: "o que o ClickNM ainda não tem (tempo lançado: 055-G; metas: 055-H); rodar de novo depois traz"
-          required: [tempoLancado, metas]
+          description: "o que o ClickNM ainda não tem (metas: 055-H); rodar de novo depois traz. O tempo lançado entra desde a 055-G (tipo de mapa tempo)"
+          required: [metas]
           properties:
-            tempoLancado: { type: integer, minimum: 0 }
             metas: { type: integer, minimum: 0 }
     Importacao:
       type: object
@@ -15371,6 +15442,289 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   # Spec 055-K: fim do bloco de rotas.
+  # Spec 055-G (controle de tempo): início do bloco de rotas.
+  /v1/clicknm/cronometro:
+    get:
+      operationId: verCronometro
+      summary: "O meu cronômetro ativo, para o topo do app; sem cronômetro = 204 (spec 055, item 47)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "200":
+          description: O cronômetro ativo
+          content: { application/json: { schema: { $ref: "#/components/schemas/Cronometro" } } }
+        "204": { description: Nenhum cronômetro ativo }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/cronometro/parar:
+    post:
+      operationId: pararCronometro
+      summary: "Para o meu cronômetro ativo e grava a duração; publica tempo.lancado.v1; sem cronômetro = 404 (spec 055, item 47)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "200":
+          description: O lançamento fechado
+          content: { application/json: { schema: { $ref: "#/components/schemas/LancamentoTempo" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/cronometro:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: iniciarCronometro
+      summary: "Inicia o cronômetro nesta tarefa; o anterior da pessoa para na mesma transação (um ativo por pessoa) (spec 055, item 47)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "201":
+          description: Cronômetro iniciado; parado traz o que estava ativo, se havia
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ativo]
+                properties:
+                  ativo: { $ref: "#/components/schemas/Cronometro" }
+                  parado: { $ref: "#/components/schemas/LancamentoTempo" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/tempo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarTempoTarefa
+      summary: "Lançamentos de tempo da tarefa, mais novos primeiro, inclusive o cronômetro ativo (spec 055, item 48)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "200":
+          description: Até 200
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/LancamentoTempo" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: lancarTempoTarefa
+      summary: "Lançamento manual; duração em texto livre (1h 15m, 90m, 1,5h); sem início e fim, termina agora; publica tempo.lancado.v1 (spec 055, item 48)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              description: "duracao ou (inicio e fim); com duracao e inicio, fim = inicio + duracao"
+              properties:
+                duracao: { type: string, minLength: 1, maxLength: 40, description: "1h 15m, 1h15, 90m, 90 (minutos), 1,5h, 1.5h, 2h, 45min; de 1 min a 24 h; inválido = 422 duracao" }
+                inicio: { type: string, format: date-time }
+                fim: { type: string, format: date-time, description: "maior que inicio" }
+                notas: { type: string, maxLength: 1000 }
+                tags: { type: array, maxItems: 10, items: { type: string, minLength: 1, maxLength: 40 } }
+                faturavel: { type: boolean, description: "padrão false" }
+                usuarioId: { type: string, format: uuid, description: "lançar por outra pessoa da equipe: só gestor ou admin (403)" }
+      responses:
+        "201":
+          description: Lançado (ou o já lançado com esta chave)
+          content: { application/json: { schema: { $ref: "#/components/schemas/LancamentoTempo" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/tempo/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarTempo
+      summary: "Edita o lançamento (dono, gestor ou admin; os outros = 403); cronômetro ativo não se edita, só se para (409) (spec 055, item 48)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                duracao: { type: string, minLength: 1, maxLength: 40, description: "como no lançamento; mantém o inicio e recalcula o fim" }
+                inicio: { type: string, format: date-time }
+                fim: { type: string, format: date-time }
+                notas: { type: [string, "null"], maxLength: 1000 }
+                tags: { type: array, maxItems: 10, items: { type: string, minLength: 1, maxLength: 40 } }
+                faturavel: { type: boolean }
+      responses:
+        "200":
+          description: Lançamento editado
+          content: { application/json: { schema: { $ref: "#/components/schemas/LancamentoTempo" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarTempo
+      summary: "Apaga o lançamento (dono, gestor ou admin); cronômetro ativo = 409, pare antes (spec 055, item 48)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "204": { description: Apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/tarefas/{id}/estimativas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: gravarEstimativasTarefa
+      summary: "Troca as estimativas por responsável (só responsáveis da tarefa; fora deles = 422); lista vazia tira todas (spec 055, item 50)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [itens]
+              additionalProperties: false
+              properties:
+                itens:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [usuarioId, minutos]
+                    additionalProperties: false
+                    properties:
+                      usuarioId: { type: string, format: uuid }
+                      minutos: { type: integer, minimum: 1, maximum: 100000 }
+      responses:
+        "200":
+          description: Os totais de tempo da tarefa já com as estimativas novas
+          content: { application/json: { schema: { $ref: "#/components/schemas/TempoDaTarefa" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/folha:
+    get:
+      operationId: verFolhaDeHoras
+      summary: "Folha de horas da semana (segunda a domingo, fuso de São Paulo); a de outra pessoa só gestor ou admin (403) (spec 055, item 51)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0, lista-max: 500 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      parameters:
+        - { name: usuarioId, in: query, description: "ausente = eu", schema: { type: string, format: uuid } }
+        - { name: semana, in: query, description: "qualquer dia da semana; ausente = semana de hoje", schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: A folha
+          content: { application/json: { schema: { $ref: "#/components/schemas/FolhaDeHoras" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/folha.csv:
+    get:
+      operationId: exportarFolhaDeHoras
+      summary: "A mesma folha em CSV UTF-8 com BOM e ; (proteção contra fórmula da decisão 024) (spec 055, item 51)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      parameters:
+        - { name: usuarioId, in: query, description: "ausente = eu", schema: { type: string, format: uuid } }
+        - { name: semana, in: query, description: "qualquer dia da semana; ausente = semana de hoje", schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: O arquivo, com Content-Disposition attachment
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 055-G: fim do bloco de rotas.
   /v1/funil:
     get:
       operationId: verQuadroFunil
