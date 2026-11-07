@@ -32,9 +32,9 @@ func novaPastaDeSprints(t *testing.T, pool *pgxpool.Pool, aoFechar string, paine
 		RETURNING id`, p.tenant, p.espaco).Scan(&p.pasta); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO sprints_config (tenant_id, pasta_id, duracao_semanas, dia_inicio, medida,
-		pular_nao_uteis, ao_fechar, painel_por_sprint) VALUES ($1, $2, 2, 1, 'pontos', false, $3, $4)`,
-		p.tenant, p.pasta, aoFechar, painel); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO sprints_config (tenant_id, pasta_id, espaco_id, duracao_semanas, dia_inicio,
+		medida, ao_fechar, painel_por_sprint) VALUES ($1, $2, $3, 2, 1, 'pontos', $4, $5)`,
+		p.tenant, p.pasta, p.espaco, aoFechar, painel); err != nil {
 		t.Fatal(err)
 	}
 	p.sprint1 = listaDeSprint(t, pool, p, 1, "2026-10-26", "2026-11-08", "atual")
@@ -61,11 +61,8 @@ func tarefaNaSprint(t *testing.T, pool *pgxpool.Pool, p pastaSprint, lista pgtyp
 	if concluida {
 		status = "concluida"
 	}
-	if _, err := pool.Exec(t.Context(), `UPDATE tarefas SET lista_id = $3, status = $4,
-		status_id = (SELECT s.id FROM status s JOIN status_conjuntos c ON c.tenant_id = s.tenant_id AND c.id = s.conjunto_id
-			WHERE c.tenant_id = $1 AND c.espaco_id = $5 AND s.grupo = CASE $4 WHEN 'concluida' THEN 'fechado' ELSE 'nao_iniciado' END
-			ORDER BY s.ordem LIMIT 1)
-		WHERE tenant_id = $1 AND id = $2`, p.tenant, id, lista, status, p.espaco); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE tarefas SET lista_id = $3, status = $4 WHERE tenant_id = $1 AND id = $2`,
+		p.tenant, id, lista, status); err != nil {
 		t.Fatal(err)
 	}
 	return id
