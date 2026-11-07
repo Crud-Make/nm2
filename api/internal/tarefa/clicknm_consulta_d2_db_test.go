@@ -15,7 +15,7 @@ import (
 
 // Spec 055-D2: periodo, bloqueadaPor, os campos novos da TarefaNaLista e os tipos novos de visualização.
 
-func dia(d int) string { return diaSP(d).Format(time.DateOnly) }
+func diaD2(d int) string { return diaSP(d).Format(time.DateOnly) }
 
 func (s *cenarioConsulta) consultarD2(t *testing.T, quem sessao.Identidade, cfg string, p PedidoConsulta) (ResultadoConsulta, error) {
 	t.Helper()
@@ -47,7 +47,7 @@ func TestConsultaPeriodo(t *testing.T) {
 	}
 	for _, k := range casos {
 		r, err := s.consultarD2(t, s.atendente, `{"agruparPor":{"tipo":"status"}}`,
-			PedidoConsulta{Periodo: &PeriodoConsulta{De: dia(k.de), Ate: dia(k.ate)}})
+			PedidoConsulta{Periodo: &PeriodoConsulta{De: diaD2(k.de), Ate: diaD2(k.ate)}})
 		if err != nil {
 			t.Fatalf("%s: %v", k.nome, err)
 		}
@@ -58,7 +58,7 @@ func TestConsultaPeriodo(t *testing.T) {
 			t.Errorf("%s: %v (total %d), quero %v", k.nome, got, r.Total, k.quer)
 		}
 	}
-	for _, p := range []PeriodoConsulta{{De: dia(2), Ate: dia(1)}, {De: "ontem", Ate: dia(1)}, {De: dia(1), Ate: "2026-13-01"}} {
+	for _, p := range []PeriodoConsulta{{De: diaD2(2), Ate: diaD2(1)}, {De: "ontem", Ate: diaD2(1)}, {De: diaD2(1), Ate: "2026-13-01"}} {
 		if _, err := s.consultarD2(t, s.atendente, `{}`, PedidoConsulta{Periodo: &p}); !ehRegra(err, 422) {
 			t.Errorf("periodo %+v: %v, quero 422", p, err)
 		}
@@ -82,7 +82,7 @@ func TestConsultaPeriodoFuzzNaoVaza(t *testing.T) {
 		cfg := s.configDoFuzz(r, conds)
 		de := -r.IntN(5)
 		res, err := s.consultarD2(t, quem, cfg, PedidoConsulta{ComDependencias: true,
-			Periodo: &PeriodoConsulta{De: dia(de), Ate: dia(de + r.IntN(40))}})
+			Periodo: &PeriodoConsulta{De: diaD2(de), Ate: diaD2(de + r.IntN(40))}})
 		if err != nil {
 			t.Fatalf("config %s: %v", cfg, err)
 		}
