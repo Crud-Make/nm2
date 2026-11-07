@@ -44,7 +44,7 @@ const (
 	tituloDonoSemID      = "O dono da visualização precisa do id fora do escritório"
 )
 
-var tiposVisualizacao = conjunto("lista", "quadro")
+var tiposVisualizacao = conjunto("lista", "quadro", tipoPainel)
 
 func proibido() error {
 	return &ErrRegraClickNM{Status: http.StatusForbidden, Titulo: tituloSoQuemCriou}
