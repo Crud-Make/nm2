@@ -16,7 +16,7 @@ afterAll(() => servidor.close());
 
 function montar(
   handlers: RequestHandler[],
-  extra?: { listaId?: string; podeConfigurar?: boolean },
+  extra?: { listaId?: string; podeConfigurar?: boolean; aoAbrirAutomacoes?: () => void },
 ) {
   servidor.use(...handlers, ...semTempo);
   const aoAbrirTarefa = vi.fn();
@@ -34,6 +34,7 @@ function montar(
         aoTrocarVis={vi.fn()}
         aoAbrirTarefa={aoAbrirTarefa}
         aoIrParaTarefa={vi.fn()}
+        aoAbrirAutomacoes={extra?.aoAbrirAutomacoes}
       />
     </QueryClientProvider>,
   );
@@ -59,6 +60,19 @@ describe("barra da árvore", () => {
     expect(await screen.findByText("Nenhuma lista ainda")).toBeTruthy();
     expect(screen.getByRole("img", { name: "Privado" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Criar espaço/ })).toBeTruthy();
+  });
+
+  it("Automações só aparece para quem configura e leva às regras de tarefa", async () => {
+    const aoAbrirAutomacoes = vi.fn();
+    montar([arvore()], { podeConfigurar: true, aoAbrirAutomacoes });
+    fireEvent.click(await screen.findByRole("button", { name: "Automações" }));
+    expect(aoAbrirAutomacoes).toHaveBeenCalledOnce();
+  });
+
+  it("atendente não vê Automações", async () => {
+    montar([arvore()], { aoAbrirAutomacoes: vi.fn() });
+    await screen.findByRole("navigation", { name: "Espaços" });
+    expect(screen.queryByRole("button", { name: "Automações" })).toBeNull();
   });
 
   it("erro da árvore diz o que houve e tenta de novo", async () => {

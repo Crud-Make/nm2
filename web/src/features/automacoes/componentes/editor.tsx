@@ -1,21 +1,27 @@
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@/ui/button";
+import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
 import { useAlterarAutomacao, useCriarAutomacao, type Automacao } from "../api/automacoes";
-import { entradaDe, errosDoServidor, rascunhoDe, temErro, validar, type Erros } from "../regra";
+import { gatilhosDo, obrigatoriosDo, useCatalogo, type Catalogo } from "../api/catalogo";
+import { comAlvo, entradaDe, rascunhoDe, type Alvo, type Rascunho } from "../regra";
+import { errosDoServidor, temErro, validar, type Erros } from "../validacao";
 import { ErroDoCampo } from "./campo";
 import { EditorDeAcoes } from "./editor-acoes";
 import { EditorDeCondicoes } from "./editor-condicoes";
+import { EditorDoEscopo } from "./editor-escopo";
 import { EditorDoGatilho } from "./editor-gatilho";
+import { EscolhaDoAlvo } from "./escolha-do-alvo";
 
-export function NovaRegra({ aoFechar }: { aoFechar: (criada: boolean) => void }) {
+export function NovaRegra({ alvo, aoFechar }: { alvo: Alvo; aoFechar: (criada: boolean) => void }) {
   const criar = useCriarAutomacao();
   return (
     <Editor
       rotulo="Nova regra"
+      alvo={alvo}
       ocupado={criar.isPending}
       erro={criar.error}
       aoSalvar={(e) => criar.mutate(e, { onSuccess: () => aoFechar(true) })}
@@ -41,60 +47,103 @@ export function EdicaoDaRegra({ regra, aoFechar }: { regra: Automacao; aoFechar:
 interface Props {
   rotulo: string;
   regra?: Automacao;
+  // só na regra nova: o alvo não muda depois de salvo
+  alvo?: Alvo;
   ocupado: boolean;
   erro: Error | null;
   aoSalvar: (e: ReturnType<typeof entradaDe>) => void;
   aoFechar: () => void;
 }
 
+function Editor(p: Props) {
+  const catalogo = useCatalogo();
+  if (catalogo.isPending) {
+    return (
+      <Carregando rotulo="Lendo o que a regra pode fazer">
+        <Esqueleto className="h-64 w-full max-w-3xl" />
+      </Carregando>
+    );
+  }
+  if (catalogo.isError) {
+    return (
+      <EstadoErro
+        mensagem="Não foi possível ler os gatilhos e as ações. Tente de novo."
+        aoTentar={() => void catalogo.refetch()}
+      />
+    );
+  }
+  return <Formulario {...p} catalogo={catalogo.data} />;
+}
+
 // erro local (validação) vence o do servidor; salvar de novo limpa os dois
-function useRascunho(p: Props) {
-  const [rascunho, setRascunho] = useState(() => rascunhoDe(p.regra));
+function useRascunho(p: Props & { catalogo: Catalogo }) {
+  const [rascunho, setRascunho] = useState(() => rascunhoDe(p.regra, p.alvo));
   const [locais, setLocais] = useState<Erros>();
   const enviar = (e: FormEvent) => {
     e.preventDefault();
-    const achados = validar(rascunho);
+    const achados = validar(rascunho, obrigatoriosDo(p.catalogo));
     if (temErro(achados)) return setLocais(achados);
     setLocais(undefined);
     p.aoSalvar(entradaDe(rascunho));
   };
+  const trocarAlvo = (alvo: Alvo) => {
+    const gatilho = gatilhosDo(p.catalogo, alvo)[0]?.chave;
+    if (gatilho !== undefined) setRascunho(comAlvo(rascunho, alvo, gatilho));
+  };
   return {
     rascunho,
     erros: locais ?? errosDoServidor(p.erro, rascunho),
-    mudar: (m: Partial<typeof rascunho>) => setRascunho({ ...rascunho, ...m }),
+    mudar: (m: Partial<Rascunho>) => setRascunho({ ...rascunho, ...m }),
+    trocarAlvo,
     enviar,
   };
 }
 
-function Editor(p: Props) {
-  const { rascunho, erros, mudar, enviar } = useRascunho(p);
+function Formulario(p: Props & { catalogo: Catalogo }) {
+  const { rascunho: r, erros, mudar, trocarAlvo, enviar } = useRascunho(p);
+  const { catalogo } = p;
   return (
     <form onSubmit={enviar} aria-label={p.rotulo} className="max-w-3xl space-y-6 border-y py-4">
-      <Nome valor={rascunho.nome} erro={erros.nome} aoMudar={(nome) => mudar({ nome })} />
-      <EditorDoGatilho rascunho={rascunho} erro={erros.prazo} aoMudar={mudar} />
+      {p.regra === undefined && <EscolhaDoAlvo valor={r.alvo} aoMudar={trocarAlvo} />}
+      <Nome valor={r.nome} erro={erros.nome} aoMudar={(nome) => mudar({ nome })} />
+      {r.alvo === "tarefa" && (
+        <EditorDoEscopo
+          escopo={r.escopo}
+          fontes={catalogo.fontes}
+          erro={erros.escopo}
+          aoMudar={(escopo) => mudar({ escopo })}
+        />
+      )}
+      <EditorDoGatilho catalogo={catalogo} rascunho={r} erro={erros.prazo} aoMudar={mudar} />
       <EditorDeCondicoes
-        gatilho={rascunho.gatilho}
-        condicoes={rascunho.condicoes}
+        catalogo={catalogo}
+        rascunho={r}
         erros={erros.condicoes}
         erroGeral={erros.condicao}
-        aoMudar={(condicoes) => mudar({ condicoes })}
+        aoMudar={(itens) => mudar({ itens })}
       />
       <EditorDeAcoes
-        acoes={rascunho.acoes}
+        {...{ catalogo, alvo: r.alvo, escopo: r.escopo, acoes: r.acoes }}
         erros={erros.acoes}
         semAcao={erros.semAcao}
         aoMudar={(acoes) => mudar({ acoes })}
       />
       <ErroDoCampo id="regra-erro">{erros.geral}</ErroDoCampo>
-      <div className="flex gap-2">
-        <Button type="submit" disabled={p.ocupado}>
-          Salvar regra
-        </Button>
-        <Button variante="fantasma" onClick={p.aoFechar}>
-          Cancelar
-        </Button>
-      </div>
+      <Botoes ocupado={p.ocupado} aoFechar={p.aoFechar} />
     </form>
+  );
+}
+
+function Botoes({ ocupado, aoFechar }: Pick<Props, "ocupado" | "aoFechar">) {
+  return (
+    <div className="flex gap-2">
+      <Button type="submit" disabled={ocupado}>
+        Salvar regra
+      </Button>
+      <Button variante="fantasma" onClick={aoFechar}>
+        Cancelar
+      </Button>
+    </div>
   );
 }
 

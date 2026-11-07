@@ -62,7 +62,7 @@ export const contarCondicoes = (itens: ItemDoRascunho[]) =>
   itens.reduce((n, i) => n + i.condicoes.length, 0);
 
 function condicoesDe(itens: ItemDoRascunho[]): EntradaAutomacao["condicoes"] {
-  return itens.flatMap((i) => {
+  return itens.flatMap((i): EntradaAutomacao["condicoes"] => {
     const [primeira] = i.condicoes;
     if (primeira === undefined) return [];
     return i.grupo ? [{ ou: i.condicoes }] : [primeira];

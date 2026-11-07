@@ -49,7 +49,10 @@ function EscolhaDoNo({ escopo, aoMudar }: Omit<Props, "fontes">) {
         id="regra-no"
         rotulo="Espaço, pasta ou lista"
         valor={valor}
-        opcoes={[[TODOS, "Todos os espaços"], ...nos.map((n) => [`${n.tipo}:${n.id}`, rotuloDoNo(n.tipo, n.nome)] as const)]}
+        opcoes={[
+          [TODOS, "Todos os espaços"],
+          ...nos.map((n) => [`${n.tipo}:${n.id}`, rotuloDoNo(n.tipo, n.nome)] as const),
+        ]}
         aoMudar={mudar}
       />
       {arvore.isPending && <p className="text-sm text-muted-foreground">Lendo os espaços</p>}

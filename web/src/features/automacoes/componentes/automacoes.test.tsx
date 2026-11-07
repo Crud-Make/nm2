@@ -27,7 +27,7 @@ const muda = (rotulo: string | RegExp, value: string) =>
 
 async function preencherMensagem(nome: string) {
   fireEvent.click(await screen.findByRole("button", { name: "Nova regra" }));
-  muda("Nome", nome);
+  fireEvent.change(await screen.findByLabelText("Nome"), { target: { value: nome } });
   muda("Gatilho", "sem_resposta");
   muda("Quantidade", "2");
   muda("Unidade", "dias");
@@ -138,6 +138,20 @@ describe("Estados da lista", () => {
 });
 
 describe("Atividade", () => {
+  it("execução de tarefa abre o painel da tarefa", async () => {
+    const tarefaId = "7f000000-0000-4000-8000-000000000001";
+    servidor.use(
+      ...criarHandlersDeAutomacoes({
+        execucoes: [execucao(1, { alvoTipo: "tarefa", tarefaId })],
+      }),
+    );
+    montar();
+    expect((await screen.findByRole("link", { name: "Abrir tarefa" })).getAttribute("href")).toBe(
+      `/clicknm/tarefas/${tarefaId}`,
+    );
+    expect(screen.queryByRole("link", { name: "Abrir conversa" })).toBeNull();
+  });
+
   it("pagina, filtra por resultado e liga à conversa", async () => {
     const execucoes = Array.from({ length: 25 }, (_, n) =>
       execucao(
