@@ -22,7 +22,6 @@ import (
 const (
 	aoFecharMover     = "mover"
 	aoFecharPerguntar = "perguntar"
-	estadoFutura      = "futura"
 	// maxFechamentosPorPasta: com o servidor parado semanas, a pasta fecha as vencidas em sequência numa rodada só.
 	maxFechamentosPorPasta = 8
 	nomePainelDaSprint     = "Painel da sprint"
@@ -41,7 +40,9 @@ type FechadorDeSprints struct {
 }
 
 // NewFechadorDeSprints liga o worker ao banco.
-func NewFechadorDeSprints(pool *pgxpool.Pool) *FechadorDeSprints { return &FechadorDeSprints{pool: pool} }
+func NewFechadorDeSprints(pool *pgxpool.Pool) *FechadorDeSprints {
+	return &FechadorDeSprints{pool: pool}
+}
 
 // Work atende a interface do River; o trabalho fica em FecharSprints, testável sem a fila.
 func (w *FechadorDeSprints) Work(ctx context.Context, _ *river.Job[FecharSprintsArgs]) error {
@@ -149,7 +150,7 @@ func promoverFutura(ctx context.Context, tx pgx.Tx, tenant, pasta pgtype.UUID, p
 
 // novaSprint cria a próxima futura da pasta, com o painel quando a pasta pede.
 func novaSprint(ctx context.Context, tx pgx.Tx, tenant, pasta pgtype.UUID, painel bool) error {
-	id, err := CriarSprintSeguinte(ctx, tx, tenant, pasta, estadoFutura)
+	id, err := CriarSprintSeguinte(ctx, tx, tenant, pasta, SprintFutura)
 	if err != nil {
 		return fmt.Errorf("criar sprint futura: %w", err)
 	}
@@ -173,7 +174,7 @@ func painelDaSprint(ctx context.Context, tx pgx.Tx, tenant, lista pgtype.UUID, p
 func abertasDaFechada(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, fechada db.FecharSprintAtualRow, atual pgtype.UUID, aoFechar string) error {
 	switch aoFechar {
 	case aoFecharMover:
-		if _, err := MoverAbertasDaSprint(ctx, tx, IdentidadeDoSistema(tenant), fechada.ID, atual); err != nil {
+		if _, err := MoverAbertasDaSprint(ComFonteSistema(ctx), tx, IdentidadeDoSistema(tenant), fechada.ID, atual); err != nil {
 			return fmt.Errorf("mover abertas: %w", err)
 		}
 	case aoFecharPerguntar:
