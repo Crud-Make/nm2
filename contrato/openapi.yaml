@@ -719,15 +719,21 @@ components:
     AcaoAutomacao:
       type: object
       required: [tipo]
-      description: "campos conforme o tipo: mandar_mensagem (texto + templateId de reserva), por_etiqueta (etiquetas), deixar_nota (nota), passar_humano (motivo), avisar_sistema (destinoId)"
+      description: "campos conforme o tipo: mandar_mensagem (texto + templateId de reserva), por_etiqueta (etiquetas), deixar_nota (nota), passar_humano (motivo), avisar_sistema (destinoId). De tarefa (spec 055-E2): mudar_status (statusId), definir_responsavel (modo + usuarioIds), definir_prioridade (prioridade), comentar (texto), mover_lista (listaId), por_tag e tirar_tag (tagId). Ação de conversa em regra de tarefa, e o contrário, é 422"
       properties:
-        tipo: { type: string, enum: [mandar_mensagem, por_etiqueta, deixar_nota, passar_humano, avisar_sistema] }
-        texto: { type: string, maxLength: 2000, description: "dentro da janela de 24 h; aceita {{nome}} e {{primeiro_nome}}" }
+        tipo: { type: string, enum: [mandar_mensagem, por_etiqueta, deixar_nota, passar_humano, avisar_sistema, mudar_status, definir_responsavel, definir_prioridade, comentar, mover_lista, por_tag, tirar_tag] }
+        texto: { type: string, maxLength: 2000, description: "mandar_mensagem: dentro da janela de 24 h, aceita {{nome}} e {{primeiro_nome}}; comentar: o comentário, que sai como \"(Automação: <regra>) texto\"" }
         templateId: { type: string, format: uuid, description: "template aprovado usado fora da janela" }
         etiquetas: { type: array, minItems: 1, maxItems: 10, items: { type: string, minLength: 1, maxLength: 40 } }
         nota: { type: string, maxLength: 2000 }
         motivo: { type: string, maxLength: 200 }
         destinoId: { type: string, format: uuid }
+        statusId: { type: string, format: uuid, description: "mudar_status: o status, que tem que valer na lista da tarefa na hora" }
+        modo: { type: string, enum: [adicionar, remover, substituir], description: "definir_responsavel" }
+        usuarioIds: { type: array, maxItems: 20, uniqueItems: true, items: { type: string, format: uuid }, description: "definir_responsavel: pessoas ativas da equipe; vazia só no substituir (tira todos)" }
+        prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
+        listaId: { type: string, format: uuid, description: "mover_lista: o status fica se vale no destino, senão o primeiro do mesmo grupo" }
+        tagId: { type: string, format: uuid, description: "por_tag e tirar_tag: tag do espaço da tarefa" }
     ConfigGatilhoAutomacao:
       type: object
       properties:

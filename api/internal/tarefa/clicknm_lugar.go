@@ -64,21 +64,36 @@ func mudarLugar(ctx context.Context, b Transacional, quem sessao.Identidade, id,
 }
 
 func lugarNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, id, statusID, listaID pgtype.UUID, pos *Posicao) ([]string, error) {
+	antes, err := travarParaMudar(ctx, tx, quem, id)
+	if err != nil {
+		return nil, err
+	}
+	return lugarTravado(ctx, tx, quem, antes, statusID, listaID, pos)
+}
+
+// travarParaMudar trava a árvore e depois a linha, nessa ordem, e confere a origem; devolve a tarefa travada.
+func travarParaMudar(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, id pgtype.UUID) (db.Tarefa, error) {
 	q := db.New(tx)
 	// a árvore antes da linha: o destino conferido não perde o status nem troca de dono até o commit
 	if err := travarArvore(ctx, q, quem.TenantID); err != nil {
-		return nil, err
+		return db.Tarefa{}, err
 	}
 	antes, err := travarLinha(ctx, tx, quem.TenantID, id)
 	if err != nil {
-		return nil, err
+		return db.Tarefa{}, err
 	}
 	// a origem tem a mesma regra do destino: tarefa em lista privada que a pessoa não vê é 404 (não sai do privado)
 	if antes.ListaID.Valid {
 		if _, err := carregarNo(ctx, q, quem, noLista, antes.ListaID); err != nil {
-			return nil, err
+			return db.Tarefa{}, err
 		}
 	}
+	return antes, nil
+}
+
+// lugarTravado grava o lugar novo da tarefa já travada por travarParaMudar.
+func lugarTravado(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, antes db.Tarefa, statusID, listaID pgtype.UUID, pos *Posicao) ([]string, error) {
+	q := db.New(tx)
 	if !listaID.Valid {
 		listaID = antes.ListaID
 	}
@@ -190,7 +205,7 @@ func conferirDestino(ctx context.Context, q *db.Queries, quem sessao.Identidade,
 
 // publicarLugar publica status_mudou, movida (se trocou de lista) e concluida (se entrou no fechado), na transação.
 func publicarLugar(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, atual db.TravarLugarTarefaRow, novo db.GravarLugarTarefaRow) error {
-	instante, fonte := time.Now().UTC().Format(time.RFC3339Nano), fonteDe(quem)
+	instante, fonte := time.Now().UTC().Format(time.RFC3339Nano), fonteDe(ctx, quem)
 	id := novo.ID.String()
 	evs := []eventos.Evento{}
 	if atual.StatusID != novo.StatusID {

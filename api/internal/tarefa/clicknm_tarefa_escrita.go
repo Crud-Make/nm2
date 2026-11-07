@@ -43,12 +43,12 @@ func registrarEscrita(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, an
 	if err != nil || len(campos) == 0 {
 		return err
 	}
-	if err := gravarHistorico(ctx, tx, quem.TenantID, antes.ID, quem.UsuarioID, fonteDe(quem), ms...); err != nil {
+	if err := gravarHistorico(ctx, tx, quem.TenantID, antes.ID, quem.UsuarioID, fonteDe(ctx, quem), ms...); err != nil {
 		return err
 	}
 	id := antes.ID.String()
 	ev := eventos.Evento{Nome: EventoAtualizada, Chave: id + "|atualizada|" + time.Now().UTC().Format(time.RFC3339Nano),
-		Dados: dadosDoFato(antes.ID, fonteDe(quem)), Extra: campos}
+		Dados: dadosDoFato(antes.ID, fonteDe(ctx, quem)), Extra: campos}
 	if err := eventos.Publicar(ctx, tx, quem.TenantID, ev); err != nil {
 		return fmt.Errorf("publicar tarefa atualizada: %w", err)
 	}

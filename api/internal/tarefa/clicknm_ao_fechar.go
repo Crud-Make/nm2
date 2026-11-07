@@ -31,7 +31,7 @@ func aoFecharTarefa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tare
 	if aberta {
 		avisos = append(avisos, avisoDependenciaAberta)
 	}
-	if err := publicarDesbloqueadas(ctx, tx, quem.TenantID, tarefa, fonteDe(quem)); err != nil {
+	if err := publicarDesbloqueadas(ctx, tx, quem.TenantID, tarefa, fonteDe(ctx, quem)); err != nil {
 		return nil, err
 	}
 	return avisos, repetir(ctx, tx, quem, tarefa)

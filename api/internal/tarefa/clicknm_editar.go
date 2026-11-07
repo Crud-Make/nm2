@@ -115,7 +115,7 @@ func gravarEdicao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.E
 	}
 	// a chave leva o anterior e o novo: devolver a quem já teve a tarefa é outra atribuição
 	chave := r.ID.String() + "|" + idOuVazio(r.ResponsavelAnterior) + "|" + r.ResponsavelID.String()
-	dados := dadosDoFato(r.ID, fonteDe(quem)).ComID("responsavelId", r.ResponsavelID)
+	dados := dadosDoFato(r.ID, fonteDe(ctx, quem)).ComID("responsavelId", r.ResponsavelID)
 	return eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoAtribuida, Chave: chave, Dados: dados})
 }
 

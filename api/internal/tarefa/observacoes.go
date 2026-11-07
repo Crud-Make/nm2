@@ -70,7 +70,7 @@ func CriarObservacao(ctx context.Context, b Transacional, quem sessao.Identidade
 		if err != nil {
 			return fmt.Errorf("criar observação: %w", err)
 		}
-		dados := dadosDoFato(tarefa, fonteDe(quem)).ComID("comentarioId", r.ID)
+		dados := dadosDoFato(tarefa, fonteDe(ctx, quem)).ComID("comentarioId", r.ID)
 		ev := eventos.Evento{Nome: EventoComentada, Chave: r.ID.String(), Dados: dados}
 		if err := eventos.Publicar(ctx, tx, quem.TenantID, ev); err != nil {
 			return fmt.Errorf("publicar tarefa comentada: %w", err)

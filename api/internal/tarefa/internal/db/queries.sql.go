@@ -1580,6 +1580,29 @@ func (q *Queries) BuscarVisualizacao(ctx context.Context, arg BuscarVisualizacao
 	return i, err
 }
 
+const cadastroDoTenantExiste = `-- name: CadastroDoTenantExiste :one
+SELECT CASE $1::text
+    WHEN 'status' THEN EXISTS (SELECT 1 FROM status_tarefa s WHERE s.tenant_id = $2 AND s.id = $3)
+    WHEN 'lista' THEN EXISTS (SELECT 1 FROM listas l WHERE l.tenant_id = $2 AND l.id = $3)
+    WHEN 'tag' THEN EXISTS (SELECT 1 FROM tags_tarefa g WHERE g.tenant_id = $2 AND g.id = $3)
+    ELSE false
+END::boolean AS existe
+`
+
+type CadastroDoTenantExisteParams struct {
+	Tipo     string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// O status, a lista ou a tag que a ação de automação aponta existe neste escritório (spec 055-E2); tipo desconhecido é falso.
+func (q *Queries) CadastroDoTenantExiste(ctx context.Context, arg CadastroDoTenantExisteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, cadastroDoTenantExiste, arg.Tipo, arg.TenantID, arg.ID)
+	var existe bool
+	err := row.Scan(&existe)
+	return existe, err
+}
+
 const campoPorChave = `-- name: CampoPorChave :one
 SELECT tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, chave_idempotencia, criado_em, atualizado_em FROM campos WHERE tenant_id = $1 AND chave_idempotencia = $2
 `
@@ -4081,6 +4104,38 @@ func (q *Queries) FolhaDaSemana(ctx context.Context, arg FolhaDaSemanaParams) ([
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const foraDaEquipe = `-- name: ForaDaEquipe :many
+SELECT u.id::uuid AS usuario_id
+FROM unnest($1::uuid[]) AS u (id)
+WHERE NOT EXISTS (SELECT 1 FROM usuarios p WHERE p.tenant_id = $2 AND p.id = u.id AND p.ativo)
+`
+
+type ForaDaEquipeParams struct {
+	Ids      []pgtype.UUID
+	TenantID pgtype.UUID
+}
+
+// Os ids dados que não são de pessoa ativa do tenant (a ação de automação não põe quem saiu da equipe, spec 055-E2).
+func (q *Queries) ForaDaEquipe(ctx context.Context, arg ForaDaEquipeParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, foraDaEquipe, arg.Ids, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var usuario_id pgtype.UUID
+		if err := rows.Scan(&usuario_id); err != nil {
+			return nil, err
+		}
+		items = append(items, usuario_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

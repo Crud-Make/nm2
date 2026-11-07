@@ -106,7 +106,7 @@ func tempoVisivel(ctx context.Context, b Banco, quem sessao.Identidade, id pgtyp
 // tempo.lancado.v1. antes ou depois nulos são o lançamento que nasceu ou saiu.
 func registrarTempo(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tarefa pgtype.UUID, antes, depois *db.TempoLancamento, novo bool) error {
 	m := Mudanca{Campo: campoHistoricoTempo, Antes: refDoTempo(antes), Depois: refDoTempo(depois)}
-	if err := gravarHistorico(ctx, tx, quem.TenantID, tarefa, quem.UsuarioID, fonteDe(quem), m); err != nil {
+	if err := gravarHistorico(ctx, tx, quem.TenantID, tarefa, quem.UsuarioID, fonteDe(ctx, quem), m); err != nil {
 		return err
 	}
 	if !novo || depois == nil {

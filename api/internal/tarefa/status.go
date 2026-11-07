@@ -63,7 +63,7 @@ func mudarStatusNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 	if status == "concluida" {
 		// reabrir e concluir de novo é outra conclusão: a chave leva o instante
 		chave := id.String() + "|" + time.Now().UTC().Format(time.RFC3339Nano)
-		dados := dadosDoFato(id, fonteDe(quem)).ComID("concluidaPorId", quem.UsuarioID)
+		dados := dadosDoFato(id, fonteDe(ctx, quem)).ComID("concluidaPorId", quem.UsuarioID)
 		if err := eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoConcluida, Chave: chave, Dados: dados}); err != nil {
 			return nil, fmt.Errorf("publicar tarefa concluída: %w", err)
 		}

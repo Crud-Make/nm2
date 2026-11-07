@@ -72,10 +72,10 @@ func historicoDaRelacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, 
 	if err := outraID.Scan(outra.ID); err != nil {
 		return fmt.Errorf("id da relação: %w", err)
 	}
-	if err := gravarHistorico(ctx, tx, quem.TenantID, tarefa, quem.UsuarioID, fonteDe(quem), mudancaDaLigacao(campoRelacionadas, outra, ligar)); err != nil {
+	if err := gravarHistorico(ctx, tx, quem.TenantID, tarefa, quem.UsuarioID, fonteDe(ctx, quem), mudancaDaLigacao(campoRelacionadas, outra, ligar)); err != nil {
 		return err
 	}
-	return gravarHistorico(ctx, tx, quem.TenantID, outraID, quem.UsuarioID, fonteDe(quem), mudancaDaLigacao(campoRelacionadas, esta, ligar))
+	return gravarHistorico(ctx, tx, quem.TenantID, outraID, quem.UsuarioID, fonteDe(ctx, quem), mudancaDaLigacao(campoRelacionadas, esta, ligar))
 }
 
 func criarRelacaoHTTP(b Transacional) http.HandlerFunc {

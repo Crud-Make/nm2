@@ -4,7 +4,7 @@ import { Button } from "@/ui/button";
 
 import type { Acao } from "../api/automacoes";
 import { MAXIMO, novaAcao } from "../regra";
-import { ACOES, opcoesDe } from "../rotulos";
+import { ACOES, ACOES_DE_CONVERSA, opcoesDe } from "../rotulos";
 import { Escolha, ErroDoCampo } from "./campo";
 import { CamposDaAcao } from "./campos-da-acao";
 
@@ -77,7 +77,7 @@ function NovaAcao({ aoIncluir }: { aoIncluir: (tipo: Acao["tipo"]) => void }) {
           id="regra-nova-acao"
           rotulo="Tipo da nova ação"
           valor={tipo}
-          opcoes={opcoesDe(ACOES)}
+          opcoes={opcoesDe(ACOES_DE_CONVERSA)}
           aoMudar={setTipo}
         />
       </div>

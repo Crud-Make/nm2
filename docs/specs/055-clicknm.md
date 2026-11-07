@@ -1139,3 +1139,42 @@ comparam por id.
 - tenant A não dispara regra do B, e `noId` de outro tenant dá 422;
 - condições OU com campos de tarefa;
 - toda a suíte da 018 e da E0 verde sem edição.
+
+## 055-E2 — ações de tarefa, fixadas
+
+Em cima da E1 (#370). A regra de tarefa ganha ações que mexem na tarefa. A tela de montar regra fica para a E3.
+
+**Ações** (alvo `tarefa`; até 6 por regra, como fixado na E0):
+
+| Tipo | Config | Efeito |
+|---|---|---|
+| `mudar_status` | `statusId` | troca o status pela regra de lugar que já existe (posição no fim da coluna) |
+| `definir_responsavel` | `modo` (`adicionar`, `remover`, `substituir`), `usuarioIds[]` | mexe nos responsáveis |
+| `definir_prioridade` | `prioridade` (obrigatória: a coluna é `NOT NULL` com 4 valores) | troca a prioridade |
+| `comentar` | `texto` (até 2000) | comentário com autor nulo e o texto `(Automação: <regra>) …`, no padrão do comentário importado sem par |
+| `mover_lista` | `listaId` | muda a lista principal, como o mover da tela; o status fica se vale no destino, senão o primeiro do mesmo grupo, senão o primeiro do destino |
+| `por_tag` / `tirar_tag` | `tagId` | põe ou tira a tag |
+| `avisar_sistema` | (já existe) | aviso na Central |
+
+**Quem faz e a fonte:**
+- A ação roda com o contexto marcado por `gatilho.PorRegra` (já é assim no `rodar`).
+- O `fonteDe` do módulo `tarefa` passa a receber o `ctx`. Com a marca `eventos.CausadoPorRegra(ctx)`, ele devolve `automacao`, e então o histórico e o evento saem com `fonte=automacao` (pendência da E1).
+- A ação usa uma identidade de sistema do tenant, com o papel de admin e sem usuário, pelas mesmas funções de escrita da tela. Não se cria um caminho paralelo que pule as regras do módulo. As rotas de automação são só de admin.
+
+**Validação e execução:**
+- Ao salvar, os ids (`statusId`, `usuarioIds`, `listaId`, `tagId`) são conferidos no tenant (422 com o campo).
+- Na execução, um alvo que não vale mais para a tarefa deixa a ação `pulada` com motivo e frase: status de outro conjunto, pessoa fora da equipe, lista apagada, tag de outro espaço.
+- Uma ação de tarefa em regra de conversa continua recusada ao salvar, e vice-versa.
+
+**Contrato:**
+- `AcaoAutomacao.tipo` ganha os 7 tipos novos.
+- A config ganha campos opcionais por tipo, sem `default:`.
+- Nenhuma rota nova.
+
+**Testes:**
+- cada ação muda a tarefa e grava o histórico com `fonte=automacao`;
+- o evento que ela publica não dispara regra: "status mudou → mudar status" não entra em laço, e há um teste de ponta a ponta da escrita real até a execução (pendência da E1);
+- ação pulada com tarefa apagada e com alvo inválido;
+- id de outro tenant dá 422 ao salvar;
+- ação de conversa em regra de tarefa é recusada;
+- as suítes da 018, da E0 e da E1 seguem verdes.

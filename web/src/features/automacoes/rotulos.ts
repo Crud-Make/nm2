@@ -53,7 +53,24 @@ export const ACOES: Record<Acao["tipo"], string> = {
   deixar_nota: "Deixar nota",
   passar_humano: "Passar para humano",
   avisar_sistema: "Avisar outro sistema",
+  mudar_status: "Mudar status",
+  definir_responsavel: "Definir responsável",
+  definir_prioridade: "Definir prioridade",
+  comentar: "Comentar",
+  mover_lista: "Mover para outra lista",
+  por_tag: "Pôr tag",
+  tirar_tag: "Tirar tag",
 };
+
+// o editor de hoje é o da regra de conversa; as ações de tarefa entram na tela da spec 055-E3
+export const ACOES_DE_CONVERSA = Object.fromEntries(
+  (
+    ["mandar_mensagem", "por_etiqueta", "deixar_nota", "passar_humano", "avisar_sistema"] as const
+  ).map((t) => [t, ACOES[t]]),
+) as Record<
+  "mandar_mensagem" | "por_etiqueta" | "deixar_nota" | "passar_humano" | "avisar_sistema",
+  string
+>;
 
 export const RESULTADOS: Record<Resultado, string> = {
   sucesso: "Sucesso",

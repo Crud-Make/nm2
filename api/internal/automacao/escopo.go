@@ -78,14 +78,11 @@ func motivoDoEscopo(s Escopo) string {
 	return ""
 }
 
-// validarAcoesDoAlvo segura a regra de tarefa em avisar_sistema até as ações de tarefa existirem (spec 055-E2).
+// validarAcoesDoAlvo recusa a ação de conversa na regra de tarefa e a de tarefa na de conversa (spec 055-E2).
 func validarAcoesDoAlvo(alvo gatilho.Alvo, acoes []acao.Config) error {
-	if alvo != gatilho.AlvoTarefa {
-		return nil
-	}
 	for i, a := range acoes {
-		if a.Tipo != acao.AvisarSistema {
-			return &InvalidaError{Motivo: fmt.Sprintf("Ação %d: por enquanto a regra de tarefa só avisa um sistema", i+1)}
+		if !acao.CabeNoAlvo(a.Tipo, alvo) {
+			return &InvalidaError{Motivo: fmt.Sprintf("Ação %d: a ação não serve para regra de %s", i+1, alvo)}
 		}
 	}
 	return nil

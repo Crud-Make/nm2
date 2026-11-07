@@ -2092,6 +2092,21 @@ SELECT CASE @no_tipo::text
     ELSE false
 END::boolean AS existe;
 
+-- name: CadastroDoTenantExiste :one
+-- O status, a lista ou a tag que a ação de automação aponta existe neste escritório (spec 055-E2); tipo desconhecido é falso.
+SELECT CASE @tipo::text
+    WHEN 'status' THEN EXISTS (SELECT 1 FROM status_tarefa s WHERE s.tenant_id = @tenant_id AND s.id = @id)
+    WHEN 'lista' THEN EXISTS (SELECT 1 FROM listas l WHERE l.tenant_id = @tenant_id AND l.id = @id)
+    WHEN 'tag' THEN EXISTS (SELECT 1 FROM tags_tarefa g WHERE g.tenant_id = @tenant_id AND g.id = @id)
+    ELSE false
+END::boolean AS existe;
+
+-- name: ForaDaEquipe :many
+-- Os ids dados que não são de pessoa ativa do tenant (a ação de automação não põe quem saiu da equipe, spec 055-E2).
+SELECT u.id::uuid AS usuario_id
+FROM unnest(@ids::uuid[]) AS u (id)
+WHERE NOT EXISTS (SELECT 1 FROM usuarios p WHERE p.tenant_id = @tenant_id AND p.id = u.id AND p.ativo);
+
 -- Spec 055-G: controle de tempo (0139). Cronômetro ativo = fim e duracao_seg nulos.
 
 -- name: CronometroAtivo :one
