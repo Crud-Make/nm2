@@ -3,7 +3,6 @@ package captacao
 import (
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"time"
 
@@ -133,10 +132,5 @@ func corpoAte(maximo int64, h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func ipDe(r *http.Request) string {
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return ip
-}
+// ipDe é o IP de quem chama, com o X-Forwarded-For do Caddy (sessao.IPDoCliente).
+func ipDe(r *http.Request) string { return sessao.IPDoCliente(r) }

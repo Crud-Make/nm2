@@ -2318,3 +2318,90 @@ WITH mapa AS (
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
 SELECT id, criado::boolean AS criado FROM linha;
+
+-- Spec 055-F (ClickNM, formulários). Lista ou pessoa de outro tenant falha na FK composta (23503); token repetido,
+-- 23505 em uq_formularios_token (o Go gera outro). O apagado (apagado_em) não volta em nenhuma.
+
+-- name: CriarFormulario :one
+-- Nasce despublicado (publicado_em nulo). Sem linha: a Idempotency-Key já criou um (FormularioPorChave o devolve).
+INSERT INTO formularios (tenant_id, lista_id, nome, descricao, perguntas, config, token, criado_por, chave_idempotencia)
+VALUES (@tenant_id, @lista_id, @nome, @descricao, @perguntas, @config, @token, sqlc.narg(criado_por), sqlc.narg(chave))
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING *;
+
+-- name: FormularioPorChave :one
+SELECT * FROM formularios WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave AND apagado_em IS NULL;
+
+-- name: BuscarFormulario :one
+-- Com o nome de quem criou (vazio se a pessoa foi apagada).
+SELECT f.*, coalesce(u.nome, '')::text AS criado_por_nome
+FROM formularios f
+LEFT JOIN usuarios u ON u.tenant_id = f.tenant_id AND u.id = f.criado_por
+WHERE f.tenant_id = @tenant_id AND f.id = @id AND f.apagado_em IS NULL;
+
+-- name: ListarFormularios :many
+-- Os da lista, mais antigo primeiro, até 200, com o nome de quem criou.
+SELECT f.*, coalesce(u.nome, '')::text AS criado_por_nome
+FROM formularios f
+LEFT JOIN usuarios u ON u.tenant_id = f.tenant_id AND u.id = f.criado_por
+WHERE f.tenant_id = @tenant_id AND f.lista_id = @lista_id AND f.apagado_em IS NULL
+ORDER BY f.criado_em, f.id
+LIMIT 200;
+
+-- name: EditarFormulario :one
+-- Campo nulo = não muda. A lista e o token não mudam aqui. Sem linha: não existe ou foi apagado.
+UPDATE formularios SET
+    nome          = coalesce(sqlc.narg(nome), nome),
+    descricao     = coalesce(sqlc.narg(descricao), descricao),
+    perguntas     = coalesce(sqlc.narg(perguntas), perguntas),
+    config        = coalesce(sqlc.narg(config), config),
+    atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND apagado_em IS NULL
+RETURNING *;
+
+-- name: ApagarFormulario :execrows
+-- 0 = não existe ou já foi apagado. O token do apagado para de abrir na hora (FormularioPublicadoPorToken).
+UPDATE formularios SET apagado_em = now(), atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND apagado_em IS NULL;
+
+-- name: PublicarFormulario :one
+-- Já publicado mantém o publicado_em (repetir não muda nada). Sem linha: não existe ou foi apagado.
+UPDATE formularios SET publicado_em = coalesce(publicado_em, now()), atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND apagado_em IS NULL
+RETURNING *;
+
+-- name: DespublicarFormulario :one
+UPDATE formularios SET publicado_em = NULL, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND apagado_em IS NULL
+RETURNING *;
+
+-- name: TrocarTokenFormulario :one
+-- O token antigo para na hora (não fica guardado). Token repetido: 23505 (o Go gera outro).
+UPDATE formularios SET token = @token, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND apagado_em IS NULL
+RETURNING *;
+
+-- name: FormularioPublicadoPorToken :one
+-- Exceção ao filtro de tenant: a rota pública só tem o token, e o tenant sai daqui para as queries seguintes. Só o
+-- publicado e não apagado; os outros são iguais a token inexistente (404). Não devolve o token nem quem criou.
+SELECT tenant_id, id, lista_id, nome, descricao, perguntas, config
+FROM formularios
+WHERE token = @token AND publicado_em IS NOT NULL AND apagado_em IS NULL;
+
+-- name: CriarEnvioFormulario :one
+-- Na transação da tarefa criada pelo envio. Formulário ou tarefa de outro tenant: 23503.
+INSERT INTO formularios_envios (tenant_id, formulario_id, tarefa_id, ip_hash)
+VALUES (@tenant_id, @formulario_id, @tarefa_id, @ip_hash)
+RETURNING id;
+
+-- name: ExpurgarEnviosFormulario :exec
+-- No próprio envio, antes de contar: os envios do formulário com mais de 24 h saem (o ip_hash só serve à janela do
+-- limite, de 10 min). Usa o idx_formularios_envios_ip pelo prefixo (tenant_id, formulario_id).
+DELETE FROM formularios_envios
+WHERE tenant_id = @tenant_id AND formulario_id = @formulario_id AND criado_em < @antes;
+
+-- name: ContarEnviosRecentes :one
+-- Envios do mesmo ip_hash no formulário desde @desde (o limite de 10 em 10 min). Conta e depois grava: dois envios
+-- simultâneos podem passar do limite por um; aceitável para um limite de abuso.
+SELECT count(*) FROM formularios_envios
+WHERE tenant_id = @tenant_id AND formulario_id = @formulario_id AND ip_hash = @ip_hash AND criado_em > @desde;

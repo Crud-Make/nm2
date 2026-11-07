@@ -21,6 +21,10 @@ type NovaClickNM struct {
 	EstimativaMin, Pontos                  pgtype.Int4
 	Listas
 	Campos []valorNovo
+	// semObrigatorios não cobra os campos obrigatórios da lista: o envio do formulário (quem responde não os vê).
+	semObrigatorios bool
+	// valoresDe, quando há, monta os valores a partir dos campos em vigor da lista, lidos uma vez só na gravação.
+	valoresDe func(campos map[string]CampoPersonalizado) ([]valorNovo, error)
 }
 
 type corpoCriarClickNM struct {
@@ -106,7 +110,8 @@ func criarNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Identidade, 
 	if err := aplicarListas(ctx, tx, quem.TenantID, id, c.Listas); err != nil {
 		return id, err
 	}
-	if err := gravarCamposDaNova(ctx, tx, d, quem, id, l.ListaID, c.Campos, c.ListaID.Valid || c.TarefaPaiID.Valid); err != nil {
+	cobrar := (c.ListaID.Valid || c.TarefaPaiID.Valid) && !c.semObrigatorios
+	if err := gravarCamposDaNova(ctx, tx, d, quem, id, l.ListaID, c, cobrar); err != nil {
 		return id, err
 	}
 	if !l.ListaID.Valid {

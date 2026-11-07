@@ -13,6 +13,7 @@ import { CamposDaLista } from "./config-campos/campos-da-lista";
 import { GerenciadorDeCampos } from "./config-campos/gerenciador-de-campos";
 import { EditorDeStatus } from "./editor-de-status";
 import { FormularioDoNo } from "./formulario-do-no";
+import { FormulariosDaLista } from "./formularios/formularios-da-lista";
 import { ImportarDoClickUp } from "./importar/importar-do-clickup";
 import { NoAberto, type Aberto } from "./no-aberto";
 import { PainelDaTarefa } from "./painel/painel-da-tarefa";
@@ -169,5 +170,7 @@ function Configuracao(p: { acao: Acao; espacos: Espaco[]; aoFechar: () => void }
   if (acao.tipo === "campos-da-lista") {
     return <CamposDaLista lista={acao.lista} espacos={p.espacos} aoFechar={aoFechar} />;
   }
+  if (acao.tipo === "formularios")
+    return <FormulariosDaLista lista={acao.lista} aoFechar={aoFechar} />;
   return <FormularioDoNo acao={acao} aoFechar={aoFechar} />;
 }

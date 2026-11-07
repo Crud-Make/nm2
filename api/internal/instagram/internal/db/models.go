@@ -917,6 +917,32 @@ type FontesDeLead struct {
 	CriadaEm         pgtype.Timestamptz
 }
 
+type Formulario struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	ListaID           pgtype.UUID
+	Nome              string
+	Descricao         string
+	Perguntas         []byte
+	Config            []byte
+	Token             string
+	PublicadoEm       pgtype.Timestamptz
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+	ApagadoEm         pgtype.Timestamptz
+}
+
+type FormulariosEnvio struct {
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	FormularioID pgtype.UUID
+	TarefaID     pgtype.UUID
+	IpHash       []byte
+	CriadoEm     pgtype.Timestamptz
+}
+
 type HabilidadeMinuta struct {
 	ID       pgtype.UUID
 	TenantID pgtype.UUID

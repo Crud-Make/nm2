@@ -1086,7 +1086,7 @@ components:
         processoId: { type: string, format: uuid }
         audienciaId: { type: string, format: uuid }
         movimentacaoId: { type: string, format: uuid }
-        origem: { type: string, enum: [pessoa, agente_tarefas, agente_processos, orquestrador] }
+        origem: { type: string, enum: [pessoa, agente_tarefas, agente_processos, orquestrador, formulario], description: "formulario = envio de formulário público (spec 055-F)" }
         motivo: { type: string, description: "por que o agente criou; ausente quando foi uma pessoa" }
         concluidaPor: { $ref: "#/components/schemas/Responsavel" }
         concluidaEm: { type: string, format: date-time }
@@ -3093,6 +3093,132 @@ components:
       properties:
         grupos: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/GrupoConsulta" } }
         total: { type: integer, description: "tarefas que passam no filtro" }
+    # Spec 055-F (ClickNM): formulários, corte F1.
+    TipoPerguntaFormulario:
+      type: string
+      enum: [texto_curto, texto_longo, data, escolha_unica, varias_escolhas, numero, email, telefone, informacao]
+      description: "informacao = bloco de texto sem resposta (spec 055-F)"
+    MostrarSeFormulario:
+      type: object
+      description: "mostra a pergunta só quando uma pergunta anterior de escolha tem a opção igual; escondida não é exigida e o servidor descarta a resposta"
+      required: [perguntaId, igual]
+      additionalProperties: false
+      properties:
+        perguntaId: { type: string, minLength: 1, maxLength: 40 }
+        igual: { type: string, minLength: 1, maxLength: 200, description: "uma das opcoes da pergunta referida" }
+    PerguntaFormulario:
+      type: object
+      description: "pergunta do formulário (spec 055-F); id gerado pela tela, único no formulário"
+      required: [id, tipo, titulo, obrigatoria]
+      additionalProperties: false
+      properties:
+        id: { type: string, minLength: 1, maxLength: 40, pattern: "^[A-Za-z0-9_-]+$" }
+        tipo: { $ref: "#/components/schemas/TipoPerguntaFormulario" }
+        titulo: { type: string, minLength: 1, maxLength: 200 }
+        ajuda: { type: string, maxLength: 500 }
+        obrigatoria: { type: boolean, description: "ignorada no tipo informacao" }
+        opcoes: { type: array, minItems: 1, maxItems: 50, items: { type: string, minLength: 1, maxLength: 200 }, description: "só e obrigatório em escolha_unica e varias_escolhas (422)" }
+        destino:
+          type: string
+          pattern: "^(nome|descricao|prazo|prioridade|campo:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+          description: "para onde vai a resposta na tarefa; campo:<campoId> = campo personalizado da lista, de tipo compatível (422); ausente = só na descrição. Só uma pergunta vai para nome, e ela é obrigatória (422)"
+        mostrarSe: { $ref: "#/components/schemas/MostrarSeFormulario" }
+    ConfigFormulario:
+      type: object
+      description: "o que a tarefa criada recebe e os textos da página; os ids são conferidos no escritório e na lista ao salvar (422 com o campo)"
+      required: [responsavelIds, respostasNaDescricao, textoBotao, mensagemFinal, permitirReenviar]
+      additionalProperties: false
+      properties:
+        responsavelIds: { type: array, maxItems: 20, items: { type: string, format: uuid } }
+        tipoId: { type: string, format: uuid, description: "tipo de tarefa do escritório" }
+        statusId: { type: string, format: uuid, description: "status da lista" }
+        respostasNaDescricao: { type: boolean, description: "copia todas as respostas na descrição da tarefa" }
+        textoBotao: { type: string, minLength: 1, maxLength: 40 }
+        mensagemFinal: { type: string, minLength: 1, maxLength: 500 }
+        redirecionarPara: { type: string, format: uri, maxLength: 2048, pattern: "^https://", description: "depois do envio a página vai para este endereço em vez da mensagem final" }
+        permitirReenviar: { type: boolean, description: "a página mostra o botão de enviar outra resposta" }
+    Formulario:
+      type: object
+      description: "formulário de uma lista do ClickNM (spec 055-F); nasce despublicado"
+      required: [id, listaId, nome, perguntas, config, token, publicado, criadoEm, atualizadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        listaId: { type: string, format: uuid }
+        nome: { type: string, minLength: 1, maxLength: 120 }
+        descricao: { type: string, maxLength: 2000 }
+        perguntas: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/PerguntaFormulario" } }
+        config: { $ref: "#/components/schemas/ConfigFormulario" }
+        token: { type: string, maxLength: 64, description: "do link público /f/{token}; gerar um novo derruba o antigo" }
+        publicado: { type: boolean }
+        publicadoEm: { type: string, format: date-time, description: "ausente = despublicado" }
+        criadoPor: { $ref: "#/components/schemas/Responsavel" }
+        criadoEm: { type: string, format: date-time }
+        atualizadoEm: { type: string, format: date-time }
+    EntradaFormulario:
+      type: object
+      description: "criação do formulário; sem perguntas nasce vazio, sem config vale a padrão do servidor"
+      required: [nome]
+      additionalProperties: false
+      properties:
+        nome: { type: string, minLength: 1, maxLength: 120 }
+        descricao: { type: string, maxLength: 2000 }
+        perguntas: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/PerguntaFormulario" } }
+        config: { $ref: "#/components/schemas/ConfigFormulario" }
+    FormularioPublico:
+      type: object
+      description: "o que a página pública recebe: sem destino, sem ids de escritório, lista ou pessoa (spec 055-F)"
+      required: [nome, perguntas, textoBotao]
+      additionalProperties: false
+      properties:
+        nome: { type: string }
+        descricao: { type: string }
+        perguntas:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [id, tipo, titulo, obrigatoria]
+            additionalProperties: false
+            properties:
+              id: { type: string, description: "id da pergunta no formulário (não é id do banco)" }
+              tipo: { $ref: "#/components/schemas/TipoPerguntaFormulario" }
+              titulo: { type: string }
+              ajuda: { type: string }
+              obrigatoria: { type: boolean }
+              opcoes: { type: array, items: { type: string } }
+              mostrarSe: { $ref: "#/components/schemas/MostrarSeFormulario" }
+        textoBotao: { type: string }
+    EnvioFormulario:
+      type: object
+      description: "respostas da página pública; validadas contra as perguntas (422 com o id da pergunta no detail)"
+      required: [respostas]
+      additionalProperties: false
+      properties:
+        respostas:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [perguntaId, valor]
+            additionalProperties: false
+            properties:
+              perguntaId: { type: string, minLength: 1, maxLength: 40 }
+              valor:
+                description: "texto (até 5000), número, data AAAA-MM-DD ou, em varias_escolhas, a lista das opções"
+                oneOf:
+                  - { type: string, maxLength: 5000 }
+                  - { type: number }
+                  - { type: array, maxItems: 50, items: { type: string, maxLength: 200 } }
+        nm_hp_x: { type: string, maxLength: 500, description: "campo-isca, escondido na página; preenchido = 201 falso, nada é criado" }
+    RespostaEnvioFormulario:
+      type: object
+      description: "o que a página mostra depois do envio; nunca traz o id da tarefa"
+      required: [mensagemFinal, permitirReenviar]
+      additionalProperties: false
+      properties:
+        mensagemFinal: { type: string }
+        redirecionarPara: { type: string, format: uri }
+        permitirReenviar: { type: boolean }
     PosicaoClickNM:
       type: object
       description: "onde o item fica na ordem manual; depoisDeId ausente = primeiro (índice fracionário, item 19)"
@@ -17823,4 +17949,239 @@ paths:
         "404": { description: "Nó fora do escritório ou de espaço privado sem acesso", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { description: "Config inválida; o detail traz o caminho", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 055-F (ClickNM): formulários, corte F1.
+  /v1/clicknm/listas/{id}/formularios:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarFormularios
+      summary: "Formulários da lista; os apagados não vêm (spec 055-F)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Até 200
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/Formulario" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Lista fora do escritório ou de espaço privado sem acesso", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarFormulario
+      summary: "Cria o formulário na lista, despublicado e com token novo; perguntas e config inválidas = 422 com o campo no detail (spec 055-F)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntradaFormulario" }
+      responses:
+        "201":
+          description: Criado (ou o já criado com esta chave)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Formulario" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Lista fora do escritório ou de espaço privado sem acesso", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Pergunta, destino ou id da config inválido; o detail traz o campo (ex.: perguntas[2].destino, config.statusId)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/formularios/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verFormulario
+      summary: "O formulário com perguntas, config e token (spec 055-F)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Formulário
+          content: { application/json: { schema: { $ref: "#/components/schemas/Formulario" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    patch:
+      operationId: editarFormulario
+      summary: "Muda nome, descrição, perguntas ou config; publicado continua publicado com o mesmo link (spec 055-F)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 120 }
+                descricao: { type: string, maxLength: 2000 }
+                perguntas: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/PerguntaFormulario" } }
+                config: { $ref: "#/components/schemas/ConfigFormulario" }
+      responses:
+        "200":
+          description: Formulário atualizado
+          content: { application/json: { schema: { $ref: "#/components/schemas/Formulario" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Pergunta, destino ou id da config inválido; o detail traz o campo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarFormulario
+      summary: "Apaga o formulário (apagado_em); o link público passa a dar 404 na hora; as tarefas criadas ficam (spec 055-F)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "204": { description: Apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/formularios/{id}/publicar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: publicarFormulario
+      summary: "Abre o link público; já publicado devolve o mesmo, sem mudar publicadoEm (spec 055-F)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Publicado
+          content: { application/json: { schema: { $ref: "#/components/schemas/Formulario" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/formularios/{id}/despublicar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: despublicarFormulario
+      summary: "Fecha o link público (404, igual a token inexistente); já despublicado devolve o mesmo (spec 055-F)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Despublicado
+          content: { application/json: { schema: { $ref: "#/components/schemas/Formulario" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/formularios/{id}/novo-token:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: gerarNovoTokenFormulario
+      summary: "Troca o token (32 bytes aleatórios em base64url); o link antigo para na hora e a publicação não muda (spec 055-F)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Formulário com o token novo
+          content: { application/json: { schema: { $ref: "#/components/schemas/Formulario" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/publico/formulario/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      operationId: verFormularioPublico
+      summary: "Página pública do formulário; despublicado, apagado, inexistente ou de outro escritório dão o mesmo 404 (spec 055-F)"
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: token-url
+      x-limites: { rate-limit: "60/min por ip", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: rota pública sem sessão
+      responses:
+        "200":
+          description: Só nome, descrição, perguntas (sem destino) e textos
+          content: { application/json: { schema: { $ref: "#/components/schemas/FormularioPublico" } } }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: enviarFormularioPublico
+      summary: "Valida as respostas, cria a tarefa na lista (origem e fonte formulario) e grava o envio numa transação; tarefa.criada.v1 dispara as automações; campo-isca preenchido = 201 falso (spec 055-F)"
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: token-url
+      x-limites: { rate-limit: "30/min por ip; 10 envios por ip a cada 10 min por formulário", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: rota pública sem sessão
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EnvioFormulario" }
+      responses:
+        "201":
+          description: Recebido
+          content: { application/json: { schema: { $ref: "#/components/schemas/RespostaEnvioFormulario" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Resposta inválida ou obrigatória faltando; o detail traz o id da pergunta", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }

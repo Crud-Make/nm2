@@ -505,6 +505,25 @@ func (q *Queries) ApagarDependencia(ctx context.Context, arg ApagarDependenciaPa
 	return result.RowsAffected(), nil
 }
 
+const apagarFormulario = `-- name: ApagarFormulario :execrows
+UPDATE formularios SET apagado_em = now(), atualizado_em = now()
+WHERE tenant_id = $1 AND id = $2 AND apagado_em IS NULL
+`
+
+type ApagarFormularioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// 0 = não existe ou já foi apagado. O token do apagado para de abrir na hora (FormularioPublicadoPorToken).
+func (q *Queries) ApagarFormulario(ctx context.Context, arg ApagarFormularioParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarFormulario, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const apagarItemChecklist = `-- name: ApagarItemChecklist :execrows
 DELETE FROM checklist_itens WHERE tenant_id = $1 AND id = $2
 `
@@ -1154,6 +1173,60 @@ func (q *Queries) BuscarEspaco(ctx context.Context, arg BuscarEspacoParams) (Bus
 		&i.Padrao,
 		&i.Ordem,
 		&i.Membro,
+	)
+	return i, err
+}
+
+const buscarFormulario = `-- name: BuscarFormulario :one
+SELECT f.tenant_id, f.id, f.lista_id, f.nome, f.descricao, f.perguntas, f.config, f.token, f.publicado_em, f.criado_por, f.chave_idempotencia, f.criado_em, f.atualizado_em, f.apagado_em, coalesce(u.nome, '')::text AS criado_por_nome
+FROM formularios f
+LEFT JOIN usuarios u ON u.tenant_id = f.tenant_id AND u.id = f.criado_por
+WHERE f.tenant_id = $1 AND f.id = $2 AND f.apagado_em IS NULL
+`
+
+type BuscarFormularioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type BuscarFormularioRow struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	ListaID           pgtype.UUID
+	Nome              string
+	Descricao         string
+	Perguntas         []byte
+	Config            []byte
+	Token             string
+	PublicadoEm       pgtype.Timestamptz
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+	ApagadoEm         pgtype.Timestamptz
+	CriadoPorNome     string
+}
+
+// Com o nome de quem criou (vazio se a pessoa foi apagada).
+func (q *Queries) BuscarFormulario(ctx context.Context, arg BuscarFormularioParams) (BuscarFormularioRow, error) {
+	row := q.db.QueryRow(ctx, buscarFormulario, arg.TenantID, arg.ID)
+	var i BuscarFormularioRow
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+		&i.Token,
+		&i.PublicadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ApagadoEm,
+		&i.CriadoPorNome,
 	)
 	return i, err
 }
@@ -2046,6 +2119,32 @@ func (q *Queries) ContarChecklist(ctx context.Context, arg ContarChecklistParams
 	return items, nil
 }
 
+const contarEnviosRecentes = `-- name: ContarEnviosRecentes :one
+SELECT count(*) FROM formularios_envios
+WHERE tenant_id = $1 AND formulario_id = $2 AND ip_hash = $3 AND criado_em > $4
+`
+
+type ContarEnviosRecentesParams struct {
+	TenantID     pgtype.UUID
+	FormularioID pgtype.UUID
+	IpHash       []byte
+	Desde        pgtype.Timestamptz
+}
+
+// Envios do mesmo ip_hash no formulário desde @desde (o limite de 10 em 10 min). Conta e depois grava: dois envios
+// simultâneos podem passar do limite por um; aceitável para um limite de abuso.
+func (q *Queries) ContarEnviosRecentes(ctx context.Context, arg ContarEnviosRecentesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarEnviosRecentes,
+		arg.TenantID,
+		arg.FormularioID,
+		arg.IpHash,
+		arg.Desde,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const contarSubtarefas = `-- name: ContarSubtarefas :many
 SELECT tarefa_pai_id::uuid AS tarefa_pai_id, count(*) AS total, count(*) FILTER (WHERE status = 'concluida') AS fechadas
 FROM tarefas
@@ -2463,6 +2562,32 @@ func (q *Queries) CriarDependencia(ctx context.Context, arg CriarDependenciaPara
 	return result.RowsAffected(), nil
 }
 
+const criarEnvioFormulario = `-- name: CriarEnvioFormulario :one
+INSERT INTO formularios_envios (tenant_id, formulario_id, tarefa_id, ip_hash)
+VALUES ($1, $2, $3, $4)
+RETURNING id
+`
+
+type CriarEnvioFormularioParams struct {
+	TenantID     pgtype.UUID
+	FormularioID pgtype.UUID
+	TarefaID     pgtype.UUID
+	IpHash       []byte
+}
+
+// Na transação da tarefa criada pelo envio. Formulário ou tarefa de outro tenant: 23503.
+func (q *Queries) CriarEnvioFormulario(ctx context.Context, arg CriarEnvioFormularioParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarEnvioFormulario,
+		arg.TenantID,
+		arg.FormularioID,
+		arg.TarefaID,
+		arg.IpHash,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const criarEspaco = `-- name: CriarEspaco :one
 INSERT INTO espacos (tenant_id, nome, cor, icone, privado, ordem, criado_por, chave_idempotencia)
 VALUES ($1, $2, coalesce($3::text, '#6b7280'), $4, $5, $6,
@@ -2524,6 +2649,61 @@ func (q *Queries) CriarEspacoPadrao(ctx context.Context, arg CriarEspacoPadraoPa
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const criarFormulario = `-- name: CriarFormulario :one
+
+INSERT INTO formularios (tenant_id, lista_id, nome, descricao, perguntas, config, token, criado_por, chave_idempotencia)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING tenant_id, id, lista_id, nome, descricao, perguntas, config, token, publicado_em, criado_por, chave_idempotencia, criado_em, atualizado_em, apagado_em
+`
+
+type CriarFormularioParams struct {
+	TenantID  pgtype.UUID
+	ListaID   pgtype.UUID
+	Nome      string
+	Descricao string
+	Perguntas []byte
+	Config    []byte
+	Token     string
+	CriadoPor pgtype.UUID
+	Chave     pgtype.UUID
+}
+
+// Spec 055-F (ClickNM, formulários). Lista ou pessoa de outro tenant falha na FK composta (23503); token repetido,
+// 23505 em uq_formularios_token (o Go gera outro). O apagado (apagado_em) não volta em nenhuma.
+// Nasce despublicado (publicado_em nulo). Sem linha: a Idempotency-Key já criou um (FormularioPorChave o devolve).
+func (q *Queries) CriarFormulario(ctx context.Context, arg CriarFormularioParams) (Formulario, error) {
+	row := q.db.QueryRow(ctx, criarFormulario,
+		arg.TenantID,
+		arg.ListaID,
+		arg.Nome,
+		arg.Descricao,
+		arg.Perguntas,
+		arg.Config,
+		arg.Token,
+		arg.CriadoPor,
+		arg.Chave,
+	)
+	var i Formulario
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+		&i.Token,
+		&i.PublicadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ApagadoEm,
+	)
+	return i, err
 }
 
 const criarImportacao = `-- name: CriarImportacao :one
@@ -3277,6 +3457,39 @@ func (q *Queries) DesbloqueadasAoFechar(ctx context.Context, arg DesbloqueadasAo
 	return items, nil
 }
 
+const despublicarFormulario = `-- name: DespublicarFormulario :one
+UPDATE formularios SET publicado_em = NULL, atualizado_em = now()
+WHERE tenant_id = $1 AND id = $2 AND apagado_em IS NULL
+RETURNING tenant_id, id, lista_id, nome, descricao, perguntas, config, token, publicado_em, criado_por, chave_idempotencia, criado_em, atualizado_em, apagado_em
+`
+
+type DespublicarFormularioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) DespublicarFormulario(ctx context.Context, arg DespublicarFormularioParams) (Formulario, error) {
+	row := q.db.QueryRow(ctx, despublicarFormulario, arg.TenantID, arg.ID)
+	var i Formulario
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+		&i.Token,
+		&i.PublicadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ApagadoEm,
+	)
+	return i, err
+}
+
 const desvotar = `-- name: Desvotar :execrows
 DELETE FROM campos_votos
 WHERE tenant_id = $1 AND campo_id = $2 AND tarefa_id = $3 AND usuario_id = $4
@@ -3453,6 +3666,56 @@ func (q *Queries) EditarEspaco(ctx context.Context, arg EditarEspacoParams) (pgt
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const editarFormulario = `-- name: EditarFormulario :one
+UPDATE formularios SET
+    nome          = coalesce($1, nome),
+    descricao     = coalesce($2, descricao),
+    perguntas     = coalesce($3, perguntas),
+    config        = coalesce($4, config),
+    atualizado_em = now()
+WHERE tenant_id = $5 AND id = $6 AND apagado_em IS NULL
+RETURNING tenant_id, id, lista_id, nome, descricao, perguntas, config, token, publicado_em, criado_por, chave_idempotencia, criado_em, atualizado_em, apagado_em
+`
+
+type EditarFormularioParams struct {
+	Nome      pgtype.Text
+	Descricao pgtype.Text
+	Perguntas []byte
+	Config    []byte
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+// Campo nulo = não muda. A lista e o token não mudam aqui. Sem linha: não existe ou foi apagado.
+func (q *Queries) EditarFormulario(ctx context.Context, arg EditarFormularioParams) (Formulario, error) {
+	row := q.db.QueryRow(ctx, editarFormulario,
+		arg.Nome,
+		arg.Descricao,
+		arg.Perguntas,
+		arg.Config,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i Formulario
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+		&i.Token,
+		&i.PublicadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ApagadoEm,
+	)
+	return i, err
 }
 
 const editarItemChecklist = `-- name: EditarItemChecklist :execrows
@@ -4035,6 +4298,24 @@ func (q *Queries) EsperaPorAberta(ctx context.Context, arg EsperaPorAbertaParams
 	return column_1, err
 }
 
+const expurgarEnviosFormulario = `-- name: ExpurgarEnviosFormulario :exec
+DELETE FROM formularios_envios
+WHERE tenant_id = $1 AND formulario_id = $2 AND criado_em < $3
+`
+
+type ExpurgarEnviosFormularioParams struct {
+	TenantID     pgtype.UUID
+	FormularioID pgtype.UUID
+	Antes        pgtype.Timestamptz
+}
+
+// No próprio envio, antes de contar: os envios do formulário com mais de 24 h saem (o ip_hash só serve à janela do
+// limite, de 10 min). Usa o idx_formularios_envios_ip pelo prefixo (tenant_id, formulario_id).
+func (q *Queries) ExpurgarEnviosFormulario(ctx context.Context, arg ExpurgarEnviosFormularioParams) error {
+	_, err := q.db.Exec(ctx, expurgarEnviosFormulario, arg.TenantID, arg.FormularioID, arg.Antes)
+	return err
+}
+
 const folhaDaSemana = `-- name: FolhaDaSemana :many
 WITH semana AS (
     SELECT (date_trunc('week', $5::date)::timestamp AT TIME ZONE 'America/Sao_Paulo') AS de,
@@ -4141,6 +4422,70 @@ func (q *Queries) ForaDaEquipe(ctx context.Context, arg ForaDaEquipeParams) ([]p
 		return nil, err
 	}
 	return items, nil
+}
+
+const formularioPorChave = `-- name: FormularioPorChave :one
+SELECT tenant_id, id, lista_id, nome, descricao, perguntas, config, token, publicado_em, criado_por, chave_idempotencia, criado_em, atualizado_em, apagado_em FROM formularios WHERE tenant_id = $1 AND chave_idempotencia = $2 AND apagado_em IS NULL
+`
+
+type FormularioPorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+func (q *Queries) FormularioPorChave(ctx context.Context, arg FormularioPorChaveParams) (Formulario, error) {
+	row := q.db.QueryRow(ctx, formularioPorChave, arg.TenantID, arg.Chave)
+	var i Formulario
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+		&i.Token,
+		&i.PublicadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ApagadoEm,
+	)
+	return i, err
+}
+
+const formularioPublicadoPorToken = `-- name: FormularioPublicadoPorToken :one
+SELECT tenant_id, id, lista_id, nome, descricao, perguntas, config
+FROM formularios
+WHERE token = $1 AND publicado_em IS NOT NULL AND apagado_em IS NULL
+`
+
+type FormularioPublicadoPorTokenRow struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	ListaID   pgtype.UUID
+	Nome      string
+	Descricao string
+	Perguntas []byte
+	Config    []byte
+}
+
+// Exceção ao filtro de tenant: a rota pública só tem o token, e o tenant sai daqui para as queries seguintes. Só o
+// publicado e não apagado; os outros são iguais a token inexistente (404). Não devolve o token nem quem criou.
+func (q *Queries) FormularioPublicadoPorToken(ctx context.Context, token string) (FormularioPublicadoPorTokenRow, error) {
+	row := q.db.QueryRow(ctx, formularioPublicadoPorToken, token)
+	var i FormularioPublicadoPorTokenRow
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+	)
+	return i, err
 }
 
 const gravarCursorImportacao = `-- name: GravarCursorImportacao :execrows
@@ -5793,6 +6138,75 @@ func (q *Queries) ListarEstimativas(ctx context.Context, arg ListarEstimativasPa
 	return items, nil
 }
 
+const listarFormularios = `-- name: ListarFormularios :many
+SELECT f.tenant_id, f.id, f.lista_id, f.nome, f.descricao, f.perguntas, f.config, f.token, f.publicado_em, f.criado_por, f.chave_idempotencia, f.criado_em, f.atualizado_em, f.apagado_em, coalesce(u.nome, '')::text AS criado_por_nome
+FROM formularios f
+LEFT JOIN usuarios u ON u.tenant_id = f.tenant_id AND u.id = f.criado_por
+WHERE f.tenant_id = $1 AND f.lista_id = $2 AND f.apagado_em IS NULL
+ORDER BY f.criado_em, f.id
+LIMIT 200
+`
+
+type ListarFormulariosParams struct {
+	TenantID pgtype.UUID
+	ListaID  pgtype.UUID
+}
+
+type ListarFormulariosRow struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	ListaID           pgtype.UUID
+	Nome              string
+	Descricao         string
+	Perguntas         []byte
+	Config            []byte
+	Token             string
+	PublicadoEm       pgtype.Timestamptz
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+	ApagadoEm         pgtype.Timestamptz
+	CriadoPorNome     string
+}
+
+// Os da lista, mais antigo primeiro, até 200, com o nome de quem criou.
+func (q *Queries) ListarFormularios(ctx context.Context, arg ListarFormulariosParams) ([]ListarFormulariosRow, error) {
+	rows, err := q.db.Query(ctx, listarFormularios, arg.TenantID, arg.ListaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarFormulariosRow
+	for rows.Next() {
+		var i ListarFormulariosRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.ListaID,
+			&i.Nome,
+			&i.Descricao,
+			&i.Perguntas,
+			&i.Config,
+			&i.Token,
+			&i.PublicadoEm,
+			&i.CriadoPor,
+			&i.ChaveIdempotencia,
+			&i.CriadoEm,
+			&i.AtualizadoEm,
+			&i.ApagadoEm,
+			&i.CriadoPorNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarImportacoes = `-- name: ListarImportacoes :many
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
        progresso, iniciada_em, concluida_em, criada_em
@@ -7077,6 +7491,40 @@ func (q *Queries) ProximoDoMapa(ctx context.Context, arg ProximoDoMapaParams) (P
 	)
 	var i ProximoDoMapaRow
 	err := row.Scan(&i.IDExterno, &i.IDInterno)
+	return i, err
+}
+
+const publicarFormulario = `-- name: PublicarFormulario :one
+UPDATE formularios SET publicado_em = coalesce(publicado_em, now()), atualizado_em = now()
+WHERE tenant_id = $1 AND id = $2 AND apagado_em IS NULL
+RETURNING tenant_id, id, lista_id, nome, descricao, perguntas, config, token, publicado_em, criado_por, chave_idempotencia, criado_em, atualizado_em, apagado_em
+`
+
+type PublicarFormularioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Já publicado mantém o publicado_em (repetir não muda nada). Sem linha: não existe ou foi apagado.
+func (q *Queries) PublicarFormulario(ctx context.Context, arg PublicarFormularioParams) (Formulario, error) {
+	row := q.db.QueryRow(ctx, publicarFormulario, arg.TenantID, arg.ID)
+	var i Formulario
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+		&i.Token,
+		&i.PublicadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ApagadoEm,
+	)
 	return i, err
 }
 
@@ -8603,6 +9051,41 @@ type TrocarTagsTarefaParams struct {
 func (q *Queries) TrocarTagsTarefa(ctx context.Context, arg TrocarTagsTarefaParams) error {
 	_, err := q.db.Exec(ctx, trocarTagsTarefa, arg.TenantID, arg.TarefaID, arg.TagIds)
 	return err
+}
+
+const trocarTokenFormulario = `-- name: TrocarTokenFormulario :one
+UPDATE formularios SET token = $1, atualizado_em = now()
+WHERE tenant_id = $2 AND id = $3 AND apagado_em IS NULL
+RETURNING tenant_id, id, lista_id, nome, descricao, perguntas, config, token, publicado_em, criado_por, chave_idempotencia, criado_em, atualizado_em, apagado_em
+`
+
+type TrocarTokenFormularioParams struct {
+	Token    string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// O token antigo para na hora (não fica guardado). Token repetido: 23505 (o Go gera outro).
+func (q *Queries) TrocarTokenFormulario(ctx context.Context, arg TrocarTokenFormularioParams) (Formulario, error) {
+	row := q.db.QueryRow(ctx, trocarTokenFormulario, arg.Token, arg.TenantID, arg.ID)
+	var i Formulario
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+		&i.Token,
+		&i.PublicadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ApagadoEm,
+	)
+	return i, err
 }
 
 const ultimaOrdemChecklist = `-- name: UltimaOrdemChecklist :one
