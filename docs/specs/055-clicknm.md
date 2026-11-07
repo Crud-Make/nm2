@@ -1178,3 +1178,72 @@ Em cima da E1 (#370). A regra de tarefa ganha ações que mexem na tarefa. A tel
 - id de outro tenant dá 422 ao salvar;
 - ação de conversa em regra de tarefa é recusada;
 - as suítes da 018, da E0 e da E1 seguem verdes.
+
+## 055-F — formulários, contrato e dados fixados (corte F1)
+
+O corte F1 cobre os itens 42 a 46 com o essencial para trocar o formulário do ClickUp. Ficam para a F2: perguntas
+de Arquivo, Assinatura e Pessoas; várias páginas; capa e tema; captcha de terceiro; esconder a marca. Os templates
+são dados do front (Pedido, Triagem de demanda, Feedback, Solicitação interna), sem tabela.
+
+**Banco** (migration `0142_clicknm_formularios.sql`):
+- `formularios`:
+  - `id`, `tenant_id`, `lista_id` (FK composta; formulário é de uma lista) e `nome` (1–120);
+  - `descricao` (até 2000), `perguntas jsonb` e `config jsonb`;
+  - `token` (32 bytes aleatórios em base64url, único) e `publicado_em` (nulo = despublicado; **nasce nulo**);
+  - `criado_por`, `criado_em`, `atualizado_em` e `apagado_em`.
+- `formularios_envios`:
+  - `id`, `tenant_id`, `formulario_id`, `tarefa_id` (FK composta, `ON DELETE SET NULL`);
+  - `ip_hash` (sha256 do IP com sal do tenant; o IP puro não é gravado) e `criado_em`;
+  - índice `(formulario_id, ip_hash, criado_em)` para o limite.
+- `tarefas.origem` ganha `formulario` (CHECK novo NOT VALID + VALIDATE, como a 0138).
+
+**Perguntas** (`perguntas[]`, até 50): `{id, tipo, titulo (1–200), ajuda?, obrigatoria, opcoes?[], destino?, mostrarSe?}`.
+- **Tipos:** `texto_curto`, `texto_longo`, `data`, `escolha_unica`, `varias_escolhas`, `numero`, `email`, `telefone`,
+  `informacao` (bloco sem resposta).
+- **`destino`:** pode ser `nome`, `descricao`, `prazo`, `prioridade`, `campo:<campoId>` (campo personalizado da lista, de
+  tipo compatível) ou nada (a resposta só vai para a descrição).
+  - Só uma pergunta pode ir para `nome`, e ela é obrigatória.
+  - Sem pergunta em `nome`, a tarefa se chama "<nome do formulário> — envio".
+- **`mostrarSe`:** `{perguntaId, igual: valor}` sobre uma pergunta anterior de escolha. A pergunta escondida não é
+  exigida e é descartada no servidor.
+
+**Config:**
+- `{responsavelIds[], tipoId?, statusId?, respostasNaDescricao, textoBotao (até 40), mensagemFinal (até 500),
+  redirecionarPara? (https), permitirReenviar}`.
+- Os ids são conferidos no tenant e na lista ao salvar (422 com o campo).
+
+**Rotas:**
+- **Gestor** (`x-tenant: sessao`; criar, editar, publicar e apagar só para gestor/admin, ler para a equipe):
+  - `GET/POST /v1/listas/{id}/formularios`;
+  - `GET/PATCH/DELETE /v1/clicknm/formularios/{id}`;
+  - `POST /v1/clicknm/formularios/{id}/publicar` e `/despublicar`;
+  - `POST /v1/clicknm/formularios/{id}/novo-token` (o link antigo para na hora).
+- **Públicas** (`x-tenant: token-url`, sem sessão):
+  - `GET /v1/publico/formulario/{token}`:
+    - devolve só nome, descrição, perguntas (sem `destino`) e textos;
+    - despublicado ou apagado dá **404**, igual a token inexistente;
+    - nunca devolve ids de tenant, lista ou pessoa.
+  - `POST /v1/publico/formulario/{token}`:
+    - valida as respostas contra as perguntas (422 com o `id` da pergunta);
+    - cria a tarefa na lista com `origem=formulario` e `fonte=formulario`, numa transação, e grava o envio;
+    - o evento `tarefa.criada.v1` dispara as automações (E1);
+    - limite de 10 envios por IP a cada 10 min por formulário, mais o `x-limites` da rota (429);
+    - campo-isca (`website`) preenchido devolve 201 falso, sem criar nada;
+    - corpo até 64 KB.
+
+**Front:**
+- Na visualização da lista, um botão "Formulários" (gestor) abre a lista dos formulários da lista.
+- O editor tem as abas **Montar** (perguntas, tipo, destino e `mostrarSe`), **Configurar** e **Pré-visualizar**.
+- Ações: publicar, despublicar, copiar link e gerar link novo.
+- A página pública é `/f/$token`, fora do app e sem login: uma página, mobile primeiro, com a mensagem final ou o
+  redirecionamento.
+
+**Testes:**
+- despublicado dá 404 e publicar abre;
+- envio cria tarefa com campos, responsável e fonte, e dispara a automação;
+- `mostrarSe` respeitado no servidor;
+- isca e limite;
+- tenant B não vê nem mexe no A, e o token de um tenant não cria tarefa no outro;
+- a resposta pública não vaza ids;
+- XSS: texto da pergunta e da resposta só como texto;
+- migration Up/Down/Up.
