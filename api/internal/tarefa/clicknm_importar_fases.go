@@ -16,6 +16,7 @@ const (
 	faseLigacoes    = "ligacoes"
 	faseComentarios = "comentarios"
 	faseTempo       = "tempo"
+	faseMetas       = "metas"
 	faseFim         = "fim"
 )
 
@@ -31,12 +32,15 @@ type faseImportacao struct {
 
 // cursorImportacao é onde o job retoma: a fase, a última lista do ClickUp concluída (ou a atual, com página) e a página.
 // Desde (ms) é a criação da tarefa mais antiga lida na fase de tarefas, levada adiante até a fase de tempo, onde vira o
-// começo da próxima janela.
+// começo da próxima janela. Na fase de metas, Pastas diz que as pastas de goals já entraram e Meta é o último goal
+// gravado (na ordem do id).
 type cursorImportacao struct {
 	Fase   string `json:"fase"`
 	Lista  string `json:"lista,omitempty"`
 	Pagina int    `json:"pagina,omitempty"`
 	Desde  int64  `json:"desde,omitempty"`
+	Pastas bool   `json:"pastas,omitempty"`
+	Meta   string `json:"meta,omitempty"`
 }
 
 // contagemImportacao é o ContagemImportacao do contrato.
@@ -70,6 +74,8 @@ type execucao struct {
 	ordemCampo string
 	// membros são os ids das pessoas do workspace no ClickUp, lidos na fase de tempo.
 	membros []string
+	// metas são os goals do workspace (soltos e das pastas), lidos uma vez por rodada na fase de metas.
+	metas *metasDoClickUp
 }
 
 // somarTotal soma ao total do tipo o que a fase acabou de descobrir no ClickUp.
