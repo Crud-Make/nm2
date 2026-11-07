@@ -40,6 +40,7 @@ var definicoes = []Definicao{
 	{MoverLista, "Mover para outra lista", gatilho.AlvoTarefa, []Campo{{"listaId", "lista", true}}},
 	{PorTag, "Pôr tag", gatilho.AlvoTarefa, []Campo{{"tagId", "tag", true}}},
 	{TirarTag, "Tirar tag", gatilho.AlvoTarefa, []Campo{{"tagId", "tag", true}}},
+	{MandarParaSprintAtual, "Mandar para a sprint atual", gatilho.AlvoTarefa, []Campo{{"pastaId", "lista", true}}},
 }
 
 // Definicoes é o registro inteiro, na ordem do contrato, para o catálogo da tela.
