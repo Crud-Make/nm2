@@ -16,7 +16,12 @@ afterAll(() => servidor.close());
 
 function montar(
   handlers: RequestHandler[],
-  extra?: { listaId?: string; podeConfigurar?: boolean; aoAbrirAutomacoes?: () => void },
+  extra?: {
+    listaId?: string;
+    podeConfigurar?: boolean;
+    aoAbrirAutomacoes?: () => void;
+    metas?: { aberta: boolean; aoAbrir: () => void };
+  },
 ) {
   servidor.use(...handlers, ...semTempo);
   const aoAbrirTarefa = vi.fn();
@@ -35,6 +40,7 @@ function montar(
         aoAbrirTarefa={aoAbrirTarefa}
         aoIrParaTarefa={vi.fn()}
         aoAbrirAutomacoes={extra?.aoAbrirAutomacoes}
+        {...(extra?.metas === undefined ? {} : { metas: extra.metas })}
       />
     </QueryClientProvider>,
   );
@@ -60,6 +66,20 @@ describe("barra da árvore", () => {
     expect(await screen.findByText("Nenhuma lista ainda")).toBeTruthy();
     expect(screen.getByRole("img", { name: "Privado" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Criar espaço/ })).toBeTruthy();
+  });
+
+  it("Metas na barra leva à rota das metas e fica marcado quando aberto", async () => {
+    const aoAbrir = vi.fn();
+    servidor.use(
+      http.get("*/v1/clicknm/metas/pastas", () => HttpResponse.json({ itens: [] })),
+      http.get("*/v1/clicknm/metas", () => HttpResponse.json({ itens: [] })),
+    );
+    montar([arvore()], { metas: { aberta: true, aoAbrir } });
+    const item = await screen.findByRole("button", { name: "Metas" });
+    expect(item.getAttribute("aria-current")).toBe("page");
+    expect(await screen.findByText("Nenhuma meta aqui")).toBeTruthy();
+    fireEvent.click(item);
+    expect(aoAbrir).toHaveBeenCalledOnce();
   });
 
   it("Automações só aparece para quem configura e leva às regras de tarefa", async () => {

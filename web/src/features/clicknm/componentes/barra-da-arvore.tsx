@@ -17,6 +17,9 @@ interface Props {
   // a Folha de horas (055-G) mora na rota /clicknm/folha
   aoAbrirFolha: (() => void) | undefined;
   folhaAberta: boolean;
+  // as Metas (055-H) moram na rota /clicknm/metas
+  aoAbrirMetas: (() => void) | undefined;
+  metasAbertas: boolean;
   // leva às regras de tarefa (/automacoes?alvo=tarefa, 055-E3); sem ele o item não aparece
   aoAbrirAutomacoes?: () => void;
 }
@@ -34,21 +37,8 @@ export function BarraDaArvore(p: Props) {
       <ul className="flex flex-col">
         <Atalho {...p} tipo="tudo" nome="Todas as tarefas" />
         <Atalho {...p} tipo="minhas" nome="Minhas tarefas" />
-        {p.aoAbrirFolha !== undefined && (
-          <li>
-            <button
-              type="button"
-              onClick={p.aoAbrirFolha}
-              aria-current={p.folhaAberta ? "page" : undefined}
-              className={cn(
-                ITEM_DO_ATALHO,
-                p.folhaAberta && "bg-muted font-medium text-foreground",
-              )}
-            >
-              Folha de horas
-            </button>
-          </li>
-        )}
+        <AtalhoDeRota nome="Folha de horas" aoAbrir={p.aoAbrirFolha} aberta={p.folhaAberta} />
+        <AtalhoDeRota nome="Metas" aoAbrir={p.aoAbrirMetas} aberta={p.metasAbertas} />
       </ul>
       {p.espacos.map((espaco) => (
         <BlocoDoEspaco {...p} key={espaco.id} espaco={espaco} irmaos={ids} arrastar={arrastar} />
@@ -212,7 +202,7 @@ function ehAberto(aberto: Aberto | undefined, tipo: Aberto["tipo"], id?: string)
 }
 
 function Atalho(p: Props & { tipo: "tudo" | "minhas"; nome: string }) {
-  const aberta = !p.folhaAberta && ehAberto(p.aberto, p.tipo);
+  const aberta = !p.folhaAberta && !p.metasAbertas && ehAberto(p.aberto, p.tipo);
   return (
     <li>
       <button
@@ -220,6 +210,23 @@ function Atalho(p: Props & { tipo: "tudo" | "minhas"; nome: string }) {
         onClick={() => p.aoAbrir({ tipo: p.tipo })}
         aria-current={aberta ? "page" : undefined}
         className={cn(ITEM_DO_ATALHO, aberta && "bg-muted font-medium text-foreground")}
+      >
+        {p.nome}
+      </button>
+    </li>
+  );
+}
+
+// atalho que leva a uma rota própria (Folha de horas, Metas); sem aoAbrir não aparece
+function AtalhoDeRota(p: { nome: string; aoAbrir: (() => void) | undefined; aberta: boolean }) {
+  if (p.aoAbrir === undefined) return null;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={p.aoAbrir}
+        aria-current={p.aberta ? "page" : undefined}
+        className={cn(ITEM_DO_ATALHO, p.aberta && "bg-muted font-medium text-foreground")}
       >
         {p.nome}
       </button>
