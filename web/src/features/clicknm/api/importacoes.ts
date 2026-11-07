@@ -118,3 +118,12 @@ export function useRelerArvore() {
     [queryClient],
   );
 }
+
+// terminou (concluída ou falhou): a lista das importações relê para não mostrar "rodando"
+export function useRelerImportacoes() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    () => queryClient.invalidateQueries({ queryKey: chavesDaImportacao.lista, exact: true }),
+    [queryClient],
+  );
+}

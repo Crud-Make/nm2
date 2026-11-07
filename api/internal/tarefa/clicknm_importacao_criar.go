@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -20,10 +21,10 @@ type corpoImportacao struct {
 	WorkspaceID string `json:"workspaceId"`
 }
 
-// tokenValido confere o tamanho do contrato (1 a 200).
+// tokenValido confere o tamanho do contrato (1 a 200) e recusa caractere de controle.
 func tokenValido(t string) bool {
 	t = strings.TrimSpace(t)
-	return t != "" && len(t) <= 200
+	return t != "" && len(t) <= 200 && !strings.ContainsFunc(t, unicode.IsControl)
 }
 
 // workspacesHTTP confere o token e lista os workspaces; não guarda nada.

@@ -2,7 +2,13 @@ import { useEffect } from "react";
 
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-import { estaAtiva, useImportacao, useRelerArvore, type Importacao } from "../../api/importacoes";
+import {
+  estaAtiva,
+  useImportacao,
+  useRelerArvore,
+  useRelerImportacoes,
+  type Importacao,
+} from "../../api/importacoes";
 import { formatarData } from "../../datas";
 import { ApagarToken } from "./apagar-token";
 import { Relatorio } from "./relatorio";
@@ -12,10 +18,12 @@ import { FASES, ROTULO_DA_FASE, ROTULO_DO_ESTADO, TEXTO_DO_MOTIVO, rotuloDoItem 
 export function Acompanhamento({ id }: { id: string }) {
   const consulta = useImportacao(id);
   const relerArvore = useRelerArvore();
+  const relerImportacoes = useRelerImportacoes();
   const estado = consulta.data?.estado;
   useEffect(() => {
     if (estado === "concluida") void relerArvore();
-  }, [estado, relerArvore]);
+    if (estado === "concluida" || estado === "falhou") void relerImportacoes();
+  }, [estado, relerArvore, relerImportacoes]);
   if (consulta.isPending) {
     return (
       <Carregando rotulo="Carregando a importação">
