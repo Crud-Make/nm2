@@ -9,6 +9,7 @@ export const FASES: readonly Fase[] = [
   "ligacoes",
   "comentarios",
   "tempo",
+  "metas",
 ];
 
 export const ROTULO_DA_FASE: Record<Fase, string> = {
@@ -18,6 +19,7 @@ export const ROTULO_DA_FASE: Record<Fase, string> = {
   ligacoes: "Dependências e relações",
   comentarios: "Comentários e anexos",
   tempo: "Tempo lançado",
+  metas: "Metas",
   fim: "Terminando",
 };
 
