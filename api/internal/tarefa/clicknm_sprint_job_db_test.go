@@ -1,6 +1,7 @@
 package tarefa
 
 import (
+	"context"
 	"strings"
 	"sync"
 	"testing"
@@ -213,14 +214,19 @@ func TestJobDeSprintConcorrenteDeixaUmaAtual(t *testing.T) {
 func TestJobDeSprintTenantQueFalhaNaoParaOsOutros(t *testing.T) {
 	pool := testebanco.Pool(t)
 	quebrada := novaPastaDeSprints(t, pool, "manter", false)
-	if _, err := pool.Exec(t.Context(), `UPDATE sprints_config SET ao_fechar = 'mover' WHERE tenant_id = $1`, quebrada.tenant); err != nil {
+	if _, err := pool.Exec(t.Context(), `DELETE FROM sprints_config WHERE tenant_id = $1`, quebrada.tenant); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(t.Context(), `UPDATE listas SET sprint_estado = 'fechada' WHERE tenant_id = $1 AND id = $2`,
-		quebrada.tenant, quebrada.sprint2); err != nil {
-		t.Fatal(err)
-	}
+	// o banco é do pacote inteiro: a pasta quebrada sai da varredura no fim, para não falhar o job dos outros testes
+	t.Cleanup(func() {
+		if _, err := pool.Exec(context.Background(), `UPDATE listas SET sprint_estado = 'fechada' WHERE tenant_id = $1`,
+			quebrada.tenant); err != nil {
+			t.Error(err)
+		}
+	})
 	boa := novaPastaDeSprints(t, pool, "manter", false)
-	_ = FecharSprints(t.Context(), pool, agoraDoJob)
+	if err := FecharSprints(t.Context(), pool, agoraDoJob); err == nil {
+		t.Error("a pasta sem config devia voltar erro para o River tentar de novo")
+	}
 	conferirFechouPromoveuCriou(t, sprintsDaPasta(t, pool, boa))
 }
