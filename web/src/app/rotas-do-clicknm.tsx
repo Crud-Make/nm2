@@ -42,8 +42,15 @@ function useIrPara() {
   };
 }
 
-function RotaDoClickNM({ aberto, busca }: { aberto: Aberto | undefined; busca: Busca }) {
+interface RotaProps {
+  aberto: Aberto | undefined;
+  busca: Busca;
+  importando?: boolean;
+}
+
+function RotaDoClickNM({ aberto, busca, importando = false }: RotaProps) {
   const irPara = useIrPara();
+  const navegar = useNavigate();
   const { usuario } = autenticada.useRouteContext();
   return (
     <TelaDoClickNM
@@ -51,6 +58,11 @@ function RotaDoClickNM({ aberto, busca }: { aberto: Aberto | undefined; busca: B
       visId={busca.vis}
       tarefaId={busca.tarefa}
       podeConfigurar={usuario.papel !== "atendente"}
+      importacao={{
+        aberta: importando,
+        aoAbrir: () => void navegar({ to: "/clicknm/importar" }),
+        aoFechar: () => void navegar({ to: "/clicknm" }),
+      }}
       linkDe={(no, vis) => `${window.location.origin}${caminhoDe(no)}?vis=${vis}`}
       aoAbrir={(no, vis) => irPara(no, vis === undefined ? {} : { vis })}
       aoTrocarVis={(vis) =>
@@ -68,6 +80,13 @@ const clicknm = createRoute({
   getParentRoute: () => autenticada,
   path: "/clicknm",
   component: () => <RotaDoClickNM aberto={undefined} busca={{}} />,
+});
+
+// a tela Importar do ClickUp (055-K) e o link do aviso importacao_falhou; só para quem pode configurar
+const importarDoClicknm = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/clicknm/importar",
+  component: () => <RotaDoClickNM aberto={undefined} busca={{}} importando />,
 });
 
 const listaDoClicknm = createRoute({
@@ -141,6 +160,7 @@ const tarefaDoClicknm = createRoute({
 
 export const rotasDoClickNM = [
   clicknm,
+  importarDoClicknm,
   listaDoClicknm,
   espacoDoClicknm,
   pastaDoClicknm,

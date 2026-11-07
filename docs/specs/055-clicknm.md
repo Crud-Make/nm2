@@ -797,3 +797,133 @@ filtro montado em Go segue a decisão 025.
   - `/clicknm/listas/$id` (com `?vis=`) e as rotas novas `/clicknm/espacos/$id`, `/clicknm/pastas/$id`,
     `/clicknm/tudo` e `/clicknm/minhas`;
   - o painel lateral da tarefa (B) continua abrindo por `?tarefa=`.
+
+## 055-K — contrato e dados fixados (orquestradora, 06/11/2026)
+
+Itens 60 a 63 e o cenário 75. É a parte que permite cancelar o ClickUp. A fonte é a API pública v2 do ClickUp
+(`https://api.clickup.com/api/v2`, token pessoal `pk_…` no cabeçalho `Authorization`). A referência fica em
+`docs/referencia/clickup/`, baixada da doc oficial (developer.clickup.com).
+
+**O que muda em relação ao item 60:**
+- **Onde fica o token:** a Central de chaves (spec 025) é só da plataforma, sem escritório. Por isso o token do
+  ClickUp fica cifrado na própria importação (`plataforma/cifra`, com o tenant como dado associado). Só o gestor
+  vê e usa, e ele pode **apagar o token** quando quiser; sem token, a importação não roda de novo.
+- **O que fica fora por enquanto:** tempo lançado e metas, porque as partes G e H ainda não existem. A importação
+  conta esses itens e os lista no relatório como "ainda não importado". Quando a G e a H existirem, rodar de novo
+  traz o que faltava.
+
+**O que importa** (item 61), com o mapa de cada id do ClickUp para o id no NM:
+- **Workspace (team) → o escritório**, com a escolha do workspace na tela.
+- **Espaço → espaço.**
+  - Privado no ClickUp → privado.
+  - Os membros vêm pelo e-mail.
+- **Pasta → pasta.**
+- **Lista → lista**, incluindo as listas sem pasta.
+- **Status:**
+  - O status do ClickUp vira `status_tarefa` do nó (espaço, pasta ou lista), nos que usam status próprios.
+  - O tipo do ClickUp vira o grupo: `open` → `nao_iniciado`; `custom` → `ativo`; `closed` e `done` → `fechado`.
+  - O nó passa a "usar os próprios" quando o ClickUp diz que ele sobrescreve.
+- **Campos personalizados → campos (055-C).** A tabela de tipos:
+
+  | ClickUp | NM |
+  |---|---|
+  | `short_text`, `text` | `texto`, `texto_longo` |
+  | `number` | `numero` |
+  | `currency` | `moeda` |
+  | `date` | `data` |
+  | `drop_down` | `lista_suspensa` |
+  | `labels` | `etiquetas` |
+  | `checkbox` | `caixa` |
+  | `email` | `email` |
+  | `phone` | `telefone` |
+  | `url` | `url` |
+  | `users` | `pessoas` |
+  | `attachment` | `arquivos` |
+  | `emoji` (rating) | `avaliacao` |
+  | `manual_progress` | `progresso` manual |
+  | `automatic_progress` | `progresso` automático |
+  | `location` | `local` |
+  | `formula` | `formula`, quando a expressão cabe na 055-C; se não cabe, vira `texto` com o último valor e entra no relatório |
+  | `tasks` | `relacao` |
+  | `votes` | `votacao` |
+
+  Os tipos sem par (`button`, campos de IA e outros) entram no relatório e não são criados.
+- **Tags do espaço → tags.**
+- **Tarefas e subtarefas:**
+  - nome;
+  - `markdown_description` vira descrição em blocos: um bloco por parágrafo, título, item de lista e código;
+  - status;
+  - prioridade: `urgent|high|normal|low` → `urgente|alta|media|baixa`;
+  - responsáveis e observadores, casando pelo e-mail com a equipe; quem não casa fica de fora e vai para o relatório;
+  - tags, início, prazo (`due_date_time` → `prazoComHora`), estimativa (ms → min), pontos e tipo (custom item → tipo
+    do escritório);
+  - valores dos campos;
+  - checklists e itens (com o feito);
+  - dependências (`waiting_on` / `blocking`) e tarefas ligadas (relação);
+  - comentários e respostas, com o autor pelo e-mail; sem par, o comentário entra com "(do ClickUp: Nome)";
+  - anexos copiados para `midias`, até 25 MB cada; os maiores entram no relatório;
+  - a origem da tarefa importada é `importacao` (CHECK novo).
+- **Automações:** não são importadas. Os nomes entram no relatório para a pessoa recriar na 055-E.
+- **Visualizações:** viram as padrões Lista e Quadro (055-D).
+
+**Execução** (itens 62 e 63):
+- Roda num job do River (`tarefa.importar_clickup`) em fases, nesta ordem:
+  1. estrutura;
+  2. campos e tags;
+  3. tarefas, lista por lista, de 100 em 100 (`page`, com `subtasks=true` e `include_closed=true`);
+  4. ligações (dependências e relações), depois que todas as tarefas existem;
+  5. comentários e anexos.
+- Cada passo grava o **cursor** (`fase`, lista e página) e o **progresso** (`{fase, feitos, total}` por tipo) na
+  mesma transação que grava os dados.
+- Uma queda no meio faz o job retomar do cursor.
+- **Idempotente:** `importacoes_mapa (tenant, fonte, tipo, id_externo) → id_interno`. Rodar de novo atualiza o que
+  já existe, nunca duplica, e não apaga o que foi criado no NM.
+- **Limite de taxa:** lê `X-RateLimit-Remaining` e `X-RateLimit-Reset`. Com 429, o job adia (snooze) até o reset.
+  Nunca mais de 90 pedidos por minuto por token.
+- **Token inválido** (401, ou `err` de token no corpo): a importação vai para `falhou` com `motivo = token_invalido`,
+  e o gestor recebe um aviso na Central (tipo novo `importacao_falhou`).
+- **ClickUp fora do ar ou 5xx:** o River tenta de novo com espera crescente, até 10 vezes; depois, `falhou` com
+  `motivo = clickup_fora` e o mesmo aviso.
+- **Retomar:** a pessoa pode retomar, com token novo se quiser. Uma importação `concluida` que roda de novo começa do
+  início e atualiza pelo mapa.
+- **Uma importação por vez por escritório**, por índice único parcial com `estado IN ('na_fila','rodando')`.
+- **No fim:** publica `importacao.concluida.v1` (`importacaoId` e as contagens) e grava o **relatório**:
+  - contagens por tipo, de importados e atualizados;
+  - os que falharam, com o motivo;
+  - as pessoas sem par;
+  - os tipos de campo sem par;
+  - as automações para recriar;
+  - os itens ainda não importados (tempo e metas).
+
+**Migration `0138_clicknm_importacoes.sql`** (dono `tarefa`):
+- `importacoes`:
+  - `id`, `fonte` (`clickup`), `workspace_id` e `workspace_nome`;
+  - `token_cifrado bytea` (nulo depois de apagado);
+  - `estado` (`na_fila|rodando|concluida|falhou`) e `motivo`;
+  - `cursor jsonb`, `progresso jsonb` e `relatorio jsonb`;
+  - `criada_por`, `chave_idempotencia`, `iniciada_em`, `concluida_em` e as datas;
+  - índice único parcial de uma ativa por tenant.
+- `importacoes_mapa`:
+  - `(tenant_id, fonte, tipo, id_externo)` PK, `id_interno uuid`, `importacao_id`, `atualizado_em`;
+  - `tipo` é um destes: `espaco|pasta|lista|status|campo|opcao|tag|tarefa|checklist|item_checklist|comentario|anexo|tipo_tarefa`.
+- `tarefas`: o CHECK de `origem` ganha `importacao`, `NOT VALID` e validado em seguida, como na B.
+
+**Rotas** (todas de gestor; `x-externos: [clickup]` onde chama o ClickUp; `x-agente: nao`, porque o agente nunca
+importa — seção "O que não pode"):
+- `POST /v1/clicknm/importacoes/workspaces` com `{ token }`: valida o token e lista os workspaces. Não guarda nada.
+  Token recusado dá 422 `token_invalido`.
+- `POST /v1/clicknm/importacoes` com `{ token, workspaceId }` e Idempotency-Key: cria e enfileira (202). Se já
+  houver uma ativa, 409.
+- `GET /v1/clicknm/importacoes`: as do escritório, mais nova primeiro.
+- `GET /v1/clicknm/importacoes/{id}`: progresso e relatório. O token nunca volta, só `temToken`.
+- `POST /v1/clicknm/importacoes/{id}/retomar` com `{ token? }`.
+- `DELETE /v1/clicknm/importacoes/{id}/token`.
+
+**Front (K):** a tela **Importar do ClickUp**, entrando pela barra da árvore e só para o gestor:
+1. Colar o token pessoal, com o texto de onde ele fica no ClickUp: Configurações → Apps → API Token.
+2. Escolher o workspace.
+3. Importar.
+4. Acompanhar a fase e as contagens, relendo a cada 3 s enquanto roda.
+5. Ver o relatório no fim, com as listas do que faltou.
+6. Retomar, com o campo de token novo quando falhou por token.
+7. Apagar o token.

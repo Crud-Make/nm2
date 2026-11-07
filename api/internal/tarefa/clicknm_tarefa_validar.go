@@ -34,11 +34,14 @@ var (
 
 // DescricaoRica é o schema DescricaoRica: blocos de texto com tipo.
 type DescricaoRica struct {
-	Blocos []struct {
-		ID    string `json:"id"`
-		Tipo  string `json:"tipo"`
-		Texto string `json:"texto"`
-	} `json:"blocos"`
+	Blocos []BlocoDescricao `json:"blocos"`
+}
+
+// BlocoDescricao é um bloco da descrição rica.
+type BlocoDescricao struct {
+	ID    string `json:"id"`
+	Tipo  string `json:"tipo"`
+	Texto string `json:"texto"`
 }
 
 // Recorrencia é o schema RecorrenciaTarefa; a B1 só grava e valida, gerar a próxima é da B2.

@@ -12,6 +12,7 @@ import { CamposDaLista } from "./config-campos/campos-da-lista";
 import { GerenciadorDeCampos } from "./config-campos/gerenciador-de-campos";
 import { EditorDeStatus } from "./editor-de-status";
 import { FormularioDoNo } from "./formulario-do-no";
+import { ImportarDoClickUp } from "./importar/importar-do-clickup";
 import { NoAberto, type Aberto } from "./no-aberto";
 import { PainelDaTarefa } from "./painel/painel-da-tarefa";
 
@@ -25,6 +26,8 @@ interface Props {
   aoTrocarVis: (visId: string | undefined) => void;
   // undefined fecha o painel da tarefa
   aoAbrirTarefa: (id: string | undefined) => void;
+  // a tela de importação mora na rota /clicknm/importar (o link do aviso importacao_falhou)
+  importacao?: { aberta: boolean; aoAbrir: () => void; aoFechar: () => void };
 }
 
 function CarregandoArvore() {
@@ -36,6 +39,16 @@ function CarregandoArvore() {
       </div>
     </Carregando>
   );
+}
+
+// o botão da árvore leva à rota /clicknm/importar, só para quem configura
+function aoImportarDe(p: Props, fecharAcao: () => void) {
+  const { importacao } = p;
+  if (!p.podeConfigurar || importacao === undefined) return undefined;
+  return () => {
+    fecharAcao();
+    importacao.aoAbrir();
+  };
 }
 
 export function TelaDoClickNM(p: Props) {
@@ -57,7 +70,13 @@ export function TelaDoClickNM(p: Props) {
   return (
     <div className="flex h-full min-h-0 gap-4 p-4">
       <aside className="w-64 shrink-0 overflow-y-auto border-r pr-3">
-        <BarraDaArvore {...p} espacos={arvore.data} aoAbrir={abrir} aoAgir={setAcao} />
+        <BarraDaArvore
+          {...p}
+          espacos={arvore.data}
+          aoAbrir={abrir}
+          aoAgir={setAcao}
+          aoImportar={aoImportarDe(p, () => setAcao(undefined))}
+        />
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto">
         <Principal {...p} espacos={arvore.data} acao={acao} aoAgir={setAcao} />
@@ -95,6 +114,9 @@ function Principal(
         aoFechar={() => p.aoAgir(undefined)}
       />
     );
+  }
+  if (p.podeConfigurar && p.importacao?.aberta === true) {
+    return <ImportarDoClickUp aoFechar={p.importacao.aoFechar} />;
   }
   return <NoAberto {...p} aoAgir={p.aoAgir} />;
 }

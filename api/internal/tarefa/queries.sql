@@ -1664,3 +1664,404 @@ SELECT tarefa_id, campo_id, array_agg(usuario_id ORDER BY criado_em, usuario_id)
 FROM campos_votos
 WHERE tenant_id = @tenant_id AND tarefa_id = ANY(@tarefa_ids::uuid[]) AND campo_id = ANY(@campo_ids::uuid[])
 GROUP BY tarefa_id, campo_id;
+
+-- Spec 055-K. Importar do ClickUp. Uma importação ativa por tenant (uq_importacoes_ativa) e o job trava a linha a cada
+-- lote (TravarImportacao), então as Importar* abaixo nunca correm entre si no mesmo tenant.
+
+-- name: CriarImportacao :one
+-- Sem linha: a Idempotency-Key já criou uma (ImportacaoPorChave a devolve). Já há uma ativa: 23505 em
+-- uq_importacoes_ativa (409).
+INSERT INTO importacoes (tenant_id, fonte, workspace_id, workspace_nome, token_cifrado, criada_por, chave_idempotencia)
+VALUES (@tenant_id, @fonte, @workspace_id, @workspace_nome, @token_cifrado, sqlc.narg(criada_por), sqlc.narg(chave))
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING id;
+
+-- name: ImportacaoPorChave :one
+SELECT id FROM importacoes WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave;
+
+-- name: ImportacaoAtiva :one
+-- A ativa do tenant (na_fila ou rodando), para o 409 dizer qual é.
+SELECT id FROM importacoes WHERE tenant_id = @tenant_id AND estado IN ('na_fila', 'rodando');
+
+-- name: BuscarImportacao :one
+-- Para a tela: o token nunca sai, só tem_token.
+SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
+       progresso, relatorio, criada_por, iniciada_em, concluida_em, criada_em, atualizada_em
+FROM importacoes WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ListarImportacoes :many
+-- As do tenant, mais nova primeiro; sem token nem relatório (o relatório vem na BuscarImportacao).
+SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
+       progresso, iniciada_em, concluida_em, criada_em
+FROM importacoes WHERE tenant_id = @tenant_id
+ORDER BY criada_em DESC, id DESC
+LIMIT 50;
+
+-- name: TravarImportacao :one
+-- O job abre cada lote por aqui: trava a linha até o commit, passa para rodando e devolve o token e o cursor. Sem
+-- linha: a importação não está ativa (concluída, falhou ou de outro tenant) e o job para.
+UPDATE importacoes SET estado = 'rodando', iniciada_em = coalesce(iniciada_em, now()), atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado IN ('na_fila', 'rodando')
+RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por;
+
+-- name: MudarEstadoImportacao :execrows
+-- Update condicional: só sai de um dos estados em @de. motivo só com falhou (CHECK); concluida grava concluida_em.
+UPDATE importacoes SET
+    estado        = @estado,
+    motivo        = sqlc.narg(motivo),
+    concluida_em  = CASE WHEN @estado = 'concluida' THEN now() END,
+    atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = ANY(@de::text[]);
+
+-- name: RetomarImportacao :execrows
+-- Retomar (concluida ou falhou → na_fila), com token novo opcional: a concluida começa do início (cursor, progresso e
+-- relatório zerados); a que falhou segue do cursor. 0 = não está parada ou ficaria sem token. Outra ativa no tenant:
+-- 23505 em uq_importacoes_ativa (409).
+UPDATE importacoes SET
+    estado        = 'na_fila',
+    motivo        = NULL,
+    token_cifrado = coalesce(sqlc.narg(token_cifrado), token_cifrado),
+    cursor        = CASE WHEN estado = 'concluida' THEN NULL ELSE cursor END,
+    progresso     = CASE WHEN estado = 'concluida' THEN '{}' ELSE progresso END,
+    relatorio     = CASE WHEN estado = 'concluida' THEN NULL ELSE relatorio END,
+    concluida_em  = NULL,
+    atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado IN ('concluida', 'falhou')
+  AND coalesce(sqlc.narg(token_cifrado), token_cifrado) IS NOT NULL;
+
+-- name: GravarCursorImportacao :execrows
+-- Na mesma transação dos dados do lote; 0 = a importação não está rodando.
+UPDATE importacoes SET cursor = @cursor, progresso = @progresso, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'rodando';
+
+-- name: GravarRelatorioImportacao :execrows
+UPDATE importacoes SET relatorio = @relatorio, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ApagarTokenImportacao :execrows
+UPDATE importacoes SET token_cifrado = NULL, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: MapaDosExternos :many
+-- Os ids internos de uma lista de ids externos do mesmo tipo (um lote); o externo que não volta
+-- ainda não foi importado.
+SELECT id_externo, id_interno FROM importacoes_mapa
+WHERE tenant_id = @tenant_id AND fonte = @fonte AND tipo = @tipo AND id_externo = ANY(@ids_externos::text[]);
+
+-- name: ProximoDoMapa :one
+-- Percorre os importados de um tipo pelo cursor do job: o primeiro id externo depois de @depois (vazio = do início),
+-- só os gravados por esta importação (o mapa do escritório pode ter os de outro workspace).
+SELECT id_externo, id_interno FROM importacoes_mapa
+WHERE tenant_id = @tenant_id AND fonte = @fonte AND tipo = @tipo AND importacao_id = @importacao_id
+  AND id_externo > @depois::text
+ORDER BY id_externo
+LIMIT 1;
+
+-- name: GravarMapa :exec
+-- Upsert em lote (ids_externos[i] → ids_internos[i]), para os tipos sem Importar* própria: status, opcao, anexo.
+INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+SELECT @tenant_id::uuid, @fonte::text, @tipo::text, e, i, @importacao_id::uuid
+FROM (SELECT unnest(@ids_externos::text[]) AS e, unnest(@ids_internos::uuid[]) AS i) AS m
+ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+    SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now();
+
+-- As Importar* abaixo são um upsert pelo mapa num comando só: o id externo já mapeado atualiza a linha; sem mapa (ou
+-- com a linha apagada no NM) cria e grava o mapa. criado separa a nova da atualizada (contagens do relatório). A ordem
+-- só entra na criação: a que a pessoa mudou no NM fica.
+
+-- name: ImportarEspaco :one
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'espaco' AND id_externo = @id_externo::text
+), atualizado AS (
+    UPDATE espacos SET nome = @nome::text, cor = @cor::text, privado = @privado::boolean, atualizado_em = now()
+    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO espacos (tenant_id, nome, cor, privado, ordem, criado_por)
+    SELECT @tenant_id::uuid, @nome::text, @cor::text, @privado::boolean, @ordem::text, sqlc.narg(criado_por)::uuid
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT @tenant_id::uuid, @fonte::text, 'espaco', @id_externo::text, id, @importacao_id::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha;
+
+-- name: ImportarPasta :one
+-- Espaço de outro tenant falha na FK composta (23503).
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'pasta' AND id_externo = @id_externo::text
+), atualizado AS (
+    UPDATE pastas SET nome = @nome::text, cor = @cor::text, status_proprios = @status_proprios::boolean,
+        atualizado_em = now()
+    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO pastas (tenant_id, espaco_id, nome, cor, status_proprios, ordem)
+    SELECT @tenant_id::uuid, @espaco_id::uuid, @nome::text, @cor::text, @status_proprios::boolean, @ordem::text
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT @tenant_id::uuid, @fonte::text, 'pasta', @id_externo::text, id, @importacao_id::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha;
+
+-- name: ImportarLista :one
+-- Pasta de outro espaço ou tenant falha na FK composta (23503). Não move a lista de lugar ao atualizar.
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'lista' AND id_externo = @id_externo::text
+), atualizado AS (
+    UPDATE listas SET nome = @nome::text, cor = @cor::text, status_proprios = @status_proprios::boolean,
+        atualizado_em = now()
+    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO listas (tenant_id, espaco_id, pasta_id, nome, cor, status_proprios, ordem)
+    SELECT @tenant_id::uuid, @espaco_id::uuid, sqlc.narg(pasta_id)::uuid, @nome::text, @cor::text,
+        @status_proprios::boolean, @ordem::text
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT @tenant_id::uuid, @fonte::text, 'lista', @id_externo::text, id, @importacao_id::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha;
+
+-- name: ImportarCampo :one
+-- O tipo e o dono não mudam ao atualizar. Nome repetido no dono: 23505 em uq_campos_nome (vai para o relatório).
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'campo' AND id_externo = @id_externo::text
+), atualizado AS (
+    UPDATE campos SET nome = @nome::text, config = @config::jsonb, descricao = sqlc.narg(descricao)::text,
+        atualizado_em = now()
+    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO campos (tenant_id, nome, tipo, config, descricao, espaco_id, pasta_id, lista_id, ordem, criado_por)
+    SELECT @tenant_id::uuid, @nome::text, @tipo::text, @config::jsonb, sqlc.narg(descricao)::text,
+        sqlc.narg(espaco_id)::uuid, sqlc.narg(pasta_id)::uuid,
+           sqlc.narg(lista_id)::uuid, @ordem::text, sqlc.narg(criado_por)::uuid
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT @tenant_id::uuid, @fonte::text, 'campo', @id_externo::text, id, @importacao_id::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha;
+
+-- name: ImportarCampoParaEscritorio :execrows
+-- O campo do ClickUp visto numa lista de outro espaço passa a ser do escritório (dono nulo) e nunca volta a um
+-- espaço; o que já é do escritório ou de outro nível fica como está.
+UPDATE campos SET espaco_id = NULL, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND espaco_id IS NOT NULL AND espaco_id <> @espaco_id::uuid;
+
+-- name: LimparAcrescimosHerdadosDaImportacao :execrows
+-- No fim da fase campos: tira o acréscimo (campos_listas) do campo importado que ficou no espaço da lista, porque a
+-- lista já o herda do espaço.
+DELETE FROM campos_listas cl
+USING campos c, listas l, importacoes_mapa m
+WHERE cl.tenant_id = @tenant_id
+  AND c.tenant_id = cl.tenant_id AND c.id = cl.campo_id
+  AND l.tenant_id = cl.tenant_id AND l.id = cl.lista_id AND c.espaco_id = l.espaco_id
+  AND m.tenant_id = cl.tenant_id AND m.fonte = @fonte::text AND m.tipo = 'campo' AND m.id_interno = c.id;
+
+-- name: ImportarTag :one
+-- A tag casa pelo nome no espaço (a que já existe é adotada). Sem linha: o espaço já tem @limite::int tags (relatório).
+WITH existente AS (
+    SELECT id FROM tags_tarefa WHERE tenant_id = @tenant_id::uuid AND espaco_id = @espaco_id::uuid
+        AND lower(nome) = lower(@nome::text)
+), atualizado AS (
+    UPDATE tags_tarefa SET cor = @cor::text WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id FROM existente)
+    RETURNING id
+), novo AS (
+    INSERT INTO tags_tarefa (tenant_id, espaco_id, nome, cor)
+    SELECT @tenant_id::uuid, @espaco_id::uuid, @nome::text, @cor::text
+    WHERE NOT EXISTS (SELECT 1 FROM existente)
+      AND (SELECT count(*) FROM tags_tarefa WHERE tenant_id = @tenant_id::uuid
+          AND espaco_id = @espaco_id::uuid) < @limite::int
+    ON CONFLICT DO NOTHING
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT @tenant_id::uuid, @fonte::text, 'tag', @id_externo::text, id, @importacao_id::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha;
+
+-- name: ImportarTipoTarefa :one
+-- O custom item casa pelo nome no tenant (o que já existe é adotado). Sem linha: já há @limite::int tipos (relatório).
+WITH existente AS (
+    SELECT id FROM tipos_tarefa WHERE tenant_id = @tenant_id::uuid AND lower(nome) = lower(@nome::text)
+), atualizado AS (
+    UPDATE tipos_tarefa SET icone = sqlc.narg(icone)::text WHERE tenant_id = @tenant_id::uuid
+        AND id = (SELECT id FROM existente)
+    RETURNING id
+), novo AS (
+    INSERT INTO tipos_tarefa (tenant_id, nome, icone)
+    SELECT @tenant_id::uuid, @nome::text, sqlc.narg(icone)::text
+    WHERE NOT EXISTS (SELECT 1 FROM existente)
+      AND (SELECT count(*) FROM tipos_tarefa WHERE tenant_id = @tenant_id::uuid) < @limite::int
+    ON CONFLICT DO NOTHING
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT @tenant_id::uuid, @fonte::text, 'tipo_tarefa', @id_externo::text, id, @importacao_id::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha;
+
+-- name: ImportarTarefa :one
+-- A tarefa importada tem origem importacao e chave_origem = id do ClickUp: o UNIQUE (tenant_id, origem, chave_origem)
+-- da 0075 faz o upsert, e o mapa é gravado junto (as ligações e os comentários buscam por ele). @status é o valor da
+-- 045 do grupo do status_id; concluída mantém o concluida_em que já tinha. A ordem só entra na criação.
+WITH tarefa AS (
+    INSERT INTO tarefas (tenant_id, descricao, origem, chave_origem, motivo, criada_por, lista_id, status_id, status,
+                         concluida_em, prioridade, responsavel_id, inicio, prazo, prazo_com_hora, estimativa_min,
+                         pontos, tipo_id, tarefa_pai_id, descricao_rica, ordem)
+    VALUES (@tenant_id::uuid, @descricao::text, 'importacao', @id_externo::text, @motivo::text,
+            sqlc.narg(criada_por)::uuid, @lista_id::uuid, @status_id::uuid, @status::text,
+            CASE WHEN @status::text = 'concluida' THEN coalesce(sqlc.narg(concluida_em)::timestamptz, now()) END,
+            @prioridade::text, sqlc.narg(responsavel_id)::uuid, sqlc.narg(inicio)::timestamptz,
+            sqlc.narg(prazo)::timestamptz, coalesce(sqlc.narg(prazo_com_hora)::boolean, true),
+            sqlc.narg(estimativa_min)::int, sqlc.narg(pontos)::int, sqlc.narg(tipo_id)::uuid,
+            sqlc.narg(tarefa_pai_id)::uuid, sqlc.narg(descricao_rica)::jsonb, @ordem::text)
+    ON CONFLICT (tenant_id, origem, chave_origem) DO UPDATE SET
+        descricao      = excluded.descricao,
+        lista_id       = excluded.lista_id,
+        status_id      = excluded.status_id,
+        status         = excluded.status,
+        concluida_em   = CASE WHEN excluded.status = 'concluida'
+                              THEN coalesce(tarefas.concluida_em, excluded.concluida_em) END,
+        concluida_por  = CASE WHEN excluded.status = 'concluida' THEN tarefas.concluida_por END,
+        prioridade     = excluded.prioridade,
+        responsavel_id = excluded.responsavel_id,
+        inicio         = excluded.inicio,
+        prazo          = excluded.prazo,
+        prazo_com_hora = excluded.prazo_com_hora,
+        estimativa_min = excluded.estimativa_min,
+        pontos         = excluded.pontos,
+        tipo           = CASE WHEN excluded.tipo_id IS NOT NULL THEN 'tarefa' ELSE tarefas.tipo END,
+        tipo_id        = excluded.tipo_id,
+        tarefa_pai_id  = excluded.tarefa_pai_id,
+        descricao_rica = excluded.descricao_rica,
+        atualizada_em  = now()
+    RETURNING id, (xmax = 0) AS criado
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT @tenant_id::uuid, @fonte::text, 'tarefa', @id_externo::text, id, @importacao_id::uuid FROM tarefa
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM tarefa;
+
+-- name: ImportarChecklist :one
+-- Tarefa de outro tenant falha na FK composta (23503).
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'checklist'
+        AND id_externo = @id_externo::text
+), atualizado AS (
+    UPDATE checklists SET nome = @nome::text WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO checklists (tenant_id, tarefa_id, nome, ordem)
+    SELECT @tenant_id::uuid, @tarefa_id::uuid, @nome::text, @ordem::text
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT @tenant_id::uuid, @fonte::text, 'checklist', @id_externo::text, id, @importacao_id::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha;
+
+-- name: ImportarItemChecklist :one
+-- feito = true mantém o feito_em que já tinha; false limpa. Pai de outro checklist falha na FK (23503).
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'item_checklist'
+        AND id_externo = @id_externo::text
+), atualizado AS (
+    UPDATE checklist_itens SET
+        texto = @texto::text, responsavel_id = sqlc.narg(responsavel_id)::uuid,
+        feito_em = CASE WHEN @feito::boolean THEN coalesce(feito_em, now()) END,
+        feito_por = CASE WHEN @feito::boolean THEN feito_por END
+    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO checklist_itens (tenant_id, checklist_id, pai_id, texto, responsavel_id, feito_em, ordem)
+    SELECT @tenant_id::uuid, @checklist_id::uuid, sqlc.narg(pai_id)::uuid, @texto::text,
+        sqlc.narg(responsavel_id)::uuid,
+           CASE WHEN @feito::boolean THEN now() END, @ordem::text
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT @tenant_id::uuid, @fonte::text, 'item_checklist', @id_externo::text, id, @importacao_id::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha;
+
+-- name: ImportarComentario :one
+-- criado_em vem do ClickUp (a atividade fica na ordem de lá). Autor sem par: autor_id nulo e o texto já leva
+-- "(do ClickUp: Nome)". Pai de outra tarefa falha na FK (23503).
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'comentario'
+        AND id_externo = @id_externo::text
+), atualizado AS (
+    UPDATE tarefas_comentarios SET texto = @texto::text WHERE tenant_id = @tenant_id::uuid
+        AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO tarefas_comentarios (tenant_id, tarefa_id, pai_id, autor_id, texto, criado_em)
+    SELECT @tenant_id::uuid, @tarefa_id::uuid, sqlc.narg(pai_id)::uuid, sqlc.narg(autor_id)::uuid, @texto::text,
+        @criado_em::timestamptz
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT @tenant_id::uuid, @fonte::text, 'comentario', @id_externo::text, id, @importacao_id::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha;
+
+-- name: EquipeComEmail :many
+-- A equipe ativa do tenant, para casar as pessoas do ClickUp pelo e-mail (o CHECK da 0030 já guarda em minúsculas).
+SELECT id, email FROM usuarios WHERE tenant_id = @tenant_id AND ativo;

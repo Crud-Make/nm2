@@ -12,6 +12,8 @@ interface Props {
   podeConfigurar: boolean;
   aoAbrir: (aberto: Aberto) => void;
   aoAgir: (acao: Acao) => void;
+  // navega para /clicknm/importar; sem ele o botão não aparece
+  aoImportar: (() => void) | undefined;
 }
 
 type Arrastar = ReturnType<typeof useArrasto>;
@@ -28,26 +30,34 @@ export function BarraDaArvore(p: Props) {
       {p.espacos.map((espaco) => (
         <BlocoDoEspaco {...p} key={espaco.id} espaco={espaco} irmaos={ids} arrastar={arrastar} />
       ))}
-      {p.podeConfigurar && (
-        <div className="flex flex-col">
-          <Acionar rotulo="Criar espaço" aoClicar={() => p.aoAgir({ tipo: "novo-espaco" })} />
-          <button
-            type="button"
-            onClick={() => p.aoAgir({ tipo: "tipos" })}
-            className="h-7 rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-pairar hover:text-foreground"
-          >
-            Tipos de tarefa
-          </button>
-          <button
-            type="button"
-            onClick={() => p.aoAgir({ tipo: "campos" })}
-            className="h-7 rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-pairar hover:text-foreground"
-          >
-            Campos
-          </button>
-        </div>
-      )}
+      {p.podeConfigurar && <AcoesDoGestor {...p} />}
     </nav>
+  );
+}
+
+const BOTAO_DO_GESTOR =
+  "h-7 rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-pairar hover:text-foreground";
+
+function AcoesDoGestor(p: Props) {
+  return (
+    <div className="flex flex-col">
+      <Acionar rotulo="Criar espaço" aoClicar={() => p.aoAgir({ tipo: "novo-espaco" })} />
+      <button type="button" onClick={() => p.aoAgir({ tipo: "tipos" })} className={BOTAO_DO_GESTOR}>
+        Tipos de tarefa
+      </button>
+      <button
+        type="button"
+        onClick={() => p.aoAgir({ tipo: "campos" })}
+        className={BOTAO_DO_GESTOR}
+      >
+        Campos
+      </button>
+      {p.aoImportar !== undefined && (
+        <button type="button" onClick={p.aoImportar} className={BOTAO_DO_GESTOR}>
+          Importar do ClickUp
+        </button>
+      )}
+    </div>
   );
 }
 

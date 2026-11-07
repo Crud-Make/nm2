@@ -1,0 +1,169 @@
+package tarefa
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
+
+	"github.com/Crud-Make/nm2/api/internal/midia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup/clickupteste"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
+)
+
+// Spec 055-K, fases estrutura e campos: o job contra o ClickUp falso e o Postgres.
+
+// transporteContado conta os caminhos pedidos e responde 503 no pedido de número falharNo (1 = o primeiro).
+type transporteContado struct {
+	base     http.RoundTripper
+	mu       sync.Mutex
+	caminhos []string
+	falharNo int
+}
+
+func (tc *transporteContado) RoundTrip(r *http.Request) (*http.Response, error) {
+	tc.mu.Lock()
+	tc.caminhos = append(tc.caminhos, r.URL.Path)
+	n := len(tc.caminhos)
+	tc.mu.Unlock()
+	if n == tc.falharNo {
+		return &http.Response{StatusCode: http.StatusServiceUnavailable, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`)), Request: r}, nil
+	}
+	return tc.base.RoundTrip(r)
+}
+
+func (tc *transporteContado) pedidos(trecho string) int {
+	tc.mu.Lock()
+	defer tc.mu.Unlock()
+	n := 0
+	for _, c := range tc.caminhos {
+		if strings.Contains(c, trecho) {
+			n++
+		}
+	}
+	return n
+}
+
+type importacaoTeste struct {
+	pool *pgxpool.Pool
+	q    *db.Queries
+	e    escritorio
+	s    *clickupteste.Servidor
+	t    *transporteContado
+	w    *ImportadorClickUp
+	c    *cifra.Cifra
+	id   pgtype.UUID
+}
+
+func cifraDeTeste(t *testing.T) *cifra.Cifra {
+	t.Helper()
+	c, err := cifra.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// novaImportacaoTeste cria o escritório, a importação na fila com o token cifrado e o worker apontado para o falso.
+func novaImportacaoTeste(t *testing.T) *importacaoTeste {
+	t.Helper()
+	pool := testebanco.Pool(t)
+	it := &importacaoTeste{pool: pool, q: db.New(pool), e: novoEscritorio(t, pool), s: clickupteste.Novo(t), c: cifraDeTeste(t)}
+	it.t = &transporteContado{base: it.s.Client().Transport}
+	semDormir := clickup.ComRelogio(time.Now, func(_ context.Context, _ time.Duration) error { return nil })
+	cliente := func(token string) *clickup.Cliente {
+		return it.s.Cliente(token, clickup.ComHTTP(&http.Client{Transport: it.t}), semDormir)
+	}
+	arq, err := midia.New(pool, midia.Config{Dir: t.TempDir(), ChaveURL: []byte("chave-de-teste-da-midia-32-bytes"), URLPublica: "http://teste"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	it.w = NovoImportadorClickUp(pool, arq, it.c, cliente)
+	cifrado, err := it.c.Cifrar([]byte(clickupteste.Token), it.e.tenant.Bytes[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if it.id, err = it.q.CriarImportacao(t.Context(), db.CriarImportacaoParams{TenantID: it.e.tenant, Fonte: FonteClickUp,
+		WorkspaceID: clickupteste.WorkspaceID, WorkspaceNome: "Escritório Teste", TokenCifrado: cifrado, CriadaPor: it.e.usuario}); err != nil {
+		t.Fatal(err)
+	}
+	return it
+}
+
+func (it *importacaoTeste) rodar(t *testing.T, tentativa int) error {
+	t.Helper()
+	job := &river.Job[ImportarClickUpArgs]{JobRow: &rivertype.JobRow{Attempt: tentativa, MaxAttempts: tentativasImportacao},
+		Args: ImportarClickUpArgs{TenantID: it.e.tenant.String(), ImportacaoID: it.id.String()}}
+	return it.w.Work(t.Context(), job)
+}
+
+func (it *importacaoTeste) estado(t *testing.T) (db.BuscarImportacaoRow, relatorioImportacao) {
+	t.Helper()
+	l, err := it.q.BuscarImportacao(t.Context(), db.BuscarImportacaoParams{TenantID: it.e.tenant, ID: it.id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r relatorioImportacao
+	if len(l.Relatorio) > 0 {
+		if err := json.Unmarshal(l.Relatorio, &r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return l, r
+}
+
+func (it *importacaoTeste) contar(t *testing.T, sql string) int {
+	t.Helper()
+	var n int
+	if err := it.pool.QueryRow(t.Context(), sql, it.e.tenant).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// estruturaNoBanco: espaços, pastas, listas, status, tags, campos, tarefas, checklists e comentários do escritório.
+func (it *importacaoTeste) estruturaNoBanco(t *testing.T) [9]int {
+	t.Helper()
+	var r [9]int
+	for i, tabela := range []string{"espacos", "pastas", "listas", "status_tarefa", "tags_tarefa", "campos", "tarefas", "checklists", "tarefas_comentarios"} {
+		r[i] = it.contar(t, `SELECT count(*) FROM `+tabela+` WHERE tenant_id = $1`)
+	}
+	return r
+}
+
+func (it *importacaoTeste) retomar(t *testing.T) {
+	t.Helper()
+	if n, err := it.q.RetomarImportacao(t.Context(), db.RetomarImportacaoParams{TenantID: it.e.tenant, ID: it.id}); err != nil || n != 1 {
+		t.Fatalf("retomar = %d, %v", n, err)
+	}
+}
+
+func avisosDaImportacao(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM avisos WHERE tenant_id = $1 AND tipo = 'importacao_falhou'
+		AND resolvido_em IS NULL`, tenant).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func ehSnooze(err error) bool {
+	_, ok := errors.AsType[*rivertype.JobSnoozeError](err)
+	return ok
+}
