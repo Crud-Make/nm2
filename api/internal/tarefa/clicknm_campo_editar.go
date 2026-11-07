@@ -103,7 +103,7 @@ func limparOpcoes(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, campo 
 	for _, l := range linhas {
 		id := l.TarefaID.String()
 		lote = append(lote, eventos.Lancamento{TenantID: quem.TenantID, Evento: eventos.Evento{Nome: EventoAtualizada,
-			Chave: id + "|atualizada|" + agora, Dados: eventos.Dados{"tarefaId": id}, Extra: []string{nome}}})
+			Chave: id + "|atualizada|" + agora, Dados: dadosDoFato(l.TarefaID, fonteDe(quem)), Extra: []string{nome}}})
 	}
 	if err := eventos.PublicarLote(ctx, tx, lote); err != nil {
 		return fmt.Errorf("publicar tarefas atualizadas: %w", err)

@@ -48,7 +48,7 @@ func registrarEscrita(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, an
 	}
 	id := antes.ID.String()
 	ev := eventos.Evento{Nome: EventoAtualizada, Chave: id + "|atualizada|" + time.Now().UTC().Format(time.RFC3339Nano),
-		Dados: eventos.Dados{"tarefaId": id}, Extra: campos}
+		Dados: dadosDoFato(antes.ID, fonteDe(quem)), Extra: campos}
 	if err := eventos.Publicar(ctx, tx, quem.TenantID, ev); err != nil {
 		return fmt.Errorf("publicar tarefa atualizada: %w", err)
 	}

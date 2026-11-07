@@ -62,7 +62,7 @@ func gravarComListas(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, ant
 			e.ResponsavelIDs = trocarPrincipal(resp, antes.ResponsavelID, p.ResponsavelID)
 		}
 	}
-	if err := gravarEdicao(ctx, tx, quem.TenantID, p); err != nil {
+	if err := gravarEdicao(ctx, tx, quem, p); err != nil {
 		return nil, err
 	}
 	if err := aplicarListas(ctx, tx, quem.TenantID, p.ID, e.Listas); err != nil || !mexeListas {
@@ -99,7 +99,7 @@ func conferirEdicao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, ante
 }
 
 // gravarEdicao grava as colunas e publica tarefa.atribuida.v1 quando o responsável principal muda.
-func gravarEdicao(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, p db.EditarTarefaParams) error {
+func gravarEdicao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.EditarTarefaParams) error {
 	r, err := db.New(tx).EditarTarefa(ctx, p)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNaoEncontrada
@@ -115,8 +115,8 @@ func gravarEdicao(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, p db.Edita
 	}
 	// a chave leva o anterior e o novo: devolver a quem já teve a tarefa é outra atribuição
 	chave := r.ID.String() + "|" + idOuVazio(r.ResponsavelAnterior) + "|" + r.ResponsavelID.String()
-	dados := eventos.Dados{"tarefaId": r.ID.String(), "responsavelId": r.ResponsavelID.String()}
-	return eventos.Publicar(ctx, tx, tenant, eventos.Evento{Nome: EventoAtribuida, Chave: chave, Dados: dados})
+	dados := dadosDoFato(r.ID, fonteDe(quem)).ComID("responsavelId", r.ResponsavelID)
+	return eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoAtribuida, Chave: chave, Dados: dados})
 }
 
 // trocarPrincipal é o responsavelId da 045 sobre a lista: o novo entra no lugar do principal, os outros ficam; sem

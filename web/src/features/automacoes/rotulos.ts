@@ -6,6 +6,14 @@ export const GATILHOS: Record<Gatilho, string> = {
   "reuniao.marcada": "Reunião marcada",
   "reuniao.desmarcada": "Reunião desmarcada",
   sem_resposta: "Sem resposta",
+  "tarefa.criada": "Tarefa criada",
+  "tarefa.status_mudou": "Status mudou",
+  "tarefa.atualizada": "Tarefa alterada",
+  "tarefa.atribuida": "Responsável adicionado",
+  "tarefa.comentada": "Comentário adicionado",
+  "tarefa.desbloqueada": "Tarefa desbloqueada",
+  "tarefa.movida": "Entrou na lista",
+  "tarefa.concluida": "Tarefa concluída",
 };
 
 export const DIRECOES = {
@@ -19,12 +27,24 @@ export const CAMPOS: Record<Condicao["campo"], string> = {
   origem: "Origem",
   etiquetas: "Etiquetas",
   texto_mensagem: "Texto da mensagem",
+  status: "Status",
+  grupo: "Grupo do status",
+  prioridade: "Prioridade",
+  responsavel: "Responsável",
+  tag: "Tag",
+  nome: "Nome",
+  tipo: "Tipo",
+  criada_via: "Criada por",
+  prazo: "Prazo",
 };
 
 export const OPERADORES: Record<Condicao["operador"], string> = {
   e: "é",
   nao_e: "não é",
   contem: "contém",
+  vazio: "está vazio",
+  vencido: "está vencido",
+  proximos_dias: "vence nos próximos dias",
 };
 
 export const ACOES: Record<Acao["tipo"], string> = {

@@ -21,6 +21,9 @@ type Definicao struct {
 // camposDaConversa vêm da conversa na hora do evento; o texto, só da mensagem recebida.
 var camposDaConversa = []string{"canal", "origem", "etiquetas"}
 
+// camposDaTarefa vêm da tarefa lida na hora do disparo (spec 055-E1).
+var camposDaTarefa = []string{"status", "grupo", "prioridade", "responsavel", "tag", "nome", "tipo", "criada_via", "prazo"}
+
 // definicoes é o registro dos gatilhos com motor; a ordem é a do contrato (GatilhoAutomacao).
 var definicoes = []Definicao{
 	{Gatilho: LeadRecebido, Alvo: AlvoConversa, Campos: camposDaConversa},
@@ -28,6 +31,14 @@ var definicoes = []Definicao{
 	{Gatilho: ReuniaoMarcada, Alvo: AlvoConversa, Campos: camposDaConversa},
 	{Gatilho: ReuniaoDesmarcada, Alvo: AlvoConversa, Campos: camposDaConversa},
 	{Gatilho: SemResposta, Alvo: AlvoConversa, Campos: camposDaConversa},
+	{Gatilho: TarefaCriada, Alvo: AlvoTarefa, Campos: camposDaTarefa},
+	{Gatilho: TarefaStatusMudou, Alvo: AlvoTarefa, Campos: camposDaTarefa},
+	{Gatilho: TarefaAtualizada, Alvo: AlvoTarefa, Campos: camposDaTarefa},
+	{Gatilho: TarefaAtribuida, Alvo: AlvoTarefa, Campos: camposDaTarefa},
+	{Gatilho: TarefaComentada, Alvo: AlvoTarefa, Campos: camposDaTarefa},
+	{Gatilho: TarefaDesbloqueada, Alvo: AlvoTarefa, Campos: camposDaTarefa},
+	{Gatilho: TarefaMovida, Alvo: AlvoTarefa, Campos: camposDaTarefa},
+	{Gatilho: TarefaConcluida, Alvo: AlvoTarefa, Campos: camposDaTarefa},
 }
 
 // Todos é a fonte única dos gatilhos aceitos: o contrato e o teste conferem contra ela.

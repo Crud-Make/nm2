@@ -2,6 +2,7 @@ package automacao
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -31,13 +32,12 @@ func (d *Disparador) Work(ctx context.Context, job *river.Job[gatilho.DispararAr
 	return d.m.disparar(ctx, job.Args)
 }
 
-// disparar separa pelo alvo do fato; o ramo de tarefa a spec 055-E1 preenche, e até lá nenhum gatilho de tarefa
-// tem motor (gatilho.Todos), então nenhum fato de tarefa chega aqui.
+// disparar separa pelo alvo do fato.
 func (m *Modulo) disparar(ctx context.Context, a gatilho.DispararArgs) error {
 	if a.Fato.Alvo() == gatilho.AlvoConversa {
 		return m.dispararConversa(ctx, a)
 	}
-	return nil
+	return m.dispararTarefa(ctx, a)
 }
 
 // dispararConversa descarta o fato sem conversa, como antes da spec 055.
@@ -75,6 +75,9 @@ func decodificarAtivas(linhas []db.RegrasAtivasPorGatilhoRow) ([]Regra, error) {
 		g := &regras[i]
 		if err := decodificar(r.ConfigGatilho, r.Condicoes, r.Acoes, &g.ConfigGatilho, &g.Condicoes, &g.Acoes); err != nil {
 			return nil, fmt.Errorf("regra %s: %w", r.ID, err)
+		}
+		if err := json.Unmarshal(r.Escopo, &g.Escopo); err != nil {
+			return nil, fmt.Errorf("regra %s: ler escopo: %w", r.ID, err)
 		}
 	}
 	return regras, nil

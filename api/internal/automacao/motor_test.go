@@ -86,6 +86,10 @@ func TestGatilhosDoContratoTemMotor(t *testing.T) {
 	nomes := map[gatilho.Gatilho]string{
 		gatilho.LeadRecebido: "LeadRecebido", gatilho.MensagemRecebida: "MensagemRecebida",
 		gatilho.ReuniaoMarcada: "ReuniaoMarcada", gatilho.ReuniaoDesmarcada: "ReuniaoDesmarcada",
+		gatilho.TarefaCriada: "TarefaCriada", gatilho.TarefaStatusMudou: "TarefaStatusMudou",
+		gatilho.TarefaAtualizada: "TarefaAtualizada", gatilho.TarefaAtribuida: "TarefaAtribuida",
+		gatilho.TarefaComentada: "TarefaComentada", gatilho.TarefaDesbloqueada: "TarefaDesbloqueada",
+		gatilho.TarefaMovida: "TarefaMovida", gatilho.TarefaConcluida: "TarefaConcluida",
 	}
 	codigo := codigoDosEmissores(t)
 	for _, g := range contrato {

@@ -237,6 +237,70 @@ func (q *Queries) AdicionarCampoNaLista(ctx context.Context, arg AdicionarCampoN
 	return result.RowsAffected(), nil
 }
 
+const alvoDaTarefa = `-- name: AlvoDaTarefa :one
+SELECT t.id, t.lista_id, l.pasta_id, l.espaco_id, t.tarefa_pai_id, t.status_id,
+       COALESCE(s.grupo, CASE t.status WHEN 'pendente' THEN 'nao_iniciado' WHEN 'em_andamento' THEN 'ativo' ELSE 'fechado' END)::text AS grupo,
+       t.prioridade, t.descricao, t.tipo, t.tipo_id, t.prazo, t.arquivada_em,
+       ARRAY(
+           SELECT r.usuario_id FROM tarefas_responsaveis r WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id
+           UNION
+           SELECT t.responsavel_id WHERE t.responsavel_id IS NOT NULL
+       )::uuid[] AS responsaveis,
+       ARRAY(SELECT g.tag_id FROM tarefas_tags g WHERE g.tenant_id = t.tenant_id AND g.tarefa_id = t.id)::uuid[] AS tags
+FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
+WHERE t.tenant_id = $1 AND t.id = $2
+`
+
+type AlvoDaTarefaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type AlvoDaTarefaRow struct {
+	ID           pgtype.UUID
+	ListaID      pgtype.UUID
+	PastaID      pgtype.UUID
+	EspacoID     pgtype.UUID
+	TarefaPaiID  pgtype.UUID
+	StatusID     pgtype.UUID
+	Grupo        string
+	Prioridade   string
+	Descricao    string
+	Tipo         string
+	TipoID       pgtype.UUID
+	Prazo        pgtype.Timestamptz
+	ArquivadaEm  pgtype.Timestamptz
+	Responsaveis []pgtype.UUID
+	Tags         []pgtype.UUID
+}
+
+// A tarefa como a automação a lê na hora do disparo (spec 055-E1), sem sessão: o lugar, o status e as listas. A tarefa
+// da 045 sem status do ClickNM tem o grupo pelo status antigo; os responsáveis juntam o principal à lista.
+func (q *Queries) AlvoDaTarefa(ctx context.Context, arg AlvoDaTarefaParams) (AlvoDaTarefaRow, error) {
+	row := q.db.QueryRow(ctx, alvoDaTarefa, arg.TenantID, arg.ID)
+	var i AlvoDaTarefaRow
+	err := row.Scan(
+		&i.ID,
+		&i.ListaID,
+		&i.PastaID,
+		&i.EspacoID,
+		&i.TarefaPaiID,
+		&i.StatusID,
+		&i.Grupo,
+		&i.Prioridade,
+		&i.Descricao,
+		&i.Tipo,
+		&i.TipoID,
+		&i.Prazo,
+		&i.ArquivadaEm,
+		&i.Responsaveis,
+		&i.Tags,
+	)
+	return i, err
+}
+
 const anexoPorChave = `-- name: AnexoPorChave :one
 SELECT id FROM tarefas_anexos
 WHERE tenant_id = $1 AND tarefa_id = $2 AND chave_idempotencia = $3
@@ -6566,6 +6630,29 @@ func (q *Queries) NiveisAbaixo(ctx context.Context, arg NiveisAbaixoParams) (int
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const noDoTenantExiste = `-- name: NoDoTenantExiste :one
+SELECT CASE $1::text
+    WHEN 'espaco' THEN EXISTS (SELECT 1 FROM espacos e WHERE e.tenant_id = $2 AND e.id = $3)
+    WHEN 'pasta' THEN EXISTS (SELECT 1 FROM pastas p WHERE p.tenant_id = $2 AND p.id = $3)
+    WHEN 'lista' THEN EXISTS (SELECT 1 FROM listas l WHERE l.tenant_id = $2 AND l.id = $3)
+    ELSE false
+END::boolean AS existe
+`
+
+type NoDoTenantExisteParams struct {
+	NoTipo   string
+	TenantID pgtype.UUID
+	NoID     pgtype.UUID
+}
+
+// O nó do escopo da regra de automação existe neste escritório (spec 055-E1); tipo desconhecido é falso.
+func (q *Queries) NoDoTenantExiste(ctx context.Context, arg NoDoTenantExisteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, noDoTenantExiste, arg.NoTipo, arg.TenantID, arg.NoID)
+	var existe bool
+	err := row.Scan(&existe)
+	return existe, err
 }
 
 const nomesDosAvisosDeComentario = `-- name: NomesDosAvisosDeComentario :many

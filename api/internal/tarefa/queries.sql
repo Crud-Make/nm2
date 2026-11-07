@@ -2066,6 +2066,32 @@ SELECT id, criado::boolean AS criado FROM linha;
 -- A equipe ativa do tenant, para casar as pessoas do ClickUp pelo e-mail (o CHECK da 0030 já guarda em minúsculas).
 SELECT id, email FROM usuarios WHERE tenant_id = @tenant_id AND ativo;
 
+-- name: AlvoDaTarefa :one
+-- A tarefa como a automação a lê na hora do disparo (spec 055-E1), sem sessão: o lugar, o status e as listas. A tarefa
+-- da 045 sem status do ClickNM tem o grupo pelo status antigo; os responsáveis juntam o principal à lista.
+SELECT t.id, t.lista_id, l.pasta_id, l.espaco_id, t.tarefa_pai_id, t.status_id,
+       COALESCE(s.grupo, CASE t.status WHEN 'pendente' THEN 'nao_iniciado' WHEN 'em_andamento' THEN 'ativo' ELSE 'fechado' END)::text AS grupo,
+       t.prioridade, t.descricao, t.tipo, t.tipo_id, t.prazo, t.arquivada_em,
+       ARRAY(
+           SELECT r.usuario_id FROM tarefas_responsaveis r WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id
+           UNION
+           SELECT t.responsavel_id WHERE t.responsavel_id IS NOT NULL
+       )::uuid[] AS responsaveis,
+       ARRAY(SELECT g.tag_id FROM tarefas_tags g WHERE g.tenant_id = t.tenant_id AND g.tarefa_id = t.id)::uuid[] AS tags
+FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
+WHERE t.tenant_id = @tenant_id AND t.id = @id;
+
+-- name: NoDoTenantExiste :one
+-- O nó do escopo da regra de automação existe neste escritório (spec 055-E1); tipo desconhecido é falso.
+SELECT CASE @no_tipo::text
+    WHEN 'espaco' THEN EXISTS (SELECT 1 FROM espacos e WHERE e.tenant_id = @tenant_id AND e.id = @no_id)
+    WHEN 'pasta' THEN EXISTS (SELECT 1 FROM pastas p WHERE p.tenant_id = @tenant_id AND p.id = @no_id)
+    WHEN 'lista' THEN EXISTS (SELECT 1 FROM listas l WHERE l.tenant_id = @tenant_id AND l.id = @no_id)
+    ELSE false
+END::boolean AS existe;
+
 -- Spec 055-G: controle de tempo (0139). Cronômetro ativo = fim e duracao_seg nulos.
 
 -- name: CronometroAtivo :one

@@ -6,6 +6,8 @@ import "github.com/Crud-Make/nm2/api/internal/automacao/acao"
 const (
 	motivoRegraPausada   = "regra_pausada"
 	motivoConversaSumiu  = "conversa_sumiu"
+	motivoTarefaSumiu    = "tarefa_sumiu"
+	motivoNoSumiu        = "no_sumiu"
 	motivoErroInterno    = "erro_interno"
 	statusAguardando     = "aguardando"
 	resultadoEmAndamento = "em_andamento"
@@ -16,6 +18,8 @@ const (
 var frasesDoMotor = map[string]string{
 	motivoRegraPausada:  "A regra foi pausada antes de rodar.",
 	motivoConversaSumiu: "A conversa não existe mais.",
+	motivoTarefaSumiu:   "A tarefa foi apagada ou arquivada.",
+	motivoNoSumiu:       "O espaço, a pasta ou a lista da regra não existe mais.",
 	motivoErroInterno:   "Não deu para concluir depois de 5 tentativas.",
 }
 
