@@ -62,13 +62,15 @@ const (
 	// tarefa e tipo, com os nomes de todos os comentários dela no título e o corpo neutro (a Central é do escritório).
 	TarefaMencao              Tipo = "tarefa_mencao"
 	TarefaComentarioAtribuido Tipo = "tarefa_comentario_atribuido"
+	// ImportacaoFalhou: a importação do ClickUp parou (token recusado ou ClickUp fora, spec 055-K); RefID = id da importação.
+	ImportacaoFalhou Tipo = "importacao_falhou"
 )
 
 var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, AgenteFalhou,
 	AgenteLimite, WebhookPausado, AutomacaoFalhando, MinutaFalhou, MinutaPronta, RoteiroPronto, OcrIndisponivel,
 	ConhecimentoSemChave, PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso,
 	AvisoSemTemplate, ConsultaEquipe, PropostaDoAgente, TarefaFatal, TarefaParada, TarefaMencao,
-	TarefaComentarioAtribuido}
+	TarefaComentarioAtribuido, ImportacaoFalhou}
 
 func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
 

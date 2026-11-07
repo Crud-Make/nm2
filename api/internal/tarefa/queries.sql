@@ -1863,3 +1863,7 @@ WITH mapa AS (
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
 SELECT id, criado::boolean AS criado FROM linha;
+
+-- name: EquipeComEmail :many
+-- A equipe ativa do tenant, para casar as pessoas do ClickUp pelo e-mail (o CHECK da 0030 já guarda em minúsculas).
+SELECT id, email FROM usuarios WHERE tenant_id = @tenant_id AND ativo;
