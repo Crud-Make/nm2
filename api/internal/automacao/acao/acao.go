@@ -5,6 +5,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/automacao/gatilho"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 )
 
@@ -35,10 +36,38 @@ type Config struct {
 	DestinoID  pgtype.UUID `json:"destinoId,omitzero"`
 }
 
-// Contexto é de onde a ação vem: a execução da regra sobre uma conversa.
+// Contexto é de onde a ação vem: a execução da regra sobre uma conversa ou uma tarefa. AlvoTipo vazio é conversa.
 type Contexto struct {
 	TenantID, RegraID, ExecucaoID, ConversaID, ContatoID pgtype.UUID
 	RegraNome                                            string
+	AlvoTipo                                             gatilho.Alvo
+	TarefaID                                             pgtype.UUID
+	Fonte                                                string
+}
+
+func (c Contexto) alvo() gatilho.Alvo {
+	if c.AlvoTipo == "" {
+		return gatilho.AlvoConversa
+	}
+	return c.AlvoTipo
+}
+
+// alvoDaAcao é o alvo em que cada ação faz sentido; a que não está aqui (avisar_sistema) roda nos dois.
+var alvoDaAcao = map[string]gatilho.Alvo{
+	MandarMensagem: gatilho.AlvoConversa, PorEtiqueta: gatilho.AlvoConversa, DeixarNota: gatilho.AlvoConversa,
+	PassarHumano: gatilho.AlvoConversa,
+}
+
+// motivoDoAlvo diz por que a ação não roda no alvo da execução; vazio é que roda.
+func motivoDoAlvo(c Contexto, tipo string) string {
+	dono, ok := alvoDaAcao[tipo]
+	switch {
+	case !ok || dono == c.alvo():
+		return ""
+	case dono == gatilho.AlvoConversa:
+		return MotivoSoDeConversa
+	}
+	return MotivoSoDeTarefa
 }
 
 // Resultado é o desfecho da ação; Motivo é um código estável com frase em Frase.

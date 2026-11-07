@@ -1,14 +1,19 @@
 import { ErroDaApi } from "@/api/erro";
 
-import type { Acao, Automacao, Condicao, EntradaAutomacao } from "./api/automacoes";
+import type { Acao, Automacao, Condicao, EntradaAutomacao, ItemCondicao } from "./api/automacoes";
 
 export const MAXIMO = 10;
 
-// o editor guarda o prazo em horas ou dias; o contrato só conhece horas
-export interface Rascunho extends EntradaAutomacao {
+// o editor guarda o prazo em horas ou dias; o contrato só conhece horas. Os grupos OU (spec 055) o editor ainda não
+// mostra: ficam guardados à parte e voltam inteiros ao salvar
+export interface Rascunho extends Omit<EntradaAutomacao, "condicoes"> {
+  condicoes: Condicao[];
+  grupos: ItemCondicao[];
   quantidade: number;
   unidade: "horas" | "dias";
 }
+
+const simples = (c: ItemCondicao): c is Condicao => !("ou" in c);
 
 export function rascunhoDe(r?: Automacao): Rascunho {
   const horas = r?.configGatilho?.horas ?? 48;
@@ -17,7 +22,8 @@ export function rascunhoDe(r?: Automacao): Rascunho {
     nome: r?.nome ?? "",
     gatilho: r?.gatilho ?? "lead.recebido",
     configGatilho: r?.configGatilho ?? {},
-    condicoes: r?.condicoes ?? [],
+    condicoes: (r?.condicoes ?? []).filter(simples),
+    grupos: (r?.condicoes ?? []).filter((c) => !simples(c)),
     acoes: r?.acoes ?? [],
     quantidade: emDias ? horas / 24 : horas,
     unidade: emDias ? "dias" : "horas",
@@ -25,7 +31,8 @@ export function rascunhoDe(r?: Automacao): Rascunho {
 }
 
 export function entradaDe(r: Rascunho): EntradaAutomacao {
-  const base = { nome: r.nome.trim(), gatilho: r.gatilho, condicoes: r.condicoes, acoes: r.acoes };
+  const condicoes = [...r.condicoes, ...r.grupos];
+  const base = { nome: r.nome.trim(), gatilho: r.gatilho, condicoes, acoes: r.acoes };
   if (r.gatilho === "sem_resposta") {
     const horas = r.unidade === "dias" ? r.quantidade * 24 : r.quantidade;
     return { ...base, configGatilho: { horas, direcao: r.configGatilho?.direcao ?? "do_cliente" } };

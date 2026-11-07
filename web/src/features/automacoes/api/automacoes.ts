@@ -10,6 +10,7 @@ export type Automacao = components["schemas"]["Automacao"];
 export type EntradaAutomacao = components["schemas"]["EntradaAutomacao"];
 export type Gatilho = components["schemas"]["GatilhoAutomacao"];
 export type Condicao = components["schemas"]["CondicaoAutomacao"];
+export type ItemCondicao = components["schemas"]["ItemCondicaoAutomacao"];
 export type Acao = components["schemas"]["AcaoAutomacao"];
 export type Execucao = components["schemas"]["ExecucaoAutomacao"];
 export type Resultado = Execucao["resultado"];

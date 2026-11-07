@@ -112,15 +112,32 @@ func (m *Modulo) executar(ctx context.Context, tenantID, id pgtype.UUID, agora t
 		ate := m.proximaAbertura(agora)
 		return ate.Sub(agora), m.salvar(ctx, tenantID, id, completar(p.feitas, p.regra.Acoes, statusAguardando, ""), ate)
 	}
+	c, ok, err := m.contextoDe(ctx, tenantID, id, p)
+	if err != nil || !ok {
+		return 0, err
+	}
+	return 0, m.rodar(ctx, c, p)
+}
+
+// contextoDe monta de onde as ações vêm; ok false: a conversa sumiu e a execução já ficou gravada como pulada.
+// O alvo tarefa a spec 055-E1 lê na hora, como a conversa; até lá nenhuma regra de tarefa grava execução.
+func (m *Modulo) contextoDe(ctx context.Context, tenantID, id pgtype.UUID, p pendente) (acao.Contexto, bool, error) {
+	c := acao.Contexto{
+		TenantID: tenantID, RegraID: p.regra.ID, ExecucaoID: id, RegraNome: p.regra.Nome,
+		AlvoTipo: gatilho.Alvo(p.exec.AlvoTipo), TarefaID: p.exec.TarefaID, Fonte: p.exec.Fonte,
+	}
+	if c.AlvoTipo == gatilho.AlvoTarefa {
+		return c, true, nil
+	}
 	conv, err := conversa.VerConversa(ctx, m.pool, tenantID, p.exec.ConversaID)
 	if errors.Is(err, conversa.ErrNaoEncontrada) {
-		return 0, m.salvar(ctx, tenantID, id, completar(p.feitas, p.regra.Acoes, acao.Pulada, motivoConversaSumiu), time.Time{})
+		return c, false, m.salvar(ctx, tenantID, id, completar(p.feitas, p.regra.Acoes, acao.Pulada, motivoConversaSumiu), time.Time{})
 	}
 	if err != nil {
-		return 0, fmt.Errorf("conversa da execução: %w", err)
+		return c, false, fmt.Errorf("conversa da execução: %w", err)
 	}
-	c := acao.Contexto{TenantID: tenantID, RegraID: p.regra.ID, ExecucaoID: id, ConversaID: conv.ID, ContatoID: conv.ContatoID, RegraNome: p.regra.Nome}
-	return 0, m.rodar(ctx, c, p)
+	c.ConversaID, c.ContatoID = conv.ID, conv.ContatoID
+	return c, true, nil
 }
 
 func (m *Modulo) rodar(ctx context.Context, c acao.Contexto, p pendente) error {

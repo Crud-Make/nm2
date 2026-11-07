@@ -927,3 +927,64 @@ importa — seção "O que não pode"):
 5. Ver o relatório no fim, com as listas do que faltou.
 6. Retomar, com o campo de token novo quando falhou por token.
 7. Apagar o token.
+
+## 055-E0 — contrato e dados fixados
+
+Refatoração do motor da 018 para o alvo ser **conversa ou tarefa**, sem nenhum comportamento novo. Os gatilhos,
+condições e ações de tarefa entram na E1 e na E2. Correções ao texto da 055-E feitas pelo mapa do motor:
+`execucoes_automacao.conversa_id` já é nula na DDL (o que prende é a FK para `conversas`), e a janela de 8–20 h
+só segura execução com ação que manda mensagem (`executar.go:111`), então `horario.go` não muda.
+
+**Banco** (só `ALTER`, migrations `0140` e `0141`):
+
+- `0140_automacao_alvo.sql`:
+  - `regras_automacao` ganha `alvo_tipo text NOT NULL DEFAULT 'conversa' CHECK (alvo_tipo IN ('conversa','tarefa'))`
+    e `escopo jsonb NOT NULL DEFAULT '{}'`.
+  - `execucoes_automacao` ganha `alvo_tipo` (igual), `tarefa_id uuid` e `fonte text NOT NULL DEFAULT 'sistema'`.
+  - FK composta `(tenant_id, tarefa_id) REFERENCES tarefas (tenant_id, id) ON DELETE CASCADE`.
+  - CHECK: conversa → `tarefa_id IS NULL`; tarefa → `conversa_id IS NULL AND tarefa_id IS NOT NULL`.
+  - Sem coluna `alvo_id` e sem backfill: o id do alvo é `conversa_id` ou `tarefa_id`, conforme `alvo_tipo`.
+  - Índice `(tenant_id, tarefa_id, criada_em DESC) WHERE tarefa_id IS NOT NULL`.
+- `0141_automacao_gatilho_por_formato.sql`: o `CHECK` fixo de `regras_automacao.gatilho` vira CHECK de formato
+  (`^[a-z_]+(\.[a-z_]+)*$`, até 60). Qual gatilho existe passa a ser decidido em Go (`gatilho.Valido`). O Down
+  apaga regras com gatilho fora dos cinco antes de recriar o CHECK antigo.
+
+**Escopo da regra** (só alvo tarefa; filtro de elegibilidade, não conta no limite de condições):
+`{noTipo: espaco|pasta|lista, noId, aplicaA: tarefas|subtarefas|ambas, fontes[]}`. As fontes aceitas são
+`pessoa, agente, formulario, importacao, api, recorrencia, sistema`; `automacao` é recusada ao salvar. Padrão:
+`pessoa, agente, formulario, api, recorrencia` (importação fica fora, para mil tarefas importadas não dispararem mil
+execuções). Na E0 o escopo é gravado, validado e devolvido; a E1 aplica.
+
+**Condições com OU:** `condicoes` aceita a lista plana antiga (todas em E, gravada como veio) ou uma lista de grupos
+`{ou: [condição, …]}` combinados em E. Até 10 condições para conversa (como hoje) e até 15 para tarefa, somando os
+grupos. Até 10 ações para conversa (como hoje) e até 6 para tarefa.
+
+**Go** (mover código, não reescrever):
+
+- `gatilho`:
+  - registro `Definicao{Gatilho, Alvo, …}` que alimenta `Todos`, `Valido` e `AlvoDe`; na E0 só os cinco de conversa;
+  - `Fato` ganha `AlvoTipo`, `TarefaID` e `Fonte`; o assinante lê `tarefaId` e `fonte` dos dados do evento.
+- `disparar`/`executar`: o ramo de conversa é extraído sem mudar ordem nem query; o de tarefa é um stub que a E1
+  preenche; o fato sem alvo continua descartado.
+- `acao`:
+  - `Contexto` ganha `AlvoTipo`, `TarefaID` e `Fonte`;
+  - ação de conversa em alvo de tarefa é `pulada` com `acao_so_de_conversa` (e o contrário com `acao_so_de_tarefa`);
+  - `avisar_sistema` manda `conversaId` ou `tarefaId`, com o payload de conversa byte a byte igual;
+  - as assinaturas atuais de `Validar` e `Executar` ficam; o alvo vai no `Contexto` ou num método novo.
+- `plataforma/eventos`: `fonte` entra no mapa de enums.
+- Atividade: a execução devolve `alvoTipo` e `tarefaId`; `conversaId` continua.
+
+**Contrato** (só campos opcionais, nenhuma rota nova):
+
+- `Automacao` e `EntradaAutomacao` ganham `escopo`; `Automacao` ganha `alvoTipo` (somente leitura).
+- `ExecucaoAutomacao` ganha `alvoTipo` e `tarefaId`.
+- A condição vira `oneOf` (condição simples ou grupo `{ou}`).
+- `GatilhoAutomacao` segue com os cinco.
+
+**Testes:**
+
+- Toda a suíte atual de `internal/automacao/...` passa **sem editar teste**.
+- Novos: grupos OU (lista plana equivale a E), campos dos cinco gatilhos intactos, fato sem alvo descartado, ação
+  de conversa em alvo de tarefa pulada, payload do `avisar_sistema` de conversa idêntico, CHECK conversa XOR
+  tarefa, jsonb da regra sem OU gravado como lista plana, `fonte` aceita no barramento, gatilho desconhecido 422,
+  migrations Up/Down/Up.

@@ -854,6 +854,9 @@ type ExecucoesAutomacao struct {
 	Tentativas   int32
 	CriadaEm     pgtype.Timestamptz
 	AtualizadaEm pgtype.Timestamptz
+	AlvoTipo     string
+	TarefaID     pgtype.UUID
+	Fonte        string
 }
 
 type FatosConversa struct {
@@ -1548,6 +1551,8 @@ type RegrasAutomacao struct {
 	AlteradaPor   pgtype.UUID
 	AlteradaEm    pgtype.Timestamptz
 	CriadaEm      pgtype.Timestamptz
+	AlvoTipo      string
+	Escopo        []byte
 }
 
 type RespostasPendente struct {
