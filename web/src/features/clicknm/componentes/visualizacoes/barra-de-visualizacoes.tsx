@@ -27,7 +27,7 @@ interface Props {
   aoCriar?: (id: string) => void;
 }
 
-const ROTULO_DO_TIPO: Record<TipoVisualizacao, string> = { lista: "Lista", quadro: "Quadro" };
+const ROTULO_DO_TIPO: Record<TipoVisualizacao, string> = { lista: "Lista", quadro: "Quadro", painel: "Painel" };
 
 // fixadas primeiro, como o servidor manda; o sort é estável e mantém a ordem dele no resto
 const emOrdem = (itens: readonly Visualizacao[]) =>
