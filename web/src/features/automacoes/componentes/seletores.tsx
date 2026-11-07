@@ -1,5 +1,12 @@
 import { AVISO_SEM_NO } from "../api/catalogo";
-import { nosDe, useArvore, useEquipe, useStatusDoNo, useTagsDoEspaco } from "../api/clicknm";
+import {
+  nosDe,
+  pastasDeSprints,
+  useArvore,
+  useEquipe,
+  useStatusDoNo,
+  useTagsDoEspaco,
+} from "../api/clicknm";
 import type { Escopo } from "../regra";
 import { Escolha } from "./campo";
 
@@ -100,6 +107,29 @@ export function SeletorDeLista(p: PropsDoSeletor) {
         aoMudar={p.aoMudar}
       />
       <Aviso consulta={arvore} oQue="as listas" />
+    </div>
+  );
+}
+
+export function SeletorDePastaDeSprints(p: PropsDoSeletor) {
+  const arvore = useArvore();
+  const pastas = pastasDeSprints(arvore.data ?? []);
+  const vazio = arvore.isPending
+    ? "Lendo as pastas"
+    : pastas.length === 0
+      ? "Nenhum espaço com Sprints ativadas"
+      : "Escolha a pasta de sprints";
+  return (
+    <div className="space-y-1">
+      <Escolha
+        id={p.id}
+        rotulo={p.rotulo}
+        valor={p.valor}
+        vazio={vazio}
+        opcoes={pastas.map((x) => [x.id, x.nome] as const)}
+        aoMudar={p.aoMudar}
+      />
+      <Aviso consulta={arvore} oQue="as pastas" />
     </div>
   );
 }
