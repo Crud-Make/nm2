@@ -59,6 +59,12 @@ func (m *Modulo) validar(ctx context.Context, tenantID pgtype.UUID, e Entrada, c
 	if err != nil {
 		return Escopo{}, err
 	}
+	if err := validarAcoesDoAlvo(gatilho.AlvoDe(g), e.Acoes); err != nil {
+		return Escopo{}, err
+	}
+	if err := m.validarNo(ctx, tenantID, escopo); err != nil {
+		return Escopo{}, err
+	}
 	if err := validarConfig(g, cfg); err != nil {
 		return Escopo{}, err
 	}
@@ -122,14 +128,16 @@ func validarConfig(g gatilho.Gatilho, c ConfigGatilho) error {
 // motivoDaCondicao diz o que falta na condição; vazio é condição válida.
 func motivoDaCondicao(g gatilho.Gatilho, c Condicao) string {
 	switch {
-	case c.Campo == "" || c.Operador == "" || strings.TrimSpace(c.Valor) == "":
+	case c.Campo == "" || c.Operador == "" || (strings.TrimSpace(c.Valor) == "" && !semValor(c.Operador)):
 		return "falta campo, operador ou valor"
 	case !slices.Contains(CamposDoGatilho(g), c.Campo):
 		return "o campo " + c.Campo + " não existe para este gatilho"
-	case !slices.Contains(operadores, c.Operador):
+	case !slices.Contains(operadores, c.Operador) && !slices.Contains(operadoresDe(c.Campo), c.Operador):
 		return "operador desconhecido"
+	case !slices.Contains(operadoresDe(c.Campo), c.Operador):
+		return "o operador " + c.Operador + " não vale para o campo " + c.Campo
 	case utf8.RuneCountInString(c.Valor) > maxValor:
 		return "valor acima de 200 caracteres"
 	}
-	return ""
+	return motivoDoValor(c)
 }

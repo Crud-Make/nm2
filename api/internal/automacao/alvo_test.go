@@ -67,7 +67,7 @@ func TestCamposDosCincoGatilhosIntactos(t *testing.T) {
 		gatilho.LeadRecebido: conversa, gatilho.MensagemRecebida: append(slices.Clone(conversa), "texto_mensagem"),
 		gatilho.ReuniaoMarcada: conversa, gatilho.ReuniaoDesmarcada: conversa, gatilho.SemResposta: conversa,
 	}
-	if len(gatilho.Todos) != len(quero) {
+	if n := len(slices.DeleteFunc(slices.Clone(gatilho.Todos), func(g gatilho.Gatilho) bool { return gatilho.AlvoDe(g) != gatilho.AlvoConversa })); n != len(quero) {
 		t.Fatalf("gatilhos = %v", gatilho.Todos)
 	}
 	for g, campos := range quero {
@@ -75,7 +75,7 @@ func TestCamposDosCincoGatilhosIntactos(t *testing.T) {
 			t.Errorf("%s: campos %v alvo %q", g, got, gatilho.AlvoDe(g))
 		}
 	}
-	if gatilho.Valido("tarefa.criada") || gatilho.AlvoDe("inventado") != "" {
+	if gatilho.Valido("tarefa.inventada") || gatilho.AlvoDe("inventado") != "" {
 		t.Error("gatilho sem motor aceito")
 	}
 }

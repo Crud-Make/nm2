@@ -55,7 +55,7 @@ func TestRegraGatilhoDesconhecidoEEscopoDeConversa422(t *testing.T) {
 	a := novoMotor(t)
 	nota := `"acoes":[{"tipo":"deixar_nota","nota":"x"}]`
 	casos := map[string]string{
-		`{"nome":"x","gatilho":"tarefa.criada","condicoes":[],` + nota + `}`:                                          "Gatilho desconhecido",
+		`{"nome":"x","gatilho":"tarefa.inventada","condicoes":[],` + nota + `}`:                                       "Gatilho desconhecido",
 		`{"nome":"x","gatilho":"lead.recebido","escopo":{"aplicaA":"ambas"},"condicoes":[],` + nota + `}`:             "escopo",
 		`{"nome":"x","gatilho":"lead.recebido","condicoes":[{"ou":[]}],` + nota + `}`:                                 "Condição 1",
 		`{"nome":"x","gatilho":"lead.recebido","condicoes":[{"ou":[{"campo":"canal","operador":"e"}]}],` + nota + `}`: "Condição 1",

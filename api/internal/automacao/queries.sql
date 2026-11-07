@@ -44,7 +44,7 @@ WHERE o.tenant_id = sqlc.arg(tenant_id) AND o.id = sqlc.arg(id)
 RETURNING id;
 
 -- name: RegrasAtivasPorGatilho :many
-SELECT id, nome, config_gatilho, condicoes, acoes
+SELECT id, nome, config_gatilho, condicoes, acoes, escopo
 FROM regras_automacao
 WHERE tenant_id = sqlc.arg(tenant_id) AND gatilho = sqlc.arg(gatilho) AND ativa
 ORDER BY criada_em, id;
@@ -75,6 +75,13 @@ RETURNING id;
 -- Sem linha (pgx.ErrNoRows): o evento já foi executado por esta regra (item 12).
 INSERT INTO execucoes_automacao (tenant_id, regra_id, chave_evento, conversa_id)
 VALUES (sqlc.arg(tenant_id), sqlc.arg(regra_id), sqlc.arg(chave_evento), sqlc.narg(conversa_id))
+ON CONFLICT (regra_id, chave_evento) DO NOTHING
+RETURNING id;
+
+-- name: InserirExecucaoTarefa :one
+-- Execução de regra de tarefa (spec 055-E1); sem linha: o evento já foi executado por esta regra.
+INSERT INTO execucoes_automacao (tenant_id, regra_id, chave_evento, alvo_tipo, tarefa_id, fonte)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(regra_id), sqlc.arg(chave_evento), 'tarefa', sqlc.arg(tarefa_id), sqlc.arg(fonte))
 ON CONFLICT (regra_id, chave_evento) DO NOTHING
 RETURNING id;
 

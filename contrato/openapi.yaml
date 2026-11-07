@@ -674,14 +674,30 @@ components:
         ultimoErro: { type: string }
     GatilhoAutomacao:
       type: string
-      enum: [lead.recebido, mensagem.recebida, reuniao.marcada, reuniao.desmarcada, sem_resposta]
+      enum:
+        - lead.recebido
+        - mensagem.recebida
+        - reuniao.marcada
+        - reuniao.desmarcada
+        - sem_resposta
+        - tarefa.criada
+        - tarefa.status_mudou
+        - tarefa.atualizada
+        - tarefa.atribuida
+        - tarefa.comentada
+        - tarefa.desbloqueada
+        - tarefa.movida
+        - tarefa.concluida
     CondicaoAutomacao:
       type: object
       required: [campo, operador, valor]
+      description: "campos de conversa: canal, origem, etiquetas e texto_mensagem (e, nao_e, contem). Campos de tarefa: status (id), grupo (nao_iniciado, ativo, fechado), prioridade (urgente, alta, media, baixa) e tipo (e, nao_e); responsavel (e = inclui, nao_e = não inclui, vazio); tag (e = inclui, nao_e); nome (contem); criada_via (e, a fonte); prazo (vazio, vencido, proximos_dias com N de 1 a 365 no valor). vazio e vencido vão com valor vazio"
       properties:
-        campo: { type: string, enum: [canal, origem, etiquetas, texto_mensagem] }
-        operador: { type: string, enum: [e, nao_e, contem] }
-        valor: { type: string, minLength: 1, maxLength: 200 }
+        campo:
+          type: string
+          enum: [canal, origem, etiquetas, texto_mensagem, status, grupo, prioridade, responsavel, tag, nome, tipo, criada_via, prazo]
+        operador: { type: string, enum: [e, nao_e, contem, vazio, vencido, proximos_dias] }
+        valor: { type: string, maxLength: 200 }
     GrupoCondicaoAutomacao:
       type: object
       required: [ou]

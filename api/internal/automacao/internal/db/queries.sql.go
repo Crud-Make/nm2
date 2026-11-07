@@ -304,6 +304,35 @@ func (q *Queries) InserirExecucao(ctx context.Context, arg InserirExecucaoParams
 	return id, err
 }
 
+const inserirExecucaoTarefa = `-- name: InserirExecucaoTarefa :one
+INSERT INTO execucoes_automacao (tenant_id, regra_id, chave_evento, alvo_tipo, tarefa_id, fonte)
+VALUES ($1, $2, $3, 'tarefa', $4, $5)
+ON CONFLICT (regra_id, chave_evento) DO NOTHING
+RETURNING id
+`
+
+type InserirExecucaoTarefaParams struct {
+	TenantID    pgtype.UUID
+	RegraID     pgtype.UUID
+	ChaveEvento string
+	TarefaID    pgtype.UUID
+	Fonte       string
+}
+
+// Execução de regra de tarefa (spec 055-E1); sem linha: o evento já foi executado por esta regra.
+func (q *Queries) InserirExecucaoTarefa(ctx context.Context, arg InserirExecucaoTarefaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, inserirExecucaoTarefa,
+		arg.TenantID,
+		arg.RegraID,
+		arg.ChaveEvento,
+		arg.TarefaID,
+		arg.Fonte,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const inserirExecucoesDaRegra = `-- name: InserirExecucoesDaRegra :many
 INSERT INTO execucoes_automacao (tenant_id, regra_id, chave_evento, conversa_id)
 SELECT $1, $2, unnest($3::text[]), unnest($4::uuid[])
@@ -598,7 +627,7 @@ func (q *Queries) Regra(ctx context.Context, arg RegraParams) (RegraRow, error) 
 }
 
 const regrasAtivasPorGatilho = `-- name: RegrasAtivasPorGatilho :many
-SELECT id, nome, config_gatilho, condicoes, acoes
+SELECT id, nome, config_gatilho, condicoes, acoes, escopo
 FROM regras_automacao
 WHERE tenant_id = $1 AND gatilho = $2 AND ativa
 ORDER BY criada_em, id
@@ -615,6 +644,7 @@ type RegrasAtivasPorGatilhoRow struct {
 	ConfigGatilho []byte
 	Condicoes     []byte
 	Acoes         []byte
+	Escopo        []byte
 }
 
 func (q *Queries) RegrasAtivasPorGatilho(ctx context.Context, arg RegrasAtivasPorGatilhoParams) ([]RegrasAtivasPorGatilhoRow, error) {
@@ -632,6 +662,7 @@ func (q *Queries) RegrasAtivasPorGatilho(ctx context.Context, arg RegrasAtivasPo
 			&i.ConfigGatilho,
 			&i.Condicoes,
 			&i.Acoes,
+			&i.Escopo,
 		); err != nil {
 			return nil, err
 		}

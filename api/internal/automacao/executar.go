@@ -119,15 +119,15 @@ func (m *Modulo) executar(ctx context.Context, tenantID, id pgtype.UUID, agora t
 	return 0, m.rodar(ctx, c, p)
 }
 
-// contextoDe monta de onde as ações vêm; ok false: a conversa sumiu e a execução já ficou gravada como pulada.
-// O alvo tarefa a spec 055-E1 lê na hora, como a conversa; até lá nenhuma regra de tarefa grava execução.
+// contextoDe monta de onde as ações vêm; ok false: a conversa (ou a tarefa) sumiu e a execução já ficou gravada como
+// pulada.
 func (m *Modulo) contextoDe(ctx context.Context, tenantID, id pgtype.UUID, p pendente) (acao.Contexto, bool, error) {
 	c := acao.Contexto{
 		TenantID: tenantID, RegraID: p.regra.ID, ExecucaoID: id, RegraNome: p.regra.Nome,
 		AlvoTipo: gatilho.Alvo(p.exec.AlvoTipo), TarefaID: p.exec.TarefaID, Fonte: p.exec.Fonte,
 	}
 	if c.AlvoTipo == gatilho.AlvoTarefa {
-		return c, true, nil
+		return m.contextoDaTarefa(ctx, c, p)
 	}
 	conv, err := conversa.VerConversa(ctx, m.pool, tenantID, p.exec.ConversaID)
 	if errors.Is(err, conversa.ErrNaoEncontrada) {
