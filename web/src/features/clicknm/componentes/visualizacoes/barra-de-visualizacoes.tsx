@@ -158,9 +158,9 @@ function NovaVisualizacao(p: PropsDaNova) {
 
 function EscolhaDoTipo(p: { tipo: TipoVisualizacao; aoEscolher: (t: TipoVisualizacao) => void }) {
   return (
-    <fieldset className="flex gap-3">
+    <fieldset className="flex flex-wrap gap-3">
       <legend className="mb-1 text-texto-2">Tipo</legend>
-      {(["lista", "quadro", "painel"] as const).map((t) => (
+      {(["lista", "quadro", "painel", "calendario", "gantt", "tabela"] as const).map((t) => (
         <label key={t} className="flex items-center gap-1.5">
           <input type="radio" name="tipo" checked={p.tipo === t} onChange={() => p.aoEscolher(t)} />
           {ROTULO_DO_TIPO[t]}
