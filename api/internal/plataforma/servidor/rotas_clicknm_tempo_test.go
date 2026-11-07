@@ -24,8 +24,8 @@ func init() {
 func tempoDoB(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	return idDoB(t, pool, tarefaDoBSQL+`,
-	u AS (INSERT INTO usuarios (tenant_id, nome, email, papel) SELECT tenant_id, 'Pessoa B', 'tempo-b@b.test', 'atendente' FROM f
-	      RETURNING tenant_id, id)
+	u AS (INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+	      SELECT tenant_id, uuidv7()::text || '@gate.invalid', 'B', 'atendente', 'x' FROM f RETURNING tenant_id, id)
 	INSERT INTO tempo_lancamentos (tenant_id, tarefa_id, usuario_id, inicio, fim, duracao_seg)
 	SELECT f.tenant_id, f.id, u.id, now() - interval '1 hour', now(), 3600 FROM f, u RETURNING id`)
 }
