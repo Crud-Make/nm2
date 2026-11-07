@@ -23,6 +23,8 @@ interface Props {
   aoAbrirLista: (id: string) => void;
   // undefined fecha o painel da tarefa
   aoAbrirTarefa: (id: string | undefined) => void;
+  // a tela de importação mora na rota /clicknm/importar (o link do aviso importacao_falhou)
+  importacao?: { aberta: boolean; aoAbrir: () => void; aoFechar: () => void };
 }
 
 function todasAsListas(espacos: readonly Espaco[]): Lista[] {
@@ -38,6 +40,16 @@ function CarregandoArvore() {
       </div>
     </Carregando>
   );
+}
+
+// o botão da árvore leva à rota /clicknm/importar, só para quem configura
+function aoImportarDe(p: Props, fecharAcao: () => void) {
+  const { importacao } = p;
+  if (!p.podeConfigurar || importacao === undefined) return undefined;
+  return () => {
+    fecharAcao();
+    importacao.aoAbrir();
+  };
 }
 
 export function TelaDoClickNM(p: Props) {
@@ -65,6 +77,7 @@ export function TelaDoClickNM(p: Props) {
           listaAberta={p.listaId}
           aoAbrirLista={abrirLista}
           aoAgir={setAcao}
+          aoImportar={aoImportarDe(p, () => setAcao(undefined))}
         />
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto">
@@ -104,6 +117,9 @@ function Principal(
       />
     );
   }
+  if (p.podeConfigurar && p.importacao?.aberta === true) {
+    return <ImportarDoClickUp aoFechar={p.importacao.aoFechar} />;
+  }
   const listas = todasAsListas(p.espacos);
   const lista = listas.find((l) => l.id === p.listaId);
   if (lista === undefined) {
@@ -131,7 +147,6 @@ function Configuracao(p: { acao: Acao; espacos: Espaco[]; aoFechar: () => void }
   if (acao.tipo === "status") return <EditorDeStatus no={acao.no} aoFechar={aoFechar} />;
   if (acao.tipo === "tags") return <CadastroDeTags espaco={acao.espaco} aoFechar={aoFechar} />;
   if (acao.tipo === "tipos") return <CadastroDeTipos aoFechar={aoFechar} />;
-  if (acao.tipo === "importar") return <ImportarDoClickUp aoFechar={aoFechar} />;
   if (acao.tipo === "campos")
     return <GerenciadorDeCampos espacos={p.espacos} aoFechar={aoFechar} />;
   if (acao.tipo === "campos-da-lista") {

@@ -47,24 +47,34 @@ const RELATORIO: NonNullable<Importacao["relatorio"]> = {
 const arvore = http.get("*/v1/clicknm/arvore", () => HttpResponse.json({ espacos: [espaco()] }));
 const lista = (itens: Importacao[]) => http.get(BASE, () => HttpResponse.json({ itens }));
 
-function montar(handlers: RequestHandler[]) {
+// a tela mora na rota /clicknm/importar; aqui a rota já está aberta, salvo quando o teste diz o contrário
+function montar(
+  handlers: RequestHandler[],
+  opcoes?: { aberta?: boolean; podeConfigurar?: boolean },
+) {
   servidor.use(...handlers, arvore);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const importacaoDaRota = {
+    aberta: opcoes?.aberta ?? true,
+    aoAbrir: vi.fn(),
+    aoFechar: vi.fn(),
+  };
   render(
     <QueryClientProvider client={queryClient}>
       <TelaDoClickNM
         listaId={undefined}
         tarefaId={undefined}
-        podeConfigurar
+        podeConfigurar={opcoes?.podeConfigurar ?? true}
         aoAbrirLista={vi.fn()}
         aoAbrirTarefa={vi.fn()}
+        importacao={importacaoDaRota}
       />
     </QueryClientProvider>,
   );
+  return importacaoDaRota;
 }
 
-async function abrir() {
-  fireEvent.click(await screen.findByRole("button", { name: "Importar do ClickUp" }));
+function abrir() {
   return screen.findByRole("region", { name: "Importar do ClickUp" });
 }
 
@@ -78,6 +88,29 @@ async function conferirToken() {
 const workspaces = http.post(`${BASE}/workspaces`, () =>
   HttpResponse.json({ itens: [{ id: "w1", nome: "Workspace de exemplo", membros: 5 }] }),
 );
+
+describe("rota /clicknm/importar", () => {
+  it("o botão da árvore navega para a rota e o Fechar sai dela", async () => {
+    const rota = montar([lista([])], { aberta: false });
+    fireEvent.click(await screen.findByRole("button", { name: "Importar do ClickUp" }));
+    expect(rota.aoAbrir).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("region", { name: "Importar do ClickUp" })).toBeNull();
+  });
+
+  it("com a rota aberta mostra a tela, e o Fechar volta para o ClickNM", async () => {
+    const rota = montar([lista([])]);
+    const tela = await abrir();
+    fireEvent.click(within(tela).getByRole("button", { name: "Fechar" }));
+    expect(rota.aoFechar).toHaveBeenCalledOnce();
+  });
+
+  it("quem não pode configurar não vê a tela nem o botão", async () => {
+    montar([lista([])], { podeConfigurar: false });
+    await screen.findByText("Escolha uma lista na barra ao lado");
+    expect(screen.queryByRole("region", { name: "Importar do ClickUp" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Importar do ClickUp" })).toBeNull();
+  });
+});
 
 describe("começar a importação do ClickUp", () => {
   it("mostra o token recusado e o ClickUp fora perto do campo", async () => {

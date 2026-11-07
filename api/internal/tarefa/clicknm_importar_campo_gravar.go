@@ -12,9 +12,14 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
+// lugarDoCampo é a lista em que o campo apareceu no ClickUp e o espaço dela.
+type lugarDoCampo struct {
+	lista, espaco pgtype.UUID
+}
+
 // gravarCampo traduz a config do ClickUp para o tipo e grava; as opções guardam o id no mapa (tipo opcao), o mesmo
 // que vai em config.opcoes[].id.
-func (e *execucao) gravarCampo(ctx context.Context, tx pgx.Tx, espaco pgtype.UUID, c clickup.Campo, tipo string) error {
+func (e *execucao) gravarCampo(ctx context.Context, tx pgx.Tx, onde lugarDoCampo, c clickup.Campo, tipo string) error {
 	idOpcao, err := e.idsDasOpcoes(ctx, db.New(tx), c.Config.Opcoes)
 	if err != nil {
 		return err
@@ -24,7 +29,7 @@ func (e *execucao) gravarCampo(ctx context.Context, tx pgx.Tx, espaco pgtype.UUI
 		e.relatorio.falhou(falhaImportacao{Tipo: tipoMapaCampo, IDExterno: c.ID, Nome: c.Nome, Motivo: motivoDadoRecusado})
 		return nil
 	}
-	return e.gravarCampoConfig(ctx, tx, espaco, c, tipo, cfg)
+	return e.gravarCampoConfig(ctx, tx, onde, c, tipo, cfg)
 }
 
 // idsDasOpcoes devolve o id do NM de cada opção: o do mapa, ou um novo.
@@ -52,8 +57,9 @@ func (e *execucao) idsDasOpcoes(ctx context.Context, q *db.Queries, ops []clicku
 	return ids, nil
 }
 
-// gravarCampoConfig grava o campo (no espaço da lista) e o mapa das opções num savepoint.
-func (e *execucao) gravarCampoConfig(ctx context.Context, tx pgx.Tx, espaco pgtype.UUID, c clickup.Campo, tipo string, cfg ConfigCampo) error {
+// gravarCampoConfig grava o campo (o novo nasce no espaço da lista), o põe na lista e grava o mapa das opções, tudo
+// num savepoint.
+func (e *execucao) gravarCampoConfig(ctx context.Context, tx pgx.Tx, onde lugarDoCampo, c clickup.Campo, tipo string, cfg ConfigCampo) error {
 	config, err := json.Marshal(cfg)
 	if err != nil {
 		return fmt.Errorf("config do campo: %w", err)
@@ -65,13 +71,16 @@ func (e *execucao) gravarCampoConfig(ctx context.Context, tx pgx.Tx, espaco pgty
 	_, err = e.item(ctx, tx, falhaImportacao{Tipo: tipoMapaCampo, IDExterno: c.ID, Nome: c.Nome}, func(q *db.Queries) error {
 		r, err := q.ImportarCampo(ctx, db.ImportarCampoParams{
 			TenantID: e.tenant, Fonte: FonteClickUp, IDExterno: c.ID, Nome: c.Nome, Config: config, Tipo: tipo,
-			EspacoID: espaco, Ordem: ordem, CriadoPor: e.criadaPor, ImportacaoID: e.id,
+			EspacoID: onde.espaco, Ordem: ordem, CriadoPor: e.criadaPor, ImportacaoID: e.id,
 		})
 		if err != nil {
 			return err
 		}
 		e.ordemCampo = ordem
 		e.contar(tipoMapaCampo, r.Criado)
+		if err := naListaDoCampo(ctx, q, e.tenant, r.ID, onde); err != nil {
+			return err
+		}
 		return e.mapearOpcoes(ctx, q, cfg.Opcoes, c.Config.Opcoes)
 	})
 	return err
@@ -90,4 +99,20 @@ func (e *execucao) mapearOpcoes(ctx context.Context, q *db.Queries, nm []OpcaoCa
 		}
 	}
 	return e.mapear(ctx, q, tipoMapaOpcao, externos, internos)
+}
+
+// naListaDoCampo passa ao escritório o campo que já é de outro espaço e o acrescenta à lista ("Adicionar existente"
+// da 055-C); repetir não muda nada.
+func naListaDoCampo(ctx context.Context, q *db.Queries, tenant, campo pgtype.UUID, onde lugarDoCampo) error {
+	if _, err := q.ImportarCampoParaEscritorio(ctx, db.ImportarCampoParaEscritorioParams{
+		TenantID: tenant, ID: campo, EspacoID: onde.espaco,
+	}); err != nil {
+		return fmt.Errorf("campo para o escritório: %w", err)
+	}
+	if _, err := q.AdicionarCampoNaLista(ctx, db.AdicionarCampoNaListaParams{
+		TenantID: tenant, CampoID: campo, ListaID: onde.lista,
+	}); err != nil {
+		return fmt.Errorf("campo na lista: %w", err)
+	}
+	return nil
 }

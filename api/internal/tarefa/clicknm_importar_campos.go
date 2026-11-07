@@ -16,14 +16,23 @@ import (
 // motivoFormulaTexto é o texto do relatório da fórmula que não cabe na 055-C.
 const motivoFormulaTexto = "a fórmula não cabe no NM: virou texto com o último valor"
 
-// importarCampos importa os campos de uma lista por chamada, na ordem do mapa; o campo nasce no espaço da primeira
-// lista em que aparece, e as outras listas só o atualizam pelo mapa.
+// importarCampos importa os campos de uma lista por chamada, na ordem do mapa. O campo nasce no espaço da primeira
+// lista em que aparece; visto numa lista de outro espaço (o campo do workspace no ClickUp), passa a ser do escritório.
+// Cada lista em que ele aparece o recebe em campos_listas, e no fim da fase sai o acréscimo que repete o herdado.
 func importarCampos(ctx context.Context, e *execucao) (bool, error) {
 	lista, err := db.New(e.banco).ProximoDoMapa(ctx, db.ProximoDoMapaParams{
 		TenantID: e.tenant, Fonte: FonteClickUp, Tipo: tipoMapaLista, ImportacaoID: e.id, Depois: e.cursor.Lista,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return true, nil
+		return true, e.gravar(ctx, e.cursor, func(tx pgx.Tx) error {
+			_, err := db.New(tx).LimparAcrescimosHerdadosDaImportacao(ctx, db.LimparAcrescimosHerdadosDaImportacaoParams{
+				TenantID: e.tenant, Fonte: FonteClickUp,
+			})
+			if err != nil {
+				return fmt.Errorf("limpar acréscimos herdados: %w", err)
+			}
+			return nil
+		})
 	}
 	if err != nil {
 		return false, fmt.Errorf("próxima lista dos campos: %w", err)
@@ -46,6 +55,7 @@ func (e *execucao) gravarCampos(ctx context.Context, tx pgx.Tx, lista pgtype.UUI
 	if err != nil {
 		return fmt.Errorf("lista dos campos: %w", err)
 	}
+	onde := lugarDoCampo{lista: lista, espaco: l.EspacoID}
 	var formulas []clickup.Campo
 	for _, c := range campos {
 		tipo, ok := tipoDoCampoClickUp[c.Tipo]
@@ -55,13 +65,13 @@ func (e *execucao) gravarCampos(ctx context.Context, tx pgx.Tx, lista pgtype.UUI
 		case tipo == tipoCampoFormula:
 			formulas = append(formulas, c)
 		default:
-			if err := e.gravarCampo(ctx, tx, l.EspacoID, c, tipo); err != nil {
+			if err := e.gravarCampo(ctx, tx, onde, c, tipo); err != nil {
 				return err
 			}
 		}
 	}
 	for _, c := range formulas {
-		if err := e.gravarFormula(ctx, tx, l.EspacoID, c, campos); err != nil {
+		if err := e.gravarFormula(ctx, tx, onde, c, campos); err != nil {
 			return err
 		}
 	}
@@ -69,7 +79,7 @@ func (e *execucao) gravarCampos(ctx context.Context, tx pgx.Tx, lista pgtype.UUI
 }
 
 // gravarFormula grava a fórmula que cabe na 055-C; a que não cabe vira texto e entra no relatório.
-func (e *execucao) gravarFormula(ctx context.Context, tx pgx.Tx, espaco pgtype.UUID, c clickup.Campo, campos []clickup.Campo) error {
+func (e *execucao) gravarFormula(ctx context.Context, tx pgx.Tx, onde lugarDoCampo, c clickup.Campo, campos []clickup.Campo) error {
 	var bruto configClickUp
 	if err := json.Unmarshal(c.ConfigBruta, &bruto); err != nil {
 		bruto.Formula = ""
@@ -84,9 +94,9 @@ func (e *execucao) gravarFormula(ctx context.Context, tx pgx.Tx, espaco pgtype.U
 	})
 	if !ok {
 		e.relatorio.falhou(falhaImportacao{Tipo: tipoMapaCampo, IDExterno: c.ID, Nome: c.Nome, Motivo: motivoFormulaTexto})
-		return e.gravarCampo(ctx, tx, espaco, c, tipoCampoTexto)
+		return e.gravarCampo(ctx, tx, onde, c, tipoCampoTexto)
 	}
-	return e.gravarCampoConfig(ctx, tx, espaco, c, tipoCampoFormula, ConfigCampo{Expressao: expr})
+	return e.gravarCampoConfig(ctx, tx, onde, c, tipoCampoFormula, ConfigCampo{Expressao: expr})
 }
 
 // citaveis indexa pelo id e pelo nome do ClickUp os campos da lista já importados com tipo que a fórmula aceita.

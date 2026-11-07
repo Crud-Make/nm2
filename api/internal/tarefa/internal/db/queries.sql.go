@@ -3719,6 +3719,27 @@ func (q *Queries) ImportarCampo(ctx context.Context, arg ImportarCampoParams) (I
 	return i, err
 }
 
+const importarCampoParaEscritorio = `-- name: ImportarCampoParaEscritorio :execrows
+UPDATE campos SET espaco_id = NULL, atualizado_em = now()
+WHERE tenant_id = $1 AND id = $2 AND espaco_id IS NOT NULL AND espaco_id <> $3::uuid
+`
+
+type ImportarCampoParaEscritorioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	EspacoID pgtype.UUID
+}
+
+// O campo do ClickUp visto numa lista de outro espaço passa a ser do escritório (dono nulo) e nunca volta a um
+// espaço; o que já é do escritório ou de outro nível fica como está.
+func (q *Queries) ImportarCampoParaEscritorio(ctx context.Context, arg ImportarCampoParaEscritorioParams) (int64, error) {
+	result, err := q.db.Exec(ctx, importarCampoParaEscritorio, arg.TenantID, arg.ID, arg.EspacoID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const importarChecklist = `-- name: ImportarChecklist :one
 WITH mapa AS (
     SELECT id_interno FROM importacoes_mapa
@@ -4426,6 +4447,30 @@ func (q *Queries) LigarAnexosAoComentario(ctx context.Context, arg LigarAnexosAo
 		arg.TarefaID,
 		arg.AnexoIds,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const limparAcrescimosHerdadosDaImportacao = `-- name: LimparAcrescimosHerdadosDaImportacao :execrows
+DELETE FROM campos_listas cl
+USING campos c, listas l, importacoes_mapa m
+WHERE cl.tenant_id = $1
+  AND c.tenant_id = cl.tenant_id AND c.id = cl.campo_id
+  AND l.tenant_id = cl.tenant_id AND l.id = cl.lista_id AND c.espaco_id = l.espaco_id
+  AND m.tenant_id = cl.tenant_id AND m.fonte = $2::text AND m.tipo = 'campo' AND m.id_interno = c.id
+`
+
+type LimparAcrescimosHerdadosDaImportacaoParams struct {
+	TenantID pgtype.UUID
+	Fonte    string
+}
+
+// No fim da fase campos: tira o acréscimo (campos_listas) do campo importado que ficou no espaço da lista, porque a
+// lista já o herda do espaço.
+func (q *Queries) LimparAcrescimosHerdadosDaImportacao(ctx context.Context, arg LimparAcrescimosHerdadosDaImportacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, limparAcrescimosHerdadosDaImportacao, arg.TenantID, arg.Fonte)
 	if err != nil {
 		return 0, err
 	}

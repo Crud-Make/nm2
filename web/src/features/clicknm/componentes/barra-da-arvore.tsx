@@ -10,6 +10,8 @@ interface Props {
   podeConfigurar: boolean;
   aoAbrirLista: (id: string) => void;
   aoAgir: (acao: Acao) => void;
+  // navega para /clicknm/importar; sem ele o botão não aparece
+  aoImportar: (() => void) | undefined;
 }
 
 type Arrastar = ReturnType<typeof useArrasto>;
@@ -39,13 +41,15 @@ export function BarraDaArvore(p: Props) {
           >
             Campos
           </button>
-          <button
-            type="button"
-            onClick={() => p.aoAgir({ tipo: "importar" })}
-            className="h-7 rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-pairar hover:text-foreground"
-          >
-            Importar do ClickUp
-          </button>
+          {p.aoImportar !== undefined && (
+            <button
+              type="button"
+              onClick={p.aoImportar}
+              className="h-7 rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-pairar hover:text-foreground"
+            >
+              Importar do ClickUp
+            </button>
+          )}
         </div>
       )}
     </nav>

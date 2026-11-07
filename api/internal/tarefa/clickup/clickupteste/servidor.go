@@ -25,7 +25,10 @@ const (
 	PastaID       = "8001"
 	ListaID       = "9101"
 	ListaSemPasta = "9102"
-	ComentarioID  = "c1"
+	// EspacoDois e ListaDoEspacoDois só existem com ComDoisEspacos.
+	EspacoDois        = "7002"
+	ListaDoEspacoDois = "9201"
+	ComentarioID      = "c1"
 	// ConteudoAnexo é o corpo de /anexos/procuracao.pdf.
 	ConteudoAnexo = "%PDF-1.4 procuracao"
 )
@@ -47,6 +50,8 @@ type Servidor struct {
 	restantes int
 	reset     time.Time
 	pedidos   int
+	// doisEspacos põe no workspace o espaço 7002, com a lista 9201 que usa o campo cf-texto do 7001
+	doisEspacos bool
 }
 
 // Novo sobe o servidor falso com TLS (o cliente só baixa anexo por https) e o fecha no fim do teste.
@@ -63,6 +68,14 @@ func Novo(t testing.TB) *Servidor {
 	s.Server = httptest.NewTLSServer(rotas)
 	t.Cleanup(s.Close)
 	return s
+}
+
+// ComDoisEspacos acrescenta o espaço EspacoDois, cuja lista ListaDoEspacoDois usa o campo cf-texto (o mesmo da
+// ListaID): o campo do workspace inteiro no ClickUp.
+func (s *Servidor) ComDoisEspacos() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.doisEspacos = true
 }
 
 // Base é o endereço da API v2 falsa, para clickup.Novo.
@@ -151,6 +164,11 @@ func (s *Servidor) api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nome, vazio := fixture(strings.TrimPrefix(r.URL.Path, "/api/v2"), r.URL.Query().Get("page"))
+	s.mu.Lock()
+	if s.doisEspacos && nome == "spaces_"+WorkspaceID+".json" {
+		nome = "spaces_" + WorkspaceID + "_dois_espacos.json"
+	}
+	s.mu.Unlock()
 	corpo, err := fs.ReadFile(fixtures, "fixtures/"+nome)
 	switch {
 	case err != nil && vazio != "":

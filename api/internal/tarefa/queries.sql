@@ -1690,6 +1690,22 @@ WITH mapa AS (
 )
 SELECT id, criado::boolean AS criado FROM linha;
 
+-- name: ImportarCampoParaEscritorio :execrows
+-- O campo do ClickUp visto numa lista de outro espaço passa a ser do escritório (dono nulo) e nunca volta a um
+-- espaço; o que já é do escritório ou de outro nível fica como está.
+UPDATE campos SET espaco_id = NULL, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND espaco_id IS NOT NULL AND espaco_id <> @espaco_id::uuid;
+
+-- name: LimparAcrescimosHerdadosDaImportacao :execrows
+-- No fim da fase campos: tira o acréscimo (campos_listas) do campo importado que ficou no espaço da lista, porque a
+-- lista já o herda do espaço.
+DELETE FROM campos_listas cl
+USING campos c, listas l, importacoes_mapa m
+WHERE cl.tenant_id = @tenant_id
+  AND c.tenant_id = cl.tenant_id AND c.id = cl.campo_id
+  AND l.tenant_id = cl.tenant_id AND l.id = cl.lista_id AND c.espaco_id = l.espaco_id
+  AND m.tenant_id = cl.tenant_id AND m.fonte = @fonte::text AND m.tipo = 'campo' AND m.id_interno = c.id;
+
 -- name: ImportarTag :one
 -- A tag casa pelo nome no espaço (a que já existe é adotada). Sem linha: o espaço já tem @limite::int tags (relatório).
 WITH existente AS (
