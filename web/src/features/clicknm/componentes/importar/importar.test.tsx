@@ -41,7 +41,7 @@ const RELATORIO: NonNullable<Importacao["relatorio"]> = {
   pessoasSemPar: [{ nome: "Pessoa de exemplo", email: "exemplo@exemplo.test" }],
   camposSemPar: [{ nome: "Botão de exemplo", tipo: "button" }],
   automacoes: ["Automação de exemplo"],
-  aindaNaoImportado: { tempoLancado: 7, metas: 0 },
+  aindaNaoImportado: { metas: 7 },
 };
 
 const arvore = http.get("*/v1/clicknm/arvore", () => HttpResponse.json({ espacos: [espaco()] }));
@@ -176,7 +176,7 @@ describe("começar a importação do ClickUp", () => {
     await screen.findByText("Já há uma importação rodando.");
     itens = [importacao()];
     fireEvent.click(screen.getByRole("button", { name: "Acompanhar a importação" }));
-    await screen.findByText("Fase 3 de 5: Tarefas");
+    await screen.findByText("Fase 3 de 6: Tarefas");
     expect(screen.getByText("40/120").className).toContain("tabular-nums");
   });
 });
@@ -195,7 +195,7 @@ describe("acompanhar a importação do ClickUp", () => {
       }),
     ]);
     await abrir();
-    await screen.findByText("Fase 3 de 5: Tarefas");
+    await screen.findByText("Fase 3 de 6: Tarefas");
     await act(() => vi.advanceTimersByTimeAsync(3_000));
     await waitFor(() => expect(leituras).toBe(2));
     await act(() => vi.advanceTimersByTimeAsync(3_000));
