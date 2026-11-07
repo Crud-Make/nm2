@@ -1150,9 +1150,9 @@ Em cima da E1 (#370). A regra de tarefa ganha ações que mexem na tarefa. A tel
 |---|---|---|
 | `mudar_status` | `statusId` | troca o status pela regra de lugar que já existe (posição no fim da coluna) |
 | `definir_responsavel` | `modo` (`adicionar`, `remover`, `substituir`), `usuarioIds[]` | mexe nos responsáveis |
-| `definir_prioridade` | `prioridade` (ou vazio para tirar) | troca a prioridade |
-| `comentar` | `texto` (até 2000) | comentário na tarefa, autor "Automação" |
-| `mover_lista` | `listaId` | muda a lista principal, como o mover da tela |
+| `definir_prioridade` | `prioridade` (obrigatória: a coluna é `NOT NULL` com 4 valores) | troca a prioridade |
+| `comentar` | `texto` (até 2000) | comentário com autor nulo e o texto `(Automação: <regra>) …`, no padrão do comentário importado sem par |
+| `mover_lista` | `listaId` | muda a lista principal, como o mover da tela; o status fica se vale no destino, senão o primeiro do mesmo grupo, senão o primeiro do destino |
 | `por_tag` / `tirar_tag` | `tagId` | põe ou tira a tag |
 | `avisar_sistema` | (já existe) | aviso na Central |
 
