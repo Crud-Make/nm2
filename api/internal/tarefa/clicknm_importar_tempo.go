@@ -168,12 +168,12 @@ func paramsTempo(l clickup.LancamentoTempo) (p db.ImportarTempoParams, invalido 
 	notas, _ := cortarRunas(strings.TrimSpace(l.Descricao), maxNotasTempo)
 	p = db.ImportarTempoParams{IDExterno: string(l.ID), Inicio: pgtype.Timestamptz{Time: inicio, Valid: true},
 		Fim: pgtype.Timestamptz{Time: fim, Valid: true}, DuracaoSeg: int32(seg), Faturavel: l.Faturavel,
-		Notas: pgtype.Text{String: notas, Valid: notas != ""}, Tags: tagsDoTempo(l.Tags)}
+		Notas: pgtype.Text{String: notas, Valid: notas != ""}, Tags: tagsImportadas(l.Tags)}
 	return p, ""
 }
 
-// tagsDoTempo são os nomes sem repetição, cada um até 40 caracteres, no máximo 10; nunca nil.
-func tagsDoTempo(ts []clickup.TagTempo) []string {
+// tagsImportadas são os nomes sem repetição, cada um até 40 caracteres, no máximo 10; nunca nil.
+func tagsImportadas(ts []clickup.TagTempo) []string {
 	tags := []string{}
 	for _, t := range ts {
 		nome, _ := cortarRunas(strings.TrimSpace(t.Nome), maxTagTempo)
