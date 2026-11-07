@@ -988,3 +988,76 @@ grupos. Até 10 ações para conversa (como hoje) e até 6 para tarefa.
   de conversa em alvo de tarefa pulada, payload do `avisar_sistema` de conversa idêntico, CHECK conversa XOR
   tarefa, jsonb da regra sem OU gravado como lista plana, `fonte` aceita no barramento, gatilho desconhecido 422,
   migrations Up/Down/Up.
+
+## 055-E1 — gatilhos e condições de tarefa, fixados
+
+Em cima da E0 (#368). Só o lado do disparo: a regra de tarefa passa a criar execução. As ações de tarefa entram na
+E2 e a tela na E3 (catálogo). Até a E2, uma regra de tarefa só pode ter `avisar_sistema`.
+
+**Gatilhos** (os que já têm evento; chave = nome do evento sem `.v1`, alvo `tarefa`):
+
+| Gatilho | Evento | Rótulo |
+|---|---|---|
+| `tarefa.criada` | `tarefa.criada.v1` | Tarefa criada |
+| `tarefa.status_mudou` | `tarefa.status_mudou.v1` | Status mudou |
+| `tarefa.atualizada` | `tarefa.atualizada.v1` | Tarefa alterada |
+| `tarefa.atribuida` | `tarefa.atribuida.v1` | Responsável adicionado |
+| `tarefa.comentada` | `tarefa.comentada.v1` | Comentário adicionado |
+| `tarefa.desbloqueada` | `tarefa.desbloqueada.v1` | Tarefa desbloqueada |
+| `tarefa.movida` | `tarefa.movida.v1` | Entrou na lista |
+| `tarefa.concluida` | `tarefa.concluida.v1` | Tarefa concluída |
+
+**Dados do evento** (módulo `tarefa`, parte back-tarefa). Todo evento acima passa a levar `tarefaId` e `fonte`:
+- `fonte` = `pessoa` (sessão de pessoa), `agente`, `importacao`, `recorrencia` ou `sistema`, a partir do `fonteDe` /
+  `origem` que já existem;
+- `tarefa.status_mudou` leva também `deStatusId` e `paraStatusId`;
+- `tarefa.atualizada` leva `campos`: os nomes dos campos mudados, separados por vírgula, se o validador do
+  barramento aceitar. Se não aceitar, o `campo_mudado` fica de fora da E1 e vai para a pendência.
+
+O assinante de `gatilho` é ligado no módulo `tarefa` (`eventos.AssinarNaTransacao(..., "automacao", gatilho.Assinante(g))`).
+O `gatilho` continua folha.
+
+**Disparo de tarefa** (`automacao`, parte back-motor):
+- O `dispararTarefa` lê a tarefa na hora: lista, espaço, pasta, pai, status, grupo, prioridade, responsáveis, tags,
+  nome, tipo e prazo. Uma query só no módulo `tarefa`, por função pública de leitura sem sessão de pessoa, no padrão
+  do `conversa.VerConversa`.
+- A ordem é a mesma da conversa: regras ativas, escopo, condições e só então a execução.
+- Escopo:
+  - nó: lista igual, ou a lista da pasta, ou a lista do espaço;
+  - `aplicaA`: tarefa (sem pai), subtarefa (com pai) ou ambas;
+  - fontes: a fonte do fato tem que estar na lista;
+  - fonte `automacao` nunca dispara (camada 3);
+  - o `noId` é conferido no tenant **ao salvar** a regra (pendência da E0), e um nó apagado deixa a execução pulada com
+    `no_sumiu`.
+- Tarefa apagada/arquivada até executar: `pulada` com `tarefa_sumiu`.
+- O `contextoDe` monta `acao.Contexto{AlvoTipo: tarefa, TarefaID, Fonte}`.
+
+**Condições de tarefa** (por gatilho, no registro):
+
+| Campo | Operadores |
+|---|---|
+| `status` | é, não é |
+| `grupo` | é, não é (aberta, ativa, concluída, fechada) |
+| `prioridade` | é, não é |
+| `responsavel` | inclui, não inclui, vazio |
+| `tag` | inclui, não inclui |
+| `nome` | contém |
+| `tipo` | é, não é |
+| `criada_via` | é (a fonte) |
+| `prazo` | vazio, vencido, nos próximos N dias |
+| `campo_mudado` | inclui (só `tarefa.atualizada`) |
+
+Os operadores são os que o motor já conhece, e cada operador novo entra no mapa fechado.
+
+**Contrato:** `GatilhoAutomacao` ganha os 8. `CondicaoAutomacao.campo` ganha os campos acima. O
+`TestGatilhosDoContratoTemMotor` exige o emissor de cada um.
+
+**Testes:**
+- cada gatilho vira execução com `tarefaId`;
+- nó (lista, pasta, espaço) e `aplicaA` filtram;
+- fonte fora da lista não dispara, e `automacao` nunca dispara;
+- importação fora do padrão;
+- mesmo evento duas vezes → uma execução;
+- tenant A não dispara regra do B, e `noId` de outro tenant dá 422;
+- condições OU com campos de tarefa;
+- toda a suíte da 018 e da E0 verde sem edição.
