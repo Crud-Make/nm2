@@ -125,7 +125,8 @@ func lerResposta(p PerguntaFormulario, bruto json.RawMessage) (resposta, string)
 		return resposta{opcoes: os}, ""
 	}
 	var s string
-	if json.Unmarshal(bruto, &s) != nil {
+	// o jsonb do Postgres recusa o \u0000: sem esta guarda, o envio daria 500 ao gravar a descrição
+	if json.Unmarshal(bruto, &s) != nil || strings.ContainsRune(s, 0) {
 		return resposta{}, tituloRespostaInvalida
 	}
 	return lerTexto(p, strings.TrimSpace(s))

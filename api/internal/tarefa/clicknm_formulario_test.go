@@ -71,13 +71,14 @@ func TestRespostasMostrarSeNoServidor(t *testing.T) {
 func TestRespostasPorTipo(t *testing.T) {
 	ps := perguntasDeTeste(t)
 	casos := map[string]string{
-		`[{"perguntaId": "tem", "valor": "Talvez"}]`:                                            "tem",
-		`[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "mail", "valor": "x"}]`:         "mail",
-		`[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "dia", "valor": "31/12/2026"}]`: "dia",
-		`[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "valor", "valor": "dez"}]`:      "valor",
-		`[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "areas", "valor": ["Penal"]}]`:  "areas",
-		`[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "fantasma", "valor": "x"}]`:     "fantasma",
-		`[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "tem", "valor": "Não"}]`:        "tem",
+		`[{"perguntaId": "tem", "valor": "Talvez"}]`:                                                "tem",
+		`[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "mail", "valor": "x"}]`:             "mail",
+		`[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "dia", "valor": "31/12/2026"}]`:     "dia",
+		`[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "valor", "valor": "dez"}]`:          "valor",
+		`[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "areas", "valor": ["Penal"]}]`:      "areas",
+		`[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "fantasma", "valor": "x"}]`:         "fantasma",
+		`[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "tem", "valor": "Não"}]`:            "tem",
+		`[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "mail", "valor": "a@b.com\u0000"}]`: "mail",
 	}
 	for bruto, quero := range casos {
 		if _, err := conferirRespostas(ps, respostasDe(t, bruto)); detalheDe(t, err) != quero {
