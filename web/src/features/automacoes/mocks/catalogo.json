@@ -4,31 +4,52 @@
       "chave": "lead.recebido",
       "rotulo": "Lead novo",
       "alvo": "conversa",
-      "condicoes": ["canal", "origem", "etiquetas"]
+      "condicoes": [
+        "canal",
+        "origem",
+        "etiquetas"
+      ]
     },
     {
       "chave": "mensagem.recebida",
       "rotulo": "Mensagem recebida",
       "alvo": "conversa",
-      "condicoes": ["canal", "origem", "etiquetas", "texto_mensagem"]
+      "condicoes": [
+        "canal",
+        "origem",
+        "etiquetas",
+        "texto_mensagem"
+      ]
     },
     {
       "chave": "reuniao.marcada",
       "rotulo": "Reunião marcada",
       "alvo": "conversa",
-      "condicoes": ["canal", "origem", "etiquetas"]
+      "condicoes": [
+        "canal",
+        "origem",
+        "etiquetas"
+      ]
     },
     {
       "chave": "reuniao.desmarcada",
       "rotulo": "Reunião desmarcada",
       "alvo": "conversa",
-      "condicoes": ["canal", "origem", "etiquetas"]
+      "condicoes": [
+        "canal",
+        "origem",
+        "etiquetas"
+      ]
     },
     {
       "chave": "sem_resposta",
       "rotulo": "Sem resposta",
       "alvo": "conversa",
-      "condicoes": ["canal", "origem", "etiquetas"]
+      "condicoes": [
+        "canal",
+        "origem",
+        "etiquetas"
+      ]
     },
     {
       "chave": "tarefa.criada",
@@ -164,91 +185,134 @@
       "campo": "canal",
       "rotulo": "Canal",
       "alvo": "conversa",
-      "operadores": ["e", "nao_e", "contem"],
+      "operadores": [
+        "e",
+        "nao_e",
+        "contem"
+      ],
       "valor": "texto"
     },
     {
       "campo": "origem",
       "rotulo": "Origem",
       "alvo": "conversa",
-      "operadores": ["e", "nao_e", "contem"],
+      "operadores": [
+        "e",
+        "nao_e",
+        "contem"
+      ],
       "valor": "texto"
     },
     {
       "campo": "etiquetas",
       "rotulo": "Etiquetas",
       "alvo": "conversa",
-      "operadores": ["e", "nao_e", "contem"],
+      "operadores": [
+        "e",
+        "nao_e",
+        "contem"
+      ],
       "valor": "texto"
     },
     {
       "campo": "texto_mensagem",
       "rotulo": "Texto da mensagem",
       "alvo": "conversa",
-      "operadores": ["e", "nao_e", "contem"],
+      "operadores": [
+        "e",
+        "nao_e",
+        "contem"
+      ],
       "valor": "texto"
     },
     {
       "campo": "status",
       "rotulo": "Status",
       "alvo": "tarefa",
-      "operadores": ["e", "nao_e"],
+      "operadores": [
+        "e",
+        "nao_e"
+      ],
       "valor": "status"
     },
     {
       "campo": "grupo",
       "rotulo": "Grupo do status",
       "alvo": "tarefa",
-      "operadores": ["e", "nao_e"],
+      "operadores": [
+        "e",
+        "nao_e"
+      ],
       "valor": "grupo"
     },
     {
       "campo": "prioridade",
       "rotulo": "Prioridade",
       "alvo": "tarefa",
-      "operadores": ["e", "nao_e"],
+      "operadores": [
+        "e",
+        "nao_e"
+      ],
       "valor": "prioridade"
     },
     {
       "campo": "responsavel",
       "rotulo": "Responsável",
       "alvo": "tarefa",
-      "operadores": ["e", "nao_e", "vazio"],
+      "operadores": [
+        "e",
+        "nao_e",
+        "vazio"
+      ],
       "valor": "pessoa"
     },
     {
       "campo": "tag",
       "rotulo": "Tag",
       "alvo": "tarefa",
-      "operadores": ["e", "nao_e"],
+      "operadores": [
+        "e",
+        "nao_e"
+      ],
       "valor": "tag"
     },
     {
       "campo": "nome",
       "rotulo": "Nome",
       "alvo": "tarefa",
-      "operadores": ["contem"],
+      "operadores": [
+        "contem"
+      ],
       "valor": "texto"
     },
     {
       "campo": "tipo",
       "rotulo": "Tipo",
       "alvo": "tarefa",
-      "operadores": ["e", "nao_e"],
+      "operadores": [
+        "e",
+        "nao_e"
+      ],
       "valor": "tipo"
     },
     {
       "campo": "criada_via",
       "rotulo": "Criada por",
       "alvo": "tarefa",
-      "operadores": ["e"],
+      "operadores": [
+        "e"
+      ],
       "valor": "fonte"
     },
     {
       "campo": "prazo",
       "rotulo": "Prazo",
       "alvo": "tarefa",
-      "operadores": ["vazio", "vencido", "proximos_dias"],
+      "operadores": [
+        "vazio",
+        "vencido",
+        "proximos_dias"
+      ],
       "valor": "numero"
     }
   ],
@@ -378,18 +442,6 @@
       "campos": [
         {
           "nome": "listaId",
-          "tipo": "lista",
-          "obrigatorio": true
-        }
-      ]
-    },
-    {
-      "tipo": "mandar_para_sprint_atual",
-      "rotulo": "Mandar para a sprint atual",
-      "alvo": "tarefa",
-      "campos": [
-        {
-          "nome": "pastaId",
           "tipo": "lista",
           "obrigatorio": true
         }
