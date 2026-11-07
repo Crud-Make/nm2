@@ -17871,7 +17871,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "1 a cada 5 min por painel; 10/min por sessao; teto de gasto da spec 023; timeout de 30 s", corpo-max: 0 }
+      x-limites: { rate-limit: "10/min por sessao; 1 a cada 5 min por painel (contado depois de conferir o acesso); teto de gasto da spec 023; timeout de 30 s", corpo-max: 0 }
       x-externos: [anthropic]
       x-agente: nao
       x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"

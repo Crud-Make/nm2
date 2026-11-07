@@ -66,8 +66,22 @@ func TestCardFuzzNaoVazaTenantNemPrivado(t *testing.T) {
 		}
 		tipo := tipos[r.IntN(len(tipos))]
 		d := s.dado(t, quem, tipo, restos[tipo][r.IntN(len(restos[tipo]))]+filtro, glob)
-		if tipo == cardTempo && quem.Papel == sessao.Atendente && len(d.Serie) > 0 && d.Serie[0].Chave == s.c.usuario.String() {
-			t.Fatalf("filtro %s / %s: a atendente viu o tempo da Privada", filtro, glob)
+		if tipo == cardTempo && quem.Papel == sessao.Atendente {
+			conferirTempoDaAtendente(t, d, s.c.usuario.String(), filtro+" / "+glob)
+		}
+	}
+}
+
+// conferirTempoDaAtendente: em nenhum ponto da série vem a chave de quem só lançou na Privada, nem segundo algum dela.
+func conferirTempoDaAtendente(t *testing.T, d DadosCard, oculto, filtros string) {
+	t.Helper()
+	pontos := slices.Clone(d.Serie)
+	for _, sr := range d.Series {
+		pontos = append(pontos, sr.Pontos...)
+	}
+	for _, p := range pontos {
+		if p.Chave == oculto || p.Valor != 0 {
+			t.Fatalf("filtro %s: a atendente viu o tempo da Privada em %+v", filtros, p)
 		}
 	}
 }

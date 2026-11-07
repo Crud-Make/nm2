@@ -206,3 +206,37 @@ func TestCardQueNaoConsultaETenant(t *testing.T) {
 		t.Errorf("a lista do card só traz o tenant A: %v", *d.Valor)
 	}
 }
+
+// O card tempo compara l.inicio cru com o começo do período já em instante (São Paulo), o que deixa o índice
+// (tenant_id, inicio) servir: o lançamento no primeiro segundo do mês entra, o do último segundo do anterior não.
+func TestCardTempoLimiteDoPeriodoEIndice(t *testing.T) {
+	s := novoCenarioConsulta(t)
+	inicioMes := `(date_trunc('month', now() AT TIME ZONE '` + fusoClickNM + `') AT TIME ZONE '` + fusoClickNM + `')`
+	for _, desloc := range []string{"interval '0'", "interval '-1 second'"} {
+		s.exec(t, `INSERT INTO tempo_lancamentos (tenant_id, tarefa_id, usuario_id, inicio, fim, duracao_seg)
+			VALUES ($1, $2, $3, `+inicioMes+` + `+desloc+`, `+inicioMes+` + `+desloc+` + interval '1 minute', 60)`,
+			s.c.tenant, s.tarefas["Alfa"], s.atendente.UsuarioID)
+	}
+	d := s.dado(t, s.atendente, cardTempo, `,"por":"pessoa","periodo":"mes"`, "")
+	if len(d.Serie) != 1 || d.Serie[0].Valor != 60 {
+		t.Fatalf("limite do mês em São Paulo: %+v", d.Serie)
+	}
+	var plano strings.Builder
+	linhas, err := s.pool.Query(t.Context(), `EXPLAIN SELECT sum(l.duracao_seg) FROM `+lancamentosDoCard("true", "month"), s.c.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for linhas.Next() {
+		var l string
+		if err := linhas.Scan(&l); err != nil {
+			t.Fatal(err)
+		}
+		plano.WriteString(l + "\n")
+	}
+	// a coluna crua no predicado é o que deixa o índice servir; com poucas linhas o planejador escolhe o que quiser
+	cru := strings.Contains(plano.String(), "(inicio >= (") && strings.Contains(plano.String(), "(inicio < (") &&
+		!strings.Contains(plano.String(), "inicio AT TIME ZONE")
+	if linhas.Err() != nil || !cru {
+		t.Fatalf("o card tempo embrulha l.inicio e não pode usar o índice do período (%v):\n%s", linhas.Err(), plano.String())
+	}
+}

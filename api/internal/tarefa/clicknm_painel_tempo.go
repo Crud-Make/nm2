@@ -20,6 +20,10 @@ var (
 // localSP é o instante na hora de São Paulo.
 func localSP(expr string) string { return "(" + expr + " AT TIME ZONE '" + fusoClickNM + "')" }
 
+// instanteSP converte uma hora local de São Paulo (sem fuso) no instante (timestamptz). Comparar a coluna crua com o
+// limite convertido deixa o Postgres usar o índice, o que localSP(coluna) impede.
+func instanteSP(expr string) string { return localSP("(" + expr + ")") }
+
 // inicioDoPeriodo é o começo do período atual em São Paulo (dia, semana ou mês).
 func inicioDoPeriodo(unidade string) string {
 	return "date_trunc('" + unidade + "', " + localSP("now()") + ")"
@@ -37,7 +41,7 @@ func graficoNoTempo(ctx context.Context, tx pgx.Tx, m *montador, onde string, tg
 	sql := `SELECT p.ini::date::text, '', NULL::text, coalesce(c.n, 0)::float8
 FROM generate_series(` + desde + `, ` + inicioDoPeriodo(unidade) + `, ` + passo + `) AS p (ini)
 LEFT JOIN (SELECT date_trunc('` + unidade + `', ` + localSP(col) + `) AS ini, count(*) AS n FROM tarefas t
-  WHERE ` + onde + ` AND ` + col + ` IS NOT NULL AND ` + localSP(col) + ` >= ` + desde + ` GROUP BY 1) c USING (ini)
+  WHERE ` + onde + ` AND ` + col + ` IS NOT NULL AND ` + col + ` >= ` + instanteSP(desde) + ` GROUP BY 1) c USING (ini)
 ORDER BY p.ini`
 	d, err := lerSerie(ctx, tx, sql, m.args)
 	if err != nil {
@@ -49,8 +53,8 @@ ORDER BY p.ini`
 // lancamentosDoCard são os lançamentos fechados do período atual nas tarefas que casam (l e t).
 func lancamentosDoCard(onde, unidade string) string {
 	return `tempo_lancamentos l JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.id = l.tarefa_id
-  WHERE l.tenant_id = $1 AND l.duracao_seg IS NOT NULL AND ` + localSP("l.inicio") + ` >= ` + inicioDoPeriodo(unidade) +
-		` AND ` + localSP("l.inicio") + ` < ` + inicioDoPeriodo(unidade) + ` + interval '1 ` + unidade + `' AND ` + onde
+  WHERE l.tenant_id = $1 AND l.duracao_seg IS NOT NULL AND l.inicio >= ` + instanteSP(inicioDoPeriodo(unidade)) +
+		` AND l.inicio < ` + instanteSP(inicioDoPeriodo(unidade)+` + interval '1 `+unidade+`'`) + ` AND ` + onde
 }
 
 // tempoDoCard soma os segundos lançados por pessoa (a que mais lançou primeiro) ou por dia do período (todos os dias).

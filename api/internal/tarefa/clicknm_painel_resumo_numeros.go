@@ -21,17 +21,26 @@ const (
 	maxPontosResumo    = 20
 )
 
-// pontoResumo é um item de uma carga (status ou responsável) com quantas tarefas tem.
+// pontoResumo é um item de uma carga por status com quantas tarefas tem.
 type pontoResumo struct {
 	Rotulo string  `json:"rotulo"`
 	Valor  float64 `json:"valor"`
 }
 
-// numerosPainel é tudo o que vai para a IA: números por título de card e os nomes das atrasadas, nunca descrição
-// nem comentário.
+// cargaPessoas é a carga por responsável só em números agregados: nenhum nome de pessoa vai para a IA.
+type cargaPessoas struct {
+	PessoasComCarga int     `json:"pessoasComCarga"`
+	Maior           float64 `json:"maior"`
+	Menor           float64 `json:"menor"`
+	SemResponsavel  float64 `json:"semResponsavel"`
+}
+
+// numerosPainel é tudo o que vai para a IA: números por título de card e os nomes das atrasadas, nunca descrição,
+// comentário nem nome de pessoa.
 type numerosPainel struct {
 	Contadores     map[string]float64       `json:"contadores"`
 	Cargas         map[string][]pontoResumo `json:"cargas"`
+	CargasPessoas  map[string]cargaPessoas  `json:"cargasPessoas"`
 	Atrasadas      int64                    `json:"atrasadas"`
 	NomesAtrasadas []string                 `json:"nomesAtrasadas"`
 }
@@ -49,7 +58,8 @@ func numerosDoPainel(ctx context.Context, b Transacional, quem sessao.Identidade
 	if err := json.Unmarshal(v.Config, &cfg); err != nil {
 		return numerosPainel{}, fmt.Errorf("ler config do painel: %w", err)
 	}
-	n := numerosPainel{Contadores: map[string]float64{}, Cargas: map[string][]pontoResumo{}, NomesAtrasadas: []string{}}
+	n := numerosPainel{Contadores: map[string]float64{}, Cargas: map[string][]pontoResumo{},
+		CargasPessoas: map[string]cargaPessoas{}, NomesAtrasadas: []string{}}
 	err := pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error {
 		if err := prepararLeitura(ctx, tx); err != nil {
 			return err
@@ -65,7 +75,11 @@ func numerosDoPainel(ctx context.Context, b Transacional, quem sessao.Identidade
 			if err != nil {
 				return fmt.Errorf("card %s do resumo: %w", c.Titulo, err)
 			}
-			n.somar(c.Titulo, d)
+			if c.Por == "responsavel" {
+				n.CargasPessoas[c.Titulo] = agregarPessoas(d)
+			} else {
+				n.somar(c.Titulo, d)
+			}
 		}
 		d, err := consultar(cardAtrasadas())
 		if err != nil {
@@ -101,7 +115,26 @@ func (n *numerosPainel) somar(titulo string, d DadosCard) {
 	}
 }
 
-// rotuloDoPonto é o nome do status ou da pessoa; o grupo sem valor vem sem rótulo.
+// agregarPessoas resume a série por responsável: quantas pessoas têm carga, a maior e a menor, e o sem responsável.
+func agregarPessoas(d DadosCard) cargaPessoas {
+	var c cargaPessoas
+	for _, p := range d.Serie {
+		if p.Chave == chaveVazio {
+			c.SemResponsavel += p.Valor
+			continue
+		}
+		if c.PessoasComCarga == 0 || p.Valor > c.Maior {
+			c.Maior = p.Valor
+		}
+		if c.PessoasComCarga == 0 || p.Valor < c.Menor {
+			c.Menor = p.Valor
+		}
+		c.PessoasComCarga++
+	}
+	return c
+}
+
+// rotuloDoPonto é o nome do status; o grupo sem valor vem sem rótulo.
 func rotuloDoPonto(p PontoSerie) string {
 	if p.Chave == chaveVazio {
 		return "sem valor"

@@ -4,7 +4,8 @@
 -- VALID e validado em seguida, no padrão da 0141 (a migration roda numa transação só; tabela pequena).
 -- paineis_resumos guarda o resumo de IA do painel: é cache, um por painel (PK), e gerar de novo substitui (upsert
 -- condicional, que também segura o limite de 1 a cada 5 min). Some com o painel (cascade); quem gerou vira nulo se o
--- usuário for apagado.
+-- usuário for apagado. O índice (tenant_id, inicio) em tempo_lancamentos serve o card tempo, que filtra o período
+-- pela coluna crua (o da 0139 começa pelo usuário).
 
 -- +goose Up
 ALTER TABLE visualizacoes
@@ -24,8 +25,10 @@ CREATE TABLE paineis_resumos (
 );
 -- O SET NULL ao apagar o usuário.
 CREATE INDEX idx_paineis_resumos_gerado_por ON paineis_resumos (tenant_id, gerado_por) WHERE gerado_por IS NOT NULL;
+CREATE INDEX idx_tempo_lancamentos_inicio ON tempo_lancamentos (tenant_id, inicio);
 
 -- +goose Down
+DROP INDEX idx_tempo_lancamentos_inicio;
 DROP TABLE paineis_resumos;
 -- Os painéis não cabem no CHECK antigo.
 DELETE FROM visualizacoes WHERE tipo = 'painel';

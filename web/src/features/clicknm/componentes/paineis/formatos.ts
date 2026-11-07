@@ -41,10 +41,13 @@ export const rotuloDoDia = (chave: string) => chave.replace(DIA, "$2/$1");
 
 const porDe = (card: CardPainel) => ("por" in card ? card.por : "");
 
-// o servidor manda o nome; prioridade, data e "vazio" a tela traduz
+const POR_PESSOA = new Set(["pessoa", "responsavel"]);
+
+// o servidor manda o nome; prioridade, data e "vazio" a tela traduz; pessoa sem nome é usuário apagado
 export function rotuloDoPonto(p: PontoSerie, card: CardPainel): string {
   if (p.rotulo !== "") return p.rotulo;
   if (p.chave === "vazio") return SEM[porDe(card)] ?? "Sem valor";
+  if (POR_PESSOA.has(porDe(card))) return "Pessoa removida";
   const prioridade = PRIORIDADES.find((x) => x === p.chave);
   if (prioridade !== undefined) return ROTULO_DA_PRIORIDADE[prioridade];
   return rotuloDoDia(p.chave);

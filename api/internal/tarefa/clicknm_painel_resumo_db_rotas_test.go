@@ -42,7 +42,7 @@ func TestGerarResumoPainelMandaSoNumerosENomes(t *testing.T) {
 	if len(ps) != 1 || ps[0].MaxTokens != maxTokensResumoIA || len(ps[0].Ferramentas) != 0 {
 		t.Fatalf("pedidos = %+v", ps)
 	}
-	conferirPedido(t, ps[0])
+	conferirPedido(t, s, ps[0])
 	if _, err := GerarResumoPainel(t.Context(), s.pool, Donos{}, ResumoIA{Modelo: falso}, s.atendente, painel); !errors.As(err, new(*ErrResumoCedo)) {
 		t.Fatalf("de novo antes de 5 min = %v, quer ErrResumoCedo", err)
 	}
@@ -51,11 +51,13 @@ func TestGerarResumoPainelMandaSoNumerosENomes(t *testing.T) {
 	}
 }
 
-// conferirPedido: no pedido só os números do modelo simples e o nome da atrasada visível.
-func conferirPedido(t *testing.T, p ia.Pedido) {
+// conferirPedido: no pedido só os números do modelo simples e o nome da atrasada visível; nenhum nome nem id de
+// usuário (a carga por responsável vai só agregada).
+func conferirPedido(t *testing.T, s *cenarioConsulta, p ia.Pedido) {
 	t.Helper()
 	enviado := p.Estavel + p.Volatil + p.Mensagens[0].Texto
-	for _, proibido := range []string{"DESCRICAO-SIGILOSA", "COMENTARIO-SIGILOSO", "Privada", "Arquivada", "Bê"} {
+	proibidos := append([]string{"DESCRICAO-SIGILOSA", "COMENTARIO-SIGILOSO", "Privada", "Arquivada", "Bê"}, nomesEIds(t, s)...)
+	for _, proibido := range proibidos {
 		if strings.Contains(enviado, proibido) {
 			t.Errorf("foi para a IA: %q", proibido)
 		}
@@ -69,10 +71,34 @@ func conferirPedido(t *testing.T, p ia.Pedido) {
 		n.Atrasadas != 1 || len(n.NomesAtrasadas) != 1 || n.NomesAtrasadas[0] != "Alfa" {
 		t.Fatalf("números = %+v", n)
 	}
-	if total(n.Cargas["Carga por status"]) != 4 || len(n.Cargas["Tarefas por responsável"]) != 3 ||
-		!temRotulo(n.Cargas["Tarefas por responsável"], "sem valor") {
+	if total(n.Cargas["Carga por status"]) != 4 || len(n.Cargas["Tarefas por responsável"]) != 0 {
 		t.Fatalf("cargas = %+v", n.Cargas)
 	}
+	if r := n.CargasPessoas["Tarefas por responsável"]; r != (cargaPessoas{PessoasComCarga: 2, Maior: 2, Menor: 1, SemResponsavel: 1}) {
+		t.Fatalf("carga por responsável = %+v", r)
+	}
+}
+
+// nomesEIds são o nome e o id de cada usuário do escritório do cenário, que não podem ir para a IA.
+func nomesEIds(t *testing.T, s *cenarioConsulta) []string {
+	t.Helper()
+	linhas, err := s.pool.Query(t.Context(), `SELECT nome, id::text FROM usuarios WHERE tenant_id = $1`, s.c.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer linhas.Close()
+	var out []string
+	for linhas.Next() {
+		var nome, id string
+		if err := linhas.Scan(&nome, &id); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, nome, id)
+	}
+	if linhas.Err() != nil || len(out) < 2 {
+		t.Fatalf("usuários do cenário: %v %d", linhas.Err(), len(out))
+	}
+	return out
 }
 
 func total(ps []pontoResumo) float64 {
@@ -81,15 +107,6 @@ func total(ps []pontoResumo) float64 {
 		n += p.Valor
 	}
 	return n
-}
-
-func temRotulo(ps []pontoResumo, r string) bool {
-	for _, p := range ps {
-		if p.Rotulo == r {
-			return true
-		}
-	}
-	return false
 }
 
 func pedirResumo(t *testing.T, h http.Handler, token, metodo, caminho string) *httptest.ResponseRecorder {
@@ -147,5 +164,23 @@ func TestRotasResumoPainel(t *testing.T) {
 	}
 	if w := pedirResumo(t, h, "b", http.MethodGet, caminho); w.Code != http.StatusNotFound {
 		t.Fatalf("tenant B lendo o resumo de A = %d", w.Code)
+	}
+}
+
+// Quem não vê o painel (o privado da Bia, pedido pelo Caio) leva 404 sem gastar a tentativa do dono no limitador.
+func TestResumoPainelSemAcessoNaoGastaLimiteDoDono(t *testing.T) {
+	s := novoCenarioConsulta(t)
+	e := s.c.escritorio
+	e.usuario = s.atendente.UsuarioID
+	painel := novaVisualizacao(t, db.New(s.pool), e, "Painel da Bia", db.CriarVisualizacaoParams{Tipo: tipoPainel, Privada: true})
+	sess := sessoesFalsas{"dono": s.atendente, "outro": s.outra}
+	h := servidor.New(s.pool, "teste", RotasClickNMPaineisResumo(sess, s.pool, Donos{},
+		ResumoIA{Modelo: iateste.Novo(iateste.Texto("Tudo em dia."))})...)
+	caminho := "/v1/clicknm/visualizacoes/" + painel.ID.String() + "/resumo"
+	if w := pedirResumo(t, h, "outro", http.MethodPost, caminho); w.Code != http.StatusNotFound {
+		t.Fatalf("sem acesso = %d %s, quer 404", w.Code, w.Body)
+	}
+	if w := pedirResumo(t, h, "dono", http.MethodPost, caminho); w.Code != http.StatusOK {
+		t.Fatalf("dono depois do 404 = %d %s, quer 200", w.Code, w.Body)
 	}
 }

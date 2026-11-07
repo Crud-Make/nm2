@@ -50,9 +50,20 @@ describe("cards do painel", () => {
 
   it("a tela traduz prioridade, data e vazio", () => {
     const carga: CardPainel = { ...A, tipo: "carga", por: "responsavel" };
-    expect(rotuloDoPonto({ chave: "alta", rotulo: "", valor: 1 }, carga)).toBe("Alta");
-    expect(rotuloDoPonto({ chave: "2026-11-02", rotulo: "", valor: 1 }, carga)).toBe("02/11");
+    const porPrioridade: CardPainel = { ...A, tipo: "carga", por: "prioridade" };
+    const porDia: CardPainel = { ...A, tipo: "tempo", por: "dia", periodo: "semana" };
+    expect(rotuloDoPonto({ chave: "alta", rotulo: "", valor: 1 }, porPrioridade)).toBe("Alta");
+    expect(rotuloDoPonto({ chave: "2026-11-02", rotulo: "", valor: 1 }, porDia)).toBe("02/11");
     expect(rotuloDoPonto({ chave: "vazio", rotulo: "", valor: 1 }, carga)).toBe("Sem responsável");
     expect(rotuloDoPonto({ chave: "x", rotulo: "Ana", valor: 1 }, carga)).toBe("Ana");
+  });
+
+  it("pessoa sem nome (usuário apagado) não mostra o uuid", () => {
+    const uuid = "01a1b6ca-96a6-74b2-8148-2ac04939696d";
+    const tempo: CardPainel = { ...A, tipo: "tempo", por: "pessoa", periodo: "semana" };
+    expect(rotuloDoPonto({ chave: uuid, rotulo: "", valor: 60 }, tempo)).toBe("Pessoa removida");
+    expect(rotuloDoPonto({ chave: uuid, rotulo: "Bia", valor: 60 }, tempo)).toBe("Bia");
+    const carga: CardPainel = { ...A, tipo: "carga", por: "responsavel" };
+    expect(rotuloDoPonto({ chave: uuid, rotulo: "", valor: 1 }, carga)).toBe("Pessoa removida");
   });
 });

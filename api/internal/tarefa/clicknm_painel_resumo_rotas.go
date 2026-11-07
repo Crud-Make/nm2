@@ -9,6 +9,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // Títulos das recusas do resumo do painel.
@@ -45,18 +46,23 @@ func lerResumoPainelHTTP(b Transacional, d Donos) http.HandlerFunc {
 	}
 }
 
-// gerarResumoPainelHTTP: 1 tentativa a cada 5 min por painel (x-limites), contada antes do banco e da IA, inclusive a
-// que deu 503, para a falha da IA não virar rajada; a GravarResumoPainel garante o limite entre instâncias.
+// gerarResumoPainelHTTP: 1 tentativa a cada 5 min por painel (x-limites), contada depois de conferir que quem pede vê
+// o painel (quem não vê leva 404 sem gastar a tentativa do dono) e antes do resto do banco e da IA, inclusive a que
+// deu 503, para a falha da IA não virar rajada; a GravarResumoPainel garante o limite entre instâncias.
 func gerarResumoPainelHTTP(b Transacional, d Donos, ria ResumoIA) http.HandlerFunc {
 	porPainel := limite.Novo(1, limiteResumo)
 	return func(w http.ResponseWriter, r *http.Request) {
 		quem, _ := sessao.Ler(r.Context())
-		if esgotado, espera := porPainel.Tentar(quem.TenantID.String() + ":" + r.PathValue("id")); esgotado {
-			sessao.Recusar(w, espera)
-			return
-		}
 		id, ok := noDoCaminho(w, r)
 		if !ok {
+			return
+		}
+		if _, err := painelVisivel(r.Context(), db.New(b), quem, id); err != nil {
+			responderOuFalhar(w, r, "gerar resumo do painel", http.StatusOK, nil, err)
+			return
+		}
+		if esgotado, espera := porPainel.Tentar(quem.TenantID.String() + ":" + id.String()); esgotado {
+			sessao.Recusar(w, espera)
 			return
 		}
 		res, err := GerarResumoPainel(r.Context(), b, d, ria, quem, id)
