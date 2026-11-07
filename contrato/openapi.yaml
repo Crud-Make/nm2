@@ -707,7 +707,7 @@ components:
       enum: [pessoa, agente, formulario, importacao, api, recorrencia, sistema]
     TipoAcaoAutomacao:
       type: string
-      enum: [mandar_mensagem, por_etiqueta, deixar_nota, passar_humano, avisar_sistema, mudar_status, definir_responsavel, definir_prioridade, comentar, mover_lista, por_tag, tirar_tag, mandar_para_sprint_atual]
+      enum: [mandar_mensagem, por_etiqueta, deixar_nota, passar_humano, avisar_sistema, mudar_status, definir_responsavel, definir_prioridade, comentar, mover_lista, por_tag, tirar_tag, triar, mandar_para_sprint_atual]
     GrupoCondicaoAutomacao:
       type: object
       required: [ou]
@@ -729,7 +729,7 @@ components:
     AcaoAutomacao:
       type: object
       required: [tipo]
-      description: "campos conforme o tipo: mandar_mensagem (texto + templateId de reserva), por_etiqueta (etiquetas), deixar_nota (nota), passar_humano (motivo), avisar_sistema (destinoId). De tarefa (spec 055-E2): mudar_status (statusId), definir_responsavel (modo + usuarioIds), definir_prioridade (prioridade), comentar (texto), mover_lista (listaId), por_tag e tirar_tag (tagId), mandar_para_sprint_atual (pastaId, spec 055-J). Ação de conversa em regra de tarefa, e o contrário, é 422"
+      description: "campos conforme o tipo: mandar_mensagem (texto + templateId de reserva), por_etiqueta (etiquetas), deixar_nota (nota), passar_humano (motivo), avisar_sistema (destinoId). De tarefa (spec 055-E2): mudar_status (statusId), definir_responsavel (modo + usuarioIds), definir_prioridade (prioridade), comentar (texto), mover_lista (listaId), por_tag e tirar_tag (tagId), triar (candidatos + criterio, prioridade e prazoDiasUteis opcionais; spec 055-L1), mandar_para_sprint_atual (pastaId, spec 055-J). Ação de conversa em regra de tarefa, e o contrário, é 422"
       properties:
         tipo: { $ref: "#/components/schemas/TipoAcaoAutomacao" }
         texto: { type: string, maxLength: 2000, description: "mandar_mensagem: dentro da janela de 24 h, aceita {{nome}} e {{primeiro_nome}}; comentar: o comentário, que sai como \"(Automação: <regra>) texto\"" }
@@ -744,6 +744,9 @@ components:
         prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
         listaId: { type: string, format: uuid, description: "mover_lista: o status fica se vale no destino, senão o primeiro do mesmo grupo" }
         tagId: { type: string, format: uuid, description: "por_tag e tirar_tag: tag do espaço da tarefa" }
+        candidatos: { type: array, minItems: 1, maxItems: 20, uniqueItems: true, items: { type: string, format: uuid }, description: "triar: pessoas da equipe entre as quais o responsável é escolhido; quem saiu da equipe é ignorado" }
+        criterio: { type: string, enum: [menos_carga, rodizio], description: "triar: menos_carga escolhe quem tem menos tarefas abertas (empate, o primeiro da lista); rodizio, o próximo depois do último escolhido pela regra" }
+        prazoDiasUteis: { type: integer, minimum: 1, maximum: 60, description: "triar: sem prazo, põe hoje mais N dias úteis (sem fim de semana nem feriado nacional)" }
         pastaId: { type: string, format: uuid, description: "mandar_para_sprint_atual: a pasta de sprints; põe a tarefa como lista principal na sprint atual, sem atual a ação é pulada com sem_sprint_atual" }
     CatalogoAutomacao:
       type: object
@@ -789,8 +792,8 @@ components:
         nome: { type: string, description: "a propriedade em AcaoAutomacao (texto, statusId, usuarioIds…)" }
         tipo:
           type: string
-          enum: [texto, status, pessoas, prioridade, lista, tag, modo, template, etiquetas, destino]
-          description: "o seletor do campo; template, etiquetas e destino são os da regra de conversa"
+          enum: [texto, status, pessoas, prioridade, lista, tag, modo, template, etiquetas, destino, criterio, numero]
+          description: "o seletor do campo; template, etiquetas e destino são os da regra de conversa; criterio é menos_carga ou rodizio; numero é inteiro (prazoDiasUteis, 1 a 60)"
         obrigatorio: { type: boolean }
     FonteCatalogoAutomacao:
       type: object

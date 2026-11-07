@@ -40,6 +40,8 @@ var definicoes = []Definicao{
 	{MoverLista, "Mover para outra lista", gatilho.AlvoTarefa, []Campo{{"listaId", "lista", true}}},
 	{PorTag, "Pôr tag", gatilho.AlvoTarefa, []Campo{{"tagId", "tag", true}}},
 	{TirarTag, "Tirar tag", gatilho.AlvoTarefa, []Campo{{"tagId", "tag", true}}},
+	{Triar, "Triar", gatilho.AlvoTarefa, []Campo{{"candidatos", "pessoas", true}, {"criterio", "criterio", true},
+		{"prioridade", "prioridade", false}, {"prazoDiasUteis", "numero", false}}},
 	{MandarParaSprintAtual, "Mandar para a sprint atual", gatilho.AlvoTarefa, []Campo{{"pastaId", "lista", true}}},
 }
 

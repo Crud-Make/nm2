@@ -27,6 +27,7 @@ const (
 	MotivoListaSumiu           = "lista_sumiu"
 	MotivoTagForaDoEspaco      = "tag_fora_do_espaco"
 	MotivoTarefaRecusou        = "tarefa_recusou"
+	MotivoSemCandidato         = "sem_candidato"
 	MotivoSemSprintAtual       = "sem_sprint_atual"
 )
 
@@ -56,6 +57,7 @@ var frases = map[string]string{
 	MotivoListaSumiu:           "A lista escolhida foi apagada",
 	MotivoTagForaDoEspaco:      "A tag escolhida não é do espaço da tarefa",
 	MotivoTarefaRecusou:        "A tarefa não aceitou a mudança pelas regras do ClickNM",
+	MotivoSemCandidato:         "Nenhuma das pessoas da triagem está ativa na equipe",
 	MotivoSemSprintAtual:       "A pasta de sprints não tem sprint atual",
 }
 

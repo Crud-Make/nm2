@@ -1544,3 +1544,52 @@ automações e tempo valem nela sem nada novo. Os cards de burndown e velocidade
 - a ação de automação;
 - tenant B 404;
 - migration Up/Down/Up.
+
+## 055-L1 — agente do ClickNM sem IA, fixado
+
+**Decisão do Thiago (07/11/2026):** "L sem IA hoje". Entram agora só os itens que não dependem do agente interno da
+equipe, que ainda não tem spec: a cobrança (66) e a triagem por regra escrita (64, a parte "com regra, aplica").
+Ficam para a spec do agente interno:
+- a triagem que **propõe** com IA;
+- o resumo e o relatório (65);
+- criar pela conversa (67);
+- a ação "acionar o agente" (68).
+
+Todas as rotas seguem `x-agente: nao` pela decisão de 05/11.
+
+**Cobrança (item 66).** O job diário da 045 (`tarefa.cobrar`, 8 h) passa a valer direito para as tarefas do ClickNM:
+- não cobra tarefa apagada (lixeira), arquivada, nem de status do grupo `fechado`;
+- avisa **todos os responsáveis** da tarefa (`tarefas_responsaveis`), não só o principal, com uma cobrança por pessoa
+  por tarefa por dia;
+- a escalada ao admin em 24 h segue igual;
+- a tarefa da 045 sem status do ClickNM continua como antes.
+
+**Triagem por regra (item 64).** Nova ação de automação `triar` (alvo tarefa, no padrão da E2):
+- config: `candidatos` (pessoas, 1 a 20), `criterio` (`menos_carga` ou `rodizio`), `prioridade` (opcional) e
+  `prazoDiasUteis` (opcional, 1 a 60);
+- **só preenche o que está vazio:** sem responsável, escolhe pelo critério; sem prioridade, põe a da config; sem
+  prazo, põe hoje + N dias úteis (fim de semana e feriado nacional, `plataforma/calendario`);
+- **`menos_carga`:** o candidato ativo com menos tarefas abertas atribuídas; no empate, o primeiro da lista;
+- **`rodizio`:** o próximo depois do último que recebeu por essa regra, guardado na execução anterior da mesma regra
+  (sem tabela nova; se precisar, um campo no `escopo` não serve, então guarde na própria execução);
+- tudo com `fonte=automacao` e a trava de laço da E0;
+- candidato fora da equipe é ignorado; sem candidato válido, a ação fica `pulada` com `sem_candidato`;
+- o uso típico é a regra "tarefa criada → triar", que já se monta no construtor da E3.
+
+**Testes:**
+- cobrança não cobra apagada, arquivada ou fechada, e avisa cada responsável uma vez por dia;
+- triar com `menos_carga` e com `rodizio`, sem mexer no que já está preenchido;
+- prazo em dias úteis;
+- `sem_candidato`;
+- a tarefa criada pelo formulário (fonte `formulario`) é triada pela regra;
+- catálogo golden atualizado.
+
+**Decisões da implementação (07/11/2026, menor caminho certo):**
+- O aviso da Central é do escritório e único por tarefa aberta (`uq_avisos_aberto`), sem destinatário. A cobrança segue
+  com a marca `cobrada_em` por tarefa e o aviso nomeia todos os responsáveis ("Responsáveis: A, B."), o que dá uma
+  cobrança por pessoa por tarefa por dia sem marca nova. A tarefa apagada já não existe (o apagar é `DELETE`).
+- A prioridade é `NOT NULL DEFAULT 'media'`: o `triar` trata `media` como "sem prioridade" só sem linha `prioridade` no
+  `tarefas_historico`; a média escolhida ao criar (o corpo mandou `prioridade`, ou a pergunta de destino `prioridade` do
+  formulário foi respondida) grava essa linha, e não é trocada. `prazoDiasUteis` 0 é 422.
+- O prazo do `triar` vai sem hora (`prazoComHora = false`), às 23:59 de São Paulo do dia útil.
+- O rodízio guarda o escolhido em `escolhidoId` na ação gravada da execução (`execucoes_automacao.acoes`).

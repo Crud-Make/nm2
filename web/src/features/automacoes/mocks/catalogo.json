@@ -472,6 +472,33 @@
       ]
     },
     {
+      "tipo": "triar",
+      "rotulo": "Triar",
+      "alvo": "tarefa",
+      "campos": [
+        {
+          "nome": "candidatos",
+          "tipo": "pessoas",
+          "obrigatorio": true
+        },
+        {
+          "nome": "criterio",
+          "tipo": "criterio",
+          "obrigatorio": true
+        },
+        {
+          "nome": "prioridade",
+          "tipo": "prioridade",
+          "obrigatorio": false
+        },
+        {
+          "nome": "prazoDiasUteis",
+          "tipo": "numero",
+          "obrigatorio": false
+        }
+      ]
+    },
+    {
       "tipo": "mandar_para_sprint_atual",
       "rotulo": "Mandar para a sprint atual",
       "alvo": "tarefa",
