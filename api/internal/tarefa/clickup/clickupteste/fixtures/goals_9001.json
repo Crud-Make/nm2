@@ -1,0 +1,5 @@
+{"goals":[
+ {"id":"g1","pretty_id":"1","name":"Faturamento 2026","team_id":"9001","creator":101,"owner":null,"color":"#32A852","date_created":"1730000000000","start_date":null,"due_date":"1798718400000","description":"Metas do ano","private":false,"archived":false,"multiple_owners":true,"folder_id":null,"pinned":false,"owners":[],"key_result_count":5,"members":[],"group_members":[],"percent_completed":0.4}],
+ "folders":[
+ {"id":"gf1","name":"Operação","team_id":"9001","private":false,"date_created":"1730000000000","creator":101,"goal_count":1,"members":[],
+  "goals":[{"id":"g2","pretty_id":"2","name":"Reduzir prazo de resposta","team_id":"9001","creator":101,"owner":null,"color":"#4466ff","date_created":"1730000000000","start_date":null,"due_date":null,"description":"","private":true,"archived":false,"multiple_owners":true,"folder_id":"gf1","folder_access":true,"pinned":false,"owners":[],"key_result_count":3,"members":[],"group_members":[],"percent_completed":0.5}]}]}

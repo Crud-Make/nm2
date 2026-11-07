@@ -5,6 +5,18 @@ import (
 	"strings"
 )
 
+// fixtureOuMeta acrescenta ao fixture as rotas de goals: /team/{id}/goal e /goal/{id}.
+func fixtureOuMeta(caminho, pagina string) (nome, vazio string) {
+	partes := strings.Split(strings.Trim(caminho, "/"), "/")
+	switch {
+	case len(partes) == 2 && partes[0] == "goal":
+		return "goal_" + partes[1] + ".json", ""
+	case len(partes) == 3 && partes[0] == "team" && partes[2] == "goal":
+		return "goals_" + partes[1] + ".json", `{"goals":[],"folders":[]}`
+	}
+	return fixture(caminho, pagina)
+}
+
 // fixture traduz o caminho da API no arquivo de fixture e no corpo vazio usado quando ele não existe.
 func fixture(caminho, pagina string) (nome, vazio string) {
 	partes := strings.Split(strings.Trim(caminho, "/"), "/")

@@ -59,6 +59,7 @@ func NovoImportadorClickUp(b Transacional, arq Arquivos, c *cifra.Cifra, cliente
 		{nome: faseLigacoes, rodar: importarLigacoes},
 		{nome: faseComentarios, rodar: importarComentarios},
 		{nome: faseTempo, rodar: importarTempo},
+		{nome: faseMetas, rodar: importarMetas},
 	}}
 }
 

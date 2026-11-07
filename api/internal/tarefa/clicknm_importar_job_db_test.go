@@ -28,12 +28,14 @@ import (
 
 // Spec 055-K, fases estrutura e campos: o job contra o ClickUp falso e o Postgres.
 
-// transporteContado conta os caminhos pedidos e responde 503 no pedido de número falharNo (1 = o primeiro).
+// transporteContado conta os caminhos pedidos, responde 503 no pedido de número falharNo (1 = o primeiro) e 403 a
+// todo caminho terminado em falharEm.
 type transporteContado struct {
 	base     http.RoundTripper
 	mu       sync.Mutex
 	caminhos []string
 	falharNo int
+	falharEm string
 }
 
 func (tc *transporteContado) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -43,6 +45,9 @@ func (tc *transporteContado) RoundTrip(r *http.Request) (*http.Response, error) 
 	tc.mu.Unlock()
 	if n == tc.falharNo {
 		return &http.Response{StatusCode: http.StatusServiceUnavailable, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`)), Request: r}, nil
+	}
+	if tc.falharEm != "" && strings.HasSuffix(r.URL.Path, tc.falharEm) {
+		return &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"err":"no access","ECODE":"GOAL_001"}`)), Request: r}, nil
 	}
 	return tc.base.RoundTrip(r)
 }
