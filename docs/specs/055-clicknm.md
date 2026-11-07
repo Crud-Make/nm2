@@ -1422,3 +1422,54 @@ rotas de visualização que já existem):
 - o modelo simples nasce;
 - resumo: cache, 429, 503 sem IA (`iateste`) e o que é mandado à IA;
 - tela: grade, filtro global, card com erro e gráficos com `<title>`.
+
+## 055-D2 — Calendário, Gantt e Tabela, fixados
+
+Itens 32 a 34, depois da importação. As três são visualizações salvas da 055-D, presas ao nó e com as mesmas opções
+(privada, protegida, fixada, padrão e link), o mesmo filtro (decisão 025) e a mesma consulta, com dois acréscimos.
+
+**Banco** (migration `0146_clicknm_visualizacoes_d2.sql`): `visualizacoes.tipo` aceita `calendario`, `gantt` e
+`tabela` (CHECK novo com NOT VALID e VALIDATE; o Down apaga essas visualizações antes de voltar o CHECK). A config
+ganha os campos opcionais:
+- `datas: {inicio: "inicio", fim: "prazo"}`, que hoje são fixos e ficam para crescer;
+- `escala` (dia, semana ou mês), no Calendário e no Gantt;
+- `calculos` na Tabela: `{colunaId: soma|media|contagem}`.
+
+**Consulta** (`POST /v1/clicknm/consulta-tarefas`, só acréscimos compatíveis):
+- **`periodo` opcional** `{de, ate}` (date), na entrada.
+  - Traz as tarefas cujo intervalo início–prazo toca o período.
+  - Quem só tem uma das datas entra por ela.
+  - Com `periodo`, o agrupamento é ignorado e a resposta vem num grupo só, até 500 tarefas.
+- **`TarefaNaLista` ganha campos opcionais:** `estimativaMin`, `pontos`, `criadaEm`, `atualizadaEm` (pendência da D) e
+  `bloqueadaPor[]` (ids das tarefas de que ela depende, só as visíveis), este último só quando a consulta pede `comDependencias`.
+- **Cálculo por coluna da Tabela:** usa a `consulta-card` da 055-I (card `calculo` ou `contador` com o mesmo filtro),
+  para valer sobre todas as tarefas e não só a página.
+
+**Front:**
+- **Calendário:**
+  - mês, semana e dia;
+  - a tarefa aparece no prazo; com início, aparece como faixa de vários dias;
+  - arrastar muda as datas pelo `PATCH` da tarefa (prazo, e início junto se houver, mantendo a duração);
+  - clicar abre o painel da tarefa;
+  - "sem data" fica numa lista ao lado.
+- **Gantt:**
+  - uma linha por tarefa com a barra do início ao prazo; com uma data só, aparece como marco;
+  - escala dia, semana ou mês, com a linha de hoje;
+  - fim de semana e feriado nacional sombreados (`plataforma/calendario`, exposto ao front pela lista de feriados do
+    ano, se já houver rota; senão, só o fim de semana, e o feriado vira pendência);
+  - setas de dependência (`bloqueadaPor`);
+  - arrastar a barra muda as datas e puxar a ponta muda o prazo.
+- **Tabela:**
+  - planilha com numeração e as colunas da Lista;
+  - edição na linha: nome, status, responsável, prioridade, prazo e campos personalizados, pelas rotas que já existem;
+  - rodapé com soma, média ou contagem por coluna;
+  - teclado: setas e Enter.
+- O tipo novo entra na escolha de "+ Visualização".
+
+**Testes:**
+- `periodo` (intervalo que toca, só prazo, só início, sem data fica fora) e tenant/privado na base fixa;
+- `bloqueadaPor` não mostra tarefa invisível;
+- vitest:
+  - arrastar no calendário manda o `PATCH` certo;
+  - Gantt com marco e seta;
+  - Tabela edita na linha e mostra o rodapé.
