@@ -5,6 +5,7 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { A_FAZER, ANDAMENTO, ESPACO, LISTA, PASTA, TAREFA, espaco, tarefa } from "../teste/dados";
+import { semTempo } from "../teste/tempo";
 import { apoio, consulta, grupo, visualizacoes } from "../teste/visualizacao";
 import { TelaDoClickNM } from "./tela-do-clicknm";
 
@@ -17,7 +18,7 @@ function montar(
   handlers: RequestHandler[],
   extra?: { listaId?: string; podeConfigurar?: boolean },
 ) {
-  servidor.use(...handlers);
+  servidor.use(...handlers, ...semTempo);
   const aoAbrirTarefa = vi.fn();
   const aoAbrir = vi.fn();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -32,6 +33,7 @@ function montar(
         aoAbrir={aoAbrir}
         aoTrocarVis={vi.fn()}
         aoAbrirTarefa={aoAbrirTarefa}
+        aoIrParaTarefa={vi.fn()}
       />
     </QueryClientProvider>,
   );

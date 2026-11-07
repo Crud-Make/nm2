@@ -18,6 +18,7 @@ import {
   ficha,
   tarefa,
 } from "../../teste/dados";
+import { semTempo } from "../../teste/tempo";
 import { PainelDaTarefa } from "./painel-da-tarefa";
 
 const servidor = setupServer();
@@ -26,6 +27,10 @@ afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
 
 const base = [
+  ...semTempo,
+  http.get("*/v1/eu", () =>
+    HttpResponse.json({ id: PESSOA, nome: "Pessoa exemplo", papel: "atendente" }),
+  ),
   http.get("*/v1/clicknm/arvore", () => HttpResponse.json({ espacos: [espaco()] })),
   http.get("*/v1/usuarios", () =>
     HttpResponse.json({ itens: [{ id: PESSOA, nome: "Pessoa exemplo", papel: "atendente" }] }),

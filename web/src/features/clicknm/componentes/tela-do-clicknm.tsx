@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useArvore } from "../api/arvore";
+import type { FiltroDaFolha } from "../api/tempo";
 import type { Espaco } from "../api/tipos";
 import { chaveDaAcao, type Acao } from "./acoes";
 import { BarraDaArvore } from "./barra-da-arvore";
@@ -15,6 +16,8 @@ import { FormularioDoNo } from "./formulario-do-no";
 import { ImportarDoClickUp } from "./importar/importar-do-clickup";
 import { NoAberto, type Aberto } from "./no-aberto";
 import { PainelDaTarefa } from "./painel/painel-da-tarefa";
+import { FaixaDoCronometro } from "./tempo/faixa-do-cronometro";
+import { FolhaDeHoras } from "./tempo/folha-de-horas";
 
 interface Props {
   aberto: Aberto | undefined;
@@ -28,6 +31,15 @@ interface Props {
   aoAbrirTarefa: (id: string | undefined) => void;
   // a tela de importação mora na rota /clicknm/importar (o link do aviso importacao_falhou)
   importacao?: { aberta: boolean; aoAbrir: () => void; aoFechar: () => void };
+  // a Folha de horas mora na rota /clicknm/folha (055-G)
+  folha?: {
+    aberta: boolean;
+    filtro: FiltroDaFolha;
+    aoAbrir: () => void;
+    aoMudar: (filtro: FiltroDaFolha) => void;
+  };
+  // abre uma tarefa de qualquer lista: a da faixa do cronômetro e as da folha
+  aoIrParaTarefa: (id: string) => void;
 }
 
 function CarregandoArvore() {
@@ -51,6 +63,15 @@ function aoImportarDe(p: Props, fecharAcao: () => void) {
   };
 }
 
+function aoAbrirFolhaDe(p: Props, fecharAcao: () => void) {
+  const { folha } = p;
+  if (folha === undefined) return undefined;
+  return () => {
+    fecharAcao();
+    folha.aoAbrir();
+  };
+}
+
 export function TelaDoClickNM(p: Props) {
   const arvore = useArvore();
   const [acao, setAcao] = useState<Acao>();
@@ -68,20 +89,25 @@ export function TelaDoClickNM(p: Props) {
     p.aoAbrir(aberto);
   };
   return (
-    <div className="flex h-full min-h-0 gap-4 p-4">
-      <aside className="w-64 shrink-0 overflow-y-auto border-r pr-3">
-        <BarraDaArvore
-          {...p}
-          espacos={arvore.data}
-          aoAbrir={abrir}
-          aoAgir={setAcao}
-          aoImportar={aoImportarDe(p, () => setAcao(undefined))}
-        />
-      </aside>
-      <main className="min-w-0 flex-1 overflow-y-auto">
-        <Principal {...p} espacos={arvore.data} acao={acao} aoAgir={setAcao} />
-      </main>
-      <Painel {...p} />
+    <div className="flex h-full min-h-0 flex-col">
+      <FaixaDoCronometro aoAbrirTarefa={p.aoIrParaTarefa} />
+      <div className="flex min-h-0 flex-1 gap-4 p-4">
+        <aside className="w-64 shrink-0 overflow-y-auto border-r pr-3">
+          <BarraDaArvore
+            {...p}
+            espacos={arvore.data}
+            aoAbrir={abrir}
+            aoAgir={setAcao}
+            aoImportar={aoImportarDe(p, () => setAcao(undefined))}
+            folhaAberta={p.folha?.aberta === true && acao === undefined}
+            aoAbrirFolha={aoAbrirFolhaDe(p, () => setAcao(undefined))}
+          />
+        </aside>
+        <main className="min-w-0 flex-1 overflow-y-auto">
+          <Principal {...p} espacos={arvore.data} acao={acao} aoAgir={setAcao} />
+        </main>
+        <Painel {...p} />
+      </div>
     </div>
   );
 }
@@ -117,6 +143,15 @@ function Principal(
   }
   if (p.podeConfigurar && p.importacao?.aberta === true) {
     return <ImportarDoClickUp aoFechar={p.importacao.aoFechar} />;
+  }
+  if (p.folha?.aberta === true) {
+    return (
+      <FolhaDeHoras
+        filtro={p.folha.filtro}
+        aoMudar={p.folha.aoMudar}
+        aoAbrirTarefa={p.aoIrParaTarefa}
+      />
+    );
   }
   return <NoAberto {...p} aoAgir={p.aoAgir} />;
 }

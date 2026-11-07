@@ -19,6 +19,19 @@ function lerBusca(busca: Record<string, unknown>): Busca {
   return lida;
 }
 
+// a Folha de horas (055-G): ?semana= (qualquer dia da semana) e ?usuarioId= (só o gestor escolhe)
+interface BuscaDaFolha {
+  semana?: string;
+  usuarioId?: string;
+}
+
+function lerBuscaDaFolha(busca: Record<string, unknown>): BuscaDaFolha {
+  const lida: BuscaDaFolha = {};
+  if (typeof busca.semana === "string") lida.semana = busca.semana;
+  if (typeof busca.usuarioId === "string") lida.usuarioId = busca.usuarioId;
+  return lida;
+}
+
 const CAMINHO = { lista: "listas", espaco: "espacos", pasta: "pastas" } as const;
 
 function caminhoDe(aberto: Aberto) {
@@ -46,12 +59,36 @@ interface RotaProps {
   aberto: Aberto | undefined;
   busca: Busca;
   importando?: boolean;
+  // a rota /clicknm/folha passa a busca dela; as outras, nada
+  folha?: BuscaDaFolha;
 }
 
-function RotaDoClickNM({ aberto, busca, importando = false }: RotaProps) {
+// a tarefa da faixa do cronômetro ou da folha abre no painel do nó aberto; sem nó, pela rota da tarefa
+function useIrParaTarefa(aberto: Aberto | undefined, busca: Busca) {
+  const irPara = useIrPara();
+  const navegar = useNavigate();
+  return (id: string) => {
+    if (aberto !== undefined) return irPara(aberto, { ...busca, tarefa: id });
+    void navegar({ to: "/clicknm/tarefas/$tarefaId", params: { tarefaId: id } });
+  };
+}
+
+function useFolha(filtro: BuscaDaFolha | undefined) {
+  const navegar = useNavigate();
+  return {
+    aberta: filtro !== undefined,
+    filtro: filtro ?? {},
+    aoAbrir: () => void navegar({ to: "/clicknm/folha" }),
+    aoMudar: (search: BuscaDaFolha) => void navegar({ to: "/clicknm/folha", search }),
+  };
+}
+
+function RotaDoClickNM({ aberto, busca, importando = false, folha }: RotaProps) {
   const irPara = useIrPara();
   const navegar = useNavigate();
   const { usuario } = autenticada.useRouteContext();
+  const irParaTarefa = useIrParaTarefa(aberto, busca);
+  const daFolha = useFolha(folha);
   return (
     <TelaDoClickNM
       aberto={aberto}
@@ -63,6 +100,8 @@ function RotaDoClickNM({ aberto, busca, importando = false }: RotaProps) {
         aoAbrir: () => void navegar({ to: "/clicknm/importar" }),
         aoFechar: () => void navegar({ to: "/clicknm" }),
       }}
+      folha={daFolha}
+      aoIrParaTarefa={irParaTarefa}
       linkDe={(no, vis) => `${window.location.origin}${caminhoDe(no)}?vis=${vis}`}
       aoAbrir={(no, vis) => irPara(no, vis === undefined ? {} : { vis })}
       aoTrocarVis={(vis) =>
@@ -87,6 +126,15 @@ const importarDoClicknm = createRoute({
   getParentRoute: () => autenticada,
   path: "/clicknm/importar",
   component: () => <RotaDoClickNM aberto={undefined} busca={{}} importando />,
+});
+
+const folhaDoClicknm = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/clicknm/folha",
+  validateSearch: lerBuscaDaFolha,
+  component: function RotaDaFolha() {
+    return <RotaDoClickNM aberto={undefined} busca={{}} folha={folhaDoClicknm.useSearch()} />;
+  },
 });
 
 const listaDoClicknm = createRoute({
@@ -161,6 +209,7 @@ const tarefaDoClicknm = createRoute({
 export const rotasDoClickNM = [
   clicknm,
   importarDoClicknm,
+  folhaDoClicknm,
   listaDoClicknm,
   espacoDoClicknm,
   pastaDoClicknm,
