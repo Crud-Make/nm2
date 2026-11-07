@@ -2,8 +2,8 @@
 -- tarefa. Sem alvo_id e sem backfill: o id do alvo é conversa_id ou tarefa_id, conforme alvo_tipo (o default cobre as
 -- linhas de hoje, todas de conversa). escopo: só da regra de tarefa (nó, tarefas/subtarefas e fontes); conversa
 -- grava '{}'. fonte: quem causou o fato da execução; o motor de conversa grava o default.
--- Os CHECKs e a FK entram NOT VALID e são validados em seguida, sem o lock exclusivo durante a varredura
--- (sql-altertable.md:162 e :180), como na 0135.
+-- Os CHECKs e a FK entram NOT VALID e são validados em seguida, como na 0135; a migration roda numa
+-- transação só, então o ADD COLUMN segura o lock da tabela até o commit (tabelas pequenas).
 
 -- +goose Up
 ALTER TABLE regras_automacao

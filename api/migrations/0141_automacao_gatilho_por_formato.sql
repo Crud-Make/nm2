@@ -1,7 +1,7 @@
 -- Spec 055-E0 ("contrato e dados fixados"). Dono: automacao. Qual gatilho existe passa a ser decidido em Go
 -- (gatilho.Valido); o banco só garante o formato (entidade.fato, minúsculas e sublinhado, até 60). O nome do CHECK é
--- o que a 0051 criou inline. NOT VALID e validado em seguida, sem o lock exclusivo durante a varredura
--- (sql-altertable.md:162 e :180).
+-- o que a 0051 criou inline. NOT VALID e validado em seguida, no padrão da 0135; a
+-- migration roda numa transação só, então o lock da tabela vai até o commit (tabela pequena).
 
 -- +goose Up
 ALTER TABLE regras_automacao
