@@ -1300,3 +1300,57 @@ fecha o item "o catálogo vem do Go": um gatilho, condição ou ação nova apar
   ação `mudar_status`, e o corpo enviado confere com o contrato;
 - abrir uma regra de conversa existente e salvar sem mudar manda o mesmo corpo;
 - Atividade com execução de tarefa.
+
+## 055-H — metas, contrato e dados fixados
+
+Itens 52 a 54. Pelo A DEFINIR 3 (aprovado), as metas do ClickNM ficam **separadas** das `metas_financeiras` da 0117.
+
+**Banco** (migration `0144_clicknm_metas.sql`):
+- `metas_pastas`: `id`, `tenant_id`, `nome` (1–80), `ordem`, `criado_em`.
+- `metas`:
+  - `id`, `tenant_id`, `numero` (sequencial por tenant, `UNIQUE (tenant_id, numero)`, vindo de um contador por tenant com trava, sem `max()+1`), `pasta_id` (nulo = sem pasta);
+  - `nome` (1–120), `descricao` (até 2000), `cor`, `prazo` (date), `privada` (bool);
+  - `criado_por`, `criado_em`, `atualizado_em`, `arquivada_em`.
+- `metas_donos (tenant_id, meta_id, usuario_id)`. Uma meta privada só é vista pelos donos, por quem criou e pelo admin.
+- `metas_alvos`:
+  - `id`, `tenant_id`, `meta_id`, `nome` (1–120), `tipo` (`numero`, `sim_nao`, `moeda`, `tarefas`) e `ordem`;
+  - **número e moeda:** `inicio`, `alvo` e `atual` (numeric), `unidade` (até 20; na moeda, o código ISO, padrão BRL);
+  - **sim/não:** `feito` (bool);
+  - **tarefas:** `lista_id` (todas as tarefas da lista) **ou** uma lista de tarefas em `metas_alvos_tarefas`. O CHECK garante uma forma só por tipo.
+- `importacoes_mapa.tipo` aceita `meta` e `meta_alvo`.
+
+**Progresso** (calculado na leitura; o alvo Tarefas "atualiza sozinho" porque é contado na hora):
+- **número e moeda:** `(atual − inicio) / (alvo − inicio)`, preso entre 0 e 1, e vale para alvo menor que o início (meta de reduzir);
+- **sim/não:** 0 ou 1;
+- **tarefas:** as concluídas sobre o total, contando só as que a pessoa vê; a tarefa arquivada não conta;
+- **meta:** a média dos alvos; sem alvo, 0.
+
+**Rotas** (`x-tenant: sessao`). A equipe lê e cria. Editar e apagar fica com os donos, quem criou, o gestor e o admin:
+- pastas: `GET` e `POST /v1/clicknm/metas/pastas`; `PATCH` e `DELETE /v1/clicknm/metas/pastas/{id}` (apagar a pasta solta as metas);
+- metas: `GET` e `POST /v1/clicknm/metas` (filtro por pasta e por arquivada); `GET`, `PATCH` e `DELETE /v1/clicknm/metas/{id}`;
+- alvos: `POST /v1/clicknm/metas/{id}/alvos`; `PATCH` e `DELETE /v1/clicknm/metas/alvos/{id}`;
+- `POST /v1/clicknm/metas/alvos/{id}/atualizar` para número, moeda e sim/não: grava `atual` ou `feito`, com uma nota opcional, no histórico do alvo `metas_alvos_historico`.
+
+**Importação do ClickUp** (fase nova `metas`, depois de `tempo`):
+- lê os goals e as pastas de goals, com os alvos;
+- `key_results` do tipo `number`, `currency` e `boolean` vão direto;
+- `automatic` (tarefas) e `list` viram o alvo Tarefas, com as tarefas ou a lista pelo mapa;
+- os donos entram pelo e-mail;
+- é idempotente pelo mapa;
+- `metas` sai do `aindaNaoImportado`.
+
+**Front:**
+- item "Metas" na barra da árvore do ClickNM;
+- tela com as pastas à esquerda e as metas em cartões com barra de progresso, número, prazo e donos;
+- a meta aberta mostra os alvos com o progresso, um botão para atualizar o alvo manual e o histórico;
+- formulários de meta e de alvo;
+- estados de carregando, vazio e erro.
+
+**Testes:**
+- progresso de cada tipo, inclusive a meta de reduzir;
+- o alvo Tarefas muda ao concluir uma tarefa;
+- a privada só para os donos;
+- tenant B 404;
+- número sequencial concorrente sem repetir;
+- importação idempotente;
+- migration Up/Down/Up.
