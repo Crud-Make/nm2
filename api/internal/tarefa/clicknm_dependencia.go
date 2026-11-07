@@ -95,10 +95,10 @@ func historicoDaDependencia(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 	if err != nil {
 		return err
 	}
-	if err := gravarHistorico(ctx, tx, quem.TenantID, dep.Espera, quem.UsuarioID, fonteDe(quem), mudancaDaLigacao(campoEsperaPor, esperaPor, ligar)); err != nil {
+	if err := gravarHistorico(ctx, tx, quem.TenantID, dep.Espera, quem.UsuarioID, fonteDe(ctx, quem), mudancaDaLigacao(campoEsperaPor, esperaPor, ligar)); err != nil {
 		return err
 	}
-	return gravarHistorico(ctx, tx, quem.TenantID, dep.EsperaPor, quem.UsuarioID, fonteDe(quem), mudancaDaLigacao(campoBloqueia, espera, ligar))
+	return gravarHistorico(ctx, tx, quem.TenantID, dep.EsperaPor, quem.UsuarioID, fonteDe(ctx, quem), mudancaDaLigacao(campoBloqueia, espera, ligar))
 }
 
 func mudancaDaLigacao(campo string, ref refTarefa, ligar bool) Mudanca {

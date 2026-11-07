@@ -190,7 +190,7 @@ func conferirDestino(ctx context.Context, q *db.Queries, quem sessao.Identidade,
 
 // publicarLugar publica status_mudou, movida (se trocou de lista) e concluida (se entrou no fechado), na transação.
 func publicarLugar(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, atual db.TravarLugarTarefaRow, novo db.GravarLugarTarefaRow) error {
-	instante, fonte := time.Now().UTC().Format(time.RFC3339Nano), fonteDe(quem)
+	instante, fonte := time.Now().UTC().Format(time.RFC3339Nano), fonteDe(ctx, quem)
 	id := novo.ID.String()
 	evs := []eventos.Evento{}
 	if atual.StatusID != novo.StatusID {

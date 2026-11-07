@@ -92,7 +92,7 @@ func limparOpcoes(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, campo 
 		return nil
 	}
 	linhas, err := db.New(tx).LimparOpcoesRemovidas(ctx, db.LimparOpcoesRemovidasParams{
-		Opcoes: saiu, TenantID: quem.TenantID, CampoID: campo, AutorID: quem.UsuarioID, Fonte: string(fonteDe(quem)),
+		Opcoes: saiu, TenantID: quem.TenantID, CampoID: campo, AutorID: quem.UsuarioID, Fonte: string(fonteDe(ctx, quem)),
 	})
 	if err != nil {
 		return fmt.Errorf("limpar opções removidas: %w", err)
@@ -103,7 +103,7 @@ func limparOpcoes(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, campo 
 	for _, l := range linhas {
 		id := l.TarefaID.String()
 		lote = append(lote, eventos.Lancamento{TenantID: quem.TenantID, Evento: eventos.Evento{Nome: EventoAtualizada,
-			Chave: id + "|atualizada|" + agora, Dados: dadosDoFato(l.TarefaID, fonteDe(quem)), Extra: []string{nome}}})
+			Chave: id + "|atualizada|" + agora, Dados: dadosDoFato(l.TarefaID, fonteDe(ctx, quem)), Extra: []string{nome}}})
 	}
 	if err := eventos.PublicarLote(ctx, tx, lote); err != nil {
 		return fmt.Errorf("publicar tarefas atualizadas: %w", err)

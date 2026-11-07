@@ -92,3 +92,21 @@ func NoExiste(ctx context.Context, b Banco, tenantID pgtype.UUID, noTipo string,
 	}
 	return existe, nil
 }
+
+// CadastroExiste diz se o status, a lista ou a tag (tipo status|lista|tag) é deste tenant, para validar a ação da regra.
+func CadastroExiste(ctx context.Context, b Banco, tenantID pgtype.UUID, tipo string, id pgtype.UUID) (bool, error) {
+	existe, err := db.New(b).CadastroDoTenantExiste(ctx, db.CadastroDoTenantExisteParams{Tipo: tipo, TenantID: tenantID, ID: id})
+	if err != nil {
+		return false, fmt.Errorf("conferir %s da ação: %w", tipo, err)
+	}
+	return existe, nil
+}
+
+// ForaDaEquipe devolve os ids que não são de pessoa ativa do tenant.
+func ForaDaEquipe(ctx context.Context, b Banco, tenantID pgtype.UUID, ids []pgtype.UUID) ([]pgtype.UUID, error) {
+	fora, err := db.New(b).ForaDaEquipe(ctx, db.ForaDaEquipeParams{Ids: ids, TenantID: tenantID})
+	if err != nil {
+		return nil, fmt.Errorf("conferir equipe: %w", err)
+	}
+	return fora, nil
+}

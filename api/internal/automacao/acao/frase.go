@@ -21,6 +21,12 @@ const (
 	MotivoTipoDesconhecido     = "tipo_desconhecido"
 	MotivoSoDeConversa         = "acao_so_de_conversa"
 	MotivoSoDeTarefa           = "acao_so_de_tarefa"
+	MotivoSemTarefa            = "sem_tarefa"
+	MotivoStatusForaDaLista    = "status_fora_da_lista"
+	MotivoForaDaEquipe         = "fora_da_equipe"
+	MotivoListaSumiu           = "lista_sumiu"
+	MotivoTagForaDoEspaco      = "tag_fora_do_espaco"
+	MotivoTarefaRecusou        = "tarefa_recusou"
 )
 
 var frases = map[string]string{
@@ -43,6 +49,12 @@ var frases = map[string]string{
 	MotivoTipoDesconhecido:     "Ação desconhecida",
 	MotivoSoDeConversa:         "A ação é de conversa e a regra age sobre uma tarefa",
 	MotivoSoDeTarefa:           "A ação é de tarefa e a regra age sobre uma conversa",
+	MotivoSemTarefa:            "A tarefa não existe mais",
+	MotivoStatusForaDaLista:    "O status escolhido não vale na lista da tarefa",
+	MotivoForaDaEquipe:         "A pessoa escolhida não está mais na equipe",
+	MotivoListaSumiu:           "A lista escolhida foi apagada",
+	MotivoTagForaDoEspaco:      "A tag escolhida não é do espaço da tarefa",
+	MotivoTarefaRecusou:        "A tarefa não aceitou a mudança pelas regras do ClickNM",
 }
 
 // Frase traduz o motivo para a tela da Atividade; motivo sem frase volta como veio (o teste não deixa existir).

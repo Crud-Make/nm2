@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
@@ -30,9 +31,13 @@ type Mudanca struct {
 	Depois any
 }
 
-// fonteDe separa a pessoa do agente (identidadeDoAgente não tem usuário).
-func fonteDe(quem sessao.Identidade) Fonte {
-	if !quem.UsuarioID.Valid {
+// fonteDe separa a ação de regra (marca do contexto, spec 055-E2), o agente (identidadeDoAgente não tem usuário) e a
+// pessoa.
+func fonteDe(ctx context.Context, quem sessao.Identidade) Fonte {
+	switch {
+	case eventos.CausadoPorRegra(ctx):
+		return FonteAutomacao
+	case !quem.UsuarioID.Valid:
 		return FonteAgente
 	}
 	return FontePessoa

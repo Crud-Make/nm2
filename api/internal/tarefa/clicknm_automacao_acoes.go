@@ -1,0 +1,179 @@
+package tarefa
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
+)
+
+// Alvos de ação de automação que não valem mais para a tarefa (spec 055-E2): a ação fica pulada com o motivo.
+var (
+	ErrStatusForaDaLista = errors.New("tarefa: o status não vale na lista da tarefa")
+	ErrForaDaEquipe      = errors.New("tarefa: pessoa fora da equipe")
+	ErrTagForaDoEspaco   = errors.New("tarefa: tag fora do espaço da tarefa")
+)
+
+// Modos do definir_responsavel.
+const (
+	ModoAdicionar  = "adicionar"
+	ModoRemover    = "remover"
+	ModoSubstituir = "substituir"
+)
+
+// As funções abaixo são as ações de automação sobre a tarefa (spec 055-E2). Rodam com a identidade de sistema do
+// tenant (admin, sem usuário) pelas mesmas escritas da tela; o contexto marcado por regra faz a fonte ser automacao.
+
+// MudarStatusPelaAutomacao põe a tarefa no status, na lista dela, no fim da coluna.
+func MudarStatusPelaAutomacao(ctx context.Context, b Transacional, tenant, id, statusID pgtype.UUID) error {
+	_, err := mudarLugar(ctx, b, identidadeDoAgente(tenant), id, statusID, pgtype.UUID{}, nil)
+	return erroDaAutomacao(err)
+}
+
+// MoverListaPelaAutomacao muda a lista principal. O status fica o mesmo se vale no destino; senão vai o primeiro do
+// mesmo grupo, ou o primeiro do destino. Lista apagada é ErrNoNaoEncontrado.
+func MoverListaPelaAutomacao(ctx context.Context, b Transacional, tenant, id, listaID pgtype.UUID) error {
+	t, err := AlvoDaTarefa(ctx, b, tenant, id)
+	if err != nil {
+		return err
+	}
+	vigor, err := db.New(b).StatusEmVigorDaLista(ctx, db.StatusEmVigorDaListaParams{TenantID: tenant, ListaID: listaID})
+	if err != nil {
+		return fmt.Errorf("status da lista de destino: %w", err)
+	}
+	if len(vigor) == 0 {
+		return ErrNoNaoEncontrado
+	}
+	_, err = mudarLugar(ctx, b, identidadeDoAgente(tenant), id, statusNoDestino(vigor, t.StatusID, t.Grupo), listaID, nil)
+	return erroDaAutomacao(err)
+}
+
+func statusNoDestino(vigor []db.StatusEmVigorDaListaRow, atual pgtype.UUID, grupo string) pgtype.UUID {
+	if i := slices.IndexFunc(vigor, func(s db.StatusEmVigorDaListaRow) bool { return s.ID == atual }); i >= 0 {
+		return atual
+	}
+	if i := slices.IndexFunc(vigor, func(s db.StatusEmVigorDaListaRow) bool { return s.Grupo == grupo }); i >= 0 {
+		return vigor[i].ID
+	}
+	return vigor[0].ID
+}
+
+// DefinirPrioridadePelaAutomacao troca a prioridade (a coluna não aceita vazio).
+func DefinirPrioridadePelaAutomacao(ctx context.Context, b Transacional, tenant, id pgtype.UUID, prioridade string) error {
+	return editarPelaAutomacao(ctx, b, tenant, id, func(pgx.Tx) (Edicao, error) {
+		var e Edicao
+		e.Campos.Prioridade = pgtype.Text{String: prioridade, Valid: true}
+		return e, nil
+	})
+}
+
+// DefinirResponsaveisPelaAutomacao adiciona, remove ou substitui os responsáveis; quem entra tem que ser da equipe ativa.
+func DefinirResponsaveisPelaAutomacao(ctx context.Context, b Transacional, tenant, id pgtype.UUID, modo string, ids []pgtype.UUID) error {
+	if modo != ModoRemover {
+		fora, err := ForaDaEquipe(ctx, b, tenant, ids)
+		if err != nil {
+			return err
+		}
+		if len(fora) > 0 {
+			return ErrForaDaEquipe
+		}
+	}
+	return editarPelaAutomacao(ctx, b, tenant, id, func(tx pgx.Tx) (Edicao, error) {
+		atuais, _, _, err := listasDaTarefa(ctx, db.New(tx), tenant, id)
+		if err != nil {
+			return Edicao{}, err
+		}
+		var e Edicao
+		e.ResponsavelIDs = responsaveisDoModo(atuais, modo, ids)
+		e.Campos.MudarResponsavel, e.Campos.ResponsavelID = true, primeiroDe(e.ResponsavelIDs)
+		return e, nil
+	})
+}
+
+// responsaveisDoModo monta a lista nova; o principal (o primeiro) continua o primeiro quando fica.
+func responsaveisDoModo(atuais []string, modo string, ids []pgtype.UUID) []pgtype.UUID {
+	if modo == ModoSubstituir {
+		return slices.Clone(ids)
+	}
+	novos := []pgtype.UUID{}
+	for _, s := range atuais {
+		var u pgtype.UUID
+		if u.Scan(s) == nil && (modo != ModoRemover || !slices.Contains(ids, u)) {
+			novos = append(novos, u)
+		}
+	}
+	for _, u := range ids {
+		if modo == ModoAdicionar && !slices.Contains(novos, u) {
+			novos = append(novos, u)
+		}
+	}
+	return novos
+}
+
+// MarcarTagPelaAutomacao põe (por = true) ou tira a tag; a tag tem que ser do espaço da tarefa.
+func MarcarTagPelaAutomacao(ctx context.Context, b Transacional, tenant, id, tagID pgtype.UUID, por bool) error {
+	return editarPelaAutomacao(ctx, b, tenant, id, func(tx pgx.Tx) (Edicao, error) {
+		q := db.New(tx)
+		fora, err := q.TagsForaDoEspacoDaTarefa(ctx, db.TagsForaDoEspacoDaTarefaParams{TenantID: tenant, TagIds: []pgtype.UUID{tagID}, TarefaID: id})
+		if err != nil {
+			return Edicao{}, fmt.Errorf("conferir tag: %w", err)
+		}
+		if len(fora) > 0 {
+			return Edicao{}, ErrTagForaDoEspaco
+		}
+		_, _, tags, err := listasDaTarefa(ctx, q, tenant, id)
+		if err != nil {
+			return Edicao{}, err
+		}
+		var e Edicao
+		e.TagIDs = []pgtype.UUID{}
+		for _, s := range tags {
+			var g pgtype.UUID
+			if g.Scan(s) == nil && g != tagID {
+				e.TagIDs = append(e.TagIDs, g)
+			}
+		}
+		if por {
+			e.TagIDs = append(e.TagIDs, tagID)
+		}
+		return e, nil
+	})
+}
+
+// editarPelaAutomacao trava a linha, monta a edição contra o estado travado e grava pelo editarNaTransacao da tela.
+func editarPelaAutomacao(ctx context.Context, b Transacional, tenant, id pgtype.UUID, montar func(pgx.Tx) (Edicao, error)) error {
+	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+		if _, err := travarLinha(ctx, tx, tenant, id); err != nil {
+			return err
+		}
+		e, err := montar(tx)
+		if err != nil {
+			return err
+		}
+		e.Campos.TenantID, e.Campos.ID, e.Campos.DuracaoPadrao = tenant, id, duracaoPadrao
+		return editarNaTransacao(ctx, tx, identidadeDoAgente(tenant), e)
+	})
+	return erroDaAutomacao(err)
+}
+
+// erroDaAutomacao troca a recusa de regra da tela pelo motivo que a ação de automação entende.
+func erroDaAutomacao(err error) error {
+	if r, ok := errors.AsType[*ErrRegraClickNM](err); ok {
+		switch r.Titulo {
+		case tituloStatusNaLista:
+			return ErrStatusForaDaLista
+		case tituloTags:
+			return ErrTagForaDoEspaco
+		}
+	}
+	if v, ok := errors.AsType[*ErrVinculo](err); ok && v.Titulo == tituloResponsavel {
+		return ErrForaDaEquipe
+	}
+	return err
+}

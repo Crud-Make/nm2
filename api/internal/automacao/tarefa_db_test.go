@@ -163,7 +163,7 @@ func TestTarefaIsolamentoDeTenant(t *testing.T) {
 	}
 }
 
-// Até a E2 a regra de tarefa só avisa um sistema.
+// Ação de conversa em regra de tarefa é recusada ao salvar (spec 055-E2).
 func TestRegraDeTarefaSoAvisaSistema(t *testing.T) {
 	a := novoMotor(t)
 	corpo := `{"nome":"t","gatilho":"tarefa.criada","condicoes":[],"acoes":[{"tipo":"deixar_nota","nota":"x"}]}`

@@ -33,6 +33,8 @@ func (e *Executor) Executar(ctx context.Context, c Contexto, a Config) (Resultad
 		r, err = e.emTransacao(ctx, func(tx pgx.Tx) (Resultado, error) { return passarHumano(ctx, tx, c, a.Motivo) })
 	case AvisarSistema:
 		r, err = e.emTransacao(ctx, func(tx pgx.Tx) (Resultado, error) { return avisarSistema(ctx, tx, c, a) })
+	case MudarStatus, DefinirResponsavel, DefinirPrioridade, Comentar, MoverLista, PorTag, TirarTag:
+		return e.executarNaTarefa(ctx, c, a)
 	default:
 		return Resultado{Status: Falhou, Motivo: MotivoTipoDesconhecido}, nil
 	}
