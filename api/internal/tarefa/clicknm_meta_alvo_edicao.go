@@ -22,6 +22,8 @@ type AtualizacaoAlvoMeta struct {
 	Atual *float64 `json:"atual"`
 	Feito *bool    `json:"feito"`
 	Nota  *string  `json:"nota"`
+	// Chave é a Idempotency-Key do POST (nula = sem repetição protegida).
+	Chave pgtype.UUID `json:"-"`
 }
 
 // errCorpoVazioMeta é o PATCH sem campo (minProperties: 1), 400.

@@ -18008,10 +18008,10 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     patch:
       operationId: editarPastaMetas
-      summary: "Muda o nome ou a ordem da pasta de metas (spec 055-H)"
+      summary: "Muda o nome ou a ordem da pasta de metas; só gestor e admin (spec 055-H)"
       security: [{ sessao: [] }]
       x-auth: sessao
-      x-papel: atendente
+      x-papel: gestor
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
       x-externos: []
@@ -18034,16 +18034,17 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/PastaMetas" } } }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     delete:
       operationId: apagarPastaMetas
-      summary: "Apaga a pasta; as metas dela ficam sem pasta (spec 055-H)"
+      summary: "Apaga a pasta; as metas dela ficam sem pasta; só gestor e admin (spec 055-H)"
       security: [{ sessao: [] }]
       x-auth: sessao
-      x-papel: atendente
+      x-papel: gestor
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
       x-externos: []
@@ -18052,6 +18053,7 @@ paths:
       responses:
         "204": { description: Apagada }
         "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clicknm/metas:
@@ -18288,6 +18290,8 @@ paths:
       x-externos: []
       x-agente: nao
       x-agente-motivo: "esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
       requestBody:
         required: true
         content:

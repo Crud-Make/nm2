@@ -1,4 +1,4 @@
-{"goal":{"id":"g2","name":"Reduzir prazo de resposta","team_id":"9001","date_created":"1730000000000","start_date":null,"due_date":null,"description":"","private":true,"archived":false,"creator":101,"color":"#4466ff","pretty_id":"2","multiple_owners":true,"folder_id":"gf1","members":[],
+{"goal":{"id":"g2","name":"Reduzir prazo de resposta","team_id":"9001","date_created":"1730000000000","start_date":null,"due_date":null,"description":"","private":true,"archived":true,"creator":101,"color":"#4466ff","pretty_id":"2","multiple_owners":true,"folder_id":"gf1","members":[],
  "owners":[{"id":102,"username":"Bruno Lima","initials":"BL","email":"bruno@escritorio.test","color":"#00ff00","profilePicture":null}],
  "key_results":[
   {"id":"kr6","goal_id":"g2","name":"Dias até responder","type":"number","unit":"dias","creator":101,"date_created":"1730000000000","goal_pretty_id":"2","percent_completed":0.5,"completed":false,"steps_start":30,"steps_end":10,"steps_current":20,"task_ids":[],"subcategory_ids":[],"owners":[]},

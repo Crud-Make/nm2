@@ -5986,7 +5986,8 @@ WITH mapa AS (
     WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'meta' AND id_externo = $3::text
 ), atualizado AS (
     UPDATE metas SET pasta_id = $4::uuid, nome = $5::text, descricao = $6::text,
-        cor = $7::text, prazo = $8::date, privada = $9::boolean, atualizado_em = now()
+        cor = $7::text, prazo = $8::date, privada = $9::boolean,
+        arquivada_em = CASE WHEN $10::boolean THEN coalesce(arquivada_em, now()) END, atualizado_em = now()
     WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa)
     RETURNING id
 ), numero AS (
@@ -5996,16 +5997,16 @@ WITH mapa AS (
     ON CONFLICT (tenant_id) DO UPDATE SET ultimo = metas_contador.ultimo + 1
     RETURNING ultimo
 ), novo AS (
-    INSERT INTO metas (tenant_id, numero, pasta_id, nome, descricao, cor, prazo, privada, criado_por)
+    INSERT INTO metas (tenant_id, numero, pasta_id, nome, descricao, cor, prazo, privada, criado_por, arquivada_em)
     SELECT $1::uuid, n.ultimo, $4::uuid, $5::text, $6::text, $7::text,
-        $8::date, $9::boolean, $10::uuid
+        $8::date, $9::boolean, $11::uuid, CASE WHEN $10::boolean THEN now() END
     FROM numero n
     RETURNING id
 ), linha AS (
     SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
 ), gravado AS (
     INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
-    SELECT $1::uuid, $2::text, 'meta', $3::text, id, $11::uuid FROM linha
+    SELECT $1::uuid, $2::text, 'meta', $3::text, id, $12::uuid FROM linha
     ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
@@ -6022,6 +6023,7 @@ type ImportarMetaParams struct {
 	Cor          pgtype.Text
 	Prazo        pgtype.Date
 	Privada      bool
+	Arquivada    bool
 	CriadoPor    pgtype.UUID
 	ImportacaoID pgtype.UUID
 }
@@ -6043,6 +6045,7 @@ func (q *Queries) ImportarMeta(ctx context.Context, arg ImportarMetaParams) (Imp
 		arg.Cor,
 		arg.Prazo,
 		arg.Privada,
+		arg.Arquivada,
 		arg.CriadoPor,
 		arg.ImportacaoID,
 	)

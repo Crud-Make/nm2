@@ -197,19 +197,25 @@ describe("metas: meta aberta e alvos", () => {
 });
 
 describe("metas: erros do alvo", () => {
-  it("403 ao atualizar diz que só os donos editam", async () => {
+  it("403 ao atualizar diz que só os donos editam; o reenvio leva a mesma Idempotency-Key", async () => {
+    const chaves: (string | null)[] = [];
     const { handlers } = base();
     montar([
       ...handlers,
-      http.post("*/v1/clicknm/metas/alvos/:id/atualizar", () =>
-        HttpResponse.json({ title: "Proibido" }, { status: 403 }),
-      ),
+      http.post("*/v1/clicknm/metas/alvos/:id/atualizar", ({ request }) => {
+        chaves.push(request.headers.get("Idempotency-Key"));
+        return HttpResponse.json({ title: "Proibido" }, { status: 403 });
+      }),
     ]);
     const alvos = await abrirMeta();
     const simNao = within(alvos).getByRole("listitem", { name: "Contrato assinado" });
     fireEvent.click(within(simNao).getByRole("button", { name: "Atualizar" }));
     fireEvent.click(within(simNao).getByRole("button", { name: "Gravar atualização" }));
     expect(await within(simNao).findByText(/Só os donos editam/)).toBeTruthy();
+    fireEvent.click(within(simNao).getByRole("button", { name: "Gravar atualização" }));
+    await waitFor(() => expect(chaves).toHaveLength(2));
+    expect(chaves[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(chaves[1]).toBe(chaves[0]);
   });
 
   it("cria alvo de moeda; o 422 do alvo fica embaixo do campo", async () => {

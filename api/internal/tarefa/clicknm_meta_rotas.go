@@ -17,12 +17,15 @@ func RotasClickNMMetas(v sessao.Validador, b Transacional, d Donos) []rota.Rota 
 	p := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
 	}
+	gerir := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
+		return sessao.Proteger(v, sessao.Gestor, limite.Novo(porMinuto, time.Minute), h)
+	}
 	const pasta, meta, alvo = "/v1/clicknm/metas/pastas/{id}", "/v1/clicknm/metas/{id}", "/v1/clicknm/metas/alvos/{id}"
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/metas/pastas", Handler: p(120, listarPastasMetasHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/clicknm/metas/pastas", Handler: limitarCorpo(corpoMaxEscrita, p(30, criarPastaMetasHTTP(b)))},
-		{Metodo: http.MethodPatch, Caminho: pasta, Handler: limitarCorpo(corpoMaxEscrita, p(60, editarPastaMetasHTTP(b)))},
-		{Metodo: http.MethodDelete, Caminho: pasta, Handler: p(30, apagarPastaMetasHTTP(b))},
+		{Metodo: http.MethodPatch, Caminho: pasta, Handler: limitarCorpo(corpoMaxEscrita, gerir(60, editarPastaMetasHTTP(b)))},
+		{Metodo: http.MethodDelete, Caminho: pasta, Handler: gerir(30, apagarPastaMetasHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/metas", Handler: p(120, listarMetasHTTP(b, d))},
 		{Metodo: http.MethodPost, Caminho: "/v1/clicknm/metas", Handler: limitarCorpo(corpoMaxMeta, p(30, criarMetaHTTP(b, d)))},
 		{Metodo: http.MethodGet, Caminho: meta, Handler: p(120, verMetaHTTP(b, d))},

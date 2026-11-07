@@ -75,11 +75,21 @@ func importarMetas(ctx context.Context, e *execucao) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	err = e.gravarGoal(ctx, id, m, ligados)
+	return err == nil && i+1 == len(e.metas.ids), err
+}
+
+// gravarGoal grava a meta e avança o cursor; o total dos alvos entra no progresso gravado junto e, a gravação
+// falhando, sai, para a retentativa não somar duas vezes.
+func (e *execucao) gravarGoal(ctx context.Context, id string, m clickup.Meta, ligados ligadosDaMeta) error {
 	e.somarTotal(tipoMapaMetaAlvo, len(m.Alvos))
-	err = e.gravar(ctx, cursorImportacao{Fase: faseMetas, Pastas: true, Meta: id}, func(tx pgx.Tx) error {
+	err := e.gravar(ctx, cursorImportacao{Fase: faseMetas, Pastas: true, Meta: id}, func(tx pgx.Tx) error {
 		return e.gravarMeta(ctx, tx, m, ligados)
 	})
-	return err == nil && i+1 == len(e.metas.ids), err
+	if err != nil {
+		e.somarTotal(tipoMapaMetaAlvo, -len(m.Alvos))
+	}
+	return err
 }
 
 // lerMetas lê a lista de goals; o ClickUp recusando (plano sem goals, sem acesso) vai para o relatório e a fase acaba.
@@ -164,7 +174,7 @@ func (e *execucao) gravarMeta(ctx context.Context, tx pgx.Tx, m clickup.Meta, li
 func (e *execucao) paramsMeta(m clickup.Meta, pastas map[string]pgtype.UUID) db.ImportarMetaParams {
 	p := db.ImportarMetaParams{TenantID: e.tenant, Fonte: FonteClickUp, IDExterno: string(m.ID),
 		PastaID: pastas[string(m.PastaID)], Nome: textoCabido(m.Nome, maxNomeMeta, "(sem nome)"),
-		Descricao: textoCabido(m.Descricao, maxDescricaoMeta, ""), Cor: corDaMeta(m.Cor), Privada: m.Privada,
+		Descricao: textoCabido(m.Descricao, maxDescricaoMeta, ""), Cor: corDaMeta(m.Cor), Privada: m.Privada, Arquivada: m.Arquivada,
 		CriadoPor: e.criadaPor, ImportacaoID: e.id}
 	if m.Prazo != nil && *m.Prazo > 0 {
 		dia := m.Prazo.Hora().In(FusoSP)

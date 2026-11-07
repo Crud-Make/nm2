@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { cliente } from "@/api/cliente";
 import type { components } from "@/api/esquema";
@@ -49,13 +50,15 @@ export function useApagarAlvo(id: string) {
   });
 }
 
-// número e moeda gravam atual; sim/não grava feito; a nota vai junto para o histórico
+// número e moeda gravam atual; sim/não grava feito; a nota vai junto para o histórico.
+// a Idempotency-Key nasce com o formulário aberto e vai igual em cada reenvio, para o histórico não gravar duas vezes
 export function useAtualizarAlvo(id: string) {
+  const [chave] = useState(() => crypto.randomUUID());
   return useMutation({
     mutationFn: async (corpo: AtualizacaoDoAlvo) =>
       exigirMeta(
         await cliente.POST("/v1/clicknm/metas/alvos/{id}/atualizar", {
-          params: { path: { id } },
+          params: { path: { id }, header: { "Idempotency-Key": chave } },
           body: corpo,
         }),
         "atualizar o alvo",

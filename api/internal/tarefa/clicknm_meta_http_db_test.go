@@ -2,7 +2,11 @@ package tarefa
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -15,6 +19,7 @@ import (
 type cenaMetas struct {
 	h                 http.Handler
 	c                 clicknm
+	pool              *pgxpool.Pool
 	pasta, meta, alvo string
 }
 
@@ -23,8 +28,9 @@ func novaCenaMetas(t *testing.T) cenaMetas {
 	t.Helper()
 	pool := testebanco.Pool(t)
 	c, b := novoClickNM(t, pool), novoClickNM(t, pool)
-	s := sessoesFalsas{"admin": c.quem(), "outro": pessoa(t, pool, c.tenant, sessao.Atendente), "b": b.quem()}
-	k := cenaMetas{h: servidor.New(pool, "teste", RotasClickNMMetas(s, pool, equipeDoPool(pool))...), c: c}
+	s := sessoesFalsas{"admin": c.quem(), "outro": pessoa(t, pool, c.tenant, sessao.Atendente), "b": b.quem(),
+		"gestor": pessoa(t, pool, c.tenant, sessao.Gestor)}
+	k := cenaMetas{h: servidor.New(pool, "teste", RotasClickNMMetas(s, pool, equipeDoPool(pool))...), c: c, pool: pool}
 	st, p := pedirCampos(t, k.h, "admin", http.MethodPost, "/v1/clicknm/metas/pastas", `{"nome": "2026"}`)
 	if st != http.StatusCreated || p["ordem"] != float64(0) {
 		t.Fatalf("criar pasta = %d %v", st, p)
@@ -88,5 +94,40 @@ func TestRotasDasMetasRecusam(t *testing.T) {
 	}
 	if st, _ := pedirCampos(t, k.h, "admin", http.MethodGet, "/v1/clicknm/metas?semPasta=true&pastaId="+k.pasta, ""); st != http.StatusBadRequest {
 		t.Fatalf("semPasta com pastaId = %d, quer 400", st)
+	}
+}
+
+// Pasta de metas: o atendente não muda nem apaga (403); o gestor muda.
+func TestPastaDeMetasSoGestorEAdminMexem(t *testing.T) {
+	k := novaCenaMetas(t)
+	pasta := "/v1/clicknm/metas/pastas/" + k.pasta
+	if st, _ := pedirCampos(t, k.h, "outro", http.MethodPatch, pasta, `{"nome": "X"}`); st != http.StatusForbidden {
+		t.Errorf("atendente no PATCH da pasta = %d, quer 403", st)
+	}
+	if st, _ := pedirCampos(t, k.h, "outro", http.MethodDelete, pasta, ""); st != http.StatusForbidden {
+		t.Errorf("atendente no DELETE da pasta = %d, quer 403", st)
+	}
+	if st, p := pedirCampos(t, k.h, "gestor", http.MethodPatch, pasta, `{"nome": "2027"}`); st != http.StatusOK || p["nome"] != "2027" {
+		t.Errorf("gestor no PATCH da pasta = %d %v, quer 200", st, p)
+	}
+}
+
+// O mesmo envio do atualizar com a mesma Idempotency-Key grava uma linha só no histórico.
+func TestAtualizarAlvoComAMesmaChaveGravaUmaVez(t *testing.T) {
+	k := novaCenaMetas(t)
+	for range 2 {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, k.alvo+"/atualizar", strings.NewReader(`{"atual": 7}`))
+		r.Header.Set("Cookie", sessao.NomeCookie+"=admin")
+		r.Header.Set("Idempotency-Key", "0192f0c4-0000-7000-8000-0000000000aa")
+		w := httptest.NewRecorder()
+		k.h.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("atualizar com chave = %d %s", w.Code, w.Body)
+		}
+	}
+	var n int
+	if err := k.pool.QueryRow(t.Context(), `SELECT count(*) FROM metas_alvos_historico WHERE tenant_id = $1 AND chave_idempotencia IS NOT NULL`,
+		k.c.tenant).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("linhas com a chave = %d, %v; quer 1", n, err)
 	}
 }

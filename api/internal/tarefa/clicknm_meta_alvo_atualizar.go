@@ -29,8 +29,11 @@ func AtualizarAlvoMeta(ctx context.Context, b Transacional, quem sessao.Identida
 		}
 		_, err = q.AtualizarAlvo(ctx, db.AtualizarAlvoParams{
 			TenantID: quem.TenantID, AlvoID: id, Atual: numericMeta(c.Atual), Feito: boolDe(c.Feito),
-			Nota: textoDe(c.Nota), UsuarioID: quem.UsuarioID,
+			Nota: textoDe(c.Nota), UsuarioID: quem.UsuarioID, Chave: c.Chave,
 		})
+		if errors.Is(err, pgx.ErrNoRows) && c.Chave.Valid {
+			_, err = q.AtualizacaoPorChave(ctx, db.AtualizacaoPorChaveParams{TenantID: quem.TenantID, AlvoID: id, Chave: c.Chave})
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return regraCampoMeta("O valor não é o do tipo do alvo", "tipo")
 		}
@@ -52,6 +55,10 @@ func atualizarAlvoMetaHTTP(b Transacional) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		chave, ok := chaveValidaOuRecusa(w, r)
+		if !ok {
+			return
+		}
 		quem, _ := sessao.Ler(r.Context())
 		if _, err := alvoParaMexer(r.Context(), db.New(b), quem, id); err != nil {
 			falharMeta(w, r, "ver alvo", err)
@@ -62,6 +69,7 @@ func atualizarAlvoMetaHTTP(b Transacional) http.HandlerFunc {
 			recusarCorpo(w, err)
 			return
 		}
+		c.Chave = chave
 		a, err := AtualizarAlvoMeta(r.Context(), b, quem, id, c)
 		responderMeta(w, r, "atualizar alvo", http.StatusOK, a, err)
 	}

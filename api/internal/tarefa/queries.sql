@@ -2689,7 +2689,8 @@ WITH mapa AS (
     WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'meta' AND id_externo = @id_externo::text
 ), atualizado AS (
     UPDATE metas SET pasta_id = sqlc.narg(pasta_id)::uuid, nome = @nome::text, descricao = @descricao::text,
-        cor = sqlc.narg(cor)::text, prazo = sqlc.narg(prazo)::date, privada = @privada::boolean, atualizado_em = now()
+        cor = sqlc.narg(cor)::text, prazo = sqlc.narg(prazo)::date, privada = @privada::boolean,
+        arquivada_em = CASE WHEN @arquivada::boolean THEN coalesce(arquivada_em, now()) END, atualizado_em = now()
     WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa)
     RETURNING id
 ), numero AS (
@@ -2699,9 +2700,9 @@ WITH mapa AS (
     ON CONFLICT (tenant_id) DO UPDATE SET ultimo = metas_contador.ultimo + 1
     RETURNING ultimo
 ), novo AS (
-    INSERT INTO metas (tenant_id, numero, pasta_id, nome, descricao, cor, prazo, privada, criado_por)
+    INSERT INTO metas (tenant_id, numero, pasta_id, nome, descricao, cor, prazo, privada, criado_por, arquivada_em)
     SELECT @tenant_id::uuid, n.ultimo, sqlc.narg(pasta_id)::uuid, @nome::text, @descricao::text, sqlc.narg(cor)::text,
-        sqlc.narg(prazo)::date, @privada::boolean, sqlc.narg(criado_por)::uuid
+        sqlc.narg(prazo)::date, @privada::boolean, sqlc.narg(criado_por)::uuid, CASE WHEN @arquivada::boolean THEN now() END
     FROM numero n
     RETURNING id
 ), linha AS (

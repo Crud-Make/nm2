@@ -1,8 +1,12 @@
 package tarefa
 
 import (
+	"errors"
 	"slices"
 	"testing"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup/clickupteste"
 )
 
 // Spec 055-H, "Importação do ClickUp": a fase metas contra o ClickUp falso. O g1 (solto) tem a Ana e a Carla (sem par)
@@ -45,12 +49,14 @@ func conferirMetas(t *testing.T, it *importacaoTeste) {
 	t.Helper()
 	const meta = `(SELECT id_interno FROM importacoes_mapa WHERE tenant_id = $1 AND tipo = 'meta' AND id_externo = '`
 	if n := it.contar(t, `SELECT count(*) FROM metas WHERE tenant_id = $1 AND id = `+meta+`g1') AND pasta_id IS NULL
-		AND nome = 'Faturamento 2026' AND cor = '#32a852' AND prazo = '2026-12-31' AND NOT privada AND numero > 0`); n != 1 {
-		t.Fatal("g1 não entrou solta, com a cor em minúsculas e o prazo de 31/12/2026")
+		AND nome = 'Faturamento 2026' AND cor = '#32a852' AND prazo = '2026-12-31' AND NOT privada AND numero > 0
+		AND arquivada_em IS NULL`); n != 1 {
+		t.Fatal("g1 não entrou solta, sem arquivar, com a cor em minúsculas e o prazo de 31/12/2026")
 	}
 	if n := it.contar(t, `SELECT count(*) FROM metas m JOIN metas_pastas p ON p.tenant_id = m.tenant_id AND p.id = m.pasta_id
-		WHERE m.tenant_id = $1 AND m.id = `+meta+`g2') AND p.nome = 'Operação' AND m.privada AND m.prazo IS NULL`); n != 1 {
-		t.Fatal("g2 não entrou privada, sem prazo, na pasta Operação")
+		WHERE m.tenant_id = $1 AND m.id = `+meta+`g2') AND p.nome = 'Operação' AND m.privada AND m.prazo IS NULL
+		AND m.arquivada_em IS NOT NULL`); n != 1 {
+		t.Fatal("g2 não entrou privada, sem prazo, arquivada, na pasta Operação")
 	}
 	if n := it.contar(t, `SELECT count(*) FROM metas_donos WHERE tenant_id = $1`); n != 1 {
 		t.Fatalf("donos = %d, quer só a Ana (Carla e Bruno sem par)", n)
@@ -149,4 +155,25 @@ func TestImportarMetasRetomaDoCursor(t *testing.T) {
 		t.Fatalf("pedidos ao g1 %d→%d e ao g2 %d→%d; quer só o g2 de novo", g1, it.t.pedidos("/goal/g1"), g2, it.t.pedidos("/goal/g2"))
 	}
 	conferirMetas(t, it)
+}
+
+// A gravação do goal falhando (token apagado no meio) não deixa o total dos alvos somado para a retentativa.
+func TestImportarMetasFalhaNaoSomaOTotalDosAlvos(t *testing.T) {
+	pool := testebanco.Pool(t)
+	c := novoCenarioImportacao(t, pool, clickupteste.Novo(t))
+	if _, err := pool.Exec(t.Context(), `UPDATE importacoes SET token_cifrado = NULL WHERE tenant_id = $1 AND id = $2`,
+		c.tenant, c.importacao); err != nil {
+		t.Fatal(err)
+	}
+	e := c.execucao(pool)
+	e.cursor = cursorImportacao{Fase: faseMetas, Pastas: true}
+	e.metas = &metasDoClickUp{ids: []string{"g1"}}
+	for range 2 {
+		if _, err := importarMetas(t.Context(), e); !errors.Is(err, errTokenApagado) {
+			t.Fatalf("gravar sem token = %v, quer errTokenApagado", err)
+		}
+	}
+	if n := e.contagem(tipoMapaMetaAlvo).Total; n != 0 {
+		t.Fatalf("total dos alvos = %d depois de duas falhas, quer 0", n)
+	}
 }
