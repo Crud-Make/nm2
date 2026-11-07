@@ -16,13 +16,13 @@ type RegraSprint struct {
 	ModeloNome     string
 }
 
-// DatasPrimeiraSprint: começa hoje se hoje é o dia de início, senão no próximo dia de início.
+// DatasPrimeiraSprint começa hoje se hoje é o dia de início, senão no próximo dia de início.
 func DatasPrimeiraSprint(r RegraSprint, hoje time.Time) (inicio, fim time.Time) {
 	inicio = proximoDia(calendario.Data(hoje), r.DiaInicio)
 	return inicio, fimDaSprint(r, inicio)
 }
 
-// DatasSprintSeguinte: começa no primeiro dia de início depois do fim da anterior.
+// DatasSprintSeguinte começa no primeiro dia de início depois do fim da anterior.
 func DatasSprintSeguinte(r RegraSprint, fimAnterior time.Time) (inicio, fim time.Time) {
 	inicio = proximoDia(calendario.Data(fimAnterior).AddDate(0, 0, 1), r.DiaInicio)
 	return inicio, fimDaSprint(r, inicio)

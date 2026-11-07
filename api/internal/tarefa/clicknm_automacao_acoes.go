@@ -192,7 +192,7 @@ func erroDaAutomacao(err error) error {
 	return err
 }
 
-// ErrSemSprintAtual: a pasta de sprints não tem sprint atual (a ação mandar_para_sprint_atual fica pulada).
+// ErrSemSprintAtual diz que a pasta de sprints não tem sprint atual (a ação mandar_para_sprint_atual fica pulada).
 var ErrSemSprintAtual = errors.New("tarefa: a pasta não tem sprint atual")
 
 // MandarParaSprintAtualPelaAutomacao põe a tarefa como lista principal na sprint atual da pasta (spec 055-J).

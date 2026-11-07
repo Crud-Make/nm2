@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -121,13 +122,16 @@ func (e EntradaConfigSprints) conferir() string {
 		return "O dia de início vai de 0 (domingo) a 6"
 	case e.ModeloNome != nil && (len([]rune(strings.TrimSpace(*e.ModeloNome))) < 1 || len([]rune(*e.ModeloNome)) > 80):
 		return "O modelo do nome tem de 1 a 80 caracteres"
-	case e.Medida != nil && *e.Medida != "estimativa" && *e.Medida != "pontos":
+	case !umDe(e.Medida, "estimativa", "pontos"):
 		return "Medida inválida"
-	case e.AoFechar != nil && *e.AoFechar != "perguntar" && *e.AoFechar != "mover" && *e.AoFechar != "manter":
+	case !umDe(e.AoFechar, "perguntar", "mover", "manter"):
 		return "Ao fechar inválido"
 	}
 	return ""
 }
+
+// umDe: ausente vale; presente tem que ser um dos valores.
+func umDe(v *string, valores ...string) bool { return v == nil || slices.Contains(valores, *v) }
 
 func (e EntradaConfigSprints) vazia() bool {
 	return e.DuracaoSemanas == nil && e.DiaInicio == nil && e.ModeloNome == nil && e.Medida == nil &&

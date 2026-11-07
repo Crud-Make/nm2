@@ -47,7 +47,7 @@ func CriarSprintSeguinte(ctx context.Context, tx pgx.Tx, tenant, pastaID pgtype.
 		return pgtype.UUID{}, err
 	}
 	id, err := q.CriarSprint(ctx, db.CriarSprintParams{TenantID: tenant, EspacoID: c.EspacoID, PastaID: pastaID,
-		Nome: NomeSprint(c.ModeloNome, numero, inicio, fim), Ordem: ordem, Numero: int32(numero), //nolint:gosec // até 4 dígitos
+		Nome: NomeSprint(c.ModeloNome, numero, inicio, fim), Ordem: ordem, Numero: int32(numero),
 		Inicio: pgtype.Date{Time: inicio, Valid: true}, Fim: pgtype.Date{Time: fim, Valid: true}, Estado: estado})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ultimaSprintID(ctx, q, tenant, pastaID)
