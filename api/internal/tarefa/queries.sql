@@ -2065,3 +2065,187 @@ SELECT id, criado::boolean AS criado FROM linha;
 -- name: EquipeComEmail :many
 -- A equipe ativa do tenant, para casar as pessoas do ClickUp pelo e-mail (o CHECK da 0030 já guarda em minúsculas).
 SELECT id, email FROM usuarios WHERE tenant_id = @tenant_id AND ativo;
+
+-- Spec 055-G: controle de tempo (0139). Cronômetro ativo = fim e duracao_seg nulos.
+
+-- name: CronometroAtivo :one
+-- O cronômetro ativo da pessoa, com o nome da tarefa (a faixa do topo do app). Sem linha: nenhum (204).
+SELECT l.*, t.descricao AS tarefa_descricao
+FROM tempo_lancamentos l
+JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.id = l.tarefa_id
+WHERE l.tenant_id = @tenant_id AND l.usuario_id = @usuario_id AND l.fim IS NULL;
+
+-- name: PararCronometro :one
+-- Para o ativo da pessoa: fim = agora e a duração em segundos, presa entre 60 e 86400 (o CHECK da 0139). Sem linha:
+-- não havia ativo. Na mesma transação do IniciarCronometro, para o anterior antes de criar o novo.
+UPDATE tempo_lancamentos SET
+    fim           = now(),
+    duracao_seg   = least(86400, greatest(60, round(extract(epoch FROM now() - inicio))))::int,
+    atualizado_em = now()
+WHERE tenant_id = @tenant_id AND usuario_id = @usuario_id AND fim IS NULL
+RETURNING *;
+
+-- name: IniciarCronometro :one
+-- Chamar depois do PararCronometro, na mesma transação. Outro ativo da pessoa (corrida): 23505 em
+-- uq_tempo_lancamentos_ativo. Tarefa ou pessoa de outro tenant falha na FK composta (23503).
+INSERT INTO tempo_lancamentos (tenant_id, tarefa_id, usuario_id, inicio, faturavel, criado_por)
+VALUES (@tenant_id, @tarefa_id, @usuario_id, now(), @faturavel, sqlc.narg(criado_por))
+RETURNING *;
+
+-- name: LancarTempo :one
+-- Lançamento manual, já com fim e duração (o Go interpreta o texto). Sem linha: a Idempotency-Key já lançou nesta
+-- tarefa (TempoPorChave o devolve).
+INSERT INTO tempo_lancamentos (tenant_id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags,
+                               criado_por, chave_idempotencia)
+VALUES (@tenant_id, @tarefa_id, @usuario_id, @inicio, @fim::timestamptz, @duracao_seg::int, @faturavel,
+        sqlc.narg(notas), @tags::text[], sqlc.narg(criado_por), sqlc.narg(chave_idempotencia))
+ON CONFLICT (tenant_id, tarefa_id, chave_idempotencia) DO NOTHING
+RETURNING *;
+
+-- name: TempoPorChave :one
+SELECT * FROM tempo_lancamentos
+WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND chave_idempotencia = @chave_idempotencia;
+
+-- name: BuscarTempo :one
+-- Para conferir o dono (editar e apagar) e o acesso à tarefa.
+SELECT * FROM tempo_lancamentos WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: EditarTempo :one
+-- Nulo mantém. O cronômetro ativo não se edita (sem linha). inicio, fim e duracao_seg vêm juntos do Go.
+UPDATE tempo_lancamentos SET
+    inicio        = coalesce(sqlc.narg(inicio), inicio),
+    fim           = coalesce(sqlc.narg(fim), fim),
+    duracao_seg   = coalesce(sqlc.narg(duracao_seg), duracao_seg),
+    faturavel     = coalesce(sqlc.narg(faturavel), faturavel),
+    notas         = coalesce(sqlc.narg(notas), notas),
+    tags          = coalesce(sqlc.narg(tags)::text[], tags),
+    atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND fim IS NOT NULL
+RETURNING *;
+
+-- name: ApagarTempo :one
+-- O cronômetro ativo não se apaga, só se para (sem linha).
+DELETE FROM tempo_lancamentos
+WHERE tenant_id = @tenant_id AND id = @id AND fim IS NOT NULL
+RETURNING id, tarefa_id, usuario_id;
+
+-- name: ListarTempoDaTarefa :many
+-- Os lançamentos da tarefa (o ativo incluído), mais novo primeiro.
+SELECT l.*, u.nome AS usuario_nome
+FROM tempo_lancamentos l
+JOIN usuarios u ON u.tenant_id = l.tenant_id AND u.id = l.usuario_id
+WHERE l.tenant_id = @tenant_id AND l.tarefa_id = @tarefa_id
+ORDER BY l.inicio DESC, l.id DESC;
+
+-- name: TotaisDeTempo :one
+-- Lançado da tarefa e com as subtarefas (recursivo, até os 7 níveis da B), mais a estimativa geral (estimativa_min).
+-- O ativo não conta. estimativa_com_subtarefas_min = 0: nenhuma da árvore tem estimativa. Sem linha: não existe.
+WITH RECURSIVE arvore AS (
+    SELECT t.id, t.estimativa_min, 1 AS nivel FROM tarefas t WHERE t.tenant_id = @tenant_id AND t.id = @tarefa_id
+    UNION ALL
+    SELECT f.id, f.estimativa_min, a.nivel + 1
+    FROM tarefas f JOIN arvore a ON f.tenant_id = @tenant_id AND f.tarefa_pai_id = a.id
+    WHERE a.nivel < 8
+), lancado AS (
+    SELECT l.tarefa_id, sum(l.duracao_seg) AS seg
+    FROM tempo_lancamentos l
+    WHERE l.tenant_id = @tenant_id AND l.tarefa_id IN (SELECT id FROM arvore) AND l.duracao_seg IS NOT NULL
+    GROUP BY l.tarefa_id
+)
+SELECT
+    coalesce((SELECT seg FROM lancado WHERE tarefa_id = @tarefa_id), 0)::bigint AS lancado_seg,
+    coalesce((SELECT sum(seg) FROM lancado), 0)::bigint AS lancado_com_subtarefas_seg,
+    t.estimativa_min,
+    coalesce((SELECT sum(estimativa_min) FROM arvore), 0)::bigint AS estimativa_com_subtarefas_min
+FROM tarefas t
+WHERE t.tenant_id = @tenant_id AND t.id = @tarefa_id;
+
+-- name: TempoPorPessoa :many
+-- Por pessoa na tarefa (sem subtarefas): o lançado (sem o ativo) e a estimativa dela; estimativa_min 0 = sem.
+SELECT p.usuario_id,
+       coalesce((SELECT sum(l.duracao_seg) FROM tempo_lancamentos l
+                 WHERE l.tenant_id = @tenant_id AND l.tarefa_id = @tarefa_id AND l.usuario_id = p.usuario_id), 0)::bigint
+           AS lancado_seg,
+       coalesce((SELECT e.minutos FROM tarefas_estimativas e
+                 WHERE e.tenant_id = @tenant_id AND e.tarefa_id = @tarefa_id AND e.usuario_id = p.usuario_id), 0)::int
+           AS estimativa_min
+FROM (SELECT usuario_id FROM tempo_lancamentos
+      WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND duracao_seg IS NOT NULL
+      UNION
+      SELECT usuario_id FROM tarefas_estimativas WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id) AS p
+ORDER BY p.usuario_id;
+
+-- name: TrocarEstimativas :execrows
+-- A lista passa a ser exatamente a dada (usuario_ids[i] → minutos[i], sem repetir pessoa). Só grava quem é
+-- responsável da tarefa: linhas afetadas < len(itens) = algum não é (o Go devolve 422 e desfaz a transação).
+WITH fora AS (
+    DELETE FROM tarefas_estimativas
+    WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND usuario_id <> ALL(@usuario_ids::uuid[])
+)
+INSERT INTO tarefas_estimativas (tenant_id, tarefa_id, usuario_id, minutos)
+SELECT @tenant_id, @tarefa_id, i.u, i.m
+FROM (SELECT unnest(@usuario_ids::uuid[]) AS u, unnest(@minutos::int[]) AS m) AS i
+WHERE EXISTS (SELECT 1 FROM tarefas_responsaveis r
+              WHERE r.tenant_id = @tenant_id AND r.tarefa_id = @tarefa_id AND r.usuario_id = i.u)
+ON CONFLICT (tenant_id, tarefa_id, usuario_id) DO UPDATE SET minutos = excluded.minutos;
+
+-- name: ListarEstimativas :many
+SELECT usuario_id, minutos FROM tarefas_estimativas
+WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id
+ORDER BY usuario_id;
+
+-- name: FolhaDaSemana :many
+-- Folha de @usuario_id na semana (segunda a domingo, no fuso de São Paulo) que contém @semana: segundos por tarefa e
+-- por dia (o dia do início do lançamento), mais os faturáveis. O ativo não conta. Só as tarefas que @leitor_id vê: a
+-- regra do espaço privado da ListarTarefas (ve_privado = admin ou gestor, decidido no Go).
+WITH semana AS (
+    SELECT (date_trunc('week', @semana::date)::timestamp AT TIME ZONE 'America/Sao_Paulo') AS de,
+           ((date_trunc('week', @semana::date) + interval '7 days')::timestamp AT TIME ZONE 'America/Sao_Paulo') AS ate
+)
+SELECT t.id AS tarefa_id, t.descricao AS tarefa_descricao,
+       (l.inicio AT TIME ZONE 'America/Sao_Paulo')::date AS dia,
+       sum(l.duracao_seg)::bigint AS segundos,
+       coalesce(sum(l.duracao_seg) FILTER (WHERE l.faturavel), 0)::bigint AS faturavel_seg
+FROM tempo_lancamentos l
+CROSS JOIN semana s
+JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.id = l.tarefa_id
+WHERE l.tenant_id = @tenant_id AND l.usuario_id = @usuario_id
+  AND l.inicio >= s.de AND l.inicio < s.ate AND l.duracao_seg IS NOT NULL
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas li
+                      JOIN espacos e ON e.tenant_id = li.tenant_id AND e.id = li.espaco_id
+                      WHERE li.tenant_id = t.tenant_id AND li.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @leitor_id::uuid)))
+GROUP BY t.id, t.descricao, dia
+ORDER BY t.descricao, t.id, dia;
+
+-- name: ImportarTempo :one
+-- Upsert pelo mapa (tipo tempo), como as Importar* da 055-K; só lançamento parado (fim e duração vêm do ClickUp).
+-- Tarefa ou pessoa de outro tenant falha na FK composta (23503); duração fora de 60 a 86400 falha no CHECK (23514).
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'tempo' AND id_externo = @id_externo::text
+), atualizado AS (
+    UPDATE tempo_lancamentos SET inicio = @inicio::timestamptz, fim = @fim::timestamptz,
+        duracao_seg = @duracao_seg::int, faturavel = @faturavel::boolean, notas = sqlc.narg(notas)::text,
+        tags = @tags::text[], atualizado_em = now()
+    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa) AND fim IS NOT NULL
+    RETURNING id
+), novo AS (
+    INSERT INTO tempo_lancamentos (tenant_id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags,
+                                   origem)
+    SELECT @tenant_id::uuid, @tarefa_id::uuid, @usuario_id::uuid, @inicio::timestamptz, @fim::timestamptz,
+        @duracao_seg::int, @faturavel::boolean, sqlc.narg(notas)::text, @tags::text[], 'importacao'
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT @tenant_id::uuid, @fonte::text, 'tempo', @id_externo::text, id, @importacao_id::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha;

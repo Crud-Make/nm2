@@ -14,9 +14,15 @@ interface Props {
   aoAgir: (acao: Acao) => void;
   // navega para /clicknm/importar; sem ele o botão não aparece
   aoImportar: (() => void) | undefined;
+  // a Folha de horas (055-G) mora na rota /clicknm/folha
+  aoAbrirFolha: (() => void) | undefined;
+  folhaAberta: boolean;
 }
 
 type Arrastar = ReturnType<typeof useArrasto>;
+
+const ITEM_DO_ATALHO =
+  "flex h-8 w-full items-center rounded-md px-2 text-left text-texto-2 hover:bg-pairar";
 
 export function BarraDaArvore(p: Props) {
   const arrastar = useArrasto(p.podeConfigurar);
@@ -26,6 +32,21 @@ export function BarraDaArvore(p: Props) {
       <ul className="flex flex-col">
         <Atalho {...p} tipo="tudo" nome="Todas as tarefas" />
         <Atalho {...p} tipo="minhas" nome="Minhas tarefas" />
+        {p.aoAbrirFolha !== undefined && (
+          <li>
+            <button
+              type="button"
+              onClick={p.aoAbrirFolha}
+              aria-current={p.folhaAberta ? "page" : undefined}
+              className={cn(
+                ITEM_DO_ATALHO,
+                p.folhaAberta && "bg-muted font-medium text-foreground",
+              )}
+            >
+              Folha de horas
+            </button>
+          </li>
+        )}
       </ul>
       {p.espacos.map((espaco) => (
         <BlocoDoEspaco {...p} key={espaco.id} espaco={espaco} irmaos={ids} arrastar={arrastar} />
@@ -184,17 +205,14 @@ function ehAberto(aberto: Aberto | undefined, tipo: Aberto["tipo"], id?: string)
 }
 
 function Atalho(p: Props & { tipo: "tudo" | "minhas"; nome: string }) {
-  const aberta = ehAberto(p.aberto, p.tipo);
+  const aberta = !p.folhaAberta && ehAberto(p.aberto, p.tipo);
   return (
     <li>
       <button
         type="button"
         onClick={() => p.aoAbrir({ tipo: p.tipo })}
         aria-current={aberta ? "page" : undefined}
-        className={cn(
-          "flex h-8 w-full items-center rounded-md px-2 text-left text-texto-2 hover:bg-pairar",
-          aberta && "bg-muted font-medium text-foreground",
-        )}
+        className={cn(ITEM_DO_ATALHO, aberta && "bg-muted font-medium text-foreground")}
       >
         {p.nome}
       </button>

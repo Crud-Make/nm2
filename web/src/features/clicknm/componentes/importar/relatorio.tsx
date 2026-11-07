@@ -123,15 +123,14 @@ function PessoasSemPar({ pessoas }: { pessoas: DadosDoRelatorio["pessoasSemPar"]
   );
 }
 
-function AindaNaoImportado({ tempoLancado, metas }: DadosDoRelatorio["aindaNaoImportado"]) {
-  if (tempoLancado + metas === 0) return null;
+function AindaNaoImportado({ metas }: DadosDoRelatorio["aindaNaoImportado"]) {
+  if (metas === 0) return null;
   return (
     <Bloco titulo="Ainda não importado">
       <p className="text-[13px] text-muted-foreground">
-        O ClickNM ainda não tem tempo lançado nem metas; rodar de novo depois traz.
+        O ClickNM ainda não tem metas; rodar de novo depois traz.
       </p>
       <ul className={LISTA}>
-        <Numero rotulo="Tempo lançado" valor={tempoLancado} />
         <Numero rotulo="Metas" valor={metas} />
       </ul>
     </Bloco>

@@ -15,6 +15,7 @@ const (
 	faseTarefas     = "tarefas"
 	faseLigacoes    = "ligacoes"
 	faseComentarios = "comentarios"
+	faseTempo       = "tempo"
 	faseFim         = "fim"
 )
 
@@ -29,10 +30,13 @@ type faseImportacao struct {
 }
 
 // cursorImportacao é onde o job retoma: a fase, a última lista do ClickUp concluída (ou a atual, com página) e a página.
+// Desde (ms) é a criação da tarefa mais antiga lida na fase de tarefas, levada adiante até a fase de tempo, onde vira o
+// começo da próxima janela.
 type cursorImportacao struct {
 	Fase   string `json:"fase"`
 	Lista  string `json:"lista,omitempty"`
 	Pagina int    `json:"pagina,omitempty"`
+	Desde  int64  `json:"desde,omitempty"`
 }
 
 // contagemImportacao é o ContagemImportacao do contrato.
@@ -64,6 +68,8 @@ type execucao struct {
 	equipe map[string]pgtype.UUID
 	// ordemCampo é a última chave de ordem dada a um campo criado nesta rodada.
 	ordemCampo string
+	// membros são os ids das pessoas do workspace no ClickUp, lidos na fase de tempo.
+	membros []string
 }
 
 // somarTotal soma ao total do tipo o que a fase acabou de descobrir no ClickUp.

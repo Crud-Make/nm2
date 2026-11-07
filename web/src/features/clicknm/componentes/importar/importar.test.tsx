@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import type { Importacao } from "../../api/importacoes";
 import { espaco } from "../../teste/dados";
+import { semTempo } from "../../teste/tempo";
 import { TelaDoClickNM } from "../tela-do-clicknm";
 
 const servidor = setupServer();
@@ -41,7 +42,7 @@ const RELATORIO: NonNullable<Importacao["relatorio"]> = {
   pessoasSemPar: [{ nome: "Pessoa de exemplo", email: "exemplo@exemplo.test" }],
   camposSemPar: [{ nome: "Botão de exemplo", tipo: "button" }],
   automacoes: ["Automação de exemplo"],
-  aindaNaoImportado: { tempoLancado: 7, metas: 0 },
+  aindaNaoImportado: { metas: 7 },
 };
 
 const arvore = http.get("*/v1/clicknm/arvore", () => HttpResponse.json({ espacos: [espaco()] }));
@@ -52,7 +53,7 @@ function montar(
   handlers: RequestHandler[],
   opcoes?: { aberta?: boolean; podeConfigurar?: boolean },
 ) {
-  servidor.use(...handlers, arvore);
+  servidor.use(...handlers, ...semTempo, arvore);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const importacaoDaRota = {
     aberta: opcoes?.aberta ?? true,
@@ -70,6 +71,7 @@ function montar(
         aoAbrir={vi.fn()}
         aoTrocarVis={vi.fn()}
         aoAbrirTarefa={vi.fn()}
+        aoIrParaTarefa={vi.fn()}
         importacao={importacaoDaRota}
       />
     </QueryClientProvider>,
@@ -176,7 +178,7 @@ describe("começar a importação do ClickUp", () => {
     await screen.findByText("Já há uma importação rodando.");
     itens = [importacao()];
     fireEvent.click(screen.getByRole("button", { name: "Acompanhar a importação" }));
-    await screen.findByText("Fase 3 de 5: Tarefas");
+    await screen.findByText("Fase 3 de 6: Tarefas");
     expect(screen.getByText("40/120").className).toContain("tabular-nums");
   });
 });
@@ -195,7 +197,7 @@ describe("acompanhar a importação do ClickUp", () => {
       }),
     ]);
     await abrir();
-    await screen.findByText("Fase 3 de 5: Tarefas");
+    await screen.findByText("Fase 3 de 6: Tarefas");
     await act(() => vi.advanceTimersByTimeAsync(3_000));
     await waitFor(() => expect(leituras).toBe(2));
     await act(() => vi.advanceTimersByTimeAsync(3_000));
