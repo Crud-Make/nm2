@@ -266,6 +266,8 @@ describe("sprints na árvore", () => {
         aoImportar={undefined}
         aoAbrirFolha={undefined}
         folhaAberta={false}
+        aoAbrirMetas={undefined}
+        metasAbertas={false}
       />,
     );
     return aoAgir;
