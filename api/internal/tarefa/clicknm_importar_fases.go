@@ -53,13 +53,17 @@ type execucao struct {
 	tenant      pgtype.UUID
 	id          pgtype.UUID
 	workspaceID string
+	criadaPor   pgtype.UUID
 	cliente     *clickup.Cliente
 	banco       Transacional
+	arquivos    Arquivos
 	cursor      cursorImportacao
 	progresso   progressoImportacao
 	relatorio   *relatorioImportacao
 	// equipe casa pessoa do ClickUp com usuário do escritório pelo e-mail em minúsculas.
 	equipe map[string]pgtype.UUID
+	// ordemCampo é a última chave de ordem dada a um campo criado nesta rodada.
+	ordemCampo string
 }
 
 // somarTotal soma ao total do tipo o que a fase acabou de descobrir no ClickUp.
