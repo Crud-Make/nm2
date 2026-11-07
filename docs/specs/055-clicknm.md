@@ -1214,7 +1214,7 @@ são dados do front (Pedido, Triagem de demanda, Feedback, Solicitação interna
 
 **Rotas:**
 - **Gestor** (`x-tenant: sessao`; criar, editar, publicar e apagar só para gestor/admin, ler para a equipe):
-  - `GET/POST /v1/listas/{id}/formularios`;
+  - `GET/POST /v1/clicknm/listas/{id}/formularios`;
   - `GET/PATCH/DELETE /v1/clicknm/formularios/{id}`;
   - `POST /v1/clicknm/formularios/{id}/publicar` e `/despublicar`;
   - `POST /v1/clicknm/formularios/{id}/novo-token` (o link antigo para na hora).
