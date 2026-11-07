@@ -30,20 +30,23 @@ var ErrMuitosEnvios = errors.New("muitos envios do mesmo IP")
 
 const tituloConfigDoFormulario = "O formulário precisa ser revisto por quem o criou"
 
-// EnviarFormulario recebe o envio; a isca (website) preenchida devolve a mesma resposta sem criar nada.
-func EnviarFormulario(ctx context.Context, b Transacional, token, ip string, e EnvioFormulario) (RespostaEnvio, error) {
+// Os envios ficam 24 h: o ip_hash só serve ao limite, e sai no próprio envio do formulário.
+const guardaEnvios = 24 * time.Hour
+
+// EnviarFormulario recebe o envio; a isca (nm_hp_x) preenchida devolve a mesma resposta sem criar nada.
+func EnviarFormulario(ctx context.Context, b Transacional, k ChaveIP, token, ip string, e EnvioFormulario) (RespostaEnvio, error) {
 	f, err := formularioPorToken(ctx, b, token)
 	if err != nil {
 		return RespostaEnvio{}, err
 	}
-	if strings.TrimSpace(e.Website) != "" {
+	if strings.TrimSpace(e.Isca) != "" {
 		return respostaDoEnvio(f.config), nil
 	}
 	rs, err := conferirRespostas(f.perguntas, e.Respostas)
 	if err != nil {
 		return RespostaEnvio{}, err
 	}
-	ipHash := hashDoIP(f.tenant, ip)
+	ipHash := k.hashDoIP(f.tenant, ip)
 	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		if err := conferirLimite(ctx, db.New(tx), f, ipHash); err != nil {
 			return err
@@ -65,9 +68,15 @@ func EnviarFormulario(ctx context.Context, b Transacional, token, ip string, e E
 	return respostaDoEnvio(f.config), nil
 }
 
+// conferirLimite apaga os envios vencidos do formulário e conta os do IP na janela.
 func conferirLimite(ctx context.Context, q *db.Queries, f formularioPublicado, ipHash []byte) error {
+	agora := time.Now()
+	if err := q.ExpurgarEnviosFormulario(ctx, db.ExpurgarEnviosFormularioParams{TenantID: f.tenant, FormularioID: f.id,
+		Antes: pgtype.Timestamptz{Time: agora.Add(-guardaEnvios), Valid: true}}); err != nil {
+		return fmt.Errorf("expurgar envios do formulário: %w", err)
+	}
 	n, err := q.ContarEnviosRecentes(ctx, db.ContarEnviosRecentesParams{TenantID: f.tenant, FormularioID: f.id, IpHash: ipHash,
-		Desde: pgtype.Timestamptz{Time: time.Now().Add(-janelaEnviosPor), Valid: true}})
+		Desde: pgtype.Timestamptz{Time: agora.Add(-janelaEnviosPor), Valid: true}})
 	if err != nil {
 		return fmt.Errorf("contar envios do formulário: %w", err)
 	}
@@ -77,42 +86,26 @@ func conferirLimite(ctx context.Context, q *db.Queries, f formularioPublicado, i
 	return nil
 }
 
-// criarDoFormulario é o criarNova sem cobrar os campos obrigatórios da lista: quem responde não os vê. O lugar, a
-// tarefa (e o evento), os responsáveis da config e os campos de destino.
+// criarDoFormulario é o criarNova sem cobrar os campos obrigatórios da lista (quem responde não os vê), com o status,
+// o tipo e os responsáveis da config; os valores dos campos saem das respostas com os campos em vigor da lista.
 func criarDoFormulario(ctx context.Context, tx pgx.Tx, f formularioPublicado, rs map[string]resposta) (pgtype.UUID, error) {
-	quem, q := identidadeDoAgente(f.tenant), db.New(tx)
-	var status, tipo pgtype.UUID
-	_ = status.Scan(f.config.StatusID) // conferidos ao salvar; vazio fica inválido
-	_ = tipo.Scan(f.config.TipoID)
-	l, err := lugarDaNova(ctx, tx, quem, pgtype.UUID{}, f.lista, status)
-	if err != nil {
-		return pgtype.UUID{}, err
-	}
-	ls, err := responsaveisDaConfig(ctx, q, f)
+	quem := identidadeDoAgente(f.tenant)
+	ls, err := responsaveisDaConfig(ctx, db.New(tx), f)
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
 	p := paramsDoEnvio(f, rs)
-	p.ListaID, p.StatusID, p.Ordem, p.TipoID = l.ListaID, l.StatusID, l.Ordem, tipo
 	if len(ls.ResponsavelIDs) > 0 {
 		p.ResponsavelID = ls.ResponsavelIDs[0]
 	}
-	id, _, err := gravar(ctx, tx, p)
-	if err != nil {
-		return id, err
-	}
-	if err := aplicarListas(ctx, tx, f.tenant, id, ls); err != nil {
-		return id, err
-	}
-	campos, err := camposDaListaPorID(ctx, q, quem, l.ListaID)
-	if err != nil {
-		return id, err
-	}
+	c := NovaClickNM{ListaID: f.lista, DescricaoRica: p.DescricaoRica, PrazoComHora: p.PrazoComHora, Listas: ls,
+		semObrigatorios: true, valoresDe: func(campos map[string]CampoPersonalizado) ([]valorNovo, error) {
+			return valoresDoEnvio(f, rs, campos)
+		}}
+	_ = c.StatusID.Scan(f.config.StatusID) // conferidos ao salvar; vazio fica inválido
+	_ = c.TipoID.Scan(f.config.TipoID)
 	// sem Donos: nenhum tipo de campo compatível com pergunta (camposCompativeis) confere pessoa
-	if err := gravarCamposDaNova(ctx, tx, Donos{}, quem, id, l.ListaID, valoresDoEnvio(f, rs, campos), false); err != nil {
-		return id, err
-	}
-	return id, avisarClickNM(ctx, q, f.tenant, l.EspacoID, l.ListaID)
+	return criarNova(ctx, tx, Donos{}, quem, p, c)
 }
 
 // responsaveisDaConfig tira quem saiu da equipe depois de salvo o formulário.
@@ -149,6 +142,9 @@ func recusaDoEnvio(f formularioPublicado, err error) error {
 			return &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: tituloConfigDoFormulario}
 		}
 		return err
+	}
+	if r.Titulo == tituloTelefoneInvalido {
+		return r // já vem com o id da pergunta (valoresDoEnvio)
 	}
 	for _, p := range f.perguntas {
 		if r.CampoID != "" && p.Destino == prefixoCampo+r.CampoID {

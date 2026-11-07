@@ -1228,7 +1228,7 @@ são dados do front (Pedido, Triagem de demanda, Feedback, Solicitação interna
     - cria a tarefa na lista com `origem=formulario` e `fonte=formulario`, numa transação, e grava o envio;
     - o evento `tarefa.criada.v1` dispara as automações (E1);
     - limite de 10 envios por IP a cada 10 min por formulário, mais o `x-limites` da rota (429);
-    - campo-isca (`website`) preenchido devolve 201 falso, sem criar nada;
+    - campo-isca (`nm_hp_x`) preenchido devolve 201 falso, sem criar nada;
     - corpo até 64 KB.
 
 **Front:**

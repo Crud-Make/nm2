@@ -4298,6 +4298,24 @@ func (q *Queries) EsperaPorAberta(ctx context.Context, arg EsperaPorAbertaParams
 	return column_1, err
 }
 
+const expurgarEnviosFormulario = `-- name: ExpurgarEnviosFormulario :exec
+DELETE FROM formularios_envios
+WHERE tenant_id = $1 AND formulario_id = $2 AND criado_em < $3
+`
+
+type ExpurgarEnviosFormularioParams struct {
+	TenantID     pgtype.UUID
+	FormularioID pgtype.UUID
+	Antes        pgtype.Timestamptz
+}
+
+// No próprio envio, antes de contar: os envios do formulário com mais de 24 h saem (o ip_hash só serve à janela do
+// limite, de 10 min). Usa o idx_formularios_envios_ip pelo prefixo (tenant_id, formulario_id).
+func (q *Queries) ExpurgarEnviosFormulario(ctx context.Context, arg ExpurgarEnviosFormularioParams) error {
+	_, err := q.db.Exec(ctx, expurgarEnviosFormulario, arg.TenantID, arg.FormularioID, arg.Antes)
+	return err
+}
+
 const folhaDaSemana = `-- name: FolhaDaSemana :many
 WITH semana AS (
     SELECT (date_trunc('week', $5::date)::timestamp AT TIME ZONE 'America/Sao_Paulo') AS de,

@@ -2,6 +2,8 @@ package tarefa
 
 import (
 	"context"
+	"crypto/hkdf"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -52,10 +54,29 @@ func VerFormularioPublico(ctx context.Context, b Banco, token string) (Formulari
 	return saida, nil
 }
 
-// hashDoIP é o sha256 do IP com o id do escritório como sal: o IP puro não é gravado e o mesmo IP em dois escritórios
-// não se cruza.
-func hashDoIP(tenant pgtype.UUID, ip string) []byte {
-	h := sha256.New()
+// infoChaveIP separa a chave do ip_hash de qualquer outra derivada do mesmo segredo.
+const infoChaveIP = "nm2/formularios/ip"
+
+// ChaveIP é a chave do HMAC do ip_hash dos envios, derivada por HKDF do segredo do servidor (o CHAVE_CIFRA): sem ela,
+// o hash não se refaz a partir de um IP (os 2^32 do IPv4 cabem numa força bruta de um sha256 puro).
+type ChaveIP struct{ chave []byte }
+
+// NovaChaveIP deriva a chave do segredo; o segredo não é usado direto como chave do HMAC.
+func NovaChaveIP(segredo string) (ChaveIP, error) {
+	if segredo == "" {
+		return ChaveIP{}, errors.New("segredo da chave do ip_hash vazio")
+	}
+	k, err := hkdf.Key(sha256.New, []byte(segredo), nil, infoChaveIP, sha256.Size)
+	if err != nil {
+		return ChaveIP{}, fmt.Errorf("derivar chave do ip_hash: %w", err)
+	}
+	return ChaveIP{chave: k}, nil
+}
+
+// hashDoIP é o HMAC-SHA256 do id do escritório e do IP: o IP puro não é gravado e o mesmo IP em dois escritórios não
+// se cruza.
+func (k ChaveIP) hashDoIP(tenant pgtype.UUID, ip string) []byte {
+	h := hmac.New(sha256.New, k.chave)
 	h.Write(tenant.Bytes[:])
 	h.Write([]byte(ip))
 	return h.Sum(nil)

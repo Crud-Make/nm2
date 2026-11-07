@@ -71,7 +71,7 @@ export function novaPergunta(tipo: TipoPergunta, perguntas: readonly Pergunta[])
 
 // os campos de cada tipo de pergunta que podem receber a resposta (mesma regra do servidor)
 const CAMPO_COMPATIVEL: Record<TipoPergunta, readonly TipoCampo[]> = {
-  texto_curto: ["texto", "email", "telefone", "url"],
+  texto_curto: ["texto", "telefone"],
   texto_longo: ["texto_longo", "texto"],
   numero: ["numero"],
   data: ["data"],

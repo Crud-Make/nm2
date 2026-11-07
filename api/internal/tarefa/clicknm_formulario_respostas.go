@@ -23,6 +23,7 @@ const (
 	tituloEmailInvalido       = "E-mail inválido"
 	tituloDataInvalida        = "Data inválida"
 	tituloPerguntaDesconhec   = "Pergunta desconhecida"
+	tituloTelefoneInvalido    = "Telefone inválido: use DDD e número, como (11) 99999-0000, ou o código do país com +"
 )
 
 var telefoneLivre = regexp.MustCompile(`^[0-9+() .-]{8,40}$`)
@@ -36,7 +37,7 @@ type RespostaEnviada struct {
 // EnvioFormulario é o corpo do POST público.
 type EnvioFormulario struct {
 	Respostas []RespostaEnviada `json:"respostas"`
-	Website   string            `json:"website"`
+	Isca      string            `json:"nm_hp_x"`
 }
 
 // resposta é a resposta conferida: o texto (escolha única, data AAAA-MM-DD), o número ou as opções marcadas.

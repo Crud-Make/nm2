@@ -2366,6 +2366,12 @@ INSERT INTO formularios_envios (tenant_id, formulario_id, tarefa_id, ip_hash)
 VALUES (@tenant_id, @formulario_id, @tarefa_id, @ip_hash)
 RETURNING id;
 
+-- name: ExpurgarEnviosFormulario :exec
+-- No próprio envio, antes de contar: os envios do formulário com mais de 24 h saem (o ip_hash só serve à janela do
+-- limite, de 10 min). Usa o idx_formularios_envios_ip pelo prefixo (tenant_id, formulario_id).
+DELETE FROM formularios_envios
+WHERE tenant_id = @tenant_id AND formulario_id = @formulario_id AND criado_em < @antes;
+
 -- name: ContarEnviosRecentes :one
 -- Envios do mesmo ip_hash no formulário desde @desde (o limite de 10 em 10 min). Conta e depois grava: dois envios
 -- simultâneos podem passar do limite por um; aceitável para um limite de abuso.

@@ -16,9 +16,11 @@ import (
 // Conferência no banco ao salvar (spec 055-F): o campo do destino é da lista e de tipo compatível, e os ids da config
 // são do escritório (pessoa e tipo) e da lista (status). O 422 traz o caminho.
 
-// camposCompativeis é, por tipo de pergunta, os tipos de campo personalizado que recebem a resposta.
+// camposCompativeis é, por tipo de pergunta, os tipos de campo personalizado que recebem a resposta. Só entra o campo
+// cuja regra quem responde consegue cumprir: o texto curto não vai para E-mail nem URL (a página não confere o formato);
+// o telefone vai para o campo Telefone normalizado em E.164 (telefoneE164).
 var camposCompativeis = map[string][]string{
-	perguntaTextoCurto:     {tipoCampoTexto, tipoCampoEmail, tipoCampoTelefone, tipoCampoURL},
+	perguntaTextoCurto:     {tipoCampoTexto, tipoCampoTelefone},
 	perguntaTextoLongo:     {tipoCampoTextoLongo, tipoCampoTexto},
 	perguntaNumero:         {tipoCampoNumero},
 	perguntaData:           {tipoCampoData},

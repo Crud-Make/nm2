@@ -12,8 +12,12 @@ import (
 // Formulários do ClickNM (spec 055-F), como o api/cmd/nm/rotas_clicknm_formularios.go; a lista e o formulário do B
 // dão 404 antes de ler o corpo.
 func init() {
-	registrar(func(_ *testing.T, b baseDoGate) []rota.Rota {
-		return tarefa.RotasClickNMFormularios(b.usuarios.Validador(), b.pool)
+	registrar(func(t *testing.T, b baseDoGate) []rota.Rota {
+		k, err := tarefa.NovaChaveIP("segredo de teste")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tarefa.RotasClickNMFormularios(b.usuarios.Validador(), b.pool, k)
 	})
 	fabricas["/v1/clicknm/listas/{id}/formularios"] = listaClickNMDoB
 	for _, c := range []string{"", "/publicar", "/despublicar", "/novo-token"} {

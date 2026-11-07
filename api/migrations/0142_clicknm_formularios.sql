@@ -5,8 +5,9 @@
 -- porque a rota pública acha o formulário só pelo token. publicado_em nulo = despublicado, e nasce nulo. Apagar é
 -- apagado_em (o token de apagado não abre). chave_idempotencia (decisão 003): o POST repetido com a mesma
 -- Idempotency-Key devolve o formulário já criado; sem chave fica NULL, e NULLs não colidem no UNIQUE.
--- formularios_envios: um por envio aceito, para o limite por IP. ip_hash é o sha256 do IP com o sal do tenant (32
--- bytes); o IP puro não é gravado. A tarefa apagada deixa o envio com tarefa_id nulo.
+-- formularios_envios: um por envio aceito, para o limite por IP. ip_hash é o HMAC-SHA256 do tenant e do IP (32 bytes),
+-- com chave derivada do segredo do servidor; o IP puro não é gravado e o envio sai depois de 24 h. A tarefa apagada
+-- deixa o envio com tarefa_id nulo.
 -- tarefas: o CHECK de origem ganha formulario, NOT VALID e validado em seguida, sem o lock exclusivo durante a
 -- varredura (sql-altertable.md:162 e :180), como na 0138.
 

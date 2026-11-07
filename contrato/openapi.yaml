@@ -2985,7 +2985,7 @@ components:
                   - { type: string, maxLength: 5000 }
                   - { type: number }
                   - { type: array, maxItems: 50, items: { type: string, maxLength: 200 } }
-        website: { type: string, maxLength: 500, description: "campo-isca, escondido na página; preenchido = 201 falso, nada é criado" }
+        nm_hp_x: { type: string, maxLength: 500, description: "campo-isca, escondido na página; preenchido = 201 falso, nada é criado" }
     RespostaEnvioFormulario:
       type: object
       description: "o que a página mostra depois do envio; nunca traz o id da tarefa"

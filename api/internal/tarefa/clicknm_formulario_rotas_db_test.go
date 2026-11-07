@@ -1,6 +1,7 @@
 package tarefa
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +24,7 @@ type cenaFormulario struct {
 	h                            http.Handler
 	a, b                         clicknm
 	opSim, campoTipo, campoObrig pgtype.UUID
+	k                            ChaveIP
 }
 
 func novaCenaFormulario(t *testing.T) cenaFormulario {
@@ -30,7 +32,12 @@ func novaCenaFormulario(t *testing.T) cenaFormulario {
 	pool := testebanco.Pool(t)
 	c := cenaFormulario{pool: pool, a: novoClickNM(t, pool), b: novoClickNM(t, pool)}
 	s := sessoesFalsas{"gestor": gestorDe(c.a.escritorio), "atendente": atendenteNovo(t, pool, c.a.escritorio), "gestorB": gestorDe(c.b.escritorio)}
-	c.h = servidor.New(pool, "teste", RotasClickNMFormularios(s, pool)...)
+	k, err := NovaChaveIP("segredo de teste")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.k = k
+	c.h = servidor.New(pool, "teste", RotasClickNMFormularios(s, pool, k)...)
 	c.opSim = pgtype.UUID{Bytes: [16]byte{1, 2, 3}, Valid: true}
 	c.campoTipo = campoDoEspaco(t, pool, c.a, "Tipo do pedido", "lista_suspensa",
 		`{"opcoes":[{"id":"`+c.opSim.String()+`","nome":"Sim","cor":"#2563eb"},{"id":"019a0000-0000-7000-8000-0000000000aa","nome":"Não","cor":"#64748b"}]}`, false)
@@ -89,10 +96,10 @@ func TestFormularioPublicarEnviarCriaTarefa(t *testing.T) {
 	}
 	tarefa := c.conferirTarefaDoEnvio(t)
 	esperarFonte(t, c.pool, c.a, tarefa, EventoCriada, FonteFormulario)
-	var tamanho int
-	if err := c.pool.QueryRow(t.Context(), `SELECT octet_length(ip_hash) FROM formularios_envios WHERE tenant_id = $1 AND tarefa_id = $2`,
-		c.a.tenant, tarefa).Scan(&tamanho); err != nil || tamanho != 32 {
-		t.Fatalf("envio gravado com ip_hash de %d bytes: %v", tamanho, err)
+	var ipHash []byte
+	if err := c.pool.QueryRow(t.Context(), `SELECT ip_hash FROM formularios_envios WHERE tenant_id = $1 AND tarefa_id = $2`,
+		c.a.tenant, tarefa).Scan(&ipHash); err != nil || !bytes.Equal(ipHash, c.k.hashDoIP(c.a.tenant, "203.0.113.7")) {
+		t.Fatalf("envio gravado sem o HMAC do IP: %x %v", ipHash, err)
 	}
 	if st, f, _ := c.pedir(t, "gestor", http.MethodPost, "/v1/clicknm/formularios/"+id+"/despublicar", ""); st != http.StatusOK || f["publicado"] != false {
 		t.Fatalf("despublicar = %d %v", st, f)
@@ -159,7 +166,7 @@ func TestFormularioMostrarSeIscaEOutroTenant(t *testing.T) {
 		c.a.tenant).Scan(&rica); err != nil || strings.Contains(rica, "some") {
 		t.Fatalf("a resposta escondida devia ser descartada: %q %v", rica, err)
 	}
-	isca := `{"respostas": [], "website": "http://spam"}`
+	isca := `{"respostas": [], "nm_hp_x": "http://spam"}`
 	if st, r, _ := c.pedir(t, "", http.MethodPost, publico, isca); st != http.StatusCreated || r["mensagemFinal"] != "Valeu" {
 		t.Fatalf("isca = %d %v, quer 201 falso", st, r)
 	}

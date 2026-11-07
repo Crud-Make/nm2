@@ -88,3 +88,56 @@ func TestFormularioConfereAoSalvar(t *testing.T) {
 		t.Errorf("gestor do B criando na lista do A = %d, quer 404", st)
 	}
 }
+
+// QA da 055-F: o telefone "(11) 99999-0000" chega ao campo Telefone em E.164; texto curto não vai para E-mail nem URL;
+// o envio apaga os envios do formulário com mais de 24 h.
+func TestFormularioTelefoneCompativeisEExpurgo(t *testing.T) {
+	c := novaCenaFormulario(t)
+	lista := "/v1/clicknm/listas/" + c.a.lista.String() + "/formularios"
+	tel := campoDoEspaco(t, c.pool, c.a, "Telefone", "telefone", `{}`, false)
+	email := campoDoEspaco(t, c.pool, c.a, "E-mail", "email", `{}`, false)
+	url := campoDoEspaco(t, c.pool, c.a, "Site", "url", `{}`, false)
+	for _, campo := range []string{email.String(), url.String()} {
+		corpo := `{"nome": "F", "perguntas": [{"id": "a", "tipo": "texto_curto", "titulo": "A", "obrigatoria": false, "destino": "campo:` + campo + `"}]}`
+		if st, p, _ := c.pedir(t, "gestor", http.MethodPost, lista, corpo); st != http.StatusUnprocessableEntity || p["detail"] != "perguntas[0].destino" {
+			t.Errorf("texto_curto para o campo %s = %d %v, quer 422", campo, st, p)
+		}
+	}
+	corpo := `{"nome": "Contato", "perguntas": [
+		{"id": "nome", "tipo": "texto_curto", "titulo": "Nome", "obrigatoria": true, "destino": "nome"},
+		{"id": "mail", "tipo": "email", "titulo": "E-mail", "obrigatoria": false, "destino": "campo:` + email.String() + `"},
+		{"id": "fone", "tipo": "telefone", "titulo": "Telefone", "obrigatoria": true, "destino": "campo:` + tel.String() + `"}]}`
+	st, f, b := c.pedir(t, "gestor", http.MethodPost, lista, corpo)
+	if st != http.StatusCreated {
+		t.Fatalf("criar formulário com telefone = %d %s", st, b)
+	}
+	c.pedir(t, "gestor", http.MethodPost, "/v1/clicknm/formularios/"+f["id"].(string)+"/publicar", "")
+	publico := "/v1/publico/formulario/" + f["token"].(string)
+	var formID string
+	if err := c.pool.QueryRow(t.Context(), `SELECT id::text FROM formularios WHERE tenant_id = $1 AND token = $2`, c.a.tenant, f["token"]).Scan(&formID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.pool.Exec(t.Context(), `INSERT INTO formularios_envios (tenant_id, formulario_id, ip_hash, criado_em)
+		VALUES ($1, $2, $3, now() - interval '25 hours'), ($1, $2, $3, now() - interval '23 hours')`, c.a.tenant, formID, make([]byte, 32)); err != nil {
+		t.Fatal(err)
+	}
+	ruim := `{"respostas": [{"perguntaId": "nome", "valor": "Ana"}, {"perguntaId": "fone", "valor": "9999-00000"}]}`
+	if st, p, _ := c.pedir(t, "", http.MethodPost, publico, ruim); st != http.StatusUnprocessableEntity || p["detail"] != "fone" || p["title"] != tituloTelefoneInvalido {
+		t.Fatalf("telefone sem DDD = %d %v, quer 422 na pergunta", st, p)
+	}
+	bom := `{"respostas": [{"perguntaId": "nome", "valor": "Ana"}, {"perguntaId": "mail", "valor": "ana@exemplo.com"}, {"perguntaId": "fone", "valor": "(11) 99999-0000"}]}`
+	if st, _, b := c.pedir(t, "", http.MethodPost, publico, bom); st != http.StatusCreated {
+		t.Fatalf("telefone com máscara = %d %s", st, b)
+	}
+	if n := c.contar(t, `SELECT count(*) FROM tarefas_campos_valores WHERE tenant_id = $1 AND campo_id = $2 AND valor #>> '{}' = '+5511999990000'`,
+		c.a.tenant, tel); n != 1 {
+		t.Fatalf("o telefone devia chegar em E.164 ao campo: %d", n)
+	}
+	if n := c.contar(t, `SELECT count(*) FROM formularios_envios WHERE tenant_id = $1 AND formulario_id = $2 AND criado_em < now() - interval '24 hours'`,
+		c.a.tenant, formID); n != 0 {
+		t.Fatalf("o envio de mais de 24 h devia sair: %d", n)
+	}
+	if n := c.contar(t, `SELECT count(*) FROM formularios_envios WHERE tenant_id = $1 AND formulario_id = $2`, c.a.tenant, formID); n != 2 {
+		t.Fatalf("ficam o de 23 h e o novo: %d", n)
+	}
+}

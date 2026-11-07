@@ -3,7 +3,6 @@ package tarefa
 import (
 	"context"
 	"errors"
-	"net"
 	"net/http"
 	"time"
 
@@ -19,7 +18,8 @@ import (
 const corpoMaxFormulario = 65536
 
 // RotasClickNMFormularios entrega os formulários do ClickNM (spec 055-F): as do gestor e as duas públicas.
-func RotasClickNMFormularios(v sessao.Validador, b Transacional) []rota.Rota {
+// k é a chave do ip_hash dos envios (NovaChaveIP).
+func RotasClickNMFormularios(v sessao.Validador, b Transacional, k ChaveIP) []rota.Rota {
 	p := func(papel sessao.Papel, porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, papel, limite.Novo(porMinuto, time.Minute), h)
 	}
@@ -38,7 +38,7 @@ func RotasClickNMFormularios(v sessao.Validador, b Transacional) []rota.Rota {
 		{Metodo: http.MethodPost, Caminho: um + "/despublicar", Handler: p(ge, 30, formularioHTTP(b, "despublicar formulário", DespublicarFormulario))},
 		{Metodo: http.MethodPost, Caminho: um + "/novo-token", Handler: p(ge, 10, formularioHTTP(b, "trocar token do formulário", NovoTokenFormulario))},
 		{Metodo: http.MethodGet, Caminho: publico, Handler: porIP(60, verFormularioPublicoHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: publico, Handler: porIP(30, limitarCorpo(corpoMaxFormulario, enviarFormularioHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: publico, Handler: porIP(30, limitarCorpo(corpoMaxFormulario, enviarFormularioHTTP(b, k)))},
 	}
 }
 
@@ -155,7 +155,7 @@ func verFormularioPublicoHTTP(b Transacional) http.HandlerFunc {
 }
 
 // enviarFormularioHTTP acha o formulário antes do corpo: token ruim é 404 mesmo com corpo inválido.
-func enviarFormularioHTTP(b Transacional) http.HandlerFunc {
+func enviarFormularioHTTP(b Transacional, k ChaveIP) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := r.PathValue("token")
 		if _, err := formularioPorToken(r.Context(), b, token); err != nil {
@@ -167,11 +167,7 @@ func enviarFormularioHTTP(b Transacional) http.HandlerFunc {
 			recusarCorpo(w, err)
 			return
 		}
-		ip, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			ip = r.RemoteAddr
-		}
-		resp, err := EnviarFormulario(r.Context(), b, token, ip, e)
+		resp, err := EnviarFormulario(r.Context(), b, k, token, sessao.IPDoCliente(r), e)
 		responderFormulario(w, r, "enviar formulário", http.StatusCreated, resp, err)
 	}
 }

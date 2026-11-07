@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -64,6 +65,9 @@ func textoDaResposta(p PerguntaFormulario, r resposta) string {
 	return r.texto
 }
 
+// avisoCortada fecha a descrição do envio que passaria do teto do contrato (maxTextoTotal).
+const avisoCortada = "(resposta cortada)"
+
 // descricaoDoEnvio junta as respostas de destino descricao e, com respostasNaDescricao, título e resposta de cada
 // pergunta respondida; sem nada, a tarefa fica sem descrição rica.
 func descricaoDoEnvio(f formularioPublicado, rs map[string]resposta) []byte {
@@ -87,13 +91,37 @@ func descricaoDoEnvio(f formularioPublicado, rs map[string]resposta) []byte {
 	if len(blocos) == 0 {
 		return nil
 	}
-	b, _ := json.Marshal(DescricaoRica{Blocos: blocos}) // struct só com texto: não falha
+	b, _ := json.Marshal(DescricaoRica{Blocos: cortarNoTeto(blocos)}) // struct só com texto: não falha
 	return b
 }
 
+// cortarNoTeto: passando do teto do total (maxTextoTotal), o bloco que estoura é cortado e fecha com o aviso, e os
+// seguintes ficam de fora. Quem responde não recebe 422 por isso.
+func cortarNoTeto(blocos []BlocoDescricao) []BlocoDescricao {
+	total := 0
+	for _, b := range blocos {
+		total += utf8.RuneCountInString(b.Texto)
+	}
+	if total <= maxTextoTotal {
+		return blocos
+	}
+	cabe := maxTextoTotal - utf8.RuneCountInString(avisoCortada) - 1 // o espaço antes do aviso
+	for i, b := range blocos {
+		n := utf8.RuneCountInString(b.Texto)
+		if n <= cabe {
+			cabe -= n
+			continue
+		}
+		blocos[i].Texto = strings.TrimSpace(cortado(b.Texto, cabe) + " " + avisoCortada)
+		return blocos[:i+1]
+	}
+	return blocos // não chega aqui: o total passou do teto
+}
+
 // valoresDoEnvio converte as respostas de destino campo:<id> no valor do campo; campo que saiu da lista ou mudou de
-// tipo desde que o formulário foi salvo fica de fora (a resposta continua na descrição, se ela vai para lá).
-func valoresDoEnvio(f formularioPublicado, rs map[string]resposta, campos map[string]CampoPersonalizado) []valorNovo {
+// tipo desde que o formulário foi salvo fica de fora (a resposta continua na descrição, se ela vai para lá). Telefone
+// que não vira E.164 para o campo Telefone é 422 na pergunta.
+func valoresDoEnvio(f formularioPublicado, rs map[string]resposta, campos map[string]CampoPersonalizado) ([]valorNovo, error) {
 	var vs []valorNovo
 	for _, p := range f.perguntas {
 		id, ehCampo := strings.CutPrefix(p.Destino, prefixoCampo)
@@ -102,13 +130,44 @@ func valoresDoEnvio(f formularioPublicado, rs map[string]resposta, campos map[st
 		if !ehCampo || !respondida || !existe {
 			continue
 		}
+		if c.Tipo == tipoCampoTelefone {
+			tel, ok := telefoneE164(r.texto)
+			if !ok {
+				return nil, recusaResposta(p.ID, tituloTelefoneInvalido)
+			}
+			r.texto = tel
+		}
 		if v := valorDoCampo(p, r, c); v != nil {
 			var campoID pgtype.UUID
 			_ = campoID.Scan(id) // o id veio do mapa de campos lido do banco
 			vs = append(vs, valorNovo{CampoID: campoID, Valor: v})
 		}
 	}
-	return vs
+	return vs, nil
+}
+
+// telefoneE164 normaliza o telefone para o campo Telefone: com + no início, o + e os dígitos; sem, 10 ou 11 dígitos
+// (DDD e número do Brasil) ganham o +55. O resto não dá para normalizar.
+func telefoneE164(s string) (string, bool) {
+	var b strings.Builder
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	d := b.String()
+	switch {
+	case strings.HasPrefix(strings.TrimSpace(s), "+"):
+		d = "+" + d
+	case len(d) == 10 || len(d) == 11:
+		d = "+55" + d
+	default:
+		return "", false
+	}
+	if !telefoneValido.MatchString(d) {
+		return "", false
+	}
+	return d, true
 }
 
 func valorDoCampo(p PerguntaFormulario, r resposta, c CampoPersonalizado) json.RawMessage {

@@ -54,3 +54,48 @@ func TestProteger(t *testing.T) {
 		})
 	}
 }
+
+// O X-Forwarded-For só vale vindo do loopback (o Caddy), e dele só o último valor; de fora, é ignorado.
+func TestIPDoCliente(t *testing.T) {
+	casos := []struct {
+		nome, remoto string
+		xff          []string
+		quero        string
+	}{
+		{"loopback com XFF usa o último", "127.0.0.1:41000", []string{"6.6.6.6, 203.0.113.9"}, "203.0.113.9"},
+		{"loopback com dois cabeçalhos usa o último", "127.0.0.1:41000", []string{"6.6.6.6", "203.0.113.9"}, "203.0.113.9"},
+		{"loopback IPv6", "[::1]:41000", []string{"2001:db8::1"}, "2001:db8::1"},
+		{"loopback sem XFF", "127.0.0.1:41000", nil, "127.0.0.1"},
+		{"loopback com XFF inválido", "127.0.0.1:41000", []string{"lixo"}, "127.0.0.1"},
+		{"de fora com XFF forjado ignora", "198.51.100.4:5000", []string{"203.0.113.9"}, "198.51.100.4"},
+		{"de fora sem XFF", "198.51.100.4:5000", nil, "198.51.100.4"},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+			r.RemoteAddr = c.remoto
+			for _, v := range c.xff {
+				r.Header.Add("X-Forwarded-For", v)
+			}
+			if got := IPDoCliente(r); got != c.quero {
+				t.Errorf("IPDoCliente = %q, quero %q", got, c.quero)
+			}
+		})
+	}
+}
+
+// Atrás do Caddy, dois clientes com IPs diferentes têm limites separados, não um só para 127.0.0.1.
+func TestLimitarPorIPAtrasDoProxy(t *testing.T) {
+	h := LimitarPorIP(limite.Novo(1, time.Minute), func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	pedir := func(xff string) int {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		r.RemoteAddr = "127.0.0.1:41000"
+		r.Header.Set("X-Forwarded-For", xff)
+		w := httptest.NewRecorder()
+		h(w, r)
+		return w.Code
+	}
+	if a, b, a2 := pedir("203.0.113.1"), pedir("203.0.113.2"), pedir("203.0.113.1"); a != 204 || b != 204 || a2 != 429 {
+		t.Errorf("códigos = %d %d %d, quero 204 204 429", a, b, a2)
+	}
+}
