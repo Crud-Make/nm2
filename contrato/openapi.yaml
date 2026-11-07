@@ -707,7 +707,7 @@ components:
       enum: [pessoa, agente, formulario, importacao, api, recorrencia, sistema]
     TipoAcaoAutomacao:
       type: string
-      enum: [mandar_mensagem, por_etiqueta, deixar_nota, passar_humano, avisar_sistema, mudar_status, definir_responsavel, definir_prioridade, comentar, mover_lista, por_tag, tirar_tag]
+      enum: [mandar_mensagem, por_etiqueta, deixar_nota, passar_humano, avisar_sistema, mudar_status, definir_responsavel, definir_prioridade, comentar, mover_lista, por_tag, tirar_tag, mandar_para_sprint_atual]
     GrupoCondicaoAutomacao:
       type: object
       required: [ou]
@@ -729,7 +729,7 @@ components:
     AcaoAutomacao:
       type: object
       required: [tipo]
-      description: "campos conforme o tipo: mandar_mensagem (texto + templateId de reserva), por_etiqueta (etiquetas), deixar_nota (nota), passar_humano (motivo), avisar_sistema (destinoId). De tarefa (spec 055-E2): mudar_status (statusId), definir_responsavel (modo + usuarioIds), definir_prioridade (prioridade), comentar (texto), mover_lista (listaId), por_tag e tirar_tag (tagId). Ação de conversa em regra de tarefa, e o contrário, é 422"
+      description: "campos conforme o tipo: mandar_mensagem (texto + templateId de reserva), por_etiqueta (etiquetas), deixar_nota (nota), passar_humano (motivo), avisar_sistema (destinoId). De tarefa (spec 055-E2): mudar_status (statusId), definir_responsavel (modo + usuarioIds), definir_prioridade (prioridade), comentar (texto), mover_lista (listaId), por_tag e tirar_tag (tagId), mandar_para_sprint_atual (pastaId, spec 055-J). Ação de conversa em regra de tarefa, e o contrário, é 422"
       properties:
         tipo: { $ref: "#/components/schemas/TipoAcaoAutomacao" }
         texto: { type: string, maxLength: 2000, description: "mandar_mensagem: dentro da janela de 24 h, aceita {{nome}} e {{primeiro_nome}}; comentar: o comentário, que sai como \"(Automação: <regra>) texto\"" }
@@ -744,6 +744,7 @@ components:
         prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
         listaId: { type: string, format: uuid, description: "mover_lista: o status fica se vale no destino, senão o primeiro do mesmo grupo" }
         tagId: { type: string, format: uuid, description: "por_tag e tirar_tag: tag do espaço da tarefa" }
+        pastaId: { type: string, format: uuid, description: "mandar_para_sprint_atual: a pasta de sprints; põe a tarefa como lista principal na sprint atual, sem atual a ação é pulada com sem_sprint_atual" }
     CatalogoAutomacao:
       type: object
       required: [gatilhos, condicoes, acoes, fontes]
@@ -1814,7 +1815,7 @@ components:
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente, tarefa_fatal, tarefa_urgente_parada, minuta_pronta, roteiro_pronto, importacao_falhou] }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente, tarefa_fatal, tarefa_urgente_parada, minuta_pronta, roteiro_pronto, importacao_falhou, sprint_fechou] }
         gravidade: { type: string, enum: [informacao, atencao, critico] }
         titulo: { type: string }
         corpo: { type: string }
@@ -2687,6 +2688,15 @@ components:
         entrada: { type: boolean, description: "a lista Entrada do espaço padrão, onde caem as tarefas sem lista (item 7)" }
         statusProprios: { type: boolean }
         abertas: { type: integer, minimum: 0, description: "tarefas fora do grupo fechado" }
+        sprint:
+          type: object
+          description: "só na lista de sprint (spec 055-J); a árvore marca a atual"
+          required: [numero, inicio, fim, estado]
+          properties:
+            numero: { type: integer, minimum: 1 }
+            inicio: { type: string, format: date }
+            fim: { type: string, format: date }
+            estado: { $ref: "#/components/schemas/EstadoSprint" }
     PastaClickNM:
       type: object
       required: [id, espacoId, nome, cor, statusProprios, listas]
@@ -3213,6 +3223,68 @@ components:
         mensagemFinal: { type: string }
         redirecionarPara: { type: string, format: uri }
         permitirReenviar: { type: boolean }
+    MedidaSprints: { type: string, enum: [estimativa, pontos], description: "estimativa em minutos ou pontos da tarefa" }
+    EstadoSprint: { type: string, enum: [futura, atual, fechada] }
+    AoFecharSprints: { type: string, enum: [perguntar, mover, manter], description: "o que fazer com as abertas da sprint que fechou" }
+    ConfigSprints:
+      type: object
+      description: "config da pasta de sprints (spec 055-J); uma por pasta"
+      required: [pastaId, espacoId, duracaoSemanas, diaInicio, modeloNome, medida, pularNaoUteis, aoFechar, painelPorSprint, criadoEm, atualizadoEm]
+      properties:
+        pastaId: { type: string, format: uuid }
+        espacoId: { type: string, format: uuid }
+        duracaoSemanas: { type: integer, minimum: 1, maximum: 4 }
+        diaInicio: { type: integer, minimum: 0, maximum: 6, description: "0 = domingo" }
+        modeloNome: { type: string, minLength: 1, maxLength: 80, description: "aceita {N}, {INICIO} e {FIM} (datas em dd/mm)" }
+        medida: { $ref: "#/components/schemas/MedidaSprints" }
+        pularNaoUteis: { type: boolean, description: "o fim cai no último dia útil (fim de semana e feriado nacional)" }
+        aoFechar: { $ref: "#/components/schemas/AoFecharSprints" }
+        painelPorSprint: { type: boolean, description: "cada sprint nova nasce com uma visualização painel do modelo simples (055-I)" }
+        criadoEm: { type: string, format: date-time }
+        atualizadoEm: { type: string, format: date-time }
+    EntradaConfigSprints:
+      type: object
+      description: "campos da config; ausente fica como está (no ativar, a padrão: 1 semana, segunda, \"Sprint {N} ({INICIO} – {FIM})\", estimativa, sem pular, perguntar, sem painel)"
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        duracaoSemanas: { type: integer, minimum: 1, maximum: 4 }
+        diaInicio: { type: integer, minimum: 0, maximum: 6, description: "0 = domingo" }
+        modeloNome: { type: string, minLength: 1, maxLength: 80 }
+        medida: { $ref: "#/components/schemas/MedidaSprints" }
+        pularNaoUteis: { type: boolean }
+        aoFechar: { $ref: "#/components/schemas/AoFecharSprints" }
+        painelPorSprint: { type: boolean }
+    Sprint:
+      type: object
+      description: "uma sprint é uma lista da pasta de sprints (spec 055-J); valores na medida da config"
+      required: [listaId, numero, nome, inicio, fim, estado, previsao, travada, total, concluido]
+      properties:
+        listaId: { type: string, format: uuid }
+        numero: { type: integer, minimum: 1 }
+        nome: { type: string, minLength: 1, maxLength: 100 }
+        inicio: { type: string, format: date }
+        fim: { type: string, format: date }
+        estado: { $ref: "#/components/schemas/EstadoSprint" }
+        previsao: { type: number, minimum: 0, description: "a travada, ou a soma atual da medida enquanto não trava" }
+        travada: { type: boolean, description: "trava à mão ou sozinha quando a sprint vira atual" }
+        travadaEm: { type: string, format: date-time, description: "ausente = não travada" }
+        total: { type: number, minimum: 0, description: "soma da medida das tarefas da sprint agora" }
+        concluido: { type: number, minimum: 0, description: "soma da medida das tarefas no grupo fechado" }
+    SprintsDaPasta:
+      type: object
+      required: [config, sprints, velocidade]
+      properties:
+        config: { $ref: "#/components/schemas/ConfigSprints" }
+        sprints: { type: array, description: "por número", items: { $ref: "#/components/schemas/Sprint" } }
+        velocidade: { type: [number, "null"], description: "média do concluído nas 3 últimas fechadas; null sem nenhuma fechada" }
+    MoverAbertasSprint:
+      type: object
+      required: [lembrar]
+      additionalProperties: false
+      properties:
+        mover: { type: boolean, description: "ausente = mover; false = manter onde estão" }
+        lembrar: { type: boolean, description: "grava ao_fechar=mover (ou manter, com mover=false) para as próximas" }
     # Spec 055-H (ClickNM): metas, separadas das metas_financeiras da 0117.
     PastaMetas:
       type: object
@@ -18647,4 +18719,173 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { description: "Resposta inválida ou obrigatória faltando; o detail traz o id da pergunta", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 055-J (ClickNM): sprints. Uma sprint é uma lista da pasta de sprints.
+  /v1/clicknm/espacos/{id}/sprints:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: ativarSprints
+      summary: "Ativa Sprints no espaço: cria a pasta Sprints, a config e a primeira sprint (atual) com a próxima (futura); ativar de novo devolve a mesma pasta (spec 055-J)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      requestBody:
+        required: false
+        description: "config inicial; ausente vale a padrão (1 semana, segunda, modelo padrão, estimativa, perguntar)"
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntradaConfigSprints" }
+      responses:
+        "200":
+          description: Já ativado; a pasta de sprints que já existia
+          content: { application/json: { schema: { $ref: "#/components/schemas/SprintsDaPasta" } } }
+        "201":
+          description: Ativado
+          content: { application/json: { schema: { $ref: "#/components/schemas/SprintsDaPasta" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Espaço fora do escritório ou privado sem acesso", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/pastas/{id}/sprints:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verSprintsDaPasta
+      summary: "A config e as sprints da pasta, com previsão, total e concluído na medida, e a velocidade (média do concluído nas 3 últimas fechadas) (spec 055-J)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Config e sprints
+          content: { application/json: { schema: { $ref: "#/components/schemas/SprintsDaPasta" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Pasta fora do escritório, de espaço privado sem acesso ou que não é de sprints", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    patch:
+      operationId: editarConfigSprints
+      summary: "Muda a config; vale para as sprints criadas daqui em diante, as que já existem ficam (spec 055-J)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntradaConfigSprints" }
+      responses:
+        "200":
+          description: Config e sprints
+          content: { application/json: { schema: { $ref: "#/components/schemas/SprintsDaPasta" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Pasta fora do escritório, de espaço privado sem acesso ou que não é de sprints", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/pastas/{id}/sprints/proxima:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: criarProximaSprint
+      summary: "Cria mais uma sprint futura à mão, logo depois da última (spec 055-J)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      responses:
+        "201":
+          description: Sprint criada (ou a já criada com esta chave)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Sprint" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Pasta fora do escritório, de espaço privado sem acesso ou que não é de sprints", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/listas/{id}/sprint/travar-previsao:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: travarPrevisaoSprint
+      summary: "Grava a previsão do momento (soma da medida das tarefas da sprint); travar de novo regrava (spec 055-J)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Sprint com a previsão travada
+          content: { application/json: { schema: { $ref: "#/components/schemas/Sprint" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Lista fora do escritório ou de espaço privado sem acesso", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "409": { description: "Sprint já fechada", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "422": { description: "A lista não é de sprint", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/listas/{id}/sprint/mover-abertas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: moverAbertasSprint
+      summary: "Resposta ao aviso sprint_fechou: move as abertas da sprint fechada para a atual numa transação (histórico e tarefa.movida.v1) ou mantém; lembrar grava ao_fechar e resolve o aviso (spec 055-J)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MoverAbertasSprint" }
+      responses:
+        "200":
+          description: Quantas tarefas foram para a sprint atual (0 no manter)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [movidas]
+                properties:
+                  movidas: { type: integer, minimum: 0 }
+                  destinoListaId: { type: string, format: uuid, description: "a sprint atual; ausente no manter" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Lista fora do escritório ou de espaço privado sem acesso", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "409": { description: "A sprint não está fechada, ou a pasta não tem sprint atual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "A lista não é de sprint", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }

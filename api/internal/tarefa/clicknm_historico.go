@@ -37,6 +37,8 @@ func fonteDe(ctx context.Context, quem sessao.Identidade) Fonte {
 	switch {
 	case eventos.CausadoPorRegra(ctx):
 		return FonteAutomacao
+	case peloSistema(ctx):
+		return FonteSistema
 	case !quem.UsuarioID.Valid:
 		return FonteAgente
 	}

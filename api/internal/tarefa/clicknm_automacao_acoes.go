@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -41,25 +42,30 @@ func MudarStatusPelaAutomacao(ctx context.Context, b Transacional, tenant, id, s
 func MoverListaPelaAutomacao(ctx context.Context, b Transacional, tenant, id, listaID pgtype.UUID) error {
 	quem := identidadeDoAgente(tenant)
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
-		antes, err := travarParaMudar(ctx, tx, quem, id)
-		if err != nil {
-			return err
-		}
-		t, err := AlvoDaTarefa(ctx, tx, tenant, id)
-		if err != nil {
-			return err
-		}
-		vigor, err := db.New(tx).StatusEmVigorDaLista(ctx, db.StatusEmVigorDaListaParams{TenantID: tenant, ListaID: listaID})
-		if err != nil {
-			return fmt.Errorf("status da lista de destino: %w", err)
-		}
-		if len(vigor) == 0 {
-			return ErrNoNaoEncontrado
-		}
-		_, err = lugarTravado(ctx, tx, quem, antes, statusNoDestino(vigor, t.StatusID, t.Grupo), listaID, nil)
-		return err
+		return moverParaLista(ctx, tx, quem, id, listaID)
 	})
 	return erroDaAutomacao(err)
+}
+
+// moverParaLista muda a lista principal na transação, com o status decidido com a linha travada.
+func moverParaLista(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, id, listaID pgtype.UUID) error {
+	antes, err := travarParaMudar(ctx, tx, quem, id)
+	if err != nil {
+		return err
+	}
+	t, err := AlvoDaTarefa(ctx, tx, quem.TenantID, id)
+	if err != nil {
+		return err
+	}
+	vigor, err := db.New(tx).StatusEmVigorDaLista(ctx, db.StatusEmVigorDaListaParams{TenantID: quem.TenantID, ListaID: listaID})
+	if err != nil {
+		return fmt.Errorf("status da lista de destino: %w", err)
+	}
+	if len(vigor) == 0 {
+		return ErrNoNaoEncontrado
+	}
+	_, err = lugarTravado(ctx, tx, quem, antes, statusNoDestino(vigor, t.StatusID, t.Grupo), listaID, nil)
+	return err
 }
 
 func statusNoDestino(vigor []db.StatusEmVigorDaListaRow, atual pgtype.UUID, grupo string) pgtype.UUID {
@@ -184,4 +190,35 @@ func erroDaAutomacao(err error) error {
 		return ErrForaDaEquipe
 	}
 	return err
+}
+
+// ErrSemSprintAtual diz que a pasta de sprints não tem sprint atual (a ação mandar_para_sprint_atual fica pulada).
+var ErrSemSprintAtual = errors.New("tarefa: a pasta não tem sprint atual")
+
+// MandarParaSprintAtualPelaAutomacao põe a tarefa como lista principal na sprint atual da pasta (spec 055-J).
+func MandarParaSprintAtualPelaAutomacao(ctx context.Context, b Transacional, tenant, id, pastaID pgtype.UUID) error {
+	quem := identidadeDoAgente(tenant)
+	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+		atual, err := db.New(tx).SprintAtualDaPasta(ctx, db.SprintAtualDaPastaParams{TenantID: tenant, PastaID: pastaID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrSemSprintAtual
+		}
+		if err != nil {
+			return fmt.Errorf("sprint atual: %w", err)
+		}
+		return moverParaLista(ctx, tx, quem, id, atual.ID)
+	})
+	return erroDaAutomacao(err)
+}
+
+// PastaDeSprintsExiste diz se a pasta é de sprints neste tenant (validar a ação ao salvar).
+func PastaDeSprintsExiste(ctx context.Context, b Banco, tenant, pastaID pgtype.UUID) (bool, error) {
+	_, err := db.New(b).SprintsConfigDaPasta(ctx, db.SprintsConfigDaPastaParams{TenantID: tenant, PastaID: pastaID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("conferir pasta de sprints: %w", err)
+	}
+	return true, nil
 }
