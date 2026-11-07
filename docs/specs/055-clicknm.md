@@ -927,3 +927,79 @@ importa — seção "O que não pode"):
 5. Ver o relatório no fim, com as listas do que faltou.
 6. Retomar, com o campo de token novo quando falhou por token.
 7. Apagar o token.
+
+## 055-G — contrato e dados fixados (orquestradora, 07/11/2026)
+
+Itens 47 a 51. A G também fecha o "ainda não importado" da 055-K para o **tempo lançado**: a importação ganha a fase
+`tempo`, que roda depois de `comentarios`. As metas continuam de fora até a 055-H.
+
+**Regras:**
+- **Cronômetro** (item 47):
+  - um ativo por pessoa no escritório, garantido por índice único parcial (`fim IS NULL`);
+  - iniciar outro na mesma transação para o anterior: grava o `fim` e calcula a duração;
+  - o cronômetro ativo aparece no topo do app (nome da tarefa, tempo correndo, botão "Parar").
+- **Lançamento manual** (item 48):
+  - `duracao` em texto livre, interpretado no servidor: `1h 15m`, `1h15`, `90m`, `90`, `1,5h`, `1.5h`, `2h`, `45min`;
+    número sozinho são minutos;
+  - de 1 minuto a 24 horas; fora disso, ou texto que não se entende, dá 422 com o campo `duracao`;
+  - sem `inicio` e `fim`, o intervalo termina agora; com `inicio` e `fim` explícitos, a duração é calculada (`fim > inicio`);
+  - `notas` até 1000 caracteres, `tags` até 10 (cada uma de 1 a 40), `faturavel` (padrão false);
+  - `usuarioId` diferente de quem lança só pelo gestor ou admin (403); a pessoa tem que ser da equipe.
+  - Editar e apagar: o dono do lançamento, o gestor ou o admin. O cronômetro ativo não se edita, só se para.
+- **Totais na ficha** (itens 49 e 50):
+  - `TarefaCompleta.tempo` = `{ lancadoSeg, lancadoComSubtarefasSeg, estimativaMin, estimativaComSubtarefasMin,
+    porPessoa: [{ usuarioId, lancadoSeg, estimativaMin? }] }`;
+  - a soma das subtarefas é recursiva, com os 7 níveis da B;
+  - a estimativa por responsável fica em `tarefas_estimativas`; a estimativa geral continua sendo a `estimativa_min`
+    da B.
+- **Folha de horas** (item 51):
+  - por pessoa e semana (segunda a domingo, no fuso de São Paulo);
+  - linhas por tarefa, colunas por dia, totais por dia e da semana, e o total faturável;
+  - a pessoa vê a própria folha; o gestor e o admin veem a de qualquer pessoa da equipe;
+  - exportar em CSV UTF-8 com BOM e `;`, com a proteção contra fórmula da decisão 024.
+- **Histórico e evento:** cada lançamento grava `campo = "tempo"` no histórico da tarefa e publica `tempo.lancado.v1`
+  (`tarefaId`, `lancamentoId`), sem dado pessoal.
+- **Espaço privado da A1:** vale em tudo (404). A folha só mostra o tempo das tarefas que quem pede vê.
+- **Importação (055-K):**
+  - a fase `tempo` lê `GET /team/{id}/time_entries` por janelas de 30 dias, desde a criação da tarefa mais antiga
+    importada, com `assignee` = todos os membros do workspace (o ClickUp só devolve os do token sem esse parâmetro);
+  - casa o usuário pelo e-mail; quem não casa vai para o relatório;
+  - é idempotente pelo mapa (tipo novo `tempo`);
+  - o `ainda não importado` passa a listar só as metas.
+
+**Migration `0139_clicknm_tempo.sql`** (dono `tarefa`):
+- `tempo_lancamentos`:
+  - `id`, `tarefa_id` (cascade), `usuario_id` (cascade), `inicio`, `fim` (nulo quando o cronômetro está ativo);
+  - `duracao_seg int` (nulo quando o cronômetro está ativo; senão 60 a 86400);
+  - `faturavel bool`, `notas` (até 1000), `tags text[]`, `origem` (`pessoa|importacao`), `criado_por`,
+    `chave_idempotencia`, datas;
+  - `CHECK (fim IS NULL OR fim > inicio)`;
+  - `UNIQUE (tenant_id, usuario_id) WHERE fim IS NULL`;
+  - índices `(tenant_id, tarefa_id)` e `(tenant_id, usuario_id, inicio)`.
+- `tarefas_estimativas`: `(tenant_id, tarefa_id, usuario_id)` PK, `minutos` 1–100000, cascade nos dois lados.
+- `importacoes_mapa`: o CHECK de `tipo` ganha `tempo`.
+
+**Rotas** (atendente; lançar por outra pessoa e ver a folha de outra pessoa exige gestor; `x-agente: nao`, pelo
+mesmo motivo da A1, até o agente da equipe):
+- **Cronômetro:**
+  - `GET /v1/clicknm/cronometro`: o meu ativo, ou 204;
+  - `POST /v1/tarefas/{id}/cronometro`: inicia, para o anterior e devolve o novo, mais o parado, se houve;
+  - `POST /v1/clicknm/cronometro/parar`.
+- **Lançamentos:**
+  - `GET` e `POST /v1/tarefas/{id}/tempo`, com Idempotency-Key no POST;
+  - `PATCH` e `DELETE /v1/clicknm/tempo/{id}`.
+- **Estimativas:** `PUT /v1/tarefas/{id}/estimativas` (`itens [{ usuarioId, minutos }]`, só de responsáveis da tarefa).
+- **Folha:** `GET /v1/clicknm/folha?usuarioId&semana=AAAA-MM-DD` e `GET /v1/clicknm/folha.csv` (os mesmos
+  parâmetros).
+- **TarefaCompleta** ganha `tempo`.
+
+**Front (G):**
+- **No painel da tarefa:** a seção **Tempo**, com:
+  - iniciar e parar o cronômetro;
+  - o lançamento manual em texto e o 422 perto do campo;
+  - a lista de lançamentos, com editar e apagar;
+  - os totais (com e sem subtarefas) e as estimativas por responsável.
+- **Topo do app:** a faixa do cronômetro ativo, com a tarefa, o tempo correndo e "Parar". É o único arquivo fora da
+  feature, em `web/src/app`.
+- **Folha de horas:** a tela da semana, com a escolha da pessoa para o gestor, semana anterior e próxima, os totais e
+  "Exportar CSV". Ela abre pela árvore do ClickNM.
