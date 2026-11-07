@@ -1,9 +1,9 @@
 import type { components } from "@/api/esquema";
 
 import type { Acao, Automacao, Condicao, EntradaAutomacao, Gatilho } from "./api/automacoes";
-import { camposDoNo, condicaoDoNo, type Catalogo } from "./api/catalogo";
+import { camposDoNo, condicaoDoNo, type Alvo, type Catalogo } from "./api/catalogo";
 
-export type Alvo = "conversa" | "tarefa";
+export type { Alvo };
 export type Escopo = components["schemas"]["EscopoAutomacao"];
 
 // spec 055-E0: as condições somam as dos grupos

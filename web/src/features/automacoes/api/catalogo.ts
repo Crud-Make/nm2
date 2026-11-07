@@ -4,9 +4,10 @@ import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
 import type { components } from "@/api/esquema";
 
-import type { Alvo } from "../regra";
 import type { Acao, Condicao, Gatilho } from "./automacoes";
 import { chaves } from "./chaves";
+
+export type Alvo = "conversa" | "tarefa";
 
 // o catálogo vem dos registros do Go (spec 055-E3): gatilho, condição ou ação nova aparece sem mexer no front
 export type Catalogo = components["schemas"]["CatalogoAutomacao"];
