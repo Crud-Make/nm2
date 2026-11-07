@@ -31,13 +31,13 @@ func aoFecharTarefa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tare
 	if aberta {
 		avisos = append(avisos, avisoDependenciaAberta)
 	}
-	if err := publicarDesbloqueadas(ctx, tx, quem.TenantID, tarefa); err != nil {
+	if err := publicarDesbloqueadas(ctx, tx, quem.TenantID, tarefa, fonteDe(quem)); err != nil {
 		return nil, err
 	}
 	return avisos, repetir(ctx, tx, quem, tarefa)
 }
 
-func publicarDesbloqueadas(ctx context.Context, tx pgx.Tx, tenant, tarefa pgtype.UUID) error {
+func publicarDesbloqueadas(ctx context.Context, tx pgx.Tx, tenant, tarefa pgtype.UUID, fonte Fonte) error {
 	ids, err := db.New(tx).DesbloqueadasAoFechar(ctx, db.DesbloqueadasAoFecharParams{TenantID: tenant, TarefaID: tarefa})
 	if err != nil {
 		return fmt.Errorf("desbloqueadas: %w", err)
@@ -46,7 +46,7 @@ func publicarDesbloqueadas(ctx context.Context, tx pgx.Tx, tenant, tarefa pgtype
 	instante := time.Now().UTC().Format(time.RFC3339Nano)
 	for _, id := range ids {
 		ev := eventos.Evento{Nome: EventoDesbloqueada, Chave: id.String() + "|" + tarefa.String() + "|" + instante,
-			Dados: eventos.Dados{"tarefaId": id.String()}}
+			Dados: dadosDoFato(id, fonte)}
 		if err := eventos.Publicar(ctx, tx, tenant, ev); err != nil {
 			return fmt.Errorf("publicar desbloqueada: %w", err)
 		}

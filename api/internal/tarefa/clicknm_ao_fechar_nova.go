@@ -42,7 +42,7 @@ func gerarProxima(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, t db.T
 	if err := copiarDaRegra(ctx, tx, quem, t.ID, nova, r); err != nil {
 		return err
 	}
-	dados := eventos.Dados{"tarefaId": nova.String(), "origem": "recorrencia"}.ComID("responsavelId", p.ResponsavelID)
+	dados := dadosDoFato(nova, FonteRecorrencia, "origem", "recorrencia").ComID("responsavelId", p.ResponsavelID)
 	if err := eventos.Publicar(ctx, tx, t.TenantID, eventos.Evento{Nome: EventoCriada, Chave: nova.String(), Dados: dados}); err != nil {
 		return fmt.Errorf("publicar tarefa criada: %w", err)
 	}

@@ -25,7 +25,7 @@ func gravar(ctx context.Context, tx pgx.Tx, p db.CriarTarefaParams) (pgtype.UUID
 	if !r.Criada {
 		return r.ID, false, nil
 	}
-	dados := eventos.Dados{"tarefaId": r.ID.String(), "origem": p.Origem}.ComID("responsavelId", p.ResponsavelID).
+	dados := dadosDoFato(r.ID, fonteDaCriacao(p.Origem, p.CriadaPor), "origem", p.Origem).ComID("responsavelId", p.ResponsavelID).
 		ComID("clienteId", p.ClienteID).ComID("processoId", p.ProcessoID).ComID("audienciaId", p.AudienciaID).
 		ComID("movimentacaoId", p.MovimentacaoID)
 	err = eventos.Publicar(ctx, tx, p.TenantID, eventos.Evento{Nome: EventoCriada, Chave: r.ID.String(), Dados: dados})

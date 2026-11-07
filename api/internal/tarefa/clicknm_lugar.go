@@ -190,20 +190,20 @@ func conferirDestino(ctx context.Context, q *db.Queries, quem sessao.Identidade,
 
 // publicarLugar publica status_mudou, movida (se trocou de lista) e concluida (se entrou no fechado), na transação.
 func publicarLugar(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, atual db.TravarLugarTarefaRow, novo db.GravarLugarTarefaRow) error {
-	instante := time.Now().UTC().Format(time.RFC3339Nano)
+	instante, fonte := time.Now().UTC().Format(time.RFC3339Nano), fonteDe(quem)
 	id := novo.ID.String()
 	evs := []eventos.Evento{}
 	if atual.StatusID != novo.StatusID {
-		d := eventos.Dados{"tarefaId": id, "grupo": novo.Grupo}.ComID("listaId", novo.ListaID).
+		d := dadosDoFato(novo.ID, fonte, "grupo", novo.Grupo).ComID("listaId", novo.ListaID).
 			ComID("deStatusId", atual.StatusID).ComID("paraStatusId", novo.StatusID)
 		evs = append(evs, eventos.Evento{Nome: EventoStatusMudou, Chave: id + "|status|" + instante, Dados: d})
 	}
 	if atual.ListaID != novo.ListaID {
-		d := eventos.Dados{"tarefaId": id}.ComID("deListaId", atual.ListaID).ComID("paraListaId", novo.ListaID)
+		d := dadosDoFato(novo.ID, fonte).ComID("deListaId", atual.ListaID).ComID("paraListaId", novo.ListaID)
 		evs = append(evs, eventos.Evento{Nome: EventoMovida, Chave: id + "|lista|" + instante, Dados: d})
 	}
 	if novo.Status == "concluida" && atual.Status != "concluida" {
-		d := eventos.Dados{"tarefaId": id}.ComID("concluidaPorId", quem.UsuarioID)
+		d := dadosDoFato(novo.ID, fonte).ComID("concluidaPorId", quem.UsuarioID)
 		evs = append(evs, eventos.Evento{Nome: EventoConcluida, Chave: id + "|" + instante, Dados: d})
 	}
 	for _, e := range evs {

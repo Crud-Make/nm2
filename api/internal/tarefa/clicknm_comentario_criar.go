@@ -102,7 +102,7 @@ func gravarComentario(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, ta
 
 // publicarComentario publica tarefa.comentada.v1, abre os avisos e manda o clicknm.mudou.v1 da lista.
 func publicarComentario(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, acesso db.AcessoDaTarefaRow, tarefa, comentario pgtype.UUID, m avisosAMexer) error {
-	dados := eventos.Dados{"tarefaId": tarefa.String(), "comentarioId": comentario.String()}
+	dados := dadosDoFato(tarefa, fonteDe(quem)).ComID("comentarioId", comentario)
 	ev := eventos.Evento{Nome: EventoComentada, Chave: comentario.String(), Dados: dados}
 	if err := eventos.Publicar(ctx, tx, quem.TenantID, ev); err != nil {
 		return fmt.Errorf("publicar tarefa comentada: %w", err)
