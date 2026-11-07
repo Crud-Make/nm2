@@ -1569,9 +1569,11 @@ SELECT id_externo, id_interno FROM importacoes_mapa
 WHERE tenant_id = @tenant_id AND fonte = @fonte AND tipo = @tipo AND id_externo = ANY(@ids_externos::text[]);
 
 -- name: ProximoDoMapa :one
--- Percorre os importados de um tipo pelo cursor do job: o primeiro id externo depois de @depois (vazio = do início).
+-- Percorre os importados de um tipo pelo cursor do job: o primeiro id externo depois de @depois (vazio = do início),
+-- só os gravados por esta importação (o mapa do escritório pode ter os de outro workspace).
 SELECT id_externo, id_interno FROM importacoes_mapa
-WHERE tenant_id = @tenant_id AND fonte = @fonte AND tipo = @tipo AND id_externo > @depois::text
+WHERE tenant_id = @tenant_id AND fonte = @fonte AND tipo = @tipo AND importacao_id = @importacao_id
+  AND id_externo > @depois::text
 ORDER BY id_externo
 LIMIT 1;
 

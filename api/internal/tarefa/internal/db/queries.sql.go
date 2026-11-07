@@ -5697,16 +5697,18 @@ func (q *Queries) ProximaReuniao(ctx context.Context, tenantID pgtype.UUID) (Pro
 
 const proximoDoMapa = `-- name: ProximoDoMapa :one
 SELECT id_externo, id_interno FROM importacoes_mapa
-WHERE tenant_id = $1 AND fonte = $2 AND tipo = $3 AND id_externo > $4::text
+WHERE tenant_id = $1 AND fonte = $2 AND tipo = $3 AND importacao_id = $4
+  AND id_externo > $5::text
 ORDER BY id_externo
 LIMIT 1
 `
 
 type ProximoDoMapaParams struct {
-	TenantID pgtype.UUID
-	Fonte    string
-	Tipo     string
-	Depois   string
+	TenantID     pgtype.UUID
+	Fonte        string
+	Tipo         string
+	ImportacaoID pgtype.UUID
+	Depois       string
 }
 
 type ProximoDoMapaRow struct {
@@ -5714,12 +5716,14 @@ type ProximoDoMapaRow struct {
 	IDInterno pgtype.UUID
 }
 
-// Percorre os importados de um tipo pelo cursor do job: o primeiro id externo depois de @depois (vazio = do início).
+// Percorre os importados de um tipo pelo cursor do job: o primeiro id externo depois de @depois (vazio = do início),
+// só os gravados por esta importação (o mapa do escritório pode ter os de outro workspace).
 func (q *Queries) ProximoDoMapa(ctx context.Context, arg ProximoDoMapaParams) (ProximoDoMapaRow, error) {
 	row := q.db.QueryRow(ctx, proximoDoMapa,
 		arg.TenantID,
 		arg.Fonte,
 		arg.Tipo,
+		arg.ImportacaoID,
 		arg.Depois,
 	)
 	var i ProximoDoMapaRow
