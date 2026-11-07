@@ -50,8 +50,9 @@ func valoresDoCorpo(cs *[]corpoValorNovo) ([]valorNovo, bool) {
 	return vs, true
 }
 
-// gravarCamposDaNova confere e grava os valores na transação da criação; com cobrar, obrigatório sem valor é 422.
-func gravarCamposDaNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Identidade, tarefa, lista pgtype.UUID, vs []valorNovo, cobrar bool) error {
+// gravarCamposDaNova confere e grava os valores (n.Campos, ou os do n.valoresDe) na transação da criação; com cobrar,
+// obrigatório sem valor é 422.
+func gravarCamposDaNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Identidade, tarefa, lista pgtype.UUID, n NovaClickNM, cobrar bool) error {
 	q := db.New(tx)
 	cs, err := camposEmVigor(ctx, q, quem, lista)
 	if err != nil {
@@ -60,6 +61,12 @@ func gravarCamposDaNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Ide
 	porID := make(map[string]CampoPersonalizado, len(cs))
 	for _, c := range cs {
 		porID[c.ID] = c.CampoPersonalizado
+	}
+	vs := n.Campos
+	if n.valoresDe != nil {
+		if vs, err = n.valoresDe(porID); err != nil {
+			return err
+		}
 	}
 	preenchidos := map[string]bool{}
 	for _, v := range vs {

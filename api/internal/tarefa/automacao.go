@@ -51,6 +51,8 @@ func fonteDaCriacao(origem string, criadaPor pgtype.UUID) Fonte {
 		return FonteImportacao
 	case origem == string(FonteRecorrencia):
 		return FonteRecorrencia
+	case origem == OrigemFormulario:
+		return FonteFormulario
 	case origensDeAgente[origem] || !criadaPor.Valid:
 		return FonteAgente
 	}
