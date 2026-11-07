@@ -1,6 +1,11 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "printWidth": 100,
-  "ignorePatterns": ["mock/publico/mockServiceWorker.js", "src/api/esquema.d.ts", "pnpm-lock.yaml"],
+  "ignorePatterns": [
+    "mock/publico/mockServiceWorker.js",
+    "src/api/esquema.d.ts",
+    "pnpm-lock.yaml",
+    "src/features/automacoes/mocks/catalogo.json"
+  ],
   "sortTailwindcss": { "stylesheet": "./src/app/estilos.css", "functions": ["cn"] }
 }

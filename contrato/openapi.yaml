@@ -693,11 +693,21 @@ components:
       required: [campo, operador, valor]
       description: "campos de conversa: canal, origem, etiquetas e texto_mensagem (e, nao_e, contem). Campos de tarefa: status (id), grupo (nao_iniciado, ativo, fechado), prioridade (urgente, alta, media, baixa) e tipo (e, nao_e); responsavel (e = inclui, nao_e = não inclui, vazio); tag (e = inclui, nao_e); nome (contem); criada_via (e, a fonte); prazo (vazio, vencido, proximos_dias com N de 1 a 365 no valor). vazio e vencido vão com valor vazio"
       properties:
-        campo:
-          type: string
-          enum: [canal, origem, etiquetas, texto_mensagem, status, grupo, prioridade, responsavel, tag, nome, tipo, criada_via, prazo]
-        operador: { type: string, enum: [e, nao_e, contem, vazio, vencido, proximos_dias] }
+        campo: { $ref: "#/components/schemas/CampoCondicaoAutomacao" }
+        operador: { $ref: "#/components/schemas/OperadorCondicaoAutomacao" }
         valor: { type: string, maxLength: 200 }
+    CampoCondicaoAutomacao:
+      type: string
+      enum: [canal, origem, etiquetas, texto_mensagem, status, grupo, prioridade, responsavel, tag, nome, tipo, criada_via, prazo]
+    OperadorCondicaoAutomacao:
+      type: string
+      enum: [e, nao_e, contem, vazio, vencido, proximos_dias]
+    FonteAutomacao:
+      type: string
+      enum: [pessoa, agente, formulario, importacao, api, recorrencia, sistema]
+    TipoAcaoAutomacao:
+      type: string
+      enum: [mandar_mensagem, por_etiqueta, deixar_nota, passar_humano, avisar_sistema, mudar_status, definir_responsavel, definir_prioridade, comentar, mover_lista, por_tag, tirar_tag]
     GrupoCondicaoAutomacao:
       type: object
       required: [ou]
@@ -715,13 +725,13 @@ components:
         noTipo: { type: string, enum: [espaco, pasta, lista] }
         noId: { type: string, format: uuid }
         aplicaA: { type: string, enum: [tarefas, subtarefas, ambas] }
-        fontes: { type: array, minItems: 1, items: { type: string, enum: [pessoa, agente, formulario, importacao, api, recorrencia, sistema] } }
+        fontes: { type: array, minItems: 1, items: { $ref: "#/components/schemas/FonteAutomacao" } }
     AcaoAutomacao:
       type: object
       required: [tipo]
       description: "campos conforme o tipo: mandar_mensagem (texto + templateId de reserva), por_etiqueta (etiquetas), deixar_nota (nota), passar_humano (motivo), avisar_sistema (destinoId). De tarefa (spec 055-E2): mudar_status (statusId), definir_responsavel (modo + usuarioIds), definir_prioridade (prioridade), comentar (texto), mover_lista (listaId), por_tag e tirar_tag (tagId). Ação de conversa em regra de tarefa, e o contrário, é 422"
       properties:
-        tipo: { type: string, enum: [mandar_mensagem, por_etiqueta, deixar_nota, passar_humano, avisar_sistema, mudar_status, definir_responsavel, definir_prioridade, comentar, mover_lista, por_tag, tirar_tag] }
+        tipo: { $ref: "#/components/schemas/TipoAcaoAutomacao" }
         texto: { type: string, maxLength: 2000, description: "mandar_mensagem: dentro da janela de 24 h, aceita {{nome}} e {{primeiro_nome}}; comentar: o comentário, que sai como \"(Automação: <regra>) texto\"" }
         templateId: { type: string, format: uuid, description: "template aprovado usado fora da janela" }
         etiquetas: { type: array, minItems: 1, maxItems: 10, items: { type: string, minLength: 1, maxLength: 40 } }
@@ -734,6 +744,60 @@ components:
         prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
         listaId: { type: string, format: uuid, description: "mover_lista: o status fica se vale no destino, senão o primeiro do mesmo grupo" }
         tagId: { type: string, format: uuid, description: "por_tag e tirar_tag: tag do espaço da tarefa" }
+    CatalogoAutomacao:
+      type: object
+      required: [gatilhos, condicoes, acoes, fontes]
+      description: "spec 055-E3: a ordem é a do registro do Go"
+      properties:
+        gatilhos: { type: array, items: { $ref: "#/components/schemas/GatilhoCatalogoAutomacao" } }
+        condicoes: { type: array, items: { $ref: "#/components/schemas/CondicaoCatalogoAutomacao" } }
+        acoes: { type: array, items: { $ref: "#/components/schemas/AcaoCatalogoAutomacao" } }
+        fontes: { type: array, items: { $ref: "#/components/schemas/FonteCatalogoAutomacao" } }
+    GatilhoCatalogoAutomacao:
+      type: object
+      required: [chave, rotulo, alvo, condicoes]
+      properties:
+        chave: { $ref: "#/components/schemas/GatilhoAutomacao" }
+        rotulo: { type: string }
+        alvo: { type: string, enum: [conversa, tarefa] }
+        condicoes: { type: array, items: { $ref: "#/components/schemas/CampoCondicaoAutomacao" }, description: "os campos de condição que o gatilho aceita" }
+    CondicaoCatalogoAutomacao:
+      type: object
+      required: [campo, rotulo, alvo, operadores, valor]
+      properties:
+        campo: { $ref: "#/components/schemas/CampoCondicaoAutomacao" }
+        rotulo: { type: string }
+        alvo: { type: string, enum: [conversa, tarefa] }
+        operadores: { type: array, items: { $ref: "#/components/schemas/OperadorCondicaoAutomacao" } }
+        valor:
+          type: string
+          enum: [texto, numero, status, pessoa, tag, prioridade, tipo, fonte, grupo, nenhum]
+          description: "o seletor do valor: status, pessoa e tag são ids do ClickNM; prioridade, tipo, fonte e grupo vêm de lista fechada; numero é o N de proximos_dias. vazio e vencido vão sem valor"
+    AcaoCatalogoAutomacao:
+      type: object
+      required: [tipo, rotulo, alvo, campos]
+      properties:
+        tipo: { $ref: "#/components/schemas/TipoAcaoAutomacao" }
+        rotulo: { type: string }
+        alvo: { type: string, enum: [conversa, tarefa, ambos], description: "ambos: a ação serve à regra de conversa e à de tarefa" }
+        campos: { type: array, items: { $ref: "#/components/schemas/CampoAcaoCatalogoAutomacao" } }
+    CampoAcaoCatalogoAutomacao:
+      type: object
+      required: [nome, tipo, obrigatorio]
+      properties:
+        nome: { type: string, description: "a propriedade em AcaoAutomacao (texto, statusId, usuarioIds…)" }
+        tipo:
+          type: string
+          enum: [texto, status, pessoas, prioridade, lista, tag, modo, template, etiquetas, destino]
+          description: "o seletor do campo; template, etiquetas e destino são os da regra de conversa"
+        obrigatorio: { type: boolean }
+    FonteCatalogoAutomacao:
+      type: object
+      required: [chave, rotulo, padrao]
+      properties:
+        chave: { $ref: "#/components/schemas/FonteAutomacao" }
+        rotulo: { type: string }
+        padrao: { type: boolean, description: "marcada quando a regra de tarefa não diz as fontes" }
     ConfigGatilhoAutomacao:
       type: object
       properties:
@@ -7666,6 +7730,28 @@ paths:
             application/json:
               schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/ExecucaoAutomacao" } }, proximoCursor: { type: string } } }
         "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/automacoes/catalogo:
+    get:
+      operationId: verCatalogoAutomacao
+      summary: Gatilhos, condições, ações e fontes que o motor conhece, com os rótulos da tela (spec 055-E3)
+      description: "montado dos registros do Go: um gatilho, condição ou ação nova aparece aqui sem mudar o front"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-externos: []
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-agente: nao
+      x-agente-motivo: "catálogo da tela de montar regra, que é do admin; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Catálogo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CatalogoAutomacao" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }

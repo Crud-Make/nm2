@@ -11,9 +11,11 @@ const (
 	AlvoTarefa   Alvo = "tarefa"
 )
 
-// Definicao é o que o motor sabe de um gatilho: sobre que alvo ele age e que campos as condições podem olhar.
+// Definicao é o que o motor sabe de um gatilho: o rótulo da tela, sobre que alvo ele age e que campos as condições
+// podem olhar. O catálogo da tela (spec 055-E3) sai daqui.
 type Definicao struct {
 	Gatilho Gatilho
+	Rotulo  string
 	Alvo    Alvo
 	Campos  []string
 }
@@ -26,19 +28,19 @@ var camposDaTarefa = []string{"status", "grupo", "prioridade", "responsavel", "t
 
 // definicoes é o registro dos gatilhos com motor; a ordem é a do contrato (GatilhoAutomacao).
 var definicoes = []Definicao{
-	{Gatilho: LeadRecebido, Alvo: AlvoConversa, Campos: camposDaConversa},
-	{Gatilho: MensagemRecebida, Alvo: AlvoConversa, Campos: append(slices.Clip(camposDaConversa), "texto_mensagem")},
-	{Gatilho: ReuniaoMarcada, Alvo: AlvoConversa, Campos: camposDaConversa},
-	{Gatilho: ReuniaoDesmarcada, Alvo: AlvoConversa, Campos: camposDaConversa},
-	{Gatilho: SemResposta, Alvo: AlvoConversa, Campos: camposDaConversa},
-	{Gatilho: TarefaCriada, Alvo: AlvoTarefa, Campos: camposDaTarefa},
-	{Gatilho: TarefaStatusMudou, Alvo: AlvoTarefa, Campos: camposDaTarefa},
-	{Gatilho: TarefaAtualizada, Alvo: AlvoTarefa, Campos: camposDaTarefa},
-	{Gatilho: TarefaAtribuida, Alvo: AlvoTarefa, Campos: camposDaTarefa},
-	{Gatilho: TarefaComentada, Alvo: AlvoTarefa, Campos: camposDaTarefa},
-	{Gatilho: TarefaDesbloqueada, Alvo: AlvoTarefa, Campos: camposDaTarefa},
-	{Gatilho: TarefaMovida, Alvo: AlvoTarefa, Campos: camposDaTarefa},
-	{Gatilho: TarefaConcluida, Alvo: AlvoTarefa, Campos: camposDaTarefa},
+	{Gatilho: LeadRecebido, Rotulo: "Lead novo", Alvo: AlvoConversa, Campos: camposDaConversa},
+	{Gatilho: MensagemRecebida, Rotulo: "Mensagem recebida", Alvo: AlvoConversa, Campos: append(slices.Clip(camposDaConversa), "texto_mensagem")},
+	{Gatilho: ReuniaoMarcada, Rotulo: "Reunião marcada", Alvo: AlvoConversa, Campos: camposDaConversa},
+	{Gatilho: ReuniaoDesmarcada, Rotulo: "Reunião desmarcada", Alvo: AlvoConversa, Campos: camposDaConversa},
+	{Gatilho: SemResposta, Rotulo: "Sem resposta", Alvo: AlvoConversa, Campos: camposDaConversa},
+	{Gatilho: TarefaCriada, Rotulo: "Tarefa criada", Alvo: AlvoTarefa, Campos: camposDaTarefa},
+	{Gatilho: TarefaStatusMudou, Rotulo: "Status mudou", Alvo: AlvoTarefa, Campos: camposDaTarefa},
+	{Gatilho: TarefaAtualizada, Rotulo: "Tarefa alterada", Alvo: AlvoTarefa, Campos: camposDaTarefa},
+	{Gatilho: TarefaAtribuida, Rotulo: "Responsável adicionado", Alvo: AlvoTarefa, Campos: camposDaTarefa},
+	{Gatilho: TarefaComentada, Rotulo: "Comentário adicionado", Alvo: AlvoTarefa, Campos: camposDaTarefa},
+	{Gatilho: TarefaDesbloqueada, Rotulo: "Tarefa desbloqueada", Alvo: AlvoTarefa, Campos: camposDaTarefa},
+	{Gatilho: TarefaMovida, Rotulo: "Entrou na lista", Alvo: AlvoTarefa, Campos: camposDaTarefa},
+	{Gatilho: TarefaConcluida, Rotulo: "Tarefa concluída", Alvo: AlvoTarefa, Campos: camposDaTarefa},
 }
 
 // Todos é a fonte única dos gatilhos aceitos: o contrato e o teste conferem contra ela.
@@ -49,6 +51,15 @@ var Todos = func() []Gatilho {
 	}
 	return todos
 }()
+
+// Definicoes é o registro inteiro, na ordem do contrato, para o catálogo da tela.
+func Definicoes() []Definicao {
+	todas := slices.Clone(definicoes)
+	for i := range todas {
+		todas[i].Campos = slices.Clone(todas[i].Campos)
+	}
+	return todas
+}
 
 // DefinicaoDe devolve o registro do gatilho; ok false é gatilho sem motor.
 func DefinicaoDe(g Gatilho) (Definicao, bool) {

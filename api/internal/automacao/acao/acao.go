@@ -70,24 +70,17 @@ func (c Contexto) alvo() gatilho.Alvo {
 	return c.AlvoTipo
 }
 
-// alvoDaAcao é o alvo em que cada ação faz sentido; a que não está aqui (avisar_sistema) roda nos dois.
-var alvoDaAcao = map[string]gatilho.Alvo{
-	MandarMensagem: gatilho.AlvoConversa, PorEtiqueta: gatilho.AlvoConversa, DeixarNota: gatilho.AlvoConversa,
-	PassarHumano: gatilho.AlvoConversa, MudarStatus: gatilho.AlvoTarefa, DefinirResponsavel: gatilho.AlvoTarefa,
-	DefinirPrioridade: gatilho.AlvoTarefa, Comentar: gatilho.AlvoTarefa, MoverLista: gatilho.AlvoTarefa,
-	PorTag: gatilho.AlvoTarefa, TirarTag: gatilho.AlvoTarefa,
-}
-
 // CabeNoAlvo diz se a ação roda no alvo da regra; a regra que não cabe é recusada ao salvar.
 func CabeNoAlvo(tipo string, alvo gatilho.Alvo) bool {
 	return motivoDoAlvo(Contexto{AlvoTipo: alvo}, tipo) == ""
 }
 
-// motivoDoAlvo diz por que a ação não roda no alvo da execução; vazio é que roda.
+// motivoDoAlvo diz por que a ação não roda no alvo da execução; vazio é que roda (o tipo desconhecido a validação
+// recusa).
 func motivoDoAlvo(c Contexto, tipo string) string {
-	dono, ok := alvoDaAcao[tipo]
+	dono, ok := alvoDe(tipo)
 	switch {
-	case !ok || dono == c.alvo():
+	case !ok || dono == AlvoAmbos || dono == c.alvo():
 		return ""
 	case dono == gatilho.AlvoConversa:
 		return MotivoSoDeConversa

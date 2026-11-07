@@ -1,0 +1,97 @@
+import type { ReactNode } from "react";
+
+import type { Acao } from "../api/automacoes";
+import type { CampoDaAcao } from "../api/catalogo";
+import type { Escopo } from "../regra";
+import { MODOS, opcoesDe, PRIORIDADES } from "../rotulos";
+import { CAMPO, Escolha } from "./campo";
+import { SeletorDeLista, SeletorDePessoas, SeletorDeStatus, SeletorDeTag } from "./seletores";
+
+interface Props {
+  n: number;
+  acao: Acao;
+  campos: CampoDaAcao[];
+  escopo: Escopo;
+  invalido: boolean;
+  aoMudar: (a: Acao) => void;
+}
+
+type PropsDoCampo = Omit<Props, "campos"> & { id: string };
+
+// cada tipo de campo do catálogo tem o seu seletor; template, etiquetas e destino são da regra de conversa
+// (campos-da-acao.tsx)
+const SELETORES: Partial<Record<CampoDaAcao["tipo"], (p: PropsDoCampo) => ReactNode>> = {
+  status: ({ id, n, acao: a, escopo, aoMudar }) => (
+    <SeletorDeStatus
+      {...{ id, escopo }}
+      rotulo={`Status da ação ${n}`}
+      valor={a.statusId ?? ""}
+      aoMudar={(statusId) => aoMudar({ ...a, statusId })}
+    />
+  ),
+  tag: ({ id, n, acao: a, escopo, aoMudar }) => (
+    <SeletorDeTag
+      {...{ id, escopo }}
+      rotulo={`Tag da ação ${n}`}
+      valor={a.tagId ?? ""}
+      aoMudar={(tagId) => aoMudar({ ...a, tagId })}
+    />
+  ),
+  lista: ({ id, n, acao: a, aoMudar }) => (
+    <SeletorDeLista
+      id={id}
+      rotulo={`Lista da ação ${n}`}
+      valor={a.listaId ?? ""}
+      aoMudar={(listaId) => aoMudar({ ...a, listaId })}
+    />
+  ),
+  pessoas: ({ n, acao: a, invalido, aoMudar }) => (
+    <SeletorDePessoas
+      rotulo={`Pessoas da ação ${n}`}
+      valor={a.usuarioIds ?? []}
+      invalido={invalido && a.modo !== "substituir" && (a.usuarioIds ?? []).length === 0}
+      idDoErro={`regra-acao-${n}-erro`}
+      aoMudar={(usuarioIds) => aoMudar({ ...a, usuarioIds })}
+    />
+  ),
+  prioridade: ({ id, n, acao: a, aoMudar }) => (
+    <Escolha
+      id={id}
+      rotulo={`Prioridade da ação ${n}`}
+      valor={a.prioridade ?? ""}
+      vazio="Escolha a prioridade"
+      opcoes={opcoesDe(PRIORIDADES)}
+      aoMudar={(prioridade) => aoMudar({ ...a, prioridade })}
+    />
+  ),
+  modo: ({ id, n, acao: a, aoMudar }) => (
+    <Escolha
+      id={id}
+      rotulo={`Modo da ação ${n}`}
+      valor={a.modo ?? ""}
+      vazio="Escolha o modo"
+      opcoes={opcoesDe(MODOS)}
+      aoMudar={(modo) => aoMudar({ ...a, modo })}
+    />
+  ),
+  texto: ({ n, acao: a, invalido, aoMudar }) => (
+    <textarea
+      aria-label={`Texto da ação ${n}`}
+      aria-invalid={invalido && (a.texto ?? "").trim() === ""}
+      className={`${CAMPO} h-20 py-2`}
+      maxLength={2000}
+      value={a.texto ?? ""}
+      onChange={(e) => aoMudar({ ...a, texto: e.target.value })}
+    />
+  ),
+};
+
+export function CamposDaAcaoDeTarefa({ campos, ...p }: Props) {
+  return (
+    <div className="space-y-2">
+      {campos.map((c) => (
+        <div key={c.nome}>{SELETORES[c.tipo]?.({ ...p, id: `regra-acao-${p.n}-${c.nome}` })}</div>
+      ))}
+    </div>
+  );
+}

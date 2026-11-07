@@ -35,6 +35,7 @@ import { entrevistaPublica, rotasDeEntrevistas } from "./rotas-de-entrevistas";
 import { LigacoesDoContato } from "./ligacoes-do-contato";
 import { rotasDoJuridico } from "./rotas-do-juridico";
 import { rotasDoClickNM } from "./rotas-do-clicknm";
+import { automacoes } from "./rota-automacoes";
 
 const inicio = createRoute({
   getParentRoute: () => autenticada,
@@ -241,6 +242,7 @@ export function criarRouter(queryClient: QueryClient) {
         funil,
         chat,
         conexoes,
+        automacoes,
         templates,
         agente,
         conhecimento,

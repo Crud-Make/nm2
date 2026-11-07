@@ -17,6 +17,8 @@ interface Props {
   // a Folha de horas (055-G) mora na rota /clicknm/folha
   aoAbrirFolha: (() => void) | undefined;
   folhaAberta: boolean;
+  // leva às regras de tarefa (/automacoes?alvo=tarefa, 055-E3); sem ele o item não aparece
+  aoAbrirAutomacoes?: () => void;
 }
 
 type Arrastar = ReturnType<typeof useArrasto>;
@@ -76,6 +78,11 @@ function AcoesDoGestor(p: Props) {
       {p.aoImportar !== undefined && (
         <button type="button" onClick={p.aoImportar} className={BOTAO_DO_GESTOR}>
           Importar do ClickUp
+        </button>
+      )}
+      {p.aoAbrirAutomacoes !== undefined && (
+        <button type="button" onClick={p.aoAbrirAutomacoes} className={BOTAO_DO_GESTOR}>
+          Automações
         </button>
       )}
     </div>

@@ -1,57 +1,59 @@
-import { Button } from "@/ui/button";
-import { Input } from "@/ui/input";
+import { Fragment } from "react";
 
-import type { Condicao, Gatilho } from "../api/automacoes";
+import { Button } from "@/ui/button";
+
+import type { Condicao } from "../api/automacoes";
+import { camposDoGatilho, type Catalogo } from "../api/catalogo";
 import { useEtiquetas } from "../api/opcoes";
-import { MAXIMO, novaCondicao } from "../regra";
-import { CAMPOS, OPERADORES, opcoesDe } from "../rotulos";
-import { Escolha, ErroDoCampo } from "./campo";
+import {
+  contarCondicoes,
+  LIMITES,
+  novaCondicao,
+  type ItemDoRascunho,
+  type Rascunho,
+} from "../regra";
+import { ErroDoCampo } from "./campo";
+import { LinhaDaCondicao } from "./linha-da-condicao";
 
 interface Props {
-  gatilho: Gatilho;
-  condicoes: Condicao[];
+  catalogo: Catalogo;
+  rascunho: Pick<Rascunho, "alvo" | "gatilho" | "escopo" | "itens">;
   erros: Record<number, string>;
   erroGeral?: string;
-  aoMudar: (c: Condicao[]) => void;
+  aoMudar: (itens: ItemDoRascunho[]) => void;
 }
 
-const CANAIS = [
-  ["whatsapp", "WhatsApp"],
-  ["instagram", "Instagram"],
-] as const;
-
-// em etiquetas só existe "tem a etiqueta", igualdade exata (spec 018, item 6)
-const operadoresDe = (campo: Condicao["campo"]) =>
-  campo === "etiquetas" ? ([["e", "tem a etiqueta"]] as const) : opcoesDe(OPERADORES);
-
-export function EditorDeCondicoes({ gatilho, condicoes, erros, erroGeral, aoMudar }: Props) {
-  const etiquetas = useEtiquetas();
-  const trocar = (i: number, c: Condicao) => aoMudar(condicoes.map((x, j) => (j === i ? c : x)));
+// os itens valem juntos (E); dentro de um grupo, basta uma (OU). O número é o do item, como no 422 do servidor
+export function EditorDeCondicoes({ catalogo, rascunho: r, erros, erroGeral, aoMudar }: Props) {
+  const campos = camposDoGatilho(catalogo, r.gatilho);
+  const primeiro = campos[0];
+  const nova = primeiro && novaCondicao(primeiro.campo, primeiro.operadores[0] ?? "e");
+  const cabe = nova !== undefined && contarCondicoes(r.itens) < LIMITES[r.alvo].condicoes;
+  const trocar = (i: number, item: ItemDoRascunho | undefined) =>
+    aoMudar(r.itens.flatMap((x, j) => (j !== i ? [x] : item === undefined ? [] : [item])));
   return (
-    <fieldset className="space-y-2">
+    <fieldset className="space-y-3">
       <legend className="text-sm font-medium">Só se (todas valem)</legend>
-      {condicoes.length === 0 && (
+      {r.itens.length === 0 && (
         <p className="text-sm text-muted-foreground">Sem condição: vale para todo evento.</p>
       )}
-      <datalist id="regra-etiquetas">
-        {(etiquetas.data ?? []).map((e) => (
-          <option key={e} value={e} />
-        ))}
-      </datalist>
-      {condicoes.map((c, i) => (
-        <Linha
+      <EtiquetasConhecidas />
+      {r.itens.map((item, i) => (
+        <Item
           key={i}
-          indice={i}
-          campos={camposDe(gatilho)}
-          condicao={c}
+          n={i + 1}
+          {...{ catalogo, campos, item, escopo: r.escopo }}
+          nova={cabe ? nova : undefined}
           erro={erros[i]}
-          aoMudar={(nova) => trocar(i, nova)}
-          aoTirar={() => aoMudar(condicoes.filter((_, j) => j !== i))}
+          aoMudar={(novo) => trocar(i, novo)}
         />
       ))}
       <ErroDoCampo id="regra-condicoes-erro">{erroGeral}</ErroDoCampo>
-      {condicoes.length < MAXIMO && (
-        <Button variante="contorno" onClick={() => aoMudar([...condicoes, novaCondicao()])}>
+      {cabe && (
+        <Button
+          variante="contorno"
+          onClick={() => aoMudar([...r.itens, { grupo: false, condicoes: [nova] }])}
+        >
           Incluir condição
         </Button>
       )}
@@ -59,76 +61,60 @@ export function EditorDeCondicoes({ gatilho, condicoes, erros, erroGeral, aoMuda
   );
 }
 
-// texto da mensagem só existe no gatilho de mensagem recebida (servidor recusa nos outros)
-const camposDe = (gatilho: Gatilho) =>
-  opcoesDe(CAMPOS).filter(([c]) => c !== "texto_mensagem" || gatilho === "mensagem.recebida");
-
-interface PropsDaLinha {
-  campos: ReturnType<typeof camposDe>;
-  indice: number;
-  condicao: Condicao;
-  erro?: string;
-  aoMudar: (c: Condicao) => void;
-  aoTirar: () => void;
-}
-
-function Linha({ indice, campos, condicao: c, erro, aoMudar, aoTirar }: PropsDaLinha) {
-  const n = indice + 1;
-  const idDoErro = `regra-condicao-${n}-erro`;
-  const mudarCampo = (campo: Condicao["campo"]) =>
-    aoMudar({ campo, operador: campo === "etiquetas" ? "e" : c.operador, valor: "" });
+// sugestões do valor da condição de etiquetas
+function EtiquetasConhecidas() {
+  const etiquetas = useEtiquetas();
   return (
-    <div className="space-y-1">
-      <div className="grid gap-2 sm:grid-cols-[10rem_9rem_minmax(0,1fr)_auto]">
-        <Escolha
-          id={`regra-condicao-${n}-campo`}
-          rotulo={`Campo da condição ${n}`}
-          valor={c.campo}
-          opcoes={campos}
-          aoMudar={mudarCampo}
-        />
-        <Escolha
-          id={`regra-condicao-${n}-operador`}
-          rotulo={`Operador da condição ${n}`}
-          valor={c.operador}
-          opcoes={operadoresDe(c.campo)}
-          aoMudar={(operador) => aoMudar({ ...c, operador })}
-        />
-        <Valor n={n} condicao={c} erro={erro} aoMudar={aoMudar} />
-        <Button variante="fantasma" aria-label={`Tirar condição ${n}`} onClick={aoTirar}>
-          Tirar
-        </Button>
-      </div>
-      <ErroDoCampo id={idDoErro}>{erro}</ErroDoCampo>
-    </div>
+    <datalist id="regra-etiquetas">
+      {(etiquetas.data ?? []).map((e) => (
+        <option key={e} value={e} />
+      ))}
+    </datalist>
   );
 }
 
-function Valor({
-  n,
-  condicao: c,
-  erro,
-  aoMudar,
-}: { n: number } & Omit<PropsDaLinha, "indice" | "aoTirar" | "campos">) {
+interface PropsDoItem extends Pick<Props, "catalogo"> {
+  n: number;
+  campos: ReturnType<typeof camposDoGatilho>;
+  item: ItemDoRascunho;
+  escopo: Rascunho["escopo"];
+  nova: Condicao | undefined;
+  erro?: string;
+  // undefined tira o item
+  aoMudar: (item: ItemDoRascunho | undefined) => void;
+}
+
+function Item({ n, item, nova, erro, aoMudar, ...resto }: PropsDoItem) {
   const idDoErro = `regra-condicao-${n}-erro`;
-  return c.campo === "canal" ? (
-    <Escolha
-      id={`regra-condicao-${n}-valor`}
-      rotulo={`Valor da condição ${n}`}
-      valor={c.valor === "whatsapp" || c.valor === "instagram" ? c.valor : ""}
-      vazio="Escolha o canal"
-      opcoes={CANAIS}
-      aoMudar={(valor) => aoMudar({ ...c, valor })}
-    />
-  ) : (
-    <Input
-      aria-label={`Valor da condição ${n}`}
-      aria-invalid={erro !== undefined}
-      aria-describedby={erro === undefined ? undefined : idDoErro}
-      list={c.campo === "etiquetas" ? "regra-etiquetas" : undefined}
-      maxLength={200}
-      value={c.valor}
-      onChange={(e) => aoMudar({ ...c, valor: e.target.value })}
-    />
+  const mudar = (condicoes: Condicao[]) =>
+    aoMudar(condicoes.length === 0 ? undefined : { ...item, condicoes });
+  return (
+    <div className="space-y-1">
+      {item.condicoes.map((c, j) => (
+        <Fragment key={j}>
+          {j > 0 && <p className="text-xs font-medium text-muted-foreground uppercase">ou</p>}
+          <LinhaDaCondicao
+            {...resto}
+            sufixo={j === 0 ? `${n}` : `${n}, ou ${j + 1}`}
+            idDoErro={idDoErro}
+            condicao={c}
+            erro={erro}
+            aoMudar={(trocada) => mudar(item.condicoes.map((x, k) => (k === j ? trocada : x)))}
+            aoTirar={() => mudar(item.condicoes.filter((_, k) => k !== j))}
+          />
+        </Fragment>
+      ))}
+      {nova !== undefined && (
+        <Button
+          variante="fantasma"
+          className="h-8 px-2"
+          aria-label={`Incluir "ou" na condição ${n}`}
+          onClick={() => aoMudar({ grupo: true, condicoes: [...item.condicoes, nova] })}
+        >
+          Ou outra
+        </Button>
+      )}
+      <ErroDoCampo id={idDoErro}>{erro}</ErroDoCampo>
+    </div>
   );
 }

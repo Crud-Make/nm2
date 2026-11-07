@@ -19,25 +19,11 @@ const (
 	maxDias        = 365
 )
 
-// operadoresDoCampo é o mapa fechado de campo para operador; campo fora dele aceita os três da conversa.
-var operadoresDoCampo = map[string][]string{
-	"status": {"e", "nao_e"}, "grupo": {"e", "nao_e"}, "prioridade": {"e", "nao_e"}, "tipo": {"e", "nao_e"},
-	"tag": {"e", "nao_e"}, "responsavel": {"e", "nao_e", opVazio}, "nome": {"contem"}, "criada_via": {"e"},
-	"prazo": {opVazio, opVencido, opProximosDias},
-}
-
 // valoresFechados são os campos de tarefa cujo valor sai de uma lista conhecida.
 var valoresFechados = map[string][]string{
 	"grupo":      {"nao_iniciado", "ativo", "fechado"},
 	"prioridade": {"urgente", "alta", "media", "baixa"},
 	"criada_via": fontesAceitas,
-}
-
-func operadoresDe(campo string) []string {
-	if ops, ok := operadoresDoCampo[campo]; ok {
-		return ops
-	}
-	return operadores
 }
 
 // semValor são os operadores que não comparam com o valor.

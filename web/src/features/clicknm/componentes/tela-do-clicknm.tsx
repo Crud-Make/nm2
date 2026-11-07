@@ -41,6 +41,8 @@ interface Props {
   };
   // abre uma tarefa de qualquer lista: a da faixa do cronômetro e as da folha
   aoIrParaTarefa: (id: string) => void;
+  // as regras de automação de tarefa (055-E3); só quem pode mexer nelas recebe
+  aoAbrirAutomacoes?: () => void;
 }
 
 function CarregandoArvore() {
