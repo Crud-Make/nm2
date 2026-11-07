@@ -90,6 +90,9 @@ func paramsDaNova(ctx context.Context, q *db.Queries, quem sessao.Identidade, do
 	if n.Config != nil {
 		cfg = *n.Config
 	}
+	if n.Tipo == tipoPainel && len(cfg.Cards) == 0 {
+		cfg.Cards = ModeloSimplesPainel()
+	}
 	config, err := configGravavel(ctx, q, quem, dono.DonoVisualizacao, cfg)
 	if err != nil {
 		return db.CriarVisualizacaoParams{}, err
