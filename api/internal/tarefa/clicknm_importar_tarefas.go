@@ -118,14 +118,7 @@ func (l *loteTarefas) gravarTarefa(ctx context.Context, tx pgx.Tx, t clickup.Tar
 		return fmt.Errorf("importar tarefa: %w", vinculoDaFK(err))
 	}
 	l.tarefas[t.ID] = r.ID
-	ls := Listas{ResponsavelIDs: l.pessoas(t.Responsaveis), ObservadorIDs: l.pessoas(t.Observadores), TagIDs: l.tagsDe(t.Tags)}
-	if err := aplicarListas(ctx, tx, l.e.tenant, r.ID, ls); err != nil {
-		return err
-	}
-	if err := l.gravarValores(ctx, tx, r.ID, t); err != nil {
-		return err
-	}
-	if err := l.gravarChecklists(ctx, tx, r.ID, t.Checklists); err != nil {
+	if err := l.completar(ctx, tx, r.ID, t); err != nil {
 		return err
 	}
 	depois, err := travarLinha(ctx, tx, l.e.tenant, r.ID)
@@ -142,6 +135,18 @@ func (l *loteTarefas) gravarTarefa(ctx context.Context, tx pgx.Tx, t clickup.Tar
 	}
 	l.e.contar("tarefa", r.Criado)
 	return nil
+}
+
+// completar grava as pessoas e tags, os valores dos campos e os checklists da tarefa já gravada.
+func (l *loteTarefas) completar(ctx context.Context, tx pgx.Tx, id pgtype.UUID, t clickup.Tarefa) error {
+	ls := Listas{ResponsavelIDs: l.pessoas(t.Responsaveis), ObservadorIDs: l.pessoas(t.Observadores), TagIDs: l.tagsDe(t.Tags)}
+	if err := aplicarListas(ctx, tx, l.e.tenant, id, ls); err != nil {
+		return err
+	}
+	if err := l.gravarValores(ctx, tx, id, t); err != nil {
+		return err
+	}
+	return l.gravarChecklists(ctx, tx, id, t.Checklists)
 }
 
 // antes é a linha travada da tarefa já importada (o "antes" do histórico); a nova começa vazia.
