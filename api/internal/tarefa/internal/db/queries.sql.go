@@ -1528,6 +1528,101 @@ func (q *Queries) CamposEmVigorDaLista(ctx context.Context, arg CamposEmVigorDaL
 	return items, nil
 }
 
+const camposEmVigorDasListas = `-- name: CamposEmVigorDasListas :many
+WITH no AS (
+    SELECT l.id AS lista_id, l.espaco_id, l.pasta_id
+    FROM listas l
+    WHERE l.tenant_id = $1 AND l.id = ANY($2::uuid[])
+), em_vigor AS (
+    SELECT no.lista_id, c.id AS campo_id FROM campos c JOIN no ON c.espaco_id = no.espaco_id
+    WHERE c.tenant_id = $1 AND c.id = ANY($3::uuid[]) AND c.apagado_em IS NULL
+    UNION
+    SELECT no.lista_id, c.id FROM campos c JOIN no ON c.pasta_id = no.pasta_id
+    WHERE c.tenant_id = $1 AND c.id = ANY($3::uuid[]) AND c.apagado_em IS NULL
+    UNION
+    SELECT no.lista_id, c.id FROM campos c JOIN no ON c.lista_id = no.lista_id
+    WHERE c.tenant_id = $1 AND c.id = ANY($3::uuid[]) AND c.apagado_em IS NULL
+    UNION
+    SELECT cl.lista_id, cl.campo_id
+    FROM campos_listas cl
+    JOIN campos c ON c.tenant_id = cl.tenant_id AND c.id = cl.campo_id AND c.apagado_em IS NULL
+    WHERE cl.tenant_id = $1 AND cl.lista_id = ANY($2::uuid[]) AND cl.campo_id = ANY($3::uuid[])
+)
+SELECT em_vigor.lista_id::uuid AS lista_id, em_vigor.campo_id::uuid AS campo_id FROM em_vigor
+`
+
+type CamposEmVigorDasListasParams struct {
+	TenantID pgtype.UUID
+	ListaIds []pgtype.UUID
+	CampoIds []pgtype.UUID
+}
+
+type CamposEmVigorDasListasRow struct {
+	ListaID pgtype.UUID
+	CampoID pgtype.UUID
+}
+
+// Os pares (lista, campo) em vigor nas listas dadas, com a regra da CamposEmVigorDaLista (espaço, pasta, a própria
+// lista e os acrescentados; fora da lixeira), só entre os campo_ids pedidos.
+func (q *Queries) CamposEmVigorDasListas(ctx context.Context, arg CamposEmVigorDasListasParams) ([]CamposEmVigorDasListasRow, error) {
+	rows, err := q.db.Query(ctx, camposEmVigorDasListas, arg.TenantID, arg.ListaIds, arg.CampoIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CamposEmVigorDasListasRow
+	for rows.Next() {
+		var i CamposEmVigorDasListasRow
+		if err := rows.Scan(&i.ListaID, &i.CampoID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const camposPorIds = `-- name: CamposPorIds :many
+
+SELECT id, tipo, config FROM campos WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND apagado_em IS NULL
+`
+
+type CamposPorIdsParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+type CamposPorIdsRow struct {
+	ID     pgtype.UUID
+	Tipo   string
+	Config []byte
+}
+
+// Spec 055-D, consulta das tarefas (decisão 025): os campos pedidos nas colunas ou no cartão de uma página, numa
+// query cada (sem N+1).
+// Os campos pedidos fora da lixeira; id de outro tenant não volta.
+func (q *Queries) CamposPorIds(ctx context.Context, arg CamposPorIdsParams) ([]CamposPorIdsRow, error) {
+	rows, err := q.db.Query(ctx, camposPorIds, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CamposPorIdsRow
+	for rows.Next() {
+		var i CamposPorIdsRow
+		if err := rows.Scan(&i.ID, &i.Tipo, &i.Config); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const checklistsDaTarefa = `-- name: ChecklistsDaTarefa :many
 
 SELECT id, nome, ordem FROM checklists WHERE tenant_id = $1 AND tarefa_id = $2 ORDER BY ordem, id
@@ -6511,6 +6606,44 @@ func (q *Queries) ValoresDaTarefa(ctx context.Context, arg ValoresDaTarefaParams
 	return items, nil
 }
 
+const valoresDasTarefas = `-- name: ValoresDasTarefas :many
+SELECT tarefa_id, campo_id, valor
+FROM tarefas_campos_valores
+WHERE tenant_id = $1 AND tarefa_id = ANY($2::uuid[]) AND campo_id = ANY($3::uuid[])
+`
+
+type ValoresDasTarefasParams struct {
+	TenantID  pgtype.UUID
+	TarefaIds []pgtype.UUID
+	CampoIds  []pgtype.UUID
+}
+
+type ValoresDasTarefasRow struct {
+	TarefaID pgtype.UUID
+	CampoID  pgtype.UUID
+	Valor    []byte
+}
+
+func (q *Queries) ValoresDasTarefas(ctx context.Context, arg ValoresDasTarefasParams) ([]ValoresDasTarefasRow, error) {
+	rows, err := q.db.Query(ctx, valoresDasTarefas, arg.TenantID, arg.TarefaIds, arg.CampoIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ValoresDasTarefasRow
+	for rows.Next() {
+		var i ValoresDasTarefasRow
+		if err := rows.Scan(&i.TarefaID, &i.CampoID, &i.Valor); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const visualizacaoPorChave = `-- name: VisualizacaoPorChave :one
 SELECT tenant_id, id, tipo, nome, espaco_id, pasta_id, lista_id, config, privada, protegida, fixada, padrao, salvar_sozinho, minhas, criada_por, ordem, chave_idempotencia, criado_em, atualizado_em FROM visualizacoes WHERE tenant_id = $1 AND chave_idempotencia = $2
 `
@@ -6800,4 +6933,44 @@ func (q *Queries) Votar(ctx context.Context, arg VotarParams) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const votosDasTarefas = `-- name: VotosDasTarefas :many
+SELECT tarefa_id, campo_id, array_agg(usuario_id ORDER BY criado_em, usuario_id)::uuid[] AS usuarios
+FROM campos_votos
+WHERE tenant_id = $1 AND tarefa_id = ANY($2::uuid[]) AND campo_id = ANY($3::uuid[])
+GROUP BY tarefa_id, campo_id
+`
+
+type VotosDasTarefasParams struct {
+	TenantID  pgtype.UUID
+	TarefaIds []pgtype.UUID
+	CampoIds  []pgtype.UUID
+}
+
+type VotosDasTarefasRow struct {
+	TarefaID pgtype.UUID
+	CampoID  pgtype.UUID
+	Usuarios []pgtype.UUID
+}
+
+// Por tarefa e campo de votação: quem votou, na ordem do voto.
+func (q *Queries) VotosDasTarefas(ctx context.Context, arg VotosDasTarefasParams) ([]VotosDasTarefasRow, error) {
+	rows, err := q.db.Query(ctx, votosDasTarefas, arg.TenantID, arg.TarefaIds, arg.CampoIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VotosDasTarefasRow
+	for rows.Next() {
+		var i VotosDasTarefasRow
+		if err := rows.Scan(&i.TarefaID, &i.CampoID, &i.Usuarios); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
