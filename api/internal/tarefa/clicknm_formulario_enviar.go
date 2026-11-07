@@ -1,0 +1,159 @@
+package tarefa
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
+)
+
+// Envio da página pública (spec 055-F): confere as respostas, cria a tarefa na lista com origem formulario e grava o
+// envio na mesma transação; o tarefa.criada.v1 sai com fonte formulario e dispara as automações (E1).
+
+// Limite por formulário: 10 envios do mesmo IP a cada 10 minutos.
+const (
+	maxEnviosPorIP  = 10
+	janelaEnviosPor = 10 * time.Minute
+)
+
+// ErrMuitosEnvios vira 429: o IP passou do limite de envios no formulário.
+var ErrMuitosEnvios = errors.New("muitos envios do mesmo IP")
+
+const tituloConfigDoFormulario = "O formulário precisa ser revisto por quem o criou"
+
+// EnviarFormulario recebe o envio; a isca (website) preenchida devolve a mesma resposta sem criar nada.
+func EnviarFormulario(ctx context.Context, b Transacional, token, ip string, e EnvioFormulario) (RespostaEnvio, error) {
+	f, err := formularioPorToken(ctx, b, token)
+	if err != nil {
+		return RespostaEnvio{}, err
+	}
+	if strings.TrimSpace(e.Website) != "" {
+		return respostaDoEnvio(f.config), nil
+	}
+	rs, err := conferirRespostas(f.perguntas, e.Respostas)
+	if err != nil {
+		return RespostaEnvio{}, err
+	}
+	ipHash := hashDoIP(f.tenant, ip)
+	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+		if err := conferirLimite(ctx, db.New(tx), f, ipHash); err != nil {
+			return err
+		}
+		id, err := criarDoFormulario(ctx, tx, f, rs)
+		if err != nil {
+			return err
+		}
+		_, err = db.New(tx).CriarEnvioFormulario(ctx, db.CriarEnvioFormularioParams{TenantID: f.tenant, FormularioID: f.id,
+			TarefaID: id, IpHash: ipHash})
+		if err != nil {
+			return fmt.Errorf("gravar envio do formulário: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return RespostaEnvio{}, recusaDoEnvio(f, err)
+	}
+	return respostaDoEnvio(f.config), nil
+}
+
+func conferirLimite(ctx context.Context, q *db.Queries, f formularioPublicado, ipHash []byte) error {
+	n, err := q.ContarEnviosRecentes(ctx, db.ContarEnviosRecentesParams{TenantID: f.tenant, FormularioID: f.id, IpHash: ipHash,
+		Desde: pgtype.Timestamptz{Time: time.Now().Add(-janelaEnviosPor), Valid: true}})
+	if err != nil {
+		return fmt.Errorf("contar envios do formulário: %w", err)
+	}
+	if n >= maxEnviosPorIP {
+		return ErrMuitosEnvios
+	}
+	return nil
+}
+
+// criarDoFormulario é o criarNova sem cobrar os campos obrigatórios da lista: quem responde não os vê. O lugar, a
+// tarefa (e o evento), os responsáveis da config e os campos de destino.
+func criarDoFormulario(ctx context.Context, tx pgx.Tx, f formularioPublicado, rs map[string]resposta) (pgtype.UUID, error) {
+	quem, q := identidadeDoAgente(f.tenant), db.New(tx)
+	var status, tipo pgtype.UUID
+	_ = status.Scan(f.config.StatusID) // conferidos ao salvar; vazio fica inválido
+	_ = tipo.Scan(f.config.TipoID)
+	l, err := lugarDaNova(ctx, tx, quem, pgtype.UUID{}, f.lista, status)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	ls, err := responsaveisDaConfig(ctx, q, f)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	p := paramsDoEnvio(f, rs)
+	p.ListaID, p.StatusID, p.Ordem, p.TipoID = l.ListaID, l.StatusID, l.Ordem, tipo
+	if len(ls.ResponsavelIDs) > 0 {
+		p.ResponsavelID = ls.ResponsavelIDs[0]
+	}
+	id, _, err := gravar(ctx, tx, p)
+	if err != nil {
+		return id, err
+	}
+	if err := aplicarListas(ctx, tx, f.tenant, id, ls); err != nil {
+		return id, err
+	}
+	campos, err := camposDaListaPorID(ctx, q, quem, l.ListaID)
+	if err != nil {
+		return id, err
+	}
+	// sem Donos: nenhum tipo de campo compatível com pergunta (camposCompativeis) confere pessoa
+	if err := gravarCamposDaNova(ctx, tx, Donos{}, quem, id, l.ListaID, valoresDoEnvio(f, rs, campos), false); err != nil {
+		return id, err
+	}
+	return id, avisarClickNM(ctx, q, f.tenant, l.EspacoID, l.ListaID)
+}
+
+// responsaveisDaConfig tira quem saiu da equipe depois de salvo o formulário.
+func responsaveisDaConfig(ctx context.Context, q *db.Queries, f formularioPublicado) (Listas, error) {
+	var ids []pgtype.UUID
+	for _, s := range f.config.ResponsavelIDs {
+		var id pgtype.UUID
+		if id.Scan(s) == nil {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return Listas{}, nil
+	}
+	fora, err := q.ForaDaEquipe(ctx, db.ForaDaEquipeParams{Ids: ids, TenantID: f.tenant})
+	if err != nil {
+		return Listas{}, fmt.Errorf("conferir responsáveis do envio: %w", err)
+	}
+	var ficam []pgtype.UUID
+	for _, id := range ids {
+		if !slices.Contains(fora, id) {
+			ficam = append(ficam, id)
+		}
+	}
+	return Listas{ResponsavelIDs: ficam}, nil
+}
+
+// recusaDoEnvio: o valor recusado pelo campo vira 422 com o id da pergunta; outra regra (status ou campo que mudou
+// depois de salvo) vira 422 sem detalhe interno.
+func recusaDoEnvio(f formularioPublicado, err error) error {
+	r, ok := errors.AsType[*ErrRegraClickNM](err)
+	if !ok {
+		if _, vinculo := errors.AsType[*ErrVinculo](err); vinculo {
+			return &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: tituloConfigDoFormulario}
+		}
+		return err
+	}
+	for _, p := range f.perguntas {
+		if r.CampoID != "" && p.Destino == prefixoCampo+r.CampoID {
+			return recusaResposta(p.ID, tituloRespostaInvalida)
+		}
+	}
+	return &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: tituloConfigDoFormulario}
+}

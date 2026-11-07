@@ -1,0 +1,79 @@
+package tarefa
+
+import (
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+// Conferência da config e dos textos do formulário sem banco (spec 055-F).
+
+const (
+	tituloConfigFormulario = "Configuração do formulário inválida"
+	tituloNomeFormulario   = "O nome do formulário tem de 1 a 120 caracteres"
+	tituloDescFormulario   = "A descrição do formulário tem até 2000 caracteres"
+)
+
+// idsDaConfig são os ids da config já lidos, para a conferência no banco.
+type idsDaConfig struct {
+	responsaveis     []pgtype.UUID
+	tipoID, statusID pgtype.UUID
+}
+
+// conferirConfigFormulario apara os textos e confere formato e tamanho; os ids voltam lidos.
+func conferirConfigFormulario(c ConfigFormulario) (ConfigFormulario, idsDaConfig, error) {
+	var ids idsDaConfig
+	c.TextoBotao, c.MensagemFinal = strings.TrimSpace(c.TextoBotao), strings.TrimSpace(c.MensagemFinal)
+	switch {
+	case !textoEntre(c.TextoBotao, 1, 40):
+		return c, ids, erroConfig("config.textoBotao", tituloConfigFormulario)
+	case !textoEntre(c.MensagemFinal, 1, 500):
+		return c, ids, erroConfig("config.mensagemFinal", tituloConfigFormulario)
+	case c.RedirecionarPara != "" && !httpsValido(c.RedirecionarPara):
+		return c, ids, erroConfig("config.redirecionarPara", tituloConfigFormulario)
+	case len(c.ResponsavelIDs) > 20:
+		return c, ids, erroConfig("config.responsavelIds", tituloConfigFormulario)
+	case c.TipoID != "" && ids.tipoID.Scan(c.TipoID) != nil:
+		return c, ids, erroConfig("config.tipoId", tituloConfigFormulario)
+	case c.StatusID != "" && ids.statusID.Scan(c.StatusID) != nil:
+		return c, ids, erroConfig("config.statusId", tituloConfigFormulario)
+	}
+	if c.ResponsavelIDs == nil {
+		c.ResponsavelIDs = []string{}
+	}
+	vistos := map[pgtype.UUID]bool{}
+	for i, s := range c.ResponsavelIDs {
+		var id pgtype.UUID
+		if id.Scan(s) != nil || vistos[id] {
+			return c, ids, erroConfig(fmt.Sprintf("config.responsavelIds[%d]", i), tituloConfigFormulario)
+		}
+		vistos[id], c.ResponsavelIDs[i] = true, id.String()
+		ids.responsaveis = append(ids.responsaveis, id)
+	}
+	c.TipoID, c.StatusID = idOuVazio(ids.tipoID), idOuVazio(ids.statusID)
+	return c, ids, nil
+}
+
+func httpsValido(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && len(s) <= 2048 && u.Scheme == "https" && u.Host != "" && !temNUL(s)
+}
+
+// textosDoFormulario apara e confere o nome e a descrição; nil é "não mudou" na edição.
+func textosDoFormulario(nome, descricao *string) error {
+	if nome != nil {
+		*nome = strings.TrimSpace(*nome)
+		if !textoEntre(*nome, 1, 120) {
+			return erroConfig("nome", tituloNomeFormulario)
+		}
+	}
+	if descricao != nil {
+		*descricao = strings.TrimSpace(*descricao)
+		if !textoEntre(*descricao, 0, 2000) {
+			return erroConfig("descricao", tituloDescFormulario)
+		}
+	}
+	return nil
+}

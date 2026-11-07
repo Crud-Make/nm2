@@ -97,6 +97,7 @@ func TestFonteDaCriacaoPelaOrigem(t *testing.T) {
 	}{
 		{OrigemPessoa, gente, FontePessoa}, {OrigemPessoa, pgtype.UUID{}, FonteAgente}, {OrigemAgenteTarefas, pgtype.UUID{}, FonteAgente},
 		{OrigemOrquestrador, gente, FonteAgente}, {"importacao", gente, FonteImportacao}, {"recorrencia", gente, FonteRecorrencia},
+		{OrigemFormulario, pgtype.UUID{}, FonteFormulario},
 	}
 	for _, k := range casos {
 		if got := fonteDaCriacao(k.origem, k.por); got != k.quero {
