@@ -58,7 +58,7 @@ type Config struct {
 	// Os do triar (spec 055-L1); a prioridade é a de cima, opcional nele.
 	Candidatos     []pgtype.UUID `json:"candidatos,omitempty"`
 	Criterio       string        `json:"criterio,omitempty"`
-	PrazoDiasUteis int           `json:"prazoDiasUteis,omitempty"`
+	PrazoDiasUteis *int          `json:"prazoDiasUteis,omitempty"` // nulo = sem prazo; 0 é 422
 	PastaID        pgtype.UUID   `json:"pastaId,omitzero"`
 }
 

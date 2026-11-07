@@ -61,8 +61,14 @@ function erroDaAcao(a: Acao, c: Catalogo, semNo: boolean): string | undefined {
   if (obrigatoriosDo(c)(a.tipo).some((nome) => faltaCampo(a, nome))) {
     return "Preencha os campos da ação.";
   }
-  return semPessoas(a) ? "Escolha ao menos uma pessoa." : undefined;
+  if (semPessoas(a)) return "Escolha ao menos uma pessoa.";
+  return prazoForaDoLimite(a) ? "Use um prazo de 1 a 60 dias úteis." : undefined;
 }
+
+// o prazo do triar é opcional, mas quando vem é inteiro de 1 a 60 (contrato, prazoDiasUteis)
+const prazoForaDoLimite = (a: Acao) =>
+  a.prazoDiasUteis !== undefined &&
+  !(Number.isInteger(a.prazoDiasUteis) && a.prazoDiasUteis >= 1 && a.prazoDiasUteis <= 60);
 
 function erroDaCondicao(c: Condicao, cat: Catalogo, semNo: boolean): string | undefined {
   if (c.operador === "vazio" || c.operador === "vencido") return undefined;

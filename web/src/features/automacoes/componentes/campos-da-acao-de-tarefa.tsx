@@ -95,12 +95,14 @@ const SELETORES: Partial<Record<CampoDaAcao["tipo"], (p: PropsDoCampo) => ReactN
       aoMudar={(criterio) => aoMudar({ ...a, criterio })}
     />
   ),
-  numero: ({ id, n, acao: a, aoMudar }) => (
+  numero: ({ id, n, acao: a, invalido, aoMudar }) => (
     <input
       id={id}
       type="number"
       min={1}
       max={60}
+      step={1}
+      aria-invalid={invalido && a.prazoDiasUteis !== undefined}
       aria-label={`Prazo em dias úteis da ação ${n}`}
       placeholder="Prazo em dias úteis (opcional)"
       className={CAMPO}
@@ -143,7 +145,9 @@ export function CamposDaAcaoDeTarefa({ campos, ...p }: Props) {
   return (
     <div className="space-y-2">
       {campos.map((c) => (
-        <div key={c.nome}>{seletorDe(c)?.({ ...p, campo: c, id: `regra-acao-${p.n}-${c.nome}` })}</div>
+        <div key={c.nome}>
+          {seletorDe(c)?.({ ...p, campo: c, id: `regra-acao-${p.n}-${c.nome}` })}
+        </div>
       ))}
     </div>
   );

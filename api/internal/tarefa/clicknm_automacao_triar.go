@@ -20,11 +20,12 @@ const (
 	CriterioRodizio    = "rodizio"
 )
 
-// ErrSemCandidato: a tarefa precisa de responsável e nenhum candidato da triagem está ativo na equipe.
+// ErrSemCandidato diz que a tarefa precisa de responsável e nenhum candidato da triagem está ativo na equipe.
 var ErrSemCandidato = errors.New("tarefa: nenhum candidato da triagem na equipe")
 
 // prioridadeVazia é o padrão da coluna (NOT NULL DEFAULT 'media'): a tarefa não tem "sem prioridade", então a triagem
-// trata a média como não preenchida (spec 055-L1, decisão registrada na spec).
+// trata a média como não preenchida, salvo se o histórico tem a prioridade (mudada, ou a média escolhida ao criar pelo
+// corpo ou pela pergunta do formulário; spec 055-L1).
 const prioridadeVazia = "media"
 
 // Triagem é a config da ação triar com o último escolhido pela regra (rodízio) e a data de hoje em São Paulo.
@@ -59,7 +60,13 @@ func TriarPelaAutomacao(ctx context.Context, b Transacional, tenant, id pgtype.U
 			e.Campos.MudarResponsavel, e.Campos.ResponsavelID, mudou = true, escolhido, true
 		}
 		if tr.Prioridade != "" && t.Prioridade == prioridadeVazia && tr.Prioridade != prioridadeVazia {
-			e.Campos.Prioridade, mudou = pgtype.Text{String: tr.Prioridade, Valid: true}, true
+			definida, err := db.New(tx).PrioridadeJaDefinida(ctx, db.PrioridadeJaDefinidaParams{TenantID: tenant, TarefaID: id})
+			if err != nil {
+				return Edicao{}, fmt.Errorf("prioridade já definida: %w", err)
+			}
+			if !definida {
+				e.Campos.Prioridade, mudou = pgtype.Text{String: tr.Prioridade, Valid: true}, true
+			}
 		}
 		if tr.PrazoDiasUteis > 0 && !t.Prazo.Valid {
 			e.Campos.MudarPrazo, e.Campos.Prazo = true, pgtype.Timestamptz{Time: PrazoEmDiasUteis(tr.Hoje, tr.PrazoDiasUteis), Valid: true}

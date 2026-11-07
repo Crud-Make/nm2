@@ -30,7 +30,9 @@ describe("Ação triar (spec 055-L1)", () => {
       ...handlersDoClickNM,
     );
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <TelaDeAutomacoes alvo="tarefa" />
       </QueryClientProvider>,
     );
@@ -48,7 +50,47 @@ describe("Ação triar (spec 055-L1)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Salvar regra" }));
     await waitFor(() => expect(corpos).toHaveLength(1));
     expect(corpos[0]?.acoes).toEqual([
-      { tipo: "triar", candidatos: [PESSOA], criterio: "rodizio", prioridade: "alta", prazoDiasUteis: 3 },
+      {
+        tipo: "triar",
+        candidatos: [PESSOA],
+        criterio: "rodizio",
+        prioridade: "alta",
+        prazoDiasUteis: 3,
+      },
     ]);
+  });
+
+  it("recusa prazo 0 sem mandar a regra", async () => {
+    const corpos: EntradaAutomacao[] = [];
+    servidor.use(
+      http.post("*/v1/automacoes", async ({ request }) => {
+        corpos.push((await request.json()) as EntradaAutomacao);
+        return HttpResponse.json({});
+      }),
+      ...criarHandlersDeAutomacoes({ regras: [] }),
+      ...handlersDoClickNM,
+    );
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <TelaDeAutomacoes alvo="tarefa" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Nova regra" }));
+    await screen.findByRole("radio", { name: "Tarefa" });
+    muda("Nome", "Triar o que chega");
+    muda("Gatilho", "tarefa.criada");
+    muda("Tipo da nova ação", "triar");
+    fireEvent.click(screen.getByRole("button", { name: "Incluir ação" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Pessoa de exemplo" }));
+    muda("Critério da ação 1", "rodizio");
+    muda("Prazo em dias úteis da ação 1", "0");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar regra" }));
+    // o campo de número barra o 0 (min 1) antes de salvar; a validação da regra repete a conta (validacao.ts)
+    const prazo = screen.getByLabelText<HTMLInputElement>("Prazo em dias úteis da ação 1");
+    expect(prazo.validity.rangeUnderflow).toBe(true);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(corpos).toHaveLength(0);
   });
 });

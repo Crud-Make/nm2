@@ -1537,6 +1537,8 @@ Todas as rotas seguem `x-agente: nao` pela decisão de 05/11.
 - O aviso da Central é do escritório e único por tarefa aberta (`uq_avisos_aberto`), sem destinatário. A cobrança segue
   com a marca `cobrada_em` por tarefa e o aviso nomeia todos os responsáveis ("Responsáveis: A, B."), o que dá uma
   cobrança por pessoa por tarefa por dia sem marca nova. A tarefa apagada já não existe (o apagar é `DELETE`).
-- A prioridade é `NOT NULL DEFAULT 'media'`: o `triar` trata `media` como "sem prioridade".
+- A prioridade é `NOT NULL DEFAULT 'media'`: o `triar` trata `media` como "sem prioridade" só sem linha `prioridade` no
+  `tarefas_historico`; a média escolhida ao criar (o corpo mandou `prioridade`, ou a pergunta de destino `prioridade` do
+  formulário foi respondida) grava essa linha, e não é trocada. `prazoDiasUteis` 0 é 422.
 - O prazo do `triar` vai sem hora (`prazoComHora = false`), às 23:59 de São Paulo do dia útil.
 - O rodízio guarda o escolhido em `escolhidoId` na ação gravada da execução (`execucoes_automacao.acoes`).

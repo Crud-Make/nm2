@@ -202,7 +202,12 @@ RETURNING t.tenant_id, t.id, t.descricao, t.prazo,
                       AND (u.id = t.responsavel_id
                            OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
                                        WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))), '')::text
-              AS responsavel_nome;
+              AS responsavel_nome,
+          (SELECT count(*) FROM usuarios u
+           WHERE u.tenant_id = t.tenant_id
+             AND (u.id = t.responsavel_id
+                  OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
+                              WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))) AS responsaveis;
 
 -- name: MarcarEscalada :many
 -- Item 11: urgente que ninguém mexeu em 24 h avisa o admin, uma vez por dia.
@@ -1282,6 +1287,12 @@ INSERT INTO tarefas_historico (tenant_id, tarefa_id, campo, antes, depois, autor
 SELECT @tenant_id, @tarefa_id, h.campo, h.antes, h.depois, sqlc.narg(autor_id), @fonte
 FROM (SELECT unnest(@campos::text[]) AS campo, unnest(@antes::jsonb[]) AS antes,
              unnest(@depois::jsonb[]) AS depois) AS h;
+
+-- name: PrioridadeJaDefinida :one
+-- Spec 055-L1: alguém já definiu a prioridade (mudou depois, ou escolheu a média de propósito ao criar, que grava a
+-- linha com antes nulo); o triar não troca a média que tem essa linha.
+SELECT EXISTS (SELECT 1 FROM tarefas_historico
+               WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND campo = 'prioridade')::bool;
 
 -- name: HistoricoDoStatus :many
 -- As trocas de status da tarefa, mais antigas primeiro (tempo em status, item 18).

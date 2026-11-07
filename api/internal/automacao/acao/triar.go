@@ -23,7 +23,10 @@ var criterios = []string{tarefa.CriterioMenosCarga, tarefa.CriterioRodizio}
 // anterior da mesma regra escolheu.
 func (e *Executor) triar(ctx context.Context, c Contexto, a Config) (Resultado, error) {
 	tr := tarefa.Triagem{Candidatos: a.Candidatos, Criterio: a.Criterio, Prioridade: a.Prioridade,
-		PrazoDiasUteis: a.PrazoDiasUteis, Hoje: time.Now().In(tarefa.FusoSP)}
+		Hoje: time.Now().In(tarefa.FusoSP)}
+	if a.PrazoDiasUteis != nil {
+		tr.PrazoDiasUteis = *a.PrazoDiasUteis
+	}
 	if a.Criterio == tarefa.CriterioRodizio {
 		ultimo, err := db.New(e.pool).UltimoEscolhidoDaRegra(ctx, db.UltimoEscolhidoDaRegraParams{
 			TenantID: c.TenantID, RegraID: c.RegraID, ExecucaoID: c.ExecucaoID})
@@ -59,7 +62,7 @@ func (e *Executor) validarTriagem(ctx context.Context, tenantID pgtype.UUID, a C
 	if a.Prioridade != "" && !slices.Contains(prioridades, a.Prioridade) {
 		return &ErrInvalida{"prioridade", "escolha a prioridade"}
 	}
-	if a.PrazoDiasUteis < 0 || a.PrazoDiasUteis > maxDiasUteis {
+	if p := a.PrazoDiasUteis; p != nil && (*p < 1 || *p > maxDiasUteis) {
 		return &ErrInvalida{"prazoDiasUteis", "escolha de 1 a 60 dias úteis"}
 	}
 	fora, err := tarefa.ForaDaEquipe(ctx, e.pool, tenantID, a.Candidatos)

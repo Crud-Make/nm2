@@ -98,7 +98,9 @@ func (c corpoCriar) nova() (Nova, int, string) {
 	if n.Evento, st, titulo = c.evento(); titulo != "" {
 		return n, st, titulo
 	}
-	return n.comClickNM(c.corpoCriarClickNM, c.ResponsavelID != nil)
+	n, st, titulo = n.comClickNM(c.corpoCriarClickNM, c.ResponsavelID != nil)
+	n.prioridadeEscolhida = c.Prioridade != nil
+	return n, st, titulo
 }
 
 // comClickNM junta os campos da 055-B: responsavelIds e responsavelId juntos é 400; o primeiro vira o responsável.

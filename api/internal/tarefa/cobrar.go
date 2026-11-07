@@ -3,7 +3,6 @@ package tarefa
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -74,7 +73,7 @@ func avisosDaCobranca(fatais []db.MarcarCobrancaFatalRow, paradas []db.MarcarEsc
 	for _, f := range fatais {
 		quem := "Sem responsável: atribua a alguém."
 		switch {
-		case strings.Contains(f.ResponsavelNome, ", "):
+		case f.Responsaveis > 1:
 			quem = "Responsáveis: " + f.ResponsavelNome + "."
 		case f.ResponsavelNome != "":
 			quem = "Responsável: " + f.ResponsavelNome + "."

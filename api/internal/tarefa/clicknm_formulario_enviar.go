@@ -99,13 +99,21 @@ func criarDoFormulario(ctx context.Context, tx pgx.Tx, f formularioPublicado, rs
 		p.ResponsavelID = ls.ResponsavelIDs[0]
 	}
 	c := NovaClickNM{ListaID: f.lista, DescricaoRica: p.DescricaoRica, PrazoComHora: p.PrazoComHora, Listas: ls,
-		semObrigatorios: true, valoresDe: func(campos map[string]CampoPersonalizado) ([]valorNovo, error) {
+		semObrigatorios: true, prioridadeEscolhida: respondeuPrioridade(f, rs), valoresDe: func(campos map[string]CampoPersonalizado) ([]valorNovo, error) {
 			return valoresDoEnvio(f, rs, campos)
 		}}
 	_ = c.StatusID.Scan(f.config.StatusID) // conferidos ao salvar; vazio fica inválido
 	_ = c.TipoID.Scan(f.config.TipoID)
 	// sem Donos: nenhum tipo de campo compatível com pergunta (camposCompativeis) confere pessoa
 	return criarNova(ctx, tx, Donos{}, quem, p, c)
+}
+
+// respondeuPrioridade: a pergunta de destino prioridade foi respondida (a média dela é escolha, spec 055-L1).
+func respondeuPrioridade(f formularioPublicado, rs map[string]resposta) bool {
+	return slices.ContainsFunc(f.perguntas, func(p PerguntaFormulario) bool {
+		_, ok := rs[p.ID]
+		return ok && p.Destino == destinoPrioridade
+	})
 }
 
 // responsaveisDaConfig tira quem saiu da equipe depois de salvo o formulário.

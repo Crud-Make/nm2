@@ -23,6 +23,9 @@ type NovaClickNM struct {
 	Campos []valorNovo
 	// semObrigatorios não cobra os campos obrigatórios da lista: o envio do formulário (quem responde não os vê).
 	semObrigatorios bool
+	// prioridadeEscolhida: quem criou mandou a prioridade (o corpo ou a pergunta do formulário); a média escolhida
+	// fica no histórico para o triar não a trocar (spec 055-L1).
+	prioridadeEscolhida bool
 	// valoresDe, quando há, monta os valores a partir dos campos em vigor da lista, lidos uma vez só na gravação.
 	valoresDe func(campos map[string]CampoPersonalizado) ([]valorNovo, error)
 }
@@ -109,6 +112,12 @@ func criarNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Identidade, 
 	}
 	if err := aplicarListas(ctx, tx, quem.TenantID, id, c.Listas); err != nil {
 		return id, err
+	}
+	if c.prioridadeEscolhida && p.Prioridade == prioridadeVazia {
+		m := Mudanca{Campo: "prioridade", Depois: p.Prioridade}
+		if err := gravarHistorico(ctx, tx, quem.TenantID, id, quem.UsuarioID, fonteDe(ctx, quem), m); err != nil {
+			return id, err
+		}
 	}
 	cobrar := (c.ListaID.Valid || c.TarefaPaiID.Valid) && !c.semObrigatorios
 	if err := gravarCamposDaNova(ctx, tx, d, quem, id, l.ListaID, c, cobrar); err != nil {

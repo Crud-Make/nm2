@@ -26,7 +26,7 @@ func TestTriarMenosCarga(t *testing.T) {
 	m := novaMesa(t)
 	m.sql(t, `INSERT INTO tarefas (tenant_id, descricao, origem, responsavel_id) VALUES ($1, 'Outra', 'pessoa', $2)`, m.tenant, m.ana)
 	c := Config{Tipo: Triar, Candidatos: []pgtype.UUID{m.saiu, m.ana, m.bia}, Criterio: tarefa.CriterioMenosCarga,
-		Prioridade: "alta", PrazoDiasUteis: 3}
+		Prioridade: "alta", PrazoDiasUteis: new(3)}
 	r := m.rodar(t, c)
 	esperar(t, r, Sucesso, "")
 	resp, prio, prazo := m.triagem(t)
@@ -70,7 +70,8 @@ func TestValidarTriagem(t *testing.T) {
 	casos := []Config{
 		{Tipo: Triar, Candidatos: []pgtype.UUID{outro.ana}, Criterio: tarefa.CriterioRodizio},
 		{Tipo: Triar, Candidatos: []pgtype.UUID{m.ana}, Criterio: "sorteio"},
-		{Tipo: Triar, Candidatos: []pgtype.UUID{m.ana}, Criterio: tarefa.CriterioRodizio, PrazoDiasUteis: 61},
+		{Tipo: Triar, Candidatos: []pgtype.UUID{m.ana}, Criterio: tarefa.CriterioRodizio, PrazoDiasUteis: new(61)},
+		{Tipo: Triar, Candidatos: []pgtype.UUID{m.ana}, Criterio: tarefa.CriterioRodizio, PrazoDiasUteis: new(0)},
 		{Tipo: Triar, Criterio: tarefa.CriterioRodizio},
 	}
 	for i, c := range casos {
