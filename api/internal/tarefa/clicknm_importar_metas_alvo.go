@@ -14,14 +14,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Tipos de metas_alvos (0144).
-const (
-	alvoNumero  = "numero"
-	alvoMoeda   = "moeda"
-	alvoSimNao  = "sim_nao"
-	alvoTarefas = "tarefas"
-)
-
 const (
 	maxNomeAlvo    = 120
 	maxUnidadeAlvo = 20
