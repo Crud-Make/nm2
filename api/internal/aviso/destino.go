@@ -47,6 +47,8 @@ var alvos = map[Tipo]alvo{
 	// Spec 055-B: o ClickNM abre a tarefa do comentário.
 	TarefaMencao:              {"/clicknm/tarefas", "Abrir tarefa", sessao.Atendente},
 	TarefaComentarioAtribuido: {"/clicknm/tarefas", "Abrir tarefa", sessao.Atendente},
+	// Spec 055-K: a tela Importar do ClickUp, só do gestor.
+	ImportacaoFalhou: {"/clicknm/importar", "Abrir importação", sessao.Gestor},
 }
 
 // naConversa são os tipos cuja referência é a conversa: o botão abre a conversa na caixa.

@@ -19,8 +19,8 @@ var errImportacaoParada = errors.New("importação não está mais ativa")
 var errTokenApagado = errors.New("token da importação apagado")
 
 // gravar roda passo numa transação com a linha da importação travada e, nela, grava o cursor seguinte, o progresso e o
-// relatório; só depois do commit avança e.cursor. passo nil só avança o cursor.
-func (e *execucao) gravar(ctx context.Context, proximo cursorImportacao, passo func(q *db.Queries) error) error {
+// relatório; só depois do commit avança e.cursor. passo nil só avança o cursor; passo pode abrir savepoint (tx.Begin).
+func (e *execucao) gravar(ctx context.Context, proximo cursorImportacao, passo func(tx pgx.Tx) error) error {
 	err := pgx.BeginFunc(ctx, e.banco, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		linha, err := q.TravarImportacao(ctx, db.TravarImportacaoParams{TenantID: e.tenant, ID: e.id})
@@ -34,7 +34,7 @@ func (e *execucao) gravar(ctx context.Context, proximo cursorImportacao, passo f
 			return errTokenApagado
 		}
 		if passo != nil {
-			if err := passo(q); err != nil {
+			if err := passo(tx); err != nil {
 				return err
 			}
 		}
