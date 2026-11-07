@@ -533,6 +533,31 @@ func (q *Queries) ApagarTarefa(ctx context.Context, arg ApagarTarefaParams) (int
 	return result.RowsAffected(), nil
 }
 
+const apagarTempo = `-- name: ApagarTempo :one
+DELETE FROM tempo_lancamentos
+WHERE tenant_id = $1 AND id = $2 AND fim IS NOT NULL
+RETURNING id, tarefa_id, usuario_id
+`
+
+type ApagarTempoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type ApagarTempoRow struct {
+	ID        pgtype.UUID
+	TarefaID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// O cronômetro ativo não se apaga, só se para (sem linha).
+func (q *Queries) ApagarTempo(ctx context.Context, arg ApagarTempoParams) (ApagarTempoRow, error) {
+	row := q.db.QueryRow(ctx, apagarTempo, arg.TenantID, arg.ID)
+	var i ApagarTempoRow
+	err := row.Scan(&i.ID, &i.TarefaID, &i.UsuarioID)
+	return i, err
+}
+
 const apagarTipoTarefa = `-- name: ApagarTipoTarefa :execrows
 DELETE FROM tipos_tarefa WHERE tenant_id = $1 AND id = $2
 `
@@ -1415,6 +1440,39 @@ func (q *Queries) BuscarTarefa(ctx context.Context, arg BuscarTarefaParams) (Bus
 		&i.ResponsavelNome,
 		&i.ConcluidaPorNome,
 		&i.Fatal,
+	)
+	return i, err
+}
+
+const buscarTempo = `-- name: BuscarTempo :one
+SELECT tenant_id, id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags, origem, criado_por, chave_idempotencia, criado_em, atualizado_em FROM tempo_lancamentos WHERE tenant_id = $1 AND id = $2
+`
+
+type BuscarTempoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Para conferir o dono (editar e apagar) e o acesso à tarefa.
+func (q *Queries) BuscarTempo(ctx context.Context, arg BuscarTempoParams) (TempoLancamento, error) {
+	row := q.db.QueryRow(ctx, buscarTempo, arg.TenantID, arg.ID)
+	var i TempoLancamento
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.TarefaID,
+		&i.UsuarioID,
+		&i.Inicio,
+		&i.Fim,
+		&i.DuracaoSeg,
+		&i.Faturavel,
+		&i.Notas,
+		&i.Tags,
+		&i.Origem,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
 	)
 	return i, err
 }
@@ -3010,6 +3068,64 @@ func (q *Queries) CriarVisualizacoesPadrao(ctx context.Context, arg CriarVisuali
 	return result.RowsAffected(), nil
 }
 
+const cronometroAtivo = `-- name: CronometroAtivo :one
+
+SELECT l.tenant_id, l.id, l.tarefa_id, l.usuario_id, l.inicio, l.fim, l.duracao_seg, l.faturavel, l.notas, l.tags, l.origem, l.criado_por, l.chave_idempotencia, l.criado_em, l.atualizado_em, t.descricao AS tarefa_descricao
+FROM tempo_lancamentos l
+JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.id = l.tarefa_id
+WHERE l.tenant_id = $1 AND l.usuario_id = $2 AND l.fim IS NULL
+`
+
+type CronometroAtivoParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+type CronometroAtivoRow struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	TarefaID          pgtype.UUID
+	UsuarioID         pgtype.UUID
+	Inicio            pgtype.Timestamptz
+	Fim               pgtype.Timestamptz
+	DuracaoSeg        pgtype.Int4
+	Faturavel         bool
+	Notas             pgtype.Text
+	Tags              []string
+	Origem            string
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+	TarefaDescricao   string
+}
+
+// Spec 055-G: controle de tempo (0139). Cronômetro ativo = fim e duracao_seg nulos.
+// O cronômetro ativo da pessoa, com o nome da tarefa (a faixa do topo do app). Sem linha: nenhum (204).
+func (q *Queries) CronometroAtivo(ctx context.Context, arg CronometroAtivoParams) (CronometroAtivoRow, error) {
+	row := q.db.QueryRow(ctx, cronometroAtivo, arg.TenantID, arg.UsuarioID)
+	var i CronometroAtivoRow
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.TarefaID,
+		&i.UsuarioID,
+		&i.Inicio,
+		&i.Fim,
+		&i.DuracaoSeg,
+		&i.Faturavel,
+		&i.Notas,
+		&i.Tags,
+		&i.Origem,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.TarefaDescricao,
+	)
+	return i, err
+}
+
 const dependenciaFariaCiclo = `-- name: DependenciaFariaCiclo :one
 
 WITH RECURSIVE alcance (id) AS (
@@ -3525,6 +3641,63 @@ func (q *Queries) EditarTarefa(ctx context.Context, arg EditarTarefaParams) (Edi
 	return i, err
 }
 
+const editarTempo = `-- name: EditarTempo :one
+UPDATE tempo_lancamentos SET
+    inicio        = coalesce($1, inicio),
+    fim           = coalesce($2, fim),
+    duracao_seg   = coalesce($3, duracao_seg),
+    faturavel     = coalesce($4, faturavel),
+    notas         = coalesce($5, notas),
+    tags          = coalesce($6::text[], tags),
+    atualizado_em = now()
+WHERE tenant_id = $7 AND id = $8 AND fim IS NOT NULL
+RETURNING tenant_id, id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags, origem, criado_por, chave_idempotencia, criado_em, atualizado_em
+`
+
+type EditarTempoParams struct {
+	Inicio     pgtype.Timestamptz
+	Fim        pgtype.Timestamptz
+	DuracaoSeg pgtype.Int4
+	Faturavel  pgtype.Bool
+	Notas      pgtype.Text
+	Tags       []string
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Nulo mantém. O cronômetro ativo não se edita (sem linha). inicio, fim e duracao_seg vêm juntos do Go.
+func (q *Queries) EditarTempo(ctx context.Context, arg EditarTempoParams) (TempoLancamento, error) {
+	row := q.db.QueryRow(ctx, editarTempo,
+		arg.Inicio,
+		arg.Fim,
+		arg.DuracaoSeg,
+		arg.Faturavel,
+		arg.Notas,
+		arg.Tags,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i TempoLancamento
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.TarefaID,
+		&i.UsuarioID,
+		&i.Inicio,
+		&i.Fim,
+		&i.DuracaoSeg,
+		&i.Faturavel,
+		&i.Notas,
+		&i.Tags,
+		&i.Origem,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
 const editarTipoTarefa = `-- name: EditarTipoTarefa :execrows
 UPDATE tipos_tarefa SET
     nome  = coalesce($1, nome),
@@ -3773,6 +3946,82 @@ func (q *Queries) EsperaPorAberta(ctx context.Context, arg EsperaPorAbertaParams
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const folhaDaSemana = `-- name: FolhaDaSemana :many
+WITH semana AS (
+    SELECT (date_trunc('week', $5::date)::timestamp AT TIME ZONE 'America/Sao_Paulo') AS de,
+           ((date_trunc('week', $5::date) + interval '7 days')::timestamp AT TIME ZONE 'America/Sao_Paulo') AS ate
+)
+SELECT t.id AS tarefa_id, t.descricao AS tarefa_descricao,
+       (l.inicio AT TIME ZONE 'America/Sao_Paulo')::date AS dia,
+       sum(l.duracao_seg)::bigint AS segundos,
+       coalesce(sum(l.duracao_seg) FILTER (WHERE l.faturavel), 0)::bigint AS faturavel_seg
+FROM tempo_lancamentos l
+CROSS JOIN semana s
+JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.id = l.tarefa_id
+WHERE l.tenant_id = $1 AND l.usuario_id = $2
+  AND l.inicio >= s.de AND l.inicio < s.ate AND l.duracao_seg IS NOT NULL
+  AND (t.lista_id IS NULL OR $3::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas li
+                      JOIN espacos e ON e.tenant_id = li.tenant_id AND e.id = li.espaco_id
+                      WHERE li.tenant_id = t.tenant_id AND li.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $4::uuid)))
+GROUP BY t.id, t.descricao, dia
+ORDER BY t.descricao, t.id, dia
+`
+
+type FolhaDaSemanaParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	VePrivado bool
+	LeitorID  pgtype.UUID
+	Semana    pgtype.Date
+}
+
+type FolhaDaSemanaRow struct {
+	TarefaID        pgtype.UUID
+	TarefaDescricao string
+	Dia             pgtype.Date
+	Segundos        int64
+	FaturavelSeg    int64
+}
+
+// Folha de @usuario_id na semana (segunda a domingo, no fuso de São Paulo) que contém @semana: segundos por tarefa e
+// por dia (o dia do início do lançamento), mais os faturáveis. O ativo não conta. Só as tarefas que @leitor_id vê: a
+// regra do espaço privado da ListarTarefas (ve_privado = admin ou gestor, decidido no Go).
+func (q *Queries) FolhaDaSemana(ctx context.Context, arg FolhaDaSemanaParams) ([]FolhaDaSemanaRow, error) {
+	rows, err := q.db.Query(ctx, folhaDaSemana,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.VePrivado,
+		arg.LeitorID,
+		arg.Semana,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FolhaDaSemanaRow
+	for rows.Next() {
+		var i FolhaDaSemanaRow
+		if err := rows.Scan(
+			&i.TarefaID,
+			&i.TarefaDescricao,
+			&i.Dia,
+			&i.Segundos,
+			&i.FaturavelSeg,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const gravarCursorImportacao = `-- name: GravarCursorImportacao :execrows
@@ -4709,6 +4958,76 @@ func (q *Queries) ImportarTarefa(ctx context.Context, arg ImportarTarefaParams) 
 	return i, err
 }
 
+const importarTempo = `-- name: ImportarTempo :one
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'tempo' AND id_externo = $3::text
+), atualizado AS (
+    UPDATE tempo_lancamentos SET inicio = $4::timestamptz, fim = $5::timestamptz,
+        duracao_seg = $6::int, faturavel = $7::boolean, notas = $8::text,
+        tags = $9::text[], atualizado_em = now()
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa) AND fim IS NOT NULL
+    RETURNING id
+), novo AS (
+    INSERT INTO tempo_lancamentos (tenant_id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags,
+                                   origem)
+    SELECT $1::uuid, $10::uuid, $11::uuid, $4::timestamptz, $5::timestamptz,
+        $6::int, $7::boolean, $8::text, $9::text[], 'importacao'
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $2::text, 'tempo', $3::text, id, $12::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarTempoParams struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	Inicio       pgtype.Timestamptz
+	Fim          pgtype.Timestamptz
+	DuracaoSeg   int32
+	Faturavel    bool
+	Notas        pgtype.Text
+	Tags         []string
+	TarefaID     pgtype.UUID
+	UsuarioID    pgtype.UUID
+	ImportacaoID pgtype.UUID
+}
+
+type ImportarTempoRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// Upsert pelo mapa (tipo tempo), como as Importar* da 055-K; só lançamento parado (fim e duração vêm do ClickUp).
+// Tarefa ou pessoa de outro tenant falha na FK composta (23503); duração fora de 60 a 86400 falha no CHECK (23514).
+func (q *Queries) ImportarTempo(ctx context.Context, arg ImportarTempoParams) (ImportarTempoRow, error) {
+	row := q.db.QueryRow(ctx, importarTempo,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.Inicio,
+		arg.Fim,
+		arg.DuracaoSeg,
+		arg.Faturavel,
+		arg.Notas,
+		arg.Tags,
+		arg.TarefaID,
+		arg.UsuarioID,
+		arg.ImportacaoID,
+	)
+	var i ImportarTempoRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
 const importarTipoTarefa = `-- name: ImportarTipoTarefa :one
 WITH existente AS (
     SELECT id FROM tipos_tarefa WHERE tenant_id = $1::uuid AND lower(nome) = lower($2::text)
@@ -4762,6 +5081,51 @@ func (q *Queries) ImportarTipoTarefa(ctx context.Context, arg ImportarTipoTarefa
 	)
 	var i ImportarTipoTarefaRow
 	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const iniciarCronometro = `-- name: IniciarCronometro :one
+INSERT INTO tempo_lancamentos (tenant_id, tarefa_id, usuario_id, inicio, faturavel, criado_por)
+VALUES ($1, $2, $3, now(), $4, $5)
+RETURNING tenant_id, id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags, origem, criado_por, chave_idempotencia, criado_em, atualizado_em
+`
+
+type IniciarCronometroParams struct {
+	TenantID  pgtype.UUID
+	TarefaID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	Faturavel bool
+	CriadoPor pgtype.UUID
+}
+
+// Chamar depois do PararCronometro, na mesma transação. Outro ativo da pessoa (corrida): 23505 em
+// uq_tempo_lancamentos_ativo. Tarefa ou pessoa de outro tenant falha na FK composta (23503).
+func (q *Queries) IniciarCronometro(ctx context.Context, arg IniciarCronometroParams) (TempoLancamento, error) {
+	row := q.db.QueryRow(ctx, iniciarCronometro,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.UsuarioID,
+		arg.Faturavel,
+		arg.CriadoPor,
+	)
+	var i TempoLancamento
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.TarefaID,
+		&i.UsuarioID,
+		&i.Inicio,
+		&i.Fim,
+		&i.DuracaoSeg,
+		&i.Faturavel,
+		&i.Notas,
+		&i.Tags,
+		&i.Origem,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
 	return i, err
 }
 
@@ -4861,6 +5225,66 @@ func (q *Queries) ItensDaTarefa(ctx context.Context, arg ItensDaTarefaParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const lancarTempo = `-- name: LancarTempo :one
+INSERT INTO tempo_lancamentos (tenant_id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags,
+                               criado_por, chave_idempotencia)
+VALUES ($1, $2, $3, $4, $5::timestamptz, $6::int, $7,
+        $8, $9::text[], $10, $11)
+ON CONFLICT (tenant_id, tarefa_id, chave_idempotencia) DO NOTHING
+RETURNING tenant_id, id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags, origem, criado_por, chave_idempotencia, criado_em, atualizado_em
+`
+
+type LancarTempoParams struct {
+	TenantID          pgtype.UUID
+	TarefaID          pgtype.UUID
+	UsuarioID         pgtype.UUID
+	Inicio            pgtype.Timestamptz
+	Fim               pgtype.Timestamptz
+	DuracaoSeg        int32
+	Faturavel         bool
+	Notas             pgtype.Text
+	Tags              []string
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+// Lançamento manual, já com fim e duração (o Go interpreta o texto). Sem linha: a Idempotency-Key já lançou nesta
+// tarefa (TempoPorChave o devolve).
+func (q *Queries) LancarTempo(ctx context.Context, arg LancarTempoParams) (TempoLancamento, error) {
+	row := q.db.QueryRow(ctx, lancarTempo,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.UsuarioID,
+		arg.Inicio,
+		arg.Fim,
+		arg.DuracaoSeg,
+		arg.Faturavel,
+		arg.Notas,
+		arg.Tags,
+		arg.CriadoPor,
+		arg.ChaveIdempotencia,
+	)
+	var i TempoLancamento
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.TarefaID,
+		&i.UsuarioID,
+		&i.Inicio,
+		&i.Fim,
+		&i.DuracaoSeg,
+		&i.Faturavel,
+		&i.Notas,
+		&i.Tags,
+		&i.Origem,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
 }
 
 const ligarAnexosAoComentario = `-- name: LigarAnexosAoComentario :execrows
@@ -5125,6 +5549,42 @@ func (q *Queries) ListarEspacosVisiveis(ctx context.Context, arg ListarEspacosVi
 			&i.Ordem,
 			&i.Membros,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarEstimativas = `-- name: ListarEstimativas :many
+SELECT usuario_id, minutos FROM tarefas_estimativas
+WHERE tenant_id = $1 AND tarefa_id = $2
+ORDER BY usuario_id
+`
+
+type ListarEstimativasParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type ListarEstimativasRow struct {
+	UsuarioID pgtype.UUID
+	Minutos   int32
+}
+
+func (q *Queries) ListarEstimativas(ctx context.Context, arg ListarEstimativasParams) ([]ListarEstimativasRow, error) {
+	rows, err := q.db.Query(ctx, listarEstimativas, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarEstimativasRow
+	for rows.Next() {
+		var i ListarEstimativasRow
+		if err := rows.Scan(&i.UsuarioID, &i.Minutos); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -5596,6 +6056,76 @@ func (q *Queries) ListarTarefas(ctx context.Context, arg ListarTarefasParams) ([
 			&i.ResponsavelNome,
 			&i.ConcluidaPorNome,
 			&i.Fatal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarTempoDaTarefa = `-- name: ListarTempoDaTarefa :many
+SELECT l.tenant_id, l.id, l.tarefa_id, l.usuario_id, l.inicio, l.fim, l.duracao_seg, l.faturavel, l.notas, l.tags, l.origem, l.criado_por, l.chave_idempotencia, l.criado_em, l.atualizado_em, u.nome AS usuario_nome
+FROM tempo_lancamentos l
+JOIN usuarios u ON u.tenant_id = l.tenant_id AND u.id = l.usuario_id
+WHERE l.tenant_id = $1 AND l.tarefa_id = $2
+ORDER BY l.inicio DESC, l.id DESC
+`
+
+type ListarTempoDaTarefaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type ListarTempoDaTarefaRow struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	TarefaID          pgtype.UUID
+	UsuarioID         pgtype.UUID
+	Inicio            pgtype.Timestamptz
+	Fim               pgtype.Timestamptz
+	DuracaoSeg        pgtype.Int4
+	Faturavel         bool
+	Notas             pgtype.Text
+	Tags              []string
+	Origem            string
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+	UsuarioNome       string
+}
+
+// Os lançamentos da tarefa (o ativo incluído), mais novo primeiro.
+func (q *Queries) ListarTempoDaTarefa(ctx context.Context, arg ListarTempoDaTarefaParams) ([]ListarTempoDaTarefaRow, error) {
+	rows, err := q.db.Query(ctx, listarTempoDaTarefa, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarTempoDaTarefaRow
+	for rows.Next() {
+		var i ListarTempoDaTarefaRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.TarefaID,
+			&i.UsuarioID,
+			&i.Inicio,
+			&i.Fim,
+			&i.DuracaoSeg,
+			&i.Faturavel,
+			&i.Notas,
+			&i.Tags,
+			&i.Origem,
+			&i.CriadoPor,
+			&i.ChaveIdempotencia,
+			&i.CriadoEm,
+			&i.AtualizadoEm,
+			&i.UsuarioNome,
 		); err != nil {
 			return nil, err
 		}
@@ -6162,6 +6692,45 @@ func (q *Queries) ObservadoresDasTarefas(ctx context.Context, arg ObservadoresDa
 		return nil, err
 	}
 	return items, nil
+}
+
+const pararCronometro = `-- name: PararCronometro :one
+UPDATE tempo_lancamentos SET
+    fim           = now(),
+    duracao_seg   = least(86400, greatest(60, round(extract(epoch FROM now() - inicio))))::int,
+    atualizado_em = now()
+WHERE tenant_id = $1 AND usuario_id = $2 AND fim IS NULL
+RETURNING tenant_id, id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags, origem, criado_por, chave_idempotencia, criado_em, atualizado_em
+`
+
+type PararCronometroParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Para o ativo da pessoa: fim = agora e a duração em segundos, presa entre 60 e 86400 (o CHECK da 0139). Sem linha:
+// não havia ativo. Na mesma transação do IniciarCronometro, para o anterior antes de criar o novo.
+func (q *Queries) PararCronometro(ctx context.Context, arg PararCronometroParams) (TempoLancamento, error) {
+	row := q.db.QueryRow(ctx, pararCronometro, arg.TenantID, arg.UsuarioID)
+	var i TempoLancamento
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.TarefaID,
+		&i.UsuarioID,
+		&i.Inicio,
+		&i.Fim,
+		&i.DuracaoSeg,
+		&i.Faturavel,
+		&i.Notas,
+		&i.Tags,
+		&i.Origem,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
 }
 
 const pastaPorChave = `-- name: PastaPorChave :one
@@ -7256,6 +7825,87 @@ func (q *Queries) TemSubtarefaAberta(ctx context.Context, arg TemSubtarefaAberta
 	return column_1, err
 }
 
+const tempoPorChave = `-- name: TempoPorChave :one
+SELECT tenant_id, id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags, origem, criado_por, chave_idempotencia, criado_em, atualizado_em FROM tempo_lancamentos
+WHERE tenant_id = $1 AND tarefa_id = $2 AND chave_idempotencia = $3
+`
+
+type TempoPorChaveParams struct {
+	TenantID          pgtype.UUID
+	TarefaID          pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+func (q *Queries) TempoPorChave(ctx context.Context, arg TempoPorChaveParams) (TempoLancamento, error) {
+	row := q.db.QueryRow(ctx, tempoPorChave, arg.TenantID, arg.TarefaID, arg.ChaveIdempotencia)
+	var i TempoLancamento
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.TarefaID,
+		&i.UsuarioID,
+		&i.Inicio,
+		&i.Fim,
+		&i.DuracaoSeg,
+		&i.Faturavel,
+		&i.Notas,
+		&i.Tags,
+		&i.Origem,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const tempoPorPessoa = `-- name: TempoPorPessoa :many
+SELECT p.usuario_id,
+       coalesce((SELECT sum(l.duracao_seg) FROM tempo_lancamentos l
+                 WHERE l.tenant_id = $1 AND l.tarefa_id = $2 AND l.usuario_id = p.usuario_id), 0)::bigint
+           AS lancado_seg,
+       coalesce((SELECT e.minutos FROM tarefas_estimativas e
+                 WHERE e.tenant_id = $1 AND e.tarefa_id = $2 AND e.usuario_id = p.usuario_id), 0)::int
+           AS estimativa_min
+FROM (SELECT usuario_id FROM tempo_lancamentos
+      WHERE tenant_id = $1 AND tarefa_id = $2 AND duracao_seg IS NOT NULL
+      UNION
+      SELECT usuario_id FROM tarefas_estimativas WHERE tenant_id = $1 AND tarefa_id = $2) AS p
+ORDER BY p.usuario_id
+`
+
+type TempoPorPessoaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type TempoPorPessoaRow struct {
+	UsuarioID     pgtype.UUID
+	LancadoSeg    int64
+	EstimativaMin int32
+}
+
+// Por pessoa na tarefa (sem subtarefas): o lançado (sem o ativo) e a estimativa dela; estimativa_min 0 = sem.
+func (q *Queries) TempoPorPessoa(ctx context.Context, arg TempoPorPessoaParams) ([]TempoPorPessoaRow, error) {
+	rows, err := q.db.Query(ctx, tempoPorPessoa, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TempoPorPessoaRow
+	for rows.Next() {
+		var i TempoPorPessoaRow
+		if err := rows.Scan(&i.UsuarioID, &i.LancadoSeg, &i.EstimativaMin); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tirarCampoDaLista = `-- name: TirarCampoDaLista :execrows
 DELETE FROM campos_listas WHERE tenant_id = $1 AND campo_id = $2 AND lista_id = $3
 `
@@ -7298,6 +7948,54 @@ func (q *Queries) TirarReacao(ctx context.Context, arg TirarReacaoParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const totaisDeTempo = `-- name: TotaisDeTempo :one
+WITH RECURSIVE arvore AS (
+    SELECT t.id, t.estimativa_min, 1 AS nivel FROM tarefas t WHERE t.tenant_id = $2 AND t.id = $1
+    UNION ALL
+    SELECT f.id, f.estimativa_min, a.nivel + 1
+    FROM tarefas f JOIN arvore a ON f.tenant_id = $2 AND f.tarefa_pai_id = a.id
+    WHERE a.nivel < 8
+), lancado AS (
+    SELECT l.tarefa_id, sum(l.duracao_seg) AS seg
+    FROM tempo_lancamentos l
+    WHERE l.tenant_id = $2 AND l.tarefa_id IN (SELECT id FROM arvore) AND l.duracao_seg IS NOT NULL
+    GROUP BY l.tarefa_id
+)
+SELECT
+    coalesce((SELECT seg FROM lancado WHERE tarefa_id = $1), 0)::bigint AS lancado_seg,
+    coalesce((SELECT sum(seg) FROM lancado), 0)::bigint AS lancado_com_subtarefas_seg,
+    t.estimativa_min,
+    coalesce((SELECT sum(estimativa_min) FROM arvore), 0)::bigint AS estimativa_com_subtarefas_min
+FROM tarefas t
+WHERE t.tenant_id = $2 AND t.id = $1
+`
+
+type TotaisDeTempoParams struct {
+	TarefaID pgtype.UUID
+	TenantID pgtype.UUID
+}
+
+type TotaisDeTempoRow struct {
+	LancadoSeg                 int64
+	LancadoComSubtarefasSeg    int64
+	EstimativaMin              pgtype.Int4
+	EstimativaComSubtarefasMin int64
+}
+
+// Lançado da tarefa e com as subtarefas (recursivo, até os 7 níveis da B), mais a estimativa geral (estimativa_min).
+// O ativo não conta. estimativa_com_subtarefas_min = 0: nenhuma da árvore tem estimativa. Sem linha: não existe.
+func (q *Queries) TotaisDeTempo(ctx context.Context, arg TotaisDeTempoParams) (TotaisDeTempoRow, error) {
+	row := q.db.QueryRow(ctx, totaisDeTempo, arg.TarefaID, arg.TenantID)
+	var i TotaisDeTempoRow
+	err := row.Scan(
+		&i.LancadoSeg,
+		&i.LancadoComSubtarefasSeg,
+		&i.EstimativaMin,
+		&i.EstimativaComSubtarefasMin,
+	)
+	return i, err
 }
 
 const travarArvore = `-- name: TravarArvore :exec
@@ -7495,6 +8193,41 @@ func (q *Queries) TravarTarefa(ctx context.Context, arg TravarTarefaParams) (Tar
 		&i.ArquivadaEm,
 	)
 	return i, err
+}
+
+const trocarEstimativas = `-- name: TrocarEstimativas :execrows
+WITH fora AS (
+    DELETE FROM tarefas_estimativas
+    WHERE tenant_id = $1 AND tarefa_id = $2 AND usuario_id <> ALL($3::uuid[])
+)
+INSERT INTO tarefas_estimativas (tenant_id, tarefa_id, usuario_id, minutos)
+SELECT $1, $2, i.u, i.m
+FROM (SELECT unnest($3::uuid[]) AS u, unnest($4::int[]) AS m) AS i
+WHERE EXISTS (SELECT 1 FROM tarefas_responsaveis r
+              WHERE r.tenant_id = $1 AND r.tarefa_id = $2 AND r.usuario_id = i.u)
+ON CONFLICT (tenant_id, tarefa_id, usuario_id) DO UPDATE SET minutos = excluded.minutos
+`
+
+type TrocarEstimativasParams struct {
+	TenantID   pgtype.UUID
+	TarefaID   pgtype.UUID
+	UsuarioIds []pgtype.UUID
+	Minutos    []int32
+}
+
+// A lista passa a ser exatamente a dada (usuario_ids[i] → minutos[i], sem repetir pessoa). Só grava quem é
+// responsável da tarefa: linhas afetadas < len(itens) = algum não é (o Go devolve 422 e desfaz a transação).
+func (q *Queries) TrocarEstimativas(ctx context.Context, arg TrocarEstimativasParams) (int64, error) {
+	result, err := q.db.Exec(ctx, trocarEstimativas,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.UsuarioIds,
+		arg.Minutos,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const trocarMembrosEspaco = `-- name: TrocarMembrosEspaco :exec
