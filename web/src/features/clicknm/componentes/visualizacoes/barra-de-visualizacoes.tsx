@@ -31,6 +31,9 @@ const ROTULO_DO_TIPO: Record<TipoVisualizacao, string> = {
   lista: "Lista",
   quadro: "Quadro",
   painel: "Painel",
+  calendario: "Calendário",
+  gantt: "Gantt",
+  tabela: "Tabela",
 };
 
 // fixadas primeiro, como o servidor manda; o sort é estável e mantém a ordem dele no resto

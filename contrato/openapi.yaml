@@ -2746,11 +2746,16 @@ components:
         ordem: { type: string, description: "índice fracionário da ordem manual (item 19)" }
         campos: { type: array, maxItems: 38, items: { $ref: "#/components/schemas/ValorCampo" }, description: "spec 055-D: só os campos pedidos nas colunas ou no cartão, com a máscara de relação da 055-C" }
         avisos: { type: array, items: { $ref: "#/components/schemas/AvisoTarefa" }, description: "só na resposta de mudar o lugar para um status fechado (spec 055, itens 11 e 13)" }
+        estimativaMin: { type: integer, minimum: 0, description: "055-D2: estimativa em minutos" }
+        pontos: { type: number, minimum: 0, description: "055-D2" }
+        criadaEm: { type: string, format: date-time, description: "055-D2" }
+        atualizadaEm: { type: string, format: date-time, description: "055-D2" }
+        bloqueadaPor: { type: array, maxItems: 200, items: { type: string, format: uuid }, description: "055-D2: ids das tarefas de que ela depende, só as visíveis; só quando a consulta pede comDependencias" }
     # Spec 055-D (ClickNM): visualizações Lista e Quadro e a consulta das tarefas.
     TipoVisualizacao:
       type: string
-      enum: [lista, quadro, painel]
-      description: "tipo da visualização (spec 055, item 28; painel na 055-I); Calendário, Gantt e Tabela chegam na D2"
+      enum: [lista, quadro, painel, calendario, gantt, tabela]
+      description: "tipo da visualização (spec 055, item 28; painel na 055-I; calendario, gantt e tabela na 055-D2)"
     DonoVisualizacao:
       type: object
       description: "onde a visualização fica; escritorio = Todas as tarefas (e a Minhas tarefas); id obrigatório fora do escritório (conferido no back, 422)"
@@ -2829,6 +2834,19 @@ components:
         cartao: { $ref: "#/components/schemas/CartaoVisualizacao" }
         filtroGlobal: { $ref: "#/components/schemas/FiltrosVisualizacao" }
         cards: { type: array, maxItems: 24, items: { $ref: "#/components/schemas/CardPainel" }, description: "só no Painel (055-I); painel criado sem cards nasce com o modelo simples (item 55)" }
+        datas:
+          type: object
+          description: "055-D2: campos de data do Calendário e do Gantt; hoje fixos (inicio e prazo), ficam para crescer"
+          additionalProperties: false
+          properties:
+            inicio: { type: string, enum: [inicio] }
+            fim: { type: string, enum: [prazo] }
+        escala: { type: string, enum: [dia, semana, mes], description: "055-D2: só no Calendário e no Gantt; sem escala, mês no Calendário e semana no Gantt" }
+        calculos:
+          type: object
+          description: "055-D2: rodapé da Tabela, {colunaId: soma|media|contagem}"
+          maxProperties: 30
+          additionalProperties: { type: string, enum: [soma, media, contagem] }
     CardPainel:
       description: "card do painel (055-I, item 56); o filtro do card se combina em E com o filtroGlobal; validado no back (422 com o caminho, ex.: cards[3].limite)"
       oneOf:
@@ -18045,6 +18063,15 @@ paths:
                 config: { $ref: "#/components/schemas/ConfigVisualizacao" }
                 grupo: { type: string, maxLength: 100, description: "chave do grupo para paginar só ele" }
                 pagina: { type: integer, minimum: 1, description: "padrão 1; com grupo, 200 por página; sem grupo, só a 1" }
+                periodo:
+                  type: object
+                  description: "055-D2: tarefas cujo intervalo início–prazo toca o período (quem só tem uma das datas entra por ela); com periodo, o agrupamento é ignorado e vem um grupo só, até 500 tarefas"
+                  required: [de, ate]
+                  additionalProperties: false
+                  properties:
+                    de: { type: string, format: date }
+                    ate: { type: string, format: date }
+                comDependencias: { type: boolean, description: "055-D2: traz bloqueadaPor em cada tarefa; padrão false" }
       responses:
         "200":
           description: Grupos com as tarefas
