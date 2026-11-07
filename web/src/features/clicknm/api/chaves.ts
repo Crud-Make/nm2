@@ -24,4 +24,6 @@ export const chaves = {
   visualizacoes: (dono: DonoVisualizacao) => ["clicknm", "visualizacoes", dono] as const,
   consulta: (dono: DonoVisualizacao, config: ConfigVisualizacao) =>
     ["clicknm", "consulta", dono, config] as const,
+  card: (consulta: unknown) => ["clicknm", "card", consulta] as const,
+  resumo: (visId: string) => ["clicknm", "resumo", visId] as const,
 };

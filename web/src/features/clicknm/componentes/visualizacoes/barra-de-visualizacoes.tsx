@@ -27,7 +27,11 @@ interface Props {
   aoCriar?: (id: string) => void;
 }
 
-const ROTULO_DO_TIPO: Record<TipoVisualizacao, string> = { lista: "Lista", quadro: "Quadro", painel: "Painel" };
+const ROTULO_DO_TIPO: Record<TipoVisualizacao, string> = {
+  lista: "Lista",
+  quadro: "Quadro",
+  painel: "Painel",
+};
 
 // fixadas primeiro, como o servidor manda; o sort é estável e mantém a ordem dele no resto
 const emOrdem = (itens: readonly Visualizacao[]) =>
@@ -99,13 +103,24 @@ interface PropsDaNova {
   aoCriar: (id: string) => void;
 }
 
+// no painel, o filtro da nova (o de "Minhas tarefas") vira o filtro global; sem cards, ele nasce com o
+// modelo simples
+function configDaNova(config: ConfigVisualizacao | undefined, tipo: TipoVisualizacao) {
+  if (config === undefined || tipo !== "painel") return config;
+  const { filtros, ...resto } = config;
+  return filtros === undefined ? resto : { ...resto, filtroGlobal: filtros };
+}
+
 // sem nome, a nova leva o nome do tipo; a config só vai quando a tela dá uma
-const corpoDaNova = (p: PropsDaNova, tipo: TipoVisualizacao, nome: string) => ({
-  tipo,
-  nome: nome.trim() || ROTULO_DO_TIPO[tipo],
-  dono: p.dono,
-  ...(p.config && { config: p.config }),
-});
+function corpoDaNova(p: PropsDaNova, tipo: TipoVisualizacao, nome: string) {
+  const config = configDaNova(p.config, tipo);
+  return {
+    tipo,
+    nome: nome.trim() || ROTULO_DO_TIPO[tipo],
+    dono: p.dono,
+    ...(config && { config }),
+  };
+}
 
 function NovaVisualizacao(p: PropsDaNova) {
   const criar = useCriarVisualizacao();
@@ -142,7 +157,7 @@ function EscolhaDoTipo(p: { tipo: TipoVisualizacao; aoEscolher: (t: TipoVisualiz
   return (
     <fieldset className="flex gap-3">
       <legend className="mb-1 text-texto-2">Tipo</legend>
-      {(["lista", "quadro"] as const).map((t) => (
+      {(["lista", "quadro", "painel"] as const).map((t) => (
         <label key={t} className="flex items-center gap-1.5">
           <input type="radio" name="tipo" checked={p.tipo === t} onChange={() => p.aoEscolher(t)} />
           {ROTULO_DO_TIPO[t]}
