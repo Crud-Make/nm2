@@ -1217,6 +1217,72 @@ type MensagensConversaMinutum struct {
 	AtualizadaEm      pgtype.Timestamptz
 }
 
+type Meta struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	Numero            int32
+	PastaID           pgtype.UUID
+	Nome              string
+	Descricao         string
+	Cor               pgtype.Text
+	Prazo             pgtype.Date
+	Privada           bool
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+	ArquivadaEm       pgtype.Timestamptz
+}
+
+type MetasAlvo struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	MetaID            pgtype.UUID
+	Nome              string
+	Tipo              string
+	Ordem             int32
+	Inicio            pgtype.Numeric
+	Alvo              pgtype.Numeric
+	Atual             pgtype.Numeric
+	Unidade           pgtype.Text
+	Feito             pgtype.Bool
+	ListaID           pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+}
+
+type MetasAlvosHistorico struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	AlvoID            pgtype.UUID
+	Atual             pgtype.Numeric
+	Feito             pgtype.Bool
+	Nota              pgtype.Text
+	UsuarioID         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+}
+
+type MetasAlvosTarefa struct {
+	TenantID pgtype.UUID
+	AlvoID   pgtype.UUID
+	TarefaID pgtype.UUID
+	CriadoEm pgtype.Timestamptz
+}
+
+type MetasContador struct {
+	TenantID pgtype.UUID
+	Ultimo   int32
+}
+
+type MetasDono struct {
+	TenantID  pgtype.UUID
+	MetaID    pgtype.UUID
+	UsuarioID pgtype.UUID
+	CriadoEm  pgtype.Timestamptz
+}
+
 type MetasFinanceira struct {
 	TenantID          pgtype.UUID
 	ID                pgtype.UUID
@@ -1225,6 +1291,15 @@ type MetasFinanceira struct {
 	ValorAlvoCentavos int64
 	Observacao        pgtype.Text
 	CriadoPor         pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+}
+
+type MetasPasta struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	Nome              string
+	Ordem             int32
+	ChaveIdempotencia pgtype.UUID
 	CriadoEm          pgtype.Timestamptz
 }
 
