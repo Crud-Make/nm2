@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import type { Campo, CampoEmVigor } from "../../api/campos";
 import { A_FAZER, LISTA, PASTA, TAREFA, espaco, tarefa } from "../../teste/dados";
+import { semTempo } from "../../teste/tempo";
 import { apoio, consulta, grupo, visualizacoes } from "../../teste/visualizacao";
 import { TelaDoClickNM } from "../tela-do-clicknm";
 
@@ -45,7 +46,7 @@ function doEscritorio(itens: Campo[], lixeira: Campo[] = []) {
 }
 
 function montar(handlers: RequestHandler[], listaId?: string) {
-  servidor.use(...handlers, arvore, ...tarefas);
+  servidor.use(...handlers, ...semTempo, arvore, ...tarefas);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
@@ -58,6 +59,7 @@ function montar(handlers: RequestHandler[], listaId?: string) {
         aoAbrir={vi.fn()}
         aoTrocarVis={vi.fn()}
         aoAbrirTarefa={vi.fn()}
+        aoIrParaTarefa={vi.fn()}
       />
     </QueryClientProvider>,
   );

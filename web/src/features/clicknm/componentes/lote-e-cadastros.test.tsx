@@ -5,6 +5,7 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { A_FAZER, ESPACO, LISTA, TAREFA, TAREFA_2, espaco, tarefa } from "../teste/dados";
+import { semTempo } from "../teste/tempo";
 import { apoio, consulta, grupo, visualizacoes } from "../teste/visualizacao";
 import { TelaDoClickNM } from "./tela-do-clicknm";
 
@@ -16,7 +17,7 @@ afterAll(() => servidor.close());
 const arvore = http.get("*/v1/clicknm/arvore", () => HttpResponse.json({ espacos: [espaco()] }));
 
 function montar(handlers: RequestHandler[], listaId?: string) {
-  servidor.use(...handlers, arvore);
+  servidor.use(...handlers, ...semTempo, arvore);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
@@ -29,6 +30,7 @@ function montar(handlers: RequestHandler[], listaId?: string) {
         aoAbrir={vi.fn()}
         aoTrocarVis={vi.fn()}
         aoAbrirTarefa={vi.fn()}
+        aoIrParaTarefa={vi.fn()}
       />
     </QueryClientProvider>,
   );

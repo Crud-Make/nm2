@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import type { Importacao } from "../../api/importacoes";
 import { espaco } from "../../teste/dados";
+import { semTempo } from "../../teste/tempo";
 import { TelaDoClickNM } from "../tela-do-clicknm";
 
 const servidor = setupServer();
@@ -52,7 +53,7 @@ function montar(
   handlers: RequestHandler[],
   opcoes?: { aberta?: boolean; podeConfigurar?: boolean },
 ) {
-  servidor.use(...handlers, arvore);
+  servidor.use(...handlers, ...semTempo, arvore);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const importacaoDaRota = {
     aberta: opcoes?.aberta ?? true,
@@ -70,6 +71,7 @@ function montar(
         aoAbrir={vi.fn()}
         aoTrocarVis={vi.fn()}
         aoAbrirTarefa={vi.fn()}
+        aoIrParaTarefa={vi.fn()}
         importacao={importacaoDaRota}
       />
     </QueryClientProvider>,
