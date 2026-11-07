@@ -27,6 +27,7 @@ const (
 	MotivoListaSumiu           = "lista_sumiu"
 	MotivoTagForaDoEspaco      = "tag_fora_do_espaco"
 	MotivoTarefaRecusou        = "tarefa_recusou"
+	MotivoSemSprintAtual       = "sem_sprint_atual"
 )
 
 var frases = map[string]string{
@@ -55,6 +56,7 @@ var frases = map[string]string{
 	MotivoListaSumiu:           "A lista escolhida foi apagada",
 	MotivoTagForaDoEspaco:      "A tag escolhida não é do espaço da tarefa",
 	MotivoTarefaRecusou:        "A tarefa não aceitou a mudança pelas regras do ClickNM",
+	MotivoSemSprintAtual:       "A pasta de sprints não tem sprint atual",
 }
 
 // Frase traduz o motivo para a tela da Atividade; motivo sem frase volta como veio (o teste não deixa existir).

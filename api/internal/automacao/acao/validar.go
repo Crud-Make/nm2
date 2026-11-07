@@ -31,7 +31,7 @@ func (e *Executor) Validar(ctx context.Context, tenantID pgtype.UUID, a Config) 
 		return exigirTexto("motivo", a.Motivo, 200)
 	case AvisarSistema:
 		return e.validarDestino(ctx, tenantID, a.DestinoID)
-	case MudarStatus, DefinirResponsavel, DefinirPrioridade, Comentar, MoverLista, PorTag, TirarTag:
+	case MudarStatus, DefinirResponsavel, DefinirPrioridade, Comentar, MoverLista, PorTag, TirarTag, MandarParaSprintAtual:
 		return e.validarDeTarefa(ctx, tenantID, a)
 	}
 	return &ErrInvalida{"tipo", "ação desconhecida"}

@@ -34,6 +34,8 @@ func (e *Executor) escreverNaTarefa(ctx context.Context, c Contexto, a Config) e
 		return tarefa.ComentarPelaAutomacao(ctx, e.pool, t, id, c.RegraNome, a.Texto)
 	case MoverLista:
 		return tarefa.MoverListaPelaAutomacao(ctx, e.pool, t, id, a.ListaID)
+	case MandarParaSprintAtual:
+		return tarefa.MandarParaSprintAtualPelaAutomacao(ctx, e.pool, t, id, a.PastaID)
 	}
 	return tarefa.MarcarTagPelaAutomacao(ctx, e.pool, t, id, a.TagID, a.Tipo == PorTag)
 }
@@ -53,6 +55,8 @@ func motivoDaTarefa(err error) string {
 		return MotivoForaDaEquipe
 	case errors.Is(err, tarefa.ErrNoNaoEncontrado):
 		return MotivoListaSumiu
+	case errors.Is(err, tarefa.ErrSemSprintAtual):
+		return MotivoSemSprintAtual
 	case errors.Is(err, tarefa.ErrTagForaDoEspaco):
 		return MotivoTagForaDoEspaco
 	case regra || vinculo:
