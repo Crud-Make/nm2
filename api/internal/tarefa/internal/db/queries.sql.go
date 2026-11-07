@@ -2079,6 +2079,24 @@ func (q *Queries) ConcluidasPorPessoa(ctx context.Context, arg ConcluidasPorPess
 	return items, nil
 }
 
+const contarAbertasDaSprint = `-- name: ContarAbertasDaSprint :one
+SELECT count(*) FROM tarefas
+WHERE tenant_id = $1 AND lista_id = $2 AND status <> 'concluida' AND arquivada_em IS NULL
+`
+
+type ContarAbertasDaSprintParams struct {
+	TenantID pgtype.UUID
+	ListaID  pgtype.UUID
+}
+
+// O número do aviso sprint_fechou: as abertas (não concluídas, não arquivadas) da sprint.
+func (q *Queries) ContarAbertasDaSprint(ctx context.Context, arg ContarAbertasDaSprintParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarAbertasDaSprint, arg.TenantID, arg.ListaID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const contarChecklist = `-- name: ContarChecklist :many
 SELECT c.tarefa_id, count(*) AS total, count(*) FILTER (WHERE i.feito_em IS NOT NULL) AS feitos
 FROM checklist_itens i
@@ -3030,6 +3048,102 @@ func (q *Queries) CriarRelacao(ctx context.Context, arg CriarRelacaoParams) (int
 	return result.RowsAffected(), nil
 }
 
+const criarSprint = `-- name: CriarSprint :one
+INSERT INTO listas (tenant_id, espaco_id, pasta_id, nome, ordem, sprint_numero, sprint_inicio, sprint_fim, sprint_estado)
+VALUES ($1, $2, $3, $4, $5, $6::int, $7::date, $8::date, $9::text)
+ON CONFLICT (tenant_id, pasta_id, sprint_numero) WHERE sprint_numero IS NOT NULL DO NOTHING
+RETURNING id
+`
+
+type CriarSprintParams struct {
+	TenantID pgtype.UUID
+	EspacoID pgtype.UUID
+	PastaID  pgtype.UUID
+	Nome     string
+	Ordem    string
+	Numero   int32
+	Inicio   pgtype.Date
+	Fim      pgtype.Date
+	Estado   string
+}
+
+// Lista de sprint com as datas calculadas no Go. Sem linha: o número já existe na pasta (job repetido ou "próxima"
+// concorrente; o Go lê de novo e não duplica). Uma segunda 'atual' na pasta: 23505 (uq_listas_sprint_atual).
+func (q *Queries) CriarSprint(ctx context.Context, arg CriarSprintParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarSprint,
+		arg.TenantID,
+		arg.EspacoID,
+		arg.PastaID,
+		arg.Nome,
+		arg.Ordem,
+		arg.Numero,
+		arg.Inicio,
+		arg.Fim,
+		arg.Estado,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const criarSprintsConfig = `-- name: CriarSprintsConfig :one
+
+INSERT INTO sprints_config (tenant_id, pasta_id, espaco_id, duracao_semanas, dia_inicio, modelo_nome, medida,
+                            pular_nao_uteis, ao_fechar, painel_por_sprint)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10)
+ON CONFLICT (tenant_id, espaco_id) DO NOTHING
+RETURNING tenant_id, pasta_id, espaco_id, duracao_semanas, dia_inicio, modelo_nome, medida, pular_nao_uteis, ao_fechar, painel_por_sprint, criado_em, atualizado_em
+`
+
+type CriarSprintsConfigParams struct {
+	TenantID        pgtype.UUID
+	PastaID         pgtype.UUID
+	EspacoID        pgtype.UUID
+	DuracaoSemanas  int16
+	DiaInicio       int16
+	ModeloNome      string
+	Medida          string
+	PularNaoUteis   bool
+	AoFechar        string
+	PainelPorSprint bool
+}
+
+// Spec 055-J: sprints. Uma sprint é uma lista da pasta de sprints (a que tem sprints_config). A medida da previsão e
+// do concluído é a da config: estimativa (estimativa_min, em minutos) ou pontos; arquivada não conta.
+// Ativar Sprints: sem linha, o espaço já tem a config (ativação repetida ou concorrente); o Go desfaz a pasta que criou
+// e lê a que ficou (SprintsConfigDoEspaco). Pasta de outro espaço ou tenant: 23503.
+func (q *Queries) CriarSprintsConfig(ctx context.Context, arg CriarSprintsConfigParams) (SprintsConfig, error) {
+	row := q.db.QueryRow(ctx, criarSprintsConfig,
+		arg.TenantID,
+		arg.PastaID,
+		arg.EspacoID,
+		arg.DuracaoSemanas,
+		arg.DiaInicio,
+		arg.ModeloNome,
+		arg.Medida,
+		arg.PularNaoUteis,
+		arg.AoFechar,
+		arg.PainelPorSprint,
+	)
+	var i SprintsConfig
+	err := row.Scan(
+		&i.TenantID,
+		&i.PastaID,
+		&i.EspacoID,
+		&i.DuracaoSemanas,
+		&i.DiaInicio,
+		&i.ModeloNome,
+		&i.Medida,
+		&i.PularNaoUteis,
+		&i.AoFechar,
+		&i.PainelPorSprint,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
 const criarTag = `-- name: CriarTag :one
 INSERT INTO tags_tarefa (tenant_id, espaco_id, nome, cor)
 SELECT $1, $2, $3, coalesce($4::text, '#6b7280')
@@ -3845,6 +3959,63 @@ func (q *Queries) EditarPasta(ctx context.Context, arg EditarPastaParams) (pgtyp
 	return id, err
 }
 
+const editarSprintsConfig = `-- name: EditarSprintsConfig :one
+UPDATE sprints_config c SET
+    duracao_semanas   = coalesce($1, c.duracao_semanas),
+    dia_inicio        = coalesce($2, c.dia_inicio),
+    modelo_nome       = coalesce($3, c.modelo_nome),
+    medida            = coalesce($4, c.medida),
+    pular_nao_uteis   = coalesce($5, c.pular_nao_uteis),
+    ao_fechar         = coalesce($6, c.ao_fechar),
+    painel_por_sprint = coalesce($7, c.painel_por_sprint),
+    atualizado_em     = now()
+WHERE c.tenant_id = $8 AND c.pasta_id = $9
+RETURNING c.tenant_id, c.pasta_id, c.espaco_id, c.duracao_semanas, c.dia_inicio, c.modelo_nome, c.medida, c.pular_nao_uteis, c.ao_fechar, c.painel_por_sprint, c.criado_em, c.atualizado_em
+`
+
+type EditarSprintsConfigParams struct {
+	DuracaoSemanas  pgtype.Int2
+	DiaInicio       pgtype.Int2
+	ModeloNome      pgtype.Text
+	Medida          pgtype.Text
+	PularNaoUteis   pgtype.Bool
+	AoFechar        pgtype.Text
+	PainelPorSprint pgtype.Bool
+	TenantID        pgtype.UUID
+	PastaID         pgtype.UUID
+}
+
+// PATCH da config e o "lembrar" do mover-abertas (ao_fechar); nulo mantém. Sem linha: não é pasta de sprints.
+func (q *Queries) EditarSprintsConfig(ctx context.Context, arg EditarSprintsConfigParams) (SprintsConfig, error) {
+	row := q.db.QueryRow(ctx, editarSprintsConfig,
+		arg.DuracaoSemanas,
+		arg.DiaInicio,
+		arg.ModeloNome,
+		arg.Medida,
+		arg.PularNaoUteis,
+		arg.AoFechar,
+		arg.PainelPorSprint,
+		arg.TenantID,
+		arg.PastaID,
+	)
+	var i SprintsConfig
+	err := row.Scan(
+		&i.TenantID,
+		&i.PastaID,
+		&i.EspacoID,
+		&i.DuracaoSemanas,
+		&i.DiaInicio,
+		&i.ModeloNome,
+		&i.Medida,
+		&i.PularNaoUteis,
+		&i.AoFechar,
+		&i.PainelPorSprint,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
 const editarTag = `-- name: EditarTag :execrows
 UPDATE tags_tarefa SET nome = coalesce($1, nome), cor = coalesce($2, cor)
 WHERE tenant_id = $3 AND id = $4
@@ -4314,6 +4485,41 @@ type ExpurgarEnviosFormularioParams struct {
 func (q *Queries) ExpurgarEnviosFormulario(ctx context.Context, arg ExpurgarEnviosFormularioParams) error {
 	_, err := q.db.Exec(ctx, expurgarEnviosFormulario, arg.TenantID, arg.FormularioID, arg.Antes)
 	return err
+}
+
+const fecharSprintAtual = `-- name: FecharSprintAtual :one
+UPDATE listas SET sprint_estado = 'fechada', atualizado_em = now()
+WHERE tenant_id = $1 AND id = $2 AND sprint_estado = 'atual' AND sprint_fim < $3::date
+RETURNING id, pasta_id, espaco_id, sprint_numero::int AS numero, sprint_fim::date AS fim
+`
+
+type FecharSprintAtualParams struct {
+	TenantID pgtype.UUID
+	ListaID  pgtype.UUID
+	Hoje     pgtype.Date
+}
+
+type FecharSprintAtualRow struct {
+	ID       pgtype.UUID
+	PastaID  pgtype.UUID
+	EspacoID pgtype.UUID
+	Numero   int32
+	Fim      pgtype.Date
+}
+
+// Passo 1 do fechamento (na transação do job; decisão 003, update condicional): só fecha se ainda é a atual e venceu.
+// A linha fica travada até o fim da transação; o job concorrente espera e recebe sem linha (já fechada): para ali.
+func (q *Queries) FecharSprintAtual(ctx context.Context, arg FecharSprintAtualParams) (FecharSprintAtualRow, error) {
+	row := q.db.QueryRow(ctx, fecharSprintAtual, arg.TenantID, arg.ListaID, arg.Hoje)
+	var i FecharSprintAtualRow
+	err := row.Scan(
+		&i.ID,
+		&i.PastaID,
+		&i.EspacoID,
+		&i.Numero,
+		&i.Fim,
+	)
+	return i, err
 }
 
 const folhaDaSemana = `-- name: FolhaDaSemana :many
@@ -6471,6 +6677,71 @@ func (q *Queries) ListarPastasDosEspacos(ctx context.Context, arg ListarPastasDo
 	return items, nil
 }
 
+const listarSprintsDaPasta = `-- name: ListarSprintsDaPasta :many
+SELECT l.id, l.nome, l.sprint_numero::int AS numero, l.sprint_inicio::date AS inicio, l.sprint_fim::date AS fim,
+       l.sprint_estado::text AS estado, l.previsao_travada, l.previsao_travada_em,
+       coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END), 0)::bigint AS total,
+       coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END)
+                FILTER (WHERE t.status = 'concluida'), 0)::bigint AS concluido
+FROM listas l
+JOIN sprints_config c ON c.tenant_id = l.tenant_id AND c.pasta_id = l.pasta_id
+LEFT JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.lista_id = l.id AND t.arquivada_em IS NULL
+WHERE l.tenant_id = $1 AND l.pasta_id = $2 AND l.sprint_numero IS NOT NULL
+GROUP BY l.id, l.nome, l.sprint_numero, l.sprint_inicio, l.sprint_fim, l.sprint_estado, l.previsao_travada,
+         l.previsao_travada_em
+ORDER BY l.sprint_numero DESC
+`
+
+type ListarSprintsDaPastaParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+type ListarSprintsDaPastaRow struct {
+	ID                pgtype.UUID
+	Nome              string
+	Numero            int32
+	Inicio            pgtype.Date
+	Fim               pgtype.Date
+	Estado            string
+	PrevisaoTravada   pgtype.Numeric
+	PrevisaoTravadaEm pgtype.Timestamptz
+	Total             int64
+	Concluido         int64
+}
+
+// As sprints da pasta (mais nova primeiro) com o total e o concluído na medida da config.
+func (q *Queries) ListarSprintsDaPasta(ctx context.Context, arg ListarSprintsDaPastaParams) ([]ListarSprintsDaPastaRow, error) {
+	rows, err := q.db.Query(ctx, listarSprintsDaPasta, arg.TenantID, arg.PastaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarSprintsDaPastaRow
+	for rows.Next() {
+		var i ListarSprintsDaPastaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Numero,
+			&i.Inicio,
+			&i.Fim,
+			&i.Estado,
+			&i.PrevisaoTravada,
+			&i.PrevisaoTravadaEm,
+			&i.Total,
+			&i.Concluido,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarTagsDoEspaco = `-- name: ListarTagsDoEspaco :many
 
 SELECT id, nome, cor FROM tags_tarefa WHERE tenant_id = $1 AND espaco_id = $2 ORDER BY lower(nome), id
@@ -7437,6 +7708,56 @@ func (q *Queries) ProfundidadeTarefa(ctx context.Context, arg ProfundidadeTarefa
 	return column_1, err
 }
 
+const promoverProximaSprint = `-- name: PromoverProximaSprint :one
+UPDATE listas l SET
+    sprint_estado       = 'atual',
+    previsao_travada    = coalesce(l.previsao_travada,
+                          (SELECT coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END), 0)
+                           FROM tarefas t
+                           WHERE t.tenant_id = l.tenant_id AND t.lista_id = l.id AND t.arquivada_em IS NULL)),
+    previsao_travada_em = coalesce(l.previsao_travada_em, now()),
+    atualizado_em       = now()
+FROM sprints_config c
+WHERE l.tenant_id = $1
+  AND l.id = (SELECT f.id FROM listas f
+              WHERE f.tenant_id = $1 AND f.pasta_id = $2 AND f.sprint_estado = 'futura'
+              ORDER BY f.sprint_numero
+              LIMIT 1
+              FOR UPDATE)
+  AND l.sprint_estado = 'futura'
+  AND c.tenant_id = l.tenant_id AND c.pasta_id = l.pasta_id
+RETURNING l.id, l.nome, l.sprint_numero::int AS numero, l.sprint_inicio::date AS inicio, l.sprint_fim::date AS fim
+`
+
+type PromoverProximaSprintParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+type PromoverProximaSprintRow struct {
+	ID     pgtype.UUID
+	Nome   string
+	Numero int32
+	Inicio pgtype.Date
+	Fim    pgtype.Date
+}
+
+// Passo 2, na mesma transação, depois de FecharSprintAtual: a futura de menor número vira atual e, sem trava, a
+// previsão trava sozinha com a soma da medida. Sem linha: a pasta não tem futura (o Go cria com CriarSprint e chama
+// de novo). Ainda há atual na pasta: 23505 (uq_listas_sprint_atual).
+func (q *Queries) PromoverProximaSprint(ctx context.Context, arg PromoverProximaSprintParams) (PromoverProximaSprintRow, error) {
+	row := q.db.QueryRow(ctx, promoverProximaSprint, arg.TenantID, arg.PastaID)
+	var i PromoverProximaSprintRow
+	err := row.Scan(
+		&i.ID,
+		&i.Nome,
+		&i.Numero,
+		&i.Inicio,
+		&i.Fim,
+	)
+	return i, err
+}
+
 const proximaReuniao = `-- name: ProximaReuniao :one
 SELECT id, descricao, inicio::timestamptz AS inicio
 FROM tarefas
@@ -7936,6 +8257,182 @@ func (q *Queries) SemearModelosStatus(ctx context.Context, tenantID pgtype.UUID)
 	return err
 }
 
+const sprintAtualDaPasta = `-- name: SprintAtualDaPasta :one
+SELECT id, espaco_id, nome, sprint_numero::int AS numero, sprint_inicio::date AS inicio, sprint_fim::date AS fim,
+       previsao_travada, previsao_travada_em
+FROM listas
+WHERE tenant_id = $1 AND pasta_id = $2 AND sprint_estado = 'atual'
+`
+
+type SprintAtualDaPastaParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+type SprintAtualDaPastaRow struct {
+	ID                pgtype.UUID
+	EspacoID          pgtype.UUID
+	Nome              string
+	Numero            int32
+	Inicio            pgtype.Date
+	Fim               pgtype.Date
+	PrevisaoTravada   pgtype.Numeric
+	PrevisaoTravadaEm pgtype.Timestamptz
+}
+
+// Sem linha: a pasta não tem sprint atual (a ação mandar_para_sprint_atual fica 'pulada' com sem_sprint_atual).
+func (q *Queries) SprintAtualDaPasta(ctx context.Context, arg SprintAtualDaPastaParams) (SprintAtualDaPastaRow, error) {
+	row := q.db.QueryRow(ctx, sprintAtualDaPasta, arg.TenantID, arg.PastaID)
+	var i SprintAtualDaPastaRow
+	err := row.Scan(
+		&i.ID,
+		&i.EspacoID,
+		&i.Nome,
+		&i.Numero,
+		&i.Inicio,
+		&i.Fim,
+		&i.PrevisaoTravada,
+		&i.PrevisaoTravadaEm,
+	)
+	return i, err
+}
+
+const sprintDaLista = `-- name: SprintDaLista :one
+SELECT id, pasta_id::uuid AS pasta_id, espaco_id, sprint_numero::int AS numero, sprint_estado::text AS estado,
+       sprint_inicio::date AS inicio, sprint_fim::date AS fim, previsao_travada, previsao_travada_em
+FROM listas
+WHERE tenant_id = $1 AND id = $2 AND sprint_numero IS NOT NULL
+`
+
+type SprintDaListaParams struct {
+	TenantID pgtype.UUID
+	ListaID  pgtype.UUID
+}
+
+type SprintDaListaRow struct {
+	ID                pgtype.UUID
+	PastaID           pgtype.UUID
+	EspacoID          pgtype.UUID
+	Numero            int32
+	Estado            string
+	Inicio            pgtype.Date
+	Fim               pgtype.Date
+	PrevisaoTravada   pgtype.Numeric
+	PrevisaoTravadaEm pgtype.Timestamptz
+}
+
+// Sem linha: a lista não é de sprint (ou é de outro tenant).
+func (q *Queries) SprintDaLista(ctx context.Context, arg SprintDaListaParams) (SprintDaListaRow, error) {
+	row := q.db.QueryRow(ctx, sprintDaLista, arg.TenantID, arg.ListaID)
+	var i SprintDaListaRow
+	err := row.Scan(
+		&i.ID,
+		&i.PastaID,
+		&i.EspacoID,
+		&i.Numero,
+		&i.Estado,
+		&i.Inicio,
+		&i.Fim,
+		&i.PrevisaoTravada,
+		&i.PrevisaoTravadaEm,
+	)
+	return i, err
+}
+
+const sprintsConfigDaPasta = `-- name: SprintsConfigDaPasta :one
+SELECT tenant_id, pasta_id, espaco_id, duracao_semanas, dia_inicio, modelo_nome, medida, pular_nao_uteis, ao_fechar, painel_por_sprint, criado_em, atualizado_em FROM sprints_config WHERE tenant_id = $1 AND pasta_id = $2
+`
+
+type SprintsConfigDaPastaParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+// Sem linha: a pasta não é de sprints (ou é de outro tenant).
+func (q *Queries) SprintsConfigDaPasta(ctx context.Context, arg SprintsConfigDaPastaParams) (SprintsConfig, error) {
+	row := q.db.QueryRow(ctx, sprintsConfigDaPasta, arg.TenantID, arg.PastaID)
+	var i SprintsConfig
+	err := row.Scan(
+		&i.TenantID,
+		&i.PastaID,
+		&i.EspacoID,
+		&i.DuracaoSemanas,
+		&i.DiaInicio,
+		&i.ModeloNome,
+		&i.Medida,
+		&i.PularNaoUteis,
+		&i.AoFechar,
+		&i.PainelPorSprint,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const sprintsConfigDoEspaco = `-- name: SprintsConfigDoEspaco :one
+SELECT tenant_id, pasta_id, espaco_id, duracao_semanas, dia_inicio, modelo_nome, medida, pular_nao_uteis, ao_fechar, painel_por_sprint, criado_em, atualizado_em FROM sprints_config WHERE tenant_id = $1 AND espaco_id = $2
+`
+
+type SprintsConfigDoEspacoParams struct {
+	TenantID pgtype.UUID
+	EspacoID pgtype.UUID
+}
+
+func (q *Queries) SprintsConfigDoEspaco(ctx context.Context, arg SprintsConfigDoEspacoParams) (SprintsConfig, error) {
+	row := q.db.QueryRow(ctx, sprintsConfigDoEspaco, arg.TenantID, arg.EspacoID)
+	var i SprintsConfig
+	err := row.Scan(
+		&i.TenantID,
+		&i.PastaID,
+		&i.EspacoID,
+		&i.DuracaoSemanas,
+		&i.DiaInicio,
+		&i.ModeloNome,
+		&i.Medida,
+		&i.PularNaoUteis,
+		&i.AoFechar,
+		&i.PainelPorSprint,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const sprintsVencidas = `-- name: SprintsVencidas :many
+SELECT tenant_id, id, pasta_id FROM listas
+WHERE sprint_estado = 'atual' AND sprint_fim < $1::date
+ORDER BY tenant_id, pasta_id
+`
+
+type SprintsVencidasRow struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+// Exceção ao filtro de tenant: o job diário varre todos os tenants atrás das 'atual' com o fim antes de @hoje (a data
+// de São Paulo, dada pelo Go). Devolve só ids, para as queries seguintes, que filtram o tenant. Usa o
+// uq_listas_sprint_atual (parcial, só as atuais).
+func (q *Queries) SprintsVencidas(ctx context.Context, hoje pgtype.Date) ([]SprintsVencidasRow, error) {
+	rows, err := q.db.Query(ctx, sprintsVencidas, hoje)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SprintsVencidasRow
+	for rows.Next() {
+		var i SprintsVencidasRow
+		if err := rows.Scan(&i.TenantID, &i.ID, &i.PastaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const statusDoDono = `-- name: StatusDoDono :many
 SELECT id, nome, cor, grupo, ordem, limite_andamento
 FROM status_tarefa
@@ -8285,6 +8782,45 @@ func (q *Queries) TarefaDoAgentePorChave(ctx context.Context, arg TarefaDoAgente
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const tarefasAbertasDaSprint = `-- name: TarefasAbertasDaSprint :many
+SELECT id, status_id, ordem
+FROM tarefas
+WHERE tenant_id = $1 AND lista_id = $2 AND status <> 'concluida' AND arquivada_em IS NULL
+ORDER BY ordem ASC NULLS LAST, id
+`
+
+type TarefasAbertasDaSprintParams struct {
+	TenantID pgtype.UUID
+	ListaID  pgtype.UUID
+}
+
+type TarefasAbertasDaSprintRow struct {
+	ID       pgtype.UUID
+	StatusID pgtype.UUID
+	Ordem    pgtype.Text
+}
+
+// As abertas (não concluídas, não arquivadas) da sprint: o mover-abertas e o número do aviso sprint_fechou.
+func (q *Queries) TarefasAbertasDaSprint(ctx context.Context, arg TarefasAbertasDaSprintParams) ([]TarefasAbertasDaSprintRow, error) {
+	rows, err := q.db.Query(ctx, tarefasAbertasDaSprint, arg.TenantID, arg.ListaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasAbertasDaSprintRow
+	for rows.Next() {
+		var i TarefasAbertasDaSprintRow
+		if err := rows.Scan(&i.ID, &i.StatusID, &i.Ordem); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const tarefasDaLista = `-- name: TarefasDaLista :many
@@ -8802,6 +9338,71 @@ func (q *Queries) TravarLugarTarefa(ctx context.Context, arg TravarLugarTarefaPa
 	return i, err
 }
 
+const travarPrevisaoSprint = `-- name: TravarPrevisaoSprint :one
+UPDATE listas l SET
+    previsao_travada    = (SELECT coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END), 0)
+                           FROM tarefas t
+                           WHERE t.tenant_id = l.tenant_id AND t.lista_id = l.id AND t.arquivada_em IS NULL),
+    previsao_travada_em = now(),
+    atualizado_em       = now()
+FROM sprints_config c
+WHERE l.tenant_id = $1 AND l.id = $2 AND l.sprint_estado IN ('futura', 'atual')
+  AND c.tenant_id = l.tenant_id AND c.pasta_id = l.pasta_id
+RETURNING l.id, l.pasta_id, l.previsao_travada, l.previsao_travada_em
+`
+
+type TravarPrevisaoSprintParams struct {
+	TenantID pgtype.UUID
+	ListaID  pgtype.UUID
+}
+
+type TravarPrevisaoSprintRow struct {
+	ID                pgtype.UUID
+	PastaID           pgtype.UUID
+	PrevisaoTravada   pgtype.Numeric
+	PrevisaoTravadaEm pgtype.Timestamptz
+}
+
+// "Travar previsão": grava a soma da medida do momento (trava de novo por cima). Sem linha: não é sprint, está
+// fechada ou é de outro tenant.
+func (q *Queries) TravarPrevisaoSprint(ctx context.Context, arg TravarPrevisaoSprintParams) (TravarPrevisaoSprintRow, error) {
+	row := q.db.QueryRow(ctx, travarPrevisaoSprint, arg.TenantID, arg.ListaID)
+	var i TravarPrevisaoSprintRow
+	err := row.Scan(
+		&i.ID,
+		&i.PastaID,
+		&i.PrevisaoTravada,
+		&i.PrevisaoTravadaEm,
+	)
+	return i, err
+}
+
+const travarSprintsConfig = `-- name: TravarSprintsConfig :one
+SELECT ao_fechar, painel_por_sprint, medida FROM sprints_config
+WHERE tenant_id = $1 AND pasta_id = $2
+FOR UPDATE
+`
+
+type TravarSprintsConfigParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+type TravarSprintsConfigRow struct {
+	AoFechar        string
+	PainelPorSprint bool
+	Medida          string
+}
+
+// Na transação do job, antes de fechar: trava a config da pasta (o job concorrente e o PATCH esperam) e devolve o que
+// decide o fechamento. Sem linha: a pasta não é de sprints.
+func (q *Queries) TravarSprintsConfig(ctx context.Context, arg TravarSprintsConfigParams) (TravarSprintsConfigRow, error) {
+	row := q.db.QueryRow(ctx, travarSprintsConfig, arg.TenantID, arg.PastaID)
+	var i TravarSprintsConfigRow
+	err := row.Scan(&i.AoFechar, &i.PainelPorSprint, &i.Medida)
+	return i, err
+}
+
 const travarTarefa = `-- name: TravarTarefa :one
 
 SELECT tenant_id, id, descricao, responsavel_id, prioridade, prazo, status, precisa_ajuda, cliente_id, processo_id, audiencia_id, movimentacao_id, origem, motivo, chave_origem, criada_por, concluida_por, concluida_em, criada_em, atualizada_em, cobrada_em, escalada_em, tipo, inicio, duracao_min, contato_id, link_reuniao, testemunha_id, lista_id, status_id, tarefa_pai_id, tipo_id, descricao_rica, prazo_com_hora, estimativa_min, pontos, ordem, recorrencia, arquivada_em FROM tarefas WHERE tenant_id = $1 AND id = $2 FOR UPDATE
@@ -9217,6 +9818,42 @@ func (q *Queries) UltimaOrdemVisualizacao(ctx context.Context, arg UltimaOrdemVi
 	return ordem, err
 }
 
+const ultimaSprintDaPasta = `-- name: UltimaSprintDaPasta :one
+SELECT id, sprint_numero::int AS numero, sprint_inicio::date AS inicio, sprint_fim::date AS fim,
+       sprint_estado::text AS estado
+FROM listas
+WHERE tenant_id = $1 AND pasta_id = $2 AND sprint_numero IS NOT NULL
+ORDER BY sprint_numero DESC
+LIMIT 1
+`
+
+type UltimaSprintDaPastaParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+type UltimaSprintDaPastaRow struct {
+	ID     pgtype.UUID
+	Numero int32
+	Inicio pgtype.Date
+	Fim    pgtype.Date
+	Estado string
+}
+
+// A de maior número: o Go tira dela o número e o início da próxima. Sem linha: a pasta ainda não tem sprint.
+func (q *Queries) UltimaSprintDaPasta(ctx context.Context, arg UltimaSprintDaPastaParams) (UltimaSprintDaPastaRow, error) {
+	row := q.db.QueryRow(ctx, ultimaSprintDaPasta, arg.TenantID, arg.PastaID)
+	var i UltimaSprintDaPastaRow
+	err := row.Scan(
+		&i.ID,
+		&i.Numero,
+		&i.Inicio,
+		&i.Fim,
+		&i.Estado,
+	)
+	return i, err
+}
+
 const valoresDaTarefa = `-- name: ValoresDaTarefa :many
 SELECT campo_id, valor, atualizado_por, atualizado_em
 FROM tarefas_campos_valores
@@ -9297,6 +9934,37 @@ func (q *Queries) ValoresDasTarefas(ctx context.Context, arg ValoresDasTarefasPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const velocidadeDaPasta = `-- name: VelocidadeDaPasta :one
+WITH ultimas AS (
+    SELECT l.id FROM listas l
+    WHERE l.tenant_id = $1 AND l.pasta_id = $2 AND l.sprint_estado = 'fechada'
+    ORDER BY l.sprint_numero DESC
+    LIMIT 3
+), concluido AS (
+    SELECT u.id,
+           coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END), 0) AS valor
+    FROM ultimas u
+    JOIN sprints_config c ON c.tenant_id = $1 AND c.pasta_id = $2
+    LEFT JOIN tarefas t ON t.tenant_id = $1 AND t.lista_id = u.id AND t.status = 'concluida'
+                       AND t.arquivada_em IS NULL
+    GROUP BY u.id
+)
+SELECT coalesce(avg(valor), 0)::float8 AS velocidade FROM concluido
+`
+
+type VelocidadeDaPastaParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+// Média do concluído (na medida da config) nas 3 últimas fechadas; 0 sem nenhuma fechada.
+func (q *Queries) VelocidadeDaPasta(ctx context.Context, arg VelocidadeDaPastaParams) (float64, error) {
+	row := q.db.QueryRow(ctx, velocidadeDaPasta, arg.TenantID, arg.PastaID)
+	var velocidade float64
+	err := row.Scan(&velocidade)
+	return velocidade, err
 }
 
 const visualizacaoPorChave = `-- name: VisualizacaoPorChave :one
