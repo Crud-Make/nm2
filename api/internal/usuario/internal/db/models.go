@@ -1742,6 +1742,14 @@ type TarefasDependencia struct {
 	CriadoEm    pgtype.Timestamptz
 }
 
+type TarefasEstimativa struct {
+	TenantID  pgtype.UUID
+	TarefaID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	Minutos   int32
+	CriadoEm  pgtype.Timestamptz
+}
+
 type TarefasHistorico struct {
 	TenantID pgtype.UUID
 	ID       pgtype.UUID
@@ -1806,6 +1814,24 @@ type TemplatesWhatsapp struct {
 	Componentes    []byte
 	ContratoHash   string
 	SincronizadoEm pgtype.Timestamptz
+}
+
+type TempoLancamento struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	TarefaID          pgtype.UUID
+	UsuarioID         pgtype.UUID
+	Inicio            pgtype.Timestamptz
+	Fim               pgtype.Timestamptz
+	DuracaoSeg        pgtype.Int4
+	Faturavel         bool
+	Notas             pgtype.Text
+	Tags              []string
+	Origem            string
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
 }
 
 type Tenant struct {
