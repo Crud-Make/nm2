@@ -69,12 +69,7 @@ func datasDoClickUp(t clickup.Tarefa) (inicio, prazo pgtype.Timestamptz) {
 
 // nomeDaTarefa limpa o nome para a coluna descricao (1–500).
 func nomeDaTarefa(nome string) string {
-	nome = strings.TrimSpace(strings.ReplaceAll(nome, "\x00", ""))
-	if nome == "" {
-		return "(sem nome)"
-	}
-	nome, _ = cortarRunas(nome, 500)
-	return nome
+	return textoCabido(nome, 500, "(sem nome)")
 }
 
 // textoDoComentario: sem autor na equipe, o texto começa com "(do ClickUp: Nome)"; cabe em 1–10000.

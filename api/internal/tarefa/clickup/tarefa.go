@@ -109,3 +109,9 @@ type Comentario struct {
 	Data      Numero             `json:"date"`
 	Respostas Numero             `json:"reply_count"`
 }
+
+// TipoDeTarefa é um custom item do workspace (tipo de tarefa).
+type TipoDeTarefa struct {
+	ID   ID     `json:"id"`
+	Nome string `json:"name"`
+}

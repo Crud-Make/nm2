@@ -141,3 +141,14 @@ func (c *Cliente) Respostas(ctx context.Context, comentarioID string) ([]Comenta
 	}
 	return r.Comments, nil
 }
+
+// TiposDeTarefa lista os tipos de tarefa (custom items) do workspace; o id casa com Tarefa.TipoID.
+func (c *Cliente) TiposDeTarefa(ctx context.Context, workspaceID string) ([]TipoDeTarefa, error) {
+	var r struct {
+		Itens []TipoDeTarefa `json:"custom_items"`
+	}
+	if err := c.obter(ctx, "/team/"+url.PathEscape(workspaceID)+"/custom_item", nil, &r); err != nil {
+		return nil, err
+	}
+	return r.Itens, nil
+}

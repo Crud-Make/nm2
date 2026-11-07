@@ -18,6 +18,8 @@ func fixture(caminho, pagina string) (nome, vazio string) {
 	switch partes[0] + "/" + partes[2] {
 	case "team/space":
 		return "spaces_" + id + ".json", ""
+	case "team/custom_item":
+		return "custom_items_" + id + ".json", `{"custom_items":[]}`
 	case "space/folder":
 		return "folders_" + id + ".json", `{"folders":[]}`
 	case "folder/list":
