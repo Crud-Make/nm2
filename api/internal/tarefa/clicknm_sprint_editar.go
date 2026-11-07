@@ -2,11 +2,13 @@ package tarefa
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
@@ -43,22 +45,52 @@ func EditarConfigSprints(ctx context.Context, b db.DBTX, quem sessao.Identidade,
 	return montarSprints(ctx, q, c)
 }
 
-// CriarProximaSprint cria mais uma futura depois da última. A mesma Idempotency-Key devolve a já criada.
-func CriarProximaSprint(ctx context.Context, b Transacional, quem sessao.Identidade, pasta pgtype.UUID) (Sprint, error) {
+// CriarProximaSprint cria a futura depois da última da pasta. A mesma Idempotency-Key (chave válida) devolve a sprint
+// que ela já criou, também na corrida (o 23505 do índice desfaz a segunda).
+func CriarProximaSprint(ctx context.Context, b Transacional, quem sessao.Identidade, pasta, chave pgtype.UUID) (Sprint, error) {
 	q := db.New(b)
 	if _, err := pastaDeSprints(ctx, q, quem, pasta); err != nil {
 		return Sprint{}, err
 	}
-	var id pgtype.UUID
-	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
-		var err error
-		id, err = CriarSprintSeguinte(ctx, tx, quem.TenantID, pasta, SprintFutura)
-		return err
-	})
+	id, ja, err := sprintDaChave(ctx, q, quem.TenantID, pasta, chave)
 	if err != nil {
 		return Sprint{}, err
 	}
+	if ja {
+		return sprintPorLista(ctx, q, quem.TenantID, pasta, id)
+	}
+	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+		var err error
+		if id, err = CriarSprintSeguinte(ctx, tx, quem.TenantID, pasta, SprintFutura); err != nil || !chave.Valid {
+			return err
+		}
+		return db.New(tx).GravarChaveDaSprint(ctx, db.GravarChaveDaSprintParams{TenantID: quem.TenantID, ID: id,
+			SprintChave: pgtype.Text{String: chave.String(), Valid: true}})
+	})
+	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23505" && pe.ConstraintName == "uq_listas_sprint_chave" {
+		if id, _, err = sprintDaChave(ctx, q, quem.TenantID, pasta, chave); err != nil {
+			return Sprint{}, err
+		}
+	} else if err != nil {
+		return Sprint{}, err
+	}
 	return sprintPorLista(ctx, q, quem.TenantID, pasta, id)
+}
+
+// sprintDaChave acha a sprint que a chave já criou na pasta; chave ausente ou nova devolve ok = false.
+func sprintDaChave(ctx context.Context, q *db.Queries, tenant, pasta, chave pgtype.UUID) (pgtype.UUID, bool, error) {
+	if !chave.Valid {
+		return pgtype.UUID{}, false, nil
+	}
+	id, err := q.SprintDaChave(ctx, db.SprintDaChaveParams{TenantID: tenant, PastaID: pasta,
+		SprintChave: pgtype.Text{String: chave.String(), Valid: true}})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pgtype.UUID{}, false, nil
+	}
+	if err != nil {
+		return pgtype.UUID{}, false, fmt.Errorf("sprint da chave: %w", err)
+	}
+	return id, true, nil
 }
 
 // TravarPrevisao grava a previsão do momento; sprint fechada é 409.

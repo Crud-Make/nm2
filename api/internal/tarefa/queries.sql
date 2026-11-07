@@ -2457,6 +2457,16 @@ VALUES (@tenant_id, @espaco_id, @pasta_id, @nome, @ordem, @numero::int, @inicio:
 ON CONFLICT (tenant_id, pasta_id, sprint_numero) WHERE sprint_numero IS NOT NULL DO NOTHING
 RETURNING id;
 
+-- name: SprintDaChave :one
+-- A sprint que o "Criar próxima" já gravou com esta Idempotency-Key. Sem linha: a chave é nova.
+SELECT id FROM listas
+WHERE tenant_id = @tenant_id AND pasta_id = @pasta_id AND sprint_chave = @sprint_chave;
+
+-- name: GravarChaveDaSprint :exec
+-- Não troca a chave de outra (o número repetido devolve a sprint já criada). Mesma chave em outra sprint: 23505.
+UPDATE listas SET sprint_chave = @sprint_chave
+WHERE tenant_id = @tenant_id AND id = @id AND sprint_numero IS NOT NULL AND sprint_chave IS NULL;
+
 -- name: ListarSprintsDaPasta :many
 -- As sprints da pasta (mais nova primeiro) com o total e o concluído na medida da config.
 SELECT l.id, l.nome, l.sprint_numero::int AS numero, l.sprint_inicio::date AS inicio, l.sprint_fim::date AS fim,

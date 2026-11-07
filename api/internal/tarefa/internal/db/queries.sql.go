@@ -5419,6 +5419,23 @@ func (q *Queries) FormularioPublicadoPorToken(ctx context.Context, token string)
 	return i, err
 }
 
+const gravarChaveDaSprint = `-- name: GravarChaveDaSprint :exec
+UPDATE listas SET sprint_chave = $1
+WHERE tenant_id = $2 AND id = $3 AND sprint_numero IS NOT NULL AND sprint_chave IS NULL
+`
+
+type GravarChaveDaSprintParams struct {
+	SprintChave pgtype.Text
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+}
+
+// Não troca a chave de outra (o número repetido devolve a sprint já criada). Mesma chave em outra sprint: 23505.
+func (q *Queries) GravarChaveDaSprint(ctx context.Context, arg GravarChaveDaSprintParams) error {
+	_, err := q.db.Exec(ctx, gravarChaveDaSprint, arg.SprintChave, arg.TenantID, arg.ID)
+	return err
+}
+
 const gravarCursorImportacao = `-- name: GravarCursorImportacao :execrows
 UPDATE importacoes SET cursor = $1, progresso = $2, atualizada_em = now()
 WHERE tenant_id = $3 AND id = $4 AND estado = 'rodando'
@@ -9552,6 +9569,25 @@ func (q *Queries) SprintAtualDaPasta(ctx context.Context, arg SprintAtualDaPasta
 		&i.PrevisaoTravadaEm,
 	)
 	return i, err
+}
+
+const sprintDaChave = `-- name: SprintDaChave :one
+SELECT id FROM listas
+WHERE tenant_id = $1 AND pasta_id = $2 AND sprint_chave = $3
+`
+
+type SprintDaChaveParams struct {
+	TenantID    pgtype.UUID
+	PastaID     pgtype.UUID
+	SprintChave pgtype.Text
+}
+
+// A sprint que o "Criar próxima" já gravou com esta Idempotency-Key. Sem linha: a chave é nova.
+func (q *Queries) SprintDaChave(ctx context.Context, arg SprintDaChaveParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, sprintDaChave, arg.TenantID, arg.PastaID, arg.SprintChave)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const sprintDaLista = `-- name: SprintDaLista :one

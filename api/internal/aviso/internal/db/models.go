@@ -1164,6 +1164,7 @@ type Lista struct {
 	SprintEstado      pgtype.Text
 	PrevisaoTravada   pgtype.Numeric
 	PrevisaoTravadaEm pgtype.Timestamptz
+	SprintChave       pgtype.Text
 }
 
 type LoteMinuta struct {

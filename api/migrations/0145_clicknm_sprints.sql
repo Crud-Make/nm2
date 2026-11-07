@@ -34,6 +34,8 @@ ALTER TABLE listas
     ADD COLUMN sprint_estado       text CHECK (sprint_estado IN ('futura', 'atual', 'fechada')),
     ADD COLUMN previsao_travada    numeric CHECK (previsao_travada >= 0),
     ADD COLUMN previsao_travada_em timestamptz,
+    -- Idempotency-Key do "Criar próxima sprint": a mesma chave devolve a sprint já criada.
+    ADD COLUMN sprint_chave        text,
     ADD CONSTRAINT listas_sprint_tudo_ou_nada CHECK (
         num_nulls(sprint_numero, sprint_inicio, sprint_fim, sprint_estado) IN (0, 4)
         AND (sprint_numero IS NULL OR pasta_id IS NOT NULL)),
@@ -44,8 +46,11 @@ ALTER TABLE listas
 CREATE UNIQUE INDEX uq_listas_sprint_atual ON listas (tenant_id, pasta_id) WHERE sprint_estado = 'atual';
 CREATE UNIQUE INDEX uq_listas_sprint_numero ON listas (tenant_id, pasta_id, sprint_numero)
     WHERE sprint_numero IS NOT NULL;
+CREATE UNIQUE INDEX uq_listas_sprint_chave ON listas (tenant_id, pasta_id, sprint_chave)
+    WHERE sprint_chave IS NOT NULL;
 
 -- +goose Down
+DROP INDEX uq_listas_sprint_chave;
 DROP INDEX uq_listas_sprint_numero;
 DROP INDEX uq_listas_sprint_atual;
 -- As sprints continuam como listas comuns (as tarefas ficam); só os dados de sprint somem.
@@ -53,6 +58,7 @@ ALTER TABLE listas
     DROP CONSTRAINT listas_previsao_travada,
     DROP CONSTRAINT listas_sprint_datas,
     DROP CONSTRAINT listas_sprint_tudo_ou_nada,
+    DROP COLUMN sprint_chave,
     DROP COLUMN previsao_travada_em,
     DROP COLUMN previsao_travada,
     DROP COLUMN sprint_estado,

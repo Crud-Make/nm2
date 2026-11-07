@@ -35,7 +35,8 @@ type EntradaConfigSprints struct {
 // errJaAtivado desfaz a pasta criada quando outra ativação ganhou a corrida.
 var errJaAtivado = errors.New("sprints já ativadas no espaço")
 
-// AtivarSprints cria a pasta "Sprints", a config, a sprint atual e a futura numa transação. Ativar de novo devolve a
+// AtivarSprints cria a pasta "Sprints", a config, a sprint atual e a futura (com o painel, se a config pede) numa
+// transação. Ativar de novo devolve a
 // pasta que já existia (criou = false).
 func AtivarSprints(ctx context.Context, b Transacional, quem sessao.Identidade, espaco pgtype.UUID, e EntradaConfigSprints) (SprintsDaPasta, bool, error) {
 	q := db.New(b)
@@ -83,7 +84,11 @@ func ativarNaTransacao(ctx context.Context, tx pgx.Tx, tenant, espaco pgtype.UUI
 		return c, fmt.Errorf("criar config das sprints: %w", err)
 	}
 	for _, estado := range []string{SprintAtual, SprintFutura} {
-		if _, err := CriarSprintSeguinte(ctx, tx, tenant, pasta, estado); err != nil {
+		id, err := CriarSprintSeguinte(ctx, tx, tenant, pasta, estado)
+		if err != nil {
+			return c, err
+		}
+		if err := painelDaSprint(ctx, tx, tenant, id, c.PainelPorSprint); err != nil {
 			return c, err
 		}
 	}

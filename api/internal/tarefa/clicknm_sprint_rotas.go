@@ -112,11 +112,12 @@ func proximaSprintHTTP(b Transacional) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if _, ok := chaveValidaOuRecusa(w, r); !ok {
+		chave, ok := chaveValidaOuRecusa(w, r)
+		if !ok {
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
-		s, err := CriarProximaSprint(r.Context(), b, quem, pasta)
+		s, err := CriarProximaSprint(r.Context(), b, quem, pasta, chave)
 		if err != nil {
 			falharClickNM(w, r, "criar próxima sprint", err)
 			return

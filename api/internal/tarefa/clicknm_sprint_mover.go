@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
@@ -48,7 +49,7 @@ type ResultadoMoverAbertas struct {
 }
 
 // MoverAbertasSprintFechada responde ao aviso sprint_fechou: move (ou mantém) as abertas da sprint fechada para a
-// atual da pasta; lembrar grava ao_fechar. Sprint não fechada é 409; sem atual na pasta, 409.
+// atual da pasta e resolve o aviso dela; lembrar grava ao_fechar. Sprint não fechada é 409; sem atual na pasta, 409.
 func MoverAbertasSprintFechada(ctx context.Context, b Transacional, quem sessao.Identidade, lista pgtype.UUID, mover, lembrar bool) (ResultadoMoverAbertas, error) {
 	var r ResultadoMoverAbertas
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
@@ -59,6 +60,9 @@ func MoverAbertasSprintFechada(ctx context.Context, b Transacional, quem sessao.
 		}
 		if s.Estado != SprintFechada {
 			return &ErrRegraClickNM{Status: http.StatusConflict, Titulo: "A sprint ainda não fechou"}
+		}
+		if err := aviso.Resolver(ctx, tx, quem.TenantID, aviso.SprintFechou, lista); err != nil {
+			return fmt.Errorf("resolver aviso da sprint: %w", err)
 		}
 		if lembrar {
 			if err := lembrarAoFechar(ctx, q, quem.TenantID, s.PastaID, mover); err != nil {
