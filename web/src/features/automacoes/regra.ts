@@ -1,38 +1,91 @@
-import { ErroDaApi } from "@/api/erro";
+import type { components } from "@/api/esquema";
 
-import type { Acao, Automacao, Condicao, EntradaAutomacao, ItemCondicao } from "./api/automacoes";
+import type { Acao, Automacao, Condicao, EntradaAutomacao, Gatilho } from "./api/automacoes";
 
-export const MAXIMO = 10;
+export type Alvo = "conversa" | "tarefa";
+export type Escopo = components["schemas"]["EscopoAutomacao"];
 
-// o editor guarda o prazo em horas ou dias; o contrato só conhece horas. Os grupos OU (spec 055) o editor ainda não
-// mostra: ficam guardados à parte e voltam inteiros ao salvar
-export interface Rascunho extends Omit<EntradaAutomacao, "condicoes"> {
+// spec 055-E0: as condições somam as dos grupos
+export const LIMITES: Record<Alvo, { condicoes: number; acoes: number }> = {
+  conversa: { condicoes: 10, acoes: 10 },
+  tarefa: { condicoes: 15, acoes: 6 },
+};
+
+const GATILHO_INICIAL: Record<Alvo, Gatilho> = {
+  conversa: "lead.recebido",
+  tarefa: "tarefa.criada",
+};
+
+// um item da lista de condições: a condição simples ou o grupo "ou". O grupo guarda a forma em que veio, para a
+// regra salva sem mudança voltar igual
+export interface ItemDoRascunho {
+  grupo: boolean;
   condicoes: Condicao[];
-  grupos: ItemCondicao[];
+}
+
+// o editor guarda o prazo em horas ou dias; o contrato só conhece horas
+export interface Rascunho extends Omit<EntradaAutomacao, "condicoes" | "escopo"> {
+  alvo: Alvo;
+  escopo: Escopo;
+  itens: ItemDoRascunho[];
   quantidade: number;
   unidade: "horas" | "dias";
 }
 
-const simples = (c: ItemCondicao): c is Condicao => !("ou" in c);
-
-export function rascunhoDe(r?: Automacao): Rascunho {
+export function rascunhoDe(r?: Automacao, alvoNovo: Alvo = "conversa"): Rascunho {
+  const alvo = r?.alvoTipo ?? alvoNovo;
   const horas = r?.configGatilho?.horas ?? 48;
   const emDias = horas % 24 === 0;
   return {
+    alvo,
     nome: r?.nome ?? "",
-    gatilho: r?.gatilho ?? "lead.recebido",
+    gatilho: r?.gatilho ?? GATILHO_INICIAL[alvo],
     configGatilho: r?.configGatilho ?? {},
-    condicoes: (r?.condicoes ?? []).filter(simples),
-    grupos: (r?.condicoes ?? []).filter((c) => !simples(c)),
+    escopo: r?.escopo ?? { aplicaA: "tarefas" },
+    itens: (r?.condicoes ?? []).map((c) =>
+      "ou" in c ? { grupo: true, condicoes: c.ou } : { grupo: false, condicoes: [c] },
+    ),
     acoes: r?.acoes ?? [],
     quantidade: emDias ? horas / 24 : horas,
     unidade: emDias ? "dias" : "horas",
   };
 }
 
+// trocar o alvo recomeça gatilho, condições e ações: as de um alvo não valem no outro
+export const comAlvo = (r: Rascunho, alvo: Alvo, gatilho: Gatilho): Rascunho => ({
+  ...rascunhoDe(undefined, alvo),
+  nome: r.nome,
+  gatilho,
+});
+
+export const contarCondicoes = (itens: ItemDoRascunho[]) =>
+  itens.reduce((n, i) => n + i.condicoes.length, 0);
+
+function condicoesDe(itens: ItemDoRascunho[]): EntradaAutomacao["condicoes"] {
+  return itens.flatMap((i) => {
+    const [primeira] = i.condicoes;
+    if (primeira === undefined) return [];
+    return i.grupo ? [{ ou: i.condicoes }] : [primeira];
+  });
+}
+
+// o escopo leva só o que foi escolhido; sem fontes, o servidor aplica o padrão do catálogo
+function escopoDe(e: Escopo): Escopo {
+  return {
+    ...(e.noTipo === undefined ? {} : { noTipo: e.noTipo, noId: e.noId }),
+    aplicaA: e.aplicaA ?? "tarefas",
+    ...(e.fontes === undefined ? {} : { fontes: e.fontes }),
+  };
+}
+
 export function entradaDe(r: Rascunho): EntradaAutomacao {
-  const condicoes = [...r.condicoes, ...r.grupos];
-  const base = { nome: r.nome.trim(), gatilho: r.gatilho, condicoes, acoes: r.acoes };
+  const base = {
+    nome: r.nome.trim(),
+    gatilho: r.gatilho,
+    condicoes: condicoesDe(r.itens),
+    acoes: r.acoes,
+  };
+  if (r.alvo === "tarefa") return { ...base, configGatilho: {}, escopo: escopoDe(r.escopo) };
   if (r.gatilho === "sem_resposta") {
     const horas = r.unidade === "dias" ? r.quantidade * 24 : r.quantidade;
     return { ...base, configGatilho: { horas, direcao: r.configGatilho?.direcao ?? "do_cliente" } };
@@ -43,80 +96,9 @@ export function entradaDe(r: Rascunho): EntradaAutomacao {
   return { ...base, configGatilho: {} };
 }
 
-export const novaCondicao = (): Condicao => ({ campo: "canal", operador: "e", valor: "" });
+export const novaCondicao = (
+  campo: Condicao["campo"],
+  operador: Condicao["operador"],
+): Condicao => ({ campo, operador, valor: "" });
 
 export const novaAcao = (tipo: Acao["tipo"]): Acao => ({ tipo });
-
-export interface Erros {
-  nome?: string;
-  prazo?: string;
-  condicoes: Record<number, string>;
-  acoes: Record<number, string>;
-  semAcao?: string;
-  condicao?: string;
-  geral?: string;
-}
-
-function erroDaAcao(a: Acao): string | undefined {
-  const vazio = (t?: string) => t === undefined || t.trim() === "";
-  if (a.tipo === "mandar_mensagem") {
-    if (vazio(a.texto)) return "Escreva a mensagem.";
-    if (a.templateId === undefined) return "Escolha o template de reserva.";
-  }
-  if (a.tipo === "por_etiqueta" && (a.etiquetas ?? []).length === 0) return "Diga a etiqueta.";
-  if (a.tipo === "deixar_nota" && vazio(a.nota)) return "Escreva a nota.";
-  if (a.tipo === "passar_humano" && vazio(a.motivo)) return "Diga o motivo.";
-  if (a.tipo === "avisar_sistema" && a.destinoId === undefined) return "Escolha o destino.";
-  return undefined;
-}
-
-// mesma validação do servidor: nada incompleto é descartado em silêncio
-export function validar(r: Rascunho): Erros {
-  const erros: Erros = { condicoes: {}, acoes: {} };
-  if (r.nome.trim() === "") erros.nome = "Dê um nome à regra.";
-  const prazoValido = Number.isInteger(r.quantidade) && r.quantidade >= 1;
-  if (r.gatilho === "sem_resposta" && !prazoValido)
-    erros.prazo = "Use um número inteiro a partir de 1.";
-  r.condicoes.forEach((c, i) => {
-    if (c.valor.trim() === "") erros.condicoes[i] = "Condição incompleta: preencha o valor.";
-  });
-  r.acoes.forEach((a, i) => {
-    const erro = erroDaAcao(a);
-    if (erro !== undefined) erros.acoes[i] = erro;
-  });
-  if (r.acoes.length === 0) erros.semAcao = "Inclua ao menos uma ação.";
-  return erros;
-}
-
-export function temErro(e: Erros): boolean {
-  const { condicoes, acoes, ...resto } = e;
-  const algum = Object.values(resto).some((v) => v !== undefined);
-  return algum || Object.keys(condicoes).length > 0 || Object.keys(acoes).length > 0;
-}
-
-// o 422 só traz o title: ele diz qual parte da regra o servidor recusou
-export function errosDoServidor(erro: Error | null, r: Rascunho): Erros {
-  const erros: Erros = { condicoes: {}, acoes: {} };
-  if (erro === null) return erros;
-  if (!(erro instanceof ErroDaApi) || erro.status !== 422) {
-    erros.geral = "Não foi possível salvar a regra. Tente de novo.";
-    return erros;
-  }
-  const titulo = erro.titulo ?? "Regra recusada.";
-  const acaoCom = (tipo: Acao["tipo"]) => r.acoes.findIndex((a) => a.tipo === tipo);
-  const alvo = /template/i.test(titulo)
-    ? acaoCom("mandar_mensagem")
-    : /destino/i.test(titulo)
-      ? acaoCom("avisar_sistema")
-      : -1;
-  const condicao = /condi[çc][ãa]o (\d+)/i.exec(titulo)?.[1];
-  const acao = /a[çc][ãa]o (\d+)/i.exec(titulo)?.[1];
-  if (acao !== undefined) erros.acoes[Number(acao) - 1] = titulo;
-  else if (alvo >= 0) erros.acoes[alvo] = titulo;
-  else if (condicao !== undefined) erros.condicoes[Number(condicao) - 1] = titulo;
-  else if (/condi/i.test(titulo)) erros.condicao = titulo;
-  else if (/sem resposta|horas/i.test(titulo)) erros.prazo = titulo;
-  else if (/nome/i.test(titulo)) erros.nome = titulo;
-  else erros.geral = titulo;
-  return erros;
-}
