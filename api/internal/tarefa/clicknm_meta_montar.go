@@ -64,20 +64,23 @@ func donosDasMetas(ctx context.Context, q *db.Queries, tenant pgtype.UUID, ids [
 }
 
 // montarAlvos põe nos alvos as tarefas escolhidas, o progresso (o do Tarefas conta só as tarefas que a pessoa vê) e,
-// com comHistorico, o histórico.
+// com comHistorico, as 50 atualizações mais recentes de cada um (vazio no Tarefas).
 func montarAlvos(ctx context.Context, q *db.Queries, quem sessao.Identidade, as []db.MetasAlvo, comHistorico bool) ([]AlvoMeta, error) {
 	escolhidas, contas, err := tarefasDosAlvos(ctx, q, quem, as)
 	if err != nil {
 		return nil, err
 	}
+	var historico map[pgtype.UUID][]HistoricoAlvoMeta
+	if comHistorico {
+		if historico, err = historicoDosAlvos(ctx, q, quem.TenantID, as); err != nil {
+			return nil, err
+		}
+	}
 	out := make([]AlvoMeta, 0, len(as))
 	for _, a := range as {
 		r := alvoDe(a, escolhidas[a.ID], contas[a.ID])
 		if comHistorico {
-			hs, err := historicoDoAlvo(ctx, q, a)
-			if err != nil {
-				return nil, err
-			}
+			hs := append([]HistoricoAlvoMeta{}, historico[a.ID]...)
 			r.Historico = &hs
 		}
 		out = append(out, r)
@@ -115,20 +118,20 @@ func tarefasDosAlvos(ctx context.Context, q *db.Queries, quem sessao.Identidade,
 	return escolhidas, contas, nil
 }
 
-// historicoDoAlvo são as 50 atualizações mais recentes do alvo manual (vazio no Tarefas).
-func historicoDoAlvo(ctx context.Context, q *db.Queries, a db.MetasAlvo) ([]HistoricoAlvoMeta, error) {
-	hs := []HistoricoAlvoMeta{}
-	if a.Tipo == alvoTarefas {
-		return hs, nil
+func historicoDosAlvos(ctx context.Context, q *db.Queries, tenant pgtype.UUID, as []db.MetasAlvo) (map[pgtype.UUID][]HistoricoAlvoMeta, error) {
+	ids := make([]pgtype.UUID, 0, len(as))
+	for _, a := range as {
+		ids = append(ids, a.ID)
 	}
-	linhas, err := q.HistoricoDoAlvo(ctx, db.HistoricoDoAlvoParams{TenantID: a.TenantID, AlvoID: a.ID, Limite: maxHistoricoAlvo})
+	linhas, err := q.HistoricoDosAlvos(ctx, db.HistoricoDosAlvosParams{TenantID: tenant, AlvoIds: ids, PorAlvo: maxHistoricoAlvo})
 	if err != nil {
-		return nil, fmt.Errorf("histórico do alvo: %w", err)
+		return nil, fmt.Errorf("histórico dos alvos: %w", err)
 	}
+	out := map[pgtype.UUID][]HistoricoAlvoMeta{}
 	for _, h := range linhas {
-		hs = append(hs, historicoDe(h))
+		out[h.AlvoID] = append(out[h.AlvoID], historicoDe(h))
 	}
-	return hs, nil
+	return out, nil
 }
 
 // alvoDe monta o schema com só os campos do tipo e o progresso calculado.
@@ -181,7 +184,7 @@ func metaDe(m db.Meta, alvos []AlvoMeta, donos []Responsavel, nomes map[pgtype.U
 	return r
 }
 
-func historicoDe(h db.HistoricoDoAlvoRow) HistoricoAlvoMeta {
+func historicoDe(h db.HistoricoDosAlvosRow) HistoricoAlvoMeta {
 	r := HistoricoAlvoMeta{ID: h.ID.String(), AlvoID: h.AlvoID.String(), Atual: numeroMeta(h.Atual), Nota: h.Nota.String,
 		Usuario: Responsavel{ID: h.UsuarioID.String(), Nome: h.UsuarioNome.String}, CriadoEm: h.CriadoEm.Time}
 	if h.Feito.Valid {
