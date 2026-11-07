@@ -19,6 +19,7 @@ interface Props {
   tarefaId: string | undefined;
   podeConfigurar: boolean;
   linkDe: (aberto: Aberto, visId: string) => string;
+  aoAbrir: (aberto: Aberto, visId?: string) => void;
   aoTrocarVis: (visId: string | undefined) => void;
   aoAbrirTarefa: (id: string) => void;
   aoAgir: (acao: Acao) => void;
@@ -77,6 +78,7 @@ export function NoAberto(p: Props) {
       tarefaAberta={p.tarefaId}
       linkDe={(visId) => p.linkDe(aberto, visId)}
       aoTrocarVis={p.aoTrocarVis}
+      aoCriarEmTodas={(visId) => p.aoAbrir({ tipo: "tudo" }, visId)}
       aoAbrirTarefa={p.aoAbrirTarefa}
       acoes={
         p.podeConfigurar && pagina.lista && <AcoesDaLista lista={pagina.lista} aoAgir={p.aoAgir} />

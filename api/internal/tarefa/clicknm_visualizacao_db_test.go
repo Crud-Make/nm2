@@ -11,6 +11,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // Spec 055-D contra o Postgres: primeira leitura, privada, protegida, troca da padrão, config, limite e tenant.
@@ -71,13 +72,6 @@ func TestVisualizacoesPrimeiraLeituraIdempotente(t *testing.T) {
 	if len(vs) != 2 || vs[0].Nome != "Lista" || !vs[0].Padrao || vs[1].Tipo != "quadro" || vs[1].Padrao {
 		t.Fatalf("a lista nasce com Lista (padrão) e Quadro, uma vez só: %+v", vs)
 	}
-	esc := DonoVisualizacao{Tipo: donoEscritorio}
-	listar(t, pool, c.quem(), esc)
-	minhas := listar(t, pool, c.quem(), esc)
-	if len(minhas) != 1 || !minhas[0].Minhas || !minhas[0].Privada || minhas[0].Config.Filtros.Condicoes[0].Campo != "responsavel" {
-		t.Fatalf("o escritório nasce com a Minhas tarefas, uma vez só: %+v", minhas)
-	}
-	regra(t, ApagarVisualizacao(ctx, pool, c.quem(), uuidDe(t, minhas[0].ID)), tituloMinhasFica)
 	regra(t, ApagarVisualizacao(ctx, pool, c.quem(), uuidDe(t, vs[0].ID)), tituloPadraoFica)
 	if err := ApagarVisualizacao(ctx, pool, c.quem(), uuidDe(t, vs[1].ID)); err != nil {
 		t.Fatal(err)
@@ -85,9 +79,67 @@ func TestVisualizacoesPrimeiraLeituraIdempotente(t *testing.T) {
 	if vs = listar(t, pool, c.quem(), donoLista(c.lista)); len(vs) != 1 {
 		t.Fatalf("o Quadro apagado de propósito não pode voltar: %+v", vs)
 	}
+}
+
+func TestVisualizacoesPrimeiraLeituraEscritorio(t *testing.T) {
+	pool := testebanco.Pool(t)
+	c := novoClickNM(t, pool)
+	esc := DonoVisualizacao{Tipo: donoEscritorio}
+	listar(t, pool, c.quem(), esc)
+	doEsc := listar(t, pool, c.quem(), esc)
+	minhas, todas := soMinhas(doEsc)
+	if len(doEsc) != 2 || len(minhas) != 1 || !minhas[0].Privada || minhas[0].Config.Filtros.Condicoes[0].Campo != "responsavel" ||
+		len(todas) != 1 || todas[0].Nome != "Todas as tarefas" || !todas[0].Padrao || todas[0].Privada || todas[0].Tipo != "lista" {
+		t.Fatalf("o escritório nasce com a Todas as tarefas (padrão) e a Minhas tarefas, uma vez só: %+v", doEsc)
+	}
+	regra(t, ApagarVisualizacao(t.Context(), pool, c.quem(), uuidDe(t, minhas[0].ID)), tituloMinhasFica)
 	outra := pessoa(t, pool, c.tenant, sessao.Atendente)
-	if m := listar(t, pool, outra, esc); len(m) != 1 || !m[0].Minhas || m[0].ID == minhas[0].ID {
-		t.Fatalf("cada pessoa tem a sua Minhas tarefas e não vê a dos outros: %+v", m)
+	m, td := soMinhas(listar(t, pool, outra, esc))
+	if len(m) != 1 || m[0].ID == minhas[0].ID || len(td) != 1 || td[0].ID != todas[0].ID {
+		t.Fatalf("cada pessoa tem a sua Minhas tarefas, não vê a dos outros e vê a mesma Todas as tarefas: %+v %+v", m, td)
+	}
+}
+
+// soMinhas separa a Minhas tarefas das outras do escritório.
+func soMinhas(vs []Visualizacao) (minhas, outras []Visualizacao) {
+	for _, v := range vs {
+		if v.Minhas {
+			minhas = append(minhas, v)
+		} else {
+			outras = append(outras, v)
+		}
+	}
+	return minhas, outras
+}
+
+func TestVisualizacoesPrimeiraLeituraEspacoEPasta(t *testing.T) {
+	pool := testebanco.Pool(t)
+	c := novoClickNM(t, pool)
+	pasta, err := db.New(pool).CriarPasta(t.Context(), db.CriarPastaParams{TenantID: c.tenant, EspacoID: c.espaco, Nome: "Casos", Ordem: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []DonoVisualizacao{{Tipo: noEspaco, ID: c.espaco.String()}, {Tipo: noPasta, ID: pasta.String()}} {
+		var wg sync.WaitGroup
+		for range 3 { // primeira leitura concorrente: a trava e a chave seguram uma só
+			wg.Go(func() { listar(t, pool, c.quem(), d) })
+		}
+		wg.Wait()
+		vs := listar(t, pool, c.quem(), d)
+		if len(vs) != 1 || vs[0].Nome != "Lista" || vs[0].Tipo != "lista" || !vs[0].Padrao || vs[0].Minhas {
+			t.Fatalf("%s nasce com a Lista padrão, uma vez só: %+v", d.Tipo, vs)
+		}
+		nova := criarVis(t, pool, c.quem(), NovaVisualizacao{Tipo: "quadro", Nome: "Quadro", Dono: &d})
+		if err := ApagarVisualizacao(t.Context(), pool, c.quem(), uuidDe(t, nova.ID)); err != nil {
+			t.Fatal(err)
+		}
+		if depois := listar(t, pool, c.quem(), d); len(depois) != 1 || depois[0].ID != vs[0].ID {
+			t.Fatalf("%s não duplica a padrão: %+v", d.Tipo, depois)
+		}
+	}
+	var lista int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM visualizacoes WHERE tenant_id = $1 AND lista_id IS NOT NULL`, c.tenant).Scan(&lista); err != nil || lista != 0 {
+		t.Fatalf("ler o espaço não semeia as listas de baixo: %d, %v", lista, err)
 	}
 }
 

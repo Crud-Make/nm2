@@ -5,6 +5,7 @@ import { Button } from "@/ui/button";
 
 import {
   useCriarVisualizacao,
+  type ConfigVisualizacao,
   type DonoVisualizacao,
   type TipoVisualizacao,
   type Visualizacao,
@@ -16,9 +17,14 @@ import { MenuDaVisualizacao } from "./menu-da-visualizacao";
 interface Props {
   dono: DonoVisualizacao;
   itens: readonly Visualizacao[];
-  ativa: Visualizacao;
+  // sem nenhuma no nó, a barra fica só com o "+ Visualização"
+  ativa: Visualizacao | undefined;
+  // a config com que a nova nasce (a de "Minhas tarefas" já vem com o filtro responsável = eu)
+  configDaNova?: ConfigVisualizacao;
   linkDe: (id: string) => string;
   aoEscolher: (id: string | undefined) => void;
+  // para onde a tela vai depois de criar; sem ele, abre a nova aqui
+  aoCriar?: (id: string) => void;
 }
 
 const ROTULO_DO_TIPO: Record<TipoVisualizacao, string> = { lista: "Lista", quadro: "Quadro" };
@@ -28,26 +34,31 @@ const emOrdem = (itens: readonly Visualizacao[]) =>
   [...itens].sort((a, b) => Number(b.fixada) - Number(a.fixada));
 
 export function BarraDeVisualizacoes(p: Props) {
+  const { ativa } = p;
+  const aoCriar = p.aoCriar ?? p.aoEscolher;
   return (
     <div className="flex flex-wrap items-center gap-1 border-b pb-1">
       <Abas {...p} />
-      <Flutuante titulo={`Opções de ${p.ativa.nome}`} rotulo="Opções" largura="w-72">
-        {() => (
-          <MenuDaVisualizacao
-            key={p.ativa.id}
-            vis={p.ativa}
-            link={p.linkDe(p.ativa.id)}
-            aoApagar={() => p.aoEscolher(undefined)}
-          />
-        )}
-      </Flutuante>
+      {ativa && (
+        <Flutuante titulo={`Opções de ${ativa.nome}`} rotulo="Opções" largura="w-72">
+          {() => (
+            <MenuDaVisualizacao
+              key={ativa.id}
+              vis={ativa}
+              link={p.linkDe(ativa.id)}
+              aoApagar={() => p.aoEscolher(undefined)}
+            />
+          )}
+        </Flutuante>
+      )}
       <Flutuante titulo="Nova visualização" rotulo="+ Visualização" largura="w-72">
         {(fechar) => (
           <NovaVisualizacao
             dono={p.dono}
+            config={p.configDaNova}
             aoCriar={(id) => {
               fechar();
-              p.aoEscolher(id);
+              aoCriar(id);
             }}
           />
         )}
@@ -64,11 +75,11 @@ function Abas(p: Props) {
           key={v.id}
           type="button"
           role="tab"
-          aria-selected={v.id === p.ativa.id}
+          aria-selected={v.id === p.ativa?.id}
           onClick={() => p.aoEscolher(v.id)}
           className={cn(
             "flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-texto-2 hover:bg-pairar",
-            v.id === p.ativa.id && "bg-muted font-medium text-foreground",
+            v.id === p.ativa?.id && "bg-muted font-medium text-foreground",
           )}
         >
           {v.nome}
@@ -82,15 +93,26 @@ function Abas(p: Props) {
   );
 }
 
-function NovaVisualizacao(p: { dono: DonoVisualizacao; aoCriar: (id: string) => void }) {
+interface PropsDaNova {
+  dono: DonoVisualizacao;
+  config: ConfigVisualizacao | undefined;
+  aoCriar: (id: string) => void;
+}
+
+// sem nome, a nova leva o nome do tipo; a config só vai quando a tela dá uma
+const corpoDaNova = (p: PropsDaNova, tipo: TipoVisualizacao, nome: string) => ({
+  tipo,
+  nome: nome.trim() || ROTULO_DO_TIPO[tipo],
+  dono: p.dono,
+  ...(p.config && { config: p.config }),
+});
+
+function NovaVisualizacao(p: PropsDaNova) {
   const criar = useCriarVisualizacao();
   const [tipo, setTipo] = useState<TipoVisualizacao>("lista");
   const [nome, setNome] = useState("");
   const enviar = () =>
-    criar.mutate(
-      { tipo, nome: nome.trim() || ROTULO_DO_TIPO[tipo], dono: p.dono },
-      { onSuccess: (v) => p.aoCriar(v.id) },
-    );
+    criar.mutate(corpoDaNova(p, tipo, nome), { onSuccess: (v) => p.aoCriar(v.id) });
   return (
     <form
       className="flex flex-col gap-2"

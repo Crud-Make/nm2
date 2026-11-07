@@ -128,10 +128,17 @@ func (m *montador) ordenacao(os []OrdenacaoVisualizacao) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		partes = append(partes, expr+" "+strings.ToUpper(o.Direcao)+" NULLS LAST")
+		dir, ok := direcoesSQL[o.Direcao]
+		if !ok {
+			return "", erroConfig(fmt.Sprintf("ordenarPor[%d].direcao", i), tituloConfigInvalida)
+		}
+		partes = append(partes, expr+" "+dir+" NULLS LAST")
 	}
 	return strings.Join(append(partes, "t.id"), ", "), nil
 }
+
+// direcoesSQL fecha o que entra no SQL: valor fora do mapa é erro, nunca texto da config.
+var direcoesSQL = map[string]string{"asc": "ASC", "desc": "DESC"}
 
 // ordensFixas são as expressões dos campos fixos de ordenação; prioridade asc começa pela urgente.
 var ordensFixas = map[string]string{

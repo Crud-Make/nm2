@@ -63,11 +63,9 @@ func criarVisualizacao(ctx context.Context, q *db.Queries, quem sessao.Identidad
 	if err != nil {
 		return db.Visualizaco{}, err
 	}
-	// a lista que ganha visualização antes da primeira leitura também nasce com as de fábrica
-	if dono.Tipo == noLista {
-		if err := semearVisualizacoes(ctx, q, quem, dono); err != nil {
-			return db.Visualizaco{}, err
-		}
+	// o nó que ganha visualização antes da primeira leitura também nasce com as de fábrica
+	if err := semearVisualizacoes(ctx, q, quem, dono); err != nil {
+		return db.Visualizaco{}, err
 	}
 	p, err := paramsDaNova(ctx, q, quem, dono, n)
 	if err != nil {

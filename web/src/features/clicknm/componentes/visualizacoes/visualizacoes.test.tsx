@@ -8,6 +8,8 @@ import { A_FAZER, LISTA, PESSOA, TAREFA, TAREFA_2, espaco, tarefa } from "../../
 import { VIS_QUADRO, apoio, consulta, grupo, vis, visualizacoes } from "../../teste/visualizacao";
 import { PaginaDoNo } from "./pagina-do-no";
 
+type PropsDaPagina = Parameters<typeof PaginaDoNo>[0];
+
 const servidor = setupServer();
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => servidor.resetHandlers());
@@ -22,9 +24,10 @@ const base = [
 ];
 const umaTarefa = [grupo(A_FAZER, "A fazer", [tarefa(TAREFA, "Protocolar petição", A_FAZER)])];
 
-function montar(handlers: RequestHandler[]) {
+function montar(handlers: RequestHandler[], extra?: Partial<PropsDaPagina>) {
   servidor.use(...handlers, ...base);
   const aoTrocarVis = vi.fn();
+  const aoCriarEmTodas = vi.fn();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
@@ -35,11 +38,13 @@ function montar(handlers: RequestHandler[]) {
         tarefaAberta={undefined}
         linkDe={(id) => `/clicknm/listas/${LISTA}?vis=${id}`}
         aoTrocarVis={aoTrocarVis}
+        aoCriarEmTodas={aoCriarEmTodas}
         aoAbrirTarefa={vi.fn()}
+        {...extra}
       />
     </QueryClientProvider>,
   );
-  return { aoTrocarVis };
+  return { aoTrocarVis, aoCriarEmTodas };
 }
 
 // guarda o corpo de cada pedido e responde sempre o mesmo
@@ -99,6 +104,45 @@ describe("barra de visualizações", () => {
     expect(corpos).toEqual([
       { tipo: "quadro", nome: "Quadro", dono: { tipo: "lista", id: LISTA } },
     ]);
+  });
+});
+
+describe("+ Visualização fora da lista", () => {
+  it("o nó sem nenhuma mostra o vazio e ainda oferece o + Visualização", async () => {
+    const { corpos, h } = corposDe("*/v1/clicknm/visualizacoes", "post", vis({ id: VIS_QUADRO }));
+    const dono = { tipo: "espaco", id: LISTA } as const;
+    const { aoTrocarVis } = montar([visualizacoes([]), h], { dono });
+    expect(await screen.findByText("Nenhuma visualização aqui ainda")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Opções" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "+ Visualização" }));
+    fireEvent.click(screen.getByRole("button", { name: "Criar visualização" }));
+    await waitFor(() => expect(aoTrocarVis).toHaveBeenCalledWith(VIS_QUADRO));
+    expect(corpos).toEqual([{ tipo: "lista", nome: "Lista", dono }]);
+  });
+
+  it("criada em Minhas tarefas nasce com o filtro responsável = eu e abre em Todas", async () => {
+    const { corpos, h } = corposDe("*/v1/clicknm/visualizacoes", "post", vis({ id: VIS_QUADRO }));
+    const minhas = vis({ nome: "Minhas tarefas", minhas: true, padrao: false });
+    const { aoTrocarVis, aoCriarEmTodas } = montar(
+      [visualizacoes([minhas]), consulta(umaTarefa), h],
+      {
+        dono: { tipo: "escritorio" },
+        recorte: "minhas",
+      },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "+ Visualização" }));
+    fireEvent.click(screen.getByRole("button", { name: "Criar visualização" }));
+    await waitFor(() => expect(aoCriarEmTodas).toHaveBeenCalledWith(VIS_QUADRO));
+    expect(aoTrocarVis).not.toHaveBeenCalled();
+    expect(corpos[0]).toMatchObject({
+      dono: { tipo: "escritorio" },
+      config: {
+        filtros: {
+          ligacao: "e",
+          condicoes: [{ campo: "responsavel", operador: "e", valores: ["eu"] }],
+        },
+      },
+    });
   });
 });
 

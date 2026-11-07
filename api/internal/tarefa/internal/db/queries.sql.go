@@ -2832,6 +2832,43 @@ func (q *Queries) CriarVisualizacao(ctx context.Context, arg CriarVisualizacaoPa
 	return i, err
 }
 
+const criarVisualizacaoPadraoDoNo = `-- name: CriarVisualizacaoPadraoDoNo :execrows
+INSERT INTO visualizacoes (tenant_id, tipo, nome, espaco_id, pasta_id, config, padrao, chave_idempotencia)
+SELECT $1::uuid, 'lista', $2::text, $3::uuid, $4::uuid, $5::jsonb,
+       true, md5('clicknm.visualizacao|lista|' || coalesce('espaco|' || $3::uuid::text,
+                                                        'pasta|' || $4::uuid::text, 'escritorio'))::uuid
+WHERE NOT EXISTS (SELECT 1 FROM visualizacoes v
+                  WHERE v.tenant_id = $1::uuid AND NOT v.minhas AND v.lista_id IS NULL
+                    AND v.espaco_id IS NOT DISTINCT FROM $3::uuid
+                    AND v.pasta_id IS NOT DISTINCT FROM $4::uuid)
+ON CONFLICT DO NOTHING
+`
+
+type CriarVisualizacaoPadraoDoNoParams struct {
+	TenantID pgtype.UUID
+	Nome     string
+	EspacoID pgtype.UUID
+	PastaID  pgtype.UUID
+	Config   []byte
+}
+
+// Primeira leitura do espaço, da pasta ou do escritório (os dois nulos): o nó sem nenhuma visualização (fora as
+// "Minhas tarefas") ganha a Lista padrão, com o nome dado ("Lista" ou "Todas as tarefas"). Idempotente e sem corrida
+// como a CriarVisualizacoesPadrao: a chave sai do tipo do dono e do id dele, e o ON CONFLICT pula a repetida.
+func (q *Queries) CriarVisualizacaoPadraoDoNo(ctx context.Context, arg CriarVisualizacaoPadraoDoNoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, criarVisualizacaoPadraoDoNo,
+		arg.TenantID,
+		arg.Nome,
+		arg.EspacoID,
+		arg.PastaID,
+		arg.Config,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const criarVisualizacoesPadrao = `-- name: CriarVisualizacoesPadrao :execrows
 INSERT INTO visualizacoes (tenant_id, tipo, nome, lista_id, config, padrao, chave_idempotencia)
 SELECT l.tenant_id, p.tipo, p.nome, l.id, p.config, p.padrao,

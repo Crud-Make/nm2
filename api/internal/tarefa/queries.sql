@@ -1598,6 +1598,20 @@ WHERE l.tenant_id = @tenant_id AND l.id = ANY(@lista_ids::uuid[])
   AND NOT EXISTS (SELECT 1 FROM visualizacoes v WHERE v.tenant_id = l.tenant_id AND v.lista_id = l.id)
 ON CONFLICT DO NOTHING;
 
+-- name: CriarVisualizacaoPadraoDoNo :execrows
+-- Primeira leitura do espaço, da pasta ou do escritório (os dois nulos): o nó sem nenhuma visualização (fora as
+-- "Minhas tarefas") ganha a Lista padrão, com o nome dado ("Lista" ou "Todas as tarefas"). Idempotente e sem corrida
+-- como a CriarVisualizacoesPadrao: a chave sai do tipo do dono e do id dele, e o ON CONFLICT pula a repetida.
+INSERT INTO visualizacoes (tenant_id, tipo, nome, espaco_id, pasta_id, config, padrao, chave_idempotencia)
+SELECT @tenant_id::uuid, 'lista', @nome::text, sqlc.narg(espaco_id)::uuid, sqlc.narg(pasta_id)::uuid, @config::jsonb,
+       true, md5('clicknm.visualizacao|lista|' || coalesce('espaco|' || sqlc.narg(espaco_id)::uuid::text,
+                                                        'pasta|' || sqlc.narg(pasta_id)::uuid::text, 'escritorio'))::uuid
+WHERE NOT EXISTS (SELECT 1 FROM visualizacoes v
+                  WHERE v.tenant_id = @tenant_id::uuid AND NOT v.minhas AND v.lista_id IS NULL
+                    AND v.espaco_id IS NOT DISTINCT FROM sqlc.narg(espaco_id)::uuid
+                    AND v.pasta_id IS NOT DISTINCT FROM sqlc.narg(pasta_id)::uuid)
+ON CONFLICT DO NOTHING;
+
 -- name: CriarMinhasTarefas :exec
 -- A "Minhas tarefas" do usuário (do escritório, privada), criada na primeira leitura; a config traz o filtro
 -- responsavel = eu. Repetir não faz nada (uq_visualizacoes_minhas).

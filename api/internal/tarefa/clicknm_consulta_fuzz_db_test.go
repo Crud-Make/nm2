@@ -9,9 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -133,6 +135,29 @@ func TestMontadorRecusaForaDaTabela(t *testing.T) {
 	}
 	if _, err := m.chaveDeOrdem(OrdenacaoVisualizacao{Campo: "t.id; --"}, "ordenarPor[0]"); !ehRegra(err, http.StatusUnprocessableEntity) {
 		t.Errorf("ordem fora da tabela: %v, quero 422", err)
+	}
+	for _, d := range []string{"ASC", "", "asc; DROP TABLE tarefas", "descending"} {
+		if _, err := m.ordenacao([]OrdenacaoVisualizacao{{Campo: "nome", Direcao: d}}); !ehRegra(err, http.StatusUnprocessableEntity) {
+			t.Errorf("direção %q fora do mapa: %v, quero 422", d, err)
+		}
+	}
+	if o, err := m.ordenacao([]OrdenacaoVisualizacao{{Campo: "nome", Direcao: "desc"}}); err != nil || !strings.Contains(o, "DESC NULLS LAST") {
+		t.Errorf("desc vira DESC: %q, %v", o, err)
+	}
+}
+
+func TestConsultaStatementTimeoutNaTransacao(t *testing.T) {
+	pool := testebanco.Pool(t)
+	ctx := t.Context()
+	var dentro string
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if err := prepararLeitura(ctx, tx); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, "SHOW statement_timeout").Scan(&dentro)
+	})
+	if err != nil || dentro != "5s" {
+		t.Fatalf("dentro da transação da consulta o statement_timeout é 5s: %q, %v", dentro, err)
 	}
 }
 

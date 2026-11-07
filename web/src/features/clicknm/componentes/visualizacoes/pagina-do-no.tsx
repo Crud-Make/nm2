@@ -4,6 +4,7 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import {
   useVisualizacoes,
+  type ConfigVisualizacao,
   type DonoVisualizacao,
   type Visualizacao,
 } from "../../api/visualizacoes";
@@ -27,6 +28,8 @@ interface Props {
   // o link que o "Copiar link" copia para esta visualização
   linkDe: (visId: string) => string;
   aoTrocarVis: (visId: string | undefined) => void;
+  // a criada em "Minhas tarefas" fica no escritório (o contrato não marca minhas): a tela vai para ela em "Todas"
+  aoCriarEmTodas?: (visId: string) => void;
   aoAbrirTarefa: (id: string) => void;
   acoes?: ReactNode;
 }
@@ -35,6 +38,11 @@ function doRecorte(itens: readonly Visualizacao[], recorte: Recorte | undefined)
   if (recorte === undefined) return [...itens];
   return itens.filter((v) => v.minhas === (recorte === "minhas"));
 }
+
+// a nova criada em "Minhas tarefas" já nasce só com as tarefas da pessoa (o eu é resolvido no servidor)
+const CONFIG_DE_MINHAS: ConfigVisualizacao = {
+  filtros: { ligacao: "e", condicoes: [{ campo: "responsavel", operador: "e", valores: ["eu"] }] },
+};
 
 // a aberta: a do link, senão a padrão do nó, senão a primeira
 function escolher(itens: readonly Visualizacao[], visId: string | undefined) {
@@ -73,17 +81,23 @@ function Conteudo(p: Props & { consulta: ReturnType<typeof useVisualizacoes> }) 
   }
   const itens = doRecorte(consulta.data, p.recorte);
   const ativa = escolher(itens, p.visId);
-  if (ativa === undefined) return <EstadoVazio titulo="Nenhuma visualização aqui ainda" />;
+  const deMinhas = p.recorte === "minhas";
   return (
     <>
       <BarraDeVisualizacoes
         dono={p.dono}
         itens={itens}
         ativa={ativa}
+        configDaNova={deMinhas ? CONFIG_DE_MINHAS : undefined}
         linkDe={p.linkDe}
         aoEscolher={p.aoTrocarVis}
+        aoCriar={deMinhas ? p.aoCriarEmTodas : undefined}
       />
-      <VisualizacaoAberta key={ativa.id} {...p} vis={ativa} />
+      {ativa === undefined ? (
+        <EstadoVazio titulo="Nenhuma visualização aqui ainda" />
+      ) : (
+        <VisualizacaoAberta key={ativa.id} {...p} vis={ativa} />
+      )}
     </>
   );
 }

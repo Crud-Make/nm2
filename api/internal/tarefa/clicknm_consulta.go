@@ -52,11 +52,8 @@ func ConsultarTarefasClickNM(ctx context.Context, b Transacional, quem sessao.Id
 	}
 	var res ResultadoConsulta
 	err = pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SET TRANSACTION READ ONLY"); err != nil {
-			return fmt.Errorf("transação de leitura: %w", err)
-		}
-		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '5s'"); err != nil {
-			return fmt.Errorf("tempo da consulta: %w", err)
+		if err := prepararLeitura(ctx, tx); err != nil {
+			return err
 		}
 		q := db.New(tx)
 		if n.tipo != donoEscritorio {
@@ -72,6 +69,17 @@ func ConsultarTarefasClickNM(ctx context.Context, b Transacional, quem sessao.Id
 		return err
 	})
 	return res, err
+}
+
+// prepararLeitura deixa a transação da consulta só de leitura e com statement_timeout de 5 s (SET LOCAL: some no fim).
+func prepararLeitura(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, "SET TRANSACTION READ ONLY"); err != nil {
+		return fmt.Errorf("transação de leitura: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '5s'"); err != nil {
+		return fmt.Errorf("tempo da consulta: %w", err)
+	}
+	return nil
 }
 
 // donoDaConsulta confere o dono: o id é obrigatório fora do escritório e proibido nele (422).

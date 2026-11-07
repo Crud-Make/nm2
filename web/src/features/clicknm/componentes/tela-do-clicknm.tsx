@@ -21,7 +21,7 @@ interface Props {
   tarefaId: string | undefined;
   podeConfigurar: boolean;
   linkDe: (aberto: Aberto, visId: string) => string;
-  aoAbrir: (aberto: Aberto) => void;
+  aoAbrir: (aberto: Aberto, visId?: string) => void;
   aoTrocarVis: (visId: string | undefined) => void;
   // undefined fecha o painel da tarefa
   aoAbrirTarefa: (id: string | undefined) => void;

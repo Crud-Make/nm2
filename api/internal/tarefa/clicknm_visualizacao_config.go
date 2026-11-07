@@ -84,7 +84,6 @@ var (
 	agrupaveis      = conjunto(tipoCampoListaSuspensa, tipoCampoEtiquetas, tipoCampoPessoas, tipoCampoCaixa)
 	ordenacoes      = conjunto("ordem", "prazo", "inicio", "prioridade", "criadaEm", "atualizadaEm", "nome", "campo")
 	ordenaveis      = conjunto(tipoCampoTexto, tipoCampoEmail, tipoCampoTelefone, tipoCampoURL, tipoCampoNumero, tipoCampoMoeda, tipoCampoData, tipoCampoAvaliacao, tipoCampoCaixa, tipoCampoProgresso)
-	direcoes        = conjunto("asc", "desc")
 	modosSubtarefas = conjunto("recolhidas", "expandidas", "como_linhas")
 	tamanhosCartao  = conjunto("pequeno", "medio", "grande")
 	camposDeColuna  = conjunto("status", "responsaveis", "prioridade", "prazo", "inicio", "tags", "tipo", "estimativa", "pontos", "subtarefas", "checklist", "lista", "criadaEm", "atualizadaEm", "campo")
@@ -179,7 +178,7 @@ func (c *conferencia) ordenar(os []OrdenacaoVisualizacao) error {
 		if !ordenacoes[o.Campo] {
 			return erroConfig(caminho+".campo", tituloConfigInvalida)
 		}
-		if !direcoes[o.Direcao] {
+		if direcoesSQL[o.Direcao] == "" {
 			return erroConfig(caminho+".direcao", tituloConfigInvalida)
 		}
 		tipo, err := c.campo(caminho, o.Campo, &o.CampoID)

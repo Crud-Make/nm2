@@ -52,7 +52,7 @@ function RotaDoClickNM({ aberto, busca }: { aberto: Aberto | undefined; busca: B
       tarefaId={busca.tarefa}
       podeConfigurar={usuario.papel !== "atendente"}
       linkDe={(no, vis) => `${window.location.origin}${caminhoDe(no)}?vis=${vis}`}
-      aoAbrir={(no) => irPara(no, {})}
+      aoAbrir={(no, vis) => irPara(no, vis === undefined ? {} : { vis })}
       aoTrocarVis={(vis) =>
         aberto !== undefined && irPara(aberto, vis === undefined ? {} : { vis })
       }
