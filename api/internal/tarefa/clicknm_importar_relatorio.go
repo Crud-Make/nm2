@@ -32,20 +32,14 @@ type campoSemPar struct {
 	Tipo string `json:"tipo"`
 }
 
-// aindaNaoImportado conta o que o ClickNM ainda não tem (metas, 055-H); o tempo lançado entra desde a 055-G.
-type aindaNaoImportado struct {
-	Metas int `json:"metas"`
-}
-
 // relatorioImportacao é o RelatorioImportacao do contrato, gravado a cada passo junto do cursor.
 type relatorioImportacao struct {
-	Contagens         map[string]*contagemRelatorio `json:"contagens"`
-	Falhas            []falhaImportacao             `json:"falhas"`
-	FalhasTotal       int                           `json:"falhasTotal"`
-	PessoasSemPar     []pessoaSemPar                `json:"pessoasSemPar"`
-	CamposSemPar      []campoSemPar                 `json:"camposSemPar"`
-	Automacoes        []string                      `json:"automacoes"`
-	AindaNaoImportado aindaNaoImportado             `json:"aindaNaoImportado"`
+	Contagens     map[string]*contagemRelatorio `json:"contagens"`
+	Falhas        []falhaImportacao             `json:"falhas"`
+	FalhasTotal   int                           `json:"falhasTotal"`
+	PessoasSemPar []pessoaSemPar                `json:"pessoasSemPar"`
+	CamposSemPar  []campoSemPar                 `json:"camposSemPar"`
+	Automacoes    []string                      `json:"automacoes"`
 }
 
 func novoRelatorio() *relatorioImportacao {

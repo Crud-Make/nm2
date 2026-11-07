@@ -1566,7 +1566,7 @@ components:
       type: object
       required: [fase, tipos]
       properties:
-        fase: { type: string, enum: [estrutura, campos, tarefas, ligacoes, comentarios, tempo, fim], description: "fases na ordem do job (spec 055, item 62; tempo da 055-G)" }
+        fase: { type: string, enum: [estrutura, campos, tarefas, ligacoes, comentarios, tempo, metas, fim], description: "fases na ordem do job (spec 055, item 62; tempo da 055-G; metas da 055-H)" }
         tipos:
           type: object
           description: "por tipo do mapa (espaco, pasta, lista, status, campo, tag, tarefa, checklist, comentario, anexo…)"
@@ -1581,7 +1581,7 @@ components:
         motivo: { type: string, description: "texto curto para a pessoa (ex.: anexo acima de 25 MB)" }
     RelatorioImportacao:
       type: object
-      required: [contagens, falhas, pessoasSemPar, camposSemPar, automacoes, aindaNaoImportado]
+      required: [contagens, falhas, pessoasSemPar, camposSemPar, automacoes]
       properties:
         contagens:
           type: object
@@ -1605,12 +1605,6 @@ components:
           description: "campos do ClickUp de tipo sem par no NM (botão, IA…): não criados"
           items: { type: object, required: [nome, tipo], properties: { nome: { type: string }, tipo: { type: string } } }
         automacoes: { type: array, maxItems: 500, items: { type: string }, description: "nomes das automações para recriar (055-E)" }
-        aindaNaoImportado:
-          type: object
-          description: "o que o ClickNM ainda não tem (metas: 055-H); rodar de novo depois traz. O tempo lançado entra desde a 055-G (tipo de mapa tempo)"
-          required: [metas]
-          properties:
-            metas: { type: integer, minimum: 0 }
     Importacao:
       type: object
       description: "importação do ClickUp; o token nunca volta, só temToken (spec 055-K)"
@@ -3291,6 +3285,117 @@ components:
       properties:
         mover: { type: boolean, description: "ausente = mover; false = manter onde estão" }
         lembrar: { type: boolean, description: "grava ao_fechar=mover (ou manter, com mover=false) para as próximas" }
+    # Spec 055-H (ClickNM): metas, separadas das metas_financeiras da 0117.
+    PastaMetas:
+      type: object
+      description: "pasta de metas do escritório (spec 055-H)"
+      required: [id, nome, ordem, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string, minLength: 1, maxLength: 80 }
+        ordem: { type: integer, minimum: 0 }
+        criadoEm: { type: string, format: date-time }
+    TipoAlvoMeta:
+      type: string
+      enum: [numero, sim_nao, moeda, tarefas]
+      description: "numero e moeda usam inicio, alvo, atual e unidade; sim_nao usa feito; tarefas usa listaId ou tarefaIds (spec 055-H)"
+    AlvoMeta:
+      type: object
+      description: >-
+        alvo da meta; os campos de cada tipo só vêm no tipo dele (TipoAlvoMeta). progresso calculado na leitura:
+        numero e moeda = (atual − inicio) / (alvo − inicio) preso entre 0 e 1, vale para alvo menor que o início (meta de reduzir);
+        sim_nao = 0 ou 1; tarefas = concluídas sobre o total, só as que a pessoa vê, sem as arquivadas (spec 055-H)
+      required: [id, metaId, nome, tipo, ordem, progresso]
+      properties:
+        id: { type: string, format: uuid }
+        metaId: { type: string, format: uuid }
+        nome: { type: string, minLength: 1, maxLength: 120 }
+        tipo: { $ref: "#/components/schemas/TipoAlvoMeta" }
+        ordem: { type: integer, minimum: 0 }
+        progresso: { type: number, minimum: 0, maximum: 1 }
+        inicio: { type: number, description: "numero e moeda" }
+        alvo: { type: number, description: "numero e moeda" }
+        atual: { type: number, description: "numero e moeda" }
+        unidade: { type: string, maxLength: 20, description: "numero e moeda; na moeda, o código ISO (BRL quando não informado)" }
+        feito: { type: boolean, description: "sim_nao" }
+        listaId: { type: string, format: uuid, description: "tarefas: conta todas as tarefas da lista" }
+        tarefaIds: { type: array, maxItems: 500, items: { type: string, format: uuid }, description: "tarefas: conta só estas (no lugar de listaId)" }
+        tarefasConcluidas: { type: integer, minimum: 0, description: "tarefas: concluídas entre as que a pessoa vê" }
+        tarefasTotal: { type: integer, minimum: 0, description: "tarefas: total entre as que a pessoa vê, sem as arquivadas" }
+        historico:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/HistoricoAlvoMeta" }
+          description: "só no verMeta e no atualizarAlvoMeta: as 50 atualizações mais recentes, da mais nova para a mais velha"
+    HistoricoAlvoMeta:
+      type: object
+      description: "uma atualização manual do alvo (metas_alvos_historico); atual em numero e moeda, feito em sim_nao"
+      required: [id, alvoId, usuario, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        alvoId: { type: string, format: uuid }
+        atual: { type: number }
+        feito: { type: boolean }
+        nota: { type: string, maxLength: 1000 }
+        usuario: { $ref: "#/components/schemas/Responsavel" }
+        criadoEm: { type: string, format: date-time }
+    Meta:
+      type: object
+      description: "meta do ClickNM; privada só é vista pelos donos, por quem criou e pelo admin (404 para os outros); progresso = média dos alvos, 0 sem alvo (spec 055-H)"
+      required: [id, numero, nome, privada, progresso, alvos, donos, criadoPor, criadoEm, atualizadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        numero: { type: integer, minimum: 1, description: "sequencial por escritório" }
+        pastaId: { type: string, format: uuid, description: "ausente = sem pasta" }
+        nome: { type: string, minLength: 1, maxLength: 120 }
+        descricao: { type: string, maxLength: 2000 }
+        cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+        prazo: { type: string, format: date }
+        privada: { type: boolean }
+        progresso: { type: number, minimum: 0, maximum: 1 }
+        alvos: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/AlvoMeta" } }
+        donos: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/Responsavel" } }
+        criadoPor: { $ref: "#/components/schemas/Responsavel" }
+        criadoEm: { type: string, format: date-time }
+        atualizadoEm: { type: string, format: date-time }
+        arquivadaEm: { type: string, format: date-time, description: "ausente = ativa" }
+    EntradaMeta:
+      type: object
+      description: "criar a meta; pasta ou dono de fora do escritório = 422 (spec 055-H)"
+      required: [nome]
+      additionalProperties: false
+      properties:
+        nome: { type: string, minLength: 1, maxLength: 120 }
+        pastaId: { type: string, format: uuid, description: "ausente = sem pasta" }
+        descricao: { type: string, maxLength: 2000 }
+        cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+        prazo: { type: string, format: date }
+        privada: { type: boolean, description: "padrão false" }
+        donoIds: { type: array, maxItems: 20, uniqueItems: true, items: { type: string, format: uuid }, description: "padrão: quem cria" }
+    EntradaAlvoMeta:
+      type: object
+      description: "criar o alvo; campo de outro tipo, ou tarefas sem listaId nem tarefaIds (ou com os dois) = 422 (spec 055-H)"
+      required: [nome, tipo]
+      additionalProperties: false
+      properties:
+        nome: { type: string, minLength: 1, maxLength: 120 }
+        tipo: { $ref: "#/components/schemas/TipoAlvoMeta" }
+        inicio: { type: number, description: "numero e moeda; padrão 0" }
+        alvo: { type: number, description: "numero e moeda; obrigatório neles (422)" }
+        atual: { type: number, description: "numero e moeda; padrão o inicio" }
+        unidade: { type: string, maxLength: 20, description: "numero e moeda; na moeda, o código ISO (padrão BRL)" }
+        feito: { type: boolean, description: "sim_nao; padrão false" }
+        listaId: { type: string, format: uuid, description: "tarefas: todas as tarefas da lista" }
+        tarefaIds: { type: array, minItems: 1, maxItems: 500, uniqueItems: true, items: { type: string, format: uuid }, description: "tarefas: só estas" }
+    AtualizarAlvoMeta:
+      type: object
+      description: "atualização manual: atual em numero e moeda, feito em sim_nao; o outro campo, ou alvo tarefas, = 422 (spec 055-H)"
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        atual: { type: number }
+        feito: { type: boolean }
+        nota: { type: string, maxLength: 1000 }
     PosicaoClickNM:
       type: object
       description: "onde o item fica na ordem manual; depoisDeId ausente = primeiro (índice fracionário, item 19)"
@@ -18213,6 +18318,364 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 055-H (ClickNM): metas.
+  /v1/clicknm/metas/pastas:
+    get:
+      operationId: listarPastasMetas
+      summary: "Pastas de metas do escritório, pela ordem (spec 055-H)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Até 200
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/PastaMetas" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarPastaMetas
+      summary: "Cria a pasta de metas no fim da ordem (spec 055-H)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome]
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        "201":
+          description: Criada (ou a já criada com esta chave)
+          content: { application/json: { schema: { $ref: "#/components/schemas/PastaMetas" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/metas/pastas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarPastaMetas
+      summary: "Muda o nome ou a ordem da pasta de metas; só gestor e admin (spec 055-H)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "esperar o agente da equipe (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 80 }
+                ordem: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: Pasta atualizada
+          content: { application/json: { schema: { $ref: "#/components/schemas/PastaMetas" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarPastaMetas
+      summary: "Apaga a pasta; as metas dela ficam sem pasta; só gestor e admin (spec 055-H)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "204": { description: Apagada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/metas:
+    get:
+      operationId: listarMetas
+      summary: "Metas que a pessoa vê, com alvos e progresso; as privadas só para os donos, quem criou e o admin (spec 055-H)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: pastaId, in: query, description: "só as desta pasta", schema: { type: string, format: uuid } }
+        - { name: semPasta, in: query, description: "true = só as sem pasta; com pastaId = 400", schema: { type: boolean } }
+        - { name: arquivadas, in: query, description: "true = só as arquivadas; ausente ou false = só as ativas", schema: { type: boolean } }
+      responses:
+        "200":
+          description: Até 200, pelo número
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/Meta" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarMeta
+      summary: "Cria a meta com o próximo número do escritório (contador com trava) (spec 055-H)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntradaMeta" }
+      responses:
+        "201":
+          description: Criada (ou a já criada com esta chave)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Meta" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Pasta ou dono fora do escritório; o detail traz o campo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/metas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verMeta
+      summary: "A meta com os alvos, o progresso e o histórico de cada alvo; privada de quem não vê = 404 (spec 055-H)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Meta
+          content: { application/json: { schema: { $ref: "#/components/schemas/Meta" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    patch:
+      operationId: editarMeta
+      summary: "Muda os dados, os donos ou arquiva; só os donos, quem criou, o gestor e o admin (os outros = 403) (spec 055-H)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "esperar o agente da equipe (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 120 }
+                pastaId: { type: [string, "null"], format: uuid, description: "null tira da pasta" }
+                descricao: { type: [string, "null"], maxLength: 2000, description: "null apaga" }
+                cor: { type: [string, "null"], pattern: "^#[0-9a-f]{6}$", description: "null tira a cor" }
+                prazo: { type: [string, "null"], format: date, description: "null tira o prazo" }
+                privada: { type: boolean }
+                donoIds: { type: array, maxItems: 20, uniqueItems: true, items: { type: string, format: uuid }, description: "troca a lista inteira" }
+                arquivada: { type: boolean, description: "true arquiva, false desarquiva" }
+      responses:
+        "200":
+          description: Meta atualizada
+          content: { application/json: { schema: { $ref: "#/components/schemas/Meta" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Pasta ou dono fora do escritório; o detail traz o campo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarMeta
+      summary: "Apaga a meta com os alvos e o histórico; só os donos, quem criou, o gestor e o admin (os outros = 403) (spec 055-H)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "204": { description: Apagada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/metas/{id}/alvos:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: criarAlvoMeta
+      summary: "Cria o alvo no fim da meta; só os donos, quem criou a meta, o gestor e o admin (os outros = 403) (spec 055-H)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 32768 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntradaAlvoMeta" }
+      responses:
+        "201":
+          description: Criado (ou o já criado com esta chave)
+          content: { application/json: { schema: { $ref: "#/components/schemas/AlvoMeta" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Campo de outro tipo, alvo faltando, lista ou tarefa fora do escritório; o detail traz o campo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/metas/alvos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarAlvoMeta
+      summary: "Muda nome, ordem e os campos do tipo; o tipo não muda; só os donos, quem criou a meta, o gestor e o admin (os outros = 403) (spec 055-H)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 32768 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "esperar o agente da equipe (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: "campo de outro tipo = 422; em tarefas, mandar listaId tira tarefaIds e o contrário"
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 120 }
+                ordem: { type: integer, minimum: 0 }
+                inicio: { type: number }
+                alvo: { type: number }
+                unidade: { type: string, maxLength: 20 }
+                listaId: { type: string, format: uuid }
+                tarefaIds: { type: array, minItems: 1, maxItems: 500, uniqueItems: true, items: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Alvo atualizado
+          content: { application/json: { schema: { $ref: "#/components/schemas/AlvoMeta" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Campo de outro tipo, lista ou tarefa fora do escritório; o detail traz o campo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarAlvoMeta
+      summary: "Apaga o alvo e o histórico dele; só os donos, quem criou a meta, o gestor e o admin (os outros = 403) (spec 055-H)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "204": { description: Apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/metas/alvos/{id}/atualizar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: atualizarAlvoMeta
+      summary: "Grava atual (numero e moeda) ou feito (sim_nao), com nota opcional, numa linha nova do histórico; alvo tarefas = 422; só os donos, quem criou a meta, o gestor e o admin (os outros = 403) (spec 055-H)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AtualizarAlvoMeta" }
+      responses:
+        "200":
+          description: Alvo com o progresso e o histórico novos
+          content: { application/json: { schema: { $ref: "#/components/schemas/AlvoMeta" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Campo de outro tipo ou alvo tarefas", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/publico/formulario/{token}:
     parameters:

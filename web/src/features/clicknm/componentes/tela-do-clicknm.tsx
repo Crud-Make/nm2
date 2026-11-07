@@ -15,6 +15,7 @@ import { EditorDeStatus } from "./editor-de-status";
 import { FormularioDoNo } from "./formulario-do-no";
 import { FormulariosDaLista } from "./formularios/formularios-da-lista";
 import { ImportarDoClickUp } from "./importar/importar-do-clickup";
+import { TelaDeMetas } from "./metas/tela-de-metas";
 import { NoAberto, type Aberto } from "./no-aberto";
 import { PainelDaTarefa } from "./painel/painel-da-tarefa";
 import { AtivarSprints } from "./sprints/ativar-sprints";
@@ -41,6 +42,8 @@ interface Props {
     aoAbrir: () => void;
     aoMudar: (filtro: FiltroDaFolha) => void;
   };
+  // as Metas moram na rota /clicknm/metas (055-H)
+  metas?: { aberta: boolean; aoAbrir: () => void };
   // abre uma tarefa de qualquer lista: a da faixa do cronômetro e as da folha
   aoIrParaTarefa: (id: string) => void;
   // as regras de automação de tarefa (055-E3); só quem pode mexer nelas recebe
@@ -68,12 +71,23 @@ function aoImportarDe(p: Props, fecharAcao: () => void) {
   };
 }
 
-function aoAbrirFolhaDe(p: Props, fecharAcao: () => void) {
-  const { folha } = p;
-  if (folha === undefined) return undefined;
+// Folha de horas e Metas: fecha o painel do gestor antes de ir para a rota
+function fechandoAntes(abrir: (() => void) | undefined, fecharAcao: () => void) {
+  if (abrir === undefined) return undefined;
   return () => {
     fecharAcao();
-    folha.aoAbrir();
+    abrir();
+  };
+}
+
+// importar, Folha de horas e Metas: o item da barra fica marcado só sem painel do gestor aberto
+function atalhosDaBarra(p: Props, acao: Acao | undefined, fecharAcao: () => void) {
+  return {
+    aoImportar: aoImportarDe(p, fecharAcao),
+    folhaAberta: p.folha?.aberta === true && acao === undefined,
+    aoAbrirFolha: fechandoAntes(p.folha?.aoAbrir, fecharAcao),
+    metasAbertas: p.metas?.aberta === true && acao === undefined,
+    aoAbrirMetas: fechandoAntes(p.metas?.aoAbrir, fecharAcao),
   };
 }
 
@@ -103,9 +117,7 @@ export function TelaDoClickNM(p: Props) {
             espacos={arvore.data}
             aoAbrir={abrir}
             aoAgir={setAcao}
-            aoImportar={aoImportarDe(p, () => setAcao(undefined))}
-            folhaAberta={p.folha?.aberta === true && acao === undefined}
-            aoAbrirFolha={aoAbrirFolhaDe(p, () => setAcao(undefined))}
+            {...atalhosDaBarra(p, acao, () => setAcao(undefined))}
           />
         </aside>
         <main className="min-w-0 flex-1 overflow-y-auto">
@@ -158,6 +170,7 @@ function Principal(
       />
     );
   }
+  if (p.metas?.aberta === true) return <TelaDeMetas podeGerir={p.podeConfigurar} />;
   return <NoAberto {...p} aoAgir={p.aoAgir} />;
 }
 

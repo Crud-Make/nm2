@@ -61,6 +61,7 @@ interface RotaProps {
   importando?: boolean;
   // a rota /clicknm/folha passa a busca dela; as outras, nada
   folha?: BuscaDaFolha;
+  metas?: boolean;
 }
 
 // a tarefa da faixa do cronômetro ou da folha abre no painel do nó aberto; sem nó, pela rota da tarefa
@@ -83,7 +84,7 @@ function useFolha(filtro: BuscaDaFolha | undefined) {
   };
 }
 
-function RotaDoClickNM({ aberto, busca, importando = false, folha }: RotaProps) {
+function RotaDoClickNM({ aberto, busca, importando = false, folha, metas = false }: RotaProps) {
   const irPara = useIrPara();
   const navegar = useNavigate();
   const { usuario } = autenticada.useRouteContext();
@@ -101,6 +102,7 @@ function RotaDoClickNM({ aberto, busca, importando = false, folha }: RotaProps) 
         aoFechar: () => void navegar({ to: "/clicknm" }),
       }}
       folha={daFolha}
+      metas={{ aberta: metas, aoAbrir: () => void navegar({ to: "/clicknm/metas" }) }}
       aoIrParaTarefa={irParaTarefa}
       aoAbrirAutomacoes={
         usuario.papel === "admin"
@@ -140,6 +142,13 @@ const folhaDoClicknm = createRoute({
   component: function RotaDaFolha() {
     return <RotaDoClickNM aberto={undefined} busca={{}} folha={folhaDoClicknm.useSearch()} />;
   },
+});
+
+// as Metas do ClickNM (055-H)
+const metasDoClicknm = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/clicknm/metas",
+  component: () => <RotaDoClickNM aberto={undefined} busca={{}} metas />,
 });
 
 const listaDoClicknm = createRoute({
@@ -215,6 +224,7 @@ export const rotasDoClickNM = [
   clicknm,
   importarDoClicknm,
   folhaDoClicknm,
+  metasDoClicknm,
   listaDoClicknm,
   espacoDoClicknm,
   pastaDoClicknm,

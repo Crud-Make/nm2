@@ -169,7 +169,7 @@ func (s *Servidor) api(w http.ResponseWriter, r *http.Request) {
 		s.tempo(w, r)
 		return
 	}
-	nome, vazio := fixture(strings.TrimPrefix(r.URL.Path, "/api/v2"), r.URL.Query().Get("page"))
+	nome, vazio := fixtureOuMeta(strings.TrimPrefix(r.URL.Path, "/api/v2"), r.URL.Query().Get("page"))
 	s.mu.Lock()
 	if s.doisEspacos && nome == "spaces_"+WorkspaceID+".json" {
 		nome = "spaces_" + WorkspaceID + "_dois_espacos.json"

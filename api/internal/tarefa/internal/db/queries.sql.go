@@ -301,6 +301,87 @@ func (q *Queries) AlvoDaTarefa(ctx context.Context, arg AlvoDaTarefaParams) (Alv
 	return i, err
 }
 
+const alvoPorChave = `-- name: AlvoPorChave :one
+SELECT tenant_id, id, meta_id, nome, tipo, ordem, inicio, alvo, atual, unidade, feito, lista_id, chave_idempotencia, criado_em, atualizado_em FROM metas_alvos WHERE tenant_id = $1 AND meta_id = $2 AND chave_idempotencia = $3
+`
+
+type AlvoPorChaveParams struct {
+	TenantID pgtype.UUID
+	MetaID   pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+func (q *Queries) AlvoPorChave(ctx context.Context, arg AlvoPorChaveParams) (MetasAlvo, error) {
+	row := q.db.QueryRow(ctx, alvoPorChave, arg.TenantID, arg.MetaID, arg.Chave)
+	var i MetasAlvo
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.MetaID,
+		&i.Nome,
+		&i.Tipo,
+		&i.Ordem,
+		&i.Inicio,
+		&i.Alvo,
+		&i.Atual,
+		&i.Unidade,
+		&i.Feito,
+		&i.ListaID,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const alvosDasMetas = `-- name: AlvosDasMetas :many
+SELECT tenant_id, id, meta_id, nome, tipo, ordem, inicio, alvo, atual, unidade, feito, lista_id, chave_idempotencia, criado_em, atualizado_em FROM metas_alvos
+WHERE tenant_id = $1 AND meta_id = ANY($2::uuid[])
+ORDER BY meta_id, ordem, id
+`
+
+type AlvosDasMetasParams struct {
+	TenantID pgtype.UUID
+	MetaIds  []pgtype.UUID
+}
+
+// Os ids vêm da ListarMetas ou da BuscarMeta, que já aplicaram a regra da meta privada.
+func (q *Queries) AlvosDasMetas(ctx context.Context, arg AlvosDasMetasParams) ([]MetasAlvo, error) {
+	rows, err := q.db.Query(ctx, alvosDasMetas, arg.TenantID, arg.MetaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MetasAlvo
+	for rows.Next() {
+		var i MetasAlvo
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.MetaID,
+			&i.Nome,
+			&i.Tipo,
+			&i.Ordem,
+			&i.Inicio,
+			&i.Alvo,
+			&i.Atual,
+			&i.Unidade,
+			&i.Feito,
+			&i.ListaID,
+			&i.ChaveIdempotencia,
+			&i.CriadoEm,
+			&i.AtualizadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const anexoPorChave = `-- name: AnexoPorChave :one
 SELECT id FROM tarefas_anexos
 WHERE tenant_id = $1 AND tarefa_id = $2 AND chave_idempotencia = $3
@@ -405,6 +486,23 @@ func (q *Queries) AnexosDaTarefaEntre(ctx context.Context, arg AnexosDaTarefaEnt
 		return nil, err
 	}
 	return items, nil
+}
+
+const apagarAlvo = `-- name: ApagarAlvo :execrows
+DELETE FROM metas_alvos WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarAlvoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ApagarAlvo(ctx context.Context, arg ApagarAlvoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarAlvo, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const apagarAnexo = `-- name: ApagarAnexo :one
@@ -536,6 +634,42 @@ type ApagarItemChecklistParams struct {
 // Os filhos vão junto (cascade).
 func (q *Queries) ApagarItemChecklist(ctx context.Context, arg ApagarItemChecklistParams) (int64, error) {
 	result, err := q.db.Exec(ctx, apagarItemChecklist, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarMeta = `-- name: ApagarMeta :execrows
+DELETE FROM metas WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarMetaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Donos, alvos, tarefas escolhidas e histórico saem em cascata.
+func (q *Queries) ApagarMeta(ctx context.Context, arg ApagarMetaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarMeta, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarMetaPasta = `-- name: ApagarMetaPasta :execrows
+DELETE FROM metas_pastas WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarMetaPastaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// As metas da pasta ficam sem pasta (ON DELETE SET NULL).
+func (q *Queries) ApagarMetaPasta(ctx context.Context, arg ApagarMetaPastaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarMetaPasta, arg.TenantID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -877,6 +1011,90 @@ func (q *Queries) AtribuirComentario(ctx context.Context, arg AtribuirComentario
 	return result.RowsAffected(), nil
 }
 
+const atualizacaoPorChave = `-- name: AtualizacaoPorChave :one
+SELECT tenant_id, id, alvo_id, atual, feito, nota, usuario_id, chave_idempotencia, criado_em FROM metas_alvos_historico WHERE tenant_id = $1 AND alvo_id = $2 AND chave_idempotencia = $3
+`
+
+type AtualizacaoPorChaveParams struct {
+	TenantID pgtype.UUID
+	AlvoID   pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+func (q *Queries) AtualizacaoPorChave(ctx context.Context, arg AtualizacaoPorChaveParams) (MetasAlvosHistorico, error) {
+	row := q.db.QueryRow(ctx, atualizacaoPorChave, arg.TenantID, arg.AlvoID, arg.Chave)
+	var i MetasAlvosHistorico
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.AlvoID,
+		&i.Atual,
+		&i.Feito,
+		&i.Nota,
+		&i.UsuarioID,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const atualizarAlvo = `-- name: AtualizarAlvo :one
+WITH alvo AS (
+    UPDATE metas_alvos SET atual = $5::numeric, feito = $6::boolean, atualizado_em = now()
+    WHERE tenant_id = $1::uuid AND id = $7::uuid
+      AND ((tipo IN ('numero', 'moeda') AND $5::numeric IS NOT NULL AND $6::boolean IS NULL)
+           OR (tipo = 'sim_nao' AND $6::boolean IS NOT NULL AND $5::numeric IS NULL))
+      AND ($4::uuid IS NULL
+           OR NOT EXISTS (SELECT 1 FROM metas_alvos_historico h
+                          WHERE h.tenant_id = $1::uuid AND h.alvo_id = $7::uuid
+                            AND h.chave_idempotencia = $4::uuid))
+    RETURNING id, atual, feito
+)
+INSERT INTO metas_alvos_historico (tenant_id, alvo_id, atual, feito, nota, usuario_id, chave_idempotencia)
+SELECT $1::uuid, a.id, a.atual, a.feito, $2::text, $3::uuid,
+    $4::uuid
+FROM alvo a
+ON CONFLICT (tenant_id, alvo_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING tenant_id, id, alvo_id, atual, feito, nota, usuario_id, chave_idempotencia, criado_em
+`
+
+type AtualizarAlvoParams struct {
+	TenantID  pgtype.UUID
+	Nota      pgtype.Text
+	UsuarioID pgtype.UUID
+	Chave     pgtype.UUID
+	Atual     pgtype.Numeric
+	Feito     pgtype.Bool
+	AlvoID    pgtype.UUID
+}
+
+// POST /metas/alvos/{id}/atualizar: grava atual (número e moeda) ou feito (sim/não) e o histórico no mesmo comando.
+// Sem linha: o valor não é o do tipo (o Go devolve 422) ou a Idempotency-Key já gravou (AtualizacaoPorChave).
+func (q *Queries) AtualizarAlvo(ctx context.Context, arg AtualizarAlvoParams) (MetasAlvosHistorico, error) {
+	row := q.db.QueryRow(ctx, atualizarAlvo,
+		arg.TenantID,
+		arg.Nota,
+		arg.UsuarioID,
+		arg.Chave,
+		arg.Atual,
+		arg.Feito,
+		arg.AlvoID,
+	)
+	var i MetasAlvosHistorico
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.AlvoID,
+		&i.Atual,
+		&i.Feito,
+		&i.Nota,
+		&i.UsuarioID,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const avisarClickNM = `-- name: AvisarClickNM :exec
 SELECT pg_notify('conversas', json_build_object(
            'tenantId', $1::uuid, 'tipo', 'clicknm.mudou.v1',
@@ -963,6 +1181,62 @@ func (q *Queries) Bloqueia(ctx context.Context, arg BloqueiaParams) ([]BloqueiaR
 		return nil, err
 	}
 	return items, nil
+}
+
+const buscarAlvo = `-- name: BuscarAlvo :one
+SELECT a.tenant_id, a.id, a.meta_id, a.nome, a.tipo, a.ordem, a.inicio, a.alvo, a.atual, a.unidade, a.feito, a.lista_id, a.chave_idempotencia, a.criado_em, a.atualizado_em,
+       (m.criado_por = $1::uuid
+        OR EXISTS (SELECT 1 FROM metas_donos d
+                   WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))::boolean
+           AS do_usuario
+FROM metas_alvos a
+JOIN metas m ON m.tenant_id = a.tenant_id AND m.id = a.meta_id
+WHERE a.tenant_id = $2 AND a.id = $3
+  AND (NOT m.privada OR $4::boolean OR m.criado_por = $1::uuid
+       OR EXISTS (SELECT 1 FROM metas_donos d
+                  WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))
+`
+
+type BuscarAlvoParams struct {
+	UsuarioID       pgtype.UUID
+	TenantID        pgtype.UUID
+	ID              pgtype.UUID
+	VeMetasPrivadas bool
+}
+
+type BuscarAlvoRow struct {
+	MetasAlvo MetasAlvo
+	DoUsuario bool
+}
+
+// O alvo com a regra da meta privada; do_usuario é o da meta.
+func (q *Queries) BuscarAlvo(ctx context.Context, arg BuscarAlvoParams) (BuscarAlvoRow, error) {
+	row := q.db.QueryRow(ctx, buscarAlvo,
+		arg.UsuarioID,
+		arg.TenantID,
+		arg.ID,
+		arg.VeMetasPrivadas,
+	)
+	var i BuscarAlvoRow
+	err := row.Scan(
+		&i.MetasAlvo.TenantID,
+		&i.MetasAlvo.ID,
+		&i.MetasAlvo.MetaID,
+		&i.MetasAlvo.Nome,
+		&i.MetasAlvo.Tipo,
+		&i.MetasAlvo.Ordem,
+		&i.MetasAlvo.Inicio,
+		&i.MetasAlvo.Alvo,
+		&i.MetasAlvo.Atual,
+		&i.MetasAlvo.Unidade,
+		&i.MetasAlvo.Feito,
+		&i.MetasAlvo.ListaID,
+		&i.MetasAlvo.ChaveIdempotencia,
+		&i.MetasAlvo.CriadoEm,
+		&i.MetasAlvo.AtualizadoEm,
+		&i.DoUsuario,
+	)
+	return i, err
 }
 
 const buscarAnexo = `-- name: BuscarAnexo :one
@@ -1362,6 +1636,82 @@ func (q *Queries) BuscarLista(ctx context.Context, arg BuscarListaParams) (Busca
 		&i.PastaPropria,
 		&i.EspacoPrivado,
 		&i.Membro,
+	)
+	return i, err
+}
+
+const buscarMeta = `-- name: BuscarMeta :one
+SELECT m.tenant_id, m.id, m.numero, m.pasta_id, m.nome, m.descricao, m.cor, m.prazo, m.privada, m.criado_por, m.chave_idempotencia, m.criado_em, m.atualizado_em, m.arquivada_em,
+       (m.criado_por = $1::uuid
+        OR EXISTS (SELECT 1 FROM metas_donos d
+                   WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))::boolean
+           AS do_usuario
+FROM metas m
+WHERE m.tenant_id = $2 AND m.id = $3
+  AND (NOT m.privada OR $4::boolean OR m.criado_por = $1::uuid
+       OR EXISTS (SELECT 1 FROM metas_donos d
+                  WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))
+`
+
+type BuscarMetaParams struct {
+	UsuarioID       pgtype.UUID
+	TenantID        pgtype.UUID
+	ID              pgtype.UUID
+	VeMetasPrivadas bool
+}
+
+type BuscarMetaRow struct {
+	Meta      Meta
+	DoUsuario bool
+}
+
+func (q *Queries) BuscarMeta(ctx context.Context, arg BuscarMetaParams) (BuscarMetaRow, error) {
+	row := q.db.QueryRow(ctx, buscarMeta,
+		arg.UsuarioID,
+		arg.TenantID,
+		arg.ID,
+		arg.VeMetasPrivadas,
+	)
+	var i BuscarMetaRow
+	err := row.Scan(
+		&i.Meta.TenantID,
+		&i.Meta.ID,
+		&i.Meta.Numero,
+		&i.Meta.PastaID,
+		&i.Meta.Nome,
+		&i.Meta.Descricao,
+		&i.Meta.Cor,
+		&i.Meta.Prazo,
+		&i.Meta.Privada,
+		&i.Meta.CriadoPor,
+		&i.Meta.ChaveIdempotencia,
+		&i.Meta.CriadoEm,
+		&i.Meta.AtualizadoEm,
+		&i.Meta.ArquivadaEm,
+		&i.DoUsuario,
+	)
+	return i, err
+}
+
+const buscarMetaPasta = `-- name: BuscarMetaPasta :one
+SELECT tenant_id, id, nome, ordem, chave_idempotencia, criado_em FROM metas_pastas WHERE tenant_id = $1 AND id = $2
+`
+
+type BuscarMetaPastaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) BuscarMetaPasta(ctx context.Context, arg BuscarMetaPastaParams) (MetasPasta, error) {
+	row := q.db.QueryRow(ctx, buscarMetaPasta, arg.TenantID, arg.ID)
+	var i MetasPasta
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Nome,
+		&i.Ordem,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
 	)
 	return i, err
 }
@@ -2379,6 +2729,74 @@ func (q *Queries) ContarValoresDoCampo(ctx context.Context, arg ContarValoresDoC
 	return count, err
 }
 
+const criarAlvo = `-- name: CriarAlvo :one
+INSERT INTO metas_alvos (tenant_id, meta_id, nome, tipo, ordem, inicio, alvo, atual, unidade, feito, lista_id,
+                         chave_idempotencia)
+VALUES ($1, $2, $3, $4, $5,
+        CASE WHEN $4 IN ('numero', 'moeda') THEN coalesce($6::numeric, 0) END, $7,
+        CASE WHEN $4 IN ('numero', 'moeda')
+             THEN coalesce($8::numeric, $6::numeric, 0) END,
+        coalesce($9::text, CASE WHEN $4 = 'moeda' THEN 'BRL' END),
+        coalesce($10::boolean, CASE WHEN $4 = 'sim_nao' THEN false END),
+        $11, $12)
+ON CONFLICT (tenant_id, meta_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING tenant_id, id, meta_id, nome, tipo, ordem, inicio, alvo, atual, unidade, feito, lista_id, chave_idempotencia, criado_em, atualizado_em
+`
+
+type CriarAlvoParams struct {
+	TenantID pgtype.UUID
+	MetaID   pgtype.UUID
+	Nome     string
+	Tipo     string
+	Ordem    int32
+	Inicio   pgtype.Numeric
+	Alvo     pgtype.Numeric
+	Atual    pgtype.Numeric
+	Unidade  pgtype.Text
+	Feito    pgtype.Bool
+	ListaID  pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+// Os padrões por tipo: início nulo é 0 e atual nulo começa no início (número e moeda), a moeda sem unidade é BRL e o
+// sim/não nasce não feito. Forma errada para o tipo falha no metas_alvos_forma_check (23514). Sem linha: a Idempotency-Key já criou
+// um (AlvoPorChave).
+func (q *Queries) CriarAlvo(ctx context.Context, arg CriarAlvoParams) (MetasAlvo, error) {
+	row := q.db.QueryRow(ctx, criarAlvo,
+		arg.TenantID,
+		arg.MetaID,
+		arg.Nome,
+		arg.Tipo,
+		arg.Ordem,
+		arg.Inicio,
+		arg.Alvo,
+		arg.Atual,
+		arg.Unidade,
+		arg.Feito,
+		arg.ListaID,
+		arg.Chave,
+	)
+	var i MetasAlvo
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.MetaID,
+		&i.Nome,
+		&i.Tipo,
+		&i.Ordem,
+		&i.Inicio,
+		&i.Alvo,
+		&i.Atual,
+		&i.Unidade,
+		&i.Feito,
+		&i.ListaID,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
 const criarAnexo = `-- name: CriarAnexo :one
 
 INSERT INTO tarefas_anexos (tenant_id, tarefa_id, comentario_id, midia_id, nome, enviado_por, chave_idempotencia)
@@ -2854,6 +3272,110 @@ func (q *Queries) CriarListaEntrada(ctx context.Context, arg CriarListaEntradaPa
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const criarMeta = `-- name: CriarMeta :one
+WITH numero AS (
+    INSERT INTO metas_contador (tenant_id, ultimo)
+    SELECT $1::uuid, 1
+    WHERE $9::uuid IS NULL
+       OR NOT EXISTS (SELECT 1 FROM metas m
+                      WHERE m.tenant_id = $1::uuid AND m.chave_idempotencia = $9)
+    ON CONFLICT (tenant_id) DO UPDATE SET ultimo = metas_contador.ultimo + 1
+    RETURNING ultimo
+)
+INSERT INTO metas (tenant_id, numero, pasta_id, nome, descricao, cor, prazo, privada, criado_por, chave_idempotencia)
+SELECT $1::uuid, n.ultimo, $2::uuid, $3::text, $4::text,
+    $5::text, $6::date, $7::boolean, $8::uuid,
+    $9::uuid
+FROM numero n
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING tenant_id, id, numero, pasta_id, nome, descricao, cor, prazo, privada, criado_por, chave_idempotencia, criado_em, atualizado_em, arquivada_em
+`
+
+type CriarMetaParams struct {
+	TenantID  pgtype.UUID
+	PastaID   pgtype.UUID
+	Nome      string
+	Descricao string
+	Cor       pgtype.Text
+	Prazo     pgtype.Date
+	Privada   bool
+	CriadoPor pgtype.UUID
+	Chave     pgtype.UUID
+}
+
+// O número sai do metas_contador (upsert com trava na linha do tenant, decisão 003), no mesmo comando da meta: a que
+// falha desfaz o incremento. A chave repetida não gasta número; sem linha = a Idempotency-Key já criou uma
+// (MetaPorChave). Duas com a mesma chave ao mesmo tempo podem pular um número (uma só entra).
+func (q *Queries) CriarMeta(ctx context.Context, arg CriarMetaParams) (Meta, error) {
+	row := q.db.QueryRow(ctx, criarMeta,
+		arg.TenantID,
+		arg.PastaID,
+		arg.Nome,
+		arg.Descricao,
+		arg.Cor,
+		arg.Prazo,
+		arg.Privada,
+		arg.CriadoPor,
+		arg.Chave,
+	)
+	var i Meta
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Numero,
+		&i.PastaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Cor,
+		&i.Prazo,
+		&i.Privada,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ArquivadaEm,
+	)
+	return i, err
+}
+
+const criarMetaPasta = `-- name: CriarMetaPasta :one
+
+INSERT INTO metas_pastas (tenant_id, nome, ordem, chave_idempotencia)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING tenant_id, id, nome, ordem, chave_idempotencia, criado_em
+`
+
+type CriarMetaPastaParams struct {
+	TenantID pgtype.UUID
+	Nome     string
+	Ordem    int32
+	Chave    pgtype.UUID
+}
+
+// Spec 055-H (ClickNM, metas; 0144). Meta privada: só os donos, quem criou e quem vê todas (admin, decidido no Go em
+// @ve_metas_privadas); fora disso volta como se não existisse (404). do_usuario = dono ou quem criou, para o Go decidir
+// quem edita (com o gestor e o admin). Pessoa, pasta, lista ou tarefa de outro tenant falha na FK composta (23503).
+// Sem linha: a Idempotency-Key já criou uma (MetaPastaPorChave).
+func (q *Queries) CriarMetaPasta(ctx context.Context, arg CriarMetaPastaParams) (MetasPasta, error) {
+	row := q.db.QueryRow(ctx, criarMetaPasta,
+		arg.TenantID,
+		arg.Nome,
+		arg.Ordem,
+		arg.Chave,
+	)
+	var i MetasPasta
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Nome,
+		&i.Ordem,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+	)
+	return i, err
 }
 
 const criarMinhasTarefas = `-- name: CriarMinhasTarefas :exec
@@ -3629,6 +4151,110 @@ func (q *Queries) Desvotar(ctx context.Context, arg DesvotarParams) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const donosDasMetas = `-- name: DonosDasMetas :many
+SELECT d.meta_id, d.usuario_id, u.nome
+FROM metas_donos d
+JOIN usuarios u ON u.tenant_id = d.tenant_id AND u.id = d.usuario_id
+WHERE d.tenant_id = $1 AND d.meta_id = ANY($2::uuid[])
+ORDER BY d.meta_id, d.criado_em, d.usuario_id
+`
+
+type DonosDasMetasParams struct {
+	TenantID pgtype.UUID
+	MetaIds  []pgtype.UUID
+}
+
+type DonosDasMetasRow struct {
+	MetaID    pgtype.UUID
+	UsuarioID pgtype.UUID
+	Nome      string
+}
+
+func (q *Queries) DonosDasMetas(ctx context.Context, arg DonosDasMetasParams) ([]DonosDasMetasRow, error) {
+	rows, err := q.db.Query(ctx, donosDasMetas, arg.TenantID, arg.MetaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DonosDasMetasRow
+	for rows.Next() {
+		var i DonosDasMetasRow
+		if err := rows.Scan(&i.MetaID, &i.UsuarioID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const editarAlvo = `-- name: EditarAlvo :one
+WITH limpa AS (
+    DELETE FROM metas_alvos_tarefas x
+    WHERE x.tenant_id = $8::uuid AND x.alvo_id = $9::uuid AND $6::boolean
+      AND $7::uuid IS NOT NULL
+)
+UPDATE metas_alvos SET
+    nome          = coalesce($1, nome),
+    ordem         = coalesce($2, ordem),
+    inicio        = coalesce($3, inicio),
+    alvo          = coalesce($4, alvo),
+    unidade       = coalesce($5, unidade),
+    lista_id      = CASE WHEN $6::boolean THEN $7 ELSE lista_id END,
+    atualizado_em = now()
+WHERE metas_alvos.tenant_id = $8::uuid AND metas_alvos.id = $9::uuid
+RETURNING tenant_id, id, meta_id, nome, tipo, ordem, inicio, alvo, atual, unidade, feito, lista_id, chave_idempotencia, criado_em, atualizado_em
+`
+
+type EditarAlvoParams struct {
+	Nome       pgtype.Text
+	Ordem      pgtype.Int4
+	Inicio     pgtype.Numeric
+	Alvo       pgtype.Numeric
+	Unidade    pgtype.Text
+	MudarLista bool
+	ListaID    pgtype.UUID
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Campo nulo = não muda; o tipo não muda. mudar_lista grava lista_id (nula = as tarefas escolhidas) e, com lista,
+// tira as escolhidas no mesmo comando. Forma errada para o tipo falha no metas_alvos_forma_check (23514).
+func (q *Queries) EditarAlvo(ctx context.Context, arg EditarAlvoParams) (MetasAlvo, error) {
+	row := q.db.QueryRow(ctx, editarAlvo,
+		arg.Nome,
+		arg.Ordem,
+		arg.Inicio,
+		arg.Alvo,
+		arg.Unidade,
+		arg.MudarLista,
+		arg.ListaID,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i MetasAlvo
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.MetaID,
+		&i.Nome,
+		&i.Tipo,
+		&i.Ordem,
+		&i.Inicio,
+		&i.Alvo,
+		&i.Atual,
+		&i.Unidade,
+		&i.Feito,
+		&i.ListaID,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
 const editarCampo = `-- name: EditarCampo :one
 UPDATE campos SET
     nome          = coalesce($1, nome),
@@ -3923,6 +4549,105 @@ func (q *Queries) EditarLista(ctx context.Context, arg EditarListaParams) (pgtyp
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const editarMeta = `-- name: EditarMeta :one
+UPDATE metas SET
+    nome          = coalesce($1, nome),
+    descricao     = coalesce($2, descricao),
+    cor           = CASE WHEN $3::boolean THEN $4 ELSE cor END,
+    privada       = coalesce($5, privada),
+    prazo         = CASE WHEN $6::boolean THEN $7 ELSE prazo END,
+    pasta_id      = CASE WHEN $8::boolean THEN $9 ELSE pasta_id END,
+    arquivada_em  = CASE $10::boolean WHEN true THEN coalesce(arquivada_em, now())
+                                                      WHEN false THEN NULL ELSE arquivada_em END,
+    atualizado_em = now()
+WHERE tenant_id = $11 AND id = $12
+RETURNING tenant_id, id, numero, pasta_id, nome, descricao, cor, prazo, privada, criado_por, chave_idempotencia, criado_em, atualizado_em, arquivada_em
+`
+
+type EditarMetaParams struct {
+	Nome       pgtype.Text
+	Descricao  pgtype.Text
+	MudarCor   bool
+	Cor        pgtype.Text
+	Privada    pgtype.Bool
+	MudarPrazo bool
+	Prazo      pgtype.Date
+	MudarPasta bool
+	PastaID    pgtype.UUID
+	Arquivar   pgtype.Bool
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Campo nulo = não muda; mudar_* grava o valor, mesmo nulo (cor, prazo e pasta). arquivar: true arquiva (mantém a data
+// se já estava), false desarquiva, nulo não muda.
+func (q *Queries) EditarMeta(ctx context.Context, arg EditarMetaParams) (Meta, error) {
+	row := q.db.QueryRow(ctx, editarMeta,
+		arg.Nome,
+		arg.Descricao,
+		arg.MudarCor,
+		arg.Cor,
+		arg.Privada,
+		arg.MudarPrazo,
+		arg.Prazo,
+		arg.MudarPasta,
+		arg.PastaID,
+		arg.Arquivar,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i Meta
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Numero,
+		&i.PastaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Cor,
+		&i.Prazo,
+		&i.Privada,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ArquivadaEm,
+	)
+	return i, err
+}
+
+const editarMetaPasta = `-- name: EditarMetaPasta :one
+UPDATE metas_pastas SET nome = coalesce($1, nome), ordem = coalesce($2, ordem)
+WHERE tenant_id = $3 AND id = $4
+RETURNING tenant_id, id, nome, ordem, chave_idempotencia, criado_em
+`
+
+type EditarMetaPastaParams struct {
+	Nome     pgtype.Text
+	Ordem    pgtype.Int4
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) EditarMetaPasta(ctx context.Context, arg EditarMetaPastaParams) (MetasPasta, error) {
+	row := q.db.QueryRow(ctx, editarMetaPasta,
+		arg.Nome,
+		arg.Ordem,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i MetasPasta
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Nome,
+		&i.Ordem,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+	)
+	return i, err
 }
 
 const editarPasta = `-- name: EditarPasta :one
@@ -5015,6 +5740,63 @@ func (q *Queries) HistoricoDoStatus(ctx context.Context, arg HistoricoDoStatusPa
 	return items, nil
 }
 
+const historicoDosAlvos = `-- name: HistoricoDosAlvos :many
+SELECT h.id, h.alvo_id, h.atual, h.feito, h.nota, h.usuario_id, h.criado_em, u.nome AS usuario_nome
+FROM (SELECT x.tenant_id, x.id, x.alvo_id, x.atual, x.feito, x.nota, x.usuario_id, x.chave_idempotencia, x.criado_em, row_number() OVER (PARTITION BY x.alvo_id ORDER BY x.criado_em DESC, x.id DESC) AS n
+      FROM metas_alvos_historico x
+      WHERE x.tenant_id = $1 AND x.alvo_id = ANY($2::uuid[])) h
+LEFT JOIN usuarios u ON u.tenant_id = h.tenant_id AND u.id = h.usuario_id
+WHERE h.n <= $3::int
+ORDER BY h.alvo_id, h.criado_em DESC, h.id DESC
+`
+
+type HistoricoDosAlvosParams struct {
+	TenantID pgtype.UUID
+	AlvoIds  []pgtype.UUID
+	PorAlvo  int32
+}
+
+type HistoricoDosAlvosRow struct {
+	ID          pgtype.UUID
+	AlvoID      pgtype.UUID
+	Atual       pgtype.Numeric
+	Feito       pgtype.Bool
+	Nota        pgtype.Text
+	UsuarioID   pgtype.UUID
+	CriadoEm    pgtype.Timestamptz
+	UsuarioNome pgtype.Text
+}
+
+// As @por_alvo mais recentes de cada alvo dado, da mais nova para a mais antiga; usuario_nome nulo = a pessoa saiu.
+func (q *Queries) HistoricoDosAlvos(ctx context.Context, arg HistoricoDosAlvosParams) ([]HistoricoDosAlvosRow, error) {
+	rows, err := q.db.Query(ctx, historicoDosAlvos, arg.TenantID, arg.AlvoIds, arg.PorAlvo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HistoricoDosAlvosRow
+	for rows.Next() {
+		var i HistoricoDosAlvosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AlvoID,
+			&i.Atual,
+			&i.Feito,
+			&i.Nota,
+			&i.UsuarioID,
+			&i.CriadoEm,
+			&i.UsuarioNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const importacaoAtiva = `-- name: ImportacaoAtiva :one
 SELECT id FROM importacoes WHERE tenant_id = $1 AND estado IN ('na_fila', 'rodando')
 `
@@ -5439,6 +6221,210 @@ func (q *Queries) ImportarLista(ctx context.Context, arg ImportarListaParams) (I
 		arg.ImportacaoID,
 	)
 	var i ImportarListaRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarMeta = `-- name: ImportarMeta :one
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'meta' AND id_externo = $3::text
+), atualizado AS (
+    UPDATE metas SET pasta_id = $4::uuid, nome = $5::text, descricao = $6::text,
+        cor = $7::text, prazo = $8::date, privada = $9::boolean,
+        arquivada_em = CASE WHEN $10::boolean THEN coalesce(arquivada_em, now()) END, atualizado_em = now()
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), numero AS (
+    INSERT INTO metas_contador (tenant_id, ultimo)
+    SELECT $1::uuid, 1
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    ON CONFLICT (tenant_id) DO UPDATE SET ultimo = metas_contador.ultimo + 1
+    RETURNING ultimo
+), novo AS (
+    INSERT INTO metas (tenant_id, numero, pasta_id, nome, descricao, cor, prazo, privada, criado_por, arquivada_em)
+    SELECT $1::uuid, n.ultimo, $4::uuid, $5::text, $6::text, $7::text,
+        $8::date, $9::boolean, $11::uuid, CASE WHEN $10::boolean THEN now() END
+    FROM numero n
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $2::text, 'meta', $3::text, id, $12::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarMetaParams struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	PastaID      pgtype.UUID
+	Nome         string
+	Descricao    string
+	Cor          pgtype.Text
+	Prazo        pgtype.Date
+	Privada      bool
+	Arquivada    bool
+	CriadoPor    pgtype.UUID
+	ImportacaoID pgtype.UUID
+}
+
+type ImportarMetaRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// Só a nova gasta número do metas_contador; a atualizada mantém o seu.
+func (q *Queries) ImportarMeta(ctx context.Context, arg ImportarMetaParams) (ImportarMetaRow, error) {
+	row := q.db.QueryRow(ctx, importarMeta,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.PastaID,
+		arg.Nome,
+		arg.Descricao,
+		arg.Cor,
+		arg.Prazo,
+		arg.Privada,
+		arg.Arquivada,
+		arg.CriadoPor,
+		arg.ImportacaoID,
+	)
+	var i ImportarMetaRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarMetaAlvo = `-- name: ImportarMetaAlvo :one
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'meta_alvo' AND id_externo = $3::text
+), atualizado AS (
+    UPDATE metas_alvos SET nome = $4::text, tipo = $5::text, inicio = $6::numeric,
+        alvo = $7::numeric, atual = $8::numeric, unidade = $9::text,
+        feito = $10::boolean, lista_id = $11::uuid, atualizado_em = now()
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa) AND meta_id = $12::uuid
+    RETURNING id
+), novo AS (
+    INSERT INTO metas_alvos (tenant_id, meta_id, nome, tipo, ordem, inicio, alvo, atual, unidade, feito, lista_id)
+    SELECT $1::uuid, $12::uuid, $4::text, $5::text, $13::int, $6::numeric,
+        $7::numeric, $8::numeric, $9::text, $10::boolean,
+        $11::uuid
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $2::text, 'meta_alvo', $3::text, id, $14::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarMetaAlvoParams struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	Nome         string
+	Tipo         string
+	Inicio       pgtype.Numeric
+	Alvo         pgtype.Numeric
+	Atual        pgtype.Numeric
+	Unidade      pgtype.Text
+	Feito        pgtype.Bool
+	ListaID      pgtype.UUID
+	MetaID       pgtype.UUID
+	Ordem        int32
+	ImportacaoID pgtype.UUID
+}
+
+type ImportarMetaAlvoRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// O alvo atualizado troca a forma inteira (o tipo pode ter mudado no ClickUp); forma errada para o tipo falha no
+// metas_alvos_forma_check (23514).
+func (q *Queries) ImportarMetaAlvo(ctx context.Context, arg ImportarMetaAlvoParams) (ImportarMetaAlvoRow, error) {
+	row := q.db.QueryRow(ctx, importarMetaAlvo,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.Nome,
+		arg.Tipo,
+		arg.Inicio,
+		arg.Alvo,
+		arg.Atual,
+		arg.Unidade,
+		arg.Feito,
+		arg.ListaID,
+		arg.MetaID,
+		arg.Ordem,
+		arg.ImportacaoID,
+	)
+	var i ImportarMetaAlvoRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarMetaPasta = `-- name: ImportarMetaPasta :one
+
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'meta_pasta'
+      AND id_externo = $3::text
+), atualizado AS (
+    UPDATE metas_pastas SET nome = $4::text
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO metas_pastas (tenant_id, nome, ordem)
+    SELECT $1::uuid, $4::text, $5::int
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $2::text, 'meta_pasta', $3::text, id, $6::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarMetaPastaParams struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	Nome         string
+	Ordem        int32
+	ImportacaoID pgtype.UUID
+}
+
+type ImportarMetaPastaRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// Importação das metas do ClickUp (fase metas): upsert pelo mapa, como as Importar* da 055-K. Os donos entram pela
+// TrocarDonosMeta e as tarefas escolhidas pela TrocarTarefasDoAlvo.
+func (q *Queries) ImportarMetaPasta(ctx context.Context, arg ImportarMetaPastaParams) (ImportarMetaPastaRow, error) {
+	row := q.db.QueryRow(ctx, importarMetaPasta,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.Nome,
+		arg.Ordem,
+		arg.ImportacaoID,
+	)
+	var i ImportarMetaPastaRow
 	err := row.Scan(&i.ID, &i.Criado)
 	return i, err
 }
@@ -6535,6 +7521,121 @@ func (q *Queries) ListarListasDosEspacos(ctx context.Context, arg ListarListasDo
 	return items, nil
 }
 
+const listarMetas = `-- name: ListarMetas :many
+SELECT m.tenant_id, m.id, m.numero, m.pasta_id, m.nome, m.descricao, m.cor, m.prazo, m.privada, m.criado_por, m.chave_idempotencia, m.criado_em, m.atualizado_em, m.arquivada_em,
+       (m.criado_por = $1::uuid
+        OR EXISTS (SELECT 1 FROM metas_donos d
+                   WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))::boolean
+           AS do_usuario
+FROM metas m
+WHERE m.tenant_id = $2
+  AND ($3::uuid IS NULL OR m.pasta_id = $3)
+  AND (NOT $4::boolean OR m.pasta_id IS NULL)
+  AND ($5::boolean IS NULL OR (m.arquivada_em IS NOT NULL) = $5)
+  AND (NOT m.privada OR $6::boolean OR m.criado_por = $1::uuid
+       OR EXISTS (SELECT 1 FROM metas_donos d
+                  WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))
+ORDER BY m.numero DESC
+LIMIT $7
+`
+
+type ListarMetasParams struct {
+	UsuarioID       pgtype.UUID
+	TenantID        pgtype.UUID
+	PastaID         pgtype.UUID
+	SemPasta        bool
+	Arquivadas      pgtype.Bool
+	VeMetasPrivadas bool
+	Limite          int32
+}
+
+type ListarMetasRow struct {
+	Meta      Meta
+	DoUsuario bool
+}
+
+// Filtro por pasta (nula = todas; sem_pasta = só as sem pasta) e por arquivada (nulo = todas; true só as arquivadas;
+// false só as ativas). Os alvos vêm da AlvosDasMetas e os donos da DonosDasMetas, com os ids desta página.
+func (q *Queries) ListarMetas(ctx context.Context, arg ListarMetasParams) ([]ListarMetasRow, error) {
+	rows, err := q.db.Query(ctx, listarMetas,
+		arg.UsuarioID,
+		arg.TenantID,
+		arg.PastaID,
+		arg.SemPasta,
+		arg.Arquivadas,
+		arg.VeMetasPrivadas,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarMetasRow
+	for rows.Next() {
+		var i ListarMetasRow
+		if err := rows.Scan(
+			&i.Meta.TenantID,
+			&i.Meta.ID,
+			&i.Meta.Numero,
+			&i.Meta.PastaID,
+			&i.Meta.Nome,
+			&i.Meta.Descricao,
+			&i.Meta.Cor,
+			&i.Meta.Prazo,
+			&i.Meta.Privada,
+			&i.Meta.CriadoPor,
+			&i.Meta.ChaveIdempotencia,
+			&i.Meta.CriadoEm,
+			&i.Meta.AtualizadoEm,
+			&i.Meta.ArquivadaEm,
+			&i.DoUsuario,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarMetasPastas = `-- name: ListarMetasPastas :many
+SELECT tenant_id, id, nome, ordem, chave_idempotencia, criado_em FROM metas_pastas WHERE tenant_id = $1 ORDER BY ordem, criado_em, id LIMIT $2
+`
+
+type ListarMetasPastasParams struct {
+	TenantID pgtype.UUID
+	Limite   int32
+}
+
+func (q *Queries) ListarMetasPastas(ctx context.Context, arg ListarMetasPastasParams) ([]MetasPasta, error) {
+	rows, err := q.db.Query(ctx, listarMetasPastas, arg.TenantID, arg.Limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MetasPasta
+	for rows.Next() {
+		var i MetasPasta
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Nome,
+			&i.Ordem,
+			&i.ChaveIdempotencia,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarModelosStatus = `-- name: ListarModelosStatus :many
 SELECT m.id AS modelo_id, m.nome AS modelo_nome, m.de_fabrica, s.id, s.nome, s.cor, s.grupo, s.ordem,
        s.limite_andamento
@@ -7309,6 +8410,51 @@ func (q *Queries) MarcarEscalada(ctx context.Context, hoje pgtype.Date) ([]Marca
 	return items, nil
 }
 
+const metaPastaPorChave = `-- name: MetaPastaPorChave :one
+SELECT tenant_id, id, nome, ordem, chave_idempotencia, criado_em FROM metas_pastas WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type MetaPastaPorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+func (q *Queries) MetaPastaPorChave(ctx context.Context, arg MetaPastaPorChaveParams) (MetasPasta, error) {
+	row := q.db.QueryRow(ctx, metaPastaPorChave, arg.TenantID, arg.Chave)
+	var i MetasPasta
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Nome,
+		&i.Ordem,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const metaPorChave = `-- name: MetaPorChave :one
+SELECT id, criado_por FROM metas WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type MetaPorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+type MetaPorChaveRow struct {
+	ID        pgtype.UUID
+	CriadoPor pgtype.UUID
+}
+
+// criado_por para o Go não devolver a meta criada por outra pessoa com a mesma chave.
+func (q *Queries) MetaPorChave(ctx context.Context, arg MetaPorChaveParams) (MetaPorChaveRow, error) {
+	row := q.db.QueryRow(ctx, metaPorChave, arg.TenantID, arg.Chave)
+	var i MetaPorChaveRow
+	err := row.Scan(&i.ID, &i.CriadoPor)
+	return i, err
+}
+
 const modeloPorChave = `-- name: ModeloPorChave :one
 SELECT id, nome FROM modelos_status WHERE tenant_id = $1 AND chave_idempotencia = $2
 `
@@ -7716,6 +8862,74 @@ func (q *Queries) ProfundidadeTarefa(ctx context.Context, arg ProfundidadeTarefa
 	return column_1, err
 }
 
+const progressoDosAlvosTarefas = `-- name: ProgressoDosAlvosTarefas :many
+WITH escopo AS (
+    SELECT a.id AS alvo_id, t.status, t.lista_id
+    FROM metas_alvos a
+    JOIN tarefas t ON t.tenant_id = a.tenant_id AND t.lista_id = a.lista_id
+    WHERE a.tenant_id = $2::uuid AND a.id = ANY($4::uuid[]) AND a.tipo = 'tarefas'
+      AND t.arquivada_em IS NULL
+    UNION ALL
+    SELECT a.id, t.status, t.lista_id
+    FROM metas_alvos a
+    JOIN metas_alvos_tarefas x ON x.tenant_id = a.tenant_id AND x.alvo_id = a.id
+    JOIN tarefas t ON t.tenant_id = x.tenant_id AND t.id = x.tarefa_id
+    WHERE a.tenant_id = $2::uuid AND a.id = ANY($4::uuid[]) AND a.tipo = 'tarefas'
+      AND a.lista_id IS NULL AND t.arquivada_em IS NULL
+)
+SELECT s.alvo_id::uuid AS alvo_id, count(*) AS total, count(*) FILTER (WHERE s.status = 'concluida') AS concluidas
+FROM escopo s
+WHERE s.lista_id IS NULL OR $1::boolean
+   OR NOT EXISTS (SELECT 1 FROM listas l
+                  JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                  WHERE l.tenant_id = $2::uuid AND l.id = s.lista_id AND e.privado
+                    AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                    WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                      AND m.usuario_id = $3::uuid))
+GROUP BY s.alvo_id
+`
+
+type ProgressoDosAlvosTarefasParams struct {
+	VeEspacosPrivados bool
+	TenantID          pgtype.UUID
+	UsuarioID         pgtype.UUID
+	AlvoIds           []pgtype.UUID
+}
+
+type ProgressoDosAlvosTarefasRow struct {
+	AlvoID     pgtype.UUID
+	Total      int64
+	Concluidas int64
+}
+
+// Concluídas e total de cada alvo Tarefas dado: as da lista (lista_id) ou as escolhidas, sem as arquivadas e só as que
+// a pessoa vê (a regra de espaço privado da ListarTarefas; @ve_espacos_privados é o admin e o gestor, no Go). O alvo
+// sem nenhuma tarefa visível não volta (0 de 0).
+func (q *Queries) ProgressoDosAlvosTarefas(ctx context.Context, arg ProgressoDosAlvosTarefasParams) ([]ProgressoDosAlvosTarefasRow, error) {
+	rows, err := q.db.Query(ctx, progressoDosAlvosTarefas,
+		arg.VeEspacosPrivados,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.AlvoIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProgressoDosAlvosTarefasRow
+	for rows.Next() {
+		var i ProgressoDosAlvosTarefasRow
+		if err := rows.Scan(&i.AlvoID, &i.Total, &i.Concluidas); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const promoverProximaSprint = `-- name: PromoverProximaSprint :one
 UPDATE listas l SET
     sprint_estado       = 'atual',
@@ -7764,6 +8978,41 @@ func (q *Queries) PromoverProximaSprint(ctx context.Context, arg PromoverProxima
 		&i.Fim,
 	)
 	return i, err
+}
+
+const proximaOrdemAlvo = `-- name: ProximaOrdemAlvo :one
+SELECT coalesce(max(ordem) + 1, 0)::int AS ordem, count(*)::int AS total
+FROM metas_alvos WHERE tenant_id = $1 AND meta_id = $2
+`
+
+type ProximaOrdemAlvoParams struct {
+	TenantID pgtype.UUID
+	MetaID   pgtype.UUID
+}
+
+type ProximaOrdemAlvoRow struct {
+	Ordem int32
+	Total int32
+}
+
+// A ordem para criar no fim (0 sem nenhum) e quantos a meta já tem.
+func (q *Queries) ProximaOrdemAlvo(ctx context.Context, arg ProximaOrdemAlvoParams) (ProximaOrdemAlvoRow, error) {
+	row := q.db.QueryRow(ctx, proximaOrdemAlvo, arg.TenantID, arg.MetaID)
+	var i ProximaOrdemAlvoRow
+	err := row.Scan(&i.Ordem, &i.Total)
+	return i, err
+}
+
+const proximaOrdemMetaPasta = `-- name: ProximaOrdemMetaPasta :one
+SELECT coalesce(max(ordem) + 1, 0)::int AS ordem FROM metas_pastas WHERE tenant_id = $1
+`
+
+// A ordem para criar no fim (0 sem nenhuma).
+func (q *Queries) ProximaOrdemMetaPasta(ctx context.Context, tenantID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, proximaOrdemMetaPasta, tenantID)
+	var ordem int32
+	err := row.Scan(&ordem)
+	return ordem, err
 }
 
 const proximaReuniao = `-- name: ProximaReuniao :one
@@ -9020,6 +10269,42 @@ func (q *Queries) TarefasDoPainel(ctx context.Context, arg TarefasDoPainelParams
 	return items, nil
 }
 
+const tarefasDosAlvos = `-- name: TarefasDosAlvos :many
+SELECT alvo_id, tarefa_id FROM metas_alvos_tarefas
+WHERE tenant_id = $1 AND alvo_id = ANY($2::uuid[])
+ORDER BY alvo_id, criado_em, tarefa_id
+`
+
+type TarefasDosAlvosParams struct {
+	TenantID pgtype.UUID
+	AlvoIds  []pgtype.UUID
+}
+
+type TarefasDosAlvosRow struct {
+	AlvoID   pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+func (q *Queries) TarefasDosAlvos(ctx context.Context, arg TarefasDosAlvosParams) ([]TarefasDosAlvosRow, error) {
+	rows, err := q.db.Query(ctx, tarefasDosAlvos, arg.TenantID, arg.AlvoIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasDosAlvosRow
+	for rows.Next() {
+		var i TarefasDosAlvosRow
+		if err := rows.Scan(&i.AlvoID, &i.TarefaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const temSubtarefaAberta = `-- name: TemSubtarefaAberta :one
 SELECT EXISTS (SELECT 1 FROM tarefas
                WHERE tenant_id = $1 AND tarefa_pai_id = $2 AND status <> 'concluida')::boolean
@@ -9346,6 +10631,23 @@ func (q *Queries) TravarLugarTarefa(ctx context.Context, arg TravarLugarTarefaPa
 	return i, err
 }
 
+const travarMeta = `-- name: TravarMeta :one
+SELECT id FROM metas WHERE tenant_id = $1 AND id = $2 FOR UPDATE
+`
+
+type TravarMetaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Na transação de criar o alvo: o limite de alvos por meta conta com a meta travada.
+func (q *Queries) TravarMeta(ctx context.Context, arg TravarMetaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, travarMeta, arg.TenantID, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const travarPrevisaoSprint = `-- name: TravarPrevisaoSprint :one
 UPDATE listas l SET
     previsao_travada    = (SELECT coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END), 0)
@@ -9471,6 +10773,28 @@ func (q *Queries) TravarTarefa(ctx context.Context, arg TravarTarefaParams) (Tar
 		&i.ArquivadaEm,
 	)
 	return i, err
+}
+
+const trocarDonosMeta = `-- name: TrocarDonosMeta :exec
+WITH fora AS (
+    DELETE FROM metas_donos
+    WHERE tenant_id = $1 AND meta_id = $2 AND usuario_id <> ALL($3::uuid[])
+)
+INSERT INTO metas_donos (tenant_id, meta_id, usuario_id)
+SELECT $1, $2, u FROM unnest($3::uuid[]) AS u
+ON CONFLICT DO NOTHING
+`
+
+type TrocarDonosMetaParams struct {
+	TenantID   pgtype.UUID
+	MetaID     pgtype.UUID
+	UsuarioIds []pgtype.UUID
+}
+
+// Os donos passam a ser exatamente os dados.
+func (q *Queries) TrocarDonosMeta(ctx context.Context, arg TrocarDonosMetaParams) error {
+	_, err := q.db.Exec(ctx, trocarDonosMeta, arg.TenantID, arg.MetaID, arg.UsuarioIds)
+	return err
 }
 
 const trocarEstimativas = `-- name: TrocarEstimativas :execrows
@@ -9659,6 +10983,31 @@ type TrocarTagsTarefaParams struct {
 
 func (q *Queries) TrocarTagsTarefa(ctx context.Context, arg TrocarTagsTarefaParams) error {
 	_, err := q.db.Exec(ctx, trocarTagsTarefa, arg.TenantID, arg.TarefaID, arg.TagIds)
+	return err
+}
+
+const trocarTarefasDoAlvo = `-- name: TrocarTarefasDoAlvo :exec
+WITH fora AS (
+    DELETE FROM metas_alvos_tarefas x
+    WHERE x.tenant_id = $1::uuid AND x.alvo_id = $2::uuid AND x.tarefa_id <> ALL($3::uuid[])
+)
+INSERT INTO metas_alvos_tarefas (tenant_id, alvo_id, tarefa_id)
+SELECT $1::uuid, $2::uuid, t FROM unnest($3::uuid[]) AS t
+WHERE EXISTS (SELECT 1 FROM metas_alvos a
+              WHERE a.tenant_id = $1::uuid AND a.id = $2::uuid AND a.tipo = 'tarefas' AND a.lista_id IS NULL)
+ON CONFLICT DO NOTHING
+`
+
+type TrocarTarefasDoAlvoParams struct {
+	TenantID  pgtype.UUID
+	AlvoID    pgtype.UUID
+	TarefaIds []pgtype.UUID
+}
+
+// As escolhidas passam a ser exatamente as dadas, só no alvo Tarefas sem lista (nos outros não grava nada; o Go
+// confere a forma antes, pela BuscarAlvo).
+func (q *Queries) TrocarTarefasDoAlvo(ctx context.Context, arg TrocarTarefasDoAlvoParams) error {
+	_, err := q.db.Exec(ctx, trocarTarefasDoAlvo, arg.TenantID, arg.AlvoID, arg.TarefaIds)
 	return err
 }
 

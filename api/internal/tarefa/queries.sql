@@ -2574,3 +2574,369 @@ WHERE tenant_id = @tenant_id AND id = @lista_id AND sprint_numero IS NOT NULL;
 -- O número do aviso sprint_fechou: as abertas (não concluídas, não arquivadas) da sprint.
 SELECT count(*) FROM tarefas
 WHERE tenant_id = @tenant_id AND lista_id = @lista_id AND status <> 'concluida' AND arquivada_em IS NULL;
+
+-- Spec 055-H (ClickNM, metas; 0144). Meta privada: só os donos, quem criou e quem vê todas (admin, decidido no Go em
+-- @ve_metas_privadas); fora disso volta como se não existisse (404). do_usuario = dono ou quem criou, para o Go decidir
+-- quem edita (com o gestor e o admin). Pessoa, pasta, lista ou tarefa de outro tenant falha na FK composta (23503).
+
+-- name: CriarMetaPasta :one
+-- Sem linha: a Idempotency-Key já criou uma (MetaPastaPorChave).
+INSERT INTO metas_pastas (tenant_id, nome, ordem, chave_idempotencia)
+VALUES (@tenant_id, @nome, @ordem, sqlc.narg(chave))
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING *;
+
+-- name: MetaPastaPorChave :one
+SELECT * FROM metas_pastas WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave;
+
+-- name: ProximaOrdemMetaPasta :one
+-- A ordem para criar no fim (0 sem nenhuma).
+SELECT coalesce(max(ordem) + 1, 0)::int AS ordem FROM metas_pastas WHERE tenant_id = @tenant_id;
+
+-- name: ListarMetasPastas :many
+SELECT * FROM metas_pastas WHERE tenant_id = @tenant_id ORDER BY ordem, criado_em, id LIMIT @limite;
+
+-- name: BuscarMetaPasta :one
+SELECT * FROM metas_pastas WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: EditarMetaPasta :one
+UPDATE metas_pastas SET nome = coalesce(sqlc.narg(nome), nome), ordem = coalesce(sqlc.narg(ordem), ordem)
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING *;
+
+-- name: ApagarMetaPasta :execrows
+-- As metas da pasta ficam sem pasta (ON DELETE SET NULL).
+DELETE FROM metas_pastas WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: CriarMeta :one
+-- O número sai do metas_contador (upsert com trava na linha do tenant, decisão 003), no mesmo comando da meta: a que
+-- falha desfaz o incremento. A chave repetida não gasta número; sem linha = a Idempotency-Key já criou uma
+-- (MetaPorChave). Duas com a mesma chave ao mesmo tempo podem pular um número (uma só entra).
+WITH numero AS (
+    INSERT INTO metas_contador (tenant_id, ultimo)
+    SELECT @tenant_id::uuid, 1
+    WHERE sqlc.narg(chave)::uuid IS NULL
+       OR NOT EXISTS (SELECT 1 FROM metas m
+                      WHERE m.tenant_id = @tenant_id::uuid AND m.chave_idempotencia = sqlc.narg(chave))
+    ON CONFLICT (tenant_id) DO UPDATE SET ultimo = metas_contador.ultimo + 1
+    RETURNING ultimo
+)
+INSERT INTO metas (tenant_id, numero, pasta_id, nome, descricao, cor, prazo, privada, criado_por, chave_idempotencia)
+SELECT @tenant_id::uuid, n.ultimo, sqlc.narg(pasta_id)::uuid, @nome::text, @descricao::text,
+    sqlc.narg(cor)::text, sqlc.narg(prazo)::date, @privada::boolean, sqlc.narg(criado_por)::uuid,
+    sqlc.narg(chave)::uuid
+FROM numero n
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING *;
+
+-- name: MetaPorChave :one
+-- criado_por para o Go não devolver a meta criada por outra pessoa com a mesma chave.
+SELECT id, criado_por FROM metas WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave;
+
+-- name: BuscarMeta :one
+SELECT sqlc.embed(m),
+       (m.criado_por = @usuario_id::uuid
+        OR EXISTS (SELECT 1 FROM metas_donos d
+                   WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = @usuario_id::uuid))::boolean
+           AS do_usuario
+FROM metas m
+WHERE m.tenant_id = @tenant_id AND m.id = @id
+  AND (NOT m.privada OR @ve_metas_privadas::boolean OR m.criado_por = @usuario_id::uuid
+       OR EXISTS (SELECT 1 FROM metas_donos d
+                  WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = @usuario_id::uuid));
+
+-- name: ListarMetas :many
+-- Filtro por pasta (nula = todas; sem_pasta = só as sem pasta) e por arquivada (nulo = todas; true só as arquivadas;
+-- false só as ativas). Os alvos vêm da AlvosDasMetas e os donos da DonosDasMetas, com os ids desta página.
+SELECT sqlc.embed(m),
+       (m.criado_por = @usuario_id::uuid
+        OR EXISTS (SELECT 1 FROM metas_donos d
+                   WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = @usuario_id::uuid))::boolean
+           AS do_usuario
+FROM metas m
+WHERE m.tenant_id = @tenant_id
+  AND (sqlc.narg(pasta_id)::uuid IS NULL OR m.pasta_id = sqlc.narg(pasta_id))
+  AND (NOT @sem_pasta::boolean OR m.pasta_id IS NULL)
+  AND (sqlc.narg(arquivadas)::boolean IS NULL OR (m.arquivada_em IS NOT NULL) = sqlc.narg(arquivadas))
+  AND (NOT m.privada OR @ve_metas_privadas::boolean OR m.criado_por = @usuario_id::uuid
+       OR EXISTS (SELECT 1 FROM metas_donos d
+                  WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = @usuario_id::uuid))
+ORDER BY m.numero DESC
+LIMIT @limite;
+
+-- name: EditarMeta :one
+-- Campo nulo = não muda; mudar_* grava o valor, mesmo nulo (cor, prazo e pasta). arquivar: true arquiva (mantém a data
+-- se já estava), false desarquiva, nulo não muda.
+UPDATE metas SET
+    nome          = coalesce(sqlc.narg(nome), nome),
+    descricao     = coalesce(sqlc.narg(descricao), descricao),
+    cor           = CASE WHEN @mudar_cor::boolean THEN sqlc.narg(cor) ELSE cor END,
+    privada       = coalesce(sqlc.narg(privada), privada),
+    prazo         = CASE WHEN @mudar_prazo::boolean THEN sqlc.narg(prazo) ELSE prazo END,
+    pasta_id      = CASE WHEN @mudar_pasta::boolean THEN sqlc.narg(pasta_id) ELSE pasta_id END,
+    arquivada_em  = CASE sqlc.narg(arquivar)::boolean WHEN true THEN coalesce(arquivada_em, now())
+                                                      WHEN false THEN NULL ELSE arquivada_em END,
+    atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING *;
+
+-- name: ApagarMeta :execrows
+-- Donos, alvos, tarefas escolhidas e histórico saem em cascata.
+DELETE FROM metas WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: TrocarDonosMeta :exec
+-- Os donos passam a ser exatamente os dados.
+WITH fora AS (
+    DELETE FROM metas_donos
+    WHERE tenant_id = @tenant_id AND meta_id = @meta_id AND usuario_id <> ALL(@usuario_ids::uuid[])
+)
+INSERT INTO metas_donos (tenant_id, meta_id, usuario_id)
+SELECT @tenant_id, @meta_id, u FROM unnest(@usuario_ids::uuid[]) AS u
+ON CONFLICT DO NOTHING;
+
+-- name: DonosDasMetas :many
+SELECT d.meta_id, d.usuario_id, u.nome
+FROM metas_donos d
+JOIN usuarios u ON u.tenant_id = d.tenant_id AND u.id = d.usuario_id
+WHERE d.tenant_id = @tenant_id AND d.meta_id = ANY(@meta_ids::uuid[])
+ORDER BY d.meta_id, d.criado_em, d.usuario_id;
+
+-- name: CriarAlvo :one
+-- Os padrões por tipo: início nulo é 0 e atual nulo começa no início (número e moeda), a moeda sem unidade é BRL e o
+-- sim/não nasce não feito. Forma errada para o tipo falha no metas_alvos_forma_check (23514). Sem linha: a Idempotency-Key já criou
+-- um (AlvoPorChave).
+INSERT INTO metas_alvos (tenant_id, meta_id, nome, tipo, ordem, inicio, alvo, atual, unidade, feito, lista_id,
+                         chave_idempotencia)
+VALUES (@tenant_id, @meta_id, @nome, @tipo, @ordem,
+        CASE WHEN @tipo IN ('numero', 'moeda') THEN coalesce(sqlc.narg(inicio)::numeric, 0) END, sqlc.narg(alvo),
+        CASE WHEN @tipo IN ('numero', 'moeda')
+             THEN coalesce(sqlc.narg(atual)::numeric, sqlc.narg(inicio)::numeric, 0) END,
+        coalesce(sqlc.narg(unidade)::text, CASE WHEN @tipo = 'moeda' THEN 'BRL' END),
+        coalesce(sqlc.narg(feito)::boolean, CASE WHEN @tipo = 'sim_nao' THEN false END),
+        sqlc.narg(lista_id), sqlc.narg(chave))
+ON CONFLICT (tenant_id, meta_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING *;
+
+-- name: AlvoPorChave :one
+SELECT * FROM metas_alvos WHERE tenant_id = @tenant_id AND meta_id = @meta_id AND chave_idempotencia = @chave;
+
+-- name: TravarMeta :one
+-- Na transação de criar o alvo: o limite de alvos por meta conta com a meta travada.
+SELECT id FROM metas WHERE tenant_id = @tenant_id AND id = @id FOR UPDATE;
+
+-- name: ProximaOrdemAlvo :one
+-- A ordem para criar no fim (0 sem nenhum) e quantos a meta já tem.
+SELECT coalesce(max(ordem) + 1, 0)::int AS ordem, count(*)::int AS total
+FROM metas_alvos WHERE tenant_id = @tenant_id AND meta_id = @meta_id;
+
+-- name: BuscarAlvo :one
+-- O alvo com a regra da meta privada; do_usuario é o da meta.
+SELECT sqlc.embed(a),
+       (m.criado_por = @usuario_id::uuid
+        OR EXISTS (SELECT 1 FROM metas_donos d
+                   WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = @usuario_id::uuid))::boolean
+           AS do_usuario
+FROM metas_alvos a
+JOIN metas m ON m.tenant_id = a.tenant_id AND m.id = a.meta_id
+WHERE a.tenant_id = @tenant_id AND a.id = @id
+  AND (NOT m.privada OR @ve_metas_privadas::boolean OR m.criado_por = @usuario_id::uuid
+       OR EXISTS (SELECT 1 FROM metas_donos d
+                  WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = @usuario_id::uuid));
+
+-- name: AlvosDasMetas :many
+-- Os ids vêm da ListarMetas ou da BuscarMeta, que já aplicaram a regra da meta privada.
+SELECT * FROM metas_alvos
+WHERE tenant_id = @tenant_id AND meta_id = ANY(@meta_ids::uuid[])
+ORDER BY meta_id, ordem, id;
+
+-- name: EditarAlvo :one
+-- Campo nulo = não muda; o tipo não muda. mudar_lista grava lista_id (nula = as tarefas escolhidas) e, com lista,
+-- tira as escolhidas no mesmo comando. Forma errada para o tipo falha no metas_alvos_forma_check (23514).
+WITH limpa AS (
+    DELETE FROM metas_alvos_tarefas x
+    WHERE x.tenant_id = @tenant_id::uuid AND x.alvo_id = @id::uuid AND @mudar_lista::boolean
+      AND sqlc.narg(lista_id)::uuid IS NOT NULL
+)
+UPDATE metas_alvos SET
+    nome          = coalesce(sqlc.narg(nome), nome),
+    ordem         = coalesce(sqlc.narg(ordem), ordem),
+    inicio        = coalesce(sqlc.narg(inicio), inicio),
+    alvo          = coalesce(sqlc.narg(alvo), alvo),
+    unidade       = coalesce(sqlc.narg(unidade), unidade),
+    lista_id      = CASE WHEN @mudar_lista::boolean THEN sqlc.narg(lista_id) ELSE lista_id END,
+    atualizado_em = now()
+WHERE metas_alvos.tenant_id = @tenant_id::uuid AND metas_alvos.id = @id::uuid
+RETURNING *;
+
+-- name: ApagarAlvo :execrows
+DELETE FROM metas_alvos WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: TrocarTarefasDoAlvo :exec
+-- As escolhidas passam a ser exatamente as dadas, só no alvo Tarefas sem lista (nos outros não grava nada; o Go
+-- confere a forma antes, pela BuscarAlvo).
+WITH fora AS (
+    DELETE FROM metas_alvos_tarefas x
+    WHERE x.tenant_id = @tenant_id::uuid AND x.alvo_id = @alvo_id::uuid AND x.tarefa_id <> ALL(@tarefa_ids::uuid[])
+)
+INSERT INTO metas_alvos_tarefas (tenant_id, alvo_id, tarefa_id)
+SELECT @tenant_id::uuid, @alvo_id::uuid, t FROM unnest(@tarefa_ids::uuid[]) AS t
+WHERE EXISTS (SELECT 1 FROM metas_alvos a
+              WHERE a.tenant_id = @tenant_id::uuid AND a.id = @alvo_id::uuid AND a.tipo = 'tarefas' AND a.lista_id IS NULL)
+ON CONFLICT DO NOTHING;
+
+-- name: TarefasDosAlvos :many
+SELECT alvo_id, tarefa_id FROM metas_alvos_tarefas
+WHERE tenant_id = @tenant_id AND alvo_id = ANY(@alvo_ids::uuid[])
+ORDER BY alvo_id, criado_em, tarefa_id;
+
+-- name: AtualizarAlvo :one
+-- POST /metas/alvos/{id}/atualizar: grava atual (número e moeda) ou feito (sim/não) e o histórico no mesmo comando.
+-- Sem linha: o valor não é o do tipo (o Go devolve 422) ou a Idempotency-Key já gravou (AtualizacaoPorChave).
+WITH alvo AS (
+    UPDATE metas_alvos SET atual = sqlc.narg(atual)::numeric, feito = sqlc.narg(feito)::boolean, atualizado_em = now()
+    WHERE tenant_id = @tenant_id::uuid AND id = @alvo_id::uuid
+      AND ((tipo IN ('numero', 'moeda') AND sqlc.narg(atual)::numeric IS NOT NULL AND sqlc.narg(feito)::boolean IS NULL)
+           OR (tipo = 'sim_nao' AND sqlc.narg(feito)::boolean IS NOT NULL AND sqlc.narg(atual)::numeric IS NULL))
+      AND (sqlc.narg(chave)::uuid IS NULL
+           OR NOT EXISTS (SELECT 1 FROM metas_alvos_historico h
+                          WHERE h.tenant_id = @tenant_id::uuid AND h.alvo_id = @alvo_id::uuid
+                            AND h.chave_idempotencia = sqlc.narg(chave)::uuid))
+    RETURNING id, atual, feito
+)
+INSERT INTO metas_alvos_historico (tenant_id, alvo_id, atual, feito, nota, usuario_id, chave_idempotencia)
+SELECT @tenant_id::uuid, a.id, a.atual, a.feito, sqlc.narg(nota)::text, sqlc.narg(usuario_id)::uuid,
+    sqlc.narg(chave)::uuid
+FROM alvo a
+ON CONFLICT (tenant_id, alvo_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING *;
+
+-- name: AtualizacaoPorChave :one
+SELECT * FROM metas_alvos_historico WHERE tenant_id = @tenant_id AND alvo_id = @alvo_id AND chave_idempotencia = @chave;
+
+-- name: HistoricoDosAlvos :many
+-- As @por_alvo mais recentes de cada alvo dado, da mais nova para a mais antiga; usuario_nome nulo = a pessoa saiu.
+SELECT h.id, h.alvo_id, h.atual, h.feito, h.nota, h.usuario_id, h.criado_em, u.nome AS usuario_nome
+FROM (SELECT x.*, row_number() OVER (PARTITION BY x.alvo_id ORDER BY x.criado_em DESC, x.id DESC) AS n
+      FROM metas_alvos_historico x
+      WHERE x.tenant_id = @tenant_id AND x.alvo_id = ANY(@alvo_ids::uuid[])) h
+LEFT JOIN usuarios u ON u.tenant_id = h.tenant_id AND u.id = h.usuario_id
+WHERE h.n <= @por_alvo::int
+ORDER BY h.alvo_id, h.criado_em DESC, h.id DESC;
+
+-- name: ProgressoDosAlvosTarefas :many
+-- Concluídas e total de cada alvo Tarefas dado: as da lista (lista_id) ou as escolhidas, sem as arquivadas e só as que
+-- a pessoa vê (a regra de espaço privado da ListarTarefas; @ve_espacos_privados é o admin e o gestor, no Go). O alvo
+-- sem nenhuma tarefa visível não volta (0 de 0).
+WITH escopo AS (
+    SELECT a.id AS alvo_id, t.status, t.lista_id
+    FROM metas_alvos a
+    JOIN tarefas t ON t.tenant_id = a.tenant_id AND t.lista_id = a.lista_id
+    WHERE a.tenant_id = @tenant_id::uuid AND a.id = ANY(@alvo_ids::uuid[]) AND a.tipo = 'tarefas'
+      AND t.arquivada_em IS NULL
+    UNION ALL
+    SELECT a.id, t.status, t.lista_id
+    FROM metas_alvos a
+    JOIN metas_alvos_tarefas x ON x.tenant_id = a.tenant_id AND x.alvo_id = a.id
+    JOIN tarefas t ON t.tenant_id = x.tenant_id AND t.id = x.tarefa_id
+    WHERE a.tenant_id = @tenant_id::uuid AND a.id = ANY(@alvo_ids::uuid[]) AND a.tipo = 'tarefas'
+      AND a.lista_id IS NULL AND t.arquivada_em IS NULL
+)
+SELECT s.alvo_id::uuid AS alvo_id, count(*) AS total, count(*) FILTER (WHERE s.status = 'concluida') AS concluidas
+FROM escopo s
+WHERE s.lista_id IS NULL OR @ve_espacos_privados::boolean
+   OR NOT EXISTS (SELECT 1 FROM listas l
+                  JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                  WHERE l.tenant_id = @tenant_id::uuid AND l.id = s.lista_id AND e.privado
+                    AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                    WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                      AND m.usuario_id = @usuario_id::uuid))
+GROUP BY s.alvo_id;
+
+-- Importação das metas do ClickUp (fase metas): upsert pelo mapa, como as Importar* da 055-K. Os donos entram pela
+-- TrocarDonosMeta e as tarefas escolhidas pela TrocarTarefasDoAlvo.
+
+-- name: ImportarMetaPasta :one
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'meta_pasta'
+      AND id_externo = @id_externo::text
+), atualizado AS (
+    UPDATE metas_pastas SET nome = @nome::text
+    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO metas_pastas (tenant_id, nome, ordem)
+    SELECT @tenant_id::uuid, @nome::text, @ordem::int
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT @tenant_id::uuid, @fonte::text, 'meta_pasta', @id_externo::text, id, @importacao_id::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha;
+
+-- name: ImportarMeta :one
+-- Só a nova gasta número do metas_contador; a atualizada mantém o seu.
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'meta' AND id_externo = @id_externo::text
+), atualizado AS (
+    UPDATE metas SET pasta_id = sqlc.narg(pasta_id)::uuid, nome = @nome::text, descricao = @descricao::text,
+        cor = sqlc.narg(cor)::text, prazo = sqlc.narg(prazo)::date, privada = @privada::boolean,
+        arquivada_em = CASE WHEN @arquivada::boolean THEN coalesce(arquivada_em, now()) END, atualizado_em = now()
+    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), numero AS (
+    INSERT INTO metas_contador (tenant_id, ultimo)
+    SELECT @tenant_id::uuid, 1
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    ON CONFLICT (tenant_id) DO UPDATE SET ultimo = metas_contador.ultimo + 1
+    RETURNING ultimo
+), novo AS (
+    INSERT INTO metas (tenant_id, numero, pasta_id, nome, descricao, cor, prazo, privada, criado_por, arquivada_em)
+    SELECT @tenant_id::uuid, n.ultimo, sqlc.narg(pasta_id)::uuid, @nome::text, @descricao::text, sqlc.narg(cor)::text,
+        sqlc.narg(prazo)::date, @privada::boolean, sqlc.narg(criado_por)::uuid, CASE WHEN @arquivada::boolean THEN now() END
+    FROM numero n
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT @tenant_id::uuid, @fonte::text, 'meta', @id_externo::text, id, @importacao_id::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha;
+
+-- name: ImportarMetaAlvo :one
+-- O alvo atualizado troca a forma inteira (o tipo pode ter mudado no ClickUp); forma errada para o tipo falha no
+-- metas_alvos_forma_check (23514).
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'meta_alvo' AND id_externo = @id_externo::text
+), atualizado AS (
+    UPDATE metas_alvos SET nome = @nome::text, tipo = @tipo::text, inicio = sqlc.narg(inicio)::numeric,
+        alvo = sqlc.narg(alvo)::numeric, atual = sqlc.narg(atual)::numeric, unidade = sqlc.narg(unidade)::text,
+        feito = sqlc.narg(feito)::boolean, lista_id = sqlc.narg(lista_id)::uuid, atualizado_em = now()
+    WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa) AND meta_id = @meta_id::uuid
+    RETURNING id
+), novo AS (
+    INSERT INTO metas_alvos (tenant_id, meta_id, nome, tipo, ordem, inicio, alvo, atual, unidade, feito, lista_id)
+    SELECT @tenant_id::uuid, @meta_id::uuid, @nome::text, @tipo::text, @ordem::int, sqlc.narg(inicio)::numeric,
+        sqlc.narg(alvo)::numeric, sqlc.narg(atual)::numeric, sqlc.narg(unidade)::text, sqlc.narg(feito)::boolean,
+        sqlc.narg(lista_id)::uuid
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT @tenant_id::uuid, @fonte::text, 'meta_alvo', @id_externo::text, id, @importacao_id::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha;
