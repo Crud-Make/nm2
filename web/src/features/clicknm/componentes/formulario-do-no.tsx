@@ -11,7 +11,7 @@ import { MembrosDoEspaco } from "./membros-do-espaco";
 
 type AcaoDeFormulario = Exclude<
   Acao,
-  { tipo: "status" | "tags" | "tipos" | "campos" | "campos-da-lista" }
+  { tipo: "status" | "tags" | "tipos" | "campos" | "campos-da-lista" | "importar" }
 >;
 
 const COR_PADRAO = "#6b7280";

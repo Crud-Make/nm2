@@ -12,6 +12,7 @@ import { CamposDaLista } from "./config-campos/campos-da-lista";
 import { GerenciadorDeCampos } from "./config-campos/gerenciador-de-campos";
 import { EditorDeStatus } from "./editor-de-status";
 import { FormularioDoNo } from "./formulario-do-no";
+import { ImportarDoClickUp } from "./importar/importar-do-clickup";
 import { PaginaDaLista } from "./pagina-da-lista";
 import { PainelDaTarefa } from "./painel/painel-da-tarefa";
 
@@ -130,6 +131,7 @@ function Configuracao(p: { acao: Acao; espacos: Espaco[]; aoFechar: () => void }
   if (acao.tipo === "status") return <EditorDeStatus no={acao.no} aoFechar={aoFechar} />;
   if (acao.tipo === "tags") return <CadastroDeTags espaco={acao.espaco} aoFechar={aoFechar} />;
   if (acao.tipo === "tipos") return <CadastroDeTipos aoFechar={aoFechar} />;
+  if (acao.tipo === "importar") return <ImportarDoClickUp aoFechar={aoFechar} />;
   if (acao.tipo === "campos")
     return <GerenciadorDeCampos espacos={p.espacos} aoFechar={aoFechar} />;
   if (acao.tipo === "campos-da-lista") {
