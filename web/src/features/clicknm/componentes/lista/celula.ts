@@ -2,6 +2,7 @@ import type { Campo } from "../../api/campos";
 import type { TarefaNaLista } from "../../api/tipos";
 import type { ColunaVisualizacao } from "../../api/visualizacoes";
 import { formatarData } from "../../datas";
+import { formatarDuracao } from "../../tempo";
 import { ROTULO_DA_PRIORIDADE, ROTULO_DO_TIPO } from "../../rotulos";
 import {
   comoData,
@@ -41,7 +42,7 @@ export const ROTULO_DA_COLUNA: Record<Exclude<CampoDaColuna, "campo">, string> =
   atualizadaEm: "Atualizada em",
 };
 
-// a TarefaNaLista não traz estimativa, pontos, criadaEm nem atualizadaEm: essas colunas ficariam sempre vazias
+// estimativa, pontos, criadaEm e atualizadaEm chegaram na TarefaNaLista com a 055-D2
 export const COLUNAS_FIXAS: readonly Exclude<CampoDaColuna, "campo">[] = [
   "status",
   "responsaveis",
@@ -50,9 +51,13 @@ export const COLUNAS_FIXAS: readonly Exclude<CampoDaColuna, "campo">[] = [
   "inicio",
   "tags",
   "tipo",
+  "estimativa",
+  "pontos",
   "subtarefas",
   "checklist",
   "lista",
+  "criadaEm",
+  "atualizadaEm",
 ];
 
 export function rotuloDaColuna(c: ColunaVisualizacao, campos: ReadonlyMap<string, Campo>) {
@@ -78,13 +83,13 @@ const FIXAS: Record<Exclude<CampoDaColuna, "campo">, (t: TarefaNaLista, n: Nomes
   inicio: (t) => formatarData(t.inicio, false),
   tags: (t) => juntar((t.tags ?? []).map((x) => x.nome)),
   tipo: textoDoTipo,
-  estimativa: () => "—",
-  pontos: () => "—",
+  estimativa: (t) => (t.estimativaMin === undefined ? "—" : formatarDuracao(t.estimativaMin * 60)),
+  pontos: (t) => (t.pontos === undefined ? "—" : t.pontos.toLocaleString("pt-BR")),
   subtarefas: (t) => contagem(t.subtarefas?.fechadas ?? 0, t.subtarefas?.total ?? 0),
   checklist: (t) => contagem(t.checklist?.feitos ?? 0, t.checklist?.total ?? 0),
   lista: (t, n) => n.listas.get(t.listaId ?? "") ?? "—",
-  criadaEm: () => "—",
-  atualizadaEm: () => "—",
+  criadaEm: (t) => formatarData(t.criadaEm, true),
+  atualizadaEm: (t) => formatarData(t.atualizadaEm, true),
 };
 
 // texto da célula da Lista (e do campo no cartão do Quadro), no formato brasileiro
