@@ -3219,6 +3219,36 @@ func (q *Queries) EhDescendente(ctx context.Context, arg EhDescendenteParams) (b
 	return column_1, err
 }
 
+const equipeComEmail = `-- name: EquipeComEmail :many
+SELECT id, email FROM usuarios WHERE tenant_id = $1 AND ativo
+`
+
+type EquipeComEmailRow struct {
+	ID    pgtype.UUID
+	Email string
+}
+
+// A equipe ativa do tenant, para casar as pessoas do ClickUp pelo e-mail (o CHECK da 0030 já guarda em minúsculas).
+func (q *Queries) EquipeComEmail(ctx context.Context, tenantID pgtype.UUID) ([]EquipeComEmailRow, error) {
+	rows, err := q.db.Query(ctx, equipeComEmail, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EquipeComEmailRow
+	for rows.Next() {
+		var i EquipeComEmailRow
+		if err := rows.Scan(&i.ID, &i.Email); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const espacoPorChave = `-- name: EspacoPorChave :one
 SELECT id FROM espacos WHERE tenant_id = $1 AND chave_idempotencia = $2
 `
@@ -6985,26 +7015,6 @@ type TrocarTagsTarefaParams struct {
 func (q *Queries) TrocarTagsTarefa(ctx context.Context, arg TrocarTagsTarefaParams) error {
 	_, err := q.db.Exec(ctx, trocarTagsTarefa, arg.TenantID, arg.TarefaID, arg.TagIds)
 	return err
-}
-
-const trocarTokenImportacao = `-- name: TrocarTokenImportacao :execrows
-UPDATE importacoes SET token_cifrado = $1, atualizada_em = now()
-WHERE tenant_id = $2 AND id = $3
-`
-
-type TrocarTokenImportacaoParams struct {
-	TokenCifrado []byte
-	TenantID     pgtype.UUID
-	ID           pgtype.UUID
-}
-
-// O token novo do Retomar; 0 = não existe neste tenant.
-func (q *Queries) TrocarTokenImportacao(ctx context.Context, arg TrocarTokenImportacaoParams) (int64, error) {
-	result, err := q.db.Exec(ctx, trocarTokenImportacao, arg.TokenCifrado, arg.TenantID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const ultimaOrdemChecklist = `-- name: UltimaOrdemChecklist :one
