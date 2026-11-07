@@ -77,6 +77,15 @@ type ConfigVisualizacao struct {
 	Cartao            *CartaoVisualizacao      `json:"cartao,omitempty"`
 	FiltroGlobal      *FiltrosVisualizacao     `json:"filtroGlobal,omitempty"`
 	Cards             []CardPainel             `json:"cards,omitempty"`
+	Datas             *DatasVisualizacao       `json:"datas,omitempty"`
+	Escala            string                   `json:"escala,omitempty"`
+	Calculos          map[string]string        `json:"calculos,omitempty"`
+}
+
+// DatasVisualizacao são os campos de data do Calendário e do Gantt (055-D2): hoje fixos em inicio e prazo.
+type DatasVisualizacao struct {
+	Inicio string `json:"inicio,omitempty"`
+	Fim    string `json:"fim,omitempty"`
 }
 
 const tituloConfigInvalida = "Configuração da visualização inválida"
@@ -145,6 +154,9 @@ func validarConfig(ctx context.Context, q *db.Queries, quem sessao.Identidade, d
 		return cfg, err
 	}
 	if err := c.filtrarEm("filtroGlobal", cfg.FiltroGlobal); err != nil {
+		return cfg, err
+	}
+	if err := conferirD2(cfg); err != nil {
 		return cfg, err
 	}
 	return cfg, c.cards(cfg.Cards)
