@@ -26,11 +26,11 @@ type idsImportados struct {
 type converterValor func(c clickup.Campo, ids idsImportados) (any, bool)
 
 var conversoresClickUp = map[string]converterValor{
-	"short_text": textoDoValor, "text": textoDoValor, "email": textoDoValor, "url": textoDoValor,
-	"phone": telefoneDoValor, "number": numeroDoValor, "currency": moedaDoValor, "date": dataDoValor,
+	"short_text": textoImportado, "text": textoImportado, "email": textoImportado, "url": textoImportado,
+	"phone": telefoneDoValor, "number": numeroImportado, "currency": moedaDoValor, "date": dataImportada,
 	"drop_down": opcaoDoValor, "labels": etiquetasDoValor, "checkbox": caixaDoValor, "users": pessoasDoValor,
 	"attachment": anexosDoValor, "emoji": avaliacaoDoValor, "manual_progress": progressoDoValor,
-	"location": localDoValor, "tasks": tarefasDoValor, "formula": textoDoValor,
+	"location": localDoValor, "tasks": tarefasDoValor, "formula": textoImportado,
 }
 
 // valorDoClickUp devolve o JSON a conferir; nil com ok = nada a gravar (vazio, ou referências que não vieram).
@@ -59,8 +59,8 @@ func numeroDe(bruto []byte) (float64, bool) {
 	return float64(n), true
 }
 
-// textoDoValor aceita texto ou número (a fórmula que virou texto guarda o último valor).
-func textoDoValor(c clickup.Campo, _ idsImportados) (any, bool) {
+// textoImportado aceita texto ou número (a fórmula que virou texto guarda o último valor).
+func textoImportado(c clickup.Campo, _ idsImportados) (any, bool) {
 	var s string
 	if json.Unmarshal(c.Valor, &s) == nil {
 		return strings.TrimSpace(s), true
@@ -78,7 +78,7 @@ func telefoneDoValor(c clickup.Campo, _ idsImportados) (any, bool) {
 	return strings.NewReplacer(" ", "", "-", "", "(", "", ")", "", ".", "").Replace(s), true
 }
 
-func numeroDoValor(c clickup.Campo, _ idsImportados) (any, bool) {
+func numeroImportado(c clickup.Campo, _ idsImportados) (any, bool) {
 	return numeroDe(c.Valor)
 }
 
@@ -88,8 +88,8 @@ func moedaDoValor(c clickup.Campo, _ idsImportados) (any, bool) {
 	return int64(math.Round(f * 100)), ok
 }
 
-// dataDoValor: ms Unix; o ClickUp não diz se tem hora no valor, então guarda o instante com hora.
-func dataDoValor(c clickup.Campo, _ idsImportados) (any, bool) {
+// dataImportada: ms Unix; o ClickUp não diz se tem hora no valor, então guarda o instante com hora.
+func dataImportada(c clickup.Campo, _ idsImportados) (any, bool) {
 	f, ok := numeroDe(c.Valor)
 	if !ok || f <= 0 {
 		return nil, ok

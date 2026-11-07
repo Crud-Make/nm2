@@ -28,6 +28,11 @@ func (a ajuste) gravar(ctx context.Context) ([]StatusLista, error) {
 		p.Cores = append(p.Cores, s.Cor)
 		p.Grupos = append(p.Grupos, s.Grupo)
 		p.Ordens = append(p.Ordens, int32(i))
+		var limite int32 // 0 grava sem limite
+		if s.LimiteAndamento != nil {
+			limite = *s.LimiteAndamento
+		}
+		p.Limites = append(p.Limites, limite)
 	}
 	rows, err := a.q.GravarStatusDoDono(ctx, p)
 	if err != nil {

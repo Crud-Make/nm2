@@ -105,14 +105,47 @@ function LinhaDoStatus({ item, grupo, aoArrastar, aoSoltar, aoMudar, aoTirar }: 
         onChange={(e) => aoMudar({ nome: e.target.value })}
         className="h-8 flex-1 rounded-md border border-input bg-card px-2 text-[13px]"
       />
-      <button
-        type="button"
-        aria-label={`Tirar ${rotulo}`}
-        onClick={aoTirar}
-        className="h-8 rounded-md px-2 text-xs text-muted-foreground hover:bg-pairar hover:text-foreground"
-      >
-        Tirar
-      </button>
+      <LimiteDoStatus
+        rotulo={rotulo}
+        limite={item.limiteAndamento}
+        aoMudar={(limiteAndamento) => aoMudar({ limiteAndamento })}
+      />
+      <BotaoTirar rotulo={rotulo} aoTirar={aoTirar} />
     </li>
+  );
+}
+
+function BotaoTirar({ rotulo, aoTirar }: { rotulo: string; aoTirar: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Tirar ${rotulo}`}
+      onClick={aoTirar}
+      className="h-8 rounded-md px-2 text-xs text-muted-foreground hover:bg-pairar hover:text-foreground"
+    >
+      Tirar
+    </button>
+  );
+}
+
+interface LimiteProps {
+  rotulo: string;
+  limite: number | undefined;
+  aoMudar: (limite: number | undefined) => void;
+}
+
+// vazio = sem limite; o número vai como veio e a validação do rascunho confere 1 a 999
+function LimiteDoStatus({ rotulo, limite, aoMudar }: LimiteProps) {
+  return (
+    <input
+      type="number"
+      min={1}
+      max={999}
+      aria-label={`Limite de andamento de ${rotulo}`}
+      placeholder="Limite"
+      value={limite ?? ""}
+      onChange={(e) => aoMudar(e.target.value === "" ? undefined : Number(e.target.value))}
+      className="h-8 w-20 rounded-md border border-input bg-card px-2 text-[13px] tabular-nums"
+    />
   );
 }

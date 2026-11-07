@@ -62,10 +62,13 @@ function montar(
   render(
     <QueryClientProvider client={queryClient}>
       <TelaDoClickNM
-        listaId={undefined}
+        aberto={undefined}
+        visId={undefined}
         tarefaId={undefined}
         podeConfigurar={opcoes?.podeConfigurar ?? true}
-        aoAbrirLista={vi.fn()}
+        linkDe={() => ""}
+        aoAbrir={vi.fn()}
+        aoTrocarVis={vi.fn()}
         aoAbrirTarefa={vi.fn()}
         importacao={importacaoDaRota}
       />

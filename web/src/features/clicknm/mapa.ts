@@ -9,10 +9,18 @@ export interface Rascunho {
   nome: string;
   cor: string;
   grupo: Grupo;
+  limiteAndamento?: number;
 }
 
 export function rascunhoDe(status: readonly Status[]): Rascunho[] {
-  return status.map((s) => ({ chave: s.id, id: s.id, nome: s.nome, cor: s.cor, grupo: s.grupo }));
+  return status.map((s) => ({
+    chave: s.id,
+    id: s.id,
+    nome: s.nome,
+    cor: s.cor,
+    grupo: s.grupo,
+    limiteAndamento: s.limiteAndamento,
+  }));
 }
 
 // status que existiam e não estão mais no rascunho: as tarefas deles precisam de destino
@@ -61,6 +69,7 @@ export function entradasDe(rascunho: readonly Rascunho[]): EntradaStatus[] {
         nome: r.nome.trim(),
         cor: r.cor,
         grupo,
+        ...(r.limiteAndamento === undefined ? {} : { limiteAndamento: r.limiteAndamento }),
       })),
   );
 }
@@ -73,5 +82,12 @@ export function problemaDoRascunho(rascunho: readonly Rascunho[]): string | unde
   if (nomes.some((n) => n === "" || n.length > 40))
     return "Todo status precisa de nome (até 40 letras)";
   const repetido = nomes.find((n, i) => nomes.indexOf(n) !== i);
-  return repetido === undefined ? undefined : `Há dois status com o nome "${repetido}"`;
+  if (repetido !== undefined) return `Há dois status com o nome "${repetido}"`;
+  if (rascunho.some((r) => !limiteValido(r.limiteAndamento)))
+    return "O limite de andamento vai de 1 a 999 (vazio = sem limite)";
+  return undefined;
+}
+
+function limiteValido(limite: number | undefined) {
+  return limite === undefined || (Number.isInteger(limite) && limite >= 1 && limite <= 999);
 }
