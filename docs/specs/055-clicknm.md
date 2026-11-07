@@ -1113,7 +1113,7 @@ O `gatilho` continua folha.
 | Campo | Operadores |
 |---|---|
 | `status` | é, não é |
-| `grupo` | é, não é (aberta, ativa, concluída, fechada) |
+| `grupo` | é, não é (`nao_iniciado`, `ativo`, `fechado`, os valores do CHECK da 0125) |
 | `prioridade` | é, não é |
 | `responsavel` | inclui, não inclui, vazio |
 | `tag` | inclui, não inclui |
@@ -1121,9 +1121,11 @@ O `gatilho` continua folha.
 | `tipo` | é, não é |
 | `criada_via` | é (a fonte) |
 | `prazo` | vazio, vencido, nos próximos N dias |
-| `campo_mudado` | inclui (só `tarefa.atualizada`) |
+| `campo_mudado` | inclui (só `tarefa.atualizada`) — **ficou para depois**: o barramento não aceita a lista; o caminho é o `Recebido.Extra`, que já leva os campos ao assinante na transação |
 
-Os operadores são os que o motor já conhece, e cada operador novo entra no mapa fechado.
+Os operadores são os que o motor já conhece, e cada operador novo entra no mapa fechado. Entraram `vazio`, `vencido` e `proximos_dias` (1 a 365); por isso o `valor` da condição perdeu o
+`minLength` no contrato, e o Go segue dando 422 em valor vazio nos outros operadores. `status`, `responsavel` e `tag`
+comparam por id.
 
 **Contrato:** `GatilhoAutomacao` ganha os 8. `CondicaoAutomacao.campo` ganha os campos acima. O
 `TestGatilhosDoContratoTemMotor` exige o emissor de cada um.
