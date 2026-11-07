@@ -104,6 +104,13 @@ function AcoesDaLista({ lista, aoAgir }: { lista: Lista; aoAgir: (acao: Acao) =>
       >
         Campos
       </Button>
+      <Button
+        variante="contorno"
+        className="h-8"
+        onClick={() => aoAgir({ tipo: "formularios", lista })}
+      >
+        Formulários
+      </Button>
     </>
   );
 }
