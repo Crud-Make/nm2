@@ -52,6 +52,8 @@ type Servidor struct {
 	pedidos   int
 	// doisEspacos põe no workspace o espaço 7002, com a lista 9201 que usa o campo cf-texto do 7001
 	doisEspacos bool
+	// assignees anota o parâmetro assignee de cada pedido a /time_entries
+	assignees []string
 }
 
 // Novo sobe o servidor falso com TLS (o cliente só baixa anexo por https) e o fecha no fim do teste.
@@ -161,6 +163,10 @@ func (s *Servidor) api(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Header.Get("Authorization") != Token {
 		escreverFalha(w, falha{status: http.StatusUnauthorized})
+		return
+	}
+	if rotaTempo(strings.TrimPrefix(r.URL.Path, "/api/v2")) {
+		s.tempo(w, r)
 		return
 	}
 	nome, vazio := fixture(strings.TrimPrefix(r.URL.Path, "/api/v2"), r.URL.Query().Get("page"))

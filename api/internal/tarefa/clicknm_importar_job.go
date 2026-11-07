@@ -58,6 +58,7 @@ func NovoImportadorClickUp(b Transacional, arq Arquivos, c *cifra.Cifra, cliente
 		{nome: faseTarefas, rodar: importarTarefas},
 		{nome: faseLigacoes, rodar: importarLigacoes},
 		{nome: faseComentarios, rodar: importarComentarios},
+		{nome: faseTempo, rodar: importarTempo},
 	}}
 }
 
@@ -98,7 +99,7 @@ func (i *ImportadorClickUp) rodarFases(ctx context.Context, e *execucao, ate tim
 		if n+1 < len(i.fases) {
 			seguinte = i.fases[n+1].nome
 		}
-		if err := e.gravar(ctx, cursorImportacao{Fase: seguinte}, nil); err != nil {
+		if err := e.gravar(ctx, cursorImportacao{Fase: seguinte, Desde: e.cursor.Desde}, nil); err != nil {
 			return err
 		}
 	}

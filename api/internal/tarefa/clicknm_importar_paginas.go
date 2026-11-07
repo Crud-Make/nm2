@@ -36,7 +36,7 @@ func (e *execucao) proximaPagina(ctx context.Context) (paginaImportacao, bool, e
 		lista, pagina = listaNM.externo, 0
 	}
 	p := paginaImportacao{lista: lista, listaNM: listaNM.interno,
-		proximo: cursorImportacao{Fase: e.cursor.Fase, Lista: lista, Pagina: pagina + 1}}
+		proximo: cursorImportacao{Fase: e.cursor.Fase, Lista: lista, Pagina: pagina + 1, Desde: e.cursor.Desde}}
 	ts, ultima, err := e.cliente.Tarefas(ctx, lista, pagina)
 	if r, ok := errors.AsType[*clickup.ErrResposta](err); ok {
 		// a lista sumiu ou ficou sem acesso no ClickUp: segue para a próxima e avisa uma vez, na fase de tarefas

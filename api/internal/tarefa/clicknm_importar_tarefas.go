@@ -30,6 +30,7 @@ func importarTarefas(ctx context.Context, e *execucao) (bool, error) {
 		return false, err
 	}
 	e.somarTotal("tarefa", len(p.tarefas))
+	p.proximo.Desde = maisAntiga(p.proximo.Desde, p.tarefas)
 	return false, e.gravar(ctx, p.proximo, func(tx pgx.Tx) error {
 		if err := e.gravarTipos(ctx, tx, tipos); err != nil {
 			return err
