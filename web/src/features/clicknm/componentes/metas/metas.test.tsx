@@ -38,12 +38,12 @@ function base(metas = [meta()]): { handlers: RequestHandler[]; buscas: string[] 
   };
 }
 
-function montar(handlers: RequestHandler[]) {
+function montar(handlers: RequestHandler[], podeGerir = true) {
   servidor.use(...handlers);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDeMetas />
+      <TelaDeMetas podeGerir={podeGerir} />
     </QueryClientProvider>,
   );
 }
@@ -91,6 +91,14 @@ describe("metas: cartões e pastas", () => {
 });
 
 describe("metas: escrita de pastas e metas", () => {
+  it("atendente não vê renomear nem apagar pasta", async () => {
+    const { handlers } = base();
+    montar(handlers, false);
+    expect(await screen.findByRole("button", { name: "Metas do trimestre" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Renomear Metas do trimestre" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Apagar Metas do trimestre" })).toBeNull();
+  });
+
   it("cria, renomeia e apaga a pasta", async () => {
     const pedidos: string[] = [];
     const { handlers } = base();

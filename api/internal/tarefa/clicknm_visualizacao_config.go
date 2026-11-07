@@ -75,6 +75,8 @@ type ConfigVisualizacao struct {
 	Subtarefas        string                   `json:"subtarefas,omitempty"`
 	Colunas           []ColunaVisualizacao     `json:"colunas,omitempty"`
 	Cartao            *CartaoVisualizacao      `json:"cartao,omitempty"`
+	FiltroGlobal      *FiltrosVisualizacao     `json:"filtroGlobal,omitempty"`
+	Cards             []CardPainel             `json:"cards,omitempty"`
 }
 
 const tituloConfigInvalida = "Configuração da visualização inválida"
@@ -139,7 +141,13 @@ func validarConfig(ctx context.Context, q *db.Queries, quem sessao.Identidade, d
 	if err := c.colunas("colunas", cfg.Colunas, 30); err != nil {
 		return cfg, err
 	}
-	return cfg, c.cartao(cfg.Cartao)
+	if err := c.cartao(cfg.Cartao); err != nil {
+		return cfg, err
+	}
+	if err := c.filtrarEm("filtroGlobal", cfg.FiltroGlobal); err != nil {
+		return cfg, err
+	}
+	return cfg, c.cards(cfg.Cards)
 }
 
 // campo resolve o campoId exigido quando o item é "campo" (e recusado nos outros), devolvendo o tipo.
@@ -169,12 +177,15 @@ func (c *conferencia) agrupar(a *AgrupamentoVisualizacao) error {
 	return err
 }
 
-func (c *conferencia) ordenar(os []OrdenacaoVisualizacao) error {
+func (c *conferencia) ordenar(os []OrdenacaoVisualizacao) error { return c.ordenarEm("ordenarPor", os) }
+
+// ordenarEm confere a ordenação com o caminho dado (ordenarPor, cards[1].ordenar).
+func (c *conferencia) ordenarEm(base string, os []OrdenacaoVisualizacao) error {
 	if len(os) > 3 {
-		return erroConfig("ordenarPor", "Até 3 ordenações")
+		return erroConfig(base, "Até 3 ordenações")
 	}
 	for i := range os {
-		o, caminho := &os[i], fmt.Sprintf("ordenarPor[%d]", i)
+		o, caminho := &os[i], fmt.Sprintf("%s[%d]", base, i)
 		if !ordenacoes[o.Campo] {
 			return erroConfig(caminho+".campo", tituloConfigInvalida)
 		}

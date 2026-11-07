@@ -19,6 +19,8 @@ export type Escolha = { tipo: "todas" } | { tipo: "sem" } | { tipo: "pasta"; id:
 interface Props {
   escolha: Escolha;
   aoEscolher: (escolha: Escolha) => void;
+  // renomear e apagar pasta é do gestor e do admin (o atendente leva 403)
+  podeGerir: boolean;
 }
 
 const ITEM = "flex h-8 min-w-0 flex-1 items-center truncate rounded-md px-2 text-left";
@@ -111,7 +113,13 @@ function LinhaDaPasta(p: Props & { pasta: PastaDeMetas }) {
         >
           {pasta.nome}
         </button>
-        <AcoesDaPasta nome={pasta.nome} aoRenomear={() => setRenomeando(true)} aoApagar={soltar} />
+        {p.podeGerir && (
+          <AcoesDaPasta
+            nome={pasta.nome}
+            aoRenomear={() => setRenomeando(true)}
+            aoApagar={soltar}
+          />
+        )}
       </div>
       <ErroPerto texto={mensagemDoErro(apagar.error)} />
     </li>

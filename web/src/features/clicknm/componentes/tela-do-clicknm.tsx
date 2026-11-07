@@ -168,7 +168,7 @@ function Principal(
       />
     );
   }
-  if (p.metas?.aberta === true) return <TelaDeMetas />;
+  if (p.metas?.aberta === true) return <TelaDeMetas podeGerir={p.podeConfigurar} />;
   return <NoAberto {...p} aoAgir={p.aoAgir} />;
 }
 

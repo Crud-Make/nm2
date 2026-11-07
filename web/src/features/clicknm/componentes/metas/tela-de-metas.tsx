@@ -19,7 +19,7 @@ function filtroDe(escolha: Escolha, arquivadas: boolean): FiltroDeMetas {
 }
 
 // metas do ClickNM (055-H): pastas à esquerda; cartões, a meta aberta ou o formulário à direita
-export function TelaDeMetas() {
+export function TelaDeMetas(p: { podeGerir: boolean }) {
   const [escolha, setEscolha] = useState<Escolha>({ tipo: "todas" });
   const [arquivadas, setArquivadas] = useState(false);
   const [vista, setVista] = useState<Vista>({ tipo: "cartoes" });
@@ -30,7 +30,7 @@ export function TelaDeMetas() {
   };
   return (
     <section aria-label="Metas" className="flex flex-col gap-4 md:flex-row">
-      <PastasDeMetas escolha={escolha} aoEscolher={escolher} />
+      <PastasDeMetas escolha={escolha} aoEscolher={escolher} podeGerir={p.podeGerir} />
       <div className="min-w-0 flex-1">
         {vista.tipo === "meta" && <MetaAberta key={vista.id} id={vista.id} aoVoltar={voltar} />}
         {vista.tipo === "nova" && (

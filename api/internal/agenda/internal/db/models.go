@@ -1465,6 +1465,14 @@ type OrigensContato struct {
 	CapturadoEm pgtype.Timestamptz
 }
 
+type PaineisResumo struct {
+	TenantID       pgtype.UUID
+	VisualizacaoID pgtype.UUID
+	Texto          string
+	GeradoEm       pgtype.Timestamptz
+	GeradoPor      pgtype.UUID
+}
+
 type ParcelasHonorario struct {
 	TenantID      pgtype.UUID
 	ID            pgtype.UUID
