@@ -5,7 +5,7 @@ import { ErroDaApi, exigir } from "@/api/erro";
 import type { components } from "@/api/esquema";
 
 import { chaves } from "./chaves";
-import { semCorpo, useReler, type Corpo } from "./comum";
+import { semCorpo, texto, useReler, type Corpo } from "./comum";
 
 export type Lancamento = components["schemas"]["LancamentoTempo"];
 export type Cronometro = components["schemas"]["Cronometro"];
@@ -21,12 +21,6 @@ export class ErroDoTempo extends ErroDaApi {
     super(status, titulo, op);
     this.campo = campo;
   }
-}
-
-function texto(erro: unknown, chave: "title" | "detail"): string | undefined {
-  if (typeof erro !== "object" || erro === null || !(chave in erro)) return undefined;
-  const v: unknown = Reflect.get(erro, chave);
-  return typeof v === "string" ? v : undefined;
 }
 
 function exigirTempo<T>(r: { data?: T; error?: unknown; response: Response }, op: string): T {

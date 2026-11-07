@@ -33,7 +33,6 @@ export function Relatorio({ relatorio: r }: { relatorio: DadosDoRelatorio }) {
           </ul>
         </Bloco>
       )}
-      <AindaNaoImportado {...r.aindaNaoImportado} />
     </section>
   );
 }
@@ -76,15 +75,6 @@ function Bloco({ titulo, children }: { titulo: string; children: ReactNode }) {
   );
 }
 
-function Numero({ rotulo, valor }: { rotulo: string; valor: number }) {
-  return (
-    <li className="max-w-xs justify-between">
-      <span>{rotulo}</span>
-      <span className="tabular-nums">{valor}</span>
-    </li>
-  );
-}
-
 function Falhas({ relatorio: r }: { relatorio: DadosDoRelatorio }) {
   if (r.falhas.length === 0) return null;
   const resto = (r.falhasTotal ?? r.falhas.length) - r.falhas.length;
@@ -118,20 +108,6 @@ function PessoasSemPar({ pessoas }: { pessoas: DadosDoRelatorio["pessoasSemPar"]
             {p.email !== undefined && <span className="text-muted-foreground">{p.email}</span>}
           </li>
         ))}
-      </ul>
-    </Bloco>
-  );
-}
-
-function AindaNaoImportado({ metas }: DadosDoRelatorio["aindaNaoImportado"]) {
-  if (metas === 0) return null;
-  return (
-    <Bloco titulo="Ainda não importado">
-      <p className="text-[13px] text-muted-foreground">
-        O ClickNM ainda não tem metas; rodar de novo depois traz.
-      </p>
-      <ul className={LISTA}>
-        <Numero rotulo="Metas" valor={metas} />
       </ul>
     </Bloco>
   );

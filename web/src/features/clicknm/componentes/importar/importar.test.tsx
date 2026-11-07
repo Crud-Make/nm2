@@ -42,7 +42,6 @@ const RELATORIO: NonNullable<Importacao["relatorio"]> = {
   pessoasSemPar: [{ nome: "Pessoa de exemplo", email: "exemplo@exemplo.test" }],
   camposSemPar: [{ nome: "Botão de exemplo", tipo: "button" }],
   automacoes: ["Automação de exemplo"],
-  aindaNaoImportado: { metas: 7 },
 };
 
 const arvore = http.get("*/v1/clicknm/arvore", () => HttpResponse.json({ espacos: [espaco()] }));
@@ -178,7 +177,7 @@ describe("começar a importação do ClickUp", () => {
     await screen.findByText("Já há uma importação rodando.");
     itens = [importacao()];
     fireEvent.click(screen.getByRole("button", { name: "Acompanhar a importação" }));
-    await screen.findByText("Fase 3 de 6: Tarefas");
+    await screen.findByText("Fase 3 de 7: Tarefas");
     expect(screen.getByText("40/120").className).toContain("tabular-nums");
   });
 });
@@ -197,7 +196,7 @@ describe("acompanhar a importação do ClickUp", () => {
       }),
     ]);
     await abrir();
-    await screen.findByText("Fase 3 de 6: Tarefas");
+    await screen.findByText("Fase 3 de 7: Tarefas");
     await act(() => vi.advanceTimersByTimeAsync(3_000));
     await waitFor(() => expect(leituras).toBe(2));
     await act(() => vi.advanceTimersByTimeAsync(3_000));
@@ -210,7 +209,6 @@ describe("acompanhar a importação do ClickUp", () => {
     within(relatorio).getByText("exemplo@exemplo.test");
     within(relatorio).getByText("Botão de exemplo");
     within(relatorio).getByText("Automação de exemplo");
-    within(relatorio).getByText("Ainda não importado");
   });
 
   it("falhou por token: pede o token novo e retoma com ele", async () => {

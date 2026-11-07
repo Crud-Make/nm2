@@ -16,6 +16,10 @@ export const chaves = {
   cronometro: ["clicknm", "cronometro"] as const,
   tempo: (tarefaId: string) => ["clicknm", "tempo", tarefaId] as const,
   folha: (filtro: { usuarioId?: string; semana?: string }) => ["clicknm", "folha", filtro] as const,
+  pastasDeMetas: ["clicknm", "metas", "pastas"] as const,
+  metas: (filtro: { pastaId?: string; semPasta?: boolean; arquivadas?: boolean }) =>
+    ["clicknm", "metas", "lista", filtro] as const,
+  meta: (id: string) => ["clicknm", "metas", "meta", id] as const,
   status: (donoTipo: DonoTipo, id: string) => ["clicknm", "status", donoTipo, id] as const,
   tags: (espacoId: string) => ["clicknm", "tags", espacoId] as const,
   tiposTarefa: ["clicknm", "tipos-tarefa"] as const,
