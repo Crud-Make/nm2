@@ -39,6 +39,13 @@ export function BarraDaArvore(p: Props) {
           >
             Campos
           </button>
+          <button
+            type="button"
+            onClick={() => p.aoAgir({ tipo: "importar" })}
+            className="h-7 rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-pairar hover:text-foreground"
+          >
+            Importar do ClickUp
+          </button>
         </div>
       )}
     </nav>

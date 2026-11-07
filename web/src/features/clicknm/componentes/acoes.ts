@@ -10,6 +10,7 @@ export type Acao =
   | { tipo: "tags"; espaco: Espaco }
   | { tipo: "tipos" }
   | { tipo: "campos" }
+  | { tipo: "importar" }
   | { tipo: "campos-da-lista"; lista: Lista };
 
 export function idDoNo(no: No): string {
@@ -29,7 +30,12 @@ export function chaveDaAcao(acao: Acao): string {
   if (acao.tipo === "editar" || acao.tipo === "status") return `${acao.tipo}:${idDoNo(acao.no)}`;
   if (acao.tipo === "tags") return `tags:${acao.espaco.id}`;
   if (acao.tipo === "campos-da-lista") return `campos-da-lista:${acao.lista.id}`;
-  if (acao.tipo === "novo-espaco" || acao.tipo === "tipos" || acao.tipo === "campos") {
+  if (
+    acao.tipo === "novo-espaco" ||
+    acao.tipo === "tipos" ||
+    acao.tipo === "campos" ||
+    acao.tipo === "importar"
+  ) {
     return acao.tipo;
   }
   return `${acao.tipo}:${acao.espacoId}:${acao.tipo === "nova-lista" ? (acao.pastaId ?? "") : ""}`;
