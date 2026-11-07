@@ -6470,7 +6470,7 @@ func (q *Queries) ListarImportacoes(ctx context.Context, tenantID pgtype.UUID) (
 
 const listarListasDosEspacos = `-- name: ListarListasDosEspacos :many
 SELECT l.id, l.espaco_id, l.pasta_id, l.nome, l.cor, l.ordem, l.status_proprios, l.entrada,
-       coalesce(a.abertas, 0)::bigint AS abertas
+       coalesce(a.abertas, 0)::bigint AS abertas, l.sprint_numero, l.sprint_inicio, l.sprint_fim, l.sprint_estado
 FROM listas l
 LEFT JOIN (SELECT t.lista_id, count(*) AS abertas FROM tarefas t
            WHERE t.tenant_id = $1 AND t.status <> 'concluida' AND t.lista_id IS NOT NULL
@@ -6494,6 +6494,10 @@ type ListarListasDosEspacosRow struct {
 	StatusProprios bool
 	Entrada        bool
 	Abertas        int64
+	SprintNumero   pgtype.Int4
+	SprintInicio   pgtype.Date
+	SprintFim      pgtype.Date
+	SprintEstado   pgtype.Text
 }
 
 // abertas: tarefas não concluídas da lista.
@@ -6516,6 +6520,10 @@ func (q *Queries) ListarListasDosEspacos(ctx context.Context, arg ListarListasDo
 			&i.StatusProprios,
 			&i.Entrada,
 			&i.Abertas,
+			&i.SprintNumero,
+			&i.SprintInicio,
+			&i.SprintFim,
+			&i.SprintEstado,
 		); err != nil {
 			return nil, err
 		}

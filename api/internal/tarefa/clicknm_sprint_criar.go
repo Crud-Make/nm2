@@ -32,7 +32,7 @@ func CriarSprintSeguinte(ctx context.Context, tx pgx.Tx, tenant, pastaID pgtype.
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("config das sprints: %w", err)
 	}
-	regra, numero := regraDe(c), 1
+	regra, numero := regraDaSprint(c), 1
 	inicio, fim := DatasPrimeiraSprint(regra, HojeDasSprints())
 	ultima, err := q.UltimaSprintDaPasta(ctx, db.UltimaSprintDaPastaParams{TenantID: tenant, PastaID: pastaID})
 	switch {

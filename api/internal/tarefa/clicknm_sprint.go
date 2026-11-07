@@ -63,7 +63,7 @@ func configDe(c db.SprintsConfig) ConfigSprints {
 		AoFechar: c.AoFechar, PainelPorSprint: c.PainelPorSprint, CriadoEm: c.CriadoEm.Time, AtualizadoEm: c.AtualizadoEm.Time}
 }
 
-func regraDe(c db.SprintsConfig) RegraSprint {
+func regraDaSprint(c db.SprintsConfig) RegraSprint {
 	return RegraSprint{DuracaoSemanas: int(c.DuracaoSemanas), DiaInicio: time.Weekday(c.DiaInicio),
 		PularNaoUteis: c.PularNaoUteis, ModeloNome: c.ModeloNome}
 }

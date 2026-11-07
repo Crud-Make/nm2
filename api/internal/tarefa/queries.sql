@@ -318,7 +318,7 @@ ORDER BY espaco_id, ordem, id;
 -- name: ListarListasDosEspacos :many
 -- abertas: tarefas não concluídas da lista.
 SELECT l.id, l.espaco_id, l.pasta_id, l.nome, l.cor, l.ordem, l.status_proprios, l.entrada,
-       coalesce(a.abertas, 0)::bigint AS abertas
+       coalesce(a.abertas, 0)::bigint AS abertas, l.sprint_numero, l.sprint_inicio, l.sprint_fim, l.sprint_estado
 FROM listas l
 LEFT JOIN (SELECT t.lista_id, count(*) AS abertas FROM tarefas t
            WHERE t.tenant_id = @tenant_id AND t.status <> 'concluida' AND t.lista_id IS NOT NULL
