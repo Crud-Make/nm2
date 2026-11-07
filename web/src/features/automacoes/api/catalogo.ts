@@ -44,3 +44,14 @@ export const acaoDo = (c: Catalogo, tipo: Acao["tipo"]) => c.acoes.find((a) => a
 
 export const obrigatoriosDo = (c: Catalogo) => (tipo: Acao["tipo"]) =>
   (acaoDo(c, tipo)?.campos ?? []).filter((x) => x.obrigatorio).map((x) => x.nome);
+
+// status e tag saem do nó da regra: sem nó, não há de onde listar as opções (spec 055-E3)
+const DO_NO: readonly string[] = ["status", "tag"];
+
+export const AVISO_SEM_NO = "Escolha um espaço, pasta ou lista para usar status ou tags.";
+
+export const camposDoNo = (c: Catalogo, tipo: Acao["tipo"]) =>
+  (acaoDo(c, tipo)?.campos ?? []).filter((x) => DO_NO.includes(x.tipo)).map((x) => x.nome);
+
+export const condicaoDoNo = (c: Catalogo, campo: Condicao["campo"]) =>
+  DO_NO.includes(condicaoDo(c, campo)?.valor ?? "");

@@ -6,8 +6,8 @@ import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
 import { useAlterarAutomacao, useCriarAutomacao, type Automacao } from "../api/automacoes";
-import { gatilhosDo, obrigatoriosDo, useCatalogo, type Catalogo } from "../api/catalogo";
-import { comAlvo, entradaDe, rascunhoDe, type Alvo, type Rascunho } from "../regra";
+import { gatilhosDo, useCatalogo, type Catalogo } from "../api/catalogo";
+import { comAlvo, comEscopo, entradaDe, rascunhoDe, type Alvo, type Rascunho } from "../regra";
 import { errosDoServidor, temErro, validar, type Erros } from "../validacao";
 import { ErroDoCampo } from "./campo";
 import { EditorDeAcoes } from "./editor-acoes";
@@ -81,7 +81,7 @@ function useRascunho(p: Props & { catalogo: Catalogo }) {
   const [locais, setLocais] = useState<Erros>();
   const enviar = (e: FormEvent) => {
     e.preventDefault();
-    const achados = validar(rascunho, obrigatoriosDo(p.catalogo));
+    const achados = validar(rascunho, p.catalogo);
     if (temErro(achados)) return setLocais(achados);
     setLocais(undefined);
     p.aoSalvar(entradaDe(rascunho));
@@ -111,7 +111,7 @@ function Formulario(p: Props & { catalogo: Catalogo }) {
           escopo={r.escopo}
           fontes={catalogo.fontes}
           erro={erros.escopo}
-          aoMudar={(escopo) => mudar({ escopo })}
+          aoMudar={(escopo) => mudar(comEscopo(r, escopo, catalogo))}
         />
       )}
       <EditorDoGatilho catalogo={catalogo} rascunho={r} erro={erros.prazo} aoMudar={mudar} />

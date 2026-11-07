@@ -1,3 +1,4 @@
+import { AVISO_SEM_NO } from "../api/catalogo";
 import { nosDe, useArvore, useEquipe, useStatusDoNo, useTagsDoEspaco } from "../api/clicknm";
 import type { Escopo } from "../regra";
 import { Escolha } from "./campo";
@@ -21,16 +22,12 @@ function Aviso({ consulta, oQue }: { consulta: Lido; oQue: string }) {
   return <p className="text-sm text-destructive">Não foi possível ler {oQue}.</p>;
 }
 
+// sem nó, status e tag não têm de onde listar: o aviso fica no lugar do seletor e a validação barra o salvar
 function SemNo(p: PropsDoSeletor) {
   return (
-    <Escolha
-      id={p.id}
-      rotulo={p.rotulo}
-      valor=""
-      vazio="Escolha antes onde vale"
-      opcoes={[]}
-      aoMudar={p.aoMudar}
-    />
+    <p id={p.id} className="text-sm text-muted-foreground">
+      {AVISO_SEM_NO}
+    </p>
   );
 }
 
@@ -110,6 +107,8 @@ export function SeletorDeLista(p: PropsDoSeletor) {
 export function SeletorDePessoas(p: {
   rotulo: string;
   valor: string[];
+  invalido: boolean;
+  idDoErro: string;
   aoMudar: (v: string[]) => void;
 }) {
   const equipe = useEquipe();
@@ -117,7 +116,11 @@ export function SeletorDePessoas(p: {
   const alternar = (id: string) =>
     p.aoMudar(p.valor.includes(id) ? p.valor.filter((x) => x !== id) : [...p.valor, id]);
   return (
-    <fieldset className="space-y-1">
+    <fieldset
+      className="space-y-1"
+      aria-invalid={p.invalido}
+      aria-describedby={p.invalido ? p.idDoErro : undefined}
+    >
       <legend className="text-sm text-muted-foreground">{p.rotulo}</legend>
       {equipe.isPending && <p className="text-sm text-muted-foreground">Lendo a equipe</p>}
       <Aviso consulta={equipe} oQue="a equipe" />

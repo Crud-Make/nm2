@@ -1,6 +1,7 @@
 import type { components } from "@/api/esquema";
 
 import type { Acao, Automacao, Condicao, EntradaAutomacao, Gatilho } from "./api/automacoes";
+import { camposDoNo, condicaoDoNo, type Catalogo } from "./api/catalogo";
 
 export type Alvo = "conversa" | "tarefa";
 export type Escopo = components["schemas"]["EscopoAutomacao"];
@@ -57,6 +58,21 @@ export const comAlvo = (r: Rascunho, alvo: Alvo, gatilho: Gatilho): Rascunho => 
   nome: r.nome,
   gatilho,
 });
+
+// trocar o nó apaga o status e a tag já escolhidos: eram do nó antigo e a pessoa escolhe de novo
+export function comEscopo(r: Rascunho, escopo: Escopo, c: Catalogo): Partial<Rascunho> {
+  if (escopo.noTipo === r.escopo.noTipo && escopo.noId === r.escopo.noId) return { escopo };
+  const itens = r.itens.map((i) => ({
+    ...i,
+    condicoes: i.condicoes.map((x) => (condicaoDoNo(c, x.campo) ? { ...x, valor: "" } : x)),
+  }));
+  const acoes = r.acoes.map((a) => {
+    const limpa = { ...a };
+    for (const nome of camposDoNo(c, a.tipo)) Reflect.deleteProperty(limpa, nome);
+    return limpa;
+  });
+  return { escopo, itens, acoes };
+}
 
 export const contarCondicoes = (itens: ItemDoRascunho[]) =>
   itens.reduce((n, i) => n + i.condicoes.length, 0);

@@ -24,6 +24,7 @@ const OPERADORES_DE_LISTA: Partial<Record<Condicao["operador"], string>> = {
 
 export function rotuloDoOperador(campo: Condicao["campo"], op: Condicao["operador"]): string {
   if (campo === "etiquetas" && op === "e") return "tem a etiqueta";
+  if (campo === "etiquetas" && op === "nao_e") return "não tem a etiqueta";
   if (campo === "responsavel" || campo === "tag") return OPERADORES_DE_LISTA[op] ?? OPERADORES[op];
   return OPERADORES[op];
 }

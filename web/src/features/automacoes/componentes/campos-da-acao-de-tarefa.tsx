@@ -45,10 +45,12 @@ const SELETORES: Partial<Record<CampoDaAcao["tipo"], (p: PropsDoCampo) => ReactN
       aoMudar={(listaId) => aoMudar({ ...a, listaId })}
     />
   ),
-  pessoas: ({ n, acao: a, aoMudar }) => (
+  pessoas: ({ n, acao: a, invalido, aoMudar }) => (
     <SeletorDePessoas
       rotulo={`Pessoas da ação ${n}`}
       valor={a.usuarioIds ?? []}
+      invalido={invalido && a.modo !== "substituir" && (a.usuarioIds ?? []).length === 0}
+      idDoErro={`regra-acao-${n}-erro`}
       aoMudar={(usuarioIds) => aoMudar({ ...a, usuarioIds })}
     />
   ),

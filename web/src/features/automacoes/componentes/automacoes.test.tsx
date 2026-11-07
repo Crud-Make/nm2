@@ -48,6 +48,12 @@ const execucao = (n: number, extra: Partial<Execucao> = {}): Execucao => ({
   ...extra,
 });
 
+const opcoesDe = (rotulo: string) =>
+  [...screen.getByLabelText<HTMLSelectElement>(rotulo).options].map((o) => o.text);
+
+// os operadores que o motor roda em etiquetas (condicoes.go, casaEtiquetas), decisão da 055-E3
+const OPERADORES_DE_ETIQUETA = ["tem a etiqueta", "não tem a etiqueta", "contém"];
+
 describe("Regras de automação", () => {
   it("vazio convida com o exemplo", async () => {
     servidor.use(...criarHandlersDeAutomacoes({ regras: [] }));
@@ -95,7 +101,7 @@ describe("Regras de automação", () => {
     await preencherMensagem("Etiquetar anúncio");
     fireEvent.click(screen.getByRole("button", { name: "Incluir condição" }));
     muda("Campo da condição 1", "etiquetas");
-    expect(screen.getByRole("option", { name: "tem a etiqueta" })).toBeTruthy();
+    expect(opcoesDe("Operador da condição 1")).toEqual(OPERADORES_DE_ETIQUETA);
     fireEvent.click(screen.getByRole("button", { name: "Salvar regra" }));
     expect((await screen.findByText(/Condição incompleta/)).id).toBe("regra-condicao-1-erro");
     expect(chamou).toBe(false);

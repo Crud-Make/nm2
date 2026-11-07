@@ -1214,12 +1214,19 @@ fecha o item "o catálogo vem do Go": um gatilho, condição ou ação nova apar
     - prioridade, tipo, fonte e grupo vêm de lista fechada;
     - "nos próximos N dias" é um número.
   - ações com os campos do catálogo, até 6 na tarefa e 10 na conversa.
-  - O editor de conversa continua igual para a pessoa.
+  - O editor de conversa continua igual para a pessoa, com uma mudança consciente da 018 item 6 (decisão da
+    orquestradora no QA da E3): em etiquetas, a tela passa a oferecer os operadores que o motor já aceita e roda
+    (`e` "tem a etiqueta", `nao_e` "não tem a etiqueta", `contem`; `condicoes.go`, `casaEtiquetas`), e não só `e`.
+  - Status e tag saem do nó: com "Todos os espaços", o seletor dá lugar ao aviso "Escolha um espaço, pasta ou lista
+    para usar status ou tags" e a regra não salva. Trocar o nó limpa o status e a tag já escolhidos.
+  - `definir_responsavel` em adicionar ou remover exige ao menos uma pessoa; no substituir, a lista vazia tira todos.
 - **Atividade:** a execução de tarefa mostra a tarefa e abre o painel dela (`/clicknm/tarefas/$id`).
 - **ClickNM:** na barra da árvore, só para o gestor, um item "Automações" que leva a `/automacoes?alvo=tarefa`.
 
 **Testes:**
 - catálogo igual aos registros do Go, e `TestGatilhosDoContratoTemMotor` verde;
+- o mock do front é o golden `web/src/features/automacoes/mocks/catalogo.json`: `TestCatalogoIgualAoGoldenDoFront`
+  falha se ele divergir de `MontarCatalogo()`, e `ATUALIZA_GOLDEN=1` regrava;
 - o vitest monta uma regra de tarefa de ponta a ponta com o catálogo mockado: nó, condição com grupo "ou",
   ação `mudar_status`, e o corpo enviado confere com o contrato;
 - abrir uma regra de conversa existente e salvar sem mudar manda o mesmo corpo;

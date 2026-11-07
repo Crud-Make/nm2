@@ -1,6 +1,13 @@
 import { ErroDaApi } from "@/api/erro";
 
 import type { Acao, Condicao } from "./api/automacoes";
+import {
+  AVISO_SEM_NO,
+  camposDoNo,
+  condicaoDoNo,
+  obrigatoriosDo,
+  type Catalogo,
+} from "./api/catalogo";
 import { contarCondicoes, LIMITES, type Rascunho } from "./regra";
 
 // os erros de condição vão pelo número do item da lista: as condições de um grupo levam o número do grupo, como no
@@ -30,24 +37,32 @@ function erroDaAcaoDeConversa(a: Acao): string | undefined {
   return undefined;
 }
 
-// campo obrigatório da ação de tarefa, como o catálogo manda; a lista de pessoas vazia vale (substituir tira todos)
+// campo obrigatório da ação de tarefa, como o catálogo manda
 function faltaCampo(a: Acao, nome: string): boolean {
   const valor: unknown = Object.entries(a).find(([k]) => k === nome)?.[1];
   return valor === undefined || (typeof valor === "string" && valor.trim() === "");
 }
 
-export type ObrigatoriosDe = (tipo: Acao["tipo"]) => readonly string[];
+// a lista de pessoas vazia só vale no substituir, que tira todos (tarefa_validar.go, validarResponsaveis)
+const semPessoas = (a: Acao) =>
+  a.tipo === "definir_responsavel" &&
+  a.modo !== undefined &&
+  a.modo !== "substituir" &&
+  (a.usuarioIds ?? []).length === 0;
 
-function erroDaAcao(a: Acao, obrigatorios: ObrigatoriosDe): string | undefined {
+function erroDaAcao(a: Acao, c: Catalogo, semNo: boolean): string | undefined {
   const conversa = erroDaAcaoDeConversa(a);
   if (conversa !== undefined) return conversa;
-  return obrigatorios(a.tipo).some((nome) => faltaCampo(a, nome))
-    ? "Preencha os campos da ação."
-    : undefined;
+  if (semNo && camposDoNo(c, a.tipo).length > 0) return AVISO_SEM_NO;
+  if (obrigatoriosDo(c)(a.tipo).some((nome) => faltaCampo(a, nome))) {
+    return "Preencha os campos da ação.";
+  }
+  return semPessoas(a) ? "Escolha ao menos uma pessoa." : undefined;
 }
 
-function erroDaCondicao(c: Condicao): string | undefined {
+function erroDaCondicao(c: Condicao, cat: Catalogo, semNo: boolean): string | undefined {
   if (c.operador === "vazio" || c.operador === "vencido") return undefined;
+  if (semNo && condicaoDoNo(cat, c.campo)) return AVISO_SEM_NO;
   if (c.operador === "proximos_dias") {
     const n = Number(c.valor);
     return Number.isInteger(n) && n >= 1 && n <= 365
@@ -57,9 +72,11 @@ function erroDaCondicao(c: Condicao): string | undefined {
   return c.valor.trim() === "" ? "Condição incompleta: preencha o valor." : undefined;
 }
 
-function validarCondicoes(r: Rascunho, erros: Erros) {
+function validarCondicoes(r: Rascunho, c: Catalogo, semNo: boolean, erros: Erros) {
   r.itens.forEach((item, i) => {
-    const erro = item.condicoes.map(erroDaCondicao).find((e) => e !== undefined);
+    const erro = item.condicoes
+      .map((x) => erroDaCondicao(x, c, semNo))
+      .find((e) => e !== undefined);
     if (erro !== undefined) erros.condicoes[i] = erro;
   });
   const limite = LIMITES[r.alvo].condicoes;
@@ -69,7 +86,7 @@ function validarCondicoes(r: Rascunho, erros: Erros) {
 }
 
 // mesma validação do servidor: nada incompleto é descartado em silêncio
-export function validar(r: Rascunho, obrigatorios: ObrigatoriosDe): Erros {
+export function validar(r: Rascunho, c: Catalogo): Erros {
   const erros: Erros = { condicoes: {}, acoes: {} };
   if (r.nome.trim() === "") erros.nome = "Dê um nome à regra.";
   const prazoValido = Number.isInteger(r.quantidade) && r.quantidade >= 1;
@@ -78,9 +95,10 @@ export function validar(r: Rascunho, obrigatorios: ObrigatoriosDe): Erros {
   if (r.alvo === "tarefa" && r.escopo.fontes?.length === 0) {
     erros.escopo = "Escolha ao menos uma fonte.";
   }
-  validarCondicoes(r, erros);
+  const semNo = r.alvo === "tarefa" && r.escopo.noId === undefined;
+  validarCondicoes(r, c, semNo, erros);
   r.acoes.forEach((a, i) => {
-    const erro = erroDaAcao(a, obrigatorios);
+    const erro = erroDaAcao(a, c, semNo);
     if (erro !== undefined) erros.acoes[i] = erro;
   });
   if (r.acoes.length === 0) erros.semAcao = "Inclua ao menos uma ação.";
