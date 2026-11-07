@@ -5,7 +5,13 @@ import type { CampoDaAcao } from "../api/catalogo";
 import type { Escopo } from "../regra";
 import { CRITERIOS, MODOS, opcoesDe, PRIORIDADES } from "../rotulos";
 import { CAMPO, Escolha } from "./campo";
-import { SeletorDeLista, SeletorDePessoas, SeletorDeStatus, SeletorDeTag } from "./seletores";
+import {
+  SeletorDeLista,
+  SeletorDePastaDeSprints,
+  SeletorDePessoas,
+  SeletorDeStatus,
+  SeletorDeTag,
+} from "./seletores";
 
 interface Props {
   n: number;
@@ -117,11 +123,27 @@ const SELETORES: Partial<Record<CampoDaAcao["tipo"], (p: PropsDoCampo) => ReactN
   ),
 };
 
+const pastaDeSprints = ({ id, n, acao: a, aoMudar }: PropsDoCampo) => (
+  <SeletorDePastaDeSprints
+    id={id}
+    rotulo={`Pasta de sprints da ação ${n}`}
+    valor={a.pastaId ?? ""}
+    aoMudar={(pastaId) => aoMudar({ ...a, pastaId })}
+  />
+);
+
+// o contrato não tem tipo de campo para a pasta de sprints: o nome pastaId (mandar_para_sprint_atual, 055-J)
+// ganha o seletor dela, seja qual for o tipo que o catálogo mande
+function seletorDe(c: CampoDaAcao) {
+  if (c.nome === "pastaId") return pastaDeSprints;
+  return SELETORES[c.tipo];
+}
+
 export function CamposDaAcaoDeTarefa({ campos, ...p }: Props) {
   return (
     <div className="space-y-2">
       {campos.map((c) => (
-        <div key={c.nome}>{SELETORES[c.tipo]?.({ ...p, campo: c, id: `regra-acao-${p.n}-${c.nome}` })}</div>
+        <div key={c.nome}>{seletorDe(c)?.({ ...p, campo: c, id: `regra-acao-${p.n}-${c.nome}` })}</div>
       ))}
     </div>
   );

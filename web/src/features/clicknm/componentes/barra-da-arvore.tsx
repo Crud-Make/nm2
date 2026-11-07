@@ -1,9 +1,10 @@
 import { cn } from "cn";
 
 import type { Espaco, Lista, Pasta } from "../api/tipos";
+import { ehPastaDeSprints } from "../sprints";
 import type { Acao } from "./acoes";
 import type { Aberto } from "./no-aberto";
-import { Acionar, Cabecalho } from "./partes-da-arvore";
+import { Acionar, Cabecalho, DatasDaSprint } from "./partes-da-arvore";
 import { useArrasto, type PropsDeArraste } from "./use-arrasto";
 
 interface Props {
@@ -94,6 +95,7 @@ function BlocoDoEspaco(p: Props & { espaco: Espaco; irmaos: string[]; arrastar: 
         aoEditar={() => p.aoAgir({ tipo: "editar", no: { tipo: "espaco", espaco } })}
         aoStatus={() => p.aoAgir({ tipo: "status", no: { tipo: "espaco", espaco } })}
         aoTags={() => p.aoAgir({ tipo: "tags", espaco })}
+        aoSprints={ativarSprints(espaco, p.aoAgir)}
       />
       <ul className="ml-2 flex flex-col">
         {espaco.pastas.map((pasta) => (
@@ -131,6 +133,7 @@ function ItemDaPasta(p: Props & { pasta: Pasta; irmaos: string[]; arrastar: Arra
         podeConfigurar={p.podeConfigurar}
         aoEditar={() => p.aoAgir({ tipo: "editar", no })}
         aoStatus={() => p.aoAgir({ tipo: "status", no })}
+        aoSprints={configurarSprints(pasta, p.aoAgir)}
       />
       <ul className="ml-3 flex flex-col">
         <Listas listas={pasta.listas} {...p} />
@@ -140,7 +143,11 @@ function ItemDaPasta(p: Props & { pasta: Pasta; irmaos: string[]; arrastar: Arra
           <Acionar
             rotulo="Criar lista"
             aoClicar={() =>
-              p.aoAgir({ tipo: "nova-lista", espacoId: pasta.espacoId, pastaId: pasta.id })
+              p.aoAgir({
+                tipo: "nova-lista",
+                espacoId: pasta.espacoId,
+                pastaId: pasta.id,
+              })
             }
           />
         </div>
@@ -177,6 +184,7 @@ function LinhaDaLista(p: {
         className={cn(
           "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-texto-2 hover:bg-pairar",
           p.aberta && "bg-muted font-medium text-foreground",
+          p.lista.sprint?.estado === "fechada" && "opacity-60",
         )}
       >
         <span
@@ -185,6 +193,7 @@ function LinhaDaLista(p: {
           style={{ backgroundColor: p.lista.cor }}
         />
         <span className="min-w-0 flex-1 truncate">{p.lista.nome}</span>
+        <DatasDaSprint lista={p.lista} />
         <span
           className="text-xs text-muted-foreground tabular-nums"
           aria-label={`${p.lista.abertas} abertas`}
@@ -194,6 +203,17 @@ function LinhaDaLista(p: {
       </button>
     </li>
   );
+}
+
+// "Ativar Sprints" some quando o espaço já tem a pasta de sprints, que leva "Sprints" (055-J)
+function ativarSprints(espaco: Espaco, aoAgir: (acao: Acao) => void) {
+  if (espaco.pastas.some(ehPastaDeSprints)) return undefined;
+  return { rotulo: "Ativar Sprints", aoClicar: () => aoAgir({ tipo: "ativar-sprints", espaco }) };
+}
+
+function configurarSprints(pasta: Pasta, aoAgir: (acao: Acao) => void) {
+  if (!ehPastaDeSprints(pasta)) return undefined;
+  return { rotulo: "Sprints", aoClicar: () => aoAgir({ tipo: "sprints", pasta }) };
 }
 
 function ehAberto(aberto: Aberto | undefined, tipo: Aberto["tipo"], id?: string) {

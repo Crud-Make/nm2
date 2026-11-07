@@ -1158,6 +1158,13 @@ type Lista struct {
 	ChaveIdempotencia pgtype.UUID
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
+	SprintNumero      pgtype.Int4
+	SprintInicio      pgtype.Date
+	SprintFim         pgtype.Date
+	SprintEstado      pgtype.Text
+	PrevisaoTravada   pgtype.Numeric
+	PrevisaoTravadaEm pgtype.Timestamptz
+	SprintChave       pgtype.Text
 }
 
 type LoteMinuta struct {
@@ -1734,6 +1741,21 @@ type Sesso struct {
 	ExpiraAbsolutaEm pgtype.Timestamptz
 	RevogadaEm       pgtype.Timestamptz
 	Ip               string
+}
+
+type SprintsConfig struct {
+	TenantID        pgtype.UUID
+	PastaID         pgtype.UUID
+	EspacoID        pgtype.UUID
+	DuracaoSemanas  int16
+	DiaInicio       int16
+	ModeloNome      string
+	Medida          string
+	PularNaoUteis   bool
+	AoFechar        string
+	PainelPorSprint bool
+	CriadoEm        pgtype.Timestamptz
+	AtualizadoEm    pgtype.Timestamptz
 }
 
 type StatusTarefa struct {

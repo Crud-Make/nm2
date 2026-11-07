@@ -11,7 +11,17 @@ import { MembrosDoEspaco } from "./membros-do-espaco";
 
 type AcaoDeFormulario = Exclude<
   Acao,
-  { tipo: "status" | "tags" | "tipos" | "campos" | "campos-da-lista" | "formularios" }
+  {
+    tipo:
+      | "status"
+      | "tags"
+      | "tipos"
+      | "campos"
+      | "campos-da-lista"
+      | "formularios"
+      | "ativar-sprints"
+      | "sprints";
+  }
 >;
 
 const COR_PADRAO = "#6b7280";
@@ -43,7 +53,11 @@ function useGravar(acao: AcaoDeFormulario) {
   const pendente = [criarEspaco, criarPasta, criarLista, editar].some((m) => m.isPending);
   const gravar = (dados: Dados, fim: { onSuccess: () => void; onError: (e: Error) => void }) => {
     const base = { nome: dados.nome, cor: dados.cor };
-    const espaco = { ...base, privado: dados.privado, membros: dados.privado ? dados.membros : [] };
+    const espaco = {
+      ...base,
+      privado: dados.privado,
+      membros: dados.privado ? dados.membros : [],
+    };
     if (acao.tipo === "novo-espaco") return criarEspaco.mutate(espaco, fim);
     if (acao.tipo === "nova-pasta")
       return criarPasta.mutate({ ...base, espacoId: acao.espacoId }, fim);
@@ -66,7 +80,12 @@ interface Dados {
 }
 
 function dadosIniciais(espaco: Espaco | undefined, nome: string, cor: string): Dados {
-  return { nome, cor, privado: espaco?.privado ?? false, membros: espaco?.membros ?? [] };
+  return {
+    nome,
+    cor,
+    privado: espaco?.privado ?? false,
+    membros: espaco?.membros ?? [],
+  };
 }
 
 export function FormularioDoNo({

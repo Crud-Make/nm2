@@ -25,6 +25,8 @@ func (e *Executor) validarDeTarefa(ctx context.Context, tenantID pgtype.UUID, a 
 		return e.exigirCadastro(ctx, tenantID, "statusId", "status", a.StatusID)
 	case MoverLista:
 		return e.exigirCadastro(ctx, tenantID, "listaId", "lista", a.ListaID)
+	case MandarParaSprintAtual:
+		return e.exigirPastaDeSprints(ctx, tenantID, a.PastaID)
 	case PorTag, TirarTag:
 		return e.exigirCadastro(ctx, tenantID, "tagId", "tag", a.TagID)
 	case Comentar:
@@ -50,6 +52,20 @@ func (e *Executor) exigirCadastro(ctx context.Context, tenantID pgtype.UUID, cam
 	}
 	if !existe {
 		return &ErrInvalida{campo, tipo + " não encontrado"}
+	}
+	return nil
+}
+
+func (e *Executor) exigirPastaDeSprints(ctx context.Context, tenantID, id pgtype.UUID) error {
+	if !id.Valid {
+		return &ErrInvalida{"pastaId", "escolha a pasta de sprints"}
+	}
+	existe, err := tarefa.PastaDeSprintsExiste(ctx, e.pool, tenantID, id)
+	if err != nil {
+		return err
+	}
+	if !existe {
+		return &ErrInvalida{"pastaId", "pasta de sprints não encontrada"}
 	}
 	return nil
 }

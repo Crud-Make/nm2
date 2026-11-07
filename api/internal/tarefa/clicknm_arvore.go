@@ -23,6 +23,15 @@ type (
 		Entrada        bool   `json:"entrada"`
 		StatusProprios bool   `json:"statusProprios"`
 		Abertas        int64  `json:"abertas"`
+		// Sprint só na lista de sprint (spec 055-J).
+		Sprint *SprintNaArvore `json:"sprint,omitempty"`
+	}
+	// SprintNaArvore é o ListaClickNM.sprint: a árvore marca a atual.
+	SprintNaArvore struct {
+		Numero int    `json:"numero"`
+		Inicio string `json:"inicio"`
+		Fim    string `json:"fim"`
+		Estado string `json:"estado"`
 	}
 	// PastaClickNM é o schema PastaClickNM.
 	PastaClickNM struct {
@@ -121,10 +130,15 @@ func espacoDe(e db.ListarEspacosVisiveisRow) EspacoClickNM {
 }
 
 func listaDe(l db.ListarListasDosEspacosRow) ListaClickNM {
-	return ListaClickNM{
+	r := ListaClickNM{
 		ID: l.ID.String(), EspacoID: l.EspacoID.String(), PastaID: idOuVazio(l.PastaID), Nome: l.Nome, Cor: l.Cor,
 		Entrada: l.Entrada, StatusProprios: l.StatusProprios, Abertas: l.Abertas,
 	}
+	if l.SprintNumero.Valid {
+		r.Sprint = &SprintNaArvore{Numero: int(l.SprintNumero.Int32), Inicio: dataTexto(l.SprintInicio),
+			Fim: dataTexto(l.SprintFim), Estado: l.SprintEstado.String}
+	}
+	return r
 }
 
 func arvoreHTTP(b Transacional) http.HandlerFunc {

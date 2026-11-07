@@ -66,7 +66,12 @@ export function nosDe(espacos: EspacoDaArvore[]): NoDaArvore[] {
   return espacos.flatMap((e) => [
     { tipo: "espaco" as const, id: e.id, nome: e.nome, espacoId: e.id },
     ...e.pastas.flatMap((p) => [
-      { tipo: "pasta" as const, id: p.id, nome: `${e.nome} / ${p.nome}`, espacoId: e.id },
+      {
+        tipo: "pasta" as const,
+        id: p.id,
+        nome: `${e.nome} / ${p.nome}`,
+        espacoId: e.id,
+      },
       ...p.listas.map((l) => ({
         tipo: "lista" as const,
         id: l.id,
@@ -81,4 +86,13 @@ export function nosDe(espacos: EspacoDaArvore[]): NoDaArvore[] {
       espacoId: e.id,
     })),
   ]);
+}
+
+// as pastas de sprints (055-J): as que têm alguma lista de sprint
+export function pastasDeSprints(espacos: EspacoDaArvore[]) {
+  return espacos.flatMap((e) =>
+    e.pastas
+      .filter((p) => p.listas.some((l) => l.sprint !== undefined))
+      .map((p) => ({ id: p.id, nome: `${e.nome} / ${p.nome}` })),
+  );
 }

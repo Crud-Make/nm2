@@ -105,7 +105,7 @@ func rotuloDoCampo(campo string, i int) string {
 		return "Template: "
 	case "destinoId":
 		return "Destino: "
-	case "statusId", "usuarioIds", "modo", "prioridade", "listaId", "tagId":
+	case "statusId", "usuarioIds", "modo", "prioridade", "listaId", "tagId", "pastaId":
 		return fmt.Sprintf("Ação %d (%s): ", i+1, campo)
 	}
 	return fmt.Sprintf("Ação %d: ", i+1)

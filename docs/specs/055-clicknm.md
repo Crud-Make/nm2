@@ -1423,6 +1423,77 @@ rotas de visualização que já existem):
 - resumo: cache, 429, 503 sem IA (`iateste`) e o que é mandado à IA;
 - tela: grade, filtro global, card com erro e gráficos com `<title>`.
 
+## 055-J — sprints, contrato e dados fixados
+
+Itens 58 e 59. Uma sprint é uma **lista** dentro da **pasta de sprints**, por isso Lista, Quadro, Painel, campos,
+automações e tempo valem nela sem nada novo. Os cards de burndown e velocidade do painel ficam para a I2.
+
+**Banco** (migration `0145_clicknm_sprints.sql`):
+- `sprints_config`:
+  - PK `(tenant_id, pasta_id)`; a pasta é a de sprints, e uma pasta só tem uma config;
+  - `duracao_semanas` (1–4) e `dia_inicio` (0–6, 0 = domingo; padrão segunda);
+  - `modelo_nome` (até 80, padrão `Sprint {N} ({INICIO} – {FIM})`) e `medida` (`estimativa` ou `pontos`);
+  - `pular_nao_uteis` (bool: o fim cai no último dia útil, por `plataforma/calendario` com fim de semana e feriado nacional);
+  - `ao_fechar` (`perguntar`, `mover` ou `manter`; padrão `perguntar`) e `painel_por_sprint` (bool);
+  - `criado_em` e `atualizado_em`.
+- `listas` ganha, só para lista de sprint:
+  - `sprint_numero`, `sprint_inicio` e `sprint_fim` (date);
+  - `sprint_estado` (`futura`, `atual` ou `fechada`);
+  - `previsao_travada` (numeric) e `previsao_travada_em`.
+- CHECKs: `sprint_inicio <= sprint_fim`; as colunas de sprint são todas nulas ou todas preenchidas; e uma só `atual`
+  por pasta (`UNIQUE (tenant_id, pasta_id) WHERE sprint_estado = 'atual'`).
+
+**Regras:**
+- **Ativar Sprints num espaço:**
+  - cria a pasta "Sprints", a config e a primeira sprint, que vai de hoje (ou do próximo `dia_inicio`) até o fim da duração;
+  - a sprint nasce `atual` e já com a próxima `futura`;
+  - o nome sai do modelo, com as datas em dd/mm;
+  - ativar de novo devolve a mesma pasta.
+- **Job diário** (River periódico, 00:10 em São Paulo, idempotente):
+  - fecha a `atual` cujo fim já passou, promove a `futura` e cria a nova `futura`;
+  - **o que fazer com as tarefas abertas da que fechou:**
+    - `mover`: vão para a nova atual, numa transação, com histórico e evento `tarefa.movida.v1` com `fonte=sistema`;
+    - `manter`: ficam onde estão;
+    - `perguntar`: abre o aviso `sprint_fechou` na Central para os gestores, com o número de abertas; a resposta vem pela rota de mover.
+  - Com `painel_por_sprint`, cada sprint nova nasce com uma visualização painel do modelo simples (055-I).
+- **Previsão:**
+  - é a soma da medida (estimativa em minutos ou pontos) das tarefas da sprint;
+  - "travar" grava o valor do momento;
+  - sem trava, a previsão trava sozinha quando a sprint vira `atual`.
+- **Ação de automação `mandar_para_sprint_atual`** (055-E2), com `pastaId`:
+  - põe a tarefa como lista principal na sprint atual da pasta;
+  - sem sprint atual, a ação é `pulada` com `sem_sprint_atual`.
+
+**Rotas** (`x-tenant: sessao`; configurar é do gestor, ler é da equipe):
+- `POST /v1/clicknm/espacos/{id}/sprints`: ativa e devolve a config e as sprints.
+- `GET` e `PATCH /v1/clicknm/pastas/{id}/sprints`: a config e as sprints com número, datas, estado, previsão, total da
+  medida e o que já foi concluído. A velocidade é a média do concluído nas 3 últimas fechadas.
+- `POST /v1/clicknm/pastas/{id}/sprints/proxima`: cria mais uma `futura` à mão.
+- `POST /v1/clicknm/listas/{id}/sprint/travar-previsao`.
+- `POST /v1/clicknm/listas/{id}/sprint/mover-abertas`:
+  - corpo `{lembrar: bool}`;
+  - move as abertas da sprint fechada para a atual;
+  - `lembrar` grava `ao_fechar=mover` (ou `manter`, com a variante `{mover:false, lembrar:true}`).
+
+**Front:**
+- No menu do espaço, "Ativar Sprints". A pasta de sprints aparece na árvore com as sprints e as datas; a atual leva a marca "Atual".
+- Na visualização de uma lista de sprint, uma faixa com:
+  - as datas e os dias que faltam;
+  - a previsão (travada ou não) contra o concluído na medida;
+  - o botão "Travar previsão".
+- A configuração da pasta de sprints traz os campos da config, com prévia do nome.
+- O aviso `sprint_fechou` na Central abre a escolha entre mover e manter, com "lembrar a escolha".
+
+**Testes:**
+- datas com cada duração e dia de início, com e sem dias não úteis;
+- o job fecha, promove e cria, e rodar duas vezes no mesmo dia não duplica;
+- `mover`, `manter` e `perguntar`;
+- uma só atual por pasta, inclusive com jobs concorrentes;
+- previsão travada e automática;
+- a ação de automação;
+- tenant B 404;
+- migration Up/Down/Up.
+
 ## 055-L1 — agente do ClickNM sem IA, fixado
 
 **Decisão do Thiago (07/11/2026):** "L sem IA hoje". Entram agora só os itens que não dependem do agente interno da

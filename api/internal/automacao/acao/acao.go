@@ -28,6 +28,8 @@ const (
 	PorTag             = "por_tag"
 	TirarTag           = "tirar_tag"
 	Triar              = "triar"
+	// MandarParaSprintAtual é da spec 055-J.
+	MandarParaSprintAtual = "mandar_para_sprint_atual"
 )
 
 // Status de uma ação executada.
@@ -57,6 +59,7 @@ type Config struct {
 	Candidatos     []pgtype.UUID `json:"candidatos,omitempty"`
 	Criterio       string        `json:"criterio,omitempty"`
 	PrazoDiasUteis int           `json:"prazoDiasUteis,omitempty"`
+	PastaID        pgtype.UUID   `json:"pastaId,omitzero"`
 }
 
 // Contexto é de onde a ação vem: a execução da regra sobre uma conversa ou uma tarefa. AlvoTipo vazio é conversa.

@@ -31,4 +31,5 @@ export const chaves = {
     ["clicknm", "consulta", dono, config] as const,
   card: (consulta: unknown) => ["clicknm", "card", consulta] as const,
   resumo: (visId: string) => ["clicknm", "resumo", visId] as const,
+  sprints: (pastaId: string) => ["clicknm", "sprints", pastaId] as const,
 };
