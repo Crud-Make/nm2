@@ -1,9 +1,9 @@
 import { useState } from "react";
 
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useArvore } from "../api/arvore";
-import type { Espaco, Lista } from "../api/tipos";
+import type { Espaco } from "../api/tipos";
 import { chaveDaAcao, type Acao } from "./acoes";
 import { BarraDaArvore } from "./barra-da-arvore";
 import { CadastroDeTags } from "./cadastros/cadastro-de-tags";
@@ -12,20 +12,19 @@ import { CamposDaLista } from "./config-campos/campos-da-lista";
 import { GerenciadorDeCampos } from "./config-campos/gerenciador-de-campos";
 import { EditorDeStatus } from "./editor-de-status";
 import { FormularioDoNo } from "./formulario-do-no";
-import { PaginaDaLista } from "./pagina-da-lista";
+import { NoAberto, type Aberto } from "./no-aberto";
 import { PainelDaTarefa } from "./painel/painel-da-tarefa";
 
 interface Props {
-  listaId: string | undefined;
+  aberto: Aberto | undefined;
+  visId: string | undefined;
   tarefaId: string | undefined;
   podeConfigurar: boolean;
-  aoAbrirLista: (id: string) => void;
+  linkDe: (aberto: Aberto, visId: string) => string;
+  aoAbrir: (aberto: Aberto, visId?: string) => void;
+  aoTrocarVis: (visId: string | undefined) => void;
   // undefined fecha o painel da tarefa
   aoAbrirTarefa: (id: string | undefined) => void;
-}
-
-function todasAsListas(espacos: readonly Espaco[]): Lista[] {
-  return espacos.flatMap((e) => [...e.listas, ...e.pastas.flatMap((p) => p.listas)]);
 }
 
 function CarregandoArvore() {
@@ -51,20 +50,14 @@ export function TelaDoClickNM(p: Props) {
       />
     );
   }
-  const abrirLista = (id: string) => {
+  const abrir = (aberto: Aberto) => {
     setAcao(undefined);
-    p.aoAbrirLista(id);
+    p.aoAbrir(aberto);
   };
   return (
     <div className="flex h-full min-h-0 gap-4 p-4">
       <aside className="w-64 shrink-0 overflow-y-auto border-r pr-3">
-        <BarraDaArvore
-          {...p}
-          espacos={arvore.data}
-          listaAberta={p.listaId}
-          aoAbrirLista={abrirLista}
-          aoAgir={setAcao}
-        />
+        <BarraDaArvore {...p} espacos={arvore.data} aoAbrir={abrir} aoAgir={setAcao} />
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto">
         <Principal {...p} espacos={arvore.data} acao={acao} aoAgir={setAcao} />
@@ -103,25 +96,7 @@ function Principal(
       />
     );
   }
-  const listas = todasAsListas(p.espacos);
-  const lista = listas.find((l) => l.id === p.listaId);
-  if (lista === undefined) {
-    const titulo =
-      listas.length === 0 ? "Nenhuma lista ainda" : "Escolha uma lista na barra ao lado";
-    return <EstadoVazio titulo={titulo} />;
-  }
-  return (
-    <PaginaDaLista
-      key={lista.id}
-      lista={lista}
-      listas={listas}
-      podeConfigurar={p.podeConfigurar}
-      tarefaAberta={p.tarefaId}
-      aoAbrirTarefa={p.aoAbrirTarefa}
-      aoEditarStatus={() => p.aoAgir({ tipo: "status", no: { tipo: "lista", lista } })}
-      aoCampos={() => p.aoAgir({ tipo: "campos-da-lista", lista })}
-    />
-  );
+  return <NoAberto {...p} aoAgir={p.aoAgir} />;
 }
 
 // o painel do gestor que toma o lugar da lista; a key remonta ao trocar de nó

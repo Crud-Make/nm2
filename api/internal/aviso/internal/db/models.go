@@ -1593,19 +1593,20 @@ type Sesso struct {
 }
 
 type StatusTarefa struct {
-	TenantID  pgtype.UUID
-	ID        pgtype.UUID
-	EspacoID  pgtype.UUID
-	PastaID   pgtype.UUID
-	ListaID   pgtype.UUID
-	ModeloID  pgtype.UUID
-	Dono      pgtype.UUID
-	Nome      string
-	NomeChave string
-	Cor       string
-	Grupo     string
-	Ordem     int32
-	CriadoEm  pgtype.Timestamptz
+	TenantID        pgtype.UUID
+	ID              pgtype.UUID
+	EspacoID        pgtype.UUID
+	PastaID         pgtype.UUID
+	ListaID         pgtype.UUID
+	ModeloID        pgtype.UUID
+	Dono            pgtype.UUID
+	Nome            string
+	NomeChave       string
+	Cor             string
+	Grupo           string
+	Ordem           int32
+	CriadoEm        pgtype.Timestamptz
+	LimiteAndamento pgtype.Int4
 }
 
 type TagsTarefa struct {
@@ -1906,6 +1907,28 @@ type VersoesConhecimento struct {
 	Tokens          int32
 	CriadaEm        pgtype.Timestamptz
 	AtivadaEm       pgtype.Timestamptz
+}
+
+type Visualizaco struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	Tipo              string
+	Nome              string
+	EspacoID          pgtype.UUID
+	PastaID           pgtype.UUID
+	ListaID           pgtype.UUID
+	Config            []byte
+	Privada           bool
+	Protegida         bool
+	Fixada            bool
+	Padrao            bool
+	SalvarSozinho     bool
+	Minhas            bool
+	CriadaPor         pgtype.UUID
+	Ordem             pgtype.Text
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
 }
 
 type WebhooksInstagram struct {

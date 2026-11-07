@@ -1,4 +1,9 @@
+import type { components } from "@/api/esquema";
+
 import type { DonoTipo } from "./tipos";
+
+type DonoVisualizacao = components["schemas"]["DonoVisualizacao"];
+type ConfigVisualizacao = components["schemas"]["ConfigVisualizacao"];
 
 // tudo sob ["clicknm"]: o aviso clicknm.mudou.v1 do tempo real invalida esse prefixo
 export const chaves = {
@@ -13,4 +18,7 @@ export const chaves = {
   tiposTarefa: ["clicknm", "tipos-tarefa"] as const,
   campos: ["clicknm", "campos"] as const,
   camposDaLista: (listaId: string) => ["clicknm", "campos-da-lista", listaId] as const,
+  visualizacoes: (dono: DonoVisualizacao) => ["clicknm", "visualizacoes", dono] as const,
+  consulta: (dono: DonoVisualizacao, config: ConfigVisualizacao) =>
+    ["clicknm", "consulta", dono, config] as const,
 };

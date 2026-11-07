@@ -695,3 +695,105 @@ motivo da A1):
   e restaura da lixeira.
 - **Campos da lista:** lista os campos com a origem, permite "Adicionar existente" e "Criar campo nesta lista".
 - **Criar tarefa:** pede os campos obrigatórios da lista.
+
+## 055-D — contrato e dados fixados (orquestradora, 06/11/2026)
+
+Itens 28 a 31 e 35, mais o item 23, que veio da B, no corte para cancelar o ClickUp: **Lista e Quadro** (A DEFINIR 1).
+Calendário, Gantt e Tabela (itens 32 a 34) ficam numa D2, depois da K. Formulário e Painel são da F e da I. O
+filtro montado em Go segue a decisão 025.
+
+**Visualização** (item 28):
+- `tipo` é `lista` ou `quadro`.
+- Ela fica presa a um espaço, a uma pasta, a uma lista ou ao escritório ("Todas as tarefas"). "Minhas tarefas" é a
+  visualização do escritório com o filtro `responsavel = eu`, criada pronta na primeira leitura; o `eu` é resolvido
+  no servidor.
+- Toda lista nasce com uma visualização Lista e uma Quadro padrão, criadas na primeira leitura, com trava e
+  idempotentes, como a Entrada da A1.
+
+**Configuração** (`ConfigVisualizacao`, item 29), validada no back (422 com o caminho do erro):
+- **Agrupar e ordenar:**
+  - `agruparPor`: `{ tipo: status|responsavel|prioridade|tag|prazo|campo|nenhum, campoId? }`. O campo tem que ser
+    `lista_suspensa`, `etiquetas`, `pessoas` ou `caixa`. O prazo agrupa em atrasada, hoje, esta semana, depois e
+    sem prazo, no fuso de São Paulo.
+  - `ordenarPor`: até 3 itens `{ campo: ordem|prazo|inicio|prioridade|criadaEm|atualizadaEm|nome|campo, campoId?,
+    direcao: asc|desc }`. Sem ordenação, vale a `ordem` manual.
+- **Filtros:**
+  - `filtros`: `{ ligacao: e|ou, condicoes: [{ campo, campoId?, operador, valores[] }] }`, com até 20 condições.
+  - `campo` é um destes: `status`, `grupo`, `responsavel` (aceita `eu`), `prioridade`, `tag`, `prazo`, `inicio`,
+    `tipo`, `tipoId`, `criadaPor`, `tarefaPai`, `lista` (só fora da lista) ou `campo`.
+  - `operador` é um destes: `e|nao_e|contem|nao_contem|vazio|nao_vazio|antes|depois|entre|hoje|atrasada|esta_semana|
+    maior|menor`. O operador tem que servir para o campo; para campo personalizado, para o tipo dele.
+  - `incluirFechadas` (padrão false) e `incluirSubtarefas` (padrão false).
+- **Lista e Quadro:**
+  - `subtarefas`: `recolhidas|expandidas|como_linhas`. Recolhidas mostra as pais com a contagem; como linhas
+    devolve as subtarefas soltas.
+  - `colunas` (Lista): até 30 itens `{ campo, campoId?, fixa, largura? }`.
+  - `cartao` (Quadro): `{ tamanho: pequeno|medio|grande, campos: [...] }` (até 8) e `recolherVazias`.
+
+**Visualização salva** (item 30):
+- `nome` 1–60, `privada` (só quem criou vê; para os outros é 404), `protegida` (só quem criou edita e apaga; os
+  outros recebem 403), `fixada` e `padrao`. Só uma padrão por nó; marcar outra tira a anterior na mesma transação.
+- `salvarSozinho` é de quem criou.
+- Quem pode criar: todo atendente. Visualização da equipe protegida só o criador, o admin ou o gestor mexem.
+- Copiar link: `/clicknm/listas/<id>?vis=<id>`, `/clicknm/espacos/<id>?vis=<id>` e o mesmo para pasta e escritório.
+
+**Consulta** (item 35):
+- `POST /v1/clicknm/consulta-tarefas` com `{ dono: {tipo, id?}, config, grupo?, pagina }`. A tela usa a mesma rota
+  para a visualização salva e para a mudada e ainda não salva.
+- Resposta: `{ grupos: [{ chave, rotulo, total, tarefas: TarefaNaLista[] }], total }`.
+- Sem `grupo`: cada grupo traz até 50 tarefas e o `total`. Com `grupo`, pagina só aquele grupo, até 200 por página.
+  Para grupos de status, a chave é o `statusId`.
+- **Dono:**
+  - a consulta do nó espaço ou pasta junta as listas de baixo;
+  - a consulta do escritório junta todas as listas visíveis;
+  - o espaço privado vale sempre: o filtro é base fixa, fora da config.
+
+**`TarefaNaLista` ganha** `listaId`, `tarefaPaiId`, `responsaveis[]`, `tags[]`, `inicio`, `prazoComHora`, `tipo`,
+`tipoId`, `subtarefas {total, fechadas}`, `checklist {total, feitos}`, `ordem` e `campos: ValorCampo[]`. Os
+`campos` trazem só os pedidos nas `colunas` ou no `cartao`, com a máscara de relação da C.
+
+**Quadro** (item 31):
+- As colunas são os status em vigor (agrupar por status) ou os grupos de outro agrupamento.
+- Arrastar entre colunas de status usa o `PUT lugar` (com `posicao`), que já existe, e o mesmo histórico e eventos.
+- Arrastar entre prioridades usa o `PATCH` da tarefa. Nos outros agrupamentos, não arrasta.
+- Recolher colunas vazias.
+- **Limite de andamento** (item 23): `status_tarefa.limite_andamento` (1–999, nulo = sem limite). O
+  `PUT .../status` da A1 aceita `limiteAndamento` por status. O quadro mostra "5/3" em destaque quando estoura e
+  não bloqueia.
+
+**Migration `0137_clicknm_visualizacoes.sql`** (dono `tarefa`):
+- `visualizacoes`:
+  - `id`, `tipo` (`lista|quadro`), `nome`;
+  - `espaco_id | pasta_id | lista_id` nulos (cascade), com `CHECK (num_nonnulls(...) <= 1)` (os três nulos =
+    escritório);
+  - `config jsonb`, `privada`, `protegida`, `fixada`, `padrao`, `salvar_sozinho`, `minhas bool` (a "Minhas tarefas"
+    do usuário), `criada_por`, `ordem text`, `chave_idempotencia`, datas;
+  - uma `padrao` por dono e tipo de dono, por índice único parcial; uma "Minhas tarefas" por usuário;
+  - índices por dono.
+- `status_tarefa` ALTER: `limite_andamento int CHECK (BETWEEN 1 AND 999)`.
+
+**Rotas** (`x-agente: nao`, pelo mesmo motivo da A1):
+- `GET /v1/clicknm/visualizacoes?donoTipo&donoId`: as que a pessoa vê, com as fixadas primeiro.
+- `POST /v1/clicknm/visualizacoes`.
+- `PATCH` e `DELETE /v1/clicknm/visualizacoes/{id}`.
+- `POST /v1/clicknm/consulta-tarefas`.
+- `PUT .../status` com `limiteAndamento`.
+- `StatusTarefa` (A1) ganha `limiteAndamento`.
+
+**Front (D):**
+- **Barra de visualizações** no nó: abas, "+ Visualização" (Lista ou Quadro), renomear, privada, protegida,
+  fixar, padrão, copiar link e apagar.
+- **Barra de ferramentas:**
+  - Filtro (construtor de condições E/OU com os operadores do campo), Agrupar, Ordenar, Subtarefas e Colunas
+    (ou Cartão);
+  - "Incluir fechadas" e "Salvar visualização" quando mudou (ou salva sozinho).
+- **Lista:** grupos recolhíveis com o total, colunas escolhidas e fixas, ordem manual arrastando, "carregar mais"
+  por grupo, e as subtarefas nos três modos.
+- **Quadro:** colunas com contagem e limite, arrastar entre colunas e dentro delas (ordem), cartão no tamanho e com
+  os campos escolhidos, recolher vazias e "carregar mais".
+- O quadro do funil sai de `features/funil` para `web/src/ui/quadro`, sem mudar o funil (decisão 005: uma feature
+  não importa outra).
+- **Rotas:**
+  - `/clicknm/listas/$id` (com `?vis=`) e as rotas novas `/clicknm/espacos/$id`, `/clicknm/pastas/$id`,
+    `/clicknm/tudo` e `/clicknm/minhas`;
+  - o painel lateral da tarefa (B) continua abrindo por `?tarefa=`.

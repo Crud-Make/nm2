@@ -99,3 +99,28 @@ describe("editor de status", () => {
     );
   });
 });
+
+describe("editor de status: limite de andamento", () => {
+  it("grava o limite de andamento por status e recusa fora de 1 a 999", async () => {
+    const pedidos: PedidoDeStatus[] = [];
+    servidor.use(
+      http.get("*/v1/clicknm/espacos/:id/status", () => HttpResponse.json(proprios)),
+      http.put("*/v1/clicknm/espacos/:id/status", async ({ request }) => {
+        pedidos.push((await request.json()) as PedidoDeStatus);
+        return HttpResponse.json(proprios);
+      }),
+    );
+    const { aoFechar } = montar();
+    const limite = await screen.findByRole("spinbutton", {
+      name: "Limite de andamento de Em andamento",
+    });
+    fireEvent.change(limite, { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gravar status" }));
+    expect(await screen.findByText(/O limite de andamento vai de 1 a 999/)).toBeTruthy();
+    fireEvent.change(limite, { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gravar status" }));
+    await vi.waitFor(() => expect(aoFechar).toHaveBeenCalled());
+    expect(pedidos[0]?.status?.find((s) => s.id === ANDAMENTO)?.limiteAndamento).toBe(3);
+    expect(pedidos[0]?.status?.find((s) => s.id === A_FAZER)).not.toHaveProperty("limiteAndamento");
+  });
+});

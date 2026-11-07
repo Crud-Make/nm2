@@ -14,9 +14,6 @@ interface Props {
   cartao: CartaoFunil;
   chave: string;
   outras: EtapaDoMenu[];
-  arrastando: boolean;
-  aoArrastar: () => void;
-  aoSoltarArraste: () => void;
   aoMover: (etapaId: string, rotulo: string) => void;
   aoVerConversa?: () => void;
   aoAbrir: () => void;
@@ -27,19 +24,7 @@ export function CartaoDoLead(p: Props) {
   const dias = diasNaEtapa(p.cartao.etapaDesde);
   const nome = p.cartao.nome !== "" ? p.cartao.nome : p.cartao.telefone;
   return (
-    <article
-      draggable
-      aria-label={nome}
-      onDragStart={(evento) => {
-        evento.dataTransfer?.setData("text/plain", p.cartao.contatoId);
-        p.aoArrastar();
-      }}
-      onDragEnd={p.aoSoltarArraste}
-      className={cn(
-        "group relative min-w-0 cursor-grab rounded-lg border bg-card p-2",
-        p.arrastando && "opacity-40",
-      )}
-    >
+    <article aria-label={nome} className="group relative min-w-0 rounded-lg border bg-card p-2">
       <button
         type="button"
         aria-label={`Abrir painel de ${nome}`}

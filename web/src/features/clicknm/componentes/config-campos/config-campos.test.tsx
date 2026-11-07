@@ -5,7 +5,8 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Campo, CampoEmVigor } from "../../api/campos";
-import { A_FAZER, LISTA, PASTA, STATUS, TAREFA, espaco, tarefa } from "../../teste/dados";
+import { A_FAZER, LISTA, PASTA, TAREFA, espaco, tarefa } from "../../teste/dados";
+import { apoio, consulta, grupo, visualizacoes } from "../../teste/visualizacao";
 import { TelaDoClickNM } from "../tela-do-clicknm";
 
 const servidor = setupServer();
@@ -29,13 +30,11 @@ function campo(id: string, nome: string, extra?: Partial<Campo>): Campo {
 }
 
 const arvore = http.get("*/v1/clicknm/arvore", () => HttpResponse.json({ espacos: [espaco()] }));
-const tarefas = http.get("*/v1/clicknm/listas/:id/tarefas", () =>
-  HttpResponse.json({
-    status: { herdado: true, donoTipo: "espaco", donoId: "x", itens: STATUS },
-    tarefas: [tarefa(TAREFA, "Tarefa de exemplo", A_FAZER)],
-    temMais: false,
-  }),
-);
+const tarefas = [
+  visualizacoes(),
+  consulta([grupo(A_FAZER, "A fazer", [tarefa(TAREFA, "Tarefa de exemplo", A_FAZER)])]),
+  ...apoio,
+];
 
 function doEscritorio(itens: Campo[], lixeira: Campo[] = []) {
   return http.get("*/v1/clicknm/campos", ({ request }) =>
@@ -46,15 +45,18 @@ function doEscritorio(itens: Campo[], lixeira: Campo[] = []) {
 }
 
 function montar(handlers: RequestHandler[], listaId?: string) {
-  servidor.use(...handlers, arvore, tarefas);
+  servidor.use(...handlers, arvore, ...tarefas);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
       <TelaDoClickNM
-        listaId={listaId}
+        aberto={listaId === undefined ? undefined : { tipo: "lista", id: listaId }}
+        visId={undefined}
         tarefaId={undefined}
         podeConfigurar
-        aoAbrirLista={vi.fn()}
+        linkDe={() => ""}
+        aoAbrir={vi.fn()}
+        aoTrocarVis={vi.fn()}
         aoAbrirTarefa={vi.fn()}
       />
     </QueryClientProvider>,

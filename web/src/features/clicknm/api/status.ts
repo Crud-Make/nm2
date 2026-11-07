@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { ErroDaApi, exigir } from "@/api/erro";
@@ -33,7 +33,12 @@ export function erroDoStatus(status: number, corpo: unknown): ErroDoStatus {
 }
 
 export function useStatusDoNo(donoTipo: DonoTipo, id: string | undefined) {
-  return useQuery({
+  return useQuery(statusDoNo(donoTipo, id));
+}
+
+// também para juntar os status das listas de um espaço, pasta ou do escritório (055-D)
+export function statusDoNo(donoTipo: DonoTipo, id: string | undefined) {
+  return queryOptions({
     queryKey: chaves.status(donoTipo, id ?? ""),
     enabled: id !== undefined,
     queryFn: async () => {
