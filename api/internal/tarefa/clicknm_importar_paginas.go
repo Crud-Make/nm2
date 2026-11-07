@@ -72,7 +72,7 @@ func (e *execucao) listaDoCursor(ctx context.Context, lista string, pagina int) 
 			return parMapa{lista, id}, true, nil
 		}
 	}
-	r, err := q.ProximoDoMapa(ctx, db.ProximoDoMapaParams{TenantID: e.tenant, Fonte: FonteClickUp, Tipo: "lista", Depois: lista})
+	r, err := q.ProximoDoMapa(ctx, db.ProximoDoMapaParams{TenantID: e.tenant, Fonte: FonteClickUp, Tipo: "lista", ImportacaoID: e.id, Depois: lista})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return parMapa{}, false, nil
 	}

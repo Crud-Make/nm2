@@ -55,6 +55,9 @@ func NovoImportadorClickUp(b Transacional, arq Arquivos, c *cifra.Cifra, cliente
 	return &ImportadorClickUp{banco: b, arquivos: arq, cifra: c, cliente: cliente, fases: []faseImportacao{
 		{nome: faseEstrutura, rodar: importarEstrutura},
 		{nome: faseCampos, rodar: importarCampos},
+		{nome: faseTarefas, rodar: importarTarefas},
+		{nome: faseLigacoes, rodar: importarLigacoes},
+		{nome: faseComentarios, rodar: importarComentarios},
 	}}
 }
 

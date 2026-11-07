@@ -142,10 +142,10 @@ func mapaDeBNaoApareceParaA(t *testing.T, q *db.Queries, a, b, idB, interno pgty
 		IdsExternos: []string{"s1"}}); err != nil || len(m) != 0 {
 		t.Errorf("A viu o mapa de B: %v (%v)", m, err)
 	}
-	if _, err := q.ProximoDoMapa(ctx, db.ProximoDoMapaParams{TenantID: a, Fonte: "clickup", Tipo: "status"}); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := q.ProximoDoMapa(ctx, db.ProximoDoMapaParams{TenantID: a, Fonte: "clickup", Tipo: "status", ImportacaoID: idB}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("A percorreu o mapa de B: %v", err)
 	}
-	if p, err := q.ProximoDoMapa(ctx, db.ProximoDoMapaParams{TenantID: b, Fonte: "clickup", Tipo: "status"}); err != nil || p.IDExterno != "s1" {
+	if p, err := q.ProximoDoMapa(ctx, db.ProximoDoMapaParams{TenantID: b, Fonte: "clickup", Tipo: "status", ImportacaoID: idB}); err != nil || p.IDExterno != "s1" {
 		t.Errorf("B percorrer o seu mapa: %v (%v)", p, err)
 	}
 	// O job da B ainda a vê.

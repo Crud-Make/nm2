@@ -27,24 +27,30 @@ func anaNaEquipe(t *testing.T, it *importacaoTeste) {
 	}
 }
 
-func TestImportarEstruturaDuasVezesNaoDuplica(t *testing.T) {
-	it := novaImportacaoTeste(t)
-	anaNaEquipe(t, it)
+func (it *importacaoTeste) concluida(t *testing.T) ([9]int, relatorioImportacao) {
+	t.Helper()
 	if err := it.rodar(t, 1); err != nil {
 		t.Fatal(err)
 	}
 	l, r := it.estado(t)
-	if l.Estado != "concluida" || it.estruturaNoBanco(t) != estruturaEsperada {
-		t.Fatalf("estado %s, estrutura %v, quer concluida e %v", l.Estado, it.estruturaNoBanco(t), estruturaEsperada)
+	n := it.estruturaNoBanco(t)
+	if l.Estado != "concluida" || [6]int(n[:6]) != estruturaEsperada || n[6] == 0 || n[8] == 0 {
+		t.Fatalf("estado %s, no banco %v; quer concluida, estrutura %v, tarefas e comentários", l.Estado, n, estruturaEsperada)
 	}
-	conferirEstrutura(t, it, r)
+	return n, r
+}
+
+// De ponta a ponta: o job roda da estrutura ao fim, e rodar de novo atualiza pelo mapa sem duplicar nada.
+func TestImportarDePontaAPontaDuasVezesNaoDuplica(t *testing.T) {
+	it := novaImportacaoTeste(t)
+	anaNaEquipe(t, it)
+	primeira, r := it.concluida(t)
+	conferirEstrutura(t, it)
+	conferirRelatorioImportacao(t, r)
 	it.retomar(t)
-	if err := it.rodar(t, 1); err != nil {
-		t.Fatal(err)
-	}
-	l, r = it.estado(t)
-	if l.Estado != "concluida" || it.estruturaNoBanco(t) != estruturaEsperada {
-		t.Fatalf("segunda rodada: estado %s, estrutura %v, quer a mesma %v", l.Estado, it.estruturaNoBanco(t), estruturaEsperada)
+	segunda, r := it.concluida(t)
+	if segunda != primeira {
+		t.Fatalf("segunda rodada mudou as contagens: %v, antes %v", segunda, primeira)
 	}
 	if c := r.Contagens[tipoMapaEspaco]; c == nil || c.Importados != 0 || c.Atualizados != 1 {
 		t.Fatalf("contagem do espaço na segunda rodada = %+v, quer 0 importados e 1 atualizado", c)
@@ -54,7 +60,28 @@ func TestImportarEstruturaDuasVezesNaoDuplica(t *testing.T) {
 	}
 }
 
-func conferirEstrutura(t *testing.T, it *importacaoTeste, r relatorioImportacao) {
+func conferirRelatorioImportacao(t *testing.T, r relatorioImportacao) {
+	t.Helper()
+	semPar := map[string]bool{}
+	for _, p := range r.PessoasSemPar {
+		semPar[p.Email] = true
+	}
+	if !semPar["bruno@escritorio.test"] || !semPar["carla@fora.test"] || semPar["ana@escritorio.test"] {
+		t.Fatalf("pessoas sem par = %+v, quer Bruno e Carla, sem a Ana", r.PessoasSemPar)
+	}
+	if len(r.CamposSemPar) != 1 || r.CamposSemPar[0].Tipo != "button" {
+		t.Fatalf("campos sem par = %+v, quer o botão", r.CamposSemPar)
+	}
+	grande := false
+	for _, f := range r.Falhas {
+		grande = grande || f.Motivo == "anexo acima de 25 MB"
+	}
+	if !grande {
+		t.Fatalf("falhas = %+v, quer o anexo de 26 MB", r.Falhas)
+	}
+}
+
+func conferirEstrutura(t *testing.T, it *importacaoTeste) {
 	t.Helper()
 	var privado bool
 	var membros int
@@ -64,12 +91,6 @@ func conferirEstrutura(t *testing.T, it *importacaoTeste, r relatorioImportacao)
 	}
 	if !privado || membros != 1 {
 		t.Fatalf("espaço privado %v com %d membros, quer privado com a Ana", privado, membros)
-	}
-	if len(r.PessoasSemPar) != 1 || r.PessoasSemPar[0].Email != "bruno@escritorio.test" {
-		t.Fatalf("pessoas sem par = %+v, quer o Bruno", r.PessoasSemPar)
-	}
-	if len(r.CamposSemPar) != 1 || r.CamposSemPar[0].Tipo != "button" {
-		t.Fatalf("campos sem par = %+v, quer o botão", r.CamposSemPar)
 	}
 	var expr string
 	if err := it.pool.QueryRow(t.Context(), `SELECT config->>'expressao' FROM campos WHERE tenant_id = $1 AND tipo = 'formula'`,
@@ -102,7 +123,8 @@ func TestImportarRetomaDoCursorDepoisDaQueda(t *testing.T) {
 	if it.t.pedidos("/folder") != antes {
 		t.Fatal("a segunda tentativa releu as pastas: não retomou do cursor")
 	}
-	if l, _ := it.estado(t); l.Estado != "concluida" || it.estruturaNoBanco(t) != estruturaEsperada {
+	n := it.estruturaNoBanco(t)
+	if l, _ := it.estado(t); l.Estado != "concluida" || [6]int(n[:6]) != estruturaEsperada {
 		t.Fatalf("depois de retomar: estado %s, estrutura %v", l.Estado, it.estruturaNoBanco(t))
 	}
 }

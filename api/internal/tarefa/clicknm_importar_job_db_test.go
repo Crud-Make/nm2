@@ -18,6 +18,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
@@ -88,7 +89,11 @@ func novaImportacaoTeste(t *testing.T) *importacaoTeste {
 	cliente := func(token string) *clickup.Cliente {
 		return it.s.Cliente(token, clickup.ComHTTP(&http.Client{Transport: it.t}), semDormir)
 	}
-	it.w = NovoImportadorClickUp(pool, nil, it.c, cliente)
+	arq, err := midia.New(pool, midia.Config{Dir: t.TempDir(), ChaveURL: []byte("chave-de-teste-da-midia-32-bytes"), URLPublica: "http://teste"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	it.w = NovoImportadorClickUp(pool, arq, it.c, cliente)
 	cifrado, err := it.c.Cifrar([]byte(clickupteste.Token), it.e.tenant.Bytes[:])
 	if err != nil {
 		t.Fatal(err)
@@ -131,11 +136,11 @@ func (it *importacaoTeste) contar(t *testing.T, sql string) int {
 	return n
 }
 
-// estruturaNoBanco: espaços, pastas, listas, status, tags e campos do escritório.
-func (it *importacaoTeste) estruturaNoBanco(t *testing.T) [6]int {
+// estruturaNoBanco: espaços, pastas, listas, status, tags, campos, tarefas, checklists e comentários do escritório.
+func (it *importacaoTeste) estruturaNoBanco(t *testing.T) [9]int {
 	t.Helper()
-	var r [6]int
-	for i, tabela := range []string{"espacos", "pastas", "listas", "status_tarefa", "tags_tarefa", "campos"} {
+	var r [9]int
+	for i, tabela := range []string{"espacos", "pastas", "listas", "status_tarefa", "tags_tarefa", "campos", "tarefas", "checklists", "tarefas_comentarios"} {
 		r[i] = it.contar(t, `SELECT count(*) FROM `+tabela+` WHERE tenant_id = $1`)
 	}
 	return r

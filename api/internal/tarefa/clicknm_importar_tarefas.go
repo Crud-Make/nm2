@@ -19,9 +19,6 @@ import (
 
 const motivoImportada = "Importada do ClickUp"
 
-// grupoDoTipoClickUp: open → nao_iniciado, custom → ativo, closed e done → fechado.
-var grupoDoTipoClickUp = map[string]string{"open": GrupoNaoIniciado, "custom": GrupoAtivo, "closed": GrupoFechado, "done": GrupoFechado}
-
 // importarTarefas é o rodar da fase de tarefas.
 func importarTarefas(ctx context.Context, e *execucao) (bool, error) {
 	p, fim, err := e.proximaPagina(ctx)

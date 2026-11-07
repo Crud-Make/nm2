@@ -42,7 +42,7 @@ func (e *execucao) gravarStatus(ctx context.Context, q *db.Queries, dono donoSta
 		p.Nomes = append(p.Nomes, nomeDoStatus(s.Nome))
 		p.Cores = append(p.Cores, corImportada(s.Cor))
 		p.Grupos = append(p.Grupos, grupo)
-		p.Ordens = append(p.Ordens, int32(i)) //nolint:gosec // o ClickUp devolve poucas dezenas de status por nó
+		p.Ordens = append(p.Ordens, int32(i))
 	}
 	gravados, err := q.GravarStatusDoDono(ctx, p)
 	if err != nil {

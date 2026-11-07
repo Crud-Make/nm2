@@ -79,14 +79,18 @@ func (i *ImportadorClickUp) falhar(ctx context.Context, e *execucao, motivo stri
 		}
 		return aviso.Abrir(ctx, tx, aviso.Novo{
 			TenantID: e.tenant, Tipo: aviso.ImportacaoFalhou, Gravidade: aviso.Atencao,
-			Titulo: "A importação do ClickUp parou", Corpo: corpoDoAviso[motivo], RefTipo: "importacao", RefID: e.id,
+			Titulo: "A importação do ClickUp parou", Corpo: corpoDoAviso(motivo), RefTipo: "importacao", RefID: e.id,
 		})
 	})
 }
 
 // corpoDoAviso diz ao gestor o que fazer em cada motivo.
-var corpoDoAviso = map[string]string{
-	motivoTokenInvalido: "O ClickUp recusou o token. Cole um token novo e retome a importação.",
-	motivoClickUpFora:   "O ClickUp não respondeu depois de várias tentativas. Retome a importação mais tarde.",
-	motivoFalha:         "A importação parou por um erro. Retome para continuar de onde parou.",
+func corpoDoAviso(motivo string) string {
+	switch motivo {
+	case motivoTokenInvalido:
+		return "O ClickUp recusou a chave de acesso. Cole uma nova e retome a importação."
+	case motivoClickUpFora:
+		return "O ClickUp não respondeu depois de várias tentativas. Retome a importação mais tarde."
+	}
+	return "A importação parou por um erro. Retome para continuar de onde parou."
 }
