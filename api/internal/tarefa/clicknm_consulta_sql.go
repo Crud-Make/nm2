@@ -28,7 +28,8 @@ const baseFixa = `%[1]s.tenant_id = $1 AND %[1]s.lista_id IS NOT NULL AND %[1]s.
 // colunasConsulta são as colunas da tarefa que a página lê (o resto vem das consultas de cada parte).
 const colunasConsulta = `t.id, t.descricao, t.status_id, t.prioridade, t.prazo,
   (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal,
-  t.lista_id, t.tarefa_pai_id, t.inicio, t.prazo_com_hora, t.tipo, t.tipo_id, t.ordem`
+  t.lista_id, t.tarefa_pai_id, t.inicio, t.prazo_com_hora, t.tipo, t.tipo_id, t.ordem, t.estimativa_min, t.pontos,
+  t.criada_em, t.atualizada_em`
 
 // noConsulta é o dono da consulta já conferido; tipo escritorio não filtra lista.
 type noConsulta struct {
@@ -173,7 +174,7 @@ g AS (SELECT ` + colunasConsulta + `, k.chave, k.rotulo, k.cor, k.limite, k.peso
 r AS (SELECT g.*, dense_rank() OVER (ORDER BY g.chave = 'vazio', g.peso NULLS LAST, lower(g.rotulo), g.chave) AS pos
       FROM g)
 SELECT id, descricao, status_id, prioridade, prazo, fatal, lista_id, tarefa_pai_id, inicio, prazo_com_hora, tipo,
-       tipo_id, ordem, chave, rotulo, cor, limite, total
+       tipo_id, ordem, estimativa_min, pontos, criada_em, atualizada_em, chave, rotulo, cor, limite, total
 FROM r WHERE pos <= ` + strconv.Itoa(maxGruposConsulta) + ` AND ` + janela + ` ORDER BY pos, n`
 }
 

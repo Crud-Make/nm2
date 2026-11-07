@@ -81,7 +81,7 @@ func TestVisualizacaoChecksDoDonoEDaMinhas(t *testing.T) {
 	}{
 		"dois donos":      {`INSERT INTO visualizacoes (tenant_id, tipo, nome, espaco_id, lista_id) VALUES ($1, 'lista', 'X', $2, $2)`, arv.lista1},
 		"minhas na lista": {`INSERT INTO visualizacoes (tenant_id, tipo, nome, lista_id, minhas) VALUES ($1, 'lista', 'X', $2, true)`, arv.lista1},
-		"tipo errado":     {`INSERT INTO visualizacoes (tenant_id, tipo, nome, espaco_id) VALUES ($1, 'gantt', 'X', $2)`, arv.espaco},
+		"tipo errado":     {`INSERT INTO visualizacoes (tenant_id, tipo, nome, espaco_id) VALUES ($1, 'mapa', 'X', $2)`, arv.espaco},
 		"nome vazio":      {`INSERT INTO visualizacoes (tenant_id, tipo, nome, espaco_id) VALUES ($1, 'lista', ' ', $2)`, arv.espaco},
 	}
 	for nome, c := range casos {

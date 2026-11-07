@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -41,6 +42,10 @@ type PedidoConsulta struct {
 	Config ConfigVisualizacao `json:"config"`
 	Grupo  *string            `json:"grupo,omitempty"`
 	Pagina int                `json:"pagina,omitempty"`
+	// 055-D2: com Periodo, um grupo só (o agrupamento e o grupo são ignorados), até 500 tarefas.
+	Periodo         *PeriodoConsulta `json:"periodo,omitempty"`
+	ComDependencias bool             `json:"comDependencias,omitempty"`
+	periodo         *periodoDatas
 }
 
 // ConsultarTarefasClickNM filtra, agrupa e ordena as tarefas do nó pela config, numa transação de leitura com
@@ -49,6 +54,12 @@ func ConsultarTarefasClickNM(ctx context.Context, b Transacional, quem sessao.Id
 	n, err := donoDaConsulta(p.Dono)
 	if err != nil {
 		return ResultadoConsulta{}, err
+	}
+	if p.periodo, err = lerPeriodo(p.Periodo); err != nil {
+		return ResultadoConsulta{}, err
+	}
+	if p.periodo != nil {
+		p.Grupo, p.Pagina = nil, 1
 	}
 	var res ResultadoConsulta
 	err = pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error {
@@ -64,6 +75,9 @@ func ConsultarTarefasClickNM(ctx context.Context, b Transacional, quem sessao.Id
 		cfg, err := validarConfig(ctx, q, quem, p.Dono, p.Config)
 		if err != nil {
 			return err
+		}
+		if p.periodo != nil {
+			cfg.AgruparPor = nil
 		}
 		res, err = consultar(ctx, tx, quem, n, cfg, p)
 		return err
@@ -113,6 +127,11 @@ func montarConsulta(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, n no
 	if err != nil {
 		return sqlConsulta{}, err
 	}
+	janela := m.janela
+	if p.periodo != nil {
+		onde += m.periodo(p.periodo)
+		janela = func(*string, int) string { return "n <= " + strconv.Itoa(maxPeriodoConsulta) }
+	}
 	s := sqlConsulta{total: "SELECT count(*) FROM tarefas t WHERE " + onde, argsTotal: slices.Clone(m.args)}
 	ordem, err := m.ordenacao(cfg.OrdenarPor)
 	if err != nil {
@@ -125,7 +144,7 @@ func montarConsulta(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, n no
 	if err != nil {
 		return s, err
 	}
-	s.pagina = consultaPagina(onde, ordem, chaves, m.janela(p.Grupo, p.Pagina))
+	s.pagina = consultaPagina(onde, ordem, chaves, janela(p.Grupo, p.Pagina))
 	s.argsPagina = m.args
 	return s, nil
 }
@@ -154,6 +173,11 @@ func consultar(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, n noConsu
 	pg := novaPagina(ts)
 	if err := pg.completar(ctx, tx, quem, camposPedidos(cfg)); err != nil {
 		return res, err
+	}
+	if p.ComDependencias {
+		if err := pg.bloqueios(ctx, tx, quem); err != nil {
+			return res, err
+		}
 	}
 	esperados, err := gruposEsperados(ctx, tx, quem, n, cfg, s.opcoes)
 	res.Grupos = montarGrupos(linhas, pg.ts, esperados, p.Grupo)

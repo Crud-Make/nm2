@@ -6,16 +6,20 @@ import {
   useVisualizacoes,
   type ConfigVisualizacao,
   type DonoVisualizacao,
+  type PropsDaVisualizacao,
   type Visualizacao,
 } from "../../api/visualizacoes";
+import { CalendarioDaVisualizacao } from "../calendario/calendario-da-visualizacao";
+import { GanttDaVisualizacao } from "../gantt/gantt-da-visualizacao";
 import { ListaDaVisualizacao } from "../lista/lista-da-visualizacao";
 import { PainelDaVisualizacao } from "../paineis/painel-da-visualizacao";
 import { QuadroDaVisualizacao } from "../quadro/quadro-da-visualizacao";
+import { TabelaDaVisualizacao } from "../tabela/tabela-da-visualizacao";
 import { BarraDeFerramentas } from "./barra-de-ferramentas";
 import { configDaConsulta } from "./config";
 import { BarraDeVisualizacoes } from "./barra-de-visualizacoes";
-import { useDadosDoNo } from "./use-dados-do-no";
-import { useRascunho } from "./use-rascunho";
+import { useDadosDoNo, type DadosDoNo } from "./use-dados-do-no";
+import { useRascunho, type Rascunho } from "./use-rascunho";
 
 // "Todas as tarefas" e "Minhas tarefas" são o mesmo dono (escritório): o recorte separa as abas
 export type Recorte = "tudo" | "minhas";
@@ -132,11 +136,46 @@ function VisualizacaoAberta(p: Props & { vis: Visualizacao }) {
   return (
     <>
       <BarraDeFerramentas dono={p.dono} vis={p.vis} rascunho={rascunho} dados={dados} />
-      {p.vis.tipo === "quadro" ? (
-        <QuadroDaVisualizacao {...props} />
-      ) : (
-        <ListaDaVisualizacao {...props} dados={dados} tarefaAberta={p.tarefaAberta} />
-      )}
+      <PeloTipo {...p} props={props} rascunho={rascunho} dados={dados} />
     </>
   );
+}
+
+interface PeloTipoProps extends Props {
+  vis: Visualizacao;
+  props: PropsDaVisualizacao;
+  rascunho: Rascunho;
+  dados: DadosDoNo;
+}
+
+// o componente pelo tipo; o painel já saiu antes, com a barra própria
+function PeloTipo({ vis, props, rascunho, dados, ...p }: PeloTipoProps) {
+  switch (vis.tipo) {
+    case "quadro":
+      return <QuadroDaVisualizacao {...props} />;
+    case "calendario":
+      return (
+        <CalendarioDaVisualizacao
+          {...props}
+          aoMudarEscala={(escala) => rascunho.mudar((c) => ({ ...c, escala }))}
+        />
+      );
+    case "gantt":
+      return (
+        <GanttDaVisualizacao
+          {...props}
+          aoMudarEscala={(escala) => rascunho.mudar((c) => ({ ...c, escala }))}
+        />
+      );
+    case "tabela":
+      return (
+        <TabelaDaVisualizacao
+          {...props}
+          dados={dados}
+          aoMudarCalculos={(calculos) => rascunho.mudar((c) => ({ ...c, calculos }))}
+        />
+      );
+    default:
+      return <ListaDaVisualizacao {...props} dados={dados} tarefaAberta={p.tarefaAberta} />;
+  }
 }

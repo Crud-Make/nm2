@@ -26,6 +26,12 @@ type ItemDaConsulta struct {
 	Checklist    ContagemChecklist  `json:"checklist"`
 	Ordem        string             `json:"ordem,omitempty"`
 	Campos       []ValorCampo       `json:"campos"`
+	// 055-D2
+	EstimativaMin *int32    `json:"estimativaMin,omitempty"`
+	Pontos        *int32    `json:"pontos,omitempty"`
+	CriadaEm      time.Time `json:"criadaEm"`
+	AtualizadaEm  time.Time `json:"atualizadaEm"`
+	BloqueadaPor  []string  `json:"bloqueadaPor,omitzero"`
 }
 
 // colunasTarefa são as colunas de colunasConsulta, na mesma ordem.
@@ -35,11 +41,13 @@ type colunasTarefa struct {
 	prazo, inicio                        pgtype.Timestamptz
 	fatal, comHora                       bool
 	ordem                                pgtype.Text
+	estimativa, pontos                   pgtype.Int4
+	criada, atualizada                   pgtype.Timestamptz
 }
 
 func (c *colunasTarefa) destinos() []any {
 	return []any{&c.id, &c.descricao, &c.statusID, &c.prioridade, &c.prazo, &c.fatal, &c.listaID, &c.paiID, &c.inicio,
-		&c.comHora, &c.tipo, &c.tipoID, &c.ordem}
+		&c.comHora, &c.tipo, &c.tipoID, &c.ordem, &c.estimativa, &c.pontos, &c.criada, &c.atualizada}
 }
 
 func (c *colunasTarefa) tarefa() ItemDaConsulta {
@@ -49,6 +57,7 @@ func (c *colunasTarefa) tarefa() ItemDaConsulta {
 		ListaID: c.listaID.String(), TarefaPaiID: idOuVazio(c.paiID), Inicio: instante(c.inicio), PrazoComHora: c.comHora,
 		Tipo: c.tipo, TipoID: idOuVazio(c.tipoID), Ordem: c.ordem.String,
 		Responsaveis: []Responsavel{}, Tags: []TagTarefa{}, Campos: []ValorCampo{},
+		EstimativaMin: minutos(c.estimativa), Pontos: minutos(c.pontos), CriadaEm: c.criada.Time, AtualizadaEm: c.atualizada.Time,
 	}
 }
 
