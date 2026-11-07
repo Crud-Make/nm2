@@ -40,11 +40,16 @@ func VerCronometro(ctx context.Context, b Banco, quem sessao.Identidade) (Cronom
 	return montarCronometro(ctx, b, quem, l.ID, l.Inicio, l.TarefaID, l.TarefaDescricao)
 }
 
-// montarCronometro põe a lista da tarefa quando a pessoa ainda a vê (o link da faixa).
+// descricaoSemAcesso fica no lugar do nome da tarefa que a pessoa não vê mais (o semAcesso da Atividade, 055-A1): a
+// descrição é obrigatória no contrato e a faixa precisa do lancamentoId para ela poder parar.
+const descricaoSemAcesso = "Tarefa sem acesso"
+
+// montarCronometro põe a lista da tarefa quando a pessoa ainda a vê (o link da faixa); se não vê, mascara o nome.
 func montarCronometro(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID, inicio pgtype.Timestamptz, tarefa pgtype.UUID, descricao string) (Cronometro, error) {
 	c := Cronometro{LancamentoID: id.String(), Inicio: inicio.Time, Tarefa: tarefaResumida{ID: tarefa.String(), Descricao: descricao}}
 	acesso, err := tarefaVisivel(ctx, b, quem, tarefa)
 	if errors.Is(err, ErrNaoEncontrada) {
+		c.Tarefa.Descricao = descricaoSemAcesso
 		return c, nil
 	}
 	if err != nil {

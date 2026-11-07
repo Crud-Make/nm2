@@ -75,19 +75,28 @@ function Item({ l, pode }: { l: Lancamento; pode: boolean }) {
   );
 }
 
-// a duração editada mantém o início e recalcula o fim (contrato); nota vazia tira a nota
+// a duração editada mantém o início e recalcula o fim (contrato); nota vazia tira a nota. A duração só vai quando
+// mudou: o campo mostra minutos e reenviá-lo perderia os segundos do lançamento.
 function EmEdicao({ l, aoFechar }: { l: Lancamento; aoFechar: () => void }) {
   const editar = useEditarLancamento();
-  const gravar = (d: DadosDoTempo) =>
+  const duracaoInicial = formatarDuracao(l.duracaoSeg ?? 0);
+  const gravar = ({ duracao, ...d }: DadosDoTempo) =>
     editar.mutate(
-      { id: l.id, mudanca: { ...d, notas: d.notas === "" ? null : d.notas } },
+      {
+        id: l.id,
+        mudanca: {
+          ...d,
+          ...(duracao.trim() === duracaoInicial ? {} : { duracao }),
+          notas: d.notas === "" ? null : d.notas,
+        },
+      },
       { onSuccess: aoFechar },
     );
   return (
     <li className="py-2">
       <FormularioDeTempo
         inicial={{
-          duracao: formatarDuracao(l.duracaoSeg ?? 0),
+          duracao: duracaoInicial,
           notas: l.notas ?? "",
           tags: l.tags,
           faturavel: l.faturavel,

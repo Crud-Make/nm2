@@ -15,6 +15,9 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
+// errChaveDeOutraPessoa recusa a Idempotency-Key que outra pessoa já usou na tarefa: devolver o lançamento dela vazaria.
+var errChaveDeOutraPessoa = &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: "A Idempotency-Key já foi usada por outra pessoa"}
+
 // NovoTempo é o lançamento manual já conferido; Usuario inválido (zero) = quem lança.
 type NovoTempo struct {
 	Inicio, Fim time.Time
@@ -27,7 +30,8 @@ type NovoTempo struct {
 }
 
 // LancarTempo grava o lançamento manual com o histórico e o tempo.lancado.v1; por outra pessoa só o gestor ou o admin,
-// e ela tem que ser da equipe. A mesma Idempotency-Key na tarefa devolve o já lançado.
+// e ela tem que ser da equipe. A mesma Idempotency-Key na tarefa devolve o já lançado,
+// só a quem o lançou.
 func LancarTempo(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, tarefa pgtype.UUID, n NovoTempo) (LancamentoTempo, error) {
 	if _, err := tarefaVisivel(ctx, b, quem, tarefa); err != nil {
 		return LancamentoTempo{}, err
@@ -49,6 +53,9 @@ func LancarTempo(ctx context.Context, b Transacional, d Donos, quem sessao.Ident
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		l, err = db.New(b).TempoPorChave(ctx, db.TempoPorChaveParams{TenantID: quem.TenantID, TarefaID: tarefa, ChaveIdempotencia: n.Chave})
+		if err == nil && l.CriadoPor != quem.UsuarioID {
+			return LancamentoTempo{}, errChaveDeOutraPessoa
+		}
 	}
 	if err != nil {
 		return LancamentoTempo{}, fmt.Errorf("lançar tempo: %w", err)

@@ -85,21 +85,24 @@ func montarFolha(segunda time.Time, ls []db.FolhaDaSemanaRow) FolhaDeHoras {
 		f.Dias = append(f.Dias, segunda.AddDate(0, 0, i).Format(time.DateOnly))
 	}
 	var atual pgtype.UUID
+	cortada := false
 	for _, l := range ls {
 		i := int(l.Dia.Time.Sub(segunda).Hours() / 24)
 		if i < 0 || i > 6 {
 			continue
 		}
-		if l.TarefaID != atual {
-			if len(f.Linhas) == linhasFolhaMax {
-				break
+		if l.TarefaID != atual && !cortada {
+			// passou do maxItems: as linhas param, os totais continuam somando tudo
+			if cortada = len(f.Linhas) == linhasFolhaMax; !cortada {
+				atual = l.TarefaID
+				f.Linhas = append(f.Linhas, LinhaDaFolha{Tarefa: tarefaResumida{ID: l.TarefaID.String(), Descricao: l.TarefaDescricao}, SegundosPorDia: make([]int64, 7)})
 			}
-			atual = l.TarefaID
-			f.Linhas = append(f.Linhas, LinhaDaFolha{Tarefa: tarefaResumida{ID: l.TarefaID.String(), Descricao: l.TarefaDescricao}, SegundosPorDia: make([]int64, 7)})
 		}
-		linha := &f.Linhas[len(f.Linhas)-1]
-		linha.SegundosPorDia[i] += l.Segundos
-		linha.TotalSeg += l.Segundos
+		if !cortada {
+			linha := &f.Linhas[len(f.Linhas)-1]
+			linha.SegundosPorDia[i] += l.Segundos
+			linha.TotalSeg += l.Segundos
+		}
 		f.TotaisPorDia[i] += l.Segundos
 		f.TotalSeg += l.Segundos
 		f.TotalFaturavelSeg += l.FaturavelSeg

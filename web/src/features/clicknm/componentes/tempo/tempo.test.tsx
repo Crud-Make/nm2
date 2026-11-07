@@ -223,6 +223,20 @@ describe("lista de lançamentos", () => {
     );
   });
 
+  it("mudar só a nota não manda a duração (não perde os segundos)", async () => {
+    const { corpos, handler } = gravando("patch", "*/v1/clicknm/tempo/:id", lancamento());
+    montar([...base("atendente", [lancamento({ duracaoSeg: 4530 })]), handler]);
+    const lista = await screen.findByRole("list", { name: "Lançamentos" });
+    fireEvent.click(within(lista).getByRole("button", { name: "Editar" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Nota do lançamento" }), {
+      target: { value: "Nova nota" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Gravar lançamento" }));
+    await waitFor(() =>
+      expect(corpos).toEqual([{ notas: "Nova nota", tags: ["audiência"], faturavel: true }]),
+    );
+  });
+
   it("apaga depois de confirmar; o de outra pessoa não tem ações para o atendente", async () => {
     let apagado = "";
     const apagar = http.delete("*/v1/clicknm/tempo/:id", ({ params }) => {
