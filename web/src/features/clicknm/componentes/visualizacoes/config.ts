@@ -1,11 +1,16 @@
 import type { ColunaVisualizacao, ConfigVisualizacao } from "../../api/visualizacoes";
+import { painelCompleto } from "../paineis/cards";
 import { condicaoCompleta } from "./filtro/operadores";
 
 export type Agrupamento = NonNullable<ConfigVisualizacao["agruparPor"]>;
 export type ModoSubtarefas = NonNullable<ConfigVisualizacao["subtarefas"]>;
 
-// condição pela metade fica só na tela: a consulta e o salvar levam o resto
+// condição pela metade fica só na tela: a consulta e o salvar levam o resto (no painel, também o
+// filtro global e o de cada card)
 export function configDaConsulta(config: ConfigVisualizacao): ConfigVisualizacao {
+  if (config.filtroGlobal !== undefined || config.cards !== undefined) {
+    config = painelCompleto(config);
+  }
   if (config.filtros === undefined) return config;
   const condicoes = config.filtros.condicoes.filter(condicaoCompleta);
   return { ...config, filtros: { ...config.filtros, condicoes } };

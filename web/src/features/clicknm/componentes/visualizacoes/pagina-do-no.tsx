@@ -9,6 +9,7 @@ import {
   type Visualizacao,
 } from "../../api/visualizacoes";
 import { ListaDaVisualizacao } from "../lista/lista-da-visualizacao";
+import { PainelDaVisualizacao } from "../paineis/painel-da-visualizacao";
 import { QuadroDaVisualizacao } from "../quadro/quadro-da-visualizacao";
 import { BarraDeFerramentas } from "./barra-de-ferramentas";
 import { configDaConsulta } from "./config";
@@ -106,6 +107,17 @@ function Conteudo(p: Props & { consulta: ReturnType<typeof useVisualizacoes> }) 
 function VisualizacaoAberta(p: Props & { vis: Visualizacao }) {
   const rascunho = useRascunho(p.vis);
   const dados = useDadosDoNo(p.dono);
+  if (p.vis.tipo === "painel") {
+    return (
+      <PainelDaVisualizacao
+        dono={p.dono}
+        vis={p.vis}
+        rascunho={rascunho}
+        dados={dados}
+        aoAbrirTarefa={p.aoAbrirTarefa}
+      />
+    );
+  }
   const props = {
     dono: p.dono,
     config: configDaConsulta(rascunho.config),
