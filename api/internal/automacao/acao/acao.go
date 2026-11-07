@@ -27,6 +27,7 @@ const (
 	MoverLista         = "mover_lista"
 	PorTag             = "por_tag"
 	TirarTag           = "tirar_tag"
+	Triar              = "triar"
 	// MandarParaSprintAtual é da spec 055-J.
 	MandarParaSprintAtual = "mandar_para_sprint_atual"
 )
@@ -54,7 +55,11 @@ type Config struct {
 	Prioridade string        `json:"prioridade,omitempty"`
 	ListaID    pgtype.UUID   `json:"listaId,omitzero"`
 	TagID      pgtype.UUID   `json:"tagId,omitzero"`
-	PastaID    pgtype.UUID   `json:"pastaId,omitzero"`
+	// Os do triar (spec 055-L1); a prioridade é a de cima, opcional nele.
+	Candidatos     []pgtype.UUID `json:"candidatos,omitempty"`
+	Criterio       string        `json:"criterio,omitempty"`
+	PrazoDiasUteis *int          `json:"prazoDiasUteis,omitempty"` // nulo = sem prazo; 0 é 422
+	PastaID        pgtype.UUID   `json:"pastaId,omitzero"`
 }
 
 // Contexto é de onde a ação vem: a execução da regra sobre uma conversa ou uma tarefa. AlvoTipo vazio é conversa.
@@ -95,6 +100,8 @@ func motivoDoAlvo(c Contexto, tipo string) string {
 type Resultado struct {
 	Status string
 	Motivo string
+	// Escolhido é quem o triar pôs de responsável; fica gravado na execução para o rodízio da próxima.
+	Escolhido pgtype.UUID
 }
 
 // Executor roda as ações; precisa da conversa porque é ela quem manda mensagem e guarda templates.

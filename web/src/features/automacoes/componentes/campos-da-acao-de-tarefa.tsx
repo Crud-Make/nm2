@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { Acao } from "../api/automacoes";
 import type { CampoDaAcao } from "../api/catalogo";
 import type { Escopo } from "../regra";
-import { MODOS, opcoesDe, PRIORIDADES } from "../rotulos";
+import { CRITERIOS, MODOS, opcoesDe, PRIORIDADES } from "../rotulos";
 import { CAMPO, Escolha } from "./campo";
 import {
   SeletorDeLista,
@@ -22,7 +22,7 @@ interface Props {
   aoMudar: (a: Acao) => void;
 }
 
-type PropsDoCampo = Omit<Props, "campos"> & { id: string };
+type PropsDoCampo = Omit<Props, "campos"> & { id: string; campo: CampoDaAcao };
 
 // cada tipo de campo do catálogo tem o seu seletor; template, etiquetas e destino são da regra de conversa
 // (campos-da-acao.tsx)
@@ -51,21 +51,26 @@ const SELETORES: Partial<Record<CampoDaAcao["tipo"], (p: PropsDoCampo) => ReactN
       aoMudar={(listaId) => aoMudar({ ...a, listaId })}
     />
   ),
-  pessoas: ({ n, acao: a, invalido, aoMudar }) => (
-    <SeletorDePessoas
-      rotulo={`Pessoas da ação ${n}`}
-      valor={a.usuarioIds ?? []}
-      invalido={invalido && a.modo !== "substituir" && (a.usuarioIds ?? []).length === 0}
-      idDoErro={`regra-acao-${n}-erro`}
-      aoMudar={(usuarioIds) => aoMudar({ ...a, usuarioIds })}
-    />
-  ),
-  prioridade: ({ id, n, acao: a, aoMudar }) => (
+  // definir_responsavel usa usuarioIds; triar, candidatos (o nome vem do catálogo)
+  pessoas: ({ n, acao: a, campo, invalido, aoMudar }) => {
+    const triar = campo.nome === "candidatos";
+    const valor = (triar ? a.candidatos : a.usuarioIds) ?? [];
+    return (
+      <SeletorDePessoas
+        rotulo={triar ? `Candidatos da ação ${n}` : `Pessoas da ação ${n}`}
+        valor={valor}
+        invalido={invalido && (triar || a.modo !== "substituir") && valor.length === 0}
+        idDoErro={`regra-acao-${n}-erro`}
+        aoMudar={(ids) => aoMudar(triar ? { ...a, candidatos: ids } : { ...a, usuarioIds: ids })}
+      />
+    );
+  },
+  prioridade: ({ id, n, acao: a, campo, aoMudar }) => (
     <Escolha
       id={id}
       rotulo={`Prioridade da ação ${n}`}
       valor={a.prioridade ?? ""}
-      vazio="Escolha a prioridade"
+      vazio={campo.obrigatorio ? "Escolha a prioridade" : "Sem prioridade (opcional)"}
       opcoes={opcoesDe(PRIORIDADES)}
       aoMudar={(prioridade) => aoMudar({ ...a, prioridade })}
     />
@@ -78,6 +83,34 @@ const SELETORES: Partial<Record<CampoDaAcao["tipo"], (p: PropsDoCampo) => ReactN
       vazio="Escolha o modo"
       opcoes={opcoesDe(MODOS)}
       aoMudar={(modo) => aoMudar({ ...a, modo })}
+    />
+  ),
+  criterio: ({ id, n, acao: a, aoMudar }) => (
+    <Escolha
+      id={id}
+      rotulo={`Critério da ação ${n}`}
+      valor={a.criterio ?? ""}
+      vazio="Escolha o critério"
+      opcoes={opcoesDe(CRITERIOS)}
+      aoMudar={(criterio) => aoMudar({ ...a, criterio })}
+    />
+  ),
+  numero: ({ id, n, acao: a, invalido, aoMudar }) => (
+    <input
+      id={id}
+      type="number"
+      min={1}
+      max={60}
+      step={1}
+      aria-invalid={invalido && a.prazoDiasUteis !== undefined}
+      aria-label={`Prazo em dias úteis da ação ${n}`}
+      placeholder="Prazo em dias úteis (opcional)"
+      className={CAMPO}
+      value={a.prazoDiasUteis ?? ""}
+      onChange={(e) => {
+        const dias = e.target.value === "" ? undefined : Number(e.target.value);
+        aoMudar({ ...a, prazoDiasUteis: dias });
+      }}
     />
   ),
   texto: ({ n, acao: a, invalido, aoMudar }) => (
@@ -112,7 +145,9 @@ export function CamposDaAcaoDeTarefa({ campos, ...p }: Props) {
   return (
     <div className="space-y-2">
       {campos.map((c) => (
-        <div key={c.nome}>{seletorDe(c)?.({ ...p, id: `regra-acao-${p.n}-${c.nome}` })}</div>
+        <div key={c.nome}>
+          {seletorDe(c)?.({ ...p, campo: c, id: `regra-acao-${p.n}-${c.nome}` })}
+        </div>
       ))}
     </div>
   );

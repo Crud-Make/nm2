@@ -45,8 +45,9 @@ func CobrancaPeriodica() *river.PeriodicJob {
 	}, &river.PeriodicJobOpts{RunOnStart: true})
 }
 
-// Cobrar marca e abre, na mesma transação, o aviso da tarefa fatal (para o responsável) e o da urgente parada há 24 h
-// (para o admin). O aviso aberto é um por tarefa (índice único da Central); a marca do dia impede reabrir no dia.
+// Cobrar marca e abre, na mesma transação, o aviso da tarefa fatal (para os responsáveis) e o da urgente parada há 24 h
+// (para o admin). O aviso aberto é um por tarefa (índice único da Central) e nomeia todos os responsáveis (spec
+// 055-L1); a marca do dia por tarefa impede reabrir no dia, o que já dá uma cobrança por pessoa por tarefa por dia.
 func Cobrar(ctx context.Context, pool *pgxpool.Pool, agora time.Time) error {
 	local := agora.In(FusoSP)
 	if local.Hour() < horaDaCobranca {
@@ -71,7 +72,10 @@ func avisosDaCobranca(fatais []db.MarcarCobrancaFatalRow, paradas []db.MarcarEsc
 	novos := make([]aviso.Novo, 0, len(fatais)+len(paradas))
 	for _, f := range fatais {
 		quem := "Sem responsável: atribua a alguém."
-		if f.ResponsavelNome != "" {
+		switch {
+		case f.Responsaveis > 1:
+			quem = "Responsáveis: " + f.ResponsavelNome + "."
+		case f.ResponsavelNome != "":
 			quem = "Responsável: " + f.ResponsavelNome + "."
 		}
 		novos = append(novos, aviso.Novo{TenantID: f.TenantID, Tipo: aviso.TarefaFatal, Gravidade: aviso.Critico,

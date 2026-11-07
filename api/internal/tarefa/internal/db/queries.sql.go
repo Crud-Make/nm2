@@ -2260,6 +2260,48 @@ func (q *Queries) CamposPorIds(ctx context.Context, arg CamposPorIdsParams) ([]C
 	return items, nil
 }
 
+const cargaAbertaDasPessoas = `-- name: CargaAbertaDasPessoas :many
+SELECT p.id::uuid AS usuario_id, count(t.id) AS abertas
+FROM unnest($1::uuid[]) AS p(id)
+LEFT JOIN tarefas t ON t.tenant_id = $2 AND t.status <> 'concluida' AND t.arquivada_em IS NULL
+     AND (t.responsavel_id = p.id
+          OR EXISTS (SELECT 1 FROM tarefas_responsaveis r
+                     WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id AND r.usuario_id = p.id))
+GROUP BY p.id
+`
+
+type CargaAbertaDasPessoasParams struct {
+	Ids      []pgtype.UUID
+	TenantID pgtype.UUID
+}
+
+type CargaAbertaDasPessoasRow struct {
+	UsuarioID pgtype.UUID
+	Abertas   int64
+}
+
+// Spec 055-L1 (triar, menos_carga): quantas tarefas abertas (não concluídas nem arquivadas) cada pessoa tem, como
+// principal ou na lista de responsáveis. Quem não tem nenhuma volta com 0.
+func (q *Queries) CargaAbertaDasPessoas(ctx context.Context, arg CargaAbertaDasPessoasParams) ([]CargaAbertaDasPessoasRow, error) {
+	rows, err := q.db.Query(ctx, cargaAbertaDasPessoas, arg.Ids, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CargaAbertaDasPessoasRow
+	for rows.Next() {
+		var i CargaAbertaDasPessoasRow
+		if err := rows.Scan(&i.UsuarioID, &i.Abertas); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const checklistsDaTarefa = `-- name: ChecklistsDaTarefa :many
 
 SELECT id, nome, ordem FROM checklists WHERE tenant_id = $1 AND tarefa_id = $2 ORDER BY ordem, id
@@ -8351,9 +8393,21 @@ const marcarCobrancaFatal = `-- name: MarcarCobrancaFatal :many
 UPDATE tarefas t SET cobrada_em = $1::date
 WHERE t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'
   AND (t.cobrada_em IS NULL OR t.cobrada_em < $1::date)
+  AND t.arquivada_em IS NULL
+  AND NOT EXISTS (SELECT 1 FROM status_tarefa s WHERE s.tenant_id = t.tenant_id AND s.id = t.status_id AND s.grupo = 'fechado')
 RETURNING t.tenant_id, t.id, t.descricao, t.prazo,
-          COALESCE((SELECT u.nome FROM usuarios u WHERE u.tenant_id = t.tenant_id AND u.id = t.responsavel_id), '')::text
-              AS responsavel_nome
+          COALESCE((SELECT string_agg(u.nome, ', ' ORDER BY u.id IS DISTINCT FROM t.responsavel_id, u.nome, u.id)
+                    FROM usuarios u
+                    WHERE u.tenant_id = t.tenant_id
+                      AND (u.id = t.responsavel_id
+                           OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
+                                       WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))), '')::text
+              AS responsavel_nome,
+          (SELECT count(*) FROM usuarios u
+           WHERE u.tenant_id = t.tenant_id
+             AND (u.id = t.responsavel_id
+                  OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
+                              WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))) AS responsaveis
 `
 
 type MarcarCobrancaFatalRow struct {
@@ -8362,11 +8416,15 @@ type MarcarCobrancaFatalRow struct {
 	Descricao       string
 	Prazo           pgtype.Timestamptz
 	ResponsavelNome string
+	Responsaveis    int64
 }
 
 // Item 11, job diário entre escritórios (exceção declarada: só ids, descrição e nome do responsável, para o aviso).
 // Marca e devolve numa vez só as fatais não cobradas hoje; rodar na transação que abre os avisos (retry seguro).
 // atualizada_em fica: a cobrança não é "mexer" na tarefa.
+// Spec 055-L1: arquivada e de status do grupo fechado não cobram (apagada não existe mais: o apagar é DELETE). Os
+// responsáveis são o principal mais os da tarefas_responsaveis, o principal primeiro; o aviso da tarefa nomeia todos,
+// então a marca do dia por tarefa já dá uma cobrança por pessoa por dia.
 func (q *Queries) MarcarCobrancaFatal(ctx context.Context, hoje pgtype.Date) ([]MarcarCobrancaFatalRow, error) {
 	rows, err := q.db.Query(ctx, marcarCobrancaFatal, hoje)
 	if err != nil {
@@ -8382,6 +8440,7 @@ func (q *Queries) MarcarCobrancaFatal(ctx context.Context, hoje pgtype.Date) ([]
 			&i.Descricao,
 			&i.Prazo,
 			&i.ResponsavelNome,
+			&i.Responsaveis,
 		); err != nil {
 			return nil, err
 		}
@@ -8397,6 +8456,8 @@ const marcarEscalada = `-- name: MarcarEscalada :many
 UPDATE tarefas t SET escalada_em = $1::date
 WHERE t.status <> 'concluida' AND t.prioridade = 'urgente' AND t.atualizada_em <= now() - interval '24 hours'
   AND (t.escalada_em IS NULL OR t.escalada_em < $1::date)
+  AND t.arquivada_em IS NULL
+  AND NOT EXISTS (SELECT 1 FROM status_tarefa s WHERE s.tenant_id = t.tenant_id AND s.id = t.status_id AND s.grupo = 'fechado')
 RETURNING t.tenant_id, t.id, t.descricao
 `
 
@@ -8855,6 +8916,25 @@ func (q *Queries) PrimeiroStatusDoGrupo(ctx context.Context, arg PrimeiroStatusD
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const prioridadeJaDefinida = `-- name: PrioridadeJaDefinida :one
+SELECT EXISTS (SELECT 1 FROM tarefas_historico
+               WHERE tenant_id = $1 AND tarefa_id = $2 AND campo = 'prioridade')::bool
+`
+
+type PrioridadeJaDefinidaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+// Spec 055-L1: alguém já definiu a prioridade (mudou depois, ou escolheu a média de propósito ao criar, que grava a
+// linha com antes nulo); o triar não troca a média que tem essa linha.
+func (q *Queries) PrioridadeJaDefinida(ctx context.Context, arg PrioridadeJaDefinidaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, prioridadeJaDefinida, arg.TenantID, arg.TarefaID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const profundidadeTarefa = `-- name: ProfundidadeTarefa :one
