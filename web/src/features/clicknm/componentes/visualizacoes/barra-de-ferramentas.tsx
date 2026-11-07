@@ -123,7 +123,7 @@ function Exibicao({ vis, config, dados, aoMudar }: ExibicaoProps) {
   );
 }
 
-function Salvar({ vis, rascunho }: { vis: Visualizacao; rascunho: Rascunho }) {
+export function Salvar({ vis, rascunho }: { vis: Visualizacao; rascunho: Rascunho }) {
   if (rascunho.sozinho) {
     if (!rascunho.editar.isPending) return null;
     return <span className="ml-auto text-xs text-muted-foreground">Salvando…</span>;

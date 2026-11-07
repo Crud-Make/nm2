@@ -2755,8 +2755,8 @@ components:
     # Spec 055-D (ClickNM): visualizações Lista e Quadro e a consulta das tarefas.
     TipoVisualizacao:
       type: string
-      enum: [lista, quadro]
-      description: "tipo da visualização (spec 055, item 28); Calendário, Gantt e Tabela chegam na D2"
+      enum: [lista, quadro, painel]
+      description: "tipo da visualização (spec 055, item 28; painel na 055-I); Calendário, Gantt e Tabela chegam na D2"
     DonoVisualizacao:
       type: object
       description: "onde a visualização fica; escritorio = Todas as tarefas (e a Minhas tarefas); id obrigatório fora do escritório (conferido no back, 422)"
@@ -2833,6 +2833,230 @@ components:
         subtarefas: { type: string, enum: [recolhidas, expandidas, como_linhas], description: "padrão recolhidas" }
         colunas: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/ColunaVisualizacao" }, description: "só na Lista" }
         cartao: { $ref: "#/components/schemas/CartaoVisualizacao" }
+        filtroGlobal: { $ref: "#/components/schemas/FiltrosVisualizacao" }
+        cards: { type: array, maxItems: 24, items: { $ref: "#/components/schemas/CardPainel" }, description: "só no Painel (055-I); painel criado sem cards nasce com o modelo simples (item 55)" }
+    CardPainel:
+      description: "card do painel (055-I, item 56); o filtro do card se combina em E com o filtroGlobal; validado no back (422 com o caminho, ex.: cards[3].limite)"
+      oneOf:
+        - { $ref: "#/components/schemas/CardContador" }
+        - { $ref: "#/components/schemas/CardCarga" }
+        - { $ref: "#/components/schemas/CardLista" }
+        - { $ref: "#/components/schemas/CardCalculo" }
+        - { $ref: "#/components/schemas/CardGrafico" }
+        - { $ref: "#/components/schemas/CardTempo" }
+        - { $ref: "#/components/schemas/CardTexto" }
+        - { $ref: "#/components/schemas/CardLink" }
+        - { $ref: "#/components/schemas/CardResumoIA" }
+      discriminator:
+        propertyName: tipo
+        mapping:
+          contador: "#/components/schemas/CardContador"
+          carga: "#/components/schemas/CardCarga"
+          lista: "#/components/schemas/CardLista"
+          calculo: "#/components/schemas/CardCalculo"
+          grafico: "#/components/schemas/CardGrafico"
+          tempo: "#/components/schemas/CardTempo"
+          texto: "#/components/schemas/CardTexto"
+          link: "#/components/schemas/CardLink"
+          resumo_ia: "#/components/schemas/CardResumoIA"
+    CardContador:
+      type: object
+      description: "quantas tarefas casam com o filtro; dado: DadosCardValor"
+      required: [id, tipo, titulo, largura]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: "gerado pela tela; único no painel" }
+        tipo: { type: string, enum: [contador] }
+        titulo: { type: string, minLength: 1, maxLength: 80 }
+        largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        filtro: { $ref: "#/components/schemas/FiltrosVisualizacao" }
+    CardCarga:
+      type: object
+      description: "tarefas contadas por status, responsável, prioridade ou tag; dado: DadosCardSerie"
+      required: [id, tipo, titulo, largura, por]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: "gerado pela tela; único no painel" }
+        tipo: { type: string, enum: [carga] }
+        titulo: { type: string, minLength: 1, maxLength: 80 }
+        largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        filtro: { $ref: "#/components/schemas/FiltrosVisualizacao" }
+        por: { type: string, enum: [status, responsavel, prioridade, tag] }
+    CardLista:
+      type: object
+      description: "as tarefas que casam, ordenadas; dado: DadosCardTarefas"
+      required: [id, tipo, titulo, largura, limite]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: "gerado pela tela; único no painel" }
+        tipo: { type: string, enum: [lista] }
+        titulo: { type: string, minLength: 1, maxLength: 80 }
+        largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        filtro: { $ref: "#/components/schemas/FiltrosVisualizacao" }
+        ordenar: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/OrdenacaoVisualizacao" }, description: "sem ordenar vale a ordem manual" }
+        limite: { type: integer, minimum: 1, maximum: 20 }
+    CardCalculo:
+      type: object
+      description: "soma, média, mínimo ou máximo de um número das tarefas que casam; dado: DadosCardValor com unidade"
+      required: [id, tipo, titulo, largura, operacao, campo]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: "gerado pela tela; único no painel" }
+        tipo: { type: string, enum: [calculo] }
+        titulo: { type: string, minLength: 1, maxLength: 80 }
+        largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        filtro: { $ref: "#/components/schemas/FiltrosVisualizacao" }
+        operacao: { type: string, enum: [soma, media, minimo, maximo] }
+        campo: { type: string, enum: [estimativa, pontos, tempoLancado, campo], description: "campo = campo personalizado numero ou moeda (campoId)" }
+        campoId: { type: string, format: uuid, description: "obrigatório com campo = campo (422)" }
+    TempoGraficoCard:
+      type: object
+      description: "série no tempo do gráfico: tarefas criadas ou concluídas por dia ou semana (fuso de São Paulo)"
+      required: [medida, periodo, periodos]
+      additionalProperties: false
+      properties:
+        medida: { type: string, enum: [criadas, concluidas] }
+        periodo: { type: string, enum: [dia, semana] }
+        periodos: { type: integer, minimum: 1, maximum: 12, description: "quantos períodos até o atual" }
+    CardGrafico:
+      type: object
+      description: "gráfico (decisão 026, SVG próprio); por status, responsável, prioridade ou tag dá DadosCardSerie; por tempo dá DadosCardSeries"
+      required: [id, tipo, titulo, largura, forma, por]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: "gerado pela tela; único no painel" }
+        tipo: { type: string, enum: [grafico] }
+        titulo: { type: string, minLength: 1, maxLength: 80 }
+        largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        filtro: { $ref: "#/components/schemas/FiltrosVisualizacao" }
+        forma: { type: string, enum: [barras, linhas, pizza, bateria] }
+        por: { type: string, enum: [status, responsavel, prioridade, tag, tempo] }
+        tempo: { $ref: "#/components/schemas/TempoGraficoCard" }
+    CardTempo:
+      type: object
+      description: "tempo lançado por pessoa ou por dia, na semana ou no mês corrente (fuso de São Paulo); dado: DadosCardSerie em segundos"
+      required: [id, tipo, titulo, largura, por, periodo]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: "gerado pela tela; único no painel" }
+        tipo: { type: string, enum: [tempo] }
+        titulo: { type: string, minLength: 1, maxLength: 80 }
+        largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        filtro: { $ref: "#/components/schemas/FiltrosVisualizacao" }
+        por: { type: string, enum: [pessoa, dia] }
+        periodo: { type: string, enum: [semana, mes] }
+    CardTexto:
+      type: object
+      description: "texto fixo, só texto (sem HTML nem markdown); não consulta"
+      required: [id, tipo, titulo, largura, texto]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: "gerado pela tela; único no painel" }
+        tipo: { type: string, enum: [texto] }
+        titulo: { type: string, minLength: 1, maxLength: 80 }
+        largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        texto: { type: string, maxLength: 2000 }
+    CardLink:
+      type: object
+      description: "link externo; não consulta"
+      required: [id, tipo, titulo, largura, url, rotulo]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: "gerado pela tela; único no painel" }
+        tipo: { type: string, enum: [link] }
+        titulo: { type: string, minLength: 1, maxLength: 80 }
+        largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        url: { type: string, format: uri, maxLength: 2000, pattern: "^https://" }
+        rotulo: { type: string, minLength: 1, maxLength: 80 }
+    CardResumoIA:
+      type: object
+      description: "resumo de IA do painel; lido em GET /v1/clicknm/visualizacoes/{id}/resumo, não pela consulta-card"
+      required: [id, tipo, titulo, largura]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: "gerado pela tela; único no painel" }
+        tipo: { type: string, enum: [resumo_ia] }
+        titulo: { type: string, minLength: 1, maxLength: 80 }
+        largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+    ConsultaCard:
+      type: object
+      description: "consulta de um card (055-I); a mesma base fixa da consulta-tarefas (tenant, espaço privado, arquivadas); texto, link e resumo_ia não consultam (422)"
+      required: [no, card]
+      additionalProperties: false
+      properties:
+        no: { $ref: "#/components/schemas/DonoVisualizacao" }
+        filtroGlobal: { $ref: "#/components/schemas/FiltrosVisualizacao" }
+        card: { $ref: "#/components/schemas/CardPainel" }
+    PontoSerie:
+      type: object
+      required: [chave, rotulo, valor]
+      properties:
+        chave: { type: string, description: "como a chave do GrupoConsulta (statusId, id da pessoa, prioridade, id da tag, \"vazio\"); no tempo, a data do início do período (YYYY-MM-DD)" }
+        rotulo: { type: string, description: "nome do status, da pessoa ou da tag; vazio quando a tela traduz (prioridade, data)" }
+        valor: { type: number }
+        cor: { type: string, pattern: "^#[0-9a-f]{6}$", description: "do status ou da tag" }
+    DadosCard:
+      description: "o dado de um card (055-I); o tipo diz a forma"
+      oneOf:
+        - { $ref: "#/components/schemas/DadosCardValor" }
+        - { $ref: "#/components/schemas/DadosCardSerie" }
+        - { $ref: "#/components/schemas/DadosCardSeries" }
+        - { $ref: "#/components/schemas/DadosCardTarefas" }
+      discriminator:
+        propertyName: tipo
+        mapping:
+          valor: "#/components/schemas/DadosCardValor"
+          serie: "#/components/schemas/DadosCardSerie"
+          series: "#/components/schemas/DadosCardSeries"
+          tarefas: "#/components/schemas/DadosCardTarefas"
+    DadosCardValor:
+      type: object
+      description: "contador (unidade tarefas) e cálculo"
+      required: [tipo, valor, unidade]
+      properties:
+        tipo: { type: string, enum: [valor] }
+        valor: { type: number, description: "moeda em centavos; sem tarefa com o número, 0 (com total 0)" }
+        unidade: { type: string, enum: [tarefas, numero, moeda, minutos, pontos, segundos], description: "estimativa em minutos; tempo lançado em segundos" }
+        moeda: { type: string, pattern: "^[A-Z]{3}$", description: "só com unidade moeda" }
+        total: { type: integer, description: "tarefas que entraram na conta" }
+    DadosCardSerie:
+      type: object
+      description: "carga, gráfico por categoria e tempo (valor em segundos)"
+      required: [tipo, serie]
+      properties:
+        tipo: { type: string, enum: [serie] }
+        serie: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/PontoSerie" } }
+    SerieCard:
+      type: object
+      required: [chave, rotulo, pontos]
+      properties:
+        chave: { type: string, description: "criadas ou concluidas" }
+        rotulo: { type: string, description: "vazio quando a tela traduz" }
+        cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+        pontos: { type: array, maxItems: 12, items: { $ref: "#/components/schemas/PontoSerie" } }
+    DadosCardSeries:
+      type: object
+      description: "gráfico no tempo: uma série por medida, até 12 períodos"
+      required: [tipo, series]
+      properties:
+        tipo: { type: string, enum: [series] }
+        series: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/SerieCard" } }
+    DadosCardTarefas:
+      type: object
+      description: "card lista"
+      required: [tipo, tarefas, total]
+      properties:
+        tipo: { type: string, enum: [tarefas] }
+        tarefas: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/TarefaNaLista" } }
+        total: { type: integer, description: "tarefas que casam, além do limite" }
+    ResumoPainel:
+      type: object
+      description: "resumo de IA guardado do painel (cache; gerar de novo substitui)"
+      required: [texto, geradoEm]
+      properties:
+        texto: { type: string, maxLength: 4000 }
+        geradoEm: { type: string, format: date-time }
+        geradoPor: { $ref: "#/components/schemas/Responsavel" }
     Visualizacao:
       type: object
       description: visualização salva de um nó ou do escritório (spec 055, itens 28 a 30)
@@ -17618,6 +17842,79 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/visualizacoes/{id}/resumo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: lerResumoPainel
+      summary: "Resumo de IA guardado do painel; 204 quando ainda não foi gerado; ler segue as regras de visualização da 055-D (privada de outra pessoa = 404) (spec 055-I)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Resumo guardado
+          content: { application/json: { schema: { $ref: "#/components/schemas/ResumoPainel" } } }
+        "204": { description: Painel sem resumo gerado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Visualização fora do escritório, privada de outra pessoa ou que não é painel", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: gerarResumoPainel
+      summary: "Gera um resumo novo e substitui o guardado; vão para a IA só os números do modelo simples e os nomes das tarefas atrasadas (até 20), sem descrição nem comentário; teto de tokens e timeout de 30 s; no máximo 1 a cada 5 min por painel (429); o log leva só ids e números (spec 055-I)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao; 1 a cada 5 min por painel (contado depois de conferir o acesso); teto de gasto da spec 023; timeout de 30 s", corpo-max: 0 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Resumo novo, já guardado
+          content: { application/json: { schema: { $ref: "#/components/schemas/ResumoPainel" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Visualização fora do escritório, privada de outra pessoa ou que não é painel", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: "IA não configurada, recusou, passou do limite ou não respondeu; a tela mostra \"Resumo indisponível\""
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+  /v1/clicknm/consulta-card:
+    post:
+      operationId: consultarCardPainel
+      summary: "Dado de um card do painel (salvo ou ainda não salvo), com o filtro do card em E com o filtroGlobal; a mesma base fixa da consulta-tarefas (tenant, espaço privado, arquivadas) e statement_timeout de 5 s (spec 055-I; decisão 025)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 32768, lista-max: 20 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConsultaCard" }
+      responses:
+        "200":
+          description: O dado do card
+          content: { application/json: { schema: { $ref: "#/components/schemas/DadosCard" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Nó fora do escritório ou de espaço privado sem acesso", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Card ou filtro inválido, ou card que não consulta (texto, link, resumo_ia); o detail traz o caminho", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { description: "A consulta passou de 5 s", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
   /v1/clicknm/consulta-tarefas:
     post:
       operationId: consultarTarefasClickNM

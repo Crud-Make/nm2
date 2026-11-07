@@ -1622,6 +1622,34 @@ ON CONFLICT DO NOTHING;
 -- name: BuscarMinhasTarefas :one
 SELECT * FROM visualizacoes WHERE tenant_id = @tenant_id AND criada_por = @usuario_id AND minhas;
 
+-- Spec 055-I (painéis): o resumo de IA do painel é cache, um por painel; gerar de novo substitui. As duas filtram
+-- tenant_id e só valem para painel que a pessoa vê (privada de outra pessoa não volta). O limite de 1 a cada 5 min
+-- fica no banco, na GravarResumoPainel (upsert condicional, sem consulta-e-depois-grava); a LerResumoPainel só
+-- adianta o 429 antes de chamar a IA e diz quando libera.
+
+-- name: LerResumoPainel :one
+-- Sem linha: o painel não tem resumo (204), não existe, é de outro tenant ou é privado de outra pessoa (o back sabe
+-- qual pela BuscarVisualizacao). liberado_em: a partir de quando dá para gerar de novo.
+SELECT r.texto, r.gerado_em, r.gerado_por, (r.gerado_em + interval '5 minutes')::timestamptz AS liberado_em
+FROM paineis_resumos r
+JOIN visualizacoes v ON v.tenant_id = r.tenant_id AND v.id = r.visualizacao_id
+WHERE r.tenant_id = @tenant_id AND r.visualizacao_id = @visualizacao_id
+  AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = @usuario_id);
+
+-- name: GravarResumoPainel :one
+-- Grava ou substitui o resumo, só se o anterior tiver 5 min ou mais. Rodar depois da chamada à IA, fora de
+-- transação. Sem linha: o painel não existe, não é painel, é de outro tenant ou privado de outra pessoa (404) ou o
+-- resumo foi gerado há menos de 5 min, inclusive por um pedido simultâneo (429).
+INSERT INTO paineis_resumos (tenant_id, visualizacao_id, texto, gerado_por)
+SELECT v.tenant_id, v.id, @texto::text, @usuario_id::uuid
+FROM visualizacoes v
+WHERE v.tenant_id = @tenant_id AND v.id = @visualizacao_id
+  AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = @usuario_id::uuid)
+ON CONFLICT (tenant_id, visualizacao_id) DO UPDATE
+    SET texto = excluded.texto, gerado_em = now(), gerado_por = excluded.gerado_por
+    WHERE paineis_resumos.gerado_em <= now() - interval '5 minutes'
+RETURNING texto, gerado_em;
+
 -- Spec 055-D, consulta das tarefas (decisão 025): os campos pedidos nas colunas ou no cartão de uma página, numa
 -- query cada (sem N+1).
 

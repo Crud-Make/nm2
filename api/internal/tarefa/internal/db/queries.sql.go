@@ -4618,6 +4618,45 @@ func (q *Queries) GravarRelatorioImportacao(ctx context.Context, arg GravarRelat
 	return result.RowsAffected(), nil
 }
 
+const gravarResumoPainel = `-- name: GravarResumoPainel :one
+INSERT INTO paineis_resumos (tenant_id, visualizacao_id, texto, gerado_por)
+SELECT v.tenant_id, v.id, $1::text, $2::uuid
+FROM visualizacoes v
+WHERE v.tenant_id = $3 AND v.id = $4
+  AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = $2::uuid)
+ON CONFLICT (tenant_id, visualizacao_id) DO UPDATE
+    SET texto = excluded.texto, gerado_em = now(), gerado_por = excluded.gerado_por
+    WHERE paineis_resumos.gerado_em <= now() - interval '5 minutes'
+RETURNING texto, gerado_em
+`
+
+type GravarResumoPainelParams struct {
+	Texto          string
+	UsuarioID      pgtype.UUID
+	TenantID       pgtype.UUID
+	VisualizacaoID pgtype.UUID
+}
+
+type GravarResumoPainelRow struct {
+	Texto    string
+	GeradoEm pgtype.Timestamptz
+}
+
+// Grava ou substitui o resumo, só se o anterior tiver 5 min ou mais. Rodar depois da chamada à IA, fora de
+// transação. Sem linha: o painel não existe, não é painel, é de outro tenant ou privado de outra pessoa (404) ou o
+// resumo foi gerado há menos de 5 min, inclusive por um pedido simultâneo (429).
+func (q *Queries) GravarResumoPainel(ctx context.Context, arg GravarResumoPainelParams) (GravarResumoPainelRow, error) {
+	row := q.db.QueryRow(ctx, gravarResumoPainel,
+		arg.Texto,
+		arg.UsuarioID,
+		arg.TenantID,
+		arg.VisualizacaoID,
+	)
+	var i GravarResumoPainelRow
+	err := row.Scan(&i.Texto, &i.GeradoEm)
+	return i, err
+}
+
 const gravarStatusDoDono = `-- name: GravarStatusDoDono :many
 INSERT INTO status_tarefa (tenant_id, id, espaco_id, pasta_id, lista_id, modelo_id, nome, cor, grupo, ordem,
                            limite_andamento)
@@ -5747,6 +5786,46 @@ func (q *Queries) LancarTempo(ctx context.Context, arg LancarTempoParams) (Tempo
 		&i.ChaveIdempotencia,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const lerResumoPainel = `-- name: LerResumoPainel :one
+
+SELECT r.texto, r.gerado_em, r.gerado_por, (r.gerado_em + interval '5 minutes')::timestamptz AS liberado_em
+FROM paineis_resumos r
+JOIN visualizacoes v ON v.tenant_id = r.tenant_id AND v.id = r.visualizacao_id
+WHERE r.tenant_id = $1 AND r.visualizacao_id = $2
+  AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = $3)
+`
+
+type LerResumoPainelParams struct {
+	TenantID       pgtype.UUID
+	VisualizacaoID pgtype.UUID
+	UsuarioID      pgtype.UUID
+}
+
+type LerResumoPainelRow struct {
+	Texto      string
+	GeradoEm   pgtype.Timestamptz
+	GeradoPor  pgtype.UUID
+	LiberadoEm pgtype.Timestamptz
+}
+
+// Spec 055-I (painéis): o resumo de IA do painel é cache, um por painel; gerar de novo substitui. As duas filtram
+// tenant_id e só valem para painel que a pessoa vê (privada de outra pessoa não volta). O limite de 1 a cada 5 min
+// fica no banco, na GravarResumoPainel (upsert condicional, sem consulta-e-depois-grava); a LerResumoPainel só
+// adianta o 429 antes de chamar a IA e diz quando libera.
+// Sem linha: o painel não tem resumo (204), não existe, é de outro tenant ou é privado de outra pessoa (o back sabe
+// qual pela BuscarVisualizacao). liberado_em: a partir de quando dá para gerar de novo.
+func (q *Queries) LerResumoPainel(ctx context.Context, arg LerResumoPainelParams) (LerResumoPainelRow, error) {
+	row := q.db.QueryRow(ctx, lerResumoPainel, arg.TenantID, arg.VisualizacaoID, arg.UsuarioID)
+	var i LerResumoPainelRow
+	err := row.Scan(
+		&i.Texto,
+		&i.GeradoEm,
+		&i.GeradoPor,
+		&i.LiberadoEm,
 	)
 	return i, err
 }

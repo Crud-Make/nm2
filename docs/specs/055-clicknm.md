@@ -1300,3 +1300,71 @@ fecha o item "o catálogo vem do Go": um gatilho, condição ou ação nova apar
   ação `mudar_status`, e o corpo enviado confere com o contrato;
 - abrir uma regra de conversa existente e salvar sem mudar manda o mesmo corpo;
 - Atividade com execução de tarefa.
+
+## 055-I — painéis, contrato e dados fixados (corte I1)
+
+O corte I1 cobre os itens 55 e 56 e o essencial do 57. Ficam para a I2: o relatório agendado por e-mail (o
+sistema ainda não manda e-mail; precisa de decisão de envio), os cards de sprints, metas e discussão (dependem de
+J, H e de um chat), e a tela cheia com edição livre do layout. Os gráficos seguem a decisão nova **026** (SVG
+próprio, sem biblioteca).
+
+**Dados** (migration `0143_clicknm_paineis.sql`):
+- `visualizacoes.tipo` aceita `painel`.
+  - O painel é uma visualização presa ao nó, como Lista e Quadro.
+  - Ele herda privada/protegida/fixada/padrão da 055-D.
+  - Fica em `config`: `{filtroGlobal?, cards: [...]}`.
+- `paineis_resumos` guarda o resumo de IA:
+  - colunas `(tenant_id, visualizacao_id, texto, gerado_em, gerado_por)`, PK `(tenant_id, visualizacao_id)`;
+  - o resumo é cache: um por painel, e gerar de novo substitui.
+
+**Card** (`cards[]`, até 24): `{id, tipo, titulo (até 80), largura (1–4 colunas), filtro?, ...}`. O filtro é o
+mesmo da consulta (decisão 025) e se combina em E com o `filtroGlobal`.
+
+| Tipo | Config | Dado devolvido |
+|---|---|---|
+| `contador` | — | `{valor}`: tarefas que casam |
+| `carga` | `por`: status, responsável, prioridade ou tag | `{serie: [{chave, rotulo, valor, cor?}]}` |
+| `lista` | `ordenar`, `limite` (até 20) | as tarefas, no formato `TarefaNaLista` |
+| `calculo` | `operacao` (soma, média, mínimo, máximo), `campo` (campo número ou moeda, estimativa, pontos, tempo lançado) | `{valor, unidade}` |
+| `grafico` | `forma` (barras, linhas, pizza, bateria); `por` como na carga, ou `tempo` (criadas ou concluídas por dia ou semana, em até 12 períodos) | série ou séries |
+| `tempo` | `por`: pessoa ou dia, na semana ou no mês | série em segundos |
+| `texto` | `texto` (até 2000, só texto) | — |
+| `link` | `url` (https), `rotulo` | — |
+| `resumo_ia` | — | lido em `GET …/resumo` |
+
+**Modelo simples** (item 55): ao criar um painel sem cards, ele nasce com:
+- o resumo de IA;
+- os contadores sem responsável, em andamento e concluídas na semana;
+- a carga por status;
+- as tarefas por responsável;
+- vencendo e atrasadas (lista com filtro de prazo);
+- a atividade recente (lista ordenada por atualização).
+
+**Rotas** (`x-tenant: sessao`; ler para a equipe com as regras de visualização da 055-D, mexer na config pelas
+rotas de visualização que já existem):
+- `POST /v1/clicknm/consulta-card`:
+  - entrada: `{no, filtroGlobal?, card}`; saída: o dado do card;
+  - a config do painel não salva também consulta por aqui, como a consulta de tarefas;
+  - a mesma base fixa (tenant, privado, arquivadas), `statement_timeout` de 5 s e limite por rota.
+- `GET /v1/clicknm/visualizacoes/{id}/resumo` devolve o resumo guardado (`texto`, `geradoEm`) ou 204.
+- `POST /v1/clicknm/visualizacoes/{id}/resumo` gera um novo:
+  - **o que vai para a IA:** os números do modelo simples e os nomes das tarefas atrasadas (até 20), sem descrição nem comentário;
+  - **limites:** teto de tokens e timeout de 30 s;
+  - **sem IA:** se a IA não estiver configurada ou falhar, dá 503 com um título claro, e o card mostra "Resumo indisponível";
+  - **frequência:** no máximo 1 a cada 5 min por painel (429);
+  - o log leva só ids e números.
+
+**Front:**
+- "Painel" entra na escolha de tipo da barra de visualizações.
+- Os cards ficam numa grade de 4 colunas, com:
+  - atualizar por card e atualização sozinha a cada 60 s com a aba visível;
+  - filtro global no topo;
+  - adicionar, editar, mover e tirar card (só quem pode editar a visualização);
+  - estados de carregando, vazio e erro por card.
+
+**Testes:**
+- cada tipo de card contra Postgres de verdade;
+- a base fixa: o filtro do card não fura tenant nem privado (fuzz como o da 025);
+- o modelo simples nasce;
+- resumo: cache, 429, 503 sem IA (`iateste`) e o que é mandado à IA;
+- tela: grade, filtro global, card com erro e gráficos com `<title>`.

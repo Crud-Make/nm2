@@ -76,18 +76,21 @@ func quantosValores(op string) (minimo, maximo int) {
 	return 1, 1
 }
 
-func (c *conferencia) filtrar(f *FiltrosVisualizacao) error {
+func (c *conferencia) filtrar(f *FiltrosVisualizacao) error { return c.filtrarEm("filtros", f) }
+
+// filtrarEm confere o filtro com o caminho dado (filtros, filtroGlobal, cards[2].filtro).
+func (c *conferencia) filtrarEm(caminho string, f *FiltrosVisualizacao) error {
 	if f == nil {
 		return nil
 	}
 	if !ligacoes[f.Ligacao] {
-		return erroConfig("filtros.ligacao", tituloConfigInvalida)
+		return erroConfig(caminho+".ligacao", tituloConfigInvalida)
 	}
 	if len(f.Condicoes) > 20 {
-		return erroConfig("filtros.condicoes", "Até 20 condições")
+		return erroConfig(caminho+".condicoes", "Até 20 condições")
 	}
 	for i := range f.Condicoes {
-		if err := c.condicao(fmt.Sprintf("filtros.condicoes[%d]", i), &f.Condicoes[i]); err != nil {
+		if err := c.condicao(fmt.Sprintf("%s.condicoes[%d]", caminho, i), &f.Condicoes[i]); err != nil {
 			return err
 		}
 	}
