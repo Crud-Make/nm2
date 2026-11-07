@@ -40,7 +40,11 @@ function erroDaAcaoDeConversa(a: Acao): string | undefined {
 // campo obrigatório da ação de tarefa, como o catálogo manda
 function faltaCampo(a: Acao, nome: string): boolean {
   const valor: unknown = Object.entries(a).find(([k]) => k === nome)?.[1];
-  return valor === undefined || (typeof valor === "string" && valor.trim() === "");
+  return (
+    valor === undefined ||
+    (typeof valor === "string" && valor.trim() === "") ||
+    (Array.isArray(valor) && valor.length === 0)
+  );
 }
 
 // a lista de pessoas vazia só vale no substituir, que tira todos (tarefa_validar.go, validarResponsaveis)

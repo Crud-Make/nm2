@@ -34,6 +34,8 @@ func (e *Executor) validarDeTarefa(ctx context.Context, tenantID pgtype.UUID, a 
 			return &ErrInvalida{"prioridade", "escolha a prioridade"}
 		}
 		return nil
+	case Triar:
+		return e.validarTriagem(ctx, tenantID, a)
 	}
 	return e.validarResponsaveis(ctx, tenantID, a)
 }

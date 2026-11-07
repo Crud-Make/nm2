@@ -1461,3 +1461,11 @@ Todas as rotas seguem `x-agente: nao` pela decisão de 05/11.
 - `sem_candidato`;
 - a tarefa criada pelo formulário (fonte `formulario`) é triada pela regra;
 - catálogo golden atualizado.
+
+**Decisões da implementação (07/11/2026, menor caminho certo):**
+- O aviso da Central é do escritório e único por tarefa aberta (`uq_avisos_aberto`), sem destinatário. A cobrança segue
+  com a marca `cobrada_em` por tarefa e o aviso nomeia todos os responsáveis ("Responsáveis: A, B."), o que dá uma
+  cobrança por pessoa por tarefa por dia sem marca nova. A tarefa apagada já não existe (o apagar é `DELETE`).
+- A prioridade é `NOT NULL DEFAULT 'media'`: o `triar` trata `media` como "sem prioridade".
+- O prazo do `triar` vai sem hora (`prazoComHora = false`), às 23:59 de São Paulo do dia útil.
+- O rodízio guarda o escolhido em `escolhidoId` na ação gravada da execução (`execucoes_automacao.acoes`).

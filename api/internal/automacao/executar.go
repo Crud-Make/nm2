@@ -149,7 +149,7 @@ func (m *Modulo) rodar(ctx context.Context, c acao.Contexto, p pendente) error {
 			// O progresso fica gravado: a próxima tentativa não repete o que já saiu (item 12).
 			return errors.Join(fmt.Errorf("ação %s: %w", a.Tipo, err), m.salvarProgresso(ctx, c.TenantID, c.ExecucaoID, feitas))
 		}
-		feitas = append(feitas, AcaoExecutada{Tipo: a.Tipo, Status: r.Status, Motivo: r.Motivo})
+		feitas = append(feitas, AcaoExecutada{Tipo: a.Tipo, Status: r.Status, Motivo: r.Motivo, EscolhidoID: r.Escolhido})
 	}
 	return m.salvar(ctx, c.TenantID, c.ExecucaoID, feitas, time.Time{})
 }

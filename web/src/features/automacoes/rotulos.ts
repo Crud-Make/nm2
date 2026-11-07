@@ -57,6 +57,11 @@ export const TIPOS = {
   audiencia: "Audiência",
 } as const;
 
+export const CRITERIOS: Record<NonNullable<Acao["criterio"]>, string> = {
+  menos_carga: "Quem tem menos tarefas abertas",
+  rodizio: "Rodízio",
+};
+
 export const MODOS: Record<NonNullable<Acao["modo"]>, string> = {
   adicionar: "Adicionar",
   remover: "Remover",

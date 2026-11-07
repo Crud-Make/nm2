@@ -187,11 +187,21 @@ WHERE tenant_id = @tenant_id AND id = @id AND status = 'pendente'
 -- Item 11, job diário entre escritórios (exceção declarada: só ids, descrição e nome do responsável, para o aviso).
 -- Marca e devolve numa vez só as fatais não cobradas hoje; rodar na transação que abre os avisos (retry seguro).
 -- atualizada_em fica: a cobrança não é "mexer" na tarefa.
+-- Spec 055-L1: arquivada e de status do grupo fechado não cobram (apagada não existe mais: o apagar é DELETE). Os
+-- responsáveis são o principal mais os da tarefas_responsaveis, o principal primeiro; o aviso da tarefa nomeia todos,
+-- então a marca do dia por tarefa já dá uma cobrança por pessoa por dia.
 UPDATE tarefas t SET cobrada_em = @hoje::date
 WHERE t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'
   AND (t.cobrada_em IS NULL OR t.cobrada_em < @hoje::date)
+  AND t.arquivada_em IS NULL
+  AND NOT EXISTS (SELECT 1 FROM status_tarefa s WHERE s.tenant_id = t.tenant_id AND s.id = t.status_id AND s.grupo = 'fechado')
 RETURNING t.tenant_id, t.id, t.descricao, t.prazo,
-          COALESCE((SELECT u.nome FROM usuarios u WHERE u.tenant_id = t.tenant_id AND u.id = t.responsavel_id), '')::text
+          COALESCE((SELECT string_agg(u.nome, ', ' ORDER BY u.id IS DISTINCT FROM t.responsavel_id, u.nome, u.id)
+                    FROM usuarios u
+                    WHERE u.tenant_id = t.tenant_id
+                      AND (u.id = t.responsavel_id
+                           OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
+                                       WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))), '')::text
               AS responsavel_nome;
 
 -- name: MarcarEscalada :many
@@ -199,6 +209,8 @@ RETURNING t.tenant_id, t.id, t.descricao, t.prazo,
 UPDATE tarefas t SET escalada_em = @hoje::date
 WHERE t.status <> 'concluida' AND t.prioridade = 'urgente' AND t.atualizada_em <= now() - interval '24 hours'
   AND (t.escalada_em IS NULL OR t.escalada_em < @hoje::date)
+  AND t.arquivada_em IS NULL
+  AND NOT EXISTS (SELECT 1 FROM status_tarefa s WHERE s.tenant_id = t.tenant_id AND s.id = t.status_id AND s.grupo = 'fechado')
 RETURNING t.tenant_id, t.id, t.descricao;
 
 -- Spec 049-B, item 12: concluídas no intervalo [de, ate) por quem concluiu.
@@ -2771,3 +2783,14 @@ WITH mapa AS (
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
 SELECT id, criado::boolean AS criado FROM linha;
+
+-- name: CargaAbertaDasPessoas :many
+-- Spec 055-L1 (triar, menos_carga): quantas tarefas abertas (não concluídas nem arquivadas) cada pessoa tem, como
+-- principal ou na lista de responsáveis. Quem não tem nenhuma volta com 0.
+SELECT p.id::uuid AS usuario_id, count(t.id) AS abertas
+FROM unnest(@ids::uuid[]) AS p(id)
+LEFT JOIN tarefas t ON t.tenant_id = @tenant_id AND t.status <> 'concluida' AND t.arquivada_em IS NULL
+     AND (t.responsavel_id = p.id
+          OR EXISTS (SELECT 1 FROM tarefas_responsaveis r
+                     WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id AND r.usuario_id = p.id))
+GROUP BY p.id;

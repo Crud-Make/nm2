@@ -470,6 +470,33 @@
           "obrigatorio": true
         }
       ]
+    },
+    {
+      "tipo": "triar",
+      "rotulo": "Triar",
+      "alvo": "tarefa",
+      "campos": [
+        {
+          "nome": "candidatos",
+          "tipo": "pessoas",
+          "obrigatorio": true
+        },
+        {
+          "nome": "criterio",
+          "tipo": "criterio",
+          "obrigatorio": true
+        },
+        {
+          "nome": "prioridade",
+          "tipo": "prioridade",
+          "obrigatorio": false
+        },
+        {
+          "nome": "prazoDiasUteis",
+          "tipo": "numero",
+          "obrigatorio": false
+        }
+      ]
     }
   ],
   "fontes": [

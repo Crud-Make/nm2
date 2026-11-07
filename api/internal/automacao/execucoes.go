@@ -20,6 +20,8 @@ type AcaoExecutada struct {
 	Tipo   string `json:"tipo"`
 	Status string `json:"status"`
 	Motivo string `json:"motivo,omitempty"`
+	// EscolhidoID é quem o triar escolheu (spec 055-L1): o rodízio da próxima execução da regra lê daqui.
+	EscolhidoID pgtype.UUID `json:"escolhidoId,omitzero"`
 }
 
 // Execucao é uma linha da Atividade.

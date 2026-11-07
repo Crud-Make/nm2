@@ -51,3 +51,28 @@ func (q *Queries) ReservarEnvioContato(ctx context.Context, arg ReservarEnvioCon
 	err := row.Scan(&enviado_em)
 	return enviado_em, err
 }
+
+const ultimoEscolhidoDaRegra = `-- name: UltimoEscolhidoDaRegra :one
+SELECT (a.item ->> 'escolhidoId')::uuid AS escolhido
+FROM execucoes_automacao e
+CROSS JOIN LATERAL jsonb_array_elements(e.acoes) WITH ORDINALITY AS a(item, n)
+WHERE e.tenant_id = $1 AND e.regra_id = $2 AND e.id <> $3
+  AND jsonb_typeof(e.acoes) = 'array' AND a.item ? 'escolhidoId'
+ORDER BY e.criada_em DESC, e.id DESC, a.n DESC
+LIMIT 1
+`
+
+type UltimoEscolhidoDaRegraParams struct {
+	TenantID   pgtype.UUID
+	RegraID    pgtype.UUID
+	ExecucaoID pgtype.UUID
+}
+
+// Spec 055-L1 (triar, rodizio): quem a última execução da regra escolheu; o escolhido fica na ação gravada da própria
+// execução (escolhidoId no jsonb acoes). Sem linha: a regra ainda não escolheu ninguém.
+func (q *Queries) UltimoEscolhidoDaRegra(ctx context.Context, arg UltimoEscolhidoDaRegraParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, ultimoEscolhidoDaRegra, arg.TenantID, arg.RegraID, arg.ExecucaoID)
+	var escolhido pgtype.UUID
+	err := row.Scan(&escolhido)
+	return escolhido, err
+}
