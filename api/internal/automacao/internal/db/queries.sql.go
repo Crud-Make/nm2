@@ -14,8 +14,9 @@ import (
 const alterarRegra = `-- name: AlterarRegra :execrows
 UPDATE regras_automacao
 SET nome = $1, gatilho = $2, config_gatilho = $3,
-    condicoes = $4, acoes = $5, alterada_por = $6, alterada_em = now()
-WHERE tenant_id = $7 AND id = $8
+    condicoes = $4, acoes = $5, alterada_por = $6, alterada_em = now(),
+    alvo_tipo = COALESCE($7::text, 'conversa'), escopo = COALESCE($8::jsonb, '{}')
+WHERE tenant_id = $9 AND id = $10
 `
 
 type AlterarRegraParams struct {
@@ -25,10 +26,13 @@ type AlterarRegraParams struct {
 	Condicoes     []byte
 	Acoes         []byte
 	AlteradaPor   pgtype.UUID
+	AlvoTipo      pgtype.Text
+	Escopo        []byte
 	TenantID      pgtype.UUID
 	ID            pgtype.UUID
 }
 
+// Sem alvo ou escopo, voltam os da coluna (conversa, '{}').
 func (q *Queries) AlterarRegra(ctx context.Context, arg AlterarRegraParams) (int64, error) {
 	result, err := q.db.Exec(ctx, alterarRegra,
 		arg.Nome,
@@ -37,6 +41,8 @@ func (q *Queries) AlterarRegra(ctx context.Context, arg AlterarRegraParams) (int
 		arg.Condicoes,
 		arg.Acoes,
 		arg.AlteradaPor,
+		arg.AlvoTipo,
+		arg.Escopo,
 		arg.TenantID,
 		arg.ID,
 	)
@@ -110,9 +116,10 @@ func (q *Queries) AvisarAutomacaoAlterada(ctx context.Context, arg AvisarAutomac
 }
 
 const criarRegra = `-- name: CriarRegra :one
-INSERT INTO regras_automacao (tenant_id, nome, gatilho, config_gatilho, condicoes, acoes, alterada_por)
+INSERT INTO regras_automacao (tenant_id, nome, gatilho, config_gatilho, condicoes, acoes, alterada_por, alvo_tipo, escopo)
 VALUES ($1, $2, $3, $4, $5,
-        $6, $7)
+        $6, $7, COALESCE($8::text, 'conversa'),
+        COALESCE($9::jsonb, '{}'))
 RETURNING id
 `
 
@@ -124,9 +131,11 @@ type CriarRegraParams struct {
 	Condicoes     []byte
 	Acoes         []byte
 	AlteradaPor   pgtype.UUID
+	AlvoTipo      pgtype.Text
+	Escopo        []byte
 }
 
-// Nasce pausada (item 1).
+// Nasce pausada (item 1). Sem alvo ou escopo, valem os da coluna (conversa, '{}').
 func (q *Queries) CriarRegra(ctx context.Context, arg CriarRegraParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, criarRegra,
 		arg.TenantID,
@@ -136,6 +145,8 @@ func (q *Queries) CriarRegra(ctx context.Context, arg CriarRegraParams) (pgtype.
 		arg.Condicoes,
 		arg.Acoes,
 		arg.AlteradaPor,
+		arg.AlvoTipo,
+		arg.Escopo,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -143,8 +154,8 @@ func (q *Queries) CriarRegra(ctx context.Context, arg CriarRegraParams) (pgtype.
 }
 
 const duplicarRegra = `-- name: DuplicarRegra :one
-INSERT INTO regras_automacao (tenant_id, nome, gatilho, config_gatilho, condicoes, acoes, alterada_por)
-SELECT o.tenant_id, $1, o.gatilho, o.config_gatilho, o.condicoes, o.acoes, $2
+INSERT INTO regras_automacao (tenant_id, nome, gatilho, config_gatilho, condicoes, acoes, alterada_por, alvo_tipo, escopo)
+SELECT o.tenant_id, $1, o.gatilho, o.config_gatilho, o.condicoes, o.acoes, $2, o.alvo_tipo, o.escopo
 FROM regras_automacao o
 WHERE o.tenant_id = $3 AND o.id = $4
 RETURNING id
@@ -171,7 +182,7 @@ func (q *Queries) DuplicarRegra(ctx context.Context, arg DuplicarRegraParams) (p
 }
 
 const execucao = `-- name: Execucao :one
-SELECT id, regra_id, chave_evento, conversa_id, resultado, acoes, aguardar_ate, tentativas
+SELECT id, regra_id, chave_evento, conversa_id, resultado, acoes, aguardar_ate, tentativas, alvo_tipo, tarefa_id, fonte
 FROM execucoes_automacao WHERE tenant_id = $1 AND id = $2
 `
 
@@ -189,6 +200,9 @@ type ExecucaoRow struct {
 	Acoes       []byte
 	AguardarAte pgtype.Timestamptz
 	Tentativas  int32
+	AlvoTipo    string
+	TarefaID    pgtype.UUID
+	Fonte       string
 }
 
 func (q *Queries) Execucao(ctx context.Context, arg ExecucaoParams) (ExecucaoRow, error) {
@@ -203,6 +217,9 @@ func (q *Queries) Execucao(ctx context.Context, arg ExecucaoParams) (ExecucaoRow
 		&i.Acoes,
 		&i.AguardarAte,
 		&i.Tentativas,
+		&i.AlvoTipo,
+		&i.TarefaID,
+		&i.Fonte,
 	)
 	return i, err
 }
@@ -342,7 +359,8 @@ func (q *Queries) LimparExecucoesAntigas(ctx context.Context) (int64, error) {
 }
 
 const listarExecucoes = `-- name: ListarExecucoes :many
-SELECT e.id, e.regra_id, r.nome AS regra_nome, e.conversa_id, e.resultado, e.acoes, e.aguardar_ate, e.criada_em
+SELECT e.id, e.regra_id, r.nome AS regra_nome, e.conversa_id, e.resultado, e.acoes, e.aguardar_ate, e.criada_em,
+       e.alvo_tipo, e.tarefa_id
 FROM execucoes_automacao e
 JOIN regras_automacao r ON r.tenant_id = e.tenant_id AND r.id = e.regra_id
 WHERE e.tenant_id = $1
@@ -372,6 +390,8 @@ type ListarExecucoesRow struct {
 	Acoes       []byte
 	AguardarAte pgtype.Timestamptz
 	CriadaEm    pgtype.Timestamptz
+	AlvoTipo    string
+	TarefaID    pgtype.UUID
 }
 
 // Em andamento não aparece: a Atividade mostra só o que tem resultado. Página de 50; a 51ª diz que há mais.
@@ -399,6 +419,8 @@ func (q *Queries) ListarExecucoes(ctx context.Context, arg ListarExecucoesParams
 			&i.Acoes,
 			&i.AguardarAte,
 			&i.CriadaEm,
+			&i.AlvoTipo,
+			&i.TarefaID,
 		); err != nil {
 			return nil, err
 		}
@@ -411,7 +433,7 @@ func (q *Queries) ListarExecucoes(ctx context.Context, arg ListarExecucoesParams
 }
 
 const listarRegras = `-- name: ListarRegras :many
-SELECT id, nome, gatilho, config_gatilho, condicoes, acoes, ativa, alterada_por, alterada_em
+SELECT id, nome, gatilho, config_gatilho, condicoes, acoes, ativa, alterada_por, alterada_em, alvo_tipo, escopo
 FROM regras_automacao
 WHERE tenant_id = $1
 ORDER BY criada_em, id
@@ -427,6 +449,8 @@ type ListarRegrasRow struct {
 	Ativa         bool
 	AlteradaPor   pgtype.UUID
 	AlteradaEm    pgtype.Timestamptz
+	AlvoTipo      string
+	Escopo        []byte
 }
 
 // O nome de quem alterou vem do módulo usuario, em lote.
@@ -449,6 +473,8 @@ func (q *Queries) ListarRegras(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 			&i.Ativa,
 			&i.AlteradaPor,
 			&i.AlteradaEm,
+			&i.AlvoTipo,
+			&i.Escopo,
 		); err != nil {
 			return nil, err
 		}
@@ -528,7 +554,7 @@ func (q *Queries) RegistrarDisparosTempo(ctx context.Context, arg RegistrarDispa
 }
 
 const regra = `-- name: Regra :one
-SELECT id, nome, gatilho, config_gatilho, condicoes, acoes, ativa, alterada_por, alterada_em
+SELECT id, nome, gatilho, config_gatilho, condicoes, acoes, ativa, alterada_por, alterada_em, alvo_tipo, escopo
 FROM regras_automacao
 WHERE tenant_id = $1 AND id = $2
 `
@@ -548,6 +574,8 @@ type RegraRow struct {
 	Ativa         bool
 	AlteradaPor   pgtype.UUID
 	AlteradaEm    pgtype.Timestamptz
+	AlvoTipo      string
+	Escopo        []byte
 }
 
 func (q *Queries) Regra(ctx context.Context, arg RegraParams) (RegraRow, error) {
@@ -563,6 +591,8 @@ func (q *Queries) Regra(ctx context.Context, arg RegraParams) (RegraRow, error) 
 		&i.Ativa,
 		&i.AlteradaPor,
 		&i.AlteradaEm,
+		&i.AlvoTipo,
+		&i.Escopo,
 	)
 	return i, err
 }

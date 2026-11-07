@@ -682,6 +682,24 @@ components:
         campo: { type: string, enum: [canal, origem, etiquetas, texto_mensagem] }
         operador: { type: string, enum: [e, nao_e, contem] }
         valor: { type: string, minLength: 1, maxLength: 200 }
+    GrupoCondicaoAutomacao:
+      type: object
+      required: [ou]
+      description: "casa se uma das condições do grupo casar; o grupo vale em E com os outros itens da lista"
+      properties:
+        ou: { type: array, minItems: 1, items: { $ref: "#/components/schemas/CondicaoAutomacao" } }
+    ItemCondicaoAutomacao:
+      oneOf:
+        - { $ref: "#/components/schemas/CondicaoAutomacao" }
+        - { $ref: "#/components/schemas/GrupoCondicaoAutomacao" }
+    EscopoAutomacao:
+      type: object
+      description: "só da regra de tarefa: onde vale e de que fontes vem o fato; filtra a elegibilidade e não conta no limite de condições. Sem fontes, vale pessoa, agente, formulario, api e recorrencia"
+      properties:
+        noTipo: { type: string, enum: [espaco, pasta, lista] }
+        noId: { type: string, format: uuid }
+        aplicaA: { type: string, enum: [tarefas, subtarefas, ambas] }
+        fontes: { type: array, minItems: 1, items: { type: string, enum: [pessoa, agente, formulario, importacao, api, recorrencia, sistema] } }
     AcaoAutomacao:
       type: object
       required: [tipo]
@@ -708,7 +726,9 @@ components:
         nome: { type: string }
         gatilho: { $ref: "#/components/schemas/GatilhoAutomacao" }
         configGatilho: { $ref: "#/components/schemas/ConfigGatilhoAutomacao" }
-        condicoes: { type: array, items: { $ref: "#/components/schemas/CondicaoAutomacao" } }
+        alvoTipo: { type: string, enum: [conversa, tarefa], readOnly: true, description: "sobre o que a regra age; vem do gatilho" }
+        escopo: { $ref: "#/components/schemas/EscopoAutomacao" }
+        condicoes: { type: array, items: { $ref: "#/components/schemas/ItemCondicaoAutomacao" } }
         acoes: { type: array, items: { $ref: "#/components/schemas/AcaoAutomacao" } }
         ativa: { type: boolean }
         alteradaPor: { type: string }
@@ -720,8 +740,13 @@ components:
         nome: { type: string, minLength: 1, maxLength: 80 }
         gatilho: { $ref: "#/components/schemas/GatilhoAutomacao" }
         configGatilho: { $ref: "#/components/schemas/ConfigGatilhoAutomacao" }
-        condicoes: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/CondicaoAutomacao" } }
-        acoes: { type: array, minItems: 1, maxItems: 10, items: { $ref: "#/components/schemas/AcaoAutomacao" } }
+        escopo: { $ref: "#/components/schemas/EscopoAutomacao" }
+        condicoes:
+          type: array
+          maxItems: 15
+          description: "até 10 condições na regra de conversa e 15 na de tarefa, somando as dos grupos"
+          items: { $ref: "#/components/schemas/ItemCondicaoAutomacao" }
+        acoes: { type: array, minItems: 1, maxItems: 10, description: "até 10 ações na regra de conversa e 6 na de tarefa", items: { $ref: "#/components/schemas/AcaoAutomacao" } }
     ExecucaoAutomacao:
       type: object
       required: [id, regraId, regraNome, resultado, criadaEm, acoes]
@@ -730,6 +755,8 @@ components:
         regraId: { type: string, format: uuid }
         regraNome: { type: string }
         conversaId: { type: string, format: uuid }
+        alvoTipo: { type: string, enum: [conversa, tarefa] }
+        tarefaId: { type: string, format: uuid }
         resultado: { type: string, enum: [sucesso, parcial, falhou, aguardando_horario, pulada] }
         criadaEm: { type: string, format: date-time }
         aguardarAte: { type: string, format: date-time }

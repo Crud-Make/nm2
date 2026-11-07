@@ -31,7 +31,17 @@ func (d *Disparador) Work(ctx context.Context, job *river.Job[gatilho.DispararAr
 	return d.m.disparar(ctx, job.Args)
 }
 
+// disparar separa pelo alvo do fato; o ramo de tarefa a spec 055-E1 preenche, e até lá nenhum gatilho de tarefa
+// tem motor (gatilho.Todos), então nenhum fato de tarefa chega aqui.
 func (m *Modulo) disparar(ctx context.Context, a gatilho.DispararArgs) error {
+	if a.Fato.Alvo() == gatilho.AlvoConversa {
+		return m.dispararConversa(ctx, a)
+	}
+	return nil
+}
+
+// dispararConversa descarta o fato sem conversa, como antes da spec 055.
+func (m *Modulo) dispararConversa(ctx context.Context, a gatilho.DispararArgs) error {
 	if !a.Fato.ConversaID.Valid {
 		return nil
 	}

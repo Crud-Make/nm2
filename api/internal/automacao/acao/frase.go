@@ -19,6 +19,8 @@ const (
 	MotivoDestinoApagado       = "destino_apagado"
 	MotivoDestinoPausado       = "destino_pausado"
 	MotivoTipoDesconhecido     = "tipo_desconhecido"
+	MotivoSoDeConversa         = "acao_so_de_conversa"
+	MotivoSoDeTarefa           = "acao_so_de_tarefa"
 )
 
 var frases = map[string]string{
@@ -39,6 +41,8 @@ var frases = map[string]string{
 	MotivoDestinoApagado:       "O sistema escolhido para avisar foi apagado",
 	MotivoDestinoPausado:       "O sistema escolhido para avisar está pausado",
 	MotivoTipoDesconhecido:     "Ação desconhecida",
+	MotivoSoDeConversa:         "A ação é de conversa e a regra age sobre uma tarefa",
+	MotivoSoDeTarefa:           "A ação é de tarefa e a regra age sobre uma conversa",
 }
 
 // Frase traduz o motivo para a tela da Atividade; motivo sem frase volta como veio (o teste não deixa existir).
