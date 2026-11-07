@@ -98,7 +98,7 @@ func TestPainelNasceComModeloSimples(t *testing.T) {
 	if err != nil || len(v.Config.Cards) != 1 || v.Config.Cards[0].Texto != "Oi" {
 		t.Fatalf("painel com cards fica com os dele: %+v, %v", v.Config.Cards, err)
 	}
-	if ModeloSimplesPainel()[0].ID == ModeloSimplesPainel()[0].ID {
+	if um, outro := ModeloSimplesPainel(), ModeloSimplesPainel(); um[0].ID == outro[0].ID {
 		t.Error("o modelo gera ids novos a cada painel")
 	}
 }
