@@ -3,9 +3,10 @@ import { useState, type DragEvent } from "react";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-import { useConsultaDoPeriodo, useMudarDatas } from "../../api/calendario";
+import { useConsultaDoPeriodo, useMudarTarefa } from "../../api/periodo";
 import type { TarefaNaLista } from "../../api/tipos";
 import type { PropsDaVisualizacao } from "../../api/visualizacoes";
+import { AvisoDoTeto } from "../aviso-do-teto";
 import { ErroPerto, mensagemDoErro } from "../erro-perto";
 import {
   andar,
@@ -32,7 +33,7 @@ const ESCALAS: { valor: Escala; rotulo: string }[] = [
 const NOMES_DOS_DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
 function useArrasteDeDatas(): Arraste & { erro: string | undefined } {
-  const mudar = useMudarDatas();
+  const mudar = useMudarTarefa();
   const [pega, setPega] = useState<TarefaNaLista>();
   return {
     arrastando: pega !== undefined,
@@ -154,7 +155,13 @@ function Grade({ dono, config, escala, ancora, semanas, arraste, aoAbrirTarefa }
     );
   }
   return (
-    <Semanas {...{ escala, ancora, semanas, arraste, aoAbrirTarefa }} tarefas={consulta.data} />
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <AvisoDoTeto total={consulta.data.total} />
+      <Semanas
+        {...{ escala, ancora, semanas, arraste, aoAbrirTarefa }}
+        tarefas={consulta.data.tarefas}
+      />
+    </div>
   );
 }
 

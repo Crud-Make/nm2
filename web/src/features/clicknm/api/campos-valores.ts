@@ -80,6 +80,15 @@ export function useGravarCampo(tarefaId: string, campoId: string) {
   });
 }
 
+// a Tabela grava pela linha: a mutação fica na grade (que mostra o erro perto) e o editor some ao gravar
+export function useGravarCampoDaLinha() {
+  return useMutation({
+    mutationFn: (x: { tarefaId: string; campoId: string; valor: unknown }) =>
+      gravar(x.tarefaId, x.campoId, x.valor),
+    onSettled: useReler(),
+  });
+}
+
 async function votar(tarefaId: string, campoId: string, voto: boolean) {
   const path = { id: tarefaId, campoId };
   const r = voto

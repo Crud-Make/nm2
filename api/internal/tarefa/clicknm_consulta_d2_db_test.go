@@ -58,10 +58,14 @@ func TestConsultaPeriodo(t *testing.T) {
 			t.Errorf("%s: %v (total %d), quero %v", k.nome, got, r.Total, k.quer)
 		}
 	}
-	for _, p := range []PeriodoConsulta{{De: diaD2(2), Ate: diaD2(1)}, {De: "ontem", Ate: diaD2(1)}, {De: diaD2(1), Ate: "2026-13-01"}} {
+	for _, p := range []PeriodoConsulta{{De: diaD2(2), Ate: diaD2(1)}, {De: "ontem", Ate: diaD2(1)}, {De: diaD2(1), Ate: "2026-13-01"},
+		{De: "2026-01-01", Ate: "2029-01-02"}} {
 		if _, err := s.consultarD2(t, s.atendente, `{}`, PedidoConsulta{Periodo: &p}); !ehRegra(err, 422) {
 			t.Errorf("periodo %+v: %v, quero 422", p, err)
 		}
+	}
+	if _, err := s.consultarD2(t, s.atendente, `{}`, PedidoConsulta{Periodo: &PeriodoConsulta{De: "2026-01-01", Ate: "2029-01-01"}}); err != nil {
+		t.Errorf("3 anos exatos: %v", err)
 	}
 }
 

@@ -41,6 +41,9 @@ func lerPeriodo(p *PeriodoConsulta) (*periodoDatas, error) {
 	if ate.Before(de) {
 		return nil, erroConfig("periodo.ate", "O fim do período vem antes do começo")
 	}
+	if ate.After(de.AddDate(3, 0, 0)) {
+		return nil, erroConfig("periodo.ate", "O período passa de 3 anos; escolha um intervalo menor")
+	}
 	return &periodoDatas{de: pgtype.Date{Time: de, Valid: true}, ate: pgtype.Date{Time: ate, Valid: true}}, nil
 }
 

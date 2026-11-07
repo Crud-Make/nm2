@@ -26,6 +26,7 @@ interface Props {
   edicaoNa: (c: number) => Edicao | undefined;
   aoMudar: (corpo: EdicaoDaTarefa) => void;
   aoMover: (statusId: string) => void;
+  aoGravarCampo: (campoId: string, valor: unknown) => void;
   aoAbrirTarefa: (id: string) => void;
 }
 
@@ -101,6 +102,7 @@ function Celula({ tarefa, linha, coluna, nav, ...p }: CelulaProps) {
           dados={p.dados}
           aoMudar={p.aoMudar}
           aoMover={p.aoMover}
+          aoGravarCampo={p.aoGravarCampo}
           aoFechar={nav.fechar}
         />
       ) : (

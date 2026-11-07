@@ -27,13 +27,15 @@ interface Corpo {
 }
 
 const corpos: Corpo[] = [];
+// o total que a consulta com periodo devolve; acima de 500 a tela avisa
+let totalDoPeriodo: number | undefined;
 const servidor = setupServer(
   http.post("*/v1/clicknm/consulta-tarefas", async ({ request }) => {
     const corpo = (await request.json()) as Corpo;
     corpos.push(corpo);
     const tarefas = corpo.periodo === undefined ? [SEM_DATA, COM_INICIO] : [COM_INICIO];
     return HttpResponse.json({
-      total: tarefas.length,
+      total: corpo.periodo === undefined ? tarefas.length : (totalDoPeriodo ?? tarefas.length),
       grupos: [grupo("todas", "Todas", tarefas)],
     });
   }),
@@ -46,6 +48,7 @@ beforeAll(() => {
 afterEach(() => {
   servidor.resetHandlers();
   corpos.length = 0;
+  totalDoPeriodo = undefined;
 });
 afterAll(() => {
   servidor.close();
@@ -90,6 +93,13 @@ describe("calendário da visualização: grade e sem data", () => {
     expect(periodos()).toContainEqual({ de: "2026-11-01", ate: "2026-12-05" });
     fireEvent.click(faixa);
     expect(aoAbrir).toHaveBeenCalledWith(TAREFA);
+    expect(screen.queryByText(/refine o filtro/)).toBeNull();
+  });
+
+  it("acima de 500 tarefas no período, avisa para refinar o filtro", async () => {
+    totalDoPeriodo = 501;
+    montar();
+    expect(await screen.findByText("Mostrando 500 de 501 tarefas; refine o filtro")).toBeTruthy();
   });
 
   it("lista ao lado só as tarefas sem data, pedidas com prazo e início vazios", async () => {

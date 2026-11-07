@@ -1,6 +1,6 @@
 import { Esqueleto } from "@/ui/estado";
 
-import { useTarefasSemData } from "../../api/calendario";
+import { useTarefasSemData } from "../../api/periodo";
 import type { ConfigVisualizacao, DonoVisualizacao } from "../../api/visualizacoes";
 import type { Arraste } from "./semana-do-calendario";
 

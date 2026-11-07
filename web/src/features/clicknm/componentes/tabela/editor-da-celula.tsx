@@ -1,6 +1,5 @@
 import { useRef, type KeyboardEvent } from "react";
 
-import { useGravarCampo } from "../../api/campos-valores";
 import type { EdicaoDaTarefa } from "../../api/ficha";
 import type { Prioridade, TarefaNaLista } from "../../api/tipos";
 import type { ColunaVisualizacao } from "../../api/visualizacoes";
@@ -16,9 +15,10 @@ export interface PropsDoEditor {
   coluna: ColunaVisualizacao | undefined;
   edicao: Edicao;
   dados: DadosDoNo;
-  // o PATCH da tarefa e o PUT do lugar ficam na tabela, que mostra o erro perto
+  // o PATCH da tarefa, o PUT do lugar e a gravação do campo ficam na tabela, que mostra o erro perto
   aoMudar: (corpo: EdicaoDaTarefa) => void;
   aoMover: (statusId: string) => void;
+  aoGravarCampo: (campoId: string, valor: unknown) => void;
   aoFechar: () => void;
 }
 
@@ -95,6 +95,12 @@ const PRIORIDADES = (["urgente", "alta", "media", "baixa"] as const).map((id) =>
   nome: ROTULO_DA_PRIORIDADE[id],
 }));
 
+// a linha troca só o principal (o primeiro) e mantém os demais, como a ficha mantém a lista inteira
+export function trocarPrincipal(resto: readonly string[], v: string): string[] {
+  const outros = resto.filter((id) => id !== v);
+  return v === "" ? outros : [v, ...outros];
+}
+
 // nome e prazo se digitam; prioridade, responsável e status se escolhem
 function entradaDe({ tarefa: t, edicao, aoMudar }: PropsDoEditor) {
   if (edicao === "nome") {
@@ -124,11 +130,15 @@ function escolhaDe({ tarefa: t, edicao, dados, aoMudar, aoMover }: PropsDoEditor
     };
   }
   if (edicao === "responsavel") {
+    const [principal = "", ...resto] = (t.responsaveis ?? []).map((r) => r.id);
     return {
       rotulo: `Responsável de ${t.descricao}`,
-      valor: t.responsaveis?.[0]?.id ?? "",
-      opcoes: [{ id: "", nome: "Sem responsável" }, ...dados.equipe],
-      aoEscolher: (v: string) => aoMudar({ responsavelIds: v === "" ? [] : [v] }),
+      valor: principal,
+      opcoes: [
+        { id: "", nome: resto.length > 0 ? "Tirar o principal" : "Sem responsável" },
+        ...dados.equipe,
+      ],
+      aoEscolher: (v: string) => aoMudar({ responsavelIds: trocarPrincipal(resto, v) }),
     };
   }
   if (edicao !== "status") return undefined;
@@ -147,7 +157,6 @@ export function EditorDaCelula(p: PropsDoEditor) {
 function EditorDoCampo(p: PropsDoEditor) {
   const campoId = p.coluna?.campoId ?? "";
   const campo = p.dados.nomes.campos.get(campoId);
-  const gravar = useGravarCampo(p.tarefa.id, campoId);
   const valor = p.tarefa.campos?.find((v) => v.campoId === campoId)?.valor;
   const moeda = campo?.tipo === "moeda";
   const numerico = moeda || campo?.tipo === "numero";
@@ -168,7 +177,7 @@ function EditorDoCampo(p: PropsDoEditor) {
       rotulo={`${campo?.nome ?? "Campo"} de ${p.tarefa.descricao}`}
       tipo={numerico ? "number" : "text"}
       inicial={inicial}
-      aoGravar={(v) => gravar.mutate(paraValor(v))}
+      aoGravar={(v) => p.aoGravarCampo(campoId, paraValor(v))}
       aoFechar={p.aoFechar}
     />
   );

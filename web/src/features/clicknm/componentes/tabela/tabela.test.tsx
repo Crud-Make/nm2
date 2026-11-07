@@ -4,6 +4,8 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import type { Campo } from "../../api/campos";
+import type { TarefaNaLista } from "../../api/tipos";
 import type { ConfigVisualizacao } from "../../api/visualizacoes";
 import {
   A_FAZER,
@@ -24,7 +26,22 @@ afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
 
 const DONO = { tipo: "lista", id: LISTA } as const;
-const EQUIPE = [{ id: PESSOA, nome: "Ana Souza", papel: "atendente" as const }];
+const BETO = "90000000-0000-4000-8000-0000000000b0";
+const CARLA = "90000000-0000-4000-8000-0000000000c0";
+const EQUIPE = [
+  { id: PESSOA, nome: "Ana Souza", papel: "atendente" as const },
+  { id: BETO, nome: "Beto Lima", papel: "atendente" as const },
+  { id: CARLA, nome: "Carla Dias", papel: "atendente" as const },
+];
+const COMARCA = "f0000000-0000-4000-8000-000000000001";
+const CAMPO_COMARCA: Campo = {
+  id: COMARCA,
+  nome: "Comarca",
+  tipo: "texto",
+  config: {},
+  obrigatorio: false,
+  dono: { tipo: "escritorio" },
+};
 
 const DADOS: DadosDoNo = {
   listas: [],
@@ -48,7 +65,10 @@ const TAREFAS = [
   { ...tarefa(TAREFA_2, "Ligar ao cliente", A_FAZER), estimativaMin: 30, pontos: 1 },
 ];
 
-function montar(config: ConfigVisualizacao = {}) {
+function montar(
+  config: ConfigVisualizacao = {},
+  { dados = DADOS, tarefas = TAREFAS }: { dados?: DadosDoNo; tarefas?: TarefaNaLista[] } = {},
+) {
   const pedidos = {
     consulta: [] as unknown[],
     card: [] as unknown[],
@@ -60,7 +80,7 @@ function montar(config: ConfigVisualizacao = {}) {
       pedidos.consulta.push(await request.json());
       return HttpResponse.json({
         total: 2,
-        grupos: [{ chave: "todas", rotulo: "Todas", total: 2, tarefas: TAREFAS }],
+        grupos: [{ chave: "todas", rotulo: "Todas", total: 2, tarefas }],
       });
     }),
     http.post("*/v1/clicknm/consulta-card", async ({ request }) => {
@@ -75,6 +95,9 @@ function montar(config: ConfigVisualizacao = {}) {
       pedidos.lugar.push(await request.json());
       return HttpResponse.json(tarefa(TAREFA, "Protocolar petição", ANDAMENTO));
     }),
+    http.put("*/v1/tarefas/:id/campos/:campoId", () =>
+      HttpResponse.json({ title: "Valor inválido para o campo" }, { status: 422 }),
+    ),
   );
   const aoMudarCalculos = vi.fn();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -83,7 +106,7 @@ function montar(config: ConfigVisualizacao = {}) {
       <TabelaDaVisualizacao
         dono={DONO}
         config={config}
-        dados={DADOS}
+        dados={dados}
         aoAbrirTarefa={vi.fn()}
         aoMudarCalculos={aoMudarCalculos}
       />
@@ -159,10 +182,65 @@ describe("Tabela da visualização", () => {
     expect(pedidos.card[0]).toMatchObject({
       no: DONO,
       card: { tipo: "calculo", operacao: "soma", campo: "estimativa", filtro: filtros },
+      linhas: {},
     });
     fireEvent.change(screen.getByRole("combobox", { name: "Cálculo de Pontos" }), {
       target: { value: "media" },
     });
     expect(aoMudarCalculos).toHaveBeenCalledWith({ estimativa: "soma", pontos: "media" });
+  });
+});
+
+describe("Tabela da visualização: rodapé, responsável e campo (QA da 055-D2)", () => {
+  it("o rodapé conta o mesmo conjunto da grade: manda fechadas e subtarefas da config", async () => {
+    const config: ConfigVisualizacao = {
+      incluirFechadas: true,
+      incluirSubtarefas: true,
+      subtarefas: "como_linhas",
+      calculos: { estimativa: "soma" },
+    };
+    const { pedidos } = montar(config);
+    await screen.findByLabelText("Soma: 4h 5m");
+    expect(pedidos.card[0]).toMatchObject({
+      linhas: { incluirFechadas: true, incluirSubtarefas: true, subtarefas: "como_linhas" },
+    });
+  });
+
+  it("trocar o responsável na linha troca só o principal e mantém os outros", async () => {
+    const comDois = {
+      ...tarefa(TAREFA, "Protocolar petição", A_FAZER),
+      responsaveis: [
+        { id: PESSOA, nome: "Ana Souza" },
+        { id: BETO, nome: "Beto Lima" },
+      ],
+    };
+    const { pedidos } = montar(
+      {},
+      { tarefas: [comDois, tarefa(TAREFA_2, "Ligar ao cliente", A_FAZER)] },
+    );
+    await screen.findByRole("grid");
+    fireEvent.click(celula(0, 2));
+    fireEvent.keyDown(celula(0, 2), { key: "Enter" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Responsável de Protocolar petição" }), {
+      target: { value: CARLA },
+    });
+    await vi.waitFor(() => expect(pedidos.patch).toEqual([{ responsavelIds: [CARLA, BETO] }]));
+  });
+
+  it("o erro ao gravar o campo personalizado aparece perto da grade", async () => {
+    const dados: DadosDoNo = {
+      ...DADOS,
+      nomes: { ...DADOS.nomes, campos: new Map([[COMARCA, CAMPO_COMARCA]]) },
+    };
+    montar({ colunas: [{ campo: "campo", campoId: COMARCA }] }, { dados });
+    await screen.findByRole("grid");
+    fireEvent.click(celula(0, 1));
+    fireEvent.keyDown(celula(0, 1), { key: "Enter" });
+    const campo = screen.getByRole("textbox", { name: "Comarca de Protocolar petição" });
+    fireEvent.change(campo, { target: { value: "Campinas" } });
+    fireEvent.keyDown(campo, { key: "Enter" });
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Não foi possível gravar a célula; a tabela voltou ao que era.",
+    );
   });
 });

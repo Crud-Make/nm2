@@ -20,14 +20,14 @@ const DONO = { tipo: "lista", id: LISTA } as const;
 const hoje = Date.now();
 const dia = (n: number) => new Date(hoje + n * 86_400_000).toISOString();
 
-function montar(tarefas: TarefaNaLista[]) {
+function montar(tarefas: TarefaNaLista[], total = tarefas.length) {
   const consultas: unknown[] = [];
   const patches: { id: string; corpo: unknown }[] = [];
   servidor.use(
     http.post("*/v1/clicknm/consulta-tarefas", async ({ request }) => {
       consultas.push(await request.json());
       return HttpResponse.json({
-        total: tarefas.length,
+        total,
         grupos: [{ chave: "todas", rotulo: "Todas", total: tarefas.length, tarefas }],
       });
     }),
@@ -38,12 +38,12 @@ function montar(tarefas: TarefaNaLista[]) {
   );
   const aoAbrirTarefa = vi.fn();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={queryClient}>
       <GanttDaVisualizacao dono={DONO} config={{}} aoAbrirTarefa={aoAbrirTarefa} />
     </QueryClientProvider>,
   );
-  return { consultas, patches, aoAbrirTarefa };
+  return { consultas, patches, aoAbrirTarefa, unmount };
 }
 
 const peticao = { ...tarefa(TAREFA, "Protocolar petição", A_FAZER), inicio: dia(0), prazo: dia(3) };
@@ -96,8 +96,41 @@ describe("Gantt da visualização", () => {
     const marco = await screen.findByRole("button", { name: /Preparar audiência, marco/ });
     fireEvent.mouseDown(marco, { clientX: 50 });
     fireEvent.mouseUp(window, { clientX: 52 });
+    fireEvent.click(marco);
+    expect(aoAbrirTarefa).toHaveBeenCalledTimes(1);
     expect(aoAbrirTarefa).toHaveBeenCalledWith(TAREFA_2);
     expect(patches).toHaveLength(0);
+  });
+
+  it("a barra e o marco são botões: Enter (o clique do teclado) abre; depois de arrastar, não", async () => {
+    const { aoAbrirTarefa } = montar([peticao, audiencia]);
+    const barra = await screen.findByRole("button", { name: /Protocolar petição, de / });
+    barra.focus();
+    expect(document.activeElement).toBe(barra);
+    fireEvent.click(barra);
+    expect(aoAbrirTarefa).toHaveBeenLastCalledWith(TAREFA);
+    fireEvent.click(screen.getByRole("button", { name: /Preparar audiência, marco/ }));
+    expect(aoAbrirTarefa).toHaveBeenLastCalledWith(TAREFA_2);
+    fireEvent.mouseDown(barra, { clientX: 100 });
+    fireEvent.mouseUp(window, { clientX: 136 });
+    fireEvent.click(barra);
+    expect(aoAbrirTarefa).toHaveBeenCalledTimes(2);
+  });
+
+  it("tira os listeners do arraste quando a barra sai da tela no meio do arraste", async () => {
+    const { unmount } = montar([peticao]);
+    const barra = await screen.findByRole("button", { name: /Protocolar petição, de / });
+    const tirar = vi.spyOn(window, "removeEventListener");
+    fireEvent.mouseDown(barra, { clientX: 100 });
+    unmount();
+    const tirados = tirar.mock.calls.map((c) => c[0]);
+    expect(tirados).toEqual(expect.arrayContaining(["mousemove", "mouseup"]));
+    tirar.mockRestore();
+  });
+
+  it("acima de 500 tarefas no período, avisa para refinar o filtro", async () => {
+    montar([peticao], 742);
+    expect(await screen.findByText("Mostrando 500 de 742 tarefas; refine o filtro")).toBeTruthy();
   });
 
   it("sem tarefa com data no período, diz isso", async () => {

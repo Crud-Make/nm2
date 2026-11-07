@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 
 import type { TarefaNaLista } from "../../api/tipos";
 import { formatarData } from "../../datas";
@@ -22,9 +22,13 @@ interface Arraste {
   soPrazo: boolean;
 }
 
-// arrastar mede em dias inteiros; soltar sem andar um dia é clique e abre a tarefa
+// arrastar mede em dias inteiros; o clique (ou Enter na barra focada) abre a tarefa, menos logo depois de um
+// arraste que mudou a data; os listeners da janela saem ao soltar e no unmount
 function useArrasteDaBarra(pxPorDia: number, p: Pick<Props, "aoSoltar" | "aoAbrir">) {
   const [arraste, setArraste] = useState<Arraste | null>(null);
+  const arrastou = useRef(false);
+  const tirar = useRef<() => void>(undefined);
+  useEffect(() => () => tirar.current?.(), []);
   const comecar = (e: MouseEvent, soPrazo: boolean) => {
     e.preventDefault();
     e.stopPropagation();
@@ -32,17 +36,25 @@ function useArrasteDaBarra(pxPorDia: number, p: Pick<Props, "aoSoltar" | "aoAbri
     setArraste({ x0, dx: 0, soPrazo });
     const mover = (ev: globalThis.MouseEvent) => setArraste({ x0, dx: ev.clientX - x0, soPrazo });
     const soltar = (ev: globalThis.MouseEvent) => {
-      window.removeEventListener("mousemove", mover);
-      window.removeEventListener("mouseup", soltar);
+      tirar.current?.();
       setArraste(null);
       const dias = Math.round((ev.clientX - x0) / pxPorDia);
+      arrastou.current = dias !== 0 && !soPrazo;
       if (dias !== 0) p.aoSoltar(dias, soPrazo);
-      else if (!soPrazo) p.aoAbrir();
+    };
+    tirar.current = () => {
+      window.removeEventListener("mousemove", mover);
+      window.removeEventListener("mouseup", soltar);
+      tirar.current = undefined;
     };
     window.addEventListener("mousemove", mover);
     window.addEventListener("mouseup", soltar);
   };
-  return { arraste, comecar };
+  const abrir = () => {
+    if (!arrastou.current) p.aoAbrir();
+    arrastou.current = false;
+  };
+  return { arraste, comecar, abrir };
 }
 
 function rotulo(t: TarefaNaLista, marco: boolean) {
@@ -62,7 +74,7 @@ function posicao(trecho: Trecho, inicio: number, pxPorDia: number, arraste: Arra
 }
 
 export function BarraDoGantt({ tarefa, trecho, linha, inicio, pxPorDia, ...p }: Props) {
-  const { arraste, comecar } = useArrasteDaBarra(pxPorDia, p);
+  const { arraste, comecar, abrir } = useArrasteDaBarra(pxPorDia, p);
   const { x, largura } = posicao(trecho, inicio, pxPorDia, arraste);
   const topo = linha * ALTURA_DA_LINHA;
   if (trecho.marco) {
@@ -72,6 +84,7 @@ export function BarraDoGantt({ tarefa, trecho, linha, inicio, pxPorDia, ...p }: 
         aria-label={rotulo(tarefa, true)}
         data-marco=""
         onMouseDown={(e) => comecar(e, false)}
+        onClick={abrir}
         className="absolute size-3 rotate-45 cursor-grab border border-canal-acento bg-canal-acento"
         style={{ left: x + pxPorDia / 2 - 6, top: topo + ALTURA_DA_LINHA / 2 - 6 }}
       />
@@ -86,6 +99,7 @@ export function BarraDoGantt({ tarefa, trecho, linha, inicio, pxPorDia, ...p }: 
         type="button"
         aria-label={rotulo(tarefa, false)}
         onMouseDown={(e) => comecar(e, false)}
+        onClick={abrir}
         className="h-full min-w-0 flex-1 cursor-grab truncate rounded-sm bg-canal-acento-suave px-1.5 text-left text-xs text-canal-acento-texto"
       >
         {tarefa.descricao}

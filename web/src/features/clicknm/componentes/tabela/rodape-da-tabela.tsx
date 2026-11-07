@@ -14,7 +14,8 @@ const ID_DO_CARD = "00000000-0000-4000-8000-000000000000";
 
 const ROTULO: Record<Calculo, string> = { soma: "Soma", media: "Média", contagem: "Contagem" };
 
-// a conta vem do servidor (consulta-card da 055-I) com o mesmo filtro, sobre todas as tarefas
+// a conta vem do servidor (consulta-card da 055-I) com o mesmo filtro, sobre todas as tarefas; as linhas
+// fazem o card contar o mesmo conjunto da grade (fechadas e subtarefas como na config)
 function cardDa(
   c: ColunaVisualizacao,
   calculo: Calculo,
@@ -81,7 +82,12 @@ function Valor(p: Props & { calculo: Calculo }) {
 }
 
 function ValorDoCard(p: Props & { calculo: Calculo; card: CardPainel }) {
-  const consulta = useConsultaCard({ no: p.dono, card: p.card });
+  const { incluirFechadas, incluirSubtarefas, subtarefas } = p.config;
+  const consulta = useConsultaCard({
+    no: p.dono,
+    card: p.card,
+    linhas: { incluirFechadas, incluirSubtarefas, subtarefas },
+  });
   const texto = consulta.isPending
     ? "…"
     : consulta.isError

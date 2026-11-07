@@ -3009,6 +3009,15 @@ components:
         no: { $ref: "#/components/schemas/DonoVisualizacao" }
         filtroGlobal: { $ref: "#/components/schemas/FiltrosVisualizacao" }
         card: { $ref: "#/components/schemas/CardPainel" }
+        linhas: { $ref: "#/components/schemas/LinhasDoCard" }
+    LinhasDoCard:
+      type: object
+      description: "opcional (rodapé da Tabela, 055-D2): conta o mesmo conjunto das linhas da visualização (fechadas e subtarefas como na config); sem ele, o card segue a regra do painel"
+      additionalProperties: false
+      properties:
+        incluirFechadas: { type: boolean, description: "padrão false" }
+        incluirSubtarefas: { type: boolean, description: "padrão false" }
+        subtarefas: { type: string, enum: [recolhidas, expandidas, como_linhas], description: "padrão recolhidas" }
     PontoSerie:
       type: object
       required: [chave, rotulo, valor]
@@ -18137,7 +18146,7 @@ paths:
                 pagina: { type: integer, minimum: 1, description: "padrão 1; com grupo, 200 por página; sem grupo, só a 1" }
                 periodo:
                   type: object
-                  description: "055-D2: tarefas cujo intervalo início–prazo toca o período (quem só tem uma das datas entra por ela); com periodo, o agrupamento é ignorado e vem um grupo só, até 500 tarefas"
+                  description: "055-D2: tarefas cujo intervalo início–prazo toca o período (quem só tem uma das datas entra por ela); com periodo, o agrupamento é ignorado e vem um grupo só, até 500 tarefas; no máximo 3 anos (422 acima disso)"
                   required: [de, ate]
                   additionalProperties: false
                   properties:

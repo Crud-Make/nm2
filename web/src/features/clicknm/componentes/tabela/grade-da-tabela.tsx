@@ -1,4 +1,6 @@
+import { useGravarCampoDaLinha } from "../../api/campos-valores";
 import { useMudarTarefa } from "../../api/periodo";
+import type { EdicaoDaTarefa } from "../../api/ficha";
 import type { TarefaNaLista } from "../../api/tipos";
 import { useMoverTarefa } from "../../api/visualizacoes";
 import { ErroPerto } from "../erro-perto";
@@ -32,6 +34,22 @@ function colunasDaGrade(p: Props) {
   return { colunas, campos, edicaoNa };
 }
 
+// as gravações da linha ficam aqui, fora do editor (que some ao gravar), para o erro aparecer perto da grade
+function useGravacoesDaLinha() {
+  const mudar = useMudarTarefa();
+  const mover = useMoverTarefa();
+  const gravarCampo = useGravarCampoDaLinha();
+  return {
+    erro: mudar.isError || mover.isError || gravarCampo.isError,
+    daTarefa: (id: string) => ({
+      aoMudar: (corpo: EdicaoDaTarefa) => mudar.mutate({ id, corpo }),
+      aoMover: (statusId: string) => mover.mutate({ tarefaId: id, statusId }),
+      aoGravarCampo: (campoId: string, valor: unknown) =>
+        gravarCampo.mutate({ tarefaId: id, campoId, valor }),
+    }),
+  };
+}
+
 export function GradeDaTabela(p: Props) {
   const { colunas, campos, edicaoNa } = colunasDaGrade(p);
   const { grade, aoTeclar, ...nav } = useNavegacao(
@@ -39,11 +57,10 @@ export function GradeDaTabela(p: Props) {
     colunas.length + 1,
     (f) => edicaoNa(f.coluna) !== undefined,
   );
-  const mudar = useMudarTarefa();
-  const mover = useMoverTarefa();
+  const { erro, daTarefa } = useGravacoesDaLinha();
   return (
     <div className="flex flex-col gap-1">
-      <ErroPerto texto={mudar.isError || mover.isError ? ERRO : undefined} />
+      <ErroPerto texto={erro ? ERRO : undefined} />
       <div
         ref={grade}
         role="grid"
@@ -61,8 +78,7 @@ export function GradeDaTabela(p: Props) {
             dados={p.dados}
             nav={nav}
             edicaoNa={edicaoNa}
-            aoMudar={(corpo) => mudar.mutate({ id: t.id, corpo })}
-            aoMover={(statusId) => mover.mutate({ tarefaId: t.id, statusId })}
+            {...daTarefa(t.id)}
             aoAbrirTarefa={p.aoAbrirTarefa}
           />
         ))}

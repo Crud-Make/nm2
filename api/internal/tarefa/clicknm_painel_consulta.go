@@ -22,6 +22,14 @@ type PedidoCard struct {
 	No           DonoVisualizacao     `json:"no"`
 	FiltroGlobal *FiltrosVisualizacao `json:"filtroGlobal,omitempty"`
 	Card         CardPainel           `json:"card"`
+	Linhas       *LinhasDoCard        `json:"linhas,omitempty"`
+}
+
+// LinhasDoCard faz o card contar o mesmo conjunto das linhas da visualização (rodapé da Tabela, 055-D2).
+type LinhasDoCard struct {
+	IncluirFechadas   bool   `json:"incluirFechadas,omitempty"`
+	IncluirSubtarefas bool   `json:"incluirSubtarefas,omitempty"`
+	Subtarefas        string `json:"subtarefas,omitempty"`
 }
 
 const tituloCardNaoConsulta = "Este card não consulta tarefas"
@@ -53,7 +61,11 @@ func ConsultarCardNaTx(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p
 			return DadosCard{}, err
 		}
 	}
-	cfg, err := validarConfig(ctx, q, quem, p.No, ConfigVisualizacao{FiltroGlobal: p.FiltroGlobal, Cards: []CardPainel{p.Card}})
+	pedida := ConfigVisualizacao{FiltroGlobal: p.FiltroGlobal, Cards: []CardPainel{p.Card}}
+	if p.Linhas != nil {
+		pedida.IncluirFechadas, pedida.IncluirSubtarefas, pedida.Subtarefas = p.Linhas.IncluirFechadas, p.Linhas.IncluirSubtarefas, p.Linhas.Subtarefas
+	}
+	cfg, err := validarConfig(ctx, q, quem, p.No, pedida)
 	if err != nil {
 		return DadosCard{}, comCaminhoDoPedido(err)
 	}
@@ -62,7 +74,7 @@ func ConsultarCardNaTx(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p
 		return DadosCard{}, erroConfig("card.tipo", tituloCardNaoConsulta)
 	}
 	m := novoMontador(quem)
-	onde, err := m.ondeDoCard(n, cfg.FiltroGlobal, card)
+	onde, err := m.ondeDoCard(n, cfg, p.Linhas != nil)
 	if err != nil {
 		return DadosCard{}, err
 	}
@@ -79,8 +91,22 @@ func comCaminhoDoPedido(err error) error {
 	return err
 }
 
-// ondeDoCard é o WHERE do card: base fixa, nó, filtroGlobal e o filtro do card.
-func (m *montador) ondeDoCard(n noConsulta, global *FiltrosVisualizacao, card CardPainel) (string, error) {
+// ondeDoCard é o WHERE do card: base fixa, nó, filtroGlobal e o filtro do card. Com linhas, o filtro do card e a
+// base seguem o m.onde da consulta-tarefas (fechadas e subtarefas da config), e o filtroGlobal entra em E.
+func (m *montador) ondeDoCard(n noConsulta, cfg ConfigVisualizacao, linhas bool) (string, error) {
+	global, card := cfg.FiltroGlobal, cfg.Cards[0]
+	if linhas {
+		cfg.Filtros = card.Filtro
+		w, err := m.onde(cfg, n)
+		if err != nil {
+			return "", err
+		}
+		g, err := m.filtro(global, "t")
+		if err != nil || g == "" {
+			return w, err
+		}
+		return w + " AND " + g, nil
+	}
 	w := m.base("t", fechadasNoCard(global, card)) + m.doDono(n)
 	for _, f := range []*FiltrosVisualizacao{global, card.Filtro} {
 		s, err := m.filtro(f, "t")

@@ -6,6 +6,7 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 import { useConsultaDoPeriodo } from "../../api/periodo";
 import type { PropsDaVisualizacao } from "../../api/visualizacoes";
 import { MEDIDAS, hoje, inicioDaJanela, textoDoDia, type Escala } from "./escala";
+import { AvisoDoTeto } from "../aviso-do-teto";
 import { GradeDoGantt } from "./grade-do-gantt";
 
 interface Props extends PropsDaVisualizacao {
@@ -46,12 +47,15 @@ export function GanttDaVisualizacao(p: Props) {
           aoTentar={() => void consulta.refetch()}
         />
       ) : (
-        <GradeDoGantt
-          tarefas={consulta.data.grupos.flatMap((g) => g.tarefas)}
-          escala={escala}
-          inicio={inicio}
-          aoAbrirTarefa={p.aoAbrirTarefa}
-        />
+        <>
+          <AvisoDoTeto total={consulta.data.total} />
+          <GradeDoGantt
+            tarefas={consulta.data.tarefas}
+            escala={escala}
+            inicio={inicio}
+            aoAbrirTarefa={p.aoAbrirTarefa}
+          />
+        </>
       )}
     </div>
   );
