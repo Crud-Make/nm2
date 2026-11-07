@@ -4,7 +4,6 @@ package gatilho
 import (
 	"context"
 	"fmt"
-	"slices"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
@@ -28,20 +27,25 @@ const (
 	SemResposta       Gatilho = "sem_resposta"
 )
 
-// Todos é a fonte única dos gatilhos aceitos: o contrato e o teste conferem contra ela.
-var Todos = []Gatilho{LeadRecebido, MensagemRecebida, ReuniaoMarcada, ReuniaoDesmarcada, SemResposta}
-
-// Valido diz se o gatilho tem motor.
-func Valido(g string) bool { return slices.Contains(Todos, Gatilho(g)) }
-
 // Fato é uma ocorrência do evento. Chave é estável por evento (id da mensagem, da chegada, da reunião): repetir o
 // mesmo fato não executa a regra de novo. Só ids: canal, origem, etiquetas e o texto o motor lê na hora, para o job
 // não guardar dado do cliente.
 type Fato struct {
 	Chave      string      `json:"chave"`
+	AlvoTipo   Alvo        `json:"alvoTipo,omitempty"`
 	ConversaID pgtype.UUID `json:"conversaId"`
+	TarefaID   pgtype.UUID `json:"tarefaId,omitzero"`
+	Fonte      string      `json:"fonte,omitempty"`     // quem causou o fato de tarefa (pessoa, agente, importacao…)
 	FonteID    pgtype.UUID `json:"fonteId,omitzero"`    // lead.recebido: a fonte da captação (spec 011)
 	MensagemID pgtype.UUID `json:"mensagemId,omitzero"` // mensagem.recebida: a mensagem do cliente
+}
+
+// Alvo devolve o alvo do fato; o job gravado antes da spec 055 não tem alvoTipo e é sempre de conversa.
+func (f Fato) Alvo() Alvo {
+	if f.AlvoTipo == "" {
+		return AlvoConversa
+	}
+	return f.AlvoTipo
 }
 
 // DispararArgs é o job que confere as regras ligadas do gatilho contra o fato.

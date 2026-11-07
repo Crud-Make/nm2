@@ -15,16 +15,17 @@ func (m *Modulo) Criar(ctx context.Context, tenantID, usuarioID pgtype.UUID, e E
 	if e.ConfigGatilho != nil {
 		cfg = *e.ConfigGatilho
 	}
-	if err := m.validar(ctx, tenantID, e, cfg); err != nil {
+	escopo, err := m.validar(ctx, tenantID, e, cfg)
+	if err != nil {
 		return Regra{}, err
 	}
-	c, err := codificar(e, cfg)
+	c, err := codificar(e, cfg, escopo)
 	if err != nil {
 		return Regra{}, err
 	}
 	id, err := db.New(m.pool).CriarRegra(ctx, db.CriarRegraParams{
 		TenantID: tenantID, Nome: e.Nome, Gatilho: e.Gatilho, ConfigGatilho: c.cfg, Condicoes: c.condicoes,
-		Acoes: c.acoes, AlteradaPor: usuarioID,
+		Acoes: c.acoes, AlteradaPor: usuarioID, AlvoTipo: c.alvo, Escopo: c.escopo,
 	})
 	if err != nil {
 		return Regra{}, fmt.Errorf("criar regra: %w", err)

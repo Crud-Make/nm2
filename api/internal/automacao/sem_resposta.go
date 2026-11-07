@@ -73,7 +73,7 @@ func (m *Modulo) varrer(ctx context.Context, agora time.Time) error {
 type regraSemResposta struct {
 	id, tenantID pgtype.UUID
 	cfg          ConfigGatilho
-	condicoes    []Condicao
+	condicoes    []ItemCondicao
 }
 
 // varrerRegra lê as conversas paradas da regra página a página, pelo módulo conversa (dono das tabelas).

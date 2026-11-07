@@ -23,16 +23,17 @@ func (m *Modulo) Alterar(ctx context.Context, tenantID, usuarioID, id pgtype.UUI
 	case e.Gatilho == atual.Gatilho:
 		cfg = atual.ConfigGatilho
 	}
-	if err := m.validar(ctx, tenantID, e, cfg); err != nil {
+	escopo, err := m.validar(ctx, tenantID, e, cfg)
+	if err != nil {
 		return Regra{}, err
 	}
-	c, err := codificar(e, cfg)
+	c, err := codificar(e, cfg, escopo)
 	if err != nil {
 		return Regra{}, err
 	}
 	n, err := db.New(m.pool).AlterarRegra(ctx, db.AlterarRegraParams{
 		Nome: e.Nome, Gatilho: e.Gatilho, ConfigGatilho: c.cfg, Condicoes: c.condicoes, Acoes: c.acoes,
-		AlteradaPor: usuarioID, TenantID: tenantID, ID: id,
+		AlteradaPor: usuarioID, TenantID: tenantID, ID: id, AlvoTipo: c.alvo, Escopo: c.escopo,
 	})
 	if err != nil {
 		return Regra{}, fmt.Errorf("alterar regra: %w", err)

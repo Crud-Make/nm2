@@ -24,6 +24,8 @@ type execucaoJSON struct {
 	RegraID     string              `json:"regraId"`
 	RegraNome   string              `json:"regraNome"`
 	ConversaID  string              `json:"conversaId,omitempty"`
+	AlvoTipo    string              `json:"alvoTipo"`
+	TarefaID    string              `json:"tarefaId,omitempty"`
 	Resultado   string              `json:"resultado"`
 	CriadaEm    time.Time           `json:"criadaEm"`
 	AguardarAte *time.Time          `json:"aguardarAte,omitempty"`
@@ -32,11 +34,14 @@ type execucaoJSON struct {
 
 func execucaoParaJSON(e Execucao) execucaoJSON {
 	j := execucaoJSON{
-		ID: e.ID.String(), RegraID: e.RegraID.String(), RegraNome: e.RegraNome, Resultado: e.Resultado,
-		CriadaEm: e.CriadaEm, Acoes: make([]acaoExecutadaJSON, len(e.Acoes)),
+		ID: e.ID.String(), RegraID: e.RegraID.String(), RegraNome: e.RegraNome, AlvoTipo: string(e.AlvoTipo),
+		Resultado: e.Resultado, CriadaEm: e.CriadaEm, Acoes: make([]acaoExecutadaJSON, len(e.Acoes)),
 	}
 	if e.ConversaID.Valid {
 		j.ConversaID = e.ConversaID.String()
+	}
+	if e.TarefaID.Valid {
+		j.TarefaID = e.TarefaID.String()
 	}
 	if !e.AguardarAte.IsZero() {
 		j.AguardarAte = &e.AguardarAte

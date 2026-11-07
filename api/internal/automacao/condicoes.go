@@ -1,11 +1,46 @@
 package automacao
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+// ItemCondicao é uma condição simples ou um grupo {ou}: os itens da lista valem juntos ("E") e o grupo casa se uma
+// das condições dele casar. Ou nil é condição simples.
+type ItemCondicao struct {
+	Condicao
+	Ou []Condicao `json:"ou,omitempty"`
+}
+
+// MarshalJSON grava a condição simples como antes da spec 055 (lista plana) e o grupo só com a chave ou.
+func (i ItemCondicao) MarshalJSON() ([]byte, error) {
+	if i.Ou == nil {
+		return json.Marshal(i.Condicao)
+	}
+	return json.Marshal(struct {
+		Ou []Condicao `json:"ou"`
+	}{i.Ou})
+}
+
+// folhas são as condições do item: a própria, ou as do grupo.
+func (i ItemCondicao) folhas() []Condicao {
+	if i.Ou == nil {
+		return []Condicao{i.Condicao}
+	}
+	return i.Ou
+}
+
+// contarCondicoes soma as condições dos grupos, para o limite da regra.
+func contarCondicoes(itens []ItemCondicao) int {
+	n := 0
+	for _, i := range itens {
+		n += len(i.folhas())
+	}
+	return n
+}
 
 // alvo é o que as condições olham: a conversa na hora do evento, a fonte do lead e o texto da mensagem.
 type alvo struct {
@@ -14,13 +49,13 @@ type alvo struct {
 	FonteID              pgtype.UUID
 }
 
-// passa diz se o alvo entra na regra: o filtro de fonte do gatilho e todas as condições (item 6).
-func passa(cfg ConfigGatilho, condicoes []Condicao, a alvo) bool {
+// passa diz se o alvo entra na regra: o filtro de fonte do gatilho e todos os itens (item 6); o grupo, por uma delas.
+func passa(cfg ConfigGatilho, condicoes []ItemCondicao, a alvo) bool {
 	if cfg.FonteID.Valid && cfg.FonteID != a.FonteID {
 		return false
 	}
-	for _, c := range condicoes {
-		if !casa(c, a) {
+	for _, item := range condicoes {
+		if !slices.ContainsFunc(item.folhas(), func(c Condicao) bool { return casa(c, a) }) {
 			return false
 		}
 	}
@@ -28,8 +63,10 @@ func passa(cfg ConfigGatilho, condicoes []Condicao, a alvo) bool {
 }
 
 // olhaTexto diz se alguma condição precisa do texto da mensagem, que só é lido nesse caso.
-func olhaTexto(condicoes []Condicao) bool {
-	return slices.ContainsFunc(condicoes, func(c Condicao) bool { return c.Campo == "texto_mensagem" })
+func olhaTexto(condicoes []ItemCondicao) bool {
+	return slices.ContainsFunc(condicoes, func(i ItemCondicao) bool {
+		return slices.ContainsFunc(i.folhas(), func(c Condicao) bool { return c.Campo == "texto_mensagem" })
+	})
 }
 
 // casa compara sem diferenciar maiúscula; em etiquetas, "é" é ter a etiqueta exata (nm-connect conditions.ts:31-39).
