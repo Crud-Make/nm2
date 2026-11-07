@@ -37,6 +37,8 @@ interface Props {
   aoCriarEmTodas?: (visId: string) => void;
   aoAbrirTarefa: (id: string) => void;
   acoes?: ReactNode;
+  // a faixa da sprint (055-J), entre o título e as visualizações
+  faixa?: ReactNode;
 }
 
 function doRecorte(itens: readonly Visualizacao[], recorte: Recorte | undefined) {
@@ -46,7 +48,10 @@ function doRecorte(itens: readonly Visualizacao[], recorte: Recorte | undefined)
 
 // a nova criada em "Minhas tarefas" já nasce só com as tarefas da pessoa (o eu é resolvido no servidor)
 const CONFIG_DE_MINHAS: ConfigVisualizacao = {
-  filtros: { ligacao: "e", condicoes: [{ campo: "responsavel", operador: "e", valores: ["eu"] }] },
+  filtros: {
+    ligacao: "e",
+    condicoes: [{ campo: "responsavel", operador: "e", valores: ["eu"] }],
+  },
 };
 
 // a aberta: a do link, senão a padrão do nó, senão a primeira
@@ -62,6 +67,7 @@ export function PaginaDoNo(p: Props) {
         <h1 className="flex-1 text-[15px] font-semibold">{p.titulo}</h1>
         {p.acoes}
       </header>
+      {p.faixa}
       <Conteudo {...p} consulta={lista} />
     </section>
   );

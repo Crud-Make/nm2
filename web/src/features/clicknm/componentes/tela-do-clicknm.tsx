@@ -18,6 +18,8 @@ import { ImportarDoClickUp } from "./importar/importar-do-clickup";
 import { TelaDeMetas } from "./metas/tela-de-metas";
 import { NoAberto, type Aberto } from "./no-aberto";
 import { PainelDaTarefa } from "./painel/painel-da-tarefa";
+import { AtivarSprints } from "./sprints/ativar-sprints";
+import { ConfigDasSprints } from "./sprints/config-das-sprints";
 import { FaixaDoCronometro } from "./tempo/faixa-do-cronometro";
 import { FolhaDeHoras } from "./tempo/folha-de-horas";
 
@@ -182,6 +184,11 @@ function Configuracao(p: { acao: Acao; espacos: Espaco[]; aoFechar: () => void }
     return <GerenciadorDeCampos espacos={p.espacos} aoFechar={aoFechar} />;
   if (acao.tipo === "campos-da-lista") {
     return <CamposDaLista lista={acao.lista} espacos={p.espacos} aoFechar={aoFechar} />;
+  }
+  if (acao.tipo === "ativar-sprints")
+    return <AtivarSprints espaco={acao.espaco} aoFechar={aoFechar} />;
+  if (acao.tipo === "sprints") {
+    return <ConfigDasSprints pastaId={acao.pasta.id} nome={acao.pasta.nome} aoFechar={aoFechar} />;
   }
   if (acao.tipo === "formularios")
     return <FormulariosDaLista lista={acao.lista} aoFechar={aoFechar} />;

@@ -4,6 +4,7 @@ import { EstadoVazio } from "@/ui/estado";
 import type { Espaco, Lista } from "../api/tipos";
 import type { DonoVisualizacao } from "../api/visualizacoes";
 import type { Acao } from "./acoes";
+import { FaixaDaSprint } from "./sprints/faixa-da-sprint";
 import { PaginaDoNo, type Recorte } from "./visualizacoes/pagina-do-no";
 
 // o que está aberto no meio da tela: um nó da árvore, Todas as tarefas ou Minhas tarefas
@@ -34,9 +35,17 @@ interface Pagina {
 
 function paginaDe(aberto: Aberto, espacos: readonly Espaco[]): Pagina | undefined {
   if (aberto.tipo === "tudo")
-    return { dono: { tipo: "escritorio" }, titulo: "Todas as tarefas", recorte: "tudo" };
+    return {
+      dono: { tipo: "escritorio" },
+      titulo: "Todas as tarefas",
+      recorte: "tudo",
+    };
   if (aberto.tipo === "minhas")
-    return { dono: { tipo: "escritorio" }, titulo: "Minhas tarefas", recorte: "minhas" };
+    return {
+      dono: { tipo: "escritorio" },
+      titulo: "Minhas tarefas",
+      recorte: "minhas",
+    };
   const dono = { tipo: aberto.tipo, id: aberto.id };
   if (aberto.tipo === "espaco") {
     const espaco = espacos.find((e) => e.id === aberto.id);
@@ -80,9 +89,22 @@ export function NoAberto(p: Props) {
       aoTrocarVis={p.aoTrocarVis}
       aoCriarEmTodas={(visId) => p.aoAbrir({ tipo: "tudo" }, visId)}
       aoAbrirTarefa={p.aoAbrirTarefa}
+      faixa={faixaDe(pagina.lista, p.podeConfigurar)}
       acoes={
         p.podeConfigurar && pagina.lista && <AcoesDaLista lista={pagina.lista} aoAgir={p.aoAgir} />
       }
+    />
+  );
+}
+
+function faixaDe(lista: Lista | undefined, podeConfigurar: boolean) {
+  if (lista?.sprint === undefined || lista.pastaId === undefined) return undefined;
+  return (
+    <FaixaDaSprint
+      pastaId={lista.pastaId}
+      listaId={lista.id}
+      abertas={lista.abertas}
+      podeConfigurar={podeConfigurar}
     />
   );
 }

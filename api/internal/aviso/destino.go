@@ -49,6 +49,8 @@ var alvos = map[Tipo]alvo{
 	TarefaComentarioAtribuido: {"/clicknm/tarefas", "Abrir tarefa", sessao.Atendente},
 	// Spec 055-K: a tela Importar do ClickUp, só do gestor.
 	ImportacaoFalhou: {"/clicknm/importar", "Abrir importação", sessao.Gestor},
+	// Spec 055-J: a lista da sprint fechada, onde o gestor escolhe mover ou manter as abertas.
+	SprintFechou: {"/clicknm/listas", "Abrir sprint", sessao.Gestor},
 }
 
 // naConversa são os tipos cuja referência é a conversa: o botão abre a conversa na caixa.
@@ -100,7 +102,7 @@ func daRef(t Tipo) string {
 		return "?proposta="
 	case t == MinutaFalhou:
 		return "?contato="
-	case t == MinutaPronta, t == RoteiroPronto:
+	case t == MinutaPronta, t == RoteiroPronto, t == SprintFechou:
 		return "/"
 	}
 	return ""

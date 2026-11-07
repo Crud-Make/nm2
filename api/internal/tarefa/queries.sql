@@ -318,7 +318,7 @@ ORDER BY espaco_id, ordem, id;
 -- name: ListarListasDosEspacos :many
 -- abertas: tarefas não concluídas da lista.
 SELECT l.id, l.espaco_id, l.pasta_id, l.nome, l.cor, l.ordem, l.status_proprios, l.entrada,
-       coalesce(a.abertas, 0)::bigint AS abertas
+       coalesce(a.abertas, 0)::bigint AS abertas, l.sprint_numero, l.sprint_inicio, l.sprint_fim, l.sprint_estado
 FROM listas l
 LEFT JOIN (SELECT t.lista_id, count(*) AS abertas FROM tarefas t
            WHERE t.tenant_id = @tenant_id AND t.status <> 'concluida' AND t.lista_id IS NOT NULL
@@ -2405,6 +2405,185 @@ WHERE tenant_id = @tenant_id AND formulario_id = @formulario_id AND criado_em < 
 -- simultâneos podem passar do limite por um; aceitável para um limite de abuso.
 SELECT count(*) FROM formularios_envios
 WHERE tenant_id = @tenant_id AND formulario_id = @formulario_id AND ip_hash = @ip_hash AND criado_em > @desde;
+
+-- Spec 055-J: sprints. Uma sprint é uma lista da pasta de sprints (a que tem sprints_config). A medida da previsão e
+-- do concluído é a da config: estimativa (estimativa_min, em minutos) ou pontos; arquivada não conta.
+
+-- name: CriarSprintsConfig :one
+-- Ativar Sprints: sem linha, o espaço já tem a config (ativação repetida ou concorrente); o Go desfaz a pasta que criou
+-- e lê a que ficou (SprintsConfigDoEspaco). Pasta de outro espaço ou tenant: 23503.
+INSERT INTO sprints_config (tenant_id, pasta_id, espaco_id, duracao_semanas, dia_inicio, modelo_nome, medida,
+                            pular_nao_uteis, ao_fechar, painel_por_sprint)
+VALUES (@tenant_id, @pasta_id, @espaco_id, @duracao_semanas, @dia_inicio, @modelo_nome, @medida, @pular_nao_uteis,
+        @ao_fechar, @painel_por_sprint)
+ON CONFLICT (tenant_id, espaco_id) DO NOTHING
+RETURNING *;
+
+-- name: SprintsConfigDoEspaco :one
+SELECT * FROM sprints_config WHERE tenant_id = @tenant_id AND espaco_id = @espaco_id;
+
+-- name: SprintsConfigDaPasta :one
+-- Sem linha: a pasta não é de sprints (ou é de outro tenant).
+SELECT * FROM sprints_config WHERE tenant_id = @tenant_id AND pasta_id = @pasta_id;
+
+-- name: EditarSprintsConfig :one
+-- PATCH da config e o "lembrar" do mover-abertas (ao_fechar); nulo mantém. Sem linha: não é pasta de sprints.
+UPDATE sprints_config c SET
+    duracao_semanas   = coalesce(sqlc.narg(duracao_semanas), c.duracao_semanas),
+    dia_inicio        = coalesce(sqlc.narg(dia_inicio), c.dia_inicio),
+    modelo_nome       = coalesce(sqlc.narg(modelo_nome), c.modelo_nome),
+    medida            = coalesce(sqlc.narg(medida), c.medida),
+    pular_nao_uteis   = coalesce(sqlc.narg(pular_nao_uteis), c.pular_nao_uteis),
+    ao_fechar         = coalesce(sqlc.narg(ao_fechar), c.ao_fechar),
+    painel_por_sprint = coalesce(sqlc.narg(painel_por_sprint), c.painel_por_sprint),
+    atualizado_em     = now()
+WHERE c.tenant_id = @tenant_id AND c.pasta_id = @pasta_id
+RETURNING c.*;
+
+-- name: UltimaSprintDaPasta :one
+-- A de maior número: o Go tira dela o número e o início da próxima. Sem linha: a pasta ainda não tem sprint.
+SELECT id, sprint_numero::int AS numero, sprint_inicio::date AS inicio, sprint_fim::date AS fim,
+       sprint_estado::text AS estado
+FROM listas
+WHERE tenant_id = @tenant_id AND pasta_id = @pasta_id AND sprint_numero IS NOT NULL
+ORDER BY sprint_numero DESC
+LIMIT 1;
+
+-- name: CriarSprint :one
+-- Lista de sprint com as datas calculadas no Go. Sem linha: o número já existe na pasta (job repetido ou "próxima"
+-- concorrente; o Go lê de novo e não duplica). Uma segunda 'atual' na pasta: 23505 (uq_listas_sprint_atual).
+INSERT INTO listas (tenant_id, espaco_id, pasta_id, nome, ordem, sprint_numero, sprint_inicio, sprint_fim, sprint_estado)
+VALUES (@tenant_id, @espaco_id, @pasta_id, @nome, @ordem, @numero::int, @inicio::date, @fim::date, @estado::text)
+ON CONFLICT (tenant_id, pasta_id, sprint_numero) WHERE sprint_numero IS NOT NULL DO NOTHING
+RETURNING id;
+
+-- name: SprintDaChave :one
+-- A sprint que o "Criar próxima" já gravou com esta Idempotency-Key. Sem linha: a chave é nova.
+SELECT id FROM listas
+WHERE tenant_id = @tenant_id AND pasta_id = @pasta_id AND sprint_chave = @sprint_chave;
+
+-- name: GravarChaveDaSprint :exec
+-- Não troca a chave de outra (o número repetido devolve a sprint já criada). Mesma chave em outra sprint: 23505.
+UPDATE listas SET sprint_chave = @sprint_chave
+WHERE tenant_id = @tenant_id AND id = @id AND sprint_numero IS NOT NULL AND sprint_chave IS NULL;
+
+-- name: ListarSprintsDaPasta :many
+-- As sprints da pasta (mais nova primeiro) com o total e o concluído na medida da config.
+SELECT l.id, l.nome, l.sprint_numero::int AS numero, l.sprint_inicio::date AS inicio, l.sprint_fim::date AS fim,
+       l.sprint_estado::text AS estado, l.previsao_travada, l.previsao_travada_em,
+       coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END), 0)::bigint AS total,
+       coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END)
+                FILTER (WHERE t.status = 'concluida'), 0)::bigint AS concluido
+FROM listas l
+JOIN sprints_config c ON c.tenant_id = l.tenant_id AND c.pasta_id = l.pasta_id
+LEFT JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.lista_id = l.id AND t.arquivada_em IS NULL
+WHERE l.tenant_id = @tenant_id AND l.pasta_id = @pasta_id AND l.sprint_numero IS NOT NULL
+GROUP BY l.id, l.nome, l.sprint_numero, l.sprint_inicio, l.sprint_fim, l.sprint_estado, l.previsao_travada,
+         l.previsao_travada_em
+ORDER BY l.sprint_numero DESC;
+
+-- name: VelocidadeDaPasta :one
+-- Média do concluído (na medida da config) nas 3 últimas fechadas; 0 sem nenhuma fechada.
+WITH ultimas AS (
+    SELECT l.id FROM listas l
+    WHERE l.tenant_id = @tenant_id AND l.pasta_id = @pasta_id AND l.sprint_estado = 'fechada'
+    ORDER BY l.sprint_numero DESC
+    LIMIT 3
+), concluido AS (
+    SELECT u.id,
+           coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END), 0) AS valor
+    FROM ultimas u
+    JOIN sprints_config c ON c.tenant_id = @tenant_id AND c.pasta_id = @pasta_id
+    LEFT JOIN tarefas t ON t.tenant_id = @tenant_id AND t.lista_id = u.id AND t.status = 'concluida'
+                       AND t.arquivada_em IS NULL
+    GROUP BY u.id
+)
+SELECT coalesce(avg(valor), 0)::float8 AS velocidade FROM concluido;
+
+-- name: TravarPrevisaoSprint :one
+-- "Travar previsão": grava a soma da medida do momento (trava de novo por cima). Sem linha: não é sprint, está
+-- fechada ou é de outro tenant.
+UPDATE listas l SET
+    previsao_travada    = (SELECT coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END), 0)
+                           FROM tarefas t
+                           WHERE t.tenant_id = l.tenant_id AND t.lista_id = l.id AND t.arquivada_em IS NULL),
+    previsao_travada_em = now(),
+    atualizado_em       = now()
+FROM sprints_config c
+WHERE l.tenant_id = @tenant_id AND l.id = @lista_id AND l.sprint_estado IN ('futura', 'atual')
+  AND c.tenant_id = l.tenant_id AND c.pasta_id = l.pasta_id
+RETURNING l.id, l.pasta_id, l.previsao_travada, l.previsao_travada_em;
+
+-- name: SprintsVencidas :many
+-- Exceção ao filtro de tenant: o job diário varre todos os tenants atrás das 'atual' com o fim antes de @hoje (a data
+-- de São Paulo, dada pelo Go). Devolve só ids, para as queries seguintes, que filtram o tenant. Usa o
+-- uq_listas_sprint_atual (parcial, só as atuais).
+SELECT tenant_id, id, pasta_id FROM listas
+WHERE sprint_estado = 'atual' AND sprint_fim < @hoje::date
+ORDER BY tenant_id, pasta_id;
+
+-- name: FecharSprintAtual :one
+-- Passo 1 do fechamento (na transação do job; decisão 003, update condicional): só fecha se ainda é a atual e venceu.
+-- A linha fica travada até o fim da transação; o job concorrente espera e recebe sem linha (já fechada): para ali.
+UPDATE listas SET sprint_estado = 'fechada', atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @lista_id AND sprint_estado = 'atual' AND sprint_fim < @hoje::date
+RETURNING id, pasta_id, espaco_id, sprint_numero::int AS numero, sprint_fim::date AS fim;
+
+-- name: PromoverProximaSprint :one
+-- Passo 2, na mesma transação, depois de FecharSprintAtual: a futura de menor número vira atual e, sem trava, a
+-- previsão trava sozinha com a soma da medida. Sem linha: a pasta não tem futura (o Go cria com CriarSprint e chama
+-- de novo). Ainda há atual na pasta: 23505 (uq_listas_sprint_atual).
+UPDATE listas l SET
+    sprint_estado       = 'atual',
+    previsao_travada    = coalesce(l.previsao_travada,
+                          (SELECT coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END), 0)
+                           FROM tarefas t
+                           WHERE t.tenant_id = l.tenant_id AND t.lista_id = l.id AND t.arquivada_em IS NULL)),
+    previsao_travada_em = coalesce(l.previsao_travada_em, now()),
+    atualizado_em       = now()
+FROM sprints_config c
+WHERE l.tenant_id = @tenant_id
+  AND l.id = (SELECT f.id FROM listas f
+              WHERE f.tenant_id = @tenant_id AND f.pasta_id = @pasta_id AND f.sprint_estado = 'futura'
+              ORDER BY f.sprint_numero
+              LIMIT 1
+              FOR UPDATE)
+  AND l.sprint_estado = 'futura'
+  AND c.tenant_id = l.tenant_id AND c.pasta_id = l.pasta_id
+RETURNING l.id, l.nome, l.sprint_numero::int AS numero, l.sprint_inicio::date AS inicio, l.sprint_fim::date AS fim;
+
+-- name: SprintAtualDaPasta :one
+-- Sem linha: a pasta não tem sprint atual (a ação mandar_para_sprint_atual fica 'pulada' com sem_sprint_atual).
+SELECT id, espaco_id, nome, sprint_numero::int AS numero, sprint_inicio::date AS inicio, sprint_fim::date AS fim,
+       previsao_travada, previsao_travada_em
+FROM listas
+WHERE tenant_id = @tenant_id AND pasta_id = @pasta_id AND sprint_estado = 'atual';
+
+-- name: TarefasAbertasDaSprint :many
+-- As abertas (não concluídas, não arquivadas) da sprint: o mover-abertas e o número do aviso sprint_fechou.
+SELECT id, status_id, ordem
+FROM tarefas
+WHERE tenant_id = @tenant_id AND lista_id = @lista_id AND status <> 'concluida' AND arquivada_em IS NULL
+ORDER BY ordem ASC NULLS LAST, id;
+
+-- name: TravarSprintsConfig :one
+-- Na transação do job, antes de fechar: trava a config da pasta (o job concorrente e o PATCH esperam) e devolve o que
+-- decide o fechamento. Sem linha: a pasta não é de sprints.
+SELECT ao_fechar, painel_por_sprint, medida FROM sprints_config
+WHERE tenant_id = @tenant_id AND pasta_id = @pasta_id
+FOR UPDATE;
+
+-- name: SprintDaLista :one
+-- Sem linha: a lista não é de sprint (ou é de outro tenant).
+SELECT id, pasta_id::uuid AS pasta_id, espaco_id, sprint_numero::int AS numero, sprint_estado::text AS estado,
+       sprint_inicio::date AS inicio, sprint_fim::date AS fim, previsao_travada, previsao_travada_em
+FROM listas
+WHERE tenant_id = @tenant_id AND id = @lista_id AND sprint_numero IS NOT NULL;
+
+-- name: ContarAbertasDaSprint :one
+-- O número do aviso sprint_fechou: as abertas (não concluídas, não arquivadas) da sprint.
+SELECT count(*) FROM tarefas
+WHERE tenant_id = @tenant_id AND lista_id = @lista_id AND status <> 'concluida' AND arquivada_em IS NULL;
 
 -- Spec 055-H (ClickNM, metas; 0144). Meta privada: só os donos, quem criou e quem vê todas (admin, decidido no Go em
 -- @ve_metas_privadas); fora disso volta como se não existisse (404). do_usuario = dono ou quem criou, para o Go decidir
