@@ -102,6 +102,11 @@ function RotaDoClickNM({ aberto, busca, importando = false, folha }: RotaProps) 
       }}
       folha={daFolha}
       aoIrParaTarefa={irParaTarefa}
+      aoAbrirAutomacoes={
+        usuario.papel === "admin"
+          ? () => void navegar({ to: "/automacoes", search: { alvo: "tarefa" } })
+          : undefined
+      }
       linkDe={(no, vis) => `${window.location.origin}${caminhoDe(no)}?vis=${vis}`}
       aoAbrir={(no, vis) => irPara(no, vis === undefined ? {} : { vis })}
       aoTrocarVis={(vis) =>

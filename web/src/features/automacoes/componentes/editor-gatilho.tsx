@@ -1,18 +1,20 @@
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
+import { gatilhosDo, type Catalogo } from "../api/catalogo";
 import { useFontes } from "../api/opcoes";
 import type { Rascunho } from "../regra";
-import { DIRECOES, GATILHOS, opcoesDe } from "../rotulos";
+import { DIRECOES, opcoesDe } from "../rotulos";
 import { Escolha, ErroDoCampo } from "./campo";
 
 interface Props {
+  catalogo: Catalogo;
   rascunho: Rascunho;
   erro?: string;
   aoMudar: (m: Partial<Rascunho>) => void;
 }
 
-export function EditorDoGatilho({ rascunho: r, erro, aoMudar }: Props) {
+export function EditorDoGatilho({ catalogo, rascunho: r, erro, aoMudar }: Props) {
   const config = r.configGatilho ?? {};
   return (
     <fieldset className="space-y-2">
@@ -21,7 +23,7 @@ export function EditorDoGatilho({ rascunho: r, erro, aoMudar }: Props) {
         id="regra-gatilho"
         rotulo="Gatilho"
         valor={r.gatilho}
-        opcoes={opcoesDe(GATILHOS)}
+        opcoes={gatilhosDo(catalogo, r.alvo).map((g) => [g.chave, g.rotulo] as const)}
         aoMudar={(gatilho) => aoMudar({ gatilho })}
       />
       {r.gatilho === "lead.recebido" && (
@@ -36,7 +38,7 @@ export function EditorDoGatilho({ rascunho: r, erro, aoMudar }: Props) {
   );
 }
 
-function SemResposta({ rascunho: r, erro, aoMudar }: Props) {
+function SemResposta({ rascunho: r, erro, aoMudar }: Omit<Props, "catalogo">) {
   const config = r.configGatilho ?? {};
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">

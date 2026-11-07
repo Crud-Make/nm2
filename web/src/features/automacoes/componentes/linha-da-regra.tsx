@@ -8,6 +8,8 @@ import {
   useLigarOuPausar,
   type Automacao,
 } from "../api/automacoes";
+import { rotuloDoGatilho, useCatalogo } from "../api/catalogo";
+import { nosDe, useArvore } from "../api/clicknm";
 import { dataEHora, descreverGatilho } from "../rotulos";
 import { EdicaoDaRegra } from "./editor";
 
@@ -24,7 +26,7 @@ export function LinhaDaRegra({ regra }: { regra: Automacao }) {
       <div className={COLUNAS}>
         <div className="min-w-0">
           <p className="truncate font-medium">{regra.nome}</p>
-          <p className="text-sm text-muted-foreground">{descreverGatilho(regra)}</p>
+          <Descricao regra={regra} />
         </div>
         <p className="text-sm tabular-nums">{n === 1 ? "1 ação" : `${n} ações`}</p>
         <Interruptor regra={regra} />
@@ -49,6 +51,27 @@ export function LinhaDaRegra({ regra }: { regra: Automacao }) {
       {editando && <EdicaoDaRegra regra={regra} aoFechar={() => setEditando(false)} />}
     </li>
   );
+}
+
+// o alvo, o gatilho e, na regra de tarefa, onde ela vale
+function Descricao({ regra }: { regra: Automacao }) {
+  const catalogo = useCatalogo();
+  const tarefa = regra.alvoTipo === "tarefa";
+  return (
+    <p className="text-sm text-muted-foreground">
+      {tarefa ? "Tarefa" : "Conversa"} ·{" "}
+      {descreverGatilho(regra, rotuloDoGatilho(catalogo.data, regra.gatilho))}
+      {tarefa && <NoDaRegra noId={regra.escopo?.noId} />}
+    </p>
+  );
+}
+
+function NoDaRegra({ noId }: { noId: string | undefined }) {
+  const arvore = useArvore();
+  if (noId === undefined) return <> · todos os espaços</>;
+  const no = nosDe(arvore.data ?? []).find((n) => n.id === noId);
+  if (no === undefined) return arvore.isSuccess ? <> · lugar apagado</> : null;
+  return <> · {no.nome}</>;
 }
 
 interface PropsDasAcoes {

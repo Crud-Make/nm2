@@ -120,6 +120,14 @@ function Linha({ execucao: e }: { execucao: Execucao }) {
             Abrir conversa
           </a>
         )}
+        {e.tarefaId !== undefined && (
+          <a
+            href={`/clicknm/tarefas/${e.tarefaId}`}
+            className="font-medium text-canal-acento hover:underline"
+          >
+            Abrir tarefa
+          </a>
+        )}
       </div>
       <ul className="space-y-0.5 pl-4 text-muted-foreground">
         {e.acoes.map((a, i) => (

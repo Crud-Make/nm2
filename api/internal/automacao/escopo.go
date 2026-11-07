@@ -24,14 +24,37 @@ type Escopo struct {
 	Fontes  []string    `json:"fontes,omitempty"`
 }
 
+// Fonte é quem pode causar o fato de tarefa, com o rótulo da tela e se vale quando a regra não diz (spec 055-E3).
+type Fonte struct {
+	Chave  string
+	Rotulo string
+	Padrao bool
+}
+
+// fontes é o registro das fontes aceitas: automacao fica fora, para uma regra nunca disparar outra; a importação
+// fica fora do padrão, para mil tarefas importadas não dispararem mil execuções.
+var fontes = []Fonte{
+	{"pessoa", "Pessoa", true}, {"agente", "Agente", true}, {"formulario", "Formulário", true},
+	{"importacao", "Importação", false}, {"api", "API", true}, {"recorrencia", "Recorrência", true},
+	{"sistema", "Sistema", false},
+}
+
 var (
-	tiposDeNo = []string{"espaco", "pasta", "lista"}
-	aplicaA   = []string{"tarefas", "subtarefas", "ambas"}
-	// fontesAceitas: automacao fica fora, para uma regra nunca disparar outra.
-	fontesAceitas = []string{"pessoa", "agente", "formulario", "importacao", "api", "recorrencia", "sistema"}
-	// fontesPadrao deixa a importação fora: mil tarefas importadas não disparam mil execuções.
-	fontesPadrao = []string{"pessoa", "agente", "formulario", "api", "recorrencia"}
+	tiposDeNo     = []string{"espaco", "pasta", "lista"}
+	aplicaA       = []string{"tarefas", "subtarefas", "ambas"}
+	fontesAceitas = chavesDasFontes(func(Fonte) bool { return true })
+	fontesPadrao  = chavesDasFontes(func(f Fonte) bool { return f.Padrao })
 )
+
+func chavesDasFontes(filtro func(Fonte) bool) []string {
+	var chaves []string
+	for _, f := range fontes {
+		if filtro(f) {
+			chaves = append(chaves, f.Chave)
+		}
+	}
+	return chaves
+}
 
 // escopoDe resolve o escopo da entrada: na regra de tarefa, o que faltar vira o padrão; na de conversa, nada.
 func escopoDe(alvo gatilho.Alvo, e *Escopo) (Escopo, error) {

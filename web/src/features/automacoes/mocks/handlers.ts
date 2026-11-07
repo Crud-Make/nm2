@@ -1,6 +1,7 @@
 import { delay, http, HttpResponse } from "msw";
 
 import type { Automacao, EntradaAutomacao, Execucao } from "../api/automacoes";
+import { catalogoDeExemplo } from "./catalogo";
 
 interface Opcoes {
   regras?: Automacao[];
@@ -22,6 +23,7 @@ const regraDeExemplo: Automacao = {
   nome: "Cobrar quem sumiu (exemplo)",
   gatilho: "sem_resposta",
   configGatilho: { horas: 48, direcao: "do_cliente" },
+  alvoTipo: "conversa",
   condicoes: [],
   acoes: [{ tipo: "mandar_mensagem", texto: "Olá, {{primeiro_nome}}.", templateId: TEMPLATE }],
   ativa: false,
@@ -45,6 +47,8 @@ type Estado = { lista: Automacao[] };
 const nova = (corpo: EntradaAutomacao, id: string = crypto.randomUUID()): Automacao => ({
   configGatilho: {},
   ...corpo,
+  // como o servidor: o alvo vem do gatilho
+  alvoTipo: corpo.gatilho.startsWith("tarefa.") ? "tarefa" : "conversa",
   id,
   ativa: false,
   alteradaPor: "Usuário de exemplo",
@@ -102,6 +106,7 @@ function handlersDoEstado(estado: Estado) {
 
 function handlersDasOpcoes(execucoes: Execucao[]) {
   return [
+    http.get("*/v1/automacoes/catalogo", () => HttpResponse.json(catalogoDeExemplo)),
     http.get("*/v1/automacoes/execucoes", ({ request }) => {
       const busca = new URL(request.url).searchParams;
       const filtradas = execucoes.filter(

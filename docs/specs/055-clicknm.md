@@ -1178,3 +1178,56 @@ Em cima da E1 (#370). A regra de tarefa ganha ações que mexem na tarefa. A tel
 - id de outro tenant dá 422 ao salvar;
 - ação de conversa em regra de tarefa é recusada;
 - as suítes da 018, da E0 e da E1 seguem verdes.
+
+## 055-E3 — catálogo e construtor de regras, fixados
+
+Em cima da E2 (#371). Com esta parte, a pessoa monta pela tela as regras de tarefa que o motor já roda. Também
+fecha o item "o catálogo vem do Go": um gatilho, condição ou ação nova aparece na tela sem mexer no front.
+
+**Rota nova** `GET /v1/automacoes/catalogo` (`x-papel: admin`, `x-agente: nao` com o motivo da decisão de
+05/11/2026). O JSON é montado dos registros do Go, sem lista à mão:
+
+```
+{ gatilhos: [{ chave, rotulo, alvo, condicoes: [campo...] }],
+  condicoes: [{ campo, rotulo, alvo, operadores: [op...], valor: texto|numero|status|pessoa|tag|prioridade|tipo|fonte|grupo|nenhum }],
+  acoes: [{ tipo, rotulo, alvo, campos: [{ nome, tipo: texto|status|pessoas|prioridade|lista|tag|modo, obrigatorio }] }],
+  fontes: [{ chave, rotulo, padrao }] }
+```
+
+- Um teste garante que o catálogo lista exatamente os registros do Go (gatilho, campo de condição e ação). Esse
+  teste substitui a comparação à mão com o enum.
+- Para isso, o registro de ações e o de condições ganham os rótulos e o tipo do valor, no pacote do motor, ao lado
+  das definições. As frases ficam no Go, como as frases dos motivos.
+
+**Front** (`web/src/features/automacoes/`):
+- **Alvo:** escolher "Conversa" ou "Tarefa" ao criar a regra. O alvo não muda depois de salvo. A lista de regras
+  mostra o alvo e, na de tarefa, o nó.
+- **Escopo (tarefa):**
+  - nó, escolhido na árvore do ClickNM (espaço, pasta ou lista; dados de `GET /v1/clicknm/arvore`);
+  - "Aplica a" tarefas, subtarefas ou ambas;
+  - fontes por marcação, já com o padrão do catálogo.
+- **Gatilho, condições e ações vêm do catálogo:**
+  - condições em grupos "ou", combinados em "e". Até 15 condições somando os grupos; o limite e a numeração do erro
+    contam os grupos (pendência da E0);
+  - seletor do valor pelo tipo:
+    - status do nó, pessoas da equipe e tags do espaço vêm das rotas do ClickNM que já existem;
+    - prioridade, tipo, fonte e grupo vêm de lista fechada;
+    - "nos próximos N dias" é um número.
+  - ações com os campos do catálogo, até 6 na tarefa e 10 na conversa.
+  - O editor de conversa continua igual para a pessoa, com uma mudança consciente da 018 item 6 (decisão da
+    orquestradora no QA da E3): em etiquetas, a tela passa a oferecer os operadores que o motor já aceita e roda
+    (`e` "tem a etiqueta", `nao_e` "não tem a etiqueta", `contem`; `condicoes.go`, `casaEtiquetas`), e não só `e`.
+  - Status e tag saem do nó: com "Todos os espaços", o seletor dá lugar ao aviso "Escolha um espaço, pasta ou lista
+    para usar status ou tags" e a regra não salva. Trocar o nó limpa o status e a tag já escolhidos.
+  - `definir_responsavel` em adicionar ou remover exige ao menos uma pessoa; no substituir, a lista vazia tira todos.
+- **Atividade:** a execução de tarefa mostra a tarefa e abre o painel dela (`/clicknm/tarefas/$id`).
+- **ClickNM:** na barra da árvore, só para o gestor, um item "Automações" que leva a `/automacoes?alvo=tarefa`.
+
+**Testes:**
+- catálogo igual aos registros do Go, e `TestGatilhosDoContratoTemMotor` verde;
+- o mock do front é o golden `web/src/features/automacoes/mocks/catalogo.json`: `TestCatalogoIgualAoGoldenDoFront`
+  falha se ele divergir de `MontarCatalogo()`, e `ATUALIZA_GOLDEN=1` regrava;
+- o vitest monta uma regra de tarefa de ponta a ponta com o catálogo mockado: nó, condição com grupo "ou",
+  ação `mudar_status`, e o corpo enviado confere com o contrato;
+- abrir uma regra de conversa existente e salvar sem mudar manda o mesmo corpo;
+- Atividade com execução de tarefa.
