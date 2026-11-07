@@ -111,3 +111,14 @@ func TestDestino_RoteiroProntoAbreAMinuta(t *testing.T) {
 		t.Errorf("destino = %+v, quero /minutas/%s", d, ref.String())
 	}
 }
+
+// Spec 055-J: o sprint_fechou abre a lista da sprint fechada para o gestor; o atendente não escolhe.
+func TestDestino_SprintFechouAbreAListaParaOGestor(t *testing.T) {
+	ref := pgtype.UUID{Valid: true, Bytes: [16]byte{3}}
+	if d := destino(SprintFechou, ref, "", sessao.Identidade{Papel: sessao.Gestor}); d.Rota != "/clicknm/listas/"+ref.String() {
+		t.Errorf("sprint_fechou para o gestor = %+v, quero a lista", d)
+	}
+	if d := destino(SprintFechou, ref, "", sessao.Identidade{Papel: sessao.Atendente}); !d.SemPermissao {
+		t.Errorf("sprint_fechou para o atendente = %+v, quero sem permissão", d)
+	}
+}

@@ -64,13 +64,15 @@ const (
 	TarefaComentarioAtribuido Tipo = "tarefa_comentario_atribuido"
 	// ImportacaoFalhou: a importação do ClickUp parou (token recusado ou ClickUp fora, spec 055-K); RefID = id da importação.
 	ImportacaoFalhou Tipo = "importacao_falhou"
+	// SprintFechou: a sprint fechou com tarefas abertas e a pasta pede a escolha (spec 055-J); RefID = id da lista fechada.
+	SprintFechou Tipo = "sprint_fechou"
 )
 
 var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, AgenteFalhou,
 	AgenteLimite, WebhookPausado, AutomacaoFalhando, MinutaFalhou, MinutaPronta, RoteiroPronto, OcrIndisponivel,
 	ConhecimentoSemChave, PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso,
 	AvisoSemTemplate, ConsultaEquipe, PropostaDoAgente, TarefaFatal, TarefaParada, TarefaMencao,
-	TarefaComentarioAtribuido, ImportacaoFalhou}
+	TarefaComentarioAtribuido, ImportacaoFalhou, SprintFechou}
 
 func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
 
