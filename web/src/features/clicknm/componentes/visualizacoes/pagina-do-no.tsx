@@ -8,6 +8,7 @@ import {
   type DonoVisualizacao,
   type Visualizacao,
 } from "../../api/visualizacoes";
+import { CalendarioDaVisualizacao } from "../calendario/calendario-da-visualizacao";
 import { ListaDaVisualizacao } from "../lista/lista-da-visualizacao";
 import { PainelDaVisualizacao } from "../paineis/painel-da-visualizacao";
 import { QuadroDaVisualizacao } from "../quadro/quadro-da-visualizacao";
@@ -126,7 +127,12 @@ function VisualizacaoAberta(p: Props & { vis: Visualizacao }) {
   return (
     <>
       <BarraDeFerramentas dono={p.dono} vis={p.vis} rascunho={rascunho} dados={dados} />
-      {p.vis.tipo === "quadro" ? (
+      {p.vis.tipo === "calendario" ? (
+        <CalendarioDaVisualizacao
+          {...props}
+          aoMudarEscala={(escala) => rascunho.mudar((c) => ({ ...c, escala }))}
+        />
+      ) : p.vis.tipo === "quadro" ? (
         <QuadroDaVisualizacao {...props} />
       ) : (
         <ListaDaVisualizacao {...props} dados={dados} tarefaAberta={p.tarefaAberta} />
