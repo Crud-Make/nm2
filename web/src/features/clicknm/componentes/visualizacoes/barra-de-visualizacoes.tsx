@@ -1,0 +1,131 @@
+import { cn } from "cn";
+import { useState } from "react";
+
+import { Button } from "@/ui/button";
+
+import {
+  useCriarVisualizacao,
+  type DonoVisualizacao,
+  type TipoVisualizacao,
+  type Visualizacao,
+} from "../../api/visualizacoes";
+import { ErroPerto, mensagemDoErro } from "../erro-perto";
+import { Flutuante } from "./flutuante";
+import { MenuDaVisualizacao } from "./menu-da-visualizacao";
+
+interface Props {
+  dono: DonoVisualizacao;
+  itens: readonly Visualizacao[];
+  ativa: Visualizacao;
+  linkDe: (id: string) => string;
+  aoEscolher: (id: string | undefined) => void;
+}
+
+const ROTULO_DO_TIPO: Record<TipoVisualizacao, string> = { lista: "Lista", quadro: "Quadro" };
+
+// fixadas primeiro, como o servidor manda; o sort é estável e mantém a ordem dele no resto
+const emOrdem = (itens: readonly Visualizacao[]) =>
+  [...itens].sort((a, b) => Number(b.fixada) - Number(a.fixada));
+
+export function BarraDeVisualizacoes(p: Props) {
+  return (
+    <div className="flex flex-wrap items-center gap-1 border-b pb-1">
+      <Abas {...p} />
+      <Flutuante titulo={`Opções de ${p.ativa.nome}`} rotulo="Opções" largura="w-72">
+        {() => (
+          <MenuDaVisualizacao
+            key={p.ativa.id}
+            vis={p.ativa}
+            link={p.linkDe(p.ativa.id)}
+            aoApagar={() => p.aoEscolher(undefined)}
+          />
+        )}
+      </Flutuante>
+      <Flutuante titulo="Nova visualização" rotulo="+ Visualização" largura="w-72">
+        {(fechar) => (
+          <NovaVisualizacao
+            dono={p.dono}
+            aoCriar={(id) => {
+              fechar();
+              p.aoEscolher(id);
+            }}
+          />
+        )}
+      </Flutuante>
+    </div>
+  );
+}
+
+function Abas(p: Props) {
+  return (
+    <div role="tablist" aria-label="Visualizações" className="flex flex-wrap items-center gap-1">
+      {emOrdem(p.itens).map((v) => (
+        <button
+          key={v.id}
+          type="button"
+          role="tab"
+          aria-selected={v.id === p.ativa.id}
+          onClick={() => p.aoEscolher(v.id)}
+          className={cn(
+            "flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-texto-2 hover:bg-pairar",
+            v.id === p.ativa.id && "bg-muted font-medium text-foreground",
+          )}
+        >
+          {v.nome}
+          <span className="text-xs font-normal text-muted-foreground">
+            {ROTULO_DO_TIPO[v.tipo]}
+            {v.privada && " · privada"}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function NovaVisualizacao(p: { dono: DonoVisualizacao; aoCriar: (id: string) => void }) {
+  const criar = useCriarVisualizacao();
+  const [tipo, setTipo] = useState<TipoVisualizacao>("lista");
+  const [nome, setNome] = useState("");
+  const enviar = () =>
+    criar.mutate(
+      { tipo, nome: nome.trim() || ROTULO_DO_TIPO[tipo], dono: p.dono },
+      { onSuccess: (v) => p.aoCriar(v.id) },
+    );
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        enviar();
+      }}
+    >
+      <EscolhaDoTipo tipo={tipo} aoEscolher={setTipo} />
+      <input
+        aria-label="Nome da nova visualização"
+        placeholder={ROTULO_DO_TIPO[tipo]}
+        maxLength={60}
+        value={nome}
+        onChange={(e) => setNome(e.target.value)}
+        className="h-8 rounded-md border border-input bg-card px-2 text-[13px]"
+      />
+      <Button type="submit" className="h-8" disabled={criar.isPending}>
+        Criar visualização
+      </Button>
+      <ErroPerto texto={mensagemDoErro(criar.error)} />
+    </form>
+  );
+}
+
+function EscolhaDoTipo(p: { tipo: TipoVisualizacao; aoEscolher: (t: TipoVisualizacao) => void }) {
+  return (
+    <fieldset className="flex gap-3">
+      <legend className="mb-1 text-texto-2">Tipo</legend>
+      {(["lista", "quadro"] as const).map((t) => (
+        <label key={t} className="flex items-center gap-1.5">
+          <input type="radio" name="tipo" checked={p.tipo === t} onChange={() => p.aoEscolher(t)} />
+          {ROTULO_DO_TIPO[t]}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
