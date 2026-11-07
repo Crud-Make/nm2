@@ -37,20 +37,28 @@ func MudarStatusPelaAutomacao(ctx context.Context, b Transacional, tenant, id, s
 }
 
 // MoverListaPelaAutomacao muda a lista principal. O status fica o mesmo se vale no destino; senão vai o primeiro do
-// mesmo grupo, ou o primeiro do destino. Lista apagada é ErrNoNaoEncontrado.
+// mesmo grupo, ou o primeiro do destino. Lista apagada é ErrNoNaoEncontrado. O status é decidido com a linha travada.
 func MoverListaPelaAutomacao(ctx context.Context, b Transacional, tenant, id, listaID pgtype.UUID) error {
-	t, err := AlvoDaTarefa(ctx, b, tenant, id)
-	if err != nil {
+	quem := identidadeDoAgente(tenant)
+	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+		antes, err := travarParaMudar(ctx, tx, quem, id)
+		if err != nil {
+			return err
+		}
+		t, err := AlvoDaTarefa(ctx, tx, tenant, id)
+		if err != nil {
+			return err
+		}
+		vigor, err := db.New(tx).StatusEmVigorDaLista(ctx, db.StatusEmVigorDaListaParams{TenantID: tenant, ListaID: listaID})
+		if err != nil {
+			return fmt.Errorf("status da lista de destino: %w", err)
+		}
+		if len(vigor) == 0 {
+			return ErrNoNaoEncontrado
+		}
+		_, err = lugarTravado(ctx, tx, quem, antes, statusNoDestino(vigor, t.StatusID, t.Grupo), listaID, nil)
 		return err
-	}
-	vigor, err := db.New(b).StatusEmVigorDaLista(ctx, db.StatusEmVigorDaListaParams{TenantID: tenant, ListaID: listaID})
-	if err != nil {
-		return fmt.Errorf("status da lista de destino: %w", err)
-	}
-	if len(vigor) == 0 {
-		return ErrNoNaoEncontrado
-	}
-	_, err = mudarLugar(ctx, b, identidadeDoAgente(tenant), id, statusNoDestino(vigor, t.StatusID, t.Grupo), listaID, nil)
+	})
 	return erroDaAutomacao(err)
 }
 
