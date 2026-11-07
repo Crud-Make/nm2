@@ -9,6 +9,7 @@ import {
   type PropsDaVisualizacao,
   type Visualizacao,
 } from "../../api/visualizacoes";
+import { CalendarioDaVisualizacao } from "../calendario/calendario-da-visualizacao";
 import { GanttDaVisualizacao } from "../gantt/gantt-da-visualizacao";
 import { ListaDaVisualizacao } from "../lista/lista-da-visualizacao";
 import { PainelDaVisualizacao } from "../paineis/painel-da-visualizacao";
@@ -146,6 +147,13 @@ function PeloTipo({ vis, props, rascunho, dados, ...p }: PeloTipoProps) {
   switch (vis.tipo) {
     case "quadro":
       return <QuadroDaVisualizacao {...props} />;
+    case "calendario":
+      return (
+        <CalendarioDaVisualizacao
+          {...props}
+          aoMudarEscala={(escala) => rascunho.mudar((c) => ({ ...c, escala }))}
+        />
+      );
     case "gantt":
       return (
         <GanttDaVisualizacao
