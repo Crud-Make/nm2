@@ -1,6 +1,12 @@
 # 057 — Agente interno da equipe
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 08/11/2026 ("vou com a opção b, segue proposta" — opção (b) da seção "Agente
+  integrado": o agente interno não é um domínio novo, é o ponto de entrada conversacional roteado pelo Orquestrador
+  para os domínios que já existem. As propostas dos `A DEFINIR` ficam como escrito, exceto onde marcado abaixo.)
+
+**Primeira entrega:** liga o agente interno ao chat do NM (041, já existe) e às ferramentas já prometidas por 038,
+049, 050 e 055-A1/L1. **Fica para uma segunda parte:** o canal WhatsApp interno (item 67 da 055), que ainda precisa
+de uma decisão de infraestrutura própria (ver "Definição do dono").
 
 **Nota de terminologia (antes de ler o resto):** "agente interno" aparece em specs já aprovadas com dois sentidos
 diferentes, e esta spec só trata do segundo:
@@ -26,14 +32,16 @@ um pedido direto e único do Thiago sobre o agente em si — por isso quase tudo
   escreveu a lacuna para não travar a entrega (ex.: `docs/specs/038-nm-one-financeiro.md:348`: "sem agente até existir
   o agente interno"; `docs/specs/055-clicknm.md:1550-1552`: "Entram agora só os itens que não dependem do agente
   interno da equipe, que ainda não tem spec... Ficam para a spec do agente interno").
-- **A ideia:** `A DEFINIR`. Ver "Comportamento esperado" para o que já foi prometido por outras specs; ver
-  "Agente integrado" para a pergunta de arquitetura que só o Thiago resolve (um domínio novo ou o Orquestrador
-  exposto à equipe).
-- **O que a pessoa vê:** `A DEFINIR`. O canal "chat do NM" já existe e está aprovado (`docs/specs/041-nm-one-chat.md:3`,
-  "aprovada pelo Thiago em 31/10/2026") — é o chat interno da equipe (`/chat`), sem WebSocket novo, pelo SSE único
-  (decisão 001). O canal "WhatsApp interno" citado em `docs/specs/055-clicknm.md:254` não tem spec própria: não há
-  registro de que número, conta ou infraestrutura ele usa. `A DEFINIR`: é a mesma conta da API oficial da Meta usada
-  com clientes (rota separada por tenant interno) ou uma conta nova?
+- **A ideia:** decidida em 08/11/2026 — o agente interno é o ponto de entrada conversacional (sem ferramenta própria)
+  que passa o pedido da equipe ao Orquestrador, que roteia para o agente do domínio dono da ferramenta (Tarefas,
+  Financeiro, Análise). Ver "Agente integrado" para o detalhe.
+- **O que a pessoa vê:** primeira entrega só pelo chat do NM, que já existe e está aprovado
+  (`docs/specs/041-nm-one-chat.md:3`, "aprovada pelo Thiago em 31/10/2026") — chat interno da equipe (`/chat`), sem
+  WebSocket novo, pelo SSE único (decisão 001). O canal "WhatsApp interno" citado em `docs/specs/055-clicknm.md:254`
+  fica para uma segunda parte: não tem spec própria, não há registro de que número, conta ou infraestrutura ele
+  usaria, e abrir uma conta ou rota nova da Meta é decisão de custo e produto que esta spec não assume sozinha.
+  **A DEFINIR com o Thiago quando chegar a vez do WhatsApp interno:** mesma conta da API oficial usada com clientes
+  (rota separada por tenant interno) ou conta nova.
 
 ## Problema
 
@@ -93,22 +101,18 @@ Um cenário por capacidade já prometida. Cada um cita a spec de origem; nenhum 
 
 ## Dados
 
-**Pergunta de arquitetura (A DEFINIR, só o Thiago decide — ver "Agente integrado"):** esta spec não cria tabela nova
-se a resposta for "o agente interno é só o ponto de entrada conversacional, roteado pelo Orquestrador para as
-ferramentas que já são de cada módulo" (padrão proposto abaixo). Nesse caso:
+Decidido (08/11/2026, opção b): nenhuma tabela nova nasce só para "existir o agente interno".
 - `consultar_recebimentos` nasce e vive no módulo `financeiro` (dono dos dados), como qualquer outra ferramenta `x-agente`.
 - `listar_listas`/`listar_tarefas_da_lista`/`ver_status_da_lista` só trocam de `nao` para `sim`/`com-aprovacao` no
   módulo `tarefa`, que já é dono deles.
-- Nenhuma tabela nova é necessária só para "existir o agente interno" — a tabela que falta (decisão 017, item 1,
-  "Eventos que outro módulo escuta") é pré-requisito de infraestrutura, não desta spec.
-
-Se a resposta for "o agente interno é um domínio novo com ferramentas próprias", a seção "Dados" muda e precisa ser
-reaberta depois da decisão do Thiago.
+- A tabela que falta (decisão 017, item 1, "Eventos que outro módulo escuta") é pré-requisito de infraestrutura para
+  o Orquestrador rotear por evento, não desta spec; o roteamento desta primeira entrega pode ser por regra escrita
+  direta (pergunta → domínio), como a 017 já propõe para o Orquestrador começar ("por regra escrita", `017:38`).
 
 ## API
 
-Mesmo raciocínio: no padrão proposto (ponto de entrada + Orquestrador), a mudança de contrato é trocar `x-agente: nao`
-por `x-agente: sim`/`com-aprovacao` nas rotas que já existem e já têm motivo registrado para o "nao" atual:
+Com o ponto de entrada + Orquestrador decidido, a mudança de contrato é trocar `x-agente: nao` por
+`x-agente: sim`/`com-aprovacao` nas rotas que já existem e já têm motivo registrado para o "nao" atual:
 
 | Rota | `x-agente` hoje | Proposto |
 |---|---|---|
@@ -116,29 +120,27 @@ por `x-agente: sim`/`com-aprovacao` nas rotas que já existem e já têm motivo 
 | `GET /v1/clicknm/listas`, `/clicknm/listas/{id}/tarefas`, `/clicknm/listas/{id}/status` | `nao` (`docs/specs/055-clicknm.md:359-362`) | `listar_listas`/`listar_tarefas_da_lista`/`ver_status_da_lista`, executar, leitura |
 | `POST /v1/tarefas` (criar pela conversa) | não é o `criar_tarefa` de 045 (esse é só por regra) | ferramenta nova, autonomia `com-aprovacao` quando faltar dado, `executar` quando completo (`docs/specs/055-clicknm.md:255`) |
 
-Nenhuma rota nova de "chat com o agente interno" está definida aqui: o canal (chat do NM, já aprovado na 041; WhatsApp
-interno, `A DEFINIR`) decide se é uma rota nova (`POST /v1/agente-interno/mensagens` ou similar) ou se reaproveita a
-rota do chat da 041. **A DEFINIR com o Thiago.**
+Primeira entrega: sem rota nova de "chat com o agente interno" — reaproveita a rota do chat da 041 (`/chat`), que já
+manda a mensagem da pessoa ao servidor; o Orquestrador entra como o que decide se aquela mensagem é uma pergunta/pedido
+para o agente interno ou uma mensagem normal do chat da equipe. Rota nova (`POST /v1/agente-interno/mensagens` ou
+similar) só se for necessário quando entrar o WhatsApp interno, numa segunda parte.
 
 ## Agente integrado
 
-- **Tipo:** `A DEFINIR` entre **Agent-Based Feature** (se ganhar módulo próprio) e **Multi-Agent Feature** (se for o
-  ponto de entrada que o Orquestrador roteia para os agentes de domínio que já existem ou vão existir). O padrão
-  proposto abaixo aponta para Multi-Agent Feature.
+- **Tipo:** **Multi-Agent Feature** (decidido 08/11/2026): o agente interno é o ponto de entrada que o Orquestrador
+  roteia para os agentes de domínio que já existem.
 
-### A pergunta de arquitetura que falta decidir
+### Arquitetura decidida
 
-A decisão 017 (`docs/decisoes/017-sistema-agentic-integrado.md:37`) já fixou: "Cada agente é um módulo de
+A decisão 017 (`docs/decisoes/017-sistema-agentic-integrado.md:37`) já fixa: "Cada agente é um módulo de
 `api/internal/agente/<dominio>`... Nenhum agente chama ferramenta fora do domínio dele; para isso pede ao
-Orquestrador." Os domínios já nomeados ali são Cliente, Vendas, Tarefas, Processos e Análise (`017:28`) — "agente
-interno da equipe" não está entre eles.
+Orquestrador." Os domínios já nomeados ali são Cliente, Vendas, Tarefas, Processos e Análise (`017:28`).
 
-**Padrão proposto:** o agente interno **não é um domínio que possui ferramentas** — é o ponto de entrada
-conversacional (chat do NM / WhatsApp interno) que recebe o pedido da pessoa da equipe e passa ao Orquestrador, que já
-sabe (ou vai saber, pela ordem da 017) rotear para o agente do domínio certo (Tarefas, Financeiro quando existir como
-domínio, Análise para os painéis). Cada ferramenta continua `x-agente` do módulo dono, exatamente como já é hoje para
-o agente de atendimento. Isso evita criar um domínio novo só para "guardar" ferramentas de outros módulos, e mantém
-a regra da 017 sem excepção.
+**Decidido:** o agente interno **não é um domínio que possui ferramentas** — é o ponto de entrada conversacional (chat
+do NM nesta primeira entrega) que recebe o pedido da pessoa da equipe e passa ao Orquestrador, que roteia para o
+agente do domínio certo (Tarefas, Financeiro quando existir como domínio, Análise para os painéis). Cada ferramenta
+continua `x-agente` do módulo dono, exatamente como já é hoje para o agente de atendimento. Isso evita criar um
+domínio novo só para "guardar" ferramentas de outros módulos, e mantém a regra da 017 sem excepção.
 
 **Por que isso importa agora, antes de escrever código** — achado do `consultor-nm-connect` (o nm-connect **não tem**
 um agente interno de equipe; "não existe no nm-connect", conferido em VISION.md, ARCHITECTURE.md, docs/specs/,
@@ -165,17 +167,22 @@ agente deve ser construído:
    Desktop com API key — não é um recurso do produto para o funcionário perguntar pelo chat da equipe; não serve de
    base de arquitetura aqui.
 
-### O que ainda falta nesta seção (depende da decisão de arquitetura acima)
+### Ferramentas, limites e teste
 
-- **Ferramentas `x-agente`:** listadas na tabela de "API" acima, como proposta; confirmação e autonomia final
-  (`sugerir`/`com-aprovacao`/`executar`) por ferramenta é do Thiago.
-- **O que não pode fazer:** por extensão do que já está escrito nas specs de origem — não dar baixa em recebimento,
+- **Ferramentas `x-agente`:** as da tabela de "API" acima (`consultar_recebimentos`, `listar_listas`,
+  `listar_tarefas_da_lista`, `ver_status_da_lista`, "criar tarefa pela conversa"), todas `executar` para leitura e
+  `com-aprovacao` só quando a criação de tarefa estiver com dado faltando — proposta mantida (Thiago, 08/11/2026:
+  "segue proposta").
+- **O que não pode fazer:** por extensão do que já está escrito nas specs de origem (não dar baixa em recebimento,
   não criar tarefa sem confirmação quando faltar dado, não opinar sobre mérito de processo, não vazar dado de um
-  tenant para outro. `A DEFINIR` o que é específico deste agente (ex.: pode editar ficha de cliente? pode mandar
-  mensagem ao cliente em nome de alguém da equipe?).
+  tenant para outro) — mais dois limites propostos nesta spec, por analogia com o que já vale para o Turno
+  (`038:349-350`): não editar ficha de cliente (é ação de pessoa, como em qualquer outro módulo) e não mandar
+  mensagem ao cliente em nome de ninguém (quem fala com o cliente é só o Turno, pela regra de 03/11). Mantidos como
+  proposta; o Thiago muda se quiser um caso específico diferente.
 - **Teste que prova:** por extensão dos testes já prometidos em cada spec de origem (isolamento de tenant em
   `consultar_recebimentos`; o JSON da ferramenta igual ao do endpoint em 049; nenhuma tarefa criada sem confirmação
-  quando falta dado).
+  quando falta dado) + teste novo desta spec: nenhuma ferramenta ou prompt do agente interno aparece na cadeia de
+  ferramentas do Turno, e vice-versa (extensão do teste que a 038 já tem para o Turno, `ferramentas.go`).
 
 ## Riscos
 
