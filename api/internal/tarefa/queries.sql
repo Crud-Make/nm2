@@ -1724,6 +1724,70 @@ ON CONFLICT (tenant_id, visualizacao_id) DO UPDATE
     WHERE paineis_resumos.gerado_em <= now() - interval '5 minutes'
 RETURNING texto, gerado_em;
 
+-- Spec 055-I2 (discussão do painel): a conversa do card discussao, sem thread, reação nem anexo. Ler e comentar só em
+-- painel que a pessoa vê (como o resumo: privada de outra pessoa não volta); editar e apagar só pelo autor (autor_id no
+-- WHERE; sem linha = não é dele ou não existe, 404). As quatro devolvem as mesmas colunas.
+
+-- name: ComentariosDoPainel :many
+-- Até 50, do mais novo para o mais velho. antes_de: o id do mais antigo já visto; a página segue depois dele pela
+-- ordem (criado_em, id), sem repetir. Cursor que não é deste painel (ou já apagado) devolve vazio.
+SELECT c.id, c.visualizacao_id, c.autor_id, a.nome AS autor_nome, c.texto, c.mencionados, c.editado_em, c.criado_em
+FROM visualizacoes_comentarios c
+JOIN visualizacoes v ON v.tenant_id = c.tenant_id AND v.id = c.visualizacao_id
+LEFT JOIN usuarios a ON a.tenant_id = c.tenant_id AND a.id = c.autor_id
+WHERE c.tenant_id = @tenant_id AND c.visualizacao_id = @visualizacao_id
+  AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = @usuario_id)
+  AND (sqlc.narg(antes_de)::uuid IS NULL
+       OR (c.criado_em, c.id) < (SELECT x.criado_em, x.id FROM visualizacoes_comentarios x
+                                 WHERE x.tenant_id = @tenant_id AND x.visualizacao_id = @visualizacao_id
+                                   AND x.id = sqlc.narg(antes_de)::uuid))
+ORDER BY c.criado_em DESC, c.id DESC
+LIMIT 50;
+
+-- name: CriarComentarioPainel :one
+-- Sem linha: o painel não existe, não é painel, é de outro tenant ou privado de outra pessoa (404), ou a
+-- Idempotency-Key já criou um neste painel (ComentarioPainelPorChave o devolve). Mencionado de outro tenant não é
+-- barrado aqui: o back confere contra a equipe antes.
+WITH novo AS (
+    INSERT INTO visualizacoes_comentarios (tenant_id, visualizacao_id, autor_id, texto, mencionados, chave_idempotencia)
+    SELECT v.tenant_id, v.id, @usuario_id::uuid, @texto::text, @mencionados::uuid[], sqlc.narg(chave_idempotencia)::uuid
+    FROM visualizacoes v
+    WHERE v.tenant_id = @tenant_id AND v.id = @visualizacao_id
+      AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = @usuario_id::uuid)
+    ON CONFLICT (tenant_id, visualizacao_id, chave_idempotencia) DO NOTHING
+    RETURNING *
+)
+SELECT n.id, n.visualizacao_id, n.autor_id, a.nome AS autor_nome, n.texto, n.mencionados, n.editado_em, n.criado_em
+FROM novo n
+LEFT JOIN usuarios a ON a.tenant_id = n.tenant_id AND a.id = n.autor_id;
+
+-- name: ComentarioPainelPorChave :one
+SELECT c.id, c.visualizacao_id, c.autor_id, a.nome AS autor_nome, c.texto, c.mencionados, c.editado_em, c.criado_em
+FROM visualizacoes_comentarios c
+LEFT JOIN usuarios a ON a.tenant_id = c.tenant_id AND a.id = c.autor_id
+WHERE c.tenant_id = @tenant_id AND c.visualizacao_id = @visualizacao_id AND c.chave_idempotencia = @chave_idempotencia;
+
+-- name: EditarComentarioPainel :one
+-- Troca o texto e grava editado_em. Sem linha: não existe, é de outro tenant ou de outro autor (404).
+WITH editado AS (
+    UPDATE visualizacoes_comentarios c SET texto = @texto, editado_em = now()
+    WHERE c.tenant_id = @tenant_id AND c.id = @id AND c.autor_id = @autor_id
+    RETURNING *
+)
+SELECT e.id, e.visualizacao_id, e.autor_id, a.nome AS autor_nome, e.texto, e.mencionados, e.editado_em, e.criado_em
+FROM editado e
+LEFT JOIN usuarios a ON a.tenant_id = e.tenant_id AND a.id = e.autor_id;
+
+-- name: ComentarioPainelDoAutor :one
+-- O comentário do autor, antes do corpo do PATCH (404 de quem não é o autor) e para refazer o aviso de menção ao
+-- apagar. Sem linha: não existe, é de outro tenant ou de outro autor (404).
+SELECT visualizacao_id, mencionados FROM visualizacoes_comentarios
+WHERE tenant_id = @tenant_id AND id = @id AND autor_id = @autor_id;
+
+-- name: ApagarComentarioPainel :execrows
+-- 0: não existe, é de outro tenant ou de outro autor (404).
+DELETE FROM visualizacoes_comentarios WHERE tenant_id = @tenant_id AND id = @id AND autor_id = @autor_id;
+
 -- Spec 055-D, consulta das tarefas (decisão 025): os campos pedidos nas colunas ou no cartão de uma página, numa
 -- query cada (sem N+1).
 
@@ -2796,6 +2860,20 @@ WHERE m.tenant_id = @tenant_id
                   WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = @usuario_id::uuid))
 ORDER BY m.numero DESC
 LIMIT @limite;
+
+-- name: MetasPorIds :many
+-- 055-I2: as metas do card metas, numa consulta (sem query dentro de for); a privada fora de alcance some do
+-- resultado, nunca erro — o Go decide a ordem (metaIds) e ignora o que não voltou.
+SELECT sqlc.embed(m),
+       (m.criado_por = @usuario_id::uuid
+        OR EXISTS (SELECT 1 FROM metas_donos d
+                   WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = @usuario_id::uuid))::boolean
+           AS do_usuario
+FROM metas m
+WHERE m.tenant_id = @tenant_id AND m.id = ANY(@ids::uuid[])
+  AND (NOT m.privada OR @ve_metas_privadas::boolean OR m.criado_por = @usuario_id::uuid
+       OR EXISTS (SELECT 1 FROM metas_donos d
+                  WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = @usuario_id::uuid));
 
 -- name: EditarMeta :one
 -- Campo nulo = não muda; mudar_* grava o valor, mesmo nulo (cor, prazo e pasta). arquivar: true arquiva (mantém a data

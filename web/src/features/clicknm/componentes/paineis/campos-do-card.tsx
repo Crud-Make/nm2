@@ -1,6 +1,7 @@
 import type { CardPainel } from "../../api/paineis";
 import { Ordenar } from "../visualizacoes/ferramentas/ordenar";
 import type { DadosDoNo } from "../visualizacoes/use-dados-do-no";
+import { CamposDaSprint, CamposDasMetas } from "./campos-de-sprint-e-metas";
 import { CamposDoGrafico } from "./campos-do-grafico";
 import { POR } from "./cards";
 import { CLASSE_DO_CAMPO, Escolha, Numero } from "./escolha";
@@ -44,6 +45,10 @@ export function CamposDoCard({ card, dados, aoMudar }: Props) {
       return <CampoDoTexto card={card} aoMudar={aoMudar} />;
     case "link":
       return <CamposDoLink card={card} aoMudar={aoMudar} />;
+    case "sprint":
+      return <CamposDaSprint card={card} aoMudar={aoMudar} />;
+    case "metas":
+      return <CamposDasMetas card={card} aoMudar={aoMudar} />;
     default:
       return null;
   }

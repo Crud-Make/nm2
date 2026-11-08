@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { CardPainel, FiltrosVisualizacao } from "../../api/paineis";
 import type { DonoVisualizacao } from "../../api/visualizacoes";
 import { CardConsultado } from "./card-consultado";
+import { CardDiscussao } from "./card-discussao";
 import { CardResumo } from "./card-resumo";
 import { Moldura } from "./moldura";
 
@@ -15,7 +16,7 @@ interface Props {
   aoAbrirTarefa: (id: string) => void;
 }
 
-// texto e link são da tela; o resumo tem rota própria; o resto vem da consulta-card
+// texto e link são da tela; o resumo e a discussão têm rotas próprias; o resto vem da consulta-card
 export function CardDoPainel(p: Props) {
   const { card, edicao } = p;
   switch (card.tipo) {
@@ -41,6 +42,8 @@ export function CardDoPainel(p: Props) {
       );
     case "resumo_ia":
       return <CardResumo card={card} visId={p.visId} edicao={edicao} />;
+    case "discussao":
+      return <CardDiscussao card={card} visId={p.visId} edicao={edicao} />;
     default:
       return <CardConsultado {...p} card={card} />;
   }

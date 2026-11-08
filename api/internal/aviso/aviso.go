@@ -66,13 +66,16 @@ const (
 	ImportacaoFalhou Tipo = "importacao_falhou"
 	// SprintFechou: a sprint fechou com tarefas abertas e a pasta pede a escolha (spec 055-J); RefID = id da lista fechada.
 	SprintFechou Tipo = "sprint_fechou"
+	// PainelMencao: menção na discussão do painel do ClickNM (spec 055-I2); RefID = id do painel (visualização), um
+	// aviso aberto por painel com os nomes mencionados nos comentários recentes dele, como o tarefa_mencao.
+	PainelMencao Tipo = "painel_mencao"
 )
 
 var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, AgenteFalhou,
 	AgenteLimite, WebhookPausado, AutomacaoFalhando, MinutaFalhou, MinutaPronta, RoteiroPronto, OcrIndisponivel,
 	ConhecimentoSemChave, PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso,
 	AvisoSemTemplate, ConsultaEquipe, PropostaDoAgente, TarefaFatal, TarefaParada, TarefaMencao,
-	TarefaComentarioAtribuido, ImportacaoFalhou, SprintFechou}
+	TarefaComentarioAtribuido, ImportacaoFalhou, SprintFechou, PainelMencao}
 
 func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
 

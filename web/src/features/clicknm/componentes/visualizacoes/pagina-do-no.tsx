@@ -36,6 +36,7 @@ interface Props {
   // a criada em "Minhas tarefas" fica no escritório (o contrato não marca minhas): a tela vai para ela em "Todas"
   aoCriarEmTodas?: (visId: string) => void;
   aoAbrirTarefa: (id: string) => void;
+  aoEditarLayout?: (visId: string) => void;
   acoes?: ReactNode;
   // a faixa da sprint (055-J), entre o título e as visualizações
   faixa?: ReactNode;
@@ -125,6 +126,7 @@ function VisualizacaoAberta(p: Props & { vis: Visualizacao }) {
         rascunho={rascunho}
         dados={dados}
         aoAbrirTarefa={p.aoAbrirTarefa}
+        aoEditarLayout={p.aoEditarLayout}
       />
     );
   }

@@ -15,7 +15,12 @@ export const ROTULO_DO_CARD: Record<TipoCard, string> = {
   texto: "Texto",
   link: "Link",
   resumo_ia: "Resumo do painel",
+  sprint: "Sprints",
+  metas: "Metas",
+  discussao: "Discussão",
 };
+
+export const MAXIMO_DE_METAS = 10;
 
 // por onde a carga e o gráfico contam
 export const POR = [
@@ -51,7 +56,23 @@ export function novoCard(tipo: TipoCard): CardPainel {
       return { ...base, tipo, largura: 1, url: "https://", rotulo: "" };
     case "resumo_ia":
       return { ...base, tipo, largura: 4 };
+    // a pasta e as metas se escolhem no editor; sem elas, o card não se guarda
+    case "sprint":
+      return { ...base, tipo, pastaId: "", modo: "burndown" };
+    case "metas":
+      return { ...base, tipo, metaIds: [] };
+    case "discussao":
+      return { ...base, tipo, altura: 2 };
   }
+}
+
+// card salvo antes da 055-I2 vem sem altura: vale 1 linha
+export const alturaDe = (c: CardPainel) => c.altura ?? 1;
+
+// só uma discussão por painel: com uma já na grade, o tipo sai das opções do card novo
+export function tiposParaNovo(cards: readonly CardPainel[]): TipoCard[] {
+  const temDiscussao = cards.some((c) => c.tipo === "discussao");
+  return TIPOS_DE_CARD.filter((t) => t !== "discussao" || !temDiscussao);
 }
 
 export function mover(cards: readonly CardPainel[], id: string, delta: -1 | 1): CardPainel[] {
@@ -103,5 +124,9 @@ export function cardValido(c: CardPainel): string | undefined {
   if (c.tipo === "link" && c.rotulo.trim() === "") return "Escreva o texto do link.";
   if (c.tipo === "calculo" && c.campo === "campo" && c.campoId === undefined)
     return "Escolha o campo.";
+  if (c.tipo === "sprint" && c.pastaId === "") return "Escolha a pasta de sprints.";
+  if (c.tipo === "metas" && c.metaIds.length === 0) return "Escolha ao menos uma meta.";
+  if (c.tipo === "metas" && c.metaIds.length > MAXIMO_DE_METAS)
+    return `Escolha no máximo ${MAXIMO_DE_METAS} metas.`;
   return undefined;
 }

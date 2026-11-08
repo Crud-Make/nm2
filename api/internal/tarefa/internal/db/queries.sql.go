@@ -585,6 +585,25 @@ func (q *Queries) ApagarComentario(ctx context.Context, arg ApagarComentarioPara
 	return result.RowsAffected(), nil
 }
 
+const apagarComentarioPainel = `-- name: ApagarComentarioPainel :execrows
+DELETE FROM visualizacoes_comentarios WHERE tenant_id = $1 AND id = $2 AND autor_id = $3
+`
+
+type ApagarComentarioPainelParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	AutorID  pgtype.UUID
+}
+
+// 0: não existe, é de outro tenant ou de outro autor (404).
+func (q *Queries) ApagarComentarioPainel(ctx context.Context, arg ApagarComentarioPainelParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarComentarioPainel, arg.TenantID, arg.ID, arg.AutorID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const apagarDependencia = `-- name: ApagarDependencia :execrows
 DELETE FROM tarefas_dependencias WHERE tenant_id = $1 AND tarefa_id = $2 AND espera_por_id = $3
 `
@@ -2609,6 +2628,71 @@ func (q *Queries) ChecklistsDaTarefa(ctx context.Context, arg ChecklistsDaTarefa
 	return items, nil
 }
 
+const comentarioPainelDoAutor = `-- name: ComentarioPainelDoAutor :one
+SELECT visualizacao_id, mencionados FROM visualizacoes_comentarios
+WHERE tenant_id = $1 AND id = $2 AND autor_id = $3
+`
+
+type ComentarioPainelDoAutorParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	AutorID  pgtype.UUID
+}
+
+type ComentarioPainelDoAutorRow struct {
+	VisualizacaoID pgtype.UUID
+	Mencionados    []pgtype.UUID
+}
+
+// O comentário do autor, antes do corpo do PATCH (404 de quem não é o autor) e para refazer o aviso de menção ao
+// apagar. Sem linha: não existe, é de outro tenant ou de outro autor (404).
+func (q *Queries) ComentarioPainelDoAutor(ctx context.Context, arg ComentarioPainelDoAutorParams) (ComentarioPainelDoAutorRow, error) {
+	row := q.db.QueryRow(ctx, comentarioPainelDoAutor, arg.TenantID, arg.ID, arg.AutorID)
+	var i ComentarioPainelDoAutorRow
+	err := row.Scan(&i.VisualizacaoID, &i.Mencionados)
+	return i, err
+}
+
+const comentarioPainelPorChave = `-- name: ComentarioPainelPorChave :one
+SELECT c.id, c.visualizacao_id, c.autor_id, a.nome AS autor_nome, c.texto, c.mencionados, c.editado_em, c.criado_em
+FROM visualizacoes_comentarios c
+LEFT JOIN usuarios a ON a.tenant_id = c.tenant_id AND a.id = c.autor_id
+WHERE c.tenant_id = $1 AND c.visualizacao_id = $2 AND c.chave_idempotencia = $3
+`
+
+type ComentarioPainelPorChaveParams struct {
+	TenantID          pgtype.UUID
+	VisualizacaoID    pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+type ComentarioPainelPorChaveRow struct {
+	ID             pgtype.UUID
+	VisualizacaoID pgtype.UUID
+	AutorID        pgtype.UUID
+	AutorNome      pgtype.Text
+	Texto          string
+	Mencionados    []pgtype.UUID
+	EditadoEm      pgtype.Timestamptz
+	CriadoEm       pgtype.Timestamptz
+}
+
+func (q *Queries) ComentarioPainelPorChave(ctx context.Context, arg ComentarioPainelPorChaveParams) (ComentarioPainelPorChaveRow, error) {
+	row := q.db.QueryRow(ctx, comentarioPainelPorChave, arg.TenantID, arg.VisualizacaoID, arg.ChaveIdempotencia)
+	var i ComentarioPainelPorChaveRow
+	err := row.Scan(
+		&i.ID,
+		&i.VisualizacaoID,
+		&i.AutorID,
+		&i.AutorNome,
+		&i.Texto,
+		&i.Mencionados,
+		&i.EditadoEm,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const comentarioPorChave = `-- name: ComentarioPorChave :one
 SELECT id FROM tarefas_comentarios
 WHERE tenant_id = $1 AND tarefa_id = $2 AND chave_idempotencia = $3
@@ -2678,6 +2762,79 @@ func (q *Queries) ComentariosDaTarefa(ctx context.Context, arg ComentariosDaTare
 			&i.AtribuidoA,
 			&i.ResolvidoEm,
 			&i.ResolvidoPor,
+			&i.EditadoEm,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const comentariosDoPainel = `-- name: ComentariosDoPainel :many
+
+SELECT c.id, c.visualizacao_id, c.autor_id, a.nome AS autor_nome, c.texto, c.mencionados, c.editado_em, c.criado_em
+FROM visualizacoes_comentarios c
+JOIN visualizacoes v ON v.tenant_id = c.tenant_id AND v.id = c.visualizacao_id
+LEFT JOIN usuarios a ON a.tenant_id = c.tenant_id AND a.id = c.autor_id
+WHERE c.tenant_id = $1 AND c.visualizacao_id = $2
+  AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = $3)
+  AND ($4::uuid IS NULL
+       OR (c.criado_em, c.id) < (SELECT x.criado_em, x.id FROM visualizacoes_comentarios x
+                                 WHERE x.tenant_id = $1 AND x.visualizacao_id = $2
+                                   AND x.id = $4::uuid))
+ORDER BY c.criado_em DESC, c.id DESC
+LIMIT 50
+`
+
+type ComentariosDoPainelParams struct {
+	TenantID       pgtype.UUID
+	VisualizacaoID pgtype.UUID
+	UsuarioID      pgtype.UUID
+	AntesDe        pgtype.UUID
+}
+
+type ComentariosDoPainelRow struct {
+	ID             pgtype.UUID
+	VisualizacaoID pgtype.UUID
+	AutorID        pgtype.UUID
+	AutorNome      pgtype.Text
+	Texto          string
+	Mencionados    []pgtype.UUID
+	EditadoEm      pgtype.Timestamptz
+	CriadoEm       pgtype.Timestamptz
+}
+
+// Spec 055-I2 (discussão do painel): a conversa do card discussao, sem thread, reação nem anexo. Ler e comentar só em
+// painel que a pessoa vê (como o resumo: privada de outra pessoa não volta); editar e apagar só pelo autor (autor_id no
+// WHERE; sem linha = não é dele ou não existe, 404). As quatro devolvem as mesmas colunas.
+// Até 50, do mais novo para o mais velho. antes_de: o id do mais antigo já visto; a página segue depois dele pela
+// ordem (criado_em, id), sem repetir. Cursor que não é deste painel (ou já apagado) devolve vazio.
+func (q *Queries) ComentariosDoPainel(ctx context.Context, arg ComentariosDoPainelParams) ([]ComentariosDoPainelRow, error) {
+	rows, err := q.db.Query(ctx, comentariosDoPainel,
+		arg.TenantID,
+		arg.VisualizacaoID,
+		arg.UsuarioID,
+		arg.AntesDe,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ComentariosDoPainelRow
+	for rows.Next() {
+		var i ComentariosDoPainelRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VisualizacaoID,
+			&i.AutorID,
+			&i.AutorNome,
+			&i.Texto,
+			&i.Mencionados,
 			&i.EditadoEm,
 			&i.CriadoEm,
 		); err != nil {
@@ -3428,6 +3585,67 @@ func (q *Queries) CriarComentario(ctx context.Context, arg CriarComentarioParams
 	)
 	var i CriarComentarioRow
 	err := row.Scan(&i.ID, &i.PaiID, &i.CriadoEm)
+	return i, err
+}
+
+const criarComentarioPainel = `-- name: CriarComentarioPainel :one
+WITH novo AS (
+    INSERT INTO visualizacoes_comentarios (tenant_id, visualizacao_id, autor_id, texto, mencionados, chave_idempotencia)
+    SELECT v.tenant_id, v.id, $1::uuid, $2::text, $3::uuid[], $4::uuid
+    FROM visualizacoes v
+    WHERE v.tenant_id = $5 AND v.id = $6
+      AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = $1::uuid)
+    ON CONFLICT (tenant_id, visualizacao_id, chave_idempotencia) DO NOTHING
+    RETURNING tenant_id, id, visualizacao_id, autor_id, texto, mencionados, editado_em, chave_idempotencia, criado_em
+)
+SELECT n.id, n.visualizacao_id, n.autor_id, a.nome AS autor_nome, n.texto, n.mencionados, n.editado_em, n.criado_em
+FROM novo n
+LEFT JOIN usuarios a ON a.tenant_id = n.tenant_id AND a.id = n.autor_id
+`
+
+type CriarComentarioPainelParams struct {
+	UsuarioID         pgtype.UUID
+	Texto             string
+	Mencionados       []pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	TenantID          pgtype.UUID
+	VisualizacaoID    pgtype.UUID
+}
+
+type CriarComentarioPainelRow struct {
+	ID             pgtype.UUID
+	VisualizacaoID pgtype.UUID
+	AutorID        pgtype.UUID
+	AutorNome      pgtype.Text
+	Texto          string
+	Mencionados    []pgtype.UUID
+	EditadoEm      pgtype.Timestamptz
+	CriadoEm       pgtype.Timestamptz
+}
+
+// Sem linha: o painel não existe, não é painel, é de outro tenant ou privado de outra pessoa (404), ou a
+// Idempotency-Key já criou um neste painel (ComentarioPainelPorChave o devolve). Mencionado de outro tenant não é
+// barrado aqui: o back confere contra a equipe antes.
+func (q *Queries) CriarComentarioPainel(ctx context.Context, arg CriarComentarioPainelParams) (CriarComentarioPainelRow, error) {
+	row := q.db.QueryRow(ctx, criarComentarioPainel,
+		arg.UsuarioID,
+		arg.Texto,
+		arg.Mencionados,
+		arg.ChaveIdempotencia,
+		arg.TenantID,
+		arg.VisualizacaoID,
+	)
+	var i CriarComentarioPainelRow
+	err := row.Scan(
+		&i.ID,
+		&i.VisualizacaoID,
+		&i.AutorID,
+		&i.AutorNome,
+		&i.Texto,
+		&i.Mencionados,
+		&i.EditadoEm,
+		&i.CriadoEm,
+	)
 	return i, err
 }
 
@@ -4864,6 +5082,57 @@ func (q *Queries) EditarComentario(ctx context.Context, arg EditarComentarioPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const editarComentarioPainel = `-- name: EditarComentarioPainel :one
+WITH editado AS (
+    UPDATE visualizacoes_comentarios c SET texto = $1, editado_em = now()
+    WHERE c.tenant_id = $2 AND c.id = $3 AND c.autor_id = $4
+    RETURNING tenant_id, id, visualizacao_id, autor_id, texto, mencionados, editado_em, chave_idempotencia, criado_em
+)
+SELECT e.id, e.visualizacao_id, e.autor_id, a.nome AS autor_nome, e.texto, e.mencionados, e.editado_em, e.criado_em
+FROM editado e
+LEFT JOIN usuarios a ON a.tenant_id = e.tenant_id AND a.id = e.autor_id
+`
+
+type EditarComentarioPainelParams struct {
+	Texto    string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	AutorID  pgtype.UUID
+}
+
+type EditarComentarioPainelRow struct {
+	ID             pgtype.UUID
+	VisualizacaoID pgtype.UUID
+	AutorID        pgtype.UUID
+	AutorNome      pgtype.Text
+	Texto          string
+	Mencionados    []pgtype.UUID
+	EditadoEm      pgtype.Timestamptz
+	CriadoEm       pgtype.Timestamptz
+}
+
+// Troca o texto e grava editado_em. Sem linha: não existe, é de outro tenant ou de outro autor (404).
+func (q *Queries) EditarComentarioPainel(ctx context.Context, arg EditarComentarioPainelParams) (EditarComentarioPainelRow, error) {
+	row := q.db.QueryRow(ctx, editarComentarioPainel,
+		arg.Texto,
+		arg.TenantID,
+		arg.ID,
+		arg.AutorID,
+	)
+	var i EditarComentarioPainelRow
+	err := row.Scan(
+		&i.ID,
+		&i.VisualizacaoID,
+		&i.AutorID,
+		&i.AutorNome,
+		&i.Texto,
+		&i.Mencionados,
+		&i.EditadoEm,
+		&i.CriadoEm,
+	)
+	return i, err
 }
 
 const editarEspaco = `-- name: EditarEspaco :one
@@ -9414,6 +9683,74 @@ func (q *Queries) MetaPorChave(ctx context.Context, arg MetaPorChaveParams) (Met
 	var i MetaPorChaveRow
 	err := row.Scan(&i.ID, &i.CriadoPor)
 	return i, err
+}
+
+const metasPorIds = `-- name: MetasPorIds :many
+SELECT m.tenant_id, m.id, m.numero, m.pasta_id, m.nome, m.descricao, m.cor, m.prazo, m.privada, m.criado_por, m.chave_idempotencia, m.criado_em, m.atualizado_em, m.arquivada_em,
+       (m.criado_por = $1::uuid
+        OR EXISTS (SELECT 1 FROM metas_donos d
+                   WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))::boolean
+           AS do_usuario
+FROM metas m
+WHERE m.tenant_id = $2 AND m.id = ANY($3::uuid[])
+  AND (NOT m.privada OR $4::boolean OR m.criado_por = $1::uuid
+       OR EXISTS (SELECT 1 FROM metas_donos d
+                  WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))
+`
+
+type MetasPorIdsParams struct {
+	UsuarioID       pgtype.UUID
+	TenantID        pgtype.UUID
+	Ids             []pgtype.UUID
+	VeMetasPrivadas bool
+}
+
+type MetasPorIdsRow struct {
+	Meta      Meta
+	DoUsuario bool
+}
+
+// 055-I2: as metas do card metas, numa consulta (sem query dentro de for); a privada fora de alcance some do
+// resultado, nunca erro — o Go decide a ordem (metaIds) e ignora o que não voltou.
+func (q *Queries) MetasPorIds(ctx context.Context, arg MetasPorIdsParams) ([]MetasPorIdsRow, error) {
+	rows, err := q.db.Query(ctx, metasPorIds,
+		arg.UsuarioID,
+		arg.TenantID,
+		arg.Ids,
+		arg.VeMetasPrivadas,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MetasPorIdsRow
+	for rows.Next() {
+		var i MetasPorIdsRow
+		if err := rows.Scan(
+			&i.Meta.TenantID,
+			&i.Meta.ID,
+			&i.Meta.Numero,
+			&i.Meta.PastaID,
+			&i.Meta.Nome,
+			&i.Meta.Descricao,
+			&i.Meta.Cor,
+			&i.Meta.Prazo,
+			&i.Meta.Privada,
+			&i.Meta.CriadoPor,
+			&i.Meta.ChaveIdempotencia,
+			&i.Meta.CriadoEm,
+			&i.Meta.AtualizadoEm,
+			&i.Meta.ArquivadaEm,
+			&i.DoUsuario,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const modeloEstruturaPorChave = `-- name: ModeloEstruturaPorChave :one

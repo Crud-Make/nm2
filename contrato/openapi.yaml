@@ -1818,7 +1818,7 @@ components:
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente, tarefa_fatal, tarefa_urgente_parada, minuta_pronta, roteiro_pronto, importacao_falhou, sprint_fechou] }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente, tarefa_fatal, tarefa_urgente_parada, minuta_pronta, roteiro_pronto, importacao_falhou, sprint_fechou, tarefa_mencao, tarefa_comentario_atribuido, painel_mencao] }
         gravidade: { type: string, enum: [informacao, atencao, critico] }
         titulo: { type: string }
         corpo: { type: string }
@@ -2906,6 +2906,9 @@ components:
         - { $ref: "#/components/schemas/CardTexto" }
         - { $ref: "#/components/schemas/CardLink" }
         - { $ref: "#/components/schemas/CardResumoIA" }
+        - { $ref: "#/components/schemas/CardSprint" }
+        - { $ref: "#/components/schemas/CardMetas" }
+        - { $ref: "#/components/schemas/CardDiscussao" }
       discriminator:
         propertyName: tipo
         mapping:
@@ -2918,6 +2921,9 @@ components:
           texto: "#/components/schemas/CardTexto"
           link: "#/components/schemas/CardLink"
           resumo_ia: "#/components/schemas/CardResumoIA"
+          sprint: "#/components/schemas/CardSprint"
+          metas: "#/components/schemas/CardMetas"
+          discussao: "#/components/schemas/CardDiscussao"
     CardContador:
       type: object
       description: "quantas tarefas casam com o filtro; dado: DadosCardValor"
@@ -2928,6 +2934,7 @@ components:
         tipo: { type: string, enum: [contador] }
         titulo: { type: string, minLength: 1, maxLength: 80 }
         largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        altura: { type: integer, minimum: 1, maximum: 3, description: "spec 055-I2: linhas da grade; ausente (card salvo antes da I2) = 1" }
         filtro: { $ref: "#/components/schemas/FiltrosVisualizacao" }
     CardCarga:
       type: object
@@ -2939,6 +2946,7 @@ components:
         tipo: { type: string, enum: [carga] }
         titulo: { type: string, minLength: 1, maxLength: 80 }
         largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        altura: { type: integer, minimum: 1, maximum: 3, description: "spec 055-I2: linhas da grade; ausente (card salvo antes da I2) = 1" }
         filtro: { $ref: "#/components/schemas/FiltrosVisualizacao" }
         por: { type: string, enum: [status, responsavel, prioridade, tag] }
     CardLista:
@@ -2951,6 +2959,7 @@ components:
         tipo: { type: string, enum: [lista] }
         titulo: { type: string, minLength: 1, maxLength: 80 }
         largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        altura: { type: integer, minimum: 1, maximum: 3, description: "spec 055-I2: linhas da grade; ausente (card salvo antes da I2) = 1" }
         filtro: { $ref: "#/components/schemas/FiltrosVisualizacao" }
         ordenar: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/OrdenacaoVisualizacao" }, description: "sem ordenar vale a ordem manual" }
         limite: { type: integer, minimum: 1, maximum: 20 }
@@ -2964,6 +2973,7 @@ components:
         tipo: { type: string, enum: [calculo] }
         titulo: { type: string, minLength: 1, maxLength: 80 }
         largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        altura: { type: integer, minimum: 1, maximum: 3, description: "spec 055-I2: linhas da grade; ausente (card salvo antes da I2) = 1" }
         filtro: { $ref: "#/components/schemas/FiltrosVisualizacao" }
         operacao: { type: string, enum: [soma, media, minimo, maximo] }
         campo: { type: string, enum: [estimativa, pontos, tempoLancado, campo], description: "campo = campo personalizado numero ou moeda (campoId)" }
@@ -2987,6 +2997,7 @@ components:
         tipo: { type: string, enum: [grafico] }
         titulo: { type: string, minLength: 1, maxLength: 80 }
         largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        altura: { type: integer, minimum: 1, maximum: 3, description: "spec 055-I2: linhas da grade; ausente (card salvo antes da I2) = 1" }
         filtro: { $ref: "#/components/schemas/FiltrosVisualizacao" }
         forma: { type: string, enum: [barras, linhas, pizza, bateria] }
         por: { type: string, enum: [status, responsavel, prioridade, tag, tempo] }
@@ -3001,6 +3012,7 @@ components:
         tipo: { type: string, enum: [tempo] }
         titulo: { type: string, minLength: 1, maxLength: 80 }
         largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        altura: { type: integer, minimum: 1, maximum: 3, description: "spec 055-I2: linhas da grade; ausente (card salvo antes da I2) = 1" }
         filtro: { $ref: "#/components/schemas/FiltrosVisualizacao" }
         por: { type: string, enum: [pessoa, dia] }
         periodo: { type: string, enum: [semana, mes] }
@@ -3014,6 +3026,7 @@ components:
         tipo: { type: string, enum: [texto] }
         titulo: { type: string, minLength: 1, maxLength: 80 }
         largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        altura: { type: integer, minimum: 1, maximum: 3, description: "spec 055-I2: linhas da grade; ausente (card salvo antes da I2) = 1" }
         texto: { type: string, maxLength: 2000 }
     CardLink:
       type: object
@@ -3025,6 +3038,7 @@ components:
         tipo: { type: string, enum: [link] }
         titulo: { type: string, minLength: 1, maxLength: 80 }
         largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        altura: { type: integer, minimum: 1, maximum: 3, description: "spec 055-I2: linhas da grade; ausente (card salvo antes da I2) = 1" }
         url: { type: string, format: uri, maxLength: 2000, pattern: "^https://" }
         rotulo: { type: string, minLength: 1, maxLength: 80 }
     CardResumoIA:
@@ -3037,9 +3051,46 @@ components:
         tipo: { type: string, enum: [resumo_ia] }
         titulo: { type: string, minLength: 1, maxLength: 80 }
         largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        altura: { type: integer, minimum: 1, maximum: 3, description: "spec 055-I2: linhas da grade; ausente (card salvo antes da I2) = 1" }
+    CardSprint:
+      type: object
+      description: "spec 055-I2: lê a mesma config e sprints que GET .../pastas/{id}/sprints (055-J) já devolve; dado: DadosCardSprint"
+      required: [id, tipo, titulo, largura, pastaId, modo]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: "gerado pela tela; único no painel" }
+        tipo: { type: string, enum: [sprint] }
+        titulo: { type: string, minLength: 1, maxLength: 80 }
+        largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        altura: { type: integer, minimum: 1, maximum: 3, description: "spec 055-I2: linhas da grade; ausente = 1" }
+        pastaId: { type: string, format: uuid, description: "tem que ser uma pasta de sprints (422)" }
+        modo: { type: string, enum: [burndown, velocidade] }
+    CardMetas:
+      type: object
+      description: "spec 055-I2: progresso de metas escolhidas (a 055-H não é presa a nó); meta privada fora de alcance só sai da lista, nunca 422; dado: DadosCardMetas"
+      required: [id, tipo, titulo, largura, metaIds]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: "gerado pela tela; único no painel" }
+        tipo: { type: string, enum: [metas] }
+        titulo: { type: string, minLength: 1, maxLength: 80 }
+        largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        altura: { type: integer, minimum: 1, maximum: 3, description: "spec 055-I2: linhas da grade; ausente = 1" }
+        metaIds: { type: array, minItems: 1, maxItems: 10, uniqueItems: true, items: { type: string, format: uuid } }
+    CardDiscussao:
+      type: object
+      description: "spec 055-I2: conversa do painel, em GET/POST .../comentarios, não pela consulta-card; só um por painel (422 no segundo)"
+      required: [id, tipo, titulo, largura]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: "gerado pela tela; único no painel" }
+        tipo: { type: string, enum: [discussao] }
+        titulo: { type: string, minLength: 1, maxLength: 80 }
+        largura: { type: integer, minimum: 1, maximum: 4, description: "colunas da grade" }
+        altura: { type: integer, minimum: 1, maximum: 3, description: "spec 055-I2: linhas da grade; ausente = 1" }
     ConsultaCard:
       type: object
-      description: "consulta de um card (055-I); a mesma base fixa da consulta-tarefas (tenant, espaço privado, arquivadas); texto, link e resumo_ia não consultam (422)"
+      description: "consulta de um card (055-I); a mesma base fixa da consulta-tarefas (tenant, espaço privado, arquivadas); texto, link, resumo_ia e discussao não consultam (422)"
       required: [no, card]
       additionalProperties: false
       properties:
@@ -3070,6 +3121,8 @@ components:
         - { $ref: "#/components/schemas/DadosCardSerie" }
         - { $ref: "#/components/schemas/DadosCardSeries" }
         - { $ref: "#/components/schemas/DadosCardTarefas" }
+        - { $ref: "#/components/schemas/DadosCardSprint" }
+        - { $ref: "#/components/schemas/DadosCardMetas" }
       discriminator:
         propertyName: tipo
         mapping:
@@ -3077,6 +3130,8 @@ components:
           serie: "#/components/schemas/DadosCardSerie"
           series: "#/components/schemas/DadosCardSeries"
           tarefas: "#/components/schemas/DadosCardTarefas"
+          sprint: "#/components/schemas/DadosCardSprint"
+          metas: "#/components/schemas/DadosCardMetas"
     DadosCardValor:
       type: object
       description: "contador (unidade tarefas) e cálculo"
@@ -3117,6 +3172,53 @@ components:
         tipo: { type: string, enum: [tarefas] }
         tarefas: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/TarefaNaLista" } }
         total: { type: integer, description: "tarefas que casam, além do limite" }
+    PontoSprintCard:
+      type: object
+      required: [numero, nome, estado, total, concluido, previsao]
+      properties:
+        numero: { type: integer, minimum: 1 }
+        nome: { type: string }
+        estado: { $ref: "#/components/schemas/EstadoSprint" }
+        total: { type: number, minimum: 0 }
+        concluido: { type: number, minimum: 0 }
+        previsao: { type: number, minimum: 0 }
+    DadosCardSprint:
+      type: object
+      description: "spec 055-I2: card sprint; burndown traz sprints, velocidade traz só o número"
+      required: [tipo, sprints]
+      properties:
+        tipo: { type: string, enum: [sprint] }
+        sprints: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/PontoSprintCard" }, description: "vazio no modo velocidade" }
+        velocidade: { type: [number, "null"], description: "só no modo velocidade; null sem nenhuma sprint fechada" }
+    MetaNoCard:
+      type: object
+      required: [id, numero, nome, progresso]
+      properties:
+        id: { type: string, format: uuid }
+        numero: { type: integer, minimum: 1 }
+        nome: { type: string }
+        cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+        progresso: { type: number, minimum: 0, maximum: 1 }
+        prazo: { type: string, format: date }
+    DadosCardMetas:
+      type: object
+      description: "spec 055-I2: as metas do card, na ordem pedida; a que a pessoa não vê (privada de outra pessoa) sai da lista"
+      required: [tipo, metas]
+      properties:
+        tipo: { type: string, enum: [metas] }
+        metas: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/MetaNoCard" } }
+    ComentarioPainel:
+      type: object
+      description: "spec 055-I2: comentário do card discussao; sem resposta em thread, sem reação, sem anexo"
+      required: [id, visualizacaoId, texto, mencionados, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        visualizacaoId: { type: string, format: uuid }
+        autor: { $ref: "#/components/schemas/Responsavel" }
+        texto: { type: string }
+        mencionados: { type: array, items: { type: string, format: uuid } }
+        editadoEm: { type: string, format: date-time }
+        criadoEm: { type: string, format: date-time }
     ResumoPainel:
       type: object
       description: "resumo de IA guardado do painel (cache; gerar de novo substitui)"
@@ -18371,6 +18473,24 @@ paths:
   /v1/clicknm/visualizacoes/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verVisualizacao
+      summary: "A visualização pelo id, com o dono (para montar o link direto /clicknm/{donoTipo}/{donoId}?vis={id}, como o 'Copiar link' já usa); privada de outra pessoa = 404 (spec 055, item 30; spec 055-I2: destino de painel_mencao)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Visualização
+          content: { application/json: { schema: { $ref: "#/components/schemas/Visualizacao" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
     patch:
       operationId: editarVisualizacao
       summary: "Muda nome, config, privada, protegida, fixada, padrão ou salvar sozinho; protegida de outra pessoa = 403; privada de outra pessoa = 404; o tipo e o dono não mudam (spec 055, itens 29 e 30)"
@@ -18472,6 +18592,108 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
+  /v1/clicknm/visualizacoes/{id}/comentarios:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarComentariosPainel
+      summary: "Comentários do painel, do mais novo para o mais velho (spec 055-I2); ler segue as regras de visualização da 055-D (privada de outra pessoa = 404)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: antesDe, in: query, description: "cursor: id do comentário mais antigo já visto", schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Até 50
+          content: { application/json: { schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/ComentarioPainel" } } } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Visualização fora do escritório, privada de outra pessoa ou que não é painel", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarComentarioPainel
+      summary: "Comenta no painel; mencionado da equipe avisa na Central, como o comentário da tarefa (spec 055-I2)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [texto]
+              additionalProperties: false
+              properties:
+                texto: { type: string, minLength: 1, maxLength: 10000 }
+                mencionados: { type: array, maxItems: 50, uniqueItems: true, items: { type: string, format: uuid }, description: "conferidos contra a equipe" }
+      responses:
+        "201":
+          description: Comentário criado (ou o já criado com esta chave)
+          content: { application/json: { schema: { $ref: "#/components/schemas/ComentarioPainel" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/comentarios-painel/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarComentarioPainel
+      summary: "Só o autor edita (404 pra quem não é); grava editadoEm (spec 055-I2)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [texto], additionalProperties: false, properties: { texto: { type: string, minLength: 1, maxLength: 10000 } } }
+      responses:
+        "200":
+          description: Comentário editado
+          content: { application/json: { schema: { $ref: "#/components/schemas/ComentarioPainel" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Fora do escritório, ou de outro autor", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarComentarioPainel
+      summary: "Só o autor apaga (404 pra quem não é) (spec 055-I2)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "204": { description: Apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Fora do escritório, ou de outro autor", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clicknm/consulta-card:
     post:
       operationId: consultarCardPainel

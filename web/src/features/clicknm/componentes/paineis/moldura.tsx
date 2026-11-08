@@ -2,6 +2,7 @@ import { cn } from "cn";
 import type { ReactNode } from "react";
 
 import type { CardPainel } from "../../api/paineis";
+import { alturaDe } from "./cards";
 
 // classes fixas para o Tailwind achar: a largura é em colunas da grade de 4
 const COLUNAS: Record<number, string> = {
@@ -10,6 +11,17 @@ const COLUNAS: Record<number, string> = {
   3: "md:col-span-3",
   4: "md:col-span-4",
 };
+
+// a altura é em linhas da grade (055-I2): 1 a 3
+const LINHAS: Record<number, string> = {
+  1: "md:row-span-1",
+  2: "md:row-span-2",
+  3: "md:row-span-3",
+};
+
+// a grade do painel e a da tela de editar o layout: 4 colunas, linhas de no mínimo 8rem
+export const CLASSE_DA_GRADE =
+  "grid grid-cols-1 gap-3 md:auto-rows-[minmax(8rem,auto)] md:grid-cols-4";
 
 interface Atualizar {
   aoAtualizar: () => void;
@@ -31,6 +43,7 @@ export function Moldura({ card, atualizar, edicao, children }: Props) {
       className={cn(
         "flex min-h-32 min-w-0 flex-col gap-2 rounded-lg border bg-card p-3",
         COLUNAS[card.largura],
+        LINHAS[alturaDe(card)],
       )}
     >
       <header className="flex items-center gap-1">

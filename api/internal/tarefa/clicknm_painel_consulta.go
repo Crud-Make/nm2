@@ -150,6 +150,10 @@ func dadosDoCard(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, m *mont
 		return calcularCard(ctx, tx, m, onde, card)
 	case card.Tipo == cardGrafico:
 		return graficoNoTempo(ctx, tx, m, onde, *card.Tempo)
+	case card.Tipo == cardSprint:
+		return sprintsDoCard(ctx, tx, quem, card)
+	case card.Tipo == cardMetas:
+		return metasDoPainel(ctx, tx, quem, card)
 	}
 	return tempoDoCard(ctx, tx, m, onde, card)
 }

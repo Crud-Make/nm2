@@ -51,6 +51,8 @@ var alvos = map[Tipo]alvo{
 	ImportacaoFalhou: {"/clicknm/importar", "Abrir importação", sessao.Gestor},
 	// Spec 055-J: a lista da sprint fechada, onde o gestor escolhe mover ou manter as abertas.
 	SprintFechou: {"/clicknm/listas", "Abrir sprint", sessao.Gestor},
+	// Spec 055-I2: o painel da discussão, pelo id da visualização.
+	PainelMencao: {"/clicknm/paineis", "Abrir painel", sessao.Atendente},
 }
 
 // naConversa são os tipos cuja referência é a conversa: o botão abre a conversa na caixa.
@@ -102,7 +104,7 @@ func daRef(t Tipo) string {
 		return "?proposta="
 	case t == MinutaFalhou:
 		return "?contato="
-	case t == MinutaPronta, t == RoteiroPronto, t == SprintFechou:
+	case t == MinutaPronta, t == RoteiroPronto, t == SprintFechou, t == PainelMencao:
 		return "/"
 	}
 	return ""

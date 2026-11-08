@@ -16,8 +16,13 @@ export type PontoSerie = Esquemas["PontoSerie"];
 export type ResumoPainel = Esquemas["ResumoPainel"];
 export type FiltrosVisualizacao = Esquemas["FiltrosVisualizacao"];
 
-// os tipos que pedem dado ao servidor; texto e link são locais, o resumo tem rota própria
-export type CardConsultado = Exclude<CardPainel, { tipo: "texto" | "link" | "resumo_ia" }>;
+// os tipos que pedem dado ao servidor; texto e link são locais, o resumo e a discussão têm rotas próprias
+export type CardConsultado = Exclude<
+  CardPainel,
+  { tipo: "texto" | "link" | "resumo_ia" | "discussao" }
+>;
+export type DadosDeSprint = Esquemas["DadosCardSprint"];
+export type DadosDeMetas = Esquemas["DadosCardMetas"];
 
 export const ATUALIZAR_A_CADA = 60_000;
 

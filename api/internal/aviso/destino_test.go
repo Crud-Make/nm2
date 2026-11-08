@@ -122,3 +122,11 @@ func TestDestino_SprintFechouAbreAListaParaOGestor(t *testing.T) {
 		t.Errorf("sprint_fechou para o atendente = %+v, quero sem permissão", d)
 	}
 }
+
+// Spec 055-I2: a menção na discussão abre o painel (id da visualização) para quem é da equipe.
+func TestDestino_PainelMencaoAbreOPainel(t *testing.T) {
+	ref := pgtype.UUID{Valid: true, Bytes: [16]byte{4}}
+	if d := destino(PainelMencao, ref, "", sessao.Identidade{Papel: sessao.Atendente}); d.Rota != "/clicknm/paineis/"+ref.String() {
+		t.Errorf("painel_mencao para o atendente = %+v, quero o painel", d)
+	}
+}

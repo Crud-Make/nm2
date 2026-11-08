@@ -49,6 +49,8 @@ interface Props {
   aoIrParaTarefa: (id: string) => void;
   // as regras de automação de tarefa (055-E3); só quem pode mexer nelas recebe
   aoAbrirAutomacoes?: () => void;
+  // a tela cheia de editar o layout do painel (055-I2), na rota /clicknm/paineis/<id>/layout
+  aoEditarLayout?: (visId: string) => void;
 }
 
 function CarregandoArvore() {

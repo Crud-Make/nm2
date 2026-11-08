@@ -27,6 +27,9 @@ export const nomeDoTipo: Record<Aviso["tipo"], string> = {
   tarefa_urgente_parada: "Tarefa urgente parada",
   importacao_falhou: "Importação do ClickUp parou",
   sprint_fechou: "Sprint fechou com tarefas abertas",
+  tarefa_mencao: "Menção num comentário",
+  tarefa_comentario_atribuido: "Comentário atribuído",
+  painel_mencao: "Menção no painel",
 };
 
 export const nomeDaGravidade: Record<Aviso["gravidade"], string> = {

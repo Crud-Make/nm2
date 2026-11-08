@@ -32,6 +32,11 @@ func TestVisualizacaoIsolamentoDeTenant(t *testing.T) {
 	_, err := ListarVisualizacoes(ctx, pool, equipeDoPool(pool), b.quem(), donoLista(a.lista))
 	naoEncontrado(t, err)
 	id := uuidDe(t, vs[1].ID)
+	_, err = VerVisualizacao(ctx, pool, equipeDoPool(pool), b.quem(), id)
+	naoEncontrado(t, err)
+	if v, err := VerVisualizacao(ctx, pool, equipeDoPool(pool), a.quem(), id); err != nil || v.Dono.Tipo != "lista" {
+		t.Fatalf("o A vê a própria visualização com o dono: %+v %v", v, err)
+	}
 	_, err = EditarVisualizacao(ctx, pool, equipeDoPool(pool), b.quem(), id, EdicaoVisualizacao{Nome: ptr("do B")})
 	naoEncontrado(t, err)
 	naoEncontrado(t, ApagarVisualizacao(ctx, pool, b.quem(), id))
@@ -55,6 +60,8 @@ func TestVisualizacaoDoEspacoPrivado(t *testing.T) {
 	_, err := ListarVisualizacoes(ctx, pool, equipeDoPool(pool), fora, donoLista(lista))
 	naoEncontrado(t, err)
 	id := uuidDe(t, vs[1].ID)
+	_, err = VerVisualizacao(ctx, pool, equipeDoPool(pool), fora, id)
+	naoEncontrado(t, err)
 	_, err = EditarVisualizacao(ctx, pool, equipeDoPool(pool), fora, id, EdicaoVisualizacao{Nome: ptr("Vi")})
 	naoEncontrado(t, err)
 	naoEncontrado(t, ApagarVisualizacao(ctx, pool, fora, id))
