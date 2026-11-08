@@ -2151,6 +2151,18 @@ type Visualizaco struct {
 	AtualizadoEm      pgtype.Timestamptz
 }
 
+type VisualizacoesComentario struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	VisualizacaoID    pgtype.UUID
+	AutorID           pgtype.UUID
+	Texto             string
+	Mencionados       []pgtype.UUID
+	EditadoEm         pgtype.Timestamptz
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+}
+
 type WebhooksInstagram struct {
 	ID         pgtype.UUID
 	Corpo      []byte
