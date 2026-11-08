@@ -9685,6 +9685,74 @@ func (q *Queries) MetaPorChave(ctx context.Context, arg MetaPorChaveParams) (Met
 	return i, err
 }
 
+const metasPorIds = `-- name: MetasPorIds :many
+SELECT m.tenant_id, m.id, m.numero, m.pasta_id, m.nome, m.descricao, m.cor, m.prazo, m.privada, m.criado_por, m.chave_idempotencia, m.criado_em, m.atualizado_em, m.arquivada_em,
+       (m.criado_por = $1::uuid
+        OR EXISTS (SELECT 1 FROM metas_donos d
+                   WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))::boolean
+           AS do_usuario
+FROM metas m
+WHERE m.tenant_id = $2 AND m.id = ANY($3::uuid[])
+  AND (NOT m.privada OR $4::boolean OR m.criado_por = $1::uuid
+       OR EXISTS (SELECT 1 FROM metas_donos d
+                  WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))
+`
+
+type MetasPorIdsParams struct {
+	UsuarioID       pgtype.UUID
+	TenantID        pgtype.UUID
+	Ids             []pgtype.UUID
+	VeMetasPrivadas bool
+}
+
+type MetasPorIdsRow struct {
+	Meta      Meta
+	DoUsuario bool
+}
+
+// 055-I2: as metas do card metas, numa consulta (sem query dentro de for); a privada fora de alcance some do
+// resultado, nunca erro — o Go decide a ordem (metaIds) e ignora o que não voltou.
+func (q *Queries) MetasPorIds(ctx context.Context, arg MetasPorIdsParams) ([]MetasPorIdsRow, error) {
+	rows, err := q.db.Query(ctx, metasPorIds,
+		arg.UsuarioID,
+		arg.TenantID,
+		arg.Ids,
+		arg.VeMetasPrivadas,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MetasPorIdsRow
+	for rows.Next() {
+		var i MetasPorIdsRow
+		if err := rows.Scan(
+			&i.Meta.TenantID,
+			&i.Meta.ID,
+			&i.Meta.Numero,
+			&i.Meta.PastaID,
+			&i.Meta.Nome,
+			&i.Meta.Descricao,
+			&i.Meta.Cor,
+			&i.Meta.Prazo,
+			&i.Meta.Privada,
+			&i.Meta.CriadoPor,
+			&i.Meta.ChaveIdempotencia,
+			&i.Meta.CriadoEm,
+			&i.Meta.AtualizadoEm,
+			&i.Meta.ArquivadaEm,
+			&i.DoUsuario,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const modeloEstruturaPorChave = `-- name: ModeloEstruturaPorChave :one
 SELECT id, nome, tipo, criado_em FROM modelos_estrutura WHERE tenant_id = $1 AND chave_idempotencia = $2
 `

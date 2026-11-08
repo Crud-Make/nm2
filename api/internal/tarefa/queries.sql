@@ -2861,6 +2861,20 @@ WHERE m.tenant_id = @tenant_id
 ORDER BY m.numero DESC
 LIMIT @limite;
 
+-- name: MetasPorIds :many
+-- 055-I2: as metas do card metas, numa consulta (sem query dentro de for); a privada fora de alcance some do
+-- resultado, nunca erro — o Go decide a ordem (metaIds) e ignora o que não voltou.
+SELECT sqlc.embed(m),
+       (m.criado_por = @usuario_id::uuid
+        OR EXISTS (SELECT 1 FROM metas_donos d
+                   WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = @usuario_id::uuid))::boolean
+           AS do_usuario
+FROM metas m
+WHERE m.tenant_id = @tenant_id AND m.id = ANY(@ids::uuid[])
+  AND (NOT m.privada OR @ve_metas_privadas::boolean OR m.criado_por = @usuario_id::uuid
+       OR EXISTS (SELECT 1 FROM metas_donos d
+                  WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = @usuario_id::uuid));
+
 -- name: EditarMeta :one
 -- Campo nulo = não muda; mudar_* grava o valor, mesmo nulo (cor, prazo e pasta). arquivar: true arquiva (mantém a data
 -- se já estava), false desarquiva, nulo não muda.

@@ -3,6 +3,7 @@ package tarefa
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -75,23 +76,31 @@ func sprintsDoCard(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, card 
 	return d, nil
 }
 
-// metasDoPainel lê as metas pedidas na ordem do card; a que a pessoa não vê sai da lista sem erro.
+// metasDoPainel lê as metas pedidas numa consulta só (sem query dentro de for); a que a pessoa não vê sai da
+// lista sem erro, e a ordem devolvida é a do card.
 func metasDoPainel(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, card CardPainel) (DadosCard, error) {
-	q := db.New(tx)
-	ms := make([]db.Meta, 0, len(card.MetaIDs))
+	ids := make([]pgtype.UUID, 0, len(card.MetaIDs))
 	for _, s := range card.MetaIDs {
 		var id pgtype.UUID
 		if id.Scan(s) != nil {
 			return DadosCard{}, erroCard("card.metaIds")
 		}
-		m, err := metaVisivel(ctx, q, quem, id)
-		if errors.Is(err, ErrMetaNaoEncontrada) {
-			continue
+		ids = append(ids, id)
+	}
+	linhas, err := db.New(tx).MetasPorIds(ctx, db.MetasPorIdsParams{TenantID: quem.TenantID, UsuarioID: quem.UsuarioID,
+		VeMetasPrivadas: veMetasPrivadas(quem), Ids: ids})
+	if err != nil {
+		return DadosCard{}, fmt.Errorf("metas do card: %w", err)
+	}
+	vistas := make(map[pgtype.UUID]db.Meta, len(linhas))
+	for _, l := range linhas {
+		vistas[l.Meta.ID] = l.Meta
+	}
+	ms := make([]db.Meta, 0, len(ids))
+	for _, id := range ids {
+		if m, ok := vistas[id]; ok {
+			ms = append(ms, m)
 		}
-		if err != nil {
-			return DadosCard{}, err
-		}
-		ms = append(ms, m.Meta)
 	}
 	metas, err := montarMetas(ctx, tx, Donos{Nomes: semNomes}, quem, ms, false)
 	if err != nil {
