@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
@@ -24,11 +24,21 @@ export interface NovaLista extends DadosDaPasta {
   pastaId?: string;
 }
 
-export function useArvore() {
+// sem pedir, a árvore não desce nos nós arquivados (055-A2); com pedido, vêm marcados
+export function useArvore(incluirArquivados = false) {
   return useQuery({
-    queryKey: chaves.arvore,
-    queryFn: async () => exigir(await cliente.GET("/v1/clicknm/arvore"), "ver a árvore").espacos,
+    queryKey: incluirArquivados ? [...chaves.arvore, "arquivados"] : chaves.arvore,
+    queryFn: async () => {
+      const params = incluirArquivados ? { query: { incluirArquivados } } : {};
+      return exigir(await cliente.GET("/v1/clicknm/arvore", { params }), "ver a árvore").espacos;
+    },
+    placeholderData: keepPreviousData,
   });
+}
+
+// "Começar de um template" (055-A2): sem ele, nasce em branco
+interface ComModelo {
+  modeloEstruturaId?: string;
 }
 
 export function useEquipe() {
@@ -39,12 +49,12 @@ export function useEquipe() {
 }
 
 const criar = {
-  espaco: async (corpo: DadosDoEspaco) =>
+  espaco: async (corpo: DadosDoEspaco & ComModelo) =>
     exigir(
       await cliente.POST("/v1/clicknm/espacos", { params: { header: chaveNova() }, body: corpo }),
       "criar espaço",
     ),
-  pasta: async ({ espacoId, ...corpo }: DadosDaPasta & { espacoId: string }) =>
+  pasta: async ({ espacoId, ...corpo }: DadosDaPasta & ComModelo & { espacoId: string }) =>
     exigir(
       await cliente.POST("/v1/clicknm/espacos/{id}/pastas", {
         params: { path: { id: espacoId }, header: chaveNova() },
@@ -52,7 +62,7 @@ const criar = {
       }),
       "criar pasta",
     ),
-  lista: async (corpo: NovaLista) =>
+  lista: async (corpo: NovaLista & ComModelo) =>
     exigir(
       await cliente.POST("/v1/clicknm/listas", { params: { header: chaveNova() }, body: corpo }),
       "criar lista",

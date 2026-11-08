@@ -1,11 +1,12 @@
 import { cn } from "cn";
 
-import type { Espaco, Lista, Pasta } from "../api/tipos";
+import type { Espaco, Lista, No, Pasta } from "../api/tipos";
 import { ehPastaDeSprints } from "../sprints";
 import type { Acao } from "./acoes";
 import type { Aberto } from "./no-aberto";
-import { Acionar, Cabecalho, DatasDaSprint } from "./partes-da-arvore";
-import { useArrasto, type PropsDeArraste } from "./use-arrasto";
+import { MenuDoNo } from "./menu-do-no";
+import { Acionar, Cabecalho, LinhaDaLista } from "./partes-da-arvore";
+import { useArrasto } from "./use-arrasto";
 
 interface Props {
   espacos: Espaco[];
@@ -23,6 +24,9 @@ interface Props {
   metasAbertas: boolean;
   // leva às regras de tarefa (/automacoes?alvo=tarefa, 055-E3); sem ele o item não aparece
   aoAbrirAutomacoes?: () => void;
+  // a árvore só pede os nós arquivados quando a pessoa marca (055-A2)
+  arquivados: boolean;
+  aoMostrarArquivados: (mostrar: boolean) => void;
 }
 
 type Arrastar = ReturnType<typeof useArrasto>;
@@ -44,6 +48,14 @@ export function BarraDaArvore(p: Props) {
       {p.espacos.map((espaco) => (
         <BlocoDoEspaco {...p} key={espaco.id} espaco={espaco} irmaos={ids} arrastar={arrastar} />
       ))}
+      <label className="flex h-7 items-center gap-2 px-2 text-xs text-muted-foreground">
+        <input
+          type="checkbox"
+          checked={p.arquivados}
+          onChange={(e) => p.aoMostrarArquivados(e.target.checked)}
+        />
+        Mostrar arquivados
+      </label>
       {p.podeConfigurar && <AcoesDoGestor {...p} />}
     </nav>
   );
@@ -66,6 +78,13 @@ function AcoesDoGestor(p: Props) {
       >
         Campos
       </button>
+      <button
+        type="button"
+        onClick={() => p.aoAgir({ tipo: "lixeira" })}
+        className={BOTAO_DO_GESTOR}
+      >
+        Lixeira
+      </button>
       {p.aoImportar !== undefined && (
         <button type="button" onClick={p.aoImportar} className={BOTAO_DO_GESTOR}>
           Importar do ClickUp
@@ -83,19 +102,22 @@ function AcoesDoGestor(p: Props) {
 function BlocoDoEspaco(p: Props & { espaco: Espaco; irmaos: string[]; arrastar: Arrastar }) {
   const { espaco } = p;
   const pastas = espaco.pastas.map((x) => x.id);
+  const no = { tipo: "espaco" as const, espaco };
   return (
     <section aria-label={espaco.nome} {...p.arrastar("espaco", espaco.id, p.irmaos)}>
       <Cabecalho
         nome={espaco.nome}
         cor={espaco.cor}
         privado={espaco.privado}
+        arquivado={Boolean(espaco.arquivadoEm)}
         aberto={ehAberto(p.aberto, "espaco", espaco.id)}
         aoAbrir={() => p.aoAbrir({ tipo: "espaco", id: espaco.id })}
         podeConfigurar={p.podeConfigurar}
-        aoEditar={() => p.aoAgir({ tipo: "editar", no: { tipo: "espaco", espaco } })}
-        aoStatus={() => p.aoAgir({ tipo: "status", no: { tipo: "espaco", espaco } })}
+        aoEditar={() => p.aoAgir({ tipo: "editar", no })}
+        aoStatus={() => p.aoAgir({ tipo: "status", no })}
         aoTags={() => p.aoAgir({ tipo: "tags", espaco })}
         aoSprints={ativarSprints(espaco, p.aoAgir)}
+        menu={menuDe(p, no)}
       />
       <ul className="ml-2 flex flex-col">
         {espaco.pastas.map((pasta) => (
@@ -103,19 +125,17 @@ function BlocoDoEspaco(p: Props & { espaco: Espaco; irmaos: string[]; arrastar: 
         ))}
         <Listas listas={espaco.listas} {...p} />
       </ul>
-      {p.podeConfigurar && (
-        <div className="ml-2 flex gap-1">
-          <Acionar
-            rotulo="Criar pasta"
-            aoClicar={() => p.aoAgir({ tipo: "nova-pasta", espacoId: espaco.id })}
-          />
-          <Acionar
-            rotulo="Criar lista"
-            aoClicar={() => p.aoAgir({ tipo: "nova-lista", espacoId: espaco.id })}
-          />
-        </div>
-      )}
+      {p.podeConfigurar && <CriarNoEspaco espacoId={espaco.id} aoAgir={p.aoAgir} />}
     </section>
+  );
+}
+
+function CriarNoEspaco({ espacoId, aoAgir }: { espacoId: string; aoAgir: (acao: Acao) => void }) {
+  return (
+    <div className="ml-2 flex gap-1">
+      <Acionar rotulo="Criar pasta" aoClicar={() => aoAgir({ tipo: "nova-pasta", espacoId })} />
+      <Acionar rotulo="Criar lista" aoClicar={() => aoAgir({ tipo: "nova-lista", espacoId })} />
+    </div>
   );
 }
 
@@ -128,12 +148,14 @@ function ItemDaPasta(p: Props & { pasta: Pasta; irmaos: string[]; arrastar: Arra
         nome={pasta.nome}
         cor={pasta.cor}
         privado={false}
+        arquivado={Boolean(pasta.arquivadoEm)}
         aberto={ehAberto(p.aberto, "pasta", pasta.id)}
         aoAbrir={() => p.aoAbrir({ tipo: "pasta", id: pasta.id })}
         podeConfigurar={p.podeConfigurar}
         aoEditar={() => p.aoAgir({ tipo: "editar", no })}
         aoStatus={() => p.aoAgir({ tipo: "status", no })}
         aoSprints={configurarSprints(pasta, p.aoAgir)}
+        menu={menuDe(p, no)}
       />
       <ul className="ml-3 flex flex-col">
         <Listas listas={pasta.listas} {...p} />
@@ -165,44 +187,14 @@ function Listas(p: Props & { listas: Lista[]; arrastar: Arrastar }) {
       aberta={ehAberto(p.aberto, "lista", lista.id)}
       arraste={p.arrastar("lista", lista.id, ids)}
       aoAbrir={() => p.aoAbrir({ tipo: "lista", id: lista.id })}
+      menu={menuDe(p, { tipo: "lista", lista })}
     />
   ));
 }
 
-function LinhaDaLista(p: {
-  lista: Lista;
-  aberta: boolean;
-  arraste: PropsDeArraste;
-  aoAbrir: () => void;
-}) {
-  return (
-    <li {...p.arraste}>
-      <button
-        type="button"
-        onClick={p.aoAbrir}
-        aria-current={p.aberta ? "page" : undefined}
-        className={cn(
-          "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-texto-2 hover:bg-pairar",
-          p.aberta && "bg-muted font-medium text-foreground",
-          p.lista.sprint?.estado === "fechada" && "opacity-60",
-        )}
-      >
-        <span
-          aria-hidden
-          className="size-2 shrink-0 rounded-full"
-          style={{ backgroundColor: p.lista.cor }}
-        />
-        <span className="min-w-0 flex-1 truncate">{p.lista.nome}</span>
-        <DatasDaSprint lista={p.lista} />
-        <span
-          className="text-xs text-muted-foreground tabular-nums"
-          aria-label={`${p.lista.abertas} abertas`}
-        >
-          {p.lista.abertas}
-        </span>
-      </button>
-    </li>
-  );
+// o menu Mais (arquivar, apagar, duplicar, template, funções) é só de quem configura
+function menuDe(p: Props, no: No) {
+  return p.podeConfigurar ? <MenuDoNo no={no} aoAgir={p.aoAgir} /> : undefined;
 }
 
 // "Ativar Sprints" some quando o espaço já tem a pasta de sprints, que leva "Sprints" (055-J)
