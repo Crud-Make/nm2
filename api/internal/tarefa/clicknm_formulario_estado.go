@@ -49,7 +49,8 @@ func formularioDe(f db.BuscarFormularioRow) (Formulario, error) {
 		saida.Config.ResponsavelIDs = []string{}
 	}
 	if c := saida.Config.Capa; c != nil {
-		saida.Config.Capa = &CapaFormulario{Titulo: c.Titulo, Subtitulo: c.Subtitulo} // a imagem sai em GET .../capa
+		// a imagem (imagemId) sai da resposta; só GET .../capa a devolve. temImagem diz se ela existe.
+		saida.Config.Capa = &CapaFormulario{Titulo: c.Titulo, Subtitulo: c.Subtitulo, TemImagem: c.ImagemID != ""}
 	}
 	if f.PublicadoEm.Valid {
 		saida.PublicadoEm = &f.PublicadoEm.Time

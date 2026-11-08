@@ -67,6 +67,8 @@ type CapaFormulario struct {
 	Titulo    string `json:"titulo,omitempty"`
 	Subtitulo string `json:"subtitulo,omitempty"`
 	ImagemID  string `json:"imagemId,omitempty"`
+	// TemImagem é calculado na resposta do gestor (formularioDe); nunca lido do corpo do POST/PATCH.
+	TemImagem bool `json:"temImagem,omitempty"`
 }
 
 // TemaFormulario são as cores da página; vazio é o tema padrão do NM.
