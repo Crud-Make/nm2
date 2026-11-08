@@ -1789,3 +1789,63 @@ igual à F1. Enviar sem responder uma pergunta obrigatória de qualquer página 
   arquivo (upload), e tira o rodapé da marca quando `escondeMarca`.
 - Os 5 templates do item 42 (Pedido, Triagem de demanda, Feedback, Solicitação interna, Candidato) nascem como dados
   do front (array de `perguntas`/`config` prontos), sem rota: "Começar de um template" no criar formulário.
+
+## 055-I2 — painéis, contrato e dados fixados (orquestradora, 08/11/2026)
+
+O que a I1 deixou de fora (item 57): os cards de **sprints**, **metas** e **discussão** (dependiam de J, H e de um
+chat — as três já estão na main) e a **tela cheia com edição livre do layout**. **Fica fora desta entrega: o
+relatório agendado por e-mail** — o sistema não manda e-mail e o provedor é decisão do Thiago (AGENTS.md, princípio
+7: peça nova de infra); a rota e a config de agendamento entram quando ele decidir.
+
+### Cards novos (item 56)
+
+- **`sprint`:** `{pastaId, modo: burndown|velocidade}`. `pastaId` tem que ser uma pasta de sprints (`sprints_config`),
+  senão 422. Lê a mesma config e sprints que `GET /v1/clicknm/pastas/{id}/sprints` (055-J) já devolve — sem query
+  nova. `burndown`: uma linha por sprint (`numero`, `nome`, `estado`, `total`, `concluido`, `previsao`).
+  `velocidade`: o número já calculado (`SprintsDaPasta.velocidade`).
+- **`metas`:** `{metaIds}` (1 a 10, escolhidas na tela, como a 055-H não é presa a nó). Meta privada que a pessoa não
+  vê fica de fora da lista (nunca 422 por isso — poderia mudar quem vê o card sem ele saber). Devolve
+  `{id, numero, nome, cor?, progresso, prazo?}` de cada uma, na ordem pedida.
+- **`discussao`:** sem config. Não é um card de leitura pelo `consulta-card` (como o `resumo_ia` já não é) — é uma
+  conversa anexada ao painel, com rotas próprias (abaixo). No máximo um card `discussao` por painel (422 no
+  segundo).
+
+### Tela cheia com edição livre do layout (item 57, padrão proposto)
+
+Não é posicionamento livre em pixels: continua a grade de 4 colunas da I1 (`largura`, 1 a 4, e o "mover" que já
+existe). O que entra:
+- **`altura`** (1 a 3 linhas) em todo card, com o mesmo default de hoje (1) para os já salvos.
+- Uma **tela cheia só de editar** (rota própria, fora do painel normal): a mesma grade, sem os dados dos cards
+  (só título e tipo, para não gastar a consulta de cada um enquanto edita), com adicionar, mover, redimensionar
+  (largura e altura) e tirar — tudo que a I1 já tinha, reunido numa tela sem as distrações da visualização normal.
+
+### Discussão do painel
+
+**Migration `0148_clicknm_discussao_painel.sql`** (dono `tarefa`; `tenant_id` primeiro, FK composta):
+- `visualizacoes_comentarios`: `id`, `visualizacao_id` (FK composta para `visualizacoes`, cascade), `autor_id`
+  (`SET NULL`), `texto` 1–10000, `mencionados uuid[] NOT NULL DEFAULT '{}'`, `editado_em`, `criado_em`; índice
+  `(tenant_id, visualizacao_id, criado_em)`. Sem resposta em thread, sem reação, sem anexo — é a conversa do
+  painel, não a da tarefa (055-B); se precisar de mais, cresce depois.
+
+**Rotas** (`x-papel` atendente para ler e comentar, como o resto do painel; `x-agente: nao`, mesmo motivo da A1):
+- `GET /v1/clicknm/visualizacoes/{id}/comentarios` (até 50, do mais novo para o mais velho, cursor `antesDe`).
+- `POST /v1/clicknm/visualizacoes/{id}/comentarios` (`{texto, mencionados?}`): mencionado que é da equipe abre
+  aviso na Central (013), igual ao comentário da tarefa.
+- `PATCH` e `DELETE /v1/clicknm/comentarios-painel/{id}`: só o autor edita ou apaga.
+
+**Regras de negócio que o back garante** (teste por cenário):
+- Card `sprint` com `pastaId` que não é de sprints, ou de outro tenant, ou de espaço privado sem acesso → 422/404
+  como as outras rotas de nó.
+- Card `metas` nunca dá 422 por meta privada fora de alcance: só sai da lista.
+- Segundo card `discussao` no mesmo painel → 422 `cards[n]`.
+- Comentário: mencionados conferidos contra a equipe do tenant; editar/apagar de outro autor → 404 (mesma regra de
+  "não é seu" da A1); `antesDe` sem repetir comentário já visto.
+- `altura` fora de 1–3 → 422 `cards[n].altura`; card antigo sem `altura` lê como 1.
+
+**Front (I2):**
+- Card de sprint (burndown em linhas, SVG próprio como a 026) e velocidade (número).
+- Card de metas: barra de progresso por meta, com a cor dela.
+- Card de discussão: lista de comentários com `@menção` (como o chat, 041) e o campo de escrever, sem resposta em
+  thread.
+- A tela cheia de editar: rota própria, grade com título/tipo dos cards, redimensionar nos dois eixos, mover,
+  adicionar, tirar; "Sair" volta para o painel com os dados.
