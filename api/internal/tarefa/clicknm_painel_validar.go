@@ -34,7 +34,7 @@ func (c *conferencia) cards(cs []CardPainel) error {
 	if len(cs) > maxCardsPainel {
 		return erroConfig("cards", fmt.Sprintf("Até %d cards", maxCardsPainel))
 	}
-	ids := map[string]bool{}
+	ids, discussao := map[string]bool{}, false
 	for i := range cs {
 		caminho := fmt.Sprintf("cards[%d]", i)
 		if err := c.card(caminho, &cs[i]); err != nil {
@@ -44,6 +44,10 @@ func (c *conferencia) cards(cs []CardPainel) error {
 			return erroConfig(caminho+".id", "Card repetido no painel")
 		}
 		ids[cs[i].ID] = true
+		if cs[i].Tipo == cardDiscussao && discussao {
+			return erroConfig(caminho, "Só uma discussão por painel")
+		}
+		discussao = discussao || cs[i].Tipo == cardDiscussao
 	}
 	return nil
 }
@@ -64,6 +68,12 @@ func (c *conferencia) card(caminho string, k *CardPainel) error {
 	}
 	if k.Largura < 1 || k.Largura > 4 {
 		return erroCard(caminho + ".largura")
+	}
+	if k.Altura == nil {
+		k.Altura = new(1) // card salvo antes da 055-I2
+	}
+	if *k.Altura < 1 || *k.Altura > 3 {
+		return erroCard(caminho + ".altura")
 	}
 	for _, nome := range k.preenchidos() {
 		if !aceitos[nome] {
@@ -106,6 +116,10 @@ func (c *conferencia) configDoCard(caminho string, k *CardPainel) error {
 			return err
 		}
 		return exigir(urlHTTPS(k.URL), caminho+".url")
+	case cardSprint:
+		return c.sprintDoCard(caminho, k)
+	case cardMetas:
+		return metasDoCard(caminho, k)
 	}
 	return nil
 }

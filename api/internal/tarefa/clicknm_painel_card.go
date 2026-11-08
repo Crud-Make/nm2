@@ -14,6 +14,10 @@ const (
 	cardTexto    = "texto"
 	cardLink     = "link"
 	cardResumoIA = "resumo_ia"
+	// Spec 055-I2.
+	cardSprint    = "sprint"
+	cardMetas     = "metas"
+	cardDiscussao = "discussao"
 )
 
 // maxCardsPainel é o limite de cards de um painel (contrato: cards maxItems 24).
@@ -32,6 +36,7 @@ type CardPainel struct {
 	Tipo      string                  `json:"tipo"`
 	Titulo    string                  `json:"titulo"`
 	Largura   int                     `json:"largura"`
+	Altura    *int                    `json:"altura,omitempty"`
 	Filtro    *FiltrosVisualizacao    `json:"filtro,omitempty"`
 	Por       string                  `json:"por,omitempty"`
 	Ordenar   []OrdenacaoVisualizacao `json:"ordenar,omitempty"`
@@ -45,6 +50,9 @@ type CardPainel struct {
 	Texto     string                  `json:"texto,omitempty"`
 	URL       string                  `json:"url,omitempty"`
 	Rotulo    string                  `json:"rotulo,omitempty"`
+	PastaID   string                  `json:"pastaId,omitempty"`
+	Modo      string                  `json:"modo,omitempty"`
+	MetaIDs   []string                `json:"metaIds,omitempty"`
 	TipoCampo string                  `json:"-"`
 	moeda     string
 }
@@ -65,16 +73,39 @@ type SerieCard struct {
 	Pontos []PontoSerie `json:"pontos"`
 }
 
-// DadosCard é o dado de um card (contrato DadosCard); Tipo diz a forma (valor, serie, series ou tarefas).
+// PontoSprintCard é uma sprint do card sprint (contrato PontoSprintCard).
+type PontoSprintCard struct {
+	Numero    int     `json:"numero"`
+	Nome      string  `json:"nome"`
+	Estado    string  `json:"estado"`
+	Total     float64 `json:"total"`
+	Concluido float64 `json:"concluido"`
+	Previsao  float64 `json:"previsao"`
+}
+
+// MetaNoCard é uma meta do card metas (contrato MetaNoCard).
+type MetaNoCard struct {
+	ID        string  `json:"id"`
+	Numero    int32   `json:"numero"`
+	Nome      string  `json:"nome"`
+	Cor       *string `json:"cor,omitempty"`
+	Progresso float64 `json:"progresso"`
+	Prazo     *string `json:"prazo,omitempty"`
+}
+
+// DadosCard é o dado de um card (contrato DadosCard); Tipo diz a forma (valor, serie, series, tarefas, sprint ou metas).
 type DadosCard struct {
-	Tipo    string           `json:"tipo"`
-	Valor   *float64         `json:"valor,omitzero"`
-	Unidade string           `json:"unidade,omitempty"`
-	Moeda   string           `json:"moeda,omitempty"`
-	Total   *int64           `json:"total,omitzero"`
-	Serie   []PontoSerie     `json:"serie,omitzero"`
-	Series  []SerieCard      `json:"series,omitzero"`
-	Tarefas []ItemDaConsulta `json:"tarefas,omitzero"`
+	Tipo       string            `json:"tipo"`
+	Valor      *float64          `json:"valor,omitzero"`
+	Unidade    string            `json:"unidade,omitempty"`
+	Moeda      string            `json:"moeda,omitempty"`
+	Total      *int64            `json:"total,omitzero"`
+	Serie      []PontoSerie      `json:"serie,omitzero"`
+	Series     []SerieCard       `json:"series,omitzero"`
+	Tarefas    []ItemDaConsulta  `json:"tarefas,omitzero"`
+	Sprints    []PontoSprintCard `json:"sprints,omitzero"`
+	Velocidade *float64          `json:"velocidade,omitzero"`
+	Metas      []MetaNoCard      `json:"metas,omitzero"`
 }
 
 // Formas do dado do card.
@@ -83,24 +114,29 @@ const (
 	dadoSerie   = "serie"
 	dadoSeries  = "series"
 	dadoTarefas = "tarefas"
+	dadoSprint  = "sprint"
+	dadoMetas   = "metas"
 )
 
-// consulta diz se o card busca dado na consulta-card (texto, link e resumo_ia não).
+// consulta diz se o card busca dado na consulta-card (texto, link, resumo_ia e discussao não).
 func (c CardPainel) consulta() bool {
-	return c.Tipo != cardTexto && c.Tipo != cardLink && c.Tipo != cardResumoIA
+	return c.Tipo != cardTexto && c.Tipo != cardLink && c.Tipo != cardResumoIA && c.Tipo != cardDiscussao
 }
 
-// camposDoTipo são os campos além de id, tipo, titulo, largura que cada tipo aceita; o resto é 422.
+// camposDoTipo são os campos além de id, tipo, titulo, largura e altura que cada tipo aceita; o resto é 422.
 var camposDoTipo = map[string]map[string]bool{
-	cardContador: conjunto("filtro"),
-	cardCarga:    conjunto("filtro", "por"),
-	cardLista:    conjunto("filtro", "ordenar", "limite"),
-	cardCalculo:  conjunto("filtro", "operacao", "campo", "campoId"),
-	cardGrafico:  conjunto("filtro", "forma", "por", "tempo"),
-	cardTempo:    conjunto("filtro", "por", "periodo"),
-	cardTexto:    conjunto("texto"),
-	cardLink:     conjunto("url", "rotulo"),
-	cardResumoIA: conjunto(),
+	cardContador:  conjunto("filtro"),
+	cardCarga:     conjunto("filtro", "por"),
+	cardLista:     conjunto("filtro", "ordenar", "limite"),
+	cardCalculo:   conjunto("filtro", "operacao", "campo", "campoId"),
+	cardGrafico:   conjunto("filtro", "forma", "por", "tempo"),
+	cardTempo:     conjunto("filtro", "por", "periodo"),
+	cardTexto:     conjunto("texto"),
+	cardLink:      conjunto("url", "rotulo"),
+	cardResumoIA:  conjunto(),
+	cardSprint:    conjunto("pastaId", "modo"),
+	cardMetas:     conjunto("metaIds"),
+	cardDiscussao: conjunto(),
 }
 
 // preenchidos são os campos opcionais que o card traz, pelo nome do JSON.
@@ -124,5 +160,8 @@ func (c CardPainel) preenchidos() []string {
 	add("texto", c.Texto != "")
 	add("url", c.URL != "")
 	add("rotulo", c.Rotulo != "")
+	add("pastaId", c.PastaID != "")
+	add("modo", c.Modo != "")
+	add("metaIds", c.MetaIDs != nil)
 	return out
 }

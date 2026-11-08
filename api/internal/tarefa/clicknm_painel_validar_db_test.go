@@ -130,7 +130,7 @@ func TestCardsValidadosAoSalvar(t *testing.T) {
 	casos := map[string]string{
 		"cards":                                 strings.Join(muitos, ","),
 		"cards[1].id":                           card(`,"tipo":"contador"`) + "," + card(`,"tipo":"contador"`),
-		"cards[0].tipo":                         card(`,"tipo":"sprint"`),
+		"cards[0].tipo":                         card(`,"tipo":"relatorio"`),
 		"cards[0].largura":                      strings.Replace(card(`,"tipo":"contador"`), `"largura":1`, `"largura":5`, 1),
 		"cards[0].titulo":                       strings.Replace(card(`,"tipo":"contador"`), `"Card"`, `"`+strings.Repeat("a", 81)+`"`, 1),
 		"cards[0].por":                          card(`,"tipo":"contador","por":"status"`),

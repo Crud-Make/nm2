@@ -2628,6 +2628,31 @@ func (q *Queries) ChecklistsDaTarefa(ctx context.Context, arg ChecklistsDaTarefa
 	return items, nil
 }
 
+const comentarioPainelDoAutor = `-- name: ComentarioPainelDoAutor :one
+SELECT visualizacao_id, mencionados FROM visualizacoes_comentarios
+WHERE tenant_id = $1 AND id = $2 AND autor_id = $3
+`
+
+type ComentarioPainelDoAutorParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	AutorID  pgtype.UUID
+}
+
+type ComentarioPainelDoAutorRow struct {
+	VisualizacaoID pgtype.UUID
+	Mencionados    []pgtype.UUID
+}
+
+// O comentário do autor, antes do corpo do PATCH (404 de quem não é o autor) e para refazer o aviso de menção ao
+// apagar. Sem linha: não existe, é de outro tenant ou de outro autor (404).
+func (q *Queries) ComentarioPainelDoAutor(ctx context.Context, arg ComentarioPainelDoAutorParams) (ComentarioPainelDoAutorRow, error) {
+	row := q.db.QueryRow(ctx, comentarioPainelDoAutor, arg.TenantID, arg.ID, arg.AutorID)
+	var i ComentarioPainelDoAutorRow
+	err := row.Scan(&i.VisualizacaoID, &i.Mencionados)
+	return i, err
+}
+
 const comentarioPainelPorChave = `-- name: ComentarioPainelPorChave :one
 SELECT c.id, c.visualizacao_id, c.autor_id, a.nome AS autor_nome, c.texto, c.mencionados, c.editado_em, c.criado_em
 FROM visualizacoes_comentarios c

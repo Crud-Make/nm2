@@ -1778,6 +1778,12 @@ SELECT e.id, e.visualizacao_id, e.autor_id, a.nome AS autor_nome, e.texto, e.men
 FROM editado e
 LEFT JOIN usuarios a ON a.tenant_id = e.tenant_id AND a.id = e.autor_id;
 
+-- name: ComentarioPainelDoAutor :one
+-- O comentário do autor, antes do corpo do PATCH (404 de quem não é o autor) e para refazer o aviso de menção ao
+-- apagar. Sem linha: não existe, é de outro tenant ou de outro autor (404).
+SELECT visualizacao_id, mencionados FROM visualizacoes_comentarios
+WHERE tenant_id = @tenant_id AND id = @id AND autor_id = @autor_id;
+
 -- name: ApagarComentarioPainel :execrows
 -- 0: não existe, é de outro tenant ou de outro autor (404).
 DELETE FROM visualizacoes_comentarios WHERE tenant_id = @tenant_id AND id = @id AND autor_id = @autor_id;
