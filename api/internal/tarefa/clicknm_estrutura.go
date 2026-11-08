@@ -58,13 +58,11 @@ func capturarEstrutura(ctx context.Context, q *db.Queries, tenant pgtype.UUID, n
 	if err := c.lerCampos(ctx, n, pastas, listas); err != nil {
 		return estruturaNo{}, err
 	}
-	raiz, err := c.no(ctx, n.tipo, n.id, n.nome, n.cor, n.statusProprios)
-	if err != nil {
-		return raiz, err
+	if err := c.lerStatusEFuncoes(ctx, n, pastas, listas); err != nil {
+		return estruturaNo{}, err
 	}
-	if err := c.encaixar(ctx, &raiz, n, pastas, listas); err != nil {
-		return raiz, err
-	}
+	raiz := c.no(n.tipo, n.id, n.nome, n.cor, n.statusProprios)
+	c.encaixar(&raiz, n, pastas, listas)
 	if n.tipo == noEspaco {
 		if err := dadosDoEspaco(ctx, q, tenant, n.id, &raiz); err != nil {
 			return raiz, err

@@ -19,6 +19,7 @@ import (
 const (
 	tituloEspacoPadraoApagar = "O espaço padrão não pode ser apagado"
 	tituloEntradaApagar      = "A lista Entrada não pode ser apagada"
+	tituloPastaComEntrada    = "A pasta tem a lista Entrada; mova-a antes de apagar a pasta"
 	tituloNoComConteudo      = "O item tem conteúdo; confirme para apagar tudo junto"
 )
 
@@ -44,6 +45,15 @@ func ApagarNo(ctx context.Context, b Transacional, quem sessao.Identidade, tipo 
 			return regra422(tituloEspacoPadraoApagar)
 		case n.entrada:
 			return regra422(tituloEntradaApagar)
+		}
+		if n.tipo == noPasta {
+			tem, err := q.PastaTemEntrada(ctx, db.PastaTemEntradaParams{TenantID: quem.TenantID, PastaID: n.id})
+			if err != nil {
+				return fmt.Errorf("pasta tem entrada: %w", err)
+			}
+			if tem {
+				return regra422(tituloPastaComEntrada)
+			}
 		}
 		apagou, err := gravarApagado(ctx, q, quem.TenantID, n, confirmar)
 		if err != nil {

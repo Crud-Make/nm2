@@ -511,6 +511,13 @@ FROM status_tarefa
 WHERE tenant_id = @tenant_id AND dono = @dono
 ORDER BY ordem, id;
 
+-- name: StatusDosDonos :many
+-- Os status próprios de vários donos numa consulta (055-A2: capturarEstrutura, sem query dentro de for).
+SELECT dono, id, nome, cor, grupo, ordem, limite_andamento
+FROM status_tarefa
+WHERE tenant_id = @tenant_id AND dono = ANY(@donos::uuid[])
+ORDER BY dono, ordem, id;
+
 -- name: StatusEmVigorDaLista :many
 SELECT s.id, s.nome, s.cor, s.grupo, s.ordem, s.limite_andamento
 FROM listas l
@@ -1344,6 +1351,17 @@ VALUES (@tenant_id, @nome, @tipo, @config, sqlc.narg(descricao), @obrigatorio, s
         sqlc.narg(pasta_id), sqlc.narg(lista_id), sqlc.narg(ordem), sqlc.narg(criado_por), sqlc.narg(chave))
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING *;
+
+-- name: CriarCamposEmLote :many
+-- Copia vários campos próprios de um nó de uma vez (055-A2: duplicar e aplicar template, sem query dentro de for).
+-- Sem Idempotency-Key: duplicar e template não repetem por chave.
+INSERT INTO campos (tenant_id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, criado_por)
+SELECT @tenant_id, c.nome, c.tipo, c.config, nullif(c.descricao, ''), c.obrigatorio, sqlc.narg(espaco_id),
+       sqlc.narg(pasta_id), sqlc.narg(lista_id), nullif(c.ordem, ''), sqlc.narg(criado_por)
+FROM (SELECT unnest(@nomes::text[]) AS nome, unnest(@tipos::text[]) AS tipo, unnest(@configs::jsonb[]) AS config,
+             unnest(@descricoes::text[]) AS descricao, unnest(@obrigatorios::boolean[]) AS obrigatorio,
+             unnest(@ordens::text[]) AS ordem) AS c
+RETURNING id;
 
 -- name: CampoPorChave :one
 SELECT * FROM campos WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave;
@@ -2428,10 +2446,15 @@ RETURNING *;
 
 -- name: FormularioPublicadoPorToken :one
 -- Exceção ao filtro de tenant: a rota pública só tem o token, e o tenant sai daqui para as queries seguintes. Só o
--- publicado e não apagado; os outros são iguais a token inexistente (404). Não devolve o token nem quem criou.
-SELECT tenant_id, id, lista_id, nome, descricao, perguntas, config
-FROM formularios
-WHERE token = @token AND publicado_em IS NOT NULL AND apagado_em IS NULL;
+-- publicado e não apagado, de uma lista (e pasta/espaço) que também não está na lixeira (055-A2); os outros são
+-- iguais a token inexistente (404). Não devolve o token nem quem criou.
+SELECT f.tenant_id, f.id, f.lista_id, f.nome, f.descricao, f.perguntas, f.config
+FROM formularios f
+JOIN listas l ON l.tenant_id = f.tenant_id AND l.id = f.lista_id
+LEFT JOIN pastas p ON p.tenant_id = l.tenant_id AND p.id = l.pasta_id
+JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE f.token = @token AND f.publicado_em IS NOT NULL AND f.apagado_em IS NULL
+  AND l.apagado_em IS NULL AND p.apagado_em IS NULL AND e.apagado_em IS NULL;
 
 -- name: CriarEnvioFormulario :one
 -- Na transação da tarefa criada pelo envio. Formulário ou tarefa de outro tenant: 23503.
@@ -3017,6 +3040,14 @@ FROM funcoes_ligadas
 WHERE tenant_id = @tenant_id
   AND (espaco_id = sqlc.narg(espaco_id) OR pasta_id = sqlc.narg(pasta_id) OR lista_id = sqlc.narg(lista_id));
 
+-- name: FuncoesLigadasDosDonosEmLote :many
+-- As funções próprias de vários donos numa consulta (055-A2: capturarEstrutura, sem query dentro de for); mesma
+-- forma da CamposDosDonos.
+SELECT espaco_id, pasta_id, lista_id, chave, ligada
+FROM funcoes_ligadas
+WHERE tenant_id = @tenant_id
+  AND (espaco_id = ANY(@espaco_ids::uuid[]) OR pasta_id = ANY(@pasta_ids::uuid[]) OR lista_id = ANY(@lista_ids::uuid[]));
+
 -- name: GravarFuncoesDoDono :exec
 -- Um dono só (os outros dois nulos; dois ou nenhum = 23514); grava cada chave dada (chaves e ligadas, mesmo índice).
 -- A linha que já existe troca o valor. Nó de outro tenant falha na FK composta (23503); chave fora do catálogo, 23514.
@@ -3099,10 +3130,18 @@ WITH no AS (
 )
 SELECT apagado_em FROM no;
 
+-- name: PastaTemEntrada :one
+-- Antes de apagar: a pasta não pode conter a lista Entrada movida para dentro dela (055-A1 deixa mover; 055-A2 não
+-- deixa apagar essa pasta enquanto ela estiver lá — mesma regra do espaço padrão).
+SELECT EXISTS (SELECT 1 FROM listas l
+               WHERE l.tenant_id = @tenant_id AND l.pasta_id = @pasta_id AND l.entrada AND l.apagado_em IS NULL)::bool;
+
 -- name: ApagarPasta :one
 WITH no AS (
     UPDATE pastas p SET apagado_em = now(), atualizado_em = now()
     WHERE p.tenant_id = @tenant_id AND p.id = @id AND p.apagado_em IS NULL
+      AND NOT EXISTS (SELECT 1 FROM listas le
+                      WHERE le.tenant_id = p.tenant_id AND le.pasta_id = p.id AND le.entrada AND le.apagado_em IS NULL)
       AND (@confirmar::boolean
            OR NOT EXISTS (SELECT 1 FROM listas l
                           WHERE l.tenant_id = p.tenant_id AND l.pasta_id = p.id AND l.apagado_em IS NULL))

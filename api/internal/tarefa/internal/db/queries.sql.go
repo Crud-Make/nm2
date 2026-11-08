@@ -738,6 +738,8 @@ const apagarPasta = `-- name: ApagarPasta :one
 WITH no AS (
     UPDATE pastas p SET apagado_em = now(), atualizado_em = now()
     WHERE p.tenant_id = $1 AND p.id = $2 AND p.apagado_em IS NULL
+      AND NOT EXISTS (SELECT 1 FROM listas le
+                      WHERE le.tenant_id = p.tenant_id AND le.pasta_id = p.id AND le.entrada AND le.apagado_em IS NULL)
       AND ($3::boolean
            OR NOT EXISTS (SELECT 1 FROM listas l
                           WHERE l.tenant_id = p.tenant_id AND l.pasta_id = p.id AND l.apagado_em IS NULL))
@@ -3252,6 +3254,64 @@ func (q *Queries) CriarCampo(ctx context.Context, arg CriarCampoParams) (Campo, 
 		&i.AtualizadoEm,
 	)
 	return i, err
+}
+
+const criarCamposEmLote = `-- name: CriarCamposEmLote :many
+INSERT INTO campos (tenant_id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, criado_por)
+SELECT $1, c.nome, c.tipo, c.config, nullif(c.descricao, ''), c.obrigatorio, $2,
+       $3, $4, nullif(c.ordem, ''), $5
+FROM (SELECT unnest($6::text[]) AS nome, unnest($7::text[]) AS tipo, unnest($8::jsonb[]) AS config,
+             unnest($9::text[]) AS descricao, unnest($10::boolean[]) AS obrigatorio,
+             unnest($11::text[]) AS ordem) AS c
+RETURNING id
+`
+
+type CriarCamposEmLoteParams struct {
+	TenantID     pgtype.UUID
+	EspacoID     pgtype.UUID
+	PastaID      pgtype.UUID
+	ListaID      pgtype.UUID
+	CriadoPor    pgtype.UUID
+	Nomes        []string
+	Tipos        []string
+	Configs      [][]byte
+	Descricoes   []string
+	Obrigatorios []bool
+	Ordens       []string
+}
+
+// Copia vários campos próprios de um nó de uma vez (055-A2: duplicar e aplicar template, sem query dentro de for).
+// Sem Idempotency-Key: duplicar e template não repetem por chave.
+func (q *Queries) CriarCamposEmLote(ctx context.Context, arg CriarCamposEmLoteParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, criarCamposEmLote,
+		arg.TenantID,
+		arg.EspacoID,
+		arg.PastaID,
+		arg.ListaID,
+		arg.CriadoPor,
+		arg.Nomes,
+		arg.Tipos,
+		arg.Configs,
+		arg.Descricoes,
+		arg.Obrigatorios,
+		arg.Ordens,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const criarChecklist = `-- name: CriarChecklist :one
@@ -5779,9 +5839,13 @@ func (q *Queries) FormularioPorChave(ctx context.Context, arg FormularioPorChave
 }
 
 const formularioPublicadoPorToken = `-- name: FormularioPublicadoPorToken :one
-SELECT tenant_id, id, lista_id, nome, descricao, perguntas, config
-FROM formularios
-WHERE token = $1 AND publicado_em IS NOT NULL AND apagado_em IS NULL
+SELECT f.tenant_id, f.id, f.lista_id, f.nome, f.descricao, f.perguntas, f.config
+FROM formularios f
+JOIN listas l ON l.tenant_id = f.tenant_id AND l.id = f.lista_id
+LEFT JOIN pastas p ON p.tenant_id = l.tenant_id AND p.id = l.pasta_id
+JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE f.token = $1 AND f.publicado_em IS NOT NULL AND f.apagado_em IS NULL
+  AND l.apagado_em IS NULL AND p.apagado_em IS NULL AND e.apagado_em IS NULL
 `
 
 type FormularioPublicadoPorTokenRow struct {
@@ -5795,7 +5859,8 @@ type FormularioPublicadoPorTokenRow struct {
 }
 
 // Exceção ao filtro de tenant: a rota pública só tem o token, e o tenant sai daqui para as queries seguintes. Só o
-// publicado e não apagado; os outros são iguais a token inexistente (404). Não devolve o token nem quem criou.
+// publicado e não apagado, de uma lista (e pasta/espaço) que também não está na lixeira (055-A2); os outros são
+// iguais a token inexistente (404). Não devolve o token nem quem criou.
 func (q *Queries) FormularioPublicadoPorToken(ctx context.Context, token string) (FormularioPublicadoPorTokenRow, error) {
 	row := q.db.QueryRow(ctx, formularioPublicadoPorToken, token)
 	var i FormularioPublicadoPorTokenRow
@@ -5851,6 +5916,61 @@ func (q *Queries) FuncoesLigadasDosDonos(ctx context.Context, arg FuncoesLigadas
 	var items []FuncoesLigadasDosDonosRow
 	for rows.Next() {
 		var i FuncoesLigadasDosDonosRow
+		if err := rows.Scan(
+			&i.EspacoID,
+			&i.PastaID,
+			&i.ListaID,
+			&i.Chave,
+			&i.Ligada,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const funcoesLigadasDosDonosEmLote = `-- name: FuncoesLigadasDosDonosEmLote :many
+SELECT espaco_id, pasta_id, lista_id, chave, ligada
+FROM funcoes_ligadas
+WHERE tenant_id = $1
+  AND (espaco_id = ANY($2::uuid[]) OR pasta_id = ANY($3::uuid[]) OR lista_id = ANY($4::uuid[]))
+`
+
+type FuncoesLigadasDosDonosEmLoteParams struct {
+	TenantID  pgtype.UUID
+	EspacoIds []pgtype.UUID
+	PastaIds  []pgtype.UUID
+	ListaIds  []pgtype.UUID
+}
+
+type FuncoesLigadasDosDonosEmLoteRow struct {
+	EspacoID pgtype.UUID
+	PastaID  pgtype.UUID
+	ListaID  pgtype.UUID
+	Chave    string
+	Ligada   bool
+}
+
+// As funções próprias de vários donos numa consulta (055-A2: capturarEstrutura, sem query dentro de for); mesma
+// forma da CamposDosDonos.
+func (q *Queries) FuncoesLigadasDosDonosEmLote(ctx context.Context, arg FuncoesLigadasDosDonosEmLoteParams) ([]FuncoesLigadasDosDonosEmLoteRow, error) {
+	rows, err := q.db.Query(ctx, funcoesLigadasDosDonosEmLote,
+		arg.TenantID,
+		arg.EspacoIds,
+		arg.PastaIds,
+		arg.ListaIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FuncoesLigadasDosDonosEmLoteRow
+	for rows.Next() {
+		var i FuncoesLigadasDosDonosEmLoteRow
 		if err := rows.Scan(
 			&i.EspacoID,
 			&i.PastaID,
@@ -9542,6 +9662,25 @@ func (q *Queries) PastaPorChave(ctx context.Context, arg PastaPorChaveParams) (P
 	return i, err
 }
 
+const pastaTemEntrada = `-- name: PastaTemEntrada :one
+SELECT EXISTS (SELECT 1 FROM listas l
+               WHERE l.tenant_id = $1 AND l.pasta_id = $2 AND l.entrada AND l.apagado_em IS NULL)::bool
+`
+
+type PastaTemEntradaParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+// Antes de apagar: a pasta não pode conter a lista Entrada movida para dentro dela (055-A1 deixa mover; 055-A2 não
+// deixa apagar essa pasta enquanto ela estiver lá — mesma regra do espaço padrão).
+func (q *Queries) PastaTemEntrada(ctx context.Context, arg PastaTemEntradaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, pastaTemEntrada, arg.TenantID, arg.PastaID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const primeiroStatusDoGrupo = `-- name: PrimeiroStatusDoGrupo :one
 SELECT s.id
 FROM listas l
@@ -10657,6 +10796,57 @@ func (q *Queries) StatusDoDono(ctx context.Context, arg StatusDoDonoParams) ([]S
 	for rows.Next() {
 		var i StatusDoDonoRow
 		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Cor,
+			&i.Grupo,
+			&i.Ordem,
+			&i.LimiteAndamento,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const statusDosDonos = `-- name: StatusDosDonos :many
+SELECT dono, id, nome, cor, grupo, ordem, limite_andamento
+FROM status_tarefa
+WHERE tenant_id = $1 AND dono = ANY($2::uuid[])
+ORDER BY dono, ordem, id
+`
+
+type StatusDosDonosParams struct {
+	TenantID pgtype.UUID
+	Donos    []pgtype.UUID
+}
+
+type StatusDosDonosRow struct {
+	Dono            pgtype.UUID
+	ID              pgtype.UUID
+	Nome            string
+	Cor             string
+	Grupo           string
+	Ordem           int32
+	LimiteAndamento pgtype.Int4
+}
+
+// Os status próprios de vários donos numa consulta (055-A2: capturarEstrutura, sem query dentro de for).
+func (q *Queries) StatusDosDonos(ctx context.Context, arg StatusDosDonosParams) ([]StatusDosDonosRow, error) {
+	rows, err := q.db.Query(ctx, statusDosDonos, arg.TenantID, arg.Donos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StatusDosDonosRow
+	for rows.Next() {
+		var i StatusDosDonosRow
+		if err := rows.Scan(
+			&i.Dono,
 			&i.ID,
 			&i.Nome,
 			&i.Cor,

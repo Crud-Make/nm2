@@ -17,12 +17,16 @@ func (a aplicacao) conteudo(ctx context.Context, tipo string, id, espaco pgtype.
 		return err
 	}
 	t := a.quem.TenantID
-	for _, c := range e.Campos {
-		p := db.CriarCampoParams{TenantID: t, Nome: c.Nome, Tipo: c.Tipo, Config: c.Config, Descricao: textoOuNulo(c.Descricao),
-			Obrigatorio: c.Obrigatorio, Ordem: textoOuNulo(c.Ordem), CriadoPor: a.quem.UsuarioID}
+	if len(e.Campos) > 0 {
+		p := db.CriarCamposEmLoteParams{TenantID: t, CriadoPor: a.quem.UsuarioID}
 		colunaDoDono(tipo, id, &p.EspacoID, &p.PastaID, &p.ListaID)
-		if _, err := a.q.CriarCampo(ctx, p); err != nil {
-			return fmt.Errorf("copiar campo: %w", err)
+		for _, c := range e.Campos {
+			p.Nomes, p.Tipos = append(p.Nomes, c.Nome), append(p.Tipos, c.Tipo)
+			p.Configs, p.Descricoes = append(p.Configs, []byte(c.Config)), append(p.Descricoes, c.Descricao)
+			p.Obrigatorios, p.Ordens = append(p.Obrigatorios, c.Obrigatorio), append(p.Ordens, c.Ordem)
+		}
+		if _, err := a.q.CriarCamposEmLote(ctx, p); err != nil {
+			return fmt.Errorf("copiar campos: %w", err)
 		}
 	}
 	f := db.GravarFuncoesDoDonoParams{TenantID: t}

@@ -32,6 +32,9 @@ func reagendarDependentes(ctx context.Context, tx pgx.Tx, antes, depois db.Taref
 	if err != nil {
 		return fmt.Errorf("dependentes: %w", err)
 	}
+	// Uma tarefa por vez, de propósito: cada dependente trava a própria linha e grava sua linha de histórico e
+	// evento, o que um UPDATE em lote não faz. O volume é as dependências de uma tarefa (poucas), não a árvore
+	// inteira, por isso o loop fica.
 	for _, d := range deps {
 		if d.Prazo.Valid {
 			if err := reagendar(ctx, tx, depois.TenantID, d.ID, n); err != nil {
