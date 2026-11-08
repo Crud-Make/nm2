@@ -3193,7 +3193,7 @@ components:
           pattern: "^(nome|descricao|prazo|prioridade|campo:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
           description: "para onde vai a resposta na tarefa; campo:<campoId> = campo personalizado da lista, de tipo compatível (422); ausente = só na descrição (em arquivo e assinatura, ausente = só o anexo). Só uma pergunta vai para nome, e ela é obrigatória (422)"
         mostrarSe: { $ref: "#/components/schemas/MostrarSeFormulario" }
-        pagina: { type: integer, minimum: 0, maximum: 9, default: 0, description: "spec 055-F2: página do formulário; ausente = 0" }
+        pagina: { type: integer, minimum: 0, maximum: 9, description: "spec 055-F2: página do formulário; ausente = 0" }
         varias: { type: boolean, description: "spec 055-F2: só no tipo pessoas — várias pessoas na resposta ou uma só" }
     ConfigFormulario:
       type: object
