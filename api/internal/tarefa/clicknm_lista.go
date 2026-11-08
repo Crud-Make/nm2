@@ -24,6 +24,8 @@ type corpoLista struct {
 	Nome     *string         `json:"nome"`
 	Cor      *string         `json:"cor"`
 	Posicao  *Posicao        `json:"posicao"`
+	// ModeloEstruturaID aplica o template de estrutura (spec 055-A2); só no POST.
+	ModeloEstruturaID *string `json:"modeloEstruturaId"`
 	// Chave é a Idempotency-Key do POST (nula = sem repetição protegida).
 	Chave pgtype.UUID `json:"-"`
 }
@@ -59,6 +61,14 @@ func pastaDoEspaco(ctx context.Context, q *db.Queries, quem sessao.Identidade, e
 // CriarLista cria a lista no fim do espaço ou da pasta; ela herda os status. A mesma chave devolve a já criada sem
 // avisar de novo.
 func CriarLista(ctx context.Context, b Transacional, quem sessao.Identidade, espaco, pasta pgtype.UUID, c corpoLista) (ListaClickNM, error) {
+	if c.ModeloEstruturaID != nil {
+		_, id, err := criarDoModelo(ctx, b, quem, novoDoModelo{tipo: noLista, espaco: espaco, pasta: pasta,
+			modelo: *c.ModeloEstruturaID, nome: *c.Nome, cor: c.Cor, chave: c.Chave})
+		if err != nil {
+			return ListaClickNM{}, err
+		}
+		return listaUnica(ctx, db.New(b), quem, espaco, id)
+	}
 	var id pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)

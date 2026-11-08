@@ -18,9 +18,15 @@ const avisoSubtarefasAbertas = "subtarefas_abertas"
 // subtarefas abertas, mais o que o aoFecharTarefa devolve (dependência, recorrência e desbloqueio).
 func aoFechar(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tarefa pgtype.UUID) ([]string, error) {
 	avisos := []string{}
-	aberta, err := db.New(tx).TemSubtarefaAberta(ctx, db.TemSubtarefaAbertaParams{TenantID: quem.TenantID, ID: tarefa})
+	q := db.New(tx)
+	aberta, err := q.TemSubtarefaAberta(ctx, db.TemSubtarefaAbertaParams{TenantID: quem.TenantID, ID: tarefa})
 	if err != nil {
 		return nil, fmt.Errorf("subtarefa aberta: %w", err)
+	}
+	if aberta { // a função aviso_incompleta desligada na lista da tarefa cala o aviso (spec 055-A2)
+		if aberta, err = funcaoNaTarefa(ctx, q, quem.TenantID, tarefa, funcaoAvisoIncompleta); err != nil {
+			return nil, err
+		}
 	}
 	if aberta {
 		avisos = append(avisos, avisoSubtarefasAbertas)

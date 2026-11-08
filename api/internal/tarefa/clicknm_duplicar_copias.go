@@ -91,8 +91,9 @@ func copiarChecklists(ctx context.Context, tx pgx.Tx, tenant, de, para pgtype.UU
 	return nil
 }
 
-// copiarSubtarefas copia as filhas diretas de uma tarefa para debaixo de outra, cada uma com os checklists dela.
-func copiarSubtarefas(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, de, para pgtype.UUID) error {
+// copiarSubtarefas copia as filhas diretas de uma tarefa para debaixo de outra, cada uma com os checklists dela; lista
+// válida leva as cópias para ela (o duplicar de lista da 055-A2), nula as deixa na lista de cada filha.
+func copiarSubtarefas(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, de, para, lista pgtype.UUID) error {
 	filhas, err := db.New(tx).SubtarefasDiretas(ctx, db.SubtarefasDiretasParams{TenantID: quem.TenantID, TarefaPaiID: de})
 	if err != nil {
 		return fmt.Errorf("subtarefas diretas: %w", err)
@@ -101,6 +102,9 @@ func copiarSubtarefas(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, de
 		t, err := travarLinha(ctx, tx, quem.TenantID, f.ID)
 		if err != nil {
 			return err
+		}
+		if lista.Valid {
+			t.ListaID = lista
 		}
 		id, _, err := copiarTarefa(ctx, tx, quem, t, t.Descricao, para, "")
 		if err != nil {

@@ -315,32 +315,38 @@ WHERE t.tenant_id = @tenant_id AND t.lista_id IS NULL
   AND v.grupo = CASE t.status WHEN 'pendente' THEN 'nao_iniciado' WHEN 'em_andamento' THEN 'ativo' ELSE 'fechado' END;
 
 -- name: ListarEspacosVisiveis :many
--- Espaço privado só para membros ou quem vê todos (admin e gestor, decidido no Go).
-SELECT e.id, e.nome, e.cor, e.icone, e.privado, e.padrao, e.ordem,
+-- Espaço privado só para membros ou quem vê todos (admin e gestor, decidido no Go). O da lixeira nunca vem; o
+-- arquivado só com incluir_arquivados (spec 055-A2).
+SELECT e.id, e.nome, e.cor, e.icone, e.privado, e.padrao, e.ordem, e.arquivado_em,
        coalesce((SELECT array_agg(m.usuario_id ORDER BY m.usuario_id) FROM espacos_membros m
                  WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id), '{}')::uuid[] AS membros
 FROM espacos e
-WHERE e.tenant_id = @tenant_id
+WHERE e.tenant_id = @tenant_id AND e.apagado_em IS NULL AND (e.arquivado_em IS NULL OR @incluir_arquivados::boolean)
   AND (NOT e.privado OR @ve_todos::boolean
        OR EXISTS (SELECT 1 FROM espacos_membros m
                   WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = @usuario_id))
 ORDER BY e.ordem, e.id;
 
 -- name: ListarPastasDosEspacos :many
-SELECT id, espaco_id, nome, cor, ordem, status_proprios
+-- Sem as da lixeira; as arquivadas só com incluir_arquivados (spec 055-A2).
+SELECT id, espaco_id, nome, cor, ordem, status_proprios, arquivado_em
 FROM pastas
-WHERE tenant_id = @tenant_id AND espaco_id = ANY(@espaco_ids::uuid[])
+WHERE tenant_id = @tenant_id AND espaco_id = ANY(@espaco_ids::uuid[]) AND apagado_em IS NULL
+  AND (arquivado_em IS NULL OR @incluir_arquivados::boolean)
 ORDER BY espaco_id, ordem, id;
 
 -- name: ListarListasDosEspacos :many
--- abertas: tarefas não concluídas da lista.
+-- abertas: tarefas não concluídas da lista. Sem as da lixeira; as arquivadas só com incluir_arquivados (055-A2); a
+-- lista de pasta que ficou de fora o Go não encaixa.
 SELECT l.id, l.espaco_id, l.pasta_id, l.nome, l.cor, l.ordem, l.status_proprios, l.entrada,
-       coalesce(a.abertas, 0)::bigint AS abertas, l.sprint_numero, l.sprint_inicio, l.sprint_fim, l.sprint_estado
+       coalesce(a.abertas, 0)::bigint AS abertas, l.sprint_numero, l.sprint_inicio, l.sprint_fim, l.sprint_estado,
+       l.arquivado_em
 FROM listas l
 LEFT JOIN (SELECT t.lista_id, count(*) AS abertas FROM tarefas t
            WHERE t.tenant_id = @tenant_id AND t.status <> 'concluida' AND t.lista_id IS NOT NULL
            GROUP BY t.lista_id) a ON a.lista_id = l.id
-WHERE l.tenant_id = @tenant_id AND l.espaco_id = ANY(@espaco_ids::uuid[])
+WHERE l.tenant_id = @tenant_id AND l.espaco_id = ANY(@espaco_ids::uuid[]) AND l.apagado_em IS NULL
+  AND (l.arquivado_em IS NULL OR @incluir_arquivados::boolean)
 ORDER BY l.espaco_id, l.pasta_id NULLS FIRST, l.ordem, l.id;
 
 -- name: BuscarEspaco :one
@@ -1379,7 +1385,8 @@ RETURNING *;
 
 -- name: ListarCampos :many
 -- O gerenciador central: os fora da lixeira (apagados = false) ou os da lixeira (true), com onde cada um é usado: o
--- dono (os três nulos = escritório; dono_nome vazio), as listas a que foi acrescentado e as tarefas com valor.
+-- dono (os três nulos = escritório; dono_nome vazio), as listas a que foi acrescentado e as tarefas com valor. Fora da
+-- lixeira, sem os de nó apagado ou arquivado (055-A2).
 SELECT c.id, c.nome, c.tipo, c.config, c.descricao, c.obrigatorio, c.espaco_id, c.pasta_id, c.lista_id,
        coalesce(e.nome, p.nome, l.nome, '')::text AS dono_nome, c.ordem, c.apagado_em, c.criado_em, c.atualizado_em,
        (SELECT count(*) FROM campos_listas cl WHERE cl.tenant_id = c.tenant_id AND cl.campo_id = c.id) AS listas,
@@ -1389,11 +1396,14 @@ LEFT JOIN espacos e ON e.tenant_id = c.tenant_id AND e.id = c.espaco_id
 LEFT JOIN pastas p ON p.tenant_id = c.tenant_id AND p.id = c.pasta_id
 LEFT JOIN listas l ON l.tenant_id = c.tenant_id AND l.id = c.lista_id
 WHERE c.tenant_id = @tenant_id AND (c.apagado_em IS NOT NULL) = @apagados::boolean
+  AND (@apagados::boolean OR (e.apagado_em IS NULL AND p.apagado_em IS NULL AND l.apagado_em IS NULL
+                              AND e.arquivado_em IS NULL AND p.arquivado_em IS NULL AND l.arquivado_em IS NULL))
 ORDER BY lower(c.nome), c.id
 LIMIT 1000;
 
 -- name: CamposEmVigorDaLista :many
--- Os do espaço, da pasta e da própria lista, mais os acrescentados (campos_listas), sem os da lixeira. Um campo herdado
+-- Os do espaço, da pasta e da própria lista, mais os acrescentados (campos_listas), sem os da lixeira nem os de nó na
+-- lixeira; o acrescentado de nó arquivado também sai (055-A2; o da própria linhagem fica: a lista segue usável). Um campo herdado
 -- que também foi acrescentado vem uma vez, com a origem herdada (tirá-lo da lista é 422). Ordem: espaço, pasta, lista,
 -- acrescentados; dentro de cada um, a ordem do campo (ou a da lista, no acrescentado) e a criação.
 WITH no AS (
@@ -1414,7 +1424,11 @@ SELECT c.id, c.nome, c.tipo, c.config, c.descricao, c.obrigatorio, c.espaco_id, 
        (CASE um.nivel WHEN 1 THEN 'espaco' WHEN 2 THEN 'pasta' WHEN 3 THEN 'lista' ELSE 'adicionado' END)::text AS origem
 FROM um
 JOIN campos c ON c.tenant_id = @tenant_id AND c.id = um.campo_id
-WHERE c.apagado_em IS NULL
+LEFT JOIN espacos de ON de.tenant_id = c.tenant_id AND de.id = c.espaco_id
+LEFT JOIN pastas dp ON dp.tenant_id = c.tenant_id AND dp.id = c.pasta_id
+LEFT JOIN listas dl ON dl.tenant_id = c.tenant_id AND dl.id = c.lista_id
+WHERE c.apagado_em IS NULL AND de.apagado_em IS NULL AND dp.apagado_em IS NULL AND dl.apagado_em IS NULL
+  AND (um.nivel < 4 OR (de.arquivado_em IS NULL AND dp.arquivado_em IS NULL AND dl.arquivado_em IS NULL))
 ORDER BY um.nivel, um.ordem NULLS LAST, c.criado_em, c.id
 LIMIT 500;
 
@@ -1684,7 +1698,8 @@ SELECT id, tipo, config FROM campos WHERE tenant_id = @tenant_id AND id = ANY(@i
 
 -- name: CamposEmVigorDasListas :many
 -- Os pares (lista, campo) em vigor nas listas dadas, com a regra da CamposEmVigorDaLista (espaço, pasta, a própria
--- lista e os acrescentados; fora da lixeira), só entre os campo_ids pedidos.
+-- lista e os acrescentados; fora da lixeira, e o acrescentado sem dono apagado ou arquivado), só entre os campo_ids
+-- pedidos.
 WITH no AS (
     SELECT l.id AS lista_id, l.espaco_id, l.pasta_id
     FROM listas l
@@ -1702,7 +1717,12 @@ WITH no AS (
     SELECT cl.lista_id, cl.campo_id
     FROM campos_listas cl
     JOIN campos c ON c.tenant_id = cl.tenant_id AND c.id = cl.campo_id AND c.apagado_em IS NULL
+    LEFT JOIN espacos de ON de.tenant_id = c.tenant_id AND de.id = c.espaco_id
+    LEFT JOIN pastas dp ON dp.tenant_id = c.tenant_id AND dp.id = c.pasta_id
+    LEFT JOIN listas dl ON dl.tenant_id = c.tenant_id AND dl.id = c.lista_id
     WHERE cl.tenant_id = @tenant_id AND cl.lista_id = ANY(@lista_ids::uuid[]) AND cl.campo_id = ANY(@campo_ids::uuid[])
+      AND de.apagado_em IS NULL AND dp.apagado_em IS NULL AND dl.apagado_em IS NULL
+      AND de.arquivado_em IS NULL AND dp.arquivado_em IS NULL AND dl.arquivado_em IS NULL
 )
 SELECT em_vigor.lista_id::uuid AS lista_id, em_vigor.campo_id::uuid AS campo_id FROM em_vigor;
 
@@ -3218,3 +3238,23 @@ WITH alvo AS (
 )
 DELETE FROM campos x USING alvo a
 WHERE a.tipo = 'campo' AND x.tenant_id = a.tenant_id AND x.id = a.id AND x.apagado_em < @antes_de;
+
+-- name: CamposDosDonos :many
+-- Duplicar e salvar como template (055-A2): os campos próprios dos nós dados, fora da lixeira, na ordem do dono.
+SELECT id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem
+FROM campos
+WHERE tenant_id = @tenant_id AND apagado_em IS NULL
+  AND (espaco_id = ANY(@espaco_ids::uuid[]) OR pasta_id = ANY(@pasta_ids::uuid[]) OR lista_id = ANY(@lista_ids::uuid[]))
+ORDER BY ordem NULLS LAST, criado_em, id
+LIMIT 2000;
+
+-- name: TarefasRaizDaLista :many
+-- Duplicar com tarefas (055-A2): as de primeiro nível da lista, fora do arquivo; as filhas vão pelo copiarSubtarefas.
+SELECT id FROM tarefas
+WHERE tenant_id = @tenant_id AND lista_id = @lista_id AND tarefa_pai_id IS NULL AND arquivada_em IS NULL
+ORDER BY ordem ASC NULLS LAST, criada_em, id
+LIMIT 1000;
+
+-- name: ReagendarPrazo :exec
+-- Reagendar dependentes (055-A2): só o prazo; o histórico e o evento saem pelo registrarEscrita.
+UPDATE tarefas SET prazo = @prazo, atualizada_em = now() WHERE tenant_id = @tenant_id AND id = @id;

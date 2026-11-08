@@ -28,6 +28,11 @@ func aoFecharTarefa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tare
 	if err != nil {
 		return nil, fmt.Errorf("espera por aberta: %w", err)
 	}
+	if aberta { // a função aviso_dependencia desligada na lista da tarefa cala o aviso (spec 055-A2)
+		if aberta, err = funcaoNaTarefa(ctx, q, quem.TenantID, tarefa, funcaoAvisoDependencia); err != nil {
+			return nil, err
+		}
+	}
 	if aberta {
 		avisos = append(avisos, avisoDependenciaAberta)
 	}

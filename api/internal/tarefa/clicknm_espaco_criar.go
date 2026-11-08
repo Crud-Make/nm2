@@ -33,6 +33,8 @@ type corpoEspaco struct {
 	Membros        []string `json:"membros"`
 	ModeloStatusID *string  `json:"modeloStatusId"`
 	Posicao        *Posicao `json:"posicao"`
+	// ModeloEstruturaID aplica o template de estrutura (spec 055-A2); só no POST.
+	ModeloEstruturaID *string `json:"modeloEstruturaId"`
 	// Chave é a Idempotency-Key do POST (nula = sem repetição protegida).
 	Chave pgtype.UUID `json:"-"`
 }
@@ -80,9 +82,17 @@ func membrosDe(ids []string, criador pgtype.UUID) ([]pgtype.UUID, error) {
 	return saida, nil
 }
 
-// CriarEspaco cria o espaço no fim da ordem com os status do template (ausente = Simples); a mesma chave devolve o
-// já criado sem copiar status nem avisar de novo.
+// CriarEspaco cria o espaço no fim da ordem com os status do template (ausente = Simples) ou com a estrutura do
+// template de estrutura; a mesma chave devolve o já criado sem copiar status nem avisar de novo.
 func CriarEspaco(ctx context.Context, b Transacional, quem sessao.Identidade, c corpoEspaco) (EspacoClickNM, error) {
+	if c.ModeloEstruturaID != nil {
+		_, id, err := criarDoModelo(ctx, b, quem, novoDoModelo{tipo: noEspaco, modelo: *c.ModeloEstruturaID, nome: *c.Nome,
+			cor: c.Cor, icone: c.Icone, privado: *c.Privado, membros: c.Membros, chave: c.Chave})
+		if err != nil {
+			return EspacoClickNM{}, err
+		}
+		return espacoUnico(ctx, db.New(b), quem, id)
+	}
 	var modelo pgtype.UUID
 	if c.ModeloStatusID != nil && modelo.Scan(*c.ModeloStatusID) != nil {
 		return EspacoClickNM{}, regra422("Template de status não encontrado")
