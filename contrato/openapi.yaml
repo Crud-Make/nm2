@@ -2678,6 +2678,37 @@ components:
         nome: { type: string, minLength: 1, maxLength: 60 }
         deFabrica: { type: boolean }
         itens: { type: array, items: { $ref: "#/components/schemas/StatusLista" } }
+    FuncaoLigada:
+      type: object
+      description: função ligável do catálogo fixo do ClickNM, uma por chave (spec 055, item 2)
+      required: [chave, nome, ligada, herdada, dependeDe]
+      properties:
+        chave:
+          type: string
+          enum: [prioridade, tags, multiplos_responsaveis, subtarefas_aninhadas, tempo, estimativa, pontos_sprint, sprints, tempo_em_status, aviso_incompleta, aviso_dependencia, reagendar_dependentes]
+        nome: { type: string }
+        ligada: { type: boolean }
+        herdada: { type: boolean, description: "true = não há linha própria neste nó; o valor vem do pai ou do catálogo" }
+        dependeDe: { type: array, items: { type: string }, description: "chaves que precisam estar ligadas para esta ligar" }
+    ModeloEstrutura:
+      type: object
+      description: template de estrutura — pastas, listas, status, campos e funções, nunca tarefas (spec 055, item 9)
+      required: [id, nome, tipo, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string, minLength: 1, maxLength: 60 }
+        tipo: { type: string, enum: [espaco, pasta, lista] }
+        criadoEm: { type: string, format: date-time }
+    ItemLixeira:
+      type: object
+      description: espaço, pasta, lista ou campo apagado, ainda dentro dos 30 dias (spec 055, item 8, A DEFINIR 6)
+      required: [tipo, id, nome, apagadoEm, diasRestantes]
+      properties:
+        tipo: { type: string, enum: [espaco, pasta, lista, campo] }
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        apagadoEm: { type: string, format: date-time }
+        diasRestantes: { type: integer, minimum: 0, description: "até o job apagar de verdade" }
     ListaClickNM:
       type: object
       description: lista de tarefas (spec 055, item 1)
@@ -2691,6 +2722,7 @@ components:
         entrada: { type: boolean, description: "a lista Entrada do espaço padrão, onde caem as tarefas sem lista (item 7)" }
         statusProprios: { type: boolean }
         abertas: { type: integer, minimum: 0, description: "tarefas fora do grupo fechado" }
+        arquivadoEm: { type: [string, "null"], format: date-time, description: "spec 055, item 8" }
         sprint:
           type: object
           description: "só na lista de sprint (spec 055-J); a árvore marca a atual"
@@ -2709,6 +2741,7 @@ components:
         nome: { type: string, minLength: 1, maxLength: 100 }
         cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
         statusProprios: { type: boolean }
+        arquivadoEm: { type: [string, "null"], format: date-time, description: "spec 055, item 8" }
         listas: { type: array, items: { $ref: "#/components/schemas/ListaClickNM" } }
     EspacoClickNM:
       type: object
@@ -2722,6 +2755,7 @@ components:
         privado: { type: boolean }
         padrao: { type: boolean, description: "o espaço criado na primeira execução, dono da lista Entrada" }
         membros: { type: array, items: { type: string, format: uuid }, description: "usuários do espaço privado; vazio no da equipe" }
+        arquivadoEm: { type: [string, "null"], format: date-time, description: "spec 055, item 8" }
         pastas: { type: array, items: { $ref: "#/components/schemas/PastaClickNM" } }
         listas: { type: array, description: "listas fora de pasta", items: { $ref: "#/components/schemas/ListaClickNM" } }
     TarefaNaLista:
@@ -14633,6 +14667,8 @@ paths:
       x-externos: []
       x-agente: nao
       x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      parameters:
+        - { name: incluirArquivados, in: query, schema: { type: boolean, default: false }, description: "spec 055, item 8: sem ele, a árvore não desce em nó arquivado" }
       responses:
         "200":
           description: Árvore
@@ -14670,6 +14706,7 @@ paths:
                 privado: { type: boolean }
                 membros: { type: array, maxItems: 200, items: { type: string, format: uuid }, description: "só no privado; quem cria entra sempre" }
                 modeloStatusId: { type: string, format: uuid, description: "ausente = template Simples" }
+                modeloEstruturaId: { type: string, format: uuid, description: "spec 055, item 9: aplica pastas, listas, status, campos e funções do template em vez do padrão vazio; tem que ser modelo do tipo espaco" }
       responses:
         "201":
           description: Espaço criado
@@ -14747,6 +14784,7 @@ paths:
               properties:
                 nome: { type: string, minLength: 1, maxLength: 100 }
                 cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+                modeloEstruturaId: { type: string, format: uuid, description: "spec 055, item 9: tem que ser modelo do tipo pasta" }
       responses:
         "201":
           description: Pasta criada
@@ -14822,6 +14860,7 @@ paths:
                 pastaId: { type: string, format: uuid, description: "tem que ser do mesmo espaço; outro = 422" }
                 nome: { type: string, minLength: 1, maxLength: 100 }
                 cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+                modeloEstruturaId: { type: string, format: uuid, description: "spec 055, item 9: tem que ser modelo do tipo lista" }
       responses:
         "201":
           description: Lista criada
@@ -14984,6 +15023,305 @@ paths:
                 allOf:
                   - { $ref: "#/components/schemas/Problema" }
                   - { type: object, properties: { faltam: { type: array, items: { type: string, format: uuid } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/{donoTipo}/{id}/funcoes:
+    parameters:
+      - { name: donoTipo, in: path, required: true, schema: { type: string, enum: [espacos, pastas, listas] } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verFuncoesClickNM
+      summary: Funções ligáveis em vigor no espaço, pasta ou lista, com herança (spec 055, item 2)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      responses:
+        "200":
+          description: Funções
+          content:
+            application/json:
+              schema: { type: object, required: [funcoes], properties: { funcoes: { type: array, items: { $ref: "#/components/schemas/FuncaoLigada" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: ajustarFuncoesClickNM
+      summary: "Liga ou desliga funções do nó (só o que vem no corpo muda); dependência declarada liga/desliga em cascata (spec 055, item 2)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: { type: boolean }
+              description: "mapa chave → ligada, só com as chaves do catálogo"
+      responses:
+        "200":
+          description: Funções gravadas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [funcoes]
+                properties:
+                  funcoes: { type: array, items: { $ref: "#/components/schemas/FuncaoLigada" } }
+                  ligouTambem: { type: array, items: { type: string }, description: "chaves ligadas pela dependência declarada" }
+                  desligouTambem: { type: array, items: { type: string }, description: "chaves desligadas porque dependiam de uma que desligou" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/{donoTipo}/{id}/arquivar:
+    parameters:
+      - { name: donoTipo, in: path, required: true, schema: { type: string, enum: [espacos, pastas, listas] } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: arquivarNoClickNM
+      summary: "Esconde o nó da árvore padrão, mantendo tudo (tarefa, automação, cobrança) por trás (spec 055, item 8)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "Nó arquivado (repetir no que já está arquivado também é 200)"
+          content: { application/json: { schema: { type: object, required: [id, arquivadoEm], properties: { id: { type: string, format: uuid }, arquivadoEm: { type: string, format: date-time } } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "422": { description: "O espaço padrão da primeira execução não arquiva", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/{donoTipo}/{id}/desarquivar:
+    parameters:
+      - { name: donoTipo, in: path, required: true, schema: { type: string, enum: [espacos, pastas, listas] } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: desarquivarNoClickNM
+      summary: Volta o nó para a árvore padrão (spec 055, item 8)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "Nó desarquivado (repetir no que já não está arquivado também é 200)"
+          content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/{donoTipo}/{id}:
+    parameters:
+      - { name: donoTipo, in: path, required: true, schema: { type: string, enum: [espacos, pastas, listas] } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: apagarNoClickNM
+      summary: "Põe o nó na lixeira; vazio apaga direto, com conteúdo pede confirmar=true (senão 409 com a contagem); cascata na mesma transação (spec 055, item 8)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o agente nunca apaga espaço, pasta ou lista (spec 055, Agente integrado)"
+      parameters:
+        - { name: confirmar, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "204": { description: "Na lixeira (repetir no que já está na lixeira também é 204)" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "O nó tem conteúdo e não veio confirmar=true: `pastas`, `listas` e `tarefas` trazem as contagens"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Problema" }
+                  - { type: object, properties: { pastas: { type: integer }, listas: { type: integer }, tarefas: { type: integer } } }
+        "422": { description: "O espaço padrão da primeira execução não apaga", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/{donoTipo}/{id}/restaurar:
+    parameters:
+      - { name: donoTipo, in: path, required: true, schema: { type: string, enum: [espacos, pastas, listas] } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: restaurarNoClickNM
+      summary: "Tira da lixeira o nó e tudo que apagou junto na cascata (spec 055, item 8)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "Restaurado (restaurar o que não está na lixeira devolve sem mudar)"
+          content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Apagado há mais de 30 dias: o job já apagou de verdade", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/{donoTipo}/{id}/duplicar:
+    parameters:
+      - { name: donoTipo, in: path, required: true, schema: { type: string, enum: [espacos, pastas, listas] } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: duplicarNoClickNM
+      summary: "Copia o nó e tudo dentro (pastas, listas, status, campos, funções); com comTarefas, as tarefas de cada lista também (spec 055, item 9)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [comTarefas]
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 100, description: "ausente = o nome com \" (cópia)\"" }
+                comTarefas: { type: boolean }
+      responses:
+        "201":
+          description: "Cópia criada, no tipo do nó de origem"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/EspacoClickNM" }
+                  - { $ref: "#/components/schemas/PastaClickNM" }
+                  - { $ref: "#/components/schemas/ListaClickNM" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/{donoTipo}/{id}/salvar-como-template:
+    parameters:
+      - { name: donoTipo, in: path, required: true, schema: { type: string, enum: [espacos, pastas, listas] } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: salvarEstruturaComoTemplate
+      summary: "Salva pastas, listas, status, campos e funções do nó como template novo, sem tarefas (spec 055, item 9)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome]
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 60, description: "único no escritório; repetido = 422" }
+      responses:
+        "201":
+          description: Template salvo
+          content: { application/json: { schema: { $ref: "#/components/schemas/ModeloEstrutura" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/modelos-estrutura:
+    get:
+      operationId: listarModelosEstrutura
+      summary: Templates de estrutura salvos pelo escritório (spec 055, item 9)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "só serve à tela de configuração"
+      parameters:
+        - { name: tipo, in: query, schema: { type: string, enum: [espaco, pasta, lista] } }
+      responses:
+        "200":
+          description: Templates
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/ModeloEstrutura" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/lixeira:
+    get:
+      operationId: verLixeiraClickNM
+      summary: Espaços, pastas, listas e campos apagados dentro dos 30 dias (spec 055, item 8, A DEFINIR 6)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      responses:
+        "200":
+          description: Lixeira
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/ItemLixeira" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clicknm/modelos-status:
     get:
