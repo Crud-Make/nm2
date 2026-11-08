@@ -30,6 +30,7 @@ export const chaves = {
   camposDaLista: (listaId: string) => ["clicknm", "campos-da-lista", listaId] as const,
   formularios: (listaId: string) => ["clicknm", "formularios", listaId] as const,
   visualizacoes: (dono: DonoVisualizacao) => ["clicknm", "visualizacoes", dono] as const,
+  visualizacao: (id: string) => ["clicknm", "visualizacao", id] as const,
   consulta: (dono: DonoVisualizacao, config: ConfigVisualizacao) =>
     ["clicknm", "consulta", dono, config] as const,
   card: (consulta: unknown) => ["clicknm", "card", consulta] as const,

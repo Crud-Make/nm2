@@ -269,12 +269,13 @@ describe("painel 055-I2: discussão", () => {
   });
 });
 
-// o painel mora na pasta: as outras consultas de visualizações voltam vazias
-function soNaPasta(itens: Visualizacao[]) {
-  return http.get("*/v1/clicknm/visualizacoes", ({ request }) => {
-    const tipo = new URL(request.url).searchParams.get("donoTipo");
-    return HttpResponse.json({ itens: tipo === "pasta" ? itens : [] });
-  });
+// GET /v1/clicknm/visualizacoes/{id}: achado = a visualização; sem achado = 404
+function porId(achado?: Visualizacao) {
+  return http.get("*/v1/clicknm/visualizacoes/:id", () =>
+    achado === undefined
+      ? HttpResponse.json({ title: "Visualização não encontrada" }, { status: 404 })
+      : HttpResponse.json(achado),
+  );
 }
 
 describe("painel 055-I2: tela cheia do layout e link do aviso", () => {
@@ -289,7 +290,7 @@ describe("painel 055-I2: tela cheia do layout e link do aviso", () => {
     const aoSair = vi.fn();
     montar(
       [
-        soNaPasta([painel(cards)]),
+        porId(painel(cards)),
         consultaCard(corpos),
         http.patch("*/v1/clicknm/visualizacoes/:id", async ({ request }) => {
           patches.push(await request.json());
@@ -313,12 +314,12 @@ describe("painel 055-I2: tela cheia do layout e link do aviso", () => {
 
   it("o link /clicknm/paineis/<id> acha o nó do painel; sem ele, diz que não existe", async () => {
     const aoAchar = vi.fn();
-    montar([soNaPasta([painel(cards)])], <AbrirPainel visId={VIS} aoAchar={aoAchar} />);
+    montar([porId(painel(cards))], <AbrirPainel visId={VIS} aoAchar={aoAchar} />);
     await waitFor(() => expect(aoAchar).toHaveBeenCalledWith({ tipo: "pasta", id: PASTA }, VIS));
   });
 
   it("painel que ninguém acha mostra o aviso", async () => {
-    montar([soNaPasta([])], <AbrirPainel visId={VIS} aoAchar={vi.fn()} />);
+    montar([porId()], <AbrirPainel visId={VIS} aoAchar={vi.fn()} />);
     expect(
       await screen.findByText("Este painel não existe mais ou você não tem acesso a ele."),
     ).toBeTruthy();

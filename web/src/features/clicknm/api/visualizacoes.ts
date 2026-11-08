@@ -53,6 +53,17 @@ export function useVisualizacoes(dono: DonoVisualizacao) {
   return useQuery(visualizacoesDo(dono));
 }
 
+// o destino do aviso painel_mencao: a visualização pelo id, com o dono, para montar o link direto
+export const visualizacaoPorId = (id: string) =>
+  queryOptions({
+    queryKey: chaves.visualizacao(id),
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/clicknm/visualizacoes/{id}", { params: { path: { id } } }),
+        "ver a visualização",
+      ),
+  });
+
 export function useCriarVisualizacao() {
   return useMutation({
     mutationFn: async (corpo: NovaVisualizacao) =>
