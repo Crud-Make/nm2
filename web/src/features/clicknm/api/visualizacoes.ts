@@ -36,9 +36,8 @@ export interface PropsDaVisualizacao {
   aoAbrirTarefa: (tarefaId: string) => void;
 }
 
-// a mesma consulta serve a página do nó e a busca do painel pelo id (055-I2)
-export const visualizacoesDo = (dono: DonoVisualizacao) =>
-  queryOptions({
+export function useVisualizacoes(dono: DonoVisualizacao) {
+  return useQuery({
     queryKey: chaves.visualizacoes(dono),
     queryFn: async () =>
       exigir(
@@ -48,9 +47,6 @@ export const visualizacoesDo = (dono: DonoVisualizacao) =>
         "ver as visualizações",
       ).itens,
   });
-
-export function useVisualizacoes(dono: DonoVisualizacao) {
-  return useQuery(visualizacoesDo(dono));
 }
 
 // o destino do aviso painel_mencao: a visualização pelo id, com o dono, para montar o link direto

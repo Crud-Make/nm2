@@ -16,8 +16,9 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Discussão do painel (spec 055-I2): a conversa do card discussao, sem thread, reação nem anexo. Ler e comentar só em
-// painel que a pessoa vê (painelVisivel, regra da 055-D); editar e apagar só o autor (404 para os outros).
+// Discussão do painel (spec 055-I2): a conversa do card discussao, sem thread, reação nem anexo. Ler, comentar,
+// editar e apagar, todos em painel que a pessoa vê (painelVisivel, regra da 055-D); editar e apagar também só o
+// autor (404 para os outros).
 
 // ComentarioPainel é o schema ComentarioPainel do contrato.
 type ComentarioPainel struct {
@@ -39,15 +40,21 @@ func comentarioPainelDe(l db.ComentariosDoPainelRow) ComentarioPainel {
 		Texto: l.Texto, Mencionados: textos(l.Mencionados), EditadoEm: instante(l.EditadoEm), CriadoEm: l.CriadoEm.Time}
 }
 
-// comentarioPainelDoAutor lê o comentário de quem está na sessão; de outro autor, de outro tenant ou inexistente é 404.
+// comentarioPainelDoAutor lê o comentário de quem está na sessão, com o mesmo painelVisivel do ler e comentar (quem
+// perdeu acesso ao espaço privado não edita nem apaga pelo id); de outro autor, de outro tenant, de painel que a
+// pessoa não vê ou inexistente é 404.
 func comentarioPainelDoAutor(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (db.ComentarioPainelDoAutorRow, error) {
-	c, err := db.New(b).ComentarioPainelDoAutor(ctx, db.ComentarioPainelDoAutorParams{TenantID: quem.TenantID, ID: id,
+	q := db.New(b)
+	c, err := q.ComentarioPainelDoAutor(ctx, db.ComentarioPainelDoAutorParams{TenantID: quem.TenantID, ID: id,
 		AutorID: quem.UsuarioID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, ErrComentarioNaoEncontrado
 	}
 	if err != nil {
 		return c, fmt.Errorf("comentário do painel do autor: %w", err)
+	}
+	if _, err := buscarVisualizacao(ctx, q, quem, c.VisualizacaoID); err != nil {
+		return c, err
 	}
 	return c, nil
 }

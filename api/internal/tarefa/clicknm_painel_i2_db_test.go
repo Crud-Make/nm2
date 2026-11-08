@@ -76,6 +76,22 @@ func TestCardSprintPastaQueNaoESprintsOuDeOutroTenant(t *testing.T) {
 	if _, err := cardI2(t, pool, p.quem(), `,"tipo":"sprint","modo":"lista","pastaId":"`+p.pasta.String()+`"`); detalheRegra(err) != "card.modo" {
 		t.Errorf("modo inválido: %v", err)
 	}
+
+	// pasta de espaço privado: quem não é membro recebe o mesmo 422 card.pastaId, nunca vê que ela existe.
+	c := novoClickNM(t, pool)
+	espacoPrivado, _, _ := privado(t, pool, c)
+	pastaPrivada, err := q.CriarPasta(t.Context(), db.CriarPastaParams{TenantID: c.tenant, EspacoID: espacoPrivado, Nome: "Sprints", Ordem: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.CriarSprintsConfig(t.Context(), db.CriarSprintsConfigParams{TenantID: c.tenant, PastaID: pastaPrivada,
+		EspacoID: espacoPrivado, DuracaoSemanas: 2, DiaInicio: 1, ModeloNome: "Sprint {N}", Medida: "pontos", AoFechar: "perguntar"}); err != nil {
+		t.Fatal(err)
+	}
+	fora := atendenteNovo(t, pool, c.escritorio)
+	if _, err := cardI2(t, pool, fora, `,"tipo":"sprint","modo":"burndown","pastaId":"`+pastaPrivada.String()+`"`); detalheRegra(err) != "card.pastaId" {
+		t.Errorf("pasta de espaço privado sem acesso: %v, quero 422 card.pastaId", err)
+	}
 }
 
 func TestCardMetasTiraAPrivadaSemErroNaOrdemPedida(t *testing.T) {
