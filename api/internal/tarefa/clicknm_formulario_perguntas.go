@@ -32,6 +32,7 @@ const (
 	tituloNomeObrigatorio  = "A pergunta do nome da tarefa tem que ser obrigatória"
 	tituloMostrarSe        = "A condição tem que ser sobre uma pergunta de escolha anterior"
 	tituloOpcoes           = "Opções inválidas"
+	tituloArquivoDemais    = "No máximo 5 perguntas de Arquivo ou Assinatura (é o que o envio aceita)"
 )
 
 func caminhoPergunta(i int, campo string) string { return fmt.Sprintf("perguntas[%d].%s", i, campo) }
@@ -45,6 +46,9 @@ func textoEntre(s string, minimo, maximo int) bool {
 func conferirPerguntas(ps []PerguntaFormulario) ([]PerguntaFormulario, error) {
 	if len(ps) > maxPerguntas {
 		return nil, erroConfig("perguntas", tituloPerguntaInvalida)
+	}
+	if contarArquivos(ps) > maxArquivosEnvio {
+		return nil, erroConfig("perguntas", tituloArquivoDemais)
 	}
 	saida := make([]PerguntaFormulario, len(ps))
 	vistos, destinos := map[string]int{}, map[string]bool{}

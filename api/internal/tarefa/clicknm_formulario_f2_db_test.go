@@ -3,6 +3,7 @@ package tarefa
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -169,5 +170,38 @@ func TestFormularioVariasPaginas(t *testing.T) {
 	recusouEm(t, st, p, "num") // mostrarSe entre páginas
 	if st, _, b := c.pedir(t, "", http.MethodPost, publico, `{"respostas": [{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "num", "valor": "x"}, {"perguntaId": "fim", "valor": "ok"}]}`); st != http.StatusCreated {
 		t.Fatalf("envio de várias páginas = %d %s", st, b)
+	}
+}
+
+// TestFormularioMaxCincoPerguntasDeArquivo: o editor não deixa nascer um formulário que o envio nunca consegue
+// mandar (o multipart aceita até 5 arquivos, spec 055-F2).
+func TestFormularioMaxCincoPerguntasDeArquivo(t *testing.T) {
+	c := novaCenaFormulario(t)
+	seis := make([]string, 6)
+	for i := range seis {
+		seis[i] = fmt.Sprintf(`{"id": "a%d", "tipo": "arquivo", "titulo": "Arquivo %d", "obrigatoria": false}`, i, i)
+	}
+	corpo := `{"nome": "Demais", "perguntas": [` + strings.Join(seis, ",") + `]}`
+	st, p, _ := c.pedir(t, "gestor", http.MethodPost, "/v1/clicknm/listas/"+c.a.lista.String()+"/formularios", corpo)
+	recusouEm(t, st, p, "perguntas")
+}
+
+// TestFormularioArquivoAssinaturaEPessoasNoMesmoEnvio: as três perguntas que viram anexo ou campo da equipe, no
+// mesmo multipart, criando uma tarefa só.
+func TestFormularioArquivoAssinaturaEPessoasNoMesmoEnvio(t *testing.T) {
+	c := novaCenaFormulario(t)
+	_, publico := c.publicado(t, `[{"id": "nome", "tipo": "texto_curto", "titulo": "Nome", "obrigatoria": true, "destino": "nome"},
+		{"id": "doc", "tipo": "arquivo", "titulo": "Documento", "obrigatoria": true},
+		{"id": "ass", "tipo": "assinatura", "titulo": "Assinatura", "obrigatoria": true},
+		{"id": "quem", "tipo": "pessoas", "titulo": "Quem atende", "obrigatoria": true}]`, "")
+	envio := `{"respostas": [{"perguntaId": "nome", "valor": "Carla"}, {"perguntaId": "doc", "arquivoIndice": 0},
+		{"perguntaId": "ass", "arquivoIndice": 1}, {"perguntaId": "quem", "valor": "` + c.a.usuario.String() + `"}]}`
+	st, _, b := c.pedirMultipart(t, publico, envio, arquivoDoTeste{"peca.pdf", pdfDeTeste}, arquivoDoTeste{"ass.png", pngDeTeste})
+	if st != http.StatusCreated {
+		t.Fatalf("envio com arquivo, assinatura e pessoas = %d %s", st, b)
+	}
+	if n := c.contar(t, `SELECT count(*) FROM tarefas_anexos a JOIN tarefas t ON t.tenant_id = a.tenant_id AND t.id = a.tarefa_id
+		WHERE t.tenant_id = $1 AND t.origem = 'formulario'`, c.a.tenant); n != 2 {
+		t.Fatalf("anexos do envio combinado = %d, quero 2", n)
 	}
 }

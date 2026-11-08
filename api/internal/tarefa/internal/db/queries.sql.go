@@ -3189,6 +3189,52 @@ func (q *Queries) CriarAnexo(ctx context.Context, arg CriarAnexoParams) (CriarAn
 	return i, err
 }
 
+const criarAnexosEmLote = `-- name: CriarAnexosEmLote :many
+INSERT INTO tarefas_anexos (tenant_id, tarefa_id, midia_id, nome)
+SELECT $1, $2, a.midia_id, a.nome
+FROM (SELECT unnest($3::uuid[]) AS midia_id, unnest($4::text[]) AS nome) AS a
+RETURNING id, midia_id
+`
+
+type CriarAnexosEmLoteParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+	MidiaIds []pgtype.UUID
+	Nomes    []string
+}
+
+type CriarAnexosEmLoteRow struct {
+	ID      pgtype.UUID
+	MidiaID pgtype.UUID
+}
+
+// 055-F2: até 5 anexos do envio multipart (Arquivo/Assinatura) numa consulta, sem Idempotency-Key — o envio não se
+// repete por anexo. midia_id é único por tenant (0116), então devolve para religar ao destino sem depender da ordem.
+func (q *Queries) CriarAnexosEmLote(ctx context.Context, arg CriarAnexosEmLoteParams) ([]CriarAnexosEmLoteRow, error) {
+	rows, err := q.db.Query(ctx, criarAnexosEmLote,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.MidiaIds,
+		arg.Nomes,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CriarAnexosEmLoteRow
+	for rows.Next() {
+		var i CriarAnexosEmLoteRow
+		if err := rows.Scan(&i.ID, &i.MidiaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const criarCampo = `-- name: CriarCampo :one
 
 INSERT INTO campos (tenant_id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem,
@@ -6382,6 +6428,35 @@ func (q *Queries) GravarValorCampo(ctx context.Context, arg GravarValorCampoPara
 	var i GravarValorCampoRow
 	err := row.Scan(&i.Valor, &i.AtualizadoEm, &i.Antes)
 	return i, err
+}
+
+const gravarValoresCamposEmLote = `-- name: GravarValoresCamposEmLote :exec
+INSERT INTO tarefas_campos_valores (tenant_id, tarefa_id, campo_id, valor, atualizado_por)
+SELECT $1, $2, v.campo_id, v.valor, $3
+FROM (SELECT unnest($4::uuid[]) AS campo_id, unnest($5::jsonb[]) AS valor) AS v
+ON CONFLICT (tenant_id, tarefa_id, campo_id) DO UPDATE
+    SET valor = excluded.valor, atualizado_por = excluded.atualizado_por, atualizado_em = now()
+`
+
+type GravarValoresCamposEmLoteParams struct {
+	TenantID      pgtype.UUID
+	TarefaID      pgtype.UUID
+	AtualizadoPor pgtype.UUID
+	CampoIds      []pgtype.UUID
+	Valores       [][]byte
+}
+
+// 055-F2: os campos tipo arquivos que o envio preenche, numa consulta (sem query dentro de for). Sem histórico
+// (como já era antes desta query, no laço por campo que ela substitui).
+func (q *Queries) GravarValoresCamposEmLote(ctx context.Context, arg GravarValoresCamposEmLoteParams) error {
+	_, err := q.db.Exec(ctx, gravarValoresCamposEmLote,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.AtualizadoPor,
+		arg.CampoIds,
+		arg.Valores,
+	)
+	return err
 }
 
 const historicoDoStatus = `-- name: HistoricoDoStatus :many

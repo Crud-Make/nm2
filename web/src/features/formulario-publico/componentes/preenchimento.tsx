@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 
+import { ErroDaApi } from "@/api/erro";
 import { FolhaDoFormulario, paraEnvio, type Respostas } from "@/ui/formulario";
 
 import {
@@ -30,6 +31,13 @@ const TEXTO_DO_ENVIO: Record<Falha, string> = {
 function erroNaPergunta(erro: Error | null) {
   if (!(erro instanceof ErroNaPergunta)) return undefined;
   return { perguntaId: erro.perguntaId, texto: erro.titulo ?? "Confira esta resposta." };
+}
+
+// 422 sem pergunta (ex.: captcha) tem motivo próprio do servidor; o resto usa o texto genérico por status
+function textoGeral(erro: Error | null): string {
+  if (erro instanceof ErroDaApi && erro.status === 422 && erro.titulo !== undefined)
+    return erro.titulo;
+  return TEXTO_DO_ENVIO[falhaDe(erro)];
 }
 
 function Alerta({ texto }: { texto: string }) {
@@ -90,7 +98,7 @@ export function Preenchimento({ token, formulario, aoEnviar }: Props) {
           <Isca valor={e.isca} aoMudar={e.setIsca} />
           {e.comCaptcha && <Captcha key={e.rodadaDoCaptcha} aoResolver={e.setCaptcha} />}
           {e.semCaptcha && <Alerta texto="Confirme a verificação contra robôs antes de enviar." />}
-          {geral && <Alerta texto={TEXTO_DO_ENVIO[falhaDe(enviar.error)]} />}
+          {geral && <Alerta texto={textoGeral(enviar.error)} />}
         </>
       }
       aoEnviar={e.mandar}

@@ -5,7 +5,7 @@ import type { CampoEmVigor } from "../../api/campos";
 import type { Pergunta } from "../../api/formularios";
 import { ErroPerto } from "../erro-perto";
 import { comTipo, ehEscolha, ROTULO_DO_TIPO, TIPOS } from "./modelo";
-import { PAGINAS } from "./paginas";
+import { PAGINAS, paginaDe } from "./paginas";
 import { Destino, MostrarSe, Opcoes, Varias } from "./partes-da-pergunta";
 
 interface Props {
@@ -79,7 +79,7 @@ function Topo(p: Props & { numero: number }) {
       <select
         aria-label={`Página da pergunta ${p.numero}`}
         className={SELETOR}
-        value={pergunta.pagina}
+        value={paginaDe(pergunta)}
         onChange={(e) => p.aoMudar({ ...pergunta, pagina: Number(e.target.value) })}
       >
         {PAGINAS.map((n) => (

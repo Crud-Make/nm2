@@ -4,7 +4,7 @@ import type { Pergunta } from "../../api/formularios";
 export const PAGINAS = Array.from({ length: 10 }, (_, i) => i);
 
 // ausente no contrato = página 0
-const paginaDe = (p: Pergunta) => p.pagina ?? 0;
+export const paginaDe = (p: Pergunta) => p.pagina ?? 0;
 
 // as perguntas ficam em ordem de página: o mostrarSe "de uma pergunta anterior" vale também entre páginas
 export const emOrdem = (perguntas: readonly Pergunta[]) =>
@@ -34,8 +34,8 @@ export function moverNaPagina(perguntas: readonly Pergunta[], i: number, passo: 
   const atual = perguntas[i];
   const vizinha = perguntas[i + passo];
   if (atual === undefined || vizinha === undefined) return [...perguntas];
-  if (vizinha.pagina !== atual.pagina) {
-    return perguntas.map((p, j) => (j === i ? { ...p, pagina: vizinha.pagina } : p));
+  if (paginaDe(vizinha) !== paginaDe(atual)) {
+    return perguntas.map((p, j) => (j === i ? { ...p, pagina: paginaDe(vizinha) } : p));
   }
   const novas = [...perguntas];
   novas[i] = vizinha;

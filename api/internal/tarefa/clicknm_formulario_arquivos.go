@@ -40,6 +40,18 @@ type ArquivoEnviado struct {
 
 func deArquivo(tipo string) bool { return tipo == perguntaArquivo || tipo == perguntaAssinatura }
 
+// contarArquivos: usado ao salvar, para não deixar nascer um formulário que o envio nunca consegue mandar
+// (maxArquivosEnvio é o teto do multipart).
+func contarArquivos(ps []PerguntaFormulario) int {
+	n := 0
+	for _, p := range ps {
+		if deArquivo(p.Tipo) {
+			n++
+		}
+	}
+	return n
+}
+
 // lerArquivo: o índice aponta um arquivo enviado; a assinatura é PNG e o arquivo tem tipo reconhecido.
 func lerArquivo(p PerguntaFormulario, i int, arqs []ArquivoEnviado) (resposta, string) {
 	if i < 0 || i >= len(arqs) {
@@ -74,11 +86,7 @@ func lerEnvioMultipart(r *http.Request) (EnvioFormulario, []ArquivoEnviado, erro
 	if e.TurnstileToken == "" {
 		e.TurnstileToken = r.FormValue("turnstileToken")
 	}
-	cabs := r.MultipartForm.File["arquivos"]
-	if len(cabs) == 0 {
-		cabs = r.MultipartForm.File["arquivos[]"]
-	}
-	arqs, err := lerArquivosEnviados(cabs)
+	arqs, err := lerArquivosEnviados(r.MultipartForm.File["arquivos"])
 	return e, arqs, err
 }
 
@@ -106,12 +114,12 @@ func lerArquivosEnviados(cabs []*multipart.FileHeader) ([]ArquivoEnviado, error)
 	return arqs, nil
 }
 
-// anexarDoEnvio grava cada arquivo respondido como anexo da tarefa e põe os ids no campo tipo arquivos do destino; as
-// mídias guardadas voltam mesmo no erro, para quem chama tirar do disco se a transação desfizer.
+// anexarDoEnvio guarda cada arquivo respondido (um por um: cada um já é a própria escrita em disco) e grava os
+// anexos da tarefa numa consulta só; depois põe os ids no campo tipo arquivos do destino. As mídias guardadas
+// voltam mesmo no erro, para quem chama tirar do disco se a transação desfizer.
 func anexarDoEnvio(ctx context.Context, tx pgx.Tx, arq Arquivos, f formularioPublicado, tarefa pgtype.UUID, rs map[string]resposta) ([]pgtype.UUID, error) {
 	var midias []pgtype.UUID
-	porCampo := map[string][]pgtype.UUID{}
-	q := db.New(tx)
+	var nomes, destinos []string
 	for _, p := range f.perguntas {
 		r, ok := rs[p.ID]
 		if !ok || r.arquivo == nil {
@@ -121,20 +129,31 @@ func anexarDoEnvio(ctx context.Context, tx pgx.Tx, arq Arquivos, f formularioPub
 		if err != nil {
 			return midias, fmt.Errorf("guardar arquivo do envio: %w", err)
 		}
-		midias = append(midias, m)
-		a, err := q.CriarAnexo(ctx, db.CriarAnexoParams{TenantID: f.tenant, TarefaID: tarefa, MidiaID: m, Nome: r.arquivo.nome})
-		if err != nil {
-			return midias, fmt.Errorf("criar anexo do envio: %w", err)
-		}
-		if id, ehCampo := strings.CutPrefix(p.Destino, prefixoCampo); ehCampo {
-			porCampo[id] = append(porCampo[id], a.ID)
+		midias, nomes, destinos = append(midias, m), append(nomes, r.arquivo.nome), append(destinos, p.Destino)
+	}
+	if len(midias) == 0 {
+		return nil, nil
+	}
+	q := db.New(tx)
+	linhas, err := q.CriarAnexosEmLote(ctx, db.CriarAnexosEmLoteParams{TenantID: f.tenant, TarefaID: tarefa, MidiaIds: midias, Nomes: nomes})
+	if err != nil {
+		return midias, fmt.Errorf("criar anexos do envio: %w", err)
+	}
+	anexoPorMidia := make(map[pgtype.UUID]pgtype.UUID, len(linhas))
+	for _, l := range linhas {
+		anexoPorMidia[l.MidiaID] = l.ID
+	}
+	porCampo := map[string][]pgtype.UUID{}
+	for i, m := range midias {
+		if id, ehCampo := strings.CutPrefix(destinos[i], prefixoCampo); ehCampo {
+			porCampo[id] = append(porCampo[id], anexoPorMidia[m])
 		}
 	}
 	return midias, gravarCamposDeArquivos(ctx, q, f, tarefa, porCampo)
 }
 
 // gravarCamposDeArquivos: só o campo que ainda é tipo arquivos da lista recebe; o que mudou desde salvo fica de fora
-// (o anexo continua na tarefa).
+// (o anexo continua na tarefa). Numa consulta só, mesmo com mais de um campo.
 func gravarCamposDeArquivos(ctx context.Context, q *db.Queries, f formularioPublicado, tarefa pgtype.UUID, porCampo map[string][]pgtype.UUID) error {
 	if len(porCampo) == 0 {
 		return nil
@@ -143,6 +162,8 @@ func gravarCamposDeArquivos(ctx context.Context, q *db.Queries, f formularioPubl
 	if err != nil {
 		return err
 	}
+	var campoIDs []pgtype.UUID
+	var valores [][]byte
 	for id, anexos := range porCampo {
 		c, ok := campos[id]
 		if !ok || c.Tipo != tipoCampoArquivos {
@@ -151,10 +172,14 @@ func gravarCamposDeArquivos(ctx context.Context, q *db.Queries, f formularioPubl
 		var campoID pgtype.UUID
 		_ = campoID.Scan(id)             // o id veio do mapa de campos lido do banco
 		valor, _ := json.Marshal(anexos) // lista de uuid: não falha
-		if _, err := q.GravarValorCampo(ctx, db.GravarValorCampoParams{TenantID: f.tenant, TarefaID: tarefa, CampoID: campoID,
-			Valor: valor}); err != nil {
-			return fmt.Errorf("gravar campo de arquivos do envio: %w", err)
-		}
+		campoIDs, valores = append(campoIDs, campoID), append(valores, valor)
+	}
+	if len(campoIDs) == 0 {
+		return nil
+	}
+	if err := q.GravarValoresCamposEmLote(ctx, db.GravarValoresCamposEmLoteParams{TenantID: f.tenant, TarefaID: tarefa,
+		CampoIds: campoIDs, Valores: valores}); err != nil {
+		return fmt.Errorf("gravar campos de arquivos do envio: %w", err)
 	}
 	return nil
 }

@@ -1233,6 +1233,14 @@ VALUES (@tenant_id, @tarefa_id, sqlc.narg(comentario_id), @midia_id, @nome, sqlc
 ON CONFLICT (tenant_id, tarefa_id, chave_idempotencia) DO NOTHING
 RETURNING id, criado_em;
 
+-- name: CriarAnexosEmLote :many
+-- 055-F2: até 5 anexos do envio multipart (Arquivo/Assinatura) numa consulta, sem Idempotency-Key — o envio não se
+-- repete por anexo. midia_id é único por tenant (0116), então devolve para religar ao destino sem depender da ordem.
+INSERT INTO tarefas_anexos (tenant_id, tarefa_id, midia_id, nome)
+SELECT @tenant_id, @tarefa_id, a.midia_id, a.nome
+FROM (SELECT unnest(@midia_ids::uuid[]) AS midia_id, unnest(@nomes::text[]) AS nome) AS a
+RETURNING id, midia_id;
+
 -- name: AnexoPorChave :one
 SELECT id FROM tarefas_anexos
 WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND chave_idempotencia = @chave_idempotencia;
@@ -1472,6 +1480,15 @@ VALUES (@tenant_id, @tarefa_id, @campo_id, @valor, sqlc.narg(atualizado_por))
 ON CONFLICT (tenant_id, tarefa_id, campo_id) DO UPDATE
     SET valor = excluded.valor, atualizado_por = excluded.atualizado_por, atualizado_em = now()
 RETURNING valor, atualizado_em, (SELECT valor FROM anterior) AS antes;
+
+-- name: GravarValoresCamposEmLote :exec
+-- 055-F2: os campos tipo arquivos que o envio preenche, numa consulta (sem query dentro de for). Sem histórico
+-- (como já era antes desta query, no laço por campo que ela substitui).
+INSERT INTO tarefas_campos_valores (tenant_id, tarefa_id, campo_id, valor, atualizado_por)
+SELECT @tenant_id, @tarefa_id, v.campo_id, v.valor, sqlc.narg(atualizado_por)
+FROM (SELECT unnest(@campo_ids::uuid[]) AS campo_id, unnest(@valores::jsonb[]) AS valor) AS v
+ON CONFLICT (tenant_id, tarefa_id, campo_id) DO UPDATE
+    SET valor = excluded.valor, atualizado_por = excluded.atualizado_por, atualizado_em = now();
 
 -- name: ApagarValorCampo :one
 -- Devolve o valor apagado (o antes do histórico). Sem linha: não tinha valor.
