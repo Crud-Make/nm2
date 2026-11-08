@@ -5,7 +5,8 @@ import type { CampoEmVigor } from "../../api/campos";
 import type { Pergunta } from "../../api/formularios";
 import { ErroPerto } from "../erro-perto";
 import { comTipo, ehEscolha, ROTULO_DO_TIPO, TIPOS } from "./modelo";
-import { Destino, MostrarSe, Opcoes } from "./partes-da-pergunta";
+import { PAGINAS } from "./paginas";
+import { Destino, MostrarSe, Opcoes, Varias } from "./partes-da-pergunta";
 
 interface Props {
   pergunta: Pergunta;
@@ -46,6 +47,9 @@ export function EditorDaPergunta(p: Props) {
         }
       />
       {ehEscolha(pergunta.tipo) && <Opcoes pergunta={pergunta} aoMudar={aoMudar} />}
+      {pergunta.tipo === "pessoas" && (
+        <Varias pergunta={pergunta} campos={p.campos} aoMudar={aoMudar} />
+      )}
       {pergunta.tipo !== "informacao" && <Configuracoes {...p} />}
       <ErroPerto texto={p.erro} />
     </li>
@@ -69,6 +73,18 @@ function Topo(p: Props & { numero: number }) {
         {TIPOS.map((t) => (
           <option key={t} value={t}>
             {ROTULO_DO_TIPO[t]}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label={`Página da pergunta ${p.numero}`}
+        className={SELETOR}
+        value={pergunta.pagina}
+        onChange={(e) => p.aoMudar({ ...pergunta, pagina: Number(e.target.value) })}
+      >
+        {PAGINAS.map((n) => (
+          <option key={n} value={n}>
+            Página {n + 1}
           </option>
         ))}
       </select>

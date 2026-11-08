@@ -18,13 +18,18 @@ export class ErroNaPergunta extends ErroDaApi {
   }
 }
 
-export type Falha = "indisponivel" | "muitos" | "falha";
+export type Falha = "indisponivel" | "muitos" | "grande" | "falha";
+
+// a imagem da capa é pública pelo token, como a página
+export const urlDaCapa = (token: string) =>
+  `/v1/publico/formulario/${encodeURIComponent(token)}/capa`;
 
 // despublicado, apagado, inexistente e de outro escritório chegam iguais (404)
 export function falhaDe(erro: unknown): Falha {
   if (!(erro instanceof ErroDaApi)) return "falha";
   if (erro.status === 404) return "indisponivel";
   if (erro.status === 429) return "muitos";
+  if (erro.status === 413) return "grande";
   return "falha";
 }
 
@@ -47,11 +52,32 @@ function texto(corpo: unknown, chave: "title" | "detail") {
   return typeof valor === "string" ? valor : undefined;
 }
 
-async function enviar(token: string, envio: Envio) {
-  const r = await cliente.POST("/v1/publico/formulario/{token}", {
-    params: { path: { token } },
-    body: envio,
+export interface EnvioComArquivos {
+  envio: Envio;
+  // na ordem do arquivoIndice das respostas
+  arquivos: readonly File[];
+}
+
+// com arquivo ou assinatura vai em multipart (respostas em JSON + arquivos); sem, o JSON puro da F1
+function postar(token: string, { envio, arquivos }: EnvioComArquivos) {
+  const params = { path: { token } };
+  if (arquivos.length === 0)
+    return cliente.POST("/v1/publico/formulario/{token}", { params, body: envio });
+  const respostas = JSON.stringify(envio);
+  return cliente.POST("/v1/publico/formulario/{token}", {
+    params,
+    body: { respostas },
+    bodySerializer: () => {
+      const dados = new FormData();
+      dados.append("respostas", respostas);
+      for (const arquivo of arquivos) dados.append("arquivos", arquivo, arquivo.name);
+      return dados;
+    },
   });
+}
+
+async function enviar(token: string, pedido: EnvioComArquivos) {
+  const r = await postar(token, pedido);
   const perguntaId = texto(r.error, "detail");
   if (r.response.status === 422 && perguntaId !== undefined) {
     throw new ErroNaPergunta(perguntaId, texto(r.error, "title"));
@@ -60,5 +86,5 @@ async function enviar(token: string, envio: Envio) {
 }
 
 export function useEnviar(token: string) {
-  return useMutation({ mutationFn: (envio: Envio) => enviar(token, envio) });
+  return useMutation({ mutationFn: (pedido: EnvioComArquivos) => enviar(token, pedido) });
 }

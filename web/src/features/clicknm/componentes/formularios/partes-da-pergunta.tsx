@@ -110,7 +110,7 @@ interface DestinoProps extends ParteProps {
 // só uma pergunta vai para o nome da tarefa
 export function Destino({ pergunta, perguntas, campos, aoMudar }: DestinoProps) {
   const nomeOcupado = perguntas.some((x) => x.id !== pergunta.id && x.destino === "nome");
-  const possiveis = destinosPossiveis(pergunta.tipo, campos).filter(
+  const possiveis = destinosPossiveis(pergunta, campos).filter(
     (d) => d.valor !== "nome" || !nomeOcupado,
   );
   return (
@@ -159,5 +159,28 @@ export function MostrarSe({ pergunta, indice, perguntas, aoMudar }: MostrarSePro
         />
       )}
     </div>
+  );
+}
+
+interface VariasProps extends ParteProps {
+  campos: readonly CampoEmVigor[];
+}
+
+// quem responde escolhe uma pessoa da equipe ou várias; o destino que não aceita várias sai
+export function Varias({ pergunta, campos, aoMudar }: VariasProps) {
+  const trocar = (varias: boolean) => {
+    const nova = varias ? { ...pergunta, varias } : sem(pergunta, "varias");
+    const cabe = destinosPossiveis(nova, campos).some((d) => d.valor === pergunta.destino);
+    aoMudar(pergunta.destino === undefined || cabe ? nova : sem(nova, "destino"));
+  };
+  return (
+    <label className="flex items-center gap-2 pl-4 text-sm">
+      <input
+        type="checkbox"
+        checked={pergunta.varias === true}
+        onChange={(e) => trocar(e.target.checked)}
+      />
+      Permitir escolher várias pessoas
+    </label>
   );
 }

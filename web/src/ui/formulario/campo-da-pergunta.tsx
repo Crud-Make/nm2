@@ -1,4 +1,5 @@
 import { Input } from "../input";
+import { CampoDeArquivo, CampoDeAssinatura } from "./campos-de-arquivo";
 import type { PerguntaDaPagina, Valor } from "./respostas";
 
 interface Props {
@@ -20,6 +21,8 @@ const TIPO_DO_INPUT = {
 const CAIXA_DE_TEXTO =
   "min-h-28 w-full rounded-lg border border-input bg-card px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none aria-invalid:border-destructive sm:text-sm";
 
+const texto = (valor: Valor | undefined) => (typeof valor === "string" ? valor : "");
+
 // o campo de cada tipo; todo texto entra como texto (React escapa), nunca como HTML
 export function CampoDaPergunta({ pergunta, valor, invalido, idDoAviso, aoMudar }: Props) {
   const aria = {
@@ -30,54 +33,131 @@ export function CampoDaPergunta({ pergunta, valor, invalido, idDoAviso, aoMudar 
   if (pergunta.tipo === "escolha_unica" || pergunta.tipo === "varias_escolhas") {
     return <Escolhas pergunta={pergunta} valor={valor} aoMudar={aoMudar} />;
   }
-  if (pergunta.tipo === "texto_longo") {
+  if (pergunta.tipo === "pessoas")
+    return <Pessoas pergunta={pergunta} valor={valor} aoMudar={aoMudar} />;
+  if (pergunta.tipo === "arquivo") {
+    return <CampoDeArquivo id={pergunta.id} valor={valor} aria={aria} aoMudar={aoMudar} />;
+  }
+  if (pergunta.tipo === "assinatura") {
+    return (
+      <CampoDeAssinatura id={pergunta.id} assinada={valor instanceof File} aoMudar={aoMudar} />
+    );
+  }
+  if (pergunta.tipo === "informacao") return null;
+  return (
+    <CampoDeTexto
+      id={pergunta.id}
+      tipo={pergunta.tipo}
+      valor={valor}
+      aria={aria}
+      aoMudar={aoMudar}
+    />
+  );
+}
+
+interface TextoProps {
+  id: string;
+  tipo: keyof typeof TIPO_DO_INPUT | "texto_longo";
+  valor: Valor | undefined;
+  aria: {
+    "aria-invalid": boolean;
+    "aria-describedby": string | undefined;
+    "aria-required": boolean;
+  };
+  aoMudar: (valor: Valor) => void;
+}
+
+function CampoDeTexto({ id, tipo, valor, aria, aoMudar }: TextoProps) {
+  if (tipo === "texto_longo") {
     return (
       <textarea
-        id={pergunta.id}
+        id={id}
         className={CAIXA_DE_TEXTO}
         maxLength={5000}
-        value={typeof valor === "string" ? valor : ""}
+        value={texto(valor)}
         onChange={(e) => aoMudar(e.target.value)}
         {...aria}
       />
     );
   }
-  if (pergunta.tipo === "informacao") return null;
   return (
     <Input
-      id={pergunta.id}
-      type={TIPO_DO_INPUT[pergunta.tipo]}
-      inputMode={pergunta.tipo === "numero" ? "decimal" : undefined}
-      maxLength={pergunta.tipo === "numero" || pergunta.tipo === "data" ? undefined : 5000}
+      id={id}
+      type={TIPO_DO_INPUT[tipo]}
+      inputMode={tipo === "numero" ? "decimal" : undefined}
+      maxLength={tipo === "numero" || tipo === "data" ? undefined : 5000}
       className="h-11 text-base sm:text-sm"
-      value={typeof valor === "string" ? valor : ""}
+      value={texto(valor)}
       onChange={(e) => aoMudar(e.target.value)}
       {...aria}
     />
   );
 }
 
-function Escolhas({ pergunta, valor, aoMudar }: Omit<Props, "invalido" | "idDoAviso">) {
+type ParteProps = Omit<Props, "invalido" | "idDoAviso">;
+
+function marcadasDe(valor: Valor | undefined): string[] {
+  if (Array.isArray(valor)) return valor;
+  return typeof valor === "string" && valor !== "" ? [valor] : [];
+}
+
+function Escolhas({ pergunta, valor, aoMudar }: ParteProps) {
   const varias = pergunta.tipo === "varias_escolhas";
-  const marcadas = Array.isArray(valor) ? valor : typeof valor === "string" ? [valor] : [];
-  const trocar = (opcao: string) => {
-    if (!varias) return aoMudar(opcao);
-    aoMudar(marcadas.includes(opcao) ? marcadas.filter((o) => o !== opcao) : [...marcadas, opcao]);
+  return (
+    <Marcar
+      nome={pergunta.id}
+      varias={varias}
+      opcoes={(pergunta.opcoes ?? []).map((o) => ({ valor: o, rotulo: o }))}
+      marcadas={marcadasDe(valor)}
+      aoMudar={(marcadas) => aoMudar(varias ? marcadas : (marcadas[0] ?? ""))}
+    />
+  );
+}
+
+// a resposta de pessoas é sempre a lista de ids, com uma ou várias
+function Pessoas({ pergunta, valor, aoMudar }: ParteProps) {
+  const pessoas = pergunta.pessoasElegiveis ?? [];
+  if (pessoas.length === 0) {
+    return <p className="text-sm text-muted-foreground">Nenhuma pessoa da equipe disponível.</p>;
+  }
+  return (
+    <Marcar
+      nome={pergunta.id}
+      varias={pergunta.varias === true}
+      opcoes={pessoas.map((p) => ({ valor: p.id, rotulo: p.nome }))}
+      marcadas={marcadasDe(valor)}
+      aoMudar={aoMudar}
+    />
+  );
+}
+
+interface MarcarProps {
+  nome: string;
+  varias: boolean;
+  opcoes: readonly { valor: string; rotulo: string }[];
+  marcadas: readonly string[];
+  aoMudar: (marcadas: string[]) => void;
+}
+
+function Marcar({ nome, varias, opcoes, marcadas, aoMudar }: MarcarProps) {
+  const trocar = (v: string) => {
+    if (!varias) return aoMudar([v]);
+    aoMudar(marcadas.includes(v) ? marcadas.filter((x) => x !== v) : [...marcadas, v]);
   };
   return (
     <div className="flex flex-col gap-1">
-      {(pergunta.opcoes ?? []).map((opcao) => (
+      {opcoes.map((o) => (
         <label
-          key={opcao}
+          key={o.valor}
           className="flex min-h-11 items-center gap-3 rounded-lg border border-input px-3 text-base sm:text-sm"
         >
           <input
             type={varias ? "checkbox" : "radio"}
-            name={pergunta.id}
-            checked={marcadas.includes(opcao)}
-            onChange={() => trocar(opcao)}
+            name={nome}
+            checked={marcadas.includes(o.valor)}
+            onChange={() => trocar(o.valor)}
           />
-          {opcao}
+          {o.rotulo}
         </label>
       ))}
     </div>

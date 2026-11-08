@@ -77,6 +77,25 @@ const escrever = {
     ),
   agir: async ({ id, tipo }: { id: string; tipo: AcaoDoFormulario }) =>
     exigir(await cliente.POST(acao[tipo], { params: { path: { id } } }), tipo),
+  // a imagem da capa grava na hora, fora do rascunho (spec 055-F2)
+  subirCapa: async ({ id, arquivo }: { id: string; arquivo: File }) =>
+    exigir(
+      await cliente.POST("/v1/clicknm/formularios/{id}/capa", {
+        params: { path: { id } },
+        body: { arquivo },
+        bodySerializer: (corpo) => {
+          const dados = new FormData();
+          dados.append("arquivo", corpo.arquivo, arquivo.name);
+          return dados;
+        },
+      }),
+      "subir capa",
+    ),
+  apagarCapa: async (id: string) =>
+    exigir(
+      await cliente.DELETE("/v1/clicknm/formularios/{id}/capa", { params: { path: { id } } }),
+      "apagar capa",
+    ),
 };
 
 // toda escrita relê a lista dos formulários dessa lista
@@ -87,6 +106,8 @@ export function useEscritasDoFormulario(listaId: string) {
     criar: useMutation({ mutationFn: escrever.criar, onSuccess: reler }),
     editar: useMutation({ mutationFn: escrever.editar, onSuccess: reler }),
     agir: useMutation({ mutationFn: escrever.agir, onSuccess: reler }),
+    subirCapa: useMutation({ mutationFn: escrever.subirCapa, onSuccess: reler }),
+    apagarCapa: useMutation({ mutationFn: escrever.apagarCapa, onSuccess: reler }),
   };
 }
 export type EscritasDoFormulario = ReturnType<typeof useEscritasDoFormulario>;
