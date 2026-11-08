@@ -1706,3 +1706,86 @@ salvar como template) do espaço, pasta e lista. Entram também os três pontos 
 - Tela **Lixeira** (link no menu do gestor): lista o que foi apagado (espaço, pasta, lista, campo), com "Restaurar" e
   os dias que faltam para a limpeza automática.
 - Criar espaço/pasta/lista ganha "Começar de um template" com os templates salvos.
+
+## 055-F2 — formulários, contrato e dados fixados (orquestradora, 08/11/2026)
+
+O que a F1 deixou de fora: perguntas de **Arquivo**, **Assinatura** e **Pessoas**; **várias páginas**; **capa e
+tema**; **captcha de terceiro** (decisão [027](../decisoes/027-captcha-turnstile.md), Cloudflare Turnstile); **esconder
+a marca**. Os templates (Pedido, Triagem de demanda, Feedback, Solicitação interna) continuam sem tabela, como a F1
+já tinha decidido — são dados do front.
+
+**Sem migration:** `formularios.perguntas` e `.config` já são `jsonb` livre (validados só no Go), e os três tipos
+novos reaproveitam o que já existe — `midias` avulsas (`GuardarAvulsa`, dec. 008) e `tarefas_anexos` (055-B) para
+Arquivo, Assinatura e a imagem da capa; `usuarios` do tenant para Pessoas. Por isso **esta parte não tem agente-banco**
+(orquestracao.md: "feature que não toca uma camada não lança o agente dela").
+
+### Perguntas novas (item 43)
+
+- **Arquivo** e **Assinatura:** a resposta é um arquivo (a assinatura, um PNG do canvas no front). Sempre vira um
+  anexo da tarefa criada (`tarefas_anexos`, igual ao anexo da 055-B); se o `destino` for um campo personalizado do
+  tipo `arquivos` (055-C), o id do anexo entra no valor dele também. Sem `opcoes`. Mime da Assinatura só `image/png`;
+  do Arquivo, o que a 055-B já aceita em anexo, até 10 MB cada.
+- **Pessoas:** a pergunta ganha `varias` (bool, como o campo tipo `pessoas` da 055-C); a resposta é um array de ids de
+  usuários **ativos da equipe do tenant do formulário** (conferido no envio, 422 com o `id` da pergunta se algum não
+  bater). `destino` pode ser `campo:<id>` de um campo tipo `pessoas`, ou nada (vai para a descrição como os nomes
+  separados por vírgula).
+
+### Envio com arquivo (substitui o corpo só-JSON da F1 para quem usa Arquivo/Assinatura)
+
+`POST /v1/publico/formulario/{token}` passa a aceitar **também** `multipart/form-data` (o JSON puro da F1 continua
+valendo para formulário sem pergunta de Arquivo/Assinatura): campo `respostas` com o mesmo JSON de sempre, e campo
+`arquivos` com os arquivos enviados, na ordem que a tela manda; a resposta de uma pergunta Arquivo/Assinatura traz
+`arquivoIndice` (a posição em `arquivos`) em vez de `valor`. Corpo até 10 MB (sobe do `x-limites` de 64 KB da F1, que
+só cobria texto). Os anexos entram na mesma transação da tarefa criada: tarefa sem anexo nunca fica se um upload falhar.
+
+### Várias páginas (item 43)
+
+Cada pergunta ganha `pagina` (int, 0–9; ausente = 0, como hoje). O front mostra uma página por vez ("Continuar" /
+"Voltar"), com a barra de progresso; `mostrarSe` (de uma pergunta de página anterior) continua resolvido no servidor,
+igual à F1. Enviar sem responder uma pergunta obrigatória de qualquer página → 422 com o `id` dela, como hoje.
+
+### Capa e tema (item 43)
+
+`ConfigFormulario` ganha:
+- `capa: { titulo?, subtitulo?, imagemId? }` — a imagem é uma mídia avulsa do tenant (`GuardarAvulsa`), subida pelo
+  gestor em `POST /v1/clicknm/formularios/{id}/capa` (multipart, até 5 MB, só imagem) e tirada em
+  `DELETE /v1/clicknm/formularios/{id}/capa`; a página pública busca em
+  `GET /v1/publico/formulario/{token}/capa` (404 igual ao resto, despublicado ou sem capa).
+- `tema: { corPrimaria?, corFundo? }` — hex (`^#[0-9a-f]{6}$`), ausente = tema padrão do NM.
+
+### Captcha e esconder a marca (item 44)
+
+- `ConfigFormulario.captchaLigado` (bool): quando `true`, o envio exige `turnstileToken` (JSON ou campo do
+  multipart) e o back verifica no Turnstile (decisão 027) antes de validar as respostas; falha → 422. O limite de
+  10 envios por IP a cada 10 min da F1 continua valendo antes disso (429 nem chega a gastar a verificação).
+- `ConfigFormulario.escondeMarca` (bool): só tela — tira o rodapé "Feito com NM" da página pública. Sem lógica no
+  back além de aceitar e devolver o campo.
+
+**Migration:** nenhuma. **Env novo** (back): `TURNSTILE_SECRET_KEY`, opcional (só usado por formulário com
+`captchaLigado`). **Env novo** (front): `VITE_TURNSTILE_SITE_KEY`, opcional pelo mesmo motivo.
+
+**Rotas** (gestor onde já era gestor na F1; as públicas continuam `x-tenant: token-url`, sem sessão):
+- `POST` e `DELETE /v1/clicknm/formularios/{id}/capa`.
+- `GET /v1/publico/formulario/{token}/capa`.
+- `GET /v1/publico/formulario/{token}` e `POST /v1/publico/formulario/{token}` (mesmas rotas da F1): schemas
+  `PerguntaFormulario` e `ConfigFormulario` ganham os campos acima; o `POST` ganha a variante multipart.
+
+**Testes** (além dos que a F1 já tinha):
+- Arquivo e Assinatura criam o anexo na tarefa, e no campo tipo `arquivos` quando há destino;
+- Pessoas confere contra a equipe do tenant certo (id de outro tenant ou inativo → 422);
+- várias páginas: `mostrarSe` entre páginas, obrigatória de página 2 sem resposta → 422;
+- capa: subir, trocar, apagar, 404 pelo token sem capa e com formulário despublicado;
+- captcha: sem token → 422; token inválido (mock do Turnstile) → 422; `captchaLigado=false` não exige nada;
+- `escondeMarca` chega na resposta pública;
+- migration: nenhuma (nada a testar de Up/Down).
+
+**Front (F2):**
+- Editor: a aba **Montar** ganha Arquivo, Assinatura (com o campo de desenhar a assinatura, exportado como PNG) e
+  Pessoas (escolher da equipe); o seletor de página agrupa as perguntas e deixa arrastar entre páginas.
+- A aba **Configurar** ganha a capa (subir/trocar/apagar imagem, título e subtítulo), o tema (duas cores) e os
+  toggles de captcha e esconder a marca.
+- A página pública (`/f/$token`) mostra a capa quando houver, segue o tema, pagina pelo "Continuar"/"Voltar" com
+  barra de progresso, mostra o widget do Turnstile quando `captchaLigado`, tem o campo de assinatura (canvas) e o de
+  arquivo (upload), e tira o rodapé da marca quando `escondeMarca`.
+- Os 5 templates do item 42 (Pedido, Triagem de demanda, Feedback, Solicitação interna, Candidato) nascem como dados
+  do front (array de `perguntas`/`config` prontos), sem rota: "Começar de um template" no criar formulário.
