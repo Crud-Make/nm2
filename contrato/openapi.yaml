@@ -1818,7 +1818,7 @@ components:
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente, tarefa_fatal, tarefa_urgente_parada, minuta_pronta, roteiro_pronto, importacao_falhou, sprint_fechou] }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente, tarefa_fatal, tarefa_urgente_parada, minuta_pronta, roteiro_pronto, importacao_falhou, sprint_fechou, tarefa_mencao, tarefa_comentario_atribuido, painel_mencao] }
         gravidade: { type: string, enum: [informacao, atencao, critico] }
         titulo: { type: string }
         corpo: { type: string }
@@ -18473,6 +18473,24 @@ paths:
   /v1/clicknm/visualizacoes/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verVisualizacao
+      summary: "A visualização pelo id, com o dono (para montar o link direto /clicknm/{donoTipo}/{donoId}?vis={id}, como o 'Copiar link' já usa); privada de outra pessoa = 404 (spec 055, item 30; spec 055-I2: destino de painel_mencao)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: Visualização
+          content: { application/json: { schema: { $ref: "#/components/schemas/Visualizacao" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
     patch:
       operationId: editarVisualizacao
       summary: "Muda nome, config, privada, protegida, fixada, padrão ou salvar sozinho; protegida de outra pessoa = 403; privada de outra pessoa = 404; o tipo e o dono não mudam (spec 055, itens 29 e 30)"
