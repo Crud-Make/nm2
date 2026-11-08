@@ -33,26 +33,68 @@ const tituloConfigDoFormulario = "O formulário precisa ser revisto por quem o c
 // Os envios ficam 24 h: o ip_hash só serve ao limite, e sai no próprio envio do formulário.
 const guardaEnvios = 24 * time.Hour
 
-// EnviarFormulario recebe o envio; a isca (nm_hp_x) preenchida devolve a mesma resposta sem criar nada.
-func EnviarFormulario(ctx context.Context, b Transacional, k ChaveIP, token, ip string, e EnvioFormulario) (RespostaEnvio, error) {
+// PortasFormulario é o que os formulários usam fora do banco: a chave do ip_hash, a mídia (arquivo, assinatura e capa)
+// e o Turnstile do captcha.
+type PortasFormulario struct {
+	Chave    ChaveIP
+	Arquivos Arquivos
+	Captcha  Turnstile
+}
+
+// EnvioPublico é o envio lido da requisição: as respostas, os arquivos do multipart e o IP de quem enviou.
+type EnvioPublico struct {
+	Envio    EnvioFormulario
+	Arquivos []ArquivoEnviado
+	IP       string
+}
+
+// EnviarFormulario recebe o envio; a isca (nm_hp_x) preenchida devolve a mesma resposta sem criar nada. A ordem é isca,
+// limite por IP, captcha e respostas: o 429 não gasta a verificação no Turnstile.
+func EnviarFormulario(ctx context.Context, b Transacional, p PortasFormulario, token string, e EnvioPublico) (RespostaEnvio, error) {
 	f, err := formularioPorToken(ctx, b, token)
 	if err != nil {
 		return RespostaEnvio{}, err
 	}
-	if strings.TrimSpace(e.Isca) != "" {
+	if strings.TrimSpace(e.Envio.Isca) != "" {
 		return respostaDoEnvio(f.config), nil
 	}
-	rs, err := conferirRespostas(f.perguntas, e.Respostas)
+	ipHash := p.Chave.hashDoIP(f.tenant, e.IP)
+	if err := conferirLimite(ctx, db.New(b), f, ipHash); err != nil {
+		return RespostaEnvio{}, err
+	}
+	if f.config.CaptchaLigado {
+		if err := p.Captcha.conferir(ctx, e.Envio.TurnstileToken, e.IP); err != nil {
+			return RespostaEnvio{}, err
+		}
+	}
+	equipe, err := equipeDoFormulario(ctx, b, f)
 	if err != nil {
 		return RespostaEnvio{}, err
 	}
-	ipHash := k.hashDoIP(f.tenant, ip)
-	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+	x := extrasDoEnvio{equipe: porID(equipe), arquivos: e.Arquivos}
+	rs, err := conferirRespostas(f.perguntas, e.Envio.Respostas, x)
+	if err != nil {
+		return RespostaEnvio{}, err
+	}
+	if err := gravarEnvio(ctx, b, p.Arquivos, f, rs, x.equipe, ipHash); err != nil {
+		return RespostaEnvio{}, recusaDoEnvio(f, err)
+	}
+	return respostaDoEnvio(f.config), nil
+}
+
+// gravarEnvio cria a tarefa, os anexos e o envio numa transação; o limite é conferido de novo nela (dois envios ao mesmo
+// tempo). Desfeita a transação, os arquivos guardados saem do disco.
+func gravarEnvio(ctx context.Context, b Transacional, arq Arquivos, f formularioPublicado, rs map[string]resposta, equipe map[string]string, ipHash []byte) error {
+	var midias []pgtype.UUID
+	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		if err := conferirLimite(ctx, db.New(tx), f, ipHash); err != nil {
 			return err
 		}
-		id, err := criarDoFormulario(ctx, tx, f, rs)
+		id, err := criarDoFormulario(ctx, tx, f, rs, equipe)
 		if err != nil {
+			return err
+		}
+		if midias, err = anexarDoEnvio(ctx, tx, arq, f, id, rs); err != nil {
 			return err
 		}
 		_, err = db.New(tx).CriarEnvioFormulario(ctx, db.CriarEnvioFormularioParams{TenantID: f.tenant, FormularioID: f.id,
@@ -63,9 +105,9 @@ func EnviarFormulario(ctx context.Context, b Transacional, k ChaveIP, token, ip 
 		return nil
 	})
 	if err != nil {
-		return RespostaEnvio{}, recusaDoEnvio(f, err)
+		removerArquivos(ctx, arq, f.tenant, midias)
 	}
-	return respostaDoEnvio(f.config), nil
+	return err
 }
 
 // conferirLimite apaga os envios vencidos do formulário e conta os do IP na janela.
@@ -88,7 +130,7 @@ func conferirLimite(ctx context.Context, q *db.Queries, f formularioPublicado, i
 
 // criarDoFormulario é o criarNova sem cobrar os campos obrigatórios da lista (quem responde não os vê), com o status,
 // o tipo e os responsáveis da config; os valores dos campos saem das respostas com os campos em vigor da lista.
-func criarDoFormulario(ctx context.Context, tx pgx.Tx, f formularioPublicado, rs map[string]resposta) (pgtype.UUID, error) {
+func criarDoFormulario(ctx context.Context, tx pgx.Tx, f formularioPublicado, rs map[string]resposta, equipe map[string]string) (pgtype.UUID, error) {
 	quem := identidadeDoAgente(f.tenant)
 	ls, err := responsaveisDaConfig(ctx, db.New(tx), f)
 	if err != nil {
@@ -104,8 +146,8 @@ func criarDoFormulario(ctx context.Context, tx pgx.Tx, f formularioPublicado, rs
 		}}
 	_ = c.StatusID.Scan(f.config.StatusID) // conferidos ao salvar; vazio fica inválido
 	_ = c.TipoID.Scan(f.config.TipoID)
-	// sem Donos: nenhum tipo de campo compatível com pergunta (camposCompativeis) confere pessoa
-	return criarNova(ctx, tx, Donos{}, quem, p, c)
+	// o campo tipo pessoas confere contra a equipe ativa lida no envio (pergunta pessoas)
+	return criarNova(ctx, tx, Donos{Nomes: nomesDaEquipe(equipe)}, quem, p, c)
 }
 
 // respondeuPrioridade: a pergunta de destino prioridade foi respondida (a média dela é escolha, spec 055-L1).

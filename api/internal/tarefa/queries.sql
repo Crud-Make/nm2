@@ -2153,6 +2153,11 @@ WITH mapa AS (
 )
 SELECT id, criado::boolean AS criado FROM linha;
 
+-- name: EquipeAtivaComNome :many
+-- A equipe ativa do tenant do formulário, por nome (spec 055-F2): as pessoas da pergunta Pessoas na página pública e a
+-- conferência do envio. Sem sessão: o tenant vem do token.
+SELECT id, nome FROM usuarios WHERE tenant_id = @tenant_id AND ativo ORDER BY nome, id LIMIT 500;
+
 -- name: EquipeComEmail :many
 -- A equipe ativa do tenant, para casar as pessoas do ClickUp pelo e-mail (o CHECK da 0030 já guarda em minúsculas).
 SELECT id, email FROM usuarios WHERE tenant_id = @tenant_id AND ativo;
@@ -2417,10 +2422,43 @@ UPDATE formularios SET
     nome          = coalesce(sqlc.narg(nome), nome),
     descricao     = coalesce(sqlc.narg(descricao), descricao),
     perguntas     = coalesce(sqlc.narg(perguntas), perguntas),
-    config        = coalesce(sqlc.narg(config), config),
+    -- a config nova não traz a imagem da capa (spec 055-F2): a gravada fica, sem ler e decidir no Go
+    config        = CASE
+        WHEN sqlc.narg(config)::jsonb IS NULL THEN config
+        WHEN config #> '{capa,imagemId}' IS NULL THEN sqlc.narg(config)::jsonb
+        ELSE jsonb_set(sqlc.narg(config)::jsonb, '{capa}',
+            coalesce(sqlc.narg(config)::jsonb -> 'capa', '{}'::jsonb) || jsonb_build_object('imagemId', config #> '{capa,imagemId}'))
+    END,
     atualizado_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND apagado_em IS NULL
 RETURNING *;
+
+-- name: GravarImagemCapaFormulario :one
+-- Spec 055-F2: põe o imagemId em config.capa e devolve o anterior (a mídia velha sai na mesma transação). Sem linha: não
+-- existe ou foi apagado.
+WITH antes AS (
+    SELECT a.id AS formulario_id, (a.config #>> '{capa,imagemId}')::text AS velha FROM formularios a
+    WHERE a.tenant_id = @tenant_id AND a.id = @id AND a.apagado_em IS NULL
+    FOR UPDATE
+)
+UPDATE formularios f SET
+    config        = jsonb_set(f.config, '{capa}', coalesce(f.config -> 'capa', '{}'::jsonb) || jsonb_build_object('imagemId', @imagem_id::text)),
+    atualizado_em = now()
+FROM antes
+WHERE f.tenant_id = @tenant_id AND f.id = antes.formulario_id
+RETURNING antes.velha::uuid AS velha;
+
+-- name: TirarImagemCapaFormulario :one
+-- Spec 055-F2: tira o imagemId de config.capa e devolve o que havia (nulo = já estava sem imagem).
+WITH antes AS (
+    SELECT a.id AS formulario_id, (a.config #>> '{capa,imagemId}')::text AS velha FROM formularios a
+    WHERE a.tenant_id = @tenant_id AND a.id = @id AND a.apagado_em IS NULL
+    FOR UPDATE
+)
+UPDATE formularios f SET config = f.config #- '{capa,imagemId}', atualizado_em = now()
+FROM antes
+WHERE f.tenant_id = @tenant_id AND f.id = antes.formulario_id
+RETURNING antes.velha::uuid AS velha;
 
 -- name: ApagarFormulario :execrows
 -- 0 = não existe ou já foi apagado. O token do apagado para de abrir na hora (FormularioPublicadoPorToken).

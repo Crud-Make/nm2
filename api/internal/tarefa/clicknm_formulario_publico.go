@@ -41,13 +41,18 @@ func formularioPorToken(ctx context.Context, b Banco, token string) (formularioP
 	return f, nil
 }
 
-// VerFormularioPublico devolve só nome, descrição, perguntas sem destino e o texto do botão.
+// VerFormularioPublico devolve nome, descrição, perguntas sem destino (a de pessoas com a equipe ativa), o texto do
+// botão, a capa sem o id da imagem, o tema, o captcha e a marca.
 func VerFormularioPublico(ctx context.Context, b Banco, token string) (FormularioPublico, error) {
 	f, err := formularioPorToken(ctx, b, token)
 	if err != nil {
 		return FormularioPublico{}, err
 	}
-	saida := publico(f.nome, f.descricao, f.perguntas, f.config)
+	equipe, err := equipeDoFormulario(ctx, b, f)
+	if err != nil {
+		return FormularioPublico{}, err
+	}
+	saida := publico(f.nome, f.descricao, f.perguntas, f.config, equipe)
 	if saida.Perguntas == nil {
 		saida.Perguntas = []PerguntaPublica{}
 	}

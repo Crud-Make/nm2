@@ -4865,7 +4865,13 @@ UPDATE formularios SET
     nome          = coalesce($1, nome),
     descricao     = coalesce($2, descricao),
     perguntas     = coalesce($3, perguntas),
-    config        = coalesce($4, config),
+    -- a config nova não traz a imagem da capa (spec 055-F2): a gravada fica, sem ler e decidir no Go
+    config        = CASE
+        WHEN $4::jsonb IS NULL THEN config
+        WHEN config #> '{capa,imagemId}' IS NULL THEN $4::jsonb
+        ELSE jsonb_set($4::jsonb, '{capa}',
+            coalesce($4::jsonb -> 'capa', '{}'::jsonb) || jsonb_build_object('imagemId', config #> '{capa,imagemId}'))
+    END,
     atualizado_em = now()
 WHERE tenant_id = $5 AND id = $6 AND apagado_em IS NULL
 RETURNING tenant_id, id, lista_id, nome, descricao, perguntas, config, token, publicado_em, criado_por, chave_idempotencia, criado_em, atualizado_em, apagado_em
@@ -5520,6 +5526,37 @@ func (q *Queries) EhDescendente(ctx context.Context, arg EhDescendenteParams) (b
 	return column_1, err
 }
 
+const equipeAtivaComNome = `-- name: EquipeAtivaComNome :many
+SELECT id, nome FROM usuarios WHERE tenant_id = $1 AND ativo ORDER BY nome, id LIMIT 500
+`
+
+type EquipeAtivaComNomeRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// A equipe ativa do tenant do formulário, por nome (spec 055-F2): as pessoas da pergunta Pessoas na página pública e a
+// conferência do envio. Sem sessão: o tenant vem do token.
+func (q *Queries) EquipeAtivaComNome(ctx context.Context, tenantID pgtype.UUID) ([]EquipeAtivaComNomeRow, error) {
+	rows, err := q.db.Query(ctx, equipeAtivaComNome, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EquipeAtivaComNomeRow
+	for rows.Next() {
+		var i EquipeAtivaComNomeRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const equipeComEmail = `-- name: EquipeComEmail :many
 SELECT id, email FROM usuarios WHERE tenant_id = $1 AND ativo
 `
@@ -6060,6 +6097,35 @@ func (q *Queries) GravarFuncoesDoDono(ctx context.Context, arg GravarFuncoesDoDo
 		arg.Ligadas,
 	)
 	return err
+}
+
+const gravarImagemCapaFormulario = `-- name: GravarImagemCapaFormulario :one
+WITH antes AS (
+    SELECT a.id AS formulario_id, (a.config #>> '{capa,imagemId}')::text AS velha FROM formularios a
+    WHERE a.tenant_id = $2 AND a.id = $3 AND a.apagado_em IS NULL
+    FOR UPDATE
+)
+UPDATE formularios f SET
+    config        = jsonb_set(f.config, '{capa}', coalesce(f.config -> 'capa', '{}'::jsonb) || jsonb_build_object('imagemId', $1::text)),
+    atualizado_em = now()
+FROM antes
+WHERE f.tenant_id = $2 AND f.id = antes.formulario_id
+RETURNING antes.velha::uuid AS velha
+`
+
+type GravarImagemCapaFormularioParams struct {
+	ImagemID string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Spec 055-F2: põe o imagemId em config.capa e devolve o anterior (a mídia velha sai na mesma transação). Sem linha: não
+// existe ou foi apagado.
+func (q *Queries) GravarImagemCapaFormulario(ctx context.Context, arg GravarImagemCapaFormularioParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, gravarImagemCapaFormulario, arg.ImagemID, arg.TenantID, arg.ID)
+	var velha pgtype.UUID
+	err := row.Scan(&velha)
+	return velha, err
 }
 
 const gravarLugarTarefa = `-- name: GravarLugarTarefa :one
@@ -11578,6 +11644,31 @@ func (q *Queries) TirarCampoDaLista(ctx context.Context, arg TirarCampoDaListaPa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const tirarImagemCapaFormulario = `-- name: TirarImagemCapaFormulario :one
+WITH antes AS (
+    SELECT a.id AS formulario_id, (a.config #>> '{capa,imagemId}')::text AS velha FROM formularios a
+    WHERE a.tenant_id = $1 AND a.id = $2 AND a.apagado_em IS NULL
+    FOR UPDATE
+)
+UPDATE formularios f SET config = f.config #- '{capa,imagemId}', atualizado_em = now()
+FROM antes
+WHERE f.tenant_id = $1 AND f.id = antes.formulario_id
+RETURNING antes.velha::uuid AS velha
+`
+
+type TirarImagemCapaFormularioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Spec 055-F2: tira o imagemId de config.capa e devolve o que havia (nulo = já estava sem imagem).
+func (q *Queries) TirarImagemCapaFormulario(ctx context.Context, arg TirarImagemCapaFormularioParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, tirarImagemCapaFormulario, arg.TenantID, arg.ID)
+	var velha pgtype.UUID
+	err := row.Scan(&velha)
+	return velha, err
 }
 
 const tirarReacao = `-- name: TirarReacao :execrows

@@ -51,18 +51,18 @@ func respostasDe(t *testing.T, bruto string) []RespostaEnviada {
 
 func TestRespostasMostrarSeNoServidor(t *testing.T) {
 	ps := perguntasDeTeste(t)
-	rs, err := conferirRespostas(ps, respostasDe(t, `[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "num", "valor": "123"}]`))
+	rs, err := conferirRespostas(ps, respostasDe(t, `[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "num", "valor": "123"}]`), extrasDoEnvio{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, ficou := rs["num"]; ficou {
 		t.Fatal("a resposta da pergunta escondida devia ser descartada")
 	}
-	_, err = conferirRespostas(ps, respostasDe(t, `[{"perguntaId": "tem", "valor": "Sim"}]`))
+	_, err = conferirRespostas(ps, respostasDe(t, `[{"perguntaId": "tem", "valor": "Sim"}]`), extrasDoEnvio{})
 	if detalheDe(t, err) != "num" {
 		t.Fatal("a pergunta mostrada e obrigatória devia ser exigida")
 	}
-	_, err = conferirRespostas(ps, respostasDe(t, `[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "areas", "valor": ["Trabalho"]}]`))
+	_, err = conferirRespostas(ps, respostasDe(t, `[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "areas", "valor": ["Trabalho"]}]`), extrasDoEnvio{})
 	if detalheDe(t, err) != "qual" {
 		t.Fatal("a condição sobre várias escolhas devia valer pelo contém")
 	}
@@ -81,13 +81,13 @@ func TestRespostasPorTipo(t *testing.T) {
 		`[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "mail", "valor": "a@b.com\u0000"}]`: "mail",
 	}
 	for bruto, quero := range casos {
-		if _, err := conferirRespostas(ps, respostasDe(t, bruto)); detalheDe(t, err) != quero {
+		if _, err := conferirRespostas(ps, respostasDe(t, bruto), extrasDoEnvio{}); detalheDe(t, err) != quero {
 			t.Errorf("%s: detail %q, quero %q", bruto, detalheDe(t, err), quero)
 		}
 	}
 	ok := `[{"perguntaId": "tem", "valor": "Não"}, {"perguntaId": "mail", "valor": "a@b.com"}, {"perguntaId": "dia", "valor": "2026-12-31"},
 		{"perguntaId": "valor", "valor": 10.5}, {"perguntaId": "areas", "valor": []}]`
-	if _, err := conferirRespostas(ps, respostasDe(t, ok)); err != nil {
+	if _, err := conferirRespostas(ps, respostasDe(t, ok), extrasDoEnvio{}); err != nil {
 		t.Fatalf("respostas boas recusadas: %v", err)
 	}
 }
@@ -105,7 +105,7 @@ func TestRespostaSoComoTexto(t *testing.T) {
 		t.Fatalf("blocos: %+v", d.Blocos)
 	}
 	ps[0].Titulo = "<b>Tem processo?</b>"
-	b, _ := json.Marshal(publico("F", "", ps, ConfigFormulario{}))
+	b, _ := json.Marshal(publico("F", "", ps, ConfigFormulario{}, nil))
 	if strings.Contains(string(b), "<b>") || !strings.Contains(string(b), `\u003cb\u003e`) {
 		t.Fatalf("o título da pergunta devia sair escapado: %s", b)
 	}

@@ -28,6 +28,9 @@ var camposCompativeis = map[string][]string{
 	perguntaVariasEscolhas: {tipoCampoEtiquetas},
 	perguntaEmail:          {tipoCampoEmail, tipoCampoTexto},
 	perguntaTelefone:       {tipoCampoTelefone, tipoCampoTexto},
+	perguntaArquivo:        {tipoCampoArquivos},
+	perguntaAssinatura:     {tipoCampoArquivos},
+	perguntaPessoas:        {tipoCampoPessoas},
 }
 
 // conferirNoBanco confere destinos de campo e a config contra o escritório e a lista do formulário.
@@ -87,7 +90,9 @@ func conferirCamposDestino(ctx context.Context, q *db.Queries, quem sessao.Ident
 			continue
 		}
 		c, ok := porID[id]
-		if !ok || calculado(c) || !slices.Contains(camposCompativeis[p.Tipo], c.Tipo) || !opcoesNoCampo(p, c) {
+		// a pergunta de várias pessoas não cabe no campo de uma pessoa só
+		cabe := !p.Varias || (c.Config.Varias != nil && *c.Config.Varias)
+		if !ok || calculado(c) || !slices.Contains(camposCompativeis[p.Tipo], c.Tipo) || !opcoesNoCampo(p, c) || !cabe {
 			return erroConfig(caminhoPergunta(i, "destino"), tituloDestinoInvalido)
 		}
 	}

@@ -31,6 +31,7 @@ type Config struct {
 	IATetoMensalDolares  float64  // teto do gasto da IA por escritório e mês; 0 = sem limite (spec 023)
 	DonosPlataforma      []string // e-mails de DONOS_PLATAFORMA, separados por vírgula: veem a tela Chaves (decisão 013)
 	CPFChave             string   // base64 de 32 bytes; HMAC do CPF do contato (spec 026); vazia, a consulta por CPF fica desligada
+	TurnstileSecretKey   string   // opcional: captcha do formulário público (decisão 027); vazia, formulário com captcha recusa o envio; nunca no log
 }
 
 // Carregar recebe getenv injetado para o teste não depender do ambiente do processo.
@@ -51,6 +52,7 @@ func Carregar(getenv func(string) string) (Config, error) {
 		OpenAIAPIKey:         getenv("OPENAI_API_KEY"),
 		DonosPlataforma:      lista(getenv("DONOS_PLATAFORMA")),
 		CPFChave:             getenv("CPF_CHAVE"),
+		TurnstileSecretKey:   getenv("TURNSTILE_SECRET_KEY"),
 	}
 	if c.Endereco == "" {
 		c.Endereco = ":8080"

@@ -3,6 +3,7 @@ package tarefa
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -26,6 +27,9 @@ type idsDaConfig struct {
 func conferirConfigFormulario(c ConfigFormulario) (ConfigFormulario, idsDaConfig, error) {
 	var ids idsDaConfig
 	c.TextoBotao, c.MensagemFinal = strings.TrimSpace(c.TextoBotao), strings.TrimSpace(c.MensagemFinal)
+	if err := conferirAparencia(&c); err != nil {
+		return c, ids, err
+	}
 	switch {
 	case !textoEntre(c.TextoBotao, 1, 40):
 		return c, ids, erroConfig("config.textoBotao", tituloConfigFormulario)
@@ -54,6 +58,23 @@ func conferirConfigFormulario(c ConfigFormulario) (ConfigFormulario, idsDaConfig
 	}
 	c.TipoID, c.StatusID = idOuVazio(ids.tipoID), idOuVazio(ids.statusID)
 	return c, ids, nil
+}
+
+var corHex = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+
+// conferirAparencia confere capa e tema (spec 055-F2); o imagemId da tela é descartado (só muda por POST/DELETE .../capa).
+func conferirAparencia(c *ConfigFormulario) error {
+	if c.Capa != nil {
+		capa := CapaFormulario{Titulo: strings.TrimSpace(c.Capa.Titulo), Subtitulo: strings.TrimSpace(c.Capa.Subtitulo)}
+		if !textoEntre(capa.Titulo, 0, 120) || !textoEntre(capa.Subtitulo, 0, 200) {
+			return erroConfig("config.capa", tituloConfigFormulario)
+		}
+		c.Capa = &capa
+	}
+	if t := c.Tema; t != nil && ((t.CorPrimaria != "" && !corHex.MatchString(t.CorPrimaria)) || (t.CorFundo != "" && !corHex.MatchString(t.CorFundo))) {
+		return erroConfig("config.tema", tituloConfigFormulario)
+	}
+	return nil
 }
 
 func httpsValido(s string) bool {

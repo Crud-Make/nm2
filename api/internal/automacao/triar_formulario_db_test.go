@@ -39,7 +39,8 @@ func TestTarefaDoFormularioTriadaPelaRegra(t *testing.T) {
 		t.Fatal(err)
 	}
 	envio := tarefa.EnvioFormulario{Respostas: []tarefa.RespostaEnviada{{PerguntaID: "nome", Valor: json.RawMessage(`"Maria"`)}}}
-	if _, err := tarefa.EnviarFormulario(t.Context(), a.pool, k, f.Token, "203.0.113.7", envio); err != nil {
+	if _, err := tarefa.EnviarFormulario(t.Context(), a.pool, tarefa.PortasFormulario{Chave: k}, f.Token,
+		tarefa.EnvioPublico{Envio: envio, IP: "203.0.113.7"}); err != nil {
 		t.Fatal(err)
 	}
 	feitos := map[int64]bool{}

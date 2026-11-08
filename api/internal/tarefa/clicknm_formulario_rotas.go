@@ -3,6 +3,7 @@ package tarefa
 import (
 	"context"
 	"errors"
+	"mime"
 	"net/http"
 	"time"
 
@@ -14,12 +15,11 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// corpo-max do contrato no POST e no PATCH do formulário e no envio público.
+// corpo-max do contrato no POST e no PATCH do formulário; o envio público em JSON fica nele, e o multipart no corpoMaxEnvio.
 const corpoMaxFormulario = 65536
 
-// RotasClickNMFormularios entrega os formulários do ClickNM (spec 055-F): as do gestor e as duas públicas.
-// k é a chave do ip_hash dos envios (NovaChaveIP).
-func RotasClickNMFormularios(v sessao.Validador, b Transacional, k ChaveIP) []rota.Rota {
+// RotasClickNMFormularios entrega os formulários do ClickNM (spec 055-F): as do gestor, a capa e as três públicas.
+func RotasClickNMFormularios(v sessao.Validador, b Transacional, pf PortasFormulario) []rota.Rota {
 	p := func(papel sessao.Papel, porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, papel, limite.Novo(porMinuto, time.Minute), h)
 	}
@@ -37,8 +37,11 @@ func RotasClickNMFormularios(v sessao.Validador, b Transacional, k ChaveIP) []ro
 		{Metodo: http.MethodPost, Caminho: um + "/publicar", Handler: p(ge, 30, formularioHTTP(b, "publicar formulário", PublicarFormulario))},
 		{Metodo: http.MethodPost, Caminho: um + "/despublicar", Handler: p(ge, 30, formularioHTTP(b, "despublicar formulário", DespublicarFormulario))},
 		{Metodo: http.MethodPost, Caminho: um + "/novo-token", Handler: p(ge, 10, formularioHTTP(b, "trocar token do formulário", NovoTokenFormulario))},
+		{Metodo: http.MethodPost, Caminho: um + "/capa", Handler: limitarCorpo(corpoMaxCapaFormulario, p(ge, 20, subirCapaFormularioHTTP(b, pf.Arquivos)))},
+		{Metodo: http.MethodDelete, Caminho: um + "/capa", Handler: p(ge, 20, apagarCapaFormularioHTTP(b, pf.Arquivos))},
 		{Metodo: http.MethodGet, Caminho: publico, Handler: porIP(60, verFormularioPublicoHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: publico, Handler: porIP(30, limitarCorpo(corpoMaxFormulario, enviarFormularioHTTP(b, k)))},
+		{Metodo: http.MethodPost, Caminho: publico, Handler: porIP(30, limitarCorpo(corpoMaxEnvio, enviarFormularioHTTP(b, pf)))},
+		{Metodo: http.MethodGet, Caminho: publico + "/capa", Handler: porIP(60, verCapaPublicaHTTP(b, pf.Arquivos))},
 	}
 }
 
@@ -155,19 +158,34 @@ func verFormularioPublicoHTTP(b Transacional) http.HandlerFunc {
 }
 
 // enviarFormularioHTTP acha o formulário antes do corpo: token ruim é 404 mesmo com corpo inválido.
-func enviarFormularioHTTP(b Transacional, k ChaveIP) http.HandlerFunc {
+func enviarFormularioHTTP(b Transacional, pf PortasFormulario) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := r.PathValue("token")
 		if _, err := formularioPorToken(r.Context(), b, token); err != nil {
 			responderFormulario(w, r, "achar formulário público", 0, nil, err)
 			return
 		}
-		var e EnvioFormulario
-		if err := lerCorpo(r, &e); err != nil || e.Respostas == nil {
+		e, err := lerEnvio(w, r)
+		if err != nil {
 			recusarCorpo(w, err)
 			return
 		}
-		resp, err := EnviarFormulario(r.Context(), b, k, token, sessao.IPDoCliente(r), e)
+		e.IP = sessao.IPDoCliente(r)
+		resp, err := EnviarFormulario(r.Context(), b, pf, token, e)
 		responderFormulario(w, r, "enviar formulário", http.StatusCreated, resp, err)
 	}
+}
+
+// lerEnvio lê o multipart (com arquivo ou assinatura) ou o JSON puro da F1, este ainda no limite de 64 KB.
+func lerEnvio(w http.ResponseWriter, r *http.Request) (EnvioPublico, error) {
+	if tipo, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); tipo == "multipart/form-data" {
+		e, arqs, err := lerEnvioMultipart(r)
+		return EnvioPublico{Envio: e, Arquivos: arqs}, err
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, corpoMaxFormulario)
+	var e EnvioFormulario
+	if err := lerCorpo(r, &e); err != nil || e.Respostas == nil {
+		return EnvioPublico{}, errors.Join(err, errors.New("envio sem respostas"))
+	}
+	return EnvioPublico{Envio: e}, nil
 }
