@@ -3216,6 +3216,7 @@ components:
           properties:
             titulo: { type: string, maxLength: 120 }
             subtitulo: { type: string, maxLength: 200 }
+            temImagem: { type: boolean, readOnly: true, description: "calculado pelo servidor; ignorado se mandado no POST/PATCH" }
         tema:
           type: object
           description: "spec 055-F2; ausente = tema padrão do NM"
