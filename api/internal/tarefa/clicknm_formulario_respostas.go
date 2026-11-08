@@ -30,22 +30,33 @@ var telefoneLivre = regexp.MustCompile(`^[0-9+() .-]{8,40}$`)
 
 // RespostaEnviada é um item de respostas[] do EnvioFormulario.
 type RespostaEnviada struct {
-	PerguntaID string          `json:"perguntaId"`
-	Valor      json.RawMessage `json:"valor"`
+	PerguntaID    string          `json:"perguntaId"`
+	Valor         json.RawMessage `json:"valor"`
+	ArquivoIndice *int            `json:"arquivoIndice"`
 }
 
-// EnvioFormulario é o corpo do POST público.
+// EnvioFormulario é o corpo do POST público (no multipart, o campo respostas).
 type EnvioFormulario struct {
-	Respostas []RespostaEnviada `json:"respostas"`
-	Isca      string            `json:"nm_hp_x"`
+	Respostas      []RespostaEnviada `json:"respostas"`
+	TurnstileToken string            `json:"turnstileToken"`
+	Isca           string            `json:"nm_hp_x"`
 }
 
-// resposta é a resposta conferida: o texto (escolha única, data AAAA-MM-DD), o número ou as opções marcadas.
+// resposta é a resposta conferida: o texto (escolha única, data AAAA-MM-DD), o número, as opções marcadas, as pessoas
+// (ids e nomes) ou o arquivo.
 type resposta struct {
-	texto  string
-	numero float64
-	opcoes []string
-	data   time.Time
+	texto   string
+	numero  float64
+	opcoes  []string
+	data    time.Time
+	pessoas []Responsavel
+	arquivo *ArquivoEnviado
+}
+
+// extrasDoEnvio é o que a conferência usa além das respostas: a equipe ativa (pergunta pessoas) e os arquivos do multipart.
+type extrasDoEnvio struct {
+	equipe   map[string]string
+	arquivos []ArquivoEnviado
 }
 
 func recusaResposta(id, titulo string) error {
@@ -53,35 +64,55 @@ func recusaResposta(id, titulo string) error {
 }
 
 // conferirRespostas devolve as respostas das perguntas visíveis, por id da pergunta.
-func conferirRespostas(ps []PerguntaFormulario, rs []RespostaEnviada) (map[string]resposta, error) {
-	brutas := make(map[string]json.RawMessage, len(rs))
+func conferirRespostas(ps []PerguntaFormulario, rs []RespostaEnviada, x extrasDoEnvio) (map[string]resposta, error) {
+	enviadas := make(map[string]RespostaEnviada, len(rs))
 	for _, r := range rs {
-		_, repetida := brutas[r.PerguntaID]
+		_, repetida := enviadas[r.PerguntaID]
 		existe := slices.ContainsFunc(ps, func(p PerguntaFormulario) bool { return p.ID == r.PerguntaID })
 		if repetida || !existe {
 			return nil, recusaResposta(r.PerguntaID, tituloPerguntaDesconhec)
 		}
-		brutas[r.PerguntaID] = r.Valor
+		enviadas[r.PerguntaID] = r
 	}
 	saida := map[string]resposta{}
 	for _, p := range ps {
 		if p.Tipo == perguntaInformacao || !perguntaVisivel(p, saida) {
 			continue
 		}
-		bruto := brutas[p.ID]
-		if vazia(bruto) {
+		r, respondida, titulo := lerDoEnvio(p, enviadas[p.ID], x)
+		if titulo != "" {
+			return nil, recusaResposta(p.ID, titulo)
+		}
+		if !respondida {
 			if p.Obrigatoria {
 				return nil, recusaResposta(p.ID, tituloRespostaObrigatoria)
 			}
 			continue
 		}
-		r, titulo := lerResposta(p, bruto)
-		if titulo != "" {
-			return nil, recusaResposta(p.ID, titulo)
-		}
 		saida[p.ID] = r
 	}
 	return saida, nil
+}
+
+// lerDoEnvio confere uma resposta pelo tipo; respondida falso é sem resposta e o título é a recusa. Arquivo e assinatura
+// vêm pelo arquivoIndice, nunca pelo valor.
+func lerDoEnvio(p PerguntaFormulario, e RespostaEnviada, x extrasDoEnvio) (resposta, bool, string) {
+	if deArquivo(p.Tipo) {
+		if e.ArquivoIndice == nil {
+			return resposta{}, false, ""
+		}
+		r, titulo := lerArquivo(p, *e.ArquivoIndice, x.arquivos)
+		return r, true, titulo
+	}
+	if vazia(e.Valor) {
+		return resposta{}, false, ""
+	}
+	if p.Tipo == perguntaPessoas {
+		r, titulo := lerPessoas(p, e.Valor, x.equipe)
+		return r, true, titulo
+	}
+	r, titulo := lerResposta(p, e.Valor)
+	return r, true, titulo
 }
 
 // perguntaVisivel: sem condição, sempre; com condição, só se a pergunta referida foi respondida com a opção.

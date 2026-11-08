@@ -6,6 +6,7 @@ import type {
   Pergunta,
   TipoPergunta,
 } from "../../api/formularios";
+import { emOrdem } from "./paginas";
 
 // o que o editor guarda até o "Salvar formulário"
 export interface Rascunho {
@@ -33,6 +34,9 @@ export const ROTULO_DO_TIPO: Record<TipoPergunta, string> = {
   email: "E-mail",
   telefone: "Telefone",
   informacao: "Bloco de informação",
+  arquivo: "Arquivo",
+  assinatura: "Assinatura",
+  pessoas: "Pessoas da equipe",
 };
 
 export const TIPOS = Object.keys(ROTULO_DO_TIPO) as TipoPergunta[];
@@ -47,13 +51,18 @@ export function rascunhoDe(f: Formulario | NovoFormulario): Rascunho {
   return {
     nome: f.nome,
     descricao: f.descricao ?? "",
-    perguntas: f.perguntas ?? [],
+    perguntas: emOrdem(f.perguntas ?? []),
     config: f.config ?? CONFIG_PADRAO,
   };
 }
 
+// a imagem é do servidor (muda pela rota da capa, que a guarda no PATCH); a capa sem texto não vai
 export function paraGravar(r: Rascunho) {
-  return { nome: r.nome.trim(), descricao: r.descricao, perguntas: r.perguntas, config: r.config };
+  const { capa, ...config } = r.config;
+  const { titulo, subtitulo } = capa ?? {};
+  const comTexto = (titulo ?? "") !== "" || (subtitulo ?? "") !== "";
+  const gravar = comTexto ? { ...config, capa: { titulo, subtitulo } } : config;
+  return { nome: r.nome.trim(), descricao: r.descricao, perguntas: r.perguntas, config: gravar };
 }
 
 // id curto e único no formulário (o contrato aceita letras, números, _ e -)
@@ -64,8 +73,18 @@ export function novoId(perguntas: readonly Pergunta[]): string {
   return `p${n}`;
 }
 
-export function novaPergunta(tipo: TipoPergunta, perguntas: readonly Pergunta[]): Pergunta {
-  const base = { id: novoId(perguntas), tipo, titulo: ROTULO_DO_TIPO[tipo], obrigatoria: false };
+export function novaPergunta(
+  tipo: TipoPergunta,
+  perguntas: readonly Pergunta[],
+  pagina: number,
+): Pergunta {
+  const base = {
+    id: novoId(perguntas),
+    tipo,
+    titulo: ROTULO_DO_TIPO[tipo],
+    obrigatoria: false,
+    pagina,
+  };
   return ehEscolha(tipo) ? { ...base, opcoes: ["Opção 1", "Opção 2"] } : base;
 }
 
@@ -80,6 +99,9 @@ const CAMPO_COMPATIVEL: Record<TipoPergunta, readonly TipoCampo[]> = {
   email: ["email", "texto"],
   telefone: ["telefone", "texto"],
   informacao: [],
+  arquivo: ["arquivos"],
+  assinatura: ["arquivos"],
+  pessoas: ["pessoas"],
 };
 
 const DESTINO_FIXO = {
@@ -94,8 +116,9 @@ export interface OpcaoDeDestino {
   rotulo: string;
 }
 
+// a pergunta de várias pessoas só cabe no campo de pessoas que também aceita várias
 export function destinosPossiveis(
-  tipo: TipoPergunta,
+  { tipo, varias }: Pick<Pergunta, "tipo" | "varias">,
   campos: readonly CampoEmVigor[],
 ): OpcaoDeDestino[] {
   const fixos = Object.entries(DESTINO_FIXO)
@@ -103,11 +126,12 @@ export function destinosPossiveis(
     .map(([valor, d]) => ({ valor, rotulo: d.rotulo }));
   const personalizados = campos
     .filter((c) => CAMPO_COMPATIVEL[tipo].includes(c.tipo))
+    .filter((c) => varias !== true || c.config.varias === true)
     .map((c) => ({ valor: `campo:${c.id}`, rotulo: `Campo: ${c.nome}` }));
   return [...fixos, ...personalizados];
 }
 
-export function sem(p: Pergunta, chave: "destino" | "opcoes" | "mostrarSe"): Pergunta {
+export function sem(p: Pergunta, chave: "destino" | "opcoes" | "mostrarSe" | "varias"): Pergunta {
   const copia = { ...p };
   delete copia[chave];
   return copia;
@@ -133,7 +157,7 @@ export function comDestino(
 
 // trocar o tipo limpa o que deixou de valer (opções, destino incompatível)
 export function comTipo(p: Pergunta, tipo: TipoPergunta): Pergunta {
-  const base = { ...sem(sem(p, "destino"), "opcoes"), tipo };
+  const base = { ...sem(sem(sem(p, "destino"), "opcoes"), "varias"), tipo };
   if (!ehEscolha(tipo)) return base;
   return { ...base, opcoes: p.opcoes ?? ["Opção 1", "Opção 2"] };
 }
@@ -151,11 +175,4 @@ export function consertar(perguntas: readonly Pergunta[]): Pergunta[] {
     const alvo = escolhasAntes(perguntas, i).find((x) => x.id === m.perguntaId);
     return alvo?.opcoes?.includes(m.igual) ? p : sem(p, "mostrarSe");
   });
-}
-
-export function mover(perguntas: readonly Pergunta[], i: number, passo: -1 | 1): Pergunta[] {
-  const novas = [...perguntas];
-  const [tirada] = novas.splice(i, 1);
-  if (tirada !== undefined) novas.splice(i + passo, 0, tirada);
-  return novas;
 }

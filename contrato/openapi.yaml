@@ -3164,8 +3164,10 @@ components:
     # Spec 055-F (ClickNM): formulários, corte F1.
     TipoPerguntaFormulario:
       type: string
-      enum: [texto_curto, texto_longo, data, escolha_unica, varias_escolhas, numero, email, telefone, informacao]
-      description: "informacao = bloco de texto sem resposta (spec 055-F)"
+      enum: [texto_curto, texto_longo, data, escolha_unica, varias_escolhas, numero, email, telefone, informacao,
+        arquivo, assinatura, pessoas]
+      description: "informacao = bloco de texto sem resposta; arquivo e assinatura viram anexo da tarefa; pessoas
+        escolhe entre a equipe do tenant (spec 055-F, F2)"
     MostrarSeFormulario:
       type: object
       description: "mostra a pergunta só quando uma pergunta anterior de escolha tem a opção igual; escondida não é exigida e o servidor descarta a resposta"
@@ -3189,8 +3191,10 @@ components:
         destino:
           type: string
           pattern: "^(nome|descricao|prazo|prioridade|campo:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
-          description: "para onde vai a resposta na tarefa; campo:<campoId> = campo personalizado da lista, de tipo compatível (422); ausente = só na descrição. Só uma pergunta vai para nome, e ela é obrigatória (422)"
+          description: "para onde vai a resposta na tarefa; campo:<campoId> = campo personalizado da lista, de tipo compatível (422); ausente = só na descrição (em arquivo e assinatura, ausente = só o anexo). Só uma pergunta vai para nome, e ela é obrigatória (422)"
         mostrarSe: { $ref: "#/components/schemas/MostrarSeFormulario" }
+        pagina: { type: integer, minimum: 0, maximum: 9, description: "spec 055-F2: página do formulário; ausente = 0" }
+        varias: { type: boolean, description: "spec 055-F2: só no tipo pessoas — várias pessoas na resposta ou uma só" }
     ConfigFormulario:
       type: object
       description: "o que a tarefa criada recebe e os textos da página; os ids são conferidos no escritório e na lista ao salvar (422 com o campo)"
@@ -3205,6 +3209,23 @@ components:
         mensagemFinal: { type: string, minLength: 1, maxLength: 500 }
         redirecionarPara: { type: string, format: uri, maxLength: 2048, pattern: "^https://", description: "depois do envio a página vai para este endereço em vez da mensagem final" }
         permitirReenviar: { type: boolean, description: "a página mostra o botão de enviar outra resposta" }
+        capa:
+          type: object
+          description: "spec 055-F2; a imagem é subida em POST .../capa, não aqui"
+          additionalProperties: false
+          properties:
+            titulo: { type: string, maxLength: 120 }
+            subtitulo: { type: string, maxLength: 200 }
+            temImagem: { type: boolean, readOnly: true, description: "calculado pelo servidor; ignorado se mandado no POST/PATCH" }
+        tema:
+          type: object
+          description: "spec 055-F2; ausente = tema padrão do NM"
+          additionalProperties: false
+          properties:
+            corPrimaria: { type: string, pattern: "^#[0-9a-f]{6}$" }
+            corFundo: { type: string, pattern: "^#[0-9a-f]{6}$" }
+        captchaLigado: { type: boolean, description: "spec 055-F2, decisão 027: exige turnstileToken no envio" }
+        escondeMarca: { type: boolean, description: "spec 055-F2: tira o rodapé da marca na página pública" }
     Formulario:
       type: object
       description: "formulário de uma lista do ClickNM (spec 055-F); nasce despublicado"
@@ -3234,7 +3255,7 @@ components:
         config: { $ref: "#/components/schemas/ConfigFormulario" }
     FormularioPublico:
       type: object
-      description: "o que a página pública recebe: sem destino, sem ids de escritório, lista ou pessoa (spec 055-F)"
+      description: "o que a página pública recebe: sem destino, sem ids de escritório, lista ou pessoa (spec 055-F, F2)"
       required: [nome, perguntas, textoBotao]
       additionalProperties: false
       properties:
@@ -3255,7 +3276,23 @@ components:
               obrigatoria: { type: boolean }
               opcoes: { type: array, items: { type: string } }
               mostrarSe: { $ref: "#/components/schemas/MostrarSeFormulario" }
+              pagina: { type: integer, description: "spec 055-F2" }
+              varias: { type: boolean, description: "spec 055-F2: só no tipo pessoas" }
+              pessoasElegiveis:
+                type: array
+                description: "spec 055-F2: só no tipo pessoas — a equipe ativa do tenant, para escolher na página"
+                items: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } } }
         textoBotao: { type: string }
+        capa:
+          type: object
+          description: "spec 055-F2; ausente = sem capa"
+          properties:
+            titulo: { type: string }
+            subtitulo: { type: string }
+            temImagem: { type: boolean, description: "a imagem está em GET .../capa" }
+        tema: { type: object, description: "spec 055-F2", properties: { corPrimaria: { type: string }, corFundo: { type: string } } }
+        captchaLigado: { type: boolean, description: "spec 055-F2, decisão 027: a página mostra o widget do Turnstile" }
+        escondeMarca: { type: boolean, description: "spec 055-F2" }
     EnvioFormulario:
       type: object
       description: "respostas da página pública; validadas contra as perguntas (422 com o id da pergunta no detail)"
@@ -3267,16 +3304,18 @@ components:
           maxItems: 50
           items:
             type: object
-            required: [perguntaId, valor]
+            required: [perguntaId]
             additionalProperties: false
             properties:
               perguntaId: { type: string, minLength: 1, maxLength: 40 }
               valor:
-                description: "texto (até 5000), número, data AAAA-MM-DD ou, em varias_escolhas, a lista das opções"
+                description: "texto (até 5000), número, data AAAA-MM-DD, a lista de opções (varias_escolhas) ou de ids (pessoas); ausente em arquivo/assinatura, que usam arquivoIndice"
                 oneOf:
                   - { type: string, maxLength: 5000 }
                   - { type: number }
                   - { type: array, maxItems: 50, items: { type: string, maxLength: 200 } }
+              arquivoIndice: { type: integer, minimum: 0, maximum: 4, description: "spec 055-F2: só em arquivo e assinatura — a posição em arquivos[] do multipart" }
+        turnstileToken: { type: string, maxLength: 2048, description: "spec 055-F2, decisão 027: exigido quando o formulário tem captchaLigado" }
         nm_hp_x: { type: string, maxLength: 500, description: "campo-isca, escondido na página; preenchido = 201 falso, nada é criado" }
     RespostaEnvioFormulario:
       type: object
@@ -18697,6 +18736,58 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/formularios/{id}/capa:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: subirCapaFormulario
+      summary: "Sobe ou troca a imagem da capa (mídia avulsa do tenant); só imagem, até 5 MB (spec 055-F2)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/min por sessao", corpo-max: 5242880 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties: { arquivo: { type: string, format: binary } }
+      responses:
+        "200":
+          description: Formulário com a capa
+          content: { application/json: { schema: { $ref: "#/components/schemas/Formulario" } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Não é imagem", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarCapaFormulario
+      summary: Tira a imagem da capa (spec 055-F2)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: "Formulário sem a capa (sem imagem também é 200)"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Formulario" } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   # Spec 055-H (ClickNM): metas.
   /v1/clicknm/metas/pastas:
     get:
@@ -19076,12 +19167,12 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     post:
       operationId: enviarFormularioPublico
-      summary: "Valida as respostas, cria a tarefa na lista (origem e fonte formulario) e grava o envio numa transação; tarefa.criada.v1 dispara as automações; campo-isca preenchido = 201 falso (spec 055-F)"
+      summary: "Valida as respostas, cria a tarefa na lista (origem e fonte formulario) e grava o envio numa transação; tarefa.criada.v1 dispara as automações; campo-isca preenchido = 201 falso (spec 055-F, F2)"
       x-auth: publico
       x-papel: nenhum
       x-tenant: token-url
-      x-limites: { rate-limit: "30/min por ip; 10 envios por ip a cada 10 min por formulário", corpo-max: 65536 }
-      x-externos: []
+      x-limites: { rate-limit: "30/min por ip; 10 envios por ip a cada 10 min por formulário", corpo-max: 10485760 }
+      x-externos: ["Cloudflare Turnstile, só quando o formulário tem captchaLigado (decisão 027)"]
       x-agente: nao
       x-agente-motivo: rota pública sem sessão
       requestBody:
@@ -19089,6 +19180,18 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/EnvioFormulario" }
+          multipart/form-data:
+            schema:
+              type: object
+              description: "spec 055-F2: só quando o formulário tem pergunta de arquivo ou assinatura"
+              required: [respostas]
+              properties:
+                respostas: { type: string, description: "o mesmo JSON do EnvioFormulario, como texto" }
+                arquivos:
+                  type: array
+                  maxItems: 5
+                  items: { type: string, format: binary }
+                  description: "na ordem que arquivoIndice referencia; cada um até 10 MB, mime como o anexo da 055-B"
       responses:
         "201":
           description: Recebido
@@ -19097,6 +19200,23 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { description: "Resposta inválida ou obrigatória faltando; o detail traz o id da pergunta", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/publico/formulario/{token}/capa:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      operationId: verCapaFormularioPublico
+      summary: "A imagem da capa; despublicado, apagado ou sem capa dão o mesmo 404 (spec 055-F2)"
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: token-url
+      x-limites: { rate-limit: "60/min por ip", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: rota pública sem sessão
+      responses:
+        "200": { description: Imagem, content: { "image/*": { schema: { type: string, format: binary } } } }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   # Spec 055-J (ClickNM): sprints. Uma sprint é uma lista da pasta de sprints.
   /v1/clicknm/espacos/{id}/sprints:

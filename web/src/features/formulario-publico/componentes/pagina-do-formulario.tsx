@@ -1,25 +1,50 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Button } from "@/ui/button";
 import { Esqueleto } from "@/ui/estado";
+import { textoSobre } from "@/ui/formulario";
 
-import { falhaDe, opcoesDoFormulario, type Falha, type Recebido } from "../api/formulario";
+import {
+  falhaDe,
+  opcoesDoFormulario,
+  type Falha,
+  type FormularioPublico,
+  type Recebido,
+} from "../api/formulario";
 import { Preenchimento } from "./preenchimento";
 
 // pública, sem login, aberta quase sempre no celular: uma página só, alvo de toque grande
+// o fundo segue o tema do formulário; o rodapé da marca sai com escondeMarca
 export function PaginaDoFormulario({ token }: { token: string }) {
+  const formulario = useQuery(opcoesDoFormulario(token));
+  const fundo = formulario.data?.tema?.corFundo;
   return (
-    <main className="flex min-h-dvh flex-col items-center bg-background px-4 py-6 text-foreground sm:py-10">
+    <main
+      className="flex min-h-dvh flex-col items-center gap-4 bg-background px-4 py-6 text-foreground sm:py-10"
+      style={fundo === undefined ? undefined : { backgroundColor: fundo }}
+    >
       <div className="w-full max-w-xl rounded-xl border border-border bg-card p-5 sm:p-8">
-        <Conteudo token={token} />
+        <Conteudo token={token} formulario={formulario} />
       </div>
+      {formulario.data !== undefined && formulario.data.escondeMarca !== true && (
+        <p
+          className="text-xs text-muted-foreground"
+          style={fundo === undefined ? undefined : { color: textoSobre(fundo) }}
+        >
+          Feito com NM
+        </p>
+      )}
     </main>
   );
 }
 
-function Conteudo({ token }: { token: string }) {
-  const formulario = useQuery(opcoesDoFormulario(token));
+interface ConteudoProps {
+  token: string;
+  formulario: UseQueryResult<FormularioPublico>;
+}
+
+function Conteudo({ token, formulario }: ConteudoProps) {
   const [recebido, setRecebido] = useState<Recebido>();
   // cada envio novo remonta o preenchimento vazio
   const [rodada, setRodada] = useState(0);
@@ -62,6 +87,7 @@ function Conteudo({ token }: { token: string }) {
 const TEXTO_DA_FALHA: Record<Falha, string> = {
   indisponivel: "Formulário indisponível",
   muitos: "Muitos envios, tente mais tarde",
+  grande: "Os arquivos passam de 10 MB juntos. Envie arquivos menores.",
   falha: "Não foi possível abrir o formulário. Confira a conexão e tente de novo.",
 };
 

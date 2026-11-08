@@ -1233,6 +1233,14 @@ VALUES (@tenant_id, @tarefa_id, sqlc.narg(comentario_id), @midia_id, @nome, sqlc
 ON CONFLICT (tenant_id, tarefa_id, chave_idempotencia) DO NOTHING
 RETURNING id, criado_em;
 
+-- name: CriarAnexosEmLote :many
+-- 055-F2: até 5 anexos do envio multipart (Arquivo/Assinatura) numa consulta, sem Idempotency-Key — o envio não se
+-- repete por anexo. midia_id é único por tenant (0116), então devolve para religar ao destino sem depender da ordem.
+INSERT INTO tarefas_anexos (tenant_id, tarefa_id, midia_id, nome)
+SELECT @tenant_id, @tarefa_id, a.midia_id, a.nome
+FROM (SELECT unnest(@midia_ids::uuid[]) AS midia_id, unnest(@nomes::text[]) AS nome) AS a
+RETURNING id, midia_id;
+
 -- name: AnexoPorChave :one
 SELECT id FROM tarefas_anexos
 WHERE tenant_id = @tenant_id AND tarefa_id = @tarefa_id AND chave_idempotencia = @chave_idempotencia;
@@ -1472,6 +1480,15 @@ VALUES (@tenant_id, @tarefa_id, @campo_id, @valor, sqlc.narg(atualizado_por))
 ON CONFLICT (tenant_id, tarefa_id, campo_id) DO UPDATE
     SET valor = excluded.valor, atualizado_por = excluded.atualizado_por, atualizado_em = now()
 RETURNING valor, atualizado_em, (SELECT valor FROM anterior) AS antes;
+
+-- name: GravarValoresCamposEmLote :exec
+-- 055-F2: os campos tipo arquivos que o envio preenche, numa consulta (sem query dentro de for). Sem histórico
+-- (como já era antes desta query, no laço por campo que ela substitui).
+INSERT INTO tarefas_campos_valores (tenant_id, tarefa_id, campo_id, valor, atualizado_por)
+SELECT @tenant_id, @tarefa_id, v.campo_id, v.valor, sqlc.narg(atualizado_por)
+FROM (SELECT unnest(@campo_ids::uuid[]) AS campo_id, unnest(@valores::jsonb[]) AS valor) AS v
+ON CONFLICT (tenant_id, tarefa_id, campo_id) DO UPDATE
+    SET valor = excluded.valor, atualizado_por = excluded.atualizado_por, atualizado_em = now();
 
 -- name: ApagarValorCampo :one
 -- Devolve o valor apagado (o antes do histórico). Sem linha: não tinha valor.
@@ -2153,6 +2170,11 @@ WITH mapa AS (
 )
 SELECT id, criado::boolean AS criado FROM linha;
 
+-- name: EquipeAtivaComNome :many
+-- A equipe ativa do tenant do formulário, por nome (spec 055-F2): as pessoas da pergunta Pessoas na página pública e a
+-- conferência do envio. Sem sessão: o tenant vem do token.
+SELECT id, nome FROM usuarios WHERE tenant_id = @tenant_id AND ativo ORDER BY nome, id LIMIT 500;
+
 -- name: EquipeComEmail :many
 -- A equipe ativa do tenant, para casar as pessoas do ClickUp pelo e-mail (o CHECK da 0030 já guarda em minúsculas).
 SELECT id, email FROM usuarios WHERE tenant_id = @tenant_id AND ativo;
@@ -2417,10 +2439,43 @@ UPDATE formularios SET
     nome          = coalesce(sqlc.narg(nome), nome),
     descricao     = coalesce(sqlc.narg(descricao), descricao),
     perguntas     = coalesce(sqlc.narg(perguntas), perguntas),
-    config        = coalesce(sqlc.narg(config), config),
+    -- a config nova não traz a imagem da capa (spec 055-F2): a gravada fica, sem ler e decidir no Go
+    config        = CASE
+        WHEN sqlc.narg(config)::jsonb IS NULL THEN config
+        WHEN config #> '{capa,imagemId}' IS NULL THEN sqlc.narg(config)::jsonb
+        ELSE jsonb_set(sqlc.narg(config)::jsonb, '{capa}',
+            coalesce(sqlc.narg(config)::jsonb -> 'capa', '{}'::jsonb) || jsonb_build_object('imagemId', config #> '{capa,imagemId}'))
+    END,
     atualizado_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND apagado_em IS NULL
 RETURNING *;
+
+-- name: GravarImagemCapaFormulario :one
+-- Spec 055-F2: põe o imagemId em config.capa e devolve o anterior (a mídia velha sai na mesma transação). Sem linha: não
+-- existe ou foi apagado.
+WITH antes AS (
+    SELECT a.id AS formulario_id, (a.config #>> '{capa,imagemId}')::text AS velha FROM formularios a
+    WHERE a.tenant_id = @tenant_id AND a.id = @id AND a.apagado_em IS NULL
+    FOR UPDATE
+)
+UPDATE formularios f SET
+    config        = jsonb_set(f.config, '{capa}', coalesce(f.config -> 'capa', '{}'::jsonb) || jsonb_build_object('imagemId', @imagem_id::text)),
+    atualizado_em = now()
+FROM antes
+WHERE f.tenant_id = @tenant_id AND f.id = antes.formulario_id
+RETURNING antes.velha::uuid AS velha;
+
+-- name: TirarImagemCapaFormulario :one
+-- Spec 055-F2: tira o imagemId de config.capa e devolve o que havia (nulo = já estava sem imagem).
+WITH antes AS (
+    SELECT a.id AS formulario_id, (a.config #>> '{capa,imagemId}')::text AS velha FROM formularios a
+    WHERE a.tenant_id = @tenant_id AND a.id = @id AND a.apagado_em IS NULL
+    FOR UPDATE
+)
+UPDATE formularios f SET config = f.config #- '{capa,imagemId}', atualizado_em = now()
+FROM antes
+WHERE f.tenant_id = @tenant_id AND f.id = antes.formulario_id
+RETURNING antes.velha::uuid AS velha;
 
 -- name: ApagarFormulario :execrows
 -- 0 = não existe ou já foi apagado. O token do apagado para de abrir na hora (FormularioPublicadoPorToken).

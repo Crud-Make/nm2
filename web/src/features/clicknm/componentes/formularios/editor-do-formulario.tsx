@@ -29,8 +29,7 @@ export function EditorDoFormulario({ formulario, escritas, aoVoltar }: Props) {
   const [rascunho, setRascunho] = useState<Rascunho>(() => rascunhoDe(formulario));
   const [aba, setAba] = useState<Aba>("montar");
   const { editar } = escritas;
-  const sujo =
-    JSON.stringify(paraGravar(rascunho)) !== JSON.stringify(paraGravar(rascunhoDe(formulario)));
+  const sujo = mudou(rascunho, formulario);
   const erro = localizar(editar.error);
   const mudar = (mudanca: Partial<Rascunho>) => setRascunho((r) => ({ ...r, ...mudanca }));
   // o 422 leva para a aba onde está o campo
@@ -50,14 +49,29 @@ export function EditorDoFormulario({ formulario, escritas, aoVoltar }: Props) {
       />
       <AcoesDoFormulario formulario={formulario} escritas={escritas} />
       <Cabecalho rascunho={rascunho} aoMudar={mudar} />
-      {erro !== undefined && erro.pergunta === undefined && erro.config === undefined && (
-        <ErroPerto texto={erro.texto} />
-      )}
+      <ErroPerto texto={geral(erro)} />
       <Abas aba={aba} aoTrocar={setAba} />
       <div role="tabpanel" aria-label={ABAS.find((a) => a.aba === aba)?.rotulo}>
-        <Aba aba={aba} formulario={formulario} rascunho={rascunho} erro={erro} aoMudar={mudar} />
+        <Aba
+          aba={aba}
+          formulario={formulario}
+          escritas={escritas}
+          rascunho={rascunho}
+          erro={erro}
+          aoMudar={mudar}
+        />
       </div>
     </section>
+  );
+}
+
+// o erro sem pergunta nem campo da config fica no topo
+const geral = (erro: ErroLocalizado | undefined) =>
+  erro?.pergunta === undefined && erro?.config === undefined ? erro?.texto : undefined;
+
+function mudou(rascunho: Rascunho, formulario: Formulario) {
+  return (
+    JSON.stringify(paraGravar(rascunho)) !== JSON.stringify(paraGravar(rascunhoDe(formulario)))
   );
 }
 
@@ -112,17 +126,19 @@ function Abas({ aba, aoTrocar }: { aba: Aba; aoTrocar: (aba: Aba) => void }) {
 interface AbaProps {
   aba: Aba;
   formulario: Formulario;
+  escritas: EscritasDoFormulario;
   rascunho: Rascunho;
   erro: ErroLocalizado | undefined;
   aoMudar: (m: Partial<Rascunho>) => void;
 }
 
-function Aba({ aba, formulario, rascunho, erro, aoMudar }: AbaProps) {
+function Aba({ aba, formulario, escritas, rascunho, erro, aoMudar }: AbaProps) {
   if (aba === "previa") return <AbaPrevia rascunho={rascunho} />;
   if (aba === "configurar") {
     return (
       <AbaConfigurar
-        listaId={formulario.listaId}
+        formulario={formulario}
+        escritas={escritas}
         config={rascunho.config}
         erro={erro}
         aoMudar={(config) => aoMudar({ config })}

@@ -3189,6 +3189,52 @@ func (q *Queries) CriarAnexo(ctx context.Context, arg CriarAnexoParams) (CriarAn
 	return i, err
 }
 
+const criarAnexosEmLote = `-- name: CriarAnexosEmLote :many
+INSERT INTO tarefas_anexos (tenant_id, tarefa_id, midia_id, nome)
+SELECT $1, $2, a.midia_id, a.nome
+FROM (SELECT unnest($3::uuid[]) AS midia_id, unnest($4::text[]) AS nome) AS a
+RETURNING id, midia_id
+`
+
+type CriarAnexosEmLoteParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+	MidiaIds []pgtype.UUID
+	Nomes    []string
+}
+
+type CriarAnexosEmLoteRow struct {
+	ID      pgtype.UUID
+	MidiaID pgtype.UUID
+}
+
+// 055-F2: até 5 anexos do envio multipart (Arquivo/Assinatura) numa consulta, sem Idempotency-Key — o envio não se
+// repete por anexo. midia_id é único por tenant (0116), então devolve para religar ao destino sem depender da ordem.
+func (q *Queries) CriarAnexosEmLote(ctx context.Context, arg CriarAnexosEmLoteParams) ([]CriarAnexosEmLoteRow, error) {
+	rows, err := q.db.Query(ctx, criarAnexosEmLote,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.MidiaIds,
+		arg.Nomes,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CriarAnexosEmLoteRow
+	for rows.Next() {
+		var i CriarAnexosEmLoteRow
+		if err := rows.Scan(&i.ID, &i.MidiaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const criarCampo = `-- name: CriarCampo :one
 
 INSERT INTO campos (tenant_id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem,
@@ -4865,7 +4911,13 @@ UPDATE formularios SET
     nome          = coalesce($1, nome),
     descricao     = coalesce($2, descricao),
     perguntas     = coalesce($3, perguntas),
-    config        = coalesce($4, config),
+    -- a config nova não traz a imagem da capa (spec 055-F2): a gravada fica, sem ler e decidir no Go
+    config        = CASE
+        WHEN $4::jsonb IS NULL THEN config
+        WHEN config #> '{capa,imagemId}' IS NULL THEN $4::jsonb
+        ELSE jsonb_set($4::jsonb, '{capa}',
+            coalesce($4::jsonb -> 'capa', '{}'::jsonb) || jsonb_build_object('imagemId', config #> '{capa,imagemId}'))
+    END,
     atualizado_em = now()
 WHERE tenant_id = $5 AND id = $6 AND apagado_em IS NULL
 RETURNING tenant_id, id, lista_id, nome, descricao, perguntas, config, token, publicado_em, criado_por, chave_idempotencia, criado_em, atualizado_em, apagado_em
@@ -5520,6 +5572,37 @@ func (q *Queries) EhDescendente(ctx context.Context, arg EhDescendenteParams) (b
 	return column_1, err
 }
 
+const equipeAtivaComNome = `-- name: EquipeAtivaComNome :many
+SELECT id, nome FROM usuarios WHERE tenant_id = $1 AND ativo ORDER BY nome, id LIMIT 500
+`
+
+type EquipeAtivaComNomeRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// A equipe ativa do tenant do formulário, por nome (spec 055-F2): as pessoas da pergunta Pessoas na página pública e a
+// conferência do envio. Sem sessão: o tenant vem do token.
+func (q *Queries) EquipeAtivaComNome(ctx context.Context, tenantID pgtype.UUID) ([]EquipeAtivaComNomeRow, error) {
+	rows, err := q.db.Query(ctx, equipeAtivaComNome, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EquipeAtivaComNomeRow
+	for rows.Next() {
+		var i EquipeAtivaComNomeRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const equipeComEmail = `-- name: EquipeComEmail :many
 SELECT id, email FROM usuarios WHERE tenant_id = $1 AND ativo
 `
@@ -6062,6 +6145,35 @@ func (q *Queries) GravarFuncoesDoDono(ctx context.Context, arg GravarFuncoesDoDo
 	return err
 }
 
+const gravarImagemCapaFormulario = `-- name: GravarImagemCapaFormulario :one
+WITH antes AS (
+    SELECT a.id AS formulario_id, (a.config #>> '{capa,imagemId}')::text AS velha FROM formularios a
+    WHERE a.tenant_id = $2 AND a.id = $3 AND a.apagado_em IS NULL
+    FOR UPDATE
+)
+UPDATE formularios f SET
+    config        = jsonb_set(f.config, '{capa}', coalesce(f.config -> 'capa', '{}'::jsonb) || jsonb_build_object('imagemId', $1::text)),
+    atualizado_em = now()
+FROM antes
+WHERE f.tenant_id = $2 AND f.id = antes.formulario_id
+RETURNING antes.velha::uuid AS velha
+`
+
+type GravarImagemCapaFormularioParams struct {
+	ImagemID string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Spec 055-F2: põe o imagemId em config.capa e devolve o anterior (a mídia velha sai na mesma transação). Sem linha: não
+// existe ou foi apagado.
+func (q *Queries) GravarImagemCapaFormulario(ctx context.Context, arg GravarImagemCapaFormularioParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, gravarImagemCapaFormulario, arg.ImagemID, arg.TenantID, arg.ID)
+	var velha pgtype.UUID
+	err := row.Scan(&velha)
+	return velha, err
+}
+
 const gravarLugarTarefa = `-- name: GravarLugarTarefa :one
 UPDATE tarefas t SET
     lista_id      = $1,
@@ -6316,6 +6428,35 @@ func (q *Queries) GravarValorCampo(ctx context.Context, arg GravarValorCampoPara
 	var i GravarValorCampoRow
 	err := row.Scan(&i.Valor, &i.AtualizadoEm, &i.Antes)
 	return i, err
+}
+
+const gravarValoresCamposEmLote = `-- name: GravarValoresCamposEmLote :exec
+INSERT INTO tarefas_campos_valores (tenant_id, tarefa_id, campo_id, valor, atualizado_por)
+SELECT $1, $2, v.campo_id, v.valor, $3
+FROM (SELECT unnest($4::uuid[]) AS campo_id, unnest($5::jsonb[]) AS valor) AS v
+ON CONFLICT (tenant_id, tarefa_id, campo_id) DO UPDATE
+    SET valor = excluded.valor, atualizado_por = excluded.atualizado_por, atualizado_em = now()
+`
+
+type GravarValoresCamposEmLoteParams struct {
+	TenantID      pgtype.UUID
+	TarefaID      pgtype.UUID
+	AtualizadoPor pgtype.UUID
+	CampoIds      []pgtype.UUID
+	Valores       [][]byte
+}
+
+// 055-F2: os campos tipo arquivos que o envio preenche, numa consulta (sem query dentro de for). Sem histórico
+// (como já era antes desta query, no laço por campo que ela substitui).
+func (q *Queries) GravarValoresCamposEmLote(ctx context.Context, arg GravarValoresCamposEmLoteParams) error {
+	_, err := q.db.Exec(ctx, gravarValoresCamposEmLote,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.AtualizadoPor,
+		arg.CampoIds,
+		arg.Valores,
+	)
+	return err
 }
 
 const historicoDoStatus = `-- name: HistoricoDoStatus :many
@@ -11578,6 +11719,31 @@ func (q *Queries) TirarCampoDaLista(ctx context.Context, arg TirarCampoDaListaPa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const tirarImagemCapaFormulario = `-- name: TirarImagemCapaFormulario :one
+WITH antes AS (
+    SELECT a.id AS formulario_id, (a.config #>> '{capa,imagemId}')::text AS velha FROM formularios a
+    WHERE a.tenant_id = $1 AND a.id = $2 AND a.apagado_em IS NULL
+    FOR UPDATE
+)
+UPDATE formularios f SET config = f.config #- '{capa,imagemId}', atualizado_em = now()
+FROM antes
+WHERE f.tenant_id = $1 AND f.id = antes.formulario_id
+RETURNING antes.velha::uuid AS velha
+`
+
+type TirarImagemCapaFormularioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Spec 055-F2: tira o imagemId de config.capa e devolve o que havia (nulo = já estava sem imagem).
+func (q *Queries) TirarImagemCapaFormulario(ctx context.Context, arg TirarImagemCapaFormularioParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, tirarImagemCapaFormulario, arg.TenantID, arg.ID)
+	var velha pgtype.UUID
+	err := row.Scan(&velha)
+	return velha, err
 }
 
 const tirarReacao = `-- name: TirarReacao :execrows

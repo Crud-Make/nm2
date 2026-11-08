@@ -61,6 +61,12 @@ func textoDaResposta(p PerguntaFormulario, r resposta) string {
 		return strings.Join(r.opcoes, ", ")
 	case perguntaData:
 		return r.data.Format("02/01/2006")
+	case perguntaPessoas:
+		nomes := make([]string, len(r.pessoas))
+		for i, p := range r.pessoas {
+			nomes[i] = p.Nome
+		}
+		return strings.Join(nomes, ", ")
 	}
 	return r.texto
 }
@@ -82,7 +88,7 @@ func descricaoDoEnvio(f formularioPublicado, rs map[string]resposta) []byte {
 	}
 	if f.config.RespostasNaDescricao {
 		for _, p := range f.perguntas {
-			if r, ok := rs[p.ID]; ok {
+			if r, ok := rs[p.ID]; ok && !deArquivo(p.Tipo) { // o arquivo e a assinatura ficam só no anexo
 				bloco("titulo", p.Titulo)
 				bloco("paragrafo", textoDaResposta(p, r))
 			}
@@ -189,6 +195,12 @@ func valorDoCampo(p PerguntaFormulario, r resposta, c CampoPersonalizado) json.R
 		v = map[string]any{"data": r.data.Format(time.RFC3339), "comHora": false}
 	case tipoCampoNumero:
 		v = r.numero
+	case tipoCampoPessoas:
+		ids := make([]string, len(r.pessoas))
+		for i, p := range r.pessoas {
+			ids[i] = p.ID
+		}
+		v = ids
 	case tipoCampoTexto, tipoCampoTextoLongo, tipoCampoEmail, tipoCampoTelefone, tipoCampoURL:
 		v = textoDaResposta(p, r)
 	default:

@@ -26,7 +26,7 @@ function formulario(extra?: Partial<Formulario>): Formulario {
     id: FORM,
     listaId: LISTA,
     nome: "Formulário exemplo",
-    perguntas: [{ id: "p1", tipo: "texto_curto", titulo: "Assunto", obrigatoria: true }],
+    perguntas: [{ id: "p1", tipo: "texto_curto", titulo: "Assunto", obrigatoria: true, pagina: 0 }],
     config: {
       responsavelIds: [],
       respostasNaDescricao: true,
@@ -194,8 +194,8 @@ describe("Editor do formulário, aba Montar", () => {
     const { handlers } = servidorDeFormularios([
       formulario({
         perguntas: [
-          { id: "p1", tipo: "texto_curto", titulo: "Assunto", obrigatoria: false },
-          { id: "p2", tipo: "texto_curto", titulo: "Cliente", obrigatoria: false },
+          { id: "p1", tipo: "texto_curto", titulo: "Assunto", obrigatoria: false, pagina: 0 },
+          { id: "p2", tipo: "texto_curto", titulo: "Cliente", obrigatoria: false, pagina: 0 },
         ],
       }),
     ]);

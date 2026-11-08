@@ -28,6 +28,13 @@ export function Perguntas({ perguntas, respostas, erro, aoMudar }: Props) {
   );
 }
 
+const GRUPO = new Set<PerguntaDaPagina["tipo"]>([
+  "escolha_unica",
+  "varias_escolhas",
+  "pessoas",
+  "assinatura",
+]);
+
 interface PerguntaProps {
   pergunta: PerguntaDaPagina;
   valor: Valor | undefined;
@@ -47,7 +54,8 @@ function Pergunta({ pergunta, valor, erro, aoMudar }: PerguntaProps) {
       </div>
     );
   }
-  const escolha = pergunta.tipo === "escolha_unica" || pergunta.tipo === "varias_escolhas";
+  // os de marcar e a assinatura não têm um campo só para o rótulo apontar
+  const escolha = GRUPO.has(pergunta.tipo);
   const Rotulo = escolha ? "legend" : "label";
   const Caixa = escolha ? "fieldset" : "div";
   return (

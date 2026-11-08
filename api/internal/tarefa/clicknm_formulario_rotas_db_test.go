@@ -37,7 +37,7 @@ func novaCenaFormulario(t *testing.T) cenaFormulario {
 		t.Fatal(err)
 	}
 	c.k = k
-	c.h = servidor.New(pool, "teste", RotasClickNMFormularios(s, pool, k)...)
+	c.h = servidor.New(pool, "teste", RotasClickNMFormularios(s, pool, PortasFormulario{Chave: k, Arquivos: midiaDeTeste(t, pool)})...)
 	c.opSim = pgtype.UUID{Bytes: [16]byte{1, 2, 3}, Valid: true}
 	c.campoTipo = campoDoEspaco(t, pool, c.a, "Tipo do pedido", "lista_suspensa",
 		`{"opcoes":[{"id":"`+c.opSim.String()+`","nome":"Sim","cor":"#2563eb"},{"id":"019a0000-0000-7000-8000-0000000000aa","nome":"Não","cor":"#64748b"}]}`, false)

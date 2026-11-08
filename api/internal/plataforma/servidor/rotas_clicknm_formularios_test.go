@@ -17,10 +17,11 @@ func init() {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return tarefa.RotasClickNMFormularios(b.usuarios.Validador(), b.pool, k)
+		pf := tarefa.PortasFormulario{Chave: k, Arquivos: b.midias, Captcha: tarefa.NovoTurnstile("")}
+		return tarefa.RotasClickNMFormularios(b.usuarios.Validador(), b.pool, pf)
 	})
 	fabricas["/v1/clicknm/listas/{id}/formularios"] = listaClickNMDoB
-	for _, c := range []string{"", "/publicar", "/despublicar", "/novo-token"} {
+	for _, c := range []string{"", "/publicar", "/despublicar", "/novo-token", "/capa"} {
 		fabricas["/v1/clicknm/formularios/{id}"+c] = formularioDoB
 	}
 }

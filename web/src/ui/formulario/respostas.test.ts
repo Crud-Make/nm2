@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { paraEnvio, primeiraFaltando, visivel, type PerguntaDaPagina } from "./respostas";
+import {
+  paginasVisiveis,
+  paraEnvio,
+  primeiraFaltando,
+  visivel,
+  type PerguntaDaPagina,
+} from "./respostas";
 
 const tipo: PerguntaDaPagina = {
   id: "tipo",
@@ -42,9 +48,40 @@ describe("respostas do formulário", () => {
   it("envia só o visível e respondido, número como número", () => {
     const perguntas = [aviso, tipo, qual, valor];
     const respostas = { tipo: "Contrato", qual: "sobrou", valor: "1,5" };
-    expect(paraEnvio(perguntas, respostas)).toEqual([
-      { perguntaId: "tipo", valor: "Contrato" },
-      { perguntaId: "valor", valor: 1.5 },
-    ]);
+    expect(paraEnvio(perguntas, respostas)).toEqual({
+      respostas: [
+        { perguntaId: "tipo", valor: "Contrato" },
+        { perguntaId: "valor", valor: 1.5 },
+      ],
+      arquivos: [],
+    });
+  });
+
+  it("arquivo e assinatura vão à parte, apontados pelo arquivoIndice na ordem", () => {
+    const doc: PerguntaDaPagina = { id: "doc", tipo: "arquivo", titulo: "Doc", obrigatoria: true };
+    const ass: PerguntaDaPagina = {
+      id: "ass",
+      tipo: "assinatura",
+      titulo: "Ass",
+      obrigatoria: true,
+    };
+    const pdf = new File(["x"], "contrato.pdf", { type: "application/pdf" });
+    const png = new File(["y"], "assinatura.png", { type: "image/png" });
+    expect(primeiraFaltando([doc, ass], { doc: pdf })).toBe("ass");
+    expect(paraEnvio([ass, doc, valor], { doc: pdf, ass: png, valor: "2" })).toEqual({
+      respostas: [
+        { perguntaId: "ass", arquivoIndice: 0 },
+        { perguntaId: "doc", arquivoIndice: 1 },
+        { perguntaId: "valor", valor: 2 },
+      ],
+      arquivos: [png, pdf],
+    });
+  });
+
+  it("as páginas são só as que têm pergunta visível, em ordem", () => {
+    const segunda = { ...qual, pagina: 2 };
+    expect(paginasVisiveis([tipo, segunda, { ...valor, pagina: 1 }], {})).toEqual([0, 1]);
+    expect(paginasVisiveis([tipo, segunda], { tipo: "Outro" })).toEqual([0, 2]);
+    expect(paginasVisiveis([], {})).toEqual([0]);
   });
 });

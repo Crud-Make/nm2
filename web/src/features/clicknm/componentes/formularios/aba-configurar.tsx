@@ -4,13 +4,15 @@ import { Input } from "@/ui/input";
 
 import { useEquipe } from "../../api/arvore";
 import { useTiposDeTarefa } from "../../api/cadastros";
-import type { ConfigFormulario } from "../../api/formularios";
+import type { ConfigFormulario, EscritasDoFormulario, Formulario } from "../../api/formularios";
 import { useStatusDoNo } from "../../api/status";
 import { ErroPerto } from "../erro-perto";
+import { AparenciaDoFormulario } from "./aparencia-do-formulario";
 import type { ErroLocalizado } from "./erro-do-formulario";
 
 interface Props {
-  listaId: string;
+  formulario: Formulario;
+  escritas: EscritasDoFormulario;
   config: ConfigFormulario;
   erro: ErroLocalizado | undefined;
   aoMudar: (config: ConfigFormulario) => void;
@@ -29,7 +31,8 @@ function Linha(p: { rotulo: string; erro: string | undefined; children: ReactNod
 }
 
 // o que a tarefa criada recebe e os textos da página pública
-export function AbaConfigurar({ listaId, config, erro, aoMudar }: Props) {
+export function AbaConfigurar({ formulario, escritas, config, erro, aoMudar }: Props) {
+  const { listaId } = formulario;
   const mudar = (m: Partial<ConfigFormulario>) => aoMudar({ ...config, ...m });
   const erroEm = (campo: keyof ConfigFormulario) =>
     erro?.config === campo ? erro.texto : undefined;
@@ -50,6 +53,13 @@ export function AbaConfigurar({ listaId, config, erro, aoMudar }: Props) {
         marcado={config.permitirReenviar}
         aoMudar={(permitirReenviar) => mudar({ permitirReenviar })}
       />
+      <AparenciaDoFormulario
+        formulario={formulario}
+        config={config}
+        escritas={escritas}
+        aoMudar={mudar}
+      />
+      <ErroPerto texto={erroEm("capa") ?? erroEm("tema")} />
     </div>
   );
 }

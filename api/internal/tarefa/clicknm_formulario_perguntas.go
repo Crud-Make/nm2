@@ -10,12 +10,15 @@ import (
 
 // Conferência das perguntas sem banco (spec 055-F): o 422 traz o caminho no detail (perguntas[2].destino).
 
-const maxPerguntas = 50
+const (
+	maxPerguntas = 50
+	maxPagina    = 9
+)
 
 var (
 	idPergunta     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 	destinoCampo   = regexp.MustCompile(`^campo:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	tiposPergunta  = []string{perguntaTextoCurto, perguntaTextoLongo, perguntaData, perguntaEscolhaUnica, perguntaVariasEscolhas, perguntaNumero, perguntaEmail, perguntaTelefone, perguntaInformacao}
+	tiposPergunta  = []string{perguntaTextoCurto, perguntaTextoLongo, perguntaData, perguntaEscolhaUnica, perguntaVariasEscolhas, perguntaNumero, perguntaEmail, perguntaTelefone, perguntaInformacao, perguntaArquivo, perguntaAssinatura, perguntaPessoas}
 	rotulosPrior   = map[string]string{"Baixa": "baixa", "Média": "media", "Alta": "alta", "Urgente": "urgente"}
 	destinosFixos  = map[string][]string{destinoNome: {perguntaTextoCurto}, destinoDescricao: {perguntaTextoCurto, perguntaTextoLongo}, destinoPrazo: {perguntaData}, destinoPrioridade: {perguntaEscolhaUnica}}
 	unicoNoDestino = map[string]bool{destinoNome: true, destinoPrazo: true, destinoPrioridade: true}
@@ -29,6 +32,7 @@ const (
 	tituloNomeObrigatorio  = "A pergunta do nome da tarefa tem que ser obrigatória"
 	tituloMostrarSe        = "A condição tem que ser sobre uma pergunta de escolha anterior"
 	tituloOpcoes           = "Opções inválidas"
+	tituloArquivoDemais    = "No máximo 5 perguntas de Arquivo ou Assinatura (é o que o envio aceita)"
 )
 
 func caminhoPergunta(i int, campo string) string { return fmt.Sprintf("perguntas[%d].%s", i, campo) }
@@ -42,6 +46,9 @@ func textoEntre(s string, minimo, maximo int) bool {
 func conferirPerguntas(ps []PerguntaFormulario) ([]PerguntaFormulario, error) {
 	if len(ps) > maxPerguntas {
 		return nil, erroConfig("perguntas", tituloPerguntaInvalida)
+	}
+	if contarArquivos(ps) > maxArquivosEnvio {
+		return nil, erroConfig("perguntas", tituloArquivoDemais)
 	}
 	saida := make([]PerguntaFormulario, len(ps))
 	vistos, destinos := map[string]int{}, map[string]bool{}
@@ -75,7 +82,10 @@ func normalizarPergunta(i int, p PerguntaFormulario) (PerguntaFormulario, error)
 		return p, erroConfig(caminhoPergunta(i, "titulo"), tituloPerguntaInvalida)
 	case !textoEntre(p.Ajuda, 0, 500):
 		return p, erroConfig(caminhoPergunta(i, "ajuda"), tituloPerguntaInvalida)
+	case p.Pagina < 0 || p.Pagina > maxPagina:
+		return p, erroConfig(caminhoPergunta(i, "pagina"), tituloPerguntaInvalida)
 	}
+	p.Varias = p.Varias && p.Tipo == perguntaPessoas
 	if !deEscolha(p.Tipo) {
 		p.Opcoes = nil
 	} else if !opcoesValidas(p.Opcoes) {
