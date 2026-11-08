@@ -25,6 +25,7 @@ func RotasClickNMVisualizacoes(v sessao.Validador, b Transacional, d Donos) []ro
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/visualizacoes", Handler: proteger(120, listarVisualizacoesHTTP(b, d))},
 		{Metodo: http.MethodPost, Caminho: "/v1/clicknm/visualizacoes", Handler: limitarCorpo(corpoMaxVisualizacao, proteger(30, criarVisualizacaoHTTP(b, d)))},
+		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/visualizacoes/{id}", Handler: proteger(120, verVisualizacaoHTTP(b, d))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/clicknm/visualizacoes/{id}", Handler: limitarCorpo(corpoMaxVisualizacao, proteger(60, editarVisualizacaoHTTP(b, d)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/clicknm/visualizacoes/{id}", Handler: proteger(30, apagarVisualizacaoHTTP(b))},
 	}
@@ -77,6 +78,18 @@ func visualizacaoDoCaminho(w http.ResponseWriter, r *http.Request, b Banco) (pgt
 		return id, false
 	}
 	return id, true
+}
+
+func verVisualizacaoHTTP(b Transacional, dn Donos) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := noDoCaminho(w, r)
+		if !ok {
+			return
+		}
+		quem, _ := sessao.Ler(r.Context())
+		v, err := VerVisualizacao(r.Context(), b, dn, quem, id)
+		responderOuFalhar(w, r, "ver visualização", http.StatusOK, v, err)
+	}
 }
 
 func editarVisualizacaoHTTP(b Transacional, dn Donos) http.HandlerFunc {
