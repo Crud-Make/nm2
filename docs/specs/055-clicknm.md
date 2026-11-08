@@ -1593,3 +1593,114 @@ Todas as rotas seguem `x-agente: nao` pela decisão de 05/11.
   formulário foi respondida) grava essa linha, e não é trocada. `prazoDiasUteis` 0 é 422.
 - O prazo do `triar` vai sem hora (`prazoComHora = false`), às 23:59 de São Paulo do dia útil.
 - O rodízio guarda o escolhido em `escolhidoId` na ação gravada da execução (`execucoes_automacao.acoes`).
+
+## 055-A2 — contrato e dados fixados (orquestradora, 08/11/2026)
+
+A parte que a A1 deixou de fora: itens **2** (funções ligáveis), **8** (arquivar, apagar, lixeira) e **9** (duplicar,
+salvar como template) do espaço, pasta e lista. Entram também os três pontos que ficaram esperando a A2:
+**"Reagendar dependentes"** (item 13, função nova, nasce desligada), o toggle dos avisos **"incompleta"** (item 11) e
+**"dependência"** (item 13) — hoje sempre ligados, viram função — e o job de **limpar a lixeira** depois de 30 dias
+(A DEFINIR 6), que também purga os `campos` apagados que a 055-C deixou esperando (`campos.apagado_em`).
+**Fora da A2:** o limite de tarefas em andamento (item 23) já saiu resolvido na 055-D como campo opcional do status
+(`limite_andamento` nulo = sem limite), sem precisar de função ligável.
+
+### Funções ligáveis (item 2)
+
+**Catálogo fixo em Go** (como o catálogo de tipos de campo da 055-C e de ações da E3; sem tabela, com teste golden):
+`{ chave, nome, nasceLigada, dependeDe[] }`.
+
+| chave | nome | nasce | depende de |
+|---|---|---|---|
+| `prioridade` | Prioridade | ligada | — |
+| `tags` | Tags | ligada | — |
+| `multiplos_responsaveis` | Vários responsáveis | ligada | — |
+| `subtarefas_aninhadas` | Subtarefas aninhadas | ligada | — |
+| `tempo` | Controle de tempo | ligada | — |
+| `estimativa` | Estimativa | ligada | — |
+| `pontos_sprint` | Pontos de sprint | ligada | — |
+| `sprints` | Sprints | ligada | `estimativa` |
+| `tempo_em_status` | Tempo em status | ligada | — |
+| `aviso_incompleta` | Aviso de subtarefa incompleta | ligada | — |
+| `aviso_dependencia` | Aviso de dependência aberta | ligada | — |
+| `reagendar_dependentes` | Reagendar dependentes | **desligada** | — |
+
+- **Dono:** espaço, pasta ou lista (`CHECK num_nonnulls = 1`, igual ao `status_tarefa`). **Herança** igual à de status:
+  lista própria → pasta própria → espaço; ausência de linha em qualquer nó usa o valor do nó acima, e no espaço usa o
+  `nasceLigada` do catálogo quando também não há linha.
+- **Dependência declarada:** ligar uma função que depende de outra desligada liga a outra junto (`ligouTambem[]` na
+  resposta); desligar uma função de que outra ligada depende desliga a dependente junto (`desligouTambem[]`). Sem 422:
+  o PUT sempre resolve para um estado consistente, como o mapa de status da A1.
+- **O que o desligar muda de fato** (as únicas com comportamento no back; as outras são só exibição na tela, o dado
+  continua existindo e a API continua aceitando, para não quebrar automação nem histórico):
+  - `aviso_incompleta` desligada na lista da tarefa pai → fechar com subtarefa aberta não devolve mais
+    `avisos: ["subtarefas_abertas"]` (fecha direto, como hoje sem a A2).
+  - `aviso_dependencia` desligada na lista da tarefa → fechar tarefa que espera por outra aberta não devolve mais
+    `avisos: ["dependencia_aberta"]`.
+  - `reagendar_dependentes` **ligada** na lista da tarefa que teve o prazo mudado → tarefas que esperam por ela
+    (`tarefas_dependencias.espera_por_id`) têm o prazo deslocado pelo mesmo tanto de dias úteis (pula fim de semana e
+    feriado nacional, `plataforma/calendario`, igual ao `prazoDiasUteis` da L1), numa linha de histórico
+    `campo = "prazo"`, `fonte = "sistema"`, e publica `tarefa.atualizada.v1` de cada uma. Tarefa sem prazo não desloca.
+    Desligada (o padrão), nada muda — é o comportamento de hoje.
+- **Rotas** (`x-papel: gestor`, `x-agente: nao`, mesmo motivo da A1): `GET` e `PUT /v1/clicknm/{espacos|pastas|listas}/{id}/funcoes`.
+  `PUT` recebe `{ chave: bool }` parcial (só o que muda) e devolve o mapa resolvido inteiro
+  `{ chave: { ligada, herdada: bool } }` + `ligouTambem[]`/`desligouTambem[]`.
+
+### Arquivar, apagar e lixeira (item 8, A DEFINIR 6)
+
+- `arquivado_em` e `apagado_em` (nulos) em `espacos`, `pastas` e `listas`. **Arquivar** só esconde: a `GET arvore`
+  deixa de descer no nó arquivado por padrão (`?incluirArquivados=true` traz de volta); quem já tem o link, a
+  automação e a cobrança continuam enxergando o nó e as tarefas dele, como a tarefa já arquivada da 055-B.
+  `PUT .../arquivar` e `PUT .../desarquivar`.
+- **Apagar** (`DELETE /v1/clicknm/{espacos|pastas|listas}/{id}`) é sempre soft (grava `apagado_em`, nunca `DROP`):
+  vazio (sem pastas/listas dentro) apaga direto; com conteúdo pede `?confirmar=true` (sem isso, 409 com a contagem de
+  pastas/listas/tarefas dentro) e apaga em cascata, tudo na mesma transação. O espaço `padrao` (da primeira execução,
+  A1) nunca apaga — 422. `POST .../restaurar` desfaz (volta o próprio nó; o que estava dentro quando apagou em
+  cascata volta junto, pelo mesmo `apagado_em`).
+- **Lixeira:** `GET /v1/clicknm/lixeira` lista espaços, pastas, listas e campos (`campos.apagado_em`, da 055-C) com
+  quem apagou e quando, para restaurar daqui (reusa `POST /v1/clicknm/campos/{id}/restaurar` que já existe).
+- **Job `tarefa.purgar_lixeira`** (River, diário, idempotente): apaga de verdade (hard `DELETE`, cascade) o que está
+  com `apagado_em` há mais de 30 dias, em `espacos`, `pastas`, `listas` e `campos`. Rodar de novo no mesmo dia não
+  falha (não acha mais nada).
+
+### Duplicar e salvar como template (item 9)
+
+- `POST /v1/clicknm/{espacos|pastas|listas}/{id}/duplicar`, corpo `{ nome?, comTarefas: bool }`: copia o nó e tudo
+  dentro dele (pastas e listas, status próprios ou herdados, campos do nó, funções ligadas do nó), com
+  `" (cópia)"` no nome quando `nome` não vem (mesmo padrão da `DuplicarTarefa` da B). Com `comTarefas`, cada lista
+  copiada leva as tarefas dela (reaproveitando `copiarTarefa`/`copiarChecklists`/`copiarSubtarefas` da B, sempre com
+  checklists e subtarefas, sem perguntar de novo).
+- **Salvar como template:** `POST /v1/clicknm/{espacos|pastas|listas}/{id}/salvar-como-template`, corpo `{ nome }`
+  grava a estrutura do nó (pastas, listas, status, campos, funções — nunca tarefas) num `modelos_estrutura` novo
+  (`id`, `nome` 1–60 único por tenant, `tipo` `espaco|pasta|lista`, `estrutura jsonb`, `criado_em`). `GET
+  /v1/clicknm/modelos-estrutura?tipo=` lista para escolher; `POST .../espacos` e as rotas de criar pasta/lista da A1
+  ganham `modeloEstruturaId?` opcional, que aplica a estrutura salva em vez do padrão vazio.
+
+**Migration `0147_clicknm_funcoes_lixeira.sql`** (dono `tarefa`; `tenant_id` primeiro, FK composta, só CREATE/ALTER):
+- `espacos`, `pastas`, `listas` ALTER: `arquivado_em timestamptz`, `apagado_em timestamptz`; índice parcial
+  `(tenant_id, apagado_em) WHERE apagado_em IS NOT NULL` nos três, para o job da lixeira.
+- `funcoes_ligadas`: `id`, `espaco_id | pasta_id | lista_id` nulos (cascade) com `CHECK (num_nonnulls(...) = 1)`,
+  `chave text` (CHECK com as 12 chaves do catálogo), `ligada bool NOT NULL`, `criado_em`; `UNIQUE (tenant_id,
+  espaco_id, pasta_id, lista_id, chave)`; índices por dono.
+- `modelos_estrutura`: `id`, `nome` 1–60, `tipo` (`espaco|pasta|lista`), `estrutura jsonb NOT NULL`, `criado_por`,
+  `criado_em`; nome único em `lower(nome)` por tenant.
+
+**Regras de negócio que o back garante** (teste por cenário):
+- Resolver função: lista → pasta → espaço → catálogo, nunca lê mais de 3 níveis.
+- Cascata de dependência nos dois sentidos, numa transação só; `PUT` idempotente (mandar o mesmo valor de novo não
+  grava linha nova se já é esse o valor resolvido).
+- Arquivar/apagar nó privado: só quem já via o nó (membro, admin, gestor) pode arquivar/apagar/restaurar; para os
+  outros, 404.
+- Apagar com `confirmar=true` conta certo o que está dentro mesmo com herança de status misturada (próprio e
+  herdado).
+- Restaurar depois dos 30 dias → 404 (o job já apagou de verdade).
+- `copiarEstrutura` não duplica `UNIQUE (tenant_id) WHERE padrao`/`WHERE entrada`: o espaço copiado nunca nasce
+  padrão, a lista copiada nunca nasce `entrada`.
+
+**Front (A2):**
+- Editor do nó (A1) ganha a aba **Funções**, com a lista do catálogo, o estado herdado/próprio e o aviso de cascata
+  (`ligouTambem`/`desligouTambem`) antes de confirmar.
+- Menu de contexto do nó na árvore ganha: Arquivar/Desarquivar, Apagar (confirmação quando tem conteúdo), Duplicar
+  (com o toggle "copiar tarefas") e Salvar como template.
+- Tela **Lixeira** (link no menu do gestor): lista o que foi apagado (espaço, pasta, lista, campo), com "Restaurar" e
+  os dias que faltam para a limpeza automática.
+- Criar espaço/pasta/lista ganha "Começar de um template" com os templates salvos.
