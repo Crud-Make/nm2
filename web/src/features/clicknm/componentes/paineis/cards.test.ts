@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { CardPainel } from "../../api/paineis";
 import type { CondicaoFiltro } from "../../api/visualizacoes";
 import { configDaConsulta } from "../visualizacoes/config";
-import { cardValido, guardar, mover, novoCard, tirar } from "./cards";
+import { alturaDe, cardValido, guardar, mover, novoCard, tiposParaNovo, tirar } from "./cards";
 import { formatarValor, rotuloDoPonto } from "./formatos";
 
 const A: CardPainel = { id: "a", tipo: "contador", titulo: "A", largura: 1 };
@@ -65,5 +65,20 @@ describe("cards do painel", () => {
     expect(rotuloDoPonto({ chave: uuid, rotulo: "Bia", valor: 60 }, tempo)).toBe("Bia");
     const carga: CardPainel = { ...A, tipo: "carga", por: "responsavel" };
     expect(rotuloDoPonto({ chave: uuid, rotulo: "", valor: 1 }, carga)).toBe("Pessoa removida");
+  });
+
+  it("055-I2: sprint e metas pedem a escolha; discussão só uma; card antigo tem 1 linha", () => {
+    expect(cardValido(novoCard("sprint"))).toBe("Escolha a pasta de sprints.");
+    const sprint: CardPainel = { ...A, tipo: "sprint", pastaId: "p", modo: "burndown" };
+    expect(cardValido(sprint)).toBeUndefined();
+    expect(cardValido(novoCard("metas"))).toBe("Escolha ao menos uma meta.");
+    const onze = Array.from({ length: 11 }, (_, i) => String(i));
+    const metas: CardPainel = { ...A, tipo: "metas", metaIds: onze };
+    expect(cardValido(metas)).toBe("Escolha no máximo 10 metas.");
+    expect(cardValido(novoCard("discussao"))).toBeUndefined();
+    expect(tiposParaNovo([A])).toContain("discussao");
+    expect(tiposParaNovo([A, novoCard("discussao")])).not.toContain("discussao");
+    expect(alturaDe(A)).toBe(1);
+    expect(alturaDe({ ...A, altura: 3 })).toBe(3);
   });
 });

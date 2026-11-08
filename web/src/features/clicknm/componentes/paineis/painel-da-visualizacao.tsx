@@ -13,8 +13,9 @@ import type { DadosDoNo } from "../visualizacoes/use-dados-do-no";
 import type { Rascunho } from "../visualizacoes/use-rascunho";
 import { AcoesDoCard } from "./acoes-do-card";
 import { CardDoPainel } from "./card-do-painel";
-import { filtroCompleto, guardar, MAXIMO_DE_CARDS } from "./cards";
+import { filtroCompleto, guardar, MAXIMO_DE_CARDS, tiposParaNovo } from "./cards";
 import { EditorDoCard } from "./editor-do-card";
+import { CLASSE_DA_GRADE } from "./moldura";
 
 interface Props {
   dono: DonoVisualizacao;
@@ -22,6 +23,8 @@ interface Props {
   rascunho: Rascunho;
   dados: DadosDoNo;
   aoAbrirTarefa: (id: string) => void;
+  // a tela cheia de editar o layout (055-I2) mora numa rota própria
+  aoEditarLayout?: (visId: string) => void;
 }
 
 interface Edicao {
@@ -56,12 +59,22 @@ export function PainelDaVisualizacao(p: Props) {
             </Button>
           )}
           {edicao.editando && cards.length < MAXIMO_DE_CARDS && <NovoCard {...p} {...edicao} />}
+          {p.vis.podeEditar && <EditarLayout visId={p.vis.id} aoEditar={p.aoEditarLayout} />}
           <Salvar vis={p.vis} rascunho={p.rascunho} />
         </div>
         <ErroPerto texto={mensagemDoErro(p.rascunho.editar.error)} />
       </div>
       <Grade {...p} {...edicao} />
     </>
+  );
+}
+
+function EditarLayout({ visId, aoEditar }: { visId: string; aoEditar?: (visId: string) => void }) {
+  if (aoEditar === undefined) return null;
+  return (
+    <Button variante="fantasma" className="h-8" onClick={() => aoEditar(visId)}>
+      Editar layout em tela cheia
+    </Button>
   );
 }
 
@@ -87,13 +100,22 @@ function FiltroGlobal({ dono, dados, rascunho }: Props) {
   );
 }
 
-function NovoCard({ dono, dados, cards, mudarCards }: Props & Edicao) {
+interface NovoCardProps {
+  dono: DonoVisualizacao;
+  dados: DadosDoNo;
+  cards: CardPainel[];
+  mudarCards: (cards: CardPainel[]) => void;
+}
+
+// a discussão sai das opções quando o painel já tem uma (o servidor recusa a segunda)
+export function NovoCard({ dono, dados, cards, mudarCards }: NovoCardProps) {
   return (
     <Flutuante titulo="Novo card" rotulo="+ Card" largura="w-[36rem] max-w-[90vw]">
       {(fechar) => (
         <EditorDoCard
           dono={dono}
           dados={dados}
+          tipos={tiposParaNovo(cards)}
           aoGuardar={(c) => {
             mudarCards(guardar(cards, c));
             fechar();
@@ -114,7 +136,7 @@ function Grade(p: Props & Edicao) {
     );
   }
   return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+    <div className={CLASSE_DA_GRADE}>
       {p.cards.map((c) => (
         <CardDoPainel
           key={c.id}

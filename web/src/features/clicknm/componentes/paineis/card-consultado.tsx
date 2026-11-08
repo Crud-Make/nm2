@@ -20,6 +20,7 @@ import {
   rotuloDoDia,
   seriesDe,
 } from "./formatos";
+import { MetasDoCard, SprintDoCard } from "./dados-de-sprint-e-metas";
 import { Moldura } from "./moldura";
 import { TarefasDoCard } from "./tarefas-do-card";
 
@@ -77,20 +78,13 @@ function Dado({
 }) {
   switch (dados.tipo) {
     case "valor":
-      return (
-        <div className="flex flex-col gap-0.5">
-          <p className="text-2xl font-semibold tabular-nums">{formatarValor(dados)}</p>
-          {dados.unidade !== "tarefas" && dados.total !== undefined && (
-            <p className="text-xs text-muted-foreground tabular-nums">
-              {dados.total === 0
-                ? "Nenhuma tarefa com esse número"
-                : `em ${dados.total} ${dados.total === 1 ? "tarefa" : "tarefas"}`}
-            </p>
-          )}
-        </div>
-      );
+      return <Valor dados={dados} />;
     case "tarefas":
       return <TarefasDoCard dados={dados} aoAbrirTarefa={aoAbrirTarefa} />;
+    case "sprint":
+      return card.tipo === "sprint" ? <SprintDoCard card={card} dados={dados} /> : null;
+    case "metas":
+      return <MetasDoCard dados={dados} />;
     case "serie":
       if (dados.serie.length === 0) return <EstadoVazio titulo={VAZIO} />;
       return <Grafico card={card} dados={fatias(dados.serie, card)} />;
@@ -103,6 +97,21 @@ function Dado({
       return <Grafico card={card} dados={fatiasDasSeries(series)} />;
     }
   }
+}
+
+function Valor({ dados }: { dados: Extract<DadosCard, { tipo: "valor" }> }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <p className="text-2xl font-semibold tabular-nums">{formatarValor(dados)}</p>
+      {dados.unidade !== "tarefas" && dados.total !== undefined && (
+        <p className="text-xs text-muted-foreground tabular-nums">
+          {dados.total === 0
+            ? "Nenhuma tarefa com esse número"
+            : `em ${dados.total} ${dados.total === 1 ? "tarefa" : "tarefas"}`}
+        </p>
+      )}
+    </div>
+  );
 }
 
 // carga e tempo em barras; o gráfico na forma escolhida

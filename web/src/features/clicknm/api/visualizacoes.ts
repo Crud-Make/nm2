@@ -1,5 +1,6 @@
 import {
   keepPreviousData,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -35,8 +36,9 @@ export interface PropsDaVisualizacao {
   aoAbrirTarefa: (tarefaId: string) => void;
 }
 
-export function useVisualizacoes(dono: DonoVisualizacao) {
-  return useQuery({
+// a mesma consulta serve a página do nó e a busca do painel pelo id (055-I2)
+export const visualizacoesDo = (dono: DonoVisualizacao) =>
+  queryOptions({
     queryKey: chaves.visualizacoes(dono),
     queryFn: async () =>
       exigir(
@@ -46,6 +48,9 @@ export function useVisualizacoes(dono: DonoVisualizacao) {
         "ver as visualizações",
       ).itens,
   });
+
+export function useVisualizacoes(dono: DonoVisualizacao) {
+  return useQuery(visualizacoesDo(dono));
 }
 
 export function useCriarVisualizacao() {

@@ -24,6 +24,7 @@ interface Props {
   aoTrocarVis: (visId: string | undefined) => void;
   aoAbrirTarefa: (id: string) => void;
   aoAgir: (acao: Acao) => void;
+  aoEditarLayout?: (visId: string) => void;
 }
 
 interface Pagina {
@@ -89,6 +90,7 @@ export function NoAberto(p: Props) {
       aoTrocarVis={p.aoTrocarVis}
       aoCriarEmTodas={(visId) => p.aoAbrir({ tipo: "tudo" }, visId)}
       aoAbrirTarefa={p.aoAbrirTarefa}
+      aoEditarLayout={p.aoEditarLayout}
       faixa={faixaDe(pagina.lista, p.podeConfigurar)}
       acoes={
         p.podeConfigurar && pagina.lista && <AcoesDaLista lista={pagina.lista} aoAgir={p.aoAgir} />

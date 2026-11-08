@@ -4,20 +4,9 @@ import { createRoute, useNavigate } from "@tanstack/react-router";
 
 import { AbrirTarefa, TelaDoClickNM, type Aberto } from "@/features/clicknm";
 
+import { lerBusca, useIrPara, type Busca } from "./ir-ao-no";
 import { autenticada } from "./rota-autenticada";
-
-// ?vis= abre a visualização (055-D); ?tarefa= abre o painel lateral da tarefa (055-B)
-interface Busca {
-  vis?: string;
-  tarefa?: string;
-}
-
-function lerBusca(busca: Record<string, unknown>): Busca {
-  const lida: Busca = {};
-  if (typeof busca.vis === "string") lida.vis = busca.vis;
-  if (typeof busca.tarefa === "string") lida.tarefa = busca.tarefa;
-  return lida;
-}
+import { rotasDePaineis } from "./rotas-de-paineis";
 
 // a Folha de horas (055-G): ?semana= (qualquer dia da semana) e ?usuarioId= (só o gestor escolhe)
 interface BuscaDaFolha {
@@ -38,21 +27,6 @@ function caminhoDe(aberto: Aberto) {
   return "id" in aberto
     ? `/clicknm/${CAMINHO[aberto.tipo]}/${aberto.id}`
     : `/clicknm/${aberto.tipo}`;
-}
-
-function useIrPara() {
-  const navegar = useNavigate();
-  return (aberto: Aberto, search: Busca) => {
-    if (aberto.tipo === "tudo") return void navegar({ to: "/clicknm/tudo", search });
-    if (aberto.tipo === "minhas") return void navegar({ to: "/clicknm/minhas", search });
-    if (aberto.tipo === "espaco") {
-      return void navegar({ to: "/clicknm/espacos/$id", params: { id: aberto.id }, search });
-    }
-    if (aberto.tipo === "pasta") {
-      return void navegar({ to: "/clicknm/pastas/$id", params: { id: aberto.id }, search });
-    }
-    void navegar({ to: "/clicknm/listas/$listaId", params: { listaId: aberto.id }, search });
-  };
 }
 
 interface RotaProps {
@@ -104,6 +78,9 @@ function RotaDoClickNM({ aberto, busca, importando = false, folha, metas = false
       folha={daFolha}
       metas={{ aberta: metas, aoAbrir: () => void navegar({ to: "/clicknm/metas" }) }}
       aoIrParaTarefa={irParaTarefa}
+      aoEditarLayout={(visId) =>
+        void navegar({ to: "/clicknm/paineis/$visId/layout", params: { visId } })
+      }
       aoAbrirAutomacoes={
         usuario.papel === "admin"
           ? () => void navegar({ to: "/automacoes", search: { alvo: "tarefa" } })
@@ -231,4 +208,5 @@ export const rotasDoClickNM = [
   tudoDoClicknm,
   minhasDoClicknm,
   tarefaDoClicknm,
+  ...rotasDePaineis,
 ] as const;
