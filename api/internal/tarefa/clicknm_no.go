@@ -159,7 +159,7 @@ func problemaRegra(w http.ResponseWriter, e *ErrRegraClickNM) {
 
 // espacoUnico relê um espaço já montado (resposta do POST e do PATCH).
 func espacoUnico(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype.UUID) (EspacoClickNM, error) {
-	es, err := montarArvore(ctx, q, quem, id)
+	es, err := montarArvore(ctx, q, quem, id, true)
 	if err != nil {
 		return EspacoClickNM{}, err
 	}

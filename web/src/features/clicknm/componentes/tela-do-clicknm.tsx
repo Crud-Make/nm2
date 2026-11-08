@@ -11,10 +11,11 @@ import { CadastroDeTags } from "./cadastros/cadastro-de-tags";
 import { CadastroDeTipos } from "./cadastros/cadastro-de-tipos";
 import { CamposDaLista } from "./config-campos/campos-da-lista";
 import { GerenciadorDeCampos } from "./config-campos/gerenciador-de-campos";
-import { EditorDeStatus } from "./editor-de-status";
+import { EditorDoNo } from "./editor-do-no";
 import { FormularioDoNo } from "./formulario-do-no";
 import { FormulariosDaLista } from "./formularios/formularios-da-lista";
 import { ImportarDoClickUp } from "./importar/importar-do-clickup";
+import { Lixeira } from "./lixeira";
 import { TelaDeMetas } from "./metas/tela-de-metas";
 import { NoAberto, type Aberto } from "./no-aberto";
 import { PainelDaTarefa } from "./painel/painel-da-tarefa";
@@ -92,7 +93,8 @@ function atalhosDaBarra(p: Props, acao: Acao | undefined, fecharAcao: () => void
 }
 
 export function TelaDoClickNM(p: Props) {
-  const arvore = useArvore();
+  const [arquivados, setArquivados] = useState(false);
+  const arvore = useArvore(arquivados);
   const [acao, setAcao] = useState<Acao>();
   if (arvore.isPending) return <CarregandoArvore />;
   if (arvore.isError) {
@@ -117,6 +119,8 @@ export function TelaDoClickNM(p: Props) {
             espacos={arvore.data}
             aoAbrir={abrir}
             aoAgir={setAcao}
+            arquivados={arquivados}
+            aoMostrarArquivados={setArquivados}
             {...atalhosDaBarra(p, acao, () => setAcao(undefined))}
           />
         </aside>
@@ -154,6 +158,7 @@ function Principal(
         key={chaveDaAcao(p.acao)}
         acao={p.acao}
         espacos={p.espacos}
+        aoAgir={p.aoAgir}
         aoFechar={() => p.aoAgir(undefined)}
       />
     );
@@ -175,9 +180,17 @@ function Principal(
 }
 
 // o painel do gestor que toma o lugar da lista; a key remonta ao trocar de nó
-function Configuracao(p: { acao: Acao; espacos: Espaco[]; aoFechar: () => void }) {
+function Configuracao(p: {
+  acao: Acao;
+  espacos: Espaco[];
+  aoAgir: (acao: Acao) => void;
+  aoFechar: () => void;
+}) {
   const { acao, aoFechar } = p;
-  if (acao.tipo === "status") return <EditorDeStatus no={acao.no} aoFechar={aoFechar} />;
+  if (acao.tipo === "status" || acao.tipo === "funcoes") {
+    return <EditorDoNo no={acao.no} aba={acao.tipo} aoAgir={p.aoAgir} aoFechar={aoFechar} />;
+  }
+  if (acao.tipo === "lixeira") return <Lixeira aoFechar={aoFechar} />;
   if (acao.tipo === "tags") return <CadastroDeTags espaco={acao.espaco} aoFechar={aoFechar} />;
   if (acao.tipo === "tipos") return <CadastroDeTipos aoFechar={aoFechar} />;
   if (acao.tipo === "campos")

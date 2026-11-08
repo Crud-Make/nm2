@@ -20,6 +20,9 @@ export const chaves = {
   metas: (filtro: { pastaId?: string; semPasta?: boolean; arquivadas?: boolean }) =>
     ["clicknm", "metas", "lista", filtro] as const,
   meta: (id: string) => ["clicknm", "metas", "meta", id] as const,
+  funcoes: (donoTipo: DonoTipo, id: string) => ["clicknm", "funcoes", donoTipo, id] as const,
+  modelosEstrutura: (tipo: DonoTipo) => ["clicknm", "modelos-estrutura", tipo] as const,
+  lixeira: ["clicknm", "lixeira"] as const,
   status: (donoTipo: DonoTipo, id: string) => ["clicknm", "status", donoTipo, id] as const,
   tags: (espacoId: string) => ["clicknm", "tags", espacoId] as const,
   tiposTarefa: ["clicknm", "tipos-tarefa"] as const,

@@ -27,6 +27,15 @@ func editarNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, e
 	if err := registrarEscrita(ctx, tx, quem, antes, extras...); err != nil {
 		return err
 	}
+	if e.Campos.MudarPrazo {
+		depois, err := travarLinha(ctx, tx, quem.TenantID, antes.ID)
+		if err != nil {
+			return err
+		}
+		if err := reagendarDependentes(ctx, tx, antes, depois); err != nil {
+			return err
+		}
+	}
 	return avisarSeNaLista(ctx, db.New(tx), quem.TenantID, antes.ListaID)
 }
 

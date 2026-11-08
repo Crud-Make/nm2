@@ -8,12 +8,15 @@ import type { Espaco } from "../api/tipos";
 import type { Acao } from "./acoes";
 import { ErroPerto, mensagemDoErro } from "./erro-perto";
 import { MembrosDoEspaco } from "./membros-do-espaco";
+import { TemplateDoNo, tipoCriado } from "./template-do-no";
 
 type AcaoDeFormulario = Exclude<
   Acao,
   {
     tipo:
       | "status"
+      | "funcoes"
+      | "lixeira"
       | "tags"
       | "tipos"
       | "campos"
@@ -58,11 +61,14 @@ function useGravar(acao: AcaoDeFormulario) {
       privado: dados.privado,
       membros: dados.privado ? dados.membros : [],
     };
-    if (acao.tipo === "novo-espaco") return criarEspaco.mutate(espaco, fim);
+    const modelo = { modeloEstruturaId: dados.modeloEstruturaId };
+    if (acao.tipo === "novo-espaco") return criarEspaco.mutate({ ...espaco, ...modelo }, fim);
     if (acao.tipo === "nova-pasta")
-      return criarPasta.mutate({ ...base, espacoId: acao.espacoId }, fim);
-    if (acao.tipo === "nova-lista")
-      return criarLista.mutate({ ...base, espacoId: acao.espacoId, pastaId: acao.pastaId }, fim);
+      return criarPasta.mutate({ ...base, ...modelo, espacoId: acao.espacoId }, fim);
+    if (acao.tipo === "nova-lista") {
+      const onde = { espacoId: acao.espacoId, pastaId: acao.pastaId };
+      return criarLista.mutate({ ...base, ...modelo, ...onde }, fim);
+    }
     const { no } = acao;
     if (no.tipo === "espaco")
       return editar.mutate({ tipo: "espaco", id: no.espaco.id, corpo: espaco }, fim);
@@ -77,6 +83,8 @@ interface Dados {
   cor: string;
   privado: boolean;
   membros: string[];
+  // "Começar de um template" (055-A2); ausente = em branco
+  modeloEstruturaId?: string;
 }
 
 function dadosIniciais(espaco: Espaco | undefined, nome: string, cor: string): Dados {
@@ -109,20 +117,33 @@ export function FormularioDoNo({
   const mudar = (parte: Partial<Dados>) => setDados((antes) => ({ ...antes, ...parte }));
   return (
     <form noValidate onSubmit={enviar} className="flex max-w-md flex-col gap-4">
+      {acao.tipo !== "editar" && (
+        <TemplateDoNo
+          tipo={tipoCriado(acao.tipo)}
+          valor={dados.modeloEstruturaId}
+          aoMudar={(modeloEstruturaId) => mudar({ modeloEstruturaId })}
+        />
+      )}
       <NomeECor dados={dados} invalido={erro !== undefined} aoMudar={mudar} />
       {ehEspaco(acao) && (
         <MembrosDoEspaco privado={dados.privado} membros={dados.membros} aoMudar={mudar} />
       )}
       <ErroPerto texto={erro} />
-      <div className="flex gap-2">
-        <Button type="submit" disabled={pendente}>
-          {TITULO[acao.tipo]}
-        </Button>
-        <Button variante="contorno" onClick={aoFechar}>
-          Cancelar
-        </Button>
-      </div>
+      <Botoes rotulo={TITULO[acao.tipo]} pendente={pendente} aoCancelar={aoFechar} />
     </form>
+  );
+}
+
+function Botoes(p: { rotulo: string; pendente: boolean; aoCancelar: () => void }) {
+  return (
+    <div className="flex gap-2">
+      <Button type="submit" disabled={p.pendente}>
+        {p.rotulo}
+      </Button>
+      <Button variante="contorno" onClick={p.aoCancelar}>
+        Cancelar
+      </Button>
+    </div>
   );
 }
 

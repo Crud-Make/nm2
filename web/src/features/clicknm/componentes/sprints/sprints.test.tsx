@@ -268,6 +268,8 @@ describe("sprints na árvore", () => {
         folhaAberta={false}
         aoAbrirMetas={undefined}
         metasAbertas={false}
+        arquivados={false}
+        aoMostrarArquivados={vi.fn()}
       />,
     );
     return aoAgir;
@@ -277,7 +279,7 @@ describe("sprints na árvore", () => {
     const aoAgir = barra([comSprints], true);
     expect(screen.getByText("Atual")).toBeTruthy();
     expect(screen.getByText("08/11 – 14/11")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Sprint 1/ }).className).toContain("opacity-60");
+    expect(screen.getByRole("button", { name: /^Sprint 1/ }).className).toContain("opacity-60");
     expect(screen.queryByRole("button", { name: "Ativar Sprints em Equipe" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Sprints em Sprints" }));
     expect(aoAgir).toHaveBeenCalledWith(expect.objectContaining({ tipo: "sprints" }));

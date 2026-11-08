@@ -88,7 +88,7 @@ func copiarDaRegra(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, de, p
 		}
 	}
 	if r.copia("subtarefas") {
-		return copiarSubtarefas(ctx, tx, quem, de, para)
+		return copiarSubtarefas(ctx, tx, quem, de, para, pgtype.UUID{})
 	}
 	return nil
 }

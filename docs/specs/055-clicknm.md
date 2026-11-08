@@ -1657,7 +1657,9 @@ salvar como template) do espaço, pasta e lista. Entram também os três pontos 
   A1) nunca apaga — 422. `POST .../restaurar` desfaz (volta o próprio nó; o que estava dentro quando apagou em
   cascata volta junto, pelo mesmo `apagado_em`).
 - **Lixeira:** `GET /v1/clicknm/lixeira` lista espaços, pastas, listas e campos (`campos.apagado_em`, da 055-C) com
-  quem apagou e quando, para restaurar daqui (reusa `POST /v1/clicknm/campos/{id}/restaurar` que já existe).
+  quando foi apagado e quantos dias faltam para a limpeza, para restaurar daqui (reusa
+  `POST /v1/clicknm/campos/{id}/restaurar` que já existe). **Sem "quem apagou"** (decisão da orquestradora, 08/11/2026,
+  no QA): nenhuma tabela da A2 nem a `campos` da 055-C guarda quem apagou; acrescentar isso é peça nova para outra hora.
 - **Job `tarefa.purgar_lixeira`** (River, diário, idempotente): apaga de verdade (hard `DELETE`, cascade) o que está
   com `apagado_em` há mais de 30 dias, em `espacos`, `pastas`, `listas` e `campos`. Rodar de novo no mesmo dia não
   falha (não acha mais nada).

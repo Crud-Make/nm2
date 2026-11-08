@@ -112,7 +112,7 @@ func editarListaHTTP(b Transacional) http.HandlerFunc {
 		var c corpoLista
 		err := lerCorpo(r, &c)
 		_, _, pastaOk := c.pasta()
-		if err != nil || c.EspacoID != nil || !pastaOk || (c.Nome == nil && c.Cor == nil && c.PastaID == nil && c.Posicao == nil) {
+		if err != nil || c.EspacoID != nil || c.ModeloEstruturaID != nil || !pastaOk || (c.Nome == nil && c.Cor == nil && c.PastaID == nil && c.Posicao == nil) {
 			recusarCorpo(w, err)
 			return
 		}

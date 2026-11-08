@@ -800,6 +800,8 @@ type Espaco struct {
 	ChaveIdempotencia pgtype.UUID
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
+	ArquivadoEm       pgtype.Timestamptz
+	ApagadoEm         pgtype.Timestamptz
 }
 
 type EspacosMembro struct {
@@ -941,6 +943,17 @@ type FormulariosEnvio struct {
 	TarefaID     pgtype.UUID
 	IpHash       []byte
 	CriadoEm     pgtype.Timestamptz
+}
+
+type FuncoesLigada struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	EspacoID pgtype.UUID
+	PastaID  pgtype.UUID
+	ListaID  pgtype.UUID
+	Chave    string
+	Ligada   bool
+	CriadoEm pgtype.Timestamptz
 }
 
 type HabilidadeMinuta struct {
@@ -1165,6 +1178,8 @@ type Lista struct {
 	PrevisaoTravada   pgtype.Numeric
 	PrevisaoTravadaEm pgtype.Timestamptz
 	SprintChave       pgtype.Text
+	ArquivadoEm       pgtype.Timestamptz
+	ApagadoEm         pgtype.Timestamptz
 }
 
 type LoteMinuta struct {
@@ -1396,6 +1411,17 @@ type ModelosBarema struct {
 	CriadoEm          pgtype.Timestamptz
 }
 
+type ModelosEstrutura struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	Nome              string
+	Tipo              string
+	Estrutura         []byte
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+}
+
 type ModelosPeca struct {
 	ID         pgtype.UUID
 	TenantID   pgtype.UUID
@@ -1516,6 +1542,8 @@ type Pasta struct {
 	ChaveIdempotencia pgtype.UUID
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
+	ArquivadoEm       pgtype.Timestamptz
+	ApagadoEm         pgtype.Timestamptz
 }
 
 type PautasAudiencium struct {

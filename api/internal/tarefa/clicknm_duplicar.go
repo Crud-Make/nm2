@@ -37,7 +37,7 @@ func DuplicarTarefa(ctx context.Context, b Transacional, quem sessao.Identidade,
 			}
 		}
 		if subtarefas {
-			if err := copiarSubtarefas(ctx, tx, quem, id, nova); err != nil {
+			if err := copiarSubtarefas(ctx, tx, quem, id, nova, pgtype.UUID{}); err != nil {
 				return err
 			}
 		}

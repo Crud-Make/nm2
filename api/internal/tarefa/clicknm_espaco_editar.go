@@ -60,7 +60,7 @@ func editarEspacoHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var c corpoEspaco
-		if err := lerCorpo(r, &c); err != nil || c.ModeloStatusID != nil || c.vazio() {
+		if err := lerCorpo(r, &c); err != nil || c.ModeloStatusID != nil || c.ModeloEstruturaID != nil || c.vazio() {
 			recusarCorpo(w, err)
 			return
 		}
