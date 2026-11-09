@@ -57,6 +57,752 @@ func (q *Queries) AcertarStatusPeloGrupo(ctx context.Context, arg AcertarStatusP
 	return result.RowsAffected(), nil
 }
 
+const acessoDaTarefa = `-- name: AcessoDaTarefa :one
+SELECT t.id, t.lista_id, l.espaco_id, coalesce(e.privado, false)::boolean AS espaco_privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = t.tenant_id AND m.espaco_id = l.espaco_id AND m.usuario_id = $1)::boolean AS membro
+FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE t.tenant_id = $2 AND t.id = $3
+`
+
+type AcessoDaTarefaParams struct {
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+type AcessoDaTarefaRow struct {
+	ID            pgtype.UUID
+	ListaID       pgtype.UUID
+	EspacoID      pgtype.UUID
+	EspacoPrivado bool
+	Membro        bool
+}
+
+// Espaço privado (055-A1): 404 para quem não é membro, admin ou gestor (decidido no Go). Tarefa sem lista não tem
+// espaço (espaco_privado falso).
+func (q *Queries) AcessoDaTarefa(ctx context.Context, arg AcessoDaTarefaParams) (AcessoDaTarefaRow, error) {
+	row := q.db.QueryRow(ctx, acessoDaTarefa, arg.UsuarioID, arg.TenantID, arg.ID)
+	var i AcessoDaTarefaRow
+	err := row.Scan(
+		&i.ID,
+		&i.ListaID,
+		&i.EspacoID,
+		&i.EspacoPrivado,
+		&i.Membro,
+	)
+	return i, err
+}
+
+const acessoDasRefs = `-- name: AcessoDasRefs :many
+SELECT t.id, coalesce(e.privado, false)::boolean AS espaco_privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = t.tenant_id AND m.espaco_id = l.espaco_id AND m.usuario_id = $1)::boolean AS membro
+FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE t.tenant_id = $2 AND t.id = ANY($3::uuid[])
+UNION ALL
+SELECT l.id, e.privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = l.tenant_id AND m.espaco_id = l.espaco_id AND m.usuario_id = $1)::boolean
+FROM listas l
+JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE l.tenant_id = $2 AND l.id = ANY($3::uuid[])
+UNION ALL
+SELECT p.id, e.privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = p.tenant_id AND m.espaco_id = p.espaco_id AND m.usuario_id = $1)::boolean
+FROM pastas p
+JOIN espacos e ON e.tenant_id = p.tenant_id AND e.id = p.espaco_id
+WHERE p.tenant_id = $2 AND p.id = ANY($3::uuid[])
+UNION ALL
+SELECT e.id, e.privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $1)::boolean
+FROM espacos e
+WHERE e.tenant_id = $2 AND e.id = ANY($3::uuid[])
+`
+
+type AcessoDasRefsParams struct {
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	Ids       []pgtype.UUID
+}
+
+type AcessoDasRefsRow struct {
+	ID            pgtype.UUID
+	EspacoPrivado bool
+	Membro        bool
+}
+
+// As tarefas, listas, pastas e espaços citados (Atividade, valor de relação, dono do campo), com o espaço de cada um,
+// numa ida só: o Go decide com a regra da AcessoDaTarefa (055-A1). O id que não volta é de outro tenant ou foi apagado.
+func (q *Queries) AcessoDasRefs(ctx context.Context, arg AcessoDasRefsParams) ([]AcessoDasRefsRow, error) {
+	rows, err := q.db.Query(ctx, acessoDasRefs, arg.UsuarioID, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AcessoDasRefsRow
+	for rows.Next() {
+		var i AcessoDasRefsRow
+		if err := rows.Scan(&i.ID, &i.EspacoPrivado, &i.Membro); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const acessoDasTarefas = `-- name: AcessoDasTarefas :many
+SELECT t.id, t.lista_id, coalesce(e.privado, false)::boolean AS espaco_privado,
+       EXISTS (SELECT 1 FROM espacos_membros m
+               WHERE m.tenant_id = t.tenant_id AND m.espaco_id = l.espaco_id AND m.usuario_id = $1)::boolean AS membro
+FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE t.tenant_id = $2 AND t.id = ANY($3::uuid[])
+`
+
+type AcessoDasTarefasParams struct {
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	Ids       []pgtype.UUID
+}
+
+type AcessoDasTarefasRow struct {
+	ID            pgtype.UUID
+	ListaID       pgtype.UUID
+	EspacoPrivado bool
+	Membro        bool
+}
+
+// Valor do tipo relacao: as tarefas dadas com a lista e o espaço, para o Go aplicar a regra da AcessoDaTarefa (055-A1)
+// e a listaId da config. O id que não volta é de outro tenant ou foi apagado.
+func (q *Queries) AcessoDasTarefas(ctx context.Context, arg AcessoDasTarefasParams) ([]AcessoDasTarefasRow, error) {
+	rows, err := q.db.Query(ctx, acessoDasTarefas, arg.UsuarioID, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AcessoDasTarefasRow
+	for rows.Next() {
+		var i AcessoDasTarefasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ListaID,
+			&i.EspacoPrivado,
+			&i.Membro,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adicionarCampoNaLista = `-- name: AdicionarCampoNaLista :execrows
+INSERT INTO campos_listas (tenant_id, campo_id, lista_id, ordem)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT DO NOTHING
+`
+
+type AdicionarCampoNaListaParams struct {
+	TenantID pgtype.UUID
+	CampoID  pgtype.UUID
+	ListaID  pgtype.UUID
+	Ordem    pgtype.Text
+}
+
+// "Adicionar existente". 0 = já estava na lista (o PUT repetido dá o mesmo resultado).
+func (q *Queries) AdicionarCampoNaLista(ctx context.Context, arg AdicionarCampoNaListaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, adicionarCampoNaLista,
+		arg.TenantID,
+		arg.CampoID,
+		arg.ListaID,
+		arg.Ordem,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const alvoDaTarefa = `-- name: AlvoDaTarefa :one
+SELECT t.id, t.lista_id, l.pasta_id, l.espaco_id, t.tarefa_pai_id, t.status_id,
+       COALESCE(s.grupo, CASE t.status WHEN 'pendente' THEN 'nao_iniciado' WHEN 'em_andamento' THEN 'ativo' ELSE 'fechado' END)::text AS grupo,
+       t.prioridade, t.descricao, t.tipo, t.tipo_id, t.prazo, t.arquivada_em,
+       ARRAY(
+           SELECT r.usuario_id FROM tarefas_responsaveis r WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id
+           UNION
+           SELECT t.responsavel_id WHERE t.responsavel_id IS NOT NULL
+       )::uuid[] AS responsaveis,
+       ARRAY(SELECT g.tag_id FROM tarefas_tags g WHERE g.tenant_id = t.tenant_id AND g.tarefa_id = t.id)::uuid[] AS tags
+FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
+WHERE t.tenant_id = $1 AND t.id = $2
+`
+
+type AlvoDaTarefaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type AlvoDaTarefaRow struct {
+	ID           pgtype.UUID
+	ListaID      pgtype.UUID
+	PastaID      pgtype.UUID
+	EspacoID     pgtype.UUID
+	TarefaPaiID  pgtype.UUID
+	StatusID     pgtype.UUID
+	Grupo        string
+	Prioridade   string
+	Descricao    string
+	Tipo         string
+	TipoID       pgtype.UUID
+	Prazo        pgtype.Timestamptz
+	ArquivadaEm  pgtype.Timestamptz
+	Responsaveis []pgtype.UUID
+	Tags         []pgtype.UUID
+}
+
+// A tarefa como a automação a lê na hora do disparo (spec 055-E1), sem sessão: o lugar, o status e as listas. A tarefa
+// da 045 sem status do ClickNM tem o grupo pelo status antigo; os responsáveis juntam o principal à lista.
+func (q *Queries) AlvoDaTarefa(ctx context.Context, arg AlvoDaTarefaParams) (AlvoDaTarefaRow, error) {
+	row := q.db.QueryRow(ctx, alvoDaTarefa, arg.TenantID, arg.ID)
+	var i AlvoDaTarefaRow
+	err := row.Scan(
+		&i.ID,
+		&i.ListaID,
+		&i.PastaID,
+		&i.EspacoID,
+		&i.TarefaPaiID,
+		&i.StatusID,
+		&i.Grupo,
+		&i.Prioridade,
+		&i.Descricao,
+		&i.Tipo,
+		&i.TipoID,
+		&i.Prazo,
+		&i.ArquivadaEm,
+		&i.Responsaveis,
+		&i.Tags,
+	)
+	return i, err
+}
+
+const alvoPorChave = `-- name: AlvoPorChave :one
+SELECT tenant_id, id, meta_id, nome, tipo, ordem, inicio, alvo, atual, unidade, feito, lista_id, chave_idempotencia, criado_em, atualizado_em FROM metas_alvos WHERE tenant_id = $1 AND meta_id = $2 AND chave_idempotencia = $3
+`
+
+type AlvoPorChaveParams struct {
+	TenantID pgtype.UUID
+	MetaID   pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+func (q *Queries) AlvoPorChave(ctx context.Context, arg AlvoPorChaveParams) (MetasAlvo, error) {
+	row := q.db.QueryRow(ctx, alvoPorChave, arg.TenantID, arg.MetaID, arg.Chave)
+	var i MetasAlvo
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.MetaID,
+		&i.Nome,
+		&i.Tipo,
+		&i.Ordem,
+		&i.Inicio,
+		&i.Alvo,
+		&i.Atual,
+		&i.Unidade,
+		&i.Feito,
+		&i.ListaID,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const alvosDasMetas = `-- name: AlvosDasMetas :many
+SELECT tenant_id, id, meta_id, nome, tipo, ordem, inicio, alvo, atual, unidade, feito, lista_id, chave_idempotencia, criado_em, atualizado_em FROM metas_alvos
+WHERE tenant_id = $1 AND meta_id = ANY($2::uuid[])
+ORDER BY meta_id, ordem, id
+`
+
+type AlvosDasMetasParams struct {
+	TenantID pgtype.UUID
+	MetaIds  []pgtype.UUID
+}
+
+// Os ids vêm da ListarMetas ou da BuscarMeta, que já aplicaram a regra da meta privada.
+func (q *Queries) AlvosDasMetas(ctx context.Context, arg AlvosDasMetasParams) ([]MetasAlvo, error) {
+	rows, err := q.db.Query(ctx, alvosDasMetas, arg.TenantID, arg.MetaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MetasAlvo
+	for rows.Next() {
+		var i MetasAlvo
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.MetaID,
+			&i.Nome,
+			&i.Tipo,
+			&i.Ordem,
+			&i.Inicio,
+			&i.Alvo,
+			&i.Atual,
+			&i.Unidade,
+			&i.Feito,
+			&i.ListaID,
+			&i.ChaveIdempotencia,
+			&i.CriadoEm,
+			&i.AtualizadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const anexoPorChave = `-- name: AnexoPorChave :one
+SELECT id FROM tarefas_anexos
+WHERE tenant_id = $1 AND tarefa_id = $2 AND chave_idempotencia = $3
+`
+
+type AnexoPorChaveParams struct {
+	TenantID          pgtype.UUID
+	TarefaID          pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+func (q *Queries) AnexoPorChave(ctx context.Context, arg AnexoPorChaveParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, anexoPorChave, arg.TenantID, arg.TarefaID, arg.ChaveIdempotencia)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const anexosDaTarefa = `-- name: AnexosDaTarefa :many
+SELECT a.id, a.comentario_id, a.midia_id, a.nome, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
+       a.enviado_por, coalesce(u.nome, '')::text AS enviado_por_nome, a.criado_em
+FROM tarefas_anexos a
+JOIN midias m ON m.tenant_id = a.tenant_id AND m.id = a.midia_id
+LEFT JOIN usuarios u ON u.tenant_id = a.tenant_id AND u.id = a.enviado_por
+WHERE a.tenant_id = $1 AND a.tarefa_id = $2
+ORDER BY a.criado_em, a.id
+`
+
+type AnexosDaTarefaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type AnexosDaTarefaRow struct {
+	ID             pgtype.UUID
+	ComentarioID   pgtype.UUID
+	MidiaID        pgtype.UUID
+	Nome           string
+	Mime           string
+	Tamanho        int64
+	EnviadoPor     pgtype.UUID
+	EnviadoPorNome string
+	CriadoEm       pgtype.Timestamptz
+}
+
+func (q *Queries) AnexosDaTarefa(ctx context.Context, arg AnexosDaTarefaParams) ([]AnexosDaTarefaRow, error) {
+	rows, err := q.db.Query(ctx, anexosDaTarefa, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AnexosDaTarefaRow
+	for rows.Next() {
+		var i AnexosDaTarefaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ComentarioID,
+			&i.MidiaID,
+			&i.Nome,
+			&i.Mime,
+			&i.Tamanho,
+			&i.EnviadoPor,
+			&i.EnviadoPorNome,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const anexosDaTarefaEntre = `-- name: AnexosDaTarefaEntre :many
+SELECT id FROM tarefas_anexos WHERE tenant_id = $1 AND tarefa_id = $2 AND id = ANY($3::uuid[])
+`
+
+type AnexosDaTarefaEntreParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+// Valor do tipo arquivos: dos ids dados, os que são anexos desta tarefa.
+func (q *Queries) AnexosDaTarefaEntre(ctx context.Context, arg AnexosDaTarefaEntreParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, anexosDaTarefaEntre, arg.TenantID, arg.TarefaID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const apagarAlvo = `-- name: ApagarAlvo :execrows
+DELETE FROM metas_alvos WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarAlvoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ApagarAlvo(ctx context.Context, arg ApagarAlvoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarAlvo, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarAnexo = `-- name: ApagarAnexo :one
+DELETE FROM tarefas_anexos WHERE tenant_id = $1 AND id = $2 RETURNING midia_id, tarefa_id
+`
+
+type ApagarAnexoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type ApagarAnexoRow struct {
+	MidiaID  pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+func (q *Queries) ApagarAnexo(ctx context.Context, arg ApagarAnexoParams) (ApagarAnexoRow, error) {
+	row := q.db.QueryRow(ctx, apagarAnexo, arg.TenantID, arg.ID)
+	var i ApagarAnexoRow
+	err := row.Scan(&i.MidiaID, &i.TarefaID)
+	return i, err
+}
+
+const apagarCampo = `-- name: ApagarCampo :execrows
+UPDATE campos c SET apagado_em = now(), atualizado_em = now()
+WHERE c.tenant_id = $1 AND c.id = $2 AND c.apagado_em IS NULL
+  AND ($3::boolean
+       OR NOT EXISTS (SELECT 1 FROM tarefas_campos_valores v WHERE v.tenant_id = c.tenant_id AND v.campo_id = c.id))
+`
+
+type ApagarCampoParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	Confirmar bool
+}
+
+// Vai para a lixeira guardando os valores. Sem confirmar, só apaga o campo sem valores (update condicional); 0 = não
+// existe, já está na lixeira ou tem valores (o 409 conta pela ContarValoresDoCampo).
+func (q *Queries) ApagarCampo(ctx context.Context, arg ApagarCampoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarCampo, arg.TenantID, arg.ID, arg.Confirmar)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarChecklist = `-- name: ApagarChecklist :execrows
+DELETE FROM checklists WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarChecklistParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ApagarChecklist(ctx context.Context, arg ApagarChecklistParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarChecklist, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarComentario = `-- name: ApagarComentario :execrows
+DELETE FROM tarefas_comentarios WHERE tenant_id = $1 AND id = $2 AND autor_id = $3
+`
+
+type ApagarComentarioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	AutorID  pgtype.UUID
+}
+
+// As respostas, reações e anexos do comentário vão junto (cascade).
+func (q *Queries) ApagarComentario(ctx context.Context, arg ApagarComentarioParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarComentario, arg.TenantID, arg.ID, arg.AutorID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarComentarioPainel = `-- name: ApagarComentarioPainel :execrows
+DELETE FROM visualizacoes_comentarios WHERE tenant_id = $1 AND id = $2 AND autor_id = $3
+`
+
+type ApagarComentarioPainelParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	AutorID  pgtype.UUID
+}
+
+// 0: não existe, é de outro tenant ou de outro autor (404).
+func (q *Queries) ApagarComentarioPainel(ctx context.Context, arg ApagarComentarioPainelParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarComentarioPainel, arg.TenantID, arg.ID, arg.AutorID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarDependencia = `-- name: ApagarDependencia :execrows
+DELETE FROM tarefas_dependencias WHERE tenant_id = $1 AND tarefa_id = $2 AND espera_por_id = $3
+`
+
+type ApagarDependenciaParams struct {
+	TenantID    pgtype.UUID
+	TarefaID    pgtype.UUID
+	EsperaPorID pgtype.UUID
+}
+
+func (q *Queries) ApagarDependencia(ctx context.Context, arg ApagarDependenciaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarDependencia, arg.TenantID, arg.TarefaID, arg.EsperaPorID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarEspaco = `-- name: ApagarEspaco :one
+
+WITH no AS (
+    UPDATE espacos e SET apagado_em = now(), atualizado_em = now()
+    WHERE e.tenant_id = $1 AND e.id = $2 AND e.apagado_em IS NULL AND NOT e.padrao
+      AND ($3::boolean
+           OR (NOT EXISTS (SELECT 1 FROM pastas p
+                           WHERE p.tenant_id = e.tenant_id AND p.espaco_id = e.id AND p.apagado_em IS NULL)
+               AND NOT EXISTS (SELECT 1 FROM listas l
+                               WHERE l.tenant_id = e.tenant_id AND l.espaco_id = e.id AND l.apagado_em IS NULL)))
+    RETURNING e.id, e.apagado_em
+), dentro_pastas AS (
+    UPDATE pastas p SET apagado_em = no.apagado_em, atualizado_em = now()
+    FROM no WHERE p.tenant_id = $1 AND p.espaco_id = no.id AND p.apagado_em IS NULL
+), dentro_listas AS (
+    UPDATE listas l SET apagado_em = no.apagado_em, atualizado_em = now()
+    FROM no WHERE l.tenant_id = $1 AND l.espaco_id = no.id AND l.apagado_em IS NULL
+)
+SELECT apagado_em FROM no
+`
+
+type ApagarEspacoParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	Confirmar bool
+}
+
+// Apagar põe na lixeira o nó e o que está dentro (fora da lixeira) com o mesmo apagado_em, para o Restaurar devolver
+// junto. Sem confirmar, só apaga o vazio (update condicional). Sem linha: não existe, já está na lixeira, tem conteúdo
+// sem confirmar (o 409 conta pela ContarConteudoDoNo) ou, no espaço, é o padrão (422).
+func (q *Queries) ApagarEspaco(ctx context.Context, arg ApagarEspacoParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, apagarEspaco, arg.TenantID, arg.ID, arg.Confirmar)
+	var apagado_em pgtype.Timestamptz
+	err := row.Scan(&apagado_em)
+	return apagado_em, err
+}
+
+const apagarFormulario = `-- name: ApagarFormulario :execrows
+UPDATE formularios SET apagado_em = now(), atualizado_em = now()
+WHERE tenant_id = $1 AND id = $2 AND apagado_em IS NULL
+`
+
+type ApagarFormularioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// 0 = não existe ou já foi apagado. O token do apagado para de abrir na hora (FormularioPublicadoPorToken).
+func (q *Queries) ApagarFormulario(ctx context.Context, arg ApagarFormularioParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarFormulario, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarItemChecklist = `-- name: ApagarItemChecklist :execrows
+DELETE FROM checklist_itens WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarItemChecklistParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Os filhos vão junto (cascade).
+func (q *Queries) ApagarItemChecklist(ctx context.Context, arg ApagarItemChecklistParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarItemChecklist, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarLista = `-- name: ApagarLista :one
+UPDATE listas l SET apagado_em = now(), atualizado_em = now()
+WHERE l.tenant_id = $1 AND l.id = $2 AND l.apagado_em IS NULL
+  AND ($3::boolean
+       OR NOT EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = l.tenant_id AND t.lista_id = l.id))
+RETURNING apagado_em
+`
+
+type ApagarListaParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	Confirmar bool
+}
+
+func (q *Queries) ApagarLista(ctx context.Context, arg ApagarListaParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, apagarLista, arg.TenantID, arg.ID, arg.Confirmar)
+	var apagado_em pgtype.Timestamptz
+	err := row.Scan(&apagado_em)
+	return apagado_em, err
+}
+
+const apagarMeta = `-- name: ApagarMeta :execrows
+DELETE FROM metas WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarMetaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Donos, alvos, tarefas escolhidas e histórico saem em cascata.
+func (q *Queries) ApagarMeta(ctx context.Context, arg ApagarMetaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarMeta, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarMetaPasta = `-- name: ApagarMetaPasta :execrows
+DELETE FROM metas_pastas WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarMetaPastaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// As metas da pasta ficam sem pasta (ON DELETE SET NULL).
+func (q *Queries) ApagarMetaPasta(ctx context.Context, arg ApagarMetaPastaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarMetaPasta, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarPasta = `-- name: ApagarPasta :one
+WITH no AS (
+    UPDATE pastas p SET apagado_em = now(), atualizado_em = now()
+    WHERE p.tenant_id = $1 AND p.id = $2 AND p.apagado_em IS NULL
+      AND NOT EXISTS (SELECT 1 FROM listas le
+                      WHERE le.tenant_id = p.tenant_id AND le.pasta_id = p.id AND le.entrada AND le.apagado_em IS NULL)
+      AND ($3::boolean
+           OR NOT EXISTS (SELECT 1 FROM listas l
+                          WHERE l.tenant_id = p.tenant_id AND l.pasta_id = p.id AND l.apagado_em IS NULL))
+    RETURNING p.id, p.apagado_em
+), dentro_listas AS (
+    UPDATE listas l SET apagado_em = no.apagado_em, atualizado_em = now()
+    FROM no WHERE l.tenant_id = $1 AND l.pasta_id = no.id AND l.apagado_em IS NULL
+)
+SELECT apagado_em FROM no
+`
+
+type ApagarPastaParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	Confirmar bool
+}
+
+func (q *Queries) ApagarPasta(ctx context.Context, arg ApagarPastaParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, apagarPasta, arg.TenantID, arg.ID, arg.Confirmar)
+	var apagado_em pgtype.Timestamptz
+	err := row.Scan(&apagado_em)
+	return apagado_em, err
+}
+
+const apagarRelacao = `-- name: ApagarRelacao :execrows
+DELETE FROM tarefas_relacoes
+WHERE tenant_id = $1 AND tarefa_a_id = least($2::uuid, $3::uuid)
+  AND tarefa_b_id = greatest($2::uuid, $3::uuid)
+`
+
+type ApagarRelacaoParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+	OutraID  pgtype.UUID
+}
+
+func (q *Queries) ApagarRelacao(ctx context.Context, arg ApagarRelacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarRelacao, arg.TenantID, arg.TarefaID, arg.OutraID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const apagarStatusDoDono = `-- name: ApagarStatusDoDono :execrows
 DELETE FROM status_tarefa
 WHERE tenant_id = $1 AND dono = $2 AND id <> ALL($3::uuid[])
@@ -77,6 +823,23 @@ func (q *Queries) ApagarStatusDoDono(ctx context.Context, arg ApagarStatusDoDono
 	return result.RowsAffected(), nil
 }
 
+const apagarTag = `-- name: ApagarTag :execrows
+DELETE FROM tags_tarefa WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarTagParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ApagarTag(ctx context.Context, arg ApagarTagParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarTag, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const apagarTarefa = `-- name: ApagarTarefa :execrows
 DELETE FROM tarefas WHERE tenant_id = $1 AND id = $2
 `
@@ -88,6 +851,115 @@ type ApagarTarefaParams struct {
 
 func (q *Queries) ApagarTarefa(ctx context.Context, arg ApagarTarefaParams) (int64, error) {
 	result, err := q.db.Exec(ctx, apagarTarefa, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarTempo = `-- name: ApagarTempo :one
+DELETE FROM tempo_lancamentos
+WHERE tenant_id = $1 AND id = $2 AND fim IS NOT NULL
+RETURNING id, tarefa_id, usuario_id
+`
+
+type ApagarTempoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type ApagarTempoRow struct {
+	ID        pgtype.UUID
+	TarefaID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// O cronômetro ativo não se apaga, só se para (sem linha).
+func (q *Queries) ApagarTempo(ctx context.Context, arg ApagarTempoParams) (ApagarTempoRow, error) {
+	row := q.db.QueryRow(ctx, apagarTempo, arg.TenantID, arg.ID)
+	var i ApagarTempoRow
+	err := row.Scan(&i.ID, &i.TarefaID, &i.UsuarioID)
+	return i, err
+}
+
+const apagarTipoTarefa = `-- name: ApagarTipoTarefa :execrows
+DELETE FROM tipos_tarefa WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarTipoTarefaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// As tarefas do tipo ficam com tipo_id nulo (SET NULL).
+func (q *Queries) ApagarTipoTarefa(ctx context.Context, arg ApagarTipoTarefaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarTipoTarefa, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarTokenImportacao = `-- name: ApagarTokenImportacao :execrows
+UPDATE importacoes SET token_cifrado = NULL, atualizada_em = now()
+WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarTokenImportacaoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ApagarTokenImportacao(ctx context.Context, arg ApagarTokenImportacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarTokenImportacao, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarValorCampo = `-- name: ApagarValorCampo :one
+DELETE FROM tarefas_campos_valores
+WHERE tenant_id = $1 AND tarefa_id = $2 AND campo_id = $3
+RETURNING valor
+`
+
+type ApagarValorCampoParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+	CampoID  pgtype.UUID
+}
+
+// Devolve o valor apagado (o antes do histórico). Sem linha: não tinha valor.
+func (q *Queries) ApagarValorCampo(ctx context.Context, arg ApagarValorCampoParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, apagarValorCampo, arg.TenantID, arg.TarefaID, arg.CampoID)
+	var valor []byte
+	err := row.Scan(&valor)
+	return valor, err
+}
+
+const apagarVisualizacao = `-- name: ApagarVisualizacao :execrows
+DELETE FROM visualizacoes
+WHERE tenant_id = $1 AND id = $2
+  AND (NOT privada OR criada_por = $3)
+  AND (NOT protegida OR criada_por = $3 OR ($4::boolean AND NOT privada))
+`
+
+type ApagarVisualizacaoParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+	VeTodos   bool
+}
+
+// 0 = não existe, privada de outra pessoa (404) ou protegida sem permissão (403).
+func (q *Queries) ApagarVisualizacao(ctx context.Context, arg ApagarVisualizacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarVisualizacao,
+		arg.TenantID,
+		arg.ID,
+		arg.UsuarioID,
+		arg.VeTodos,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -132,6 +1004,264 @@ func (q *Queries) AplicarMapaStatus(ctx context.Context, arg AplicarMapaStatusPa
 	return result.RowsAffected(), nil
 }
 
+const arquivarEspaco = `-- name: ArquivarEspaco :execrows
+
+UPDATE espacos SET arquivado_em = CASE WHEN $1::boolean THEN now() END, atualizado_em = now()
+WHERE tenant_id = $2 AND id = $3 AND apagado_em IS NULL AND (arquivado_em IS NULL) = $1::boolean
+`
+
+type ArquivarEspacoParams struct {
+	Arquivar bool
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Arquivar só esconde da árvore. arquivar = true grava, false tira. 0 = não existe, está na lixeira ou já estava
+// assim (o PUT repetido dá o mesmo resultado).
+func (q *Queries) ArquivarEspaco(ctx context.Context, arg ArquivarEspacoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, arquivarEspaco, arg.Arquivar, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const arquivarLista = `-- name: ArquivarLista :execrows
+UPDATE listas SET arquivado_em = CASE WHEN $1::boolean THEN now() END, atualizado_em = now()
+WHERE tenant_id = $2 AND id = $3 AND apagado_em IS NULL AND (arquivado_em IS NULL) = $1::boolean
+`
+
+type ArquivarListaParams struct {
+	Arquivar bool
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ArquivarLista(ctx context.Context, arg ArquivarListaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, arquivarLista, arg.Arquivar, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const arquivarPasta = `-- name: ArquivarPasta :execrows
+UPDATE pastas SET arquivado_em = CASE WHEN $1::boolean THEN now() END, atualizado_em = now()
+WHERE tenant_id = $2 AND id = $3 AND apagado_em IS NULL AND (arquivado_em IS NULL) = $1::boolean
+`
+
+type ArquivarPastaParams struct {
+	Arquivar bool
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ArquivarPasta(ctx context.Context, arg ArquivarPastaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, arquivarPasta, arg.Arquivar, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const atividadeDaTarefa = `-- name: AtividadeDaTarefa :many
+SELECT x.tipo, x.id, x.em, x.autor_id, a.nome AS autor_nome, coalesce(x.texto, '')::text AS texto, x.pai_id, x.mencionados, x.atribuido_a,
+       x.resolvido_em, x.resolvido_por, x.editado_em, x.campo, x.antes, x.depois, x.fonte
+FROM (
+    SELECT 'comentario'::text AS tipo, c.id, c.criado_em AS em, c.autor_id, c.texto, c.pai_id, c.mencionados,
+           c.atribuido_a, c.resolvido_em, c.resolvido_por, c.editado_em,
+           NULL::text AS campo, NULL::jsonb AS antes, NULL::jsonb AS depois, NULL::text AS fonte
+    FROM tarefas_comentarios c
+    WHERE c.tenant_id = $1 AND c.tarefa_id = $2 AND $3::text IN ('tudo', 'comentarios')
+    UNION ALL
+    SELECT 'historico'::text, h.id, h.em, h.autor_id, NULL::text, NULL::uuid, NULL::uuid[], NULL::uuid,
+           NULL::timestamptz, NULL::uuid, NULL::timestamptz, h.campo, h.antes, h.depois, h.fonte
+    FROM tarefas_historico h
+    WHERE h.tenant_id = $1 AND h.tarefa_id = $2 AND $3::text IN ('tudo', 'historico')
+) x
+LEFT JOIN usuarios a ON a.tenant_id = $1 AND a.id = x.autor_id
+WHERE $4::timestamptz IS NULL OR (x.em, x.id) < ($4::timestamptz, $5::uuid)
+ORDER BY x.em DESC, x.id DESC
+LIMIT $6
+`
+
+type AtividadeDaTarefaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+	Filtro   string
+	AntesEm  pgtype.Timestamptz
+	AntesID  pgtype.UUID
+	Limite   int32
+}
+
+type AtividadeDaTarefaRow struct {
+	Tipo         string
+	ID           pgtype.UUID
+	Em           pgtype.Timestamptz
+	AutorID      pgtype.UUID
+	AutorNome    pgtype.Text
+	Texto        string
+	PaiID        pgtype.UUID
+	Mencionados  []pgtype.UUID
+	AtribuidoA   pgtype.UUID
+	ResolvidoEm  pgtype.Timestamptz
+	ResolvidoPor pgtype.UUID
+	EditadoEm    pgtype.Timestamptz
+	Campo        pgtype.Text
+	Antes        []byte
+	Depois       []byte
+	Fonte        pgtype.Text
+}
+
+// Comentários e histórico juntos, do mais novo para o mais velho; filtro tudo|comentarios|historico. Cursor: o (em,
+// id) da última linha da página anterior (antes_em nulo = primeira página). No histórico, texto vem vazio.
+func (q *Queries) AtividadeDaTarefa(ctx context.Context, arg AtividadeDaTarefaParams) ([]AtividadeDaTarefaRow, error) {
+	rows, err := q.db.Query(ctx, atividadeDaTarefa,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.Filtro,
+		arg.AntesEm,
+		arg.AntesID,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AtividadeDaTarefaRow
+	for rows.Next() {
+		var i AtividadeDaTarefaRow
+		if err := rows.Scan(
+			&i.Tipo,
+			&i.ID,
+			&i.Em,
+			&i.AutorID,
+			&i.AutorNome,
+			&i.Texto,
+			&i.PaiID,
+			&i.Mencionados,
+			&i.AtribuidoA,
+			&i.ResolvidoEm,
+			&i.ResolvidoPor,
+			&i.EditadoEm,
+			&i.Campo,
+			&i.Antes,
+			&i.Depois,
+			&i.Fonte,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const atribuirComentario = `-- name: AtribuirComentario :execrows
+UPDATE tarefas_comentarios SET atribuido_a = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type AtribuirComentarioParams struct {
+	AtribuidoA pgtype.UUID
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Quem vê a tarefa atribui (ou tira, com nulo); não é só o autor.
+func (q *Queries) AtribuirComentario(ctx context.Context, arg AtribuirComentarioParams) (int64, error) {
+	result, err := q.db.Exec(ctx, atribuirComentario, arg.AtribuidoA, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const atualizacaoPorChave = `-- name: AtualizacaoPorChave :one
+SELECT tenant_id, id, alvo_id, atual, feito, nota, usuario_id, chave_idempotencia, criado_em FROM metas_alvos_historico WHERE tenant_id = $1 AND alvo_id = $2 AND chave_idempotencia = $3
+`
+
+type AtualizacaoPorChaveParams struct {
+	TenantID pgtype.UUID
+	AlvoID   pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+func (q *Queries) AtualizacaoPorChave(ctx context.Context, arg AtualizacaoPorChaveParams) (MetasAlvosHistorico, error) {
+	row := q.db.QueryRow(ctx, atualizacaoPorChave, arg.TenantID, arg.AlvoID, arg.Chave)
+	var i MetasAlvosHistorico
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.AlvoID,
+		&i.Atual,
+		&i.Feito,
+		&i.Nota,
+		&i.UsuarioID,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const atualizarAlvo = `-- name: AtualizarAlvo :one
+WITH alvo AS (
+    UPDATE metas_alvos SET atual = $5::numeric, feito = $6::boolean, atualizado_em = now()
+    WHERE tenant_id = $1::uuid AND id = $7::uuid
+      AND ((tipo IN ('numero', 'moeda') AND $5::numeric IS NOT NULL AND $6::boolean IS NULL)
+           OR (tipo = 'sim_nao' AND $6::boolean IS NOT NULL AND $5::numeric IS NULL))
+      AND ($4::uuid IS NULL
+           OR NOT EXISTS (SELECT 1 FROM metas_alvos_historico h
+                          WHERE h.tenant_id = $1::uuid AND h.alvo_id = $7::uuid
+                            AND h.chave_idempotencia = $4::uuid))
+    RETURNING id, atual, feito
+)
+INSERT INTO metas_alvos_historico (tenant_id, alvo_id, atual, feito, nota, usuario_id, chave_idempotencia)
+SELECT $1::uuid, a.id, a.atual, a.feito, $2::text, $3::uuid,
+    $4::uuid
+FROM alvo a
+ON CONFLICT (tenant_id, alvo_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING tenant_id, id, alvo_id, atual, feito, nota, usuario_id, chave_idempotencia, criado_em
+`
+
+type AtualizarAlvoParams struct {
+	TenantID  pgtype.UUID
+	Nota      pgtype.Text
+	UsuarioID pgtype.UUID
+	Chave     pgtype.UUID
+	Atual     pgtype.Numeric
+	Feito     pgtype.Bool
+	AlvoID    pgtype.UUID
+}
+
+// POST /metas/alvos/{id}/atualizar: grava atual (número e moeda) ou feito (sim/não) e o histórico no mesmo comando.
+// Sem linha: o valor não é o do tipo (o Go devolve 422) ou a Idempotency-Key já gravou (AtualizacaoPorChave).
+func (q *Queries) AtualizarAlvo(ctx context.Context, arg AtualizarAlvoParams) (MetasAlvosHistorico, error) {
+	row := q.db.QueryRow(ctx, atualizarAlvo,
+		arg.TenantID,
+		arg.Nota,
+		arg.UsuarioID,
+		arg.Chave,
+		arg.Atual,
+		arg.Feito,
+		arg.AlvoID,
+	)
+	var i MetasAlvosHistorico
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.AlvoID,
+		&i.Atual,
+		&i.Feito,
+		&i.Nota,
+		&i.UsuarioID,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const avisarClickNM = `-- name: AvisarClickNM :exec
 SELECT pg_notify('conversas', json_build_object(
            'tenantId', $1::uuid, 'tipo', 'clicknm.mudou.v1',
@@ -159,6 +1289,274 @@ func (q *Queries) AvisarClickNM(ctx context.Context, arg AvisarClickNMParams) er
 	return err
 }
 
+const bloqueia = `-- name: Bloqueia :many
+SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo, t.prioridade, t.responsavel_id,
+       r.nome AS responsavel_nome,
+       (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
+FROM tarefas_dependencias d
+JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.tarefa_id
+LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
+WHERE d.tenant_id = $1 AND d.espera_por_id = $2
+ORDER BY t.prazo ASC NULLS LAST, t.id
+`
+
+type BloqueiaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type BloqueiaRow struct {
+	ID              pgtype.UUID
+	Descricao       string
+	Status          string
+	StatusID        pgtype.UUID
+	ListaID         pgtype.UUID
+	Prazo           pgtype.Timestamptz
+	Prioridade      string
+	ResponsavelID   pgtype.UUID
+	ResponsavelNome pgtype.Text
+	Fatal           bool
+}
+
+// As tarefas que esperam por esta.
+func (q *Queries) Bloqueia(ctx context.Context, arg BloqueiaParams) ([]BloqueiaRow, error) {
+	rows, err := q.db.Query(ctx, bloqueia, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BloqueiaRow
+	for rows.Next() {
+		var i BloqueiaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Descricao,
+			&i.Status,
+			&i.StatusID,
+			&i.ListaID,
+			&i.Prazo,
+			&i.Prioridade,
+			&i.ResponsavelID,
+			&i.ResponsavelNome,
+			&i.Fatal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const buscarAlvo = `-- name: BuscarAlvo :one
+SELECT a.tenant_id, a.id, a.meta_id, a.nome, a.tipo, a.ordem, a.inicio, a.alvo, a.atual, a.unidade, a.feito, a.lista_id, a.chave_idempotencia, a.criado_em, a.atualizado_em,
+       (m.criado_por = $1::uuid
+        OR EXISTS (SELECT 1 FROM metas_donos d
+                   WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))::boolean
+           AS do_usuario
+FROM metas_alvos a
+JOIN metas m ON m.tenant_id = a.tenant_id AND m.id = a.meta_id
+WHERE a.tenant_id = $2 AND a.id = $3
+  AND (NOT m.privada OR $4::boolean OR m.criado_por = $1::uuid
+       OR EXISTS (SELECT 1 FROM metas_donos d
+                  WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))
+`
+
+type BuscarAlvoParams struct {
+	UsuarioID       pgtype.UUID
+	TenantID        pgtype.UUID
+	ID              pgtype.UUID
+	VeMetasPrivadas bool
+}
+
+type BuscarAlvoRow struct {
+	MetasAlvo MetasAlvo
+	DoUsuario bool
+}
+
+// O alvo com a regra da meta privada; do_usuario é o da meta.
+func (q *Queries) BuscarAlvo(ctx context.Context, arg BuscarAlvoParams) (BuscarAlvoRow, error) {
+	row := q.db.QueryRow(ctx, buscarAlvo,
+		arg.UsuarioID,
+		arg.TenantID,
+		arg.ID,
+		arg.VeMetasPrivadas,
+	)
+	var i BuscarAlvoRow
+	err := row.Scan(
+		&i.MetasAlvo.TenantID,
+		&i.MetasAlvo.ID,
+		&i.MetasAlvo.MetaID,
+		&i.MetasAlvo.Nome,
+		&i.MetasAlvo.Tipo,
+		&i.MetasAlvo.Ordem,
+		&i.MetasAlvo.Inicio,
+		&i.MetasAlvo.Alvo,
+		&i.MetasAlvo.Atual,
+		&i.MetasAlvo.Unidade,
+		&i.MetasAlvo.Feito,
+		&i.MetasAlvo.ListaID,
+		&i.MetasAlvo.ChaveIdempotencia,
+		&i.MetasAlvo.CriadoEm,
+		&i.MetasAlvo.AtualizadoEm,
+		&i.DoUsuario,
+	)
+	return i, err
+}
+
+const buscarAnexo = `-- name: BuscarAnexo :one
+SELECT a.id, a.tarefa_id, a.comentario_id, a.midia_id, a.nome, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
+       a.enviado_por
+FROM tarefas_anexos a
+JOIN midias m ON m.tenant_id = a.tenant_id AND m.id = a.midia_id
+WHERE a.tenant_id = $1 AND a.id = $2
+`
+
+type BuscarAnexoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type BuscarAnexoRow struct {
+	ID           pgtype.UUID
+	TarefaID     pgtype.UUID
+	ComentarioID pgtype.UUID
+	MidiaID      pgtype.UUID
+	Nome         string
+	Mime         string
+	Tamanho      int64
+	EnviadoPor   pgtype.UUID
+}
+
+func (q *Queries) BuscarAnexo(ctx context.Context, arg BuscarAnexoParams) (BuscarAnexoRow, error) {
+	row := q.db.QueryRow(ctx, buscarAnexo, arg.TenantID, arg.ID)
+	var i BuscarAnexoRow
+	err := row.Scan(
+		&i.ID,
+		&i.TarefaID,
+		&i.ComentarioID,
+		&i.MidiaID,
+		&i.Nome,
+		&i.Mime,
+		&i.Tamanho,
+		&i.EnviadoPor,
+	)
+	return i, err
+}
+
+const buscarCampo = `-- name: BuscarCampo :one
+SELECT tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, chave_idempotencia, criado_em, atualizado_em FROM campos WHERE tenant_id = $1 AND id = $2
+`
+
+type BuscarCampoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Também o da lixeira (Restaurar e o 404 decidem no Go pelo apagado_em).
+func (q *Queries) BuscarCampo(ctx context.Context, arg BuscarCampoParams) (Campo, error) {
+	row := q.db.QueryRow(ctx, buscarCampo, arg.TenantID, arg.ID)
+	var i Campo
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Nome,
+		&i.Tipo,
+		&i.Config,
+		&i.Descricao,
+		&i.Obrigatorio,
+		&i.EspacoID,
+		&i.PastaID,
+		&i.ListaID,
+		&i.Ordem,
+		&i.ApagadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const buscarChecklist = `-- name: BuscarChecklist :one
+SELECT id, tarefa_id, nome, ordem FROM checklists WHERE tenant_id = $1 AND id = $2
+`
+
+type BuscarChecklistParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type BuscarChecklistRow struct {
+	ID       pgtype.UUID
+	TarefaID pgtype.UUID
+	Nome     string
+	Ordem    string
+}
+
+func (q *Queries) BuscarChecklist(ctx context.Context, arg BuscarChecklistParams) (BuscarChecklistRow, error) {
+	row := q.db.QueryRow(ctx, buscarChecklist, arg.TenantID, arg.ID)
+	var i BuscarChecklistRow
+	err := row.Scan(
+		&i.ID,
+		&i.TarefaID,
+		&i.Nome,
+		&i.Ordem,
+	)
+	return i, err
+}
+
+const buscarComentario = `-- name: BuscarComentario :one
+SELECT c.id, c.pai_id, c.autor_id, a.nome AS autor_nome, c.texto, c.mencionados, c.atribuido_a,
+       c.resolvido_em, c.resolvido_por, c.editado_em, c.criado_em, c.tarefa_id
+FROM tarefas_comentarios c
+LEFT JOIN usuarios a ON a.tenant_id = c.tenant_id AND a.id = c.autor_id
+WHERE c.tenant_id = $1 AND c.id = $2
+`
+
+type BuscarComentarioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type BuscarComentarioRow struct {
+	ID           pgtype.UUID
+	PaiID        pgtype.UUID
+	AutorID      pgtype.UUID
+	AutorNome    pgtype.Text
+	Texto        string
+	Mencionados  []pgtype.UUID
+	AtribuidoA   pgtype.UUID
+	ResolvidoEm  pgtype.Timestamptz
+	ResolvidoPor pgtype.UUID
+	EditadoEm    pgtype.Timestamptz
+	CriadoEm     pgtype.Timestamptz
+	TarefaID     pgtype.UUID
+}
+
+// As colunas da ComentariosDaTarefa e, no fim, a tarefa.
+func (q *Queries) BuscarComentario(ctx context.Context, arg BuscarComentarioParams) (BuscarComentarioRow, error) {
+	row := q.db.QueryRow(ctx, buscarComentario, arg.TenantID, arg.ID)
+	var i BuscarComentarioRow
+	err := row.Scan(
+		&i.ID,
+		&i.PaiID,
+		&i.AutorID,
+		&i.AutorNome,
+		&i.Texto,
+		&i.Mencionados,
+		&i.AtribuidoA,
+		&i.ResolvidoEm,
+		&i.ResolvidoPor,
+		&i.EditadoEm,
+		&i.CriadoEm,
+		&i.TarefaID,
+	)
+	return i, err
+}
+
 const buscarEntrada = `-- name: BuscarEntrada :one
 SELECT e.id AS espaco_id, l.id AS lista_id
 FROM espacos e
@@ -179,7 +1577,7 @@ func (q *Queries) BuscarEntrada(ctx context.Context, tenantID pgtype.UUID) (Busc
 }
 
 const buscarEspaco = `-- name: BuscarEspaco :one
-SELECT e.id, e.nome, e.cor, e.icone, e.privado, e.padrao, e.ordem,
+SELECT e.id, e.nome, e.cor, e.icone, e.privado, e.padrao, e.ordem, e.arquivado_em, e.apagado_em,
        EXISTS (SELECT 1 FROM espacos_membros m
                WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $1)::boolean AS membro
 FROM espacos e
@@ -193,14 +1591,16 @@ type BuscarEspacoParams struct {
 }
 
 type BuscarEspacoRow struct {
-	ID      pgtype.UUID
-	Nome    string
-	Cor     string
-	Icone   pgtype.Text
-	Privado bool
-	Padrao  bool
-	Ordem   string
-	Membro  bool
+	ID          pgtype.UUID
+	Nome        string
+	Cor         string
+	Icone       pgtype.Text
+	Privado     bool
+	Padrao      bool
+	Ordem       string
+	ArquivadoEm pgtype.Timestamptz
+	ApagadoEm   pgtype.Timestamptz
+	Membro      bool
 }
 
 // membro: o usuário dado é membro (para o 404 do espaço privado).
@@ -215,14 +1615,155 @@ func (q *Queries) BuscarEspaco(ctx context.Context, arg BuscarEspacoParams) (Bus
 		&i.Privado,
 		&i.Padrao,
 		&i.Ordem,
+		&i.ArquivadoEm,
+		&i.ApagadoEm,
 		&i.Membro,
+	)
+	return i, err
+}
+
+const buscarFormulario = `-- name: BuscarFormulario :one
+SELECT f.tenant_id, f.id, f.lista_id, f.nome, f.descricao, f.perguntas, f.config, f.token, f.publicado_em, f.criado_por, f.chave_idempotencia, f.criado_em, f.atualizado_em, f.apagado_em, coalesce(u.nome, '')::text AS criado_por_nome
+FROM formularios f
+LEFT JOIN usuarios u ON u.tenant_id = f.tenant_id AND u.id = f.criado_por
+WHERE f.tenant_id = $1 AND f.id = $2 AND f.apagado_em IS NULL
+`
+
+type BuscarFormularioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type BuscarFormularioRow struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	ListaID           pgtype.UUID
+	Nome              string
+	Descricao         string
+	Perguntas         []byte
+	Config            []byte
+	Token             string
+	PublicadoEm       pgtype.Timestamptz
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+	ApagadoEm         pgtype.Timestamptz
+	CriadoPorNome     string
+}
+
+// Com o nome de quem criou (vazio se a pessoa foi apagada).
+func (q *Queries) BuscarFormulario(ctx context.Context, arg BuscarFormularioParams) (BuscarFormularioRow, error) {
+	row := q.db.QueryRow(ctx, buscarFormulario, arg.TenantID, arg.ID)
+	var i BuscarFormularioRow
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+		&i.Token,
+		&i.PublicadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ApagadoEm,
+		&i.CriadoPorNome,
+	)
+	return i, err
+}
+
+const buscarImportacao = `-- name: BuscarImportacao :one
+SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
+       progresso, relatorio, criada_por, iniciada_em, concluida_em, criada_em, atualizada_em
+FROM importacoes WHERE tenant_id = $1 AND id = $2
+`
+
+type BuscarImportacaoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type BuscarImportacaoRow struct {
+	ID            pgtype.UUID
+	Fonte         string
+	WorkspaceID   string
+	WorkspaceNome string
+	TemToken      bool
+	Estado        string
+	Motivo        pgtype.Text
+	Progresso     []byte
+	Relatorio     []byte
+	CriadaPor     pgtype.UUID
+	IniciadaEm    pgtype.Timestamptz
+	ConcluidaEm   pgtype.Timestamptz
+	CriadaEm      pgtype.Timestamptz
+	AtualizadaEm  pgtype.Timestamptz
+}
+
+// Para a tela: o token nunca sai, só tem_token.
+func (q *Queries) BuscarImportacao(ctx context.Context, arg BuscarImportacaoParams) (BuscarImportacaoRow, error) {
+	row := q.db.QueryRow(ctx, buscarImportacao, arg.TenantID, arg.ID)
+	var i BuscarImportacaoRow
+	err := row.Scan(
+		&i.ID,
+		&i.Fonte,
+		&i.WorkspaceID,
+		&i.WorkspaceNome,
+		&i.TemToken,
+		&i.Estado,
+		&i.Motivo,
+		&i.Progresso,
+		&i.Relatorio,
+		&i.CriadaPor,
+		&i.IniciadaEm,
+		&i.ConcluidaEm,
+		&i.CriadaEm,
+		&i.AtualizadaEm,
+	)
+	return i, err
+}
+
+const buscarItemChecklist = `-- name: BuscarItemChecklist :one
+SELECT i.id, i.checklist_id, c.tarefa_id, i.pai_id, i.feito_em
+FROM checklist_itens i
+JOIN checklists c ON c.tenant_id = i.tenant_id AND c.id = i.checklist_id
+WHERE i.tenant_id = $1 AND i.id = $2
+`
+
+type BuscarItemChecklistParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type BuscarItemChecklistRow struct {
+	ID          pgtype.UUID
+	ChecklistID pgtype.UUID
+	TarefaID    pgtype.UUID
+	PaiID       pgtype.UUID
+	FeitoEm     pgtype.Timestamptz
+}
+
+func (q *Queries) BuscarItemChecklist(ctx context.Context, arg BuscarItemChecklistParams) (BuscarItemChecklistRow, error) {
+	row := q.db.QueryRow(ctx, buscarItemChecklist, arg.TenantID, arg.ID)
+	var i BuscarItemChecklistRow
+	err := row.Scan(
+		&i.ID,
+		&i.ChecklistID,
+		&i.TarefaID,
+		&i.PaiID,
+		&i.FeitoEm,
 	)
 	return i, err
 }
 
 const buscarLista = `-- name: BuscarLista :one
 SELECT l.id, l.espaco_id, l.pasta_id, l.nome, l.cor, l.ordem, l.status_proprios, l.entrada,
-       coalesce(p.status_proprios, false)::boolean AS pasta_propria, e.privado AS espaco_privado,
+       coalesce(p.status_proprios, false)::boolean AS pasta_propria, e.privado AS espaco_privado, l.arquivado_em,
+       l.apagado_em,
        EXISTS (SELECT 1 FROM espacos_membros m
                WHERE m.tenant_id = l.tenant_id AND m.espaco_id = l.espaco_id AND m.usuario_id = $1)::boolean AS membro
 FROM listas l
@@ -248,6 +1789,8 @@ type BuscarListaRow struct {
 	Entrada        bool
 	PastaPropria   bool
 	EspacoPrivado  bool
+	ArquivadoEm    pgtype.Timestamptz
+	ApagadoEm      pgtype.Timestamptz
 	Membro         bool
 }
 
@@ -266,13 +1809,158 @@ func (q *Queries) BuscarLista(ctx context.Context, arg BuscarListaParams) (Busca
 		&i.Entrada,
 		&i.PastaPropria,
 		&i.EspacoPrivado,
+		&i.ArquivadoEm,
+		&i.ApagadoEm,
 		&i.Membro,
 	)
 	return i, err
 }
 
+const buscarMeta = `-- name: BuscarMeta :one
+SELECT m.tenant_id, m.id, m.numero, m.pasta_id, m.nome, m.descricao, m.cor, m.prazo, m.privada, m.criado_por, m.chave_idempotencia, m.criado_em, m.atualizado_em, m.arquivada_em,
+       (m.criado_por = $1::uuid
+        OR EXISTS (SELECT 1 FROM metas_donos d
+                   WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))::boolean
+           AS do_usuario
+FROM metas m
+WHERE m.tenant_id = $2 AND m.id = $3
+  AND (NOT m.privada OR $4::boolean OR m.criado_por = $1::uuid
+       OR EXISTS (SELECT 1 FROM metas_donos d
+                  WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))
+`
+
+type BuscarMetaParams struct {
+	UsuarioID       pgtype.UUID
+	TenantID        pgtype.UUID
+	ID              pgtype.UUID
+	VeMetasPrivadas bool
+}
+
+type BuscarMetaRow struct {
+	Meta      Meta
+	DoUsuario bool
+}
+
+func (q *Queries) BuscarMeta(ctx context.Context, arg BuscarMetaParams) (BuscarMetaRow, error) {
+	row := q.db.QueryRow(ctx, buscarMeta,
+		arg.UsuarioID,
+		arg.TenantID,
+		arg.ID,
+		arg.VeMetasPrivadas,
+	)
+	var i BuscarMetaRow
+	err := row.Scan(
+		&i.Meta.TenantID,
+		&i.Meta.ID,
+		&i.Meta.Numero,
+		&i.Meta.PastaID,
+		&i.Meta.Nome,
+		&i.Meta.Descricao,
+		&i.Meta.Cor,
+		&i.Meta.Prazo,
+		&i.Meta.Privada,
+		&i.Meta.CriadoPor,
+		&i.Meta.ChaveIdempotencia,
+		&i.Meta.CriadoEm,
+		&i.Meta.AtualizadoEm,
+		&i.Meta.ArquivadaEm,
+		&i.DoUsuario,
+	)
+	return i, err
+}
+
+const buscarMetaPasta = `-- name: BuscarMetaPasta :one
+SELECT tenant_id, id, nome, ordem, chave_idempotencia, criado_em FROM metas_pastas WHERE tenant_id = $1 AND id = $2
+`
+
+type BuscarMetaPastaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) BuscarMetaPasta(ctx context.Context, arg BuscarMetaPastaParams) (MetasPasta, error) {
+	row := q.db.QueryRow(ctx, buscarMetaPasta, arg.TenantID, arg.ID)
+	var i MetasPasta
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Nome,
+		&i.Ordem,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const buscarMinhasTarefas = `-- name: BuscarMinhasTarefas :one
+SELECT tenant_id, id, tipo, nome, espaco_id, pasta_id, lista_id, config, privada, protegida, fixada, padrao, salvar_sozinho, minhas, criada_por, ordem, chave_idempotencia, criado_em, atualizado_em FROM visualizacoes WHERE tenant_id = $1 AND criada_por = $2 AND minhas
+`
+
+type BuscarMinhasTarefasParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+func (q *Queries) BuscarMinhasTarefas(ctx context.Context, arg BuscarMinhasTarefasParams) (Visualizaco, error) {
+	row := q.db.QueryRow(ctx, buscarMinhasTarefas, arg.TenantID, arg.UsuarioID)
+	var i Visualizaco
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Tipo,
+		&i.Nome,
+		&i.EspacoID,
+		&i.PastaID,
+		&i.ListaID,
+		&i.Config,
+		&i.Privada,
+		&i.Protegida,
+		&i.Fixada,
+		&i.Padrao,
+		&i.SalvarSozinho,
+		&i.Minhas,
+		&i.CriadaPor,
+		&i.Ordem,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const buscarModeloEstrutura = `-- name: BuscarModeloEstrutura :one
+SELECT id, nome, tipo, estrutura, criado_em FROM modelos_estrutura WHERE tenant_id = $1 AND id = $2
+`
+
+type BuscarModeloEstruturaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type BuscarModeloEstruturaRow struct {
+	ID        pgtype.UUID
+	Nome      string
+	Tipo      string
+	Estrutura []byte
+	CriadoEm  pgtype.Timestamptz
+}
+
+func (q *Queries) BuscarModeloEstrutura(ctx context.Context, arg BuscarModeloEstruturaParams) (BuscarModeloEstruturaRow, error) {
+	row := q.db.QueryRow(ctx, buscarModeloEstrutura, arg.TenantID, arg.ID)
+	var i BuscarModeloEstruturaRow
+	err := row.Scan(
+		&i.ID,
+		&i.Nome,
+		&i.Tipo,
+		&i.Estrutura,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const buscarPasta = `-- name: BuscarPasta :one
-SELECT p.id, p.espaco_id, p.nome, p.cor, p.ordem, p.status_proprios, e.privado AS espaco_privado,
+SELECT p.id, p.espaco_id, p.nome, p.cor, p.ordem, p.status_proprios, e.privado AS espaco_privado, p.arquivado_em,
+       p.apagado_em,
        EXISTS (SELECT 1 FROM espacos_membros m
                WHERE m.tenant_id = p.tenant_id AND m.espaco_id = p.espaco_id AND m.usuario_id = $1)::boolean AS membro
 FROM pastas p
@@ -294,6 +1982,8 @@ type BuscarPastaRow struct {
 	Ordem          string
 	StatusProprios bool
 	EspacoPrivado  bool
+	ArquivadoEm    pgtype.Timestamptz
+	ApagadoEm      pgtype.Timestamptz
 	Membro         bool
 }
 
@@ -308,13 +1998,43 @@ func (q *Queries) BuscarPasta(ctx context.Context, arg BuscarPastaParams) (Busca
 		&i.Ordem,
 		&i.StatusProprios,
 		&i.EspacoPrivado,
+		&i.ArquivadoEm,
+		&i.ApagadoEm,
 		&i.Membro,
 	)
 	return i, err
 }
 
+const buscarTag = `-- name: BuscarTag :one
+SELECT id, espaco_id, nome, cor FROM tags_tarefa WHERE tenant_id = $1 AND id = $2
+`
+
+type BuscarTagParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type BuscarTagRow struct {
+	ID       pgtype.UUID
+	EspacoID pgtype.UUID
+	Nome     string
+	Cor      string
+}
+
+func (q *Queries) BuscarTag(ctx context.Context, arg BuscarTagParams) (BuscarTagRow, error) {
+	row := q.db.QueryRow(ctx, buscarTag, arg.TenantID, arg.ID)
+	var i BuscarTagRow
+	err := row.Scan(
+		&i.ID,
+		&i.EspacoID,
+		&i.Nome,
+		&i.Cor,
+	)
+	return i, err
+}
+
 const buscarTarefa = `-- name: BuscarTarefa :one
-SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, t.testemunha_id, t.lista_id, t.status_id, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
+SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, t.testemunha_id, t.lista_id, t.status_id, t.tarefa_pai_id, t.tipo_id, t.descricao_rica, t.prazo_com_hora, t.estimativa_min, t.pontos, t.ordem, t.recorrencia, t.arquivada_em, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
        (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
@@ -358,6 +2078,15 @@ type BuscarTarefaRow struct {
 	TestemunhaID     pgtype.UUID
 	ListaID          pgtype.UUID
 	StatusID         pgtype.UUID
+	TarefaPaiID      pgtype.UUID
+	TipoID           pgtype.UUID
+	DescricaoRica    []byte
+	PrazoComHora     bool
+	EstimativaMin    pgtype.Int4
+	Pontos           pgtype.Int4
+	Ordem            pgtype.Text
+	Recorrencia      []byte
+	ArquivadaEm      pgtype.Timestamptz
 	ResponsavelNome  pgtype.Text
 	ConcluidaPorNome pgtype.Text
 	Fatal            bool
@@ -397,11 +2126,726 @@ func (q *Queries) BuscarTarefa(ctx context.Context, arg BuscarTarefaParams) (Bus
 		&i.TestemunhaID,
 		&i.ListaID,
 		&i.StatusID,
+		&i.TarefaPaiID,
+		&i.TipoID,
+		&i.DescricaoRica,
+		&i.PrazoComHora,
+		&i.EstimativaMin,
+		&i.Pontos,
+		&i.Ordem,
+		&i.Recorrencia,
+		&i.ArquivadaEm,
 		&i.ResponsavelNome,
 		&i.ConcluidaPorNome,
 		&i.Fatal,
 	)
 	return i, err
+}
+
+const buscarTempo = `-- name: BuscarTempo :one
+SELECT tenant_id, id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags, origem, criado_por, chave_idempotencia, criado_em, atualizado_em FROM tempo_lancamentos WHERE tenant_id = $1 AND id = $2
+`
+
+type BuscarTempoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Para conferir o dono (editar e apagar) e o acesso à tarefa.
+func (q *Queries) BuscarTempo(ctx context.Context, arg BuscarTempoParams) (TempoLancamento, error) {
+	row := q.db.QueryRow(ctx, buscarTempo, arg.TenantID, arg.ID)
+	var i TempoLancamento
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.TarefaID,
+		&i.UsuarioID,
+		&i.Inicio,
+		&i.Fim,
+		&i.DuracaoSeg,
+		&i.Faturavel,
+		&i.Notas,
+		&i.Tags,
+		&i.Origem,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const buscarVisualizacao = `-- name: BuscarVisualizacao :one
+SELECT tenant_id, id, tipo, nome, espaco_id, pasta_id, lista_id, config, privada, protegida, fixada, padrao, salvar_sozinho, minhas, criada_por, ordem, chave_idempotencia, criado_em, atualizado_em FROM visualizacoes
+WHERE tenant_id = $1 AND id = $2 AND (NOT privada OR criada_por = $3)
+`
+
+type BuscarVisualizacaoParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Sem linha: não existe, é de outro tenant ou é privada de outra pessoa (404).
+func (q *Queries) BuscarVisualizacao(ctx context.Context, arg BuscarVisualizacaoParams) (Visualizaco, error) {
+	row := q.db.QueryRow(ctx, buscarVisualizacao, arg.TenantID, arg.ID, arg.UsuarioID)
+	var i Visualizaco
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Tipo,
+		&i.Nome,
+		&i.EspacoID,
+		&i.PastaID,
+		&i.ListaID,
+		&i.Config,
+		&i.Privada,
+		&i.Protegida,
+		&i.Fixada,
+		&i.Padrao,
+		&i.SalvarSozinho,
+		&i.Minhas,
+		&i.CriadaPor,
+		&i.Ordem,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const cadastroDoTenantExiste = `-- name: CadastroDoTenantExiste :one
+SELECT CASE $1::text
+    WHEN 'status' THEN EXISTS (SELECT 1 FROM status_tarefa s WHERE s.tenant_id = $2 AND s.id = $3)
+    WHEN 'lista' THEN EXISTS (SELECT 1 FROM listas l WHERE l.tenant_id = $2 AND l.id = $3)
+    WHEN 'tag' THEN EXISTS (SELECT 1 FROM tags_tarefa g WHERE g.tenant_id = $2 AND g.id = $3)
+    ELSE false
+END::boolean AS existe
+`
+
+type CadastroDoTenantExisteParams struct {
+	Tipo     string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// O status, a lista ou a tag que a ação de automação aponta existe neste escritório (spec 055-E2); tipo desconhecido é falso.
+func (q *Queries) CadastroDoTenantExiste(ctx context.Context, arg CadastroDoTenantExisteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, cadastroDoTenantExiste, arg.Tipo, arg.TenantID, arg.ID)
+	var existe bool
+	err := row.Scan(&existe)
+	return existe, err
+}
+
+const campoPorChave = `-- name: CampoPorChave :one
+SELECT tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, chave_idempotencia, criado_em, atualizado_em FROM campos WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type CampoPorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+func (q *Queries) CampoPorChave(ctx context.Context, arg CampoPorChaveParams) (Campo, error) {
+	row := q.db.QueryRow(ctx, campoPorChave, arg.TenantID, arg.Chave)
+	var i Campo
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Nome,
+		&i.Tipo,
+		&i.Config,
+		&i.Descricao,
+		&i.Obrigatorio,
+		&i.EspacoID,
+		&i.PastaID,
+		&i.ListaID,
+		&i.Ordem,
+		&i.ApagadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const camposDeRelacao = `-- name: CamposDeRelacao :many
+SELECT id FROM campos WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND tipo = 'relacao'
+`
+
+type CamposDeRelacaoParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+// Dos campos citados numa página da Atividade, os do tipo relacao (mesmo na lixeira): o valor deles cita tarefas.
+func (q *Queries) CamposDeRelacao(ctx context.Context, arg CamposDeRelacaoParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, camposDeRelacao, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const camposDosDonos = `-- name: CamposDosDonos :many
+SELECT id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem
+FROM campos
+WHERE tenant_id = $1 AND apagado_em IS NULL
+  AND (espaco_id = ANY($2::uuid[]) OR pasta_id = ANY($3::uuid[]) OR lista_id = ANY($4::uuid[]))
+ORDER BY ordem NULLS LAST, criado_em, id
+LIMIT 2000
+`
+
+type CamposDosDonosParams struct {
+	TenantID  pgtype.UUID
+	EspacoIds []pgtype.UUID
+	PastaIds  []pgtype.UUID
+	ListaIds  []pgtype.UUID
+}
+
+type CamposDosDonosRow struct {
+	ID          pgtype.UUID
+	Nome        string
+	Tipo        string
+	Config      []byte
+	Descricao   pgtype.Text
+	Obrigatorio bool
+	EspacoID    pgtype.UUID
+	PastaID     pgtype.UUID
+	ListaID     pgtype.UUID
+	Ordem       pgtype.Text
+}
+
+// Duplicar e salvar como template (055-A2): os campos próprios dos nós dados, fora da lixeira, na ordem do dono.
+func (q *Queries) CamposDosDonos(ctx context.Context, arg CamposDosDonosParams) ([]CamposDosDonosRow, error) {
+	rows, err := q.db.Query(ctx, camposDosDonos,
+		arg.TenantID,
+		arg.EspacoIds,
+		arg.PastaIds,
+		arg.ListaIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CamposDosDonosRow
+	for rows.Next() {
+		var i CamposDosDonosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Tipo,
+			&i.Config,
+			&i.Descricao,
+			&i.Obrigatorio,
+			&i.EspacoID,
+			&i.PastaID,
+			&i.ListaID,
+			&i.Ordem,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const camposEmVigorDaLista = `-- name: CamposEmVigorDaLista :many
+WITH no AS (
+    SELECT l.id AS lista_id, l.espaco_id, l.pasta_id FROM listas l WHERE l.tenant_id = $1 AND l.id = $2
+), em_vigor AS (
+    SELECT c.id AS campo_id, 1 AS nivel, c.ordem FROM campos c JOIN no ON c.espaco_id = no.espaco_id
+    WHERE c.tenant_id = $1
+    UNION ALL
+    SELECT c.id, 2, c.ordem FROM campos c JOIN no ON c.pasta_id = no.pasta_id WHERE c.tenant_id = $1
+    UNION ALL
+    SELECT c.id, 3, c.ordem FROM campos c JOIN no ON c.lista_id = no.lista_id WHERE c.tenant_id = $1
+    UNION ALL
+    SELECT cl.campo_id, 4, cl.ordem FROM campos_listas cl WHERE cl.tenant_id = $1 AND cl.lista_id = $2
+), um AS (
+    SELECT DISTINCT ON (ev.campo_id) ev.campo_id, ev.nivel, ev.ordem FROM em_vigor ev ORDER BY ev.campo_id, ev.nivel
+)
+SELECT c.id, c.nome, c.tipo, c.config, c.descricao, c.obrigatorio, c.espaco_id, c.pasta_id, c.lista_id,
+       (CASE um.nivel WHEN 1 THEN 'espaco' WHEN 2 THEN 'pasta' WHEN 3 THEN 'lista' ELSE 'adicionado' END)::text AS origem
+FROM um
+JOIN campos c ON c.tenant_id = $1 AND c.id = um.campo_id
+LEFT JOIN espacos de ON de.tenant_id = c.tenant_id AND de.id = c.espaco_id
+LEFT JOIN pastas dp ON dp.tenant_id = c.tenant_id AND dp.id = c.pasta_id
+LEFT JOIN listas dl ON dl.tenant_id = c.tenant_id AND dl.id = c.lista_id
+WHERE c.apagado_em IS NULL AND de.apagado_em IS NULL AND dp.apagado_em IS NULL AND dl.apagado_em IS NULL
+  AND (um.nivel < 4 OR (de.arquivado_em IS NULL AND dp.arquivado_em IS NULL AND dl.arquivado_em IS NULL))
+ORDER BY um.nivel, um.ordem NULLS LAST, c.criado_em, c.id
+LIMIT 500
+`
+
+type CamposEmVigorDaListaParams struct {
+	TenantID pgtype.UUID
+	ListaID  pgtype.UUID
+}
+
+type CamposEmVigorDaListaRow struct {
+	ID          pgtype.UUID
+	Nome        string
+	Tipo        string
+	Config      []byte
+	Descricao   pgtype.Text
+	Obrigatorio bool
+	EspacoID    pgtype.UUID
+	PastaID     pgtype.UUID
+	ListaID     pgtype.UUID
+	Origem      string
+}
+
+// Os do espaço, da pasta e da própria lista, mais os acrescentados (campos_listas), sem os da lixeira nem os de nó na
+// lixeira; o acrescentado de nó arquivado também sai (055-A2; o da própria linhagem fica: a lista segue usável). Um campo herdado
+// que também foi acrescentado vem uma vez, com a origem herdada (tirá-lo da lista é 422). Ordem: espaço, pasta, lista,
+// acrescentados; dentro de cada um, a ordem do campo (ou a da lista, no acrescentado) e a criação.
+func (q *Queries) CamposEmVigorDaLista(ctx context.Context, arg CamposEmVigorDaListaParams) ([]CamposEmVigorDaListaRow, error) {
+	rows, err := q.db.Query(ctx, camposEmVigorDaLista, arg.TenantID, arg.ListaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CamposEmVigorDaListaRow
+	for rows.Next() {
+		var i CamposEmVigorDaListaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Tipo,
+			&i.Config,
+			&i.Descricao,
+			&i.Obrigatorio,
+			&i.EspacoID,
+			&i.PastaID,
+			&i.ListaID,
+			&i.Origem,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const camposEmVigorDasListas = `-- name: CamposEmVigorDasListas :many
+WITH no AS (
+    SELECT l.id AS lista_id, l.espaco_id, l.pasta_id
+    FROM listas l
+    WHERE l.tenant_id = $1 AND l.id = ANY($2::uuid[])
+), em_vigor AS (
+    SELECT no.lista_id, c.id AS campo_id FROM campos c JOIN no ON c.espaco_id = no.espaco_id
+    WHERE c.tenant_id = $1 AND c.id = ANY($3::uuid[]) AND c.apagado_em IS NULL
+    UNION
+    SELECT no.lista_id, c.id FROM campos c JOIN no ON c.pasta_id = no.pasta_id
+    WHERE c.tenant_id = $1 AND c.id = ANY($3::uuid[]) AND c.apagado_em IS NULL
+    UNION
+    SELECT no.lista_id, c.id FROM campos c JOIN no ON c.lista_id = no.lista_id
+    WHERE c.tenant_id = $1 AND c.id = ANY($3::uuid[]) AND c.apagado_em IS NULL
+    UNION
+    SELECT cl.lista_id, cl.campo_id
+    FROM campos_listas cl
+    JOIN campos c ON c.tenant_id = cl.tenant_id AND c.id = cl.campo_id AND c.apagado_em IS NULL
+    LEFT JOIN espacos de ON de.tenant_id = c.tenant_id AND de.id = c.espaco_id
+    LEFT JOIN pastas dp ON dp.tenant_id = c.tenant_id AND dp.id = c.pasta_id
+    LEFT JOIN listas dl ON dl.tenant_id = c.tenant_id AND dl.id = c.lista_id
+    WHERE cl.tenant_id = $1 AND cl.lista_id = ANY($2::uuid[]) AND cl.campo_id = ANY($3::uuid[])
+      AND de.apagado_em IS NULL AND dp.apagado_em IS NULL AND dl.apagado_em IS NULL
+      AND de.arquivado_em IS NULL AND dp.arquivado_em IS NULL AND dl.arquivado_em IS NULL
+)
+SELECT em_vigor.lista_id::uuid AS lista_id, em_vigor.campo_id::uuid AS campo_id FROM em_vigor
+`
+
+type CamposEmVigorDasListasParams struct {
+	TenantID pgtype.UUID
+	ListaIds []pgtype.UUID
+	CampoIds []pgtype.UUID
+}
+
+type CamposEmVigorDasListasRow struct {
+	ListaID pgtype.UUID
+	CampoID pgtype.UUID
+}
+
+// Os pares (lista, campo) em vigor nas listas dadas, com a regra da CamposEmVigorDaLista (espaço, pasta, a própria
+// lista e os acrescentados; fora da lixeira, e o acrescentado sem dono apagado ou arquivado), só entre os campo_ids
+// pedidos.
+func (q *Queries) CamposEmVigorDasListas(ctx context.Context, arg CamposEmVigorDasListasParams) ([]CamposEmVigorDasListasRow, error) {
+	rows, err := q.db.Query(ctx, camposEmVigorDasListas, arg.TenantID, arg.ListaIds, arg.CampoIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CamposEmVigorDasListasRow
+	for rows.Next() {
+		var i CamposEmVigorDasListasRow
+		if err := rows.Scan(&i.ListaID, &i.CampoID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const camposPorIds = `-- name: CamposPorIds :many
+
+SELECT id, tipo, config FROM campos WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND apagado_em IS NULL
+`
+
+type CamposPorIdsParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+type CamposPorIdsRow struct {
+	ID     pgtype.UUID
+	Tipo   string
+	Config []byte
+}
+
+// Spec 055-D, consulta das tarefas (decisão 025): os campos pedidos nas colunas ou no cartão de uma página, numa
+// query cada (sem N+1).
+// Os campos pedidos fora da lixeira; id de outro tenant não volta.
+func (q *Queries) CamposPorIds(ctx context.Context, arg CamposPorIdsParams) ([]CamposPorIdsRow, error) {
+	rows, err := q.db.Query(ctx, camposPorIds, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CamposPorIdsRow
+	for rows.Next() {
+		var i CamposPorIdsRow
+		if err := rows.Scan(&i.ID, &i.Tipo, &i.Config); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const cargaAbertaDasPessoas = `-- name: CargaAbertaDasPessoas :many
+SELECT p.id::uuid AS usuario_id, count(t.id) AS abertas
+FROM unnest($1::uuid[]) AS p(id)
+LEFT JOIN tarefas t ON t.tenant_id = $2 AND t.status <> 'concluida' AND t.arquivada_em IS NULL
+     AND (t.responsavel_id = p.id
+          OR EXISTS (SELECT 1 FROM tarefas_responsaveis r
+                     WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id AND r.usuario_id = p.id))
+GROUP BY p.id
+`
+
+type CargaAbertaDasPessoasParams struct {
+	Ids      []pgtype.UUID
+	TenantID pgtype.UUID
+}
+
+type CargaAbertaDasPessoasRow struct {
+	UsuarioID pgtype.UUID
+	Abertas   int64
+}
+
+// Spec 055-L1 (triar, menos_carga): quantas tarefas abertas (não concluídas nem arquivadas) cada pessoa tem, como
+// principal ou na lista de responsáveis. Quem não tem nenhuma volta com 0.
+func (q *Queries) CargaAbertaDasPessoas(ctx context.Context, arg CargaAbertaDasPessoasParams) ([]CargaAbertaDasPessoasRow, error) {
+	rows, err := q.db.Query(ctx, cargaAbertaDasPessoas, arg.Ids, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CargaAbertaDasPessoasRow
+	for rows.Next() {
+		var i CargaAbertaDasPessoasRow
+		if err := rows.Scan(&i.UsuarioID, &i.Abertas); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const checklistsDaTarefa = `-- name: ChecklistsDaTarefa :many
+
+SELECT id, nome, ordem FROM checklists WHERE tenant_id = $1 AND tarefa_id = $2 ORDER BY ordem, id
+`
+
+type ChecklistsDaTarefaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type ChecklistsDaTarefaRow struct {
+	ID    pgtype.UUID
+	Nome  string
+	Ordem string
+}
+
+// Checklists (item 12). Item com pai é de um nível só: CriarItemChecklist e EditarItemChecklist só gravam com pai
+// de primeiro nível (e, ao mudar o pai, só item sem filhos); sem linha = 422 (o 404 vem antes, pela BuscarItemChecklist).
+func (q *Queries) ChecklistsDaTarefa(ctx context.Context, arg ChecklistsDaTarefaParams) ([]ChecklistsDaTarefaRow, error) {
+	rows, err := q.db.Query(ctx, checklistsDaTarefa, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChecklistsDaTarefaRow
+	for rows.Next() {
+		var i ChecklistsDaTarefaRow
+		if err := rows.Scan(&i.ID, &i.Nome, &i.Ordem); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const comentarioPainelDoAutor = `-- name: ComentarioPainelDoAutor :one
+SELECT visualizacao_id, mencionados FROM visualizacoes_comentarios
+WHERE tenant_id = $1 AND id = $2 AND autor_id = $3
+`
+
+type ComentarioPainelDoAutorParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	AutorID  pgtype.UUID
+}
+
+type ComentarioPainelDoAutorRow struct {
+	VisualizacaoID pgtype.UUID
+	Mencionados    []pgtype.UUID
+}
+
+// O comentário do autor, antes do corpo do PATCH (404 de quem não é o autor) e para refazer o aviso de menção ao
+// apagar. Sem linha: não existe, é de outro tenant ou de outro autor (404).
+func (q *Queries) ComentarioPainelDoAutor(ctx context.Context, arg ComentarioPainelDoAutorParams) (ComentarioPainelDoAutorRow, error) {
+	row := q.db.QueryRow(ctx, comentarioPainelDoAutor, arg.TenantID, arg.ID, arg.AutorID)
+	var i ComentarioPainelDoAutorRow
+	err := row.Scan(&i.VisualizacaoID, &i.Mencionados)
+	return i, err
+}
+
+const comentarioPainelPorChave = `-- name: ComentarioPainelPorChave :one
+SELECT c.id, c.visualizacao_id, c.autor_id, a.nome AS autor_nome, c.texto, c.mencionados, c.editado_em, c.criado_em
+FROM visualizacoes_comentarios c
+LEFT JOIN usuarios a ON a.tenant_id = c.tenant_id AND a.id = c.autor_id
+WHERE c.tenant_id = $1 AND c.visualizacao_id = $2 AND c.chave_idempotencia = $3
+`
+
+type ComentarioPainelPorChaveParams struct {
+	TenantID          pgtype.UUID
+	VisualizacaoID    pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+type ComentarioPainelPorChaveRow struct {
+	ID             pgtype.UUID
+	VisualizacaoID pgtype.UUID
+	AutorID        pgtype.UUID
+	AutorNome      pgtype.Text
+	Texto          string
+	Mencionados    []pgtype.UUID
+	EditadoEm      pgtype.Timestamptz
+	CriadoEm       pgtype.Timestamptz
+}
+
+func (q *Queries) ComentarioPainelPorChave(ctx context.Context, arg ComentarioPainelPorChaveParams) (ComentarioPainelPorChaveRow, error) {
+	row := q.db.QueryRow(ctx, comentarioPainelPorChave, arg.TenantID, arg.VisualizacaoID, arg.ChaveIdempotencia)
+	var i ComentarioPainelPorChaveRow
+	err := row.Scan(
+		&i.ID,
+		&i.VisualizacaoID,
+		&i.AutorID,
+		&i.AutorNome,
+		&i.Texto,
+		&i.Mencionados,
+		&i.EditadoEm,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const comentarioPorChave = `-- name: ComentarioPorChave :one
+SELECT id FROM tarefas_comentarios
+WHERE tenant_id = $1 AND tarefa_id = $2 AND chave_idempotencia = $3
+`
+
+type ComentarioPorChaveParams struct {
+	TenantID          pgtype.UUID
+	TarefaID          pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+func (q *Queries) ComentarioPorChave(ctx context.Context, arg ComentarioPorChaveParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, comentarioPorChave, arg.TenantID, arg.TarefaID, arg.ChaveIdempotencia)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const comentariosDaTarefa = `-- name: ComentariosDaTarefa :many
+
+SELECT c.id, c.pai_id, c.autor_id, a.nome AS autor_nome, c.texto, c.mencionados, c.atribuido_a,
+       c.resolvido_em, c.resolvido_por, c.editado_em, c.criado_em
+FROM tarefas_comentarios c
+LEFT JOIN usuarios a ON a.tenant_id = c.tenant_id AND a.id = c.autor_id
+WHERE c.tenant_id = $1 AND c.tarefa_id = $2
+ORDER BY c.criado_em, c.id
+LIMIT 500
+`
+
+type ComentariosDaTarefaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type ComentariosDaTarefaRow struct {
+	ID           pgtype.UUID
+	PaiID        pgtype.UUID
+	AutorID      pgtype.UUID
+	AutorNome    pgtype.Text
+	Texto        string
+	Mencionados  []pgtype.UUID
+	AtribuidoA   pgtype.UUID
+	ResolvidoEm  pgtype.Timestamptz
+	ResolvidoPor pgtype.UUID
+	EditadoEm    pgtype.Timestamptz
+	CriadoEm     pgtype.Timestamptz
+}
+
+// Comentários (item 15). Editar texto e apagar só pelo autor (autor_id no WHERE; sem linha = não é dele ou não existe).
+// Os da tarefa (com as respostas), mais antigos primeiro; a tela monta a thread pelo pai_id.
+func (q *Queries) ComentariosDaTarefa(ctx context.Context, arg ComentariosDaTarefaParams) ([]ComentariosDaTarefaRow, error) {
+	rows, err := q.db.Query(ctx, comentariosDaTarefa, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ComentariosDaTarefaRow
+	for rows.Next() {
+		var i ComentariosDaTarefaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PaiID,
+			&i.AutorID,
+			&i.AutorNome,
+			&i.Texto,
+			&i.Mencionados,
+			&i.AtribuidoA,
+			&i.ResolvidoEm,
+			&i.ResolvidoPor,
+			&i.EditadoEm,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const comentariosDoPainel = `-- name: ComentariosDoPainel :many
+
+SELECT c.id, c.visualizacao_id, c.autor_id, a.nome AS autor_nome, c.texto, c.mencionados, c.editado_em, c.criado_em
+FROM visualizacoes_comentarios c
+JOIN visualizacoes v ON v.tenant_id = c.tenant_id AND v.id = c.visualizacao_id
+LEFT JOIN usuarios a ON a.tenant_id = c.tenant_id AND a.id = c.autor_id
+WHERE c.tenant_id = $1 AND c.visualizacao_id = $2
+  AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = $3)
+  AND ($4::uuid IS NULL
+       OR (c.criado_em, c.id) < (SELECT x.criado_em, x.id FROM visualizacoes_comentarios x
+                                 WHERE x.tenant_id = $1 AND x.visualizacao_id = $2
+                                   AND x.id = $4::uuid))
+ORDER BY c.criado_em DESC, c.id DESC
+LIMIT 50
+`
+
+type ComentariosDoPainelParams struct {
+	TenantID       pgtype.UUID
+	VisualizacaoID pgtype.UUID
+	UsuarioID      pgtype.UUID
+	AntesDe        pgtype.UUID
+}
+
+type ComentariosDoPainelRow struct {
+	ID             pgtype.UUID
+	VisualizacaoID pgtype.UUID
+	AutorID        pgtype.UUID
+	AutorNome      pgtype.Text
+	Texto          string
+	Mencionados    []pgtype.UUID
+	EditadoEm      pgtype.Timestamptz
+	CriadoEm       pgtype.Timestamptz
+}
+
+// Spec 055-I2 (discussão do painel): a conversa do card discussao, sem thread, reação nem anexo. Ler e comentar só em
+// painel que a pessoa vê (como o resumo: privada de outra pessoa não volta); editar e apagar só pelo autor (autor_id no
+// WHERE; sem linha = não é dele ou não existe, 404). As quatro devolvem as mesmas colunas.
+// Até 50, do mais novo para o mais velho. antes_de: o id do mais antigo já visto; a página segue depois dele pela
+// ordem (criado_em, id), sem repetir. Cursor que não é deste painel (ou já apagado) devolve vazio.
+func (q *Queries) ComentariosDoPainel(ctx context.Context, arg ComentariosDoPainelParams) ([]ComentariosDoPainelRow, error) {
+	rows, err := q.db.Query(ctx, comentariosDoPainel,
+		arg.TenantID,
+		arg.VisualizacaoID,
+		arg.UsuarioID,
+		arg.AntesDe,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ComentariosDoPainelRow
+	for rows.Next() {
+		var i ComentariosDoPainelRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VisualizacaoID,
+			&i.AutorID,
+			&i.AutorNome,
+			&i.Texto,
+			&i.Mencionados,
+			&i.EditadoEm,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const concluidasPorPessoa = `-- name: ConcluidasPorPessoa :many
@@ -453,6 +2897,184 @@ func (q *Queries) ConcluidasPorPessoa(ctx context.Context, arg ConcluidasPorPess
 	return items, nil
 }
 
+const contarAbertasDaSprint = `-- name: ContarAbertasDaSprint :one
+SELECT count(*) FROM tarefas
+WHERE tenant_id = $1 AND lista_id = $2 AND status <> 'concluida' AND arquivada_em IS NULL
+`
+
+type ContarAbertasDaSprintParams struct {
+	TenantID pgtype.UUID
+	ListaID  pgtype.UUID
+}
+
+// O número do aviso sprint_fechou: as abertas (não concluídas, não arquivadas) da sprint.
+func (q *Queries) ContarAbertasDaSprint(ctx context.Context, arg ContarAbertasDaSprintParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarAbertasDaSprint, arg.TenantID, arg.ListaID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const contarChecklist = `-- name: ContarChecklist :many
+SELECT c.tarefa_id, count(*) AS total, count(*) FILTER (WHERE i.feito_em IS NOT NULL) AS feitos
+FROM checklist_itens i
+JOIN checklists c ON c.tenant_id = i.tenant_id AND c.id = i.checklist_id
+WHERE i.tenant_id = $1 AND c.tarefa_id = ANY($2::uuid[])
+GROUP BY c.tarefa_id
+`
+
+type ContarChecklistParams struct {
+	TenantID  pgtype.UUID
+	TarefaIds []pgtype.UUID
+}
+
+type ContarChecklistRow struct {
+	TarefaID pgtype.UUID
+	Total    int64
+	Feitos   int64
+}
+
+// checklist {total, feitos} de cada tarefa.
+func (q *Queries) ContarChecklist(ctx context.Context, arg ContarChecklistParams) ([]ContarChecklistRow, error) {
+	rows, err := q.db.Query(ctx, contarChecklist, arg.TenantID, arg.TarefaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContarChecklistRow
+	for rows.Next() {
+		var i ContarChecklistRow
+		if err := rows.Scan(&i.TarefaID, &i.Total, &i.Feitos); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const contarConteudoDoNo = `-- name: ContarConteudoDoNo :one
+WITH ls AS (
+    SELECT l.id FROM listas l
+    WHERE l.tenant_id = $1 AND l.apagado_em IS NULL
+      AND (l.espaco_id = $2 OR l.pasta_id = $4 OR l.id = $3)
+)
+SELECT (SELECT count(*) FROM pastas p
+        WHERE p.tenant_id = $1 AND p.espaco_id = $2 AND p.apagado_em IS NULL) AS pastas,
+       (SELECT count(*) FROM ls WHERE ls.id IS DISTINCT FROM $3::uuid) AS listas,
+       (SELECT count(*) FROM tarefas t JOIN ls ON t.lista_id = ls.id WHERE t.tenant_id = $1) AS tarefas
+`
+
+type ContarConteudoDoNoParams struct {
+	TenantID pgtype.UUID
+	EspacoID pgtype.UUID
+	ListaID  pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+type ContarConteudoDoNoRow struct {
+	Pastas  int64
+	Listas  int64
+	Tarefas int64
+}
+
+// O 409 do apagar sem confirmar: um dono só. Espaço conta as pastas e listas dele; pasta, as listas dela; lista, 0 e 0.
+// tarefas = as das listas contadas (na lista, as dela). O que já está na lixeira não conta.
+func (q *Queries) ContarConteudoDoNo(ctx context.Context, arg ContarConteudoDoNoParams) (ContarConteudoDoNoRow, error) {
+	row := q.db.QueryRow(ctx, contarConteudoDoNo,
+		arg.TenantID,
+		arg.EspacoID,
+		arg.ListaID,
+		arg.PastaID,
+	)
+	var i ContarConteudoDoNoRow
+	err := row.Scan(&i.Pastas, &i.Listas, &i.Tarefas)
+	return i, err
+}
+
+const contarEnviosRecentes = `-- name: ContarEnviosRecentes :one
+SELECT count(*) FROM formularios_envios
+WHERE tenant_id = $1 AND formulario_id = $2 AND ip_hash = $3 AND criado_em > $4
+`
+
+type ContarEnviosRecentesParams struct {
+	TenantID     pgtype.UUID
+	FormularioID pgtype.UUID
+	IpHash       []byte
+	Desde        pgtype.Timestamptz
+}
+
+// Envios do mesmo ip_hash no formulário desde @desde (o limite de 10 em 10 min). Conta e depois grava: dois envios
+// simultâneos podem passar do limite por um; aceitável para um limite de abuso.
+func (q *Queries) ContarEnviosRecentes(ctx context.Context, arg ContarEnviosRecentesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarEnviosRecentes,
+		arg.TenantID,
+		arg.FormularioID,
+		arg.IpHash,
+		arg.Desde,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const contarSubtarefas = `-- name: ContarSubtarefas :many
+SELECT tarefa_pai_id::uuid AS tarefa_pai_id, count(*) AS total, count(*) FILTER (WHERE status = 'concluida') AS fechadas
+FROM tarefas
+WHERE tenant_id = $1 AND tarefa_pai_id = ANY($2::uuid[])
+GROUP BY tarefa_pai_id
+`
+
+type ContarSubtarefasParams struct {
+	TenantID  pgtype.UUID
+	TarefaIds []pgtype.UUID
+}
+
+type ContarSubtarefasRow struct {
+	TarefaPaiID pgtype.UUID
+	Total       int64
+	Fechadas    int64
+}
+
+// Filhas diretas de cada pai: total e fechadas (status concluida).
+func (q *Queries) ContarSubtarefas(ctx context.Context, arg ContarSubtarefasParams) ([]ContarSubtarefasRow, error) {
+	rows, err := q.db.Query(ctx, contarSubtarefas, arg.TenantID, arg.TarefaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContarSubtarefasRow
+	for rows.Next() {
+		var i ContarSubtarefasRow
+		if err := rows.Scan(&i.TarefaPaiID, &i.Total, &i.Fechadas); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const contarTagsDoEspaco = `-- name: ContarTagsDoEspaco :one
+SELECT count(*) FROM tags_tarefa WHERE tenant_id = $1 AND espaco_id = $2
+`
+
+type ContarTagsDoEspacoParams struct {
+	TenantID pgtype.UUID
+	EspacoID pgtype.UUID
+}
+
+func (q *Queries) ContarTagsDoEspaco(ctx context.Context, arg ContarTagsDoEspacoParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarTagsDoEspaco, arg.TenantID, arg.EspacoID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const contarTarefas = `-- name: ContarTarefas :one
 SELECT count(*) FROM tarefas t
 WHERE t.tenant_id = $1
@@ -466,6 +3088,14 @@ WHERE t.tenant_id = $1
   AND ($8::text IS NULL OR t.tipo = $8)
   AND ($9::timestamptz IS NULL OR t.inicio >= $9)
   AND ($10::timestamptz IS NULL OR t.inicio < $10)
+  -- Spec 055-B: tarefa de espaço privado só para membros ou quem vê todos (admin e gestor, decidido no Go).
+  AND (t.lista_id IS NULL OR $11::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $12::uuid)))
 `
 
 type ContarTarefasParams struct {
@@ -479,6 +3109,8 @@ type ContarTarefasParams struct {
 	Tipo          pgtype.Text
 	De            pgtype.Timestamptz
 	Ate           pgtype.Timestamptz
+	VePrivado     bool
+	UsuarioID     pgtype.UUID
 }
 
 func (q *Queries) ContarTarefas(ctx context.Context, arg ContarTarefasParams) (int64, error) {
@@ -493,6 +3125,8 @@ func (q *Queries) ContarTarefas(ctx context.Context, arg ContarTarefasParams) (i
 		arg.Tipo,
 		arg.De,
 		arg.Ate,
+		arg.VePrivado,
+		arg.UsuarioID,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -502,7 +3136,7 @@ func (q *Queries) ContarTarefas(ctx context.Context, arg ContarTarefasParams) (i
 const contarTarefasDaLista = `-- name: ContarTarefasDaLista :many
 SELECT status_id::uuid AS status_id, count(*) AS total
 FROM tarefas
-WHERE tenant_id = $1 AND lista_id = $2 AND status_id IS NOT NULL
+WHERE tenant_id = $1 AND lista_id = $2 AND status_id IS NOT NULL AND arquivada_em IS NULL
 GROUP BY status_id
 `
 
@@ -516,7 +3150,7 @@ type ContarTarefasDaListaRow struct {
 	Total    int64
 }
 
-// Total por status da lista (o cabeçalho de cada grupo).
+// Total por status da lista (o cabeçalho de cada grupo), sem as arquivadas.
 func (q *Queries) ContarTarefasDaLista(ctx context.Context, arg ContarTarefasDaListaParams) ([]ContarTarefasDaListaRow, error) {
 	rows, err := q.db.Query(ctx, contarTarefasDaLista, arg.TenantID, arg.ListaID)
 	if err != nil {
@@ -573,6 +3207,493 @@ func (q *Queries) ContarTarefasPorStatus(ctx context.Context, arg ContarTarefasP
 		return nil, err
 	}
 	return items, nil
+}
+
+const contarTiposTarefa = `-- name: ContarTiposTarefa :one
+SELECT count(*) FROM tipos_tarefa WHERE tenant_id = $1
+`
+
+func (q *Queries) ContarTiposTarefa(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, contarTiposTarefa, tenantID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const contarValoresDoCampo = `-- name: ContarValoresDoCampo :one
+SELECT count(*) FROM tarefas_campos_valores WHERE tenant_id = $1 AND campo_id = $2
+`
+
+type ContarValoresDoCampoParams struct {
+	TenantID pgtype.UUID
+	CampoID  pgtype.UUID
+}
+
+func (q *Queries) ContarValoresDoCampo(ctx context.Context, arg ContarValoresDoCampoParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarValoresDoCampo, arg.TenantID, arg.CampoID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const criarAlvo = `-- name: CriarAlvo :one
+INSERT INTO metas_alvos (tenant_id, meta_id, nome, tipo, ordem, inicio, alvo, atual, unidade, feito, lista_id,
+                         chave_idempotencia)
+VALUES ($1, $2, $3, $4, $5,
+        CASE WHEN $4 IN ('numero', 'moeda') THEN coalesce($6::numeric, 0) END, $7,
+        CASE WHEN $4 IN ('numero', 'moeda')
+             THEN coalesce($8::numeric, $6::numeric, 0) END,
+        coalesce($9::text, CASE WHEN $4 = 'moeda' THEN 'BRL' END),
+        coalesce($10::boolean, CASE WHEN $4 = 'sim_nao' THEN false END),
+        $11, $12)
+ON CONFLICT (tenant_id, meta_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING tenant_id, id, meta_id, nome, tipo, ordem, inicio, alvo, atual, unidade, feito, lista_id, chave_idempotencia, criado_em, atualizado_em
+`
+
+type CriarAlvoParams struct {
+	TenantID pgtype.UUID
+	MetaID   pgtype.UUID
+	Nome     string
+	Tipo     string
+	Ordem    int32
+	Inicio   pgtype.Numeric
+	Alvo     pgtype.Numeric
+	Atual    pgtype.Numeric
+	Unidade  pgtype.Text
+	Feito    pgtype.Bool
+	ListaID  pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+// Os padrões por tipo: início nulo é 0 e atual nulo começa no início (número e moeda), a moeda sem unidade é BRL e o
+// sim/não nasce não feito. Forma errada para o tipo falha no metas_alvos_forma_check (23514). Sem linha: a Idempotency-Key já criou
+// um (AlvoPorChave).
+func (q *Queries) CriarAlvo(ctx context.Context, arg CriarAlvoParams) (MetasAlvo, error) {
+	row := q.db.QueryRow(ctx, criarAlvo,
+		arg.TenantID,
+		arg.MetaID,
+		arg.Nome,
+		arg.Tipo,
+		arg.Ordem,
+		arg.Inicio,
+		arg.Alvo,
+		arg.Atual,
+		arg.Unidade,
+		arg.Feito,
+		arg.ListaID,
+		arg.Chave,
+	)
+	var i MetasAlvo
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.MetaID,
+		&i.Nome,
+		&i.Tipo,
+		&i.Ordem,
+		&i.Inicio,
+		&i.Alvo,
+		&i.Atual,
+		&i.Unidade,
+		&i.Feito,
+		&i.ListaID,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const criarAnexo = `-- name: CriarAnexo :one
+
+INSERT INTO tarefas_anexos (tenant_id, tarefa_id, comentario_id, midia_id, nome, enviado_por, chave_idempotencia)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7)
+ON CONFLICT (tenant_id, tarefa_id, chave_idempotencia) DO NOTHING
+RETURNING id, criado_em
+`
+
+type CriarAnexoParams struct {
+	TenantID          pgtype.UUID
+	TarefaID          pgtype.UUID
+	ComentarioID      pgtype.UUID
+	MidiaID           pgtype.UUID
+	Nome              string
+	EnviadoPor        pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+type CriarAnexoRow struct {
+	ID       pgtype.UUID
+	CriadoEm pgtype.Timestamptz
+}
+
+// Anexos (item 16): o arquivo é a mídia (decisão 008); a mesma mídia não vira dois anexos (UNIQUE midia_id).
+// Comentário de outra tarefa falha na FK (23503). Sem linha: a Idempotency-Key já criou um nesta tarefa
+// (AnexoPorChave o devolve).
+func (q *Queries) CriarAnexo(ctx context.Context, arg CriarAnexoParams) (CriarAnexoRow, error) {
+	row := q.db.QueryRow(ctx, criarAnexo,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.ComentarioID,
+		arg.MidiaID,
+		arg.Nome,
+		arg.EnviadoPor,
+		arg.ChaveIdempotencia,
+	)
+	var i CriarAnexoRow
+	err := row.Scan(&i.ID, &i.CriadoEm)
+	return i, err
+}
+
+const criarAnexosEmLote = `-- name: CriarAnexosEmLote :many
+INSERT INTO tarefas_anexos (tenant_id, tarefa_id, midia_id, nome)
+SELECT $1, $2, a.midia_id, a.nome
+FROM (SELECT unnest($3::uuid[]) AS midia_id, unnest($4::text[]) AS nome) AS a
+RETURNING id, midia_id
+`
+
+type CriarAnexosEmLoteParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+	MidiaIds []pgtype.UUID
+	Nomes    []string
+}
+
+type CriarAnexosEmLoteRow struct {
+	ID      pgtype.UUID
+	MidiaID pgtype.UUID
+}
+
+// 055-F2: até 5 anexos do envio multipart (Arquivo/Assinatura) numa consulta, sem Idempotency-Key — o envio não se
+// repete por anexo. midia_id é único por tenant (0116), então devolve para religar ao destino sem depender da ordem.
+func (q *Queries) CriarAnexosEmLote(ctx context.Context, arg CriarAnexosEmLoteParams) ([]CriarAnexosEmLoteRow, error) {
+	rows, err := q.db.Query(ctx, criarAnexosEmLote,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.MidiaIds,
+		arg.Nomes,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CriarAnexosEmLoteRow
+	for rows.Next() {
+		var i CriarAnexosEmLoteRow
+		if err := rows.Scan(&i.ID, &i.MidiaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const criarCampo = `-- name: CriarCampo :one
+
+INSERT INTO campos (tenant_id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem,
+                    criado_por, chave_idempotencia)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+        $8, $9, $10, $11, $12)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, chave_idempotencia, criado_em, atualizado_em
+`
+
+type CriarCampoParams struct {
+	TenantID    pgtype.UUID
+	Nome        string
+	Tipo        string
+	Config      []byte
+	Descricao   pgtype.Text
+	Obrigatorio bool
+	EspacoID    pgtype.UUID
+	PastaID     pgtype.UUID
+	ListaID     pgtype.UUID
+	Ordem       pgtype.Text
+	CriadoPor   pgtype.UUID
+	Chave       pgtype.UUID
+}
+
+// Spec 055-C (ClickNM, campos personalizados). Todas filtram tenant_id; dono, lista, tarefa ou usuário de outro tenant
+// falha na FK composta (23503); nome repetido no dono entre os não apagados, 23505. O valor é conferido por tipo no Go;
+// aqui só o que o banco garante sozinho. Usuário da equipe: Donos.Nomes (como os mencionados da 055-B).
+// Dono: no máximo um de espaco_id, pasta_id, lista_id (nenhum = campo do escritório). Sem linha: a Idempotency-Key
+// já criou um (CampoPorChave o devolve).
+func (q *Queries) CriarCampo(ctx context.Context, arg CriarCampoParams) (Campo, error) {
+	row := q.db.QueryRow(ctx, criarCampo,
+		arg.TenantID,
+		arg.Nome,
+		arg.Tipo,
+		arg.Config,
+		arg.Descricao,
+		arg.Obrigatorio,
+		arg.EspacoID,
+		arg.PastaID,
+		arg.ListaID,
+		arg.Ordem,
+		arg.CriadoPor,
+		arg.Chave,
+	)
+	var i Campo
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Nome,
+		&i.Tipo,
+		&i.Config,
+		&i.Descricao,
+		&i.Obrigatorio,
+		&i.EspacoID,
+		&i.PastaID,
+		&i.ListaID,
+		&i.Ordem,
+		&i.ApagadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const criarCamposEmLote = `-- name: CriarCamposEmLote :many
+INSERT INTO campos (tenant_id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, criado_por)
+SELECT $1, c.nome, c.tipo, c.config, nullif(c.descricao, ''), c.obrigatorio, $2,
+       $3, $4, nullif(c.ordem, ''), $5
+FROM (SELECT unnest($6::text[]) AS nome, unnest($7::text[]) AS tipo, unnest($8::jsonb[]) AS config,
+             unnest($9::text[]) AS descricao, unnest($10::boolean[]) AS obrigatorio,
+             unnest($11::text[]) AS ordem) AS c
+RETURNING id
+`
+
+type CriarCamposEmLoteParams struct {
+	TenantID     pgtype.UUID
+	EspacoID     pgtype.UUID
+	PastaID      pgtype.UUID
+	ListaID      pgtype.UUID
+	CriadoPor    pgtype.UUID
+	Nomes        []string
+	Tipos        []string
+	Configs      [][]byte
+	Descricoes   []string
+	Obrigatorios []bool
+	Ordens       []string
+}
+
+// Copia vários campos próprios de um nó de uma vez (055-A2: duplicar e aplicar template, sem query dentro de for).
+// Sem Idempotency-Key: duplicar e template não repetem por chave.
+func (q *Queries) CriarCamposEmLote(ctx context.Context, arg CriarCamposEmLoteParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, criarCamposEmLote,
+		arg.TenantID,
+		arg.EspacoID,
+		arg.PastaID,
+		arg.ListaID,
+		arg.CriadoPor,
+		arg.Nomes,
+		arg.Tipos,
+		arg.Configs,
+		arg.Descricoes,
+		arg.Obrigatorios,
+		arg.Ordens,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const criarChecklist = `-- name: CriarChecklist :one
+INSERT INTO checklists (tenant_id, tarefa_id, nome, ordem)
+VALUES ($1, $2, $3, $4)
+RETURNING id
+`
+
+type CriarChecklistParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+	Nome     string
+	Ordem    string
+}
+
+func (q *Queries) CriarChecklist(ctx context.Context, arg CriarChecklistParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarChecklist,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.Nome,
+		arg.Ordem,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const criarComentario = `-- name: CriarComentario :one
+INSERT INTO tarefas_comentarios (tenant_id, tarefa_id, pai_id, autor_id, texto, mencionados, atribuido_a,
+                                 chave_idempotencia)
+VALUES ($1, $2,
+        coalesce((SELECT p.pai_id FROM tarefas_comentarios p
+                  WHERE p.tenant_id = $1 AND p.id = $3::uuid), $3::uuid),
+        $4, $5, $6::uuid[], $7, $8)
+ON CONFLICT (tenant_id, tarefa_id, chave_idempotencia) DO NOTHING
+RETURNING id, pai_id, criado_em
+`
+
+type CriarComentarioParams struct {
+	TenantID          pgtype.UUID
+	TarefaID          pgtype.UUID
+	PaiID             pgtype.UUID
+	AutorID           pgtype.UUID
+	Texto             string
+	Mencionados       []pgtype.UUID
+	AtribuidoA        pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+type CriarComentarioRow struct {
+	ID       pgtype.UUID
+	PaiID    pgtype.UUID
+	CriadoEm pgtype.Timestamptz
+}
+
+// A resposta à resposta vira resposta ao pai dela (um nível). Pai de outra tarefa falha na FK (23503). Sem linha: a
+// Idempotency-Key já criou um nesta tarefa (ComentarioPorChave o devolve).
+func (q *Queries) CriarComentario(ctx context.Context, arg CriarComentarioParams) (CriarComentarioRow, error) {
+	row := q.db.QueryRow(ctx, criarComentario,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.PaiID,
+		arg.AutorID,
+		arg.Texto,
+		arg.Mencionados,
+		arg.AtribuidoA,
+		arg.ChaveIdempotencia,
+	)
+	var i CriarComentarioRow
+	err := row.Scan(&i.ID, &i.PaiID, &i.CriadoEm)
+	return i, err
+}
+
+const criarComentarioPainel = `-- name: CriarComentarioPainel :one
+WITH novo AS (
+    INSERT INTO visualizacoes_comentarios (tenant_id, visualizacao_id, autor_id, texto, mencionados, chave_idempotencia)
+    SELECT v.tenant_id, v.id, $1::uuid, $2::text, $3::uuid[], $4::uuid
+    FROM visualizacoes v
+    WHERE v.tenant_id = $5 AND v.id = $6
+      AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = $1::uuid)
+    ON CONFLICT (tenant_id, visualizacao_id, chave_idempotencia) DO NOTHING
+    RETURNING tenant_id, id, visualizacao_id, autor_id, texto, mencionados, editado_em, chave_idempotencia, criado_em
+)
+SELECT n.id, n.visualizacao_id, n.autor_id, a.nome AS autor_nome, n.texto, n.mencionados, n.editado_em, n.criado_em
+FROM novo n
+LEFT JOIN usuarios a ON a.tenant_id = n.tenant_id AND a.id = n.autor_id
+`
+
+type CriarComentarioPainelParams struct {
+	UsuarioID         pgtype.UUID
+	Texto             string
+	Mencionados       []pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	TenantID          pgtype.UUID
+	VisualizacaoID    pgtype.UUID
+}
+
+type CriarComentarioPainelRow struct {
+	ID             pgtype.UUID
+	VisualizacaoID pgtype.UUID
+	AutorID        pgtype.UUID
+	AutorNome      pgtype.Text
+	Texto          string
+	Mencionados    []pgtype.UUID
+	EditadoEm      pgtype.Timestamptz
+	CriadoEm       pgtype.Timestamptz
+}
+
+// Sem linha: o painel não existe, não é painel, é de outro tenant ou privado de outra pessoa (404), ou a
+// Idempotency-Key já criou um neste painel (ComentarioPainelPorChave o devolve). Mencionado de outro tenant não é
+// barrado aqui: o back confere contra a equipe antes.
+func (q *Queries) CriarComentarioPainel(ctx context.Context, arg CriarComentarioPainelParams) (CriarComentarioPainelRow, error) {
+	row := q.db.QueryRow(ctx, criarComentarioPainel,
+		arg.UsuarioID,
+		arg.Texto,
+		arg.Mencionados,
+		arg.ChaveIdempotencia,
+		arg.TenantID,
+		arg.VisualizacaoID,
+	)
+	var i CriarComentarioPainelRow
+	err := row.Scan(
+		&i.ID,
+		&i.VisualizacaoID,
+		&i.AutorID,
+		&i.AutorNome,
+		&i.Texto,
+		&i.Mencionados,
+		&i.EditadoEm,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const criarDependencia = `-- name: CriarDependencia :execrows
+INSERT INTO tarefas_dependencias (tenant_id, tarefa_id, espera_por_id)
+VALUES ($1, $2, $3)
+ON CONFLICT DO NOTHING
+`
+
+type CriarDependenciaParams struct {
+	TenantID    pgtype.UUID
+	TarefaID    pgtype.UUID
+	EsperaPorID pgtype.UUID
+}
+
+// 0 = já existia.
+func (q *Queries) CriarDependencia(ctx context.Context, arg CriarDependenciaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, criarDependencia, arg.TenantID, arg.TarefaID, arg.EsperaPorID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const criarEnvioFormulario = `-- name: CriarEnvioFormulario :one
+INSERT INTO formularios_envios (tenant_id, formulario_id, tarefa_id, ip_hash)
+VALUES ($1, $2, $3, $4)
+RETURNING id
+`
+
+type CriarEnvioFormularioParams struct {
+	TenantID     pgtype.UUID
+	FormularioID pgtype.UUID
+	TarefaID     pgtype.UUID
+	IpHash       []byte
+}
+
+// Na transação da tarefa criada pelo envio. Formulário ou tarefa de outro tenant: 23503.
+func (q *Queries) CriarEnvioFormulario(ctx context.Context, arg CriarEnvioFormularioParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarEnvioFormulario,
+		arg.TenantID,
+		arg.FormularioID,
+		arg.TarefaID,
+		arg.IpHash,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const criarEspaco = `-- name: CriarEspaco :one
@@ -632,6 +3753,131 @@ func (q *Queries) CriarEspacoPadrao(ctx context.Context, arg CriarEspacoPadraoPa
 		arg.Nome,
 		arg.Ordem,
 		arg.CriadoPor,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const criarFormulario = `-- name: CriarFormulario :one
+
+INSERT INTO formularios (tenant_id, lista_id, nome, descricao, perguntas, config, token, criado_por, chave_idempotencia)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING tenant_id, id, lista_id, nome, descricao, perguntas, config, token, publicado_em, criado_por, chave_idempotencia, criado_em, atualizado_em, apagado_em
+`
+
+type CriarFormularioParams struct {
+	TenantID  pgtype.UUID
+	ListaID   pgtype.UUID
+	Nome      string
+	Descricao string
+	Perguntas []byte
+	Config    []byte
+	Token     string
+	CriadoPor pgtype.UUID
+	Chave     pgtype.UUID
+}
+
+// Spec 055-F (ClickNM, formulários). Lista ou pessoa de outro tenant falha na FK composta (23503); token repetido,
+// 23505 em uq_formularios_token (o Go gera outro). O apagado (apagado_em) não volta em nenhuma.
+// Nasce despublicado (publicado_em nulo). Sem linha: a Idempotency-Key já criou um (FormularioPorChave o devolve).
+func (q *Queries) CriarFormulario(ctx context.Context, arg CriarFormularioParams) (Formulario, error) {
+	row := q.db.QueryRow(ctx, criarFormulario,
+		arg.TenantID,
+		arg.ListaID,
+		arg.Nome,
+		arg.Descricao,
+		arg.Perguntas,
+		arg.Config,
+		arg.Token,
+		arg.CriadoPor,
+		arg.Chave,
+	)
+	var i Formulario
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+		&i.Token,
+		&i.PublicadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ApagadoEm,
+	)
+	return i, err
+}
+
+const criarImportacao = `-- name: CriarImportacao :one
+
+INSERT INTO importacoes (tenant_id, fonte, workspace_id, workspace_nome, token_cifrado, criada_por, chave_idempotencia)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING id
+`
+
+type CriarImportacaoParams struct {
+	TenantID      pgtype.UUID
+	Fonte         string
+	WorkspaceID   string
+	WorkspaceNome string
+	TokenCifrado  []byte
+	CriadaPor     pgtype.UUID
+	Chave         pgtype.UUID
+}
+
+// Spec 055-K. Importar do ClickUp. Uma importação ativa por tenant (uq_importacoes_ativa) e o job trava a linha a cada
+// lote (TravarImportacao), então as Importar* abaixo nunca correm entre si no mesmo tenant.
+// Sem linha: a Idempotency-Key já criou uma (ImportacaoPorChave a devolve). Já há uma ativa: 23505 em
+// uq_importacoes_ativa (409).
+func (q *Queries) CriarImportacao(ctx context.Context, arg CriarImportacaoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarImportacao,
+		arg.TenantID,
+		arg.Fonte,
+		arg.WorkspaceID,
+		arg.WorkspaceNome,
+		arg.TokenCifrado,
+		arg.CriadaPor,
+		arg.Chave,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const criarItemChecklist = `-- name: CriarItemChecklist :one
+INSERT INTO checklist_itens (tenant_id, checklist_id, pai_id, texto, responsavel_id, ordem)
+SELECT $1, $2, $3, $4, $5, $6
+WHERE $3::uuid IS NULL
+   OR EXISTS (SELECT 1 FROM checklist_itens p
+              WHERE p.tenant_id = $1 AND p.id = $3 AND p.pai_id IS NULL)
+RETURNING id
+`
+
+type CriarItemChecklistParams struct {
+	TenantID      pgtype.UUID
+	ChecklistID   pgtype.UUID
+	PaiID         pgtype.UUID
+	Texto         string
+	ResponsavelID pgtype.UUID
+	Ordem         string
+}
+
+// Pai de outro checklist falha na FK (23503); pai que já tem pai não grava (sem linha).
+func (q *Queries) CriarItemChecklist(ctx context.Context, arg CriarItemChecklistParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarItemChecklist,
+		arg.TenantID,
+		arg.ChecklistID,
+		arg.PaiID,
+		arg.Texto,
+		arg.ResponsavelID,
+		arg.Ordem,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -700,6 +3946,173 @@ func (q *Queries) CriarListaEntrada(ctx context.Context, arg CriarListaEntradaPa
 	return id, err
 }
 
+const criarMeta = `-- name: CriarMeta :one
+WITH numero AS (
+    INSERT INTO metas_contador (tenant_id, ultimo)
+    SELECT $1::uuid, 1
+    WHERE $9::uuid IS NULL
+       OR NOT EXISTS (SELECT 1 FROM metas m
+                      WHERE m.tenant_id = $1::uuid AND m.chave_idempotencia = $9)
+    ON CONFLICT (tenant_id) DO UPDATE SET ultimo = metas_contador.ultimo + 1
+    RETURNING ultimo
+)
+INSERT INTO metas (tenant_id, numero, pasta_id, nome, descricao, cor, prazo, privada, criado_por, chave_idempotencia)
+SELECT $1::uuid, n.ultimo, $2::uuid, $3::text, $4::text,
+    $5::text, $6::date, $7::boolean, $8::uuid,
+    $9::uuid
+FROM numero n
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING tenant_id, id, numero, pasta_id, nome, descricao, cor, prazo, privada, criado_por, chave_idempotencia, criado_em, atualizado_em, arquivada_em
+`
+
+type CriarMetaParams struct {
+	TenantID  pgtype.UUID
+	PastaID   pgtype.UUID
+	Nome      string
+	Descricao string
+	Cor       pgtype.Text
+	Prazo     pgtype.Date
+	Privada   bool
+	CriadoPor pgtype.UUID
+	Chave     pgtype.UUID
+}
+
+// O número sai do metas_contador (upsert com trava na linha do tenant, decisão 003), no mesmo comando da meta: a que
+// falha desfaz o incremento. A chave repetida não gasta número; sem linha = a Idempotency-Key já criou uma
+// (MetaPorChave). Duas com a mesma chave ao mesmo tempo podem pular um número (uma só entra).
+func (q *Queries) CriarMeta(ctx context.Context, arg CriarMetaParams) (Meta, error) {
+	row := q.db.QueryRow(ctx, criarMeta,
+		arg.TenantID,
+		arg.PastaID,
+		arg.Nome,
+		arg.Descricao,
+		arg.Cor,
+		arg.Prazo,
+		arg.Privada,
+		arg.CriadoPor,
+		arg.Chave,
+	)
+	var i Meta
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Numero,
+		&i.PastaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Cor,
+		&i.Prazo,
+		&i.Privada,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ArquivadaEm,
+	)
+	return i, err
+}
+
+const criarMetaPasta = `-- name: CriarMetaPasta :one
+
+INSERT INTO metas_pastas (tenant_id, nome, ordem, chave_idempotencia)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING tenant_id, id, nome, ordem, chave_idempotencia, criado_em
+`
+
+type CriarMetaPastaParams struct {
+	TenantID pgtype.UUID
+	Nome     string
+	Ordem    int32
+	Chave    pgtype.UUID
+}
+
+// Spec 055-H (ClickNM, metas; 0144). Meta privada: só os donos, quem criou e quem vê todas (admin, decidido no Go em
+// @ve_metas_privadas); fora disso volta como se não existisse (404). do_usuario = dono ou quem criou, para o Go decidir
+// quem edita (com o gestor e o admin). Pessoa, pasta, lista ou tarefa de outro tenant falha na FK composta (23503).
+// Sem linha: a Idempotency-Key já criou uma (MetaPastaPorChave).
+func (q *Queries) CriarMetaPasta(ctx context.Context, arg CriarMetaPastaParams) (MetasPasta, error) {
+	row := q.db.QueryRow(ctx, criarMetaPasta,
+		arg.TenantID,
+		arg.Nome,
+		arg.Ordem,
+		arg.Chave,
+	)
+	var i MetasPasta
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Nome,
+		&i.Ordem,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const criarMinhasTarefas = `-- name: CriarMinhasTarefas :exec
+INSERT INTO visualizacoes (tenant_id, tipo, nome, config, privada, minhas, criada_por)
+VALUES ($1, 'lista', 'Minhas tarefas', $2, true, true, $3)
+ON CONFLICT DO NOTHING
+`
+
+type CriarMinhasTarefasParams struct {
+	TenantID  pgtype.UUID
+	Config    []byte
+	UsuarioID pgtype.UUID
+}
+
+// A "Minhas tarefas" do usuário (do escritório, privada), criada na primeira leitura; a config traz o filtro
+// responsavel = eu. Repetir não faz nada (uq_visualizacoes_minhas).
+func (q *Queries) CriarMinhasTarefas(ctx context.Context, arg CriarMinhasTarefasParams) error {
+	_, err := q.db.Exec(ctx, criarMinhasTarefas, arg.TenantID, arg.Config, arg.UsuarioID)
+	return err
+}
+
+const criarModeloEstrutura = `-- name: CriarModeloEstrutura :one
+INSERT INTO modelos_estrutura (tenant_id, nome, tipo, estrutura, criado_por, chave_idempotencia)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING id, nome, tipo, criado_em
+`
+
+type CriarModeloEstruturaParams struct {
+	TenantID  pgtype.UUID
+	Nome      string
+	Tipo      string
+	Estrutura []byte
+	CriadoPor pgtype.UUID
+	Chave     pgtype.UUID
+}
+
+type CriarModeloEstruturaRow struct {
+	ID       pgtype.UUID
+	Nome     string
+	Tipo     string
+	CriadoEm pgtype.Timestamptz
+}
+
+// Sem linha: a Idempotency-Key já salvou um (ModeloEstruturaPorChave o devolve). Nome repetido no escritório, sem
+// diferenciar maiúscula: 23505 em uq_modelos_estrutura_nome.
+func (q *Queries) CriarModeloEstrutura(ctx context.Context, arg CriarModeloEstruturaParams) (CriarModeloEstruturaRow, error) {
+	row := q.db.QueryRow(ctx, criarModeloEstrutura,
+		arg.TenantID,
+		arg.Nome,
+		arg.Tipo,
+		arg.Estrutura,
+		arg.CriadoPor,
+		arg.Chave,
+	)
+	var i CriarModeloEstruturaRow
+	err := row.Scan(
+		&i.ID,
+		&i.Nome,
+		&i.Tipo,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const criarModeloStatus = `-- name: CriarModeloStatus :one
 INSERT INTO modelos_status (tenant_id, nome, chave_idempotencia)
 VALUES ($1, $2, $3)
@@ -724,9 +4137,9 @@ func (q *Queries) CriarModeloStatus(ctx context.Context, arg CriarModeloStatusPa
 
 const criarObservacao = `-- name: CriarObservacao :one
 WITH nova AS (
-    INSERT INTO tarefas_observacoes (tenant_id, tarefa_id, autor_id, texto)
+    INSERT INTO tarefas_comentarios (tenant_id, tarefa_id, autor_id, texto)
     VALUES ($1, $2, $3, $4)
-    RETURNING id, tenant_id, texto, autor_id, criada_em
+    RETURNING id, tenant_id, texto, autor_id, criado_em AS criada_em
 )
 SELECT nova.id, nova.texto, nova.autor_id, a.nome AS autor_nome, nova.criada_em
 FROM nova
@@ -798,11 +4211,214 @@ func (q *Queries) CriarPasta(ctx context.Context, arg CriarPastaParams) (pgtype.
 	return id, err
 }
 
+const criarRecorrencia = `-- name: CriarRecorrencia :one
+
+INSERT INTO tarefas (tenant_id, descricao, responsavel_id, prioridade, prazo, precisa_ajuda, cliente_id, processo_id,
+                     audiencia_id, movimentacao_id, origem, motivo, chave_origem, criada_por, tipo, inicio, duracao_min,
+                     contato_id, link_reuniao, testemunha_id, lista_id, status_id, tarefa_pai_id, tipo_id,
+                     descricao_rica, prazo_com_hora, estimativa_min, pontos, ordem, recorrencia)
+SELECT a.tenant_id, a.descricao, $1, a.prioridade, $2, a.precisa_ajuda,
+       a.cliente_id, a.processo_id, a.audiencia_id, a.movimentacao_id, 'recorrencia', $3, a.id::text,
+       $4, a.tipo, $5, a.duracao_min, a.contato_id, a.link_reuniao, a.testemunha_id,
+       a.lista_id, $6, a.tarefa_pai_id, a.tipo_id, $7, a.prazo_com_hora,
+       a.estimativa_min, a.pontos, $8, a.recorrencia
+FROM tarefas a
+WHERE a.tenant_id = $9 AND a.id = $10
+ON CONFLICT (tenant_id, origem, chave_origem) DO NOTHING
+RETURNING id
+`
+
+type CriarRecorrenciaParams struct {
+	ResponsavelID pgtype.UUID
+	Prazo         pgtype.Timestamptz
+	Motivo        pgtype.Text
+	CriadaPor     pgtype.UUID
+	Inicio        pgtype.Timestamptz
+	StatusID      pgtype.UUID
+	DescricaoRica []byte
+	Ordem         pgtype.Text
+	TenantID      pgtype.UUID
+	AnteriorID    pgtype.UUID
+}
+
+// Recorrência (item 21): a próxima nasce da anterior com origem 'recorrencia' e chave_origem = id da anterior; o
+// UNIQUE (tenant_id, origem, chave_origem) garante uma só por ciclo. O status_id vem da PrimeiroStatusDoGrupo.
+// Copia da anterior o que é dela; responsável e descrição rica só quando marcados (nulos = não copia). Sem linha: o
+// ciclo já gerou a próxima.
+func (q *Queries) CriarRecorrencia(ctx context.Context, arg CriarRecorrenciaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarRecorrencia,
+		arg.ResponsavelID,
+		arg.Prazo,
+		arg.Motivo,
+		arg.CriadaPor,
+		arg.Inicio,
+		arg.StatusID,
+		arg.DescricaoRica,
+		arg.Ordem,
+		arg.TenantID,
+		arg.AnteriorID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const criarRelacao = `-- name: CriarRelacao :execrows
+
+INSERT INTO tarefas_relacoes (tenant_id, tarefa_a_id, tarefa_b_id)
+VALUES ($1, least($2::uuid, $3::uuid), greatest($2::uuid, $3::uuid))
+ON CONFLICT DO NOTHING
+`
+
+type CriarRelacaoParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+	OutraID  pgtype.UUID
+}
+
+// Relações (item 14): o par é guardado uma vez, com a < b. Consigo mesma falha no CHECK (23514).
+// 0 = já existia.
+func (q *Queries) CriarRelacao(ctx context.Context, arg CriarRelacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, criarRelacao, arg.TenantID, arg.TarefaID, arg.OutraID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const criarSprint = `-- name: CriarSprint :one
+INSERT INTO listas (tenant_id, espaco_id, pasta_id, nome, ordem, sprint_numero, sprint_inicio, sprint_fim, sprint_estado)
+VALUES ($1, $2, $3, $4, $5, $6::int, $7::date, $8::date, $9::text)
+ON CONFLICT (tenant_id, pasta_id, sprint_numero) WHERE sprint_numero IS NOT NULL DO NOTHING
+RETURNING id
+`
+
+type CriarSprintParams struct {
+	TenantID pgtype.UUID
+	EspacoID pgtype.UUID
+	PastaID  pgtype.UUID
+	Nome     string
+	Ordem    string
+	Numero   int32
+	Inicio   pgtype.Date
+	Fim      pgtype.Date
+	Estado   string
+}
+
+// Lista de sprint com as datas calculadas no Go. Sem linha: o número já existe na pasta (job repetido ou "próxima"
+// concorrente; o Go lê de novo e não duplica). Uma segunda 'atual' na pasta: 23505 (uq_listas_sprint_atual).
+func (q *Queries) CriarSprint(ctx context.Context, arg CriarSprintParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarSprint,
+		arg.TenantID,
+		arg.EspacoID,
+		arg.PastaID,
+		arg.Nome,
+		arg.Ordem,
+		arg.Numero,
+		arg.Inicio,
+		arg.Fim,
+		arg.Estado,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const criarSprintsConfig = `-- name: CriarSprintsConfig :one
+
+INSERT INTO sprints_config (tenant_id, pasta_id, espaco_id, duracao_semanas, dia_inicio, modelo_nome, medida,
+                            pular_nao_uteis, ao_fechar, painel_por_sprint)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10)
+ON CONFLICT (tenant_id, espaco_id) DO NOTHING
+RETURNING tenant_id, pasta_id, espaco_id, duracao_semanas, dia_inicio, modelo_nome, medida, pular_nao_uteis, ao_fechar, painel_por_sprint, criado_em, atualizado_em
+`
+
+type CriarSprintsConfigParams struct {
+	TenantID        pgtype.UUID
+	PastaID         pgtype.UUID
+	EspacoID        pgtype.UUID
+	DuracaoSemanas  int16
+	DiaInicio       int16
+	ModeloNome      string
+	Medida          string
+	PularNaoUteis   bool
+	AoFechar        string
+	PainelPorSprint bool
+}
+
+// Spec 055-J: sprints. Uma sprint é uma lista da pasta de sprints (a que tem sprints_config). A medida da previsão e
+// do concluído é a da config: estimativa (estimativa_min, em minutos) ou pontos; arquivada não conta.
+// Ativar Sprints: sem linha, o espaço já tem a config (ativação repetida ou concorrente); o Go desfaz a pasta que criou
+// e lê a que ficou (SprintsConfigDoEspaco). Pasta de outro espaço ou tenant: 23503.
+func (q *Queries) CriarSprintsConfig(ctx context.Context, arg CriarSprintsConfigParams) (SprintsConfig, error) {
+	row := q.db.QueryRow(ctx, criarSprintsConfig,
+		arg.TenantID,
+		arg.PastaID,
+		arg.EspacoID,
+		arg.DuracaoSemanas,
+		arg.DiaInicio,
+		arg.ModeloNome,
+		arg.Medida,
+		arg.PularNaoUteis,
+		arg.AoFechar,
+		arg.PainelPorSprint,
+	)
+	var i SprintsConfig
+	err := row.Scan(
+		&i.TenantID,
+		&i.PastaID,
+		&i.EspacoID,
+		&i.DuracaoSemanas,
+		&i.DiaInicio,
+		&i.ModeloNome,
+		&i.Medida,
+		&i.PularNaoUteis,
+		&i.AoFechar,
+		&i.PainelPorSprint,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const criarTag = `-- name: CriarTag :one
+INSERT INTO tags_tarefa (tenant_id, espaco_id, nome, cor)
+SELECT $1, $2, $3, coalesce($4::text, '#6b7280')
+WHERE (SELECT count(*) FROM tags_tarefa WHERE tenant_id = $1 AND espaco_id = $2) < $5::int
+ON CONFLICT DO NOTHING
+RETURNING id
+`
+
+type CriarTagParams struct {
+	TenantID pgtype.UUID
+	EspacoID pgtype.UUID
+	Nome     string
+	Cor      pgtype.Text
+	Limite   int32
+}
+
+// Sem linha: nome repetido no espaço ou já há @limite tags nele (o Go segura a TravarArvore e separa os dois pela
+// ContarTagsDoEspaco).
+func (q *Queries) CriarTag(ctx context.Context, arg CriarTagParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarTag,
+		arg.TenantID,
+		arg.EspacoID,
+		arg.Nome,
+		arg.Cor,
+		arg.Limite,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const criarTarefa = `-- name: CriarTarefa :one
 
 INSERT INTO tarefas (tenant_id, descricao, responsavel_id, prioridade, prazo, precisa_ajuda, cliente_id, processo_id,
                      audiencia_id, movimentacao_id, origem, motivo, chave_origem, criada_por, tipo, inicio, duracao_min,
-                     contato_id, link_reuniao, testemunha_id)
+                     contato_id, link_reuniao, testemunha_id, lista_id, status_id, tarefa_pai_id, tipo_id,
+                     descricao_rica, prazo_com_hora, estimativa_min, pontos, ordem, recorrencia)
 VALUES ($1, $2, $3, $4, $5, $6,
         coalesce($7::uuid, (SELECT cc.cliente_id FROM clientes_contatos cc
                                                WHERE cc.tenant_id = $1 AND cc.contato_id = $8)),
@@ -811,7 +4427,10 @@ VALUES ($1, $2, $3, $4, $5, $6,
                                                  WHERE ta.tenant_id = $1 AND ta.id = $11)),
         $12, $13,
         $14, $15, $16, coalesce($17::text, 'tarefa'), $18,
-        $19, $8, $20, $11)
+        $19, $8, $20, $11,
+        $21, $22, $23, $24, $25,
+        coalesce($26::boolean, true), $27, $28, $29,
+        $30)
 ON CONFLICT (tenant_id, origem, chave_origem) DO UPDATE SET chave_origem = EXCLUDED.chave_origem
 RETURNING id, (xmax = 0)::boolean AS criada
 `
@@ -837,6 +4456,16 @@ type CriarTarefaParams struct {
 	Inicio         pgtype.Timestamptz
 	DuracaoMin     pgtype.Int4
 	LinkReuniao    pgtype.Text
+	ListaID        pgtype.UUID
+	StatusID       pgtype.UUID
+	TarefaPaiID    pgtype.UUID
+	TipoID         pgtype.UUID
+	DescricaoRica  []byte
+	PrazoComHora   pgtype.Bool
+	EstimativaMin  pgtype.Int4
+	Pontos         pgtype.Int4
+	Ordem          pgtype.Text
+	Recorrencia    []byte
 }
 
 type CriarTarefaRow struct {
@@ -849,6 +4478,7 @@ type CriarTarefaRow struct {
 // Cenários 6 e 17: a mesma (origem, chave_origem) devolve a tarefa existente. O DO UPDATE sem mudança existe só para o
 // RETURNING trazer a linha; criada (xmax = 0) separa a nova da repetição (só a nova publica tarefa.criada.v1).
 // Sem cliente, o do contato (spec 050, a tarefa do parecer nasce na pasta); sem audiência, a da testemunha (spec 033).
+// Spec 055-B: lista, status, pai, tipo do tenant e os campos do ClickNM (prazo_com_hora sem valor = true).
 func (q *Queries) CriarTarefa(ctx context.Context, arg CriarTarefaParams) (CriarTarefaRow, error) {
 	row := q.db.QueryRow(ctx, criarTarefa,
 		arg.TenantID,
@@ -871,9 +4501,637 @@ func (q *Queries) CriarTarefa(ctx context.Context, arg CriarTarefaParams) (Criar
 		arg.Inicio,
 		arg.DuracaoMin,
 		arg.LinkReuniao,
+		arg.ListaID,
+		arg.StatusID,
+		arg.TarefaPaiID,
+		arg.TipoID,
+		arg.DescricaoRica,
+		arg.PrazoComHora,
+		arg.EstimativaMin,
+		arg.Pontos,
+		arg.Ordem,
+		arg.Recorrencia,
 	)
 	var i CriarTarefaRow
 	err := row.Scan(&i.ID, &i.Criada)
+	return i, err
+}
+
+const criarTipoTarefa = `-- name: CriarTipoTarefa :one
+INSERT INTO tipos_tarefa (tenant_id, nome, icone)
+SELECT $1, $2, $3
+WHERE (SELECT count(*) FROM tipos_tarefa WHERE tenant_id = $1) < $4::int
+ON CONFLICT DO NOTHING
+RETURNING id
+`
+
+type CriarTipoTarefaParams struct {
+	TenantID pgtype.UUID
+	Nome     string
+	Icone    pgtype.Text
+	Limite   int32
+}
+
+// Sem linha: nome repetido ou já há @limite tipos (o Go segura a TravarArvore e separa os dois pela ContarTiposTarefa).
+func (q *Queries) CriarTipoTarefa(ctx context.Context, arg CriarTipoTarefaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarTipoTarefa,
+		arg.TenantID,
+		arg.Nome,
+		arg.Icone,
+		arg.Limite,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const criarVisualizacao = `-- name: CriarVisualizacao :one
+INSERT INTO visualizacoes (tenant_id, tipo, nome, espaco_id, pasta_id, lista_id, config, privada, protegida, fixada,
+                           salvar_sozinho, criada_por, ordem, chave_idempotencia)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10, $11, $12, $13, $14)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
+RETURNING tenant_id, id, tipo, nome, espaco_id, pasta_id, lista_id, config, privada, protegida, fixada, padrao, salvar_sozinho, minhas, criada_por, ordem, chave_idempotencia, criado_em, atualizado_em
+`
+
+type CriarVisualizacaoParams struct {
+	TenantID      pgtype.UUID
+	Tipo          string
+	Nome          string
+	EspacoID      pgtype.UUID
+	PastaID       pgtype.UUID
+	ListaID       pgtype.UUID
+	Config        []byte
+	Privada       bool
+	Protegida     bool
+	Fixada        bool
+	SalvarSozinho bool
+	CriadaPor     pgtype.UUID
+	Ordem         pgtype.Text
+	Chave         pgtype.UUID
+}
+
+// Nasce sem padrão (a padrão é trocada pela TrocarPadraoVisualizacao). Sem linha: a Idempotency-Key já criou uma
+// (VisualizacaoPorChave a devolve).
+func (q *Queries) CriarVisualizacao(ctx context.Context, arg CriarVisualizacaoParams) (Visualizaco, error) {
+	row := q.db.QueryRow(ctx, criarVisualizacao,
+		arg.TenantID,
+		arg.Tipo,
+		arg.Nome,
+		arg.EspacoID,
+		arg.PastaID,
+		arg.ListaID,
+		arg.Config,
+		arg.Privada,
+		arg.Protegida,
+		arg.Fixada,
+		arg.SalvarSozinho,
+		arg.CriadaPor,
+		arg.Ordem,
+		arg.Chave,
+	)
+	var i Visualizaco
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Tipo,
+		&i.Nome,
+		&i.EspacoID,
+		&i.PastaID,
+		&i.ListaID,
+		&i.Config,
+		&i.Privada,
+		&i.Protegida,
+		&i.Fixada,
+		&i.Padrao,
+		&i.SalvarSozinho,
+		&i.Minhas,
+		&i.CriadaPor,
+		&i.Ordem,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const criarVisualizacaoPadraoDoNo = `-- name: CriarVisualizacaoPadraoDoNo :execrows
+INSERT INTO visualizacoes (tenant_id, tipo, nome, espaco_id, pasta_id, config, padrao, chave_idempotencia)
+SELECT $1::uuid, 'lista', $2::text, $3::uuid, $4::uuid, $5::jsonb,
+       true, md5('clicknm.visualizacao|lista|' || coalesce('espaco|' || $3::uuid::text,
+                                                        'pasta|' || $4::uuid::text, 'escritorio'))::uuid
+WHERE NOT EXISTS (SELECT 1 FROM visualizacoes v
+                  WHERE v.tenant_id = $1::uuid AND NOT v.minhas AND v.lista_id IS NULL
+                    AND v.espaco_id IS NOT DISTINCT FROM $3::uuid
+                    AND v.pasta_id IS NOT DISTINCT FROM $4::uuid)
+ON CONFLICT DO NOTHING
+`
+
+type CriarVisualizacaoPadraoDoNoParams struct {
+	TenantID pgtype.UUID
+	Nome     string
+	EspacoID pgtype.UUID
+	PastaID  pgtype.UUID
+	Config   []byte
+}
+
+// Primeira leitura do espaço, da pasta ou do escritório (os dois nulos): o nó sem nenhuma visualização (fora as
+// "Minhas tarefas") ganha a Lista padrão, com o nome dado ("Lista" ou "Todas as tarefas"). Idempotente e sem corrida
+// como a CriarVisualizacoesPadrao: a chave sai do tipo do dono e do id dele, e o ON CONFLICT pula a repetida.
+func (q *Queries) CriarVisualizacaoPadraoDoNo(ctx context.Context, arg CriarVisualizacaoPadraoDoNoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, criarVisualizacaoPadraoDoNo,
+		arg.TenantID,
+		arg.Nome,
+		arg.EspacoID,
+		arg.PastaID,
+		arg.Config,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const criarVisualizacoesPadrao = `-- name: CriarVisualizacoesPadrao :execrows
+INSERT INTO visualizacoes (tenant_id, tipo, nome, lista_id, config, padrao, chave_idempotencia)
+SELECT l.tenant_id, p.tipo, p.nome, l.id, p.config, p.padrao,
+       md5('clicknm.visualizacao|' || p.tipo || '|' || l.id::text)::uuid
+FROM listas l
+CROSS JOIN (VALUES ('lista', 'Lista', $1::jsonb, true),
+                   ('quadro', 'Quadro', $2::jsonb, false)) AS p (tipo, nome, config, padrao)
+WHERE l.tenant_id = $3 AND l.id = ANY($4::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM visualizacoes v WHERE v.tenant_id = l.tenant_id AND v.lista_id = l.id)
+ON CONFLICT DO NOTHING
+`
+
+type CriarVisualizacoesPadraoParams struct {
+	ConfigLista  []byte
+	ConfigQuadro []byte
+	TenantID     pgtype.UUID
+	ListaIds     []pgtype.UUID
+}
+
+// Primeira leitura (spec 055-D, item 28): cada lista dada sem nenhuma visualização ganha a "Lista" (padrão) e o
+// "Quadro". Idempotente e sem corrida: a chave de idempotência sai do tipo e do id da lista, e o ON CONFLICT pula a
+// repetida. Lista de outro tenant é ignorada. Apagar todas as da lista faz as duas voltarem na próxima leitura.
+func (q *Queries) CriarVisualizacoesPadrao(ctx context.Context, arg CriarVisualizacoesPadraoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, criarVisualizacoesPadrao,
+		arg.ConfigLista,
+		arg.ConfigQuadro,
+		arg.TenantID,
+		arg.ListaIds,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const cronometroAtivo = `-- name: CronometroAtivo :one
+
+SELECT l.tenant_id, l.id, l.tarefa_id, l.usuario_id, l.inicio, l.fim, l.duracao_seg, l.faturavel, l.notas, l.tags, l.origem, l.criado_por, l.chave_idempotencia, l.criado_em, l.atualizado_em, t.descricao AS tarefa_descricao
+FROM tempo_lancamentos l
+JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.id = l.tarefa_id
+WHERE l.tenant_id = $1 AND l.usuario_id = $2 AND l.fim IS NULL
+`
+
+type CronometroAtivoParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+type CronometroAtivoRow struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	TarefaID          pgtype.UUID
+	UsuarioID         pgtype.UUID
+	Inicio            pgtype.Timestamptz
+	Fim               pgtype.Timestamptz
+	DuracaoSeg        pgtype.Int4
+	Faturavel         bool
+	Notas             pgtype.Text
+	Tags              []string
+	Origem            string
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+	TarefaDescricao   string
+}
+
+// Spec 055-G: controle de tempo (0139). Cronômetro ativo = fim e duracao_seg nulos.
+// O cronômetro ativo da pessoa, com o nome da tarefa (a faixa do topo do app). Sem linha: nenhum (204).
+func (q *Queries) CronometroAtivo(ctx context.Context, arg CronometroAtivoParams) (CronometroAtivoRow, error) {
+	row := q.db.QueryRow(ctx, cronometroAtivo, arg.TenantID, arg.UsuarioID)
+	var i CronometroAtivoRow
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.TarefaID,
+		&i.UsuarioID,
+		&i.Inicio,
+		&i.Fim,
+		&i.DuracaoSeg,
+		&i.Faturavel,
+		&i.Notas,
+		&i.Tags,
+		&i.Origem,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.TarefaDescricao,
+	)
+	return i, err
+}
+
+const dependenciaFariaCiclo = `-- name: DependenciaFariaCiclo :one
+
+WITH RECURSIVE alcance (id) AS (
+    SELECT $2::uuid
+    UNION
+    SELECT d.espera_por_id FROM tarefas_dependencias d JOIN alcance a ON d.tarefa_id = a.id
+    WHERE d.tenant_id = $3
+)
+SELECT EXISTS (SELECT 1 FROM alcance WHERE id = $1::uuid)::boolean
+`
+
+type DependenciaFariaCicloParams struct {
+	TarefaID    pgtype.UUID
+	EsperaPorID pgtype.UUID
+	TenantID    pgtype.UUID
+}
+
+// Dependências (item 13): tarefa_id espera por espera_por_id. Consigo mesma falha no CHECK (23514).
+// Gravar "tarefa espera por espera_por" fecha um ciclo se espera_por já espera (direta ou indiretamente) pela tarefa.
+// Rodar com a tarefa travada (TravarTarefa), na transação que grava.
+func (q *Queries) DependenciaFariaCiclo(ctx context.Context, arg DependenciaFariaCicloParams) (bool, error) {
+	row := q.db.QueryRow(ctx, dependenciaFariaCiclo, arg.TarefaID, arg.EsperaPorID, arg.TenantID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const desbloqueadasAoFechar = `-- name: DesbloqueadasAoFechar :many
+SELECT d.tarefa_id
+FROM tarefas_dependencias d
+WHERE d.tenant_id = $1 AND d.espera_por_id = $2
+  AND NOT EXISTS (SELECT 1 FROM tarefas_dependencias o
+                  JOIN tarefas t ON t.tenant_id = o.tenant_id AND t.id = o.espera_por_id
+                  WHERE o.tenant_id = $1 AND o.tarefa_id = d.tarefa_id AND o.espera_por_id <> $2
+                    AND t.status <> 'concluida')
+ORDER BY d.tarefa_id
+`
+
+type DesbloqueadasAoFecharParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+// Ao fechar @tarefa_id: as que esperavam por ela e não esperam por mais nenhuma aberta (tarefa.desbloqueada.v1).
+func (q *Queries) DesbloqueadasAoFechar(ctx context.Context, arg DesbloqueadasAoFecharParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, desbloqueadasAoFechar, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var tarefa_id pgtype.UUID
+		if err := rows.Scan(&tarefa_id); err != nil {
+			return nil, err
+		}
+		items = append(items, tarefa_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const despublicarFormulario = `-- name: DespublicarFormulario :one
+UPDATE formularios SET publicado_em = NULL, atualizado_em = now()
+WHERE tenant_id = $1 AND id = $2 AND apagado_em IS NULL
+RETURNING tenant_id, id, lista_id, nome, descricao, perguntas, config, token, publicado_em, criado_por, chave_idempotencia, criado_em, atualizado_em, apagado_em
+`
+
+type DespublicarFormularioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) DespublicarFormulario(ctx context.Context, arg DespublicarFormularioParams) (Formulario, error) {
+	row := q.db.QueryRow(ctx, despublicarFormulario, arg.TenantID, arg.ID)
+	var i Formulario
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+		&i.Token,
+		&i.PublicadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ApagadoEm,
+	)
+	return i, err
+}
+
+const desvotar = `-- name: Desvotar :execrows
+DELETE FROM campos_votos
+WHERE tenant_id = $1 AND campo_id = $2 AND tarefa_id = $3 AND usuario_id = $4
+`
+
+type DesvotarParams struct {
+	TenantID  pgtype.UUID
+	CampoID   pgtype.UUID
+	TarefaID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+func (q *Queries) Desvotar(ctx context.Context, arg DesvotarParams) (int64, error) {
+	result, err := q.db.Exec(ctx, desvotar,
+		arg.TenantID,
+		arg.CampoID,
+		arg.TarefaID,
+		arg.UsuarioID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const donosDasMetas = `-- name: DonosDasMetas :many
+SELECT d.meta_id, d.usuario_id, u.nome
+FROM metas_donos d
+JOIN usuarios u ON u.tenant_id = d.tenant_id AND u.id = d.usuario_id
+WHERE d.tenant_id = $1 AND d.meta_id = ANY($2::uuid[])
+ORDER BY d.meta_id, d.criado_em, d.usuario_id
+`
+
+type DonosDasMetasParams struct {
+	TenantID pgtype.UUID
+	MetaIds  []pgtype.UUID
+}
+
+type DonosDasMetasRow struct {
+	MetaID    pgtype.UUID
+	UsuarioID pgtype.UUID
+	Nome      string
+}
+
+func (q *Queries) DonosDasMetas(ctx context.Context, arg DonosDasMetasParams) ([]DonosDasMetasRow, error) {
+	rows, err := q.db.Query(ctx, donosDasMetas, arg.TenantID, arg.MetaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DonosDasMetasRow
+	for rows.Next() {
+		var i DonosDasMetasRow
+		if err := rows.Scan(&i.MetaID, &i.UsuarioID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const editarAlvo = `-- name: EditarAlvo :one
+WITH limpa AS (
+    DELETE FROM metas_alvos_tarefas x
+    WHERE x.tenant_id = $8::uuid AND x.alvo_id = $9::uuid AND $6::boolean
+      AND $7::uuid IS NOT NULL
+)
+UPDATE metas_alvos SET
+    nome          = coalesce($1, nome),
+    ordem         = coalesce($2, ordem),
+    inicio        = coalesce($3, inicio),
+    alvo          = coalesce($4, alvo),
+    unidade       = coalesce($5, unidade),
+    lista_id      = CASE WHEN $6::boolean THEN $7 ELSE lista_id END,
+    atualizado_em = now()
+WHERE metas_alvos.tenant_id = $8::uuid AND metas_alvos.id = $9::uuid
+RETURNING tenant_id, id, meta_id, nome, tipo, ordem, inicio, alvo, atual, unidade, feito, lista_id, chave_idempotencia, criado_em, atualizado_em
+`
+
+type EditarAlvoParams struct {
+	Nome       pgtype.Text
+	Ordem      pgtype.Int4
+	Inicio     pgtype.Numeric
+	Alvo       pgtype.Numeric
+	Unidade    pgtype.Text
+	MudarLista bool
+	ListaID    pgtype.UUID
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Campo nulo = não muda; o tipo não muda. mudar_lista grava lista_id (nula = as tarefas escolhidas) e, com lista,
+// tira as escolhidas no mesmo comando. Forma errada para o tipo falha no metas_alvos_forma_check (23514).
+func (q *Queries) EditarAlvo(ctx context.Context, arg EditarAlvoParams) (MetasAlvo, error) {
+	row := q.db.QueryRow(ctx, editarAlvo,
+		arg.Nome,
+		arg.Ordem,
+		arg.Inicio,
+		arg.Alvo,
+		arg.Unidade,
+		arg.MudarLista,
+		arg.ListaID,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i MetasAlvo
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.MetaID,
+		&i.Nome,
+		&i.Tipo,
+		&i.Ordem,
+		&i.Inicio,
+		&i.Alvo,
+		&i.Atual,
+		&i.Unidade,
+		&i.Feito,
+		&i.ListaID,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const editarCampo = `-- name: EditarCampo :one
+UPDATE campos SET
+    nome          = coalesce($1, nome),
+    config        = coalesce($2, config),
+    descricao     = CASE WHEN $3::boolean THEN $4 ELSE descricao END,
+    obrigatorio   = coalesce($5, obrigatorio),
+    ordem         = coalesce($6, ordem),
+    atualizado_em = now()
+WHERE tenant_id = $7 AND id = $8 AND apagado_em IS NULL
+RETURNING tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, chave_idempotencia, criado_em, atualizado_em
+`
+
+type EditarCampoParams struct {
+	Nome           pgtype.Text
+	Config         []byte
+	MudarDescricao bool
+	Descricao      pgtype.Text
+	Obrigatorio    pgtype.Bool
+	Ordem          pgtype.Text
+	TenantID       pgtype.UUID
+	ID             pgtype.UUID
+}
+
+// Campo nulo = não muda; mudar_descricao = true grava a descrição, mesmo nula. O tipo e o dono não mudam. Sem linha:
+// não existe ou está na lixeira.
+func (q *Queries) EditarCampo(ctx context.Context, arg EditarCampoParams) (Campo, error) {
+	row := q.db.QueryRow(ctx, editarCampo,
+		arg.Nome,
+		arg.Config,
+		arg.MudarDescricao,
+		arg.Descricao,
+		arg.Obrigatorio,
+		arg.Ordem,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i Campo
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Nome,
+		&i.Tipo,
+		&i.Config,
+		&i.Descricao,
+		&i.Obrigatorio,
+		&i.EspacoID,
+		&i.PastaID,
+		&i.ListaID,
+		&i.Ordem,
+		&i.ApagadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const editarChecklist = `-- name: EditarChecklist :execrows
+UPDATE checklists SET nome = coalesce($1, nome), ordem = coalesce($2, ordem)
+WHERE tenant_id = $3 AND id = $4
+`
+
+type EditarChecklistParams struct {
+	Nome     pgtype.Text
+	Ordem    pgtype.Text
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) EditarChecklist(ctx context.Context, arg EditarChecklistParams) (int64, error) {
+	result, err := q.db.Exec(ctx, editarChecklist,
+		arg.Nome,
+		arg.Ordem,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const editarComentario = `-- name: EditarComentario :execrows
+UPDATE tarefas_comentarios SET
+    texto       = coalesce($1, texto),
+    mencionados = coalesce($2::uuid[], mencionados),
+    editado_em  = CASE WHEN $1::text IS NOT NULL THEN now() ELSE editado_em END
+WHERE tenant_id = $3 AND id = $4 AND autor_id = $5
+`
+
+type EditarComentarioParams struct {
+	Texto       pgtype.Text
+	Mencionados []pgtype.UUID
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+	AutorID     pgtype.UUID
+}
+
+func (q *Queries) EditarComentario(ctx context.Context, arg EditarComentarioParams) (int64, error) {
+	result, err := q.db.Exec(ctx, editarComentario,
+		arg.Texto,
+		arg.Mencionados,
+		arg.TenantID,
+		arg.ID,
+		arg.AutorID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const editarComentarioPainel = `-- name: EditarComentarioPainel :one
+WITH editado AS (
+    UPDATE visualizacoes_comentarios c SET texto = $1, editado_em = now()
+    WHERE c.tenant_id = $2 AND c.id = $3 AND c.autor_id = $4
+    RETURNING tenant_id, id, visualizacao_id, autor_id, texto, mencionados, editado_em, chave_idempotencia, criado_em
+)
+SELECT e.id, e.visualizacao_id, e.autor_id, a.nome AS autor_nome, e.texto, e.mencionados, e.editado_em, e.criado_em
+FROM editado e
+LEFT JOIN usuarios a ON a.tenant_id = e.tenant_id AND a.id = e.autor_id
+`
+
+type EditarComentarioPainelParams struct {
+	Texto    string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	AutorID  pgtype.UUID
+}
+
+type EditarComentarioPainelRow struct {
+	ID             pgtype.UUID
+	VisualizacaoID pgtype.UUID
+	AutorID        pgtype.UUID
+	AutorNome      pgtype.Text
+	Texto          string
+	Mencionados    []pgtype.UUID
+	EditadoEm      pgtype.Timestamptz
+	CriadoEm       pgtype.Timestamptz
+}
+
+// Troca o texto e grava editado_em. Sem linha: não existe, é de outro tenant ou de outro autor (404).
+func (q *Queries) EditarComentarioPainel(ctx context.Context, arg EditarComentarioPainelParams) (EditarComentarioPainelRow, error) {
+	row := q.db.QueryRow(ctx, editarComentarioPainel,
+		arg.Texto,
+		arg.TenantID,
+		arg.ID,
+		arg.AutorID,
+	)
+	var i EditarComentarioPainelRow
+	err := row.Scan(
+		&i.ID,
+		&i.VisualizacaoID,
+		&i.AutorID,
+		&i.AutorNome,
+		&i.Texto,
+		&i.Mencionados,
+		&i.EditadoEm,
+		&i.CriadoEm,
+	)
 	return i, err
 }
 
@@ -915,6 +5173,112 @@ func (q *Queries) EditarEspaco(ctx context.Context, arg EditarEspacoParams) (pgt
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const editarFormulario = `-- name: EditarFormulario :one
+UPDATE formularios SET
+    nome          = coalesce($1, nome),
+    descricao     = coalesce($2, descricao),
+    perguntas     = coalesce($3, perguntas),
+    -- a config nova não traz a imagem da capa (spec 055-F2): a gravada fica, sem ler e decidir no Go
+    config        = CASE
+        WHEN $4::jsonb IS NULL THEN config
+        WHEN config #> '{capa,imagemId}' IS NULL THEN $4::jsonb
+        ELSE jsonb_set($4::jsonb, '{capa}',
+            coalesce($4::jsonb -> 'capa', '{}'::jsonb) || jsonb_build_object('imagemId', config #> '{capa,imagemId}'))
+    END,
+    atualizado_em = now()
+WHERE tenant_id = $5 AND id = $6 AND apagado_em IS NULL
+RETURNING tenant_id, id, lista_id, nome, descricao, perguntas, config, token, publicado_em, criado_por, chave_idempotencia, criado_em, atualizado_em, apagado_em
+`
+
+type EditarFormularioParams struct {
+	Nome      pgtype.Text
+	Descricao pgtype.Text
+	Perguntas []byte
+	Config    []byte
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+// Campo nulo = não muda. A lista e o token não mudam aqui. Sem linha: não existe ou foi apagado.
+func (q *Queries) EditarFormulario(ctx context.Context, arg EditarFormularioParams) (Formulario, error) {
+	row := q.db.QueryRow(ctx, editarFormulario,
+		arg.Nome,
+		arg.Descricao,
+		arg.Perguntas,
+		arg.Config,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i Formulario
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+		&i.Token,
+		&i.PublicadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ApagadoEm,
+	)
+	return i, err
+}
+
+const editarItemChecklist = `-- name: EditarItemChecklist :execrows
+UPDATE checklist_itens i SET
+    texto          = coalesce($1, i.texto),
+    responsavel_id = CASE WHEN $2::boolean THEN $3 ELSE i.responsavel_id END,
+    feito_em       = CASE $4::boolean WHEN true THEN coalesce(i.feito_em, now()) WHEN false THEN NULL
+                          ELSE i.feito_em END,
+    feito_por      = CASE $4::boolean WHEN true THEN coalesce(i.feito_por, $5::uuid)
+                          WHEN false THEN NULL ELSE i.feito_por END,
+    pai_id         = CASE WHEN $6::boolean THEN $7 ELSE i.pai_id END,
+    ordem          = coalesce($8, i.ordem)
+WHERE i.tenant_id = $9 AND i.id = $10::uuid
+  AND (NOT $6::boolean OR $7::uuid IS NULL
+       OR (EXISTS (SELECT 1 FROM checklist_itens p
+                   WHERE p.tenant_id = $9 AND p.id = $7 AND p.pai_id IS NULL AND p.id <> i.id)
+           AND NOT EXISTS (SELECT 1 FROM checklist_itens f WHERE f.tenant_id = $9 AND f.pai_id = i.id)))
+`
+
+type EditarItemChecklistParams struct {
+	Texto            pgtype.Text
+	MudarResponsavel bool
+	ResponsavelID    pgtype.UUID
+	Feito            pgtype.Bool
+	UsuarioID        pgtype.UUID
+	MudarPai         bool
+	PaiID            pgtype.UUID
+	Ordem            pgtype.Text
+	TenantID         pgtype.UUID
+	ID               pgtype.UUID
+}
+
+// feito = true marca quem e quando (já feito mantém); false limpa. mudar_pai grava o pai, mesmo nulo.
+func (q *Queries) EditarItemChecklist(ctx context.Context, arg EditarItemChecklistParams) (int64, error) {
+	result, err := q.db.Exec(ctx, editarItemChecklist,
+		arg.Texto,
+		arg.MudarResponsavel,
+		arg.ResponsavelID,
+		arg.Feito,
+		arg.UsuarioID,
+		arg.MudarPai,
+		arg.PaiID,
+		arg.Ordem,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const editarLista = `-- name: EditarLista :one
@@ -960,6 +5324,105 @@ func (q *Queries) EditarLista(ctx context.Context, arg EditarListaParams) (pgtyp
 	return id, err
 }
 
+const editarMeta = `-- name: EditarMeta :one
+UPDATE metas SET
+    nome          = coalesce($1, nome),
+    descricao     = coalesce($2, descricao),
+    cor           = CASE WHEN $3::boolean THEN $4 ELSE cor END,
+    privada       = coalesce($5, privada),
+    prazo         = CASE WHEN $6::boolean THEN $7 ELSE prazo END,
+    pasta_id      = CASE WHEN $8::boolean THEN $9 ELSE pasta_id END,
+    arquivada_em  = CASE $10::boolean WHEN true THEN coalesce(arquivada_em, now())
+                                                      WHEN false THEN NULL ELSE arquivada_em END,
+    atualizado_em = now()
+WHERE tenant_id = $11 AND id = $12
+RETURNING tenant_id, id, numero, pasta_id, nome, descricao, cor, prazo, privada, criado_por, chave_idempotencia, criado_em, atualizado_em, arquivada_em
+`
+
+type EditarMetaParams struct {
+	Nome       pgtype.Text
+	Descricao  pgtype.Text
+	MudarCor   bool
+	Cor        pgtype.Text
+	Privada    pgtype.Bool
+	MudarPrazo bool
+	Prazo      pgtype.Date
+	MudarPasta bool
+	PastaID    pgtype.UUID
+	Arquivar   pgtype.Bool
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Campo nulo = não muda; mudar_* grava o valor, mesmo nulo (cor, prazo e pasta). arquivar: true arquiva (mantém a data
+// se já estava), false desarquiva, nulo não muda.
+func (q *Queries) EditarMeta(ctx context.Context, arg EditarMetaParams) (Meta, error) {
+	row := q.db.QueryRow(ctx, editarMeta,
+		arg.Nome,
+		arg.Descricao,
+		arg.MudarCor,
+		arg.Cor,
+		arg.Privada,
+		arg.MudarPrazo,
+		arg.Prazo,
+		arg.MudarPasta,
+		arg.PastaID,
+		arg.Arquivar,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i Meta
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Numero,
+		&i.PastaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Cor,
+		&i.Prazo,
+		&i.Privada,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ArquivadaEm,
+	)
+	return i, err
+}
+
+const editarMetaPasta = `-- name: EditarMetaPasta :one
+UPDATE metas_pastas SET nome = coalesce($1, nome), ordem = coalesce($2, ordem)
+WHERE tenant_id = $3 AND id = $4
+RETURNING tenant_id, id, nome, ordem, chave_idempotencia, criado_em
+`
+
+type EditarMetaPastaParams struct {
+	Nome     pgtype.Text
+	Ordem    pgtype.Int4
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) EditarMetaPasta(ctx context.Context, arg EditarMetaPastaParams) (MetasPasta, error) {
+	row := q.db.QueryRow(ctx, editarMetaPasta,
+		arg.Nome,
+		arg.Ordem,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i MetasPasta
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Nome,
+		&i.Ordem,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const editarPasta = `-- name: EditarPasta :one
 UPDATE pastas SET
     nome            = coalesce($1, nome),
@@ -994,6 +5457,89 @@ func (q *Queries) EditarPasta(ctx context.Context, arg EditarPastaParams) (pgtyp
 	return id, err
 }
 
+const editarSprintsConfig = `-- name: EditarSprintsConfig :one
+UPDATE sprints_config c SET
+    duracao_semanas   = coalesce($1, c.duracao_semanas),
+    dia_inicio        = coalesce($2, c.dia_inicio),
+    modelo_nome       = coalesce($3, c.modelo_nome),
+    medida            = coalesce($4, c.medida),
+    pular_nao_uteis   = coalesce($5, c.pular_nao_uteis),
+    ao_fechar         = coalesce($6, c.ao_fechar),
+    painel_por_sprint = coalesce($7, c.painel_por_sprint),
+    atualizado_em     = now()
+WHERE c.tenant_id = $8 AND c.pasta_id = $9
+RETURNING c.tenant_id, c.pasta_id, c.espaco_id, c.duracao_semanas, c.dia_inicio, c.modelo_nome, c.medida, c.pular_nao_uteis, c.ao_fechar, c.painel_por_sprint, c.criado_em, c.atualizado_em
+`
+
+type EditarSprintsConfigParams struct {
+	DuracaoSemanas  pgtype.Int2
+	DiaInicio       pgtype.Int2
+	ModeloNome      pgtype.Text
+	Medida          pgtype.Text
+	PularNaoUteis   pgtype.Bool
+	AoFechar        pgtype.Text
+	PainelPorSprint pgtype.Bool
+	TenantID        pgtype.UUID
+	PastaID         pgtype.UUID
+}
+
+// PATCH da config e o "lembrar" do mover-abertas (ao_fechar); nulo mantém. Sem linha: não é pasta de sprints.
+func (q *Queries) EditarSprintsConfig(ctx context.Context, arg EditarSprintsConfigParams) (SprintsConfig, error) {
+	row := q.db.QueryRow(ctx, editarSprintsConfig,
+		arg.DuracaoSemanas,
+		arg.DiaInicio,
+		arg.ModeloNome,
+		arg.Medida,
+		arg.PularNaoUteis,
+		arg.AoFechar,
+		arg.PainelPorSprint,
+		arg.TenantID,
+		arg.PastaID,
+	)
+	var i SprintsConfig
+	err := row.Scan(
+		&i.TenantID,
+		&i.PastaID,
+		&i.EspacoID,
+		&i.DuracaoSemanas,
+		&i.DiaInicio,
+		&i.ModeloNome,
+		&i.Medida,
+		&i.PularNaoUteis,
+		&i.AoFechar,
+		&i.PainelPorSprint,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const editarTag = `-- name: EditarTag :execrows
+UPDATE tags_tarefa SET nome = coalesce($1, nome), cor = coalesce($2, cor)
+WHERE tenant_id = $3 AND id = $4
+`
+
+type EditarTagParams struct {
+	Nome     pgtype.Text
+	Cor      pgtype.Text
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Nome repetido no espaço: 23505.
+func (q *Queries) EditarTag(ctx context.Context, arg EditarTagParams) (int64, error) {
+	result, err := q.db.Exec(ctx, editarTag,
+		arg.Nome,
+		arg.Cor,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const editarTarefa = `-- name: EditarTarefa :one
 UPDATE tarefas t SET
     descricao      = coalesce($1, t.descricao),
@@ -1008,32 +5554,59 @@ UPDATE tarefas t SET
     inicio         = CASE WHEN $12::boolean THEN $10 ELSE t.inicio END,
     contato_id     = CASE WHEN $13::boolean THEN $14 ELSE t.contato_id END,
     link_reuniao   = CASE WHEN $15::boolean THEN $16 ELSE t.link_reuniao END,
+    tarefa_pai_id  = CASE WHEN $17::boolean THEN $18 ELSE t.tarefa_pai_id END,
+    tipo_id        = CASE WHEN $19::boolean THEN $20 ELSE t.tipo_id END,
+    descricao_rica = CASE WHEN $21::boolean THEN $22 ELSE t.descricao_rica END,
+    prazo_com_hora = coalesce($23, t.prazo_com_hora),
+    estimativa_min = CASE WHEN $24::boolean THEN $25 ELSE t.estimativa_min END,
+    pontos         = CASE WHEN $26::boolean THEN $27 ELSE t.pontos END,
+    ordem          = coalesce($28, t.ordem),
+    recorrencia    = CASE WHEN $29::boolean THEN $30 ELSE t.recorrencia END,
+    arquivada_em   = CASE WHEN $31::boolean
+                          THEN CASE WHEN $32::boolean THEN coalesce(t.arquivada_em, now()) END
+                          ELSE t.arquivada_em END,
     atualizada_em  = now()
 FROM (SELECT a.tenant_id, a.id, a.responsavel_id FROM tarefas a
-      WHERE a.tenant_id = $17 AND a.id = $18 FOR UPDATE) antes
+      WHERE a.tenant_id = $33 AND a.id = $34 FOR UPDATE) antes
 WHERE t.tenant_id = antes.tenant_id AND t.id = antes.id
 RETURNING t.id, antes.responsavel_id AS responsavel_anterior, t.responsavel_id
 `
 
 type EditarTarefaParams struct {
-	Descricao        pgtype.Text
-	Prioridade       pgtype.Text
-	PrecisaAjuda     pgtype.Bool
-	MudarResponsavel bool
-	ResponsavelID    pgtype.UUID
-	MudarPrazo       bool
-	Prazo            pgtype.Timestamptz
-	Tipo             pgtype.Text
-	DuracaoMin       pgtype.Int4
-	Inicio           pgtype.Timestamptz
-	DuracaoPadrao    int32
-	MudarInicio      bool
-	MudarContato     bool
-	ContatoID        pgtype.UUID
-	MudarLink        bool
-	LinkReuniao      pgtype.Text
-	TenantID         pgtype.UUID
-	ID               pgtype.UUID
+	Descricao          pgtype.Text
+	Prioridade         pgtype.Text
+	PrecisaAjuda       pgtype.Bool
+	MudarResponsavel   bool
+	ResponsavelID      pgtype.UUID
+	MudarPrazo         bool
+	Prazo              pgtype.Timestamptz
+	Tipo               pgtype.Text
+	DuracaoMin         pgtype.Int4
+	Inicio             pgtype.Timestamptz
+	DuracaoPadrao      int32
+	MudarInicio        bool
+	MudarContato       bool
+	ContatoID          pgtype.UUID
+	MudarLink          bool
+	LinkReuniao        pgtype.Text
+	MudarPai           bool
+	TarefaPaiID        pgtype.UUID
+	MudarTipoID        bool
+	TipoID             pgtype.UUID
+	MudarDescricaoRica bool
+	DescricaoRica      []byte
+	PrazoComHora       pgtype.Bool
+	MudarEstimativa    bool
+	EstimativaMin      pgtype.Int4
+	MudarPontos        bool
+	Pontos             pgtype.Int4
+	Ordem              pgtype.Text
+	MudarRecorrencia   bool
+	Recorrencia        []byte
+	MudarArquivada     bool
+	Arquivada          bool
+	TenantID           pgtype.UUID
+	ID                 pgtype.UUID
 }
 
 type EditarTarefaRow struct {
@@ -1044,6 +5617,7 @@ type EditarTarefaRow struct {
 
 // Campo nulo = não muda. Responsável e prazo aceitam null explícito: mudar_* = true grava o valor, mesmo nulo.
 // responsavel_anterior vem da linha travada (FOR UPDATE) para o caso de uso decidir o tarefa.atribuida.v1.
+// Spec 055-B: os campos do ClickNM seguem a mesma regra (nulo = não muda; mudar_* grava, mesmo nulo).
 func (q *Queries) EditarTarefa(ctx context.Context, arg EditarTarefaParams) (EditarTarefaRow, error) {
 	row := q.db.QueryRow(ctx, editarTarefa,
 		arg.Descricao,
@@ -1062,12 +5636,270 @@ func (q *Queries) EditarTarefa(ctx context.Context, arg EditarTarefaParams) (Edi
 		arg.ContatoID,
 		arg.MudarLink,
 		arg.LinkReuniao,
+		arg.MudarPai,
+		arg.TarefaPaiID,
+		arg.MudarTipoID,
+		arg.TipoID,
+		arg.MudarDescricaoRica,
+		arg.DescricaoRica,
+		arg.PrazoComHora,
+		arg.MudarEstimativa,
+		arg.EstimativaMin,
+		arg.MudarPontos,
+		arg.Pontos,
+		arg.Ordem,
+		arg.MudarRecorrencia,
+		arg.Recorrencia,
+		arg.MudarArquivada,
+		arg.Arquivada,
 		arg.TenantID,
 		arg.ID,
 	)
 	var i EditarTarefaRow
 	err := row.Scan(&i.ID, &i.ResponsavelAnterior, &i.ResponsavelID)
 	return i, err
+}
+
+const editarTempo = `-- name: EditarTempo :one
+UPDATE tempo_lancamentos SET
+    inicio        = coalesce($1, inicio),
+    fim           = coalesce($2, fim),
+    duracao_seg   = coalesce($3, duracao_seg),
+    faturavel     = coalesce($4, faturavel),
+    notas         = coalesce($5, notas),
+    tags          = coalesce($6::text[], tags),
+    atualizado_em = now()
+WHERE tenant_id = $7 AND id = $8 AND fim IS NOT NULL
+RETURNING tenant_id, id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags, origem, criado_por, chave_idempotencia, criado_em, atualizado_em
+`
+
+type EditarTempoParams struct {
+	Inicio     pgtype.Timestamptz
+	Fim        pgtype.Timestamptz
+	DuracaoSeg pgtype.Int4
+	Faturavel  pgtype.Bool
+	Notas      pgtype.Text
+	Tags       []string
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Nulo mantém. O cronômetro ativo não se edita (sem linha). inicio, fim e duracao_seg vêm juntos do Go.
+func (q *Queries) EditarTempo(ctx context.Context, arg EditarTempoParams) (TempoLancamento, error) {
+	row := q.db.QueryRow(ctx, editarTempo,
+		arg.Inicio,
+		arg.Fim,
+		arg.DuracaoSeg,
+		arg.Faturavel,
+		arg.Notas,
+		arg.Tags,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i TempoLancamento
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.TarefaID,
+		&i.UsuarioID,
+		&i.Inicio,
+		&i.Fim,
+		&i.DuracaoSeg,
+		&i.Faturavel,
+		&i.Notas,
+		&i.Tags,
+		&i.Origem,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const editarTipoTarefa = `-- name: EditarTipoTarefa :execrows
+UPDATE tipos_tarefa SET
+    nome  = coalesce($1, nome),
+    icone = CASE WHEN $2::boolean THEN $3 ELSE icone END
+WHERE tenant_id = $4 AND id = $5
+`
+
+type EditarTipoTarefaParams struct {
+	Nome       pgtype.Text
+	MudarIcone bool
+	Icone      pgtype.Text
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Nome repetido: 23505.
+func (q *Queries) EditarTipoTarefa(ctx context.Context, arg EditarTipoTarefaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, editarTipoTarefa,
+		arg.Nome,
+		arg.MudarIcone,
+		arg.Icone,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const editarVisualizacao = `-- name: EditarVisualizacao :one
+UPDATE visualizacoes SET
+    nome           = coalesce($1, nome),
+    config         = coalesce($2, config),
+    privada        = coalesce($3, privada),
+    protegida      = coalesce($4, protegida),
+    fixada         = coalesce($5, fixada),
+    salvar_sozinho = coalesce($6, salvar_sozinho),
+    ordem          = coalesce($7, ordem),
+    atualizado_em  = now()
+WHERE tenant_id = $8 AND id = $9
+  AND (NOT privada OR criada_por = $10)
+  AND (NOT protegida OR criada_por = $10 OR ($11::boolean AND NOT privada))
+RETURNING tenant_id, id, tipo, nome, espaco_id, pasta_id, lista_id, config, privada, protegida, fixada, padrao, salvar_sozinho, minhas, criada_por, ordem, chave_idempotencia, criado_em, atualizado_em
+`
+
+type EditarVisualizacaoParams struct {
+	Nome          pgtype.Text
+	Config        []byte
+	Privada       pgtype.Bool
+	Protegida     pgtype.Bool
+	Fixada        pgtype.Bool
+	SalvarSozinho pgtype.Bool
+	Ordem         pgtype.Text
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+	UsuarioID     pgtype.UUID
+	VeTodos       bool
+}
+
+// Campo nulo = não muda; o tipo, o dono, a padrão e a "Minhas tarefas" não mudam por aqui. Update condicional: sem
+// linha = não existe, privada de outra pessoa (404) ou protegida sem permissão (403).
+func (q *Queries) EditarVisualizacao(ctx context.Context, arg EditarVisualizacaoParams) (Visualizaco, error) {
+	row := q.db.QueryRow(ctx, editarVisualizacao,
+		arg.Nome,
+		arg.Config,
+		arg.Privada,
+		arg.Protegida,
+		arg.Fixada,
+		arg.SalvarSozinho,
+		arg.Ordem,
+		arg.TenantID,
+		arg.ID,
+		arg.UsuarioID,
+		arg.VeTodos,
+	)
+	var i Visualizaco
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Tipo,
+		&i.Nome,
+		&i.EspacoID,
+		&i.PastaID,
+		&i.ListaID,
+		&i.Config,
+		&i.Privada,
+		&i.Protegida,
+		&i.Fixada,
+		&i.Padrao,
+		&i.SalvarSozinho,
+		&i.Minhas,
+		&i.CriadaPor,
+		&i.Ordem,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const ehDescendente = `-- name: EhDescendente :one
+WITH RECURSIVE acima (id, pai) AS (
+    SELECT t.id, t.tarefa_pai_id FROM tarefas t WHERE t.tenant_id = $2 AND t.id = $3::uuid
+    UNION
+    SELECT t.id, t.tarefa_pai_id FROM tarefas t JOIN acima a ON t.id = a.pai WHERE t.tenant_id = $2
+)
+SELECT EXISTS (SELECT 1 FROM acima WHERE id = $1::uuid)::boolean
+`
+
+type EhDescendenteParams struct {
+	AncestralID pgtype.UUID
+	TenantID    pgtype.UUID
+	TarefaID    pgtype.UUID
+}
+
+// Verdadeiro se @tarefa_id é @ancestral_id ou está abaixo dele: virar filha de si mesma ou de uma descendente (422).
+func (q *Queries) EhDescendente(ctx context.Context, arg EhDescendenteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, ehDescendente, arg.AncestralID, arg.TenantID, arg.TarefaID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const equipeAtivaComNome = `-- name: EquipeAtivaComNome :many
+SELECT id, nome FROM usuarios WHERE tenant_id = $1 AND ativo ORDER BY nome, id LIMIT 500
+`
+
+type EquipeAtivaComNomeRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// A equipe ativa do tenant do formulário, por nome (spec 055-F2): as pessoas da pergunta Pessoas na página pública e a
+// conferência do envio. Sem sessão: o tenant vem do token.
+func (q *Queries) EquipeAtivaComNome(ctx context.Context, tenantID pgtype.UUID) ([]EquipeAtivaComNomeRow, error) {
+	rows, err := q.db.Query(ctx, equipeAtivaComNome, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EquipeAtivaComNomeRow
+	for rows.Next() {
+		var i EquipeAtivaComNomeRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const equipeComEmail = `-- name: EquipeComEmail :many
+SELECT id, email FROM usuarios WHERE tenant_id = $1 AND ativo
+`
+
+type EquipeComEmailRow struct {
+	ID    pgtype.UUID
+	Email string
+}
+
+// A equipe ativa do tenant, para casar as pessoas do ClickUp pelo e-mail (o CHECK da 0030 já guarda em minúsculas).
+func (q *Queries) EquipeComEmail(ctx context.Context, tenantID pgtype.UUID) ([]EquipeComEmailRow, error) {
+	rows, err := q.db.Query(ctx, equipeComEmail, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EquipeComEmailRow
+	for rows.Next() {
+		var i EquipeComEmailRow
+		if err := rows.Scan(&i.ID, &i.Email); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const espacoPorChave = `-- name: EspacoPorChave :one
@@ -1086,23 +5918,550 @@ func (q *Queries) EspacoPorChave(ctx context.Context, arg EspacoPorChaveParams) 
 	return id, err
 }
 
+const esperaPor = `-- name: EsperaPor :many
+SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo, t.prioridade, t.responsavel_id,
+       r.nome AS responsavel_nome,
+       (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
+FROM tarefas_dependencias d
+JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.espera_por_id
+LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
+WHERE d.tenant_id = $1 AND d.tarefa_id = $2
+ORDER BY t.prazo ASC NULLS LAST, t.id
+`
+
+type EsperaPorParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type EsperaPorRow struct {
+	ID              pgtype.UUID
+	Descricao       string
+	Status          string
+	StatusID        pgtype.UUID
+	ListaID         pgtype.UUID
+	Prazo           pgtype.Timestamptz
+	Prioridade      string
+	ResponsavelID   pgtype.UUID
+	ResponsavelNome pgtype.Text
+	Fatal           bool
+}
+
+// As tarefas pelas quais esta espera.
+func (q *Queries) EsperaPor(ctx context.Context, arg EsperaPorParams) ([]EsperaPorRow, error) {
+	rows, err := q.db.Query(ctx, esperaPor, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EsperaPorRow
+	for rows.Next() {
+		var i EsperaPorRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Descricao,
+			&i.Status,
+			&i.StatusID,
+			&i.ListaID,
+			&i.Prazo,
+			&i.Prioridade,
+			&i.ResponsavelID,
+			&i.ResponsavelNome,
+			&i.Fatal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const esperaPorAberta = `-- name: EsperaPorAberta :one
+SELECT EXISTS (SELECT 1 FROM tarefas_dependencias d
+               JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.espera_por_id
+               WHERE d.tenant_id = $1 AND d.tarefa_id = $2 AND t.status <> 'concluida')::boolean
+`
+
+type EsperaPorAbertaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+// Aviso "dependencia_aberta" ao fechar a tarefa.
+func (q *Queries) EsperaPorAberta(ctx context.Context, arg EsperaPorAbertaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, esperaPorAberta, arg.TenantID, arg.TarefaID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const expurgarEnviosFormulario = `-- name: ExpurgarEnviosFormulario :exec
+DELETE FROM formularios_envios
+WHERE tenant_id = $1 AND formulario_id = $2 AND criado_em < $3
+`
+
+type ExpurgarEnviosFormularioParams struct {
+	TenantID     pgtype.UUID
+	FormularioID pgtype.UUID
+	Antes        pgtype.Timestamptz
+}
+
+// No próprio envio, antes de contar: os envios do formulário com mais de 24 h saem (o ip_hash só serve à janela do
+// limite, de 10 min). Usa o idx_formularios_envios_ip pelo prefixo (tenant_id, formulario_id).
+func (q *Queries) ExpurgarEnviosFormulario(ctx context.Context, arg ExpurgarEnviosFormularioParams) error {
+	_, err := q.db.Exec(ctx, expurgarEnviosFormulario, arg.TenantID, arg.FormularioID, arg.Antes)
+	return err
+}
+
+const fecharSprintAtual = `-- name: FecharSprintAtual :one
+UPDATE listas SET sprint_estado = 'fechada', atualizado_em = now()
+WHERE tenant_id = $1 AND id = $2 AND sprint_estado = 'atual' AND sprint_fim < $3::date
+RETURNING id, pasta_id, espaco_id, sprint_numero::int AS numero, sprint_fim::date AS fim
+`
+
+type FecharSprintAtualParams struct {
+	TenantID pgtype.UUID
+	ListaID  pgtype.UUID
+	Hoje     pgtype.Date
+}
+
+type FecharSprintAtualRow struct {
+	ID       pgtype.UUID
+	PastaID  pgtype.UUID
+	EspacoID pgtype.UUID
+	Numero   int32
+	Fim      pgtype.Date
+}
+
+// Passo 1 do fechamento (na transação do job; decisão 003, update condicional): só fecha se ainda é a atual e venceu.
+// A linha fica travada até o fim da transação; o job concorrente espera e recebe sem linha (já fechada): para ali.
+func (q *Queries) FecharSprintAtual(ctx context.Context, arg FecharSprintAtualParams) (FecharSprintAtualRow, error) {
+	row := q.db.QueryRow(ctx, fecharSprintAtual, arg.TenantID, arg.ListaID, arg.Hoje)
+	var i FecharSprintAtualRow
+	err := row.Scan(
+		&i.ID,
+		&i.PastaID,
+		&i.EspacoID,
+		&i.Numero,
+		&i.Fim,
+	)
+	return i, err
+}
+
+const folhaDaSemana = `-- name: FolhaDaSemana :many
+WITH semana AS (
+    SELECT (date_trunc('week', $5::date)::timestamp AT TIME ZONE 'America/Sao_Paulo') AS de,
+           ((date_trunc('week', $5::date) + interval '7 days')::timestamp AT TIME ZONE 'America/Sao_Paulo') AS ate
+)
+SELECT t.id AS tarefa_id, t.descricao AS tarefa_descricao,
+       (l.inicio AT TIME ZONE 'America/Sao_Paulo')::date AS dia,
+       sum(l.duracao_seg)::bigint AS segundos,
+       coalesce(sum(l.duracao_seg) FILTER (WHERE l.faturavel), 0)::bigint AS faturavel_seg
+FROM tempo_lancamentos l
+CROSS JOIN semana s
+JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.id = l.tarefa_id
+WHERE l.tenant_id = $1 AND l.usuario_id = $2
+  AND l.inicio >= s.de AND l.inicio < s.ate AND l.duracao_seg IS NOT NULL
+  AND (t.lista_id IS NULL OR $3::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas li
+                      JOIN espacos e ON e.tenant_id = li.tenant_id AND e.id = li.espaco_id
+                      WHERE li.tenant_id = t.tenant_id AND li.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $4::uuid)))
+GROUP BY t.id, t.descricao, dia
+ORDER BY t.descricao, t.id, dia
+`
+
+type FolhaDaSemanaParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	VePrivado bool
+	LeitorID  pgtype.UUID
+	Semana    pgtype.Date
+}
+
+type FolhaDaSemanaRow struct {
+	TarefaID        pgtype.UUID
+	TarefaDescricao string
+	Dia             pgtype.Date
+	Segundos        int64
+	FaturavelSeg    int64
+}
+
+// Folha de @usuario_id na semana (segunda a domingo, no fuso de São Paulo) que contém @semana: segundos por tarefa e
+// por dia (o dia do início do lançamento), mais os faturáveis. O ativo não conta. Só as tarefas que @leitor_id vê: a
+// regra do espaço privado da ListarTarefas (ve_privado = admin ou gestor, decidido no Go).
+func (q *Queries) FolhaDaSemana(ctx context.Context, arg FolhaDaSemanaParams) ([]FolhaDaSemanaRow, error) {
+	rows, err := q.db.Query(ctx, folhaDaSemana,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.VePrivado,
+		arg.LeitorID,
+		arg.Semana,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FolhaDaSemanaRow
+	for rows.Next() {
+		var i FolhaDaSemanaRow
+		if err := rows.Scan(
+			&i.TarefaID,
+			&i.TarefaDescricao,
+			&i.Dia,
+			&i.Segundos,
+			&i.FaturavelSeg,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const foraDaEquipe = `-- name: ForaDaEquipe :many
+SELECT u.id::uuid AS usuario_id
+FROM unnest($1::uuid[]) AS u (id)
+WHERE NOT EXISTS (SELECT 1 FROM usuarios p WHERE p.tenant_id = $2 AND p.id = u.id AND p.ativo)
+`
+
+type ForaDaEquipeParams struct {
+	Ids      []pgtype.UUID
+	TenantID pgtype.UUID
+}
+
+// Os ids dados que não são de pessoa ativa do tenant (a ação de automação não põe quem saiu da equipe, spec 055-E2).
+func (q *Queries) ForaDaEquipe(ctx context.Context, arg ForaDaEquipeParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, foraDaEquipe, arg.Ids, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var usuario_id pgtype.UUID
+		if err := rows.Scan(&usuario_id); err != nil {
+			return nil, err
+		}
+		items = append(items, usuario_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const formularioPorChave = `-- name: FormularioPorChave :one
+SELECT tenant_id, id, lista_id, nome, descricao, perguntas, config, token, publicado_em, criado_por, chave_idempotencia, criado_em, atualizado_em, apagado_em FROM formularios WHERE tenant_id = $1 AND chave_idempotencia = $2 AND apagado_em IS NULL
+`
+
+type FormularioPorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+func (q *Queries) FormularioPorChave(ctx context.Context, arg FormularioPorChaveParams) (Formulario, error) {
+	row := q.db.QueryRow(ctx, formularioPorChave, arg.TenantID, arg.Chave)
+	var i Formulario
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+		&i.Token,
+		&i.PublicadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ApagadoEm,
+	)
+	return i, err
+}
+
+const formularioPublicadoPorToken = `-- name: FormularioPublicadoPorToken :one
+SELECT f.tenant_id, f.id, f.lista_id, f.nome, f.descricao, f.perguntas, f.config
+FROM formularios f
+JOIN listas l ON l.tenant_id = f.tenant_id AND l.id = f.lista_id
+LEFT JOIN pastas p ON p.tenant_id = l.tenant_id AND p.id = l.pasta_id
+JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE f.token = $1 AND f.publicado_em IS NOT NULL AND f.apagado_em IS NULL
+  AND l.apagado_em IS NULL AND p.apagado_em IS NULL AND e.apagado_em IS NULL
+`
+
+type FormularioPublicadoPorTokenRow struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	ListaID   pgtype.UUID
+	Nome      string
+	Descricao string
+	Perguntas []byte
+	Config    []byte
+}
+
+// Exceção ao filtro de tenant: a rota pública só tem o token, e o tenant sai daqui para as queries seguintes. Só o
+// publicado e não apagado, de uma lista (e pasta/espaço) que também não está na lixeira (055-A2); os outros são
+// iguais a token inexistente (404). Não devolve o token nem quem criou.
+func (q *Queries) FormularioPublicadoPorToken(ctx context.Context, token string) (FormularioPublicadoPorTokenRow, error) {
+	row := q.db.QueryRow(ctx, formularioPublicadoPorToken, token)
+	var i FormularioPublicadoPorTokenRow
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+	)
+	return i, err
+}
+
+const funcoesLigadasDosDonos = `-- name: FuncoesLigadasDosDonos :many
+
+SELECT espaco_id, pasta_id, lista_id, chave, ligada
+FROM funcoes_ligadas
+WHERE tenant_id = $1
+  AND (espaco_id = $2 OR pasta_id = $3 OR lista_id = $4)
+`
+
+type FuncoesLigadasDosDonosParams struct {
+	TenantID pgtype.UUID
+	EspacoID pgtype.UUID
+	PastaID  pgtype.UUID
+	ListaID  pgtype.UUID
+}
+
+type FuncoesLigadasDosDonosRow struct {
+	EspacoID pgtype.UUID
+	PastaID  pgtype.UUID
+	ListaID  pgtype.UUID
+	Chave    string
+	Ligada   bool
+}
+
+// Spec 055-A2: funções ligáveis, arquivar, lixeira e templates de estrutura.
+// As linhas próprias dos nós dados (um, ou a linhagem lista → pasta → espaço numa leitura só); a herança e o catálogo
+// resolvem no Go. Dono nulo não casa com nada.
+func (q *Queries) FuncoesLigadasDosDonos(ctx context.Context, arg FuncoesLigadasDosDonosParams) ([]FuncoesLigadasDosDonosRow, error) {
+	rows, err := q.db.Query(ctx, funcoesLigadasDosDonos,
+		arg.TenantID,
+		arg.EspacoID,
+		arg.PastaID,
+		arg.ListaID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FuncoesLigadasDosDonosRow
+	for rows.Next() {
+		var i FuncoesLigadasDosDonosRow
+		if err := rows.Scan(
+			&i.EspacoID,
+			&i.PastaID,
+			&i.ListaID,
+			&i.Chave,
+			&i.Ligada,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const funcoesLigadasDosDonosEmLote = `-- name: FuncoesLigadasDosDonosEmLote :many
+SELECT espaco_id, pasta_id, lista_id, chave, ligada
+FROM funcoes_ligadas
+WHERE tenant_id = $1
+  AND (espaco_id = ANY($2::uuid[]) OR pasta_id = ANY($3::uuid[]) OR lista_id = ANY($4::uuid[]))
+`
+
+type FuncoesLigadasDosDonosEmLoteParams struct {
+	TenantID  pgtype.UUID
+	EspacoIds []pgtype.UUID
+	PastaIds  []pgtype.UUID
+	ListaIds  []pgtype.UUID
+}
+
+type FuncoesLigadasDosDonosEmLoteRow struct {
+	EspacoID pgtype.UUID
+	PastaID  pgtype.UUID
+	ListaID  pgtype.UUID
+	Chave    string
+	Ligada   bool
+}
+
+// As funções próprias de vários donos numa consulta (055-A2: capturarEstrutura, sem query dentro de for); mesma
+// forma da CamposDosDonos.
+func (q *Queries) FuncoesLigadasDosDonosEmLote(ctx context.Context, arg FuncoesLigadasDosDonosEmLoteParams) ([]FuncoesLigadasDosDonosEmLoteRow, error) {
+	rows, err := q.db.Query(ctx, funcoesLigadasDosDonosEmLote,
+		arg.TenantID,
+		arg.EspacoIds,
+		arg.PastaIds,
+		arg.ListaIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FuncoesLigadasDosDonosEmLoteRow
+	for rows.Next() {
+		var i FuncoesLigadasDosDonosEmLoteRow
+		if err := rows.Scan(
+			&i.EspacoID,
+			&i.PastaID,
+			&i.ListaID,
+			&i.Chave,
+			&i.Ligada,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const gravarChaveDaSprint = `-- name: GravarChaveDaSprint :exec
+UPDATE listas SET sprint_chave = $1
+WHERE tenant_id = $2 AND id = $3 AND sprint_numero IS NOT NULL AND sprint_chave IS NULL
+`
+
+type GravarChaveDaSprintParams struct {
+	SprintChave pgtype.Text
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+}
+
+// Não troca a chave de outra (o número repetido devolve a sprint já criada). Mesma chave em outra sprint: 23505.
+func (q *Queries) GravarChaveDaSprint(ctx context.Context, arg GravarChaveDaSprintParams) error {
+	_, err := q.db.Exec(ctx, gravarChaveDaSprint, arg.SprintChave, arg.TenantID, arg.ID)
+	return err
+}
+
+const gravarCursorImportacao = `-- name: GravarCursorImportacao :execrows
+UPDATE importacoes SET cursor = $1, progresso = $2, atualizada_em = now()
+WHERE tenant_id = $3 AND id = $4 AND estado = 'rodando'
+`
+
+type GravarCursorImportacaoParams struct {
+	Cursor    []byte
+	Progresso []byte
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+// Na mesma transação dos dados do lote; 0 = a importação não está rodando.
+func (q *Queries) GravarCursorImportacao(ctx context.Context, arg GravarCursorImportacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, gravarCursorImportacao,
+		arg.Cursor,
+		arg.Progresso,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const gravarFuncoesDoDono = `-- name: GravarFuncoesDoDono :exec
+INSERT INTO funcoes_ligadas (tenant_id, espaco_id, pasta_id, lista_id, chave, ligada)
+SELECT $1, $2::uuid, $3::uuid, $4::uuid, f.chave, f.ligada
+FROM (SELECT unnest($5::text[]) AS chave, unnest($6::boolean[]) AS ligada) AS f
+ON CONFLICT (tenant_id, espaco_id, pasta_id, lista_id, chave) DO UPDATE SET ligada = excluded.ligada
+WHERE funcoes_ligadas.ligada IS DISTINCT FROM excluded.ligada
+`
+
+type GravarFuncoesDoDonoParams struct {
+	TenantID pgtype.UUID
+	EspacoID pgtype.UUID
+	PastaID  pgtype.UUID
+	ListaID  pgtype.UUID
+	Chaves   []string
+	Ligadas  []bool
+}
+
+// Um dono só (os outros dois nulos; dois ou nenhum = 23514); grava cada chave dada (chaves e ligadas, mesmo índice).
+// A linha que já existe troca o valor. Nó de outro tenant falha na FK composta (23503); chave fora do catálogo, 23514.
+func (q *Queries) GravarFuncoesDoDono(ctx context.Context, arg GravarFuncoesDoDonoParams) error {
+	_, err := q.db.Exec(ctx, gravarFuncoesDoDono,
+		arg.TenantID,
+		arg.EspacoID,
+		arg.PastaID,
+		arg.ListaID,
+		arg.Chaves,
+		arg.Ligadas,
+	)
+	return err
+}
+
+const gravarImagemCapaFormulario = `-- name: GravarImagemCapaFormulario :one
+WITH antes AS (
+    SELECT a.id AS formulario_id, (a.config #>> '{capa,imagemId}')::text AS velha FROM formularios a
+    WHERE a.tenant_id = $2 AND a.id = $3 AND a.apagado_em IS NULL
+    FOR UPDATE
+)
+UPDATE formularios f SET
+    config        = jsonb_set(f.config, '{capa}', coalesce(f.config -> 'capa', '{}'::jsonb) || jsonb_build_object('imagemId', $1::text)),
+    atualizado_em = now()
+FROM antes
+WHERE f.tenant_id = $2 AND f.id = antes.formulario_id
+RETURNING antes.velha::uuid AS velha
+`
+
+type GravarImagemCapaFormularioParams struct {
+	ImagemID string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Spec 055-F2: põe o imagemId em config.capa e devolve o anterior (a mídia velha sai na mesma transação). Sem linha: não
+// existe ou foi apagado.
+func (q *Queries) GravarImagemCapaFormulario(ctx context.Context, arg GravarImagemCapaFormularioParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, gravarImagemCapaFormulario, arg.ImagemID, arg.TenantID, arg.ID)
+	var velha pgtype.UUID
+	err := row.Scan(&velha)
+	return velha, err
+}
+
 const gravarLugarTarefa = `-- name: GravarLugarTarefa :one
 UPDATE tarefas t SET
     lista_id      = $1,
     status_id     = s.id,
+    ordem         = coalesce($2, t.ordem),
     status        = CASE s.grupo WHEN 'nao_iniciado' THEN 'pendente' WHEN 'ativo' THEN 'em_andamento' ELSE 'concluida' END,
     concluida_por = CASE WHEN s.grupo <> 'fechado' THEN NULL WHEN t.status = 'concluida' THEN t.concluida_por
-                         ELSE $2::uuid END,
+                         ELSE $3::uuid END,
     concluida_em  = CASE WHEN s.grupo <> 'fechado' THEN NULL WHEN t.status = 'concluida' THEN t.concluida_em
                          ELSE now() END,
     atualizada_em = now()
 FROM status_tarefa s
-WHERE t.tenant_id = $3 AND t.id = $4 AND s.tenant_id = $3 AND s.id = $5
+WHERE t.tenant_id = $4 AND t.id = $5 AND s.tenant_id = $4 AND s.id = $6
 RETURNING t.id, t.lista_id, t.status_id, t.status, s.grupo
 `
 
 type GravarLugarTarefaParams struct {
 	ListaID   pgtype.UUID
+	Ordem     pgtype.Text
 	UsuarioID pgtype.UUID
 	TenantID  pgtype.UUID
 	ID        pgtype.UUID
@@ -1122,6 +6481,7 @@ type GravarLugarTarefaRow struct {
 func (q *Queries) GravarLugarTarefa(ctx context.Context, arg GravarLugarTarefaParams) (GravarLugarTarefaRow, error) {
 	row := q.db.QueryRow(ctx, gravarLugarTarefa,
 		arg.ListaID,
+		arg.Ordem,
 		arg.UsuarioID,
 		arg.TenantID,
 		arg.ID,
@@ -1138,14 +6498,105 @@ func (q *Queries) GravarLugarTarefa(ctx context.Context, arg GravarLugarTarefaPa
 	return i, err
 }
 
+const gravarMapa = `-- name: GravarMapa :exec
+INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+SELECT $1::uuid, $2::text, $3::text, e, i, $4::uuid
+FROM (SELECT unnest($5::text[]) AS e, unnest($6::uuid[]) AS i) AS m
+ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+    SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+`
+
+type GravarMapaParams struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	Tipo         string
+	ImportacaoID pgtype.UUID
+	IdsExternos  []string
+	IdsInternos  []pgtype.UUID
+}
+
+// Upsert em lote (ids_externos[i] → ids_internos[i]), para os tipos sem Importar* própria: status, opcao, anexo.
+func (q *Queries) GravarMapa(ctx context.Context, arg GravarMapaParams) error {
+	_, err := q.db.Exec(ctx, gravarMapa,
+		arg.TenantID,
+		arg.Fonte,
+		arg.Tipo,
+		arg.ImportacaoID,
+		arg.IdsExternos,
+		arg.IdsInternos,
+	)
+	return err
+}
+
+const gravarRelatorioImportacao = `-- name: GravarRelatorioImportacao :execrows
+UPDATE importacoes SET relatorio = $1, atualizada_em = now()
+WHERE tenant_id = $2 AND id = $3
+`
+
+type GravarRelatorioImportacaoParams struct {
+	Relatorio []byte
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+func (q *Queries) GravarRelatorioImportacao(ctx context.Context, arg GravarRelatorioImportacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, gravarRelatorioImportacao, arg.Relatorio, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const gravarResumoPainel = `-- name: GravarResumoPainel :one
+INSERT INTO paineis_resumos (tenant_id, visualizacao_id, texto, gerado_por)
+SELECT v.tenant_id, v.id, $1::text, $2::uuid
+FROM visualizacoes v
+WHERE v.tenant_id = $3 AND v.id = $4
+  AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = $2::uuid)
+ON CONFLICT (tenant_id, visualizacao_id) DO UPDATE
+    SET texto = excluded.texto, gerado_em = now(), gerado_por = excluded.gerado_por
+    WHERE paineis_resumos.gerado_em <= now() - interval '5 minutes'
+RETURNING texto, gerado_em
+`
+
+type GravarResumoPainelParams struct {
+	Texto          string
+	UsuarioID      pgtype.UUID
+	TenantID       pgtype.UUID
+	VisualizacaoID pgtype.UUID
+}
+
+type GravarResumoPainelRow struct {
+	Texto    string
+	GeradoEm pgtype.Timestamptz
+}
+
+// Grava ou substitui o resumo, só se o anterior tiver 5 min ou mais. Rodar depois da chamada à IA, fora de
+// transação. Sem linha: o painel não existe, não é painel, é de outro tenant ou privado de outra pessoa (404) ou o
+// resumo foi gerado há menos de 5 min, inclusive por um pedido simultâneo (429).
+func (q *Queries) GravarResumoPainel(ctx context.Context, arg GravarResumoPainelParams) (GravarResumoPainelRow, error) {
+	row := q.db.QueryRow(ctx, gravarResumoPainel,
+		arg.Texto,
+		arg.UsuarioID,
+		arg.TenantID,
+		arg.VisualizacaoID,
+	)
+	var i GravarResumoPainelRow
+	err := row.Scan(&i.Texto, &i.GeradoEm)
+	return i, err
+}
+
 const gravarStatusDoDono = `-- name: GravarStatusDoDono :many
-INSERT INTO status_tarefa (tenant_id, id, espaco_id, pasta_id, lista_id, modelo_id, nome, cor, grupo, ordem)
+INSERT INTO status_tarefa (tenant_id, id, espaco_id, pasta_id, lista_id, modelo_id, nome, cor, grupo, ordem,
+                           limite_andamento)
 SELECT $1, coalesce(s.id, uuidv7()), $2, $3, $4,
-       $5, s.nome, s.cor, s.grupo, s.ordem
+       $5, s.nome, s.cor, s.grupo, s.ordem, nullif(s.limite, 0)
 FROM (SELECT unnest($6::uuid[]) AS id, unnest($7::text[]) AS nome, unnest($8::text[]) AS cor,
-             unnest($9::text[]) AS grupo, unnest($10::int[]) AS ordem) AS s
+             unnest($9::text[]) AS grupo, unnest($10::int[]) AS ordem,
+             unnest($11::int[]) AS limite) AS s
 ON CONFLICT (tenant_id, id) DO UPDATE SET
-    nome = EXCLUDED.nome, cor = EXCLUDED.cor, grupo = EXCLUDED.grupo, ordem = EXCLUDED.ordem
+    nome = EXCLUDED.nome, cor = EXCLUDED.cor, grupo = EXCLUDED.grupo, ordem = EXCLUDED.ordem,
+    limite_andamento = EXCLUDED.limite_andamento
 WHERE status_tarefa.espaco_id IS NOT DISTINCT FROM EXCLUDED.espaco_id
   AND status_tarefa.pasta_id IS NOT DISTINCT FROM EXCLUDED.pasta_id
   AND status_tarefa.lista_id IS NOT DISTINCT FROM EXCLUDED.lista_id
@@ -1164,6 +6615,7 @@ type GravarStatusDoDonoParams struct {
 	Cores    []string
 	Grupos   []string
 	Ordens   []int32
+	Limites  []int32
 }
 
 type GravarStatusDoDonoRow struct {
@@ -1173,6 +6625,7 @@ type GravarStatusDoDonoRow struct {
 
 // Grava os status do dono (exatamente um de espaco_id, pasta_id, lista_id, modelo_id): id nulo cria, id do mesmo dono
 // atualiza, id de outro dono não volta. A unicidade do nome é conferida no commit (troca de nomes na mesma transação).
+// Spec 055-D: limites[i] = 0 grava sem limite (nulo); limites vazio = todos sem limite. Fora de 1–999: 23514.
 func (q *Queries) GravarStatusDoDono(ctx context.Context, arg GravarStatusDoDonoParams) ([]GravarStatusDoDonoRow, error) {
 	rows, err := q.db.Query(ctx, gravarStatusDoDono,
 		arg.TenantID,
@@ -1185,6 +6638,7 @@ func (q *Queries) GravarStatusDoDono(ctx context.Context, arg GravarStatusDoDono
 		arg.Cores,
 		arg.Grupos,
 		arg.Ordens,
+		arg.Limites,
 	)
 	if err != nil {
 		return nil, err
@@ -1194,6 +6648,1559 @@ func (q *Queries) GravarStatusDoDono(ctx context.Context, arg GravarStatusDoDono
 	for rows.Next() {
 		var i GravarStatusDoDonoRow
 		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const gravarValorCampo = `-- name: GravarValorCampo :one
+WITH anterior AS (
+    SELECT valor FROM tarefas_campos_valores
+    WHERE tenant_id = $1 AND tarefa_id = $2 AND campo_id = $3
+)
+INSERT INTO tarefas_campos_valores (tenant_id, tarefa_id, campo_id, valor, atualizado_por)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (tenant_id, tarefa_id, campo_id) DO UPDATE
+    SET valor = excluded.valor, atualizado_por = excluded.atualizado_por, atualizado_em = now()
+RETURNING valor, atualizado_em, (SELECT valor FROM anterior) AS antes
+`
+
+type GravarValorCampoParams struct {
+	TenantID      pgtype.UUID
+	TarefaID      pgtype.UUID
+	CampoID       pgtype.UUID
+	Valor         []byte
+	AtualizadoPor pgtype.UUID
+}
+
+type GravarValorCampoRow struct {
+	Valor        []byte
+	AtualizadoEm pgtype.Timestamptz
+	Antes        []byte
+}
+
+// Upsert do valor; antes = o valor anterior (nulo = não tinha), para o histórico. A tarefa está travada
+// (TravarTarefa), então o antes não corre com outra escrita.
+func (q *Queries) GravarValorCampo(ctx context.Context, arg GravarValorCampoParams) (GravarValorCampoRow, error) {
+	row := q.db.QueryRow(ctx, gravarValorCampo,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.CampoID,
+		arg.Valor,
+		arg.AtualizadoPor,
+	)
+	var i GravarValorCampoRow
+	err := row.Scan(&i.Valor, &i.AtualizadoEm, &i.Antes)
+	return i, err
+}
+
+const gravarValoresCamposEmLote = `-- name: GravarValoresCamposEmLote :exec
+INSERT INTO tarefas_campos_valores (tenant_id, tarefa_id, campo_id, valor, atualizado_por)
+SELECT $1, $2, v.campo_id, v.valor, $3
+FROM (SELECT unnest($4::uuid[]) AS campo_id, unnest($5::jsonb[]) AS valor) AS v
+ON CONFLICT (tenant_id, tarefa_id, campo_id) DO UPDATE
+    SET valor = excluded.valor, atualizado_por = excluded.atualizado_por, atualizado_em = now()
+`
+
+type GravarValoresCamposEmLoteParams struct {
+	TenantID      pgtype.UUID
+	TarefaID      pgtype.UUID
+	AtualizadoPor pgtype.UUID
+	CampoIds      []pgtype.UUID
+	Valores       [][]byte
+}
+
+// 055-F2: os campos tipo arquivos que o envio preenche, numa consulta (sem query dentro de for). Sem histórico
+// (como já era antes desta query, no laço por campo que ela substitui).
+func (q *Queries) GravarValoresCamposEmLote(ctx context.Context, arg GravarValoresCamposEmLoteParams) error {
+	_, err := q.db.Exec(ctx, gravarValoresCamposEmLote,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.AtualizadoPor,
+		arg.CampoIds,
+		arg.Valores,
+	)
+	return err
+}
+
+const historicoDoStatus = `-- name: HistoricoDoStatus :many
+SELECT antes, depois, em
+FROM tarefas_historico
+WHERE tenant_id = $1 AND tarefa_id = $2 AND campo = 'statusId'
+ORDER BY em, id
+`
+
+type HistoricoDoStatusParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type HistoricoDoStatusRow struct {
+	Antes  []byte
+	Depois []byte
+	Em     pgtype.Timestamptz
+}
+
+// As trocas de status da tarefa, mais antigas primeiro (tempo em status, item 18).
+func (q *Queries) HistoricoDoStatus(ctx context.Context, arg HistoricoDoStatusParams) ([]HistoricoDoStatusRow, error) {
+	rows, err := q.db.Query(ctx, historicoDoStatus, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HistoricoDoStatusRow
+	for rows.Next() {
+		var i HistoricoDoStatusRow
+		if err := rows.Scan(&i.Antes, &i.Depois, &i.Em); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const historicoDosAlvos = `-- name: HistoricoDosAlvos :many
+SELECT h.id, h.alvo_id, h.atual, h.feito, h.nota, h.usuario_id, h.criado_em, u.nome AS usuario_nome
+FROM (SELECT x.tenant_id, x.id, x.alvo_id, x.atual, x.feito, x.nota, x.usuario_id, x.chave_idempotencia, x.criado_em, row_number() OVER (PARTITION BY x.alvo_id ORDER BY x.criado_em DESC, x.id DESC) AS n
+      FROM metas_alvos_historico x
+      WHERE x.tenant_id = $1 AND x.alvo_id = ANY($2::uuid[])) h
+LEFT JOIN usuarios u ON u.tenant_id = h.tenant_id AND u.id = h.usuario_id
+WHERE h.n <= $3::int
+ORDER BY h.alvo_id, h.criado_em DESC, h.id DESC
+`
+
+type HistoricoDosAlvosParams struct {
+	TenantID pgtype.UUID
+	AlvoIds  []pgtype.UUID
+	PorAlvo  int32
+}
+
+type HistoricoDosAlvosRow struct {
+	ID          pgtype.UUID
+	AlvoID      pgtype.UUID
+	Atual       pgtype.Numeric
+	Feito       pgtype.Bool
+	Nota        pgtype.Text
+	UsuarioID   pgtype.UUID
+	CriadoEm    pgtype.Timestamptz
+	UsuarioNome pgtype.Text
+}
+
+// As @por_alvo mais recentes de cada alvo dado, da mais nova para a mais antiga; usuario_nome nulo = a pessoa saiu.
+func (q *Queries) HistoricoDosAlvos(ctx context.Context, arg HistoricoDosAlvosParams) ([]HistoricoDosAlvosRow, error) {
+	rows, err := q.db.Query(ctx, historicoDosAlvos, arg.TenantID, arg.AlvoIds, arg.PorAlvo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HistoricoDosAlvosRow
+	for rows.Next() {
+		var i HistoricoDosAlvosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AlvoID,
+			&i.Atual,
+			&i.Feito,
+			&i.Nota,
+			&i.UsuarioID,
+			&i.CriadoEm,
+			&i.UsuarioNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importacaoAtiva = `-- name: ImportacaoAtiva :one
+SELECT id FROM importacoes WHERE tenant_id = $1 AND estado IN ('na_fila', 'rodando')
+`
+
+// A ativa do tenant (na_fila ou rodando), para o 409 dizer qual é.
+func (q *Queries) ImportacaoAtiva(ctx context.Context, tenantID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, importacaoAtiva, tenantID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const importacaoPorChave = `-- name: ImportacaoPorChave :one
+SELECT id FROM importacoes WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type ImportacaoPorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+func (q *Queries) ImportacaoPorChave(ctx context.Context, arg ImportacaoPorChaveParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, importacaoPorChave, arg.TenantID, arg.Chave)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const importarCampo = `-- name: ImportarCampo :one
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'campo' AND id_externo = $3::text
+), atualizado AS (
+    UPDATE campos SET nome = $4::text, config = $5::jsonb, descricao = $6::text,
+        atualizado_em = now()
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO campos (tenant_id, nome, tipo, config, descricao, espaco_id, pasta_id, lista_id, ordem, criado_por)
+    SELECT $1::uuid, $4::text, $7::text, $5::jsonb, $6::text,
+        $8::uuid, $9::uuid,
+           $10::uuid, $11::text, $12::uuid
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $2::text, 'campo', $3::text, id, $13::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarCampoParams struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	Nome         string
+	Config       []byte
+	Descricao    pgtype.Text
+	Tipo         string
+	EspacoID     pgtype.UUID
+	PastaID      pgtype.UUID
+	ListaID      pgtype.UUID
+	Ordem        string
+	CriadoPor    pgtype.UUID
+	ImportacaoID pgtype.UUID
+}
+
+type ImportarCampoRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// O tipo e o dono não mudam ao atualizar. Nome repetido no dono: 23505 em uq_campos_nome (vai para o relatório).
+func (q *Queries) ImportarCampo(ctx context.Context, arg ImportarCampoParams) (ImportarCampoRow, error) {
+	row := q.db.QueryRow(ctx, importarCampo,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.Nome,
+		arg.Config,
+		arg.Descricao,
+		arg.Tipo,
+		arg.EspacoID,
+		arg.PastaID,
+		arg.ListaID,
+		arg.Ordem,
+		arg.CriadoPor,
+		arg.ImportacaoID,
+	)
+	var i ImportarCampoRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarCampoParaEscritorio = `-- name: ImportarCampoParaEscritorio :execrows
+UPDATE campos SET espaco_id = NULL, atualizado_em = now()
+WHERE tenant_id = $1 AND id = $2 AND espaco_id IS NOT NULL AND espaco_id <> $3::uuid
+`
+
+type ImportarCampoParaEscritorioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	EspacoID pgtype.UUID
+}
+
+// O campo do ClickUp visto numa lista de outro espaço passa a ser do escritório (dono nulo) e nunca volta a um
+// espaço; o que já é do escritório ou de outro nível fica como está.
+func (q *Queries) ImportarCampoParaEscritorio(ctx context.Context, arg ImportarCampoParaEscritorioParams) (int64, error) {
+	result, err := q.db.Exec(ctx, importarCampoParaEscritorio, arg.TenantID, arg.ID, arg.EspacoID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const importarChecklist = `-- name: ImportarChecklist :one
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'checklist'
+        AND id_externo = $3::text
+), atualizado AS (
+    UPDATE checklists SET nome = $4::text WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO checklists (tenant_id, tarefa_id, nome, ordem)
+    SELECT $1::uuid, $5::uuid, $4::text, $6::text
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $2::text, 'checklist', $3::text, id, $7::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarChecklistParams struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	Nome         string
+	TarefaID     pgtype.UUID
+	Ordem        string
+	ImportacaoID pgtype.UUID
+}
+
+type ImportarChecklistRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// Tarefa de outro tenant falha na FK composta (23503).
+func (q *Queries) ImportarChecklist(ctx context.Context, arg ImportarChecklistParams) (ImportarChecklistRow, error) {
+	row := q.db.QueryRow(ctx, importarChecklist,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.Nome,
+		arg.TarefaID,
+		arg.Ordem,
+		arg.ImportacaoID,
+	)
+	var i ImportarChecklistRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarComentario = `-- name: ImportarComentario :one
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'comentario'
+        AND id_externo = $3::text
+), atualizado AS (
+    UPDATE tarefas_comentarios SET texto = $4::text WHERE tenant_id = $1::uuid
+        AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO tarefas_comentarios (tenant_id, tarefa_id, pai_id, autor_id, texto, criado_em)
+    SELECT $1::uuid, $5::uuid, $6::uuid, $7::uuid, $4::text,
+        $8::timestamptz
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $2::text, 'comentario', $3::text, id, $9::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarComentarioParams struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	Texto        string
+	TarefaID     pgtype.UUID
+	PaiID        pgtype.UUID
+	AutorID      pgtype.UUID
+	CriadoEm     pgtype.Timestamptz
+	ImportacaoID pgtype.UUID
+}
+
+type ImportarComentarioRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// criado_em vem do ClickUp (a atividade fica na ordem de lá). Autor sem par: autor_id nulo e o texto já leva
+// "(do ClickUp: Nome)". Pai de outra tarefa falha na FK (23503).
+func (q *Queries) ImportarComentario(ctx context.Context, arg ImportarComentarioParams) (ImportarComentarioRow, error) {
+	row := q.db.QueryRow(ctx, importarComentario,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.Texto,
+		arg.TarefaID,
+		arg.PaiID,
+		arg.AutorID,
+		arg.CriadoEm,
+		arg.ImportacaoID,
+	)
+	var i ImportarComentarioRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarEspaco = `-- name: ImportarEspaco :one
+
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'espaco' AND id_externo = $3::text
+), atualizado AS (
+    UPDATE espacos SET nome = $4::text, cor = $5::text, privado = $6::boolean, atualizado_em = now()
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO espacos (tenant_id, nome, cor, privado, ordem, criado_por)
+    SELECT $1::uuid, $4::text, $5::text, $6::boolean, $7::text, $8::uuid
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $2::text, 'espaco', $3::text, id, $9::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarEspacoParams struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	Nome         string
+	Cor          string
+	Privado      bool
+	Ordem        string
+	CriadoPor    pgtype.UUID
+	ImportacaoID pgtype.UUID
+}
+
+type ImportarEspacoRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// As Importar* abaixo são um upsert pelo mapa num comando só: o id externo já mapeado atualiza a linha; sem mapa (ou
+// com a linha apagada no NM) cria e grava o mapa. criado separa a nova da atualizada (contagens do relatório). A ordem
+// só entra na criação: a que a pessoa mudou no NM fica.
+func (q *Queries) ImportarEspaco(ctx context.Context, arg ImportarEspacoParams) (ImportarEspacoRow, error) {
+	row := q.db.QueryRow(ctx, importarEspaco,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.Nome,
+		arg.Cor,
+		arg.Privado,
+		arg.Ordem,
+		arg.CriadoPor,
+		arg.ImportacaoID,
+	)
+	var i ImportarEspacoRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarItemChecklist = `-- name: ImportarItemChecklist :one
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'item_checklist'
+        AND id_externo = $3::text
+), atualizado AS (
+    UPDATE checklist_itens SET
+        texto = $4::text, responsavel_id = $5::uuid,
+        feito_em = CASE WHEN $6::boolean THEN coalesce(feito_em, now()) END,
+        feito_por = CASE WHEN $6::boolean THEN feito_por END
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO checklist_itens (tenant_id, checklist_id, pai_id, texto, responsavel_id, feito_em, ordem)
+    SELECT $1::uuid, $7::uuid, $8::uuid, $4::text,
+        $5::uuid,
+           CASE WHEN $6::boolean THEN now() END, $9::text
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $2::text, 'item_checklist', $3::text, id, $10::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarItemChecklistParams struct {
+	TenantID      pgtype.UUID
+	Fonte         string
+	IDExterno     string
+	Texto         string
+	ResponsavelID pgtype.UUID
+	Feito         bool
+	ChecklistID   pgtype.UUID
+	PaiID         pgtype.UUID
+	Ordem         string
+	ImportacaoID  pgtype.UUID
+}
+
+type ImportarItemChecklistRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// feito = true mantém o feito_em que já tinha; false limpa. Pai de outro checklist falha na FK (23503).
+func (q *Queries) ImportarItemChecklist(ctx context.Context, arg ImportarItemChecklistParams) (ImportarItemChecklistRow, error) {
+	row := q.db.QueryRow(ctx, importarItemChecklist,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.Texto,
+		arg.ResponsavelID,
+		arg.Feito,
+		arg.ChecklistID,
+		arg.PaiID,
+		arg.Ordem,
+		arg.ImportacaoID,
+	)
+	var i ImportarItemChecklistRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarLista = `-- name: ImportarLista :one
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'lista' AND id_externo = $3::text
+), atualizado AS (
+    UPDATE listas SET nome = $4::text, cor = $5::text, status_proprios = $6::boolean,
+        atualizado_em = now()
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO listas (tenant_id, espaco_id, pasta_id, nome, cor, status_proprios, ordem)
+    SELECT $1::uuid, $7::uuid, $8::uuid, $4::text, $5::text,
+        $6::boolean, $9::text
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $2::text, 'lista', $3::text, id, $10::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarListaParams struct {
+	TenantID       pgtype.UUID
+	Fonte          string
+	IDExterno      string
+	Nome           string
+	Cor            string
+	StatusProprios bool
+	EspacoID       pgtype.UUID
+	PastaID        pgtype.UUID
+	Ordem          string
+	ImportacaoID   pgtype.UUID
+}
+
+type ImportarListaRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// Pasta de outro espaço ou tenant falha na FK composta (23503). Não move a lista de lugar ao atualizar.
+func (q *Queries) ImportarLista(ctx context.Context, arg ImportarListaParams) (ImportarListaRow, error) {
+	row := q.db.QueryRow(ctx, importarLista,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.Nome,
+		arg.Cor,
+		arg.StatusProprios,
+		arg.EspacoID,
+		arg.PastaID,
+		arg.Ordem,
+		arg.ImportacaoID,
+	)
+	var i ImportarListaRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarMeta = `-- name: ImportarMeta :one
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'meta' AND id_externo = $3::text
+), atualizado AS (
+    UPDATE metas SET pasta_id = $4::uuid, nome = $5::text, descricao = $6::text,
+        cor = $7::text, prazo = $8::date, privada = $9::boolean,
+        arquivada_em = CASE WHEN $10::boolean THEN coalesce(arquivada_em, now()) END, atualizado_em = now()
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), numero AS (
+    INSERT INTO metas_contador (tenant_id, ultimo)
+    SELECT $1::uuid, 1
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    ON CONFLICT (tenant_id) DO UPDATE SET ultimo = metas_contador.ultimo + 1
+    RETURNING ultimo
+), novo AS (
+    INSERT INTO metas (tenant_id, numero, pasta_id, nome, descricao, cor, prazo, privada, criado_por, arquivada_em)
+    SELECT $1::uuid, n.ultimo, $4::uuid, $5::text, $6::text, $7::text,
+        $8::date, $9::boolean, $11::uuid, CASE WHEN $10::boolean THEN now() END
+    FROM numero n
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $2::text, 'meta', $3::text, id, $12::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarMetaParams struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	PastaID      pgtype.UUID
+	Nome         string
+	Descricao    string
+	Cor          pgtype.Text
+	Prazo        pgtype.Date
+	Privada      bool
+	Arquivada    bool
+	CriadoPor    pgtype.UUID
+	ImportacaoID pgtype.UUID
+}
+
+type ImportarMetaRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// Só a nova gasta número do metas_contador; a atualizada mantém o seu.
+func (q *Queries) ImportarMeta(ctx context.Context, arg ImportarMetaParams) (ImportarMetaRow, error) {
+	row := q.db.QueryRow(ctx, importarMeta,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.PastaID,
+		arg.Nome,
+		arg.Descricao,
+		arg.Cor,
+		arg.Prazo,
+		arg.Privada,
+		arg.Arquivada,
+		arg.CriadoPor,
+		arg.ImportacaoID,
+	)
+	var i ImportarMetaRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarMetaAlvo = `-- name: ImportarMetaAlvo :one
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'meta_alvo' AND id_externo = $3::text
+), atualizado AS (
+    UPDATE metas_alvos SET nome = $4::text, tipo = $5::text, inicio = $6::numeric,
+        alvo = $7::numeric, atual = $8::numeric, unidade = $9::text,
+        feito = $10::boolean, lista_id = $11::uuid, atualizado_em = now()
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa) AND meta_id = $12::uuid
+    RETURNING id
+), novo AS (
+    INSERT INTO metas_alvos (tenant_id, meta_id, nome, tipo, ordem, inicio, alvo, atual, unidade, feito, lista_id)
+    SELECT $1::uuid, $12::uuid, $4::text, $5::text, $13::int, $6::numeric,
+        $7::numeric, $8::numeric, $9::text, $10::boolean,
+        $11::uuid
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $2::text, 'meta_alvo', $3::text, id, $14::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarMetaAlvoParams struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	Nome         string
+	Tipo         string
+	Inicio       pgtype.Numeric
+	Alvo         pgtype.Numeric
+	Atual        pgtype.Numeric
+	Unidade      pgtype.Text
+	Feito        pgtype.Bool
+	ListaID      pgtype.UUID
+	MetaID       pgtype.UUID
+	Ordem        int32
+	ImportacaoID pgtype.UUID
+}
+
+type ImportarMetaAlvoRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// O alvo atualizado troca a forma inteira (o tipo pode ter mudado no ClickUp); forma errada para o tipo falha no
+// metas_alvos_forma_check (23514).
+func (q *Queries) ImportarMetaAlvo(ctx context.Context, arg ImportarMetaAlvoParams) (ImportarMetaAlvoRow, error) {
+	row := q.db.QueryRow(ctx, importarMetaAlvo,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.Nome,
+		arg.Tipo,
+		arg.Inicio,
+		arg.Alvo,
+		arg.Atual,
+		arg.Unidade,
+		arg.Feito,
+		arg.ListaID,
+		arg.MetaID,
+		arg.Ordem,
+		arg.ImportacaoID,
+	)
+	var i ImportarMetaAlvoRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarMetaPasta = `-- name: ImportarMetaPasta :one
+
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'meta_pasta'
+      AND id_externo = $3::text
+), atualizado AS (
+    UPDATE metas_pastas SET nome = $4::text
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO metas_pastas (tenant_id, nome, ordem)
+    SELECT $1::uuid, $4::text, $5::int
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $2::text, 'meta_pasta', $3::text, id, $6::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarMetaPastaParams struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	Nome         string
+	Ordem        int32
+	ImportacaoID pgtype.UUID
+}
+
+type ImportarMetaPastaRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// Importação das metas do ClickUp (fase metas): upsert pelo mapa, como as Importar* da 055-K. Os donos entram pela
+// TrocarDonosMeta e as tarefas escolhidas pela TrocarTarefasDoAlvo.
+func (q *Queries) ImportarMetaPasta(ctx context.Context, arg ImportarMetaPastaParams) (ImportarMetaPastaRow, error) {
+	row := q.db.QueryRow(ctx, importarMetaPasta,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.Nome,
+		arg.Ordem,
+		arg.ImportacaoID,
+	)
+	var i ImportarMetaPastaRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarPasta = `-- name: ImportarPasta :one
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'pasta' AND id_externo = $3::text
+), atualizado AS (
+    UPDATE pastas SET nome = $4::text, cor = $5::text, status_proprios = $6::boolean,
+        atualizado_em = now()
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa)
+    RETURNING id
+), novo AS (
+    INSERT INTO pastas (tenant_id, espaco_id, nome, cor, status_proprios, ordem)
+    SELECT $1::uuid, $7::uuid, $4::text, $5::text, $6::boolean, $8::text
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $2::text, 'pasta', $3::text, id, $9::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarPastaParams struct {
+	TenantID       pgtype.UUID
+	Fonte          string
+	IDExterno      string
+	Nome           string
+	Cor            string
+	StatusProprios bool
+	EspacoID       pgtype.UUID
+	Ordem          string
+	ImportacaoID   pgtype.UUID
+}
+
+type ImportarPastaRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// Espaço de outro tenant falha na FK composta (23503).
+func (q *Queries) ImportarPasta(ctx context.Context, arg ImportarPastaParams) (ImportarPastaRow, error) {
+	row := q.db.QueryRow(ctx, importarPasta,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.Nome,
+		arg.Cor,
+		arg.StatusProprios,
+		arg.EspacoID,
+		arg.Ordem,
+		arg.ImportacaoID,
+	)
+	var i ImportarPastaRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarTag = `-- name: ImportarTag :one
+WITH existente AS (
+    SELECT id FROM tags_tarefa WHERE tenant_id = $1::uuid AND espaco_id = $2::uuid
+        AND lower(nome) = lower($3::text)
+), atualizado AS (
+    UPDATE tags_tarefa SET cor = $4::text WHERE tenant_id = $1::uuid AND id = (SELECT id FROM existente)
+    RETURNING id
+), novo AS (
+    INSERT INTO tags_tarefa (tenant_id, espaco_id, nome, cor)
+    SELECT $1::uuid, $2::uuid, $3::text, $4::text
+    WHERE NOT EXISTS (SELECT 1 FROM existente)
+      AND (SELECT count(*) FROM tags_tarefa WHERE tenant_id = $1::uuid
+          AND espaco_id = $2::uuid) < $5::int
+    ON CONFLICT DO NOTHING
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $6::text, 'tag', $7::text, id, $8::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarTagParams struct {
+	TenantID     pgtype.UUID
+	EspacoID     pgtype.UUID
+	Nome         string
+	Cor          string
+	Limite       int32
+	Fonte        string
+	IDExterno    string
+	ImportacaoID pgtype.UUID
+}
+
+type ImportarTagRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// A tag casa pelo nome no espaço (a que já existe é adotada). Sem linha: o espaço já tem @limite::int tags (relatório).
+func (q *Queries) ImportarTag(ctx context.Context, arg ImportarTagParams) (ImportarTagRow, error) {
+	row := q.db.QueryRow(ctx, importarTag,
+		arg.TenantID,
+		arg.EspacoID,
+		arg.Nome,
+		arg.Cor,
+		arg.Limite,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.ImportacaoID,
+	)
+	var i ImportarTagRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarTarefa = `-- name: ImportarTarefa :one
+WITH tarefa AS (
+    INSERT INTO tarefas (tenant_id, descricao, origem, chave_origem, motivo, criada_por, lista_id, status_id, status,
+                         concluida_em, prioridade, responsavel_id, inicio, prazo, prazo_com_hora, estimativa_min,
+                         pontos, tipo_id, tarefa_pai_id, descricao_rica, ordem)
+    VALUES ($1::uuid, $2::text, 'importacao', $3::text, $4::text,
+            $5::uuid, $6::uuid, $7::uuid, $8::text,
+            CASE WHEN $8::text = 'concluida' THEN coalesce($9::timestamptz, now()) END,
+            $10::text, $11::uuid, $12::timestamptz,
+            $13::timestamptz, coalesce($14::boolean, true),
+            $15::int, $16::int, $17::uuid,
+            $18::uuid, $19::jsonb, $20::text)
+    ON CONFLICT (tenant_id, origem, chave_origem) DO UPDATE SET
+        descricao      = excluded.descricao,
+        lista_id       = excluded.lista_id,
+        status_id      = excluded.status_id,
+        status         = excluded.status,
+        concluida_em   = CASE WHEN excluded.status = 'concluida'
+                              THEN coalesce(tarefas.concluida_em, excluded.concluida_em) END,
+        concluida_por  = CASE WHEN excluded.status = 'concluida' THEN tarefas.concluida_por END,
+        prioridade     = excluded.prioridade,
+        responsavel_id = excluded.responsavel_id,
+        inicio         = excluded.inicio,
+        prazo          = excluded.prazo,
+        prazo_com_hora = excluded.prazo_com_hora,
+        estimativa_min = excluded.estimativa_min,
+        pontos         = excluded.pontos,
+        tipo           = CASE WHEN excluded.tipo_id IS NOT NULL THEN 'tarefa' ELSE tarefas.tipo END,
+        tipo_id        = excluded.tipo_id,
+        tarefa_pai_id  = excluded.tarefa_pai_id,
+        descricao_rica = excluded.descricao_rica,
+        atualizada_em  = now()
+    RETURNING id, (xmax = 0) AS criado
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $21::text, 'tarefa', $3::text, id, $22::uuid FROM tarefa
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM tarefa
+`
+
+type ImportarTarefaParams struct {
+	TenantID      pgtype.UUID
+	Descricao     string
+	IDExterno     string
+	Motivo        string
+	CriadaPor     pgtype.UUID
+	ListaID       pgtype.UUID
+	StatusID      pgtype.UUID
+	Status        string
+	ConcluidaEm   pgtype.Timestamptz
+	Prioridade    string
+	ResponsavelID pgtype.UUID
+	Inicio        pgtype.Timestamptz
+	Prazo         pgtype.Timestamptz
+	PrazoComHora  pgtype.Bool
+	EstimativaMin pgtype.Int4
+	Pontos        pgtype.Int4
+	TipoID        pgtype.UUID
+	TarefaPaiID   pgtype.UUID
+	DescricaoRica []byte
+	Ordem         string
+	Fonte         string
+	ImportacaoID  pgtype.UUID
+}
+
+type ImportarTarefaRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// A tarefa importada tem origem importacao e chave_origem = id do ClickUp: o UNIQUE (tenant_id, origem, chave_origem)
+// da 0075 faz o upsert, e o mapa é gravado junto (as ligações e os comentários buscam por ele). @status é o valor da
+// 045 do grupo do status_id; concluída mantém o concluida_em que já tinha. A ordem só entra na criação.
+func (q *Queries) ImportarTarefa(ctx context.Context, arg ImportarTarefaParams) (ImportarTarefaRow, error) {
+	row := q.db.QueryRow(ctx, importarTarefa,
+		arg.TenantID,
+		arg.Descricao,
+		arg.IDExterno,
+		arg.Motivo,
+		arg.CriadaPor,
+		arg.ListaID,
+		arg.StatusID,
+		arg.Status,
+		arg.ConcluidaEm,
+		arg.Prioridade,
+		arg.ResponsavelID,
+		arg.Inicio,
+		arg.Prazo,
+		arg.PrazoComHora,
+		arg.EstimativaMin,
+		arg.Pontos,
+		arg.TipoID,
+		arg.TarefaPaiID,
+		arg.DescricaoRica,
+		arg.Ordem,
+		arg.Fonte,
+		arg.ImportacaoID,
+	)
+	var i ImportarTarefaRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarTempo = `-- name: ImportarTempo :one
+WITH mapa AS (
+    SELECT id_interno FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'tempo' AND id_externo = $3::text
+), atualizado AS (
+    UPDATE tempo_lancamentos SET inicio = $4::timestamptz, fim = $5::timestamptz,
+        duracao_seg = $6::int, faturavel = $7::boolean, notas = $8::text,
+        tags = $9::text[], atualizado_em = now()
+    WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa) AND fim IS NOT NULL
+    RETURNING id
+), novo AS (
+    INSERT INTO tempo_lancamentos (tenant_id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags,
+                                   origem)
+    SELECT $1::uuid, $10::uuid, $11::uuid, $4::timestamptz, $5::timestamptz,
+        $6::int, $7::boolean, $8::text, $9::text[], 'importacao'
+    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $2::text, 'tempo', $3::text, id, $12::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarTempoParams struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	Inicio       pgtype.Timestamptz
+	Fim          pgtype.Timestamptz
+	DuracaoSeg   int32
+	Faturavel    bool
+	Notas        pgtype.Text
+	Tags         []string
+	TarefaID     pgtype.UUID
+	UsuarioID    pgtype.UUID
+	ImportacaoID pgtype.UUID
+}
+
+type ImportarTempoRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// Upsert pelo mapa (tipo tempo), como as Importar* da 055-K; só lançamento parado (fim e duração vêm do ClickUp).
+// Tarefa ou pessoa de outro tenant falha na FK composta (23503); duração fora de 60 a 86400 falha no CHECK (23514).
+func (q *Queries) ImportarTempo(ctx context.Context, arg ImportarTempoParams) (ImportarTempoRow, error) {
+	row := q.db.QueryRow(ctx, importarTempo,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.Inicio,
+		arg.Fim,
+		arg.DuracaoSeg,
+		arg.Faturavel,
+		arg.Notas,
+		arg.Tags,
+		arg.TarefaID,
+		arg.UsuarioID,
+		arg.ImportacaoID,
+	)
+	var i ImportarTempoRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const importarTipoTarefa = `-- name: ImportarTipoTarefa :one
+WITH existente AS (
+    SELECT id FROM tipos_tarefa WHERE tenant_id = $1::uuid AND lower(nome) = lower($2::text)
+), atualizado AS (
+    UPDATE tipos_tarefa SET icone = $3::text WHERE tenant_id = $1::uuid
+        AND id = (SELECT id FROM existente)
+    RETURNING id
+), novo AS (
+    INSERT INTO tipos_tarefa (tenant_id, nome, icone)
+    SELECT $1::uuid, $2::text, $3::text
+    WHERE NOT EXISTS (SELECT 1 FROM existente)
+      AND (SELECT count(*) FROM tipos_tarefa WHERE tenant_id = $1::uuid) < $4::int
+    ON CONFLICT DO NOTHING
+    RETURNING id
+), linha AS (
+    SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
+), gravado AS (
+    INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+    SELECT $1::uuid, $5::text, 'tipo_tarefa', $6::text, id, $7::uuid FROM linha
+    ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+        SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
+)
+SELECT id, criado::boolean AS criado FROM linha
+`
+
+type ImportarTipoTarefaParams struct {
+	TenantID     pgtype.UUID
+	Nome         string
+	Icone        pgtype.Text
+	Limite       int32
+	Fonte        string
+	IDExterno    string
+	ImportacaoID pgtype.UUID
+}
+
+type ImportarTipoTarefaRow struct {
+	ID     pgtype.UUID
+	Criado bool
+}
+
+// O custom item casa pelo nome no tenant (o que já existe é adotado). Sem linha: já há @limite::int tipos (relatório).
+func (q *Queries) ImportarTipoTarefa(ctx context.Context, arg ImportarTipoTarefaParams) (ImportarTipoTarefaRow, error) {
+	row := q.db.QueryRow(ctx, importarTipoTarefa,
+		arg.TenantID,
+		arg.Nome,
+		arg.Icone,
+		arg.Limite,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.ImportacaoID,
+	)
+	var i ImportarTipoTarefaRow
+	err := row.Scan(&i.ID, &i.Criado)
+	return i, err
+}
+
+const iniciarCronometro = `-- name: IniciarCronometro :one
+INSERT INTO tempo_lancamentos (tenant_id, tarefa_id, usuario_id, inicio, faturavel, criado_por)
+VALUES ($1, $2, $3, now(), $4, $5)
+RETURNING tenant_id, id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags, origem, criado_por, chave_idempotencia, criado_em, atualizado_em
+`
+
+type IniciarCronometroParams struct {
+	TenantID  pgtype.UUID
+	TarefaID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	Faturavel bool
+	CriadoPor pgtype.UUID
+}
+
+// Chamar depois do PararCronometro, na mesma transação. Outro ativo da pessoa (corrida): 23505 em
+// uq_tempo_lancamentos_ativo. Tarefa ou pessoa de outro tenant falha na FK composta (23503).
+func (q *Queries) IniciarCronometro(ctx context.Context, arg IniciarCronometroParams) (TempoLancamento, error) {
+	row := q.db.QueryRow(ctx, iniciarCronometro,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.UsuarioID,
+		arg.Faturavel,
+		arg.CriadoPor,
+	)
+	var i TempoLancamento
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.TarefaID,
+		&i.UsuarioID,
+		&i.Inicio,
+		&i.Fim,
+		&i.DuracaoSeg,
+		&i.Faturavel,
+		&i.Notas,
+		&i.Tags,
+		&i.Origem,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const inserirHistorico = `-- name: InserirHistorico :execrows
+
+INSERT INTO tarefas_historico (tenant_id, tarefa_id, campo, antes, depois, autor_id, fonte)
+SELECT $1, $2, h.campo, h.antes, h.depois, $3, $4
+FROM (SELECT unnest($5::text[]) AS campo, unnest($6::jsonb[]) AS antes,
+             unnest($7::jsonb[]) AS depois) AS h
+`
+
+type InserirHistoricoParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+	AutorID  pgtype.UUID
+	Fonte    string
+	Campos   []string
+	Antes    [][]byte
+	Depois   [][]byte
+}
+
+// Histórico (item 17): uma linha por campo mudado, na transação da escrita. campo = nome do campo no contrato
+// (statusId, responsaveis, prazo, listaId…).
+// campos[i], antes[i] e depois[i] formam uma linha; todas com o mesmo autor, fonte e hora.
+func (q *Queries) InserirHistorico(ctx context.Context, arg InserirHistoricoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, inserirHistorico,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.AutorID,
+		arg.Fonte,
+		arg.Campos,
+		arg.Antes,
+		arg.Depois,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const itensDaTarefa = `-- name: ItensDaTarefa :many
+SELECT i.id, i.checklist_id, i.pai_id, i.texto, i.responsavel_id, u.nome AS responsavel_nome, i.feito_em, i.feito_por,
+       f.nome AS feito_por_nome, i.ordem
+FROM checklist_itens i
+JOIN checklists c ON c.tenant_id = i.tenant_id AND c.id = i.checklist_id
+LEFT JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.responsavel_id
+LEFT JOIN usuarios f ON f.tenant_id = i.tenant_id AND f.id = i.feito_por
+WHERE i.tenant_id = $1 AND c.tarefa_id = $2
+ORDER BY i.checklist_id, i.pai_id NULLS FIRST, i.ordem, i.id
+`
+
+type ItensDaTarefaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type ItensDaTarefaRow struct {
+	ID              pgtype.UUID
+	ChecklistID     pgtype.UUID
+	PaiID           pgtype.UUID
+	Texto           string
+	ResponsavelID   pgtype.UUID
+	ResponsavelNome pgtype.Text
+	FeitoEm         pgtype.Timestamptz
+	FeitoPor        pgtype.UUID
+	FeitoPorNome    pgtype.Text
+	Ordem           string
+}
+
+// Todos os itens dos checklists da tarefa: primeiro nível e, abaixo de cada um, os filhos (pai_id), na ordem.
+func (q *Queries) ItensDaTarefa(ctx context.Context, arg ItensDaTarefaParams) ([]ItensDaTarefaRow, error) {
+	rows, err := q.db.Query(ctx, itensDaTarefa, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ItensDaTarefaRow
+	for rows.Next() {
+		var i ItensDaTarefaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChecklistID,
+			&i.PaiID,
+			&i.Texto,
+			&i.ResponsavelID,
+			&i.ResponsavelNome,
+			&i.FeitoEm,
+			&i.FeitoPor,
+			&i.FeitoPorNome,
+			&i.Ordem,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const itensParaPurgar = `-- name: ItensParaPurgar :many
+
+SELECT e.tenant_id, 'espaco'::text AS tipo, e.id FROM espacos e WHERE e.apagado_em < $2::timestamptz
+UNION ALL
+SELECT p.tenant_id, 'pasta', p.id FROM pastas p WHERE p.apagado_em < $2::timestamptz
+UNION ALL
+SELECT l.tenant_id, 'lista', l.id FROM listas l WHERE l.apagado_em < $2::timestamptz
+UNION ALL
+SELECT c.tenant_id, 'campo', c.id FROM campos c WHERE c.apagado_em < $2::timestamptz
+LIMIT $1::int
+`
+
+type ItensParaPurgarParams struct {
+	Limite  int32
+	AntesDe pgtype.Timestamptz
+}
+
+type ItensParaPurgarRow struct {
+	TenantID pgtype.UUID
+	Tipo     string
+	ID       pgtype.UUID
+}
+
+// Job tarefa.purgar_lixeira (exceção ao filtro de tenant: varre todos os escritórios e devolve só ids). Na mesma
+// transação: ItensParaPurgar, PurgarTarefasDaLixeira e PurgarLixeira com os ids devolvidos. As duas de apagar conferem
+// de novo o apagado_em (o restaurado no meio do caminho fica); rodar de novo não acha mais nada.
+// Apagados antes de @antes_de (o Go passa agora − 30 dias), até @limite por rodada.
+func (q *Queries) ItensParaPurgar(ctx context.Context, arg ItensParaPurgarParams) ([]ItensParaPurgarRow, error) {
+	rows, err := q.db.Query(ctx, itensParaPurgar, arg.Limite, arg.AntesDe)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ItensParaPurgarRow
+	for rows.Next() {
+		var i ItensParaPurgarRow
+		if err := rows.Scan(&i.TenantID, &i.Tipo, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lancarTempo = `-- name: LancarTempo :one
+INSERT INTO tempo_lancamentos (tenant_id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags,
+                               criado_por, chave_idempotencia)
+VALUES ($1, $2, $3, $4, $5::timestamptz, $6::int, $7,
+        $8, $9::text[], $10, $11)
+ON CONFLICT (tenant_id, tarefa_id, chave_idempotencia) DO NOTHING
+RETURNING tenant_id, id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags, origem, criado_por, chave_idempotencia, criado_em, atualizado_em
+`
+
+type LancarTempoParams struct {
+	TenantID          pgtype.UUID
+	TarefaID          pgtype.UUID
+	UsuarioID         pgtype.UUID
+	Inicio            pgtype.Timestamptz
+	Fim               pgtype.Timestamptz
+	DuracaoSeg        int32
+	Faturavel         bool
+	Notas             pgtype.Text
+	Tags              []string
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+// Lançamento manual, já com fim e duração (o Go interpreta o texto). Sem linha: a Idempotency-Key já lançou nesta
+// tarefa (TempoPorChave o devolve).
+func (q *Queries) LancarTempo(ctx context.Context, arg LancarTempoParams) (TempoLancamento, error) {
+	row := q.db.QueryRow(ctx, lancarTempo,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.UsuarioID,
+		arg.Inicio,
+		arg.Fim,
+		arg.DuracaoSeg,
+		arg.Faturavel,
+		arg.Notas,
+		arg.Tags,
+		arg.CriadoPor,
+		arg.ChaveIdempotencia,
+	)
+	var i TempoLancamento
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.TarefaID,
+		&i.UsuarioID,
+		&i.Inicio,
+		&i.Fim,
+		&i.DuracaoSeg,
+		&i.Faturavel,
+		&i.Notas,
+		&i.Tags,
+		&i.Origem,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const lerResumoPainel = `-- name: LerResumoPainel :one
+
+SELECT r.texto, r.gerado_em, r.gerado_por, (r.gerado_em + interval '5 minutes')::timestamptz AS liberado_em
+FROM paineis_resumos r
+JOIN visualizacoes v ON v.tenant_id = r.tenant_id AND v.id = r.visualizacao_id
+WHERE r.tenant_id = $1 AND r.visualizacao_id = $2
+  AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = $3)
+`
+
+type LerResumoPainelParams struct {
+	TenantID       pgtype.UUID
+	VisualizacaoID pgtype.UUID
+	UsuarioID      pgtype.UUID
+}
+
+type LerResumoPainelRow struct {
+	Texto      string
+	GeradoEm   pgtype.Timestamptz
+	GeradoPor  pgtype.UUID
+	LiberadoEm pgtype.Timestamptz
+}
+
+// Spec 055-I (painéis): o resumo de IA do painel é cache, um por painel; gerar de novo substitui. As duas filtram
+// tenant_id e só valem para painel que a pessoa vê (privada de outra pessoa não volta). O limite de 1 a cada 5 min
+// fica no banco, na GravarResumoPainel (upsert condicional, sem consulta-e-depois-grava); a LerResumoPainel só
+// adianta o 429 antes de chamar a IA e diz quando libera.
+// Sem linha: o painel não tem resumo (204), não existe, é de outro tenant ou é privado de outra pessoa (o back sabe
+// qual pela BuscarVisualizacao). liberado_em: a partir de quando dá para gerar de novo.
+func (q *Queries) LerResumoPainel(ctx context.Context, arg LerResumoPainelParams) (LerResumoPainelRow, error) {
+	row := q.db.QueryRow(ctx, lerResumoPainel, arg.TenantID, arg.VisualizacaoID, arg.UsuarioID)
+	var i LerResumoPainelRow
+	err := row.Scan(
+		&i.Texto,
+		&i.GeradoEm,
+		&i.GeradoPor,
+		&i.LiberadoEm,
+	)
+	return i, err
+}
+
+const ligarAnexosAoComentario = `-- name: LigarAnexosAoComentario :execrows
+UPDATE tarefas_anexos SET comentario_id = $1
+WHERE tenant_id = $2 AND tarefa_id = $3 AND id = ANY($4::uuid[]) AND comentario_id IS NULL
+`
+
+type LigarAnexosAoComentarioParams struct {
+	ComentarioID pgtype.UUID
+	TenantID     pgtype.UUID
+	TarefaID     pgtype.UUID
+	AnexoIds     []pgtype.UUID
+}
+
+// anexoIds[] do POST de comentário: só anexos da tarefa ainda soltos.
+func (q *Queries) LigarAnexosAoComentario(ctx context.Context, arg LigarAnexosAoComentarioParams) (int64, error) {
+	result, err := q.db.Exec(ctx, ligarAnexosAoComentario,
+		arg.ComentarioID,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.AnexoIds,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const limparAcrescimosHerdadosDaImportacao = `-- name: LimparAcrescimosHerdadosDaImportacao :execrows
+DELETE FROM campos_listas cl
+USING campos c, listas l, importacoes_mapa m
+WHERE cl.tenant_id = $1
+  AND c.tenant_id = cl.tenant_id AND c.id = cl.campo_id
+  AND l.tenant_id = cl.tenant_id AND l.id = cl.lista_id AND c.espaco_id = l.espaco_id
+  AND m.tenant_id = cl.tenant_id AND m.fonte = $2::text AND m.tipo = 'campo' AND m.id_interno = c.id
+`
+
+type LimparAcrescimosHerdadosDaImportacaoParams struct {
+	TenantID pgtype.UUID
+	Fonte    string
+}
+
+// No fim da fase campos: tira o acréscimo (campos_listas) do campo importado que ficou no espaço da lista, porque a
+// lista já o herda do espaço.
+func (q *Queries) LimparAcrescimosHerdadosDaImportacao(ctx context.Context, arg LimparAcrescimosHerdadosDaImportacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, limparAcrescimosHerdadosDaImportacao, arg.TenantID, arg.Fonte)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const limparOpcoesRemovidas = `-- name: LimparOpcoesRemovidas :many
+WITH alvo AS (
+    SELECT v.tarefa_id, v.valor AS antes,
+           nullif(CASE WHEN jsonb_typeof(v.valor) = 'array' THEN v.valor - $1::text[] END, '[]'::jsonb)::jsonb AS depois
+    FROM tarefas_campos_valores v
+    WHERE v.tenant_id = $2 AND v.campo_id = $3 AND v.valor ?| $1::text[]
+    FOR UPDATE
+), apagados AS (
+    DELETE FROM tarefas_campos_valores v USING alvo a
+    WHERE v.tenant_id = $2 AND v.campo_id = $3 AND v.tarefa_id = a.tarefa_id AND a.depois IS NULL
+), mudados AS (
+    UPDATE tarefas_campos_valores v SET valor = a.depois, atualizado_por = $4, atualizado_em = now()
+    FROM alvo a
+    WHERE v.tenant_id = $2 AND v.campo_id = $3 AND v.tarefa_id = a.tarefa_id AND a.depois IS NOT NULL
+), historico AS (
+    INSERT INTO tarefas_historico (tenant_id, tarefa_id, campo, antes, depois, autor_id, fonte)
+    SELECT $2, a.tarefa_id, 'campo:' || $3::uuid::text, a.antes, a.depois, $4, $5
+    FROM alvo a
+)
+SELECT a.tarefa_id, a.antes, a.depois FROM alvo a ORDER BY a.tarefa_id
+`
+
+type LimparOpcoesRemovidasParams struct {
+	Opcoes   []string
+	TenantID pgtype.UUID
+	CampoID  pgtype.UUID
+	AutorID  pgtype.UUID
+	Fonte    string
+}
+
+type LimparOpcoesRemovidasRow struct {
+	TarefaID pgtype.UUID
+	Antes    []byte
+	Depois   []byte
+}
+
+// Opções apagadas de lista_suspensa (valor = id da opção) ou etiquetas (valor = ids): a etiqueta removida sai do
+// array, e o valor que fica vazio (ou a lista suspensa com a opção) é apagado. Uma linha no histórico por tarefa
+// (campo "campo:<id>"), na mesma transação; devolve as tarefas afetadas para o evento.
+func (q *Queries) LimparOpcoesRemovidas(ctx context.Context, arg LimparOpcoesRemovidasParams) ([]LimparOpcoesRemovidasRow, error) {
+	rows, err := q.db.Query(ctx, limparOpcoesRemovidas,
+		arg.Opcoes,
+		arg.TenantID,
+		arg.CampoID,
+		arg.AutorID,
+		arg.Fonte,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LimparOpcoesRemovidasRow
+	for rows.Next() {
+		var i LimparOpcoesRemovidasRow
+		if err := rows.Scan(&i.TarefaID, &i.Antes, &i.Depois); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1225,38 +8232,126 @@ func (q *Queries) ListaPorChave(ctx context.Context, arg ListaPorChaveParams) (L
 	return i, err
 }
 
+const listarCampos = `-- name: ListarCampos :many
+SELECT c.id, c.nome, c.tipo, c.config, c.descricao, c.obrigatorio, c.espaco_id, c.pasta_id, c.lista_id,
+       coalesce(e.nome, p.nome, l.nome, '')::text AS dono_nome, c.ordem, c.apagado_em, c.criado_em, c.atualizado_em,
+       (SELECT count(*) FROM campos_listas cl WHERE cl.tenant_id = c.tenant_id AND cl.campo_id = c.id) AS listas,
+       (SELECT count(*) FROM tarefas_campos_valores v WHERE v.tenant_id = c.tenant_id AND v.campo_id = c.id) AS valores
+FROM campos c
+LEFT JOIN espacos e ON e.tenant_id = c.tenant_id AND e.id = c.espaco_id
+LEFT JOIN pastas p ON p.tenant_id = c.tenant_id AND p.id = c.pasta_id
+LEFT JOIN listas l ON l.tenant_id = c.tenant_id AND l.id = c.lista_id
+WHERE c.tenant_id = $1 AND (c.apagado_em IS NOT NULL) = $2::boolean
+  AND ($2::boolean OR (e.apagado_em IS NULL AND p.apagado_em IS NULL AND l.apagado_em IS NULL
+                              AND e.arquivado_em IS NULL AND p.arquivado_em IS NULL AND l.arquivado_em IS NULL))
+ORDER BY lower(c.nome), c.id
+LIMIT 1000
+`
+
+type ListarCamposParams struct {
+	TenantID pgtype.UUID
+	Apagados bool
+}
+
+type ListarCamposRow struct {
+	ID           pgtype.UUID
+	Nome         string
+	Tipo         string
+	Config       []byte
+	Descricao    pgtype.Text
+	Obrigatorio  bool
+	EspacoID     pgtype.UUID
+	PastaID      pgtype.UUID
+	ListaID      pgtype.UUID
+	DonoNome     string
+	Ordem        pgtype.Text
+	ApagadoEm    pgtype.Timestamptz
+	CriadoEm     pgtype.Timestamptz
+	AtualizadoEm pgtype.Timestamptz
+	Listas       int64
+	Valores      int64
+}
+
+// O gerenciador central: os fora da lixeira (apagados = false) ou os da lixeira (true), com onde cada um é usado: o
+// dono (os três nulos = escritório; dono_nome vazio), as listas a que foi acrescentado e as tarefas com valor. Fora da
+// lixeira, sem os de nó apagado ou arquivado (055-A2).
+func (q *Queries) ListarCampos(ctx context.Context, arg ListarCamposParams) ([]ListarCamposRow, error) {
+	rows, err := q.db.Query(ctx, listarCampos, arg.TenantID, arg.Apagados)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarCamposRow
+	for rows.Next() {
+		var i ListarCamposRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Tipo,
+			&i.Config,
+			&i.Descricao,
+			&i.Obrigatorio,
+			&i.EspacoID,
+			&i.PastaID,
+			&i.ListaID,
+			&i.DonoNome,
+			&i.Ordem,
+			&i.ApagadoEm,
+			&i.CriadoEm,
+			&i.AtualizadoEm,
+			&i.Listas,
+			&i.Valores,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarEspacosVisiveis = `-- name: ListarEspacosVisiveis :many
-SELECT e.id, e.nome, e.cor, e.icone, e.privado, e.padrao, e.ordem,
+SELECT e.id, e.nome, e.cor, e.icone, e.privado, e.padrao, e.ordem, e.arquivado_em,
        coalesce((SELECT array_agg(m.usuario_id ORDER BY m.usuario_id) FROM espacos_membros m
                  WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id), '{}')::uuid[] AS membros
 FROM espacos e
-WHERE e.tenant_id = $1
-  AND (NOT e.privado OR $2::boolean
+WHERE e.tenant_id = $1 AND e.apagado_em IS NULL AND (e.arquivado_em IS NULL OR $2::boolean)
+  AND (NOT e.privado OR $3::boolean
        OR EXISTS (SELECT 1 FROM espacos_membros m
-                  WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $3))
+                  WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $4))
 ORDER BY e.ordem, e.id
 `
 
 type ListarEspacosVisiveisParams struct {
-	TenantID  pgtype.UUID
-	VeTodos   bool
-	UsuarioID pgtype.UUID
+	TenantID          pgtype.UUID
+	IncluirArquivados bool
+	VeTodos           bool
+	UsuarioID         pgtype.UUID
 }
 
 type ListarEspacosVisiveisRow struct {
-	ID      pgtype.UUID
-	Nome    string
-	Cor     string
-	Icone   pgtype.Text
-	Privado bool
-	Padrao  bool
-	Ordem   string
-	Membros []pgtype.UUID
+	ID          pgtype.UUID
+	Nome        string
+	Cor         string
+	Icone       pgtype.Text
+	Privado     bool
+	Padrao      bool
+	Ordem       string
+	ArquivadoEm pgtype.Timestamptz
+	Membros     []pgtype.UUID
 }
 
-// Espaço privado só para membros ou quem vê todos (admin e gestor, decidido no Go).
+// Espaço privado só para membros ou quem vê todos (admin e gestor, decidido no Go). O da lixeira nunca vem; o
+// arquivado só com incluir_arquivados (spec 055-A2).
 func (q *Queries) ListarEspacosVisiveis(ctx context.Context, arg ListarEspacosVisiveisParams) ([]ListarEspacosVisiveisRow, error) {
-	rows, err := q.db.Query(ctx, listarEspacosVisiveis, arg.TenantID, arg.VeTodos, arg.UsuarioID)
+	rows, err := q.db.Query(ctx, listarEspacosVisiveis,
+		arg.TenantID,
+		arg.IncluirArquivados,
+		arg.VeTodos,
+		arg.UsuarioID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1272,7 +8367,168 @@ func (q *Queries) ListarEspacosVisiveis(ctx context.Context, arg ListarEspacosVi
 			&i.Privado,
 			&i.Padrao,
 			&i.Ordem,
+			&i.ArquivadoEm,
 			&i.Membros,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarEstimativas = `-- name: ListarEstimativas :many
+SELECT usuario_id, minutos FROM tarefas_estimativas
+WHERE tenant_id = $1 AND tarefa_id = $2
+ORDER BY usuario_id
+`
+
+type ListarEstimativasParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type ListarEstimativasRow struct {
+	UsuarioID pgtype.UUID
+	Minutos   int32
+}
+
+func (q *Queries) ListarEstimativas(ctx context.Context, arg ListarEstimativasParams) ([]ListarEstimativasRow, error) {
+	rows, err := q.db.Query(ctx, listarEstimativas, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarEstimativasRow
+	for rows.Next() {
+		var i ListarEstimativasRow
+		if err := rows.Scan(&i.UsuarioID, &i.Minutos); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarFormularios = `-- name: ListarFormularios :many
+SELECT f.tenant_id, f.id, f.lista_id, f.nome, f.descricao, f.perguntas, f.config, f.token, f.publicado_em, f.criado_por, f.chave_idempotencia, f.criado_em, f.atualizado_em, f.apagado_em, coalesce(u.nome, '')::text AS criado_por_nome
+FROM formularios f
+LEFT JOIN usuarios u ON u.tenant_id = f.tenant_id AND u.id = f.criado_por
+WHERE f.tenant_id = $1 AND f.lista_id = $2 AND f.apagado_em IS NULL
+ORDER BY f.criado_em, f.id
+LIMIT 200
+`
+
+type ListarFormulariosParams struct {
+	TenantID pgtype.UUID
+	ListaID  pgtype.UUID
+}
+
+type ListarFormulariosRow struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	ListaID           pgtype.UUID
+	Nome              string
+	Descricao         string
+	Perguntas         []byte
+	Config            []byte
+	Token             string
+	PublicadoEm       pgtype.Timestamptz
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+	ApagadoEm         pgtype.Timestamptz
+	CriadoPorNome     string
+}
+
+// Os da lista, mais antigo primeiro, até 200, com o nome de quem criou.
+func (q *Queries) ListarFormularios(ctx context.Context, arg ListarFormulariosParams) ([]ListarFormulariosRow, error) {
+	rows, err := q.db.Query(ctx, listarFormularios, arg.TenantID, arg.ListaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarFormulariosRow
+	for rows.Next() {
+		var i ListarFormulariosRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.ListaID,
+			&i.Nome,
+			&i.Descricao,
+			&i.Perguntas,
+			&i.Config,
+			&i.Token,
+			&i.PublicadoEm,
+			&i.CriadoPor,
+			&i.ChaveIdempotencia,
+			&i.CriadoEm,
+			&i.AtualizadoEm,
+			&i.ApagadoEm,
+			&i.CriadoPorNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarImportacoes = `-- name: ListarImportacoes :many
+SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
+       progresso, iniciada_em, concluida_em, criada_em
+FROM importacoes WHERE tenant_id = $1
+ORDER BY criada_em DESC, id DESC
+LIMIT 50
+`
+
+type ListarImportacoesRow struct {
+	ID            pgtype.UUID
+	Fonte         string
+	WorkspaceID   string
+	WorkspaceNome string
+	TemToken      bool
+	Estado        string
+	Motivo        pgtype.Text
+	Progresso     []byte
+	IniciadaEm    pgtype.Timestamptz
+	ConcluidaEm   pgtype.Timestamptz
+	CriadaEm      pgtype.Timestamptz
+}
+
+// As do tenant, mais nova primeiro; sem token nem relatório (o relatório vem na BuscarImportacao).
+func (q *Queries) ListarImportacoes(ctx context.Context, tenantID pgtype.UUID) ([]ListarImportacoesRow, error) {
+	rows, err := q.db.Query(ctx, listarImportacoes, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarImportacoesRow
+	for rows.Next() {
+		var i ListarImportacoesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Fonte,
+			&i.WorkspaceID,
+			&i.WorkspaceNome,
+			&i.TemToken,
+			&i.Estado,
+			&i.Motivo,
+			&i.Progresso,
+			&i.IniciadaEm,
+			&i.ConcluidaEm,
+			&i.CriadaEm,
 		); err != nil {
 			return nil, err
 		}
@@ -1286,18 +8542,21 @@ func (q *Queries) ListarEspacosVisiveis(ctx context.Context, arg ListarEspacosVi
 
 const listarListasDosEspacos = `-- name: ListarListasDosEspacos :many
 SELECT l.id, l.espaco_id, l.pasta_id, l.nome, l.cor, l.ordem, l.status_proprios, l.entrada,
-       coalesce(a.abertas, 0)::bigint AS abertas
+       coalesce(a.abertas, 0)::bigint AS abertas, l.sprint_numero, l.sprint_inicio, l.sprint_fim, l.sprint_estado,
+       l.arquivado_em
 FROM listas l
 LEFT JOIN (SELECT t.lista_id, count(*) AS abertas FROM tarefas t
            WHERE t.tenant_id = $1 AND t.status <> 'concluida' AND t.lista_id IS NOT NULL
            GROUP BY t.lista_id) a ON a.lista_id = l.id
-WHERE l.tenant_id = $1 AND l.espaco_id = ANY($2::uuid[])
+WHERE l.tenant_id = $1 AND l.espaco_id = ANY($2::uuid[]) AND l.apagado_em IS NULL
+  AND (l.arquivado_em IS NULL OR $3::boolean)
 ORDER BY l.espaco_id, l.pasta_id NULLS FIRST, l.ordem, l.id
 `
 
 type ListarListasDosEspacosParams struct {
-	TenantID  pgtype.UUID
-	EspacoIds []pgtype.UUID
+	TenantID          pgtype.UUID
+	EspacoIds         []pgtype.UUID
+	IncluirArquivados bool
 }
 
 type ListarListasDosEspacosRow struct {
@@ -1310,11 +8569,17 @@ type ListarListasDosEspacosRow struct {
 	StatusProprios bool
 	Entrada        bool
 	Abertas        int64
+	SprintNumero   pgtype.Int4
+	SprintInicio   pgtype.Date
+	SprintFim      pgtype.Date
+	SprintEstado   pgtype.Text
+	ArquivadoEm    pgtype.Timestamptz
 }
 
-// abertas: tarefas não concluídas da lista.
+// abertas: tarefas não concluídas da lista. Sem as da lixeira; as arquivadas só com incluir_arquivados (055-A2); a
+// lista de pasta que ficou de fora o Go não encaixa.
 func (q *Queries) ListarListasDosEspacos(ctx context.Context, arg ListarListasDosEspacosParams) ([]ListarListasDosEspacosRow, error) {
-	rows, err := q.db.Query(ctx, listarListasDosEspacos, arg.TenantID, arg.EspacoIds)
+	rows, err := q.db.Query(ctx, listarListasDosEspacos, arg.TenantID, arg.EspacoIds, arg.IncluirArquivados)
 	if err != nil {
 		return nil, err
 	}
@@ -1332,6 +8597,240 @@ func (q *Queries) ListarListasDosEspacos(ctx context.Context, arg ListarListasDo
 			&i.StatusProprios,
 			&i.Entrada,
 			&i.Abertas,
+			&i.SprintNumero,
+			&i.SprintInicio,
+			&i.SprintFim,
+			&i.SprintEstado,
+			&i.ArquivadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarLixeira = `-- name: ListarLixeira :many
+SELECT x.tipo, x.id, x.nome, x.apagado_em FROM (
+    SELECT 'espaco'::text AS tipo, e.id, e.nome, e.apagado_em
+    FROM espacos e
+    WHERE e.tenant_id = $1 AND e.apagado_em >= $2
+    UNION ALL
+    SELECT 'pasta', p.id, p.nome, p.apagado_em
+    FROM pastas p
+    JOIN espacos e ON e.tenant_id = p.tenant_id AND e.id = p.espaco_id
+    WHERE p.tenant_id = $1 AND p.apagado_em >= $2 AND e.apagado_em IS NULL
+    UNION ALL
+    SELECT 'lista', l.id, l.nome, l.apagado_em
+    FROM listas l
+    JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+    LEFT JOIN pastas p ON p.tenant_id = l.tenant_id AND p.id = l.pasta_id
+    WHERE l.tenant_id = $1 AND l.apagado_em >= $2 AND e.apagado_em IS NULL AND p.apagado_em IS NULL
+    UNION ALL
+    SELECT 'campo', c.id, c.nome, c.apagado_em
+    FROM campos c
+    LEFT JOIN espacos e ON e.tenant_id = c.tenant_id AND e.id = c.espaco_id
+    LEFT JOIN pastas p ON p.tenant_id = c.tenant_id AND p.id = c.pasta_id
+    LEFT JOIN listas l ON l.tenant_id = c.tenant_id AND l.id = c.lista_id
+    WHERE c.tenant_id = $1 AND c.apagado_em >= $2
+      AND e.apagado_em IS NULL AND p.apagado_em IS NULL AND l.apagado_em IS NULL
+) AS x
+ORDER BY x.apagado_em DESC, x.id
+LIMIT 1000
+`
+
+type ListarLixeiraParams struct {
+	TenantID pgtype.UUID
+	Desde    pgtype.Timestamptz
+}
+
+type ListarLixeiraRow struct {
+	Tipo      string
+	ID        pgtype.UUID
+	Nome      string
+	ApagadoEm pgtype.Timestamptz
+}
+
+// Espaços, pastas, listas e campos apagados desde @desde (o Go passa agora − 30 dias). Só o que se restaura sozinho:
+// o que está dentro de um nó também na lixeira volta com ele e não aparece à parte.
+func (q *Queries) ListarLixeira(ctx context.Context, arg ListarLixeiraParams) ([]ListarLixeiraRow, error) {
+	rows, err := q.db.Query(ctx, listarLixeira, arg.TenantID, arg.Desde)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarLixeiraRow
+	for rows.Next() {
+		var i ListarLixeiraRow
+		if err := rows.Scan(
+			&i.Tipo,
+			&i.ID,
+			&i.Nome,
+			&i.ApagadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarMetas = `-- name: ListarMetas :many
+SELECT m.tenant_id, m.id, m.numero, m.pasta_id, m.nome, m.descricao, m.cor, m.prazo, m.privada, m.criado_por, m.chave_idempotencia, m.criado_em, m.atualizado_em, m.arquivada_em,
+       (m.criado_por = $1::uuid
+        OR EXISTS (SELECT 1 FROM metas_donos d
+                   WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))::boolean
+           AS do_usuario
+FROM metas m
+WHERE m.tenant_id = $2
+  AND ($3::uuid IS NULL OR m.pasta_id = $3)
+  AND (NOT $4::boolean OR m.pasta_id IS NULL)
+  AND ($5::boolean IS NULL OR (m.arquivada_em IS NOT NULL) = $5)
+  AND (NOT m.privada OR $6::boolean OR m.criado_por = $1::uuid
+       OR EXISTS (SELECT 1 FROM metas_donos d
+                  WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))
+ORDER BY m.numero DESC
+LIMIT $7
+`
+
+type ListarMetasParams struct {
+	UsuarioID       pgtype.UUID
+	TenantID        pgtype.UUID
+	PastaID         pgtype.UUID
+	SemPasta        bool
+	Arquivadas      pgtype.Bool
+	VeMetasPrivadas bool
+	Limite          int32
+}
+
+type ListarMetasRow struct {
+	Meta      Meta
+	DoUsuario bool
+}
+
+// Filtro por pasta (nula = todas; sem_pasta = só as sem pasta) e por arquivada (nulo = todas; true só as arquivadas;
+// false só as ativas). Os alvos vêm da AlvosDasMetas e os donos da DonosDasMetas, com os ids desta página.
+func (q *Queries) ListarMetas(ctx context.Context, arg ListarMetasParams) ([]ListarMetasRow, error) {
+	rows, err := q.db.Query(ctx, listarMetas,
+		arg.UsuarioID,
+		arg.TenantID,
+		arg.PastaID,
+		arg.SemPasta,
+		arg.Arquivadas,
+		arg.VeMetasPrivadas,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarMetasRow
+	for rows.Next() {
+		var i ListarMetasRow
+		if err := rows.Scan(
+			&i.Meta.TenantID,
+			&i.Meta.ID,
+			&i.Meta.Numero,
+			&i.Meta.PastaID,
+			&i.Meta.Nome,
+			&i.Meta.Descricao,
+			&i.Meta.Cor,
+			&i.Meta.Prazo,
+			&i.Meta.Privada,
+			&i.Meta.CriadoPor,
+			&i.Meta.ChaveIdempotencia,
+			&i.Meta.CriadoEm,
+			&i.Meta.AtualizadoEm,
+			&i.Meta.ArquivadaEm,
+			&i.DoUsuario,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarMetasPastas = `-- name: ListarMetasPastas :many
+SELECT tenant_id, id, nome, ordem, chave_idempotencia, criado_em FROM metas_pastas WHERE tenant_id = $1 ORDER BY ordem, criado_em, id LIMIT $2
+`
+
+type ListarMetasPastasParams struct {
+	TenantID pgtype.UUID
+	Limite   int32
+}
+
+func (q *Queries) ListarMetasPastas(ctx context.Context, arg ListarMetasPastasParams) ([]MetasPasta, error) {
+	rows, err := q.db.Query(ctx, listarMetasPastas, arg.TenantID, arg.Limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MetasPasta
+	for rows.Next() {
+		var i MetasPasta
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Nome,
+			&i.Ordem,
+			&i.ChaveIdempotencia,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarModelosEstrutura = `-- name: ListarModelosEstrutura :many
+SELECT id, nome, tipo, criado_em
+FROM modelos_estrutura
+WHERE tenant_id = $1 AND ($2::text IS NULL OR tipo = $2)
+ORDER BY lower(nome), id
+LIMIT 500
+`
+
+type ListarModelosEstruturaParams struct {
+	TenantID pgtype.UUID
+	Tipo     pgtype.Text
+}
+
+type ListarModelosEstruturaRow struct {
+	ID       pgtype.UUID
+	Nome     string
+	Tipo     string
+	CriadoEm pgtype.Timestamptz
+}
+
+// tipo nulo = todos.
+func (q *Queries) ListarModelosEstrutura(ctx context.Context, arg ListarModelosEstruturaParams) ([]ListarModelosEstruturaRow, error) {
+	rows, err := q.db.Query(ctx, listarModelosEstrutura, arg.TenantID, arg.Tipo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarModelosEstruturaRow
+	for rows.Next() {
+		var i ListarModelosEstruturaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Tipo,
+			&i.CriadoEm,
 		); err != nil {
 			return nil, err
 		}
@@ -1344,7 +8843,8 @@ func (q *Queries) ListarListasDosEspacos(ctx context.Context, arg ListarListasDo
 }
 
 const listarModelosStatus = `-- name: ListarModelosStatus :many
-SELECT m.id AS modelo_id, m.nome AS modelo_nome, m.de_fabrica, s.id, s.nome, s.cor, s.grupo, s.ordem
+SELECT m.id AS modelo_id, m.nome AS modelo_nome, m.de_fabrica, s.id, s.nome, s.cor, s.grupo, s.ordem,
+       s.limite_andamento
 FROM modelos_status m
 JOIN status_tarefa s ON s.tenant_id = m.tenant_id AND s.modelo_id = m.id
 WHERE m.tenant_id = $1
@@ -1352,14 +8852,15 @@ ORDER BY m.de_fabrica DESC, m.nome, s.ordem, s.id
 `
 
 type ListarModelosStatusRow struct {
-	ModeloID   pgtype.UUID
-	ModeloNome string
-	DeFabrica  bool
-	ID         pgtype.UUID
-	Nome       string
-	Cor        string
-	Grupo      string
-	Ordem      int32
+	ModeloID        pgtype.UUID
+	ModeloNome      string
+	DeFabrica       bool
+	ID              pgtype.UUID
+	Nome            string
+	Cor             string
+	Grupo           string
+	Ordem           int32
+	LimiteAndamento pgtype.Int4
 }
 
 // Uma linha por status de cada template.
@@ -1381,6 +8882,7 @@ func (q *Queries) ListarModelosStatus(ctx context.Context, tenantID pgtype.UUID)
 			&i.Cor,
 			&i.Grupo,
 			&i.Ordem,
+			&i.LimiteAndamento,
 		); err != nil {
 			return nil, err
 		}
@@ -1393,11 +8895,12 @@ func (q *Queries) ListarModelosStatus(ctx context.Context, tenantID pgtype.UUID)
 }
 
 const listarObservacoes = `-- name: ListarObservacoes :many
-SELECT o.id, o.texto, o.autor_id, a.nome AS autor_nome, o.criada_em
-FROM tarefas_observacoes o
+
+SELECT o.id, o.texto, o.autor_id, a.nome AS autor_nome, o.criado_em AS criada_em
+FROM tarefas_comentarios o
 LEFT JOIN usuarios a ON a.tenant_id = o.tenant_id AND a.id = o.autor_id
 WHERE o.tenant_id = $1 AND o.tarefa_id = $2
-ORDER BY o.criada_em, o.id
+ORDER BY o.criado_em, o.id
 LIMIT 100
 `
 
@@ -1414,6 +8917,7 @@ type ListarObservacoesRow struct {
 	CriadaEm  pgtype.Timestamptz
 }
 
+// Spec 055-B: as observações da 045 leem e gravam os comentários (tarefas_observacoes fica parada).
 func (q *Queries) ListarObservacoes(ctx context.Context, arg ListarObservacoesParams) ([]ListarObservacoesRow, error) {
 	rows, err := q.db.Query(ctx, listarObservacoes, arg.TenantID, arg.TarefaID)
 	if err != nil {
@@ -1441,15 +8945,17 @@ func (q *Queries) ListarObservacoes(ctx context.Context, arg ListarObservacoesPa
 }
 
 const listarPastasDosEspacos = `-- name: ListarPastasDosEspacos :many
-SELECT id, espaco_id, nome, cor, ordem, status_proprios
+SELECT id, espaco_id, nome, cor, ordem, status_proprios, arquivado_em
 FROM pastas
-WHERE tenant_id = $1 AND espaco_id = ANY($2::uuid[])
+WHERE tenant_id = $1 AND espaco_id = ANY($2::uuid[]) AND apagado_em IS NULL
+  AND (arquivado_em IS NULL OR $3::boolean)
 ORDER BY espaco_id, ordem, id
 `
 
 type ListarPastasDosEspacosParams struct {
-	TenantID  pgtype.UUID
-	EspacoIds []pgtype.UUID
+	TenantID          pgtype.UUID
+	EspacoIds         []pgtype.UUID
+	IncluirArquivados bool
 }
 
 type ListarPastasDosEspacosRow struct {
@@ -1459,10 +8965,12 @@ type ListarPastasDosEspacosRow struct {
 	Cor            string
 	Ordem          string
 	StatusProprios bool
+	ArquivadoEm    pgtype.Timestamptz
 }
 
+// Sem as da lixeira; as arquivadas só com incluir_arquivados (spec 055-A2).
 func (q *Queries) ListarPastasDosEspacos(ctx context.Context, arg ListarPastasDosEspacosParams) ([]ListarPastasDosEspacosRow, error) {
-	rows, err := q.db.Query(ctx, listarPastasDosEspacos, arg.TenantID, arg.EspacoIds)
+	rows, err := q.db.Query(ctx, listarPastasDosEspacos, arg.TenantID, arg.EspacoIds, arg.IncluirArquivados)
 	if err != nil {
 		return nil, err
 	}
@@ -1477,6 +8985,7 @@ func (q *Queries) ListarPastasDosEspacos(ctx context.Context, arg ListarPastasDo
 			&i.Cor,
 			&i.Ordem,
 			&i.StatusProprios,
+			&i.ArquivadoEm,
 		); err != nil {
 			return nil, err
 		}
@@ -1488,8 +8997,110 @@ func (q *Queries) ListarPastasDosEspacos(ctx context.Context, arg ListarPastasDo
 	return items, nil
 }
 
+const listarSprintsDaPasta = `-- name: ListarSprintsDaPasta :many
+SELECT l.id, l.nome, l.sprint_numero::int AS numero, l.sprint_inicio::date AS inicio, l.sprint_fim::date AS fim,
+       l.sprint_estado::text AS estado, l.previsao_travada, l.previsao_travada_em,
+       coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END), 0)::bigint AS total,
+       coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END)
+                FILTER (WHERE t.status = 'concluida'), 0)::bigint AS concluido
+FROM listas l
+JOIN sprints_config c ON c.tenant_id = l.tenant_id AND c.pasta_id = l.pasta_id
+LEFT JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.lista_id = l.id AND t.arquivada_em IS NULL
+WHERE l.tenant_id = $1 AND l.pasta_id = $2 AND l.sprint_numero IS NOT NULL
+GROUP BY l.id, l.nome, l.sprint_numero, l.sprint_inicio, l.sprint_fim, l.sprint_estado, l.previsao_travada,
+         l.previsao_travada_em
+ORDER BY l.sprint_numero DESC
+`
+
+type ListarSprintsDaPastaParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+type ListarSprintsDaPastaRow struct {
+	ID                pgtype.UUID
+	Nome              string
+	Numero            int32
+	Inicio            pgtype.Date
+	Fim               pgtype.Date
+	Estado            string
+	PrevisaoTravada   pgtype.Numeric
+	PrevisaoTravadaEm pgtype.Timestamptz
+	Total             int64
+	Concluido         int64
+}
+
+// As sprints da pasta (mais nova primeiro) com o total e o concluído na medida da config.
+func (q *Queries) ListarSprintsDaPasta(ctx context.Context, arg ListarSprintsDaPastaParams) ([]ListarSprintsDaPastaRow, error) {
+	rows, err := q.db.Query(ctx, listarSprintsDaPasta, arg.TenantID, arg.PastaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarSprintsDaPastaRow
+	for rows.Next() {
+		var i ListarSprintsDaPastaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Numero,
+			&i.Inicio,
+			&i.Fim,
+			&i.Estado,
+			&i.PrevisaoTravada,
+			&i.PrevisaoTravadaEm,
+			&i.Total,
+			&i.Concluido,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarTagsDoEspaco = `-- name: ListarTagsDoEspaco :many
+
+SELECT id, nome, cor FROM tags_tarefa WHERE tenant_id = $1 AND espaco_id = $2 ORDER BY lower(nome), id
+`
+
+type ListarTagsDoEspacoParams struct {
+	TenantID pgtype.UUID
+	EspacoID pgtype.UUID
+}
+
+type ListarTagsDoEspacoRow struct {
+	ID   pgtype.UUID
+	Nome string
+	Cor  string
+}
+
+// Tags por espaço (item 10).
+func (q *Queries) ListarTagsDoEspaco(ctx context.Context, arg ListarTagsDoEspacoParams) ([]ListarTagsDoEspacoRow, error) {
+	rows, err := q.db.Query(ctx, listarTagsDoEspaco, arg.TenantID, arg.EspacoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarTagsDoEspacoRow
+	for rows.Next() {
+		var i ListarTagsDoEspacoRow
+		if err := rows.Scan(&i.ID, &i.Nome, &i.Cor); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarTarefas = `-- name: ListarTarefas :many
-SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, t.testemunha_id, t.lista_id, t.status_id, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
+SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, t.testemunha_id, t.lista_id, t.status_id, t.tarefa_pai_id, t.tipo_id, t.descricao_rica, t.prazo_com_hora, t.estimativa_min, t.pontos, t.ordem, t.recorrencia, t.arquivada_em, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
        (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
@@ -1505,9 +9116,17 @@ WHERE t.tenant_id = $1
   AND ($8::text IS NULL OR t.tipo = $8)
   AND ($9::timestamptz IS NULL OR t.inicio >= $9)
   AND ($10::timestamptz IS NULL OR t.inicio < $10)
+  -- Spec 055-B: tarefa de espaço privado só para membros ou quem vê todos (admin e gestor, decidido no Go).
+  AND (t.lista_id IS NULL OR $11::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $12::uuid)))
 ORDER BY (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours') DESC,
          t.prazo ASC NULLS LAST, t.criada_em DESC, t.id
-LIMIT $12 OFFSET $11
+LIMIT $14 OFFSET $13
 `
 
 type ListarTarefasParams struct {
@@ -1521,6 +9140,8 @@ type ListarTarefasParams struct {
 	Tipo          pgtype.Text
 	De            pgtype.Timestamptz
 	Ate           pgtype.Timestamptz
+	VePrivado     bool
+	UsuarioID     pgtype.UUID
 	Deslocamento  int32
 	Limite        int32
 }
@@ -1556,6 +9177,15 @@ type ListarTarefasRow struct {
 	TestemunhaID     pgtype.UUID
 	ListaID          pgtype.UUID
 	StatusID         pgtype.UUID
+	TarefaPaiID      pgtype.UUID
+	TipoID           pgtype.UUID
+	DescricaoRica    []byte
+	PrazoComHora     bool
+	EstimativaMin    pgtype.Int4
+	Pontos           pgtype.Int4
+	Ordem            pgtype.Text
+	Recorrencia      []byte
+	ArquivadaEm      pgtype.Timestamptz
 	ResponsavelNome  pgtype.Text
 	ConcluidaPorNome pgtype.Text
 	Fatal            bool
@@ -1574,6 +9204,8 @@ func (q *Queries) ListarTarefas(ctx context.Context, arg ListarTarefasParams) ([
 		arg.Tipo,
 		arg.De,
 		arg.Ate,
+		arg.VePrivado,
+		arg.UsuarioID,
 		arg.Deslocamento,
 		arg.Limite,
 	)
@@ -1615,9 +9247,201 @@ func (q *Queries) ListarTarefas(ctx context.Context, arg ListarTarefasParams) ([
 			&i.TestemunhaID,
 			&i.ListaID,
 			&i.StatusID,
+			&i.TarefaPaiID,
+			&i.TipoID,
+			&i.DescricaoRica,
+			&i.PrazoComHora,
+			&i.EstimativaMin,
+			&i.Pontos,
+			&i.Ordem,
+			&i.Recorrencia,
+			&i.ArquivadaEm,
 			&i.ResponsavelNome,
 			&i.ConcluidaPorNome,
 			&i.Fatal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarTempoDaTarefa = `-- name: ListarTempoDaTarefa :many
+SELECT l.tenant_id, l.id, l.tarefa_id, l.usuario_id, l.inicio, l.fim, l.duracao_seg, l.faturavel, l.notas, l.tags, l.origem, l.criado_por, l.chave_idempotencia, l.criado_em, l.atualizado_em, u.nome AS usuario_nome
+FROM tempo_lancamentos l
+JOIN usuarios u ON u.tenant_id = l.tenant_id AND u.id = l.usuario_id
+WHERE l.tenant_id = $1 AND l.tarefa_id = $2
+ORDER BY l.inicio DESC, l.id DESC
+`
+
+type ListarTempoDaTarefaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type ListarTempoDaTarefaRow struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	TarefaID          pgtype.UUID
+	UsuarioID         pgtype.UUID
+	Inicio            pgtype.Timestamptz
+	Fim               pgtype.Timestamptz
+	DuracaoSeg        pgtype.Int4
+	Faturavel         bool
+	Notas             pgtype.Text
+	Tags              []string
+	Origem            string
+	CriadoPor         pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+	UsuarioNome       string
+}
+
+// Os lançamentos da tarefa (o ativo incluído), mais novo primeiro.
+func (q *Queries) ListarTempoDaTarefa(ctx context.Context, arg ListarTempoDaTarefaParams) ([]ListarTempoDaTarefaRow, error) {
+	rows, err := q.db.Query(ctx, listarTempoDaTarefa, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarTempoDaTarefaRow
+	for rows.Next() {
+		var i ListarTempoDaTarefaRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.TarefaID,
+			&i.UsuarioID,
+			&i.Inicio,
+			&i.Fim,
+			&i.DuracaoSeg,
+			&i.Faturavel,
+			&i.Notas,
+			&i.Tags,
+			&i.Origem,
+			&i.CriadoPor,
+			&i.ChaveIdempotencia,
+			&i.CriadoEm,
+			&i.AtualizadoEm,
+			&i.UsuarioNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarTiposTarefa = `-- name: ListarTiposTarefa :many
+
+SELECT id, nome, icone, criado_em FROM tipos_tarefa WHERE tenant_id = $1 ORDER BY lower(nome), id
+`
+
+type ListarTiposTarefaRow struct {
+	ID       pgtype.UUID
+	Nome     string
+	Icone    pgtype.Text
+	CriadoEm pgtype.Timestamptz
+}
+
+// Tipos de tarefa do tenant (item 20). Os de sistema são o tipo da 0122 e não estão aqui.
+func (q *Queries) ListarTiposTarefa(ctx context.Context, tenantID pgtype.UUID) ([]ListarTiposTarefaRow, error) {
+	rows, err := q.db.Query(ctx, listarTiposTarefa, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarTiposTarefaRow
+	for rows.Next() {
+		var i ListarTiposTarefaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Icone,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarVisualizacoes = `-- name: ListarVisualizacoes :many
+
+SELECT v.tenant_id, v.id, v.tipo, v.nome, v.espaco_id, v.pasta_id, v.lista_id, v.config, v.privada, v.protegida, v.fixada, v.padrao, v.salvar_sozinho, v.minhas, v.criada_por, v.ordem, v.chave_idempotencia, v.criado_em, v.atualizado_em
+FROM visualizacoes v
+WHERE v.tenant_id = $1
+  AND (NOT v.privada OR v.criada_por = $2)
+  AND (v.espaco_id = $3::uuid OR v.pasta_id = $4::uuid
+       OR v.lista_id = $5::uuid
+       OR ($3::uuid IS NULL AND $4::uuid IS NULL AND $5::uuid IS NULL
+           AND v.espaco_id IS NULL AND v.pasta_id IS NULL AND v.lista_id IS NULL))
+ORDER BY v.fixada DESC, v.ordem ASC NULLS FIRST, v.criado_em, v.id
+LIMIT 200
+`
+
+type ListarVisualizacoesParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	EspacoID  pgtype.UUID
+	PastaID   pgtype.UUID
+	ListaID   pgtype.UUID
+}
+
+// Spec 055-D (ClickNM, visualizações Lista e Quadro). Todas filtram tenant_id; nó ou usuário de outro tenant falha na
+// FK composta (23503). O dono vem em espaco_id, pasta_id ou lista_id (no máximo um; os três nulos = escritório). A
+// config é validada no Go; a consulta das tarefas é o montador da decisão 025, fora do sqlc. Privada de outra pessoa
+// não volta (404); protegida só o criador mexe, ou admin e gestor (ve_todos) quando é da equipe (403, decidido no Go
+// pela BuscarVisualizacao quando a escrita volta sem linha).
+// As do nó que a pessoa vê: a privada só para quem criou. Fixadas primeiro; depois a ordem manual (as padrões da
+// lista nascem sem ordem e vêm antes) e a criação.
+func (q *Queries) ListarVisualizacoes(ctx context.Context, arg ListarVisualizacoesParams) ([]Visualizaco, error) {
+	rows, err := q.db.Query(ctx, listarVisualizacoes,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.EspacoID,
+		arg.PastaID,
+		arg.ListaID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Visualizaco
+	for rows.Next() {
+		var i Visualizaco
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Tipo,
+			&i.Nome,
+			&i.EspacoID,
+			&i.PastaID,
+			&i.ListaID,
+			&i.Config,
+			&i.Privada,
+			&i.Protegida,
+			&i.Fixada,
+			&i.Padrao,
+			&i.SalvarSozinho,
+			&i.Minhas,
+			&i.CriadaPor,
+			&i.Ordem,
+			&i.ChaveIdempotencia,
+			&i.CriadoEm,
+			&i.AtualizadoEm,
 		); err != nil {
 			return nil, err
 		}
@@ -1673,13 +9497,69 @@ func (q *Queries) ListasHerdeiras(ctx context.Context, arg ListasHerdeirasParams
 	return items, nil
 }
 
+const mapaDosExternos = `-- name: MapaDosExternos :many
+SELECT id_externo, id_interno FROM importacoes_mapa
+WHERE tenant_id = $1 AND fonte = $2 AND tipo = $3 AND id_externo = ANY($4::text[])
+`
+
+type MapaDosExternosParams struct {
+	TenantID    pgtype.UUID
+	Fonte       string
+	Tipo        string
+	IdsExternos []string
+}
+
+type MapaDosExternosRow struct {
+	IDExterno string
+	IDInterno pgtype.UUID
+}
+
+// Os ids internos de uma lista de ids externos do mesmo tipo (um lote); o externo que não volta
+// ainda não foi importado.
+func (q *Queries) MapaDosExternos(ctx context.Context, arg MapaDosExternosParams) ([]MapaDosExternosRow, error) {
+	rows, err := q.db.Query(ctx, mapaDosExternos,
+		arg.TenantID,
+		arg.Fonte,
+		arg.Tipo,
+		arg.IdsExternos,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MapaDosExternosRow
+	for rows.Next() {
+		var i MapaDosExternosRow
+		if err := rows.Scan(&i.IDExterno, &i.IDInterno); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const marcarCobrancaFatal = `-- name: MarcarCobrancaFatal :many
 UPDATE tarefas t SET cobrada_em = $1::date
 WHERE t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'
   AND (t.cobrada_em IS NULL OR t.cobrada_em < $1::date)
+  AND t.arquivada_em IS NULL
+  AND NOT EXISTS (SELECT 1 FROM status_tarefa s WHERE s.tenant_id = t.tenant_id AND s.id = t.status_id AND s.grupo = 'fechado')
 RETURNING t.tenant_id, t.id, t.descricao, t.prazo,
-          COALESCE((SELECT u.nome FROM usuarios u WHERE u.tenant_id = t.tenant_id AND u.id = t.responsavel_id), '')::text
-              AS responsavel_nome
+          COALESCE((SELECT string_agg(u.nome, ', ' ORDER BY u.id IS DISTINCT FROM t.responsavel_id, u.nome, u.id)
+                    FROM usuarios u
+                    WHERE u.tenant_id = t.tenant_id
+                      AND (u.id = t.responsavel_id
+                           OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
+                                       WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))), '')::text
+              AS responsavel_nome,
+          (SELECT count(*) FROM usuarios u
+           WHERE u.tenant_id = t.tenant_id
+             AND (u.id = t.responsavel_id
+                  OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
+                              WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))) AS responsaveis
 `
 
 type MarcarCobrancaFatalRow struct {
@@ -1688,11 +9568,15 @@ type MarcarCobrancaFatalRow struct {
 	Descricao       string
 	Prazo           pgtype.Timestamptz
 	ResponsavelNome string
+	Responsaveis    int64
 }
 
 // Item 11, job diário entre escritórios (exceção declarada: só ids, descrição e nome do responsável, para o aviso).
 // Marca e devolve numa vez só as fatais não cobradas hoje; rodar na transação que abre os avisos (retry seguro).
 // atualizada_em fica: a cobrança não é "mexer" na tarefa.
+// Spec 055-L1: arquivada e de status do grupo fechado não cobram (apagada não existe mais: o apagar é DELETE). Os
+// responsáveis são o principal mais os da tarefas_responsaveis, o principal primeiro; o aviso da tarefa nomeia todos,
+// então a marca do dia por tarefa já dá uma cobrança por pessoa por dia.
 func (q *Queries) MarcarCobrancaFatal(ctx context.Context, hoje pgtype.Date) ([]MarcarCobrancaFatalRow, error) {
 	rows, err := q.db.Query(ctx, marcarCobrancaFatal, hoje)
 	if err != nil {
@@ -1708,6 +9592,7 @@ func (q *Queries) MarcarCobrancaFatal(ctx context.Context, hoje pgtype.Date) ([]
 			&i.Descricao,
 			&i.Prazo,
 			&i.ResponsavelNome,
+			&i.Responsaveis,
 		); err != nil {
 			return nil, err
 		}
@@ -1723,6 +9608,8 @@ const marcarEscalada = `-- name: MarcarEscalada :many
 UPDATE tarefas t SET escalada_em = $1::date
 WHERE t.status <> 'concluida' AND t.prioridade = 'urgente' AND t.atualizada_em <= now() - interval '24 hours'
   AND (t.escalada_em IS NULL OR t.escalada_em < $1::date)
+  AND t.arquivada_em IS NULL
+  AND NOT EXISTS (SELECT 1 FROM status_tarefa s WHERE s.tenant_id = t.tenant_id AND s.id = t.status_id AND s.grupo = 'fechado')
 RETURNING t.tenant_id, t.id, t.descricao
 `
 
@@ -1751,6 +9638,147 @@ func (q *Queries) MarcarEscalada(ctx context.Context, hoje pgtype.Date) ([]Marca
 		return nil, err
 	}
 	return items, nil
+}
+
+const metaPastaPorChave = `-- name: MetaPastaPorChave :one
+SELECT tenant_id, id, nome, ordem, chave_idempotencia, criado_em FROM metas_pastas WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type MetaPastaPorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+func (q *Queries) MetaPastaPorChave(ctx context.Context, arg MetaPastaPorChaveParams) (MetasPasta, error) {
+	row := q.db.QueryRow(ctx, metaPastaPorChave, arg.TenantID, arg.Chave)
+	var i MetasPasta
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Nome,
+		&i.Ordem,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
+const metaPorChave = `-- name: MetaPorChave :one
+SELECT id, criado_por FROM metas WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type MetaPorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+type MetaPorChaveRow struct {
+	ID        pgtype.UUID
+	CriadoPor pgtype.UUID
+}
+
+// criado_por para o Go não devolver a meta criada por outra pessoa com a mesma chave.
+func (q *Queries) MetaPorChave(ctx context.Context, arg MetaPorChaveParams) (MetaPorChaveRow, error) {
+	row := q.db.QueryRow(ctx, metaPorChave, arg.TenantID, arg.Chave)
+	var i MetaPorChaveRow
+	err := row.Scan(&i.ID, &i.CriadoPor)
+	return i, err
+}
+
+const metasPorIds = `-- name: MetasPorIds :many
+SELECT m.tenant_id, m.id, m.numero, m.pasta_id, m.nome, m.descricao, m.cor, m.prazo, m.privada, m.criado_por, m.chave_idempotencia, m.criado_em, m.atualizado_em, m.arquivada_em,
+       (m.criado_por = $1::uuid
+        OR EXISTS (SELECT 1 FROM metas_donos d
+                   WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))::boolean
+           AS do_usuario
+FROM metas m
+WHERE m.tenant_id = $2 AND m.id = ANY($3::uuid[])
+  AND (NOT m.privada OR $4::boolean OR m.criado_por = $1::uuid
+       OR EXISTS (SELECT 1 FROM metas_donos d
+                  WHERE d.tenant_id = m.tenant_id AND d.meta_id = m.id AND d.usuario_id = $1::uuid))
+`
+
+type MetasPorIdsParams struct {
+	UsuarioID       pgtype.UUID
+	TenantID        pgtype.UUID
+	Ids             []pgtype.UUID
+	VeMetasPrivadas bool
+}
+
+type MetasPorIdsRow struct {
+	Meta      Meta
+	DoUsuario bool
+}
+
+// 055-I2: as metas do card metas, numa consulta (sem query dentro de for); a privada fora de alcance some do
+// resultado, nunca erro — o Go decide a ordem (metaIds) e ignora o que não voltou.
+func (q *Queries) MetasPorIds(ctx context.Context, arg MetasPorIdsParams) ([]MetasPorIdsRow, error) {
+	rows, err := q.db.Query(ctx, metasPorIds,
+		arg.UsuarioID,
+		arg.TenantID,
+		arg.Ids,
+		arg.VeMetasPrivadas,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MetasPorIdsRow
+	for rows.Next() {
+		var i MetasPorIdsRow
+		if err := rows.Scan(
+			&i.Meta.TenantID,
+			&i.Meta.ID,
+			&i.Meta.Numero,
+			&i.Meta.PastaID,
+			&i.Meta.Nome,
+			&i.Meta.Descricao,
+			&i.Meta.Cor,
+			&i.Meta.Prazo,
+			&i.Meta.Privada,
+			&i.Meta.CriadoPor,
+			&i.Meta.ChaveIdempotencia,
+			&i.Meta.CriadoEm,
+			&i.Meta.AtualizadoEm,
+			&i.Meta.ArquivadaEm,
+			&i.DoUsuario,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const modeloEstruturaPorChave = `-- name: ModeloEstruturaPorChave :one
+SELECT id, nome, tipo, criado_em FROM modelos_estrutura WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type ModeloEstruturaPorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+type ModeloEstruturaPorChaveRow struct {
+	ID       pgtype.UUID
+	Nome     string
+	Tipo     string
+	CriadoEm pgtype.Timestamptz
+}
+
+func (q *Queries) ModeloEstruturaPorChave(ctx context.Context, arg ModeloEstruturaPorChaveParams) (ModeloEstruturaPorChaveRow, error) {
+	row := q.db.QueryRow(ctx, modeloEstruturaPorChave, arg.TenantID, arg.Chave)
+	var i ModeloEstruturaPorChaveRow
+	err := row.Scan(
+		&i.ID,
+		&i.Nome,
+		&i.Tipo,
+		&i.CriadoEm,
+	)
+	return i, err
 }
 
 const modeloPorChave = `-- name: ModeloPorChave :one
@@ -1811,6 +9839,38 @@ func (q *Queries) MoverTarefasSemListaParaEntrada(ctx context.Context, arg Mover
 	return result.RowsAffected(), nil
 }
 
+const mudarEstadoImportacao = `-- name: MudarEstadoImportacao :execrows
+UPDATE importacoes SET
+    estado        = $1,
+    motivo        = $2,
+    concluida_em  = CASE WHEN $1 = 'concluida' THEN now() END,
+    atualizada_em = now()
+WHERE tenant_id = $3 AND id = $4 AND estado = ANY($5::text[])
+`
+
+type MudarEstadoImportacaoParams struct {
+	Estado   string
+	Motivo   pgtype.Text
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	De       []string
+}
+
+// Update condicional: só sai de um dos estados em @de. motivo só com falhou (CHECK); concluida grava concluida_em.
+func (q *Queries) MudarEstadoImportacao(ctx context.Context, arg MudarEstadoImportacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, mudarEstadoImportacao,
+		arg.Estado,
+		arg.Motivo,
+		arg.TenantID,
+		arg.ID,
+		arg.De,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const mudarStatus = `-- name: MudarStatus :one
 UPDATE tarefas SET
     status        = $1,
@@ -1846,6 +9906,98 @@ func (q *Queries) MudarStatus(ctx context.Context, arg MudarStatusParams) (Mudar
 	var i MudarStatusRow
 	err := row.Scan(&i.ID, &i.Status)
 	return i, err
+}
+
+const niveisAbaixo = `-- name: NiveisAbaixo :one
+WITH RECURSIVE abaixo (id, nivel) AS (
+    SELECT t.id, 1 FROM tarefas t WHERE t.tenant_id = $1 AND t.tarefa_pai_id = $2::uuid
+    UNION
+    SELECT t.id, a.nivel + 1 FROM tarefas t JOIN abaixo a ON t.tarefa_pai_id = a.id
+    WHERE t.tenant_id = $1 AND a.nivel < 100
+)
+SELECT coalesce(max(nivel), 0)::int FROM abaixo
+`
+
+type NiveisAbaixoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Quantos níveis há abaixo do nó (0 = sem filhas): mover uma subárvore soma isso à profundidade do novo pai.
+func (q *Queries) NiveisAbaixo(ctx context.Context, arg NiveisAbaixoParams) (int32, error) {
+	row := q.db.QueryRow(ctx, niveisAbaixo, arg.TenantID, arg.ID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const noDoTenantExiste = `-- name: NoDoTenantExiste :one
+SELECT CASE $1::text
+    WHEN 'espaco' THEN EXISTS (SELECT 1 FROM espacos e WHERE e.tenant_id = $2 AND e.id = $3)
+    WHEN 'pasta' THEN EXISTS (SELECT 1 FROM pastas p WHERE p.tenant_id = $2 AND p.id = $3)
+    WHEN 'lista' THEN EXISTS (SELECT 1 FROM listas l WHERE l.tenant_id = $2 AND l.id = $3)
+    ELSE false
+END::boolean AS existe
+`
+
+type NoDoTenantExisteParams struct {
+	NoTipo   string
+	TenantID pgtype.UUID
+	NoID     pgtype.UUID
+}
+
+// O nó do escopo da regra de automação existe neste escritório (spec 055-E1); tipo desconhecido é falso.
+func (q *Queries) NoDoTenantExiste(ctx context.Context, arg NoDoTenantExisteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, noDoTenantExiste, arg.NoTipo, arg.TenantID, arg.NoID)
+	var existe bool
+	err := row.Scan(&existe)
+	return existe, err
+}
+
+const nomesDosAvisosDeComentario = `-- name: NomesDosAvisosDeComentario :many
+SELECT x.tipo::text AS tipo, u.nome
+FROM (SELECT 'mencao' AS tipo, m.id AS usuario_id
+      FROM tarefas_comentarios c CROSS JOIN unnest(c.mencionados) AS m(id)
+      WHERE c.tenant_id = $1 AND c.tarefa_id = $2
+      UNION
+      SELECT 'atribuido', c.atribuido_a
+      FROM tarefas_comentarios c
+      WHERE c.tenant_id = $1 AND c.tarefa_id = $2 AND c.atribuido_a IS NOT NULL
+        AND c.resolvido_em IS NULL) x
+JOIN usuarios u ON u.tenant_id = $1 AND u.id = x.usuario_id
+ORDER BY x.tipo, u.nome, u.id
+`
+
+type NomesDosAvisosDeComentarioParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type NomesDosAvisosDeComentarioRow struct {
+	Tipo string
+	Nome string
+}
+
+// Os nomes dos avisos de comentário da tarefa (055-B, item 15): 'mencao' = os mencionados de todos os comentários,
+// 'atribuido' = os atribuídos dos ainda não resolvidos; distintos e na ordem do nome, para o título ser estável.
+func (q *Queries) NomesDosAvisosDeComentario(ctx context.Context, arg NomesDosAvisosDeComentarioParams) ([]NomesDosAvisosDeComentarioRow, error) {
+	rows, err := q.db.Query(ctx, nomesDosAvisosDeComentario, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NomesDosAvisosDeComentarioRow
+	for rows.Next() {
+		var i NomesDosAvisosDeComentarioRow
+		if err := rows.Scan(&i.Tipo, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const numerosDaAgenda = `-- name: NumerosDaAgenda :one
@@ -1889,6 +10041,84 @@ func (q *Queries) NumerosDaAgenda(ctx context.Context, arg NumerosDaAgendaParams
 	return i, err
 }
 
+const observadoresDasTarefas = `-- name: ObservadoresDasTarefas :many
+SELECT o.tarefa_id, o.usuario_id, u.nome
+FROM tarefas_observadores o
+JOIN usuarios u ON u.tenant_id = o.tenant_id AND u.id = o.usuario_id
+WHERE o.tenant_id = $1 AND o.tarefa_id = ANY($2::uuid[])
+ORDER BY o.tarefa_id, o.criado_em, o.usuario_id
+`
+
+type ObservadoresDasTarefasParams struct {
+	TenantID  pgtype.UUID
+	TarefaIds []pgtype.UUID
+}
+
+type ObservadoresDasTarefasRow struct {
+	TarefaID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	Nome      string
+}
+
+func (q *Queries) ObservadoresDasTarefas(ctx context.Context, arg ObservadoresDasTarefasParams) ([]ObservadoresDasTarefasRow, error) {
+	rows, err := q.db.Query(ctx, observadoresDasTarefas, arg.TenantID, arg.TarefaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ObservadoresDasTarefasRow
+	for rows.Next() {
+		var i ObservadoresDasTarefasRow
+		if err := rows.Scan(&i.TarefaID, &i.UsuarioID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pararCronometro = `-- name: PararCronometro :one
+UPDATE tempo_lancamentos SET
+    fim           = now(),
+    duracao_seg   = least(86400, greatest(60, round(extract(epoch FROM now() - inicio))))::int,
+    atualizado_em = now()
+WHERE tenant_id = $1 AND usuario_id = $2 AND fim IS NULL
+RETURNING tenant_id, id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags, origem, criado_por, chave_idempotencia, criado_em, atualizado_em
+`
+
+type PararCronometroParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Para o ativo da pessoa: fim = agora e a duração em segundos, presa entre 60 e 86400 (o CHECK da 0139). Sem linha:
+// não havia ativo. Na mesma transação do IniciarCronometro, para o anterior antes de criar o novo.
+func (q *Queries) PararCronometro(ctx context.Context, arg PararCronometroParams) (TempoLancamento, error) {
+	row := q.db.QueryRow(ctx, pararCronometro, arg.TenantID, arg.UsuarioID)
+	var i TempoLancamento
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.TarefaID,
+		&i.UsuarioID,
+		&i.Inicio,
+		&i.Fim,
+		&i.DuracaoSeg,
+		&i.Faturavel,
+		&i.Notas,
+		&i.Tags,
+		&i.Origem,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
 const pastaPorChave = `-- name: PastaPorChave :one
 SELECT id, espaco_id FROM pastas WHERE tenant_id = $1 AND chave_idempotencia = $2
 `
@@ -1908,6 +10138,25 @@ func (q *Queries) PastaPorChave(ctx context.Context, arg PastaPorChaveParams) (P
 	var i PastaPorChaveRow
 	err := row.Scan(&i.ID, &i.EspacoID)
 	return i, err
+}
+
+const pastaTemEntrada = `-- name: PastaTemEntrada :one
+SELECT EXISTS (SELECT 1 FROM listas l
+               WHERE l.tenant_id = $1 AND l.pasta_id = $2 AND l.entrada AND l.apagado_em IS NULL)::bool
+`
+
+type PastaTemEntradaParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+// Antes de apagar: a pasta não pode conter a lista Entrada movida para dentro dela (055-A1 deixa mover; 055-A2 não
+// deixa apagar essa pasta enquanto ela estiver lá — mesma regra do espaço padrão).
+func (q *Queries) PastaTemEntrada(ctx context.Context, arg PastaTemEntradaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, pastaTemEntrada, arg.TenantID, arg.PastaID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const primeiroStatusDoGrupo = `-- name: PrimeiroStatusDoGrupo :one
@@ -1936,6 +10185,200 @@ func (q *Queries) PrimeiroStatusDoGrupo(ctx context.Context, arg PrimeiroStatusD
 	return id, err
 }
 
+const prioridadeJaDefinida = `-- name: PrioridadeJaDefinida :one
+SELECT EXISTS (SELECT 1 FROM tarefas_historico
+               WHERE tenant_id = $1 AND tarefa_id = $2 AND campo = 'prioridade')::bool
+`
+
+type PrioridadeJaDefinidaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+// Spec 055-L1: alguém já definiu a prioridade (mudou depois, ou escolheu a média de propósito ao criar, que grava a
+// linha com antes nulo); o triar não troca a média que tem essa linha.
+func (q *Queries) PrioridadeJaDefinida(ctx context.Context, arg PrioridadeJaDefinidaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, prioridadeJaDefinida, arg.TenantID, arg.TarefaID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const profundidadeTarefa = `-- name: ProfundidadeTarefa :one
+WITH RECURSIVE acima (id, pai) AS (
+    SELECT t.id, t.tarefa_pai_id FROM tarefas t WHERE t.tenant_id = $1 AND t.id = $2::uuid
+    UNION
+    SELECT t.id, t.tarefa_pai_id FROM tarefas t JOIN acima a ON t.id = a.pai WHERE t.tenant_id = $1
+)
+SELECT count(*)::int FROM acima
+`
+
+type ProfundidadeTarefaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Nível do nó: 1 = sem pai. O UNION descarta o nó repetido, então termina mesmo num laço.
+func (q *Queries) ProfundidadeTarefa(ctx context.Context, arg ProfundidadeTarefaParams) (int32, error) {
+	row := q.db.QueryRow(ctx, profundidadeTarefa, arg.TenantID, arg.ID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const progressoDosAlvosTarefas = `-- name: ProgressoDosAlvosTarefas :many
+WITH escopo AS (
+    SELECT a.id AS alvo_id, t.status, t.lista_id
+    FROM metas_alvos a
+    JOIN tarefas t ON t.tenant_id = a.tenant_id AND t.lista_id = a.lista_id
+    WHERE a.tenant_id = $2::uuid AND a.id = ANY($4::uuid[]) AND a.tipo = 'tarefas'
+      AND t.arquivada_em IS NULL
+    UNION ALL
+    SELECT a.id, t.status, t.lista_id
+    FROM metas_alvos a
+    JOIN metas_alvos_tarefas x ON x.tenant_id = a.tenant_id AND x.alvo_id = a.id
+    JOIN tarefas t ON t.tenant_id = x.tenant_id AND t.id = x.tarefa_id
+    WHERE a.tenant_id = $2::uuid AND a.id = ANY($4::uuid[]) AND a.tipo = 'tarefas'
+      AND a.lista_id IS NULL AND t.arquivada_em IS NULL
+)
+SELECT s.alvo_id::uuid AS alvo_id, count(*) AS total, count(*) FILTER (WHERE s.status = 'concluida') AS concluidas
+FROM escopo s
+WHERE s.lista_id IS NULL OR $1::boolean
+   OR NOT EXISTS (SELECT 1 FROM listas l
+                  JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                  WHERE l.tenant_id = $2::uuid AND l.id = s.lista_id AND e.privado
+                    AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                    WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                      AND m.usuario_id = $3::uuid))
+GROUP BY s.alvo_id
+`
+
+type ProgressoDosAlvosTarefasParams struct {
+	VeEspacosPrivados bool
+	TenantID          pgtype.UUID
+	UsuarioID         pgtype.UUID
+	AlvoIds           []pgtype.UUID
+}
+
+type ProgressoDosAlvosTarefasRow struct {
+	AlvoID     pgtype.UUID
+	Total      int64
+	Concluidas int64
+}
+
+// Concluídas e total de cada alvo Tarefas dado: as da lista (lista_id) ou as escolhidas, sem as arquivadas e só as que
+// a pessoa vê (a regra de espaço privado da ListarTarefas; @ve_espacos_privados é o admin e o gestor, no Go). O alvo
+// sem nenhuma tarefa visível não volta (0 de 0).
+func (q *Queries) ProgressoDosAlvosTarefas(ctx context.Context, arg ProgressoDosAlvosTarefasParams) ([]ProgressoDosAlvosTarefasRow, error) {
+	rows, err := q.db.Query(ctx, progressoDosAlvosTarefas,
+		arg.VeEspacosPrivados,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.AlvoIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProgressoDosAlvosTarefasRow
+	for rows.Next() {
+		var i ProgressoDosAlvosTarefasRow
+		if err := rows.Scan(&i.AlvoID, &i.Total, &i.Concluidas); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const promoverProximaSprint = `-- name: PromoverProximaSprint :one
+UPDATE listas l SET
+    sprint_estado       = 'atual',
+    previsao_travada    = coalesce(l.previsao_travada,
+                          (SELECT coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END), 0)
+                           FROM tarefas t
+                           WHERE t.tenant_id = l.tenant_id AND t.lista_id = l.id AND t.arquivada_em IS NULL)),
+    previsao_travada_em = coalesce(l.previsao_travada_em, now()),
+    atualizado_em       = now()
+FROM sprints_config c
+WHERE l.tenant_id = $1
+  AND l.id = (SELECT f.id FROM listas f
+              WHERE f.tenant_id = $1 AND f.pasta_id = $2 AND f.sprint_estado = 'futura'
+              ORDER BY f.sprint_numero
+              LIMIT 1
+              FOR UPDATE)
+  AND l.sprint_estado = 'futura'
+  AND c.tenant_id = l.tenant_id AND c.pasta_id = l.pasta_id
+RETURNING l.id, l.nome, l.sprint_numero::int AS numero, l.sprint_inicio::date AS inicio, l.sprint_fim::date AS fim
+`
+
+type PromoverProximaSprintParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+type PromoverProximaSprintRow struct {
+	ID     pgtype.UUID
+	Nome   string
+	Numero int32
+	Inicio pgtype.Date
+	Fim    pgtype.Date
+}
+
+// Passo 2, na mesma transação, depois de FecharSprintAtual: a futura de menor número vira atual e, sem trava, a
+// previsão trava sozinha com a soma da medida. Sem linha: a pasta não tem futura (o Go cria com CriarSprint e chama
+// de novo). Ainda há atual na pasta: 23505 (uq_listas_sprint_atual).
+func (q *Queries) PromoverProximaSprint(ctx context.Context, arg PromoverProximaSprintParams) (PromoverProximaSprintRow, error) {
+	row := q.db.QueryRow(ctx, promoverProximaSprint, arg.TenantID, arg.PastaID)
+	var i PromoverProximaSprintRow
+	err := row.Scan(
+		&i.ID,
+		&i.Nome,
+		&i.Numero,
+		&i.Inicio,
+		&i.Fim,
+	)
+	return i, err
+}
+
+const proximaOrdemAlvo = `-- name: ProximaOrdemAlvo :one
+SELECT coalesce(max(ordem) + 1, 0)::int AS ordem, count(*)::int AS total
+FROM metas_alvos WHERE tenant_id = $1 AND meta_id = $2
+`
+
+type ProximaOrdemAlvoParams struct {
+	TenantID pgtype.UUID
+	MetaID   pgtype.UUID
+}
+
+type ProximaOrdemAlvoRow struct {
+	Ordem int32
+	Total int32
+}
+
+// A ordem para criar no fim (0 sem nenhum) e quantos a meta já tem.
+func (q *Queries) ProximaOrdemAlvo(ctx context.Context, arg ProximaOrdemAlvoParams) (ProximaOrdemAlvoRow, error) {
+	row := q.db.QueryRow(ctx, proximaOrdemAlvo, arg.TenantID, arg.MetaID)
+	var i ProximaOrdemAlvoRow
+	err := row.Scan(&i.Ordem, &i.Total)
+	return i, err
+}
+
+const proximaOrdemMetaPasta = `-- name: ProximaOrdemMetaPasta :one
+SELECT coalesce(max(ordem) + 1, 0)::int AS ordem FROM metas_pastas WHERE tenant_id = $1
+`
+
+// A ordem para criar no fim (0 sem nenhuma).
+func (q *Queries) ProximaOrdemMetaPasta(ctx context.Context, tenantID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, proximaOrdemMetaPasta, tenantID)
+	var ordem int32
+	err := row.Scan(&ordem)
+	return ordem, err
+}
+
 const proximaReuniao = `-- name: ProximaReuniao :one
 SELECT id, descricao, inicio::timestamptz AS inicio
 FROM tarefas
@@ -1957,6 +10400,642 @@ func (q *Queries) ProximaReuniao(ctx context.Context, tenantID pgtype.UUID) (Pro
 	return i, err
 }
 
+const proximoDoMapa = `-- name: ProximoDoMapa :one
+SELECT id_externo, id_interno FROM importacoes_mapa
+WHERE tenant_id = $1 AND fonte = $2 AND tipo = $3 AND importacao_id = $4
+  AND id_externo > $5::text
+ORDER BY id_externo
+LIMIT 1
+`
+
+type ProximoDoMapaParams struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	Tipo         string
+	ImportacaoID pgtype.UUID
+	Depois       string
+}
+
+type ProximoDoMapaRow struct {
+	IDExterno string
+	IDInterno pgtype.UUID
+}
+
+// Percorre os importados de um tipo pelo cursor do job: o primeiro id externo depois de @depois (vazio = do início),
+// só os gravados por esta importação (o mapa do escritório pode ter os de outro workspace).
+func (q *Queries) ProximoDoMapa(ctx context.Context, arg ProximoDoMapaParams) (ProximoDoMapaRow, error) {
+	row := q.db.QueryRow(ctx, proximoDoMapa,
+		arg.TenantID,
+		arg.Fonte,
+		arg.Tipo,
+		arg.ImportacaoID,
+		arg.Depois,
+	)
+	var i ProximoDoMapaRow
+	err := row.Scan(&i.IDExterno, &i.IDInterno)
+	return i, err
+}
+
+const publicarFormulario = `-- name: PublicarFormulario :one
+UPDATE formularios SET publicado_em = coalesce(publicado_em, now()), atualizado_em = now()
+WHERE tenant_id = $1 AND id = $2 AND apagado_em IS NULL
+RETURNING tenant_id, id, lista_id, nome, descricao, perguntas, config, token, publicado_em, criado_por, chave_idempotencia, criado_em, atualizado_em, apagado_em
+`
+
+type PublicarFormularioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Já publicado mantém o publicado_em (repetir não muda nada). Sem linha: não existe ou foi apagado.
+func (q *Queries) PublicarFormulario(ctx context.Context, arg PublicarFormularioParams) (Formulario, error) {
+	row := q.db.QueryRow(ctx, publicarFormulario, arg.TenantID, arg.ID)
+	var i Formulario
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+		&i.Token,
+		&i.PublicadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ApagadoEm,
+	)
+	return i, err
+}
+
+const purgarLixeira = `-- name: PurgarLixeira :exec
+WITH alvo AS (
+    SELECT unnest($2::uuid[]) AS tenant_id, unnest($3::text[]) AS tipo, unnest($4::uuid[]) AS id
+), fora_espacos AS (
+    DELETE FROM espacos x USING alvo a
+    WHERE a.tipo = 'espaco' AND x.tenant_id = a.tenant_id AND x.id = a.id AND x.apagado_em < $1
+), fora_pastas AS (
+    DELETE FROM pastas x USING alvo a
+    WHERE a.tipo = 'pasta' AND x.tenant_id = a.tenant_id AND x.id = a.id AND x.apagado_em < $1
+), fora_listas AS (
+    DELETE FROM listas x USING alvo a
+    WHERE a.tipo = 'lista' AND x.tenant_id = a.tenant_id AND x.id = a.id AND x.apagado_em < $1
+)
+DELETE FROM campos x USING alvo a
+WHERE a.tipo = 'campo' AND x.tenant_id = a.tenant_id AND x.id = a.id AND x.apagado_em < $1
+`
+
+type PurgarLixeiraParams struct {
+	AntesDe   pgtype.Timestamptz
+	TenantIds []pgtype.UUID
+	Tipos     []string
+	Ids       []pgtype.UUID
+}
+
+// Hard DELETE dos ids do lote ainda apagados antes de @antes_de; o resto (pastas, listas, status, campos, funções,
+// visualizações) vai no cascade das FKs.
+func (q *Queries) PurgarLixeira(ctx context.Context, arg PurgarLixeiraParams) error {
+	_, err := q.db.Exec(ctx, purgarLixeira,
+		arg.AntesDe,
+		arg.TenantIds,
+		arg.Tipos,
+		arg.Ids,
+	)
+	return err
+}
+
+const purgarTarefasDaLixeira = `-- name: PurgarTarefasDaLixeira :execrows
+WITH alvo AS (
+    SELECT unnest($2::uuid[]) AS tenant_id, unnest($3::text[]) AS tipo, unnest($4::uuid[]) AS id
+)
+DELETE FROM tarefas t
+USING listas l
+JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+LEFT JOIN pastas p ON p.tenant_id = l.tenant_id AND p.id = l.pasta_id
+WHERE t.tenant_id = l.tenant_id AND t.lista_id = l.id
+  AND EXISTS (SELECT 1 FROM alvo a
+              WHERE a.tenant_id = l.tenant_id
+                AND ((a.tipo = 'lista' AND a.id = l.id AND l.apagado_em < $1)
+                     OR (a.tipo = 'pasta' AND a.id = l.pasta_id AND p.apagado_em < $1)
+                     OR (a.tipo = 'espaco' AND a.id = l.espaco_id AND e.apagado_em < $1)))
+`
+
+type PurgarTarefasDaLixeiraParams struct {
+	AntesDe   pgtype.Timestamptz
+	TenantIds []pgtype.UUID
+	Tipos     []string
+	Ids       []pgtype.UUID
+}
+
+// Antes da PurgarLixeira: as tarefas das listas que vão sumir (a lista, a pasta dela ou o espaço dela no lote). Sem
+// isso o cascade dos status do nó esbarra no RESTRICT de tarefas.status_id.
+func (q *Queries) PurgarTarefasDaLixeira(ctx context.Context, arg PurgarTarefasDaLixeiraParams) (int64, error) {
+	result, err := q.db.Exec(ctx, purgarTarefasDaLixeira,
+		arg.AntesDe,
+		arg.TenantIds,
+		arg.Tipos,
+		arg.Ids,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const quemVotou = `-- name: QuemVotou :many
+SELECT campo_id, array_agg(usuario_id ORDER BY criado_em, usuario_id)::uuid[] AS usuarios
+FROM campos_votos
+WHERE tenant_id = $1 AND tarefa_id = $2
+GROUP BY campo_id
+`
+
+type QuemVotouParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type QuemVotouRow struct {
+	CampoID  pgtype.UUID
+	Usuarios []pgtype.UUID
+}
+
+// Por campo de votação da tarefa: quem votou, na ordem do voto.
+func (q *Queries) QuemVotou(ctx context.Context, arg QuemVotouParams) ([]QuemVotouRow, error) {
+	rows, err := q.db.Query(ctx, quemVotou, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QuemVotouRow
+	for rows.Next() {
+		var i QuemVotouRow
+		if err := rows.Scan(&i.CampoID, &i.Usuarios); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reabrirRecorrencia = `-- name: ReabrirRecorrencia :execrows
+UPDATE tarefas SET
+    status        = 'pendente',
+    status_id     = $1,
+    concluida_em  = NULL,
+    concluida_por = NULL,
+    prazo         = $2,
+    inicio        = $3,
+    atualizada_em = now()
+WHERE tenant_id = $4 AND id = $5
+`
+
+type ReabrirRecorrenciaParams struct {
+	StatusID pgtype.UUID
+	Prazo    pgtype.Timestamptz
+	Inicio   pgtype.Timestamptz
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// acao "reabrir": a mesma tarefa volta a não iniciada com as datas do ciclo novo.
+func (q *Queries) ReabrirRecorrencia(ctx context.Context, arg ReabrirRecorrenciaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reabrirRecorrencia,
+		arg.StatusID,
+		arg.Prazo,
+		arg.Inicio,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reacoesDaTarefa = `-- name: ReacoesDaTarefa :many
+SELECT r.comentario_id, r.emoji, array_agg(r.usuario_id ORDER BY r.criado_em, r.usuario_id)::uuid[] AS usuarios
+FROM tarefas_comentarios_reacoes r
+JOIN tarefas_comentarios c ON c.tenant_id = r.tenant_id AND c.id = r.comentario_id
+WHERE r.tenant_id = $1 AND c.tarefa_id = $2
+GROUP BY r.comentario_id, r.emoji
+ORDER BY r.comentario_id, min(r.criado_em), r.emoji
+`
+
+type ReacoesDaTarefaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type ReacoesDaTarefaRow struct {
+	ComentarioID pgtype.UUID
+	Emoji        string
+	Usuarios     []pgtype.UUID
+}
+
+// Por comentário e emoji: quem reagiu.
+func (q *Queries) ReacoesDaTarefa(ctx context.Context, arg ReacoesDaTarefaParams) ([]ReacoesDaTarefaRow, error) {
+	rows, err := q.db.Query(ctx, reacoesDaTarefa, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReacoesDaTarefaRow
+	for rows.Next() {
+		var i ReacoesDaTarefaRow
+		if err := rows.Scan(&i.ComentarioID, &i.Emoji, &i.Usuarios); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reagendarPrazo = `-- name: ReagendarPrazo :exec
+UPDATE tarefas SET prazo = $1, atualizada_em = now() WHERE tenant_id = $2 AND id = $3
+`
+
+type ReagendarPrazoParams struct {
+	Prazo    pgtype.Timestamptz
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Reagendar dependentes (055-A2): só o prazo; o histórico e o evento saem pelo registrarEscrita.
+func (q *Queries) ReagendarPrazo(ctx context.Context, arg ReagendarPrazoParams) error {
+	_, err := q.db.Exec(ctx, reagendarPrazo, arg.Prazo, arg.TenantID, arg.ID)
+	return err
+}
+
+const reagirComentario = `-- name: ReagirComentario :execrows
+INSERT INTO tarefas_comentarios_reacoes (tenant_id, comentario_id, usuario_id, emoji)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT DO NOTHING
+`
+
+type ReagirComentarioParams struct {
+	TenantID     pgtype.UUID
+	ComentarioID pgtype.UUID
+	UsuarioID    pgtype.UUID
+	Emoji        string
+}
+
+// 0 = já tinha reagido com esse emoji. Emoji fora da lista: 23514.
+func (q *Queries) ReagirComentario(ctx context.Context, arg ReagirComentarioParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reagirComentario,
+		arg.TenantID,
+		arg.ComentarioID,
+		arg.UsuarioID,
+		arg.Emoji,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const relacionadas = `-- name: Relacionadas :many
+SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo, t.prioridade, t.responsavel_id,
+       r.nome AS responsavel_nome,
+       (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
+FROM tarefas_relacoes rel
+JOIN tarefas t ON t.tenant_id = rel.tenant_id
+ AND t.id = CASE WHEN rel.tarefa_a_id = $1 THEN rel.tarefa_b_id ELSE rel.tarefa_a_id END
+LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
+WHERE rel.tenant_id = $2 AND (rel.tarefa_a_id = $1 OR rel.tarefa_b_id = $1)
+ORDER BY t.id
+`
+
+type RelacionadasParams struct {
+	TarefaID pgtype.UUID
+	TenantID pgtype.UUID
+}
+
+type RelacionadasRow struct {
+	ID              pgtype.UUID
+	Descricao       string
+	Status          string
+	StatusID        pgtype.UUID
+	ListaID         pgtype.UUID
+	Prazo           pgtype.Timestamptz
+	Prioridade      string
+	ResponsavelID   pgtype.UUID
+	ResponsavelNome pgtype.Text
+	Fatal           bool
+}
+
+func (q *Queries) Relacionadas(ctx context.Context, arg RelacionadasParams) ([]RelacionadasRow, error) {
+	rows, err := q.db.Query(ctx, relacionadas, arg.TarefaID, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RelacionadasRow
+	for rows.Next() {
+		var i RelacionadasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Descricao,
+			&i.Status,
+			&i.StatusID,
+			&i.ListaID,
+			&i.Prazo,
+			&i.Prioridade,
+			&i.ResponsavelID,
+			&i.ResponsavelNome,
+			&i.Fatal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const resolverComentario = `-- name: ResolverComentario :execrows
+UPDATE tarefas_comentarios SET
+    resolvido_em  = CASE WHEN $1::boolean THEN coalesce(resolvido_em, now()) END,
+    resolvido_por = CASE WHEN $1::boolean THEN coalesce(resolvido_por, $2::uuid) END
+WHERE tenant_id = $3 AND id = $4
+`
+
+type ResolverComentarioParams struct {
+	Resolvido bool
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+// resolvido = true grava quem e quando (já resolvido mantém); false reabre.
+func (q *Queries) ResolverComentario(ctx context.Context, arg ResolverComentarioParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resolverComentario,
+		arg.Resolvido,
+		arg.UsuarioID,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const responsaveisDasTarefas = `-- name: ResponsaveisDasTarefas :many
+SELECT r.tarefa_id, r.usuario_id, u.nome
+FROM tarefas_responsaveis r
+JOIN tarefas t ON t.tenant_id = r.tenant_id AND t.id = r.tarefa_id
+JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.usuario_id
+WHERE r.tenant_id = $1 AND r.tarefa_id = ANY($2::uuid[])
+ORDER BY r.tarefa_id, (r.usuario_id = t.responsavel_id) DESC, r.criado_em, r.usuario_id
+`
+
+type ResponsaveisDasTarefasParams struct {
+	TenantID  pgtype.UUID
+	TarefaIds []pgtype.UUID
+}
+
+type ResponsaveisDasTarefasRow struct {
+	TarefaID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	Nome      string
+}
+
+// O primeiro de cada tarefa é o tarefas.responsavel_id; os outros na ordem em que entraram.
+func (q *Queries) ResponsaveisDasTarefas(ctx context.Context, arg ResponsaveisDasTarefasParams) ([]ResponsaveisDasTarefasRow, error) {
+	rows, err := q.db.Query(ctx, responsaveisDasTarefas, arg.TenantID, arg.TarefaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ResponsaveisDasTarefasRow
+	for rows.Next() {
+		var i ResponsaveisDasTarefasRow
+		if err := rows.Scan(&i.TarefaID, &i.UsuarioID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const respostasDoComentario = `-- name: RespostasDoComentario :many
+SELECT c.id, c.pai_id, c.autor_id, a.nome AS autor_nome, c.texto, c.mencionados, c.atribuido_a,
+       c.resolvido_em, c.resolvido_por, c.editado_em, c.criado_em
+FROM tarefas_comentarios c
+LEFT JOIN usuarios a ON a.tenant_id = c.tenant_id AND a.id = c.autor_id
+WHERE c.tenant_id = $1 AND c.pai_id = $2
+ORDER BY c.criado_em, c.id
+`
+
+type RespostasDoComentarioParams struct {
+	TenantID pgtype.UUID
+	PaiID    pgtype.UUID
+}
+
+type RespostasDoComentarioRow struct {
+	ID           pgtype.UUID
+	PaiID        pgtype.UUID
+	AutorID      pgtype.UUID
+	AutorNome    pgtype.Text
+	Texto        string
+	Mencionados  []pgtype.UUID
+	AtribuidoA   pgtype.UUID
+	ResolvidoEm  pgtype.Timestamptz
+	ResolvidoPor pgtype.UUID
+	EditadoEm    pgtype.Timestamptz
+	CriadoEm     pgtype.Timestamptz
+}
+
+func (q *Queries) RespostasDoComentario(ctx context.Context, arg RespostasDoComentarioParams) ([]RespostasDoComentarioRow, error) {
+	rows, err := q.db.Query(ctx, respostasDoComentario, arg.TenantID, arg.PaiID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RespostasDoComentarioRow
+	for rows.Next() {
+		var i RespostasDoComentarioRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PaiID,
+			&i.AutorID,
+			&i.AutorNome,
+			&i.Texto,
+			&i.Mencionados,
+			&i.AtribuidoA,
+			&i.ResolvidoEm,
+			&i.ResolvidoPor,
+			&i.EditadoEm,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const restaurarCampo = `-- name: RestaurarCampo :one
+UPDATE campos SET apagado_em = NULL, atualizado_em = now()
+WHERE tenant_id = $1 AND id = $2 AND apagado_em IS NOT NULL
+RETURNING tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, chave_idempotencia, criado_em, atualizado_em
+`
+
+type RestaurarCampoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Volta com os valores. Sem linha: não existe ou não está na lixeira; outro campo com o mesmo nome no dono: 23505.
+func (q *Queries) RestaurarCampo(ctx context.Context, arg RestaurarCampoParams) (Campo, error) {
+	row := q.db.QueryRow(ctx, restaurarCampo, arg.TenantID, arg.ID)
+	var i Campo
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Nome,
+		&i.Tipo,
+		&i.Config,
+		&i.Descricao,
+		&i.Obrigatorio,
+		&i.EspacoID,
+		&i.PastaID,
+		&i.ListaID,
+		&i.Ordem,
+		&i.ApagadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const restaurarEspaco = `-- name: RestaurarEspaco :one
+
+WITH antes AS (
+    SELECT x.id, x.apagado_em FROM espacos x
+    WHERE x.tenant_id = $1 AND x.id = $2 AND x.apagado_em IS NOT NULL FOR UPDATE
+), no AS (
+    UPDATE espacos e SET apagado_em = NULL, atualizado_em = now()
+    FROM antes WHERE e.tenant_id = $1 AND e.id = antes.id
+    RETURNING e.id
+), dentro_pastas AS (
+    UPDATE pastas p SET apagado_em = NULL, atualizado_em = now()
+    FROM antes WHERE p.tenant_id = $1 AND p.espaco_id = antes.id AND p.apagado_em = antes.apagado_em
+), dentro_listas AS (
+    UPDATE listas l SET apagado_em = NULL, atualizado_em = now()
+    FROM antes WHERE l.tenant_id = $1 AND l.espaco_id = antes.id AND l.apagado_em = antes.apagado_em
+)
+SELECT id FROM no
+`
+
+type RestaurarEspacoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Restaurar tira da lixeira o nó e o que foi apagado junto (mesmo apagado_em); o que já estava na lixeira antes fica.
+// A linha travada guarda o apagado_em de antes. Sem linha: não existe ou não está na lixeira (o job já purgou = 404).
+func (q *Queries) RestaurarEspaco(ctx context.Context, arg RestaurarEspacoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, restaurarEspaco, arg.TenantID, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const restaurarLista = `-- name: RestaurarLista :one
+UPDATE listas SET apagado_em = NULL, atualizado_em = now()
+WHERE tenant_id = $1 AND id = $2 AND apagado_em IS NOT NULL
+RETURNING id
+`
+
+type RestaurarListaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) RestaurarLista(ctx context.Context, arg RestaurarListaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, restaurarLista, arg.TenantID, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const restaurarPasta = `-- name: RestaurarPasta :one
+WITH antes AS (
+    SELECT x.id, x.apagado_em FROM pastas x
+    WHERE x.tenant_id = $1 AND x.id = $2 AND x.apagado_em IS NOT NULL FOR UPDATE
+), no AS (
+    UPDATE pastas p SET apagado_em = NULL, atualizado_em = now()
+    FROM antes WHERE p.tenant_id = $1 AND p.id = antes.id
+    RETURNING p.id
+), dentro_listas AS (
+    UPDATE listas l SET apagado_em = NULL, atualizado_em = now()
+    FROM antes WHERE l.tenant_id = $1 AND l.pasta_id = antes.id AND l.apagado_em = antes.apagado_em
+)
+SELECT id FROM no
+`
+
+type RestaurarPastaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) RestaurarPasta(ctx context.Context, arg RestaurarPastaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, restaurarPasta, arg.TenantID, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const retomarImportacao = `-- name: RetomarImportacao :execrows
+UPDATE importacoes SET
+    estado        = 'na_fila',
+    motivo        = NULL,
+    token_cifrado = coalesce($1, token_cifrado),
+    cursor        = CASE WHEN estado = 'concluida' THEN NULL ELSE cursor END,
+    progresso     = CASE WHEN estado = 'concluida' THEN '{}' ELSE progresso END,
+    relatorio     = CASE WHEN estado = 'concluida' THEN NULL ELSE relatorio END,
+    concluida_em  = NULL,
+    atualizada_em = now()
+WHERE tenant_id = $2 AND id = $3 AND estado IN ('concluida', 'falhou')
+  AND coalesce($1, token_cifrado) IS NOT NULL
+`
+
+type RetomarImportacaoParams struct {
+	TokenCifrado []byte
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+}
+
+// Retomar (concluida ou falhou → na_fila), com token novo opcional: a concluida começa do início (cursor, progresso e
+// relatório zerados); a que falhou segue do cursor. 0 = não está parada ou ficaria sem token. Outra ativa no tenant:
+// 23505 em uq_importacoes_ativa (409).
+func (q *Queries) RetomarImportacao(ctx context.Context, arg RetomarImportacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, retomarImportacao, arg.TokenCifrado, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const semearModelosStatus = `-- name: SemearModelosStatus :exec
 SELECT semear_modelos_status($1::uuid)
 `
@@ -1967,8 +11046,203 @@ func (q *Queries) SemearModelosStatus(ctx context.Context, tenantID pgtype.UUID)
 	return err
 }
 
+const sprintAtualDaPasta = `-- name: SprintAtualDaPasta :one
+SELECT id, espaco_id, nome, sprint_numero::int AS numero, sprint_inicio::date AS inicio, sprint_fim::date AS fim,
+       previsao_travada, previsao_travada_em
+FROM listas
+WHERE tenant_id = $1 AND pasta_id = $2 AND sprint_estado = 'atual'
+`
+
+type SprintAtualDaPastaParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+type SprintAtualDaPastaRow struct {
+	ID                pgtype.UUID
+	EspacoID          pgtype.UUID
+	Nome              string
+	Numero            int32
+	Inicio            pgtype.Date
+	Fim               pgtype.Date
+	PrevisaoTravada   pgtype.Numeric
+	PrevisaoTravadaEm pgtype.Timestamptz
+}
+
+// Sem linha: a pasta não tem sprint atual (a ação mandar_para_sprint_atual fica 'pulada' com sem_sprint_atual).
+func (q *Queries) SprintAtualDaPasta(ctx context.Context, arg SprintAtualDaPastaParams) (SprintAtualDaPastaRow, error) {
+	row := q.db.QueryRow(ctx, sprintAtualDaPasta, arg.TenantID, arg.PastaID)
+	var i SprintAtualDaPastaRow
+	err := row.Scan(
+		&i.ID,
+		&i.EspacoID,
+		&i.Nome,
+		&i.Numero,
+		&i.Inicio,
+		&i.Fim,
+		&i.PrevisaoTravada,
+		&i.PrevisaoTravadaEm,
+	)
+	return i, err
+}
+
+const sprintDaChave = `-- name: SprintDaChave :one
+SELECT id FROM listas
+WHERE tenant_id = $1 AND pasta_id = $2 AND sprint_chave = $3
+`
+
+type SprintDaChaveParams struct {
+	TenantID    pgtype.UUID
+	PastaID     pgtype.UUID
+	SprintChave pgtype.Text
+}
+
+// A sprint que o "Criar próxima" já gravou com esta Idempotency-Key. Sem linha: a chave é nova.
+func (q *Queries) SprintDaChave(ctx context.Context, arg SprintDaChaveParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, sprintDaChave, arg.TenantID, arg.PastaID, arg.SprintChave)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const sprintDaLista = `-- name: SprintDaLista :one
+SELECT id, pasta_id::uuid AS pasta_id, espaco_id, sprint_numero::int AS numero, sprint_estado::text AS estado,
+       sprint_inicio::date AS inicio, sprint_fim::date AS fim, previsao_travada, previsao_travada_em
+FROM listas
+WHERE tenant_id = $1 AND id = $2 AND sprint_numero IS NOT NULL
+`
+
+type SprintDaListaParams struct {
+	TenantID pgtype.UUID
+	ListaID  pgtype.UUID
+}
+
+type SprintDaListaRow struct {
+	ID                pgtype.UUID
+	PastaID           pgtype.UUID
+	EspacoID          pgtype.UUID
+	Numero            int32
+	Estado            string
+	Inicio            pgtype.Date
+	Fim               pgtype.Date
+	PrevisaoTravada   pgtype.Numeric
+	PrevisaoTravadaEm pgtype.Timestamptz
+}
+
+// Sem linha: a lista não é de sprint (ou é de outro tenant).
+func (q *Queries) SprintDaLista(ctx context.Context, arg SprintDaListaParams) (SprintDaListaRow, error) {
+	row := q.db.QueryRow(ctx, sprintDaLista, arg.TenantID, arg.ListaID)
+	var i SprintDaListaRow
+	err := row.Scan(
+		&i.ID,
+		&i.PastaID,
+		&i.EspacoID,
+		&i.Numero,
+		&i.Estado,
+		&i.Inicio,
+		&i.Fim,
+		&i.PrevisaoTravada,
+		&i.PrevisaoTravadaEm,
+	)
+	return i, err
+}
+
+const sprintsConfigDaPasta = `-- name: SprintsConfigDaPasta :one
+SELECT tenant_id, pasta_id, espaco_id, duracao_semanas, dia_inicio, modelo_nome, medida, pular_nao_uteis, ao_fechar, painel_por_sprint, criado_em, atualizado_em FROM sprints_config WHERE tenant_id = $1 AND pasta_id = $2
+`
+
+type SprintsConfigDaPastaParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+// Sem linha: a pasta não é de sprints (ou é de outro tenant).
+func (q *Queries) SprintsConfigDaPasta(ctx context.Context, arg SprintsConfigDaPastaParams) (SprintsConfig, error) {
+	row := q.db.QueryRow(ctx, sprintsConfigDaPasta, arg.TenantID, arg.PastaID)
+	var i SprintsConfig
+	err := row.Scan(
+		&i.TenantID,
+		&i.PastaID,
+		&i.EspacoID,
+		&i.DuracaoSemanas,
+		&i.DiaInicio,
+		&i.ModeloNome,
+		&i.Medida,
+		&i.PularNaoUteis,
+		&i.AoFechar,
+		&i.PainelPorSprint,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const sprintsConfigDoEspaco = `-- name: SprintsConfigDoEspaco :one
+SELECT tenant_id, pasta_id, espaco_id, duracao_semanas, dia_inicio, modelo_nome, medida, pular_nao_uteis, ao_fechar, painel_por_sprint, criado_em, atualizado_em FROM sprints_config WHERE tenant_id = $1 AND espaco_id = $2
+`
+
+type SprintsConfigDoEspacoParams struct {
+	TenantID pgtype.UUID
+	EspacoID pgtype.UUID
+}
+
+func (q *Queries) SprintsConfigDoEspaco(ctx context.Context, arg SprintsConfigDoEspacoParams) (SprintsConfig, error) {
+	row := q.db.QueryRow(ctx, sprintsConfigDoEspaco, arg.TenantID, arg.EspacoID)
+	var i SprintsConfig
+	err := row.Scan(
+		&i.TenantID,
+		&i.PastaID,
+		&i.EspacoID,
+		&i.DuracaoSemanas,
+		&i.DiaInicio,
+		&i.ModeloNome,
+		&i.Medida,
+		&i.PularNaoUteis,
+		&i.AoFechar,
+		&i.PainelPorSprint,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const sprintsVencidas = `-- name: SprintsVencidas :many
+SELECT tenant_id, id, pasta_id FROM listas
+WHERE sprint_estado = 'atual' AND sprint_fim < $1::date
+ORDER BY tenant_id, pasta_id
+`
+
+type SprintsVencidasRow struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+// Exceção ao filtro de tenant: o job diário varre todos os tenants atrás das 'atual' com o fim antes de @hoje (a data
+// de São Paulo, dada pelo Go). Devolve só ids, para as queries seguintes, que filtram o tenant. Usa o
+// uq_listas_sprint_atual (parcial, só as atuais).
+func (q *Queries) SprintsVencidas(ctx context.Context, hoje pgtype.Date) ([]SprintsVencidasRow, error) {
+	rows, err := q.db.Query(ctx, sprintsVencidas, hoje)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SprintsVencidasRow
+	for rows.Next() {
+		var i SprintsVencidasRow
+		if err := rows.Scan(&i.TenantID, &i.ID, &i.PastaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const statusDoDono = `-- name: StatusDoDono :many
-SELECT id, nome, cor, grupo, ordem
+SELECT id, nome, cor, grupo, ordem, limite_andamento
 FROM status_tarefa
 WHERE tenant_id = $1 AND dono = $2
 ORDER BY ordem, id
@@ -1980,14 +11254,16 @@ type StatusDoDonoParams struct {
 }
 
 type StatusDoDonoRow struct {
-	ID    pgtype.UUID
-	Nome  string
-	Cor   string
-	Grupo string
-	Ordem int32
+	ID              pgtype.UUID
+	Nome            string
+	Cor             string
+	Grupo           string
+	Ordem           int32
+	LimiteAndamento pgtype.Int4
 }
 
 // Os status gravados num dono (espaço, pasta, lista ou template). O dono em vigor da lista vem da BuscarLista.
+// limite_andamento nulo = sem limite (spec 055-D, item 23).
 func (q *Queries) StatusDoDono(ctx context.Context, arg StatusDoDonoParams) ([]StatusDoDonoRow, error) {
 	rows, err := q.db.Query(ctx, statusDoDono, arg.TenantID, arg.Dono)
 	if err != nil {
@@ -2003,6 +11279,58 @@ func (q *Queries) StatusDoDono(ctx context.Context, arg StatusDoDonoParams) ([]S
 			&i.Cor,
 			&i.Grupo,
 			&i.Ordem,
+			&i.LimiteAndamento,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const statusDosDonos = `-- name: StatusDosDonos :many
+SELECT dono, id, nome, cor, grupo, ordem, limite_andamento
+FROM status_tarefa
+WHERE tenant_id = $1 AND dono = ANY($2::uuid[])
+ORDER BY dono, ordem, id
+`
+
+type StatusDosDonosParams struct {
+	TenantID pgtype.UUID
+	Donos    []pgtype.UUID
+}
+
+type StatusDosDonosRow struct {
+	Dono            pgtype.UUID
+	ID              pgtype.UUID
+	Nome            string
+	Cor             string
+	Grupo           string
+	Ordem           int32
+	LimiteAndamento pgtype.Int4
+}
+
+// Os status próprios de vários donos numa consulta (055-A2: capturarEstrutura, sem query dentro de for).
+func (q *Queries) StatusDosDonos(ctx context.Context, arg StatusDosDonosParams) ([]StatusDosDonosRow, error) {
+	rows, err := q.db.Query(ctx, statusDosDonos, arg.TenantID, arg.Donos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StatusDosDonosRow
+	for rows.Next() {
+		var i StatusDosDonosRow
+		if err := rows.Scan(
+			&i.Dono,
+			&i.ID,
+			&i.Nome,
+			&i.Cor,
+			&i.Grupo,
+			&i.Ordem,
+			&i.LimiteAndamento,
 		); err != nil {
 			return nil, err
 		}
@@ -2015,7 +11343,7 @@ func (q *Queries) StatusDoDono(ctx context.Context, arg StatusDoDonoParams) ([]S
 }
 
 const statusEmVigorDaLista = `-- name: StatusEmVigorDaLista :many
-SELECT s.id, s.nome, s.cor, s.grupo, s.ordem
+SELECT s.id, s.nome, s.cor, s.grupo, s.ordem, s.limite_andamento
 FROM listas l
 LEFT JOIN pastas p ON p.tenant_id = l.tenant_id AND p.id = l.pasta_id
 JOIN status_tarefa s ON s.tenant_id = l.tenant_id
@@ -2031,11 +11359,12 @@ type StatusEmVigorDaListaParams struct {
 }
 
 type StatusEmVigorDaListaRow struct {
-	ID    pgtype.UUID
-	Nome  string
-	Cor   string
-	Grupo string
-	Ordem int32
+	ID              pgtype.UUID
+	Nome            string
+	Cor             string
+	Grupo           string
+	Ordem           int32
+	LimiteAndamento pgtype.Int4
 }
 
 func (q *Queries) StatusEmVigorDaLista(ctx context.Context, arg StatusEmVigorDaListaParams) ([]StatusEmVigorDaListaRow, error) {
@@ -2053,6 +11382,7 @@ func (q *Queries) StatusEmVigorDaLista(ctx context.Context, arg StatusEmVigorDaL
 			&i.Cor,
 			&i.Grupo,
 			&i.Ordem,
+			&i.LimiteAndamento,
 		); err != nil {
 			return nil, err
 		}
@@ -2086,6 +11416,213 @@ func (q *Queries) SubirPrioridade(ctx context.Context, arg SubirPrioridadeParams
 	return result.RowsAffected(), nil
 }
 
+const subtarefasDiretas = `-- name: SubtarefasDiretas :many
+
+SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, t.testemunha_id, t.lista_id, t.status_id, t.tarefa_pai_id, t.tipo_id, t.descricao_rica, t.prazo_com_hora, t.estimativa_min, t.pontos, t.ordem, t.recorrencia, t.arquivada_em, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
+       (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
+FROM tarefas t
+LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
+LEFT JOIN usuarios c ON c.tenant_id = t.tenant_id AND c.id = t.concluida_por
+WHERE t.tenant_id = $1 AND t.tarefa_pai_id = $2
+ORDER BY t.ordem ASC NULLS LAST, t.criada_em, t.id
+`
+
+type SubtarefasDiretasParams struct {
+	TenantID    pgtype.UUID
+	TarefaPaiID pgtype.UUID
+}
+
+type SubtarefasDiretasRow struct {
+	TenantID         pgtype.UUID
+	ID               pgtype.UUID
+	Descricao        string
+	ResponsavelID    pgtype.UUID
+	Prioridade       string
+	Prazo            pgtype.Timestamptz
+	Status           string
+	PrecisaAjuda     bool
+	ClienteID        pgtype.UUID
+	ProcessoID       pgtype.UUID
+	AudienciaID      pgtype.UUID
+	MovimentacaoID   pgtype.UUID
+	Origem           string
+	Motivo           pgtype.Text
+	ChaveOrigem      pgtype.Text
+	CriadaPor        pgtype.UUID
+	ConcluidaPor     pgtype.UUID
+	ConcluidaEm      pgtype.Timestamptz
+	CriadaEm         pgtype.Timestamptz
+	AtualizadaEm     pgtype.Timestamptz
+	CobradaEm        pgtype.Date
+	EscaladaEm       pgtype.Date
+	Tipo             string
+	Inicio           pgtype.Timestamptz
+	DuracaoMin       pgtype.Int4
+	ContatoID        pgtype.UUID
+	LinkReuniao      pgtype.Text
+	TestemunhaID     pgtype.UUID
+	ListaID          pgtype.UUID
+	StatusID         pgtype.UUID
+	TarefaPaiID      pgtype.UUID
+	TipoID           pgtype.UUID
+	DescricaoRica    []byte
+	PrazoComHora     bool
+	EstimativaMin    pgtype.Int4
+	Pontos           pgtype.Int4
+	Ordem            pgtype.Text
+	Recorrencia      []byte
+	ArquivadaEm      pgtype.Timestamptz
+	ResponsavelNome  pgtype.Text
+	ConcluidaPorNome pgtype.Text
+	Fatal            bool
+}
+
+// Subtarefas (item 11): tarefa com tarefa_pai_id.
+func (q *Queries) SubtarefasDiretas(ctx context.Context, arg SubtarefasDiretasParams) ([]SubtarefasDiretasRow, error) {
+	rows, err := q.db.Query(ctx, subtarefasDiretas, arg.TenantID, arg.TarefaPaiID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SubtarefasDiretasRow
+	for rows.Next() {
+		var i SubtarefasDiretasRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Descricao,
+			&i.ResponsavelID,
+			&i.Prioridade,
+			&i.Prazo,
+			&i.Status,
+			&i.PrecisaAjuda,
+			&i.ClienteID,
+			&i.ProcessoID,
+			&i.AudienciaID,
+			&i.MovimentacaoID,
+			&i.Origem,
+			&i.Motivo,
+			&i.ChaveOrigem,
+			&i.CriadaPor,
+			&i.ConcluidaPor,
+			&i.ConcluidaEm,
+			&i.CriadaEm,
+			&i.AtualizadaEm,
+			&i.CobradaEm,
+			&i.EscaladaEm,
+			&i.Tipo,
+			&i.Inicio,
+			&i.DuracaoMin,
+			&i.ContatoID,
+			&i.LinkReuniao,
+			&i.TestemunhaID,
+			&i.ListaID,
+			&i.StatusID,
+			&i.TarefaPaiID,
+			&i.TipoID,
+			&i.DescricaoRica,
+			&i.PrazoComHora,
+			&i.EstimativaMin,
+			&i.Pontos,
+			&i.Ordem,
+			&i.Recorrencia,
+			&i.ArquivadaEm,
+			&i.ResponsavelNome,
+			&i.ConcluidaPorNome,
+			&i.Fatal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tagsDasTarefas = `-- name: TagsDasTarefas :many
+SELECT tt.tarefa_id, g.id, g.nome, g.cor
+FROM tarefas_tags tt
+JOIN tags_tarefa g ON g.tenant_id = tt.tenant_id AND g.id = tt.tag_id
+WHERE tt.tenant_id = $1 AND tt.tarefa_id = ANY($2::uuid[])
+ORDER BY tt.tarefa_id, lower(g.nome), g.id
+`
+
+type TagsDasTarefasParams struct {
+	TenantID  pgtype.UUID
+	TarefaIds []pgtype.UUID
+}
+
+type TagsDasTarefasRow struct {
+	TarefaID pgtype.UUID
+	ID       pgtype.UUID
+	Nome     string
+	Cor      string
+}
+
+func (q *Queries) TagsDasTarefas(ctx context.Context, arg TagsDasTarefasParams) ([]TagsDasTarefasRow, error) {
+	rows, err := q.db.Query(ctx, tagsDasTarefas, arg.TenantID, arg.TarefaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TagsDasTarefasRow
+	for rows.Next() {
+		var i TagsDasTarefasRow
+		if err := rows.Scan(
+			&i.TarefaID,
+			&i.ID,
+			&i.Nome,
+			&i.Cor,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tagsForaDoEspacoDaTarefa = `-- name: TagsForaDoEspacoDaTarefa :many
+SELECT u.id::uuid AS tag_id
+FROM unnest($1::uuid[]) AS u (id)
+WHERE NOT EXISTS (
+    SELECT 1 FROM tags_tarefa g
+    JOIN listas l ON l.tenant_id = g.tenant_id AND l.espaco_id = g.espaco_id
+    JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.lista_id = l.id
+    WHERE g.tenant_id = $2 AND g.id = u.id AND t.id = $3)
+`
+
+type TagsForaDoEspacoDaTarefaParams struct {
+	TagIds   []pgtype.UUID
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+// As tags dadas que não são do espaço da lista da tarefa (422 com os ids).
+func (q *Queries) TagsForaDoEspacoDaTarefa(ctx context.Context, arg TagsForaDoEspacoDaTarefaParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, tagsForaDoEspacoDaTarefa, arg.TagIds, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var tag_id pgtype.UUID
+		if err := rows.Scan(&tag_id); err != nil {
+			return nil, err
+		}
+		items = append(items, tag_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tarefaDoAgentePorChave = `-- name: TarefaDoAgentePorChave :one
 SELECT id FROM tarefas
 WHERE tenant_id = $1 AND chave_origem = $2 AND origem <> 'pessoa'
@@ -2106,14 +11643,55 @@ func (q *Queries) TarefaDoAgentePorChave(ctx context.Context, arg TarefaDoAgente
 	return id, err
 }
 
+const tarefasAbertasDaSprint = `-- name: TarefasAbertasDaSprint :many
+SELECT id, status_id, ordem
+FROM tarefas
+WHERE tenant_id = $1 AND lista_id = $2 AND status <> 'concluida' AND arquivada_em IS NULL
+ORDER BY ordem ASC NULLS LAST, id
+`
+
+type TarefasAbertasDaSprintParams struct {
+	TenantID pgtype.UUID
+	ListaID  pgtype.UUID
+}
+
+type TarefasAbertasDaSprintRow struct {
+	ID       pgtype.UUID
+	StatusID pgtype.UUID
+	Ordem    pgtype.Text
+}
+
+// As abertas (não concluídas, não arquivadas) da sprint: o mover-abertas e o número do aviso sprint_fechou.
+func (q *Queries) TarefasAbertasDaSprint(ctx context.Context, arg TarefasAbertasDaSprintParams) ([]TarefasAbertasDaSprintRow, error) {
+	rows, err := q.db.Query(ctx, tarefasAbertasDaSprint, arg.TenantID, arg.ListaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasAbertasDaSprintRow
+	for rows.Next() {
+		var i TarefasAbertasDaSprintRow
+		if err := rows.Scan(&i.ID, &i.StatusID, &i.Ordem); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tarefasDaLista = `-- name: TarefasDaLista :many
-SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, t.testemunha_id, t.lista_id, t.status_id, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
+SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, t.testemunha_id, t.lista_id, t.status_id, t.tarefa_pai_id, t.tipo_id, t.descricao_rica, t.prazo_com_hora, t.estimativa_min, t.pontos, t.ordem, t.recorrencia, t.arquivada_em, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
        (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
 FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
 LEFT JOIN usuarios c ON c.tenant_id = t.tenant_id AND c.id = t.concluida_por
 WHERE t.tenant_id = $1 AND t.lista_id = $2 AND t.status_id = ANY($3::uuid[])
-ORDER BY array_position($3::uuid[], t.status_id), t.prazo ASC NULLS LAST, t.criada_em DESC, t.id
+  AND t.arquivada_em IS NULL
+ORDER BY array_position($3::uuid[], t.status_id), t.ordem ASC NULLS LAST, t.prazo ASC NULLS LAST,
+         t.criada_em DESC, t.id
 LIMIT $5 OFFSET $4
 `
 
@@ -2156,12 +11734,22 @@ type TarefasDaListaRow struct {
 	TestemunhaID     pgtype.UUID
 	ListaID          pgtype.UUID
 	StatusID         pgtype.UUID
+	TarefaPaiID      pgtype.UUID
+	TipoID           pgtype.UUID
+	DescricaoRica    []byte
+	PrazoComHora     bool
+	EstimativaMin    pgtype.Int4
+	Pontos           pgtype.Int4
+	Ordem            pgtype.Text
+	Recorrencia      []byte
+	ArquivadaEm      pgtype.Timestamptz
 	ResponsavelNome  pgtype.Text
 	ConcluidaPorNome pgtype.Text
 	Fatal            bool
 }
 
-// Página de 200 (limite do Go) da lista: só os status dados, na ordem em que vêm (a dos status em vigor).
+// Página de 200 (limite do Go) da lista: só os status dados, na ordem em que vêm (a dos status em vigor); dentro do
+// status, a ordem manual (spec 055-B, item 19; sem ordem vai para o fim). Arquivada não aparece.
 func (q *Queries) TarefasDaLista(ctx context.Context, arg TarefasDaListaParams) ([]TarefasDaListaRow, error) {
 	rows, err := q.db.Query(ctx, tarefasDaLista,
 		arg.TenantID,
@@ -2208,6 +11796,15 @@ func (q *Queries) TarefasDaLista(ctx context.Context, arg TarefasDaListaParams) 
 			&i.TestemunhaID,
 			&i.ListaID,
 			&i.StatusID,
+			&i.TarefaPaiID,
+			&i.TipoID,
+			&i.DescricaoRica,
+			&i.PrazoComHora,
+			&i.EstimativaMin,
+			&i.Pontos,
+			&i.Ordem,
+			&i.Recorrencia,
+			&i.ArquivadaEm,
 			&i.ResponsavelNome,
 			&i.ConcluidaPorNome,
 			&i.Fatal,
@@ -2274,6 +11871,291 @@ func (q *Queries) TarefasDoPainel(ctx context.Context, arg TarefasDoPainelParams
 	return items, nil
 }
 
+const tarefasDosAlvos = `-- name: TarefasDosAlvos :many
+SELECT alvo_id, tarefa_id FROM metas_alvos_tarefas
+WHERE tenant_id = $1 AND alvo_id = ANY($2::uuid[])
+ORDER BY alvo_id, criado_em, tarefa_id
+`
+
+type TarefasDosAlvosParams struct {
+	TenantID pgtype.UUID
+	AlvoIds  []pgtype.UUID
+}
+
+type TarefasDosAlvosRow struct {
+	AlvoID   pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+func (q *Queries) TarefasDosAlvos(ctx context.Context, arg TarefasDosAlvosParams) ([]TarefasDosAlvosRow, error) {
+	rows, err := q.db.Query(ctx, tarefasDosAlvos, arg.TenantID, arg.AlvoIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasDosAlvosRow
+	for rows.Next() {
+		var i TarefasDosAlvosRow
+		if err := rows.Scan(&i.AlvoID, &i.TarefaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tarefasRaizDaLista = `-- name: TarefasRaizDaLista :many
+SELECT id FROM tarefas
+WHERE tenant_id = $1 AND lista_id = $2 AND tarefa_pai_id IS NULL AND arquivada_em IS NULL
+ORDER BY ordem ASC NULLS LAST, criada_em, id
+LIMIT 1000
+`
+
+type TarefasRaizDaListaParams struct {
+	TenantID pgtype.UUID
+	ListaID  pgtype.UUID
+}
+
+// Duplicar com tarefas (055-A2): as de primeiro nível da lista, fora do arquivo; as filhas vão pelo copiarSubtarefas.
+func (q *Queries) TarefasRaizDaLista(ctx context.Context, arg TarefasRaizDaListaParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, tarefasRaizDaLista, arg.TenantID, arg.ListaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const temSubtarefaAberta = `-- name: TemSubtarefaAberta :one
+SELECT EXISTS (SELECT 1 FROM tarefas
+               WHERE tenant_id = $1 AND tarefa_pai_id = $2 AND status <> 'concluida')::boolean
+`
+
+type TemSubtarefaAbertaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Aviso "subtarefas_abertas" ao fechar a pai.
+func (q *Queries) TemSubtarefaAberta(ctx context.Context, arg TemSubtarefaAbertaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, temSubtarefaAberta, arg.TenantID, arg.ID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const tempoPorChave = `-- name: TempoPorChave :one
+SELECT tenant_id, id, tarefa_id, usuario_id, inicio, fim, duracao_seg, faturavel, notas, tags, origem, criado_por, chave_idempotencia, criado_em, atualizado_em FROM tempo_lancamentos
+WHERE tenant_id = $1 AND tarefa_id = $2 AND chave_idempotencia = $3
+`
+
+type TempoPorChaveParams struct {
+	TenantID          pgtype.UUID
+	TarefaID          pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+func (q *Queries) TempoPorChave(ctx context.Context, arg TempoPorChaveParams) (TempoLancamento, error) {
+	row := q.db.QueryRow(ctx, tempoPorChave, arg.TenantID, arg.TarefaID, arg.ChaveIdempotencia)
+	var i TempoLancamento
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.TarefaID,
+		&i.UsuarioID,
+		&i.Inicio,
+		&i.Fim,
+		&i.DuracaoSeg,
+		&i.Faturavel,
+		&i.Notas,
+		&i.Tags,
+		&i.Origem,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const tempoPorPessoa = `-- name: TempoPorPessoa :many
+SELECT p.usuario_id,
+       coalesce((SELECT sum(l.duracao_seg) FROM tempo_lancamentos l
+                 WHERE l.tenant_id = $1 AND l.tarefa_id = $2 AND l.usuario_id = p.usuario_id), 0)::bigint
+           AS lancado_seg,
+       coalesce((SELECT e.minutos FROM tarefas_estimativas e
+                 WHERE e.tenant_id = $1 AND e.tarefa_id = $2 AND e.usuario_id = p.usuario_id), 0)::int
+           AS estimativa_min
+FROM (SELECT usuario_id FROM tempo_lancamentos
+      WHERE tenant_id = $1 AND tarefa_id = $2 AND duracao_seg IS NOT NULL
+      UNION
+      SELECT usuario_id FROM tarefas_estimativas WHERE tenant_id = $1 AND tarefa_id = $2) AS p
+ORDER BY p.usuario_id
+`
+
+type TempoPorPessoaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type TempoPorPessoaRow struct {
+	UsuarioID     pgtype.UUID
+	LancadoSeg    int64
+	EstimativaMin int32
+}
+
+// Por pessoa na tarefa (sem subtarefas): o lançado (sem o ativo) e a estimativa dela; estimativa_min 0 = sem.
+func (q *Queries) TempoPorPessoa(ctx context.Context, arg TempoPorPessoaParams) ([]TempoPorPessoaRow, error) {
+	rows, err := q.db.Query(ctx, tempoPorPessoa, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TempoPorPessoaRow
+	for rows.Next() {
+		var i TempoPorPessoaRow
+		if err := rows.Scan(&i.UsuarioID, &i.LancadoSeg, &i.EstimativaMin); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tirarCampoDaLista = `-- name: TirarCampoDaLista :execrows
+DELETE FROM campos_listas WHERE tenant_id = $1 AND campo_id = $2 AND lista_id = $3
+`
+
+type TirarCampoDaListaParams struct {
+	TenantID pgtype.UUID
+	CampoID  pgtype.UUID
+	ListaID  pgtype.UUID
+}
+
+// 0 = não estava acrescentado (o herdado não sai por aqui: 422 no Go pela origem).
+func (q *Queries) TirarCampoDaLista(ctx context.Context, arg TirarCampoDaListaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, tirarCampoDaLista, arg.TenantID, arg.CampoID, arg.ListaID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const tirarImagemCapaFormulario = `-- name: TirarImagemCapaFormulario :one
+WITH antes AS (
+    SELECT a.id AS formulario_id, (a.config #>> '{capa,imagemId}')::text AS velha FROM formularios a
+    WHERE a.tenant_id = $1 AND a.id = $2 AND a.apagado_em IS NULL
+    FOR UPDATE
+)
+UPDATE formularios f SET config = f.config #- '{capa,imagemId}', atualizado_em = now()
+FROM antes
+WHERE f.tenant_id = $1 AND f.id = antes.formulario_id
+RETURNING antes.velha::uuid AS velha
+`
+
+type TirarImagemCapaFormularioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Spec 055-F2: tira o imagemId de config.capa e devolve o que havia (nulo = já estava sem imagem).
+func (q *Queries) TirarImagemCapaFormulario(ctx context.Context, arg TirarImagemCapaFormularioParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, tirarImagemCapaFormulario, arg.TenantID, arg.ID)
+	var velha pgtype.UUID
+	err := row.Scan(&velha)
+	return velha, err
+}
+
+const tirarReacao = `-- name: TirarReacao :execrows
+DELETE FROM tarefas_comentarios_reacoes
+WHERE tenant_id = $1 AND comentario_id = $2 AND usuario_id = $3 AND emoji = $4
+`
+
+type TirarReacaoParams struct {
+	TenantID     pgtype.UUID
+	ComentarioID pgtype.UUID
+	UsuarioID    pgtype.UUID
+	Emoji        string
+}
+
+func (q *Queries) TirarReacao(ctx context.Context, arg TirarReacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, tirarReacao,
+		arg.TenantID,
+		arg.ComentarioID,
+		arg.UsuarioID,
+		arg.Emoji,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const totaisDeTempo = `-- name: TotaisDeTempo :one
+WITH RECURSIVE arvore AS (
+    SELECT t.id, t.estimativa_min, 1 AS nivel FROM tarefas t WHERE t.tenant_id = $2 AND t.id = $1
+    UNION ALL
+    SELECT f.id, f.estimativa_min, a.nivel + 1
+    FROM tarefas f JOIN arvore a ON f.tenant_id = $2 AND f.tarefa_pai_id = a.id
+    WHERE a.nivel < 8
+), lancado AS (
+    SELECT l.tarefa_id, sum(l.duracao_seg) AS seg
+    FROM tempo_lancamentos l
+    WHERE l.tenant_id = $2 AND l.tarefa_id IN (SELECT id FROM arvore) AND l.duracao_seg IS NOT NULL
+    GROUP BY l.tarefa_id
+)
+SELECT
+    coalesce((SELECT seg FROM lancado WHERE tarefa_id = $1), 0)::bigint AS lancado_seg,
+    coalesce((SELECT sum(seg) FROM lancado), 0)::bigint AS lancado_com_subtarefas_seg,
+    t.estimativa_min,
+    coalesce((SELECT sum(estimativa_min) FROM arvore), 0)::bigint AS estimativa_com_subtarefas_min
+FROM tarefas t
+WHERE t.tenant_id = $2 AND t.id = $1
+`
+
+type TotaisDeTempoParams struct {
+	TarefaID pgtype.UUID
+	TenantID pgtype.UUID
+}
+
+type TotaisDeTempoRow struct {
+	LancadoSeg                 int64
+	LancadoComSubtarefasSeg    int64
+	EstimativaMin              pgtype.Int4
+	EstimativaComSubtarefasMin int64
+}
+
+// Lançado da tarefa e com as subtarefas (recursivo, até os 7 níveis da B), mais a estimativa geral (estimativa_min).
+// O ativo não conta. estimativa_com_subtarefas_min = 0: nenhuma da árvore tem estimativa. Sem linha: não existe.
+func (q *Queries) TotaisDeTempo(ctx context.Context, arg TotaisDeTempoParams) (TotaisDeTempoRow, error) {
+	row := q.db.QueryRow(ctx, totaisDeTempo, arg.TarefaID, arg.TenantID)
+	var i TotaisDeTempoRow
+	err := row.Scan(
+		&i.LancadoSeg,
+		&i.LancadoComSubtarefasSeg,
+		&i.EstimativaMin,
+		&i.EstimativaComSubtarefasMin,
+	)
+	return i, err
+}
+
 const travarArvore = `-- name: TravarArvore :exec
 
 SELECT pg_advisory_xact_lock(hashtextextended('clicknm|' || $1::uuid::text, 0))
@@ -2289,6 +12171,40 @@ func (q *Queries) TravarArvore(ctx context.Context, tenantID pgtype.UUID) error 
 	return err
 }
 
+const travarCampo = `-- name: TravarCampo :one
+SELECT tenant_id, id, nome, tipo, config, descricao, obrigatorio, espaco_id, pasta_id, lista_id, ordem, apagado_em, criado_por, chave_idempotencia, criado_em, atualizado_em FROM campos WHERE tenant_id = $1 AND id = $2 AND apagado_em IS NULL FOR UPDATE
+`
+
+type TravarCampoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// A linha travada até o fim da transação: a config de antes (opções removidas) sem corrida com outra edição.
+func (q *Queries) TravarCampo(ctx context.Context, arg TravarCampoParams) (Campo, error) {
+	row := q.db.QueryRow(ctx, travarCampo, arg.TenantID, arg.ID)
+	var i Campo
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Nome,
+		&i.Tipo,
+		&i.Config,
+		&i.Descricao,
+		&i.Obrigatorio,
+		&i.EspacoID,
+		&i.PastaID,
+		&i.ListaID,
+		&i.Ordem,
+		&i.ApagadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
 const travarChave = `-- name: TravarChave :exec
 
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
@@ -2301,6 +12217,46 @@ SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 func (q *Queries) TravarChave(ctx context.Context, trava string) error {
 	_, err := q.db.Exec(ctx, travarChave, trava)
 	return err
+}
+
+const travarImportacao = `-- name: TravarImportacao :one
+UPDATE importacoes SET estado = 'rodando', iniciada_em = coalesce(iniciada_em, now()), atualizada_em = now()
+WHERE tenant_id = $1 AND id = $2 AND estado IN ('na_fila', 'rodando')
+RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por
+`
+
+type TravarImportacaoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type TravarImportacaoRow struct {
+	ID           pgtype.UUID
+	Fonte        string
+	WorkspaceID  string
+	TokenCifrado []byte
+	Cursor       []byte
+	Progresso    []byte
+	Relatorio    []byte
+	CriadaPor    pgtype.UUID
+}
+
+// O job abre cada lote por aqui: trava a linha até o commit, passa para rodando e devolve o token e o cursor. Sem
+// linha: a importação não está ativa (concluída, falhou ou de outro tenant) e o job para.
+func (q *Queries) TravarImportacao(ctx context.Context, arg TravarImportacaoParams) (TravarImportacaoRow, error) {
+	row := q.db.QueryRow(ctx, travarImportacao, arg.TenantID, arg.ID)
+	var i TravarImportacaoRow
+	err := row.Scan(
+		&i.ID,
+		&i.Fonte,
+		&i.WorkspaceID,
+		&i.TokenCifrado,
+		&i.Cursor,
+		&i.Progresso,
+		&i.Relatorio,
+		&i.CriadaPor,
+	)
+	return i, err
 }
 
 const travarLugarTarefa = `-- name: TravarLugarTarefa :one
@@ -2335,6 +12291,207 @@ func (q *Queries) TravarLugarTarefa(ctx context.Context, arg TravarLugarTarefaPa
 	return i, err
 }
 
+const travarMeta = `-- name: TravarMeta :one
+SELECT id FROM metas WHERE tenant_id = $1 AND id = $2 FOR UPDATE
+`
+
+type TravarMetaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Na transação de criar o alvo: o limite de alvos por meta conta com a meta travada.
+func (q *Queries) TravarMeta(ctx context.Context, arg TravarMetaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, travarMeta, arg.TenantID, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const travarPrevisaoSprint = `-- name: TravarPrevisaoSprint :one
+UPDATE listas l SET
+    previsao_travada    = (SELECT coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END), 0)
+                           FROM tarefas t
+                           WHERE t.tenant_id = l.tenant_id AND t.lista_id = l.id AND t.arquivada_em IS NULL),
+    previsao_travada_em = now(),
+    atualizado_em       = now()
+FROM sprints_config c
+WHERE l.tenant_id = $1 AND l.id = $2 AND l.sprint_estado IN ('futura', 'atual')
+  AND c.tenant_id = l.tenant_id AND c.pasta_id = l.pasta_id
+RETURNING l.id, l.pasta_id, l.previsao_travada, l.previsao_travada_em
+`
+
+type TravarPrevisaoSprintParams struct {
+	TenantID pgtype.UUID
+	ListaID  pgtype.UUID
+}
+
+type TravarPrevisaoSprintRow struct {
+	ID                pgtype.UUID
+	PastaID           pgtype.UUID
+	PrevisaoTravada   pgtype.Numeric
+	PrevisaoTravadaEm pgtype.Timestamptz
+}
+
+// "Travar previsão": grava a soma da medida do momento (trava de novo por cima). Sem linha: não é sprint, está
+// fechada ou é de outro tenant.
+func (q *Queries) TravarPrevisaoSprint(ctx context.Context, arg TravarPrevisaoSprintParams) (TravarPrevisaoSprintRow, error) {
+	row := q.db.QueryRow(ctx, travarPrevisaoSprint, arg.TenantID, arg.ListaID)
+	var i TravarPrevisaoSprintRow
+	err := row.Scan(
+		&i.ID,
+		&i.PastaID,
+		&i.PrevisaoTravada,
+		&i.PrevisaoTravadaEm,
+	)
+	return i, err
+}
+
+const travarSprintsConfig = `-- name: TravarSprintsConfig :one
+SELECT ao_fechar, painel_por_sprint, medida FROM sprints_config
+WHERE tenant_id = $1 AND pasta_id = $2
+FOR UPDATE
+`
+
+type TravarSprintsConfigParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+type TravarSprintsConfigRow struct {
+	AoFechar        string
+	PainelPorSprint bool
+	Medida          string
+}
+
+// Na transação do job, antes de fechar: trava a config da pasta (o job concorrente e o PATCH esperam) e devolve o que
+// decide o fechamento. Sem linha: a pasta não é de sprints.
+func (q *Queries) TravarSprintsConfig(ctx context.Context, arg TravarSprintsConfigParams) (TravarSprintsConfigRow, error) {
+	row := q.db.QueryRow(ctx, travarSprintsConfig, arg.TenantID, arg.PastaID)
+	var i TravarSprintsConfigRow
+	err := row.Scan(&i.AoFechar, &i.PainelPorSprint, &i.Medida)
+	return i, err
+}
+
+const travarTarefa = `-- name: TravarTarefa :one
+
+SELECT tenant_id, id, descricao, responsavel_id, prioridade, prazo, status, precisa_ajuda, cliente_id, processo_id, audiencia_id, movimentacao_id, origem, motivo, chave_origem, criada_por, concluida_por, concluida_em, criada_em, atualizada_em, cobrada_em, escalada_em, tipo, inicio, duracao_min, contato_id, link_reuniao, testemunha_id, lista_id, status_id, tarefa_pai_id, tipo_id, descricao_rica, prazo_com_hora, estimativa_min, pontos, ordem, recorrencia, arquivada_em FROM tarefas WHERE tenant_id = $1 AND id = $2 FOR UPDATE
+`
+
+type TravarTarefaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Spec 055-B (ClickNM, tarefa completa). Todas filtram tenant_id; usuário, tag, tarefa ou mídia de outro tenant
+// falha na FK composta (23503). Os limites e as regras de negócio (níveis, ciclo, 20 tipos) são do Go; aqui só o que
+// o banco garante sozinho.
+// A linha travada até o fim da transação: o "antes" do histórico e a dependência sem corrida (ciclo checado com a
+// tarefa travada).
+func (q *Queries) TravarTarefa(ctx context.Context, arg TravarTarefaParams) (Tarefa, error) {
+	row := q.db.QueryRow(ctx, travarTarefa, arg.TenantID, arg.ID)
+	var i Tarefa
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Descricao,
+		&i.ResponsavelID,
+		&i.Prioridade,
+		&i.Prazo,
+		&i.Status,
+		&i.PrecisaAjuda,
+		&i.ClienteID,
+		&i.ProcessoID,
+		&i.AudienciaID,
+		&i.MovimentacaoID,
+		&i.Origem,
+		&i.Motivo,
+		&i.ChaveOrigem,
+		&i.CriadaPor,
+		&i.ConcluidaPor,
+		&i.ConcluidaEm,
+		&i.CriadaEm,
+		&i.AtualizadaEm,
+		&i.CobradaEm,
+		&i.EscaladaEm,
+		&i.Tipo,
+		&i.Inicio,
+		&i.DuracaoMin,
+		&i.ContatoID,
+		&i.LinkReuniao,
+		&i.TestemunhaID,
+		&i.ListaID,
+		&i.StatusID,
+		&i.TarefaPaiID,
+		&i.TipoID,
+		&i.DescricaoRica,
+		&i.PrazoComHora,
+		&i.EstimativaMin,
+		&i.Pontos,
+		&i.Ordem,
+		&i.Recorrencia,
+		&i.ArquivadaEm,
+	)
+	return i, err
+}
+
+const trocarDonosMeta = `-- name: TrocarDonosMeta :exec
+WITH fora AS (
+    DELETE FROM metas_donos
+    WHERE tenant_id = $1 AND meta_id = $2 AND usuario_id <> ALL($3::uuid[])
+)
+INSERT INTO metas_donos (tenant_id, meta_id, usuario_id)
+SELECT $1, $2, u FROM unnest($3::uuid[]) AS u
+ON CONFLICT DO NOTHING
+`
+
+type TrocarDonosMetaParams struct {
+	TenantID   pgtype.UUID
+	MetaID     pgtype.UUID
+	UsuarioIds []pgtype.UUID
+}
+
+// Os donos passam a ser exatamente os dados.
+func (q *Queries) TrocarDonosMeta(ctx context.Context, arg TrocarDonosMetaParams) error {
+	_, err := q.db.Exec(ctx, trocarDonosMeta, arg.TenantID, arg.MetaID, arg.UsuarioIds)
+	return err
+}
+
+const trocarEstimativas = `-- name: TrocarEstimativas :execrows
+WITH fora AS (
+    DELETE FROM tarefas_estimativas
+    WHERE tenant_id = $1 AND tarefa_id = $2 AND usuario_id <> ALL($3::uuid[])
+)
+INSERT INTO tarefas_estimativas (tenant_id, tarefa_id, usuario_id, minutos)
+SELECT $1, $2, i.u, i.m
+FROM (SELECT unnest($3::uuid[]) AS u, unnest($4::int[]) AS m) AS i
+WHERE EXISTS (SELECT 1 FROM tarefas_responsaveis r
+              WHERE r.tenant_id = $1 AND r.tarefa_id = $2 AND r.usuario_id = i.u)
+ON CONFLICT (tenant_id, tarefa_id, usuario_id) DO UPDATE SET minutos = excluded.minutos
+`
+
+type TrocarEstimativasParams struct {
+	TenantID   pgtype.UUID
+	TarefaID   pgtype.UUID
+	UsuarioIds []pgtype.UUID
+	Minutos    []int32
+}
+
+// A lista passa a ser exatamente a dada (usuario_ids[i] → minutos[i], sem repetir pessoa). Só grava quem é
+// responsável da tarefa: linhas afetadas < len(itens) = algum não é (o Go devolve 422 e desfaz a transação).
+func (q *Queries) TrocarEstimativas(ctx context.Context, arg TrocarEstimativasParams) (int64, error) {
+	result, err := q.db.Exec(ctx, trocarEstimativas,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.UsuarioIds,
+		arg.Minutos,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const trocarMembrosEspaco = `-- name: TrocarMembrosEspaco :exec
 WITH fora AS (
     DELETE FROM espacos_membros
@@ -2357,6 +12514,214 @@ func (q *Queries) TrocarMembrosEspaco(ctx context.Context, arg TrocarMembrosEspa
 	return err
 }
 
+const trocarObservadores = `-- name: TrocarObservadores :exec
+WITH fora AS (
+    DELETE FROM tarefas_observadores
+    WHERE tenant_id = $1 AND tarefa_id = $2 AND usuario_id <> ALL($3::uuid[])
+)
+INSERT INTO tarefas_observadores (tenant_id, tarefa_id, usuario_id)
+SELECT $1, $2, u FROM unnest($3::uuid[]) AS u
+ON CONFLICT DO NOTHING
+`
+
+type TrocarObservadoresParams struct {
+	TenantID   pgtype.UUID
+	TarefaID   pgtype.UUID
+	UsuarioIds []pgtype.UUID
+}
+
+func (q *Queries) TrocarObservadores(ctx context.Context, arg TrocarObservadoresParams) error {
+	_, err := q.db.Exec(ctx, trocarObservadores, arg.TenantID, arg.TarefaID, arg.UsuarioIds)
+	return err
+}
+
+const trocarPadraoVisualizacao = `-- name: TrocarPadraoVisualizacao :one
+WITH alvo AS (
+    SELECT a.id, a.espaco_id, a.pasta_id, a.lista_id
+    FROM visualizacoes a
+    WHERE a.tenant_id = $2 AND a.id = $3
+      AND (NOT a.privada OR a.criada_por = $4)
+      AND (NOT a.protegida OR a.criada_por = $4 OR ($5::boolean AND NOT a.privada))
+    FOR UPDATE
+), tirada AS (
+    UPDATE visualizacoes o SET padrao = false, atualizado_em = now()
+    FROM alvo
+    WHERE $1::boolean AND o.tenant_id = $2 AND o.padrao AND o.id <> alvo.id
+      AND o.espaco_id IS NOT DISTINCT FROM alvo.espaco_id AND o.pasta_id IS NOT DISTINCT FROM alvo.pasta_id
+      AND o.lista_id IS NOT DISTINCT FROM alvo.lista_id
+    RETURNING o.id
+)
+UPDATE visualizacoes v SET padrao = $1::boolean, atualizado_em = now()
+FROM alvo
+WHERE v.tenant_id = $2 AND v.id = alvo.id AND (SELECT count(*) FROM tirada) >= 0
+RETURNING v.tenant_id, v.id, v.tipo, v.nome, v.espaco_id, v.pasta_id, v.lista_id, v.config, v.privada, v.protegida, v.fixada, v.padrao, v.salvar_sozinho, v.minhas, v.criada_por, v.ordem, v.chave_idempotencia, v.criado_em, v.atualizado_em
+`
+
+type TrocarPadraoVisualizacaoParams struct {
+	Padrao    bool
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+	VeTodos   bool
+}
+
+// padrao = true marca esta e tira a padrão anterior do mesmo nó no mesmo comando (o CTE roda antes, porque o
+// UPDATE o lê); false só tira. Mesma permissão da EditarVisualizacao; sem linha = 404 ou 403. Duas trocas ao mesmo
+// tempo no nó: a segunda pode dar 23505 (uq_visualizacoes_padrao).
+func (q *Queries) TrocarPadraoVisualizacao(ctx context.Context, arg TrocarPadraoVisualizacaoParams) (Visualizaco, error) {
+	row := q.db.QueryRow(ctx, trocarPadraoVisualizacao,
+		arg.Padrao,
+		arg.TenantID,
+		arg.ID,
+		arg.UsuarioID,
+		arg.VeTodos,
+	)
+	var i Visualizaco
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Tipo,
+		&i.Nome,
+		&i.EspacoID,
+		&i.PastaID,
+		&i.ListaID,
+		&i.Config,
+		&i.Privada,
+		&i.Protegida,
+		&i.Fixada,
+		&i.Padrao,
+		&i.SalvarSozinho,
+		&i.Minhas,
+		&i.CriadaPor,
+		&i.Ordem,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const trocarResponsaveis = `-- name: TrocarResponsaveis :exec
+
+WITH fora AS (
+    DELETE FROM tarefas_responsaveis
+    WHERE tenant_id = $1 AND tarefa_id = $2 AND usuario_id <> ALL($3::uuid[])
+)
+INSERT INTO tarefas_responsaveis (tenant_id, tarefa_id, usuario_id)
+SELECT $1, $2, u FROM unnest($3::uuid[]) AS u
+ON CONFLICT DO NOTHING
+`
+
+type TrocarResponsaveisParams struct {
+	TenantID   pgtype.UUID
+	TarefaID   pgtype.UUID
+	UsuarioIds []pgtype.UUID
+}
+
+// Responsáveis e observadores: a lista passa a ser exatamente a dada. tarefas.responsavel_id (o primeiro) é gravado
+// pelo Go na mesma transação, pela EditarTarefa.
+func (q *Queries) TrocarResponsaveis(ctx context.Context, arg TrocarResponsaveisParams) error {
+	_, err := q.db.Exec(ctx, trocarResponsaveis, arg.TenantID, arg.TarefaID, arg.UsuarioIds)
+	return err
+}
+
+const trocarTagsTarefa = `-- name: TrocarTagsTarefa :exec
+WITH fora AS (
+    DELETE FROM tarefas_tags
+    WHERE tenant_id = $1 AND tarefa_id = $2 AND tag_id <> ALL($3::uuid[])
+)
+INSERT INTO tarefas_tags (tenant_id, tarefa_id, tag_id)
+SELECT $1, $2, g FROM unnest($3::uuid[]) AS g
+ON CONFLICT DO NOTHING
+`
+
+type TrocarTagsTarefaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+	TagIds   []pgtype.UUID
+}
+
+func (q *Queries) TrocarTagsTarefa(ctx context.Context, arg TrocarTagsTarefaParams) error {
+	_, err := q.db.Exec(ctx, trocarTagsTarefa, arg.TenantID, arg.TarefaID, arg.TagIds)
+	return err
+}
+
+const trocarTarefasDoAlvo = `-- name: TrocarTarefasDoAlvo :exec
+WITH fora AS (
+    DELETE FROM metas_alvos_tarefas x
+    WHERE x.tenant_id = $1::uuid AND x.alvo_id = $2::uuid AND x.tarefa_id <> ALL($3::uuid[])
+)
+INSERT INTO metas_alvos_tarefas (tenant_id, alvo_id, tarefa_id)
+SELECT $1::uuid, $2::uuid, t FROM unnest($3::uuid[]) AS t
+WHERE EXISTS (SELECT 1 FROM metas_alvos a
+              WHERE a.tenant_id = $1::uuid AND a.id = $2::uuid AND a.tipo = 'tarefas' AND a.lista_id IS NULL)
+ON CONFLICT DO NOTHING
+`
+
+type TrocarTarefasDoAlvoParams struct {
+	TenantID  pgtype.UUID
+	AlvoID    pgtype.UUID
+	TarefaIds []pgtype.UUID
+}
+
+// As escolhidas passam a ser exatamente as dadas, só no alvo Tarefas sem lista (nos outros não grava nada; o Go
+// confere a forma antes, pela BuscarAlvo).
+func (q *Queries) TrocarTarefasDoAlvo(ctx context.Context, arg TrocarTarefasDoAlvoParams) error {
+	_, err := q.db.Exec(ctx, trocarTarefasDoAlvo, arg.TenantID, arg.AlvoID, arg.TarefaIds)
+	return err
+}
+
+const trocarTokenFormulario = `-- name: TrocarTokenFormulario :one
+UPDATE formularios SET token = $1, atualizado_em = now()
+WHERE tenant_id = $2 AND id = $3 AND apagado_em IS NULL
+RETURNING tenant_id, id, lista_id, nome, descricao, perguntas, config, token, publicado_em, criado_por, chave_idempotencia, criado_em, atualizado_em, apagado_em
+`
+
+type TrocarTokenFormularioParams struct {
+	Token    string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// O token antigo para na hora (não fica guardado). Token repetido: 23505 (o Go gera outro).
+func (q *Queries) TrocarTokenFormulario(ctx context.Context, arg TrocarTokenFormularioParams) (Formulario, error) {
+	row := q.db.QueryRow(ctx, trocarTokenFormulario, arg.Token, arg.TenantID, arg.ID)
+	var i Formulario
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ListaID,
+		&i.Nome,
+		&i.Descricao,
+		&i.Perguntas,
+		&i.Config,
+		&i.Token,
+		&i.PublicadoEm,
+		&i.CriadoPor,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.ApagadoEm,
+	)
+	return i, err
+}
+
+const ultimaOrdemChecklist = `-- name: UltimaOrdemChecklist :one
+SELECT coalesce(max(ordem), '')::text AS ordem FROM checklists WHERE tenant_id = $1 AND tarefa_id = $2
+`
+
+type UltimaOrdemChecklistParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+func (q *Queries) UltimaOrdemChecklist(ctx context.Context, arg UltimaOrdemChecklistParams) (string, error) {
+	row := q.db.QueryRow(ctx, ultimaOrdemChecklist, arg.TenantID, arg.TarefaID)
+	var ordem string
+	err := row.Scan(&ordem)
+	return ordem, err
+}
+
 const ultimaOrdemEspaco = `-- name: UltimaOrdemEspaco :one
 
 SELECT coalesce(max(ordem), '')::text AS ordem FROM espacos WHERE tenant_id = $1
@@ -2365,6 +12730,25 @@ SELECT coalesce(max(ordem), '')::text AS ordem FROM espacos WHERE tenant_id = $1
 // A maior ordem entre os irmãos, para criar no fim. Vazio = nível sem ninguém.
 func (q *Queries) UltimaOrdemEspaco(ctx context.Context, tenantID pgtype.UUID) (string, error) {
 	row := q.db.QueryRow(ctx, ultimaOrdemEspaco, tenantID)
+	var ordem string
+	err := row.Scan(&ordem)
+	return ordem, err
+}
+
+const ultimaOrdemItemChecklist = `-- name: UltimaOrdemItemChecklist :one
+SELECT coalesce(max(ordem), '')::text AS ordem
+FROM checklist_itens
+WHERE tenant_id = $1 AND checklist_id = $2 AND pai_id IS NOT DISTINCT FROM $3::uuid
+`
+
+type UltimaOrdemItemChecklistParams struct {
+	TenantID    pgtype.UUID
+	ChecklistID pgtype.UUID
+	PaiID       pgtype.UUID
+}
+
+func (q *Queries) UltimaOrdemItemChecklist(ctx context.Context, arg UltimaOrdemItemChecklistParams) (string, error) {
+	row := q.db.QueryRow(ctx, ultimaOrdemItemChecklist, arg.TenantID, arg.ChecklistID, arg.PaiID)
 	var ordem string
 	err := row.Scan(&ordem)
 	return ordem, err
@@ -2405,6 +12789,274 @@ func (q *Queries) UltimaOrdemPasta(ctx context.Context, arg UltimaOrdemPastaPara
 	return ordem, err
 }
 
+const ultimaOrdemTarefa = `-- name: UltimaOrdemTarefa :one
+SELECT coalesce(max(ordem), '')::text AS ordem
+FROM tarefas
+WHERE tenant_id = $1 AND lista_id = $2 AND status_id = $3
+`
+
+type UltimaOrdemTarefaParams struct {
+	TenantID pgtype.UUID
+	ListaID  pgtype.UUID
+	StatusID pgtype.UUID
+}
+
+func (q *Queries) UltimaOrdemTarefa(ctx context.Context, arg UltimaOrdemTarefaParams) (string, error) {
+	row := q.db.QueryRow(ctx, ultimaOrdemTarefa, arg.TenantID, arg.ListaID, arg.StatusID)
+	var ordem string
+	err := row.Scan(&ordem)
+	return ordem, err
+}
+
+const ultimaOrdemVisualizacao = `-- name: UltimaOrdemVisualizacao :one
+SELECT coalesce(max(ordem), '')::text AS ordem
+FROM visualizacoes
+WHERE tenant_id = $1 AND espaco_id IS NOT DISTINCT FROM $2::uuid
+  AND pasta_id IS NOT DISTINCT FROM $3::uuid AND lista_id IS NOT DISTINCT FROM $4::uuid
+`
+
+type UltimaOrdemVisualizacaoParams struct {
+	TenantID pgtype.UUID
+	EspacoID pgtype.UUID
+	PastaID  pgtype.UUID
+	ListaID  pgtype.UUID
+}
+
+// A maior ordem do nó (a nova vai depois, pela ChaveEntre); vazio = nenhuma com ordem.
+func (q *Queries) UltimaOrdemVisualizacao(ctx context.Context, arg UltimaOrdemVisualizacaoParams) (string, error) {
+	row := q.db.QueryRow(ctx, ultimaOrdemVisualizacao,
+		arg.TenantID,
+		arg.EspacoID,
+		arg.PastaID,
+		arg.ListaID,
+	)
+	var ordem string
+	err := row.Scan(&ordem)
+	return ordem, err
+}
+
+const ultimaSprintDaPasta = `-- name: UltimaSprintDaPasta :one
+SELECT id, sprint_numero::int AS numero, sprint_inicio::date AS inicio, sprint_fim::date AS fim,
+       sprint_estado::text AS estado
+FROM listas
+WHERE tenant_id = $1 AND pasta_id = $2 AND sprint_numero IS NOT NULL
+ORDER BY sprint_numero DESC
+LIMIT 1
+`
+
+type UltimaSprintDaPastaParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+type UltimaSprintDaPastaRow struct {
+	ID     pgtype.UUID
+	Numero int32
+	Inicio pgtype.Date
+	Fim    pgtype.Date
+	Estado string
+}
+
+// A de maior número: o Go tira dela o número e o início da próxima. Sem linha: a pasta ainda não tem sprint.
+func (q *Queries) UltimaSprintDaPasta(ctx context.Context, arg UltimaSprintDaPastaParams) (UltimaSprintDaPastaRow, error) {
+	row := q.db.QueryRow(ctx, ultimaSprintDaPasta, arg.TenantID, arg.PastaID)
+	var i UltimaSprintDaPastaRow
+	err := row.Scan(
+		&i.ID,
+		&i.Numero,
+		&i.Inicio,
+		&i.Fim,
+		&i.Estado,
+	)
+	return i, err
+}
+
+const valoresDaTarefa = `-- name: ValoresDaTarefa :many
+SELECT campo_id, valor, atualizado_por, atualizado_em
+FROM tarefas_campos_valores
+WHERE tenant_id = $1 AND tarefa_id = $2
+`
+
+type ValoresDaTarefaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type ValoresDaTarefaRow struct {
+	CampoID       pgtype.UUID
+	Valor         []byte
+	AtualizadoPor pgtype.UUID
+	AtualizadoEm  pgtype.Timestamptz
+}
+
+// Todos os valores gravados; o Go mostra só os dos campos em vigor na lista da tarefa.
+func (q *Queries) ValoresDaTarefa(ctx context.Context, arg ValoresDaTarefaParams) ([]ValoresDaTarefaRow, error) {
+	rows, err := q.db.Query(ctx, valoresDaTarefa, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ValoresDaTarefaRow
+	for rows.Next() {
+		var i ValoresDaTarefaRow
+		if err := rows.Scan(
+			&i.CampoID,
+			&i.Valor,
+			&i.AtualizadoPor,
+			&i.AtualizadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const valoresDasTarefas = `-- name: ValoresDasTarefas :many
+SELECT tarefa_id, campo_id, valor
+FROM tarefas_campos_valores
+WHERE tenant_id = $1 AND tarefa_id = ANY($2::uuid[]) AND campo_id = ANY($3::uuid[])
+`
+
+type ValoresDasTarefasParams struct {
+	TenantID  pgtype.UUID
+	TarefaIds []pgtype.UUID
+	CampoIds  []pgtype.UUID
+}
+
+type ValoresDasTarefasRow struct {
+	TarefaID pgtype.UUID
+	CampoID  pgtype.UUID
+	Valor    []byte
+}
+
+func (q *Queries) ValoresDasTarefas(ctx context.Context, arg ValoresDasTarefasParams) ([]ValoresDasTarefasRow, error) {
+	rows, err := q.db.Query(ctx, valoresDasTarefas, arg.TenantID, arg.TarefaIds, arg.CampoIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ValoresDasTarefasRow
+	for rows.Next() {
+		var i ValoresDasTarefasRow
+		if err := rows.Scan(&i.TarefaID, &i.CampoID, &i.Valor); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const velocidadeDaPasta = `-- name: VelocidadeDaPasta :one
+WITH ultimas AS (
+    SELECT l.id FROM listas l
+    WHERE l.tenant_id = $1 AND l.pasta_id = $2 AND l.sprint_estado = 'fechada'
+    ORDER BY l.sprint_numero DESC
+    LIMIT 3
+), concluido AS (
+    SELECT u.id,
+           coalesce(sum(CASE c.medida WHEN 'pontos' THEN t.pontos ELSE t.estimativa_min END), 0) AS valor
+    FROM ultimas u
+    JOIN sprints_config c ON c.tenant_id = $1 AND c.pasta_id = $2
+    LEFT JOIN tarefas t ON t.tenant_id = $1 AND t.lista_id = u.id AND t.status = 'concluida'
+                       AND t.arquivada_em IS NULL
+    GROUP BY u.id
+)
+SELECT coalesce(avg(valor), 0)::float8 AS velocidade FROM concluido
+`
+
+type VelocidadeDaPastaParams struct {
+	TenantID pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+// Média do concluído (na medida da config) nas 3 últimas fechadas; 0 sem nenhuma fechada.
+func (q *Queries) VelocidadeDaPasta(ctx context.Context, arg VelocidadeDaPastaParams) (float64, error) {
+	row := q.db.QueryRow(ctx, velocidadeDaPasta, arg.TenantID, arg.PastaID)
+	var velocidade float64
+	err := row.Scan(&velocidade)
+	return velocidade, err
+}
+
+const visualizacaoPorChave = `-- name: VisualizacaoPorChave :one
+SELECT tenant_id, id, tipo, nome, espaco_id, pasta_id, lista_id, config, privada, protegida, fixada, padrao, salvar_sozinho, minhas, criada_por, ordem, chave_idempotencia, criado_em, atualizado_em FROM visualizacoes WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type VisualizacaoPorChaveParams struct {
+	TenantID pgtype.UUID
+	Chave    pgtype.UUID
+}
+
+func (q *Queries) VisualizacaoPorChave(ctx context.Context, arg VisualizacaoPorChaveParams) (Visualizaco, error) {
+	row := q.db.QueryRow(ctx, visualizacaoPorChave, arg.TenantID, arg.Chave)
+	var i Visualizaco
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Tipo,
+		&i.Nome,
+		&i.EspacoID,
+		&i.PastaID,
+		&i.ListaID,
+		&i.Config,
+		&i.Privada,
+		&i.Protegida,
+		&i.Fixada,
+		&i.Padrao,
+		&i.SalvarSozinho,
+		&i.Minhas,
+		&i.CriadaPor,
+		&i.Ordem,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const vizinhosChecklist = `-- name: VizinhosChecklist :one
+WITH ref AS (SELECT ordem FROM checklists
+             WHERE tenant_id = $1 AND tarefa_id = $2 AND id = $4)
+SELECT coalesce((SELECT ordem FROM ref), '')::text AS anterior,
+       coalesce((SELECT min(c.ordem) FROM checklists c
+                 WHERE c.tenant_id = $1 AND c.tarefa_id = $2
+                   AND c.id IS DISTINCT FROM $3::uuid
+                   AND c.ordem > coalesce((SELECT ordem FROM ref), '')), '')::text AS seguinte,
+       ($4::uuid IS NULL OR EXISTS (SELECT 1 FROM ref))::boolean AS achou
+`
+
+type VizinhosChecklistParams struct {
+	TenantID   pgtype.UUID
+	TarefaID   pgtype.UUID
+	MoverID    pgtype.UUID
+	DepoisDeID pgtype.UUID
+}
+
+type VizinhosChecklistRow struct {
+	Anterior string
+	Seguinte string
+	Achou    bool
+}
+
+// Irmãos: os checklists da tarefa.
+func (q *Queries) VizinhosChecklist(ctx context.Context, arg VizinhosChecklistParams) (VizinhosChecklistRow, error) {
+	row := q.db.QueryRow(ctx, vizinhosChecklist,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.MoverID,
+		arg.DepoisDeID,
+	)
+	var i VizinhosChecklistRow
+	err := row.Scan(&i.Anterior, &i.Seguinte, &i.Achou)
+	return i, err
+}
+
 const vizinhosEspaco = `-- name: VizinhosEspaco :one
 
 WITH ref AS (SELECT ordem FROM espacos WHERE tenant_id = $1 AND id = $3)
@@ -2432,6 +13084,47 @@ type VizinhosEspacoRow struct {
 func (q *Queries) VizinhosEspaco(ctx context.Context, arg VizinhosEspacoParams) (VizinhosEspacoRow, error) {
 	row := q.db.QueryRow(ctx, vizinhosEspaco, arg.TenantID, arg.MoverID, arg.DepoisDeID)
 	var i VizinhosEspacoRow
+	err := row.Scan(&i.Anterior, &i.Seguinte, &i.Achou)
+	return i, err
+}
+
+const vizinhosItemChecklist = `-- name: VizinhosItemChecklist :one
+WITH ref AS (SELECT ordem FROM checklist_itens
+             WHERE tenant_id = $1 AND checklist_id = $2
+               AND pai_id IS NOT DISTINCT FROM $3::uuid AND id = $5)
+SELECT coalesce((SELECT ordem FROM ref), '')::text AS anterior,
+       coalesce((SELECT min(i.ordem) FROM checklist_itens i
+                 WHERE i.tenant_id = $1 AND i.checklist_id = $2
+                   AND i.pai_id IS NOT DISTINCT FROM $3::uuid
+                   AND i.id IS DISTINCT FROM $4::uuid
+                   AND i.ordem > coalesce((SELECT ordem FROM ref), '')), '')::text AS seguinte,
+       ($5::uuid IS NULL OR EXISTS (SELECT 1 FROM ref))::boolean AS achou
+`
+
+type VizinhosItemChecklistParams struct {
+	TenantID    pgtype.UUID
+	ChecklistID pgtype.UUID
+	PaiID       pgtype.UUID
+	MoverID     pgtype.UUID
+	DepoisDeID  pgtype.UUID
+}
+
+type VizinhosItemChecklistRow struct {
+	Anterior string
+	Seguinte string
+	Achou    bool
+}
+
+// Irmãos: os itens do checklist com o mesmo pai (nulo = primeiro nível).
+func (q *Queries) VizinhosItemChecklist(ctx context.Context, arg VizinhosItemChecklistParams) (VizinhosItemChecklistRow, error) {
+	row := q.db.QueryRow(ctx, vizinhosItemChecklist,
+		arg.TenantID,
+		arg.ChecklistID,
+		arg.PaiID,
+		arg.MoverID,
+		arg.DepoisDeID,
+	)
+	var i VizinhosItemChecklistRow
 	err := row.Scan(&i.Anterior, &i.Seguinte, &i.Achou)
 	return i, err
 }
@@ -2511,4 +13204,113 @@ func (q *Queries) VizinhosPasta(ctx context.Context, arg VizinhosPastaParams) (V
 	var i VizinhosPastaRow
 	err := row.Scan(&i.Anterior, &i.Seguinte, &i.Achou)
 	return i, err
+}
+
+const vizinhosTarefa = `-- name: VizinhosTarefa :one
+
+WITH ref AS (SELECT ordem FROM tarefas
+             WHERE tenant_id = $1 AND lista_id = $2 AND status_id = $3
+               AND id = $5 AND ordem IS NOT NULL)
+SELECT coalesce((SELECT ordem FROM ref), '')::text AS anterior,
+       coalesce((SELECT min(t.ordem) FROM tarefas t
+                 WHERE t.tenant_id = $1 AND t.lista_id = $2 AND t.status_id = $3
+                   AND t.id IS DISTINCT FROM $4::uuid
+                   AND t.ordem > coalesce((SELECT ordem FROM ref), '')), '')::text AS seguinte,
+       ($5::uuid IS NULL OR EXISTS (SELECT 1 FROM ref))::boolean AS achou
+`
+
+type VizinhosTarefaParams struct {
+	TenantID   pgtype.UUID
+	ListaID    pgtype.UUID
+	StatusID   pgtype.UUID
+	MoverID    pgtype.UUID
+	DepoisDeID pgtype.UUID
+}
+
+type VizinhosTarefaRow struct {
+	Anterior string
+	Seguinte string
+	Achou    bool
+}
+
+// Ordem manual da tarefa (item 19): irmãs são as da mesma lista e status. Mesma regra dos vizinhos da A1; tarefa sem
+// ordem não serve de referência (achou falso).
+func (q *Queries) VizinhosTarefa(ctx context.Context, arg VizinhosTarefaParams) (VizinhosTarefaRow, error) {
+	row := q.db.QueryRow(ctx, vizinhosTarefa,
+		arg.TenantID,
+		arg.ListaID,
+		arg.StatusID,
+		arg.MoverID,
+		arg.DepoisDeID,
+	)
+	var i VizinhosTarefaRow
+	err := row.Scan(&i.Anterior, &i.Seguinte, &i.Achou)
+	return i, err
+}
+
+const votar = `-- name: Votar :execrows
+INSERT INTO campos_votos (tenant_id, campo_id, tarefa_id, usuario_id)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT DO NOTHING
+`
+
+type VotarParams struct {
+	TenantID  pgtype.UUID
+	CampoID   pgtype.UUID
+	TarefaID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// 0 = já tinha votado.
+func (q *Queries) Votar(ctx context.Context, arg VotarParams) (int64, error) {
+	result, err := q.db.Exec(ctx, votar,
+		arg.TenantID,
+		arg.CampoID,
+		arg.TarefaID,
+		arg.UsuarioID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const votosDasTarefas = `-- name: VotosDasTarefas :many
+SELECT tarefa_id, campo_id, array_agg(usuario_id ORDER BY criado_em, usuario_id)::uuid[] AS usuarios
+FROM campos_votos
+WHERE tenant_id = $1 AND tarefa_id = ANY($2::uuid[]) AND campo_id = ANY($3::uuid[])
+GROUP BY tarefa_id, campo_id
+`
+
+type VotosDasTarefasParams struct {
+	TenantID  pgtype.UUID
+	TarefaIds []pgtype.UUID
+	CampoIds  []pgtype.UUID
+}
+
+type VotosDasTarefasRow struct {
+	TarefaID pgtype.UUID
+	CampoID  pgtype.UUID
+	Usuarios []pgtype.UUID
+}
+
+// Por tarefa e campo de votação: quem votou, na ordem do voto.
+func (q *Queries) VotosDasTarefas(ctx context.Context, arg VotosDasTarefasParams) ([]VotosDasTarefasRow, error) {
+	rows, err := q.db.Query(ctx, votosDasTarefas, arg.TenantID, arg.TarefaIds, arg.CampoIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VotosDasTarefasRow
+	for rows.Next() {
+		var i VotosDasTarefasRow
+		if err := rows.Scan(&i.TarefaID, &i.CampoID, &i.Usuarios); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

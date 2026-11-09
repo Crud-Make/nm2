@@ -53,17 +53,27 @@ type Pedido struct {
 	Planejamento string
 	Modo         string
 	OrigemID     pgtype.UUID
-	PerfilID     pgtype.UUID // só minuta ou análise, do próprio advogado (spec 056, item 11)
+	PerfilID     pgtype.UUID       // só minuta ou análise, do próprio advogado (spec 056, item 11)
+	Aderencia    string            // flexivel, rigoroso ou molde (spec 056, item 13); vazio vira rigoroso
+	Artigos      []ArtigoEscolhido // do acervo de legislação (spec 056, item 18)
+	PesquisaWeb  bool              // só minuta e análise, fora do Molde (spec 056, item 19)
+	// BibliotecaItemIDs são documentos e peças da Biblioteca que entram no contexto (spec 056, item 21).
+	BibliotecaItemIDs []pgtype.UUID
 }
 
 // Pedir grava a minuta e, na mesma transação, agenda a geração (minuta, análise) ou abre a conversa (chat); a mesma
 // chave devolve a minuta que já existe, antes de conferir de novo o que pode ter mudado (o perfil apagado, por exemplo).
 func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
+	p.BibliotecaItemIDs = idsUnicos(p.BibliotecaItemIDs) // o repetido faria a geração falhar com "documento tirado"
 	modo, o := modoComPadroes(p.Modo, opcoes{esforco: p.Esforco, tamanho: p.Tamanho, planejamento: p.Planejamento})
-	if err := validarPedido(p); err != nil || !o.validas() || !modoValido(p, modo, o) {
+	if err := validarPedido(p); err != nil || !o.validas() || !modoValido(p, modo, o) || !aderenciaValida(p, modo, o) {
 		return Minuta{}, ErrPedidoInvalido
 	}
 	p.Modo, p.Esforco, p.Tamanho, p.Planejamento = modo, o.esforco, o.tamanho, o.planejamento
+	p.Aderencia = aderenciaComPadrao(p.Aderencia)
+	if err := legislacaoValida(p, modo); err != nil {
+		return Minuta{}, err
+	}
 	if ja, achou, err := m.jaPedida(ctx, p); achou || err != nil {
 		return ja, err
 	}
@@ -75,7 +85,10 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 	if err != nil {
 		return Minuta{}, err
 	}
-	criada, err := m.gravarPedido(ctx, p)
+	if _, err := m.conferirArtigos(ctx, p.Artigos); err != nil {
+		return Minuta{}, err
+	}
+	criada, err := m.gravarPedido(ctx, p, artigosJSON(p.Artigos))
 	if err != nil {
 		return Minuta{}, err
 	}
@@ -89,14 +102,15 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 }
 
 // gravarPedido cria a minuta e começa o modo dela na mesma transação: ou os dois, ou nenhum.
-func (m *Modulo) gravarPedido(ctx context.Context, p Pedido) (db.CriarMinutaRow, error) {
+func (m *Modulo) gravarPedido(ctx context.Context, p Pedido, artigos []byte) (db.CriarMinutaRow, error) {
 	var criada db.CriarMinutaRow
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		var err error
 		criada, err = db.New(tx).CriarMinuta(ctx, db.CriarMinutaParams{
 			TenantID: p.TenantID, ContatoID: p.ContatoID, ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao,
 			DocumentoIds: p.DocumentoIDs, ChaveIdempotencia: p.Chave, CriadaPor: p.CriadaPor, Sigilosa: p.Sigilosa,
-			Esforco: p.Esforco, Tamanho: p.Tamanho, Planejamento: p.Planejamento, Modo: p.Modo, OrigemID: p.OrigemID, PerfilID: p.PerfilID,
+			Esforco: p.Esforco, Tamanho: p.Tamanho, Planejamento: p.Planejamento, Modo: p.Modo, OrigemID: p.OrigemID, PerfilID: p.PerfilID, Aderencia: p.Aderencia,
+			Artigos: artigos, PesquisaWeb: p.PesquisaWeb, BibliotecaItemIds: p.BibliotecaItemIDs,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrDocumentoSumiu
@@ -134,18 +148,33 @@ func daCriada(r db.CriarMinutaRow) db.Minuta {
 		ChaveIdempotencia: r.ChaveIdempotencia, VersaoAtual: r.VersaoAtual, TokensEntrada: r.TokensEntrada,
 		TokensSaida: r.TokensSaida, CustoCentavos: r.CustoCentavos, CriadaPor: r.CriadaPor, CriadaEm: r.CriadaEm,
 		AtualizadaEm: r.AtualizadaEm, Sigilosa: r.Sigilosa, Esforco: r.Esforco, Tamanho: r.Tamanho, Planejamento: r.Planejamento,
-		Modo: r.Modo, OrigemID: r.OrigemID, PerfilID: r.PerfilID,
+		Modo: r.Modo, OrigemID: r.OrigemID, PerfilID: r.PerfilID, Aderencia: r.Aderencia, MoldeAlteracoes: r.MoldeAlteracoes,
 		Roteiro: r.Roteiro, RoteiroVersao: r.RoteiroVersao, RoteiroAprovadoEm: r.RoteiroAprovadoEm,
+		Artigos: r.Artigos, PesquisaWeb: r.PesquisaWeb, PesquisaWebIndisponivel: r.PesquisaWebIndisponivel, Fontes: r.Fontes,
 	}
 }
 
 func validarPedido(p Pedido) error {
 	n := utf8.RuneCountInString(p.Titulo)
-	if n < 1 || n > maxTitulo || utf8.RuneCountInString(p.Instrucao) > maxInstrucao || len(p.DocumentoIDs) > maxDocumentos {
+	if n < 1 || n > maxTitulo || utf8.RuneCountInString(p.Instrucao) > maxInstrucao || len(p.DocumentoIDs) > maxDocumentos ||
+		len(p.BibliotecaItemIDs) > maxDocumentos {
 		return ErrPedidoInvalido
 	}
 	if !p.Chave.Valid || !p.ContatoID.Valid {
 		return ErrPedidoInvalido
 	}
 	return nil
+}
+
+// idsUnicos tira os ids repetidos, na ordem em que vieram.
+func idsUnicos(ids []pgtype.UUID) []pgtype.UUID {
+	vistos := make(map[pgtype.UUID]bool, len(ids))
+	saida := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		if !vistos[id] {
+			vistos[id] = true
+			saida = append(saida, id)
+		}
+	}
+	return saida
 }

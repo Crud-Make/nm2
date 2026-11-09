@@ -25,8 +25,6 @@ const (
 )
 
 var (
-	// ErrNaoEChat é a mensagem mandada numa minuta que não é do modo chat (o chat do documento é a parte E): vira 422.
-	ErrNaoEChat = errors.New("minutas: minuta não é chat")
 	// ErrConversaCheia é a conversa que chegou a 200 mensagens: vira 422, o advogado gera a minuta.
 	ErrConversaCheia = errors.New("minutas: conversa cheia")
 	// ErrRespondendo é a mensagem mandada com a resposta anterior ainda sendo escrita: vira 409.
@@ -42,7 +40,8 @@ type Mensagem struct {
 }
 
 // EnviarMensagem grava a mensagem e a resposta em respondendo e enfileira o job na mesma transação; a mesma chave
-// devolve a conversa sem mensagem nova.
+// devolve a conversa sem mensagem nova. Em minuta ou análise é o chat do documento (item 22): só pronta, e a conversa
+// nasce na primeira mensagem.
 func (m *Modulo) EnviarMensagem(ctx context.Context, q Quem, id pgtype.UUID, msg Mensagem) (Conversa, error) {
 	n := utf8.RuneCountInString(msg.Texto)
 	if strings.TrimSpace(msg.Texto) == "" || n > maxTextoMensagem || !msg.Chave.Valid {
@@ -53,11 +52,13 @@ func (m *Modulo) EnviarMensagem(ctx context.Context, q Quem, id pgtype.UUID, msg
 		return Conversa{}, err
 	}
 	if l.Modo != ModoChat {
-		return Conversa{}, ErrNaoEChat
+		if err := m.conferirChatDocumento(ctx, l, msg.Texto); err != nil {
+			return Conversa{}, err
+		}
 	}
-	conv, err := db.New(m.pool).AcharConversaDaMinuta(ctx, db.AcharConversaDaMinutaParams{TenantID: q.TenantID, MinutaID: id})
+	conv, err := db.New(m.pool).CriarConversa(ctx, db.CriarConversaParams{TenantID: q.TenantID, MinutaID: id})
 	if err != nil {
-		return Conversa{}, fmt.Errorf("achar conversa: %w", err)
+		return Conversa{}, fmt.Errorf("abrir conversa: %w", err)
 	}
 	if err := m.gravarMensagem(ctx, q, l, conv.ID, msg); err != nil {
 		return Conversa{}, err
@@ -148,8 +149,8 @@ func (m *Modulo) enviarMensagemHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, ErrMensagemInvalida):
 		sessao.Problema(w, http.StatusUnprocessableEntity, "texto vazio ou longo demais")
-	case errors.Is(err, ErrNaoEChat):
-		sessao.Problema(w, http.StatusUnprocessableEntity, "so o chat recebe mensagem")
+	case errors.Is(err, ErrPedidoGrande):
+		sessao.Problema(w, http.StatusUnprocessableEntity, "documento e mensagem passam de 50 mil caracteres")
 	case errors.Is(err, ErrConversaCheia):
 		sessao.Problema(w, http.StatusUnprocessableEntity, "conversa cheia, gere a minuta")
 	case err != nil:

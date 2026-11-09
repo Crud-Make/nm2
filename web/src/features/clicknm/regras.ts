@@ -1,4 +1,4 @@
-import type { Grupo, Posicao, Status, TarefaNaLista } from "./api/tipos";
+import type { Grupo, Posicao, Status } from "./api/tipos";
 
 export const GRUPOS: readonly Grupo[] = ["nao_iniciado", "ativo", "fechado"];
 
@@ -12,18 +12,6 @@ export function ordenarStatus<T extends Pick<Status, "grupo" | "ordem">>(itens: 
   return [...itens].sort(
     (a, b) => GRUPOS.indexOf(a.grupo) - GRUPOS.indexOf(b.grupo) || a.ordem - b.ordem,
   );
-}
-
-export interface GrupoDaLista {
-  status: Status;
-  tarefas: TarefaNaLista[];
-}
-
-// um bloco por status em vigor, na ordem dos grupos; status sem tarefa fica de fora
-export function agruparTarefas(status: readonly Status[], tarefas: readonly TarefaNaLista[]) {
-  return ordenarStatus(status)
-    .map((s): GrupoDaLista => ({ status: s, tarefas: tarefas.filter((t) => t.statusId === s.id) }))
-    .filter((g) => g.tarefas.length > 0);
 }
 
 // soltar em cima de um item põe o arrastado antes dele (índice fracionário: só o vizinho anterior conta)

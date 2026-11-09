@@ -58,12 +58,24 @@ const (
 	// admin); RefID = id da tarefa.
 	TarefaFatal  Tipo = "tarefa_fatal"
 	TarefaParada Tipo = "tarefa_urgente_parada"
+	// Spec 055-B, item 15: menção e atribuição num comentário de tarefa; RefID = id da tarefa, um aviso aberto por
+	// tarefa e tipo, com os nomes de todos os comentários dela no título e o corpo neutro (a Central é do escritório).
+	TarefaMencao              Tipo = "tarefa_mencao"
+	TarefaComentarioAtribuido Tipo = "tarefa_comentario_atribuido"
+	// ImportacaoFalhou: a importação do ClickUp parou (token recusado ou ClickUp fora, spec 055-K); RefID = id da importação.
+	ImportacaoFalhou Tipo = "importacao_falhou"
+	// SprintFechou: a sprint fechou com tarefas abertas e a pasta pede a escolha (spec 055-J); RefID = id da lista fechada.
+	SprintFechou Tipo = "sprint_fechou"
+	// PainelMencao: menção na discussão do painel do ClickNM (spec 055-I2); RefID = id do painel (visualização), um
+	// aviso aberto por painel com os nomes mencionados nos comentários recentes dele, como o tarefa_mencao.
+	PainelMencao Tipo = "painel_mencao"
 )
 
 var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, AgenteFalhou,
 	AgenteLimite, WebhookPausado, AutomacaoFalhando, MinutaFalhou, MinutaPronta, RoteiroPronto, OcrIndisponivel,
 	ConhecimentoSemChave, PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso,
-	AvisoSemTemplate, ConsultaEquipe, PropostaDoAgente, TarefaFatal, TarefaParada}
+	AvisoSemTemplate, ConsultaEquipe, PropostaDoAgente, TarefaFatal, TarefaParada, TarefaMencao,
+	TarefaComentarioAtribuido, ImportacaoFalhou, SprintFechou, PainelMencao}
 
 func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
 

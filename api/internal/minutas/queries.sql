@@ -2,12 +2,30 @@
 
 -- name: CriarArquivo :one
 -- Mesmo sha256 no mesmo contato e tipo devolve o arquivo que já existe; o que ficou ilegível volta a extraindo
--- (reenviar é tentar ler de novo).
-INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por)
-VALUES (@tenant_id, sqlc.narg(contato_id), @tipo, @nome_arquivo, @mime, @tamanho, @sha256, @criado_por)
-ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo NOT IN ('estilo', 'revisao') DO UPDATE SET
+-- (reenviar é tentar ler de novo, e a transcrição recomeça do zero). origem, titulo e url só no documento do processo
+-- e só na linha nova: a repetida fica como nasceu.
+INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por, origem, titulo,
+    url)
+VALUES (@tenant_id, sqlc.narg(contato_id), @tipo, @nome_arquivo, @mime, @tamanho, @sha256, @criado_por,
+    sqlc.narg(origem), sqlc.narg(titulo), sqlc.narg(url))
+ON CONFLICT (tenant_id, contato_id, tipo, sha256) WHERE tipo NOT IN ('estilo', 'revisao', 'biblioteca', 'planilha') DO UPDATE SET
     estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
-    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END
+    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END,
+    texto = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.texto END,
+    partes_transcritas = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 0 ELSE arquivos_minuta.partes_transcritas END
+RETURNING *;
+
+-- name: CriarArquivoBiblioteca :one
+-- Igual ao CriarArquivo, mas a Biblioteca deduplica por quem enviou: o item só aceita o arquivo de quem o criou.
+INSERT INTO arquivos_minuta (tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por, origem, titulo,
+    url)
+VALUES (@tenant_id, sqlc.narg(contato_id), @tipo, @nome_arquivo, @mime, @tamanho, @sha256, @criado_por,
+    sqlc.narg(origem), sqlc.narg(titulo), sqlc.narg(url))
+ON CONFLICT (tenant_id, criado_por, sha256) WHERE tipo = 'biblioteca' DO UPDATE SET
+    estado = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 'extraindo' ELSE arquivos_minuta.estado END,
+    motivo = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.motivo END,
+    texto = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN '' ELSE arquivos_minuta.texto END,
+    partes_transcritas = CASE WHEN arquivos_minuta.estado = 'ilegivel' THEN 0 ELSE arquivos_minuta.partes_transcritas END
 RETURNING *;
 
 -- name: TrocarTimbrado :one
@@ -26,13 +44,29 @@ SELECT * FROM arquivos_minuta WHERE tenant_id = @tenant_id AND tipo = 'timbrado'
 SELECT * FROM arquivos_minuta WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: MarcarExtracao :one
--- Só sai de extraindo uma vez: o job repetido não sobrescreve.
+-- Só sai de extraindo uma vez: o job repetido não sobrescreve. Serve à extração do PDF e à transcrição do áudio e do
+-- vídeo (pronto com o texto e paginas = 0; ilegivel com o motivo).
 UPDATE arquivos_minuta SET estado = @estado, texto = @texto, paginas = @paginas, motivo = @motivo
 WHERE tenant_id = @tenant_id AND id = @id AND estado = 'extraindo'
 RETURNING *;
 
+-- name: GravarDuracao :one
+-- A duração que o ffprobe leu, antes de transcrever; só no áudio ou vídeo ainda em extraindo (o job repetido regrava a
+-- mesma). Sem linha: não achou ou já terminou.
+UPDATE arquivos_minuta SET duracao_seg = @duracao_seg
+WHERE tenant_id = @tenant_id AND id = @id AND origem IN ('audio', 'video') AND estado = 'extraindo'
+RETURNING *;
+
+-- name: GravarParteTranscrita :one
+-- Depois de cada parte de 10 min: o texto parcial acumulado e quantas partes já foram feitas, para o job repetido
+-- retomar dali (lê com AcharArquivo). Só no áudio ou vídeo em extraindo; sem linha: não achou ou já terminou.
+UPDATE arquivos_minuta SET texto = @texto, partes_transcritas = @partes_transcritas
+WHERE tenant_id = @tenant_id AND id = @id AND origem IN ('audio', 'video') AND estado = 'extraindo'
+RETURNING *;
+
 -- name: ListarDocumentosContato :many
-SELECT id, nome_arquivo, mime, tamanho, paginas, estado, motivo, sigiloso, criado_por, criado_em
+SELECT id, nome_arquivo, mime, tamanho, paginas, estado, motivo, sigiloso, criado_por, criado_em, origem, titulo, url,
+    duracao_seg, texto_escondido, trecho_escondido
 FROM arquivos_minuta
 WHERE tenant_id = @tenant_id AND contato_id = @contato_id AND tipo = 'processo'
 ORDER BY criado_em DESC, id DESC;
@@ -55,7 +89,7 @@ WHERE m.tenant_id = @tenant_id AND m.ativo
 ORDER BY m.criado_em DESC, m.id DESC;
 
 -- name: AcharModelo :one
-SELECT m.id, m.nome, m.arquivo_id, m.ativo, m.orientacao, a.estado, a.texto
+SELECT m.id, m.nome, m.arquivo_id, m.ativo, m.orientacao, a.estado, a.texto, a.mime
 FROM modelos_peca m
 JOIN arquivos_minuta a ON a.tenant_id = m.tenant_id AND a.id = m.arquivo_id
 WHERE m.tenant_id = @tenant_id AND m.id = @id;
@@ -70,16 +104,21 @@ UPDATE modelos_peca SET ativo = false WHERE tenant_id = @tenant_id AND id = @id 
 -- sigilosa: pedida pelo advogado ou, sozinha, quando algum documento escolhido é sigiloso.
 -- Chat nasce pronta, sem versão (a conversa não tem documento); os outros modos nascem gerando.
 -- Perfil apagado entre a conferência e o INSERT: 23503 em minutas_perfil_fk.
+-- artigos: a lista {norma, numero} que o back já conferiu no acervo, ou nulo sem legislação escolhida.
+-- biblioteca_item_ids: os itens documento e peca que o back já conferiu (ItensBibliotecaDoPedido); nulo = nenhum.
 WITH docs AS (
     SELECT a.sigiloso FROM arquivos_minuta a
     WHERE a.tenant_id = @tenant_id AND a.id = ANY(@documento_ids::uuid[])
     FOR SHARE
 ), resumo AS (SELECT count(*) AS achados, coalesce(bool_or(sigiloso), false) AS algum_sigiloso FROM docs)
 INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por,
-    lote_id, sigilosa, esforco, tamanho, planejamento, modo, origem_id, perfil_id, estado)
+    lote_id, sigilosa, esforco, tamanho, planejamento, modo, origem_id, perfil_id, aderencia, artigos, pesquisa_web,
+    biblioteca_item_ids, estado)
 SELECT @tenant_id, @contato_id, sqlc.narg(modelo_id), @titulo, @instrucao, @documento_ids::uuid[], @chave_idempotencia,
     sqlc.narg(criada_por), sqlc.narg(lote_id), @sigilosa::boolean OR resumo.algum_sigiloso, @esforco, @tamanho, @planejamento,
-    @modo, sqlc.narg(origem_id), sqlc.narg(perfil_id), CASE WHEN @modo = 'chat' THEN 'pronta' ELSE 'gerando' END
+    @modo, sqlc.narg(origem_id), sqlc.narg(perfil_id), @aderencia, sqlc.narg(artigos),
+    @pesquisa_web, coalesce(sqlc.narg(biblioteca_item_ids)::uuid[], '{}'),
+    CASE WHEN @modo = 'chat' THEN 'pronta' ELSE 'gerando' END
 FROM resumo
 WHERE resumo.achados = (SELECT count(DISTINCT d) FROM unnest(@documento_ids::uuid[]) AS d)
 ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
@@ -116,6 +155,19 @@ UPDATE minutas SET estado = 'pronta', etapa = NULL, versao_atual = 1, tokens_ent
     custo_centavos = @custo_centavos, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando'
 RETURNING versao_atual;
+
+-- name: GravarAlteracoesMolde :execrows
+-- Molde: a lista das trocas aplicadas no .docx do modelo, na mesma transação e antes de ConcluirMinuta. Sem linha: não é
+-- molde ou não estava gerando (o job rodou de novo ou a minuta foi descartada).
+UPDATE minutas SET molde_alteracoes = @molde_alteracoes, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando' AND aderencia = 'molde';
+
+-- name: GravarPesquisaWeb :execrows
+-- Pesquisa web: as fontes citadas pela redação (lista {url, titulo, trecho}, sem url repetida) e se a busca ficou
+-- indisponível, na mesma transação e antes de ConcluirMinuta. Sem linha: não pediu pesquisa web ou não estava gerando
+-- (o job rodou de novo ou a minuta foi descartada).
+UPDATE minutas SET fontes = sqlc.narg(fontes), pesquisa_web_indisponivel = @pesquisa_web_indisponivel, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando' AND pesquisa_web;
 
 -- name: GravarRoteiro :one
 -- Planejada, depois de fatos e estrutura: gerando -> aguardando_roteiro com o roteiro na versão 1 e o uso das etapas até
@@ -257,9 +309,14 @@ RETURNING m.id, m.nome, m.arquivo_id, m.orientacao, m.criado_em, a.estado, a.nom
     a.paginas;
 
 -- name: CriarLote :one
--- Mesma chave devolve o lote que já existe; criado indica se nasceu agora. contato_ids[1] é o molde.
-INSERT INTO lotes_minuta (tenant_id, modelo_id, titulo, instrucao, contato_ids, chave_idempotencia, criado_por)
-VALUES (@tenant_id, sqlc.narg(modelo_id), @titulo, @instrucao, @contato_ids::uuid[], @chave_idempotencia, @criado_por)
+-- Mesma chave devolve o lote que já existe; criado indica se nasceu agora. minuta: contato_ids[1] é o molde e nasce
+-- aguardando_molde; analise nasce gerando (CriarMinutasAnaliseLote na mesma transação); mala_direta nasce concluido, com
+-- a planilha e as linhas calculadas pelo back.
+INSERT INTO lotes_minuta (tenant_id, tipo, modelo_id, titulo, instrucao, contato_ids, colunas, planilha_id, linhas,
+    chave_idempotencia, criado_por, estado)
+VALUES (@tenant_id, @tipo, sqlc.narg(modelo_id), @titulo, @instrucao, @contato_ids::uuid[], coalesce(sqlc.narg(colunas)::text[], '{}'),
+    sqlc.narg(planilha_id), sqlc.narg(linhas), @chave_idempotencia, @criado_por,
+    CASE @tipo::text WHEN 'analise' THEN 'gerando' WHEN 'mala_direta' THEN 'concluido' ELSE 'aguardando_molde' END)
 ON CONFLICT (tenant_id, chave_idempotencia) DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
 RETURNING *, (xmax = 0)::boolean AS criado;
 
@@ -509,3 +566,349 @@ ORDER BY criado_em, id;
 -- name: NomesPerfis :many
 -- O nome dos perfis das minutas mostradas (perfilNome); quem vê a minuta vê o nome do perfil que ela usou.
 SELECT id, nome FROM perfis_escrita WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]);
+
+-- name: MarcarTextoEscondido :execrows
+-- Texto escondido achado na extração (retirado do texto que vai para a IA): marca e guarda o começo do trecho. Antes do
+-- MarcarExtracao, na mesma transação; só em extraindo, o job repetido regrava o mesmo.
+UPDATE arquivos_minuta SET texto_escondido = true, trecho_escondido = left(@trecho_escondido::text, 500)
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'extraindo';
+
+-- name: AcharMinutaParaAlterar :one
+-- Trava a minuta na transação de aceitar alteração ou conferir citações (a versão atual não muda no meio).
+SELECT * FROM minutas WHERE tenant_id = @tenant_id AND id = @id FOR UPDATE;
+
+-- name: InserirAlteracoes :many
+-- As alterações de uma resposta do chat do documento, em lote, nascem pendentes sobre a versão atual.
+INSERT INTO alteracoes_minuta (tenant_id, minuta_id, mensagem_id, versao_base, paragrafo, antes, depois)
+SELECT @tenant_id, @minuta_id, @mensagem_id, @versao_base, unnest(@paragrafos::integer[]), unnest(@antes::text[]),
+    unnest(@depois::text[])
+RETURNING *;
+
+-- name: ListarAlteracoesMinuta :many
+SELECT * FROM alteracoes_minuta
+WHERE tenant_id = @tenant_id AND minuta_id = @minuta_id
+ORDER BY criada_em DESC, id
+LIMIT 500;
+
+-- name: AcharAlteracaoParaDecidir :one
+SELECT * FROM alteracoes_minuta WHERE tenant_id = @tenant_id AND minuta_id = @minuta_id AND id = @id FOR UPDATE;
+
+-- name: DecidirAlteracoes :execrows
+-- pendente -> aceita ou recusada, uma vez só, as travadas numa ida. Aceitar exige que a versão base ainda seja a atual
+-- da minuta. Linha a menos: já decidida, vencida ou a versão mudou (o back vence com VencerAlteracoesAntigas).
+UPDATE alteracoes_minuta AS al SET estado = @estado, decidida_por = sqlc.narg(decidida_por), decidida_em = now()
+FROM minutas m
+WHERE al.tenant_id = @tenant_id AND al.id = ANY(@ids::uuid[]) AND al.estado = 'pendente'
+    AND m.tenant_id = al.tenant_id AND m.id = al.minuta_id AND (@estado <> 'aceita' OR al.versao_base = m.versao_atual);
+
+-- name: ListarPendentesDaVersao :many
+SELECT * FROM alteracoes_minuta
+WHERE tenant_id = @tenant_id AND minuta_id = @minuta_id AND versao_base = @versao_base AND estado = 'pendente'
+ORDER BY paragrafo, criada_em, id
+FOR UPDATE;
+
+-- name: RebasearAlteracoes :execrows
+-- As pendentes cujo trecho não mudou passam a valer sobre a versão nova, numa ida.
+UPDATE alteracoes_minuta SET versao_base = @versao_base
+WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND estado = 'pendente';
+
+-- name: VencerAlteracoesAntigas :execrows
+-- As pendentes de versão anterior à atual não podem mais ser aceitas.
+UPDATE alteracoes_minuta SET estado = 'vencida', decidida_em = now()
+WHERE tenant_id = @tenant_id AND minuta_id = @minuta_id AND estado = 'pendente' AND versao_base < @versao_atual;
+
+-- name: ApagarCitacoesDaVersao :exec
+-- Conferir de novo a mesma versão substitui as citações dela (com InserirCitacoes na mesma transação).
+DELETE FROM citacoes_minuta WHERE tenant_id = @tenant_id AND minuta_id = @minuta_id AND versao = @versao;
+
+-- name: InserirCitacoes :execrows
+-- As citações de uma versão, em lote; a mesma citação repetida na versão fica uma só.
+INSERT INTO citacoes_minuta (tenant_id, minuta_id, versao, texto, tipo, norma, numero, estado, motivo)
+SELECT @tenant_id, @minuta_id, @versao, unnest(@textos::text[]), unnest(@tipos::text[]), unnest(@normas::text[]),
+    unnest(@numeros::text[]), unnest(@estados::text[]), unnest(@motivos::text[])
+ON CONFLICT (tenant_id, minuta_id, versao, texto) DO NOTHING;
+
+-- name: ListarCitacoesDaVersao :many
+SELECT * FROM citacoes_minuta
+WHERE tenant_id = @tenant_id AND minuta_id = @minuta_id AND versao = @versao
+ORDER BY criada_em, id
+LIMIT 500;
+
+-- name: CriarPromptMinuta :one
+-- Mesma chave devolve o que já existe (criado = false). Nome repetido do mesmo dono (ou do escritório): 23505 em
+-- prompts_minuta_nome_key. dono_id nulo = do escritório (escopo escritorio).
+INSERT INTO prompts_minuta (tenant_id, dono_id, nome, texto, modo, escopo, chave_idempotencia)
+VALUES (@tenant_id, sqlc.narg(dono_id), @nome, @texto, @modo, @escopo, @chave_idempotencia)
+ON CONFLICT ON CONSTRAINT prompts_minuta_chave_key DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING *, (xmax = 0)::boolean AS criado;
+
+-- name: ListarPromptsMinuta :many
+-- Os meus, os compartilhados da equipe e os do escritório.
+SELECT * FROM prompts_minuta
+WHERE tenant_id = @tenant_id AND (dono_id = @usuario_id OR escopo IN ('compartilhado', 'escritorio'))
+ORDER BY nome, id
+LIMIT 500;
+
+-- name: AcharPromptMinuta :one
+SELECT * FROM prompts_minuta WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: EditarPromptMinuta :one
+-- Nome repetido: 23505 em prompts_minuta_nome_key.
+UPDATE prompts_minuta SET nome = @nome, texto = @texto, modo = @modo, escopo = @escopo, dono_id = sqlc.narg(dono_id),
+    atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING *;
+
+-- name: ApagarPromptMinuta :execrows
+DELETE FROM prompts_minuta WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ListarPastasBiblioteca :many
+-- Só as que o usuário vê (dono, compartilhada com ele ou com a equipe, nela ou numa ancestral).
+SELECT p.id, p.pai_id, p.nome, p.dono_id, p.criada_em,
+    (CASE n.nivel WHEN 3 THEN 'dono' WHEN 2 THEN 'editar' ELSE 'ver' END)::text AS permissao
+FROM biblioteca_pastas p
+CROSS JOIN LATERAL (SELECT biblioteca_nivel_pasta(@tenant_id, @usuario_id, p.id) AS nivel) n
+WHERE p.tenant_id = @tenant_id AND n.nivel > 0
+ORDER BY p.nome, p.id;
+
+-- name: PermissaoPastaBiblioteca :one
+-- Sem linha: não existe ou o usuário não vê.
+SELECT p.id, p.pai_id, p.nome, p.dono_id, p.criada_em,
+    (CASE n.nivel WHEN 3 THEN 'dono' WHEN 2 THEN 'editar' ELSE 'ver' END)::text AS permissao
+FROM biblioteca_pastas p
+CROSS JOIN LATERAL (SELECT biblioteca_nivel_pasta(@tenant_id, @usuario_id, p.id) AS nivel) n
+WHERE p.tenant_id = @tenant_id AND p.id = @id AND n.nivel > 0;
+
+-- name: CriarPastaBiblioteca :one
+-- Mesma chave devolve a que já existe (criada = false). Nome repetido no mesmo pai: 23505 em biblioteca_pastas_nome_key.
+INSERT INTO biblioteca_pastas (tenant_id, dono_id, pai_id, nome, chave_idempotencia)
+VALUES (@tenant_id, @dono_id, sqlc.narg(pai_id), @nome, @chave_idempotencia)
+ON CONFLICT ON CONSTRAINT biblioteca_pastas_chave_key DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING *, (xmax = 0)::boolean AS criada;
+
+-- name: EditarPastaBiblioteca :one
+-- Renomear ou mover; o back recusa mover para dentro dela mesma (PastaDescendeDe). Nome repetido: 23505.
+UPDATE biblioteca_pastas SET nome = @nome, pai_id = sqlc.narg(pai_id), atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING *;
+
+-- name: PastaDescendeDe :one
+-- A pasta id está sob ancestral_id (ou é ela).
+SELECT biblioteca_pasta_descende(@tenant_id, @id, @ancestral_id)::boolean AS descende;
+
+-- name: ApagarPastaBibliotecaVazia :execrows
+-- Só sem subpasta e sem item; 0 linhas: não existe ou não está vazia.
+DELETE FROM biblioteca_pastas p
+WHERE p.tenant_id = @tenant_id AND p.id = @id
+    AND NOT EXISTS (SELECT 1 FROM biblioteca_pastas s WHERE s.tenant_id = p.tenant_id AND s.pai_id = p.id)
+    AND NOT EXISTS (SELECT 1 FROM biblioteca_itens i WHERE i.tenant_id = p.tenant_id AND i.pasta_id = p.id);
+
+-- name: ApagarCompartilhamentosPasta :exec
+-- Trocar os compartilhamentos: apaga e insere (InserirCompartilhamentos) na mesma transação.
+DELETE FROM biblioteca_compartilhamentos WHERE tenant_id = @tenant_id AND pasta_id = @pasta_id;
+
+-- name: ApagarCompartilhamentosItem :exec
+DELETE FROM biblioteca_compartilhamentos WHERE tenant_id = @tenant_id AND item_id = @item_id;
+
+-- name: ListarCompartilhamentos :many
+-- Com quem a pasta ou o item está compartilhado hoje (a equipe primeiro).
+SELECT usuario_id, permissao FROM biblioteca_compartilhamentos
+WHERE tenant_id = @tenant_id
+    AND (pasta_id = sqlc.narg(pasta_id)::uuid OR item_id = sqlc.narg(item_id)::uuid)
+ORDER BY usuario_id NULLS FIRST;
+
+-- name: InserirCompartilhamentos :execrows
+-- Os compartilhamentos de uma pasta ou de um item, em lote; usuario_id nulo = com a equipe. Usuário de outro tenant ou
+-- inexistente: 23503. O mesmo alvo repetido fica o primeiro.
+INSERT INTO biblioteca_compartilhamentos (tenant_id, pasta_id, item_id, com, usuario_id, permissao)
+SELECT @tenant_id, sqlc.narg(pasta_id)::uuid, sqlc.narg(item_id)::uuid,
+    CASE WHEN c.usuario_id IS NULL THEN 'equipe' ELSE 'usuario' END, c.usuario_id, c.permissao
+FROM (SELECT unnest(@usuario_ids::uuid[]) AS usuario_id, unnest(@permissoes::text[]) AS permissao) AS c
+ON CONFLICT DO NOTHING;
+
+-- name: ListarItensBiblioteca :many
+-- Só os que o usuário vê; o modelo desativado sai. q procura no nome sem diferenciar maiúscula.
+SELECT i.id, i.pasta_id, i.tipo, i.nome, i.arquivo_id, i.modelo_id, i.prompt_id, i.norma, i.numero, i.dono_id,
+    i.criado_em, a.estado AS estado_arquivo,
+    (CASE n.nivel WHEN 3 THEN 'dono' WHEN 2 THEN 'editar' ELSE 'ver' END)::text AS permissao
+FROM biblioteca_itens i
+LEFT JOIN arquivos_minuta a ON a.tenant_id = i.tenant_id AND a.id = i.arquivo_id
+LEFT JOIN modelos_peca m ON m.tenant_id = i.tenant_id AND m.id = i.modelo_id
+CROSS JOIN LATERAL (SELECT biblioteca_nivel_item(@tenant_id, @usuario_id, i.id) AS nivel) n
+WHERE i.tenant_id = @tenant_id AND n.nivel > 0 AND (i.modelo_id IS NULL OR m.ativo)
+    AND (sqlc.narg(pasta_id)::uuid IS NULL OR i.pasta_id = sqlc.narg(pasta_id))
+    AND (sqlc.narg(tipo)::text IS NULL OR i.tipo = sqlc.narg(tipo))
+    AND (sqlc.narg(q)::text IS NULL OR strpos(lower(i.nome), lower(sqlc.narg(q))) > 0)
+ORDER BY i.nome, i.id
+LIMIT 200;
+
+-- name: PermissaoItemBiblioteca :one
+-- Sem linha: não existe ou o usuário não vê.
+SELECT i.id, i.pasta_id, i.tipo, i.nome, i.arquivo_id, i.modelo_id, i.prompt_id, i.norma, i.numero, i.dono_id,
+    i.criado_em, a.estado AS estado_arquivo,
+    (CASE n.nivel WHEN 3 THEN 'dono' WHEN 2 THEN 'editar' ELSE 'ver' END)::text AS permissao
+FROM biblioteca_itens i
+LEFT JOIN arquivos_minuta a ON a.tenant_id = i.tenant_id AND a.id = i.arquivo_id
+CROSS JOIN LATERAL (SELECT biblioteca_nivel_item(@tenant_id, @usuario_id, i.id) AS nivel) n
+WHERE i.tenant_id = @tenant_id AND i.id = @id AND n.nivel > 0;
+
+-- name: CriarItemBiblioteca :one
+-- Mesma chave devolve o que já existe. Referência errada para o tipo: 23514 em biblioteca_itens_referencia.
+INSERT INTO biblioteca_itens (tenant_id, pasta_id, tipo, nome, arquivo_id, modelo_id, prompt_id, norma, numero, dono_id,
+    chave_idempotencia)
+VALUES (@tenant_id, @pasta_id, @tipo, @nome, sqlc.narg(arquivo_id), sqlc.narg(modelo_id), sqlc.narg(prompt_id),
+    sqlc.narg(norma), sqlc.narg(numero), sqlc.narg(dono_id), @chave_idempotencia)
+ON CONFLICT ON CONSTRAINT biblioteca_itens_chave_key DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING id;
+
+-- name: EditarItemBiblioteca :execrows
+UPDATE biblioteca_itens SET nome = @nome, pasta_id = @pasta_id, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ApagarItemBiblioteca :execrows
+DELETE FROM biblioteca_itens WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: GarantirPastaModelos :one
+-- A pasta do escritório "Modelos de peça" (raiz, sem dono), criada vista pela equipe se ainda não existe.
+WITH nova AS (
+    INSERT INTO biblioteca_pastas (tenant_id, nome, chave_idempotencia)
+    VALUES (@tenant_id, 'Modelos de peça', uuidv7())
+    ON CONFLICT ON CONSTRAINT biblioteca_pastas_nome_key DO NOTHING
+    RETURNING id
+), compartilhada AS (
+    INSERT INTO biblioteca_compartilhamentos (tenant_id, pasta_id, com, permissao)
+    SELECT @tenant_id, id, 'equipe', 'ver' FROM nova
+)
+SELECT id FROM nova
+UNION ALL
+SELECT id FROM biblioteca_pastas
+WHERE tenant_id = @tenant_id AND pai_id IS NULL AND dono_id IS NULL AND nome = 'Modelos de peça';
+
+-- name: CriarItemModeloBiblioteca :exec
+-- O item do modelo novo na pasta "Modelos de peça"; a chave é o id do modelo (como na migration), repetir não duplica.
+INSERT INTO biblioteca_itens (tenant_id, pasta_id, tipo, nome, modelo_id, chave_idempotencia)
+VALUES (@tenant_id, @pasta_id, 'modelo', @nome, @modelo_id, @modelo_id)
+ON CONFLICT ON CONSTRAINT biblioteca_itens_chave_key DO NOTHING;
+
+-- name: ItensBibliotecaDoPedido :many
+-- Os itens "@" do pedido que o usuário vê, com o estado do arquivo; o back exige documento ou peca prontos.
+SELECT i.id, i.tipo, i.nome, a.estado AS estado_arquivo
+FROM biblioteca_itens i
+LEFT JOIN arquivos_minuta a ON a.tenant_id = i.tenant_id AND a.id = i.arquivo_id
+WHERE i.tenant_id = @tenant_id AND i.id = ANY(@ids::uuid[]) AND biblioteca_nivel_item(@tenant_id, @usuario_id, i.id) > 0;
+
+-- name: ListarTextosBiblioteca :many
+-- Textos dos itens documento e peca da minuta para o contexto, só os prontos, na ordem do pedido (conferidos no pedido).
+SELECT i.id, i.nome, a.texto
+FROM biblioteca_itens i
+JOIN arquivos_minuta a ON a.tenant_id = i.tenant_id AND a.id = i.arquivo_id
+WHERE i.tenant_id = @tenant_id AND i.id = ANY(@ids::uuid[]) AND i.tipo IN ('documento', 'peca') AND a.estado = 'pronto'
+ORDER BY array_position(@ids::uuid[], i.id);
+
+-- name: CriarMinutasAnaliseLote :many
+-- Análise em lote: uma minuta modo analise por contato, com os documentos prontos do processo dele, num só INSERT na
+-- transação de CriarLote. Contato sem documento pronto nasce falhou "sem documento lido" (o back só enfileira as gerando
+-- e chama ConcluirLote em seguida, que fecha o lote se nenhuma ficou gerando). Os documentos ficam travados (FOR SHARE),
+-- como no CriarMinuta. Repetir não duplica (uq_minutas_lote_contato) e devolve só as que nasceram agora.
+WITH contatos AS (
+    SELECT l.tenant_id, l.id AS lote_id, l.titulo, l.instrucao, l.criado_por, c.contato_id, c.numero
+    FROM lotes_minuta l, unnest(l.contato_ids) WITH ORDINALITY AS c (contato_id, numero)
+    WHERE l.tenant_id = @tenant_id AND l.id = @lote_id AND l.tipo = 'analise' AND l.estado = 'gerando'
+), docs AS (
+    SELECT a.contato_id, a.id, a.sigiloso, a.criado_em FROM arquivos_minuta a
+    WHERE a.tenant_id = @tenant_id AND a.tipo = 'processo' AND a.estado = 'pronto'
+      AND a.contato_id IN (SELECT contato_id FROM contatos)
+    FOR SHARE
+), por_contato AS (
+    SELECT contato_id, array_agg(id ORDER BY criado_em, id) AS ids, bool_or(sigiloso) AS sigiloso FROM docs GROUP BY contato_id
+)
+INSERT INTO minutas (tenant_id, contato_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por, lote_id,
+    sigilosa, modo, estado, motivo_falha)
+SELECT c.tenant_id, c.contato_id, c.titulo, c.instrucao, coalesce(d.ids, '{}'), uuidv7(), c.criado_por, c.lote_id,
+    coalesce(d.sigiloso, false), 'analise', CASE WHEN d.ids IS NULL THEN 'falhou' ELSE 'gerando' END,
+    CASE WHEN d.ids IS NULL THEN 'sem documento lido' ELSE '' END
+FROM contatos c
+LEFT JOIN por_contato d ON d.contato_id = c.contato_id
+ORDER BY c.numero
+ON CONFLICT (tenant_id, lote_id, contato_id) WHERE lote_id IS NOT NULL DO NOTHING
+RETURNING id, contato_id, estado;
+
+-- name: ListarLinhasAnalise :many
+-- Uma linha por contato do lote de análise, na ordem do pedido (numero começa em 1). O nome do contato vem do contato.Nomes.
+SELECT c.numero::integer AS numero, m.id AS minuta_id, m.contato_id, m.estado, m.motivo_falha, m.valores_colunas
+FROM lotes_minuta l
+CROSS JOIN LATERAL unnest(l.contato_ids) WITH ORDINALITY AS c (contato_id, numero)
+JOIN minutas m ON m.tenant_id = l.tenant_id AND m.lote_id = l.id AND m.contato_id = c.contato_id
+WHERE l.tenant_id = @tenant_id AND l.id = @lote_id AND l.tipo = 'analise'
+ORDER BY c.numero;
+
+-- name: GravarValoresColunas :execrows
+-- Respostas das colunas (coluna → resposta); na transação do concluir, antes de ConcluirMinuta. Sem linha: não está gerando.
+UPDATE minutas SET valores_colunas = @valores_colunas, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'gerando';
+
+-- name: GuardarPlanilha :one
+-- A planilha da mala direta já lida (decisão 024): nasce pronta, sem contato, com {colunas, linhas} em planilha. O mesmo
+-- arquivo do mesmo usuário é a mesma planilha (devolve a que já existe, como nasceu).
+INSERT INTO arquivos_minuta (tenant_id, tipo, nome_arquivo, mime, tamanho, sha256, criado_por, estado, planilha)
+VALUES (@tenant_id, 'planilha', @nome_arquivo, @mime, @tamanho, @sha256, @criado_por, 'pronto', @planilha)
+ON CONFLICT (tenant_id, criado_por, sha256) WHERE tipo = 'planilha' DO UPDATE SET sha256 = EXCLUDED.sha256
+RETURNING id, nome_arquivo, planilha, criado_em;
+
+-- name: AcharPlanilha :one
+-- Só a do próprio usuário: a de outro usuário não aparece (404).
+SELECT id, nome_arquivo, planilha, criado_em FROM arquivos_minuta
+WHERE tenant_id = @tenant_id AND id = @id AND tipo = 'planilha' AND criado_por = @criado_por;
+
+-- name: AcharPlanilhaDoLote :one
+-- A planilha de um lote de mala direta, para quem vê o lote (o lote é do escritório).
+SELECT a.id, a.nome_arquivo, a.planilha, a.criado_em FROM lotes_minuta l
+JOIN arquivos_minuta a ON a.tenant_id = l.tenant_id AND a.id = l.planilha_id
+WHERE l.tenant_id = @tenant_id AND l.id = @lote_id;
+
+-- name: MarcarExportada :execrows
+-- Primeiro .docx ou PDF baixado; os seguintes não mudam a data.
+UPDATE minutas SET exportada_em = now() WHERE tenant_id = @tenant_id AND id = @id AND exportada_em IS NULL;
+
+-- name: PainelUso :many
+-- Uso do MinutoNM por pessoa em [inicio, fim) (o back calcula o mês em America/Sao_Paulo); usuario_id nulo = todos.
+-- Minutas, chats, análises e descartadas pelas criadas no período; exportadas pela exportada_em; revisões pela criação.
+-- O custo das mensagens do chat já está somado na minuta: o da minuta entra sem ele e cada mensagem entra no mês em que
+-- nasceu, com o dono da minuta. Tempo: da criação à versão 1, só das minutas (modo minuta) com versão 1; o back divide
+-- tempo_soma_seg por tempo_minutas. O nome vem do usuario.Nomes. Do maior custo para o menor.
+WITH partes AS (
+    SELECT m.criada_por AS usuario_id, (m.modo = 'minuta')::integer AS minutas, (m.modo = 'chat')::integer AS chats,
+        (m.modo = 'analise')::integer AS analises, (m.estado = 'descartada')::integer AS descartadas, 0 AS exportadas,
+        0 AS revisoes, m.custo_centavos - coalesce(conv.custo, 0) AS custo,
+        CASE WHEN m.modo = 'minuta' THEN extract(epoch FROM v.criada_em - m.criada_em) END AS segundos
+    FROM minutas m
+    LEFT JOIN versoes_minuta v ON v.tenant_id = m.tenant_id AND v.minuta_id = m.id AND v.numero = 1
+    LEFT JOIN LATERAL (
+        SELECT sum(mc.custo_centavos) AS custo FROM conversas_minuta c
+        JOIN mensagens_conversa_minuta mc ON mc.tenant_id = c.tenant_id AND mc.conversa_id = c.id
+        WHERE c.tenant_id = m.tenant_id AND c.minuta_id = m.id
+    ) conv ON true
+    WHERE m.tenant_id = @tenant_id AND m.criada_em >= @inicio AND m.criada_em < @fim AND m.criada_por IS NOT NULL
+      AND (sqlc.narg(usuario_id)::uuid IS NULL OR m.criada_por = sqlc.narg(usuario_id))
+    UNION ALL
+    SELECT m.criada_por, 0, 0, 0, 0, 1, 0, 0, NULL FROM minutas m
+    WHERE m.tenant_id = @tenant_id AND m.exportada_em >= @inicio AND m.exportada_em < @fim AND m.criada_por IS NOT NULL
+      AND (sqlc.narg(usuario_id)::uuid IS NULL OR m.criada_por = sqlc.narg(usuario_id))
+    UNION ALL
+    SELECT m.criada_por, 0, 0, 0, 0, 0, 0, mc.custo_centavos, NULL FROM mensagens_conversa_minuta mc
+    JOIN conversas_minuta c ON c.tenant_id = mc.tenant_id AND c.id = mc.conversa_id
+    JOIN minutas m ON m.tenant_id = c.tenant_id AND m.id = c.minuta_id
+    WHERE mc.tenant_id = @tenant_id AND mc.criada_em >= @inicio AND mc.criada_em < @fim AND m.criada_por IS NOT NULL
+      AND (sqlc.narg(usuario_id)::uuid IS NULL OR m.criada_por = sqlc.narg(usuario_id))
+    UNION ALL
+    SELECT r.criado_por, 0, 0, 0, 0, 0, 1, r.custo_centavos, NULL FROM revisoes_peca r
+    WHERE r.tenant_id = @tenant_id AND r.criado_em >= @inicio AND r.criado_em < @fim
+      AND (sqlc.narg(usuario_id)::uuid IS NULL OR r.criado_por = sqlc.narg(usuario_id))
+)
+SELECT usuario_id::uuid AS usuario_id, sum(minutas)::integer AS minutas, sum(chats)::integer AS chats,
+    sum(analises)::integer AS analises, sum(descartadas)::integer AS descartadas, sum(exportadas)::integer AS exportadas,
+    sum(revisoes)::integer AS revisoes, sum(custo)::numeric AS custo_centavos,
+    coalesce(sum(segundos), 0)::bigint AS tempo_soma_seg, count(segundos)::integer AS tempo_minutas
+FROM partes
+GROUP BY usuario_id
+ORDER BY sum(custo) DESC, usuario_id;

@@ -1,0 +1,551 @@
+{
+  "gatilhos": [
+    {
+      "chave": "lead.recebido",
+      "rotulo": "Lead novo",
+      "alvo": "conversa",
+      "condicoes": [
+        "canal",
+        "origem",
+        "etiquetas"
+      ]
+    },
+    {
+      "chave": "mensagem.recebida",
+      "rotulo": "Mensagem recebida",
+      "alvo": "conversa",
+      "condicoes": [
+        "canal",
+        "origem",
+        "etiquetas",
+        "texto_mensagem"
+      ]
+    },
+    {
+      "chave": "reuniao.marcada",
+      "rotulo": "Reunião marcada",
+      "alvo": "conversa",
+      "condicoes": [
+        "canal",
+        "origem",
+        "etiquetas"
+      ]
+    },
+    {
+      "chave": "reuniao.desmarcada",
+      "rotulo": "Reunião desmarcada",
+      "alvo": "conversa",
+      "condicoes": [
+        "canal",
+        "origem",
+        "etiquetas"
+      ]
+    },
+    {
+      "chave": "sem_resposta",
+      "rotulo": "Sem resposta",
+      "alvo": "conversa",
+      "condicoes": [
+        "canal",
+        "origem",
+        "etiquetas"
+      ]
+    },
+    {
+      "chave": "tarefa.criada",
+      "rotulo": "Tarefa criada",
+      "alvo": "tarefa",
+      "condicoes": [
+        "status",
+        "grupo",
+        "prioridade",
+        "responsavel",
+        "tag",
+        "nome",
+        "tipo",
+        "criada_via",
+        "prazo"
+      ]
+    },
+    {
+      "chave": "tarefa.status_mudou",
+      "rotulo": "Status mudou",
+      "alvo": "tarefa",
+      "condicoes": [
+        "status",
+        "grupo",
+        "prioridade",
+        "responsavel",
+        "tag",
+        "nome",
+        "tipo",
+        "criada_via",
+        "prazo"
+      ]
+    },
+    {
+      "chave": "tarefa.atualizada",
+      "rotulo": "Tarefa alterada",
+      "alvo": "tarefa",
+      "condicoes": [
+        "status",
+        "grupo",
+        "prioridade",
+        "responsavel",
+        "tag",
+        "nome",
+        "tipo",
+        "criada_via",
+        "prazo"
+      ]
+    },
+    {
+      "chave": "tarefa.atribuida",
+      "rotulo": "Responsável adicionado",
+      "alvo": "tarefa",
+      "condicoes": [
+        "status",
+        "grupo",
+        "prioridade",
+        "responsavel",
+        "tag",
+        "nome",
+        "tipo",
+        "criada_via",
+        "prazo"
+      ]
+    },
+    {
+      "chave": "tarefa.comentada",
+      "rotulo": "Comentário adicionado",
+      "alvo": "tarefa",
+      "condicoes": [
+        "status",
+        "grupo",
+        "prioridade",
+        "responsavel",
+        "tag",
+        "nome",
+        "tipo",
+        "criada_via",
+        "prazo"
+      ]
+    },
+    {
+      "chave": "tarefa.desbloqueada",
+      "rotulo": "Tarefa desbloqueada",
+      "alvo": "tarefa",
+      "condicoes": [
+        "status",
+        "grupo",
+        "prioridade",
+        "responsavel",
+        "tag",
+        "nome",
+        "tipo",
+        "criada_via",
+        "prazo"
+      ]
+    },
+    {
+      "chave": "tarefa.movida",
+      "rotulo": "Entrou na lista",
+      "alvo": "tarefa",
+      "condicoes": [
+        "status",
+        "grupo",
+        "prioridade",
+        "responsavel",
+        "tag",
+        "nome",
+        "tipo",
+        "criada_via",
+        "prazo"
+      ]
+    },
+    {
+      "chave": "tarefa.concluida",
+      "rotulo": "Tarefa concluída",
+      "alvo": "tarefa",
+      "condicoes": [
+        "status",
+        "grupo",
+        "prioridade",
+        "responsavel",
+        "tag",
+        "nome",
+        "tipo",
+        "criada_via",
+        "prazo"
+      ]
+    }
+  ],
+  "condicoes": [
+    {
+      "campo": "canal",
+      "rotulo": "Canal",
+      "alvo": "conversa",
+      "operadores": [
+        "e",
+        "nao_e",
+        "contem"
+      ],
+      "valor": "texto"
+    },
+    {
+      "campo": "origem",
+      "rotulo": "Origem",
+      "alvo": "conversa",
+      "operadores": [
+        "e",
+        "nao_e",
+        "contem"
+      ],
+      "valor": "texto"
+    },
+    {
+      "campo": "etiquetas",
+      "rotulo": "Etiquetas",
+      "alvo": "conversa",
+      "operadores": [
+        "e",
+        "nao_e",
+        "contem"
+      ],
+      "valor": "texto"
+    },
+    {
+      "campo": "texto_mensagem",
+      "rotulo": "Texto da mensagem",
+      "alvo": "conversa",
+      "operadores": [
+        "e",
+        "nao_e",
+        "contem"
+      ],
+      "valor": "texto"
+    },
+    {
+      "campo": "status",
+      "rotulo": "Status",
+      "alvo": "tarefa",
+      "operadores": [
+        "e",
+        "nao_e"
+      ],
+      "valor": "status"
+    },
+    {
+      "campo": "grupo",
+      "rotulo": "Grupo do status",
+      "alvo": "tarefa",
+      "operadores": [
+        "e",
+        "nao_e"
+      ],
+      "valor": "grupo"
+    },
+    {
+      "campo": "prioridade",
+      "rotulo": "Prioridade",
+      "alvo": "tarefa",
+      "operadores": [
+        "e",
+        "nao_e"
+      ],
+      "valor": "prioridade"
+    },
+    {
+      "campo": "responsavel",
+      "rotulo": "Responsável",
+      "alvo": "tarefa",
+      "operadores": [
+        "e",
+        "nao_e",
+        "vazio"
+      ],
+      "valor": "pessoa"
+    },
+    {
+      "campo": "tag",
+      "rotulo": "Tag",
+      "alvo": "tarefa",
+      "operadores": [
+        "e",
+        "nao_e"
+      ],
+      "valor": "tag"
+    },
+    {
+      "campo": "nome",
+      "rotulo": "Nome",
+      "alvo": "tarefa",
+      "operadores": [
+        "contem"
+      ],
+      "valor": "texto"
+    },
+    {
+      "campo": "tipo",
+      "rotulo": "Tipo",
+      "alvo": "tarefa",
+      "operadores": [
+        "e",
+        "nao_e"
+      ],
+      "valor": "tipo"
+    },
+    {
+      "campo": "criada_via",
+      "rotulo": "Criada por",
+      "alvo": "tarefa",
+      "operadores": [
+        "e"
+      ],
+      "valor": "fonte"
+    },
+    {
+      "campo": "prazo",
+      "rotulo": "Prazo",
+      "alvo": "tarefa",
+      "operadores": [
+        "vazio",
+        "vencido",
+        "proximos_dias"
+      ],
+      "valor": "numero"
+    }
+  ],
+  "acoes": [
+    {
+      "tipo": "mandar_mensagem",
+      "rotulo": "Mandar mensagem",
+      "alvo": "conversa",
+      "campos": [
+        {
+          "nome": "texto",
+          "tipo": "texto",
+          "obrigatorio": true
+        },
+        {
+          "nome": "templateId",
+          "tipo": "template",
+          "obrigatorio": true
+        }
+      ]
+    },
+    {
+      "tipo": "por_etiqueta",
+      "rotulo": "Pôr etiqueta",
+      "alvo": "conversa",
+      "campos": [
+        {
+          "nome": "etiquetas",
+          "tipo": "etiquetas",
+          "obrigatorio": true
+        }
+      ]
+    },
+    {
+      "tipo": "deixar_nota",
+      "rotulo": "Deixar nota",
+      "alvo": "conversa",
+      "campos": [
+        {
+          "nome": "nota",
+          "tipo": "texto",
+          "obrigatorio": true
+        }
+      ]
+    },
+    {
+      "tipo": "passar_humano",
+      "rotulo": "Passar para humano",
+      "alvo": "conversa",
+      "campos": [
+        {
+          "nome": "motivo",
+          "tipo": "texto",
+          "obrigatorio": true
+        }
+      ]
+    },
+    {
+      "tipo": "avisar_sistema",
+      "rotulo": "Avisar outro sistema",
+      "alvo": "ambos",
+      "campos": [
+        {
+          "nome": "destinoId",
+          "tipo": "destino",
+          "obrigatorio": true
+        }
+      ]
+    },
+    {
+      "tipo": "mudar_status",
+      "rotulo": "Mudar status",
+      "alvo": "tarefa",
+      "campos": [
+        {
+          "nome": "statusId",
+          "tipo": "status",
+          "obrigatorio": true
+        }
+      ]
+    },
+    {
+      "tipo": "definir_responsavel",
+      "rotulo": "Definir responsável",
+      "alvo": "tarefa",
+      "campos": [
+        {
+          "nome": "modo",
+          "tipo": "modo",
+          "obrigatorio": true
+        },
+        {
+          "nome": "usuarioIds",
+          "tipo": "pessoas",
+          "obrigatorio": false
+        }
+      ]
+    },
+    {
+      "tipo": "definir_prioridade",
+      "rotulo": "Definir prioridade",
+      "alvo": "tarefa",
+      "campos": [
+        {
+          "nome": "prioridade",
+          "tipo": "prioridade",
+          "obrigatorio": true
+        }
+      ]
+    },
+    {
+      "tipo": "comentar",
+      "rotulo": "Comentar",
+      "alvo": "tarefa",
+      "campos": [
+        {
+          "nome": "texto",
+          "tipo": "texto",
+          "obrigatorio": true
+        }
+      ]
+    },
+    {
+      "tipo": "mover_lista",
+      "rotulo": "Mover para outra lista",
+      "alvo": "tarefa",
+      "campos": [
+        {
+          "nome": "listaId",
+          "tipo": "lista",
+          "obrigatorio": true
+        }
+      ]
+    },
+    {
+      "tipo": "por_tag",
+      "rotulo": "Pôr tag",
+      "alvo": "tarefa",
+      "campos": [
+        {
+          "nome": "tagId",
+          "tipo": "tag",
+          "obrigatorio": true
+        }
+      ]
+    },
+    {
+      "tipo": "tirar_tag",
+      "rotulo": "Tirar tag",
+      "alvo": "tarefa",
+      "campos": [
+        {
+          "nome": "tagId",
+          "tipo": "tag",
+          "obrigatorio": true
+        }
+      ]
+    },
+    {
+      "tipo": "triar",
+      "rotulo": "Triar",
+      "alvo": "tarefa",
+      "campos": [
+        {
+          "nome": "candidatos",
+          "tipo": "pessoas",
+          "obrigatorio": true
+        },
+        {
+          "nome": "criterio",
+          "tipo": "criterio",
+          "obrigatorio": true
+        },
+        {
+          "nome": "prioridade",
+          "tipo": "prioridade",
+          "obrigatorio": false
+        },
+        {
+          "nome": "prazoDiasUteis",
+          "tipo": "numero",
+          "obrigatorio": false
+        }
+      ]
+    },
+    {
+      "tipo": "mandar_para_sprint_atual",
+      "rotulo": "Mandar para a sprint atual",
+      "alvo": "tarefa",
+      "campos": [
+        {
+          "nome": "pastaId",
+          "tipo": "lista",
+          "obrigatorio": true
+        }
+      ]
+    }
+  ],
+  "fontes": [
+    {
+      "chave": "pessoa",
+      "rotulo": "Pessoa",
+      "padrao": true
+    },
+    {
+      "chave": "agente",
+      "rotulo": "Agente",
+      "padrao": true
+    },
+    {
+      "chave": "formulario",
+      "rotulo": "Formulário",
+      "padrao": true
+    },
+    {
+      "chave": "importacao",
+      "rotulo": "Importação",
+      "padrao": false
+    },
+    {
+      "chave": "api",
+      "rotulo": "API",
+      "padrao": true
+    },
+    {
+      "chave": "recorrencia",
+      "rotulo": "Recorrência",
+      "padrao": true
+    },
+    {
+      "chave": "sistema",
+      "rotulo": "Sistema",
+      "padrao": false
+    }
+  ]
+}

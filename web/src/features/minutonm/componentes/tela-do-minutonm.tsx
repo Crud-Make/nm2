@@ -1,32 +1,42 @@
 import { useState } from "react";
 
+import { AbaDoLote } from "./aba-do-lote";
 import { AvisoDeTerceiros } from "./aviso-de-terceiros";
 import { ListaDeMinutas } from "./lista-de-minutas";
 import { MeuEstilo } from "./meu-estilo";
 import { ModelosDePeca } from "./modelos-de-peca";
 import { Orientacoes } from "./orientacoes";
-import { PedirLote } from "./pedir-lote";
 import { PerfisDeEscrita } from "./perfis-de-escrita";
 import { RevisarPeca } from "./revisar-peca";
+import { TelaDaBiblioteca } from "./tela-da-biblioteca";
+import { TelaDePrompts } from "./tela-de-prompts";
 import { TelaDoLote } from "./tela-do-lote";
+import { TelaDoPainel } from "./tela-do-painel";
 import { Timbrado } from "./timbrado";
 
 interface Props {
   admin: boolean;
+  // gestor e admin criam e mudam prompt do escritório
+  gestor: boolean;
   aoAbrir: (minutaId: string) => void;
 }
 
-// tela do menu Jurídico: minutas, lote, estilo, orientações, modelos e timbrado; perfis e revisão em abas
-type Aba = "minutas" | "perfis" | "revisar";
+// tela do menu Jurídico: minutas, estilo, orientações, modelos e timbrado; lote, perfis, revisão,
+// Biblioteca, prompts e painel de uso em abas
+type Aba = "minutas" | "lote" | "perfis" | "revisar" | "biblioteca" | "prompts" | "painel";
 
 function Abas({ atual, aoMudar }: { atual: Aba; aoMudar: (aba: Aba) => void }) {
   const abas: { aba: Aba; rotulo: string }[] = [
     { aba: "minutas", rotulo: "Minutas" },
+    { aba: "lote", rotulo: "Lote" },
     { aba: "perfis", rotulo: "Perfis de escrita" },
     { aba: "revisar", rotulo: "Revisar peça" },
+    { aba: "biblioteca", rotulo: "Biblioteca" },
+    { aba: "prompts", rotulo: "Prompts" },
+    { aba: "painel", rotulo: "Painel" },
   ];
   return (
-    <div role="tablist" className="flex gap-4 border-b border-border">
+    <div role="tablist" className="flex gap-4 overflow-x-auto border-b border-border">
       {abas.map(({ aba, rotulo }) => (
         <button
           key={aba}
@@ -47,7 +57,7 @@ function Abas({ atual, aoMudar }: { atual: Aba; aoMudar: (aba: Aba) => void }) {
   );
 }
 
-export function TelaDoMinutoNM({ admin, aoAbrir }: Props) {
+export function TelaDoMinutoNM({ admin, gestor, aoAbrir }: Props) {
   const [loteId, setLoteId] = useState<string | null>(null);
   const [aba, setAba] = useState<Aba>("minutas");
   if (loteId !== null) {
@@ -66,20 +76,27 @@ export function TelaDoMinutoNM({ admin, aoAbrir }: Props) {
         <Abas atual={aba} aoMudar={setAba} />
       </section>
       {aba === "minutas" && <Minutas admin={admin} aoAbrir={aoAbrir} aoAbrirLote={setLoteId} />}
+      {aba === "lote" && <AbaDoLote aoAbrirLote={setLoteId} />}
       {aba === "perfis" && <PerfisDeEscrita />}
       {aba === "revisar" && <RevisarPeca />}
+      {aba === "biblioteca" && <TelaDaBiblioteca />}
+      {aba === "prompts" && <TelaDePrompts gestor={gestor} />}
+      {aba === "painel" && <TelaDoPainel gestor={gestor} aoPedirMinuta={() => setAba("minutas")} />}
     </main>
   );
 }
 
-function Minutas({ admin, aoAbrir, aoAbrirLote }: Props & { aoAbrirLote: (id: string) => void }) {
+function Minutas({
+  admin,
+  aoAbrir,
+  aoAbrirLote,
+}: Omit<Props, "gestor"> & { aoAbrirLote: (id: string) => void }) {
   return (
     <div className="space-y-10">
       <section aria-label="Minutas do escritório" className="space-y-3">
         <AvisoDeTerceiros />
         <ListaDeMinutas aoAbrir={aoAbrir} aoAbrirLote={aoAbrirLote} />
       </section>
-      <PedirLote aoCriar={aoAbrirLote} />
       <MeuEstilo />
       <Orientacoes />
       <ModelosDePeca />

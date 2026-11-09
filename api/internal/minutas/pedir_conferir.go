@@ -25,16 +25,19 @@ func (m *Modulo) conferirPedido(ctx context.Context, p *Pedido) (string, error) 
 	if !ok {
 		return "", ErrNaoEncontrada
 	}
-	if err := m.conferirModelo(ctx, p.TenantID, p.ModeloID); err != nil {
+	if err := m.conferirModelo(ctx, p.TenantID, p.ModeloID, p.Aderencia); err != nil {
 		return "", err
 	}
 	if err := m.conferirOrigem(ctx, p); err != nil {
 		return "", err
 	}
+	if err := m.conferirBiblioteca(ctx, p); err != nil {
+		return "", err
+	}
 	return nome, m.conferirDocumentos(ctx, p.TenantID, p.ContatoID, p.DocumentoIDs)
 }
 
-func (m *Modulo) conferirModelo(ctx context.Context, tenant, modeloID pgtype.UUID) error {
+func (m *Modulo) conferirModelo(ctx context.Context, tenant, modeloID pgtype.UUID, aderencia string) error {
 	if !modeloID.Valid {
 		return nil
 	}
@@ -47,6 +50,9 @@ func (m *Modulo) conferirModelo(ctx context.Context, tenant, modeloID pgtype.UUI
 	}
 	if mod.Estado != "pronto" {
 		return DocumentoNaoPronto{ID: mod.ArquivoID, Estado: mod.Estado}
+	}
+	if aderencia == AderenciaMolde && mod.Mime != mimeDOCX {
+		return ErrMoldeSemDocx
 	}
 	return nil
 }

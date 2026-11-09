@@ -44,6 +44,15 @@ var alvos = map[Tipo]alvo{
 	PropostaDoAgente:      {"/caixa", "Ver proposta", sessao.Atendente},
 	TarefaFatal:           {"/tarefas", "Abrir tarefa", sessao.Atendente},
 	TarefaParada:          {"/tarefas", "Abrir tarefa", sessao.Admin},
+	// Spec 055-B: o ClickNM abre a tarefa do comentário.
+	TarefaMencao:              {"/clicknm/tarefas", "Abrir tarefa", sessao.Atendente},
+	TarefaComentarioAtribuido: {"/clicknm/tarefas", "Abrir tarefa", sessao.Atendente},
+	// Spec 055-K: a tela Importar do ClickUp, só do gestor.
+	ImportacaoFalhou: {"/clicknm/importar", "Abrir importação", sessao.Gestor},
+	// Spec 055-J: a lista da sprint fechada, onde o gestor escolhe mover ou manter as abertas.
+	SprintFechou: {"/clicknm/listas", "Abrir sprint", sessao.Gestor},
+	// Spec 055-I2: o painel da discussão, pelo id da visualização.
+	PainelMencao: {"/clicknm/paineis", "Abrir painel", sessao.Atendente},
 }
 
 // naConversa são os tipos cuja referência é a conversa: o botão abre a conversa na caixa.
@@ -51,6 +60,9 @@ var naConversa = []Tipo{ConversaAguardando, AgenteFalhou, ConsultaEquipe}
 
 // naTarefa são os tipos cuja referência é a tarefa: o botão abre a tarefa.
 var naTarefa = []Tipo{TarefaFatal, TarefaParada}
+
+// noClickNM são os avisos de comentário (menção e atribuição): a referência é a tarefa, aberta no painel do ClickNM.
+var noClickNM = []Tipo{TarefaMencao, TarefaComentarioAtribuido}
 
 // naFicha são os tipos cuja referência é o processo: o botão abre a ficha dele.
 var naFicha = []Tipo{PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso}
@@ -86,11 +98,13 @@ func daRef(t Tipo) string {
 		return "?conversa="
 	case slices.Contains(naFicha, t), slices.Contains(naTarefa, t):
 		return "?aberto="
+	case slices.Contains(noClickNM, t):
+		return "/"
 	case t == PropostaDoAgente:
 		return "?proposta="
 	case t == MinutaFalhou:
 		return "?contato="
-	case t == MinutaPronta, t == RoteiroPronto:
+	case t == MinutaPronta, t == RoteiroPronto, t == SprintFechou, t == PainelMencao:
 		return "/"
 	}
 	return ""

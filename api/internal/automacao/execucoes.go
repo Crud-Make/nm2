@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/automacao/gatilho"
 	"github.com/Crud-Make/nm2/api/internal/automacao/internal/db"
 )
 
@@ -19,11 +20,15 @@ type AcaoExecutada struct {
 	Tipo   string `json:"tipo"`
 	Status string `json:"status"`
 	Motivo string `json:"motivo,omitempty"`
+	// EscolhidoID é quem o triar escolheu (spec 055-L1): o rodízio da próxima execução da regra lê daqui.
+	EscolhidoID pgtype.UUID `json:"escolhidoId,omitzero"`
 }
 
 // Execucao é uma linha da Atividade.
 type Execucao struct {
 	ID, RegraID, ConversaID pgtype.UUID
+	AlvoTipo                gatilho.Alvo
+	TarefaID                pgtype.UUID
 	RegraNome, Resultado    string
 	Acoes                   []AcaoExecutada
 	AguardarAte, CriadaEm   time.Time
@@ -51,7 +56,8 @@ func (m *Modulo) ListarExecucoes(ctx context.Context, tenantID pgtype.UUID, f Fi
 	itens := make([]Execucao, len(linhas))
 	for i, l := range linhas {
 		itens[i] = Execucao{
-			ID: l.ID, RegraID: l.RegraID, ConversaID: l.ConversaID, RegraNome: l.RegraNome, Resultado: l.Resultado,
+			ID: l.ID, RegraID: l.RegraID, ConversaID: l.ConversaID, AlvoTipo: gatilho.Alvo(l.AlvoTipo), TarefaID: l.TarefaID,
+			RegraNome: l.RegraNome, Resultado: l.Resultado,
 			AguardarAte: l.AguardarAte.Time, CriadaEm: l.CriadaEm.Time,
 		}
 		if err := json.Unmarshal(l.Acoes, &itens[i].Acoes); err != nil {

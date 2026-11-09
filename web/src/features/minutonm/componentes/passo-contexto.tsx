@@ -2,7 +2,9 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useDocumentos, type DocumentoDoProcesso } from "../api/arquivos";
-import { ESTADOS_DO_DOCUMENTO } from "../formatacao";
+import type { ArtigoEscolhido } from "../api/legislacao";
+import { estadoDoDocumento } from "../formatacao";
+import { LegislacaoDoPedido } from "./legislacao-do-pedido";
 
 interface Props {
   contatoId: string;
@@ -13,8 +15,13 @@ interface Props {
   aoSeguir: () => void;
 }
 
-// ficha e resumo da conversa entram sozinhos; aqui o advogado só escolhe os PDFs prontos
-export function PassoContexto({ aoSeguir, ...props }: Props) {
+interface PropsDoPasso extends Props {
+  artigos: ArtigoEscolhido[];
+  aoMudarArtigos: (artigos: ArtigoEscolhido[]) => void;
+}
+
+// ficha e resumo da conversa entram sozinhos; aqui o advogado escolhe os documentos prontos e a legislação
+export function PassoContexto({ aoSeguir, artigos, aoMudarArtigos, ...props }: PropsDoPasso) {
   return (
     <div className="space-y-3">
       <p className="text-sm">
@@ -22,6 +29,7 @@ export function PassoContexto({ aoSeguir, ...props }: Props) {
         processo que a peça deve usar.
       </p>
       <Documentos {...props} />
+      <LegislacaoDoPedido escolhidos={artigos} aoMudar={aoMudarArtigos} />
       <Button onClick={aoSeguir}>Seguir para o modelo</Button>
     </div>
   );
@@ -48,7 +56,8 @@ function Documentos({ contatoId, ...props }: Omit<Props, "aoSeguir">) {
     return (
       <>
         <EstadoVazio titulo="Nenhum documento do processo">
-          A minuta usa só a ficha e a conversa. Suba o PDF abaixo para incluir o processo.
+          A minuta usa só a ficha e a conversa. Suba o PDF, cole um texto ou adicione um link abaixo
+          para incluir o processo.
         </EstadoVazio>
         <SegredoDeJustica {...props} travada={false} />
       </>
@@ -84,10 +93,10 @@ function Marcaveis({ documentos, marcados, aoMudar }: PropsMarcaveis) {
             checked={marcados.includes(d.id)}
             onChange={(e) => alternar(d.id, e.target.checked)}
           />
-          {d.nomeArquivo}
+          {d.titulo ?? d.nomeArquivo}
           {d.sigiloso === true && <span className="text-muted-foreground">· sigiloso</span>}
           {d.estado !== "pronto" && (
-            <span className="text-muted-foreground">· {ESTADOS_DO_DOCUMENTO[d.estado]}</span>
+            <span className="text-muted-foreground">· {estadoDoDocumento(d)}</span>
           )}
         </label>
       ))}

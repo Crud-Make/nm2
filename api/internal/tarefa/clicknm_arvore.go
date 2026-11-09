@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -23,6 +24,17 @@ type (
 		Entrada        bool   `json:"entrada"`
 		StatusProprios bool   `json:"statusProprios"`
 		Abertas        int64  `json:"abertas"`
+		// ArquivadoEm só no arquivado (spec 055-A2, ?incluirArquivados=true).
+		ArquivadoEm *time.Time `json:"arquivadoEm"`
+		// Sprint só na lista de sprint (spec 055-J).
+		Sprint *SprintNaArvore `json:"sprint,omitempty"`
+	}
+	// SprintNaArvore é o ListaClickNM.sprint: a árvore marca a atual.
+	SprintNaArvore struct {
+		Numero int    `json:"numero"`
+		Inicio string `json:"inicio"`
+		Fim    string `json:"fim"`
+		Estado string `json:"estado"`
 	}
 	// PastaClickNM é o schema PastaClickNM.
 	PastaClickNM struct {
@@ -31,34 +43,39 @@ type (
 		Nome           string         `json:"nome"`
 		Cor            string         `json:"cor"`
 		StatusProprios bool           `json:"statusProprios"`
+		ArquivadoEm    *time.Time     `json:"arquivadoEm"`
 		Listas         []ListaClickNM `json:"listas"`
 	}
 	// EspacoClickNM é o schema EspacoClickNM.
 	EspacoClickNM struct {
-		ID      string         `json:"id"`
-		Nome    string         `json:"nome"`
-		Cor     string         `json:"cor"`
-		Icone   string         `json:"icone,omitempty"`
-		Privado bool           `json:"privado"`
-		Padrao  bool           `json:"padrao"`
-		Membros []string       `json:"membros"`
-		Pastas  []PastaClickNM `json:"pastas"`
-		Listas  []ListaClickNM `json:"listas"`
+		ID      string   `json:"id"`
+		Nome    string   `json:"nome"`
+		Cor     string   `json:"cor"`
+		Icone   string   `json:"icone,omitempty"`
+		Privado bool     `json:"privado"`
+		Padrao  bool     `json:"padrao"`
+		Membros []string `json:"membros"`
+		// ArquivadoEm só no arquivado (spec 055-A2).
+		ArquivadoEm *time.Time     `json:"arquivadoEm"`
+		Pastas      []PastaClickNM `json:"pastas"`
+		Listas      []ListaClickNM `json:"listas"`
 	}
 )
 
-// Arvore devolve os espaços que a pessoa vê, com pastas e listas na ordem; na primeira vez cria o espaço padrão.
-func Arvore(ctx context.Context, b Transacional, quem sessao.Identidade) ([]EspacoClickNM, error) {
+// Arvore devolve os espaços que a pessoa vê, com pastas e listas na ordem; na primeira vez cria o espaço padrão. O nó
+// arquivado só vem com incluirArquivados; o da lixeira nunca (spec 055-A2).
+func Arvore(ctx context.Context, b Transacional, quem sessao.Identidade, incluirArquivados bool) ([]EspacoClickNM, error) {
 	if err := PrimeiraExecucao(ctx, b, quem.TenantID); err != nil {
 		return nil, err
 	}
-	return montarArvore(ctx, db.New(b), quem, pgtype.UUID{})
+	return montarArvore(ctx, db.New(b), quem, pgtype.UUID{}, incluirArquivados)
 }
 
 // montarArvore lê espaços visíveis (só o dado, se so for válido), pastas e listas, e encaixa cada uma no pai.
-func montarArvore(ctx context.Context, q *db.Queries, quem sessao.Identidade, so pgtype.UUID) ([]EspacoClickNM, error) {
+func montarArvore(ctx context.Context, q *db.Queries, quem sessao.Identidade, so pgtype.UUID, incluirArquivados bool) ([]EspacoClickNM, error) {
 	es, err := q.ListarEspacosVisiveis(ctx, db.ListarEspacosVisiveisParams{
 		TenantID: quem.TenantID, VeTodos: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID,
+		IncluirArquivados: incluirArquivados,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listar espaços: %w", err)
@@ -72,11 +89,13 @@ func montarArvore(ctx context.Context, q *db.Queries, quem sessao.Identidade, so
 		ids = append(ids, e.ID)
 		saida = append(saida, espacoDe(e))
 	}
-	pastas, err := q.ListarPastasDosEspacos(ctx, db.ListarPastasDosEspacosParams{TenantID: quem.TenantID, EspacoIds: ids})
+	pastas, err := q.ListarPastasDosEspacos(ctx, db.ListarPastasDosEspacosParams{TenantID: quem.TenantID, EspacoIds: ids,
+		IncluirArquivados: incluirArquivados})
 	if err != nil {
 		return nil, fmt.Errorf("listar pastas: %w", err)
 	}
-	listas, err := q.ListarListasDosEspacos(ctx, db.ListarListasDosEspacosParams{TenantID: quem.TenantID, EspacoIds: ids})
+	listas, err := q.ListarListasDosEspacos(ctx, db.ListarListasDosEspacosParams{TenantID: quem.TenantID, EspacoIds: ids,
+		IncluirArquivados: incluirArquivados})
 	if err != nil {
 		return nil, fmt.Errorf("listar listas: %w", err)
 	}
@@ -95,13 +114,16 @@ func encaixar(saida []EspacoClickNM, pastas []db.ListarPastasDosEspacosRow, list
 		pastaIdx[p.ID.String()] = [2]int{i, len(saida[i].Pastas)}
 		saida[i].Pastas = append(saida[i].Pastas, PastaClickNM{
 			ID: p.ID.String(), EspacoID: p.EspacoID.String(), Nome: p.Nome, Cor: p.Cor,
-			StatusProprios: p.StatusProprios, Listas: []ListaClickNM{},
+			StatusProprios: p.StatusProprios, ArquivadoEm: quandoOuNulo(p.ArquivadoEm), Listas: []ListaClickNM{},
 		})
 	}
 	for _, l := range listas {
 		item := listaDe(l)
 		if pi, ok := pastaIdx[item.PastaID]; ok {
 			saida[pi[0]].Pastas[pi[1]].Listas = append(saida[pi[0]].Pastas[pi[1]].Listas, item)
+			continue
+		}
+		if item.PastaID != "" { // a pasta ficou de fora (arquivada): a lista some com ela
 			continue
 		}
 		i := espacoIdx[item.EspacoID]
@@ -116,25 +138,38 @@ func espacoDe(e db.ListarEspacosVisiveisRow) EspacoClickNM {
 	}
 	return EspacoClickNM{
 		ID: e.ID.String(), Nome: e.Nome, Cor: e.Cor, Icone: e.Icone.String, Privado: e.Privado, Padrao: e.Padrao,
-		Membros: membros, Pastas: []PastaClickNM{}, Listas: []ListaClickNM{},
+		Membros: membros, ArquivadoEm: quandoOuNulo(e.ArquivadoEm), Pastas: []PastaClickNM{}, Listas: []ListaClickNM{},
 	}
 }
 
 func listaDe(l db.ListarListasDosEspacosRow) ListaClickNM {
-	return ListaClickNM{
+	r := ListaClickNM{
 		ID: l.ID.String(), EspacoID: l.EspacoID.String(), PastaID: idOuVazio(l.PastaID), Nome: l.Nome, Cor: l.Cor,
-		Entrada: l.Entrada, StatusProprios: l.StatusProprios, Abertas: l.Abertas,
+		Entrada: l.Entrada, StatusProprios: l.StatusProprios, Abertas: l.Abertas, ArquivadoEm: quandoOuNulo(l.ArquivadoEm),
 	}
+	if l.SprintNumero.Valid {
+		r.Sprint = &SprintNaArvore{Numero: int(l.SprintNumero.Int32), Inicio: dataTexto(l.SprintInicio),
+			Fim: dataTexto(l.SprintFim), Estado: l.SprintEstado.String}
+	}
+	return r
 }
 
 func arvoreHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		quem, _ := sessao.Ler(r.Context())
-		es, err := Arvore(r.Context(), b, quem)
+		es, err := Arvore(r.Context(), b, quem, r.URL.Query().Get("incluirArquivados") == "true")
 		if err != nil {
 			falharClickNM(w, r, "árvore", err)
 			return
 		}
 		responder(w, http.StatusOK, map[string]any{"espacos": es})
 	}
+}
+
+// quandoOuNulo traduz o instante nulo para o null do contrato.
+func quandoOuNulo(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	return &t.Time
 }

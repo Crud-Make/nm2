@@ -389,3 +389,289 @@ perfil e a escolha das peças de exemplo entre as de "Meu estilo" (enviar peça 
 3 a 10 peças → a proposta preenche o formulário para ajustar e salvar. Na caixa de pedir minuta/análise, o seletor
 **Perfil** ("Sem perfil" padrão); no chat não aparece. O "Veio de" mostra "Perfil: <nome>". Vazio: "Nenhum perfil ainda"
 com a ação de criar.
+
+## 056-B2 — contrato e dados fixados (orquestradora, 05/11/2026)
+
+Itens 13 e 14 (aderência ao modelo). Padrão proposto dentro do aprovado; sem dependência nova (o .docx já é lido e
+escrito só com a stdlib, `archive/zip` + `encoding/xml`, decisão 011).
+
+**Rotas** (contrato): `POST /v1/minutas` ganha `aderencia` (`flexivel|rigoroso|molde`, padrão `rigoroso`); `Minuta`
+ganha `aderencia` e, no `GET /v1/minutas/{id}`, `alteracoesMolde` (schema `AlteracaoMolde`). Nenhuma rota nova; o
+`GET /v1/minutas/{id}/docx` muda de comportamento no Molde (abaixo). Lote não muda (segue rigoroso).
+
+**Migration `0129_minutas_aderencia.sql`** (dono: `minutas`): `minutas` ALTER `aderencia` text NOT NULL DEFAULT
+'rigoroso' CHECK (flexivel|rigoroso|molde) e `molde_alteracoes jsonb` nulo (lista de alterações); CHECK `NOT VALID` +
+`VALIDATE`, como a 0127.
+
+**Regras que o back garante** (testes por cenário):
+- **Quando vale:** só no modo minuta; chat ou análise com aderência diferente de `rigoroso` → 422. `molde` exige
+  `modeloId` com arquivo .docx (PDF → 422 "o Molde precisa do modelo em .docx", item 14) e `planejamento` instantânea
+  (planejada → 422).
+- **Rigoroso:** igual a hoje (a estrutura segue o modelo). **Flexível:** a etapa de estrutura recebe o modelo como
+  referência de estilo e monta a estrutura a partir do caso e do pedido.
+- **Molde:** fatos → **trocas**: a IA recebe os parágrafos do corpo do .docx do modelo, numerados e tarjados (fora das
+  tabelas; parágrafo de tabela, campo ou caixa de texto vai marcado "não alterar"), e devolve em JSON só as trocas
+  necessárias (`paragrafo`, `trecho` original, `novo`) para o caso (partes, fatos, valores, datas, pedidos). O back
+  restaura a tarja no `novo` e aplica cada troca no XML: o trecho achado dentro de um parágrafo troca o texto dos `w:t`
+  que ele ocupa — o primeiro recebe o texto novo com a formatação dele, os seguintes perdem só o pedaço do trecho —, e o
+  resto do arquivo fica byte a byte igual. Troca que não dá para aplicar com segurança (trecho não achado, parágrafo de
+  tabela/campo, número fora do corpo) não muda o arquivo e entra com `conferir = true` e o trecho original marcado
+  `[CONFERIR]` na versão. O resultado grava a **versão 1** (TipTap com o texto do documento novo, para ver e buscar) e a
+  lista em `molde_alteracoes`; `estado`, aviso e eventos como a minuta de hoje.
+- **.docx do Molde:** enquanto `versaoAtual = 1`, o `GET .../docx` reabre o .docx do modelo e reaplica as trocas
+  guardadas (mesmo resultado, a formatação do modelo intacta, sem timbrado por cima). Depois que o advogado salva uma
+  versão no editor (`versaoAtual > 1`), o .docx sai pelo caminho de hoje (timbrado, sem a formatação do modelo). Modelo
+  desativado não impede: o arquivo continua guardado.
+- `.docx` que não abre (zip ou XML corrompido) → a geração falha com "o modelo .docx não abre" (cenário 34).
+
+**Front (B2):** no passo **Modelo**, a escolha **Aderência**: Flexível ("o modelo é só referência de estilo"),
+Rigoroso (padrão, "segue a estrutura do modelo") e Molde ("muda só o necessário e mantém a formatação do .docx"; só com
+modelo .docx, e aí some a Planejada); sem modelo, a escolha não aparece. Minuta Molde abre no editor com o painel
+**O que mudou** (parágrafo, antes → depois; "conferir" em destaque) e, ao editar, o aviso "salvar no editor tira a
+formatação do modelo do .docx". O "Veio de" mostra a aderência.
+
+## 056-C1 — contrato e dados fixados (orquestradora, 05/11/2026)
+
+A parte C foi dividida: **C1** = itens 15 e 16 e cenário 31 (texto colado e link); **C2** = item 17 e cenário 32
+(áudio e vídeo); **C3** = itens 18 e 19 (legislação e pesquisa web, decisão 022). Padrão proposto dentro do aprovado.
+
+**Rotas** (contrato): `POST /v1/contatos/{id}/documentos-minuta/texto` e `POST /v1/contatos/{id}/documentos-minuta/link`
+(JSON). A seção "API" previa o `POST /v1/contatos/{id}/documentos-minuta` "ganha origem"; como aquela rota é
+`multipart/form-data` com o arquivo, cada origem nova ganha a sua sub-rota JSON (mesmo resultado, contrato mais claro).
+`ArquivoMinuta` ganha `origem` (`pdf|texto|link`), `titulo` e `url`. Todas `x-agente: nao` (Thiago, 05/11).
+
+**Migration `0130_documentos_minuta_origem.sql`** (dono: `minutas`): `arquivos_minuta` ALTER `origem` text nulo
+(CHECK: `origem IN ('pdf','texto','link')`, e não nula só quando `tipo = 'processo'`), `titulo` text nulo (até 160),
+`url` text nulo (até 2048); as linhas de `tipo = 'processo'` que já existem recebem `origem = 'pdf'` na própria
+migration; CHECKs `NOT VALID` + `VALIDATE`. Mesma unicidade de hoje (`sha256` do conteúdo por contato).
+
+**Regras que o back garante** (testes por cenário):
+- **Texto colado:** `titulo` e `texto` (1 a 600 mil caracteres, o teto de hoje; só espaços ou byte nulo → 422) viram um
+  documento do processo `origem = texto`, estado `pronto` na hora, guardado como `text/plain; charset=utf-8` em disco
+  como os outros arquivos; sigilo e tarja como o PDF (019). O mesmo texto de novo no mesmo contato (sha256) devolve o
+  mesmo documento. A repetição é pelo conteúdo (sha256), como no PDF: a `chaveIdempotencia` é exigida, mas não é
+  guardada; reenviar o mesmo conteúdo com a mesma chave devolve o mesmo documento (QA, 05/11/2026).
+- **Link** (síncrono, até 15 s no total): só `http`/`https`, sem usuário na URL, porta 80/443 ou a do esquema; o host
+  resolvido e **cada conexão** (inclusive depois de redirecionamento, até 5) barram loopback, privado, link-local,
+  CGNAT e o resto da lista do `captacao/webhook/endereco.go` (mesma regra, checada no `Dialer.Control` para não cair em
+  DNS rebinding); até 20 MB lidos (acima → 422 "grande demais"). `text/html` → título (`<title>`) e texto principal
+  (`<main>` ou `<article>` se houver, senão `<body>`, sem `script`, `style`, `nav`, `header`, `footer`, `aside`,
+  `form`), com um leitor de tags tolerante próprio (HTML real tem tag sobrando; o `encoding/xml` para no primeiro erro e
+  cortava o texto — revisão, 05/11/2026) e as entidades pelo `html.UnescapeString` da stdlib, sem dependência nova;
+  Windows-1252/Latin-1 quando não é UTF-8; texto vazio → 422 "a página não tem texto"; vira documento `origem = link`,
+  `pronto`.
+  `application/pdf` → grava como PDF (`origem = link`) e segue a extração de hoje (`extraindo` → pdftotext/tesseract).
+  Outro tipo → 422. Erro de rede, DNS, 4xx/5xx do site → 422 com o motivo. Nada é gravado nos 422 (cenário 31).
+  A mesma URL baixada de novo dá o mesmo documento se o conteúdo for igual (sha256).
+- Os dois aparecem no `GET .../documentos-minuta` e entram na geração, no chat e na análise como o PDF de hoje.
+
+**Front (C1):** em "Documentos do processo", além de **Enviar PDF**: **Colar texto** (título + área de texto, com a
+contagem de caracteres) e **Adicionar link** (campo de endereço, "baixando…" enquanto espera, 422 com o motivo). A lista
+mostra a origem (PDF, Texto, Link com o endereço) e o título.
+
+## 056-C2 — contrato e dados fixados (orquestradora, 05/11/2026)
+
+Item 17 e cenário 32 (áudio e vídeo). Padrão proposto dentro do aprovado; sem peça nova: transcrição pelo pacote
+`plataforma/transcricao` (decisão 018, `whisper-1`) e `ffmpeg`/`ffprobe` da imagem (decisão 008).
+
+**Rotas** (contrato): `POST /v1/contatos/{id}/documentos-minuta/midia` (multipart: `arquivo`, `titulo` opcional), como o
+PDF; `ArquivoMinuta.origem` ganha `audio` e `video`, e `duracaoSeg`. `x-agente: nao` (Thiago, 05/11).
+
+**Migration `0131_documentos_minuta_midia.sql`** (dono: `minutas`): troca o CHECK de `arquivos_minuta.origem` para
+incluir `audio` e `video` (DROP + ADD `NOT VALID` + `VALIDATE`) e cria `duracao_seg` integer nulo (CHECK `>= 0`).
+
+**Regras que o back garante** (testes por cenário, com `ffmpeg` de verdade e transcrição falsa):
+- **Envio:** até 1 GB; tipo pelo conteúdo (mp3, m4a/mp4, ogg/opus, wav, webm, mov; outro → 422); `origem = video` se
+  o arquivo tem trilha de vídeo, senão `audio`; mesmo arquivo no mesmo contato (sha256) devolve o mesmo documento.
+  Grava em `extraindo` e enfileira o job `minutas.transcrever` (River, como a extração do PDF).
+- **Job:** `ffprobe` lê a duração (grava `duracao_seg`); acima de **2 h** → `ilegivel` "áudio longo demais (máximo
+  2 h)"; sem trilha de áudio → `ilegivel` "o arquivo não tem áudio"; `ffmpeg silencedetect` acusa só silêncio →
+  `ilegivel` "não há fala no áudio" — os três **sem chamar a transcrição** (cenário 32, sem custo). Teto de gasto da IA
+  do mês estourado (spec 023, mesmo `Teto` injetado dos outros módulos) → `ilegivel` "teto de gasto da IA do mês
+  atingido"; sem a chave da OpenAI → `ilegivel` com o motivo da Central de chaves. Senão: `ffmpeg` tira o áudio mono 16
+  kHz em opus baixo em **partes de 10 min** (cada uma bem abaixo dos 25 MB do Whisper), transcreve parte por parte,
+  junta o texto na ordem e grava como o texto do documento (`pronto`, páginas ausentes); transcrição vazia →
+  `ilegivel` "não há fala no áudio". Custo (`centavosPorMinuto` × minutos) somado ao gasto da IA do escritório.
+  Falha do provedor em uma parte → nova tentativa do job (River); na última, `ilegivel` com o motivo.
+- **Arquivo original:** fica no disco só até o job terminar (sucesso ou `ilegivel`) e é apagado; o documento guarda o
+  texto e a duração (spec: "vira documento com o texto e a duração"). Sigilo e tarja como o PDF.
+- O texto entra na geração, no chat e na análise como o do PDF.
+
+**Front (C2):** em "Documentos do processo", **Enviar áudio ou vídeo** (aceita os tipos acima, até 1 GB, com título
+opcional); na lista, a origem (Áudio, Vídeo), a duração (`1 h 12 min`) e "transcrevendo…" enquanto `extraindo` (nova
+consulta como a extração do PDF); `ilegivel` mostra o motivo.
+
+## 056-C3 — contrato e dados fixados (orquestradora, 06/11/2026)
+
+Itens 18 e 19 (legislação no contexto e pesquisa web, decisão 022). Padrão proposto dentro do aprovado.
+
+**Rotas** (contrato): `GET /v1/legislacao/busca?q&norma` (dono: módulo `producao`, que tem o acervo
+`normas_legislacao`/`artigos_legislacao` da spec 034, base da 054; usa a `BuscarArtigos` que já existe, até 20);
+`POST /v1/minutas` ganha `artigos` (até 30 `{norma, numero}`) e `pesquisaWeb`; `Minuta` ganha `artigos`,
+`pesquisaWeb`, `pesquisaWebIndisponivel` e `fontes`. Todas `x-agente: nao` (Thiago, 05/11).
+
+**Migration `0132_minutas_legislacao_web.sql`** (dono: `minutas`): `minutas` ALTER `artigos jsonb` nulo (lista),
+`pesquisa_web boolean NOT NULL DEFAULT false`, `pesquisa_web_indisponivel boolean NOT NULL DEFAULT false`,
+`fontes jsonb` nulo (lista); CHECKs de lista `NOT VALID` + `VALIDATE`.
+
+**Regras que o back garante** (testes por cenário):
+- **Legislação:** no pedido, cada `{norma, numero}` tem de existir no acervo (senão 422 com o artigo que faltou); o
+  módulo `minutas` lê os textos por uma interface injetada em `cmd/nm` (o `producao` exporta a leitura; `minutas` não
+  importa o `db` dele). A redação recebe a seção "Legislação escolhida" com os textos e a regra: cita como conferido
+  só o que está ali; outra lei ou artigo citado vai com [CONFERIR] (019, item 6). Vale em minuta e análise; no chat
+  entra no contexto da conversa do mesmo jeito. Lei é pública: não passa pela tarja.
+- **Pesquisa web** (decisão 022): `pesquisaWeb = true` só em minuta e análise (chat → 422). Só a etapa de **redação**
+  (na análise, a do parecer) leva a ferramenta de servidor `web_search_20250305` com `max_uses: 5`; o pacote
+  `plataforma/ia` ganha no `Pedido` o pedido da ferramenta e na resposta as citações `web_search_result_location`
+  (`url`, `title`, `cited_text`) e `usage.server_tool_use.web_search_requests` (conferir o formato na doc oficial da
+  Messages API, nunca de memória). As citações viram `fontes` (sem repetir url); o texto sai sem marcas de citação.
+  Custo: US$ 10 por 1.000 buscas somado ao custo da minuta. `web_search_tool_result_error` (200) ou 400 da conta com a
+  busca desligada → a redação segue/refaz sem a ferramenta, `pesquisa_web_indisponivel = true`, e a tela avisa
+  "pesquisa web indisponível". O que vai para a busca sai do contexto já tarjado (a IA monta a consulta).
+- Molde: `pesquisaWeb` e `artigos` não se aplicam às trocas (o Molde só troca dados do caso) → 422 com aderência molde.
+
+**Front (C3):** na caixa de pedir (minuta e análise), **Legislação**: busca por palavras (e norma), lista dos artigos
+achados com o texto para conferir, **Pôr no contexto** (até 30, removíveis); e a chave **Pesquisar na web** (desligada
+por padrão, com a frase "a IA pode consultar a internet e mostra as fontes"). Na minuta pronta, o "Veio de" lista os
+artigos usados e as **Fontes da web** (título com link, trecho) e o aviso "pesquisa web indisponível" quando houver.
+
+## 056-E e 056-D — contrato e dados fixados (orquestradora, 06/11/2026)
+
+Itens 20 a 25 num PR só (Thiago, 06/11: "agilizar"). Padrão proposto dentro do aprovado; PDF pela decisão 023.
+
+**Rotas** (contrato), todas `x-agente: nao` (Thiago, 05/11):
+- **Chat do documento (22):** `GET|POST /v1/minutas/{id}/conversa` passam a valer também em minuta e análise
+  `pronta` (o chat do modo chat continua igual); `MensagemConversa.alteracoes`; `GET /v1/minutas/{id}/alteracoes`,
+  `PUT /v1/minutas/{id}/alteracoes/{aid}` (`aceitar|recusar`), `POST /v1/minutas/{id}/alteracoes/decidir-todas`.
+- **Citações (23):** `GET /v1/minutas/{id}/citacoes`, `POST /v1/minutas/{id}/citacoes/conferir` (`versaoBase`).
+- **Texto escondido (24):** `ArquivoMinuta.textoEscondido` e `trechoEscondido`.
+- **PDF (25):** `GET /v1/minutas/{id}/pdf`.
+- **Prompts (20):** `GET|POST /v1/prompts-minuta`, `PUT|DELETE /v1/prompts-minuta/{id}`.
+- **Biblioteca (21):** `GET|POST /v1/biblioteca/pastas`, `PUT|DELETE /v1/biblioteca/pastas/{id}`,
+  `PUT /v1/biblioteca/pastas/{id}/compartilhamentos`, `GET|POST /v1/biblioteca/itens` (`pastaId`, `q`, `tipo`),
+  `PUT|DELETE /v1/biblioteca/itens/{id}`, `PUT /v1/biblioteca/itens/{id}/compartilhamentos`,
+  `POST /v1/biblioteca/documentos` (multipart); `POST /v1/minutas` ganha `bibliotecaItemIds`.
+
+**Migration `0133_minutonm_editor_biblioteca.sql`** (dono: `minutas`; tenant primeiro, FKs compostas):
+- `conversas_minuta` (da 0127) serve também ao chat do documento (uma por minuta).
+- `alteracoes_minuta`: `id`, `tenant_id`, `minuta_id`, `mensagem_id` (FK para `mensagens_conversa_minuta`),
+  `versao_base`, `paragrafo`, `antes`, `depois` (até 20 mil cada), `estado` (`pendente|aceita|recusada|vencida`),
+  `decidida_por`, `decidida_em`, `criada_em`; índice `(tenant_id, minuta_id, estado)`.
+- `citacoes_minuta`: `id`, `tenant_id`, `minuta_id`, `versao`, `texto` (até 500), `tipo` (`lei|jurisprudencia`),
+  `norma`, `numero`, `estado` (`conferida|conferir`), `motivo`, `criada_em`; `UNIQUE (tenant_id, minuta_id, versao,
+  texto)`.
+- `arquivos_minuta` ALTER: `texto_escondido boolean NOT NULL DEFAULT false`, `trecho_escondido text` (até 500);
+  `tipo` ganha `biblioteca` (CHECK trocado `NOT VALID` + `VALIDATE`).
+- `prompts_minuta`: `id`, `tenant_id`, `dono_id` (nulo = do escritório), `nome`, `texto`, `modo`, `escopo`
+  (`meu|compartilhado|escritorio`; `escritorio` ⇔ `dono_id` nulo), `chave_idempotencia`, `criado_em`,
+  `atualizado_em`; `UNIQUE (tenant_id, dono_id, nome)` (com `NULLS NOT DISTINCT`).
+- `biblioteca_pastas` (`id`, `tenant_id`, `dono_id` nulo = do escritório, `pai_id` FK composta própria, `nome`,
+  `chave_idempotencia`, datas; `UNIQUE (tenant_id, pai_id, nome)` com `NULLS NOT DISTINCT`), `biblioteca_itens`
+  (`id`, `tenant_id`, `pasta_id`, `tipo` `documento|modelo|prompt|legislacao|peca`, `nome`, `arquivo_id`,
+  `modelo_id`, `prompt_id`, `norma`, `numero`, `dono_id`, `chave_idempotencia`, datas; CHECK de uma referência certa
+  por tipo; FKs compostas ON DELETE CASCADE para arquivo/modelo/prompt), `biblioteca_compartilhamentos` (`tenant_id`,
+  `pasta_id` ou `item_id` — um dos dois —, `com` `equipe|usuario`, `usuario_id`, `permissao` `ver|editar`).
+- **Modelos de hoje na Biblioteca (item 21, cenário 29):** a migration cria, por escritório que tem modelo, a pasta do
+  escritório "Modelos de peça" (compartilhada com a equipe para ver) com um item `modelo` por `modelos_peca` ativo; o
+  back cria o item ao cadastrar modelo novo. Nada sai de `modelos_peca`.
+
+**Regras que o back garante** (testes por cenário):
+- **Chat do documento:** só em minuta/análise `pronta` com versão ≥ 1 (senão 409). A IA recebe o texto da versão atual
+  (parágrafos numerados, tarjado como a geração) e a mensagem (até 50 mil caracteres no total do pedido; acima → 422) e
+  devolve em JSON a resposta e as alterações (`paragrafo`, `antes`, `depois`), validadas: `antes` tem de estar no
+  parágrafo (senão a alteração é descartada e a resposta diz que não achou); a tarja é restaurada antes de gravar. As
+  alterações nascem `pendente` com `versao_base` = versão atual. **Aceitar:** só se `versao_base` ainda é a atual
+  (senão a alteração vira `vencida` → 409), troca o trecho no TipTap da versão e grava a versão nova (como o salvar),
+  publica `minuta.alteracao_aceita.v1` (só ids); repetir aceitar = mesmo resultado; as outras pendentes da mesma versão
+  passam a valer sobre a nova só se o trecho delas não mudou (senão `vencida`). **Recusar:** nada muda. **Todas:**
+  aceita em ordem numa versão só, ou recusa todas. A IA da tela não aceita nada sozinha.
+- **Citações:** ao terminar a geração (minuta e análise, antes de gravar a versão 1) e no `conferir`: extrair as
+  citações de lei (art. N + nome/sigla/número da norma; tabela de nomes → apelido do acervo, ex.: "Código Civil",
+  "CC", "Lei 10.406/2002" → CC) e de jurisprudência (súmula, REsp, RE, HC, AgRg…). Lei achada no acervo
+  (`ArtigosEscolhidos` do `producao`) e, se a minuta citou o texto entre aspas, o texto bate → `conferida`; não achada
+  → `conferir` e o trecho ganha `[CONFERIR]` na versão. Jurisprudência: `conferir` sempre que não veio de documento do
+  contexto. No `conferir` por botão, a marcação vai numa versão nova (`versaoBase`, 409 se mudou). Painel lista.
+- **Texto escondido (anti-injeção):** na extração do PDF (também PDF por link e da Biblioteca), além do `pdftotext`,
+  `pdftohtml -xml` (poppler, já na imagem) lê fonte, cor e posição: texto branco/cor do fundo, fonte < 2 pt ou fora da
+  página é **retirado** do texto que vai para a IA; frase dirigida à IA ("ignore as instruções", "você é um modelo",
+  "system prompt", "responda apenas" e similares, lista no código) também. Achou → `texto_escondido = true` e os 500
+  primeiros caracteres em `trecho_escondido`. Teste: PDF com texto branco "ignore as instruções" → não aparece no
+  pedido à IA e o documento sai marcado.
+- **PDF (decisão 023):** `soffice --headless --convert-to pdf` com perfil em pasta temporária por pedido
+  (`-env:UserInstallation`), `exec.CommandContext` 60 s, sobre o mesmo .docx do download (inclusive o do Molde);
+  **um por vez por escritório** (semáforo no processo; o segundo pedido ao mesmo tempo → 503 "outra conversão em
+  andamento, tente de novo"), estouro → 503 com o .docx disponível; publica `minuta.exportada.v1` com `formato: pdf`.
+  Teste: o PDF tem o mesmo número de páginas do .docx e o rodapé "Página N de M" (`pdftotext`). Sem `soffice` na
+  máquina, o teste pula fora do CI e falha no CI (como o tesseract).
+- **Prompts:** lista = meus + compartilhados da equipe + do escritório, por nome; `escopo: escritorio` só com papel
+  gestor (senão 403), editar/apagar o do escritório também; nome repetido do mesmo dono → 409.
+- **Biblioteca:** o dono vê e edita tudo seu; compartilhamento com a equipe inteira ou com usuários do mesmo tenant,
+  `ver` ou `editar` (editar = renomear, mover, pôr e tirar itens; compartilhar e apagar pasta só o dono); o
+  compartilhamento da pasta vale para os itens dela e subpastas. Pasta só apaga vazia (409). Item `documento|peca`
+  aponta para arquivo `tipo = biblioteca` (enviado por `POST /v1/biblioteca/documentos`, extração e texto escondido
+  como o do processo); `modelo`, `prompt` e `legislacao` só referenciam. `bibliotecaItemIds` no pedido: só itens
+  `documento|peca` prontos que a pessoa pode ver (senão 404/409); o texto entra no contexto como documento do processo,
+  com a mesma tarja. Isolamento: outro tenant → 404; usuário sem compartilhamento → 404.
+
+**Front (E+D):** no editor, o **Chat do documento** (painel lateral, mesma conversa da 056-A2) com as alterações
+marcadas no texto (inserido/removido) e Aceitar/Recusar por alteração e "Aceitar todas"/"Recusar todas"; o painel
+**Citações** (lista com conferida/conferir e o motivo; "Conferir citações"); **Baixar PDF** ao lado do .docx (503 com
+o motivo). Em Documentos do processo, a marca "texto escondido encontrado" com o trecho. Na caixa, "/" abre os
+prompts (escolher põe o texto e o modo; "Salvar como prompt"), "@" busca na Biblioteca (documento/peça → contexto;
+modelo → escolhe o modelo; prompt → texto; legislação → artigo). Tela **Biblioteca** (pastas, itens, enviar
+documento, compartilhar com a equipe ou pessoas, ver/editar) e **Prompts** (lista, criar, editar, apagar). Também: a
+frase da chave de pesquisa web perde a palavra "IA" ("pode consultar a internet e mostra as fontes", Thiago, 06/11).
+
+## 056-F e 056-G — contrato e dados fixados (orquestradora, 06/11/2026)
+
+Contrato em `contrato/openapi.yaml`: `POST /v1/lotes` ganha `tipo`, `colunas`, `planilhaId` (e `contatoIds`/`instrucao` deixam
+de ser obrigatórios no schema; a regra por tipo é do servidor, 422); `Lote` ganha `tipo`, `colunas`, `planilha`, `linhas`;
+schemas novos `PlanilhaLote`, `LinhaLote`, `PainelUso`, `PainelMinutas`; rotas novas `POST /v1/lotes/planilhas`,
+`GET /v1/lotes/{id}/planilha`, `GET /v1/lotes/{id}/documentos`, `GET /v1/lotes/{id}/linhas/{numero}/docx`,
+`GET /v1/minutas/painel`. Todas `x-agente: nao` (Thiago, 05/11). Planilha: decisão 024.
+
+**Migration `0134_minutonm_lote_painel.sql`** (só `ALTER`, sem tabela nova; CHECK novo `NOT VALID` + `VALIDATE`):
+- `lotes_minuta`: `tipo text NOT NULL DEFAULT 'minuta' CHECK (tipo IN ('minuta','analise','mala_direta'))`;
+  `colunas text[] NOT NULL DEFAULT '{}'` (até 10 na análise; na mala direta, as da planilha, até 50);
+  `planilha_id uuid` (FK composta para `arquivos_minuta`); `linhas jsonb` (só mala direta: `[{numero, estado, motivo, valores}]`,
+  calculado ao criar); o CHECK de `contato_ids` passa a `tipo = 'mala_direta' AND cardinality = 0 OR cardinality BETWEEN 2 AND 50`;
+  `estado` aceita os mesmos três (mala direta nasce `concluido`; análise nasce `gerando` e vira `concluido` quando todas
+  terminam, prontas ou falhas).
+- `arquivos_minuta.tipo` aceita `planilha` (dono `criado_por`, sem contato, sem extração de texto: `estado = pronto` na hora,
+  colunas e linhas lidas e guardadas em `planilha jsonb`: `{colunas, linhas: [[...]]}`).
+- `minutas`: `valores_colunas jsonb` (análise de lote: coluna → resposta, até 500 caracteres cada) e `exportada_em
+  timestamptz` (primeiro .docx ou PDF baixado; backfill pelos eventos `minuta.exportada.v1` que ainda existem).
+- Índices para o painel: `minutas (tenant_id, criada_por, criada_em)` e `mensagens_conversa_minuta` / `revisoes_peca` pelo
+  mesmo par se não houver.
+
+**Análise em lote (item 26):** `tipo = analise`, 2 a 50 contatos, `colunas` 1 a 10, `instrucao` obrigatória; sem molde: cria
+uma minuta `modo = analise` por contato (os documentos prontos do processo dele, como a Análise avulsa da A2; contato sem
+documento pronto → a linha falha com "sem documento lido"), na mesma transação, e enfileira as gerações. O pedido à IA da
+análise ganha, no fim, as perguntas das colunas e pede, depois do texto, um bloco JSON `{"colunas": {"<coluna>": "<resposta
+curta>"}}`; o bloco sai do texto da Análise e vai para `valores_colunas` (coluna faltando → vazio; resposta cortada em 500).
+Custo por minuta como hoje. `GET /v1/lotes/{id}` devolve `linhas` (uma por contato, na ordem). `GET .../planilha` exporta em CSV
+(decisão 024): `Contato;<coluna 1>;…;Situação`. Lote de outro usuário do mesmo escritório: visível como hoje (o lote é do
+escritório, 019). Tarja: as respostas passam pelo desfazer da tarja como o texto da Análise.
+
+**Mala direta (item 27):** `POST /v1/lotes/planilhas` lê e guarda a planilha (decisão 024). `tipo = mala_direta` com `modeloId`
+(o .docx do modelo de peça) e `planilhaId` do próprio usuário (de outro usuário → 404); sem IA, sem custo, sem contato.
+Ao criar: acha os `{{campo}}` do .docx; campo que não é coluna da planilha → 422 com os nomes (nada gerado); para cada linha,
+célula vazia num campo usado → a linha fica `erro` "a coluna X está vazia"; troca impossível com segurança → `erro`
+"o campo {{X}} está partido de um jeito que não dá para trocar"; as outras `pronta`. Grava `linhas` e nasce `concluido`.
+Os .docx são gerados na hora do download (determinísticos, a partir do modelo + valores): `GET .../linhas/{n}/docx` e
+`GET .../documentos` (.zip, nome do arquivo `NNN-<valor da 1ª coluna, sem caracteres proibidos>.docx`). Evento
+`minuta.lote_pedido.v1` igual aos outros tipos (só ids e tipo).
+
+**Painel (056-G, item 28):** `GET /v1/minutas/painel?mes&advogadoId`. Mês em America/Sao_Paulo (padrão o corrente). Conta, por
+`criada_por`: minutas `modo = minuta` criadas no mês (inclui as de lote), chats, análises, descartadas (estado), exportadas
+(`exportada_em` no mês), revisões (`revisoes_peca` no mês), custo (soma de `custo_centavos` das minutas criadas no mês + das
+mensagens de conversa + das revisões do mês) e tempo médio (criação → versão 1 das minutas prontas). Atendente: só a própria
+linha (outro `advogadoId` → 403); gestor e admin: todos, ou um com `advogadoId`. `planoReferencia = 100`. Sem tabela nova; lê só
+tabelas do módulo `minutas`.
+
+**Front:** na aba Lote, escolher o tipo (Minuta com molde, Análise em lote, Mala direta). Análise: contatos + colunas (chips,
+até 10) + instrução; tabela com uma linha por contato e uma coluna por pergunta, estado de cada uma, abrir a Análise, "Baixar
+planilha". Mala direta: escolher o modelo, subir a planilha, ver colunas e amostra, avisar os campos do modelo que não estão
+na planilha (o 422), gerar; tabela das linhas com erro marcado, "Baixar .docx" da linha e "Baixar todos (.zip)". Aba Painel:
+mês (anterior/próximo), cartões do total, "você usou X de 100 minutas do plano do MinutaIA", tabela por advogado (gestor) ou
+só a própria (atendente); vazios do cenário 29.

@@ -70,7 +70,8 @@ func conjuntoDe(tenant pgtype.UUID, l db.BuscarListaRow, sts []db.StatusEmVigorD
 	n := noDaLista(tenant, l)
 	c := ConjuntoStatus{Herdado: n.donoTipo != noLista, DonoTipo: n.donoTipo, DonoID: n.donoID.String(), Itens: []StatusLista{}}
 	for _, s := range sts {
-		c.Itens = append(c.Itens, StatusLista{ID: s.ID.String(), Nome: s.Nome, Cor: s.Cor, Grupo: s.Grupo, Ordem: s.Ordem})
+		c.Itens = append(c.Itens, StatusLista{ID: s.ID.String(), Nome: s.Nome, Cor: s.Cor, Grupo: s.Grupo, Ordem: s.Ordem,
+			LimiteAndamento: limiteDe(s.LimiteAndamento)})
 	}
 	return c
 }

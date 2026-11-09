@@ -12,3 +12,14 @@ func TestValidarParcelas(t *testing.T) {
 		}
 	}
 }
+
+// fonte é enum (spec 055-E0): quem causou o fato de tarefa; texto livre não entra.
+func TestValidarFonte(t *testing.T) {
+	casos := map[string]bool{"pessoa": true, "importacao": true, "recorrencia": true, "Pessoa": false, "uma pessoa": false, "": false}
+	for valor, quero := range casos {
+		e := Evento{Nome: "tarefa.criada.v1", Chave: "k", Dados: Dados{"tarefaId": "019a0000-0000-7000-8000-000000000001", "fonte": valor}}
+		if got := validar(e) == nil; got != quero {
+			t.Errorf("fonte=%q válido = %v, quero %v", valor, got, quero)
+		}
+	}
+}

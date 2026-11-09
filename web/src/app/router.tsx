@@ -27,6 +27,7 @@ import { ErroDaRota } from "./erro-da-rota";
 import { decisaoDaProposta, faixaDaConversa } from "./juntar-propostas";
 import { validarConexoes, type BuscaDeConexoes } from "./busca-de-conexoes";
 import { agendar } from "./rota-agendar";
+import { formularioPublico } from "./rota-formulario";
 import { autenticada, convite, login, raiz } from "./rota-autenticada";
 import { geradorUtm, track } from "./rota-captacao";
 import { rotasDoEmpresarial } from "./rotas-do-empresarial";
@@ -34,6 +35,7 @@ import { entrevistaPublica, rotasDeEntrevistas } from "./rotas-de-entrevistas";
 import { LigacoesDoContato } from "./ligacoes-do-contato";
 import { rotasDoJuridico } from "./rotas-do-juridico";
 import { rotasDoClickNM } from "./rotas-do-clicknm";
+import { automacoes } from "./rota-automacoes";
 
 const inicio = createRoute({
   getParentRoute: () => autenticada,
@@ -231,6 +233,7 @@ export function criarRouter(queryClient: QueryClient) {
       convite,
       entrevistaPublica,
       agendar,
+      formularioPublico,
       track,
       autenticada.addChildren([
         inicio,
@@ -239,6 +242,7 @@ export function criarRouter(queryClient: QueryClient) {
         funil,
         chat,
         conexoes,
+        automacoes,
         templates,
         agente,
         conhecimento,

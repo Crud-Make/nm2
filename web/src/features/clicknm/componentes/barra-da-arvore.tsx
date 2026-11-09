@@ -1,46 +1,123 @@
 import { cn } from "cn";
 
-import type { Espaco, Lista, Pasta } from "../api/tipos";
+import type { Espaco, Lista, No, Pasta } from "../api/tipos";
+import { ehPastaDeSprints } from "../sprints";
 import type { Acao } from "./acoes";
-import { useArrasto, type PropsDeArraste } from "./use-arrasto";
+import type { Aberto } from "./no-aberto";
+import { MenuDoNo } from "./menu-do-no";
+import { Acionar, Cabecalho, LinhaDaLista } from "./partes-da-arvore";
+import { useArrasto } from "./use-arrasto";
 
 interface Props {
   espacos: Espaco[];
-  listaAberta: string | undefined;
+  aberto: Aberto | undefined;
   podeConfigurar: boolean;
-  aoAbrirLista: (id: string) => void;
+  aoAbrir: (aberto: Aberto) => void;
   aoAgir: (acao: Acao) => void;
+  // navega para /clicknm/importar; sem ele o botão não aparece
+  aoImportar: (() => void) | undefined;
+  // a Folha de horas (055-G) mora na rota /clicknm/folha
+  aoAbrirFolha: (() => void) | undefined;
+  folhaAberta: boolean;
+  // as Metas (055-H) moram na rota /clicknm/metas
+  aoAbrirMetas: (() => void) | undefined;
+  metasAbertas: boolean;
+  // leva às regras de tarefa (/automacoes?alvo=tarefa, 055-E3); sem ele o item não aparece
+  aoAbrirAutomacoes?: () => void;
+  // a árvore só pede os nós arquivados quando a pessoa marca (055-A2)
+  arquivados: boolean;
+  aoMostrarArquivados: (mostrar: boolean) => void;
 }
 
 type Arrastar = ReturnType<typeof useArrasto>;
+
+const ITEM_DO_ATALHO =
+  "flex h-8 w-full items-center rounded-md px-2 text-left text-texto-2 hover:bg-pairar";
 
 export function BarraDaArvore(p: Props) {
   const arrastar = useArrasto(p.podeConfigurar);
   const ids = p.espacos.map((e) => e.id);
   return (
     <nav aria-label="Espaços" className="flex flex-col gap-3 text-[13px]">
+      <ul className="flex flex-col">
+        <Atalho {...p} tipo="tudo" nome="Todas as tarefas" />
+        <Atalho {...p} tipo="minhas" nome="Minhas tarefas" />
+        <AtalhoDeRota nome="Folha de horas" aoAbrir={p.aoAbrirFolha} aberta={p.folhaAberta} />
+        <AtalhoDeRota nome="Metas" aoAbrir={p.aoAbrirMetas} aberta={p.metasAbertas} />
+      </ul>
       {p.espacos.map((espaco) => (
         <BlocoDoEspaco {...p} key={espaco.id} espaco={espaco} irmaos={ids} arrastar={arrastar} />
       ))}
-      {p.podeConfigurar && (
-        <Acionar rotulo="Criar espaço" aoClicar={() => p.aoAgir({ tipo: "novo-espaco" })} />
-      )}
+      <label className="flex h-7 items-center gap-2 px-2 text-xs text-muted-foreground">
+        <input
+          type="checkbox"
+          checked={p.arquivados}
+          onChange={(e) => p.aoMostrarArquivados(e.target.checked)}
+        />
+        Mostrar arquivados
+      </label>
+      {p.podeConfigurar && <AcoesDoGestor {...p} />}
     </nav>
+  );
+}
+
+const BOTAO_DO_GESTOR =
+  "h-7 rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-pairar hover:text-foreground";
+
+function AcoesDoGestor(p: Props) {
+  return (
+    <div className="flex flex-col">
+      <Acionar rotulo="Criar espaço" aoClicar={() => p.aoAgir({ tipo: "novo-espaco" })} />
+      <button type="button" onClick={() => p.aoAgir({ tipo: "tipos" })} className={BOTAO_DO_GESTOR}>
+        Tipos de tarefa
+      </button>
+      <button
+        type="button"
+        onClick={() => p.aoAgir({ tipo: "campos" })}
+        className={BOTAO_DO_GESTOR}
+      >
+        Campos
+      </button>
+      <button
+        type="button"
+        onClick={() => p.aoAgir({ tipo: "lixeira" })}
+        className={BOTAO_DO_GESTOR}
+      >
+        Lixeira
+      </button>
+      {p.aoImportar !== undefined && (
+        <button type="button" onClick={p.aoImportar} className={BOTAO_DO_GESTOR}>
+          Importar do ClickUp
+        </button>
+      )}
+      {p.aoAbrirAutomacoes !== undefined && (
+        <button type="button" onClick={p.aoAbrirAutomacoes} className={BOTAO_DO_GESTOR}>
+          Automações
+        </button>
+      )}
+    </div>
   );
 }
 
 function BlocoDoEspaco(p: Props & { espaco: Espaco; irmaos: string[]; arrastar: Arrastar }) {
   const { espaco } = p;
   const pastas = espaco.pastas.map((x) => x.id);
+  const no = { tipo: "espaco" as const, espaco };
   return (
     <section aria-label={espaco.nome} {...p.arrastar("espaco", espaco.id, p.irmaos)}>
       <Cabecalho
         nome={espaco.nome}
         cor={espaco.cor}
         privado={espaco.privado}
+        arquivado={Boolean(espaco.arquivadoEm)}
+        aberto={ehAberto(p.aberto, "espaco", espaco.id)}
+        aoAbrir={() => p.aoAbrir({ tipo: "espaco", id: espaco.id })}
         podeConfigurar={p.podeConfigurar}
-        aoEditar={() => p.aoAgir({ tipo: "editar", no: { tipo: "espaco", espaco } })}
-        aoStatus={() => p.aoAgir({ tipo: "status", no: { tipo: "espaco", espaco } })}
+        aoEditar={() => p.aoAgir({ tipo: "editar", no })}
+        aoStatus={() => p.aoAgir({ tipo: "status", no })}
+        aoTags={() => p.aoAgir({ tipo: "tags", espaco })}
+        aoSprints={ativarSprints(espaco, p.aoAgir)}
+        menu={menuDe(p, no)}
       />
       <ul className="ml-2 flex flex-col">
         {espaco.pastas.map((pasta) => (
@@ -48,19 +125,17 @@ function BlocoDoEspaco(p: Props & { espaco: Espaco; irmaos: string[]; arrastar: 
         ))}
         <Listas listas={espaco.listas} {...p} />
       </ul>
-      {p.podeConfigurar && (
-        <div className="ml-2 flex gap-1">
-          <Acionar
-            rotulo="Criar pasta"
-            aoClicar={() => p.aoAgir({ tipo: "nova-pasta", espacoId: espaco.id })}
-          />
-          <Acionar
-            rotulo="Criar lista"
-            aoClicar={() => p.aoAgir({ tipo: "nova-lista", espacoId: espaco.id })}
-          />
-        </div>
-      )}
+      {p.podeConfigurar && <CriarNoEspaco espacoId={espaco.id} aoAgir={p.aoAgir} />}
     </section>
+  );
+}
+
+function CriarNoEspaco({ espacoId, aoAgir }: { espacoId: string; aoAgir: (acao: Acao) => void }) {
+  return (
+    <div className="ml-2 flex gap-1">
+      <Acionar rotulo="Criar pasta" aoClicar={() => aoAgir({ tipo: "nova-pasta", espacoId })} />
+      <Acionar rotulo="Criar lista" aoClicar={() => aoAgir({ tipo: "nova-lista", espacoId })} />
+    </div>
   );
 }
 
@@ -73,9 +148,14 @@ function ItemDaPasta(p: Props & { pasta: Pasta; irmaos: string[]; arrastar: Arra
         nome={pasta.nome}
         cor={pasta.cor}
         privado={false}
+        arquivado={Boolean(pasta.arquivadoEm)}
+        aberto={ehAberto(p.aberto, "pasta", pasta.id)}
+        aoAbrir={() => p.aoAbrir({ tipo: "pasta", id: pasta.id })}
         podeConfigurar={p.podeConfigurar}
         aoEditar={() => p.aoAgir({ tipo: "editar", no })}
         aoStatus={() => p.aoAgir({ tipo: "status", no })}
+        aoSprints={configurarSprints(pasta, p.aoAgir)}
+        menu={menuDe(p, no)}
       />
       <ul className="ml-3 flex flex-col">
         <Listas listas={pasta.listas} {...p} />
@@ -85,7 +165,11 @@ function ItemDaPasta(p: Props & { pasta: Pasta; irmaos: string[]; arrastar: Arra
           <Acionar
             rotulo="Criar lista"
             aoClicar={() =>
-              p.aoAgir({ tipo: "nova-lista", espacoId: pasta.espacoId, pastaId: pasta.id })
+              p.aoAgir({
+                tipo: "nova-lista",
+                espacoId: pasta.espacoId,
+                pastaId: pasta.id,
+              })
             }
           />
         </div>
@@ -100,115 +184,64 @@ function Listas(p: Props & { listas: Lista[]; arrastar: Arrastar }) {
     <LinhaDaLista
       key={lista.id}
       lista={lista}
-      aberta={lista.id === p.listaAberta}
+      aberta={ehAberto(p.aberto, "lista", lista.id)}
       arraste={p.arrastar("lista", lista.id, ids)}
-      aoAbrir={() => p.aoAbrirLista(lista.id)}
+      aoAbrir={() => p.aoAbrir({ tipo: "lista", id: lista.id })}
+      menu={menuDe(p, { tipo: "lista", lista })}
     />
   ));
 }
 
-function LinhaDaLista(p: {
-  lista: Lista;
-  aberta: boolean;
-  arraste: PropsDeArraste;
-  aoAbrir: () => void;
-}) {
+// o menu Mais (arquivar, apagar, duplicar, template, funções) é só de quem configura
+function menuDe(p: Props, no: No) {
+  return p.podeConfigurar ? <MenuDoNo no={no} aoAgir={p.aoAgir} /> : undefined;
+}
+
+// "Ativar Sprints" some quando o espaço já tem a pasta de sprints, que leva "Sprints" (055-J)
+function ativarSprints(espaco: Espaco, aoAgir: (acao: Acao) => void) {
+  if (espaco.pastas.some(ehPastaDeSprints)) return undefined;
+  return { rotulo: "Ativar Sprints", aoClicar: () => aoAgir({ tipo: "ativar-sprints", espaco }) };
+}
+
+function configurarSprints(pasta: Pasta, aoAgir: (acao: Acao) => void) {
+  if (!ehPastaDeSprints(pasta)) return undefined;
+  return { rotulo: "Sprints", aoClicar: () => aoAgir({ tipo: "sprints", pasta }) };
+}
+
+function ehAberto(aberto: Aberto | undefined, tipo: Aberto["tipo"], id?: string) {
+  if (aberto?.tipo !== tipo) return false;
+  return !("id" in aberto) || aberto.id === id;
+}
+
+function Atalho(p: Props & { tipo: "tudo" | "minhas"; nome: string }) {
+  const aberta = !p.folhaAberta && !p.metasAbertas && ehAberto(p.aberto, p.tipo);
   return (
-    <li {...p.arraste}>
+    <li>
       <button
         type="button"
-        onClick={p.aoAbrir}
-        aria-current={p.aberta ? "page" : undefined}
-        className={cn(
-          "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-texto-2 hover:bg-pairar",
-          p.aberta && "bg-muted font-medium text-foreground",
-        )}
+        onClick={() => p.aoAbrir({ tipo: p.tipo })}
+        aria-current={aberta ? "page" : undefined}
+        className={cn(ITEM_DO_ATALHO, aberta && "bg-muted font-medium text-foreground")}
       >
-        <span
-          aria-hidden
-          className="size-2 shrink-0 rounded-full"
-          style={{ backgroundColor: p.lista.cor }}
-        />
-        <span className="min-w-0 flex-1 truncate">{p.lista.nome}</span>
-        <span
-          className="text-xs text-muted-foreground tabular-nums"
-          aria-label={`${p.lista.abertas} abertas`}
-        >
-          {p.lista.abertas}
-        </span>
+        {p.nome}
       </button>
     </li>
   );
 }
 
-interface CabecalhoProps {
-  nome: string;
-  cor: string;
-  privado: boolean;
-  podeConfigurar: boolean;
-  aoEditar: () => void;
-  aoStatus: () => void;
-}
-
-function Cabecalho(p: CabecalhoProps) {
+// atalho que leva a uma rota própria (Folha de horas, Metas); sem aoAbrir não aparece
+function AtalhoDeRota(p: { nome: string; aoAbrir: (() => void) | undefined; aberta: boolean }) {
+  if (p.aoAbrir === undefined) return null;
   return (
-    <div className="group flex h-8 items-center gap-2 px-2 font-medium">
-      <span
-        aria-hidden
-        className="size-2.5 shrink-0 rounded-sm"
-        style={{ backgroundColor: p.cor }}
-      />
-      <span className="min-w-0 flex-1 truncate">{p.nome}</span>
-      {p.privado && <Cadeado />}
-      {p.podeConfigurar && (
-        <span className="flex gap-1 text-xs font-normal text-muted-foreground">
-          <button
-            type="button"
-            className="hover:text-foreground"
-            onClick={p.aoEditar}
-            aria-label={`Editar ${p.nome}`}
-          >
-            Editar
-          </button>
-          <button
-            type="button"
-            className="hover:text-foreground"
-            onClick={p.aoStatus}
-            aria-label={`Status de ${p.nome}`}
-          >
-            Status
-          </button>
-        </span>
-      )}
-    </div>
-  );
-}
-
-function Cadeado() {
-  return (
-    <svg
-      role="img"
-      aria-label="Privado"
-      viewBox="0 0 24 24"
-      className="size-3.5 text-muted-foreground"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-    >
-      <rect x="5" y="11" width="14" height="10" rx="2" />
-      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-    </svg>
-  );
-}
-
-function Acionar({ rotulo, aoClicar }: { rotulo: string; aoClicar: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={aoClicar}
-      className="h-7 rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-pairar hover:text-foreground"
-    >
-      + {rotulo}
-    </button>
+    <li>
+      <button
+        type="button"
+        onClick={p.aoAbrir}
+        aria-current={p.aberta ? "page" : undefined}
+        className={cn(ITEM_DO_ATALHO, p.aberta && "bg-muted font-medium text-foreground")}
+      >
+        {p.nome}
+      </button>
+    </li>
   );
 }

@@ -1,0 +1,76 @@
+[
+  {
+    "chave": "prioridade",
+    "nome": "Prioridade",
+    "nasceLigada": true,
+    "dependeDe": []
+  },
+  {
+    "chave": "tags",
+    "nome": "Tags",
+    "nasceLigada": true,
+    "dependeDe": []
+  },
+  {
+    "chave": "multiplos_responsaveis",
+    "nome": "Vários responsáveis",
+    "nasceLigada": true,
+    "dependeDe": []
+  },
+  {
+    "chave": "subtarefas_aninhadas",
+    "nome": "Subtarefas aninhadas",
+    "nasceLigada": true,
+    "dependeDe": []
+  },
+  {
+    "chave": "tempo",
+    "nome": "Controle de tempo",
+    "nasceLigada": true,
+    "dependeDe": []
+  },
+  {
+    "chave": "estimativa",
+    "nome": "Estimativa",
+    "nasceLigada": true,
+    "dependeDe": []
+  },
+  {
+    "chave": "pontos_sprint",
+    "nome": "Pontos de sprint",
+    "nasceLigada": true,
+    "dependeDe": []
+  },
+  {
+    "chave": "sprints",
+    "nome": "Sprints",
+    "nasceLigada": true,
+    "dependeDe": [
+      "estimativa"
+    ]
+  },
+  {
+    "chave": "tempo_em_status",
+    "nome": "Tempo em status",
+    "nasceLigada": true,
+    "dependeDe": []
+  },
+  {
+    "chave": "aviso_incompleta",
+    "nome": "Aviso de subtarefa incompleta",
+    "nasceLigada": true,
+    "dependeDe": []
+  },
+  {
+    "chave": "aviso_dependencia",
+    "nome": "Aviso de dependência aberta",
+    "nasceLigada": true,
+    "dependeDe": []
+  },
+  {
+    "chave": "reagendar_dependentes",
+    "nome": "Reagendar dependentes",
+    "nasceLigada": false,
+    "dependeDe": []
+  }
+]

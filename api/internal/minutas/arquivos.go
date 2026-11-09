@@ -24,6 +24,7 @@ const (
 type Arquivos struct {
 	pool  *pgxpool.Pool
 	disco *discoMinutas
+	link  *baixadorLink
 }
 
 // NovoArquivos falha na subida se MIDIA_DIR faltar ou não for gravável (decisão 008).
@@ -38,7 +39,7 @@ func NovoArquivos(pool *pgxpool.Pool, midiaDir string) (*Arquivos, error) {
 	if err != nil {
 		return nil, fmt.Errorf("minutas: abrir MIDIA_DIR: %w", err)
 	}
-	return &Arquivos{pool: pool, disco: &discoMinutas{raiz: raiz}}, nil
+	return &Arquivos{pool: pool, disco: &discoMinutas{raiz: raiz}, link: novoBaixadorLink(controlarDiscagem)}, nil
 }
 
 // AbrirArquivo devolve o arquivo guardado (ex.: a imagem do timbrado para o .docx); quem chama fecha.

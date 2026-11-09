@@ -26,6 +26,7 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/automacoes", Handler: p(30, m.listarHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/automacoes", Handler: limitarCorpo(p(30, m.criarHTTP))},
 		{Metodo: http.MethodGet, Caminho: "/v1/automacoes/execucoes", Handler: p(60, m.execucoesHTTP)},
+		{Metodo: http.MethodGet, Caminho: "/v1/automacoes/catalogo", Handler: p(30, m.catalogoHTTP)},
 		{Metodo: http.MethodPatch, Caminho: "/v1/automacoes/{id}", Handler: limitarCorpo(p(30, m.alterarHTTP))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/automacoes/{id}", Handler: p(30, m.apagarHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/automacoes/{id}/ligar", Handler: p(30, m.ligarHTTP)},

@@ -33,6 +33,8 @@ type envio struct {
 	pool      *pgxpool.Pool
 	// webhooks avisa os sistemas do escritório (spec 017).
 	webhooks *webhook.Modulo
+	// cifra guarda token de terceiro (o do ClickUp na importação, spec 055-K).
+	cifra *cifra.Cifra
 }
 
 func montarEnvio(cfg config.Config, pool *pgxpool.Pool) (envio, error) {
@@ -61,6 +63,7 @@ func montarEnvio(cfg config.Config, pool *pgxpool.Pool) (envio, error) {
 		templates: whatsapp.NovoTemplates(pool, wa),
 		pool:      pool,
 		webhooks:  webhook.New(pool, c, recarregadores(pool)),
+		cifra:     c,
 	}, nil
 }
 

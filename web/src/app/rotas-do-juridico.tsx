@@ -42,7 +42,15 @@ const minutonm = createRoute({
   component: function RotaMinutoNM() {
     const { contato, origem } = minutonm.useSearch();
     const { usuario } = minutonm.useRouteContext();
-    return <PaginaDoMinutoNM contato={contato} origem={origem} admin={usuario.papel === "admin"} />;
+    const { papel } = usuario;
+    return (
+      <PaginaDoMinutoNM
+        contato={contato}
+        origem={origem}
+        admin={papel === "admin"}
+        gestor={papel !== "atendente"}
+      />
+    );
   },
 });
 

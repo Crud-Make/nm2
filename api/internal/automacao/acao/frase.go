@@ -19,6 +19,16 @@ const (
 	MotivoDestinoApagado       = "destino_apagado"
 	MotivoDestinoPausado       = "destino_pausado"
 	MotivoTipoDesconhecido     = "tipo_desconhecido"
+	MotivoSoDeConversa         = "acao_so_de_conversa"
+	MotivoSoDeTarefa           = "acao_so_de_tarefa"
+	MotivoSemTarefa            = "sem_tarefa"
+	MotivoStatusForaDaLista    = "status_fora_da_lista"
+	MotivoForaDaEquipe         = "fora_da_equipe"
+	MotivoListaSumiu           = "lista_sumiu"
+	MotivoTagForaDoEspaco      = "tag_fora_do_espaco"
+	MotivoTarefaRecusou        = "tarefa_recusou"
+	MotivoSemCandidato         = "sem_candidato"
+	MotivoSemSprintAtual       = "sem_sprint_atual"
 )
 
 var frases = map[string]string{
@@ -39,6 +49,16 @@ var frases = map[string]string{
 	MotivoDestinoApagado:       "O sistema escolhido para avisar foi apagado",
 	MotivoDestinoPausado:       "O sistema escolhido para avisar está pausado",
 	MotivoTipoDesconhecido:     "Ação desconhecida",
+	MotivoSoDeConversa:         "A ação é de conversa e a regra age sobre uma tarefa",
+	MotivoSoDeTarefa:           "A ação é de tarefa e a regra age sobre uma conversa",
+	MotivoSemTarefa:            "A tarefa não existe mais",
+	MotivoStatusForaDaLista:    "O status escolhido não vale na lista da tarefa",
+	MotivoForaDaEquipe:         "A pessoa escolhida não está mais na equipe",
+	MotivoListaSumiu:           "A lista escolhida foi apagada",
+	MotivoTagForaDoEspaco:      "A tag escolhida não é do espaço da tarefa",
+	MotivoTarefaRecusou:        "A tarefa não aceitou a mudança pelas regras do ClickNM",
+	MotivoSemCandidato:         "Nenhuma das pessoas da triagem está ativa na equipe",
+	MotivoSemSprintAtual:       "A pasta de sprints não tem sprint atual",
 }
 
 // Frase traduz o motivo para a tela da Atividade; motivo sem frase volta como veio (o teste não deixa existir).

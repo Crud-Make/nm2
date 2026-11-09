@@ -25,18 +25,30 @@ const (
 const (
 	LoteAguardandoMolde = "aguardando_molde"
 	LoteGerando         = "gerando"
+	LoteConcluido       = "concluido"
 )
 
-// Lote é o schema Lote do contrato; as minutas vêm sem conteúdo, o molde primeiro.
+// Tipos do lote (spec 056-F), como no contrato; vazio no corpo vira minuta.
+const (
+	TipoLoteMinuta     = "minuta"
+	TipoLoteAnalise    = "analise"
+	TipoLoteMalaDireta = "mala_direta"
+)
+
+// Lote é o schema Lote do contrato; as minutas vêm sem conteúdo, o molde primeiro (na análise, na ordem do pedido).
 type Lote struct {
-	ID            string    `json:"id"`
-	ModeloID      string    `json:"modeloId,omitempty"`
-	Titulo        string    `json:"titulo"`
-	Instrucao     string    `json:"instrucao"`
-	Estado        string    `json:"estado"`
-	MoldeMinutaID string    `json:"moldeMinutaId"`
-	Minutas       []Minuta  `json:"minutas"`
-	CriadoEm      time.Time `json:"criadoEm"`
+	ID            string        `json:"id"`
+	Tipo          string        `json:"tipo"`
+	Colunas       []string      `json:"colunas,omitempty"`
+	Planilha      *PlanilhaLote `json:"planilha,omitempty"`
+	Linhas        []LinhaLote   `json:"linhas,omitempty"`
+	ModeloID      string        `json:"modeloId,omitempty"`
+	Titulo        string        `json:"titulo"`
+	Instrucao     string        `json:"instrucao"`
+	Estado        string        `json:"estado"`
+	MoldeMinutaID string        `json:"moldeMinutaId,omitempty"`
+	Minutas       []Minuta      `json:"minutas"`
+	CriadoEm      time.Time     `json:"criadoEm"`
 }
 
 // PedidoLote é o mesmo pedido para vários contatos; o primeiro vira o molde.
@@ -50,10 +62,25 @@ type PedidoLote struct {
 	CriadoPor  pgtype.UUID
 	// Planejamento: o lote segue Instantâneo; pedir planejada é 422 (056-A1).
 	Planejamento string
+	Tipo         string
+	Colunas      []string    // só na análise (spec 056, item 26)
+	PlanilhaID   pgtype.UUID // só na mala direta (item 27)
 }
 
-// PedirLote grava o lote e a minuta molde e agenda só ela, numa transação; a mesma chave devolve o lote que existe.
+// PedirLote despacha pelo tipo: minuta (com molde) ou análise; a mala direta tem o handler próprio.
 func (m *Modulo) PedirLote(ctx context.Context, p PedidoLote) (Lote, error) {
+	switch p.Tipo {
+	case "", TipoLoteMinuta:
+		return m.pedirLoteMinuta(ctx, p)
+	case TipoLoteAnalise:
+		return m.pedirLoteAnalise(ctx, p)
+	default:
+		return Lote{}, ErrPedidoInvalido
+	}
+}
+
+// pedirLoteMinuta grava o lote e a minuta molde e agenda só ela, numa transação; a mesma chave devolve o lote que existe.
+func (m *Modulo) pedirLoteMinuta(ctx context.Context, p PedidoLote) (Lote, error) {
 	if err := m.conferirLote(ctx, p); err != nil {
 		return Lote{}, err
 	}
@@ -62,7 +89,7 @@ func (m *Modulo) PedirLote(ctx context.Context, p PedidoLote) (Lote, error) {
 		var err error
 		q := db.New(tx)
 		lote, err = q.CriarLote(ctx, db.CriarLoteParams{
-			TenantID: p.TenantID, ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao,
+			TenantID: p.TenantID, Tipo: TipoLoteMinuta, ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao,
 			ContatoIds: p.ContatoIDs, ChaveIdempotencia: p.Chave, CriadoPor: p.CriadoPor,
 		})
 		if err != nil {
@@ -86,14 +113,14 @@ func (m *Modulo) PedirLote(ctx context.Context, p PedidoLote) (Lote, error) {
 	if lote.Criado {
 		slog.InfoContext(ctx, string(EventoLotePedido), "tenant_id", p.TenantID.String(), "lote_id", lote.ID.String(), "contatos", len(p.ContatoIDs))
 	}
-	return m.VerLote(ctx, p.TenantID, lote.ID)
+	return m.VerLote(ctx, Quem{TenantID: p.TenantID, UsuarioID: p.CriadoPor}, lote.ID)
 }
 
 // conferirLote barra antes de gravar: limites (422), contato ou modelo fora do tenant (404), modelo não pronto (409).
 func (m *Modulo) conferirLote(ctx context.Context, p PedidoLote) error {
 	n := len(p.ContatoIDs)
 	planejamentoOk := p.Planejamento == "" || p.Planejamento == PlanejamentoInstantanea
-	if n < minContatosLote || n > maxContatosLote || !semRepetidos(p.ContatoIDs) || !planejamentoOk {
+	if n < minContatosLote || n > maxContatosLote || !semRepetidos(p.ContatoIDs) || !planejamentoOk || len(p.Colunas) > 0 || p.PlanilhaID.Valid {
 		return ErrPedidoInvalido
 	}
 	if err := validarPedido(Pedido{Titulo: p.Titulo, Instrucao: p.Instrucao, Chave: p.Chave, ContatoID: p.ContatoIDs[0]}); err != nil {
@@ -106,7 +133,7 @@ func (m *Modulo) conferirLote(ctx context.Context, p PedidoLote) error {
 	if len(nomes) != n {
 		return ErrNaoEncontrada
 	}
-	return m.conferirModelo(ctx, p.TenantID, p.ModeloID)
+	return m.conferirModelo(ctx, p.TenantID, p.ModeloID, AderenciaRigoroso)
 }
 
 func semRepetidos(ids []pgtype.UUID) bool {
@@ -128,7 +155,7 @@ func (m *Modulo) criarDoLote(ctx context.Context, tx pgx.Tx, tenant, lote, conta
 	mi, err := db.New(tx).CriarMinuta(ctx, db.CriarMinutaParams{
 		TenantID: tenant, ContatoID: contatoID, ModeloID: modelo, Titulo: titulo, Instrucao: instrucao,
 		DocumentoIds: []pgtype.UUID{}, ChaveIdempotencia: chave, CriadaPor: por, LoteID: lote,
-		Esforco: EsforcoEquilibrado, Tamanho: TamanhoLongo, Planejamento: PlanejamentoInstantanea, Modo: ModoMinuta, // lote segue Instantâneo (056-A1) e minuta (056-A2)
+		Esforco: EsforcoEquilibrado, Tamanho: TamanhoLongo, Planejamento: PlanejamentoInstantanea, Modo: ModoMinuta, Aderencia: AderenciaRigoroso, // lote segue Instantâneo (056-A1), minuta (056-A2) e rigoroso (056-B2)
 	})
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("criar minuta do lote: %w", err)
@@ -138,13 +165,14 @@ func (m *Modulo) criarDoLote(ctx context.Context, tx pgx.Tx, tenant, lote, conta
 
 // AprovarMolde só anda com o molde pronta (senão ErrEstado): cria e agenda as minutas dos demais contatos.
 // Repetir com o lote já gerando devolve o lote sem criar nada.
-func (m *Modulo) AprovarMolde(ctx context.Context, tenant, id pgtype.UUID) (Lote, error) {
+func (m *Modulo) AprovarMolde(ctx context.Context, quem Quem, id pgtype.UUID) (Lote, error) {
+	tenant := quem.TenantID
 	l, err := m.acharLote(ctx, tenant, id)
 	if err != nil {
 		return Lote{}, err
 	}
 	if l.Estado != LoteAguardandoMolde {
-		return m.VerLote(ctx, tenant, id)
+		return m.VerLote(ctx, quem, id)
 	}
 	var novas []pgtype.UUID
 	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
@@ -169,14 +197,14 @@ func (m *Modulo) AprovarMolde(ctx context.Context, tenant, id pgtype.UUID) (Lote
 	if errors.Is(err, ErrEstado) {
 		// Quem aprovou junto já passou o lote para gerando: o mesmo resultado; senão o molde não está pronta.
 		if atual, errAchar := m.acharLote(ctx, tenant, id); errAchar == nil && atual.Estado != LoteAguardandoMolde {
-			return m.VerLote(ctx, tenant, id)
+			return m.VerLote(ctx, quem, id)
 		}
 	}
 	if err != nil {
 		return Lote{}, err
 	}
 	slog.InfoContext(ctx, string(EventoMoldeAprovado), "tenant_id", tenant.String(), "lote_id", id.String(), "minutas", len(novas))
-	return m.VerLote(ctx, tenant, id)
+	return m.VerLote(ctx, quem, id)
 }
 
 func (m *Modulo) acharLote(ctx context.Context, tenant, id pgtype.UUID) (db.LoteMinuta, error) {
@@ -188,31 +216,4 @@ func (m *Modulo) acharLote(ctx context.Context, tenant, id pgtype.UUID) (db.Lote
 		return db.LoteMinuta{}, fmt.Errorf("achar lote: %w", err)
 	}
 	return l, nil
-}
-
-// VerLote devolve o lote com as minutas (sem conteúdo, o molde primeiro); de outro tenant dá ErrNaoEncontrada.
-func (m *Modulo) VerLote(ctx context.Context, tenant, id pgtype.UUID) (Lote, error) {
-	l, err := m.acharLote(ctx, tenant, id)
-	if err != nil {
-		return Lote{}, err
-	}
-	linhas, err := db.New(m.pool).ListarMinutasLote(ctx, db.ListarMinutasLoteParams{TenantID: tenant, LoteID: id})
-	if err != nil {
-		return Lote{}, fmt.Errorf("listar minutas do lote: %w", err)
-	}
-	var p Pagina
-	if err := m.preencher(ctx, tenant, linhas, &p); err != nil {
-		return Lote{}, err
-	}
-	saida := Lote{
-		ID: l.ID.String(), Titulo: l.Titulo, Instrucao: l.Instrucao, Estado: l.Estado,
-		MoldeMinutaID: l.MoldeMinutaID.String(), Minutas: p.Itens, CriadoEm: l.CriadoEm.Time,
-	}
-	if saida.Minutas == nil {
-		saida.Minutas = []Minuta{}
-	}
-	if l.ModeloID.Valid {
-		saida.ModeloID = l.ModeloID.String()
-	}
-	return saida, nil
 }

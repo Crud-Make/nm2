@@ -1,0 +1,3 @@
+{"comments":[{"id":"c1","comment":[{"text":"Cliente mandou a procuração "},{"text":"hoje","attributes":{"bold":true}},{"text":"\n"}],"comment_text":"Cliente mandou a procuração hoje\n",
+ "user":{"id":102,"username":"Bruno Lima","email":"bruno@escritorio.test","color":"#00ff00","initials":"BL","profilePicture":null},
+ "resolved":false,"assignee":null,"assigned_by":null,"reactions":[],"date":"1730250000000","reply_count":1}]}

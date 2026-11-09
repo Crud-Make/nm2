@@ -137,7 +137,7 @@ func (e ambiente) responderChat2(t *testing.T, id string) {
 	}
 }
 
-// Spec 056-A2, Mandar mensagem: 409 respondendo e descartada, 422 outro modo e conversa cheia, mesma chave sem
+// Spec 056-A2, Mandar mensagem: 409 respondendo, descartada e minuta fora de pronta, 422 conversa cheia, mesma chave sem
 // mensagem nova, sem sessão 401, de outro tenant 404.
 func TestChatMandarMensagemRegras(t *testing.T) {
 	e := novoAmbiente(t, iateste.Texto("Ok."))
@@ -174,7 +174,7 @@ func TestChatMandarMensagemRegras(t *testing.T) {
 	e.mandar(t, m.ID, "Mais uma", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2ea016", http.StatusConflict)
 
 	outra := e.pedirCom(t, "0192b6a0-7c1e-7e4f-9a55-3b9d1f2ea017", nil)
-	e.mandar(t, outra.ID, "Oi", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2ea018", http.StatusUnprocessableEntity)
+	e.mandar(t, outra.ID, "Oi", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2ea018", http.StatusConflict)
 	if c := e.conversa(t, outra.ID, "sessao-a", http.StatusOK); len(c.Mensagens) != 0 {
 		t.Errorf("minuta sem chat tem mensagens: %+v", c)
 	}

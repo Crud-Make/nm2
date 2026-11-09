@@ -13,6 +13,7 @@ func init() {
 		rotas = append(rotas, d.m.agentes.RotasConsultaAgente(v)...)
 		rotas = append(rotas, d.m.minutas.Rotas(v)...)
 		rotas = append(rotas, d.m.arquivos.Rotas(v, d.fila)...)
+		rotas = append(rotas, d.m.arquivos.RotasBiblioteca(v, d.fila)...)
 		rotas = append(rotas, d.m.base.Rotas(v)...)
 		rotas = append(rotas, d.m.recrutamento.Rotas(v)...)
 		rotas = append(rotas, d.m.ligacoes.Rotas(v)...)

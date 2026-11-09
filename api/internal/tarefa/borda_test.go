@@ -50,8 +50,8 @@ func TestTarefas_FKViraVinculo(t *testing.T) {
 	if err := tid.Scan(id); err != nil {
 		t.Fatal(err)
 	}
-	p := db.EditarTarefaParams{ID: tid, MudarResponsavel: true, ResponsavelID: m.usuario["b"]}
-	if _, err := Editar(ctx, m.pool, todos, m.tenant["a"], p); !ehVinculo(err, tituloResponsavel) {
+	e := Edicao{Campos: db.EditarTarefaParams{MudarResponsavel: true, ResponsavelID: m.usuario["b"]}}
+	if _, err := Editar(ctx, m.pool, todos, quem, tid, e); !ehVinculo(err, tituloResponsavel) {
 		t.Errorf("editar com responsável do B = %v, quero ErrVinculo do responsável", err)
 	}
 }

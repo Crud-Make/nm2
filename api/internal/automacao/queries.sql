@@ -1,26 +1,29 @@
 -- name: ListarRegras :many
 -- O nome de quem alterou vem do módulo usuario, em lote.
-SELECT id, nome, gatilho, config_gatilho, condicoes, acoes, ativa, alterada_por, alterada_em
+SELECT id, nome, gatilho, config_gatilho, condicoes, acoes, ativa, alterada_por, alterada_em, alvo_tipo, escopo
 FROM regras_automacao
 WHERE tenant_id = sqlc.arg(tenant_id)
 ORDER BY criada_em, id;
 
 -- name: Regra :one
-SELECT id, nome, gatilho, config_gatilho, condicoes, acoes, ativa, alterada_por, alterada_em
+SELECT id, nome, gatilho, config_gatilho, condicoes, acoes, ativa, alterada_por, alterada_em, alvo_tipo, escopo
 FROM regras_automacao
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 
 -- name: CriarRegra :one
--- Nasce pausada (item 1).
-INSERT INTO regras_automacao (tenant_id, nome, gatilho, config_gatilho, condicoes, acoes, alterada_por)
+-- Nasce pausada (item 1). Sem alvo ou escopo, valem os da coluna (conversa, '{}').
+INSERT INTO regras_automacao (tenant_id, nome, gatilho, config_gatilho, condicoes, acoes, alterada_por, alvo_tipo, escopo)
 VALUES (sqlc.arg(tenant_id), sqlc.arg(nome), sqlc.arg(gatilho), sqlc.arg(config_gatilho), sqlc.arg(condicoes),
-        sqlc.arg(acoes), sqlc.arg(alterada_por))
+        sqlc.arg(acoes), sqlc.arg(alterada_por), COALESCE(sqlc.narg(alvo_tipo)::text, 'conversa'),
+        COALESCE(sqlc.narg(escopo)::jsonb, '{}'))
 RETURNING id;
 
 -- name: AlterarRegra :execrows
+-- Sem alvo ou escopo, voltam os da coluna (conversa, '{}').
 UPDATE regras_automacao
 SET nome = sqlc.arg(nome), gatilho = sqlc.arg(gatilho), config_gatilho = sqlc.arg(config_gatilho),
-    condicoes = sqlc.arg(condicoes), acoes = sqlc.arg(acoes), alterada_por = sqlc.arg(alterada_por), alterada_em = now()
+    condicoes = sqlc.arg(condicoes), acoes = sqlc.arg(acoes), alterada_por = sqlc.arg(alterada_por), alterada_em = now(),
+    alvo_tipo = COALESCE(sqlc.narg(alvo_tipo)::text, 'conversa'), escopo = COALESCE(sqlc.narg(escopo)::jsonb, '{}')
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 
 -- name: MudarAtivaRegra :execrows
@@ -34,14 +37,14 @@ DELETE FROM regras_automacao WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc
 
 -- name: DuplicarRegra :one
 -- A cópia nasce pausada, com o nome que o caso de uso der.
-INSERT INTO regras_automacao (tenant_id, nome, gatilho, config_gatilho, condicoes, acoes, alterada_por)
-SELECT o.tenant_id, sqlc.arg(nome), o.gatilho, o.config_gatilho, o.condicoes, o.acoes, sqlc.arg(alterada_por)
+INSERT INTO regras_automacao (tenant_id, nome, gatilho, config_gatilho, condicoes, acoes, alterada_por, alvo_tipo, escopo)
+SELECT o.tenant_id, sqlc.arg(nome), o.gatilho, o.config_gatilho, o.condicoes, o.acoes, sqlc.arg(alterada_por), o.alvo_tipo, o.escopo
 FROM regras_automacao o
 WHERE o.tenant_id = sqlc.arg(tenant_id) AND o.id = sqlc.arg(id)
 RETURNING id;
 
 -- name: RegrasAtivasPorGatilho :many
-SELECT id, nome, config_gatilho, condicoes, acoes
+SELECT id, nome, config_gatilho, condicoes, acoes, escopo
 FROM regras_automacao
 WHERE tenant_id = sqlc.arg(tenant_id) AND gatilho = sqlc.arg(gatilho) AND ativa
 ORDER BY criada_em, id;
@@ -75,8 +78,15 @@ VALUES (sqlc.arg(tenant_id), sqlc.arg(regra_id), sqlc.arg(chave_evento), sqlc.na
 ON CONFLICT (regra_id, chave_evento) DO NOTHING
 RETURNING id;
 
+-- name: InserirExecucaoTarefa :one
+-- Execução de regra de tarefa (spec 055-E1); sem linha: o evento já foi executado por esta regra.
+INSERT INTO execucoes_automacao (tenant_id, regra_id, chave_evento, alvo_tipo, tarefa_id, fonte)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(regra_id), sqlc.arg(chave_evento), 'tarefa', sqlc.arg(tarefa_id), sqlc.arg(fonte))
+ON CONFLICT (regra_id, chave_evento) DO NOTHING
+RETURNING id;
+
 -- name: Execucao :one
-SELECT id, regra_id, chave_evento, conversa_id, resultado, acoes, aguardar_ate, tentativas
+SELECT id, regra_id, chave_evento, conversa_id, resultado, acoes, aguardar_ate, tentativas, alvo_tipo, tarefa_id, fonte
 FROM execucoes_automacao WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 
 -- name: AtualizarExecucao :execrows
@@ -88,7 +98,8 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND resultado IN ('e
 
 -- name: ListarExecucoes :many
 -- Em andamento não aparece: a Atividade mostra só o que tem resultado. Página de 50; a 51ª diz que há mais.
-SELECT e.id, e.regra_id, r.nome AS regra_nome, e.conversa_id, e.resultado, e.acoes, e.aguardar_ate, e.criada_em
+SELECT e.id, e.regra_id, r.nome AS regra_nome, e.conversa_id, e.resultado, e.acoes, e.aguardar_ate, e.criada_em,
+       e.alvo_tipo, e.tarefa_id
 FROM execucoes_automacao e
 JOIN regras_automacao r ON r.tenant_id = e.tenant_id AND r.id = e.regra_id
 WHERE e.tenant_id = sqlc.arg(tenant_id)

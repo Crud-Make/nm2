@@ -35,9 +35,10 @@ var grupoDoStatus = map[string]string{"pendente": GrupoNaoIniciado, "em_andament
 
 // Títulos do 422 do PUT .../status.
 const (
-	tituloConjuntoStatus = "Os status precisam de ao menos um não iniciado e um fechado"
-	tituloNomeStatus     = "Nome de status repetido ou inválido"
-	tituloMapaFaltando   = "Faltou o destino de status com tarefa"
+	tituloConjuntoStatus  = "Os status precisam de ao menos um não iniciado e um fechado"
+	tituloNomeStatus      = "Nome de status repetido ou inválido"
+	tituloMapaFaltando    = "Faltou o destino de status com tarefa"
+	tituloLimiteAndamento = "Limite de andamento vai de 1 a 999"
 )
 
 // EntradaStatus é um status pedido no PUT; ID vazio = novo.
@@ -46,6 +47,8 @@ type EntradaStatus struct {
 	Nome  string `json:"nome"`
 	Cor   string `json:"cor"`
 	Grupo string `json:"grupo"`
+	// LimiteAndamento é o limite do quadro (spec 055-D, item 23); nil = sem limite.
+	LimiteAndamento *int32 `json:"limiteAndamento,omitempty"`
 }
 
 // validarConjunto confere o conjunto de status próprios; devolve o título do 422 ou vazio.
@@ -56,6 +59,9 @@ func validarConjunto(itens []EntradaStatus) string {
 		nome := strings.ToLower(strings.TrimSpace(s.Nome))
 		if nome == "" || utf8.RuneCountInString(s.Nome) > 40 || nomes[nome] {
 			return tituloNomeStatus
+		}
+		if l := s.LimiteAndamento; l != nil && (*l < 1 || *l > 999) {
+			return tituloLimiteAndamento
 		}
 		if _, ok := statusDoGrupo[s.Grupo]; !ok || !padraoCor.MatchString(s.Cor) {
 			return tituloConjuntoStatus

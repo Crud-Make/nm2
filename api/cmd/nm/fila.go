@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -19,9 +21,12 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/ligacao"
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/minutas"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/transcricao"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/producao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 )
 
@@ -37,7 +42,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	river.AddWorker(workers, webhook.NewLimpador(pool))
 	ligarAgentes(cfg, workers, pool, e, m)
 	river.AddWorker(workers, agenda.NovaConfirmadora(pool, confirmadorAgenda{pool: pool, conversas: m.conversas, templates: e.templates}))
-	ligarMinutas(workers, m)
+	ligarMinutas(cfg, workers, pool, m)
 	river.AddWorker(workers, conhecimento.NewIndexador(m.base))
 	ligarRecrutamento(workers, pool, e, m)
 	river.AddWorker(workers, ligacao.NovoOuvinte(m.ligacoes))
@@ -46,6 +51,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 		return nil, err
 	}
 	river.AddWorker(workers, processo.NewAvisador(pool))
+	river.AddWorker(workers, tarefa.NovoImportadorClickUp(pool, e.midias, e.cifra, clienteClickUp))
 	river.AddWorker(workers, producao.NovoCarregador(pool, producao.Fonte{Client: producao.ClientePlanalto()}, embedderDaPlataforma(m.chaves.Fonte())))
 	river.AddWorker(workers, calculo.NewImportador(pool, calculo.Bacen{URL: calculo.URLBacen, Client: http.DefaultClient}))
 	periodicos = append(periodicos, conversa.PresasPeriodico(), whatsapp.SincronizarPeriodico(), webhook.LimpezaPeriodica(),
@@ -67,10 +73,21 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	return fila, nil
 }
 
-// ligarMinutas registra os jobs do MinutoNM: geração, extração, revisão e a resposta do chat (spec 056-A2).
-func ligarMinutas(workers *river.Workers, m modulos) {
+// ligarMinutas registra os jobs do MinutoNM: geração, extração, transcrição, revisão e a resposta do chat (spec 056);
+// a transcrição usa a chave da OpenAI da Central (decisão 018, spec 025) dentro do teto de gasto (spec 023).
+func ligarMinutas(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool, m modulos) {
+	m.minutas.LigarLegislacao(leitorArtigos(pool))
 	river.AddWorker(workers, minutas.NewGerador(m.minutas))
 	river.AddWorker(workers, minutas.NovoExtrator(m.arquivos))
+	// Sem Client.Timeout: o prazo é por parte, pelo contexto (transcricao.PrazoChamada).
+	river.AddWorker(workers, minutas.NovoTranscrevedor(m.arquivos, transcricao.NovoOpenAI(m.chaves.Fonte().De(chaves.OpenAI), &http.Client{}), minutas.Teto{
+		Estourado: func(ctx context.Context, tenant pgtype.UUID) bool {
+			return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
+		},
+		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
+			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, centavos)
+		},
+	}))
 	river.AddWorker(workers, minutas.NewRevisor(m.minutas))
 	river.AddWorker(workers, minutas.NewRespondedor(m.minutas))
 }

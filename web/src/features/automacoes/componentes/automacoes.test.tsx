@@ -27,7 +27,7 @@ const muda = (rotulo: string | RegExp, value: string) =>
 
 async function preencherMensagem(nome: string) {
   fireEvent.click(await screen.findByRole("button", { name: "Nova regra" }));
-  muda("Nome", nome);
+  fireEvent.change(await screen.findByLabelText("Nome"), { target: { value: nome } });
   muda("Gatilho", "sem_resposta");
   muda("Quantidade", "2");
   muda("Unidade", "dias");
@@ -47,6 +47,12 @@ const execucao = (n: number, extra: Partial<Execucao> = {}): Execucao => ({
   acoes: [{ tipo: "mandar_mensagem", status: "sucesso", frase: `Mensagem ${n} enviada.` }],
   ...extra,
 });
+
+const opcoesDe = (rotulo: string) =>
+  [...screen.getByLabelText<HTMLSelectElement>(rotulo).options].map((o) => o.text);
+
+// os operadores que o motor roda em etiquetas (condicoes.go, casaEtiquetas), decisão da 055-E3
+const OPERADORES_DE_ETIQUETA = ["tem a etiqueta", "não tem a etiqueta", "contém"];
 
 describe("Regras de automação", () => {
   it("vazio convida com o exemplo", async () => {
@@ -95,7 +101,7 @@ describe("Regras de automação", () => {
     await preencherMensagem("Etiquetar anúncio");
     fireEvent.click(screen.getByRole("button", { name: "Incluir condição" }));
     muda("Campo da condição 1", "etiquetas");
-    expect(screen.getByRole("option", { name: "tem a etiqueta" })).toBeTruthy();
+    expect(opcoesDe("Operador da condição 1")).toEqual(OPERADORES_DE_ETIQUETA);
     fireEvent.click(screen.getByRole("button", { name: "Salvar regra" }));
     expect((await screen.findByText(/Condição incompleta/)).id).toBe("regra-condicao-1-erro");
     expect(chamou).toBe(false);
@@ -138,6 +144,20 @@ describe("Estados da lista", () => {
 });
 
 describe("Atividade", () => {
+  it("execução de tarefa abre o painel da tarefa", async () => {
+    const tarefaId = "7f000000-0000-4000-8000-000000000001";
+    servidor.use(
+      ...criarHandlersDeAutomacoes({
+        execucoes: [execucao(1, { alvoTipo: "tarefa", tarefaId })],
+      }),
+    );
+    montar();
+    expect((await screen.findByRole("link", { name: "Abrir tarefa" })).getAttribute("href")).toBe(
+      `/clicknm/tarefas/${tarefaId}`,
+    );
+    expect(screen.queryByRole("link", { name: "Abrir conversa" })).toBeNull();
+  });
+
   it("pagina, filtra por resultado e liga à conversa", async () => {
     const execucoes = Array.from({ length: 25 }, (_, n) =>
       execucao(

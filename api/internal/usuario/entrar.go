@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"strings"
 
@@ -76,11 +75,5 @@ func normalizarEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
 }
 
-// ipDe usa o endereço da conexão; atrás de proxy, o proxy confiável é quem precisa repassar o IP real.
-func ipDe(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
+// ipDe é o IP de quem chama, com o X-Forwarded-For do Caddy (sessao.IPDoCliente).
+func ipDe(r *http.Request) string { return sessao.IPDoCliente(r) }

@@ -166,7 +166,7 @@ func TestLegislacaoRotas_401ECargaSoDono(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code
 	}
-	for _, c := range [][2]string{{http.MethodGet, "/v1/legislacao/normas"}, {http.MethodPost, "/v1/legislacao/perguntas"}, {http.MethodPost, "/v1/plataforma/legislacao/carga"}} {
+	for _, c := range [][2]string{{http.MethodGet, "/v1/legislacao/normas"}, {http.MethodGet, "/v1/legislacao/busca?q=dano"}, {http.MethodPost, "/v1/legislacao/perguntas"}, {http.MethodPost, "/v1/plataforma/legislacao/carga"}} {
 		if got := pedir("", c[0], c[1], ""); got != http.StatusUnauthorized {
 			t.Errorf("%s %s sem sessão = %d", c[0], c[1], got)
 		}

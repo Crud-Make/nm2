@@ -14,21 +14,23 @@ import (
 )
 
 type regraJSON struct {
-	ID            string        `json:"id"`
-	Nome          string        `json:"nome"`
-	Gatilho       string        `json:"gatilho"`
-	ConfigGatilho ConfigGatilho `json:"configGatilho"`
-	Condicoes     []Condicao    `json:"condicoes"`
-	Acoes         []acao.Config `json:"acoes"`
-	Ativa         bool          `json:"ativa"`
-	AlteradaPor   string        `json:"alteradaPor,omitempty"`
-	AlteradaEm    time.Time     `json:"alteradaEm"`
+	ID            string         `json:"id"`
+	Nome          string         `json:"nome"`
+	Gatilho       string         `json:"gatilho"`
+	ConfigGatilho ConfigGatilho  `json:"configGatilho"`
+	AlvoTipo      string         `json:"alvoTipo"`
+	Escopo        Escopo         `json:"escopo"`
+	Condicoes     []ItemCondicao `json:"condicoes"`
+	Acoes         []acao.Config  `json:"acoes"`
+	Ativa         bool           `json:"ativa"`
+	AlteradaPor   string         `json:"alteradaPor,omitempty"`
+	AlteradaEm    time.Time      `json:"alteradaEm"`
 }
 
 func paraJSON(r Regra) regraJSON {
 	return regraJSON{
-		ID: r.ID.String(), Nome: r.Nome, Gatilho: r.Gatilho, ConfigGatilho: r.ConfigGatilho, Condicoes: r.Condicoes,
-		Acoes: r.Acoes, Ativa: r.Ativa, AlteradaPor: r.AlteradaPor, AlteradaEm: r.AlteradaEm,
+		ID: r.ID.String(), Nome: r.Nome, Gatilho: r.Gatilho, ConfigGatilho: r.ConfigGatilho, AlvoTipo: string(r.AlvoTipo),
+		Escopo: r.Escopo, Condicoes: r.Condicoes, Acoes: r.Acoes, Ativa: r.Ativa, AlteradaPor: r.AlteradaPor, AlteradaEm: r.AlteradaEm,
 	}
 }
 

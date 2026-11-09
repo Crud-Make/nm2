@@ -16,7 +16,7 @@ var zero = pgtype.Numeric{Int: big.NewInt(0), Valid: true}
 func novoProcesso(t *testing.T, q *db.Queries, e escritorio, sha string) db.ArquivoMinuta {
 	t.Helper()
 	a, err := q.CriarArquivo(t.Context(), db.CriarArquivoParams{TenantID: e.tenant, ContatoID: e.contato, Tipo: "processo",
-		NomeArquivo: "p.pdf", Mime: "application/pdf", Tamanho: 1, Sha256: sha, CriadoPor: e.usuario})
+		Origem: origemPDF, NomeArquivo: "p.pdf", Mime: "application/pdf", Tamanho: 1, Sha256: sha, CriadoPor: e.usuario})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestSigiloNaoCruzaTenantNemUsuario(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, err := q.CriarMinuta(ctx, db.CriarMinutaParams{
-		Esforco: "equilibrado", Tamanho: "longo", Planejamento: "instantanea", Modo: "minuta", TenantID: a.tenant, ContatoID: a.contato, Titulo: "S",
+		Esforco: "equilibrado", Tamanho: "longo", Planejamento: "instantanea", Modo: "minuta", Aderencia: "rigoroso", TenantID: a.tenant, ContatoID: a.contato, Titulo: "S",
 		DocumentoIds: []pgtype.UUID{doc.ID}, ChaveIdempotencia: uuid(20), CriadaPor: a.usuario})
 	if err != nil || !m.Sigilosa {
 		t.Fatalf("minuta com documento sigiloso não nasceu sigilosa: %v %v", m.Sigilosa, err)
@@ -58,7 +58,7 @@ func minutaFalhaComDocumento(t *testing.T, q *db.Queries, a escritorio) (db.Arqu
 	t.Helper()
 	doc := novoProcesso(t, q, a, "s")
 	m, err := q.CriarMinuta(t.Context(), db.CriarMinutaParams{
-		Esforco: "equilibrado", Tamanho: "longo", Planejamento: "instantanea", Modo: "minuta", TenantID: a.tenant, ContatoID: a.contato, Titulo: "S",
+		Esforco: "equilibrado", Tamanho: "longo", Planejamento: "instantanea", Modo: "minuta", Aderencia: "rigoroso", TenantID: a.tenant, ContatoID: a.contato, Titulo: "S",
 		DocumentoIds: []pgtype.UUID{doc.ID}, ChaveIdempotencia: uuid(21), CriadaPor: a.usuario})
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestApagarMinutaNaoCruzaTenant(t *testing.T) {
 		t.Errorf("apagar de novo deveria não achar: %v", err)
 	}
 	if _, err := q.CriarMinuta(ctx, db.CriarMinutaParams{
-		Esforco: "equilibrado", Tamanho: "longo", Planejamento: "instantanea", Modo: "minuta", TenantID: a.tenant, ContatoID: a.contato, Titulo: "S",
+		Esforco: "equilibrado", Tamanho: "longo", Planejamento: "instantanea", Modo: "minuta", Aderencia: "rigoroso", TenantID: a.tenant, ContatoID: a.contato, Titulo: "S",
 		DocumentoIds: []pgtype.UUID{doc.ID}, ChaveIdempotencia: uuid(22), CriadaPor: a.usuario}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("criou minuta com documento apagado: %v", err)
 	}

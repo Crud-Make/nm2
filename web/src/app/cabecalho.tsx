@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 
 import { Sino } from "@/features/avisos";
+import { BarraDeBusca, type ResultadoDaBusca } from "@/features/busca-global";
 import { AcoesDeDocumentoNoTopo } from "@/features/documentos";
 import { useNavigate } from "@tanstack/react-router";
 
@@ -15,6 +16,12 @@ interface Props {
 
 export function Cabecalho({ refDoBotao, menuExpandido, aoAlternarMenu }: Props) {
   const navegar = useNavigate();
+  // a feature não importa outra: o destino de cada tipo é decidido aqui (spec 056, item 4)
+  const abrirResultado = (r: ResultadoDaBusca) => {
+    if (r.tipo === "processo") void navegar({ to: "/processos" });
+    else if (r.tipo === "tarefa") void navegar({ to: "/tarefas" });
+    else void navegar({ to: "/caixa", search: { aba: "todas" } });
+  };
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b px-3 cabecalho-canal md:px-4">
       <button
@@ -28,6 +35,7 @@ export function Cabecalho({ refDoBotao, menuExpandido, aoAlternarMenu }: Props) 
       >
         <IconePainel aberto={menuExpandido} />
       </button>
+      <BarraDeBusca aoAbrir={abrirResultado} />
       <div className="ml-auto flex items-center gap-1">
         <AcoesDeDocumentoNoTopo
           aoAbrirPasta={(id) => void navegar({ to: "/controladoria/$id", params: { id } })}

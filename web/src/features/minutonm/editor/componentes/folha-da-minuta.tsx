@@ -1,12 +1,11 @@
 import { EditorContent, type Editor } from "@tiptap/react";
-import { useEffect, useState } from "react";
 
 import { Button } from "@/ui/button";
 
 import { useTimbrado, type Minuta } from "../api/minuta";
 import { hora } from "../formatacao";
 import { BarraDeFormatacao } from "./barra-de-formatacao";
-import { useSalvar } from "./use-salvar";
+import type { Salvamento } from "./use-salvar";
 
 function AvisoDeConflito({
   aoRecarregar,
@@ -46,16 +45,12 @@ function SituacaoDoSalvamento({
   return null;
 }
 
-function Edicao({ minuta, editor }: { minuta: Minuta; editor: Editor }) {
-  const [sujo, setSujo] = useState(false);
-  const s = useSalvar(minuta, editor);
-  useEffect(() => {
-    const marcar = () => setSujo(true);
-    editor.on("update", marcar);
-    return () => {
-      editor.off("update", marcar);
-    };
-  }, [editor]);
+// o .docx da minuta Molde sai do modelo, com a formatação dele, até a primeira versão salva no editor
+const mantemFormatacao = (minuta: Minuta) =>
+  minuta.aderencia === "molde" && minuta.versaoAtual === 1;
+
+function Edicao({ minuta, editor, s }: { minuta: Minuta; editor: Editor; s: Salvamento }) {
+  const { sujo } = s;
   return (
     <>
       {s.conflito && (
@@ -64,15 +59,16 @@ function Edicao({ minuta, editor }: { minuta: Minuta; editor: Editor }) {
           recarregando={s.recarregando}
         />
       )}
+      {sujo && mantemFormatacao(minuta) && (
+        <p role="note" className="border-b border-border px-4 py-2 text-sm text-atencao">
+          Salvar no editor tira a formatação do modelo do .docx.
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
         <BarraDeFormatacao editor={editor} />
         <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-live="polite">
           <SituacaoDoSalvamento sujo={sujo} salvoEm={s.salvoEm} erro={s.erro} />
-          <Button
-            className="h-8"
-            disabled={!sujo || s.salvando || s.conflito}
-            onClick={() => s.enviar(() => setSujo(false))}
-          >
+          <Button className="h-8" disabled={!sujo || s.salvando || s.conflito} onClick={s.enviar}>
             {s.salvando ? "Salvando" : "Salvar minuta"}
           </Button>
         </div>
@@ -81,7 +77,8 @@ function Edicao({ minuta, editor }: { minuta: Minuta; editor: Editor }) {
   );
 }
 
-export function FolhaDaMinuta({ minuta, editor }: { minuta: Minuta; editor: Editor }) {
+export function FolhaDaMinuta(p: { minuta: Minuta; editor: Editor; salvamento: Salvamento }) {
+  const { minuta, editor } = p;
   const descartada = minuta.estado === "descartada";
   const timbrado = useTimbrado();
   return (
@@ -91,7 +88,7 @@ export function FolhaDaMinuta({ minuta, editor }: { minuta: Minuta; editor: Edit
           Minuta descartada: aberta só para leitura.
         </p>
       ) : (
-        <Edicao minuta={minuta} editor={editor} />
+        <Edicao minuta={minuta} editor={editor} s={p.salvamento} />
       )}
       <div className="folha-para-imprimir documento-minuta mx-auto max-w-[760px] px-8 py-6">
         {typeof timbrado.data === "string" && (

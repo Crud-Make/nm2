@@ -18,8 +18,11 @@ import (
 // planoDe lê da minuta como gerar; minuta de lote é sempre Instantânea (056-A1).
 func planoDe(mi db.Minuta) (plano, error) {
 	pl := plano{
-		perfil: perfilDe(mi.Esforco), tamanho: mi.Tamanho,
+		perfil: perfilDe(mi.Esforco), tamanho: mi.Tamanho, flexivel: mi.Aderencia == AderenciaFlexivel,
 		planejada: mi.Planejamento == PlanejamentoPlanejada && !mi.LoteID.Valid,
+	}
+	if mi.PesquisaWeb {
+		pl.web = &pesquisa{}
 	}
 	if !pl.planejada || !mi.RoteiroAprovadoEm.Valid {
 		return pl, nil

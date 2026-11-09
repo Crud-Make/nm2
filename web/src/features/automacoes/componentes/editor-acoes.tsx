@@ -3,12 +3,19 @@ import { useState } from "react";
 import { Button } from "@/ui/button";
 
 import type { Acao } from "../api/automacoes";
-import { MAXIMO, novaAcao } from "../regra";
-import { ACOES, opcoesDe } from "../rotulos";
+import { acaoDo, acoesDo, type Catalogo } from "../api/catalogo";
+import { LIMITES, novaAcao, type Alvo, type Escopo } from "../regra";
 import { Escolha, ErroDoCampo } from "./campo";
 import { CamposDaAcao } from "./campos-da-acao";
+import { CamposDaAcaoDeTarefa } from "./campos-da-acao-de-tarefa";
 
-interface Props {
+interface Contexto {
+  catalogo: Catalogo;
+  alvo: Alvo;
+  escopo: Escopo;
+}
+
+interface Props extends Contexto {
   acoes: Acao[];
   erros: Record<number, string>;
   semAcao?: string;
@@ -43,7 +50,7 @@ function useAcoesEmOrdem({ acoes, aoMudar }: Pick<Props, "acoes" | "aoMudar">) {
   };
 }
 
-export function EditorDeAcoes({ acoes, erros, semAcao, aoMudar }: Props) {
+export function EditorDeAcoes({ acoes, erros, semAcao, aoMudar, ...contexto }: Props) {
   const ordem = useAcoesEmOrdem({ acoes, aoMudar });
   return (
     <fieldset className="space-y-3">
@@ -52,6 +59,7 @@ export function EditorDeAcoes({ acoes, erros, semAcao, aoMudar }: Props) {
         {acoes.map((a, i) => (
           <Linha
             key={ordem.chaves[i]}
+            {...contexto}
             indice={i}
             total={acoes.length}
             acao={a}
@@ -63,13 +71,18 @@ export function EditorDeAcoes({ acoes, erros, semAcao, aoMudar }: Props) {
         ))}
       </ol>
       <ErroDoCampo id="regra-acoes-erro">{semAcao}</ErroDoCampo>
-      {acoes.length < MAXIMO && <NovaAcao aoIncluir={ordem.incluir} />}
+      {acoes.length < LIMITES[contexto.alvo].acoes && (
+        <NovaAcao {...contexto} aoIncluir={ordem.incluir} />
+      )}
     </fieldset>
   );
 }
 
-function NovaAcao({ aoIncluir }: { aoIncluir: (tipo: Acao["tipo"]) => void }) {
-  const [tipo, setTipo] = useState<Acao["tipo"]>("mandar_mensagem");
+function NovaAcao(p: Contexto & { aoIncluir: (tipo: Acao["tipo"]) => void }) {
+  const opcoes = acoesDo(p.catalogo, p.alvo).map((a) => [a.tipo, a.rotulo] as const);
+  const [escolhido, setTipo] = useState<Acao["tipo"]>();
+  const tipo = escolhido ?? opcoes[0]?.[0];
+  if (tipo === undefined) return null;
   return (
     <div className="flex flex-wrap gap-2">
       <div className="w-52">
@@ -77,18 +90,18 @@ function NovaAcao({ aoIncluir }: { aoIncluir: (tipo: Acao["tipo"]) => void }) {
           id="regra-nova-acao"
           rotulo="Tipo da nova ação"
           valor={tipo}
-          opcoes={opcoesDe(ACOES)}
+          opcoes={opcoes}
           aoMudar={setTipo}
         />
       </div>
-      <Button variante="contorno" onClick={() => aoIncluir(tipo)}>
+      <Button variante="contorno" onClick={() => p.aoIncluir(tipo)}>
         Incluir ação
       </Button>
     </div>
   );
 }
 
-interface PropsDaLinha {
+interface PropsDaLinha extends Contexto {
   indice: number;
   total: number;
   acao: Acao;
@@ -98,17 +111,27 @@ interface PropsDaLinha {
   aoTirar: () => void;
 }
 
-function Linha({ indice: i, acao, erro, aoMudar, ...resto }: PropsDaLinha) {
+function Linha({ indice: i, acao, erro, aoMudar, catalogo, escopo, ...resto }: PropsDaLinha) {
   const n = i + 1;
+  const doCatalogo = acaoDo(catalogo, acao.tipo);
+  const invalido = erro !== undefined;
   return (
     <li className="space-y-2 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-medium">
-          <span className="text-muted-foreground tabular-nums">{n}.</span> {ACOES[acao.tipo]}
+          <span className="text-muted-foreground tabular-nums">{n}.</span>{" "}
+          {doCatalogo?.rotulo ?? acao.tipo}
         </p>
         <Ordem indice={i} {...resto} />
       </div>
-      <CamposDaAcao n={n} acao={acao} invalido={erro !== undefined} aoMudar={aoMudar} />
+      {doCatalogo?.alvo === "tarefa" ? (
+        <CamposDaAcaoDeTarefa
+          {...{ n, acao, escopo, invalido, aoMudar }}
+          campos={doCatalogo.campos}
+        />
+      ) : (
+        <CamposDaAcao {...{ n, acao, invalido, aoMudar }} />
+      )}
       <ErroDoCampo id={`regra-acao-${n}-erro`}>{erro}</ErroDoCampo>
     </li>
   );

@@ -13,7 +13,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// envioArquivo é o que cada rota de upload aceita (x-limites do contrato).
+// envioArquivo é o que cada rota de upload aceita (x-limites do contrato); aceitos nil = quem lê decide (a planilha).
 type envioArquivo struct {
 	maximo  int64
 	aceitos []string
@@ -49,7 +49,7 @@ func (a *Arquivos) receberArquivo(w http.ResponseWriter, r *http.Request, tenant
 		erroInternoArquivo(w, r, "ler arquivo recebido", err)
 		return recebido{}, false
 	}
-	if !slices.Contains(e.aceitos, rec.mime) {
+	if e.aceitos != nil && !slices.Contains(e.aceitos, rec.mime) {
 		a.disco.descartar(rec.temp)
 		recusarArquivo(w, "Tipo de arquivo não aceito", "envie "+e.rotulo)
 		return recebido{}, false

@@ -41,7 +41,7 @@ func TestPrimeiraExecucaoDuasVezes(t *testing.T) {
 	e := novoEscritorio(t, pool)
 	sem := criar(t, db.New(pool), e, db.CriarTarefaParams{})
 	for range 2 {
-		es, err := Arvore(t.Context(), pool, gestorDe(e))
+		es, err := Arvore(t.Context(), pool, gestorDe(e), false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -61,7 +61,7 @@ func TestPrimeiraExecucaoDuasVezes(t *testing.T) {
 func TestTarefaCriadaPela045CaiNaEntrada(t *testing.T) {
 	pool := testebanco.Pool(t)
 	e := novoEscritorio(t, pool)
-	es, err := Arvore(t.Context(), pool, gestorDe(e))
+	es, err := Arvore(t.Context(), pool, gestorDe(e), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestEspacoPrivadoE404ParaNaoMembro(t *testing.T) {
 	var lid pgtype.UUID
 	_ = lid.Scan(lista.ID)
 	fora := atendenteNovo(t, pool, e)
-	es, err := Arvore(t.Context(), pool, fora)
+	es, err := Arvore(t.Context(), pool, fora, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestOrdemEPosicao(t *testing.T) {
 	if _, err := EditarEspaco(t.Context(), pool, g, ids[0], corpoEspaco{Posicao: &Posicao{DepoisDeID: ptr(ids[1].String())}}); err != nil {
 		t.Fatal(err)
 	}
-	es, err := montarArvore(t.Context(), db.New(pool), g, pgtype.UUID{})
+	es, err := montarArvore(t.Context(), db.New(pool), g, pgtype.UUID{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestOrdemEPosicao(t *testing.T) {
 func TestHierarquiaIsolaTenant(t *testing.T) {
 	pool := testebanco.Pool(t)
 	a, b := novoEscritorio(t, pool), novoEscritorio(t, pool)
-	esB, err := Arvore(t.Context(), pool, gestorDe(b))
+	esB, err := Arvore(t.Context(), pool, gestorDe(b), false)
 	if err != nil {
 		t.Fatal(err)
 	}

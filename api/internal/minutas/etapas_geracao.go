@@ -37,6 +37,12 @@ const instrucoesEstrutura = `Você monta o esqueleto de uma peça jurídica bras
 em cada seção. Com modelo de peça, siga a estrutura dele; sem modelo, a estrutura usual da peça pedida. Não redija a peça.
 ` + regraMarcadores
 
+// instrucoesEstruturaFlexivel: na aderência Flexível a estrutura sai do caso e do pedido; o modelo dá só o estilo.
+const instrucoesEstruturaFlexivel = `Você monta o esqueleto de uma peça jurídica brasileira: seções, pedidos e fecho, com uma linha dizendo o que vai
+em cada seção. Monte a estrutura a partir do caso e do pedido; o modelo de peça do escritório é só referência de estilo
+(tom, vocabulário, forma), não de estrutura. Não redija a peça.
+` + regraMarcadores
+
 // instrucoesMinuta é a regra da redação (item 6: citação nunca inventada).
 const instrucoesMinuta = `Você redige minutas de peças jurídicas brasileiras para um advogado revisar antes de assinar.
 Regras:
@@ -59,7 +65,9 @@ type plano struct {
 	perfil    perfil
 	tamanho   string
 	planejada bool
+	flexivel  bool          // aderência Flexível: o modelo é só referência de estilo (spec 056, item 13)
 	aprovado  []ItemRoteiro // roteiro aprovado: a geração pula fatos e estrutura e só redige
+	web       *pesquisa     // pesquisa web pedida (spec 056, item 19): só a redação usa
 }
 
 // pedido monta a chamada com o modelo e o esforço do perfil.
@@ -109,38 +117,54 @@ func (m *Modulo) planejar(ctx context.Context, tenant, minutaID pgtype.UUID, c c
 	var e strings.Builder
 	secao(&e, "Pedido e caso", c.caso)
 	secao(&e, "Fatos extraídos", fatos)
-	secao(&e, "Modelo de peça do escritório", c.estrutura)
-	estrutura, err := m.etapa(ctx, tenant, minutaID, EtapaEstrutura, uso, pl.pedido(instrucoesEstrutura, "", maxTokensRoteiro, e.String()))
+	instrucoes, titulo := instrucoesEstrutura, "Modelo de peça do escritório"
+	if pl.flexivel {
+		instrucoes, titulo = instrucoesEstruturaFlexivel, "Modelo de peça do escritório (só referência de estilo)"
+	}
+	secao(&e, titulo, c.estrutura)
+	estrutura, err := m.etapa(ctx, tenant, minutaID, EtapaEstrutura, uso, pl.pedido(instrucoes, "", maxTokensRoteiro, e.String()))
 	return fatos, estrutura, err
 }
 
 // redigir escreve a minuta com a regra de extensão do tamanho (item 8) e o teto do esforço.
 func (m *Modulo) redigir(ctx context.Context, tenant, minutaID pgtype.UUID, c contextoGeracao, pl plano, uso *ia.Uso, texto string) (string, error) {
-	p := pl.pedido(instrucoesMinuta+"\n"+instrucaoTamanho(pl.tamanho), orientacoes(c.insumos), pl.perfil.maxRedacao, texto)
-	return m.etapa(ctx, tenant, minutaID, EtapaRedacao, uso, p)
+	var b strings.Builder
+	b.WriteString(texto)
+	secao(&b, regraLegislacao, c.legislacao)
+	p := pl.pedido(instrucoesMinuta+"\n"+instrucaoTamanho(pl.tamanho), orientacoes(c.insumos), pl.perfil.maxRedacao, b.String())
+	return m.etapaWeb(ctx, tenant, minutaID, uso, p, pl.web)
 }
 
 // etapa grava a etapa e chama o modelo fora de transação (o ia.Anthropic põe o prazo de 120 s); a falha da IA vira
 // motivoFalha com a etapa.
 func (m *Modulo) etapa(ctx context.Context, tenant, minutaID pgtype.UUID, etapa string, uso *ia.Uso, p ia.Pedido) (string, error) {
+	r, err := m.etapaResposta(ctx, tenant, minutaID, etapa, uso, p)
+	return r.Texto, err
+}
+
+// etapaResposta é a etapa devolvendo a resposta inteira (as citações da pesquisa web).
+func (m *Modulo) etapaResposta(ctx context.Context, tenant, minutaID pgtype.UUID, etapa string, uso *ia.Uso, p ia.Pedido) (ia.Resposta, error) {
 	n, err := db.New(m.pool).MarcarEtapa(ctx, db.MarcarEtapaParams{
 		Etapa: pgtype.Text{String: etapa, Valid: true}, TenantID: tenant, ID: minutaID,
 	})
 	if err != nil {
-		return "", fmt.Errorf("marcar etapa %s: %w", etapa, err)
+		return ia.Resposta{}, fmt.Errorf("marcar etapa %s: %w", etapa, err)
 	}
 	if n == 0 {
-		return "", errParou
+		return ia.Resposta{}, errParou
 	}
 	r, err := m.modelo.Conversar(ctx, p)
 	*uso = somar(*uso, r.Uso)
 	if motivo, ok := motivoIA(err); ok {
-		return "", motivoFalha(fmt.Sprintf("%s (etapa: %s)", motivo, rotuloEtapa[etapa]))
+		return ia.Resposta{}, motivoFalha(fmt.Sprintf("%s (etapa: %s)", motivo, rotuloEtapa[etapa]))
 	}
 	if err != nil {
-		return "", fmt.Errorf("chamar modelo na etapa %s: %w", etapa, err)
+		return ia.Resposta{}, fmt.Errorf("chamar modelo na etapa %s: %w", etapa, err)
 	}
-	return r.Texto, nil
+	if motivo, ok := respostaIncompleta(r); ok {
+		return ia.Resposta{}, motivoFalha(fmt.Sprintf("%s (etapa: %s)", motivo, rotuloEtapa[etapa]))
+	}
+	return r, nil
 }
 
 func usuario(texto string) []ia.Mensagem {
@@ -167,6 +191,6 @@ func somar(a, b ia.Uso) ia.Uso {
 	}
 	return ia.Uso{
 		Modelo: b.Modelo, Entrada: a.Entrada + b.Entrada, Saida: a.Saida + b.Saida, CacheLida: a.CacheLida + b.CacheLida,
-		CacheEscrita: a.CacheEscrita + b.CacheEscrita, CustoCentavos: a.CustoCentavos + b.CustoCentavos,
+		CacheEscrita: a.CacheEscrita + b.CacheEscrita, BuscasWeb: a.BuscasWeb + b.BuscasWeb, CustoCentavos: a.CustoCentavos + b.CustoCentavos,
 	}
 }

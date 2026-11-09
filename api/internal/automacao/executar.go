@@ -112,15 +112,32 @@ func (m *Modulo) executar(ctx context.Context, tenantID, id pgtype.UUID, agora t
 		ate := m.proximaAbertura(agora)
 		return ate.Sub(agora), m.salvar(ctx, tenantID, id, completar(p.feitas, p.regra.Acoes, statusAguardando, ""), ate)
 	}
+	c, ok, err := m.contextoDe(ctx, tenantID, id, p)
+	if err != nil || !ok {
+		return 0, err
+	}
+	return 0, m.rodar(ctx, c, p)
+}
+
+// contextoDe monta de onde as ações vêm; ok false: a conversa (ou a tarefa) sumiu e a execução já ficou gravada como
+// pulada.
+func (m *Modulo) contextoDe(ctx context.Context, tenantID, id pgtype.UUID, p pendente) (acao.Contexto, bool, error) {
+	c := acao.Contexto{
+		TenantID: tenantID, RegraID: p.regra.ID, ExecucaoID: id, RegraNome: p.regra.Nome,
+		AlvoTipo: gatilho.Alvo(p.exec.AlvoTipo), TarefaID: p.exec.TarefaID, Fonte: p.exec.Fonte,
+	}
+	if c.AlvoTipo == gatilho.AlvoTarefa {
+		return m.contextoDaTarefa(ctx, c, p)
+	}
 	conv, err := conversa.VerConversa(ctx, m.pool, tenantID, p.exec.ConversaID)
 	if errors.Is(err, conversa.ErrNaoEncontrada) {
-		return 0, m.salvar(ctx, tenantID, id, completar(p.feitas, p.regra.Acoes, acao.Pulada, motivoConversaSumiu), time.Time{})
+		return c, false, m.salvar(ctx, tenantID, id, completar(p.feitas, p.regra.Acoes, acao.Pulada, motivoConversaSumiu), time.Time{})
 	}
 	if err != nil {
-		return 0, fmt.Errorf("conversa da execução: %w", err)
+		return c, false, fmt.Errorf("conversa da execução: %w", err)
 	}
-	c := acao.Contexto{TenantID: tenantID, RegraID: p.regra.ID, ExecucaoID: id, ConversaID: conv.ID, ContatoID: conv.ContatoID, RegraNome: p.regra.Nome}
-	return 0, m.rodar(ctx, c, p)
+	c.ConversaID, c.ContatoID = conv.ID, conv.ContatoID
+	return c, true, nil
 }
 
 func (m *Modulo) rodar(ctx context.Context, c acao.Contexto, p pendente) error {
@@ -132,7 +149,7 @@ func (m *Modulo) rodar(ctx context.Context, c acao.Contexto, p pendente) error {
 			// O progresso fica gravado: a próxima tentativa não repete o que já saiu (item 12).
 			return errors.Join(fmt.Errorf("ação %s: %w", a.Tipo, err), m.salvarProgresso(ctx, c.TenantID, c.ExecucaoID, feitas))
 		}
-		feitas = append(feitas, AcaoExecutada{Tipo: a.Tipo, Status: r.Status, Motivo: r.Motivo})
+		feitas = append(feitas, AcaoExecutada{Tipo: a.Tipo, Status: r.Status, Motivo: r.Motivo, EscolhidoID: r.Escolhido})
 	}
 	return m.salvar(ctx, c.TenantID, c.ExecucaoID, feitas, time.Time{})
 }

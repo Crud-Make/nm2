@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Crud-Make/nm2/api/internal/automacao/gatilho"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 )
@@ -16,6 +17,9 @@ import (
 // Executar roda uma ação; erro devolvido é falha de infraestrutura (o motor tenta de novo).
 // Cada ação usa a própria transação curta; a chamada à Meta acontece fora de qualquer transação.
 func (e *Executor) Executar(ctx context.Context, c Contexto, a Config) (Resultado, error) {
+	if motivo := motivoDoAlvo(c, a.Tipo); motivo != "" {
+		return Resultado{Status: Pulada, Motivo: motivo}, nil
+	}
 	var r Resultado
 	var err error
 	switch a.Tipo {
@@ -29,6 +33,10 @@ func (e *Executor) Executar(ctx context.Context, c Contexto, a Config) (Resultad
 		r, err = e.emTransacao(ctx, func(tx pgx.Tx) (Resultado, error) { return passarHumano(ctx, tx, c, a.Motivo) })
 	case AvisarSistema:
 		r, err = e.emTransacao(ctx, func(tx pgx.Tx) (Resultado, error) { return avisarSistema(ctx, tx, c, a) })
+	case MudarStatus, DefinirResponsavel, DefinirPrioridade, Comentar, MoverLista, PorTag, TirarTag, MandarParaSprintAtual:
+		return e.executarNaTarefa(ctx, c, a)
+	case Triar:
+		return e.triar(ctx, c, a)
 	default:
 		return Resultado{Status: Falhou, Motivo: MotivoTipoDesconhecido}, nil
 	}
@@ -92,9 +100,7 @@ func passarHumano(ctx context.Context, tx pgx.Tx, c Contexto, motivo string) (Re
 
 // avisarSistema entrega ao destino da regra só ids públicos (spec 017, item 8); a execução identifica o fato.
 func avisarSistema(ctx context.Context, tx pgx.Tx, c Contexto, a Config) (Resultado, error) {
-	f := webhook.Fato{Chave: c.ExecucaoID.String(), Dados: map[string]any{
-		"regraId": c.RegraID.String(), "regraNome": c.RegraNome, "conversaId": c.ConversaID.String(),
-	}}
+	f := webhook.Fato{Chave: c.ExecucaoID.String(), Dados: dadosDoAviso(c)}
 	err := webhook.EmitirParaDestino(ctx, tx, c.TenantID, a.DestinoID, webhook.AutomacaoAcionada, f)
 	switch {
 	case errors.Is(err, webhook.ErrNaoEncontrado):
@@ -105,4 +111,15 @@ func avisarSistema(ctx context.Context, tx pgx.Tx, c Contexto, a Config) (Result
 		return Resultado{}, err
 	}
 	return Resultado{Status: Sucesso}, nil
+}
+
+// dadosDoAviso leva o id do alvo: conversaId na regra de conversa (o corpo de antes da spec 055), tarefaId na de tarefa.
+func dadosDoAviso(c Contexto) map[string]any {
+	dados := map[string]any{"regraId": c.RegraID.String(), "regraNome": c.RegraNome}
+	if c.alvo() == gatilho.AlvoTarefa {
+		dados["tarefaId"] = c.TarefaID.String()
+		return dados
+	}
+	dados["conversaId"] = c.ConversaID.String()
+	return dados
 }

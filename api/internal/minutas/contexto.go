@@ -31,11 +31,19 @@ type contextoGeracao struct {
 	estrutura string
 	insumos   insumos
 	anon      *anonimizador
+	// legislacao são os artigos escolhidos (spec 056, item 18), fora da tarja: lei é pública.
+	legislacao string
+	// colunas da análise em lote (spec 056, item 26) e as mesmas perguntas tarjadas, como vão para a IA.
+	colunas, perguntas []string
 }
 
 // montarContexto lê ficha, resumos, modelo (ou molde do lote), documentos e insumos, e anonimiza tudo antes de sair
 // do servidor (item 7). O molde do lote já chega sem os dados do cliente dele.
 func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGeracao, error) {
+	colunas, err := m.colunasDoLote(ctx, mi)
+	if err != nil {
+		return contextoGeracao{}, err
+	}
 	nome, hist, err := m.lerCliente(ctx, mi)
 	if err != nil {
 		return contextoGeracao{}, err
@@ -64,7 +72,13 @@ func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGera
 	if len(b.caso)+len(b.estrutura) > maxCharsContexto {
 		return contextoGeracao{}, motivoContextoGrande
 	}
-	return b.tarjar(mi.Sigilosa, nome)
+	c, err := b.tarjar(mi.Sigilosa, nome)
+	if err != nil {
+		return c, err
+	}
+	c.colunas, c.perguntas = colunas, perguntasTarjadas(c.anon, colunas)
+	c.legislacao, err = m.legislacaoDa(ctx, mi)
+	return c, err
 }
 
 // lerCliente devolve o nome do cliente e o histórico: os resumos das conversas e, na minuta que veio de um chat ou de
@@ -177,10 +191,11 @@ func (m *Modulo) lerModelo(ctx context.Context, mi db.Minuta) (db.AcharModeloRow
 	return mod, nil
 }
 
-// textosDocumentos só segue com todos os escolhidos prontos: não gera com contexto faltando.
+// textosDocumentos só segue com todos os escolhidos prontos, os do processo e os da Biblioteca: não gera com
+// contexto faltando.
 func (m *Modulo) textosDocumentos(ctx context.Context, mi db.Minuta) ([]db.ListarTextosDocumentosRow, error) {
 	if len(mi.DocumentoIds) == 0 {
-		return nil, nil
+		return m.textosBiblioteca(ctx, mi)
 	}
 	docs, err := db.New(m.pool).ListarTextosDocumentos(ctx, db.ListarTextosDocumentosParams{
 		TenantID: mi.TenantID, ContatoID: mi.ContatoID, Ids: mi.DocumentoIds,
@@ -197,7 +212,8 @@ func (m *Modulo) textosDocumentos(ctx context.Context, mi db.Minuta) ([]db.Lista
 			return nil, m.motivoDocumento(ctx, mi, id)
 		}
 	}
-	return docs, nil
+	bib, err := m.textosBiblioteca(ctx, mi)
+	return append(docs, bib...), err
 }
 
 // motivoDocumento diz qual arquivo barrou a geração e por quê.

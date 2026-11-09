@@ -2,6 +2,7 @@
 package tarefa
 
 import (
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -79,6 +80,23 @@ type Tarefa struct {
 	ContatoID      string       `json:"contatoId,omitempty"`
 	LinkReuniao    string       `json:"linkReuniao,omitempty"`
 	TestemunhaID   string       `json:"testemunhaId,omitempty"`
+	ListaID        string       `json:"listaId,omitempty"`
+	StatusID       string       `json:"statusId,omitempty"`
+	// Spec 055-B: os campos do ClickNM.
+	TarefaPaiID   string             `json:"tarefaPaiId,omitempty"`
+	TipoID        string             `json:"tipoId,omitempty"`
+	DescricaoRica json.RawMessage    `json:"descricaoRica,omitempty"`
+	Responsaveis  []Responsavel      `json:"responsaveis"`
+	Observadores  []Responsavel      `json:"observadores"`
+	Tags          []TagTarefa        `json:"tags"`
+	PrazoComHora  bool               `json:"prazoComHora"`
+	EstimativaMin *int32             `json:"estimativaMin,omitempty"`
+	Pontos        *int32             `json:"pontos,omitempty"`
+	Recorrencia   json.RawMessage    `json:"recorrencia,omitempty"`
+	ArquivadaEm   *time.Time         `json:"arquivadaEm,omitempty"`
+	Subtarefas    ContagemSubtarefas `json:"subtarefas"`
+	Checklist     ContagemChecklist  `json:"checklist"`
+	Avisos        []string           `json:"avisos,omitempty"`
 }
 
 // tarefaDe monta o schema da linha; o fatal vem do banco (cenário 3).
@@ -92,6 +110,11 @@ func tarefaDe(l db.BuscarTarefaRow) Tarefa {
 		CriadaEm: l.CriadaEm.Time, AtualizadaEm: l.AtualizadaEm.Time,
 		Tipo: l.Tipo, Inicio: instante(l.Inicio), DuracaoMin: minutos(l.DuracaoMin), ContatoID: idOuVazio(l.ContatoID),
 		LinkReuniao: l.LinkReuniao.String, TestemunhaID: idOuVazio(l.TestemunhaID),
+		ListaID: idOuVazio(l.ListaID), StatusID: idOuVazio(l.StatusID), TarefaPaiID: idOuVazio(l.TarefaPaiID),
+		TipoID: idOuVazio(l.TipoID), DescricaoRica: l.DescricaoRica, PrazoComHora: l.PrazoComHora,
+		EstimativaMin: minutos(l.EstimativaMin), Pontos: minutos(l.Pontos), Recorrencia: l.Recorrencia,
+		ArquivadaEm:  instante(l.ArquivadaEm),
+		Responsaveis: []Responsavel{}, Observadores: []Responsavel{}, Tags: []TagTarefa{},
 	}
 }
 

@@ -1,12 +1,5 @@
-import type { Acao, Automacao, Condicao, Gatilho, Resultado } from "./api/automacoes";
-
-export const GATILHOS: Record<Gatilho, string> = {
-  "lead.recebido": "Lead novo",
-  "mensagem.recebida": "Mensagem recebida",
-  "reuniao.marcada": "Reunião marcada",
-  "reuniao.desmarcada": "Reunião desmarcada",
-  sem_resposta: "Sem resposta",
-};
+import type { Acao, Automacao, Condicao, Resultado } from "./api/automacoes";
+import type { Escopo } from "./regra";
 
 export const DIRECOES = {
   do_cliente: "do cliente",
@@ -14,25 +7,65 @@ export const DIRECOES = {
   qualquer: "de qualquer lado",
 } as const;
 
-export const CAMPOS: Record<Condicao["campo"], string> = {
-  canal: "Canal",
-  origem: "Origem",
-  etiquetas: "Etiquetas",
-  texto_mensagem: "Texto da mensagem",
-};
-
 export const OPERADORES: Record<Condicao["operador"], string> = {
   e: "é",
   nao_e: "não é",
   contem: "contém",
+  vazio: "está vazio",
+  vencido: "está vencido",
+  proximos_dias: "vence nos próximos dias",
 };
 
-export const ACOES: Record<Acao["tipo"], string> = {
-  mandar_mensagem: "Mandar mensagem",
-  por_etiqueta: "Pôr etiqueta",
-  deixar_nota: "Deixar nota",
-  passar_humano: "Passar para humano",
-  avisar_sistema: "Avisar outro sistema",
+// nas listas (etiquetas, responsáveis, tags), "é" é ter o item
+const OPERADORES_DE_LISTA: Partial<Record<Condicao["operador"], string>> = {
+  e: "inclui",
+  nao_e: "não inclui",
+};
+
+export function rotuloDoOperador(campo: Condicao["campo"], op: Condicao["operador"]): string {
+  if (campo === "etiquetas" && op === "e") return "tem a etiqueta";
+  if (campo === "etiquetas" && op === "nao_e") return "não tem a etiqueta";
+  if (campo === "responsavel" || campo === "tag") return OPERADORES_DE_LISTA[op] ?? OPERADORES[op];
+  return OPERADORES[op];
+}
+
+export const APLICA_A: Record<NonNullable<Escopo["aplicaA"]>, string> = {
+  tarefas: "Tarefas",
+  subtarefas: "Subtarefas",
+  ambas: "Tarefas e subtarefas",
+};
+
+// as listas fechadas do contrato (PrioridadeTarefa, GrupoStatus, TipoEvento)
+export const PRIORIDADES: Record<NonNullable<Acao["prioridade"]>, string> = {
+  urgente: "Urgente",
+  alta: "Alta",
+  media: "Média",
+  baixa: "Baixa",
+};
+
+export const GRUPOS = {
+  nao_iniciado: "Não iniciado",
+  ativo: "Ativo",
+  fechado: "Fechado",
+} as const;
+
+export const TIPOS = {
+  tarefa: "Tarefa",
+  ligacao: "Ligação",
+  reuniao: "Reunião",
+  compromisso: "Compromisso",
+  audiencia: "Audiência",
+} as const;
+
+export const CRITERIOS: Record<NonNullable<Acao["criterio"]>, string> = {
+  menos_carga: "Quem tem menos tarefas abertas",
+  rodizio: "Rodízio",
+};
+
+export const MODOS: Record<NonNullable<Acao["modo"]>, string> = {
+  adicionar: "Adicionar",
+  remover: "Remover",
+  substituir: "Substituir todos",
 };
 
 export const RESULTADOS: Record<Resultado, string> = {
@@ -55,12 +88,15 @@ export function prazo(horas: number): string {
   return horas === 1 ? "1 hora" : `${horas} horas`;
 }
 
-export function descreverGatilho(r: Pick<Automacao, "gatilho" | "configGatilho">): string {
+export function descreverGatilho(
+  r: Pick<Automacao, "gatilho" | "configGatilho">,
+  rotulo: string,
+): string {
   const c = r.configGatilho;
   if (r.gatilho === "sem_resposta" && c.horas !== undefined) {
     return `Sem resposta ${DIRECOES[c.direcao ?? "qualquer"]} há ${prazo(c.horas)}`;
   }
-  return GATILHOS[r.gatilho];
+  return rotulo;
 }
 
 const formato = new Intl.DateTimeFormat("pt-BR", {

@@ -19,16 +19,19 @@ var envioRevisao = envioArquivo{maximo: 20 << 20, aceitos: []string{mimeDOCX, mi
 // PedirRevisao grava a peça, a revisão e os jobs (extração e revisão) numa transação; a mesma chave devolve a que existe.
 func (m *Modulo) PedirRevisao(ctx context.Context, quem Quem, rec recebido, chave pgtype.UUID) (Revisao, error) {
 	var rev db.CriarRevisaoRow
+	var arq db.ArquivoMinuta
+	var fixado bool
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		arq, err := q.CriarPecaRevisao(ctx, db.CriarPecaRevisaoParams{
+		var err error
+		arq, err = q.CriarPecaRevisao(ctx, db.CriarPecaRevisaoParams{
 			TenantID: quem.TenantID, NomeArquivo: rec.nome, Mime: rec.mime, Tamanho: rec.temp.tamanho,
 			Sha256: rec.temp.soma, CriadoPor: quem.UsuarioID,
 		})
 		if err != nil {
 			return fmt.Errorf("gravar peça: %w", err)
 		}
-		if err := m.arquivos.fixarEEnfileirar(ctx, tx, m.fila, arq, rec.temp); err != nil {
+		if fixado, err = m.arquivos.fixarEEnfileirar(ctx, tx, m.fila, arq, rec.temp); err != nil {
 			return err
 		}
 		rev, err = q.CriarRevisao(ctx, db.CriarRevisaoParams{
@@ -42,6 +45,7 @@ func (m *Modulo) PedirRevisao(ctx context.Context, quem Quem, rec recebido, chav
 		}
 		return m.agendarRevisao(ctx, tx, quem, rev.ID)
 	})
+	m.arquivos.desfazerFixado(ctx, fixado, arq, err)
 	m.arquivos.disco.descartar(rec.temp) // depois do fixar já não existe; no repetido ou na falha, sobra e sai aqui
 	if err != nil {
 		return Revisao{}, err

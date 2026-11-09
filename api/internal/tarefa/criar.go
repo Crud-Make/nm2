@@ -30,11 +30,12 @@ type Nova struct {
 	Prazo                        pgtype.Timestamptz
 	Vinculos
 	Evento
+	NovaClickNM
 }
 
 // Criar confere responsável e vínculos nos módulos donos e grava; a mesma chave devolve a já criada (cenários 1 e 6).
 func Criar(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, n Nova) (Tarefa, error) {
-	if err := d.conferirResponsavel(ctx, quem.TenantID, n.ResponsavelID); err != nil {
+	if err := d.conferirPessoas(ctx, quem.TenantID, []pgtype.UUID{n.ResponsavelID}, n.ResponsavelIDs, n.ObservadorIDs); err != nil {
 		return Tarefa{}, err
 	}
 	if err := n.conferir(ctx, b, quem.TenantID); err != nil {
@@ -49,7 +50,7 @@ func Criar(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade,
 	var id pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		var err error
-		id, _, err = gravar(ctx, tx, p)
+		id, err = criarNova(ctx, tx, d, quem, p, n.NovaClickNM)
 		return err
 	})
 	if err != nil {
@@ -69,6 +70,7 @@ type corpoCriar struct {
 	MovimentacaoID *string `json:"movimentacaoId"`
 	TestemunhaID   *string `json:"testemunhaId"`
 	corpoEvento
+	corpoCriarClickNM
 }
 
 // nova devolve a tarefa conferida ou o status e o título do erro (400 formato, 422 regra).
@@ -93,8 +95,31 @@ func (c corpoCriar) nova() (Nova, int, string) {
 	}
 	var st int
 	var titulo string
-	n.Evento, st, titulo = c.evento()
+	if n.Evento, st, titulo = c.evento(); titulo != "" {
+		return n, st, titulo
+	}
+	n, st, titulo = n.comClickNM(c.corpoCriarClickNM, c.ResponsavelID != nil)
+	n.prioridadeEscolhida = c.Prioridade != nil
 	return n, st, titulo
+}
+
+// comClickNM junta os campos da 055-B: responsavelIds e responsavelId juntos é 400; o primeiro vira o responsável.
+func (n Nova) comClickNM(c corpoCriarClickNM, temResponsavel bool) (Nova, int, string) {
+	var st int
+	var titulo string
+	if n.NovaClickNM, st, titulo = c.clicknm(); titulo != "" {
+		return n, st, titulo
+	}
+	if n.ResponsavelIDs != nil {
+		if temResponsavel {
+			return n, http.StatusBadRequest, "Mande responsavelIds ou responsavelId, não os dois"
+		}
+		n.ResponsavelID = primeiroDe(n.ResponsavelIDs)
+	}
+	if titulo := conferirDatasETipo(n.Inicio, n.Prazo, n.Tipo, n.TipoID); titulo != "" {
+		return n, http.StatusUnprocessableEntity, titulo
+	}
+	return n, 0, ""
 }
 
 func descricaoInvalida(s string) string {

@@ -1,0 +1,23 @@
+# ClickUp API v2 — guias (base https://developer.clickup.com/)
+docs/authentication autenticacao.md
+docs/rate-limits limite-de-taxa.md
+docs/common_errors erros-comuns.md
+docs/tasks tarefas-guia.md
+docs/customfields campos-guia.md
+docs/comments comentarios-guia.md
+docs/task-comments-pagination comentarios-paginacao.md
+docs/attachments anexos-guia.md
+docs/custom-task-types tipos-de-tarefa-guia.md
+# Referência (cada página traz o OpenAPI do endpoint, com os objetos Task e Custom Field)
+reference/getauthorizedteams workspaces.md
+reference/getspaces espacos.md
+reference/getfolders pastas.md
+reference/getlists listas.md
+reference/getfolderlesslists listas-sem-pasta.md
+reference/getaccessiblecustomfields campos.md
+reference/gettasks tarefas.md
+reference/gettask tarefa.md
+reference/gettaskcomments comentarios.md
+reference/getthreadedcomments respostas.md
+reference/getspacetags tags.md
+reference/getcustomitems tipos-de-tarefa.md

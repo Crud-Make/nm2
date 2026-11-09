@@ -45,7 +45,7 @@ func violacao(t *testing.T, tx pgx.Tx, f func(q *db.Queries) error) string {
 func minutaModo(t *testing.T, q *db.Queries, e escritorio, modo string, origem pgtype.UUID) db.CriarMinutaRow {
 	t.Helper()
 	m, err := q.CriarMinuta(t.Context(), db.CriarMinutaParams{
-		Esforco: "rapido", Tamanho: "curto", Planejamento: "instantanea", Modo: modo, OrigemID: origem,
+		Esforco: "rapido", Tamanho: "curto", Planejamento: "instantanea", Modo: modo, Aderencia: "rigoroso", OrigemID: origem,
 		TenantID: e.tenant, ContatoID: e.contato, Titulo: "Conversa", Instrucao: "oi", DocumentoIds: []pgtype.UUID{},
 		ChaveIdempotencia: novaChave(), CriadaPor: e.usuario,
 	})
