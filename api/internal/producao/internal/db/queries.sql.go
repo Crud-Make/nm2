@@ -109,35 +109,107 @@ func (q *Queries) ArtigosEscolhidos(ctx context.Context, arg ArtigosEscolhidosPa
 	return items, nil
 }
 
+const artigosSemEmbedding = `-- name: ArtigosSemEmbedding :many
+SELECT id, texto FROM artigos_legislacao
+WHERE norma_id = $1 AND (embedding IS NULL OR modelo_embedding IS DISTINCT FROM $2::text)
+ORDER BY ordem
+`
+
+type ArtigosSemEmbeddingParams struct {
+	NormaID         pgtype.UUID
+	ModeloEmbedding string
+}
+
+type ArtigosSemEmbeddingRow struct {
+	ID    pgtype.UUID
+	Texto string
+}
+
+// Os que ainda não têm embedding do modelo atual: texto novo ou carga feita sem chave (spec 054, itens 1 e 7).
+func (q *Queries) ArtigosSemEmbedding(ctx context.Context, arg ArtigosSemEmbeddingParams) ([]ArtigosSemEmbeddingRow, error) {
+	rows, err := q.db.Query(ctx, artigosSemEmbedding, arg.NormaID, arg.ModeloEmbedding)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ArtigosSemEmbeddingRow
+	for rows.Next() {
+		var i ArtigosSemEmbeddingRow
+		if err := rows.Scan(&i.ID, &i.Texto); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const buscarArtigos = `-- name: BuscarArtigos :many
 WITH q AS (
-    SELECT to_tsquery('portuguese', replace(plainto_tsquery('portuguese', $3::text)::text, ' & ', ' | ')) AS consulta
+    SELECT to_tsquery('portuguese', replace(plainto_tsquery('portuguese', $2::text)::text, ' & ', ' | ')) AS consulta,
+           $3::text AS norma, $4::text::vector AS vetor
+),
+lex AS (
+    SELECT a.id, row_number() OVER (ORDER BY ts_rank_cd(a.busca, q.consulta, 2 | 32) DESC, n.ordem, a.ordem) AS pos
+    FROM artigos_legislacao a
+    JOIN normas_legislacao n ON n.id = a.norma_id, q
+    WHERE a.busca @@ q.consulta AND (q.norma IS NULL OR n.apelido = q.norma)
+    ORDER BY pos
+    LIMIT 50
+),
+perto AS (
+    SELECT a.id, a.embedding <=> q.vetor AS distancia
+    FROM artigos_legislacao a
+    JOIN normas_legislacao n ON n.id = a.norma_id, q
+    WHERE q.vetor IS NOT NULL AND a.modelo_embedding = $5::text
+      AND (q.norma IS NULL OR n.apelido = q.norma)
+    ORDER BY a.embedding <=> q.vetor
+    LIMIT 50
+),
+vet AS (
+    SELECT id, row_number() OVER (ORDER BY distancia) AS pos FROM perto WHERE 1 - distancia >= $6::float8
 )
-SELECT a.numero, a.texto, n.apelido AS norma
-FROM artigos_legislacao a
-JOIN normas_legislacao n ON n.id = a.norma_id, q
-WHERE a.busca @@ q.consulta
-  AND ($1::text IS NULL OR n.apelido = $1)
-ORDER BY ts_rank_cd(a.busca, q.consulta, 2 | 32) DESC, n.ordem, a.ordem
-LIMIT $2::int
+SELECT a.numero, a.texto, n.apelido AS norma, n.id AS norma_id, n.url_fonte,
+       (coalesce(1.0 / (60 + lex.pos), 0) + coalesce(1.0 / (60 + vet.pos), 0))::float8 AS nota
+FROM lex
+FULL JOIN vet ON vet.id = lex.id
+JOIN artigos_legislacao a ON a.id = coalesce(lex.id, vet.id)
+JOIN normas_legislacao n ON n.id = a.norma_id
+ORDER BY nota DESC, n.ordem, a.ordem
+LIMIT $1::int
 `
 
 type BuscarArtigosParams struct {
-	Norma    pgtype.Text
-	Limite   int32
-	Pergunta string
+	Limite          int32
+	Pergunta        string
+	Norma           pgtype.Text
+	Embedding       pgtype.Text
+	ModeloEmbedding string
+	Limiar          float64
 }
 
 type BuscarArtigosRow struct {
-	Numero string
-	Texto  string
-	Norma  string
+	Numero   string
+	Texto    string
+	Norma    string
+	NormaID  pgtype.UUID
+	UrlFonte string
+	Nota     float64
 }
 
-// Até @limite artigos por texto em português (item 14): os radicais da pergunta em OU, os mais relevantes primeiro.
-// Sem palavra que sobre depois das vazias, a consulta é vazia e não devolve nada.
+// Busca híbrida (spec 054, item 3): até 50 por palavra (tsvector, item 14 da 034) e até 50 por sentido (vetor do
+// mesmo modelo, nota mínima do limiar), combinados por RRF (k = 60). Embedding nulo (sem chave): só a palavra (item 7).
 func (q *Queries) BuscarArtigos(ctx context.Context, arg BuscarArtigosParams) ([]BuscarArtigosRow, error) {
-	rows, err := q.db.Query(ctx, buscarArtigos, arg.Norma, arg.Limite, arg.Pergunta)
+	rows, err := q.db.Query(ctx, buscarArtigos,
+		arg.Limite,
+		arg.Pergunta,
+		arg.Norma,
+		arg.Embedding,
+		arg.ModeloEmbedding,
+		arg.Limiar,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +217,14 @@ func (q *Queries) BuscarArtigos(ctx context.Context, arg BuscarArtigosParams) ([
 	var items []BuscarArtigosRow
 	for rows.Next() {
 		var i BuscarArtigosRow
-		if err := rows.Scan(&i.Numero, &i.Texto, &i.Norma); err != nil {
+		if err := rows.Scan(
+			&i.Numero,
+			&i.Texto,
+			&i.Norma,
+			&i.NormaID,
+			&i.UrlFonte,
+			&i.Nota,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -530,26 +609,49 @@ func (q *Queries) GerarDocumento(ctx context.Context, arg GerarDocumentoParams) 
 }
 
 const gravarArtigo = `-- name: GravarArtigo :exec
-INSERT INTO artigos_legislacao (norma_id, numero, ordem, texto)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (norma_id, numero, ordem) DO UPDATE SET texto = EXCLUDED.texto
+INSERT INTO artigos_legislacao (norma_id, numero, ordem, texto, hash_texto)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (norma_id, numero, ordem) DO UPDATE SET
+    texto            = EXCLUDED.texto,
+    hash_texto       = EXCLUDED.hash_texto,
+    embedding        = CASE WHEN artigos_legislacao.hash_texto = EXCLUDED.hash_texto THEN artigos_legislacao.embedding END,
+    modelo_embedding = CASE WHEN artigos_legislacao.hash_texto = EXCLUDED.hash_texto THEN artigos_legislacao.modelo_embedding END
 `
 
 type GravarArtigoParams struct {
-	NormaID pgtype.UUID
-	Numero  string
-	Ordem   int32
-	Texto   string
+	NormaID   pgtype.UUID
+	Numero    string
+	Ordem     int32
+	Texto     string
+	HashTexto pgtype.Text
 }
 
-// Repetir a carga não duplica (item 18): o mesmo artigo na mesma posição só troca o texto.
+// Repetir a carga não duplica (item 18): o mesmo artigo na mesma posição só troca o texto. Texto com o mesmo hash
+// guarda o embedding; texto novo o zera para a carga gerar de novo (spec 054, item 1).
 func (q *Queries) GravarArtigo(ctx context.Context, arg GravarArtigoParams) error {
 	_, err := q.db.Exec(ctx, gravarArtigo,
 		arg.NormaID,
 		arg.Numero,
 		arg.Ordem,
 		arg.Texto,
+		arg.HashTexto,
 	)
+	return err
+}
+
+const gravarEmbeddingArtigo = `-- name: GravarEmbeddingArtigo :exec
+UPDATE artigos_legislacao SET embedding = $1::text::vector, modelo_embedding = $2::text
+WHERE id = $3
+`
+
+type GravarEmbeddingArtigoParams struct {
+	Embedding       string
+	ModeloEmbedding string
+	ID              pgtype.UUID
+}
+
+func (q *Queries) GravarEmbeddingArtigo(ctx context.Context, arg GravarEmbeddingArtigoParams) error {
+	_, err := q.db.Exec(ctx, gravarEmbeddingArtigo, arg.Embedding, arg.ModeloEmbedding, arg.ID)
 	return err
 }
 
@@ -724,9 +826,10 @@ func (q *Queries) ListarModelos(ctx context.Context, arg ListarModelosParams) ([
 
 const listarNormas = `-- name: ListarNormas :many
 
-SELECT id, apelido, nome_oficial, area, artigos_count, carregada_em
-FROM normas_legislacao
-ORDER BY ordem, apelido
+SELECT n.id, n.apelido, n.nome_oficial, n.area, n.artigos_count, n.carregada_em, n.erro_carga,
+       (SELECT count(*) FROM artigos_legislacao a WHERE a.norma_id = n.id AND a.embedding IS NOT NULL)::int AS com_embedding
+FROM normas_legislacao n
+ORDER BY n.ordem, n.apelido
 `
 
 type ListarNormasRow struct {
@@ -736,6 +839,8 @@ type ListarNormasRow struct {
 	Area         pgtype.Text
 	ArtigosCount int32
 	CarregadaEm  pgtype.Timestamptz
+	ErroCarga    pgtype.Text
+	ComEmbedding int32
 }
 
 // Legislação (spec 034-B): da plataforma, sem tenant_id (lei é pública; exceção declarada na 0113). Nada de cliente.
@@ -755,6 +860,8 @@ func (q *Queries) ListarNormas(ctx context.Context) ([]ListarNormasRow, error) {
 			&i.Area,
 			&i.ArtigosCount,
 			&i.CarregadaEm,
+			&i.ErroCarga,
+			&i.ComEmbedding,
 		); err != nil {
 			return nil, err
 		}
@@ -766,9 +873,25 @@ func (q *Queries) ListarNormas(ctx context.Context) ([]ListarNormasRow, error) {
 	return items, nil
 }
 
+const marcarErroCarga = `-- name: MarcarErroCarga :exec
+UPDATE normas_legislacao SET erro_carga = $1::text, tentou_em = now() WHERE id = $2
+`
+
+type MarcarErroCargaParams struct {
+	Erro string
+	ID   pgtype.UUID
+}
+
+// A carga que falha guarda o motivo e mantém os artigos anteriores (spec 054, itens 2 e 7).
+func (q *Queries) MarcarErroCarga(ctx context.Context, arg MarcarErroCargaParams) error {
+	_, err := q.db.Exec(ctx, marcarErroCarga, arg.Erro, arg.ID)
+	return err
+}
+
 const marcarNormaCarregada = `-- name: MarcarNormaCarregada :exec
 UPDATE normas_legislacao
-SET artigos_count = (SELECT count(*) FROM artigos_legislacao WHERE norma_id = $1), carregada_em = now()
+SET artigos_count = (SELECT count(*) FROM artigos_legislacao WHERE norma_id = $1), carregada_em = now(),
+    tentou_em = now(), erro_carga = NULL
 WHERE id = $1
 `
 

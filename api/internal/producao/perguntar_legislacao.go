@@ -3,7 +3,6 @@ package producao
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -12,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
-	"github.com/Crud-Make/nm2/api/internal/producao/internal/db"
 )
 
 // Limites da Fundamentação (spec 034, itens 13 a 17).
@@ -59,11 +57,18 @@ type Fundamentador struct {
 	banco  Banco
 	modelo ia.Modelo
 	teto   Teto
+	emb    Embedder
 }
 
 // NovoFundamentador monta o caso de uso; o modelo usa a chave da plataforma (spec 025).
 func NovoFundamentador(b Banco, modelo ia.Modelo, teto Teto) *Fundamentador {
 	return &Fundamentador{banco: b, modelo: modelo, teto: teto}
+}
+
+// Embedando liga a busca por sentido (spec 054, item 8); sem ele a Fundamentação busca só por palavra.
+func (f *Fundamentador) Embedando(emb Embedder) *Fundamentador {
+	f.emb = emb
+	return f
 }
 
 // ArtigoEncontrado é o schema ArtigoLegislacao do contrato.
@@ -90,11 +95,9 @@ func (f *Fundamentador) Perguntar(ctx context.Context, tenant pgtype.UUID, pergu
 	case n > maxPergunta:
 		return RespostaLegislacao{}, ErrPerguntaLonga
 	}
-	linhas, err := db.New(f.banco).BuscarArtigos(ctx, db.BuscarArtigosParams{
-		Pergunta: pergunta, Norma: textoOuNulo(strings.TrimSpace(norma)), Limite: maxArtigos,
-	})
+	linhas, err := buscarArtigos(ctx, f.banco, f.emb, pergunta, norma, maxArtigos)
 	if err != nil {
-		return RespostaLegislacao{}, fmt.Errorf("buscar artigos: %w", err)
+		return RespostaLegislacao{}, err
 	}
 	res := RespostaLegislacao{Artigos: make([]ArtigoEncontrado, 0, len(linhas))}
 	for _, l := range linhas {

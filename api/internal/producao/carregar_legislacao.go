@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
 	"github.com/Crud-Make/nm2/api/internal/producao/internal/db"
 )
 
@@ -56,9 +57,9 @@ type Artigo struct {
 	Texto  string
 }
 
-// CarregarLegislacao baixa, separa e grava cada norma; uma norma que falha não para as outras.
-// Com todas=false, só a norma ainda não carregada (carregada_em nulo) vai à fonte.
-func CarregarLegislacao(ctx context.Context, pool *pgxpool.Pool, f Fonte, todas bool) error {
+// CarregarLegislacao baixa, separa, grava e embeda cada norma; uma norma que falha não para as outras.
+// Com todas=false, só a norma ainda não carregada (carregada_em nulo) vai à fonte; as outras só completam o embedding.
+func CarregarLegislacao(ctx context.Context, pool *pgxpool.Pool, f Fonte, emb Embedder, todas bool) error {
 	q := db.New(pool)
 	normas, err := q.NormasParaCarregar(ctx)
 	if err != nil {
@@ -76,19 +77,37 @@ func CarregarLegislacao(ctx context.Context, pool *pgxpool.Pool, f Fonte, todas 
 	}
 	var falhas []error
 	for _, n := range normas {
-		if carregadas[n.ID] {
-			continue
-		}
-		pagina, err := f.baixar(ctx, n.UrlFonte)
-		if err == nil {
-			err = GravarNorma(ctx, pool, n.ID, FatiarArtigos(LimparHTML(pagina)))
-		}
-		if err != nil {
+		if err := carregarNorma(ctx, pool, f, emb, n, !carregadas[n.ID]); err != nil {
 			slog.WarnContext(ctx, "producao: carregar norma", "norma", n.Apelido, "erro", err)
 			falhas = append(falhas, fmt.Errorf("norma %s: %w", n.Apelido, err))
 		}
 	}
 	return errors.Join(falhas...)
+}
+
+// carregarNorma baixa (se baixar) e embeda; a falha fica na norma para o painel e os artigos anteriores ficam (spec 054,
+// itens 2 e 7). Sem chave de embedding não é falha do job: os artigos ficam só com a busca por palavra.
+func carregarNorma(ctx context.Context, pool *pgxpool.Pool, f Fonte, emb Embedder, n db.NormasParaCarregarRow, baixar bool) error {
+	if baixar {
+		pagina, err := f.baixar(ctx, n.UrlFonte)
+		if err == nil {
+			err = GravarNorma(ctx, pool, n.ID, FatiarArtigos(LimparHTML(pagina)))
+		}
+		if err != nil {
+			registrarErroCarga(ctx, pool, n.ID, motivoDaFalha(err))
+			return err
+		}
+	}
+	err := EmbedarNorma(ctx, pool, emb, n.ID)
+	switch {
+	case errors.Is(err, embedding.ErrSemChave):
+		registrarErroCarga(ctx, pool, n.ID, AvisoSemChaveEmbedding)
+		return nil
+	case err != nil:
+		registrarErroCarga(ctx, pool, n.ID, motivoDaFalha(err))
+		return err
+	}
+	return nil
 }
 
 // GravarNorma grava os artigos de uma norma numa transação; carregada_em só no fim (spec 034, "Corridas").
@@ -99,7 +118,7 @@ func GravarNorma(ctx context.Context, pool *pgxpool.Pool, id pgtype.UUID, artigo
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		for _, a := range artigos {
-			if err := q.GravarArtigo(ctx, db.GravarArtigoParams{NormaID: id, Numero: a.Numero, Ordem: a.Ordem, Texto: a.Texto}); err != nil {
+			if err := q.GravarArtigo(ctx, db.GravarArtigoParams{NormaID: id, Numero: a.Numero, Ordem: a.Ordem, Texto: a.Texto, HashTexto: hashTexto(a.Texto)}); err != nil {
 				return fmt.Errorf("gravar artigo: %w", err)
 			}
 		}

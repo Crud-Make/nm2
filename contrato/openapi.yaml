@@ -2569,7 +2569,7 @@ components:
         conteudo: { type: string, maxLength: 200000 }
     NormaLegislacao:
       type: object
-      required: [id, apelido, nomeOficial, artigos]
+      required: [id, apelido, nomeOficial, artigos, trechosComEmbedding]
       properties:
         id: { type: string, format: uuid }
         apelido: { type: string }
@@ -2577,6 +2577,8 @@ components:
         area: { type: string }
         artigos: { type: integer, description: "artigos gravados na última carga" }
         carregadaEm: { type: string, format: date-time, description: "ausente: ainda não carregada" }
+        trechosComEmbedding: { type: integer, description: "artigos com embedding, para a busca por sentido (spec 054)" }
+        erroCarga: { type: string, description: "motivo da última carga que falhou ou ficou sem embedding; ausente: sem erro (spec 054, itens 2 e 7)" }
     RespostaLegislacao:
       type: object
       required: [encontrouArtigos, artigos]

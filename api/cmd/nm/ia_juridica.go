@@ -44,6 +44,6 @@ func init() {
 func rotasDaProducao(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], usuarios *usuario.Modulo, m modulos) []rota.Rota {
 	v := usuarios.Validador()
 	r := producao.Rotas(v, pool, usuarios.Nomes)
-	r = append(r, producao.RotasLegislacao(v, pool, montarFundamentador(cfg, pool, m.modelo), producao.FilaDoRiver(fila))...)
+	r = append(r, producao.RotasLegislacao(v, pool, montarFundamentador(cfg, pool, m.modelo).Embedando(embedderDaPlataforma(m.chaves.Fonte())), producao.FilaDoRiver(fila))...)
 	return append(r, montarIAJuridica(cfg, pool, m).Rotas(v)...)
 }
