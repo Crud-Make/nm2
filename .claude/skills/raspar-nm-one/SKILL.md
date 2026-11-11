@@ -31,7 +31,7 @@ existe no NM 2.0 segue pela `trazer-do-nm-one`.
      a regra de negócio, casos de borda, validações, prompts e textos ao cliente, com `arquivo:linha`; e o que é
      só mock ou rascunho lá;
    - `consultor-meta`, só se o módulo tocar no WhatsApp ou no Instagram.
-5. **Enquanto rodam**, cruzar com o NM 2.0: `docs/specs/`, `api/migrations/` e `contrato/openapi.yaml`. Tabela ou
+5. **Enquanto rodam**, cruzar com o NM 2.0: `docs/specs/`, `back/banco/migrations/` e `contrato/openapi.yaml`. Tabela ou
    regra que o NM 2.0 já tem (ex.: processos na 026, leads e caixa) vira referência, não se refaz.
 6. **Escrever a spec** `docs/specs/NNN-<modulo>.md` pelo `_modelo.md`, status `rascunho`, com tudo que o passo 3 da
    `trazer-do-nm-one` pede ("Definição do dono" com as palavras do Thiago, `A DEFINIR`, cenários de falha de

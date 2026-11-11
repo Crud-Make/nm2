@@ -10,7 +10,7 @@
 |---|---|---|
 | Provedor | OpenAI, chave da plataforma em env (`OPENAI_API_KEY`), incluída na assinatura como a 010 | Chave por escritório (BYOK) e vários provedores, como no nm-connect (`lib/ai/embeddings/chave.ts`) |
 | Modelo | `text-embedding-3-small`, `vector(1536)`; o modelo é gravado em cada versão da base e a busca só compara vetores do mesmo modelo | Gemini e Voyage (Thiago, 25/10) |
-| Onde mora | Um pacote em `api/internal/plataforma/`, atrás de interface pequena, como o provedor de IA | Chamada espalhada pelos módulos |
+| Onde mora | Um pacote em `back/internal/plataforma/`, atrás de interface pequena, como o provedor de IA | Chamada espalhada pelos módulos |
 | Índice | HNSW `vector_cosine_ops` | Busca linear do nm-connect |
 | Custo | Tokens gravados por indexação | Custo invisível |
 

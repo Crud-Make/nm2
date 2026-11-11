@@ -31,7 +31,7 @@
 ## Problema
 
 Hoje o agente não lê processo (as ferramentas `ler_movimentacoes` existem no contrato, mas o turno só tem 5 ferramentas,
-`api/internal/agente/ferramentas.go`): "como está meu processo?" vira passagem ao advogado, e é a pergunta mais comum do
+`back/internal/agente/ferramentas.go`): "como está meu processo?" vira passagem ao advogado, e é a pergunta mais comum do
 cliente de advocacia (no NM ONE o motivo "andamento" era uma das 5 classes da recepção, `ai-sales-agent/index.ts:1566-1583`,
 e a leitura semanal contava "perguntaram do processo e aguardam", `bi-leitura-semanal/index.ts:102`). Na tela, a spec 004
 só mostra a aba "Movimentações"; não há ficha do processo, cadastro manual, prazo nem alerta de parado.
@@ -44,7 +44,7 @@ O que lá não existia vem marcado **(novo)**.
 **A. Processos e linha do tempo (equipe)**
 
 1. **Cadastro manual.** **Dado** um usuário na tela Processos, **quando** cadastra com número CNJ (com ou sem
-   pontuação, 20 dígitos, dígito verificador conferido, `api/internal/processo/cnj.go`), cliente, área, parte contrária e
+   pontuação, 20 dígitos, dígito verificador conferido, `back/internal/processo/cnj.go`), cliente, área, parte contrária e
    situação (ativo, suspenso, arquivado), **então** o processo nasce; número repetido no escritório abre o existente
    (`supabase/migrations/20260726_processos_module.sql:26-48`).
 2. **Tribunal pelo número.** O tribunal sai dos campos J e TR do CNJ; se não encaixar, fica vazio, nunca um palpite

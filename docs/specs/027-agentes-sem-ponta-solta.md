@@ -14,9 +14,9 @@
 ## Problema
 
 Evidência em `docs/produto/estudos/melhorar-agentes.md` (itens 1-5, 7-10). Em resumo: as regras da plataforma mandam o
-agente usar "só instruções, conversa, resumo e notas" (`api/internal/agente/instrucoes/plataforma.md:8-9`) e não citam o
-material; Leitor e Aviso ao cliente abandonam movimentação sem ninguém saber (`api/internal/agente/leitor.go:56-75`,
-`aviso_cliente.go:51-54,107`); dois avisos abrem "Sem permissão" (`api/internal/aviso/destino.go:23-58`).
+agente usar "só instruções, conversa, resumo e notas" (`back/internal/agente/instrucoes/plataforma.md:8-9`) e não citam o
+material; Leitor e Aviso ao cliente abandonam movimentação sem ninguém saber (`back/internal/agente/leitor.go:56-75`,
+`aviso_cliente.go:51-54,107`); dois avisos abrem "Sem permissão" (`back/internal/aviso/destino.go:23-58`).
 
 ## Comportamento esperado
 
@@ -61,7 +61,7 @@ por `tenant_id` e data; idempotente porque o job do Leitor e o do Aviso já são
 
 ## API
 
-Nenhuma rota nova nem mudada. Tipo de aviso novo, se preciso, entra na lista fechada de `api/internal/aviso/aviso.go` com
+Nenhuma rota nova nem mudada. Tipo de aviso novo, se preciso, entra na lista fechada de `back/internal/aviso/aviso.go` com
 destino em `destino.go` (o cenário 6 pode reaproveitar `ligar_processo`).
 
 ## Riscos

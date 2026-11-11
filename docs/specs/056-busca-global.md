@@ -40,18 +40,18 @@ Cenários de falha: pergunta com menos de 2 caracteres → 422 sem chamar a IA; 
 
 ## Dados
 
-Sem tabela nova. Leitura só, sempre por `tenant_id`, de `contatos`, `processos`, `mensagens` (+ `conversas`) e `tarefas`, numa consulta própria do módulo `busca` (o `api/sqlc.yaml` é do núcleo, decisão 020).
+Sem tabela nova. Leitura só, sempre por `tenant_id`, de `contatos`, `processos`, `mensagens` (+ `conversas`) e `tarefas`, numa consulta própria do módulo `busca` (o `back/banco/sqlc.yaml` é do núcleo, decisão 020).
 
 ## API
 
-`GET /v1/busca?q=` e `POST /v1/busca/ia` em `contrato/openapi.yaml`, registradas em `api/cmd/nm/rotas_busca.go`.
+`GET /v1/busca?q=` e `POST /v1/busca/ia` em `contrato/openapi.yaml`, registradas em `back/cmd/nm/rotas_busca.go`.
 
 ## Agente integrado
 
 - **Tipo:** Embedded AI Agent — a IA embutida na barra que a pessoa aciona.
 - **Ferramentas (`x-agente`):** nenhuma nova. As duas rotas são `x-agente: nao`.
 - **O que o agente não pode fazer:** o agente do atendimento fala com um cliente e não pode ler conversas de outros clientes; por isso não ganha a busca global.
-- **Teste que prova:** `api/internal/busca/busca_test.go` (termos, teto, sem chave, citação inventada descartada).
+- **Teste que prova:** `back/internal/busca/busca_test.go` (termos, teto, sem chave, citação inventada descartada).
 
 ## Riscos
 

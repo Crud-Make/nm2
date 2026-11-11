@@ -73,7 +73,7 @@ ou um prazo vencendo, ninguém junta as pontas: a equipe precisa abrir a pasta, 
 
 ## Dados
 
-Módulo dono: `orquestrador` (novo, `api/internal/orquestrador`).
+Módulo dono: `orquestrador` (novo, `back/internal/orquestrador`).
 
 - `propostas`: `tenant_id`, `id`, `regra` (CHECK na lista), `fato_id` (audiência ou prazo), `cliente_id`,
   `conversa_id`, `ferramenta`, `motivo` (texto montado pela regra, sem CPF), `status` (`aberta`, `aprovada`,

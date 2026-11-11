@@ -81,10 +81,10 @@ grava passa "senha vinda de variável" 'postgres://nm:${SENHA}@db:5432/nm'
 grava passa "URL sem senha" "https://graph.facebook.com/v23.0/me"
 
 # Sem o caso que nega, uma trava-migration quebrada sairia verde: falta de origin/main é falha, não pulo.
-migracao="$(git -C "$raiz" ls-tree --name-only origin/main api/migrations/ 2>/dev/null | grep '\.sql$' | head -1 || true)"
+migracao="$(git -C "$raiz" ls-tree --name-only origin/main back/banco/migrations/ 2>/dev/null | grep '\.sql$' | head -1 || true)"
 [ -n "$migracao" ] || { echo "FALHA sem origin/main com migration: rode git fetch origin main (no CI, fetch-depth: 0)"; exit 1; }
 confere nega "editar $migracao (já na main)" trava-migration.sh "$(jq -nc --arg f "$raiz/$migracao" '{tool_input:{file_path:$f}}')"
-confere passa "criar migration nova" trava-migration.sh "$(jq -nc --arg f "$raiz/api/migrations/99999999999999_nova.sql" '{tool_input:{file_path:$f}}')"
+confere passa "criar migration nova" trava-migration.sh "$(jq -nc --arg f "$raiz/back/banco/migrations/99999999999999_nova.sql" '{tool_input:{file_path:$f}}')"
 
 # Trava do núcleo (decisão 020): roda no repositório descartável, com um commit por branch.
 nucleo() { # <esperado nega|passa> <branch> <arquivo>
@@ -98,12 +98,12 @@ nucleo() { # <esperado nega|passa> <branch> <arquivo>
   (cd "$repo" && bash "$raiz/scripts/trava-nucleo.sh" "$2" main >/dev/null 2>&1) || obtido=nega
   if [ "$obtido" = "$1" ]; then echo "ok    [$2] $3"; else echo "FALHA [$2] $3 (esperado $1, veio $obtido)"; falhas=$((falhas + 1)); fi
 }
-nucleo nega feat/n1 api/cmd/nm/main.go
-nucleo nega fix/n2 api/internal/plataforma/servidor/contrato_test.go
-nucleo nega feat/n3 api/sqlc.yaml
-nucleo passa feat/n4 api/cmd/nm/rotas_novo.go
-nucleo passa chore/nucleo-n5 api/cmd/nm/main.go
-nucleo nega refactor/n6 api/cmd/nm/main.go
+nucleo nega feat/n1 back/cmd/nm/main.go
+nucleo nega fix/n2 back/internal/plataforma/servidor/contrato_test.go
+nucleo nega feat/n3 back/banco/sqlc.yaml
+nucleo passa feat/n4 back/cmd/nm/rotas_novo.go
+nucleo passa chore/nucleo-n5 back/cmd/nm/main.go
+nucleo nega refactor/n6 back/cmd/nm/main.go
 
 [ "$falhas" = 0 ] || { echo "$falhas caso(s) falharam"; exit 1; }
 echo "travas: todos os casos ok"

@@ -99,7 +99,7 @@ pede outro arquivo. Repetição: cada envio é uma chamada nova (10/min por sess
 Agente integrado: **Embedded AI Agent** — a IA embutida no envio do comprovante. Ferramentas: nenhuma (`x-agente: nao`):
 quem protocola e confirma é a pessoa, e a regra do NM ONE é que a IA nunca cria nem altera processo sozinha
 (index.ts:17-19). Não pode: gravar, deduzir o cliente, inventar campo. Teste que prova:
-`api/internal/processo/ia_protocolo_test.go` (IA falsa: sem texto, sem chave, resposta inválida, blindagem) e
+`back/internal/processo/ia_protocolo_test.go` (IA falsa: sem texto, sem chave, resposta inválida, blindagem) e
 `web/src/features/processos/componentes/protocolo.test.tsx` (só grava na confirmação).
 
 ## Dados
@@ -112,7 +112,7 @@ e o gasto no teto (spec 023).
 - `POST /v1/processos/{id}/insights-ia` → `InsightsDoProcesso` (sem corpo).
 - `POST /v1/audiencias/{id}/preparo-ia` `{ modo: resumo|perguntas }` → `PreparoDaAudiencia`.
 - `POST /v1/processos/protocolo-ia` `{ texto, nomeArquivo? }` → `ProtocoloLido` (parte B).
-- 503 `IaSemResposta055` com o `motivo`. Rotas em `api/cmd/nm/rotas_ia_processo.go` (decisão 020).
+- 503 `IaSemResposta055` com o `motivo`. Rotas em `back/cmd/nm/rotas_ia_processo.go` (decisão 020).
 
 ## Agente integrado
 
@@ -120,7 +120,7 @@ e o gasto no teto (spec 023).
 - **Ferramentas (`x-agente`):** nenhuma (`x-agente: nao`): é rascunho para o advogado ler na tela; o agente de
   atendimento fala com o cliente e não deve repassar análise interna do processo.
 - **Não pode:** gravar, criar tarefa, mudar etapa, mandar mensagem, citar jurisprudência.
-- **Teste que prova:** `api/internal/processo/ia_assistente_test.go` e `api/internal/audiencia/ia_preparo_test.go`
+- **Teste que prova:** `back/internal/processo/ia_assistente_test.go` e `back/internal/audiencia/ia_preparo_test.go`
   (IA falsa: motivos, blindagem, contexto sem dado pessoal da testemunha).
 
 ## Riscos

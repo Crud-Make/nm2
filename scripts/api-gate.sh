@@ -9,7 +9,7 @@ corpo="$(cat)"
 
 # Superfície da API: código Go do backend (fora de teste) e o contrato OpenAPI.
 tocados="$(git diff --name-only "$base"...HEAD \
-  | grep -E '^(api/|contrato/)' \
+  | grep -E '^(back/|contrato/)' \
   | grep -vE '_test\.go$|/testdata/' || true)"
 [ -n "$tocados" ] || exit 0
 

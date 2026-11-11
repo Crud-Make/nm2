@@ -50,7 +50,7 @@ Normas do acervo (Q4): as 10 da 0113 mais Lei 8.213/1991, Lei 8.212/1991, Decret
 ## Agente integrado
 
 - **Tipo:** AI-Powered Feature — a IA ganha a lei como fonte e qualifica melhor; não decide sozinha nada novo.
-- **Ferramentas:** `buscar_legislacao` (leitura, nível `executar`), entra no turno ao lado de `consultar_conhecimento` (`api/internal/agente/conhecimento.go:18`).
+- **Ferramentas:** `buscar_legislacao` (leitura, nível `executar`), entra no turno ao lado de `consultar_conhecimento` (`back/internal/agente/conhecimento.go:18`).
 - **Não pode:** dar parecer do caso concreto, prometer resultado ou valor, citar norma que não veio da ferramenta, escrever no acervo.
 - **Teste que prova:** eval com 20 perguntas de cliente (aposentadoria, auxílio, BPC, rescisão, consumidor): a resposta cita só artigo devolvido pela ferramenta, sempre com a frase da consulta, e nunca opina sobre o caso; pergunta sem lei no acervo não inventa norma.
 

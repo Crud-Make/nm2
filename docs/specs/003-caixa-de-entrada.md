@@ -156,7 +156,7 @@ hub (plataforma): 1 conexão dedicada com LISTEN no canal `conversas`; sem leitu
   003 do tempo real"). Cada evento SSE é `{tipo, conversaId}`, validado com zod na tela; ao receber, a tela invalida
   a lista, os contadores e a conversa e relê pela API. Nada de texto de cliente no `NOTIFY` (limite de tamanho e dado
   pessoal) nem no stream.
-- Tipos que saem hoje: `mensagem.criada.v1`, `mensagem.atualizada.v1` (`api/internal/conversa/aviso.go`),
+- Tipos que saem hoje: `mensagem.criada.v1`, `mensagem.atualizada.v1` (`back/internal/conversa/aviso.go`),
   `mensagem.enviada.v1` (`enviar.go`), `nota.criada.v1` (`notas.go`) e `conversa.lida.v1` (`lida.go`). Tipo
   desconhecido também só relê, então tipo novo não quebra a tela.
 - Custo aceito: cada aviso vira uma leitura REST por tela aberta (lista e conversa), dentro do rate limit da
@@ -215,6 +215,6 @@ Padrão proposto pela orquestradora (skill `engenharia-de-engajamento`); o Thiag
 - p95 do commit da mensagem até o evento sair no SSE abaixo de 1 segundo.
 - Queries por requisição da lista: no máximo 3, no painel do trace.
 - Reconexões por minuto e conexões SSE abertas por instância no painel; alerta em salto depois de deploy que não baixa em 5 minutos.
-- **Pendente (25/10/2026):** a API ainda não tem OpenTelemetry (`api/go.mod`), então as três medidas do tempo real
+- **Pendente (25/10/2026):** a API ainda não tem OpenTelemetry (`back/go.mod`), então as três medidas do tempo real
   acima não existem. Impacto: o cenário 16 (até 1 segundo) só é conferido no teste, não em produção. Ação: entram
   com a decisão do OpenTelemetry na API, que vale para todas as rotas, não só para o SSE.

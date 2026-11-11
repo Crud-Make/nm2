@@ -77,7 +77,7 @@ Módulo `agente` (dono), migration nova. Padrão proposto:
 - `tetos_ia` (`tenant_id` PK, `teto_centavos numeric NOT NULL CHECK (>= 0)`): só o escritório com teto próprio tem linha.
 - Os avisos de 80% e do teto: `UPDATE consumo_ia SET avisou_80 = true WHERE ... AND NOT avisou_80 RETURNING` — só quem
   virou o flag manda o aviso (cenário 12).
-- O fechamento do Operador passa a somar o custo (hoje só vai ao log, `api/internal/agente/operador.go:106`).
+- O fechamento do Operador passa a somar o custo (hoje só vai ao log, `back/internal/agente/operador.go:106`).
 
 ## API
 

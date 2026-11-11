@@ -56,7 +56,7 @@ export function useResponderConsulta(conversaId: string) {
   });
 }
 
-// o 409 do responder tem duas causas; o title do Problema diz qual (api/internal/agente/consulta_equipe_http.go)
+// o 409 do responder tem duas causas; o title do Problema diz qual (back/internal/agente/consulta_equipe_http.go)
 export function conflitoDaResposta(erro: unknown): "respondida" | "assumida" | undefined {
   if (!ehStatus(erro, 409)) return undefined;
   const titulo = erro instanceof ErroDaApi ? (erro.titulo ?? "") : "";

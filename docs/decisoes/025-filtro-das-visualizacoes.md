@@ -9,7 +9,7 @@
 
 | Assunto | Decisão | Descartado |
 |---|---|---|
-| Montagem | `api/internal/tarefa/clicknm_consulta_sql.go` monta o WHERE, o ORDER BY e o agrupamento a partir da config já validada. A config tem uma lista fechada de campos, operadores e direções (enum do contrato), e cada campo vira um trecho de SQL escrito no código | Concatenar texto vindo do pedido; ORM ou construtor de query de terceiros |
+| Montagem | `back/internal/tarefa/clicknm_consulta_sql.go` monta o WHERE, o ORDER BY e o agrupamento a partir da config já validada. A config tem uma lista fechada de campos, operadores e direções (enum do contrato), e cada campo vira um trecho de SQL escrito no código | Concatenar texto vindo do pedido; ORM ou construtor de query de terceiros |
 | Valores | sempre como parâmetro posicional (`$n`) do pgx, nunca no texto do SQL; os ids de campo personalizado também vão como parâmetro | Interpolar valor |
 | Base fixa | o FROM e o filtro de `tenant_id`, de tarefa visível (espaço privado, 055-A1) e de não arquivada são uma consulta base fixa; a parte variável só acrescenta AND/OR dentro de um parêntese | Montar o filtro de tenant junto com a parte variável |
 | Campo personalizado | `EXISTS (SELECT 1 FROM tarefas_campos_valores v WHERE v.tenant_id = t.tenant_id AND v.tarefa_id = t.id AND v.campo_id = $n AND <op sobre v.valor>)`, com operador por tipo (jsonb), usando o índice `(tenant_id, campo_id)` | Trazer tudo e filtrar em Go |

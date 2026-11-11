@@ -10,7 +10,7 @@
 |---|---|---|
 | Provedor | OpenAI `whisper-1`, o mesmo do NM ONE (`supabase/functions/ia-parecer-ligacao/index.ts:29`) | Soniox em tempo real (fora da spec 050) |
 | Chave | A da OpenAI na Central de chaves (spec 025), a mesma do embedding (decisão 012) | Chave do próprio escritório (`index.ts:259`) |
-| Onde mora | `api/internal/plataforma/transcricao/`, atrás de `Transcrever(ctx, nome, audio)` | Chamada no módulo da ligação |
+| Onde mora | `back/internal/plataforma/transcricao/`, atrás de `Transcrever(ctx, nome, audio)` | Chamada no módulo da ligação |
 | Duração | `response_format=verbose_json` (`duration`) para o custo; antes da chamada, `ffprobe` (decisão 008) barra o áudio abaixo de 10 s | Estimar pelo tamanho do arquivo (`index.ts:129`) |
 | Custo | US$ 0,006 por minuto ([whisper-1](https://developers.openai.com/api/docs/models/whisper-1)), somado ao gasto da IA do escritório (spec 023) | Custo invisível |
 

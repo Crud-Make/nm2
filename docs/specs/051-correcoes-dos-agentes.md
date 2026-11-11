@@ -16,11 +16,11 @@
 
 ## Problema
 
-- `api/internal/agente/operador.go:96-98`: chave recusada, recusa da IA (`ia.ErrRecusado`) ou JSON inválido cancelam
+- `back/internal/agente/operador.go:96-98`: chave recusada, recusa da IA (`ia.ErrRecusado`) ou JSON inválido cancelam
   o job do Fechador (`river.JobCancel`) sem abrir aviso; e as 5 tentativas esgotadas por outro erro também não
   avisam (sem `ultimaTentativa`, ao contrário de `leitor.go:78-80` e `aviso_cliente.go:78-80`). Resultado: minuta ou
   parecer que devia fechar nunca fecha, e ninguém no escritório sabe.
-- `api/internal/agente/aviso_cliente.go:105-107`: contato bloqueado (opt-out) só loga `agente.aviso.pulado` e
+- `back/internal/agente/aviso_cliente.go:105-107`: contato bloqueado (opt-out) só loga `agente.aviso.pulado` e
   retorna; a leitura nunca é marcada como avisada, fica pendente para sempre sem aparecer em lugar nenhum.
 - `web/src/features/agente/textos-dos-atendimentos.ts:48-61`: a tabela de rótulos cobre só 4 arquivos de ferramenta;
   `consultar_equipe`/`atualizar_consulta`/`fechar_consulta` (spec 021), `trocar_de_agente` (spec 029),

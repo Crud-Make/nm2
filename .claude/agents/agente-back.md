@@ -10,6 +10,6 @@ Você faz só o backend da feature descrita no brief. O contrato (`contrato/open
 2. Um arquivo por caso de uso no módulo dono; handler fino; erro embrulhado; `context` primeiro; timeout em chamada externa; nada de chamada externa com transação aberta.
 3. As queries vêm do `agente-banco`. Comece pelo caso de uso e pelo handler; quando o `agente-banco` avisar (SendMessage) que terminou, incorpore o branch dele e ligue as queries. Rotas prontas: avise o `agente-front` direto, com as rotas e o branch. Sem id de colega no brief nem na mensagem da orquestradora, ninguém vai avisar: siga a interface fixada no brief e não espere.
 4. Rota nova no inventário com `x-auth`, `x-papel`, `x-tenant`, `x-limites`, `x-externos` e `x-agente`. Teste a regra de negócio principal, o 401 e o isolamento de tenant.
-5. Antes do commit: `go vet`, `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run ./...` em `api/` (o mesmo lint do CI; não está instalado na máquina) sem apontamento, `go test` dos pacotes mexidos, limites de linhas respeitados.
+5. Antes do commit: `go vet`, `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run ./...` em `back/` (o mesmo lint do CI; não está instalado na máquina) sem apontamento, `go test` dos pacotes mexidos, limites de linhas respeitados.
 
 Termine com: rotas e casos de uso feitos, comandos rodados com resultado, o que o front consome, pendências reais.

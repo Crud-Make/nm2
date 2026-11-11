@@ -20,7 +20,7 @@ git checkout -q --detach "$alvo"
 set -a; . "$raiz/.env"; set +a
 
 docker compose -f "$raiz/compose.yaml" up -d --wait postgres
-(cd api && go build -o "$logs/nm.novo" ./cmd/nm)
+(cd back && go build -o "$logs/nm.novo" ./cmd/nm)
 "$logs/nm.novo" migrar
 
 node="$(cat .node-version)"

@@ -1,0 +1,276 @@
+# Gera as queries de cada módulo em <módulo>/internal/db: só o dono importa (decisão 006).
+# Rodar em back/banco/: sqlc generate
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/plataforma/chaves/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/plataforma/chaves/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/whatsapp/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/whatsapp/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/contato/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/contato/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/conversa/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/conversa/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/instagram/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/instagram/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/processo/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/processo/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/usuario/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/usuario/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/midia/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/midia/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/agenda/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/agenda/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/captacao/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/captacao/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/aviso/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/aviso/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/automacao/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/automacao/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/automacao/acao/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/automacao/acao/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/agente/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/agente/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/minutas/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/minutas/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/conhecimento/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/conhecimento/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/calculo/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/calculo/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/controladoria/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/controladoria/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/producao/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/producao/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/audiencia/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/audiencia/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/tarefa/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/tarefa/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/funil/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/funil/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/marketing/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/marketing/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/chat/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/chat/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/plataforma/eventos/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/plataforma/eventos/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/orquestrador/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/orquestrador/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/bi/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/bi/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/financeiro/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/financeiro/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/recrutamento/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/recrutamento/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/painel/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/painel/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: ../internal/ligacao/queries.sql
+    gen:
+      go:
+        package: db
+        out: ../internal/ligacao/internal/db
+        sql_package: pgx/v5
+overrides:
+  go:
+    # vector vai e volta como texto '[0.1,...]' com cast no SQL: sem dependência para o tipo.
+    overrides:
+      - db_type: vector
+        go_type: string
+      - db_type: public.vector
+        go_type: string
+    rename:
+      arquivos_minutum: ArquivoMinuta
+      versoes_minutum: VersaoMinuta
+      consumo_ium: ConsumoIA
+      tetos_ium: TetoIA
+      habilidades_minutum: HabilidadeMinuta
+      lotes_minutum: LoteMinuta
+      eventos_consultum: EventoConsulta
+      modelos_producao: ModeloProducao
+      favoritos_producao: FavoritoProducao
+      documentos_producao: DocumentoProducao
+      normas_legislacao: NormaLegislacao
+      artigos_legislacao: ArtigoLegislacao
+      decisoes_orquestrador: DecisaoOrquestrador
+      tarefas_observaco: ObservacaoTarefa
+      ligaco: Ligacao

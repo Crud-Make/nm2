@@ -42,7 +42,7 @@ Hoje a chave só entra pelo `.env` da VPS, por ssh, e a API precisa reiniciar. S
 
 ## Dados
 
-Módulo dono: `api/internal/plataforma/chaves/`.
+Módulo dono: `back/internal/plataforma/chaves/`.
 - `chaves_plataforma` (`provedor` anthropic|openai PK, `cifrada` bytea, `final` text 4 caracteres, `trocada_por` e-mail,
   `trocada_em`). Sem `tenant_id`: é da plataforma, não de um escritório (exceção registrada na decisão nova).
 - Corrida: `INSERT ... ON CONFLICT (provedor) DO UPDATE`; última gravação vence.

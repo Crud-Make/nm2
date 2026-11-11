@@ -21,7 +21,7 @@ fi
 
 # Nada de dedução: código de feature só com spec aprovada pelo Thiago, ou spec de migração do NM ONE
 # (Thiago, 01/11/2026: copiar o que o NM ONE já faz não espera "aprovado"; AGENTS.md, princípio 2).
-feature="$(git diff --name-only "$base"...HEAD | grep -E '^(api/internal/|web/src/features/)' \
+feature="$(git diff --name-only "$base"...HEAD | grep -E '^(back/internal/|web/src/features/)' \
   | grep -vE '_test\.go$|\.test\.tsx?$|/internal/db/' || true)"
 if [ -n "$feature" ] && [ -z "$(secao 'Sem feature nova')" ]; then
   specs="$(grep -oE 'docs/specs/[0-9]{3}-[a-z0-9-]+\.md' <<<"$corpo" | sort -u || true)"
@@ -38,7 +38,7 @@ if [ -n "$feature" ] && [ -z "$(secao 'Sem feature nova')" ]; then
   done
 fi
 
-api="$(git diff --name-only "$base"...HEAD | grep -E '^(api/|contrato/)' | grep -vE '_test\.go$|/testdata/' || true)"
+api="$(git diff --name-only "$base"...HEAD | grep -E '^(back/|contrato/)' | grep -vE '_test\.go$|/testdata/' || true)"
 if [ -n "$api" ] && [ -z "$(secao 'Integração agêntica')" ]; then
   echo "Trava do PR: o PR mexe na API e falta a seção \"## Integração agêntica\" (decisão 007)."
   echo "Diga a ferramenta, a autonomia e o evento de cada rota nova, ou por que o agente não deve usá-la."

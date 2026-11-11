@@ -28,8 +28,8 @@ O CI valida o resultado integrado. **Nenhum agente declara sucesso só porque ge
 - **Banco:** PostgreSQL (fonte da verdade) + pgvector quando houver busca semântica. Sem Supabase/BaaS.
 - **Redis:** só o efêmero. **Infra:** Docker, GitHub Actions; `/healthz`, `/readyz`, SIGTERM gracioso, config por env.
 
-Pastas: `api/internal/<módulo>/` (Go; queries do sqlc em `<módulo>/internal/db/`, só o dono importa; rotas registradas em
-`api/cmd/nm/rotas_<modulo>.go`, nunca no `main.go`, [020](docs/decisoes/020-registro-de-rotas-por-arquivo.md)),
+Pastas: `back/internal/<módulo>/` (Go; queries do sqlc em `<módulo>/internal/db/`, só o dono importa; rotas registradas em
+`back/cmd/nm/rotas_<modulo>.go`, nunca no `main.go`, [020](docs/decisoes/020-registro-de-rotas-por-arquivo.md)),
 `web/src/features/<feature>/` (uma feature não importa outra), `contrato/` (OpenAPI), `nicho/<nome>/` por nicho.
 Nomes: domínio em pt-BR sem acento, tabela no plural em `snake_case`, JSON em `camelCase`, evento `entidade.fato.vN`,
 um arquivo por caso de uso ([004](docs/decisoes/004-padroes-de-escrita.md)).
@@ -45,9 +45,9 @@ um arquivo por caso de uso ([004](docs/decisoes/004-padroes-de-escrita.md)).
 | [`.claude/rules/qualidade.md`](.claude/rules/qualidade.md) | Verificação antes da entrega, definição de pronto (relatório e teste: skill `entregar-feature`) | sempre |
 | [`.claude/rules/seguranca.md`](.claude/rules/seguranca.md) | Segredos, autenticação, dado pessoal | sempre |
 | [`.claude/rules/travas.md`](.claude/rules/travas.md) | Fluxo de PR, hooks e CI | sempre |
-| [`.claude/rules/go.md`](.claude/rules/go.md) | Go idiomático, tamanho, erro, contexto, lint | `api/**/*.go` |
-| [`.claude/rules/banco.md`](.claude/rules/banco.md) | Tenant, migration, consistência | `api/migrations/**`, `api/**/queries.sql` |
-| [`.claude/rules/api.md`](.claude/rules/api.md) | API Quality Gate, inventário, Security Gate, webhook | `api/**`, `contrato/**` |
+| [`.claude/rules/go.md`](.claude/rules/go.md) | Go idiomático, tamanho, erro, contexto, lint | `back/**/*.go` |
+| [`.claude/rules/banco.md`](.claude/rules/banco.md) | Tenant, migration, consistência | `back/banco/migrations/**`, `back/**/queries.sql` |
+| [`.claude/rules/api.md`](.claude/rules/api.md) | API Quality Gate, inventário, Security Gate, webhook | `back/**`, `contrato/**` |
 | [`.claude/rules/front.md`](.claude/rules/front.md) | React e TypeScript | `web/**` |
 | [`.claude/rules/telas.md`](.claude/rules/telas.md) | Tela sem cara de IA: vocabulário, cores, densidade, estados, checklist | `web/**` |
 | [`docs/produto/raspagem/REGRAS-GROK.md`](docs/produto/raspagem/REGRAS-GROK.md) | Migração do NM ONE para `web/src/features/`: o que fica igual, comunicação entre pastas, fora de escopo | ao migrar o NM ONE |

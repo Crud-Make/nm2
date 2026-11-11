@@ -71,7 +71,7 @@ Todas no navegador hoje; todas **sem teste** no NM ONE. Cada uma vira caso de te
 | B11 | Feriado local informado sobrepõe o nacional | `feriados.ts:144` |
 | B12 | Prazos frequentes (8 atalhos com dias e artigo) | `prazos.ts:252-261` |
 
-O NM 2.0 já calcula prazo em `api/internal/processo/prazo_calculo.go` (spec 026, cenário 8), **só com feriado nacional**,
+O NM 2.0 já calcula prazo em `back/internal/processo/prazo_calculo.go` (spec 026, cenário 8), **só com feriado nacional**,
 sem forenses nem art. 220. As duas regras precisam virar um calendário só.
 
 ### C. Leitura de documento do INSS (`src/lib/calculos/lerDocumentoInss.ts`, edge `ia-ler-documento-inss`)
@@ -150,7 +150,7 @@ sem forenses nem art. 220. As duas regras precisam virar um calendário só.
 
 - **Sem `tenant_id`, de propósito:** é dado público do Banco Central, igual para todos os escritórios, sem dado de
   cliente; a exceção fica no comentário da migration (`rules/banco.md`). Só o job escreve.
-- **Dono:** módulo `calculo` (`api/internal/calculo/`).
+- **Dono:** módulo `calculo` (`back/internal/calculo/`).
 - **Importação (job River `importa-indices-bacen`, mensal e na subida):** API SGS do Bacen, séries 188 (INPC),
   4390 (SELIC), 196 (poupança) (`20260907000001_indices_economicos.sql:20`); salário mínimo pela série 1619.
   **A DEFINIR:** confirmar a 1619. Proposta: sim, conferida no teste contra os valores publicados.

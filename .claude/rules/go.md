@@ -1,6 +1,6 @@
 ---
 paths:
-  - "api/**/*.go"
+  - "back/**/*.go"
 ---
 
 # Go

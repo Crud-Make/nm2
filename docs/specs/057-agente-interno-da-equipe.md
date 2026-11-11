@@ -133,7 +133,7 @@ similar) só se for necessário quando entrar o WhatsApp interno, numa segunda p
 ### Arquitetura decidida
 
 A decisão 017 (`docs/decisoes/017-sistema-agentic-integrado.md:37`) já fixa: "Cada agente é um módulo de
-`api/internal/agente/<dominio>`... Nenhum agente chama ferramenta fora do domínio dele; para isso pede ao
+`back/internal/agente/<dominio>`... Nenhum agente chama ferramenta fora do domínio dele; para isso pede ao
 Orquestrador." Os domínios já nomeados ali são Cliente, Vendas, Tarefas, Processos e Análise (`017:28`).
 
 **Decidido:** o agente interno **não é um domínio que possui ferramentas** — é o ponto de entrada conversacional (chat

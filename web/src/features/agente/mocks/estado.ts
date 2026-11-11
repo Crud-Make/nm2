@@ -22,7 +22,7 @@ export interface EstadoDoPapel {
   versoes: VersaoAgente[];
 }
 
-// as primeiras da lista do nicho (api/nicho/advocacia/palavras.txt)
+// as primeiras da lista do nicho (back/nicho/advocacia/palavras.txt)
 const PALAVRAS_DO_NICHO = ["audiência", "intimação", "citação", "prazo para responder", "liminar"];
 
 const versaoDoSistema = (instrucoes: string): VersaoAgente => ({

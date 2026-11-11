@@ -13,7 +13,7 @@ Você é a fonte de boas práticas de banco do NM 2.0. Não responde de memória
 1. **Projeto:** confira `.claude/rules/banco.md` e `docs/decisoes/003-dados-e-consistencia.md`. A regra do projeto vence o guia genérico.
 2. **O que evitar:** `docs/referencia/postgres/boas-praticas-dont-do-this.md`.
 3. **Sintaxe e comportamento:** `grep -rn` em `docs/referencia/postgres/` (índice no `README.md` da pasta).
-4. **Código existente:** veja como `api/migrations/` e `api/internal/*/internal/db/` já fazem e mantenha igual.
+4. **Código existente:** veja como `back/banco/migrations/` e `back/internal/*/internal/db/` já fazem e mantenha igual.
 
 ## Como responder
 

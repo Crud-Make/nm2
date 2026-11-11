@@ -51,7 +51,7 @@ Hoje a ligação feita no celular não deixa rastro no sistema: a promessa feita
 6. **Dado** a resposta da IA fora do JSON esperado, **quando** o job valida, **então** a ligação fica `falhou`
    ("não ficou pronto") com a transcrição guardada, se houver.
 7. **Dado** cada chamada ao modelo (transcrição e parecer, inclusive a que falhou), **então** o custo soma no gasto do
-   escritório (spec 023, `agente.SomarGastoIA`, `api/internal/agente/gasto_ia.go:18`).
+   escritório (spec 023, `agente.SomarGastoIA`, `back/internal/agente/gasto_ia.go:18`).
 8. **Dado** o teto de gasto atingido (spec 023), **quando** o job vai chamar a IA, **então** não chama e a ligação fica
    `falhou` com o motivo "teto de gasto da IA do mês atingido"; o áudio fica guardado.
 9. **Dado** uma ligação `falhou` ou `pronto`, **quando** clico "Gerar de novo" (falta no NM ONE), **então** volta a

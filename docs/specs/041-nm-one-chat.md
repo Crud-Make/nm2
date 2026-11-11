@@ -36,7 +36,7 @@ Só o que já está registrado na spec 030, na 032 e na decisão 015.
 
 - **Usuários e sessão** (`usuarios`, `0030_cria_usuarios_e_sessoes.sql`): `profiles` vira `usuarios`; o
   `currentProfileId()` (`useChat.ts:47-52`) vira o usuário da sessão.
-- **Tempo real:** o SSE único (`GET /v1/eventos`, `api/internal/plataforma/temporeal/`), decisão 001. Nada de
+- **Tempo real:** o SSE único (`GET /v1/eventos`, `back/internal/plataforma/temporeal/`), decisão 001. Nada de
   WebSocket novo.
 - **Arquivo em disco e conversão de áudio:** módulo `midia` (decisão 008): disco em `<MIDIA_DIR>/<tenant>/<id>`,
   detecção do tipo real, `ffmpeg` para m4a/aac. **Mas não tem API pública:** a tabela `midias` é presa a `mensagens`
@@ -162,7 +162,7 @@ da pasta também (`ChatDaPasta.tsx:50-90`, trava só no navegador).
 
 ## Dados
 
-Módulo dono: `chat` (`api/internal/chat/`). Todas com `tenant_id` e índice começando por ele (`rules/banco.md`).
+Módulo dono: `chat` (`back/internal/chat/`). Todas com `tenant_id` e índice começando por ele (`rules/banco.md`).
 A RLS do NM ONE vira **uma regra na query:** toda leitura e escrita junta `chat_participantes` com o usuário da sessão.
 
 | Tabela NM 2.0 | De onde vem | Colunas e índices |

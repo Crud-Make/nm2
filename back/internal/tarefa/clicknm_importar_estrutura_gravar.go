@@ -1,0 +1,125 @@
+package tarefa
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/back/internal/tarefa/clickup"
+	"github.com/Crud-Make/nm2/back/internal/tarefa/internal/db"
+)
+
+// donoStatus é o nó que recebe os status do ClickUp: exatamente um dos três.
+type donoStatus struct{ espaco, pasta, lista pgtype.UUID }
+
+// gravarEspaco grava o espaço e o que ele contém; o espaço recusado leva junto as pastas e listas dele.
+func (e *execucao) gravarEspaco(ctx context.Context, tx pgx.Tx, l espacoLido) error {
+	var id pgtype.UUID
+	ok, err := e.item(ctx, tx, falhaImportacao{Tipo: tipoMapaEspaco, IDExterno: string(l.espaco.ID), Nome: l.espaco.Nome},
+		func(q *db.Queries) error {
+			ordem, err := ordemNoFimEspaco(ctx, q, e.tenant)
+			if err != nil {
+				return fmt.Errorf("ordem do espaço: %w", err)
+			}
+			r, err := q.ImportarEspaco(ctx, db.ImportarEspacoParams{
+				TenantID: e.tenant, Fonte: FonteClickUp, IDExterno: string(l.espaco.ID), Nome: l.espaco.Nome,
+				Cor: corImportada(l.espaco.Cor), Privado: l.espaco.Privado, Ordem: ordem, CriadoPor: e.criadaPor,
+				ImportacaoID: e.id,
+			})
+			if err != nil {
+				return err
+			}
+			id = r.ID
+			e.contar(tipoMapaEspaco, r.Criado)
+			if err := q.TrocarMembrosEspaco(ctx, db.TrocarMembrosEspacoParams{
+				TenantID: e.tenant, EspacoID: id, UsuarioIds: e.membrosDaEquipe(l.espaco.Membros),
+			}); err != nil {
+				return fmt.Errorf("membros do espaço: %w", err)
+			}
+			return e.gravarStatus(ctx, q, donoStatus{espaco: id}, l.espaco.Status)
+		})
+	if err != nil || !ok {
+		return err
+	}
+	if err := e.gravarTags(ctx, tx, id, l.espaco.ID, l.tags); err != nil {
+		return err
+	}
+	for _, p := range l.pastas {
+		if err := e.gravarPasta(ctx, tx, id, p); err != nil {
+			return err
+		}
+	}
+	return e.gravarListas(ctx, tx, id, pgtype.UUID{}, l.semPasta)
+}
+
+// membrosDaEquipe casa os membros do ClickUp pelo e-mail; quem não casa vai para o relatório.
+func (e *execucao) membrosDaEquipe(membros []clickup.Membro) []pgtype.UUID {
+	ids := []pgtype.UUID{}
+	for _, m := range membros {
+		if id, ok := e.equipe[strings.ToLower(strings.TrimSpace(m.Usuario.Email))]; ok {
+			ids = append(ids, id)
+			continue
+		}
+		e.relatorio.semPar(pessoaSemPar{Nome: m.Usuario.Nome, Email: m.Usuario.Email})
+	}
+	return ids
+}
+
+func (e *execucao) gravarPasta(ctx context.Context, tx pgx.Tx, espaco pgtype.UUID, p pastaLida) error {
+	var id pgtype.UUID
+	ok, err := e.item(ctx, tx, falhaImportacao{Tipo: tipoMapaPasta, IDExterno: string(p.pasta.ID), Nome: p.pasta.Nome},
+		func(q *db.Queries) error {
+			ordem, err := ordemNoFimPasta(ctx, q, e.tenant, espaco)
+			if err != nil {
+				return fmt.Errorf("ordem da pasta: %w", err)
+			}
+			r, err := q.ImportarPasta(ctx, db.ImportarPastaParams{
+				TenantID: e.tenant, Fonte: FonteClickUp, IDExterno: string(p.pasta.ID), Nome: p.pasta.Nome, Cor: corNeutra,
+				StatusProprios: p.pasta.SobrescreveStatus, EspacoID: espaco, Ordem: ordem, ImportacaoID: e.id,
+			})
+			if err != nil {
+				return err
+			}
+			id = r.ID
+			e.contar(tipoMapaPasta, r.Criado)
+			if !p.pasta.SobrescreveStatus {
+				return nil
+			}
+			return e.gravarStatus(ctx, q, donoStatus{pasta: id}, p.pasta.Status)
+		})
+	if err != nil || !ok {
+		return err
+	}
+	return e.gravarListas(ctx, tx, espaco, id, p.listas)
+}
+
+func (e *execucao) gravarListas(ctx context.Context, tx pgx.Tx, espaco, pasta pgtype.UUID, listas []clickup.Lista) error {
+	for _, l := range listas {
+		_, err := e.item(ctx, tx, falhaImportacao{Tipo: tipoMapaLista, IDExterno: string(l.ID), Nome: l.Nome},
+			func(q *db.Queries) error {
+				ordem, err := ordemNoFimLista(ctx, q, e.tenant, espaco, pasta)
+				if err != nil {
+					return fmt.Errorf("ordem da lista: %w", err)
+				}
+				r, err := q.ImportarLista(ctx, db.ImportarListaParams{
+					TenantID: e.tenant, Fonte: FonteClickUp, IDExterno: string(l.ID), Nome: l.Nome, Cor: corNeutra,
+					StatusProprios: l.SobrescreveStatus, EspacoID: espaco, PastaID: pasta, Ordem: ordem, ImportacaoID: e.id,
+				})
+				if err != nil {
+					return err
+				}
+				e.contar(tipoMapaLista, r.Criado)
+				if !l.SobrescreveStatus {
+					return nil
+				}
+				return e.gravarStatus(ctx, q, donoStatus{lista: r.ID}, l.Status)
+			})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}

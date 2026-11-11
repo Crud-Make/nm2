@@ -36,8 +36,8 @@ Só o que já está registrado na spec 030, na 032 e na decisão 015.
 
 | NM ONE | NM 2.0 | Falta |
 |---|---|---|
-| `profiles` (nome, cargo, foto) | `usuarios` (`api/migrations/0030_cria_usuarios_e_sessoes.sql`: nome, e-mail, papel `CHECK IN ('admin','atendente')`, ativo) | papel `gestor` (migration nova); foto: só iniciais |
-| `useTeamProfiles` lê todos, qualquer pessoa logada (`src/hooks/useUserRole.ts:54-66`) | `GET /v1/usuarios` (`contrato/openapi.yaml:6088`, `x-papel: atendente`, `x-agente: nao`; `api/internal/usuario/equipe.go`): ativos do escritório por nome, só id, nome e papel | `gestor` no enum de `UsuarioDaEquipe.papel` |
+| `profiles` (nome, cargo, foto) | `usuarios` (`back/banco/migrations/0030_cria_usuarios_e_sessoes.sql`: nome, e-mail, papel `CHECK IN ('admin','atendente')`, ativo) | papel `gestor` (migration nova); foto: só iniciais |
+| `useTeamProfiles` lê todos, qualquer pessoa logada (`src/hooks/useUserRole.ts:54-66`) | `GET /v1/usuarios` (`contrato/openapi.yaml:6088`, `x-papel: atendente`, `x-agente: nao`; `back/internal/usuario/equipe.go`): ativos do escritório por nome, só id, nome e papel | `gestor` no enum de `UsuarioDaEquipe.papel` |
 | `useCriarColaborador`: `signUp` no navegador + senha temporária (`useUserRole.ts:68-120`) | **nada na main:** sem tabela, rota nem código de convite (a 0030 só cria `usuarios` e `sessoes`) | convites inteiros: tabela, rotas e link único (040-B) |
 | papel `admin` decide botões (`useUserRole.ts:21-44`) | `x-papel` no servidor, `403` | nada |
 | — | consulta à equipe pelo agente (spec 021) | nada: cobre o agente, por isso `GET /v1/usuarios` segue `x-agente: nao` |
@@ -139,7 +139,7 @@ Módulo dono: **usuario** (spec 002). Nada a migrar (decisão 015).
   `UNIQUE (tenant_id, email) WHERE usado_em IS NULL`, `(tenant_id, criado_em)` para o limite por hora. Aceitar é uma
   transação: `UPDATE convites SET usado_em = now() WHERE token_hash = $1 AND usado_em IS NULL AND expira_em > now()
   RETURNING` + `INSERT usuarios`; sem linha → `410`. Token só em hash; o link nunca vai a log.
-- A leitura reusa a query `ListarEquipe` de `api/internal/usuario/queries.sql` (ativos por nome); nenhuma rota nova.
+- A leitura reusa a query `ListarEquipe` de `back/internal/usuario/queries.sql` (ativos por nome); nenhuma rota nova.
 
 ## Contrato
 

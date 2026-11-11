@@ -44,7 +44,7 @@ O Thiago só decide o que é dele: visual, escopo, texto ao cliente.
    regras e as integrações de API deram certo").** Sem os três verdes, não pede o ok do merge:
    - **Regras:** o checklist do passo 4 passou inteiro e o `revisor-brigador` não deixou achado aberto.
    - **Contrato:** cada chamada `cliente.GET/POST/PUT/DELETE` do diff existe no `contrato/openapi.yaml` com o mesmo
-     método, caminho e corpo (`grep` da rota no contrato), e tem handler no Go (`grep` do `operationId` em `api/`).
+     método, caminho e corpo (`grep` da rota no contrato), e tem handler no Go (`grep` do `operationId` em `back/`).
    - **Integração de verdade, não só MSW:** subir API e front contra Postgres real (`scripts/sobe-local.sh`, banco de
      teste da memória `banco-de-teste-fixo`, portas próprias), abrir a tela no navegador (chrome-devtools) e fazer o
      caminho de cada cenário da spec. Conferir em `list_network_requests` que cada chamada voltou 2xx (ou o erro

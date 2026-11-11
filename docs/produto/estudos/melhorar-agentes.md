@@ -17,11 +17,11 @@ implementada.
 
 ## Recomendadas (maior impacto por menor custo primeiro)
 
-1. **Fechador cancela calado.** `api/internal/agente/operador.go:96-98`: chave recusada, recusa da IA ou JSON
+1. **Fechador cancela calado.** `back/internal/agente/operador.go:96-98`: chave recusada, recusa da IA ou JSON
    inválido cancelam o job sem nenhum aviso na Central, e as 5 tentativas esgotadas por outro erro também não avisam
    (sem `ultimaTentativa`, diferente do padrão já usado em `leitor.go` e `aviso_cliente.go`). Minuta ou parecer que
    devia ser fechado nunca fecha e ninguém sabe. Alto impacto, pequena (generalizar o padrão que já existe).
-2. **Bloqueio/opt-out nunca avisa a equipe.** `api/internal/agente/aviso_cliente.go:105-107`: contato bloqueado só
+2. **Bloqueio/opt-out nunca avisa a equipe.** `back/internal/agente/aviso_cliente.go:105-107`: contato bloqueado só
    loga e sai; a leitura nunca é marcada como avisada, fica pendente para sempre sem sinal na Central nem na ficha.
    Médio impacto, pequena.
 3. **Ferramentas novas sem rótulo na aba Atendimentos.** `web/src/features/agente/textos-dos-atendimentos.ts:48-61`

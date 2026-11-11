@@ -39,7 +39,7 @@ A Produção Jurídica só existe no NM ONE, sobre Supabase com dado mock. As po
 
 ## Produção Jurídica × MinutoNM
 
-O MinutoNM (spec 019, `api/internal/minutas/`, `web/src/features/minutonm/`) já está na `main`. Função por função:
+O MinutoNM (spec 019, `back/internal/minutas/`, `web/src/features/minutonm/`) já está na `main`. Função por função:
 
 | Função da Produção Jurídica | MinutoNM já faz? | Fica como |
 |---|---|---|
@@ -137,7 +137,7 @@ Cada parte é um PR de ~400 linhas, backend antes da tela (decisão 015):
 
 ## Dados
 
-Módulo dono: **producao** (novo, `api/internal/producao/`). Nada a migrar (decisão 015). `id uuidv7()`, `tenant_id`, índice começando por `tenant_id`, `UNIQUE (tenant_id, id)` e FKs compostas como na `0060`. RLS vira `WHERE tenant_id = $sessao` em toda query, com o teste "tenant A não lê B".
+Módulo dono: **producao** (novo, `back/internal/producao/`). Nada a migrar (decisão 015). `id uuidv7()`, `tenant_id`, índice começando por `tenant_id`, `UNIQUE (tenant_id, id)` e FKs compostas como na `0060`. RLS vira `WHERE tenant_id = $sessao` em toda query, com o teste "tenant A não lê B".
 
 | Tabela NM 2.0 | Vem de (NM ONE) | Notas |
 |---|---|---|

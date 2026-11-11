@@ -59,10 +59,10 @@ for _ in $(seq 30); do docker compose -f "$raiz/compose.yaml" exec -T postgres p
 docker compose -f "$raiz/compose.yaml" exec -T postgres pg_isready -q || { echo "falhou: Postgres não ficou pronto" >&2; exit 1; }
 echo "ok Postgres"
 tunel
-(cd "$raiz/api" && go run ./cmd/nm migrar) > "$logs/migrar.log" 2>&1 || { echo "falhou: migrations" >&2; tail -20 "$logs/migrar.log" >&2; exit 1; }
+(cd "$raiz/back" && go run ./cmd/nm migrar) > "$logs/migrar.log" 2>&1 || { echo "falhou: migrations" >&2; tail -20 "$logs/migrar.log" >&2; exit 1; }
 echo "ok migrations"
 
-(cd "$raiz/api" && go build -o "$logs/nm" ./cmd/nm)
+(cd "$raiz/back" && go build -o "$logs/nm" ./cmd/nm)
 nohup "$logs/nm" servidor > "$logs/api.log" 2>&1 & echo $! > "$logs/api.pid"
 esperar API "http://localhost${ENDERECO:-:8080}/readyz" 30 "$logs/api.log"
 

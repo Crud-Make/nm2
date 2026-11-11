@@ -25,7 +25,7 @@ Hoje a escolha é tudo ou nada: ligar o agente de atendimento (ele fala sozinho 
 responde pela IA, volta ao humano). Escritório que quer testar o agente com clientes de verdade, mas sem risco de
 uma resposta errada saindo sem revisão, não tem meio-termo. `decisoes/007-integracao-agentica.md:18` já desenhou a
 autonomia `sugerir` para isso, mas ela nunca foi usada (`contrato/openapi.yaml`: só `executar` e `com-aprovacao`
-aparecem; nenhuma ocorrência de `sugerir` em `api/internal/agente/`).
+aparecem; nenhuma ocorrência de `sugerir` em `back/internal/agente/`).
 
 ## Comportamento esperado
 

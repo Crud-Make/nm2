@@ -65,7 +65,7 @@ Busca no turno do agente
 
 ## Dados
 
-Módulo dono: `api/internal/conhecimento/`. Extensão `vector` (pgvector, decisão 000).
+Módulo dono: `back/internal/conhecimento/`. Extensão `vector` (pgvector, decisão 000).
 - `fontes_conhecimento` (`tenant_id`, `id`, `nome`, `tipo` faq|documento, `status`, `hash_conteudo`, `versao_ativa_id`,
   `arquivo_id` da mídia, decisão 008); único `(tenant_id, lower(nome))` entre as ativas.
 - `versoes_conhecimento` (`tenant_id`, `fonte_id`, `numero`, `modelo_embedding`, `status` montando|pronta|falhou).

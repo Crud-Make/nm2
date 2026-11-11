@@ -182,7 +182,7 @@ aniversário e sem nascimento podem vir antes, com o bloco da 038 em `null`).
 
 ## Dados
 
-Módulo dono: `bi` (`api/internal/bi/`); lê as tabelas dos outros módulos **pela API interna do módulo dono** ou por query
+Módulo dono: `bi` (`back/internal/bi/`); lê as tabelas dos outros módulos **pela API interna do módulo dono** ou por query
 de leitura declarada (decisão 005, um módulo dono por tabela, decisão 003).
 
 | Tabela NM 2.0 | De onde vem | Colunas e índices |

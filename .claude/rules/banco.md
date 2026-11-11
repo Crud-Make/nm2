@@ -1,8 +1,8 @@
 ---
 paths:
-  - "api/migrations/**"
-  - "api/**/queries.sql"
-  - "api/sqlc.yaml"
+  - "back/banco/migrations/**"
+  - "back/**/queries.sql"
+  - "back/banco/sqlc.yaml"
 ---
 
 # Banco

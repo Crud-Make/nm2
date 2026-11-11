@@ -72,7 +72,7 @@ Regras do nm-connect como padrão proposto (relatório do `consultor-nm-connect`
 
 ## Dados
 
-Módulo dono: `aviso` (novo, `api/internal/aviso/`).
+Módulo dono: `aviso` (novo, `back/internal/aviso/`).
 
 `avisos`: `id`, `tenant_id`, `tipo` text, `gravidade` text (`informacao|atencao|critico`), `titulo`, `corpo`,
 `ref_tipo`, `ref_id` uuid (sem FK; destino), `status` (`aberto|resolvido`), `criado_em`, `resolvido_em`, `resolvido_por` (usuário, nulo se automático).

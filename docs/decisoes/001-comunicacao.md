@@ -45,7 +45,7 @@ servidor: 1 conexão dedicada faz LISTEN ◀──┘
 - **Emenda de 25/10/2026 (spec 003, parte B):** um canal só (`conversas`) com o `tenantId` no aviso, no lugar de
   um canal por tenant. Com um canal por tenant, o hub teria de fazer `LISTEN`/`UNLISTEN` a cada primeira e última
   tela de cada escritório; com um canal só, a conexão escuta uma vez. Custo: toda instância recebe o aviso de todos
-  os tenants. O isolamento é o filtro do hub por `tenantId` (`api/internal/plataforma/temporeal/hub.go`, teste do
+  os tenants. O isolamento é o filtro do hub por `tenantId` (`back/internal/plataforma/temporeal/hub.go`, teste do
   cenário 17); o aviso não leva texto de cliente, e a tela relê pela API com a sessão dela.
 - Quando a conexão do `LISTEN` cai e volta, o hub fecha os streams abertos: o navegador reconecta e relê, e o aviso
   emitido durante a queda não se perde em silêncio.

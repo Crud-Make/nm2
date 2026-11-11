@@ -1,0 +1,54 @@
+package controladoria
+
+import (
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/back/internal/controladoria/internal/db"
+	"github.com/Crud-Make/nm2/back/internal/plataforma/eventos"
+)
+
+// Banco é o pool ou a transação em que o caso de uso roda.
+type Banco = db.DBTX
+
+// Transacional é o pool ou a transação: o caso de uso que publica no barramento abre a dele.
+type Transacional interface {
+	db.DBTX
+	eventos.Iniciador
+}
+
+// Áreas e status que o contrato aceita (spec 031, cenários 8 e 9); os CHECK da 0069 batem com eles.
+var (
+	areas = map[string]bool{"civel": true, "criminal": true, "trabalhista": true, "previdenciario": true,
+		"administrativo": true, "consultoria_juridica": true}
+	status = map[string]bool{"falta_documento": true, "em_andamento": true, "pronto_para_protocolo": true,
+		"feito_protocolo": true, "concluido": true, "acompanhar": true}
+)
+
+// Responsavel é o advogado ou o estagiário da pasta.
+type Responsavel struct {
+	ID   string `json:"id"`
+	Nome string `json:"nome"`
+}
+
+// ClienteDaCarteira é a linha da carteira (schema ClienteDaCarteira do contrato).
+type ClienteDaCarteira struct {
+	ID         string       `json:"id"`
+	Nome       string       `json:"nome"`
+	CpfCnpj    string       `json:"cpfCnpj,omitempty"`
+	Area       string       `json:"area"`
+	Status     string       `json:"status"`
+	Advogado   *Responsavel `json:"advogado,omitempty"`
+	Estagiario *Responsavel `json:"estagiario,omitempty"`
+	Processos  int64        `json:"processos"`
+	Barema     Progresso    `json:"barema"`
+}
+
+// responsavel monta o responsável só quando a pasta tem um.
+func responsavel(id pgtype.UUID, nome string) *Responsavel {
+	if !id.Valid {
+		return nil
+	}
+	return &Responsavel{ID: id.String(), Nome: nome}
+}
+
+func textoOuNulo(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }

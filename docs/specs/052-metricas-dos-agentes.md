@@ -17,9 +17,9 @@
 
 ## Problema
 
-- **1ª resposta:** `api/internal/agente/atendimentos.go:118,123` grava os timestamps de entrada e de resposta por
+- **1ª resposta:** `back/internal/agente/atendimentos.go:118,123` grava os timestamps de entrada e de resposta por
   atendimento, mas nenhum resumo calcula a diferença nem agrega por período.
-- **Acerto do conhecimento:** `api/internal/conhecimento/buscar.go:60-69` grava `Acertos`/`MelhorNota` por consulta,
+- **Acerto do conhecimento:** `back/internal/conhecimento/buscar.go:60-69` grava `Acertos`/`MelhorNota` por consulta,
   mas não existe rota nem tela que agregue isso.
 - **Veto por versão:** `agente/resumo_atendimentos.go:46-50` (`VetosDoResumo`) agrega veto sem dimensão de versão;
   `comparacao-de-versoes.tsx:1-18` só compara o texto das instruções, nunca o número de vetos.

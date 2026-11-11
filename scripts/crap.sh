@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Roda o crapper no api/ com a cobertura dos testes de banco: sobe um Postgres descartável igual ao do CI, aponta o
+# Roda o crapper no back/ com a cobertura dos testes de banco: sobe um Postgres descartável igual ao do CI, aponta o
 # TEST_DATABASE_URL para ele e derruba tudo no fim. Sem o banco, os testes de banco pulam e a cobertura mente.
 # Testes que pedem pdftotext/tesseract (o CI instala) só contam se eles estiverem na máquina.
 # Uso: crap.sh [opções do crapper]      (ex.: crap.sh --changed, crap.sh --threshold 10)

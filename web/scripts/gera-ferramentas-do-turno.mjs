@@ -1,5 +1,5 @@
 // gera a lista de ferramentas do Turno a partir do registro real do backend (spec 051, cenário 5): lê
-// api/internal/agente/ferramentas_permitidas_test.go, que o próprio go test (TestFerramentasDoTurno_SoAsPermitidas)
+// back/internal/agente/ferramentas_permitidas_test.go, que o próprio go test (TestFerramentasDoTurno_SoAsPermitidas)
 // mantém igual a ferramentasConhecidas (agente/ferramentas.go:145); ferramenta nova sem rótulo passa a citar o nome
 // que falta em vez de sumir numa lista fixa em TypeScript.
 import { readFile, writeFile } from "node:fs/promises";
@@ -32,7 +32,7 @@ const corpo = nomes.map((nome) => `  "${nome}",`).join("\n");
 await writeFile(
   DESTINO,
   `// Gerado por scripts/gera-ferramentas-do-turno.mjs a partir de\n` +
-    `// api/internal/agente/ferramentas_permitidas_test.go (permitidasNoTurno). Não editar à mão: rode\n` +
+    `// back/internal/agente/ferramentas_permitidas_test.go (permitidasNoTurno). Não editar à mão: rode\n` +
     `// "pnpm gerar:ferramentas" de novo depois de mexer no registro do backend.\n` +
     `export const FERRAMENTAS_DO_TURNO = [\n${corpo}\n] as const;\n`,
 );

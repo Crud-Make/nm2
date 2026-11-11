@@ -1,0 +1,206 @@
+// Comando nm é o binário único do NM 2.0: nm servidor | nm migrar | nm conectar-outlook | nm criar-admin | nm teto-ia.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+
+	"github.com/Crud-Make/nm2/back/banco/migrations"
+	"github.com/Crud-Make/nm2/back/internal/agenda"
+	"github.com/Crud-Make/nm2/back/internal/agente"
+	"github.com/Crud-Make/nm2/back/internal/audiencia"
+	"github.com/Crud-Make/nm2/back/internal/automacao"
+	"github.com/Crud-Make/nm2/back/internal/captacao"
+	"github.com/Crud-Make/nm2/back/internal/conexao"
+	"github.com/Crud-Make/nm2/back/internal/conhecimento"
+	"github.com/Crud-Make/nm2/back/internal/contato"
+	"github.com/Crud-Make/nm2/back/internal/conversa"
+	"github.com/Crud-Make/nm2/back/internal/ligacao"
+	"github.com/Crud-Make/nm2/back/internal/minutas"
+	"github.com/Crud-Make/nm2/back/internal/plataforma/banco"
+	"github.com/Crud-Make/nm2/back/internal/plataforma/chaves"
+	"github.com/Crud-Make/nm2/back/internal/plataforma/config"
+	"github.com/Crud-Make/nm2/back/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/back/internal/plataforma/servidor"
+	"github.com/Crud-Make/nm2/back/internal/plataforma/temporeal"
+	"github.com/Crud-Make/nm2/back/internal/recrutamento"
+	"github.com/Crud-Make/nm2/back/internal/usuario"
+)
+
+// versao vem do build: -ldflags "-X main.versao=<commit>".
+var versao = "dev"
+
+const uso = "uso: nm servidor | nm migrar | nm conectar-outlook <tenant-id> | nm criar-admin -email E -nome N -escritorio X | " +
+	"nm gravar-token -canal whatsapp|instagram -tenant T -conta ID < arquivo-do-token | nm teto-ia <tenant-id> <dolares>|padrao"
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	if err := executar(os.Args[1:]); err != nil {
+		slog.Error("nm parou com erro", "erro", err)
+		os.Exit(1)
+	}
+}
+
+func executar(args []string) error {
+	if len(args) == 0 {
+		return errors.New(uso)
+	}
+	ctx, parar := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer parar()
+
+	cfg, err := config.Carregar(os.Getenv)
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(args) == 1 && args[0] == "servidor":
+		return servir(ctx, cfg)
+	case len(args) == 1 && args[0] == "migrar":
+		return migrations.Aplicar(ctx, cfg.DatabaseURL)
+	case len(args) == 2 && args[0] == "conectar-outlook":
+		return conectarOutlook(ctx, cfg, args[1])
+	case args[0] == "criar-admin":
+		return criarAdmin(ctx, cfg, args[1:])
+	case args[0] == "gravar-token":
+		return gravarToken(ctx, cfg, args[1:])
+	case len(args) == 3 && args[0] == "teto-ia":
+		return tetoIA(ctx, cfg, args[1], args[2])
+	default:
+		return fmt.Errorf("comando desconhecido %q: %s", args[0], uso)
+	}
+}
+
+// servir espera as requisições em andamento no SIGTERM: deploy sem queda.
+func servir(ctx context.Context, cfg config.Config) (err error) {
+	pool, err := banco.Abrir(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	e, err := montarEnvio(cfg, pool)
+	if err != nil {
+		return err
+	}
+	m, err := montarModulos(cfg, pool, e)
+	if err != nil {
+		return err
+	}
+	fila, err := montarFila(cfg, pool, e, m)
+	if err != nil {
+		return err
+	}
+	// O hub vive até o SIGTERM; o mesmo ctx encerra os streams abertos para o Shutdown não esperar por eles.
+	go m.hub.Rodar(ctx)
+	// A fila liga depois das rotas: o turno do agente e as automações enviam pelos enviadores que as rotas registram.
+	srv := montarServidor(ctx, cfg, pool, fila, e, m)
+	// O Start usa um contexto que o SIGTERM não cancela, porque cancelar abortaria os jobs e quem para é o Stop.
+	if err := fila.Start(context.WithoutCancel(ctx)); err != nil {
+		return fmt.Errorf("iniciar fila: %w", err)
+	}
+	// O defer cobre também a falha do ListenAndServe: a fila já está rodando e precisa parar.
+	defer func() { err = errors.Join(err, desligar(srv, fila)) }()
+
+	falhou := make(chan error, 1)
+	go func() { falhou <- srv.ListenAndServe() }()
+	slog.InfoContext(ctx, "servidor no ar", "endereco", cfg.Endereco, "versao", versao)
+
+	select {
+	case err := <-falhou:
+		return fmt.Errorf("servidor http: %w", err)
+	case <-ctx.Done():
+		return nil
+	}
+}
+
+// modulos são os módulos com rotas montados no servir, agrupados para montarServidor não crescer em parâmetros.
+type modulos struct {
+	conversas    *conversa.Modulo
+	agenda       *agenda.Modulo
+	conexoes     *conexao.Modulo
+	captacao     *captacao.Modulo
+	automacao    *automacao.Modulo
+	hub          *temporeal.Hub
+	agentes      *agente.Modulo
+	turno        *agente.Turno
+	modelo       ia.Modelo
+	minutas      *minutas.Modulo
+	arquivos     *minutas.Arquivos
+	base         *conhecimento.Servico
+	chaves       *chaves.Modulo
+	chaveCPF     contato.ChaveCPF
+	recrutamento *recrutamento.Servico
+	ligacoes     *ligacao.Servico
+	pautas       *audiencia.Pautas
+}
+
+func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, error) {
+	m := modulos{conversas: conversa.New(pool, e.midias)}
+	var err error
+	if m.chaves, err = montarChaves(cfg, pool); err != nil {
+		return modulos{}, err
+	}
+	m.modelo = montarModelo(m.chaves.Fonte())
+	if m.arquivos, err = minutas.NovoArquivos(pool, cfg.MidiaDir); err != nil {
+		return modulos{}, err
+	}
+	// O MinutoNM gera com a chave dele (spec 019, item 19): custo medido e limitado à parte do agente.
+	// O MinutoNM gera com a chave dele, da Central de chaves (spec 019, item 19; spec 025).
+	m.minutas = minutas.New(pool, ia.NovoAnthropic(m.chaves.Fonte().De(chaves.MinutoNM), &http.Client{}), m.arquivos)
+	if m.base, err = montarConhecimento(cfg, pool, m.chaves.Fonte()); err != nil {
+		return modulos{}, err
+	}
+	if m.recrutamento, err = montarRecrutamento(cfg, pool, m.modelo); err != nil {
+		return modulos{}, err
+	}
+	if m.ligacoes, m.pautas, err = montarLigacao(cfg, pool, m.modelo, m.chaves.Fonte()); err != nil {
+		return modulos{}, err
+	}
+	if m.agenda, err = montarAgenda(cfg, pool); err != nil {
+		return modulos{}, err
+	}
+	if m.chaveCPF, err = montarChaveCPF(cfg); err != nil {
+		return modulos{}, err
+	}
+	if m.captacao, err = montarCaptacao(cfg, pool, m.conversas); err != nil {
+		return modulos{}, err
+	}
+	m.turno, m.agentes = montarAgentes(cfg, pool, e, m)
+	m.conversas.QuandoAssumir(agente.CancelarAoAssumir)     // assumir cancela o retorno agendado (spec 028, cenário 10)
+	m.conversas.QuandoPassar(agente.FecharConsultaAoPassar) // passar ao humano fecha a consulta aberta (spec 021)
+	if m.conexoes, err = montarConexoes(cfg, pool, e, m.conversas, m.agenda); err != nil {
+		return modulos{}, err
+	}
+	if m.automacao, err = montarAutomacao(pool, m.conversas); err != nil {
+		return modulos{}, err
+	}
+	if m.hub, err = temporeal.New(cfg.DatabaseURL); err != nil {
+		return modulos{}, fmt.Errorf("montar tempo real: %w", err)
+	}
+	return m, nil
+}
+
+// montarServidor recebe o ctx do sinal: cancelado no SIGTERM, ele fecha os streams de /v1/eventos.
+// As rotas vêm do registro: cada módulo tem o seu rotas_<modulo>.go (decisão 020).
+func montarServidor(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], e envio, m modulos) *http.Server {
+	rotas := rotasDoRegistro(dependencias{ctx: ctx, cfg: cfg, pool: pool, fila: fila, usuarios: usuario.New(pool, cfg.DonosPlataforma...), e: e, m: m})
+	return &http.Server{
+		Addr:              cfg.Endereco,
+		Handler:           servidor.New(prontidao{pool: pool, midias: e.midias}, versao, rotas...),
+		ReadHeaderTimeout: 5 * time.Second,
+		// O upload de mídia vai até 100 MB (spec 005); o cabeçalho lento continua barrado em 5 s.
+		ReadTimeout: 2 * time.Minute,
+		IdleTimeout: 60 * time.Second,
+	}
+}

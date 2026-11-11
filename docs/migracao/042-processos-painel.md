@@ -14,7 +14,7 @@ PRs: (1) contrato + Go, (2) tela.
 
 ## O que o NM 2.0 já tem
 
-- `api/internal/processo/` (módulo da 026): queries do sqlc em `internal/db/`, casos de uso, rotas `/v1/processos` e
+- `back/internal/processo/` (módulo da 026): queries do sqlc em `internal/db/`, casos de uso, rotas `/v1/processos` e
   `/v1/movimentacoes`. A rota nova entra **nesse módulo**.
 - `web/src/features/processos/`: a tela de Processos (lista e ficha), `api/`, mocks e testes.
 

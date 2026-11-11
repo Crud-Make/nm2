@@ -103,7 +103,7 @@ Todo `arquivo:linha` sem pasta é do clone do NM ONE (`scratchpad/nm-one`). Regr
 
 ## Dados
 
-Módulo dono: **recrutamento** (novo, `api/internal/recrutamento/`). Tudo com `tenant_id`, `id uuidv7()`, índice
+Módulo dono: **recrutamento** (novo, `back/internal/recrutamento/`). Tudo com `tenant_id`, `id uuidv7()`, índice
 começando por `tenant_id`, chave estrangeira composta `(tenant_id, id)`.
 
 | Migration | Tabela | Colunas e índices |

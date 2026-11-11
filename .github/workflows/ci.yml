@@ -80,7 +80,7 @@ jobs:
           {
             # scripts/: nenhum job de Go usa; o web usa só o unslop-scan.py, então pula os .sh.
             echo "go=$(roda '^(docs/|\.claude/|web/|scripts/|[^/]+\.md$)')"
-            echo "web=$(roda '^(docs/|\.claude/|api/|scripts/[^/]+\.sh$|[^/]+\.md$)')"
+            echo "web=$(roda '^(docs/|\.claude/|back/|scripts/[^/]+\.sh$|[^/]+\.md$)')"
           } >> "$GITHUB_OUTPUT"
 
   # Lint e testes do Go em jobs paralelos: o tempo do PR é o do mais lento, não a soma.
@@ -90,18 +90,18 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: api
+        working-directory: back
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: api/go.mod
-          cache-dependency-path: api/go.sum
+          go-version-file: back/go.mod
+          cache-dependency-path: back/go.sum
       - name: golangci-lint (inclui gofmt)
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.14.0
-          working-directory: api
+          working-directory: back
 
   # Estágio próprio e paralelo: o govulncheck olha se o código CHAMA a parte vulnerável, então roda a cada mudança no Go.
   go-vuln:
@@ -110,13 +110,13 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: api
+        working-directory: back
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: api/go.mod
-          cache-dependency-path: api/go.sum
+          go-version-file: back/go.mod
+          cache-dependency-path: back/go.sum
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
@@ -138,12 +138,12 @@ jobs:
       TEST_DATABASE_URL: postgres://postgres:teste@localhost:5432/nm_teste?sslmode=disable
     defaults:
       run:
-        working-directory: api
+        working-directory: back
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: api/go.mod
+          go-version-file: back/go.mod
           cache: false
       # Cache próprio: o do setup-go tem a chave só do go.sum, divide-a com go-lint e go-vuln e nunca mais salva depois
       # do primeiro acerto, então o -race recompilava tudo (~80 s). A restauração pega a mais recente do mesmo go.sum.
@@ -153,10 +153,10 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-test-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-${{ github.sha }}
+          key: go-test-${{ runner.os }}-${{ hashFiles('back/go.sum') }}-${{ github.sha }}
           restore-keys: |
-            go-test-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-
-            go-test-servidor-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-
+            go-test-${{ runner.os }}-${{ hashFiles('back/go.sum') }}-
+            go-test-servidor-${{ runner.os }}-${{ hashFiles('back/go.sum') }}-
       # Extração do MinutoNM (decisão 011), áudio/vídeo (decisão 008, spec 056-C2) e PDF no servidor (decisão 023): PDF, OCR,
       # ffmpeg e LibreOffice rodam aqui, nunca pulados.
       - name: poppler, tesseract, ffmpeg e LibreOffice
@@ -170,7 +170,7 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-test-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-${{ github.sha }}
+          key: go-test-${{ runner.os }}-${{ hashFiles('back/go.sum') }}-${{ github.sha }}
 
   web:
     needs: mudou

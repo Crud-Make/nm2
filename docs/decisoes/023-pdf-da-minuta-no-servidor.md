@@ -10,7 +10,7 @@
 | Assunto | Decisão | Descartado |
 |---|---|---|
 | Como | Converter o .docx que o servidor já gera (decisão 011, `docx.go`) para PDF com o LibreOffice sem tela: `soffice --headless --convert-to pdf --outdir <tmp> <arquivo>.docx` ([parâmetros de início do LibreOffice](https://help.libreoffice.org/latest/en-US/text/shared/guide/start_parameters.html)), por `exec.CommandContext` com timeout de 60 s, como o `pdftotext` e o `ffmpeg` (decisões 011 e 008) | Chrome sem tela (peça pesada, e o PDF sairia do HTML, diferente do .docx); biblioteca Go de PDF (reescrever o layout do Word à mão); manter a impressão do navegador (não fica igual ao .docx nem sai pelo agente) |
-| Onde | Pacote em `api/internal/minutas`, atrás de uma função `paraPDF(ctx, docx) ([]byte, error)`; pasta temporária própria por pedido, apagada no fim; perfil do LibreOffice em pasta temporária (`-env:UserInstallation=file://<tmp>`), para dois pedidos ao mesmo tempo não brigarem | Instância do LibreOffice fixa em segundo plano |
+| Onde | Pacote em `back/internal/minutas`, atrás de uma função `paraPDF(ctx, docx) ([]byte, error)`; pasta temporária própria por pedido, apagada no fim; perfil do LibreOffice em pasta temporária (`-env:UserInstallation=file://<tmp>`), para dois pedidos ao mesmo tempo não brigarem | Instância do LibreOffice fixa em segundo plano |
 | Imagem | A imagem da API ganha `libreoffice-writer-nogui` (só o Writer, sem interface) e as fontes que o timbrado usa; o CI instala o mesmo para o teste | LibreOffice completo |
 | Limites | Um por vez por escritório (fila do River, como as outras exportações), 60 s por conversão; acima disso, "não foi possível gerar o PDF, tente de novo" com o .docx disponível | Conversão sem limite |
 

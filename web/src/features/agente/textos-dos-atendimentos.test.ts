@@ -4,7 +4,7 @@ import { FERRAMENTAS_DO_TURNO } from "./ferramentas-do-turno.gerado";
 import { fraseDoVeto, nomeDaFerramenta, nomeDoVeto } from "./textos-dos-atendimentos";
 
 // códigos de verdade do servidor; quem acrescentar um lá acrescenta aqui e o texto de produto
-// vetos: api/internal/agente/vetos.go e vetos_retorno.go (Veto*)
+// vetos: back/internal/agente/vetos.go e vetos_retorno.go (Veto*)
 const VETOS = [
   "atendimento",
   "janela",

@@ -16,7 +16,7 @@ export const FILTROS_DE_RESULTADO: FiltroDeResultado[] = [
   "falhou",
 ];
 
-// códigos do veto (api/internal/agente/vetos.go, spec 018 cenário 19): o nome curto vai na aba
+// códigos do veto (back/internal/agente/vetos.go, spec 018 cenário 19): o nome curto vai na aba
 // Atendimentos, a frase inteira no painel Testar
 const VETOS: Record<string, { nome: string; frase: string }> = {
   atendimento: {
@@ -45,7 +45,7 @@ const VETOS: Record<string, { nome: string; frase: string }> = {
 export const nomeDoVeto = (codigo: string) => VETOS[codigo]?.nome ?? codigo;
 export const fraseDoVeto = (codigo: string) => VETOS[codigo]?.frase ?? codigo;
 
-// ferramentas do atendimento: todas as de ferramentasConhecidas (api/internal/agente/ferramentas.go:145)
+// ferramentas do atendimento: todas as de ferramentasConhecidas (back/internal/agente/ferramentas.go:145)
 const FERRAMENTAS: Record<string, string> = {
   responder_cliente: "Responder o cliente",
   passar_ao_humano: "Passar ao advogado",

@@ -29,7 +29,7 @@ export function useAbertasDoDia(dia: string | null) {
 }
 
 // abertas e pagas que vencem de segunda a domingo (spec 038, critério 15);
-// sem `situacao` o servidor já deixa a cancelada fora (api/internal/financeiro/queries.sql)
+// sem `situacao` o servidor já deixa a cancelada fora (back/internal/financeiro/queries.sql)
 export function useRecebiveisDaSemana(segunda: string, domingo: string) {
   return useQuery({
     queryKey: ["financeiro", "recebiveis-da-semana", segunda] as const,
@@ -50,7 +50,7 @@ export function useRecebiveisDaSemana(segunda: string, domingo: string) {
   });
 }
 
-// o PDF é gerado no servidor (api/internal/financeiro/recebiveis_pdf.go)
+// o PDF é gerado no servidor (back/internal/financeiro/recebiveis_pdf.go)
 export function useBaixarRecebiveisPdf() {
   return useMutation({
     mutationFn: async ({ segunda, domingo }: { segunda: string; domingo: string }) =>

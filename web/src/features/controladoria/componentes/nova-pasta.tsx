@@ -11,7 +11,7 @@ import { Icone } from "./icones";
 
 type CampoComErro = "nome" | "area" | "cpfCnpj" | "nascimento" | "responsavel" | "geral";
 
-// o 422 diz no título qual campo falhou (api/internal/controladoria/criar.go:30-40)
+// o 422 diz no título qual campo falhou (back/internal/controladoria/criar.go:30-40)
 export function campoDoErro(titulo: string): CampoComErro {
   if (titulo.startsWith("Nome")) return "nome";
   if (titulo.startsWith("Área")) return "area";

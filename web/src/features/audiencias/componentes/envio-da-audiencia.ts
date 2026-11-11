@@ -12,7 +12,7 @@ export interface ErroDoCampo {
   mensagem: string;
 }
 
-// os títulos do 422 (api/internal/audiencia/criar.go) apontam o campo
+// os títulos do 422 (back/internal/audiencia/criar.go) apontam o campo
 const CAMPO_DO_TITULO: Record<string, Campo> = {
   "Selecione o cliente": "cliente",
   "Selecione o tipo de audiência": "tipo",

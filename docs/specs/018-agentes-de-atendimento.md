@@ -132,7 +132,7 @@ Padrão proposto: as regras do nm-connect (`arquivo:linha` relativo ao `Crud-Mak
 
 **Parte 2: padrões propostos** (25/10, o Thiago muda se quiser):
 
-- **Palavras:** a lista do nicho (`api/nicho/advocacia/palavras.txt`) aparece fixa, sem remover; a versão guarda só as
+- **Palavras:** a lista do nicho (`back/nicho/advocacia/palavras.txt`) aparece fixa, sem remover; a versão guarda só as
   do escritório (até 20, de 1 a 60 caracteres, sem repetir nem duplicar as do nicho). O detector junta as duas.
   A versão 1 já gravada com as do nicho mostra só o que não é do nicho; nada é regravado. O Operador não tem palavras.
 - **Rascunho:** salvar cria o rascunho (número seguinte) ou troca o que existe; dois admins salvando, vale o último.
@@ -165,7 +165,7 @@ Padrão proposto: as regras do nm-connect (`arquivo:linha` relativo ao `Crud-Mak
 
 ## Dados
 
-Módulo novo `agente` (`api/internal/agente/`), migration `0050`. Padrão proposto:
+Módulo novo `agente` (`back/internal/agente/`), migration `0050`. Padrão proposto:
 
 - `agentes`: `tenant_id`, `papel` (`atendimento | operador`), `ligado bool default false`, `versao_publicada_id`;
   único `(tenant_id, papel)`.

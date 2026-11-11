@@ -1,0 +1,116 @@
+package audiencia
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/back/internal/audiencia/internal/db"
+	"github.com/Crud-Make/nm2/back/internal/plataforma/sessao"
+)
+
+// Página: até 50 (x-limites); a lista do NM ONE não pagina, então o padrão é o máximo.
+const (
+	porPaginaMax = 50
+	buscaMax     = 100
+)
+
+// Pagina é uma página da lista com o total que passa nos filtros.
+type Pagina struct {
+	Itens     []Audiencia `json:"itens"`
+	Total     int64       `json:"total"`
+	Pagina    int32       `json:"pagina"`
+	PorPagina int32       `json:"porPagina"`
+}
+
+// Listar devolve as audiências do tenant em ordem de data, com preparo e semáforo (cenários 8 a 11).
+func Listar(ctx context.Context, b Banco, tenantID pgtype.UUID, f db.ListarAudienciasParams, pagina int32) (Pagina, error) {
+	f.TenantID, f.Deslocamento = tenantID, (pagina-1)*f.Limite
+	linhas, err := db.New(b).ListarAudiencias(ctx, f)
+	if err != nil {
+		return Pagina{}, fmt.Errorf("listar audiências: %w", err)
+	}
+	agora := time.Now()
+	p := Pagina{Itens: make([]Audiencia, 0, len(linhas)), Pagina: pagina, PorPagina: f.Limite}
+	for _, l := range linhas {
+		p.Total = l.Total
+		p.Itens = append(p.Itens, linha{
+			ID: l.ID, ClienteID: l.ClienteID, ProcessoID: l.ProcessoID, AdvogadoID: l.AdvogadoID, ColaboradorID: l.ColaboradorID,
+			ClienteNome: l.ClienteNome, Tipo: l.Tipo, Status: l.Status, NumeroManual: l.NumeroProcessoManual,
+			NumeroCnj: l.ProcessoNumeroCnj, Local: l.Local, Link: l.Link, AdvogadoNome: l.AdvogadoNome,
+			ColaboradorNome: l.ColaboradorNome, DataHora: l.DataHora, TotalItens: l.TotalItens, ItensFeitos: l.ItensFeitos,
+			TestemunhasPendentes: l.TestemunhasPendentes, ClienteCientePendente: l.ClienteCientePendente,
+		}.audiencia(agora))
+	}
+	return p, nil
+}
+
+// filtrosDaURL lê a query string; valor fora do contrato devolve false (400).
+func filtrosDaURL(r *http.Request) (db.ListarAudienciasParams, int32, bool) {
+	q := r.URL.Query()
+	f := db.ListarAudienciasParams{Tipo: textoOuNulo(q.Get("tipo")), Status: textoOuNulo(q.Get("status")),
+		Busca: textoOuNulo(strings.TrimSpace(q.Get("busca"))), Limite: porPaginaMax}
+	pagina := int32(1)
+	ok := utf8.RuneCountInString(f.Busca.String) <= buscaMax && (!f.Tipo.Valid || tipos[f.Tipo.String]) &&
+		(!f.Status.Valid || status[f.Status.String])
+	ok = ok && (q.Get("advogado") == "" || f.AdvogadoID.Scan(q.Get("advogado")) == nil)
+	ok = ok && (q.Get("clienteId") == "" || f.ClienteID.Scan(q.Get("clienteId")) == nil)
+	ok = ok && booleano(q.Get("proximas"), true, &f.Proximas) && booleano(q.Get("pendencias"), false, &f.Pendencias)
+	ok = ok && instante(q.Get("de"), &f.De) && instante(q.Get("ate"), &f.Ate)
+	return f, pagina, ok && inteiro(q.Get("pagina"), 1<<20, &pagina) && inteiro(q.Get("porPagina"), porPaginaMax, &f.Limite)
+}
+
+func booleano(s string, padrao bool, destino *bool) bool {
+	if s == "" {
+		*destino = padrao
+		return true
+	}
+	v, err := strconv.ParseBool(s)
+	*destino = v
+	return err == nil
+}
+
+func instante(s string, destino *pgtype.Timestamptz) bool {
+	if s == "" {
+		return true
+	}
+	t, err := time.Parse(time.RFC3339, s)
+	*destino = pgtype.Timestamptz{Time: t, Valid: err == nil}
+	return err == nil
+}
+
+// inteiro lê o número entre 1 e maximo; vazio mantém o padrão.
+func inteiro(s string, maximo int32, destino *int32) bool {
+	if s == "" {
+		return true
+	}
+	n, err := strconv.ParseInt(s, 10, 32)
+	if err != nil || n < 1 || n > int64(maximo) {
+		return false
+	}
+	*destino = int32(n)
+	return true
+}
+
+func listarHTTP(b Banco) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		f, pagina, ok := filtrosDaURL(r)
+		if !ok {
+			sessao.Problema(w, http.StatusBadRequest, "Filtros das audiências inválidos")
+			return
+		}
+		tenant, _ := sessao.TenantID(r.Context())
+		p, err := Listar(r.Context(), b, tenant, f, pagina)
+		if err != nil {
+			falhar(w, r, "listar audiências", err)
+			return
+		}
+		responder(w, http.StatusOK, p)
+	}
+}

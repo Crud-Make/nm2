@@ -32,7 +32,7 @@ Só frases já registradas (decisão 015 e spec 030). O resto fica `A DEFINIR`.
 
 ## Problema
 
-A Controladoria só existe no NM ONE, sobre Supabase com dado mock. As políticas de RLS das tabelas dela são `USING (true)` para qualquer autenticado (`supabase/migrations/20260802_controladoria.sql:34-37`, `:76-79`, `:100-102`): não há isolamento por escritório no banco, e o isolamento de arquivos depende do caminho começar pelo id da organização (`src/lib/caminhoDoArquivo.ts:1-13`). O NM 2.0 não tem a entidade "cliente" (pasta): tem `contatos`, um por canal (`api/migrations/0003_cria_contatos.sql:1`).
+A Controladoria só existe no NM ONE, sobre Supabase com dado mock. As políticas de RLS das tabelas dela são `USING (true)` para qualquer autenticado (`supabase/migrations/20260802_controladoria.sql:34-37`, `:76-79`, `:100-102`): não há isolamento por escritório no banco, e o isolamento de arquivos depende do caminho começar pelo id da organização (`src/lib/caminhoDoArquivo.ts:1-13`). O NM 2.0 não tem a entidade "cliente" (pasta): tem `contatos`, um por canal (`back/banco/migrations/0003_cria_contatos.sql:1`).
 
 ## Divisão em partes
 

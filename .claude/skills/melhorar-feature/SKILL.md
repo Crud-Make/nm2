@@ -11,7 +11,7 @@ Esta skill só diagnostica: não escreve spec nem código. As escolhidas seguem 
 ## Passos
 
 1. **Achar a feature.** `grep -il <tema> docs/specs/*.md docs/produto/features.md` e a pasta dela em
-   `api/internal/` e `web/src/features/`. Mais de uma spec ou nenhuma: perguntar qual (AskUserQuestion), sem chutar.
+   `back/internal/` e `web/src/features/`. Mais de uma spec ou nenhuma: perguntar qual (AskUserQuestion), sem chutar.
    Diagnóstico já feito em `docs/produto/estudos/melhorar-<feature>.md`: atualizar só o que mudou.
 2. **Lançar na mesma mensagem**, em segundo plano e em `model: sonnet` (só leem):
    - `Explore`: para cada critério de aceitação da spec, onde está o código e o teste que o cobre (`arquivo:linha`),

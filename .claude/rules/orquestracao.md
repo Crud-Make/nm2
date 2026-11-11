@@ -15,7 +15,7 @@ dela) e as **tabelas** (seção "Dados" da spec), e lança na mesma mensagem, ca
 - Cada tarefa leva escopo, entregáveis e critério de conclusão explícitos no brief.
 - Contrato compartilhado antes de um agente depender do outro; falso (mock) só na fronteira, sem mudar o contrato.
 - Dois agentes nunca no mesmo arquivo; `contrato/openapi.yaml` e o CI ficam com um só. Rota nova vai num
-  `api/cmd/nm/rotas_<modulo>.go` próprio; `main.go`, `sqlc.yaml` e o `contrato_test.go` do servidor só em `chore/nucleo-*` (decisão 020).
+  `back/cmd/nm/rotas_<modulo>.go` próprio; `main.go`, `sqlc.yaml` e o `contrato_test.go` do servidor só em `chore/nucleo-*` (decisão 020).
 - Parte que passa de ~10 min vira duas, por fronteira (medido em 22/10: o back levou 13 min).
 - Feature que não toca uma camada não lança o agente dela. Meta em qualquer camada: `consultor-meta`. O que o nm-connect já
   resolvia: `consultor-nm-connect` (regra, não código).
