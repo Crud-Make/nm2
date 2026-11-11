@@ -1,6 +1,6 @@
 # 029 — Teste do Go roda na máquina, não no GitHub Actions
 
-- **Status:** proposta (aguarda o "aprovado" do Thiago). Muda a 002 ("Onde roda: só no GitHub Actions").
+- **Status:** aprovada pelo Thiago em 11/11/2026 ("simmm"). Muda a 002 ("Onde roda: só no GitHub Actions"); a mudança nos arquivos vem em PR próprio.
 - **Por quê:** o job `go-test` é o que mais gasta minutos do Actions (repo privado, plano free). Em 11/11/2026 o job
   deixou de iniciar por falha de pagamento / limite de gasto. Medido na máquina do Thiago (8 núcleos, `nice 19`,
   `-p 2 -parallel 2`): suíte inteira em 2 min 12 s, contra ~9 min no CI.
