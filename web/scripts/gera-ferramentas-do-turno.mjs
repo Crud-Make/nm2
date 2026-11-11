@@ -4,7 +4,10 @@
 // que falta em vez de sumir numa lista fixa em TypeScript.
 import { readFile, writeFile } from "node:fs/promises";
 
-const ORIGEM = new URL("../../back/internal/agente/ferramentas_permitidas_test.go", import.meta.url);
+const ORIGEM = new URL(
+  "../../back/internal/agente/ferramentas_permitidas_test.go",
+  import.meta.url,
+);
 const DESTINO = new URL("../src/features/agente/ferramentas-do-turno.gerado.ts", import.meta.url);
 const MARCA = "var permitidasNoTurno = []string{";
 
