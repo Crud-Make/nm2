@@ -81,7 +81,9 @@ grava passa "senha vinda de variável" 'postgres://nm:${SENHA}@db:5432/nm'
 grava passa "URL sem senha" "https://graph.facebook.com/v23.0/me"
 
 # Sem o caso que nega, uma trava-migration quebrada sairia verde: falta de origin/main é falha, não pulo.
-migracao="$(git -C "$raiz" ls-tree --name-only origin/main back/banco/migrations/ 2>/dev/null | grep '\.sql$' | head -1 || true)"
+# Antes da decisão 028 a main guardava as migrations em api/migrations: o mesmo nome vale no caminho novo.
+migracao="$(git -C "$raiz" ls-tree --name-only origin/main back/banco/migrations/ api/migrations/ 2>/dev/null | grep '\.sql$' | head -1 || true)"
+[ -z "$migracao" ] || migracao="back/banco/migrations/$(basename "$migracao")"
 [ -n "$migracao" ] || { echo "FALHA sem origin/main com migration: rode git fetch origin main (no CI, fetch-depth: 0)"; exit 1; }
 confere nega "editar $migracao (já na main)" trava-migration.sh "$(jq -nc --arg f "$raiz/$migracao" '{tool_input:{file_path:$f}}')"
 confere passa "criar migration nova" trava-migration.sh "$(jq -nc --arg f "$raiz/back/banco/migrations/99999999999999_nova.sql" '{tool_input:{file_path:$f}}')"
