@@ -13,7 +13,7 @@
 
 Critérios de aceitação conferidos; lint e testes verdes; contratos preservados; front, back e banco ligados de verdade;
 nenhum botão sem função, dado fictício, stub ou TODO fingindo estar pronto; bloqueio externo escrito com impacto e ação.
-O merge depende do CI verde: o `auto-merge` do CI ou `bash scripts/gate-merge.sh <PR>` (o hook nega `gh pr merge` direto).
+O merge depende do CI verde ou, com o Actions indisponível, dos testes rodados local (`scripts/testa-go.sh`) e citados no PR; o merge direto está liberado (Thiago, 11/11/2026).
 
 ## Depois do merge
 

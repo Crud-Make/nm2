@@ -58,13 +58,6 @@ trap 'rm -rf "$repo" "$wt"' EXIT
 push passa main "git -C $wt push -u origin HEAD"
 push nega main "git -C $repo push" "$wt"
 
-bash_cmd() { # <esperado> <comando>
-  confere "$1" "$2" trava-merge.sh "$(jq -nc --arg c "$2" '{tool_input:{command:$c}}')"
-}
-bash_cmd nega "gh pr merge 82 --squash"
-bash_cmd nega "gh api -X PUT repos/o/r/pulls/82/merge"
-bash_cmd passa "bash scripts/gate-merge.sh 82"
-
 grava() { # <esperado> <descrição> <conteúdo>
   confere "$1" "$2" trava-segredo.sh "$(jq -nc --arg c "$3" '{tool_input:{file_path:"/x/a.go",content:$c}}')"
 }
