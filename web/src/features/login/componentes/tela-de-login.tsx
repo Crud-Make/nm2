@@ -44,7 +44,7 @@ function Cartao({ aoEntrar }: { aoEntrar: () => void }) {
     <section className="cartao-login rounded-xl border bg-card text-foreground shadow-[0_2px_4px_hsl(216_40%_20%/0.07),0_28px_60px_-30px_hsl(216_60%_20%/0.65)]">
       <header className="flex flex-col space-y-1 p-6">
         <h2 className="text-2xl leading-none font-semibold tracking-tight">Entrar</h2>
-        <p className="text-sm text-muted-foreground">Introduza o seu email e senha para aceder</p>
+        <p className="text-sm text-muted-foreground">Introduza a sua senha para aceder</p>
       </header>
       <div className="p-6 pt-0">
         <FormularioDeLogin aoEntrar={aoEntrar} />

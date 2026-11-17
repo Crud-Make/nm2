@@ -18,9 +18,11 @@ export const usuarioDeExemplo: Eu = {
 function credenciaisCertas(corpo: unknown): boolean {
   if (typeof corpo !== "object" || corpo === null) return false;
   const { email, senha } = corpo as Record<string, unknown>;
+  // sem e-mail, vale o e-mail padrão do servidor (spec 058); no mock, o da Ana
+  const emailUsado = email === undefined ? credenciaisDeExemplo.email : email;
   return (
-    typeof email === "string" &&
-    email.trim().toLowerCase() === credenciaisDeExemplo.email &&
+    typeof emailUsado === "string" &&
+    emailUsado.trim().toLowerCase() === credenciaisDeExemplo.email &&
     senha === credenciaisDeExemplo.senha
   );
 }
