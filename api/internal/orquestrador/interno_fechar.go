@@ -27,14 +27,14 @@ func (n *Interno) fechar(ctx context.Context, p db.PedidosAgenteInterno, s saida
 			return fmt.Errorf("responder no chat: %w", err)
 		}
 		err = db.New(tx).FecharPedidoInterno(ctx, db.FecharPedidoInternoParams{TenantID: p.TenantID, ID: p.ID,
-			Dominio: pgtype.Text{String: s.dominio, Valid: s.dominio != ""}, Resultado: s.resultado, Ferramentas: s.ferramentas,
+			Dominio: pgtype.Text{String: s.dominio, Valid: s.dominio != ""}, Resultado: s.resultado, Ferramentas: append([]string{}, s.ferramentas...),
 			CustoCentavos: int32(math.Ceil(s.custo))})
 		if err != nil {
 			return fmt.Errorf("fechar pedido do agente interno: %w", err)
 		}
 		dados := eventos.Dados{"pedidoId": p.ID.String(), "usuarioId": p.UsuarioID.String(), "resultado": s.resultado}
 		if s.dominio != "" {
-			dados["dominio"] = s.dominio
+			dados["tipo"] = s.dominio // o domínio é o tipo da pergunta (spec 057, Valor e medição)
 		}
 		return eventos.Publicar(ctx, tx, p.TenantID, eventos.Evento{Nome: EventoPerguntaInterna, Chave: p.ID.String(),
 			Dados: dados.ComID("conversaId", p.ConversaID).ComID("propostaId", propostaID)})
