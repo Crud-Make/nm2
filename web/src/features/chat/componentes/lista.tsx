@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import type { ReactNode } from "react";
 
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
@@ -28,6 +29,8 @@ interface Props {
   aoTentar: () => void;
   aberta: string | undefined;
   aoAbrir: (conversa: ConversaChat) => void;
+  // conversa fixada no topo (a do agente da equipe), fora dos filtros
+  fixada?: ReactNode;
 }
 
 function Mais({ onClick }: { onClick: () => void }) {
@@ -209,6 +212,7 @@ export function Lista(p: Props) {
         />
         <Filtros filtro={p.filtro} aoFiltrar={p.aoFiltrar} />
       </div>
+      {p.fixada}
       <Miolo {...p} />
     </aside>
   );

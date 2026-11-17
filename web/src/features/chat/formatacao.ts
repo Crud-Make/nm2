@@ -85,3 +85,19 @@ export function separadorDoDia(iso: string, agora = new Date()): string {
 export function horaDaMensagem(iso: string): string {
   return HORA.format(new Date(iso));
 }
+
+const DATA_E_HORA = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: FUSO,
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+// prazo da tarefa: dd/mm/aaaa, com hh:mm só quando o prazo tem hora
+export function prazoLegivel(iso: string, comHora: boolean): string {
+  const quando = new Date(iso);
+  return comHora ? DATA_E_HORA.format(quando).replace(",", "") : DATA.format(quando);
+}
