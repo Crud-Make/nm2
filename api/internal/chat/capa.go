@@ -70,8 +70,8 @@ func TrocarCapa(ctx context.Context, b Transacional, arq Arquivos, quem sessao.I
 		if err != nil {
 			return err
 		}
-		if atual.Tipo == "direta" {
-			return &ErrRegra{"Conversa direta não tem capa"}
+		if atual.Tipo == "direta" || atual.Tipo == tipoAgente {
+			return &ErrRegra{"Só grupo e canal têm capa"}
 		}
 		if nova, err = arq.GuardarAvulsa(ctx, tx, quem.TenantID, dados, mime, "capa"); err != nil {
 			return fmt.Errorf("guardar capa: %w", err)

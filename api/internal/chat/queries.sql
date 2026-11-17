@@ -1,6 +1,7 @@
 -- name: ConversasDoUsuario :many
 -- Itens 1 a 3 e 22 da spec 041: só as conversas em que o usuário participa; com conversa_id, só ela (arquivada ou não).
--- Não lidas contadas no banco, por conversa e sem janela: mensagens de outra pessoa depois da minha ultima_leitura_em.
+-- Não lidas contadas no banco, por conversa e sem janela: mensagens de outra pessoa depois da minha ultima_leitura_em;
+-- a do agente (autor nulo) conta, pelo IS DISTINCT FROM.
 -- Grupo passado do encerra_em conta como arquivado, sem job e sem escrita.
 SELECT c.id, c.tipo, c.nome, c.descricao, c.publico, c.prioridade, c.cliente_id, c.processo_id, c.encerra_em,
        c.criada_em, c.atualizada_em, p.silenciado, p.admin, (c.capa_midia IS NOT NULL)::boolean AS tem_capa,
@@ -100,7 +101,7 @@ WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND usuario_id = @us
 -- name: ListarMensagens :many
 -- Item 5: as mais recentes primeiro, até o limite; antes é o id da mensagem mais antiga já mostrada (cursor).
 -- Cursor de outra conversa não acha linha na subquery e devolve lista vazia.
-SELECT m.id, m.autor_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
+SELECT m.id, m.autor_id, m.do_agente, m.proposta_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
        r.texto AS resposta_texto, r.autor_id AS resposta_autor_id
 FROM chat_mensagens m
 LEFT JOIN chat_mensagens r ON r.tenant_id = m.tenant_id AND r.id = m.resposta_a_id
@@ -112,7 +113,7 @@ ORDER BY m.criada_em DESC, m.id DESC
 LIMIT @limite;
 
 -- name: VerMensagem :one
-SELECT m.id, m.autor_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
+SELECT m.id, m.autor_id, m.do_agente, m.proposta_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
        r.texto AS resposta_texto, r.autor_id AS resposta_autor_id
 FROM chat_mensagens m
 LEFT JOIN chat_mensagens r ON r.tenant_id = m.tenant_id AND r.id = m.resposta_a_id
@@ -199,3 +200,30 @@ SELECT a.caminho FROM chat_anexos a
 JOIN chat_mensagens m ON m.tenant_id = a.tenant_id AND m.id = a.mensagem_id
 JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = @usuario_id
 WHERE a.tenant_id = @tenant_id AND a.id = @id;
+
+-- name: AbrirConversaDoAgente :one
+-- Spec 057-A: uma por pessoa pela UNIQUE parcial (uq_chat_conversas_agente); o DO UPDATE sem mudança só faz o
+-- RETURNING trazer a que já existe, também na corrida; criada (xmax = 0) separa a nova. A pessoa entra por
+-- IncluirParticipantes.
+INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por)
+VALUES (@tenant_id, 'agente', 'Agente da equipe', @criado_por)
+ON CONFLICT (tenant_id, criado_por) WHERE tipo = 'agente' DO UPDATE SET tipo = EXCLUDED.tipo
+RETURNING id, (xmax = 0)::boolean AS criada;
+
+-- name: GravarMensagemDoAgente :one
+-- Spec 057-A: a resposta do agente, sem autor; proposta_id quando leva o cartão de tarefa.
+INSERT INTO chat_mensagens (tenant_id, conversa_id, do_agente, texto, proposta_id)
+VALUES (@tenant_id, @conversa_id, true, @texto, sqlc.narg(proposta_id))
+RETURNING id;
+
+-- name: HistoricoDoAgente :many
+-- Spec 057-A: as últimas @limite mensagens da conversa até @ate (inclusive), da mais nova para a mais antiga; o Go
+-- inverte. Só texto e quem escreveu: o agente nunca recebe id de autor. @ate de outra conversa devolve lista vazia.
+SELECT m.do_agente, m.texto
+FROM chat_mensagens m
+WHERE m.tenant_id = @tenant_id AND m.conversa_id = @conversa_id
+  AND (m.criada_em, m.id) <= (
+      SELECT a.criada_em, a.id FROM chat_mensagens a
+      WHERE a.tenant_id = @tenant_id AND a.conversa_id = @conversa_id AND a.id = @ate)
+ORDER BY m.criada_em DESC, m.id DESC
+LIMIT @limite;

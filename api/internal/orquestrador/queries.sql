@@ -62,3 +62,60 @@ WHERE (tenant_id, id) IN (
     ORDER BY d.criada_em
     LIMIT @limite
 );
+
+-- name: CriarPedidoInterno :one
+-- Spec 057-A: um pedido por mensagem (UNIQUE (tenant_id, mensagem_id)); o job repetido recebe pgx.ErrNoRows.
+INSERT INTO pedidos_agente_interno (tenant_id, usuario_id, conversa_id, mensagem_id)
+VALUES (@tenant_id, @usuario_id, @conversa_id, @mensagem_id)
+ON CONFLICT (tenant_id, mensagem_id) DO NOTHING
+RETURNING *;
+
+-- name: BuscarPedidoInterno :one
+-- O pedido da mensagem, para o job repetido saber se o anterior caiu antes de responder.
+SELECT * FROM pedidos_agente_interno WHERE tenant_id = @tenant_id AND mensagem_id = @mensagem_id;
+
+-- name: FecharPedidoInterno :execrows
+-- Só o aberto fecha: repetir não troca o resultado gravado; 0 linhas = já respondido, não grava outra resposta.
+UPDATE pedidos_agente_interno
+SET dominio = sqlc.narg(dominio), resultado = @resultado::text, ferramentas = @ferramentas::text[],
+    custo_centavos = @custo_centavos
+WHERE tenant_id = @tenant_id AND id = @id AND resultado IS NULL;
+
+-- name: CriarPropostaInterna :one
+-- aberta (faltou dado) ou já aceita com tarefa_id (o agente criou direto); decidida_em segue o status.
+INSERT INTO propostas_agente_interno (tenant_id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando,
+                                      tarefa_id, decidida_em)
+VALUES (@tenant_id, @pedido_id, @usuario_id, @conversa_id, @status, @rascunho, @faltando::text[],
+        sqlc.narg(tarefa_id), CASE WHEN @status::text = 'aberta' THEN NULL ELSE now() END)
+RETURNING *;
+
+-- name: BuscarPropostaInterna :one
+-- Só quem pediu vê: outro usuário ou outro tenant recebe pgx.ErrNoRows (404).
+SELECT * FROM propostas_agente_interno WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id;
+
+-- name: TravarPropostaInterna :one
+-- O aceite trava a linha antes de criar a tarefa: o segundo clique espera e vê a aceita (devolve a mesma tarefa).
+SELECT * FROM propostas_agente_interno WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id
+FOR UPDATE;
+
+-- name: AceitarPropostaInterna :one
+-- Só a aberta, só de quem pediu; grava o rascunho final (com o que a pessoa completou) e a tarefa criada.
+UPDATE propostas_agente_interno
+SET status = 'aceita', tarefa_id = @tarefa_id, rascunho = @rascunho, faltando = '{}', decidida_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta'
+RETURNING *;
+
+-- name: RecusarPropostaInterna :one
+UPDATE propostas_agente_interno SET status = 'recusada', decidida_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta'
+RETURNING *;
+
+-- name: ExpirarPropostasInternas :execrows
+-- Exceção ao filtro de tenant: limpeza diária para todos os tenants; não devolve dado. Em lotes de @limite.
+UPDATE propostas_agente_interno SET status = 'expirada', decidida_em = now()
+WHERE (tenant_id, id) IN (
+    SELECT p.tenant_id, p.id FROM propostas_agente_interno p
+    WHERE p.status = 'aberta' AND p.criada_em < now() - interval '7 days'
+    ORDER BY p.criada_em
+    LIMIT @limite
+);

@@ -29,8 +29,8 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/propostas", Handler: proteger(120, m.listarHTTP)},
-		{Metodo: http.MethodPost, Caminho: "/v1/propostas/{id}/aprovar", Handler: limitarCorpo(proteger(30, m.aprovarHTTP))},
-		{Metodo: http.MethodPost, Caminho: "/v1/propostas/{id}/recusar", Handler: limitarCorpo(proteger(30, m.recusarHTTP))},
+		{Metodo: http.MethodPost, Caminho: "/v1/propostas/{id}/aprovar", Handler: limitarCorpo(corpoMax, proteger(30, m.aprovarHTTP))},
+		{Metodo: http.MethodPost, Caminho: "/v1/propostas/{id}/recusar", Handler: limitarCorpo(corpoMax, proteger(30, m.recusarHTTP))},
 	}
 }
 
@@ -104,13 +104,13 @@ func responderDecisao(w http.ResponseWriter, r *http.Request, p Proposta, err er
 }
 
 // limitarCorpo recusa com 413 o corpo grande antes da sessão; o sem Content-Length para na leitura.
-func limitarCorpo(h http.HandlerFunc) http.HandlerFunc {
+func limitarCorpo(maximo int64, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.ContentLength > corpoMax {
+		if r.ContentLength > maximo {
 			sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, corpoMax)
+		r.Body = http.MaxBytesReader(w, r.Body, maximo)
 		h(w, r)
 	}
 }

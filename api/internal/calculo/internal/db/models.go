@@ -359,6 +359,8 @@ type ChatMensagen struct {
 	Mencionados []pgtype.UUID
 	IDCliente   pgtype.UUID
 	CriadaEm    pgtype.Timestamptz
+	DoAgente    bool
+	PropostaID  pgtype.UUID
 }
 
 type ChatParticipante struct {
@@ -1565,6 +1567,19 @@ type PautasAudiencium struct {
 	CriadaEm          pgtype.Timestamptz
 }
 
+type PedidosAgenteInterno struct {
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+	UsuarioID     pgtype.UUID
+	ConversaID    pgtype.UUID
+	MensagemID    pgtype.UUID
+	Dominio       pgtype.Text
+	Resultado     pgtype.Text
+	Ferramentas   []string
+	CustoCentavos int32
+	CriadaEm      pgtype.Timestamptz
+}
+
 type PerfisEscritaPeca struct {
 	TenantID  pgtype.UUID
 	PerfilID  pgtype.UUID
@@ -1655,6 +1670,20 @@ type Proposta struct {
 	DecididaEm   pgtype.Timestamptz
 	MotivoRecusa pgtype.Text
 	CriadaEm     pgtype.Timestamptz
+}
+
+type PropostasAgenteInterno struct {
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+	PedidoID   pgtype.UUID
+	UsuarioID  pgtype.UUID
+	ConversaID pgtype.UUID
+	Status     string
+	Rascunho   []byte
+	Faltando   []string
+	TarefaID   pgtype.UUID
+	CriadaEm   pgtype.Timestamptz
+	DecididaEm pgtype.Timestamptz
 }
 
 type Recebimento struct {

@@ -1,0 +1,164 @@
+package orquestrador
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/riverqueue/river"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/chat"
+	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+// falasDoHistorico é quanto da conversa o agente lê (spec 057, Fluxo item 2).
+const falasDoHistorico = 10
+
+// prazoRetomar é quanto o job repetido espera antes de dar por perdida a tentativa anterior (passa o prazo do agente).
+const prazoRetomar = 2 * time.Minute
+
+var (
+	errEventoSemIDs      = errors.New("evento sem conversaId, mensagemId ou usuarioId")
+	errPedidoEmAndamento = errors.New("pedido do agente interno ainda sem resposta")
+)
+
+// saida é o que o pedido vira: o texto da resposta, a proposta ou a tarefa criada e a auditoria.
+type saida struct {
+	dominio, resultado, texto string
+	ferramentas               []string
+	custo                     float64
+	proposta                  *equipe.PropostaNova
+	tarefa                    pgtype.UUID
+}
+
+// Responder é o assinante em job de chat.pergunta_ao_agente.v1: o mesmo evento duas vezes responde uma vez só
+// (idempotência por mensagem_id); falha do provedor responde que não deu e não repete.
+func (n *Interno) Responder(ctx context.Context, r eventos.Recebido) error {
+	params := db.CriarPedidoInternoParams{TenantID: r.TenantID, UsuarioID: r.Dados.ID("usuarioId"),
+		ConversaID: r.Dados.ID("conversaId"), MensagemID: r.Dados.ID("mensagemId")}
+	if !params.UsuarioID.Valid || !params.ConversaID.Valid || !params.MensagemID.Valid {
+		return river.JobCancel(fmt.Errorf("evento %s: %w", r.ID.String(), errEventoSemIDs))
+	}
+	pedido, err := db.New(n.pool).CriarPedidoInterno(ctx, params)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return n.retomar(ctx, r.TenantID, params.MensagemID)
+	}
+	if err != nil {
+		return fmt.Errorf("criar pedido do agente interno: %w", err)
+	}
+	if n.teto.Estourado(ctx, r.TenantID) {
+		return n.fechar(ctx, pedido, saida{resultado: resultadoFalhou, texto: textoSemLimite})
+	}
+	s := n.decidir(ctx, pedido)
+	if s.custo > 0 {
+		n.teto.Somar(ctx, r.TenantID, s.custo)
+	}
+	return n.fechar(ctx, pedido, s)
+}
+
+// retomar trata o job repetido: pedido já respondido não faz nada; o que ficou aberto (o job caiu antes de responder)
+// espera o prazo da tentativa anterior e então responde que não deu, sem chamar o modelo.
+func (n *Interno) retomar(ctx context.Context, tenant, mensagem pgtype.UUID) error {
+	p, err := db.New(n.pool).BuscarPedidoInterno(ctx, db.BuscarPedidoInternoParams{TenantID: tenant, MensagemID: mensagem})
+	if err != nil {
+		return fmt.Errorf("buscar pedido do agente interno: %w", err)
+	}
+	if p.Resultado.Valid {
+		slog.InfoContext(ctx, "agente_interno.repetido", "tenant_id", tenant.String(), "pedido_id", p.ID.String())
+		return nil
+	}
+	if time.Since(p.CriadaEm.Time) < prazoRetomar {
+		return errPedidoEmAndamento // o River tenta de novo depois do prazo
+	}
+	logFalha(ctx, p, "retomar", errPedidoEmAndamento)
+	return n.fechar(ctx, p, saida{resultado: resultadoFalhou, texto: textoFalhou})
+}
+
+// decidir lê a conversa, classifica e chama o agente do domínio, tudo dentro do prazoDoAgente; nenhum erro sobe: vira falhou.
+func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno) saida {
+	ctx, cancelar := context.WithTimeout(ctx, prazoDoAgente)
+	defer cancelar()
+	falhou := saida{resultado: resultadoFalhou, texto: textoFalhou}
+	falas, err := chat.Historico(ctx, n.pool, p.TenantID, p.ConversaID, p.MensagemID, falasDoHistorico)
+	if err != nil {
+		logFalha(ctx, p, "historico", err)
+		return falhou
+	}
+	conversa := mensagensDe(falas)
+	dominio, uso, err := classificar(ctx, n.modelo, conversa)
+	falhou.custo = uso.CustoCentavos
+	if err != nil {
+		logFalha(ctx, p, "classificar", err)
+		return falhou
+	}
+	if dominio == dominioNenhum {
+		return saida{dominio: dominioNenhum, resultado: resultadoForaDoEscopo, texto: textoForaDoEscopo, custo: falhou.custo}
+	}
+	quem, err := n.pessoas.Identidade(ctx, p.TenantID, p.UsuarioID)
+	if err != nil {
+		logFalha(ctx, p, "identidade", err)
+		return falhou
+	}
+	resp, err := n.agente(dominio).ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now()})
+	if err != nil {
+		logFalha(ctx, p, "responder", err)
+	}
+	s := saidaDoDominio(resp, err)
+	s.dominio, s.ferramentas, s.custo = dominio, resp.Ferramentas, falhou.custo+resp.Uso.CustoCentavos
+	return s
+}
+
+// saidaDoDominio vê primeiro o que o agente gravou ou propôs: tarefa criada ou cartão valem mesmo com erro do modelo,
+// com texto fixo quando o dele não veio.
+func saidaDoDominio(resp equipe.Resposta, err error) saida {
+	texto := resp.Texto
+	semTexto := err != nil || strings.TrimSpace(texto) == ""
+	switch {
+	case resp.TarefaCriada.Valid:
+		if semTexto {
+			texto = textoCriou
+		}
+		return saida{resultado: resultadoCriou, texto: texto, tarefa: resp.TarefaCriada}
+	case resp.Proposta != nil:
+		if semTexto {
+			texto = textoPropos
+		}
+		return saida{resultado: resultadoPropos, texto: texto, proposta: resp.Proposta}
+	case semTexto:
+		return saida{resultado: resultadoFalhou, texto: textoFalhou}
+	}
+	return saida{resultado: resultadoRespondeu, texto: texto}
+}
+
+// mensagensDe passa as falas para o formato do modelo: começa pela pessoa e junta falas seguidas do mesmo lado.
+func mensagensDe(falas []chat.Fala) []ia.Mensagem {
+	var out []ia.Mensagem
+	for _, f := range falas {
+		papel := ia.PapelUsuario
+		if f.DoAgente {
+			papel = ia.PapelAssistente
+		}
+		switch {
+		case len(out) == 0 && papel == ia.PapelAssistente:
+		case len(out) > 0 && out[len(out)-1].Papel == papel:
+			out[len(out)-1].Texto += "\n" + f.Texto
+		default:
+			out = append(out, ia.Mensagem{Papel: papel, Texto: f.Texto})
+		}
+	}
+	return out
+}
+
+// logFalha registra a falha sem o texto da conversa.
+func logFalha(ctx context.Context, p db.PedidosAgenteInterno, onde string, err error) {
+	slog.WarnContext(ctx, "agente_interno.falhou", "tenant_id", p.TenantID.String(), "pedido_id", p.ID.String(),
+		"etapa", onde, "erro", err)
+}

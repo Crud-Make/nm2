@@ -91,6 +91,11 @@ function lerLista({ request }: { request: Request }) {
 }
 
 const servidor = setupServer(
+  http.post("*/v1/chat/agente", () =>
+    HttpResponse.json(
+      conversa({ id: "0193a5c0-0000-7000-8000-000000000013", tipo: "agente", nome: "Agente" }),
+    ),
+  ),
   http.get("*/v1/usuarios", () => HttpResponse.json({ itens: EQUIPE })),
   http.get("*/v1/chat/nao-lidas", () =>
     HttpResponse.json({ total: conversas.reduce((soma, c) => soma + c.naoLidas, 0) }),

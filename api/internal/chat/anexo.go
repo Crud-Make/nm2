@@ -74,7 +74,7 @@ func Anexar(ctx context.Context, b Transacional, nomes Nomes, arq ArquivosDoAnex
 	if err != nil {
 		return Mensagem{}, false, err
 	}
-	p, participantes, err := paraGravar(ctx, b, nomes, quem, conversa, n.NovaMensagem, pronto.tipo)
+	pr, err := paraGravar(ctx, b, nomes, quem, conversa, n.NovaMensagem, pronto.tipo)
 	if err != nil {
 		return Mensagem{}, false, err
 	}
@@ -82,7 +82,7 @@ func Anexar(ctx context.Context, b Transacional, nomes Nomes, arq ArquivosDoAnex
 	var midiaID pgtype.UUID
 	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		var err error
-		if gravada, err = gravar(ctx, db.New(tx), p); err != nil || !gravada.Criada {
+		if gravada, err = gravar(ctx, db.New(tx), pr.p); err != nil || !gravada.Criada {
 			return err
 		}
 		midiaID, err = guardarAnexo(ctx, tx, arq, quem.TenantID, gravada.ID, pronto)
@@ -92,7 +92,7 @@ func Anexar(ctx context.Context, b Transacional, nomes Nomes, arq ArquivosDoAnex
 		removerArquivo(ctx, arq, quem.TenantID, midiaID)
 		return Mensagem{}, false, err
 	}
-	m, err := lerEnviada(ctx, b, quem, conversa, gravada, participantes[quem.UsuarioID], pronto.tipo)
+	m, err := lerEnviada(ctx, b, quem, conversa, gravada, pr.autor, pronto.tipo)
 	if err != nil {
 		return Mensagem{}, false, err
 	}

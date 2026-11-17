@@ -1,0 +1,78 @@
+package tarefas
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/ligacao"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
+)
+
+const promptConversa = `Você é o agente de Tarefas da equipe. Responde sobre o ClickNM (espaços, pastas, listas, tarefas e
+status) que a pessoa vê, lê o parecer de uma ligação e cria tarefa quando ela pede.
+Para criar, chame criar_tarefa_pela_conversa uma vez, com o que ela disse: descrição, responsável pelo nome, prazo e,
+se ela citar, prioridade e lista. Não invente o que ela não disse; o que faltar ela completa no cartão.
+De uma ligação, cite só o que foi prometido e, se couber, sugira a tarefa: nunca crie a partir da ligação sem ela pedir.
+` + equipe.Regras
+
+// Equipe devolve as pessoas ativas do tenant (usuario.Modulo.Equipe): o responsável dito por nome só sai dali.
+type Equipe func(ctx context.Context, tenant pgtype.UUID) ([]usuario.Pessoa, error)
+
+// Conversa é o agente de Tarefas respondendo à equipe (spec 057), separado do agente por regra deste pacote.
+type Conversa struct {
+	pool     *pgxpool.Pool
+	donos    tarefa.Donos
+	equipe   Equipe
+	ligacoes *ligacao.Servico
+	modelo   ia.Modelo
+}
+
+// NovaConversa recebe o pool, os donos da tarefa ({Nomes: usuarios.Nomes}), a equipe (usuarios.Equipe), as ligações e
+// o modelo da plataforma.
+func NovaConversa(pool *pgxpool.Pool, d tarefa.Donos, e Equipe, lig *ligacao.Servico, m ia.Modelo) *Conversa {
+	return &Conversa{pool: pool, donos: d, equipe: e, ligacoes: lig, modelo: m}
+}
+
+// ResponderEquipe responde com o que quem perguntou vê; criar tarefa devolve a proposta ou a tarefa criada, também
+// junto do erro quando o modelo falha depois de a tarefa já estar gravada.
+func (c *Conversa) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
+	v := &vez{c: c, p: p}
+	r, err := equipe.Rodar(ctx, c.modelo, equipe.Pedir(promptConversa, FerramentasDaConversa, p), v.chamar)
+	r.Proposta, r.TarefaCriada = v.proposta, v.criada
+	return r, err
+}
+
+// vez guarda, numa resposta, a proposta ou a tarefa criada: uma só por resposta.
+type vez struct {
+	c        *Conversa
+	p        equipe.Pedido
+	proposta *equipe.PropostaNova
+	criada   pgtype.UUID
+}
+
+func (v *vez) chamar(ctx context.Context, ch ia.Chamada) ia.Resultado {
+	switch ch.Nome {
+	case ListarListas.Nome:
+		return v.listarListas(ctx)
+	case ListarTarefasDaLista.Nome:
+		return v.listarTarefas(ctx, ch)
+	case VerStatusDaLista.Nome:
+		return v.verStatus(ctx, ch)
+	case VerLigacao.Nome:
+		return v.verLigacao(ctx, ch)
+	case CriarTarefaPelaConversa.Nome:
+		return v.criarTarefa(ctx, ch)
+	}
+	return equipe.Recusar(ctx, equipe.Desconhecida, v.p.Quem.TenantID, "Ferramenta desconhecida.")
+}
+
+// ler decodifica a entrada da ferramenta; entrada fora do esquema é recusada.
+func ler(entrada json.RawMessage, destino any) bool {
+	return json.Unmarshal(entrada, destino) == nil
+}

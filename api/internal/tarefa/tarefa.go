@@ -28,12 +28,13 @@ var (
 	EventoAtribuida = eventos.Declarar("tarefa.atribuida.v1")
 )
 
-// Origens da tarefa (spec 045, item 1); o CHECK da 0075 bate com elas.
+// Origens da tarefa (spec 045, item 1; agente_interno, spec 057); o CHECK da 0075 e da 0150 bate com elas.
 const (
 	OrigemPessoa          = "pessoa"
 	OrigemAgenteTarefas   = "agente_tarefas"
 	OrigemAgenteProcessos = "agente_processos"
 	OrigemOrquestrador    = "orquestrador"
+	OrigemAgenteInterno   = "agente_interno"
 )
 
 const tituloNaoEncontrada = "Tarefa não encontrada"

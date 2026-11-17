@@ -10,7 +10,7 @@ import { GravadorDeAudio } from "./gravador-de-audio";
 import { resumoDaMensagem } from "./bolha";
 
 // o mesmo envio repetido depois de falha leva o mesmo idCliente: o servidor não duplica
-function useIdCliente() {
+export function useIdCliente() {
   const pendente = useRef<{ chave: string; id: string }>(undefined);
   return {
     para: (chave: string) => {

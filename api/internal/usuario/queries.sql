@@ -38,7 +38,7 @@ UPDATE sessoes SET revogada_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND revogada_em IS NULL;
 
 -- name: BuscarUsuario :one
-SELECT u.id, u.nome, u.email, u.papel, t.id AS tenant_id, t.nome AS tenant_nome
+SELECT u.id, u.nome, u.email, u.papel, u.ativo, t.id AS tenant_id, t.nome AS tenant_nome
 FROM usuarios u
 JOIN tenants t ON t.id = u.tenant_id
 WHERE u.tenant_id = sqlc.arg(tenant_id) AND u.id = sqlc.arg(id);
