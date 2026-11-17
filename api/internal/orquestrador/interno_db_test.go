@@ -1,0 +1,211 @@
+package orquestrador
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+// Testes que provam da spec 057-A (Fluxo e Testes), contra o Postgres.
+
+func classificou(dominio string, confianca float64) iateste.Passo {
+	p := iateste.Texto(fmt.Sprintf(`{"dominio": %q, "confianca": %v}`, dominio, confianca))
+	p.Resposta.Uso.CustoCentavos = 1
+	return p
+}
+
+func TestInterno_ClassificaEChamaODominioCerto(t *testing.T) {
+	a := novoInterno(t, classificou("financeiro", 0.9))
+	a.financeiro.resposta = equipe.Resposta{Texto: "Entraram R$ 1.000 este mês.", Ferramentas: []string{"consultar_recebimentos"},
+		Uso: ia.Uso{CustoCentavos: 3}}
+	e := a.equipe(t)
+	a.perguntar(t, e)
+	if got := a.respostas(t, e); !slices.Equal(got, []string{"Entraram R$ 1.000 este mês."}) {
+		t.Fatalf("respostas = %q", got)
+	}
+	if a.financeiro.chamadas() != 1 || a.analise.chamadas()+a.tarefas.chamadas() != 0 {
+		t.Fatal("chamou o agente errado")
+	}
+	if p := a.financeiro.pedidos[0]; p.Quem.UsuarioID != e.usuario || p.Quem.Papel != sessao.Atendente || len(p.Mensagens) != 1 {
+		t.Fatalf("pedido ao domínio = %+v", p)
+	}
+	dominio, resultado := a.pedido(t, e)
+	if dominio.String != dominioFinanceiro || resultado.String != resultadoRespondeu {
+		t.Fatalf("pedido = %v, %v", dominio, resultado)
+	}
+	if a.teto.somado != 4 {
+		t.Fatalf("gasto somado = %v, quer 4 (classificador + domínio)", a.teto.somado)
+	}
+	if n := a.contar(t, `SELECT count(*) FROM eventos WHERE tenant_id = $1 AND nome = 'agente_interno.pergunta.v1'`, e.tenant); n != 1 {
+		t.Fatalf("eventos pergunta = %d", n)
+	}
+}
+
+func TestInterno_NenhumRespondeFixoSemModeloDeConversa(t *testing.T) {
+	a := novoInterno(t, classificou("tarefas", 0.3))
+	e := a.equipe(t)
+	a.perguntar(t, e)
+	if got := a.respostas(t, e); !slices.Equal(got, []string{textoForaDoEscopo}) {
+		t.Fatalf("respostas = %q", got)
+	}
+	if a.tarefas.chamadas() != 0 || len(a.modelo.Pedidos()) != 1 || a.modelo.Pedidos()[0].Modelo != ia.ModeloRapido {
+		t.Fatal("confiança baixa chamou modelo de conversa ou agente")
+	}
+	if dominio, resultado := a.pedido(t, e); dominio.String != dominioNenhum || resultado.String != resultadoForaDoEscopo {
+		t.Fatalf("pedido = %v, %v", dominio, resultado)
+	}
+}
+
+func TestInterno_MesmoEventoDuasVezesRespondeUmaVez(t *testing.T) {
+	a := novoInterno(t, classificou("analise", 0.9))
+	a.analise.resposta = equipe.Resposta{Texto: "O painel mostra 3 processos novos."}
+	e := a.equipe(t)
+	a.perguntar(t, e)
+	a.perguntar(t, e)
+	if got := a.respostas(t, e); len(got) != 1 || a.analise.chamadas() != 1 {
+		t.Fatalf("respostas = %q, chamadas = %d", got, a.analise.chamadas())
+	}
+}
+
+func TestInterno_TetoEstouradoNaoChamaModelo(t *testing.T) {
+	a := novoInterno(t)
+	a.teto.estourado = true
+	e := a.equipe(t)
+	a.perguntar(t, e)
+	if got := a.respostas(t, e); !slices.Equal(got, []string{textoSemLimite}) || len(a.modelo.Pedidos()) != 0 {
+		t.Fatalf("respostas = %q, chamadas ao modelo = %d", got, len(a.modelo.Pedidos()))
+	}
+	if dominio, resultado := a.pedido(t, e); dominio.Valid || resultado.String != resultadoFalhou {
+		t.Fatalf("pedido = %v, %v", dominio, resultado)
+	}
+}
+
+func TestInterno_FalhaDoProvedorAvisaENaoRepete(t *testing.T) {
+	a := novoInterno(t, iateste.Falha(ia.ErrIndisponivel))
+	e := a.equipe(t)
+	a.perguntar(t, e)
+	a.perguntar(t, e)
+	if got := a.respostas(t, e); !slices.Equal(got, []string{textoFalhou}) {
+		t.Fatalf("respostas = %q", got)
+	}
+	if _, resultado := a.pedido(t, e); resultado.String != resultadoFalhou {
+		t.Fatalf("resultado = %v", resultado)
+	}
+	a2 := novoInterno(t, classificou("tarefas", 0.9))
+	a2.tarefas.erro = ia.ErrIndisponivel
+	e2 := a2.equipe(t)
+	a2.perguntar(t, e2)
+	if dominio, resultado := a2.pedido(t, e2); dominio.String != dominioTarefas || resultado.String != resultadoFalhou {
+		t.Fatalf("falha do domínio = %v, %v", dominio, resultado)
+	}
+}
+
+// proposta faz o agente de Tarefas propor uma tarefa sem responsável e devolve o id do cartão.
+func (a ambienteInterno) proposta(t *testing.T, e equipeInterna) pgtype.UUID {
+	t.Helper()
+	prazo := time.Now().Add(48 * time.Hour)
+	a.tarefas.resposta = equipe.Resposta{Texto: "Confira a tarefa.", Proposta: &equipe.PropostaNova{
+		Rascunho: equipe.Rascunho{Descricao: "Ligar para o perito", Prazo: &prazo}, Faltando: []string{equipe.FaltaResponsavel}}}
+	a.perguntar(t, e)
+	id := a.propostaDaConversa(t, e)
+	if !id.Valid {
+		t.Fatal("resposta sem cartão")
+	}
+	return id
+}
+
+func TestInterno_PropostaSoParaQuemPediu(t *testing.T) {
+	a := novoInterno(t, classificou("tarefas", 0.9))
+	e := a.equipe(t)
+	id := a.proposta(t, e)
+	p, err := a.n.VerProposta(t.Context(), quem(e.tenant, e.usuario), id)
+	if err != nil || p.Status != internaAberta || !slices.Equal(p.Faltando, []string{"responsavel"}) || p.Rascunho.Descricao != "Ligar para o perito" {
+		t.Fatalf("ver = %+v, %v", p, err)
+	}
+	if _, err := a.n.VerProposta(t.Context(), quem(e.tenant, e.outro), id); !errors.Is(err, ErrNaoEncontrada) {
+		t.Fatalf("outro usuário = %v", err)
+	}
+	b := a.equipe(t)
+	if _, err := a.n.VerProposta(t.Context(), quem(b.tenant, b.usuario), id); !errors.Is(err, ErrNaoEncontrada) {
+		t.Fatalf("outro escritório = %v", err)
+	}
+	if _, err := a.n.AceitarProposta(t.Context(), quem(e.tenant, e.outro), id, Complemento{}); !errors.Is(err, ErrNaoEncontrada) {
+		t.Fatalf("outro aceitando = %v", err)
+	}
+	if dominio, resultado := a.pedido(t, e); dominio.String != dominioTarefas || resultado.String != resultadoPropos {
+		t.Fatalf("pedido = %v, %v", dominio, resultado)
+	}
+}
+
+func TestInterno_AceitarFaltandoDadoNaoCriaEDuasVezesDevolveAMesma(t *testing.T) {
+	a := novoInterno(t, classificou("tarefas", 0.9))
+	e := a.equipe(t)
+	id := a.proposta(t, e)
+	eu := quem(e.tenant, e.usuario)
+	if _, err := a.n.AceitarProposta(t.Context(), eu, id, Complemento{}); !errors.Is(err, ErrFaltaDado) {
+		t.Fatalf("sem responsável = %v, quer ErrFaltaDado", err)
+	}
+	if n := a.contar(t, `SELECT count(*) FROM tarefas WHERE tenant_id = $1`, e.tenant); n != 0 {
+		t.Fatalf("criou %d tarefas sem o clique completo", n)
+	}
+	resp := e.outro.String()
+	um, err := a.n.AceitarProposta(t.Context(), eu, id, Complemento{ResponsavelID: &resp})
+	if err != nil || um.Proposta.Status != internaAceita || um.Tarefa.Origem != "agente_interno" || um.Proposta.TarefaID != um.Tarefa.ID {
+		t.Fatalf("aceitar = %+v, %v", um, err)
+	}
+	dois, err := a.n.AceitarProposta(t.Context(), eu, id, Complemento{})
+	if err != nil || dois.Tarefa.ID != um.Tarefa.ID {
+		t.Fatalf("repetir = %+v, %v", dois, err)
+	}
+	if _, err := a.n.RecusarProposta(t.Context(), eu, id); !errors.Is(err, ErrPropostaFechada) {
+		t.Fatalf("recusar aceita = %v, quer 409", err)
+	}
+	if n := a.contar(t, `SELECT count(*) FROM tarefas WHERE tenant_id = $1`, e.tenant); n != 1 {
+		t.Fatalf("tarefas = %d", n)
+	}
+	if n := a.contar(t, `SELECT count(*) FROM eventos WHERE tenant_id = $1 AND nome = 'agente_interno.proposta_aceita.v1'`, e.tenant); n != 1 {
+		t.Fatalf("eventos aceita = %d", n)
+	}
+}
+
+func TestInterno_RecusarEExpirar(t *testing.T) {
+	a := novoInterno(t, classificou("tarefas", 0.9))
+	e := a.equipe(t)
+	id := a.proposta(t, e)
+	eu := quem(e.tenant, e.usuario)
+	um, err := a.n.RecusarProposta(t.Context(), eu, id)
+	if err != nil || um.Status != internaRecusada || um.DecididaEm == nil {
+		t.Fatalf("recusar = %+v, %v", um, err)
+	}
+	if dois, err := a.n.RecusarProposta(t.Context(), eu, id); err != nil || dois.Status != internaRecusada {
+		t.Fatalf("repetir = %+v, %v", dois, err)
+	}
+	if _, err := a.n.AceitarProposta(t.Context(), eu, id, Complemento{}); !errors.Is(err, ErrPropostaFechada) {
+		t.Fatalf("aceitar recusada = %v, quer 409", err)
+	}
+	if n := a.contar(t, `SELECT count(*) FROM eventos WHERE tenant_id = $1 AND nome = 'agente_interno.proposta_rejeitada.v1'`, e.tenant); n != 1 {
+		t.Fatalf("eventos rejeitada = %d", n)
+	}
+	velha := novoInterno(t, classificou("tarefas", 0.9))
+	ev := velha.equipe(t)
+	idVelha := velha.proposta(t, ev)
+	if _, err := velha.pool.Exec(t.Context(), `UPDATE propostas_agente_interno SET criada_em = now() - interval '8 days'
+		WHERE tenant_id = $1 AND id = $2`, ev.tenant, idVelha); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewLimpador(velha.pool).Work(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := velha.n.VerProposta(t.Context(), quem(ev.tenant, ev.usuario), idVelha); err != nil || p.Status != "expirada" {
+		t.Fatalf("depois da limpeza = %+v, %v", p, err)
+	}
+}
