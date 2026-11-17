@@ -1090,7 +1090,7 @@ components:
         processoId: { type: string, format: uuid }
         audienciaId: { type: string, format: uuid }
         movimentacaoId: { type: string, format: uuid }
-        origem: { type: string, enum: [pessoa, agente_tarefas, agente_processos, orquestrador, formulario], description: "formulario = envio de formulário público (spec 055-F)" }
+        origem: { type: string, enum: [pessoa, agente_tarefas, agente_processos, orquestrador, formulario, agente_interno], description: "formulario = envio de formulário público (spec 055-F); agente_interno = pedida pela conversa com o agente da equipe (spec 057)" }
         motivo: { type: string, description: "por que o agente criou; ausente quando foi uma pessoa" }
         concluidaPor: { $ref: "#/components/schemas/Responsavel" }
         concluidaEm: { type: string, format: date-time }
@@ -1157,7 +1157,7 @@ components:
       required: [id, tipo, nome, publico, prioridade, arquivada, silenciado, admin, naoLidas, criadaEm, atualizadaEm]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [direta, grupo, canal] }
+        tipo: { type: string, enum: [direta, grupo, canal, agente], description: "agente = a conversa da pessoa com o agente da equipe, só ela participa (spec 057)" }
         temCapa: { type: boolean, description: "grupo ou canal com capa; a imagem sai por GET /v1/chat/conversas/{id}/capa (spec 041, item 9)" }
         nome: { type: string, description: "nome exibido: na direta, o do outro participante (\"Colaborador\" sem nome)" }
         descricao: { type: string }
@@ -1188,8 +1188,10 @@ components:
       properties:
         id: { type: string, format: uuid }
         conversaId: { type: string, format: uuid }
-        autorId: { type: string, format: uuid, description: "ausente se o usuário foi apagado" }
+        autorId: { type: string, format: uuid, description: "ausente se o usuário foi apagado ou se doAgente" }
         autorNome: { type: string }
+        doAgente: { type: boolean, description: "escrita pelo agente da equipe, só na conversa do tipo agente (spec 057); a tela mostra \"Agente da equipe\"" }
+        propostaId: { type: string, format: uuid, description: "mensagem do agente com cartão de tarefa; a proposta sai por GET /v1/agente-interno/propostas/{id} (spec 057)" }
         texto: { type: string }
         tipo: { type: string, enum: [texto, arquivo, audio] }
         respostaA:
@@ -1225,6 +1227,28 @@ components:
       properties:
         emoji: { type: string, enum: ["👍", "❤️", "😂", "👏", "⚠️", "✅", "👀"] }
         usuarioIds: { type: array, items: { type: string, format: uuid }, description: "quem reagiu, na ordem em que reagiu" }
+    # Spec 057: proposta do agente da equipe (cartão na conversa do tipo agente).
+    PropostaAgenteInterno:
+      type: object
+      description: tarefa que o agente da equipe montou da frase da pessoa; só quem pediu decide (spec 057, cenário 3)
+      required: [id, status, rascunho, faltando, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [aberta, aceita, recusada, expirada], description: "aberta expira em 7 dias; aceita cria a tarefa" }
+        rascunho:
+          type: object
+          required: [descricao]
+          properties:
+            descricao: { type: string, maxLength: 500 }
+            responsavel: { $ref: "#/components/schemas/Responsavel" }
+            prazo: { type: string, format: date-time }
+            prazoComHora: { type: boolean }
+            prioridade: { $ref: "#/components/schemas/PrioridadeTarefa" }
+            listaId: { type: string, format: uuid, description: "sem lista cai na Entrada" }
+        faltando: { type: array, items: { type: string, enum: [descricao, responsavel, prazo] }, description: "o que a pessoa precisa completar no cartão antes de criar" }
+        tarefaId: { type: string, format: uuid, description: "presente quando aceita" }
+        criadaEm: { type: string, format: date-time }
+        decididaEm: { type: string, format: date-time }
     # Spec 041-A: fim do bloco do chat.
     ObservacaoTarefa:
       type: object
@@ -4533,6 +4557,125 @@ paths:
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  # Spec 057: a conversa de cada pessoa com o agente da equipe.
+  /v1/chat/agente:
+    post:
+      operationId: abrirConversaDoAgente
+      summary: Abre a conversa da pessoa com o agente da equipe ou cria uma, com ela como única participante; repetir dá a mesma (spec 057)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: é a porta de entrada da pessoa para o agente da equipe; o agente não abre conversa sozinho (spec 057)
+      responses:
+        "200":
+          description: Conversa que já existia
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversaChat" }
+        "201":
+          description: Conversa criada (avisa chat.conversa)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversaChat" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agente-interno/propostas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verPropostaAgenteInterno
+      summary: A proposta do cartão; só quem pediu vê, outro usuário ou tenant recebe 404 (spec 057)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: é a leitura do cartão pela pessoa; o agente já tem a proposta que montou (spec 057)
+      responses:
+        "200":
+          description: A proposta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PropostaAgenteInterno" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agente-interno/propostas/{id}/aceitar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: aceitarPropostaAgenteInterno
+      summary: Cria a tarefa da proposta com o que a pessoa completou no cartão; confere de novo a permissão de quem pediu (spec 057, cenário 3)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 2048 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: é a confirmação humana da proposta do agente; o agente nunca aceita a própria proposta (spec 057, Agente integrado item 2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              description: o que a pessoa completou ou corrigiu; ausente = fica o do rascunho
+              properties:
+                descricao: { type: string, minLength: 1, maxLength: 500 }
+                responsavelId: { type: string, format: uuid }
+                prazo: { type: string, format: date-time }
+                prazoComHora: { type: boolean }
+            example: { responsavelId: 0193a5c0-0000-7000-8000-000000000000, prazo: "2026-11-20T23:59:00-03:00" }
+      responses:
+        "200":
+          description: Tarefa criada (ou repetição do aceite, devolve a mesma); avisa chat.mensagem na conversa
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proposta, tarefa]
+                properties:
+                  proposta: { $ref: "#/components/schemas/PropostaAgenteInterno" }
+                  tarefa: { $ref: "#/components/schemas/Tarefa" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agente-interno/propostas/{id}/recusar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: recusarPropostaAgenteInterno
+      summary: Descarta a proposta (botão Corrigir); a pessoa reescreve o pedido na conversa (spec 057, cenário 3)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: é a decisão humana sobre a proposta do agente (spec 057)
+      responses:
+        "200":
+          description: Proposta recusada (repetir devolve a mesma)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PropostaAgenteInterno" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   # Spec 041-B: capa do grupo ou do canal (itens 8 e 9).
   /v1/chat/conversas/{id}/capa:
     parameters:
@@ -4641,7 +4784,7 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     post:
       operationId: enviarMensagemChat
-      summary: Envia texto com menções conferidas; marca lida para quem envia e avisa chat.mensagem (spec 041, itens 4, 11 e 13)
+      summary: Envia texto com menções conferidas; marca lida para quem envia e avisa chat.mensagem (spec 041, itens 4, 11 e 13); na conversa do tipo agente, enfileira na mesma transação a resposta do agente da equipe (spec 057)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -6434,8 +6577,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: nao
-      x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
+      x-agente: { ferramenta: ver_ligacao, autonomia: executar, descricao: "Lê o parecer de uma ligação (resumo, o que foi prometido, pontos de atenção) do escritório de quem pergunta; só leitura (spec 057, origem 050)", evento: agente_interno.pergunta.v1 }
       responses:
         "200":
           description: Ligação
@@ -9177,8 +9319,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 262144 }
       x-externos: []
-      x-agente: nao
-      x-agente-motivo: "os agentes de Tarefas e de Processos criam por regra escrita dentro do módulo (tarefa.CriarPeloAgente, com origem, motivo e chave do fato; spec 045-B/C), nunca por esta rota"
+      x-agente: { ferramenta: criar_tarefa_pela_conversa, autonomia: com-aprovacao, descricao: "Cria a tarefa que a pessoa da equipe pediu pela conversa (responsável, prazo, descrição); faltando dado vira proposta que a pessoa confirma no cartão, completa cria direto com origem agente_interno (spec 057, origem 055 item 67)", evento: agente_interno.proposta_aceita.v1 }
       parameters:
         - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
       requestBody:
@@ -14808,8 +14949,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
       x-externos: []
-      x-agente: nao
-      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      x-agente: { ferramenta: listar_listas, autonomia: executar, descricao: "Lista os espaços, pastas e listas do ClickNM que a pessoa que pergunta pode ver; só leitura (spec 057, origem 055-A1)", evento: agente_interno.pergunta.v1 }
       parameters:
         - { name: incluirArquivados, in: query, schema: { type: boolean, default: false }, description: "spec 055, item 8: sem ele, a árvore não desce em nó arquivado" }
       responses:
@@ -15066,8 +15206,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
       x-externos: []
-      x-agente: nao
-      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      x-agente: { ferramenta: listar_tarefas_da_lista, autonomia: executar, descricao: "Lista as tarefas de uma lista do ClickNM, abertas ou fechadas, com responsável, prazo e status; só leitura (spec 057, origem 055-A1)", evento: agente_interno.pergunta.v1 }
       parameters:
         - { name: incluirFechadas, in: query, schema: { type: boolean, default: false } }
         - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
@@ -15099,8 +15238,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: nao
-      x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
+      x-agente: { ferramenta: ver_status_da_lista, autonomia: executar, descricao: "Mostra os status de uma lista, pasta ou espaço do ClickNM e o grupo de cada um; só leitura (spec 057, origem 055-A1)", evento: agente_interno.pergunta.v1 }
       responses:
         "200":
           description: Status
@@ -16933,8 +17071,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 1000 }
       x-externos: []
-      x-agente: nao
-      x-agente-motivo: "dado interno do escritório (valores de todos os clientes); o Turno do atendimento só age sobre o contato da conversa (PR #277); entra com o agente interno"
+      x-agente: { ferramenta: consultar_recebimentos, autonomia: executar, descricao: "Lista os recebimentos do escritório de quem pergunta, por tipo e status (quanto o cliente deve, RPV pendente); só leitura, nunca lança nem dá baixa (spec 057, origem 038)", evento: agente_interno.pergunta.v1 }
       parameters:
         - { name: tipo, in: query, schema: { type: string, enum: [administrativo, judicial] } }
         - { name: status, in: query, schema: { type: string, enum: [aguardando, pago, cancelado] } }
@@ -17512,8 +17649,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: nao
-      x-agente-motivo: "números internos do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
+      x-agente: { ferramenta: ver_painel_empresarial, autonomia: executar, descricao: "Lê os números do painel empresarial (quanto entrou, a receber, vendas) no período, com a visão de quem pergunta; só leitura (spec 057, origem 049)", evento: agente_interno.pergunta.v1 }
       parameters:
         - { name: periodo, in: query, schema: { type: string, enum: [mensal, semanal], default: mensal } }
       responses:
@@ -17537,8 +17673,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: nao
-      x-agente-motivo: "números internos do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
+      x-agente: { ferramenta: ver_painel_juridico, autonomia: executar, descricao: "Lê o painel jurídico (prazos fatais, audiências, produção) com a visão de quem pergunta; só leitura (spec 057, origem 049)", evento: agente_interno.pergunta.v1 }
       responses:
         "200":
           description: Painel Jurídico de hoje

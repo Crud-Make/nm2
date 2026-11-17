@@ -216,3 +216,78 @@ Padrão proposto pela orquestradora; o Thiago muda se quiser.
 
 Depende da métrica principal ser aprovada; proposta: painel simples com a contagem semanal dos eventos acima, sem
 dado pessoal, visível para o Thiago e a equipe.
+
+## Contrato e dados fixados (057-A, orquestradora, 17/11/2026)
+
+**Decisões do Thiago (17/11/2026, "segue com 1a e o cartão"):**
+1. A equipe fala com o agente numa **conversa própria "Agente da equipe"** no `/chat`, fixada no topo, uma por pessoa,
+   só ela participa. Tudo o que ela escreve ali vai ao agente; grupos e diretas nunca passam pela IA.
+2. Criar tarefa pela conversa vira **cartão** na resposta do agente, com o rascunho e os botões **Criar** / **Corrigir**.
+   Faltando dado, a pessoa completa no cartão e só o clique grava (permissão conferida de novo). Completa, o agente cria
+   direto (origem `agente_interno`) e o cartão mostra a tarefa criada.
+
+**Fica para a 057-B:** triagem do ClickNM que propõe com IA (055 item 64), resumo/relatório com IA, WhatsApp interno.
+
+**Correção da tabela "API" acima** (rotas que não existem no contrato): `listar_listas` é `GET /v1/clicknm/arvore`;
+`ver_status_da_lista` é `GET /v1/clicknm/{donoTipo}/{id}/status`. Entram também `ver_painel_empresarial`,
+`ver_painel_juridico` (049) e `ver_ligacao` (`GET /v1/ligacoes/{id}`, 050), que a tabela não listava.
+
+### Fluxo (decisão 017, sem peça nova)
+
+1. A pessoa envia pela rota de sempre (`POST /v1/chat/conversas/{id}/mensagens`). Se a conversa é do tipo `agente`, o
+   chat publica `chat.pergunta_ao_agente.v1` (ids: conversa, mensagem, usuário) **na mesma transação** (barramento da 017).
+2. O Orquestrador assina esse evento (job do River): confere o teto de gasto (spec 023), lê as últimas 10 mensagens da
+   conversa pelo `chat`, classifica o domínio com o modelo rápido (`financeiro`, `analise`, `tarefas` ou `nenhum`),
+   grava a decisão em `pedidos_agente_interno` e publica `agente_interno.pergunta.v1` (ids + domínio).
+3. O agente do domínio (`agente/financeiro`, `agente/analise`, `agente/tarefas`) roda o laço de IA **só com as
+   ferramentas dele**, com a identidade da pessoa que perguntou (o que ela não vê na tela, o agente não vê).
+4. A resposta volta ao chat como mensagem `doAgente` (autor nulo), avisada pelo SSE de sempre (`chat.mensagem`).
+   `nenhum` responde que não sabe ajudar com aquilo e diz o que sabe fazer; não chama modelo de conversa.
+5. Falha (provedor fora, teto, timeout de 60 s): mensagem do agente dizendo que não conseguiu agora; o pedido fica
+   `falhou`; o job não repete a resposta (idempotência por `mensagem_id`).
+
+### Ferramentas (contrato, `x-agente`)
+
+| Domínio | Ferramenta | Rota de origem | Autonomia | Chama |
+|---|---|---|---|---|
+| financeiro | `consultar_recebimentos` | `GET /v1/recebimentos` | executar | `financeiro.ListarRecebimentos` |
+| analise | `ver_painel_empresarial` | `GET /v1/painel/empresarial` | executar | `painel.VerEmpresarial` |
+| analise | `ver_painel_juridico` | `GET /v1/painel/juridico` | executar | `painel.VerJuridico` |
+| tarefas | `listar_listas` | `GET /v1/clicknm/arvore` | executar | `tarefa.Arvore` |
+| tarefas | `listar_tarefas_da_lista` | `GET /v1/clicknm/listas/{id}/tarefas` | executar | `tarefa.TarefasDaListaClickNM` |
+| tarefas | `ver_status_da_lista` | `GET /v1/clicknm/{donoTipo}/{id}/status` | executar | `tarefa.VerStatus` |
+| tarefas | `ver_ligacao` | `GET /v1/ligacoes/{id}` | executar | `ligacao.Servico.Ver` (só sugere tarefa, nunca cria) |
+| tarefas | `criar_tarefa_pela_conversa` | `POST /v1/tarefas` | com-aprovacao | completa: cria; faltando: proposta |
+
+Rotas novas: `POST /v1/chat/agente` (abre ou devolve a conversa), `GET /v1/agente-interno/propostas/{id}`,
+`POST .../{id}/aceitar` (corpo com o que a pessoa completou) e `POST .../{id}/recusar`. `MensagemChat` ganha `doAgente`
+e `propostaId`; `ConversaChat.tipo` ganha `agente`; `Tarefa.origem` ganha `agente_interno`.
+
+### Dados (migration 0150)
+
+- `chat_conversas.tipo` aceita `agente`; uma por pessoa: índice único `(tenant_id, criado_por) WHERE tipo = 'agente'`.
+- `chat_mensagens.do_agente boolean NOT NULL DEFAULT false`, `CHECK (NOT do_agente OR autor_id IS NULL)`, e
+  `proposta_id uuid` (sem FK cruzada de módulo; o orquestrador é o dono da proposta).
+- `tarefas.origem` aceita `agente_interno`.
+- `pedidos_agente_interno` (dono: orquestrador): auditoria da 017. `tenant_id, id, usuario_id, conversa_id,
+  mensagem_id` (UNIQUE com tenant: idempotência do job), `dominio`, `resultado` (`respondeu`, `propos`, `criou`,
+  `fora_do_escopo`, `falhou`), `ferramentas text[]` (só nomes), `custo_centavos`, `criada_em`. **Nunca o texto.**
+- `propostas_agente_interno` (dono: orquestrador): `tenant_id, id, pedido_id, usuario_id` (só ele decide),
+  `conversa_id, status` (`aberta`, `aceita`, `recusada`, `expirada`), `rascunho jsonb`, `faltando text[]`, `tarefa_id`,
+  `criada_em, decidida_em`. Aberta há 7 dias vira `expirada` na limpeza periódica que já existe.
+
+Isto não contraria "nenhuma tabela nova só para existir o agente": as duas tabelas guardam auditoria (017) e a
+confirmação humana (Agente integrado, item 2), não ferramentas.
+
+### Eventos
+
+`chat.pergunta_ao_agente.v1` (chat), `agente_interno.pergunta.v1`, `agente_interno.proposta_aceita.v1`,
+`agente_interno.proposta_rejeitada.v1` (orquestrador). Só ids, domínio e resultado.
+
+### Testes que provam (além dos de cada rota)
+
+- Nenhuma ferramenta do agente interno está no Turno, e vice-versa (`permitidasNoTurno` continua fechada).
+- Cada ferramenta do agente interno bate com o contrato (nome, descrição, autonomia), como `TestFerramentas_BatemComOContrato`.
+- Tenant A perguntando nunca recebe dado do B; pessoa sem acesso a uma lista do ClickNM não recebe a lista pelo agente.
+- Proposta só aceita pela pessoa que pediu (outro usuário: 404); aceitar duas vezes devolve a mesma tarefa.
+- Faltando responsável ou prazo, nenhuma tarefa é criada sem o clique.
