@@ -1,0 +1,51 @@
+package equipe
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+// Pedir monta o pedido ao modelo de conversa com o prompt do domínio, a hora de quem pergunta e as ferramentas dele.
+func Pedir(prompt string, fs []ia.Ferramenta, p Pedido) ia.Pedido {
+	return ia.Pedido{
+		Modelo: ia.ModeloConversa, Estavel: prompt, Mensagens: p.Mensagens, Ferramentas: fs, MaxTokens: MaxTokens,
+		Volatil: "Agora: " + p.Agora.In(fusoSP).Format("02/01/2006 15:04") + " (horário de Brasília).",
+	}
+}
+
+// Rodar aplica o timeout de 60 s e roda o laço com os limites da equipe.
+func Rodar(ctx context.Context, m ia.Modelo, p ia.Pedido, chamar func(context.Context, ia.Chamada) ia.Resultado) (Resposta, error) {
+	ctx, cancelar := context.WithTimeout(ctx, Timeout)
+	defer cancelar()
+	texto, uso, usadas, err := Laco(ctx, m, p, chamar, MaxPassos)
+	return Resposta{Texto: texto, Ferramentas: usadas, Uso: uso}, err
+}
+
+// Devolver vira o resultado da ferramenta em JSON para o modelo e registra só o nome, o tenant e o resultado; o erro
+// cru fica no log e o modelo recebe a frase dada.
+func Devolver(ctx context.Context, ferramenta string, tenant pgtype.UUID, v any, err error, frase string) ia.Resultado {
+	if err != nil {
+		slog.WarnContext(ctx, "agente_interno.ferramenta", "ferramenta", ferramenta, "tenant_id", tenant.String(),
+			"resultado", "erro", "erro", err)
+		return ia.Resultado{Conteudo: frase, Erro: true}
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		slog.ErrorContext(ctx, "agente_interno.ferramenta", "ferramenta", ferramenta, "tenant_id", tenant.String(),
+			"resultado", "erro", "erro", err)
+		return ia.Resultado{Conteudo: "Não consegui ler esse dado agora.", Erro: true}
+	}
+	slog.InfoContext(ctx, "agente_interno.ferramenta", "ferramenta", ferramenta, "tenant_id", tenant.String(), "resultado", "ok")
+	return ia.Resultado{Conteudo: string(b)}
+}
+
+// Recusar é a ferramenta desconhecida ou a entrada que não é o JSON do esquema.
+func Recusar(ctx context.Context, ferramenta string, tenant pgtype.UUID, frase string) ia.Resultado {
+	slog.InfoContext(ctx, "agente_interno.ferramenta", "ferramenta", ferramenta, "tenant_id", tenant.String(), "resultado", "recusada")
+	return ia.Resultado{Conteudo: frase, Erro: true}
+}
