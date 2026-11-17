@@ -12,9 +12,10 @@ export type CorpoAceite =
   paths["/v1/agente-interno/propostas/{id}/aceitar"]["post"]["requestBody"]["content"]["application/json"];
 
 // fora do prefixo ["chat"]: o aviso chat.* do SSE relê tudo do chat, e reabrir a conversa do
-// agente (POST idempotente, 30/min) a cada mensagem gastaria o limite à toa
+// agente (POST idempotente, 30/min) ou reler a proposta de cada cartão a cada mensagem gastaria
+// o limite à toa; a proposta só muda no aceite/recusa, que invalidam a chave dela
 const chaveDaConversa = ["agente-da-equipe", "conversa"] as const;
-export const chaveProposta = (id: string) => ["chat", "proposta", id] as const;
+export const chaveProposta = (id: string) => ["agente-da-equipe", "proposta", id] as const;
 
 export function useConversaDoAgente() {
   return useQuery({
@@ -40,6 +41,7 @@ function useAoDecidir(id: string, conversaId: string) {
   const qc = useQueryClient();
   return (proposta: PropostaAgente) => {
     qc.setQueryData(chaveProposta(id), proposta);
+    void qc.invalidateQueries({ queryKey: chaveProposta(id) });
     void qc.invalidateQueries({ queryKey: chaveMensagens(conversaId) });
     void qc.invalidateQueries({ queryKey: chaves.listas });
   };
