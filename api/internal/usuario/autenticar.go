@@ -34,12 +34,37 @@ func (m *Modulo) autenticar(ctx context.Context, email, senha, ip string) (strin
 	if err := m.verificar(ctx, c, senha); err != nil {
 		return "", u, err
 	}
-	token := novoToken()
-	_, err = q.CriarSessao(ctx, db.CriarSessaoParams{TenantID: u.TenantID, UsuarioID: u.ID, TokenHash: sessao.HashToken(token), Ip: ip})
-	if err != nil {
-		return "", u, fmt.Errorf("criar sessão: %w", err)
+	token, err := abrirSessao(ctx, q, u, ip)
+	return token, u, err
+}
+
+// autenticarPorNome abre a sessão do nome de LOGIN_SO_USUARIO sem conferir senha (spec 058, parte B).
+func (m *Modulo) autenticarPorNome(ctx context.Context, nome, ip string) (string, db.BuscarUsuarioPorEmailRow, error) {
+	var u db.BuscarUsuarioPorEmailRow
+	email, ok := m.soUsuario[nome]
+	if !ok {
+		return "", u, errCredenciais
 	}
-	return token, u, nil
+	q := db.New(m.pool)
+	u, err := q.BuscarUsuarioPorEmail(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !u.Ativo) {
+		return "", u, errCredenciais
+	}
+	if err != nil {
+		return "", u, fmt.Errorf("buscar usuário: %w", err)
+	}
+	token, err := abrirSessao(ctx, q, u, ip)
+	return token, u, err
+}
+
+// abrirSessao grava a sessão do usuário já autenticado e devolve o token cru, que só vai para o cookie.
+func abrirSessao(ctx context.Context, q *db.Queries, u db.BuscarUsuarioPorEmailRow, ip string) (string, error) {
+	token := novoToken()
+	_, err := q.CriarSessao(ctx, db.CriarSessaoParams{TenantID: u.TenantID, UsuarioID: u.ID, TokenHash: sessao.HashToken(token), Ip: ip})
+	if err != nil {
+		return "", fmt.Errorf("criar sessão: %w", err)
+	}
+	return token, nil
 }
 
 // verificar roda o argon2 uma vez em todo caso, inclusive para e-mail inexistente: o tempo não revela a conta.

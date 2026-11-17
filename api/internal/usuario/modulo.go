@@ -35,6 +35,8 @@ type Modulo struct {
 	conferir  func(hash, senha string) (bool, error) // trocado no teste para contar as verificações
 	// emailRapido é o LOGIN_RAPIDO_EMAIL (spec 058): login sem e-mail autentica a senha contra ele.
 	emailRapido string
+	// soUsuario é o LOGIN_SO_USUARIO (spec 058, parte B): nome → e-mail; vazio, o login só com o usuário dá 401.
+	soUsuario map[string]string
 }
 
 // New recebe o pool de fora porque o main é o dono do ciclo de vida dele; donos são os e-mails de DONOS_PLATAFORMA.
@@ -61,6 +63,14 @@ func New(pool *pgxpool.Pool, donos ...string) *Modulo {
 // UsarLoginRapido liga o login só com a senha (spec 058); chamado na montagem, antes de o servidor atender.
 func (m *Modulo) UsarLoginRapido(email string) {
 	m.emailRapido = normalizarEmail(email)
+}
+
+// UsarLoginSoUsuario liga o login só com o nome (spec 058, parte B); chamado na montagem, antes de o servidor atender.
+func (m *Modulo) UsarLoginSoUsuario(nomes map[string]string) {
+	m.soUsuario = make(map[string]string, len(nomes))
+	for nome, email := range nomes {
+		m.soUsuario[normalizarEmail(nome)] = normalizarEmail(email)
+	}
 }
 
 // Validador devolve o validador de sessão que os outros módulos passam ao sessao.Proteger.
