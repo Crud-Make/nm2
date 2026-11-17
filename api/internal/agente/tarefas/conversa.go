@@ -39,7 +39,8 @@ func NovaConversa(pool *pgxpool.Pool, d tarefa.Donos, e Equipe, lig *ligacao.Ser
 	return &Conversa{pool: pool, donos: d, equipe: e, ligacoes: lig, modelo: m}
 }
 
-// ResponderEquipe responde com o que quem perguntou vê; criar tarefa devolve a proposta ou a tarefa criada.
+// ResponderEquipe responde com o que quem perguntou vê; criar tarefa devolve a proposta ou a tarefa criada, também
+// junto do erro quando o modelo falha depois de a tarefa já estar gravada.
 func (c *Conversa) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 	v := &vez{c: c, p: p}
 	r, err := equipe.Rodar(ctx, c.modelo, equipe.Pedir(promptConversa, FerramentasDaConversa, p), v.chamar)
@@ -68,7 +69,7 @@ func (v *vez) chamar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	case CriarTarefaPelaConversa.Nome:
 		return v.criarTarefa(ctx, ch)
 	}
-	return equipe.Recusar(ctx, ch.Nome, v.p.Quem.TenantID, "Ferramenta desconhecida.")
+	return equipe.Recusar(ctx, equipe.Desconhecida, v.p.Quem.TenantID, "Ferramenta desconhecida.")
 }
 
 // ler decodifica a entrada da ferramenta; entrada fora do esquema é recusada.

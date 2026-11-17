@@ -44,7 +44,8 @@ func Devolver(ctx context.Context, ferramenta string, tenant pgtype.UUID, v any,
 	return ia.Resultado{Conteudo: string(b)}
 }
 
-// Recusar é a ferramenta desconhecida ou a entrada que não é o JSON do esquema.
+// Recusar é a ferramenta desconhecida ou a entrada que não é o JSON do esquema. O nome da ferramenta desconhecida vem
+// do modelo: quem chama passa Desconhecida no lugar dele.
 func Recusar(ctx context.Context, ferramenta string, tenant pgtype.UUID, frase string) ia.Resultado {
 	slog.InfoContext(ctx, "agente_interno.ferramenta", "ferramenta", ferramenta, "tenant_id", tenant.String(), "resultado", "recusada")
 	return ia.Resultado{Conteudo: frase, Erro: true}

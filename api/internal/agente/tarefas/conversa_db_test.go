@@ -2,6 +2,7 @@ package tarefas
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -126,5 +127,20 @@ func TestConversa_CriarTarefaCompleta(t *testing.T) {
 	_, res = perguntar(t, pool, quem, chamada(ListarTarefasDaLista.Nome, `{"listaId":"`+lista.String()+`"}`))
 	if res.Erro || !strings.Contains(res.Conteudo, "Ligar para a Maria") {
 		t.Errorf("listar_tarefas_da_lista = %+v", res)
+	}
+}
+
+// O modelo cai depois de a tarefa estar gravada: a resposta volta com a tarefa criada junto do erro.
+func TestConversa_CriadaSobreviveAoErro(t *testing.T) {
+	pool := testebanco.Pool(t)
+	a := novoEscritorio(t, pool)
+	quem := sessao.Identidade{TenantID: a.tenant, UsuarioID: a.usuario, Papel: sessao.Atendente}
+	f := iateste.Novo(chamada(CriarTarefaPelaConversa.Nome, `{"descricao":"Ligar","responsavel":"Ana","prazo":"2027-03-10"}`),
+		iateste.Falha(ia.ErrIndisponivel))
+	u := usuario.New(pool)
+	r, err := NovaConversa(pool, tarefa.Donos{Nomes: u.Nomes}, u.Equipe, nil, f).ResponderEquipe(t.Context(),
+		equipe.Pedido{Quem: quem, Agora: time.Now(), Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "pergunta"}}})
+	if !errors.Is(err, ia.ErrIndisponivel) || !r.TarefaCriada.Valid || r.Proposta != nil || contarOrigem(t, pool, a.tenant) != 1 {
+		t.Errorf("resposta = %+v, err = %v", r, err)
 	}
 }
