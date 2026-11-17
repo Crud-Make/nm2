@@ -119,7 +119,7 @@ func noDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
 // referência de outro tenant (FK composta), 409 da corrida e cai no falhar do módulo no resto.
 func falharClickNM(w http.ResponseWriter, r *http.Request, onde string, err error) {
 	if e, ok := errors.AsType[*ErrRegraClickNM](err); ok {
-		problemaRegra(w, e)
+		ProblemaRegra(w, e)
 		return
 	}
 	if errors.Is(err, ErrNoNaoEncontrado) {
@@ -141,7 +141,8 @@ func falharClickNM(w http.ResponseWriter, r *http.Request, onde string, err erro
 	}
 }
 
-func problemaRegra(w http.ResponseWriter, e *ErrRegraClickNM) {
+// ProblemaRegra responde a recusa de regra do ClickNM com o status, o título e os detalhes dela (problem+json).
+func ProblemaRegra(w http.ResponseWriter, e *ErrRegraClickNM) {
 	corpo := map[string]any{"type": "about:blank", "title": e.Titulo, "status": e.Status}
 	if e.Detalhe != "" {
 		corpo["detail"] = e.Detalhe
