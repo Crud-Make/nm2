@@ -1,0 +1,119 @@
+import { useEffect, useRef, useState } from "react";
+
+import { Button } from "@/ui/button";
+import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+
+import type { ConversaChat } from "../../api/chat";
+import { useMarcarLida, useMensagens, type MensagemChat } from "../../api/mensagens";
+import { BolhaDoAgente, NOME_DO_AGENTE, Respondendo } from "./bolha-do-agente";
+import { ComposerDoAgente } from "./composer-do-agente";
+import { ExemplosDoAgente } from "./exemplos";
+import { IconeDoAgente } from "./icone-do-agente";
+import { useRespondendo } from "./respondendo";
+
+function Historico(p: { mensagens: MensagemChat[]; respondendo: boolean; aoCorrigir: () => void }) {
+  const fim = useRef<HTMLDivElement>(null);
+  // rola ao chegar mensagem nova e ao aparecer o "está respondendo"
+  const alvo = p.respondendo ? "respondendo" : p.mensagens.at(-1)?.id;
+  useEffect(() => {
+    if (alvo !== undefined) fim.current?.scrollIntoView?.();
+  }, [alvo]);
+  return (
+    <div className="flex-1 overflow-y-auto p-4">
+      <ul className="space-y-1.5">
+        {p.mensagens.map((m) => (
+          <BolhaDoAgente key={m.id} m={m} aoCorrigir={p.aoCorrigir} />
+        ))}
+      </ul>
+      {p.respondendo && <Respondendo />}
+      <div ref={fim} />
+    </div>
+  );
+}
+
+function Corpo(p: {
+  q: ReturnType<typeof useMensagens>;
+  mensagens: MensagemChat[];
+  respondendo: boolean;
+  aoEscolher: (texto: string) => void;
+  aoCorrigir: () => void;
+}) {
+  if (p.q.isPending) {
+    return (
+      <Carregando rotulo="Carregando mensagens">
+        <div className="space-y-2 p-4">
+          <Esqueleto className="ml-auto h-10 w-1/2" />
+          <Esqueleto className="h-16 w-2/3" />
+        </div>
+      </Carregando>
+    );
+  }
+  if (p.q.isError) {
+    return (
+      <EstadoErro
+        mensagem="Não foi possível carregar a conversa com o agente. Tente de novo."
+        aoTentar={() => void p.q.refetch()}
+      />
+    );
+  }
+  if (p.mensagens.length === 0 && !p.respondendo) {
+    return <ExemplosDoAgente aoEscolher={p.aoEscolher} />;
+  }
+  return (
+    <Historico mensagens={p.mensagens} respondendo={p.respondendo} aoCorrigir={p.aoCorrigir} />
+  );
+}
+
+function Miolo({ id }: { id: string }) {
+  const q = useMensagens(id);
+  const [texto, setTexto] = useState("");
+  const campo = useRef<HTMLTextAreaElement>(null);
+  const paginas = q.data?.pages;
+  const mensagens = paginas ? paginas.toReversed().flatMap((pg) => pg.itens) : [];
+  const espera = useRespondendo(mensagens);
+  const escolher = (t: string) => {
+    setTexto(t);
+    campo.current?.focus();
+  };
+  return (
+    <>
+      <Corpo
+        q={q}
+        mensagens={mensagens}
+        respondendo={espera.respondendo}
+        aoEscolher={escolher}
+        aoCorrigir={() => campo.current?.focus()}
+      />
+      <ComposerDoAgente
+        ref={campo}
+        id={id}
+        texto={texto}
+        aoEscrever={setTexto}
+        aoEnviar={espera.aoEnviar}
+      />
+    </>
+  );
+}
+
+// a conversa só da pessoa com o agente: sem participantes nem detalhes (spec 057, decisão 1)
+export function ConversaDoAgente(p: { conversa: ConversaChat; aoVoltar: () => void }) {
+  const marcar = useMarcarLida().mutate;
+  const marcada = useRef<string | null>(null);
+  useEffect(() => {
+    if (marcada.current === p.conversa.id) return;
+    marcada.current = p.conversa.id;
+    marcar(p.conversa.id);
+  }, [p.conversa.id, marcar]);
+  return (
+    <section aria-label={NOME_DO_AGENTE} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <header className="flex items-center gap-2 border-b px-4 py-3">
+        <Button variante="contorno" className="h-7 text-xs md:hidden" onClick={p.aoVoltar}>
+          Voltar
+        </Button>
+        <IconeDoAgente className="size-5 text-muted-foreground" />
+        <h2 className="truncate text-sm font-semibold">{NOME_DO_AGENTE}</h2>
+      </header>
+      <Miolo key={p.conversa.id} id={p.conversa.id} />
+    </section>
+  );
+}

@@ -2,6 +2,8 @@ import { useState } from "react";
 
 import { useConversas, type ConversaChat, type FiltroChat } from "../api/chat";
 import { useNaoLidas } from "../api/nao-lidas";
+import { ConversaDoAgente } from "./agente/conversa-do-agente";
+import { ItemDoAgente } from "./agente/item-do-agente";
 import { Conversa } from "./conversa";
 import { Lista } from "./lista";
 import { NovaConversa } from "./nova-conversa";
@@ -16,32 +18,52 @@ function PainelVazio() {
 
 function Direita(p: { aberta: ConversaChat | undefined; euId: string; aoVoltar: () => void }) {
   if (p.aberta === undefined) return <PainelVazio />;
+  if (p.aberta.tipo === "agente")
+    return <ConversaDoAgente conversa={p.aberta} aoVoltar={p.aoVoltar} />;
   return <Conversa conversa={p.aberta} euId={p.euId} aoVoltar={p.aoVoltar} />;
 }
 
-export function TelaDoChat({ euId }: { euId: string }) {
+// a lista com a conversa do agente fixada no topo, fora dos filtros e da busca (spec 057)
+function ListaDoChat(p: {
+  aberta: string | undefined;
+  aoAbrir: (c: ConversaChat) => void;
+  aoNova: () => void;
+}) {
   const [filtro, setFiltro] = useState<FiltroChat>("todas");
   const [busca, setBusca] = useState("");
-  const [nova, setNova] = useState(false);
-  const [aberta, setAberta] = useState<ConversaChat>();
   const conversas = useConversas(filtro, busca.trim());
   const naoLidas = useNaoLidas();
+  const semFiltro = filtro === "todas" && busca.trim() === "";
+  const doAgente = conversas.data?.find((c) => c.tipo === "agente");
+  return (
+    <Lista
+      filtro={filtro}
+      busca={busca}
+      total={naoLidas.data ?? 0}
+      itens={conversas.data?.filter((c) => c.tipo !== "agente")}
+      pendente={conversas.isPending}
+      erro={conversas.isError}
+      aoFiltrar={setFiltro}
+      aoBuscar={setBusca}
+      aoNova={p.aoNova}
+      aoTentar={() => void conversas.refetch()}
+      aberta={p.aberta}
+      aoAbrir={p.aoAbrir}
+      fixada={
+        semFiltro && (
+          <ItemDoAgente aberta={p.aberta} naoLidas={doAgente?.naoLidas ?? 0} aoAbrir={p.aoAbrir} />
+        )
+      }
+    />
+  );
+}
+
+export function TelaDoChat({ euId }: { euId: string }) {
+  const [nova, setNova] = useState(false);
+  const [aberta, setAberta] = useState<ConversaChat>();
   return (
     <div className="flex h-full min-h-0 overflow-hidden bg-background">
-      <Lista
-        filtro={filtro}
-        busca={busca}
-        total={naoLidas.data ?? 0}
-        itens={conversas.data}
-        pendente={conversas.isPending}
-        erro={conversas.isError}
-        aoFiltrar={setFiltro}
-        aoBuscar={setBusca}
-        aoNova={() => setNova(true)}
-        aoTentar={() => void conversas.refetch()}
-        aberta={aberta?.id}
-        aoAbrir={setAberta}
-      />
+      <ListaDoChat aberta={aberta?.id} aoAbrir={setAberta} aoNova={() => setNova(true)} />
       <Direita aberta={aberta} euId={euId} aoVoltar={() => setAberta(undefined)} />
       {nova && (
         <NovaConversa
