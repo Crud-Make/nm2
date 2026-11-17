@@ -110,9 +110,11 @@ func conversaDe(l db.ConversasDoUsuarioRow, nomeDoOutro string) Conversa {
 	return c
 }
 
-// nomeExibido segue useChat.ts:121-127: direta mostra o outro; grupo e canal sem nome mostram o tipo.
+// nomeExibido segue useChat.ts:121-127: direta mostra o outro; grupo e canal sem nome mostram o tipo; a do agente, o nome dele.
 func nomeExibido(tipo, nome, nomeDoOutro string) string {
 	switch {
+	case tipo == tipoAgente:
+		return nomeAgente
 	case tipo == "direta" && nomeDoOutro != "":
 		return nomeDoOutro
 	case tipo == "direta":
