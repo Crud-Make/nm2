@@ -47,6 +47,10 @@ func init() {
 	})
 	fabricas["/v1/chat/conversas/{id}/mensagens/anexo"] = chatDoB
 	fabricas["/v1/chat/anexos/{id}"] = anexoDoChatDoB
+	// Conversa com o agente da equipe (spec 057), como o api/cmd/nm/rotas_chat_agente.go; sem {id}, cada pessoa abre a sua.
+	registrar(func(_ *testing.T, b baseDoGate) []rota.Rota {
+		return chat.RotasAgente(b.usuarios.Validador(), b.pool, b.usuarios.Nomes)
+	})
 }
 
 // anexoDoChatDoB cria um grupo do escritório B com uma mensagem de arquivo e o anexo dela.
