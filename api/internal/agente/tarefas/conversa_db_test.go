@@ -89,11 +89,11 @@ func contarOrigem(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID) int {
 	return n
 }
 
-func TestConversa_CriarTarefa(t *testing.T) {
+// Faltando prazo ou com responsável fora da equipe, vira proposta e nada é gravado.
+func TestConversa_CriarTarefaFaltando(t *testing.T) {
 	pool := testebanco.Pool(t)
 	a := novoEscritorio(t, pool)
 	quem := sessao.Identidade{TenantID: a.tenant, UsuarioID: a.usuario, Papel: sessao.Atendente}
-	lista := entrada(t, pool, quem)
 	antes := contar(t, pool, a.tenant)
 	r, res := perguntar(t, pool, quem, chamada(CriarTarefaPelaConversa.Nome, `{"descricao":"Ligar para a Maria","responsavel":"Ana"}`))
 	if res.Erro || r.Proposta == nil || r.TarefaCriada.Valid || strings.Join(r.Proposta.Faltando, ",") != equipe.FaltaPrazo ||
@@ -104,7 +104,14 @@ func TestConversa_CriarTarefa(t *testing.T) {
 	if r.Proposta == nil || strings.Join(r.Proposta.Faltando, ",") != equipe.FaltaResponsavel || contar(t, pool, a.tenant) != antes {
 		t.Fatalf("responsável de fora: %+v", r)
 	}
-	r, res = perguntar(t, pool, quem, chamada(CriarTarefaPelaConversa.Nome,
+}
+
+func TestConversa_CriarTarefaCompleta(t *testing.T) {
+	pool := testebanco.Pool(t)
+	a := novoEscritorio(t, pool)
+	quem := sessao.Identidade{TenantID: a.tenant, UsuarioID: a.usuario, Papel: sessao.Atendente}
+	lista := entrada(t, pool, quem)
+	r, res := perguntar(t, pool, quem, chamada(CriarTarefaPelaConversa.Nome,
 		`{"descricao":"Ligar para a Maria","responsavel":"dra. ana","prazo":"2027-03-10T14:30","listaId":"`+lista.String()+`"}`))
 	if res.Erro || r.Proposta != nil || !r.TarefaCriada.Valid || contarOrigem(t, pool, a.tenant) != 1 {
 		t.Fatalf("completa: %+v, %+v", r, res)

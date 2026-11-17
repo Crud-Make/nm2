@@ -22,8 +22,11 @@ var daEquipe = map[string][]ia.Ferramenta{
 
 var autonomiaNaEquipe = map[string]string{tarefas.CriarTarefaPelaConversa.Nome: "com-aprovacao"}
 
-// Decisão 007 (spec 057): cada ferramenta da equipe é o x-agente da rota de origem, com nome, descrição e autonomia.
-func TestFerramentasDaEquipe_BatemComOContrato(t *testing.T) {
+type xAgente struct{ Ferramenta, Autonomia, Descricao string }
+
+// xAgentesDoContrato lê o x-agente de cada rota do contrato, pelo nome da ferramenta.
+func xAgentesDoContrato(t *testing.T) map[string]xAgente {
+	t.Helper()
 	bruto, err := os.ReadFile("../../../contrato/openapi.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -34,7 +37,6 @@ func TestFerramentasDaEquipe_BatemComOContrato(t *testing.T) {
 	if err := yaml.Unmarshal(bruto, &doc); err != nil {
 		t.Fatal(err)
 	}
-	type xAgente struct{ Ferramenta, Autonomia, Descricao string }
 	doContrato := map[string]xAgente{}
 	for _, itens := range doc.Paths {
 		for _, no := range itens {
@@ -51,6 +53,12 @@ func TestFerramentasDaEquipe_BatemComOContrato(t *testing.T) {
 			doContrato[x.Ferramenta] = x
 		}
 	}
+	return doContrato
+}
+
+// Decisão 007 (spec 057): cada ferramenta da equipe é o x-agente da rota de origem, com nome, descrição e autonomia.
+func TestFerramentasDaEquipe_BatemComOContrato(t *testing.T) {
+	doContrato := xAgentesDoContrato(t)
 	total := 0
 	for dominio, fs := range daEquipe {
 		for _, f := range fs {
