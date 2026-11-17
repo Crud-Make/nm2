@@ -9,7 +9,7 @@ SELECT c.id, c.tipo, c.nome, c.descricao, c.publico, c.prioridade, c.cliente_id,
        o.usuario_id AS outro_usuario_id,
        n.nao_lidas,
        u.id AS ultima_id, coalesce(u.texto, '')::text AS ultima_texto, coalesce(u.tipo, '')::text AS ultima_tipo, u.autor_id AS ultima_autor_id,
-       u.criada_em AS ultima_criada_em, coalesce(u.do_agente, false)::boolean AS ultima_do_agente
+       u.criada_em AS ultima_criada_em
 FROM chat_participantes p
 JOIN chat_conversas c ON c.tenant_id = p.tenant_id AND c.id = p.conversa_id
 LEFT JOIN LATERAL (
@@ -23,7 +23,7 @@ CROSS JOIN LATERAL (
     WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id AND m.criada_em > p.ultima_leitura_em
 ) n
 LEFT JOIN LATERAL (
-    SELECT m.id, m.texto, m.tipo, m.autor_id, m.do_agente, m.criada_em FROM chat_mensagens m
+    SELECT m.id, m.texto, m.tipo, m.autor_id, m.criada_em FROM chat_mensagens m
     WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
     ORDER BY m.criada_em DESC, m.id DESC
     LIMIT 1
