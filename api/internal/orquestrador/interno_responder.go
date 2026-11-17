@@ -43,7 +43,7 @@ func (n *Interno) Responder(ctx context.Context, r eventos.Recebido) error {
 		return fmt.Errorf("criar pedido do agente interno: %w", err)
 	}
 	if n.teto.Estourado(ctx, r.TenantID) {
-		return n.fechar(ctx, pedido, saida{dominio: dominioNenhum, resultado: resultadoFalhou, texto: textoSemLimite})
+		return n.fechar(ctx, pedido, saida{resultado: resultadoFalhou, texto: textoSemLimite})
 	}
 	s := n.decidir(ctx, pedido)
 	if s.custo > 0 {
@@ -56,7 +56,7 @@ func (n *Interno) Responder(ctx context.Context, r eventos.Recebido) error {
 func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno) saida {
 	ctx, cancelar := context.WithTimeout(ctx, prazoDoAgente)
 	defer cancelar()
-	falhou := saida{dominio: dominioNenhum, resultado: resultadoFalhou, texto: textoFalhou}
+	falhou := saida{resultado: resultadoFalhou, texto: textoFalhou}
 	falas, err := chat.Historico(ctx, n.pool, p.TenantID, p.ConversaID, p.MensagemID, falasDoHistorico)
 	if err != nil {
 		logFalha(ctx, p, "historico", err)

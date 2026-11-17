@@ -30,7 +30,8 @@ func (n *Interno) RecusarProposta(ctx context.Context, quem sessao.Identidade, i
 		default:
 			return ErrPropostaFechada
 		}
-		p, err = q.RecusarPropostaInterna(ctx, db.RecusarPropostaInternaParams{TenantID: quem.TenantID, ID: id})
+		p, err = q.RecusarPropostaInterna(ctx, db.RecusarPropostaInternaParams{TenantID: quem.TenantID, ID: id,
+			UsuarioID: quem.UsuarioID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrPropostaFechada
 		}

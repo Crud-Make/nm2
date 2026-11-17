@@ -89,7 +89,7 @@ func (n *Interno) aceitarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 		return p, tarefa.Tarefa{}, fmt.Errorf("id da tarefa criada: %w", err)
 	}
 	p, err = q.AceitarPropostaInterna(ctx, db.AceitarPropostaInternaParams{TenantID: quem.TenantID, ID: id,
-		TarefaID: tarefaID, Rascunho: bruto})
+		TarefaID: tarefaID, Rascunho: bruto, UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return p, tarefa.Tarefa{}, fmt.Errorf("aceitar proposta do agente interno: %w", err)
 	}

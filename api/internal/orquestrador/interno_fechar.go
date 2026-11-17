@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -26,12 +27,15 @@ func (n *Interno) fechar(ctx context.Context, p db.PedidosAgenteInterno, s saida
 			return fmt.Errorf("responder no chat: %w", err)
 		}
 		err = db.New(tx).FecharPedidoInterno(ctx, db.FecharPedidoInternoParams{TenantID: p.TenantID, ID: p.ID,
-			Dominio: s.dominio, Resultado: s.resultado, Ferramentas: s.ferramentas, CustoCentavos: s.custo})
+			Dominio: pgtype.Text{String: s.dominio, Valid: s.dominio != ""}, Resultado: s.resultado, Ferramentas: s.ferramentas,
+			CustoCentavos: int32(math.Ceil(s.custo))})
 		if err != nil {
 			return fmt.Errorf("fechar pedido do agente interno: %w", err)
 		}
-		dados := eventos.Dados{"pedidoId": p.ID.String(), "usuarioId": p.UsuarioID.String(), "dominio": s.dominio,
-			"resultado": s.resultado}
+		dados := eventos.Dados{"pedidoId": p.ID.String(), "usuarioId": p.UsuarioID.String(), "resultado": s.resultado}
+		if s.dominio != "" {
+			dados["dominio"] = s.dominio
+		}
 		return eventos.Publicar(ctx, tx, p.TenantID, eventos.Evento{Nome: EventoPerguntaInterna, Chave: p.ID.String(),
 			Dados: dados.ComID("conversaId", p.ConversaID).ComID("propostaId", propostaID)})
 	})

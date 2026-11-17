@@ -7,20 +7,21 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
 	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
 	"github.com/Crud-Make/nm2/api/internal/audiencia"
-	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/funil"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // ligarEventos registra os jobs do barramento (spec 043), o Orquestrador (spec 044) e os agentes de Tarefas e de
-// Processos (spec 045), os assinantes em job; automações e webhook assinam na transação, no módulo que publica.
+// Processos (spec 045) e o agente da equipe (spec 057), os assinantes em job; automações e webhook assinam na transação, no módulo que publica.
 // Também a limpeza de 30 dias dos pareceres do funil (spec 036), o fechamento diário das sprints (spec 055-J) e a
 // purga diária da lixeira do ClickNM (spec 055-A2).
 // Desligar um agente é tirar o Assinar dele (as tarefas já criadas ficam).
-func ligarEventos(workers *river.Workers, pool *pgxpool.Pool, conversas *conversa.Modulo) []*river.PeriodicJob {
+func ligarEventos(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool, m modulos) []*river.PeriodicJob {
 	river.AddWorker(workers, eventos.NewDistribuidor(pool))
 	river.AddWorker(workers, eventos.NewEntregador(pool))
 	river.AddWorker(workers, eventos.NewLimpador(pool))
@@ -29,7 +30,8 @@ func ligarEventos(workers *river.Workers, pool *pgxpool.Pool, conversas *convers
 	river.AddWorker(workers, tarefa.NewFechadorDeSprints(pool))
 	river.AddWorker(workers, tarefa.NewPurgadorDaLixeira(pool))
 	river.AddWorker(workers, funil.NewLimpador(pool))
-	eventos.Assinar(conversa.EventoMensagemRecebida, orquestrador.NomeAssinante, orquestrador.New(pool, conversas).Propor)
+	eventos.Assinar(conversa.EventoMensagemRecebida, orquestrador.NomeAssinante, orquestrador.New(pool, m.conversas).Propor)
+	eventos.Assinar(chat.EventoPerguntaAoAgente, orquestrador.NomeAssinanteInterno, montarInterno(cfg, pool, m).Responder)
 	agTarefas, agProcessos := tarefas.New(pool), processos.New(pool)
 	eventos.Assinar(audiencia.EventoCadastrada, tarefas.AssinanteAudiencia, agTarefas.AudienciaCadastrada)
 	eventos.Assinar(processo.EventoPrazoCriado, tarefas.AssinantePrazo, agTarefas.PrazoCriado)
