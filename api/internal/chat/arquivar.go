@@ -13,7 +13,11 @@ import (
 )
 
 // Arquivar arquiva a conversa para todos (item 20); qualquer participante pode e repetir não muda a data.
+// A conversa com o agente não se arquiva (spec 057).
 func Arquivar(ctx context.Context, b Transacional, quem sessao.Identidade, conversa pgtype.UUID) error {
+	if err := recusarNoAgente(ctx, b, quem.TenantID, conversa, "Não dá para arquivar a conversa com o agente"); err != nil {
+		return err
+	}
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		if err := q.ArquivarConversa(ctx, db.ArquivarConversaParams{TenantID: quem.TenantID, ID: conversa}); err != nil {

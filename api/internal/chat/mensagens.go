@@ -22,6 +22,8 @@ type Mensagem struct {
 	ConversaID  string    `json:"conversaId"`
 	AutorID     string    `json:"autorId,omitempty"`
 	AutorNome   string    `json:"autorNome,omitempty"`
+	DoAgente    bool      `json:"doAgente"`
+	PropostaID  string    `json:"propostaId,omitempty"`
 	Texto       string    `json:"texto"`
 	Tipo        string    `json:"tipo"`
 	RespostaA   *Citada   `json:"respostaA,omitempty"`
@@ -116,7 +118,11 @@ func idsDe(linhas []db.ListarMensagensRow) []pgtype.UUID {
 
 func mensagemDe(conversa pgtype.UUID, l db.ListarMensagensRow, autor string) Mensagem {
 	m := Mensagem{ID: l.ID.String(), ConversaID: conversa.String(), AutorID: idOuVazio(l.AutorID), AutorNome: autor,
-		Texto: l.Texto, Tipo: l.Tipo, Mencionados: make([]string, 0, len(l.Mencionados)), Reacoes: []Reacao{}, Anexos: []Anexo{}, CriadaEm: l.CriadaEm.Time}
+		DoAgente: l.DoAgente, PropostaID: idOuVazio(l.PropostaID), Texto: l.Texto, Tipo: l.Tipo,
+		Mencionados: make([]string, 0, len(l.Mencionados)), Reacoes: []Reacao{}, Anexos: []Anexo{}, CriadaEm: l.CriadaEm.Time}
+	if l.DoAgente {
+		m.AutorNome = nomeAgente
+	}
 	for _, id := range l.Mencionados {
 		m.Mencionados = append(m.Mencionados, id.String())
 	}
