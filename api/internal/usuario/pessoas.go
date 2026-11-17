@@ -36,11 +36,11 @@ func (m *Modulo) Equipe(ctx context.Context, tenantID pgtype.UUID) ([]Pessoa, er
 }
 
 // Identidade monta a identidade de um usuário do tenant, com o papel de hoje, para quem age por ele fora de uma
-// requisição (o agente da equipe, spec 057); sem sessão: SessaoID fica vazio. Lê pela BuscarUsuario, que não olha
-// ativo: quem chama age sobre a mensagem que o usuário mandou com sessão válida (a sessão já barra o inativo).
+// requisição (o agente da equipe, spec 057); sem sessão: SessaoID fica vazio. Usuário desativado depois de mandar a
+// mensagem conta como fora da equipe: o agente não responde por ele.
 func (m *Modulo) Identidade(ctx context.Context, tenantID, usuarioID pgtype.UUID) (sessao.Identidade, error) {
 	u, err := db.New(m.pool).BuscarUsuario(ctx, db.BuscarUsuarioParams{TenantID: tenantID, ID: usuarioID})
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !u.Ativo) {
 		return sessao.Identidade{}, ErrForaDaEquipe
 	}
 	if err != nil {

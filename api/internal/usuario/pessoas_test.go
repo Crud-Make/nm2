@@ -29,4 +29,10 @@ func TestIdentidade_PapelETenant(t *testing.T) {
 	if _, err := m.Identidade(t.Context(), outro, id); !errors.Is(err, ErrForaDaEquipe) {
 		t.Errorf("outro tenant: err = %v", err)
 	}
+	if _, err := pool.Exec(t.Context(), "UPDATE usuarios SET ativo = false WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Identidade(t.Context(), tenant, id); !errors.Is(err, ErrForaDaEquipe) {
+		t.Errorf("inativo: err = %v", err)
+	}
 }
