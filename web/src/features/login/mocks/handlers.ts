@@ -2,6 +2,9 @@ import { http, HttpResponse } from "msw";
 
 import type { Eu } from "@/api/tipos";
 
+// spec 058 parte B: no mock, o nome da lista LOGIN_SO_USUARIO
+export const usuarioDeLoginDeExemplo = "thiago";
+
 export const credenciaisDeExemplo = {
   email: "ana.lima@escritorio.adv.br",
   senha: "senha-de-exemplo",
@@ -17,7 +20,10 @@ export const usuarioDeExemplo: Eu = {
 
 function credenciaisCertas(corpo: unknown): boolean {
   if (typeof corpo !== "object" || corpo === null) return false;
-  const { email, senha } = corpo as Record<string, unknown>;
+  const { usuario, email, senha } = corpo as Record<string, unknown>;
+  if (usuario !== undefined) {
+    return typeof usuario === "string" && usuario.trim().toLowerCase() === usuarioDeLoginDeExemplo;
+  }
   // sem e-mail, vale o e-mail padrão do servidor (spec 058); no mock, o da Ana
   const emailUsado = email === undefined ? credenciaisDeExemplo.email : email;
   return (
