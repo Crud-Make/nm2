@@ -1,0 +1,55 @@
+package orquestrador
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+const (
+	confiancaMinimaInterna = 0.6 // abaixo, o pedido fica fora do escopo
+	tetoDoClassificador    = 60  // cobre o JSON de dois campos com folga
+)
+
+const instrucoesDoClassificador = `Você encaminha o pedido de uma pessoa da equipe de um escritório para o agente certo.
+Domínios:
+- financeiro: recebimentos, valores a receber, pagamentos de clientes.
+- analise: painel empresarial ou jurídico, números e indicadores do escritório.
+- tarefas: listas e tarefas do ClickNM, status de lista, ligações, criar tarefa.
+- nenhum: qualquer outra coisa.
+Classifique a última mensagem da pessoa, usando as anteriores só como contexto.
+Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|nenhum>", "confianca": <0 a 1>}.`
+
+var errSemJSON = errors.New("classificador: resposta sem objeto JSON")
+
+// classificar pergunta o domínio ao modelo rápido; domínio inventado ou confiança baixa vale nenhum. O uso volta
+// mesmo na falha.
+func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem) (string, ia.Uso, error) {
+	resp, err := m.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloRapido, Estavel: instrucoesDoClassificador,
+		Mensagens: conversa, MaxTokens: tetoDoClassificador})
+	if err != nil {
+		return "", resp.Uso, fmt.Errorf("classificar: %w", err)
+	}
+	var saida struct {
+		Dominio   string  `json:"dominio"`
+		Confianca float64 `json:"confianca"`
+	}
+	ini, fim := strings.Index(resp.Texto, "{"), strings.LastIndex(resp.Texto, "}")
+	if ini < 0 || fim < ini {
+		return "", resp.Uso, errSemJSON
+	}
+	if err := json.Unmarshal([]byte(resp.Texto[ini:fim+1]), &saida); err != nil {
+		return "", resp.Uso, fmt.Errorf("classificador: ler resposta: %w", err)
+	}
+	switch saida.Dominio {
+	case dominioFinanceiro, dominioAnalise, dominioTarefas:
+		if saida.Confianca >= confiancaMinimaInterna {
+			return saida.Dominio, resp.Uso, nil
+		}
+	}
+	return dominioNenhum, resp.Uso, nil
+}

@@ -1,0 +1,175 @@
+package orquestrador
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
+)
+
+// Eventos do agente interno da equipe (spec 057): só ids, domínio e resultado.
+var (
+	EventoPerguntaInterna     = eventos.Declarar("agente_interno.pergunta.v1")
+	EventoPropostaAceita      = eventos.Declarar("agente_interno.proposta_aceita.v1")
+	EventoPropostaRejeitada   = eventos.Declarar("agente_interno.proposta_rejeitada.v1")
+)
+
+// NomeAssinanteInterno é a chave de idempotência da entrega de chat.pergunta_ao_agente.v1.
+const NomeAssinanteInterno = "orquestrador.agente_interno"
+
+// Domínios que o classificador escolhe (spec 057, Fluxo item 2).
+const (
+	dominioFinanceiro = "financeiro"
+	dominioAnalise    = "analise"
+	dominioTarefas    = "tarefas"
+	dominioNenhum     = "nenhum"
+)
+
+// Resultados do pedido (CHECK da 0150).
+const (
+	resultadoRespondeu    = "respondeu"
+	resultadoPropos       = "propos"
+	resultadoCriou        = "criou"
+	resultadoForaDoEscopo = "fora_do_escopo"
+	resultadoFalhou       = "falhou"
+)
+
+// Status da proposta do agente interno (enum do contrato e CHECK da 0150).
+const (
+	internaAberta   = "aberta"
+	internaAceita   = "aceita"
+	internaRecusada = "recusada"
+)
+
+// prazoDoAgente é o teto da pergunta inteira (classificar e responder), spec 057 Fluxo item 5.
+const prazoDoAgente = 60 * time.Second
+
+// Textos fixos do agente; nenhum chama modelo.
+const (
+	textoForaDoEscopo = "Não sei ajudar com isso. Posso consultar recebimentos, mostrar os painéis empresarial e " +
+		"jurídico, listar as listas e tarefas do ClickNM e o status delas, ver uma ligação e criar uma tarefa para você."
+	textoFalhou    = "Não consegui responder agora. Tente de novo em instantes."
+	textoSemLimite = "O limite de uso de IA do escritório neste mês acabou. Fale com quem administra o NM."
+)
+
+// AgenteDeDominio é o agente que responde a pergunta da equipe só com as ferramentas do domínio dele (decisão 017).
+type AgenteDeDominio interface {
+	ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error)
+}
+
+// Agentes são os agentes de domínio que o Orquestrador chama.
+type Agentes struct {
+	Financeiro, Analise, Tarefas AgenteDeDominio
+}
+
+// Teto é o gasto de IA do mês do escritório (spec 023), que mora no módulo agente.
+type Teto struct {
+	Estourado func(ctx context.Context, tenant pgtype.UUID) bool
+	Somar     func(ctx context.Context, tenant pgtype.UUID, centavos float64)
+}
+
+// Interno é o Orquestrador do agente da equipe (spec 057): recebe a pergunta, escolhe o domínio e guarda a proposta.
+type Interno struct {
+	pool    *pgxpool.Pool
+	modelo  ia.Modelo
+	teto    Teto
+	agentes Agentes
+	donos   tarefa.Donos
+}
+
+// NovoInterno recebe do main o pool, o modelo da plataforma, o teto, os agentes de domínio e as portas da tarefa.
+func NovoInterno(pool *pgxpool.Pool, modelo ia.Modelo, teto Teto, agentes Agentes, donos tarefa.Donos) *Interno {
+	return &Interno{pool: pool, modelo: modelo, teto: teto, agentes: agentes, donos: donos}
+}
+
+func (n *Interno) agente(dominio string) AgenteDeDominio {
+	switch dominio {
+	case dominioFinanceiro:
+		return n.agentes.Financeiro
+	case dominioAnalise:
+		return n.agentes.Analise
+	case dominioTarefas:
+		return n.agentes.Tarefas
+	}
+	return nil
+}
+
+// rascunho é o rascunho gravado em jsonb; o responsável vai só pelo id (o nome sai na leitura).
+type rascunho struct {
+	Descricao     string     `json:"descricao"`
+	ResponsavelID string     `json:"responsavelId,omitempty"`
+	Prazo         *time.Time `json:"prazo,omitempty"`
+	PrazoComHora  bool       `json:"prazoComHora,omitempty"`
+	Prioridade    string     `json:"prioridade,omitempty"`
+	ListaID       string     `json:"listaId,omitempty"`
+}
+
+func rascunhoDe(r equipe.Rascunho) rascunho {
+	out := rascunho{Descricao: r.Descricao, Prazo: r.Prazo, PrazoComHora: r.PrazoComHora, Prioridade: r.Prioridade}
+	if r.ResponsavelID.Valid {
+		out.ResponsavelID = r.ResponsavelID.String()
+	}
+	if r.ListaID.Valid {
+		out.ListaID = r.ListaID.String()
+	}
+	return out
+}
+
+// PropostaInterna é o schema PropostaAgenteInterno do contrato.
+type PropostaInterna struct {
+	ID         string             `json:"id"`
+	Status     string             `json:"status"`
+	Rascunho   RascunhoDaProposta `json:"rascunho"`
+	Faltando   []string           `json:"faltando"`
+	TarefaID   string             `json:"tarefaId,omitempty"`
+	CriadaEm   time.Time          `json:"criadaEm"`
+	DecididaEm *time.Time         `json:"decididaEm,omitempty"`
+}
+
+// RascunhoDaProposta é o rascunho como o cartão mostra.
+type RascunhoDaProposta struct {
+	Descricao    string       `json:"descricao"`
+	Responsavel  *Responsavel `json:"responsavel,omitempty"`
+	Prazo        *time.Time   `json:"prazo,omitempty"`
+	PrazoComHora bool         `json:"prazoComHora,omitempty"`
+	Prioridade   string       `json:"prioridade,omitempty"`
+	ListaID      string       `json:"listaId,omitempty"`
+}
+
+// paraJSONInterna monta a proposta do contrato com o nome do responsável.
+func (n *Interno) paraJSONInterna(ctx context.Context, p db.PropostasAgenteInterno) (PropostaInterna, error) {
+	var r rascunho
+	if err := json.Unmarshal(p.Rascunho, &r); err != nil {
+		return PropostaInterna{}, fmt.Errorf("ler rascunho: %w", err)
+	}
+	out := PropostaInterna{ID: p.ID.String(), Status: p.Status, Faltando: p.Faltando, CriadaEm: p.CriadaEm.Time,
+		Rascunho: RascunhoDaProposta{Descricao: r.Descricao, Prazo: r.Prazo, PrazoComHora: r.PrazoComHora,
+			Prioridade: r.Prioridade, ListaID: r.ListaID}}
+	if out.Faltando == nil {
+		out.Faltando = []string{}
+	}
+	if p.TarefaID.Valid {
+		out.TarefaID = p.TarefaID.String()
+	}
+	if p.DecididaEm.Valid {
+		out.DecididaEm = &p.DecididaEm.Time
+	}
+	var resp pgtype.UUID
+	if r.ResponsavelID != "" && resp.Scan(r.ResponsavelID) == nil {
+		nomes, err := n.donos.Nomes(ctx, p.TenantID, []pgtype.UUID{resp})
+		if err != nil {
+			return PropostaInterna{}, fmt.Errorf("nome do responsável: %w", err)
+		}
+		out.Rascunho.Responsavel = &Responsavel{ID: r.ResponsavelID, Nome: nomes[resp]}
+	}
+	return out, nil
+}
