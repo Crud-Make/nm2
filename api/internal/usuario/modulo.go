@@ -33,6 +33,8 @@ type Modulo struct {
 	limiteAce *limite.Contador // aceites por IP
 	argon     chan struct{}
 	conferir  func(hash, senha string) (bool, error) // trocado no teste para contar as verificações
+	// emailRapido é o LOGIN_RAPIDO_EMAIL (spec 058): login sem e-mail autentica a senha contra ele.
+	emailRapido string
 }
 
 // New recebe o pool de fora porque o main é o dono do ciclo de vida dele; donos são os e-mails de DONOS_PLATAFORMA.
@@ -54,6 +56,11 @@ func New(pool *pgxpool.Pool, donos ...string) *Modulo {
 		argon:     make(chan struct{}, verificacoesJunto),
 		conferir:  conferir,
 	}
+}
+
+// UsarLoginRapido liga o login só com a senha (spec 058); chamado na montagem, antes de o servidor atender.
+func (m *Modulo) UsarLoginRapido(email string) {
+	m.emailRapido = normalizarEmail(email)
 }
 
 // Validador devolve o validador de sessão que os outros módulos passam ao sessao.Proteger.

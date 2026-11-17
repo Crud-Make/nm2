@@ -25,6 +25,9 @@ func (m *Modulo) entrar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := normalizarEmail(p.Email)
+	if email == "" {
+		email = m.emailRapido // spec 058: vazio aqui também, o autenticar não acha ninguém e dá o 401 de sempre
+	}
 	ip := ipDe(r)
 	// O limite por IP vem antes do argon2, para a rajada não gastar CPU e memória.
 	if esgotado, espera := m.porIP.Tentar(ip); esgotado {

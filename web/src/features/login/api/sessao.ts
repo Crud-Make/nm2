@@ -18,12 +18,15 @@ async function buscarEu(): Promise<Eu | null> {
 export const opcoesSessao = queryOptions({ queryKey: ["sessao"], queryFn: buscarEu });
 
 interface Credenciais {
-  email: string;
+  // sem e-mail, o servidor usa o LOGIN_RAPIDO_EMAIL (spec 058)
+  email?: string;
   senha: string;
 }
 
-async function entrar(credenciais: Credenciais): Promise<Eu> {
-  return exigir(await cliente.POST("/v1/sessao", { body: credenciais }), "entrar");
+async function entrar({ email, senha }: Credenciais): Promise<Eu> {
+  const emailLimpo = email?.trim();
+  const corpo = emailLimpo ? { email: emailLimpo, senha } : { senha };
+  return exigir(await cliente.POST("/v1/sessao", { body: corpo }), "entrar");
 }
 
 export function useEntrar() {
