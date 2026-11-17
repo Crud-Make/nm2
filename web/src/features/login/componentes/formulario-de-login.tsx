@@ -11,7 +11,9 @@ import { salvarSenhaNoNavegador } from "../salvar-senha";
 // Mesmo texto para senha errada e conta inexistente (spec 030, cenário 2); em português, pela decisão 004.
 const MESMA_MENSAGEM = "E-mail ou senha incorretos.";
 
+// Login rápido (spec 058): só a senha; o servidor usa o e-mail padrão. O e-mail aparece só a pedido.
 export function FormularioDeLogin({ aoEntrar }: { aoEntrar: () => void }) {
+  const [comEmail, setComEmail] = useState(false);
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const entrada = useEntrar();
@@ -20,22 +22,14 @@ export function FormularioDeLogin({ aoEntrar }: { aoEntrar: () => void }) {
     evento.preventDefault();
     const formulario = evento.currentTarget;
     entrada.mutate(
-      { email, senha },
+      { email: comEmail ? email : undefined, senha },
       { onSuccess: () => entrou(aoEntrar, formulario), onError: falhou },
     );
   }
 
   return (
     <form onSubmit={enviar} className="space-y-4">
-      <Campo
-        id="email"
-        rotulo="Email"
-        tipo="email"
-        placeholder="seu@email.com"
-        valor={email}
-        aoMudar={setEmail}
-        autoComplete="username"
-      />
+      {comEmail && <CampoEmail valor={email} aoMudar={setEmail} />}
       <Campo
         id="password"
         rotulo="Senha"
@@ -47,7 +41,35 @@ export function FormularioDeLogin({ aoEntrar }: { aoEntrar: () => void }) {
         minimo={6}
       />
       <BotaoEntrar entrando={entrada.isPending} />
+      {!comEmail && <OutroEmail aoAbrir={() => setComEmail(true)} />}
     </form>
+  );
+}
+
+function CampoEmail({ valor, aoMudar }: { valor: string; aoMudar: (valor: string) => void }) {
+  return (
+    <Campo
+      id="email"
+      rotulo="Email"
+      tipo="email"
+      placeholder="seu@email.com"
+      valor={valor}
+      aoMudar={aoMudar}
+      autoComplete="username"
+      focar
+    />
+  );
+}
+
+function OutroEmail({ aoAbrir }: { aoAbrir: () => void }) {
+  return (
+    <button
+      type="button"
+      className="block w-full text-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:underline focus-visible:outline-none"
+      onClick={aoAbrir}
+    >
+      Entrar com outro e-mail
+    </button>
   );
 }
 
@@ -102,6 +124,7 @@ function Campo({
   aoMudar,
   autoComplete,
   minimo,
+  focar,
 }: {
   id: string;
   rotulo: string;
@@ -111,6 +134,7 @@ function Campo({
   aoMudar: (valor: string) => void;
   autoComplete: string;
   minimo?: number;
+  focar?: boolean;
 }) {
   return (
     <div className="space-y-2">
@@ -123,6 +147,7 @@ function Campo({
         value={valor}
         required
         minLength={minimo}
+        autoFocus={focar}
         autoComplete={autoComplete}
         className="bg-background"
         onChange={(evento) => aoMudar(evento.target.value)}

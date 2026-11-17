@@ -12,6 +12,7 @@ const servidor = setupServer();
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   servidor.resetHandlers();
+  servidor.events.removeAllListeners();
   document.getElementById("aviso-do-login")?.remove();
 });
 afterAll(() => servidor.close());
@@ -28,10 +29,28 @@ function montar(aoEntrar: () => void = () => {}) {
   );
 }
 
-function preencher(email: string, senha: string) {
-  fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+function entrarSoComASenha(senha: string) {
   fireEvent.change(screen.getByLabelText("Senha"), { target: { value: senha } });
   fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+}
+
+function preencher(email: string, senha: string) {
+  const abrir = screen.queryByRole("button", { name: "Entrar com outro e-mail" });
+  if (abrir) fireEvent.click(abrir);
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+  entrarSoComASenha(senha);
+}
+
+// guarda o corpo de cada POST /v1/sessao para conferir o que a tela mandou
+function gravarCorpos(handlers: ReturnType<typeof criarHandlersDeSessao>) {
+  const corpos: unknown[] = [];
+  servidor.events.on("request:start", async ({ request }) => {
+    if (request.method === "POST" && request.url.endsWith("/v1/sessao")) {
+      corpos.push(await request.clone().json());
+    }
+  });
+  servidor.use(...handlers);
+  return corpos;
 }
 
 function Saida() {
@@ -44,19 +63,57 @@ function Saida() {
 }
 
 describe("TelaDeLogin", () => {
-  it("entra com e-mail e senha e abre o escritório", async () => {
-    servidor.use(...criarHandlersDeSessao());
+  it("entra só com a senha, sem mandar o e-mail, e abre o escritório", async () => {
+    const corpos = gravarCorpos(criarHandlersDeSessao());
     const aoEntrar = vi.fn();
     montar(aoEntrar);
     expect(screen.getByRole("heading", { name: "NM ONE" })).toBeTruthy();
-    expect(screen.getByText("Introduza o seu email e senha para aceder")).toBeTruthy();
-    expect(screen.getByPlaceholderText("seu@email.com")).toBeTruthy();
+    expect(screen.getByText("Introduza a sua senha para aceder")).toBeTruthy();
+    expect(screen.queryByLabelText("Email")).toBeNull();
     expect(screen.queryByText(/Criar conta/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Entrar com Google" })).toBeNull();
-    preencher(credenciaisDeExemplo.email, credenciaisDeExemplo.senha);
+    entrarSoComASenha(credenciaisDeExemplo.senha);
     expect(await screen.findByText("Bem-vindo!")).toBeTruthy();
     expect(screen.getByText("Login realizado com sucesso.")).toBeTruthy();
     expect(aoEntrar).toHaveBeenCalledOnce();
+    expect(corpos).toEqual([{ senha: credenciaisDeExemplo.senha }]);
+  });
+
+  it("Entrar com outro e-mail mostra o campo e entra com e-mail e senha", async () => {
+    const corpos = gravarCorpos(criarHandlersDeSessao());
+    const aoEntrar = vi.fn();
+    montar(aoEntrar);
+    fireEvent.click(screen.getByRole("button", { name: "Entrar com outro e-mail" }));
+    expect(screen.getByPlaceholderText("seu@email.com")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Entrar com outro e-mail" })).toBeNull();
+    preencher(credenciaisDeExemplo.email, credenciaisDeExemplo.senha);
+    expect(await screen.findByText("Bem-vindo!")).toBeTruthy();
+    expect(aoEntrar).toHaveBeenCalledOnce();
+    expect(corpos).toEqual([credenciaisDeExemplo]);
+  });
+});
+
+describe("TelaDeLogin, erros e sessão", () => {
+  it("senha errada só com a senha mostra a mesma mensagem de credencial", async () => {
+    servidor.use(...criarHandlersDeSessao());
+    montar();
+    entrarSoComASenha("errada-123");
+    const alerta = await screen.findByRole("alert");
+    expect(alerta.textContent).toContain("E-mail ou senha incorretos.");
+  });
+
+  it("muitas tentativas (429) mostra o aviso de tentar de novo", async () => {
+    servidor.use(
+      http.post("*/v1/sessao", () =>
+        HttpResponse.json({ status: 429, title: "muitas tentativas" }, { status: 429 }),
+      ),
+    );
+    montar();
+    entrarSoComASenha("qualquer-123");
+    const alerta = await screen.findByRole("alert");
+    expect(alerta.textContent).toContain(
+      "Não foi possível entrar agora. Tente de novo em instantes.",
+    );
   });
 
   it("senha errada e conta inexistente mostram a mesma mensagem", async () => {
