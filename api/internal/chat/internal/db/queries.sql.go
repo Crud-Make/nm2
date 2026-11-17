@@ -11,6 +11,33 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const abrirConversaDoAgente = `-- name: AbrirConversaDoAgente :one
+INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por)
+VALUES ($1, 'agente', 'Agente da equipe', $2)
+ON CONFLICT (tenant_id, criado_por) WHERE tipo = 'agente' DO UPDATE SET tipo = EXCLUDED.tipo
+RETURNING id, (xmax = 0)::boolean AS criada
+`
+
+type AbrirConversaDoAgenteParams struct {
+	TenantID  pgtype.UUID
+	CriadoPor pgtype.UUID
+}
+
+type AbrirConversaDoAgenteRow struct {
+	ID     pgtype.UUID
+	Criada bool
+}
+
+// Spec 057-A: uma por pessoa pela UNIQUE parcial (uq_chat_conversas_agente); o DO UPDATE sem mudança só faz o
+// RETURNING trazer a que já existe, também na corrida; criada (xmax = 0) separa a nova. A pessoa entra por
+// IncluirParticipantes.
+func (q *Queries) AbrirConversaDoAgente(ctx context.Context, arg AbrirConversaDoAgenteParams) (AbrirConversaDoAgenteRow, error) {
+	row := q.db.QueryRow(ctx, abrirConversaDoAgente, arg.TenantID, arg.CriadoPor)
+	var i AbrirConversaDoAgenteRow
+	err := row.Scan(&i.ID, &i.Criada)
+	return i, err
+}
+
 const abrirDaPasta = `-- name: AbrirDaPasta :one
 INSERT INTO chat_conversas (tenant_id, tipo, nome, descricao, cliente_id, da_pasta, criado_por)
 VALUES ($1, 'grupo', $2, $3, $4, true, $5)
@@ -227,7 +254,7 @@ SELECT c.id, c.tipo, c.nome, c.descricao, c.publico, c.prioridade, c.cliente_id,
        o.usuario_id AS outro_usuario_id,
        n.nao_lidas,
        u.id AS ultima_id, coalesce(u.texto, '')::text AS ultima_texto, coalesce(u.tipo, '')::text AS ultima_tipo, u.autor_id AS ultima_autor_id,
-       u.criada_em AS ultima_criada_em
+       u.criada_em AS ultima_criada_em, coalesce(u.do_agente, false)::boolean AS ultima_do_agente
 FROM chat_participantes p
 JOIN chat_conversas c ON c.tenant_id = p.tenant_id AND c.id = p.conversa_id
 LEFT JOIN LATERAL (
@@ -241,7 +268,7 @@ CROSS JOIN LATERAL (
     WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id AND m.criada_em > p.ultima_leitura_em
 ) n
 LEFT JOIN LATERAL (
-    SELECT m.id, m.texto, m.tipo, m.autor_id, m.criada_em FROM chat_mensagens m
+    SELECT m.id, m.texto, m.tipo, m.autor_id, m.do_agente, m.criada_em FROM chat_mensagens m
     WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id
     ORDER BY m.criada_em DESC, m.id DESC
     LIMIT 1
@@ -282,10 +309,12 @@ type ConversasDoUsuarioRow struct {
 	UltimaTipo     string
 	UltimaAutorID  pgtype.UUID
 	UltimaCriadaEm pgtype.Timestamptz
+	UltimaDoAgente bool
 }
 
 // Itens 1 a 3 e 22 da spec 041: só as conversas em que o usuário participa; com conversa_id, só ela (arquivada ou não).
-// Não lidas contadas no banco, por conversa e sem janela: mensagens de outra pessoa depois da minha ultima_leitura_em.
+// Não lidas contadas no banco, por conversa e sem janela: mensagens de outra pessoa depois da minha ultima_leitura_em;
+// a do agente (autor nulo) conta, pelo IS DISTINCT FROM.
 // Grupo passado do encerra_em conta como arquivado, sem job e sem escrita.
 func (q *Queries) ConversasDoUsuario(ctx context.Context, arg ConversasDoUsuarioParams) ([]ConversasDoUsuarioRow, error) {
 	rows, err := q.db.Query(ctx, conversasDoUsuario, arg.TenantID, arg.UsuarioID, arg.ConversaID)
@@ -319,6 +348,7 @@ func (q *Queries) ConversasDoUsuario(ctx context.Context, arg ConversasDoUsuario
 			&i.UltimaTipo,
 			&i.UltimaAutorID,
 			&i.UltimaCriadaEm,
+			&i.UltimaDoAgente,
 		); err != nil {
 			return nil, err
 		}
@@ -457,6 +487,82 @@ func (q *Queries) GravarMensagem(ctx context.Context, arg GravarMensagemParams) 
 	return i, err
 }
 
+const gravarMensagemDoAgente = `-- name: GravarMensagemDoAgente :one
+INSERT INTO chat_mensagens (tenant_id, conversa_id, do_agente, texto, proposta_id)
+VALUES ($1, $2, true, $3, $4)
+RETURNING id
+`
+
+type GravarMensagemDoAgenteParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	Texto      string
+	PropostaID pgtype.UUID
+}
+
+// Spec 057-A: a resposta do agente, sem autor; proposta_id quando leva o cartão de tarefa.
+func (q *Queries) GravarMensagemDoAgente(ctx context.Context, arg GravarMensagemDoAgenteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, gravarMensagemDoAgente,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.Texto,
+		arg.PropostaID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const historicoDoAgente = `-- name: HistoricoDoAgente :many
+SELECT m.do_agente, m.texto
+FROM chat_mensagens m
+WHERE m.tenant_id = $1 AND m.conversa_id = $2
+  AND (m.criada_em, m.id) <= (
+      SELECT a.criada_em, a.id FROM chat_mensagens a
+      WHERE a.tenant_id = $1 AND a.conversa_id = $2 AND a.id = $3)
+ORDER BY m.criada_em DESC, m.id DESC
+LIMIT $4
+`
+
+type HistoricoDoAgenteParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	Ate        pgtype.UUID
+	Limite     int32
+}
+
+type HistoricoDoAgenteRow struct {
+	DoAgente bool
+	Texto    string
+}
+
+// Spec 057-A: as últimas @limite mensagens da conversa até @ate (inclusive), da mais nova para a mais antiga; o Go
+// inverte. Só texto e quem escreveu: o agente nunca recebe id de autor. @ate de outra conversa devolve lista vazia.
+func (q *Queries) HistoricoDoAgente(ctx context.Context, arg HistoricoDoAgenteParams) ([]HistoricoDoAgenteRow, error) {
+	rows, err := q.db.Query(ctx, historicoDoAgente,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.Ate,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HistoricoDoAgenteRow
+	for rows.Next() {
+		var i HistoricoDoAgenteRow
+		if err := rows.Scan(&i.DoAgente, &i.Texto); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const incluirParticipantes = `-- name: IncluirParticipantes :execrows
 INSERT INTO chat_participantes (tenant_id, conversa_id, usuario_id, admin)
 SELECT $1, $2, u, u = ANY ($3::uuid[])
@@ -486,7 +592,7 @@ func (q *Queries) IncluirParticipantes(ctx context.Context, arg IncluirParticipa
 }
 
 const listarMensagens = `-- name: ListarMensagens :many
-SELECT m.id, m.autor_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
+SELECT m.id, m.autor_id, m.do_agente, m.proposta_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
        r.texto AS resposta_texto, r.autor_id AS resposta_autor_id
 FROM chat_mensagens m
 LEFT JOIN chat_mensagens r ON r.tenant_id = m.tenant_id AND r.id = m.resposta_a_id
@@ -508,6 +614,8 @@ type ListarMensagensParams struct {
 type ListarMensagensRow struct {
 	ID              pgtype.UUID
 	AutorID         pgtype.UUID
+	DoAgente        bool
+	PropostaID      pgtype.UUID
 	Texto           string
 	Tipo            string
 	Mencionados     []pgtype.UUID
@@ -536,6 +644,8 @@ func (q *Queries) ListarMensagens(ctx context.Context, arg ListarMensagensParams
 		if err := rows.Scan(
 			&i.ID,
 			&i.AutorID,
+			&i.DoAgente,
+			&i.PropostaID,
 			&i.Texto,
 			&i.Tipo,
 			&i.Mencionados,
@@ -848,7 +958,7 @@ func (q *Queries) TotalNaoLidas(ctx context.Context, arg TotalNaoLidasParams) (i
 }
 
 const verMensagem = `-- name: VerMensagem :one
-SELECT m.id, m.autor_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
+SELECT m.id, m.autor_id, m.do_agente, m.proposta_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
        r.texto AS resposta_texto, r.autor_id AS resposta_autor_id
 FROM chat_mensagens m
 LEFT JOIN chat_mensagens r ON r.tenant_id = m.tenant_id AND r.id = m.resposta_a_id
@@ -863,6 +973,8 @@ type VerMensagemParams struct {
 type VerMensagemRow struct {
 	ID              pgtype.UUID
 	AutorID         pgtype.UUID
+	DoAgente        bool
+	PropostaID      pgtype.UUID
 	Texto           string
 	Tipo            string
 	Mencionados     []pgtype.UUID
@@ -878,6 +990,8 @@ func (q *Queries) VerMensagem(ctx context.Context, arg VerMensagemParams) (VerMe
 	err := row.Scan(
 		&i.ID,
 		&i.AutorID,
+		&i.DoAgente,
+		&i.PropostaID,
 		&i.Texto,
 		&i.Tipo,
 		&i.Mencionados,
