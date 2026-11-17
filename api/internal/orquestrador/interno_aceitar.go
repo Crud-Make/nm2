@@ -76,7 +76,7 @@ func (n *Interno) aceitarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 	if err != nil {
 		return p, tarefa.Tarefa{}, err
 	}
-	t, err := tarefa.CriarPelaConversa(ctx, tx, n.donos, quem, nova)
+	t, err := tarefa.CriarPelaConversa(ctx, tx, n.pessoas.Donos, quem, nova)
 	if err != nil {
 		return p, tarefa.Tarefa{}, err
 	}
@@ -93,7 +93,7 @@ func (n *Interno) aceitarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 	if err != nil {
 		return p, tarefa.Tarefa{}, fmt.Errorf("aceitar proposta do agente interno: %w", err)
 	}
-	return p, t, publicarDecisao(ctx, tx, EventoPropostaAceita, p)
+	return p, t, publicarDecisaoInterna(ctx, tx, EventoPropostaAceita, p)
 }
 
 // completar junta o que a pessoa mandou com o rascunho.

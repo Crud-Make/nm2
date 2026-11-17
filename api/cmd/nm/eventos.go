@@ -8,6 +8,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
 	"github.com/Crud-Make/nm2/api/internal/audiencia"
 	"github.com/Crud-Make/nm2/api/internal/chat"
+	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/funil"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
@@ -16,8 +17,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
-// ligarEventos registra os jobs do barramento (spec 043), o Orquestrador (spec 044) e os agentes de Tarefas e de
-// Processos (spec 045) e o agente da equipe (spec 057), os assinantes em job; automações e webhook assinam na transação, no módulo que publica.
+// ligarEventos registra os jobs do barramento (spec 043), o Orquestrador (specs 044 e 057) e os agentes de Tarefas e
+// de Processos (spec 045), os assinantes em job; automações e webhook assinam na transação, no módulo que publica.
 // Também a limpeza de 30 dias dos pareceres do funil (spec 036), o fechamento diário das sprints (spec 055-J) e a
 // purga diária da lixeira do ClickNM (spec 055-A2).
 // Desligar um agente é tirar o Assinar dele (as tarefas já criadas ficam).

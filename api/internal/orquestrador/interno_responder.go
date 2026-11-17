@@ -15,7 +15,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
-	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // falasDoHistorico é quanto da conversa o agente lê (spec 057, Fluxo item 2).
@@ -72,7 +71,11 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno) saida 
 	if dominio == dominioNenhum {
 		return saida{dominio: dominioNenhum, resultado: resultadoForaDoEscopo, texto: textoForaDoEscopo, custo: falhou.custo}
 	}
-	quem := sessao.Identidade{TenantID: p.TenantID, UsuarioID: p.UsuarioID}
+	quem, err := n.pessoas.Identidade(ctx, p.TenantID, p.UsuarioID)
+	if err != nil {
+		logFalha(ctx, p, "identidade", err)
+		return falhou
+	}
 	resp, err := n.agente(dominio).ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now()})
 	s := saida{dominio: dominio, ferramentas: resp.Ferramentas, custo: falhou.custo + resp.Uso.CustoCentavos}
 	switch {

@@ -13,14 +13,15 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // Eventos do agente interno da equipe (spec 057): só ids, domínio e resultado.
 var (
-	EventoPerguntaInterna     = eventos.Declarar("agente_interno.pergunta.v1")
-	EventoPropostaAceita      = eventos.Declarar("agente_interno.proposta_aceita.v1")
-	EventoPropostaRejeitada   = eventos.Declarar("agente_interno.proposta_rejeitada.v1")
+	EventoPerguntaInterna   = eventos.Declarar("agente_interno.pergunta.v1")
+	EventoPropostaAceita    = eventos.Declarar("agente_interno.proposta_aceita.v1")
+	EventoPropostaRejeitada = eventos.Declarar("agente_interno.proposta_rejeitada.v1")
 )
 
 // NomeAssinanteInterno é a chave de idempotência da entrega de chat.pergunta_ao_agente.v1.
@@ -77,18 +78,24 @@ type Teto struct {
 	Somar     func(ctx context.Context, tenant pgtype.UUID, centavos float64)
 }
 
+// Pessoas são as portas do módulo usuario: a identidade de quem perguntou (com o papel) e os nomes da tarefa.
+type Pessoas struct {
+	Identidade func(ctx context.Context, tenant, usuario pgtype.UUID) (sessao.Identidade, error)
+	Donos      tarefa.Donos
+}
+
 // Interno é o Orquestrador do agente da equipe (spec 057): recebe a pergunta, escolhe o domínio e guarda a proposta.
 type Interno struct {
 	pool    *pgxpool.Pool
 	modelo  ia.Modelo
 	teto    Teto
 	agentes Agentes
-	donos   tarefa.Donos
+	pessoas Pessoas
 }
 
-// NovoInterno recebe do main o pool, o modelo da plataforma, o teto, os agentes de domínio e as portas da tarefa.
-func NovoInterno(pool *pgxpool.Pool, modelo ia.Modelo, teto Teto, agentes Agentes, donos tarefa.Donos) *Interno {
-	return &Interno{pool: pool, modelo: modelo, teto: teto, agentes: agentes, donos: donos}
+// NovoInterno recebe do main o pool, o modelo da plataforma, o teto, os agentes de domínio e as portas do usuario.
+func NovoInterno(pool *pgxpool.Pool, modelo ia.Modelo, teto Teto, agentes Agentes, pessoas Pessoas) *Interno {
+	return &Interno{pool: pool, modelo: modelo, teto: teto, agentes: agentes, pessoas: pessoas}
 }
 
 func (n *Interno) agente(dominio string) AgenteDeDominio {
@@ -165,7 +172,7 @@ func (n *Interno) paraJSONInterna(ctx context.Context, p db.PropostasAgenteInter
 	}
 	var resp pgtype.UUID
 	if r.ResponsavelID != "" && resp.Scan(r.ResponsavelID) == nil {
-		nomes, err := n.donos.Nomes(ctx, p.TenantID, []pgtype.UUID{resp})
+		nomes, err := n.pessoas.Donos.Nomes(ctx, p.TenantID, []pgtype.UUID{resp})
 		if err != nil {
 			return PropostaInterna{}, fmt.Errorf("nome do responsável: %w", err)
 		}

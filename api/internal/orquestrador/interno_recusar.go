@@ -38,7 +38,7 @@ func (n *Interno) RecusarProposta(ctx context.Context, quem sessao.Identidade, i
 		if err != nil {
 			return fmt.Errorf("recusar proposta do agente interno: %w", err)
 		}
-		return publicarDecisao(ctx, tx, EventoPropostaRejeitada, p)
+		return publicarDecisaoInterna(ctx, tx, EventoPropostaRejeitada, p)
 	})
 	if err != nil {
 		return PropostaInterna{}, err
@@ -46,8 +46,8 @@ func (n *Interno) RecusarProposta(ctx context.Context, quem sessao.Identidade, i
 	return n.paraJSONInterna(ctx, p)
 }
 
-// publicarDecisao manda ao barramento só os ids da proposta decidida.
-func publicarDecisao(ctx context.Context, tx pgx.Tx, nome eventos.Nome, p db.PropostasAgenteInterno) error {
+// publicarDecisaoInterna manda ao barramento só os ids da proposta decidida.
+func publicarDecisaoInterna(ctx context.Context, tx pgx.Tx, nome eventos.Nome, p db.PropostasAgenteInterno) error {
 	dados := eventos.Dados{"propostaId": p.ID.String(), "pedidoId": p.PedidoID.String(), "usuarioId": p.UsuarioID.String()}
 	return eventos.Publicar(ctx, tx, p.TenantID, eventos.Evento{Nome: nome, Chave: p.ID.String(),
 		Dados: dados.ComID("tarefaId", p.TarefaID)})

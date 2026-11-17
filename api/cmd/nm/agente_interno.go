@@ -33,5 +33,5 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
 			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, centavos)
 		},
-	}, agentes, donos)
+	}, agentes, orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos})
 }
