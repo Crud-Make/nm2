@@ -27,40 +27,70 @@ type NovaMensagem struct {
 }
 
 // Enviar grava o texto com as menções conferidas, sobe a conversa, marca lida para quem envia e avisa no SSE.
-// Repetir o mesmo idCliente devolve a mensagem já gravada, sem aviso novo; criada diz se nasceu agora.
+// Na conversa do tipo agente publica a pergunta ao agente na mesma transação (spec 057).
+// Repetir o mesmo idCliente devolve a mensagem já gravada, sem aviso nem evento novo; criada diz se nasceu agora.
 func Enviar(ctx context.Context, b Transacional, nomes Nomes, quem sessao.Identidade, conversa pgtype.UUID, n NovaMensagem) (Mensagem, bool, error) {
-	p, participantes, err := paraGravar(ctx, b, nomes, quem, conversa, n, "texto")
+	pr, err := paraGravar(ctx, b, nomes, quem, conversa, n, "texto")
 	if err != nil {
 		return Mensagem{}, false, err
 	}
 	var gravada db.GravarMensagemRow
 	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		var err error
-		gravada, err = gravar(ctx, db.New(tx), p)
-		return err
+		if gravada, err = gravar(ctx, db.New(tx), pr.p); err != nil || !gravada.Criada || !pr.agente {
+			return err
+		}
+		return perguntarAoAgente(ctx, tx, quem, conversa, gravada.ID)
 	})
 	if err != nil {
 		return Mensagem{}, false, err
 	}
-	m, err := lerEnviada(ctx, b, quem, conversa, gravada, participantes[quem.UsuarioID], "texto")
+	m, err := lerEnviada(ctx, b, quem, conversa, gravada, pr.autor, "texto")
 	return m, gravada.Criada, err
 }
 
+// perguntarAoAgente publica só os ids; o orquestrador lê o texto pelo Historico.
+func perguntarAoAgente(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, conversa, mensagem pgtype.UUID) error {
+	err := eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoPerguntaAoAgente, Chave: mensagem.String(), Dados: eventos.Dados{
+		"conversaId": conversa.String(), "mensagemId": mensagem.String(), "usuarioId": quem.UsuarioID.String()}})
+	return embrulhar("publicar pergunta ao agente", err)
+}
+
+// preparo é a linha a gravar, o nome de quem envia e se a conversa é a do agente.
+type preparo struct {
+	p      db.GravarMensagemParams
+	autor  string
+	agente bool
+}
+
 // paraGravar confere a participação e monta a linha com as menções conferidas contra quem está na conversa.
-func paraGravar(ctx context.Context, b Banco, nomes Nomes, quem sessao.Identidade, conversa pgtype.UUID, n NovaMensagem, tipo string) (db.GravarMensagemParams, map[pgtype.UUID]string, error) {
+// Na conversa do agente só entra texto sem menção (spec 057).
+func paraGravar(ctx context.Context, b Banco, nomes Nomes, quem sessao.Identidade, conversa pgtype.UUID, n NovaMensagem, tipo string) (preparo, error) {
 	if err := conferirParticipacao(ctx, b, quem.TenantID, conversa, quem.UsuarioID); err != nil {
-		return db.GravarMensagemParams{}, nil, err
+		return preparo{}, err
+	}
+	tipoConversa, err := tipoDe(ctx, b, quem.TenantID, conversa)
+	if err != nil {
+		return preparo{}, err
+	}
+	agente := tipoConversa == tipoAgente
+	if agente && tipo != "texto" {
+		return preparo{}, errSoTexto
 	}
 	ids, err := db.New(b).ParticipantesDaConversa(ctx, db.ParticipantesDaConversaParams{TenantID: quem.TenantID, ConversaID: conversa})
 	if err != nil {
-		return db.GravarMensagemParams{}, nil, fmt.Errorf("participantes da conversa: %w", err)
+		return preparo{}, fmt.Errorf("participantes da conversa: %w", err)
 	}
 	participantes, err := nomes(ctx, quem.TenantID, ids)
 	if err != nil {
-		return db.GravarMensagemParams{}, nil, fmt.Errorf("nomes dos participantes: %w", err)
+		return preparo{}, fmt.Errorf("nomes dos participantes: %w", err)
 	}
-	return db.GravarMensagemParams{TenantID: quem.TenantID, ConversaID: conversa, AutorID: quem.UsuarioID, Texto: n.Texto, Tipo: tipo,
-		RespostaAID: n.RespostaAID, Mencionados: mencionados(n.Texto, participantes), IDCliente: n.IDCliente}, participantes, nil
+	p := db.GravarMensagemParams{TenantID: quem.TenantID, ConversaID: conversa, AutorID: quem.UsuarioID, Texto: n.Texto, Tipo: tipo,
+		RespostaAID: n.RespostaAID, Mencionados: mencionados(n.Texto, participantes), IDCliente: n.IDCliente}
+	if agente && len(p.Mencionados) > 0 {
+		return preparo{}, &ErrRegra{"A conversa com o agente não tem menções"}
+	}
+	return preparo{p: p, autor: participantes[quem.UsuarioID], agente: agente}, nil
 }
 
 // lerEnviada confere que o idCliente é desta conversa, mede a nova e lê a mensagem como a tela recebe.

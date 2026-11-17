@@ -15,15 +15,18 @@ import (
 
 const maxNovosParticipantes = 200
 
-// AdicionarParticipantes põe pessoas da equipe na conversa (item 18): qualquer participante pode; direta não recebe.
+// AdicionarParticipantes põe pessoas da equipe na conversa (item 18): qualquer participante pode; direta e a do agente não recebem.
 // Quem já está fica como está; só avisa chat.conversa quando alguém entrou.
 func AdicionarParticipantes(ctx context.Context, b Transacional, nomes Nomes, quem sessao.Identidade, conversa pgtype.UUID, ids []pgtype.UUID) error {
-	tipo, err := db.New(b).TipoDaConversa(ctx, db.TipoDaConversaParams{TenantID: quem.TenantID, ID: conversa})
+	tipo, err := tipoDe(ctx, b, quem.TenantID, conversa)
 	if err != nil {
-		return fmt.Errorf("tipo da conversa: %w", err)
+		return err
 	}
-	if tipo == "direta" {
+	switch tipo {
+	case "direta":
 		return &ErrRegra{"Conversa direta não recebe participantes"}
+	case tipoAgente:
+		return &ErrRegra{"A conversa com o agente não recebe participantes"}
 	}
 	if _, err := conferirUsuarios(ctx, nomes, quem.TenantID, ids); err != nil {
 		return err
