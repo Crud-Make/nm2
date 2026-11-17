@@ -124,3 +124,11 @@ func TestExigirCPF(t *testing.T) {
 		t.Errorf("CPFChave = %q, ExigirCPF = %v; quero \"k\" e nil", c.CPFChave, c.ExigirCPF())
 	}
 }
+
+func TestCarregar_LoginRapidoEmail(t *testing.T) {
+	c, err := Carregar(ambiente(map[string]string{"DATABASE_URL": "postgres://x", "META_APP_SECRET": "s",
+		"INSTAGRAM_VERIFY_TOKEN": "v", "INSTAGRAM_APP_SECRET": "i", "LOGIN_RAPIDO_EMAIL": "  Thiago@Teste.Local "}))
+	if err != nil || c.LoginRapidoEmail != "thiago@teste.local" {
+		t.Errorf("LoginRapidoEmail = %q (%v), quero thiago@teste.local", c.LoginRapidoEmail, err)
+	}
+}

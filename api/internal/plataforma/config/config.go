@@ -32,6 +32,7 @@ type Config struct {
 	DonosPlataforma      []string // e-mails de DONOS_PLATAFORMA, separados por vírgula: veem a tela Chaves (decisão 013)
 	CPFChave             string   // base64 de 32 bytes; HMAC do CPF do contato (spec 026); vazia, a consulta por CPF fica desligada
 	TurnstileSecretKey   string   // opcional: captcha do formulário público (decisão 027); vazia, formulário com captcha recusa o envio; nunca no log
+	LoginRapidoEmail     string   // opcional: login sem e-mail entra como este usuário (spec 058); vazio, login sem e-mail dá 401
 }
 
 // Carregar recebe getenv injetado para o teste não depender do ambiente do processo.
@@ -53,6 +54,7 @@ func Carregar(getenv func(string) string) (Config, error) {
 		DonosPlataforma:      lista(getenv("DONOS_PLATAFORMA")),
 		CPFChave:             getenv("CPF_CHAVE"),
 		TurnstileSecretKey:   getenv("TURNSTILE_SECRET_KEY"),
+		LoginRapidoEmail:     strings.ToLower(strings.TrimSpace(getenv("LOGIN_RAPIDO_EMAIL"))), // igual ao e-mail do login
 	}
 	if c.Endereco == "" {
 		c.Endereco = ":8080"
