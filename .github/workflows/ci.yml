@@ -120,57 +120,8 @@ jobs:
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
-  # Um job só: dividido em duas partes (#286) não ganhou tempo e cobrava os minutos em dobro (as duas compilam tudo).
-  go-test:
-    needs: mudou
-    if: needs.mudou.outputs.go == 'true'
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: pgvector/pgvector:0.8.1-pg18
-        env:
-          POSTGRES_PASSWORD: teste
-          POSTGRES_DB: nm_teste
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
-    env:
-      TEST_DATABASE_URL: postgres://postgres:teste@localhost:5432/nm_teste?sslmode=disable
-    defaults:
-      run:
-        working-directory: api
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: api/go.mod
-          cache: false
-      # Cache próprio: o do setup-go tem a chave só do go.sum, divide-a com go-lint e go-vuln e nunca mais salva depois
-      # do primeiro acerto, então o -race recompilava tudo (~80 s). A restauração pega a mais recente do mesmo go.sum.
-      # Só o push da main salva (1,1 GB, ~45 s): o PR restaura o da main e não paga o envio.
-      - uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-test-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-${{ github.sha }}
-          restore-keys: |
-            go-test-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-
-            go-test-servidor-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-
-      # Extração do MinutoNM (decisão 011), áudio/vídeo (decisão 008, spec 056-C2) e PDF no servidor (decisão 023): PDF, OCR,
-      # ffmpeg e LibreOffice rodam aqui, nunca pulados.
-      - name: poppler, tesseract, ffmpeg e LibreOffice
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-por ffmpeg libreoffice-writer-nogui fonts-liberation
-      # No PR, pacote sem mudança reaproveita o resultado do go test; na main roda tudo de novo (-count=1).
-      - name: go test -race (Postgres de verdade)
-        run: go test -race ${{ github.event_name == 'push' && '-count=1' || '' }} ./...
-      - if: github.event_name == 'push'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-test-${{ runner.os }}-${{ hashFiles('api/go.sum') }}-${{ github.sha }}
+  # Teste do Go fora do Actions (decisão 029): roda na máquina de quem implementou (scripts/testa-go.sh) e a prova vai no
+  # corpo do PR, seção "Testes do Go" (scripts/trava-pr.sh).
 
   web:
     needs: mudou
@@ -219,7 +170,7 @@ jobs:
   # Decisão 014: na main, com tudo verde, dispara a atualização da VPS na hora. A chave só roda o comando fixo do
   # authorized_keys (systemctl --user start nm-atualiza.service); se a VPS não responder, o timer de 2 min cobre.
   publica:
-    needs: [mudou, travas, go-lint, go-vuln, go-test, web]
+    needs: [mudou, travas, go-lint, go-vuln, web]
     if: >-
       always() &&
       !contains(needs.*.result, 'failure') &&
@@ -250,7 +201,7 @@ jobs:
   # Último job: só roda se nenhum anterior falhou (pulado por não ser afetado conta como ok).
   # Novos jobs de CI entram no `needs`.
   auto-merge:
-    needs: [mudou, trava-pr, travas, go-lint, go-vuln, go-test, web]
+    needs: [mudou, trava-pr, travas, go-lint, go-vuln, web]
     if: >-
       always() &&
       !contains(needs.*.result, 'failure') &&

@@ -3,7 +3,7 @@
 ## Antes de entregar (agente que implementou; o QA não substitui)
 
 1. Lint com a configuração do CI: Go `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run ./...` em `api/`; front `pnpm lint` e `pnpm tipos` em `web/`.
-2. Testes do que mudou, contra Postgres de verdade (banco descartável, apagado no fim).
+2. Go: `bash scripts/testa-go.sh` (suíte inteira, Postgres de verdade descartável); a prova vai na seção "Testes do Go" do PR (decisão 029). Front: `pnpm test`.
 3. Corrigir o que apareceu; nunca enfraquecer teste, lint ou trava para passar.
 4. Conferir cada critério de aceitação da spec.
 5. Informar os comandos rodados e o resultado; dizer o que **não** rodou.

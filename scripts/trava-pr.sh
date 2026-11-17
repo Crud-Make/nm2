@@ -45,4 +45,12 @@ if [ -n "$api" ] && [ -z "$(secao 'Integração agêntica')" ]; then
   exit 1
 fi
 
+# Decisão 029: o teste do Go roda na máquina, não no Actions; a prova (comando, duração, resultado) vai no PR.
+go="$(git diff --name-only "$base"...HEAD | grep -E '^api/.*\.go$' || true)"
+if [ -n "$go" ] && [ -z "$(secao 'Testes do Go')" ]; then
+  echo "Trava do PR: o PR mexe em Go e falta a seção \"## Testes do Go\" (decisão 029)."
+  echo "Rode \`bash scripts/testa-go.sh\` e cole o comando, a duração e o resultado."
+  exit 1
+fi
+
 bash "$(dirname "$0")/api-gate.sh" "$base" <<<"$corpo"

@@ -19,4 +19,8 @@
 - [ ] **Confiabilidade**: timeouts, duplicações (idempotência) e falhas tratados (arquivo:linha + teste)
 - [ ] **Operação**: testes automatizados, logs, métricas e limites configurados (quais)
 
+## Testes do Go
+
+<!-- Obrigatório quando o PR mexe em Go (decisão 029). Comando: bash scripts/testa-go.sh. Cole a duração e o resultado; o que não rodou, diga. -->
+
 ## Como testei
