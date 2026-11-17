@@ -132,3 +132,22 @@ func TestCarregar_LoginRapidoEmail(t *testing.T) {
 		t.Errorf("LoginRapidoEmail = %q (%v), quero thiago@teste.local", c.LoginRapidoEmail, err)
 	}
 }
+
+func TestCarregar_LoginSoUsuario(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://x", "META_APP_SECRET": "s", "INSTAGRAM_VERIFY_TOKEN": "v", "INSTAGRAM_APP_SECRET": "i"}
+	c, err := Carregar(ambiente(base))
+	if err != nil || len(c.LoginSoUsuario) != 0 {
+		t.Errorf("sem LOGIN_SO_USUARIO = %v (%v), quero vazio", c.LoginSoUsuario, err)
+	}
+	base["LOGIN_SO_USUARIO"] = " Thiago : Thiago@Teste.Local , ana:ana@teste.local,"
+	c, err = Carregar(ambiente(base))
+	if err != nil || c.LoginSoUsuario["thiago"] != "thiago@teste.local" || c.LoginSoUsuario["ana"] != "ana@teste.local" || len(c.LoginSoUsuario) != 2 {
+		t.Errorf("LoginSoUsuario = %v (%v), quero thiago e ana normalizados", c.LoginSoUsuario, err)
+	}
+	for _, ruim := range []string{"thiago", "thiago:", ":thiago@teste.local", "thiago:sem-arroba", "a:a@x.local,A:b@x.local"} {
+		base["LOGIN_SO_USUARIO"] = ruim
+		if _, err := Carregar(ambiente(base)); err == nil || !strings.Contains(err.Error(), "LOGIN_SO_USUARIO") {
+			t.Errorf("LOGIN_SO_USUARIO=%q: erro = %v, quero erro citando a variável", ruim, err)
+		}
+	}
+}

@@ -33,6 +33,8 @@ type Config struct {
 	CPFChave             string   // base64 de 32 bytes; HMAC do CPF do contato (spec 026); vazia, a consulta por CPF fica desligada
 	TurnstileSecretKey   string   // opcional: captcha do formulário público (decisão 027); vazia, formulário com captcha recusa o envio; nunca no log
 	LoginRapidoEmail     string   // opcional: login sem e-mail entra como este usuário (spec 058); vazio, login sem e-mail dá 401
+	// LoginSoUsuario é o LOGIN_SO_USUARIO (spec 058, parte B): nome → e-mail, em minúsculas; vazio, o modo fica desligado.
+	LoginSoUsuario map[string]string
 }
 
 // Carregar recebe getenv injetado para o teste não depender do ambiente do processo.
@@ -64,6 +66,10 @@ func Carregar(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	c.IATetoMensalDolares = teto
+	c.LoginSoUsuario, err = loginSoUsuario(getenv("LOGIN_SO_USUARIO"))
+	if err != nil {
+		return Config{}, err
+	}
 	if err := c.conferirObrigatorias(); err != nil {
 		return Config{}, err
 	}
@@ -140,6 +146,28 @@ func lista(valor string) []string {
 		}
 	}
 	return itens
+}
+
+// loginSoUsuario lê a lista nome:email separada por vírgula; item malformado ou nome repetido não sobe.
+func loginSoUsuario(valor string) (map[string]string, error) {
+	itens := lista(valor)
+	if len(itens) == 0 {
+		return nil, nil
+	}
+	nomes := make(map[string]string, len(itens))
+	for _, item := range itens {
+		nome, email, ok := strings.Cut(item, ":")
+		nome = strings.ToLower(strings.TrimSpace(nome))
+		email = strings.ToLower(strings.TrimSpace(email))
+		if !ok || nome == "" || email == "" || !strings.Contains(email, "@") {
+			return nil, fmt.Errorf("LOGIN_SO_USUARIO inválido: %q (use nome:email separados por vírgula)", item)
+		}
+		if _, repetido := nomes[nome]; repetido {
+			return nil, fmt.Errorf("LOGIN_SO_USUARIO inválido: nome %q repetido", nome)
+		}
+		nomes[nome] = email
+	}
+	return nomes, nil
 }
 
 // tetoIA lê o teto em dólares; valor inválido não sobe, para nenhum escritório ficar sem limite por engano.
