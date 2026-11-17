@@ -120,7 +120,7 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 		return
 	}
 	if e, ok := errors.AsType[*ErrRegraClickNM](err); ok {
-		problemaRegra(w, e)
+		ProblemaRegra(w, e)
 		return
 	}
 	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23514" {

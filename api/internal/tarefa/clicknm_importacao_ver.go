@@ -109,14 +109,14 @@ func importacaoDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, b
 // sem detalhe (o log nunca leva o token: ele não entra em erro nenhum).
 func falharImportacao(w http.ResponseWriter, r *http.Request, onde string, err error) {
 	if e, ok := errors.AsType[*ErrRegraClickNM](err); ok {
-		problemaRegra(w, e)
+		ProblemaRegra(w, e)
 		return
 	}
 	switch {
 	case errors.Is(err, ErrNaoEncontrada):
 		sessao.Problema(w, http.StatusNotFound, tituloImportacaoNaoEncontrada)
 	case outraAtiva(err):
-		problemaRegra(w, errOutraAtiva)
+		ProblemaRegra(w, errOutraAtiva)
 	default:
 		falhar(w, r, "clicknm: "+onde, err)
 	}

@@ -64,6 +64,22 @@ function Corpo(p: {
   );
 }
 
+// a resposta do agente chega com a conversa aberta e contaria como não lida: marca de novo a
+// cada mensagem nova do agente (a abertura já é marcada em ConversaDoAgente)
+function useMarcarAoChegar(id: string, pronta: boolean, ultima: MensagemChat | undefined) {
+  const marcar = useMarcarLida().mutate;
+  const vista = useRef<string | null | undefined>(undefined);
+  const ultimaId = ultima?.id ?? null;
+  const doAgente = ultima?.doAgente === true;
+  useEffect(() => {
+    if (!pronta) return;
+    const anterior = vista.current;
+    vista.current = ultimaId;
+    if (anterior === undefined || anterior === ultimaId || !doAgente) return;
+    marcar(id);
+  }, [id, pronta, ultimaId, doAgente, marcar]);
+}
+
 function Miolo({ id }: { id: string }) {
   const q = useMensagens(id);
   const [texto, setTexto] = useState("");
@@ -71,6 +87,7 @@ function Miolo({ id }: { id: string }) {
   const paginas = q.data?.pages;
   const mensagens = paginas ? paginas.toReversed().flatMap((pg) => pg.itens) : [];
   const espera = useRespondendo(mensagens);
+  useMarcarAoChegar(id, q.isSuccess, mensagens.at(-1));
   const escolher = (t: string) => {
     setTexto(t);
     campo.current?.focus();

@@ -64,6 +64,9 @@ func (n *Interno) aceitarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 		t, err := tarefa.Ver(ctx, tx, quem.TenantID, p.TarefaID)
 		return p, t, err
 	case internaAberta:
+		if time.Since(p.CriadaEm.Time) > validadeProposta { // vencida antes da varredura diária
+			return p, tarefa.Tarefa{}, ErrPropostaFechada
+		}
 	default:
 		return p, tarefa.Tarefa{}, ErrPropostaFechada
 	}

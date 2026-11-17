@@ -70,8 +70,12 @@ VALUES (@tenant_id, @usuario_id, @conversa_id, @mensagem_id)
 ON CONFLICT (tenant_id, mensagem_id) DO NOTHING
 RETURNING *;
 
--- name: FecharPedidoInterno :exec
--- Só o aberto fecha: repetir não troca o resultado gravado.
+-- name: BuscarPedidoInterno :one
+-- O pedido da mensagem, para o job repetido saber se o anterior caiu antes de responder.
+SELECT * FROM pedidos_agente_interno WHERE tenant_id = @tenant_id AND mensagem_id = @mensagem_id;
+
+-- name: FecharPedidoInterno :execrows
+-- Só o aberto fecha: repetir não troca o resultado gravado; 0 linhas = já respondido, não grava outra resposta.
 UPDATE pedidos_agente_interno
 SET dominio = sqlc.narg(dominio), resultado = @resultado::text, ferramentas = @ferramentas::text[],
     custo_centavos = @custo_centavos

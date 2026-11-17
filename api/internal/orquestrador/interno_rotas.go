@@ -91,6 +91,10 @@ func responderInterna(w http.ResponseWriter, r *http.Request, corpo any, err err
 		sessao.Problema(w, http.StatusUnprocessableEntity, vinculo.Titulo)
 		return
 	}
+	if regra, ok := errors.AsType[*tarefa.ErrRegraClickNM](err); ok {
+		tarefa.ProblemaRegra(w, regra)
+		return
+	}
 	switch {
 	case errors.Is(err, ErrNaoEncontrada):
 		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)

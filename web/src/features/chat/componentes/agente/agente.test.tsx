@@ -45,11 +45,15 @@ let mensagens: MensagemChat[] = [];
 let proposta: PropostaAgente;
 let corpoAceite: unknown;
 let statusAceite = 200;
+let lidas = 0;
+let leiturasDaProposta = 0;
 
 function restaurar() {
   mensagens = [];
   corpoAceite = undefined;
   statusAceite = 200;
+  lidas = 0;
+  leiturasDaProposta = 0;
   proposta = {
     id: PROPOSTA,
     status: "aberta",
@@ -67,7 +71,10 @@ const servidor = setupServer(
   http.get("*/v1/usuarios", () =>
     HttpResponse.json({ itens: [{ id: ANA, nome: "Ana Lima", papel: "atendente" }] }),
   ),
-  http.post("*/v1/chat/conversas/:id/lida", () => new HttpResponse(null, { status: 204 })),
+  http.post("*/v1/chat/conversas/:id/lida", () => {
+    lidas++;
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.get("*/v1/chat/conversas/:id/mensagens", () => HttpResponse.json({ itens: mensagens })),
   http.post("*/v1/chat/conversas/:id/mensagens", async ({ request }) => {
     const body = (await request.json()) as { texto?: string };
@@ -75,7 +82,10 @@ const servidor = setupServer(
     mensagens = [...mensagens, nova];
     return HttpResponse.json(nova, { status: 201 });
   }),
-  http.get("*/v1/agente-interno/propostas/:id", () => HttpResponse.json(proposta)),
+  http.get("*/v1/agente-interno/propostas/:id", () => {
+    leiturasDaProposta++;
+    return HttpResponse.json(proposta);
+  }),
   http.post("*/v1/agente-interno/propostas/:id/aceitar", async ({ request }) => {
     corpoAceite = await request.json();
     if (statusAceite !== 200) {
@@ -151,7 +161,39 @@ describe("conversa do agente da equipe", () => {
   });
 });
 
+describe("leitura da conversa do agente", () => {
+  it("marca como lida ao abrir e de novo quando a resposta chega com a conversa aberta", async () => {
+    mensagens = [mensagem({ id: "m1", autorId: EU, texto: "Quanto entrou?" })];
+    const qc = montar();
+    expect(await screen.findByText("Quanto entrou?")).toBeTruthy();
+    await waitFor(() => expect(lidas).toBe(1));
+    mensagens = [...mensagens, mensagem({ id: "r1", doAgente: true, texto: "R$ 10,00" })];
+    await qc.invalidateQueries({ queryKey: ["chat"] });
+    expect(await screen.findByText("R$ 10,00")).toBeTruthy();
+    await waitFor(() => expect(lidas).toBe(2));
+  });
+
+  it("o histórico que já existe na abertura não marca de novo", async () => {
+    comCartao();
+    montar();
+    expect(await screen.findByText("Montei a tarefa.")).toBeTruthy();
+    await waitFor(() => expect(lidas).toBe(1));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(lidas).toBe(1);
+  });
+});
+
 describe("cartão da proposta", () => {
+  it("aviso chat.* do SSE não relê a proposta do cartão", async () => {
+    comCartao();
+    const qc = montar();
+    expect(await screen.findByRole("button", { name: "Corrigir" })).toBeTruthy();
+    expect(leiturasDaProposta).toBe(1);
+    await qc.invalidateQueries({ queryKey: ["chat"] });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(leiturasDaProposta).toBe(1);
+  });
+
   it("faltando responsável, Criar fica desligado; completo, cria a tarefa", async () => {
     comCartao();
     montar();

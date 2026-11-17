@@ -70,7 +70,7 @@ func TestPedidoInterno_UmPorMensagemEFechaUmaVez(t *testing.T) {
 		t.Fatalf("pedido repetido = %v, quer pgx.ErrNoRows", err)
 	}
 	for _, resultado := range []string{"propos", "falhou"} { // o segundo fechamento não troca o resultado
-		if err := b.q.FecharPedidoInterno(ctx, db.FecharPedidoInternoParams{
+		if _, err := b.q.FecharPedidoInterno(ctx, db.FecharPedidoInternoParams{
 			Dominio: pgtype.Text{String: "tarefas", Valid: true}, Resultado: resultado,
 			Ferramentas: []string{"criar_tarefa_pela_conversa"}, CustoCentavos: 3, TenantID: b.tenantA, ID: b.pedido.ID}); err != nil {
 			t.Fatal(err)
