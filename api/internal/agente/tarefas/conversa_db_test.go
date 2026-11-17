@@ -1,0 +1,123 @@
+package tarefas
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
+)
+
+// Spec 057 contra o Postgres: a conversa do Tarefas só lê o que quem pergunta vê e só grava completa.
+
+func chamada(nome, entrada string) iateste.Passo {
+	return iateste.Chamadas(ia.Chamada{ID: "c1", Nome: nome, Entrada: json.RawMessage(entrada)})
+}
+
+// perguntar roda a conversa com uma chamada de ferramenta e devolve a resposta e o que a ferramenta deu ao modelo.
+func perguntar(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, passo iateste.Passo) (equipe.Resposta, ia.Resultado) {
+	t.Helper()
+	f := iateste.Novo(passo, iateste.Texto("pronto"))
+	u := usuario.New(pool)
+	c := NovaConversa(pool, tarefa.Donos{Nomes: u.Nomes}, u.Equipe, nil, f)
+	r, err := c.ResponderEquipe(t.Context(), equipe.Pedido{Quem: quem, Agora: time.Now(),
+		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "pergunta"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps := f.Pedidos()
+	if len(ps) != 2 || len(ps[0].Ferramentas) != len(FerramentasDaConversa) {
+		t.Fatalf("pedidos = %d, ferramentas = %d", len(ps), len(ps[0].Ferramentas))
+	}
+	ms := ps[1].Mensagens
+	return r, ms[len(ms)-1].Resultados[0]
+}
+
+func entrada(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade) pgtype.UUID {
+	t.Helper()
+	es, err := tarefa.Arvore(t.Context(), pool, quem, false)
+	if err != nil || len(es) == 0 || len(es[0].Listas) == 0 {
+		t.Fatalf("árvore = %+v, %v", es, err)
+	}
+	var id pgtype.UUID
+	if err := id.Scan(es[0].Listas[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestConversa_ListasSoDoQueAPessoaVe(t *testing.T) {
+	pool := testebanco.Pool(t)
+	a, b := novoEscritorio(t, pool), novoEscritorio(t, pool)
+	quemA := sessao.Identidade{TenantID: a.tenant, UsuarioID: a.usuario, Papel: sessao.Atendente}
+	quemB := sessao.Identidade{TenantID: b.tenant, UsuarioID: b.usuario, Papel: sessao.Atendente}
+	entradaA, entradaB := entrada(t, pool, quemA), entrada(t, pool, quemB)
+	var sigilo pgtype.UUID
+	scan(t, pool, `WITH e AS (INSERT INTO espacos (tenant_id, nome, privado, ordem) VALUES ($1, 'Sócios', true, 9) RETURNING id)
+		INSERT INTO listas (tenant_id, espaco_id, nome, ordem) SELECT $1, id, 'Sigilo', 1 FROM e RETURNING id`, &sigilo, a.tenant)
+	r, res := perguntar(t, pool, quemA, chamada(ListarListas.Nome, `{}`))
+	if res.Erro || !strings.Contains(res.Conteudo, entradaA.String()) || strings.Contains(res.Conteudo, "Sigilo") ||
+		strings.Contains(res.Conteudo, entradaB.String()) || r.Ferramentas[0] != ListarListas.Nome {
+		t.Errorf("listar_listas = %+v, %s", r, res.Conteudo)
+	}
+	for _, lista := range []pgtype.UUID{sigilo, entradaB} {
+		_, res = perguntar(t, pool, quemA, chamada(ListarTarefasDaLista.Nome, `{"listaId":"`+lista.String()+`"}`))
+		if !res.Erro || res.Conteudo != naoAchou {
+			t.Errorf("lista %s sem acesso devolveu %+v", lista, res)
+		}
+		_, res = perguntar(t, pool, quemA, chamada(VerStatusDaLista.Nome, `{"donoTipo":"lista","id":"`+lista.String()+`"}`))
+		if !res.Erro {
+			t.Errorf("status da lista %s sem acesso devolveu %+v", lista, res)
+		}
+	}
+}
+
+func contarOrigem(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID) int {
+	t.Helper()
+	var n int
+	scan(t, pool, `SELECT count(*) FROM tarefas WHERE tenant_id = $1 AND origem = 'agente_interno'`, &n, tenant)
+	return n
+}
+
+func TestConversa_CriarTarefa(t *testing.T) {
+	pool := testebanco.Pool(t)
+	a := novoEscritorio(t, pool)
+	quem := sessao.Identidade{TenantID: a.tenant, UsuarioID: a.usuario, Papel: sessao.Atendente}
+	lista := entrada(t, pool, quem)
+	antes := contar(t, pool, a.tenant)
+	r, res := perguntar(t, pool, quem, chamada(CriarTarefaPelaConversa.Nome, `{"descricao":"Ligar para a Maria","responsavel":"Ana"}`))
+	if res.Erro || r.Proposta == nil || r.TarefaCriada.Valid || strings.Join(r.Proposta.Faltando, ",") != equipe.FaltaPrazo ||
+		r.Proposta.Rascunho.ResponsavelID != a.usuario || contar(t, pool, a.tenant) != antes {
+		t.Fatalf("sem prazo: %+v, %+v", r, res)
+	}
+	r, _ = perguntar(t, pool, quem, chamada(CriarTarefaPelaConversa.Nome, `{"descricao":"Ligar","responsavel":"Bruno","prazo":"2027-03-10"}`))
+	if r.Proposta == nil || strings.Join(r.Proposta.Faltando, ",") != equipe.FaltaResponsavel || contar(t, pool, a.tenant) != antes {
+		t.Fatalf("responsável de fora: %+v", r)
+	}
+	r, res = perguntar(t, pool, quem, chamada(CriarTarefaPelaConversa.Nome,
+		`{"descricao":"Ligar para a Maria","responsavel":"dra. ana","prazo":"2027-03-10T14:30","listaId":"`+lista.String()+`"}`))
+	if res.Erro || r.Proposta != nil || !r.TarefaCriada.Valid || contarOrigem(t, pool, a.tenant) != 1 {
+		t.Fatalf("completa: %+v, %+v", r, res)
+	}
+	var comHora bool
+	var prazo time.Time
+	scan(t, pool, `SELECT prazo, prazo_com_hora FROM tarefas WHERE tenant_id = $1 AND id = $2 AND lista_id = $3`,
+		&[]any{&prazo, &comHora}, a.tenant, r.TarefaCriada, lista)
+	if !comHora || !prazo.Equal(time.Date(2027, 3, 10, 14, 30, 0, 0, tarefa.FusoSP)) {
+		t.Errorf("prazo = %v, com hora = %v", prazo, comHora)
+	}
+	_, res = perguntar(t, pool, quem, chamada(ListarTarefasDaLista.Nome, `{"listaId":"`+lista.String()+`"}`))
+	if res.Erro || !strings.Contains(res.Conteudo, "Ligar para a Maria") {
+		t.Errorf("listar_tarefas_da_lista = %+v", res)
+	}
+}

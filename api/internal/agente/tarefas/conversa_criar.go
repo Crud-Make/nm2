@@ -3,6 +3,7 @@ package tarefas
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -91,7 +92,7 @@ func prazoDito(s string) (*time.Time, bool) {
 	return nil, false
 }
 
-// responsavel acha a pessoa ativa do tenant pelo nome inteiro ou pelo primeiro nome; nenhuma ou mais de uma = falta.
+// responsavel acha a pessoa ativa do tenant pelo nome inteiro ou por um dos nomes; nenhuma ou mais de uma = falta.
 func (v *vez) responsavel(ctx context.Context, nome string) (pgtype.UUID, error) {
 	nome = strings.ToLower(strings.TrimSpace(nome))
 	if nome == "" {
@@ -105,7 +106,7 @@ func (v *vez) responsavel(ctx context.Context, nome string) (pgtype.UUID, error)
 	achados := 0
 	for _, p := range ps {
 		completo := strings.ToLower(strings.TrimSpace(p.Nome))
-		if completo == nome || strings.Fields(completo+" _")[0] == nome {
+		if completo == nome || slices.Contains(strings.Fields(completo), nome) {
 			achado, achados = p.ID, achados+1
 		}
 	}

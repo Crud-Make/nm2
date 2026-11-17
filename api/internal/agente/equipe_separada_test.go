@@ -1,0 +1,93 @@
+package agente
+
+import (
+	"os"
+	"slices"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/analise"
+	"github.com/Crud-Make/nm2/api/internal/agente/financas"
+	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+// Spec 057: as ferramentas dos agentes da equipe, por domínio, e a autonomia de cada uma no contrato.
+var daEquipe = map[string][]ia.Ferramenta{
+	"financeiro": financas.Ferramentas,
+	"analise":    analise.Ferramentas,
+	"tarefas":    tarefas.FerramentasDaConversa,
+}
+
+var autonomiaNaEquipe = map[string]string{tarefas.CriarTarefaPelaConversa.Nome: "com-aprovacao"}
+
+// Decisão 007 (spec 057): cada ferramenta da equipe é o x-agente da rota de origem, com nome, descrição e autonomia.
+func TestFerramentasDaEquipe_BatemComOContrato(t *testing.T) {
+	bruto, err := os.ReadFile("../../../contrato/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Paths map[string]map[string]yaml.Node `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal(bruto, &doc); err != nil {
+		t.Fatal(err)
+	}
+	type xAgente struct{ Ferramenta, Autonomia, Descricao string }
+	doContrato := map[string]xAgente{}
+	for _, itens := range doc.Paths {
+		for _, no := range itens {
+			var op struct {
+				Agente yaml.Node `yaml:"x-agente"`
+			}
+			if no.Kind != yaml.MappingNode || no.Decode(&op) != nil || op.Agente.Kind != yaml.MappingNode {
+				continue
+			}
+			var x xAgente
+			if err := op.Agente.Decode(&x); err != nil {
+				t.Fatal(err)
+			}
+			doContrato[x.Ferramenta] = x
+		}
+	}
+	total := 0
+	for dominio, fs := range daEquipe {
+		for _, f := range fs {
+			total++
+			x, ok := doContrato[f.Nome]
+			autonomia := autonomiaNaEquipe[f.Nome]
+			if autonomia == "" {
+				autonomia = "executar"
+			}
+			if !ok || x.Descricao != f.Descricao || x.Autonomia != autonomia {
+				t.Errorf("%s/%s: contrato = %+v, agente = %q (%s)", dominio, f.Nome, x, f.Descricao, autonomia)
+			}
+		}
+	}
+	if total != 8 {
+		t.Errorf("a equipe tem %d ferramentas; a tabela da spec 057 tem 8", total)
+	}
+}
+
+// Spec 057: nenhuma ferramenta da equipe está no Turno do atendimento, e nenhuma do Turno está na equipe; nenhum
+// domínio da equipe divide ferramenta com outro.
+func TestFerramentasDaEquipe_ForaDoTurno(t *testing.T) {
+	visto := map[string]string{}
+	for dominio, fs := range daEquipe {
+		for _, f := range fs {
+			if slices.Contains(permitidasNoTurno, f.Nome) {
+				t.Errorf("%s/%s está na lista do Turno", dominio, f.Nome)
+			}
+			if outro, ok := visto[f.Nome]; ok {
+				t.Errorf("%s está em %s e em %s", f.Nome, outro, dominio)
+			}
+			visto[f.Nome] = dominio
+		}
+	}
+	for _, f := range ferramentasConhecidas {
+		if d, ok := visto[f.Nome]; ok {
+			t.Errorf("a ferramenta %s do Turno está no agente %s da equipe", f.Nome, d)
+		}
+	}
+}
