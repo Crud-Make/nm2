@@ -1,13 +1,13 @@
 # Fluxo, travas e merge
 
-Tudo chega na `main` por PR: branch → PR → CI verde → auto-merge (decisão 002). A suíte completa roda no CI; o agente roda o lint e os testes do que mudou antes (`qualidade.md`).
+Tudo chega na `main` por PR: branch → PR → CI verde → auto-merge (decisão 002). A suíte do Go roda na máquina, com `bash scripts/testa-go.sh`, e a prova vai no PR (decisão 029); o resto roda no CI.
 Antes de abrir PR de código, rode o agente `revisor-brigador` (`.claude/agents/`) e trate o que ele apontar.
 
 | Trava | Onde | Barra |
 |---|---|---|
-| Trava do PR | hook + CI (`scripts/trava-pr.sh`) | PR sem "Riscos e impactos"; código de feature sem spec aprovada pelo Thiago (ou de migração do NM ONE); PR na API sem "Integração agêntica" ou sem os 4 níveis do gate |
+| Trava do PR | hook + CI (`scripts/trava-pr.sh`) | PR sem "Riscos e impactos"; código de feature sem spec aprovada pelo Thiago (ou de migração do NM ONE); PR na API sem "Integração agêntica" ou sem os 4 níveis do gate; PR com Go sem "Testes do Go" |
 | Trava da main | hook (`trava-git.sh`) | `git push` para a `main` |
-| Trava do merge | hook (`trava-merge.sh`) + `scripts/gate-merge.sh` | `gh pr merge` direto ou pela API; merge com check `fail`, `pending` ou sem check |
+| Merge | `scripts/gate-merge.sh` (opcional) | Sem hook (Thiago, 11/11/2026: GitHub Actions bloqueado por cobrança): merge com o CI verde ou com a seção "## Testes do Go" provando o teste local |
 | Gates da entrega | `scripts/gate-spec.sh`, `gate-lint.sh` (skill `entregar-feature`) | Agente lançado com spec fora da `main` ou não aprovada; QA com lint sujo |
 | Trava de segredo | hook (`trava-segredo.sh`) + gitleaks no CI | Token, chave ou certificado gravado em arquivo |
 | Trava de migration | hook + CI (`scripts/trava-migration.sh`) | Editar, apagar ou renomear migration que já está na `main` |

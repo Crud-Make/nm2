@@ -23,8 +23,8 @@ gate de novo. Nunca contorne um gate (pular, enfraquecer teste, `--admin`, merge
 6. **QA:** `agente-qa` no branch integrado, conferindo também os eventos e as proibições da `engenharia-de-engajamento`. Reprovado: devolve a falha ao agente da camada e volta ao passo 5.
    Cada volta conta como retrabalho no relatório.
 7. **PR** com a spec citada, "Riscos e impactos", "Integração agêntica" e o API Quality Gate quando mexe na API.
-8. **Gate do merge:** `bash scripts/gate-merge.sh <PR>`. É o único jeito de mesclar (o hook `trava-merge` nega
-   `gh pr merge`). Falhou: leia o check vermelho, corrija no branch, rode o gate de novo.
+8. **Gate do merge:** `bash scripts/gate-merge.sh <PR>`. Com o Actions indisponível, mescla direto
+   depois dos testes local citados no PR. Falhou: leia o check vermelho, corrija no branch, rode o gate de novo.
 9. **Relatório:** `bash scripts/relatorio-feature.sh <PR> <PR da spec>` dá o ciclo e as pastas; mande ao Thiago
    `✅ Feature pronta: <nome>` com o que faz, as pastas, a conformidade item a item com prova
    (seção "Relatório" abaixo), o ciclo, as voltas de retrabalho, a métrica de valor a acompanhar (e quando comparar) e o que depende de fora.

@@ -9,7 +9,7 @@
 
 | Ponto | Decisão |
 |---|---|
-| Onde roda | Só no GitHub Actions. Localmente, no máximo `go build` |
+| Onde roda | Lint, segurança, front e travas no GitHub Actions. O teste do Go roda na máquina (decisão 029) |
 | Meta de tempo | CI do PR abaixo de 5 minutos, medido. Passou disso: dividir ou cortar antes de virar problema |
 | O que se testa | Regra de negócio, contratos e gates. Sem teste de enfeite |
 | Banco nos testes | Postgres de verdade, subido uma vez por execução; cada teste numa transação desfeita no fim |

@@ -28,7 +28,7 @@ func TestAgenda_EventoEPeriodo(t *testing.T) {
 	inicio := amanha.Format(time.RFC3339)
 	id := m.nova(t, "a", `{"descricao":"Ligar para a cliente","tipo":"ligacao","inicio":"`+inicio+`","linkReuniao":"https://meet.example/x"}`)
 	st, d := m.pedir(t, "a", http.MethodGet, "/v1/tarefas/"+id, "")
-	if st != http.StatusOK || d["tipo"] != "ligacao" || d["inicio"] != inicio || d["duracaoMin"] != float64(30) || d["linkReuniao"] != "https://meet.example/x" {
+	if st != http.StatusOK || d["tipo"] != "ligacao" || !mesmoInstante(d["inicio"], amanha) || d["duracaoMin"] != float64(30) || d["linkReuniao"] != "https://meet.example/x" {
 		t.Fatalf("ver evento = %d %v", st, d)
 	}
 	m.nova(t, "a", `{"descricao":"Sem hora"}`)
@@ -161,4 +161,11 @@ func comInicio(p Pedido, chave string, hora int) Pedido {
 func semExpediente(p Pedido, chave string) Pedido {
 	p.ChaveOrigem, p.Expediente = chave, nil
 	return p
+}
+
+// A API devolve o horário no fuso do servidor; o que vale é o instante, não o texto.
+func mesmoInstante(v any, quero time.Time) bool {
+	s, _ := v.(string)
+	t, err := time.Parse(time.RFC3339, s)
+	return err == nil && t.Equal(quero)
 }
