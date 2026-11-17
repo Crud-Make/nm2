@@ -16,35 +16,48 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
-// fechar grava numa transação a proposta (se houver), a resposta no chat, o pedido fechado e o evento.
+// fechar grava numa transação o pedido fechado, a proposta (se houver), a resposta no chat e o evento. Roda mesmo com
+// o job cancelado, com prazo próprio; pedido já fechado por outra tentativa não ganha segunda resposta.
 func (n *Interno) fechar(ctx context.Context, p db.PedidosAgenteInterno, s saida) error {
+	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoFechar)
+	defer cancelar()
+	fechou := false
 	err := pgx.BeginFunc(ctx, n.pool, func(tx pgx.Tx) error {
-		propostaID, err := gravarProposta(ctx, tx, p, s)
-		if err != nil {
-			return err
-		}
-		if _, err := chat.ResponderComoAgente(ctx, tx, p.TenantID, p.ConversaID, s.texto, propostaID); err != nil {
-			return fmt.Errorf("responder no chat: %w", err)
-		}
-		err = db.New(tx).FecharPedidoInterno(ctx, db.FecharPedidoInternoParams{TenantID: p.TenantID, ID: p.ID,
-			Dominio: pgtype.Text{String: s.dominio, Valid: s.dominio != ""}, Resultado: s.resultado, Ferramentas: append([]string{}, s.ferramentas...),
-			CustoCentavos: int32(math.Ceil(s.custo))})
+		linhas, err := db.New(tx).FecharPedidoInterno(ctx, db.FecharPedidoInternoParams{TenantID: p.TenantID, ID: p.ID,
+			Dominio: pgtype.Text{String: s.dominio, Valid: s.dominio != ""}, Resultado: s.resultado,
+			Ferramentas: append([]string{}, s.ferramentas...), CustoCentavos: int32(math.Ceil(s.custo))})
 		if err != nil {
 			return fmt.Errorf("fechar pedido do agente interno: %w", err)
 		}
-		dados := eventos.Dados{"pedidoId": p.ID.String(), "usuarioId": p.UsuarioID.String(), "resultado": s.resultado}
-		if s.dominio != "" {
-			dados["tipo"] = s.dominio // o domínio é o tipo da pergunta (spec 057, Valor e medição)
+		if linhas == 0 {
+			return nil
 		}
-		return eventos.Publicar(ctx, tx, p.TenantID, eventos.Evento{Nome: EventoPerguntaInterna, Chave: p.ID.String(),
-			Dados: dados.ComID("conversaId", p.ConversaID).ComID("propostaId", propostaID)})
+		fechou = true
+		return responderPedido(ctx, tx, p, s)
 	})
 	if err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "agente_interno.decidiu", "tenant_id", p.TenantID.String(), "pedido_id", p.ID.String(),
-		"dominio", s.dominio, "resultado", s.resultado, "ferramentas", len(s.ferramentas))
+		"dominio", s.dominio, "resultado", s.resultado, "ferramentas", len(s.ferramentas), "respondeu", fechou)
 	return nil
+}
+
+// responderPedido grava o cartão, a mensagem do agente e o evento da pergunta.
+func responderPedido(ctx context.Context, tx pgx.Tx, p db.PedidosAgenteInterno, s saida) error {
+	propostaID, err := gravarProposta(ctx, tx, p, s)
+	if err != nil {
+		return err
+	}
+	if _, err := chat.ResponderComoAgente(ctx, tx, p.TenantID, p.ConversaID, s.texto, propostaID); err != nil {
+		return fmt.Errorf("responder no chat: %w", err)
+	}
+	dados := eventos.Dados{"pedidoId": p.ID.String(), "usuarioId": p.UsuarioID.String(), "resultado": s.resultado}
+	if s.dominio != "" {
+		dados["tipo"] = s.dominio // o domínio é o tipo da pergunta (spec 057, Valor e medição)
+	}
+	return eventos.Publicar(ctx, tx, p.TenantID, eventos.Evento{Nome: EventoPerguntaInterna, Chave: p.ID.String(),
+		Dados: dados.ComID("conversaId", p.ConversaID).ComID("propostaId", propostaID)})
 }
 
 // gravarProposta grava o cartão: aberta quando falta dado, já aceita quando o agente criou a tarefa.

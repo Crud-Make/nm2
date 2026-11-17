@@ -71,6 +71,34 @@ func (q *Queries) ApagarDecisoesAntigas(ctx context.Context, limite int32) (int6
 	return result.RowsAffected(), nil
 }
 
+const buscarPedidoInterno = `-- name: BuscarPedidoInterno :one
+SELECT tenant_id, id, usuario_id, conversa_id, mensagem_id, dominio, resultado, ferramentas, custo_centavos, criada_em FROM pedidos_agente_interno WHERE tenant_id = $1 AND mensagem_id = $2
+`
+
+type BuscarPedidoInternoParams struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+}
+
+// O pedido da mensagem, para o job repetido saber se o anterior caiu antes de responder.
+func (q *Queries) BuscarPedidoInterno(ctx context.Context, arg BuscarPedidoInternoParams) (PedidosAgenteInterno, error) {
+	row := q.db.QueryRow(ctx, buscarPedidoInterno, arg.TenantID, arg.MensagemID)
+	var i PedidosAgenteInterno
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.UsuarioID,
+		&i.ConversaID,
+		&i.MensagemID,
+		&i.Dominio,
+		&i.Resultado,
+		&i.Ferramentas,
+		&i.CustoCentavos,
+		&i.CriadaEm,
+	)
+	return i, err
+}
+
 const buscarProposta = `-- name: BuscarProposta :one
 SELECT p.tenant_id, p.id, p.regra, p.fato_id, p.cliente_id, p.conversa_id, p.ferramenta, p.motivo, p.status, p.decidida_por, p.decidida_em, p.motivo_recusa, p.criada_em, coalesce(u.nome, '')::text AS decidida_por_nome
 FROM propostas p
@@ -381,7 +409,7 @@ func (q *Queries) ExpirarPropostasInternas(ctx context.Context, limite int32) (i
 	return result.RowsAffected(), nil
 }
 
-const fecharPedidoInterno = `-- name: FecharPedidoInterno :exec
+const fecharPedidoInterno = `-- name: FecharPedidoInterno :execrows
 UPDATE pedidos_agente_interno
 SET dominio = $1, resultado = $2::text, ferramentas = $3::text[],
     custo_centavos = $4
@@ -397,9 +425,9 @@ type FecharPedidoInternoParams struct {
 	ID            pgtype.UUID
 }
 
-// Só o aberto fecha: repetir não troca o resultado gravado.
-func (q *Queries) FecharPedidoInterno(ctx context.Context, arg FecharPedidoInternoParams) error {
-	_, err := q.db.Exec(ctx, fecharPedidoInterno,
+// Só o aberto fecha: repetir não troca o resultado gravado; 0 linhas = já respondido, não grava outra resposta.
+func (q *Queries) FecharPedidoInterno(ctx context.Context, arg FecharPedidoInternoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, fecharPedidoInterno,
 		arg.Dominio,
 		arg.Resultado,
 		arg.Ferramentas,
@@ -407,7 +435,10 @@ func (q *Queries) FecharPedidoInterno(ctx context.Context, arg FecharPedidoInter
 		arg.TenantID,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listarPropostas = `-- name: ListarPropostas :many

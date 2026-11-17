@@ -51,14 +51,23 @@ const (
 	internaRecusada = "recusada"
 )
 
-// prazoDoAgente é o teto da pergunta inteira (classificar e responder), spec 057 Fluxo item 5.
-const prazoDoAgente = 60 * time.Second
+// prazoDoAgente é o teto da pergunta inteira (classificar e responder), spec 057 Fluxo item 5; abaixo do minuto
+// padrão do job no River, para sobrar tempo de gravar a resposta.
+const prazoDoAgente = 45 * time.Second
+
+// validadeProposta é quanto a proposta aberta vale; depois a limpeza diária a marca expirada (spec 057, Dados).
+const validadeProposta = 7 * 24 * time.Hour
+
+// prazoFechar é o teto da transação que grava a resposta; ela roda mesmo com o job cancelado (SIGTERM, prazo).
+const prazoFechar = 10 * time.Second
 
 // Textos fixos do agente; nenhum chama modelo.
 const (
 	textoForaDoEscopo = "Não sei ajudar com isso. Posso consultar recebimentos, mostrar os painéis empresarial e " +
 		"jurídico, listar as listas e tarefas do ClickNM e o status delas, ver uma ligação e criar uma tarefa para você."
 	textoFalhou    = "Não consegui responder agora. Tente de novo em instantes."
+	textoCriou     = "Criei a tarefa. Ela está no cartão abaixo."
+	textoPropos    = "Montei a tarefa. Complete no cartão abaixo o que falta para criar."
 	textoSemLimite = "O limite de uso de IA do escritório neste mês acabou. Fale com quem administra o NM."
 )
 
