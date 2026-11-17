@@ -45,7 +45,7 @@ func (v *vez) criarTarefa(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		v.proposta = &equipe.PropostaNova{Rascunho: r, Faltando: falta}
 		return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"proposta": true, "faltando": falta}, nil, "")
 	}
-	nova, err := tarefa.CriarPelaConversa(ctx, v.c.pool, v.c.donos, v.p.Quem, NovaDoRascunho(r))
+	nova, err := tarefa.CriarPelaConversa(ctx, v.c.pool, v.c.donos, v.p.Quem, novaDoRascunho(r))
 	if err != nil {
 		return equipe.Devolver(ctx, ch.Nome, t, nil, err, "Não consegui criar a tarefa: "+tituloDe(err))
 	}
@@ -55,8 +55,8 @@ func (v *vez) criarTarefa(ctx context.Context, ch ia.Chamada) ia.Resultado {
 
 var prioridades = map[string]bool{"baixa": true, "media": true, "alta": true, "urgente": true}
 
-// NovaDoRascunho é a tarefa que o rascunho grava (o orquestrador também a usa no aceite do cartão).
-func NovaDoRascunho(r equipe.Rascunho) tarefa.Nova {
+// novaDoRascunho é a tarefa que o rascunho completo grava.
+func novaDoRascunho(r equipe.Rascunho) tarefa.Nova {
 	n := tarefa.Nova{Descricao: r.Descricao, Prioridade: r.Prioridade, ResponsavelID: r.ResponsavelID}
 	if r.Prazo != nil {
 		n.Prazo = pgtype.Timestamptz{Time: *r.Prazo, Valid: true}

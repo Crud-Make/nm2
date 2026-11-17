@@ -67,6 +67,6 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 			v, err := painel.VerJuridico(ctx, a.pool, a.nomes, p.Quem, p.Agora)
 			return equipe.Devolver(ctx, c.Nome, t, v, err, "Não consegui ler o painel jurídico agora.")
 		}
-		return equipe.Recusar(ctx, c.Nome, t, "Ferramenta desconhecida.")
+		return equipe.Recusar(ctx, equipe.Desconhecida, t, "Ferramenta desconhecida.")
 	})
 }

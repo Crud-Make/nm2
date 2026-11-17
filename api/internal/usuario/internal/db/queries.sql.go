@@ -57,7 +57,7 @@ func (q *Queries) BuscarConviteVivo(ctx context.Context, arg BuscarConviteVivoPa
 }
 
 const buscarUsuario = `-- name: BuscarUsuario :one
-SELECT u.id, u.nome, u.email, u.papel, t.id AS tenant_id, t.nome AS tenant_nome
+SELECT u.id, u.nome, u.email, u.papel, u.ativo, t.id AS tenant_id, t.nome AS tenant_nome
 FROM usuarios u
 JOIN tenants t ON t.id = u.tenant_id
 WHERE u.tenant_id = $1 AND u.id = $2
@@ -73,6 +73,7 @@ type BuscarUsuarioRow struct {
 	Nome       string
 	Email      string
 	Papel      string
+	Ativo      bool
 	TenantID   pgtype.UUID
 	TenantNome string
 }
@@ -85,6 +86,7 @@ func (q *Queries) BuscarUsuario(ctx context.Context, arg BuscarUsuarioParams) (B
 		&i.Nome,
 		&i.Email,
 		&i.Papel,
+		&i.Ativo,
 		&i.TenantID,
 		&i.TenantNome,
 	)

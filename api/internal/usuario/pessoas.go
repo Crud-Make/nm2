@@ -6,13 +6,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/usuario/internal/db"
 )
 
-// ErrForaDaEquipe é o usuário inexistente, inativo ou de outro escritório.
+// ErrForaDaEquipe é o usuário inexistente ou de outro escritório.
 var ErrForaDaEquipe = errors.New("usuário fora da equipe ativa")
 
 // Pessoa é um usuário ativo do escritório, como o agente da equipe o vê (spec 057).
@@ -34,18 +35,17 @@ func (m *Modulo) Equipe(ctx context.Context, tenantID pgtype.UUID) ([]Pessoa, er
 	return ps, nil
 }
 
-// Identidade monta a identidade de um usuário ativo do tenant, com o papel de hoje, para quem age por ele fora de uma
-// requisição (o agente da equipe, spec 057); sem sessão: SessaoID fica vazio.
+// Identidade monta a identidade de um usuário do tenant, com o papel de hoje, para quem age por ele fora de uma
+// requisição (o agente da equipe, spec 057); sem sessão: SessaoID fica vazio. Usuário desativado depois de mandar a
+// mensagem conta como fora da equipe: o agente não responde por ele.
 func (m *Modulo) Identidade(ctx context.Context, tenantID, usuarioID pgtype.UUID) (sessao.Identidade, error) {
-	linhas, err := db.New(m.pool).ListarEquipe(ctx, tenantID)
+	u, err := db.New(m.pool).BuscarUsuario(ctx, db.BuscarUsuarioParams{TenantID: tenantID, ID: usuarioID})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !u.Ativo) {
+		return sessao.Identidade{}, ErrForaDaEquipe
+	}
 	if err != nil {
-		return sessao.Identidade{}, fmt.Errorf("listar equipe: %w", err)
+		return sessao.Identidade{}, fmt.Errorf("buscar usuário: %w", err)
 	}
-	for _, l := range linhas {
-		if l.ID == usuarioID {
-			return sessao.Identidade{TenantID: tenantID, UsuarioID: l.ID, Papel: sessao.Papel(l.Papel), Email: l.Email,
-				DonoPlataforma: m.validador.donos[strings.ToLower(l.Email)]}, nil
-		}
-	}
-	return sessao.Identidade{}, ErrForaDaEquipe
+	return sessao.Identidade{TenantID: tenantID, UsuarioID: u.ID, Papel: sessao.Papel(u.Papel), Email: u.Email,
+		DonoPlataforma: m.validador.donos[strings.ToLower(u.Email)]}, nil
 }

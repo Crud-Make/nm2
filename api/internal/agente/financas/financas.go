@@ -43,7 +43,7 @@ func New(pool *pgxpool.Pool, m ia.Modelo) *Agente { return &Agente{pool: pool, m
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 	return equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, Ferramentas, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		if c.Nome != ConsultarRecebimentos.Nome {
-			return equipe.Recusar(ctx, c.Nome, p.Quem.TenantID, "Ferramenta desconhecida.")
+			return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida.")
 		}
 		var e struct{ Tipo, Status string }
 		if json.Unmarshal(c.Entrada, &e) != nil || !valido(e.Tipo, "administrativo", "judicial") ||
