@@ -17,15 +17,14 @@ async function buscarEu(): Promise<Eu | null> {
 
 export const opcoesSessao = queryOptions({ queryKey: ["sessao"], queryFn: buscarEu });
 
-interface Credenciais {
-  // sem e-mail, o servidor usa o LOGIN_RAPIDO_EMAIL (spec 058)
-  email?: string;
-  senha: string;
-}
+// spec 058 parte B: só o usuário (sem senha) ou o login antigo, com e-mail e senha
+export type Credenciais = { usuario: string } | { email: string; senha: string };
 
-async function entrar({ email, senha }: Credenciais): Promise<Eu> {
-  const emailLimpo = email?.trim();
-  const corpo = emailLimpo ? { email: emailLimpo, senha } : { senha };
+async function entrar(credenciais: Credenciais): Promise<Eu> {
+  const corpo =
+    "usuario" in credenciais
+      ? { usuario: credenciais.usuario.trim() }
+      : { email: credenciais.email.trim(), senha: credenciais.senha };
   return exigir(await cliente.POST("/v1/sessao", { body: corpo }), "entrar");
 }
 
@@ -33,7 +32,7 @@ export function useEntrar() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: entrar,
-    // 401 do login é senha errada, não sessão perdida
+    // 401 do login é credencial errada, não sessão perdida
     meta: { ignorar401: true },
     onSuccess: (usuario) => queryClient.setQueryData(opcoesSessao.queryKey, usuario),
   });

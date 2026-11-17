@@ -5,7 +5,12 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { opcoesSessao, useSair } from "../api/sessao";
-import { credenciaisDeExemplo, criarHandlersDeSessao, usuarioDeExemplo } from "../mocks";
+import {
+  credenciaisDeExemplo,
+  criarHandlersDeSessao,
+  usuarioDeExemplo,
+  usuarioDeLoginDeExemplo,
+} from "../mocks";
 import { TelaDeLogin } from "./tela-de-login";
 
 const servidor = setupServer();
@@ -29,16 +34,17 @@ function montar(aoEntrar: () => void = () => {}) {
   );
 }
 
-function entrarSoComASenha(senha: string) {
-  fireEvent.change(screen.getByLabelText("Senha"), { target: { value: senha } });
+function entrarComOUsuario(usuario: string) {
+  fireEvent.change(screen.getByLabelText("Usuário"), { target: { value: usuario } });
   fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
 }
 
 function preencher(email: string, senha: string) {
-  const abrir = screen.queryByRole("button", { name: "Entrar com outro e-mail" });
+  const abrir = screen.queryByRole("button", { name: "Entrar com e-mail e senha" });
   if (abrir) fireEvent.click(abrir);
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
-  entrarSoComASenha(senha);
+  fireEvent.change(screen.getByLabelText("Senha"), { target: { value: senha } });
+  fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
 }
 
 // guarda o corpo de cada POST /v1/sessao para conferir o que a tela mandou
@@ -63,29 +69,33 @@ function Saida() {
 }
 
 describe("TelaDeLogin", () => {
-  it("entra só com a senha, sem mandar o e-mail, e abre o escritório", async () => {
+  it("entra só com o usuário, sem e-mail nem senha, e abre o escritório", async () => {
     const corpos = gravarCorpos(criarHandlersDeSessao());
     const aoEntrar = vi.fn();
     montar(aoEntrar);
     expect(screen.getByRole("heading", { name: "NM ONE" })).toBeTruthy();
-    expect(screen.getByText("Introduza a sua senha para aceder")).toBeTruthy();
+    expect(screen.getByText("Introduza o seu usuário para aceder")).toBeTruthy();
+    expect(screen.getByLabelText("Usuário").getAttribute("autocomplete")).toBe("username");
     expect(screen.queryByLabelText("Email")).toBeNull();
+    expect(screen.queryByLabelText("Senha")).toBeNull();
     expect(screen.queryByText(/Criar conta/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Entrar com Google" })).toBeNull();
-    entrarSoComASenha(credenciaisDeExemplo.senha);
+    entrarComOUsuario(usuarioDeLoginDeExemplo);
     expect(await screen.findByText("Bem-vindo!")).toBeTruthy();
     expect(screen.getByText("Login realizado com sucesso.")).toBeTruthy();
     expect(aoEntrar).toHaveBeenCalledOnce();
-    expect(corpos).toEqual([{ senha: credenciaisDeExemplo.senha }]);
+    expect(corpos).toEqual([{ usuario: "thiago" }]);
   });
 
-  it("Entrar com outro e-mail mostra o campo e entra com e-mail e senha", async () => {
+  it("Entrar com e-mail e senha troca os campos e entra com e-mail e senha", async () => {
     const corpos = gravarCorpos(criarHandlersDeSessao());
     const aoEntrar = vi.fn();
     montar(aoEntrar);
-    fireEvent.click(screen.getByRole("button", { name: "Entrar com outro e-mail" }));
+    fireEvent.click(screen.getByRole("button", { name: "Entrar com e-mail e senha" }));
     expect(screen.getByPlaceholderText("seu@email.com")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Entrar com outro e-mail" })).toBeNull();
+    expect(screen.getByText("Introduza o seu e-mail e senha para aceder")).toBeTruthy();
+    expect(screen.queryByLabelText("Usuário")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Entrar com e-mail e senha" })).toBeNull();
     preencher(credenciaisDeExemplo.email, credenciaisDeExemplo.senha);
     expect(await screen.findByText("Bem-vindo!")).toBeTruthy();
     expect(aoEntrar).toHaveBeenCalledOnce();
@@ -94,12 +104,14 @@ describe("TelaDeLogin", () => {
 });
 
 describe("TelaDeLogin, erros e sessão", () => {
-  it("senha errada só com a senha mostra a mesma mensagem de credencial", async () => {
+  it("usuário desconhecido (401) mostra Usuário não encontrado", async () => {
     servidor.use(...criarHandlersDeSessao());
-    montar();
-    entrarSoComASenha("errada-123");
+    const aoEntrar = vi.fn();
+    montar(aoEntrar);
+    entrarComOUsuario("ninguem");
     const alerta = await screen.findByRole("alert");
-    expect(alerta.textContent).toContain("E-mail ou senha incorretos.");
+    expect(alerta.textContent).toContain("Usuário não encontrado.");
+    expect(aoEntrar).not.toHaveBeenCalled();
   });
 
   it("muitas tentativas (429) mostra o aviso de tentar de novo", async () => {
@@ -109,7 +121,7 @@ describe("TelaDeLogin, erros e sessão", () => {
       ),
     );
     montar();
-    entrarSoComASenha("qualquer-123");
+    entrarComOUsuario("thiago");
     const alerta = await screen.findByRole("alert");
     expect(alerta.textContent).toContain(
       "Não foi possível entrar agora. Tente de novo em instantes.",
