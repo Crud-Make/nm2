@@ -4200,10 +4200,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [senha]
               properties:
+                usuario: { type: string, description: "spec 058 parte B: nome da lista LOGIN_SO_USUARIO do servidor; entra sem senha. Fora da lista ou modo desligado: 401" }
                 email: { type: string, description: "sem diferença de caixa; espaços nas pontas são ignorados. Vazio ou ausente: usa o LOGIN_RAPIDO_EMAIL do servidor (spec 058); sem ele, 401" }
-                senha: { type: string }
+                senha: { type: string, description: "obrigatória quando não vem usuario" }
             example: { email: gate@exemplo.invalid, senha: senha-errada-do-gate }
       responses:
         "200":
