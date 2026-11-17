@@ -11,6 +11,47 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const aceitarPropostaInterna = `-- name: AceitarPropostaInterna :one
+UPDATE propostas_agente_interno
+SET status = 'aceita', tarefa_id = $1, rascunho = $2, faltando = '{}', decidida_em = now()
+WHERE tenant_id = $3 AND id = $4 AND usuario_id = $5 AND status = 'aberta'
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em
+`
+
+type AceitarPropostaInternaParams struct {
+	TarefaID  pgtype.UUID
+	Rascunho  []byte
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Só a aberta, só de quem pediu; grava o rascunho final (com o que a pessoa completou) e a tarefa criada.
+func (q *Queries) AceitarPropostaInterna(ctx context.Context, arg AceitarPropostaInternaParams) (PropostasAgenteInterno, error) {
+	row := q.db.QueryRow(ctx, aceitarPropostaInterna,
+		arg.TarefaID,
+		arg.Rascunho,
+		arg.TenantID,
+		arg.ID,
+		arg.UsuarioID,
+	)
+	var i PropostasAgenteInterno
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.PedidoID,
+		&i.UsuarioID,
+		&i.ConversaID,
+		&i.Status,
+		&i.Rascunho,
+		&i.Faltando,
+		&i.TarefaID,
+		&i.CriadaEm,
+		&i.DecididaEm,
+	)
+	return i, err
+}
+
 const apagarDecisoesAntigas = `-- name: ApagarDecisoesAntigas :execrows
 DELETE FROM decisoes_orquestrador
 WHERE (tenant_id, id) IN (
@@ -69,6 +110,36 @@ func (q *Queries) BuscarProposta(ctx context.Context, arg BuscarPropostaParams) 
 	return i, err
 }
 
+const buscarPropostaInterna = `-- name: BuscarPropostaInterna :one
+SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em FROM propostas_agente_interno WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3
+`
+
+type BuscarPropostaInternaParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Só quem pediu vê: outro usuário ou outro tenant recebe pgx.ErrNoRows (404).
+func (q *Queries) BuscarPropostaInterna(ctx context.Context, arg BuscarPropostaInternaParams) (PropostasAgenteInterno, error) {
+	row := q.db.QueryRow(ctx, buscarPropostaInterna, arg.TenantID, arg.ID, arg.UsuarioID)
+	var i PropostasAgenteInterno
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.PedidoID,
+		&i.UsuarioID,
+		&i.ConversaID,
+		&i.Status,
+		&i.Rascunho,
+		&i.Faltando,
+		&i.TarefaID,
+		&i.CriadaEm,
+		&i.DecididaEm,
+	)
+	return i, err
+}
+
 const concluirProposta = `-- name: ConcluirProposta :one
 UPDATE propostas SET status = $1, decidida_em = now(), motivo_recusa = $2
 WHERE tenant_id = $3 AND id = $4 AND status = 'executando' AND decidida_por = $5
@@ -106,6 +177,44 @@ func (q *Queries) ConcluirProposta(ctx context.Context, arg ConcluirPropostaPara
 		&i.DecididaPor,
 		&i.DecididaEm,
 		&i.MotivoRecusa,
+		&i.CriadaEm,
+	)
+	return i, err
+}
+
+const criarPedidoInterno = `-- name: CriarPedidoInterno :one
+INSERT INTO pedidos_agente_interno (tenant_id, usuario_id, conversa_id, mensagem_id)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id, mensagem_id) DO NOTHING
+RETURNING tenant_id, id, usuario_id, conversa_id, mensagem_id, dominio, resultado, ferramentas, custo_centavos, criada_em
+`
+
+type CriarPedidoInternoParams struct {
+	TenantID   pgtype.UUID
+	UsuarioID  pgtype.UUID
+	ConversaID pgtype.UUID
+	MensagemID pgtype.UUID
+}
+
+// Spec 057-A: um pedido por mensagem (UNIQUE (tenant_id, mensagem_id)); o job repetido recebe pgx.ErrNoRows.
+func (q *Queries) CriarPedidoInterno(ctx context.Context, arg CriarPedidoInternoParams) (PedidosAgenteInterno, error) {
+	row := q.db.QueryRow(ctx, criarPedidoInterno,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.ConversaID,
+		arg.MensagemID,
+	)
+	var i PedidosAgenteInterno
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.UsuarioID,
+		&i.ConversaID,
+		&i.MensagemID,
+		&i.Dominio,
+		&i.Resultado,
+		&i.Ferramentas,
+		&i.CustoCentavos,
 		&i.CriadaEm,
 	)
 	return i, err
@@ -158,6 +267,54 @@ func (q *Queries) CriarProposta(ctx context.Context, arg CriarPropostaParams) (P
 	return i, err
 }
 
+const criarPropostaInterna = `-- name: CriarPropostaInterna :one
+INSERT INTO propostas_agente_interno (tenant_id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando,
+                                      tarefa_id, decidida_em)
+VALUES ($1, $2, $3, $4, $5, $6, $7::text[],
+        $8, CASE WHEN $5::text = 'aberta' THEN NULL ELSE now() END)
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em
+`
+
+type CriarPropostaInternaParams struct {
+	TenantID   pgtype.UUID
+	PedidoID   pgtype.UUID
+	UsuarioID  pgtype.UUID
+	ConversaID pgtype.UUID
+	Status     string
+	Rascunho   []byte
+	Faltando   []string
+	TarefaID   pgtype.UUID
+}
+
+// aberta (faltou dado) ou já aceita com tarefa_id (o agente criou direto); decidida_em segue o status.
+func (q *Queries) CriarPropostaInterna(ctx context.Context, arg CriarPropostaInternaParams) (PropostasAgenteInterno, error) {
+	row := q.db.QueryRow(ctx, criarPropostaInterna,
+		arg.TenantID,
+		arg.PedidoID,
+		arg.UsuarioID,
+		arg.ConversaID,
+		arg.Status,
+		arg.Rascunho,
+		arg.Faltando,
+		arg.TarefaID,
+	)
+	var i PropostasAgenteInterno
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.PedidoID,
+		&i.UsuarioID,
+		&i.ConversaID,
+		&i.Status,
+		&i.Rascunho,
+		&i.Faltando,
+		&i.TarefaID,
+		&i.CriadaEm,
+		&i.DecididaEm,
+	)
+	return i, err
+}
+
 const decidirProposta = `-- name: DecidirProposta :one
 UPDATE propostas SET
     status        = $1,
@@ -203,6 +360,54 @@ func (q *Queries) DecidirProposta(ctx context.Context, arg DecidirPropostaParams
 		&i.CriadaEm,
 	)
 	return i, err
+}
+
+const expirarPropostasInternas = `-- name: ExpirarPropostasInternas :execrows
+UPDATE propostas_agente_interno SET status = 'expirada', decidida_em = now()
+WHERE (tenant_id, id) IN (
+    SELECT p.tenant_id, p.id FROM propostas_agente_interno p
+    WHERE p.status = 'aberta' AND p.criada_em < now() - interval '7 days'
+    ORDER BY p.criada_em
+    LIMIT $1
+)
+`
+
+// Exceção ao filtro de tenant: limpeza diária para todos os tenants; não devolve dado. Em lotes de @limite.
+func (q *Queries) ExpirarPropostasInternas(ctx context.Context, limite int32) (int64, error) {
+	result, err := q.db.Exec(ctx, expirarPropostasInternas, limite)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const fecharPedidoInterno = `-- name: FecharPedidoInterno :exec
+UPDATE pedidos_agente_interno
+SET dominio = $1, resultado = $2::text, ferramentas = $3::text[],
+    custo_centavos = $4
+WHERE tenant_id = $5 AND id = $6 AND resultado IS NULL
+`
+
+type FecharPedidoInternoParams struct {
+	Dominio       pgtype.Text
+	Resultado     string
+	Ferramentas   []string
+	CustoCentavos int32
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+}
+
+// Só o aberto fecha: repetir não troca o resultado gravado.
+func (q *Queries) FecharPedidoInterno(ctx context.Context, arg FecharPedidoInternoParams) error {
+	_, err := q.db.Exec(ctx, fecharPedidoInterno,
+		arg.Dominio,
+		arg.Resultado,
+		arg.Ferramentas,
+		arg.CustoCentavos,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
 }
 
 const listarPropostas = `-- name: ListarPropostas :many
@@ -260,6 +465,37 @@ func (q *Queries) ListarPropostas(ctx context.Context, arg ListarPropostasParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const recusarPropostaInterna = `-- name: RecusarPropostaInterna :one
+UPDATE propostas_agente_interno SET status = 'recusada', decidida_em = now()
+WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3 AND status = 'aberta'
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em
+`
+
+type RecusarPropostaInternaParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+func (q *Queries) RecusarPropostaInterna(ctx context.Context, arg RecusarPropostaInternaParams) (PropostasAgenteInterno, error) {
+	row := q.db.QueryRow(ctx, recusarPropostaInterna, arg.TenantID, arg.ID, arg.UsuarioID)
+	var i PropostasAgenteInterno
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.PedidoID,
+		&i.UsuarioID,
+		&i.ConversaID,
+		&i.Status,
+		&i.Rascunho,
+		&i.Faltando,
+		&i.TarefaID,
+		&i.CriadaEm,
+		&i.DecididaEm,
+	)
+	return i, err
 }
 
 const registrarDecisao = `-- name: RegistrarDecisao :exec
@@ -321,6 +557,37 @@ func (q *Queries) ReservarProposta(ctx context.Context, arg ReservarPropostaPara
 		&i.DecididaEm,
 		&i.MotivoRecusa,
 		&i.CriadaEm,
+	)
+	return i, err
+}
+
+const travarPropostaInterna = `-- name: TravarPropostaInterna :one
+SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em FROM propostas_agente_interno WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3
+FOR UPDATE
+`
+
+type TravarPropostaInternaParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// O aceite trava a linha antes de criar a tarefa: o segundo clique espera e vê a aceita (devolve a mesma tarefa).
+func (q *Queries) TravarPropostaInterna(ctx context.Context, arg TravarPropostaInternaParams) (PropostasAgenteInterno, error) {
+	row := q.db.QueryRow(ctx, travarPropostaInterna, arg.TenantID, arg.ID, arg.UsuarioID)
+	var i PropostasAgenteInterno
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.PedidoID,
+		&i.UsuarioID,
+		&i.ConversaID,
+		&i.Status,
+		&i.Rascunho,
+		&i.Faltando,
+		&i.TarefaID,
+		&i.CriadaEm,
+		&i.DecididaEm,
 	)
 	return i, err
 }
