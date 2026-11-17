@@ -4200,9 +4200,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [email, senha]
+              required: [senha]
               properties:
-                email: { type: string, description: "sem diferença de caixa; espaços nas pontas são ignorados" }
+                email: { type: string, description: "sem diferença de caixa; espaços nas pontas são ignorados. Vazio ou ausente: usa o LOGIN_RAPIDO_EMAIL do servidor (spec 058); sem ele, 401" }
                 senha: { type: string }
             example: { email: gate@exemplo.invalid, senha: senha-errada-do-gate }
       responses:
