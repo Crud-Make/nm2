@@ -35,10 +35,10 @@ type Nova struct {
 
 // Criar confere responsável e vínculos nos módulos donos e grava; a mesma chave devolve a já criada (cenários 1 e 6).
 func Criar(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, n Nova) (Tarefa, error) {
-	return criarComOrigem(ctx, b, d, quem, n, OrigemPessoa)
+	return criarComOrigem(ctx, b, d, quem, n, OrigemPessoa, "")
 }
 
-func criarComOrigem(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, n Nova, origem string) (Tarefa, error) {
+func criarComOrigem(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, n Nova, origem, motivo string) (Tarefa, error) {
 	if err := d.conferirPessoas(ctx, quem.TenantID, []pgtype.UUID{n.ResponsavelID}, n.ResponsavelIDs, n.ObservadorIDs); err != nil {
 		return Tarefa{}, err
 	}
@@ -50,6 +50,7 @@ func criarComOrigem(ctx context.Context, b Transacional, d Donos, quem sessao.Id
 		Prazo: n.Prazo, ClienteID: n.ClienteID, ProcessoID: n.ProcessoID, AudienciaID: n.AudienciaID,
 		MovimentacaoID: n.MovimentacaoID, TestemunhaID: n.TestemunhaID, Origem: origem, ChaveOrigem: textoOuNulo(n.Chave), CriadaPor: quem.UsuarioID,
 	}
+	p.Motivo = textoOuNulo(motivo)
 	comEvento(&p, n.Evento)
 	var id pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
