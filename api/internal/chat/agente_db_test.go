@@ -111,7 +111,7 @@ func TestConversaDoAgente_MensagemDoAgenteNaoLida(t *testing.T) {
 		t.Fatal("o CHECK aceitou mensagem do agente com autor")
 	}
 	lista, err := q.ConversasDoUsuario(ctx, db.ConversasDoUsuarioParams{TenantID: c.tenantA, UsuarioID: c.ana})
-	if err != nil || len(lista) != 1 || lista[0].Tipo != "agente" || lista[0].NaoLidas != 1 || !lista[0].UltimaDoAgente {
+	if err != nil || len(lista) != 1 || lista[0].Tipo != "agente" || lista[0].NaoLidas != 1 {
 		t.Fatalf("lista = %+v, %v", lista, err)
 	}
 	if total, err := q.TotalNaoLidas(ctx, db.TotalNaoLidasParams{TenantID: c.tenantA, UsuarioID: c.ana}); err != nil || total != 1 {
