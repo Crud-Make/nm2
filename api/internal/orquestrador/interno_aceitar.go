@@ -67,22 +67,9 @@ func (n *Interno) aceitarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 	default:
 		return p, tarefa.Tarefa{}, ErrPropostaFechada
 	}
-	var r rascunho
-	if err := json.Unmarshal(p.Rascunho, &r); err != nil {
-		return p, tarefa.Tarefa{}, fmt.Errorf("ler rascunho: %w", err)
-	}
-	r = completar(r, c)
-	nova, err := novaTarefa(r, p.Faltando, p.ID)
+	t, bruto, err := n.criarDaProposta(ctx, tx, quem, p, c)
 	if err != nil {
 		return p, tarefa.Tarefa{}, err
-	}
-	t, err := tarefa.CriarPelaConversa(ctx, tx, n.pessoas.Donos, quem, nova)
-	if err != nil {
-		return p, tarefa.Tarefa{}, err
-	}
-	bruto, err := json.Marshal(r)
-	if err != nil {
-		return p, tarefa.Tarefa{}, fmt.Errorf("rascunho: %w", err)
 	}
 	var tarefaID pgtype.UUID
 	if err := tarefaID.Scan(t.ID); err != nil {
@@ -94,6 +81,28 @@ func (n *Interno) aceitarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 		return p, tarefa.Tarefa{}, fmt.Errorf("aceitar proposta do agente interno: %w", err)
 	}
 	return p, t, publicarDecisaoInterna(ctx, tx, EventoPropostaAceita, p)
+}
+
+// criarDaProposta completa o rascunho com o corpo, confere o que falta e cria a tarefa; devolve o rascunho final.
+func (n *Interno) criarDaProposta(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.PropostasAgenteInterno, c Complemento) (tarefa.Tarefa, []byte, error) {
+	var r rascunho
+	if err := json.Unmarshal(p.Rascunho, &r); err != nil {
+		return tarefa.Tarefa{}, nil, fmt.Errorf("ler rascunho: %w", err)
+	}
+	r = completar(r, c)
+	nova, err := novaTarefa(r, p.Faltando, p.ID)
+	if err != nil {
+		return tarefa.Tarefa{}, nil, err
+	}
+	t, err := tarefa.CriarPelaConversa(ctx, tx, n.pessoas.Donos, quem, nova)
+	if err != nil {
+		return tarefa.Tarefa{}, nil, err
+	}
+	bruto, err := json.Marshal(r)
+	if err != nil {
+		return tarefa.Tarefa{}, nil, fmt.Errorf("rascunho: %w", err)
+	}
+	return t, bruto, nil
 }
 
 // completar junta o que a pessoa mandou com o rascunho.
