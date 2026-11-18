@@ -52,6 +52,33 @@ func (q *Queries) ApagarEco(ctx context.Context, arg ApagarEcoParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const apagarRespostaRapida = `-- name: ApagarRespostaRapida :execrows
+DELETE FROM respostas_rapidas
+WHERE tenant_id = $1 AND id = $2
+  AND (dono_id = $3::uuid OR (dono_id IS NULL AND $4::boolean))
+`
+
+type ApagarRespostaRapidaParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+	Gestor    bool
+}
+
+// Spec 059, regras 9, 12 e 14: apaga de vez; mesma condição do editar, 0 linhas = 404.
+func (q *Queries) ApagarRespostaRapida(ctx context.Context, arg ApagarRespostaRapidaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarRespostaRapida,
+		arg.TenantID,
+		arg.ID,
+		arg.UsuarioID,
+		arg.Gestor,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const assumirConversa = `-- name: AssumirConversa :one
 UPDATE conversas
 SET atendimento = 'humano', assumida_por = $1
@@ -669,6 +696,53 @@ func (q *Queries) CriarNotaDoSistema(ctx context.Context, arg CriarNotaDoSistema
 	return i, err
 }
 
+const criarRespostaRapida = `-- name: CriarRespostaRapida :one
+INSERT INTO respostas_rapidas (tenant_id, dono_id, titulo, texto, atalho, chave_idempotencia, criada_por)
+VALUES ($1, $2::uuid, $3, $4, $5::text,
+        $6::uuid, $7)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
+    DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING id, tenant_id, dono_id, titulo, texto, atalho, chave_idempotencia, criada_por, criada_em, atualizada_em
+`
+
+type CriarRespostaRapidaParams struct {
+	TenantID          pgtype.UUID
+	DonoID            pgtype.UUID
+	Titulo            string
+	Texto             string
+	Atalho            pgtype.Text
+	ChaveIdempotencia pgtype.UUID
+	CriadaPor         pgtype.UUID
+}
+
+// Spec 059, regras 11 e 13: a mesma chave devolve a resposta já criada (o back compara o corpo); atalho repetido
+// falha em uq_respostas_rapidas_atalho_compartilhada ou uq_respostas_rapidas_atalho_pessoal (23505).
+func (q *Queries) CriarRespostaRapida(ctx context.Context, arg CriarRespostaRapidaParams) (RespostasRapida, error) {
+	row := q.db.QueryRow(ctx, criarRespostaRapida,
+		arg.TenantID,
+		arg.DonoID,
+		arg.Titulo,
+		arg.Texto,
+		arg.Atalho,
+		arg.ChaveIdempotencia,
+		arg.CriadaPor,
+	)
+	var i RespostasRapida
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.DonoID,
+		&i.Titulo,
+		&i.Texto,
+		&i.Atalho,
+		&i.ChaveIdempotencia,
+		&i.CriadaPor,
+		&i.CriadaEm,
+		&i.AtualizadaEm,
+	)
+	return i, err
+}
+
 const definirEtiquetas = `-- name: DefinirEtiquetas :one
 WITH antes AS (
     SELECT x.tenant_id, x.id, x.etiquetas FROM conversas x
@@ -721,6 +795,55 @@ func (q *Queries) DevolverConversa(ctx context.Context, arg DevolverConversaPara
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const editarRespostaRapida = `-- name: EditarRespostaRapida :one
+UPDATE respostas_rapidas
+SET titulo        = coalesce($1::text, titulo),
+    texto         = coalesce($2::text, texto),
+    atalho        = coalesce($3::text, atalho),
+    atualizada_em = now()
+WHERE tenant_id = $4 AND id = $5
+  AND (dono_id = $6::uuid OR (dono_id IS NULL AND $7::boolean))
+RETURNING id, tenant_id, dono_id, titulo, texto, atalho, chave_idempotencia, criada_por, criada_em, atualizada_em
+`
+
+type EditarRespostaRapidaParams struct {
+	Titulo    pgtype.Text
+	Texto     pgtype.Text
+	Atalho    pgtype.Text
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+	Gestor    bool
+}
+
+// Spec 059, regras 9 e 14: só a pessoal de usuario_id, ou a compartilhada se gestor; senão sem linha (404).
+// Campo nulo fica como está.
+func (q *Queries) EditarRespostaRapida(ctx context.Context, arg EditarRespostaRapidaParams) (RespostasRapida, error) {
+	row := q.db.QueryRow(ctx, editarRespostaRapida,
+		arg.Titulo,
+		arg.Texto,
+		arg.Atalho,
+		arg.TenantID,
+		arg.ID,
+		arg.UsuarioID,
+		arg.Gestor,
+	)
+	var i RespostasRapida
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.DonoID,
+		&i.Titulo,
+		&i.Texto,
+		&i.Atalho,
+		&i.ChaveIdempotencia,
+		&i.CriadaPor,
+		&i.CriadaEm,
+		&i.AtualizadaEm,
+	)
+	return i, err
 }
 
 const entradasParaOBI = `-- name: EntradasParaOBI :many
@@ -1853,6 +1976,54 @@ func (q *Queries) ListarParadas(ctx context.Context, arg ListarParadasParams) ([
 	return items, nil
 }
 
+const listarRespostasRapidas = `-- name: ListarRespostasRapidas :many
+SELECT id, tenant_id, dono_id, titulo, texto, atalho, chave_idempotencia, criada_por, criada_em, atualizada_em FROM respostas_rapidas
+WHERE tenant_id = $1
+  AND (dono_id IS NULL OR dono_id = $2::uuid)
+  AND (strpos(lower(titulo), lower($3::text)) > 0
+       OR strpos(lower(coalesce(atalho, '')), lower($3::text)) > 0)
+ORDER BY atualizada_em DESC, id
+`
+
+type ListarRespostasRapidasParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	Busca     string
+}
+
+// Spec 059, regra 1: as pessoais de usuario_id e as compartilhadas, a mais recentemente alterada primeiro.
+// usuario_id nulo (o agente) = só as compartilhadas. busca vazia = todas; senão trecho do título ou do atalho, sem caixa.
+func (q *Queries) ListarRespostasRapidas(ctx context.Context, arg ListarRespostasRapidasParams) ([]RespostasRapida, error) {
+	rows, err := q.db.Query(ctx, listarRespostasRapidas, arg.TenantID, arg.UsuarioID, arg.Busca)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RespostasRapida
+	for rows.Next() {
+		var i RespostasRapida
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.DonoID,
+			&i.Titulo,
+			&i.Texto,
+			&i.Atalho,
+			&i.ChaveIdempotencia,
+			&i.CriadaPor,
+			&i.CriadaEm,
+			&i.AtualizadaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const marcarEnviada = `-- name: MarcarEnviada :execrows
 UPDATE mensagens SET status = 'enviada', id_externo = $1::text
 WHERE tenant_id = $2 AND id = $3 AND status = 'enviando'
@@ -2204,6 +2375,37 @@ func (q *Queries) Reagir(ctx context.Context, arg ReagirParams) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const respostaRapida = `-- name: RespostaRapida :one
+SELECT id, tenant_id, dono_id, titulo, texto, atalho, chave_idempotencia, criada_por, criada_em, atualizada_em FROM respostas_rapidas
+WHERE tenant_id = $1 AND id = $2
+  AND (dono_id IS NULL OR dono_id = $3::uuid)
+`
+
+type RespostaRapidaParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Spec 059, regra 14: só a visível a usuario_id (pessoal dele ou compartilhada); a pessoal de outro não volta.
+func (q *Queries) RespostaRapida(ctx context.Context, arg RespostaRapidaParams) (RespostasRapida, error) {
+	row := q.db.QueryRow(ctx, respostaRapida, arg.TenantID, arg.ID, arg.UsuarioID)
+	var i RespostasRapida
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.DonoID,
+		&i.Titulo,
+		&i.Texto,
+		&i.Atalho,
+		&i.ChaveIdempotencia,
+		&i.CriadaPor,
+		&i.CriadaEm,
+		&i.AtualizadaEm,
+	)
+	return i, err
 }
 
 const resumosDoContato = `-- name: ResumosDoContato :many

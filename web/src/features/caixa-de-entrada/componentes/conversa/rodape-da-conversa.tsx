@@ -3,6 +3,7 @@ import { cn } from "cn";
 import type { ConversaResumo } from "@/api/tipos";
 
 import { acaoDeAtendimento, situacaoDaCaixa } from "../../regras/atendimento";
+import { nomeParaResposta } from "../../regras/resposta-rapida";
 import { CaixaDeMensagem } from "../caixa-de-mensagem/caixa-de-mensagem";
 import type { ArquivoEscolhido } from "../caixa-de-mensagem/use-arquivo-escolhido";
 import { BotaoDeAtendimento } from "./botao-de-atendimento";
@@ -58,6 +59,7 @@ export function RodapeDaConversa({ conversa, euId, envio, arquivo }: Props) {
       <div className="flex items-end">
         <CaixaDeMensagem
           canal={conversa.canal}
+          nome={nomeParaResposta(conversa.contato.nome)}
           enviar={envio.enviar}
           escolherArquivo={arquivo.escolher}
         />

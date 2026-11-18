@@ -16,7 +16,6 @@ import { TelaDeConexoes } from "@/features/conexoes";
 import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeDestinos } from "@/features/webhook-de-saida";
 import { TelaDeAutomacoes } from "@/features/automacoes";
-import { TelaDeTemplates } from "@/features/templates";
 import { TelaDoAgente, validarBuscaDoAgente, type BuscaDoAgente } from "@/features/agente";
 import { TelaDoConhecimento } from "@/features/conhecimento";
 import { TelaDeChaves } from "@/features/chaves";
@@ -36,6 +35,7 @@ import { LigacoesDoContato } from "./ligacoes-do-contato";
 import { rotasDoJuridico } from "./rotas-do-juridico";
 import { rotasDoClickNM } from "./rotas-do-clicknm";
 import { automacoes } from "./rota-automacoes";
+import { rotasDeConfiguracao } from "./rotas-de-configuracao";
 
 const inicio = createRoute({
   getParentRoute: () => autenticada,
@@ -119,15 +119,6 @@ const conexoes = createRoute({
         automacoes={<TelaDeAutomacoes />}
       />
     );
-  },
-});
-
-const templates = createRoute({
-  getParentRoute: () => autenticada,
-  path: "/templates",
-  component: function RotaTemplates() {
-    const { usuario } = templates.useRouteContext();
-    return <TelaDeTemplates admin={usuario.papel === "admin"} />;
   },
 });
 
@@ -243,7 +234,7 @@ export function criarRouter(queryClient: QueryClient) {
         chat,
         conexoes,
         automacoes,
-        templates,
+        ...rotasDeConfiguracao,
         agente,
         conhecimento,
         chaves,

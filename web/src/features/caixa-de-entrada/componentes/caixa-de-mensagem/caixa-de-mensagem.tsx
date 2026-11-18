@@ -2,18 +2,24 @@ import { useRef, useState } from "react";
 
 import type { Canal } from "@/api/tipos";
 
+import type { RespostaRapida } from "../../api/respostas-rapidas";
 import { sobraDoTexto } from "../../regras/limites";
+import { temVariavelDeNome, trocarVariaveis } from "../../regras/resposta-rapida";
 import type { Enviar } from "../conversa/use-envio-da-conversa";
 import { BotaoDaCaixa } from "./botao-da-caixa";
 import { CampoDeTexto, type Selecao } from "./campo-de-texto";
 import { AvisoDoMicrofone, BarraDoGravador } from "./gravador";
 import { IconeEnviar, IconeMicrofone } from "./icones";
+import { MenuDeRespostasRapidas } from "./menu-de-respostas";
 import { MenuDoClipe } from "./menu-do-clipe";
 import { SeletorDeEmoji } from "./seletor-de-emoji";
 import { useGravador } from "./use-gravador";
+import { useMenuDeRespostas } from "./use-menu-de-respostas";
 
 interface Props {
   canal: Canal;
+  // nome que pode ir ao cliente; undefined quando o contato não tem nome (spec 059, regra 7)
+  nome: string | undefined;
   enviar: Enviar;
   escolherArquivo: (arquivo: File) => void;
 }
@@ -34,12 +40,46 @@ function useTexto() {
   const aoSelecionar = (nova: Selecao) => {
     selecao.current = nova;
   };
-  return { texto, setTexto, cursor, aoSelecionar, inserir };
+  // a resposta rápida troca o campo inteiro e o cursor vai ao fim (spec 059, regra 2)
+  function substituir(novo: string) {
+    setTexto(novo);
+    selecao.current = { inicio: novo.length, fim: novo.length };
+    setCursor({ posicao: novo.length });
+  }
+  return { texto, setTexto, cursor, aoSelecionar, inserir, substituir };
+}
+
+// escolher não envia: o texto entra no campo para a pessoa revisar; sem nome, o literal fica e avisa (regra 8)
+function useRespostaRapida(
+  texto: string,
+  nome: string | undefined,
+  substituir: (texto: string) => void,
+) {
+  const [faltouNome, setFaltouNome] = useState(false);
+  const escolher = (resposta: RespostaRapida) => {
+    const trocado = trocarVariaveis(resposta.texto, nome);
+    setFaltouNome(trocado.faltouNome);
+    substituir(trocado.texto);
+  };
+  const menu = useMenuDeRespostas(texto, escolher);
+  return { menu, escolher, semNome: faltouNome && temVariavelDeNome(texto) };
+}
+
+function SobreOCampo({ resposta }: { resposta: ReturnType<typeof useRespostaRapida> }) {
+  return (
+    <>
+      {resposta.menu.aberto && (
+        <MenuDeRespostasRapidas menu={resposta.menu} aoEscolher={resposta.escolher} />
+      )}
+      {resposta.semNome && <AvisoSemNome />}
+    </>
+  );
 }
 
 // a caixa de mensagem do WhatsApp: emoji, clipe, campo e microfone que vira enviar (spec 005)
-export function CaixaDeMensagem({ canal, enviar, escolherArquivo }: Props) {
-  const { texto, setTexto, cursor, aoSelecionar, inserir } = useTexto();
+export function CaixaDeMensagem({ canal, nome, enviar, escolherArquivo }: Props) {
+  const { texto, setTexto, cursor, aoSelecionar, inserir, substituir } = useTexto();
+  const resposta = useRespostaRapida(texto, nome, substituir);
   const gravador = useGravador((arquivo) => enviar({ tipo: "midia", arquivo, voz: true }));
   const sobra = sobraDoTexto(canal, texto);
   const mandar = () => {
@@ -53,7 +93,8 @@ export function CaixaDeMensagem({ canal, enviar, escolherArquivo }: Props) {
   }
   if (fase === "gravando" || fase === "previa") return <BarraDoGravador gravador={gravador} />;
   return (
-    <div className="flex flex-1 items-end gap-1">
+    <div className="relative flex flex-1 items-end gap-1">
+      <SobreOCampo resposta={resposta} />
       <SeletorDeEmoji aoEscolher={inserir} />
       <MenuDoClipe canal={canal} aoEscolher={escolherArquivo} />
       <CampoDeTexto
@@ -62,19 +103,22 @@ export function CaixaDeMensagem({ canal, enviar, escolherArquivo }: Props) {
         aoMudar={setTexto}
         aoSelecionar={aoSelecionar}
         aoEnviar={mandar}
+        aoTeclar={resposta.menu.teclar}
       />
       {texto.trim() === "" ? (
-        <BotaoDaCaixa
-          rotulo="Gravar áudio"
-          disabled={fase === "pedindo"}
-          onClick={() => void gravador.comecar()}
-        >
-          <IconeMicrofone />
-        </BotaoDaCaixa>
+        <BotaoGravar pedindo={fase === "pedindo"} aoGravar={() => void gravador.comecar()} />
       ) : (
         <BotaoEnviar sobra={sobra} aoEnviar={mandar} />
       )}
     </div>
+  );
+}
+
+function BotaoGravar({ pedindo, aoGravar }: { pedindo: boolean; aoGravar: () => void }) {
+  return (
+    <BotaoDaCaixa rotulo="Gravar áudio" disabled={pedindo} onClick={aoGravar}>
+      <IconeMicrofone />
+    </BotaoDaCaixa>
   );
 }
 
@@ -95,5 +139,16 @@ function BotaoEnviar({ sobra, aoEnviar }: { sobra: number; aoEnviar: () => void 
         <IconeEnviar />
       </BotaoDaCaixa>
     </>
+  );
+}
+
+function AvisoSemNome() {
+  return (
+    <p
+      role="alert"
+      className="absolute right-0 bottom-full left-0 mb-1 px-2 text-xs font-medium text-atencao"
+    >
+      Contato sem nome. Edite antes de enviar
+    </p>
   );
 }

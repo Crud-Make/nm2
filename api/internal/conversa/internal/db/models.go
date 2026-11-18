@@ -1746,6 +1746,19 @@ type RespostasPendente struct {
 	CriadoEm      pgtype.Timestamptz
 }
 
+type RespostasRapida struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	DonoID            pgtype.UUID
+	Titulo            string
+	Texto             string
+	Atalho            pgtype.Text
+	ChaveIdempotencia pgtype.UUID
+	CriadaPor         pgtype.UUID
+	CriadaEm          pgtype.Timestamptz
+	AtualizadaEm      pgtype.Timestamptz
+}
+
 type Retorno struct {
 	ID                  pgtype.UUID
 	TenantID            pgtype.UUID
