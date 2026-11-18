@@ -74,10 +74,10 @@ func campoValido(s *string, maximo int) bool {
 	return n >= 1 && n <= maximo
 }
 
-// atalhoRepetido: o único 23505 da tabela fora da chave (tratada no ON CONFLICT) é o atalho (regra 11).
+// atalhoRepetido: 23505 de um dos dois únicos de atalho, pelo nome da constraint (regra 11).
 func atalhoRepetido(err error) bool {
 	pe, ok := errors.AsType[*pgconn.PgError](err)
-	return ok && pe.Code == "23505"
+	return ok && pe.Code == "23505" && strings.HasPrefix(pe.ConstraintName, "uq_respostas_rapidas_atalho_")
 }
 
 // RotasRespostasRapidas devolve as rotas /v1/respostas-rapidas do contrato (spec 059).
