@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 
 export interface Selecao {
   inicio: number;
@@ -12,10 +12,12 @@ interface Props {
   aoMudar: (texto: string) => void;
   aoSelecionar: (selecao: Selecao) => void;
   aoEnviar: () => void;
+  // true quando a tecla foi do menu de respostas rápidas
+  aoTeclar: (evento: KeyboardEvent) => boolean;
 }
 
 // cresce com o texto até ~6 linhas; Enter envia, Shift+Enter quebra linha (spec 005, cenário 2)
-export function CampoDeTexto({ texto, cursor, aoMudar, aoSelecionar, aoEnviar }: Props) {
+export function CampoDeTexto({ texto, cursor, aoMudar, aoSelecionar, aoEnviar, aoTeclar }: Props) {
   const campo = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const elemento = campo.current;
@@ -44,6 +46,7 @@ export function CampoDeTexto({ texto, cursor, aoMudar, aoSelecionar, aoEnviar }:
         })
       }
       onKeyDown={(evento) => {
+        if (aoTeclar(evento)) return evento.preventDefault();
         if (evento.key !== "Enter" || evento.shiftKey || evento.nativeEvent.isComposing) return;
         evento.preventDefault();
         aoEnviar();
