@@ -53,6 +53,7 @@ const FERRAMENTAS: Record<string, string> = {
   marcar_reuniao: "Marcar reunião",
   consultar_conhecimento: "Consultar o material do escritório",
   buscar_legislacao: "Consultou a legislação",
+  listar_respostas_rapidas: "Consultou as respostas rápidas",
   confirmar_cpf: "Conferiu o CPF",
   consultar_processos: "Consultou o processo",
   consultar_parcelas: "Consultou as parcelas",
