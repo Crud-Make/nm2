@@ -5,12 +5,46 @@ ON CONFLICT (tenant_id, canal, id_externo)
     DO UPDATE SET nome = CASE WHEN EXCLUDED.nome <> '' THEN EXCLUDED.nome ELSE contatos.nome END
 RETURNING id;
 
--- name: BuscarPorNome :many
--- O texto chega com % e _ já escapados pelo chamador.
-SELECT id, nome, canal FROM contatos
-WHERE tenant_id = sqlc.arg(tenant_id) AND nome ILIKE '%' || sqlc.arg(busca)::text || '%'
-ORDER BY nome, id
+-- name: BuscarContatos :many
+-- Spec 060: nome sem acento e sem caixa (nome_normalizado, 0060) contém o texto, com % e _ já escapados pelo chamador,
+-- ou o número de um contato WhatsApp contém uma das variantes de dígitos (nula: só pelo nome).
+SELECT c.id, c.nome, c.canal FROM contatos c
+WHERE c.tenant_id = sqlc.arg(tenant_id)
+  AND (nome_normalizado(c.nome) LIKE '%' || nome_normalizado(sqlc.arg(busca)::text) || '%'
+       OR (c.canal = 'whatsapp' AND EXISTS (SELECT 1 FROM unnest(sqlc.narg(digitos)::text[]) d WHERE strpos(c.id_externo, d) > 0)))
+ORDER BY c.nome, c.id
 LIMIT 10;
+
+-- name: ListarContatos :many
+-- Spec 060: a lista de contatos, da atividade mais recente para a mais antiga; cursor (ultima_atividade, id) opcional.
+-- Busca como a BuscarContatos; busca e digitos nulos: sem filtro. O chamador pede limite+1 para saber se há próxima.
+-- Lê conversas, contatos_funil e etapas_funil (módulos conversa e funil) como a ListarConversas lê contatos: só leitura.
+-- A conversa mais recente vem pelo UNIQUE (tenant_id, contato_id, canal, canal_whatsapp_id): poucas por contato.
+WITH lista AS (
+    SELECT c.id, c.nome, c.canal, c.id_externo, (c.bloqueado_em IS NOT NULL)::bool AS bloqueado,
+           COALESCE(ult.ultima_mensagem_em, c.criado_em)::timestamptz AS ultima_atividade,
+           ult.id AS conversa_id,
+           ARRAY(SELECT DISTINCT t FROM conversas x, unnest(x.etiquetas) t
+                 WHERE x.tenant_id = c.tenant_id AND x.contato_id = c.id ORDER BY t)::text[] AS etiquetas,
+           e.rotulo AS etapa
+    FROM contatos c
+    LEFT JOIN LATERAL (
+        SELECT x.id, x.ultima_mensagem_em FROM conversas x
+        WHERE x.tenant_id = c.tenant_id AND x.contato_id = c.id
+        ORDER BY x.ultima_mensagem_em DESC, x.id DESC
+        LIMIT 1
+    ) ult ON true
+    LEFT JOIN contatos_funil f ON f.tenant_id = c.tenant_id AND f.contato_id = c.id AND f.triagem = 'lead'
+    LEFT JOIN etapas_funil e ON e.tenant_id = f.tenant_id AND e.id = f.etapa_id
+    WHERE c.tenant_id = sqlc.arg(tenant_id)
+      AND ((sqlc.narg(busca)::text IS NULL AND sqlc.narg(digitos)::text[] IS NULL)
+           OR nome_normalizado(c.nome) LIKE '%' || nome_normalizado(sqlc.narg(busca)::text) || '%'
+           OR (c.canal = 'whatsapp' AND EXISTS (SELECT 1 FROM unnest(sqlc.narg(digitos)::text[]) d WHERE strpos(c.id_externo, d) > 0)))
+)
+SELECT id, nome, canal, id_externo, bloqueado, ultima_atividade, conversa_id, etiquetas, etapa FROM lista
+WHERE sqlc.narg(cursor_em)::timestamptz IS NULL OR (ultima_atividade, id) < (sqlc.narg(cursor_em)::timestamptz, sqlc.narg(cursor_id)::uuid)
+ORDER BY ultima_atividade DESC, id DESC
+LIMIT sqlc.arg(limite);
 
 -- name: OpcoesPorNome :many
 -- Spec 038, critério 9: seletor de cliente do honorário, até 500 do tenant por nome; sem nome não dá para escolher.

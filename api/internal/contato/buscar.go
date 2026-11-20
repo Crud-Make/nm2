@@ -37,7 +37,7 @@ var escaparLike = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 // Buscar traz até 10 contatos do tenant cujo nome contém o texto, sem diferenciar maiúscula.
 func Buscar(ctx context.Context, b Banco, tenantID pgtype.UUID, texto string) ([]Achado, error) {
-	linhas, err := db.New(b).BuscarPorNome(ctx, db.BuscarPorNomeParams{TenantID: tenantID, Busca: escaparLike.Replace(texto)})
+	linhas, err := db.New(b).BuscarContatos(ctx, db.BuscarContatosParams{TenantID: tenantID, Busca: escaparLike.Replace(texto)})
 	if err != nil {
 		return nil, fmt.Errorf("buscar contatos: %w", err)
 	}
