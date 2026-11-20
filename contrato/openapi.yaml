@@ -7973,14 +7973,14 @@ paths:
   /v1/contatos:
     get:
       operationId: buscarContatos
-      summary: Até 10 contatos pelo nome (para ligar processo a cliente)
+      summary: Até 10 contatos pelo nome ou telefone, sem diferenciar acento (para ligar processo a cliente; spec 060)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "240/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: buscar_contato, autonomia: executar, descricao: "Busca contatos do escritório pelo nome", evento: nenhum }
+      x-agente: { ferramenta: buscar_contato, autonomia: executar, descricao: "Busca contatos do escritório pelo nome ou telefone, sem diferenciar acento", evento: nenhum }
       parameters:
         - { name: busca, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 80 } }
       responses:
@@ -8024,6 +8024,51 @@ paths:
                     type: array
                     maxItems: 500
                     items: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/lista:
+    get:
+      operationId: listarContatos
+      summary: Contatos do escritório por última atividade, com busca por nome ou telefone, paginados por cursor (spec 060)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: lista para a tela; o agente acha o contato pelo buscar_contato
+      parameters:
+        - { name: busca, in: query, required: false, schema: { type: string, minLength: 2, maxLength: 80 } }
+        - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 200 } }
+        - { name: limite, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200":
+          description: Uma página de contatos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  proximo: { type: string, description: "cursor da página seguinte; ausente na última" }
+                  itens:
+                    type: array
+                    maxItems: 100
+                    items:
+                      type: object
+                      required: [id, nome, canal, etiquetas, ultimaAtividade, bloqueado]
+                      properties:
+                        id: { type: string, format: uuid }
+                        nome: { type: string, description: "vazio quando o contato não tem nome; a tela mostra o telefone ou Sem nome" }
+                        canal: { type: string, enum: [whatsapp, instagram] }
+                        telefone: { type: string, description: "só dígitos, com DDI; só no WhatsApp" }
+                        etiquetas: { type: array, items: { type: string } }
+                        etapa: { type: string, description: "nome da etapa do funil; ausente fora do funil" }
+                        ultimaAtividade: { type: string, format: date-time }
+                        conversaId: { type: string, format: uuid, description: "a conversa mais recente; ausente sem conversa" }
+                        bloqueado: { type: boolean }
+        "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/fontes-de-lead:

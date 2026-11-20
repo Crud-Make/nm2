@@ -30,34 +30,38 @@ func (q *Queries) BloquearContato(ctx context.Context, arg BloquearContatoParams
 	return err
 }
 
-const buscarPorNome = `-- name: BuscarPorNome :many
-SELECT id, nome, canal FROM contatos
-WHERE tenant_id = $1 AND nome ILIKE '%' || $2::text || '%'
-ORDER BY nome, id
+const buscarContatos = `-- name: BuscarContatos :many
+SELECT c.id, c.nome, c.canal FROM contatos c
+WHERE c.tenant_id = $1
+  AND (nome_normalizado(c.nome) LIKE '%' || nome_normalizado($2::text) || '%'
+       OR (c.canal = 'whatsapp' AND EXISTS (SELECT 1 FROM unnest($3::text[]) d WHERE strpos(c.id_externo, d) > 0)))
+ORDER BY c.nome, c.id
 LIMIT 10
 `
 
-type BuscarPorNomeParams struct {
+type BuscarContatosParams struct {
 	TenantID pgtype.UUID
 	Busca    string
+	Digitos  []string
 }
 
-type BuscarPorNomeRow struct {
+type BuscarContatosRow struct {
 	ID    pgtype.UUID
 	Nome  string
 	Canal string
 }
 
-// O texto chega com % e _ já escapados pelo chamador.
-func (q *Queries) BuscarPorNome(ctx context.Context, arg BuscarPorNomeParams) ([]BuscarPorNomeRow, error) {
-	rows, err := q.db.Query(ctx, buscarPorNome, arg.TenantID, arg.Busca)
+// Spec 060: nome sem acento e sem caixa (nome_normalizado, 0060) contém o texto, com % e _ já escapados pelo chamador,
+// ou o número de um contato WhatsApp contém uma das variantes de dígitos (nula: só pelo nome).
+func (q *Queries) BuscarContatos(ctx context.Context, arg BuscarContatosParams) ([]BuscarContatosRow, error) {
+	rows, err := q.db.Query(ctx, buscarContatos, arg.TenantID, arg.Busca, arg.Digitos)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []BuscarPorNomeRow
+	var items []BuscarContatosRow
 	for rows.Next() {
-		var i BuscarPorNomeRow
+		var i BuscarContatosRow
 		if err := rows.Scan(&i.ID, &i.Nome, &i.Canal); err != nil {
 			return nil, err
 		}
@@ -290,6 +294,97 @@ func (q *Queries) Garantir(ctx context.Context, arg GarantirParams) (pgtype.UUID
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const listarContatos = `-- name: ListarContatos :many
+WITH lista AS (
+    SELECT c.id, c.nome, c.canal, c.id_externo, (c.bloqueado_em IS NOT NULL)::bool AS bloqueado,
+           COALESCE(ult.ultima_mensagem_em, c.criado_em)::timestamptz AS ultima_atividade,
+           ult.id AS conversa_id,
+           ARRAY(SELECT DISTINCT t FROM conversas x, unnest(x.etiquetas) t
+                 WHERE x.tenant_id = c.tenant_id AND x.contato_id = c.id ORDER BY t)::text[] AS etiquetas,
+           e.rotulo AS etapa
+    FROM contatos c
+    LEFT JOIN LATERAL (
+        SELECT x.id, x.ultima_mensagem_em FROM conversas x
+        WHERE x.tenant_id = c.tenant_id AND x.contato_id = c.id
+        ORDER BY x.ultima_mensagem_em DESC, x.id DESC
+        LIMIT 1
+    ) ult ON true
+    LEFT JOIN contatos_funil f ON f.tenant_id = c.tenant_id AND f.contato_id = c.id AND f.triagem = 'lead'
+    LEFT JOIN etapas_funil e ON e.tenant_id = f.tenant_id AND e.id = f.etapa_id
+    WHERE c.tenant_id = $4
+      AND (($5::text IS NULL AND $6::text[] IS NULL)
+           OR nome_normalizado(c.nome) LIKE '%' || nome_normalizado($5::text) || '%'
+           OR (c.canal = 'whatsapp' AND EXISTS (SELECT 1 FROM unnest($6::text[]) d WHERE strpos(c.id_externo, d) > 0)))
+)
+SELECT id, nome, canal, id_externo, bloqueado, ultima_atividade, conversa_id, etiquetas, etapa FROM lista
+WHERE $1::timestamptz IS NULL OR (ultima_atividade, id) < ($1::timestamptz, $2::uuid)
+ORDER BY ultima_atividade DESC, id DESC
+LIMIT $3
+`
+
+type ListarContatosParams struct {
+	CursorEm pgtype.Timestamptz
+	CursorID pgtype.UUID
+	Limite   int32
+	TenantID pgtype.UUID
+	Busca    pgtype.Text
+	Digitos  []string
+}
+
+type ListarContatosRow struct {
+	ID              pgtype.UUID
+	Nome            string
+	Canal           string
+	IDExterno       string
+	Bloqueado       bool
+	UltimaAtividade pgtype.Timestamptz
+	ConversaID      pgtype.UUID
+	Etiquetas       []string
+	Etapa           pgtype.Text
+}
+
+// Spec 060: a lista de contatos, da atividade mais recente para a mais antiga; cursor (ultima_atividade, id) opcional.
+// Busca como a BuscarContatos; busca e digitos nulos: sem filtro. O chamador pede limite+1 para saber se há próxima.
+// Lê conversas, contatos_funil e etapas_funil (módulos conversa e funil) como a ListarConversas lê contatos: só leitura.
+// A conversa mais recente vem pelo UNIQUE (tenant_id, contato_id, canal, canal_whatsapp_id): poucas por contato.
+// shortcut: cada página monta a lista do tenant inteiro antes do cursor (22 ms com 10 mil contatos, QA 20/11/2026); passando de ~50 mil por escritório, aplicar cursor e LIMIT antes das etiquetas e da etapa.
+func (q *Queries) ListarContatos(ctx context.Context, arg ListarContatosParams) ([]ListarContatosRow, error) {
+	rows, err := q.db.Query(ctx, listarContatos,
+		arg.CursorEm,
+		arg.CursorID,
+		arg.Limite,
+		arg.TenantID,
+		arg.Busca,
+		arg.Digitos,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarContatosRow
+	for rows.Next() {
+		var i ListarContatosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Canal,
+			&i.IDExterno,
+			&i.Bloqueado,
+			&i.UltimaAtividade,
+			&i.ConversaID,
+			&i.Etiquetas,
+			&i.Etapa,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const nomesPorIds = `-- name: NomesPorIds :many
