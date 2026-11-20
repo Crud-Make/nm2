@@ -29,6 +29,7 @@ import { agendar } from "./rota-agendar";
 import { formularioPublico } from "./rota-formulario";
 import { autenticada, convite, login, raiz } from "./rota-autenticada";
 import { geradorUtm, track } from "./rota-captacao";
+import { contatos } from "./rota-contatos";
 import { rotasDoEmpresarial } from "./rotas-do-empresarial";
 import { entrevistaPublica, rotasDeEntrevistas } from "./rotas-de-entrevistas";
 import { LigacoesDoContato } from "./ligacoes-do-contato";
@@ -230,6 +231,7 @@ export function criarRouter(queryClient: QueryClient) {
         inicio,
         geradorUtm,
         caixa,
+        contatos,
         funil,
         chat,
         conexoes,
