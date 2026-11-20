@@ -3669,6 +3669,20 @@ components:
         etapa: { $ref: "#/components/schemas/EtapaFunil" }
         total: { type: integer, description: "leads na etapa, sem a busca (item 8)" }
         cartoes: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/CartaoFunil" } }
+    CartaoPerdido:
+      description: lead perdido nos últimos 30 dias (spec 061, item 12); etapaId é a etapa de onde saiu
+      allOf:
+        - { $ref: "#/components/schemas/CartaoFunil" }
+        - type: object
+          required: [motivo, perdidoEm]
+          properties:
+            motivo: { $ref: "#/components/schemas/MotivoPerda" }
+            motivoTexto: { type: string, maxLength: 500, description: "só com motivo outro" }
+            perdidoEm: { type: string, format: date-time }
+    MotivoPerda:
+      type: string
+      description: "chave do motivo (spec 061, item 3); a tela mostra o rótulo"
+      enum: [preco, outro_escritorio, sem_dinheiro, momento, parou_de_responder, nao_atendemos, desistiu, sem_direito, prazo_perdido, outro]
     PosicaoNoFunil:
       type: object
       required: [contatoId, etapaId, etapaDesde]
@@ -17187,7 +17201,12 @@ paths:
           description: Colunas na ordem das etapas
           content:
             application/json:
-              schema: { type: object, required: [colunas], properties: { colunas: { type: array, items: { $ref: "#/components/schemas/ColunaFunil" } } } }
+              schema:
+                type: object
+                required: [colunas, perdidos]
+                properties:
+                  colunas: { type: array, items: { $ref: "#/components/schemas/ColunaFunil" } }
+                  perdidos: { type: array, maxItems: 200, description: "coluna Perdido: últimos 30 dias, mais recente primeiro; a busca também filtra (spec 061)", items: { $ref: "#/components/schemas/CartaoPerdido" } }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
@@ -17227,11 +17246,70 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409":
-          description: "Este contato já mudou de etapa: o quadro relê (item 11)"
+          description: "Este contato já mudou de etapa: o quadro relê (item 11); ou o lead está perdido (spec 061, item 6)"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/perda:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: marcarLeadPerdido
+      summary: Marca o lead como perdido com motivo obrigatório e cancela os retornos vivos do contato (spec 061, itens 1 a 6)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 2048 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "perder o lead é decisão da equipe (Thiago, 20/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [motivo]
+              additionalProperties: false
+              properties:
+                motivo: { $ref: "#/components/schemas/MotivoPerda" }
+                texto: { type: string, maxLength: 500, description: "obrigatório com motivo outro" }
+      responses:
+        "204": { description: Perdido }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: reabrirLead
+      summary: Reabre o lead perdido na etapa de onde saiu, ou em Lead novo se ela foi desligada; com "para", nessa etapa (spec 061, itens 9 a 11)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "reabrir o lead é decisão da equipe (Thiago, 20/11/2026)"
+      parameters:
+        - { name: para, in: query, required: false, description: "etapa ligada onde reabrir (arrastar da coluna Perdido)", schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Onde o contato ficou
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PosicaoNoFunil" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   # Spec 038-A (Financeiro): honorários e parcelas. Dinheiro só se move por pessoa: baixar, desfazer e cancelar são nao.
