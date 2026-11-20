@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -44,6 +45,7 @@ func TestNormalizarBusca(t *testing.T) {
 }
 
 type listaTeste struct {
+	pool  *pgxpool.Pool
 	h     http.Handler
 	joao  string
 	ordem []string // ids do tenant A, da atividade mais nova para a mais velha
@@ -78,11 +80,15 @@ func novaListaTeste(t *testing.T) listaTeste {
 		contato(a, "whatsapp", "5511900000002", "Bia", "2026-04-01T00:00:00Z"), // empate: desempata pelo id
 		contato(a, "whatsapp", "5511900000003", "Caio", "2026-03-01T00:00:00Z"),
 	}
+	if _, err := pool.Exec(ctx, `UPDATE contatos SET bloqueado_em = now(), bloqueio_motivo = 'pediu_para_parar' WHERE id = $1`,
+		velhos[3]); err != nil {
+		t.Fatal(err)
+	}
 	slices.SortFunc(velhos[1:3], func(x, y string) int { return strings.Compare(y, x) })
 	l.ordem = append([]string{l.joao}, velhos...)
 	contato(b, "whatsapp", "5532984793302", "João de fora", "2026-07-01T00:00:00Z")
 	s := sessoesFalsas{"a": {TenantID: a, Papel: sessao.Atendente}}
-	l.h = servidor.New(pool, "teste", Rotas(s, pool)...)
+	l.pool, l.h = pool, servidor.New(pool, "teste", Rotas(s, pool)...)
 	return l
 }
 
@@ -133,6 +139,31 @@ func TestLista_CursorNaoRepeteNemPulaEIsolaTenant(t *testing.T) {
 	j := p.Itens[0]
 	if j.Telefone != "5532984793302" || j.ConversaID == "" || j.Nome != "João Silva" || p.Itens[1].Telefone != "" {
 		t.Errorf("linha do João = %+v; instagram = %+v", j, p.Itens[1])
+	}
+	if j.Bloqueado || !p.Itens[4].Bloqueado {
+		t.Errorf("bloqueado: João = %v, Caio = %v; quero false e true", j.Bloqueado, p.Itens[4].Bloqueado)
+	}
+}
+
+// Critério 2: quem recebe mensagem no meio sobe para antes do cursor; as páginas seguintes não o repetem (fica de fora, aceito).
+func TestLista_MensagemNovaNoMeioNaoRepete(t *testing.T) {
+	l := novaListaTeste(t)
+	q := url.Values{"limite": {"2"}}
+	_, p := l.get(t, "/v1/contatos/lista", q, "a")
+	vistos := ids(p)
+	subiu := l.ordem[3]
+	if _, err := l.pool.Exec(t.Context(), `INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em)
+		SELECT tenant_id, id, canal, now() FROM contatos WHERE id = $1`, subiu); err != nil {
+		t.Fatal(err)
+	}
+	for p.Proximo != "" {
+		q.Set("cursor", p.Proximo)
+		_, p = l.get(t, "/v1/contatos/lista", q, "a")
+		vistos = append(vistos, ids(p)...)
+	}
+	quero := slices.DeleteFunc(slices.Clone(l.ordem), func(id string) bool { return id == subiu })
+	if !slices.Equal(vistos, quero) {
+		t.Errorf("páginas = %v, quero %v (sem repetir; o que subiu fica de fora)", vistos, quero)
 	}
 }
 
