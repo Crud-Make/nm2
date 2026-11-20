@@ -349,6 +349,7 @@ type ListarContatosRow struct {
 // Busca como a BuscarContatos; busca e digitos nulos: sem filtro. O chamador pede limite+1 para saber se há próxima.
 // Lê conversas, contatos_funil e etapas_funil (módulos conversa e funil) como a ListarConversas lê contatos: só leitura.
 // A conversa mais recente vem pelo UNIQUE (tenant_id, contato_id, canal, canal_whatsapp_id): poucas por contato.
+// shortcut: cada página monta a lista do tenant inteiro antes do cursor (22 ms com 10 mil contatos, QA 20/11/2026); passando de ~50 mil por escritório, aplicar cursor e LIMIT antes das etiquetas e da etapa.
 func (q *Queries) ListarContatos(ctx context.Context, arg ListarContatosParams) ([]ListarContatosRow, error) {
 	rows, err := q.db.Query(ctx, listarContatos,
 		arg.CursorEm,
