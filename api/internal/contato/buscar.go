@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -19,12 +17,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// Limites da busca pelo nome, iguais aos do contrato.
-const (
-	buscaMinima = 2
-	buscaMaxima = 80
-)
-
 // Achado é um contato devolvido pela busca.
 type Achado struct {
 	ID    pgtype.UUID
@@ -32,12 +24,11 @@ type Achado struct {
 	Canal string
 }
 
-// escaparLike tira o sentido de %, _ e \ no ILIKE: a pessoa procura o texto, não um padrão.
-var escaparLike = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-
-// Buscar traz até 10 contatos do tenant cujo nome contém o texto, sem diferenciar maiúscula.
-func Buscar(ctx context.Context, b Banco, tenantID pgtype.UUID, texto string) ([]Achado, error) {
-	linhas, err := db.New(b).BuscarContatos(ctx, db.BuscarContatosParams{TenantID: tenantID, Busca: escaparLike.Replace(texto)})
+// Buscar traz até 10 contatos do tenant pelo nome (sem acento nem maiúscula) ou pelos dígitos do telefone.
+func Buscar(ctx context.Context, b Banco, tenantID pgtype.UUID, t Termo) ([]Achado, error) {
+	linhas, err := db.New(b).BuscarContatos(ctx, db.BuscarContatosParams{
+		TenantID: tenantID, Busca: t.Nome, Digitos: t.Digitos,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("buscar contatos: %w", err)
 	}
@@ -54,22 +45,22 @@ type achadoJSON struct {
 	Canal string `json:"canal"`
 }
 
-// Rotas entrega o GET /v1/contatos, o GET de opções e o POST de desbloquear, protegidos por sessão, papel e limite por sessão.
+// Rotas entrega o GET /v1/contatos, a lista, o GET de opções e o POST de desbloquear, protegidos por sessão, papel e limite por sessão.
 func Rotas(v sessao.Validador, pool *pgxpool.Pool) []rota.Rota {
 	h := sessao.Proteger(v, sessao.Atendente, limite.Novo(240, time.Minute), func(w http.ResponseWriter, r *http.Request) {
 		buscarHTTP(w, r, pool)
 	})
-	return []rota.Rota{{Metodo: http.MethodGet, Caminho: "/v1/contatos", Handler: h}, rotaOpcoes(v, pool), rotaDesbloquear(v, pool)}
+	return []rota.Rota{{Metodo: http.MethodGet, Caminho: "/v1/contatos", Handler: h}, rotaLista(v, pool), rotaOpcoes(v, pool), rotaDesbloquear(v, pool)}
 }
 
 func buscarHTTP(w http.ResponseWriter, r *http.Request, pool Banco) {
-	texto := strings.TrimSpace(r.URL.Query().Get("busca"))
-	if n := utf8.RuneCountInString(texto); n < buscaMinima || n > buscaMaxima {
+	termo, err := NormalizarBusca(r.URL.Query().Get("busca"))
+	if err != nil {
 		sessao.Problema(w, http.StatusBadRequest, "busca invalida")
 		return
 	}
 	tenant, _ := sessao.TenantID(r.Context())
-	achados, err := Buscar(r.Context(), pool, tenant, texto)
+	achados, err := Buscar(r.Context(), pool, tenant, termo)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "contatos: buscar", "erro", err)
 		sessao.Problema(w, http.StatusInternalServerError, "erro interno")
