@@ -827,3 +827,47 @@ SELECT id, tenant_id, contato_id, tipo, conteudo, enviada_em, nome FROM (
 WHERE ordem <= sqlc.arg(por_tenant)::bigint
 ORDER BY ordem, enviada_em, id -- a 1ª de cada escritório antes da 2ª de qualquer um: o limite não deixa ninguém de fora
 LIMIT sqlc.arg(limite);
+
+-- name: ListarRespostasRapidas :many
+-- Spec 059, regra 1: as pessoais de usuario_id e as compartilhadas, a mais recentemente alterada primeiro.
+-- usuario_id nulo (o agente) = só as compartilhadas. busca vazia = todas; senão trecho do título ou do atalho, sem caixa.
+SELECT * FROM respostas_rapidas
+WHERE tenant_id = sqlc.arg(tenant_id)
+  AND (dono_id IS NULL OR dono_id = sqlc.narg(usuario_id)::uuid)
+  AND (strpos(lower(titulo), lower(sqlc.arg(busca)::text)) > 0
+       OR strpos(lower(coalesce(atalho, '')), lower(sqlc.arg(busca)::text)) > 0)
+ORDER BY atualizada_em DESC, id;
+
+-- name: RespostaRapida :one
+-- Spec 059, regra 14: só a visível a usuario_id (pessoal dele ou compartilhada); a pessoal de outro não volta.
+SELECT * FROM respostas_rapidas
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+  AND (dono_id IS NULL OR dono_id = sqlc.arg(usuario_id)::uuid);
+
+-- name: CriarRespostaRapida :one
+-- Spec 059, regras 11 e 13: a mesma chave devolve a resposta já criada (o back compara o corpo); atalho repetido
+-- falha em uq_respostas_rapidas_atalho_compartilhada ou uq_respostas_rapidas_atalho_pessoal (23505).
+INSERT INTO respostas_rapidas (tenant_id, dono_id, titulo, texto, atalho, chave_idempotencia, criada_por)
+VALUES (sqlc.arg(tenant_id), sqlc.narg(dono_id)::uuid, sqlc.arg(titulo), sqlc.arg(texto), sqlc.narg(atalho)::text,
+        sqlc.narg(chave_idempotencia)::uuid, sqlc.arg(criada_por))
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
+    DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING *;
+
+-- name: EditarRespostaRapida :one
+-- Spec 059, regras 9 e 14: só a pessoal de usuario_id, ou a compartilhada se gestor; senão sem linha (404).
+-- Campo nulo fica como está.
+UPDATE respostas_rapidas
+SET titulo        = coalesce(sqlc.narg(titulo)::text, titulo),
+    texto         = coalesce(sqlc.narg(texto)::text, texto),
+    atalho        = coalesce(sqlc.narg(atalho)::text, atalho),
+    atualizada_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+  AND (dono_id = sqlc.arg(usuario_id)::uuid OR (dono_id IS NULL AND sqlc.arg(gestor)::boolean))
+RETURNING *;
+
+-- name: ApagarRespostaRapida :execrows
+-- Spec 059, regras 9, 12 e 14: apaga de vez; mesma condição do editar, 0 linhas = 404.
+DELETE FROM respostas_rapidas
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+  AND (dono_id = sqlc.arg(usuario_id)::uuid OR (dono_id IS NULL AND sqlc.arg(gestor)::boolean));

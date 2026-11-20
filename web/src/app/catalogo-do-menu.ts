@@ -33,6 +33,7 @@ const LINK_DO_CONHECIMENTO = linkOptions({ to: "/conhecimento" });
 const LINK_DAS_CONEXOES = linkOptions({ to: "/conexoes" });
 const LINK_DOS_TEMPLATES = linkOptions({ to: "/templates" });
 const LINK_DAS_CHAVES = linkOptions({ to: "/chaves" });
+const LINK_DAS_RESPOSTAS = linkOptions({ to: "/respostas-rapidas" });
 const LINK_DA_EQUIPE = linkOptions({ to: "/equipe" });
 const LINK_DO_FINANCEIRO = linkOptions({ to: "/financeiro" });
 const LINK_DO_MARKETING = linkOptions({ to: "/marketing" });
@@ -56,6 +57,7 @@ export type LinkDoMenu =
   | typeof LINK_DAS_CONEXOES
   | typeof LINK_DOS_TEMPLATES
   | typeof LINK_DAS_CHAVES
+  | typeof LINK_DAS_RESPOSTAS
   | typeof LINK_DA_EQUIPE
   | typeof LINK_DO_FINANCEIRO
   | typeof LINK_DO_MARKETING
@@ -182,6 +184,11 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
   item("templates", "Templates", "ambos", "Agentes de IA", "templates", true, {
     link: LINK_DOS_TEMPLATES,
     caminho: "/templates",
+  }),
+  item("respostas", "Respostas rápidas", "ambos", "Configurações", "templates", true, {
+    lugar: "configuracoes",
+    link: LINK_DAS_RESPOSTAS,
+    caminho: "/respostas-rapidas",
   }),
   item("chaves", "Chaves", "ambos", "Configurações", "chaves", true, {
     lugar: "configuracoes",

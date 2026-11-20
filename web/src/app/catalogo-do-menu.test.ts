@@ -37,9 +37,12 @@ describe("blocos do menu", () => {
     expect(escondidos).toEqual(["Agenda"]);
   });
 
-  it("Chaves fica nas configurações e só para o dono", () => {
-    expect(itensDeConfiguracao(false)).toEqual([]);
-    expect(itensDeConfiguracao(true).map((item) => item.rotulo)).toEqual(["Chaves"]);
+  it("Chaves fica nas configurações e só para o dono; respostas rápidas para todos", () => {
+    expect(itensDeConfiguracao(false).map((item) => item.rotulo)).toEqual(["Respostas rápidas"]);
+    expect(itensDeConfiguracao(true).map((item) => item.rotulo)).toEqual([
+      "Respostas rápidas",
+      "Chaves",
+    ]);
   });
 
   it("uma tela jurídica puxa o ambiente; a caixa e as configurações não", () => {

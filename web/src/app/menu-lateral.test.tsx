@@ -225,12 +225,14 @@ describe("endereço, configurações e conta", () => {
     );
   });
 
-  it("Agentes de IA é bloco do menu e Configurações só aparece para o dono", async () => {
+  it("Agentes de IA é bloco do menu e Chaves só aparece para o dono", async () => {
     montar({ rota: "/agente" });
     const agente = await screen.findByRole("link", { name: "Agente" });
     expect(agente.getAttribute("aria-current")).toBe("page");
     expect(screen.getByText("Agentes de IA")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Configurações" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Configurações" }));
+    expect(screen.getByRole("menuitem", { name: "Respostas rápidas" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Chaves" })).toBeNull();
     cleanup();
     montar({ dono: true });
     fireEvent.click(await screen.findByRole("button", { name: "Configurações" }));

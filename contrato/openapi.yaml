@@ -1879,6 +1879,17 @@ components:
         titulo: { type: string, maxLength: 160, description: "título do texto colado ou da página do link" }
         url: { type: string, maxLength: 2048, description: "só na origem link: o endereço pedido" }
         criadoEm: { type: string, format: date-time }
+    RespostaRapida:
+      type: object
+      required: [id, titulo, texto, compartilhada, criadaEm, atualizadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        titulo: { type: string, minLength: 1, maxLength: 80 }
+        texto: { type: string, minLength: 1, maxLength: 4096 }
+        atalho: { type: string, minLength: 1, maxLength: 40, description: "único por dono, ou entre as compartilhadas" }
+        compartilhada: { type: boolean, description: "true = do escritório (sem dono); false = pessoal de quem criou" }
+        criadaEm: { type: string, format: date-time }
+        atualizadaEm: { type: string, format: date-time }
     ModeloPeca:
       type: object
       required: [id, nome, arquivo, criadoEm]
@@ -10271,6 +10282,124 @@ paths:
         "401": { description: Assinatura ausente ou inválida }
         "413": { description: Corpo acima de 3 MB }
         "500": { description: Falha ao gravar; a Meta reenvia }
+  /v1/respostas-rapidas:
+    get:
+      operationId: listarRespostasRapidas
+      summary: Respostas rápidas da pessoa e as compartilhadas do escritório, a mais recentemente alterada primeiro (spec 059, regra 1)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: listar_respostas_rapidas, autonomia: executar, descricao: "Lista as respostas rápidas compartilhadas do escritório (texto aprovado) para usar de base na resposta; nunca as pessoais", evento: nenhum }
+      parameters:
+        - { name: busca, in: query, schema: { type: string, maxLength: 80 }, description: "trecho do título ou do atalho, sem diferenciar maiúscula" }
+      responses:
+        "200":
+          description: Respostas visíveis a quem pede (pessoais dela + compartilhadas); para o agente, só as compartilhadas
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/RespostaRapida" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarRespostaRapida
+      summary: Cria resposta pessoal, ou compartilhada se for gestor/admin e pedir (spec 059, regras 9 a 11 e 13)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a gestão das respostas é humana (spec 059, seção API)
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [titulo, texto]
+              properties:
+                titulo: { type: string, minLength: 1, maxLength: 80 }
+                texto: { type: string, minLength: 1, maxLength: 4096 }
+                atalho: { type: string, minLength: 1, maxLength: 40 }
+                compartilhada: { type: boolean, default: false, description: "só gestor/admin; atendente com true recebe 403" }
+            example: { titulo: "Documentos pedidos", texto: "Olá {{primeiro_nome}}, preciso de RG, CPF e comprovante de residência.", atalho: docs }
+      responses:
+        "201":
+          description: Criada; a mesma Idempotency-Key com o mesmo corpo devolve a mesma resposta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RespostaRapida" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Atalho já existe, ou Idempotency-Key repetida com corpo diferente
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/respostas-rapidas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarRespostaRapida
+      summary: Edita título, texto ou atalho; só o dono, ou gestor/admin se compartilhada (spec 059, regras 9, 11, 12 e 14)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a gestão das respostas é humana (spec 059, seção API)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                titulo: { type: string, minLength: 1, maxLength: 80 }
+                texto: { type: string, minLength: 1, maxLength: 4096 }
+                atalho: { type: string, minLength: 1, maxLength: 40 }
+      responses:
+        "200":
+          description: Resposta com os campos novos
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RespostaRapida" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarRespostaRapida
+      summary: Apaga de vez (sem lixeira); só o dono, ou gestor/admin se compartilhada (spec 059, regras 9, 12 e 14)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a gestão das respostas é humana (spec 059, seção API)
+      responses:
+        "204": { description: Apagada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/modelos-peca:
     get:
       operationId: listarModelosPeca
