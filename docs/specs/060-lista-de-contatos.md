@@ -29,18 +29,19 @@ Padrão proposto (nm-connect `app/app/contacts/_client.tsx`, `components/contact
    recentes por última atividade (a última mensagem de qualquer conversa do contato; sem conversa, a data de criação),
    do mais novo ao mais velho, empate pelo `id`.
 2. **Dado** mais de 50 contatos, **quando** clica em "Carregar mais", **então** vêm os 50 seguintes pelo cursor, sem
-   repetir nem pular nenhum, mesmo que chegue mensagem nova no meio (paginação por cursor de `(ultima_atividade, id)`).
+   repetir nenhum, mesmo que chegue mensagem nova no meio (paginação por cursor de `(ultima_atividade, id)`). O contato
+   que recebe mensagem durante a leitura sobe para o topo e só reaparece ao recarregar a lista.
 3. **Dado** um contato "João Silva", **quando** busca "joao" ou "JOÃO", **então** ele aparece (sem diferenciar
    maiúscula nem acento).
 4. **Dado** um contato de WhatsApp `5532984793302`, **quando** busca "984793302", "32984793302" ou "(32) 98479-3302",
    **então** ele aparece (a busca compara só os dígitos com o número do contato; com 10 ou 11 dígitos, acha também com o
-   55 na frente).
+   55 na frente). Termo com letra (ex.: "Maria 2") busca só pelo nome, para "a1" não casar com todo número.
 5. **Dado** uma busca com menos de 2 caracteres úteis (ex.: "a", "()"), **então** a lista volta ao estado sem busca e o
    servidor recusa com 400 se chamado direto (nm-connect #1835: "a" devolvia a base inteira).
 6. **Dado** um contato sem nome, **então** a linha mostra o telefone formatado (WhatsApp) ou "Sem nome" (Instagram),
    nunca o id da Meta (nm-connect `lib/contacts/rotulo-do-contato.ts:62-70`).
 7. **Dado** um contato com conversa, **quando** o atendente clica na linha, **então** abre a caixa nessa conversa
-   (`/caixa?conversa=<id>`, a mais recente do contato).
+   (`/caixa?aba=todas&conversa=<id>`, a mais recente do contato; a aba "todas" garante que a conversa está na lista).
 8. **Dado** um contato sem conversa, **então** a linha mostra "Sem conversa" e não abre nada.
 9. **Dado** um contato bloqueado (pediu para parar, spec do opt-out), **então** a linha mostra o selo "Bloqueado".
 10. **Dado** um contato de outro escritório, **então** ele nunca aparece, nem pela busca nem pelo cursor.
