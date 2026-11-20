@@ -8,6 +8,7 @@ import { avisosDeExemplo, criarHandlersDeAvisos } from "@/features/avisos/mocks"
 import { criarHandlersDaAgenda } from "@/features/agenda/mocks";
 import { criarHandlersDaCaixa } from "@/features/caixa-de-entrada/mocks";
 import { criarHandlersDeCaptacao } from "@/features/captacao/mocks";
+import { criarHandlersDeContatos } from "@/features/contatos/mocks";
 import { criarHandlersDeConexoes } from "@/features/conexoes/mocks";
 import { criarHandlersDeTemplates } from "@/features/templates/mocks";
 import { criarHandlersDeRespostasRapidas } from "@/features/respostas-rapidas/mocks";
@@ -34,6 +35,7 @@ export async function iniciarMocks() {
     ...criarHandlersDeMovimentacoes({ latencia: 300 }),
     ...criarHandlersDeProcessos({ latencia: 300 }),
     ...criarHandlersDeCaptacao({ latencia: 300 }),
+    ...criarHandlersDeContatos({ latencia: 300 }),
     ...criarHandlersDeTemplates({ latencia: 300 }),
     ...criarHandlersDeRespostasRapidas({ latencia: 300 }),
     ...criarHandlersDoConhecimento({ latencia: 300 }),

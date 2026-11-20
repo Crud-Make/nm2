@@ -1,7 +1,31 @@
-import { linkOptions } from "@tanstack/react-router";
-
 import type { NomeDoIcone } from "./icones";
 import type { Ambiente } from "./use-ambiente";
+import {
+  LINK_DO_PAINEL,
+  LINK_DA_CAIXA,
+  LINK_DO_CHAT,
+  LINK_DA_AGENDA,
+  LINK_DOS_PROCESSOS,
+  LINK_DA_CONTROLADORIA,
+  LINK_DAS_AUDIENCIAS,
+  LINK_DA_PRODUCAO,
+  LINK_DO_MINUTONM,
+  LINK_DOS_CALCULOS,
+  LINK_DO_FUNIL,
+  LINK_DO_AGENTE,
+  LINK_DO_CONHECIMENTO,
+  LINK_DAS_CONEXOES,
+  LINK_DOS_TEMPLATES,
+  LINK_DAS_CHAVES,
+  LINK_DAS_RESPOSTAS,
+  LINK_DA_EQUIPE,
+  LINK_DO_FINANCEIRO,
+  LINK_DO_MARKETING,
+  LINK_DO_BI,
+  LINK_DO_CLICKNM,
+  LINK_DOS_CONTATOS,
+  type LinkDoMenu,
+} from "./links-do-menu";
 
 export type AmbienteDoItem = Ambiente | "ambos";
 export type Bloco =
@@ -12,57 +36,6 @@ export type Bloco =
   | "Gestão"
   | "Agentes de IA"
   | "Configurações";
-
-const LINK_DO_PAINEL = linkOptions({ to: "/dashboard" });
-const LINK_DA_CAIXA = linkOptions({
-  to: "/caixa",
-  search: { aba: "fila" },
-  activeOptions: { includeSearch: false },
-});
-const LINK_DO_CHAT = linkOptions({ to: "/chat" });
-const LINK_DA_AGENDA = linkOptions({ to: "/agenda" });
-const LINK_DOS_PROCESSOS = linkOptions({ to: "/processos" });
-const LINK_DA_CONTROLADORIA = linkOptions({ to: "/controladoria" });
-const LINK_DAS_AUDIENCIAS = linkOptions({ to: "/audiencias" });
-const LINK_DA_PRODUCAO = linkOptions({ to: "/producao-juridica" });
-const LINK_DO_MINUTONM = linkOptions({ to: "/minutonm" });
-const LINK_DOS_CALCULOS = linkOptions({ to: "/calculos" });
-const LINK_DO_FUNIL = linkOptions({ to: "/funil-vendas" });
-const LINK_DO_AGENTE = linkOptions({ to: "/agente" });
-const LINK_DO_CONHECIMENTO = linkOptions({ to: "/conhecimento" });
-const LINK_DAS_CONEXOES = linkOptions({ to: "/conexoes" });
-const LINK_DOS_TEMPLATES = linkOptions({ to: "/templates" });
-const LINK_DAS_CHAVES = linkOptions({ to: "/chaves" });
-const LINK_DAS_RESPOSTAS = linkOptions({ to: "/respostas-rapidas" });
-const LINK_DA_EQUIPE = linkOptions({ to: "/equipe" });
-const LINK_DO_FINANCEIRO = linkOptions({ to: "/financeiro" });
-const LINK_DO_MARKETING = linkOptions({ to: "/marketing" });
-const LINK_DO_BI = linkOptions({ to: "/bi" });
-const LINK_DO_CLICKNM = linkOptions({ to: "/clicknm" });
-
-export type LinkDoMenu =
-  | typeof LINK_DO_PAINEL
-  | typeof LINK_DA_CAIXA
-  | typeof LINK_DO_CHAT
-  | typeof LINK_DA_AGENDA
-  | typeof LINK_DOS_PROCESSOS
-  | typeof LINK_DA_CONTROLADORIA
-  | typeof LINK_DAS_AUDIENCIAS
-  | typeof LINK_DA_PRODUCAO
-  | typeof LINK_DO_MINUTONM
-  | typeof LINK_DOS_CALCULOS
-  | typeof LINK_DO_FUNIL
-  | typeof LINK_DO_AGENTE
-  | typeof LINK_DO_CONHECIMENTO
-  | typeof LINK_DAS_CONEXOES
-  | typeof LINK_DOS_TEMPLATES
-  | typeof LINK_DAS_CHAVES
-  | typeof LINK_DAS_RESPOSTAS
-  | typeof LINK_DA_EQUIPE
-  | typeof LINK_DO_FINANCEIRO
-  | typeof LINK_DO_MARKETING
-  | typeof LINK_DO_BI
-  | typeof LINK_DO_CLICKNM;
 
 export interface ItemDoMenu {
   id: string;
@@ -115,6 +88,10 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
   item("caixa", "Caixa de entrada", "ambos", "Começo do dia", "caixa", true, {
     link: LINK_DA_CAIXA,
     caminho: "/caixa",
+  }),
+  item("contatos", "Contatos", "ambos", "Começo do dia", "equipe", true, {
+    link: LINK_DOS_CONTATOS,
+    caminho: "/contatos",
   }),
   item("chat", "Chat", "empresarial", "Começo do dia", "chat", true, {
     link: LINK_DO_CHAT,

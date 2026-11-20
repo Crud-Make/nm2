@@ -15,7 +15,7 @@ const AGENTES = ["Agente", "Conhecimento", "Conexões", "Templates"];
 describe("blocos do menu", () => {
   it("no Jurídico mostra a caixa e as telas do Jurídico", () => {
     expect(resumo(blocosVisiveis("juridico", false))).toEqual([
-      { nome: "Começo do dia", itens: ["Meu Painel", "Caixa de entrada"] },
+      { nome: "Começo do dia", itens: ["Meu Painel", "Caixa de entrada", "Contatos"] },
       { nome: "Casos", itens: ["Controladoria", "Processos", "Audiências"] },
       { nome: "Trabalho técnico", itens: ["Produção Jurídica", "MinutoNM", "Cálculos"] },
       { nome: "Gestão", itens: ["ClickNM"] },
@@ -25,7 +25,7 @@ describe("blocos do menu", () => {
 
   it("no Empresarial a caixa fica e os setores jurídicos somem", () => {
     expect(resumo(blocosVisiveis("empresarial", false))).toEqual([
-      { nome: "Começo do dia", itens: ["Meu Painel", "Caixa de entrada", "Chat"] },
+      { nome: "Começo do dia", itens: ["Meu Painel", "Caixa de entrada", "Contatos", "Chat"] },
       { nome: "Comercial", itens: ["Funil de Vendas", "Marketing e Vendas"] },
       { nome: "Gestão", itens: ["ClickNM", "Financeiro", "Business Intelligence", "Equipe"] },
       { nome: "Agentes de IA", itens: AGENTES },
