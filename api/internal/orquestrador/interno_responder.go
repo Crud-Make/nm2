@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 
+	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
@@ -107,7 +108,12 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno) saida 
 		logFalha(ctx, p, "identidade", err)
 		return falhou
 	}
-	resp, err := n.agente(dominio).ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now()})
+	identidade, err := agente.IdentidadePublicada(ctx, n.pool, p.TenantID)
+	if err != nil {
+		logFalha(ctx, p, "identidade do escritorio", err)
+		return falhou
+	}
+	resp, err := n.agente(dominio).ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade})
 	if err != nil {
 		logFalha(ctx, p, "responder", err)
 	}

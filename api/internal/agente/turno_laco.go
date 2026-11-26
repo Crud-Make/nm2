@@ -61,7 +61,11 @@ func (t *Turno) digitando(ctx context.Context, e *execucao) {
 
 // laco chama o modelo até 10 passos; o texto solto ganha uma correção e o turno para quando o modelo não chama nada.
 func (t *Turno) laco(ctx context.Context, e *execucao) error {
-	p := t.pedido(e, t.temMaterial(ctx, e))
+	identidade, err := IdentidadePublicada(ctx, t.Pool, e.tenant)
+	if err != nil {
+		return err
+	}
+	p := t.pedido(e, t.temMaterial(ctx, e), identidade)
 	corrigiu := false
 	for passo := 0; passo < maxPassos && !e.terminou() && e.enviadas < maxEnvios; passo++ {
 		r, err := t.Modelo.Conversar(ctx, p)

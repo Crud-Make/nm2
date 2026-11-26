@@ -184,11 +184,11 @@ func TestViolacoesLei(t *testing.T) {
 
 func TestPedido_LegislacaoEntraComARegraQ3(t *testing.T) {
 	tr := &Turno{Dependencias: Dependencias{Legislacao: leiFalsa{}}, agora: time.Now}
-	p := tr.pedido(&execucao{}, false)
+	p := tr.pedido(&execucao{}, false, "")
 	if !temFerramenta(p, ferramentaLegislacao) || !strings.Contains(p.Estavel, FraseDaConsulta) {
 		t.Fatal("com acervo, a ferramenta e a regra Q3 entram no turno")
 	}
-	if p := (&Turno{agora: time.Now}).pedido(&execucao{}, false); temFerramenta(p, ferramentaLegislacao) {
+	if p := (&Turno{agora: time.Now}).pedido(&execucao{}, false, ""); temFerramenta(p, ferramentaLegislacao) {
 		t.Fatal("sem acervo, a ferramenta não entra")
 	}
 }

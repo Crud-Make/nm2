@@ -23,6 +23,8 @@ type Pedido struct {
 	Quem      sessao.Identidade
 	Mensagens []ia.Mensagem
 	Agora     time.Time
+	// Identidade é a identidade publicada do escritório (spec 062); vazia, o prompt fica como era.
+	Identidade string
 }
 
 // Rascunho é a tarefa que o modelo entendeu da conversa.
