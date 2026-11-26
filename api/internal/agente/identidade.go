@@ -111,10 +111,10 @@ func (m *Modulo) publicarIdentidade(ctx context.Context, tenant, usuario pgtype.
 		if err != nil {
 			return fmt.Errorf("inserir identidade: %w", err)
 		}
-		v := strconv.Itoa(int(nova.Versao))
 		slog.InfoContext(ctx, "agente: identidade publicada", "tenant_id", tenant.String(), "versao", nova.Versao)
 		return eventos.Publicar(ctx, tx, tenant, eventos.Evento{
-			Nome: eventoIdentidadePublicada, Chave: v, Dados: eventos.Dados{"versao": v},
+			// a versão vai na chave: os Dados da plataforma só aceitam ids e enums, e o evento não leva o texto.
+			Nome: eventoIdentidadePublicada, Chave: strconv.Itoa(int(nova.Versao)), Dados: eventos.Dados{},
 		})
 	})
 	if err != nil {

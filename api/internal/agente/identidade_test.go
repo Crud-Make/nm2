@@ -20,7 +20,7 @@ func (a ambiente) identidade(t *testing.T, metodo, caminho, cookie, corpo string
 	h := servidor.New(nil, "dev", a.m.RotasIdentidade(a.sessoes)...)
 	req := httptest.NewRequestWithContext(t.Context(), metodo, caminho, strings.NewReader(corpo))
 	if cookie != "" {
-		req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: cookie})
+		req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: cookie, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	}
 	resp := httptest.NewRecorder()
 	h.ServeHTTP(resp, req)
@@ -36,7 +36,7 @@ func (a ambiente) identidade(t *testing.T, metodo, caminho, cookie, corpo string
 	return j
 }
 
-func corpoTexto(texto string) string {
+func textoIdentidade(texto string) string {
 	b, _ := json.Marshal(map[string]string{"texto": texto})
 	return string(b)
 }
@@ -55,12 +55,12 @@ func TestIdentidadeAusente(t *testing.T) {
 // Cenário 2: salvar cria versão nova; restaurar publica cópia; régua, papel, 401 e 404.
 func TestIdentidadeSalvarERestaurar(t *testing.T) {
 	a := novoAmbiente(t)
-	a.identidade(t, http.MethodPut, "/v1/identidade-escritorio", "", corpoTexto(manual), 401)
-	a.identidade(t, http.MethodPut, "/v1/identidade-escritorio", "atend-a", corpoTexto(manual), 403)
-	a.identidade(t, http.MethodPut, "/v1/identidade-escritorio", "admin-a", corpoTexto("curto"), 400)
-	a.identidade(t, http.MethodPut, "/v1/identidade-escritorio", "admin-a", corpoTexto(strings.Repeat("a", 20001)), 400)
-	a.identidade(t, http.MethodPut, "/v1/identidade-escritorio", "admin-a", corpoTexto(manual), 200)
-	j := a.identidade(t, http.MethodPut, "/v1/identidade-escritorio", "admin-a", corpoTexto(manual+" Versão 2."), 200)
+	a.identidade(t, http.MethodPut, "/v1/identidade-escritorio", "", textoIdentidade(manual), 401)
+	a.identidade(t, http.MethodPut, "/v1/identidade-escritorio", "atend-a", textoIdentidade(manual), 403)
+	a.identidade(t, http.MethodPut, "/v1/identidade-escritorio", "admin-a", textoIdentidade("curto"), 400)
+	a.identidade(t, http.MethodPut, "/v1/identidade-escritorio", "admin-a", textoIdentidade(strings.Repeat("a", 20001)), 400)
+	a.identidade(t, http.MethodPut, "/v1/identidade-escritorio", "admin-a", textoIdentidade(manual), 200)
+	j := a.identidade(t, http.MethodPut, "/v1/identidade-escritorio", "admin-a", textoIdentidade(manual+" Versão 2."), 200)
 	if j.Publicada == nil || j.Publicada.Versao != 2 || len(j.Versoes) != 2 || j.Versoes[1].Texto != manual || j.Publicada.CriadoPor != "Admin A" {
 		t.Fatalf("depois de salvar duas = %+v", j)
 	}
@@ -80,7 +80,7 @@ func TestIdentidadeSalvarERestaurar(t *testing.T) {
 // Cenários 3 e 4: a de A entra no prompt de A, na ordem regras → identidade → instruções; B não vê nem recebe.
 func TestIdentidadeIsolamentoEPrompt(t *testing.T) {
 	a := novoAmbiente(t)
-	a.identidade(t, http.MethodPut, "/v1/identidade-escritorio", "admin-a", corpoTexto(manual), 200)
+	a.identidade(t, http.MethodPut, "/v1/identidade-escritorio", "admin-a", textoIdentidade(manual), 200)
 	if j := a.identidade(t, http.MethodGet, "/v1/identidade-escritorio", "admin-b", "", 200); j.Publicada != nil || len(j.Versoes) != 0 {
 		t.Fatalf("B vê a de A: %+v", j)
 	}
