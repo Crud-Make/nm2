@@ -1,6 +1,6 @@
 # 062 — Identidade do escritório (base de todos os agentes)
 
-- **Status:** rascunho
+- **Status:** aprovada pelo Thiago em 26/11/2026 ("aprovo")
 
 ## Definição do dono
 
