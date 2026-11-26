@@ -9,6 +9,20 @@ components:
   securitySchemes:
     sessao: { type: apiKey, in: cookie, name: __Host-nm_sessao }
   schemas:
+    IdentidadeEscritorio:
+      type: object
+      required: [versoes]
+      properties:
+        publicada: { $ref: "#/components/schemas/VersaoIdentidade" }
+        versoes: { type: array, items: { $ref: "#/components/schemas/VersaoIdentidade" } }
+    VersaoIdentidade:
+      type: object
+      required: [versao, texto, criadoEm]
+      properties:
+        versao: { type: integer, minimum: 1 }
+        texto: { type: string }
+        criadoPor: { type: string, description: "nome de quem publicou" }
+        criadoEm: { type: string, format: date-time }
     ResultadoDaBusca:
       type: object
       additionalProperties: false
@@ -6169,6 +6183,83 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/identidade-escritorio:
+    get:
+      operationId: verIdentidadeEscritorio
+      summary: Identidade do escritório publicada e o histórico, a mais nova primeiro, até 50 (spec 062, cenários 1-2)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente não muda a própria identidade (spec 062, Agente integrado)
+      responses:
+        "200":
+          description: A versão publicada (ausente sem identidade) e as versões
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentidadeEscritorio" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: salvarIdentidadeEscritorio
+      summary: Publica uma versão nova da identidade; a anterior fica no histórico (spec 062, cenário 2)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 131072 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente não muda a própria identidade (spec 062, Agente integrado)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [texto]
+              additionalProperties: false
+              properties:
+                texto: { type: string, minLength: 10, maxLength: 20000 }
+      responses:
+        "200":
+          description: A identidade com a versão nova publicada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentidadeEscritorio" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/identidade-escritorio/versoes/{versao}/restaurar:
+    parameters:
+      - { name: versao, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      operationId: restaurarIdentidadeEscritorio
+      summary: Publica como versão nova uma cópia da versão escolhida (spec 062, cenário 2)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o agente não muda a própria identidade (spec 062, Agente integrado)
+      responses:
+        "200":
+          description: A identidade com a cópia publicada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentidadeEscritorio" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/agentes/uso-do-mes:
     get:
