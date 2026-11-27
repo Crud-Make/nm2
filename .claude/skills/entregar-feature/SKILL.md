@@ -20,10 +20,10 @@ gate de novo. Nunca contorne um gate (pular, enfraquecer teste, `--admin`, merge
    Logo depois de lançar, mande a cada agente o id dos colegas.
 4. **Integrar:** avisar o back quando o banco terminar; juntar os branches num só (`feat/<feature>`), com a `main` mesclada.
 5. **Gate do lint:** `bash scripts/gate-lint.sh <worktree integrado>`. Falhou: devolve ao agente da camada.
-6. **QA:** `agente-qa` no branch integrado, conferindo também os eventos e as proibições da `engenharia-de-engajamento`. Reprovado: devolve a falha ao agente da camada e volta ao passo 5.
+6. **QA e revisor juntos:** `agente-qa` e `revisor-brigador` lançados na mesma mensagem no branch integrado (Thiago, 27/11/2026); o QA conferindo também os eventos e as proibições da `engenharia-de-engajamento`. Reprovado: devolve a falha ao agente da camada e volta ao passo 5.
    Cada volta conta como retrabalho no relatório.
 7. **PR** com a spec citada, "Riscos e impactos", "Integração agêntica" e o API Quality Gate quando mexe na API.
-8. **Gate do merge:** `bash scripts/gate-merge.sh <PR>`. Com o Actions indisponível, mescla direto
+8. **Gate do merge:** `bash scripts/gate-merge.sh <PR>`. A orquestradora abre e mescla o PR ela mesma (Thiago, 27/11/2026), sem pedir para colar comando. Com o Actions indisponível, mescla direto
    depois dos testes local citados no PR. Falhou: leia o check vermelho, corrija no branch, rode o gate de novo.
 9. **Relatório:** `bash scripts/relatorio-feature.sh <PR> <PR da spec>` dá o ciclo e as pastas; mande ao Thiago
    `✅ Feature pronta: <nome>` com o que faz, as pastas, a conformidade item a item com prova

@@ -1,7 +1,7 @@
 # Fluxo, travas e merge
 
 Tudo chega na `main` por PR: branch → PR → CI verde → auto-merge (decisão 002). A suíte do Go roda na máquina, com `bash scripts/testa-go.sh`, e a prova vai no PR (decisão 029); o resto roda no CI.
-Antes de abrir PR de código, rode o agente `revisor-brigador` (`.claude/agents/`) e trate o que ele apontar.
+Antes de abrir PR de código, rode o agente `revisor-brigador` (`.claude/agents/`), em paralelo ao QA, e trate o que ele apontar. Push de branch, PR e merge de spec e feature são da orquestradora quando o gate passa (Thiago, 27/11/2026); push para a `main` continua barrado.
 
 | Trava | Onde | Barra |
 |---|---|---|
