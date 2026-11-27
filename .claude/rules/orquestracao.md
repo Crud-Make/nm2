@@ -17,6 +17,7 @@ dela) e as **tabelas** (seção "Dados" da spec), e lança na mesma mensagem, ca
 - Dois agentes nunca no mesmo arquivo; `contrato/openapi.yaml` e o CI ficam com um só. Rota nova vai num
   `api/cmd/nm/rotas_<modulo>.go` próprio; `main.go`, `sqlc.yaml` e o `contrato_test.go` do servidor só em `chore/nucleo-*` (decisão 020).
 - Parte que passa de ~10 min vira duas, por fronteira (medido em 22/10: o back levou 13 min).
+- **Feature pequena** (Thiago, 27/11/2026: "a demora pra ver pronto"): até ~300 linhas e uma tabela, um só `agente-back` faz banco e back, e o front vai junto só se a tela for pequena; três agentes só quando as partes passam de ~10 min.
 - Feature que não toca uma camada não lança o agente dela. Meta em qualquer camada: `consultor-meta`. O que o nm-connect já
   resolvia: `consultor-nm-connect` (regra, não código).
 - **Agentes se falam direto** (Thiago, 23/10: "nada de agente enfileirado"): logo depois de lançar, a orquestradora manda
