@@ -984,6 +984,16 @@ type Honorario struct {
 	CriadoEm           pgtype.Timestamptz
 }
 
+type IdentidadesEscritorio struct {
+	ID        pgtype.UUID
+	TenantID  pgtype.UUID
+	Versao    int32
+	Texto     string
+	Publicada bool
+	CriadoPor pgtype.UUID
+	CriadoEm  pgtype.Timestamptz
+}
+
 type Importaco struct {
 	TenantID          pgtype.UUID
 	ID                pgtype.UUID
