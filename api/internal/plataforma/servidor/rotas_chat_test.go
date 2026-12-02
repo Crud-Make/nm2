@@ -43,7 +43,7 @@ func init() {
 	fabricas["/v1/chat/conversas/{id}/capa"] = chatDoB
 	// Anexo do chat (spec 041-B, item 12): a conversa e o anexo do B dão 404 antes de ler o corpo ou o disco.
 	registrar(func(_ *testing.T, b baseDoGate) []rota.Rota {
-		return chat.RotasAnexo(b.usuarios.Validador(), b.pool, b.usuarios.Nomes, capasDoGate{})
+		return chat.RotasAnexo(b.usuarios.Validador(), b.pool, b.usuarios.Nomes, capasDoGate{}, nil)
 	})
 	fabricas["/v1/chat/conversas/{id}/mensagens/anexo"] = chatDoB
 	fabricas["/v1/chat/anexos/{id}"] = anexoDoChatDoB

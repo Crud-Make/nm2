@@ -38,10 +38,12 @@ type saida struct {
 	custo                     float64
 	proposta                  *equipe.PropostaNova
 	tarefa                    pgtype.UUID
+	entrada                   string // voz ou texto, só para a medição (spec 063)
 }
 
 // Responder é o assinante em job de chat.pergunta_ao_agente.v1: o mesmo evento duas vezes responde uma vez só
-// (idempotência por mensagem_id); falha do provedor responde que não deu e não repete.
+// (idempotência por mensagem_id); falha do provedor responde que não deu e não repete. "confirma" ou "cancela" com
+// proposta aberta decide o cartão sem chamar o modelo (spec 063).
 func (n *Interno) Responder(ctx context.Context, r eventos.Recebido) error {
 	params := db.CriarPedidoInternoParams{TenantID: r.TenantID, UsuarioID: r.Dados.ID("usuarioId"),
 		ConversaID: r.Dados.ID("conversaId"), MensagemID: r.Dados.ID("mensagemId")}
@@ -55,13 +57,18 @@ func (n *Interno) Responder(ctx context.Context, r eventos.Recebido) error {
 	if err != nil {
 		return fmt.Errorf("criar pedido do agente interno: %w", err)
 	}
-	if n.teto.Estourado(ctx, r.TenantID) {
-		return n.fechar(ctx, pedido, saida{resultado: resultadoFalhou, texto: textoSemLimite})
+	s, ok := n.comando(ctx, pedido)
+	switch {
+	case ok:
+	case n.teto.Estourado(ctx, r.TenantID):
+		s = saida{resultado: resultadoFalhou, texto: textoSemLimite}
+	default:
+		s = n.decidir(ctx, pedido)
+		if s.custo > 0 {
+			n.teto.Somar(ctx, r.TenantID, s.custo)
+		}
 	}
-	s := n.decidir(ctx, pedido)
-	if s.custo > 0 {
-		n.teto.Somar(ctx, r.TenantID, s.custo)
-	}
+	s.entrada = r.Dados["entrada"]
 	return n.fechar(ctx, pedido, s)
 }
 

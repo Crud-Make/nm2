@@ -56,6 +56,9 @@ func responderPedido(ctx context.Context, tx pgx.Tx, p db.PedidosAgenteInterno, 
 	if s.dominio != "" {
 		dados["tipo"] = s.dominio // o domínio é o tipo da pergunta (spec 057, Valor e medição)
 	}
+	if s.entrada != "" {
+		dados["entrada"] = s.entrada
+	}
 	return eventos.Publicar(ctx, tx, p.TenantID, eventos.Evento{Nome: EventoPerguntaInterna, Chave: p.ID.String(),
 		Dados: dados.ComID("conversaId", p.ConversaID).ComID("propostaId", propostaID)})
 }
