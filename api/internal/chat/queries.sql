@@ -227,3 +227,7 @@ WHERE m.tenant_id = @tenant_id AND m.conversa_id = @conversa_id
       WHERE a.tenant_id = @tenant_id AND a.conversa_id = @conversa_id AND a.id = @ate)
 ORDER BY m.criada_em DESC, m.id DESC
 LIMIT @limite;
+
+-- name: MensagemDoIDCliente :one
+-- Spec 063: o áudio repetido (mesmo autor e id_cliente) não é transcrito de novo.
+SELECT id FROM chat_mensagens WHERE tenant_id = @tenant_id AND autor_id = @autor_id AND id_cliente = @id_cliente;

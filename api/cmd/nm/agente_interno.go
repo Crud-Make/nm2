@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -11,7 +12,9 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/financas"
 	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/transcricao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
@@ -26,12 +29,24 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Analise:    analise.New(pool, usuarios.Nomes, m.modelo),
 		Tarefas:    tarefas.NovaConversa(pool, donos, usuarios.Equipe, m.ligacoes, m.modelo),
 	}
-	return orquestrador.NovoInterno(pool, m.modelo, orquestrador.Teto{
+	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
+		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos})
+}
+
+// montarOuvido liga a transcrição do áudio da conversa com o agente (spec 063) à chave da OpenAI da Central (decisão
+// 018) e ao teto do mês. Sem Client.Timeout: o prazo é por chamada, pelo contexto.
+func montarOuvido(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrador.Ouvido {
+	return orquestrador.NovoOuvido(tetoInterno(cfg, pool), transcricao.NovoOpenAI(m.chaves.Fonte().De(chaves.OpenAI), &http.Client{}))
+}
+
+// tetoInterno é o gasto de IA do mês (spec 023) visto pelo agente da equipe.
+func tetoInterno(cfg config.Config, pool *pgxpool.Pool) orquestrador.Teto {
+	return orquestrador.Teto{
 		Estourado: func(ctx context.Context, tenant pgtype.UUID) bool {
 			return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
 		},
 		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
 			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, centavos)
 		},
-	}, agentes, orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos})
+	}
 }

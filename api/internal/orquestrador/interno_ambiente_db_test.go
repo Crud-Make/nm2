@@ -97,11 +97,14 @@ func (a ambienteInterno) perguntar(t *testing.T, e equipeInterna) {
 	t.Helper()
 	var id pgtype.UUID
 	a.scan(t, `SELECT uuidv7()`, &id)
-	r := eventos.Recebido{TenantID: e.tenant, ID: id, Nome: chat.EventoPerguntaAoAgente, Dados: eventos.Dados{
-		"conversaId": e.conversa.String(), "mensagemId": e.mensagem.String(), "usuarioId": e.usuario.String()}}
-	if err := a.n.Responder(t.Context(), r); err != nil {
+	if err := a.n.Responder(t.Context(), recebidoDe(e, id)); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func recebidoDe(e equipeInterna, id pgtype.UUID) eventos.Recebido {
+	return eventos.Recebido{TenantID: e.tenant, ID: id, Nome: chat.EventoPerguntaAoAgente, Dados: eventos.Dados{
+		"conversaId": e.conversa.String(), "mensagemId": e.mensagem.String(), "usuarioId": e.usuario.String()}}
 }
 
 // respostas devolve os textos do agente na conversa.

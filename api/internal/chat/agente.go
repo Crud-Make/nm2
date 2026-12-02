@@ -12,7 +12,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
-// Conversa da pessoa com o agente da equipe (spec 057): uma por pessoa, só ela participa, só texto.
+// Conversa da pessoa com o agente da equipe (spec 057): uma por pessoa, só ela participa, texto ou áudio gravado (spec 063).
 const (
 	tipoAgente = "agente"
 	nomeAgente = "Agente da equipe"
@@ -21,8 +21,8 @@ const (
 // EventoPerguntaAoAgente é publicado na conversa do tipo agente (spec 057).
 var EventoPerguntaAoAgente = eventos.Declarar("chat.pergunta_ao_agente.v1")
 
-// errSoTexto é a recusa de tudo o que não é texto da pessoa na conversa com o agente.
-var errSoTexto = &ErrRegra{"A conversa com o agente aceita só texto"}
+// errSoTexto é a recusa do arquivo na conversa com o agente; áudio gravado entra (spec 063).
+var errSoTexto = &ErrRegra{"A conversa com o agente aceita só texto e áudio gravado"}
 
 // tipoDe devolve o tipo da conversa do tenant; de outro tenant ou inexistente, ErrNaoEncontrada.
 func tipoDe(ctx context.Context, b Banco, tenant, conversa pgtype.UUID) (string, error) {

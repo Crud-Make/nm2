@@ -119,3 +119,11 @@ WHERE (tenant_id, id) IN (
     ORDER BY p.criada_em
     LIMIT @limite
 );
+
+-- name: PropostaAbertaDaConversa :one
+-- Spec 063, item 3: a proposta aberta mais nova de quem falou "confirma" ou "cancela" naquela conversa.
+SELECT * FROM propostas_agente_interno
+WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND usuario_id = @usuario_id AND status = 'aberta'
+  AND criada_em > now() - interval '7 days'
+ORDER BY criada_em DESC
+LIMIT 1;

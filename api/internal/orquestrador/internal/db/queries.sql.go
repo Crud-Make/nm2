@@ -498,6 +498,40 @@ func (q *Queries) ListarPropostas(ctx context.Context, arg ListarPropostasParams
 	return items, nil
 }
 
+const propostaAbertaDaConversa = `-- name: PropostaAbertaDaConversa :one
+SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em FROM propostas_agente_interno
+WHERE tenant_id = $1 AND conversa_id = $2 AND usuario_id = $3 AND status = 'aberta'
+  AND criada_em > now() - interval '7 days'
+ORDER BY criada_em DESC
+LIMIT 1
+`
+
+type PropostaAbertaDaConversaParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+	UsuarioID  pgtype.UUID
+}
+
+// Spec 063, item 3: a proposta aberta mais nova de quem falou "confirma" ou "cancela" naquela conversa.
+func (q *Queries) PropostaAbertaDaConversa(ctx context.Context, arg PropostaAbertaDaConversaParams) (PropostasAgenteInterno, error) {
+	row := q.db.QueryRow(ctx, propostaAbertaDaConversa, arg.TenantID, arg.ConversaID, arg.UsuarioID)
+	var i PropostasAgenteInterno
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.PedidoID,
+		&i.UsuarioID,
+		&i.ConversaID,
+		&i.Status,
+		&i.Rascunho,
+		&i.Faltando,
+		&i.TarefaID,
+		&i.CriadaEm,
+		&i.DecididaEm,
+	)
+	return i, err
+}
+
 const recusarPropostaInterna = `-- name: RecusarPropostaInterna :one
 UPDATE propostas_agente_interno SET status = 'recusada', decidida_em = now()
 WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3 AND status = 'aberta'

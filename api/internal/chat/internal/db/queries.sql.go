@@ -717,6 +717,24 @@ func (q *Queries) MarcarLida(ctx context.Context, arg MarcarLidaParams) error {
 	return err
 }
 
+const mensagemDoIDCliente = `-- name: MensagemDoIDCliente :one
+SELECT id FROM chat_mensagens WHERE tenant_id = $1 AND autor_id = $2 AND id_cliente = $3
+`
+
+type MensagemDoIDClienteParams struct {
+	TenantID  pgtype.UUID
+	AutorID   pgtype.UUID
+	IDCliente pgtype.UUID
+}
+
+// Spec 063: o áudio repetido (mesmo autor e id_cliente) não é transcrito de novo.
+func (q *Queries) MensagemDoIDCliente(ctx context.Context, arg MensagemDoIDClienteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, mensagemDoIDCliente, arg.TenantID, arg.AutorID, arg.IDCliente)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const participantesDaConversa = `-- name: ParticipantesDaConversa :many
 SELECT usuario_id FROM chat_participantes WHERE tenant_id = $1 AND conversa_id = $2
 `
