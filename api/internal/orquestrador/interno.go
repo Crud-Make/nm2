@@ -32,8 +32,15 @@ const (
 	dominioFinanceiro = "financeiro"
 	dominioAnalise    = "analise"
 	dominioTarefas    = "tarefas"
+	dominioAgenda     = "agenda"
+	dominioProcessos  = "processos"
+	dominioComercial  = "comercial"
+	dominioAtend      = "atendimento"
 	dominioNenhum     = "nenhum"
 )
+
+// tipoTarefa é o tipo da proposta de tarefa da 057; os outros são ações "<dominio>.<acao>" da spec 063.
+const tipoTarefa = "tarefa.criar"
 
 // Resultados do pedido (CHECK da 0150).
 const (
@@ -64,7 +71,9 @@ const prazoFechar = 10 * time.Second
 // Textos fixos do agente; nenhum chama modelo.
 const (
 	textoForaDoEscopo = "Não sei ajudar com isso. Posso consultar recebimentos, mostrar os painéis empresarial e " +
-		"jurídico, listar as listas e tarefas do ClickNM e o status delas, ver uma ligação e criar uma tarefa para você."
+		"jurídico, listar as listas e tarefas do ClickNM e criar tarefas, ver uma ligação, cuidar da agenda de " +
+		"reuniões, consultar processos e prazos, ver e mover leads no funil e cuidar das conversas com clientes."
+	textoAcao      = "Montei o que você pediu. Confirme no cartão abaixo."
 	textoFalhou    = "Não consegui responder agora. Tente de novo em instantes."
 	textoCriou     = "Criei a tarefa. Ela está no cartão abaixo."
 	textoPropos    = "Montei a tarefa. Complete no cartão abaixo o que falta para criar."
@@ -78,7 +87,8 @@ type AgenteDeDominio interface {
 
 // Agentes são os agentes de domínio que o Orquestrador chama.
 type Agentes struct {
-	Financeiro, Analise, Tarefas AgenteDeDominio
+	Financeiro, Analise, Tarefas              AgenteDeDominio
+	Agenda, Processos, Comercial, Atendimento AgenteDeDominio
 }
 
 // Teto é o gasto de IA do mês do escritório (spec 023), que mora no módulo agente.
@@ -115,6 +125,14 @@ func (n *Interno) agente(dominio string) AgenteDeDominio {
 		return n.agentes.Analise
 	case dominioTarefas:
 		return n.agentes.Tarefas
+	case dominioAgenda:
+		return n.agentes.Agenda
+	case dominioProcessos:
+		return n.agentes.Processos
+	case dominioComercial:
+		return n.agentes.Comercial
+	case dominioAtend:
+		return n.agentes.Atendimento
 	}
 	return nil
 }
@@ -143,6 +161,8 @@ func rascunhoDe(r equipe.Rascunho) rascunho {
 // PropostaInterna é o schema PropostaAgenteInterno do contrato.
 type PropostaInterna struct {
 	ID         string             `json:"id"`
+	Tipo       string             `json:"tipo"`
+	Resumo     string             `json:"resumo"`
 	Status     string             `json:"status"`
 	Rascunho   RascunhoDaProposta `json:"rascunho"`
 	Faltando   []string           `json:"faltando"`
@@ -153,7 +173,7 @@ type PropostaInterna struct {
 
 // RascunhoDaProposta é o rascunho como o cartão mostra.
 type RascunhoDaProposta struct {
-	Descricao    string       `json:"descricao"`
+	Descricao    string       `json:"descricao,omitempty"`
 	Responsavel  *Responsavel `json:"responsavel,omitempty"`
 	Prazo        *time.Time   `json:"prazo,omitempty"`
 	PrazoComHora bool         `json:"prazoComHora,omitempty"`
@@ -163,21 +183,25 @@ type RascunhoDaProposta struct {
 
 // paraJSONInterna monta a proposta do contrato com o nome do responsável.
 func (n *Interno) paraJSONInterna(ctx context.Context, p db.PropostasAgenteInterno) (PropostaInterna, error) {
+	out := PropostaInterna{ID: p.ID.String(), Tipo: p.Tipo, Resumo: p.Resumo, Status: p.Status, Faltando: p.Faltando,
+		CriadaEm: p.CriadaEm.Time}
+	if out.Faltando == nil {
+		out.Faltando = []string{}
+	}
+	if p.DecididaEm.Valid {
+		out.DecididaEm = &p.DecididaEm.Time
+	}
+	if p.Tipo != tipoTarefa { // os Dados da ação não vão para a tela: o cartão mostra o resumo
+		return out, nil
+	}
 	var r rascunho
 	if err := json.Unmarshal(p.Rascunho, &r); err != nil {
 		return PropostaInterna{}, fmt.Errorf("ler rascunho: %w", err)
 	}
-	out := PropostaInterna{ID: p.ID.String(), Status: p.Status, Faltando: p.Faltando, CriadaEm: p.CriadaEm.Time,
-		Rascunho: RascunhoDaProposta{Descricao: r.Descricao, Prazo: r.Prazo, PrazoComHora: r.PrazoComHora,
-			Prioridade: r.Prioridade, ListaID: r.ListaID}}
-	if out.Faltando == nil {
-		out.Faltando = []string{}
-	}
+	out.Rascunho = RascunhoDaProposta{Descricao: r.Descricao, Prazo: r.Prazo, PrazoComHora: r.PrazoComHora,
+		Prioridade: r.Prioridade, ListaID: r.ListaID}
 	if p.TarefaID.Valid {
 		out.TarefaID = p.TarefaID.String()
-	}
-	if p.DecididaEm.Valid {
-		out.DecididaEm = &p.DecididaEm.Time
 	}
 	var resp pgtype.UUID
 	if r.ResponsavelID != "" && resp.Scan(r.ResponsavelID) == nil {

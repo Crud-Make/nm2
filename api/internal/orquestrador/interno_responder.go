@@ -37,6 +37,7 @@ type saida struct {
 	ferramentas               []string
 	custo                     float64
 	proposta                  *equipe.PropostaNova
+	acao                      *equipe.Acao
 	tarefa                    pgtype.UUID
 	entrada                   string // voz ou texto, só para a medição (spec 063)
 }
@@ -107,7 +108,7 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno) saida 
 		logFalha(ctx, p, "classificar", err)
 		return falhou
 	}
-	if dominio == dominioNenhum {
+	if dominio == dominioNenhum || n.agente(dominio) == nil { // agente ainda não ligado no main = fora do escopo
 		return saida{dominio: dominioNenhum, resultado: resultadoForaDoEscopo, texto: textoForaDoEscopo, custo: falhou.custo}
 	}
 	quem, err := n.pessoas.Identidade(ctx, p.TenantID, p.UsuarioID)
@@ -140,6 +141,11 @@ func saidaDoDominio(resp equipe.Resposta, err error) saida {
 			texto = textoCriou
 		}
 		return saida{resultado: resultadoCriou, texto: texto, tarefa: resp.TarefaCriada}
+	case resp.Acao != nil:
+		if semTexto {
+			texto = textoAcao
+		}
+		return saida{resultado: resultadoPropos, texto: texto, acao: resp.Acao}
 	case resp.Proposta != nil:
 		if semTexto {
 			texto = textoPropos

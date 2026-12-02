@@ -22,6 +22,8 @@ const (
 	textoCancelou   = "Cancelei a proposta."
 	textoFaltaDado  = "Falta dado para criar a tarefa. Complete no cartão."
 	textoJaDecidida = "Essa proposta já foi decidida ou expirou."
+	// tituloSemPermissao vale para o 403 do aceite e para a fala: sem nome de papel nem de ferramenta.
+	tituloSemPermissao = "Você não tem permissão para fazer isso."
 )
 
 var semAcento = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i",
@@ -58,19 +60,23 @@ func (n *Interno) comando(ctx context.Context, p db.PedidosAgenteInterno) (saida
 		}
 		return saida{}, false
 	}
+	var a Aceite
 	quem, err := n.pessoas.Identidade(ctx, p.TenantID, p.UsuarioID)
 	if err == nil && aceitar {
-		_, err = n.AceitarProposta(ctx, quem, prop.ID, Complemento{})
+		a, err = n.AceitarProposta(ctx, quem, prop.ID, Complemento{})
 	} else if err == nil {
 		_, err = n.RecusarProposta(ctx, quem, prop.ID)
 	}
-	return saidaDoComando(ctx, p, aceitar, err), true
+	return saidaDoComando(ctx, p, aceitar, a.Texto, err), true
 }
 
-// saidaDoComando responde o resultado da decisão; recusa por regra vira o motivo, erro inesperado vira falhou.
-func saidaDoComando(ctx context.Context, p db.PedidosAgenteInterno, aceitar bool, err error) saida {
+// saidaDoComando responde o resultado da decisão; a ação executada responde o texto do dono, recusa por regra ou
+// permissão vira o motivo, erro inesperado vira falhou.
+func saidaDoComando(ctx context.Context, p db.PedidosAgenteInterno, aceitar bool, texto string, err error) saida {
 	regra, ehRegra := errors.AsType[*tarefa.ErrRegraClickNM](err)
 	switch {
+	case err == nil && aceitar && texto != "":
+		return saida{resultado: resultadoRespondeu, texto: texto}
 	case err == nil && aceitar:
 		return saida{resultado: resultadoCriou, texto: textoConfirmou}
 	case err == nil:
@@ -79,6 +85,8 @@ func saidaDoComando(ctx context.Context, p db.PedidosAgenteInterno, aceitar bool
 		return saida{resultado: resultadoRespondeu, texto: textoFaltaDado}
 	case errors.Is(err, ErrPropostaFechada):
 		return saida{resultado: resultadoRespondeu, texto: textoJaDecidida}
+	case negada(err):
+		return saida{resultado: resultadoRespondeu, texto: tituloSemPermissao}
 	case ehRegra:
 		return saida{resultado: resultadoRespondeu, texto: regra.Titulo}
 	}

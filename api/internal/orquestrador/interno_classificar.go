@@ -20,9 +20,13 @@ Domínios:
 - financeiro: recebimentos, valores a receber, pagamentos de clientes.
 - analise: painel empresarial ou jurídico, números e indicadores do escritório.
 - tarefas: listas e tarefas do ClickNM, status de lista, ligações, criar tarefa.
+- agenda: reuniões, horários, marcar ou desmarcar reunião.
+- processos: processo, andamento, prazo processual.
+- comercial: funil, leads, etapas, mover lead de etapa.
+- atendimento: conversas com clientes, contatos, etiquetas, notas, automações, mandar mensagem a cliente.
 - nenhum: qualquer outra coisa.
 Classifique a última mensagem da pessoa, usando as anteriores só como contexto.
-Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|nenhum>", "confianca": <0 a 1>}.`
+Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|agenda|processos|comercial|atendimento|nenhum>", "confianca": <0 a 1>}.`
 
 var errSemJSON = errors.New("classificador: resposta sem objeto JSON")
 
@@ -46,7 +50,7 @@ func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem) (stri
 		return "", resp.Uso, fmt.Errorf("classificador: ler resposta: %w", err)
 	}
 	switch saida.Dominio {
-	case dominioFinanceiro, dominioAnalise, dominioTarefas:
+	case dominioFinanceiro, dominioAnalise, dominioTarefas, dominioAgenda, dominioProcessos, dominioComercial, dominioAtend:
 		if saida.Confianca >= confiancaMinimaInterna {
 			return saida.Dominio, resp.Uso, nil
 		}
