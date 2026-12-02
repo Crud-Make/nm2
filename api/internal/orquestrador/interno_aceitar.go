@@ -24,66 +24,77 @@ type Complemento struct {
 	PrazoComHora  *bool      `json:"prazoComHora"`
 }
 
-// Aceite é a resposta do aceitar: a proposta e a tarefa criada.
+// Aceite é a resposta do aceitar: a proposta e a tarefa criada, ou o texto da ação executada (spec 063).
 type Aceite struct {
 	Proposta PropostaInterna `json:"proposta"`
-	Tarefa   tarefa.Tarefa   `json:"tarefa"`
+	Tarefa   *tarefa.Tarefa  `json:"tarefa,omitempty"`
+	Texto    string          `json:"texto,omitempty"`
 }
 
-// AceitarProposta cria a tarefa com a identidade de quem clicou (permissão conferida de novo) e marca a proposta
-// aceita na mesma transação; repetir devolve a mesma tarefa.
+// aceito é o que a transação do aceite devolve.
+type aceito struct {
+	p      db.PropostasAgenteInterno
+	tarefa *tarefa.Tarefa
+	texto  string
+}
+
+// AceitarProposta cria a tarefa ou executa a ação com a identidade de quem clicou (permissão conferida de novo) e
+// marca a proposta aceita na mesma transação; repetir devolve o mesmo sem executar de novo.
 func (n *Interno) AceitarProposta(ctx context.Context, quem sessao.Identidade, id pgtype.UUID, c Complemento) (Aceite, error) {
-	var p db.PropostasAgenteInterno
-	var t tarefa.Tarefa
+	var a aceito
 	err := pgx.BeginFunc(ctx, n.pool, func(tx pgx.Tx) error {
 		var err error
-		p, t, err = n.aceitarNa(ctx, tx, quem, id, c)
+		a, err = n.aceitarNa(ctx, tx, quem, id, c)
 		return err
 	})
 	if err != nil {
 		return Aceite{}, err
 	}
-	out, err := n.paraJSONInterna(ctx, p)
+	out, err := n.paraJSONInterna(ctx, a.p)
 	if err != nil {
 		return Aceite{}, err
 	}
-	return Aceite{Proposta: out, Tarefa: t}, nil
+	return Aceite{Proposta: out, Tarefa: a.tarefa, Texto: a.texto}, nil
 }
 
-func (n *Interno) aceitarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, id pgtype.UUID, c Complemento) (db.PropostasAgenteInterno, tarefa.Tarefa, error) {
+func (n *Interno) aceitarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, id pgtype.UUID, c Complemento) (aceito, error) {
 	q := db.New(tx)
 	p, err := q.TravarPropostaInterna(ctx, db.TravarPropostaInternaParams{TenantID: quem.TenantID, ID: id, UsuarioID: quem.UsuarioID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return p, tarefa.Tarefa{}, ErrNaoEncontrada
+		return aceito{}, ErrNaoEncontrada
 	}
 	if err != nil {
-		return p, tarefa.Tarefa{}, fmt.Errorf("travar proposta do agente interno: %w", err)
+		return aceito{}, fmt.Errorf("travar proposta do agente interno: %w", err)
 	}
-	switch p.Status {
-	case internaAceita:
+	switch {
+	case p.Status == internaAceita && p.Tipo != tipoTarefa:
+		return aceito{p: p}, nil
+	case p.Status == internaAceita:
 		t, err := tarefa.Ver(ctx, tx, quem.TenantID, p.TarefaID)
-		return p, t, err
-	case internaAberta:
-		if time.Since(p.CriadaEm.Time) > validadeProposta { // vencida antes da varredura diária
-			return p, tarefa.Tarefa{}, ErrPropostaFechada
-		}
-	default:
-		return p, tarefa.Tarefa{}, ErrPropostaFechada
+		return aceito{p: p, tarefa: &t}, err
+	case p.Status != internaAberta, time.Since(p.CriadaEm.Time) > validadeProposta: // vencida antes da varredura diária
+		return aceito{}, ErrPropostaFechada
+	case p.Tipo != tipoTarefa:
+		return n.executarNa(ctx, tx, quem, p)
 	}
+	return n.criarTarefaNa(ctx, tx, quem, p, c)
+}
+
+func (n *Interno) criarTarefaNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.PropostasAgenteInterno, c Complemento) (aceito, error) {
 	t, bruto, err := n.criarDaProposta(ctx, tx, quem, p, c)
 	if err != nil {
-		return p, tarefa.Tarefa{}, err
+		return aceito{}, err
 	}
 	var tarefaID pgtype.UUID
 	if err := tarefaID.Scan(t.ID); err != nil {
-		return p, tarefa.Tarefa{}, fmt.Errorf("id da tarefa criada: %w", err)
+		return aceito{}, fmt.Errorf("id da tarefa criada: %w", err)
 	}
-	p, err = q.AceitarPropostaInterna(ctx, db.AceitarPropostaInternaParams{TenantID: quem.TenantID, ID: id,
+	p, err = db.New(tx).AceitarPropostaInterna(ctx, db.AceitarPropostaInternaParams{TenantID: quem.TenantID, ID: p.ID,
 		TarefaID: tarefaID, Rascunho: bruto, UsuarioID: quem.UsuarioID})
 	if err != nil {
-		return p, tarefa.Tarefa{}, fmt.Errorf("aceitar proposta do agente interno: %w", err)
+		return aceito{}, fmt.Errorf("aceitar proposta do agente interno: %w", err)
 	}
-	return p, t, publicarDecisaoInterna(ctx, tx, EventoPropostaAceita, p)
+	return aceito{p: p, tarefa: &t}, publicarDecisaoInterna(ctx, tx, EventoPropostaAceita, p)
 }
 
 // criarDaProposta completa o rascunho com o corpo, confere o que falta e cria a tarefa; devolve o rascunho final.

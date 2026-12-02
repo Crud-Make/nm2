@@ -56,6 +56,7 @@ function restaurar() {
   leiturasDaProposta = 0;
   proposta = {
     id: PROPOSTA,
+    tipo: "tarefa.criar",
     status: "aberta",
     rascunho: {
       descricao: "Revisar o contrato",
@@ -69,7 +70,9 @@ function restaurar() {
 
 const servidor = setupServer(
   http.get("*/v1/usuarios", () =>
-    HttpResponse.json({ itens: [{ id: ANA, nome: "Ana Lima", papel: "atendente" }] }),
+    HttpResponse.json({
+      itens: [{ id: ANA, nome: "Ana Lima", papel: "atendente" }],
+    }),
   ),
   http.post("*/v1/chat/conversas/:id/lida", () => {
     lidas++;
@@ -78,7 +81,11 @@ const servidor = setupServer(
   http.get("*/v1/chat/conversas/:id/mensagens", () => HttpResponse.json({ itens: mensagens })),
   http.post("*/v1/chat/conversas/:id/mensagens", async ({ request }) => {
     const body = (await request.json()) as { texto?: string };
-    const nova = mensagem({ id: crypto.randomUUID(), autorId: EU, texto: body.texto ?? "" });
+    const nova = mensagem({
+      id: crypto.randomUUID(),
+      autorId: EU,
+      texto: body.texto ?? "",
+    });
     mensagens = [...mensagens, nova];
     return HttpResponse.json(nova, { status: 201 });
   }),
@@ -91,7 +98,14 @@ const servidor = setupServer(
     if (statusAceite !== 200) {
       return HttpResponse.json({ title: "Já decidida" }, { status: statusAceite });
     }
-    proposta = { ...proposta, status: "aceita", tarefaId: TAREFA, faltando: [] };
+    proposta = { ...proposta, status: "aceita", faltando: [] };
+    if (proposta.tipo !== "tarefa.criar") {
+      return HttpResponse.json({
+        proposta,
+        texto: "Reunião marcada para 03/12 às 15h.",
+      });
+    }
+    proposta = { ...proposta, tarefaId: TAREFA };
     return HttpResponse.json({ proposta, tarefa: { id: TAREFA } });
   }),
   http.post("*/v1/agente-interno/propostas/:id/recusar", () => {
@@ -109,7 +123,9 @@ afterEach(() => {
 afterAll(() => servidor.close());
 
 function montar() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(
     <QueryClientProvider client={queryClient}>
       <ConversaDoAgente conversa={CONVERSA} aoVoltar={() => undefined} />
@@ -120,15 +136,28 @@ function montar() {
 
 function comCartao() {
   mensagens = [
-    mensagem({ id: "m1", autorId: EU, texto: "Cria uma tarefa pra Ana revisar o contrato" }),
-    mensagem({ id: "m2", doAgente: true, texto: "Montei a tarefa.", propostaId: PROPOSTA }),
+    mensagem({
+      id: "m1",
+      autorId: EU,
+      texto: "Cria uma tarefa pra Ana revisar o contrato",
+    }),
+    mensagem({
+      id: "m2",
+      doAgente: true,
+      texto: "Montei a tarefa.",
+      propostaId: PROPOSTA,
+    }),
   ];
 }
 
 describe("conversa do agente da equipe", () => {
   it("sem mensagens, o exemplo clicado preenche o campo", async () => {
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Tenho prazo fatal esta semana?" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Tenho prazo fatal esta semana?",
+      }),
+    );
     expect(screen.getByLabelText<HTMLTextAreaElement>("Mensagem").value).toBe(
       "Tenho prazo fatal esta semana?",
     );
@@ -153,7 +182,12 @@ describe("conversa do agente da equipe", () => {
     const resposta = new Date(Date.now() + 1000).toISOString();
     mensagens = [
       ...mensagens,
-      mensagem({ id: "r1", doAgente: true, texto: "R$ 10,00", criadaEm: resposta }),
+      mensagem({
+        id: "r1",
+        doAgente: true,
+        texto: "R$ 10,00",
+        criadaEm: resposta,
+      }),
     ];
     await qc.invalidateQueries({ queryKey: ["chat"] });
     expect(await screen.findByText("R$ 10,00")).toBeTruthy();
@@ -197,17 +231,23 @@ describe("cartão da proposta", () => {
   it("faltando responsável, Criar fica desligado; completo, cria a tarefa", async () => {
     comCartao();
     montar();
-    const criar = await screen.findByRole<HTMLButtonElement>("button", { name: "Criar" });
+    const criar = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Criar",
+    });
     expect(screen.getByText("Revisar o contrato")).toBeTruthy();
     expect(screen.getByText("20/11/2026")).toBeTruthy();
     expect(criar.disabled).toBe(true);
     await screen.findByRole("option", { name: "Ana Lima" });
-    fireEvent.change(screen.getByLabelText("Responsável"), { target: { value: ANA } });
+    fireEvent.change(screen.getByLabelText("Responsável"), {
+      target: { value: ANA },
+    });
     await waitFor(() => expect(criar.disabled).toBe(false));
     fireEvent.click(criar);
     expect(await screen.findByText("Tarefa criada")).toBeTruthy();
     expect(corpoAceite).toEqual({ responsavelId: ANA });
-    const link = screen.getByRole<HTMLAnchorElement>("link", { name: "Abrir tarefa" });
+    const link = screen.getByRole<HTMLAnchorElement>("link", {
+      name: "Abrir tarefa",
+    });
     expect(link.getAttribute("href")).toBe(`/tarefas?aberto=${TAREFA}`);
   });
 
@@ -226,5 +266,46 @@ describe("cartão da proposta", () => {
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Criar" }));
     expect(await screen.findByText("Esta proposta já foi decidida ou expirou.")).toBeTruthy();
+  });
+});
+
+describe("cartão de ação", () => {
+  beforeEach(() => {
+    comCartao();
+    proposta = {
+      ...proposta,
+      tipo: "agenda.marcar_reuniao",
+      resumo: "Marcar reunião com Carlos\nem 03/12 às 15h",
+      rascunho: {},
+      faltando: [],
+    };
+  });
+
+  it("mostra o resumo e só Confirmar e Cancelar", async () => {
+    montar();
+    expect(await screen.findByRole("button", { name: "Confirmar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeTruthy();
+    expect(screen.getByText(/Marcar reunião com Carlos/).textContent).toContain("\n");
+    expect(screen.queryByRole("button", { name: "Criar" })).toBeNull();
+  });
+
+  it("Confirmar chama o aceite e mostra o texto", async () => {
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar" }));
+    expect(await screen.findByText("Reunião marcada para 03/12 às 15h.")).toBeTruthy();
+    expect(corpoAceite).toEqual({});
+  });
+
+  it("Cancelar chama o recusar", async () => {
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+    expect(await screen.findByText("Cancelada")).toBeTruthy();
+  });
+
+  it("403 mostra o título do problema", async () => {
+    statusAceite = 403;
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar" }));
+    expect(await screen.findByText("Já decidida")).toBeTruthy();
   });
 });

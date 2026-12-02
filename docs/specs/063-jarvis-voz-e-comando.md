@@ -95,7 +95,13 @@ telefonia. Regras adjacentes que entram aqui como padrão proposto (caminhos do 
 
 - Sem coluna nova (ajuste da orquestradora ao fixar o contrato, 02/12/2026): a transcrição grava no `texto` da própria
   mensagem de áudio, campo que o anexo do chat já tem (`041`, item 12). Módulo dono: `chat`.
-- Sem tabela nova: propostas seguem em `propostas_agente_interno` (migration 0150, `057`).
+- Sem tabela nova: propostas seguem em `propostas_agente_interno` (migration 0150, `057`), que ganha `tipo text NOT NULL
+  DEFAULT 'tarefa.criar'` e `resumo text NOT NULL DEFAULT ''` (partes B e C); nas ações, `rascunho` guarda a entrada
+  da ação e `tarefa_id` fica nulo. O CHECK de `pedidos_agente_interno.dominio` ganha `agenda`, `processos`, `comercial`
+  e `atendimento`. Módulo dono: `orquestrador`.
+- Aceite de ação: a proposta é travada, a ação roda pelo agente do domínio com a identidade de quem aceitou e a
+  proposta vira `aceita` na mesma transação da trava; ação que falha deixa a proposta aberta.
+- Várias ações num pedido (item 8): uma proposta por resposta; a seguinte vem depois de confirmar a anterior.
 - Idempotência: UNIQUE `(tenant_id, autor_id, id_cliente)` que já existe; a transcrição grava uma vez por mensagem.
 - "Ouvir respostas" é preferência do navegador (localStorage), não vai ao banco.
 

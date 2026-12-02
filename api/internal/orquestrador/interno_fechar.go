@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
@@ -66,9 +67,11 @@ func responderPedido(ctx context.Context, tx pgx.Tx, p db.PedidosAgenteInterno, 
 // gravarProposta grava o cartão: aberta quando falta dado, já aceita quando o agente criou a tarefa.
 func gravarProposta(ctx context.Context, tx pgx.Tx, p db.PedidosAgenteInterno, s saida) (pgtype.UUID, error) {
 	params := db.CriarPropostaInternaParams{TenantID: p.TenantID, PedidoID: p.ID, UsuarioID: p.UsuarioID,
-		ConversaID: p.ConversaID}
+		ConversaID: p.ConversaID, Tipo: tipoTarefa}
 	var r rascunho
 	switch {
+	case s.acao != nil:
+		return criarProposta(ctx, tx, propostaDeAcao(params, *s.acao))
 	case s.tarefa.Valid:
 		t, err := tarefa.Ver(ctx, tx, p.TenantID, s.tarefa)
 		if err != nil {
@@ -87,6 +90,20 @@ func gravarProposta(ctx context.Context, tx pgx.Tx, p db.PedidosAgenteInterno, s
 		return pgtype.UUID{}, fmt.Errorf("rascunho: %w", err)
 	}
 	params.Rascunho = bruto
+	return criarProposta(ctx, tx, params)
+}
+
+// propostaDeAcao é o cartão aberto da ação (spec 063): o rascunho guarda os Dados para o dono executar no aceite.
+func propostaDeAcao(params db.CriarPropostaInternaParams, a equipe.Acao) db.CriarPropostaInternaParams {
+	params.Status, params.Faltando, params.Tipo, params.Resumo = internaAberta, []string{}, a.Tipo, a.Resumo
+	params.Rascunho = a.Dados
+	if len(a.Dados) == 0 {
+		params.Rascunho = []byte("{}")
+	}
+	return params
+}
+
+func criarProposta(ctx context.Context, tx pgx.Tx, params db.CriarPropostaInternaParams) (pgtype.UUID, error) {
 	prop, err := db.New(tx).CriarPropostaInterna(ctx, params)
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("criar proposta do agente interno: %w", err)

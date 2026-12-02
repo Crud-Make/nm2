@@ -19,6 +19,7 @@ import {
   type Faltando,
 } from "../../proposta";
 import { CamposDaProposta } from "./campos-da-proposta";
+import { CartaoDaAcao } from "./cartao-da-acao";
 
 function Linha(p: { rotulo: string; valor: string | undefined }) {
   if (p.valor === undefined) return null;
@@ -111,7 +112,7 @@ function Corpo(p: { id: string; conversaId: string; aoCorrigir: () => void }) {
   const q = useProposta(p.id);
   if (q.isPending) {
     return (
-      <Carregando rotulo="Carregando a tarefa proposta">
+      <Carregando rotulo="Carregando a proposta">
         <Esqueleto className="h-16" />
       </Carregando>
     );
@@ -119,7 +120,7 @@ function Corpo(p: { id: string; conversaId: string; aoCorrigir: () => void }) {
   if (q.isError) {
     const texto = ehStatus(q.error, 404)
       ? "Esta proposta não está mais disponível."
-      : "Não foi possível carregar a tarefa proposta.";
+      : "Não foi possível carregar a proposta.";
     return (
       <p role="alert" className="text-xs text-destructive">
         {texto}{" "}
@@ -129,14 +130,23 @@ function Corpo(p: { id: string; conversaId: string; aoCorrigir: () => void }) {
       </p>
     );
   }
+  if (q.data.tipo !== "tarefa.criar") {
+    return (
+      <>
+        <p className="mb-2 text-xs font-semibold">Confirmar ação</p>
+        <CartaoDaAcao proposta={q.data} conversaId={p.conversaId} />
+      </>
+    );
+  }
+  return <Tarefa proposta={q.data} conversaId={p.conversaId} aoCorrigir={p.aoCorrigir} />;
+}
+
+function Tarefa(p: { proposta: PropostaAgente; conversaId: string; aoCorrigir: () => void }) {
   return (
     <>
-      <Rascunho r={q.data.rascunho} />
-      {q.data.status === "aberta" ? (
-        <Aberta proposta={q.data} conversaId={p.conversaId} aoCorrigir={p.aoCorrigir} />
-      ) : (
-        <Decidida proposta={q.data} />
-      )}
+      <p className="mb-2 text-xs font-semibold">Nova tarefa</p>
+      <Rascunho r={p.proposta.rascunho} />
+      {p.proposta.status === "aberta" ? <Aberta {...p} /> : <Decidida proposta={p.proposta} />}
     </>
   );
 }
@@ -144,10 +154,9 @@ function Corpo(p: { id: string; conversaId: string; aoCorrigir: () => void }) {
 export function CartaoDaProposta(p: { id: string; conversaId: string; aoCorrigir: () => void }) {
   return (
     <section
-      aria-label="Tarefa proposta"
+      aria-label="Proposta do agente"
       className="mt-2 w-72 max-w-full rounded-md border bg-card p-3 text-foreground"
     >
-      <p className="mb-2 text-xs font-semibold">Nova tarefa</p>
       <Corpo {...p} />
     </section>
   );
