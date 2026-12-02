@@ -156,3 +156,23 @@ SELECT id FROM usuarios
 WHERE tenant_id = sqlc.arg(tenant_id) AND papel = 'admin' AND ativo
 ORDER BY criado_em, id
 LIMIT 1;
+
+-- name: ListarReunioesDoPeriodo :many
+-- Reuniões marcadas do escritório num período, com o nome do cliente (spec 063, agente da equipe).
+SELECT r.id, r.conversa_id, r.inicio, r.fim, r.link, ct.nome AS cliente
+FROM reunioes r
+JOIN conversas c ON c.tenant_id = r.tenant_id AND c.id = r.conversa_id
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE r.tenant_id = sqlc.arg(tenant_id) AND r.status = 'marcada'
+  AND r.inicio >= sqlc.arg(de) AND r.inicio < sqlc.arg(ate)
+ORDER BY r.inicio
+LIMIT 50;
+
+-- name: BuscarConversasPorCliente :many
+-- A conversa mais recente de cada contato cujo nome contém o texto dito (spec 063): mais de um, quem pediu escolhe.
+SELECT DISTINCT ON (ct.id) ct.id AS contato_id, ct.nome, c.id AS conversa_id
+FROM contatos ct
+JOIN conversas c ON c.tenant_id = ct.tenant_id AND c.contato_id = ct.id
+WHERE ct.tenant_id = sqlc.arg(tenant_id) AND strpos(lower(ct.nome), lower(sqlc.arg(nome)::text)) > 0
+ORDER BY ct.id, c.ultima_mensagem_em DESC
+LIMIT 5;
